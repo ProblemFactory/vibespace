@@ -1,0 +1,372 @@
+#!/usr/bin/env node
+// test-team-act — A READY-MADE TEAM IS MADE WHOLE OR NOT AT ALL, AND THE RIGHT COMES LAST (src/server/team-act.js, src/team-plan.js, src/routes/teams.js; row B-5418, 主开发 r16006 /
+// r16113 / r16127, lane bl-design). The real Task Group store on a real disk, the real automation engine over a real vault and the real grants, and the real reader of a worker's
+// line over real settings files. Each law stands beside a copy without the one line it rests on, and the copy does what the law forbids.
+//   ① the plan: what the key would hold, nothing written; what stands in its record is what the plan said, and nothing beside it
+//   ② the order: at the key the two groups are on disk, at the grant the lead is, at the answer nothing is left to land
+//   ③ a fault at each step, and ④ a hub that ends before each: no right stands, nothing is left, and a second press makes one team with one key
+//   ⑤ refused by name, before anything is made · ⑥ who leads: another one, nobody, the former one out of the group; the key taken back and given anew
+//   ⑦ the team goes, the right first · ⑧ a worker starts under the line the person confirmed: an opening, and one brought back · ⑨ the doors are the person's · ⑩ the hub's half
+// Run: node scripts/test-team-act.mjs
+import { scratch, anchored } from './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { checker } from './lib/check.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+const require = createRequire(import.meta.url), REPO = path.resolve(new URL('..', import.meta.url).pathname), text = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
+const AF = 'src/server/team-act.js', PF = 'src/team-plan.js', EF = 'src/server/automation-engine.js', RF = 'src/routes/teams.js', WF = 'src/server/team-wiring.js';
+const ACT = require('../' + AF), P = require('../' + PF), ENG = require('../' + EF), READ = require('../src/server/team-line-read.js'), TF = require('../src/server/team-facts.js'), TK = require('../src/team-key.js'), A = require('../src/automation-keys.js');
+const VE = require('../src/server/vault-engine.js'), { UserTodoManager } = require('../src/user-todos.js'), { TaskGroupManager } = require('../src/task-groups.js'), { SafeFs } = require('../src/safe-fs.js'), { capsOf } = require('../src/backend-caps.js');
+const CO = require('../src/server/conversation-ops.js'), RL = require('../src/server/resume-line.js'), { harnessRowOf } = require('../src/resume-line.js'), { ENDED_REASON } = require('../src/delivery-wake.js');
+const { ok, report } = checker(), same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const TMP = (() => { const d = scratch('team-act'); fs.rmSync(d, { recursive: true, force: true }); fs.mkdirSync(d, { recursive: true }); return fs.realpathSync(d); })();
+process.on('exit', () => { try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { } });
+const MK = mutantCopies('team-act', REPO), without = (file, from, to, name) => MK.load(file, anchored(text(file), from, to, name), name), pool = new SafeFs({ poolSize: 1, name: 'team-act' });
+const QUIET = { log() { }, warn() { }, error() { } }, PW = 'correct horse battery staple', LEAD = 'claude:c-lead', NEXT = 'claude:c-next', AGENTS = require('../src/harnesses').chatHarnessIds();
+const NONE = '/etc/claude-code';   // a machine's own managed settings are no part of a leg: the pool is not asked for them
+const json = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
+
+let made = 0;
+/** one hub over a folder. `fresh`: a new vault, else what stands in the folder is opened (`shut`: and the vault stays locked) · `Act`, `E`: the act and the engine it runs on · `wrap`: the engine as the act sees it */
+async function hub(dir, { fresh = true, shut = false, Act = ACT, E = ENG, facts: Facts = TF, wrap = (e) => e } = {}) {
+  fs.mkdirSync(path.join(dir, 'home', '.claude'), { recursive: true });
+  const vault = VE.create({ dataDir: dir, kdf: { N: 1024, r: 8, p: 1 }, log: QUIET, idleTimer: false, register: false }); if (fresh) await vault.setup(PW, {}); else if (!shut) await vault.unlock(PW, {});
+  const tg = new TaskGroupManager({ dataDir: dir, homeDir: path.join(dir, 'home') }), said = [], opens = [], live = new Map(), notices = [];
+  const reader = READ.create({ call: (op, p, o) => (p.path.startsWith(NONE) ? Promise.reject(Object.assign(new Error('none here'), { code: 'ENOENT' })) : pool.call(op, p, o)), home: () => path.join(path.dirname(dir), 'person'), configDir: () => '', sandbox: async () => true });
+  let n = 0; const run = (args, ctx) => { const id = `w-${path.basename(dir)}-${++n}`; opens.push({ id, ...args }); ctx.opened(`s-${id}`); if (args.task) tg.bind(args.task, `claude:${id}`); return { ok: true, sessionId: `s-${id}`, claudeSessionId: id, sessionKey: `claude:${id}` }; };
+  const verbs = { 'conversations.open': async (a, c) => run(a, c), 'conversations.end': async (a, c) => { const v = c.reach({ conversationId: a.target, webuiId: `s-${a.target}` }); return v.ok ? { ok: true } : { ok: false, code: v.code, why: v.why }; },
+    'conversations.resume': async (a, c) => { const m = await c.reopenMode(facts.get(a.target)); if (!m.ok) return { ok: false, code: m.code, why: m.why }; c.started(); return { ok: true, permission: m.mode }; } }, facts = new Map();
+  const engine = E.create({ dataDir: dir, vault, userTodos: new UserTodoManager({ dataDir: dir, expirySweepMs: 3600e3 }), verbs, log: () => { }, attention: { useFailed: (x) => notices.push(x.code) }, teams: Facts.over(() => tg),
+    openFacts: { teamLine: reader.mayStart, defaults: () => ({ accountId: null, model: null }), realpathAsync: fs.promises.realpath } });
+  const conv = (key, more = {}) => live.set(key, { backend: key.split(':')[0], mode: 'chat', elsewhere: false, caller: { conversationId: key.split(':')[1], groups: [] }, ...more });
+  conv(LEAD); conv(NEXT);
+  const acts = Act.create({ tasks: () => tg, engine: wrap(engine), lineOf: reader.lineOf, liveOf: (k) => live.get(k) || null, agents: () => AGENTS, agentOf: (a) => ({ caps: capsOf(a), words: a !== 'shell', account: null, model: null }), log: (m) => said.push(m) });
+  /** one call of a verb by a conversation → 'ok <the key it rode>' | the refusal's code */
+  const use = async (verb, args = {}, who = LEAD, want = null) => { const id = who.split(':')[1], r = await engine.use({ caller: { conversationId: id, sessionKey: who, name: id, live: true, groups: tg.memberIds({ sessionKey: who }) }, verb: `conversations.${verb}`, args, want }); return r.ok ? `ok ${r.keyId}` : r.code; };
+  const disk = () => ({ groups: Object.values((json(path.join(dir, 'task-groups.json')) || { tasks: {} }).tasks), keys: (json(path.join(dir, A.STORE_FILE)) || { keys: [] }).keys });
+  /** what stands: the groups, the live keys of a team, and every grant that is not of the lead's own */
+  const stands = () => { const d = disk(), live = d.keys.filter((k) => k.team && !k.revokedAt), ids = new Set(live.map((k) => k.id)); return { groups: tg.list().length, teams: tg.list().filter((g) => tg.teamOf(g.id)).length, keys: live.length, grants: engine.list().keys.filter((k) => ids.has(k.id)).flatMap((k) => k.grants).length }; };
+  return { dir, vault, tg, engine, acts, said, opens, live, conv, use, disk, stands, facts, notices, verbs };
+}
+/** a hub of its own, and beside it a person's home and a folder to work in */
+async function world(o = {}) {
+  const at = path.join(TMP, `w${++made}`), proj = path.join(at, 'proj'); for (const d of [proj, path.join(at, 'person', '.claude')]) fs.mkdirSync(d, { recursive: true });
+  const h = await hub(path.join(at, 'data'), o), put = (where, body) => { const f = path.join(at, where); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(body)); return f; };
+  return Object.assign(h, { at, proj, put, picks: { folders: [proj], agents: ['claude'] } });
+}
+/** the press: the plan is drawn, and what was drawn is confirmed */
+const press = async (h, more = {}, picks = h.picks) => h.acts.make({ title: 'Harbour works', objective: 'Repair the wall', words: 'You lead.', lead: LEAD, ...picks, lines: ((await h.acts.plan(picks)).lines || []), ...more });
+const need = (r, what) => { if (!r || !r.ok) throw new Error(`${what}: ${r && r.code} ${r && r.why}`); return r; };
+const U = 'person/.claude/settings.json', S = 'proj/.claude/settings.json';
+
+console.log('① the plan');
+{
+  const w = await world(), before = JSON.stringify([w.disk(), w.stands()]), other = path.join(w.at, 'other'); fs.mkdirSync(other);
+  w.put(U, { permissions: { defaultMode: 'acceptEdits', allow: ['Bash(npm test:*)'] } });
+  const p = await w.acts.plan({ folders: [w.proj, other], agents: ['claude', 'codex'], lead: LEAD });
+  ok(p.ok === true && same(p.lines.map((l) => [l.agent, l.how, l.mode, l.folder || null]), [['claude', 'read', 'acceptEdits', w.proj], ['claude', 'read', 'acceptEdits', other], ['codex', 'given', 'default', null]]), 'a line for each folder where its settings decide, and one line where VibeSpace\'s own start does', p.lines);
+  ok(same(p.key, { scopes: A.VERBS.filter((v) => TK.TEAM_VERBS.includes(v)), reach: 'opened', limits: { cwdRoots: [w.proj, other], accounts: ['subscription'], permissionModes: [], models: ['default'], modes: ['chat'], agents: ['claude', 'codex'] } }) && p.vault === 'unlocked' && same(p.alsoHolds, { lead: [], workers: [] }), 'the verbs, the reach and every limit; where the person named no account and no model, those an opening uses by itself; and no list of permission modes', p.key);
+  ok(JSON.stringify([w.disk(), w.stands()]) === before, 'nothing is written for it');
+  w.conv('codex:c-x'); w.conv('antigravity:c-a');
+  const ticked = async (lead, agents, more = {}) => { const r = await w.acts.plan({ folders: [w.proj], agents, lead, ...more }); return r.ticked; };
+  const t = [await ticked(LEAD, AGENTS), await ticked('codex:c-x', AGENTS), await ticked('antigravity:c-a', AGENTS), await ticked(LEAD, ['codex'])]; const torn = w.put(S, 0); fs.writeFileSync(torn, '{ not json'); t.push(await ticked(LEAD, AGENTS)); fs.rmSync(torn);
+  ok(same(t, ['claude', 'codex', null, null, null]), 'what comes ticked is the lead\'s own agent, where its line can be read: not Antigravity, no agent that was not asked for, and none whose file is torn', t);
+  // what else they hold is told by name
+  const mint = (name, subject) => { const k = need(w.engine.mint({ name, scopes: ['conversations.list'], limits: {} }), name).key.id; need(w.engine.grant(k, [subject]), name); return { id: k, name }; }, own = mint('The lead\'s own', 'session:c-lead'), all = mint('For all agents', A.EVERYONE_SUBJECT);
+  ok(same((await w.acts.plan({ ...w.picks, lead: LEAD })).alsoHolds, { lead: [own, all], workers: [all] }), 'the keys the lead and the workers hold beside the team\'s are told by name: they are outside its limits');
+  const m = need(await press(w, {}, { folders: [w.proj, other], agents: ['claude', 'codex'] }), 'the press');
+  /** what a team's record on disk holds that the plan did not say */
+  const beyond = (h, r, plan) => { const k = h.disk().keys.find((x) => x.id === r.key), g = h.engine.list().keys.find((x) => x.id === r.key).grants, { id, name, createdAt, createdBy, revokedAt, lastUsedAt, digest, team, ...rest } = k; void [id, name, createdAt, createdBy, revokedAt, lastUsedAt, digest, team];
+    const said = { scopes: plan.key.scopes, limits: plan.key.limits, plan: plan.lines }; return [...Object.keys(rest).filter((f) => !same(rest[f], said[f])), ...(same(g.map((x) => [x.subject, x.mode, x.reach]), [[`group:${r.place}`, 'always', plan.key.reach]]) ? [] : ['grants'])]; };
+  ok(same(beyond(w, m, p), []), 'the record of the key holds what the plan said, field by field, and one grant, to the lead\'s place', beyond(w, m, p));
+  const wide = await world({ Act: without(AF, 'scopes: held.scopes, limits: held.limits,', "scopes: [...held.scopes, 'conversations.bind'], limits: { ...held.limits, models: 'any' },", 'more-than-was-said') }), pw = await wide.acts.plan(wide.picks), mw = need(await press(wide), 'the wide one');
+  ok(same(beyond(wide, mw, pw), ['scopes', 'limits']), 'RED (a verb and a model added to the record alone): each is found by its field', beyond(wide, mw, pw));
+}
+
+console.log('② the order');
+{
+  const order = async (Act) => {
+    const seen = {}, w = await world({ Act, wrap: (e) => ({ ...e, mint: (o) => { seen.key = w.disk(); return e.mint(o); }, grant: (...x) => { seen.grant = w.disk(); return e.grant(...x); } }) }), r = need(await press(w), 'the press'); seen.answer = w.disk();
+    const M = (d) => d.groups.find((g) => g.team) || null, led = (d) => { const m = M(d); return m ? [m.team.key === r.key, same(m.sessions, [LEAD]), !!m.team.making] : 'no place'; };
+    return { key: [!!M(seen.key), seen.key.groups.some((g) => g.id === r.team), seen.key.keys.length], grant: [...[led(seen.grant)].flat(), seen.grant.keys.length], answer: [led(seen.answer)].flat(), made: w.tg.leadOf(r.team) === LEAD && w.tg.get(r.team).sessions.includes(LEAD) && w.tg.get(r.place).objective === 'You lead.' };
+  };
+  const now = await order(ACT);
+  ok(same(now, { key: [true, true, 0], grant: [true, true, true, 1], answer: [true, true, false], made: true }), 'at the key both groups are on disk; at the grant the key is, and the lead\'s place names it and has the lead; at the answer the mark of the making is gone from the disk', now);
+  const r1 = await order(without(AF, "      await onDisk(tk);\n      const K = await giveKey(", '      const K = await giveKey(', 'the-key-at-once')), r2 = await order(without(AF, "    await onDisk(tk);\n    must(engine.grant(", '    must(engine.grant(', 'the-right-at-once'));
+  ok(!r1.key[0] && !r1.key[1] && r2.grant[0] !== true, 'RED, each wait out: the key is made for a team the disk does not know; the right is given while the disk names no lead', { r1: r1.key, r2: r2.grant });
+}
+
+console.log('③ a fault at each step');
+{
+  const no = () => ({ ok: false, code: 'failed', why: 'the disk is full' });
+  const FAULTS = { 'the groups are not on disk': (w) => { const go = w.tg.persisted.bind(w.tg); w.tg.persisted = async () => { w.tg.persisted = go; return false; }; }, 'the key is not made': (w) => { w.fault = 'mint'; },
+    'the lead is not on disk': (w) => { const go = w.tg.persisted.bind(w.tg); let n = 0; w.tg.persisted = async () => { if (++n < 2) return go(); w.tg.persisted = go; return false; }; }, 'the lead cannot be named': (w) => { const go = w.tg.setLead.bind(w.tg); w.tg.setLead = () => { w.tg.setLead = go; throw new Error('no'); }; },
+    'the right is not given': (w) => { w.fault = 'grant'; }, 'the end of the making is not on disk': (w) => { const go = w.tg.persisted.bind(w.tg); let n = 0; w.tg.persisted = async () => { if (++n < 3) return go(); w.tg.persisted = go; return false; }; } };
+  const tried = async (Act) => { const out = {}; for (const [what, plant] of Object.entries(FAULTS)) {
+    const w = await world({ Act, wrap: (e) => ({ ...e, ...Object.fromEntries(['mint', 'grant'].map((f) => [f, (...x) => { if (w.fault === f) { w.fault = null; return no(); } return e[f](...x); }])) }) }), g = w.tg.create({ title: 'Another group' }).id; w.tg.bind(g, LEAD); plant(w);
+    const r = await press(w), left = w.stands(), again = await press(w), after = w.stands(); out[what] = { code: r.ok ? 'made' : r.code, left: Object.values(left).join(), again: again.ok ? Object.values(after).join() : again.code, else: w.tg.get(g).sessions.includes(LEAD), opens: await w.use('open', { cwd: w.proj, name: 'a job' }) === `ok ${again.key}` }; } return out; };
+  const now = await tried(ACT), codes = Object.values(now).map((x) => x.code);
+  ok(Object.values(now).every((x) => x.left === '1,0,0,0' && x.again === '3,1,1,1' && x.else && x.opens), 'after it no group of the team, no key and no grant stands, the lead\'s other group is as it was, and the same press again makes one team with one key', now);
+  ok(same(codes, ['not_on_disk', 'failed', 'not_on_disk', 'failed', 'failed', 'not_on_disk']), 'each is told by its name', codes);
+  const red = await tried(without(AF, '      try { await takeBack(tk, { team: T, whole: false, by }); }', '      try { }', 'left-as-it-fell'));
+  ok(Object.values(red).every((x) => x.left !== '1,0,0,0'), 'RED (nothing is taken back): what was made stays standing', Object.fromEntries(Object.entries(red).map(([k, v]) => [k, v.left])));
+  // the last step fails, and then the key can not be revoked either: the team is not made, and what is left of it is of no use to anybody
+  const both = async (Act) => {
+    const w = await world({ Act, wrap: (e) => ({ ...e, revoke: (...x) => (w.fault ? no() : e.revoke(...x)) }) }); FAULTS['the end of the making is not on disk'](w); w.fault = true; const r = await press(w), T = w.tg.list().find((g) => !w.tg.teamOf(g.id)).id;
+    const at = { code: r.code, team: r.team === T, says: /nobody leads it and it holds no right/.test(r.why || ''), lead: w.tg.leadOf(T), opens: (await w.use('open', { cwd: w.proj, name: 'a job' })).startsWith('ok'), state: w.acts.state(T).unfinished === true, lines: w.said.length };
+    w.fault = false; const lines = (await w.acts.plan(w.picks)).lines, asked = [await w.acts.lead(T, NEXT), await w.acts.lead(T, null), await w.acts.words(T, 'You lead.'), await w.acts.renew(T, { ...w.picks, lines })].map((x) => x.code || 'done');
+    return { w, T, at, asked, look: await w.acts.look(), after: w.stands(), again: (await press(w)).ok === true };
+  };
+  const b = await both(ACT), bRed = await both(without(AF, '    if (!whole) nobody();\n', '', 'the-lead-stays')), bOpen = await both(without(AF, 'const m = placeOf(tk, team); if (tk.teamOf(m).making) throw', 'const m = placeOf(tk, team); if (false) throw', 'as-if-whole'));
+  ok(same(b.at, { code: 'not_on_disk', team: true, says: true, lead: null, opens: false, state: true, lines: 1 }), 'a take-back that cannot revoke the key: nobody leads what is left and it opens nobody; the answer and the journal say so', b.at);
+  ok(same(b.asked, Array(4).fill('team_unfinished')) && b.look === 1 && same(b.after, { groups: 0, teams: 0, keys: 0, grants: 0 }) && b.again, 'to a team that is not whole no lead, no words and no key are given, by that name: they would be gone with it. The next look takes it away, and the press makes one team', { asked: b.asked, look: b.look, after: b.after });
+  ok(bRed.at.opens === true && bRed.at.lead === LEAD && bOpen.asked.every((c) => c === 'done') && bOpen.look !== 0, 'RED (the key first, or nothing): a team nobody was told of stands, and its lead opens. RED (taken for whole): the words and the lead are taken, and go with it', { at: bRed.at, asked: bOpen.asked });
+}
+
+console.log('④ a hub that ends before each step');
+{
+  // the folder as it was at that moment, opened by a hub that starts
+  const cuts = async () => { const w = await world({ wrap: (e) => ({ ...e, mint: (o) => { cut('before the key'); const r = e.mint(o); cut('before the lead'); return r; }, grant: (...x) => { cut('before the right'); const r = e.grant(...x); cut('before the answer'); return r; } }) }), dirs = {}; const cut = (what) => { const d = path.join(w.at, what.replaceAll(' ', '-')); fs.cpSync(w.dir, d, { recursive: true }); dirs[what] = d; }; need(await press(w), 'the press'); cut('after it'); return { w, dirs }; };
+  const { w, dirs } = await cuts(), began = {}, red = {}, Red = without(AF, 'for (const team of tk.teamsInMaking()) {', 'for (const team of []) {', 'no-look-at-the-mark');
+  for (const [what, d] of Object.entries(dirs)) {
+    fs.cpSync(d, `${d}-red`, { recursive: true });
+    const h = await hub(d, { fresh: false, shut: true }), n = await h.acts.look(); await h.vault.unlock(PW, {});
+    const left = Object.values(h.stands()).join(), again = what === 'after it' ? null : await press(Object.assign(h, { picks: w.picks })), lines = h.said.length;
+    began[what] = { n, left, lines, again: again ? (again.ok ? Object.values(h.stands()).join() : again.code) : null, opens: String(await h.use('open', { cwd: w.proj, name: 'a job' })).startsWith('ok') };
+    const r = await hub(`${d}-red`, { fresh: false, Act: Red }); await r.acts.look(); red[what] = Object.values(r.stands()).join();
+  }
+  const { 'after it': whole, ...parts } = began;
+  ok(Object.values(parts).every((x) => x.n === 1 && x.left === '0,0,0,0' && x.lines === 1 && x.again === '2,1,1,1' && x.opens), 'the next start finds the mark and takes all of it back, the vault still locked, one line in the journal each; the press again makes one team with one key', parts);
+  ok(whole.n === 0 && whole.left === '2,1,1,1' && whole.lines === 0 && whole.opens, 'CONTROL: a team whose press was answered stands, and its lead opens', whole);
+  ok(red['before the answer'] === '2,1,1,1' && red['before the key'] === '2,1,0,0' && red['before the right'] === '2,1,0,0', 'RED (the mark is not looked at): a right nobody was told of stands, and the lead of a half-made team can be given no other', red);
+  // a renewal cut short: the team stays, the key nobody ever got goes
+  const { h: half, k } = await (async () => { const x = await world(), r = need(await press(x), 'a team'); x.engine.revoke(r.key); const key = need(x.engine.mint({ name: 'Never given', scopes: TK.TEAM_VERBS.slice(), limits: { cwdRoots: [x.proj], accounts: 'any' }, plan: (await x.acts.plan(x.picks)).lines, team: r.team }), 'a key').key.id; return { h: x, k: key }; })();
+  const n = await half.acts.look();
+  ok(n === 1 && same(half.stands(), { groups: 2, teams: 1, keys: 0, grants: 0 }) && half.said.length === 1 && half.said[0].includes(k), 'a new key of a standing team that was never given is revoked at the start, and the team stays', { n, said: half.said });
+  const held = await (async () => { const x = await world(); need(await press(x), 'a team'); const was = x.tg._state; x.tg._state = { version: 1, tasks: {} }; x.tg._unread = { file: 'task-groups.json', code: 'EIO', why: 'EIO', at: Date.now() }; const r = await x.acts.look(), keys = x.stands().keys; x.tg._unread = null; x.tg._state = was; return { r, keys }; })();
+  ok(held.r === null && held.keys === 1, 'while the Task Groups cannot be read nothing is judged: no key of a team is taken for one whose team is gone', held);
+}
+
+console.log('⑤ refused before anything is made');
+{
+  const w = await world(), first = need(await press(w), 'the first team'); await w.use('open', { cwd: w.proj, name: 'a job' }); const worker = `claude:${w.opens[0].id}`; w.conv(worker); w.conv('codex:c-term', { mode: 'terminal' }); w.conv('opencode:c-o'); w.conv('shell:c-s', { mode: 'terminal' }); w.conv('claude:c-far', { elsewhere: true });
+  const before = () => JSON.stringify([w.tg._state.tasks, w.disk().keys]), was = before(), code = async (more, picks) => { const r = await press(w, { lead: NEXT, ...more }, picks); return r.ok ? 'made' : r.code; };
+  const who = {}; for (const [what, lead] of Object.entries({ 'it leads one': LEAD, 'a worker': worker, 'nobody': '', 'not running': 'claude:c-gone', 'Codex in a terminal': 'codex:c-term', 'an agent that takes no message': 'opencode:c-o', 'a plain terminal': 'shell:c-s', 'on another machine': 'claude:c-far' })) who[what] = await code({ lead });
+  ok(same(Object.values(who), ['leads_already', 'is_worker', ...Array(6).fill('cannot_lead')]), 'who leads a team, who works in one, and who cannot hear a worker, or is told nothing, leads none', who);
+  const lines = (await w.acts.plan(w.picks)).lines, seen = {}; seen['no line was drawn'] = await code({ lines: [] }); seen['another folder\'s was'] = await code({ lines: [{ ...lines[0], folder: '/elsewhere' }] }); seen['another agent\'s'] = await code({ lines: [{ ...lines[0], agent: 'codex' }] });
+  const f = w.put(S, { permissions: { allow: ['Bash(rm:*)'] } }), moved = await press(w, { lead: NEXT, lines }); seen['a rule came since'] = moved.code; fs.writeFileSync(f, '{'); seen['the file is torn now'] = await code({ lines }); fs.rmSync(f); seen['an agent without a line'] = await code({}, { folders: [w.proj], agents: ['opencode'] });
+  ok(same(Object.values(seen), ['plan_unseen', 'plan_unseen', 'plan_unseen', 'plan_moved', 'plan_unread', 'agent_no_line']) && moved.plan.lines[0].own.length === 1, 'the press is held against the lines the page drew: one nobody saw, one that moved since (its answer brings the new one), one not read, one that is not offered', seen);
+  const picks = {}; for (const [what, p] of Object.entries({ 'no folder': { agents: ['claude'] }, 'no absolute one': { folders: ['proj'], agents: ['claude'] }, 'no agent': { folders: [w.proj], agents: [] }, 'an unknown one': { folders: [w.proj], agents: ['somebody'] }, 'too many lines': { folders: Array.from({ length: P.LINES_MAX }, (_, i) => `${w.proj}/${i}`), agents: ['claude', 'codex'] }, 'a list of modes': null })) picks[what] = p ? (await w.acts.plan(p)).code : (A.limitsPlan({ cwdRoots: [w.proj], accounts: 'any', permissionModes: ['bypassPermissions'] }, TK.TEAM_VERBS, { team: true })).code;
+  ok(Object.values(picks).every((c) => c === 'bad_args'), 'picks that say nothing are refused at the plan already, and a team\'s key takes no list of modes', picks);
+  w.vault.lock(); const locked = [await code({}), (await w.acts.plan(w.picks)).vault]; await w.vault.unlock(PW, {});
+  ok(same(locked, ['vault_locked', 'locked']) && before() === was && w.stands().teams === 1, 'the vault locked: refused by its name, the plan says it before the press; and after all of these the groups and the keys are what they were', locked);
+  const red = await world({ Act: without(AF, '    const led = leader(tk, raw.lead), held', '    const led = raw.lead, held', 'any-lead') }); need(await press(red), 'one'); red.conv('opencode:c-o');
+  const r1 = await press(red, { lead: 'opencode:c-o' }), blind = await world({ Act: without(AF, 'if (moved) throw stop({ ...moved, plan: p });', '', 'whatever-was-drawn') }), r2 = await press(blind, { lines: [] });
+  ok(r1.ok === true && r2.ok === true, 'RED: not asked who can lead, a conversation that hears nobody leads; not held against what was drawn, a line nobody saw is confirmed', { r1: r1.code, r2: r2.code });
+  void first;
+}
+
+console.log('⑥ who leads, and the key');
+{
+  const w = await world(), t = need(await press(w), 'a team'), job = { cwd: w.proj, name: 'a job' }; await w.use('open', job); const worker = w.opens[0].id, by = (who) => w.use('open', job, who);
+  w.conv(`claude:${worker}`); const no = [(await w.acts.lead(t.team, `claude:${worker}`)).code, (await w.acts.lead(t.team, 'claude:c-gone')).code, (await w.acts.lead('T-none', NEXT)).code];
+  ok(same(no, ['is_worker', 'cannot_lead', 'team_none']), 'another lead is held to the same as the first, and a group that is no team has none', no);
+  const a = await w.acts.lead(t.team, NEXT), after = [await by(LEAD), await by(NEXT), await w.use('end', { target: worker }, NEXT)];
+  ok(a.ok && a.was === LEAD && same(after, ['not_granted', `ok ${t.key}`, `ok ${t.key}`]) && w.tg.get(t.team).sessions.includes(LEAD), 'another lead: it opens, and has the worker the former one opened; the former one opens nobody and stays in the team\'s group', { a, after });
+  const b = await w.acts.lead(t.team, null, { out: true }), gone = [await by(NEXT), await w.use('open', { ...job, task: t.team }, NEXT)];
+  ok(b.ok && b.was === NEXT && b.lead === null && w.tg.leadOf(t.team) === null && !w.tg.get(t.team).sessions.includes(NEXT) && same(gone, ['not_granted', 'team_key_only']) && w.stands().keys === 1, 'taken back: nobody leads, the former lead is out of the team\'s group where the person said so, and the key waits for the next one', { b, gone });
+  need(await w.acts.lead(t.team, LEAD), 'the lead again'); need(w.engine.revoke(t.key), 'the vault window'); const none = [await by(LEAD), w.acts.state(t.team).key];
+  const lines = (await w.acts.plan(w.picks)).lines, n = need(await w.acts.renew(t.team, { ...w.picks, lines }), 'a new key'), then = [await by(LEAD), await w.use('end', { target: worker })];
+  ok(same(none, ['team_no_key', null]) && n.renewed === true && same(then, [`ok ${n.key}`, `ok ${n.key}`]) && w.stands().keys === 1, 'its key revoked in the vault window: the lead opens nobody, the page says there is none; a new one is made on the same page, and has the old one\'s workers', { none, then });
+  const f = w.put(S, { permissions: { allow: ['Bash(rm:*)'] } }), stop = await by(LEAD), drawn = await w.acts.plan({ ...w.picks, team: t.team }), c = need(await w.acts.renew(t.team, { ...w.picks, lines: drawn.lines }), 'confirmed'), goes = await by(LEAD); fs.rmSync(f);
+  ok(stop === 'plan_moved' && c.renewed === false && c.key === n.key && goes === `ok ${n.key}`, 'a line that moved stops the openings, and confirmed anew on the page it is the same key that opens again', { stop, goes });
+  // how many of its workers may run at a time (row B-5418 U3) is a limit of the key like the others: it stands until it is said again
+  const runs = () => w.engine.teamKeys()[0].limits.running || null, conf = async (more) => { const d = await w.acts.plan({ ...w.picks, team: t.team, ...more }); need(await w.acts.renew(t.team, { ...w.picks, ...more, lines: d.lines }), 'confirmed'); return [d.key.limits.running || null, runs()]; }, many = [await conf({ running: 3 }), await conf({}), await conf({ running: null }), (await w.acts.plan({ ...w.picks, running: 0 })).code];
+  ok(same(many, [[3, 3], [3, 3], [null, null], 'bad_args']), 'the number of workers that may run at a time is said by the plan as the key keeps it, stands where the page does not name it, and goes by the person\'s word', many);
+  const failing = await world({ wrap: (e) => ({ ...e, grant: (...x) => (failing.fault ? { ok: false, code: 'failed', why: 'the disk is full' } : e.grant(...x)) }) }), ft = need(await press(failing), 'a team'); failing.engine.revoke(ft.key); failing.fault = true;
+  const fr = await failing.acts.renew(ft.team, { ...failing.picks, lines: (await failing.acts.plan(failing.picks)).lines });
+  ok(!fr.ok && failing.stands().keys === 0 && failing.stands().teams === 1 && failing.tg.teamOf(ft.place).key === null, 'a new key that cannot be given is taken back, and the team stays', { fr, left: failing.stands() });
+  const wrote = need(await w.acts.words(t.team, 'You lead the harbour.'), 'the words'), st = w.acts.state(t.team), stands = (await w.acts.plan({ ...w.picks, team: t.team })).lines;   // (the lines of the last «confirmed» above, a rule less than `drawn`)
+  ok(wrote.ok && st.words === 'You lead the harbour.' && st.lead === LEAD && st.key.id === n.key && same(st.key.lines, stands) && st.workers.includes(`claude:${worker}`) && !st.workers.includes(LEAD), 'the team\'s parts by name: who leads and what that one is told, the key with its lines, the workers', st);
+  // put away, it rests whole
+  w.tg.update(t.team, { archived: true }); const rest = [w.tg.groupsForSession({ sessionKey: LEAD }).length, await by(LEAD)]; w.tg.update(t.team, { archived: false });
+  ok(same(rest, [0, 'team_resting']) && w.tg.groupsForSession({ sessionKey: LEAD }).length === 2 && await by(LEAD) === `ok ${n.key}`, 'put away, the lead\'s place rests with the team: its lead is told nothing of it and opens nobody; brought back, both stand', rest);
+  // two presses at once: one after the other, each over what the first left
+  const two = await world(), lp = (await two.acts.plan(two.picks)).lines, both = await Promise.all(['One', 'Two'].map((title) => two.acts.make({ title, lead: LEAD, ...two.picks, lines: lp })));
+  ok(both[0].ok === true && both[1].code === 'leads_already' && same(two.stands(), { groups: 2, teams: 1, keys: 1, grants: 1 }), 'two presses at once with one lead: the first makes its team, the second is refused by name and leaves nothing', both.map((r) => r.code || 'made'));
+  // while the keys cannot be read nobody can say whose worker a conversation is: none is named the lead then. The take-back goes on
+  const shut = async (Act) => { let held = false; const h = await world({ Act, wrap: (e) => ({ ...e, teamKeys: () => (held ? [] : e.teamKeys()), workerOf: (...x) => (held ? null : e.workerOf(...x)), held: () => (held ? { code: 'automation_unread', why: 'a stand-in' } : e.held()) }) }), t0 = need(await press(h), 'a team'); await h.use('open', { cwd: h.proj, name: 'a job' }); const one = `claude:${h.opens[0].id}`; h.conv(one);
+    held = true; const back = (await h.acts.lead(t0.team, null)).ok, named = (await h.acts.lead(t0.team, one)).code || 'leads'; held = false; return [back, named, h.tg.leadOf(t0.team)]; };
+  const sg = await shut(ACT), sr = await shut(without(AF, '    teamKeys();   // (while the keys are not read nobody can say whose worker it is: refused by the hold\'s name. The take-back asks nothing here)\n', '', 'whose-worker-is-not-known'));
+  ok(same(sg, [true, 'automation_unread', null]) && sr[1] === 'leads' && /^claude:w-/.test(sr[2] || ''), 'the keys cannot be read: the lead is taken back, and nobody is named, by the name of the hold. RED (it is not asked): a worker of the team leads it', { sg, sr });
+}
+
+console.log('⑦ the team goes');
+{
+  const w = await world(), t = need(await press(w), 'a team'), job = { cwd: w.proj, name: 'a job' }; await w.use('open', job); const g = w.tg.create({ title: 'Another group' }).id; w.tg.bind(g, LEAD);
+  const d = await w.acts.drop(t.team), left = w.stands();
+  ok(d.ok && d.was.title === 'Harbour works' && d.was.lead === LEAD && d.was.key.id === t.key && d.was.workers.length === 1 && same(left, { groups: 1, teams: 0, keys: 0, grants: 0 }) && w.tg.get(g).sessions.includes(LEAD), 'its key with the grant, the lead\'s place and its Task Group go, each named in the answer; the lead\'s other group stays', { was: d.was, left });
+  ok(['not_granted', 'team_key', 'key_revoked'].includes(await w.use('open', job)) && w.acts.state(t.team).code === 'team_none' && w.disk().groups.every((x) => !x.team), 'who led it opens nobody, and the disk holds no part of it');
+  // …and whom it opened is a worker of nobody: it may lead a team of its own
+  const freed = async (o) => { const x = await world(o), r = need(await press(x), 'a team'); await x.use('open', { cwd: x.proj, name: 'a job' }); const id = `claude:${x.opens[0].id}`; x.conv(id); const was = (await press(x, { lead: id })).code, gone = await x.acts.drop(r.team), n = await press(x, { lead: id }); return [was, gone.ok, n.code || 'made']; };
+  const fr = await freed({}), frRed = await freed({ facts: without('src/server/team-facts.js', '|| !tk.leadPlaceOf(T)) return true;', ') return true;', 'kept-for-good') });
+  ok(same(fr, ['is_worker', true, 'made']) && same(frRed, ['is_worker', true, 'is_worker']), 'whom a team opened leads none while it stands; once it is deleted that conversation is like any other (RED: it stays the worker of a team nobody can find)', { fr, frRed });
+  // a group cannot go just now (what the archive holds of it does not go, say), the team's own or the lead's place: what is left holds no right
+  const stuck = async (Act, which, then = (x, r) => x.acts.drop(r.team).then((d) => d.ok)) => { const x = await world({ Act }), r = need(await press(x), 'a team'), go = x.tg._archiveDrop.bind(x.tg); x.tg._archiveDrop = (id) => { if (id === r[which]) throw Object.assign(new Error('busy'), { code: 'EVSARCHIVEBUSY' }); return go(id); };
+    const a = await x.acts.drop(r.team), st = x.acts.state(r.team), at = { ...x.stands(), opens: (await x.use('open', { cwd: x.proj, name: 'a job' })).startsWith('ok'), state: [st.ok, st.unfinished, st.key, st.lead] }; x.tg._archiveDrop = go; return { code: a.code, says: /half deleted: nobody leads it and it holds no right/.test(a.why || ''), at, again: await then(x, r), after: x.stands() }; };
+  const LAST = "    for (const k of teamKeys()) if (k.team === team) must(engine.revoke(k.id, { by }));\n    nobody();\n    if (has(tk, team)) await removed((answer) => tk.remove(team, { answer, team: true }));\n    if (M) await removed((answer) => tk.dropLeadPlace(M, { answer }));\n", [KEY, ...REST] = LAST.split(/(?<=\n)/);
+  const s = await stuck(ACT, 'team'), s2 = await stuck(ACT, 'place', (x) => x.acts.look()), red = await stuck(without(AF, LAST, [...REST, KEY].join(''), 'the-right-last'), 'team');
+  ok([s, s2].every((x) => x.code === 'TASK_ARCHIVE_KEPT' && x.says && x.at.teams === 1 && x.at.keys === 0 && x.at.grants === 0 && !x.at.opens && same(x.at.state, [true, true, null, null]) && same(x.after, { groups: 0, teams: 0, keys: 0, grants: 0 })) && s.at.groups === 2 && s2.at.groups === 1 && s.again === true && s2.again === 1, 'a delete that stops half way, at the team\'s own group or at the lead\'s place, has taken the right first and says what is left; its page says so too; the next press ends it, or the next start\'s look', { s, s2 });
+  ok(red.at.keys === 1 && red.at.grants === 1, 'RED (the right goes last): the key and its grant stand on after a delete that stopped', red.at);
+  const bad = await world(), bt = need(await press(bad), 'a team'), KF = path.join(bad.dir, A.STORE_FILE); await bad.tg.persisted(); fs.renameSync(KF, `${KF}-aside`); fs.mkdirSync(KF);   // (a read of it fails; it is read at a start)
+  const next = await hub(bad.dir, { fresh: false }), h = await next.acts.drop(bt.team), l = await next.acts.look();
+  ok(h.code === 'automation_unread' && next.tg.leadPlaceOf(bt.team) === bt.place && next.tg.leadOf(bt.team) === LEAD && !next.tg.teamOf(bt.place).making && l === null, 'the list of the keys cannot be read: the team stays whole, for a key nobody can see would keep its right; and the start\'s look judges nothing', { h, l });
+}
+
+console.log('⑧ the line a worker starts under');
+{
+  const opening = async (o, more = {}) => {
+    const w = await world(o); w.put(U, { permissions: { defaultMode: 'acceptEdits' } }); w.put(S, { permissions: { allow: ['Bash(npm test:*)'] } }); fs.mkdirSync(path.join(w.proj, 'sub'));
+    need(await press(w, {}, { folders: [w.proj], agents: ['claude', 'codex'] }), 'a team'); const run = (args = {}) => w.use('open', { cwd: w.proj, name: 'a job', ...args }), last = () => w.opens[w.opens.length - 1], out = { w, run, last }; Object.assign(out, more); return out; };
+  const x = await opening(), first = await x.run(), mode = x.last().permission, codex = await x.run({ backend: 'codex' }), cm = x.last().permission, sub = await x.run({ cwd: path.join(x.w.proj, 'sub') });
+  ok([first, codex, sub].every((r) => r.startsWith('ok')) && same([mode, cm], ['acceptEdits', 'default']) && !x.w.engine.list().keys.find((k) => k.team).limits.permissionModes.length, 'a worker is started in the mode of its line, by name, a folder below a picked one too; the key has no list of modes', { first, codex, sub, mode, cm });
+  const row = json(path.join(x.w.dir, A.STORE_FILE)).opened; ok(same(row.map((r) => r.mode), ['acceptEdits', 'default', 'acceptEdits']), 'what it was started with stands in its row', row);
+  const steps = {}, n = x.w.opens.length, put = (f, b) => x.w.put(f, b), back = () => { put(U, { permissions: { defaultMode: 'acceptEdits' } }); put(S, { permissions: { allow: ['Bash(npm test:*)'] } }); };
+  put(U, { permissions: { defaultMode: 'bypassPermissions' } }); steps['another mode in the person\'s own file'] = await x.run(); back(); put(S, { permissions: { allow: ['Bash(npm test:*)', 'Bash(curl:*)'] } }); steps['a pull brings a rule'] = await x.run(); steps['Codex beside it'] = (await x.run({ backend: 'codex' })).slice(0, 2); back();
+  const own = put('proj/sub/.claude/settings.json', { permissions: { allow: ['Bash(rm:*)'] } }); steps['a folder below with a file of its own'] = await x.run({ cwd: path.join(x.w.proj, 'sub') }); steps['the picked one meanwhile'] = (await x.run()).slice(0, 2); fs.rmSync(own); fs.writeFileSync(path.join(x.w.at, S), '{'); steps['a torn file'] = await x.run(); back(); steps['an agent nobody ticked'] = await x.run({ backend: 'antigravity' }); steps['the mode named by the lead'] = await x.run({ permission: 'bypassPermissions' });
+  ok(same(Object.values(steps), ['plan_moved', 'plan_moved', 'ok', 'folder_differs', 'ok', 'plan_unread', 'agent_not_allowed', 'permission_by_person']) && x.w.opens.length === n + 2 && !x.w.notices.length, 'what a worker may do there is not what the person confirmed any more: it is not started, by that name, and no card and no notice is filed; the others go on', steps);
+  const told = await opening({ E: without(EF, 'if (!r.ok && keyId && (keyById(keyId) || {}).team && Object.values(A.LIMIT_CODES).includes(r.code)) r.callerMistake = true;', '', 'a-limit-is-told-to-the-person') }); await told.run({ backend: 'antigravity' });
+  ok(same(told.w.notices, ['agent_not_allowed']), 'RED (a limit of the team\'s key is told as any key\'s): a notice for the person each time its lead asks for an agent the team has not', told.w.notices);
+  const EL = '    if (k.team) { const l = await byLine(k, eff.backend, v.cwd); if (!l.ok) return { ...l, args }; judged = l.mode; }', y = await opening({ E: without(EF, EL, "    if (k.team) judged = 'acceptEdits';", 'the-line-of-the-press') }); y.w.put(S, { permissions: { allow: ['Bash(curl:*)'] } });
+  ok((await y.run()).startsWith('ok'), 'RED (the line is asked at the press alone): the worker starts with a rule nobody confirmed');
+  // brought back
+  const again = async (h, facts) => { const id = h.w.opens[0].id; h.w.facts.set(id, { backend: 'claude', conversationId: id, cwd: h.w.proj, hostId: null, ranIn: 'acceptEdits', saved: null, builtIn: 'default', offered: () => true, ...facts }); const r = await h.w.engine.use({ caller: { conversationId: 'c-lead', sessionKey: LEAD, name: 'lead', live: true, groups: h.w.tg.memberIds({ sessionKey: LEAD }) }, verb: 'conversations.resume', args: { target: id } }); return r.ok ? `ok ${r.result.permission}` : r.code; };
+  const r = { 'as it ran': await again(x, {}), 'a person changed its mode in its window': await again(x, { ranIn: 'plan' }), 'a person picked one for its next start': await again(x, { saved: 'bypassPermissions' }), 'its record says nothing': await again(x, { ranIn: null }), 'on another machine': await again(x, { hostId: 'h-1' }), 'its folder is not known': await again(x, { cwd: null }), '…yet': await again(x, { cwd: null, folderLate: true }) };
+  ok(same(Object.values(r), ['ok acceptEdits', 'ok plan', 'ok bypassPermissions', 'ok acceptEdits', 'plan_unread', 'plan_unread', 'store_unread']), 'brought back by its lead it runs in the mode of its line, or in the one a person gave it by hand; where its folder is not known here only the person brings it back', r);
+  x.w.put(S, { permissions: { allow: ['Bash(curl:*)'] } }); const m = [await again(x, {}), await again(x, { saved: 'plan' })]; back(); x.w.put(U, { permissions: { defaultMode: 'default' } }); need(await x.w.acts.renew(x.w.tg.teamsLedBy(LEAD)[0], { folders: [x.w.proj], agents: ['claude', 'codex'], lines: (await x.w.acts.plan({ folders: [x.w.proj], agents: ['claude', 'codex'] })).lines }), 'confirmed'); m.push(await again(x, {}));
+  ok(same(m, ['plan_moved', 'plan_moved', 'ok default']), 'a line that moved keeps it down too; and once the person has confirmed another mode, that is the one it comes back in', m);
+  // the line changes twice: what it was started in by the key is no person's hand
+  const twice = async (o) => { const h = await opening(o), out = [], confirm = async (mode) => { h.w.put(U, { permissions: { defaultMode: mode } }); need(await h.w.acts.renew(h.w.tg.teamsLedBy(LEAD)[0], { folders: [h.w.proj], agents: ['claude', 'codex'], lines: (await h.w.acts.plan({ folders: [h.w.proj], agents: ['claude', 'codex'] })).lines }), 'confirmed'); }; await h.run();
+    await confirm('bypassPermissions'); out.push(await again(h, { ranIn: 'acceptEdits' })); await confirm('default'); out.push(await again(h, { ranIn: 'bypassPermissions' }), await again(h, { ranIn: 'plan' }), await again(h, { ranIn: 'default' })); return out; };
+  const tw = await twice({}), twRed = await twice({ E: without(EF, 'if (key.team && ran0 && ran0.ok && !ran0.byHand) lineRan(', 'if (false) lineRan(', 'the-opening-alone') });
+  ok(same(tw, ['ok bypassPermissions', 'ok default', 'ok plan', 'ok default']), 'brought back under a line that was confirmed anew, and once more after the next one: each time in the mode of the line that stands; one a person gave it by hand stays', tw);
+  ok(twRed[0] === 'ok bypassPermissions' && twRed[1] === 'ok bypassPermissions', 'RED (its row keeps the mode of its opening): the mode of a line the person has taken back is held for the person\'s hand, and it comes back in it', twRed);
+  // it waits its turn in the hub's line, and is judged again when that comes
+  const waited = async (change, { CO: Ops = CO, saved = null, before = null, ...o } = {}) => {
+    const h = await opening(o), w = h.w, on = { saved, away: false }; await h.run(); await h.run(); const [a, b] = w.opens.map((x) => x.id), T = w.tg.teamsLedBy(LEAD)[0], began = [], ends = []; let free = null, first = null; if (before) await before({ w, T }); const held = new Promise((r) => { free = r; }), at = new Promise((r) => { first = r; });
+    const facts = { goal: 'none', queue: 0, timerMark: null, mode: 'chat', cwd: w.proj, hostId: null, kept: true, stoppedAt: 5, stopReason: ENDED_REASON, endedBy: { kind: 'agent', actorId: 'automation:ak-1' }, permission: 'acceptEdits' };
+    const line = RL.createResumeLine({ maxStarts: 1, log: () => { }, start: RL.startThrough({ reopen: async (s, by) => { began.push(`${s.sessionKey === `claude:${b}` ? 'the second' : 'the first'} in ${by.judged.permission}`); if (began.length === 1) { first(); await held; } return { ok: true, sessionId: 's-x' }; } }) });
+    w.verbs['conversations.resume'] = Ops.automationVerbs({ activeSessions: new Map(), resumeLine: { submit: (x) => { const q = line.submit(x); ends.push(q.result); return q; } }, resumeFactsOf: async () => facts, isArchived: () => on.away, resumeRowOf: () => harnessRowOf(capsOf('claude')), listedRow: async () => ({ answered: true, row: { cwd: w.proj } }), savedModeOf: () => on.saved, deadOf: (t) => ({ conversationId: t, sessionKey: `claude:${t}`, name: 'A worker', groups: [] }) })['conversations.resume'];
+    const one = w.use('resume', { target: a }); if (await Promise.race([at, one])) free(); const two = await w.use('resume', { target: b }); await change({ w, T, b, facts, h, on }); free(); const r = await ends[1], r1 = await one; return { asked: [r1.slice(0, 2), two.slice(0, 2)], end: r.ok ? 'started' : r.code, began, rows: json(path.join(w.dir, A.STORE_FILE)).opened.map((x) => x.mode) };
+  };
+  const confirmed = async ({ w, T }) => { w.put(U, { permissions: { defaultMode: 'default' } }); need(await w.acts.renew(T, { folders: [w.proj], agents: ['claude', 'codex'], lines: (await w.acts.plan({ folders: [w.proj], agents: ['claude', 'codex'] })).lines }), 'confirmed'); };
+  const CHANGES = { 'nothing': () => { }, 'its key is taken back': ({ w, T }) => { need(w.engine.revoke(w.acts.state(T).key.id), 'the revoke'); }, 'another leads': async ({ w, T }) => { need(await w.acts.lead(T, NEXT), 'another'); }, 'the team is put away': ({ w, T }) => { w.tg.update(T, { archived: true }); }, 'a rule comes': ({ w }) => { w.put(S, { permissions: { allow: ['Bash(curl:*)'] } }); },
+    'another mode is confirmed': confirmed, 'a person takes it out': ({ w, T, b }) => { w.tg.unbind(T, `claude:${b}`, { by: 'person' }); }, 'a person has ended it since': ({ facts }) => { facts.endedBy = { kind: 'person' }; }, 'a person archived it': ({ on }) => { on.away = true; } };
+  const turn = {}; for (const [what, f] of Object.entries(CHANGES)) turn[what] = await waited(f);
+  ok(Object.values(turn).every((x) => same(x.asked, ['ok', 'ok'])) && same(turn.nothing, { asked: ['ok', 'ok'], end: 'started', began: ['the first in acceptEdits', 'the second in acceptEdits'], rows: ['acceptEdits', 'acceptEdits'] }), 'two at once with room for one: both are taken, the second waits, and starts in its turn where nothing changed', turn.nothing);
+  ok(same(Object.values(turn).slice(1).map((x) => x.end), ['key_revoked', 'team_key', 'team_resting', 'plan_moved', 'plan_moved', 'team_key_only', 'ended_by_person', 'archived']) && Object.values(turn).slice(1).every((x) => x.began.length === 1), 'what allowed it is asked again when its turn comes: the key taken back, another lead, the team put away, a rule or another mode since, a person who took it out, ended it or archived it: it does not start, by that name', turn);
+  const RLred = without('src/server/resume-line.js', "typeof x.still === 'function' ? await x.still() : null", 'null', 'asked-once'), late = await (async () => { const was = RL.startThrough; RL.startThrough = RLred.startThrough; try { return await waited(CHANGES['a rule comes']); } finally { RL.startThrough = was; } })();
+  ok(late.end === 'started' && late.began.length === 2, 'RED (asked at the call alone): it starts with a rule nobody confirmed', late);
+  // what a person saved for its next start is read at the turn, not at the call
+  const calmer = ({ on }) => { on.saved = 'plan'; }, OPF = 'src/server/conversation-ops.js', sv = await waited(calmer, { saved: 'bypassPermissions' }), svRed = await waited(calmer, { saved: 'bypassPermissions', CO: without(OPF, 'ctx.still({ ranIn: ranIn(f), saved: s.saved })', 'ctx.still()', 'saved-as-it-was') });
+  ok(sv.end === 'plan_moved' && sv.began.length === 1 && svRed.end === 'started' && svRed.began[1] === 'the second in bypassPermissions', 'a person who saved a calmer mode for it while it waited: it does not start in the one before (RED: judged by what was read at the call, it skips every question)', { sv, svRed });
+  // what it was started in by the key stands in its row, by the hub's own road
+  const inRow = async (o) => (await waited(() => { }, { before: confirmed, ...o })).rows, rowNow = await inRow({}), rowRed = await inRow({ CO: without(OPF, 'still, started: ctx.started || null, over: ctx.over || null }', 'still }', 'the-start-is-not-told') });
+  ok(same(rowNow, ['default', 'default']) && same(rowRed, ['acceptEdits', 'acceptEdits']), 'each start of the hub\'s line writes the mode it was started in to its row (RED: the line is not handed the word): the next change of the line would take it for a person\'s hand', { rowNow, rowRed });
+  const z = await opening({ E: without(EF, 'const m = k.team ? await lineAgain(k, facts) : await reopenMode(k, facts), offered', 'const m = await reopenMode(k, facts), offered', 'by-the-list') }); await z.run();
+  ok(await again(z, {}) === 'permission_not_allowed', 'RED (judged by the key\'s list of modes, which a team has not): no worker ever comes back');
+}
+
+console.log('⑧b a worker that comes back without its team\'s key: a wake, a person\'s reply in For you');
+{
+  const IRF = 'src/server/inbox-reopen.js', IR = require('../' + IRF), LIVE = 'bypassPermissions', wide = { permission: LIVE, extraArgs: '--dangerously-skip-permissions' }, RUN = { restartOf: 'sess-1', restartAt: 7, accountJudged: true };
+  /** a team with one worker under the line «acceptEdits», and the hub's one road that starts an ended conversation again; the instance's own setting skips every question */
+  const down = async ({ Road = IR, ask = (w) => w.engine.teamStart, seenOn = null, ...o } = {}) => {
+    const w = await world(o), us = { sessionConfigs: {} }, starts = [], said = [], lines = async (mode) => { w.put(U, { permissions: { defaultMode: mode } }); return (await w.acts.plan(w.picks)).lines; };
+    w.put(U, { permissions: { defaultMode: 'acceptEdits' } }); need(await press(w), 'a team'); await w.use('open', { cwd: w.proj, name: 'a job' }); const id = w.opens[0].id, T = w.tg.teamsLedBy(LEAD)[0], key = `claude:${id}`, meta = { backend: 'claude', backendSessionId: id, permissionMode: 'acceptEdits', cwd: w.proj, mode: 'chat', webuiSessionId: 'sess-1', createdAt: 7 };
+    const road = Road.create({ getOpenConversation: () => async (data, by, { ws }) => { const no = seenOn ? require('../src/team-line.js').elsewhere(ws, seenOn) : null; if (no) { ws.send(JSON.stringify({ type: 'error', ...no })); return; } starts.push({ mode: data.permissionMode || null, args: data.extraArgs || null, states: data.restartOf ? data.restartOf.states.join() : null, byKey: ws._byKey === true }); ws.send(JSON.stringify({ type: 'created', sessionId: `s-again-${starts.length}`, name: 'a job' })); }, activeSessions: new Map(), discover: async () => ({ cwd: w.proj }), readUserState: () => us, defaultsFor: () => wide, teamStart: ask(w), keptOf: async () => ({ meta }), log: (l) => said.push(l) });
+    /** one start → 'mode, arguments, what it states, whose' | the refusal's code */
+    const again = async (item = {}, by = null) => { const n = starts.length, r = await road.reopen({ sessionKey: key, cwd: w.proj, ...item }, { by }), s = starts[n]; out.last = r; return s ? [s.mode, s.args, s.states, s.byKey ? 'a key\'s run' : 'nobody\'s'].map(String).join(' · ') : r.code; };
+    const confirm = async (mode) => { const l = await lines(mode); need(await w.acts.renew(T, { ...w.picks, lines: l }), 'confirmed'); }, row = () => json(path.join(w.dir, A.STORE_FILE)).opened[0].mode, out = { w, us, id, T, key, meta, road, again, confirm, row, starts, said, last: null }; return out;
+  };
+  const x = await down(), reply = await x.again({}, 'someone'), wake = await x.again(RUN, 'vibespace'), pool = await x.again({ restartOf: 'sess-1', pool: 'p-1' }, 'pool-restart');
+  ok(reply === 'acceptEdits · null · null · a key\'s run' && wake === 'acceptEdits · null · account,permission · a key\'s run', 'a person\'s reply and a wake start it in the mode of its line, by name, with none of the instance\'s arguments, and it stays a key\'s run', { reply, wake });
+  ok(pool === `null · ${wide.extraArgs} ·  · nobody's`, 'the pool\'s move goes on with what that run had: the create reads that itself (test-restart-kept-run)', pool);
+  const red = await down({ ask: () => null });
+  ok(await red.again({}, 'someone') === `${LIVE} · ${wide.extraArgs} · null · nobody's`, 'RED (nobody asks whether it is a worker): the reply starts it as the instance is set, and it skips every question', red.starts);
+  // a person's hand stays, and one the team let go is like any other
+  x.us.sessionConfigs[x.key] = { permission: 'plan' }; const saved = await x.again(RUN, 'vibespace'); delete x.us.sessionConfigs[x.key]; x.meta.permissionMode = 'plan'; const ran = await x.again(RUN, 'vibespace'); x.meta.permissionMode = 'acceptEdits';
+  ok([saved, ran].every((r) => r.startsWith('plan · null ')) && x.row() === 'acceptEdits', 'a mode a person saved for it, or gave it in its window, is theirs and stays; its row keeps what the line said', { saved, ran, row: x.row() });
+  // the line moved: down it stays, by name; the person is told what they can do
+  x.w.put(S, { permissions: { allow: ['Bash(curl:*)'] } }); const n = x.starts.length, moved = [await x.again({}, 'someone'), await x.again(RUN, 'vibespace')], told = x.last; fs.rmSync(path.join(x.w.at, S));
+  fs.writeFileSync(path.join(x.w.at, S), '{'); const torn = await x.again({}, 'someone'), told2 = x.last; fs.rmSync(path.join(x.w.at, S));
+  ok(same(moved, ['plan_moved', 'plan_moved']) && torn === 'plan_unread' && x.starts.length === n && /is no longer what you confirmed/.test(told.i18n.key) && /could not be read/.test(told2.i18n.key) && /not what the person confirmed/.test(told.why), 'what it may do there is not what the person confirmed, or cannot be read: neither a wake nor a reply starts it', { moved, torn, told });
+  // each start is written down, so the next change of the line is no person's hand
+  const twice = async (o) => { const h = await down(o), out = []; await h.confirm('default'); out.push((await h.again(RUN, 'vibespace')).split(' · ')[0], h.row()); h.meta.permissionMode = 'default'; await h.confirm('acceptEdits'); out.push((await h.again({}, 'someone')).split(' · ')[0]); return out; };
+  // Claude Code writes «manual» in its record for the mode the person confirmed as «default»: one mode, no hand
+  const manual = async (o) => { const h = await down(o); await h.confirm('default'); await h.again(RUN, 'vibespace'); h.meta.permissionMode = 'manual'; const r = [(await h.again({}, 'someone')).split(' · ')[0]]; await h.confirm('acceptEdits'); r.push((await h.again({}, 'someone')).split(' · ')[0]); return r; };
+  const mn = await manual({}), mnRed = await manual({ Road: without(IRF, 'builtInAlso: own.permissionBuiltInAlso || null,', '', 'two-words-two-modes') });
+  ok(same(mn, ['default', 'acceptEdits']) && same(mnRed, ['manual', 'manual']), 'the program\'s other word for the mode it was started in is that mode (RED: it is held for a person\'s hand, and stays when the line changes)', { mn, mnRed });
+  const tw = await twice({}), twRed = await twice({ Road: without(IRF, '      if (team) team.ran();\n', '', 'not-written-down') });
+  ok(same(tw, ['default', 'default', 'acceptEdits']) && same(twRed, ['default', 'acceptEdits', 'default']), 'started under a line that was confirmed anew, its row says so (RED: the next line finds it in a mode its row does not know, and holds that for a person\'s hand)', { tw, twRed });
+  // not known is not «no worker»
+  const held = async (o) => { const h = await down(o), tg = h.w.tg, was = tg._state; tg._state = { version: 1, tasks: {} }; tg._unread = { file: 'task-groups.json', code: 'EIO', why: 'EIO', at: Date.now() }; const r = await h.again({}, 'someone'), i = h.last.i18n; tg._unread = null; tg._state = was; return [r, i ? /Try again in a moment/.test(i.key) : null, (await h.again({}, 'someone')).split(' · ')[0]]; };
+  const hn = await held({}), hr = await held({ E: without(EF, '    if (held) return named(PLACES_UNKNOWN, held);\n', '', 'held-is-no-worker') });
+  ok(same(hn, ['not_ready', true, 'acceptEdits']) && hr[0].startsWith(LIVE), 'while the Task Groups cannot be read it is not started, and at once when they are (RED: held as nobody\'s worker, it skips every question)', { hn, hr });
+  x.w.tg.unbind(x.T, x.key, { by: 'person' }); const out = await x.again({}, 'someone'), other = await (async () => { const w = await world(); return w.engine.teamStart('c-any', { cwd: w.proj }); })();
+  ok(out === `${LIVE} · ${wide.extraArgs} · null · nobody's` && other === null, 'one that a person took out of the team, and any conversation where no team stands, starts as ever', { out, other });
+  // it was last seen on a paired machine: its line was read here, so nothing starts and nothing is attached there, whoever asks (src/team-line.js elsewhere; its place in the create: test-session-spawn-line)
+  const there = async (Road = IR) => { const h = await down({ Road, seenOn: 'box-9' }), r = [await h.again(RUN, 'system:deliveries'), await h.again({}, 'someone')], said = h.last; h.w.tg.unbind(h.T, h.key, { by: 'person' }); return { r, said, starts: h.starts.length, free: (await h.again({}, 'someone')).split(' · ')[0] }; };
+  const th = await there(), thR = await there(without(IRF, '...(lineHere ? { _lineHere: true } : {}), ', '', 'nobody-says-where-it-was-read'));
+  ok(same(th.r, ['plan_unread', 'plan_unread']) && !th.starts && /could not be read/.test(th.said.i18n.key) && /box-9/.test(th.said.why) && th.free === LIVE, 'a worker last seen on a paired machine: neither a wake nor a person\'s reply starts it there, for its line was read here, and the person is told so; one of no team goes on there as ever', th);
+  ok(same(thR.r, ['acceptEdits · null · account,permission · a key\'s run', 'acceptEdits · null · null · a key\'s run']), 'RED (the start does not say where its line was read): it runs on the other machine under a line nobody read there', thR.r);
+  // the wake's own hand: not known keeps it owed (src/server/delivery-wake.js)
+  ok(text('src/server/delivery-wake.js').includes("if (r && r.ok === false && r.code === 'not_ready') { await unmark(r); sh.releaseWake(cid, claim); return { ok: false, outcome: 'held'") && text('server.js').includes("teamStart: (id, facts) => require('./src/server/conversation-ops.js').callOp('teamStart', id, facts) })") && text(WF.replace('team-wiring', 'mounts-plugins-wiring')).includes('teamStart: (id, facts) => automation.teamStart(id, facts), '), 'the hub hands that road the engine\'s judge, and a wake that cannot be judged now stays owed');
+}
+
+console.log('⑨ the doors');
+{
+  const called = [], teams = Object.fromEntries(['plan', 'make', 'renew', 'lead', 'words', 'drop', 'state'].map((f) => [f, (...a) => { called.push([f, ...a]); return f === 'drop' ? { ok: false, code: 'TASK_GROUPS_UNREAD', why: 'held' } : f === 'make' ? { ok: false, code: 'not_on_disk', why: 'full' } : { ok: true, f }; }]));
+  const mount = (R) => { const routes = {}; R.registerTeamRoutes(Object.fromEntries(['get', 'post', 'delete'].map((m) => [m, (p, h) => { routes[`${m.toUpperCase()} ${p}`] = h; }])), { teams, who: () => 'someone' }); return routes; }, R = require('../' + RF), routes = mount(R);
+  const PAGE = { host: 'hub.test', origin: 'http://hub.test', 'sec-fetch-site': 'same-origin' }, go = (r, headers, body = {}) => new Promise((done) => { let code = 200; const res = { set() { }, status: (c) => { code = c; return res; }, json: (o) => done({ code, o }) }; r({ headers, params: { id: 'T-1' }, body, query: {} }, res); });
+  const BODY = { 'POST /api/teams/:id/lead': { lead: null, out: true }, 'POST /api/teams/:id/words': { words: 'x' } }, names = Object.keys(routes), ask = async (rs, headers) => { const out = []; for (const n of names) out.push((await go(rs[n], headers, BODY[n] || {})).code); return out; };
+  const bearer = await ask(routes, { ...PAGE, authorization: 'Bearer vsst_agent' }), job = await ask(routes, { ...PAGE, authorization: 'Bearer jbt_x' }), far = await ask(routes, { host: 'hub.test', origin: 'http://evil.test', 'sec-fetch-site': 'cross-site' });
+  ok(names.length === 7 && [bearer, job, far].every((l) => l.every((c) => c === 403)) && !called.length, 'seven doors: an agent\'s token, a job\'s, and another site\'s page are refused at each, and nothing is asked of the team', { names, bearer });
+  const page = await ask(routes, PAGE);
+  ok(same(page, [200, 503, 200, 200, 200, 200, 503]) && same(called.map((c) => c[0]), ['plan', 'make', 'state', 'renew', 'lead', 'words', 'drop']) && same(called[4], ['lead', 'T-1', null, { out: true }]) && called[1][2].by === 'user:someone', 'the person\'s own page passes, each door asks its act, who pressed is written, and a refusal has its status', { page, called });
+  const odd = [(await go(routes['POST /api/teams/:id/lead'], PAGE, {})).code, (await go(routes['POST /api/teams/:id/words'], PAGE, {})).code];
+  ok(same(odd, [400, 400]), 'nobody said is not «nobody leads»: a press without a word changes nothing', odd);
+  const red = mount(without(RF, 'if (!v.ok) return res.status(403)', 'if (false) return res.status(403)', 'anybody')); called.length = 0;
+  ok((await ask(red, { ...PAGE, authorization: 'Bearer vsst_agent' })).includes(200) && called.length === 7, 'RED (the person is not asked for): an agent makes itself a team and leads it');
+}
+
+console.log('⑩ the hub\'s half');
+{
+  const W = require('../' + WF), sessions = new Map([['s1', { backend: 'claude', claudeSessionId: 'c-lead', backendSessionId: 'c-lead', mode: 'chat', cwd: '/tmp' }], ['s2', { backend: 'codex', mode: 'terminal' }], ['s3', { backend: 'claude', claudeSessionId: 'c-far', backendSessionId: 'c-far', mode: 'chat', host: 'h-1' }]]), routes = {};
+  const w = await world(), app = { locals: { safeFs: pool }, ...Object.fromEntries(['get', 'post', 'delete'].map((m) => [m, (p, h) => { routes[`${m} ${p}`] = h; }])) }, cfg = { codexSandboxAsked: null };
+  const lines = W.linesOver({ app, adapterRegistry: { get: (id) => (id === 'codex' ? { config: cfg } : null) } }), one = async () => { const l = await lines.lineOf('codex', w.proj); return l.how === 'given' ? 'given' : l.why; };
+  const s = [await one()]; let done = null; cfg.codexSandboxAsked = new Promise((r) => { done = r; }); const waits = one(); cfg.codexSandboxAnswer = true; done(); s.push(await waits); cfg.codexSandboxAnswer = false; s.push(await one()); cfg.codexSandboxAnswer = null; s.push(await one());
+  ok(same(s, ['sandbox_unknown', 'given', 'no_sandbox', 'sandbox_unknown']), 'what the check of Codex\'s sandbox answered is waited for: a yes alone offers Codex', s);
+  let looked = null; const firsts = [], teams = W.mount({ app, getTasks: () => w.tg, engine: w.engine, lines, activeSessions: sessions, sessionStatusKey: (x, id) => (x.claudeSessionId ? `${x.backend}:${x.claudeSessionId}` : `webui:${id}`), groupsRead: () => ({ ids: [], unreadable: false }), defaultsOf: () => ({ accountId: 'acc-1', model: 'opus' }), first: (fn) => { firsts.push(fn); }, who: () => null, log: (m) => { looked = m; } });
+  const p = await teams.plan({ ...w.picks, lead: LEAD }), who = []; for (const lead of [LEAD, 'webui:s2', 'claude:c-far', 'claude:c-none']) { const r = await teams.make({ title: 'x', lead, ...w.picks, lines: [] }); who.push(r.code); }
+  ok(p.ticked === 'claude' && same(p.key.limits.accounts, ['acc-1']) && same(p.key.limits.models, ['opus']) && same(who, ['plan_unseen', 'cannot_lead', 'cannot_lead', 'cannot_lead']) && Object.keys(routes).length === 7, 'the running conversations, the accounts and models of an opening, and the seven doors are handed over', { p: p.ticked, limits: p.key.limits, who });
+  ok(firsts.length === 1 && await firsts[0]() === 0 && looked === null, 'and the start\'s look waits for the member lists');
+  // a fork that waits for its first message still shows its source's id: a press on the source, which has ended, is none on the fork
+  const forks = new Map([['s4', { backend: 'claude', claudeSessionId: 'c-src', backendSessionId: 'c-src', mode: 'chat', _forkRequested: true, _forkSourceId: 'c-src' }]]);
+  const forked = async (Mod) => (await Mod.mount({ app: { ...app, get() { }, post() { }, delete() { } }, getTasks: () => w.tg, engine: w.engine, lines, activeSessions: forks, sessionStatusKey: (x) => `${x.backend}:${x.claudeSessionId}`, groupsRead: () => ({ ids: [], unreadable: false }), defaultsOf: () => ({}), first: () => { }, who: () => null, log: () => { } }).make({ title: 'x', lead: 'claude:c-src', ...w.picks, lines: [] })).code;
+  const fw = [await forked(W), await forked(without(WF, 'memberNameOf(s, id, sessionStatusKey) !== key', 'sessionStatusKey(s, id) !== key', 'by-the-id-it-shows'))];
+  ok(same(fw, ['cannot_lead', 'plan_unseen']), 'an ended conversation is not taken to run because a fork of it waits. RED (known by the id it shows): it could be made the lead', fw);
+  // another list it needs is held unread at that moment: it is asked again, until it has been
+  const again = async (Mod) => { const x = await world(), T = x.tg.create({ title: 'Half made' }).id; x.tg.makeLeadPlace(T, { making: true }); const was = x.tg._state; x.tg._state = { version: 1, tasks: {} }; x.tg._unread = { file: 'task-groups.json', code: 'EIO', why: 'EIO', at: Date.now() };
+    const later = [], lines2 = [], f = []; Mod.mount({ app, getTasks: () => x.tg, engine: x.engine, lines, activeSessions: sessions, sessionStatusKey: () => '', groupsRead: () => ({ ids: [], unreadable: false }), defaultsOf: () => ({}), first: (fn) => { f.push(fn); }, who: () => null, log: (m) => { lines2.push(m); }, after: (fn, ms) => { later.push([fn, ms]); } });
+    const got = [await f[0]()]; if (later[0]) got.push(await later[0][0]()); x.tg._unread = null; x.tg._state = was; if (later[1]) got.push(await later[1][0]()); return { got, waits: later.map((l) => l[1]), lines: lines2.length, left: x.stands().groups }; };
+  const fails = async (Mod) => { const x = await world(), f = [], later = []; let n = 0; const E1 = new Proxy(x.engine, { get: (o, k) => (k === 'teamKeys' ? () => { if (!n++) throw new Error('a list that is not there yet'); return o.teamKeys(); } : o[k]) });
+    Mod.mount({ app, getTasks: () => x.tg, engine: E1, lines, activeSessions: sessions, sessionStatusKey: () => '', groupsRead: () => ({ ids: [], unreadable: false }), defaultsOf: () => ({}), first: (fn) => { f.push(fn); }, who: () => null, log: () => { }, after: (fn) => { later.push(fn); } }); await f[0](); return later.length ? await later[0]() : 'never again'; };
+  const fl = [await fails(W), await fails(without(WF, "typeof n === 'number'", 'n !== null', 'any-answer'))]; ok(same(fl, [0, 'never again']), 'a look that failed is made again (RED: its refusal is taken for the look)', fl);
+  const g = await again(W), gRed = await again(without(WF, "    after(() => look(tries + 1), require('../store-read.js').retryDelay(tries + 1)); return null;", '    return null;', 'looked-once'));
+  ok(same(g.got, [null, null, 1]) && same(g.waits, [30000, 60000]) && g.lines === 2 && g.left === 0, 'a start whose look met a list held unread looks again on the stores\' own ladder, says so once, and then takes the half-made team away', g);
+  ok(same(gRed.got, [null]) && gRed.left === 2, 'RED (looked once): what a hub that ended left half made stays until one more start', gRed);
+}
+await pool.close();
+report();

@@ -25,6 +25,8 @@
 //    session's record) and adds it once the fork has its own id. Until
 //    row B-16eb this page kept them in a list of its own and wrote them later:
 //    a page closed before the fork's first message lost them.
+//    The lead's place of a ready-made team is skipped too (row B-5418): a fork is
+//    a conversation of its own, and only the person says who leads a team.
 //    Archived groups are skipped (a fork is a NEW conversation; an archived
 //    group is closed, and the server's groupsForSession ignores it anyway).
 //    Duplicates and ids outside the server's `T-…` shape are dropped (the
@@ -39,7 +41,7 @@ export function forkGroupPlan(sourceGroups) {
   const ids = [];
   for (const g of Array.isArray(sourceGroups) ? sourceGroups : []) {
     if (!g) continue;
-    if (typeof g === 'object' && g.archived) continue;
+    if (typeof g === 'object' && (g.archived || g.team)) continue;
     const id = typeof g === 'string' ? g : g.id;
     if (typeof id !== 'string' || !TASK_ID_RE.test(id) || ids.includes(id)) continue;
     ids.push(id);

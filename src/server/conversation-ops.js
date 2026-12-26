@@ -48,6 +48,7 @@ const crypto = require('crypto');
 const { capsOf } = require('../backend-caps');
 const SPEC = require('../conversation-spec.js');
 const { birthBindVerdict, birthBindOwed, birthBindWithout, sameConversation, startAskedAt } = require('../task-membership.js'); // PURE (lane open-task-binds): a birth group is a membership
+const { spawnGroupIds } = require('../new-session-spec.js'); // PURE: the Task Groups a start names
 const { liveForkPending, waitingForkOf, addressableId, begunSince, begunIdOf, begunNotOf, begunWord, startWord, transcriptBegan } = require('../claude-lock-capture.js');   // a fork that still carries its source's id has none of its own
 const { runValuesOf, keptRunValues, leftPicksOf, paidBy, savedByHub, savedMoved, savedWaits, savedPicksOf } = require('../resume-continuity.js'); // PURE (主开发 r15027): what a run had, for the restart that carries it
 const { wentOnIn } = require('../window-conversation.js'); // row B-8c35: the conversation a window's program runs, where it is another than the window holds
@@ -349,6 +350,7 @@ function opsOver(getDeps) {
     const v = SPEC.openSpecVerdict(spec, typeof D().specTables === 'function' ? D().specTables() : specTables()); // a provider may hand its own tables (the gate's fakes)
     if (!v.ok) return v;
     if (typeof D().handleCreate !== 'function') return refusal('not_ready', 'the server has not wired its create path yet');
+    { const g = startGroupsOf(v.spec, D().tasks); if (g.refused) return refusal(g.refused.code, g.refused.message); }   // row B-5418: the lead's place of a team, before the guard is asked (the create asks it for every road)
     const identity = SPEC.spendIdentityOf(b.by);
     const spendGuard = D().spendGuard;
     if (!spendGuard || typeof spendGuard.authorize !== 'function') return refusal('spend_refused', 'the spend guard is not wired — an automation spends nothing unguarded', { bucket: 'no-guard' });
@@ -1256,6 +1258,18 @@ const sharedOps = opsOver(() => shared);
 /** ws-handler's own instance: its parts first, the provided ones (the task store, the spend guard…) behind them. */
 function forDeps(own) { return opsOver(() => ({ ...shared, ...(own || {}) })); }
 
+/** row B-5418 (M1, 主开发 r16113): THE GROUPS A START NAMES, judged before anything of it starts. The lead's place of a team holds the team's key, and the person alone says who is in it,
+ *  on the team's page. A NEW conversation that names it is refused whole; one that is brought BACK, or a copy, goes ahead without it, and the journal says so (`dropped`).
+ *  `data` = a create frame or an opening's spec → { refused: Error|null, dropped: [ids], names: what the start may name, in the frame's own fields (a fork's `joinIds` too) } */
+function startGroupsOf(data, tasks = shared.tasks) {
+  const d = data && typeof data === 'object' ? data : {}, own = spawnGroupIds(d), joins = d.fork && Array.isArray(d.joinIds) ? spawnGroupIds({ taskIds: d.joinIds }) : [], ids = [...new Set([...own, ...joins])];
+  const team = (id) => (tasks && typeof tasks.teamOf === 'function' ? tasks.teamOf(id) : null), dropped = ids.filter((id) => team(id));
+  if (!dropped.length) return { refused: null, dropped, names: null };
+  if (!(d.fork || (d.resume && d.resumeId))) return { refused: tasks._teamNo('team_by_person_only', dropped[0]), dropped, names: null };
+  const kept = (list) => list.filter((id) => !dropped.includes(id));
+  return { refused: null, dropped, names: { ...(Array.isArray(d.taskIds) ? { taskIds: kept(own) } : { taskId: kept(own)[0] }), ...(joins.length ? { joinIds: kept(joins) } : {}) } };
+}
+
 /**
  * THE WIRED AUTOMATION VERBS (src/server/automation-engine.js `verbs`). Each resolves its TARGET conversation and asks the
  * engine's `reach` — ONE PURE rule (src/automation-keys.js reachVerdict, lane conversations-archive-verb): the key OPENED
@@ -1414,7 +1428,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
     return { ok: true, s, id, by: (v && v.by) || null };   // lane end-obeys-verdict: how the key reached it (`opener` = it opened it)
   }
   return {
-    'conversations.open': async (args, { caller, keyId, opened = null, modeNamed = true }) => {
+    'conversations.open': async (args, { caller, keyId, opened = null, modeNamed = true, keeps = null, over = null }) => {
       const spec = { cwd: args.cwd };
       for (const [from, to] of [['backend', 'backend'], ['mode', 'mode'], ['name', 'name'], ['model', 'model'], ['effort', 'effort'], ['permission', 'permissionMode'], ['task', 'taskId'], ['pool', 'accountId']]) if (args[from] != null) spec[to] = args[from];
       // --task: the Task Group is one the CALLER belongs to — conversations.bind's own rule (lane open-task-binds: the open now
@@ -1423,6 +1437,11 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       if (spec.taskId && !livingOf(caller.groups).includes(spec.taskId)) return { ok: false, code: 'not_granted', reach: 'member', callerMistake: true, why: 'the calling conversation is not in that Task Group' };   // B-3190 follow-up r2: its own cause on the For-you card (no grant cures it)
       const birthBy = spec.taskId ? { name: caller.name || caller.sessionKey || caller.conversationId, key: keyId, session: caller.sessionKey || null } : null;
       const r = await O().openConversation(spec, byOf(caller, keyId), { birthBy, modeNamed });
+      if (r && !r.ok && r.later) {   // row B-5418: no answer in time, and its create goes on: its place is its own until that has ended, and what it opened after all has its opener's row
+        if (typeof keeps === 'function') keeps();
+        r.later.then((late) => { const wid = late && late.type === 'created' && late.sessionId; if (wid && typeof opened === 'function') opened(wid); }).finally(() => { if (typeof over === 'function') over(); }).catch((e) => console.warn(`[automation] an opening that answered late could not be written down: ${(e && e.code) || 'an error'}`));
+        return r;
+      }
       if (!r || !r.ok) return r;
       if (typeof opened === 'function') opened(r.sessionId);   // its opener's row, before the wait for its id
       let st = O().conversationStatus({ webuiId: r.sessionId });
@@ -1516,9 +1535,10 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       let listed = inList();
       const openAsks = () => (asksOf(f.sessionKey) || []).filter((i) => i && i.id), idsOf = (l) => l.map((i) => i.id), by = `automation:${keyId}`;
       const again = `archive it again as ${f.sessionKey}`;   // …the name every refusal over an ended conversation gives
+      const closes = ctx.team ? 'the person answers them' : 'the owner answers them, or pass resolveAsks';   // row B-5418: a team's lead dismisses no ask
       const asksWords = (ids) => `${ids.length} open For-you ask${ids.length === 1 ? '' : 's'} of that conversation (${ids.join(', ')})`;
       let open; try { open = openAsks(); } catch (e) { if (e && e.code === 'todos-unread') return { ok: false, code: 'todos-unread', why: 'the For you list could not be read, so nothing was ended or archived', noticeName: label }; throw e; }   // B-44f3: For you held unread — its asks are unknown, never «none»
-      if (open.length && !args.resolveAsks && (f.s || !listed)) return { ok: false, code: 'asks_open', why: `${asksWords(idsOf(open))} — the owner answers them, or pass resolveAsks${f.s ? '' : `; then ${again}`}`, asks: idsOf(open), ...(f.s ? {} : { ended: true, sessionKey: f.sessionKey }), noticeName: label };
+      if (open.length && !args.resolveAsks && (f.s || !listed)) return { ok: false, code: 'asks_open', why: `${asksWords(idsOf(open))} — ${closes}${f.s ? '' : `; then ${again}`}`, asks: idsOf(open), ...(f.s ? {} : { ended: true, sessionKey: f.sessionKey }), noticeName: label };
       const discountAsks = !!args.resolveAsks;   // the archive's recipe: the asks it resolves are no reason to refuse
       if (f.s) { const gate = endGate({ s: f.s, id: f.id, by: v.by }, args, label, { discountAsks, propose: Array.isArray(ctx.scopes) ? ctx.scopes.includes('conversations.propose') : null }); if (gate) return gate; }   // the ONE end gate (lane end-obeys-verdict: must 1)
       const cutA = !!(f.s && args.force && endGate({ s: f.s, id: f.id, by: v.by }, { ...args, force: false }, label, { discountAsks }));
@@ -1544,7 +1564,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
         listed = inList();
         if (listed === null) return notYet('store_unread', LIST_UNREAD);
       }
-      if (open.length && !args.resolveAsks && !listed) return notYet('asks_open', `${asksWords(idsOf(open))}, filed while it was ended — the owner answers them, or pass resolveAsks`, { asks: idsOf(open) });
+      if (open.length && !args.resolveAsks && !listed) return notYet('asks_open', `${asksWords(idsOf(open))}, filed while it was ended — ${closes}`, { asks: idsOf(open) });
       let left = idsOf(open);
       if (open.length && args.resolveAsks) {
         let failed = '', owners = []; try { const d = resolveAsks(idsOf(open), by) || {}; resolved = d.changed || []; owners = d.decisions || []; } catch (e) { failed = `: ${(e && e.code) || 'an error'}`; }
@@ -1633,12 +1653,17 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       if (no && no.away && typeof askAway === 'function') { await hearsOf(d.conversationId, (facts && facts.kept ? facts.hostId : where) || null); no = called(); }   // (row B-7c5e: that machine is asked now that somebody wants the conversation, and may say that it has ended there)
       if (no && no.away === true && unlisted) return { ok: false, code: 'store_unread', why: 'it may still run on a paired machine, and the conversation list, which says where it would start, could not be read — ask again once it is read', noticeName: label };
       if (no) return { ok: false, code: no.code, why: renamedWords(no), noticeName: label };
-      let archived = null; try { archived = isArchived(d.sessionKey); } catch { archived = null; }
-      if (archived === null) return { ok: false, code: 'store_unread', why: 'the conversation list could not be read — whether that conversation is archived is not known; ask again once it is read', noticeName: label };   // B-225b R3
-      archived = !!archived;
-      let row = null; try { row = resumeRowOf(backend) || null; } catch { row = null; }
-      const verdict = require('../resume-line.js').resumeVerdict({ ...(facts || { goal: 'unknown', timerMark: null, mode: null }), archived }, row || { resumeContinues: 'unread', headless: false });
-      if (!verdict.ok) return { ok: false, code: verdict.code, why: verdict.why, noticeName: label };
+      // MAY IT COME BACK AT ALL: asked now, and once more when its turn in the line comes, over its record as it is then
+      const byPerson = (f) => (ctx.team ? require('../team-key.js').resumeOfTeam(require('../delivery-wake.js').endedHow(f && f.kept ? f : null), { mode: f && f.mode, code: f && f.byItself ? f.byItself.code : null }) : null);   // row B-5418 M3: what a person ended a team's key does not bring back
+      const stays = (f) => {
+        const no = byPerson(f); if (no) return no;
+        let archived = null; try { archived = isArchived(d.sessionKey); } catch { archived = null; }
+        if (archived === null) return { ok: false, code: 'store_unread', why: 'the conversation list could not be read — whether that conversation is archived is not known; ask again once it is read' };   // B-225b R3
+        let row = null; try { row = resumeRowOf(backend) || null; } catch { row = null; }
+        const verdict = require('../resume-line.js').resumeVerdict({ ...(f || { goal: 'unknown', timerMark: null, mode: null }), archived: !!archived }, row || { resumeContinues: 'unread', headless: false });
+        return verdict.ok ? null : { ok: false, code: verdict.code, why: verdict.why };
+      };
+      { const no = stays(facts); if (no) return { ...no, noticeName: label }; }
       if (!resumeLine) return { ok: false, code: 'not_ready', why: 'the resume line is not wired yet' };
       // THE MODE IT COMES BACK IN (round 561, 主开发 r16199 M1): judged by the KEY'S list as its opening was (the engine's reopenMode), and handed to the start. Without
       // it the reopen took the gear's or the instance's setting, normally none, and the CLI its folder's: a key for the built-in mode alone ended its own
@@ -1646,12 +1671,21 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       let at = { cwd: (facts && facts.cwd) || null, hostId: (facts && facts.hostId) || null };   // (no kept record: an old conversation, known by its transcript alone — its folder is the list's)
       let folderLate = false;   // (a list that did not answer is «ask again», never «not known»)
       if (!at.cwd) { try { const l = await askList(); folderLate = !l || l.answered !== true; if (l && l.row) at = { cwd: l.row.cwd || null, hostId: at.hostId || l.row.hostId || l.row.host || null }; else if (!folderLate && facts && facts.kept === false) return { ok: false, code: 'not_found', why: NO_SUCH, noticeName: args.target || null }; } catch { folderLate = true; } }   // (no record and no row: deadOf answers for any id, a mistyped one too — nothing the owner could do about its mode)
-      let saved = null; try { saved = savedModeOf(d.sessionKey) || null; } catch (e) { return { ok: false, code: 'store_unread', why: `the settings a person saved for it could not be read (${String((e && e.message) || e).slice(0, 160)}); ask again once they are`, noticeName: label }; }
+      const savedNow = () => { try { return { saved: savedModeOf(d.sessionKey) || null }; } catch (e) { return { no: { ok: false, code: 'store_unread', why: `the settings a person saved for it could not be read (${String((e && e.message) || e).slice(0, 160)}); ask again once they are` } }; } };
+      const ranIn = (f) => (f && typeof f.permission === 'string' ? f.permission : null), { saved = null, no: unsaid = null } = savedNow(); if (unsaid) return { ...unsaid, noticeName: label };
       const own = specTables().byBackend[backend] || {};
-      const mode = typeof ctx.reopenMode === 'function' ? await ctx.reopenMode({ backend, ranIn: facts && typeof facts.permission === 'string' ? facts.permission : null, openedIn: (facts && facts.openedIn) || '', saved, builtIn: own.permissionBuiltIn || null, builtInAlso: own.permissionBuiltInAlso || null, offered: (m) => modeLabelOf(m) !== null, folderLate, ...at }) : { ok: false, code: 'not_ready', why: 'this key\'s limits cannot be judged here' };
+      const mode = typeof ctx.reopenMode === 'function' ? await ctx.reopenMode({ backend, conversationId: d.conversationId, ranIn: ranIn(facts), openedIn: (facts && facts.openedIn) || '', saved, builtIn: own.permissionBuiltIn || null, builtInAlso: own.permissionBuiltInAlso || null, offered: (m) => modeLabelOf(m) !== null, folderLate, ...at }) : { ok: false, code: 'not_ready', why: 'this key\'s limits cannot be judged here' };
       if (!mode || !mode.ok) return { ok: false, code: (mode && mode.code) || 'permission_not_allowed', why: (mode && mode.why) || 'its permission mode could not be judged', ...(mode && mode.field ? { field: mode.field } : {}), ...(mode && mode.missing ? { missing: { mode: mode.missing, label: modeLabelOf(mode.missing) } } : {}), noticeName: label };
-      const q = resumeLine.submit({ target: d.sessionKey, by: ctx.keyId, payload: { cwd: (facts && facts.cwd) || '', hostId: (facts && facts.hostId) || null, actBy: SPEC.actByOf({ kind: 'automation', key: ctx.keyId }), judged: { permission: mode.mode || null }, byKey: true, still: (at) => { const n = called(at); if (n && n.away && typeof askAway === 'function') void hearsOf(d.conversationId, at ? at.hostId : null); return n; } } });   // (row B-7c5e: …on the machine this start will be on; the one that may run it is asked meanwhile, for the next time)
+      let waits = false;   // (one that starts at once was judged just now)
+      const yet = async () => {   // (a person may have opened and ended it meanwhile, archived it, or saved another mode for it)
+        if (!waits || typeof ctx.still !== 'function') return null;
+        let f = null; try { f = (await resumeFactsOf(d.sessionKey)) || null; } catch { f = null; }
+        const s = savedNow(); return stays(f) || s.no || ctx.still({ ranIn: ranIn(f), saved: s.saved });
+      };
+      const q = resumeLine.submit({ target: d.sessionKey, by: ctx.keyId, payload: { cwd: (facts && facts.cwd) || '', hostId: (facts && facts.hostId) || null, actBy: SPEC.actByOf({ kind: 'automation', key: ctx.keyId }), judged: { permission: mode.mode || null, ...(ctx.team ? { here: true } : {}) }, byKey: true, yet, started: ctx.started || null, over: ctx.over || null, still: (at) => { const n = called(at); if (n && n.away && typeof askAway === 'function') void hearsOf(d.conversationId, at ? at.hostId : null); return n; } } });   // (row B-7c5e: …on the machine this start will be on; the one that may run it is asked meanwhile, for the next time)
+      waits = !!(q.ok && q.position > 0);
       if (!q.ok) return { ok: false, code: q.code, why: `${q.count} of this key's resumes wait their turn — ask again once one of them has started (conversations status names it live)`, count: q.count, noticeName: label };
+      if (typeof ctx.keeps === 'function') ctx.keeps();   // the line says when its start has ended (`over`), also past the bound of this answer
       const base = { target: d.conversationId, sessionKey: d.sessionKey, link: `vibespace://conversation/${d.sessionKey}`, desktop: (() => { try { return rowDesktopOf(d.sessionKey) || null; } catch { return null; } })(), note };
       const ran = q.joined ? { joined: true } : mode.mode ? { permission: mode.mode } : {};   // (joined to a start another asker put in the line: that one's mode, not told here — and said so)
       if (q.position > 0) return { ok: true, queued: true, position: q.position, next: `conversations status ${d.sessionKey} answers once it runs; asking again keeps its place`, ...ran, ...base };
@@ -1705,6 +1739,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
         let v = null; try { v = ctx.reach(targetOf({ conversationId: idOf(s), webuiId: h.sessionId, groups: gl, ...require('./groups-hold.js').fact() }, glr === null ? null : lineageOfIds(gl))); } catch { v = null; }   // the stop's reach (as the end verb's)
         return { turn: h && h.turn !== undefined ? h.turn : null, granted: !!(v && v.ok), ...(v && v.code === 'groups_unreadable' ? { unreadable: true } : {}),
           ...(h && (h.job === 'running' || h.job === 'unknown') ? { job: h.job } : {}),   // r14986 C2: a running job's handle is «in use»
+          ...(v && v.code === 'team_worker' ? { team: String(v.why || 'a conversation holding it is a worker of a team') } : {}),   // row B-5418: said as it is, for no wider reach would cure it
           ...(v && v.code === 'excepted' ? { excepted: { why: String(v.why || 'the owner left that conversation out of this grant\'s reach'), ...(v.reach ? { reach: v.reach } : {}) } } : {}) };   // round wztkervx5 (a): the exception's own words
       });
       const v = require('../browser-profiles.js').stopVerdict({ live: true, holders, kind: row.kind || null, takenOver: typeof row.takenOver === 'boolean' ? row.takenOver : null,
@@ -1899,5 +1934,5 @@ function keyOpened(id, conversationId) {
 
 module.exports = {
   OPEN_REASON, OPEN_TIMEOUT_MS, typedRun, noteRun, noteOwed, noteTicks, ticksLeft, ticksMoved, ticksKept, oldForm, oldPageGives, stillOwed, ticksAsked, giveBack, runOf, runPays, startLeft, lastChatOf, keptChatOf, endedPlaceOf, takesOf, startAsOf, keyOpened,
-  OPEN_ID_WAIT_MS, provide, callOp, renameSession, automationVerbs, forDeps, opsOver, specTables, openDefaults, limitChoices, catalogLevels, ...sharedOps,
+  OPEN_ID_WAIT_MS, provide, callOp, renameSession, automationVerbs, forDeps, startGroupsOf, opsOver, specTables, openDefaults, limitChoices, catalogLevels, ...sharedOps,
 };

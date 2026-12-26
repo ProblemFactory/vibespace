@@ -49,7 +49,8 @@ const WORDS = Object.freeze({
   // lane automation-open-limits: the open asks for what its key's limits do not allow (the answer names them: `limits`)
   cwd_outside_roots: 'that folder is outside this key\'s folders', account_not_allowed: 'that account is not one of this key\'s',
   permission_not_allowed: 'that permission mode is not one of this key\'s', model_not_allowed: 'that model is not one of this key\'s',
-  mode_not_allowed: 'that mode is not one of this key\'s',
+  mode_not_allowed: 'that mode is not one of this key\'s', agent_not_allowed: 'that agent is not one of this key\'s',
+  running_full: 'as many of this key\'s conversations run as it may have at a time',   // row B-5418: `why` names them
   ask_unknown: 'that question is gone', ask_settled: 'already answered',
   except_unnamed: GM.EXCEPT_UNNAMED_WORDS,   // lane held-except-doors: a Save that leaves a 除了 out without naming it
   ...require('../list-stamp.js').WORDS,   // list_changed, base_needed (row B-acf4)
@@ -59,6 +60,12 @@ const WORDS = Object.freeze({
   session_only: 'only a conversation uses automation keys (a job does not, yet)',
   'todos-unread': 'For you is held unread',   // B-44f3: a verb For you held refuses (conversations.archive / .propose)
   taken_out: 'that conversation was taken out of the Task Group',   // row B-34bd: `why` says by whom
+  team_by_person_only: 'that Task Group is the lead\'s place of a team: only the person says who leads it, on the team\'s page',   // row B-5418: `why` names the team
+  team_no_key: 'that team has no key now', say_which: 'two keys of this conversation open conversations: say which one with --key', team_key: 'that key is a team\'s: its lead alone uses it',
+  team_key_only: 'a team\'s key and a team\'s work go together', team_worker: 'that conversation is a worker of a team', team_resting: 'that team is put away', team_gone: 'the team of that key is gone',
+  ended_by_person: 'a person ended that conversation', effort_by_person: 'a worker\'s effort is the person\'s to set', permission_by_person: 'what a worker may do without asking is the person\'s to set', asks_by_person: 'a worker\'s open question is the person\'s to answer',   // (src/team-key.js: `why` says the way that is open)
+  plan_moved: 'what a worker may do there without asking is not what the person confirmed', folder_differs: 'that folder has settings of its own', agent_no_line: 'the team has no such worker there', plan_unread: 'what a worker may do there without asking could not be read',   // (src/team-line.js)
+  TASK_GROUPS_UNREAD: 'the Task Groups could not be read just now',
   // the manager design's piece 4 (conversations.resume) — the answer's `why` says which and the door
   not_ended: 'that conversation is running', archived: 'that conversation is archived',
   needs_a_page: 'that conversation resumes only in a window a person opens',
@@ -72,7 +79,7 @@ const WORDS = Object.freeze({
   automation_unread: 'the automation keys could not be read',   // r3285 (9): the list's hold by its own code (the family's 503)
   unauthorized: 'missing or unknown session token', not_found: 'not found', not_ready: 'the server is still starting — try again in a moment', failed: 'it failed',
 });
-const STATUS = Object.freeze({ ...A.CODES, automation_unread: 503, feedback_unread: 503, vault_not_set_up: 409, ask_unknown: 404, ask_settled: 409, human_only: 403, cross_site: 403, not_ready: 503, old_page: 409, except_unnamed: 409, list_changed: 409, base_needed: 409, 'todos-unread': 503 });
+const STATUS = Object.freeze({ ...A.CODES, automation_unread: 503, feedback_unread: 503, TASK_GROUPS_UNREAD: 503, vault_not_set_up: 409, ask_unknown: 404, ask_settled: 409, human_only: 403, cross_site: 403, not_ready: 503, old_page: 409, except_unnamed: 409, list_changed: 409, base_needed: 409, 'todos-unread': 503 });
 
 /**
  * @param {object} o

@@ -19942,4 +19942,12 @@ export default {
   "Nothing was started. The extra arguments name more than one conversation to bring back: leave only the one you want.": "没有启动任何程序。附加参数指定了不止一个要恢复的对话：请只留下你要的那一个。",
   "Not started: pid {pid} on {machine} may still be writing this conversation — on {machine}, «ps -p {pid} -o args» shows what it is, and if it is this conversation's agent CLI, «kill {pid}» ends it. Then press Create Session again. If it is another program, leave it: the start is admitted once that pid is gone.": "未启动：{machine} 上的进程 {pid} 可能仍在写入这个对话——在 {machine} 上，«ps -p {pid} -o args» 会显示它是什么；如果它是这个对话的智能体 CLI，«kill {pid}» 会结束它。然后再按“创建会话”。如果是别的程序，请不要动它：那个进程不在了以后，就可以启动。",
   "Nothing was started. A conversation that is brought back keeps its own folder: untick “Run in a git worktree”, or take the resume flag out of the extra arguments.": "没有启动任何程序。接着进行的对话留在它自己的文件夹里：请取消勾选“在独立的 git worktree 中运行”，或者从附加参数里去掉恢复对话的那个参数。",
+  "Nothing was started: only you say who leads the team “{team}”, on the team's page. For a worker, pick the team itself.": "没有启动任何东西：小组“{team}”由谁当经理，只由你在小组页面上定。要开工人，请选小组本身。",
+  "Your reply was not sent. This conversation is a worker of a team, and what it may do there without asking is no longer what you confirmed for that team. To go on with it yourself, resume it from its own window.": "你的回复没有发出。这个对话是一个小组的工人，它在那里不用问就能做的事，已经不是你为这个小组确认过的那些。要自己接着用它，请从它自己的窗口恢复。",
+  "Your reply was not sent. This conversation is a worker of a team, and what it may do there without asking could not be read. To go on with it yourself, resume it from its own window.": "你的回复没有发出。这个对话是一个小组的工人，它在那里不用问就能做什么，现在读不出来。要自己接着用它，请从它自己的窗口恢复。",
+  "Your reply was not sent: VibeSpace cannot tell yet whether this conversation is a worker of a team. Try again in a moment.": "你的回复没有发出：VibeSpace 现在还说不出这个对话是不是一个小组的工人。请稍后再试。",
+  "At most {n} running at a time": "同时最多 {n} 个在运行",
+  "as many conversations of its key run as that key may have at a time — the words wait for its next turn": "开它的那把 key 同时运行的对话已经到上限——消息会等到它下一轮",
+  "it is a worker of a team, and what it may do without asking could not be read — resume it yourself": "它是一个小组的工人，它不用问就能做什么，现在读不出来——请你自己恢复它",
+  "it is a worker of a team, and what it may do without asking is no longer what you confirmed — resume it yourself": "它是一个小组的工人，它不用问就能做的事，已经不是你确认过的那些——请你自己恢复它",
 };

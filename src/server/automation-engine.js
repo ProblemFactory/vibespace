@@ -69,6 +69,8 @@ const groupIdsOfAsk = (q) => GM.livingOf((q.groups || []).map((x) => String(x).s
 const { addressableId, begunIdOf } = require('../claude-lock-capture.js');   // THE predicate of a conversation's own id (a waiting fork carrying its source's is nobody's address); and of the one a window's own start began
 const { conversationOf } = require('../task-membership.js');   // the bare id of a session key
 const { goneOn } = require('../window-standing.js');   // row B-0848: a terminal whose program went on with another conversation
+const TL = require('../team-line.js');   // PURE: what a team's worker may do without asking, held against what the person confirmed (row B-5418 M4)
+const TK = require('../team-key.js');   // PURE: what is a ready-made team's matter, and which key it rides (row B-5418)
 const SR = require('../store-read.js');
 const HOLD = require('../store-read-hold.js');   // r5716 (1): the store's read again OFF the loop, on its ladder, one read out at a time   // B-f276 (主开发 r5680): the store-read law's answer — missing, unreadable, corrupt (torn or another shape), data
 const { rowGives } = require('../grant-save.js');   // PURE (row B-708a): what a row saved whole would give
@@ -93,7 +95,7 @@ const named = (code, why = null, extra = {}) => ({ ok: false, code, ...(why ? { 
  */
 function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date.now(), log = () => {}, randomBytes = crypto.randomBytes, grants: grantsStore = null,
   timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (h) => clearTimeout(h) }, openFacts = {}, attention = null,
-  maintainerSha = () => process.env[A.MAINTAINER_SHA_ENV], groupNameOf = null, archivedIds = null, namesNow = null, rowsStand = () => true, askBegun = null, groupsNow = null, told = null, writer = null } = {}) {   // writer: a suite's own store writer (the hub's by default). told (row B-acf4): what the Vault window draws of the keys has changed (every open one reads again). row B-96a4: groupsNow = tasks.grantGroupsOf (a list taken before a wait, as the store decides it now). archivedIds: the conversations set aside, a Set of bare ids; null / a throw = that list cannot be read (the opened rows' bound). namesNow: [{ id, at }] → what each is called now, in that order; null / a throw = not known yet (the opened rows' one catch-up a start)   // the chain's cure (B): + groupNameOf (tasks.lineageNameOf)   // lane fleet-feedback-marks: the instance's maintainer key, by its sha
+  maintainerSha = () => process.env[A.MAINTAINER_SHA_ENV], groupNameOf = null, archivedIds = null, namesNow = null, rowsStand = () => true, askBegun = null, groupsNow = null, told = null, writer = null, teams = null, liveSessions = null } = {}) {   // writer: a suite's own store writer (the hub's by default). liveSessions (row B-5418): () → the live map once the start has taken back what ran before it, null until then; not wired: the map of the last pass. teams (row B-5418): src/server/team-facts.js over the Task Group store; null = no team stands on this hub. told (row B-acf4): what the Vault window draws of the keys has changed (every open one reads again). row B-96a4: groupsNow = tasks.grantGroupsOf (a list taken before a wait, as the store decides it now). archivedIds: the conversations set aside, a Set of bare ids; null / a throw = that list cannot be read (the opened rows' bound). namesNow: [{ id, at }] → what each is called now, in that order; null / a throw = not known yet (the opened rows' one catch-up a start)   // the chain's cure (B): + groupNameOf (tasks.lineageNameOf)   // lane fleet-feedback-marks: the instance's maintainer key, by its sha
   if (!dataDir || !vault) throw new TypeError('automation-engine: dataDir and vault are required');
   // lane automation-open-limits: the facts an open's limits are judged over — a folder's real path (null = missing) and the
   // hub's defaults for what an open does not name (the wiring hands the account store's and the instance's)
@@ -289,9 +291,10 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     return heldRecord();
   }
   /** THE RECORD, from memory: the store as last read or written, its grants hydrated from the grants store (no disk read) */
+  let lastGood = null;   // what was last read or written well: while the file cannot be read it still says whom no key had opened (row B-5418, openedByNone)
   function read() {
     if (keysHold.held() || formHeld) return heldRecord();
-    const r = hydrate();
+    const r = hydrate(); if (!r.bad) lastGood = r;
     return !r.bad && settleOwed ? settleGone(r) : r;   // r5716 (2): a load settles every key whose vault value is gone, before any use
   }
   // r5716 (2) / 主开发 r5722 (2): A REVOKE DURING A HOLD IS REMEMBERED — durable through the vault. A revoke taken while the record could
@@ -471,7 +474,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     const rows = [], doc = docOf(next, opened, rows);   // r5716 (3): what the read could not take kept in its place
     for (const [r, o] of rows) { OPENED_NORM.set(r, o); OPENED_WAS.delete(o); }   // from here a row is found as itself
     rec = doc;   // r5716 (1): the record in memory IS the store from here (the one writer)
-    db = { keys: next.keys, grants: next.grants, opened, bad: false };
+    db = lastGood = { keys: next.keys, grants: next.grants, opened, bad: false };
     seq++; hand();
     if (!quiet) tell();
   }
@@ -657,13 +660,13 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     return n;
   }
   /** An open's row: at the create (its live session), then its conversation id when the open has waited for it. Never throws. → is what this key opened in the list (false: it waits beside it, and the key does not reach it yet) */
-  function noteOpened({ keyId, webuiId = null, conversationId = null, asker = null }) {
+  function noteOpened({ keyId, webuiId = null, conversationId = null, asker = null, mode = null }) {
     if (!keyId || (!webuiId && !conversationId)) return true;
     const at = now(); openedNew = true;
     openedOwed.push((rows) => {
       const had = rows.find((o) => o.keyId === keyId && webuiId && o.webuiId === webuiId);
       if (had) return had.conversationId || !conversationId ? rows : rows.map((o) => (o === had ? follows(o, { conversationId }) : o));
-      return openedBound([...rows, { keyId, webuiId, conversationId, at, asker }]);
+      return openedBound([...rows, { keyId, webuiId, conversationId, at, asker, ...(mode ? { mode } : {}) }]);
     });
     return openedReady();
   }
@@ -674,6 +677,109 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     return db.bad ? null : openedOwed.reduce((rows, act) => act(rows), db.opened).some((o) => (!!webuiId && o.webuiId === webuiId) || (!!conversationId && o.conversationId === conversationId));
   }
   const keyById = (id) => db.keys.find((k) => k.id === id) || null;
+  // ── A READY-MADE TEAM'S KEY (row B-5418; the law: src/team-key.js) ──
+  /** the team this conversation is a worker of → { team, key: the team's live key | null } | null. A worker = whom a key of the team opened, one that was taken back too, and no person took out since */
+  function workerOf(t, opened = db.opened) {
+    const mine = openedByTeam(t, opened), team = mine && mine.team; if (!team || teams.tookOut(team, t)) return null;
+    const live = db.keys.find((k) => k.team === team && !k.revokedAt && !taken.has(k.id)); return { team, key: live ? { id: live.id, name: live.name } : null };
+  }
+  /** …whom a key of a team opened, out of the team by now or not: the rows alone say it, also while the Task Groups are not read → { team } | null */
+  function openedByTeam(t, opened = db.opened) {
+    const of = new Map(db.keys.filter((k) => k.team).map((k) => [k.id, k.team])); if (!of.size || !teams) return null;
+    const f = { cid: t.conversationId || null, wid: t.webuiId || null, begun: t.begun }, row = opened.find((o) => of.has(o.keyId) && A.openedThat(o, f)); return row ? { team: of.get(row.keyId) } : null;
+  }
+  /** …of a target as a caller writes it: a conversation's id, its session key, or its live session; the caller itself (`self`) is none. `say`: which of the two is asked */
+  const workerNamed = (target, self, say = workerOf) => {
+    const id = String(target || ''), own = conversationOf(id) || id, wid = id.replace(/^webui:/, ''), s = openedSeen && openedSeen.get(wid);
+    const cid = s ? addressableId(s) : (db.opened.find((o) => o.webuiId === wid) || {}).conversationId || null;   // the conversation that window shows now, else the one that was opened in it
+    if (self && (own === self || cid === self)) return null;
+    const w = say({ conversationId: own }) || (cid && say({ conversationId: cid, webuiId: wid })) || say({ webuiId: wid }); return w && w.team;
+  };
+  /** the live keys of teams, read anew, each with its lines and who holds it: what the making and the unmaking of a team ask (src/server/team-act.js). A held list says `held()` */
+  const teamKeys = () => { db = read(); return keysSeen().filter((k) => k.team && !k.revokedAt && !taken.has(k.id)).map((k) => ({ ...A.publicKey(k), plan: k.plan, holders: db.grants.filter((g) => g.keyId === k.id && g.mode === 'always').map((g) => g.subject) })); };
+  // ── HOW MANY OF A KEY'S CONVERSATIONS RUN AT ONCE (row B-5418; the law: src/automation-keys.js runningVerdict) ──
+  // counted where it is asked, never kept: a conversation this key opened that runs now has a place, an idle one too, whoever brought it back; one that has ended has none.
+  // A place is TAKEN before the start and given back when that start has REALLY ended, past every bound an answer has (by then the live session itself is counted, or nothing runs): two starts at once cannot pass the bound
+  const placing = new Set(), PLACES_UNKNOWN = 'not_ready';   // { key, conversationId, webuiId }
+  const boundOf = (k) => { const L = A.limitsOf(k && k.limits); return L && L.running !== undefined ? L.running : null; };
+  /** who has a place of `k` now, `but` that conversation: their ids; null = not known yet. A team's keys are one (a new key of the team counts what the one before it opened); whom a person took out of the team is not counted */
+  function placesOf(k, but = null) {
+    const live = typeof liveSessions === 'function' ? liveSessions() : openedSeen; if (!live || db.bad) return null;
+    const mine = new Set(k.team ? db.keys.filter((x) => x.team === k.team).map((x) => x.id) : [k.id]), windowOf = new Map(), at = new Map(), out = k.team && teams && !teams.at({}).unread ? (o) => teams.tookOut(k.team, o) : () => false;   // (the groups held: nobody is known to be out)
+    for (const [wid, s] of live) { const cid = addressableId(s); if (cid && !windowOf.has(cid)) windowOf.set(cid, wid); }
+    let rows = db.opened; for (const act of openedOwed) rows = act(rows);   // (one whose row waits for the disk has its place all the same)
+    for (const o of rows) {
+      const wid = windowOf.get(o.conversationId) || (live.has(o.webuiId) ? o.webuiId : null);   // its window counts where it shows another conversation by now: what the key started runs on
+      if (!wid || !mine.has(o.keyId) || (but && o.conversationId === but && [but, null].includes(addressableId(live.get(wid) || {}) || null)) || out(o)) continue;   // (`but` is left out with its own window; the window it was opened in that shows another by now, after a «/clear», runs all the same)
+      at.set(wid, o.conversationId || o.webuiId);
+    }
+    for (const p of placing) {
+      const wid = p.webuiId || (p.conversationId && windowOf.get(p.conversationId)) || null;
+      if (mine.has(p.key) && !(but && p.conversationId === but) && !(wid && at.has(wid))) at.set(wid || p.conversationId || p, p.conversationId || p.webuiId || 'one that is starting');
+    }
+    return [...at.values()];
+  }
+  /** is there a place for one more of `k`'s? → { ok: true, over(), stands(webuiId) } (with `take` the place is this start's until `over`) | the named refusal. `conversationId`: one the key opened, that comes back */
+  function placeFor(k, { conversationId = null, take = true } = {}) {
+    if (boundOf(k) === null) return { ok: true, over: () => { }, stands: () => { } };
+    const at = placesOf(k, conversationId);
+    if (!at) return { ...named(PLACES_UNKNOWN, db.bad ? `${unreadWords()}: how many of this key's conversations run is not known` : 'this server has just started and is still taking back the conversations that ran before: how many of this key\'s run is not known yet. Ask again in a moment', { field: 'running' }) };
+    const no = A.runningVerdict(k.limits, at); if (no) return named(no.code, no.why, { field: no.field, limits: limitsTold(k) });
+    const p = { key: k.id, conversationId, webuiId: null }; if (take) placing.add(p);
+    return { ok: true, over: () => placing.delete(p), stands: (webuiId) => { p.webuiId = webuiId; } };
+  }
+  /** the key whose bound a conversation that comes back is under: the one that opened it, for a team's the key it has now; null = no key opened it */
+  const placedBy = (conversationId) => { let rows = db.opened; for (const act of openedOwed) rows = act(rows); const row = conversationId ? rows.find((o) => o.conversationId === conversationId) : null, k = row && keyById(row.keyId);
+    return k && k.team ? db.keys.find((x) => x.team === k.team && !x.revokedAt && !taken.has(x.id)) || k : k || null; };
+  /** while the file cannot be read: did it say, when it was last read well, that no key opened this one? Then it is under no key's bound and no team's line, and one bad file holds nobody else's wake. false: a key did, or it was never read well since the hub started */
+  const openedByNone = (conversationId) => { if (!lastGood) return false; let rows = lastGood.opened; for (const act of openedOwed) rows = act(rows); return !rows.some((o) => o.conversationId === conversationId); };
+  /** A WAKE THAT WOULD START AN ENDED CONVERSATION BY ITSELF asks here first (src/server/delivery-wake.js): the bound of the key that opened it holds for what the hub starts too. A person's own Resume
+   *  never asks. A revoked key's bound goes on for what it opened. → as placeFor; `not_ready`: not known now, so the wake waits */
+  function placeOfWake(conversationId) {
+    if (db.bad) db = read(); if (db.bad) return openedByNone(conversationId) ? { ok: true, over: () => { }, stands: () => { } } : named(PLACES_UNKNOWN, `${unreadWords()}: whether a key's limit lets it start is not known`);
+    const k = placedBy(conversationId); return k ? placeFor(k, { conversationId }) : { ok: true, over: () => { }, stands: () => { } };
+  }
+  /** a key's limits as they are told to who uses it. A team's key has no list of permission modes (each folder's line says the mode), so none is told: an empty list reads as «none» */
+  const limitsTold = (k) => { if (!k.team || !k.limits) return k.limits; const { permissionModes: _, ...rest } = k.limits; return rest; };
+  /** A WORKER RUNS UNDER THE LINE ITS PERSON CONFIRMED (row B-5418 M4; the law: src/team-line.js planVerdict): what its agent may do without asking in its REAL folder, read now
+   *  and held against the lines of the team's key → { ok: true, mode } (the start names it) | the named refusal. No list of modes has a say: none stands in a team's key */
+  async function byLine(k, agent, folder) {
+    let v = null; try { v = typeof openFacts.teamLine === 'function' ? await openFacts.teamLine(k.plan || [], agent, folder) : null; } catch { v = null; }
+    if (!v) v = { ok: false, code: 'plan_unread', agent, folder };
+    return v.ok ? { ok: true, mode: v.mode } : named(v.code, TL.refusedWords(v), { field: 'plan', limits: limitsTold(k) });
+  }
+  /** a team's worker brought back by its key: the line its folder has now, as at an opening. A mode a person set in its own window is the person's and stays: the one saved for its
+   *  next start (`saved`), or the one it ran in last (`ranIn`) where that is not what it was started with (the opened row's `mode`: that of its
+   *  last start by a key of the team, lineRan) */
+  async function lineAgain(k, { backend = 'claude', cwd = null, hostId = null, folderLate = false, saved = null, ranIn = null, builtIn = null, builtInAlso = null, conversationId = null } = {}) {
+    if (!cwd || hostId) return folderLate && !hostId ? named('store_unread', 'the conversation list, which names its folder, did not answer in time: nothing started. Ask again in a moment') : named('plan_unread', 'its folder is not known here, so what it may do without asking is not either: only the person brings it back, from its window');
+    const l = await byLine(k, backend, String(cwd)); if (!l.ok) return l;
+    const row = db.opened.find((o) => o.conversationId && o.conversationId === conversationId), own = (v) => { const m = typeof v === 'string' ? v.trim() : ''; return (builtIn && m === builtInAlso ? builtIn : m) || null; }, hand = own(saved) || (row && row.mode && own(ranIn) && own(ranIn) !== row.mode ? own(ranIn) : null);
+    return { ok: true, mode: hand || l.mode, byHand: !!hand };
+  }
+  /** a worker was started in the mode of its line: its row says so, else the next one brought back would take this mode for a person's hand */
+  const lineRan = (conversationId, mode) => { openedOwed.push((rows) => (rows.some((o) => o.conversationId === conversationId && o.mode !== mode) ? rows.map((o) => (o.conversationId === conversationId && o.mode !== mode ? follows(o, { mode }) : o)) : rows)); openedReady(); };
+  /** THE HUB STARTS AN ENDED WORKER WITHOUT ITS TEAM'S KEY: a wake, or a person's reply in For you (row B-5418 M4; src/server/inbox-reopen.js asks). No key is judged on those roads, so the
+   *  instance's default mode and arguments would start it: here the worker's line is read as when the key brings it back (lineAgain). A revoked key's lines go on for what it opened
+   *  → null: a worker of no team, or taken out of it by a person | { ok: true, mode, ran() } (`ran`: it was started so) | the named refusal; `not_ready`: whether it is one is not known now */
+  async function teamStart(conversationId, facts = {}) {
+    if (!teams) return null;
+    if (db.bad) db = read();
+    const held = teams.at({}).unread; if (!held && !teams.any()) return null;
+    if (db.bad) return openedByNone(conversationId) ? null : named(PLACES_UNKNOWN, `${unreadWords()}: whether this conversation is a worker of a team, and what it may do then, is not known`);
+    const k = placedBy(conversationId); if (!k || !k.team) return null;
+    if (held) return named(PLACES_UNKNOWN, held);
+    if (teams.tookOut(k.team, { conversationId })) return null;
+    const l = await lineAgain(k, { ...facts, conversationId });
+    return l.ok ? { ok: true, mode: l.mode, ran: () => { if (!l.byHand) lineRan(conversationId, l.mode); } } : l;
+  }
+  /** a key that is a team's is changed, given and taken by the team's own door (`door: 'team'`); a person may always revoke it. And the lead's place takes no other key → null | the refusal */
+  const teamKept = (k, door, subjects = []) => {
+    if (door === 'team') return null;
+    if (k && k.team) return named('team_key', `"${k.name}" is the key of a team: what it may do and who holds it is changed on the team's page`);
+    const facts = teams ? subjects.filter((s) => /^group:/.test(s)).map((s) => teams.at({ group: s.slice(6) })) : [], held = facts.find((f) => f.unread); if (held) return named('TASK_GROUPS_UNREAD', held.unread);
+    return facts.some((f) => f.group && f.group.lead) ? named('team_by_person_only', 'that Task Group is the lead\'s place of a team: it holds the team\'s key and no other. Give this key to the conversation that leads, or to the team itself') : null;
+  };
   /** THE AUDIT's ONE APPENDER, off the loop: the lines go down in the order they were asked for, and at the hub's stop with the writer's last pass. `act`: the line itself is what a later start rests on, so it goes at once; `keep`: …and is never the one that goes where the disk takes nothing and memory is full */
   function askAudit(o) { return W().dirty(AUDIT, { name: 'automation-audit.write', ...o }); }
   const lines = journal({ file: AUDIT, word: 'automation-audit', bound: Infinity, mode: 0o600, ask: askAudit, durable: () => W().durable(AUDIT), log });
@@ -685,12 +791,13 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
 
   // ── THE OWNER'S DOORS (the cookie routes only) ──
   /** Mint a key: the value sealed as `apikey:<id>`, the record (digest only) written; the value is forgotten here. */
-  function mint({ name, scopes, limits, by = 'user' } = {}) {
+  function mint({ name, scopes, limits, by = 'user', team = null, plan: lines = null } = {}) {   // team, plan: the team's own door alone (src/server/team-act.js)
     if (vaultState() !== 'unlocked') return named(vaultState() === 'not_set_up' ? 'vault_not_set_up' : 'vault_locked');
     if (db.bad) return named('failed', unreadWords());
-    const plan = A.mintPlan({ name, scopes, limits, by, now: now(), randomBytes, sha256 });
+    const plan = A.mintPlan({ name, scopes, limits, by, now: now(), randomBytes, sha256, team, plan: lines });
     if (!plan.ok) return plan;
     if (db.keys.some((k) => !k.revokedAt && k.name === plan.record.name)) return named('bad_args', `a key named "${plan.record.name}" exists — names tell keys apart`);
+    { const has = team && db.keys.find((k) => k.team === team && !k.revokedAt && !taken.has(k.id)); if (has) return named('bad_args', `that team has a key already ("${has.name}"): a team has one at a time`); }   // row B-5418
     const put = vault.secretPut(plan.entry, plan.value);
     plan.value = null;
     if (!put || !put.ok) return named(put && /vault_locked/.test(String(put.code)) ? 'vault_locked' : 'failed', put && put.code);
@@ -737,7 +844,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
    *  key-grant-everyone: every conversation here, the ones started later included) — `always` unless a card's once (a once
    *  grant to All agents is spent by the FIRST use, whoever makes it: one use, not one per conversation).
    *  `reach` (lane key-instance-scope): 'opened' (the default) | 'instance' | {taskGroups: [ids]} — PURE reachOf, refused by name. */
-  function grant(keyId, subjects, { by = 'user', mode = 'always', fromAsk = false, reach = 'opened', except = [], only = [] } = {}) {
+  function grant(keyId, subjects, { by = 'user', mode = 'always', fromAsk = false, reach = 'opened', except = [], only = [], door = null } = {}) {
     if (db.bad) return named('failed', unreadWords());   // r3074 (3)   // the chain's cure (C): + only (the Task Group subjects marked «仅本组»)
     const k = keyById(keyId);
     if (!k) return named('not_found');
@@ -746,6 +853,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     if (!list.length) return named('bad_args', 'name at least one conversation or task group');
     const badOne = list.find((s) => !A.isSubject(s) || s === 'external');
     if (badOne) return named('bad_args', badOne === 'external' ? 'an outside caller (external) is not grantable yet — L3' : `not a conversation, a task group or all agents (everyone:*): "${String(badOne).slice(0, 80)}"`);
+    { const no = teamKept(k, door, list); if (no) return no; }
     if (!A.MODES.includes(mode)) return named('bad_args', 'mode is always or once');
     const rch = A.reachOf(reach);
     if (rch === null) return named('bad_args', 'reach is opened, instance or {taskGroups: [task ids]}');
@@ -792,16 +900,17 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
    *  undefined = the key's own; a key minted before limits gets its first ones HERE, never by a default. The value, the
    *  digest and the grants are untouched. Audited `key.scopes` (the change in words) and `key.limits` (when limits came).
    *  `base` (row B-acf4): the stamp of the key its page read (publicKey's), held against the key as it stands, here, with nothing between it and the write; with none the save may only take away. */
-  function edit(keyId, { scopes, limits } = {}, { by = 'user', base = null, realpath = null } = {}) {
+  function edit(keyId, { scopes, limits, plan: lines } = {}, { by = 'user', base = null, realpath = null, door = null } = {}) {
     if (vaultState() !== 'unlocked') return named(vaultState() === 'not_set_up' ? 'vault_not_set_up' : 'vault_locked');
     db = read();
     if (db.bad) return named('failed', unreadWords());
     const k = keyById(keyId);
     if (!k) return named('not_found');
     if (k.revokedAt) return named('key_revoked');
-    const plan = A.editPlan(k, { scopes, limits });
+    { const no = teamKept(k, door); if (no) return no; }
+    const plan = A.editPlan(k, { scopes, limits, plan: lines });
     if (!plan.ok) return plan;
-    const next = { ...k, scopes: plan.scopes, limits: plan.limits };
+    const next = { ...k, scopes: plan.scopes, limits: plan.limits, ...(plan.plan ? { plan: plan.plan } : {}) };
     if (A.keyStamp(next) !== A.keyStamp(k)) { const no = overWhatStands({ base, now: A.keyStamp(k), gives: () => A.keyGives(k, next, { realpath }) }); if (no) return no; }   // (one whose outcome is what stands gives nothing beyond it, whatever its page read: it goes on to the write, and whoever sent it hears whether the disk has that: 主开发 r17825)
     const was = filed('keys', k.id);
     write({ keys: db.keys.map((x) => (x.id === k.id ? next : x)), grants: db.grants });
@@ -826,13 +935,14 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
   }
   /** THE REACH OF A GRANT, changed (lane key-instance-scope — the Vault window's reach chip on a 授权给 chip): the same store
    *  write the first-use card makes, on an existing row; audited `key.reach`. → { ok, grant } | a named refusal. */
-  function setReach(grantId, reach, { by = 'user', base = null } = {}) {
+  function setReach(grantId, reach, { by = 'user', base = null, door = null } = {}) {
     db = read();   // the rows as they stand in the grants store now, and nothing between them and the write (row B-acf4)
     if (db.bad) return named('failed', unreadWords());   // r3074 (3)
     const g = db.grants.find((x) => x.id === grantId);
     if (!g) return named('not_found');
     const k = keyById(g.keyId);
     if (!k || k.revokedAt) return named('key_revoked');
+    { const no = teamKept(k, door); if (no) return no; }
     const rch = A.reachOf(reach);
     if (rch === null) return named('bad_args', 'reach is opened, instance or {taskGroups: [task ids]}');
     // lane grants-unify: the reach is the grant's reach row (the members it left out kept while the kind stays)
@@ -855,7 +965,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
    *  a named refusal. */
   /** the chain's cure (C, U5c): the «仅本组» switch of a Task Group grant (the key's «Grant … to» dialog) — on narrows it to the group
    *  itself, off includes its child groups again (said explicitly, only:false — the ONE writer widens only then). */
-  function setOnly(grantId, on, { by = 'user', base = null } = {}) {
+  function setOnly(grantId, on, { by = 'user', base = null, door = null } = {}) {
     db = read();
     if (db.bad) return named('failed', unreadWords());   // r3074 (3)
     if (typeof on !== 'boolean') return named('bad_args', '«this group only» is true or false — nothing was changed');   // its read: never a missing flag read as «off»
@@ -863,6 +973,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     if (!g) return named('not_found');
     const k = keyById(g.keyId);
     if (!k || k.revokedAt) return named('key_revoked');
+    { const no = teamKept(k, door); if (no) return no; }
     const n = g.use ? GM.normRow(g.use) : null;
     if (!n || !n.ok) return named('failed', 'this grant\'s row cannot be read — take it back and grant it again');
     if (!n.row.to.some((e) => e.kind === 'group')) return named('bad_args', '«this group only» is a switch of a Task Group grant');
@@ -876,13 +987,14 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     audit({ keyId: g.keyId, subject: g.subject, verb: 'key.only', ok: true, by, args: { only: on === true } });
     return { ok: true, grant: { id: g.id, subject: g.subject, only: on === true, stamp: A.grantStamp(next || g) } };
   }
-  function setExcept(grantId, { except, reachExcept, removeExcept = [], reachRemoveExcept = [] } = {}, { by = 'user' } = {}) {
+  function setExcept(grantId, { except, reachExcept, removeExcept = [], reachRemoveExcept = [] } = {}, { by = 'user', door = null } = {}) {
     db = read();   // …as in the two above: the rows it writes back beside the exceptions are the ones that stand
     if (db.bad) return named('failed', unreadWords());   // r3074 (3)
     const g = db.grants.find((x) => x.id === grantId);
     if (!g) return named('not_found');
     const k = keyById(g.keyId);
     if (!k || k.revokedAt) return named('key_revoked');
+    { const no = teamKept(k, door); if (no) return no; }
     for (const [f, v] of [['except', except], ['reachExcept', reachExcept]]) if (v !== undefined && !Array.isArray(v)) return named('bad_args', `${f} is a list of the conversations / Task Groups left out`);
     if (except === undefined && reachExcept === undefined) return named('bad_args', 'name except and / or reachExcept');
     const rows = [];
@@ -906,10 +1018,11 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     return { ok: true, grant: { id: g.id, subject: g.subject } };
   }
   /** Take a grant back (the window's ✕ on a 授权给 chip). */
-  function ungrant(grantId, { by = 'user' } = {}) {
+  function ungrant(grantId, { by = 'user', door = null } = {}) {
     if (db.bad) return named('failed', unreadWords());   // r3074 (3)
     const g = db.grants.find((x) => x.id === grantId);
     if (!g) return named('not_found');
+    { const no = teamKept(keyById(g.keyId), door); if (no) return no; }
     { const w = dropRows([g], by); if (!w.ok) return named('failed', `the grants could not be written (${w.code}: ${w.error || ''})`); }   // lane grants-unify: nobody, at once
     write({ keys: db.keys, grants: db.grants.filter((x) => x.id !== grantId) });   // (its rows are the no, and whoever asked waits for those: the record alone admits nobody)
     audit({ keyId: g.keyId, subject: g.subject, verb: 'key.ungrant', ok: true, by });
@@ -1173,7 +1286,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
    *  and the key's list decides on that → null (as named, or a harness that says nothing) | the named refusal. A read that throws is refused: what would run is not known */
   async function notWhatRuns(k, backend, mode, { terminal = false, elsewhere = false, tail = () => '', ...extra } = {}) {
     if (typeof openFacts.permissionReally !== 'function') return null;
-    const allows = (A.limitsOf(k.limits) || A.limitsOf(A.DEFAULT_LIMITS)).permissionModes, no = (why, missing) => named(A.LIMIT_CODES.permissionModes, `${why}; this key allows ${allows.join(', ') || 'none'}${tail(missing)}`, { field: 'permissionModes', ...extra, ...(missing ? { missing } : {}) });
+    const allows = k.team ? [mode] : (A.limitsOf(k.limits) || A.limitsOf(A.DEFAULT_LIMITS)).permissionModes, no = (why, missing) => named(A.LIMIT_CODES.permissionModes, `${why}; this key allows ${allows.join(', ') || 'none'}${tail(missing)}`, { field: 'permissionModes', ...extra, ...(missing ? { missing } : {}) });
     let real; try { real = await openFacts.permissionReally(backend, mode || A.HARNESS_DEFAULT, { terminal, elsewhere }); } catch (e) { return no(`what the permission mode ${mode || A.HARNESS_DEFAULT} runs as on this machine could not be told (${(e && (e.code || e.name)) || 'an error'})`, null); }
     return !real || allows.includes(real.mode) ? null : no(real.why, real.mode);
   }
@@ -1187,8 +1300,10 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
   }
   /** a key's resume: the mode it comes back in (reopenMode), then what that runs as. It comes back as a chat, whatever it was */
   async function reopenRuns(k, facts = {}) {
-    const m = await reopenMode(k, facts), offered = typeof facts.offered === 'function' ? facts.offered : () => true; if (!m.ok) return m;
-    const other = await notWhatRuns(k, facts.backend || 'claude', m.mode, { elsewhere: !!facts.hostId, tail: (lacks) => `. ${lacks && offered(lacks) ? `The owner adds ${lacks} with Edit… on the key's row in the Vault window, or a` : 'A'} person can resume it from its window` });
+    const L = A.limitsOf(k.limits), agent = facts.backend || 'claude';
+    if (L && L.agents && !L.agents.includes(agent)) return named(A.LIMIT_CODES.agents, `it runs on the agent ${agent}, which is not one of this key's (${L.agents.join(', ') || 'none'}): a person can resume it from its window`, { field: 'agents' });
+    const m = k.team ? await lineAgain(k, facts) : await reopenMode(k, facts), offered = typeof facts.offered === 'function' ? facts.offered : () => true; if (!m.ok) return m;
+    const other = m.byHand ? null : await notWhatRuns(k, facts.backend || 'claude', m.mode, { elsewhere: !!facts.hostId, tail: (lacks) => k.team ? '. Only the person brings it back, from its window' : `. ${lacks && offered(lacks) ? `The owner adds ${lacks} with Edit… on the key's row in the Vault window, or a` : 'A'} person can resume it from its window` });
     return other || goneMeanwhile(k.id) || m;
   }
   /** → { ok: true, args } (the open's args — its cwd the REAL folder judged, so the judged path is the opened one) | the
@@ -1199,19 +1314,20 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     const L = A.limitsOf(k.limits) || A.limitsOf(A.DEFAULT_LIMITS);
     let reals;
     try { reals = await realpathsOf([String(eff.cwd == null ? '' : eff.cwd), ...L.cwdRoots]); }
-    catch (e) { return { ...named(A.LIMIT_CODES.cwdRoots, `${e.message} — the folder's real path decides where it is`, { field: 'cwdRoots', limits: k.limits }), args }; }
-    const v = A.openLimitsVerdict(k.limits, eff, { realpath: (p) => (reals.has(p) ? reals.get(p) : null) });
-    if (!v.ok) return { ...named(v.code, v.why, { field: v.field, limits: k.limits }), args };   // q-049 M1: no `unbounded` — null limits now refuse
+    catch (e) { return { ...named(A.LIMIT_CODES.cwdRoots, `${e.message} — the folder's real path decides where it is`, { field: 'cwdRoots', limits: limitsTold(k) }), args }; }
+    const v = A.openLimitsVerdict(k.limits, eff, { realpath: (p) => (reals.has(p) ? reals.get(p) : null), byLine: !!k.team });
+    if (!v.ok) return { ...named(v.code, v.why, { field: v.field, limits: limitsTold(k) }), args };   // q-049 M1: no `unbounded` — null limits now refuse
     // q-049 M2 (lane automation-open-permission-resolve): no permission mode named ⇒ the CLI's own setting runs — resolved for
     // the REAL folder just judged (the folder judge runs FIRST: a folder outside the roots reads no config at all) and judged
     // against the key's list; a mode the open named was judged above by openLimitsVerdict
     let judged = null;
-    if (!eff.permissionMode && typeof openFacts.permissionDefault === 'function') {
+    if (k.team) { const l = await byLine(k, eff.backend, v.cwd); if (!l.ok) return { ...l, args }; judged = l.mode; }   // row B-5418 M4
+    else if (!eff.permissionMode && typeof openFacts.permissionDefault === 'function') {
       const own = await folderMode(k, v.cwd, eff.backend, ' — name one of them (--permission <mode>) and the opening does not ask that file');   // not known is refused, however many modes the key allows
       if (!own.ok) return { ...own, args };
       judged = own.mode;
     }
-    const other = await notWhatRuns(k, eff.backend, judged || eff.permissionMode, { terminal: eff.mode === 'terminal', limits: k.limits });
+    const other = await notWhatRuns(k, eff.backend, judged || eff.permissionMode, { terminal: eff.mode === 'terminal', limits: limitsTold(k) });
     if (other) return { ...other, args };
     // WHAT WAS JUDGED IS WHAT RUNS (lane bl-design): the start names the judged mode (`--permission-mode`, which goes before every settings file). Left to the files, a
     // conversation ran under whatever they held a moment later, and wherever the CLI reads them otherwise than this hub does
@@ -1237,7 +1353,9 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
       // act below and NEVER answered, audited or broadcast: a caller gets no more than before), else the id the caller gave, else the caller
       // r3 (B-3190 follow-up): a Task Group the CALLER is not in (open --task / bind) is the caller's own mistake, answered by name;
       // no grant or reach cures it, so the owner gets no card — a NAMED flag (cure 2), never a reach spelling a future kind could reuse
-      if (!r.ok && r.callerMistake !== true && attention && typeof attention.useFailed === 'function') { try { const k = keyId ? keyById(keyId) : null; attention.useFailed({ entry: keyId ? `apikey:${keyId}` : null, name: k ? k.name : null, code: r.code, who: caller && caller.name, verb, target: (extra.noticeName != null ? String(extra.noticeName) : null) || (r.target != null ? String(r.target) : null) || (args && args.target != null ? String(args.target) : null) || (caller && caller.name) || null, why: r.why || null, reach: r.reach || null, missing: extra.missing || null, ended: r.ended === true }); } catch { } }   // lane key-instance-scope: a reach refusal names the reach; `missing`: a resume refused for its permission mode names the mode
+      // row B-5418: what a team's key does not allow is told to who asked, as every refusal of a team is: the person reads it in that key's record, and changes it in the team's own window
+      if (!r.ok && keyId && (keyById(keyId) || {}).team && Object.values(A.LIMIT_CODES).includes(r.code)) r.callerMistake = true;
+      if (!r.ok && r.callerMistake !== true && !TK.TEAM_CODES.includes(r.code) && attention && typeof attention.useFailed === 'function') { try { const k = keyId ? keyById(keyId) : null; attention.useFailed({ entry: keyId ? `apikey:${keyId}` : null, name: k ? k.name : null, code: r.code, who: caller && caller.name, verb, target: (extra.noticeName != null ? String(extra.noticeName) : null) || (r.target != null ? String(r.target) : null) || (args && args.target != null ? String(args.target) : null) || (caller && caller.name) || null, why: r.why || null, reach: r.reach || null, missing: extra.missing || null, ended: r.ended === true }); } catch { } }   // lane key-instance-scope: a reach refusal names the reach; `missing`: a resume refused for its permission mode names the mode
       return r;
     };
     if (!subject || !A.isSubject(subject)) return done(named('unauthorized', 'the calling conversation has no id yet — send it one message first'));
@@ -1255,16 +1373,24 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     // lane key-grant-everyone r2: the caller's Task Groups could not be read (the wiring says so) ⇒ a group «除了» is never
     // judged against [] — that admitted the very conversation the owner left out of All agents (groups_unreadable instead)
     const groupsUnreadable = !!caller.groupsUnreadable;
-    const pick = A.pickKey({ keys: keysSeen(), grants: liveGrants(), want, subject, subjectGroups: groups, subjectGroupsUnreadable: groupsUnreadable, subjectInherited: inherited, verb });   // B-3190 r1: the grants the verdict below judges (a once-grant dead since a lock or a restart ranks nothing)
+    // row B-5418: WHAT IS A TEAM'S MATTER RIDES THE TEAM'S KEY, and that key nothing else: said before the pick, for the pick knows grants and ages alone
+    const nm = want != null && want !== '' ? A.keyNamed(keysSeen(), want) : null;
+    const factsNow = () => (teams ? teams.at({ sessionKey: caller.sessionKey || null, group: v0.args.task || null, groups }) : null), teamsNow = factsNow();
+    const seen = keysSeen(), run = !teams || (want != null && want !== '' && !nm) ? { ok: true, keys: seen, args: v0.args } : TK.runningFor({ keys: seen, named: nm, verb, args: v0.args, teams: teamsNow, workerTeam: (t) => workerNamed(t, String(caller.conversationId)), maybeWorker: (t) => !!workerNamed(t, String(caller.conversationId), openedByTeam),
+      others: () => { const p = A.pickKey({ keys: seen.filter((k) => !k.team), grants: liveGrants(), subject, subjectGroups: groups, subjectGroupsUnreadable: groupsUnreadable, subjectInherited: inherited, verb }); return p.ok && !p.ask ? [p.key] : p.works ? [p.works] : p.code === 'groups_unreadable' ? null : []; } });
+    if (!run.ok) return done({ ...named(run.code, run.why, run.names ? { names: run.names } : {}), args: v0.args }, nm ? nm.id : null);
+    v0.args = run.args;   // (an opening of the team's names the team's group)
+    const pick = A.pickKey({ keys: run.keys, grants: liveGrants(), want, subject, subjectGroups: groups, subjectGroupsUnreadable: groupsUnreadable, subjectInherited: inherited, verb });   // B-3190 r1: the grants the verdict below judges (a once-grant dead since a lock or a restart ranks nothing)
     // lane key-folder-picker-all: the keys this conversation holds lack the verb (the owner took it off, or never gave it) ⇒ said by name
     if (!pick.ok) return done({ ...named(pick.code, pick.code === 'key_ambiguous' ? `several keys hold ${verb} — name one with --key (${pick.names.join(', ')})` : pick.code === 'verb_not_in_scope' ? `the key${pick.names.length > 1 ? 's' : ''} granted to this conversation (${pick.names.join(', ')}) do${pick.names.length > 1 ? '' : 'es'} not hold ${verb} — the owner adds it with Edit… in the Vault window` : pick.code === 'groups_unreadable' ? `${GM.unreadWhy(pick.left, "this conversation's Task Groups could not be read just now")}, so which key it may use for ${verb} could not be judged (${pick.names.join(', ')}) — nothing ran; call again in a moment${pick.left && pick.left.entry ? ', and if it repeats, tell the user' : ''}${pick.works ? `, or call with --key ${pick.works.id} («${pick.works.name}», granted to this conversation now)` : ''}` : null), args: v0.args });
     const key = pick.key;
     if (taken.has(key.id)) return done({ ...named('key_revoked', TAKEN_WHY), args: v0.args }, key.id);   // r5889 (3): its true cause   // r5832 (1): no gap in which the record alone admits it
     let verdict = A.useVerdict({ key, grants: liveGrants(), subject, subjectGroups: groups, subjectGroupsUnreadable: groupsUnreadable, subjectInherited: inherited, subjectLive: caller.live !== false, verb, vaultState: vaultState() });
     let asked = null;
+    if (key.team && !verdict.ok && (verdict.code === 'not_granted' || verdict.code === 'once_spent')) return done({ ...named('team_key', `"${key.name}" is the key of a team, and this conversation does not hold it now: who leads is said on the team's page`), args: v0.args }, key.id);   // row B-5418: never a first-use card
     if (!verdict.ok && (verdict.code === 'not_granted' || verdict.code === 'once_spent')) {
       // lane automation-open-limits: an open its key may not make files no card — the owner is never asked about it
-      if (verb === 'conversations.open') { const pre = await limitsJudge(key, v0.args); if (!pre.ok) return done(pre, key.id); }
+      if (verb === 'conversations.open') { const pre = await limitsJudge(key, v0.args); if (!pre.ok) return done(pre, key.id); const full = placeFor(key, { take: false }); if (!full.ok) return done({ ...full, args: v0.args }, key.id); }
       const r = await ask({ key, caller, verb, signal, args: v0.args, only: verdict.only || null });
       asked = r.outcome;
       if (r.outcome === 'gone') return done({ ...named('caller_gone', 'the call went away while its card waited — nothing ran'), args: v0.args }, key.id, { ask: 'gone' });
@@ -1337,6 +1463,9 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     if (db.bad) db = read();
     if (db.bad) return done({ ...named('failed', `${unreadWords()} — nothing ran${held ? '; the once-grant this call reserved stays spent — grant it again' : ''}`), args: v0.args }, key.id, { ...(asked ? { ask: asked } : {}), ...(held ? { once: release() } : {}) });
     { const no = goneMeanwhile(key.id); if (no) return done({ ...no, args: v0.args }, key.id, { ...(asked ? { ask: asked } : {}), ...(held ? { once: release() } : {}) }); }   // (the list was read well just above)
+    if (key.team) { const again = TK.runningFor({ keys: keysSeen(), named: key, verb, args: v0.args, teams: factsNow() }); if (!again.ok) return done({ ...named(again.code, again.why), args: v0.args }, key.id); }   // row B-5418: …and who leads, and whether the team stands, may have changed while the limits were judged
+    let place = verb === 'conversations.open' ? placeFor(keyById(key.id) || key) : null;   // row B-5418: taken here, before anything is made, and nothing waits between this and the act
+    if (place && !place.ok) return done({ ...place, args: v0.args }, key.id, { ...(asked ? { ask: asked } : {}), ...(held ? { once: release() } : {}) });
     usedNow(key.id);
     const stamped = db.opened;
     openedAgain();   // what the opened rows owe is written now, before the act's reach is judged over them
@@ -1346,10 +1475,27 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     // OPENED it (the store's rows) or it is the caller itself (A.reachVerdict; B-3190: a grant NAMING the target is no reach of
     // its own) — the key's own opens and the grant's reach bound what it reaches, never the caller's say-so
     // + the GRANT'S REACH this use rides (lane key-instance-scope: the widest of the caller's always-grants, else the once-grant's — useVerdict)
-    const reach = (target) => A.reachVerdict({ keyId: key.id, caller: caller.conversationId, target, opened: openedAtStamp, reach: verdict.reach, reachRows: verdict.reachRows, nameOf: groupNameOf });
-    const opener = { keyId: key.id, asker: caller && caller.conversationId ? String(caller.conversationId) : null }, opened = (webuiId) => noteOpened({ ...opener, webuiId: String(webuiId) });   // an open says its live session the moment it stands: a restart while it waits for the id leaves the row
-    try { result = await impl(runArgs, { caller, keyId: key.id, scopes: Array.isArray(key.scopes) ? key.scopes.slice() : [], identity: A.identityOf(key.id), grant: verdict.grant, reach, opened, modeNamed: v0.args.permission != null, reopenMode: (facts) => reopenRuns(keyById(key.id) || key, facts) }); }   // scopes: lane login-request-card (a refusal teaches only a verb the key holds)
+    // + a team's word goes first (row B-5418): its key reaches its workers alone, and no other key acts on one of them
+    const ofTeam = (t) => TK.reachOfTeam({ key, worker: workerOf(t || {}, openedAtStamp), self: !!(t && t.conversationId) && String(t.conversationId) === String(caller.conversationId), verb, title: teamsNow ? teamsNow.title : String });
+    const reach = (target) => ofTeam(target) || A.reachVerdict({ keyId: key.id, caller: caller.conversationId, target, opened: openedAtStamp, reach: verdict.reach, reachRows: verdict.reachRows, nameOf: groupNameOf });
+    const opener = { keyId: key.id, asker: caller && caller.conversationId ? String(caller.conversationId) : null, mode: key.team && verb === 'conversations.open' ? runArgs.permission || null : null }, opened = (webuiId) => { if (place) place.stands(String(webuiId)); return noteOpened({ ...opener, webuiId: String(webuiId) }); };   // an open says its live session the moment it stands: a restart while it waits for the id leaves the row
+    // A RESUME MAY WAIT ITS TURN in the hub's line: what it was judged by is asked once more when its turn comes (`still`) → null | the refusal it ends with; `started`: it runs
+    let asked0 = null, ran0 = null, keeps = false; const comesBack = async (facts) => { asked0 = facts; ran0 = await reopenRuns(keyById(key.id) || key, facts); if (!ran0.ok) return ran0;
+      const by = placedBy(facts.conversationId), room = by ? placeFor(by, { conversationId: facts.conversationId }) : null;   // (the bound is that of the key that opened it, whichever key brings it back; one no key opened is in no count)
+      if (room && !room.ok) return by.id === key.id || by.team ? room : named(room.code, `it was opened with another key, whose own limit holds for it: ${room.why}`, { field: 'running' });
+      place = room; return ran0; };
+    const still = async (now = {}) => {   // `now`: what its record and the person's settings say by then
+      const gone = goneMeanwhile(key.id); if (gone) return gone;
+      if (place) { const by = placedBy(asked0.conversationId), room = by ? placeFor(by, { conversationId: asked0.conversationId, take: false }) : null; if (room && !room.ok) return room; }   // (it kept its place while it waited; the owner may have lowered the number)
+      if (!key.team) return null;
+      const run = TK.runningFor({ keys: keysSeen(), named: key, verb, args: v0.args, teams: factsNow() }); if (!run.ok) return named(run.code, run.why);
+      const at = ofTeam({ conversationId: (asked0 || {}).conversationId || null }); if (at && !at.ok) return named(at.code, at.why);   // (a person took it out of the team)
+      const m = await reopenRuns(keyById(key.id) || key, { ...(asked0 || {}), ...now }); return !m.ok ? m : m.mode !== ran0.mode ? named('plan_moved', 'what it may do without asking was confirmed anew while it waited: ask again') : null;
+    };
+    const started = () => { if (key.team && ran0 && ran0.ok && !ran0.byHand) lineRan(asked0.conversationId, ran0.mode); };
+    try { result = await impl(runArgs, { caller, keyId: key.id, scopes: Array.isArray(key.scopes) ? key.scopes.slice() : [], identity: A.identityOf(key.id), grant: verdict.grant, reach, opened, modeNamed: v0.args.permission != null, team: key.team || null, reopenMode: comesBack, still, started, keeps: () => { keeps = true; }, over: () => { if (place) place.over(); } }); }   // `keeps`: its start may go on after this answer, and `over` says when it has ended   // scopes: lane login-request-card (a refusal teaches only a verb the key holds)
     catch (e) { return done({ ...named('failed', String((e && e.message) || e).slice(0, 200)), args: v0.args }, key.id, asked ? { ask: asked } : {}); }
+    finally { if (place && !keeps) place.over(); }   // what runs is counted by itself now; one whose start still waits or runs keeps its place until that has ended (`over`: the resume line's, or an opening's own)
     // THE OPENER'S ROW: a successful open is remembered by the key that made it (the webui id now, the conversation id when known)
     // (the id is the session key's: `claudeSessionId` is one agent's field alone, and a Codex conversation's row stood without an id; the verb tells none but the one this opening began).
     // A row that could not land is told in the reply: the caller would learn of it at its first refusal
@@ -1368,6 +1514,8 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     if (!result || result.ok === false) return done({ ...named((result && result.code) || 'failed', result && result.code === 'spend_refused' && SA.isHeldWhy(result.bucket) ? `${agentSpendWords({ why: result.bucket })} — nothing was spent${kept ? ' and the grant is kept' : ''}; ask again shortly` : result && result.why), ...keep, args: missing ? { ...v0.args, permission: missing.mode } : v0.args }, key.id, { ...heldOnce, ...(asked ? { ask: asked } : {}), ...(noticeName ? { noticeName } : {}), ...(missing ? { missing } : {}) });   // B-ef83 unit 2 (b) (主开发 r4606): a held 429 names the hold — never another process's pid and host — WHATEVER the grant's kind (keyed on the held family alone)
     // WHAT RAN, never only what was asked: the mode the limits judged (an opening's, a resume's) is the audit line's
     const ranMode = runArgs.permission || (result && typeof result.permission === 'string' ? result.permission : null);
+    // a lead that lists with another key of its own is told where its workers are (row B-5418: that key does not reach them)
+    if (verb === 'conversations.list' && !key.team && teamsNow && teamsNow.leads && teamsNow.state(teamsNow.leads) === 'stands') { const k = keysSeen().find((x) => x.team === teamsNow.leads && !x.revokedAt); if (k) result = { ...result, beyondWhy: [result.beyondWhy, `the workers of the team you lead are listed with the team's key: --key ${k.id}`].filter(Boolean).join(' · ') }; }
     done({ ok: true, args: ranMode ? { ...v0.args, permission: ranMode } : v0.args }, key.id, asked ? { ask: asked } : {});
     return { ok: true, keyId: key.id, key: key.name, verb, result, ms: now() - t0 };
   }
@@ -1409,7 +1557,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
 
       const gs = lg.filter((g) => g.keyId === k.id && g.subject !== 'external' && GM.admits([A.useRowOf(g)].filter(Boolean), facts).ok && !(g.mode === 'once' && g.spentAt));   // B-3190 follow-up: the LIVE grants (a once-grant dead since a lock or a restart is listed nowhere)
       const always = gs.filter((g) => g.mode === 'always');
-      return gs.length ? { id: k.id, name: k.name, scopes: k.scopes.slice(), via: gs.map((g) => { const through = throughOf(g); return { subject: g.subject, mode: g.mode, reach: g.reach, ...(through ? { through } : {}) }; }), limits: k.limits,
+      return gs.length ? { id: k.id, name: k.name, scopes: k.scopes.slice(), ...(k.team ? { team: k.team } : {}), via: gs.map((g) => { const through = throughOf(g); return { subject: g.subject, mode: g.mode, reach: g.reach, ...(through ? { through } : {}) }; }), limits: limitsTold(k),
         reach: always.length ? A.widestReach(always.map((g) => g.reach)) : gs.slice().sort((a, b) => rankOf(b) - rankOf(a))[0].reach } : null;   // lane key-instance-scope: the reach a use would ride (useVerdict's — B-3190 r1: its most specific once-grant)
     }).filter(Boolean);
   }
@@ -1429,7 +1577,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
       for (const g of liveGrants()) {
         if (g.keyId !== k.id || g.subject === 'external' || (g.mode === 'once' && g.spentAt)) continue;
         const row = A.useRowOf(g);
-        const base = { door: 'automation-key-use', resource: String(g.id), name: String(k.name || k.id), detail: { mode: g.mode, keyId: String(k.id), scopes: Array.isArray(k.scopes) ? k.scopes.slice() : [] } };
+        const base = { door: 'automation-key-use', resource: String(g.id), name: String(k.name || k.id), detail: { mode: g.mode, keyId: String(k.id), scopes: Array.isArray(k.scopes) ? k.scopes.slice() : [], ...(k.team ? { team: k.team } : {}) } };
         if (!row) { out.push({ ...base, ok: false, code: 'unknown_shape' }); continue; }
         const v = GM.admits([row], F);
         if (v.ok) out.push({ ...base, ok: true, via: v.via, ...(v.via === 'group' && v.entry ? { groupId: String(v.entry.id) } : {}) });
@@ -1491,7 +1639,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
    *  list without asking it (the agent's keys route) */
   const held = () => (db && db.bad ? { code: 'automation_unread', why: unreadWords(), file: db.badFile || 'data/automation-keys.json' } : null);
   db = read();   // r5716 (2): the start settles every key whose vault value is gone, before any door is handed out
-  return { _keysHold: keysHold, _formAgain: formAgain, _formHeld: () => !!formHeld, _taken: () => [...taken.keys()], held, openedLive, openedMoved, list, keyNameOf, keyStands, keyOfGrant, onNo: (fn, takes = null) => { noHeard = fn; noTakes = takes; }, keyOpened, mint, revoke, grant, ungrant, pruneEnded, endGrants, setReach, setExcept, setOnly, edit, save, use, useMaintainer, answer, reconcile, keysFor, mayUseFor, auditFor, auditOfKey, vaultRows, vaultReveal, listAsks, stop, ACTION_TYPE, _asks: asks };
+  return { _keysHold: keysHold, _formAgain: formAgain, _formHeld: () => !!formHeld, _taken: () => [...taken.keys()], held, openedLive, openedMoved, placeOfWake, teamStart, workerOf: workerNamed, teamKeys, list, keyNameOf, keyStands, keyOfGrant, onNo: (fn, takes = null) => { noHeard = fn; noTakes = takes; }, keyOpened, mint, revoke, grant, ungrant, pruneEnded, endGrants, setReach, setExcept, setOnly, edit, save, use, useMaintainer, answer, reconcile, keysFor, mayUseFor, auditFor, auditOfKey, vaultRows, vaultReveal, listAsks, stop, ACTION_TYPE, _asks: asks };
 }
 
 module.exports = { create, ACTION_TYPE };

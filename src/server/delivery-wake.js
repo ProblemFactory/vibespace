@@ -90,7 +90,11 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
   }
   const wentOn = wentOnOver(seams, log);   // row B-8893: is the conversation whose end is on record still called so
   /** the line's START for one owed wake (runs at its turn: at most two at a time hub-wide) */
-  async function startOne(cid, entry, key, backend) {
+  async function startWithPlace(cid, entry, key, backend) {
+    const place = { over: () => { } };   // row B-5418: the place this start takes of the key that opened the conversation, given back when it has ended (what runs is counted by itself)
+    try { return await startOne(cid, entry, key, backend, place); } finally { place.over(); }
+  }
+  async function startOne(cid, entry, key, backend, place) {
     // r10993 T2: A COUNT THAT IS CARRIED — a wake whose own reopens each left a session that ended before its words were handed over
     // (across restarts) is not reopened past WAKE_REOPENS_MAX; its end says what happened
     const m0 = entry && entry.resumedAs;
@@ -169,6 +173,10 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     if (!g.go) return { ok: false, outcome: 'refused', code: g.code, why: g.why, until: g.until || null, ended: how.kind, by: how.by || null, ...(g.code === 'spend' && probe && probe.spendWhy ? { spendWhy: probe.spendWhy } : {}) };
     const sh = getStashHandover();
     if (!sh) return { ok: false, outcome: 'failed', why: 'the hand-over is not ready on this server' };
+    // row B-5418: THE LIMIT OF THE KEY THAT OPENED IT holds for a start nobody pressed («at most N running at a time»): full, the words wait for its next turn; not known now, the wake stays owed
+    const room = typeof seams.placeOf === 'function' ? seams.placeOf(cid) : { ok: true, over: () => { } };
+    if (!room.ok) return room.code === 'not_ready' ? { ok: false, outcome: 'held', code: 'held', why: room.why } : { ok: false, outcome: 'refused', code: room.code, why: `${room.why}. The message waits for its next turn` };
+    place.over = room.over;
     // a PEER's wake keeps its words in the group log (the report rides the prompt hook of the turn this hand-over starts):
     // its claim may be empty — the frame then starts that turn and says who woke it
     const peer = (Array.isArray(entry.producers) ? entry.producers : [entry.producer]).includes('groups');
@@ -205,7 +213,9 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     // row B-0848: an open terminal runs it, or may: nothing started, and the wake STAYS OWED, set aside by the park's own hold (src/server/conversation-deliver.js heldWhy) until that terminal ends or goes on
     if (r && r.ok === false && require('../window-standing.js').WAITS_FOR_WINDOW.includes(r.code)) { await unmark(r); sh.releaseWake(cid, claim); return { ok: false, outcome: 'held', code: 'in-terminal', why: r.why || 'an open terminal may be running it', ...(r.inId ? { inId: r.inId } : {}), ...(r.code === 'resume-left-out' ? { out: true } : {}) }; }
     if (r && r.ok === false && r.code === 'readopt-pending') { await unmark(r); sh.releaseWake(cid, claim); return { ok: false, outcome: 'waits', code: 'readopt-pending', why: 'it runs on a paired machine and waits for VibeSpace to re-adopt the conversations left running there (its record of the paired machines could not be read until now) — it goes by itself then' }; }
-    if (!r || !r.ok) { await unmark(r); sh.releaseWake(cid, claim); return { ok: false, outcome: 'failed', ...(r && /^held-(running|lost)$/.test(r.code || '') ? { code: r.code } : {}), why: (r && r.why) || 'the conversation did not start' }; }   // (held-running: B-fb3d — its terminal still runs on its paired machine; the waiting row says that)
+    // row B-5418: whether it is a worker of a team, whose line holds for this start too, is not known now: the wake stays owed
+    if (r && r.ok === false && r.code === 'not_ready') { await unmark(r); sh.releaseWake(cid, claim); return { ok: false, outcome: 'held', code: 'held', why: r.why }; }
+    if (!r || !r.ok) { await unmark(r); sh.releaseWake(cid, claim); return { ok: false, outcome: 'failed', ...(r && /^held-(running|lost)$/.test(r.code || '') ? { code: r.code } : {}), ...(r && require('../team-line.js').LINE_CODES.includes(r.code) ? { code: r.code } : {}), why: (r && r.why) || 'the conversation did not start' }; }   // (held-running: B-fb3d — its terminal still runs on its paired machine; the waiting row says that; row B-5418: so does the one of a team's worker whose line stopped it, src/lib/wake-grant-rows.js)
     // MUST 3 (主开发 12:46Z): it was ALREADY running (a page resumed it under another id) — no hand-over, no «had been ended»
     // sentence into a live agent, no resumed mark: the claim goes back and the words ride the live roads
     if (r.already === true) { await unmark(r); sh.releaseWake(cid, claim); return { ok: true, outcome: 'running', sessionId: r.sessionId, already: true, why: 'it was already running — the words ride its next turn' }; }
@@ -340,7 +350,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     const goneOf = seams.inboxOf && typeof seams.inboxOf.sessionGone === 'function' ? seams.inboxOf.sessionGone : null;
     let v = null;
     try { v = goneOf ? { gone: goneOf(sid) === true } : seams.inboxOf(cid, sid); } catch { v = null; }   // a look that throws is no «gone»: the hand-over's own inbox wait asks again
-    if (v && v.gone) { log(`[delivery-wake] ${cid}: the session its wake resumed (${sid}) did not live on — the ordinary start again, as the same wake`); return startOne(cid, entry, key, backend); }
+    if (v && v.gone) { log(`[delivery-wake] ${cid}: the session its wake resumed (${sid}) did not live on — the ordinary start again, as the same wake`); return startWithPlace(cid, entry, key, backend); }
     const sh = getStashHandover();
     if (!sh) return { ok: false, outcome: 'failed', why: 'the hand-over is not ready on this server' };
     const peer = (Array.isArray(entry.producers) ? entry.producers : [entry.producer]).includes('groups');
@@ -374,7 +384,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     if (archived === null) return { outcome: 'refused', code: 'store_unread', why: 'the conversation list could not be read — whether it is archived is not known' };   // B-225b R3: UNKNOWN refuses by name (the words keep waiting)
     if (archived) return { outcome: 'refused', code: 'archived', why: archivedWhy(key, 'it is archived') };
     const again = !!(entry && entry.resumedAs && entry.resumedAs.sessionId);   // r10846 / r10937: the session its own reopen resumed
-    const start = () => (again ? startAgain(cid, entry, key, backend) : startOne(cid, entry, key, backend));
+    const start = () => (again ? startAgain(cid, entry, key, backend) : startWithPlace(cid, entry, key, backend));
     // B-0ec4: a start that answers AFTER the line's bound with no hand-over to run (refused, not started, running already) is late no more
     const over = (x) => { if (late.has(entry) && !(x && x.rest)) { late.delete(entry); try { if (typeof seams.forgetLateStart === 'function') seams.forgetLateStart(cid, entry); } catch { } } return x; };
     const q = resumeLine.submit({ target: key, by: null, payload: { run: async () => { try { return over(await start()); } catch (e) { over(null); throw e; } } } });
@@ -473,7 +483,7 @@ function automationVerbs({ jobs = () => null, keyNameOf = () => null, groupsOf =
         if (typeof ownerFactsOf === 'function') { try { const f = owner ? ownerFactsOf({ now: owner, record: top.owner }) : null; unread = !!f && f.groupsUnreadable === true; old = unread && f.askAnew === true; lost = (unread && (f.folderUnknown === 'machines' && read !== true ? read : f.folderUnknown)) || false; groups = f && Array.isArray(f.groups) ? f.groups : []; inherited = !f ? [] : f.inherited === null ? null : Array.isArray(f.inherited) ? f.inherited : (groups.length ? null : []); } catch { groups = []; inherited = null; } }   // restack 416 (r311 (d)): groups and ancestors in ONE read
         else { try { groups = owner ? (groupsOf(owner) || []) : []; } catch { groups = []; } if (groups.length) { if (typeof lineageOf !== 'function') inherited = null; else { try { const l = lineageOf(owner); inherited = Array.isArray(l) ? l : null; } catch { inherited = null; } } } }   // (r311 (b)): groups with no reader wired are unknown
         const v = owner ? reach({ conversationId: owner, webuiId: null, groups, inherited: inherited || [], ...(inherited === null || unread ? { groupsUnreadable: true } : {}), ...(lost ? { folderUnknown: lost } : {}), ...require('./groups-hold.js').fact() }) : null;   // the hold's fact: while held the owner's groups are UNKNOWN   // lane lg-group-parents (restack 415): + the lineage
-        if (!v || !v.ok) { const why = (v && v.code === 'groups_unreadable' && v.why) || '', two = why && lost === 'machines';
+        if (!v || !v.ok) { const why = (v && (v.code === 'groups_unreadable' || v.code === 'team_worker') && v.why) || '', two = why && v.code === 'groups_unreadable' && lost === 'machines';
           return { ok: false, code: (v && v.code) || 'not_granted', why: two ? `${why}; the person can still set it on the job's own card` : why || 'the key does not reach that job', ...(two || (why && old) ? { doubt: { now: owner } } : {}) }; }
         return { ok: true, job, owner };
       };

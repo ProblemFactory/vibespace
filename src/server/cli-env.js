@@ -90,6 +90,7 @@ function probeCodexSandbox(registry) {
       told = true; clearTimeout(bound);
       const { works, why } = codexFenceAnswer(err);
       if (ad?.config && works !== null) ad.config.codexSandboxSupported = works;
+      if (ad?.config) ad.config.codexSandboxAnswer = works;   // the ANSWER stands beside what a start assumes: none, or nobody asked = no answer, and a team is offered Codex on a yes alone (src/server/team-line-read.js)
       if (works === false) console.log(`[codex] the sandbox does not work on this machine (its check answered: ${why}); a terminal runs without it, a read-only chat starts as default`);
       else if (works === null) console.log(`[codex] the check of the sandbox gave no answer (${why}); the sandbox is assumed to work`);
       done();

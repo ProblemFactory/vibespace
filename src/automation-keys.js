@@ -75,6 +75,7 @@ const MODES = Object.freeze(['always', 'once']);
 const REACHES = Object.freeze(['opened', 'groups', 'instance']);   // lane key-instance-scope: the KINDS of a grant's reach, narrowest first
 const GROUP_ID_RE = /^[\w.:-]{1,120}$/;                            // a Task Group id as the subjects name it (group:<id>)
 const REACH_GROUPS_MAX = 50;
+const TEAM_UNREAD = '-';                                           // a key's team whose name cannot be read: no Task Group has this id, so the key does nothing (src/team-key.js team_gone)
 const ASK_TTL_MS = 60e3;                    // the first-use card: 60 s, then refused (hub-act-ask's discipline)
 const ASK_QUIET_MS = 10 * 60e3;             // a refusal silences that (key, subject) pair for 10 minutes
 const AUDIT_FILE = 'automation-audit.jsonl';
@@ -261,7 +262,7 @@ const CODES = Object.freeze({
   // q-048 verify M1: the caller went away while its first-use card waited (withdrawn; nothing ran — the audit line is the record)
   caller_gone: 410,
   // lane automation-open-limits (q-048 verify M2): the open asks for what its key's limits do not allow (one code per field)
-  cwd_outside_roots: 403, account_not_allowed: 403, permission_not_allowed: 403, model_not_allowed: 403, mode_not_allowed: 403,
+  cwd_outside_roots: 403, account_not_allowed: 403, permission_not_allowed: 403, model_not_allowed: 403, mode_not_allowed: 403, agent_not_allowed: 403, running_full: 403,
   // lane feedback-handled-verb: the feedback store could not write the change (data/feedback.json) — nothing changed
   write_failed: 503,
   // lane conversations-archive-verb: the target's turn is running (`force` ends it anyway) · the target has open For-you asks
@@ -277,6 +278,13 @@ const CODES = Object.freeze({
   maintainer_key_scope: 403, maintainer_key_unknown: 401,
   // row B-34bd (conversations.bind): a person took that conversation out of the Task Group — only a person puts it back
   taken_out: 409,
+  // row B-5418 (conversations.open, .bind): that Task Group is the lead's place of a ready-made team, which the person alone gives, on the team's page
+  team_by_person_only: 403,
+  // …and the team's key (src/team-key.js): the team has none now · its lead holds another key too and says neither · asked by somebody who does not lead · another matter
+  // than the team's, or the team's by another key · an act on a worker by another key · the team is put away · it is gone · a person ended that worker · the person's words alone
+  team_no_key: 409, say_which: 409, team_key: 403, team_key_only: 403, team_worker: 403, team_resting: 409, team_gone: 409, ended_by_person: 409, effort_by_person: 403, permission_by_person: 403, asks_by_person: 403,
+  // …and the line a worker starts under (src/team-line.js): not what the person confirmed any more · a folder with settings of its own · nobody was shown one · not read
+  plan_moved: 409, folder_differs: 409, agent_no_line: 409, plan_unread: 409,
   // lane grants-unify: the owner LEFT THIS CONVERSATION OUT of the Task Group grant (or the reach) that would have covered it
   excepted: 403,
   // lane key-grant-everyone r2: the caller's Task Groups could not be read while a grant's Task Group (in `to` or «除了»)
@@ -312,12 +320,13 @@ function keyOf(raw) {
     // lane automation-open-limits + q-049 M1: absent / null / malformed ⇒ a FRESH key's limits (no folders ⇒ every open
     // refused until the owner sets them). A missing field never WIDENS a key — fail closed, like a damaged value.
     limits: limitsOf(raw.limits) || limitsOf(DEFAULT_LIMITS),
+    ...(raw.team === undefined ? {} : { team: GROUP_ID_RE.test(str(raw.team)) ? raw.team : TEAM_UNREAD, plan: Array.isArray(raw.plan) ? raw.plan : [] }),   // row B-5418: the ready-made team whose key it is. A name nobody can read is a team that is not there: never a key of no team. `plan`: the lines its person confirmed, one an agent and folder (src/team-line.js reads each; none = nobody starts)
   };
 }
 /** What a page may see of a key: everything but the digest (never a value — the record holds none). `stamp` (row B-acf4): what a save of it hands back as the list it read. */
 function publicKey(k) {
   const r = keyOf(k);
-  return r ? { id: r.id, name: r.name, scopes: r.scopes.slice(), createdAt: r.createdAt, createdBy: r.createdBy, revokedAt: r.revokedAt, lastUsedAt: r.lastUsedAt, limits: r.limits, stamp: keyStamp(r) } : null;
+  return r ? { id: r.id, name: r.name, scopes: r.scopes.slice(), createdAt: r.createdAt, createdBy: r.createdBy, revokedAt: r.revokedAt, lastUsedAt: r.lastUsedAt, limits: r.limits, stamp: keyStamp(r), ...(r.team ? { team: r.team } : {}) } : null;
 }
 /** A grant's REACH (lane key-instance-scope) → 'opened' | 'instance' | { taskGroups: [ids] } | null (not a reach). Absent /
  *  null ⇒ 'opened', the narrowest (a missing field never widens a grant — q-049 M1's law); anything else unknown ⇒ null. */
@@ -414,7 +423,7 @@ function openedOf(raw) {
   const conversationId = ID_RE.test(str(raw.conversationId)) ? raw.conversationId : null;
   if (!webuiId && !conversationId) return null;
   const at = Number(raw.at);
-  return { keyId: raw.keyId, webuiId, conversationId, at: Number.isFinite(at) ? at : null, asker: ID_RE.test(str(raw.asker)) ? raw.asker : null };
+  return { keyId: raw.keyId, webuiId, conversationId, at: Number.isFinite(at) ? at : null, asker: ID_RE.test(str(raw.asker)) ? raw.asker : null, ...(LIMIT_ID_RE.test(str(raw.mode)) ? { mode: raw.mode } : {}) };   // `mode`: what a team's worker was started with (row B-5418: another one later is a person's own hand)
 }
 /** The conversations a person set aside, by their bare ids (`archived`: the sidebar's own list, `<harness>:<id>`, or an old list's bare id), less those that run
  *  now (`running`: bare ids; null = one with no id of its own yet) → Set. The opened rows' bound lets go of these alone. */
@@ -433,6 +442,8 @@ function reachUnread(rv, folder) {
   return { cause: GM.unreadWhy(rv, 'the Task Groups could not be read just now'), again: rv && rv.entry ? 'try again in a moment; if it repeats, tell the user' : 'try again in a moment' };
 }
 
+/** did THIS row's key open that conversation? (reachVerdict (a); a team asks the same of its workers) */
+const openedThat = (o, { cid = null, wid = null, begun = false }) => (o.conversationId ? o.conversationId === cid : !!wid && o.webuiId === wid && (!cid || begun === true));
 /**
  * THE REACH OF ONE VERB (lane conversations-archive-verb) — may a use of `keyId` by `caller` (a conversation id) touch
  * `target`? ONE rule for rename / bind / end / archive / status / invite (design q-046: a grant is key × conversation, and
@@ -457,7 +468,7 @@ function reachVerdict({ keyId = '', caller = '', target = {}, opened = [], reach
   if (cid && caller && cid === str(caller)) return { ok: true, by: 'self' };
   const rows = (Array.isArray(opened) ? opened : []).map(openedOf).filter((o) => o && o.keyId === keyId);
   // a row that has its conversation's id counts by that alone: another conversation begun in the same live session (a program started anew in its terminal) is not what the key opened
-  if (rows.some((o) => (o.conversationId ? o.conversationId === cid : !!wid && o.webuiId === wid && (!cid || t.begun === true)))) return { ok: true, by: 'opener' };
+  if (rows.some((o) => openedThat(o, { cid, wid, begun: t.begun }))) return { ok: true, by: 'opener' };
   // THE ONE ADMISSION (lane grants-unify — src/grant-model.js admits): the target as the caller the grant's REACH would name
   // (B-3190: no grant row is a reach of its own — the `grants` a caller passes are not read)
   // lane lg-group-parents U3d: + the target's lineage (the ONE reader's — conversation-ops hands it)
@@ -540,6 +551,11 @@ const viaRank = (via, inherited = false) => GM.specificityOf(via, inherited);   
 /** An undecided grant (a Task Group decides it, the groups unreadable) at best: a Task Group's when its row names one, else All agents'. */
 const undecidedVia = (g) => { const n = GM.normRow(useRowOf(g)); return n && n.ok && n.row.to.some((e) => e.kind === 'group') ? 'group' : 'everyone'; };
 
+/** the key a call names: by its id, else by its name (of two that share one, the key that stands) → the record | null */
+function keyNamed(keys, want) {
+  const w = str(want).trim(); if (!w) return null;
+  return keys.find((x) => x.id === w) || keys.filter((x) => x.name === w).sort((a, b) => (a.revokedAt ? 1 : 0) - (b.revokedAt ? 1 : 0))[0] || null;
+}
 /**
  * WHICH KEY a use names: `want` = the caller's `--key` (an id or a name; null = let the hub choose). → { ok: true, key, ask }
  * (`ask` = no grant covers the caller yet — the first-use card may ask for this key) | { ok: false, code }.
@@ -552,8 +568,7 @@ function pickKey({ keys = [], grants = [], want = null, subject = '', subjectGro
   const all = (Array.isArray(keys) ? keys : []).map(keyOf).filter(Boolean);
   const live = all.filter((k) => !k.revokedAt && k.scopes.includes(verb));
   if (want != null && want !== '') {
-    const w = str(want).trim();
-    const k = all.find((x) => x.id === w) || all.filter((x) => x.name === w).sort((a, b) => (a.revokedAt ? 1 : 0) - (b.revokedAt ? 1 : 0))[0] || null;
+    const k = keyNamed(all, want);
     return k ? { ok: true, key: k, ask: false } : { ok: false, code: 'not_found' };
   }
   const judged = live.map((k) => ({ k, v: useVerdict({ key: k, grants, subject, subjectGroups, subjectGroupsUnreadable, subjectInherited, verb, vaultState: 'unlocked' }) }));
@@ -594,19 +609,21 @@ function pickKey({ keys = [], grants = [], want = null, subject = '', subjectGro
  * and forgets the value). `randomBytes(n)` / `sha256(text)` are injected (this module brings no crypto: the browser bundle
  * reads it too). → { ok, record, value, entry } | { ok: false, code: 'bad_args', why }.
  */
-function mintPlan({ name, scopes, limits, by = 'user', now = 0, randomBytes, sha256 } = {}) {
+const NO_PLAN = 'a team\'s key keeps the line its person confirmed for each agent and folder: without one no worker starts';
+function mintPlan({ name, scopes, limits, by = 'user', now = 0, randomBytes, sha256, team = null, plan = null } = {}) {   // `team`: the ready-made team whose key it is, `plan`: the lines its person confirmed (row B-5418); only its own door names them
   if (typeof randomBytes !== 'function' || typeof sha256 !== 'function') throw new TypeError('mintPlan: randomBytes and sha256 are injected');
   const n = clean(name, NAME_MAX + 1);
   if (!n) return bad('a key needs a name');
   if (n.length > NAME_MAX) return bad(`a key's name is at most ${NAME_MAX} characters`);
   const sc = scopesPlan(scopes);
   if (!sc.ok) return sc;
-  const lim = limitsPlan(limits === undefined ? {} : limits, sc.scopes);   // a fresh key: the owner picks (no folder, no account until he does)
+  if (team && !(Array.isArray(plan) && plan.length)) return bad(NO_PLAN);
+  const lim = limitsPlan(limits === undefined ? {} : limits, sc.scopes, { team: !!team });   // a fresh key: the owner picks (no folder, no account until he does)
   if (!lim.ok) return lim;
   const id = 'ak-' + Buffer.from(randomBytes(6)).toString('hex');
   const value = VALUE_PREFIX + Buffer.from(randomBytes(32)).toString('base64url');
   const digest = str(sha256(value));
-  return { ok: true, value, entry: entryOf(id), record: { id, name: n, scopes: sc.scopes, createdAt: Number(now) || 0, createdBy: clean(by, 60) || 'user', revokedAt: null, lastUsedAt: null, digest, limits: lim.limits } };
+  return { ok: true, value, entry: entryOf(id), record: { id, name: n, scopes: sc.scopes, createdAt: Number(now) || 0, createdBy: clean(by, 60) || 'user', revokedAt: null, lastUsedAt: null, digest, limits: lim.limits, ...(team ? { team, plan } : {}) } };
 }
 /** THE SCOPE RULE of a mint AND an edit: the verbs a key holds are ⊆ the closed table, at least one, each once → { ok,
  *  scopes } in the table's order | bad_args naming the verb (never dropped — what is stored is what the owner picked). */
@@ -623,14 +640,17 @@ function scopesPlan(scopes) {
  * the value, the digest and the grants are not the plan's to touch. → { ok, scopes, limits, added, removed } (added /
  * removed in the table's order) | bad_args.
  */
-function editPlan(key, { scopes, limits } = {}) {
+function editPlan(key, { scopes, limits, plan } = {}) {   // `plan`: a team's key alone (row B-5418)
   const k = keyOf(key);
   if (!k) return bad('not a key');
   const sc = scopes === undefined ? { ok: true, scopes: k.scopes } : scopesPlan(scopes);
   if (!sc.ok) return sc;
-  const lim = limitsPlan(limits === undefined ? k.limits : limits, sc.scopes);
+  if (plan !== undefined && !(k.team && Array.isArray(plan) && plan.length)) return bad(k.team ? NO_PLAN : 'only a team\'s key keeps lines');
+  // a page or a script from before a bound knows nothing of it and leaves it out: what the key has stands (said away only by its own word, LIMITS_SPARE)
+  const kept = limits && typeof limits === 'object' && !Array.isArray(limits) && k.limits ? Object.fromEntries(Object.keys(LIMITS_SPARE).filter((f) => limits[f] === undefined && k.limits[f] !== undefined).map((f) => [f, k.limits[f]])) : {};
+  const lim = limitsPlan(limits === undefined ? k.limits : limits && typeof limits === 'object' && !Array.isArray(limits) ? { ...limits, ...kept } : limits, sc.scopes, { team: !!k.team });
   if (!lim.ok) return lim;
-  return { ok: true, scopes: sc.scopes, limits: lim.limits, added: sc.scopes.filter((v) => !k.scopes.includes(v)), removed: k.scopes.filter((v) => !sc.scopes.includes(v)) };
+  return { ok: true, scopes: sc.scopes, limits: lim.limits, ...(k.team ? { plan: plan === undefined ? k.plan : plan } : {}), added: sc.scopes.filter((v) => !k.scopes.includes(v)), removed: k.scopes.filter((v) => !sc.scopes.includes(v)) };
 }
 /** The audit line's words for an edit of the verbs: «scopes changed by the owner: +feedback.handled +feedback.list -x». */
 const scopesChangeWords = ({ added = [], removed = [] } = {}) => `scopes changed by the owner: ${[...added.map((v) => `+${v}`), ...removed.map((v) => `-${v}`)].join(' ')}`.trim();
@@ -641,13 +661,15 @@ const identityOf = (keyId) => `automation:${keyId}`;
 
 // ── LIMITS (lane automation-open-limits — the q-048 verify's M2: an open key had NO bounds — any cwd incl. `/` and an
 // unnormalized `/tmp/../etc`, any account, any model, bypassPermissions, terminal — the grant was the only fence) ──
-const LIMIT_FIELDS = Object.freeze(['cwdRoots', 'accounts', 'permissionModes', 'models', 'modes']);
+const LIMIT_FIELDS = Object.freeze(['cwdRoots', 'agents', 'accounts', 'permissionModes', 'models', 'modes', 'running']);
 /** One refusal code per field (403 at the door — CODES below). */
-const LIMIT_CODES = Object.freeze({ cwdRoots: 'cwd_outside_roots', accounts: 'account_not_allowed', permissionModes: 'permission_not_allowed', models: 'model_not_allowed', modes: 'mode_not_allowed' });
+const LIMIT_CODES = Object.freeze({ cwdRoots: 'cwd_outside_roots', agents: 'agent_not_allowed', accounts: 'account_not_allowed', permissionModes: 'permission_not_allowed', models: 'model_not_allowed', modes: 'mode_not_allowed', running: 'running_full' });
+/** row B-5418 (U3): the two a key may have or not. Not there = no such bound, as every key before them; a value nobody can read is the NARROW one (no agent, no place), never none */
+const LIMITS_SPARE = Object.freeze({ agents: 'any', running: null });   // field → what takes the bound away (the owner's word; it is not stored)
 const OPEN_MODES = Object.freeze(['chat', 'terminal']);
 const HARNESS_DEFAULT = 'default';     // a permission mode / model the open did not name: the harness's own choice (no flag)
 const SUBSCRIPTION = 'subscription';   // the CLI's own login — the account an open bills when it names none and no default is set
-const ROOTS_MAX = 20, LIMIT_LIST_MAX = 50, PATH_MAX = 4096;
+const ROOTS_MAX = 20, LIMIT_LIST_MAX = 50, PATH_MAX = 4096, RUNNING_MAX = 500;
 const ACCOUNT_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;            // an account / pool id (src/conversation-spec.js)
 const LIMIT_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:\-[\]]{0,79}$/;      // a permission-mode id (and the rule a limit's MODELS were saved under up to 2.369.456)
 /** THE RULES A SAVE JUDGES BY, read by a door that OFFERS ids (主开发 r15076; conversation-ops limitChoices): what a page offers is what a
@@ -686,6 +708,8 @@ function limitsOf(raw) {
     permissionModes: ids(raw.permissionModes, limitIdOk),
     models: raw.models === 'any' ? 'any' : ids(raw.models, heldModelOk),
     modes: OPEN_MODES.filter((m) => Array.isArray(raw.modes) && raw.modes.includes(m)),
+    ...(raw.agents === undefined || raw.agents === LIMITS_SPARE.agents ? {} : { agents: ids(raw.agents, limitIdOk) }),
+    ...(raw.running === undefined || raw.running === LIMITS_SPARE.running ? {} : { running: Number.isInteger(raw.running) && raw.running >= 1 && raw.running <= RUNNING_MAX ? raw.running : 0 }),
   };
 }
 /**
@@ -694,11 +718,11 @@ function limitsOf(raw) {
  * key's default. A key that holds conversations.open must name at least one folder, its accounts (or any), a permission
  * mode, its models (or any) and a mode — a key that can open nothing is refused at the door, not discovered at the first call.
  */
-function limitsPlan(raw, scopes = []) {
+function limitsPlan(raw, scopes = [], { team = false } = {}) {   // `team` (row B-5418): what its workers may do without asking is the lines beside the limits, so no list of modes stands here and none can be named for another
   const a = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : null;
-  if (!a) return bad('the limits are an object {cwdRoots, accounts, permissionModes, models, modes}');
+  if (!a) return bad(`the limits are an object {${LIMIT_FIELDS.join(', ')}}`);
   for (const k of Object.keys(a)) if (!LIMIT_FIELDS.includes(k)) return bad(`unknown limit "${clean(k, 40)}" (one of: ${LIMIT_FIELDS.join(', ')})`);
-  const v = { ...DEFAULT_LIMITS, ...Object.fromEntries(Object.entries(a).filter(([, x]) => x !== undefined)) };
+  const v = { ...DEFAULT_LIMITS, ...(team ? { permissionModes: [] } : {}), ...Object.fromEntries(Object.entries(a).filter(([, x]) => x !== undefined)) };
   const listOf = (k, takes, what, { any = false, max = LIMIT_LIST_MAX } = {}) => {
     if (any && v[k] === 'any') return null;
     if (!Array.isArray(v[k])) return bad(`${k} is a list${any ? ' or "any"' : ''}`);
@@ -714,17 +738,19 @@ function limitsPlan(raw, scopes = []) {
     return listOf('accounts', (x) => ACCOUNT_RE.test(x), 'an account or pool id', { any: true })
       || listOf('permissionModes', limitIdOk, 'a permission mode')
       || listOf('models', limitModelOk, 'a model id', { any: true })
-      || listOf('modes', (x) => OPEN_MODES.includes(x), 'chat or terminal');
+      || listOf('modes', (x) => OPEN_MODES.includes(x), 'chat or terminal')
+      || (v.agents === undefined ? null : listOf('agents', limitIdOk, 'an agent', { any: true }) || (Array.isArray(v.agents) && !v.agents.length ? bad('agents names at least one agent, or any') : null))
+      || (v.running === undefined || v.running === LIMITS_SPARE.running || (Number.isInteger(v.running) && v.running >= 1 && v.running <= RUNNING_MAX) ? null : bad(`running is a whole number from 1 to ${RUNNING_MAX}, or null for no such limit`));
   })();
   if (e) return e;
   const lim = limitsOf(v);
   if ((Array.isArray(scopes) ? scopes : []).includes('conversations.open')) {
     if (!lim.cwdRoots.length) return bad('a key that opens conversations names at least one folder they may open in');
     if (lim.accounts !== 'any' && !lim.accounts.length) return bad('a key that opens conversations names the accounts they may use (or any)');
-    if (!lim.permissionModes.length) return bad(`a key that opens conversations names at least one permission mode (${HARNESS_DEFAULT} = the harness's own)`);
+    if (team ? lim.permissionModes.length : !lim.permissionModes.length) return bad(team ? 'a team\'s key lists no permission mode: what a worker may do without asking is the line its person confirmed' : `a key that opens conversations names at least one permission mode (${HARNESS_DEFAULT} = the harness's own)`);
     if (lim.models !== 'any' && !lim.models.length) return bad('a key that opens conversations names its models (or any)');
     if (!lim.modes.length) return bad('a key that opens conversations names chat, terminal or both');
-  } else if ((Array.isArray(scopes) ? scopes : []).includes('conversations.resume') && !lim.permissionModes.length) return bad('a key that resumes conversations names at least one permission mode');
+  } else if ((Array.isArray(scopes) ? scopes : []).includes('conversations.resume') && !team && !lim.permissionModes.length) return bad('a key that resumes conversations names at least one permission mode');
   return { ok: true, limits: lim };
 }
 // ── A KEY SAVED OVER THE LISTS ITS PAGE READ (row B-acf4; the law: src/list-stamp.js) ──
@@ -802,7 +828,7 @@ function limitsWords(limits, tables = null) {
   const said = (v, table) => { const w = limitSetView(v, table); return w.any ? 'any' : w.names.join(', ') || 'none'; };
   // lane key-folder-picker-all: `/` is said as all paths, never a bare slash; a root covers its subfolders and says so
   const folders = L.cwdRoots.includes(ALL_PATHS) ? 'all paths' : L.cwdRoots.length ? `${L.cwdRoots.join(', ')} (with subfolders)` : 'none';
-  return `folders ${folders} · accounts ${said(L.accounts, tb.accounts)} · permission modes ${said(L.permissionModes, tb.permissionModes)} · models ${said(L.models, tb.models)} · modes ${said(L.modes, OPEN_MODES)}`;
+  return `folders ${folders} · accounts ${said(L.accounts, tb.accounts)} · permission modes ${said(L.permissionModes, tb.permissionModes)} · models ${said(L.models, tb.models)} · modes ${said(L.modes, OPEN_MODES)}${L.agents ? ` · agents ${L.agents.join(', ') || 'none'}` : ''}${L.running === undefined ? '' : ` · at most ${L.running} running at a time`}`;
 }
 /**
  * THE JUDGMENT OF AN OPEN AGAINST ITS KEY'S LIMITS (on the hub — src/server/automation-engine.js use(): after the grant,
@@ -815,7 +841,7 @@ function limitsWords(limits, tables = null) {
  * order folders › accounts › permission modes › models › modes. A folder is inside a root only by its REAL path: `..`
  * and a symlink out of the roots are refused `cwd_outside_roots` like any other folder outside them.
  */
-function openLimitsVerdict(limits, spec = {}, { realpath = null } = {}) {
+function openLimitsVerdict(limits, spec = {}, { realpath = null, byLine = false } = {}) {   // `byLine` (row B-5418): a team's key; its caller judges the permission mode by the line the person confirmed
   const s = spec && typeof spec === 'object' ? spec : {};
   // q-049 M1: null / undefined / malformed limits ⇒ a FRESH key's (no folders) — every open is refused, never unbounded
   const L = limitsOf(limits) || limitsOf(DEFAULT_LIMITS);
@@ -832,15 +858,23 @@ function openLimitsVerdict(limits, spec = {}, { realpath = null } = {}) {
   if (!cwd) return no('cwdRoots', `"${clean(s.cwd, 200)}" does not exist (a folder's real path decides where it is)`);
   const roots = L.cwdRoots.map(real).filter(Boolean);
   if (!roots.some((r) => within(cwd, r))) return no('cwdRoots', `"${clean(s.cwd, 200)}"${cwd !== str(s.cwd) ? ` (really ${cwd})` : ''} is outside this key's folders (${named(L.cwdRoots)})`);
+  if (L.agents && !L.agents.includes(str(s.backend))) return no('agents', `the agent ${str(s.backend) || '(not named)'} is not one of this key's (${named(L.agents)})`);
   const account = str(s.accountId) || SUBSCRIPTION;
   if (L.accounts !== 'any' && !L.accounts.includes(account)) return no('accounts', `the account ${account} is not one of this key's (${named(L.accounts)})`);
   const perm = str(s.permissionMode) || HARNESS_DEFAULT;
-  if (!L.permissionModes.includes(perm)) return no('permissionModes', `the permission mode ${perm} is not one of this key's (${named(L.permissionModes)})`);
+  if (!byLine && !L.permissionModes.includes(perm)) return no('permissionModes', `the permission mode ${perm} is not one of this key's (${named(L.permissionModes)})`);
   const model = str(s.model) || HARNESS_DEFAULT;
   if (L.models !== 'any' && !L.models.includes(model)) return no('models', `the model ${model} is not one of this key's (${named(L.models)})`);
   const mode = str(s.mode) || 'chat';
   if (!L.modes.includes(mode)) return no('modes', `the mode ${mode} is not one of this key's (${named(L.modes)})`);
   return { ok: true, cwd };
+}
+/** HOW MANY OF A KEY'S CONVERSATIONS RUN AT ONCE (row B-5418, U3): `running` = the names of those that run now or have a place already (the hub counts: src/server/automation-engine.js
+ *  placesOf). null: there is room, or the key has no such bound; else the refusal, which names who has the places */
+function runningVerdict(limits, running = []) {
+  const L = limitsOf(limits); if (!L || L.running === undefined || running.length < L.running) return null;
+  const names = running.slice(0, 8).map((n) => clean(n, 60)), more = running.length - names.length;
+  return { ok: false, code: LIMIT_CODES.running, field: 'running', why: L.running === 0 ? 'how many of this key\'s conversations may run at a time could not be read, so none starts: the owner sets it again' : `${running.length} of ${L.running} run: ${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}. A place is free when one of them has ended` };
 }
 
 /**
@@ -967,12 +1001,12 @@ function auditLine({ at, keyId = null, subject = '', verb = '', args = null, ok 
 module.exports = {
   argsOf, idArg, shapeArg,   // row B-3dc8 P2 U3: the paired frontends' read verbs validate their arguments with THESE (src/frontend-verbs.js), never a copy
   KEY_ID_RE, VALUE_PREFIX, VALUE_RE, ENTRY_PREFIX, NAME_MAX, SUBJECT_RE, EVERYONE_SUBJECT, MODES, REACHES, ASK_TTL_MS, ASK_QUIET_MS, AUDIT_FILE, STORE_FILE, FEEDBACK_ID_RE, RELEASE_RE, NOTE_MAX,
-  SCOPES, VERBS, scopeOf, CODES, pinMoneyVerdict, keyOf, publicKey, grantOf, reachOf, reachKind, widestReach, viaRank, isSubject, callerSubjects, openedOf, asideIds, reachVerdict, reachUnread,
+  SCOPES, VERBS, scopeOf, CODES, pinMoneyVerdict, keyOf, publicKey, grantOf, reachOf, reachKind, widestReach, viaRank, isSubject, callerSubjects, openedOf, asideIds, openedThat, reachVerdict, reachUnread,
   subjectOfRow, reachOfRow, useRowOf, reachRowOf, useRowForSubject, reachRowFor,   // lane grants-unify
   listedUseRow,   // r5746 unit two: the form's key ticks
   keyFacts, keyStamp, keyGives, narrowerKey, grantFacts, grantStamp, reachGives,   // row B-acf4
-  useVerdict, pickKey, mintPlan, scopesPlan, editPlan, scopesChangeWords, entryOf, keyIdOfEntry, identityOf, argsSummary, auditLine,
-  LIMIT_FIELDS, LIMIT_CODES, OPEN_MODES, HARNESS_DEFAULT, SUBSCRIPTION, DEFAULT_LIMITS, ALL_PATHS, allPaths, normPath, limitsOf, limitsPlan, limitIdOk, limitModelOk, limitsWords, openLimitsVerdict, permissionResolvedVerdict,
+  useVerdict, keyNamed, pickKey, mintPlan, scopesPlan, editPlan, scopesChangeWords, entryOf, keyIdOfEntry, identityOf, argsSummary, auditLine,
+  LIMIT_FIELDS, LIMIT_CODES, OPEN_MODES, HARNESS_DEFAULT, SUBSCRIPTION, DEFAULT_LIMITS, ALL_PATHS, allPaths, normPath, limitsOf, limitsPlan, limitIdOk, limitModelOk, limitsWords, openLimitsVerdict, runningVerdict, LIMITS_SPARE, RUNNING_MAX, permissionResolvedVerdict,
   NAMED_MAX, limitSetView, FAMILIES, familyOf, verbFamilies, grantEnded, grantOrder, pruneWords, byItself,   // lane vault-key-row-compact
   MAINTAINER_PREFIX, MAINTAINER_RE, MAINTAINER_SHA_ENV, MAINTAINER_VERBS, MAINTAINER_SUBJECT, MAINTAINER_NAME, maintainerShaOf, isMaintainerToken, maintainerVerdict, maintainerNote,   // lane fleet-feedback-marks
 };

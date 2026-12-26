@@ -1610,6 +1610,7 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
           jobOwner: 'a jobs caller: its groups judge a job\'s group VIEW (only narrows) and become a new job\'s groupsSnapshot — made while held it stays EMPTY for good, only its owner sees it: the STATED remainder of the hold (a refusal blocked every `vibespace-job run`)',
         };
         const BROWS = [
+          ["src/server/automation-engine.js", "{ sessionKey: caller.sessionKey || null, group: v0", 1, "narrows"],   // row B-5418: the team's facts (src/server/team-facts.js says «not read» itself); the groups only let a member read its team's name
           ["src/agent-routes.js", "{ name: ep.t.name ? agentText(ep.t.name, { kind: '", 1, "answer"],
           ["src/agent-routes.js", "{ success: true, groups: tasks.list().map(brief) }", 1, "answer"],
           ["src/agent-routes.js", "{ conversationId: own.cid, borrowed: own.cid ? nul", 1, "jobOwner"],
@@ -1649,6 +1650,8 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
           ["src/server/conversation-ops.js", "{ ...r, groups: livingOf(r.groups) }", 1, "answer"],   // row B-96a4: a list's row as it is SHOWN, without the archived groups' marks
           ["src/server/conversation-ops.js", "{ grant: 'through a grant of this key', instance: ", 1, "other"],   // the reach's WORDS by kind (`groups` = the words of a Task Group grant): no ids
           ["src/server/conversation-ops.js", "{ s, id, conversationId: idOf(s), sessionKey: keyO", 1, "roster"],
+          ["src/server/conversation-ops.js", "{ taskIds: kept(own) }", 1, "named"],   // row B-5418: the Task Groups a start names, without a team's lead's place
+          ["src/server/conversation-ops.js", "{ taskIds: d.joinIds }", 1, "named"],   // …and the ones a copy joins, beside them
           ["src/server/conversation-ops.js", "{ s: null, id: null, conversationId: d.conversatio", 1, "roster"],
           // row B-16eb: what a session's record keeps of its start — what it owes, what was found of the conversation it shows (asked while the store is READ: the birth pass waits for a held one)
           ["src/server/conversation-ops.js", "{ ...(begunNotOf(s) || { is: word, why: 'before' }", 1, "record"],
@@ -1684,6 +1687,7 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
           ["src/server/spend-guard.js", "{ ok: false, why: list.length ? (nmU ? 'no-member'", 1, "other"],
           ["src/server/spend-guard.js", "{ reason, groups: [...byKey.values()], state, limi", 2, "other"],
           ["src/server/task-groups-wiring.js", "{ resources: [], groups: new Set() }", 1, "named"],   // row B-96a4: a delete's batch for one signal — the DELETED groups' ids beside the resources they left, never a caller
+          ["src/server/team-act.js", "{ conversationId: 'a-worker', groups: of.ids, inhe", 1, "afterHold"],   // row B-5418: what a worker of this team would hold besides, for the plan a person reads; the store's reader throws while held
           ["src/server/usage-pool-engine.js", "{ at: 0, groups: null }", 1, "other"],
           ["src/server/usage-pool-engine.js", "{ accounts: () => accounts, todos: () => getUserTo", 1, "other"],
           ["src/server/window-standing.js", "{ is: 'older', why: n.resumed ? 'resumed' : 'befor", 1, "record"],   // row B-0848: a conversation a window brought back is older than the window: its start's groups are not its own (named as none, never read from the held store)

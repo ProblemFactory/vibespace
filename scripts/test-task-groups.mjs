@@ -510,7 +510,7 @@ console.log('⑥ lane lg-group-parents: THE LINEAGE — parents[] by the ONE wri
   ok(n === 2 && gateOf(same(px, ['T-y'])) && py === undefined, 'importBundle heals the lineage: a gone id and itself dropped, the edge that would close a cycle dropped (groups in id order)', { px, py });
   // the manager agent's verb never takes parents (a parent WIDENS what the child may use — the owner's door only)
   const ar = read('src/agent-routes.js');
-  const adminUpd = (ar.match(/if \(update && update\.id\) \{[\s\S]*?tasks\.update\(update\.id, patch\);/) || [''])[0];
+  const adminUpd = (ar.match(/if \(update && update\.id\) \{[\s\S]*?tasks\.update\(update\.id, patch, \{ bearer: true \}\);/) || [''])[0];
   ok(adminUpd.length > 100 && !/parents/.test(adminUpd) && gateOf(/app\.patch\('\/api\/tasks\/:id', \(req, res\) => \{\n(?:    \/\/[^\n]*\n|    if \(req\.body && req\.body\.backlog !== undefined\)[^\n]*\n)*(?:    const rowWrite = [^\n]*\n)?    try \{ onDisk\(res, \{ success: true, task: tasks\.update\(req\.params\.id, req\.body \|\| \{\}, \{ bearer: !!require\('\.\.\/write-origin\.js'\)\.pressBearer\(req\.headers\) \}\)(?:, \.\.\.\(rowWrite \? \{ backlogRows: 1 \} : \{\}\))? \}\); \}/.test(read('src/server/task-groups-wiring.js')))
     && gateOf(/tasks\.create\(req\.body \|\| \{\}, \{ bearer: !!require\('\.\.\/write-origin\.js'\)\.pressBearer\(req\.headers\) \}\)/.test(read('src/server/task-groups-wiring.js')))
     && verdictOf(/importBundle\?\.\(d, \{ bearer: !!require\('\.\.\/write-origin\.js'\)\.pressBearer\(req\.headers\) \}\)/.test(read('src/routes/persistence.js'))), 'the manager agent\'s group-admin update never passes `parents`; the owner\'s create / PATCH and the config import hand the store WHO is asking (a bearer never sets a lineage)');
@@ -595,7 +595,7 @@ console.log('⑥ lane lg-group-parents: THE LINEAGE — parents[] by the ONE wri
     const { PARENT_REFUSALS } = require(path.join(ROOT, 'src/task-groups.js'));
     ok(gateOf(same(codes, ['parent_cycle', 'parent_self', 'unknown_parent', 'bad_parents', 'parents_owner_only'])) && verdictOf(codes.every((c) => PARENT_REFUSALS.includes(c))), 'cure (E): every parent refusal the store throws carries a code in PARENT_REFUSALS', codes);
     const srv = read('src/server/task-groups-wiring.js');   // restack 411: the routes live in the wiring (the release's «make room» move)
-    ok((srv.match(/require\('\.\.\/task-groups\.js'\)\.PARENT_REFUSALS\.includes\(e\.code\)/g) || []).length === 2 && verdictOf(/catch \(e\) \{ res\.status\(e\.code === 'parents_owner_only' \? 403 : 400\)\.json\(\{ error: e\.message, \.\.\.\(require\('\.\.\/task-groups\.js'\)\.PARENT_REFUSALS/.test(srv)), 'cure (E): both /api/tasks routes hand a parent refusal\'s code on; a bearer\'s create naming parents answers 403, as the update does');
+    ok((srv.match(/require\('\.\.\/task-groups\.js'\)\.PARENT_REFUSALS\.includes\(e\.code\)/g) || []).length === 2 && verdictOf(/catch \(e\) \{ if \(teamRefused\(res, e\)\) return; res\.status\(e\.code === 'parents_owner_only' \? 403 : 400\)\.json\(\{ error: e\.message, \.\.\.\(require\('\.\.\/task-groups\.js'\)\.PARENT_REFUSALS/.test(srv)), 'cure (E): both /api/tasks routes hand a parent refusal\'s code on; a bearer\'s create naming parents answers 403, as the update does');
   }
   // the chain's cure (B): the ONE name door of the lineage words — a group's title as ONE line piece of the belt; nothing unknown
   {

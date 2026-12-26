@@ -188,6 +188,7 @@ const BY_THE_LIST = {
   'src/server/jobs-wiring.js': [1, 'a stopped conversation as a reader of jobs: by its key alone; its folder and its start are not known there, so it is shown less, never more'],
   'src/server/migrations.js': [3, 'the one-shot repairs of the lists themselves'],
   'src/server/mounts-plugins-wiring.js': [1, 'which program a bare id belongs to: the name a list holds it by'],
+  'src/server/team-act.js': [1, 'the workers a team\'s page lists: whom the team\'s key opened, among those on the list of its group; one that a person took out is none'],
   'src/task-delta.js': [2, 'the page\'s copy of the list, one change taken over'],
 };
 const LISTED = /\b(?:g|t|task|group)\.sessions\b|\b(?:tasks|taskGroups|tm)\b.*\.sessions\b/;

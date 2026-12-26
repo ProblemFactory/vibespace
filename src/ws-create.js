@@ -355,6 +355,10 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             for (const k of ['model', 'lockModel']) if (data[k] != null && data[k] !== '') { const named = MP.namedModel(data[k]); if (!named) console.warn(`[create] ${k} is not a model id — dropped, the default spawns`); data[k] = named || undefined; } }
           { const m = data.restartOf && data.restartOf.modelOf; if (m && typeof m === 'object') m.saved = require('./model-providers.js').namedModel(m.saved) || ''; }   // r15131: …and the saved model a restart may go back to
           if (data.restartOf && data.restartOf.modelSaved !== undefined) data.restartOf.modelSaved = require('./model-providers.js').namedModel(data.restartOf.modelSaved) || '';   // r15186: …and the one saved beside a move back
+          // row B-5418: THE LEAD'S PLACE OF A TEAM is named by no start: a new conversation is refused whole, before anything of it; one brought back, or a copy, goes on without it
+          { const g = require('./server/conversation-ops.js').startGroupsOf(data);
+            if (g.refused) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: g.refused.code, i18n: { key: i18nKey('Nothing was started: only you say who leads the team “{team}”, on the team\'s page. For a worker, pick the team itself.'), params: { team: g.refused.team } }, message: `${g.refused.message}. Nothing was started` })); break; }
+            if (g.names) { Object.assign(data, g.names); console.log(`[session] ${data.fork ? 'a fork' : 'a conversation brought back'} goes on without ${g.dropped.join(', ')}: the lead's place of a team is given by the person alone`); } }
           // An ACP harness whose executable is not on this machine (S8) is refused by THE ONE verdict below
           // (cliCmds.forSpawn's cli-missing, lane cli-shell-truth) — one road for every harness, before any spawn.
           // Writer-sweep options per backend (P1 codex double-writer, see
@@ -547,6 +551,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             }
           }
           if (data._hostFound) {
+            { const no = require('./team-line.js').elsewhere(ws, machineNameOf(owners[0])); if (no) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...no })); return; } }   // row B-5418
             // the same rule as with the machine named (asksRun): a CHAT alone goes into a run there. A terminal's start asks for itself (src/spawn/dial.js: this look handed it the run as
             // one to go into, its own look was passed over, and its sweep ENDED that chat); a press that asked for the end goes into nothing
             if (data.mode === 'chat' && asksRun(data, { press: pressed(ws, data) })) {

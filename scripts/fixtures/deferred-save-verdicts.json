@@ -554,6 +554,46 @@
   "stops": "the agent's «done»: it says not on disk"
  },
  {
+  "key": "task-groups · src/task-groups.js · TaskGroupManager.makeLeadPlace · _save()",
+  "verdict": "waits",
+  "why": "the act that makes a team waits for the group and its lead's place before the key is made",
+  "at": "src/server/team-act.js:const onDisk = async (tk) => { if (!(await tk.persisted())) throw stop(",
+  "branch": "src/server/team-act.js:if (!(await tk.persisted())) throw stop(",
+  "stops": "the team's key: what was made is taken back"
+ },
+ {
+  "key": "task-groups · src/task-groups.js · TaskGroupManager.placeMade · _save()",
+  "verdict": "waits",
+  "why": "the press is answered once the end of the making is on disk",
+  "at": "src/server/team-act.js:const onDisk = async (tk) => { if (!(await tk.persisted())) throw stop(",
+  "branch": "src/server/team-act.js:if (!(await tk.persisted())) throw stop(",
+  "stops": "the answer «made»: the team is taken back, the right first"
+ },
+ {
+  "key": "task-groups · src/task-groups.js · TaskGroupManager.setTeamKey · _save()",
+  "verdict": "waits",
+  "why": "the lead's place names the team's key on disk before the key is given",
+  "at": "src/server/team-act.js:const onDisk = async (tk) => { if (!(await tk.persisted())) throw stop(",
+  "branch": "src/server/team-act.js:if (!(await tk.persisted())) throw stop(",
+  "stops": "the grant of the team's key: it is revoked"
+ },
+ {
+  "key": "task-groups · src/task-groups.js · TaskGroupManager.setLead · _save()",
+  "verdict": "waits",
+  "why": "the lead is on disk before the right is given; a change of the lead says when it is not",
+  "at": "src/server/team-act.js:const onDisk = async (tk) => { if (!(await tk.persisted())) throw stop(",
+  "branch": "src/server/team-act.js:if (!(await tk.persisted())) throw stop(",
+  "stops": "the grant of the team's key: it is revoked"
+ },
+ {
+  "key": "task-groups · src/task-groups.js · TaskGroupManager.setLeadWords · _save()",
+  "verdict": "waits",
+  "why": "what the lead is told lands with the lead's place; a later change says when it is not",
+  "at": "src/server/team-act.js:const onDisk = async (tk) => { if (!(await tk.persisted())) throw stop(",
+  "branch": "src/server/team-act.js:if (!(await tk.persisted())) throw stop(",
+  "stops": "the team's key: what was made is taken back"
+ },
+ {
   "key": "task-groups · src/task-groups.js · TaskGroupManager._dropRecord · _save()",
   "verdict": "rides",
   "why": "row B-96a4: what the group was allowed goes before the record; the places that leave it out let go of it only once the record's removal is on disk (_dropLeftOut rides that landing): taken earlier, a stop would let its conversations in while the group still stands",

@@ -20,6 +20,7 @@
  * createResumeLine({ start, ready, startBoundMs }) → { submit({target, by, payload}), state() }.
  *   submit — `payload` rides to `start(entry)` (the resume's cwd, host and asker)
  *          → { ok:true, position (0 = started now), joined (the conversation was already in line), result: Promise<start's answer> }
+ *          `payload.over()` is called when that start has ended, late or not: what its asker held for it (a place) is free again
  *          | { ok:false, code:'line_full', count } (one asker's waiting resumes past PER_ASKER_MAX).
  * startThrough(road) → the hub's `start`: road.reopen (inbox-reopen's reopen, bound by server.js once built) with the entry's
  *   conversation key, folder and host, asked by the entry's actor; no road yet ⇒ refused by name.
@@ -38,6 +39,7 @@ function createResumeLine({ start, ready = null, maxStarts = L.MAX_STARTS, perAs
   let open = !ready;
   if (ready) Promise.resolve(ready).then(() => { open = true; pump(); }, (err) => log(`[resume-line] the boot gate failed: ${(err && err.message) || err} — the line stays shut`));
   const ends = new Map(); // entry id → { promise, resolve } — every asker of one conversation hears the same end
+  const overs = new Map();   // entry id → what each asker is owed once its start has REALLY ended, the bound or not (`payload.over`: the place a key's limit gave it, row B-5418)
   let seq = 0;
 
   function pump() {
@@ -63,7 +65,7 @@ function createResumeLine({ start, ready = null, maxStarts = L.MAX_STARTS, perAs
       Promise.resolve()
         .then(() => start(e))
         .then((r) => r, (err) => ({ ok: false, why: (err && err.message) || String(err) }))
-        .then((r) => end(r, true));
+        .then((r) => { const owed = overs.get(e.id) || []; overs.delete(e.id); end(r, true); for (const f of owed) { try { f(); } catch (err) { log(`[resume-line] ${e.target}: what its asker is owed at the end failed: ${(err && err.code) || 'an error'}`); } } });
     }
   }
 
@@ -71,6 +73,9 @@ function createResumeLine({ start, ready = null, maxStarts = L.MAX_STARTS, perAs
     const id = 'resume-' + (++seq);
     const q = L.enqueue(line, { id, target: String(target || ''), by, payload }, { perAskerMax });
     if (!q.ok) return { ok: false, code: q.code, count: q.count };
+    // who joins one that waits brings a right of its own: the start asks each in turn (startThrough), so the first asker's end is not the second's
+    if (q.joined && payload && typeof payload.yet === 'function') { const e = line.waiting.find((x) => x.id === q.id); if (e && e.payload && typeof e.payload.yet === 'function') (e.payload.also = e.payload.also || []).push(payload); }
+    if (payload && typeof payload.over === 'function') overs.set(q.id, [...(overs.get(q.id) || []), payload.over]);
     let d = ends.get(q.id);
     if (!d) { let resolve; const promise = new Promise((r) => { resolve = r; }); d = { promise, resolve }; ends.set(q.id, d); }
     pump();
@@ -152,10 +157,14 @@ function factsReaderOver({ buffersDir, road, readJson }) {
 }
 
 function startThrough(road) {
-  return (e) => {
-    const p = e.payload || {};
+  return async (e) => {
+    const first = e.payload || {}; let p = null, no = null;   // `yet`: what allowed it when it was asked, asked again now that its turn has come; of several askers the first that still may starts it, by its own judgement
+    for (const x of [first, ...(first.also || [])]) { const r = typeof x.yet === 'function' ? await x.yet() : null; if (!r) { p = x; break; } no = no || r; }
+    if (!p) return { ok: false, code: no.code, why: no.why };
     if (!road || typeof road.reopen !== 'function') return Promise.resolve({ ok: false, why: 'this server cannot resume conversations yet (still booting) — try again in a moment' });
-    return road.reopen({ sessionKey: e.target, cwd: p.cwd || '', hostId: p.hostId || undefined }, { by: p.actBy || null, judged: p.judged || null, byKey: p.byKey === true, still: p.still || null });   // `judged` {permission}: a KEY's resume starts in the mode its limits judged
+    const r = await road.reopen({ sessionKey: e.target, cwd: p.cwd || '', hostId: p.hostId || undefined }, { by: p.actBy || null, judged: p.judged || null, byKey: p.byKey === true, still: p.still || null });   // (`still`: its asker's last word, asked by the reopen itself)   // `judged` {permission}: a KEY's resume starts in the mode its limits judged
+    if (r && r.ok && !r.already && typeof p.started === 'function') p.started();
+    return r;
   };
 }
 

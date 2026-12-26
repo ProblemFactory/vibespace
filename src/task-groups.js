@@ -124,6 +124,21 @@ const MEMBER_RESULTS_MAX = 2048;
 const READING_ASKS_MAX = 2048;   // row B-96a4: conversations with a group still being read when they were asked for (_noteReading)
 // row B-34bd: an add that may not undo who took the conversation out (task-membership leftWithout) — refused by name, nothing written
 const takenOut = (by) => Object.assign(new Error(by === 'person' ? 'a person took this conversation out of that Task Group — only a person puts it back' : 'this conversation was taken out of that Task Group after it was started — adding it again is a new add, not its start\'s'), { code: 'taken_out' });
+// row B-5418 (主开发 r16006 / r16113): A READY-MADE TEAM. T = its Task Group, an ordinary one; M = the lead's place, a group of its own that carries `team: { of: T, key: the
+// team's automation key | null }`. Whoever is in M holds the key, so M is written by the team's own door alone; every other road is refused BY NAME, nothing written
+const TEAM_REFUSALS = Object.freeze({
+  team_by_person_only: 'this is the lead\'s place of the team «{team}»: only the person says who leads it, on the team\'s page',
+  team_no_folders: 'this is the lead\'s place of the team «{team}»: it takes no folder and no file. Give them to the team itself',
+  team_part: 'this is the lead\'s place of the team «{team}», a part of it: it is changed, put away and deleted with the team',
+  team_archive_by_person_only: '«{team}» is a team: only the person puts it away or brings it back, for its lead\'s right goes and comes with it',
+  team_stands: '«{team}» is a team: its lead\'s place and its key go first, by the team\'s own door',
+  team_in_team: '«{team}» is the lead\'s place of a team: it can not be a team itself',
+  team_none: '«{team}» is no team',
+  leads_already: 'that conversation already leads the team «{team}»: a conversation leads one team at most',
+  is_worker: 'that conversation is a worker of «{team}»: take it out of the team\'s group first, then it can lead it',
+});
+const teamNo = (code, team, more = {}) => Object.assign(new Error(TEAM_REFUSALS[code].replace('{team}', () => agentLine(String(team || ''), 200))), { code, team: String(team || ''), ...more });
+const leadTitle = (title) => `${String(title || '').slice(0, CAPS.title - 7)} · lead`;
 // B-55dc: the membership facts' reader when the store has no SafeFs worker (suites; an embedded store) — fs.promises, the
 // libuv pool, never a sync call on the main thread
 const MEMBER_FALLBACK = Object.freeze({
@@ -141,11 +156,11 @@ const ROOTED_ROW = (p) => p.startsWith('/') || p === '~' || p.startsWith('~/') |
 // (a writer added later that forgets to say «membership» would leave a stale index, and a stale membership is a wrong grant)
 function memberSig(tasks) {
   const h = crypto.createHash('sha1');
-  for (const [k, t] of Object.entries(tasks)) h.update(JSON.stringify(t && typeof t === 'object' ? [k, t.id, !!t.archived, t.createdAt ?? null, t.sessions ?? null, t.left ?? null, t.ctx ?? null] : [k, typeof t]) + '\n');
+  for (const [k, t] of Object.entries(tasks)) h.update(JSON.stringify(t && typeof t === 'object' ? [k, t.id, !!t.archived, t.createdAt ?? null, t.sessions ?? null, t.left ?? null, t.ctx ?? null, !!t.team] : [k, typeof t]) + '\n');
   return h.digest('hex');
 }
 // …a group as task-membership's one question reads it (`dirs`: its folders, asked only when the list and the marks leave it open)
-const memberRowOf = (t, dirs) => ({ id: t.id, sessions: new Set(Array.isArray(t.sessions) ? t.sessions : []), left: leftIndex(t.left), dirs });
+const memberRowOf = (t, dirs) => ({ id: t.id, sessions: new Set(Array.isArray(t.sessions) ? t.sessions : []), left: leftIndex(t.left), team: !!t.team, dirs });
 const startedIn = (one, many) => new Set([...(Array.isArray(many) ? many : []), one].filter((x) => typeof x === 'string' && x));
 const NO_START = Object.freeze({ started: new Set(), early: null, reading: false });   // row B-16eb: an ask without its start (_startAlone)
 const OUTSIDE_ID = /^T-[\w-]{1,60}$/;   // an id a file or a bundle may bring (never one that holds grant-model's sign: row B-96a4)
@@ -3092,6 +3107,7 @@ class TaskGroupManager {
       const id = typeof raw === 'string' ? raw : raw && typeof raw === 'object' && typeof raw.id === 'string' ? raw.id : '';
       if (!this._has(id)) no('unknown_parent', `no Task Group "${String(id).slice(0, 80)}" to be a parent`);
       if (id === selfId) no('parent_self', 'a Task Group cannot be its own parent');
+      if (this.teamOf(id)) throw this._teamNo('team_part', id);   // row B-5418: what a parent is given its children get: the lead's place is nobody's parent
       if (!out.includes(id)) out.push(id);
     }
     if (out.length > PARENTS_MAX) no('too_many_parents', `a Task Group names at most ${PARENTS_MAX} parents`);
@@ -3185,7 +3201,8 @@ class TaskGroupManager {
     for (const id of order) {
       const t = this._state.tasks[id], was = asked.get(id);
       for (const p of was) {
-        if (typeof p !== 'string' || p === id || !this._has(p) || t.parents.includes(p)) { if (typeof p === 'string' && p !== id && !t.parents.includes(p)) dropped.push([id, p]); continue; }
+        if (typeof p !== 'string' || p === id || !this._has(p) || this.teamOf(p) || t.parents.includes(p)) {   // (row B-5418: the lead's place of a team is nobody's parent, whoever wrote the file)
+          if (typeof p === 'string' && p !== id && !t.parents.includes(p)) dropped.push([id, p]); continue; }
         if (t.parents.length >= PARENTS_MAX || this._pathUp(p, id)) { dropped.push([id, p]); continue; }
         t.parents.push(p);
       }
@@ -3316,6 +3333,9 @@ class TaskGroupManager {
     this._refuseUnread('a change to a Task Group (a field, a backlog row)'); // THE STORE HELD UNREAD: refused BY NAME before anything moves
     const t = this.get(id);
     if (patch.parents !== undefined && bearer) throw PARENTS_OWNER_ONLY();   // lane lg-group-parents (the U2 read, 7): a bearer never sets a lineage
+    // row B-5418: no door but the team's own writes the lead's place; the team itself is put away and brought back by a person alone (its lead's key rests with it)
+    if (t.team) throw this._teamNo(patch.sessions !== undefined || bearer ? 'team_by_person_only' : patch.ctx !== undefined || patch.folders !== undefined || patch.contextDir !== undefined ? 'team_no_folders' : 'team_part', t.id);
+    if (bearer && patch.archived !== undefined && this.leadPlaceOf(t.id)) throw this._teamNo('team_archive_by_person_only', t.id);
     const parents = patch.parents !== undefined ? this._sanitizeParents(patch.parents, t.id) : undefined;   // lane lg-group-parents: refused BEFORE any field moves; applied LAST (below)
     // the cure's cure (2): a whole-list write that names the list it READ (`parentsBase`, the ids joined by commas) is refused when the
     // list moved meanwhile — a second window's stale copy would write a removed parent back (the (A) class through a narrow door)
@@ -3327,6 +3347,7 @@ class TaskGroupManager {
     }
     // row B-34bd: the members written whole — judged before any field moves: whoever the list takes away was taken out by this write, whoever it adds comes back
     const members = patch.sessions !== undefined ? this._named(sanitizeStrArray(patch.sessions, 2000)) : null, membersLeft = members ? this._leftOfWrite(t, members, bearer ? 'agent' : 'person') : null;
+    if (members && bearer && this._leads(t.id, Array.isArray(t.sessions) ? t.sessions : []) && !this._leads(t.id, members)) throw this._teamNo('team_by_person_only', t.id);
     if (patch.title !== undefined) {
       const clean = String(patch.title || '').trim().slice(0, CAPS.title);
       if (!clean) throw new Error('title required');
@@ -3337,8 +3358,9 @@ class TaskGroupManager {
       t.kind = patch.kind;
     }
     if (patch.archived !== undefined) t.archived = !!patch.archived;
+    const place = patch.title !== undefined || patch.archived !== undefined ? this._placeFollows(t) : null;   // row B-5418 M5: a team put away rests whole
     if (patch.objective !== undefined) t.objective = String(patch.objective || '').slice(0, CAPS.objective);
-    if (members) { t.sessions = members; this._setLeft(t, membersLeft); this._archRebound(t.sessions); }
+    if (members) { t.sessions = members; this._setLeft(t, membersLeft); this._archRebound(t.sessions); this._leadFollows(t.id); }
     // lane task-group-context: the table is written whole (`ctx`); the old fields still edit it, as the rows they mean
     // (folders = exactly these 自动发现会话 folders, contextDir = this 记笔记 folder / null = none)
     const ctxBefore = JSON.stringify(this._ctxRows(t));
@@ -3421,14 +3443,15 @@ class TaskGroupManager {
     const touched = (parents !== undefined || patch.archived !== undefined || patch.objective !== undefined || patch.title !== undefined || ctxChanged) ? this._touchDescendants(t.id, t.updatedAt) : [];
     if (ctxChanged) t.ctxUpdatedAt = t.updatedAt;
     this._save();
-    const noticeIds = [...new Set([...touched, ...ancMoved])];
+    const noticeIds = [...new Set([...(place ? [place] : []), ...touched, ...ancMoved])];
     this._notify(noticeIds.length ? [id, ...noticeIds] : id);   // the chain's cure (E, the U4 should + its read): every descendant touched, and the old and new ancestors, named in the notice
     return this._out(t);
   }
 
-  remove(id, { answer = null, by = {} } = {}) {   // `by` = {who, ip} of the person's request (row B-96a4: the vault's own audit line names it)
+  /** `team`: the team's own door (src/server/team-act.js), for a team nobody leads, without a key, and marked as not whole */
+  remove(id, { answer = null, team = false, by = {} } = {}) {   // `by` = {who, ip} of the person's request (row B-96a4: the vault's own audit line names it)
     this._refuseUnread('deleting a Task Group'); // THE STORE HELD UNREAD: refused BY NAME before anything moves
-    this.get(id); // throws if missing
+    { const t = this.get(id); if (!team || !this._endsNow(id)) { if (t.team) throw this._teamNo('team_part', id); if (this.leadPlaceOf(id)) throw this._teamNo('team_stands', id); } } // throws if missing; row B-5418: a team goes by its own door
     // B-574d family (4), S-groups (主开发 r12116 / r12362): an append of its archive ON ITS WAY lands FIRST — awaited, never the loop's
     // (_whenArchiveSettled); the removal (below, _removeNow) runs at that landing. The same removal pressed again while it waits JOINS it
     // (one removal, each press answered once); while it waits no new append of this group begins (_archiveProduce)
@@ -3553,6 +3576,7 @@ class TaskGroupManager {
   bind(id, sessionKey, { by = 'person', since = null } = {}) {
     this._refuseUnread('adding a conversation to a Task Group'); // THE STORE HELD UNREAD: refused BY NAME before anything moves
     const t = this.get(id);
+    if (t.team) throw this._teamNo('team_by_person_only', id);   // row B-5418: an ordinary add is never «Another lead» (setLead)
     const key = this._named([String(sessionKey || '')])[0] || '';
     if (!key) throw new Error('sessionKey required');
     if (!Array.isArray(t.sessions)) t.sessions = [];
@@ -3574,7 +3598,10 @@ class TaskGroupManager {
   unbind(id, sessionKey, { by = 'person' } = {}) {
     this._refuseUnread('removing a conversation from a Task Group'); // THE STORE HELD UNREAD: refused BY NAME before anything moves
     const t = this.get(id);
+    if (t.team) throw this._teamNo('team_by_person_only', id);
+    if (by !== 'person' && this._leads(id, this._named([String(sessionKey || '')]))) throw this._teamNo('team_by_person_only', id);
     this.unbindKeys([String(sessionKey || '')], { ids: [id], exact: true, by });
+    if (by === 'person') this._leadFollows(id);
     return { ...t, left: leftOutOf(t.left) };
   }
 
@@ -3591,7 +3618,8 @@ class TaskGroupManager {
     if (ids) keys = this._named(Array.isArray(keys) ? keys.map(String) : []);
     for (const t of ids ? ids.map((i) => this._state.tasks[i]).filter(Boolean) : Object.values(this._state.tasks)) {
       const r = membersWithout(t.sessions, keys, { exact, same: !!ids });
-      const left = !dryRun && (ids || r.gone.length) ? leftWith(t.left, ids ? keys : r.gone.map(String), { by, at }) : null;
+      // (row B-5418 S2: the archive of a team's lead is a take-back: the mark is a person's, so bringing the conversation back gives nothing back)
+      const left = !dryRun && (ids || r.gone.length) ? leftWith(t.left, ids ? keys : r.gone.map(String), { by: t.team ? 'person' : by, at }) : null;
       if (!r.gone.length && !(left && left.moved)) continue;
       changed.push(t.id); if (r.gone.length) gone[t.id] = r.gone;
       if (dryRun) continue;
@@ -3601,6 +3629,94 @@ class TaskGroupManager {
     }
     if (changed.length && !dryRun) { this._save(); this._notify(changed); }
     return { changed, gone };
+  }
+
+  // ── A READY-MADE TEAM (row B-5418 M1, M3, S2; TEAM_REFUSALS above) ───────────────────────────────────────────────────────────────
+  _teamNo(code, id, more = {}) { const t = this._has(id) ? this._state.tasks[id] : null, T = t && t.team ? t.team.of : id; return teamNo(code, this._has(T) ? this._titleOf(T) : (t && t.title) || id, { teamId: T, ...more }); }
+  /** is this group the lead's place of a team → { of, key } | null */
+  teamOf(id) { const t = this._has(id) ? this._state.tasks[id] : null; return t && t.team && typeof t.team === 'object' ? { of: t.team.of, key: t.team.key || null, ...(t.team.making ? { making: true } : {}) } : null; }
+  /** the lead's place of team `id` → its group id | null (one at most: makeLeadPlace) */
+  leadPlaceOf(id) { for (const t of Object.values((this._state && this._state.tasks) || {})) if (t && t.team && t.team.of === id) return t.id; return null; }
+  /** who leads team `id` → the name on the list | null */
+  leadOf(id) { const m = this.leadPlaceOf(id), t = m && this._state.tasks[m]; return (t && Array.isArray(t.sessions) && t.sessions[0]) || null; }
+  /** row B-5418: WHO LEADS IS OF THE TEAM'S OWN GROUP. A person who takes the lead out of that group has taken the lead back as well (whichever road wrote the list: one conversation, the
+   *  members whole, an import); an agent takes nobody out who leads (refused `team_by_person_only`, nothing written). `_leads`: does the lead of team `id` go by one of these names */
+  _leads(id, keys) { const lead = this.leadOf(id); return !!lead && keys.some((k) => sameConversation(k, lead)); }
+  _leadFollows(id) { const M = this.leadPlaceOf(id), t = this._state.tasks[id]; if (M && this.leadOf(id) && !this._leads(id, Array.isArray(t.sessions) ? t.sessions : [])) { this.setLead(M, null); return true; } return false; }
+  /** the teams a conversation leads → [team id] (one at most, but for a hand on the file) */
+  teamsLedBy(sessionKey) { const k = String(sessionKey || ''); return k ? Object.values((this._state && this._state.tasks) || {}).filter((t) => t && t.team && Array.isArray(t.sessions) && t.sessions.some((x) => sameConversation(x, k))).map((t) => t.team.of) : []; }
+  /** the lead's place of a team is made: a group with nobody in it and no key yet. Its field is in no body and in no file: only this writes it. `making`: the team is being made by one
+   *  act that has not ended (placeMade ends it): a start that finds that mark takes the whole of it back, for its press was never answered (src/server/team-act.js look) */
+  makeLeadPlace(teamId, { making = false } = {}) {
+    this._refuseUnread('a team');
+    const T = this.get(teamId);
+    if (T.team) throw this._teamNo('team_in_team', teamId);
+    if (this.leadPlaceOf(T.id)) throw this._teamNo('team_stands', T.id);
+    const id = this.create({ title: leadTitle(T.title) }).id, t = this._state.tasks[id];
+    t.team = { of: T.id, key: null, ...(making ? { making: true } : {}) };
+    this._save(); this._notify([id, T.id]);
+    return this._out(t);
+  }
+  /** THE MARK OF A TEAM THAT IS NOT WHOLE: from the first step of its making to the last, and again from the first step of its end. `made` false: it is written */
+  placeMade(id, made = true) {
+    this._refuseUnread('a team');
+    const t = this.get(id); if (!t.team || !t.team.making === made) return false;
+    const { making: _, ...team } = t.team; t.team = made ? team : { ...team, making: true }; this._save(); return true;
+  }
+  /** is this group (a team's own, or its lead's place) of a team that goes: marked, with nobody leading it and no key */
+  _endsNow(id) { const m = this._state.tasks[id].team ? id : this.leadPlaceOf(id), t = m && this._state.tasks[m]; return !!t && !!t.team.making && !t.team.key && !(Array.isArray(t.sessions) && t.sessions.length); }
+  /** the lead's place goes with its team: named after it, and put away and brought back with it (then its lead is told nothing of it and holds nothing by it) → its id, null where it stands so already */
+  _placeFollows(t) {
+    const m = this.leadPlaceOf(t.id), g = m && this._state.tasks[m]; if (!g) return null;
+    const title = leadTitle(t.title), named = g.title !== title; if (!named && !!g.archived === !!t.archived) return null;
+    g.title = title; g.archived = !!t.archived; g.updatedAt = Date.now(); if (named) g.contentUpdatedAt = g.updatedAt; return m;
+  }
+  /** does any team stand here, whole or not */
+  hasTeams() { return Object.values((this._state && this._state.tasks) || {}).some((t) => t && t.team); }
+  /** the teams that are not whole: a hub that ended was making or ending them → [team id] (the team's own group may be gone already) */
+  teamsInMaking() { return Object.values((this._state && this._state.tasks) || {}).filter((t) => t && t.team && t.team.making).map((t) => t.team.of); }
+  /** the team's key as it stands: written by whoever makes, renews or takes back that key (src/server/team-act.js) */
+  setTeamKey(id, keyId) {
+    this._refuseUnread('a team\'s key');
+    const t = this.get(id); if (!t.team) throw this._teamNo('team_none', id);
+    const key = typeof keyId === 'string' && keyId ? keyId : null;
+    if ((t.team.key || null) === key) return false;
+    t.team = { ...t.team, key }; t.updatedAt = Date.now(); this._save(); this._notify([id, t.team.of]); return true;
+  }
+  /** WHO LEADS: THE LIST'S ONE WRITER (`sessionKey` null: nobody, the take-back). A person's act by the team's own door; the archive of the lead takes it off the list too
+   *  (unbindKeys). The new lead is of the team's group as well; the former one stays there until somebody takes it out, and is marked here as one a person took out (from
+   *  that mark it is told once that it leads no more). `isWorker`: the team a team's key opened it for, this one or another (it is no lead while it is a worker) → { lead, was } */
+  setLead(id, sessionKey = null, { isWorker = null } = {}) {
+    this._refuseUnread('who leads a team');
+    const t = this.get(id); if (!t.team) throw this._teamNo('team_none', id);
+    const key = sessionKey === null ? null : this._named([String(sessionKey || '')])[0] || ''; if (key === '') throw new Error('sessionKey required');
+    const was = (Array.isArray(t.sessions) ? t.sessions : []).slice();
+    if (key ? was.length === 1 && was[0] === key : !was.length) { if (key && this._has(t.team.of)) this.bind(t.team.of, key, { by: 'person' }); return { lead: key, was: was[0] || null }; }
+    if (key) {
+      const other = this.teamsLedBy(key).find((x) => x !== t.team.of); if (other) throw this._teamNo('leads_already', other);
+      const of = typeof isWorker === 'function' && isWorker(key); if (of) throw this._teamNo('is_worker', typeof of === 'string' && this._has(of) ? of : id);
+      if (this._has(t.team.of)) this.bind(t.team.of, key, { by: 'person' });
+    }
+    const out = leftWith(t.left, was.filter((k) => !key || !sameConversation(k, key)), { by: 'person', at: Date.now() }), back = key ? leftWithout(out.left, [key], { by: 'person' }) : { left: out.left, moved: false };
+    t.sessions = key ? [key] : [];
+    this._setLeft(t, { left: back.left, moved: out.moved || back.moved, dropped: out.dropped });
+    if (key) this._archRebound([key]);
+    t.updatedAt = Date.now(); this._save(); this._notify([id, t.team.of]);
+    return { lead: key, was: was[0] || null };
+  }
+  /** what whoever leads is told beside the team's goal: the standing text of the lead's place, the person's to write by the team's own door */
+  setLeadWords(id, text) {
+    this._refuseUnread('what a team\'s lead is told');
+    const t = this.get(id); if (!t.team) throw this._teamNo('team_none', id);
+    const words = String(text || '').slice(0, CAPS.objective); if ((t.objective || '') === words) return false;
+    t.objective = words; t.updatedAt = t.contentUpdatedAt = Date.now(); this._save(); this._notify([id, t.team.of]); return true;
+  }
+  /** the lead's place goes, the last part of its team: only once nobody is in it and its key is taken back (else `team_stands`). What refuses it leaves it as it stands */
+  dropLeadPlace(id, { answer = null } = {}) {
+    this._refuseUnread('deleting a team');
+    const t = this.get(id); if (!t.team) throw this._teamNo('team_none', id);
+    if (!this._endsNow(id)) throw this._teamNo('team_stands', id);
+    return this.remove(id, { answer, team: true });
   }
 
   /** row B-34bd: ONE NAME A CONVERSATION. The hub asks for a member by `<program>:<its own id>`, or `webui:<id>` while it has none; a page names one
@@ -3751,7 +3867,7 @@ class TaskGroupManager {
    *  release that kept no marks: then here (`update`: nobody pressed since; whoever adds it lifts it) */
   leaveStart(id, key) {
     const t = this._state.tasks[id], k = String(key || '');
-    if (this._unread || !t || (Array.isArray(t.sessions) && t.sessions.some((x) => sameConversation(x, k))) || this.outOfStart(id, k)) return false;
+    if (this._unread || !t || t.team || (Array.isArray(t.sessions) && t.sessions.some((x) => sameConversation(x, k))) || this.outOfStart(id, k)) return false;
     const r = leftWith(t.left, [k], { by: 'update', at: Date.now() }); if (!r.moved) return false;
     this._setLeft(t, r); t.updatedAt = Date.now(); this._save(); this._notify([id]); return true;
   }
@@ -3778,6 +3894,11 @@ class TaskGroupManager {
     for (const t of Object.values(this._state.tasks)) if (t && Array.isArray(t.sessions) && t.sessions.includes(k)) { t.sessions = t.sessions.filter((x) => x !== k); t.updatedAt = Date.now(); ids.push(t.id); }
     if (ids.length) { this._save(); if (tell) this._notify(ids); }   // (`tell` false: the caller tells, once what goes with it has moved)
     return ids;
+  }
+  /** row B-5418: who took one of these out of group `id` (bare ids and live names alike), the strongest of their marks → 'person' | 'agent' | … | null: nobody */
+  leftBy(id, names) {
+    const t = this._has(id) ? this._state.tasks[id] : null, asked = new Set(names.filter(Boolean).map((n) => conversationOf(n))); if (!t || !asked.size) return null;
+    const by = [...leftIndex(t.left)].filter(([k]) => asked.has(conversationOf(k))).map(([, b]) => b); return by.includes('person') ? 'person' : by[0] || null;
   }
   /** is `name` (a conversation's, or its live session's) out of the start in group `id` — by any mark, the ones a page is not told of too */
   outOfStart(id, name) { const t = this._state.tasks[id]; return !!t && Array.isArray(t.left) && t.left.length > 0 && leftIndex(t.left).has(String(name)); }
@@ -3907,6 +4028,7 @@ class TaskGroupManager {
   addProgress(id, { note, detail, session } = {}) {
     this._refuseUnread('an activity-log line'); // THE STORE HELD UNREAD: refused BY NAME before anything moves
     const t = this.get(id);
+    if (t.team) throw this._teamNo('team_part', id);   // row B-5418: what a team did is written in the team
     const dataDir = path.dirname(this._file);   // the belt finds the vault from here
     const clean = belt.maskForSink(String(note || '').trim(), { dataDir, message: true }).slice(0, CAPS.note);   // agent-output-sinks: mask BEFORE it lands
     if (!clean) throw new Error('note required');
@@ -4490,6 +4612,8 @@ class TaskGroupManager {
     }
     const now = Date.now();
     const existing = this._state.tasks[id];
+    if (existing && existing.team) throw this._teamNo('team_part', id);   // row B-5418: a file never writes the lead's place, nor a team that stands: it says nothing of either
+    if (existing && this.leadPlaceOf(id)) throw this._teamNo('team_stands', id);
     this._state.tasks[id] = {
       id,
       title: String(fm.title || existing?.title || id).slice(0, CAPS.title),
@@ -4590,6 +4714,9 @@ class TaskGroupManager {
     const late = new Set();   // lane lg-group-parents: the bundle's groups — their edges are judged after the store's own
     for (const raw of items) {
       if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string' || !OUTSIDE_ID.test(raw.id)) { notTaken.push(agentLine((raw && raw.id) || '—', 80)); continue; }   // row B-96a4: said by name (notImported), never dropped in silence
+      // row B-5418: the lead's place of a team that stands here is not written over, and a bundle never makes one (its key is of the instance it came from): it comes in as
+      // an ordinary group, which holds no grant. A team's own group is a person's to bring back, never an agent's
+      if (this.teamOf(raw.id) || (bearer && this.leadPlaceOf(raw.id))) { log(`[task-groups] import: ${raw.id} is ${this.teamOf(raw.id) ? 'the lead\'s place of a team' : 'a team'} that stands here; it stays as it is`); continue; }
       const now = Date.now();
       { const rd = pre.get(raw.id); pre.delete(raw.id); this._importArchive(raw.id, bundle.archive && bundle.archive[raw.id], rd); }   // taken ONCE: the same id twice reads again after the first wrote
       this._legacy.delete(raw.id);   // the imported record is whole — no held old fields of a replaced one
@@ -4640,6 +4767,7 @@ class TaskGroupManager {
         createdAt: Number(raw.createdAt) || now,
         updatedAt: Number(raw.updatedAt) || now,
       };
+      this._placeFollows(this._state.tasks[raw.id]); if (this._leadFollows(raw.id)) log(`[task-groups] import: whoever led ${raw.id} is not among the members it brought, so nobody leads it now`);   // row B-5418: a team brought back brings its lead's place along
       late.add(raw.id);
       n++;
     }
@@ -4658,4 +4786,4 @@ class TaskGroupManager {
 }
 
 // B-31d7: the item's line + detail caps, for the route that REFUSES past them before a write (never a silent clip)
-module.exports = { landingAnswerOf, TaskGroupManager, IMPORT_PART, IMPORT_BUSY, PARENT_REFUSALS, RIGHTS_REFUSALS, BACKLOG_REFUSALS, backlogWithRow, oldPageAdd, MEMBER_RESULTS_MAX, DECIDE_BOUND_MS, BACKLOG_PRIORITIES, BACKLOG_CAPS: Object.freeze({ text: CAPS.backlogItem, detail: CAPS.detail }), CHANNELS_SECTION_LINES };
+module.exports = { landingAnswerOf, TaskGroupManager, TEAM_REFUSALS, IMPORT_PART, IMPORT_BUSY, PARENT_REFUSALS, RIGHTS_REFUSALS, BACKLOG_REFUSALS, backlogWithRow, oldPageAdd, MEMBER_RESULTS_MAX, DECIDE_BOUND_MS, BACKLOG_PRIORITIES, BACKLOG_CAPS: Object.freeze({ text: CAPS.backlogItem, detail: CAPS.detail }), CHANNELS_SECTION_LINES };

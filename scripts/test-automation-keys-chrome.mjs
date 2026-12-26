@@ -368,7 +368,7 @@ try {
   await evalJs(`document.querySelector('#vault-ak-mint input[value="conversations.open"]').click()`);
   const mintDefaultRow = await until(`(() => { const i = document.querySelector('#vault-ak-mint .vw-ak-perms input[value="default"]'); return i ? { words: i.parentNode.textContent, title: i.parentNode.title, now: i.parentNode.dataset.now } : null; })()`, 5000);
   check('铸造…: the `default` row says what the CLI\'s own setting is NOW for the hub\'s own folder — no settings file there ⇒ 「CLI 自己的设置（现在是 内置默认）」', gateOf(mintDefaultRow) && mintDefaultRow.words === 'CLI 自己的设置（现在是 内置默认）' && mintDefaultRow.now === 'default' && verdictOf(/没有设置文件/.test(mintDefaultRow.title)), mintDefaultRow);
-  check('ticking 开一个对话 shows the limits (folders · accounts · permission modes · models · modes) — absent before',
+  check('ticking 开一个对话 shows the limits (folders · accounts · permission modes · models · modes; which agents and how many at a time have no field before the team\'s page, row B-5418) — absent before',
     !!(await until(visible('#vault-ak-mint .vw-ak-limwrap'), 3000)) && gateOf((await textOf('#vault-ak-mint .vw-ak-limwrap')).includes('它开的对话能用什么')) && (await evalJs(`[...document.querySelectorAll('#vault-ak-mint .vw-ak-limits .vw-ak-sec')].map((e) => e.textContent).join('|')`)) === '文件夹|账号|权限模式|模型|模式');
   // lane key-folder-picker-all: two choices above the browser — 所有路径 (red, its title) / 只有这些文件夹（含子文件夹） (checked: a fresh key picks)
   const seg = await evalJs(`(() => { const d = document.querySelector('#vault-ak-mint'); const all = d.querySelector('.vw-ak-seg .vw-ak-allpaths'), some = d.querySelector('.vw-ak-seg .vw-ak-somepaths'); return all && some ? { all: all.textContent, allOn: all.querySelector('input').checked, title: all.title, red: (() => { const probe = document.createElement('span'); probe.style.color = 'var(--bad-text)'; d.append(probe); const want = getComputedStyle(probe).color; probe.remove(); return getComputedStyle(all).color === want && want !== getComputedStyle(some).color; })(), some: some.textContent, someOn: some.querySelector('input').checked, add: d.querySelector('.vw-ak-add-root').textContent } : null; })()`);
@@ -402,6 +402,9 @@ try {
   check('…and the hub\'s record holds exactly that pick', gateOf(opener) && JSON.stringify(opener.limits) === JSON.stringify({ cwdRoots: [CWD], accounts: ['subscription'], permissionModes: ['default', 'bypassPermissions'], models: 'any', modes: ['chat'] }), opener && opener.limits);
   await until(`(() => { const r = document.querySelector(${JSON.stringify(OPENER)}); if (!r) return false; r.scrollIntoView({ block: 'center' }); return true; })()`);
   await shot('ak-7-row-limits.png');
+  // row B-5418 U3: which agents, and how many at a time: the form has no field for them before the team's page. Set by the hub's own road meanwhile, the row says both, and both stand through the form's save (below)
+  const bounds = await api('POST', `/api/automation/keys/${opener.id}/edit`, { limits: { ...opener.limits, agents: ['claude'], running: 2 } });
+  const boundsLine = await until(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => x.querySelector('.vw-label').textContent === 'Opener'); const at = (f) => { const e = r && r.querySelector('.vw-ak-limits-line .vw-ak-lim[data-field="' + f + '"]'); return e ? e.textContent : null; }; return at('running') ? at('agents') + ' · ' + at('running') : null; })()`, 10000);
   // 编辑… (lane key-folder-picker-all; was 边界…) — another folder, terminal too
   await click(OPENER + ' .vw-ak-edit');
   check('编辑… opens on the key\'s own limits (its folder chip, its checks)', !!(await until(`!!document.querySelector('#vault-ak-edit .vw-ak-root[data-root="${CWD}"]') && document.querySelector('#vault-ak-edit .vw-ak-perms input[value="bypassPermissions"]').checked`, 5000)));
@@ -413,6 +416,7 @@ try {
   await clickWait('.vw-ak-edit-save');
   const edited = await (async () => { for (let i = 0; i < 40; i++) { const k = (await keysNow()).find((x) => x.name === 'Opener'); if (k && k.limits && k.limits.cwdRoots[0] === SUB) return k.limits; await sleep(250); } return null; })();
   check('保存 ⇒ the hub holds the edit (the other folder, chat + terminal)', gateOf(edited) && edited.cwdRoots.join() === SUB && edited.modes.join() === 'chat,terminal', edited);
+  check('…and keeps the agent and the number that it has no field for, which the row said', gateOf(bounds) && gateOf(edited) && (edited.agents || []).join() === 'claude' && edited.running === 2 && boundsLine === 'Agents: Claude · 同时最多 2 个在运行', { bounds, edited, boundsLine });
   // the CLI's open outside the limits ⇒ refused naming them; 审计… lists it with its code
   await api('POST', `/api/automation/keys/${opener.id}/grants`, { subjects: [`session:${LIVE_SID}`] });
   const outside = await cli(['conversations', 'open', '--key', 'Opener', '--cwd', '/etc', '--name', 'nope'], { token });

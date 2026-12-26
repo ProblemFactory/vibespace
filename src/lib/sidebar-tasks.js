@@ -582,7 +582,7 @@ export function installSidebarTasks(SidebarClass) {
   /** a group as isMemberOf reads it; `many`: asked for a whole list of rows (the names as a Set, the folders read once) */
   proto._groupFacts = function(task, many = false) {
     const list = (task && task.sessions) || [], dirs = many ? this._memberFolderRecs(task) : null;
-    return { id: task && task.id, sessions: many ? new Set(list) : { has: (k) => list.includes(k) }, left: this._leftSet(task), dirs: () => dirs || this._memberFolderRecs(task) };
+    return { id: task && task.id, team: !!(task && task.team), sessions: many ? new Set(list) : { has: (k) => list.includes(k) }, left: this._leftSet(task), dirs: () => dirs || this._memberFolderRecs(task) };
   };
   /** THE FOLDERS A CONVERSATION IS LOOKED FOR IN — its cwd, or the symlink-resolved realCwd the HUB stamped (the latter only for the hub's own conversations: B-df5f,
    *  task-membership membershipCwds — a row merged with another machine's live session keeps no hub real path). Remote webui sessions carry the merged DISPLAY cwd

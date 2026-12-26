@@ -7,6 +7,7 @@
 //   ① ten resumes at once: never more than two in flight, all ten ended — RED CONTROL: the constant patched to ten (a mutant copy)
 //   ② the eleventh WAITING resume of one asker is refused by name (line_full) with the count; another asker is not
 //   ③ the same conversation twice: joined (one start, both askers hear its end)
+//      ③b two askers of one that waits: each brings its own right, asked when the turn comes; the first that still may starts it
 //   ④ a start that throws or refuses frees its place: the line moves on
 //   ⑤ the PURE arithmetic: enqueue / takeStartable / finished / positionOf
 //   ⑦ ONE START HAS A BOUND (the cure round's must 4): a start that never answers frees its place at its bound, says ONE named
@@ -27,7 +28,7 @@ const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const { ok, counts } = checker();   // B-119d: THE ONE checker (scripts/lib/check.mjs) — a condition is a boolean, a name a string, else it throws
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 const L = require(path.join(REPO, 'src/resume-line.js'));
-const { createResumeLine } = require(path.join(REPO, 'src/server/resume-line.js'));
+const { createResumeLine, startThrough } = require(path.join(REPO, 'src/server/resume-line.js'));
 
 // a stand-in start whose end the leg places: each start waits on its own gate
 const rig = () => {
@@ -85,6 +86,23 @@ console.log('— ③ THE SAME CONVERSATION TWICE: joined');
   await endAll(R);
   const [ra, rb] = await Promise.all([a.result, b.result]);
   ok(!!ra && !!rb && ra === rb && ra.target === 'claude:same', '③ …both askers hear the same end');
+}
+
+console.log('— ③b EACH ASKER BRINGS ITS OWN RIGHT');
+{
+  const M = mutantCopies('resume-line-askers', REPO), OF = 'src/server/resume-line.js', src = fs.readFileSync(path.join(REPO, OF), 'utf8');
+  /** one start holds the only place, a second conversation waits, asked for by two keys: `may` = whether each still may when the turn comes */
+  const two = async (mod, may) => {
+    let free = null; const held = new Promise((r) => { free = r; }), began = [], told = [];
+    const line = mod.createResumeLine({ maxStarts: 1, log: () => { }, start: mod.startThrough({ reopen: async (s, o) => { began.push(`${s.sessionKey} ${o.by} ${o.judged && o.judged.permission}`); if (began.length === 1) await held; return { ok: true, sessionId: 'sess-1' }; } }) });
+    line.submit({ target: 'claude:before', by: 'k0', payload: { actBy: 'k0' } });
+    const q = ['a', 'b'].map((n, i) => line.submit({ target: 'claude:x', by: n, payload: { actBy: n, judged: { permission: `mode-${n}` }, still: async () => (may[i] ? null : { ok: false, code: `gone-${n}`, why: 'taken back' }), started: () => told.push(n) } }));
+    free(); const [ra, rb] = await Promise.all(q.map((x) => x.result)); return { joined: q[1].joined, one: ra === rb, end: ra.ok ? began[1] : ra.code, told: told.join() };
+  };
+  const first = await two({ createResumeLine, startThrough }, [true, true]), second = await two({ createResumeLine, startThrough }, [false, true]), none = await two({ createResumeLine, startThrough }, [false, false]);
+  const red = await two(M.load(OF, anchored(src, '(e.payload.also = e.payload.also || []).push(payload);', '{ }', 'the second asker is not kept'), 'one-right-for-all'), [false, true]);
+  ok([first, second, none].every((x) => x.joined && x.one) && first.end === 'claude:x a mode-a' && first.told === 'a' && second.end === 'claude:x b mode-b' && second.told === 'b' && none.end === 'gone-a' && none.told === '', '③b two keys ask for one that waits: the first starts it in its own mode; where the first may no more, the second does, in the mode judged for IT; where neither may, nothing starts', { first, second, none });
+  ok(red.end === 'gone-a', '③b RED CONTROL: the second asker\'s right dropped at the join: the key that may is told a start that never comes', red);
 }
 
 console.log('— ④ A START THAT THROWS OR REFUSES FREES ITS PLACE');

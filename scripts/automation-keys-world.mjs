@@ -1,5 +1,5 @@
 // scripts/automation-keys-world.mjs — THE ENGINE OF THE AUTOMATION KEYS over a real vault and a real For-you store, for the suites of it
-// (test-automation-keys, its parts test-automation-opened-rows and test-automation-key-resume, and test-automation-key-writes; lane bl-design). `keysWorld({ dir, now })`: every world in a folder of
+// (test-automation-keys, its parts test-automation-opened-rows and test-automation-key-resume, and test-automation-key-writes, test-automation-key-places and test-team-key; lane bl-design). `keysWorld({ dir, now })`: every world in a folder of
 // its own under `dir`, its clock begins at `now`. A helper, no suite: it asserts nothing and is in no tier.
 // The engine's two files are written by the store writer's thread (row B-574d): `onDisk(file)` hands a file's path back with what is owed of it written, for a scene that reads or places its bytes;
 // `disk(name)` is a writer of the suite's own, its thread held and refused at the list of the keys by the suite (scripts/fixtures/store-stand-writer.cjs), never by a clock.

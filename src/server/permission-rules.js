@@ -91,22 +91,56 @@ function resolveOracleCmd(backend, refs = {}) {
   return { cmd, reason: null, detail: null };
 }
 
-function create({ activeSessions, adapterRegistry, accounts, agentEnv, buffersDir, codexCmdRef, telemetry } = {}) {
-  // ── claude: the settings hierarchy off disk ──
-  async function readOneSettings(file) {
-    try {
-      const st = await fsp.stat(file);
-      if (!st.isFile()) return st.isDirectory() ? { present: false } : { present: false, unread: true, error: 'not a plain file' };
-      if (st.size > SETTINGS_MAX_BYTES) return { present: true, unread: true, error: `file is ${st.size} bytes — too large to be a settings file (cap ${SETTINGS_MAX_BYTES})` };
-      const raw = await fsp.readFile(file, 'utf-8');
-      try { return { present: true, settings: JSON.parse(raw.replace(/^\uFEFF/, '')) }; }
-      catch (e) { return { present: true, error: `not valid JSON (${e.message}) — the CLI ignores a settings file it cannot parse` }; }
-    } catch (e) {
-      if (e && e.code === 'ENOENT') return { present: false };
-      return { present: false, ...(CLI_TOO.includes(e.code) ? {} : { unread: true }), error: `${e.code || 'read failed'}: ${e.message}` };
-    }
+// ── claude: the settings hierarchy off disk, by three questions a caller may put another way (`files`: a team's line asks them of the hub's file pool, bounded:
+// src/server/team-line-read.js) ──
+const HUB_FILES = Object.freeze({
+  stat: async (f) => { const s = await fsp.stat(f); return { isFile: s.isFile(), isDirectory: s.isDirectory(), size: s.size }; },
+  text: (f) => fsp.readFile(f, 'utf-8'),
+  names: (d) => fsp.readdir(d),
+});
+async function readOneSettings(file, files) {
+  try {
+    const st = await files.stat(file);
+    if (!st.isFile) return st.isDirectory ? { present: false } : { present: false, unread: true, error: 'not a plain file' };
+    if (st.size > SETTINGS_MAX_BYTES) return { present: true, unread: true, error: `file is ${st.size} bytes — too large to be a settings file (cap ${SETTINGS_MAX_BYTES})` };
+    const raw = await files.text(file);
+    try { return { present: true, settings: JSON.parse(raw.replace(/^\uFEFF/, '')) }; }
+    catch (e) { return { present: true, error: `not valid JSON (${e.message}) — the CLI ignores a settings file it cannot parse` }; }
+  } catch (e) {
+    if (e && e.code === 'ENOENT') return { present: false };
+    return { present: false, ...(CLI_TOO.includes(e.code) ? {} : { unread: true }), error: `${e.code || 'read failed'}: ${e.message}` };
   }
+}
+/** every layer of claude's settings for a folder, as read: [{layer, file, dir, dropInDir, present, settings?, error?, unread?, dropIns?, dropInsUnread?, dropInsLeft?}] */
+async function readClaudeLayers({ cwd = '', home = os.homedir(), configDir = '', flagSettings = '', managed = '', files = HUB_FILES } = {}) {
+  const layers = PR.claudeSettingsPaths({ cwd, home, platform: process.platform, configDir, sep: path.sep, flagSettings, managed });
+  const reads = [];
+  for (const l of layers) {
+    const got = await readOneSettings(l.file, files);
+    const entry = { layer: l.id, file: l.file, dir: l.dir, dropInDir: l.dropInDir, ...got };
+    // managed-settings.d/ — each drop-in file is its own source with its own path
+    if (l.dropInDir) {
+      const dropIns = [], unread = [], left = [];   // `left`: a file the CLI leaves out as we do. The rules' view says nothing of it; a line shown to a person says it was not read
+      let names = [];
+      try { names = (await files.names(l.dropInDir)).filter((n) => n.endsWith('.json')).sort(); }
+      catch (e) { names = []; if (e.code !== 'ENOENT') (CLI_TOO.includes(e.code) ? left : unread).push({ file: l.dropInDir, error: `${e.code || 'read failed'}: ${e.message}` }); }
+      for (const n of names.slice(DROP_INS_MAX)) unread.push({ file: path.join(l.dropInDir, n), error: `not read — past the first ${DROP_INS_MAX} files of its folder` });
+      for (const n of names.slice(0, DROP_INS_MAX)) {
+        const f = path.join(l.dropInDir, n);
+        const g = await readOneSettings(f, files);
+        if (g.present && !g.error) dropIns.push({ file: f, settings: g.settings });
+        else if (g.error) (g.unread ? unread : left).push({ file: f, error: g.error });
+      }
+      if (dropIns.length) entry.dropIns = dropIns;
+      if (unread.length) entry.dropInsUnread = unread;
+      if (left.length) entry.dropInsLeft = left;
+    }
+    reads.push(entry);
+  }
+  return reads;
+}
 
+function create({ activeSessions, adapterRegistry, accounts, agentEnv, buffersDir, codexCmdRef, telemetry } = {}) {
   /**
    * claude's rules, read from disk. `cwd` empty ⇒ the INSTANCE scope (no
    * project/local layers exist without a project).
@@ -117,30 +151,7 @@ function create({ activeSessions, adapterRegistry, accounts, agentEnv, buffersDi
    * an account dir would show a directory that holds no settings at all.
    */
   async function readClaudeRules({ cwd = '', home = os.homedir(), configDir = '', flagSettings = '', managed = '', scope = 'session', host = null } = {}) {
-    const layers = PR.claudeSettingsPaths({ cwd, home, platform: process.platform, configDir, sep: path.sep, flagSettings, managed });
-    const reads = [];
-    for (const l of layers) {
-      const got = await readOneSettings(l.file);
-      const entry = { layer: l.id, file: l.file, dir: l.dir, dropInDir: l.dropInDir, ...got };
-      // managed-settings.d/ — each drop-in file is its own source with its own path
-      if (l.dropInDir) {
-        const dropIns = [], unread = [];
-        let names = [];
-        try { names = (await fsp.readdir(l.dropInDir)).filter((n) => n.endsWith('.json')).sort(); }
-        catch (e) { names = []; if (!CLI_TOO.includes(e.code) && e.code !== 'ENOENT') unread.push({ file: l.dropInDir, error: `${e.code || 'read failed'}: ${e.message}` }); }
-        for (const n of names.slice(DROP_INS_MAX)) unread.push({ file: path.join(l.dropInDir, n), error: `not read — past the first ${DROP_INS_MAX} files of its folder` });
-        for (const n of names.slice(0, DROP_INS_MAX)) {
-          const f = path.join(l.dropInDir, n);
-          const g = await readOneSettings(f);
-          if (g.present && !g.error) dropIns.push({ file: f, settings: g.settings });
-          else if (g.unread) unread.push({ file: f, error: g.error });
-        }
-        if (dropIns.length) entry.dropIns = dropIns;
-        if (unread.length) entry.dropInsUnread = unread;
-      }
-      reads.push(entry);
-    }
-    return PR.claudeRulesRecord(reads, { cwd: cwd || null, host, scope });
+    return PR.claudeRulesRecord(await readClaudeLayers({ cwd, home, configDir, flagSettings, managed }), { cwd: cwd || null, host, scope });
   }
 
   // ── codex INSTANCE scope: DELETED, and the deletion is the fix ──
@@ -448,4 +459,4 @@ async function resolveDefaultMode({ backend = 'claude', cwd = '', home = os.home
   return PR.claudeDefaultMode(await defaultModeReader.readClaudeRules({ cwd: cwd || '', home, configDir, managed, scope, host: null }));
 }
 
-module.exports = { create, resolveOracleCmd, resolveDefaultMode, SETTINGS_MAX_BYTES, ORACLE_MAX_BYTES, CODEX_READ_TIMEOUT_MS };
+module.exports = { create, resolveOracleCmd, resolveDefaultMode, readClaudeLayers, SETTINGS_MAX_BYTES, ORACLE_MAX_BYTES, CODEX_READ_TIMEOUT_MS };

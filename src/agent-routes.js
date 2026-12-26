@@ -713,8 +713,9 @@ function resolveAgentGroup(hit, req, res) {
     res.status(403).json({ error: 'this session is not in any Task Group' + (isManagerSession(key) ? ' — as a Group manager, target one explicitly: --group <id> (see `vibespace-task group-list`)' : '') });
     return null;
   }
-  if (groups.length === 1) return groups[0].id;
-  res.status(400).json({ error: `this session belongs to ${groups.length} Task Groups — pass --group <id> (one of: ${groups.map((g) => g.id).join(', ')})` });
+  const team = typeof tasks.teamOf === 'function' ? groups.filter((g) => !tasks.teamOf(g.id)) : groups, own = team.length ? team : groups;   // row B-5418: whoever leads a team is of its group and of the lead's place, a part of the team where nothing is written: that place is no choice to make
+  if (own.length === 1) return own[0].id;
+  res.status(400).json({ error: `this session belongs to ${own.length} Task Groups — pass --group <id> (one of: ${own.map((g) => g.id).join(', ')})` });
   return null;
 }
 // A designated GROUP MANAGER (2.132.0 double gate: global setting + the
@@ -1628,7 +1629,7 @@ app.post('/api/agent/task-progress', function taskProgressRoute(req, res) {
     // (task-groups _queueMirror) — when that copy is behind (a write slower than its bound, or failed), the answer says so
     const mirror = tasks.mirrorStateOf ? tasks.mirrorStateOf(gid) : null;
     answerOnDisk(res, { success: true, progress: t.progress.slice(-3).map(taskEntryAnswer), entry: taskEntryAnswer(t.progress[t.progress.length - 1] || null), ...(kept ? { chars: cliText.chars(kept.note), ...(kept.detail ? { detailChars: cliText.chars(kept.detail) } : {}) } : {}), ...(mirror && mirror.behind ? { mirror: { behind: true, since: mirror.since, why: mirror.why } } : {}) });   // verify r4 F1: the last three entries are other sessions' too
-  } catch (e) { res.status(400).json({ error: e.message }); }
+  } catch (e) { res.status(400).json({ error: e.message, ...(e.teamId ? { code: e.code } : {}) }); }   // (row B-5418: the lead's place takes no line)
 });
 // `vibespace-task progress-redact <P-id|at>` ("Clear content…", 2026-09-28): an
 // Activity-log entry THIS session wrote keeps its time and place, its words
@@ -1825,7 +1826,7 @@ app.post('/api/agent/task-backlog', function taskBacklogRoute(req, res) {
       ...(detailEdit ? { detailEdit } : {}),   // B-6edc: what the edit did to the detail, in characters (the CLI says it)
       ...(nudge ? { nudge } : {}),
     });
-  } catch (e) { res.status(400).json({ error: e.message }); }
+  } catch (e) { res.status(400).json({ error: e.message, ...(e.teamId ? { code: e.code } : {}) }); }   // (row B-5418: the lead's place takes no row)
 });
 
 // ── Task Group ADMIN for designated MANAGER sessions (2.132.0, issue #21 —
@@ -1895,7 +1896,7 @@ app.post('/api/agent/group-admin', (req, res) => {
       if (update.contextDir !== undefined) patch.contextDir = update.contextDir ? checkPath(update.contextDir, 'contextDir') : null;
       if (update.folders !== undefined) patch.folders = sanitizeFolders(update.folders);
       if (!Object.keys(patch).length) throw new Error('nothing to update — send title/objective/contextDir/folders/color/archived');
-      tasks.update(update.id, patch);
+      tasks.update(update.id, patch, { bearer: true });   // row B-5418: an agent's act, said to the store (a team is put away and brought back by a person alone)
       audit(update.id, `[group-admin] ${Object.keys(patch).join('+')} updated by manager agent`);
       return answerOnDisk(res, { success: true, group: brief(tasks.view(update.id)) });   // the U4/U5 cure: may narrow access — durable before its answer
     }
@@ -1912,7 +1913,7 @@ app.post('/api/agent/group-admin', (req, res) => {
       return answerOnDisk(res, { success: true, group: brief(tasks.view(unbind.id)) });   // the U4/U5 cure: takes access away — durable before its answer
     }
     return res.status(400).json({ error: 'need create, update, bind, unbind, or list' });
-  } catch (e) { res.status(400).json({ error: e.message, ...(e.code === 'taken_out' ? { code: e.code } : {}) }); }   // row B-34bd: a person took it out — by name
+  } catch (e) { res.status(400).json({ error: e.message, ...(e.code === 'taken_out' || e.teamId ? { code: e.code } : {}) }); }   // row B-34bd: a person took it out — by name; row B-5418: a team's own refusals (they name their team)
 });
 
 // ── Hook install management (Manage Agents dialog — auto-registers at boot,

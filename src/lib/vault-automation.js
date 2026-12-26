@@ -92,6 +92,9 @@ const limitWords = (ch) => ({
   permissionModes: (v) => { const r = choiceRows(ch.permissionModes, [v]).find((x) => x.value === v); return r ? choiceWord(r) : v; },
   models: (x) => (x === 'default' ? t("The CLI's own setting") : x), modes: (m) => (MODE_WORDS[m] ? MODE_WORDS[m]() : m), scopes: verbWord,
 });
+/** the agents the tables offer permission modes or models for (row B-5418: «any» of a key limited to all of them) */
+const agentIds = (ch) => [...new Set([...((ch && ch.permissionModes) || []), ...((ch && ch.models) || [])].map((r) => r && r.backend).filter(Boolean))];
+const agentWord = (id) => (BACKEND_META[id] && BACKEND_META[id].label) || id;
 /** A key's limits in words (the row's ONE line), one part per field — names only: folders, account names, the table's
  *  words. Lane vault-key-row-compact: a set equal to everything the tables offer now says 任何 (PURE limitSetView — its
  *  names in the title), more than three picks say 「N 种」 (the names in the title); never the full enumeration. → [<span>]. */
@@ -106,11 +109,12 @@ function limitsParts(limits, data) {
     if ((w.any && names.length) || w.count) span.title = names.join(', ');
     return span;
   };
-  const folders = el('span', 'vw-ak-lim', `${t('Folders')}: ${folderWords(limits.cwdRoots || [])}`);
-  folders.dataset.field = 'cwdRoots';
+  const said = (field, words) => { const s = el('span', 'vw-ak-lim', words); s.dataset.field = field; return s; };
+  // row B-5418: which agents, and how many run at a time, are said where they are set (a team's key; the form has no field for them yet); a key without them reads as before
   return [
-    folders, part('accounts', t('Accounts'), limits.accounts, tables.accounts, acct), part('permissionModes', t('Permission modes'), limits.permissionModes, tables.permissionModes, perm),
+    said('cwdRoots', `${t('Folders')}: ${folderWords(limits.cwdRoots || [])}`), ...(Array.isArray(limits.agents) ? [part('agents', t('Agents'), limits.agents, agentIds(ch), agentWord)] : []), part('accounts', t('Accounts'), limits.accounts, tables.accounts, acct), part('permissionModes', t('Permission modes'), limits.permissionModes, tables.permissionModes, perm),
     part('models', t('Models'), limits.models, tables.models, limitWords(ch).models), part('modes', t('Modes'), limits.modes, ['chat', 'terminal'], limitWords(ch).modes),
+    ...(limits.running === undefined ? [] : [said('running', t('At most {n} running at a time', { n: limits.running }))]),
   ];
 }
 
@@ -231,7 +235,7 @@ function limitsEditor(initial, data, now = null, beside = {}) {   // beside: a f
   const checked = (list) => list.filter((b) => b.checked).map((b) => b.value);
   return {
     node: box,
-    value: () => ({ cwdRoots: allPick.rb.checked ? [ALL_PATHS] : roots.slice(), accounts: acctAny.cb.checked ? 'any' : checked(acctBoxes), permissionModes: checked(permBoxes), models: modelAny.cb.checked ? 'any' : checked(modelBoxes), modes: checked(modeBoxes) }),
+    value: () => ({ cwdRoots: allPick.rb.checked ? [ALL_PATHS] : roots.slice(), accounts: acctAny.cb.checked ? 'any' : checked(acctBoxes), permissionModes: checked(permBoxes), models: modelAny.cb.checked ? 'any' : checked(modelBoxes), modes: checked(modeBoxes) }),   // which agents and how many at a time (row B-5418) have no field here before the team's page: a save that leaves them out keeps what stands (src/automation-keys.js editPlan)
   };
 }
 

@@ -46,13 +46,16 @@ const MAKERS = {
     grantMemberIds: [7, 'facts', 'the vault, the automation keys, a stopped owner, the browser\'s cap, key and routes, «what it may use»'],
     grantGroupsOf: [11, 'facts', 'the groups above, for each of those; two hand an engine the reader of a list taken earlier'],
   },
+  'src/server/team-act.js': {
+    grantGroupsOf: [1, 'facts', 'the team\'s group and those above it, as a worker of it is judged: which other keys reach it (row B-5418)'],
+  },
 };
 // a use of a group list: file → { the expression: [how many, what it is, why] }
 const USES = {
   'src/agent-routes.js': {
     'groups.find': [1, 'living', 'the living groups as the store names them: which one a command means'],
-    'groups.length': [3, 'living', 'the same list: none, one, or name it'],
-    'groups.filter': [2, 'living', 'the same list: the groups whose context is told'],
+    'groups.length': [1, 'living', 'the same list: none'],
+    'groups.filter': [3, 'living', 'the same list: the groups whose context is told; and, for a command that names none, those that are no lead\'s place of a team (row B-5418)'],
   },
   'src/automation-keys.js': {
     'groups.length': [1, 'living', 'the groups a grant\'s reach names: an ask gives living ones only'],

@@ -302,9 +302,11 @@ function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, server
   // r3691 — THE ACT WHOSE WRITE MET THE FILE: the store started with no task-groups.json and its first landing found one (HELD «appeared»,
   // adopted at the lift): this change did NOT land and is not kept — said by the held code, never «kept, the writer retries»
   const onDisk = (res, body, notYet = null) => { if (typeof tasks.persisted !== 'function') { res.json(body); return; } tasks.persisted((saved) => { try { require('../store-writer.js').identityAtExit(res); const a = require('../task-groups.js').landingAnswerOf(tasks, saved, body, notYet); if (a.status !== 200) res.status(a.status); res.json(a.body); } catch { } }); };
+  // row B-5418: a ready-made team's refusals (TEAM_REFUSALS), on every road here: by their code, with the team's id. What only a person does is 403, what stands in the way 409
+  const teamRefused = (res, e) => { if (!e || !Object.prototype.hasOwnProperty.call(require('../task-groups.js').TEAM_REFUSALS, String(e.code))) return false; res.status(/_by_person_only$/.test(e.code) ? 403 : 409).json({ error: e.message, code: e.code, ...(e.teamId ? { teamId: e.teamId } : {}) }); return true; };
   app.post('/api/tasks', (req, res) => {
     try { onDisk(res, { success: true, task: tasks.create(req.body || {}, { bearer: !!require('../write-origin.js').pressBearer(req.headers) }) }); }
-    catch (e) { res.status(e.code === 'parents_owner_only' ? 403 : 400).json({ error: e.message, ...(require('../task-groups.js').PARENT_REFUSALS.includes(e.code) ? { code: e.code } : {}) }); }
+    catch (e) { if (teamRefused(res, e)) return; res.status(e.code === 'parents_owner_only' ? 403 : 400).json({ error: e.message, ...(require('../task-groups.js').PARENT_REFUSALS.includes(e.code) ? { code: e.code } : {}) }); }
   });
   app.patch('/api/tasks/:id', (req, res) => {
     // B-0248 step 3 (r1436, the lost claim): a page's backlog change is ONE ROW (backlogRow / backlogAdd, src/task-groups.js backlogWithRow) —
@@ -315,7 +317,7 @@ function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, server
     // and answers 200) tells the person so and keeps what was typed
     const rowWrite = !!(req.body && (req.body.backlogRow !== undefined || req.body.backlogAdd !== undefined));
     try { onDisk(res, { success: true, task: tasks.update(req.params.id, req.body || {}, { bearer: !!require('../write-origin.js').pressBearer(req.headers) }), ...(rowWrite ? { backlogRows: 1 } : {}) }); }
-    catch (e) { res.status(e.message === 'task not found' ? 404 : e.code === 'except_unnamed' || e.code === 'parents_stale' || e.code === 'backlog_row_gone' || e.code === 'backlog_row_moved' ? 409 : e.code === 'taken_out' ? 409 : e.code === 'parents_owner_only' ? 403 : 400).json({ error: e.message, ...(e.code === 'except_unnamed' || e.code === 'taken_out' || require('../task-groups.js').PARENT_REFUSALS.includes(e.code) || require('../task-groups.js').BACKLOG_REFUSALS.includes(e.code) ? { code: e.code } : {}), ...(e.code === 'parents_stale' && Array.isArray(e.parents) ? { parents: e.parents } : {}) }); }   // lane held-except-doors: a 除了 left out unnamed · the chain's cure (E): + the parent refusals' code
+    catch (e) { if (teamRefused(res, e)) return; res.status(e.message === 'task not found' ? 404 : e.code === 'except_unnamed' || e.code === 'parents_stale' || e.code === 'backlog_row_gone' || e.code === 'backlog_row_moved' ? 409 : e.code === 'taken_out' ? 409 : e.code === 'parents_owner_only' ? 403 : 400).json({ error: e.message, ...(e.code === 'except_unnamed' || e.code === 'taken_out' || require('../task-groups.js').PARENT_REFUSALS.includes(e.code) || require('../task-groups.js').BACKLOG_REFUSALS.includes(e.code) ? { code: e.code } : {}), ...(e.code === 'parents_stale' && Array.isArray(e.parents) ? { parents: e.parents } : {}) }); }   // lane held-except-doors: a 除了 left out unnamed · the chain's cure (E): + the parent refusals' code
   });
   // row B-96a4: what a delete would take with it — read at the press of «Delete Task Group», since the codes' list is on no page. Kinds and
   // counts only ({kinds:{browser:2, …}, leftOut:n} + above / childGroups, may-use-model groupRightsCount); a store that cannot be read ⇒
@@ -328,7 +330,7 @@ function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, server
   app.delete('/api/tasks/:id', (req, res) => {
     // B-574d family (4), S-groups (主开发 r12362): the removal runs once an archive append on its way has LANDED — awaited, never the
     // loop's; the answer comes from the removal's own (the writer's synchronous road: inside the exit's flush at a stop)
-    const refused = (e) => { require('../store-writer.js').identityAtExit(res); const held = !!e && e.code === 'TASK_GROUPS_UNREAD'; const rights = !!e && !!require('../task-groups.js').RIGHTS_REFUSALS[e.code]; res.status(e && e.code === 'EVSARCHIVEBUSY' ? 409 : held || rights ? 503 : 404).json({ error: e.message, ...(e && (e.code === 'EVSARCHIVEBUSY' || held || rights) ? { code: e.code } : {}), ...(rights ? { why: e.why, ...(e.cause ? { cause: e.cause } : {}) } : {}), ...(held ? { unread: tasks.unreadState() } : {}) }); };   // r12380: a hold begun inside the wait — the guard's own answer (503 TASK_GROUPS_UNREAD)   // B-0248 step 3 (c) follow: an archive append still on its way — refused by name, the group stays
+    const refused = (e) => { require('../store-writer.js').identityAtExit(res); if (teamRefused(res, e)) return; const held = !!e && e.code === 'TASK_GROUPS_UNREAD'; const rights = !!e && !!require('../task-groups.js').RIGHTS_REFUSALS[e.code]; res.status(e && e.code === 'EVSARCHIVEBUSY' ? 409 : held || rights ? 503 : 404).json({ error: e.message, ...(e && (e.code === 'EVSARCHIVEBUSY' || held || rights) ? { code: e.code } : {}), ...(rights ? { why: e.why, ...(e.cause ? { cause: e.cause } : {}) } : {}), ...(held ? { unread: tasks.unreadState() } : {}) }); };   // r12380: a hold begun inside the wait — the guard's own answer (503 TASK_GROUPS_UNREAD)   // B-0248 step 3 (c) follow: an archive append still on its way — refused by name, the group stays
     const removed = () => onDisk(res, { success: true }, { code: 'group-delete-not-on-disk' });   // the moved2 cure 2, row B-96a4: gone here, its removal lands by itself; a restart before then brings the group back WITHOUT what it was allowed — its own words on the page
     const by = { who: require('../auth.js').Auth.signInHandle(req), ip: String(req.ip || '').replace(/^::ffff:/, '') || null };   // row B-96a4: the vault's record of its codes names who, as the code's own ✕ does
     try {
@@ -361,13 +363,13 @@ function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, server
   /** …such a post for group `g`, where the window's start stands (it still owes its groups an add, or ended as «older»): → 'pending' (the hub adds it, or says on the row why not) · 'older' (no add: whoever
    *  pressed it needs the page of today) · null: nothing stands, it is taken as it always was. An older page posts a fork's OTHER groups this way, those its create could not carry: they join what is owed */
   const startAdd = ({ s, id, key }, g) => {
-    if (!s) return null;
+    if (!s || tasks.teamOf(g)) return null;   // (the lead's place of a team is no start's: taken as it always was, it is refused by name, row B-5418)
     const owed = s._birthBind ? s._birthBind.groupIds || [s._birthBind.groupId] : [], not = begunNotOf(s), older = !!not && not.is === 'older' && (not.groups.length > 0 || (not.put || []).length > 0);
     if (owed.includes(g)) return 'pending';
     if (owed.length && s._forkSourceId) { tasks.get(g); convOps.startGains(s, id, g); return 'pending'; }
     return owed.length || older || (startGroupsOf(s).includes(g) && tasks.outOfStart(g, key)) ? 'older' : null;   // …or it was started there and somebody took it out since: a late add never brings it back
   };
-  const pressStatus = (e) => (e.message === 'task not found' ? 404 : ['taken_out', 'row_ended', 'page_older', 'window_nobody'].includes(e.code) ? 409 : 400), pressRefused = (res, e) => res.status(pressStatus(e)).json({ error: e.message, ...(pressStatus(e) === 409 ? { code: e.code } : {}) });
+  const pressStatus = (e) => (e.message === 'task not found' ? 404 : ['taken_out', 'row_ended', 'page_older', 'window_nobody'].includes(e.code) ? 409 : 400), pressRefused = (res, e) => teamRefused(res, e) || res.status(pressStatus(e)).json({ error: e.message, ...(pressStatus(e) === 409 ? { code: e.code } : {}) });
   app.post('/api/tasks/:id/bind', (req, res) => {
     try {
       const p = memberPress(req), said = p.press ? null : startAdd(p, req.params.id);
@@ -383,7 +385,7 @@ function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, server
   });
   app.post('/api/tasks/:id/progress', (req, res) => {
     try { onDisk(res, { success: true, task: tasks.addProgress(req.params.id, req.body || {}) }); }
-    catch (e) { res.status(e.message === 'task not found' ? 404 : 400).json({ error: e.message }); }
+    catch (e) { if (teamRefused(res, e)) return; res.status(e.message === 'task not found' ? 404 : 400).json({ error: e.message }); }
   });
   // OLDER ACTIVITY (2.369.204): one page of a group's Activity log older than ?before=<ms> (≤ ?limit=200) — the live
   // list, then data/task-groups-archive/ — for the Task log window's scroll. The owner (cookie); an agent's token reads

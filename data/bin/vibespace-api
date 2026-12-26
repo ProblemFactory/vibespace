@@ -68,7 +68,8 @@ function limitsWords(l) {
   const folders = Array.isArray(l.cwdRoots) && l.cwdRoots.includes('/') ? 'all paths' : Array.isArray(l.cwdRoots) && l.cwdRoots.length ? `${l.cwdRoots.join(', ')} (with subfolders)` : 'none';
   // lane vault-key-row-compact: an unrestricted set says any — the modes' whole table is chat + terminal (the hub's OPEN_MODES)
   const modes = Array.isArray(l.modes) && ['chat', 'terminal'].every((m) => l.modes.includes(m)) ? 'any' : any(l.modes);
-  return `folders ${folders} · accounts ${any(l.accounts)} · permission modes ${any(l.permissionModes)} · models ${any(l.models)} · modes ${modes}`;
+  // a ready-made team's key names no permission mode: each folder's line, which its person confirmed, says it (row B-5418)
+  return `folders ${folders} · accounts ${any(l.accounts)} · permission modes ${l.permissionModes === undefined ? 'as the person confirmed for each folder' : any(l.permissionModes)} · models ${any(l.models)} · modes ${modes}${l.agents === undefined ? '' : ` · agents ${any(l.agents)}`}${l.running === undefined ? '' : ` · at most ${l.running} running at a time`}`;
 }
 /** A grant's reach in words (lane key-instance-scope): opened (the default) · groups: <ids> · instance. */
 function reachWords(r) {

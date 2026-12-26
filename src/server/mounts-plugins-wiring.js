@@ -535,8 +535,8 @@ const vaultAttention = require('./vault-hooks.js').createVaultAttention({ userTo
 // time, each next when a start before it ENDED) and its road: inbox-reopen's headless reopen — the page's own resume create, nothing
 // sent — bound by server.js once it is built (`resumeRoad.reopen`); the line starts only once server.js says the boot ADOPTED the
 // live sessions (`resumeRoad.adopted()`, when the keepers' 8 s re-adoption settled — the cure round's must 5)
-let adoptedNow = null;
-const resumeRoad = { reopen: null, kept: null, adopted: () => { if (adoptedNow) adoptedNow(); }, adoptedRemote: () => { remoteSettled = true; try { if (deliver && typeof deliver.readoptSettled === 'function') deliver.readoptSettled(); } catch (e) { console.warn('[resume] the waiting wakes could not be told the re-adoption settled:', e && e.message); } } };   // the wakes that waited for it go now, once   // kept: boot-restore's keptRecordOf (server.js binds it)
+let adoptedNow = null, adoptedAll = false;   // adoptedAll: what ran before this start is taken back, so the live map says who runs
+const resumeRoad = { reopen: null, kept: null, adopted: () => { adoptedAll = true; if (adoptedNow) adoptedNow(); }, adoptedRemote: () => { remoteSettled = true; try { if (deliver && typeof deliver.readoptSettled === 'function') deliver.readoptSettled(); } catch (e) { console.warn('[resume] the waiting wakes could not be told the re-adoption settled:', e && e.message); } } };   // the wakes that waited for it go now, once   // kept: boot-restore's keptRecordOf (server.js binds it)
 // THE STORES CHAIN MEETS PIECE 4 (主开发 02:31Z, its ruling): TWO ROADS, each opened once. A LOCAL resume waits for nothing of the
 // hosts store (`adopted()`: the line opens). A REMOTE resume (an entry naming a machine) never runs before the boot's re-adoption of
 // the machines' left-running conversations has SETTLED (`adoptedRemote()`), on every road — never held, and held then read (the
@@ -620,6 +620,7 @@ const deliveryWakeSeams = { namesNow: (list) => openedNamesNow.owners(list), /* 
   forgetLateStart: (cid, entry) => { if (deliver && typeof deliver.forgetLateStart === 'function') deliver.forgetLateStart(cid, entry); },   // B-0ec4: a late start with no hand-over to run
   // rule 3 (every wake is SEEN): the resumed session carries the line its window shows and the System panel's row repeats
   noteResumed: (sid, line) => { const s = activeSessions && activeSessions.get(sid); if (!s) return; s._resumedBy = line; if (typeof broadcastActiveSessions === 'function') broadcastActiveSessions(); },
+  placeOf: (cid) => automation.placeOfWake(cid),   // row B-5418: the bound of the key that opened it
   isArchived: isArchivedKey, rowOf: resumeRowOf, reopen: (item, o) => (typeof resumeRoad.reopen === 'function' ? reopenRoads(item, o) : Promise.resolve({ ok: false, why: 'this server cannot resume conversations yet (still booting) — try again in a moment' })) };   // the two roads' one seam
 // THE MANAGER DESIGN'S PIECE 7 — DELIVERIES RESUME THEIR ADDRESSEE (the owner, narrowed 2026-11-17: a conversation a RESTART ended;
 // one ended on purpose only for the jobs and schedules the person kept at the ending). A wake owed to an ENDED conversation is a rung of the ladder's retry park; the park hands it here, and this puts it on the
@@ -678,12 +679,16 @@ if (typeof persistenceRouter.onUserStateLift === 'function') persistenceRouter.o
 if (jobsWiring && typeof jobsWiring.setProposalDoor === 'function') jobsWiring.setProposalDoor((caller, a) => endProposals.proposeWakeGrant(caller, a));   // piece 7's job tool ends here
 require('../routes/end-proposals.js').registerEndProposalRoutes(app, { proposals: endProposals });
 const openedNamesNow = require('./groups-hold.js').namesOver({ getTasks, begun: whenRoadsKnown });   // the roads are known after the one-shot repair of the member lists has begun (server.js: the migrations, then the restore)
+const teamLines = require('./team-wiring.js').linesOver({ app, adapterRegistry });   // row B-5418: what a team's worker may do without asking, read for one agent and folder
 const automation = require('./automation-engine.js').create({ dataDir: path.join(rootDir, 'data'), vault, userTodos, attention: vaultAttention, told: () => vault.contentsChanged('keys'), groupNameOf: (id) => { const tk = getTasks && getTasks(); return tk ? tk.lineageNameOf(id) : null; }, groupsNow: (ids, who) => { const tk = getTasks && getTasks(); if (!tk) throw new Error('the Task Group store is not ready'); return tk.grantGroupsOf(ids, who); }, log: (m) => console.log(`[automation] ${m}`),
   // the conversations set aside, by their bare ids, less what runs now (the opened rows' bound: a row goes with an archived one alone); a list that cannot be read throws: none is let go
   archivedIds: () => require('../automation-keys.js').asideIds((persistenceRouter.readUserState() || {}).archivedSessions, [...activeSessions.values()].map((s) => require('../claude-lock-capture.js').addressableId(s))),
   // …and what the conversations of those rows are called by now (groups-hold namesOver): asked once a start
   namesNow: openedNamesNow.names,
   // …nothing of those rows is written before this start's migrations have landed; and whether a window shows the conversation its own start began is asked where the facts live
+  // row B-5418: which ready-made teams stand, who leads, whom a person took out: asked of the Task Group store at each call
+  teams: require('./team-facts.js').over(() => getTasks && getTasks()),
+  liveSessions: () => (adoptedAll ? activeSessions : null),
   rowsStand: openedNamesNow.begun, askBegun: (id, s) => require('./conversation-ops.js').settleBegun(id, s),
   // lane feedback-handled-verb: + feedback.handled / feedback.list over THE feedback store (the owner's PATCH's own call)
   // lane conversations-archive-verb: the archive verb's seams on conversation-ops' automationVerbs — the sidebar's own archived-list
@@ -713,6 +718,7 @@ const automation = require('./automation-engine.js').create({ dataDir: path.join
     // lane automation-open-permission-resolve (q-049 M2): the CLI's own permission mode for the judged folder (its project layer follows it)
     permissionDefault: (cwd, backend) => require('./permission-rules.js').resolveDefaultMode({ backend, cwd }),
     // row B-73e4: what a mode really runs as on this machine, by its harness's own adapter (null: as it is named)
+    teamLine: (rows, agent, folder) => teamLines.mayStart(rows, agent, folder),   // row B-5418: a team's worker starts under the line its person confirmed
     permissionReally: (backend, mode, o) => { const ad = adapterRegistry && adapterRegistry.get(backend); return ad && typeof ad.permissionReally === 'function' ? ad.permissionReally(mode, o) : null; },
     // 2.369.359 (userW): the folder judge's real paths come from the SafeFs worker, bounded — the loop never waits on a storage mount
     realpathAsync: async (p) => { const sf = app.locals && app.locals.safeFs; if (!sf) throw Object.assign(new Error('the SafeFs pool is not up'), { code: 'safefs_down' }); const r = await sf.call('realpath', { path: p }, { timeoutMs: 8000 }); return r && typeof r.path === 'string' ? r.path : null; } } });
@@ -721,7 +727,7 @@ openedNamesNow.first(() => automation.openedLive(activeSessions));   // the pass
 require('./groups-hold.js').setNames(openedNamesNow);   // row B-8e40: …for whose a draft in the Outbox is now (the channels engine is built after this)
 if (jobsWiring && typeof jobsWiring.setNames === 'function') jobsWiring.setNames(openedNamesNow);   // …and the background jobs' records: whose they are, who subscribed, whose notices wait
 if (deliver && typeof deliver.setNames === 'function') deliver.setNames(openedNamesNow);   // …and what waits for a conversation: its messages, the deliveries tried again, the wakes it is owed (row B-8893)
-require('./conversation-ops.js').provide({ keyNameOf: (id) => automation.keyNameOf(id), openedMoved: (from, to) => automation.openedMoved(from, to), keyOpened: (q) => automation.keyOpened(q) }); // lane end-obeys-verdict: the end record names the key that ended it; an adopted id change moves the opened rows (task-groups-wiring followIdChange); 主开发 r16359: a restart asks whether a key opened the run it names, where that run's note does not say
+require('./conversation-ops.js').provide({ keyNameOf: (id) => automation.keyNameOf(id), teamStart: (id, facts) => automation.teamStart(id, facts), openedMoved: (from, to) => automation.openedMoved(from, to), keyOpened: (q) => automation.keyOpened(q) }); // lane end-obeys-verdict: the end record names the key that ended it; an adopted id change moves the opened rows (task-groups-wiring followIdChange); 主开发 r16359: a restart asks whether a key opened the run it names, where that run's note does not say
 // row B-604a: WHAT A PERSON TICKED IN THE NEW SESSION FORM is owed by the hub and paid here, where both stores of its grants stand (src/server/start-ticks.js); a person's act in either store's own window ends that debt
 const startTicks = (() => {
   const TK = require('./start-ticks.js'), OPS = require('./conversation-ops.js'), cidOf = require('../claude-lock-capture.js').addressableId, parts = () => OPS.provide({});   // (read at each call: more of them are provided later)
@@ -738,6 +744,9 @@ const startTicks = (() => {
 { const GE = require('./gone-entries.js'), store = () => require('./grants-store.js').store(), records = () => { const R = require('./session-records.js').recordsOf(path.join(rootDir, 'data', 'session-meta')); return R.filling() ? null : R.read(); };
   GE.create({ grants: store, judges: (program) => { const l = (mayUseDoors ? mayUseDoors() || {} : {}).liveness; return !!l && typeof l.judges === 'function' && l.judges(program); }, files: async () => { const l = (mayUseDoors ? mayUseDoors() || {} : {}).liveness; return l && typeof l.files === 'function' ? l.files() : null; }, endGrants: (ids) => automation.endGrants(ids),
     awaited: () => GE.awaitedOf({ sessions: [...activeSessions.values()], records, owed: () => store().leftOutOwed().map((to) => ({ to, ...store().leftOutWaits(to) })) }) }).start(); }
+// row B-5418: a ready-made team is made, changed and ended here, by the person alone; and at a start a team's key that was never given whole is revoked
+require('./team-wiring.js').mount({ app, getTasks, engine: automation, lines: teamLines, activeSessions, sessionStatusKey, groupsRead: automationGroupsRead, defaultsOf: (backend) => require('./conversation-ops.js').openDefaults(backend, { accounts: getAccounts(), ...automationSettings }),
+  first: (fn) => openedNamesNow.first(fn), who: (req) => require('../auth.js').Auth.signInHandle(req) });
 require('../routes/automation.js').registerAutomationRoutes(app, { engine: automation, who: (req) => require('../auth.js').Auth.signInHandle(req),
   limitChoices: () => require('./conversation-ops.js').limitChoices({ accounts: getAccounts() }),   // lane automation-open-limits: the limit pickers
   permissionNow: (cwd) => require('./permission-rules.js').resolveDefaultMode({ backend: 'claude', cwd: cwd || process.cwd() }),   // q-049 M2: the picker's 「CLI 自己的设置（现在是 X）」 — the key's first folder, else the hub's own

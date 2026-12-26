@@ -19941,4 +19941,12 @@ export default {
   "Nothing was started. The extra arguments name more than one conversation to bring back: leave only the one you want.": "何も起動していません。追加引数が再開する会話を複数指定しています。必要なものを一つだけ残してください。",
   "Not started: pid {pid} on {machine} may still be writing this conversation — on {machine}, «ps -p {pid} -o args» shows what it is, and if it is this conversation's agent CLI, «kill {pid}» ends it. Then press Create Session again. If it is another program, leave it: the start is admitted once that pid is gone.": "起動していません：{machine} の pid {pid} がまだこの会話を書き込んでいる可能性があります — {machine} で «ps -p {pid} -o args» を実行すると正体がわかります。この会話のエージェント CLI なら «kill {pid}» で終了します。その後、もう一度「セッションを作成」を押してください。別のプログラムなら、そのままにしてください：その pid がなくなれば起動できます。",
   "Nothing was started. A conversation that is brought back keeps its own folder: untick “Run in a git worktree”, or take the resume flag out of the extra arguments.": "何も起動していません。再開する会話は自分のフォルダーのまま続きます。「専用の git worktree で実行する」のチェックを外すか、追加引数から再開の引数を取り除いてください。",
+  "Nothing was started: only you say who leads the team “{team}”, on the team's page. For a worker, pick the team itself.": "何も開始していません：チーム“{team}”のリーダーは、あなたがチームのページで決めます。作業者を開くには、チームそのものを選んでください。",
+  "Your reply was not sent. This conversation is a worker of a team, and what it may do there without asking is no longer what you confirmed for that team. To go on with it yourself, resume it from its own window.": "返信は送信していません。この会話はチームの作業者で、そこで確認なしに実行できることが、あなたがこのチームのために確認した内容と違っています。自分で続けるには、この会話のウィンドウから再開してください。",
+  "Your reply was not sent. This conversation is a worker of a team, and what it may do there without asking could not be read. To go on with it yourself, resume it from its own window.": "返信は送信していません。この会話はチームの作業者で、そこで確認なしに何を実行できるかを読み取れませんでした。自分で続けるには、この会話のウィンドウから再開してください。",
+  "Your reply was not sent: VibeSpace cannot tell yet whether this conversation is a worker of a team. Try again in a moment.": "返信は送信していません。この会話がチームの作業者かどうかを、VibeSpace はまだ判断できません。しばらくしてからもう一度お試しください。",
+  "At most {n} running at a time": "同時に実行できるのは {n} 件まで",
+  "as many conversations of its key run as that key may have at a time — the words wait for its next turn": "それを開いたキーの会話が、同時に実行できる上限まで実行中です——メッセージは次のターンを待ちます",
+  "it is a worker of a team, and what it may do without asking could not be read — resume it yourself": "チームの作業者ですが、確認なしに何を実行できるかを読み取れませんでした — ご自身で再開してください",
+  "it is a worker of a team, and what it may do without asking is no longer what you confirmed — resume it yourself": "チームの作業者ですが、確認なしに実行できることが、あなたが確認した内容と違っています — ご自身で再開してください",
 };

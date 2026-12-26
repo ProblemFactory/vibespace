@@ -101,6 +101,7 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
     const seq0 = pressSeq.get(proposerKey) || 0;
     const snap = await listFacts.list();
     const rows = Array.isArray(snap && snap.conversations) ? snap.conversations : [];
+    let team = null;   // a worker of a team: only its lead and the person say that it ends
     const unseen = [], held = [], unread = [], gone = [], ended = [], keyless = [], drawn = [];
     for (const target of t.targets) {
       const r = rowFor(rows, target);
@@ -108,6 +109,7 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
       const cid = r.key ? r.key.slice(r.key.indexOf(':') + 1) : null;
       let v = null; try { v = r.state === 'ended' && cid ? reach({ conversationId: cid, webuiId: null, ...endedFacts(cid, r), ...require('./groups-hold.js').fact() }) : reach({ conversationId: cid, webuiId: r.id || null, groups: Array.isArray(r.groups) ? r.groups : [], ...lineageFacts(r.groupsUnreadable === true ? null : (Array.isArray(r.groups) ? r.groups : [])), ...require('./groups-hold.js').fact() }); } catch { v = null; }   // the hold's fact: a grant «… except G» never draws G's conversation while the store is held   // lane lg-group-parents (restack 415): + the row's ancestors (a grant «… except P» never draws P's child's conversation)
       if (v && v.code === 'groups_unreadable') { held.push(target); unread.push(v.unread || { cause: 'the Task Groups could not be read just now', again: 'try again in a moment' }); continue; }   // the store HELD: refused BY NAME below, never «outside what your key reaches»
+      if (v && v.code === 'team_worker') { team = team || { ok: false, code: v.code, why: `${v.why}. Nothing was proposed`, targets: [target] }; continue; }
       if (!(v && v.ok)) { unseen.push(target); continue; }
       if (!r.key) { keyless.push(target); continue; }   // law 2: a row's identity cannot alias — no conversation id yet, no row
       if (r.state === 'ended') { ended.push(line(r.name || r.key)); continue; }
@@ -116,6 +118,7 @@ function create({ userTodos, deliver, listFacts, endConversation, liveKeys = nul
     // a proposer that names a conversation outside what it can see is refused BY NAME — nothing is filed
     const each = (k) => [...new Set(unread.map((u) => u[k]).filter(Boolean))];   // row B-96a4: the verdict's own cause and what asking again does, each once
     if (held.length) return { ok: false, code: 'groups_unreadable', why: `${each('cause').join('; ')}, so whether your key reaches ${held.join(', ')} is unknown — nothing was proposed${each('again').map((x) => `; ${x}`).join('')}`, targets: held };
+    if (team) return team;
     if (unseen.length) return { ok: false, code: 'not_visible', why: `outside what your key reaches: ${unseen.join(', ')} — nothing was proposed`, targets: unseen };
     if (gone.length) return { ok: false, code: 'not_found', why: `no conversation by ${gone.length === 1 ? 'that id' : 'those ids'}: ${gone.join(', ')} — nothing was proposed`, targets: gone };
     if (keyless.length) return { ok: false, code: 'no_conversation_id', why: `${keyless.join(', ')} has not reported its conversation id yet — propose it once it has (it reports one at its first turn); nothing was proposed`, targets: keyless };

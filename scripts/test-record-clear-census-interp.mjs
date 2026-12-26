@@ -834,6 +834,11 @@ const I_RECV = {
   'src/server/automation-engine.js|plan.record': ['host', 'a key\'s NAME in the mint refusal sentence (a second live key of that name) — the owner\'s own words'],
   'src/server/automation-engine.js|key': ['host', 'an automation key\'s NAME on its first-use card — the owner\'s own words, never a record\'s text; its log line names the key by its id (B-ae8c, 主开发 r11969)'],
   'src/server/automation-engine.js|pick.works': ['host', 'B-3190 follow-up: the KEY granted to the caller now (its id and NAME) in the pick\'s «Task Groups unreadable» sentence — an automation key\'s name, the owner\'s own words, never a record\'s text'],
+  // row B-5418 (lane bl-design): a ready-made team's key
+  'src/server/automation-engine.js|k': ['host', 'an automation key\'s NAME in a refusal of its own doors (a team\'s key is changed by the team\'s door alone) — the owner\'s own words, never a record\'s text'],
+  'src/server/automation-engine.js|has': ['host', 'the NAME of the key a team has already, in the refusal of a second one — the owner\'s own words'],
+  'src/team-key.js|key': ['host', 'the NAME of the key in use, in the refusal of a target it does not reach — the owner\'s own words'],
+  'src/team-line.js|v': ['words', 'why the line of a team\'s worker was not read or has moved: a file\'s name, an error\'s code, a mode (PURE refusedWords) — the reader\'s own words, never a setting\'s text and never a record\'s'],
   // ── lane vault-window-v2 (design q-047 §3.4) ──
   'src/server/vault-hooks.js|blockedItemWords(summary)': ['host', 'the vault\'s LOCKED item\'s words (B-627b, PURE blockedItemWords over the lock epoch\'s blocked list): a head line, then ONE LINE A WAITER — a waiter\'s NAME (a conversation\'s, a background job\'s label, a machine\'s, a channel account\'s, a sealed file\'s) as text, a count — the source of the lock\'s own For-you record, never a copy of one'],
   'src/server/vault-hooks.js|w': ['host', 'the vault\'s DAILY FAILING card\'s words (PURE failingCardWords over the engine\'s card): a caller\'s NAME (a conversation\'s, a background job\'s label, an automation key\'s, an address) as text, an entry\'s name, a code, a count — the source of the card\'s own For-you record, never a copy of one'],

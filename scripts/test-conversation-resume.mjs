@@ -152,7 +152,7 @@ console.log('— ① END, THEN RESUME: live again, nothing sent, nothing billed'
   const r = await W.resume('claude:c-2');
   ok(!!r.ok && W.inputs() === 1, `① RED CONTROL: a road whose create carries a first message — the fake CLI received ${W.inputs()} input frame (the leg's zero would be red)`, r);
   // RED CONTROL: the verb without that word ⇒ its creator does not say who starts it
-  const OPSrc = fs.readFileSync(path.join(REPO, 'src/server/conversation-ops.js'), 'utf8'), wordless = require(M.write('src/server/conversation-ops.js', anchored(OPSrc, ', byKey: true, still: (at) => {', ', still: (at) => {', 'the verb without the word'), 'no-key-word'));
+  const OPSrc = fs.readFileSync(path.join(REPO, 'src/server/conversation-ops.js'), 'utf8'), wordless = require(M.write('src/server/conversation-ops.js', anchored(OPSrc, ', byKey: true, yet,', ', yet,', 'the verb without the word'), 'no-key-word'));
   const Wk = world({ opsMod: wordless, facts: { 'claude:c-3': CHAT } });
   Wk.endedOne('claude:c-3');
   const rk = await Wk.resume('claude:c-3');
