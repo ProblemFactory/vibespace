@@ -1323,6 +1323,24 @@ function terminalAt(job) {
 const RETIRED_ACK_LANES = new Set(['channel']);
 const ACK_LANES = new Set(['message', 'channel', 'rpc-queue', 'user-inbox', 'remote-message', 'chat-jump']);   // chat-jump: B-60a0 U3 — a peer's jump a chat wrapper took (conversation-deliver's chat-jump rung)
 const ACK_BY = new Set(['notified', 'agent-read', 'user-opened']);
+/** has it come to its end, with nothing of it still to come? A task by its state, a one-time schedule behind its time. Never a service, nor a schedule that a start sets going again: those are down */
+const hasEnded = (job) => isTerminalOneShot(job) || (!!job && job.kind === 'cron' && !!(job.schedule && job.schedule.at) && job.nextFireAt == null && TERMINAL.has(job.state));
+const endedAt = (job) => (job.kind === 'cron' ? Number(new Date(job.schedule.at)) || Number(job.createdAt) || 0 : terminalAt(job));
+/** PURE. THE PLAIN LIST (row B-9a2a; GET /api/agent/jobs, `vibespace-job list`): what runs, is scheduled or is down, all of it, as it stands in `jobs`; behind it the ended ones, the newest first: those that are `own(job)` of the last
+ *  7 days, others' of the last day, LISTED.ended at the most. `all`: every one of them. → { jobs, rest: { ended, mine } | null }, `rest` = how many it leaves out, and how many of those are the caller's own */
+const LISTED = Object.freeze({ ownMs: 7 * 86400e3, othersMs: 86400e3, ended: 50 });
+function plainList(jobs, { own = () => false, all = false, now = Date.now() } = {}) {
+  const goesOn = [], over = [];
+  for (const j of jobs) if (hasEnded(j)) over.push({ j, at: endedAt(j), mine: !!own(j) }); else goesOn.push(j);
+  over.sort((a, b) => b.at - a.at);
+  const shown = all ? over : over.filter((x) => now - x.at <= (x.mine ? LISTED.ownMs : LISTED.othersMs)).slice(0, LISTED.ended), n = over.length - shown.length;
+  return { jobs: [...goesOn, ...shown.map((x) => x.j)], rest: n ? { ended: n, mine: over.filter((x) => x.mine).length - shown.filter((x) => x.mine).length } : null };
+}
+/** …and the ONE line that counts them: the list's last row, in a job's own shape, so that a command of any age prints it whole (`<id> [<kind>] <state> — <name>`). `rest` marks it: it is no job. `inJob`: a job token's list has no --mine of its conversation */
+function restRow(rest, { inJob = false } = {}) {
+  const yours = inJob || !rest.mine ? '' : ` (${rest.mine} of them ${rest.mine === 1 ? 'is' : 'are'} yours: --mine)`;
+  return { id: `${rest.ended} more`, kind: 'ended', state: 'not listed', name: `vibespace-job list --all shows every one${yours}`, mine: null, rest };
+}
 /** PURE. Has somebody SEEN this terminal one-shot? Acknowledged when (a) the
  *  engine stamped `job.ack` (a stash drained into a resume, an owner-lineage
  *  agent read, the user opening the row) at or after the terminal instant, or
@@ -1499,7 +1517,7 @@ module.exports = { ranFromOf /* r10129 (R6) */, startedInJobLine /* B-2c5c (4c) 
   ownedJobsView, STATE_WORDS,
   isTerminal, isOwner, canView, canControl, canEdit, visibleJobs,
   validateFilter, filterMatches,
-  ONE_SHOT_TERMINAL, ATTENTION_FAILED, ACK_LANES, RETIRED_ACK_LANES, isOneShot, isTerminalOneShot, terminalAt, ackState, attentionOf, agentReadAcks, archiveVerdict, lastLineOf,
+  ONE_SHOT_TERMINAL, ATTENTION_FAILED, ACK_LANES, RETIRED_ACK_LANES, isOneShot, isTerminalOneShot, terminalAt, hasEnded, LISTED, plainList, restRow, ackState, attentionOf, agentReadAcks, archiveVerdict, lastLineOf,
   HELD_KINDS, heldKind, heldDigest, NOTIF_TAIL, notifTailSentence, MACHINE_AWAY_GRACE_MS,
   vetSpec, jobCommandParts, VENDOR_PATTERNS,
   parseCron, nextFire, validateSchedule, AGENT_MIN_EVERY_MS,

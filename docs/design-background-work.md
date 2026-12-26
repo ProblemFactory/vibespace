@@ -445,6 +445,9 @@ CREATE (one verb; flags pick the kind)
 READ
   vibespace-job list [--kind service|task|cron] [--all] [--json]
                                        # one line per job: id state name uptime/next-fire + payload first line
+                                       # (as built, B-9a2a: what runs, is scheduled or is down; of the ended ones the
+                                       #  caller's of 7 days and others' of one, 50 at the most; the last line counts
+                                       #  the rest; --all = every one; --mine / --subscribed / --archived)
   vibespace-job poll <ref> [--wait 100] [--tail 40] [--json]
                                        # state, exit+cause, timestamps, FULL context payload,
                                        # log tail; --wait long-polls (CLI cap 100s, prints

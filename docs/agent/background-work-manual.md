@@ -283,7 +283,12 @@ URL — share the new one.
 
 ## 7. Self-inspection & control
 
-- `vibespace-job list [--mine|--subscribed|--archived]` — ★mine / ✓sub markers;
+- `vibespace-job list [--mine|--subscribed|--archived|--all]` — ★mine / ✓sub markers.
+  Without a flag: every job that runs, is scheduled or is down; of the ended ones
+  yours of the last 7 days and others' of the last day, 50 at the most, the newest
+  first; the last line counts the rest («12 more [ended] not listed — …»). `--all`
+  lists every one of them, `--mine` all of yours. A job the list leaves out is still
+  found: `poll` / `show` / `logs` take its id or name.
   `--archived` lists the ARCHIVE (finished one-shots leave the live list a day
   after a success or a week after somebody acknowledged a failure; the record
   keeps its runs / delivery log / acknowledgement)

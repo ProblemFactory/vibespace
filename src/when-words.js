@@ -14,22 +14,23 @@
 // PURE: imports nothing — the caller hands in the TZ env and the system zone (src/server/owner-facts.js on the server, the
 // hub's own answer on the page).
 
-const FMT = new Map();   // zone → its Intl formatter (a formatter costs ~50 µs to build; a TASK.md renders 50 rows)
-function fmtOf(zone) {
-  let f = FMT.get(zone);
-  if (!f) {
-    f = new Intl.DateTimeFormat('en-US', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-    if (FMT.size > 64) FMT.clear();
-    FMT.set(zone, f);
-  }
-  return f;
+// A FORMATTER IS MADE ONCE, A ZONE JUDGED ONCE (row B-9a2a). To build one costs ~50 µs and to use it a few: one time took four to
+// six of them, 0.2 ms, and a list of thousands of jobs held the hub's loop for most of a second. Both maps are bounded and hold nothing that cannot be made again.
+const FMT = new Map(), ZONES = new Map(), KEPT = 64;   // `<kind> <zone>` → its Intl formatter · a zone as written → its canonical name, or null
+function once(map, key, make) {
+  let v = map.get(key);
+  if (v === undefined) { v = make(); if (map.size >= KEPT) map.clear(); map.set(key, v); }   // (a make that throws keeps nothing)
+  return v;
 }
+const fmtOf = (zone) => once(FMT, `wall ${zone}`, () => new Intl.DateTimeFormat('en-US', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }));
+/** …of the zone's NAME, by kind (Intl's timeZoneName). No zone = the runtime's own, which may move: made anew */
+const nameFmtOf = (zone, kind) => { const make = () => new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: kind }); return zone ? once(FMT, `${kind} ${zone}`, make) : make(); };
 
 /** An IANA zone this runtime knows, in its canonical spelling — or null. A TZ env value may carry the POSIX `:` prefix. */
 function validZone(z) {
   const s = typeof z === 'string' ? z.trim().replace(/^:/, '') : '';
   if (!s || s.length > 64 || !/^[A-Za-z][A-Za-z0-9_+\-/]*$/.test(s)) return null;
-  try { return new Intl.DateTimeFormat('en-US', { timeZone: s }).resolvedOptions().timeZone || null; } catch { return null; }
+  return once(ZONES, s, () => { try { return new Intl.DateTimeFormat('en-US', { timeZone: s }).resolvedOptions().timeZone || null; } catch { return null; } });
 }
 
 /** THE instance's zone → `{ zone, from }`, from ∈ 'setting' | 'env' | 'system' | 'fallback'; `refused` names a setting this
@@ -51,7 +52,7 @@ const ABBR = /^[A-Z]{2,5}$/;
  *  UTC), else the specific one (UTC, PDT, GMT in a London winter), else the offset (GMT+8, GMT+5:30). */
 function shortName(zone, ms = Date.now()) {
   const pick = (kind) => {
-    try { return (new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: kind }).formatToParts(new Date(ms)).find((p) => p.type === 'timeZoneName') || {}).value || ''; } catch { return ''; }
+    try { return (nameFmtOf(zone, kind).formatToParts(new Date(ms)).find((p) => p.type === 'timeZoneName') || {}).value || ''; } catch { return ''; }
   };
   const g = pick('shortGeneric');
   if (ABBR.test(g) && g !== 'GMT') return g;

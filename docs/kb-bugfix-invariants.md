@@ -1254,6 +1254,28 @@
 - (2026-12-25) WHAT WAS TICKED AT NEW SESSION WENT TO WHATEVER CONVERSATION ITS WINDOW SHOWED FIRST (row B-604a, by reading). 不变量 = a grant is given by the hub, once, to the conversation that start is known to have begun; else it is offered, with why ⇒ «WHAT WAS TICKED AT NEW SESSION»
 - (2026-12-26) A SEARCH IN A CODEX CONVERSATION THAT RUNS FOUND EACH MESSAGE TWICE (row B-dec5, by reading), and the newest hit «could not be shown»: the file and the list name it differently. 不变量 = two readers of one thing by its name say what each names it by ⇒ «FOUND TWICE»
 - (2026-12-25) EACH MESSAGE OF A CODEX AGENT STOOD TWICE after a hub start (主开发 r17797, the owner's word): the file's copy and the stream's were compared by all that was left of them; the program had gained three fields. 不变量 = two copies are joined by the fields a reader needs, NAMED ⇒ «STOOD TWICE»
+- (2026-12-25) LISTING THE JOBS HELD THE LOOP (row B-9a2a): each time in words made its formatters anew, and the list told every ended job in one turn. 不变量 = a formatter is made once a zone; a list has a bound, says what it leaves out, and is built in slices ⇒ «LISTING THE JOBS HELD THE LOOP»
+
+## LISTING THE JOBS HELD THE LOOP (row B-9a2a, 主开发 r17883, lane hub-loop-stalls, 2026-12-25)
+
+**What happened.** One plain `vibespace-job list` held the hub's loop, long enough to be felt on an instance that keeps thousands of ended jobs: every page, terminal and agent stood still for it. Agents ask it often.
+
+**Why: two things, each harmless alone.** (1) A TIME IN WORDS made its formatters anew. `whenOf` (src/when-words.js) kept the one that reads the clock; the one that judges the zone and those that name it (up to three: the generic name, the specific one, the offset) were built at every call, and src/server/owner-facts.js asked the system's zone with another. An `Intl.DateTimeFormat` costs some 50 µs to build and a few to use: four to six of them a time. (2) THE LIST told every job the store keeps, the ended ones of months too, each through the belt and with its times in words, in one turn.
+
+**The cure.**
+- **A formatter is made once, a zone judged once**: `once(map, key, make)` over two maps of 64 at the most, by kind and zone, and by the zone as written (also the verdict «no such zone»). A make that throws keeps nothing. A name asked with no zone is the runtime's own, which may move, and is made anew. The system's zone is asked once; where this process's TZ changed it is asked again, as the runtime follows it. The page bundles the same file.
+- **The plain list has a bound** (`jobModel.plainList`): what runs, is scheduled or is down, all of it; of the ended ones the caller's own of 7 days and others' of one, 50 at the most, the newest first. What is DOWN is never «ended»: a service that failed or was stopped, a repeating schedule that stands still. `hasEnded` = a task at its end, or a one-time schedule behind its time.
+- **The rest is one row that counts** (`restRow`), in a job's own shape: a command on another machine may be months older than the hub, and prints it by the template it has. It says how to see them all (`--all`, which older commands sent already) and how many are the caller's (`--mine`).
+- **A long list is built in slices** (`listAnswer`, src/agent-routes.js): 8 ms of work or 16 rows, then a turn of the loop; the text of each slice is made in its own turn too, and sent piece by piece. Where one slice does it, the answer goes out in the caller's own turn, as ever. Each row is judged again when its turn comes (a job removed, or closed to this caller meanwhile, is not told); a caller that left has nothing more built for it; a row that throws refuses the list by name, for nothing is sent before all of it is built.
+
+**The rules.**
+- What a function BUILDS at each call is counted before it is called for every row of a store.
+- A list for reading has a bound and says what it leaves out, and how to see it; what is wrong now is never behind the bound.
+- An answer for an older command is laid in the shape that command prints.
+
+Not in this unit: the page's own panel asks `/api/jobs`, which tells every job in one turn still, now with the cheaper times.
+
+GATE: scripts/test-jobs-list-bound.mjs: the old functions kept beside the new over both sides of each change of the clock in many zones; the bound; the real route over a made-up store of 3000 jobs, its longest stretch before (a copy with the old times and one turn) and now, printed beside the 50 ms mark and held against each other alone; the real command. · scripts/test-mode-doors.mjs ① (the list in pieces at any speed: a stand-in response that took only `json` was answered 500 on a busy machine alone)
 
 ## EACH MESSAGE OF A CODEX AGENT STOOD TWICE (主开发 r17797, the owner's word, lane card-door-in-chat, 2026-12-25)
 

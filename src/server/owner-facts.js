@@ -15,7 +15,13 @@ function configure({ setting, userState } = {}) {
   src = { setting: typeof setting === 'function' ? setting : () => undefined, userState: typeof userState === 'function' ? userState : () => null };
 }
 const read = (fn, ...a) => { try { return fn(...a); } catch { return undefined; } };
-function systemZone() { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch { return null; } }
+let system = null;   // { tz, zone }
+/** the system's zone, asked ONCE and not at every time (row B-9a2a) — anew only where this process's TZ changed, which the runtime follows */
+function systemZone() {
+  const tz = process.env.TZ;
+  if (!system || system.tz !== tz) { let zone = null; try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch { } system = { tz, zone }; }
+  return system.zone;
+}
 
 /** THE instance's zone → { zone, from, refused? } (when-words zoneOf). */
 function zone() { return WW.zoneOf(read(src.setting, 'instance.timezone'), { env: process.env.TZ, system: systemZone() }); }

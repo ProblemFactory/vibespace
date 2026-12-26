@@ -221,7 +221,7 @@ const HELPERS = Object.freeze([
   ['src/store-pace.js', 'the store writer’s PURE pace: when a dirty store is written, from the numbers its caller hands in'],
   ['src/argv-words.js', 'PURE, imports nothing: one command line ↔ its words'],
   ['src/shell-words.js', 'PURE: the shell’s words read off a command line; its module tables are constants'],
-  ['src/when-words.js', 'PURE formatter of an instant in a zone; its one module map memoizes Intl formatters by zone (rebuilt from nothing, no fact)'],
+  ['src/when-words.js', 'PURE formatter of an instant in a zone; its two module maps keep Intl formatters by kind and zone, and a zone\'s canonical name (rebuilt from nothing, no fact)'],
   ['src/hidden-chars.js', 'PURE: is this character hidden — a constant set'],
   ['src/file-disposition.js', 'PURE: the one spelling of a Content-Disposition that names a file'],
   ['src/file-type-table.js', 'PURE data: extension → category, icon, viewer'],

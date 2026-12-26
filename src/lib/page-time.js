@@ -90,7 +90,7 @@ const repeated = (ms) => memo('rep', ms, () => { const w = wall(ms); return w ==
  *  lives twice (the closure round: the two US-DST 01:30 instants printed the same). */
 const offsetOf = (ms) => { try { return (fmt(OFFSET).formatToParts(new Date(ms)).find((x) => x.type === 'timeZoneName') || {}).value || ''; } catch { return ''; } };
 // the repeated hour is told apart by its OFFSET («GMT-7» / «GMT-8» — a zone's short name is the same for both halves)
-// a zone's name changes only with its offset (when-words' shortName builds three formatters a call, 270 µs): asked once per zone + offset
+// a zone's name changes only with its offset (when-words' shortName asks up to three formatters a call): asked once per zone + offset
 const NAMES = new Map();
 const nameOf = (ms) => memo('name', ms, () => { const k = `${PAGE_ZONE}|${offsetOf(ms)}`; let v = NAMES.get(k); if (v === undefined) { v = shortName(PAGE_ZONE, ms); if (NAMES.size >= 256) NAMES.clear(); NAMES.set(k, v); } return v; });
 const zoneTail = (ms) => { const rep = repeated(ms); return zoneOpt().timeZone ? ' ' + nameOf(ms) + (rep ? ` (${offsetOf(ms)})` : '') : rep ? ' ' + offsetOf(ms) : ''; };

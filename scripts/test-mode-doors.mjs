@@ -52,6 +52,8 @@ const doors = () => { const routes = {}, put = (m) => (p, ...h) => { routes[`${m
   /** one call → { status, body }: `token` null = a person's page */
   const call = (key, { token = 'vsst_mode_a', params = {}, query = {}, body = {} } = {}) => new Promise((resolve, reject) => {
     let status = 200; const res = { writableFinished: true, headersSent: false, on() { return res; }, setHeader() { return res; }, status(c) { status = c; return res; }, json(o) { if (!res.headersSent) { res.headersSent = true; resolve({ status, code: (o && o.code) || null, body: o }); } return res; } };
+    // an answer in pieces is taken too: a list of jobs that one slice of work does not build is sent so (on a busy machine a short one as well)
+    const parts = []; res.write = (s) => { res.headersSent = true; parts.push(s); return true; }; res.end = (s = '') => { const body = JSON.parse(parts.join('') + s); resolve({ status, code: body.code || null, body, pieces: parts.length }); return res; };
     Promise.resolve().then(() => routes[key]({ headers: token ? { authorization: 'Bearer ' + token } : {}, params, query, body, readableEnded: true, resume() { } }, res)).catch(reject);
   });
   return { app, call, routes }; };
@@ -132,6 +134,8 @@ const J = await jobsWorld(), ALL5 = 'run,start,restart,stop,rm';
   ok(note.status === 200 && note.reached === 'create cron' && noteActs.join() === 'stop jb-note,start jb-note,restart jb-note,rm jb-note', 'a reminder runs no command: it is made, and its own verbs go on', { note: note.body && note.body.error, noteActs });
   const list = await J.read(as, 'GET /api/agent/jobs'), poll = await J.read(as, 'GET /api/agent/jobs/:ref', { params: { ref: 'jb-mine' } }), logs = await J.read(as, 'GET /api/agent/jobs/:ref', { params: { ref: 'jb-mine' }, query: { tail: '5' } });
   ok(list.status === 200 && list.body.jobs.some((j) => j.id === 'jb-mine') && poll.status === 200 && logs.status === 200, 'list, poll and logs answer', [list.status, poll.status, logs.status]);
+  const S = await jobsWorld({ AR: copy(ROUTES, 'const LIST_SLICE_MS = 8,', 'const LIST_SLICE_MS = 0,', 'always-in-slices') }), whole = await S.read(as, 'GET /api/agent/jobs', { query: { all: '1' } });
+  ok(whole.status === 200 && whole.pieces > 2 && whole.body.jobs.length === S.jm.jobs.size && S.jm.jobs.size > 16, 'the list answers in pieces too, every job in it (a copy of the routes that stops at each slice, whatever the machine\'s speed)', [whole.status, whole.pieces, whole.body.jobs && whole.body.jobs.length, S.jm.jobs.size]);
   const ended = [await J.act(as, 'stop', 'jb-ended'), await J.act(as, 'rm', 'jb-ended')], again = await J.act(as, 'start', 'jb-ended');
   ok(ended.every((r) => r.status === 200 && r.reached !== '') && no(again), 'a job that has ended can be cleared away; started again it cannot', { ended: ended.map((r) => r.code), again: again.code });
   const OVER = ['jb-ended', 'jb-down', 'jb-parked', 'jb-off', 'jb-refused', 'jb-never', 'jb-fired', 'jb-fired-run'], LIVES = ['jb-doubt', 'jb-stands', 'jb-unread', 'jb-kept', 'jb-back', 'jb-maybe', 'jb-open', 'jb-owed', 'jb-once', 'jb-once-run', 'jb-disk', 'jb-disk-run', 'jb-press', 'jb-sched', 'jb-svc', 'jb-mine'], went2 = async () => { const out = []; for (const id of [...OVER, ...LIVES]) for (const v of ['stop', 'rm']) if (!no(await J.act(as, v, id))) out.push(`${v} ${id}`); return out; };

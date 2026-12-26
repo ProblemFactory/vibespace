@@ -223,7 +223,9 @@ create:  vibespace-job run "CMD" --name NAME [--context "brief (echoed at poll, 
               off, the text is usually your own reminder; that copy and a subscriber's pass the secret mask; --urgency is the
               tray's own set, read only with --notify-user)
 docs:    vibespace-job docs   — the FULL manual (notify/subscribe/announce/panels/patterns), read anytime
-read:    vibespace-job list [--mine|--subscribed|--archived] · vibespace-job poll <id|name> [--wait 100] [--tail 40]
+read:    vibespace-job list [--mine|--subscribed|--archived|--all] · vibespace-job poll <id|name> [--wait 100] [--tail 40]
+           (list = every job that runs, is scheduled or is down; of the ended ones yours of the last 7 days and others' of
+            the last day, 50 at the most, the newest first; its last line counts the rest — --all shows every one)
            (finished one-shots are ARCHIVED after a day — done — or a week after somebody acknowledged a failure;
             poll/show/logs of an archived id still answer, marked archived; list --archived shows them)
          vibespace-job show <id>  (FULL params: cmd/schedule/access/notify/subscribers/your subscription)

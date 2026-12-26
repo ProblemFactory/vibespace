@@ -3353,6 +3353,27 @@ const archiveFirstA = (jm, go, res) => { const run = () => { try { go(); } catch
 // holds: its answer never hangs on it (its recipe stays true, and it is told it at once)
 const archiveNotKnownA = (a) => typeof a.jm.archiveHeld === 'function' && a.jm.archiveHeld() && !(a.selfJob && !jobModel.mayReadOf(a.selfJob));
 const archiveHeldA = (res, jm) => res.status(503).json({ error: jm.unreadWords(undefined, 'archive'), code: 'records-unread' });
+// row B-9a2a: A LIST OF JOBS IS BUILT IN SLICES, a turn of the loop between them: every row's words go through the belt and its times into the owner's zone, and a hub keeps thousands of ended jobs. A slice is
+// LIST_SLICE_MS of work, LIST_SLICE_MIN rows at the least; where one does it, the answer goes out as ever, in its caller's turn. `rowOf` answers null for a job that is no longer to be told. Never rejects: a throw is answered 500
+const LIST_SLICE_MS = 8, LIST_SLICE_MIN = 16;
+async function listAnswer(res, head, items, rowOf, { last = [], what = 'the jobs' } = {}) {
+  try {
+    let i = 0, left = false;
+    const slice = () => { const rows = [], t0 = performance.now(); for (let n = 0; i < items.length && (n < LIST_SLICE_MIN || performance.now() - t0 < LIST_SLICE_MS); n++) { const r = rowOf(items[i++]); if (r) rows.push(r); } return rows; };
+    const first = slice();
+    if (i >= items.length) return void res.json({ ...head, jobs: [...first, ...last] });
+    const turn = () => new Promise((r) => setImmediate(r)), textOf = (rows) => JSON.stringify(rows).slice(1, -1), parts = [textOf(first)];
+    res.on('close', () => { left = true; });   // its caller went: nothing more is built for it
+    while (i < items.length) { await turn(); if (left) return; parts.push(textOf(slice())); }
+    parts.push(textOf(last));
+    // whole now, so a throw above could still be answered by name; sent piece by piece too, for some megabytes are a stretch of their own to encode
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.write(JSON.stringify({ ...head, jobs: [] }).slice(0, -2));
+    let begun = false;
+    for (const p of parts) if (p) { await turn(); if (left) return; res.write(begun ? `,${p}` : p); begun = true; }
+    res.end(']}');
+  } catch (e) { if (!res.headersSent) res.status(500).json({ error: `${what} could not be read: ${(e && e.message) || e}` }); else res.destroy?.(); }
+}
 app.get('/api/agent/jobs', (req, res) => {
   const a = jobAuth(req, res); if (!a) return;
   // ?archived=1 → the caller's VISIBLE archived one-shots (triage §13 rule 5;
@@ -3361,7 +3382,7 @@ app.get('/api/agent/jobs', (req, res) => {
     const all = a.jm.archivedList();   // 主开发 r16110: the list first, then the hold (it may be what asks the first read)
     if (archiveNotKnownA(a)) return archiveHeldA(res, a.jm);
     const arch = a.selfJob ? jobModel.jobsReadableBy(all, a.selfJob).slice(1) : jobModel.visibleJobs(all, a.caller);   // B-3992: a job token's archived = what its grant reads
-    return res.json({ success: true, archived: true, jobs: arch.map((r) => { const mine = a.selfJob ? false : jobModel.isOwner(r, a.caller); return jobWhen({ ...tokenView(a, r, jobModel.agentJobView(a.jm.snapshotArchived(r, { author: mine }), { mine })), ...grantMark(a, r, mine), mySubscription: null }); }) });   // verify r5 F1 (lane peer-census): another lineage's record through the belt
+    return listAnswer(res, { success: true, archived: true }, arch, (r) => { const mine = a.selfJob ? false : jobModel.isOwner(r, a.caller); return jobWhen({ ...tokenView(a, r, jobModel.agentJobView(a.jm.snapshotArchived(r, { author: mine }), { mine })), ...grantMark(a, r, mine), mySubscription: null }); }, { what: 'the archived jobs' });   // verify r5 F1 (lane peer-census): another lineage's record through the belt
   }, res);
   // B-3992: a job token lists ITSELF and the jobs its grant reads (jobModel.jobsReadableBy — the job's own verdict); none: itself, as before
   let list = a.selfJob ? jobModel.jobsReadableBy([...a.jm.jobs.values()], a.selfJob) : jobModel.visibleJobs([...a.jm.jobs.values()], a.caller);
@@ -3370,17 +3391,17 @@ app.get('/api/agent/jobs', (req, res) => {
   if (!a.selfJob && req.query.subscribed) list = list.filter((j) => (j.subscribers || []).some((s) => s.conversationId === a.caller.conversationId));
   if (a.selfJob && req.query.mine) list = [a.selfJob];   // round item 9: inside a job, «mine» is the job itself — never its grant's rows
   if (a.selfJob && req.query.subscribed) list = [];      // …and a job subscribes to nothing
-  res.json({
-    success: true,
-    jobs: list.map((j) => {
-      const mine = a.selfJob ? j === a.selfJob : jobModel.isOwner(j, a.caller);
-      return jobWhen({
-        ...tokenView(a, j, jobModel.agentJobView(a.jm.snapshot(j, { author: mine }), { mine })),   // lane job-notify-user r3: `author` — a notify cron's --text whole for the lineage that wrote it · verify r5 F1 (lane peer-census): a job of ANOTHER lineage (view opened / subscribed) is another session's words — through the belt; the owner lineage reads its own raw
-        ...grantMark(a, j, mine),
-        mySubscription: a.selfJob ? null : (j.subscribers || []).find((s) => s.conversationId === a.caller.conversationId) || null,
-      });
-    }),
-  });
+  // row B-9a2a: THE PLAIN LIST HAS A BOUND — what goes on, all of it; of the ended ones the newest; the rest a count (jobModel.plainList). ?all=1: every one. --mine and --subscribed are whole, as before. Inside a job each row is of its own conversation
+  let rest = null; if (!req.query.mine && !req.query.subscribed) ({ jobs: list, rest } = jobModel.plainList(list, { all: !!req.query.all, own: (j) => !!a.selfJob || jobModel.isOwner(j, a.caller) }));
+  return listAnswer(res, { success: true }, list, (j) => {
+    if (a.jm.jobs.get(j.id) !== j || !(a.selfJob ? jobModel.jobMayRead(a.selfJob, j) : jobModel.canView(j, a.caller))) return null;   // removed since the first slice, or no longer this caller's to see
+    const mine = a.selfJob ? j === a.selfJob : jobModel.isOwner(j, a.caller);
+    return jobWhen({
+      ...tokenView(a, j, jobModel.agentJobView(a.jm.snapshot(j, { author: mine }), { mine })),   // lane job-notify-user r3: `author` — a notify cron's --text whole for the lineage that wrote it · verify r5 F1 (lane peer-census): a job of ANOTHER lineage (view opened / subscribed) is another session's words — through the belt; the owner lineage reads its own raw
+      ...grantMark(a, j, mine),
+      mySubscription: a.selfJob ? null : (j.subscribers || []).find((s) => s.conversationId === a.caller.conversationId) || null,
+    });
+  }, { last: rest ? [jobModel.restRow(rest, { inJob: !!a.selfJob })] : [] });
 });
 app.get('/api/agent/jobs/:ref', async (req, res) => {
   const a = jobAuth(req, res); if (!a) return;

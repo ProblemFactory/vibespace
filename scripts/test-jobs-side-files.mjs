@@ -447,7 +447,7 @@ console.log('⑦ every caller of the engine\'s lookups and every not-ready gate 
 // reached only past a door that asks it · VIEW: a name or a list only, nothing decided, closed or written · KEPT: «cannot say», the
 // thing kept, never released or closed on a guess · LEFT: refuses or omits, not by name — with its why)
 const S1_ROWS = {
-  'src/agent-routes.js': [9, 'HOLD jobAuth, the token gate, the agent docs gate, pageAuth (tokenHeldAnswer) · PAST a cron parent and the create\'s three lines, after jobAuth · PAST the act door\'s look after its wait (row B-1ec1 slice A, r14247: a job removed during pressReady answered not visible), after jobAuth'],
+  'src/agent-routes.js': [10, 'HOLD jobAuth, the token gate, the agent docs gate, pageAuth (tokenHeldAnswer) · PAST a cron parent and the create\'s three lines, after jobAuth · PAST the act door\'s look after its wait (row B-1ec1 slice A, r14247: a job removed during pressReady answered not visible), after jobAuth · PAST the job list\'s rows (row B-9a2a: a job removed while the list is built is left out), after jobAuth'],
   'src/browser-job-principal.js': [1, 'KEPT jobRunningIn: jobsUnknownCode says jobs_lock_unread, the handle kept'],
   'src/routes/browser.js': [3, 'HOLD jobFactsOf (its gate) · VIEW the children\'s names, a job\'s label in its facts'],
   'src/routes/design.js': [1, 'HOLD tokenHeldAnswer'], 'src/routes/feedback.js': [1, 'HOLD tokenHeldAnswer'],
