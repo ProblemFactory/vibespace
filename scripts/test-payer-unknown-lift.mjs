@@ -147,9 +147,12 @@ for (const E of [engNow, markDeaf]) { // (d2) A REMOVAL ENDS THE WAIT: the pool'
 const shText = read('src/server/stash-handover.js');
 const relay = (g) => g.onGateFree((x) => GUARD.noteGateFree(x.whys, x.at, x.places || null));   // a copy's listeners are its own: what it says is said to the hub's
 const everyLift = () => GUARD.noteGateFree(['payer-unknown']);
+/** `n` asks of the gate have been made, and (`owed`) its first refusal is home and owed to a lift: the FACT is waited for, the clock going on meanwhile, since a road's next step may be armed behind a
+ *  write of the disk. (A fixed run of the clock ended before the first ask on a machine at a load of 67, 12-26: the leg then healed the link, or said a lift, ahead of the refusal it is about) */
+const asks = async (R, n, owed = false) => { const there = () => R.asked.length >= n && (!owed || R.logs.some((l) => /asked again once when that hold lifts/.test(l))); for (let i = 0; i < 1200 && !there(); i++) { await R.run(owed ? 20 : 1); await sleep(5); } return there(); };
 const ROADS = {
-  'the wake of a conversation that runs again': [{ jobs: true }, async (R) => { const waits = await R.stop(); await R.run(6000); R.back(); await R.run(6000); return waits; }],
-  'the hand-over armed for a turn\'s end': [{ live: true }, async (R, sc) => { R.keep('a kept notice'); const armed = R.deliver.armStashHandover(R.cid, 'inline-cap'); await R.deliver.noteTurnEnd(sc.s); await R.run(1); return armed; }],
+  'the wake of a conversation that runs again': [{ jobs: true }, async (R) => { const waits = await R.stop(); await R.run(6000); R.back(); await R.run(6000); return (await asks(R, 1, true)) && waits; }],
+  'the hand-over armed for a turn\'s end': [{ live: true }, async (R, sc) => { R.keep('a kept notice'); const armed = R.deliver.armStashHandover(R.cid, 'inline-cap'); await R.deliver.noteTurnEnd(sc.s); await R.run(1); return (await asks(R, 1, true)) && armed; }],
 };
 const unheard = M.load('src/server/stash-handover.js', anchored(shText, 'const lifts = (q) => !!q.held && whys.includes(q.held) && SA.liftCovers(at, q.places);', 'const lifts = () => false;', 'a hand-over that hears no lift'), 'unheard');
 const notOnItsWay = M.load('src/server/stash-handover.js', anchored(shText, '    SG.noteGateWait(why, places);\n', '', 'a lift said while the answer is on its way'), 'not-on-its-way');
@@ -172,12 +175,12 @@ for (const [name, [how, begin]] of Object.entries(ROADS)) {
   }
   { // RED: another pool's lift asks it
     const sc = await scene('own-error'), G = guardOf(sc), R = wakeRig(sc, G, { ...how, Sh: anyPlace }); await begin(R, sc);
-    GUARD.noteGateFree(['payer-unknown'], Date.now(), ['pool-of-another']); await tick(); await R.run(1); await until(() => R.asked.length === 2, 800);
+    GUARD.noteGateFree(['payer-unknown'], Date.now(), ['pool-of-another']); await tick(); await asks(R, 2);
     ok(R.asked.join() === 'payer-unknown,payer-unknown' && R.posts.length === 0, `§4 RED, ${name}: a copy that reads no place asks at another pool's lift`, { asked: R.asked });
   }
   { // its lift is said and the link does not read again after all: owed again, to the next lift
     const sc = await scene('own-error'), G = guardOf(sc), R = wakeRig(sc, G, how); await begin(R, sc);
-    GUARD.noteGateFree(['payer-unknown'], Date.now(), [sc.place]); await tick(); await R.run(1); await until(() => R.asked.length === 2, 800);
+    GUARD.noteGateFree(['payer-unknown'], Date.now(), [sc.place]); await tick(); await asks(R, 2);
     ok(R.asked.join() === 'payer-unknown,payer-unknown' && R.posts.length === 0 && R.kept() === 1 && G.open() === 1, `§4 ${name}: refused again at the lift, it is owed again`, { asked: R.asked, open: G.open() });
     await sc.heal(); await G.look(); await R.goes();
     ok(R.posts.length === 1 && R.kept() === 0, `§4 ${name}: …and goes at the next one`, { posts: R.posts.length, asked: R.asked });
@@ -195,7 +198,7 @@ const HELD_BY = (why) => ({ ok: false, why, detail: 'made up', retryAfter: 0, id
 const payerAlone = M.load('src/server/stash-handover.js', anchored(shText, "if (r && r.code === 'spend_refused' && require('../spend-authorizer.js').isHeldWhy(r.why)) {   // B-574d: the gate could not judge", "if (r && r.code === 'spend_refused' && r.why === 'payer-unknown') {   // B-574d: the gate could not judge", 'one hold kept, the others not'), 'payer-alone');
 for (const Sh of [SH, payerAlone]) { // at the lift ANOTHER hold of the gate refuses it: it is owed to that one's lift now
   const sc = await scene('own-error'), G = guardOf(sc), R = wakeRig(sc, G, { live: true, Sh }); await ARMED(R, sc);
-  R.hook.gate = HELD_BY('ledger-unreadable'); R.hook.once = true; await sc.heal(); await G.look(); await R.run(1); await until(() => R.asked.length >= 2, 800); const asked = R.asked.slice(0, 2).join();   // the guard's next landing says that hold's lift
+  R.hook.gate = HELD_BY('ledger-unreadable'); R.hook.once = true; await sc.heal(); await G.look(); await asks(R, 2); const asked = R.asked.slice(0, 2).join();   // the guard's next landing says that hold's lift
   if (Sh === SH) await R.goes(); else { await sleep(200); await R.run(600e3); }
   if (Sh === SH) ok(asked === 'payer-unknown,ledger-unreadable' && R.asked.length === 3 && R.posts.length === 1 && R.kept() === 0, '§4 refused at the lift by another hold of the gate, it waits for that one\'s lift, and goes then: one post', { asked: R.asked, posts: R.posts.length });
   else ok(asked === 'payer-unknown,ledger-unreadable' && R.posts.length === 0 && R.kept() === 1, '§4 RED: a copy that keeps this one hold alone leaves its notice waiting for good', { asked, posts: R.posts.length });

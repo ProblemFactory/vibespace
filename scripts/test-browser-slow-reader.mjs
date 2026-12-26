@@ -163,8 +163,19 @@ async function rests(H, from, socks, past = 0) {
   const settled = !!await until(async () => { const m = await H.ask('mem'), now = { held: m.n - from.n, read: m.read - from.read, kept: socks.map(left) }; same = last && now.read > past && now.read === last.read && Math.abs(now.held - last.held) < MB / 2 && String(now.kept) === String(last.kept) ? same + 1 : 0; last = now; return same >= 5; }, LONG, 60);
   return { ...last, settled };
 }
-/** ONE CLIENT over the real library. `tag` = its connection's name at the stand-in browser. `seen` = the events' numbers, in their order. */
+/** ONE CLIENT over the real library. `tag` = its connection's name at the stand-in browser. `seen` = the events' numbers, in their order.
+ *  ITS ROAD IS ASKED FOR AGAIN AT A 502, four times in all. The mediator gives a browser eight seconds to open, by the clock (src/server/cdp-mediator.js UPSTREAM_OPEN_MS). In ④ that hub,
+ *  the browser and some thirty scenes that all begin at once are this one process: on a machine at a load of 75 a turn of its loop took so long that the hub gave up a browser that stood
+ *  there (12-26, twice), and the word ended the whole suite with no road named. No scene here judges how a road opens; one that never does is said by its name */
 async function client(url, tag) {
+  for (let asked = 1; ; asked++) {
+    try { return await opens(url, tag); } catch (e) {
+      if (asked >= 4 || !/\b502\b/.test(String(e && e.message))) throw new Error(`the road of «${tag}» did not open, asked for ${asked} time(s): ${(e && e.message) || e}`);
+      console.log(`  · the road of «${tag}» did not open in the hub's time, asked for again: ${e.message}`);
+    }
+  }
+}
+async function opens(url, tag) {
   const w = new WebSocket(url, { perMessageDeflate: false, maxPayload: 1 << 28 }), wait = new Map(), C = { w, seen: [], raw: [], said: [], over: null }; let id = 0;
   w.on('error', () => { }); w.on('close', (code, why) => { C.over = { code, why: String(why) }; for (const f of wait.values()) f(null); });
   w.on('message', (d) => { const t = String(d), n = /"value":\[\{"n":(\d+)\}/.exec(t.slice(0, 120)); if (n) { C.seen.push(Number(n[1])); if (C.keep) C.raw.push(t); return; } const m = JSON.parse(t), f = wait.get(m.id); if (f) { wait.delete(m.id); f(m); } else if (m.method && m.method !== 'Page.lifecycleEvent') C.said.push(m); });
@@ -373,7 +384,7 @@ async function row() {
 
   // ── ④, in this process, beside them ──
   const hand = () => { const looks = new Set(); return { looks, lookEvery: (fn) => { looks.add(fn); return setInterval(() => { }, 1 << 30); } }; };   // the looks of a scene are its own
-  const world = async (Med, o = {}) => { const w = { told: [], lines: [] }; w.med = Med.create({ log: { ...quiet, warn: (l) => w.lines.push(String(l)) }, readsNothingMs: 300, ...o }); w.med.onTold((e) => w.told.push(e)); w.grant = async (key, upstream = B.url, targetIds = ['T1']) => (await w.med.grantFor({ profileId: 'bp-one', browserKey: key, upstream, targetIds, mode: 'scope' })).url; closers.push(() => w.med.shutdown()); return w; };
+  const world = async (Med, o = {}) => { const w = { told: [], lines: [] }; w.med = Med.create({ log: { ...quiet, warn: (l) => { if (!/ upstream refused a /.test(l)) w.lines.push(String(l)); } }, readsNothingMs: 300, ...o });   /* a road asked for again (client) is no line of a reader */ w.med.onTold((e) => w.told.push(e)); w.grant = async (key, upstream = B.url, targetIds = ['T1']) => (await w.med.grantFor({ profileId: 'bp-one', browserKey: key, upstream, targetIds, mode: 'scope' })).url; closers.push(() => w.med.shutdown()); return w; };
   let seq = 0;
   async function ends(Med, { wait = LONG, cutIn = LONG, by = null } = {}) { // ONE client of three rests: two connections of one conversation, and another conversation on the same browser
     const w = await world(Med, by ? { lookEvery: by.lookEvery } : {}), n = ++seq, a = await w.grant('k-a'), one = await client(a, `one-${n}`), two = await client(a, `two-${n}`), other = await client(await w.grant('k-b'), `other-${n}`);
