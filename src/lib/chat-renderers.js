@@ -1949,7 +1949,8 @@ class ChatRenderers {
       if (!thinkTxt.trim()) el.classList.add('chat-empty-thinking');
       html = `<details class="chat-thinking"${msg.status === 'streaming' ? ' open' : ''}><summary><span class="chat-thinking-label">${t('Thinking')}</span></summary><pre>${escHtml(thinkTxt)}</pre></details>`;
     } else if (block.type === 'text') {
-      html = `<div class="chat-text">${this.renderMarkdown(stripAnsi(block.text || ''), { vsLinks: true })}</div>`;   // the conversation's own words: the scheme's links (the option)
+      html = `<div class="chat-text">${this.renderMarkdown(stripAnsi(block.text || ''), { vsLinks: true })}</div>`   // the conversation's own words: the scheme's links (the option)
+        + (msg.backendMeta?.cutOff ? `<div class="chat-cut-off">${escHtml(t('Cut off: the agent stopped before the end of this message'))}</div>` : '');   // row B-1970: Codex marks it so in its own file
     } else {
       return null;
     }
@@ -2610,11 +2611,11 @@ class ChatRenderers {
       el.innerHTML = `<span class="chat-system-text">${UI_ICONS.info || ''} ${escHtml(jumpNoticeWords(msg.content[0].jump, t))}</span>`;
       return { el, sideEffect: null };
     }
-    // B-a134: a sentence the Codex wrapper sent as a code
+    // B-a134: a sentence a wrapper sent as a code (Codex's, the ACP agents', Antigravity's of a pick)
     if (msg.content?.[0]?.says) {
       const el = document.createElement('div');
       el.className = 'chat-msg chat-msg-system chat-system-notification chat-harness-notice';
-      el.innerHTML = `<span class="chat-system-text">${UI_ICONS.info || ''} ${escHtml(wrapperWords(msg.content[0].says, t) || msg.content[0].text || '')}</span>`;
+      el.innerHTML = `<span class="chat-system-text">${UI_ICONS.info || ''} ${escHtml(wrapperWords(msg.content[0].says, t, tc) || msg.content[0].text || '')}</span>`;
       return { el, sideEffect: null };
     }
     // THE BACKSTOP SPOKE (lane claude-steer-inject r5): a window the CLI owed a turn never answered — the held messages go now

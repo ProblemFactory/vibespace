@@ -66,6 +66,7 @@ const RUN = JSON.parse(fs.readFileSync(path.join(repo, 'scripts/fixtures/codex-t
     const md = role(r) && r.payload.internal_chat_message_metadata_passthrough;
     if (role(r) === 'user' && textOf(r).startsWith('<environment_context>')) { r.payload.content.unshift({ type: 'input_text', text: '# AGENTS.md instructions for /srv/stand-in\n\n<INSTRUCTIONS>\n<b id="vs-note-raw">Indent with tabs.</b>\n</INSTRUCTIONS>' }); md.content_item_kinds.unshift('agents_md.instructions'); md.content_item_metadata.unshift({ provenance: { type: 'agents_md' } }); }
     if (role(r) === 'user' && textOf(r).startsWith('VS-U13')) r.payload.content[0].text = NOTE_HEAD;
+    if (role(r) === 'assistant' && textOf(r).startsWith('VS-A12')) r.payload.status = 'incomplete';   // row B-1970: cut off (the value is the service's own word; the run holds none)
     out.push(r);
     if (role(r) === 'assistant' && textOf(r).startsWith('VS-A11')) out.push({ timestamp: r.timestamp, type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: '<turn_aborted>\nThe user interrupted the previous turn on purpose. Any running unified exec processes may still be running in the background. If any tools/commands were aborted, they may have partially executed.\n</turn_aborted>' }], internal_chat_message_metadata_passthrough: { turn_id: md.turn_id, content_item_kinds: ['generic.turn_aborted'], content_item_metadata: [HARNESS] } } });
   }
@@ -257,7 +258,9 @@ try {
   const read9 = async () => { await ev(`(app.viewSession(${JSON.stringify(NOTED)}, '/srv/stand-in', 'Recorded one', { backend: 'codex', backendSessionId: ${JSON.stringify(NOTED)} }), true)`);
     const want9 = [`note: ${t('Context added by Codex')}`, 'you: VS-U11 go on', `note: ${t('Turn stopped')}`, 'you: VS-U12 go on', `you: ${NOTE_HEAD}`];   // (a tag in a person's words stands there as they typed it: row B-59eb)
     return until(async () => { const c = await cards9(); return c && c.join('|') === want9.join('|') ? c : null; }, 20000); };
-  const got9 = await read9();
+  const cut9 = () => ev(`[...${NOTES}._messageList.querySelectorAll('.chat-msg-assistant')].filter((e) => e.getClientRects().length > 0 && e.querySelector('.chat-text')).map((e) => e.querySelector('.chat-text').textContent.trim() + ' / ' + [...e.querySelectorAll('.chat-cut-off')].filter((x) => x.getClientRects().length > 0).map((x) => x.textContent.trim()).join())`);
+  const cutSaid = async () => { const want = ['VS-A11 done / ', `VS-A12 done / ${t('Cut off: the agent stopped before the end of this message')}`, 'VS-A13 done / '], got = await cut9(); ok(JSON.stringify(got) === JSON.stringify(want), 'the answer the program marked as cut off says so under its words, the two others say nothing', { got, want }); };
+  const got9 = await read9(); await cutSaid();
   ok(!!got9, 'the surroundings and the AGENTS.md are one grey line, the stop another; the three messages are the person\'s, the one that opens like a note too', await cards9());
   await shot('notes-en-1280.png');
   const press9 = await press(`(${NOTES} && ${NOTES}._messageList.querySelector('summary.chat-hook-summary'))`, { scroll: 'center' }), inside9 = await until(() => ev(`(() => { const d = ${NOTES}._messageList.querySelector('details:has(> summary.chat-hook-summary)'), p = d && d.open && d.querySelector('pre'); return p && p.getClientRects().length > 0 ? { text: p.textContent, raw: !!document.getElementById('vs-note-raw') } : null; })()`), 8000);
@@ -295,7 +298,7 @@ try {
   const live = await menuOf(FOUR);
   ok(live.p === true && !!live.row && live.row.shown && !live.row.off && live.row.text.trim() === t('Rewind to here'), 'and the row stands in the menu of a message that can be gone back to', live);
   await shot('offer-zh-390.png');
-  const got9zh = await read9(); ok(!!got9zh, '⑨ on the phone: the same two lines, in Chinese', await cards9()); await shot('notes-zh-390.png');
+  const got9zh = await read9(); ok(!!got9zh, '⑨ on the phone: the same two lines, in Chinese', await cards9()); await cutSaid(); await shot('notes-zh-390.png');
   await shut(); await page(390, 844, true, 'zh'); await open(nine, 'One that refuses', REFUSES); const zh9 = await said9();
   ok(t(NOT_TAKEN) !== NOT_TAKEN && JSON.stringify(zh9) === JSON.stringify([t(NOT_TAKEN)]), 'the wrapper\'s sentence is read there in Chinese', zh9);
   await shot('mode-not-taken-zh-390.png');

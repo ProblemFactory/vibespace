@@ -28,7 +28,7 @@ import { idOf, endId } from './lib/ends-by-identity.mjs';
 import { checker } from './lib/check.mjs';
 import { acpWorld } from './lib/acp-waits-world.mjs';
 import { agyWorld } from './lib/agy-waits-world.mjs';
-import { modeFromWords } from '../src/lib/notice-words.js';
+import { modeFromWords, wrapperWords } from '../src/lib/notice-words.js';
 const require = createRequire(import.meta.url), repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
 if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
@@ -199,6 +199,10 @@ try {
     ok(!!zh.note && shut, `${backend}: a second press on the chip, on its words, closes the menu`, { zh, shut });
     const marked = []; for (const p of both) marked.push(await until(async () => { const s = await p.strip(); return s.length === 1 && s[0].says === p.t('runs as sent, in {mode}', { mode: 'plan' }) ? s[0] : null; }, 10000));
     ok(!!before && before[0].says === '' && marked.every((r) => !!r && r.words === SIGN && r.offers === [...row].filter((v) => v !== 'reorder').sort().join('|')), `${backend}: it waits in the strip of both pages, and once a wider mode is picked it says there that it runs as sent, and in which mode`, { before, marked, now: await Promise.all(both.map((p) => p.strip())) });
+    if (backend === 'antigravity') {   // …and the line in the conversation, which the wrapper sends as facts beside its English
+      const said = []; for (const p of both) { const line = wrapperWords({ code: 'agy-pick', what: 'mode', value: wide, running: true, waits: true }, p.t); said.push({ line, there: !!(await until(() => p.ev(`[...document.querySelectorAll('.chat-harness-notice')].some((e) => e.getClientRects().length > 0 && e.textContent.trim() === ${JSON.stringify(line)})`), 10000)) }); }
+      ok(said.every((x) => x.there) && said[0].line !== said[1].line, 'what the pick does is said on each page in that page\'s language', said);
+    }
     await desk.shot(`strip-${backend}`); await phone.shot(`strip-${backend}`); await desk.send(LIST); await desk.shows([SIGN, LIST]);
     for (const n of [2, 3]) { fs.writeFileSync(path.join(cwd + '-cap', 'end'), 'x'); await until(() => ranAt().length >= n, 20000); }
     ok(ranAt().length === 3 && ranAt().every((l, i) => l.endsWith(want[i])), `${backend}: each runs in the mode it was sent in: ${ranAt().map((l) => l.slice(-60)).join(' · ')}`, { want, ran: ranAt(), started: fs.existsSync(path.join(cwd + '-cap', 'started')) ? fs.readFileSync(path.join(cwd + '-cap', 'started'), 'utf8') : null });

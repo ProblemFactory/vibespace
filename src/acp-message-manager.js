@@ -251,8 +251,11 @@ function poolMarkOfNotice(rec) {
   const p = rec && rec.noticeKind === 'pool-mark-unsaved' && rec.poolMark && typeof rec.poolMark === 'object' ? rec.poolMark : null;
   return p ? { why: String(p.why || '').slice(0, 80) } : null;
 }
+/** a model, an effort or a mode picked in a chat of Antigravity, whose process starts anew for it (data/bin/agy-wrapper.js applySetting). Bounded: the page words it, and shows the text where it does not know the code */
+const PICKED = new Set(['model', 'effort', 'mode']);
+const saysOfPick = (p) => (p && PICKED.has(p.what) ? { code: 'agy-pick', what: p.what, value: String(p.value || '').slice(0, 120), running: p.running === true, waits: p.waits === true, ...(p.left ? { left: String(p.left).slice(0, 200) } : {}) } : null);
 /** three sentences of the ACP wrapper's (row B-b79a), as the code the page words them by (src/lib/notice-words.js wrapperWords) */
-const saysOfNotice = (rec) => (rec.noticeKind === 'runs-as-sent' ? { code: rec.mayAllowMore === true ? 'runs-as-sent-unplaced' : 'runs-as-sent' } : rec.noticeKind === 'not-sent' && typeof rec.modeNotHad === 'string' ? { code: 'mode-not-had', mode: rec.modeNotHad.slice(0, 80) } : null);
+const saysOfNotice = (rec) => (rec.noticeKind === 'runs-as-sent' ? { code: rec.mayAllowMore === true ? 'runs-as-sent-unplaced' : 'runs-as-sent' } : rec.noticeKind === 'not-sent' && typeof rec.modeNotHad === 'string' ? { code: 'mode-not-had', mode: rec.modeNotHad.slice(0, 80) } : rec.noticeKind === 'command_applied' ? saysOfPick(rec.pick) : null);
 /** B-60a0 U2 (主开发 r12997 / r13004): THE RECEIVER's NOTICE of a peer's message that jumped the queue (noticeKind 'jump') carries its facts —
  *  the level, the sender's name (another party's text, bounded), whether nothing was open (gap at once), whether no process list was
  *  given — so the page words it in its own language (src/lib/notice-words.js jumpNoticeWords). */

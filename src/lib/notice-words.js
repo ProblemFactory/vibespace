@@ -6,7 +6,9 @@
 //     reply (its words say more); the pool's notice of it is for every OTHER page. The page knows its own press by the press's OWN MARK:
 //     the id it sends with the press, which the hub makes the notice's key — marked BEFORE the press is sent (a notice can arrive before
 //     the reply), read once (taken), never a timer. At most 64 marks are kept (a press whose notice never comes leaves its mark behind).
-// PURE apart from the one Set of marks; imports nothing.
+// PURE apart from the one Set of marks; imports two tables of words (a mode's, an effort's), pure as well.
+import { permissionModeWords } from './permission-mode-labels.js';
+import { effortFace } from './strip-faces.js';
 const OWN = new Set();
 const OWN_MAX = 64;
 
@@ -154,10 +156,25 @@ export function modeFromWords(from, t) {
   if (from === 'narrower-now') return t('A narrower mode goes to the agent at once; the turn that runs may still keep the one it began with. Any other mode holds from your next message on. A message that already waits runs in the one it was sent in.');
   return '';
 }
-/** A SENTENCE OF THE CODEX WRAPPER's (three of the ACP wrapper's, src/acp-message-manager.js `saysOfNotice`), sent as a code (row B-a134), in the reader's language:
- *  `says` = the facts src/codex-message-manager.js `wrapperSays` kept; its English is the record's own text. null = a code this page does not know (the caller shows the text). PURE */
-export function wrapperWords(says, t) {
+/** WHAT WAS PICKED IN A CHAT OF ANTIGRAVITY (data/bin/agy-wrapper.js applySetting): the value in its menu's words, from when on it holds, and what the running turn and a message that waits run under. When the process starts anew is not said: for a pick behind messages that wait it is after them, for a narrower mode before, and one picked back needs none */
+function agyPickWords(s, t, tc) {
+  const v = String(s.value || ''), mode = s.what === 'mode', model = s.what === 'model';
+  if (!mode && !model && s.what !== 'effort') return null;
+  return joinSentences([
+    t('{what}: {value}.', { what: mode ? t('Mode') : model ? t('Model') : t('Effort'), value: mode ? permissionModeWords('antigravity', v, t) || v : !v ? t('Default') : model || !tc ? v : effortFace(v, tc) }),
+    t('It holds from your next message on.'),
+    s.running ? t('The turn that runs keeps what it began with.') : '',
+    !s.waits ? '' : mode ? t('A message that already waits runs in the mode it was sent in, or a narrower one.')
+      : model ? t('A message that already waits runs with the model it was sent with.') : t('A message that already waits runs with the effort it was sent with.'),
+    mode && s.left ? t('What names another mode in the default extra args is left out ({args}).', { args: String(s.left) }) : '',
+    t('Antigravity restarts for it if it has to, and this conversation goes on.'),
+  ]);
+}
+/** A SENTENCE OF THE CODEX WRAPPER's (three of the ACP wrapper's and Antigravity's of a pick, src/acp-message-manager.js `saysOfNotice`), sent as a code (row B-a134), in the reader's language:
+ *  `says` = the facts src/codex-message-manager.js `wrapperSays` kept; its English is the record's own text (a pick's is the page's own: agyPickWords). null = a code this page does not know (the caller shows the text). `tc` (i18n.js): an effort in its menu's word. PURE */
+export function wrapperWords(says, t, tc = null) {
   const s = says || {};
+  if (s.code === 'agy-pick') return agyPickWords(s, t, tc);
   if (s.code === 'queued-alone') return t('Queued — runs when its turn comes');   // these two: the hub's own, of a message that waits and has no bubble to say so
   if (s.code === 'queued-behind') return t('Queued — runs after the current turn');
   if (s.code === 'runs-as-sent') return t('This message runs in the permission mode it was sent in, which is wider than the one picked since. Stop ends it.');

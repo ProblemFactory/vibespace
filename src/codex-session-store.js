@@ -115,7 +115,7 @@ const sidecarBirthOf = (f) => (f ? (birthOfSidecar(f) || { noBirth: true }) : nu
 // PURE — WHICH THREAD IS THE CONVERSATION'S: ownThreadOf (B-7e2d r14696: MOVED to src/discovery-facts.js — the hub's witness here and
 // the device's op codex-own-thread judge with that ONE function)
 const { ownThreadOf } = require('./discovery-facts');
-const { turnOfItem, opensTurn, saidOf, TOLD_TWICE } = require('./codex-turns.js');   // PURE (B-437e unit 3a): the turn a record names; what the agent said in it (r17797)
+const { turnOfItem, opensTurn, saidOf, cutOff, saidTooEarly, TOLD_TWICE } = require('./codex-turns.js');   // PURE (B-437e unit 3a): the turn a record names; what the agent said in it (r17797)
 /** A live LOCAL codex conversation the hub started that has no id yet and whose wrapper is known — the ones a witness serves. */
 const waitsForWitness = (s) => !!s && !s.host && s.mode !== 'chat' && !s.backendSessionId && !s.claudeSessionId && !!s._ownWrapper;   // _ownWrapper: set by the codex capture alone
 /** The threads held open by the OWN process of a live hub conversation not yet adopted: threadId → { id, session } — no listing row
@@ -945,7 +945,7 @@ function agentsCopies() {
   /** the kept record becomes the two copies' one (`record` is sortRecords' own shallow copy, its payload is not: a new one) */
   const fold = (e, p, s) => {
     const mine = e.ours ? e.record.payload : p, its = e.ours ? p : e.record.payload;
-    if (others(e, s)) e.record.payload = { ...mine, ...(mine.phase || its.phase ? { phase: mine.phase || its.phase } : {}), ...(its.id ? { id: its.id } : {}),
+    if (others(e, s)) e.record.payload = { ...mine, ...(mine.phase || its.phase ? { phase: mine.phase || its.phase } : {}), ...(its.id ? { id: its.id } : {}), ...(cutOff(its) ? { webui_cut_off: true } : {}),
       ...(its.internal_chat_message_metadata_passthrough ? { internal_chat_message_metadata_passthrough: its.internal_chat_message_metadata_passthrough } : {}) };
     e.ours = e.ours || s.ours; e.theirs = e.theirs || s.theirs; e.live = e.live || live(p); e.seal = e.seal || p.encrypted_content; e.turn = e.turn || turnOfItem(p); e.phase = e.phase || p.phase || '';
     e.ids = [...new Set([...e.ids, ...idsOf(p)])]; e.own = [...new Set([...e.own, ...ownOf(p)])];
@@ -969,6 +969,7 @@ function agentsCopies() {
         return stop ? { before: stop.record } : false;   // two pieces alike are two
       }
       if (record.type === 'event_msg' && TOLD_TWICE.has(p.type)) {
+        if (saidTooEarly(p)) return true;
         const id = named(p), turn = p.turn_id || '', ours = !!(id || p.source), stop = p.type === 'turn_aborted', near = (x) => Math.abs(x.ts - ts) <= NEAR_MS;
         const all = at(notices, p.type), here = at(notices, `${p.type} at ${stop && turn ? turn : pos}`), lacks = (x) => x.ours !== ours && !x.paired;
         const e = stop ? find(here, (x) => x.turn === turn)

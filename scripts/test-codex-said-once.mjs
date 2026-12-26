@@ -250,6 +250,25 @@ console.log('— ⑤ a hub that starts, a list read anew');
   ok(idsOf(NOW, [said[0]]) === 'w-once:h:1ni6s5j:145', 'a card read from the file has the id the index of the search has for it', idsOf(NOW, [said[0]]));
 }
 
+console.log('— a message cut off, and a compaction said too early (rows B-1970, B-18d9)');
+{
+  // the program marks it in its own file alone (`status`; the value is the service's own word: no kept run holds one). The stream's copy stands for both, so the mark goes with it, and the card's id stays the stream's
+  const whole = program(5, 'msg_a', 'one'), short = { ...whole, payload: { ...whole.payload, status: 'incomplete' } }, stream = wrapper(5.02, 'msg_a', 'one'), bits = [event(4.9, { type: 'agent_message_delta', item_id: 'msg_a', delta: 'on' })];
+  const marks = (road, file, ours) => drawn(road, road.S.mergeCodexRecords([context(0), ...file], ours)).map((m) => `${textOf(m)}${m.backendMeta?.cutOff ? ', cut off' : ''}`).join(' | ');
+  const all = (road) => [marks(road, [short], []), marks(road, [short], [stream]), marks(road, [short], [{ ...stream, timestamp: at(4.98) }]), marks(road, [short], bits)], Lost = store('...(cutOff(its) ? { webui_cut_off: true } : {}),', '', 'cut-off-lost');
+  ok(all(NOW).every((x) => x === 'one, cut off') && marks(NOW, [whole], [stream]) === 'one' && marks(NOW, [], [stream]) === 'one', 'a message the program marks as cut off is one card that says so, from the file alone, beside the stream\'s copy, whichever comes first, and where the stream had begun to draw it', [all(NOW), marks(NOW, [whole], [stream])]);
+  ok(marks(Lost, [short], [stream]) === 'one', 'RED (the mark not taken over): with the stream beside it nothing is said', marks(Lost, [short], [stream]));
+  const Keyed = { ...NOW, MM: MUT.load(MANAGER, anchored(read(MANAGER), 'webui_no_commit, webuiNoCommit, webui_cut_off, thread_id,', 'webui_no_commit, webuiNoCommit, thread_id,', 'mark-in-the-id'), 'mark-in-the-id').CodexMessageManager }, idOf = (road) => idsOf(road, NOW.S.mergeCodexRecords([], [stream, short]));
+  ok(idOf(NOW) === idsOf(NOW, [stream]) && idOf(Keyed) !== idsOf(NOW, [stream]), '…under the id the stream\'s copy alone gives, which an open page has it under (RED: the mark in it, another one)', [idOf(NOW), idOf(Keyed)]);
+
+  // a wrapper started before the cure said «compacted» as the program took the command, a minute early; its item says it when it is so
+  const early = event(5, { type: 'context_compacted', source: 'rpc' }), file = event(90, { type: 'context_compacted' }), done = event(90.02, { type: 'context_compacted', item_id: 'cmp_1', source: 'item' });
+  const roads = (road) => [merged(road, [file], [early, done]), merged(road, [], [early, done]), merged(road, [file], [early])];
+  const Kept = both("event.type === 'context_compacted' && event.source === 'rpc'", 'false', 'early-kept'), Paired = store('        if (saidTooEarly(p)) return true;\n', '', 'early-paired');
+  ok(roads(NOW).every((x) => x === 'Context compacted') && roads(Kept).slice(0, 2).every((x) => x === 'Context compacted | Context compacted'), 'what such a wrapper wrote is one compaction on the page: with both files, with its stream alone, and where the stream\'s end is not there (RED: the early line kept, two)', [roads(NOW), roads(Kept)]);
+  ok(roads(Paired)[2] === '', 'RED (the early line taken for a copy of the file\'s): there the compaction would be said nowhere', roads(Paired));
+}
+
 console.log('— ⑥ one sentence, all night');
 {
   const N = 600, all = [...Array(N).keys()], each = (f) => all.map(f), U = (i) => `01a07000-0000-7000-8000-${String(i).padStart(12, '0')}`, seconds = (i) => 10 * i + 5;

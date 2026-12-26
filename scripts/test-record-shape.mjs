@@ -268,6 +268,7 @@ function* recordsOf(file, stats = null) {
   } else {
     let j; try { j = JSON.parse(text); } catch { return; }
     if (Array.isArray(j)) { for (const x of j) if (x && typeof x === 'object') yield x; }
+    else if (j && j.files && typeof j.files === 'object' && Object.values(j.files).every(Array.isArray)) { for (const l of Object.values(j.files).flat()) { try { yield JSON.parse(l); } catch { } } }   // a kept run of the real program: its files, a line a record (row B-1970)
     else if (j && typeof j === 'object') yield j;
   }
 }
@@ -318,6 +319,10 @@ console.log('§1 census over the tracked fixtures — every field on every decla
   for (const s of shapes) console.log(`      ${String(c.judged.get(s)).padStart(5)}  ${s}`);
   ok('the census is NON-VACUOUS: ≥ 25 declared shapes judged across both harnesses and all three claude/codex carriers', shapes.length >= 25 && shapes.some((s) => s.startsWith('claude:stream:')) && shapes.some((s) => s.startsWith('claude:transcript:')) && shapes.some((s) => s.startsWith('codex:rollout:')), shapes);
   ok('the three live-seen undeclared fields are exercised by a fixture (init.messaging_socket_path / task_started.owned_by_subagent / task_progress.workflow_progress) and NOT flagged', ['claude:stream:system/init', 'claude:stream:system/task_started', 'claude:stream:system/task_progress'].every((s) => c.judged.has(s)) && !c.drift.some((d) => /messaging_socket_path|owned_by_subagent|workflow_progress/.test(d.fields.join(','))));
+  // row B-1970: the real Codex's own files of 0.177.3 are read above too. Each field it writes there that the table had no name for, left out of a copy, is found
+  { const src = read('src/record-shape.js'), WAS = [["'payload', 'metadata',", "'payload',"], [", 'account_scoped', 'runtime_workspace_roots'", ''], [" 'disabled_plugin_ids',", ''], ["'thread_token_usage', 'model']", "'thread_token_usage']"], [", 'turn_attribution', 'root_turn_id']", ']'], ["'error', 'root_turn_id']", "'error']"], [", 'last_usage_includes_reasoning']", ']']];
+    const old = require(mutantCopies('record-1970', REPO).write('src/record-shape.js', WAS.reduce((s, [from, to]) => editAnchor(s, from, to, 'src/record-shape.js'), src), 'before-1970')), found = census(old, [path.join(REPO, 'scripts/fixtures')]).drift.filter((d) => d.file.includes('codex-taken-back')), names = [...new Set(found.flatMap((d) => d.fields))].sort().join(' ');
+    ok('RED (the table as it was): of the kept run of the real Codex these fields had no name, so each such conversation wore the notice of a program that changed', names === 'account_scoped disabled_plugin_ids info.last_usage_includes_reasoning metadata model root_turn_id runtime_workspace_roots turn_attribution', names); }
   ok('ZERO drift over the tracked fixtures (a fixture carrying a field the module does not declare is either a real field to declare or a wrong fixture)', c.drift.length === 0, c.drift.slice(0, 8));
   ok('the three live-seen fields are declared WITH a note (the ignored map carries the reason — never silently known)', ['messaging_socket_path', 'owned_by_subagent', 'workflow_progress'].every((f) => Object.values(R.CORPUS_KNOWN).some((m) => typeof m[f] === 'string' && m[f].length > 10)));
   // the optional PRINTED local leg — never in the gate, never without the env

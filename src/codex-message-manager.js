@@ -22,7 +22,7 @@ const { rewoundByTurns, applyRewound, rewoundOp } = require('./rewind-ops.js');
 const { drawnSidesOfBase64 } = require('./image-attach-rule.js'); // PURE (row B-f15b): the sides a lifted picture is drawn with
 const { noteKindOfText } = require('./assistant-note.js');
 const { isPersonPrompt } = require('./rewind-cut.js');
-const { turnOfItem, programsNote, programsOwn, opensTurn, beganAfter, takenBack } = require('./codex-turns.js'); // PURE (B-437e unit 3a): the turn a record names, and which turns a take-back took
+const { turnOfItem, cutOff, saidTooEarly, programsNote, programsOwn, opensTurn, beganAfter, takenBack } = require('./codex-turns.js'); // PURE (B-437e unit 3a): the turn a record names, and which turns a take-back took
 const { offerOf, offerResolution } = require('./reset-credit.js'); // PURE: the reset-credit offer a peer card may carry (design-reset-credits §5) + its resolution (lane reset-path R3)
 const { refOf: channelRefOf } = require('./channel-ref.js'); // PURE (B-c127): a channel notice's conversation — `peerChannel`
 const { groupOf: groupCardOf } = require('./group-card.js'); // PURE (lane group-report-card): a group message's card facts — `peerGroup`
@@ -581,7 +581,7 @@ class CodexMessageManager extends MessageWindow {
     // thread_id/turn_id are the wrapper's B-7473 item context: only the LIVE
     // copy carries them, so leaving them in would make every buffer record a
     // stranger to its rollout twin (double cards on every attach).
-    const { item_id, itemId, id, internal_chat_message_metadata_passthrough, webui_peer, webui_queue_id, webuiQueueId, webui_queue_via, webuiQueueVia, webui_after_commit, webuiAfterCommit, webui_no_commit, webuiNoCommit, thread_id, turn_id, ...stable } = payload;
+    const { item_id, itemId, id, internal_chat_message_metadata_passthrough, webui_peer, webui_queue_id, webuiQueueId, webui_queue_via, webuiQueueVia, webui_after_commit, webuiAfterCommit, webui_no_commit, webuiNoCommit, webui_cut_off, thread_id, turn_id, ...stable } = payload;
     let str;
     try { str = (record?.type || '') + ':' + JSON.stringify(stable); } catch { str = String(record?.type || ''); }
     return MessageWindow.hashKey(str);
@@ -1546,7 +1546,8 @@ class CodexMessageManager extends MessageWindow {
         if (existing) {
           existing.content = [{ type: 'text', text }];
           existing.status = 'complete';
-          if (emit) this._emit({ op: 'edit', id: existing.id, fields: { content: existing.content, status: 'complete' } });
+          if (cutOff(item)) existing.backendMeta = { ...existing.backendMeta, cutOff: true };
+          if (emit) this._emit({ op: 'edit', id: existing.id, fields: { content: existing.content, status: 'complete', ...(cutOff(item) ? { backendMeta: existing.backendMeta } : {}) } });
           this.streamingAgentMessages.delete(streamKey);
           return;
         }
@@ -1555,7 +1556,7 @@ class CodexMessageManager extends MessageWindow {
         role: 'assistant',
         status: 'complete',
         content: [{ type: 'text', text }],
-        backendMeta: { phase: item.phase || null },
+        backendMeta: { phase: item.phase || null, ...(cutOff(item) ? { cutOff: true } : {}) },   // row B-1970: the page says so under it
       });
       if (emit) this._emit({ op: 'create', message: msg });
     }
@@ -2496,6 +2497,7 @@ class CodexMessageManager extends MessageWindow {
       if (emit) this._emit({ op: 'create', message: msg });
       return;
     }
+    if (saidTooEarly(event)) return;
     if (type === 'compact_started') this._refusedTurn = null;   // 主开发 r13556: a compaction is a new attempt (the refusal this card was built for was MET AT ONE)
     if (type === 'queued_input' || type === 'compact_started' || type === 'context_compacted' || type === 'command_applied') {
       const text = type === 'queued_input' ? (event.turn_id === null ? 'Queued — runs when its turn comes' : 'Queued — runs after the current turn')   // none named: it waits with the wrapper, for a link or for what was sent before it
@@ -2506,7 +2508,7 @@ class CodexMessageManager extends MessageWindow {
       const msg = this._create({ role: 'system', status: 'complete', content: [{ type: 'system_info', text, ...(type === 'queued_input' ? { says: { code: event.turn_id === null ? 'queued-alone' : 'queued-behind' } } : {}) }], noticeKind: type === 'context_compacted' ? 'compact' : 'notice' });
       if (type === 'context_compacted') msg.isCompact = true;
       if (type === 'compact_started') { this._inTurn.delete(msg.id); this._compacting.push(msg.id); }   // B-437e unit 3a: it is a turn of its own, not begun yet
-      if (type === 'context_compacted' && event.source !== 'rpc') for (const id of this._compacting.splice(0)) this._inTurn.set(id, this._turnOf(msg));
+      if (type === 'context_compacted') for (const id of this._compacting.splice(0)) this._inTurn.set(id, this._turnOf(msg));
       if (emit) this._emit({ op: 'create', message: msg });
       return;
     }

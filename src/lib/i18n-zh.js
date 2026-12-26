@@ -19664,6 +19664,15 @@ export default {
   "The message from {sender} did not run: clearing the running goal did not end in time. It reaches this conversation on its next turn.": "来自 {sender} 的消息没有运行：清除正在进行的目标没能及时结束。它会在这个对话的下一轮送达。",   // row B-60a0 U3 follow (主开发 r13973 J6, lane card-door-in-chat): a jump the receiver was told about did not run
   "This message runs in the permission mode it was sent in, which may allow more than the one picked since. Stop ends it.": "这条消息按发送时的权限模式运行，它允许的操作可能比之后选的模式更多。按停止可以结束它。",   // row B-b79a: a mode the order has no place for (notice-words.js wrapperWords)
   "This message runs in the permission mode it was sent in, which is wider than the one picked since. Stop ends it.": "这条消息按发送时的权限模式运行，它比之后选的模式更宽。按停止可以结束它。",   // row B-a134: a sentence of the Codex wrapper (notice-words.js wrapperWords)
+  "{what}: {value}.": "{what}：{value}。",   // a pick in a chat of Antigravity (notice-words.js agyPickWords)
+  "It holds from your next message on.": "从下一条消息开始生效。",
+  "The turn that runs keeps what it began with.": "正在运行的这一轮保持它开始时的设置。",
+  "Antigravity restarts for it if it has to, and this conversation goes on.": "需要时会为此重启 Antigravity，这个对话会继续。",
+  "What names another mode in the default extra args is left out ({args}).": "“默认附加参数”里指定其他模式的部分不会带上（{args}）。",
+  "A message that already waits runs in the mode it was sent in, or a narrower one.": "已在等待的消息按发送时的模式运行，或以更窄的模式运行。",
+  "A message that already waits runs with the model it was sent with.": "已在等待的消息用发送时的模型运行。",
+  "A message that already waits runs with the effort it was sent with.": "已在等待的消息用发送时的推理强度运行。",
+  "Cut off: the agent stopped before the end of this message": "已截断：agent 没有把这条消息说完",   // row B-1970: Codex
   "From your next message on. The turn that runs keeps its mode, also when you pick a narrower one: this agent has to restart to change it, and that would end the turn. A message that already waits runs in the one it was sent in, or a narrower one.": "从下一条消息开始生效。正在运行的这一轮保持原来的模式，选了更窄的模式也一样：这个 agent 要重启才能换模式，而重启会中断这一轮。已在等待的消息按发送时的模式运行，或以更窄的模式运行。",
   "A narrower mode goes to the agent at once; the turn that runs may still keep the one it began with. Any other mode holds from your next message on. A message that already waits runs in the one it was sent in.": "更窄的模式会立刻告诉 agent；正在运行的这一轮可能仍保持它开始时的模式。其他模式从下一条消息开始生效。已在等待的消息按发送时的模式运行。",
   "It runs in the mode, model and effort it was sent in, not in the ones picked since": "它按发送时的模式、模型和推理强度运行，而不是按之后选的",

@@ -542,6 +542,7 @@
 .chat-browser-session .chat-vs-notice-head { margin-bottom: 0; }
 .chat-browser-session .chat-vs-notice-head svg { flex: 0 0 auto; }
 .chat-browser-session-note { font-size: 11px; margin-top: 4px; }
+.chat-cut-off { font-size: 11px; color: var(--text-dim); margin-top: 4px; }
 .chat-browser-session-actions { display: flex; gap: 6px; margin-top: 6px; }
 @media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) { .chat-browser-session-replay { min-height: 44px; padding: 6px 14px; font-size: 12px; } }
 /* lane browser-propose (2026-09-30): the agent's PROPOSAL card — what Approve runs, word for word; ONE primary Approve + a quiet Reject */

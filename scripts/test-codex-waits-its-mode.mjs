@@ -5,6 +5,7 @@
 //   ② the gap: the program's rows first, by hand where it begins none; a program that has no queue; a start that is refused, or not answered; a goal that goes on by itself, and one that cannot be paused
 //   ③ what is picked while rows wait in the program's queue: an effort, a style   ④ another conversation's message, a notice, one that jumps
 //   ⑤ the row in the strip: edited, taken out, not moved, not steered; it names the mode it runs in; the wrapper says itself from when on a mode picked holds   ⑥ a turn that is due and does not come (row B-0f81)
+//   ⑦ a compaction asked for by a message is said to be done once, when it is (row B-18d9)
 // A red copy for each part.
 import './scratch.mjs';
 import { checker } from './lib/check.mjs';
@@ -60,14 +61,16 @@ const listLate = failed(async (s) => { const n = s.asked('thread/queue/list').le
 /** …and one asked for long before was refused, once */
 const listOnce = failed(async (s) => { const n = s.asked('thread/queue/list').length; s.unread(true); await s.its('changes'); await s.until(() => s.asked('thread/queue/list').length > n); await s.readOn(); s.unread(false); });
 /** a command of ours was sent while that turn ran, and has not run yet */
-const command = failed(async (s) => { await s.piece(msg('c1', '/compact')); await s.until(() => s.events('context_compacted').length > 0, 'its answer, read'); });
+const command = failed(async (s) => { await s.piece(msg('c1', '/compact')); await s.until(() => s.asked('thread/compact/start').length > 0, 'the command'); await s.piece({ type: 'set-thread-name', name: 'behind it' }); await s.until(() => { try { return s.meta().threadName === 'behind it'; } catch { return false; } }, 'its answer, read, for the one behind it is'); });
+/** a compaction asked for by a message, from the first word of it to its end */
+const compacts = (file) => scene(file, { mode: 'read-only', env: { COMPACTS: '1' } }, async (s) => { await s.piece(msg('c1', '/compact')); await s.until(() => s.events('task_complete').length > 0, 'its end'); return { said: s.all().map((e) => e.type).filter((x) => ['compact_started', 'task_started', 'context_compacted', 'task_complete'].includes(x)) }; });
 
 /** …a start of the row before it that the program does not answer (here a tenth of a second is waited for that) is no refusal */
 const MUTE = ['queuedSubmissionId: programRows[0].id }, 15000)', 'queuedSubmissionId: programRows[0].id }, 100)'];
 const muted = (file) => scene(file, { mode: 'read-only', env: { NO_DRAIN: '1' }, long: true }, async (s) => { await s.piece(m1); await s.begins(1); await s.piece(m2); await s.until(() => s.rows().length === 1); await s.piece(mode('yolo'), m3); await s.until(() => s.rows().length === 2); s.mute(true); await s.turnEnds(); await s.until(() => s.asked('thread/queue/start').length > 4); await s.readOn(); const said = s.events('wrapper_says').map((r) => r.code); s.mute(false); await s.begins(2); await s.on(); return { said }; });
 
 const NOT_PAUSED = ['    await goalWaits(row);\n', ''], NO_PLACE = ['    if (!frame.linkTurn) lineUp(frame);\n  }\n  return !(frame.steers && frame.steers()) && !gapStands(frame);', '  }\n  return !(frame.steers && frame.steers()) && !gapStands(frame);'];
-const [pl, wi, wiR, be, beR, na, naR, mo, moR, bh, bhR, nq, nqR, re, go, goR, gs, gsR, ef, efR, th, thR, ta, inn, inW, inWR, ju, juR, ve, veR, sty, styR, nam, namR, fa, faR, ll, llR, lo, loR, cm, cmR, nr, nrR, sg, sgR, pg, pgR, bg, bgR, mu, muR, tr, trR] = await Promise.all([
+const [pl, wi, wiR, be, beR, na, naR, mo, moR, bh, bhR, nq, nqR, re, go, goR, gs, gsR, ef, efR, th, thR, ta, inn, inW, inWR, ju, juR, ve, veR, sty, styR, nam, namR, fa, faR, ll, llR, lo, loR, cm, cmR, nr, nrR, sg, sgR, pg, pgR, bg, bgR, mu, muR, tr, trR, cp, cpR] = await Promise.all([
   plain(), wider(REAL), wider(redOf('all-queued', NO_WAIT)), behind(REAL), behind(redOf('no-place', NO_PLACE)), narrower(REAL), narrower(redOf('told-is-had', ['toldAt === tells && !otherwise', '!otherwise'])), model(REAL, 2), model(redOf('picks-in-line', ['    if (command && !turnOfItsOwn) {', '    if (command && false) {'])),
   byHand(redOf('soon', SOON)), byHand(redOf('soon-not-by-hand', SOON, ['else if (idle() && begun === turnsBegunCount && programRows.length) await starting(', 'else if (false) await starting('])), noQueue(REAL), noQueue(redOf('no-door', ['const noQueueDoor = (e) => ', 'const noQueueDoor = (e) => false && ('], ["|method not found/i.test(String(e.message || '')));", "|method not found/i.test(String(e.message || ''))));"])), refused(),
   goal(REAL, goalGoesOn), goal(redOf('goal-runs', NOT_PAUSED), (s) => (async () => { await s.on(); await s.on(); return { goals: s.asked('thread/goal/set').map((p) => p.status) }; })()), goal(REAL, goalStops), goal(redOf('goal-again', ['  goalKept();\n  if (!rows.length) return;\n', '  if (!rows.length) return;\n'], ['if (row.stopped) goalKept(); else goalGoesOn();', 'goalGoesOn();']), goalStops),
@@ -82,6 +85,7 @@ const [pl, wi, wiR, be, beR, na, naR, mo, moR, bh, bhR, nq, nqR, re, go, goR, gs
   othersWord('pauses')(DUE, 'waits'), othersWord('pauses')(dueOf('paused-is-over', ["(status === 'failed' || status === 'error') && goalAlone();", 'goalAlone();'], ["!['blocked', 'usageLimited', 'budgetLimited'].includes(meta.goalStatus)", "meta.goalStatus === 'active'"]), 'into'), othersWord('blocks')(DUE, 'waits'), othersWord('blocks')(dueOf('any-end', ["(status === 'failed' || status === 'error') && goalAlone();", 'goalAlone();']), 'into'),
   muted(redOf('mute', SOON, MUTE)), muted(redOf('mute-refuses', SOON, MUTE, ['if (e.rpcCode === undefined && ++unheard === 3)', 'if (false)'], ['if (e.rpcCode !== undefined && ++refused === 3)', 'if (++refused === 3)'])),
   theirRow(DUE, 'waits'), theirRow(dueOf('queue-unheard', ['{ dueByGoal = false; refreshQueue(); return; }', '{ refreshQueue(); return; }']), 'into'),
+  compacts(REAL), compacts(redOf('said-at-the-answer', ["await request('thread/compact/start', { threadId: meta.threadId }, 300000);", "await request('thread/compact/start', { threadId: meta.threadId }, 300000); emitTaskEvent('context_compacted', { source: 'rpc' });"])),
 ]);
 over(ok);
 
@@ -137,4 +141,6 @@ ok(is(sg.ran, WAITED) && INTO(sgR), 'behind a Stop the goal stays active, and it
 ok(is(pg.ran, WAITED) && INTO(pgR), 'the same where another client pauses the goal meanwhile: that says nothing of a turn begun before it; RED (heard behind any end, and paused counts as over): into the wider turn', show([pg, pgR]));
 ok(is(bg.ran, WAITED) && INTO(bgR), 'the same where another client says that the goal is blocked: only behind a turn that failed is that the program\'s word; RED (heard behind any end): into the wider turn', show([bg, bgR]));
 ok(is(tr.ran, [GOAL, `another client: ${WIDE}`, `two: ${RO}`]) && INTO(trR), 'a row of another client waits as the goal\'s turn fails: the program takes and begins it, blocked goal or not, and the wait stands; RED (the queue\'s change not heard): into the wider turn', show([tr, trR]));
+console.log('⑦ a compaction');
+ok(is(cp.said, ['compact_started', 'task_started', 'context_compacted', 'task_complete']) && cpR.said?.filter((x) => x === 'context_compacted').length === 2, 'the program answers the command at once and compacts after that: it is said to be done once, inside its own turn; RED (said at the answer too, as before): twice', show([cp, cpR]));
 report();

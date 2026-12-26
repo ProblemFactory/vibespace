@@ -19663,6 +19663,15 @@ export default {
   "The message from {sender} did not run: clearing the running goal did not end in time. It reaches this conversation on its next turn.": "{sender} からのメッセージは実行されませんでした：実行中のゴールの解除が時間内に終わりませんでした。この会話の次のターンで届きます。",   // row B-60a0 U3 follow (主开发 r13973 J6, lane card-door-in-chat): a jump the receiver was told about did not run
   "This message runs in the permission mode it was sent in, which may allow more than the one picked since. Stop ends it.": "このメッセージは送信時の権限モードで実行されます。その後に選んだモードより多くの操作が許可される場合があります。停止で終了できます。",   // row B-b79a: a mode the order has no place for (notice-words.js wrapperWords)
   "This message runs in the permission mode it was sent in, which is wider than the one picked since. Stop ends it.": "このメッセージは送信時の権限モードで実行されます。その後に選んだモードより広い権限です。停止で終了できます。",   // row B-a134: a sentence of the Codex wrapper (notice-words.js wrapperWords)
+  "{what}: {value}.": "{what}：{value}。",   // a pick in a chat of Antigravity (notice-words.js agyPickWords)
+  "It holds from your next message on.": "次のメッセージから有効です。",
+  "The turn that runs keeps what it began with.": "実行中のターンは開始時の設定のままです。",
+  "Antigravity restarts for it if it has to, and this conversation goes on.": "必要なら Antigravity を再起動しますが、この会話は続きます。",
+  "What names another mode in the default extra args is left out ({args}).": "「既定の追加引数」のうち、別のモードを指定する部分は外されます（{args}）。",
+  "A message that already waits runs in the mode it was sent in, or a narrower one.": "待機中のメッセージは送信時のモード、またはより狭い権限のモードで実行されます。",
+  "A message that already waits runs with the model it was sent with.": "待機中のメッセージは送信時のモデルで実行されます。",
+  "A message that already waits runs with the effort it was sent with.": "待機中のメッセージは送信時の推論強度で実行されます。",
+  "Cut off: the agent stopped before the end of this message": "途中で切れています：エージェントはこのメッセージを最後まで書いていません",   // row B-1970: Codex
   "From your next message on. The turn that runs keeps its mode, also when you pick a narrower one: this agent has to restart to change it, and that would end the turn. A message that already waits runs in the one it was sent in, or a narrower one.": "次のメッセージから有効です。より狭いモードを選んでも、実行中のターンのモードは変わりません。このエージェントはモードの変更に再起動が必要で、再起動するとそのターンが終わるためです。待機中のメッセージは送信時のモード、またはより狭い権限のモードで実行されます。",
   "A narrower mode goes to the agent at once; the turn that runs may still keep the one it began with. Any other mode holds from your next message on. A message that already waits runs in the one it was sent in.": "より狭いモードはすぐにエージェントへ伝わりますが、実行中のターンは開始時のモードのままのことがあります。それ以外のモードは次のメッセージから有効です。待機中のメッセージは送信時のモードで実行されます。",
   "It runs in the mode, model and effort it was sent in, not in the ones picked since": "その後に選んだものではなく、送信時のモード、モデル、推論強度で実行されます",

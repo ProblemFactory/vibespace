@@ -82,6 +82,11 @@ function saidOf(item) {
   const text = kind === 'message' ? words(item.content, 'output_text') : words(item.summary) || words(item.content);
   return text ? { kind, text, phase: kind === 'message' && typeof item.phase === 'string' ? item.phase : '' } : null;
 }
+/** the program marks a message of the agent's as not written to its end (row B-1970): `status`, in its own file alone. Seen so far: `completed`; the service's API names `in_progress` and `incomplete` beside it.
+ *  `webui_cut_off`: the merge's word for it on the stream's copy, which stands for both (a mark of our own is not in the card's id) */
+const cutOff = (item) => !!item && item.type === 'message' && item.role === 'assistant' && (item.status === 'incomplete' || item.webui_cut_off === true);
+/** «compacted», said by a wrapper of before row B-18d9 as the program took the command: too early, and its item says it again when it is so */
+const saidTooEarly = (event) => !!event && event.type === 'context_compacted' && event.source === 'rpc';
 /** the lines both write of one thing that happened, which no id of theirs joins: a turn stopped, a compaction, a review begun and ended */
 const TOLD_TWICE = new Set(['turn_aborted', 'context_compacted', 'entered_review_mode', 'exited_review_mode']);
 
@@ -105,4 +110,4 @@ function takenBack({ before = '', after, through = '', since = [], at = 0 }, pla
   return (turn) => !stands(turn) && (after === null || (typeof after === 'string' && beganAfter(turn, after, placeOf)));
 }
 
-module.exports = { turnOfItem, saidOf, TOLD_TWICE, programsNote, programsOwn, opensTurn, beganAfter, takenBack };
+module.exports = { turnOfItem, saidOf, cutOff, saidTooEarly, TOLD_TWICE, programsNote, programsOwn, opensTurn, beganAfter, takenBack };

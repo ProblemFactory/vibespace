@@ -48,7 +48,7 @@ const ENVELOPES = Object.freeze({
   // every stream-json record carries these two (the binary puts them on every shape)
   'claude:stream': asSet(['uuid', 'session_id']),
   // the codex rollout line around a payload (+ the reader's provenance tags)
-  'codex:rollout': asSet(['timestamp', 'ordinal', 'type', 'payload', '__line', '__threadId']),
+  'codex:rollout': asSet(['timestamp', 'ordinal', 'type', 'payload', 'metadata', '__line', '__threadId']),   // `metadata`: beside each response_item since 0.177 (row B-1970): its place in the history the model is sent, none of it a reader's
 });
 // VibeSpace-OWN wrapper fields — stamped by chat-wrapper / codex-chat-wrapper / the server on records
 // they relay. Excused at every level of every harness: they are not the harness's drift.
@@ -600,16 +600,16 @@ Object.assign(SHAPES, {
 });
 
 // ── codex ROLLOUT (0.153.4 / 0.154.0 corpus; struct sizes from the binary) — payload-level ──
-const CODEX_TOKEN_INFO = sh(['total_token_usage', 'last_token_usage', 'model_context_window']);
+const CODEX_TOKEN_INFO = sh(['total_token_usage', 'last_token_usage', 'model_context_window', 'last_usage_includes_reasoning']);
 const CODEX_RATE_LIMITS = sh(['limit_id', 'limit_name', 'primary', 'secondary', 'credits', 'individual_limit', 'spend_control_reached', 'plan_type', 'rate_limit_reached_type']);
 Object.assign(SHAPES, {
-  'codex:rollout:session_meta': sh(['session_id', 'id', 'timestamp', 'cwd', 'originator', 'cli_version', 'source', 'model_provider', 'base_instructions', 'history_mode', 'context_window', 'parent_thread_id', 'thread_source', 'agent_nickname', 'agent_path', 'multi_agent_version', 'git', 'forked_from_id', 'forked_from_ordinal_exclusive', 'history_base', 'subagent_history_start_ordinal', 'model']),
-  'codex:rollout:turn_context': sh(['turn_id', 'cwd', 'workspace_roots', 'current_date', 'timezone', 'approval_policy', 'approvals_reviewer', 'sandbox_policy', 'permission_profile', 'model', 'comp_hash', 'personality', 'collaboration_mode', 'multi_agent_version', 'realtime_active', 'effort', 'summary', 'root_turn_id',
+  'codex:rollout:session_meta': sh(['session_id', 'id', 'timestamp', 'cwd', 'originator', 'cli_version', 'source', 'model_provider', 'base_instructions', 'history_mode', 'context_window', 'parent_thread_id', 'thread_source', 'agent_nickname', 'agent_path', 'multi_agent_version', 'git', 'forked_from_id', 'forked_from_ordinal_exclusive', 'history_base', 'subagent_history_start_ordinal', 'model', 'account_scoped', 'runtime_workspace_roots']),
+  'codex:rollout:turn_context': sh(['turn_id', 'cwd', 'workspace_roots', 'current_date', 'timezone', 'approval_policy', 'approvals_reviewer', 'sandbox_policy', 'permission_profile', 'model', 'comp_hash', 'personality', 'collaboration_mode', 'multi_agent_version', 'realtime_active', 'effort', 'summary', 'root_turn_id', 'disabled_plugin_ids',
     'told', 'effort_next']),   // the chat wrapper's own words beside the program's (data/bin/codex-chat-wrapper.js buildTurnContext): what the thread was told of its permission, and an effort picked for the next turn
-  'codex:rollout:token_usage_record': sh(['thread_id', 'turn_id', 'session_id', 'root_turn_id', 'response_id', 'usage', 'turn_token_usage', 'thread_token_usage']),
+  'codex:rollout:token_usage_record': sh(['thread_id', 'turn_id', 'session_id', 'root_turn_id', 'response_id', 'usage', 'turn_token_usage', 'thread_token_usage', 'model']),
   'codex:rollout:event/token_count': sh(['type', 'info', 'rate_limits'], { nested: { info: CODEX_TOKEN_INFO, rate_limits: CODEX_RATE_LIMITS } }),
-  'codex:rollout:event/task_started': sh(['type', 'turn_id', 'started_at', 'model_context_window', 'collaboration_mode_kind']),
-  'codex:rollout:event/task_complete': sh(['type', 'turn_id', 'last_agent_message', 'started_at', 'completed_at', 'duration_ms', 'time_to_first_token_ms', 'error']),
+  'codex:rollout:event/task_started': sh(['type', 'turn_id', 'started_at', 'model_context_window', 'collaboration_mode_kind', 'turn_attribution', 'root_turn_id']),   // the last two: what began the turn, and the turn it hangs on (0.177.3)
+  'codex:rollout:event/task_complete': sh(['type', 'turn_id', 'last_agent_message', 'started_at', 'completed_at', 'duration_ms', 'time_to_first_token_ms', 'error', 'root_turn_id']),
   'codex:rollout:event/turn_aborted': sh(['type', 'turn_id', 'reason', 'started_at', 'completed_at', 'duration_ms', 'jump']),   // `jump`: the wrapper names a jump that stopped the turn (B-60a0 U4)
   'codex:rollout:event/thread_settings_applied': sh(['type', 'thread_id', 'thread_settings']),
   'codex:rollout:event/item_completed': sh(['type', 'thread_id', 'turn_id', 'item', 'started_at_ms', 'completed_at_ms']), // `item` is judged by item/<type> below
@@ -640,7 +640,7 @@ Object.assign(SHAPES, {
   'codex:rollout:response_item/custom_tool_call': sh(['type', 'id', 'status', 'call_id', 'name', 'input', 'internal_chat_message_metadata_passthrough']),
   'codex:rollout:response_item/custom_tool_call_output': sh(['type', 'id', 'call_id', 'output', 'internal_chat_message_metadata_passthrough']),
   'codex:rollout:response_item/reasoning': sh(['type', 'id', 'summary', 'encrypted_content', 'content', 'internal_chat_message_metadata_passthrough']),
-  'codex:rollout:response_item/message': sh(['type', 'id', 'role', 'status', 'content', 'phase', 'internal_chat_message_metadata_passthrough']),   // `status`: in each assistant message since October, and in each call (r17797; the bytes of 0.177.3: scripts/fixtures/codex-taken-back-0.177.3.json)
+  'codex:rollout:response_item/message': sh(['type', 'id', 'role', 'status', 'content', 'phase', 'internal_chat_message_metadata_passthrough'], { enums: { status: ['in_progress', 'completed', 'incomplete'] } }),   // `status`: in each assistant message since October, and in each call (r17797; the bytes of 0.177.3: scripts/fixtures/codex-taken-back-0.177.3.json); its values: src/codex-turns.js cutOff
   'codex:rollout:response_item/agent_message': sh(['type', 'id', 'author', 'recipient', 'content', 'phase', 'delivery', 'msg_type', 'internal_chat_message_metadata_passthrough']),
 });
 

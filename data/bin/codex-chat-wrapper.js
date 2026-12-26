@@ -1205,7 +1205,6 @@ function _handleItemCompletedInner(item, itemId) {
     return;
   }
   if (type === 'contextCompaction') {
-    compactionSeen = true;
     emitTaskEvent('context_compacted', { item_id: itemId, source: 'item' });
     return;
   }
@@ -1889,11 +1888,9 @@ async function applySlashCommand(text, msgId = '', under = currentPermission) {
   try {
     if (cmd === 'compact') {
       emitTaskEvent('compact_started', { turn_id: meta.activeTurnId || null });
+      // The answer says that it was asked for, not that it is done (0.177.3 hands the request on and answers at once): the item of the turn it runs as
+      // says that, and nothing is said here (row B-18d9: this line stood beside it, a minute early)
       await request('thread/compact/start', { threadId: meta.threadId }, 300000);
-      // the contextCompaction item completion emits context_compacted; a
-      // server that answers without an item still gets the marker
-      if (!compactionSeen) emitTaskEvent('context_compacted', { source: 'rpc' });
-      compactionSeen = false;
     } else if (cmd === 'review') {
       if (await handleInput({ type: 'review-start', target: { type: 'uncommittedChanges' } }, false, under) === false) asked = false;
     } else if (cmd === 'model') {
@@ -1911,7 +1908,6 @@ async function applySlashCommand(text, msgId = '', under = currentPermission) {
   }
   return asked;
 }
-let compactionSeen = false;
 /** B-437e unit 3a: /compact and /review run as a turn of the program's own, and its own item says which: a message that waited may go first. A review
  *  the page's own door asked for is one too, with no message to name (`msgId` '') */
 const commandOut = new Map(), COMMAND_ITEMS = { contextCompaction: 'compact', enteredReviewMode: 'review' };

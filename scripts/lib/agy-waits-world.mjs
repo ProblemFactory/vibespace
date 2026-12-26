@@ -47,6 +47,7 @@ export const agyWorld = (name, ORDER) => {
       piece: async (...frames) => { const acks = () => recs.filter((r) => r.type === '_stdin_ack').length, had = acks(); w.stdin.write(frames.map((f) => JSON.stringify(f) + '\n').join('')); await s.until(() => acks() === had + frames.length, 'an ack'); },
       /** …and all of them are dealt with: the list is said again behind them */
       readOn: async () => { const n = s.of('queue_changed').length; await s.piece({ type: 'queue-resync' }); await s.until(() => s.of('queue_changed').length > n, 'the list'); },
+      picks: () => s.of('notice').filter((n) => n.noticeKind === 'command_applied'),   // what it said of each pick
       rows: () => (s.of('queue_changed').at(-1) || { items: [] }).items.map((r) => `${r.preview}${r.asSent ? ' (as sent)' : ''}`),
       ends: async () => { const n = s.of('prompt_end').length; put('end'); await s.until(() => s.of('prompt_end').length > n, 'the end of a turn'); }, begins: async (n) => s.until(() => s.ran().length >= n, `turn ${n}`),
       /** the turn that runs ends, and one more begins */
@@ -59,6 +60,6 @@ export const agyWorld = (name, ORDER) => {
   };
   const msg = (msgId, text) => ({ type: 'chat-input', msgId, text }), pick = (k) => (v) => ({ type: `set-${k === 'mode' ? 'permission-mode' : k}`, [k]: v }), show = (x) => JSON.stringify(x);
   /** the first message runs, the rest is sent in one piece; then as many turns as `turns` */
-  const typed = (file, o, frames, turns) => scene(file, o, async (s) => { await s.piece(msg('m1', 'one')); await s.begins(1); await s.piece(...frames); await s.readOn(); const rows = s.rows(), items = s.of('queue_changed').at(-1).items.map(({ mode, asSent, waits }) => ({ mode, asSent, waits })); for (let i = 0; i < turns; i++) await s.on(); return { rows, items }; });
+  const typed = (file, o, frames, turns) => scene(file, o, async (s) => { await s.piece(msg('m1', 'one')); await s.begins(1); await s.piece(...frames); await s.readOn(); const rows = s.rows(), items = s.of('queue_changed').at(-1).items.map(({ mode, asSent, waits }) => ({ mode, asSent, waits })); for (let i = 0; i < turns; i++) await s.on(); return { rows, items, picks: s.picks() }; });
   return { program: AGY, REAL, redOf, scene, typed, msg, m1: msg('m1', 'one'), m2: msg('m2', 'two'), m3: msg('m3', 'three'), mode: pick('mode'), model: pick('model'), effort: pick('effort'), show, is: (a, b) => show(a) === show(b) };
 };

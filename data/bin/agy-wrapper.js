@@ -1758,8 +1758,10 @@ function applySetting(key, value, label, byHand = false) {
   record('config', { ...configSnapshot(), source: 'set_' + key });
   const words = `${label} → ${v || 'Antigravity default'} — Antigravity restarts its process on the same conversation to apply it${key === 'mode' && left ? `, without the default extra args that name another mode (${left})` : ''}`;
   // B-b79a: while something runs or waits it is read when the next message begins, or when nothing waits any more (drainPromptQueue)
-  const waits = promptQueue.length ? `a message that already waits runs in the ${key} it was sent in${key === 'mode' ? ', or in a narrower one' : ''}` : '';   // …and the process that is started now is started for that one
-  notice('info', `${words}${activePrompt ? ` (after the running turn${waits && '; ' + waits})` : waits && ` (after what waits: ${waits})`}.`, 'command_applied');
+  const line = waiting(), begun = !!activePrompt?.dispatched;   // (a message still on its way has not begun: it waits, and a narrower mode holds for it)
+  const waits = line.length ? `a message that already waits runs in the ${key} it was sent in${key === 'mode' ? ', or in a narrower one' : ''}` : '';   // …and the process that is started now is started for that one
+  const behind = waits && needOf(line[0].opts)[key] !== v, when = behind ? `after what waits: ${waits}` : [begun && 'after the running turn', waits].filter(Boolean).join('; ');   // `behind`: the first that waits keeps what it was sent in, so the process it runs on is not started for this pick
+  notice('info', `${words}${when && ` (${when})`}.`, 'command_applied', { pick: { what: key, value: v, running: begun, waits: !!waits, ...(key === 'mode' && left ? { left } : {}) } });   // …and the same as facts, for a page in another language (src/acp-message-manager.js saysOfNotice)
   if (!activePrompt) restartChild(`${key} ${v}`);
   if (promptQueue.length && asSentIds() !== listedAsSent) publishQueue(true);
 }
