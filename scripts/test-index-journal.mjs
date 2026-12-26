@@ -74,6 +74,9 @@ let n = 0;
 const tmp = (tag) => { const d = path.join(ROOT, `${tag}-${n++}`); fs.mkdirSync(d, { recursive: true }); return d; };
 const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
 const statOf = (w, name) => (w.stats().find((s) => s.name === name) || { writes: 0, bytesWritten: 0 });
+// a whole write of the index is owed (the store's own flag), ON ITS WAY (made, in the writer's hands: the flag is down by then) or landed (the count goes up). The flag and the count alone
+// read «nothing» on its way (主开发 r18153: ①'s red control on the hosted look, 0 and false), so the writer is asked in the same step. ⑰ (1) reads it at that very moment, the write held
+const wholeOf = (o, w0) => { const s = statOf(o.w, 'channels-index.write'); return { wholeWrites: s.writes - w0, indexOwed: o.st.index.journalStats().indexOwed || o.w.pending(s.file) }; };
 const SRC = fs.readFileSync(path.join(REPO, 'src/channel-store.js'), 'utf8');
 const open = (mod, dir, opts = {}) => { const w = SW.create({ log: quiet }); const st = mod.createChannelStore({ dir, log: quiet, writer: w, ...opts }); return { w, st }; };
 const shut = (o) => { try { o.st.close(); } catch { } try { o.w.stop(); } catch { } };
@@ -102,7 +105,7 @@ async function lawOne(mod, tag) {
   for (let i = 0; i < 60; i++) { await o.st.index.update(() => { o.st.index.entry('a', `c${i}`).unread = i + 1; }); await o.st.index.durable(); }
   await o.st.index.update((ix) => { ix.patternAssignments = { p1: { principal: { kind: 'agent', id: 'x' } } }; });
   await o.st.index.durable();
-  const wholeWrites = statOf(o.w, 'channels-index.write').writes - w0, indexOwed = o.st.index.journalStats().indexOwed;   // owed: the writer's pace would write it later
+  const { wholeWrites, indexOwed } = wholeOf(o, w0);   // owed: the writer's pace would write it later, or it is on its way
   const k = kill(dir, tag);
   const o2 = open(CS, k);
   const back = mapOf(o2.st), top = JSON.stringify(o2.st.index.snapshot().patternAssignments || null);
@@ -153,13 +156,13 @@ async function lawFour(mod, tag) {
   const w0 = statOf(o.w, 'channels-index.write').writes, j0 = o.st.index.flushStats().journaled || 0;
   await o.st.index.update(() => { for (let i = 0; i < 300; i++) o.st.index.entry('a', `c${i}`).unread = 9; }, { durable: true });
   const fs1 = o.st.index.flushStats();
-  const r = { wholeWrites: statOf(o.w, 'channels-index.write').writes - w0, journaled: (fs1.journaled || 0) - j0, bursts: fs1.bursts || 0, full: fs1.full, lastFull: fs1.lastFull };
+  const r = { ...wholeOf(o, w0), journaled: (fs1.journaled || 0) - j0, bursts: fs1.bursts || 0, full: fs1.full, lastFull: fs1.lastFull };
   shut(o);
   return r;
 }
 {
   const r = await lawFour(CS, 'four');
-  ok(r.wholeWrites === 1 && r.journaled === 0 && r.bursts >= 1, `③ LAW 4: one update over 300 rows (past the burst's 128) — ${r.wholeWrites} whole write, ${r.journaled} rows journaled (flushStats: full ${r.full}, lastFull «${r.lastFull}», bursts ${r.bursts})`, r);
+  ok(r.wholeWrites === 1 && !r.indexOwed && r.journaled === 0 && r.bursts >= 1, `③ LAW 4: one update over 300 rows (past the burst's 128) — ${r.wholeWrites} whole write (another owed: ${r.indexOwed}), ${r.journaled} rows journaled (flushStats: full ${r.full}, lastFull «${r.lastFull}», bursts ${r.bursts})`, r);
   const EM = M.load('src/channel-store.js', anchored(anchored(SRC,
     "    if (t.size > BURST_ROWS) { flushStats.bursts = (flushStats.bursts || 0) + 1; return 'whole'; }   // law 4: never even compared", '', 'the rows burst removed'),
     "      if (bytes > BURST_BYTES) { flushStats.bursts = (flushStats.bursts || 0) + 1; return 'whole'; }   // law 4: a burst is one whole write", '', 'the bytes burst removed'), 'no-burst');
@@ -446,7 +449,7 @@ async function engineLeg(EM, tag, rounds = 3, { placed = false } = {}) {
   const walked = Object.keys(rows).filter((k) => k.startsWith(`${AE}/`) && rows[k].walkedAt > TE).length;   // the empty pages' storm (ingest)
   const sample = Object.keys(rows).find((k) => k.startsWith(`${AR}/`) && rows[k].lane && rows[k].lane.lastError);
   const back = sample ? ((familyMap(kill(D + '/channels', `e-${tag}`)) || {})[sample] || {}).lane : null;   // the kill: the last refusal read back
-  const r = { named, wholeWrites: f1.writes - f0.writes, indexOwed: js.indexOwed, journaled: (f1.journaled || 0) - j0, journalBytes: js.journalBytes, refused, walked, once, waited, lastRefusalKept: !!(sample && back && back.lastError && back.lastError.at === rows[sample].lane.lastError.at) };
+  const r = { named, wholeWrites: f1.writes - f0.writes, indexOwed: js.indexOwed || SW.storeWriter().pending(path.join(D, 'channels', 'index.json')), journaled: (f1.journaled || 0) - j0, journalBytes: js.journalBytes, refused, walked, once, waited, lastRefusalKept: !!(sample && back && back.lastError && back.lastError.at === rows[sample].lane.lastError.at) };
   try { e.stop(); } catch { }
   try { await e.store.close?.(); } catch { }
   return r;
@@ -763,11 +766,12 @@ async function producedLeg(mod, tag) {
   await o.st.index.journalDurable();   // the seed's journal settled before the stalls: no journal write stands on the whole-write thread ahead of the index's
   fs.writeFileSync(path.join(dir, 'stallix'), '1'); fs.writeFileSync(path.join(dir, 'stall'), '1');
   await o.st.index.update(() => { o.st.index.entry('a', 'x').title = 'v1'; });   // born: its line made
-  const f = o.st.index.fold(), fs1 = settledFlag(f);   // a whole write PRODUCED now (it carries v1), held in flight
+  const w0 = statOf(o.w, 'channels-index.write').writes, f = o.st.index.fold(), fs1 = settledFlag(f);   // a whole write PRODUCED now (it carries v1), held in flight
   const made = await heldGate(dir, 'stallix');   // THE GATE: the stand-in holds that whole write — its bytes made before the purge
+  const flag = o.st.index.journalStats().indexOwed, way = wholeOf(o, w0);   // that write ON ITS WAY, as ① met it once: by the count and the flag alone it is nowhere
   await o.st.index.update((ix) => { delete ix.conversations['a/x']; });   // purged
   await o.st.index.update(() => { o.st.index.entry('a', 'x').title = 'v2'; });   // born AGAIN
-  const order = made && !fs1.done;   // the scene's order: the old write made before the purge, and not landed at the rebirth
+  const order = made && !fs1.done && way.wholeWrites === 0 && flag === false && way.indexOwed === true;   // the scene's order: the old write made before the purge, and not landed at the rebirth; between the two on its way
   fs.unlinkSync(path.join(dir, 'stallix'));
   await f.catch(() => false);   // the produced write (v1) landed
   const afterOld = o.st.index.landed('a/x');
@@ -777,7 +781,7 @@ async function producedLeg(mod, tag) {
   await o.st.index.fold().catch(() => false);
   const afterNew = o.st.index.landed('a/x');
   stopSt(o);
-  return { afterOld, afterNew, order };
+  return { afterOld, afterNew, order, made, flag, way };
 }
 // (2a) purged and born again while its OLD line's append is in flight: unlanded until the NEW line is on disk
 async function rebornLeg(mod, tag) {
@@ -858,7 +862,7 @@ async function heldAccessorLeg(mod, tag) {
 }
 {
   const p1 = await producedLeg(CS, 'produced');
-  ok(p1.order && p1.afterOld === false && p1.afterNew === true, `⑰ (1) a row purged after a whole write was produced and born again before it landed (the scene's order held — that write in the stand-in's hands before the purge, unlanded at the rebirth: ${p1.order}): that landing (the OLD row) leaves it unlanded (${p1.afterOld}); its new line on disk lands it (${p1.afterNew})`, p1);
+  ok(p1.order && p1.afterOld === false && p1.afterNew === true, `⑰ (1) a row purged after a whole write was produced and born again before it landed (the scene's order held — that write in the stand-in's hands before the purge, there neither landed nor owed by the store's flag, and named by the reading of ①; unlanded at the rebirth: ${p1.order}): that landing (the OLD row) leaves it unlanded (${p1.afterOld}); its new line on disk lands it (${p1.afterNew})`, p1);
   const PM = M.load('src/channel-store.js', anchored(SRC, 'unlanded.set(key, ++bornGen); bornSeq.delete(key);', 'unlanded.set(key, unlanded.has(key) ? unlanded.get(key) : ++bornGen); bornSeq.delete(key);', 'the produced set kept at a birth (B-360d found holder 1: a birth that keeps its old generation)'), 'produced-kept');
   const p1r = await producedLeg(PM, 'produced-red');
   ok(p1r.order && p1r.afterOld === true, `⑰ (1) RED CONTROL: the produced set kept at a birth — in the same order (${p1r.order}), the old row's landing said the new one landed (${p1r.afterOld}) — the leg above would go red`, p1r);
