@@ -724,7 +724,7 @@ console.log('§2b a torn groups.json is HELD (damaged), never set aside at a sta
     ok(cmp.out === 'ok,ok,ok' && cmp.text === '{"seq":1}\n{"seq":2}\n{"seq":3}\n', 'B-f276 1c moved (the meeting, r1568 (4b)): append, the compaction over its own journal, append — the last line checked against the compaction\'s own numbers lands', JSON.stringify(cmp));
     const cmpx = compactLegRun(MC.load('src/store-writer-worker.js', anchored(WSRC, '  if (made) { res = { own: made }; OWN.set(m.file, made); }\n', '', 'the rename keeps the old numbers'), 'f-compact'), 'cut');   // stale-pins: kept (the control cuts its own unit\'s line)
     ok(/,EEXIST$/.test(cmpx.out), 'B-f276 1c moved (r1568 (4b)) CONTROL (an own-only rename keeps the old numbers): the next line refuses the store\'s own journal — the family held for nothing — red', JSON.stringify(cmpx));
-    const gnx = goneRun(MC.load('src/store-writer-worker.js', anchored(WSRC, "'ax' : FS.constants.O_WRONLY | FS.constants.O_APPEND) : 'a';", "'ax' : 'a') : 'a';", 'the later open creates'), 'f-gone'), 'cut');
+    const gnx = goneRun(MC.load('src/store-writer-worker.js', anchored(WSRC, "'ax' : FS.constants.O_WRONLY | FS.constants.O_APPEND | NOW) :", "'ax' : FS.constants.O_WRONLY | FS.constants.O_APPEND | FS.constants.O_CREAT | NOW) :", 'the later open creates'), 'f-gone'), 'cut');
     ok(gnx.made, 'B-f276 1c follow (judged) CONTROL (the later open creates, the 1c tip): an empty journal is made where none was — red', JSON.stringify(gnx));
     // lens 3: a PACED change (no durable door, a stamp or a row's bookkeeping) that meets an index that appeared — never written over it;
     // the index held at once, its file kept (a person's act takes the durable road: refused by name, ixAppearRun above)

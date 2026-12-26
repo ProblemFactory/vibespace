@@ -16,6 +16,8 @@
 //      words: every said line, the flush's left reason and the not-durable code read its NAME, never the message; the message rides
 //      forPerson alone, bounded at 240 (RED: today's code-else-message); and every code a reader compares stays byte-equal — «absent»,
 //      EEXIST, EFOLDER, EFOLDERMODE (jobs' SPEC_REFUSED set) and the left reasons conversation-deliver's pattern reads — each with its red
+//   F6 a pipe where an append store's file is due: the append is refused at once and by name, nothing goes into the pipe, and the look at the
+//      file's end after it (src/device-audit.js, a stop's own turn too) never waits (RED: the kind not looked at; an open that waits)
 // Run: node scripts/test-store-writer-edges.mjs
 import './scratch.mjs';   // FIRST (B-ba47 B2): it loads scratch.mjs at run time too (a dynamic import) — the re-home comes before any of its code
 import fs from 'node:fs';
@@ -306,6 +308,44 @@ try {
     const c = await whyOf(SW, 'named'), SWm = writerCopy('says-message', [["REMOVAL_WORDS[err.code] || codeOf(err) }", "REMOVAL_WORDS[err.code] || String(err.code || err.message || 'an error').slice(0, 80) }"]]), cr = SWm ? await whyOf(SWm, 'message') : null;   // stale-pins: kept — the red's own text
     ok(c.removed === false && c.why === 'RangeError', `A REMOVAL THAT FAILED WITH NO CODE says the error's name alone («${c.why}»)`, c);
     ok(gateOf(cr) && String(cr.why).includes('a-made-up-name'), 'RED CONTROL (its message): the file\'s own name is in the answer', cr);
+  }
+
+  console.log('F6 a pipe where an append store\'s file is due: refused at once, never waited on and never written to');
+  if (process.platform === 'win32') console.log('  – SKIPPED BY NAME: Windows has no mkfifo');
+  else {
+    const { execFileSync, spawn } = await import('node:child_process'), DA = path.join(REPO, 'src/device-audit.js'), O = fs.constants;
+    const appendTo = (WKm, name, held) => {   // `held`: somebody reads the pipe, so an open of any kind answers
+      const f = path.join(T, name); execFileSync('mkfifo', [f]);
+      const reader = held ? fs.openSync(f, O.O_RDONLY | O.O_NONBLOCK) : null, got = Buffer.alloc(16);
+      let code = 'written', n = 0;
+      try { WKm.writeJob({ ev: 'write', id: 5, file: f, append: true, parts: [Buffer.from('a line\n')], flushed: false }, fs); } catch (e) { code = (e && e.code) || 'threw'; }
+      if (reader !== null) { try { n = fs.readSync(reader, got, 0, 16, null); } catch (e) { n = 0; } fs.closeSync(reader); }
+      return { code, n };
+    };
+    const alone = appendTo(WK, 'pipe-alone', false), read = appendTo(WK, 'pipe-read', true);
+    ok(alone.code === 'ENXIO' && read.code === 'ENOTFILE' && read.n === 0, `F6 nobody reads the pipe: refused at the open (${alone.code}); somebody does: refused by name (${read.code}), nothing written into it`, { alone, read });
+    const anyKind = copyOf('src/store-writer-worker.js', 'any-kind', [['      if (!at.isFile()) throw Object.assign(', '      if (false) throw Object.assign(']]);
+    const redRead = anyKind ? appendTo(require(anyKind), 'pipe-read-r', true) : null;
+    ok(gateOf(redRead) && redRead.code === 'written' && redRead.n === 7, 'F6 RED CONTROL (what stands there is not looked at): the line is gone into the pipe, and told as written', redRead);
+    // …and THE LOOK AT THE FILE'S END after that refusal, in a stop's own turn: a journal whose append failed reads the end before it writes again. In a child, so that a look that waits for ever is ended here
+    const lookAt = async (da, name, forMs) => {
+      const f = path.join(T, name), kid = path.join(T, `${name}.cjs`), begun = path.join(T, `${name}.begun`); execFileSync('mkfifo', [f]);
+      fs.writeFileSync(kid, `const D = require(${J(da)}), fs = require('fs'); let o = null; const said = [];
+const jr = D.journal({ file: ${J(f)}, word: 'a pipe', ask: (x) => { o = x; }, durable: async () => true, log: (m) => said.push(m) });
+jr.append('a line\\n'); o.produce(); o.onWritten(false, Object.assign(new Error('refused'), { code: 'ENXIO' }));
+fs.writeFileSync(${J(begun)}, '1'); o.produce({ sync: true });
+fs.writeSync(1, JSON.stringify({ left: jr.pending().length, said: said.some((m) => /ENOTFILE/.test(m)) })); process.exit(0);`);
+      const p = spawn(process.execPath, [kid], { stdio: ['ignore', 'pipe', 'ignore'] }); let out = '';
+      let over = false; p.stdout.on('data', (d) => { out += d; }); const closed = new Promise((r) => { p.on('close', () => { over = true; r(true); }); });
+      await until(() => over || fs.existsSync(begun), 30000); const at = fs.existsSync(begun), ended = await Promise.race([closed, sleep(forMs).then(() => false)]);
+      if (!ended) { p.kill('SIGKILL'); await closed; }
+      return { at, ended, ...(out ? JSON.parse(out) : {}) };
+    };
+    const look = await lookAt(DA, 'look', 30000);
+    ok(look.at && look.ended && look.left === 1 && look.said === true, 'F6 at a stop the journal reads what stands at its path: a pipe is said as not a file, and the line stays owed', look);
+    const waits = copyOf('src/device-audit.js', 'waits', [['const TAIL = fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0);', 'const TAIL = fs.constants.O_RDONLY;']]);
+    const lookR = waits ? await lookAt(waits, 'look-r', 300) : null;
+    ok(gateOf(lookR) && lookR.at && !lookR.ended, 'F6 RED CONTROL (an open that waits): the look began and never came back — the stop would not end', lookR);
   }
 } finally { try { fs.rmSync(T, { recursive: true, force: true }); } catch { } }
 

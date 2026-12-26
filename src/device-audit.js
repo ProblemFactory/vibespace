@@ -88,18 +88,20 @@ const LATER = Symbol.for('vibespace.store-writer.later');   // the writer's word
 const KNOWN_MAX = 4096;              // the last bytes a journal keeps of what it knows stands at its file's end
 const LOOK_MS = 10000, LOOK_AGAIN_MS = 5000;   // a look at a file's end past the first is «not read»; a money file's next look after the second
 const endsWith = (a, b) => a.length >= b.length && a.subarray(a.length - b.length).equals(b);
+const TAIL = fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0);   // a pipe at the path opens at once and is refused: never waited on, in a stop's own turn least of all
+const fileOnly = (st) => { if (!st.isFile()) throw Object.assign(new Error('not a file'), { code: 'ENOTFILE' }); return st; };
 /** The end of `file`: its last `want` bytes (`whole`: all it holds; no file: nothing stands). Throws what the storage throws. */
 async function endOf(file, want) {
   let fh;
-  try { fh = await fs.promises.open(file, 'r'); } catch (e) { if (e && e.code === 'ENOENT') return { buf: Buffer.alloc(0), whole: true }; throw e; }
-  try { const { size } = await fh.stat(), len = Math.min(size, want), buf = Buffer.alloc(len); await readWhole(fh, buf, 0, len, size - len, 'the end of the file'); return { buf, whole: len === size }; }
+  try { fh = await fs.promises.open(file, TAIL); } catch (e) { if (e && e.code === 'ENOENT') return { buf: Buffer.alloc(0), whole: true }; throw e; }
+  try { const { size } = fileOnly(await fh.stat()), len = Math.min(size, want), buf = Buffer.alloc(len); await readWhole(fh, buf, 0, len, size - len, 'the end of the file'); return { buf, whole: len === size }; }
   finally { await fh.close(); }   // a close refused is a look that failed: the end was not read
 }
 /** the same in this turn — ONLY a synchronous flush's (a stop: the loop cannot turn, and the write after it is waited for anyway) */
 function endOfSync(file, want) {
   let fd;
-  try { fd = fs.openSync(file, 'r'); } catch (e) { if (e && e.code === 'ENOENT') return { buf: Buffer.alloc(0), whole: true }; throw e; }
-  try { const { size } = fs.fstatSync(fd), len = Math.min(size, want), buf = Buffer.alloc(len); readWholeSync(fd, buf, 0, len, size - len, 'the end of the file'); return { buf, whole: len === size }; }
+  try { fd = fs.openSync(file, TAIL); } catch (e) { if (e && e.code === 'ENOENT') return { buf: Buffer.alloc(0), whole: true }; throw e; }
+  try { const { size } = fileOnly(fs.fstatSync(fd)), len = Math.min(size, want), buf = Buffer.alloc(len); readWholeSync(fd, buf, 0, len, size - len, 'the end of the file'); return { buf, whole: len === size }; }
   finally { fs.closeSync(fd); }
 }
 // ONE SUCH STEP AT A TIME IN THE PROCESS (a look, a roll), each bounded: a storage that does not answer holds at most ONE of the four

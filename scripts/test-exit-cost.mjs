@@ -461,7 +461,7 @@ console.log('③b no line twice (B-574d, 主开发 r15081): an append not answer
     const openS = fs.openSync;
     const atStop = async (name, o) => {
       const J = of(FAST, name, { unread: 'wait', ...o }); J.add(0); J.step(); J.add(1); closed = 'EIO'; J.step({ land: true, answer: false });
-      fs.openSync = function (p, ...r) { if (String(p) === J.file && r[0] === 'r') throw Object.assign(new Error('refused'), { code: 'EIO' }); return openS.call(this, p, ...r); };
+      fs.openSync = function (p, ...r) { if (String(p) === J.file && typeof r[0] === 'number' && (r[0] & 3) === fs.constants.O_RDONLY) throw Object.assign(new Error('refused'), { code: 'EIO' }); return openS.call(this, p, ...r); };
       let last; try { last = J.step({ sync: true }); } finally { fs.openSync = openS; closed = null; }
       return { last, ones: (J.text() || '').split('\n').filter((l) => l && JSON.parse(l).i === 1).length, lost: J.jr.lost().total, left: J.jr.pending().length, said: J.said.filter((m) => /at the stop \(EIO\)/.test(m)).length };
     };
@@ -508,7 +508,7 @@ console.log('③b no line twice (B-574d, 主开发 r15081): an append not answer
   ok(K3.jr.settleNow() === false && K3.jr.pending().length === 1 && K3.text() === null, 'a storage that refuses the line: the rewriter is told no, the line stays queued');
   const rewriter = async (mod, name) => {   // a MONEY file: the line stands, its answer is lost and the file's end cannot be read in this turn
     const J = of(mod, name, { unread: 'wait', flush: () => J.step({ sync: true }) }); J.add(0); J.step(); J.add(1); J.step({ land: true, answer: false });
-    const open1 = fs.openSync; fs.openSync = function (p, ...r) { if (String(p) === J.file && r[0] === 'r') throw Object.assign(new Error('refused'), { code: 'EIO' }); return open1.call(this, p, ...r); };
+    const open1 = fs.openSync; fs.openSync = function (p, ...r) { if (String(p) === J.file && typeof r[0] === 'number' && (r[0] & 3) === fs.constants.O_RDONLY) throw Object.assign(new Error('refused'), { code: 'EIO' }); return open1.call(this, p, ...r); };
     let yes; try { yes = J.jr.settleNow(); } finally { fs.openSync = open1; }
     const left = J.jr.pending().length; await until(() => J.jr.pending().length === 0);
     return { yes, left, text: J.text() };

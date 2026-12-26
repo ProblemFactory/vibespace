@@ -295,7 +295,9 @@ function writeJob(m, fs = FS) {
     // B-f276 1c (r1143 (1)): an own-only store's FIRST append is an exclusive create; every later one is checked by the open file's numbers
     // …and a LATER own-only open never creates the file (its round whfrsuwsp's follow, judged): a journal gone since is not this store's to
     // make again — refused as not its own (its store holds the family), never an empty file made in a folder that may be a mount's
-    const fl = m.ownOnly ? (!OWN.get(m.file) && !m.own ? 'ax' : FS.constants.O_WRONLY | FS.constants.O_APPEND) : 'a';
+    // A PIPE AT THE PATH: every append store shares this thread, and an open that waits for a pipe's reader holds them all, a stop too. It opens at once or is refused (ENXIO), and what is not a file is never appended to (ENOTFILE)
+    const NOW = FS.constants.O_NONBLOCK || 0;
+    const fl = m.ownOnly ? (!OWN.get(m.file) && !m.own ? 'ax' : FS.constants.O_WRONLY | FS.constants.O_APPEND | NOW) : FS.constants.O_WRONLY | FS.constants.O_APPEND | FS.constants.O_CREAT | NOW;
     // the ONE open of an append (made again after a ring's rotation); a missing parent directory is made here, on the writer's
     // thread, ONLY for a store that asks (`m.makeDir` — B-48a4: the hub's audit rings, whose old main-thread code made it per line)
     const openA = () => {
@@ -313,7 +315,9 @@ function writeJob(m, fs = FS) {
     }
     let err = null, size0 = null, noSync = null;
     try {
-      size0 = fs.fstatSync(fd).size;
+      const at = fs.fstatSync(fd);
+      if (!at.isFile()) throw Object.assign(new Error(`${m.file}: what stands there is not a file — nothing is appended to it`), { code: 'ENOTFILE' });
+      size0 = at.size;
       folderCheck(fs, m, fd);   // B-574d: before a ring's rotation and before its bytes (EFOLDER: nothing appended)
       // B-48a4: A RING (the hub's audits): past `rotateAt` the live file moves to `.1` (or the ring's own `rotateTo`, G7) HERE — on the writer's thread, in
       // order with every append of the file, before these bytes — never on the main loop or the fs threadpool; the old `.1` goes
