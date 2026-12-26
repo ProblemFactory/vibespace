@@ -118,14 +118,16 @@ const cleanup = () => {
 process.on('exit', cleanup);
 const waitServer = () => hub.ready();
 ok(verdictOf(await waitServer()), 'the worktree server booted on the seeded store');
-const api = async (method, p, body) => { const r = await fetch(`http://127.0.0.1:${PORT}${p}`, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }); let j = {}; try { j = await r.json(); } catch {} return { status: r.status, json: j }; };
+const api = async (method, p, body, { ms = 60000 } = {}) => { const r = await fetch(`http://127.0.0.1:${PORT}${p}`, { method, signal: AbortSignal.timeout(ms), headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }); let j = {}; try { j = await r.json(); } catch {} return { status: r.status, json: j }; };
 /** The list stands: the hub's own word that its index is read (no `paused`, the counts there). While it says `paused.reading` it is asked again, `ms` at most;
- *  a list paused for another reason, or a start that failed, is no wait: it ends at once, its reason kept. `met` = the first answer given while reading. */
+ *  a list paused for another reason, or a start that failed, is no wait: it ends at once, its reason kept. `met` = the first answer given while reading. An
+ *  ask the hub does not answer is ended too: were it to wait for the landing, the suite, which holds that back until it was answered, would wait on it */
 async function listStands({ ms = 60000, onReading = () => {} } = {}) {
   const t0 = Date.now(); let met = null, asked = 0;
   for (;;) {
-    const r = await api('GET', '/api/channels'), d = r.json, p = d.paused || null, reading = (p && p.reading) || null; asked++;
-    const said = { asked, after: Date.now() - t0, status: r.status, met, paused: p };
+    const r = await api('GET', '/api/channels', undefined, { ms: 20000 }).catch((e) => ({ status: null, json: {}, error: String((e && e.name) || e) }));
+    const d = r.json, p = d.paused || null, reading = (p && p.reading) || null; asked++;
+    const said = { asked, after: Date.now() - t0, status: r.status, error: r.error, met, paused: p };
     if (r.status === 200 && !p && d.counts) return { stands: true, first: d, ...said };
     if ((p && !reading) || (reading && reading.failed) || said.after > ms) return { stands: false, first: d, ...said };
     if (reading && !met) { met = { done: reading.done, of: reading.of, counts: d.counts, rows: (d.conversations || []).length }; onReading(); }
@@ -184,7 +186,8 @@ async function newPage() {
 const L = await listStands({ onReading: () => fs.rmSync(INDEX_HELD, { force: true }) });
 ok(!!L.met && L.met.counts === null && L.met.rows === 0, 'RED FORMED AT WILL (主开发 r18055, the hosted run of 2.369.461\'s candidate): asked while the hub still reads its index, the first read has no counts and no row — the read as it was threw here', J(L.met));
 console.log(`    (the hub's list: ${L.met ? `still being read at the first ask (${L.met.done} of ${L.met.of} bytes)` : 'read before the first ask'}; it stands after ${L.after} ms, ${L.asked} ask(s))`);
-ok(L.stands, 'the first read waits for the hub\'s own word that the list is read (no pause, the counts there)', J({ asked: L.asked, after: L.after, status: L.status, paused: L.paused }));
+ok(L.stands, 'the first read waits for the hub\'s own word that the list is read (no pause, the counts there)', J({ asked: L.asked, after: L.after, status: L.status, error: L.error, paused: L.paused }));
+if (!L.stands) { console.log(`\nFAILED (${pass} passed, ${fail} failed): no list, so no panel to read`); process.exit(1); }
 const first = L.first;
 const every = [];
 for (let before = null, k = 0; k < 20; k++) {
@@ -431,6 +434,7 @@ const foldedAndOpened = (road) => `(async () => {
     if (${J(road)} === 'word') ${hubWordOf(digest, 'all')}
     else { out.answered = await until(() => S.out === 0); const state = await (await fetch('/api/user-state')).json(); out.said = (state.channelsPanelFolds || {})['acct:lark']; out.before = at(); hear({ type: 'user-state-updated', state }); }
     out.drawn = at();
+    out.quiet1 = await until(() => S.out === 0);   // the first save is answered before the second is made: the hub lands them in this order
     const opens = S.opens; S.hold = new Promise((r) => { letGo = r; });
     head.click(); out.opened = at();
     out.echoed = await until(() => S.opens > opens); out.passedOver = S.out > 0; out.stays = at();
@@ -443,7 +447,7 @@ for (const [road, words] of [['word', 'a word of the hub between the two presses
   const from = await layBack(p1);
   const R = await p1.evaljs(foldedAndOpened(road));
   ok(from.whole && R.from.partOpen && R.from.box[2] > 0 && !R.folded.secOpen && R.folded.partOpen && !R.drawn.partOpen && (road === 'word' || (R.answered && R.said === true)), `FIXTURE (⑤d, ${road}): the press folds the section and draws nothing; ${road === 'word' ? 'the hub\'s word' : 'the echo behind its save\'s answer'} folds the part Accounts`, J({ from, R }));
-  ok(leftFolded(R.opened) && R.echoed && R.passedOver && leftFolded(R.stays) && R.quiet && leftFolded(R.left), `RED FORMED AT WILL (主开发 r18055, r18056, the hosted run of 2.369.461's candidate): ${words} — the section opened again as the leg did leaves the part folded, the ⋯ with no box`, J(R));
+  ok(R.quiet1 && leftFolded(R.opened) && R.echoed && R.passedOver && leftFolded(R.stays) && R.quiet && leftFolded(R.left), `RED FORMED AT WILL (主开发 r18055, r18056, the hosted run of 2.369.461's candidate): ${words} — the section opened again as the leg did leaves the part folded, the ⋯ with no box`, J(R));
   const H = await clickHeadAcross(p1, digest, '.chan-sec.chan-account .chan-sec-more', 'unread');
   ok(gateOf(H.found) && gateOf(H.landed) && H.menus === 1 && gateOf(H.sameHead) && verdictOf(J(H.at) === J(H0.at)), `⑤d THE SAME LEFT-OVER, laid back whole before the next leg: its ⋯ click opens the menu under the button`, J(H));
 }
