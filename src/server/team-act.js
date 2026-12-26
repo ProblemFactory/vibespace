@@ -116,7 +116,8 @@ function create({ tasks, engine, lineOf, liveOf = () => null, agents = () => [],
       try { await takeBack(tk, { team: T, whole: false, by }); } catch (e2) {
         const why = codeOf(e), then = codeOf(e2);
         log(`the team ${T} was not made (${why}) and could not be taken back whole (${then}): what is left of it holds no right, and the next start looks again`);
-        const r = said(e); throw stop({ ...r, team: T, why: `${r.why}. And what stood of it already could not be taken back (${then}): nobody leads it and it holds no right. Delete it, or the next start of VibeSpace does` });
+        const { grantHalf, ...r } = said(e);   // (`grantHalf` says of the key alone that it is as it was before, in the person's language: here something does stand)
+        throw stop({ ...r, team: T, why: `${grantHalf ? 'the team was not made: the storage did not write its key (it is slow or failing)' : r.why}. And what stood of it already could not be taken back (${then}): nobody leads it and it holds no right. Delete it, or the next start of VibeSpace does` });
       }
       throw e;
     }
