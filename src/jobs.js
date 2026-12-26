@@ -9314,6 +9314,13 @@ class JobManager {
       map.set(jobId, list);
     });
   }
+  /** THE HEAD of a job (row B-9a2a): what a list says of one it does not draw — its folded line's name, count, state and time, whether a person has
+   *  seen it. The fields a snapshot has, by the same rules; none of its brief, its commands or its runs, which cost the most to tell. `head: true` says so */
+  headOf(job) {
+    const run = job.runs && job.runs[job.runs.length - 1];
+    return { id: job.id, head: true, kind: job.kind, name: job.name ? this.labelOf(job) : job.name, state: job.state, desiredUp: job.desiredUp, createdAt: job.createdAt, clearedAt: job.clearedAt || null,
+      run: run ? { startedAt: run.startedAt, endedAt: run.endedAt || null } : null, ack: M.ackState(job) };
+  }
   snapshot(job, { tail = 0, author = false, logRead = null } = {}) {   // r11030 (1): `logRead` = logTailOf's answer, read off the loop before
     const run = job.runs && job.runs[job.runs.length - 1];
     const over = oneTimeOver(job) === 'over';   // B-f576: a one-time schedule that never fires (again) — no next time, and its row offers no Resume

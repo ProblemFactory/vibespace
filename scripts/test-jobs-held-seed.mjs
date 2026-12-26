@@ -62,15 +62,19 @@ let snaps = 0;
 const snapshot0 = jm.snapshot.bind(jm);
 jm.snapshot = (j) => { snaps++; stall(STALL_MS); return snapshot0(j); };   // THE PLACED STALL: a slow snapshot, as 878 jobs and their redaction are
 const routeOf = (p) => (routes.find((r) => r.verb === 'GET' && r.p === p) || {}).h;
-const call = (p, query = {}) => { const res = { code: 200, body: null, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } }; const t0 = Date.now(); routeOf(p)({ query, headers: {}, params: {} }, res); return { ...res, ms: Date.now() - t0 }; };
+const call = (p, query = {}) => new Promise((resolve) => {   // an answer in pieces is taken too: the list goes out in slices (row B-9a2a)
+  const t0 = Date.now(), parts = [], done = () => resolve({ code: res.code, body: res.body, ms: Date.now() - t0 });
+  const res = { code: 200, body: null, on() { return this; }, setHeader() { }, status(c) { this.code = c; return this; }, json(b) { this.body = b; done(); return this; }, write(s) { parts.push(s); return true; }, end(s = '') { this.body = JSON.parse(parts.join('') + s); done(); } };
+  routeOf(p)({ query, headers: {}, params: {} }, res);
+});
 const iHeld = routes.findIndex((r) => r.verb === 'GET' && r.p === '/api/jobs/held'), iId = routes.findIndex((r) => r.verb === 'GET' && r.p === '/api/jobs/:id');
 ok(iHeld >= 0 && iId > iHeld, `the route is there, BEFORE /api/jobs/:id (which would take «held» for an id): at ${iHeld}, :id at ${iId}`);
 const want = jm.heldDigest();
-const h1 = call('/api/jobs/held'), s1 = snaps;
-const l1 = call('/api/jobs'), s2 = snaps - s1;
+const h1 = await call('/api/jobs/held'), s1 = snaps;
+const l1 = await call('/api/jobs'), s2 = snaps - s1;
 ok(h1.code === 200 && JSON.stringify(h1.body) === JSON.stringify({ held: want }) && want.total === 3, 'it answers the digest alone — the very one the engine keeps (two conversations, three notices)', h1.body);
 ok(s1 === 0, `with NO job's snapshot (${s1})`);
-ok(l1.code === 200 && JSON.stringify(l1.body.held) === JSON.stringify(want) && s2 === N && l1.ms >= N * STALL_MS * 0.8, `CONTROL: the list carries the same digest after snapshotting all ${N} jobs (${s2}) — ${l1.ms} ms on the loop`);
+ok(l1.code === 200 && JSON.stringify(l1.body.held) === JSON.stringify(want) && s2 === N && l1.ms >= N * STALL_MS * 0.8, `CONTROL: the list carries the same digest after snapshotting all ${N} jobs (${s2}) — ${l1.ms} ms of its work`);
 ok(h1.ms < l1.ms / 4, `the digest's route: ${h1.ms} ms, under a quarter of the list's ${l1.ms} ms measured in this run`);
 jm.d.broadcast('jobs-updated', { id: 'jb-held0000' });
 const frame = frames.find((m) => m.type === 'jobs-updated');
@@ -82,7 +86,7 @@ const KSRC = read('src/lib/jobs-held.js');
 const K = require(path.join(ROOT, 'src/lib/jobs-held.js'));
 function page(mod, { fail = false } = {}) {
   const asked = [];
-  const fetchJson = async (url) => { asked.push(url); await new Promise((r) => setTimeout(r, 5)); if (fail) throw new Error('offline'); const p = url.split('?')[0]; return routeOf(p) ? call(p).body : null; };
+  const fetchJson = async (url) => { asked.push(url); await new Promise((r) => setTimeout(r, 5)); if (fail) throw new Error('offline'); const p = url.split('?')[0]; return routeOf(p) ? (await call(p)).body : null; };
   return { asked, keeper: mod.createHeldKeeper({ fetchJson }) };
 }
 {
@@ -120,8 +124,8 @@ WD.section('③');
 {
   // the release's seed, chat-view.js before this unit: «fetchJson('/api/jobs').then((r) => { if (r && r.held) this._applyJobsHeld(r.held); })» — once per view
   const s0 = snaps; let held = 0; const t0 = Date.now(), seen = [];
-  for (let v = 0; v < VIEWS; v++) { const r = call('/api/jobs'); held = Math.max(held, r.ms); if (r.body && r.body.held) seen.push(r.body.held); }
-  ok(snaps - s0 === VIEWS * N && seen.length === VIEWS && held >= N * STALL_MS * 0.8, `CONTROL (the release's seed): ${VIEWS} views ⇒ ${snaps - s0} snapshots, each GET holding the loop ${held} ms at most, ${Date.now() - t0} ms in all — for the same digest`);
+  for (let v = 0; v < VIEWS; v++) { const r = await call('/api/jobs'); held = Math.max(held, r.ms); if (r.body && r.body.held) seen.push(r.body.held); }
+  ok(snaps - s0 === VIEWS * N && seen.length === VIEWS && held >= N * STALL_MS * 0.8, `CONTROL (the release's seed): ${VIEWS} views ⇒ ${snaps - s0} snapshots, each GET ${held} ms of work at most, ${Date.now() - t0} ms in all — for the same digest`);
 }
 const MK = mutantCopies('jobs-held-seed', ROOT);
 const SHARED = '      if (asking) return asking;\n';

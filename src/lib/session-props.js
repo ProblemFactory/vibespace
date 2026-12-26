@@ -54,7 +54,7 @@ function ownedJobs(conv, onChange) {
     const was = c ? c.key : null;
     ownedJobsMemo.set(conv, { ...(c || { rows: null, key: null }), at: Date.now(), busy: true });
     const gen = ownedJobsGen;
-    fetchJson('/api/jobs').then((r) => {
+    fetchJson('/api/jobs?heads=1').then((r) => {
       if (gen !== ownedJobsGen) return;
       const rows = r && !r.error && Array.isArray(r.jobs) ? ownedJobsView(r.jobs, conv) : (c ? c.rows : null);
       const key = JSON.stringify(rows);

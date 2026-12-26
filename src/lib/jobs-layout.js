@@ -10,6 +10,8 @@
  *   familyOf(name)                      the NAME FAMILY rule (a pure string function with a table test)
  *   foldTasks(tasks, {expanded, sessionNames})  owner session → name family → rows
  *   pruneFolds(folds, layout)           the persisted fold map, minus keys no group holds
+ *   listToDraw(answer, {whole, folds, stands})   the hub's list with every row a page is about to draw told whole (row B-9a2a);
+ *   drawnHeads(jobs, folds) · withWhole(jobs, asked, rows)   its two halves
  *   heldText(digest, {t})               the held-notification sentence, words by the device's own t()
  *   deliveryReasonWords(line, {t})      a Delivery-log line's reason in a person's words (a parked held line; a line that fell at once)
  *   memoryChip(job, t) · memoryEndWords(job, t) · memorySourceWords(job, t) · memoryWords(mb) · memoryFieldValue(job) ·
@@ -168,6 +170,34 @@ export function pruneFolds(folds, layout) {
   const out = {};
   for (const [k, v] of Object.entries(folds || {})) if (live.has(k)) out[k] = !!v;
   return out;
+}
+
+/** row B-9a2a: the hub tells an ended task as a HEAD (`head: true`: what its folded line, the counts and the ✓ read), and a card draws more than that.
+ *  → the ids of the heads that stand in an open group of an open session under these folds: the page asks for these whole before it draws. */
+export function drawnHeads(jobs, folds) {
+  const open = foldTasks((jobs || []).filter((j) => j.kind === 'task'), { expanded: folds || {} }).sessions.filter((s) => s.expanded).flatMap((s) => s.groups.filter((g) => g.expanded));
+  return open.flatMap((g) => g.jobs).filter((j) => j.head).map((j) => j.id);
+}
+/** …the list with those told whole, each in its place; one asked for and not told is gone since. A row told whole is no head, whatever it says. */
+export function withWhole(jobs, asked, rows) {
+  const got = new Map((rows || []).map((r) => [r.id, { ...r, head: undefined }])), want = new Set(asked);
+  return (jobs || []).filter((j) => !want.has(j.id) || got.has(j.id)).map((j) => got.get(j.id) || j);
+}
+/** …and the two together: `r` = the hub's answer to ?heads=1; `whole(ids)` asks for these whole (WHOLE_AT_ONCE at the most, the hub's own bound) and answers
+ *  as it did; `folds()` = the fold map now; `stands()`: is this still the render that asked? → the answer with a list to draw, a refusal as it came, or null
+ *  (the render went). A row told whole can stand in another group than its head did, and open that one: asked again until no drawn row is a head. */
+export const WHOLE_AT_ONCE = 200;
+export async function listToDraw(r, { whole, folds = () => null, stands = () => true }) {
+  let jobs = r.jobs || [];
+  for (let ids = drawnHeads(jobs, folds()); ids.length; ids = drawnHeads(jobs, folds())) {
+    const parts = Array.from({ length: Math.ceil(ids.length / WHOLE_AT_ONCE) }, (_, i) => ids.slice(i * WHOLE_AT_ONCE, (i + 1) * WHOLE_AT_ONCE));
+    const told = await Promise.all(parts.map((p) => whole(p)));
+    if (!stands()) return null;
+    const not = told.findIndex((a) => !a || a.error);
+    if (not >= 0) return told[not];
+    jobs = withWhole(jobs, ids, told.flatMap((a) => a.jobs || []));
+  }
+  return { ...r, jobs };
 }
 
 /** B-ef83 unit 2 (c) (主开发 r4606 / r4668): a Delivery-log line's reason in a PERSON's words, en / zh / ja by the device's own t().

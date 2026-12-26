@@ -6989,6 +6989,7 @@ await section(async () => {
     ['src/jobs.js', 'const raw = String((job && (job.name || job.id)) || \'\');', 'THE accessor (labelOf: the name belted on its own, memoised)'],
     ['src/jobs.js', "const storeBytes = (obj) => JSON.stringify(obj, (k, v) => (k.startsWith('_') ? undefined : v), 1);", 'the record\'s writer — a whole-record serialization (r7): data/jobs.json and the archive, the hub\'s own files, never shown (lane lg-store-writes U4: the bytes the store writer and the archive\'s writeJsonAtomic both write)'],
     ['src/jobs.js', 'name: author || !job.name ? job.name : this.labelOf(job),', 'the author\'s own copy (the create echo, its own views) — a non-author\'s is the accessor\'s'],
+    ['src/jobs.js', 'name: job.name ? this.labelOf(job) : job.name,', 'a list\'s head (headOf, row B-9a2a): whether there IS a name — the words are the accessor\'s'],
     ['src/jobs.js', 'jobName: job.name, ownerCid:', 'a For-you copy\'s FIELD — the store belts jobName on its own (r3)'],
     ['src/jobs.js', "name: this._nameWords(`${job.name} run`),", 'the record\'s writer (a scheduled run\'s own record — r8: belted, by the value)'],
     ['src/jobs.js', 'const visNames = new Set(M.visibleJobs([...this.jobs.values()], caller).map((j) => j.name));', 'the record\'s writer (resolveName\'s uniqueness — never shown)'],

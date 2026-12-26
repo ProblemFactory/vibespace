@@ -67,7 +67,7 @@ function fakeApp() {
   const call = (m, p, { params = {}, query = {}, body = {} } = {}) => new Promise((resolve) => {
     const h = routes.get(m + ' ' + p);
     if (!h) return resolve({ status: 404, body: { error: 'no route ' + m + ' ' + p } });
-    const res = { _status: 200, status(c) { this._status = c; return this; }, json(o) { resolve({ status: this._status, body: o }); } };
+    const res = { _status: 200, status(c) { this._status = c; return this; }, json(o) { resolve({ status: this._status, body: o }); }, _parts: [], on() { return this; }, setHeader() { }, write(s) { this._parts.push(s); return true; }, end(s = '') { this.json(JSON.parse(this._parts.join('') + s)); } };   // (a list goes out in pieces where one slice does not do it: row B-9a2a)
     Promise.resolve().then(() => h({ params, query, body, headers: {} }, res)).catch((e) => resolve({ status: 500, body: { error: e.message } }));
   });
   return { app, call };
@@ -233,7 +233,8 @@ const oldId = doneIds[0];
 const g = await call('GET', '/api/jobs/:id', { params: { id: oldId }, query: { tail: 5 } });
 ok(g.status === 200 && g.body.job.archived === true && g.body.job.id === oldId && g.body.job.archivedWhy === 'done' && 'run' in g.body.job && 'ack' in g.body.job, 'GET /api/jobs/:id of an ARCHIVED id answers 200 with archived:true and the live snapshot shape');
 const live = list0.body.jobs.find((j) => j.id === oldId);
-const shapeKeys = (o) => Object.keys(o).filter((k) => !['archived', 'archivedAt', 'archivedWhy', 'envKeys', 'envFrom', 'ownerSession', 'access', 'runs', 'interaction', 'logTail'].includes(k)).sort().join(',');
+const shapeKeys = (o) => Object.keys(JSON.parse(JSON.stringify(o))).filter(   /* as they go out: a list told in pieces (row B-9a2a) has been through JSON, the one job here has not */
+  (k) => !['archived', 'archivedAt', 'archivedWhy', 'envKeys', 'envFrom', 'ownerSession', 'access', 'runs', 'interaction', 'logTail'].includes(k)).sort().join(',');
 ok(shapeKeys(g.body.job) === shapeKeys(live), 'the archived snapshot carries every key the live snapshot carries (plus the archive marks)');
 const la = await call('GET', '/api/jobs', { query: { archived: '1' } });
 ok(la.status === 200 && la.body.archived === true && la.body.jobs.length === jm.archivedCount() && verdictOf(la.body.jobs.every((j) => j.archived === true && j.archivedAt)), 'GET /api/jobs?archived=1 lists the archive (same shape + archivedAt)');

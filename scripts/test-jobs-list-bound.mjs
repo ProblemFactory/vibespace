@@ -22,6 +22,7 @@ import { createRequire } from 'node:module';
 import { execFile } from 'node:child_process';
 import { checker } from './lib/check.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
+import { answerOf, fillStore, holdOf, least } from './jobs-store-kit.mjs';   // the made-up store, a response that takes pieces, the meter
 
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const require = createRequire(import.meta.url);
@@ -182,27 +183,7 @@ jm._spawn = (job, trigger) => { job.runs = job.runs || []; job.runs.push({ start
 fs.mkdirSync(path.join(TMP, 'jobs'), { recursive: true }); hush(() => jm.init()); for (const t of jm._timers || []) clearInterval(t);
 const must = (r) => { if (!r || !r.job) throw new Error('setup create: ' + JSON.stringify(r)); return r.job; };
 const make = (k, spec) => jm.jobs.get(must(hush(() => jm.create({ kind: 'task', cmd, owner: ownerOf(k), access: OPEN, ...spec }, caller(k)))).id);
-const T0 = Date.now();
-{
-  // each kind made by the engine's own create, then copied with another id, time and end: what a store of a busy instance keeps
-  const words = 'the nightly build of the made-up project, its log is under the work folder; when it ends read the last lines and say what was red — nothing else waits on it. ';
-  const base = {
-    task: make('A', { name: 'build', context: { payload: words.repeat(3) }, note: 'a build' }), service: make('A', { kind: 'service', name: 'preview' }),
-    every: make('A', { kind: 'cron', name: 'hourly', schedule: { everyMs: 3600e3 }, action: { type: 'notify', text: words } }), once: make('A', { kind: 'cron', name: 'once', schedule: { at: T0 + 9 * DAY }, action: { type: 'notify', text: words } }),
-  };
-  const copyOf = (from, id, k, over) => { const j = { ...JSON.parse(JSON.stringify(from)), id, owner: ownerOf(k), ...over }; jm.jobs.set(id, j); return j; };
-  const pad = (n) => String(n).padStart(8, '0'), rest = JOBS - jm.jobs.size;
-  for (let n = 0; n < rest; n++) {
-    const k = n % 3 === 0 ? 'A' : 'B', id = `jb-${pad(n)}`;
-    if (n < 40) copyOf(base.service, id, k, { name: `preview-${n}`, state: n % 8 === 0 ? 'failed' : 'up' });
-    else if (n < 60) copyOf(base.every, id, k, { name: `hourly-${n}`, state: 'scheduled', nextFireAt: T0 + n * 60e3 });
-    else {
-      const end = T0 - ((n - 60) / (rest - 60)) * 120 * DAY - 5e3;   // four months of them, evenly
-      copyOf(base.task, id, k, { name: `build-${n}`, state: n % 11 === 0 ? 'failed' : 'done', progress: `step ${n} of the made-up work`, createdAt: end - 600e3, runs: [{ startedAt: end - 600e3, spawnedAt: end - 599e3, endedAt: end, exit: n % 11 === 0 ? 1 : 0, cause: 'exit', trigger: 'create', lastLine: words.slice(0, 120) }],
-        subscribers: n % 40 === 0 ? [{ conversationId: CID.A, sessionId: 'A', ts: end }] : [], notifyLog: [1, 2, 3].map((x) => ({ ts: end + x, ok: true, lane: 'message', what: words.slice(0, 90) })) });
-    }
-  }
-}
+const T0 = Date.now(); fillStore(jm, { jobs: JOBS, now: T0, make, owners: [ownerOf('A'), ownerOf('B')] });
 const tasks = new TaskGroupManager({ dataDir: path.join(TMP, 'tg'), onChange: () => { } }), activeSessions = new Map(), metaM = new Map();
 for (const k of ['A', 'B']) activeSessions.set(k, { claudeSessionId: CID[k], backend: 'claude', name: k, mode: 'chat', cwd: CWD, agentToken: `vsst_${k}`, sockName: `sock-${k}`, clients: new Map(), createdAt: 1 });
 const DEPS = {
@@ -216,26 +197,12 @@ function mount(mod) {
   const routes = {}, put = (v) => (p, h) => { routes[`${v} ${p}`] = h; };
   hush(() => mod.setupAgentRoutes({ app: { get: put('GET'), post: put('POST'), put() { }, patch() { }, delete() { }, use() { } }, ...DEPS }));
   return (query = {}, { token = 'vsst_A', key = 'GET /api/agent/jobs', params = {}, during = null } = {}) => new Promise((resolve) => {
-    const out = { code: 200, text: '', writes: 0, json: 0, sync: true, ended: false, left: null }, done = () => { out.ended = true; resolve(out); };
-    const res = { headersSent: false, setHeader() { }, on(ev, fn) { if (ev === 'close') out.left = () => { fn(); setTimeout(() => resolve(out), 30); }; }, destroy: done,
-      status(c) { out.code = c; return res; }, json(o) { out.json++; out.text = JSON.stringify(o); res.headersSent = true; done(); return res; }, write(s) { out.writes++; res.headersSent = true; out.text += s; return true; }, end(s = '') { out.text += s; done(); } };
+    const { out, res } = answerOf(resolve);
     routes[key]({ headers: { authorization: 'Bearer ' + token }, params, query, body: {} }, res);
     if (!out.ended) { out.sync = false; if (during) during(out); }
   });
 }
 const rowsOf = (r) => JSON.parse(r.text).jobs, idsOf = (r) => rowsOf(r).map((j) => j.id);
-let sfd = -1; try { sfd = fs.openSync('/proc/thread-self/schedstat', 'r'); } catch { /* no such file: the wall stands */ }
-const sbuf = Buffer.alloc(128), waited = () => { if (sfd < 0) return 0; const n = fs.readSync(sfd, sbuf, 0, 128, 0); return Number(sbuf.toString('latin1', 0, n).split(/\s+/)[1]) / 1e6; };
-/** THE METER: the loop's longest stretch while `fn` runs — the gap between two beats of a setImmediate chain, less the time this thread stood ready and was not run (schedstat's second field: a machine full of other work adds that to every wall) */
-async function holdOf(fn) {
-  await new Promise((r) => setImmediate(r));
-  let last = process.hrtime.bigint(), w = waited(), worst = 0, beats = 0, run = true;
-  const look = () => { const n = process.hrtime.bigint(), w1 = waited(), g = Number(n - last) / 1e6 - (w1 - w); if (g > worst) worst = g; last = n; w = w1; }, beat = () => { look(); beats++; if (run) setImmediate(beat); };
-  setImmediate(beat); const out = await fn(); look(); run = false;
-  return { turn: Math.round(worst * 10) / 10, beats, out };
-}
-/** the least of three: a stretch the code makes is in every one of them */
-const least = async (fn) => { let best = null; for (let k = 0; k < 3; k++) { const r = await holdOf(fn); if (!best || r.turn < best.turn) best = r; } return best; };
 const ask = mount(AR);
 {
   const own = (j) => j.owner.conversation.id === CID.A, live = [...jm.jobs.values()], over = live.filter(M.hasEnded), goes = live.filter((j) => !M.hasEnded(j));
@@ -267,7 +234,8 @@ const ask = mount(AR);
   // MEASURED. «before»: a copy of the routes over copies of the two time files whose formatters are made at every time and whose list is every job in one turn: the release's work
   const wwOld = MJ.write('src/when-words.js', anchored(anchored(read('src/when-words.js'), 'return zone ? once(FMT, `${kind} ${zone}`, make) : make(); };', 'return make(); };', 'a name\'s formatter made at every time'), 'return once(ZONES, s, () => {', 'return ((map, key, make) => make())(ZONES, s, () => {', 'a zone judged at every time'), 'old-times');
   const ofOld = MJ.write('src/server/owner-facts.js', anchored(anchored(read('src/server/owner-facts.js'), "require('../when-words.js')", `require(${JSON.stringify(wwOld)})`, 'the old times'), 'if (!system || system.tz !== tz)', 'if (true)', 'the system\'s zone at every time'), 'old-times');
-  const ARSRC = read('src/agent-routes.js'), oneTurn = anchored(ARSRC, 'LIST_SLICE_MS = 8', 'LIST_SLICE_MS = Infinity', 'the list in one turn');
+  const whole = MJ.write('src/server/list-answer.js', anchored(read('src/server/list-answer.js'), 'LIST_SLICE_MS = 8', 'LIST_SLICE_MS = Infinity', 'the list in one turn'), 'one-turn');
+  const oneTurn = anchored(read('src/agent-routes.js'), "require('./server/list-answer.js')", `require(${JSON.stringify(whole)})`, 'the list in one turn');
   const askOld = mount(MJ.load('src/agent-routes.js', anchored(anchored(oneTurn, "require('./server/owner-facts.js')", `require(${JSON.stringify(ofOld)})`, 'the old times'), 'all: !!req.query.all', 'all: true', 'every job told'), 'before'));
   const askTurn = mount(MJ.load('src/agent-routes.js', oneTurn, 'one-turn'));
   await ask({ all: '1' });

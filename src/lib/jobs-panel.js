@@ -18,7 +18,7 @@ import { sanitizeHtml } from './safe-html.js';
 import { mountDiagrams } from './mermaid-render.js'; // lane chat-mermaid: a panel's ```mermaid fence draws
 import { registerWindowType } from './window-types.js';
 import { nameOrGone } from './plain-words.js'; // lane ui-plain-words M2a: a gone conversation / group is named in words, its id in the tooltip
-import { badgeCounts, foldTasks, pruneFolds, heldText, ackableIds, isFoldKey, publishBlockedNote, termOwedNote, memoryChip, hubBoundNote, memoryEndWords, memorySourceWords, memoryWords, memoryFieldValue, memorySetValue, memoryCapWords, memoryEffectiveWords, nodeHeapWords, budgetWords, budgetRefusalPersonWords, runLeftWords, runReachWords, deliveryReasonWords } from './jobs-layout.js';
+import { badgeCounts, foldTasks, pruneFolds, listToDraw, heldText, ackableIds, isFoldKey, publishBlockedNote, termOwedNote, memoryChip, hubBoundNote, memoryEndWords, memorySourceWords, memoryWords, memoryFieldValue, memorySetValue, memoryCapWords, memoryEffectiveWords, nodeHeapWords, budgetWords, budgetRefusalPersonWords, runLeftWords, runReachWords, deliveryReasonWords } from './jobs-layout.js';
 import { attachDictation, voiceField } from './voice-input.js'; // lane voice-everywhere: the microphone on every message box
 
 const GLYPH = { 'awaiting-user': '⚑', failed: '✖', unverified: '?', missed: '✖', up: '●', starting: '◌', waiting: '◌', down: '○', scheduled: '◷', interrupted: '⚠', done: '✔' }; // text glyphs only — emoji ban
@@ -78,6 +78,15 @@ async function loadFolds(app) {
   FOLDS = folds; FOLDS_READ = true;
   if (dropped && !foldsCleaned) { foldsCleaned = true; fetch('/api/user-state', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jobsPanelFolds: FOLDS }) }).catch(() => {}); }
   return FOLDS;
+}
+/** row B-9a2a: THE PANEL'S LIST. The hub tells an ended task by its head alone (a list can hold thousands, a page draws few of them); those that stand in an
+ *  open group are asked for whole before anything is drawn (listToDraw), so every card is drawn as ever. `stands`: is this still the render that asked? An
+ *  answer after a newer one, or for a panel that went, is dropped (null). → the hub's answer, its refusal, or null. */
+async function askJobs(app, stands) {
+  const [r] = await Promise.all([fetchJson('/api/jobs?heads=1'), loadFolds(app)]);
+  if (!stands()) return null;
+  if (!answered(r)) return r;
+  return listToDraw(r, { stands, folds: () => FOLDS, whole: (ids) => fetchJson(`/api/jobs?ids=${encodeURIComponent(ids.join(','))}`) });
 }
 /** BATCH "Mark all seen" (2.369.121, owner: 批量已读): ONE request for every
  *  ackable id (a terminal one-shot not yet seen); the server acknowledges them
@@ -694,7 +703,7 @@ export function openJobsWindow(app, opts = {}) {
   let renderSeq = 0;
   async function render(fresh) {   // fresh === true: a person's Refresh (B-323e r1381 (3))
     const seq = ++renderSeq;
-    const [r] = await Promise.all([fetchJson('/api/jobs'), loadFolds(app)]);
+    const r = await askJobs(app, () => seq === renderSeq);
     if (seq !== renderSeq) return;
     root.textContent = '';
     if (!answered(r)) return sayRed(root, listErrorText(r));
@@ -740,7 +749,7 @@ openJobsWindow.renderRail = (app, c) => {
   if (app.sidebar) app.sidebar._jobsFocusId = null;
   let asked = !focusId;   // B-dffb: once a press
   async function render(fresh) {   // fresh === true: a person's Refresh (B-323e r1381 (3))
-    const [r] = await Promise.all([fetchJson('/api/jobs'), loadFolds(app)]);
+    const r = await askJobs(app, () => c.isConnected);
     if (!c.isConnected) return;
     root.textContent = '';
     if (!answered(r)) return sayRed(root, listErrorText(r));

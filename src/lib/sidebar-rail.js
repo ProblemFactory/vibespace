@@ -441,7 +441,7 @@ export function installSidebarRail(Sidebar) {
         this._railSetBadge('mounts', off ? off + '⏻' : '');
         const ch = await fetchJson('/api/channels?scope=totals').catch(() => null);
         if (ch && !ch.error) { this._railChanBadge('ch', Number(ch.needsMe) || 0); this._railSigninFrom(ch.signin); }   // lane attention-predicate-shared; lane channel-reauth-visible
-        const jb = await fetchJson('/api/jobs').catch(() => null);
+        const jb = await fetchJson('/api/jobs?open=1').catch(() => null);   // row B-9a2a: what a badge counts, no ended job that somebody has seen
         if (jb?.jobs) {
           // TRIAGE (design §13 rule 2): the badge counts awaiting-user +
           // UNACKNOWLEDGED failures only — one PURE counter shared with the

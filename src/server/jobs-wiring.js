@@ -9,6 +9,7 @@ const WO = require('../write-origin.js');   // piece 7: the person's door for th
 const personHere = (req) => { const h = (req && req.headers) || {}; if (WO.pressBearer(h) || typeof (req.body && req.body.token) === 'string') return false; return WO.pageVerdict(h, WO.ownOriginOf(h, { encrypted: !!(req.socket && req.socket.encrypted) })).ok === true; };
 const { JobManager } = require('../jobs.js');
 const M = require('../job-model.js');
+const { listAnswer } = require('./list-answer.js');   // row B-9a2a: a long list, built and sent in slices
 const SFW = require('../settings-file-words.js'); // B-8dcf item two (PURE): loaded with the module, never on a catch-up's pass (batch 21's cure)
 
 // B-323e (lane bl-keys-misc, 主开发 r1351 (1)): THE JOBS LIST'S «outside the registry» rows (`systemctl --user list-units`,
@@ -379,6 +380,14 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
   const archivedCount = () => { const n = jm.archivedCount(); return archiveHeld() ? null : n; };
   // 主开发 r14721 point 6: an answer that throws is answered 500 by name — never a request left unanswered
   const archiveFirst = (res, go) => { const run = () => { try { go(); } catch (e) { if (!res.headersSent) res.status(500).json({ error: `the job could not be read: ${(e && e.message) || e}` }); } }; const w = typeof jm.archiveRead === 'function' ? jm.archiveRead() : null; return w ? void w.then(run, run) : run(); };
+  // row B-9a2a: THE PAGE'S LIST IS TOLD IN SLICES, and of what a page folds only THE HEAD (jm.headOf), for a page draws few of thousands of ended tasks:
+  //   (no word)   every job whole, as an older page asks
+  //   ?heads=1    whole what runs, waits or is scheduled and every service and schedule (a page draws those); of an ended task its head
+  //   ?ids=a,b…   these alone, whole (the heads a page is about to draw; WHOLE_AT_ONCE at the most); one that went is left out
+  //   ?open=1     the heads of what counts for a badge: all that has not ended, and what failed and nobody has seen
+  const WHOLE_AT_ONCE = 200;
+  const wholeOf = (j) => ({ ...enrichPublished(jm.snapshot(j), j), access: j.access, envKeys: Object.keys(j.cmd?.env || {}), envFrom: j.envFrom || [], ownerSession: ownerOf(j), runs: runsOf(j), vaultUses: vaultUsesOf(j) });   // vaultUses: lane vault-job-approval — the card's «Uses from the vault» (the entries' Vault names: the person's view only)
+  const headOf = (j) => ({ ...jm.headOf(j), ownerSession: ownerOf(j) });
   app.get('/api/jobs', (req, res) => {
     if (!jm.ready) return res.status(503).json({ error: (jm.lockHeldWords && jm.lockHeldWords()) || (jm.initError ? `jobs engine down: ${jm.initError}` : 'jobs engine starting') });   // B-f276 (s1126): the lock's hold by name
     if (jm._unread && jm._unread.store && req.query.archived !== '1') return res.status(503).json(unreadAnswer());   // B-f276 cure r1: an empty list says why
@@ -388,13 +397,16 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
     function archivedNow() {
       const all = jm.archivedList();   // 主开发 r16110: THE LIST FIRST, then the hold — in the turn between «ready» and the engine's first turn the list is what asks the first read
       if (archiveHeld()) return res.status(503).json(archiveAnswer());
-      return res.json({ archived: true, jobs: all.map((r) => ({ ...jm.snapshotArchived(r), access: r.access, ownerSession: ownerOf(r), runs: runsOf(r), vaultUses: vaultUsesOf(r) })) });   // vaultUses: B-a08e (主开发 r1665) — the archived card names the entries it used, as the live one does
+      return listAnswer(res, { archived: true }, all, (r) => ({ ...jm.snapshotArchived(r), access: r.access, ownerSession: ownerOf(r), runs: runsOf(r), vaultUses: vaultUsesOf(r) }), { what: 'the archived jobs' });   // vaultUses: B-a08e (主开发 r1665) — the archived card names the entries it used, as the live one does
     }
-    res.json({
-      jobs: [...jm.jobs.values()].map((j) => ({ ...enrichPublished(jm.snapshot(j), j), access: j.access, envKeys: Object.keys(j.cmd?.env || {}), envFrom: j.envFrom || [], ownerSession: ownerOf(j), runs: runsOf(j), vaultUses: vaultUsesOf(j) })),   // vaultUses: lane vault-job-approval — the card's «Uses from the vault» (the entries' Vault names: the person's view only)
+    const told = (rowOf) => (j) => (jm.jobs.get(j.id) === j ? rowOf(j) : null);   // removed since the first slice: left out
+    if (req.query.ids) return listAnswer(res, {}, [...new Set(String(req.query.ids).split(',').slice(0, WHOLE_AT_ONCE))].map((id) => jm.jobs.get(id)).filter(Boolean), told(wholeOf));
+    const all = [...jm.jobs.values()], head = {
       archivedCount: archivedCount(),   // a number, or null: not known (never 0 for it)
       held: jm.heldDigest(),
-    });
+    };
+    if (req.query.open) return listAnswer(res, head, all.filter((j) => !M.hasEnded(j) || M.attentionOf(j) === 'unacked-failure'), told(headOf));
+    return listAnswer(res, head, all, told(req.query.heads ? (j) => (M.isTerminalOneShot(j) ? headOf(j) : wholeOf(j)) : wholeOf));
   });
   // B-360d unit 3 (the hub profile's rank 9): THE HELD DIGEST ALONE — a chat view's chip seed while the page keeps none yet
   // (src/lib/jobs-held.js: one ask a page, shared). The same digest every jobs-updated carries; never a job's snapshot (the list

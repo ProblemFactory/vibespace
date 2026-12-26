@@ -975,7 +975,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     });
     const done = () => { try { off?.(); } catch { } };
     let r = null;
-    try { r = await fetchJson('/api/jobs'); } catch { r = null; }
+    try { r = await fetchJson('/api/jobs?open=1'); } catch { r = null; }
     const jobs = r && !r.error && Array.isArray(r.jobs) ? r.jobs.map((j) => (j && clearedNow.has(j.id) && !j.clearedAt ? { ...j, clearedAt: Date.now() } : j)) : null;
     const n = jobs ? endNotice(jobs, want) : null;
     if (!n) { done(); return; }

@@ -1672,8 +1672,8 @@ console.log('⑮ row B-1ec1 slice C (主开发 r14702) — after the boot\'s fir
   // (z5d) 主开发 r16110 (a) (round 544, both readers): THE ONE TURN BETWEEN «READY» AND THE ENGINE'S FIRST TURN — nothing has asked the archive yet, so
   // the hold says no, and the LIST is what asks the first read: asked before the hold it is «not known» (503), never 200 with nothing. The
   // turn is the real one (what the start's promise resumes runs before the first turn's setImmediate). RED: the wiring asking the hold first
-  const LIST_FIRST = '      if (archiveHeld()) return res.status(503).json(archiveAnswer());\n      return res.json({ archived: true, jobs: all.map(';
-  const HOLD_FIRST = MJ.load('src/server/jobs-wiring.js', editAnchor(fs.readFileSync(WIRING_PATH, 'utf8'), LIST_FIRST, '      return res.json({ archived: true, jobs: all.map( /* MUTANT: the list is not judged after it asked */', 'src/server/jobs-wiring.js').replace('      const all = jm.archivedList();', '      if (archiveHeld()) return res.status(503).json(archiveAnswer());\n      const all = jm.archivedList();'), 'hold-first');
+  const LIST_FIRST = '      if (archiveHeld()) return res.status(503).json(archiveAnswer());\n      return listAnswer(res, { archived: true }, all, ';
+  const HOLD_FIRST = MJ.load('src/server/jobs-wiring.js', editAnchor(fs.readFileSync(WIRING_PATH, 'utf8'), LIST_FIRST, '      return listAnswer(res, { archived: true }, all, /* MUTANT: the list is not judged after it asked */', 'src/server/jobs-wiring.js').replace('      const all = jm.archivedList();', '      if (archiveHeld()) return res.status(503).json(archiveAnswer());\n      const all = jm.archivedList();'), 'hold-first');
   const sceneTurn = async (tag, WM) => {
     const A = layer(() => true), X = routesWorld(MOD, 'turn-' + tag, { archiveFs: A, bound: 60000, WM }), jm = X.W.jm;
     try {

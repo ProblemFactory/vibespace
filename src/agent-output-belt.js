@@ -44,7 +44,7 @@
 const SB = require('./secret-box.js');
 const VI = require('./vault-inventory.js');
 const VK = require('./vault-kinds.js');   // row B-0b6d: THE kind table's one predicate — a user name is never masked
-const { redactSecrets, redactByValue } = require('./secret-shapes.js');
+const { redactSecrets, redactByValue, INPUT_MAX } = require('./secret-shapes.js');
 
 let VR = null, vrTried = false;
 /** The sibling's PURE scrubber, required once, lazily — absent on this base (the seam above), present after the rebase. */
@@ -111,7 +111,7 @@ function maskForSink(text, { dataDir, message = false, said = null, mentions = n
   if (vr && dataDir) {
     try {
       const forms = compiledFor(SB.vaultForDir(dataDir), vr);   // lane vault-masker-once: built once per vault state, not per text
-      if (forms && forms.size) { const was = s.split('[vault:').length; s = vr.maskText(s, forms); if (Array.isArray(said) && s.split('[vault:').length > was && !said.includes('a vault value')) said.push('a vault value'); }
+      if (forms && forms.size) { const was = s.split('[vault:').length; s = vr.maskText(s, forms, { most: INPUT_MAX });   /* row B-9a2a: ② keeps the first INPUT_MAX characters and drops the rest, so ① reads no further (a text of megabytes was read whole, in one turn) */ if (Array.isArray(said) && s.split('[vault:').length > was && !said.includes('a vault value')) said.push('a vault value'); }
     } catch { /* the shape census below still runs — the belt never loses the write */ }
   }
   try {

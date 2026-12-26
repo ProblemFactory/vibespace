@@ -81,6 +81,7 @@ const OWNERS = Object.freeze([
       name('live-socket'),   // row B-e351 (主开发 r10134, lane bl-scratch): every live socket's error held from its creation — the page socket's first listener (the interface's own; the accepts' and the dials' too)
       name('slow-reader'),   // row B-54e3 (主开发 r15625): a reader slower than its writer — two sockets of the hub's process joined so that neither is read faster than the other takes (the forwards, the browser's proxy); no state but its own connections' local ports
       name('file-reply'),   // 主开发 r10134 (e) / r10528, lane bl-scratch: a SHARED REPLY HELPER OF THE HUB's PROCESS — a file's reader held for its reply (the plugin files, a published page, the tarball relay) and the zip download's end; it keeps no state
+      name('list-answer'),   // row B-9a2a: a SHARED REPLY HELPER OF THE HUB's PROCESS — a long list of jobs answered in slices, for the page and the agents; it keeps no state, and each row's work is booked where its caller's words are made
       lead('loop|incident'),
       name('journal-place'),   // B-ae8c the path half (lane bl-ci, 主开发 r11933): the places a journal line names, as fixed words (PURE) — for its two doors, both the interface's (opslog, the incident ring)
       lead('pod-update'),   // row B-079b (主开发 r6772 (c)): the pod update's model, engine, route and page half — the instance's own restart for its image

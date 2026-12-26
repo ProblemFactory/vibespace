@@ -661,8 +661,9 @@ function createMasker(secrets) {
   const m = createRunMasker(secrets, ['out']);
   return { push: (chunk) => m.push('out', chunk).out, end: (cut) => m.end(cut).out, get hits() { return m.hits; }, get bytes() { return m.bytes; }, get byForm() { return m.byForm; }, get over() { return m.over; }, window: m.window };   // over: the scan's budget's mark (r1068)
 }
-/** One whole text scrubbed (a card's command, a short output, the output belt's sink text) — `secrets` a list or a compiled set. */
-function maskText(text, secrets) { const m = createMasker(secrets), t = String(text == null ? '' : text); let out = ''; for (let i = 0; i < t.length; i += 65536) out += m.push(t.slice(i, i + 65536)); return out + m.end(); }   // in 64 KiB pieces (the budget's read, F9: a whole text of megabytes in ONE turn met the turn's figure — the output belt's text became the withheld words)
+/** One whole text scrubbed (a card's command, a short output, the output belt's sink text) — `secrets` a list or a compiled set. `most` (row B-9a2a): a caller that keeps only the first `most`
+ *  characters of the answer has them here and nothing more is read: what a push hands on is decided, a value is whole in it or not begun, so they are the very ones the whole text gives. */
+function maskText(text, secrets, { most = Infinity } = {}) { const m = createMasker(secrets), t = String(text == null ? '' : text); let out = ''; for (let i = 0; i < t.length; i += 65536) { out += m.push(t.slice(i, i + 65536)); if (out.length >= most) return out; } return out + m.end(); }   // in 64 KiB pieces (the budget's read, F9: a whole text of megabytes in ONE turn met the turn's figure — the output belt's text became the withheld words)
 const VIEW_TRIGGER_RE = /[=\\&\x1b\r\n]/;
 /** Memoizable text scrubber built ONCE per secret-set change (lane vault-login-chrome r5 MAJOR A + r6 MINOR E' + r7 MAJOR 2:
  *  never rebuild formsOf + RegExp per string node on the event loop). `fn(text)` matches `maskText(text, secrets)` across all
