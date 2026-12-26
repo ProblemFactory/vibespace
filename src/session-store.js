@@ -20,6 +20,7 @@ const { wentOnIn } = require('./window-conversation.js');   // row B-8c35: a win
 // in src/fixture-guard.js — one declaration, shared with the usage walk).
 const { isFixtureProjectDir, isFixtureSid } = require('./fixture-guard.js');
 const HANDED = require('./handed-records.js');   // B-5a4d's root (unit 1): the records of frames handed to a CLI that died — drawn by the history read
+const { OUTCOME_TEXT_MAX } = require('./permission-outcome.js');   // PURE: how much of a helper's result its census needs (B-1b6a)
 const { costResume, costShown } = require('./cost-segments.js'); // PURE (2.369.402): THE ONE fold of the CLI's running totals — this restore and message-manager's live road
 const SP = require('./storage-path.js'); // lane hub-fuse-sync-guard: SHARED — the witness's storage roots (none in a process nobody set)
 
@@ -2128,7 +2129,8 @@ class SessionMessages {
    *  tool_result blocks, as `{toolUseId, text, isError, parentToolUseId}` — the
    *  record list (`raw()`) skips sidechain records, yet a helper's result for an
    *  ASKED call is the one witness that the CLI settled the request without a
-   *  record of ours (rebuildHistory feeds them to the table's result rows). */
+   *  record of ours (rebuildHistory feeds them to the table's result rows). Kept as long as the longest sentence of that table (B-1b6a): cut at
+   *  400, «stopped while running» lost the half that says so, and a restart read a helper's stopped call as a refusal. */
   helperResults() { this._ensureParsed(); return this._helperResults || []; }
   _noteHelperResult(msg) {
     if (!msg || msg.type !== 'user') return;
@@ -2137,7 +2139,7 @@ class SessionMessages {
     for (const b of c) {
       if (!b || b.type !== 'tool_result' || !b.tool_use_id) continue;
       const text = typeof b.content === 'string' ? b.content : Array.isArray(b.content) ? b.content.map((x) => (x && typeof x.text === 'string' ? x.text : '')).join('') : '';
-      (this._helperResults || (this._helperResults = [])).push({ toolUseId: String(b.tool_use_id), text: text.slice(0, 400), isError: !!b.is_error, parentToolUseId: msg.parent_tool_use_id || null });
+      (this._helperResults || (this._helperResults = [])).push({ toolUseId: String(b.tool_use_id), text: text.slice(0, OUTCOME_TEXT_MAX), isError: !!b.is_error, parentToolUseId: msg.parent_tool_use_id || null });
     }
   }
 

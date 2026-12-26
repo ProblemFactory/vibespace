@@ -7624,7 +7624,15 @@ export default {
   "Allowed late — it ran": "遅れて許可——実行されました",
   "Allowed late — waiting for the agent to say whether it ran": "遅れて許可——実行されたかどうか、エージェントの返答を待っています",
   "Allowed late — the agent never said whether it ran": "遅れて許可——実行されたかどうか、エージェントは答えませんでした",
-  "Already ended — reason unknown. Nothing was sent.": "すでに終了——理由不明。何も送信されませんでした。",
+  "Already ended. Nothing was sent.": "すでに終了しています。何も送信されませんでした。",
+  // B-1b6a: a call that ended without a result of its own says how (src/helper-ask.js callEndWords)
+  "call::Not run": "未実行",
+  "No result came back — it is not known whether it ran": "結果が返りませんでした——実行されたかどうかは不明です",
+  "Cancelled by the plugin that made this call — it did not finish": "呼び出したプラグインがキャンセルしました——完了していません",
+  "Cancelled — a safety monitor blocked this turn; the call may have started": "キャンセル——安全監視がこのターンを止めました。呼び出しは始まっていた可能性があります",
+  "The task was stopped — the call may have run in part or in full": "タスクが停止されました——一部または全部が実行された可能性があります",
+  "The session ended before the result was recorded — it is not known whether the call ran": "結果が記録される前にセッションが終了しました——実行されたかどうかは不明です",
+  "This conversation was copied before the result was recorded — it is not known whether the call ran": "結果が記録される前にこの会話がコピーされました——実行されたかどうかは不明です",
   // R4 (2026-09-27): access and notification — two operations, access first; compose (B-6acc)
   "That rule no longer exists": "そのルールはもう存在しません",
   "Grant access — {title}": "アクセスを許可 — {title}",

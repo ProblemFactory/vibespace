@@ -337,6 +337,8 @@ function noteLetRun(ask, was, event, letBy) {
   ask.denyLate = true;
   return true;
 }
+/** Did the program let this call go by itself (B-3082)? `letRun` alone = its word came after the call's own result, which stands as the outcome. */
+const letGo = (p) => !!p && (!!p.letBy || p.letRun === true);
 /** Is the ask still the user's to answer? (the ONE spelling of "waiting" — consumers never compare a state literal) */
 const isWaiting = (state) => state === ASK_INITIAL;
 /** Did an error sentence outside the census settle it? (verify r5 — the drift card's lookup; the one spelling) */
@@ -488,7 +490,44 @@ function letByWords(ask, t = fmt) {
   return { icon: '✓', cls: 'allowed', text };
 }
 
-/** How a settled helper ask reads (never buttons). `ask` = the request itself: who let it run, when nobody answered. */
+/** THE WORDS OF AN END the program's own sentence names (row B-1b6a; `why` = a name of src/permission-outcome.js ROW_ENDS, or one of the three
+ *  below that callEndOf reads elsewhere) → {why, icon, cls, text}, null for no such name. Each says what the sentence says and no more. */
+function callEndWords(why, t = fmt) {
+  const over = (text) => ({ why, icon: '✗', cls: 'stopped', text }), open = (text) => ({ why, icon: '?', cls: 'unknown', text });
+  if (why === 'not-run') return over(t('Not run'));
+  if (why === 'cut-off') return over(t('Stopped before it finished'));
+  if (why === 'no-result') return open(t('No result came back — it is not known whether it ran'));
+  if (why === 'by-plugin') return open(t('Cancelled by the plugin that made this call — it did not finish'));
+  if (why === 'by-monitor') return open(t('Cancelled — a safety monitor blocked this turn; the call may have started'));
+  if (why === 'task-stopped') return open(t('The task was stopped — the call may have run in part or in full'));
+  if (why === 'session-ended') return open(t('The session ended before the result was recorded — it is not known whether the call ran'));
+  if (why === 'copied') return open(t('This conversation was copied before the result was recorded — it is not known whether the call ran'));
+  if (why === 'stopped') return over(t('Stopped while it ran — it may have run in part or in full'));
+  if (why === 'process-ended') return over(t('Interrupted — the process running this conversation stopped before this agent finished, so it returned no result'));
+  if (why === 'sub-ended') return over(t('Terminated with the subagent'));
+  return null;
+}
+/** A CALL THAT ENDED WITHOUT A RESULT OF ITS OWN IS NO ERROR (row B-1b6a, 主开发 r18121) — THE ONE QUESTION, asked of the call's own block and of the
+ *  request on its card: → the words of its end, or null = no such end (a tool's own failure, a refusal, a result the table does not know, or a call
+ *  that is no error at all). The card's head, its mark and every count of errors read it, so no two of them can differ. */
+function callEndOf(block, permission = null, t = fmt) {
+  if (!block || block.type !== 'tool_result' || block.status !== 'error') return null;
+  const agent = block.toolName === 'Agent', p = permission || {}, canned = isStopRejection(block.output);
+  if (isSubTerminated(block.output)) return callEndWords('sub-ended', t);
+  if (agent && block.agentCutOff === true) return callEndWords('process-ended', t);
+  const why = typeof block.endedWhy === 'string' ? block.endedWhy : null, ran = block.stoppedWhileRunning === true;
+  if ((why || canned) && !ran) {   // THE REQUEST ON THE CARD knows more than the sentence, and the line under the head is written from it: the two never differ. Not of a call that says it RAN: its correction stands behind the canned refusal
+    if (p.late) return p.late.state === 'not-run' ? callEndWords('not-run', t) : lateAllowWords(p.late, t) || callEndWords(why, t);   // allowed late: what the program says since is newer
+    if (p.resolved === 'cancelled' && !letGo(p)) return callEndWords('not-run', t);   // it ended while its question stood open: it cannot have begun
+  }
+  if (agent && canned && p.resolved !== 'denied') return callEndWords('cut-off', t);   // a person's Stop on a helper that worked: the canned refusal is no refusal. One that WAS refused stays an error, as any other call
+  if (ran) return callEndWords('stopped', t);
+  return callEndWords(why, t);
+}
+/** Does this message's call count as an error? (the run bar's «n ✗») */
+const isCallError = (msg) => !!msg && msg.toolStatus === 'error' && callEndOf(Array.isArray(msg.content) ? msg.content[0] : null, msg.permission) === null;
+
+/** How a settled helper ask reads (never buttons). `ask` = the request itself: who let it run, when nobody answered, and why it ended, when the program does not know the outcome. */
 function helperAskSettledWords(state, t = fmt, ask = null) {
   if (state === 'allowed') return letByWords(ask, t) || { icon: '✓', cls: 'allowed', text: t('Allowed') };
   if (state === 'denied') return { icon: '✗', cls: 'denied', text: t('Denied') };
@@ -496,7 +535,7 @@ function helperAskSettledWords(state, t = fmt, ask = null) {
   if (state === 'ended') return { icon: '✗', cls: 'denied', text: t('No longer waiting — the helper has finished') };
   if (state === 'parent-ended') return { icon: '✗', cls: 'denied', text: t('No longer waiting — the conversation ended') };
   if (state === 'unrouted') return { icon: '✗', cls: 'denied', text: t('No longer waiting — this request belongs to a process that ended') };
-  if (state === 'unknown') return { icon: '?', cls: 'unknown', text: t('Ended — reason unknown (the CLI wrote a result VibeSpace does not recognise)') };
+  if (state === 'unknown') return callEndWords(ask && ask.endedWhy, t) || { icon: '?', cls: 'unknown', text: t('Ended — reason unknown (the CLI wrote a result VibeSpace does not recognise)') };   // B-1b6a: a sentence we know says why
   return null; // asked: the card has buttons
 }
 
@@ -505,9 +544,10 @@ function helperAskSettledWords(state, t = fmt, ask = null) {
 function mainAskSettledWords(resolved, t = fmt, ask = null) {
   if (resolved === 'allowed') return letByWords(ask, t) || { icon: '✓', cls: 'allowed', text: t('Allowed') };
   if (resolved === 'denied') return { icon: '✗', cls: 'denied', text: t('Denied') };
+  if (resolved === 'cancelled' && letGo(ask) && ask.endedWhy === 'cut-off') return callEndWords('cut-off', t);   // B-1b6a: let go by a rule or the mode and cut off then: it may have begun
   if (resolved === 'cancelled') return { icon: '✗', cls: 'denied', text: t('Not run — the request was withdrawn or the turn ended before an answer') };
   if (resolved === 'stopped') return { icon: '✗', cls: 'stopped', text: t('Stopped while it ran — it was allowed, and may have run in part or in full') }; // lane cli-2-1-314-records: never «Denied»
-  if (resolved === 'unknown') return { icon: '?', cls: 'unknown', text: t('Ended — reason unknown (the CLI wrote a result VibeSpace does not recognise)') };
+  if (resolved === 'unknown') return callEndWords(ask && ask.endedWhy, t) || { icon: '?', cls: 'unknown', text: t('Ended — reason unknown (the CLI wrote a result VibeSpace does not recognise)') };
   return null;
 }
 
@@ -592,7 +632,7 @@ function answerRefusalWords(state, t = fmt) {
   if (state === 'parent-ended') return t('This answer did not reach the agent: the conversation ended. Nothing was sent.');
   if (state === 'unrouted') return t('This answer did not reach the agent: no running session holds this request. Nothing was sent.');
   if (state === 'undelivered') return t('This answer did not reach the agent: VibeSpace could not connect to the conversation. Nothing was sent, and the question is open again.'); // B-54e3: no state of a question — what became of an answer no bridge took (src/server/input-road.js)
-  if (state === 'unknown') return t('Already ended — reason unknown. Nothing was sent.');
+  if (state === 'unknown') return t('Already ended. Nothing was sent.');
   return null; // asked: nothing to refuse
 }
 
@@ -633,4 +673,5 @@ module.exports = {
   RESULT_EVENT_OF, isUnknownOutcome, // verify r5: the census's outcome word → the table's result event; the unknown speller
   sameAsk, putAsk, capHeld, // B-54e3 unit 6: a question stands without its card
   letByOf, noteLetRun, letByWords, // B-3082: a call the program let run by itself
+  callEndWords, callEndOf, isCallError, // B-1b6a: a call that ended without a result of its own is no error — THE ONE QUESTION
 };

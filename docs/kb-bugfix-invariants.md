@@ -1277,6 +1277,7 @@
 - (2026-12-26) WHAT A PERSON SAID WHILE A JUDGMENT WAS BEING BOOKED WAS NOT HEARD (主开发 r17896; by reading): «never judge», or a message handed to an agent, in the write before the send. 不变量 = behind a write all a person can have said is asked again, with the gates, in one place ⇒ «WHILE A JUDGMENT»
 - (2026-12-26) A PAUSED CODEX GOAL COUNTED AS RUNNING: an older answer was written over the program's word behind it, so a message waited 5 s for nothing. 不变量 = an answer is taken at its own line, and the goal's fields have one writer ⇒ «What the program says of its goal» (kb-bugfix-invariants)
 - (2026-12-26) A PERSON'S PAUSE OF A CODEX GOAL WAS UNDONE: the wrapper's own, made for a message that waited, still counted after another client had set the goal. 不变量 = a pause of ours is ours only while nobody has set the goal since; decided in the step that sends ⇒ «Whose pause it is»
+- (2026-12-26) A CALL THAT WAS SKIPPED READ AS A RED ERROR, and one of unknown outcome as «a result VibeSpace does not recognise» (row B-1b6a). 不变量 = `is_error` is the program's word to its model; a card says how the call ended, and one question answers where errors are counted ⇒ kb-file-structure
 
 ## THE FIRST SEARCH FLUSH BEHIND A START WALKED A WHOLE CONVERSATION IN ONE TURN (row B-de10, 主开发 r18051, lane lg-vault-file, 2026-12-26)
 

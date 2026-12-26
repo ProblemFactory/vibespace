@@ -69,7 +69,7 @@ check('the sticky (user-opened) mark rides EVERY element swap — ONE helper, an
   (cv.match(/if \(this\._runStickyOpen\?\.has\(oldEl\)\) this\._runStickyOpen\.add\(newEl\);/g) || []).length === 1
   && (cv.match(/if \(this\._runExpanded\?\.has\(oldEl\)\) this\._runExpanded\.add\(newEl\);/g) || []).length === 1
   && /_swapMessageEl\(oldEl, newEl, id\) \{/.test(cv)
-  && (cv.match(/this\._swapMessageEl\(/g) || []).length === 5 // the 5th (lane exit-calls-in-history): the live Machines card upgrading a pending Bash call (an `exitCard` edit); the 4th site (2.369.118): a live Workflow card — since inc-mudv05ja only the in-place patch's structural fallback
+  && (cv.match(/this\._swapMessageEl\(/g) || []).length === 6 // the 6th (row B-1b6a): a card that ended without a result, drawn whole on news of its request; the 5th (lane exit-calls-in-history): the live Machines card upgrading a pending Bash call (an `exitCard` edit); the 4th site (2.369.118): a live Workflow card — since inc-mudv05ja only the in-place patch's structural fallback
   && (cv.match(/\.replaceWith\(/g) || []).length === 2
   && !/\.replaceWith\(/.test(read('src/lib/chat-view-seek.js')) && (read('src/lib/chat-view-seek.js').match(/this\._swapMessageEl\(/g) || []).length === 1   // a card drawn by its file line takes the old one's place by the same helper (its one redraw, _redrawGapCard; 主开发 r16782)
   && (cv.match(/oldEl\.replaceWith\(newEl\);/g) || []).length === 1

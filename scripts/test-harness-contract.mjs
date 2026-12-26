@@ -891,10 +891,11 @@ const wsCreateSrc = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8')
     && gateOf(/if \('worktree' in meta\) \{[\s\S]{0,80}this\._latchWorktreePick\(\);/.test(viewSrc))
     && verdictOf(/worktreeLatchWrite\(\{ saved: cfg\.worktree, live: this\._worktree \}\) === true/.test(viewSrc)),
     'WIRING: BOTH chat-view entry points run the one latch, and both bodies are drivable prototype methods (the worktree-path branch used to write a field nobody read)');
-  // The swap bookkeeping (round-2 verifier, MAJOR): five sites, one helper (the
+  // The swap bookkeeping (round-2 verifier, MAJOR): six sites, one helper (the
   // 4th since 2.369.118: a live Workflow card re-rendered on its taskInfo edit; the 5th
-  // since 2.369.209: a pending Bash call re-drawn as its machine card on the live exitCard edit).
-  ok((viewSrc.match(/this\._swapMessageEl\(/g) || []).length === 5
+  // since 2.369.209: a pending Bash call re-drawn as its machine card on the live exitCard edit; the 6th, row B-1b6a: a card
+  // that ended without a result, drawn whole on news of its request, which its head speaks of too).
+  ok((viewSrc.match(/this\._swapMessageEl\(/g) || []).length === 6
     && gateOf(/_swapMessageEl\(oldEl, newEl, id\) \{/.test(viewSrc))
     && !/if \(next\) el\.replaceWith\(next\);/.test(viewSrc),
     'WIRING: every in-place message re-render goes through _swapMessageEl (the tool-card swap was a bare replaceWith)');

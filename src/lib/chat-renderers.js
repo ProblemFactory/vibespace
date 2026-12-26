@@ -126,7 +126,10 @@ import { userChannelKind, userChannelRecord, userMessageCardHtml, userFileCardHt
 import { stallWords } from '../workflow-disk.js'; // PURE: a stalled Workflow run's words — the View Workflow window reads the same function
 import { clearedText } from './record-clear-ui.js'; // the .197 integration: a CLEARED group card's words (the device's language)
 import { GROUP_ADAPTER_ID } from '../channel-groups.js'; // lane group-report-card: a group card's group opens its window (the group namespace, never a registry adapter id)
-import { askTarget, askSubject, askState, isWaiting, helperAskHead, helperAskSettledWords, mainAskSettledWords, lateAllowWords, letByWords, helperLabelOf, agentStatusWords, isStopRejection, isSubTerminated, hiddenCharsOf, revealParts, revealHidden, secondPressVerdict } from '../helper-ask.js'; // PURE (lane S1): a helper's permission ask; r6: the whole subject (F3) + the hidden-character screen and the second press (F7) — its card's words, a stopped helper's chip
+import { askTarget, askSubject, askState, isWaiting, helperAskHead, helperAskSettledWords, mainAskSettledWords, lateAllowWords, letByWords, helperLabelOf, agentStatusWords, isStopRejection, isSubTerminated, callEndOf, hiddenCharsOf, revealParts, revealHidden, secondPressVerdict } from '../helper-ask.js'; // PURE (lane S1): a helper's permission ask; r6: the whole subject (F3) + the hidden-character screen and the second press (F7) — its card's words, a stopped helper's chip
+/** THE END OF A CALL WITHOUT A RESULT OF ITS OWN, in this page's language (B-1b6a — src/helper-ask.js callEndOf, the one question): null = an
+ *  ordinary result, or an error. «Not run» here is a call of the agent's; the Outbox's «Not run» is another thing with words of its own. */
+const callEnd = (block, permission) => { const e = callEndOf(block, permission || null, t); return e && e.why === 'not-run' ? { ...e, text: tc('call', 'Not run') } : e; };
 /** The css class of a settled permission's words (verify r5): green for allowed, red for a refusal, grey for unknown. */
 const permissionClassOf = (w) => (w && w.cls === 'allowed' ? 'chat-permission-allowed' : w && w.cls === 'unknown' ? 'chat-permission-unknown' : w && w.cls === 'stopped' ? 'chat-permission-stopped' : 'chat-permission-denied');
 // THE one reset-credit confirm dialog (design-reset-credits p2): the wall card /
@@ -2044,7 +2047,7 @@ class ChatRenderers {
       // builder never carries one (it escapes instead).
       const body = rec.message ? `<div class="chat-text">${this.renderMarkdown(rec.message, { vsLinks: true })}</div>` : '';   // the agent's own words to the person (the brief channel): the option on (主开发 12:21Z)
       el.classList.add('chat-msg-userchan');
-      this.wrapMsg(el, 'tool', UI_ICONS.mail, userMessageCardHtml(rec, { esc: escHtml, t, icons: { mail: UI_ICONS.mail }, body }));
+      this.wrapMsg(el, 'tool', UI_ICONS.mail, userMessageCardHtml(rec, { esc: escHtml, t, icons: { mail: UI_ICONS.mail }, body, ended: callEnd(block, msg.permission) }));
       return el;
     }
     if (!rec.files.length) return null;
@@ -2065,7 +2068,7 @@ class ChatRenderers {
       ? t('Files sent from a remote session are not published here — open them on that machine.')
       : '';
     el.classList.add('chat-msg-userchan');
-    this.wrapMsg(el, 'tool', UI_ICONS.upload, userFileCardHtml(rec, { esc: escHtml, t, icons: { upload: UI_ICONS.upload }, link, note }));
+    this.wrapMsg(el, 'tool', UI_ICONS.upload, userFileCardHtml(rec, { esc: escHtml, t, icons: { upload: UI_ICONS.upload }, link, note, ended: callEnd(block, msg.permission) }));
     return el;
   }
 
@@ -2158,7 +2161,7 @@ class ChatRenderers {
     // lane agy-subagent-cards: a harness whose subagents show nothing beyond the row SAYS so on it (caps.subagents 'none')
     if (!(msg.taskInfo && msg.taskInfo.subId) && subagentView(this.backend) === 'none' && isSubagentToolRow(block, msg)) html += `<div class="chat-sub-none">${escHtml(t('This harness shows no subagent details'))}</div>`;
     const skipped = !!msg.permission?.skipped;   // (a tool that never ran: no tick, and what became of it stays on its card)
-    const toolLabel = msg.toolStatus === 'error' || (skipped && msg.status !== 'pending') ? '\u2717' : msg.status === 'pending' ? UI_ICONS.hourglass : '\u2713';
+    const toolLabel = msg.toolStatus === 'error' ? (callEnd(block, msg.permission)?.icon || '\u2717') : skipped && msg.status !== 'pending' ? '\u2717' : msg.status === 'pending' ? UI_ICONS.hourglass : '\u2713';
     this.wrapMsg(el, 'tool', toolLabel, html);
 
     // Permission overlay — only for pending or denied (resolved+complete = no overlay needed)
@@ -2309,17 +2312,20 @@ class ChatRenderers {
     // says what happened; any OTHER failure keeps its text (it is the only explanation there is).
     // lane agy-card-details gap 5: a sub's tool card closed because the sub was KILLED / STOPPED mid-run — the
     // closing record carries the SUB_TERMINATED sentinel. Keep the head + path, say so once, never the raw token.
-    if (block.status === 'error' && isSubTerminated(resultText)) {
-      return `<div class="chat-tool-use"><span class="chat-tool-label" title="${escHtml(block.toolName)}">${toolCardIcon(block.toolName)} ${toolHeaderHtml(block.toolName)} ${this.clickablePath(fp)}</span><div class="chat-diff-summary chat-agent-stopped">\u2717 ${escHtml(t('Terminated with the subagent'))}</div></div>`;
+    // B-1b6a: `end` = a call that ended without a result of its own (skipped, stopped, no answer came): the card's own line says how, in
+    // grey, and the program's words to its model stay in the fold behind it — never a red «Error»
+    const end = callEnd(block, msg?.permission);
+    const endFold = end ? `<details class="chat-diff"><summary class="chat-diff-summary chat-agent-stopped">${end.icon} ${escHtml(end.text)}</summary><pre class="chat-tool-stopped-text">${this.linkifyText(resultText)}</pre></details>` : '';
+    if (end && isSubTerminated(resultText)) {
+      return `<div class="chat-tool-use"><span class="chat-tool-label" title="${escHtml(block.toolName)}">${toolCardIcon(block.toolName)} ${toolHeaderHtml(block.toolName)} ${this.clickablePath(fp)}</span><div class="chat-diff-summary chat-agent-stopped">${end.icon} ${escHtml(end.text)}</div></div>`;
     }
     if (block.status === 'error' && block.toolName === 'Agent') {
       const desc = block.input?.description || '';
-      const stopped = isStopRejection(resultText);
-      // lane cli-2-1-319-records: 2.1.319's OU — the PROCESS ended under this agent and the resume says so. Nobody pressed Stop, nothing failed: never a red «Error»
-      const body = block.agentCutOff === true
-        ? `<div class="chat-diff-summary chat-agent-stopped">\u2717 ${escHtml(t('Interrupted — the process running this conversation stopped before this agent finished, so it returned no result'))}</div>`
-        : stopped
-        ? `<div class="chat-diff-summary chat-agent-stopped">\u2717 ${escHtml(t('Stopped before it finished'))}</div>`
+      // a person's Stop, and lane cli-2-1-319-records: 2.1.319's OU — the PROCESS ended under this agent and the resume says so: nothing
+      // failed, and the line says all there is. Any other end keeps the program's words behind it (B-1b6a)
+      const body = end && (block.agentCutOff === true || isStopRejection(resultText))
+        ? `<div class="chat-diff-summary chat-agent-stopped">${end.icon} ${escHtml(end.text)}</div>`
+        : end ? endFold
         : `<details class="chat-diff" open><summary class="chat-diff-summary chat-tool-error-label">\u2717 ${t('Error')}</summary><pre class="chat-tool-error-text">${this.linkifyText(resultText)}</pre></details>`;
       return `<div class="chat-tool-use"><span class="chat-tool-label">${UI_ICONS.robot} Agent${desc ? ': ' + escHtml(desc) : ''}${agentModelChip(block.input?.model)}</span><details class="chat-diff"><summary class="chat-diff-summary">${t('Input')}</summary><pre>${this.linkifyText(inputStr)}</pre></details>${body}</div>`;
     }
@@ -2327,9 +2333,8 @@ class ChatRenderers {
       // lane cli-2-1-314-records: a call STOPPED WHILE IT RAN (2.1.314's correction after the canned «rejected» words — the normalizer
       // reads it off the census and marks the block) says so; the CLI's own words stay behind the expander, never a red «Error» —
       // r2: nor in the error red inside the fold (the canned «rejected» head is not the verdict; the correction after it is)
-      const stoppedRun = block.stoppedWhileRunning === true;
-      const errHead = stoppedRun ? `<details class="chat-diff"><summary class="chat-diff-summary chat-agent-stopped">\u2717 ${escHtml(t('Stopped while it ran — it may have run in part or in full'))}</summary>` : `<details class="chat-diff" open><summary class="chat-diff-summary chat-tool-error-label">\u2717 ${t('Error')}</summary>`;
-      return `<div class="chat-tool-use"><span class="chat-tool-label" title="${escHtml(block.toolName)}">${acDone?.browser ? agentBrowserHeadHtml(acDone) : `${toolCardIcon(block.toolName)} ${toolHeaderHtml(block.toolName)}${searchQueryChipHtml(block, msg)}${toolSummaryChipHtml(block)}`} ${this.clickablePath(fp)}</span><details class="chat-diff"><summary class="chat-diff-summary">${t('Input')}</summary><pre>${this.linkifyText(inputStr)}</pre></details>${errHead}<pre class="${stoppedRun ? 'chat-tool-stopped-text' : 'chat-tool-error-text'}">${this.linkifyText(resultText)}</pre></details>${browserTraceHolderHtml(block, msg)}${channelTouchHolderHtml(block)}</div>`;
+      const body = end ? endFold : `<details class="chat-diff" open><summary class="chat-diff-summary chat-tool-error-label">\u2717 ${t('Error')}</summary><pre class="chat-tool-error-text">${this.linkifyText(resultText)}</pre></details>`;
+      return `<div class="chat-tool-use"><span class="chat-tool-label" title="${escHtml(block.toolName)}">${acDone?.browser ? agentBrowserHeadHtml(acDone) : `${toolCardIcon(block.toolName)} ${toolHeaderHtml(block.toolName)}${searchQueryChipHtml(block, msg)}${toolSummaryChipHtml(block)}`} ${this.clickablePath(fp)}</span><details class="chat-diff"><summary class="chat-diff-summary">${t('Input')}</summary><pre>${this.linkifyText(inputStr)}</pre></details>${body}${browserTraceHolderHtml(block, msg)}${channelTouchHolderHtml(block)}</div>`;
     }
     if (block.toolName === 'Patch') {
       const patchHtml = this.renderPatchDiff(block);
@@ -3037,8 +3042,9 @@ class ChatRenderers {
       // a questionnaire the person cancelled, or one the CLI withdrew (B-9ff2 step 3: a withdrawal settles `cancelled`, never «Answered»)
       const notAnswered = msg.permission.resolved === 'denied' || msg.permission.resolved === 'cancelled';
       const let_ = notAnswered ? null : letByWords(msg.permission, t);   // B-3082: the program went on by itself — nobody answered
-      resolved.className = `chat-permission-resolved ${notAnswered ? 'chat-permission-denied' : 'chat-permission-allowed'}`;
-      resolved.textContent = notAnswered ? '\u2717 ' + t('Cancelled') : '\u2713 ' + (let_ ? let_.text : t('Answered'));
+      const ended = msg.permission.resolved === 'unknown' ? mainAskSettledWords('unknown', t, msg.permission) : null;   // B-1b6a: it ended and no answer is known: how it ended, never «Answered»
+      resolved.className = `chat-permission-resolved ${ended ? permissionClassOf(ended) : notAnswered ? 'chat-permission-denied' : 'chat-permission-allowed'}`;
+      resolved.textContent = ended ? `${ended.icon} ${ended.text}` : notAnswered ? '\u2717 ' + t('Cancelled') : '\u2713 ' + (let_ ? let_.text : t('Answered'));
       prompt.appendChild(resolved);
 
       if (!notAnswered && msg.permission.selectedAnswers) {
@@ -4284,7 +4290,7 @@ class ChatRenderers {
     return c.map(b => {
       if (b.type === 'text' || b.type === 'thinking' || b.type === 'system_info') return b.text || '';
       if (b.type === 'tool_call') return `[Tool: ${b.toolName}]\n${JSON.stringify(b.input, null, 2)}`;
-      if (b.type === 'tool_result') return `[${b.toolName}] ${b.status}\n${b.output || ''}`;
+      if (b.type === 'tool_result') return `[${b.toolName}] ${callEnd(b, msg.permission)?.text || b.status}\n${b.output || ''}`;   // B-1b6a: a skipped call is copied as one, never as «error»
       return '';
     }).filter(Boolean).join('\n\n');
   }

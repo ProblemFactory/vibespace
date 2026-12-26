@@ -321,8 +321,9 @@ function formatBytes(n) {
  * `pending` is deliberately silent: this card is meant to be read the moment
  * the agent writes it, and a spinner on "Message for you" would be noise.
  */
-function failureHtml(rec, { esc, t }) {
+function failureHtml(rec, { esc, t, ended = null }) {
   if (!rec || rec.outcome !== 'error') return '';
+  if (ended) return `<div class="chat-diff-summary chat-agent-stopped">${esc(ended.icon)} ${esc(ended.text)}</div>`;   // B-1b6a: skipped or stopped, not failed — how it ended (src/helper-ask.js callEndOf)
   const why = rec.error
     ? t('the agent\u2019s tool call failed: {why}', { why: rec.error })
     : t('the agent\u2019s tool call did not complete \u2014 this was not delivered');
@@ -345,25 +346,25 @@ function proactiveChip(rec, { esc, t }) {
  * rendered markdown (chat-renderers owns DOMPurify+marked — a PURE module must
  * never carry a sanitizer), or null to fall back to escaped plain text.
  */
-function userMessageCardHtml(rec, { esc, t, icons = {}, body = null }) {
-  const failed = rec.outcome === 'error';
+function userMessageCardHtml(rec, { esc, t, icons = {}, body = null, ended = null }) {
+  const failed = rec.outcome === 'error' && !ended;
   const head = `<span class="chat-userchan-label">${icons.mail || ''} ${esc(t('Message for you'))}${proactiveChip(rec, { esc, t })}</span>`;
   const text = body != null ? body : `<div class="chat-userchan-text">${esc(rec.message)}</div>`;
   const trunc = rec.truncated ? `<div class="chat-userfile-meta">${esc(t('(message truncated for display)'))}</div>` : '';
-  return `<div class="chat-userchan chat-userchan-message${failed ? ' chat-userchan-error' : ''}">${head}${failureHtml(rec, { esc, t })}${text}${trunc}${fileRowsHtml(rec, { esc, t })}</div>`;
+  return `<div class="chat-userchan chat-userchan-message${failed ? ' chat-userchan-error' : ''}">${head}${failureHtml(rec, { esc, t, ended })}${text}${trunc}${fileRowsHtml(rec, { esc, t })}</div>`;
 }
 
 /** The "file for you" card. */
-function userFileCardHtml(rec, { esc, t, icons = {}, link = () => '', note = '' }) {
+function userFileCardHtml(rec, { esc, t, icons = {}, link = () => '', note = '', ended = null }) {
   const n = rec.files.length;
-  const failed = rec.outcome === 'error';
+  const failed = rec.outcome === 'error' && !ended;
   const title = n === 1 ? t('File for you') : t('{n} files for you', { n });
   const head = `<span class="chat-userchan-label">${icons.upload || ''} ${esc(title)}${proactiveChip(rec, { esc, t })}</span>`;
   const cap = rec.caption ? `<div class="chat-userchan-text">${esc(rec.caption)}</div>` : '';
   // A call that failed has no link to draw and nothing to say about a note
   // that assumes delivery — the failure row above the list is the honest head.
-  const noteHtml = note && !failed ? `<div class="chat-userfile-meta">${esc(note)}</div>` : '';
-  return `<div class="chat-userchan chat-userchan-file${failed ? ' chat-userchan-error' : ''}">${head}${failureHtml(rec, { esc, t })}${cap}${fileRowsHtml(rec, { esc, t, link })}${noteHtml}</div>`;
+  const noteHtml = note && !failed && !ended ? `<div class="chat-userfile-meta">${esc(note)}</div>` : '';
+  return `<div class="chat-userchan chat-userchan-file${failed ? ' chat-userchan-error' : ''}">${head}${failureHtml(rec, { esc, t, ended })}${cap}${fileRowsHtml(rec, { esc, t, link })}${noteHtml}</div>`;
 }
 
 module.exports = {

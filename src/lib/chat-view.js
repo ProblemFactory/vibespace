@@ -71,7 +71,7 @@ import { serviceOpenSpec, publishArtifacts } from './artifact-card.js'; // lane 
 import { requestPhrases } from '../command-words.js'; // PURE (lane door-healthy-chat): the waiting line's plain question
 import { byHandOf } from '../saved-mode.js'; // PURE CJS (row B-4e07): the mode a conversation starts in, where it was picked by hand
 import { stallVerdict, waitingOnUser } from '../turn-state.js'; // PURE (lane parked-ask-stall): the delivery-stall verdict + "is the turn waiting on the user"
-import { hasPendingHelperAsk, askState, isWaiting, answerRefusalWords } from '../helper-ask.js'; // PURE (lane S1): a helper's permission ask — the fold rule + the waiting chip's words
+import { hasPendingHelperAsk, askState, isWaiting, answerRefusalWords, isCallError } from '../helper-ask.js'; // PURE (lane S1): a helper's permission ask — the fold rule + the waiting chip's words
 import { endedWaitLine } from './wake-grant-rows.js'; // the manager design's piece 7: an ended window's «n notices are waiting»
 import { stoppedWhyFor, stoppedWhyText, exitedLineOf, readOnlyNote, stoppedReasonFor } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: the read-only window says why its session stopped
 import { fineScrollEntry, pushFine, FINE_SCROLL_MS } from './scroll-forensics.js'; // lane run-open-jump (B-a7a9): the FINE scroll trace after a run toggle / the ↓ (PURE)
@@ -6989,7 +6989,11 @@ class ChatView {
     // Permission update
     if (fields.permission) {
       const el = this._elements.get(id);
-      if (el) this._renderers.renderPermissionOverlay(el, msg);
+      // B-1b6a: a card that ended without a result reads its request for the words of its HEAD (src/helper-ask.js callEndOf): news of the
+      // request alone (withdrawn, let go by a rule, what became of a late Allow) draws the whole card again, never the line under it only
+      const whole = el && !fields.status && msg.role === 'tool' && msg.toolStatus === 'error' ? this._renderers.renderToolMsg(msg) : null;
+      if (whole) this._swapMessageEl(el, whole, id);
+      else if (el) this._renderers.renderPermissionOverlay(el, msg);
       // The overlay mutates the card IN PLACE — no childList change, so the
       // runs observer never fires. Re-evaluate directly: an unresolved
       // permission must pop its card out of a collapsed run (and a resolve
@@ -10884,7 +10888,7 @@ class ChatView {
               }
             });
           }
-          const nErr = members.filter((el, i) => el._rawMsg?.toolStatus === 'error' && !machineCards[i]).length; // lane exit-calls-in-history: a failed machine call is counted by the machine part ("N failed"), never twice
+          const nErr = members.filter((el, i) => isCallError(el._rawMsg) && !machineCards[i]).length; // lane exit-calls-in-history: a failed machine call is counted by the machine part ("N failed"), never twice; B-1b6a: a skipped or stopped call is no error
           const running = members.some((el) => el._rawMsg?.status === 'pending' || el._rawMsg?.status === 'streaming');
           // LIVE SUB-AGENT TRAFFIC (2026-09-07): the run's whole traffic — how
           // many agents, how many events, and while the burst is still growing

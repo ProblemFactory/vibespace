@@ -119,8 +119,9 @@ const row = (id, outcome, match, text, since, binary, evidence) => Object.freeze
 
 /**
  * THE TABLE. `id` = the binary's minified constant (2.1.281), `match` =
- * 'prefix' (the binary's own startsWith discipline) | 'contains' (a sentence
- * that rides inside a wrapper), `binary` = which of the binary's own lists
+ * 'prefix' (the binary's own startsWith discipline) | 'wrapped' (the same,
+ * behind the program's <tool_use_error> or without it) | 'contains' (a sentence
+ * that rides inside another text), `binary` = which of the binary's own lists
  * carries it ('Gd' the tool_result census, 'IS' the exact is_error set,
  * 'fme' the user-message markers, 'literal' a spelled string), `evidence` =
  * where it is written from.
@@ -198,8 +199,8 @@ const PERMISSION_OUTCOME_ROWS = Object.freeze([
     'by its words alone, from the strings of 2.1.358 (its source is not in the file): the task was stopped before this call ran'),
   row('task_stopped', 'unknown', 'prefix', '[Tool call not completed: your task was stopped. The call may have run in part or in full. Run it again only if a later message tells you to continue.]', '2.1.358', 'literal',
     'by its words alone, from the strings of 2.1.358 (its source is not in the file): it MAY have run, so neither «Not run» nor «stopped while it ran»'),
-  row('message_first', 'cancelled', 'contains', '[Tool call not run: a message from the user arrived first, so the user was not asked about this call. The call had no effects.]', '≤2.1.335', 'literal',
-    'the program itself denies a call while its question is still being made ready, for a message came first (2.1.335: behavior deny, this message): nobody was asked and nothing ran. Contains, not prefix: a denial no person was asked for can ride inside <tool_use_error>'),
+  row('message_first', 'cancelled', 'wrapped', '[Tool call not run: a message from the user arrived first, so the user was not asked about this call. The call had no effects.]', '≤2.1.335', 'literal',
+    'the program itself denies a call while its question is still being made ready, for a message came first (2.1.335: behavior deny, this message): nobody was asked and nothing ran. Wrapped: a denial no person was asked for can ride inside <tool_use_error>; never «contains», for a tool whose output quotes the sentence has run'),
   row('script_over', 'cancelled', 'prefix', '[Tool call not made: the script that started this code has returned and none of its calls is still running, and after that the code it left behind can make no more calls. Nobody stopped or declined this call. To run these steps, await them inside one script.]', '≤2.1.335', 'literal',
     'the script tool (2.1.335, the reason repl-script-over): code a script left behind made a call after the script had returned: the call was never made'),
   // ── the CLI itself says UNKNOWN ──
@@ -209,6 +210,25 @@ const PERMISSION_OUTCOME_ROWS = Object.freeze([
     'a copied (forked) session whose source had not recorded the result (fHt @203295373) — unknown by the CLI\'s own word'),
 ]);
 
+/** HOW A CALL ENDED THAT BROUGHT NO RESULT OF ITS OWN (row B-1b6a) — one name for each row whose outcome is `cancelled` or `unknown`, for the
+ *  words of its card (src/helper-ask.js callEndOf). It is what the SENTENCE says, for the call may never have asked anybody:
+ *    not-run   it says itself that the call did not run (skipped, not made, still waiting for an answer);
+ *    cut-off   it says that the call was ended, and not how far it had come — never «Not run»;
+ *    the rest  the program does not know the outcome, and says why.
+ *  A row of those two outcomes without a name here is red in test-call-ends ①; `denied` and `stopped` have their own words. */
+const ROW_ENDS = Object.freeze({
+  ume: 'not-run', pme: 'not-run', l4e: 'not-run', c4e: 'not-run', pBe: 'not-run', w5e: 'not-run', b5e: 'not-run', k5e: 'not-run',
+  system_ended_open: 'not-run', system_ended_before: 'not-run', task_stopped_before: 'not-run', message_first: 'not-run', script_over: 'not-run',
+  pb: 'cut-off', Ud: 'cut-off', ok: 'cut-off', Jw: 'cut-off', conversation_ended: 'cut-off', streaming_fallback: 'cut-off',
+  ett: 'no-result', FWn: 'by-plugin', jLe: 'by-monitor', task_stopped: 'task-stopped', kH: 'session-ended', TH: 'copied',
+});
+/** Every name a row can carry, in the order above. */
+const CALL_ENDS = Object.freeze([...new Set(Object.values(ROW_ENDS))]);
+/** The most of a result's text a reader has to keep for this table to know it: the longest row, and room for what a `contains` row stands in. */
+const OUTCOME_TEXT_MAX = Math.max(...PERMISSION_OUTCOME_ROWS.map((r) => r.text.length)) + 200;
+
+/** What the program puts before a text of its own that a tool call failed with */
+const WRAPPER = '<tool_use_error>';
 /** The one-line head of a sentence (the drift card's name for it; ≤ 80 chars). */
 function outcomeHead(text) {
   return String(text == null ? '' : text).replace(/\s+/g, ' ').trim().slice(0, 80);
@@ -224,10 +244,11 @@ function outcomeHead(text) {
 function permissionOutcome(text, isError) {
   if (!isError) return { outcome: 'allowed', row: null };
   const s = typeof text === 'string' ? text : (text == null ? '' : String(text));
-  const t = s.replace(/^\s+/, '');
+  const t = s.replace(/^\s+/, ''), inner = t.startsWith(WRAPPER) ? t.slice(WRAPPER.length) : t;
+  const says = (r) => (r.match === 'prefix' ? t.startsWith(r.text) : r.match === 'wrapped' ? inner.startsWith(r.text) : s.includes(r.text));
   let hit = null;
   for (const r of PERMISSION_OUTCOME_ROWS) {
-    if ((r.match === 'prefix' ? t.startsWith(r.text) : s.includes(r.text)) && (!hit || r.text.length > hit.text.length)) hit = r;
+    if (says(r) && (!hit || r.text.length > hit.text.length)) hit = r;
   }
   return hit ? { outcome: hit.outcome, row: hit } : { outcome: 'unknown', row: null };
 }
@@ -237,7 +258,10 @@ const isStoppedRun = (text, isError = true) => permissionOutcome(text, isError).
 /** Did the CLI say the PROCESS ended under this agent (the row OU, 2.1.319)? — the Agent card's own words: no Stop was pressed, so never «Stopped before it finished». */
 const isAgentCutOff = (text, isError = true) => { const r = permissionOutcome(text, isError).row; return !!r && r.id === 'OU'; };
 
+/** The name of the end this result says (ROW_ENDS), or null: a result that is no error, a sentence on no row, a refusal, a call stopped while it ran. */
+const callEndWhy = (text, isError = true) => { const r = permissionOutcome(text, isError).row; return (r && ROW_ENDS[r.id]) || null; };
+
 /** Is this word one the table may write onto a card? (a consumer never compares a literal) */
 const isPermissionOutcome = (w) => PERMISSION_OUTCOMES.includes(w);
 
-module.exports = { PERMISSION_OUTCOMES, PERMISSION_OUTCOME_CLI_VERSION, PERMISSION_OUTCOME_ROWS, permissionOutcome, outcomeHead, isPermissionOutcome, isStoppedRun, isAgentCutOff };
+module.exports = { PERMISSION_OUTCOMES, PERMISSION_OUTCOME_CLI_VERSION, PERMISSION_OUTCOME_ROWS, permissionOutcome, outcomeHead, isPermissionOutcome, isStoppedRun, isAgentCutOff, ROW_ENDS, CALL_ENDS, OUTCOME_TEXT_MAX, callEndWhy };

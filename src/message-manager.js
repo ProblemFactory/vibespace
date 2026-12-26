@@ -30,7 +30,7 @@ const { staleFromDenyMessage } = require('./browser-stale.js'); // PURE (lane J 
 const { unknownFields: shapeUnknownFields, carrierOf: shapeCarrierOf, unknownFieldsSample, SCHEMA_CLI_VERSIONS, TRANSCRIPT_KINDS, RUN_KINDS } = require('./record-shape.js'); // §3 schema drift (2026-09-21); B-f1a2: the record table
 const { helperAskOf, askRecordOf, askState, pendingAsksOf, asksSignature, askTransition, isWaiting, ASK_INITIAL, ASK_RECORD_EVENTS, RESULT_EVENT_OF, isUnknownOutcome, putAsk, capHeld, letByOf, noteLetRun } = require('./helper-ask.js'); // PURE (lane S1): a helper's permission ask — the parent's card, its view, the waiting chip
 const { helperWaits, noticeOf } = require('./conversation-facts.js'); // PURE (B-939e): does a record say that a helper waits for its own helpers? what does a task's notice say?
-const { permissionOutcome, outcomeHead, isStoppedRun, isAgentCutOff } = require('./permission-outcome.js'); // PURE (lane S1 verify r5): the CENSUS of the CLI's own permission-outcome sentences — the ONE reader of a tool_result's word
+const { permissionOutcome, outcomeHead, isStoppedRun, isAgentCutOff, callEndWhy } = require('./permission-outcome.js'); // PURE (lane S1 verify r5): the CENSUS of the CLI's own permission-outcome sentences — the ONE reader of a tool_result's word
 const { safetyStopOf } = require('./safety-stop.js'); // PURE (lane classifier-stop-card): the CENSUS of the CLI's own safety-stop sentences — the stop card's one reader
 
 // System subtypes _processSystem actually renders/consumes — anything else
@@ -847,8 +847,9 @@ class MessageManager extends MessageWindow {
    *  here — a withdrawal overrides our own answer (2.1.281 removes a request's
    *  abort listener the moment it settles, so a control_cancel_request after our
    *  answer PROVES the answer was dropped — verify r2 C1), a record is more precise
-   *  than a derived end, nothing else overwrites a settled ask. `letBy` (B-3082) = who let the call run, beside a let-run event. */
-  _settleHelperAsk(requestId, event, emit, letBy = null) {
+   *  than a derived end, nothing else overwrites a settled ask. `letBy` (B-3082) = who let the call run, beside a let-run event; `marks`
+   *  (B-1b6a) = what the ask carries where the outcome is not known, set BEFORE the edit goes out: the row's words are read from both. */
+  _settleHelperAsk(requestId, event, emit, letBy = null, marks = null) {
     if (requestId == null || !ASK_RECORD_EVENTS.includes(event)) return false;
     const rid = String(requestId);
     const hit = this.helperAskById(rid);
@@ -858,6 +859,7 @@ class MessageManager extends MessageWindow {
       const told = noteLetRun(hit.ask, cur, event, letBy);
       if (next.state === cur && !told) return true;
       hit.ask.resolved = next.state;
+      if (marks && isUnknownOutcome(next.state)) Object.assign(hit.ask, marks);
       hit.card.helperAsks = [...hit.card.helperAsks]; // a new array: the client's Object.assign sees the change
       if (emit) this._emit({ op: 'edit', id: hit.card.id, fields: { helperAsks: hit.card.helperAsks } });
       return true;
@@ -866,7 +868,7 @@ class MessageManager extends MessageWindow {
     if (!a) return false;
     const cur = askState(a, null), next = askTransition(cur, event);
     noteLetRun(a, cur, event, letBy);
-    if (next.state !== cur) { a.resolved = next.state; if (emit) this._syncPendingAsks(); }   // B-54e3 unit 6: it stood in the waiting list
+    if (next.state !== cur) { if (marks && isUnknownOutcome(next.state)) Object.assign(a, marks); a.resolved = next.state; if (emit) this._syncPendingAsks(); }   // B-54e3 unit 6: it stood in the waiting list
     return true;
   }
 
@@ -888,11 +890,11 @@ class MessageManager extends MessageWindow {
     const outcome = this._resolutionFromResult(outputText, isError);
     const ev = RESULT_EVENT_OF[outcome]; // verify r5: the census's word → the table's result event (allowed / denied / cancelled / unknown)
     const head = outcome === 'unknown' ? outcomeHead(outputText) : null;
-    const stamp = (a) => { if (head && isUnknownOutcome(a.resolved)) a.unknownHead = head; };
+    const settle = (a) => { done = this._settleHelperAsk(a.requestId, ev, emit, null, head ? unknownMarks(outputText) : null) || done; };
     let done = false;
-    if (this._askIds) for (const id of this._askIds) { const m = this.messageIndex.get(id); for (const a of (m && Array.isArray(m.helperAsks) ? m.helperAsks : [])) if (hits(a, m)) { done = this._settleHelperAsk(a.requestId, ev, emit) || done; stamp(a); } }
+    if (this._askIds) for (const id of this._askIds) { const m = this.messageIndex.get(id); for (const a of (m && Array.isArray(m.helperAsks) ? m.helperAsks : [])) if (hits(a, m)) settle(a); }
     const mine = (a) => a.parentToolUseId === byUrl.parentToolUseId || (byUrl.agentId != null && a.agentId === String(byUrl.agentId));   // held with no card (B-54e3 unit 6)
-    for (const a of this._heldAsks()) if (a.toolUseId === tid || (!!byUrl && mine(a) && a.toolName === 'WebFetch' && a.input && a.input.url === byUrl.url)) { done = this._settleHelperAsk(a.requestId, ev, emit) || done; stamp(a); }
+    for (const a of this._heldAsks()) if (a.toolUseId === tid || (!!byUrl && mine(a) && a.toolName === 'WebFetch' && a.input && a.input.url === byUrl.url)) settle(a);
     if (done && head) this._noteOutcomeDrift(outputText, emit);
     return done;
   }
@@ -2540,7 +2542,8 @@ class MessageManager extends MessageWindow {
       ...(Number.isFinite(Date.parse(raw.timestamp)) ? { resultAt: Date.parse(raw.timestamp) } : {}),
       ...(split.images.length ? { images: split.images } : {}),
       ...(tr.is_error && isStoppedRun(out) ? { stoppedWhileRunning: true } : {}),
-      ...(tr.is_error && isAgentCutOff(out) ? { agentCutOff: true } : {}) } } });
+      ...(tr.is_error && isAgentCutOff(out) ? { agentCutOff: true } : {}),
+      ...endMark(out, tr.is_error) } } });
   }
   _processUser(raw, emit) {
     this._finalizeStreaming(emit);
@@ -2588,14 +2591,15 @@ class MessageManager extends MessageWindow {
       let permResolved = false;
       if (existing.permission && !existing.permission.resolved) {
         existing.permission.resolved = this._resolutionFromResult(resultText, tr.is_error);
-        if (existing.permission.resolved === 'unknown') { existing.permission.unknownHead = outcomeHead(resultText); this._noteOutcomeDrift(resultText, emit); } // verify r5
+        Object.assign(existing.permission, endMark(resultText, tr.is_error)); // B-1b6a: why, for the line's words
+        if (existing.permission.resolved === 'unknown') { Object.assign(existing.permission, unknownMarks(resultText)); this._noteOutcomeDrift(resultText, emit); } // verify r5
         permResolved = true;
       } else if (existing.permission && existing.permission.resolved === 'allowed' && this._resolutionFromResult(resultText, tr.is_error) === 'stopped') {
         // lane cli-2-1-314-records: the call we allowed RAN and a Stop cut it off (2.1.314's m9t) — the same card says so, patched in place
         existing.permission.resolved = 'stopped';
         permResolved = true;
       } else if (existing.permission && existing.permission.letBy && existing.permission.resolved === 'allowed' && this._resolutionFromResult(resultText, tr.is_error) === 'cancelled') {
-        existing.permission.resolved = 'cancelled';   // B-3082: let go by a rule or the mode, and cut off before it ran — THE ASK TABLE's row, whichever of the two came first
+        Object.assign(existing.permission, { resolved: 'cancelled' }, endMark(resultText, tr.is_error));   // B-3082: let go by a rule or the mode, and cut off before it ran — THE ASK TABLE's row, whichever of the two came first
         permResolved = true;
       } else if (existing.permission && existing.permission.resolved === 'cancelled' && ['allowed', 'stopped'].includes(this._resolutionFromResult(resultText, tr.is_error))) {
         // B-9ff2 step 3's follow-up (the round wpuahmyim's should, the coordinator's r237): a card WITHDRAWN (`cancelled`, «Not run»)
@@ -2613,6 +2617,7 @@ class MessageManager extends MessageWindow {
         ...(split.images.length ? { images: split.images } : {}),
         ...(tr.is_error && isStoppedRun(resultText) ? { stoppedWhileRunning: true } : {}), // lane cli-2-1-314-records: the census's word, for the tool card
         ...(tr.is_error && isAgentCutOff(resultText) ? { agentCutOff: true } : {}), // lane cli-2-1-319-records: the process ended under this agent — the Agent card's words
+        ...endMark(resultText, tr.is_error), // B-1b6a: it ended without a result of its own, and why — the card's words (src/helper-ask.js callEndOf)
       }];
       if (existing.permission && this._lateSettle(existing)) permResolved = true;   // B-9ff2's remainder: the result is the program's word on a late Allow
       if (emit) this._emit({ op: 'edit', id: existing.id, fields: { status: existing.status, toolStatus: existing.toolStatus, content: existing.content, ...(permResolved ? { permission: existing.permission } : {}) } });
@@ -3132,7 +3137,8 @@ class MessageManager extends MessageWindow {
       input: raw.request.input || {},
       suggestions: raw.request.permission_suggestions || [],
       resolved: autoResolved,
-      ...(autoResolved === 'unknown' && { unknownHead: outcomeHead(rblock.output) }), // verify r5
+      ...(hasRealResult && endMark(rblock.output, rblock.status === 'error')), // B-1b6a: why, for the line's words
+      ...(autoResolved === 'unknown' && unknownMarks(rblock.output)), // verify r5
       ...(isAskUser && { kind: 'user_input', questions: raw.request.input?.questions || [] }),
     };
     if (autoResolved === 'unknown') this._noteOutcomeDrift(rblock.output, emit);
@@ -3306,6 +3312,12 @@ class MessageManager extends MessageWindow {
     this._dropStashedAsk(raw.request_id);
   }
 }
+
+/** What a tool block carries when its result is one of the program's own sentences for a call that ended without a result (row B-1b6a): the name of
+ *  that end, `endedWhy` (src/permission-outcome.js ROW_ENDS), and nothing for any other result. */
+const endMark = (text, isError) => { const why = callEndWhy(text, isError); return why ? { endedWhy: why } : {}; };
+/** …and what a request carries whose outcome reads `unknown`: the sentence's head (the drift card's lookup) and, where the table knows it, why */
+const unknownMarks = (text) => ({ unknownHead: outcomeHead(text), ...endMark(text, true) });
 
 // A LATE ALLOW SAYS WHAT BECAME OF IT (B-9ff2's remainder — the coordinator's r1210, lane bl-ci, 2026-11-21). A person's Allow that
 // reaches Claude Code after it moved on — it crossed the CLI's cancel (either record first), or the CLI says it came too late — is a

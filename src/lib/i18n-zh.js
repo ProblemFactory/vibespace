@@ -7625,7 +7625,15 @@ export default {
   "Allowed late — it ran": "较晚允许——已运行",
   "Allowed late — waiting for the agent to say whether it ran": "较晚允许——正在等代理说明是否已运行",
   "Allowed late — the agent never said whether it ran": "较晚允许——代理始终没有说明是否已运行",
-  "Already ended — reason unknown. Nothing was sent.": "已经结束——原因未知。这次没有发送任何内容。",
+  "Already ended. Nothing was sent.": "已经结束，没有发出任何内容。",
+  // B-1b6a: a call that ended without a result of its own says how (src/helper-ask.js callEndWords)
+  "call::Not run": "没有执行",
+  "No result came back — it is not known whether it ran": "没有收到结果，不知道有没有执行",
+  "Cancelled by the plugin that made this call — it did not finish": "发起它的插件把它取消了，没有执行完",
+  "Cancelled — a safety monitor blocked this turn; the call may have started": "已取消：安全监控拦下了这一轮，这个操作可能已经开始",
+  "The task was stopped — the call may have run in part or in full": "任务已停止，这个操作可能执行了一部分或全部",
+  "The session ended before the result was recorded — it is not known whether the call ran": "结果记下来之前会话就结束了，不知道有没有执行",
+  "This conversation was copied before the result was recorded — it is not known whether the call ran": "这个对话是在结果记下来之前复制的，不知道有没有执行",
   // R4 (2026-09-27): access and notification — two operations, access first; compose (B-6acc)
   "That rule no longer exists": "这条规则已经不存在了",
   "Grant access — {title}": "授权访问 — {title}",
