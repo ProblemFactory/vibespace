@@ -1927,7 +1927,9 @@ console.log('§5 negative control — a scratch copy with every `ignored` map em
   try {
     // (the run's fields are filled further down, after the transcript's twins stand: that line goes too)
     const runLine = src.split('\n').find((l) => l.startsWith('for (const [key, fields] of Object.entries(FIELDS_RUN_358))'));
-    const mutated = editAnchor(editAnchor(src, runLine, '', "src/record-shape.js"), line, "for (const [key] of Object.entries(CORPUS_KNOWN)) SHAPES[key].ignored.clear(); for (const s of Object.values(SHAPES)) s.ignored.clear(); // NEGATIVE CONTROL", "src/record-shape.js");
+    // …and they are emptied BEHIND every line of the file: a shape can be born with some (claude:transcript:user, the fields beside a stopped call's result)
+    const END = '\nmodule.exports = {', EMPTIED = '\nfor (const s of Object.values(SHAPES)) s.ignored.clear(); // NEGATIVE CONTROL';
+    const mutated = [[runLine, ''], [line, ''], [END, EMPTIED + END]].reduce((text, [from, to]) => editAnchor(text, from, to, 'src/record-shape.js'), src);
     fs.writeFileSync(path.join(dir, 'record-shape.js'), mutated);
     const neg = require(path.join(dir, 'record-shape.js'));
     const emptied = Object.values(neg.SHAPES).every((s) => s.ignored.size === 0);
