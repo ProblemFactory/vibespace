@@ -507,10 +507,10 @@ function opsOver(getDeps) {
    *  in it) is laid over the move (`over`, noteSaved), and that landing, the one that has both on disk, notes both */
   const laid = (note, m) => { const then = savedMoved(note, m.from, m.to, m.config); const its = m.waits ? savedWaits(note, then, m.from) : then; return m.over ? savedByHub(its, m.to, m.over, m.overAt) : its; };
   /** …and what this run's note says of who pays as its id `from` changes, for the list of the changed ids (row B-4e07, 主开发 r17757; src/id-changes.js notedOf), or null: it says nothing of it. Where it names no time for the account (its sender knew of another one than the list had, or the note is from
-   *  before) the run's own start is that time: what stood in the list by then is an old pick, and the note's own mark, set by the values, is not handed on */
-  function savedNoted(s, from) {
-    const m = toMove.get(s), way = m && m.to === from, n = way ? laid(s._savedAtStart, m) : s._savedAtStart; if (!n || typeof n !== 'object' || s._metaUnread || (n.id && n.id !== from && notesGo.get(s) !== from)) return null;
-    const t = (n.at || {}).account, timed = Number.isFinite(t), born = Number(s.createdAt) || 0; return { account: n.account || '', ...(timed ? { at: t, ...(n.wall ? { wall: true } : {}) } : born > 0 ? { at: born, wall: true } : {}), ...(timed && n.since === true ? { since: true } : {}), ...(n.off ? { off: n.off } : {}) };
+   *  before) the run's own start is that time: what stood in the list by then is an old pick, and the note's own mark, set by the values, is not handed on. `ids` = that list: a hub that ended in a hold leaves a note that is the id's before `from` still, and that one's change stands there */
+  function savedNoted(s, from, ids = null) {
+    const m = toMove.get(s), way = m && m.to === from, n = way ? laid(s._savedAtStart, m) : s._savedAtStart; if (!n || typeof n !== 'object' || s._metaUnread || (n.id && n.id !== from && notesGo.get(s) !== from && !(ids && ids.leads(s.backend || 'claude', n.id, from)))) return null;
+    const t = (n.at || {}).account, timed = Number.isFinite(t), born = Number(s.createdAt) || 0; return { ...(timed ? { at: t, ...(n.wall ? { wall: true } : {}) } : born > 0 ? { at: born, wall: true } : {}), ...(timed && n.since === true ? { since: true } : {}), ...(n.off ? { off: n.off } : {}) };
   }
   function moveNote(s) {
     const m = toMove.get(s); if (!m) return; toMove.delete(s); if (notesGo.get(s) === m.to) notesGo.delete(s);

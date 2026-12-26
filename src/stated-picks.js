@@ -298,7 +298,7 @@ const SAVED_PIN = 'poolPin';
 const SAVED_WORDS = Object.freeze({ sessionConfigs: 'settings', customNames: 'name', sessionModes: 'view', starredSessions: 'star', sessionGroups: 'groups' });
 
 /** …AN ACCOUNT THAT WAITS FOR ITS NEXT START (row B-4e07, 主开发 r17757): picked by a person since the run began, or put off by its start, no run has gone by it yet. It goes on with THAT conversation when its id changes, and its run's note goes on saying so. `noted` = that note's word of who pays as the id
- *  changed {account: what was saved as the run began, known: until when it knew of that, in the list's clock, since, off}, `saved` = what stands there {account, at: when the act was that gave it (null: none is remembered), ran: VibeSpace noted it there itself, ⑫}, `pays` = who the run
+ *  changed {known: until when it knew of the account that was saved, in the list's clock, since: one was picked since, off: the one that its start put off}, `saved` = what stands there {account, at: when the act was that gave it (null: none is remembered), ran: VibeSpace noted it there itself, ⑫}, `pays` = who the run
  *  pays by (null: not known), `when` = the change → that account, or '': the one the run pays by (it goes along by itself: savedInto), an OLD PICK that this run did not begin with, one that the hub noted, one picked behind the change (somebody opened the earlier id again), or one of which that cannot be told */
 function waitsFor(noted, { account = '', at = null, ran = false } = {}, { pays = null, when = Infinity } = {}) {
   if (!noted || !pays || !account || account === pays || ran || (at !== null && at > when)) return '';

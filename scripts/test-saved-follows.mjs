@@ -490,5 +490,6 @@ CF.onIdChange(null);
   const src = read(TGW_REL), mp = read('src/server/mounts-plugins-wiring.js');
   ok(src.includes("saved: (s, from, to, how) => require('./conversation-ops.js').savedGoesOn(s, from, to, how),") && mp.includes('persistenceRouter.carrySaved(from, to, how)'), 'the hub hands the hook that road, and the road the real store', null);
   ok(read('server.js').includes("setupPersistence({ dataDir: path.join(__dirname, 'data'), idChanges,") && src.includes("pays: (s) => require('./conversation-ops.js').savedPays(s),"), '…and the store the list of the changed ids (row B-f2a0)', null);
+  ok(src.includes("noted: (s, from, ids) => require('./conversation-ops.js').savedNoted(s, from, ids),") && src.includes('noted ? noted(e.session, e.oldId, changes) : null') && typeof OPS.savedNoted === 'function', '…and the hook what the run\'s note says of who pays (row B-4e07): without that word every account that waits for its next start would stay behind, and nothing would say so', null);
 }
 report();
