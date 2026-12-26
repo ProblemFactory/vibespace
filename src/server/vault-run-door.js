@@ -1288,7 +1288,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     // backward clock step (an NTP correction, a suspended box) never makes the entry just toggled the OLDEST, and evicts it
     const tNewest = Object.values(d.touched || {}).reduce((m, v) => (Number(v) > m ? Number(v) : m), 0);
     const touched = { ...(d.touched || {}), [key]: Math.max(now(), tNewest + 1) };   // round 12 (MAJOR M3): stamp the LAST toggle (press ON, manual ON, OFF) for EVERY entry — never 0, so this entry is the NEWEST and keepNewest never evicts the one the owner just touched
-    if (stamped) stamped(touched[key]);   // (a press's note names it, in this very write: standOpen)
+    if (stamped) { const next = new Set([...d.runnable, key]), kept = new Set(keepNewest(next, touched, ENTRY_MAX)); stamped(touched[key], [...next].filter((k) => !kept.has(k))); }   // (a press's note names it, and what the cap turns off for it, in this very write: standOpen)
     if (on) {
       runnable.add(key); suspended.delete(key);
       if (keepPaused) { if (!opened[key]) opened = { ...opened, [key]: { at: now(), resumed: {} } }; }   // «Always»: a PRESS opens it — only the members it resumes are usable
@@ -1591,7 +1591,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
    *  B-574d (主开发 r17816): the rows are handed to the disk and the switch is on it at once. Where the rows are on their way the answer has `landed`, a promise of what became of them: 'kept' | 'lost' (the
    *  grants store took them back, and the switch goes back here) | 'closed' (`still()` said no by then: the card was closed by somebody else, so both are taken back). What the cap switched off is told once they are kept.
    *  `claim`: what this press gives, as a card's record names it (saysNow reads the rows by it) · `stays()`: every entry of it is switched on yet, by the toggle this press found or made.
-   *  Where the disk refuses the switches' own file in the press itself, and nothing of the press stands after it is put back, the answer is that of one whose rows were refused: `landed` says 'lost' (主开发 r17957) */
+   *  Where the disk refuses the switches' own file in the press itself, all of the press is put back (the switches: `switchesBack`), and the answer is that of one whose rows were refused: `landed` says 'lost' (主开发 r17957) */
   function standOpen(ids, principal, grant, by, still = () => true) {
     for (const id of ids) { const ref = VI.parseRef(id), row = ref && rowOf(ref), c = ref && classOf(ref, row); if (!row || !c || !c.runnable) return { ok: false, why: 'entry_unknown', judged: c && !c.runnable ? named('entry_has_its_own_door', { door: c.door }) : named('entry_unknown') }; }
     const o = ownerLoad(); if (o.held) return o.held;   // 主开发 r3147 (1): THE ONE DOOR — the press's own load may SET the hold (torn bytes met again after a lift): loaded, THEN asked, before any snapshot or write
@@ -1612,9 +1612,8 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       // r5 (the r4 acceptance's press probe C3: a write that THREW — not {ok:false} — left E1 written, no restore, no line): a throw
       // anywhere in an entry's write is a failed write like any, restored below by the same road
       try {
-        const sr = setRunnable({ id, on: true, reauthed: true, by: String(by).slice(0, 40), keepPaused: true, quietEvict: true, stamped: (at) => { const e = note && note.entries.find((x) => x.id === id); if (e) e.stamp = at; } });
+        const sr = setRunnable({ id, on: true, reauthed: true, by: String(by).slice(0, 40), keepPaused: true, quietEvict: true, stamped: (at, off) => { if (!note) return; const e = note.entries.find((x) => x.id === id); if (e) e.stamp = at; note.evicted.push(...off.map((k) => ({ id: k, touched: prior.touched[k], opened: prior.opened[k] || null }))); } });
         if (!sr.ok) { failCode = sr.code; noDisk = sr.code === 'failed'; break; }
-        if (sr.evicted && note) note.evicted.push(...sr.evicted.map((k) => ({ id: k, touched: prior.touched[k], opened: prior.opened[k] || null })));
         rowed.push(id);
         const w = useGrants.addMember(id, principal, grant, { by: String(by).slice(0, 40) });
         if (!w.ok) { failCode = w.code; break; }
@@ -1628,9 +1627,8 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     if (failCode) {
       const failed = [];
       for (const id of rowed) { let r = null; try { r = GS.unasked(() => useGrants.restoreRow(id, rowSnap.get(id), { by: String(by).slice(0, 40) })); } catch (e) { r = { ok: false, code: 'not_written', error: e.message }; } if (!r || !r.ok) failed.push({ entry: id, code: (r && r.code) || 'not_written' }); }   // every row back to what it WAS, raw (never resumes a member)
-      let sw = null; try { sw = save({ runnable: prior.runnable, suspended: prior.suspended, always: (load() || {}).always || [], opened: prior.opened, touched: prior.touched }); } catch (e) { sw = { ok: false, code: 'not_written' }; }   // B-be21: the stamps back too (an evicted entry put back keeps its place in the order); no eviction notice was filed   // every switch + every press marker back to its prior state
-      if ((!sw || !sw.ok) && !asItWas(ids, prior, note)) failed.push({ entry: 'switches', code: (sw && sw.code) || 'not_written' });   // (a disk that takes nothing refused the switch as well, and memory never had it: nothing is left to put back)
-      if (!sw || !sw.ok) { const dd = load(); const off = (note ? note.evicted : []).map((e) => e.id).filter((k) => !(dd && dd.runnable.has(k))); if (off.length) noteEvicted(off); }   // B-be21 (the adversarial read): the switches could not be put back — what the cap turned off STAYS off, so the owner is told
+      const sw = load() === d0 ? { ok: true } : switchesBack({ runnable: prior.runnable, suspended: prior.suspended, opened: prior.opened, touched: prior.touched });   // every switch + every press marker back to its prior state (none of its writes went through: there is nothing to put back). B-be21: the stamps back too (an evicted entry put back keeps its place in the order); no eviction notice was filed
+      if (!sw.ok) failed.push({ entry: 'switches', code: sw.code || 'not_written' });
       try { vault.contentsChanged && vault.contentsChanged('switch'); } catch { }   // PUSH the restore like the flip was pushed — open Vault windows show the switch as it is on disk
       if (failed.length) { log(`[vault-run] a press failed (${failCode}) and ${failed.length} of what it wrote could not be put back: ${failed.map((f) => `${f.entry}: ${f.code}`).join(', ')}`); audit('vault-restore-failed', { by: String(by).slice(0, 40), cause: failCode, failed }); return { ok: false, code: 'restore_failed', cause: failCode, failed }; }
       if (noDisk) { log(`[vault-run] the disk did not take data/${STORE_FILE}: nothing of the press is kept`); return { ok: true, grants: [], changes: [], claim, stays: () => false, landed: Promise.resolve('lost') }; }
@@ -1648,10 +1646,15 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     });
     return { ok: true, grants: made, changes, claim, stays, landed };
   }
-  /** is the switch of each entry of a press in memory as it was before it, and is what the cap would have turned off for it on? */
-  function asItWas(ids, prior, note) {
-    const d = load(); if (!d) return false;
-    return ids.every((id) => d.runnable.has(id) === prior.runnable.has(id) && d.suspended.has(id) === prior.suspended.has(id) && (d.opened || {})[id] === prior.opened[id] && (d.touched || {})[id] === prior.touched[id]) && (note ? note.evicted : []).every((e) => d.runnable.has(e.id));
+  /** THE ONE WAY BACK of what a press changed in this store (主开发 r17996), in the press itself and behind its landing: into the file, and where the disk refuses that, in memory all the same, for a switch or a marker left there makes a right
+   *  usable that its owner had closed. The file has the press's note yet, and the next write of it, or the next start, has the rest → { ok: true } | the refusal, where every entry is closed already (a store that is held or refused, a locked vault) */
+  function switchesBack(next) {
+    let w = null; try { w = save({ always: (load() || {}).always || [], ...next }); } catch { w = null; }
+    if (w && w.ok) return w;
+    const d = load(), code = (w && w.code) || 'not_written'; if (!d || d.refused) return { ok: false, code };
+    db = { ...d, ...next, runnable: next.runnable.size > ENTRY_MAX ? new Set(keepNewest(next.runnable, next.touched, ENTRY_MAX)) : next.runnable };
+    log(`[vault-run] the switch of a press that was not saved went back in memory alone (${code}): the next write of data/${STORE_FILE} has it`);
+    return { ok: true };
   }
   // ── A PRESS WHOSE ROWS DID NOT REACH THE DISK (B-574d, 主开发 r17816) ──
   // `pressing`: the notes of this life's presses, in the switches' own file from the first thing a press changes there till its rows are on the disk; a hub that ends in between is followed by one that judges them (pressesOfBefore)
@@ -1719,11 +1722,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       if (f.was.touched == null) delete touched[id]; else touched[id] = f.was.touched;
     }
     for (const { id: k, touched: at, opened: op } of n.evicted) if (!runnable.has(k) && !suspended.has(k) && rowOf(VI.parseRef(k))) { runnable.add(k); touched[k] = at; if (op) opened[k] = op; }
-    let w = null; try { w = save({ runnable, suspended, always: d.always, opened, touched }); } catch { w = null; }
-    if (!w || !w.ok) {   // (a disk that takes neither file: in memory it goes back all the same, for a marker left there makes a right usable that its owner had paused. The file has the press's note yet, and the next write of it, or the next start, has the rest)
-      db = { ...d, runnable: runnable.size > ENTRY_MAX ? new Set(keepNewest(runnable, touched, ENTRY_MAX)) : runnable, suspended, opened, touched };
-      log(`[vault-run] the switch of a press that was not saved went back in memory alone (${(w && w.code) || 'not_written'}): the next write of data/${STORE_FILE} has it`);
-    }
+    switchesBack({ runnable, suspended, opened, touched });
     { const dd = load(), off = n.evicted.map((e) => e.id).filter((k) => !(dd && dd.runnable.has(k))); if (off.length) noteEvicted(off); }   // (where the entry stays on for somebody else there is no room for them)
     try { vault.contentsChanged && vault.contentsChanged('switch'); } catch { }
   }

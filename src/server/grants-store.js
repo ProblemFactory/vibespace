@@ -116,12 +116,14 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   // carried again from the channels (grantsStoreBoot, run at the channels index's landing). Until it settles every read answers ONE row
   // the model refuses BY NAME with these words, and every write is refused `store_owed`: it never admits, and never refuses from a store
   // it has not finished making (an empty map read as «nothing is granted»).
-  let owed = null;
+  let owed = null; const forMade = [];   // (who waits for that step: whenMade)
   const OWED_ROW = (door, resource) => ({ door, resource, to: null, owed });
   const owedRefusal = () => ({ ok: false, code: 'store_owed', error: `${owed} — nothing was written` });
   api.owe = (why) => { owed = String(why || 'data/grants.json waits for its boot step'); };
-  api.settle = () => { owed = null; if (ids) followAndSay(); if (waitsDue) hand(); };   // row B-f2a0: an id may have changed meanwhile; what that step carries in follows for itself (seed)
+  api.settle = () => { owed = null; if (ids) followAndSay(); if (waitsDue) hand(); for (const fn of forMade.splice(0)) setImmediate(fn); };   // row B-f2a0: an id may have changed meanwhile; what that step carries in follows for itself (seed)
   api.owedNow = () => owed;
+  /** `fn()` once that boot step is over (in the turn behind it: the step fills the store in the one it settles in) → is one owed? */
+  api.whenMade = (fn) => { if (owed) forMade.push(fn); return !!owed; };
 
   /** The rows of ONE resource. */
   api.rowsFor = (door, resource) => {
@@ -226,7 +228,8 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     takeBack([...open.keys()]); noteSettled(true);
   }
   /** THE NARROWER OF BEFORE AND AFTER stands for these rows, and is owed: at a failed write for every open one (the writer tells everybody who waits «no», whoever came after it was made among them), at a
-   *  bound for the rows of the one who waited. A row whose members carry a mark goes back with the marks the disk has, or is marked anew by the one that marks; where that cannot be now, it holds no member */
+   *  bound for the rows of the one who waited. AN ACT GOES BACK WHOLE (主开发 r17996): whoever gave more on one of these rows hears «not saved, it is as it was before», so what else that act gave goes with it, in this very step and not at a bound of
+   *  its own, for a write that lands in between would leave it standing. A row whose members carry a mark goes back with the marks the disk has, or is marked anew by the one that marks; where that cannot be now, it holds no member */
   function takeBack(keys, air = null) {
     const changes = [];
     for (const k of keys) {
@@ -241,11 +244,11 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
       changes.push({ k, door, resource, was, next, note, had });
     }
     if (!changes.length) return;
-    const n = ++seq, at = now();
+    const n = ++seq, at = now(), rest = new Set();
     for (const c of changes) {
       put(c.k, c.next); Object.assign(open.get(c.k), { seq: n, note: c.note });
       const left = { was: c.next, had: c.had === undefined ? vouched(c.k, c.next, c.note) : c.had };
-      for (const a of asked) if (!a.taking && a.keys.has(c.k) && between(c.k, left, a.keys.get(c.k)).gives) a.back = true;   // (whoever asked for more than stands now, also one whose act took something from what was given a moment before)
+      for (const a of asked) if (!a.taking && a.keys.has(c.k) && between(c.k, left, a.keys.get(c.k)).gives) { if (!a.back) for (const k of a.keys.keys()) rest.add(k); a.back = true; }   // (whoever asked for more than stands now, also one whose act took something from what was given a moment before)
       const mine = [...(flying ? flying.lines : []), ...owedLines].filter((l) => l.k === c.k && !l.move).pop(), by = mine ? mine.line.by : 'user';
       const side = (f) => { const d = diff(keysOf(c.was && c.was[f]), keysOf(c.next && c.next[f])), safe = (l) => l.map((x) => redactSecrets(String(x)).text); return { added: safe(d.added), removed: safe(d.removed) }; };
       c.line = { at, by, op: c.next ? 'set' : 'remove', door: c.door, resource: c.resource, to: side('to'), except: side('except'), note: 'a write did not reach the disk: what it gave was taken back', why: 'not-landed' };
@@ -253,6 +256,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     }
     log(`[grants] ${changes.length} row(s) of who may use what were not saved: what was given is taken back, what was taken away stays so and is written by itself`);
     hand(); changes.forEach((c) => tellOf(c, c.was));
+    const more = [...rest].filter((k) => !keys.includes(k)); if (more.length) takeBack(more, air);
   }
   /** …and while the vault marks nothing (it was locked since): members that all stand as the disk has them keep the marks they have there, where nobody else is left out now (a mark is made over that list too). Else none of them
    *  could be told from a forged one: nobody has decided that row, and its members stay in it, letting nobody in, for the Save that does */

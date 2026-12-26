@@ -1057,14 +1057,14 @@ console.log('㉝ B-be21 (vault-use-grants r13 — the r12 verdict\'s two evictio
     let clock = Date.now();
     const w = await world({ entryMax: 3, now: () => clock, doorMod });
     // B-be21 (主开发 r191): THE FAULT IN THE WINDOW — once the press's member write is REFUSED, the switches store's mark cannot be
-    // made (its save fails: the vault's macOf answers nothing for that store only), so the restore of the switches FAILS
+    // made (its save fails: the vault's macOf answers nothing for that store only), so the file does not take the switches back
     let faultArmed = false;
     if (failRestore) {
       const realAdd = w.useGrants.addMember.bind(w.useGrants), realMac = w.vault.macOf.bind(w.vault);
       w.useGrants.addMember = (...a) => { const r = realAdd(...a); if (r && !r.ok) faultArmed = true; return r; };
       w.vault.macOf = (label, body) => (faultArmed && label === 'vault-run-store-v1' ? null : realMac(label, body));
     }
-    const F = [mk(w, 'F0'), mk(w, 'F1')];
+    const F = [mk(w, 'F0'), mk(w, 'F1')], open = (door, id) => !!door.rowFacts({ id }).open;
     for (const id of F) { clock += 10; w.door.setRunnable({ id, on: true, reauthed: true }); }
     const nm1 = 'secret:' + crypto.randomBytes(5).toString('hex'); if (!w.vault.secretPut(nm1, VALUE, { prov: 'owner', label: 'E1', kind: 'api-key', hosts: [] }).ok) throw new Error('secretPut E1');
     const E1 = { id: `secrets:${nm1}#secret`, ref: `vault://secrets/${nm1}/secret` };
@@ -1080,7 +1080,8 @@ console.log('㉝ B-be21 (vault-use-grants r13 — the r12 verdict\'s two evictio
     const disk = storeOf(w);
     const notice = (w.userTodos.snapshot().open || []).find((i) => i.origin === 'vault' && /switched off/.test(i.text || ''));
     const noticeAll = notice ? `${notice.text || ''} ${notice.detail || ''}` : null, noticeN = (w.userTodos.snapshot().open || []).filter((i) => i.origin === 'vault' && /switched off/.test(i.text || '')).length;
-    return { asked: !!ra.card, refused: !!(ra.a && !ra.a.ok), code: ra.a && ra.a.code, F0on: disk.runnable.includes(F[0]), Eon: disk.runnable.includes(w.e.id), stamp0, stamp1: (disk.touched || {})[F[0]], notice: notice ? notice.detail : null, noticeAll, noticeN, F0: F[0], faultArmed };
+    return { asked: !!ra.card, refused: !!(ra.a && !ra.a.ok), code: ra.a && ra.a.code, F0on: disk.runnable.includes(F[0]), Eon: disk.runnable.includes(w.e.id), stamp0, stamp1: (disk.touched || {})[F[0]], notice: notice ? notice.detail : null, noticeAll, noticeN, F0: F[0], faultArmed,
+      mem: `${open(w.door, F[0])} ${open(w.door, w.e.id)}`, ...(failRestore ? { next: (() => { faultArmed = false; const n = doorMod.create({ dataDir: w.dataDir, vault: w.vault, sources: w.sources, useGrants: w.useGrants, entryMax: 3, now: () => clock, log() { } }); return `${open(n, F[0])} ${open(n, w.e.id)}`; })() } : {}) };
   };
   // r13 «also» (the readers of batch 52: no leg for it) — a press that HOLDS at the cap: the run list's oldest switch goes OFF,
   // and since B-be21 the owner hears of it ONLY from the press's own notice (the switch itself is quiet then)
@@ -1104,16 +1105,15 @@ console.log('㉝ B-be21 (vault-use-grants r13 — the r12 verdict\'s two evictio
     const rs = ms ? await pressLeg(ms) : null;
     ok(!!(ms && rs && rs.F0on && rs.stamp1 !== rs.stamp0), '㉝b RED control: the restore without the stamps (the r12 shape) ⇒ F0 is back ON with its place in the order lost', rs && { stamp0: rs.stamp0, stamp1: rs.stamp1 });
   });
-  // B-be21 (主开发 r191): the refused press whose SWITCHES cannot be put back (their save fails — the fault placed in the window): F0
-  // stays OFF on disk, and the owner is told — ONE For-you notice names what the cap turned off. RED: that branch without its notice
-  await leg('㉝d a refused press whose switches cannot be put back still tells the owner what the cap turned off', async () => {
+  // B-be21 (主开发 r191), by the one way back of 主开发 r17996: the refused press whose switches the FILE does not take back (their save fails, the fault placed in the window). They go back in memory all the same, so the owner is
+  // told of nothing that is not so, and the file has the press's note: a next start puts back what the cap turned off. RED: the way back by the file alone
+  await leg('㉝d a refused press whose switches the file does not take back', async () => {
     const p = await pressLeg(DOOR, { failRestore: true });
-    ok(gateOf(p.faultArmed) && gateOf(p.asked) && gateOf(p.refused) && p.code === 'restore_failed' && !p.F0on && p.noticeN === 1 && !!p.noticeAll && verdictOf(p.noticeAll.includes(p.F0)), `㉝d the «Always» press is REFUSED and the switches' restore FAILS (their save made to fail) ⇒ the press answers restore_failed, F0 stays OFF, and ONE For-you notice names it — ${JSON.stringify({ faultArmed: p.faultArmed, asked: p.asked, refused: p.refused, code: p.code, F0on: p.F0on, noticeN: p.noticeN, namesF0: !!(p.noticeAll && p.noticeAll.includes(p.F0)) })}`, p);
-    const plant = "      if (!sw || !sw.ok) { const dd = load(); const off = (note ? note.evicted : []).map((e) => e.id).filter((k) => !(dd && dd.runnable.has(k))); if (off.length) noteEvicted(off); }";
-    ok(DSRC.split(plant).length === 2, '㉝d the RED control\'s plant is where it claims: the failed restore\'s notice, once', DSRC.split(plant).length - 1);
-    const mq = mutant(plant, '      if (!sw || !sw.ok) { }', 'restorequiet');
-    const rq = mq ? await pressLeg(mq, { failRestore: true }) : null;
-    ok(!!(mq && rq && rq.faultArmed && rq.refused && !rq.F0on && rq.noticeN === 0), `㉝d RED control: that branch without its notice ⇒ F0 stays OFF and nobody is told — ${JSON.stringify(rq && { faultArmed: rq.faultArmed, refused: rq.refused, code: rq.code, F0on: rq.F0on, noticeN: rq.noticeN })}`, rq);
+    ok(gateOf(p.faultArmed) && gateOf(p.asked) && gateOf(p.refused) && p.code === 'too_many_hosts' && p.mem === 'true false' && p.noticeN === 0, '㉝d the «Always» press is REFUSED and the file does not take the switches back ⇒ it is refused by its own reason, F0 is on again and E2 off, and no notice says otherwise', p);
+    const mu = mutant('stamped(touched[key], [...next].filter((k) => !kept.has(k)));', 'stamped(touched[key], []);', 'theoldestunnamed'), ru = mu ? await pressLeg(mu, { failRestore: true }) : null;
+    ok(!p.F0on && p.Eon && p.next === 'true false' && !!ru && ru.next === 'false false', '㉝d …the file has them as the press left them, with its note, which names what the cap turned off in that same write: the next start puts F0 back on and E2 off (RED, the note without it: F0 stays off)', { F0on: p.F0on, Eon: p.Eon, next: p.next, red: ru && ru.next });
+    const mq = mutant('if (!d || d.refused) return { ok: false, code };', 'return { ok: false, code };', 'thefilealone'), rq = mq ? await pressLeg(mq, { failRestore: true }) : null;
+    ok(!!(mq && rq && rq.faultArmed && rq.refused && rq.code === 'restore_failed' && rq.mem === 'false true'), '㉝d RED control: the way back by the file alone ⇒ restore_failed, F0 stays OFF and E2 stays ON for a press that was refused', rq);
   });
 }
 

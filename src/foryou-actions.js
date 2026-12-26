@@ -868,7 +868,7 @@ function recordTail(item, t = fmt) {
   return [f.notKept === 'always' ? t('the standing permission could not be saved, so you will be asked again next time') : f.notKept === 'window' ? t('the 1-hour permission could not be saved, so you will be asked again next time') : '', receiptWords(f.receipt, t)].filter(Boolean).join(' · ');
 }
 /** …and an OPEN card whose right is on its way to the disk (`action.saving`, written by its door): no answer can be pressed, and this stands in their place */
-function savingWords(item, t = fmt) { return item && item.status === 'open' && item.action && item.action.saving ? t('The permission is being saved…') : ''; }
+function savingWords(item, t = fmt) { return isSaving(item) ? t('The permission is being saved…') : ''; }
 /** The quiet record's VERB — how a resolved card reads in its line («approved · 2 min ago»). */
 function settledWords(item, t = fmt, kind = null) {
   const end = endOf(item);
@@ -880,7 +880,7 @@ function settledWords(item, t = fmt, kind = null) {
   if (by === 'allowed' && item.resolvedFact && item.resolvedFact.late === true) return t('let through once · waiting for it to run again');   // r8: a late Allow without the person mark (its stamp says «by you» when it has one)
   if (by === 'allowed') return k === 'approval' ? t('approved') : t('allowed');
   if (by === 'denied') return t('denied');
-  if (by === 'ask-over' && item.resolvedFact && item.resolvedFact.notKept) return item.resolvedFact.notKept === 'restart' ? t('VibeSpace restarted before it could run · the agent can ask again') : t('your answer could not be saved, so nothing ran · the agent can ask again');   // B-574d: a key's card whose answer did not reach the disk
+  if (by === 'ask-over' && item.resolvedFact && item.resolvedFact.notKept) return item.resolvedFact.notKept === 'restart' ? t('VibeSpace restarted before it could run · the agent can ask again') : t('the permission could not be saved, so nothing ran · the agent can ask again');   // B-574d: a key's card whose permission did not reach the disk: pressed on it, or given on the key's row, or at a start (主开发 r17996)
   if (by === 'vault_locked') return t('the vault locked before it was answered');   // r8: never the raw word
   if (by === 'stored') return t('saved to the vault');
   if (by === 'always') { const gw = grantWords(item, { t }); return gw ? gw.text : t(GRANT_VERB.always); }   // r8: the run card's «always» without the person mark — its grant's words (was «done»)
@@ -949,10 +949,10 @@ function producerRefusal(item, status, by) {
   if (Array.isArray(r.ends) && r.ends.includes(by)) return null;
   return { code: 'producer_row', error: `${item.id} stays while what it says is true — only VibeSpace closes it (the vault's locked item closes when the vault is unlocked); nothing changed` };
 }
-/** A CARD WHOSE ANSWER IS BEING SAVED (B-574d, `action.saving`): it was answered, and its door ends it by what comes of the write. A close by hand would refuse nothing any more, while the record said «dismissed»: no surface
- *  draws a closer on it, and the store refuses a person's (the ✓ / ✕ an older page still draws) by name; «Mark all seen» and a typed reply pass it by (src/user-todos.js) → null (lawful) | {code, error} */
-function isSaving(item) { return !!(item && item.status === 'open' && item.action && typeof item.action === 'object' && item.action.saving); }
-function savingRefusal(item, status, by) { return isSaving(item) && status !== 'open' && (by === 'user' || by === 'reply') ? { code: 'ask_saving', error: `${item.id} was answered, and the answer is being saved: it closes by itself; nothing changed` } : null; }
+/** A CARD WHOSE PERMISSION IS BEING SAVED (B-574d, `action.saving`): it was given, on the card or elsewhere, and the card's door ends it by what comes of the write. A close by hand would refuse nothing any more, while the record said «dismissed»: no surface
+ *  draws a closer on it, and the store refuses a person's (the ✓ / ✕ an older page still draws) by name; «Mark all seen» and a typed reply pass it by (src/user-todos.js). Not one of before this start that it could not judge (`saving.unread`): nothing is being saved for it → null (lawful) | {code, error} */
+function isSaving(item) { return !!(item && item.status === 'open' && item.action && typeof item.action === 'object' && item.action.saving && !item.action.saving.unread); }
+function savingRefusal(item, status, by) { return isSaving(item) && status !== 'open' && (by === 'user' || by === 'reply') ? { code: 'ask_saving', error: `the permission that ${item.id} asks for is being saved: it closes by itself; nothing changed` } : null; }
 /** THE CLOSERS a surface draws for `item` (the tray row, the mini inbox and the chat card — one renderer — and the For-you
  *  window): ['done', 'dismiss'] while open / ['reopen'] once resolved; a POINTER ['hide'] / []; a decision row [] (its two
  *  verbs end it). `resolved` = the surface's view (a row resolved in place leads its item's status by a broadcast). */

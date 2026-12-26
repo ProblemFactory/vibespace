@@ -1414,12 +1414,12 @@ console.log('lane vault-paste-request: an agent\'s request for a secret — the 
       const lwords = lbox.querySelector(':scope > .ut-secret-state > .ut-secret-words').textContent;
       ok(!a1 && !a2 && kept && words() === 'Your answer is being saved. One moment.' && lwords === words(), 'a second press while the first is being saved is refused in the page\'s own words, by the plain box and by a login\'s, and what was typed stays', { words: words(), lwords, kept });
       input.value = '';
-      // THE ENDING OF A KEY'S CARD whose answer did not reach the disk is ONE sentence, never two that say the same
+      // THE ENDING OF A KEY'S CARD whose permission did not reach the disk is ONE sentence, never two that say the same
       const ended = (RR, why) => RR.renderRow({ item: { id: 'ut-k1', status: 'done', origin: 'automation', urgency: 'normal', text: 'Key «ops» asks', createdAt: Date.now(), resolvedAt: Date.now(), resolvedBy: 'ask-over', resolvedFact: { notKept: why }, action: { type: 'automation-ask', askId: 'a'.repeat(32) } }, resolved: true }, ctx).innerHTML;
       const Rt = await import(pathToFileURL(M.write(REL, editAnchor(src, "return item && item.resolvedFact && item.resolvedFact.notKept ? '' : t('this request is over — the agent can ask again');", "return t('this request is over — the agent can ask again');", REL), 'saidtwice')).href);
       const one = [ended(R, 'key'), ended(R, 'restart')], two = ended(Rt, 'key');
-      ok(one[0].includes('your answer could not be saved, so nothing ran · the agent can ask again') && one[1].includes('VibeSpace restarted before it could run · the agent can ask again') && one.every((h) => !h.includes('this request is over')) && two.includes('this request is over'),
-        'a key\'s card that ended because its answer was not saved says that and nothing beside it (RED: «this request is over» stood behind it)', one.map((h) => (h.match(/ut-meta[\s\S]{0,260}/) || [h.slice(-260)])[0]));
+      ok(one[0].includes('the permission could not be saved, so nothing ran · the agent can ask again') && one[1].includes('VibeSpace restarted before it could run · the agent can ask again') && one.every((h) => !h.includes('this request is over')) && two.includes('this request is over'),
+        'a key\'s card that ended because its permission was not saved says that and nothing beside it (RED: «this request is over» stood behind it)', one.map((h) => (h.match(/ut-meta[\s\S]{0,260}/) || [h.slice(-260)])[0]));
     }
     // lane channel-reauth-visible: A DEAD SIGN-IN's item says its verb in WORDS — «Reconnect» on its own line under the sentence,
     // the producer-action road (`.ut-action-reset` ⇒ model.runAction ⇒ the account's Re-authorize dialog); a names item (a

@@ -9347,7 +9347,7 @@ export default {
   "the standing permission could not be saved, so you will be asked again next time": "継続的な許可は保存できなかったため、次回もう一度確認します",   // B-574d
   "the 1-hour permission could not be saved, so you will be asked again next time": "1 時間の許可は保存できなかったため、次回もう一度確認します",
   "Deleted. The conversation has stored a new value under this name since; that one stays, without the permissions of the old one.": "削除しました。この会話はその後、同じ名前で新しい値を保存しています。新しい値は残りますが、古い値の許可は引き継ぎません。",
-  "your answer could not be saved, so nothing ran · the agent can ask again": "回答を保存できなかったため、何も実行されていません · エージェントはもう一度依頼できます",
+  "the permission could not be saved, so nothing ran · the agent can ask again": "許可を保存できなかったため、何も実行されていません · エージェントはもう一度依頼できます",
   "VibeSpace restarted before it could run · the agent can ask again": "実行される前に VibeSpace が再起動しました · エージェントはもう一度依頼できます",
   "Not saved: the storage did not write your answer, so nothing ran. The agent can ask again.": "保存されていません：ストレージが回答を書き込まなかったため、何も実行されていません。エージェントはもう一度依頼できます。",
   "The permission is being saved…": "許可を保存しています…",

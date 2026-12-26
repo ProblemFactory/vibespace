@@ -302,7 +302,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
   // key whose value is gone and that carries no revokedAt as REVOKED (its grants' rows dropped, its cards settled, one audit line),
   // before any use is admitted. A vault never set up settles nothing (no value was ever there to be gone)
   let settleOwed = true;
-  /** the first-use cards of a start that could not read the list (reconcile): asked again once it can */
+  /** the first-use cards of a start that could not read the list, or the grants it names (reconcile): asked again once it can */
   let cardsWait = false;
   function cardsAgain() { if (!cardsWait || db.bad) return; cardsWait = false; const n = reconcile(); if (n) log(`${n} first-use card(s) from before the restart ended, now that the list reads`); }
   const taken = new Map();   // keyId → { by, at }: the revokes taken while held (their audit lines name it)
@@ -1221,11 +1221,11 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     savingOn(q, saving);
     return landed.then((r) => {
       endCard(q.todoId, r.ok ? saving.as : 'ask-over', r.ok ? null : { notKept: 'key' });
-      if (!r.ok) log(`${q.sessionKey || q.askId}: the answer to the ask to use key ${q.keyId} for ${q.verb} did not reach the disk: nothing ran`);
+      if (!r.ok) log(`${q.sessionKey || q.askId}: the permission to use key ${q.keyId} for ${q.verb} did not reach the disk: nothing ran`);
       return r;
     });
   }
-  function savingOn(q, saving) { if (!q.todoId || !userTodos || typeof userTodos.reshapeItems !== 'function') return; try { userTodos.reshapeItems((it) => { if (it.id !== q.todoId || it.status !== 'open' || !it.action || it.action.askId !== q.askId) return false; it.action = { ...it.action, saving }; it.expiresAt = null; return true; }); } catch (e) { log(`${q.sessionKey || q.askId}: its card could not say that the answer is being saved (${(e && (e.code || e.name)) || 'Error'})`); } }
+  function savingOn(q, saving) { if (!q.todoId || !userTodos || typeof userTodos.reshapeItems !== 'function') return; try { userTodos.reshapeItems((it) => { if (it.id !== q.todoId || it.status !== 'open' || !it.action || it.action.askId !== q.askId) return false; it.action = { ...it.action, saving }; it.expiresAt = null; return true; }); } catch (e) { log(`${q.sessionKey || q.askId}: its card could not say that the permission is being saved (${(e && (e.code || e.name)) || 'Error'})`); } }
   function endCard(todoId, by, fact = null) { if (!todoId || !userTodos) return; try { const it = userTodos.get?.(todoId); if (it && it.status === 'open') { if (typeof userTodos.resolveAnswered === 'function') userTodos.resolveAnswered([todoId], by, fact); else userTodos.setStatus(todoId, 'done', by); } } catch (e) { notEnded(todoId, by, e); } }
   /** a card that For you did not let end stays there: the journal names it */
   const notEnded = (todoId, by, e) => log(`the first-use card ${todoId} could not end as ${by} (${(e && e.code) || 'refused'}): it stays in For you`);
@@ -1241,12 +1241,14 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     });
   }
   /** Boot: a card a previous process filed can never be answered (the call it held died with it). One that was being saved (B-574d) ends by what the disk holds: the standing grant, or the one-time grant its call
-   *  spent; with neither nothing ran, for a call spends on the disk before it acts. Where the list cannot be read the card says neither, and is asked again once it can (cardsAgain). */
+   *  spent; with neither nothing ran, for a call spends on the disk before it acts. Where the list cannot be read, or the grants it names, the card says neither, and is asked again once
+   *  it can (cardsAgain; the grants' own boot step: whenMade). Till then nothing is being saved in this life, so a person may close it (`unread`): a data/grants.json that this start could not read is read by the next one alone */
   function reconcile() {
     if (!userTodos) return 0;
     if (userTodos.isHeldUnread?.()) { userTodos.whenRead(() => { const n = reconcile(); if (n) log(`${n} first-use card(s) from before the restart resolved expired (at For you's read)`); }, 'the first-use cards reconcile'); return 0; }   // B-44f3: For you held unread — its list is empty because it is unread: the pass judges the FILE, at the read
-    let n = 0;
-    try { for (const it of (userTodos.snapshot?.() || {}).open || []) if (it && it.action && it.action.type === ACTION_TYPE && !asks.has(it.action.askId)) { const s = it.action.saving; if (s && db.bad) { cardsWait = true; continue; } if (s) { const on = db.grants.some((g) => (s.as !== 'always' ? g.id === s.grant && g.spentAt : s.grant ? g.id === s.grant : g.keyId === s.key && g.subject === s.subject && g.mode === 'always')); endCard(it.id, on ? s.as : 'ask-over', on ? null : { notKept: 'restart' }); n++; continue; } try { userTodos.setStatus(it.id, 'done', 'ask-expired'); n++; } catch { } } } catch (e) { log(`automation ask reconcile failed: ${e.message}`); }
+    let n = 0; if (db.bad) db = read();
+    try { for (const it of (userTodos.snapshot?.() || {}).open || []) if (it && it.action && it.action.type === ACTION_TYPE && !asks.has(it.action.askId)) { const s = it.action.saving; if (s && db.bad) { cardsWait = true; if (!s.unread) savingOn({ todoId: it.id, askId: it.action.askId }, { ...s, unread: true }); continue; } if (s) { const on = db.grants.some((g) => (s.as !== 'always' ? g.id === s.grant && g.spentAt : s.grant ? g.id === s.grant : g.keyId === s.key && g.subject === s.subject && g.mode === 'always')); endCard(it.id, on ? s.as : 'ask-over', on ? null : { notKept: 'restart' }); n++; continue; } try { userTodos.setStatus(it.id, 'done', 'ask-expired'); n++; } catch { } } } catch (e) { log(`automation ask reconcile failed: ${e.message}`); }
+    if (cardsWait) grantsOf()?.whenMade?.(() => { db = read(); cardsAgain(); });
     return n;
   }
   // THE LOCK: every call waiting on a card answers 423 now; nothing is cached (a use reads the store and the vault's state each time).

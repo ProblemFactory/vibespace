@@ -9348,7 +9348,7 @@ export default {
   "the standing permission could not be saved, so you will be asked again next time": "长期授权没能保存，下次还会再问你",   // B-574d
   "the 1-hour permission could not be saved, so you will be asked again next time": "1 小时授权没能保存，下次还会再问你",
   "Deleted. The conversation has stored a new value under this name since; that one stays, without the permissions of the old one.": "已删除。这段对话之后又用同一个名字存了新的值；新的值会保留，但不带旧值的授权。",
-  "your answer could not be saved, so nothing ran · the agent can ask again": "你的回答没能保存，所以什么都没有运行 · agent 可以重新请求",
+  "the permission could not be saved, so nothing ran · the agent can ask again": "授权没能保存，所以什么都没有运行 · agent 可以重新请求",
   "VibeSpace restarted before it could run · the agent can ask again": "它还没来得及运行，VibeSpace 就重启了 · agent 可以重新请求",
   "Not saved: the storage did not write your answer, so nothing ran. The agent can ask again.": "没有保存：存储没有写入你的回答，所以什么都没有运行。agent 可以重新请求。",
   "The permission is being saved…": "正在保存授权…",

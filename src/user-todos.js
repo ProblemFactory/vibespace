@@ -1388,8 +1388,9 @@ class UserTodoManager {
       const item = this._state.items.find((i) => i.id === id);
       if (!item) { unknown.push(id); continue; }
       if (shown && shown.has(id) && !this.holdsShown(item, shown.get(id))) { moved.push(id); continue; }   // r10866: never closed unseen
+      if (savingRefusal(item, status, by)) continue;   // B-574d: a card that is being saved, asked first as in setStatus: one that is a decision row has no buttons then, so it is no «decision left for you»
       if (decisionRefusal(item, status, by)) { if (item.status === 'open') decisions.push(id); continue; }
-      if (producerRefusal(item, status, by) || savingRefusal(item, status, by)) continue;   // B-627b follow 4 (r7057 (1)): «Mark all seen» passes by a notice only its producer closes; B-574d: …and a card whose answer is being saved
+      if (producerRefusal(item, status, by)) continue;   // B-627b follow 4 (r7057 (1)): «Mark all seen» passes by a notice only its producer closes
       const h = hideOf(item, status, by);   // r3: «Mark all seen» HIDES a pointer (never «done»)
       const wasOpen = item.status === 'open';
       item.status = h.status;

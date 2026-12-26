@@ -371,7 +371,7 @@ export function inboxModel(app) {
     const r = await fetchJson(`/api/user-todos/${encodeURIComponent(id)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(shown ? { status, shown } : { status }) });
     if (r && r.code === 'changed_since_shown') { refusedMoved(quiet ? [] : id); return false; }   // r10866: nothing changed — said on the row (r11006 R1: never for a press nobody made; the list read again)
     if (r && r.code === 'todos-not-on-disk') { if (!quiet) showToast(t('The change is made, but it is not saved to disk yet: the storage is slow or failing. It is written when the storage can; a restart before then loses it.'), { type: 'warn', duration: 12000 }); return true; }   // B-0248: the change stands; its write is not on disk yet — said, never «could not»
-    if (r && r.code === 'ask_saving') { if (!quiet) showToast(t('Your answer is being saved. One moment.')); return false; }   // B-574d: its card closes by itself
+    if (r && r.code === 'ask_saving') { if (!quiet) showToast(t('The permission is being saved…')); return false; }   // B-574d: its card closes by itself
     if (!r || !r.success) { if (!quiet) showToast(t('Could not update the item') + (r?.error ? `: ${r.error}` : ''), { type: 'error' }); return false; }   // r11067 T4: never a toast of a read nobody pressed
     return r.item || true;
   };
