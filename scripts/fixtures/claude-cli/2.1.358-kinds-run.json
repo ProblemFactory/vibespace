@@ -23,6 +23,8 @@
   "a clearing"
  ],
  "notPlayed": [
+  "limit",
+  "refusal",
   "paired"
  ],
  "stdout": {
