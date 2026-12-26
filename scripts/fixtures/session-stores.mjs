@@ -17,8 +17,8 @@ export const STORES = [
   ['src/claude-lock-capture.js', 'ARMED', 'window', 'the first-id capture is armed once a session'],
   ['src/codex-session-store.js', 'WITNESS_ARMED PROGRAMS_OPENED', 'window', "a Codex window's witness of its own program"],
   ['src/server/after-turn-read.js', 'turnOf', 'turn', 'the account the running turn started on'],
-  ['src/server/auto-resume.js', 'armed fires wfOf wfNotReadSaid deferredAt flying _refuseNotified _armNotifyTimers goneHeld', 'released', 'the armed continue: left standing it types the words owed to the one that was left into the next one, billed'],
-  ['src/server/auto-resume.js', 'wfPending wfHungSaid heldSaid gateHeld ledgerWaits', 'released', 'the same arm: a read of its workflow on its way, what was said once of it, the hold of a bulk resume on its gate, and its wait for the spend ledger', 'by hand'],
+  ['src/server/auto-resume.js', 'armed fires wfOf wfNotReadSaid deferredAt flying _refuseNotified _armNotifyTimers goneHeld ledgerWaits', 'released', 'the armed continue, and what it waits for at the spend guard: left standing it types the words owed to the one that was left into the next one, billed'],
+  ['src/server/auto-resume.js', 'wfPending wfHungSaid heldSaid gateHeld', 'released', 'the same arm: a read of its workflow on its way, what was said once of it, and the hold of a bulk resume on its gate', 'by hand'],
   ['src/server/boot-restore.js', 'factsInFlight factsCutSaid keptInFlight keptUnread retireSaid pendingProbes keepsUnsettled asking restoredSidecars deferredSocks retireSockets', 'window', "the restore's and the end's reads, one a socket"],
   ['src/server/boot-restore.js', 'billingRead', 'run', "which login the run pays with, as this start read it off its ring"],
   ['src/server/bridge-watch.js', 'budgetSaid', 'window', 'the link to its program: its re-attaches of the hour are spent, said once', 'by hand'],
@@ -110,6 +110,7 @@ export const STORES = [
   ['src/opencode-serve.js', 'statuses', 'other', "a conversation's own id"],
   ['src/usage-history.js', 'sessions', 'other', "a conversation's own id"],
   ['src/usage-index-model.js', 'sids', 'other', "a conversation's own id"],
+  ['src/server/stash-handover.js', 'sids', 'other', "the ids of the waiting notices that a lift owes, under a mark that goes by the conversation's own id"],
   ['src/browser-mediation.js', 'sessions', 'other', "a page's own id in a browser"],
   ['src/server/browser-dialogs.js', 'sessions', 'other', "a page's own id in a browser"],
 ];
