@@ -6317,6 +6317,8 @@ export default {
   "Or choose «The last 90 days or 5,000 per conversation» under Settings → Channels → Keep channel messages: older messages are then removed, and are not restored.": "或在「设置 → 频道 → 保留频道消息」中选择「每个会话最近 90 天或 5,000 条」：较早的消息随后会被删除，且不会恢复。",
   "Fetching tries again by itself; this item goes away when a pass lands.": "拉取会自动重试；有一次拉取成功后此项会自动消失。",
   "Channel {label}: its refreshed sign-in could not be saved to disk ({error})": "频道 {label}：刷新后的登录没能写入磁盘（{error}）",
+  "Channel {label}: the account you connected could not be saved to disk ({error})": "频道 {label}：你刚连接的账号没能写入磁盘（{error}）",
+  "VibeSpace uses it, and keeps trying to save it. If it is still not saved when VibeSpace stops, the account is gone: connect it again then. This item goes away by itself once it is saved.": "VibeSpace 已在使用它，并会继续尝试保存。如果 VibeSpace 停止时仍未保存成功，这个账号就没有了：到时请重新连接。保存成功后此项会自动消失。",
   "Outbox: a send to {title} has an UNKNOWN outcome": "发件箱：发往 {title} 的一次发送结果未知",
   "A send in {adapter} · {title}: the adapter did not answer whether the message landed. It is NOT retried automatically — a duplicate in somebody else's room is worse than asking.": "{adapter} · {title} 里的一次发送：适配器没有回答消息是否送达。不会自动重试 —— 在别人的房间里发重复消息比问一句更糟。",
   "Check the conversation on the platform; the Outbox window shows the proposal.": "请到平台上查看这个对话；发件箱窗口里能看到这条提案。",

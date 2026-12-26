@@ -3420,7 +3420,7 @@ function create(deps = {}) {
         // verify r6: a write that LANDED the whole file puts the sign-in on disk. Cure r1 (C1): this pass's update is PACED (a
         // promise of memory, not disk), so the warning is withdrawn only when the adapters file has landed — a write that
         // fails again keeps it open (a restart before a landing would boot on the retired token)
-        if (unsavedItems.has(rec.id)) store.adapters.landed().then(() => retractUnsaved(rec), () => { /* still not on disk: the item stays */ });
+        if (rec.unsavedItem) store.adapters.landed().then(() => retractUnsaved(rec), () => { /* still not on disk: the item stays */ });
         retryHotConvCaps(rec);   // lane gmail-reply-known: an open window's refused send row asks again now
         notify(changed.filter((k) => !early.has(k)), { full: fullIfOwed() });
         try { await revisionsPass(rec, e); } catch (err) { log.warn(`[channels] ${rec.id}: the revisions recheck failed (the next pass asks again): ${(err && err.message) || err}`); }   // lane channel-record-revisions
@@ -12526,30 +12526,32 @@ function create(deps = {}) {
    *  the live record BEFORE the file write (the process keeps using the vendor's token; the disk lags until the next
    *  successful adapters write), so the ONE thing nothing on disk can know is what a restart before that means — under
    *  Lark's rotation the disk holds a RETIRED token and the next boot's refresh is `invalid_grant`. ONE open item per
-   *  account, in memory (the store is what failed), retracted by the next write that lands (a token write, a passing pass —
-   *  channel-store-off-loop cure r1: a pass's paced update waits for `store.adapters.landed()`, never its own resolve). */
-  const unsavedItems = new Map();   // rec.id -> {id, text}
-  function speakUnsaved(rec, err) {
+   *  account, retracted by the next write that LANDS, whoever asked for it (the writer's own next try; a token write; a passing pass —
+   *  channel-store-off-loop cure r1: a pass's paced update waits for `store.adapters.landed()`, never its own resolve). Its mark
+   *  `rec.unsavedItem` {id, text} is set in memory alone, so it is on the disk only with what the item says is not: a start that reads
+   *  the mark ends the item (the hub stopped as the write landed). */
+  function speakUnsaved(rec, err, { fresh = false } = {}) {   // `fresh`: the account itself was made a moment ago, and the disk has nothing of it
     const why = String((err && err.message) || err || 'write refused').slice(0, 200);
-    log.error(`[channels] ${rec.id}: the sign-in could not be saved to disk (${why}) — the process keeps using it; a restart before the disk is writable again needs a re-authorize`);
-    if (!userTodos || typeof userTodos.add !== 'function' || unsavedItems.has(rec.id)) return;
+    log.error(`[channels] ${rec.id}: the sign-in could not be saved to disk (${why}) — the process keeps using it; a restart before the disk is writable again ${fresh ? 'loses the account' : 'needs a re-authorize'}`);
+    if (!userTodos || typeof userTodos.add !== 'function' || rec.unsavedItem) return;
     const label = rec.label || rec.id;
-    const text = `Channel ${label}: its refreshed sign-in could not be saved to disk (${why})`;
+    const text = fresh ? `Channel ${label}: the account you connected could not be saved to disk (${why})` : `Channel ${label}: its refreshed sign-in could not be saved to disk (${why})`;
+    const FRESH = i18nKey('VibeSpace uses it, and keeps trying to save it. If it is still not saved when VibeSpace stops, the account is gone: connect it again then. This item goes away by itself once it is saved.');
     try {
       const item = userTodos.add(INBOX_KEY, {
         origin: 'channels', // B-328d
         text,
-        detail: `Adapter: ${label} (${rec.kind})\nThe vendor answered a refreshed sign-in and VibeSpace keeps using it, but data/channels/adapters.json could not be written: ${why}\n\nIt is written again with the next change. If VibeSpace restarts before a write succeeds, the disk still holds the previous sign-in — re-authorize ${label} then.\n\nThis item is retracted automatically once a write lands.`,
+        detail: fresh ? FRESH : `Adapter: ${label} (${rec.kind})\nThe vendor answered a refreshed sign-in and VibeSpace keeps using it, but data/channels/adapters.json could not be written: ${why}\n\nIt is written again with the next change. If VibeSpace restarts before a write succeeds, the disk still holds the previous sign-in — re-authorize ${label} then.\n\nThis item is retracted automatically once a write lands.`,
         urgency: 'high', by: 'agent', sessionName: 'Channels',
-        i18n: { text: { key: i18nKey('Channel {label}: its refreshed sign-in could not be saved to disk ({error})'), params: { label, error: why } }, source: INBOX_SOURCE },
+        i18n: { text: { key: fresh ? i18nKey('Channel {label}: the account you connected could not be saved to disk ({error})') : i18nKey('Channel {label}: its refreshed sign-in could not be saved to disk ({error})'), params: { label, error: why } }, ...(fresh ? { detail: [{ key: FRESH }] } : {}), source: INBOX_SOURCE },
       });
-      if (item && item.id) unsavedItems.set(rec.id, { id: item.id, text });
+      if (item && item.id) { rec.unsavedItem = { id: item.id, text }; store.adapters.whenLanded(() => retractUnsaved(rec)); }
     } catch (e) { log.warn(`[channels] ${rec.id}: could not file the unsaved sign-in in the inbox: ${(e && e.message) || e}`); }
   }
   function retractUnsaved(rec) {
-    const it0 = unsavedItems.get(rec.id);
+    const it0 = rec.unsavedItem;
     if (!it0) return;
-    unsavedItems.delete(rec.id);
+    delete rec.unsavedItem;
     if (!userTodos || typeof userTodos.get !== 'function') return;
     try {
       const it = userTodos.get(it0.id);
@@ -14422,7 +14424,7 @@ function create(deps = {}) {
     laneOf, EMPTY_SCAN, pass, effectiveConvCaps, rejudgeConvCaps, rawFactsOf, ownRecordOf, viewOf, agentCopy, humanNameOf, accountsBrief, conversationName,
     presetsOf, clientFieldDecls, customClientView, vendorNameOf, adapterView, notify, disarmPush, syncPushLanes, kick, known, budgetRefusal,
     dropLive, outlived, reactionsPerMin, places, markPlaces, readWithin, logUnread, vocabularyOf, reactionsFor, withView, pageFacts, offerNow, NOT_A_THREAD, threadRead, threadRefresh,
-    rxBackedOff, rxBackoffRefusal, notePages, noteRxRateLimit, appendSides, react, unreact, recallMessage, vendorSearch, aroundFor, refreshConvCaps, retractUnsaved,
+    rxBackedOff, rxBackoffRefusal, notePages, noteRxRateLimit, appendSides, react, unreact, recallMessage, vendorSearch, aroundFor, refreshConvCaps, speakUnsaved, retractUnsaved,
     retractFailure, track, wakeTimers, clearWakeTimer, coalesceSeconds, billedWake, pathBudgetVerdict, collectWindowMs,
     flushScope, flushPending,   // lane wake-approve-card r6: a held digest the owner releases is delivered through the same flush (channels-access decideHeld)
     speakSignin, retractSignin, landSignin,   // lane channel-reauth-visible: the dead sign-in's ONE item (an unfinished consent re-asserts it; a removal / a disconnect ends it); lane lark-refresh-stall r2: a landing VERIFIES
@@ -14871,6 +14873,7 @@ function create(deps = {}) {
     starts++;   // B-f276 A3 (r566 #5): the start that ran (the leg: a held small family lifts ⇒ the engine starts, once)
     timer = setInterval(tick, 5000);
     if (timer.unref) timer.unref();
+    for (const rec of adapterRecords().adapters) if (rec) retractUnsaved(rec);   // read from the disk with its mark: it is saved
     // B-5ab4 unit 2 (r7197 MUST 2): OWED MEANS RUN — at the hub's start every account's owed keep pass (a pass cut by the restart, the
     // queue's shadow the restart lost, a retry owed) is started, behind live work; nothing here waits
     for (const rec of adapterRecords().adapters) if (rec && rec.autoKeep != null) { const k0 = AA.keepRead(rec.autoKeep), p0 = k0 && k0.pass ? HP.placeRead(k0.pass.place) : null; const ks = keepEvent(rec, { t: 'start', place: p0 ? HP.restartPlace(p0) : null }); if (ks && ks.pass) { if (ks.pass.place) keepLive.set(rec.id, ks.pass.place); autoKeepKick(); } }   // r7779: THE RESTART RULE — a running pass's ceiling to MAIN's place

@@ -80,6 +80,7 @@ import { mutantCopies, copiesCensus, sweepLegacy } from './mutant-copy.mjs';
 import { storeOf } from './grant-fixtures.mjs';   // lane grants-unify: the grants store of a data dir
 import { engineSource } from './channels-engine-src.mjs';   // lane dc-channels-seams: the engine + its three family files as one text
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { heldGrants } from './lib/held-grants.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
@@ -1635,12 +1636,12 @@ console.log('⑳ B-5ab4 (主开发 r13975): THE SAME MAILBOX ADDED BACK TAKES IT
       bare: { staleBare, id: bId, tier: apiRowsOf(e, bId) } };
   };
   // the wakes and notifications an engine hands its delivery (a wake, or a next-turn stash): counted, never sent anywhere
-  const mkEng = (E, tag) => {
+  const mkEng = (E, tag, more = {}) => {
     const d = path.join(ROOT, tag); fs.mkdirSync(d, { recursive: true });
     const handed = [];
     const deliver = { async deliverToConversation(cid, text, o) { handed.push({ cid, o }); return { ok: true, lane: 'message' }; }, stashFor(cid, en) { handed.push({ cid, stash: true }); return { stored: true }; } };
     const ut = new UTM({ dataDir: d, expirySweepMs: 0 }); todos.push(ut);
-    const x = E.create({ dataDir: d, env: {}, now, serverSetting: (k) => (/^channels\.(lark|gmail)RelayUrl$/.test(k) ? '' : undefined), broadcast: () => {}, integrations, fetch: v.fetchFn, log: capLog, deliver, userTodos: ut, liveSessions: () => [{ cid: WORKER.id, name: WORKER.name, groups: [] }], ...FAST_PACE });
+    const x = E.create({ dataDir: d, env: {}, now, serverSetting: (k) => (/^channels\.(lark|gmail)RelayUrl$/.test(k) ? '' : undefined), broadcast: () => {}, integrations, fetch: v.fetchFn, log: capLog, deliver, userTodos: ut, liveSessions: () => [{ cid: WORKER.id, name: WORKER.name, groups: [] }], ...FAST_PACE, ...more });
     engines.push(x); return { e: x, woke: () => handed.length, dir: d };
   };
   const a = await scene(mkEng(ENG, 'b5ab4-takeback'));
@@ -1969,9 +1970,65 @@ console.log('⑳ B-5ab4 (主开发 r13975): THE SAME MAILBOX ADDED BACK TAKES IT
   const w4 = await owedScene(ENG, 'b5ab4-owed');
   ok(w4.first.status === 503 && w4.first.code === 'store_owed' && w4.again.ok === true,
     `W4: a link while the grants store is owed is refused by the store's own name (${w4.first.status} ${w4.first.code}) before the sign-in is spent; the same sign-in connects once it settles (${w4.again.id})`, w4);
-  const SPENT = patchedEngine([['    { const g = grantsStoreRefusal(); if (g) throw g; }   // 主开发 r14105 W4: the grants store judged BEFORE the finished sign-in is spent (kept for another try)', '   ']]);
+  // (a refusal behind the taking gives the sign-in back too, r17882 below: what the judgment alone keeps is read in two copies without that)
+  const GIVEN_BACK = ['catch (e) { if (p && p.spent) signInBack(p); throw e; }', 'catch (e) { throw e; }'], NOBACK = patchedEngine([GIVEN_BACK]), w4b = await owedScene(NOBACK, 'b5ab4-owed-kept');
+  ok(w4b.first.code === 'store_owed' && w4b.again.ok === true, `W4: …and nothing had to be given back: a copy that never does keeps it too (${w4b.again.id})`, w4b);
+  const SPENT = patchedEngine([GIVEN_BACK, ['    { const g = grantsStoreRefusal(); if (g) throw g; }   // 主开发 r14105 W4: the grants store judged BEFORE the finished sign-in is spent (kept for another try)', '   ']]);
   const w4r = await owedScene(SPENT, 'b5ab4-owed-red');
-  ok(w4r.again.ok !== true && w4r.again.code === 'no-flow', `RED W4 (the store judged only after the sign-in was taken, in a copy): the refused link spent the sign-in — the next try answers ${w4r.again.code}`, w4r);
+  ok(w4r.again.ok !== true && w4r.again.code === 'no-flow', `RED W4 (that same copy, the store judged only after the sign-in was taken): the refused link spent the sign-in — the next try answers ${w4r.again.code}`, w4r);
+  // 主开发 r17882: …AND BY A REFUSAL THAT COMES BEHIND THE TAKING IT IS GIVEN BACK: the list of the accounts takes no change now, the link is refused, and the same sign-in connects at the next press
+  const connectOf = (e, s) => async () => { try { const c = await e.connect('gmail', { flowId: s.flowId, credentialKey: 'cluster:org1', newAccount: true }); return { ok: true, id: c.adapter.id }; } catch (err) { return { status: err.status || null, code: err.code }; } };
+  const backScene = async (E, tag) => {
+    const { e } = mkEng(E, tag), s = await e.startOAuth({ kind: 'gmail', clientPreset: 'org1' }), press = connectOf(e, s), real = e.store.adapters.update; await land(s.flow, 'c-b');
+    e.store.adapters.update = async () => { throw Object.assign(new Error('placed by the suite'), { code: 'not-now' }); };
+    const first = await press(); e.store.adapters.update = real;
+    const again = await press(), third = await press();
+    return { first, again, third, accounts: e.adapterRecords().adapters.filter((r) => r.kind === 'gmail').length };
+  };
+  const bk = await backScene(ENG, 'r17882-back'), bkr = await backScene(NOBACK, 'r17882-back-red');
+  ok(bk.first.code === 'not-now' && bk.again.ok === true && bk.third.code === 'no-flow' && bk.accounts === 1, `r17882: a link refused behind the taking of its sign-in gives it back: the next press connects (${bk.again.id}), and only once`, bk);
+  ok(bkr.first.code === 'not-now' && bkr.again.code === 'no-flow' && bkr.accounts === 0, 'RED r17882 (a sign-in never given back, in a copy): the refused link spent it — the person signs in again', bkr);
+  // THE ACCOUNT STANDS AND ITS WRITE ALONE FAILED: it is there and works, For you says that it is not saved till it is, and the sign-in is spent: no second account of the same mailbox
+  // (the vendor answers nothing from that write on, so no pass of the account ends the item; `dies`: the hub ends as the write lands, before the item does, and the next start reads the account)
+  const unsavedScene = async (E, tag, { dies = false } = {}) => {
+    let down = false; const more = { fetch: (...x) => (down ? Promise.reject(new Error('placed by the suite: the vendor is away')) : v.fetchFn(...x)) };
+    const { e } = mkEng(E, tag, more), ut = todos[todos.length - 1], add = ut.add.bind(ut), said = [], WORDS = /: the account you connected could not be saved to disk \(/; ut.add = (k, x) => { if (WORDS.test(String(x && x.text))) said.push(x); return add(k, x); };
+    const s = await e.startOAuth({ kind: 'gmail', clientPreset: 'org1' }), press = connectOf(e, s), real = e.store.adapters.update; await land(s.flow, 'c-b');
+    e.store.adapters.update = async (fn) => { e.store.adapters.update = real; await real(fn, { paced: true }); down = true; throw Object.assign(new Error('placed by the suite'), { code: 'EIO' }); };
+    if (dies) e.store.adapters.whenLanded = () => false;
+    const first = await press(), again = await press(), accounts = e.adapterRecords().adapters.filter((r) => r.kind === 'gmail').length;
+    const open = () => ut.openItems().some((i) => WORDS.test(String(i.text))); await e.store.adapters.landed(); await new Promise((r) => setImmediate(r)); let gone = !open(), next = null;
+    if (dies) { await e.stop(); const n = mkEng(E, tag, { ...more, userTodos: ut }).e; n.start(); next = { there: n.adapterRecords().adapters.some((r) => r.id === first.id), gone: !open() }; await n.stop(); }
+    return { first, again, accounts, said: said.length, next, keyed: !!(said[0] && said[0].i18n && said[0].i18n.text.key && (said[0].i18n.detail || []).length === 1), gone };
+  };
+  const THROWS = patchedEngine([['catch (err) { if (!adapterRecords().adapters.includes(rec)) throw err; speakUnsaved(rec, err, { fresh: true }); }', 'catch (err) { throw err; }']]);
+  const us = await unsavedScene(ENG, 'r17882-unsaved'), usr = await unsavedScene(THROWS, 'r17882-unsaved-red');
+  ok(us.first.ok === true && us.again.code === 'no-flow' && us.accounts === 1 && us.said === 1 && us.keyed && us.gone === true, 'r17882: the account stands and its write alone failed: connected, one For you item says that it is not saved and leaves once it is, and its sign-in is spent', us);
+  ok(usr.first.code === 'EIO' && usr.again.ok === true && usr.accounts === 2, 'RED r17882 (the write\'s refusal handed on, in a copy): an error over an account that is there, and the next press makes a second one of the same mailbox', usr);
+  const STAYS = patchedEngine([[' store.adapters.whenLanded(() => retractUnsaved(rec));', '']]), UNREAD = patchedEngine([['    for (const rec of adapterRecords().adapters) if (rec) retractUnsaved(rec);', '    ']]);
+  const st = await unsavedScene(STAYS, 'r17882-stays-red'), dy = await unsavedScene(ENG, 'r17882-dies', { dies: true }), dyr = await unsavedScene(UNREAD, 'r17882-dies-red', { dies: true });
+  ok(st.said === 1 && st.gone === false, 'RED r17882 (an item that waits for a pass of the account, in a copy): the account is saved, its vendor is away, and the item still says that it is not', st);
+  ok(dy.gone === false && !!dy.next && dy.next.there && dy.next.gone, 'r17882: the hub ends as the account lands: the next start reads it from the disk and ends the item', dy);
+  ok(dyr.said === 1 && !!dyr.next && dyr.next.there && !dyr.next.gone, 'RED r17882 (a start that looks at no such item, in a copy): the account is there, and For you says for good that it is not saved', dyr);
+  // …AND A LINK ON AN ID DRAWN BY CHANCE WAITS FOR NO WRITE THAT IS NOT ITS OWN: data/grants.json takes nothing now, and what waits for it is the row of a machine's exit. The kind's own id may have rows on their way, so it is not taken; an id drawn by chance has none
+  const HG = heldGrants(path.join(ROOT, 'held'));
+  const othersScene = HG.leg(async (E, tag, { back = false } = {}) => {
+    const w = HG.world({ bound: 300 }), { e } = mkEng(E, tag, { dataDir: w.data, grants: w.g }), give = (to) => { const r = w.g.set('exit', 'h1:use', { to }); if (!r.ok) throw new Error(`the harness: the row of the exit (${r.code})`); };
+    // `back`: the mailbox had an account here before, and its archive of older mail stands
+    let was = null; if (back) { was = await linkAs(e, 'c-d'); await archiveFor(e, was); await e.remove(was); }
+    give([{ kind: 'conversation', key: 'conv-b' }]); w.lands(); w.fails(true); give([]); await w.failed();
+    const s = await e.startOAuth({ kind: 'gmail', clientPreset: 'org1' }), press = connectOf(e, s); await land(s.flow, back ? 'c-d' : 'c-b');
+    const first = await press(), owed = !!w.W.pending(w.F); w.lands(); const again = first.ok ? null : await press(), id = (first.ok ? first : again).id;
+    const out = { first, owed, again, was, id, archive: !!(recOf(e, id) || {}).archive }; await e.stop?.(); return out;
+  });
+  const EVERYBODY = patchedEngine([[', own: rec.id !== mod.kind && !rec.archive });', ' });']]);
+  const ot = await othersScene(ENG, 'r17882-others'), otr = await othersScene(EVERYBODY, 'r17882-others-red');
+  ok(ot.first.ok === true && /^gmail:[0-9a-f]{8}$/.test(ot.first.id) && ot.owed, `r17882: a link while the disk takes no write of the grants, and what waits is another door's row: it connects, on an id drawn by chance (${ot.first.id})`, ot);
+  ok(otr.first.status === 503 && otr.first.code === 'grants-not-cleared' && !!otr.again && otr.again.ok === true, `RED r17882 (a link that waits for everybody's rows, in a copy): refused (${otr.first.status} ${otr.first.code}); its sign-in is given back, and connects once the disk writes again`, otr);
+  const GIVENUP = patchedEngine([['    if (!(rec.archive && cl && cl.half)) {', '    {']]);
+  const ar1 = await othersScene(ENG, 'r17882-archive', { back: true }), ar2 = await othersScene(GIVENUP, 'r17882-archive-red', { back: true });
+  ok(ar1.first.status === 503 && ar1.first.code === 'grants-not-cleared' && ar1.id === ar1.was && ar1.archive, `r17882: the same disk, and a mailbox whose earlier archive would be taken back: refused, and the next press takes its earlier id (${ar1.id}) and its archive`, ar1);
+  ok(ar2.first.ok === true && ar2.id !== ar2.was && !ar2.archive, 'RED r17882 (a fresh id there too, in a copy): connected without its older mail, and nobody is told', ar2);
   for (const ut of todos) { try { ut.stop(); } catch { } }
 }
 

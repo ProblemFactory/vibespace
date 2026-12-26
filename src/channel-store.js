@@ -6147,6 +6147,8 @@ function createChannelStore({ dir, now = () => Date.now(), log = console, onWrit
     // design 011 lane 2: the poll stamps (lastPollAt / lastScanAt / walkStartedAt) — `set` writes, `lane(row)` reads
     stamps: { get: stampsGet, set: stampsSet, lane: stampsLane, flush: stampsFlush, file: stampsFile, log: stampsLog, isDirty: () => stampsDirty, stats: () => ({ ...stampStats, keys: stampMap.size, journal: { ...journalStats } }) },
     adapters: { update: adaptersUpdate, live: () => ad, blocked: () => adLoad.blocked || null, landed: () => landed(adaptersFile), held: () => !!adLoad.held,
+      // `step` runs once what the file owes NOW is on disk, whichever write brings it there (the writer's own next try too); → false: nothing is owed, and it never runs
+      whenLanded: (step) => { const w = W(); if (closed || typeof w.afterLanding !== 'function' || !w.pending(adaptersFile)) return false; w.afterLanding(adaptersFile, step, { what: 'what waits for the accounts\' file', timeoutMs: null }); return true; },
       // B-f276 (主开发 r459): the set-aside copies of adapters.json beside it (names), null until listed (unknown)
       asideCopies: () => (asideListed ? asideNames.slice() : null) },
     outbox: { update: outboxUpdate, snapshot: outboxSnapshot, nextId: outboxNextId, live: () => ob },

@@ -256,7 +256,7 @@ async function main() {
     ok(r.held && r.kept === 1 && r.carried && r.left === 0, '(a) THE RUN DOOR\'s carry of an old «always» row while the marks are HELD: the row STAYS in data/vault-run.json for the next read — and the next life, the marks read, carries it (the list then empty)', r);
     const M = mutantCopies('vault-side-stores-carry', REPO);
     const SRC = fs.readFileSync(path.join(REPO, 'src/server/vault-run-door.js'), 'utf8');
-    const r2 = await alwaysScene(M.load('src/server/vault-run-door.js', anchored(SRC, 'const keep = c.held || (!Array.isArray(c.waitedFor) && c.waits) ? old.slice() : ', 'const keep = false ? old.slice() : ', 'carry-keeps-nothing'), 'carry-keeps-nothing'));
+    const r2 = await alwaysScene(M.load('src/server/vault-run-door.js', anchored(SRC, 'const keep = c.held || (!Array.isArray(c.waitedFor) && c.waits) ? db.always.slice() : ', 'const keep = false ? db.always.slice() : ', 'carry-keeps-nothing'), 'carry-keeps-nothing'));
     ok(r2.kept === 0 && !r2.carried, '(a) CONTROL (a door whose carry keeps nothing): the held read empties the list and the row is never carried — red', r2);
   }
   // ── r3205 (round wg20wcxhh on line 669): the round's SMALLS and its readers' shoulds ──
@@ -369,14 +369,14 @@ async function main() {
     ok(r.kept === 1, '(a) r3325: a carry answer that waits but names nothing keeps EVERY old «always» row (fail closed)', r);
     const M = mutantCopies('vault-side-stores-guard', REPO);
     const SRC = fs.readFileSync(path.join(REPO, 'src/server/vault-run-door.js'), 'utf8');
-    const r2 = await guardScene(M.load('src/server/vault-run-door.js', anchored(SRC, 'const keep = c.held || (!Array.isArray(c.waitedFor) && c.waits) ? old.slice() : ', 'const keep = c.held ? old.slice() : ', 'no-guard'), 'no-guard'));
+    const r2 = await guardScene(M.load('src/server/vault-run-door.js', anchored(SRC, 'const keep = c.held || (!Array.isArray(c.waitedFor) && c.waits) ? db.always.slice() : ', 'const keep = c.held ? db.always.slice() : ', 'no-guard'), 'no-guard'));
     ok(r2.kept === 0, '(a) CONTROL (a door without the guard): the row is dropped while nothing was carried — red', r2);
   }
   {
     // ALSO (the round's readers): an old «always» row of TWO entries, one UNDECIDED — the door keeps ONLY the entry that waited; the
     // carried one is never carried again, so the owner's ✕ on it stands at the next read. RED: the whole row kept when one entry waits
     const VRC = require(path.join(REPO, 'src/vault-run.js'));
-    async function twoScene(runMod) {
+    async function twoScene(runMod, { off = false } = {}) {
       const w = await marksWorld(), ug = w.mk();
       await decideE1(w, ug);
       const ids = [w.e1, w.e2].sort();
@@ -386,7 +386,9 @@ async function main() {
       fs.writeFileSync(STORE, JSON.stringify({ ...JSON.parse(body), mark: w.vault.macOf(RUNR.MARK_LABEL, body) }));
       const door = (u) => runMod.create({ dataDir: w.dataDir, vault: w.vault, userTodos: null, sources: {}, log: () => { }, useGrants: u });
       const row = { id: w.e1, store: 'secrets', entry: nameOfId(w.e1), field: 'secret' };
-      door(ug).rowFacts(row); await w.landed();
+      const first = door(ug); first.rowFacts(row);
+      if (off) { const o = first.setRunnable({ id: w.e2, on: false }); await w.landed(); const s = jsonOr(STORE) || {}; return { off: !!o.ok, held: (s.suspended || []).includes(w.e2), kept: (s.always || []).length }; }   // switched off while what was carried is on its way to the disk
+      await w.landed();
       const on = () => JSON.stringify(w.onDisk(w.e1)).includes('cid-made-up-9');
       const carried = on();
       const rv = ug.revoke(w.e1, 'conversation:cid-made-up-9');   // the owner's ✕ on the carried member
@@ -401,6 +403,8 @@ async function main() {
     const whole = anchored(SRC, '.filter((a) => a.entries.length);', '.filter((a) => a.entries.length); if (c.waits) keep.splice(0, keep.length, ...db.always);', 'whole-row-keep');
     const r2 = await twoScene(M.load('src/server/vault-run-door.js', whole, 'whole-row-keep'));
     ok(r2.carried && r2.back, '(a) CONTROL (the whole row kept when one entry waits): the next read puts the ✕-ed member back — red', r2);
+    const r3 = await twoScene(RUNR, { off: true }), r4 = await twoScene(M.load('src/server/vault-run-door.js', anchored(SRC, 'db.always.map((a) => left(a, old.indexOf(a)))', 'old.map(left)', 'the-list-of-before'), 'the-list-of-before'), { off: true });
+    ok(r3.off && r3.held && r3.kept === 0 && r4.off && r4.kept === 1, '(a) r17882: the entry that waits is switched OFF while the carried one is on its way to the disk — its old «always» row is gone and stays gone (RED, the list written back as it was read before: it is there again)', { r3, r4 });
   }
   {
     // the HELD scene's own red: a copy whose write doors do not ask the hold

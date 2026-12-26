@@ -1046,7 +1046,9 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
   function carriedAlways(c, old) {
     if (!db || db.refused) return { ok: true };   // (locked or read again meanwhile: the next read carries them)
     const waited = new Set((Array.isArray(c.waitedFor) ? c.waitedFor : []).map((x) => `${x.row}\n${x.resource}\n${x.conv}`));   // r3275 (6): by ROW as well as entry × conversation
-    const keep = c.held || (!Array.isArray(c.waitedFor) && c.waits) ? old.slice() : old.map((a, i) => ({ ...a, entries: (Array.isArray(a.entries) ? a.entries : []).filter((id) => waited.has(`${i}\n${id}\n${a.conv}`)) })).filter((a) => a.entries.length);   // r3275 (6): an answer that waits but names nothing keeps EVERY row (fail closed)
+    // 主开发 r17882: the list as it is NOW, never `old`: what a person switched off while the carry waited stays off, and a row that was not in what was carried stays whole
+    const left = (a, i) => (i < 0 ? a : { ...a, entries: (Array.isArray(a.entries) ? a.entries : []).filter((id) => waited.has(`${i}\n${id}\n${a.conv}`)) });
+    const keep = c.held || (!Array.isArray(c.waitedFor) && c.waits) ? db.always.slice() : db.always.map((a) => left(a, old.indexOf(a))).filter((a) => a.entries.length);   // r3275 (6): an answer that waits but names nothing keeps EVERY row (fail closed)
     for (const k of ['carried', 'expired', 'hostless', 'failed', 'legacy', 'waits']) c[k] = Number(c[k]) || 0;
     const r = save({ runnable: db.runnable, always: keep });
     audit('vault-run-always-carried', { carried: c.carried, expired: c.expired, hostless: c.hostless, failed: c.failed, legacy: c.legacy, waits: c.waits, rows: c.carried + c.expired + c.hostless + c.failed + c.waits, saved: !!r.ok });   // r3205: the rows that wait are counted

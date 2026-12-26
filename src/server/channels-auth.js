@@ -34,7 +34,7 @@ function create(engineCtx) {
     KEY_FILE, CUSTOM_KEY, PENDING_FLOW_TTL_MS, DUPLICATE_FIELDS, registry, integrations, mountClients, now, log, fetchFn, deliver, liveSessions,
     store, box, flows, signState, consentRowOf, consentDepsOf, resolveIntegration, rowOf, live, paceCarry, adapterRecords, saveAdapters,
     refusedScopesOf, morePendingOf, pendingScopesOf, tokensFor, adapterFor, peopleOther, refreshAuth, EMPTY_SCAN, pass, rejudgeConvCaps, conversationName, presetsOf, clientFieldDecls,
-    customClientView, vendorNameOf, adapterView, notify, disarmPush, syncPushLanes, dropLive, retractUnsaved, retractFailure, wakeTimers, policyFor,
+    customClientView, vendorNameOf, adapterView, notify, disarmPush, syncPushLanes, dropLive, speakUnsaved, retractUnsaved, retractFailure, wakeTimers, policyFor,
     speakSignin, retractSignin, landSignin,   // lane channel-reauth-visible: an unfinished consent re-asserts the dead sign-in's item; a removal / a disconnect ends it; lane lark-refresh-stall r2: a landing verifies
     clientSwapCheck,   // B-166e part 2 (1): a sign-in that landed under a company preset recounts its key's client-swap item
     accountGrainOf, patternsOf, convGrainOf, honestyLineFor, notifyOutbox,
@@ -247,15 +247,18 @@ function create(engineCtx) {
   }
   /** 主开发 r13977 K1 (b) (round 316): THE ID A LINK IS ABOUT TO CARRY CARRIES NO GRANT — every row still keyed by it (what an older
    *  removal left: reach, watch, the raw-API tiers, their exceptions) is cleared before the record is made. A refused write means
-   *  that id is NOT taken: a fresh id (an archive stays held), cleared in turn; a second refusal refuses the link by name. The
+   *  that id is NOT taken: a fresh id (an archive stays held), cleared in turn; a second refusal refuses the link by name, and so does a disk that takes no write now where an archive would be taken back. The
    *  journal names the id and a code word only. Mutates `rec` (its id; a take-back's archive dropped). B-574d: cleared = off the DISK
    *  too, before a record stands under the id (grants-store.js landing) */
   async function clearIdGrants(rec, mod, recs, bare = true) {
-    let cl = await CG.landing(() => CG.removeAccount(rec.id, { by: 'link' }), undefined, { again: true });
+    const clear = () => CG.landing(() => CG.removeAccount(rec.id, { by: 'link' }), undefined, { again: true, own: rec.id !== mod.kind && !rec.archive });   // (an id drawn by chance was nobody's: no row on its way is of it, so a link waits for no other write there; 主开发 r17882)
+    let cl = await clear();
     if (cl && cl.ok) return;
+    if (!(rec.archive && cl && cl.half)) {   // (an earlier link's archive is not given up for a disk that takes no write: that link is refused, its sign-in goes back, and the next press takes both)
     log.warn(`[channels] ${rec.id}: its id's grant rows could not be cleared at a link (grants-not-cleared) — a fresh id is taken`);
     rec.id = mintAdapterId(mod.kind, { adapters: [...recs.adapters, { id: rec.id }] }, { bare }); delete rec.archive; delete rec.coldTakenBack;   // r14065 V1: never the bare kind on an unread listing
-    cl = await CG.landing(() => CG.removeAccount(rec.id, { by: 'link' }), undefined, { again: true });
+    cl = await clear();
+    }
     if (!(cl && cl.ok)) throw httpErr(503, cl && /^store_(owed|unreadable)$/.test(String(cl.code)) ? cl.code : 'grants-not-cleared', 'the grants store could not be written — nothing was connected (a new account never carries grants an earlier one left)');   // r14105 W4: by the store's own name, never a 500
   }
   /** 主开发 r14105 W4: THE GRANTS STORE JUDGED BEFORE A LINK SPENDS ANYTHING — while it is owed (its boot step at a start) or unreadable,
@@ -933,6 +936,15 @@ function create(engineCtx) {
     return { ok, error: ok ? null : ((r && r.error) || p.error || 'the consent flow failed'), why: ok ? null : ((r && r.why) || null), flowId: p.flowId, user: p.user, token: ok ? p.flowId : null };
   }
 
+  /** 主开发 r17882: A CONNECT THAT CAME TO NOTHING GIVES THE SIGN-IN BACK — it took it, and something behind that refused before the record stood: it waits again in its place (the starts' order), for its own time and with its ask, and
+   *  the person presses Connect again. (Where the record stands and its write alone failed, the account is there: speakUnsaved.) */
+  function signInBack(p) {
+    p.spent = false;
+    const later = [...pendingFlows].filter(([, q]) => q.startedAt > p.startedAt);
+    pendingFlows.set(p.flowId, p); for (const [id, q] of later) { pendingFlows.delete(id); pendingFlows.set(id, q); }
+    if (!p.askItem) landedAskLater(p);
+    sweepPending();
+  }
   /** CONNECT (r4): with `flowId` — THE account dialog's Connect — the record
    *  is CREATED here from a finished sign-in: its client is the flow's (a
    *  body naming another is `400 flow-client-mismatch`), its token the one
@@ -945,7 +957,7 @@ function create(engineCtx) {
   async function connect(kind, input = {}) {
     const b = input && typeof input === 'object' ? input : {};
     const mod = connectableFor(kind);
-    if (b.flowId) return connectFromFlow(mod, b);
+    if (b.flowId) { const p = pendingFlows.get(String(b.flowId)); try { return await connectFromFlow(mod, b); } catch (e) { if (p && p.spent) signInBack(p); throw e; } }
     const recs = adapterRecords();
     const existing = recs.adapters.filter((r) => r.kind === kind);
     if (!b.newAccount && existing.length) return reauthorize((existing.find((r) => r.id === kind) || existing[0]).id, b);
@@ -1007,9 +1019,7 @@ function create(engineCtx) {
       throw mismatch(named.fromMount ? `the client of storage mount "${named.fromMount.name}"` : named.credentialKey);
     }
     { const g = grantsStoreRefusal(); if (g) throw g; }   // 主开发 r14105 W4: the grants store judged BEFORE the finished sign-in is spent (kept for another try)
-    pendingFlows.delete(p.flowId);   // taken ONCE — after every refusal above
-    endLandedAsk(p, 'it was connected');   // B-8edd: and every older landed sign-in of its type — the person chose this one
-    for (const q of landedBefore(p)) endLandedAsk(q, 'a newer sign-in of its type was connected');
+    pendingFlows.delete(p.flowId); p.spent = true;   // taken ONCE — after every refusal above; one that comes behind it gives it back (signInBack), till the record stands
     // B-5ab4 (主开发 r13975): THE TAKE-BACK — a kind whose row takes back (caps.archiveTakeBack) asks the cold store for an archive an
     // earlier link of THIS mailbox left with no record: the same kind, the owner mark of the identity the vendor stated at THIS
     // consent (p.identity — never a stamp, a name or a label), no live record on its id, its manifest whole. The new record TAKES
@@ -1038,8 +1048,11 @@ function create(engineCtx) {
     // B-574d: another record took the id meanwhile ⇒ a fresh one, its rows off the disk too (clearIdGrants), and the save is made again: never two waits inside this one
     for (let n = 0, taken = true; taken; n++) {
     if (n) { if (n > 16) throw httpErr(500, 'grants-not-cleared', `no free id was found for ${mod.kind} — nothing was connected`); const all = { adapters: [...adapterRecords().adapters, ...tb.avoid.map((id) => ({ id }))] }; rec.id = mintAdapterId(mod.kind, all, { bare: !tb.unread }); delete rec.archive; delete rec.coldTakenBack; await clearIdGrants(rec, mod, all, !tb.unread); }
-    await store.adapters.update((a) => { taken = a.adapters.some((r) => r.id === rec.id); if (taken) return; if (chained) { Object.assign(rec.auth, { tokenEnc: p.tokenEnc, expiresAt: p.tokenMeta.expiresAt, scopes: p.tokenMeta.scopes, morePending: p.tokenMeta.morePending || 0, morePendingScopes: p.tokenMeta.morePendingScopes || [], nextPageCount: p.tokenMeta.nextPageCount || 0, morePendingPages: p.tokenMeta.morePendingPages || 0 }); p.connectedId = rec.id; } a.adapters.push(rec); });   // int349: the newest page's counts too (channel-row-notices' row)
+    try { await store.adapters.update((a) => { taken = a.adapters.some((r) => r.id === rec.id); if (taken) return; if (chained) { Object.assign(rec.auth, { tokenEnc: p.tokenEnc, expiresAt: p.tokenMeta.expiresAt, scopes: p.tokenMeta.scopes, morePending: p.tokenMeta.morePending || 0, morePendingScopes: p.tokenMeta.morePendingScopes || [], nextPageCount: p.tokenMeta.nextPageCount || 0, morePendingPages: p.tokenMeta.morePendingPages || 0 }); p.connectedId = rec.id; } a.adapters.push(rec); }); } catch (err) { if (!adapterRecords().adapters.includes(rec)) throw err; speakUnsaved(rec, err, { fresh: true }); }   // int349: the newest page's counts too (channel-row-notices' row); r17882: the account stands and its write failed: it works, and For you says that it is not saved
     }
+    p.spent = false;
+    endLandedAsk(p, 'it was connected');   // B-8edd: and every older landed sign-in of its type — the person chose this one
+    for (const q of landedBefore(p)) endLandedAsk(q, 'a newer sign-in of its type was connected');
     if (rec.id !== peopleAt) freshPeople(rec);   // B-c756: the id re-minted at the save (another record took it meanwhile) — its memo dropped too
     if (rec.coldTakeBackUnread) log.warn(`[channels] ${rec.id}: the earlier archives were not read in time at its link (take-back-unread) — nothing taken back, any stays held`);   // r13977 K5: the id and a code word
     if (rec.coldTakenBack) log.log(`[channels] ${rec.id}: an earlier link's archive is taken back (take-back${rec.coldTakenBack.heldOthers.length ? `; ${rec.coldTakenBack.heldOthers.length} more held` : ''})`);   // r13975 (C): the account by its id, the verdict by a code word

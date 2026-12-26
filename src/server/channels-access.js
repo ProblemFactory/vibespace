@@ -1478,9 +1478,10 @@ function create(engineCtx) {
       r2.status = approve ? 'approved' : 'denied'; r2.decidedAt = t; r2.decidedBy = person ? 'person' : by;
     }, { durable: true });
     } finally { approving.delete(requestId); }
-    if (!applied) {   // it went meanwhile (its conversation did, or it ran out): what this answer gave goes back
+    if (!applied) {   // it went meanwhile (its conversation did, or newer requests put it off its list; a second answer is told so above): what this answer gave goes back, and its item leaves, said gone (主开发 r17882)
       if (given) CG.setLevel(CG.RES.request(en.key), grant.principal, null, { by });
-      return { ok: false, code: 'bad-state', error: 'request already decided (in another window, a moment ago)' };
+      settleItems([req.todoId], 'gone');
+      return { ok: false, code: 'not-found', error: 'No such request' };
     }
     const told = store.audit({ kind: 'acl', op: approve ? 'grant' : 'deny', principal: req.principal, scope: req.scope, level: approve ? 'visible' : null, origin: 'request', requestId, at: t, by });
     if (req.todoId && userTodos && typeof userTodos.get === 'function') {

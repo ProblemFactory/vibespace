@@ -2177,7 +2177,7 @@ console.log('\n㉕ B-8edd: a sign-in that landed and nobody connected is a For-y
   const fastAsk = (on, to = 5) => {
     globalThis.setTimeout = on ? ((fn, ms, ...a) => {
       if (!(ms === 60e3 && /askLanded/.test(String(fn)))) return realST(fn, ms, ...a);
-      const rec = { done: false, h: null };
+      const rec = { done: false, h: null, now: () => { if (rec.done) return; realCT(rec.h); rec.done = true; fn(...a); } };   // `now`: its minute is over at the leg's word
       rec.h = realST((...x) => { try { return fn(...x); } finally { rec.done = true; } }, to, ...a);
       askTimers.push(rec);
       return rec.h;
@@ -2256,6 +2256,17 @@ console.log('\n㉕ B-8edd: a sign-in that landed and nobody connected is a For-y
     return settle(() => Q.asks().length);
   };
   ok(await quickRun(ENG, 'quick') === 0, 'a Connect inside the minute files nothing (the person was there)');
+  // 主开发 r17882: a Connect that is refused behind the taking of its sign-in gives it back WITH ITS ASK, also where the minute ran out while the link waited (nothing is asked then: the sign-in is being connected)
+  const refusedRun = async (E, tag) => {
+    const Q = await landedRig(tag, E), q1 = await Q.signIn({ wait: false, to: 60e3 }), A = Q.e2.store.adapters, real = A.update; let refuse = null;
+    A.update = () => new Promise((_, r) => { refuse = () => r(Object.assign(new Error('placed by the suite'), { code: 'not-now' })); });
+    const p = Q.e2.connect('gmail', { flowId: q1.flowId }).then(() => 'connected', (e) => e.code); for (const t0 = Date.now(); !refuse && Date.now() - t0 < 4000;) await sleep(2);
+    for (const r of askTimers) r.now(); const meanwhile = await settle(() => Q.asks().length); fastAsk(true, 5); let said = null; try { refuse(); said = await p; } finally { fastAsk(false); A.update = real; }
+    const after = await settle(() => Q.asks().map((x) => x.action.flowId)); await Q.e2.connect('gmail', { flowId: q1.flowId }).catch(() => null);
+    return { said, meanwhile, asked: J(after) === J([q1.flowId]), left: Q.asks().length };
+  };
+  const rf = await refusedRun(ENG, 'refused');
+  ok(J(rf) === J({ said: 'not-now', meanwhile: 0, asked: true, left: 0 }), 'a Connect refused behind the taking of its sign-in: nothing is asked while it waits, «finish connecting» is asked for it anew, and the next Connect ends that', rf);
   // the person signs in AGAIN (the wrong account) inside the minute: ONE item, for the NEWER sign-in; and a newer one
   // CONNECTED inside the minute leaves no item for the one it replaced
   const twoRun = async (E, tag, { connect = false } = {}) => {
@@ -2320,6 +2331,8 @@ console.log('\n㉕ B-8edd: a sign-in that landed and nobody connected is a For-y
   const q1 = await quickRun(engOf(ASRC2.replace(GUARD, ' || '), 'no-guard'), 'quick-noguard'), q2 = await quickRun(engOf(ASRC2.replace(CONNOWN, ''), 'no-connect-end'), 'quick-noconnend'), q3 = await quickRun(engOf(ASRC2.replace(GUARD, ' || ').replace(CONNOWN, ''), 'neither'), 'quick-neither');
   ok(q1 === 0 && q2 === 0 && q3 === 1, 'DEFENCE IN DEPTH (a red control): Connect ending its own ask OR the pending guard alone keeps the quick leg green; with both removed an item follows a Connect for an account already made — the quick leg is red on it', JSON.stringify({ noGuard: q1, noConnectEnd: q2, neither: q3 }));
   }
+  if (REDS) { const REARM = '    if (!p.askItem) landedAskLater(p);\n'; ok(ASRC2.split(REARM).length === 2, 'control setup: the ask of a sign-in given back is present once'); const rr = await refusedRun(engOf(ASRC2.replace(REARM, ''), 'no-rearm'), 'refused-red');
+    ok(rr.said === 'not-now' && rr.asked === false, 'RED CONTROL (a sign-in given back without its ask): it waits unsaid', rr); }
   // a RESTART: the pending sign-ins (memory) are gone — their open items are resolved at the next start
   const rs = async (E, tag) => {
     const B = await landedRig(tag, E);
