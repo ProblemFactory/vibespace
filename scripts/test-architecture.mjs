@@ -42,7 +42,8 @@ const PL_FORK = 'fo' + 'rk';
 // reads the tree and prints, and none writes what another reads (a census of what every block writes outside itself found
 // process.env alone, saved and restored inside the one section; a worker has its own copy). So a WORKER THREAD loads this same
 // file and the two share the sections: each runs on the thread that reaches it first (one atomic claim per section, in file
-// order) and the other skips it. Both run the prologue (the shared names, ~0.5 s); only this thread counts it and prints it.
+// order) and the other skips it. Both run the prologue (the shared names, ~0.5 s); only this thread counts it and prints it —
+// and so with anything written BETWEEN the sections: both threads run it, so a census that reads the tree is a section (B-2ec7).
 // THE OUTPUT IS THE SUITE'S OWN, IN ITS ORDER: what a section prints is held with it and printed once everything before it is
 // (the worker hands each section's lines and counts over as it ends); the summary counts both threads' checks. A section that
 // throws ends the run as before, after what came before it; a worker that fails is a red that names it, and so is a section it
@@ -2228,7 +2229,9 @@ await section(async () => {
 //     the mock keychain, the product's own src/browser-attach.js PROFILE_STORE, pinned equal here. scripts/chrome-store-census.mjs
 //     says what a launch is (a Chrome program, or an argv with a Chrome marker); ONE exempt row (a suite that brings its own
 //     Secret Service on a private bus), pinned to its private address. The lane's insertion script makes the edit and can run again.
-{
+//     A SECTION SINCE B-2ec7 (2026-12-26), on the thread that always counted it: as a bare block between the sections it was run by BOTH
+//     threads (some thirty-five seconds and a parse of every script each), and the worker's half was thrown away.
+await section(async () => {
   const CS = await import('./chrome-store-census.mjs');
   const c = CS.census(process.cwd(), { acorn });
   ok(c.files >= 200 && c.launches >= 200, `§47b census scope is non-vacuous (${c.launches} Chrome launches in ${c.files} files)`);
@@ -2742,7 +2745,7 @@ await section(async () => {
     console.log(`  · §47i THE DRY RUN over the tree (nothing written; node scripts/browser-door-move.mjs --dry-run names each file): ${DRY.moved} moved, ${DRY.left} left of ${DRY.rows.length} outside the door — ${Object.entries(by).sort().map(([k, n]) => `${k} ${n}`).join(' · ')}`);
     ok(DRY.rows.length === D.doorCensus(process.cwd(), { store: c, acorn }).outside.length && threw.length === 0, `§47i the dry run plans every file outside the door (${DRY.rows.length}), and throws on none`, threw.map((x) => `${x.file}: ${x.why}`));
   }
-}
+}, 'main');
 
 // 49. THE WAKE-DOOR CENSUS (r3 of agent groups, 2026-09-23). With auth OFF the
 //     owner's routes are reachable by any local caller, so every owner route
