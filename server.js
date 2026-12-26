@@ -1805,10 +1805,10 @@ probeSockets().finally(() => hubForm.then((d) => { hubPort = require('./src/serv
 let shuttingDown = false;
 function shutdown() {
   if (shuttingDown) return;
-  shuttingDown = true; try { require('./src/store-writer.js').storeWriter().noteSignal(); } catch {} try { require('./src/server/after-turn-read.js').stop(); } catch {} try { require('./src/server/history-release.js').stop(); } catch {} try { require('./src/server/history-trim.js').stop(); } catch {} // r6: the stop's grace runs from the signal; owed after-turn usage reads end here, before the settle
+  shuttingDown = true; try { require('./src/store-writer.js').storeWriter().noteSignal(); } catch {} try { require('./src/server/after-turn-read.js').stop(); } catch {} try { require('./src/server/history-release.js').stop(); } catch {} // r6: the stop's grace runs from the signal; owed after-turn usage reads end here, before the settle
   // verify r2: a hand-over in flight settles FIRST (its frame may be in the CLI's inbox while its drain is not on disk — exiting here re-delivered it at the next boot); ≤ 5 s
   // verify r3: the door shuts BEFORE the wait — a press during it started a hand-over nobody waited for
-  let n = 0, m = 0; try { stashView.close(); n = stashView.inFlightCount(); } catch { } try { deliver.closeRetries(); m = deliver.retryInFlightCount(); } catch { } let w = 0; try { w = spendGuard.endLandingWaits(); } catch { }   // notify-retry verify r1: the park's retry posts in flight settle too · B-574d: what waits for the spend ledger's landing is answered now, its words in the stash before the exit's flush
+  let n = 0, m = 0; try { stashView.close(); n = stashView.inFlightCount(); } catch { } try { deliver.closeRetries(); m = deliver.retryInFlightCount(); } catch { } let w = 0; try { w = spendGuard.endLandingWaits(); } catch { } try { require('./src/server/history-trim.js').stop(); } catch { }   // notify-retry verify r1: the park's retry posts in flight settle too · B-574d: what waits for the spend ledger's landing is answered now, its words in the stash before the exit's flush
   if (n > 0 || m > 0 || w > 0) { require('./src/server/exit-settle.js').settleInFlight({ stashView, deliver, n, m }).finally(shutdownNow); return; }
   shutdownNow();
 }

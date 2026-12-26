@@ -13,8 +13,8 @@
 //   §5 A LIST THAT LET ITS HEAD GO (a floor): what stood in it, and is written again below
 import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
-import { again, call, stretch, near, file, FILES } from './lib/twice-written.mjs';
-import { THIRD, EDGED, ok, report, J, pause, mod, read, CX, SS, N, LINES, TSV, VL, CWD, ALL, MUT, changed, doorWith, DOOR, ask, known, startsOf, windowNear, placesOf, partOf, wordsOf, sigs, twinOf, firstsAbove, upward, downward, drawnBeside, differs, section, beginsOf, PLAIN, LONG, PARTED, OPEN, GOES_ON, HELPED, FAR_OFF, FAR_OVER, JOINED } from './lib/read-once-world.mjs';
+import { again, call, said as words, typed, result, stretch, near, file, FILES } from './lib/twice-written.mjs';
+import { THIRD, EDGED, ok, report, J, pause, mod, read, CX, SS, N, LINES, TSV, VL, CWD, ALL, MUT, changed, doorWith, DOOR, ask, known, startsOf, windowOn, windowNear, placesOf, partOf, wordsOf, sigs, twinOf, firstsAbove, upward, downward, drawnBeside, differs, section, beginsOf, PLAIN, LONG, PARTED, OPEN, GOES_ON, HELPED, FAR_OFF, FAR_OVER, JOINED } from './lib/read-once-world.mjs';
 
 await section('§1 the pages above a list', async () => {
   const bad = [], at = { windows: 0, walks: 0, pages: 0, range: 0, passed: 0 }, premises = [];
@@ -207,5 +207,16 @@ await section('§5 a list that let its head go', async () => {
   const [gone1, gone2] = [(await between.up(true, 2000, asLoaded))[0], (await inside.up(true, 2000, fromNow))[0]];
   ok(!!gone1 && gone1.lostN === 10 && gone1.missing.every((x) => x.startsWith('tool ')) && gone1.twiceN === 0, 'RED (by the places the load gave): the ten calls of what was let go are nowhere', gone1);
   ok(!!gone2 && gone2.lostN > 50 && gone2.twiceN === 0, 'RED (the places counted anew from the floor): what the load drew at its first place, and is written again below the floor, is nowhere', gone2);
+  // BEGUN AT AN ANSWER (the message its load begins in ends with a call, and goes to the page above): the list has that call at its second place, and reads the answer behind it there, not at the list's own first
+  // line. That line let go, the answer lies above the floor; the call is shown in the list with it, so no page above shows it too
+  const C = Array.from({ length: 30 }, (_, i) => [typed(`ends${i}: raise the lamp`), words(`msg_ends${i}`, `ends${i}: raising.`), call(`msg_ends${i}`, `toolu_ends${i}`), result(`toolu_ends${i}`)]).flat(), E = file(C, near('f2'), () => again(C), Array.from({ length: 16 }, (_, i) => stretch(`more${i}`)).flat());
+  const alone = doorWith('its-own-line', { rule: [['< now, stands, first:', '< now, stands: () => false, first:']] }), z = await windowOn(E, { from: 42 }), asked = E[42].message.content[0].id, at0 = z.begin, AT = 60;
+  const shown = async (door) => { await known(z, door); const out = []; for (const on of [true, false]) { const pages = (await upward(z, 2000, { on, door })).flatMap((p) => p.messages); out.push([...pages, ...z.list()].filter((m) => partOf(m) === `t:${asked}`).map((m) => [m.srcLine, m.status])); } return out; };
+  for (let i = 0; i < 6 && (await LINES.place(z.session)).said !== 'nothing-to-place'; i++);
+  const whole = await shown(DOOR), top = z.list().find((m) => m.srcLine === AT), went = FLOOR.cutHead(z.session, { id: top && top.id, line: AT, byte: startsOf(E)[AT], ino: z.stamp.ino, dev: z.stamp.dev }); z.begin = AT;
+  const cut = await shown(DOOR), red = await shown(alone), once1 = J([[[C.length + 44, 'complete']], [[C.length + 44, 'complete']]]);
+  ok(at0 === 43 && E[43].message.content[0].tool_use_id === asked && went.ok === true, 'a premise: a list that begins at the answer of a call, which lets go of that line', { at0, went });
+  ok(J(whole) === once1 && J(cut) === once1, 'the call its load began behind is shown once with its answer, in the list, before the floor and after it, on both roads', [whole, cut]);
+  ok(red.every((x) => x.length === 2 && x[0][0] === 42), 'RED (an answer taken for one its list does not have, by its own line alone): the call stands on the page above too', red);
 });
 report();

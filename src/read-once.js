@@ -73,7 +73,7 @@ function firstOf(runs, line) {
   return k >= 0 && line < runs[k] + runs[k + 2] ? runs[k + 1] + line - runs[k] : line;
 }
 /** THE ONE PLACE OF A LINE's RECORD (`placeOf`) for a window whose list was loaded from the lines [begin, end) and begins at the line `now` since (it let its head go: a floor) → { at(line): that place · own(line): is it this very line · above(line): does
- *  it lie above the list · first(line): is this its record's first line, whatever the list holds · told(line): was that line judged, or written since (`to`: the line the runs were told to), and so taken for a first one }. With no list: every
+ *  it lie above the list · stands(line, from): is its record written, in what the load read, at the line `from` or farther down · first(line): is this its record's first line, whatever the list holds · told(line): was that line judged, or written since (`to`: the line the runs were told to), and so taken for a first one }. With no list: every
  *  record at its first line, all of them `above`.
  *  THE END COUNTS TOO: a stretch written after the load stands past it, and that list does not hold it: a page above would leave out what no list shows. SO DOES WHAT IT LET GO: the load gave each record its
  *  one place in the list, and one whose place was let go is held no more, though it be written again below: that place was never drawn. It has its first line */
@@ -82,7 +82,8 @@ function placesFor(runs, { begin = Infinity, end = Infinity, now = begin, to = I
   for (let k = 0; k < runs.length && runs[k] < end; k += 3) for (let i = Math.max(0, begin - runs[k]); i < runs[k + 2] && runs[k] + i < end; i++) { const f = runs[k + 1] + i; if (f < begin && !held.has(f)) held.set(f, runs[k] + i); }
   if (now > begin) for (const [f, line] of held) if (line < now) held.delete(f);
   const at = (line) => { const f = firstOf(runs, line); return held.get(f) ?? f; };
-  return { at, own: (line) => at(line) === line, above: (line) => at(line) < now, first: (line) => firstOf(runs, line) === line, told: (line) => line < to };
+  const stands = (line, from) => { const f = firstOf(runs, line), within = (l) => l >= from && l < end; if (within(f)) return true; for (let k = 0; k < runs.length && runs[k] < end; k += 3) if (f >= runs[k + 1] && f < runs[k + 1] + runs[k + 2] && within(runs[k] + f - runs[k + 1])) return true; return false; };
+  return { at, own: (line) => at(line) === line, above: (line) => at(line) < now, stands, first: (line) => firstOf(runs, line) === line, told: (line) => line < to };
 }
 
 /** THE LINES A PAGE READS: `count` of them up from the line `at` (`down`: down from it, no further than `end`), a stretch of second places on that way passed over first, so a page is not
@@ -98,12 +99,12 @@ function pageLines({ own }, at, count, { down = false, end = Infinity } = {}) {
 }
 /** THE CALLS OF A PAGE WHOSE CARD STAYS THOUGH THEIR RECORD HAS ITS PLACE ELSEWHERE, by their ids: the list holds the call, and its answer has its place above the list, on this page. The list then
  *  has the call alone, so it is shown at both places: never a word less. A call whose place is above the list goes: it is drawn there with its answer, wherever in the file that is
- *  (src/transcript-service.js slabResults) */
-function callsKept(records, { own, above }) {
-  const kept = new Set(), made = new Set();
+ *  (src/transcript-service.js slabResults). AN ANSWER IS READ BEHIND ITS CALL (otherPlaces): of one that the load read there too the list has the answer with the call, though it let the answer's first place go */
+function callsKept(records, { at, own, above, stands }) {
+  const kept = new Set(), made = new Map();   // a call of the list's → its line there
   for (const rec of records) {
     const line = rec.__line;
-    if (!own(line)) { if (!above(line)) for (const id of toolUseIdsOf(rec)) made.add(id); } else if (above(line)) for (const id of toolResultIdsOf(rec)) if (made.has(id)) kept.add(id);
+    if (!own(line)) { if (!above(line)) for (const id of toolUseIdsOf(rec)) made.set(id, at(line)); } else if (above(line)) for (const id of toolResultIdsOf(rec)) if (made.has(id) && !stands(line, made.get(id))) kept.add(id);
   }
   return kept;
 }
