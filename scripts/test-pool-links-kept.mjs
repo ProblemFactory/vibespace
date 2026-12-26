@@ -299,9 +299,10 @@ console.log('⑤ ANOTHER HAND ON THE FOLDER: known after one beat, told once, it
   ok(cs.shown === 'X' && cs.rows === '', 'RED CONTROL: a copy that leaves such a pool out goes on with the member before', cs);
 
   // A HELD RECORD (it could not be read): the move is shown, no row is written while it is held, and the beat after its lift writes it
+  // (the record's own timer, one second on, is taken out of the scene: on a busy machine its read can be out as this one is asked for, which then returns at once with the record still held, seen once, or it can lift the hold before the scene has looked)
   const heldBack = async (AMC) => {
     const w = world({ AMC }), { am, id, P, place, link, says } = w; place('s', 'A'); const { beat } = beatOf(w, { held: ['s'] }), st = am.slotTransitions, said = []; await beat(); await am.persisted(); await st.whenWritten();
-    const n = st.all().length, real = console.warn; hand.move(link('s'), am.subDir(id.B)); st._hold({ file: 'slot-transitions.jsonl', code: 'EIO' }); console.warn = (...a) => said.push(a.join(' '));
+    const n = st.all().length, real = console.warn; hand.move(link('s'), am.subDir(id.B)); st._hold({ file: 'slot-transitions.jsonl', code: 'EIO' }); clearTimeout(st._st.timer); console.warn = (...a) => said.push(a.join(' '));
     let shown, still; try { await beat(); await beat(); shown = says('s'); still = st.held(); await st._readAgain(); } finally { console.warn = real; }
     const rows = () => st.all().slice(n).map((q) => `${w.nameOf(q.from)}>${w.nameOf(q.to)} ${q.why}`).join(' · '), before = rows(); await beat(); const after = rows(); await beat();
     return { shown, still, before, after, again: rows() === after, said: said.filter((m) => /it is held/.test(m)).length };
