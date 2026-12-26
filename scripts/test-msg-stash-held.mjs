@@ -498,6 +498,7 @@ const RN = require(path.join(REPO, 'src/refresh-note.js'));
     'src/server/stdout/codex-events.js': { accept: 1 },   // the same, codex
     'src/server/stdout/claude-stream-json.js': { accept: 1 },   // B-60a0 U3: the same — a chat wrapper's jump handed back with no ladder entry of its own, stashed as itself
     'src/server/vault-paste-door.js': { accept: 2 },      // 143 says it (the journal), told; 504 told (it waits in memory)
+    'src/server/resume-line.js': { accept: 1 },           // 主开发 r16921, a resume that ended without a start, told to its asker: «in memory only» is said in the journal with its why; nothing is asked again
     'src/server/window-request.js': { accept: 1 },        // says it: durable:false + why
     'src/server/window-live-wiring.js': { accept: 1 },    // B-47aa U1: the window fill's one sentence — «queued in memory only» said in the journal with its why
   };
@@ -522,7 +523,7 @@ const RN = require(path.join(REPO, 'src/refresh-note.js'));
   for (const f of [...walk(path.join(REPO, 'src')), path.join(REPO, 'server.js')]) { const t = fs.readFileSync(f, 'utf8'); if (/\bstash(For|Peek)\b/.test(t)) texts.set(path.relative(REPO, f).split(path.sep).join('/'), t); }
   const bad = census(texts);
   const n = Object.values(CALLERS).reduce((a, r) => a + (r.accept || 0) + (r.peek || 0), 0);
-  ok(bad.length === 0 && n === 38, `THE CENSUS: ${n} calls of the accept and the peek in ${Object.keys(CALLERS).length} files, each with its row (33 accepts — B-7169: + a catch-up's earlier messages; B-47aa U1: + the window fill's sentence; B-2565 U5: + the connection's wake; B-60a0 U3: + the claude reader's re-stash of a jump handed back; 5 peeks — three of memory, two plain that decide nothing from a refusal)`, bad);
+  ok(bad.length === 0 && n === 39, `THE CENSUS: ${n} calls of the accept and the peek in ${Object.keys(CALLERS).length} files, each with its row (34 accepts — r16921: + a resume that did not start; B-7169: + a catch-up's earlier messages; B-47aa U1: + the window fill's sentence; B-2565 U5: + the connection's wake; B-60a0 U3: + the claude reader's re-stash of a jump handed back; 5 peeks — three of memory, two plain that decide nothing from a refusal)`, bad);
   const planted = new Map(texts); planted.set('src/server/a-new-producer.js', "deliver.stashFor(cid, { text: 'x' });");
   const planted2 = new Map(texts); planted2.set('src/server/channels-engine.js', texts.get('src/server/channels-engine.js').replace('deliver.stashPeek(cid, { memory: true })', 'deliver.stashPeek(cid)'));   // stale-pins: kept — the RED puts the plain peek back
   ok(census(planted).some((b) => /a-new-producer\.js: 1 accept/.test(b)) && census(planted2).some((b) => /channels-engine\.js: 1 plain peek/.test(b)), 'RED: a caller born without a row, and a memory peek turned into a plain one, are each named');

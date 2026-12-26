@@ -1323,7 +1323,9 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
   // conversation list ({ answered, row: {cwd, host} | null }, the one the reopen starts it from), asked where no kept record names its folder;
   // `savedModeOf(key)` = the permission mode a person saved for its next start, or null
   resumeLine = null, resumeFactsOf = () => null, listedRow = async () => ({ answered: true, row: null }), savedModeOf = () => null, isArchived = () => false, unarchiveOwed = () => false, resumeRowOf = () => ({ resumeContinues: 'unread', headless: false }), rowDesktopOf = () => null, proposals = null, browsers = null,
-  askAway = null, wentOn = null } = {}) {   // row B-0b2c: (conversation id, key, its kept facts) → null: an ended conversation is still called so | the answer that starts nothing (src/server/delivery-wake.js wentOnOver, the wakes' and the pool's own question)
+  askAway = null, wentOn = null,   // row B-0b2c: (conversation id, key, its kept facts) → null: an ended conversation is still called so | the answer that starts nothing (src/server/delivery-wake.js wentOnOver, the wakes' and the pool's own question)
+  // tellAsker(caller, { key, name, code, why }): one line to the conversation whose resume was told «queued» and ended without a start (src/server/mounts-plugins-wiring.js)
+  tellAsker = () => { } } = {}) {
   const O = () => ops || sharedOps;
   const idOf = (s) => (s && !liveForkPending(s) && (s.backendSessionId || s.claudeSessionId)) || null;   // row B-34bd: a fork that waits for its first message shows its source's id: it has none, and by that id the source is meant
   const keyOf = (s) => { const cid = idOf(s); return cid ? `${(s && s.backend) || 'claude'}:${cid}` : null; };
@@ -1402,7 +1404,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
     try { return deadOf(d.sessionKey, { cwd: k.cwd || null, hostId: k.hostId || null, endedAt: k.stoppedAt || null, closedAt: k.closedAt || null }) || d; } catch { return far ? untold() : d; }
   };
   /** the reach of a key to an ENDED conversation, by what `endedOf` read of it */
-  const reachesEnded = (d, reach) => reach(targetOf({ conversationId: d.conversationId, webuiId: null, groups: Array.isArray(d.groups) ? d.groups : [], ...unknownOf(d), ...require('./groups-hold.js').fact() }, d.inherited !== undefined ? d.inherited : lineageOfIds(Array.isArray(d.groups) ? d.groups : [])));   // the hold's fact: an ended record's groups are read from the held store too   // lane lg-group-parents (restack 415): + the lineage the wiring read with the record (endedKeyOf)
+  const asTarget = (d) => targetOf({ conversationId: d.conversationId, webuiId: null, groups: Array.isArray(d.groups) ? d.groups : [], ...unknownOf(d), ...require('./groups-hold.js').fact() }, d.inherited !== undefined ? d.inherited : lineageOfIds(Array.isArray(d.groups) ? d.groups : [])), reachesEnded = (d, reach) => reach(asTarget(d));   // the hold's fact: an ended record's groups are read from the held store too   // lane lg-group-parents (restack 415): + the lineage the wiring read with the record (endedKeyOf)
   const hearsOf = (cid, hostId) => soon(Promise.resolve().then(() => askAway(cid, { hostId })).catch(() => null), AWAY_WAIT_MS);
   /** row B-7c5e: WHERE A GROUP DECIDES, one that may run still is held before its reach is known: whichever machine it may run on is asked first, and what it says is judged (the resume's and the archive's one road) → {d, v} */
   const heardFirst = async (target, d, reach, seen) => {
@@ -1676,27 +1678,38 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       const own = specTables().byBackend[backend] || {};
       const mode = typeof ctx.reopenMode === 'function' ? await ctx.reopenMode({ backend, conversationId: d.conversationId, ranIn: ranIn(facts), openedIn: (facts && facts.openedIn) || '', saved, builtIn: own.permissionBuiltIn || null, builtInAlso: own.permissionBuiltInAlso || null, offered: (m) => modeLabelOf(m) !== null, folderLate, ...at }) : { ok: false, code: 'not_ready', why: 'this key\'s limits cannot be judged here' };
       if (!mode || !mode.ok) return { ok: false, code: (mode && mode.code) || 'permission_not_allowed', why: (mode && mode.why) || 'its permission mode could not be judged', ...(mode && mode.field ? { field: mode.field } : {}), ...(mode && mode.missing ? { missing: { mode: mode.missing, label: modeLabelOf(mode.missing) } } : {}), noticeName: label };
-      let waits = false, rested = false;   // (one that starts at once was judged just now) · it has rested in the line, so a minute or many have passed
+      let waits = false, rested = false, owed = false;   // (one that starts at once was judged just now) · it has rested in the line, so a minute or many have passed · its asker was told «queued»
+      // (the Task Groups it is in by then: the reach is judged over them, 主开发 r16921. Looked up as at the first asking: by its kept record's place, and by the list's row where only that names its folder)
+      const targetNow = async () => { let now = null; try { now = await endedOf(d.sessionKey); const row = inList && inList.row; if (now && now.folderUnknown === true && row) now = deadOf(d.sessionKey, { cwd: row.cwd || null, hostId: row.hostId || row.host || null }) || now; } catch { now = null; } return asTarget({ ...(now || { groups: [], inherited: null, groupsUnreadable: true }), conversationId: d.conversationId }); };
+      // (whether it goes on under another id by now is asked before all else: what is asked of the one it was finds that one in no team, or ended by a person, which is not why. Where the list of the changed ids cannot be read just now, one that waits rests, as with any other store)
+      const goneOn = (at = null) => { const no = called(at); return no && waits && no.code === 'names_unread' ? { ...no, rests: true } : no; };
       const yet = async () => {   // (a person may have opened and ended it meanwhile, archived it, or saved another mode for it)
-        if (!waits || typeof ctx.still !== 'function') return null;
+        if (!waits) return null;
+        let went = goneOn(); if (went && went.away && typeof askAway === 'function') { await hearsOf(d.conversationId, (facts && facts.kept ? facts.hostId : where) || null); went = goneOn(); }   // (row B-7c5e: that machine is asked at its turn too, and may say that it has ended there)
+        if (went) return went;
+        if (typeof ctx.still !== 'function') return null;
         const since = { ok: false, code: 'not_ended', why: 'it runs, or has run, since this resume was asked for: who wants it back asks again' };   // (what was asked for is over: nobody asked for a start after that run's end)
         if (rested && findSession(d.sessionKey)) return since;
         let f = null, unread = false; try { f = (await resumeFactsOf(d.sessionKey)) || null; unread = !!(f && f.unread); } catch { unread = true; }
         const no = stays(f); if (no) return unread && no.code !== 'archived' ? { ok: false, code: 'store_unread', why: 'its kept record could not be read' } : no;   // (what an unread record does not say ends nothing)
         if (rested && f && f.run && facts && !facts.unread && f.run.id !== (facts.run || {}).id) return since;
-        const s = savedNow(); return s.no || ctx.still({ ranIn: ranIn(f), saved: s.saved });
+        const s = savedNow(); return s.no || ctx.still({ ranIn: ranIn(f), saved: s.saved, ...(rested ? { target: await targetNow() } : {}) });
       };
-      const q = resumeLine.submit({ target: d.sessionKey, by: ctx.keyId, payload: { cwd: (facts && facts.cwd) || '', hostId: (facts && facts.hostId) || null, actBy: SPEC.actByOf({ kind: 'automation', key: ctx.keyId }), judged: { permission: mode.mode || null, ...(ctx.team ? { here: true } : {}) }, byKey: true, yet, over: () => { rested = true; if (typeof ctx.over === 'function') ctx.over(); }, still: (at) => { const n = called(at); if (n && n.away && typeof askAway === 'function') void hearsOf(d.conversationId, at ? at.hostId : null); return n; } } });   // (row B-7c5e: …on the machine this start will be on; the one that may run it is asked meanwhile, for the next time)
+      // WHO WAS TOLD «QUEUED» IS TOLD ONCE THAT IT DID NOT START (主开发 r16921 (2)): it asked `status` for nothing until now, and only the journal knew. At its next turn, at no cost; a start says nothing, for `status` answers it
+      let mine = null; const asked = async () => { mine = await yet(); return mine; };   // (of several who asked for the same one, each hears its own reason)
+      const ended = (r) => { if (!owed || r.ok !== false) return; owed = false; const no = mine || r; try { tellAsker(ctx.caller, { key: d.sessionKey, name: d.name || null, code: no.code || null, why: (no.away || RENAMED[no.code] ? renamedWords(no) : no.why) || null }); } catch { /* the journal has the end, with its reason */ } };
+      const q = resumeLine.submit({ target: d.sessionKey, by: ctx.keyId, payload: { cwd: (facts && facts.cwd) || '', hostId: (facts && facts.hostId) || null, actBy: SPEC.actByOf({ kind: 'automation', key: ctx.keyId }), judged: { permission: mode.mode || null, ...(ctx.team ? { here: true } : {}) }, byKey: true, yet: asked, over: (r) => { rested = true; if (typeof ctx.over === 'function') ctx.over(); if (r) ended(r); else mine = null; }, still: (at) => { const n = goneOn(at); if (n && n.away && typeof askAway === 'function') void hearsOf(d.conversationId, at ? at.hostId : null); return n; } } });   // (row B-7c5e: …on the machine this start will be on; the one that may run it is asked meanwhile, for the next time)
       waits = !!(q.ok && q.position > 0);
       if (!q.ok) return { ok: false, code: q.code, why: `${q.count} of this key's resumes wait their turn — ask again once one of them has started (conversations status names it live)`, count: q.count, noticeName: label };
       if (typeof ctx.keeps === 'function') ctx.keeps();   // the line says when its start has ended (`over`), also past the bound of this answer
       const base = { target: d.conversationId, sessionKey: d.sessionKey, link: `vibespace://conversation/${d.sessionKey}`, desktop: (() => { try { return rowDesktopOf(d.sessionKey) || null; } catch { return null; } })(), note };
       const ran = q.joined ? { joined: true } : mode.mode ? { permission: mode.mode } : {};   // (joined to a start another asker put in the line: that one's mode, not told here — and said so)
+      owed = q.position > 0;
       if (q.position > 0) return { ok: true, queued: true, position: q.position, next: `conversations status ${d.sessionKey} answers once it runs; asking again keeps its place`, ...ran, ...base };
       const r = await q.result;
       if (r && !r.ok && (r.away || RENAMED[r.code])) return { ok: false, code: r.code, why: renamedWords(r), noticeName: label };
       if (r && r.rests) return { ok: false, code: r.code, why: `${r.why}. The resume that was asked for before this one waits in the line and is looked at again each minute`, noticeName: label };   // (joined to one whose turn had just come)
-      if (!r || !r.ok) return { ok: false, code: r && ['permission_not_allowed', 'key_revoked', 'not_ended', ...require('../window-standing.js').WAITS_FOR_WINDOW, require('../resume-line.js').STILL_RUNS, ...require('../team-key.js').TEAM_CODES, ...Object.values(require('../automation-keys.js').LIMIT_CODES)].includes(r.code) ? r.code : 'resume_failed', why: `${(r && r.why) || 'the create gave no reason'} — a person can resume it from its window`, noticeName: label };
+      if (!r || !r.ok) return { ok: false, code: r && ['permission_not_allowed', ...require('../window-standing.js').WAITS_FOR_WINDOW, require('../resume-line.js').STILL_RUNS, 'key_revoked', 'not_ended', ...require('../team-key.js').TEAM_CODES, ...Object.values(require('../automation-keys.js').LIMIT_CODES)].includes(r.code) ? r.code : 'resume_failed', why: `${(r && r.why) || 'the create gave no reason'} — a person can resume it from its window`, noticeName: label };
       return { ok: true, sessionId: r.sessionId, ...(r.already ? { already: true, ...(q.joined ? { joined: true } : {}) } : q.joined || !r.permission ? ran : { permission: r.permission }), ...base };   // (already: a page's start, or a person's in flight — the mode is that one's, not told here)
     },
     // B-2083 unit A (主开发 r5167 / r5180): set or clear the target's POOL PIN through the person's pin road's ONE writer (the `pin` its

@@ -1101,5 +1101,11 @@ await section('⑪', async () => {
   ok(keeps(RED.live.reply) && keeps(RED.live.compose) && follows(RED.live.job) && keeps(RED.ended.job) && follows(RED.ended.reply), '⑪ RED (each brings the groups it came with alone): they stand, whatever became of the membership', RED);
 });
 
+// ── the caller of an automation key, asked again long after its call (主开发 r16921) ──
+{
+  archive([]); const c = hub.sessionCallerOf(activeSessions.get(PEOPLE.mate).agentToken), was = c.again().groups.includes(C); tasks.unbind(C, 'claude:conv-mate'); const by = c.again(); tasks.bind(C, 'claude:conv-mate');
+  ok(was && by.conversationId === 'conv-mate' && !by.groups.includes(C) && !by.groupsUnreadable && c.groups.includes(C), 'the caller of a key can be asked again: it is in the groups it is in by then, where what was taken at the call still names the one it has left', { by: by.groups, call: c.groups });
+}
+
 for (const end of ends) { try { await end(); } catch (e) { ok(false, 'each engine ends', String(e && e.message)); } }
 report();

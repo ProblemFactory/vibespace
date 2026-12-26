@@ -27,7 +27,7 @@ const TEAM_SAYS = {
   unread: i18nKey('Your reply was not sent. This conversation is a worker of a team, and what it may do there without asking could not be read. To go on with it yourself, resume it from its own window.'),
   soon: i18nKey('Your reply was not sent: VibeSpace cannot tell yet whether this conversation is a worker of a team. Try again in a moment.'),
 };
-const teamSays = (code) => TEAM_SAYS[code === 'plan_unread' ? 'unread' : code === 'not_ready' ? 'soon' : 'moved'];
+const teamSays = (code) => TEAM_SAYS[code === 'plan_unread' ? 'unread' : code === 'not_ready' || code === 'store_unread' ? 'soon' : 'moved'];   // (a store that could not be read says nothing of the line: «try again in a moment», never «no longer what you confirmed»)
 
 /** A creator socket nobody holds: the create's frames land in `frames`; `open` false once it answered. */
 function headlessCreator(by = null, byKey = false, ranGone = '', reply = false, lineHere = false) {

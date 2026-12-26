@@ -404,6 +404,7 @@ try {
   await shot('ak-7-row-limits.png');
   // row B-5418 U3: which agents, and how many at a time: the form has no field for them before the team's page. Set by the hub's own road meanwhile, the row says both, and both stand through the form's save (below)
   const bounds = await api('POST', `/api/automation/keys/${opener.id}/edit`, { limits: { ...opener.limits, agents: ['claude'], running: 2 } });
+  await closeWindows(); await openWindow();   // (the window reads the keys when it opens and after its own dialogs: an edit from elsewhere shows at the next opening)
   const boundsLine = await until(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => x.querySelector('.vw-label').textContent === 'Opener'); const at = (f) => { const e = r && r.querySelector('.vw-ak-limits-line .vw-ak-lim[data-field="' + f + '"]'); return e ? e.textContent : null; }; return at('running') ? at('agents') + ' · ' + at('running') : null; })()`, 10000);
   // 编辑… (lane key-folder-picker-all; was 边界…) — another folder, terminal too
   await click(OPENER + ' .vw-ak-edit');

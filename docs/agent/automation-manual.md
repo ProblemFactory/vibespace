@@ -189,12 +189,13 @@ answer's `note` says so).
     the sidebar; where the program still runs, they are offered that very run. The answer says so where that
     machine was removed from VibeSpace (asking again does not help then), and where it may still run on this very machine, in
     a window that cannot be looked at now (the user can stop that window).
-  - A resume that waited in the line (`queued: true`) and was refused at its turn is not live afterwards, and nobody keeps the
-    reason. Asking again tries again, and answers with the reason if it is refused then. One that could not be judged at its
-    turn, because a file it is judged by could not be read, is not refused: it stays in the line and is looked at again each
-    minute. Its place among the key's running ones is free meanwhile; if another has taken it by then, it waits on. It still
-    counts among the ten that may wait. It ends when the user archives the conversation, when the key is taken back, or when
-    the conversation has run meanwhile: ask again then.
+  - A resume that waited in the line (`queued: true`) and did not start is not live afterwards. You are told so once, with the
+    reason, at your next turn (`status` does not say it), and it is out of the line: ask again if it is still wanted. One that
+    could not be judged at its turn, because a file it is judged by could not be read, is not refused: it stays in the line and
+    is looked at again each minute. Its place among the key's running ones is free meanwhile; if another has taken it by then,
+    it waits on. It still counts among the ten that may wait. It is then judged as if you asked for it anew, so it ends when the
+    user archives the conversation, when the key is taken back, when you may no longer use the key or it no longer reaches that
+    conversation, while the vault is locked, or when the conversation has run meanwhile.
   - `store_unread`: the conversation list, or the settings saved for it, did not answer. Ask again in a moment.
   - `resume_failed`: the start itself failed; the answer gives the reason (a signed-out account, no transcript here, …).
   - After each of these refusals a person can still resume it from its window.

@@ -97,7 +97,7 @@ console.log('— ③b EACH ASKER BRINGS ITS OWN RIGHT');
     let free = null; const held = new Promise((r) => { free = r; }), began = [];
     const line = mod.createResumeLine({ maxStarts: 1, log: () => { }, start: mod.startThrough({ reopen: async (s, o) => { began.push(`${s.sessionKey} ${o.by} ${o.judged && o.judged.permission}`); if (began.length === 1) await held; return { ok: true, sessionId: 'sess-1' }; } }) });
     line.submit({ target: 'claude:before', by: 'k0', payload: { actBy: 'k0' } });
-    const q = ['a', 'b'].map((n, i) => line.submit({ target: 'claude:x', by: n, payload: { actBy: n, judged: { permission: `mode-${n}` }, still: async () => (may[i] ? null : { ok: false, code: `gone-${n}`, why: 'taken back' }) } }));
+    const q = ['a', 'b'].map((n, i) => line.submit({ target: 'claude:x', by: n, payload: { actBy: n, judged: { permission: `mode-${n}` }, yet: async () => (may[i] ? null : { ok: false, code: `gone-${n}`, why: 'taken back' }) } }));
     free(); const [ra, rb] = await Promise.all(q.map((x) => x.result)); return { joined: q[1].joined, one: ra === rb, end: ra.ok ? began[1] : ra.code };
   };
   const first = await two({ createResumeLine, startThrough }, [true, true]), second = await two({ createResumeLine, startThrough }, [false, true]), none = await two({ createResumeLine, startThrough }, [false, false]);
@@ -114,7 +114,7 @@ console.log('— ③c WHAT COULD NOT BE READ AT ITS TURN IS NO REFUSAL');
     const again = [], said = [], began = [], over = [], told = []; let free = null, turn = 0, ended = null; const held = new Promise((r) => { free = r; });
     const line = mod.createResumeLine({ maxStarts: 1, againMs: 3, log: (l) => said.push(l), setTimer: (fn, ms) => { if (ms === 3) { again.push(fn); return null; } const t = setTimeout(fn, ms); t.unref(); return t; }, start: mod.startThrough({ reopen: async (s, o) => { began.push(`${s.sessionKey} ${o.by}`); if (began.length === 1) await held; return { ok: true, sessionId: 'sess-1' }; } }) });
     line.submit({ target: 'claude:before', by: 'k0', payload: { actBy: 'k0' } });
-    const q = ['a', 'b'].map((n, i) => line.submit({ target: 'claude:x', by: n, payload: { actBy: n, over: () => over.push(n), still: async () => says[turn][i] } }));
+    const q = ['a', 'b'].map((n, i) => line.submit({ target: 'claude:x', by: n, payload: { actBy: n, over: () => over.push(n), yet: async () => says[turn][i] } }));
     const hear = (p) => p.then((r) => { if (!r.rests) { ended = r.ok ? 'started' : r.code; return; } told.push(r.code); hear(line.submit({ target: 'claude:x' }).result); }); hear(q[0].result);   // (who hears that it rests asks to hear the next answer)
     const next = line.submit({ target: 'claude:next', by: 'k1', payload: { actBy: 'k1' } }); free(); await next.result;
     const at = [line.state().running, line.state().waiting, ended, over.join(), told.join()];
@@ -130,7 +130,7 @@ console.log('— ③c WHAT COULD NOT BE READ AT ITS TURN IS NO REFUSAL');
   const beside = async (mod) => {
     const again = []; let free = null, first = null, own = null; const held = new Promise((r) => { free = r; }), through = mod.startThrough({}), turns = async (is) => { for (let i = 0; i < 50 && !is(); i++) await tick(0); };
     const line = mod.createResumeLine({ maxStarts: 1, againMs: 3, startBoundMs: 0, log: () => { }, setTimer: (fn) => { again.push(fn); return null; }, start: (e) => (e.payload && e.payload.run ? e.payload.run(e) : through(e)) });
-    line.submit({ target: 'claude:before', payload: { run: () => held } }); line.submit({ target: 'claude:x', by: 'a', payload: { still: async () => unread } }); const early = line.submit({ target: 'claude:x', payload: { run: async () => ({ ok: true }) } }); early.result.then((r) => { first = r; });
+    line.submit({ target: 'claude:before', payload: { run: () => held } }); line.submit({ target: 'claude:x', by: 'a', payload: { yet: async () => unread } }); const early = line.submit({ target: 'claude:x', payload: { run: async () => ({ ok: true }) } }); early.result.then((r) => { first = r; });
     free({ ok: true }); await turns(() => first || again.length); await turns(() => first); const late = line.submit({ target: 'claude:x', payload: { run: async () => ({ ok: true, again: true, rest: 'its hand-over' }) } }); late.result.then((r) => { own = r; }); await turns(() => own);
     return { early: early.joined, told: first && first.rests === true ? first.code : first, late: late.joined, own: own && own.rest ? own.rest : null, rest: again.length, waits: line.state().waiting };
   };
@@ -142,7 +142,7 @@ console.log('— ③c WHAT COULD NOT BE READ AT ITS TURN IS NO REFUSAL');
   const past = async (mod) => {
     const timers = [], said = [], over = []; let free = null, say = null, end = null; const held = new Promise((r) => { free = r; }), turns = async (is) => { for (let i = 0; i < 50 && !is(); i++) await tick(0); }, through = mod.startThrough({});
     const line = mod.createResumeLine({ maxStarts: 1, againMs: 3, startBoundMs: 5, log: (l) => said.push(l), setTimer: (fn, ms) => { timers.push({ fn, ms }); return null; }, start: (e) => (e.payload && e.payload.run ? e.payload.run(e) : through(e)) });
-    line.submit({ target: 'claude:before', payload: { run: () => held } }); line.submit({ target: 'claude:x', by: 'a', payload: { over: () => over.push('a'), still: () => new Promise((r) => { say = r; }) } }).result.then((r) => { end = r.code; });
+    line.submit({ target: 'claude:before', payload: { run: () => held } }); line.submit({ target: 'claude:x', by: 'a', payload: { over: () => over.push('a'), yet: () => new Promise((r) => { say = r; }) } }).result.then((r) => { end = r.code; });
     free({ ok: true }); await turns(() => say); timers[1].fn(); await turns(() => end); say(unread); await turns(() => over.length); return { end, over: over.join(), rests: timers.filter((t) => t.ms === 3).length, said: said.filter((l) => /is asked again every/.test(l)).length, state: [line.state().running, line.state().waiting].join() };
   };
   const ps = await past(real), pRed = await past(M.load(OF, anchored(src, 'r.rests === true && !settled) {', 'r.rests === true) {', 'a rest behind the end'), 'a-rest-behind-the-end'));

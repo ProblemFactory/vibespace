@@ -152,7 +152,7 @@ console.log('— ① END, THEN RESUME: live again, nothing sent, nothing billed'
   const r = await W.resume('claude:c-2');
   ok(!!r.ok && W.inputs() === 1, `① RED CONTROL: a road whose create carries a first message — the fake CLI received ${W.inputs()} input frame (the leg's zero would be red)`, r);
   // RED CONTROL: the verb without that word ⇒ its creator does not say who starts it
-  const OPSrc = fs.readFileSync(path.join(REPO, 'src/server/conversation-ops.js'), 'utf8'), wordless = require(M.write('src/server/conversation-ops.js', anchored(OPSrc, ', byKey: true, yet,', ', yet,', 'the verb without the word'), 'no-key-word'));
+  const OPSrc = fs.readFileSync(path.join(REPO, 'src/server/conversation-ops.js'), 'utf8'), wordless = require(M.write('src/server/conversation-ops.js', anchored(OPSrc, ', byKey: true, yet: asked,', ', yet: asked,', 'the verb without the word'), 'no-key-word'));
   const Wk = world({ opsMod: wordless, facts: { 'claude:c-3': CHAT } });
   Wk.endedOne('claude:c-3');
   const rk = await Wk.resume('claude:c-3');
@@ -488,7 +488,7 @@ console.log('— ⑨ IT WENT ON UNDER ANOTHER ID (row B-0b2c): the one the key n
   const g = [await go(ITSELF), await go(OTHER), await go(LATE), await go(() => null), await go(MAYBE)];
   ok(JSON.stringify(g.map((x) => x.is)) === JSON.stringify(['started, creates: 1', 'id_changed, creates: 0', 'id_changed, creates: 0', 'names_unread, creates: 0', 'id_not_shown, creates: 0']), '⑨ a person resumed it since and it has another id: the key\'s resume starts nothing and says so by name, also where that comes between the ask and the create, where it cannot be asked just then, and where the list does not show it; one that is called as it was is resumed', g);
   ok(/conversations list names it by the id it has now/.test(g[1].why) && g[2].why === g[1].why && /ask again/.test(g[3].why), '⑨ …and the answer says what to do next', g.map((x) => x.why));
-  const FIRST = ['      let no = called();\n', '      let no = null;\n'], LAST = [', byKey: true, still: (at) => { const n = called(at);', ', byKey: true, still: () => { const n = null;'], r = [await go(OTHER, opsBy('never-asked', FIRST, LAST)), await go(LATE, opsBy('asked-once', LAST))];
+  const FIRST = ['      let no = called();\n', '      let no = null;\n'], LAST = ['else mine = null; }, still: (at) => { const n = goneOn(at);', 'else mine = null; }, still: () => { const n = null;'], r = [await go(OTHER, opsBy('never-asked', FIRST, LAST)), await go(LATE, opsBy('asked-once', LAST))];
   ok(r.every((x) => x.is === 'started, creates: 1'), '⑨ RED twice, never asked, and asked at the verb alone: the earlier id is started beside the one that carries the conversation', r);
   // no end of it on record: it ended long ago, or the record went as another window showed its id. Any change since counts then
   const BARE = { ...CHAT, kept: false }, KEPT = 'facts && facts.kept ? facts : { kept: true, stoppedAt: wrote, hostId: where }', b = [await go(OTHER, OPS, BARE), await go(ITSELF, OPS, BARE)], br = await go(OTHER, opsBy('kept-alone', [KEPT, 'facts || {}']), BARE);

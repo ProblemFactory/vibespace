@@ -20,7 +20,7 @@
  * createResumeLine({ start, ready, startBoundMs }) → { submit({target, by, payload}), state() }.
  *   submit — `payload` rides to `start(entry)` (the resume's cwd, host and asker)
  *          → { ok:true, position (0 = started now), joined (the conversation was already in line), result: Promise<start's answer> }
- *          `payload.over()` is called when that start has ended, late or not, and each time it goes to rest: what its asker held for it (a place) is free again; `still` takes it anew
+ *          `payload.over(answer)` is called when that start has ended, late or not, and with no answer each time it goes to rest: what its asker held for it (a place) is free again; `yet` takes it anew
  *          | { ok:false, code:'line_full', count } (one asker's waiting resumes past PER_ASKER_MAX).
  * startThrough(road) → the hub's `start`: road.reopen (inbox-reopen's reopen, bound by server.js once built) with the entry's
  *   conversation key, folder and host, asked by the entry's actor; no road yet ⇒ refused by name. `rests: true` beside a refusal: it is none, the entry RESTS in line and
@@ -67,14 +67,14 @@ function createResumeLine({ start, ready = null, maxStarts = L.MAX_STARTS, perAs
         .then(() => start(e))
         .then((r) => r, (err) => ({ ok: false, why: (err && err.message) || String(err) }))
         .then((r) => {
-          const owed = overs.get(e.id) || [], tell = () => { for (const f of owed) { try { f(); } catch (err) { log(`[resume-line] ${e.target}: what its asker is owed at the end failed: ${(err && err.code) || 'an error'}`); } } };
+          const owed = overs.get(e.id) || [], tell = (end) => { for (const f of owed) { try { f(end); } catch (err) { log(`[resume-line] ${e.target}: what its asker is owed at the end failed: ${(err && err.code) || 'an error'}`); } } };
           if (r && r.ok === false && r.rests === true && !settled) {   // no refusal yet: it rests in line, and what was held for it is free meanwhile
             settled = true; if (timer) clearTimer(timer);
             const why = String(r.why || r.code), d = ends.get(e.id); ends.delete(e.id);
             if (!(e.said = e.said || []).includes(r.code)) { e.said.push(r.code); log(`[resume-line] ${e.target}: its turn came and it cannot start now (${why.slice(0, 300)}): it waits in line and is asked again every ${Math.round(againMs / 1000)} s`); }
             L.putBack(line, e.id); tell(); setTimer(() => { L.rested(line, e.id); pump(); }, againMs); if (d) d.resolve({ ok: false, code: r.code, why, rests: true }); pump(); return;
           }
-          overs.delete(e.id); end(r, true); tell(); });
+          overs.delete(e.id); end(r, true); tell(r); });
     }
   }
 
@@ -178,4 +178,16 @@ function startThrough(road) {
   };
 }
 
-module.exports = { createResumeLine, startThrough, keptFacts, sidecarNameOf, statedGoal, statedQueue, factsReaderOver };
+/** ONE LINE TO WHOEVER WAS TOLD «QUEUED», WHERE THE RESUME ENDED WITHOUT A START (主开发 r16921 (2)). It waits for the asker's next turn (the stash): no turn of its own, nothing billed. `caller` =
+ *  the asker as the engine was handed it, by the name it has now (`again`); `e` = { key, name, code, why }. The name is another conversation's words, and `why` may quote a program's: both
+ *  pass the one belt, as a line. A line that could not be kept is said in the journal */
+const TOLD_FROM = 'VibeSpace resumes';   // src/notification-senders.js lists it
+const unstartedWords = ({ key, name = null, code = null, why = null }) => { const line = (s, max) => require('../peer-text.js').toAgentText(String(s), { kind: 'line', max });
+  return `The resume of ${name ? `«${line(name, 120)}» ` : ''}(vibespace://conversation/${line(key, 200)}) that was waiting its turn did not start${code ? ` (${line(code, 60)})` : ''}${why ? `: ${line(why, 400)}` : ''}. It is not in the line any more: ask again if it is still wanted.`; };
+const tellAskerOver = ({ deliver = () => null, log = console.log } = {}) => (caller, e) => {
+  const who = caller && typeof caller.again === 'function' ? caller.again() : caller, cid = (who && who.conversationId) || (caller && caller.conversationId) || null, d = deliver();
+  if (!cid || !d || typeof d.stashFor !== 'function') return;
+  const st = d.stashFor(cid, { source: 'agent', kind: 'notification', fromName: TOLD_FROM, text: unstartedWords(e) }); if (st && st.stored === false) log(`[resume-line] ${e.key}: that it did not start is kept for its asker in memory only (${st.why || 'not on disk'})`);
+};
+
+module.exports = { tellAskerOver, createResumeLine, startThrough, keptFacts, sidecarNameOf, statedGoal, statedQueue, factsReaderOver };
