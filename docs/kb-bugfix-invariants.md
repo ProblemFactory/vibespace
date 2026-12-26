@@ -14377,6 +14377,13 @@ GATE: scripts/test-gone-entries.mjs, a red copy beside each rule; test-window-go
 - A retry asks again for the same change, never for one more: what waits to be written is a set, however many passes find it waiting.
 - Being brought back is not beginning: an older conversation gets nothing by the tick and is offered nothing by a next one's debt.
 
+**Three remainders (2026-12-26, found by reading the whole of the release).** The window remembered who has what was ticked by the ids those conversations had then: one that was resumed elsewhere and got another id was asked about no more, and what a person took back from it later was not heard. An older page's form with a resume flag typed into it is a Resume since row B-eccc, and was no longer known as an older page's form. And what a run on another machine still owed waited for its window also where the start of the hub had learned that none comes.
+
+不变量:
+- Whoever remembers a conversation by its id follows the one hook of a changed id, before what stands under the earlier id moves away; and one that did not hear of the change gives nothing, never more.
+- A mark that a start sets by «is it a Resume» asks what the person's form was, not what the hub made of it.
+- «Its window will ask for it» holds until something says that no window comes. Whoever learns that says so to each debt that waited.
+
 **Three more of the same day.** An account's list took fewer entries than its store, and a terminal adds one with each conversation: it filled up, and the row said that the conversation may be left out, which was not so. The ticked row said «at create» under a sentence that said «only offered». And a fork of a long name lost « (forked)»: since the page writes no name a second time, the name is the hub's, which keeps 60 characters.
 
 不变量:
@@ -14384,4 +14391,4 @@ GATE: scripts/test-gone-entries.mjs, a red copy beside each rule; test-window-go
 - A sentence and the row under it speak from one answer.
 - Where a name is kept to a length, whoever makes one up fits it to that length, and what tells two names apart is never what is cut.
 
-GATE: scripts/test-start-ticks.mjs, a red copy beside each rule; test-may-use ⑧ (the row's own words); test-fork-dialog (a long name, forked three times); test-window-goes-on ⑫ (the real road of a clear, a clear before a word, one brought back); test-new-session-form ④ (no page keeps such a list); the heavy test-new-session-dialog ⓛ (the real form, the real start).
+GATE: scripts/test-start-ticks.mjs, a red copy beside each rule; test-orphan-run-stands ⑤ (a run on another machine, by the real pass); test-may-use ⑧ (the row's own words); test-fork-dialog (a long name, forked three times); test-window-goes-on ⑫ (the real road of a clear, a clear before a word, one brought back); test-new-session-form ④ (no page keeps such a list); the heavy test-new-session-dialog ⓛ (the real form, the real start).

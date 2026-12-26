@@ -13,7 +13,7 @@
  *    One taken back from any of them leaves the window for good. Those are asked before each giving, so an act nobody here heard of (while the window was closed, or no hub ran) counts too.
  *  · EVERY OPEN PAGE HEARS OF A CHANGE (`tell`) and asks again: what is shown is read from here, never carried by that message.
  *
- * create({...}) → { nameOf, settle, ended, wentOn, owesNext, unspoken, kept, goesOn, touched, shown, act, oldForm, refuses }
+ * create({...}) → { nameOf, settle, ended, wentOn, owesNext, unspoken, kept, goesOn, touched, moved, shown, act, oldForm, refuses }
  */
 const T = require('../start-ticks.js');
 const { begunWord, addressableId } = require('../claude-lock-capture.js');
@@ -94,7 +94,7 @@ function create({ activeSessions = () => new Map(), keyOf = () => '', stores = {
    *  or that one left out of it; or neither there nor offered any more: a person let it go, or gave it and took it back, in a window that had ended too. (Offered still: a person has not said) */
   async function standsHere(s, r) {
     const w = T.hereRow(s._ticksHere, r), now1 = addressableId(s); if (!w) return false;
-    const had = w.had.filter((x) => x !== now1).map((c) => ({ cid: c, key: `${s.backend || 'claude'}:${c}` })), l = had.length ? await stand(r, had) : []; if (!l) return null;
+    const had = w.had.filter((x) => x !== now1).map((c) => ({ cid: c, key: `${s.backend || 'claude'}:${c}` })), l = had.length ? await stand(r, had) : []; if (T.hereRow(s._ticksHere, r) !== w) return standsHere(s, r); if (!l) return null;   // (one of them has another id since, or more have it: asked anew)
     let all = true;
     for (const [i, { given: is, left: out }] of l.entries()) {
       const list = is === false ? offered(had[i].key) : [];
@@ -234,7 +234,7 @@ function create({ activeSessions = () => new Map(), keyOf = () => '', stores = {
     return keysOf(cid).some((key) => (offered(key) || []).some((x) => T.same(x, r)));
   }
   /** THE STORE'S LIST CHANGED FOR ONE CONVERSATION (`hears`). By a person: a start owes it that no more, and nothing offers it; `taken`: a window that gave or offered it by the tick, or whose own conversation it is, gives it to none
-   *  begun there from now on. By nobody's word (a key's ended grants cleared away, an entry the hub moves): that one is asked about it no more */
+   *  begun there from now on. By nobody's word (a key's ended grants cleared away): that one is asked about it no more */
   function touched(kind, tid, cid, { person = true, taken = false } = {}) {
     const r = { kind, id: String(tid) }, quiet = (p) => p.catch(() => { }); if (person && !taken) { quiet(byHand(r, cid)); return; }
     for (const [id, s] of activeSessions().entries()) {
@@ -244,6 +244,10 @@ function create({ activeSessions = () => new Map(), keyOf = () => '', stores = {
       if (shows && (w || holds(s, r))) quiet(strike(id, s, r));
     }
     if (person) unoffered(r, cid);
+  }
+  /** ONE OF THEM GOES ON UNDER ANOTHER ID (src/server/task-groups-wiring.js followIdChange, before what it was given follows there): a window that counts it goes by the new one from here on, and what a person takes from it is heard */
+  function moved(from, to) {
+    for (const [id, s] of activeSessions().entries()) { const here = s ? T.hereMoved(s._ticksHere, from, to) : null; if (!s || here === s._ticksHere) continue; s._ticksHere = here; keep(id, s); }
   }
 
   /** what a person is shown: of a live window (`s`), of a conversation by its key, or both */
@@ -279,7 +283,7 @@ function create({ activeSessions = () => new Map(), keyOf = () => '', stores = {
     }
     return null;
   }
-  return { nameOf, settle, ended, wentOn, owesNext, unspoken, kept, goesOn, touched, takesBack, shown, act, oldForm, refuses };
+  return { nameOf, settle, ended, wentOn, owesNext, unspoken, kept, goesOn, touched, takesBack, moved, shown, act, oldForm, refuses };
 }
 
 /** WHAT THE GRANTS STORE SAYS OF EACH CHANGE (its `onChange`), as `touched(kind, id, conversation, { person, taken })`: `person` by the name it was written under, `taken`: its entry went, or it was left out. Of a conversation named by
@@ -293,7 +297,7 @@ function hears(store, { keyOfGrant, touched, takesBack = null, onNo = null, log 
     if (!['channel-reach', 'automation-key-use'].includes(door)) return;
     const a = names(was), b = names(row), gone = a.filter((x) => !b.includes(x)), came = b.filter((x) => !a.includes(x)), who = (x) => x.slice(x.indexOf(' ') + 1), res = String(resource), person = /^user\b/.test(String(by)) && why !== 'not-landed';
     const taken = new Set([...gone.filter((x) => x.startsWith('to ')), ...came.filter((x) => x.startsWith('except '))].map(who)), moved = [...new Set([...gone, ...came].map(who))];
-    if (!moved.length) return;
+    if (!moved.length || by === 'id-change') return;   // (what an id has goes on under its next one: nobody's giving, and no taking back. The window follows by `moved`; one that did not hear of it asks the earlier id, and gives nothing)
     // (one that cannot be looked at now does not keep the others from being heard; it is asked again before a next giving)
     const moves = (kind, tid) => { for (const cid of moved) try { touched(kind, tid, cid, { person, taken: taken.has(cid) }); } catch (e) { const cause = errWord(e); log.warn(`[ticks] a change in who may use one ${kind} could not be followed for one conversation (${cause})`); } };
     if (door === 'channel-reach') { const m = /^account:([^#]+)$/.exec(res); if (m) moves('channel', m[1]); return; }

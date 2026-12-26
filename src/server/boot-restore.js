@@ -1007,12 +1007,14 @@ function owedByDead(sockFile, dm, o) {
     const OPS = require('./conversation-ops.js'), s = { mode: dm.mode || 'terminal', backend: dm.backend || 'claude', host: dm.host || null, createdAt: dm.createdAt || null, claudeSessionId: dm.claudeSessionId || null, backendSessionId: dm.backendSessionId || dm.claudeSessionId || null,
       forkedFrom: dm.forkedFrom || null, _forkRequested: restoredForkPending(dm), _forkSourceId: restoredForkSource(dm), _begunId: typeof dm.begunId === 'string' ? dm.begunId : null, _effort: dm.effort || null, _savedAtStart: dm.savedAtStart && typeof dm.savedAtStart === 'object' ? dm.savedAtStart : null, _picks: dm.picks };
     const st = standingBack(s, dm);   // (row B-0848: a terminal that was nobody owes the one it held until that one was proven left; one nobody had spoken to yet owes nothing: noteOwed)
-    const id = widOf(dm) || 'sess-' + sockFile.replace(/^cw-/, ''); Object.assign(s, startBack(s, dm), st); if (ticked) OPS.noteTicks(id, s, o.stands);
+    const id = widOf(dm) || 'sess-' + sockFile.replace(/^cw-/, ''); Object.assign(s, startBack(s, dm), st); if (ticked) OPS.noteTicks(id, s, o.stands); if (ticked && o.stands && o.stands.orphan) ticksSaid.add(o.stands.orphan);
     const note = picks ? OPS.noteOwed(activeSessions, id, s, o) : null; if (!note) return;
     if (note.orphan) tookOver.set(note.orphan, note);
     OPS.settlePicks();
   } catch (e) { console.warn(`[picks] ${sockFile}: what its dead run still owed was not taken over — ${(e && e.code) || 'an error'}`); }
 }
+/** …AND OF A RUN ON ANOTHER MACHINE WHOSE WINDOW DOES NOT COME BACK AFTER ALL (row B-604a): what was ticked for it stood in its record (`f`) for that window to ask for. Where the pass below learns that none comes, it is offered with the conversation, as at every end, and the record lets go of it: once in this hub's life (`ticksSaid`), for that waits for the disk, and a person may have let it go by then */
+const ticksSaid = new Set(), ticksStay = (f, meta) => { if (meta && meta.ticked && !ticksSaid.has(f)) owedByDead(f.replace(/\.json\.orphan$/, ''), { ...meta, picks: null }, { stands: { orphan: f } }); };
 /** the runs the pass below (readoptOrphanKeeperSessions) may bring a window back to: chats that a keeper on another machine holds, of the one program it has a line for … */
 const keeperChat = (m) => !!m && !!m.host && !!m.keeperSid && m.mode === 'chat' && (m.backend || 'claude') === 'claude';
 /** … on a machine it can dial itself: its row, or null where the list, read, holds none of that id (a machine removed: hosts.get says so by its code). A list held unread throws, as ever */
@@ -1623,6 +1625,7 @@ async function keepOrphanMarks() {
     const mark = wm && typeof wm === 'object' && wm.remote && wm.remote.state === 'may-run' ? wm.remote : null;
     if (!mark) continue;
     if (!(await keepMayRun(f.replace(/\.json\.orphan$/, ''), meta, mark))) continue;   // not landed: the orphan stays as it was
+    ticksStay(f, meta);
     // 主开发 r8124 (1): ONCE THE MARK HAS LANDED THE ORPHAN IS CONSUMED (off the loop): the kept record carries its meta — host, keeper
     // sid, the conversation's id — which is what a later Resume reads; nothing else reads a marked orphan (the re-adopt passes it).
     // Kept, it was read again at every later start: the mark came back over a Resume the sweep had admitted and dropped
@@ -3007,11 +3010,12 @@ async function readoptOrphanKeeperSessions() {
     let rawMeta = null; try { rawMeta = fs.readFileSync(path.join(META_DIR, f), 'utf-8'); } catch { continue; }   // gone since the listing (or unreadable this pass)
     try { meta = JSON.parse(rawMeta); } catch { closeRoad(orphanIdOf(f, null)); continue; }   // r11273 G3 (b): bytes that do not parse — no road brings it back this process
     { const id = orphanIdOf(f, meta); if (roads.orphans.has(id) && !roads.convs.has(id)) openRoad(roads.orphans, id, meta); }   // row B-0b2c: a record that could not be read at the listing names its conversation now
+    if (!mayComeBack(meta)) ticksStay(f, meta);
     if (!keeperChat(meta)) { closeRoad(orphanIdOf(f, meta)); continue; }   // r10918: no road brings it back
     const h = machineOf(meta);   // (a machine removed is this record's matter alone: the real list THROWS for it, which ended the pass, and every record behind this one stayed where it was)
     if (!h || h.transport === 'dial') { closeRoad(orphanIdOf(f, meta)); continue; } // dial pipe re-adopt is a separate path — r11153 F1: a machine no longer among the hosts, or on a dial link (no road of this hub reads its keeper record): no road brings it back
     // A live session already tracking this conversation wins — never double up
-    const its = ownsItsId(meta), lives = () => { const on = [...activeSessions.values()].filter((s) => windowOn(meta, s)); if (on.some((s) => tookPlace(meta, s))) closeRoad(orphanIdOf(f, meta)); return on.length > 0; };
+    const its = ownsItsId(meta), lives = () => { const on = [...activeSessions.values()].filter((s) => windowOn(meta, s)); if (on.some((s) => tookPlace(meta, s))) { closeRoad(orphanIdOf(f, meta)); ticksStay(f, meta); } return on.length > 0; };
     // a person's Resume of it on its way: its window enters the live set only at its end (one that names no machine holds that word, beside the one of the machine it was found on: src/ws-create.js)
     const onItsWay = () => its && [meta.host, ''].some((h) => require('../ws-create.js').resumeInFlight('claude', meta.claudeSessionId, h));
     if (lives()) continue;   // r10918: it is live already
@@ -3019,8 +3023,9 @@ async function readoptOrphanKeeperSessions() {
     const probe = ['sh', '-c', require('../writer-sweep').runStandsScript(), 'sh', meta.keeperSid];
     const said = await sshOut(h, RC.ARGV_SCRIPT, probe), out = said.out, kept = (/^AGENT=(own|apart)$/m.exec(out || '') || [])[1];   // (whole lines: a login shell may say something of its own before them)
     if (kept || !/^PID=\d+$/m.test(out || '')) {   // r10918: only the machine's own «gone» (3, 4) closes its road; one that is down, or could not read a place, says nothing: left for a later boot
-      if (said.code === 3 || said.code === 4) { closeRoad(orphanIdOf(f, meta)); continue; }
+      if (said.code === 3 || said.code === 4) { closeRoad(orphanIdOf(f, meta)); ticksStay(f, meta); continue; }
       if (lives()) continue;   // …or a person has resumed it while that machine was asked (one whose Resume is on its way: as its window enters the live set, `windowStands`)
+      if (kept) ticksStay(f, meta);
       if (kept || said.code === 5 || said.code === 0) console.log(`[readopt] ${meta.keeperSid} (${(meta.claudeSessionId || '').slice(0, 8)}) ${kept ? `still runs on ${meta.host}, kept by ${kept === 'own' ? 'the agent there: no window comes back by itself, a Resume goes into that run' : 'the agent of another hub there: no window comes back'}` : `may still run on ${meta.host}: ${said.code === 5 ? 'a place where that machine keeps its runs could not be read, or is not there' : 'what it answered could not be read'}`}. It counts as running`);
       continue;
     }

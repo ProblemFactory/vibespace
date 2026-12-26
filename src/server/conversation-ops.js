@@ -1660,6 +1660,8 @@ function noteTicks(id, session, stands = null) { try { shared.ticks?.ended(id, s
 /** …and where a window goes on with another conversation (a paired machine's terminal that opened a new program: src/server/boot-restore.js letGoThread): what the one it leaves was not given yet is offered with that one, and the
  *  next one is owed what was ticked, anew. `ticksKept`: what its record holds of the debt */
 function ticksLeft(id, session, cid) { try { const t = shared.ticks; if (!t) return; t.wentOn(id, session, cid); t.owesNext(session); } catch (e) { const cause = errWord(e); console.warn(`[ticks] ${id}: what was ticked for the conversation it left was not offered with it: ${cause}`); } }
+/** …a conversation goes on under another id (src/server/task-groups-wiring.js followIdChange): each window that counts it among those that have what was ticked there counts the new one */
+const ticksMoved = (from, to) => { shared.ticks?.moved(from, to); };
 /** A PAGE FROM BEFORE THIS RELEASE writes what was ticked by itself (src/server/start-ticks.js refuses): its create is marked, and the two doors that give a grant ask */
 const oldForm = (session) => { shared.ticks?.oldForm(session); };
 const oldPageGives = async (kind, id, cids) => (shared.ticks ? shared.ticks.refuses(kind, id, cids) : null);
@@ -1743,6 +1745,6 @@ function keyOpened(id, conversationId) {
 }
 
 module.exports = {
-  OPEN_REASON, OPEN_TIMEOUT_MS, typedRun, noteRun, noteOwed, noteTicks, ticksLeft, ticksKept, oldForm, oldPageGives, stillOwed, ticksAsked, giveBack, runOf, runPays, startLeft, lastChatOf, keptChatOf, endedPlaceOf, takesOf, startAsOf, keyOpened,
+  OPEN_REASON, OPEN_TIMEOUT_MS, typedRun, noteRun, noteOwed, noteTicks, ticksLeft, ticksMoved, ticksKept, oldForm, oldPageGives, stillOwed, ticksAsked, giveBack, runOf, runPays, startLeft, lastChatOf, keptChatOf, endedPlaceOf, takesOf, startAsOf, keyOpened,
   OPEN_ID_WAIT_MS, provide, callOp, renameSession, automationVerbs, forDeps, opsOver, specTables, openDefaults, limitChoices, catalogLevels, ...sharedOps,
 };

@@ -85,6 +85,8 @@ function hereHad(here, r, cid, is = true) {
   if (!hereRow(here, r) || !isId(cid)) return here || null;
   return r.kind === 'tools' && is !== 'offered' ? hereWithout(here, r) : { rows: here.rows.map((x) => (same(x, r) ? { ...x, had: [...x.had.filter((c) => c !== cid), ...(is ? [cid] : [])].slice(-HAD_MAX) } : x)) };
 }
+/** …one of them goes on under another id: the window counts that conversation by the new one → the same object where it counts none of them */
+const hereMoved = (here, from, to) => (!isId(to) || !((here && here.rows) || []).some((x) => x.had.includes(from)) ? here : { rows: here.rows.map((x) => (x.had.includes(from) ? { ...x, had: [...new Set(x.had.map((c) => (c === from ? to : c)))] } : x)) });
 /** …as its run leaves it (`s` = that run, or what its record holds; `cid`: the conversation it stands for): what is owed to that one still is offered with it from then on */
 function endsHere(s, cid) {
   const here = hereBack(s && s._ticksHere); return here && owes(s) && s._nextWaits !== true && s._ticked.waits !== true ? s._ticked.rows.reduce((h, r) => hereHad(h, r, cid, 'offered'), here) : here;
@@ -152,4 +154,4 @@ function shownOf(ticked, offered, { held = () => false, toolsOn = false } = {}) 
 const WORDS = Object.freeze({ channel: 'channel account(s)', key: 'automation key(s)', tools: 'choice of tools' });
 const countsOf = (rows) => KINDS.map((k) => [k, rows.filter((r) => r.kind === k).length]).filter(([, n]) => n).map(([k, n]) => `${n} ${WORDS[k]}`).join(', ');
 
-module.exports = { KINDS, TICKS_MAX, OFFERED_MAX, HAD_MAX, STEPS_MS, HELD_MS, WHYS, same, toolsRow, askedOf, tickedBack, owes, without, withRow, hereOf, hereBack, hereRow, hereWithout, hereHad, endsHere, nextOf, carriedOf, goesOn, beforeTick, SHOWN_IN_TERMINAL, verdictOf, afterTry, offerOf, offeredBack, offeredAfter, shownOf, countsOf };
+module.exports = { KINDS, TICKS_MAX, OFFERED_MAX, HAD_MAX, STEPS_MS, HELD_MS, WHYS, same, toolsRow, askedOf, tickedBack, owes, without, withRow, hereOf, hereBack, hereRow, hereWithout, hereHad, hereMoved, endsHere, nextOf, carriedOf, goesOn, beforeTick, SHOWN_IN_TERMINAL, verdictOf, afterTry, offerOf, offeredBack, offeredAfter, shownOf, countsOf };

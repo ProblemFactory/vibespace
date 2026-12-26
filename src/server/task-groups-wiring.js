@@ -135,7 +135,7 @@ function createStore({ app, wss, WS_OPEN, activeSessions, grants, persistenceRou
   // in the same key form (G7). The two getters are read at the change (server.js builds those stores later than this one).
   const live = (get) => { try { return get(); } catch { return null; } };
   require('../copied-from.js').onIdChange((ev) => followIdChange(ev, { activeSessions, grants: grants || require('./grants-store.js').store(), tasks,
-    sessionStatus: live(sessionStatus), userTodos: live(userTodos), opened: (from, to) => require('./conversation-ops.js').callOp('openedMoved', from, to), signIns: () => require('./conversation-ops.js').callOp('signInWaiters'), changes: require('./id-changes-store.js').installed(), jobs: (late) => require('./conversation-ops.js').callOp('jobsFollow', late), waiting: (change) => require('./conversation-ops.js').callOp('waitingFollow', change), messageGroups: (from, to) => require('./conversation-ops.js').callOp('groupsFollow', from, to),
+    sessionStatus: live(sessionStatus), userTodos: live(userTodos), opened: (from, to) => require('./conversation-ops.js').callOp('openedMoved', from, to), signIns: () => require('./conversation-ops.js').callOp('signInWaiters'), ticks: (from, to) => require('./conversation-ops.js').ticksMoved(from, to), changes: require('./id-changes-store.js').installed(), jobs: (late) => require('./conversation-ops.js').callOp('jobsFollow', late), waiting: (change) => require('./conversation-ops.js').callOp('waitingFollow', change), messageGroups: (from, to) => require('./conversation-ops.js').callOp('groupsFollow', from, to),
     saved: (s, from, to, how) => require('./conversation-ops.js').savedGoesOn(s, from, to, how), pays: (s) => require('./conversation-ops.js').savedPays(s),   // row B-ea64; `pays` stands in the list of changes (row B-f2a0)
     keyOf: typeof sessionStatusKey === 'function' ? (s, id) => sessionStatusKey({ backend: s && s.backend, backendSessionId: id }, '') : null }));
   askLate(require('./id-changes-store.js').installed());
@@ -164,7 +164,7 @@ function tellBrowserEnded(detached, { activeSessions = new Map(), sessionStatus 
  *  (1b) the background jobs' records and waiting notices (src/jobs.js followNames), which ask that list what its conversations are called now: before the grants, whose
  *  move judges the jobs that wait for an approval again, by the conversation that owns them; (1c) the message groups (row B-3a0a: src/server/groups-engine.js conversationMoved); then, asked of the same list, the messages that wait for a conversation, the
  *  deliveries tried again and the wakes it is owed (src/server/waiting-follow.js);
- *  (2) the grants' move — its landing tells the grants' listeners, which judge the conversation through groups that already name its new
+ *  (1d) what a person ticked for a window (row B-604a: src/server/start-ticks.js moved): in the live windows alone; (2) the grants' move — its landing tells the grants' listeners, which judge the conversation through groups that already name its new
  *  key; (3) the Task Groups' listeners told (the board's broadcast and the re-judges); (4) the status record; (5) the To-do items; (6) the opened rows of the automation keys; (7) what a person saved with it (row B-ea64; the one step a copy beside a living original has too: how the original was saved to run); (8) who waits for a sign-in (row B-f271: src/server/connections-store.js, one more keeper of the list of changes). Then
  *  ONE journal line at EVERY change the hook hears (r11407, so that the next ruling rests on a count): the old id, the new id, copy or
  *  fork, what moved as counts, and each store that did not move by its code — never a name or a path.
@@ -177,7 +177,7 @@ const jobWords = (j) => (j && (j.jobs || j.notices) ? `, ${j.jobs || 0} backgrou
 const waitWords = (w) => (w && (w.messages || w.wakes) ? `, ${w.messages || 0} waiting messages, ${w.wakes || 0} deliveries and wakes owed` : '');   // row B-8893: said when there is one
 const msgGroups = (n) => `${n} message group${n === 1 ? '' : 's'}`, groupWords = (n) => (n > 0 ? `, ${msgGroups(n)}` : '');   // row B-3a0a: said when there is one
 const leftWords = (n) => (n > 0 ? `, ${n} mark${n === 1 ? '' : 's'} of who was taken out of a group` : '');   // row B-34bd: said when there is one
-function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks = null, sessionStatus = null, userTodos = null, opened = null, jobs = null, waiting = null, messageGroups = null, signIns = null, saved = null, pays = null, keyOf = null, changes = null, log = (l) => console.warn(l) } = {}) {
+function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks = null, sessionStatus = null, userTodos = null, opened = null, jobs = null, waiting = null, messageGroups = null, signIns = null, ticks = null, saved = null, pays = null, keyOf = null, changes = null, log = (l) => console.warn(l) } = {}) {
   const e = ev || {};
   const mask = (x) => { try { return require('../secret-shapes.js').redactSecrets(String(x)).text; } catch { return '(an id)'; } };
   const codeOf = (err) => String((err && err.code) || 'error').slice(0, 40);
@@ -222,6 +222,7 @@ function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks =
       } catch (err) { notMoved.push(`message groups (${codeOf(err)})`); }
     }
     const w = waits(true); if (!w) notMoved.push('waiting messages and owed wakes (what conversations are called now is not known yet: they are kept, and follow then)'); else { if (w.messages) n.messages = w.messages; if (w.wakes) n.wakes = w.wakes; }
+    if (ticks) { try { ticks(e.oldId, e.newId); } catch (err) { notMoved.push(`what was ticked for a window (${codeOf(err)})`); } }   // row B-604a: which conversations have by it what they have; BEFORE the grants, whose listeners would find the earlier id there without them
     try {
       const r = require('./grants-store.js').followConversation(e, { store: grants || require('./grants-store.js').store(), log, verdict: v, forkWaits, change: c && { list: changes, of: c } });
       n.grantRows = r && Array.isArray(r.moved) ? r.moved.length : 0; if (!r || !r.ok) notMoved.push(`grants (${(r && r.code) || 'error'})`);
