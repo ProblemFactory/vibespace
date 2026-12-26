@@ -977,11 +977,11 @@ await guard('§8d', async () => {
   };
   /** ONE SCENE: the real wrapper (or a copy) over the replay of `scene`, driven by `acts` — each a step the leg takes and the fact it
    *  waits for (bounded at 30 s; the first that does not come is NAMED, `missed`, and every leg below reads it). */
-  const run = async (wrapperPath, label, { scene = 'recorded', mode = '', acts }) => {
+  const run = async (wrapperPath, label, { scene = 'recorded', mode = '', acts, fixture = FIX }) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-stop-hold-' + label + '-')); dirs.push(dir);
     const cap = path.join(dir, 'cli-stdin.jsonl');
     const w = spawn(process.execPath, [wrapperPath, path.join(dir, 's.buf'), path.join(dir, 's.json'), process.execPath, REPLAY],
-      { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, REPLAY_FIXTURE: FIX, REPLAY_SCENE: scene, REPLAY_STDIN: cap, REPLAY_MODE: mode, VIBESPACE_SKIP_AGENT_HOOKS: '1' } });
+      { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, REPLAY_FIXTURE: fixture, REPLAY_SCENE: scene, REPLAY_STDIN: cap, REPLAY_MODE: mode, VIBESPACE_SKIP_AGENT_HOOKS: '1' } });
     const recs = []; let lb = '';
     w.stdout.setEncoding('utf8');
     w.stdout.on('data', (d) => {
@@ -1079,6 +1079,11 @@ await guard('§8d', async () => {
     run(LANE, 'after', { scene: 'after', acts: [A, R, STOP(), NEXT(3), TURN(4, 'task')] }),
     run(LANE, 'two', { scene: 'two', acts: [A, R, STOP(), TURN(3), TURN(4, 'task2'), NEXT(5)] }),
   ]);
+  // row B-939e: the same recording with its task's word MARKED `waiting_on_agents` (2.1.335 declares it, no run has shown it: made from the recorded one)
+  const MARKED = path.join(path.dirname(CUT), 'marked.json'), WAITS = ' && !(wait && wait.waits)';
+  fs.writeFileSync(MARKED, S({ ...FX, groups: { ...FX.groups, 'task-end': grp('@task-end').map((r) => (r.subtype === 'task_notification' ? { ...r, waiting_on_agents: true } : r)) } }));
+  const HW = { fixture: MARKED, acts: [A, R, STOP(), TURN(3)] };
+  const [WT, WTX] = await Promise.all([run(LANE, 'waits', HW), run(copyOf('waits-unread', anchored(src, WAITS, '', 'the mark unread at the hold')), 'waits-red', HW)]);
   // what the replay got (the CLI's stdin, in order): the interrupts by their kind, and where the leg's word came
   const ints = (r) => r.got.filter((f) => f.type === 'control_request' && f.request && f.request.subtype === 'interrupt').map((f) => String(f.request_id || ''));
   const kinds = (r) => ints(r).map((x) => (/^vs-stop-follow-/.test(x) ? 'follow' : /^vs-stop-hold-/.test(x) ? 'hold' : 'person'));
@@ -1097,7 +1102,7 @@ await guard('§8d', async () => {
   // the rows a page draws from the results: the hold's word rides each (one per turn), the row's own words unchanged
   const rowsOf = (r, b) => { const mm = createMessageManager('claude', 'hold-rows'); for (const x of r.recs.slice(0, b)) if (x.type === 'result') mm.processLive(x); return mm.messages.filter((m) => m.role === 'system'); };
   const rows = (r, b) => rowsOf(r, b).filter((m) => m.content?.[0]?.stopHeld).map((m) => ({ text: m.content[0].text, ...m.content[0].stopHeld }));
-  const scenes = [C, Q, LT, RX, FB, NR, NRX, LF, LFX, GL, GLX, OR, ORX, PR, PRX, AF, TW, ...(RC ? [RC] : [])];
+  const scenes = [C, Q, LT, RX, FB, NR, NRX, LF, LFX, GL, GLX, OR, ORX, PR, PRX, AF, TW, WT, WTX, ...(RC ? [RC] : [])];
   ok(gateOf(scenes.every((r) => !r.missed)) && !!TASK && !!TASK2, `§8d every scene stood on its facts (${scenes.map((r) => `${r.label}: ${r.missed || 'formed'}`).join(' · ')}) and the recording names its background task («${TASK}»; the second scene's «${TASK2}»)`, scenes.filter((r) => r.missed).map((r) => r.label + ': ' + r.missed));
   // ── the recording through this wrapper ──
   ok(S(kinds(C)) === S(['person', 'follow', 'hold']) && holdAt(C) >= 0 && holdAt(C) < goAt(C),
@@ -1155,6 +1160,10 @@ await guard('§8d', async () => {
     '§8d (r5988 (d)) a task that ends AFTER the person\'s next message: its turn runs as at the release (the hold ended with that message)', { kinds: kinds(AF), said: saidIn(AF, AF.beforeNext.n) });
   ok(S(kinds(TW)) === S(['person', 'follow', 'hold', 'hold']) && S(holds(TW, TW.beforeNext.n)) === S([{ by: 'held' }, { by: 'task', tasks: [{ description: TASK, status: 'completed' }] }, { by: 'task', tasks: [{ description: TASK2, status: 'completed' }] }]) && saidIn(TW, TW.atStop, TW.beforeNext.n).length === 0,
     '§8d (r5988 (d)) TWO task ends inside one hold: each turn interrupted and said ONCE, each by its own task\'s words — no third interrupt, no loop, nothing answered', { kinds: kinds(TW), holds: holds(TW, TW.beforeNext.n) });
+  // ── row B-939e: a helper that waits for its own helpers has not ended, and is not what woke the turn ──
+  const woke = [WT, WTX].map((r) => holds(r, r.beforeNext.n).at(-1) || {});
+  ok(S(kinds(WT)) === S(['person', 'follow', 'hold']) && !!woke[0].by && woke[0].by !== 'task' && !('tasks' in woke[0]), '§8d (row B-939e) a helper that only waits for its own is named by no hold: the turn after its marked word is interrupted as any, and not said to be started by its end', woke[0]);
+  ok(woke[1].by === 'task' && S((woke[1].tasks || []).map((t) => t.description)) === S([TASK]), '§8d RED CONTROL (row B-939e) the mark unread there: the turn is said to be started by the end of a helper that has not ended', woke[1]);
   // ── RED: the release ──
   if (RC) ok(ints(RC).length === 2 && gateOf(saidIn(RC, RC.atStop, RC.beforeNext.n).includes('done after the tool MARK-R')) && holds(RC, RC.beforeNext.n).length === 0 && chipOf(RC.buf) === 'kept',
     '§8d RED CONTROL the release\'s wrapper (2.369.423) over the same recording: the notification\'s turn runs and ANSWERS R after the person\'s Stop, nothing says so, and R stays «Unread when stopped» after the next message read it', { ints: ints(RC), said: saidIn(RC, RC.atStop, RC.beforeNext.n) });

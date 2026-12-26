@@ -134,6 +134,8 @@ function helperWaitOf(rec) {
   const task = tag('task-id');
   return task ? say(task, tag('tool-use-id'), false, tag('status').toLowerCase() || 'completed') : null;
 }
+/** …asked of one record: does it say «the helper waits», and is therefore no end? */
+const helperWaits = (rec) => !!(helperWaitOf(rec) || {}).waits;
 
 function versionCmp(a, b) {
   const x = String(a).split(/[^\d]+/).filter(Boolean).map(Number), y = String(b).split(/[^\d]+/).filter(Boolean).map(Number);
@@ -152,6 +154,13 @@ function factsFresh() { return { v: FACTS_VERSION, fromStart: true, cli: null, b
 const bgOf = (tasks) => tasks.filter((t) => t && typeof t === 'object').slice(0, BG_MAX)
   .map((t) => ({ id: t.task_id != null ? String(t.task_id).slice(0, 64) : null, type: typeof t.task_type === 'string' ? t.task_type.slice(0, 32) : null, description: typeof t.description === 'string' ? t.description.slice(0, 200) : '' }));
 const sameBg = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x.id === b[i].id && x.type === b[i].type && x.description === b[i].description);
+/** One kind of record more on a kept task → true when it is new; past SEEN_MAX the task marks ITSELF. */
+function noteKind(t, kind) {
+  if (!Array.isArray(t.seen)) t.seen = [];
+  if (t.seen.includes(kind) || t.seenFull) return false;
+  if (t.seen.length < SEEN_MAX) t.seen.push(kind); else t.seenFull = true;
+  return true;
+}
 /**
  * One record → the observations, in memory. NO JUDGMENT here (it runs in a wrapper that never updates). Returns true when an
  * observation CHANGED (the moments worth a sidecar write): the stated version (its FIRST arrival included — an init that
@@ -168,30 +177,26 @@ function factsStep(st, rec, now) {
   }
   if (rec.type === 'system' && rec.subtype === 'background_tasks_changed' && Array.isArray(rec.tasks) && !rec.parent_tool_use_id) {
     const next = bgOf(rec.tasks), raw = rec.tasks.length;
-    if (!sameBg(st.bg, next) || st.bgRaw !== raw) { st.bg = next; st.bgRaw = raw; changed = true; }
+    // the wrapper's own empty list, at a jump's kill: every task kept here ended with its program. (A program that never listed any is not
+    // said to have listed none: the one that follows it may list none either)
+    if (rec.webui_jump) for (const t of Array.isArray(st.bgStarted) ? st.bgStarted : []) { if (noteKind(t, 'task_updated:killed')) changed = true; if (t.waits === true || t.waits === 'running') t.waits = 'killed'; }
+    if ((!rec.webui_jump || Array.isArray(st.bg)) && (!sameBg(st.bg, next) || st.bgRaw !== raw)) { st.bg = next; st.bgRaw = raw; changed = true; }
   }
   if (((rec.wakeup_source != null && rec.wakeup_source !== '') || (rec.scheduled_for != null && rec.scheduled_for !== '')) && !st.wake) { st.wake = true; changed = true; }
+  const w = helperWaitOf(rec);
   if (rec.type === 'system' && typeof rec.subtype === 'string' && rec.subtype.startsWith('task_') && rec.task_id != null) {
     if (!Array.isArray(st.bgStarted)) st.bgStarted = [];
     const id = String(rec.task_id).slice(0, 64);
     let t = st.bgStarted.find((x) => x && x.id === id) || null;
-    if (!t && (bgKeyOn(rec) || bgKeyOn(rec.patch))) {                         // the record SAYS backgrounded: a start, as seen
+    if (!t && (bgKeyOn(rec) || bgKeyOn(rec.patch) || (w && w.waits))) {       // the record SAYS backgrounded, or that it waits: a start, as seen
       if (st.bgStarted.length >= TASKS_MAX) { st.bgStarted.shift(); st.bgDropped = (Number.isInteger(st.bgDropped) ? st.bgDropped : 0) + 1; }   // the OLDEST leaves, counted
       t = { id, kind: typeof rec.task_type === 'string' ? rec.task_type.slice(0, 32) : null, seen: [] }; st.bgStarted.push(t); changed = true;
     }
-    if (t && rec.subtype !== 'task_started') {                                // a later record of a kept task: its kind, as stated
-      const kind = taskKindOf(rec);
-      if (!Array.isArray(t.seen)) t.seen = [];
-      if (!t.seen.includes(kind)) {
-        if (t.seen.length < SEEN_MAX) { t.seen.push(kind); changed = true; }
-        else if (!t.seenFull) { t.seenFull = true; changed = true; }          // this task's kinds overflow: it marks ITSELF
-      }
-    }
+    if (t && rec.subtype !== 'task_started' && noteKind(t, taskKindOf(rec))) changed = true;   // a later record of a kept task: its kind, as stated
   }
-  const w = helperWaitOf(rec);                                                // row B-939e: a kept task's wait, as the program declares it
-  if (w && Array.isArray(st.bgStarted)) {
-    const t = st.bgStarted.find((x) => x && x.id === w.task);
-    if (t && w.waits !== (t.waits === true)) { if (w.waits) t.waits = true; else delete t.waits; changed = true; }
+  if (w && Array.isArray(st.bgStarted)) {                                     // row B-939e: `waits` = true while a kept task waits; once it did, the last word on it
+    const t = st.bgStarted.find((x) => x && x.id === w.task), says = w.waits || w.status.slice(0, 24);
+    if (t && (w.waits || t.waits) && t.waits !== says) { t.waits = says; changed = true; }
   }
   if (rec.type === 'assistant' && rec.message && Array.isArray(rec.message.content)) {
     if (!Array.isArray(st.tools)) st.tools = [];
@@ -213,7 +218,7 @@ function factsFromSidecar(f) {
   if (!f || typeof f !== 'object' || f.v !== FACTS_VERSION) return null;
   if (!Array.isArray(f.bgStarted) || !Array.isArray(f.bgAsk)) return null;   // a v2 build before the task records: an older shape
   const okStart = (t) => !!t && typeof t === 'object' && t.id != null && Array.isArray(t.seen) && t.seen.length <= SEEN_MAX && t.seen.every((k) => typeof k === 'string');
-  const started = f.bgStarted.slice(-TASKS_MAX).filter(okStart).map((t) => ({ id: String(t.id).slice(0, 64), kind: typeof t.kind === 'string' ? t.kind.slice(0, 32) : null, seen: t.seen.map((k) => k.slice(0, 48)), ...(t.seenFull === true ? { seenFull: true } : {}), ...(t.waits === true ? { waits: true } : {}) }));
+  const started = f.bgStarted.slice(-TASKS_MAX).filter(okStart).map((t) => ({ id: String(t.id).slice(0, 64), kind: typeof t.kind === 'string' ? t.kind.slice(0, 32) : null, seen: t.seen.map((k) => k.slice(0, 48)), ...(t.seenFull === true ? { seenFull: true } : {}), ...(t.waits === true || (t.waits && typeof t.waits === 'string') ? { waits: t.waits === true || t.waits.slice(0, 24) } : {}) }));
   const asks = f.bgAsk.slice(0, TOOLS_MAX).filter((n) => typeof n === 'string').map((n) => n.slice(0, 64));
   return { v: FACTS_VERSION, fromStart: f.fromStart === true, cli: typeof f.cli === 'string' ? f.cli.slice(0, 32) : null,
     bg: Array.isArray(f.bg) ? bgOf(f.bg.map((t) => ({ task_id: t && t.id, task_type: t && t.type, description: t && t.description }))) : null,
@@ -506,4 +511,4 @@ function cellOf(row, fact) {
 module.exports = { WHY, ROW_FACTS, VERDICT_FIELDS, REASONS, verdictInput, endVerdict, refusalOf, PROPOSE_DOOR, PROPOSE_NO_VERB, shapeRow, cellOf,
   FACTS_VERSION, LEVEL_MEASURED_FROM, LEVEL_MEASURED_TO, LEVEL_DUMP_TO, LEVEL_RUN_TO, LEVEL_SPAN, TIMER_TOOLS, NON_TIMER_TOOLS, TIMERISH, BG_MAX, TOOLS_MAX, TASKS_MAX, SEEN_MAX,
   BG_MEASURED, BG_MEASURED_KINDS, BG_MEASURED_ASK_TOOLS, TASK_ENDS, bgDoubt, levelMeasured, factsFresh, factsStep, factsFromSidecar,
-  adoptionProof, factsAtAdoption, factsAdopted, trackedFacts, helperWaitOf };
+  adoptionProof, factsAtAdoption, factsAdopted, trackedFacts, helperWaitOf, helperWaits };

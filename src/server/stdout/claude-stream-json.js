@@ -201,7 +201,7 @@ const bypassAutoAllow = require('../../server/bypass-auto-allow'); // (spelled f
 const { ClaudeCodeAdapter } = require('../../adapters/claude-code.js');
 const { isTurnState, turnStateEffect, noteTurnFlight, noteRequestSent, sendsRequest, noteSubRequestSent, sendsSubRequest, sendEndsAtLocalReply, stopsAtLocalReply, noteRecordKind } = require('../../turn-state.js');
 const { userChannelKind, userChannelRecord, userFilePaths } = require('../../user-channel.js');
-const { helperWaitOf } = require('../../conversation-facts.js');   // PURE (row B-939e): what one record says of a helper that waits for its own helpers
+const { helperWaitOf, helperWaits } = require('../../conversation-facts.js');   // PURE (row B-939e): what one record says of a helper that waits for its own helpers
 const { servedByThirdParty } = require('../../provider-ids.js');   // PURE (r16017 (a)): whose model a served one is
 const { nextStampIn } = require('../../record-lateness.js'); // PURE: the late-record rule's look-ahead (lane-hot-switch)
 const { parseSetModelEcho } = require('../../model-echo.js'); // the ONE /model echo parser (shared with the status bar + card label)
@@ -1793,19 +1793,15 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
             clearTimeout(session._taskRecordsTimer);
             session._taskRecordsTimer = setTimeout(() => { try { if (session.sockName) writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), taskRecords: session._taskRecords || {} }); } catch { } }, 1500);
           };
-          // A HELPER THAT WAITS FOR ITS OWN HELPERS (row B-939e): its marked notification is kept only while it waits. What ends the wait
-          // takes the kept one's place, so a restart does not make it wait again; a start leaves none: it runs
+          // A HELPER THAT WAITS FOR ITS OWN HELPERS (row B-939e): its marked notification is kept only while it waits, for a wrapper too old to keep
+          // the wait in its facts (a rebuild asks those last). A start of the same call leaves none; any other end takes its place
           const wait = helperWaitOf(msg), waitedCalls = [];
-          if (wait && !wait.waits) {
-            for (const [call, cur] of Object.entries(session._taskRecords || {})) {
-              const kept = cur && cur.notification;
-              if (!kept || !helperWaitOf(kept)?.waits || String(kept.task_id) !== wait.task) continue;
-              const on = wait.status === 'running' && (!wait.call || wait.call === call);   // the same call's card goes on; under another call it is over here
-              if (on) delete cur.notification;
-              else { cur.notification = { ...kept, waiting_on_agents: false, status: wait.status === 'running' ? 'completed' : wait.status }; waitedCalls.push(call); }
-              cur.at = Date.now();
-              persistTaskRecords();
-            }
+          for (const [call, cur] of Object.entries(wait && !wait.waits && session._taskRecords || {})) {
+            if (!cur || !helperWaits(cur.notification) || String(cur.notification.task_id) !== wait.task) continue;
+            if (wait.status === 'running' && (!wait.call || wait.call === call)) delete cur.notification;
+            else { cur.notification = { ...cur.notification, waiting_on_agents: false, status: wait.status === 'running' ? 'completed' : wait.status }; waitedCalls.push(call); }
+            cur.at = Date.now();
+            persistTaskRecords();
           }
           if (msg.type === 'system' && msg.tool_use_id && (msg.subtype === 'task_started' || msg.subtype === 'task_progress' || msg.subtype === 'task_notification')) {
             try {
@@ -1818,8 +1814,8 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
                 cur.progress = (msg.workflow_progress || !prevTree) ? msg : { ...msg, workflow_progress: prevTree };
               } else cur.notification = msg;
               cur.at = Date.now();
-              // bound: keep the 40 most recent tasks
-              const ids = Object.keys(recs);
+              // bound: keep the 40 most recent tasks (a helper that waits is none of them: its row goes with its wait)
+              const ids = Object.keys(recs).filter((k) => !helperWaits(recs[k].notification));
               if (ids.length > 40) for (const k of ids.sort((a, b) => (recs[a].at || 0) - (recs[b].at || 0)).slice(0, ids.length - 40)) delete recs[k];
               persistTaskRecords();
             } catch { }

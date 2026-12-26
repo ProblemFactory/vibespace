@@ -870,7 +870,21 @@ console.log('F · the task records and the background asks: the wrapper records,
   const ov = Object.fromEntries(Object.entries(over).map(([k, r]) => [k, busyOf([...upTo, ...r])]));
   ok(Object.values(ov).every((x) => Array.isArray(x.bg) && x.bg.length === 0 && x.end.endable === true), `B-939e the wait is over (${Object.keys(over).join(' · ')}): no work left`, ov);
   const on = [judge(CF, [...upTo, started('w1', 'local_agent')]).st.bgStarted[0], judge(CF, [...upTo, started('w1', 'local_agent'), set('w1')]).t.background];
-  ok(on[0].waits === undefined && on[1].length === 1 && on[1][0].description === 'a helper', 'B-939e it goes on: no wait is kept, and the set names it as any task that runs', on);
+  ok(on[0].waits === 'running' && on[1].length === 1 && on[1][0].description === 'a helper', 'B-939e it goes on: it waits no more, and the set names it as any task that runs', on);
+  // `waits` holds the last word on a task that once waited — what a rebuilt card asks (test-task-lifecycle) — through the sidecar too; a task that never did has none
+  const keptOf = (recs) => ((CF.factsFromSidecar(JSON.parse(JSON.stringify(judge(CF, recs).st))) || {}).bgStarted || []).map((t) => t.waits);
+  const last = { waits: keptOf(upTo), 'goes on': keptOf([...upTo, started('w1', 'local_agent')]), 'goes on, then ends': keptOf([...upTo, started('w1', 'local_agent'), note('w1', 'failed')]), killed: keptOf([...upTo, upd('w1', { status: 'killed' })]), 'the message': keptOf([...upTo, notice('w1')]), 'never waited': keptOf([init, started('w1', 'local_agent'), note('w1', 'completed')]) };
+  ok(JSON.stringify(Object.values(last)) === JSON.stringify([[true], ['running'], ['failed'], ['killed'], ['completed'], [null]]), 'B-939e the facts keep the last word on a task that waited, and none on one that never did', last);
+  // a helper started in the foreground is kept from its mark on: the mark itself says that work goes on
+  const fore = busyOf([init, { ...started('w2', 'local_agent'), is_backgrounded: false }, mark('w2'), set('inner')]);
+  ok(fore.bg.map((t) => t.id).join() === 'inner,w2' && fore.end.endable === false, 'B-939e a helper that no record called a background one is kept from its mark on', fore);
+  // A JUMP'S KILL (data/bin/chat-wrapper.js endKilledTurn): the wrapper's own empty list ends every kept task — one no table of the wrapper's names, one the set still holds
+  const none = { ...set(), webui_jump: { level: 'kill' } }, open = [init, started('w1', 'local_agent'), started('w3', 'local_bash'), set('w1', 'w3'), mark('w1'), set('w3')];
+  const jump = { before: busyOf(open), after: busyOf([...open, none]), 'an empty list of its own': busyOf([...open, upd('w3', { status: 'completed' }), set()]), 'never listed': judge(CF, [init, started('w1', 'local_agent'), mark('w1'), none]).st };
+  const words = [[mark('w1')], [mark('w1'), started('w1', 'local_agent')], [mark('w1'), note('w1', 'failed')], []].map((r) => String(judge(CF, [init, started('w1', 'local_agent'), ...r, none]).st.bgStarted[0].waits));
+  ok(words.join() === 'killed,killed,failed,undefined', 'B-939e …it ends what waits and what went on; an end told before it stands, and a task that never waited gets no word', words);
+  ok(jump.before.bg.length === 2 && jump.after.bg.length === 0 && jump.after.end.endable === true && jump['never listed'].bg === null && jump['never listed'].bgStarted[0].waits === 'killed', 'B-939e a jump\'s kill leaves no work: the wait and the tasks the program last listed end with it; a program that never listed any is still one that never did', jump);
+  ok(jump['an empty list of its own'].bg.map((t) => t.id).join() === 'w1' && jump['an empty list of its own'].end.endable === false, 'B-939e RED CONTROL (the same empty list from the program itself): the helper that waits is still work', jump['an empty list of its own']);
   const others = ['completed', 'failed', 'running'].map((s) => busyOf([...upTo, upd('w1', { status: s })]).bg.length);
   ok(others.join() === '1,1,1', 'B-939e no other patch ends the wait', others);
   const says = [[mark('a'), 'a', true, 'running'], [note('a', 'failed'), 'a', false, 'failed'], [note('a'), 'a', false, 'completed'], [started('a', 'x'), 'a', false, 'running'], [upd('a', { status: 'killed' }), 'a', false, 'killed'], [notice('a'), 'a', false, 'completed'],
@@ -986,8 +1000,8 @@ console.log('G · round three: one bound for the tasks, the measured census repl
   const real = stepLegs(CF);
   ok(!!real.patch && !!real.outcome && !!real.ask && !!real.first, 'the step: a start read from a later record\'s patch, the outcome captured in its task, the generic ask look (any key that says background), a first start is a change (written)', real);
   const reds = {
-    patch: stepLegs(mut('    if (!t && (bgKeyOn(rec) || bgKeyOn(rec.patch))) {', '    if (!t && (bgKeyOn(rec))) {', 'no-patch-start')).patch,
-    outcome: stepLegs(mut('        if (t.seen.length < SEEN_MAX) { t.seen.push(kind); changed = true; }', '        if (false) { t.seen.push(kind); changed = true; }', 'no-outcome')).outcome,
+    patch: stepLegs(mut('    if (!t && (bgKeyOn(rec) || bgKeyOn(rec.patch) || (w && w.waits))) {', '    if (!t && (bgKeyOn(rec))) {', 'no-patch-start')).patch,
+    outcome: stepLegs(mut('  if (t.seen.length < SEEN_MAX) t.seen.push(kind); else t.seenFull = true;\n', '', 'no-outcome')).outcome,
     ask: stepLegs(mut("      if (bgKeyOn(b.input)) {", "      if (b.input && b.input.run_in_background) {", 'one-key-ask')).ask,
     first: stepLegs(mut("      t = { id, kind: typeof rec.task_type === 'string' ? rec.task_type.slice(0, 32) : null, seen: [] }; st.bgStarted.push(t); changed = true;",
       "      t = { id, kind: typeof rec.task_type === 'string' ? rec.task_type.slice(0, 32) : null, seen: [] }; st.bgStarted.push(t);", 'start-no-change')).first,

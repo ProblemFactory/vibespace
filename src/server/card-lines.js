@@ -164,7 +164,6 @@ const REKEY_HOLDERS = [
   row('mm', '_pendingTaskCreates', 'stable', 'TaskCreate calls by their tool_use id'),
   row('mm', '_addedKinds', 'stable', 'record kinds → a count'),
   row('mm', '_bgTasks', 'stable', 'background task levels'),
-  row('mm', '_waitWords', 'stable', 'what the history says of a helper\'s wait, by its task id'),
   row('mm', '_ledger', 'stable', 'the pass\'s mint ledger (src/history-pass.js): ids as MINTED — a re-key mints nothing, and the CLI\'s own record of a stamped prompt is drawn by _cliUserUuids (moved above), never minted again'),
   row('mm', '_noteFold', 'cannot', 'the pass\'s fold note: a function (its folds are hook, safety-stop and page-picture cards)'),
   row('mm', '_place', 'cannot', 'a page of the pass watches the one door every card is laid by: a function (src/history-pass.js rangeIn)'),

@@ -176,7 +176,8 @@ ok('a workflow row opens its run directly (as the single-workflow chip did)', ve
   const over = play(createMessageManager, before); over.m.endLateAllows();
   ok('B-939e a helper that never comes back ends with its conversation: «finished», its outcome not reported', over.ti.status === 'finished' && !over.ti.waits && over.ti.endedAt > 0, JSON.stringify(over.ti));
   // it goes on under ANOTHER call (a start names the task and that call): this card is over, the other's runs
-  const two = play(createMessageManager, [...before, { type: 'assistant', message: { id: 'm-w939b', role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_w939b', name: 'SendMessage', input: { to: ID } }] } }, { ...start, tool_use_id: 'toolu_w939b' }]);
+  const sent = { type: 'assistant', message: { id: 'm-w939b', role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_w939b', name: 'SendMessage', input: { to: ID } }] } };
+  const two = play(createMessageManager, [...before, sent, { ...start, tool_use_id: 'toolu_w939b' }]);
   const other = two.m.messages.find((x) => x.toolCallId === 'toolu_w939b');
   ok('B-939e it goes on under another call: the card that waited is over, the other one runs', two.ti.status === 'completed' && !two.ti.waits && !!other && !!other.taskInfo && other.taskInfo.status === 'running', JSON.stringify([two.ti, other && other.taskInfo]));
   // a question of a helper with no card here stands while that helper only waits
@@ -188,22 +189,53 @@ ok('a workflow row opens its run directly (as the single-workflow chip did)', ve
   for (const r of taskReplayRecords({ [CALL]: { started: start, notification: mark, at: 5 } })) again.replay(r.record, { at: r.at });
   const cardAgain = again.messages.find((x) => x.toolCallId === CALL);
   ok('B-939e after a restart the card still says it waits', cardAgain.taskInfo.status === 'running' && cardAgain.taskInfo.waits === true, JSON.stringify(cardAgain.taskInfo));
-  // …and THE WAIT ENDED WHILE THE HUB WAS DOWN: the kept mark is old, the history the restart reads tells the end — behind the mark by its
-  // place, or, where it does not hold the mark, by its stamp. The kept mark was read at 12:00
+  // …and THE HUB WAS DOWN while the program went on: the kept records are old, the history the restart reads is newer — by the stamp of the message
+  // that tells an end, or because it is a record of the output ring (the stream's own tail). The kept ones were read at 12:00
   const { rebuildHistory } = require('../src/normalizers.js'), stamped = (r, t) => ({ ...r, timestamp: `2026-12-26T${t}:00.000Z` });
-  const restarted = async (recs) => {
-    const s = { backend: 'claude', _webuiId: 't-w939-down', _taskRecords: { [CALL]: { started: start, notification: mark, at: Date.parse('2026-12-26T12:00:00.000Z') } } };
-    await rebuildHistory(s, 't-w939-down', JSON.parse(JSON.stringify([...launch.map((r) => stamped(r, '11:00')), ...recs])));
-    const x = s._normalizer.messages.find((y) => y.toolCallId === CALL).taskInfo;
-    return x ? `${x.status}${x.waits ? ' waits' : ''}` : 'none';
+  const early = launch.map((r) => stamped(r, '11:00')), NOON = Date.parse('2026-12-26T12:00:00.000Z');
+  const word = (m, call = CALL) => { const x = m.messages.find((y) => y.toolCallId === call).taskInfo; return x ? `${x.status}${x.waits ? ' waits' : ''}` : 'none'; };
+  const restarted = async (kept, recs, first = early, { waits, then = [], rebuild = rebuildHistory } = {}) => {
+    const s = { backend: 'claude', _webuiId: 't-w939-down', _taskRecords: kept ? { [CALL]: { ...kept, at: NOON } } : {}, _convFacts: { bgStarted: [{ id: ID, kind: 'local_agent', seen: [], ...(waits ? { waits } : {}) }] } };
+    await rebuild(s, 't-w939-down', JSON.parse(JSON.stringify([...first, ...recs])));
+    for (const r of then) s._normalizer.processLive(JSON.parse(JSON.stringify(r)));
+    return word(s._normalizer);
   };
-  const down = { 'the message that tells its end, later': await restarted([stamped(notice, '12:05')]), 'killed behind the mark': await restarted([start, mark, upd('killed')]), 'its end behind the mark': await restarted([start, mark, note({ status: 'failed' })]), 'a start behind the mark': await restarted([start, mark, start]) };
-  ok('B-939e a wait that ended while the hub was down is over after the restart: ' + JSON.stringify(down), Object.values(down).join(' · ') === 'completed · killed · failed · running', JSON.stringify(down));
-  const still = { 'nothing told': await restarted([]), 'the mark alone': await restarted([start, mark]), 'an end told BEFORE the mark was read': await restarted([stamped(notice, '11:30')]), 'it waits again': await restarted([start, mark, start, mark]) };
+  const table = async (kept, rows, first) => { const out = {}; for (const [k, recs] of Object.entries(rows)) out[k] = await restarted(kept, recs, first); return out; };
+  const waited = { started: start, notification: mark }, step = { type: 'system', subtype: 'task_progress', task_id: ID, tool_use_id: CALL, last_tool_name: 'Read' }, ran = { started: start, progress: step };
+  const elsewhere = { ...notice, message: { role: 'user', content: notice.message.content.replace('</task-id>', '</task-id>\n<tool-use-id>toolu_w939b</tool-use-id>') } };
+  const down = await table(waited, { 'the message that tells its end, later': [stamped(notice, '12:05')], 'one that names another call': [stamped(sent, '12:01'), stamped(elsewhere, '12:05')], 'a second end, later': [stamped(notice, '11:30'), stamped(notice, '12:05')], 'killed behind the mark': [start, mark, upd('killed')], 'its end behind the mark': [start, mark, note({ status: 'failed' })], 'a start behind the mark': [start, mark, start] });
+  ok('B-939e a wait that ended while the hub was down is over after the restart: ' + JSON.stringify(down), Object.values(down).join(' · ') === 'completed · completed · completed · killed · failed · running', JSON.stringify(down));
+  const still = await table(waited, { 'nothing told': [], 'the mark alone': [start, mark], 'an end told BEFORE the mark was read': [stamped(notice, '11:30')], 'it waits again': [start, mark, start, mark], 'the set lets it go, the mark no longer in the ring': [set('inner1')] });
   ok('B-939e …and it still waits where the history ends it nowhere, or before the mark: ' + JSON.stringify(still), Object.values(still).every((x) => x === 'running waits'), JSON.stringify(still));
-  const blind = createMessageManager('claude', 't-w939-blind'); blind.convertHistory(JSON.parse(JSON.stringify([...launch, stamped(notice, '12:05')])));
-  for (const r of taskReplayRecords({ [CALL]: { started: start, notification: mark, at: Date.parse('2026-12-26T12:00:00.000Z') } })) blind.replay(r.record, { at: r.at });
-  ok('B-939e RED CONTROL (the kept record played without asking the history): the finished helper waits again after the restart', blind.messages.find((x) => x.toolCallId === CALL).taskInfo.waits === true);
+  const began = await table(ran, { 'the mark came while the hub was down': before, '…and the set again': [...before, set('inner1')] });
+  ok('B-939e a wait that BEGAN while the hub was down is told after the restart: the kept start does not take it away', Object.values(began).every((x) => x === 'running waits'), JSON.stringify(began));
+  // ROW B-3e92: any helper that ended while the hub was down — its kept start alone does not make it run again
+  const gone = await table(ran, { 'the message that tells its end': [stamped(notice, '12:05')], 'its end in the ring': [start, note({ status: 'failed' })], 'stopped': [start, upd('killed')], 'the set lets it go': [start, set(ID), set()] });
+  ok('B-3e92 a helper that ended while the hub was down is over after the restart: ' + JSON.stringify(gone), Object.values(gone).join(' · ') === 'completed · failed · killed · finished', JSON.stringify(gone));
+  const inFront = { started: { ...start, is_backgrounded: false } }, answered = [early[0], { type: 'user', timestamp: '2026-12-26T12:05:00.000Z', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: CALL, content: 'The docs are in order.' }] } }];
+  const front = [await restarted(inFront, [], answered), await restarted(inFront, [], [early[0]])];
+  ok('B-3e92 …so is one in the foreground, whose call has its result; with none yet it runs', front.join(' · ') === 'completed · running', front.join(' · '));
+  const runs = await table(ran, { 'nothing told': [], 'its start in the ring': [start], 'the set names it': [start, set(ID)], 'an end told BEFORE the kept start was read': [stamped(notice, '11:30')] });
+  ok('B-3e92 …and one the history does not end since then runs on: ' + JSON.stringify(runs), Object.values(runs).every((x) => x === 'running'), JSON.stringify(runs));
+  // THE WRAPPER'S FACTS (row B-939e): it was never down and holds more tasks than the forty rows kept here. A rebuild asks them where the ring says
+  // nothing of the task — a window shown again is rebuilt too, with no restart
+  const facts = async (rebuild) => ({
+    'no kept row, the ring past the mark': await restarted(null, [], early, { waits: true, then: [set('inner1')], rebuild }), 'the set let it go, the ring past the mark': await restarted(ran, [set('inner1')], early, { waits: true, rebuild }),
+    'its whole wait out of hearing, then killed': await restarted(ran, [], early, { waits: 'killed', rebuild }), '…and the set let it go, its end reported there': await restarted(ran, [set('inner1')], early, { waits: 'failed', rebuild }),
+    'killed, out of hearing': await restarted(waited, [], early, { waits: 'killed', rebuild }), 'ended, out of hearing': await restarted(waited, [], early, { waits: 'completed', rebuild }), 'it went on, out of hearing': await restarted(waited, [], early, { waits: 'running', rebuild }),
+  });
+  const heard = await facts();
+  ok('B-939e where the ring says nothing of it, the facts its wrapper kept say whether it waits: ' + JSON.stringify(heard), Object.values(heard).join(' · ') === 'running waits · running waits · killed · failed · killed · completed · running', JSON.stringify(heard));
+  const MF = mutantCopies('helper-waits-facts', REPO), unasked = await facts(MF.load('src/normalizers.js', anchored(read('src/normalizers.js'), 'mm.settleWaits((session._convFacts || {}).bgStarted)', 'void 0', 'unasked'), 'facts-unasked').rebuildHistory);
+  ok('B-939e RED CONTROL (the facts not asked): the helper that waits reads «finished», one that was killed runs, and the ones that ended or went on wait for good', Object.values(unasked).join(' · ') === 'finished · finished · running · finished · running waits · running waits · running waits', JSON.stringify(unasked));
+  // …the ring is the newer word where it says one: the facts are written half a second behind it
+  const behind = [await restarted(null, [start, mark, note()], early, { waits: true }), await restarted(null, [start, mark], early, { waits: 'running' })];
+  ok('B-939e …and where the ring tells the task itself, its word stands over facts written a moment before', behind.join(' · ') === 'completed · running waits', behind.join(' · '));
+  const MR = mutantCopies('kept-records', REPO), blindOf = MR.write('src/message-manager.js', anchored(anchored(read('src/message-manager.js'), '  _toldLater(m) { return this._replayAt != null && ', '  _toldLater(m) { return false && ', 'told'), '    if (this._replayAt == null) return false;\n    const ti = m.taskInfo;\n', '    return false; const ti = m.taskInfo;\n', 'over'), 'kept-blind');
+  const { MessageManager: Blind } = require(blindOf);
+  const played = (kept, recs) => { const m = new Blind('t-w939-blind'); m.convertHistory(JSON.parse(JSON.stringify([...early, ...recs]))); for (const r of taskReplayRecords({ [CALL]: { ...kept, at: NOON } })) m.replay(r.record, { at: r.at }); return word(m); };
+  const reds = [played(waited, [stamped(notice, '12:05')]), played(ran, before), played(ran, [stamped(notice, '12:05')])];
+  ok('B-3e92 RED CONTROL (the kept records played over whatever the history tells): the finished helper waits again, the one that waits only runs, and the ended one runs', reds.join(' · ') === 'running waits · running · running', reds.join(' · '));
   // THE STATUS BAR's own list at an attach (session-store's scan of the records)
   const SS = require(path.join(REPO, 'src/session-store.js'));
   const scan = (recs, store = SS) => { const sm = Object.assign(Object.create(store.SessionMessages.prototype), { _all: JSON.parse(JSON.stringify([...launch, ...recs])), _session: {}, _wrapperMeta: null, _ensureParsed() {} }); const x = sm._scanTaskState().tasks[CALL]; return x ? x.status + (x.waits ? ' waits' : '') : 'none'; };
@@ -215,17 +247,19 @@ ok('a workflow row opens its run directly (as the single-workflow chip did)', ve
   ok(`B-939e …and where the word names the task by another call or alone (${Object.keys(byTask).join(' · ')})`, overAll(SS) === 'completed · completed · failed · completed · running', overAll(SS));
   const SSold = mutantCopies('helper-waits-scan', REPO).load('src/session-store.js', anchored(read('src/session-store.js'), '        if (!tk || !tk.waits) continue;\n', '        continue;\n', 'scan-by-call'), 'scan-by-call');
   ok('B-939e RED CONTROL (a scan that ends a wait by its own call alone): the helper stays in the list of what runs, waiting', overAll(SSold) === Array(5).fill('running waits').join(' · '), overAll(SSold));
-  // THE ONE RULE HAS TWO SPELLINGS (the wrapper's file requires nothing): they agree on every record above
-  const HA = require(path.join(REPO, 'src/helper-ask.js')), CF = require(path.join(REPO, 'src/conversation-facts.js'));
-  const all = [...before, notice, note(), upd('killed'), note({ status: 'failed', waiting_on_agents: true }), note({ waiting_on_agents: 'yes' }), note({ status: undefined, waiting_on_agents: true })];
-  const pairs = all.map((r) => [HA.helperWaits(r), !!CF.helperWaitOf(r)?.waits]);
-  ok('B-939e the two spellings of the rule (src/helper-ask.js, src/conversation-facts.js) agree on every record of this leg, and just one of them waits', verdictOf(pairs.every(([a, b]) => a === b)) && pairs.filter(([a]) => a).length === 1, JSON.stringify(pairs));
+  // A JUMP'S KILL ends every task: the wrapper's own empty list says so, and no wait stands against it
+  const none = { ...set(), webui_jump: { level: 'kill' } }, killedAt = play(createMessageManager, [...before, none]), unlisted = play(createMessageManager, [start, mark, none]);
+  const lists = (x) => x.ops.filter((o) => o.op === 'meta' && o.subtype === 'background-tasks').length;
+  ok('B-939e a jump\'s kill ends the helper that waits, whatever named it; a program that never listed any task is not said to have listed none', word(killedAt.m) === 'finished' && word(unlisted.m) === 'finished' && lists(killedAt) === 3 && lists(unlisted) === 0, JSON.stringify([killedAt.ti, unlisted.ti, lists(killedAt), lists(unlisted)]));
   // RED: the word unread, as released
   const mmSrc = read('src/message-manager.js'), MW = mutantCopies('helper-waits', REPO);
-  const unread = MW.write('src/message-manager.js', anchored(mmSrc, '          if (helperWaits(raw)) this._taskWaits(existing, emit);\n          else this._taskEnded(', '          this._taskEnded(', 'unread'), 'waits-unread');
+  const unread = MW.write('src/message-manager.js', anchored(mmSrc, '          if (helperWaits(raw)) this._taskWaits(m, emit);\n          else this._taskEnded(', '          this._taskEnded(', 'unread'), 'waits-unread');
   const { MessageManager: MMOld } = require(unread);
   const old = play((b, id) => new MMOld(id), before);
   ok('B-939e RED CONTROL (the word not read, as released): the card of a helper that waits reads «completed»', old.ti.status === 'completed' && !old.ti.waits, JSON.stringify(old.ti));
+  const { MessageManager: MMSet } = require(MW.write('src/message-manager.js', anchored(mmSrc, ' && (!m.taskInfo.waits || raw.webui_jump)) {', ') {', 'set'), 'set-ends-waits'));
+  const bySet = play((b, id) => new MMSet(id), [...before, set('inner1')]);
+  ok('B-939e RED CONTROL (the set asked for a helper that waits): the next list, which need not name it, closes its card as «finished»', word(bySet.m) === 'finished', JSON.stringify(bySet.ti));
 }
 
 // ── LIVE WORKFLOW DETAIL (2.369.118): the task_progress tree survives heartbeats, field-wise ──

@@ -146,7 +146,7 @@ const SHAPES = {
   "claude:stream:system/plugin_install": sh(['status', 'name', 'error']),
   "claude:stream:system/files_persisted": sh(['files', 'failed', 'processed_at']),
   // waiting_on_agents (2.1.335): KNOWN since row B-939e — a helper that ended a turn and waits for helpers it started has NOT ended: its card, the
-  // count of what runs and the conversation's own «still at work» stay (src/helper-ask.js helperWaits). DECLARED by the source, seen in no run
+  // count of what runs and the conversation's own «still at work» stay (src/conversation-facts.js helperWaits). DECLARED by the source, seen in no run
   "claude:stream:system/task_notification": sh(['task_id', 'tool_use_id', 'status', 'reason', 'output_file', 'summary', 'usage', 'resource_links', 'skip_transcript', 'ambient', 'waiting_on_agents']),
   "claude:stream:system/task_started": sh(['task_id', 'tool_use_id', 'description', 'subagent_type', 'is_backgrounded', 'spawn_depth', 'task_type', 'workflow_name', 'prompt', 'skip_transcript', 'ambient']),
   "claude:stream:system/task_updated": sh(['task_id', 'patch']),

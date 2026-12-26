@@ -1885,11 +1885,14 @@ function endKilledTurn() {
   openAsks.clear();
   for (const [tuid, task] of Object.entries(meta.tasks)) {
     if (!task || task.status !== 'running') continue;
-    const end = { subtype: 'task_notification', task_id: task.id || null, tool_use_id: tuid, status: 'killed', summary: "ended with its CLI process (a jump's kill)", session_id: convId, webui_jump: mark };
-    record('system', end);
-    noteFacts({ type: 'system', ...end });   // B-939e: a word of ours is no line of the CLI's — the facts of a helper that waited hear its end here
+    record('system', { subtype: 'task_notification', task_id: task.id || null, tool_use_id: tuid, status: 'killed', summary: "ended with its CLI process (a jump's kill)", session_id: convId, webui_jump: mark });
     delete meta.tasks[tuid];
   }
+  // B-939e: every task of that program's ended with it, also one the table above does not hold — its list is empty now. A word of ours is no line
+  // of the CLI's: the facts hear it here
+  const none = { subtype: 'background_tasks_changed', tasks: [], session_id: convId, webui_jump: mark };
+  record('system', none);
+  noteFacts({ type: 'system', ...none });
   // r13973 J2: NO money fact (no cost, no turn count, no duration — the one cost fold reads a total, and a made-up nought would close a
   // segment); a deliberate stop by its mark (webui_jump — the hub's reader reads it as one: src/server/stdout/claude-stream-json.js)
   if (turnBusy || cliOwesTurn || stopping || awaitingStart) record('result', { subtype: 'error_during_execution', is_error: true, session_id: convId, webui_jump: mark });

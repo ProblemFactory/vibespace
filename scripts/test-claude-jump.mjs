@@ -32,7 +32,7 @@ const M = mutantCopies('claude-jump', REPO);
 const CWSRC = read('data/bin/chat-wrapper.js');
 const mut = (from, to, tag) => M.write('data/bin/chat-wrapper.js', editAnchor(CWSRC, from, to, 'data/bin/chat-wrapper.js'), tag);
 const start = makeStart(ROOT);
-const CS = require(path.join(REPO, 'src/cost-segments.js'));
+const CS = require(path.join(REPO, 'src/cost-segments.js')), CF = require(path.join(REPO, 'src/conversation-facts.js'));
 const { MessageManager } = require(path.join(REPO, 'src/message-manager.js'));
 const SECTIONS = [];
 const section = (title, fn) => SECTIONS.push([title, fn]);
@@ -196,9 +196,9 @@ async function askScene(tag, { script = undefined } = {}) {
   return { w, ran, waited };
 }
 /** the helpers the wrapper's own record says wait for their own helpers */
-const waitsOf = (w) => (((recOf(w.meta) || {}).facts || {}).bgStarted || []).filter((t) => t && t.waits).map((t) => t.id);
+const waitsOf = (w) => (((recOf(w.meta) || {}).facts || {}).bgStarted || []).filter((t) => t && t.waits === true).map((t) => t.id);
 section('3 — nothing waits for ever: a kill\'s open ask and helper', async (ok) => {
-  const [A0, AR, AF] = await Promise.all([askScene('ask'), askScene('ask-red', { script: mut("  for (const id of openAsks) record('control_cancel_request', { request_id: id, webui_jump: mark });\n", '', 'no-cancel') }), askScene('ask-facts-red', { script: mut("    noteFacts({ type: 'system', ...end });", '    ;', 'facts-unheard') })]);
+  const [A0, AR, AF] = await Promise.all([askScene('ask'), askScene('ask-red', { script: mut("  for (const id of openAsks) record('control_cancel_request', { request_id: id, webui_jump: mark });\n", '', 'no-cancel') }), askScene('ask-facts-red', { script: mut("  noteFacts({ type: 'system', ...none });\n", '', 'facts-unheard') })]);
   const { w, ran } = A0;
   const askId = (w.rec((r) => r.type === 'control_request' && /^ask-/.test(String(r.request_id))) || {}).request_id;
   const cancel = w.rec((r) => r.type === 'control_cancel_request' && r.request_id === askId);
@@ -210,8 +210,9 @@ section('3 — nothing waits for ever: a kill\'s open ask and helper', async (ok
   ok(before.pendingAsks().length === 1 && after.pendingAsks().length === 0, 'through the REAL normalizer: the ask is waiting before the kill, and NOTHING waits after it (the card and its For-you item end)', { before: before.pendingAsks().length, after: after.pendingAsks().length });
   const meta = recOf(w.meta) || {};
   ok(!Object.values(meta.tasks || {}).some((t) => t && t.status === 'running'), 'the wrapper\'s own record lists no helper running after the kill', meta.tasks);
-  const over = await until(() => waitsOf(w).length === 0, 3000);
-  ok(A0.waited && over, 'B-939e a helper that waited for its own helpers waits no more after the kill: the wrapper\'s facts hear the end it wrote itself, so a restarted hub counts no work of a program that is gone', waitsOf(w));
+  const over = await until(() => waitsOf(w).length === 0, 3000), workOf = (x) => CF.trackedFacts(CF.factsFromSidecar((recOf(x.meta) || {}).facts), { keeps: { background: true }, turn: 'idle' }).background;
+  const none = w.rec((r) => r.type === 'system' && r.subtype === 'background_tasks_changed' && r.webui_jump);
+  ok(A0.waited && over && !!none && none.tasks.length === 0 && Array.isArray(workOf(w)) && workOf(w).length === 0, 'B-939e every task of the killed program ended with it: the wrapper says its list is empty and its facts hear it, so a restarted hub counts no work of a program that is gone — the helper that waited, and a shell whose end it never said', { waits: waitsOf(w), work: workOf(w), none });
   await w.end();
   ok(AF.waited && !!AF.w.rec((r) => r.type === 'jump_restart') && !(await until(() => waitsOf(AF.w).length === 0, 2000)), 'B-939e RED CONTROL (its own word not handed to its facts): the killed helper waits there for ever', waitsOf(AF.w));
   await AF.w.end();

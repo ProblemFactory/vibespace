@@ -474,7 +474,7 @@ function claimJsonls(locks, jsonls, tailIdsFor) {
 
 // ── JSONL helpers ──
 
-const { helperWaits } = require('./helper-ask.js');
+const { helperWaits } = require('./conversation-facts.js');
 const { parseBackgroundLaunch, initFrameFacts, commandNames } = require('./message-manager.js');
 
 function isSubagentMessage(msg) { return !!(msg.parent_tool_use_id || msg.isSidechain); }

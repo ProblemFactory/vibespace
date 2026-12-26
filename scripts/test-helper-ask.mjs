@@ -2477,6 +2477,7 @@ console.log('⑱i (B-3082) A CALL THE PROGRAM LET RUN BY ITSELF: a rule or the m
   const cancel = (answered, more = {}) => ({ type: 'control_cancel_request', request_id: 'req-li', tool_use_id: 'toolu_li', ...(answered === undefined ? {} : { answered }), ...more });
   const answer = (behavior) => ({ type: 'control_response', response: { subtype: 'success', request_id: 'req-li', response: behavior === 'allow' ? { behavior, updatedInput: {} } : { behavior, message: 'User denied this action' } } });
   const ran = { type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_li', content: 'released', is_error: false }] }, uuid: 'u-li-ok' };
+  const unrun = { ...ran, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_li', content: '[Request interrupted by user for tool use]', is_error: true }] }, uuid: 'u-li-no' }, notRun = { type: 'system', subtype: 'late_allow_not_run', request_id: 'req-li', tool_use_id: 'toolu_li', reason: 'already_settled' };
   check('⑱i the record is the 2.1.335 dump\'s own: a cancel with `answered` and the call it speaks of; two words are read, any other is none', Object.keys(cancel('rule')).filter((k) => k !== 'type').every((k) => D335.union.control_cancel_request.includes(k))
     && ['rule', 'mode'].every((w) => H.letByOf(cancel(w)) === w) && [undefined, 'ran', '', true, null, ['rule']].every((w) => H.letByOf(cancel(w)) === null));
   const run = (MMx, recs, id, how = 'live') => {
@@ -2492,16 +2493,21 @@ console.log('⑱i (B-3082) A CALL THE PROGRAM LET RUN BY ITSELF: a rule or the m
   const RULE = 'Allowed by a permission rule', MODE = 'Allowed by the permission mode', LATE = ' — the Deny came too late';
   const scenes = {
     rule: both([use, ask, cancel('rule')], 'rule'), mode: both([use, ask, cancel('mode')], 'mode'), 'mode, then the result': both([use, ask, cancel('mode'), ran], 'ran'),
-    'an Allow behind it': both([use, ask, cancel('rule'), answer('allow')], 'allow'), 'an Allow before it, on a build that takes a late one too': both([use, ask, answer('allow'), cancel('rule', { takes_late_allow: true })], 'allow1'),
+    'an Allow behind it': both([use, ask, cancel('rule'), answer('allow')], 'allow'), 'its result first, as a restart can read it': both([use, ran, ask, cancel('rule')], 'ran1'),
+    // a person's own Allow that was there first keeps its plain word, on this card as on a helper's; no word on a late Allow either
+    'an Allow before it': both([use, ask, answer('allow'), cancel('rule', { takes_late_allow: true })], 'allow1'), '…that the program says came too late': both([use, ask, answer('allow'), cancel('rule', { takes_late_allow: true }), notRun], 'allow2'),
     'a Deny behind it': both([use, ask, cancel('mode'), answer('deny')], 'deny'), 'a Deny before it': both([use, ask, answer('deny'), cancel('rule')], 'deny1'), 'a Deny, and the result': both([use, ask, answer('deny'), cancel('rule'), ran], 'deny2'),
   };
   const words = Object.fromEntries(Object.entries(scenes).map(([k, v]) => [k, v.live.words]));
   check('⑱i the card says who let the call run, at once, in the words of an allow, and waits for nobody — live and rebuilt alike: ' + JSON.stringify(words),
     Object.values(scenes).every((x) => JSON.stringify(x.live) === JSON.stringify(x.rebuilt) && x.live.resolved === 'allowed' && x.live.cls === 'allowed' && x.live.late === null && x.live.waits === 0)
-    && words.rule === RULE && words.mode === MODE && words['mode, then the result'] === MODE && words['an Allow behind it'] === RULE && words['an Allow before it, on a build that takes a late one too'] === RULE);
+    && words.rule === RULE && words.mode === MODE && words['mode, then the result'] === MODE && words['an Allow behind it'] === RULE && words['its result first, as a restart can read it'] === RULE
+    && words['an Allow before it'] === 'Allowed' && words['…that the program says came too late'] === 'Allowed');
   check('⑱i …a Deny that crossed it is never told «Denied»: the program read no answer and the call runs — the card says the Deny came too late, whichever record came first', words['a Deny behind it'] === MODE + LATE && words['a Deny before it'] === RULE + LATE && words['a Deny, and the result'] === RULE + LATE);
   const plain = both([use, ask, cancel(undefined)], 'plain'), unknown = both([use, ask, cancel('a word not known here')], 'unknown'), late = both([use, ask, cancel('a word not known here', { takes_late_allow: true }), answer('allow')], 'late');
   check('⑱i without the word, or with one not known here, the card reads as at any cancel — and the late Allow keeps its own words', [plain, unknown].every((x) => same(x, (r) => r.resolved === 'cancelled' && r.by === null && /^Not run/.test(r.words))) && same(late, (r) => r.late === 'waiting' && r.by === null), { plain, unknown, late });
+  const never = [both([use, ask, unrun, cancel('rule')], 'never'), both([use, unrun, ask, cancel('rule')], 'never1'), both([use, ask, cancel('rule'), unrun], 'never2')];
+  check('⑱i a call whose own result says that it never ran reads so, whichever of the two came first, as THE ASK TABLE has it', never.every((x) => same(x, (r) => r.resolved === 'cancelled' && r.late === null && /^Not run/.test(r.words))) && H.askTransition('cancelled', 'let-run').state === 'cancelled' && H.askTransition('allowed', 'result-cancel').state === 'cancelled', never);
   // A HELPER's own request, by the road of ⑭ and ⑮: its card in the parent chat, its own view, the waiting list, its For-you item
   const dataDir = scratch('helper-ask-let-run'); fs.rmSync(dataDir, { recursive: true, force: true }); fs.mkdirSync(dataDir, { recursive: true });
   const todos = new UserTodoManager({ dataDir, onChange: () => {}, expirySweepMs: 0 }), act = new Map(), call = agentCallOf(fetchAsk.request.agent_id), rid = fetchAsk.request_id;
@@ -2518,11 +2524,11 @@ console.log('⑱i (B-3082) A CALL THE PROGRAM LET RUN BY ITSELF: a rule or the m
       await Nx.rebuildHistory(s2, s._webuiId, mainRecordsOf(log), { helperResults: helperResultsOf(log) });
       return { live: read1(s), rebuilt: read1(s2), view: vm && vm.permission.resolved, filed, left: open() };
     };
-    const go = (w) => ({ type: 'control_cancel_request', request_id: rid, ...(w ? { answered: w } : {}) }), no = { type: 'control_response', response: { subtype: 'success', request_id: rid, response: { behavior: 'deny', message: 'User denied this action' } } };
+    const go = (w) => ({ type: 'control_cancel_request', request_id: rid, ...(w ? { answered: w } : {}) }), no = { type: 'control_response', response: { subtype: 'success', request_id: rid, response: { behavior: 'deny', message: 'User denied this action' } } }, yes = { type: 'control_response', response: { subtype: 'success', request_id: rid, response: { behavior: 'allow', updatedInput: {} } } };
     const done = toolResultRec(fetchAsk, true);
-    const h = { rule: await helper(MessageManager, N, [go('rule')], 'rule'), 'mode, then its result': await helper(MessageManager, N, [go('mode'), done], 'mode'), 'a Deny before it': await helper(MessageManager, N, [no, go('rule')], 'deny') };
+    const h = { rule: await helper(MessageManager, N, [go('rule')], 'rule'), 'mode, then its result': await helper(MessageManager, N, [go('mode'), done], 'mode'), 'a Deny before it': await helper(MessageManager, N, [no, go('rule')], 'deny'), 'an Allow before it': await helper(MessageManager, N, [yes, go('rule')], 'allow') };
     check('⑱i a HELPER\'s request the same: its card, its own view, the waiting list and its For-you item, after a restart too', Object.values(h).every((x) => x.live.state === 'allowed' && JSON.stringify(x.live) === JSON.stringify(x.rebuilt) && x.live.listed === false && x.view === 'allowed' && x.filed === 1 && x.left === 0)
-      && h.rule.live.words === RULE && h['mode, then its result'].live.words === MODE && h['a Deny before it'].live.words === RULE + LATE, h);
+      && h.rule.live.words === RULE && h['mode, then its result'].live.words === MODE && h['a Deny before it'].live.words === RULE + LATE && h['an Allow before it'].live.words === 'Allowed', h);
     const stop = await helper(MessageManager, N, [go(null)], 'stop');
     check('⑱i …and a helper that was stopped reads as before: its request waits no longer, the helper was stopped', stop.live.state === 'cancelled' && gateOf(/helper was stopped/.test(stop.live.words)) && stop.left === 0, stop);
     // RED CONTROL: the word not read, as released: a false «Not run» on both cards, and on the helper's it stays though its call ran
@@ -2559,13 +2565,15 @@ async function waitsLeg(consumer) {
   const start = sys('task_started', { task_type: 'local_agent', description: 'Survey the docs', is_backgrounded: true }), mark = sys('task_notification', { status: 'completed', waiting_on_agents: true });
   const { tool_use_id: _call, ...bare } = start;
   const notice = { type: 'user', message: { role: 'user', content: `<task-notification>\n<task-id>${ID}</task-id>\n<tool-use-id>${CALL}</tool-use-id>\n<status>completed</status>\n</task-notification>` } };
-  const run = async (n, more) => {
+  const run = async (n, more, others = 0) => {
     const id = 'sess-w24-' + n, s = { mode: 'chat', backend: 'claude', name: 'w24', cwd: '/tmp', host: null, claudeSessionId: null, backendSessionId: null, sockName: null, buffer: '', createdAt: Date.now(), _webuiId: id, _taskRecords: {} };
     s._normalizer = new MessageManager(id); activeSessions.set(id, s);
     const h = { data: null, onData(cb) { h.data = cb; }, onExit() {} };
     try {
       attach(s, id, h, helpers);
       for (const r of [start, mark, ...more]) h.data(JSON.stringify(r) + '\n');
+      if (others) s._taskRecords[CALL].at = 1;   // …older than the calls that follow, whatever the clock's step
+      for (let i = 0; i < others; i++) h.data(JSON.stringify({ type: 'system', subtype: 'task_started', task_id: 'sh' + i, tool_use_id: 'toolu_sh' + i, task_type: 'local_bash', description: 'a shell', is_backgrounded: false }) + '\n');
       await new Promise((res) => setTimeout(res, 30));
       const again = new MessageManager(id + '-again');   // what a restart plays: the kept records alone, over the call
       again.convertHistory([{ type: 'assistant', message: { id: 'm', role: 'assistant', content: [{ type: 'tool_use', id: CALL, name: 'Agent', input: { description: 'Survey the docs' } }] } }, { type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: CALL, content: [{ type: 'text', text: `Async agent launched successfully.\nagentId: ${ID} (internal)` }] }] } }]);
@@ -2578,7 +2586,7 @@ async function waitsLeg(consumer) {
     }
   };
   try {
-    return { waits: await run('a', []), on: await run('b', [start]), bare: await run('c', [bare]), end: await run('d', [sys('task_notification', { status: 'completed' })]), killed: await run('e', [{ type: 'system', subtype: 'task_updated', task_id: ID, patch: { status: 'killed' } }]), notice: await run('f', [notice]), patch: await run('g', [{ type: 'system', subtype: 'task_updated', task_id: ID, patch: { status: 'completed' } }]) };
+    return { crowd: await run('h', [], 45), waits: await run('a', []), on: await run('b', [start]), bare: await run('c', [bare]), end: await run('d', [sys('task_notification', { status: 'completed' })]), killed: await run('e', [{ type: 'system', subtype: 'task_updated', task_id: ID, patch: { status: 'killed' } }]), notice: await run('f', [notice]), patch: await run('g', [{ type: 'system', subtype: 'task_updated', task_id: ID, patch: { status: 'completed' } }]) };
   } finally { console.warn = warn; }
 }
 {
@@ -2586,8 +2594,11 @@ async function waitsLeg(consumer) {
   check('㉔ THE FINDING: while it waits its log stays watched, and a restart draws it waiting; another patch of its changes neither', a.waits === 'watched, running waits' && a.patch === a.waits, a);
   check('㉔ it goes on (its start, with its call or the task alone): watched, and a restart draws it running, not waiting', a.on === 'watched, running' && a.bare === a.on, a);
   check('㉔ its end lets the log go, and a restart draws the end — its notification, the message that carries one, or «killed» alone', a.end === 'let go, completed' && a.notice === a.end && a.killed === 'let go, killed', a);
+  check('㉔ …also behind forty later calls: the row of a helper that waits is not the oldest to go (an older wrapper keeps the wait nowhere else)', a.crowd === a.waits, a);
   const MW = mutantCopies('helper-ask-waits', REPO), csSrc = read('src/server/stdout/claude-stream-json.js');
   const b = await waitsLeg(MW.load('src/server/stdout/claude-stream-json.js', anchored(csSrc, 'const wait = helperWaitOf(msg), waitedCalls = [];', 'const wait = null, waitedCalls = [];', 'wait-unread'), 'wait-unread'));
+  const c = await waitsLeg(MW.load('src/server/stdout/claude-stream-json.js', anchored(csSrc, 'Object.keys(recs).filter((k) => !helperWaits(recs[k].notification))', 'Object.keys(recs)', 'wait-bound'), 'wait-bound'));
+  check('㉔ RED CONTROL (its row under the bound as any): the restart draws it running, not waiting', c.crowd === 'watched, running', c);
   check('㉔ RED CONTROL (the word not read here, as released): its log is let go while it only waits, and a stop that sends «killed» alone leaves it waiting after every restart', b.waits === 'let go, running waits' && b.killed === 'let go, running waits', b);
 }
 

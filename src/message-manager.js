@@ -28,7 +28,8 @@ const { factsOf } = require('./read-once.js'); // PURE (主开发 r16307): what 
 const { COST_START, costFold, costKey, costShown, validCost } = require('./cost-segments.js'); // PURE (2.369.402): THE ONE fold of the CLI's running totals — the restore's too
 const { staleFromDenyMessage } = require('./browser-stale.js'); // PURE (lane J r2): a deny naming browser_paused = the takeover's stale answer
 const { unknownFields: shapeUnknownFields, carrierOf: shapeCarrierOf, unknownFieldsSample, SCHEMA_CLI_VERSIONS, TRANSCRIPT_KINDS, RUN_KINDS } = require('./record-shape.js'); // §3 schema drift (2026-09-21); B-f1a2: the record table
-const { helperAskOf, askRecordOf, askState, pendingAsksOf, asksSignature, askTransition, isWaiting, ASK_INITIAL, ASK_RECORD_EVENTS, RESULT_EVENT_OF, isUnknownOutcome, putAsk, capHeld, letByOf, noteLetRun, helperWaits } = require('./helper-ask.js'); // PURE (lane S1): a helper's permission ask — the parent's card, its view, the waiting chip
+const { helperAskOf, askRecordOf, askState, pendingAsksOf, asksSignature, askTransition, isWaiting, ASK_INITIAL, ASK_RECORD_EVENTS, RESULT_EVENT_OF, isUnknownOutcome, putAsk, capHeld, letByOf, noteLetRun } = require('./helper-ask.js'); // PURE (lane S1): a helper's permission ask — the parent's card, its view, the waiting chip
+const { helperWaits } = require('./conversation-facts.js'); // PURE (B-939e): does a record say that a helper waits for its own helpers?
 const { permissionOutcome, outcomeHead, isStoppedRun, isAgentCutOff } = require('./permission-outcome.js'); // PURE (lane S1 verify r5): the CENSUS of the CLI's own permission-outcome sentences — the ONE reader of a tool_result's word
 const { safetyStopOf } = require('./safety-stop.js'); // PURE (lane classifier-stop-card): the CENSUS of the CLI's own safety-stop sentences — the stop card's one reader
 
@@ -280,6 +281,8 @@ function turnByForAsk(tb, background = []) {
 /** The words the CLI RECORDED for a peer card whose text was re-drawn from them (a framed group report) — what the
  *  rebuild's card matching reads (normalizers `recordedTextOf`); a symbol, so it never rides a message to a client. */
 const PEER_RECORDED = Symbol('peerRecorded');
+const LET_AFTER = Object.freeze({ allow: 'allowed', deny: 'denied' });   // what a main card's own answer is in THE ASK TABLE (B-3082)
+const TOLD = Symbol('vibespace: when the history last told of this task');   // on a card's taskInfo, no page reads it (_told)
 /** A transcript peer record's provenance onto its card (the three claude sites): the name and the PATH, and — for a
  *  server-posted group report (B-9fd6) — the group card it was live: "<sender(s)> → <group>", the words without the
  *  frame (the message that woke it; every message, each sender named, when the report carried several). */
@@ -511,7 +514,6 @@ class MessageManager extends MessageWindow {
     // stayed 'running' forever. These maps live for the conversation.
     this.taskMsgByToolUse = new Map();   // toolUseId → msgId (tasks only)
     this.taskMsgByTaskId = new Map();    // task_id  → msgId
-    this._waitWords = new Map();         // task_id  → what the HISTORY says of a helper's wait (B-939e: waitEndedAs)
     this._peerMsgIds = new Set(); // cross-session msg_ids already rendered (dedup across the three peer sites)
     // THE WRAPPER'S QUEUE (2.369.354, lane claude-wrapper-queue): data/bin/chat-wrapper.js HOLDS a frame sent mid-turn
     // and says so on the acp/codex wire — queued_input / queue_changed / queue_op_result / queue_dropped, top-level lines
@@ -1769,7 +1771,8 @@ class MessageManager extends MessageWindow {
       // each entry also carries the wf_ run id the CARD learned from the launch ack (2.369.147:
       // the status bar hands a Workflow to the ⛭ chip — the EXISTING workflow display — not to
       // the generic background-task rows; owner: "没办法和已有的工作流展示方案接起来吗")
-      this._bgTasks = set;
+      const listed = !raw.webui_jump || !!this._bgTasks;   // the wrapper's own empty list, at a jump's kill: a program that never listed any is still one that lists none
+      if (listed) this._bgTasks = set;
       // THE SET NAMES A CARD, NOT A KEY (lane Q verify, 2026-09-26): a Workflow
       // card holds TWO keys in taskMsgByTaskId — the CLI's short task id (from
       // task_started) and the wf_ run id its launch ack registered (2.369.122) —
@@ -1793,11 +1796,11 @@ class MessageManager extends MessageWindow {
             m.taskInfo.status = 'running'; delete m.taskInfo.closedBy; delete m.taskInfo.endedAt; // lane touch-chip-cause r4: it runs again — no end seen
             if (emit) this._emit({ op: 'edit', id: m.id, fields: { taskInfo: m.taskInfo } });
           }
-        } else if (m.taskInfo.status === 'running' && m.taskInfo.backgrounded === true && !m.taskInfo.waits) {   // B-939e: the set need not name a helper that waits for its own
+        } else if (m.taskInfo.status === 'running' && m.taskInfo.backgrounded === true && (!m.taskInfo.waits || raw.webui_jump)) {   // B-939e: the set need not name a helper that waits for its own
           this._taskEnded(m, 'finished', 'level', emit);
         }
       }
-      if (emit) this._emit({ op: 'meta', subtype: 'background-tasks', data: { tasks: set } });
+      if (emit && listed) this._emit({ op: 'meta', subtype: 'background-tasks', data: { tasks: set } });
       return;
     }
     // A TASK PATCH (`system`/`task_updated` {task_id, patch:{status, end_time}}):
@@ -1808,7 +1811,7 @@ class MessageManager extends MessageWindow {
       const st = typeof raw.patch.status === 'string' ? raw.patch.status.slice(0, 24) : null;
       const m = this._taskMsgFor(null, raw.task_id);
       const ends = st && (m?.taskInfo?.waits ? st === 'killed' : st !== 'running' && st !== 'pending');   // B-939e: of these words only killed ends a wait
-      if (st === 'killed') this._noteWaitWord(raw.task_id, false, st);
+      if (st === 'killed') this._told(m);
       if (m?.taskInfo && ends && (m.taskInfo.status === 'running' || m.taskInfo.closedBy === 'level')) this._taskEnded(m, st, 'task_updated', emit);
       if (!m && st) this._endHeldAsks(raw.task_id, null, st, emit);   // B-54e3 unit 6
       return;
@@ -1846,9 +1849,8 @@ class MessageManager extends MessageWindow {
     // the task index FIRST — pendingToolCalls only helps for task_started
     // (the tool_result hasn't arrived yet then) and is EMPTY by the time a
     // completion lands (see the constructor note).
-    if (raw.subtype === 'task_started' || raw.subtype === 'task_notification') this._noteWaitWord(raw.task_id, helperWaits(raw), raw.subtype === 'task_started' ? 'running' : raw.status);
-    const waiter = raw.task_id != null ? this._waiterOf(raw.task_id) : null;   // B-939e
-    if (waiter && !raw.tool_use_id && waiter.toolCallId) raw = { ...raw, tool_use_id: waiter.toolCallId };   // its next word may name the task alone
+    const own = raw.task_id != null ? this._taskMsgFor(null, raw.task_id) : null;   // B-939e: the task's own card
+    if (own && !raw.tool_use_id && own.toolCallId) raw = { ...raw, tool_use_id: own.toolCallId };   // its next word may name the task alone
     if (raw.tool_use_id) {
       const existing = this._taskMsgFor(raw.tool_use_id, raw.task_id);
       if (!existing) { if (raw.subtype === 'task_notification' && !helperWaits(raw)) this._endHeldAsks(raw.task_id, raw.tool_use_id, TERMINAL_TASK_STATUS.has(raw.status) ? raw.status : 'completed', emit); return; }   // B-54e3 unit 6: a helper with no card here
@@ -1867,21 +1869,21 @@ class MessageManager extends MessageWindow {
         // that IS a run id moves to runId; the ack's type wins (2.369.139).
         const prior = existing.taskInfo && typeof existing.taskInfo === 'object' ? existing.taskInfo : null;
         const next = { ...(prior || {}), id: raw.task_id, type: (prior && prior.type) || normalizeTaskType(raw.task_type), description: raw.description || (prior && prior.description) || '', status: 'running', backgrounded: raw.is_backgrounded === true || !!(prior && prior.backgrounded === true) };
+        const over = this._overSince(existing, raw);   // B-3e92: a kept start played over a history that tells more
         if (prior && prior.id != null && /^wf_/.test(String(prior.id)) && String(prior.id) !== String(raw.task_id) && !next.runId) next.runId = String(prior.id);
-        delete next.closedBy;
-        delete next.waits;
-        if (waiter && waiter !== existing) this._taskEnded(waiter, 'completed', 'notification', emit);   // B-939e: it goes on under another call's card
-        delete next.endedAt; // lane touch-chip-cause r4: it runs — no end seen
+        if (over) next.status = prior ? prior.status : 'completed';
+        else { delete next.closedBy; delete next.waits; delete next.endedAt; } // lane touch-chip-cause r4: it runs — no end seen
+        if (own && own !== existing && this._replayAt == null) { this._told(own); if (own.taskInfo?.status === 'running') this._taskEnded(own, 'completed', 'notification', emit); }   // B-939e: it goes on under another call's card
         // the task's own record says it is alive — WHEN (lane Q verify, 2026-09-26)
         { const at = this._taskRecordAt(emit); if (at) next.aliveAt = at; }
-        existing.taskInfo = next;
+        existing.taskInfo = next; this._told(existing);
         this.taskMsgByToolUse.set(raw.tool_use_id, existing.id);
         if (raw.task_id != null) { this.taskMsgByTaskId.set(String(raw.task_id), existing.id); this._adoptHelperOrphans(String(raw.task_id), emit, raw.tool_use_id); } // lane S1: a helper's ask held for this id lands on its card
         if (emit) this._emit({ op: 'edit', id: existing.id, fields: { taskInfo: existing.taskInfo } });
       } else if (raw.subtype === 'task_progress') {
         if (existing.taskInfo) {
           // progress IS liveness: a card the level set closed softly is running (2.369.147)
-          if (existing.taskInfo.status === 'finished' && existing.taskInfo.closedBy === 'level') { existing.taskInfo.status = 'running'; delete existing.taskInfo.closedBy; delete existing.taskInfo.endedAt; }
+          if (existing.taskInfo.status === 'finished' && existing.taskInfo.closedBy === 'level' && this._replayAt == null) { existing.taskInfo.status = 'running'; delete existing.taskInfo.closedBy; delete existing.taskInfo.endedAt; }
           // …and WHEN it was alive (lane Q verify, 2026-09-26): /api/workflow counts
           // the tree as proof of life only while this is fresh (src/workflow-disk.js
           // treeAlive) — a replayed record keeps its own arrival time, so a run that
@@ -1907,12 +1909,14 @@ class MessageManager extends MessageWindow {
           if (emit) this._emit({ op: 'edit', id: existing.id, fields: { taskInfo: existing.taskInfo } });
         }
       } else if (raw.subtype === 'task_notification') {
-        if (existing.taskInfo) {
+        for (const m of new Set(helperWaits(raw) ? [existing] : [existing, own])) {   // an end ends the task's own card too, whichever call it names
+          if (!m || !m.taskInfo || this._toldLater(m)) continue;
+          this._told(m);
           // the record's own status when it is a declared terminal value (failed /
           // stopped / killed); anything else closes as completed, as before. This
           // is the real outcome — it overwrites a level-set guess (`finished`).
-          if (helperWaits(raw)) this._taskWaits(existing, emit);
-          else this._taskEnded(existing, typeof raw.status === 'string' && TERMINAL_TASK_STATUS.has(raw.status) ? raw.status : 'completed', 'notification', emit);
+          if (helperWaits(raw)) this._taskWaits(m, emit);
+          else this._taskEnded(m, typeof raw.status === 'string' && TERMINAL_TASK_STATUS.has(raw.status) ? raw.status : 'completed', 'notification', emit);
         }
       }
     }
@@ -2017,23 +2021,30 @@ class MessageManager extends MessageWindow {
     delete ti.closedBy; delete ti.endedAt;
     if (emit) this._emit({ op: 'edit', id: m.id, fields: { taskInfo: ti } });
   }
-  /** WHAT THE HISTORY SAYS OF A WAIT, word by word (a kept record played again is no word of it): the mark, or what ended the wait and when. A
-   *  word behind the mark is newer than it by its place; where the history does not hold the mark, its stamp is asked. */
-  _noteWaitWord(taskId, waits, status) {
-    if (taskId == null || this._replayAt != null) return;
-    const k = String(taskId), was = this._waitWords.get(k);
-    this._waitWords.set(k, { waits, behind: !waits && !!was && (was.waits || was.behind), at: Number(this._currentTs) || 0, as: status === 'running' || TERMINAL_TASK_STATUS.has(status) ? status : 'completed' });
+  /** THE HISTORY'S WORD STANDS (rows B-3e92, B-939e). A restart plays the kept records behind the history (`replay`), and the hub can have been
+   *  down: what the history tells of a task after the kept record was read is never taken back by it; the kept one adds what the card lacks.
+   *  So a card notes when the history last told of its task: a record of the output ring is the stream's own newest (Infinity), the message that
+   *  tells an end has its stamp. */
+  _told(m, at = Infinity) { const ti = m && m.taskInfo; if (ti && this._replayAt == null) ti[TOLD] = Math.max(ti[TOLD] || 0, Number(at) || 0); }
+  _toldLater(m) { return this._replayAt != null && m.taskInfo[TOLD] > this._replayAt; }
+  /** …and does a kept START find its task over, or told later? The level set and a `task_updated` stand in the ring alone; a call in the
+   *  foreground is over with its result. */
+  _overSince(m, start) {
+    if (this._replayAt == null) return false;
+    const ti = m.taskInfo;
+    return ti ? this._toldLater(m) || ti.closedBy === 'level' || ti.closedBy === 'task_updated' : start.is_backgrounded === false && m.content?.[0]?.type === 'tool_result';
   }
-  /** A restart plays the kept records behind the history (normalizers.js). The hub can have been down when the wait ended: how the history says
-   *  that THIS kept mark ended (`running`: it went on), or null — it still waits. `at` = when the hub read the mark. */
-  waitEndedAs(mark, at) {
-    const w = mark ? this._waitWords.get(String(mark.task_id)) : null;
-    return w && !w.waits && (w.behind || w.at > (Number(at) || 0)) ? w.as : null;
-  }
-  /** The card of a task that waits so, or null. */
-  _waiterOf(taskId) {
-    const id = this.taskMsgByTaskId.get(String(taskId)), m = id ? this.messageIndex.get(id) : null;
-    return m && m.taskInfo && m.taskInfo.waits ? m : null;
+  /** WHERE THE RING SAYS NOTHING OF A TASK, THE WRAPPER'S FACTS ARE THE LAST WORD ON ITS WAIT (row B-939e; src/conversation-facts.js
+   *  `bgStarted[].waits`): it heard every line in its order and was never down. A rebuild asks them behind the history and the kept records, so
+   *  no wait is lost to a ring that rolled past the mark, and none stands that ended out of the hub's hearing. (An older wrapper keeps none.) */
+  settleWaits(tasks) {
+    for (const t of tasks || []) {
+      const m = t.waits ? this._taskMsgFor(null, t.id) : null, ti = m && m.taskInfo;
+      if (!ti || ti[TOLD] === Infinity) continue;
+      if (t.waits === true) this._taskWaits(m, false);
+      else if (t.waits === 'running') delete ti.waits;
+      else if (ti.status === 'running' || ti.closedBy === 'level') this._taskEnded(m, TERMINAL_TASK_STATUS.has(t.waits) ? t.waits : 'completed', 'notification', false);
+    }
   }
   /** THE CONVERSATION STOPPED: a helper that still waits comes back no more, and no word on it will come. */
   _endHelperWaits(emit) {
@@ -2060,13 +2071,14 @@ class MessageManager extends MessageWindow {
     // accumulated forever-'running' cards despite the 2.233.0 closer).
     const taskMsg = this._taskMsgFor(tuMatch ? tuMatch[1].trim() : null, tidMatch ? tidMatch[1].trim() : null);
     if (!taskMsg) this._endHeldAsks(tidMatch ? tidMatch[1].trim() : null, tuMatch ? tuMatch[1].trim() : null, stMatch ? stMatch[1].trim().toLowerCase() : 'completed', emit);   // B-54e3 unit 6
-    this._noteWaitWord(tidMatch ? tidMatch[1].trim() : null, false, stMatch ? stMatch[1].trim().toLowerCase() : 'completed');
-    // a level-set close (`finished`, closedBy 'level') is a guess the real outcome overwrites
-    if (taskMsg?.taskInfo && (taskMsg.taskInfo.status === 'running' || taskMsg.taskInfo.closedBy === 'level')) {
+    for (const m of new Set([taskMsg, tidMatch ? this._taskMsgFor(null, tidMatch[1].trim()) : null])) {   // the call's card, and the task's own
+      this._told(m, this._currentTs);
+      // a level-set close (`finished`, closedBy 'level') is a guess the real outcome overwrites
+      if (!m?.taskInfo || (m.taskInfo.status !== 'running' && m.taskInfo.closedBy !== 'level')) continue;
       const st = (stMatch ? stMatch[1].trim() : 'completed').toLowerCase();
       const smMatch = contentStr.match(/<summary>([\s\S]*?)<\/summary>/);
-      if (smMatch) taskMsg.taskInfo.summary = smMatch[1].trim().slice(0, 200);
-      this._taskEnded(taskMsg, st === 'completed' ? 'completed' : (st || 'completed'), 'notification', emit);
+      if (smMatch) m.taskInfo.summary = smMatch[1].trim().slice(0, 200);
+      this._taskEnded(m, st === 'completed' ? 'completed' : (st || 'completed'), 'notification', emit);
     }
   }
 
@@ -2557,6 +2569,9 @@ class MessageManager extends MessageWindow {
       } else if (existing.permission && existing.permission.resolved === 'allowed' && this._resolutionFromResult(resultText, tr.is_error) === 'stopped') {
         // lane cli-2-1-314-records: the call we allowed RAN and a Stop cut it off (2.1.314's m9t) — the same card says so, patched in place
         existing.permission.resolved = 'stopped';
+        permResolved = true;
+      } else if (existing.permission && existing.permission.letBy && existing.permission.resolved === 'allowed' && this._resolutionFromResult(resultText, tr.is_error) === 'cancelled') {
+        existing.permission.resolved = 'cancelled';   // B-3082: let go by a rule or the mode, and cut off before it ran — THE ASK TABLE's row, whichever of the two came first
         permResolved = true;
       } else if (existing.permission && existing.permission.resolved === 'cancelled' && ['allowed', 'stopped'].includes(this._resolutionFromResult(resultText, tr.is_error))) {
         // B-9ff2 step 3's follow-up (the round wpuahmyim's should, the coordinator's r237): a card WITHDRAWN (`cancelled`, «Not run»)
@@ -3242,13 +3257,13 @@ class MessageManager extends MessageWindow {
         // result's word stands, whichever of the two came first
         const res = Array.isArray(m.content) && m.content[0] && m.content[0].type === 'tool_result' ? m.content[0] : null;
         const ran = !!res && (res.status === 'ok' || res.stoppedWhileRunning === true);
-        // B-3082 (2.1.335): the program let the call run by itself — a rule or the mode allows it now, no answer was read. The card says who, and
-        // nothing of a refusal; a Deny of ours that crossed it came too late. No late Allow either: the call waits for no answer
-        const letBy = letByOf(raw);
+        // B-3082 (2.1.335): the program let the call run by itself — a rule or the mode allows it now, no answer was read. THE ASK TABLE's let-run
+        // row, as on a helper's card: it says who; a person's own Allow that was there first keeps its plain word, a Deny came too late, and a call
+        // whose own result said that it never ran stays so. No late Allow either (`letRun`): the call waits for no answer
+        const p = m.permission, letBy = letByOf(raw);
         if (letBy) {
-          if (m.permission.resolved !== 'stopped') m.permission.resolved = 'allowed';
-          m.permission.letBy = letBy;
-          if (m.permission.answer === 'deny') m.permission.denyLate = true;
+          p.letRun = true;
+          if (noteLetRun(p, p.resolved === 'cancelled' ? p.resolved : LET_AFTER[p.answer] || ASK_INITIAL, 'let-run', letBy) && p.resolved !== 'stopped') p.resolved = 'allowed';
         } else if (m.permission.resolved !== 'stopped' && !ran) m.permission.resolved = 'cancelled';
         // B-9ff2's remainder: a cancel that STATES the late-Allow road (2.1.328's takes_late_allow) makes an Allow of ours that crosses it
         // a late Allow; a cancel without the field (an older program) states nothing, and the card stays as today
@@ -3276,7 +3291,7 @@ class MessageManager extends MessageWindow {
 // end (or the conversation's stop) closed reads UNSAID — «the agent never said whether it ran» — until a later word of the program.
 function lateAllowOf(perm, res) {
   if (!perm || perm.answer !== 'allow') return null;   // only a card the person ALLOWED
-  if (perm.letBy) return null;                         // the call ran by a rule or the mode (B-3082): what became of our answer is no word on it
+  if (perm.letRun) return null;                        // the call ran by a rule or the mode (B-3082): what became of our answer is no word on it
   const ran = !!res && (res.status === 'ok' || res.stoppedWhileRunning === true);
   if (perm.lateNotRun) return ran ? { state: 'ran' } : { state: 'not-run', reason: perm.lateNotRun };
   if (!perm.lateAllowStated) return null;              // no cancel that states the late-Allow road: today's card

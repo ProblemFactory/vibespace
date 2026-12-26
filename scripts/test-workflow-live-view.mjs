@@ -91,7 +91,7 @@ console.log('§2 the normalizer exposes the live task by its run id');
   // NEGATIVE CONTROL: the pre-fix per-KEY loops, spelled verbatim, in a patched copy of the normalizer
   const M = mutantCopies('workflow-live-view', REPO);
   const src = read('src/message-manager.js');
-  const from = src.indexOf('      // THE SET NAMES A CARD, NOT A KEY'), to = src.indexOf("      if (emit) this._emit({ op: 'meta', subtype: 'background-tasks'");
+  const from = src.indexOf('      // THE SET NAMES A CARD, NOT A KEY'), to = src.indexOf("      if (emit && listed) this._emit({ op: 'meta', subtype: 'background-tasks'");
   const PRE = `      const live = new Set(set.map((t) => t.id));
       for (const [tid, msgId] of this.taskMsgByTaskId) {
         if (!live.has(String(tid))) continue;

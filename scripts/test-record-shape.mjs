@@ -1766,7 +1766,7 @@ console.log('§4e the PINNED dumps (lane cli-2-1-288-records, B-e05e): every bui
     const streamAdds35 = Object.entries(rest35).filter(([k]) => isStream35(k)).flatMap(([k, a]) => a.map((x) => 'claude:stream:' + k + '.' + x)).sort();
     const fl335 = Object.entries(R.FIELDS_335 || {}).flatMap(([k, m]) => Object.keys(m).map((x) => k + '.' + x)).sort();
     // row B-3082: ONE field moved to KNOWN with its consumer — the cancel's `answered` (src/helper-ask.js letByOf: who let the call run)
-    // …and row B-939e: `waiting_on_agents` (src/helper-ask.js helperWaits: the helper has not ended)
+    // …and row B-939e: `waiting_on_agents` (src/conversation-facts.js helperWaits: the helper has not ended)
     const KNOWN35 = ['claude:stream:control_cancel_request.answered', 'claude:stream:system/task_notification.waiting_on_agents'];
     ok(`FIELDS_335: the ${fl335.length} fields on nine stream shapes + the ${KNOWN35.length} moved to known with its consumer (${KNOWN35.map((k) => k.replace('claude:stream:', '')).join(', ')}) ARE the dump diff's stream fields without written_at, computed, each of FIELDS_335 IGNORED with a reason naming 2.1.335, never known`,
       fl335.length === 15 && JSON.stringify([...fl335, ...KNOWN35].sort()) === JSON.stringify(streamAdds35) && KNOWN35.every((n) => { const i = n.lastIndexOf('.'), sp = R.SHAPES[n.slice(0, i)], f = n.slice(i + 1); return sp.known.has(f) && !sp.ignored.has(f); }) && fl335.every((n) => { const i = n.lastIndexOf('.'), sp = R.SHAPES[n.slice(0, i)], f = n.slice(i + 1); return !!sp && !sp.known.has(f) && /\(2\.1\.335/.test(sp.ignored.get(f) || '') && sp.ignored.get(f).length > 80; }),
