@@ -14,6 +14,7 @@
 // marker, or now holds a launch, is STALE — red. The census and the lane's insertion script read THIS module.
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 
 export const MARK = /^--?(remote-debugging-port|remote-debugging-pipe|headless)\b/;
@@ -54,8 +55,11 @@ const onlyHeadless = (arr) => arr.elements.every((e) => !e || !MARK.test(strOf(e
  *  the same two thousand files (each planted control differs from the tree in ONE file), and each call parsed every file anew — 47% of
  *  the suite's one-thread run (probe 63f045e90). The answer is a function of the text alone (every caller hands in the same acorn), so
  *  it is kept here by that text, as homeSitesOf keeps its own; each caller gets its OWN copy (structuredClone), so no caller's change
- *  to an answer reaches another's. A text never seen is parsed as before: a planted control's text is its own key. */
+ *  to an answer reaches another's. A text never seen is parsed as before: a planted control's text is its own key.
+ *  THE TEXT ITSELF IS NOT KEPT (B-2ec7): the key is its digest, and what is kept is a copy, whose strings are no pieces of the text (a
+ *  piece holds the whole). Kept by the texts, these answers held every script of the scope in memory, 260 MB. */
 const LAUNCHES = new Map();
+const textKey = (text) => createHash('sha256').update(String(text)).digest('base64');
 /** the home census's parse options (homeSitesOf): census() parses with them, so one tree serves both readers */
 const HOME_OPTS = (sourceType) => ({ ecmaVersion: 'latest', sourceType, allowHashBang: true, allowReturnOutsideFunction: true, allowAwaitOutsideFunction: true, locations: true });
 /** ONE PARSE A TEXT FOR BOTH READERS (主开发 r13797, lane bl-ci): census() is the scope's first whole pass, and homeCensus() walks the
@@ -65,18 +69,18 @@ const HOME_OPTS = (sourceType) => ({ ecmaVersion: 'latest', sourceType, allowHas
  *  for the store census: its walk skips `loc`, and the shebang is the parser's hashbang either way, so every offset is the same. A text
  *  that does not parse as a module is answered by each reader's own road (launchesOf: unparsed; homeSitesOf: module, then script). */
 function launchesSharedOf(f, src, acorn) {
-  const text = String(src), needL = !LAUNCHES.has(text), needH = !HOME_SITES.has(`${f}\0${src}`);
+  const text = String(src), key = textKey(text), needL = !LAUNCHES.has(key), needH = !HOME_SITES.get(f)?.has(key);
   if (needL || needH) {
     let tree = null; try { tree = acorn.parse(text, HOME_OPTS('module')); } catch { }
-    if (needL) LAUNCHES.set(text, launchesOfText(text, { acorn, tree }));
-    if (needH) { try { homeSitesOf(f, src, acorn, tree); } catch { } }   // a throw keeps nothing: homeCensus() meets it as before
+    if (needL) LAUNCHES.set(key, structuredClone(launchesOfText(text, { acorn, tree })));
+    if (needH) { try { homeSitesOf(f, src, acorn, tree, key); } catch { } }   // a throw keeps nothing: homeCensus() meets it as before
   }
-  return launchesOf(text, { acorn });
+  return structuredClone(LAUNCHES.get(key));
 }
 export function launchesOf(src, { acorn }) {
-  const key = String(src);
+  const key = textKey(src);
   let v = LAUNCHES.get(key);
-  if (v === undefined) { v = launchesOfText(key, { acorn }); LAUNCHES.set(key, v); }
+  if (v === undefined) { v = structuredClone(launchesOfText(String(src), { acorn })); LAUNCHES.set(key, v); }
   return structuredClone(v);
 }
 function launchesOfText(src, { acorn, tree = null }) {
@@ -368,11 +372,11 @@ const keyOf = (p) => (p && !p.computed && p.key ? (p.key.type === 'Identifier' ?
 const calleeName = (c) => (c && c.type === 'Identifier' ? c.name : c && c.type === 'MemberExpression' && !c.computed && c.property.type === 'Identifier' ? c.property.name : null);
 /** → { files, sites, configured, versionReads, chromeSpawns, attaches, open: [{file, line, key, what, text}], moved: [{file, n, want, extra, missing, lines}],
  *  unpinned: [file], stale: [file], unparsed: [file] } */
-// ONE analysis per file text (a census is called with a file patched or planted: only that file is read again)
-const HOME_SITES = new Map();
-function homeSitesOf(f, src, acorn, tree = null) {
-  const key = `${f}\0${src}`;
-  if (HOME_SITES.has(key)) return HOME_SITES.get(key);
+// ONE analysis per file text (a census is called with a file patched or planted: only that file is read again), kept by file and,
+// inside it, by the text's digest (B-2ec7): a key joined of the file and its text was a second copy of every script of the scope
+const HOME_SITES = new Map();   // file → Map(its text's key → the answer)
+function homeSitesOf(f, src, acorn, tree = null, key = textKey(src)) {
+  const kept = HOME_SITES.get(f)?.get(key); if (kept) return kept;
   const cnt = { configured: 0, attaches: 0, versionReads: 0, chromeSpawns: 0 };
   const LINES = src.split('\n'), lineText = (n) => (LINES[n - 1] || '').trim().slice(0, 160);
   const r = (() => {
@@ -467,8 +471,9 @@ function homeSitesOf(f, src, acorn, tree = null) {
       });
       return { unparsed: false, sites, open };
   })();
-  const res = Object.freeze({ ...cnt, ...r });
-  HOME_SITES.set(key, res);
+  const res = Object.freeze(structuredClone({ ...cnt, ...r }));   // a copy: a piece of the text would hold all of it
+  let byText = HOME_SITES.get(f); if (!byText) HOME_SITES.set(f, byText = new Map());
+  byText.set(key, res);
   return res;
 }
 export function homeCensus(repo, { acorn, patch = {}, extra = {}, rows = HOME_ROWS } = {}) {
