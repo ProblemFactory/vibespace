@@ -1156,7 +1156,7 @@ console.log('⑮ r10069: a hub that refuses the socket folder it was handed is n
     + `require(${JSON.stringify(WIRING15)}).hubSocketBase();\n`
     + "setInterval(() => { if (!fs.existsSync(process.env.HB_ROOT)) process.exit(0); }, 200);\n"
     + "http.createServer((q, s) => s.end('{}')).listen(Number(process.env.PORT), '127.0.0.1', () => console.log('  VibeSpace vstand-in running at http://localhost:' + process.env.PORT));\n";
-  const M755 = path.join(OUT, 'sb755'); fs.mkdirSync(M755, { recursive: true, mode: 0o755 }); fs.chmodSync(M755, 0o755);
+  const M755 = scratchDir('h5'); fs.chmodSync(M755, 0o755); process.on('exit', () => { try { fs.rmSync(M755, { recursive: true, force: true }); } catch { } });   // a SHORT name: a base has 18 signs at the most (row B-3f56), and a longer one is refused for that
   const rf = async (H, tag) => {
     const root = H.mintRoot('hb-' + tag); for (const d of ['t', 'home']) fs.mkdirSync(path.join(root, d), { recursive: true });
     fs.writeFileSync(path.join(root, 't', 'server.js'), SKR);

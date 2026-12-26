@@ -182,7 +182,7 @@ sceneEnds('② the port file');
 
 sceneEnds('B-fbbe the character type');
 
-const SOCKBASE = path.join(S, 's'); fs.mkdirSync(SOCKBASE, { recursive: true }); // production's base is /tmp (it exists)   // (③'s, the keeper's socket base)
+const SOCKBASE = socketPlaces().attachSocketBase || path.join(S, 's'); fs.mkdirSync(SOCKBASE, { recursive: true }); // production's base is /tmp (it exists); the run's own SHORT one: a start's folder carries the VibeSpace's id (row B-3f56), so a base has 18 signs at the most   // (③'s, the keeper's socket base)
 
 // ═══ ④ THE KEEPER ═══
 console.log('— ④ the keeper on the attach road');
@@ -240,7 +240,7 @@ ok(dcalls[0][0] === 'launch' && dcalls[0][1] === pA.id && dcalls[0][2] === 'Work
 ok(JSON.stringify(cl.args) === JSON.stringify(AT.attachArgv({ profileDir: pA.dir, mark: B.keeperMarkArg(pA.id), hub: B.hubMarkArg(k.hubSwitch()), quiet, extra: [SIGNIN] }).argv) && gateOf(cl.args.includes(B.hubMarkArg(k.hubSwitch()))), 'Chrome ran with the argv table\'s argv for its profile (mark + this hub\'s own switch beside it, row B-456e U3 + quiet switches; no --disable-sync)', cl.args);
 ok(cl.DISPLAY === ':91' && cl.XAUTHORITY === path.join(S, 'xauth-da-fake-1') && cl.ab.length === 0 && gateOf(cl.TMPDIR) && verdictOf(cl.TMPDIR.startsWith(DATA)), 'its env: the display session\'s DISPLAY + XAUTHORITY, the keeper\'s short TMPDIR, NO AGENT_BROWSER_* key (a leaked server one dropped)', cl);
 ok(gateOf(B.isLoopbackCdpUrl(recA.cdpUrl)) && gateOf(recA.cdpUrl.endsWith('/devtools/browser/fake-0001')) && recA.cdpPort === Number(new URL(recA.cdpUrl).port) && recA.browser.pid === recA.pid && recA.cdpBrowser === 'Chrome/154.0.8037.57', 'the cdpUrl = the NEW port file\'s ws url (the endpoint asked: its build recorded)', { cdpUrl: recA.cdpUrl, port: recA.cdpPort, b: recA.cdpBrowser });
-ok(recA.socketDir === path.join(SOCKBASE, `vs-ab-${process.getuid()}`, pA.id) && verdictOf(fs.statSync(recA.socketDir).isDirectory()), 'its socket dir is the config\'s own', recA.socketDir);
+ok(gateOf(k.hubSwitch()) && recA.socketDir === path.join(SOCKBASE, `vs-ab-${process.getuid()}`, `${pA.id}-${k.hubSwitch()}`) && verdictOf(fs.statSync(recA.socketDir).isDirectory()), 'its socket dir is the config\'s own, and this VibeSpace\'s own: its id stands behind the profile\'s (row B-3f56)', recA.socketDir);
 ok(launches().length === 0 && verdictOf(abLog().every((c) => c.argv[0] !== 'open')), 'the driver never launched a browser for it');
 // every driver call on the attach record: --cdp first, the config's root, never a directory or the LAUNCH file
 const o = await k.leaseCliOpts(pA.id, 'bk-00000001');
@@ -259,10 +259,10 @@ ok(viaRuntime.length >= 2 && verdictOf(viaRuntime.every((c) => c.cdp === recA.cd
   ok(stamped === true && verdictOf(viaRuntime.every((c) => c.webmcp === '1')) && verdictOf(withIt.calls.length === 1 && withIt.calls[0] === '1' && withIt.answer === 'AGENT_BROWSER_NO_WEBMCP=1'), 'B-4112 the attach road stamps its launch: every attached call and the agent\'s answer carry the pair', { stamped, viaRuntime: viaRuntime.map((c) => c.webmcp), withIt });
   ok(verdictOf(bare.calls.length === 1 && bare.calls[0] === null && bare.answer === ''), 'B-4112 …and the same browser WITHOUT the stamp (one running at the update) gets the pair on no call and in no answer', bare);
 }
-fs.mkdirSync(path.join(SOCKBASE, `vs-ab-${process.getuid()}`, pB.id), { recursive: true });
+const rootB = path.join(SOCKBASE, `vs-ab-${process.getuid()}`, `${pB.id}-${k.hubSwitch()}`); fs.mkdirSync(rootB, { recursive: true });
 // B's session lives in ITS root (another config) — must survive A's stop
-fs.mkdirSync(path.join(SOCKBASE, `vs-ab-${process.getuid()}`, pB.id, 'fake-sessions', 'vs-' + pB.id), { recursive: true });
-fs.writeFileSync(path.join(SOCKBASE, `vs-ab-${process.getuid()}`, pB.id, 'fake-sessions', 'vs-' + pB.id, 'vs-bk-00000002'), 'x');
+fs.mkdirSync(path.join(rootB, 'fake-sessions', 'vs-' + pB.id), { recursive: true });
+fs.writeFileSync(path.join(rootB, 'fake-sessions', 'vs-' + pB.id, 'vs-bk-00000002'), 'x');
 fs.mkdirSync(path.join(recA.socketDir, 'fake-sessions', 'vs-' + pA.id), { recursive: true });
 fs.writeFileSync(path.join(recA.socketDir, 'fake-sessions', 'vs-' + pA.id, 'vs-bk-00000001'), 'x');
 const chromeA = recA.pid;
@@ -274,7 +274,7 @@ ok(gateOf(closeAll) && closeAll.cdp === recA.cdpUrl && closeAll.root === recA.so
 ok(gateOf(closeAll) && gateOf(closeAll.config) && path.basename(closeAll.config) === 'machine.json', '…naming the LEASE file (the one the agent\'s own commands name), never the launch file machine-<id>.json', closeAll && closeAll.config);
 await until(() => !alive(chromeA) && dcalls.some((c) => c[0] === 'stop' && c[1] === 'da-fake-1'));
 ok(vA.state === 'stopped' && !alive(chromeA) && gateOf(dcalls.some((c) => c[0] === 'stop' && c[1] === 'da-fake-1')) && !dlive.has('da-fake-1'), 'the Chrome was ended by its identity and its display session went with it', { state: vA.state, dcalls });
-ok(sessionsUnder(recA.socketDir).length === 0 && sessionsUnder(path.join(SOCKBASE, `vs-ab-${process.getuid()}`, pB.id)).length === 1, 'close --all ended config A\'s sessions and NOT config B\'s (another root)', { a: sessionsUnder(recA.socketDir), b: sessionsUnder(path.join(SOCKBASE, `vs-ab-${process.getuid()}`, pB.id)) });
+ok(sessionsUnder(recA.socketDir).length === 0 && sessionsUnder(rootB).length === 1, 'close --all ended config A\'s sessions and NOT config B\'s (another root)', { a: sessionsUnder(recA.socketDir), b: sessionsUnder(rootB) });
 // RED control: one shared root for both configs ⇒ the same close --all ends B's session too
 {
   const shared = path.join(S, 'shared-root');
@@ -298,7 +298,7 @@ const isolatedDisplays = (tag) => { const calls = [], live = new Map(); let n = 
   liveRecords: () => [...live.values()],
 } }; };
 const DM = isolatedDisplays('mute');
-const kM = mk({ dataDir: path.join(S, 'data-mute'), displaySessions: DM.DK });
+const kM = mk({ dataDir: path.join(S, 'data-mute'), displaySessions: DM.DK, hubSwitchOf: () => null });   // row B-3f56: …and a VibeSpace whose own id is not certain: its folder has the name without one (read below)
 const pE = kM.createProfile({ label: 'Mute' }, { owner: { kind: 'instance', id: null } });
 fs.writeFileSync(path.join(STATE, 'chrome-mode-' + pE.dir.replace(/[^A-Za-z0-9]/g, '_')), 'never');
 const tE = Date.now();
@@ -659,6 +659,7 @@ sceneEnds('the driver road', { beside: pE.dir });
 // cdp_port_missing AT THE KEEPER (started before Chrome's own exit, on its own keeper): a Chrome that never writes its port
 // ⇒ refused by name, nothing left running
 const err = await muteRun;
+ok(verdictOf(fs.existsSync(path.join(SOCKBASE, `vs-ab-${process.getuid()}`, pE.id))) && verdictOf(!fs.readdirSync(path.join(SOCKBASE, `vs-ab-${process.getuid()}`)).some((n) => n.startsWith(pE.id + '-'))), 'row B-3f56: a VibeSpace whose own id is not certain names its folder by the profile alone, as before');
 const muteChrome = chromeLog().find((l) => l.mode === 'never' && l.args.includes(`--user-data-dir=${pE.dir}`)) || {}; await until(() => !alive(muteChrome.pid));
 const recE = kM._reg().browsers[pE.id];
 ok(gateOf(err) && err.code === 'cdp_port_missing' && recE.state === 'failed' && gateOf(Number.isInteger(muteChrome.pid)) && !alive(muteChrome.pid) && Date.now() - tE >= AT.PORT_WAIT_MS && !DM.live.has(recE.displaySession && recE.displaySession.id), 'a Chrome that writes no port in 5 s ⇒ cdp_port_missing by name, the record failed, the Chrome ended, its display stopped', { code: err && err.code, state: recE.state });

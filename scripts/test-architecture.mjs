@@ -9202,7 +9202,7 @@ await section(async () => {
     ["src/agentd/agentd.js", "root: ROOT, platform: process.platform, tmpdir: os.tmpdir()", "per-user", "sock-path picks a per-user rung (vs-dev-<uid>)"],
     ["src/machine-probes.js", "const roots = [tmpdir || os.tmpdir(), '/tmp', '/var/tmp']", "read", "the command-sandbox check's arm: a device agent on a temp home (a suite's or a lane's scratch) never runs it (lane lg-providers, r6246 (A))"],
     ["src/agentd/client.js", "SP.witnessOrRule({ root: this._root", "per-user", "the same socket rule"],
-    ["src/browser-attach.js", "function attachSocketDir({ base = '/tmp'", "per-user", "the attach socket dir is keyed by uid and profile"],
+    ["src/browser-attach.js", "function attachSocketDir({ base = '/tmp'", "per-user", "the attach socket dir is keyed by uid, profile and the VibeSpace's own id"],
     ["src/browser-attach.js", "String(base).replace(/\\/+$/, '') : '/tmp'", "per-user", "the same"],
     ["src/browser-display.js", "const X11_DIR = '/tmp/.X11-unix';", "system", "the X server's own socket dir"],
     ["src/browser-facts.js", "tmpdirs: [os.tmpdir(), '/tmp']", "read", "the daemon cwd judgment"],

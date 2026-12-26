@@ -611,6 +611,7 @@ const HELD_ROWS = Object.freeze({
     endOrphan: PRIM('async function endOrphan(d, v, {'),
     endDisplay: PRIM('function endDisplay(rec, why) {'),
     endMarked: PRIM('async function endMarked(rec, p) {'),
+    endKept: PRIM('async function endKept(rec, why, door = null) {'),   // row B-3f56: a start's end of what a record keeps, behind the ask whose it is
     sweepNamespace: PRIM('async function sweepNamespace(rec, p, why) {'),
     scanDoor: PRIM('async function scanDoor(rec, scanMark, heldNow = null) {'),
     finishOwed: PRIM('async function finishOwed(rec, site) {'),   // r11604 F3: its callers are the person's End (after the lift) and the Stop's road after its judge
@@ -1113,7 +1114,7 @@ function orphansCopy(name, from, to) {
   ok(l7.state === 'ready' && l7.liveStands && !l7.lines.some((l) => /ENDED-BY-SEAM|CENSUS-THREW/.test(l)), '⑩ L7 a census tick 61 s and 122 s after a silent re-own: the record kept as not answered stays live and its daemon is never swept', l7);
   // 主开发 r11522: the anchor is the census's lookup as it stands (row B-456e U1 added «ownRec(r) &&»; the release's line is gone, so
   // the copy never formed and this control read null)
-  const KL7 = keeperCopy('census-blind', [['        const rec = Object.values(reg.browsers).find((r) => isLocalRec(r) && ownRec(r) && r.pid === d.pid && r.starttime === d.starttime) || null;', '        const rec = null;']]);
+  const KL7 = keeperCopy('census-blind', [["        const rec = named && (named.launch === 'attach' || byOwnHand(named) || !notThisOnes(named, await fileSays((d.env && d.env.AGENT_BROWSER_CONFIG) || '', { rec: named, pid: d.pid, start: d.starttime }))) ? named : null;", '        const rec = null;']]);
   const l7r = KL7 ? await bootScene(KL7, 'l7-red', { ticks: true }) : null;
   ok(gateOf(l7r) && l7r.lines.some((l) => /ENDED-BY-SEAM/.test(l)), '⑩ L7 RED CONTROL (a census that does not count the kept record): the daemon is ended once its Chrome has not answered CDP for a minute', l7r);
 }

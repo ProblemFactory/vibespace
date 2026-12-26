@@ -31,7 +31,7 @@ const PM = await import('../src/lib/browser-panel-model.js');
 const { ok, report } = checker();
 const RIG = driverRig('driver-proof', 'drvproof'), { K, LIMITS, log, REPO, ROOT, HOME, ST, PATH_ENV, COPY, copyFile, at, until, set, lines, launched, startOf, stands, endOne, readHere, rowOf, dataOf, world, copyOf, short } = RIG;
 const LOOK = ['if (stood && !stood.ours) throw notOurs(stood);', '/* RED: what answers there already is not judged */'], AFTER = ['if (!w.ours && (openAtN != null || w.sure)) throw notOurs({ pid: info.pid,', 'if (false) throw notOurs({ pid: info.pid,'];
-const FILE = ["    if (here === true) return { ours: true, folder: null };\n", '    /* RED: the launch file is no proof */\n'];
+const FILE = ["    if (says.here === true) return { ours: true, folder: null };\n", '    /* RED: the launch file is no proof */\n'];
 const release = copyOf('release', [LOOK, AFTER]);   // both looks out: the release's start
 // ── ① ──
 console.log('— ① a driver a person started under that name');
@@ -47,7 +47,7 @@ ok(A1.rec.state === 'failed' && A1.rec.pid === null && !A1.rec.openUnresolved &&
 console.log('— ② a driver of a copy of this data folder');
 const A2 = await alone(K, 'copy', 'copy'), agentSees = (kk, id) => { const v = (((kk.statusFor('bk-0000a5a5') || {}).leases || []).find((l) => l.profileId === id) || {}).browser || null; return v; };
 ok(A2.r.code === 'driver_not_ours' && A2.r.err.why === 'elsewhere' && !A2.r.opened && A2.stands && (A2.page.openLeft || {}).folder === COPY && /another VibeSpace folder/.test(A2.r.err.message) && !A2.r.err.message.includes(COPY), 'refused as another VibeSpace folder\'s, and left running; the row names that folder, the error an agent reads does not', { ...short(A2.r), left: A2.page.openLeft, said: A2.r.err && A2.r.err.message });
-const anyFile = await alone(copyOf('any-file', [['    if (here === true) return { ours: true', '    if (file) return { ours: true']]), 'copy-red', 'copy', { stops: false });
+const anyFile = await alone(copyOf('any-file', [['    if (says.here === true) return { ours: true', '    if (file) return { ours: true']]), 'copy-red', 'copy', { stops: false });
 ok(anyFile.r.code === 'ready' && anyFile.r.pid === anyFile.pid, 'RED, any launch file taken for a proof: the start opens in the other VibeSpace\'s browser', short(anyFile.r));
 const byHand = path.join(ROOT, 'by-hand', 'mine.json'), A5 = await alone(K, 'by-hand', byHand, { stops: true }), a5 = await alone(copyOf('any-other', [['elsewhere: here === false && !!folder', 'elsewhere: here === false && !!file']]), 'by-hand-red', byHand, { stops: false });
 A5.w.end();
@@ -73,7 +73,7 @@ const kept = async (tag, { file = null, start = null, foreign = false, Kmod = K 
 const B1 = await kept('kept'), B2 = await kept('kept-other-start', { start: 7 }), B3 = await kept('kept-copied', { file: copyFile }), B4 = await kept('kept-foreign', { foreign: true });
 ok(B1.r.code === 'ready' && B1.r.pid === B1.pid, 'a driver that carries no launch file, and is the very process the record kept: joined', short(B1.r));
 ok([B2, B3, B4].every((x) => x.r.code === 'driver_not_ours' && !x.r.opened) && B3.r.err.why === 'elsewhere', 'the same number with another start; a record copied with the folder, whose driver runs with the ORIGINAL\'s file; a record not proven this VibeSpace\'s: refused', [B2, B3, B4].map((x) => short(x.r)));
-const noId = await kept('kept-red', { Kmod: copyOf('no-identity', [['    if (here === null && prevRec', '    if (false && prevRec']]) }), first = await kept('kept-red2', { file: copyFile, Kmod: copyOf('identity-first', [['    if (here === null && prevRec', '    if (prevRec']]) });
+const noId = await kept('kept-red', { Kmod: copyOf('no-identity', [['    if (says.here === null && prevRec', '    if (false && prevRec']]) }), first = await kept('kept-red2', { file: copyFile, Kmod: copyOf('identity-first', [['    if (says.here === null && prevRec', '    if (prevRec']]) });
 ok(noId.r.code === 'driver_not_ours' && first.r.code === 'ready' && first.r.pid === first.pid, 'RED, the identity no proof: the record\'s own driver is refused; RED, the identity over the launch file: a copied record takes the original\'s driver', { noId: short(noId.r), first: short(first.r) });
 
 // ── ⑤ ──
@@ -121,7 +121,7 @@ const H1 = await again(K, 'own-hand'), h1 = await again(copyOf('no-hand', [['   
 ok(H1.r1.code === 'ready' && H1.r2.code === 'ready' && H1.r2.pid === H1.r1.pid && H1.r2.launched === null && H1.r2.reads === 0 && h1.r2.code === 'driver_not_ours', 'what this life started it knows by its own hand, and reads no process for it (RED: it is refused where the process cannot be read)', [short(H1.r1), short(H1.r2), short(h1.r2)]);
 const linked = async (Kmod, tag) => { fs.mkdirSync(path.join(dataOf(tag), 'browser-env'), { recursive: true });   // as from the second life of a data folder on: its real path is read once, at the start
   const w = await world(Kmod, tag), link = path.join(ROOT, `link-${tag}`); fs.symlinkSync(dataOf(tag), link); const pid = await w.driver(path.join(link, 'browser-env', path.basename(w.mine))), r = await w.start(); w.end(); return { r, pid }; };
-const H2 = await linked(K, 'linked'), h2 = await linked(copyOf('by-the-words', [['    if (file && facts.configHere(file) === null) await readConfigDir(file, { again: true });\n', '\n']]), 'linked-red');
+const H2 = await linked(K, 'linked'), h2 = await linked(copyOf('by-the-words', [['    if (file && hubFactsOf().configHere(file) === null) await readConfigDir(file, { again: true });\n', '\n']]), 'linked-red');
 ok(H2.r.code === 'ready' && H2.r.pid === H2.pid && h2.r.code === 'driver_not_ours', 'a launch file of this data folder by another path to it is its own (RED, the folder never read: refused)', [short(H2.r), short(h2.r)]);
 const noMoment = async (Kmod, tag, file = null) => { const w = await world(Kmod, tag, { uptimeRead: async () => { throw new Error('a stand-in: not read'); } }); set('runs-with', file); at.blind = !file; let r; try { r = await w.start(); } finally { at.blind = false; } w.end(); return r; };
 const H3 = await noMoment(K, 'no-moment'), h3 = await noMoment(copyOf('older-for-sure', [['if (!w.ours && (openAtN != null || w.sure)) throw', 'if (!w.ours) throw']]), 'no-moment-red'), H4 = await noMoment(K, 'no-moment-copy', copyFile);

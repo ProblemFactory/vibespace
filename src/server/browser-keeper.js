@@ -2294,11 +2294,21 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     let r;
     try { r = await HMK.oldPlace(hub.oldPath, hub.id, { hereFile: HMK.idFileOf(CONFIG_DIR) }); }   // r10133 (a): this folder's own id file, by device and inode
     finally { hub.placeRead = true; }   // 主开发 r12694 W4 / r12697: «could not be read» once this read has ENDED, whatever way it ends (a read that throws too)
-    if (r.answer === 'gone') { hub.movedFrom = hub.oldPath; hubSay('moved', `this data folder MOVED from ${hub.oldPath} (${r.why}): it keeps its mark ${hub.id}; a browser whose config names that old path is this folder's own, and its held browsers are proven again`); moveHere(); }   // 主开发 r10631 S2: only a move the machine proved (the old place holds no such folder) — never the person's word over a place that holds one
+    if (r.answer === 'gone') { hub.movedFrom = hub.oldPath; hubSay('moved', `this data folder MOVED from ${hub.oldPath} (${r.why}): it keeps its mark ${hub.id}; a browser whose config names that old path is this folder's own, and its held browsers are proven again`); moveHere(); keepOldPlace(hub.movedFrom); }   // 主开发 r10631 S2: only a move the machine proved (the old place holds no such folder) — never the person's word over a place that holds one
     else if (r.answer === 'holds') { hub.kind = 'doubt'; hub.why = r.why; hubSay('doubt', `THE DOUBT: ${r.why} — a copy of it, or the leftover of a move? Its running browsers are held (nothing adopted, nothing ended) until the person answers in For you`); fileDoubt(); }
     else { hub.why = r.why; hubSay('away-not-read', `${r.why}: its running browsers stay held; the next start reads it again`); }
     return hub.kind;
   }
+  /** Row B-3f56: …and THE RECORD KEEPS THAT PLACE for the process it names at the move (`movedFrom`: its number, its start, the places this folder stood at): `hub.movedFrom` is known in
+   *  this life alone, and that driver goes on naming its launch file by the old path until it ends. For that very process and for no other: a VibeSpace that is put there later is another */
+  function keepOldPlace(from) {
+    for (const rec of Object.values(reg.browsers)) {
+      const q = rec.held || rec; if (!isLocalRec(rec) || !Number.isInteger(q.pid) || q.starttime == null) continue;   // (one set aside, or whose proof is still read, is noted too: the note alone proves nothing)
+      const m = rec.movedFrom, same = !!m && m.pid === q.pid && String(m.start) === String(q.starttime);
+      rec.movedFrom = { pid: q.pid, start: q.starttime, places: [...new Set([...(same ? m.places : []), from])].slice(-8) }; dirty = true;
+    }
+  }
+  const fromOldPlace = (rec, pid, start, file) => { const m = rec && rec.movedFrom, f = String(file || ''); return !!m && !!f && m.pid === pid && String(m.start) === String(start) && path.normalize(f) === f && m.places.some((d) => f.startsWith(path.join(d, 'browser-env') + path.sep)); };
   /** THE DOUBT's ONE door for the person's word (r9826 U1): ONE For-you item, filed once (its key), standing across restarts */
   /** r12862 W3: does the doubt's open item stand NOW — a READ of the tray (true / false), undefined where the tray cannot be read (the
    *  filing's own fact, hub.doubtFiled, then stands alone). Never files. */
@@ -5587,6 +5597,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     const scanMark = isEph(p) && rec.mark ? String(rec.mark) : null;
     if (!b && !dirs.length && !scanMark) return Promise.resolve(null);
     if (reaping.has(rec.profileId)) return reaping.get(rec.profileId);
+    const goneD = Number.isInteger(rec.pid) ? `its daemon ${rec.pid} is gone` : 'it names no daemon any more';   // row B-3f56: a driver that was let go
     // 主开发 r11604 F1: the reap asks the judge before each further signal — a record that a hold reached meanwhile is signalled no more
     const heldNowR = () => { const hh = heldFor({ profileId: rec.profileId }); return !!(hh && !hh.kept); };
     const pr = (async () => {
@@ -5598,7 +5609,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       } else if (b) {
         r = await endProcess(b.pid, b.starttime, { site: 'the keeper: its orphaned Chrome', heldNow: heldNowR });
         if (r === 'held') return r;   // r11604 F1
-        log.warn?.(`[browser] ${rec.profileId}: ended its own orphaned browser pid ${b.pid} (${b.dir}) — the one recorded for it; its daemon ${rec.pid} is gone (seen by ${seenBy}): ${r}`);
+        log.warn?.(`[browser] ${rec.profileId}: ended its own orphaned browser pid ${b.pid} (${b.dir}) — the one recorded for it; ${goneD} (seen by ${seenBy}): ${r}`);
         if (r !== 'survived') { loseBrowser(rec, r); dirty = true; }   // row B-a2fc C13: kept with the end's own word
         if (!scanMark) return r;
       }
@@ -5611,14 +5622,14 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
           // kept for the person's End on its row (case (a) of the ten lines: the row offers the End without waiting for a start)
           keepHolder(rec.profileId, v, f.holder, d);
           const k = `${rec.profileId}|${v.pid}`;
-          if (!saidForeign.has(k)) { saidForeign.set(k, now()); log.warn?.(`[browser] ${rec.profileId}: its daemon ${rec.pid} is gone (seen by ${seenBy}); ${d} is held by pid ${v.pid}, which is left running — ${v.whyJournal || v.why}`); }
+          if (!saidForeign.has(k)) { saidForeign.set(k, now()); log.warn?.(`[browser] ${rec.profileId}: ${goneD} (seen by ${seenBy}); ${d} is held by pid ${v.pid}, which is left running — ${v.whyJournal || v.why}`); }
           continue;
         }
         if (v.kind !== 'own-orphan') continue; // free: nothing to end (the next start judges it again, by name)
         if (heldNowR()) return 'held';   // r11604 F1
         const e = await endProcess(v.pid, f.holder.starttime, { heldNow: heldNowR });
         if (e === 'held') return e;
-        log.warn?.(`[browser] ${rec.profileId}: ended its own orphaned browser pid ${v.pid} (${d}) — found by the directory's lock: ${v.whyJournal || v.why}; its daemon ${rec.pid} is gone (seen by ${seenBy}): ${e}`);
+        log.warn?.(`[browser] ${rec.profileId}: ended its own orphaned browser pid ${v.pid} (${d}) — found by the directory's lock: ${v.whyJournal || v.why}; ${goneD} (seen by ${seenBy}): ${e}`);
         if (e === 'survived') { keepBrowser(rec, { pid: v.pid, starttime: f.holder.starttime, dir: d }); dirty = true; }
         r = e;
       }
@@ -6002,7 +6013,8 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       const leaseJudged = new Set();   // 主开发 r11816 S2: the daemons that reached the lease judgement at THIS census (their counts alone live on)
       for (const d of daemons) {
         const id = `${d.pid}:${d.starttime}`; const seen = orphanSeen.get(id) || {}; orphanSeen.set(id, seen);
-        const rec = Object.values(reg.browsers).find((r) => isLocalRec(r) && ownRec(r) && r.pid === d.pid && r.starttime === d.starttime) || null;   // row B-456e U1
+        const named = Object.values(reg.browsers).find((r) => isLocalRec(r) && ownRec(r) && r.pid === d.pid && r.starttime === d.starttime) || null;   // row B-456e U1
+        const rec = named && (named.launch === 'attach' || byOwnHand(named) || !notThisOnes(named, await fileSays((d.env && d.env.AGENT_BROWSER_CONFIG) || '', { rec: named, pid: d.pid, start: d.starttime }))) ? named : null;   // row B-3f56: a driver that is not this record's by its launch file is no record's here: reported, never ended
         if (rec && (starting.has(rec.profileId) || stopping.has(rec.profileId))) continue;
         const mark = O.daemonMark(d.env, dirs);
         const lease = !rec && !mark ? O.leaseShape(d, plainFiles) : null;   // row B-a2fc C2 + C3: no record names it, no launch mark, the plain file, a lease's session
@@ -6137,8 +6149,8 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   // copy of this data folder started, answers a start of ours. The open went into its browser, and the record named it: a Stop then ended a stranger's process
   /** WHOSE a driver that answers is, by its number and start: this life's own launch · else the launch file it runs with (`configHere`: of this data folder, true alone)
    *  · else, where that names no other folder, the identity the record before it kept. → {ours, sure: its file was read and is not this data folder's, elsewhere: …and names another VibeSpace's (a person's own file names none), folder: the OTHER data folder it names | null}. Its file is
-   *  read off the loop, in one child, bounded; one not read before is read again here (a start waits for it, once) */
-  async function whoseDriver(profileId, pid, start, prevRec) {
+   *  read off the loop, in one child, bounded; one not read before is read again here (a start waits for it, once). `kept`: the record that may know the process from before a move */
+  async function whoseDriver(profileId, pid, start, prevRec, kept = prevRec) {
     const same = (x, at) => !!x && x.pid === pid && at != null && String(at) === String(start);
     { const h = handStarts.get(profileId); if (same(h, h && h.start)) return { ours: true, folder: null }; }
     const facts = hubFactsOf(), k = `${pid}|${start}`;
@@ -6147,12 +6159,46 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       const r = await boundedRead(HMKE.readConfigs({ ids: [{ pid, start: String(start) }], deadlineMs: ENV_READ_MS }), ENV_READ_MS + 1000), row = r && !r.e && r.v && Array.isArray(r.v.rows) ? r.v.rows.find((x) => x.pid === pid && x.start === String(start)) : null;
       file = row ? row.cfg : null; if (file != null) pathReads.envs.set(k, file);
     }
-    if (file && facts.configHere(file) === null) await readConfigDir(file, { again: true });
-    const here = file ? facts.configHere(file) : null;
-    if (here === true) return { ours: true, folder: null };
-    if (here === null && prevRec && !prevRec.foreign && same(prevRec, prevRec.starttime)) return { ours: true, folder: null };
-    const folder = file ? HMK.dataFolderOfLineage({ config: file }) : null;
-    return { ours: false, sure: here === false && !!file, elsewhere: here === false && !!folder, folder };
+    const says = await fileSays(file, { rec: kept, pid, start });
+    if (says.here === true) return { ours: true, folder: null };
+    if (says.here === null && prevRec && !prevRec.foreign && same(prevRec, prevRec.starttime)) return { ours: true, folder: null };
+    return { ours: false, ...says };
+  }
+  /** WHAT A LAUNCH FILE SAYS OF THE DRIVER THAT RUNS WITH IT (null: not read, '': it names none), by its path and where that path really leads (read off the loop where it is not known
+   *  yet) → {here: true | false | null not known, folder: another data folder it names by its path, elsewhere: …and it is not this one, sure: it was followed, and is not of this folder, none} */
+  async function fileSays(file, { rec = null, pid = null, start = null } = {}) {
+    if (fromOldPlace(rec, pid, start, file)) return { here: true, folder: null, elsewhere: false, sure: false, none: false };
+    if (file && hubFactsOf().configHere(file) === null) await readConfigDir(file, { again: true });
+    const here = file ? hubFactsOf().configHere(file) : null, folder = file && here !== true ? HMK.dataFolderOfLineage({ config: file }) : null;
+    return { here, folder, elsewhere: here === false && !!folder, sure: here === false && !!file, none: file === '' };
+  }
+  /** Row B-3f56 (主开发 r16825): THE DRIVER A RECORD KEEPS IS ASKED WHOSE IT IS BEFORE THIS HUB ENDS IT. A start of a release before row B-5a6d joined whatever answered in its session's
+   *  folder and wrote that number down, and the record vouches for it by its number and start. ONE RULE for every end (`notThisOnes`): its launch file names ANOTHER data folder by its
+   *  path (also where that path could not be followed: not proven is left); or, on a named profile's record whose start handed one out (`launchFile`; a conversation's own can be one its
+   *  shell started), it names none, or one that is not of this folder ⇒ it comes off the record, its browser with it: nothing of it is asked to close and nothing is signalled. → what
+   *  stands, as the sweep names one (`left`) | null: this record's own, or nothing said of it (its identity decides, as before). What this life started is known by hand, and nothing is
+   *  read. Two ends that ask at once (a Stop, and a hub start's) hear one answer: the second would else close the session of a driver that the first has just let go */
+  const NO_LAUNCH_FILE = 'VibeSpace starts every driver of this browser with a launch config, and this process names none: not proven ours, left';
+  const FILE_NOT_HERE = 'its launch config is not of this data folder, so it is not proven ours, left', FILE_UNREAD = 'its launch config lies in a folder that could not be read: not proven, left';
+  const handsFile = (rec) => { const p = profile(rec.profileId); return rec.launchFile === true && !!p && !isEph(p); };
+  const notThisOnes = (rec, w) => (w.elsewhere ? 'it was started from another VibeSpace folder: not ours to end, left' : w.folder ? FILE_UNREAD : !handsFile(rec) ? null : w.none ? NO_LAUNCH_FILE : w.sure ? FILE_NOT_HERE : null);
+  const asksWhose = new Map();   // a record → the question that is out
+  function letGo(rec) {
+    if (asksWhose.has(rec)) return asksWhose.get(rec);
+    if (!rec || !isLocalRec(rec) || rec.launch === 'attach' || pidVerdictOf(rec) !== 'ours') return Promise.resolve(null);
+    const { pid, starttime } = rec, pr = (async () => {
+      const w = await whoseDriver(rec.profileId, pid, starttime, null, rec), why = w.ours ? null : notThisOnes(rec, w);
+      if (!why || rec.pid !== pid || rec.starttime !== starttime) return null;
+      rec.pid = null; rec.starttime = null; rec.browser = null; dirty = true;
+      return { session: rec.ns, pid, starttime, unproven: true, ...(w.folder ? { folder: w.folder } : {}), why };
+    })().finally(() => asksWhose.delete(rec));
+    asksWhose.set(rec, pr); return pr;
+  }
+  /** …and the end that a start of this hub, or an update's mark, gives it → {act: 'end', why, result} | {act: 'left', why}: the words the row then says */
+  async function endKept(rec, why, door = null) {
+    const other = await letGo(rec); if (other) return { act: 'left', why: `${why}. Its process (pid ${other.pid}) was left running: ${other.why.replace(/, left$/, '')}` };
+    if (door) noteDoor(rec.profileId, door, rec.pid);   // B-346d U1: named BEFORE it acts
+    return { act: 'end', why, result: await endProcess(rec.pid, rec.starttime, { termMs: 5000 }) };
   }
   /** A NUMBER IS NO DRIVER: a session says «active» by the number in a file, and after its driver was cut off that number can be any process's by now, one born after the record's open
    *  among them. Where the driver gave no answer of its own (`silent`), only a driver of the process table with that very number and start says that one runs there: the one test of
@@ -6219,7 +6265,8 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
         // driver without an answer). Asked of one older than this open too where the record is a conversation's: that one keeps its number (below)
         const file = row && row.env ? row.env.AGENT_BROWSER_CONFIG : null;
         if (file && hubFactsOf().configHere(file) === null) await boundedRead(readConfigDir(file, { again: true }), left());
-        const theirs = (!!file && hubFactsOf().configHere(file) !== true) || (a.silent && !row);
+        // row B-3f56 (主开发 r16825): …and one whose row names NO launch file, where this start handed one out (`launchFile`): no driver of VibeSpace's runs without one (a conversation's own browser can be one its shell started)
+        const theirs = (!!file && hubFactsOf().configHere(file) !== true) || (a.silent && !row) || (!eph && !!row && !file && rec.launchFile === true);
         if (!d) out = { what: 'found', pid: a.pid, starttime: a.starttime, ownFolder, theirs };
         else {
           if (!theirs) noteDoor(rec.profileId, 'a failed start: the daemon its own open started', d.pid);   // named BEFORE it acts
@@ -8107,6 +8154,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       // r5 LOW 3: the LAUNCH-MARK lineage rides every new record (a refused start too) — a profile once launched with the
       // mark never falls back to the pre-mark rule, whatever record comes next (set again at the launch below)
       if (prevRec && prevRec.mark) rec.mark = prevRec.mark;
+      if (prevRec && prevRec.launchFile) rec.launchFile = true;   // row B-3f56: …and what its last start handed out (set again at the launch below)
       if (prevRec && prevRec.released && p.dir) rec.released = prevRec.released;   // 主开发 r11585 (b): the released number's guard rides the new record until this start's lock read passes; r11604 F6: a profile with no folder drops it at its start
       carryKept(prevRec, rec);   // 主开发 r11816 M1: the kept identity rides the new record (C13)
       if (prevRec && prevRec.openUnresolved) { if (!p.host) { rec.socketDir = prevRec.socketDir; rec.starttime = prevRec.starttime; } rec.openUnresolved = true; if (prevRec.openLeft) rec.openLeft = prevRec.openLeft; }   // r15352: an open nobody saw the end of (forgetOpen)
@@ -8253,7 +8301,8 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       // r13425: THE DRIVER ROAD — the product's switch rides only once the fact landed, and never where a person's own copy wins
       signinOff = await signinRide('driver'); rec.signinOff = signinOff;
       if (signinOff && providerEnv.AGENT_BROWSER_ARGS) providerEnv = { ...providerEnv, AGENT_BROWSER_ARGS: B.launchTail(String(providerEnv.AGENT_BROWSER_ARGS), null, { quiet: quietLog, signinOff }) };   // R5: a provider's own list replaces the config's
-      webmcpLaunch(rec, { config: configForCall(ns, null, {}), args: [providerEnv.AGENT_BROWSER_ARGS, ...(buildEnv && buildEnv.engine ? ENG.engineArgs(buildEnv) : [])] }); // row B-4112 (r15036): this launch's WebMCP pair, over the file every call of this record names (its mark is set above); an engine's own switches ride the keeper's wrapper on this road (engineProgramOf), so they are named here
+      const launchFile = configForCall(ns, null, {}); if (launchFile) rec.launchFile = true; else delete rec.launchFile;   // row B-3f56: THIS start hands its driver a launch file; where none could be written the driver starts without one, and naming none is then no word against it
+      webmcpLaunch(rec, { config: launchFile, args: [providerEnv.AGENT_BROWSER_ARGS, ...(buildEnv && buildEnv.engine ? ENG.engineArgs(buildEnv) : [])] }); // row B-4112 (r15036): this launch's WebMCP pair, over the file every call of this record names (its mark is set above); an engine's own switches ride the keeper's wrapper on this road (engineProgramOf), so they are named here
       rec.launchFlags = !!prow.launchFlags && (argvPrefix.length > 0 || Object.keys(providerEnv).length > 0); // r4: a provider's own launch flags (its env pair; the row's `launchFlags`) — a heal never relaunches it. lane browser-admin 2a: a chromium build pin is NOT one — the heal's `get cdp-url` carries rec.launchEnv (the executable included), so it relaunches the SAME build
       if (stockEnv && stockEnv.args.length) rec.envArgs = stockEnv.args; // stamped: the config file carries them until the next launch
       markLanguageTold(p, stockEnv);   // B-9584 U2b: with the landing below (commitSync before Chrome)
@@ -8667,7 +8716,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     holdsLooked();   // r11550 P2: a start's lock read judges its holder anew — a kept holder gone is a hold lifted
     if (!lk.ok) { const e = failed(lk.code, lk.error); e.holderPid = lk.holderPid; throw e; }
     { const gs = await geoStoreAt(p, stockEnv && stockEnv.geolocation); if (!gs.ok) { sayNotStarted('browser_place_not_held', `its location setting could not be written into its browser profile — ${gs.why}`); throw failed('browser_place_not_held', `"${p.label}" was not started: its location setting could not be written into its browser profile — ${gs.why}; it never runs where a site could read this machine's location`, {}, { said: true }); } }   // B-ae8c (r12135): the journal's words, the person's sentence thrown   // B-9584 U2c: FAIL CLOSED AT THE BROWSER (the profile's own stored denial), before its Chrome starts
-    const so = ATL.ensureSocketDir(AT.attachSocketDir({ base: attachSocketBase || B.SOCKET_DIR_BASE, uid: typeof process.getuid === 'function' ? process.getuid() : null, profileId }));
+    const so = ATL.ensureSocketDir(AT.attachSocketDir({ base: attachSocketBase || B.SOCKET_DIR_BASE, uid: typeof process.getuid === 'function' ? process.getuid() : null, profileId, hub: hubSwitch() }));   // row B-3f56: this VibeSpace's own id in the name, while it is its own alone
     if (!so.ok) throw failed(so.code, so.error);
     let ds = null;
     try { ds = await displayKeeper.launchDisplay({ forBrowser: profileId, label: p.label }); } catch (e) { ds = { state: 'failed', lastError: `${e && e.message}${e && e.code ? ` [${e.code}]` : ''}` }; }
@@ -8915,6 +8964,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     let readFor = 0;
     const dirsRead = new Set(), fileOf = async (d) => {
       const row = ds.find((x) => x.pid === d.pid && String(x.starttime) === String(d.starttime)) || null, cfg = row && row.env ? row.env.AGENT_BROWSER_CONFIG : null, dir = cfg ? path.dirname(String(cfg)) : null;
+      if (fromOldPlace(rec, d.pid, d.starttime, cfg)) return { row, cfg, here: true, folder: null };   // row B-3f56
       if (cfg && hubFactsOf().configHere(cfg) === null && !dirsRead.has(dir) && readFor < PATH_READ_MS) { dirsRead.add(dir); const at = Date.now(); await readConfigDir(cfg, { again: true }); readFor += Date.now() - at; }
       const here = hubFactsOf().configHere(cfg);
       return { row, cfg, here, folder: cfg && here !== true ? HMK.dataFolderOfLineage({ config: cfg }) : null };
@@ -8926,8 +8976,11 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       // 主开发 r15371: THE SOCKET FOLDER IS NAMED BY THE PROFILE'S ID, so a data folder copied beside its living original names the same one: a
       // driver whose launch config is not of this folder (by its path; a path not read is no proof) is left: whose it is is not known here
       const { row, cfg, here, folder } = await fileOf(d);
-      if ((cfg || noMoment) && here !== true) {
-        out.left.push({ session: d.session, pid: d.pid, starttime: d.starttime, unproven: true, ...(folder ? { folder } : {}), why: !cfg ? 'this record keeps no moment of its own open, and nothing read of that process says that VibeSpace started it: not proven, left' : here === false ? 'its launch config is not of this data folder, so it is not proven ours, left' : 'its launch config lies in a folder that could not be read: not proven, left' }); continue;
+      // row B-3f56 (主开发 r16825): A DRIVER THAT CARRIES NO LAUNCH FILE, on a record whose start handed one out (`launchFile`), is none of this record's: a person started it by hand under that session's
+      // name, or it is of a release older than the launch files. Left and named; so is one the table names no file for, or whose table was not read. A record without the word (an older release's): the folder and the moment, until its next start
+      const seen = row || rows0.find((x) => x && x.pid === d.pid && String(x.starttime) === String(d.starttime)), bare = !cfg && rec.launchFile === true && (!!seen || !tableRead);
+      if ((cfg || noMoment || bare) && here !== true) {
+        out.left.push({ session: d.session, pid: d.pid, starttime: d.starttime, unproven: true, ...(folder ? { folder } : {}), why: bare && !seen ? 'the process table could not be read, so what it was started with is not known: not proven, left' : bare ? NO_LAUNCH_FILE : !cfg ? 'this record keeps no moment of its own open, and nothing read of that process says that VibeSpace started it: not proven, left' : here === false ? FILE_NOT_HERE : FILE_UNREAD }); continue;
       }
       // r9766 (e): its Xvfb only by the KEEPER's mark — a process that daemon started (its child or grandchild), or an auth file under the
       // keeper's own temp folder (the daemon's TMPDIR). Never by an equal -auth path alone: a daemon's XAUTHORITY is the hub's inherited
@@ -8945,6 +8998,9 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
   }
   /** the sweep's words on the row and in the journal: what was ended, and what still stands (with its pid). A PERSON's Stop is attended
    *  (主开发 r9284): its answer never says «stopped» while a daemon of that profile still stands — the row reads `failed` */
+  /** Row B-3f56: WHERE THE SWEEP ASKS NOBODY (a shared profile's sessions, a conversation's own browser) a second Stop found nothing left and said «stopped» over the process that the first
+   *  had named: what the row names and is that very process still, by its number and start, is named on → rows as the sweep's `left` */
+  const standsYet = (rec, p) => (p && (isEph(p) || isMediated(p)) && rec.standingBy && Array.isArray(rec.standingBy.procs) ? rec.standingBy.procs.filter((x) => x && x.starttime != null && !subjectGone(x)) : []).map((x) => ({ session: rec.ns, pid: x.pid, starttime: x.starttime, unproven: true, ...(rec.standingBy.folder ? { folder: rec.standingBy.folder } : {}), why: 'an earlier stop left it, and it still runs: not proven ours, left' }));
   const LOOK_AGAIN = 'NOT stopped yet: what its last stop named is not known to run now, and what else runs was not asked — a stop looks again';   // r15769
   const STANDS_RE = /(?:; )?(?:NOT stopped — a daemon of this profile still stands|a daemon of this profile could not be ended|NOT stopped yet): [\s\S]*$/;
   function saySweep(rec, sw, why, { keepFailed = false } = {}) {
@@ -9077,6 +9133,8 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
         // is ended by identity (its Chrome after it) even when the record is not live (an ephemeral that hangs for good: its start never
         // launches over it, so this is the person's way out)
         let own0 = null;
+        const yet0 = standsYet(rec, p0), other0 = why === 'user' ? await letGo(rec) : null;   // row B-3f56: whose it is, first
+        if (other0 && heldNow()) return browserView(rec);
         if (why === 'user' && isLocalRec(rec) && Number.isInteger(rec.pid) && rec.pid > 1 && pidVerdictOf(rec) === 'ours') {
           noteDoor(profileId, 'the stop (user) of its recorded daemon, the record not live', rec.pid); // B-346d U1: named BEFORE it acts
           let xs0 = []; try { xs0 = ownXvfbOf(await (daemonTable || F.daemonRows)(), rec.pid); } catch { xs0 = []; }   // r9923 (the round's should): its own display, read before its end
@@ -9102,6 +9160,8 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
         const late = !!rec.openUnresolved, sw = await sweepNamespace(rec, p0, late && isMediated(p0) ? LATE_OPEN : why);   // r15352: a shared profile's namespace is never swept, but for that one driver
         if (heldNow()) return browserView(rec);   // r11584 R8
         if (late && !rec.openUnresolved) commit();
+        if (other0) sw.left = [other0, ...sw.left.filter((x) => x.pid !== other0.pid)];
+        sw.left.push(...yet0.filter((y) => !sw.left.some((x) => x.pid === y.pid) && !sw.ended.some((x) => x.pid === y.pid) && !(own0 && own0.pid === y.pid) && !subjectGone(y)));
         if (own0 && !(own0.result === 'ended' || own0.result === 'gone')) sw.left.unshift({ session: rec.ns, pid: own0.pid, why: own0.result === 'survived' ? 'it survived SIGKILL' : 'it was not the same process at the signal: never signalled' });
         const endedPids = [...(own0 && (own0.result === 'ended' || own0.result === 'gone') ? [own0.pid] : []), ...sw.ended.map((d) => d.pid)];
         if (endedPids.length || sw.left.length || rec.standing) {
@@ -9188,6 +9248,8 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       }
       // verify r3 M1 (a): BEFORE the first signal the record follows the daemon's in-place relaunch — the browser the
       // SIGKILL below might orphan is the one running NOW, not the one launched
+      const yet = standsYet(rec, p), other = await letGo(rec);   // row B-3f56: whose it is, before anything of it is read, closed or signalled
+      if (heldNow()) return heldStop(LIVE_OWED);
       recaptureBrowser(rec, 'the stop');
       // lane browser-resume (§3.9): a conversation's own browser's tabs are READ before it closes (bounded; the relay's
       // last list stands when they cannot be) — they are what its kept entry gives back
@@ -9195,7 +9257,8 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       if (heldNow()) return heldStop(LIVE_OWED);   // r11584 R8: the kept tabs
       // The CLI's own stop first — it owns the daemon and chromium. A managed
       // ephemeral browser is asked under its session's pairs (its socket dir).
-      if (isEph(p)) await rt.closeAll(null, { extraEnv: pairsEnv(pairsOf(profileId) || [`AGENT_BROWSER_SESSION=${rec.ns}`, `AGENT_BROWSER_NAMESPACE=${rec.ns}`]) });
+      if (other) { /* its session is that driver's: a close would reach it */ }
+      else if (isEph(p)) await rt.closeAll(null, { extraEnv: pairsEnv(pairsOf(profileId) || [`AGENT_BROWSER_SESSION=${rec.ns}`, `AGENT_BROWSER_NAMESPACE=${rec.ns}`]) });
       else { try { await rt.closeAll(rec.ns, { dir: p ? p.dir : null, extraEnv: rec.launchEnv || { AGENT_BROWSER_IDLE_TIMEOUT_MS: '0' } }); } catch (e) { log.warn?.(`[browser] ${profileId}: the CLI's close-all failed (${(e && e.code) || ''} ${(e && e.message) || e}) — the stop goes on to its ladder`); } } // naive study 2: the launch's own view // B-8b87 round 3: a close-all that fails never aborts the stop
       if (heldNow()) return heldStop(LIVE_OWED);   // r11584 R8: the CLI's close
       // lane one-browser-b1: on the ATTACH road the record's process IS Chrome (this keeper spawned it; a CDP session's close
@@ -9231,6 +9294,8 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       // is ended by identity, or left and said with its pid
       if (heldNow()) return heldStop(LIVE_OWED);   // r11584 R8: the reap
       const sw = await sweepNamespace(rec, p, rec.openUnresolved && isMediated(p) ? LATE_OPEN : why);   // r15371: …pressed while a start that then failed was on its way, as the Stop of a record not live
+      if (other) sw.left = [other, ...sw.left.filter((x) => x.pid !== other.pid)];
+      sw.left.push(...yet.filter((y) => !sw.left.some((x) => x.pid === y.pid) && !sw.ended.some((x) => x.pid === y.pid) && !subjectGone(y)));
       if (heldNow()) return heldStop(LIVE_OWED);   // r11584 R8: the sweep — nothing is stamped on a record held now
       rec.state = why === 'failed' ? 'failed' : 'stopped';
       rec.endedAt = now(); rec.stoppedBy = why;
@@ -12646,11 +12711,10 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     const m = rec.endAtBoot; delete rec.endAtBoot; dirty = true;
     const why = String((m && m.why) || 'closed at the update').replace(/[\0-\x1f\x7f]/g, ' ').slice(0, 300);
     const verdict = pidVerdictOf(rec);
-    noteDoor(rec.profileId, 'a hub start: closed at the update', rec.pid); // B-346d U1: named BEFORE it acts
-    const result = verdict === 'ours' ? await endProcess(rec.pid, rec.starttime, { termMs: 5000 }) : verdict;
+    const pid = rec.pid, own = verdict === 'ours' ? await endKept(rec, why, 'a hub start: closed at the update') : null, result = own ? (own.act === 'left' ? 'left' : own.result) : verdict;   // row B-3f56: whose it is, first
     rec.state = result === 'survived' ? 'failed' : 'stopped'; rec.endedAt = now();
-    rec.lastError = `${why} — ended at the update (${result})`; rec.note = O.endedNote({ why, at: now() });
-    log.warn?.(`[browser] ${rec.profileId} ended at the update: ${why} (daemon pid ${rec.pid}: ${result}${m && m.by ? '; marked by ' + String(m.by).slice(0, 60) : ''})`);
+    if (own && own.act === 'left') rec.lastError = own.why; else { rec.lastError = `${why} — ended at the update (${result})`; rec.note = O.endedNote({ why, at: now() }); }
+    log.warn?.(`[browser] ${rec.profileId} ${result === 'left' ? 'closed at the update, its process left running' : 'ended at the update'}: ${why} (daemon pid ${pid}: ${result}${m && m.by ? '; marked by ' + String(m.by).slice(0, 60) : ''})`);
     if (isEph(p)) keptNote('stop', p, { why: 'restart' }); else tabsLost(rec.profileId, 'the update that closed it');
     if (daemonGone(rec)) reapOrphan(rec, 'boot'); // its browser follows, proven by its directory (boot awaits every reap)
     if (rec.launch === 'attach') endDisplay(rec, 'a browser closed at the update');
@@ -12703,8 +12767,9 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
           const answered = !!(i && i.ok);
           own = O.reownVerdict({ daemonAnswered: answered, active, ask: active || !answered ? await askPages(rec) : null, recorded: true });
           if (own.silent) { active = true; own.why = O.silentNoteFor(i && i.raw); rec.note = own.why; rec.silentAt = now(); }   // r9551: its words name the cause; the note goes when it answers again (askSilent)
-          if (own.act === 'end') { noteDoor(rec.profileId, 'a hub start: its page did not answer', rec.pid); own.result = await endProcess(rec.pid, rec.starttime, { termMs: 5000 }); active = false; }
-          log.log?.(`[browser] ${O.reownLine({ pid: rec.pid, profileId: rec.profileId, act: own.act, why: own.why, result: own.result || null })}`);
+          const pid0 = rec.pid;
+          if (own.act === 'end') { own = await endKept(rec, own.why, 'a hub start: its page did not answer'); active = false; }   // row B-3f56: whose it is, first
+          if (own.act !== 'left') log.log?.(`[browser] ${O.reownLine({ pid: pid0, profileId: rec.profileId, act: own.act, why: own.why, result: own.result || null })}`);
         }
       }
       const v = B.adoptVerdict(rec, { verdict, active });
@@ -12712,7 +12777,8 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
       if (v.state === 'ready') delete rec.standingWas;   // r15769: that start came up
       // lane engine-spi-egress r2: a WRAPPED browser is ready only behind ITS proxy again — re-bound on the port its launch view
       // names; a port another program holds ⇒ ended by identity, said by name (never left behind a dead or a foreign proxy)
-      if (v.state === 'ready' && rec.egress) { const eg = await egressAdopt(rec); if (!eg.ok) { egressNotice(rec, p, eg); own = { act: 'end', why: eg.error, result: await endProcess(rec.pid, rec.starttime, { termMs: 5000 }) }; v.state = 'failed'; } }
+      if (v.state === 'ready' && rec.egress) { const eg = await egressAdopt(rec); if (!eg.ok) { egressNotice(rec, p, eg); own = await endKept(rec, eg.error); v.state = 'failed'; } }
+      if (own && own.act === 'left') v.lastError = own.why;
       if (own && own.act === 'end') { v.lastError = `${own.why} — its daemon was ended at the restart (${own.result})`; rec.note = O.endedNote({ why: own.why, at: now() }); }
       if (v.state === 'ready' && p && rec.cdpUrl && agentRoadOf(p).mode && mediator && typeof mediator.adopt === 'function') {   // (lane chrome-157: THE WINDOW's fourth door, W6 — a hub that stopped mid-download left the profile's folder an agent's: put back before this profile's first grant, tried again, said by the mediator when it could not be)
         mediator.adopt(p.id, rec.cdpUrl).catch(() => { });
@@ -13466,7 +13532,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     setEnvironment, // B-9584 U3: the profile's environment — the person's save in its «Environment…» dialog
     // P6 (§6.2 / §6.5): is `sharing:"instance"` a value here; the proxy (the routes ask it nothing directly)
     mediationOn, isMediated, mediator: () => (mediationOn() ? mediator : null),
-    storeFile, STORE_FILE, uid, _reg: () => reg, _webmcpLaunch: webmcpLaunch /* row B-4112: a suite's seam — the launch's one decision over a record */, _idleHoldersOf: (pid) => { ensureLoaded(); return holdersForIdle(String(pid || "")); } /* 主开发 r14990 (E): a suite's read of the idle clock's holders (the rule's one place) */, _startHealing: (pid) => { ensureLoaded(); return startHealing(String(pid || '')); } /* r15032: a suite's seam — the keeper's own relaunch, as its two roads call it */, _tickArmed: () => !!timer /* row B-a2fc C9: a suite's seam — the real timer armed */, _doorOf: (profileId) => lastDoor.get(String(profileId)) || null /* r16149 (b): a suite's seam — the last door that acted on it */, _reapOrphan: (profileId, seenBy = 'a suite') => { ensureLoaded(); return reapOrphan(reg.browsers[String(profileId || '')], seenBy); } /* row B-a2fc C13: a suite's seam — the keeper's own reap of a record's leftover browser */, _lockKept: () => lockKept, _starting: () => starting /* 主开发 r11816 S4: a suite's seam — a start begun inside an end's grace */, /* r10002 (1): a suite's seam */ _cloneHolderAlive: (p) => cloneHolderAlive(p), /* B-079b N5b (C): a suite's seam */ _engineChoiceOf: async (p, c) => recordedChoice(p, await launchEngineOf(p, c)), /* r4745: a suite's seam — the launch's recorded choice (tabWatch: states AND measures) */ tabWatchReset, /* r4745: the page watch reopened */ _takeBackFacts: () => takeBackSeen.slice(), _takeBack: async (profileId, browserKey) => { const p = profile(profileId); const o = p ? await leaseCliOpts(p.id, browserKey) : null; return o ? takeBackOwnTab(p, browserKey, o, !!(bf.lastVersion() !== undefined && B.floorVerdict(bf.lastVersion()).sharedProfiles)) : null; }, /* row B-0e4a: a suite's seam — the take-back alone, as the rebind calls it */ _proxyCredHeld: (id) => proxyCreds.has(String(id || '')), /* a suite's seam: whether the forwarders' login entry holds this profile (a yes/no — no secret crosses) */ _forwardersClose: () => Promise.all([...egressProxies.values()].map((e) => e.px.close({ cut: true }).catch(() => { }))).then(() => { egressProxies.clear(); }), /* B-8b87 cure: a suite's stand-in for this process's end (its forwarders' ports free for the next keeper's re-bind) */ _facts: bf, _runtime: rt,
+    storeFile, STORE_FILE, uid, _reg: () => reg, _letGo: letGo /* row B-3f56: a suite's seam — whose the driver of a record is, before an end */, _webmcpLaunch: webmcpLaunch /* row B-4112: a suite's seam — the launch's one decision over a record */, _idleHoldersOf: (pid) => { ensureLoaded(); return holdersForIdle(String(pid || "")); } /* 主开发 r14990 (E): a suite's read of the idle clock's holders (the rule's one place) */, _startHealing: (pid) => { ensureLoaded(); return startHealing(String(pid || '')); } /* r15032: a suite's seam — the keeper's own relaunch, as its two roads call it */, _tickArmed: () => !!timer /* row B-a2fc C9: a suite's seam — the real timer armed */, _doorOf: (profileId) => lastDoor.get(String(profileId)) || null /* r16149 (b): a suite's seam — the last door that acted on it */, _reapOrphan: (profileId, seenBy = 'a suite') => { ensureLoaded(); return reapOrphan(reg.browsers[String(profileId || '')], seenBy); } /* row B-a2fc C13: a suite's seam — the keeper's own reap of a record's leftover browser */, _lockKept: () => lockKept, _starting: () => starting /* 主开发 r11816 S4: a suite's seam — a start begun inside an end's grace */, /* r10002 (1): a suite's seam */ _cloneHolderAlive: (p) => cloneHolderAlive(p), /* B-079b N5b (C): a suite's seam */ _engineChoiceOf: async (p, c) => recordedChoice(p, await launchEngineOf(p, c)), /* r4745: a suite's seam — the launch's recorded choice (tabWatch: states AND measures) */ tabWatchReset, /* r4745: the page watch reopened */ _takeBackFacts: () => takeBackSeen.slice(), _takeBack: async (profileId, browserKey) => { const p = profile(profileId); const o = p ? await leaseCliOpts(p.id, browserKey) : null; return o ? takeBackOwnTab(p, browserKey, o, !!(bf.lastVersion() !== undefined && B.floorVerdict(bf.lastVersion()).sharedProfiles)) : null; }, /* row B-0e4a: a suite's seam — the take-back alone, as the rebind calls it */ _proxyCredHeld: (id) => proxyCreds.has(String(id || '')), /* a suite's seam: whether the forwarders' login entry holds this profile (a yes/no — no secret crosses) */ _forwardersClose: () => Promise.all([...egressProxies.values()].map((e) => e.px.close({ cut: true }).catch(() => { }))).then(() => { egressProxies.clear(); }), /* B-8b87 cure: a suite's stand-in for this process's end (its forwarders' ports free for the next keeper's re-bind) */ _facts: bf, _runtime: rt,
     floorFacts, checkFloorNow, // B-0b8c (lane browser-probe-transient): the facts API + the For-you notice's Check again
     detachGrants, // lane lg-store-writes, the moved2 cure 2: a keeper that ends (a migration's private one) answers no grant change
     whenLanded, // lane lg-store-writes, the moved2 cure 2: a reply / a login fill waits (bounded) for the registry as it is now

@@ -248,6 +248,9 @@ export const ATTACH_ASSERT = /\.launch\s*[!=]==\s*'attach'|\bwhy\s*[!=]==\s*'att
 export const ATTACH_ROWS = Object.freeze({
   'scripts/test-browser-keeper-launch.mjs': 'the keeper\'s attach road over a FAKE google-chrome in FAKE_BIN (a node stand-in) — no real Chrome starts',
   'scripts/test-browser-keeper.mjs': 'the PURE launchRoad verdicts and the product\'s launch argv asserted as data — no Chrome starts',
+  'scripts/test-browser-attach-folder.mjs': 'a PURE name and a census of the tree\'s text: a line of the keeper quoted — no keeper is made, no Chrome starts',
+  'scripts/test-browser-driver-stop.mjs': 'a line of the keeper quoted for a red copy: its drivers and browsers are stand-ins (`sleep`), so no Chrome starts',
+  'scripts/test-browser-orphans.mjs': 'a line of the keeper quoted for a red copy, and records of an attached browser over stand-in processes — no Chrome starts',
   'scripts/test-browser-picture.mjs': 'a PURE picture verdict whose `why` is the attach road — no Chrome, no keeper starts one',
   'scripts/ci.mjs': 'the tier runner (a module suites import): a suite row\'s words name the attach road — it starts no Chrome',
 });

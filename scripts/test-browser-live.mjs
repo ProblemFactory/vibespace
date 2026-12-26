@@ -391,7 +391,7 @@ async function legAttach() {
   const AT9 = require('../src/browser-attach.js');
   const ATL9 = require('../src/server/browser-attach-launch.js');
   const B9 = require('../src/browser-profiles.js');
-  const R9 = path.join(ROOT, 'b1'); const SB = scratch('b1s'); EXTRA_ROOTS.push(SB); // the socket root must stay short (≤ 103-byte socket paths)
+  const R9 = path.join(ROOT, 'b1'); const SB = scratch('b1'); EXTRA_ROOTS.push(SB); // the socket root must stay short (≤ 103-byte socket paths; an attach browser's folder carries the VibeSpace's id, row B-3f56: 18 signs at the most)
   for (const d of [R9, SB, path.join(R9, 'home'), path.join(R9, 'xdg'), path.join(R9, 'data'), path.join(R9, 'desk')]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
   const env = { ...envBase, HOME: driverHome(path.join(R9, 'home')), XDG_RUNTIME_DIR: path.join(R9, 'xdg') };   // B-8695 follow (r4974 (1)): the driver's line in this home from its first launch
   for (const k of ['DBUS_SESSION_BUS_ADDRESS', 'DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY']) delete env[k]; // never the owner's bus or display
@@ -473,6 +473,11 @@ async function legAttach() {
     await abRun(['eval', 'document.getElementById("big").style.background="#f0f0f0";1'], penv); await sleep(600);
     ok(drops.length === 0, `⑨ …and the keeper's calls between the agent's never drop the session's connection (${drops.length} "connected: false" on the stream)`, JSON.stringify(drops.slice(0, 2)));
     if (PNG && frames.length) fs.writeFileSync(path.join(PNG, 'b1-stream-frame.jpg'), Buffer.from(frames[frames.length - 1].data, 'base64'));
+    // row B-3f56: A COPY OF THIS DATA FOLDER HOLDS THE SAME PROFILE AND THE SAME CONVERSATION. The real driver, asked under the same session and namespace in the folder that the copy names (its own
+    // id behind the profile's), is another driver than this conversation's; asked in this one's folder again it is the same: two folders are two drivers, one folder is one
+    { const copy = ATL9.ensureSocketDir(AT9.attachSocketDir({ base: SB, uid: process.getuid(), profileId: p.id, hub: 'hcopy234567' })), there = { ...penv, AGENT_BROWSER_SOCKET_DIR: copy.dir }, of = (se) => { const d = driverDaemonOf(env, se, [ROOT, SB]); return d ? `${d.pid}:${d.starttime}` : null; };
+      sess9.push({ ...sess9[0], AGENT_BROWSER_SOCKET_DIR: copy.dir }); const here0 = of(sess9[0]), a3 = await abRun(['eval', '1+1'], there), theirs = of(sess9.at(-1)), b3 = await abRun(['eval', '1+1'], penv), here1 = of(sess9[0]);
+      ok(gateOf(copy.ok) && gateOf(k.hubSwitch()) && rec.socketDir.endsWith(`-${k.hubSwitch()}`) && gateOf(a3.ok) && gateOf(b3.ok) && gateOf(here0) && verdictOf(!!theirs && theirs !== here0) && here1 === here0, '⑨ row B-3f56: under the folder that a copy of this data folder names, the same conversation\'s session is another driver, and this one\'s stays its own', JSON.stringify({ here0, theirs, here1, dir: rec.socketDir, copy: copy.dir || copy.code, a3, b3 })); }
     // THE X CLICK: a private viewer attaches (xpra maps a window only for a client), xdotool clicks on the SESSION's display
     const VD = [2731, 2733, 2735].find((n) => !fs.existsSync(`/tmp/.X11-unix/X${n}`) && !fs.existsSync(`/tmp/.X${n}-lock`));
     const sx = ds.x11EnvFor(drec.id);

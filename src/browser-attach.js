@@ -56,6 +56,7 @@ function driverAtLeast(v, min = ATTACH_MIN_DRIVER) {
 /** The socket path tail past a socket root for our name shapes (`<root>/namespaces/vs-bp-<8 hex>/run/vs-bk-<8 hex>.sock`). */
 const SOCKET_TAIL_BYTES = '/namespaces/vs-bp-00000000/run/vs-bk-00000000.sock'.length;
 const SOCKET_PATH_MAX = 103;
+const HUB_ID_RE = /^h[a-z2-7]{10}$/;   // a VibeSpace's own id (src/hub-mark.js; this file imports nothing: test-browser-attach-folder holds the two equal)
 /** The launch keys a CDP call must never carry (any of them is a LAUNCH request of the driver's): dropped from every
  *  keeper call on an attach record — the endpoint rides `--cdp` instead, the socket root is the config's own. */
 const ATTACH_DROP_ENV = Object.freeze(['AGENT_BROWSER_PROFILE', 'AGENT_BROWSER_CDP', 'AGENT_BROWSER_AUTO_CONNECT', 'AGENT_BROWSER_HEADED', 'AGENT_BROWSER_EXECUTABLE_PATH', 'AGENT_BROWSER_ARGS', 'AGENT_BROWSER_PROVIDER', 'AGENT_BROWSER_SOCKET_DIR']);
@@ -207,13 +208,17 @@ function portMissing({ waitedMs = PORT_WAIT_MS, stale = false } = {}) {
 /** THE SOCKET DIR OF ONE CONFIG (design §2.1: `close --all` must not cross configs): `<base>/vs-ab-<uid>/<profileId>` —
  *  the short per-uid root (browser-profiles' `socketDirDecision` spelling) + the profile's own directory. Every keeper call
  *  on an attach record and the agent's own pairs name it, so a session of this config lives there and nowhere else.
+ *  Row B-3f56 (主开发 r16825): …AND THE VIBESPACE'S OWN ID AFTER THE PROFILE'S (`<profileId>-<hub>`): a copy of a data folder holds the same
+ *  profiles and the same conversations, so without it two VibeSpaces of one user met in one folder. `hub` null (an id that is not certain) =
+ *  the name without it. THE ONE FUNCTION THAT GIVES THE NAME: every reader takes the folder from the record of the browser that was opened with
+ *  it (`rec.socketDir`; test-browser-attach-folder's census), so a browser opened under an older name goes on where it is.
  *  → `{dir, parent, bytes, fits}` (bytes = the longest socket path our names make under it). */
-function attachSocketDir({ base = '/tmp', uid = null, profileId } = {}) {
+function attachSocketDir({ base = '/tmp', uid = null, profileId, hub = null } = {}) {
   const b = /^\/[A-Za-z0-9._/-]*$/.test(String(base || '')) ? String(base).replace(/\/+$/, '') : '/tmp';
   const parent = `${b}/vs-ab-${Number.isInteger(uid) && uid >= 0 ? uid : 'u'}`;
   const id = /^[a-z0-9][a-z0-9-]{0,40}$/i.test(String(profileId || '')) ? String(profileId) : null;
   if (!id) return { dir: null, parent, bytes: 0, fits: false };
-  const dir = `${parent}/${id}`;
+  const dir = `${parent}/${id}${HUB_ID_RE.test(String(hub == null ? '' : hub)) ? `-${hub}` : ''}`;
   const bytes = dir.length + SOCKET_TAIL_BYTES; // ASCII by construction (the base and the id are both checked above): characters = bytes
   return { dir, parent, bytes, fits: bytes <= SOCKET_PATH_MAX };
 }

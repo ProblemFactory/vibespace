@@ -1774,18 +1774,18 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     // signalled; the machine's own folder is read only for the REAL process table (a stand-in table reads the folder its leg hands in)
     const SDR = require(path.join(REPO, 'src/socket-dir.js')), BPR = require(path.join(REPO, 'src/browser-profiles.js'));
     const ATT = require(path.join(REPO, 'src/browser-attach.js')), ATLc = require(path.join(REPO, 'src/server/browser-attach-launch.js'));
-    const UIDs = process.getuid(), SBs = path.join(KR, 's'), SHD = path.join(SBs, `vs-ab-${UIDs}`), LONGH = path.join(KR, 'h'.repeat(60));
+    const UIDs = process.getuid(), SBs = scratch('ks') /* a SHORT base (18 signs at the most: an attach folder carries the VibeSpace's id, row B-3f56) */, SHD = path.join(SBs, `vs-ab-${UIDs}`), LONGH = path.join(KR, 'h'.repeat(60));
     fs.mkdirSync(SBs, { recursive: true, mode: 0o700 });
     const fell = SDR.decideSocketRoot({ names: BPR.KEEPER_SOCKET_NAMES, env: { HOME: LONGH }, base: SBs, uid: UIDs });   // the driver road: no place of its own
-    const OWNA = 'bp-0000a0c1', OWNN = 'bp-0000a0c4', THEIRS = 'bp-0000a0c2';
-    const attd = ATLc.ensureSocketDir(ATT.attachSocketDir({ base: SBs, uid: UIDs, profileId: OWNA }));   // the attach road: the run's config
+    const OWNA = 'bp-0000a0c1', OWNN = 'bp-0000a0c4', THEIRS = 'bp-0000a0c2', HUBA = 'haaaaaaaaaa';
+    const attd = ATLc.ensureSocketDir(ATT.attachSocketDir({ base: SBs, uid: UIDs, profileId: OWNA, hub: HUBA }));   // the attach road: the run's config, by the name a start gives it (row B-3f56: the VibeSpace's own id behind the profile's)
     fs.mkdirSync(path.join(SHD, 'namespaces', `vs-${OWNN}`), { recursive: true, mode: 0o700 });   // the driver road's namespace of the run's profile
-    fs.mkdirSync(path.join(SHD, THEIRS), { mode: 0o700 });   // the OWNER's browser, started while the row runs
+    fs.mkdirSync(path.join(SHD, THEIRS), { mode: 0o700 }); fs.mkdirSync(path.join(SHD, `${THEIRS}-hbbbbbbbbbb`), { mode: 0o700 });   // the OWNER's browser, started while the row runs, by the older name and by today's
     const shq = { ...q, shared: { dir: SHD, runBase: null } };
     const hSh = K.createHeld(shq); hSh.ownName(OWNA); hSh.ownName(OWNN); const vSh = K.verdict(hSh), jSh = K.verdictJudged(vSh);
     const hOk = K.createHeld(shq); hOk.ownName('bp-0000a0c3'); const vOk = K.verdict(hOk), jOk = K.verdictJudged(vOk);   // a run whose starts each had a place of its own
     const keptS = SDR.decideSocketRoot({ names: BPR.KEEPER_SOCKET_NAMES, env: { HOME: LONGH, XDG_RUNTIME_DIR: '/x' }, base: path.join(KR, 's2'), uid: UIDs });   // its own short runtime folder
-    ok(fell.use === SHD && attd.ok === true && vSh.shared === 2 && jSh.pass === false && /MADE UNDER THE MACHINE's SHARED SHORT SOCKET FOLDER .*: 2 — bp-0000a0c1, namespaces\/vs-bp-0000a0c4$/.test(vSh.line) && !vSh.line.includes(THEIRS)
+    ok(fell.use === SHD && attd.ok === true && vSh.shared === 2 && jSh.pass === false && /MADE UNDER THE MACHINE's SHARED SHORT SOCKET FOLDER .*: 2 — bp-0000a0c1-haaaaaaaaaa, namespaces\/vs-bp-0000a0c4$/.test(vSh.line) && !vSh.line.includes(THEIRS)
       && vOk.shared === 0 && jOk.pass === true && !/shared short socket folder|SHARED SHORT SOCKET FOLDER/.test(vOk.line)   // nothing of the run's there: the line as it was
       && keptS.needed === false && !fs.existsSync(path.join(KR, 's2'))
       && K.createHeld(q).shared === null && K.createHeld({ say: () => {} }).shared !== null
@@ -1796,8 +1796,11 @@ console.log('— B-0bd4 U1: the birth read (C locale + UTC on ps; unread told fr
     // entry there for the run's (the owner's own browser read as the run's — judged by time or presence alone)
     const KSN = await import(pathToFileURL(plant('shared-none', "  if (v.named > 0 || v.left > 0 || sh > 0) return { judged: true, pass: v.standing.length === 0 && !(v.left > 0) && sh === 0,", "  if (v.named > 0 || v.left > 0) return { judged: true, pass: v.standing.length === 0 && !(v.left > 0),")).href);
     const hSN = KSN.createHeld(shq); hSN.ownName(OWNA); const jSN = KSN.verdictJudged(KSN.verdict(hSN));
-    const KSA = await import(pathToFileURL(plant('shared-any', "mine = (n) => ids.has(n) || (n.startsWith('vs-') && ids.has(n.slice(3)));", "mine = () => true;")).href);
+    const KSA = await import(pathToFileURL(plant('shared-any', "mine = (n) => ids.has(n) || (n.startsWith('vs-') && ids.has(n.slice(3))) || ids.has(n.replace(/-h[a-z2-7]{10}$/, ''));", "mine = () => true;")).href);
     const hSA = KSA.createHeld(shq); const vSA = KSA.verdict(hSA);
+    const KSO = await import(pathToFileURL(plant('shared-old-name', " || ids.has(n.replace(/-h[a-z2-7]{10}$/, ''));", ";")).href);   // row B-3f56: a copy that knows the attach road's folder by the older name alone
+    const hSO = KSO.createHeld(shq); hSO.ownName(OWNA); hSO.ownName(OWNN); const vSO = KSO.verdict(hSO);
+    ok(vSO.shared === 1 && !vSO.line.includes(HUBA), "row B-3f56 RED: a copy that knows the attach road's folder by the profile's id alone misses the run's own there, for a start names it with the VibeSpace's id behind it", { so: vSO.line });
     ok(jSN.pass === true && vSA.shared >= 2 && vSA.line.includes(THEIRS),
       "r9806 / r9809 REDs: a copy whose verdict never counts the shared folder passes over the run's entry (a plain green); a copy that takes every entry there for the run's counts the owner's own browser", { jSN, sa: vSA.line });
     // 主开发 r9818 (4) (B-1279): THE RUN's OWN SOCKET FOLDER — a socket of the run still standing under it at the end is a CROSS (named), and

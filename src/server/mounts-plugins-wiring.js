@@ -212,7 +212,7 @@ function browserSocketBaseOf(env = process.env, { uid = (typeof process.getuid =
   const v = raw.replace(/\/+$/, '');
   if (!path.isAbsolute(v) || B.socketDirBaseOf(v) !== v) return { base: null, why: `${JSON.stringify(raw)} is not an absolute, shell-safe path` };
   const d = B.socketDirDecision({ names: B.KEEPER_SOCKET_NAMES, home: '/', uid, base: v });
-  const a = AT.attachSocketDir({ base: v, uid, profileId: B.KEEPER_SOCKET_NAMES.ns.replace(/^vs-/, '') });
+  const a = AT.attachSocketDir({ base: v, uid, profileId: B.KEEPER_SOCKET_NAMES.ns.replace(/^vs-/, ''), hub: `h${'a'.repeat(10)}` });   // row B-3f56: the longest name a start can give (any id: they are all as long)
   if (!d.fits || !a.fits) return { base: null, why: `${JSON.stringify(v)} is too long for the keeper's names under it (${Math.max(d.dirBytes, a.bytes)} bytes; the driver allows ${B.SOCKET_PATH_MAX})` };
   let st = null; try { st = fs.lstatSync(v); } catch (e) { return { base: null, why: `${JSON.stringify(v)} cannot be looked at (${(e && e.code) || 'unreadable'}) — it is never made` }; }
   if (st.isSymbolicLink() || !st.isDirectory()) return { base: null, why: `${JSON.stringify(v)} is not a real folder (a link, or not a directory)` };

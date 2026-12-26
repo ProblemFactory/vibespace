@@ -152,9 +152,9 @@ const bornIn = (P, id) => { const rs = P.runStart(); return !!id && rs != null &
 export const SHARED_SOCKET_BASE = '/tmp';
 export const sharedSocketDir = (uid = (typeof process.getuid === 'function' ? process.getuid() : null)) => `${SHARED_SOCKET_BASE}/vs-ab-${Number.isInteger(uid) && uid >= 0 ? uid : 'u'}`;
 /** the run's own entries in the shared folder: its children and its `namespaces/` children (the driver road's), each THE RUN's when its
- *  name is a profile id the run made, or that id's namespace (`vs-<id>`) → { dir, read, own: [name], ids } */
+ *  name is a profile id the run made, that id's namespace (`vs-<id>`), or that id and a VibeSpace's own (`<id>-<hub>`, the attach road's folder since row B-3f56) → { dir, read, own: [name], ids } */
 export function sharedSocketEntries({ dir = sharedSocketDir(), own = new Set(), lstat = fs.lstatSync, readdir = fs.readdirSync } = {}) {
-  const ids = new Set([...own].map(String).filter(Boolean)), mine = (n) => ids.has(n) || (n.startsWith('vs-') && ids.has(n.slice(3)));
+  const ids = new Set([...own].map(String).filter(Boolean)), mine = (n) => ids.has(n) || (n.startsWith('vs-') && ids.has(n.slice(3))) || ids.has(n.replace(/-h[a-z2-7]{10}$/, ''));
   const out = { dir, read: 'read', own: [], ids: ids.size };
   try { lstat(dir); } catch (e) { out.read = e && e.code === 'ENOENT' ? 'absent' : `not read (${(e && e.code) || 'unreadable'})`; return out; }
   const look = (d, prefix) => { let names = []; try { names = readdir(d).map(String); } catch { return; } for (const n of names) if (mine(n)) out.own.push(prefix + n); };

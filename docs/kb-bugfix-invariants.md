@@ -1278,6 +1278,7 @@
 - (2026-12-26) A PAUSED CODEX GOAL COUNTED AS RUNNING: an older answer was written over the program's word behind it, so a message waited 5 s for nothing. 不变量 = an answer is taken at its own line, and the goal's fields have one writer ⇒ «What the program says of its goal» (kb-bugfix-invariants)
 - (2026-12-26) A PERSON'S PAUSE OF A CODEX GOAL WAS UNDONE: the wrapper's own, made for a message that waited, still counted after another client had set the goal. 不变量 = a pause of ours is ours only while nobody has set the goal since; decided in the step that sends ⇒ «Whose pause it is»
 - (2026-12-26) A CALL THAT WAS SKIPPED READ AS A RED ERROR, and one of unknown outcome as «a result VibeSpace does not recognise» (row B-1b6a). 不变量 = `is_error` is the program's word to its model; a card says how the call ended, and one question answers where errors are counted ⇒ kb-file-structure
+- (2026-12-24) AN END WENT TO A BROWSER THAT WAS NOT PROVEN VIBESPACE'S (row B-3f56, 主开发 r16825). 不变量 = an attach browser's socket folder carries the VibeSpace's own id; the driver a record keeps is asked whose it is before an end; one with no launch file is left and named (kb-bugfix-invariants)
 
 ## THE FIRST SEARCH FLUSH BEHIND A START WALKED A WHOLE CONVERSATION IN ONE TURN (row B-de10, 主开发 r18051, lane lg-vault-file, 2026-12-26)
 
@@ -12918,8 +12919,8 @@ INVARIANTS:
   carries a launch config which is not of this data folder (`configHere`, true alone) is left, said with what is known (its launch config is not of this
   data folder, so it is not proven ours: whose it is, a path not read included, is not known); the mark stays, and WHILE A CHROME HOLDS THE FOLDER the
   start is refused at the folder's lock by name (a driver with no Chrome holds no lock: that refusal does not come). After a MOVE of the data folder a
-  driver started before it is left at a Stop from the second start of VibeSpace on (the old path is known for one life of the hub, `movedFrom`); the
-  conversation's next command replaces it. A row that names no config, or no row, is judged as before. (b) The keeper's own session is named first, so
+  driver started before it was left at a Stop from the second start of VibeSpace on (the old path was known for one life of the hub, `movedFrom`): the record keeps
+  that place since row B-3f56. A row that names no config, or no row, is judged as before. (b) The keeper's own session is named first, so
   a folder of more than 64 sockets never cuts it (the mark had gone with it, and the start joined that driver). (c) The start's sweep that ended the
   earlier driver takes the older record's mark too: a second failure kept the EARLIER moment of a driver that was gone. (d) A Stop pressed on a shared
   profile while its start is failing ends what that start leaves, as the Stop of a record not live did. (e) A hub start whose machine says that
@@ -12957,6 +12958,30 @@ INVARIANTS:
   names another idle time), or writes a new session file over a silent one's, and the driver that answers then is younger than the open: nothing is said; where a machine reads
   no process starts (macOS) nothing can be told apart and nothing is asked; an own driver that carries no launch file, and that no record names, is refused: a person
   ends it once. Suites: scripts/test-browser-driver-proof.mjs and its half scripts/test-browser-driver-number.mjs (a number is no driver), each law with its red copy.
+- **An end goes only to a driver that is VibeSpace's own (row B-3f56, 主开发 r16825, lane bl-design, 2026-12-24):** row B-5a6d asks whose a driver is before a START opens anything
+  in it; here the same is asked before an END. (1) THE FOLDER. On the attach road a config's socket folder was named by the user's number and the profile's id, and a copy of a data
+  folder holds the same profiles, so two VibeSpaces of one user met in it. The name now carries the VibeSpace's own id behind the profile's (`attachSocketDir` with `hub`, the one
+  function that gives it); while that id is not certain (`hubSwitch` null) the name is the one without it. Every reader takes the folder from the record of the browser that was
+  opened with it, so a browser opened before the update goes on where it is until its next start. The length is judged where the name is made: over the driver's 103 bytes the start
+  is refused by name before a folder is made; an operator's base (`VIBESPACE_BROWSER_SOCKET_BASE`) is measured with the longest name, so with a user number of four digits it has 18
+  signs at the most (30 before): a longer one is not used, and the journal says so at the start. (2) NO LAUNCH FILE. A start of VibeSpace's hands its driver a launch
+  config, and the record says so (`rec.launchFile`, set only where that file could be written; never read out of an older word, `rec.mark` says something else). A driver whose
+  environment names none, on a named profile's record with that word, is left and named by a Stop's sweep and by a failed start;
+  so is one while the process table could not be read (the sweep's own words). A record of an older release keeps the folder and the moment as its judges until its next start.
+  (3) THE DRIVER A RECORD KEEPS. A start of a release before row B-5a6d wrote down whatever answered in its session. Such a driver is asked whose it is before it is ended
+  (`letGo`, ONE RULE for every end: `notThisOnes`): with a launch file in another data folder (also where that folder cannot be followed), or, on a record with the word of (2), with
+  none or with one that is not of this folder (a person's own), it comes off the record, its browser with it; nothing of it is asked to close and nothing is
+  signalled, and the row says which process was left and why (`sw.left`, `endKept`). A second Stop names it on while that very process runs, also where the sweep asks nobody (a shared
+  profile, a conversation's own: `standsYet`); two ends that ask at once hear one answer. A DATA FOLDER THAT MOVED: its running drivers go on naming the old place, which the hub knew for
+  one life alone, so a Stop from the second start on told its own browser as another VibeSpace's; the record now keeps the old place for the very process it names at the move
+  (`rec.movedFrom`: number, start, places). The ends that ask: a Stop (of a live record and of one not live), a hub start whose page does not
+  answer, an update's mark, a proxy that could not be bound again, the sweep of leftover browsers. What says nothing (an environment not read, an older release's record) leaves it to
+  the recorded number and start, as before. The other data folder's name stands on the person's row alone. LIMITS: a paired machine's browser runs on the driver road, and its own Stop
+  (src/browser-serve.js) is as it was; a driver that runs since a move which an older release saw is left at a Stop, as before; where a moved folder's question was answered by the person
+  («It moved here») while the old folder still stands, nothing is noted, for a browser of the old place can be the other one's; an engine of a plugin takes the folder it is handed; the folders of the older name are not cleaned up by age (nothing cleans them); a failed
+  start whose table was not read ends its own driver by the folder and the moment, for it must not leave it holding the profile; a conversation's own temporary browser can be one its
+  shell started without a file, so there only another VibeSpace's is spared; a browser that an older release's record took from another VibeSpace is shown in the live view until its
+  next Stop. Suites: scripts/test-browser-driver-stop.mjs (the ends) and scripts/test-browser-attach-folder.mjs (the name, its length, its readers), each law with its red copy.
 - **A browser's own children (a named limit, 主开发 r11198):** nothing of VibeSpace ends a browser's child (a renderer, the zygote, the GPU process): the keeper ends the browser's main by its pid and start, and every reader skips `--type=` processes on purpose; a child ends by the browser's own design when its channel to the main closes, and one stopped or stuck in the kernel at that moment outlives it, reparented to init, and is seen only as memory — no record, socket or held end's tree read names it.
 - **The row says what is true (law 3):** after the driver's own sentence (record 3281), one clause per case and kind — ended; not answered
   (named: the next Stop or start ends it once it answers; a conversation's own: it ends by itself when idle, or that conversation's next start takes

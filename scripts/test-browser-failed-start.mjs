@@ -37,7 +37,7 @@ import { createRequire } from 'node:module';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf, checker } from './lib/check.mjs';
-import { createHeld, endHeld } from './lib/keeper-record-ends.mjs';
+import { createHeld, endHeld, socketPlaces } from './lib/keeper-record-ends.mjs';
 
 const require = createRequire(import.meta.url);
 const K = require('../src/server/browser-keeper.js');
@@ -130,7 +130,7 @@ const kSrc = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'u
 const MC = mutantCopies('failed-start', REPO);
 const copyOf = (tag, edits) => { let t = kSrc; for (const [from, to, what, n] of edits) t = n ? anchored(t, from, to, what, { count: n }) : anchored(t, from, to, what); return MC.load('src/server/browser-keeper.js', t, tag); };
 // 主开发 r15745: the sweep's own law, taken out where a red shows what a folder with no moment would let a Stop end
-const LAW = 'if ((cfg || noMoment) && here !== true) {', BY_FOLDER = [LAW, 'if (cfg && here !== true) {   /* RED: the folder alone is taken for a proof */', 'what proves a driver of that folder'];
+const LAW = 'if ((cfg || noMoment || bare) && here !== true) {', BY_FOLDER = [LAW, 'if (cfg && here !== true) {   /* RED: the folder alone is taken for a proof */', 'what proves a driver of that folder'];
 const NAMED_CALL = "        await failedOpen(rec, { ns, dir: p.dir, runDir: runDirN, openAt: openAtN, prev: prevRec, subject: `${profileId}` });   // 主开发 r9685 (row B-d62d): inside this start's lock\n        if (lr)";
 
 // ── (a) a NAMED start: proven and ended ──
@@ -189,9 +189,10 @@ ok(gateOf(relB.thrown) && relB.stamp === true, 'B-4112 RED (the copy with no cle
 
 // ── (c) + (e) the daemon does not answer: nothing ended, the fields kept; the person's next Stop ends it ──
 console.log('— (c) a daemon that does not answer: nothing ended, the record keeps its run folder and the open\'s moment; (e) the next Stop ends it');
+const driverRow = (d, sess, tag, { theirs = false, ns = sess, own = false } = {}) => ({ pid: d.pid, ppid: 1, starttime: Number(startOf(d.pid)), startedAt: Date.now(), argv: ['agent-browser'], env: { AGENT_BROWSER_DAEMON: '1', AGENT_BROWSER_SESSION: sess, AGENT_BROWSER_NAMESPACE: ns, AGENT_BROWSER_CONFIG: path.join(ROOT, theirs ? 'data-the-original' : 'data-' + tag, 'browser-env', own ? `machine-${sess.slice(3)}.json` : 'machine.json') } });   // its launch config is this data folder's, or (`theirs`) that of the folder this one was copied from; own: the profile's own file, as the keeper's launch names it; ns: a conversation's session in that profile's folder
 const silent = async (Kmod, tag) => {
-  fresh(); setMode('open', 'fail-after-daemon'); setMode('info', 'refuse');
-  const kk = mk(Kmod, tag); await kk._facts.probeVersion();
+  fresh(); setMode('open', 'fail-after-daemon'); setMode('info', 'refuse'); let table = null;
+  const kk = mk(Kmod, tag, { daemonTable: async () => table || BF.daemonRows() }); await kk._facts.probeVersion();
   const p = kk.createProfile({ label: 'Silent ' + tag }, { owner: { kind: 'instance', id: null } });
   const n0 = launches().length;
   const r = await start(kk, p.id);
@@ -199,7 +200,7 @@ const silent = async (Kmod, tag) => {
   await sleep(300);
   const rec = recOf(kk, p.id) || {};
   const out = { thrown: r.thrown && r.thrown.code, daemon: l && l.pid, aliveAfter: l ? alive(l.pid) : null, runDir: l && l.runDir, kept: { socketDir: rec.socketDir || null, starttime: rec.starttime == null ? null : String(rec.starttime), unresolved: !!rec.openUnresolved, pid: rec.pid || null }, daemonStart: l ? startOf(l.pid) : null, openLeft: rec.openLeft };
-  setMode('info', null);   // it answers now
+  setMode('info', null); if (l) table = [driverRow(l, l.sess, tag, { own: true })];   // it answers now, and is read as what a driver of this start is: with the launch file the start handed it (row B-3f56: one that names none is left)
   let stopErr = null; try { await kk.stop(p.id, { why: 'user' }); } catch (e) { stopErr = String(e && e.message); }
   out.goneAfterStop = l ? await waitGone(l.pid) : null; out.stopErr = stopErr;
   kk.shutdown();
@@ -272,7 +273,6 @@ ok(outLock.asking === true && outLock.second === 'started' && !!outLock.pid2 && 
 console.log('— LAW 2: two failed starts in a row: the record keeps the FIRST open\'s moment, and the Stop ends that daemon');
 // r15352: a start looks for the silent driver in the PROCESS TABLE before it launches (a socket file with no process behind it is no driver), so
 // a scene whose driver is silent across two starts names it there, as the real driver stands in it; the stand-in's `sleep` does not by itself
-const driverRow = (d, sess, tag, { theirs = false, ns = sess, own = false } = {}) => ({ pid: d.pid, ppid: 1, starttime: Number(startOf(d.pid)), startedAt: Date.now(), argv: ['agent-browser'], env: { AGENT_BROWSER_DAEMON: '1', AGENT_BROWSER_SESSION: sess, AGENT_BROWSER_NAMESPACE: ns, AGENT_BROWSER_CONFIG: path.join(ROOT, theirs ? 'data-the-original' : 'data-' + tag, 'browser-env', own ? `machine-${sess.slice(3)}.json` : 'machine.json') } });   // its launch config is this data folder's, or (`theirs`) that of the folder this one was copied from; own: the profile's own file, as the keeper's launch names it; ns: a conversation's session in that profile's folder
 const law2 = async (Kmod, tag, { hubEnded = false } = {}) => {   // hubEnded: the start between the two was cut by the hub's own end, whose next start writes «stopped» (r15352: the mark rides that record too)
   fresh(); setMode('open', 'fail-after-daemon'); setMode('info', 'refuse');
   let table = [];
@@ -639,7 +639,7 @@ ok(mwStay.asks === 4 && whole(mwStay.kept) && whole(mwStay.after) && mwStay.row 
 // moment would let the Stop prove whatever answers there, a session older than that open included
 const atBirth = async (Kmod, tag) => {
   fresh(); setMode('version', '0.38.2'); setMode('open', 'fail-after-daemon'); setMode('info', 'refuse');
-  let table = [], ups = 0; const gone = 2 ** 22 + 1 /* above the kernel's highest number: no process of this machine can ever stand there */, was = { exe: ATL.chromeExecutable, spawn: ATL.spawnChrome }, base = path.join(ROOT, 's'); fs.mkdirSync(base, { recursive: true });
+  let table = [], ups = 0; const gone = 2 ** 22 + 1 /* above the kernel's highest number: no process of this machine can ever stand there */, was = { exe: ATL.chromeExecutable, spawn: ATL.spawnChrome }, base = socketPlaces().attachSocketBase || path.join(ROOT, 's') /* the run's own short one: a start's folder carries the VibeSpace's id (row B-3f56) */; fs.mkdirSync(base, { recursive: true });
   const displaySessions = { facts: async () => ({ bins: new Proxy({}, { get: (_, name) => `/usr/bin/${String(name)}` }) }) /* a stand-in's word: this machine has whatever program is asked for; nothing here starts one */, launchDisplay: async () => (ups++ ? { id: 'da-' + tag, state: 'ready', display: ':91' } : { id: null, state: 'failed', lastError: 'a stand-in: it did not come up' }), stop: async () => null, liveRecords: () => [] };
   try {
     ATL.chromeExecutable = () => path.join(BIN, 'a-stand-in'); ATL.spawnChrome = async () => ({ ok: true, pid: gone, port: 9, wsPath: '/devtools/browser/planted', child: { kill() { } } });   // nothing is started: a number no process has
@@ -662,8 +662,8 @@ ok(biRed.r2 === 'launch_failed' && biRed.road2 === 'attach' && biRed.folder && b
 // 主开发 r15745, the second order: VibeSpace itself ends while the second open is judged, its record written meanwhile (another change of the registry
 // did it). The next life reads all three off the disk, and a person's Stop ends the first one's driver by them, and nothing older than that open
 const registryOf = (tag) => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'data-' + tag, 'browser-profiles.json'), 'utf8')); } catch { return {}; } };
-const besideIt = (sess, talk = 'vs-bk-0000feed') => {   // a conversation's session in the same folder
-  const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' }); c.unref(); hold(c.pid);
+const besideIt = (sess, talk = 'vs-bk-0000feed', file = null) => {   // a conversation's session in the same folder; `file`: the launch file it runs with
+  const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore', ...(file ? { env: { ...process.env, AGENT_BROWSER_CONFIG: file } } : {}) }); c.unref(); hold(c.pid);
   return { pid: c.pid, start: startOf(c.pid), answers: (dir) => { fs.writeFileSync(path.join(ST, `${sess}.${talk}.json`), JSON.stringify({ pid: c.pid })); fs.writeFileSync(path.join(dir, `${talk}.sock`), ''); } };
 };
 const hubEnds = async (Kmod, tag, { ends = false } = {}) => {   // ends: its red reads the older session's END, by the wait
@@ -755,7 +755,7 @@ const olderRecord = async (Kmod, tag, { starts = false, fails = false, more = nu
         out.wrote = { state: d1.state, aside: !!d1.standingWas }; out.early = await from({}, async (k9) => { await press(k9); });   // a Stop pressed before the next life has read it
         out.marked = await from({ endAtBoot: { why: 'closed at the update', by: 'this scene' } }, (k9) => k9.boot());   // an update's mark ends it
         out.wordless = await from({ state: 'stopped' }, async (k9) => { const r9 = await start(k9, p.id); return r9.thrown && r9.thrown.code; });   // it is over and nobody said it: the next start fails too
-        if (Kmod === K || both) { const drv = besideIt(sess, 'vs-bk-0000d00d'); let onIt = false; out.byItself = await from({}, async (k9) => { k9.list(); const r9 = recOf(k9, p.id) || {}; onIt = r9.state === 'starting' && !!r9.standingWas; Object.assign(r9, { pid: drv.pid, starttime: drv.start }); await k9.stop(p.id, { why: 'manager' }); }); out.byItself.formed = onIt; out.byItself.gone = await over(drv.pid); }   // a Stop that no person pressed, that start's driver on its record
+        if (Kmod === K || both) { const drv = besideIt(sess, 'vs-bk-0000d00d', path.join(ROOT, 'data-' + tag, 'browser-env', `machine-${p.id}.json`)); let onIt = false; out.byItself = await from({}, async (k9) => { k9.list(); const r9 = recOf(k9, p.id) || {}; onIt = r9.state === 'starting' && !!r9.standingWas; Object.assign(r9, { pid: drv.pid, starttime: drv.start }); await k9.stop(p.id, { why: 'manager' }); }); out.byItself.formed = onIt; out.byItself.gone = await over(drv.pid); }   // a Stop that no person pressed, that start's driver on its record
         if (Kmod === K || both) { again((r) => { outlived(r); r.socketDir = null; }); const h9 = out1(), k9 = has({ runtime: h9.runtime }); await k9._facts.probeVersion();   // …and the next life reads its records while a start of its own is out
           const out9 = start(k9, p.id), asked9 = await until(() => h9.asked()), booting = k9.boot(), read9 = await until(() => { const r9 = recOf(k9, p.id) || {}; return r9.state !== 'starting' && /while VibeSpace was down/.test(String(r9.lastError)); });   // the next life's own words, never that start's: its ask gives up by itself
           h9.go(); await out9; await booting; out.bootOver = { formed: asked9 && read9, ...told(k9) }; k9.shutdown(); }

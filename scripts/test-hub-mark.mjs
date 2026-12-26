@@ -24,6 +24,7 @@ import { gitEnvFrom } from './git-env.mjs';   // 主开发 r10448 (b): the relea
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 import { writeFakeAgentBrowser } from './fixtures/fake-agent-browser.mjs';
+import { socketPlaces } from './lib/keeper-record-ends.mjs';   // row B-3f56: the run's own SHORT socket folder (an attach browser's folder carries the VibeSpace's id: a base has 18 signs at the most)
 
 const require = createRequire(import.meta.url);
 const HM = require('../src/hub-mark.js');
@@ -51,7 +52,7 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { retu
 const ROOT = scratch('hubmark');
 fs.rmSync(ROOT, { recursive: true, force: true }); fs.mkdirSync(ROOT, { recursive: true });
 const HOME = path.join(ROOT, 'h'); fs.mkdirSync(path.join(HOME, '.agent-browser'), { recursive: true });   // ONE home: the user's
-const SB = path.join(ROOT, 's'); fs.mkdirSync(SB, { recursive: true });                                    // ONE socket base
+const SB = socketPlaces().attachSocketBase || path.join(ROOT, 's'); fs.mkdirSync(SB, { recursive: true });   // ONE socket base
 const AB = path.join(ROOT, 'ab'); const fake = writeFakeAgentBrowser(path.join(ROOT, 'bin'), AB);
 const PATH_ENV = `${path.join(ROOT, 'bin')}:${path.dirname(process.execPath)}:${process.env.PATH || '/usr/bin:/bin'}`;
 const holders = [];   // the claim holders this run spawns (ended at the end, by their handle)
@@ -377,7 +378,15 @@ const MK = mutantCopies('hub-mark-keeper', REPO);
   const kM = mk(K, DM); await kM.boot(); const recM = kM._reg().browsers[A.p.id];
   ok(kM.hubMark().kind === 'mine' && kM.hubMark().id === id && recM && !recM.held && recM.pid === A.pid && recM.state === 'ready' && idOf(DM) === id && JSON.parse(fs.readFileSync(claimOf(id), 'utf8')).path === fs.realpathSync(DM),
     'THE MOVE (the hub stopped, the folder moved, its browser running): the old place holds no such folder — the SAME mark, the claim retaken at the new path, the browser re-owned', { mark: kM.hubMark(), state: recM && recM.state });
-  try { await kM.stop(A.p.id); } catch { } kM.shutdown(); flush();
+  // row B-3f56: the start AFTER that one knows of no move any more; the record has noted the old place for the very process it named, so its own browser is no other VibeSpace's
+  kM.shutdown(); flush(); const k3 = mk(K, DM); await k3.boot(); const at3 = k3._reg().browsers[A.p.id], from3 = at3 && at3.movedFrom; await k3.stop(A.p.id, { why: 'user' }); const end3 = k3._reg().browsers[A.p.id];
+  ok(from3 && from3.pid === A.pid && from3.places.length === 1 && end3.state === 'stopped' && !end3.standingBy && !alive(A.pid), '…and one start later a person\'s Stop still ends that browser: the record keeps the place its folder moved from', { from3, state: end3.state, said: end3.lastError });
+  k3.shutdown(); flush();
+  const C = await hubA('move-forgets'), idC = idOf(C.D); C.k.shutdown(); flush(); fs.writeFileSync(claimOf(idC), JSON.stringify({ ...JSON.parse(fs.readFileSync(claimOf(idC), 'utf8')), start: -1 }));
+  const DM3 = path.join(ROOT, `moved-${++seq}`); fs.renameSync(C.D, DM3); const forgets = MK.load('src/server/browser-keeper.js', anchored(kSrc, ' moveHere(); keepOldPlace(hub.movedFrom); }', ' moveHere(); }', 'the old place noted'), 'forgetsplace');
+  const kF = mk(forgets, DM3); await kF.boot(); kF.shutdown(); flush(); const kF3 = mk(forgets, DM3); await kF3.boot(); await kF3.stop(C.p.id, { why: 'user' }); const endF = kF3._reg().browsers[C.p.id];
+  ok(alive(C.pid) && endF.state === 'failed' && (endF.standingBy || {}).what === 'elsewhere', 'RED (the place not noted): that Stop tells its own browser as another VibeSpace\'s and leaves it running', { state: endF.state, by: endF.standingBy });
+  kF3.shutdown(); flush();   // (that browser ends with the stand-in's own, at the suite's end)
   const B = await hubA('move-red');
   const idB = idOf(B.D); B.k.shutdown(); flush();
   const clB = JSON.parse(fs.readFileSync(claimOf(idB), 'utf8')); fs.writeFileSync(claimOf(idB), JSON.stringify({ ...clB, start: -1 }));

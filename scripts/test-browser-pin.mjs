@@ -1293,16 +1293,16 @@ await section('⑦', async () => {
 // /tmp/vs-ab-<uid>, exactly as before. The name never reaches an agent's or a job's environment (src/agent-env.js, the one sanitizer).
 await section('⑧', async () => {
   const W8 = require('../src/server/mounts-plugins-wiring.js'), AT8 = require('../src/browser-attach.js'), AE8 = require('../src/agent-env.js');
-  const N8 = W8.BROWSER_SOCKET_BASE_ENV, UID8 = process.getuid(), SB8 = scratch('pin-sb');
+  const N8 = W8.BROWSER_SOCKET_BASE_ENV, UID8 = process.getuid(), SB8 = scratch('ps');   // a SHORT name: a base has 18 signs at the most (row B-3f56: a start's folder carries the VibeSpace's id)
   try {
     fs.mkdirSync(SB8, { recursive: true, mode: 0o700 }); fs.chmodSync(SB8, 0o700);
     const own8 = W8.browserSocketBaseOf({ [N8]: SB8 + '/' }), unset8 = W8.browserSocketBaseOf({});
     const rel8 = W8.browserSocketBaseOf({ [N8]: 'rel/x' }), odd8 = W8.browserSocketBaseOf({ [N8]: `${SB8}/$(x)` });
-    const LINK8 = path.join(SB8, 'ln'); fs.symlinkSync(SB8, LINK8); const link8 = W8.browserSocketBaseOf({ [N8]: LINK8 });
+    const LINK8 = scratch('pl'); fs.symlinkSync(SB8, LINK8); const link8 = W8.browserSocketBaseOf({ [N8]: LINK8 });
     const LONG8 = path.join(SB8, 'l'.repeat(60)); const long8 = W8.browserSocketBaseOf({ [N8]: LONG8 });
     const ORPH8 = path.join(SB8, 'no', 'parent'); const orph8 = W8.browserSocketBaseOf({ [N8]: ORPH8 });
     // r9983 (g): THE JUDGE ONLY LOOKS — a real folder of this user NOT at 0700 is refused by name and its mode stays as it was (never re-moded)
-    const M755 = path.join(SB8, 'm755'); fs.mkdirSync(M755, { mode: 0o755 }); fs.chmodSync(M755, 0o755); const m755 = W8.browserSocketBaseOf({ [N8]: M755 });
+    const M755 = scratch('pm'); fs.mkdirSync(M755, { mode: 0o755 }); fs.chmodSync(M755, 0o755); const m755 = W8.browserSocketBaseOf({ [N8]: M755 });
     const relDrv8 = B.socketDirDecision({ names: B.KEEPER_SOCKET_NAMES, home: '/', uid: UID8 }).dir, relAtt8 = AT8.attachSocketDir({ uid: UID8, profileId: 'bp-0000a0c8' }).parent;
     const wSrc8 = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
     const both8 = wSrc8.includes('    const sockBase = hubSocketBase();\n') && wSrc8.includes('      ...(sockBase.base ? { socketDirBase: sockBase.base, attachSocketBase: sockBase.base } : {}),')
@@ -1349,7 +1349,7 @@ await section('⑧', async () => {
     const R8 = MK8.load('src/server/mounts-plugins-wiring.js', anchored(wSrc8, "  const d = B.socketDirDecision({ names: B.KEEPER_SOCKET_NAMES, home: '/', uid, base: v });", "  return { base: v, why: null };\n  const d = B.socketDirDecision({ names: B.KEEPER_SOCKET_NAMES, home: '/', uid, base: v });", 'the planted unjudged wiring'), 'unjudged');
     ok(R8.browserSocketBaseOf({ [N8]: LINK8 }).base === LINK8 && R8.browserSocketBaseOf({ [N8]: LONG8 }).base === LONG8,
       '⑧ RED (a copy that hands the name unjudged) — a link and a folder too long for the keeper\'s names are honoured; the leg above is red on it');
-  } finally { try { fs.rmSync(SB8, { recursive: true, force: true }); } catch { } }
+  } finally { for (const d of [SB8, scratch('pl'), scratch('pm')]) try { fs.rmSync(d, { recursive: true, force: true }); } catch { } }
 });
 
 // ⑨ 主开发 r9818 (6) (B-1279): A KEEPER WITH THE ONE EXPORT (scripts/lib/keeper-record-ends.mjs socketPlaces) on a home too long for its
