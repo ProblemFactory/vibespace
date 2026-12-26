@@ -29,7 +29,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
-import { scratch } from './scratch.mjs';
+import { scratch, landedFile } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -337,7 +337,7 @@ console.log('③c HUB SECRETS — a link token refused BY NAME (int317)');
   const du = vc.reveal('me3', w.page, 'integrations:desktop-signin/host-9#username', { ip: '10.0.0.7' });
   const dp = vc.reveal('me3', w.page, 'integrations:desktop-signin/host-9#password', { ip: '10.0.0.7' });
   ok(!du.ok && du.code === 'not_found' && !JSON.stringify(du).includes(PL.dsUser) && gateOf(dp.ok) && dp.value === PL.dsPw, 'a desktop sign-in: the user name is never revealed here (no row, no door); its password through the window', [du.code, dp.code]);
-  const rl = fs.readFileSync(AUDIT, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.event === 'vault-reveal-refused' && l.code === 'not_revealable');
+  const rl = fs.readFileSync(landedFile(AUDIT), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.event === 'vault-reveal-refused' && l.code === 'not_revealable');
   ok(rl.length === 3 && verdictOf(rl.some((l) => l.who === 'me3' && l.ip === '10.0.0.7' && l.store === 'secrets' && l.entry === 'host:dial-dev9' && l.field === 'token')), 'AUDITED like the other refusals: vault-reveal-refused {who, ip, store, entry, field, code: not_revealable} — three', rl);
   // MUTANT: the collector without its by-name refusal ⇒ the source's own guard answers not_found — never not_revealable
   const src = fs.readFileSync(path.join(REPO, 'src/server/vault-contents.js'), 'utf8');
@@ -351,7 +351,7 @@ console.log('③c HUB SECRETS — a link token refused BY NAME (int317)');
     ok(cut !== src && mr.code !== 'not_revealable' && !JSON.stringify(mr).includes(PL.hostTok), 'MUTANT (the by-name refusal removed) ⇒ RED on the not_revealable leg; the source\'s own guard still answers no value', mr.code);
   }
 }
-const audit = fs.readFileSync(AUDIT, 'utf8');
+const audit = fs.readFileSync(landedFile(AUDIT), 'utf8');
 const lines = audit.trim().split('\n').map((l) => JSON.parse(l));
 const rev = lines.filter((l) => l.event === 'vault-reveal');
 ok(rev.length >= 20 && gateOf(rev.every((l) => l.by === 'human' && l.store && l.entry && l.field && ('ip' in l))) && verdictOf(rev.some((l) => l.field === '*' && l.store === 'mounts')), `the audit: one vault-reveal line per value shown (${rev.length}) with who / ip / store / entry / field — a whole record says field *`, rev.slice(0, 2));

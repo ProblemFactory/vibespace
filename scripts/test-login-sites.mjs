@@ -6,7 +6,7 @@
 // over a REAL vault engine on scratch data and the grants store in memory. Every law a leg with a red control by mutation:
 // a site added but not on the login's list never fills; a pair of site and user in two logins is refused; the four rows, each with a
 // leg; a merge loses no grant and widens none; the secret never in an audit line; today's one-site logins read as they are.
-import './scratch.mjs';   // FIRST (B-ba47): a suite that reads a home or loads a module that does takes the re-home before any of its code (§113 THE ROW: a NEW one takes the import)
+import { landedFile } from './scratch.mjs';   // FIRST (B-ba47): a suite that reads a home or loads a module that does takes the re-home before any of its code (§113 THE ROW: a NEW one takes the import)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -130,7 +130,7 @@ console.log('④ THE STORE over a REAL vault engine — the add, the fill on the
     return { grants, logins: M.create({ vault: eng, grants: () => grants, totpCode: (n) => (n === 'school-2fa' ? { ok: true, code: '482910' } : { ok: false }), forYou: { add() { return null; }, resolve() { }, list() { return []; } }, log: () => { }, ...(now ? { now } : {}) }) };
   };
   const PW1 = 'LmsPw!' + crypto.randomBytes(8).toString('hex'), PW2 = 'SsoPw!' + crypto.randomBytes(8).toString('hex');
-  const audit = () => (fs.existsSync(path.join(DATA, 'vault-audit.jsonl')) ? fs.readFileSync(path.join(DATA, 'vault-audit.jsonl'), 'utf8') : '');
+  const audit = () => (fs.existsSync(landedFile(path.join(DATA, 'vault-audit.jsonl'))) ? fs.readFileSync(path.join(DATA, 'vault-audit.jsonl'), 'utf8') : '');
   const fill = (lg, tab, spec, conv) => lg.resolveFill({ tabOrigin: tab, spec, conv, actor: conv, facts: { conversationKeys: [conv] } });
   // the owner's picture: one account saved twice — for the school's course site, and (today, through the login card) for its sign-in site
   const run = async (mutate = null, opts = {}) => {

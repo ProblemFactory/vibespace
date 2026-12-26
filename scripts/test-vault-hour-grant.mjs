@@ -86,7 +86,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { scratch } from './scratch.mjs';
+import { scratch, landedFile } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -173,7 +173,7 @@ async function runAnswered(w, args, { answer = null, reauthed = true, caller = w
 const rowOf = (w, id = w.e.id) => { const [r] = w.grants.rowsFor('vault-use', id); return r || null; };
 const memberRaw = (w, id = w.e.id, cid = CID) => { const r = rowOf(w, id); return r ? (r.to || []).find((m) => m.key === cid) || null : null; };
 const windowsOf = (m) => (m && Array.isArray(m.scopes) ? m.scopes.filter((s) => s && s.kind === 'window') : []);
-const auditOf = (w, event) => { try { return fs.readFileSync(path.join(w.dataDir, 'vault-audit.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((x) => x.event === event); } catch { return []; } };
+const auditOf = (w, event) => { try { return fs.readFileSync(landedFile(path.join(w.dataDir, 'vault-audit.jsonl')), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((x) => x.event === event); } catch { return []; } };
 const tFor = (d) => (s, p) => { let x = (d && d[s]) || s; if (p) x = x.replace(/\{(\w+)\}/g, (m, k) => (p[k] !== undefined ? String(p[k]) : m)); return x; };
 const tZH = tFor(ZH), tEN = tFor(null);
 const textOf = (h) => String(h || '').replace(/<[^>]+>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();

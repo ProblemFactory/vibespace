@@ -423,7 +423,7 @@ await sleep(300);
 const logText = fs.readFileSync(LOG, 'utf8');
 check('the hub\'s log holds no seed', !logText.includes(SEED) && !logText.includes(SEED2) && !logText.includes(SEED3));
 const auditFile = path.join(wt, 'data', 'vault-audit.jsonl');
-const audit = fs.existsSync(auditFile) ? fs.readFileSync(auditFile, 'utf8') : '';
+let audit = ''; for (const t0 = Date.now(); ; await sleep(50)) { audit = fs.existsSync(auditFile) ? fs.readFileSync(auditFile, 'utf8') : ''; if (audit.split('"event":"vault-totp-add"').length > 3 || Date.now() - t0 > 10000) break; }   // B-574d: the hub answers first, and its line is on the disk a moment later
 const adds = audit.trim().split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return {}; } }).filter((l) => l.event === 'vault-totp-add');
 check('the audit: the three adds (vault-totp-add — paste, manual, manual), by a person, and no seed in it', adds.length === 3 && adds.map((a) => a.source).sort().join() === 'manual,manual,paste' && gateOf(adds.every((a) => a.by === 'human')) && !audit.includes(SEED) && !audit.includes(SEED2) && !audit.includes(SEED3), adds);
 

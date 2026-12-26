@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { scratchDir, anchored } from './scratch.mjs';   // FIRST (§113): the scratch import before any other
+import { scratchDir, anchored, landedFile } from './scratch.mjs';   // FIRST (§113): the scratch import before any other
 // THE VAULT's DAILY FAILING CARD IN THE PAGE's LANGUAGE (lane lg-vault-file, 主开发 r6887 / r6891 — row B-627b's find of the same class:
 // the card filled {who} with actorName's English fallback, {what} with VU.entryLabel's English, {door} with a slug and {code} with a code,
 // inside a translated sentence). Fast, in-process. THE FLAT FORM, the For-you store's law word for word (a word's params strings and
@@ -253,7 +253,7 @@ console.log('⑩ 主开发 r7733 — the card names an entry by its NAME, never 
     knock(`vault://secrets/${TYPED}/secret`, 'c-typed');
     const cards = t.forSession(VH.VAULT_INBOX_KEY).filter((it) => String(it.text || '').startsWith(VH.FAILING_TEXT)).map((it) => JSON.parse(JSON.stringify(it)));
     t.stop(); try { v.close(); } catch { }
-    let audit = ''; try { audit = fs.readFileSync(path.join(d, 'vault-audit.jsonl'), 'utf8'); } catch { audit = ''; }
+    let audit = ''; try { audit = fs.readFileSync(landedFile(path.join(d, 'vault-audit.jsonl')), 'utf8'); } catch { audit = ''; }
     cards.audit = audit;
     return cards;
   };

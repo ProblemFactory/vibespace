@@ -38,7 +38,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
-import { scratch, anchored } from './scratch.mjs';
+import { scratch, anchored, landedFile } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -164,7 +164,7 @@ console.log('⑤ the rate limit');
 
 console.log('⑥ the audit, and no password anywhere');
 {
-  const audit = fs.readFileSync(path.join(dataDir, VE.AUDIT_FILE), 'utf8');
+  const audit = fs.readFileSync(landedFile(path.join(dataDir, VE.AUDIT_FILE)), 'utf8');
   const fails = audit.split('\n').filter((l) => l.includes('"vault-unlock-failed"'));
   ok(fails.length >= 6 && verdictOf(fails.every((l) => /"ip":"127\.0\.0\.1"/.test(l))), `every failure is an audit line with the caller's address (${fails.length})`);
   const all = [audit, LOGS.join('\n'), ANSWERS.join('\n'), frames.join('\n')].join('\n');
@@ -238,7 +238,7 @@ async function totpHub(tag, { routesSrc = null, totpSrc = null } = {}) {
   });
   const agent = (token, name = 'github-owner') => go(`/api/agent/vault/totp/${encodeURIComponent(name)}`, { headers: { authorization: 'Bearer ' + token } });
   const expect = (seed = SEED) => TP.totp(TP.base32Decode(seed).bytes, { now: clock, hmac: hmacT }).code;
-  const audit = () => { try { return fs.readFileSync(path.join(dir, VE.AUDIT_FILE), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+  const audit = () => { try { return fs.readFileSync(landedFile(path.join(dir, VE.AUDIT_FILE)), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
   return { dir, vault: v, sessions, go, agent, page, answers, lines, expect, audit, port, logins, step: (ms) => { clock += ms; }, close: () => { v.close(); s.close(); } };
 }
 /** THE CHECKS, in order on one hub (the shipped tree passes every one; each mutant must fail at least one). */
@@ -384,7 +384,7 @@ const TOTP_CHECKS = [
   ['THE SEED in no answer but the reveal\'s, no audit line, no log; data/vault-grants.json 0600 holds no seed, no code', async (H) => {
     const leak = H.answers.filter((x) => !x.p.startsWith('/api/vault/reveal') && (x.d.includes(SEED) || x.d.includes(SEED_NEW) || x.d.includes(SEED_OWN)));
     const f = path.join(H.dir, VT0.GRANTS_FILE);
-    const txt = fs.readFileSync(f, 'utf8'), aud = fs.readFileSync(path.join(H.dir, VE.AUDIT_FILE), 'utf8');
+    const txt = fs.readFileSync(f, 'utf8'), aud = fs.readFileSync(landedFile(path.join(H.dir, VE.AUDIT_FILE)), 'utf8');
     return leak.length === 0 && ![SEED, SEED_NEW, SEED_OWN].some((s) => aud.includes(s) || txt.includes(s) || H.lines.join('\n').includes(s)) && (fs.statSync(f).mode & 0o777) === 0o600;
   }],
 ];
@@ -756,7 +756,7 @@ console.log('⑫ agents: mint / put in their own namespace (q-043 §9, lane vaul
 console.log('⑬ THE USE LAW (lane vault-use-law — design q-043 D1/D7): a BEARER at a person\'s door is a refused USE — one vault-use line naming it, and its count');
 {
   const VU = require(path.join(REPO, 'src/vault-use.js'));
-  const linesOf = () => fs.readFileSync(path.join(dataDir, VE.AUDIT_FILE), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.event === 'vault-use');
+  const linesOf = () => fs.readFileSync(landedFile(path.join(dataDir, VE.AUDIT_FILE)), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.event === 'vault-use');
   const l2 = linesOf();
   ok(l2.length > 0 && verdictOf(l2.every((l) => l.outcome === 'human_only' && ['setup', 'unlock', 'change'].includes(l.door) && l.entry === VU.VAULT_ENTRY && Object.keys(l).join() === VU.LINE_KEYS.join())), `② left one vault-use line per bearer refused at setup / unlock / change (${l2.length}) — entry the second password, outcome human_only, the closed key set`, l2.slice(0, 3));
   ok(gateOf(l2.some((l) => l.by === 'agent' && l.conv === 's1' && l.actor === 'a conversation')) && verdictOf(l2.some((l) => l.by === 'job' && l.conv === 'job-j1' && l.actor === 'a job')), 'the bearer is NAMED by its own token: a session (its conversation key) and a job (job-<id>) — a nameless one by its kind', l2.map((l) => `${l.by}:${l.conv}:${l.actor}`));
@@ -769,7 +769,7 @@ console.log('⑬ THE USE LAW (lane vault-use-law — design q-043 D1/D7): a BEAR
     if (!(r.status === 403 && r.json.code === 'human_only')) ok(false, 'a bearer at the unlock door ⇒ 403 human_only', r);
   }
   ok(cards.length === 1 && cards[0].by === 'agent' && cards[0].key === 'agent:s1' && cards[0].entry === VU.VAULT_ENTRY && cards[0].door === 'unlock' && cards[0].n === VU.FAIL_PER_DAY, `the ${VU.FAIL_PER_DAY}th refused use of the session in a day runs the owner's card ONCE (${VU.FAIL_PER_DAY + 5 - before} more knocks)`, cards);
-  ok(!fs.readFileSync(path.join(dataDir, VE.AUDIT_FILE), 'utf8').includes('a guess') && calls.length === calls0, 'the guess a bearer sent is in no line, and the engine\'s unlock was never asked');
+  ok(!fs.readFileSync(landedFile(path.join(dataDir, VE.AUDIT_FILE)), 'utf8').includes('a guess') && calls.length === calls0, 'the guess a bearer sent is in no line, and the engine\'s unlock was never asked');
 }
 
 console.log('⑭ A SLOW DOOR NAMES ITSELF (lane vault-slow-load): one line above 250 ms — the route\'s pattern and the ms, nothing else');

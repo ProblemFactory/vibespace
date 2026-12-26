@@ -36,7 +36,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, anchored } from './scratch.mjs';
+import { scratch, anchored, landedFile } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -99,7 +99,7 @@ async function serve(w) {
 }
 const open = (w, type) => (w.userTodos.snapshot().open || []).filter((i) => i.action && i.action.type === type);
 const listOf = async (S, token) => (await S.agent(token, '/api/agent/vault/runnable', undefined, 'GET')).json.entries || [];
-const auditLines = (w) => fs.readFileSync(path.join(w.dataDir, VE.AUDIT_FILE), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+const auditLines = (w) => fs.readFileSync(landedFile(path.join(w.dataDir, VE.AUDIT_FILE)), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
 const box = (w, entry) => (w.vault.secretNames().find((s) => s.name === entry) || null);
 
 console.log('① THE RULE — wordsOf, the belt');

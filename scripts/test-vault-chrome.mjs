@@ -68,6 +68,8 @@ execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' })
 for (const f of ['src', 'public', 'server.js', 'package.json']) execSync(`rm -rf ${wt}/${f} && cp -r ${repo}/${f} ${wt}/${f}`);
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 const DATA = path.join(wt, 'data');
+/** the vault's audit once it says what the act before it wrote, or as it stands 10 s later (B-574d: the hub answers first, and its line is on the disk a moment later) → its text */
+const auditOnce = async (says) => { for (const t0 = Date.now(); ; await sleep(50)) { let t = ''; try { t = fs.readFileSync(path.join(DATA, 'vault-audit.jsonl'), 'utf8'); } catch { } if (says(t) || Date.now() - t0 > 10000) return t; } };
 let srv = null;
 const srvLog = fs.openSync(path.join(SHOTS, 'server.log'), 'a');
 const startServer = () => { srv = spawn(process.execPath, ['server.js'], { cwd: wt, env: { ...driverEnv({ ...process.env, ...VNC_ENV, PORT: String(PORT), VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: SIGN_IN, VIBESPACE_CHANGELOG_FIXTURE_DIR: FIXTURE }), TMPDIR: SCRUB_TMP }, stdio: ['ignore', srvLog, srvLog] }); };
@@ -291,7 +293,7 @@ console.log('④b TWO-STEP CODES (design q-047 L1, lane vault-totp) — 看码 +
   const first = shown ? shown.d : '';
   const next = await until(`(() => { const r = ${read}; return r && r.d !== ${JSON.stringify(first)} ? r : null; })()`, { timeout: (secs + 6) * 1000, step: 250 });
   check('④b at the step\'s boundary the code is asked again and CHANGES (the ring restarted near full)', !!next && gateOf(new Set([codeAt(Date.now() - 2000), codeAt(Date.now())]).has(next.d.replace(' ', ''))) && parseInt(next.p, 10) >= 80, { first, next });
-  const views = fs.readFileSync(path.join(DATA, 'vault-audit.jsonl'), 'utf8').split('\n').filter((l) => l.includes('"vault-totp-view"'));
+  const viewsIn = (t) => t.split('\n').filter((l) => l.includes('"vault-totp-view"')), told = await auditOnce((t) => viewsIn(t).length >= 2), views = viewsIn(told);
   check('④b every view is a vault-totp-view audit line (2 so far) — never a code', views.length === 2 && !views.some((l) => (first && l.includes(first.replace(' ', ''))) || (next && l.includes(next.d.replace(' ', '')))), views);
   await click(`${ROW} .vw-show`);
   check('④b 显示 on that row asks 验证是你 first (the seed is behind the second password)', !!(await until(visible('#vault-reveal-dialog'), { timeout: 5000 })));
@@ -309,7 +311,7 @@ console.log('④b TWO-STEP CODES (design q-047 L1, lane vault-totp) — 看码 +
   await evalJs(`document.querySelector('#vault-totp-grant .btn-cancel')?.click(); true`);
   await click(`${ROW} .vw-code-view`);
   check('④b 隐藏码 hides it (no digits left in the row)', !!(await until(`document.querySelector(${q('.vw-code')}).hidden && !document.querySelector(${q('.vw-code-digits')}).textContent`, { timeout: 3000 })));
-  const audit = fs.readFileSync(path.join(DATA, 'vault-audit.jsonl'), 'utf8') + fs.readFileSync(path.join(SHOTS, 'server.log'), 'utf8');
+  const audit = await auditOnce((t) => /"vault-reveal"[^\n]*browserless/.test(t.slice(told.length))) + fs.readFileSync(path.join(SHOTS, 'server.log'), 'utf8');
   check('④b the seed in no audit line and no server log line', !audit.includes(SEEDC));
   await evalJs(`(() => { for (const [id, w] of app.wm.windows) if (w && w.type === 'vault') app.wm.closeWindow(id); return true; })()`);
 }
@@ -372,7 +374,7 @@ await shot('vault-6-signed-out.png');
 const relogin = await evalJs(`fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: ${JSON.stringify(SIGN_IN)} }) }).then((r) => r.status)`);
 await cdp('Page.navigate', { url: URL });
 check('signed in again ⇒ the unlock modal (the vault stayed locked)', relogin === 200 && !!(await until(visible('#vault-unlock-dialog'), { timeout: 30000 })));
-const log = fs.readFileSync(path.join(SHOTS, 'server.log'), 'utf8') + fs.readFileSync(path.join(DATA, 'vault-audit.jsonl'), 'utf8');
+const log = fs.readFileSync(path.join(SHOTS, 'server.log'), 'utf8') + await auditOnce((t) => /"event":"vault-locked"[^\n]*\n/.test(t));
 check('no password in the server log or the audit', ![SECOND, 'not the second password', 'wrong again!', SIGN_IN].some((p) => log.includes(p)));
 
 console.log('Z lane vault-chip-zone-errors (inc-mvi50qdh-ygmh): the chip beside For-you wherever Customize put it; a browser fill on the unlock road');

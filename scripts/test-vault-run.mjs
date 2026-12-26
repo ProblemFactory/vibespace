@@ -40,7 +40,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { anchored } from './scratch.mjs';   // FIRST after node's own (§113)
+import { anchored, landedFile } from './scratch.mjs';   // FIRST after node's own (§113)
 import { copiesCensus } from './mutant-copy.mjs';
 import { require, REPO, R, pass, fail, ok, editAnchor, sleep, HOLD, ROOT, DOOR, VR, DETAIL_MAX, M, PW, VALUE, VALUE2, BIN, PRINTER, CURL, NODE, GHBIN, leaks, ROWS, CALLER, world, cardsOf, waitCard, runAnswered, openRow, ENV, auditOf, runLines, runDirs, alive, PH1, splitLeg, doorCopy, workerCopy, SMALL } from './vault-run-world.mjs';   // THE ONE WORLD of the three suites (B-54a9, 主开发 r4355)
 ok(leaks('a ' + VALUE + ' b', VALUE).length && leaks(Buffer.from('user:' + VALUE).toString('base64'), VALUE).includes('base64') && leaks(Buffer.from(VALUE).toString('hex').toUpperCase(), VALUE).includes('hex') && leaks(encodeURIComponent(VALUE), VALUE).includes('percent') && leaks(JSON.stringify({ v: VALUE }), VALUE).includes('json') && !leaks('[vault:mounts/m1/secretKey] nothing here', VALUE).length,
@@ -723,7 +723,7 @@ async function auditClean(doorMod) {
   const w = await world({ doorMod });
   openRow(w);
   const { r } = await runAnswered(w, ENV('env'));
-  const files = ['vault-audit.jsonl', 'user-todos.json', DOOR.STORE_FILE].map((f) => { try { return fs.readFileSync(path.join(w.dataDir, f), 'utf8'); } catch { return ''; } }).join('\n');
+  const files = ['vault-audit.jsonl', 'user-todos.json', DOOR.STORE_FILE].map((f) => { try { return fs.readFileSync(landedFile(path.join(w.dataDir, f)), 'utf8'); } catch { return ''; } }).join('\n');
   return { ran: !!(r && r.ok), receipt: r && r.receipt, leaks: leaks(files, VALUE), lines: runLines(w) };
 }
 {

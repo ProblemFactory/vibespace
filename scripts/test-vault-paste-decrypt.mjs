@@ -19,7 +19,7 @@ import path from 'node:path';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import Module, { createRequire } from 'node:module';
-import { scratch } from './scratch.mjs';   // FIRST after node's own (§113)
+import { scratch, landedFile } from './scratch.mjs';   // FIRST after node's own (§113)
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const express = require(path.join(REPO, 'node_modules/express'));
@@ -184,7 +184,7 @@ console.log('⑧e B-0830 U3b (主开发 r6077) — AN AGENT ASKS THE OWNER TO DE
   const rowWin = await sa.hit('/api/vault/files/decrypt', { headers: WIN, body: { id: '0b1b2b3b4b', passphrase: 'typed words', sig: (await sa.hit('/api/vault/files/0b1b2b3b4b/holders', { method: 'GET', headers: WIN })).json.sig } });
   const rc2 = STASH.find((e) => e.cid === 'cid-asker-1') || {};
   okF(rowWin.json.ok && !cardsOf(wa).some((i) => i.action.requestId === first.json.requestId) && /DECRYPTED/.test(JSON.stringify(rc2)), '⑧e (6): the ROW\'s decrypt (the Vault window\'s «Decrypt and store…») answers the open card for the same key — its asker is told DECRYPTED', { row: rowWin.json.ok || rowWin.json.code, card: cardsOf(wa).map((i) => i.action.requestId) });
-  let auditD = ''; try { auditD = fs.readFileSync(path.join(wa.dataDir, 'vault-audit.jsonl'), 'utf8'); } catch { }
+  let auditD = ''; try { auditD = fs.readFileSync(landedFile(path.join(wa.dataDir, 'vault-audit.jsonl')), 'utf8'); } catch { }
   okF(!wa.vaultRun._hostPasses.has(HP) && !wa.vaultRun._seen.has('pair-own-r6252') && /"place":"decrypt:keyfile:0b1b2b3b4b"/.test(auditD), '⑧e r6252 (6): after the decrypt of the agent\'s OWN key its memory-held approvals are gone (the run door\'s forget by its own id, `#secret`); the row\'s decrypt that answered a card writes its audit line', { hostPass: wa.vaultRun._hostPasses.has(HP), seen: wa.vaultRun._seen.has('pair-own-r6252') });
   // r6252 (3) THE ROAD CHOSEN — the later fact sent as well: a Refuse (another device) lands while a Decrypt is running
   ok((await wa.vault.agentFilePut('agent:cid-asker-1/race-key', shapeOf(true), { filename: 'id_race', actor: 'Lane asker' })).ok, '⑧e r6252 (3): one more own key');
@@ -422,7 +422,7 @@ console.log('⑧e B-0830 U3b (主开发 r6077) — AN AGENT ASKS THE OWNER TO DE
         ['the logs', () => LOGS.slice(l0).join('\n'), (x) => LOGS.push(x)],
         ['the receipts', () => JSON.stringify(STASH), (x) => STASH.push({ cid: 'planted', text: x })],
         ['the For-you items', () => JSON.stringify(wk.userTodos.snapshot()), (x) => wk.userTodos.add('planted', { origin: 'vault', urgency: 'normal', text: `planted ${x}` })],
-        ['the audit', () => { try { return fs.readFileSync(auditPath, 'utf8'); } catch { return ''; } }, (x) => fs.appendFileSync(auditPath, `${x}\n`)],
+        ['the audit', () => { try { return fs.readFileSync(landedFile(auditPath), 'utf8'); } catch { return ''; } }, (x) => fs.appendFileSync(auditPath, `${x}\n`)],
         ['the memory place (its files\' contents)', placeText, (x) => fs.writeFileSync(path.join(shm, 'planted.txt'), x)],
       ];
       const leaks = SURF.filter(([, read]) => leakOf(String(read()))).map(([n]) => n);

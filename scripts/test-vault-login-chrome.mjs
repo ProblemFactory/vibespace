@@ -28,7 +28,7 @@ import crypto from 'node:crypto';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, freePort, endRootedProcesses, driverArgs } from './scratch.mjs';
+import { scratch, freePort, endRootedProcesses, driverArgs, landedFile } from './scratch.mjs';
 import { socketPlaces, driverEnv } from './lib/keeper-record-ends.mjs';   // 主开发 r9983 (e) (B-1279): its keeper on the run's own short socket folder; r10392: every start through THE ONE SCRUB
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
@@ -353,7 +353,7 @@ async function world(tag) {
     const t = setTimeout(() => c.kill('SIGKILL'), timeoutMs);
     c.on('exit', (code) => { clearTimeout(t); noteOwn(); resolve({ code, out, err }); });   // r8426: the records' word after each call
   });
-  const vaultAuditRaw = () => { try { return fs.readFileSync(path.join(VD, VE.AUDIT_FILE), 'utf8'); } catch { return ''; } };
+  const vaultAuditRaw = () => { try { return fs.readFileSync(landedFile(path.join(VD, VE.AUDIT_FILE)), 'utf8'); } catch { return ''; } };
   const close = async () => { dialogs.shutdown(); kk.shutdown(); await med.shutdown(); eng.close(); await new Promise((r) => { srv.close(() => r()); srv.closeAllConnections(); }); };
   return { W, VD, KD, VPW, apiUrl, token: TOKEN, kk, subWatchKeeper, prof, eng, grants, totp, logins, fy, dialogs, swapDialogs, holdersRef, watchEvents, cli, logs, traced, audited, cdpSent, cdpRecv, vaultAuditRaw, close, endOwn };
 }

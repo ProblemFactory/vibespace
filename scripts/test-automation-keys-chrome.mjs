@@ -325,7 +325,7 @@ try {
   const plain = await until(`document.querySelector(${JSON.stringify(ROW + ' .vw-plain')})?.value`, 10000);
   check('the value appears in ITS row (vsak_ + 43); no sentence beside it reads as a state (lane vault-window-v2)', gateOf(/^vsak_[A-Za-z0-9_-]{43}$/.test(plain || '')) && (await evalJs(`document.querySelectorAll(${JSON.stringify(ROW + ' .vw-ak-why')}).length`)) === 0, plain && plain.slice(0, 5));
   await shot('ak-4-revealed.png');
-  const va = fs.readFileSync(path.join(wt, 'data', 'vault-audit.jsonl'), 'utf8');
+  let va = ''; for (const t0 = Date.now(); ; await sleep(50)) { va = fs.readFileSync(path.join(wt, 'data', 'vault-audit.jsonl'), 'utf8'); if (/"event":"vault-reveal".*"store":"automation"/.test(va) || Date.now() - t0 > 10000) break; }   // B-574d: the hub answers first, and its line is on the disk a moment later
   check('the vault\'s audit has the reveal (store automation) — never the value', gateOf(/"event":"vault-reveal".*"store":"automation"/.test(va)) && !va.includes(plain), null);
   await click(ROW + ' .vw-show');
 

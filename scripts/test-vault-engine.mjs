@@ -39,7 +39,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
-import { scratch, anchored } from './scratch.mjs';
+import { scratch, anchored, landedFile } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -271,7 +271,7 @@ console.log('G  RESUME an interrupted seal');
   fs.writeFileSync(path.join(dir, 'vault.json'), JSON.stringify({ ...rec, sealing: { files: ['.accounts-key', '.mounts-key'], at: 1 } }));
   const e2 = mk(dir);
   await e2.unlock(PW);
-  const audit = fs.readFileSync(path.join(dir, VE.AUDIT_FILE), 'utf8');
+  const audit = fs.readFileSync(landedFile(path.join(dir, VE.AUDIT_FILE)), 'utf8');
   ok(!fs.existsSync(path.join(dir, '.accounts-key')) && gateOf(fs.existsSync(path.join(dir, '.mounts-key'))) && gateOf(/vault-seal-conflict/.test(audit)) && !JSON.parse(fs.readFileSync(path.join(dir, 'vault.json'), 'utf8')).sealing,
     'the next unlock seals the file that matches its entry, KEEPS the one that differs (audited vault-seal-conflict), and clears the pending list');
   ok(boxOf(dir, '.mounts-key').dec(files['.mounts-key'].ct) === 'secret under .mounts-key', 'the vault entry wins over a stray file for the store\'s reads');
@@ -363,10 +363,10 @@ console.log('K  signals, broadcast, audit');
   ok(e.state() === 'locked', 'the FIRST SIGTERM listener (prepended) locks the vault before the hub\'s own shutdown');
   await e.unlock(PW); process.listeners('SIGINT')[0](); ok(e.state() === 'locked', 'SIGINT locks it too');
   ok(gateOf(['unlocked', 'locked'].every((s) => seen.some((m) => m.type === 'vault-state' && m.state === s))) && verdictOf(seen.every((m) => !JSON.stringify(m).includes(PW))), 'every change is broadcast as vault-state (no secret in it)');
-  const audit = fs.readFileSync(path.join(dir, VE.AUDIT_FILE), 'utf8');
+  const audit = fs.readFileSync(landedFile(path.join(dir, VE.AUDIT_FILE)), 'utf8');
   ok(gateOf(/"event":"vault-unlock-failed"[^\n]*"ip":"192\.0\.2\.10"/.test(audit)) && gateOf(/"event":"vault-set-up"/.test(audit)) && verdictOf(/"event":"vault-unlocked"/.test(audit)), 'the audit has the failure with its address, the setup and the unlock');
   ok(!audit.includes(PW) && !audit.includes('a wrong password') && !logs.join('\n').includes(PW) && !logs.join('\n').includes('a wrong password'), 'no password — right or wrong — in the audit or the log');
-  ok((fs.statSync(path.join(dir, VE.AUDIT_FILE)).mode & 0o777) === 0o600, 'the audit file is 0600');
+  ok((fs.statSync(landedFile(path.join(dir, VE.AUDIT_FILE))).mode & 0o777) === 0o600, 'the audit file is 0600');
   e.close();
   for (const sig of ['SIGTERM', 'SIGINT']) for (const l of process.listeners(sig)) process.removeListener(sig, l);
 }
@@ -489,7 +489,7 @@ console.log('O  agent mint / put (q-043 §9)');
   const minted = g.ok && g.value ? g.value.toString('utf8') : null;
   ok(gateOf(minted) && minted.length === 20 && verdictOf([...minted].every((c) => V.MINT_CHARSETS.alnum.includes(c))), 'the owner CAN reveal the minted value (20 alnum chars) — it is sealed, not lost');
   if (g.value) g.value.fill(0);
-  const audit = fs.readFileSync(path.join(dir, VE.AUDIT_FILE), 'utf8');
+  const audit = fs.readFileSync(landedFile(path.join(dir, VE.AUDIT_FILE)), 'utf8');
   ok(!audit.includes(minted) && !fs.readFileSync(path.join(dir, 'vault.json'), 'utf8').includes(minted) && !JSON.stringify(m).includes(minted), 'the minted value is in NO return, audit line or record byte (only the entry name + who)');
   ok(gateOf(/"event":"vault-agent-mint"/.test(audit)) && gateOf(/"by":"agent"/.test(audit)) && verdictOf(/"actor":"My Chat"/.test(audit)), 'the mint is audited by name + actor (never the value)');
   // PUT
@@ -572,7 +572,7 @@ console.log('P  THE USE LAW (lane vault-use-law — design q-043 D1 / D2 / D7): 
   e.noteUse('host:dial-mac01', { by: 'job', door: 'link-token', conv: 'job-j1' }, { outcome: 'no_link', purpose: 'attach', actor: 'Law job' });
   /** THE AUDIT LEG: every vault-use line in the file → { lines, extra keys, hits of the sentinel in any form } */
   const auditLeg = (d) => {
-    const text = fs.readFileSync(path.join(d, VE.AUDIT_FILE), 'utf8');
+    const text = fs.readFileSync(landedFile(path.join(d, VE.AUDIT_FILE)), 'utf8');
     const lines = text.split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.event === 'vault-use');
     const forms = [SENT, Buffer.from(SENT).toString('hex'), Buffer.from(SENT).toString('base64')];
     return { lines, extra: lines.filter((l) => Object.keys(l).join() !== VU.LINE_KEYS.join()).length, hits: forms.filter((f) => text.includes(f)).length };
@@ -589,7 +589,7 @@ console.log('P  THE USE LAW (lane vault-use-law — design q-043 D1 / D2 / D7): 
   e.lock('door');
   for (let i = 0; i < 20; i++) { clock += i % 5 === 0 ? 61e3 : 1e3; await e.unlock('not the password', { ip: '198.51.100.7' }); }
   ok(cards.length === 2 && cards[1].by === 'human' && cards[1].actor === 'someone at 198.51.100.7' && cards[1].entry === VU.VAULT_ENTRY && cards[1].outcome === 'wrong_password', 'design §2 T7: 20 wrong SECOND PASSWORDS in a day from one address ⇒ its card (someone at <address>, the second password)', JSON.stringify(cards[1] || null));
-  ok(gateOf(auditLeg(dir).lines.every((l) => l.by !== 'human')) && !fs.readFileSync(path.join(dir, VE.AUDIT_FILE), 'utf8').includes('not the password'), 'the wrong passwords keep their own lines (vault-unlock-failed) — never the password, never a second line');
+  ok(gateOf(auditLeg(dir).lines.every((l) => l.by !== 'human')) && !fs.readFileSync(landedFile(path.join(dir, VE.AUDIT_FILE)), 'utf8').includes('not the password'), 'the wrong passwords keep their own lines (vault-unlock-failed) — never the password, never a second line');
   e.close();
 
   // THE MUTANTS — each judged by the SAME leg ⇒ RED
@@ -670,9 +670,9 @@ console.log('P  THE USE LAW (lane vault-use-law — design q-043 D1 / D2 / D7): 
     ok(csS.newSites.includes('src/server/a-new-door.js') && csS.noRow.includes('something_new'), 'RED (a new caller the census does not know, its word with no row): both named', { newSites: csS.newSites, noRow: csS.noRow });
   }
   const ES = fs.readFileSync(path.join(REPO, 'src/server/vault-engine.js'), 'utf8');
-  const from = "audit('vault-use', VU.useLine({ at: u.at, entry: name, purpose: o.purpose, use: u, actor: o.actor, outcome, receipt, ip: o.ip, grant: o.grant }));";   // lane vault-use-grants: + the grant that admitted it
+  const from = "audit('vault-use', VU.useLine({ at: u.at, entry: name, purpose: o.purpose, use: u, actor: o.actor, outcome, receipt, ip: o.ip, grant: o.grant })";   // lane vault-use-grants: + the grant that admitted it
   ok(ES.split(from).length === 2, 'the engine mutant\'s anchor is the writer\'s ONE audit call');
-  const VEm = loadAs('src/server/vault-engine.js', ES.replace(from, "audit('vault-use', { ...o, ...VU.useLine({ at: u.at, entry: name, purpose: o.purpose, use: u, actor: o.actor, outcome, receipt, ip: o.ip, grant: o.grant }) });"));
+  const VEm = loadAs('src/server/vault-engine.js', ES.replace(from, "audit('vault-use', { ...o, ...VU.useLine({ at: u.at, entry: name, purpose: o.purpose, use: u, actor: o.actor, outcome, receipt, ip: o.ip, grant: o.grant }) }"));
   const { dir: dm } = world({ keys: ['.accounts-key'] });
   const em = VEm.create({ dataDir: dm, kdf: CHEAP, log: quiet, idleTimer: false, register: false });
   await em.setup(PW, {});
@@ -1010,7 +1010,7 @@ console.log('R  A FILE ENTRY (lane lg-vault-file, B-0830): sealed beside the rec
   ok(bb.code === 'bytes_bad' && fs.readdirSync(path.join(d, 'vault-files')).length === before && !v.fileOf('agent:conv-9/x'),
     'the sender\'s digest differs ⇒ bytes_bad, its sealed file shredded, no entry');
   ok((await v.filePut('keyfile:0b1b2c3d4e', Buffer.alloc(VF.FILE_MAX + 1, 7), { filename: 'big.bin' })).code === 'file_too_large' && !v.fileOf('keyfile:0b1b2c3d4e'), 'over 1 MB ⇒ file_too_large (by name), nothing kept');
-  const audit = fs.readFileSync(path.join(d, VE.AUDIT_FILE), 'utf8');
+  const audit = fs.readFileSync(landedFile(path.join(d, VE.AUDIT_FILE)), 'utf8');
   ok(gateOf(/"event":"vault-agent-put"/.test(audit)) && gateOf(/"file":\{"size":/.test(audit)) && !audit.includes(kEnc.toString('latin1').split('\n')[1].slice(0, 30)) && !frames.some((f) => f.includes(bin.toString('base64').slice(0, 30))),
     'the put is audited by name, size and kind — no byte in any audit line or broadcast frame');
   // damaged: a file moved onto another id does not open (the id is its additional data), a flipped byte does not open
@@ -1398,7 +1398,7 @@ console.log('R  A FILE ENTRY (lane lg-vault-file, B-0830): sealed beside the rec
           ids.forEach((id, n) => plant(d, id, sizes[n]));
           return d;
         };
-        const auditOf = (d) => { try { return fs.readFileSync(path.join(d, 'vault-audit.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+        const auditOf = (d) => { try { return fs.readFileSync(landedFile(path.join(d, 'vault-audit.jsonl')), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
         const d1 = await keptScene('list', ['00000000a1', '00000000a2'], [30, 50]);
         const k1 = mkE(VE, d1); await k1.filesSettled();   // LOCKED: the start's sweep keeps and lists them all the same
         const f1 = k1.keptFacts();
@@ -1854,7 +1854,7 @@ console.log('S  B-0830 U3a: a key file\'s PUBLIC facts from its header (no unsea
   // audit line, log line or record; the control finds them in the file itself (the search sees them when they are there)
   const privRaw = pb.subarray(pb.indexOf(plain.blob) + plain.blob.length);
   const leakIn = (texts) => texts.filter(([, t]) => { const str = String(t); if (str.includes(privRaw.toString('latin1'))) return true; for (let i = 0; i + 16 <= privB64.length; i += 4) if (str.includes(privB64.slice(i, i + 16))) return true; return false; }).map(([w]) => w);
-  let audit = ''; try { audit = fs.readFileSync(path.join(d, 'vault-audit.jsonl'), 'utf8'); } catch { audit = ''; }
+  let audit = ''; try { audit = fs.readFileSync(landedFile(path.join(d, 'vault-audit.jsonl')), 'utf8'); } catch { audit = ''; }
   const texts = [['the put\'s answer', JSON.stringify(put)], ['secretNames', JSON.stringify(v.secretNames())], ['the inventory row', JSON.stringify(row)], ['the record', rec], ['the audit', audit], ...frames.map((f, i) => [`frame ${i}`, f]), ...logged.map((l, i) => [`log ${i}`, l])];
   ok(leakIn(texts).length === 0 && frames.length > 0, `the private section (its bytes, every 16 characters of its base64) is in NO answer, frame (${frames.length}), audit line, log line or record`, JSON.stringify(leakIn(texts)));
   ok(leakIn([['a planted base64 piece', 'fp ' + privB64.slice(20, 60)], ['the raw bytes', 'x' + privRaw.toString('latin1')]]).length === 2, 'CONTROL: the same search finds the private section when it IS there — a piece of its base64, and its raw bytes');
@@ -1864,6 +1864,72 @@ console.log('S  B-0830 U3a: a key file\'s PUBLIC facts from its header (no unsea
   const cput = await v.filePut('keyfile:0b0b0b0b0b', cert, { filename: 'server.pem', prov: 'uploaded', label: 'Server certificate' });
   ok(gateOf(cput.ok) && gateOf(cput.file.derived) && cput.file.derived.subject === dc.subject && cput.file.derived.notAfter === dc.notAfter && !('publicKey' in cput.file.derived), 'a certificate put: its subject and end date in its facts, no public line', J(cput.file));
   v.lock && v.lock();
+}
+
+console.log('THE AUDIT\'s LINES GO DOWN OFF THE LOOP (B-574d, 主开发 r17941), and who asks for an entry\'s uses hears of each at once');
+{
+  const { placedWriter } = await import('./scratch.mjs'), { mutantCopies } = await import('./mutant-copy.mjs');
+  const VSRC = fs.readFileSync(path.join(REPO, 'src/server/vault-engine.js'), 'utf8'), MA = mutantCopies('vault-engine-audit', REPO), ENG = 'src/server/vault-engine.js';
+  const V1 = MA.load(ENG, anchored(VSRC, "    try { lines.append(JSON.stringify(line) + '\\n', { act: true, keep: !mayGo(event, extra, handed) }); }", "    try { fs.appendFileSync(AUDIT, JSON.stringify(line) + '\\n', { mode: 0o600 }); }", 'the release\'s append'), 'append-on-the-loop');
+  const V2 = MA.load(ENG, anchored(VSRC, '    const waiting = lines.pending(); if (!waiting.length) return text;\n', '    return text;\n    const waiting = lines.pending(); if (!waiting.length) return text;\n', 'only the file is read'), 'waiting-lines-unread');
+  const V3 = MA.load(ENG, anchored(VSRC, '{ act: true, keep: !mayGo(event, extra, handed) }', "{ keep: event === 'vault-use' && extra.outcome === 'ok' }", 'the pace\'s line, and only an ok use kept'), 'paced-and-few-kept');
+  const V4 = MA.load(ENG, anchored(VSRC, 'waiting.slice(waiting.findLastIndex((l) => end.has(l.trimEnd())) + 1)', 'waiting.filter((l) => !end.has(l.trimEnd()))', 'each line judged alone'), 'told-by-each-line');
+  const J = (x) => JSON.stringify(x); let nth = 0;
+  /** three uses of one entry and a delete of another, with the writer in the scene's hand */
+  const scene = async (E) => {
+    const dir = path.join(ROOT, 'audit-off-loop-' + (++nth)); fs.mkdirSync(dir, { recursive: true });
+    const v = E.create({ dataDir: dir, kdf: CHEAP, log: quiet, idleTimer: false, register: false }), file = path.join(dir, VE.AUDIT_FILE);
+    await v.setup(PW, {}); landedFile(file);
+    return placedWriter(async (P) => {
+      const names = ['appendFileSync', 'writeFileSync', 'writeSync', 'mkdirSync', 'fsyncSync', 'renameSync'], was = Object.fromEntries(names.map((k) => [k, fs[k]])); let onLoop = 0;
+      for (const k of names) fs[k] = function (...a) { onLoop++; return was[k].apply(this, a); };
+      const use = (n, outcome = 'ok') => v.noteUse('agent:conv-a/tok', { by: 'agent', door: 'run', conv: 'conv-a' }, { purpose: `run ${n}`, outcome });
+      let told;
+      try { use(1); use(2); use(3, 'refused'); told = { uses: v.usesOf('conv-a').map((u) => u.purpose).join(), counts: (v.useCounts()['agent:conv-a/tok'] || {}).uses || 0, onLoop }; } finally { Object.assign(fs, was); }
+      const before = fs.readFileSync(file, 'utf8').split('"vault-use"').length - 1;
+      const atOnce = !!P.of(file) && P.of(file).urgent === true, w = P.of(file) ? P.write(file) : null, landed = fs.readFileSync(file, 'utf8').split('"vault-use"').length - 1, between = { uses: v.usesOf('conv-a').length, counts: (v.useCounts()['agent:conv-a/tok'] || {}).uses || 0 };   // the lines are on the disk, and the writer's word is not back
+      if (w) w.answer(true);
+      const after = { uses: v.usesOf('conv-a').map((u) => u.purpose).join(), counts: (v.useCounts()['agent:conv-a/tok'] || {}).uses || 0 };
+      use(4); const refused = P.of(file) ? P.write(file, { land: 0 }) : null; if (refused) refused.answer(false);   // the disk takes nothing
+      const kept = { uses: v.usesOf('conv-a').length, counts: (v.useCounts()['agent:conv-a/tok'] || {}).uses || 0 };
+      for (let i = 0; i < 500 && P.of(file) && P.asks < 5; i++) await new Promise((r) => setTimeout(r, 2));   // the file's end is read off the loop, and the rest asked for again
+      P.step(file); const order = fs.readFileSync(file, 'utf8').split('\n').filter((l) => l.includes('"vault-use"')).map((l) => JSON.parse(l).purpose).join();
+      v.close();
+      return { told, before, atOnce, landed, between, after, kept, order, mode: (fs.statSync(file).mode & 0o777).toString(8) };
+    });
+  };
+  const r = await scene(VE), r1 = await scene(V1), r2 = await scene(V2);
+  ok(r.told.onLoop === 0 && r.before === 0 && r.atOnce && r.mode === '600', 'a use writes nothing on the loop: its line is handed to the store writer, to be written at once', J(r));
+  ok(r.told.uses === 'run 3,run 2,run 1' && r.told.counts === 2, '…and is told at once, newest first, and counted, before any of it is on the disk', J(r.told));
+  ok(r.landed === 3 && r.between.uses === 3 && r.between.counts === 2 && r.after.uses === 'run 3,run 2,run 1' && r.after.counts === 2, 'a line that is on the disk while the writer\'s word is not back stands in both places and is told once', J({ between: r.between, after: r.after }));
+  ok(r.kept.uses === 4 && r.kept.counts === 3 && r.order === 'run 1,run 2,run 3,run 4', 'a line that the disk refused is told all the same, and goes down when the disk takes it again, in its place', J({ kept: r.kept, order: r.order }));
+  ok(r1.told.onLoop >= 3 && r1.before === 3, `RED CONTROL (the release's append): the same three uses write ${r1.told.onLoop} times on the loop`, J(r1));
+  ok(r2.told.uses === '' && r2.told.counts === 0 && r2.after.counts === 2, 'RED CONTROL (only the file is read): a use is heard of only once its line is on the disk', J(r2));
+  /** a disk that takes nothing for longer than the 4 MB the waiting lines may fill: what was handed out, and what was refused, first of all; then refusals without end. `more`: acts as many again, so that the
+   *  batch that lands is longer than the tail the uses are read from */
+  const full = async (E, { more = false } = {}) => {
+    const dir = path.join(ROOT, 'audit-off-loop-' + (++nth)); fs.mkdirSync(dir, { recursive: true });
+    const v = E.create({ dataDir: dir, kdf: CHEAP, log: quiet, idleTimer: false, register: false }), file = path.join(dir, VE.AUDIT_FILE);
+    await v.setup(PW, {}); landedFile(file);
+    return placedWriter(async (P) => {
+      const use = (purpose, o) => v.noteUse('agent:conv-a/tok', { by: 'agent', door: 'run', conv: 'conv-a' }, { purpose, ...o }), many = 'x'.repeat(64 * 1024);
+      use('refused', { outcome: 'refused' }); use('ok', { outcome: 'ok' }); use('ran', { outcome: 'timeout', used: true }); use('left', { outcome: 'error', left: true });
+      v.audit('vault-reveal', { entry: 'tok' }); v.audit('vault-run', { outcome: 'ran', receipt: 'vr-0' }); v.audit('vault-run', { outcome: 'no_grant' });
+      for (let i = 0; i < 70; i++) v.audit(more ? 'vault-reveal' : 'vault-reveal-refused', { why: many });
+      if (more) use('last', { outcome: 'ok' });
+      const w = more && P.of(file) ? P.write(file) : null, told = v.usesOf('conv-a').map((u) => u.purpose).join();   // `more`: on the disk, and the writer's word not back
+      if (w) w.answer(true);
+      for (let i = 0; i < 8 && P.of(file); i++) P.step(file);
+      const rows = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((x) => ['vault-use', 'vault-reveal', 'vault-run'].includes(x.event) && !x.why), size = fs.statSync(file).size;
+      v.close();
+      return { told, kept: rows.map((x) => x.purpose || (x.event === 'vault-run' ? `run ${x.outcome}` : 'reveal')).join(), size };
+    });
+  };
+  const f = await full(VE), f3 = await full(V3), r3 = await scene(V3), m = await full(VE, { more: true }), m4 = await full(V4, { more: true });
+  ok(f.size > 3 * 1024 * 1024 && f.kept === 'ok,ran,left,reveal,run ran', 'more waits than the memory takes: what goes is a line of something refused; an act on the vault and every use that handed the value out, whatever ended it, is written', J(f));
+  ok(!r3.atOnce && f3.kept === 'ok', 'RED CONTROL (the writer\'s pace, and only an ok use kept): the line is not asked for at once, and a value handed out leaves no line', J(f3));
+  ok(m.size > 4 * 1024 * 1024 && m.told === 'last', 'a batch longer than the tail landed, and the writer\'s word is not back: its first lines are not told a second time behind the newer ones', J(m));
+  ok(m4.told.split(',').length > 1 && m4.told !== m.told, 'RED CONTROL (each waiting line judged alone): the lines before the tail\'s cut are told as if they were owed', J(m4));
 }
 
 fs.rmSync(ROOT, { recursive: true, force: true });

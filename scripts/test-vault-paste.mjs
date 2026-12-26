@@ -78,7 +78,7 @@ import path from 'node:path';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import Module, { createRequire } from 'node:module';
-import { scratch, anchored } from './scratch.mjs';
+import { scratch, anchored, landedFile } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -456,7 +456,7 @@ async function agentDrop(w, s, name) {
     'an agent mints its own entry; its row\'s 删除 is DELETE /api/vault/agent-secrets/<the whole name, encoded> with the confirm «agent-secret»', { m: a.m, door: a.door });
   ok(a.viaBearer.status === 403 && a.viaBearer.json.code === 'human_only' && verdictOf(a.kept), 'a BEARER (the conversation itself) ⇒ 403 human_only — the entry stays (an agent deletes nothing through this door)', a.viaBearer.json);
   ok(a.del.status === 200 && a.del.json.entry === name && verdictOf(a.gone), 'the person\'s delete ⇒ 200, the entry is gone from the vault', a.del.json);
-  const lines = fs.readFileSync(path.join(W.dataDir, 'vault-audit.jsonl'), 'utf8').split('\n').filter((l) => l.includes('vault-agent-secret-deleted'));
+  const lines = fs.readFileSync(landedFile(path.join(W.dataDir, 'vault-audit.jsonl')), 'utf8').split('\n').filter((l) => l.includes('vault-agent-secret-deleted'));
   ok(lines.length === 1 && gateOf(lines[0].includes(name)) && gateOf(lines[0].includes('"by":"user"')) && gateOf(lines[0].includes('"who":')) && !lines[0].includes('"who":"sign-in-off"') && verdictOf(lines[0].includes(`"why":"${name}"`)), 'ONE audit line — the entry\'s name, who pressed and from where (never a value)', lines);
   ok((await S.hit(a.door.path, { method: 'DELETE' })).status === 404, 'delete again ⇒ 404 entry_unknown_id');
   const free = await S.hit('/api/vault/secrets', { body: { label: 'a free one', value: ['v', 'b3fb5'].join('-') } });
@@ -492,17 +492,17 @@ async function agentDrop(w, s, name) {
   const usedAfterMint = (W.vault.useCounts()[ref2] || { uses: 0 }).uses;
   W.vault.noteUse(ref2, useBy, { outcome: 'ok', purpose: 'vault-agent-secret-deleted' });   // the new value's use — its purpose (the agent's own words) holds the delete line's event name
   const usedNew = W.vault.useCounts()[ref2] || { uses: 0, convs: 0 };
-  const delLine = fs.readFileSync(path.join(W.dataDir, 'vault-audit.jsonl'), 'utf8').split('\n').filter((l) => { try { const o = JSON.parse(l); return o.event === 'vault-agent-secret-deleted' && o.entry === name2; } catch { return false; } });   // the delete line itself (a use line may hold its words)
+  const delLine = fs.readFileSync(landedFile(path.join(W.dataDir, 'vault-audit.jsonl')), 'utf8').split('\n').filter((l) => { try { const o = JSON.parse(l); return o.event === 'vault-agent-secret-deleted' && o.entry === name2; } catch { return false; } });   // the delete line itself (a use line may hold its words)
   const f3 = { usedBefore, minted: !!(again2 && again2.ok), usedAfterMint, usedNew: { uses: usedNew.uses, convs: usedNew.convs }, deleteLineNamesRef: delLine.length === 1 && delLine[0].includes(`"ref":"${ref2}"`) };
   okF(f3.usedBefore === 2 && f3.minted && f3.usedAfterMint === 0 && f3.usedNew.uses === 1 && f3.usedNew.convs === 1 && f3.deleteLineNamesRef,
     'B-3fb5: a value minted again under a deleted agent entry\'s name starts at 0 uses (the old value\'s 2, by another conversation, never shown for it); its own use counts — even one whose purpose holds the delete\'s words — and the delete line names the reference', f3);
   const vuAbs = path.join(REPO, 'src/vault-use.js');
   const vuCopy = (from, to, label) => { const m = new Module(vuAbs, null); m.filename = vuAbs; m.paths = Module._nodeModulePaths(path.dirname(vuAbs)); m._compile(anchored(fs.readFileSync(vuAbs, 'utf8'), from, to, label), vuAbs); return m.exports; };
   const VUr = vuCopy("typeof d.ref === 'string') acc.delete(clean(d.ref, 200));", "typeof d.ref === 'string') void 0;", 'B-3fb5: counts read through a delete');
-  const redUses = (VUr.countsOf(fs.readFileSync(path.join(W.dataDir, 'vault-audit.jsonl'), 'utf8'))[ref2] || { uses: 0 }).uses;
+  const redUses = (VUr.countsOf(fs.readFileSync(landedFile(path.join(W.dataDir, 'vault-audit.jsonl')), 'utf8'))[ref2] || { uses: 0 }).uses;
   okF(redUses === 3, 'RED control: the counts that read through a delete line ⇒ the new value shows the old value\'s uses too (3 for 1)', { redUses });
   const VUs = vuCopy("d.event === 'vault-agent-secret-deleted') { if (typeof d.ref === 'string') acc.delete(clean(d.ref, 200)); continue; }", "d.event === 'vault-agent-secret-deleted') { if (typeof d.ref === 'string') acc.delete(clean(d.ref, 200)); } continue;", 'B-3fb5: every line holding the words skipped');
-  const skipUses = (VUs.countsOf(fs.readFileSync(path.join(W.dataDir, 'vault-audit.jsonl'), 'utf8'))[ref2] || { uses: 0 }).uses;
+  const skipUses = (VUs.countsOf(fs.readFileSync(landedFile(path.join(W.dataDir, 'vault-audit.jsonl')), 'utf8'))[ref2] || { uses: 0 }).uses;
   okF(skipUses === 0, 'RED control: a reset that skips every line HOLDING the delete\'s words ⇒ a real use whose purpose an agent worded so is never counted', { skipUses });
   W.vault.secretDrop(name2);
   W.vault.secretDrop(name); W.vault.secretDrop(free.json.entry);
@@ -570,16 +570,16 @@ const itemOf = (w) => { const sn = w.userTodos.snapshot() || {}; return [...(sn.
   const lockedR = await S.hit('/api/vault/job-secrets/move');
   ok(lockedR.status === 423 && lockedR.json.code === 'vault_locked' && verdictOf(jsHere(W)), 'LOCKED ⇒ 423 vault_locked — the file stays (the page asks the unlock first)', lockedR.json);
   await W.vault.unlock(PW);
-  const a0 = fs.readFileSync(path.join(W.dataDir, 'vault-audit.jsonl'), 'utf8').length;
+  const a0 = fs.readFileSync(landedFile(path.join(W.dataDir, 'vault-audit.jsonl')), 'utf8').length;
   const mv = await S.hit('/api/vault/job-secrets/move');
   const made = freeNames(W).filter((x) => !before0.has(x.name)), byLabel = new Map(made.map((x) => [x.label, x.name]));
   const read = (label) => { const g = W.vault.secretGet(byLabel.get(label)); return g && g.ok && g.value ? Buffer.from(g.value).toString('utf8') : null; };
   ok(mv.status === 200 && mv.json.moved.length === 4 && mv.json.skipped === 1 && read('GH_TOKEN') === jsVals[0] && read('NPM_TOKEN') === jsVals[1] && read('Job secret 3') === jsVals[2] && read('COUNT') === '5',
     'move ⇒ every value the old engine handed a job sealed as a free entry and read back (GH_TOKEN, NPM_TOKEN by name; the pasted-value name as «Job secret 3»; the NUMBER as its text — the read, r1: it was skipped and lost); only the empty one left out, and said', { status: mv.status, moved: mv.json.moved && mv.json.moved.map((m) => m.label), skipped: mv.json.skipped });
-  const said = JSON.stringify(mv.json) + JSON.stringify(W.userTodos.forSession('vault')) + JSON.stringify(made) + fs.readFileSync(path.join(W.dataDir, 'vault-audit.jsonl'), 'utf8').slice(a0) + LOGS.join('\n');
+  const said = JSON.stringify(mv.json) + JSON.stringify(W.userTodos.forSession('vault')) + JSON.stringify(made) + fs.readFileSync(landedFile(path.join(W.dataDir, 'vault-audit.jsonl')), 'utf8').slice(a0) + LOGS.join('\n');
   ok(!jsHere(W) && gateOf(itemOf(W)) && itemOf(W).status === 'done' && ![...jsVals, JS_PASTED].some((v) => said.includes(v)) && verdictOf(mv.json.moved.every((m) => /^vault:\/\/secrets\/secret:[0-9a-f]{10}\/secret$/.test(m.ref))),
     '…the file is GONE and the notice DONE; the answer names each entry\'s vault:// reference — no value, and no pasted-value name, in the answer, the item, the rows, the audit or the log', { here: jsHere(W), item: itemOf(W) && itemOf(W).status });
-  const aud = fs.readFileSync(path.join(W.dataDir, 'vault-audit.jsonl'), 'utf8').slice(a0).split('\n').filter((l) => l.includes('vault-job-secrets-moved'));
+  const aud = fs.readFileSync(landedFile(path.join(W.dataDir, 'vault-audit.jsonl')), 'utf8').slice(a0).split('\n').filter((l) => l.includes('vault-job-secrets-moved'));
   ok(aud.length === 1 && gateOf(aud[0].includes('"n":4')) && gateOf(aud[0].includes('"who":')) && !aud[0].includes('"who":null') && !aud[0].includes('"who":"sign-in-off"') && !aud[0].includes('GH_TOKEN'), 'ONE audit line: a count and who pressed (the door IS in the paste routes\' scope — the read, r1) — never a name or a value', aud);
   const again = await S.hit('/api/vault/job-secrets/move');
   ok(again.status === 404 && again.json.code === 'job_secrets_gone', 'again ⇒ 404 job_secrets_gone (the notice stays settled)', again.json);
@@ -2428,7 +2428,7 @@ function sweep(texts, values = SENTINELS) {
 {
   W.userTodos.flush?.();
   await new Promise((r) => setTimeout(r, 650));   // the store's debounced write
-  const files = ['user-todos.json', 'vault-audit.jsonl', 'integrations.json', 'vault.json'].map((f) => { try { return [f, fs.readFileSync(path.join(W.dataDir, f), 'utf8')]; } catch { return [f, '']; } });
+  const files = ['user-todos.json', 'vault-audit.jsonl', 'integrations.json', 'vault.json'].map((f) => { try { return [f, fs.readFileSync(landedFile(path.join(W.dataDir, f)), 'utf8')]; } catch { return [f, '']; } });
   const texts = [...ANSWERS.map((a, i) => [`answer ${i}`, a]), ...FRAMES.map((f, i) => [`frame ${i}`, f]), ...LOGS.map((l, i) => [`log ${i}`, l]), ...files, ...STASH.map((e, i) => [`stash ${i}`, JSON.stringify(e)])];
   ok(texts.length > 60 && verdictOf(files.every(([, t]) => t.length > 0)), `the sweep reads ${ANSWERS.length} answers, ${FRAMES.length} frames, ${LOGS.length} log lines, 4 files, ${STASH.length} receipts`, files.map(([f, t]) => [f, t.length]));
   const hits = sweep(texts);

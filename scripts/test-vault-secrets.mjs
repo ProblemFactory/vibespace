@@ -39,7 +39,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch } from './scratch.mjs';
+import { scratch, landedFile } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { trackedFiles } from './tracked-files.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
@@ -138,10 +138,10 @@ console.log('① THE ENGINE\'S SECRETS — host: / frp: / file: entries');
   const a = v.secretAdopt('host:host-11aa', f);
   const after = fs.readFileSync(link, 'latin1');
   ok(gateOf(a.ok) && a.value.toString() === 'vsht_' + 'b'.repeat(48) && !fs.existsSync(f) && !after.includes('bbbbbbbb') && after.length === 54, 'adopt: the value sealed (trimmed), the file overwritten in place (the hard link reads random bytes) and unlinked');
-  ok(gateOf(fs.readFileSync(path.join(d, VE.AUDIT_FILE), 'utf8').includes('"vault-adopted"')) && !fs.readFileSync(path.join(d, VE.AUDIT_FILE), 'utf8').includes('bbbbbbbb'), 'adopt is audited — never the value');
+  ok(gateOf(fs.readFileSync(landedFile(path.join(d, VE.AUDIT_FILE)), 'utf8').includes('"vault-adopted"')) && !fs.readFileSync(landedFile(path.join(d, VE.AUDIT_FILE)), 'utf8').includes('bbbbbbbb'), 'adopt is audited — never the value');
   fs.writeFileSync(f, 'vsht_' + 'c'.repeat(48), { mode: 0o600 });
   const c = v.secretAdopt('host:host-11aa', f);
-  ok(gateOf(c.ok) && gateOf(c.value.toString().includes('bbbb')) && gateOf(fs.existsSync(f)) && verdictOf(fs.readFileSync(path.join(d, VE.AUDIT_FILE), 'utf8').includes('vault-seal-conflict')), 'a file that DIFFERS from the entry is kept (never destroyed unproven) and audited as a conflict');
+  ok(gateOf(c.ok) && gateOf(c.value.toString().includes('bbbb')) && gateOf(fs.existsSync(f)) && verdictOf(fs.readFileSync(landedFile(path.join(d, VE.AUDIT_FILE)), 'utf8').includes('vault-seal-conflict')), 'a file that DIFFERS from the entry is kept (never destroyed unproven) and audited as a conflict');
   fs.writeFileSync(f, 'vsht_' + 'b'.repeat(48), { mode: 0o600 });
   v.secretAdopt('host:host-11aa', f);
   ok(!fs.existsSync(f), 'a file that EQUALS the entry is shredded (a restored copy)');
@@ -156,7 +156,7 @@ console.log('① THE ENGINE\'S SECRETS — host: / frp: / file: entries');
     const ff = path.join(df, 'stray.token'); fs.writeFileSync(ff, 'vsht_' + '9'.repeat(48), { mode: 0o600 });
     arm = true;
     const ar = vf.secretAdopt('host:host-99', ff);
-    ok(!ar.ok && ar.code === 'key-unreadable:ENOSPC' && gateOf(fs.existsSync(ff)) && verdictOf(/"vault-adopt-unsealed".*host:host-99: the record could not be written \(key-unreadable:ENOSPC\) — the file is kept/.test(fs.readFileSync(path.join(df, VE.AUDIT_FILE), 'utf8'))),
+    ok(!ar.ok && ar.code === 'key-unreadable:ENOSPC' && gateOf(fs.existsSync(ff)) && verdictOf(/"vault-adopt-unsealed".*host:host-99: the record could not be written \(key-unreadable:ENOSPC\) — the file is kept/.test(fs.readFileSync(landedFile(path.join(df, VE.AUDIT_FILE)), 'utf8'))),
       'an adopt whose record write fails is AUDITED by name (vault-adopt-unsealed) and the file is kept', ar);
   }
   v.lock('door');
@@ -166,7 +166,7 @@ console.log('① THE ENGINE\'S SECRETS — host: / frp: / file: entries');
   await v.unlock(PW, {});
   const tgt = path.join(d, 'elsewhere.token'); fs.writeFileSync(tgt, 'vsht_' + 'f'.repeat(48), { mode: 0o600 }); const lnk = path.join(d, 'plain.link.token'); fs.symlinkSync(tgt, lnk);
   const sl = v.secretAdopt('host:host-11ff', lnk);
-  ok(!sl.ok && sl.code === 'key-unreadable:ELOOP' && fs.readFileSync(tgt, 'utf8') === 'vsht_' + 'f'.repeat(48) && gateOf(fs.lstatSync(lnk).isSymbolicLink()) && v.secretGet('host:host-11ff').value === null && verdictOf(fs.readFileSync(path.join(d, VE.AUDIT_FILE), 'utf8').includes('is a symbolic link')), 'a SYMLINKED secret file is never followed: not read, not sealed, the link kept, its target untouched — audited by name');
+  ok(!sl.ok && sl.code === 'key-unreadable:ELOOP' && fs.readFileSync(tgt, 'utf8') === 'vsht_' + 'f'.repeat(48) && gateOf(fs.lstatSync(lnk).isSymbolicLink()) && v.secretGet('host:host-11ff').value === null && verdictOf(fs.readFileSync(landedFile(path.join(d, VE.AUDIT_FILE)), 'utf8').includes('is a symbolic link')), 'a SYMLINKED secret file is never followed: not read, not sealed, the link kept, its target untouched — audited by name');
   let rs = null; try { replaceShredding(lnk, 'x'); } catch (e) { rs = e; }
   ok(gateOf(rs) && rs.code === 'ELOOP' && fs.readFileSync(tgt, 'utf8') === 'vsht_' + 'f'.repeat(48) && verdictOf(fs.lstatSync(lnk).isSymbolicLink()), 'replaceShredding (auth.json, the attach configs, the sealed JSON) refuses a symlink: the target keeps its bytes, the link stays');
 }
@@ -953,7 +953,7 @@ console.log('⑩ THE DAILY-FAILURE CARD (lane vault-use-law — design q-043 D7)
   for (let i = 0; i < 20; i++) { clock.t += i % 5 === 0 ? 61e3 : 1e3; await v.unlock('not the second password', { ip: '203.0.113.5' }); }
   const pw = failing().find((i) => i.i18n.text.key === FAIL_PW_HEAD.named);
   ok(pw && pw.urgency === 'urgent' && pw.i18n.text.params.who === '203.0.113.5' && pw.i18n.text.params.n === VU.FAIL_PER_DAY && pw.i18n.detail.map((l) => l.key).join('|') === [FAIL_DOOR.unlock, FAILING_PW_HINT].join('|') && pw.text === `${FAILING_TEXT} — someone at 203.0.113.5: the second password`, 'design §2 T7: 20 wrong second passwords from one address in a day ⇒ ONE URGENT item naming the address (lock the vault, change the sign-in password)', pw);
-  ok(!JSON.stringify(t._state.items).includes('not the second password') && !fs.readFileSync(path.join(d, 'vault-audit.jsonl'), 'utf8').includes('not the second password'), 'no password in any item or audit line');
+  ok(!JSON.stringify(t._state.items).includes('not the second password') && !fs.readFileSync(landedFile(path.join(d, 'vault-audit.jsonl')), 'utf8').includes('not the second password'), 'no password in any item or audit line');
   t.stop();
 }
 

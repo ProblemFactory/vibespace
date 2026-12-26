@@ -59,7 +59,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
-import { scratch, anchored } from './scratch.mjs';
+import { scratch, anchored, landedFile } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 // 主开发 r13427 (lane bl-tests-a), THE CLASS of the 2.369.446 release run's test-vault-run red: ② deadline's run (runAnswered … leave) is settled ONLY by the
 // door's ask timer, unref'd (src/server/vault-run-door.js: q.timer?.unref?.()), the same wait as test-vault-run's «await pA»;
@@ -156,7 +156,7 @@ const viewOf = (m) => {
 /** one scope of a member's view: its end (null = none) — undefined when the member does not hold it */
 const endOfScope = (m, host) => { const s = m && m.scopes.find((x) => x.kind === 'host' && x.host === host); return s ? s.until : undefined; };
 const memberOf = (w, cid = CID) => { const [row] = w.grants.rowsFor('vault-use', w.e.id); return row ? viewOf((row.to || []).find((m) => m.key === cid) || null) : null; };
-const useLines = (w) => { try { return fs.readFileSync(path.join(w.dataDir, 'vault-audit.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((x) => x.event === 'vault-use'); } catch { return []; } };
+const useLines = (w) => { try { return fs.readFileSync(landedFile(path.join(w.dataDir, 'vault-audit.jsonl')), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((x) => x.event === 'vault-use'); } catch { return []; } };
 const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
 // r5: THE CARD AS THE CLIENTS DRAW IT — the tray / chat row and the phone (user-todos-row runFactsHtml, with its answers), the
 // For-you window's pane and a record's fold (the same renderer, buttons: false — the window's answers are its action row); in
@@ -667,7 +667,7 @@ await leg('⑱ card Always adds', async () => {
 const entryOf = (w, label) => { const name = 'secret:' + crypto.randomBytes(5).toString('hex'); const put = w.vault.secretPut(name, VALUE, { prov: 'owner', label, kind: 'api-key', hosts: [] }); if (!put.ok) throw new Error('secretPut ' + put.code); return { name, id: `secrets:${name}#secret`, ref: `vault://secrets/${name}/secret` }; };
 const memberOn = (w, id, cid = CID) => { const [row] = w.grants.rowsFor('vault-use', id); return row ? viewOf((row.to || []).find((m) => m.key === cid) || null) : null; };
 async function cardAfter(w, before) { const t = Date.now(); while (Date.now() - t < 3000) { const c = cardsOf(w).filter((x) => !before.has(x.id)); if (c.length) return c[c.length - 1]; await sleep(5); } return null; }
-const auditOf = (w, event) => { try { return fs.readFileSync(path.join(w.dataDir, 'vault-audit.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((x) => x.event === event); } catch { return []; } };
+const auditOf = (w, event) => { try { return fs.readFileSync(landedFile(path.join(w.dataDir, 'vault-audit.jsonl')), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((x) => x.event === event); } catch { return []; } };
 const DAY = 86400e3;
 
 console.log('⑲ (r4, the acceptance P1 — the owner\'s own loop: one key, many hosts over an afternoon) TWO CARDS, BOTH «ALWAYS» ⇒ BOTH HOSTS, EACH ITS OWN END');

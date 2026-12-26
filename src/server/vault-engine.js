@@ -52,6 +52,7 @@ const VB = require('../vault-blocked.js');   // PURE: who a refusal stopped, thi
 const VU = require('../vault-use.js');   // PURE: the use's ONE shape, its audit line, the daily failure count (lane vault-use-law)
 const VF = require('../vault-file.js');   // PURE: a FILE entry's verdicts — its name, its cap, its kind (lane lg-vault-file, B-0830)
 const VFS = require('./vault-files.js');  // the file entries' sealed bytes, data/vault-files/<id>.vfile (lane lg-vault-file)
+const { journal } = require('../device-audit.js');   // THE ONE APPENDER of the hub's audit files (B-574d): a line is queued, the store writer's own thread writes it
 
 /** THE STORE KEYS the vault holds — the key files the key-file law used to keep beside their data (name = the base name under
  *  data/; `raw` = the file holds the 32 bytes, else 64 hex characters). scripts/test-vault-law.mjs: every key file a src/
@@ -141,7 +142,7 @@ function shred(file) {
  */
 function create({ dataDir, signInPassword = () => false, bcast = () => {}, log = console, now = () => Date.now(), kdf = V.KDF, register = true, signals = false, idleTimer = true, faultAt = null, fileIds = null } = {}) {
   if (!dataDir) throw new TypeError('vault-engine: dataDir is required');
-  const FILE = path.join(dataDir, V.VAULT_FILE);
+  const FILE = path.join(dataDir, V.VAULT_FILE), AUDIT = path.join(dataDir, AUDIT_FILE), W = () => require('../store-writer.js').storeWriter();
   let record = null;          // the parsed record | null (not set up)
   let recordBad = null;       // a vault.json that is there but not readable / not a record: LOCKED for good (never the legacy files beside it)
   let dek = null;             // THE DEK — in memory only, zeroed by lock()
@@ -308,9 +309,15 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
   };
   const waiting = () => !setUp() && (secretWaiting || clearFiles());
   const noteSecret = () => { if (secretWaiting || setUp()) return false; secretWaiting = true; announce(); return true; };
-  const audit = (event, extra = {}) => {
+  /** THE AUDIT's LINES, off the loop (B-574d, 主开发 r17941): the hand-off to the store writer, under its timed-sync row's literal name (test-architecture §72). In the order they were asked for, each AT ONCE (an
+   *  act's line: the writer's pace set aside), the last ones at the hub's stop; a disk that does not answer keeps them in memory, and `usesOf` / `useCounts` tell them from there. Where that memory is full (4 MB),
+   *  only a line of something that was REFUSED goes (`mayGo`): an act on the vault, and every use that HANDED A VALUE OUT, whatever ended it, stays */
+  function askVaultAudit(o) { return W().dirty(AUDIT, { name: 'vault-audit.write', ...o }); }
+  const lines = journal({ file: AUDIT, word: 'vault-audit', bound: Infinity, mode: 0o600, ask: askVaultAudit, durable: () => W().durable(AUDIT), log: (m) => { try { (log.warn || log.log)?.call(log, m); } catch { } } });
+  const mayGo = (event, extra, handed) => !handed && (event === 'vault-use' || (event === 'vault-run' && !extra.receipt) || /-(?:refused|paced|failed|unreadable)$/.test(event));   // (a run's line carries a receipt when its child ran)
+  const audit = (event, extra = {}, handed = false) => {
     const line = { at: new Date(now()).toISOString(), event, ...extra };
-    try { fs.appendFileSync(path.join(dataDir, AUDIT_FILE), JSON.stringify(line) + '\n', { mode: 0o600 }); } catch { /* the log line below still says it */ }
+    try { lines.append(JSON.stringify(line) + '\n', { act: true, keep: !mayGo(event, extra, handed) }); } catch { /* the log line below still says it */ }
     try { log.log?.(`[vault] ${event}${extra.ip ? ' from ' + extra.ip : ''}${extra.code ? ' (' + extra.code + ')' : ''}${extra.why ? ' — ' + extra.why : ''}`); } catch { }
   };
   function facts() {
@@ -910,7 +917,7 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
     if (outcome === 'ok' || o.used === true) { uses.set(name, u); const sn = o.store ? keyNameOf(o.store) : null; if (sn) uses.set(sn, u); if (u.by !== 'system') contentsChanged('use'); }   // o.used: a run's child had the value, whatever ended it — lane vault-use-grants: a use moves the row's «last used» and its «used N×» (the window is told). Round 2 (claim 1): NEVER notify on the hub's own `by:system` reads — the window's own listing does such a read (app-logins → lawfulKey → noteUse), so a notify there would feed itself an endless re-read loop.
     if (u.by === 'system') return { receipt: null };   // the hub's own read: its «last used» only (a line per store read would drown the file)
     const receipt = VU.RECEIPT_RE.test(String(o.receipt || '')) ? String(o.receipt) : `vr-${crypto.randomBytes(6).toString('hex')}`;
-    if (VU.BEARERS.includes(u.by)) audit('vault-use', VU.useLine({ at: u.at, entry: name, purpose: o.purpose, use: u, actor: o.actor, outcome, receipt, ip: o.ip, grant: o.grant }));   // lane vault-use-grants: `o.grant` = the vault-use grant that admitted it
+    if (VU.BEARERS.includes(u.by)) audit('vault-use', VU.useLine({ at: u.at, entry: name, purpose: o.purpose, use: u, actor: o.actor, outcome, receipt, ip: o.ip, grant: o.grant }), outcome === 'ok' || o.used === true || o.left === true);   // lane vault-use-grants: `o.grant` = the vault-use grant that admitted it
     if (VU.counts(outcome, { left: o.left === true || o.used === true })) {   // r8282 (1): a use that handed the value out (the door's FACT) is never counted
       const f = failures.note({ key: `${u.by}:${u.conv || o.key || o.actor || '-'}`, actor: o.actor, by: u.by, entry: name, door: u.door, outcome, at: u.at });
       if (f.fire) runHooks(failingHooks, 'a failing actor', f.card);
@@ -920,17 +927,25 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
   /** D7 (design §2 T7): a wrong SECOND PASSWORD is a failed use of the vault by whoever typed it — its address names them
    *  (the door's own line is the audit; this is the count). */
   /** lane vault-manual-and-lock (design D4 — `vibespace-vault uses`): ONE conversation's own `vault-use` lines, newest first —
-   *  the audit file's tail read BOUNDED (its last USES_TAIL bytes: a long file is never read whole; a FIFO never stalls), each
+   *  the audit file's tail read BOUNDED (its last USES_TAIL bytes: a long file is never read whole; a FIFO never stalls), and
+   *  behind it the lines still on their way to it (`withWaiting`), each
    *  line's closed fields re-checked (VU.usesOf) — never a value (a line holds none), never another conversation's. */
   // 主开发 r8661 (3): the audit tail NOT READ (short, or an open or read that failed — a file not there yet is «no uses») is said as
   // not read: a list or a count object carrying `unread` (its words), never «no uses» / «0×»
   const UNREAD_USES = 'the vault audit could not be read whole just now — it is read again at the next ask';
   const unreadAs = (v) => Object.defineProperty(v, 'unread', { value: UNREAD_USES, enumerable: false });
+  /** the tail as it stands: the file's text, and the lines not known to be in it yet, in their order. Those that landed and whose answer is not back stand in both, and are told once: they land in
+   *  their order, so what is owed begins behind the LAST of them that the text holds (the first ones can stand before the tail's cut) */
+  const withWaiting = (text) => {
+    const waiting = lines.pending(); if (!waiting.length) return text;
+    const end = new Set(text.split('\n').slice(-4 * waiting.length - 64));
+    return (text && !text.endsWith('\n') ? text + '\n' : text) + waiting.slice(waiting.findLastIndex((l) => end.has(l.trimEnd())) + 1).join('');
+  };
   function usesOf(conv, { limit = VU.USES_MAX } = {}) {
     let text = '', unread = false;
     let fd = null;
     try {
-      fd = fs.openSync(path.join(dataDir, AUDIT_FILE), fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
+      fd = fs.openSync(AUDIT, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
       const st = fs.fstatSync(fd);
       if (st.isFile()) {
         const n = Math.min(st.size, USES_TAIL), buf = Buffer.alloc(n);
@@ -939,26 +954,28 @@ function create({ dataDir, signInPassword = () => false, bcast = () => {}, log =
         if (st.size > n) text = text.slice(text.indexOf('\n') + 1);   // the first line was cut — it is skipped whole
       }
     } catch (e) { text = ''; unread = !(e && e.code === 'ENOENT'); } finally { if (fd != null) { try { fs.closeSync(fd); } catch { } } }
-    return unread ? unreadAs([]) : VU.usesOf(text, conv, limit);
+    const uses = VU.usesOf(withWaiting(text), conv, limit);
+    return unread ? unreadAs(uses) : uses;   // (unread: what waits in memory is told all the same, beside the word that the file was not read)
   }
   /** lane vault-use-grants: THE COUNTS of every entry's uses over the same bounded tail (VU.countsOf — the Vault window's «used
-   *  12× by 3 conversations», per entry and per vault-use grant), read again only when the file moved (size / mtime). */
+   *  12× by 3 conversations», per entry and per vault-use grant), read again only when the file moved (size / mtime) or another line waits for it. */
   let counted = { sig: null, counts: {} };
   function useCounts() {
+    const waits = () => { const w = lines.pending(); return w.length ? `${w.length}:${w[w.length - 1]}` : ''; };
     let fd = null;
     try {
-      fd = fs.openSync(path.join(dataDir, AUDIT_FILE), fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
+      fd = fs.openSync(AUDIT, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
       const st = fs.fstatSync(fd);
       if (!st.isFile()) return {};
-      const sig = `${st.size}:${st.mtimeMs}`;
+      const sig = `${st.size}:${st.mtimeMs}|${waits()}`;
       if (counted.sig === sig) return counted.counts;
       const n = Math.min(st.size, USES_TAIL), buf = Buffer.alloc(n);
       readWholeSync(fd, buf, 0, n, st.size - n, 'the vault audit');   // r7700 / r7717: the whole tail or «not read»: no counts this call, nothing kept (read again at the next)
       let text = buf.toString('utf8');
       if (st.size > n) text = text.slice(text.indexOf('\n') + 1);
-      counted = { sig, counts: VU.countsOf(text) };
+      counted = { sig, counts: VU.countsOf(withWaiting(text)) };
       return counted.counts;
-    } catch (e) { return e && e.code === 'ENOENT' ? {} : unreadAs({}); } finally { if (fd != null) { try { fs.closeSync(fd); } catch { } } }
+    } catch (e) { const own = VU.countsOf(withWaiting('')); return e && e.code === 'ENOENT' ? own : unreadAs(own); } finally { if (fd != null) { try { fs.closeSync(fd); } catch { } } }
   }
   const wrongPassword = (door, ip) => noteUse(VU.VAULT_ENTRY, { by: 'human', door }, { outcome: 'wrong_password', actor: ip ? `someone at ${ip}` : 'someone on this instance', key: ip || '-', ip });
 

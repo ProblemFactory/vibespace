@@ -28,7 +28,7 @@
 //   F4  EVERY REFUSAL NAMES THE VAULT (brief L3 item 6): the road's own refusal words
 //   F2  THE ROTATION SENTENCE (design D8: the row says a running job keeps the old value until its next start)
 //   F8  AN EDGE SAID (brief L3 item 5): a conversation that holds control of the job starts it — with the approved values
-import './scratch.mjs';
+import { landedFile } from './scratch.mjs';
 import { createRequire } from 'module';
 import path from 'path';
 import fs from 'fs';
@@ -176,7 +176,7 @@ async function world(tag, { from = null } = {}) {   // `from`: the NEXT hub over
   const create = (o) => jm.create({ kind: 'task', name: tag, cmd: { argv: [process.execPath, path.join(root, 'prog.js'), path.join(root, 'out')], cwd: root, env: {} }, owner, vault: ['TOK=vault://agent:conv-a/tok'], ...o }, { conversationId: 'conv-a', sessionId: 'w-a', sessionCreatedAt: 1, groups: new Set() });
   const untilMs = async (pred, ms) => { const t0 = Date.now(); for (;;) { try { await jm._sweep(); } catch { } if (pred()) return true; if (Date.now() - t0 >= ms) return false; await nap(25); } };
   const walk = (d, out = []) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p, out); else if (e.isFile()) out.push([p, fs.readFileSync(p, 'latin1')]); } return out; };
-  const audit = () => { try { return fs.readFileSync(path.join(dd, 'vault-audit.jsonl'), 'utf8'); } catch { return ''; } };
+  const audit = () => { try { return fs.readFileSync(landedFile(path.join(dd, 'vault-audit.jsonl')), 'utf8'); } catch { return ''; } };
   const cards = () => ((todos.snapshot() || {}).open || []).filter((i) => i.action && i.action.type === 'vault-job-ask');
   const end = () => { try { for (const t of jm._timers || []) clearInterval(t); jm.readOnly = true; jm.shutdown(); } catch { } try { todos.stop(); } catch { } };
   const uses = (id) => audit().split('\n').filter((l) => l.includes('"event":"vault-use"') && l.includes('"door":"service"') && l.includes(`Background job ${id}`)).map((l) => JSON.parse(l));

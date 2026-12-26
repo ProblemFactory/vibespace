@@ -25,7 +25,7 @@ import path from 'node:path';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
-import { scratch, anchored } from './scratch.mjs';
+import { scratch, anchored, landedFile } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -201,7 +201,7 @@ async function judge(t) {
   const ended = await t.hit('/api/vault/reveal', { body: { id: ID('b'), page: p3 } });
   if (!(ended.status === 403 && ended.json.code === 'reveal_needs_password')) red.push('reveal-end did not end the window');
   // ⑥ the audit; no value anywhere but its one answer
-  const audit = fs.readFileSync(path.join(t.dataDir, VE.AUDIT_FILE), 'utf8');
+  const audit = fs.readFileSync(landedFile(path.join(t.dataDir, VE.AUDIT_FILE)), 'utf8');
   const rev = audit.split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.event === 'vault-reveal');
   if (!(rev.length >= 3 && rev.every((l) => /^[0-9a-f]{12}$/.test(l.who) && l.ip === '127.0.0.1' && ((l.store === 'accounts' && /^e-[abc]$/.test(l.entry) && /^(apiKey|key)$/.test(l.field)) || (l.store === 'mounts' && l.entry === 'mnt1' && l.field === '*'))))) red.push('the audit lines ' + JSON.stringify(rev.slice(0, 2)));
   if (plantsIn(audit) || [PW, 'not it', PAGE, p2, p3].some((p) => p && audit.includes(p))) red.push('THE AUDIT CARRIES A VALUE / A PASSWORD / A PAGE SECRET');
@@ -216,7 +216,7 @@ console.log('① ② ③ ④ ⑤ ⑥ the shipped doors');
   const H = await hub('shipped', { persistence: true });
   const red = await judge(H);
   ok(red.length === 0, 'people only (human_only ×4 doors × 3 agent forms, cross_site, 401); the list masked; the window THIS PAGE\'s (a second tab / another sign-in refused), fixed 5 min, ended by a lock and by reveal-end (only with its secret); ONE value per answer; 20 a minute; the account key + the mount config through the window; the audit without a value', red);
-  const audit = fs.readFileSync(path.join(H.dataDir, VE.AUDIT_FILE), 'utf8');
+  const audit = fs.readFileSync(landedFile(path.join(H.dataDir, VE.AUDIT_FILE)), 'utf8');
   ok(gateOf(/"event":"vault-reveal-window"/.test(audit)) && gateOf(/"event":"vault-reveal-refused".*"code":"wrong_password"/.test(audit)) && verdictOf(/"event":"vault-reveal-paced"/.test(audit)), 'the audit also says: the window opened, the refused password, the pace');
   console.log('⑤b the sensitive export');
   const EXP = (body, headers) => H.hit('/api/config/export', { headers: headers || H.page(), body: { sections: ['settings'], passphrase: 'abcd', ...body } });
@@ -230,7 +230,7 @@ console.log('① ② ③ ④ ⑤ ⑥ the shipped doors');
   ok(agentExp.status === 403 && agentExp.json.code === 'human_only', 'an agent token ⇒ 403 human_only (even with the right second password)', agentExp.json);
   const rightPw = await EXP({ includeSensitive: ['accounts'], secondPassword: PW });
   ok(rightPw.status === 200 && gateOf(rightPw.json.sensitive) && JSON.stringify(rightPw.json.sensitive.manifest) === '["accounts"]' && !rightPw.raw.includes(PW), 'the right second password ⇒ the export, its shape unchanged (the manifest + the passphrase cipher)', Object.keys(rightPw.json));
-  ok(verdictOf(/"event":"vault-export-sensitive"/.test(fs.readFileSync(path.join(H.dataDir, VE.AUDIT_FILE), 'utf8'))), 'audited vault-export-sensitive (who / ip — never a password)');
+  ok(verdictOf(/"event":"vault-export-sensitive"/.test(fs.readFileSync(landedFile(path.join(H.dataDir, VE.AUDIT_FILE)), 'utf8'))), 'audited vault-export-sensitive (who / ip — never a password)');
   await H.hit('/api/vault/lock');
   const lockedExp = await EXP({ includeSensitive: ['accounts'], secondPassword: PW });
   ok(lockedExp.status === 423 && lockedExp.json.code === 'vault_locked', 'a LOCKED vault ⇒ 423 vault_locked', lockedExp.json);
@@ -301,7 +301,7 @@ console.log('⑳ THE OWNER\'S DOWNLOAD (lane lg-vault-file, B-0830): a FILE is n
   ok(gateOf(got.ok) && typeof got.bytes === 'string' && gateOf(Buffer.from(got.bytes, 'base64').equals(BYTES)) && got.file.name === 'licence.lic' && !('value' in got), 'inside the window ⇒ { file: {name, size, kind}, bytes (base64) } — the file whole, ONCE; never `value`', { code: got.code });
   const ag = await c.reveal('owner', w.page, 'secrets:agent:conv-1/deploy-key#secret');
   ok(gateOf(ag.ok) && gateOf(Buffer.from(ag.bytes, 'base64').equals(BYTES)) && ag.file.name === 'id_ed25519', 'an agent\'s file downloads the same way (the owner\'s door — an agent never reads it back)');
-  const audit = fs.readFileSync(path.join(d, VE.AUDIT_FILE), 'utf8');
+  const audit = fs.readFileSync(landedFile(path.join(d, VE.AUDIT_FILE)), 'utf8');
   ok((audit.match(/"event":"vault-download"/g) || []).length === 2 && !audit.includes(BYTES.toString('base64').slice(0, 24)), 'each download is ONE audit line (vault-download: who, the entry, the size) — no byte');
   v.lock('door');
   const lk = await c.reveal('owner', w.page, id);
@@ -631,7 +631,7 @@ console.log('T  B-0830 U3a (b): the owner\'s decrypt-then-store — a memory pla
       // the seed's base64 at EVERY alignment (a leak may encode it from any byte offset), each from its 4th character on
       const seedForms = seed ? [0, 1, 2].map((k) => Buffer.concat([Buffer.alloc(k), seed]).toString('base64').slice(4, -4)) : [];
       const leakOf = (s) => { if (s.includes(PASS) || (seed && s.includes(seed.toString('latin1')))) return true; for (const f of seedForms) for (let i = 0; i + 16 <= f.length; i += 4) if (s.includes(f.slice(i, i + 16))) return true; return false; };
-      let audit = ''; try { audit = fs.readFileSync(path.join(d, 'vault-audit.jsonl'), 'utf8'); } catch { }
+      let audit = ''; try { audit = fs.readFileSync(landedFile(path.join(d, 'vault-audit.jsonl')), 'utf8'); } catch { }
       const rec = fs.readFileSync(path.join(d, 'vault.json'), 'utf8');
       const texts = [['the answers', JSON.stringify([noPlace, wrong, ...both, again])], ['the audit', audit], ['the record', rec], ...frames.map((f, i) => [`frame ${i}`, f]), ...LOGS.map((l, i) => [`log ${i}`, l]), ['the memory place', actsLeft().join('\n')]];
       const leaks = texts.filter(([, t]) => leakOf(String(t))).map(([n]) => n);

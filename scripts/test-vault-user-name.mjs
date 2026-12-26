@@ -28,7 +28,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { spawn, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch } from './scratch.mjs';
+import { scratch, landedFile } from './scratch.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const express = require(path.join(REPO, 'node_modules/express'));
@@ -113,7 +113,7 @@ async function world({ runMod = RUN, engineMod = VE, routesMod = ROUTES, jobs = 
   const end = async () => { await new Promise((r) => srv.close(r)); try { userTodos.stop(); } catch { } try { vault.close(); } catch { } };
   return { dataDir, work, vault, userTodos, vaultRun, mkRun, paste, TA, hit, agent, cli, put, caller, runOnce, end, PAGE, useGrants, jobAsks };
 }
-const auditOf = (dataDir) => { try { return fs.readFileSync(path.join(dataDir, VE.AUDIT_FILE || 'vault-audit.jsonl'), 'utf8'); } catch { return ''; } };
+const auditOf = (dataDir) => { try { return fs.readFileSync(landedFile(path.join(dataDir, VE.AUDIT_FILE || 'vault-audit.jsonl')), 'utf8'); } catch { return ''; } };
 const formsHit = (text, value) => VR.formsOf(value).filter((f) => String(text).includes(f.text)).map((f) => f.form);
 
 console.log('① THE TABLE — a user name is a kind of its own, never masked');

@@ -57,7 +57,7 @@ import crypto from 'node:crypto';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, freePort, anchored } from './scratch.mjs';
+import { scratch, freePort, anchored, landedFile } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';   // lane browser-login: ⑫'s leaking watch / route copies (never src/)
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -714,7 +714,7 @@ console.log('⑨ THE USE LAW (lane vault-use-law — design q-043 D1 「用途�
   const s0 = await sweep(reg8);
   ok(s0.leaks.length === 0 && s0.calls >= 20, `(c) THE SWEEP: ${s0.routes.length} agent routes × ${BEARERS.length} bearers + the CLI's verbs + every broadcast frame (${s0.calls} answers) ⇒ no stored value in any form`, s0.leaks);
   ok(verdictOf(s0.own), '(c) …the POSITIVE CONTROL: the exception\'s own answer (a session on a machine asking its link-token door) carries its own machine\'s token — the sweep sees a value when one is there');
-  const auditUse = fs.readFileSync(path.join(d8, VE8.AUDIT_FILE), 'utf8');
+  const auditUse = fs.readFileSync(landedFile(path.join(d8, VE8.AUDIT_FILE)), 'utf8');
   ok(gateOf(/"event":"vault-use"[^\n]*"door":"link-token"[^\n]*"outcome":"ok"/.test(auditUse)) && hitsOf(auditUse).length === 0, 'the link-token answers are USES in the audit (door link-token, outcome ok) — and the audit holds no stored value in any form', hitsOf(auditUse));
 
   // (c2) lane vault-agent-own: THE OWNER CONVERSATION'S OWN RUN NEVER REVEALS THE VALUE EITHER — no card asked anyone, and the
@@ -738,7 +738,7 @@ console.log('⑨ THE USE LAW (lane vault-use-law — design q-043 D1 「用途�
     const ansO = (() => { try { return JSON.parse(ran.body); } catch { return {}; } })();
     const formsO = formsOf(Buffer.from(valO)), hitO = formsO.filter((f) => ran.body.includes(f));
     const cardO = (todosO.snapshot().open || []).filter((i) => i.action && /^vault-/.test(i.action.type));
-    const lineO = fs.readFileSync(path.join(d8, VE8.AUDIT_FILE), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((x) => x.event === 'vault-run' && x.outcome === 'ran').pop();
+    const lineO = fs.readFileSync(landedFile(path.join(d8, VE8.AUDIT_FILE)), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((x) => x.event === 'vault-run' && x.outcome === 'ran').pop();
     ok(ref === 'vault://agent:law-conv-own/law-tok' && ran.status === 200 && ansO.ok === true && ansO.by === 'own' && !cardO.length && hitO.length === 0 && (ansO.stdout || '').split('[vault:agent:law-conv-own/law-tok]').length >= 3 && !!lineO && lineO.allowedBy === 'own',
       '(c2) lane vault-agent-own: the OWNER conversation\'s run of the value it PUT (named by its durable id) asks nobody — and its answer holds the value in NO form (raw / hex / base64 / base64url: the scrubber still stands); its run line says allowedBy own', { ref, status: ran.status, by: ansO.by, cards: cardO.length, hits: hitO.length, stdout: String(ansO.stdout || '').slice(0, 200), allowedBy: lineO && lineO.allowedBy });
     const otherRun = await call(portO, 'POST', '/api/agent/vault/run', { authorization: 'Bearer ' + TO.other }, { args: ['--env', `T=${ref}`, '--', process.execPath, '-e', PRINT], cwd: ROOT8 });
@@ -1033,7 +1033,7 @@ console.log('⑪ lane passkey-sink: A KERNEL PASSKEY SIGNATURE IS A USE — the 
     const good = a2.outcome === 'completed' && crypto.verify('sha256', Buffer.concat([Buffer.from(a2.get.authenticatorData, 'base64url'), Buffer.from(c2.request.clientDataHash, 'base64url')]), WA.publicKeyOf({ crypto, privateKeyPkcs8: pkcs8 }).publicKey, Buffer.from(a2.get.signature, 'base64url'));
     ok(a1.outcome === 'completed' && gateOf(good) && !fs.existsSync(keyFile) && (fs.statSync(file).mode & 0o777) === 0o600, 'register + sign-in on the kernel with the passkeys\' key HELD BY THE VAULT (no key file beside the data); the signature verifies', { a1: a1.outcome, a2: a2.outcome, keyFile: fs.existsSync(keyFile) });
     await new Promise((r) => setTimeout(r, 50));
-    const audit = fs.readFileSync(path.join(d, VE.AUDIT_FILE), 'utf8');
+    const audit = fs.readFileSync(landedFile(path.join(d, VE.AUDIT_FILE)), 'utf8');
     const lines = audit.split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.event === 'vault-use' && l.door === 'passkey');
     ok(lines.length === 2 && gateOf(lines.every((l) => l.entry === 'browser-passkeys.key' && l.by === 'agent' && l.conv === 'conv-pk-1' && l.outcome === 'ok' && /^vr-[0-9a-f]{12}$/.test(l.receipt) && Object.keys(l).join() === 'at,event,entry,purpose,by,door,conv,actor,outcome,receipt,ip,grant'))
       && gateOf(/register a passkey on example\.test/.test(lines[0].purpose)) && verdictOf(/sign in to example\.test with a passkey/.test(lines[1].purpose)),
@@ -1044,7 +1044,7 @@ console.log('⑪ lane passkey-sink: A KERNEL PASSKEY SIGNATURE IS A USE — the 
     const c3 = k.triggerWebAuthn({ op: 'get', origin: 'https://example.test' });
     const a3 = await c3.answerPromise;
     await new Promise((r) => setTimeout(r, 50));
-    const after = fs.readFileSync(path.join(d, VE.AUDIT_FILE), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.event === 'vault-use' && l.door === 'passkey');
+    const after = fs.readFileSync(landedFile(path.join(d, VE.AUDIT_FILE)), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.event === 'vault-use' && l.door === 'passkey');
     ok(a3.outcome === 'cancelled' && a3.error === 'NotAllowedError' && after.length === 2 && gateOf(/on this instance's page/.test(w.passkeyIn('bp-1', null).text || '')) && verdictOf(items.some((i) => /browser-passkeys\.key/.test(i.text || '') && /vault_locked/.test(i.text || ''))),
       'the vault LOCKED ⇒ the next sign-in is refused webauthn_key_locked (the page told NotAllowedError, nothing signed, no use line), the key For-you line names the file', { a3, items: items.map((i) => i.text) });
   } finally { w.shutdown(); await k.close(); eng.close(); fs.rmSync(ROOT11, { recursive: true, force: true }); }
@@ -1120,8 +1120,8 @@ console.log('⑫ lane browser-login (r22 pivot): A WEB LOGIN IS A VAULT ENTRY, I
     ok(answers[0].status === 200 && answers[1].status === 200 && answers[4].status === 200 && answers[2].status === 404 && answers[3].status === 403 && gateOf(bobPw) && domVals.u === 'alice' && domVals.pw === PW && domVals.npw === bobPw,
       'the route answers user + password fills, a generated registration and two refusals (login_no_entry 404 · login_phishing 403)', answers.map((a) => [a.status, a.text.slice(0, 160)]));
     ok(verdictOf(answers.every((a) => sentinels.every((x) => !a.text.includes(x)))), 'THE SENTINEL SWEEP: no answer of the route holds a password (the owner\'s or the one the vault minted) — raw, hex, base64 or base64url');
-    const lines = fs.readFileSync(path.join(d, VE.AUDIT_FILE), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.event === 'vault-use' && l.door === 'browser-login');
-    ok(lines.length >= 3 && gateOf(lines.every((l) => /^web-login:https:\/\/shop\.example\.test#/.test(l.entry) && l.by === 'agent' && l.conv === 'conv-wl-1' && Object.keys(l).join() === 'at,event,entry,purpose,by,door,conv,actor,outcome,receipt,ip,grant')) && gateOf(lines.some((l) => l.outcome === 'filled')) && gateOf(lines.some((l) => l.outcome === 'generated-and-filled')) && verdictOf(sentinels.every((x) => !fs.readFileSync(path.join(d, VE.AUDIT_FILE), 'utf8').includes(x))),
+    const lines = fs.readFileSync(landedFile(path.join(d, VE.AUDIT_FILE)), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.event === 'vault-use' && l.door === 'browser-login');
+    ok(lines.length >= 3 && gateOf(lines.every((l) => /^web-login:https:\/\/shop\.example\.test#/.test(l.entry) && l.by === 'agent' && l.conv === 'conv-wl-1' && Object.keys(l).join() === 'at,event,entry,purpose,by,door,conv,actor,outcome,receipt,ip,grant')) && gateOf(lines.some((l) => l.outcome === 'filled')) && gateOf(lines.some((l) => l.outcome === 'generated-and-filled')) && verdictOf(sentinels.every((x) => !fs.readFileSync(landedFile(path.join(d, VE.AUDIT_FILE)), 'utf8').includes(x))),
       'THE USE LAW: every fill is ONE vault-use line through the engine\'s noteUse (the entry, door browser-login, the conversation, the purpose, outcome filled/generated-and-filled, a receipt — the closed key set), never a password', lines.map((l) => [l.entry, l.purpose, l.outcome]));
     // MUTANT: a watch copy that answers the value, a route copy that passes the answer on
     const dsrc = read('src/server/browser-dialogs.js'), rsrc = read('src/routes/browser.js');
@@ -1213,7 +1213,7 @@ console.log('⑭ 主开发 r8661 (3): the vault audit tail NOT READ is said as n
     'r8661 (3): a SHORT read of the audit tail answers «not read» by name — the uses list and the counts each carry it (the run door says `usesUnread`, the window «could not be read just now»), never «no uses» or «0×»', { uses: r.short.uses.unread, counts: r.short.counts.unread });
   const VSRC = fs.readFileSync(path.join(REPO, 'src/server/vault-engine.js'), 'utf8');
   const MU14 = mutantCopies('vault-law-r8661', REPO);
-  const REL14 = MU14.load('src/server/vault-engine.js', anchored(anchored(VSRC, "    } catch (e) { text = ''; unread = !(e && e.code === 'ENOENT'); }", "    } catch { text = ''; }", 'r8661 (3) the uses\' not-read'), "    } catch (e) { return e && e.code === 'ENOENT' ? {} : unreadAs({}); }", '    } catch { return {}; }', 'r8661 (3) the counts\' not-read'), 'release-silent-nought');
+  const REL14 = MU14.load('src/server/vault-engine.js', anchored(anchored(VSRC, "    } catch (e) { text = ''; unread = !(e && e.code === 'ENOENT'); }", "    } catch { text = ''; }", 'r8661 (3) the uses\' not-read'), "    } catch (e) { const own = VU.countsOf(withWaiting('')); return e && e.code === 'ENOENT' ? own : unreadAs(own); }", '    } catch { return {}; }', 'r8661 (3) the counts\' not-read'), 'release-silent-nought');
   const rr = run(REL14);
   ok(!rr.short.uses.unread && !rr.short.counts.unread, 'RED CONTROL (the release\'s catches): the same short read is answered as «no uses» and empty counts — no «not read» anywhere', { uses: rr.short.uses, counts: rr.short.counts });
   // 主开发 r8893 (the round's must): THE AGENT'S LAST HOP — the REAL run door's answer (usesFor) over the same short read, sent as the

@@ -96,6 +96,8 @@ execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' })
 for (const f of ['src', 'public', 'server.js', 'package.json']) execSync(`rm -rf ${wt}/${f} && cp -r ${repo}/${f} ${wt}/${f}`);
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 const DATA = path.join(wt, 'data');
+/** the vault's audit once it says what the act before it wrote, or as it stands 10 s later (B-574d: the hub answers first, and its line is on the disk a moment later) → its text */
+const auditOnce = async (says) => { for (const t0 = Date.now(); ; await sleep(50)) { let t = ''; try { t = fs.readFileSync(path.join(DATA, 'vault-audit.jsonl'), 'utf8'); } catch { } if (says(t) || Date.now() - t0 > 10000) return t; } };
 // lane vault-window-v2: two 「需要你」 cards filed by the REAL producers (src/server/vault-hooks.js) into the For-you store's own
 // file — the hub loads them at boot (no test door in the product)
 const SEED = {};
@@ -319,7 +321,7 @@ console.log('②d 「其他密钥或密码…」 (lane vault-paste-request — t
   check('a token\'s shape in the description ⇒ refused by name in the dialog, nothing written', !!refused && gateOf(/may not contain a secret/.test(refused)) && (await evalJs(`document.querySelector(${JSON.stringify(ROW_FREE + ' .vw-desc')})?.textContent`)) === NEWD, refused);
   await evalJs(`(() => { const d = document.querySelector('.vault-words-dialog'); const c = d && d.querySelector('.btn-cancel'); if (c) c.click(); return true; })()`);
   check('Cancel ⇒ the dialog closes, the words as they were', !!(await until(`!document.querySelector('.vault-words-dialog')`, { timeout: 3000 })));
-  const wl = fs.readFileSync(path.join(DATA, 'vault-audit.jsonl'), 'utf8').trim().split('\n').map((l) => { try { return JSON.parse(l); } catch { return {}; } }).filter((x) => x.event === 'vault-entry-words');
+  const wl = (await auditOnce((t) => t.includes('"event":"vault-entry-words"'))).trim().split('\n').map((l) => { try { return JSON.parse(l); } catch { return {}; } }).filter((x) => x.event === 'vault-entry-words');
   check('ONE audit line for the edit: the owner proposed and approved it, from → to (words, never the value)', wl.length === 1 && wl[0].proposedBy === 'user' && wl[0].approvedBy === 'user' && wl[0].from.note === 'the flat\'s router' && wl[0].to.note === NEWD && !JSON.stringify(wl).includes(FREE), wl);
   await click(ROW_FREE + ' .vw-show');
   check('显示 ⇒ 验证是你 (the second password again)', !!(await until(visible('#vault-reveal-dialog'), { timeout: 5000 })));
@@ -665,7 +667,7 @@ await click(ROW_INT + ' .vw-show');
 check('「验证是你」', (await until(`document.querySelector('#vault-reveal-dialog h3')?.textContent`, { timeout: 5000 })) === '验证是你');
 await shot('vw-7-zh.png');
 const log = fs.readFileSync(path.join(SHOTS, 'server.log'), 'utf8');
-const audit = fs.readFileSync(path.join(DATA, 'vault-audit.jsonl'), 'utf8');
+const audit = await auditOnce((t) => t.split('\n').filter((l) => l.includes('"event":"vault-reveal"')).length >= 3);
 check('no value and no password in the server log or the audit', ![PLANT_INT, PLANT_KEY, RAND, SECOND, 'not the second password'].some((v) => log.includes(v) || audit.includes(v)));
 check('the audit holds the reveals (vault-reveal: who / ip / entry)', audit.split('\n').filter((l) => l.includes('"event":"vault-reveal"')).length >= 3 && verdictOf(/"entry":"cloud:browserless"/.test(audit)));
 

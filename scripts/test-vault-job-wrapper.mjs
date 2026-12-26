@@ -13,7 +13,7 @@
 // file keeps every other scene, the in-process road pin of the own lines (r3942) and the setup these legs share (world(): its fast
 // legs are this suite's fast twin of its setup, r7403); it pins that this one holds the moved scenes (§T there).
 // Run: node scripts/test-vault-job-wrapper.mjs
-import './scratch.mjs';
+import { landedFile } from './scratch.mjs';
 import { createRequire } from 'module';
 import path from 'path';
 import fs from 'fs';
@@ -180,7 +180,7 @@ async function world(tag, { jobs = null, wrap = WRAP_SRC, masker = true, dataDir
   // 7.8) and a .tmp are skipped, never parsed
   const got = () => fs.readdirSync(path.join(root, 'out')).filter((f) => /^got-\d+\.json$/.test(f)).map((f) => fs.readFileSync(path.join(root, 'out', f), 'utf8')).filter((t) => t.length > 0).map((t) => JSON.parse(t));
   const release = () => fs.writeFileSync(path.join(root, 'out', 'release'), '1');
-  const audit = () => { try { return fs.readFileSync(path.join(dd, 'vault-audit.jsonl'), 'utf8'); } catch { return ''; } };
+  const audit = () => { try { return fs.readFileSync(landedFile(path.join(dd, 'vault-audit.jsonl')), 'utf8'); } catch { return ''; } };
   const uses = (id) => audit().split('\n').filter((l) => l.includes('"event":"vault-use"') && l.includes('"door":"service"') && (!id || l.includes(`Background job ${id}`))).map((l) => JSON.parse(l));
   const walk1 = (d, out = []) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk1(p, out); else if (e.isFile()) out.push(fs.readFileSync(p, 'latin1')); } return out; };
   // B-91aa's remainder (its gate 4): a store's temp renamed away between the listing and its read (the engine's paced save) — the walk walks

@@ -51,7 +51,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
-import { scratch } from './scratch.mjs';
+import { scratch, landedFile } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -234,7 +234,7 @@ async function runAnswered(w, args, { answer = 'deny', reauthed = false, door = 
   if (card && a && !a.ok) door.answer(card.action.askId, { answer: 'deny' });   // a refused answer leaves the card up — settle it (the run returns)
   return { r: await p, card, a };
 }
-const auditOf = (w) => { try { return fs.readFileSync(path.join(w.dataDir, 'vault-audit.jsonl'), 'utf8'); } catch { return ''; } };
+const auditOf = (w) => { try { return fs.readFileSync(landedFile(path.join(w.dataDir, 'vault-audit.jsonl')), 'utf8'); } catch { return ''; } };
 const linesOf = (w, ev) => auditOf(w).split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((x) => x.event === ev);
 const grantAudit = (w) => { w.grants.landNow(); try { return fs.readFileSync(path.join(w.dataDir, 'grants-audit.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
 /** A free entry the owner stored (the engine's ONE writer), its row id and its reference. */
