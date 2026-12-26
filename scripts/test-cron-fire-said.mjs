@@ -17,7 +17,8 @@
 // there judged exactly.
 // §3 — B-f576 (主开发 r17004): a one-time schedule whose time is past is never «scheduled» again: its start is refused by name, the record left as it was.
 // §4 — B-574d (主开发 r17792): a tick waits for the slot it moved OFF THE LOOP, over a writer thread that holds jobs.json: one tick at a time, no next fire
-//      before that slot is on the disk, and what may have changed behind the wait asked again (one stopped, the engine ended).
+//      before that slot is on the disk, and what may have changed behind the wait asked again (one stopped, the engine ended). A reminder is said behind its slot,
+//      and one that waits for hours says so meanwhile, once, and when it comes the hour it was due (主开发 r17825).
 import './scratch.mjs';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -47,6 +48,7 @@ const OWN = { conversation: { id: CID }, sessionId: 's-own', sessionCreatedAt: 1
 const OWN_ENDED = { conversation: { id: ENDED }, sessionId: 's-end', sessionCreatedAt: 1, groupsSnapshot: [G] };
 // a slot's time of day as the hub says it (its own zone: the suite runs in both)
 const hhmm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const dueHM = (ms) => { const d = new Date(ms); return d.toDateString() === new Date().toDateString() ? hhmm(ms) : `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${hhmm(ms)}`; };   // (one of another day: its date first)
 const HOLD = 'held by the storage (a stand-in)';
 const FAULT = 'a stand-in fault';
 const DAY_MS = 24 * 3600e3;
@@ -61,8 +63,8 @@ const until = async (f, ms = 5000) => { const end = Date.now() + ms; while (!f()
 // stand-in delivery (`deliver`) and a stand-in wake park (`park`)
 function engine(name, JM, before = null, { real = false, deliver = null, park = null, writer = null } = {}) {
   const dir = path.join(TMP, name); fs.mkdirSync(dir, { recursive: true });
-  const E = { dir, journal: [], told: [], starts: [] };
-  const jm = new JM({ dataDir: dir, broadcast() { }, log: (...a) => E.journal.push(a.join(' ')), notifyUser: () => ({ ok: true }),
+  const E = { dir, journal: [], told: [], starts: [], filed: [] };
+  const jm = new JM({ dataDir: dir, broadcast() { }, log: (...a) => E.journal.push(a.join(' ')), notifyUser: (f) => { E.filed.push({ fact: f.fact, words: f.words }); return { ok: true }; },
     deliverToConversation: deliver || (async () => ({ ok: true, lane: 'message', peerName: 'x' })), groupNotifyFor: () => null, notifyGlobal: () => true, peerReachable: () => true,
     ...(park ? { parkEndedWake: park } : {}), ...(writer ? { writer } : {}) });
   jm._spawn = (job, trigger) => { E.starts.push({ id: job.id, trigger }); job.runs = job.runs || []; job.runs.push({ startedAt: Date.now(), trigger }); job.state = 'up'; };
@@ -382,7 +384,7 @@ const ROWS = [
   ['due-one', 'due', 'a skipped slot kept on disk, then a start whose regular slot is due too: ONE fire (the regular one) — no catch-up beside it, the slot dropped', (r) => r.kept === true && same(r.starts, ['cron']) && r.caught === 0 && r.slot === null],
   ['near-one', 'near', 'a start five minutes before the regular slot: NO catch-up now (the regular fire is the one) — the slot dropped', (r) => same(r.starts, []) && r.caught === 0 && r.slot === null],
   ['held-said', 'held', 'a fire due while the slot is HELD: said once over two held ticks — the journal, an event (no alarm: it waits), its owner told by a notice that starts no turn; nothing started', (r) => {
-    const w = `its fire due at ${hhmm(r.due)} waits — the jobs record is not on disk yet (${HOLD}); it fires once the record lands`;
+    const w = `its fire due at ${dueHM(r.due)} waits — the jobs record is not on disk yet (${HOLD}); it fires once the record lands`;
     return same(r.journal, [`[jobs] ${r.id} ${w}`]) && same(r.events, [{ what: w, alarm: false }]) && r.told.length === 1 && r.told[0].what === w && r.told[0].wake === undefined && r.told[0].noWake === true && r.starts.length === 0;
   }],
   ['held-lift', 'held', '…at the lift its fire is delivered', (r) => r.lift.starts === 1],
@@ -443,7 +445,7 @@ const COPIES = [
   ['a catch-up keeps its slot again', 'remarks', 'if (job._catchingUp || (job.catchUp', 'if ((job.catchUp', ['guard'], ['guard-once']],
   ['the start\'s catch-ups not landed', 'unlanded', /^ {4}if \(owedLanding \|\| tells\.length\) \{.*\n/m, '', ['landing'], ['landing-held']],
   ['the notify fire drops no slot', 'notify-keeps', '      this._cronDelivered(job);   // B-8228\n', '', ['failedNotify'], ['failed-notify-ends']],
-  ['each held schedule tells its owner (no one notice a hold)', 'held-each', "if (this._cronNotDelivered(job, 'held', what, { tell: false })) {", "if (this._cronNotDelivered(job, 'held', what, {})) {", ['held', 'heldMany'], ['held-said', 'held-one-notice']],
+  ['each held schedule tells its owner (no one notice a hold)', 'held-each', "if (this._cronNotDelivered(job, 'held', what, { slotAt, tell: false })) {", "if (this._cronNotDelivered(job, 'held', what, { slotAt })) {", ['held', 'heldMany'], ['held-said', 'held-one-notice']],
   ['a counted skip leaves the record unmarked', 'count-unmarked', 'if (counted || marked) this._touch(job);', 'if (marked) this._touch(job);', ['held'], ['held-counted']],
 ];
 // THE DELIVERY's OWN RED (r5935): the release's park — a no-wake call with a retry, its gate held, parked for a retry that posts later
@@ -528,19 +530,20 @@ for (const [what, tag, from, to, want] of ONCE_COPIES) {
 console.log('§4 a tick waits for the slot it moved off the loop');
 const SW = require('../src/store-writer.js'), WRITERS = [];
 /** three schedules due (on the disk as well: a slot read there as moved was written), the tick begun and the first one's record held on the writer's thread, or, `refused`, turned away by the storage.
- *  `boundMs`: how long a tick waits for a landing; `specs`: other schedules, one of them with `missed` was skipped while the last hub ran; `more`: what the engine is made with beside */
+ *  `boundMs`: how long a tick waits for a landing; `specs`: other schedules, one of them with `missed` was skipped while the last hub ran, one with `ago` is due since then; `more`: what the engine is made with beside */
 async function slotWorld(JM, name, boundMs, { specs = ['first', 'second', 'third'].map((n) => ({ name: n, action: TASK })), refused = false, more = {} } = {}) {
   const STAND = require('./fixtures/store-stand-writer.cjs').make(path.join(TMP, `stand-${++runN}`)), W = SW.create({ log: { log() { }, warn() { }, error() { } }, workerPath: STAND.path, durableMs: 20000, graceMs: boundMs * 3 }); WRITERS.push(W);
   { const warm = path.join(TMP, `warm-${++runN}.json`); W.dirty(warm, { name: 'warm', produce: () => '{}' }); await W.whenDurable([warm]); }   // (its thread runs: the engine's own first write, the lock, is inside `boundMs` then)
-  const E = engine(`${name}-${++runN}`, JM, null, { writer: W, ...more }), crons = specs.map(({ missed, ...c }) => mkCron(E.jm, c));
-  for (const [i, c] of crons.entries()) if (specs[i].missed) { c.missedSlot = { at: Date.now() - 3600e3, cause: 'alive' }; (E.jm._catchUpOwed || (E.jm._catchUpOwed = new Set())).add(c.id); } else due(c);
+  const E = engine(`${name}-${++runN}`, JM, null, { writer: W, ...more }), crons = specs.map(({ missed, ago, ...c }) => mkCron(E.jm, c));
+  for (const [i, c] of crons.entries()) if (specs[i].missed) { c.missedSlot = { at: Date.now() - 3600e3, cause: 'alive' }; (E.jm._catchUpOwed || (E.jm._catchUpOwed = new Set())).add(c.id); } else if (specs[i].ago) c.nextFireAt = Date.now() - specs[i].ago; else due(c);
+  const slots = crons.map((c, i) => (specs[i].missed ? c.missedSlot.at : c.nextFireAt));   // (a tick moves them as it begins)
   E.jm._save(); await W.whenDurable([E.jm.file, E.jm.notifsFile]); const past = crons.every((c, i) => specs[i].missed || diskRow(E.dir, c.id).nextFireAt === c.nextFireAt);
   let flushed = 0, turns = 0, over = false; const flush = W.flushSync; W.flushSync = (...a) => { flushed++; return flush.apply(W, a); };
   STAND.clearApplied('jobs.json'); if (refused) STAND.failOn('jobs.json', true); else STAND.holdUntil('jobs.json');
   const clock = setInterval(() => { turns++; }, 5), ticks = [E.jm._cronTick()]; ticks[0].then(() => { over = true; });
   const held = await until(() => STAND.applied('jobs.json').includes(refused ? 'fail' : 'hold')) && past; await tick(40);
-  const fired = () => E.starts.map((s) => crons.findIndex((c) => (E.jm.jobs.get(s.id) || {}).cronParent === c.id));
-  return { E, W, crons, ticks, fired, seen: () => ({ held, flushed, turns, over, fired: fired(), told: E.told.map((t) => t.what) }), let: () => { STAND.unhold('jobs.json'); STAND.failOn('jobs.json', false); },
+  const fired = () => E.starts.map((s) => crons.findIndex((c) => (E.jm.jobs.get(s.id) || {}).cronParent === c.id)), saidFired = () => E.jm.events.filter((e) => e.what === 'cron fired: notify').length;
+  return { E, W, crons, slots, ticks, fired, saidFired, seen: () => ({ held, flushed, turns, over, fired: fired(), told: E.told.map((t) => t.what) }), let: () => { STAND.unhold('jobs.json'); STAND.failOn('jobs.json', false); },
     end: () => { clearInterval(clock); STAND.unhold('jobs.json'); STAND.failOn('jobs.json', false); W.flushSync = flush; E.jm._unreadStopped = false; E.jm.shutdown(); } };
 }
 const SLOTS = {
@@ -572,8 +575,8 @@ const SLOTS = {
   },
   // the storage refuses it, and the next tick comes while the writer waits before it tries again
   async refused(JM) {
-    const w = await slotWorld(JM, 'refused', 150, { refused: true }), { jm } = w.E, r = {};
-    try { await Promise.all(w.ticks); r.first = w.seen(); r.why = jm._cronHeld; const m = mark(w.E); await jm._cronTick(); r.again = since(w.E, m, w.crons[1].id).events.map((e) => e.what); } finally { w.end(); }
+    const w = await slotWorld(JM, 'refused', 20000, { refused: true }), { jm } = w.E, r = {};
+    try { await Promise.all(w.ticks); r.first = w.seen(); r.why = jm._cronHeld; const m = mark(w.E); jm._writerBound = () => 150; await jm._cronTick(); r.again = since(w.E, m, w.crons[1].id).events.map((e) => e.what); } finally { w.end(); }
     return r;
   },
   // two reminders, one of them caught up from a slot skipped while the last hub ran, and a task behind them
@@ -583,9 +586,27 @@ const SLOTS = {
     return r;
   },
   // the start's one catch-up, a reminder, and no other fire: its slot lands with the tick's last save
-  async caught(JM) {
-    const w = await slotWorld(JM, 'caught', 20000, { specs: [{ name: 'skipped', action: NOTE, missed: true }] }), r = {};
+  async caught(JM, boundMs = 20000) {
+    const w = await slotWorld(JM, 'caught', boundMs, { specs: [{ name: 'skipped', action: NOTE, missed: true }] }), r = {};
     try { r.first = w.seen(); w.let(); await Promise.all(w.ticks); r.after = w.seen(); } finally { w.end(); }
+    return r;
+  },
+  // THE STORAGE REFUSES THE SLOT OF A REMINDER THAT HAS FIRED (its next time is moved: no later tick would name it), one that goes to its person as well; two ticks more; the storage takes it again.
+  // `spec`: due an hour ago, or caught up at the start (the tick's last wait)
+  async late(JM, spec = { ago: 3600e3 }) {
+    const w = await slotWorld(JM, 'late', 20000, { refused: true, specs: [{ name: 'note', action: NOTE, notifyUser: true, ...spec }] }), { jm } = w.E, at = w.slots[0], r = {};
+    const now = () => ({ told: w.E.told.slice(), saidFired: w.saidFired(), filed: w.E.filed.slice() });
+    try {
+      await Promise.all(w.ticks); r.due = dueHM(at); r.at = at; r.why = jm._cronHeld; r.first = now(); jm._writerBound = () => 150; for (let i = 0; i < 2; i++) await jm._cronTick(); r.again = now();
+      w.let(); await until(() => w.E.told.some((t) => t.wake === 'reminder'), 10000); r.after = now();
+    } finally { w.end(); }
+    return r;
+  },
+  async lateCaught(JM) { return SLOTS.late(JM, { missed: true }); },
+  // the same beside a second one of the same owner, both caught up at one start: one notice for the two; and one that is removed while the storage has not answered yet
+  async lateMany(JM) {
+    const w = await slotWorld(JM, 'late-many', 1500, { specs: ['one', 'two', 'gone'].map((name) => ({ name, action: { ...NOTE, text: `note ${name}` }, missed: true })) }), r = {};
+    try { w.E.jm.jobs.delete(w.crons[2].id); await Promise.all(w.ticks); r.held = w.seen().held; r.ids = w.crons.map((c) => c.id); r.told = w.E.told.slice(); r.events = w.E.jm.events.filter((e) => /waits — the jobs record/.test(e.what)).map((e) => e.jobId); } finally { w.end(); }
     return r;
   },
   // two reminders on their way: the one is removed, the other one's content is cleared
@@ -609,8 +630,20 @@ const SLOTS = {
         x.slot = Number(diskRow(w.E.dir, w.crons[0].id).nextFireAt) > Date.now();
         try { x.stash = JSON.stringify(JSON.parse(fs.readFileSync(jm.notifsFile, 'utf8'))).split(NOTE.text).length - 1; } catch (e) { x.stash = e.message; }
         await Promise.all(w.ticks); x.posts = posts.length;
+        // the next start, over the same folder
+        const armed = [], E2 = engine(path.basename(w.E.dir), JM, (j) => { j.d.onStash = (cid) => armed.push(cid); }, { real: true }); x.next = { owed: E2.jm.wakeOwed(CID).map((n) => n.held.kind), armed: armed.includes(CID) }; E2.jm.shutdown();
       } finally { w.end(); }
     }
+    return r;
+  },
+  // the stop has only been signalled (the hub settles for some seconds, its writer goes on): a failure told in that time, its owner ended
+  async signalled(JM) {
+    const posts = [], w = await slotWorld(JM, 'signalled', 20000, { specs: [{ name: 'note', action: NOTE }], more: { real: true, deliver: async (cid) => { posts.push(cid); return { ok: true, lane: 'message' }; }, park: () => ({ parked: true }) } }), { jm } = w.E, r = {};
+    Object.assign(jm.d, { peerReachable: () => false, resolveAwayFailed: () => { } });
+    try {
+      const job = jm.jobs.get(w.crons[0].id); w.W.noteSignal(); job.state = 'failed'; jm._notifyOwner(job, { what: 'it failed', wake: 'result' }); job.state = 'scheduled';
+      r.held = w.seen().held; r.posts = posts.length; r.kinds = (jm.pendingNotifs.get(CID) || []).map((n) => n.held.kind); r.filed = w.E.filed.map((f) => f.fact);
+    } finally { w.end(); }
     return r;
   },
   // the start's tick waits for the first one; meanwhile a person stops and starts the one that is owed a catch-up, and a later fire of it is skipped
@@ -633,36 +666,53 @@ const SLOT_ROWS = [
   ['bound-lift', 'bound', '…and each fires once the record lands', (r) => same(r.after.fired, [0, 1, 2]) && r.heldAfter === null],
   ['refused', 'refused', 'THE STORAGE REFUSES IT: the next fires are held by that refusal, named, also while the writer waits before it tries again', (r) => r.first.held && same(r.first.fired, [0]) && r.why === 'the write failed (EIO)' && r.again.length === 1 && r.again[0].includes(`(${r.why})`)],
   ['note', 'note', 'A REMINDER IS SAID BEHIND ITS SLOT (a kill in between would say it twice, a turn each): nothing while the storage holds it, a caught-up one neither', (r) => r.first.held && !r.first.over && same(r.first.told, [])],
-  ['note-once', 'note', '…each once as the slot lands, in their order, and the task behind them starts', (r) => same(r.after.told, ['the skipped one', NOTE.text]) && same(r.after.fired, [2])],
-  ['caught', 'caught', '…and the start\'s one catch-up the same, with no fire behind it', (r) => r.first.held && same(r.first.told, []) && same(r.after.told, [NOTE.text])],
+  ['note-once', 'note', '…each once as the slot lands, in their order, and the task behind them starts', (r) => r.after.told.length === 2 && r.after.told[0].endsWith('the skipped one') && r.after.told[1] === NOTE.text && same(r.after.fired, [2])],
+  ['caught', 'caught', '…and the start\'s one catch-up the same, with no fire behind it, waited for off the loop as well', (r) => r.first.held && !r.first.over && r.after.flushed === 0 && same(r.first.told, []) && r.after.told.length === 1 && r.after.told[0].endsWith(NOTE.text)],
+  ...['late', 'lateCaught'].flatMap((s) => [
+    [`${s}-said`, s, `A REMINDER WHOSE SLOT THE STORAGE REFUSES says that it waits, the hour it was due and why, by a notice that starts no turn, and says it once${s === 'late' ? '' : ' (one caught up at a start)'}`, (r) => same(r.first.told.map((t) => [t.what, t.noWake]), [[`its reminder due at ${r.due} waits — the jobs record is not on disk yet (the write failed (EIO)); it is said once the record lands`, true]]) && same(r.again.told, r.first.told)],
+    [`${s}-fired`, s, '…its row does not say that it fired before it is said', (r) => r.first.saidFired === 0 && r.again.saidFired === 0 && r.after.saidFired === 1],
+    [`${s}-words`, s, '…and once the storage takes it, it is said once, with the hour it was due before its words', (r) => same(r.after.told.slice(r.first.told.length).map((t) => [t.what, t.wake]), [[`(was due at ${r.due}) ${NOTE.text}`, 'reminder']])],
+    [`${s}-person`, s, '…to its person as well, in a sentence of its own with that time', (r) => r.first.filed.length === 0 && same(r.after.filed.map((f) => [f.fact, f.words.key, f.words.params]), [['fire', '{text} (was due at {when})', { text: NOTE.text, when: { at: r.at } }]])],
+  ]),
+  ['late-many', 'lateMany', 'two of one owner that wait: one notice names the two, each its own event; one removed meanwhile is not named', (r) => r.held && same(r.events, r.ids.slice(0, 2)) && r.told.length === 1 && r.told[0].noWake && r.told[0].ownerOnly && r.told[0].what.startsWith('the reminders of 2 of your schedules due meanwhile wait — ') && r.told[0].what.endsWith(`: ${r.ids[0]}, ${r.ids[1]}; each is said once the record lands`)],
   ['taken', 'taken', 'a reminder removed, or its content cleared, while its slot is on its way: nothing of it is said', (r) => r.removed.held && r.cleared.held && same(r.removed.told, []) && same(r.cleared.told, [])],
   ['stops', 'stops', 'THE HUB STOPS while a reminder waits: its slot is moved on the disk, and no post is begun that would die with the process: the words are there in its owner\'s stash', (r) => [r.running, r.ended].every((x) => x.first.held && x.first.posts === 0 && x.slot && x.stash === 1 && x.posts === 0)],
-  ['stops-wake', 'stops', '…owed a wake: the next start hands them to an owner that runs, one that has ended is parked for it', (r) => r.running.owed === 1 && same(r.running.wakes, []) && r.ended.owed === 1 && same(r.ended.wakes, ['reminder'])],
+  ['stops-wake', 'stops', '…owed a wake, one that has ended is parked for it', (r) => r.running.owed === 1 && same(r.running.wakes, []) && r.ended.owed === 1 && same(r.ended.wakes, ['reminder'])],
+  ['stops-next', 'stops', '…and THE NEXT START, a second engine over that folder, reads them back as owed and arms their hand-over', (r) => [r.running, r.ended].every((x) => same(x.next, { owed: ['hub-stopping'], armed: true }))],
+  ['signalled', 'signalled', 'a failure told between the stop\'s signal and the exit: no post that may be cut, the words in the stash, and its person told by name, as behind the floor', (r) => r.held && r.posts === 0 && same(r.kinds, ['hub-stopping']) && same(r.filed, ['away-failed'])],
   ['anew', 'anew', 'a schedule stopped and started again while the start\'s tick waits owes no catch-up: one skipped later is kept for the next start', (r) => r.first.held && same(r.after.fired, [0]) && same(r.later.fired, [0]) && r.owed],
 ];
 const slotReds = (R) => SLOT_ROWS.filter(([, s, , f]) => R[s] && !f(R[s])).map(([k]) => k);
-// (the scenes run beside each other, each with a disk of its own, for most of their time is a wait for it; the one copy that holds the loop runs alone)
+// (the scenes run beside each other, each with a disk of its own, for most of their time is a wait for it; the two copies that hold the loop run alone)
 const slotReal = Object.fromEntries(await Promise.all(Object.entries(SLOTS).map(async ([k, f]) => [k, await f(JobManager)])));
 for (const [, s, n, f] of SLOT_ROWS) ok(f(slotReal[s]), n, slotReal[s]);
 const NEXT = "const L = await wait(this._onDiskAwaited(this.file, 'a schedule\\'s next time'));";
 const SLOT_COPIES = [
   ['the slot waited for on the loop (the release)', 'slot-flush', NEXT, "const L = this._onDisk(this.file, 'a schedule\\'s next time');", (JM) => SLOTS.slot(JM, 800), 'slot', ['off-loop']],
+  ['the last wait on the loop', 'caught-flush', "const L = await wait(this._onDiskAwaited(this.file, 'the start\\'s catch-ups'));", "const L = this._onDisk(this.file, 'the start\\'s catch-ups');", (JM) => SLOTS.caught(JM, 800), 'caught', ['caught']],
   ['the slot not waited for', 'slot-unwaited', NEXT, 'const L = { ok: true };', SLOTS.slot, 'slot', ['off-loop', 'law', 'one-tick', 'landed']],
   ['a second tick beside the one that waits', 'slot-two-ticks', '    if (this.readOnly || this._tickWaits) return;\n', '    if (this.readOnly) return;\n', SLOTS.slot, 'slot', ['one-tick']],
   ['the engine not asked again behind the wait', 'slot-ended', '        if (ended()) return;\n        if (!L.ok)', '        if (!L.ok)', SLOTS.ended, 'ended', ['ended']],
-  ['past the bound the next one fired all the same', 'slot-past-bound', "        if (!L.ok) { this._cronHeld = L.why || 'not on disk'; return; }", '', SLOTS.bound, 'bound', ['bound']],
+  ['past the bound the next one fired all the same', 'slot-past-bound', '        if (!L.ok) { notLanded(L.why); return; }', '', SLOTS.bound, 'bound', ['bound']],
   ['the hold never lifted', 'slot-no-lift', ' return false; } this._cronHeld = null; return true; };', ' return false; } return true; };', SLOTS.bound, 'bound', ['bound-lift']],
   ['a refusal told as the storage\'s hold', 'slot-refusal', 'const n = [word(), was].find(', 'const n = [word()].find(', SLOTS.refused, 'refused', ['refused']],
-  ['a reminder said at its fire', 'note-at-once', 'if (tells) tells.push(tell); else tell();', 'tell();', SLOTS.note, 'note', ['note']],
+  ['a reminder said at its fire', 'note-at-once', 'if (tells) tells.push({ job, slot, gone, say }); else say();', 'say();', SLOTS.note, 'note', ['note']],
   ['a caught-up one said at its fire', 'note-caught-at-once', "this._fireCron(job, 'boot', L, tells);", "this._fireCron(job, 'boot', L);", SLOTS.caught, 'caught', ['caught']],
   ['the last save\'s reminders forgotten', 'note-forgotten', 'if (owedLanding || tells.length) { this._save(); ride();', 'if (owedLanding || tells.length) { this._save();', SLOTS.caught, 'caught', ['caught']],
-  ['one said although it was taken away', 'note-taken', '        if (this.jobs.get(job.id) !== job || clearMarkOf(job) >= at) return;', '', SLOTS.taken, 'taken', ['taken']],
-  ['a post begun as the hub stops', 'note-stops', '    if (this._unreadStopped || this._exitBegun) {', '    if (this._unreadStopped) {', SLOTS.stops, 'stops', ['stops', 'stops-wake']],
-  ['a word that the next start hands to nobody', 'note-stops-kind', "held: { kind: 'hub-stopping' }", "held: { kind: 'not-reachable' }", SLOTS.stops, 'stops', ['stops-wake']],
+  ['one said although it was taken away', 'note-taken', '        if (gone()) return;\n', '', SLOTS.taken, 'taken', ['taken']],
+  ['a reminder that waits says nothing (the first form)', 'late-silent', ' this._heldDue(why, [...waiting].filter((t) => !t.gone())); };', ' };', SLOTS.late, 'late', ['late-said']],
+  ['…at the tick\'s last wait alone', 'late-silent-last', 'if (!L.ok && !ended()) notLanded(L.why); }', "if (!L.ok) this._cronHeld = L.why || 'not on disk'; }", SLOTS.lateCaught, 'lateCaught', ['lateCaught-said']],
+  ['one that was removed named all the same', 'late-gone', '[...waiting].filter((t) => !t.gone())', '[...waiting]', SLOTS.lateMany, 'lateMany', ['late-many']],
+  ['its row says «fired» at the fire', 'late-fired', '      if (tells) tells.push({ job, slot, gone, say }); else say();\n', "      this._event(job, 'cron fired: notify'); if (tells) tells.push({ job, slot, gone, say }); else say();\n", SLOTS.late, 'late', ['late-fired']],
+  ['a late one that does not say so', 'late-plain', 'now() - slot > LATE_SAY_MS', 'false', SLOTS.late, 'late', ['late-words', 'late-person']],
+  ['a post begun as the hub stops', 'note-stops', '    if (this._unreadStopped || this.exiting()) {', '    if (this._unreadStopped) {', SLOTS.stops, 'stops', ['stops', 'stops-wake', 'stops-next']],
+  ['a word that the next start hands to nobody', 'note-stops-kind', "held: { kind: 'hub-stopping' }", "held: { kind: 'not-reachable' }", SLOTS.stops, 'stops', ['stops-wake', 'stops-next']],
+  ['a kind the next start does not know', 'note-stops-owed', "'rate-floor', 'hub-stopping', 'machine-away'];", "'rate-floor', 'machine-away'];", SLOTS.stops, 'stops', ['stops-wake', 'stops-next']],
+  ['a failure told as the hub stops names nobody', 'signalled-person', '      if (!subscriber) this._awayFailure(cid, job, ev, this._lastStashed(cid, job));   // B-2566: …and a FAILURE reaches a person by name, as behind the floor\n', '', SLOTS.signalled, 'signalled', ['signalled']],
   ['its catch-up still owed after a start', 'slot-anew', ' this._catchUpOwed?.delete(job.id);', '', SLOTS.anew, 'anew', ['anew']],
 ];
 const slotCopy = async ([what, tag, from, to, run, scene]) => { try { return slotReds({ [scene]: await run(MJ.load('src/jobs.js', anchored(JSRC, from, to, what), tag).JobManager) }); } catch (e) { return [e.message]; } };
-const slotGot = [await slotCopy(SLOT_COPIES[0]), ...await Promise.all(SLOT_COPIES.slice(1).map(slotCopy))];
+const slotGot = [await slotCopy(SLOT_COPIES[0]), await slotCopy(SLOT_COPIES[1]), ...await Promise.all(SLOT_COPIES.slice(2).map(slotCopy))];
 for (const [i, [what, , , , , , want]] of SLOT_COPIES.entries()) ok(same([...slotGot[i]].sort(), [...want].sort()), `CONTROL «${what}»: exactly ${want.join(', ')} go red`, slotGot[i]);
 for (const W of WRITERS) { try { W.stop(); } catch { } }
 for (const r of copiesCensus(MJ.files, MJ.dir, REPO, { minCopies: COPIES.length + CDCOPIES.length + ONCE_COPIES.length + SLOT_COPIES.length, label: 'B-8228 ' })) ok(r.pass === true, r.name + (r.pass ? '' : ' — ' + r.detail));

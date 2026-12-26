@@ -4361,6 +4361,7 @@ export default {
   "{name} needs your input": "{name} 需要你输入",
   "Service {name} crash-looped and was parked — vibespace-job start {id} to retry": "服务 {name} 反复崩溃，已停放 — 用 vibespace-job start {id} 重试",
   "Scheduled job {name} MISSED its time (server was down)": "定时任务 {name} 错过了它的时间（服务器当时没在运行）",
+  "{text} (was due at {when})": "{text}（原定 {when}）",
   "Background job {id} · via {name}": "后台任务 {id} · 经由 {name}",
   "Background job {id}": "后台任务 {id}",
   "Background Work engine failed to start: {error}": "后台工作引擎启动失败：{error}",

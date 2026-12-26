@@ -1034,6 +1034,7 @@ const FOR_YOU_WORDS = Object.freeze({
   parked: 'Service {name} crash-looped and was parked — vibespace-job start {id} to retry',
   missed: 'Scheduled job {name} MISSED its time (server was down)',
   fire: '{text}',
+  'fire-late': '{text} (was due at {when})',   // 主开发 r17825: a reminder said minutes or hours behind its time (its slot's landing, a catch-up) says so
   // the ENGINE's own notices (no job: never a fact, never a field of an agent's) — through the same door (r4: every engine filing)
   'engine-failed': 'Background Work engine failed to start: {error}',
   'store-corrupt': 'Background Work store was corrupt — records recovered as unverified; resolve them in the Jobs panel. Its bytes were kept in {file}; old job logs are not cleaned up until that file is moved or deleted. Once it is, the logs of the jobs only that file lists are removed 14 days after their newest file.',   // lane job-logs-sweep r2: ONE item for the cause carries the clean-up's hold
@@ -1147,7 +1148,7 @@ function forYouWords(job, kind, opts) {
   if (kind === 'refused-budget') return { fact: 'refused-budget', words: { key: FOR_YOU_WORDS['refused-budget'], params: { name, budget: String(budget || 'unknown'), holders: String(holders || 'unknown') } }, urgency: 'normal' };   // B-b14a round wh9e7xe8i
   if (kind === 'refused-storage') { const key = (why && Object.prototype.hasOwnProperty.call(REFUSED_STORAGE_WORDS, why)) ? REFUSED_STORAGE_WORDS[why] : FOR_YOU_WORDS['refused-storage']; return { fact: 'refused-storage', words: { key, params: why === 'held' ? { name } : { name, storage: String(storage || 'its storage').slice(0, 120) } }, urgency: 'normal' }; }   // 主开发 r8170 (3); its read: the words of its own cause
   if (kind === 'parked-budget') return { fact: 'parked-budget', words: { key: FOR_YOU_WORDS['parked-budget'], params: { name, count: String(count == null ? SUPERVISE.failCap : count), budget: String(budget || 'unknown'), holders: String(holders || 'unknown') } }, urgency: 'normal' };   // B-b14a
-  if (kind === 'fire') return { fact: 'fire', words: { key: FOR_YOU_WORDS.fire, params: { text: String(text || name) } }, urgency: urgency || 'normal' };
+  if (kind === 'fire') return { fact: 'fire', words: when ? { key: FOR_YOU_WORDS['fire-late'], params: { text: String(text || name), when: recordsWhenParam(when) } } : { key: FOR_YOU_WORDS.fire, params: { text: String(text || name) } }, urgency: urgency || 'normal' };
   if (kind === 'engine-failed') return { fact: 'engine-failed', words: { key: FOR_YOU_WORDS['engine-failed'], params: { error: String(error) } }, urgency: 'high' };
   if (kind === 'store-corrupt') return { fact: 'store-corrupt', words: { key: FOR_YOU_WORDS['store-corrupt'], params: { file: String(file || 'the store file') } }, urgency: 'high' };
   if (kind === 'records-unread') return { fact: 'records-unread', words: { key: FOR_YOU_WORDS['records-unread'], params: { store: String(store || 'a job record file'), note: String(note || 'its note'), error: recordsErrorParam(error), when: recordsWhenParam(when) } }, urgency: 'high' };

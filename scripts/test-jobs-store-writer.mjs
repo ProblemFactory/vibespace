@@ -202,16 +202,17 @@ console.log('§U4 lane lg-store-writes (B-0248): THE STORE\'S SAVE GOES THROUGH 
   }
   // a cron fire at the bound: its child WAITS for the disk (said), the schedule moves to its NEXT slot — the next tick fires nothing again
   // (no second child, no second wait). RED: the release's code (the fire refused: its child failed)
-  const cronScene = (JMod, tag) => {
+  const cronScene = async (JMod, tag) => {
     const d = mkDir('jobs-triage-u4-cron-' + tag), F = path.join(d, 'jobs.json'), rec = stalled('held');
     const due = Date.now() - 1000;
     fs.writeFileSync(F, JSON.stringify([{ id: 'jb-0248a403', kind: 'cron', name: 'u4 cron', state: 'scheduled', desiredUp: true, owner: {}, access: ACC, schedule: { everyMs: 3600e3 }, action: { type: 'spawn-task', task: { cmd: { argv: ['/bin/true'], cwd: d } } }, nextFireAt: due, runs: [], createdAt: T0 - H }]));
     const J = new JMod.JobManager({ dataDir: d, broadcast: () => { }, notifyUser: () => ({ ok: true }), log: () => { }, archivePolicy: () => policy, writer: rec, startBoundMs: 0 });
-    J.init();   // its first cron tick runs inside init: the fire, at the bound
+    J.init();   // its first cron tick begins inside init: the fire, at the bound
+    for (let i = 0; i < 400 && J._tickWaits; i++) await new Promise((r) => setTimeout(r, 5));   // …and ends behind its wait: a tick asked before that would do nothing, whatever the slot says
     const cron = J.jobs.get('jb-0248a403'), child = [...J.jobs.values()].find((x) => x.cronParent === 'jb-0248a403') || null;
     return { J, rec, cron, child, due, next: cron.nextFireAt };
   };
-  const c1 = cronScene({ JobManager }, 'cure');
+  const c1 = await cronScene({ JobManager }, 'cure');
   const flushesAfterFire = c1.rec.flushes.length;
   await c1.J._cronTick();
   const kids1 = [...c1.J.jobs.values()].filter((x) => x.cronParent === 'jb-0248a403').length, cw = c1.child && (c1.child.runs || [])[c1.child.runs.length - 1];
@@ -219,7 +220,7 @@ console.log('§U4 lane lg-store-writes (B-0248): THE STORE\'S SAVE GOES THROUGH 
   ok(gateOf(c1.child) && c1.child.state === 'starting' && !!(cw && cw.diskWait) && !c1.child.proc && c1.next > Date.now() && !tickFlushes.some((x) => /spec\./.test(x)) && kids1 === 1,
     'r9737: a cron fire at the bound ⇒ its child WAITS for the disk (no process, said); the schedule moves to its NEXT slot — the next tick fires nothing again (no second child, no spec of a second start; the tick\'s own held slot may ask its record again, as the release does)', { child: c1.child && c1.child.state, diskWait: cw && cw.diskWait, next: c1.next, due: c1.due, tickFlushes, kids: kids1 });
   c1.J.shutdown();
-  const c2 = cronScene(Release, 'release');
+  const c2 = await cronScene(Release, 'release');
   ok(!!c2.child && c2.child.state === 'failed', 'RED (the release\'s code): the fire at the bound is refused — its child failed (the law above bites)', { child: c2.child && c2.child.state });
   c2.J.shutdown();
   {

@@ -4360,6 +4360,7 @@ export default {
   "{name} needs your input": "{name} は入力が必要です",
   "Service {name} crash-looped and was parked — vibespace-job start {id} to retry": "サービス {name} はクラッシュを繰り返したためパークされました — vibespace-job start {id} で再試行",
   "Scheduled job {name} MISSED its time (server was down)": "スケジュールジョブ {name} は予定時刻を逃しました（サーバーが停止していました）",
+  "{text} (was due at {when})": "{text}（予定時刻は {when}）",
   "Background job {id} · via {name}": "バックグラウンドジョブ {id} · {name} 経由",
   "Background job {id}": "バックグラウンドジョブ {id}",
   "Background Work engine failed to start: {error}": "バックグラウンド作業エンジンの起動に失敗しました：{error}",
