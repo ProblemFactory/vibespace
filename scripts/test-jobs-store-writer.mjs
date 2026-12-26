@@ -128,13 +128,18 @@ console.log('§U4 lane lg-store-writes (B-0248): THE STORE\'S SAVE GOES THROUGH 
   let inPlace = null; c.J.persisted((v) => { inPlace = v; });
   ok(inPlace === false && c.rec.waits.length >= 3 && verdictOf(c.rec.waits.every((w) => w.files.join('+') === 'jobs.json+job-notifications.json' && w.timeoutMs > 0 && w.timeoutMs < BUDGET_W)),
     `U4 cure: persisted(answer) answers IN PLACE through the writer's whenDurable — both files, bounded under the CLI's ${BUDGET_W / 1000} s write budget (src/cli-call.js)`, c.rec.waits);
-  // a CLAIM (a hand-over's stamp) is ON DISK when claimNotifs returns — the exactly-once law (verify r2), through the writer
+  // a CLAIM (a hand-over's stamp) is HANDED at once, the loop waits for none of it (B-574d); what must not go before it asks the
+  // writer off the loop, for that one file and inside its own bound (whenClaimOnDisk) — the exactly-once law (verify r2)
   const k = scene({ JobManager }, 'claim');
   k.J.pendingNotifs.set('conv-u4', [{ jobId: 'jb-0248a401', what: 'done', at: T0 }]);
-  const flushesK = k.rec.flushes.length;
+  const flushesK = k.rec.flushes.length, waitsK = k.rec.waits.length;
   k.J.claimNotifs('conv-u4', k.J.pendingNotifs.get('conv-u4'), 'ho-u4');
+  const handedK = k.rec.pending(path.join(k.d, 'job-notifications.json')) && k.rec.flushes.length === flushesK;
+  const saysK = await k.J.whenClaimOnDisk({ timeoutMs: 1234 }), askedK = k.rec.waits.slice(waitsK);
+  k.rec.answer = false; const notK = await k.J.whenClaimOnDisk({ timeoutMs: 1234 }); k.rec.answer = true;
+  k.rec.land();
   const claimedOnDisk = (() => { try { return (JSON.parse(fs.readFileSync(path.join(k.d, 'job-notifications.json'), 'utf-8'))['conv-u4'] || [])[0].ho === 'ho-u4'; } catch { return false; } })();
-  ok(gateOf(claimedOnDisk) && verdictOf(k.rec.flushes.slice(flushesK).includes('job-notifications.json')), 'U4: a notifications CLAIM is on disk when claimNotifs returns (its one file waited for through the writer) — a kill after it never delivers twice', { claimedOnDisk, flushes: k.rec.flushes.slice(flushesK) });
+  ok(verdictOf(handedK) && saysK.landed === true && notK.landed === false && gateOf(askedK.length === 1 && askedK[0].files.join('+') === 'job-notifications.json' && askedK[0].timeoutMs === 1234) && gateOf(claimedOnDisk), 'U4: a notifications CLAIM is handed at once and the main thread waits for none of it; whoever must not go before it hears from the writer whether its one file is on disk, inside its own bound', { handedK, saysK, notK, askedK, claimedOnDisk });
   k.J.shutdown();
   // 主开发 r9737 (B-574d unit 2) — A START's ONE WAIT, its stall PLACED (a stand-in writer that holds jobs.json), never load. The
   // release refused a start whose record missed the bound (the U4/U5 cure). THE LAW NOW: AT THE BOUND THE START IS TOLD THE TRUTH —

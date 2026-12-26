@@ -183,8 +183,29 @@
  },
  {
   "key": "jobs · src/jobs.js · JobManager.claimNotifs · _saveNotifs()",
+  "verdict": "waits",
+  "why": "a claim's stamp is awaited off the loop before the post it stands for",
+  "at": "src/jobs.js:const L = await this._landsIn(this.notifsFile, timeoutMs)",
+  "branch": "src/server/stash-handover.js:    if (parked && (jobsOn.landed || !waking.length)) return null;",
+  "stops": "the post that carries a notice owed a wake"
+ },
+ {
+  "key": "jobs · src/jobs.js · JobManager.claimOwed > take · _saveNotifs()",
+  "verdict": "waits",
+  "why": "a prompt's answer that tells a notice owed a wake waits off the loop for its stamp, one second at most",
+  "at": "src/agent-routes.js:jm.claimOwed(jobsCaller(s, id).conversationId, TC.CLAIM_TAG, { timeoutMs: OWED_CLAIM_MS })",
+  "branch": "src/jobs.js:if (!landed || monoNow() >= end || !take()) return { landed, tell };",
+  "stops": "the prompt's answer, until the claim lands or its bound"
+ },
+ {
+  "key": "jobs · src/jobs.js · JobManager.claimOwed > giveBack · _saveNotifs()",
   "verdict": "none",
-  "why": "stamp only changes boot's log"
+  "why": "the exit's last pass writes it"
+ },
+ {
+  "key": "jobs · src/jobs.js · JobManager.claimOwed > tell · _saveNotifs()",
+  "verdict": "none",
+  "why": "lost: they wait, stamped, unbilled"
  },
  {
   "key": "jobs · src/jobs.js · JobManager.followNames · _save()",
@@ -206,9 +227,9 @@
  },
  {
   "key": "jobs · src/jobs.js · JobManager.drainNotifs · _saveNotifs()",
-  "verdict": "sync",
-  "why": "the drain's synchronous write (bounded) ANSWERS its landing; the hand-over's record of delivery is on disk before the drain, its reply waits for the drain",
-  "at": "src/jobs.js:return this._onDisk(this.notifsFile, 'the notifications (a claim, a drain)');",
+  "verdict": "waits",
+  "why": "the drain is handed; the hand-over's record of delivery is on disk before it, its reply waits for the drain off the loop",
+  "at": "src/server/stash-handover.js:jm.whenNotifsLanded({ timeoutMs: handoverLandMs })",
   "branch": "src/server/stash-handover.js:      if (tookJobs.length && tookJobs.landed === false && typeof jm.whenNotifsLanded === 'function') {",
   "stops": "the hand-over's reply, until the drain lands or its bound"
  },
@@ -1352,19 +1373,19 @@
  },
  {
   "key": "jobs · src/jobs.js · JobManager._notifsRetry · _saveNotifs()",
-  "verdict": "sync",
-  "why": "the held notices read again land before their For-you item is resolved",
-  "branch": "if (L && L.ok) resolveHeld(); else this._ride(this.notifsFile, 'the held notices read again', resolveHeld);",
-  "stops": "the held file's For-you item resolved, until the notices land",
-  "at": "src/jobs.js:return this._onDisk(this.notifsFile, 'the notifications (a claim, a drain)');"
+  "verdict": "rides",
+  "why": "the held notices' For-you item is resolved at the landing of what was read again",
+  "at": "src/jobs.js:this._ride(this.notifsFile, 'the held notices read again', resolveHeld)",
+  "crash": "the item stays open; the next start reads the file anew",
+  "readers": "none: only the item waits"
  },
  {
   "key": "jobs · src/jobs.js · JobManager._notifsRetry · _dirty = true",
-  "verdict": "sync",
-  "why": "the held notices read again land before their For-you item is resolved",
-  "branch": "if (L && L.ok) resolveHeld(); else this._ride(this.notifsFile, 'the held notices read again', resolveHeld);",
-  "stops": "the held file's For-you item resolved, until the notices land",
-  "at": "src/jobs.js:return this._onDisk(this.notifsFile, 'the notifications (a claim, a drain)');"
+  "verdict": "rides",
+  "why": "the held notices' For-you item is resolved at the landing of what was read again",
+  "at": "src/jobs.js:this._ride(this.notifsFile, 'the held notices read again', resolveHeld)",
+  "crash": "the item stays open; the next start reads the file anew",
+  "readers": "none: only the item waits"
  },
  {
   "key": "jobs · src/jobs.js · JobManager.retryOwed · _saveNotifs()",

@@ -1536,9 +1536,16 @@ and restored at boot.
   process is released at the next boot.
   **Verify r3:** `restarting` (503) = the server's shutdown shut the door before
   its wait for hand-overs in flight — the notices keep waiting; **`claim_not_saved`**
-  (503, B-574d): the hand-over carries a notice still being retried and its claim
-  was not on disk within 3 s — nothing was posted, everything keeps waiting; the
-  restore of a
+  (503, B-574d): the hand-over carries a notice still being retried, or one of
+  Background Work that is owed a wake or was taken from those a moment ago (a
+  start would post for any of them by itself),
+  and its claim was refused, or was not on disk within 3 s — nothing was posted, everything keeps
+  waiting; one with neither is posted at that bound, and the journal says so. A
+  prompt's answer (`GET /api/agent/prompt-context`, `task-context`) that would tell
+  such a notice waits for its claim too, off the loop, one second at most;
+  past it the prompt goes on, and what remains is said here: the hub killed between
+  that answer and the landing can wake the conversation for that notice once more
+  (a notice that came in the last instant of the wait: the same); the restore of a
   handed-back frame requires the frame's EXACT text (a tag quoted in a peer's
   message restores nothing).
   **Verify r4:** the delivered-hand-over memory the restore reads is on disk

@@ -695,7 +695,7 @@ const SLOT_COPIES = [
   ['the engine not asked again behind the wait', 'slot-ended', '        if (ended()) return;\n        if (!L.ok)', '        if (!L.ok)', SLOTS.ended, 'ended', ['ended']],
   ['past the bound the next one fired all the same', 'slot-past-bound', '        if (!L.ok) { notLanded(L.why); return; }', '', SLOTS.bound, 'bound', ['bound']],
   ['the hold never lifted', 'slot-no-lift', ' return false; } this._cronHeld = null; return true; };', ' return false; } return true; };', SLOTS.bound, 'bound', ['bound-lift']],
-  ['a refusal told as the storage\'s hold', 'slot-refusal', 'const n = [word(), was].find(', 'const n = [word()].find(', SLOTS.refused, 'refused', ['refused']],
+  ['a refusal told as the storage\'s hold', 'slot-refusal', 'failed: [word(), was].find(', 'failed: [word()].find(', SLOTS.refused, 'refused', ['refused']],
   ['a reminder said at its fire', 'note-at-once', 'if (tells) tells.push({ job, slot, gone, say }); else say();', 'say();', SLOTS.note, 'note', ['note']],
   ['a caught-up one said at its fire', 'note-caught-at-once', "this._fireCron(job, 'boot', L, tells);", "this._fireCron(job, 'boot', L);", SLOTS.caught, 'caught', ['caught']],
   ['the last save\'s reminders forgotten', 'note-forgotten', 'if (owedLanding || tells.length) { this._save(); ride();', 'if (owedLanding || tells.length) { this._save();', SLOTS.caught, 'caught', ['caught']],

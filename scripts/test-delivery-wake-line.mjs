@@ -608,7 +608,7 @@ console.log('⑫ a hand-over refused AFTER the resume leaves its line');
 {
   // B-574d SET TWO (主开发 r15177): the resumed road's answer to a claim that is not on disk (stash-handover claimLanded, `claim_not_saved` — formed by its
   // own file held in test-delivery-short-waits W5; here that answer is PLACED, and what the wake makes of it is judged)
-  const SAVED = '    if (await park) return null;\n', SHS = fs.readFileSync(path.join(REPO, 'src/server/stash-handover.js'), 'utf8'), DWS = fs.readFileSync(path.join(REPO, 'src/server/delivery-wake.js'), 'utf8');
+  const SAVED = '    if (parked && (jobsOn.landed || !waking.length)) return null;\n', SHS = fs.readFileSync(path.join(REPO, 'src/server/stash-handover.js'), 'utf8'), DWS = fs.readFileSync(path.join(REPO, 'src/server/delivery-wake.js'), 'utf8');
   const REFUSAL = (/\n    (return \{ ok: false, code: 'claim_not_saved', id, error: '[^'\n]+' \};)\n/.exec(SHS) || [])[1] || '';
   const UNSAVED = mutantCopies('wake-claim-unsaved', REPO).load('src/server/stash-handover.js', anchored(SHS, SAVED, `    ${REFUSAL}\n`, 'claim-unsaved'), 'claim-unsaved');
   const run = async (tag, X, mod = DWO) => {

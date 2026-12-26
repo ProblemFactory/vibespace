@@ -1890,7 +1890,7 @@ console.log('⑤ negative controls (patched scratch copies)');
   // …and the jobs store's
   const jbsrc = read('src/jobs.js');
   // lane lg-store-writes (the moved2 cure 2): the drain's own write — the lazy copy writes nothing there (through anchored(): its plant first)
-  const anchor8 = "    // stays, a write that does not land is the writer's to retry (_onDisk says it). The census cure (finding 11): the drained list\n    // CARRIES the drain's landing (`landed`, not enumerable — never in a record) — a hand-over holds what follows behind it\n    const drained = this._saveNotifs();\n";
+  const anchor8 = "    // drain is on disk already (`landed`, not enumerable — never in a record) — a hand-over holds its reply behind it, off the loop\n    const drained = this._saveNotifs();\n";
   const LazyNotifs = MUT.load('src/jobs.js', anchored(jbsrc, anchor8, "    const drained = { ok: true };   // MUTANT: the drain persists lazily\n", 'the drain persists at once'), 'lazy-notifs');
   {
     const R8 = rig2({ jobsModule: LazyNotifs });
@@ -2102,11 +2102,11 @@ console.log('⑥ wiring pins');
   // «every store exposes the claim door», «the claim is the entry's own stamp, each drain handed at once», «the shutdown shuts the door first; the
   // record keeps the exact frame text»: three text pins, in test-delivery-record (its leg T) since 主开发 r15177 — they went stale here, where no
   // fast gate reads them; the jobs store's half, by behaviour, stays below
-  {   // verify r2's JOBS-STORE half BY BEHAVIOUR (主开发 r215): a claim and a drain are ON DISK before the call returns — the save that
-      // ends in the waited landing, the drain's reply carrying it as landed — read RAW (no flush). RED: a save that only marks the file
-      // dirty (in a copy): the claim's stamp is not on disk when the hand-over's post leaves
+  {   // verify r2's JOBS-STORE half BY BEHAVIOUR (主开发 r215; off the loop since B-574d, r17823): a claim is ON DISK when the wait a post stands behind
+      // answers that it landed (whenClaimOnDisk), and a drain when the wait of a hand-over's reply does (whenNotifsLanded) — read RAW (no flush). RED: a
+      // wait that answers before the landing (in a copy): the claim's stamp is not on disk when the hand-over's post leaves
     const JSRC = fs.readFileSync(path.join(REPO, 'src/jobs.js'), 'utf8');
-    const r2b = (JM, tag) => {
+    const r2b = async (JM, tag) => {
       const dir = scratch('stash-strip-r2b-' + tag + '-' + Math.random().toString(36).slice(2, 7));
       const jm = new JM({ dataDir: dir, log: () => {}, broadcast: () => {}, onStash: () => {} }); jm.init();
       const job = { id: 'jb-r2b00001', kind: 'task', name: 'r2b', state: 'done', owner: { conversation: { id: 'conv-r2b' } }, access: { view: 'all', control: 'session' }, runs: [] };
@@ -2116,17 +2116,17 @@ console.log('⑥ wiring pins');
       const raw = () => { try { return fs.readFileSync(path.join(dir, 'job-notifications.json'), 'utf8'); } catch { return ''; } };
       const entries = [...(jm.pendingNotifs.get('conv-r2b') || [])];
       const release = jm.claimNotifs('conv-r2b', entries, 'ho-r2b');
-      const atClaim = raw();
+      const claimed = await jm.whenClaimOnDisk({ timeoutMs: 8000 }), atClaim = raw();
       const drained = jm.drainNotifs('conv-r2b', new Set(entries));
-      const atDrain = raw();
+      const off = await jm.whenNotifsLanded({ timeoutMs: 8000 }), atDrain = raw();
       try { release(); } catch { } try { jm.shutdown(); } catch { }
-      return { entries: entries.length, stamped: atClaim.includes('"ho-r2b"'), landed: !!(drained && drained.landed), goneOnDisk: !atDrain.includes('a kept result') };
+      return { entries: entries.length, stamped: claimed.landed && atClaim.includes('"ho-r2b"'), landed: typeof (drained && drained.landed) === 'boolean' && off.landed === true, goneOnDisk: !atDrain.includes('a kept result') };
     };
-    const g = r2b(JobManager, 'real');
-    ok(g.entries === 1 && gateOf(g.stamped) && gateOf(g.landed) && verdictOf(g.goneOnDisk), 'verify r2 (the jobs store, BY BEHAVIOUR): the claim\'s `ho` stamp is ON DISK when claimNotifs returns, and the drain is on disk when drainNotifs returns — its reply says landed (read raw, no flush)', g);
-    const SAVE_A = "return this._onDisk(this.notifsFile, 'the notifications (a claim, a drain)');";
-    const gx = r2b(mutantCopies('stash-strip-r2b', REPO).load('src/jobs.js', anchored(JSRC, SAVE_A, "return { ok: true, why: null };   /* MUTANT: the save only marks the file dirty */", 'notifs-save-marks-only'), 'notifs-marks-only').JobManager, 'red');
-    ok(!gx.stamped || !gx.goneOnDisk, 'CONTROL (a notifications save that only marks the file dirty, in a copy): the claim\'s stamp is not on disk when the hand-over\'s post leaves (red)', gx);
+    const g = await r2b(JobManager, 'real');
+    ok(g.entries === 1 && gateOf(g.stamped) && gateOf(g.landed) && verdictOf(g.goneOnDisk), 'verify r2 (the jobs store, BY BEHAVIOUR): the claim\'s `ho` stamp is ON DISK when the wait a post stands behind says landed, and the drain when the wait of its reply does (read raw, no flush)', g);
+    const SAVE_A = '    if (this.readOnly || this._notifsWait()) return { landed: true, why: null };\n';
+    const gx = await r2b(mutantCopies('stash-strip-r2b', REPO).load('src/jobs.js', anchored(JSRC, SAVE_A, '    return { landed: true, why: null };   /* MUTANT: the wait answers before the landing */\n', 'notifs-claim-unwaited'), 'notifs-claim-unwaited').JobManager, 'red');
+    ok(!gx.stamped, 'CONTROL (a wait that answers before the landing, in a copy): the claim\'s stamp is not on disk when the hand-over\'s post leaves (red)', gx);
   }
   ok(gateOf(/deliver\.registerFrameRestorer\(\(cid, text, meta\) => stashView\.restoreHandedOver\(cid, text, meta\)\)/.test(sv)) && gateOf(/stashView\.settle\(maxMs\)/.test(read('src/server/exit-settle.js'))) && gateOf(/settleInFlight\(\{ stashView, deliver, n, m \}\)\.finally\(shutdownNow\)/.test(sv)) && gateOf(/function shutdown\(\)[\s\S]{0,700}stashView\.inFlightCount\(\)/.test(sv)) && verdictOf(/renderNotifStash: require\('\.\/src\/job-model\.js'\)\.renderNotifStash, dataDir: path\.join\(__dirname, 'data'\) \}\); stashView\.register\(app\);/.test(sv)),
     'verify r2: server.js registers the hand-over restorer on the ladder (r4: with the echo\'s kind) and the shutdown waits for a hand-over in flight before it exits; r4: the view gets the data dir (the delivered memory on disk)');

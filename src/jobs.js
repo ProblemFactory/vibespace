@@ -619,6 +619,7 @@ class JobManager {
   shutdown() { for (const t of this._urlTimers || []) clearTimeout(t); this._urlTimers = new Set(); /* B-74f5 r3: the URL checks end with the engine */ this._archiveDisarmed = true; /* B-0248 step 3: an ended engine's archive steps do nothing (the next one reads the files) */ if (this._notifsUnread && this.pendingNotifs.size) this.d.log(`[jobs] job-notifications.json is still held at the engine's end — ${[...this.pendingNotifs.values()].reduce((k, l) => k + l.length, 0)} notice(s) that arrived meanwhile are NOT written (the file is kept as it is)`);   // its read r1 (M2): said
     for (const t of this._timers || []) clearInterval(t); this._timers = [];   // 主开发 r12979 (b): its six boot timers end with the engine — a shutdown that is not the process's end never sweeps a dead engine
     this._waitingStartsEnd();   // 主开发 r9737 (B-574d unit 2, line 7): a start still WAITING FOR THE DISK is taken back BEFORE the exit's flush
+    for (const giveBack of this._owedClaims || []) giveBack();   // B-574d: an answer that still waits for its claim is not given any more, so what it held is owed its wake again: off the disk with the exit's last pass
     this._wordEnd();   // r12425: the memory folder of the stop's words, if empty
     if (this._lockHold) { this._lockHold.stop(); this._lockHold = null; } this._lockLanding = null; if (this._exitHolds) { for (const e of this._exitHolds.values()) e.hold.stop(); this._exitHolds.clear(); } if (this._stampHolds) { for (const e of this._stampHolds.values()) e.hold.stop(); this._stampHolds.clear(); }   // B-f276 (s1126): the holds end with the engine
     if (this._keepOutOff) { this._keepOutOff(); this._keepOutOff = null; } this._unreadStopped = true; for (const w of ['store', 'archive']) { if (this._unreadT[w]) clearTimeout(this._unreadT[w]); this._unreadT[w] = null; } if (this._notifsT) { clearTimeout(this._notifsT); this._notifsT = null; } this._logsNoteAtExit(); try { if (this._dirty) this._save({ paced: true }); } catch { } this._unlockAfterStore(); this._logsStop(); }
@@ -650,7 +651,7 @@ class JobManager {
   /** the process's store writer (src/store-writer.js) — or a suite's (deps.writer) */
   _writer() { return this.d.writer || require('./store-writer.js').storeWriter(); }
   /** a write that must be ON DISK before what follows (the run's intent before its child exists; the boot's recovered
-   *  skeletons; a notifications claim / drain): the main thread WAITS for that one file's write (a named wait —
+   *  skeletons; a waiting notice's claim waits off the loop, whenClaimOnDisk): the main thread WAITS for that one file's write (a named wait —
    *  test-store-write-census WAITS — behind the writer's write in flight, if any, which lands first). → {ok, why}: a write
    *  that did not land inside the writer's bound, failed, or was DEFERRED to the exit's flush (a flush asked between the
    *  hub's beginExit and its exitFlush) is SAID — the caller decides: the run's intent refuses its child (_spawn) */
@@ -755,13 +756,19 @@ class JobManager {
   }
   /** the lock's landing AWAITED (slice E) → {ok, why}; not landed is said in _lockOnDisk's words */
   _lockLanded() { return this._onDiskAwaited(this.lockFile, 'the engine lock', ''); }
+  /** a file's bytes as they are NOW, on disk, waited for off the loop, `timeoutMs` at most → {ok, failed}. `failed`: the refusal that keeps them off it, told AT the refused write (one that waits to be
+   *  tried again reads «queued» at the bound: the refusal is what keeps it off the disk) */
+  async _landsIn(file, timeoutMs) {
+    const W = this._writer(), word = () => (typeof W.whyNotDurable === 'function' ? W.whyNotDurable(file) : null), was = word();
+    if (await W.whenDurable([file], { timeoutMs })) return { ok: true, failed: null };
+    return { ok: false, failed: [word(), was].find((x) => x && x.why === 'failed') || null };
+  }
   /** `_onDisk`'s question AWAITED (row B-574d): the loop goes on meanwhile. Inside the bound of the synchronous wait, said in its words when it did not land → {ok, why}, never a throw */
   async _onDiskAwaited(file, what, after = ' — kept in memory, the store writer retries') {
     let why = null;
     try {
-      const W = this._writer(), bound = this._writerBound(W), word = () => (typeof W.whyNotDurable === 'function' ? W.whyNotDurable(file) : null), was = word();
-      if (await W.whenDurable([file], { timeoutMs: bound })) return { ok: true, why: null };
-      const n = [word(), was].find((x) => x && x.why === 'failed');   // one the disk refused, and that waits to be tried again, is «queued» at the bound: the refusal is what keeps it off the disk
+      const bound = this._writerBound(this._writer()), { ok, failed: n } = await this._landsIn(file, bound);
+      if (ok) return { ok: true, why: null };
       why = n ? `the write failed (${n.code || 'an error'})` : `its write was still held by the storage at the bound (${(bound / 1000).toFixed(1)} s)`;
     } catch (e) { why = (e && (e.code || e.message)) || 'an error'; }
     this.d.log(`[jobs] ${what}: ${path.basename(file)} not on disk yet (${why})${after}`);
@@ -2640,7 +2647,8 @@ class JobManager {
    *  ride ran the step AT ONCE — the park's one durable copy left for a stash line in memory only, and a crash lost that notice. The step
    *  now rides the copy's OWN landing: the writer's, or — while held — the lift's save (ONE wait for every taken copy, never one each).
    *  While held the copy (`item`) is invisible to every delivery door until then (_waitsForLanding); its leaving the stash first lets the
-   *  park's copy go. A file that reads needs no wait: each door (drain, claim) lands its own write first, and that landing lets the park's go. */
+   *  park's copy go. A file that reads needs no hiding: what tells or posts such a copy waits for its claim's landing first (landsFirst), and
+   *  that landing lets the park's go. */
   _taken(item = null) { return { taken: true, ride: (step) => this._rideTaken(item, step) }; }
   _rideTaken(item, step) {
     const U = this._unlanded, rec = item && U ? U.get(item) : null;
@@ -2905,8 +2913,8 @@ class JobManager {
    *  stash is the notice's only copy, and the boot does not say it again. A held notifications file (bl-jobs' unread hold) is never
    *  written over. */
   _notifsUrgent() {
-    if (this.readOnly || this._notifsUnread) return;
-    try { this._writer().dirty(this.notifsFile, { name: 'jobs-notifs.write', rank: 0, urgent: true, produce: () => this._notifsBytes() }); this._handedNote(this.notifsFile); } catch (e) { this.d.log('[jobs] notifs save failed:', e.message); }
+    if (this.readOnly || this._notifsUnread) return false;
+    try { this._writer().dirty(this.notifsFile, { name: 'jobs-notifs.write', rank: 0, urgent: true, produce: () => this._notifsBytes() }); this._handedNote(this.notifsFile); return true; } catch (e) { this.d.log('[jobs] notifs save failed:', e.message); return false; }
   }
   _stashNotif(cid, job, ev, reason, { stampLast = true, held = null, mark = false, park = null } = {}) {
     const q = this.pendingNotifs.get(cid) || [];
@@ -3178,9 +3186,9 @@ class JobManager {
     if (verdict === 'unknown' || heldView) {
       const target = this.jobs.get(meta.jobId) || this._archivedNow(meta.jobId) || { id: meta.jobId, name: meta.jobName || meta.jobId };
       this._stashNotif(cid, target, { what: (meta.ev && meta.ev.what) || meta.jobName, at: (meta.ev && meta.ev.at) || (entry && entry.firstAt) }, heldView ? 'held: the Task Groups store cannot be read — judged when it reads' : 'held: no live record proves its view — judged at the turn that would print it', { stampLast: false, held: { kind: heldView ? 'groups-unread' : 'not-running', ...DW.readMark(entry) }, mark: !!meta.sub, park: entry && entry.id });
-      // 主开发 04:33Z (2c): the ladder drops its parked copy on this answer and writes its file NOW — the stash is written at once too (a
-      // crash before the next tick lost it for good); while job-notifications.json is HELD that write is refused: the stash waits in memory
-      // and joins the file at the read (the merge)
+      // 主开发 04:33Z (2c): never left to the next tick — the stash is its file's next write, and the ladder's parked copy stays in ITS file
+      // until that landing (_rideTaken), so a crash between the two finds one of them; while job-notifications.json is HELD the write is
+      // refused: the stash waits in memory and joins the file at the read (the merge)
       this._saveNotifs();
     }
     return false;
@@ -3197,8 +3205,9 @@ class JobManager {
   }
   /** A CLAIM on entries a hand-over is about to deliver (channel-jump verify, 2026-09-27; the ladder's stash has the
    *  same door — conversation-deliver `claimStash`): a full drain leaves a claimed entry in place; the returned
-   *  release gives it back. verify r2: the claim is the entry's own `ho` stamp (the hand-over's id), written to the
-   *  notifs file SYNCHRONOUSLY — a restart used to forget an in-memory claim while the entries stayed on disk. */
+   *  release gives it back. verify r2: the claim is the entry's own `ho` stamp (the hand-over's id), in the notifs
+   *  file — a restart used to forget an in-memory claim while the entries stayed on disk. HANDED since B-574d: whoever
+   *  must not go before the stamp is on disk waits for that off the loop (whenClaimOnDisk, claimOwed). */
   claimNotifs(cid, entries, id = null) {
     const mine = (Array.isArray(entries) ? entries : []).filter((n) => n && typeof n === 'object');
     const tag = id ? String(id) : 'ho';
@@ -3212,17 +3221,45 @@ class JobManager {
    *  writes the state READ. jobs.json's and job-notifications.json's every producer goes through these two. */
   _recordsBytes() { if (this._unread && this._unread.store) throw Object.assign(new Error('jobs.json is held (its read failed) — nothing is written over it until it reads'), { code: 'EHELD' }); return storeBytes([...this.jobs.values()]); }
   _notifsBytes() { if (this._notifsUnread) throw Object.assign(new Error('job-notifications.json is held (its read failed) — nothing is written over it until it reads'), { code: 'EHELD' }); return storeBytes(Object.fromEntries(this.pendingNotifs)); }
-  /** the notifs file alone, NOW (a claim, a drain — a delivery's bookkeeping never waits for the 2 s save tick). */
-  /** → the notifications' landing {ok, why} (the census cure's hunt, finding 11 — 主开发 19:44Z: the notices save ANSWERS its landing;
-   *  its callers read it: a hand-over holds its record of delivery and its reply behind it) */
+  /** the notifs file alone, NEXT (a claim, a drain — a delivery's bookkeeping never waits for the 2 s save tick), and HANDED
+   *  (B-574d, 主开发 r17823): the loop waits for none of it. What needs the disk waits for the landing itself, off the loop: a
+   *  hand-over's post (whenClaimOnDisk), a prompt's answer (claimOwed), a hand-over's reply (whenNotifsLanded), the step of a
+   *  put-back (afterNotifsLanded). Nothing else does: a kill before the landing makes the next start do the same again, or the
+   *  record of delivery (src/server/stash-handover.js) takes out what was told.
+   *  → {ok, why}: is it on disk already? (its readers: a drain's `landed`, the lift of a held file; both have their wait) */
   _saveNotifs() {
     if (this.readOnly && !this._notifsWait()) return { ok: true, why: null };
     if (this._notifsUnread && this._notifsUnread.early) return { ok: false, why: 'job-notifications.json is not read yet' };   // B-574d: the first read saves what waits
     if (this._notifsUnread) { if (!this._notifsSaveSaid) { this._notifsSaveSaid = true; this.d.log('[jobs] a job-notifications.json write was refused: the file could not be read, and nothing is written over it until it reads'); } return { ok: false, why: 'job-notifications.json is held unread' }; }   // the B-f276 remainder
-    // lane lg-store-writes U4: the notifications' bytes go through the store writer — and a claim, a drain, a restore is ON DISK
-    // before what follows (verify r2's exactly-once law: the hand-over's stamp is on disk in both stores before the post
-    // leaves; a drained entry is never delivered twice after a kill) — _onDisk waits for this one file's write
-    try { const W = this._writer(); W.dirty(this.notifsFile, { name: 'jobs-notifs.write', rank: 0, produce: () => this._notifsBytes() }); this._handedNote(this.notifsFile); return this._onDisk(this.notifsFile, 'the notifications (a claim, a drain)'); } catch (e) { this.d.log('[jobs] notifs save failed:', e.message); return { ok: false, why: e.message }; }
+    if (!this._notifsUrgent()) return { ok: false, why: 'the store writer did not take it' };
+    return this._writer().pending(this.notifsFile) ? { ok: false, why: 'on its way to the disk' } : { ok: true, why: null };
+  }
+  /** B-574d (主开发 r17823): a claim of this file's notices on disk, waited for OFF the loop, at most `timeoutMs` → {landed, why}. While the file is HELD unread nothing is owed: what a claim can
+   *  hold then is in memory alone (or put back from the record of delivery, which a start reads again), as the park's law has it */
+  async whenClaimOnDisk({ timeoutMs = 3000 } = {}) {
+    if (this.readOnly || this._notifsWait()) return { landed: true, why: null };
+    const L = await this._landsIn(this.notifsFile, timeoutMs).catch((e) => ({ ok: false, failed: { code: e && e.code } }));   // a refused write is answered as it is refused, never at the bound
+    return { landed: L.ok, why: L.failed ? L.failed.code || 'an error' : null };
+  }
+  /** B-574d (主开发 r17823): WHAT A PROMPT IS ABOUT TO TELL AND IS OWED A WAKE HAS ITS STAMP ON DISK FIRST. A start takes a stamped notice for one that may have been read and wakes nobody for it;
+   *  without the stamp a kill right behind the answer tells it a second time, by a billed turn. → null: none waits here, the answer goes at once | a promise that never rejects, over at the landing
+   *  or after `timeoutMs` (a person's prompt is held no longer for this) → {landed, tell}. `tell(fn)`: `fn` composes the answer in this same turn of the loop, with the words as they are by then,
+   *  and claims what it tells; what it left out waits again, as itself. One that comes during the wait is claimed and waited for within the same bound; one that comes in its last instant is told unlanded.
+   *  An engine that ends meanwhile gives the stamps back (shutdown): that answer is not given any more */
+  claimOwed(cid, tag, { timeoutMs = 1000 } = {}) {
+    if (this.readOnly || this._notifsWait()) return null;
+    const mine = [], end = monoNow() + timeoutMs, held = this._owedClaims || (this._owedClaims = new Set());
+    const take = () => { const more = this.landsFirst(cid); for (const n of more) n.ho = tag; if (more.length) { mine.push(...more); this._saveNotifs(); } return more.length > 0; };
+    if (!take()) return null;
+    const giveBack = () => { const back = mine.filter((n) => n.ho === tag); for (const n of back) delete n.ho; if (back.length) this._saveNotifs(); };
+    held.add(giveBack);
+    const tell = (fn) => {
+      held.delete(giveBack);
+      for (const n of mine) if (n.ho === tag) delete n.ho;
+      try { return fn(); } finally { const left = mine.filter((n) => !n.ho); for (const n of left) this._gaveBack(n); this._saveNotifs(); if (left.length) this.followSoon(); }   // (its conversation may have another id since)
+    };
+    const lands = async () => { for (;;) { const { landed } = await this.whenClaimOnDisk({ timeoutMs: Math.max(0, end - monoNow()) }); if (!landed || monoNow() >= end || !take()) return { landed, tell }; } };
+    return lands();
   }
   /** `step` once the notifications as they are NOW are on disk (lane lg-store-writes, the moved2 cure 2: a stash hand-over drops
    *  its kept copy of the originals only on their put-back's landing — _ride) */
@@ -3328,8 +3365,9 @@ class JobManager {
   }
   /** drain + clear a conversation's stash (called by the injection routes at render time). `only` (a Set of entries
    *  `peekNotifs` returned) takes exactly those — the stash hand-over's delivered set — and keeps the rest. A full
-   *  drain keeps every CLAIMED entry (`claimNotifs`: a hand-over in flight owns it). Every drain persists NOW
-   *  (verify r2: a killed process re-delivered what its 2 s save tick had not yet written off). */
+   *  drain keeps every CLAIMED entry (`claimNotifs`: a hand-over in flight owns it). Every drain is the file's NEXT write
+   *  (verify r2: a killed process re-delivered what its 2 s save tick had not yet written off); until it lands the claim
+   *  stands on disk, and the record of a hand-over names what it told (takeTold). */
   drainNotifs(cid, only = null) {
     if (!cid) return [];
     // entries named one by one (a hand-over's confirm) that went on to their conversation's new id meanwhile are taken there: it has them, they are not told again
@@ -3350,8 +3388,8 @@ class JobManager {
       for (const n of q) if (n && n.ho) delete n.ho;
     } else this.pendingNotifs.delete(cid);
     // NOTHING IS PUT BACK (the moved2 cure 2, its must 4): two of the drain's callers drain AFTER the text has gone out — the removal
-    // stays, a write that does not land is the writer's to retry (_onDisk says it). The census cure (finding 11): the drained list
-    // CARRIES the drain's landing (`landed`, not enumerable — never in a record) — a hand-over holds what follows behind it
+    // stays, a write that does not land is the writer's to retry. The census cure (finding 11): the drained list CARRIES whether the
+    // drain is on disk already (`landed`, not enumerable — never in a record) — a hand-over holds its reply behind it, off the loop
     const drained = this._saveNotifs();
     // must 2's reader, said as it is (主开发's cure read wis993v2b, its should 2): while the file is HELD the drain writes nothing, and
     // the hand-over records its delivery at once (a wait for the lift would stall its reply). What waits in memory is MOSTLY not in
@@ -3395,21 +3433,27 @@ class JobManager {
     // the queue read as it is (never peekNotifs: its held-view judge can stash, and this is asked from the stash hooks)
     return (this.pendingNotifs.get(cid) || []).filter((n) => n && !!n.ho === claimed && n.held && WAKE_OWED_KINDS.includes(n.held.kind) && !n.held.maybeDelivered && !n.noWake && !this._waitsForRecords(n) && !this._waitsForLanding(n));
   }
+  /** B-574d (主开发 r17823): WHAT IS NEITHER TOLD NOR POSTED BEFORE ITS CLAIM IS ON DISK, for a kill right behind that makes the next start post it again BY ITSELF, billed: one owed a wake, and a copy taken
+   *  from the park whose original still lies there (its landing lets that one go: _rideTaken). `claimed`: of those an answer or a hand-over holds now */
+  landsFirst(cid, { claimed = false } = {}) {
+    const owed = new Set(this.wakeOwed(cid, { claimed })), U = this._unlanded;
+    return (this.pendingNotifs.get(cid) || []).filter((n) => n && (owed.has(n) || (!!U && U.has(n) && !!n.ho === claimed && !this._waitsForRecords(n) && !this._waitsForLanding(n))));
+  }
   /** B-6721: For you was told for this conversation (now, or at For you's read — the wiring's deferred filing): its close asks the store */
   noteWakeSaid(cid) { if (cid) (this._wakeSaid || (this._wakeSaid = new Set())).add(cid); }
   /** B-6721: the conversation is away and a notice that could not reach it waits — said in For you ONCE A WAITING EPISODE (the
    *  wiring files one item per conversation and never reopens one filed since the oldest waiting notice came — a person's
    *  dismissal stands); a floored one is no such case (it goes in seconds). → the item id | null */
-  sayWakeWaiting(cid) {
+  sayWakeWaiting(cid, { unsaved = false } = {}) {   // `unsaved` (B-574d, 主开发 r17823): it RUNS, and for an hour the disk has not taken what must stand there before a post: said by that sentence, whatever was stashed when
     // A FOR-YOU ITEM MARKS AN EVENT, NOT A STATE FOUND AT BOOT (主开发's ruling, round wdtmcza5y — measured on the owner's hub: 3
     // conversations held a not-running notice, two of them a month old): only a conversation a notice was stashed for WHILE THIS
     // HUB RAN (stopped then) is said — the item then counts every notice waiting there; what a boot finds waits where it waits
     // today (the Background Work panel) and is still handed over when the conversation runs again
-    if (!this._stoppedThisRun || !this._stoppedThisRun.has(cid)) return null;
-    const owed = this.wakeOwed(cid).filter((n) => n.held.kind !== 'rate-floor' && n.held.kind !== 'machine-away' && !(this._namedAway && this._namedAway.has(n)));   // B-2566 MUST 2: a failure said by name is ONE item; r1277 (2): its machine's item counts machine-away
+    if (!unsaved && (!this._stoppedThisRun || !this._stoppedThisRun.has(cid))) return null;
+    const owed = this.wakeOwed(cid).filter((n) => unsaved || (n.held.kind !== 'rate-floor' && n.held.kind !== 'machine-away' && !(this._namedAway && this._namedAway.has(n))));   // B-2566 MUST 2: a failure said by name is ONE item; r1277 (2): its machine's item counts machine-away
     if (!owed.length || typeof this.d.noticeWakeWaiting !== 'function') return null;
     try {
-      const id = this.d.noticeWakeWaiting({ cid, since: Math.min(...owed.map((n) => Number(n.ts) || now())) }) || null;
+      const id = this.d.noticeWakeWaiting({ cid, since: Math.min(...owed.map((n) => Number(n.ts) || now())), ...(unsaved ? { unsaved: true } : {}) }) || null;
       if (id) this.noteWakeSaid(cid);
       return id;
     } catch (e) { this.d.log(`[jobs] ${cid}: the «notices wait» For-you item was not filed — ${e && e.message}`); return null; }

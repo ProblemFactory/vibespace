@@ -1106,6 +1106,7 @@ const ROUTE_ROWS = {
   addressedNow: 'PUSH',   // r3: the parked-notification drain asks the predicate per item
   printableNow: 'PUSH',   // lane bl-windows (the Task Groups store held unread): the parked drain's per-item judge — THE view verdict, and a held view keeps an undecided line unprinted
   claimNotifs: 'STASH — the same items, claimed by identity (the carry stamp, through carry.claim) while the answer that rendered them waits for its confirm; nothing is shown or taken — the confirm, the next answer or the claim\'s bound releases them',   // .390 train seam (report-mark-on-ack's hook-route call)
+  claimOwed: 'STASH — the same items, those owed a wake stamped by identity while the stamp lands, before the answer that tells them; nothing is shown or taken there — the answer\'s own drain judges and tells them, and what it left out waits again',   // B-574d
 };
 // the held-notification item literals of a source: every `{…}` whose OWN keys include jobId, jobName, text and held (any order,
 // any line breaks; nested braces skipped) → { line, sub } (r4 item 3)

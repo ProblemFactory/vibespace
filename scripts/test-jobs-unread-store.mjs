@@ -623,7 +623,7 @@ console.log('§14 B-f276: an unreadable store is kept as it is, written by nothi
   const CLEAR_A = "    if (askGone.length) this._ride(this.file, 'the cleared asks', () => {";
   const lawCl = lawRun(MJ.load('src/jobs.js', anchored(jsrc, CLEAR_A, "    if (askGone.length) ((f, w, step) => step())(this.file, 'the cleared asks', () => { /* MUTANT: the step runs at the act */", 'the cleared asks ride the landing'), 'law-clear-now'), 'mut-clear');
   ok(lawCl.clear.askedBefore === 1, 'CONTROL (a copy whose clear runs its step at the act): the asked job\'s For-you item closes while NOTHING is on disk — red', lawCl.clear);
-  const DRAIN_A = "    // stays, a write that does not land is the writer's to retry (_onDisk says it). The census cure (finding 11): the drained list\n    // CARRIES the drain's landing (`landed`, not enumerable — never in a record) — a hand-over holds what follows behind it\n    const drained = this._saveNotifs();\n";
+  const DRAIN_A = "    // drain is on disk already (`landed`, not enumerable — never in a record) — a hand-over holds its reply behind it, off the loop\n    const drained = this._saveNotifs();\n";
   const lawDr = lawRun(MJ.load('src/jobs.js', anchored(jsrc, DRAIN_A, DRAIN_A + "    if (this._writer().pending(this.notifsFile)) this.pendingNotifs.set(cid, [...(this.pendingNotifs.get(cid) || []), ...q]);   // MUTANT: the first cure's put-back\n", 'the drain puts nothing back'), 'law-drain-back'), 'mut-drain');
   ok(lawDr.drain.back === 1, 'CONTROL (a copy that puts a drain not on disk back — the first cure): the text that went out is queued again — red', lawDr.drain);
   // CURE 3: no «unread» item after «gone» was said for the same failure (its note, still being written, lands after)

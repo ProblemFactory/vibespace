@@ -2323,7 +2323,7 @@ section('\n§B-6721 a notice stashed while its conversation was not running: For
     const b = await bootWave(JobManager);
     ok(b.atBoot === 0 && b.armedAfter === 0 && b.filed === 1 && b.since === b.old && verdictOf(b.handed), '(h) the BOOT\'s own announce of a month-old not-running notice files NO For-you item (the chain ends AWAY, quiet); a notice stashed for the stopped conversation while the hub runs files ONE, counting every notice waiting there (since = the oldest); back, the month-old notice is still handed over', JSON.stringify(b));
     const JSRCh = fs.readFileSync(path.join(REPO, 'src/jobs.js'), 'utf8');
-    const JMboot = MB.load('src/jobs.js', anchored(JSRCh, '    if (!this._stoppedThisRun || !this._stoppedThisRun.has(cid)) return null;\n', '', 'B-6721: a state found at boot said'), 'jobs-bootwave').JobManager;
+    const JMboot = MB.load('src/jobs.js', anchored(JSRCh, '    if (!unsaved && (!this._stoppedThisRun || !this._stoppedThisRun.has(cid))) return null;\n', '', 'B-6721: a state found at boot said'), 'jobs-bootwave').JobManager;
     const br = await bootWave(JMboot);
     ok(br.atBoot === 1, 'RED control: without the event rule the boot files an item for a conversation stopped a month ago (the owner\'s hub: two of three)', JSON.stringify(br));
   }
@@ -2542,6 +2542,7 @@ await (async () => {
     R.setSlow(false); R.land(); await turn();
     const lifted = { held: !!R.jm._notifsUnread, park: R.parkIds(), disk: R.onDisk(), mem: R.mem(), told: R.said.slice(said0).includes(R.cid) };
     const d1 = R.jm.drainNotifs(R.cid).length, d2 = R.jm.drainNotifs(R.cid).length; drained += d1 + d2;
+    R.land();   // the drain is handed, not waited for (B-574d): it is on disk before this restart
     R.boot(Mod); const after = { park: R.deliver.retryCount(R.cid), mem: R.mem().length };
     if (R.jm._notifsT) clearTimeout(R.jm._notifsT);
     return { premise, id, took, doors, quiet, boots, lifting, lifted, d1, d2, drained, after, posts: R.posts.length, delivered: R.posts.length + drained };
@@ -2620,7 +2621,7 @@ await (async () => {
       const d = R.doors(); drained += d.drain;
       boots.push({ held: !!R.jm._notifsUnread, back, park: R.parkIds(), mem: R.mem(), quiet: R.quiet(d) });
     }
-    R.lift('{}'); await R.jm._notifsRetry();
+    R.lift('{}'); await R.jm._notifsRetry(); R.land(); await turn();   // the lift's save is handed (B-574d): its landing lets the park's copy go
     const lifted = { park: R.parkIds(), disk: R.onDisk() };
     const d1 = R.jm.drainNotifs(R.cid).length; drained += d1;
     if (R.jm._notifsT) clearTimeout(R.jm._notifsT);
@@ -2740,7 +2741,7 @@ await (async () => {
     const fresh = (await until(() => R.deliver.retryCount(R.cid) === 1)) ? R.deliver.retryPeek(R.cid)[0].id : null;
     R.setAnswer(TAKES); await R.advance(35 * 1000);   // the fresh one's retry: posted
     const freshPosted = R.posts.length;
-    R.lift('{}'); await R.jm._notifsRetry(); await turn();
+    R.lift('{}'); await R.jm._notifsRetry(); R.land(); await turn();
     const lifted = { park: R.parkIds(), disk: R.onDisk() };
     const drained = R.jm.drainNotifs(R.cid).length, again = R.jm.drainNotifs(R.cid).length;
     if (R.jm._notifsT) clearTimeout(R.jm._notifsT);

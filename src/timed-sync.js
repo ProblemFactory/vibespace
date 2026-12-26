@@ -45,7 +45,7 @@ const STORES = Object.freeze({
   'task-groups-archive.write': row('write', 'task-groups-archive-months', 'src/task-groups.js', ['_archiveAsk']),   // B-0248 step 3 (c): the Activity log's archive appends, through the store writer (THE archive writer)
   'jobs.write': row('write', 'jobs', 'src/jobs.js', ['_save']),
   'jobs-archive.write': row('write', 'jobs-archive', 'src/jobs.js', ['_writeArchive']),   // through the store writer (lane bl-loop-b, B-0248 step 3: the archive — an act, the records released at its landing)
-  'jobs-notifs.write': row('write', 'job-notifications', 'src/jobs.js', ['_save', '_saveNotifs']),
+  'jobs-notifs.write': row('write', 'job-notifications', 'src/jobs.js', ['_save', '_notifsUrgent']),
   'jobs-spec.write': row('write', 'job-logs/<job>/<run>', 'src/jobs.js', ['_specStore']),   // 主开发 r9665 (B-574d unit 2, lane bl-jobs): a start's spec — ONE store a start (exclusive 0600 in its run folder made exactly 0700), on the answer lane
   'jobs-lock.write': row('write', 'jobs.lock', 'src/jobs.js', ['_takeLock']),   // 主开发 r9665 (B-574d unit 2, lane bl-jobs): the engine lock, handed at the boot (one bounded wait; past it the engine holds)
   'jobs-unread-note.write': row('write', 'jobs-unread-note', 'src/jobs.js', ['_logsNoteAtExit']),   // row B-1ec1 slice D (主开发 r15137, lane bl-jobs): the note that a records file could not be read, still owed at the hub's exit — one exclusive create, on the append lane

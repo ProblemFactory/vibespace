@@ -580,12 +580,32 @@ function readMembership(req, res, route, s, id) {
   p.then(() => route(req, res), () => route(req, res));
   return true;
 }
+const turnGroups = new WeakMap();   // whose signatures an entry asked for (claimOwedFirst asks them again behind its wait)
 function readTurnSigs(req, res, route, s, groups) {
+  turnGroups.set(req, groups);
   if (turnRead.has(req) || typeof tasks.readSignatures !== 'function') return false;
   const p = tasks.readSignatures(groups, { stale: s._sigStale || null });
   if (!p) return false;
   turnRead.add(req);
   p.then(() => route(req, res), () => route(req, res));
+  return true;
+}
+/** B-574d (主开发 r17823): THE LAST OF THE THREE, for the job notices that are owed a WAKE: their claim is on disk before the answer tells them (src/jobs.js claimOwed), waited for off the loop, a second at
+ *  most and only where one waits. Past it the prompt goes on: a kill between the answer and the landing can then wake the conversation for such a notice again, billed (docs/kb-api.md). The route is
+ *  entered again and composes everything in one turn of the loop: nothing it says is older than that. What the two reads above answered may be too old by then (a signature holds for some seconds): they are
+ *  asked again while the claims still stand, and that entry, told that they are answered, waits for nothing more */
+const OWED_CLAIM_MS = 1000;
+const owedClaimed = new WeakSet();
+function claimOwedFirst(req, res, route, s, id) {
+  if (owedClaimed.has(req)) return false;
+  let p = null; try { const jm = getJobs && getJobs(); p = jm && jm.ready && typeof jm.claimOwed === 'function' ? jm.claimOwed(jobsCaller(s, id).conversationId, TC.CLAIM_TAG, { timeoutMs: OWED_CLAIM_MS }) : null; } catch { p = null; }
+  if (!p) return false;
+  owedClaimed.add(req);
+  p.then(({ tell }) => {
+    const go = () => { memberRead.add(req); turnRead.add(req); tell(() => route(req, res)); };
+    const sigs = () => { if (!readTurnSigs(req, res, go, s, turnGroups.get(req) || [])) go(); };
+    if (!readMembership(req, res, sigs, s, id)) sigs();
+  });
   return true;
 }
 /** one group's signature for THIS turn → { sig, stale }. A stale one (its read missed the bound) is marked on the session
@@ -821,6 +841,7 @@ app.get('/api/agent/task-context', function taskContextRoute(req, res) {
     // injectContext toggle stays the finer-grained instrument.
     const injectGroups = ctxInjectionOn() ? groups.filter((g) => g.injectContext !== false) : []; // P6: per-group context toggle
     if (readTurnSigs(req, res, taskContextRoute, s, injectGroups)) return;   // lane task-group-fanout: the Context read, off the loop
+    if (!start && claimOwedFirst(req, res, taskContextRoute, s, id)) return;   // B-574d: the last wait: nothing is awaited between it and the answer
     // lane report-mark-on-ack: every mark this answer would move is STAGED and moves when the hook confirms it carried it
     const carry = openCarry(s, { owner: key, route: 'SessionStart', turn: 'session start', confirm: TC.confirmable(req), sent: TC.sentAt(req), store: carryOutstanding });
     // THE STORE HELD UNREAD (lane bl-windows): one line — the agent never runs as «in no group» in silence; FIRST, so every fit test
@@ -974,6 +995,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
     // lane task-group-fanout: the Context read FIRST (off the loop, bounded) — the route is entered again once it settled,
     // and nothing above this line consumed anything
     if (readTurnSigs(req, res, promptContextRoute, s, !waitingOnly && ctxInjectionOn() ? tasks.groupsForSession({ sessionKey: key, cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds }).filter((g) => g.injectContext !== false) : [])) return;
+    if (claimOwedFirst(req, res, promptContextRoute, s, id)) return;   // B-574d: the last wait: nothing is awaited between it and the answer
     // lane report-mark-on-ack: every mark this answer would move is STAGED (carry.stage) and moves when the caller confirms the
     // turn carried it (TC.CONFIRM_ROUTE) — a previous answer never confirmed is dropped here, said in the journal, and composed again
     const carry = openCarry(s, { owner: key, route: waitingOnly ? 'PeerTurn' : 'UserPromptSubmit', turn: turnIsUserInitiated(s) ? 'person' : 'machine', confirm: TC.confirmable(req), sent: TC.sentAt(req), store: carryOutstanding });

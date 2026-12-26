@@ -167,11 +167,13 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
     // (its own itemKey), filed ONCE A WAITING EPISODE: an item filed since the oldest waiting notice came — open, or set aside by
     // the person — is left as it is (never reopened under them); the words name no job (nothing of a job lives in the item for
     // a «Clear content…» to miss — the Background Work panel lists them); closed by the agent once nothing owed a wake is left
-    noticeWakeWaiting: function noticeWakeWaiting({ cid, since = 0 }) {
+    // `unsaved` (B-574d): the conversation runs, and the disk has refused for an hour what must stand on it before a post: the sentence a press gets then (src/stash-summary.js), as an item
+    // of its own, for the other one may stand open since the conversation was away, or was set aside then, and says something else. Both close together
+    noticeWakeWaiting: function noticeWakeWaiting({ cid, since = 0, unsaved = false }) {
       // B-6721 meets B-44f3 (the move onto c72bbedd2): For you HELD UNREAD — nothing is filed into a store that cannot be read; the
       // item is filed AT THE READ if the conversation still owes a wake then (the engine notes it said, so its close finds it)
-      if (userTodos.isHeldUnread?.()) { userTodos.whenRead(() => { const owes = (jm.wakeOwed(cid) || []).some((n) => n && n.held && n.held.kind !== 'rate-floor'); if (owes && noticeWakeWaiting({ cid, since })) jm.noteWakeSaid(cid); }, 'the «notices wait» item'); return null; }
-      const key = `jobs-wake-waiting:${cid}`;
+      if (userTodos.isHeldUnread?.()) { userTodos.whenRead(() => { const owes = (jm.wakeOwed(cid) || []).some((n) => n && n.held && (unsaved || n.held.kind !== 'rate-floor')); if (owes && noticeWakeWaiting({ cid, since, unsaved })) jm.noteWakeSaid(cid); }, 'the «notices wait» item'); return null; }
+      const key = `${unsaved ? 'jobs-wake-unsaved' : 'jobs-wake-waiting'}:${cid}`;
       const had = userTodos.idsWhere((i) => i.itemKey === key).map((id) => userTodos.get(id)).filter(Boolean);
       const same = had.find((i) => i.status === 'open' || Number(i.createdAt) >= Number(since));
       if (same) return same.id;
@@ -180,7 +182,7 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
       const it = userTodos.add(`claude:${cid}`, {
         origin: 'jobs', kind: 'notice', urgency: 'normal', by: 'agent', filerKey: forYouKey, itemKey: key,
         sessionName: sessName ? `${sessName} · Background Work` : 'Background Work',
-        i18n: {
+        i18n: unsaved ? { text: { key: 'Not handed over — VibeSpace could not save the hand-over to disk in time, so nothing was sent; the notices keep waiting' } } : {
           text: { key: 'Background Work notices are waiting — this conversation was not running when they came' },
           detail: [{ key: 'VibeSpace hands over what it has not sent yet as soon as the conversation runs again — or open the conversation and send anything: everything that waits rides your message. The Background Work panel lists them.' },
             { key: 'A notice that was sent once and got no answer is not sent again by itself: it goes with your next message.' }],   // true before and after the hand-over: the item stands while such a one waits (wakeSettled)
@@ -199,7 +201,7 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
     resolveWakeWaiting: function resolveWakeWaiting(cid, closed = null) {   // `closed`: what goes on once an item was closed (its notices moved: they wait on under another id)
       // B-44f3's law here too: For you held unread — the close runs AT THE READ, if nothing is owed a wake then
       if (userTodos.isHeldUnread?.()) { userTodos.whenRead(() => { if (!(jm.wakeOwed(cid) || []).length) resolveWakeWaiting(cid, closed); }, 'the «notices wait» item\'s close'); return 0; }
-      const ids = userTodos.idsWhere((i) => i.itemKey === `jobs-wake-waiting:${cid}` && i.status === 'open');
+      const ids = userTodos.idsWhere((i) => (i.itemKey === `jobs-wake-waiting:${cid}` || i.itemKey === `jobs-wake-unsaved:${cid}`) && i.status === 'open');
       for (const id of ids) { try { userTodos.setStatus(id, 'done', 'agent'); } catch (e) { log('[jobs] For-you resolve failed:', e.message); } }
       if (ids.length && closed) closed();
       return ids.length;

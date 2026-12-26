@@ -782,6 +782,8 @@ console.log('§5 job-notifications.json (src/jobs.js) — every job notice still
   const RELEASE = MJ.load('src/jobs.js', anchored(JSRC, LOADN, '    try { this.releasedAtBoot = []; this._notifsFrom(JSON.parse(read.text)); } catch { }   /* MUTANT: the release — any failure is an empty map */\n', 'srl-677a'), 'release-notifs');
   const body = JSON.stringify({ 'conv-old': [{ ts: 1, jobId: 'jb-0n000001', text: 'done exit=0 ok (1m)' }] });
   const onDisk = (F) => { try { return Object.keys(JSON.parse(fs.readFileSync(F, 'utf8'))).sort().join(); } catch (e) { return '(' + (e.code || 'unparsed') + ')'; } };
+  // B-574d: a save of the notices is handed to the store writer and not waited for on the loop — whatever it owes the file is on it (or refused) before the file is read here
+  const landed = async (F) => { const r = await require(path.join(ROOT, 'src/store-writer.js')).storeWriter().whenDurable([F], { timeoutMs: 20000 }); await new Promise((z) => setImmediate(z)); return r; };
   const scene = async (Mod, name) => {
     const d = path.join(D, name); fs.mkdirSync(d, { recursive: true });
     const F = path.join(d, 'job-notifications.json'); plant(F, body);
@@ -796,10 +798,12 @@ console.log('§5 job-notifications.json (src/jobs.js) — every job notice still
     J._saveNotifs(); J._save();   // a delivery's own write, and the store's
     // its read r2 (M2): a CLEARED job's removal waits while the file is held (its notices there are judged by its record at the read)
     const rmd = J.rm(J.jobs.get('jb-0n000001')), rmKept = J.jobs.has('jb-0n000001');
+    await landed(F);
     const kept = bodyOf(F) === (asRoot ? '(a folder)' : body);
     if (!asRoot) fs.chmodSync(F, 0o000);
     unplant(F, body);
     if (J._notifsRetry) await J._notifsRetry();
+    await landed(F);
     const old = (J.pendingNotifs.get('conv-old') || []).map((n) => `${n.jobId}:${n.text}`);
     let fileOld0 = null; try { fileOld0 = ((JSON.parse(fs.readFileSync(F, 'utf8')) || {})['conv-old'] || []).some((n) => n && n.jobId === 'jb-0n000001'); } catch { }
     const out = { rmCode: rmd && rmd.code, rmKept, stableWords: filed.filter((n) => n && n.fact === 'notifs-unread').every((n) => n.words && n.words.params && !('when' in n.words.params)), held, waitingAtBoot, kept, waiting: [...J.pendingNotifs.keys()].sort().join(), file: onDisk(F), fileOld0, stillHeld: !!J._notifsUnread, old, said: filed.filter((n) => n && n.fact === 'notifs-unread').length, resolved: resolved.slice() };
@@ -981,7 +985,7 @@ console.log('§5 job-notifications.json (src/jobs.js) — every job notice still
     ok(JSRC.split(GONE).length === 2, 'control setup: the view verdict\'s held answer is found once');
     const subScene = async (Mod, name) => {
       const x = await recHeld(Mod, name, { notices: { 'conv-s': [{ ts: 1, jobId: 'jb-0s000001', text: 'done exit=0 (1m)', sub: true }] } });
-      const held = !!x.J._unread.store; x.J.peekNotifs('conv-s'); x.J.drainNotifs('conv-s');
+      const held = !!x.J._unread.store; x.J.peekNotifs('conv-s'); x.J.drainNotifs('conv-s'); await landed(x.NF);
       const out = { held, waiting: (x.J.pendingNotifs.get('conv-s') || []).length, file: ((x.onDisk() || {})['conv-s'] || []).length };
       unplant(x.JF, x.jbody); x.J.shutdown(); return out;
     };
@@ -1007,11 +1011,11 @@ console.log('§5 job-notifications.json (src/jobs.js) — every job notice still
     ok(c2x.peekHeld.includes('secret words') || c2x.drained.includes('secret words'), 'CONTROL (no wait, in a copy): the cleared job\'s OLD words are delivered while its record is unread — RED', c2x);
     // (3) each held-save guard alone — the notices' own save, the store's save of the notices, the records' save — on the shutdown's
     //     save and a clear-all (both reach `_save`)
-    const G_NOTIFS = "    if (this._notifsUnread) { if (!this._notifsSaveSaid) {";
+    const G_NOTIFS = "    if (this._notifsUnread) { if (!this._notifsSaveSaid) {", G_HAND = "    if (this.readOnly || this._notifsUnread) return false;\n";   // (the notices' own save has two: its own, and its hand-off's)
     // lane lg-store-writes (the store writer under these guards since U4 met this tip): each guard wraps the writer's hand-off of its file
     const G_STORE_N = "      if (!this._notifsUnread) {   // the B-f276 remainder: a held notifications file is never written over";
     const G_RECORDS = "      if (!this._unread.store) {\n";
-    ok([G_NOTIFS, G_STORE_N, G_RECORDS].every((x) => JSRC.split(x).length === 2), 'control setup: the three held-save guards are found once each');
+    ok([G_NOTIFS, G_HAND, G_STORE_N, G_RECORDS].every((x) => JSRC.split(x).length === 2), 'control setup: the held-save guards are found once each');
     const nbody = JSON.stringify({ 'conv-g': [{ ts: 1, jobId: 'jb-0g000001', text: 'done exit=0 (1m)' }] });
     const guardScene = async (Mod, name, road) => {
       const d = path.join(D, name); fs.mkdirSync(d, { recursive: true });
@@ -1020,7 +1024,7 @@ console.log('§5 job-notifications.json (src/jobs.js) — every job notice still
       const J = new Mod.JobManager({ dataDir: d, broadcast() { }, notifyUser() { return { ok: true }; }, resolveNotice() { }, log: () => { }, logsSweep: { bootDelayMs: 3600e3 } });
       J.init();
       J.pendingNotifs.set('conv-new', [{ ts: 2, jobId: 'jb-0g000003', text: 'failed exit=3 (2m)' }]);
-      if (road === 'saveNotifs') J._saveNotifs();
+      if (road === 'saveNotifs') { J._saveNotifs(); await landed(NF); }
       else if (road === 'shutdown') { J._dirty = true; }
       else if (road === 'clearAll') { J.jobs.set('jb-0g000004', { id: 'jb-0g000004', kind: 'task', name: 'y', state: 'done', owner: {}, access: { view: 'session', control: 'session' }, runs: [] }); try { J.clearJobs([...J.jobs.keys()], { by: 'owner' }); } catch { } J._save(); }
       J.shutdown();
@@ -1032,7 +1036,7 @@ console.log('§5 job-notifications.json (src/jobs.js) — every job notice still
     ok(gN.notifsKept && gS.notifsKept && gS.recordsKept && gC.notifsKept && gC.recordsKept, 'the notices\' own save, the shutdown\'s save and a clear-all while BOTH files are held write over neither', { gN, gS, gC });
     if (asRoot) rootSkip('CONTROLS job-notifications.json / jobs.json: each held-save guard alone cut, its save writes over the held file');
     else {
-      const xN = await guardScene(MJ.load('src/jobs.js', anchored(anchored(JSRC, G_NOTIFS, '    if (false) { if (!this._notifsSaveSaid) {', 'srl-891a'), "  _notifsBytes() { if (this._notifsUnread) throw", "  _notifsBytes() { if (false) throw", 'srl-891b'), 'g-notifs-cut'), 'notifs-g-save-mut', 'saveNotifs');
+      const xN = await guardScene(MJ.load('src/jobs.js', anchored(anchored(anchored(JSRC, G_NOTIFS, '    if (false) { if (!this._notifsSaveSaid) {', 'srl-891a'), G_HAND, '    if (this.readOnly) return false;\n', 'srl-891c'), "  _notifsBytes() { if (this._notifsUnread) throw", "  _notifsBytes() { if (false) throw", 'srl-891b'), 'g-notifs-cut'), 'notifs-g-save-mut', 'saveNotifs');
       const xS = await guardScene(MJ.load('src/jobs.js', anchored(anchored(JSRC, G_STORE_N, "      if (true) {   // MUTANT: the guard cut", 'srl-892a'), "  _notifsBytes() { if (this._notifsUnread) throw", "  _notifsBytes() { if (false) throw", 'srl-892b'), 'g-store-notifs-cut'), 'notifs-g-shutdown-mut', 'shutdown');
       const xR = await guardScene(MJ.load('src/jobs.js', anchored(anchored(JSRC, G_RECORDS, "      if (true) {   // MUTANT: the guard cut\n", 'srl-893a'), "  _recordsBytes() { if (this._unread && this._unread.store) throw", "  _recordsBytes() { if (false) throw", 'srl-893b'), 'g-records-cut'), 'notifs-g-clear-mut', 'clearAll');
       ok(!xN.notifsKept && !xS.notifsKept && xS.recordsKept && !xR.recordsKept && xR.notifsKept, 'CONTROLS (each save guard cut ALONE — with its file\'s producer guard, the moved line\'s must 1 — in a copy): the notices\' own save writes over the held notices; the shutdown\'s save writes over them through the store\'s save; a clear-all writes over the held job records — each RED, the other file kept', { xN, xS, xR });
@@ -1163,19 +1167,21 @@ console.log('§5 job-notifications.json (src/jobs.js) — every job notice still
     ok(th.held && th.peek === 'c' && th.drained === 'c' && th.kept === 'ab' && !th.claimLeft, 'the records AND the Task Groups held at once: the peek is the intersection of the two holds (only the claimed line), the drain of the peeked set takes exactly it — the file\'s waiting line and the undecided subscriber\'s stay queued', th);
     ok(thR.peek === 'ac' && thV.peek === 'bc' && thC.peek === '' && thM.peek === 'bc', 'CONTROLS (each in a copy): the records filter cut — the file\'s line the held records cannot judge is peeked; the viewer\'s held branch cut — the undecided subscriber\'s line is peeked; the claim\'s pass cut — the claimed line waits with the undecided; the missing record\'s held view said «unknown» (the meeting with checkpoint 61 cut) — the undecided line is peeked — each RED', { thR, thV, thC, thM });
     ok(thR.drained === 'c' && thR.kept === 'ab', 'and the DRAIN keeps its own guard: a peek that offers the file\'s waiting line (the records filter cut) still drains only the claimed one — the waiting line stays', thR);
-    // 主开发 04:33Z (2c): the LADDER's retry judge over a subscriber's parked copy it cannot judge (the records held: «unknown») — the ladder
-    // drops its copy on this answer and writes its file at once: the stash is ON DISK at once too, never only in memory until a tick
+    // 主开发 04:33Z (2c): the LADDER's retry judge over a subscriber's parked copy it cannot judge (the records held: «unknown») — the stash
+    // it makes is its file's next write, never only in memory until a tick; the ladder's copy leaves at that landing (test-notify-retry, B-54b7)
     const SAVE_R = "      this._saveNotifs();\n    }\n    return false;\n";
-    ok(JSRC.split(SAVE_R).length === 2, 'control setup: the retry judge\'s save after its stash is found once');
+    const MARK_R = "    this._notifsUrgent();   // THE STASH MARKS ITS STORE URGENT";
+    ok(JSRC.split(SAVE_R).length === 2 && JSRC.split(MARK_R).length === 2, 'control setup: the retry judge\'s save after its stash is found once, and the stash\'s own');
     const retryScene = async (Mod, name) => {
       const x = await recHeld(Mod, name, { notices: {} });
       const owed = x.J.retryOwed('conv-r', { id: 'rt-0001', producer: 'jobs', firstAt: 1, meta: { subscriber: true, sub: true, jobId: 'jb-0r000001', jobName: 'nightly report', ev: { what: 'done exit=0 (1m)', at: 1 } } });
+      await landed(x.NF);
       const disk = x.onDisk(), out = { held: !!x.J._unread.store, owed, memory: (x.J.pendingNotifs.get('conv-r') || []).length, disk: ((disk && disk['conv-r']) || []).map((n) => n.jobId).join() };
       x.J._unreadStopped = true; x.J.shutdown(); unplant(x.JF, x.jbody); return out;
     };
-    const rt = await retryScene(J0, 'notifs-retry-save'), rtx = await retryScene(MJ.load('src/jobs.js', anchored(JSRC, SAVE_R, "    }\n    return false;\n", 'retry-stash-nosave'), 'retry-stash-nosave'), 'notifs-retry-save-mut');
-    ok(rt.held && rt.owed === false && rt.memory === 1 && rt.disk === 'jb-0r000001', 'the ladder\'s judge answers «not owed» for a copy the held records cannot judge — and the stash it makes instead is ON DISK at once (the ladder drops its own copy now)', rt);
-    ok(rtx.owed === false && rtx.memory === 1 && rtx.disk === '', 'CONTROL (the save cut, in a copy): the stash is only in memory while the ladder already dropped its copy — a crash loses the notice for good — RED', rtx);
+    const rt = await retryScene(J0, 'notifs-retry-save'), rtx = await retryScene(MJ.load('src/jobs.js', anchored(anchored(JSRC, SAVE_R, "    }\n    return false;\n", 'retry-stash-nosave'), MARK_R, '    // MUTANT: not handed   // THE STASH MARKS ITS STORE URGENT', 'retry-stash-nomark'), 'retry-stash-nosave'), 'notifs-retry-save-mut');
+    ok(rt.held && rt.owed === false && rt.memory === 1 && rt.disk === 'jb-0r000001', 'the ladder\'s judge answers «not owed» for a copy the held records cannot judge — and the stash it makes instead is on its way to the disk at once (the ladder\'s own copy leaves when it is there)', rt);
+    ok(rtx.owed === false && rtx.memory === 1 && rtx.disk === '', 'CONTROL (neither hand-off, in a copy): the stash is only in memory, nothing of it is on its way to the disk — RED', rtx);
   }
 }
 

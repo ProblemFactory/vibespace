@@ -138,7 +138,7 @@ const SKIP_LINE = "      const skip = !full && inSpell(f);\n";
 const IN_SPELL = "if (!s.landed || nowMs() - s.at < SPELL_FLOOR_MS) return true;";
 const LAST_WORD = "landingOwed = true; stashInFlight = !lastWriteError && !folderRefused(); return false; }";
 const SLOW_LEFT = 'return s && s.again ? ';
-const PARK_WAIT = "    if (await park) return null;\n";
+const PARK_WAIT = "    if (parked && (jobsOn.landed || !waking.length)) return null;\n";
 const PARK_SPELL = "    const skip = budgetMs > 0 && inSpell(retryFile);\n";
 const STAMPS_OPEN = ' || slowLeft(retryFile) > 0;';
 const WAKE_UNSAVED = '      if (unsaved) return unsaved;   // B-574d SET TWO, the same law';
@@ -147,7 +147,7 @@ const UNREAD_POSTS = 'release.onDisk = (o) => (landing ? landing(o) : Promise.re
 const ONE_ROOM = "      if (f !== stashFile) { room = Math.max(1, (r.budgetMs - r.ms) || 1);";
 const MEMO_SPELL = "if (!full && !r.deferred && ranOut((r.left || []).find((x) => x.file === f))) openSpell(f); }\n";
 const STOP_PARK = "writeRetryNow('msg-retry.json: the stop', { budgetMs: null })", START_LIST = "of an earlier hand-over', { full: true })";
-const ARMED_AGAIN = "    if (r && r.code === 'claim_not_saved') { armAgain(cid, why, r); return; }\n", CHAIN_AGAIN = " || r.code === 'claim_not_saved')) { next = [step + 1, null]; return; }";
+const ARMED_AGAIN = "    if (r && r.code === 'claim_not_saved') { armAgain(cid, why, r); return; }\n", CHAIN_AGAIN = "      if (r && r.code === 'claim_not_saved') { heldByDisk(cid);";
 const SIDE_ONCE = '    if (s && s.sideSaid) return true;', FAILED_NAME = "`could not be written (${h.failedAs || 'an error'})`";
 const COPIES = "    const copies = !touched.memory ? [] : [[getHandover, 'the memory of delivered hand-overs'], [getDeliver, 'the messages waiting for conversations']]";
 
@@ -535,7 +535,7 @@ legs.push(async function W13() {
     } finally { r.end(); }
   };
   const [w, x, c, d] = await Promise.all([armed(SH), armed(copyOf(SP, [[ARMED_AGAIN, `    ${MARK('W13a')};\n`]], 'the miss ends the arm')), chain(SH),
-    chain(copyOf(SP, [[CHAIN_AGAIN, ` || ${MARK('W13c')})) { next = [step + 1, null]; return; }`]], 'the miss ends the chain'), 'W13c')]);   // side by side: each waits for a claim's bound, none holds the loop
+    chain(copyOf(SP, [[CHAIN_AGAIN, `      if (r && r.code === 'claim_not_saved' && ${MARK('W13c')}) { heldByDisk(cid);`]], 'the miss ends the chain'), 'W13c')]);   // side by side: each waits for a claim's bound, none holds the loop
   console.log('W13 the automatic hand-overs try again by themselves after a claim not saved');
   ok(w.arm && w.first.posted === 0 && w.first.armed && w.first.at.join() === '30000' && w.second.posted === 0 && w.second.armed && w.second.at.join() === '60000' && w.said === 1 && w.posted === 1 && w.both && w.left === 0 && !w.armedAfter, `W13 THE ONE ARMED AT A TURN'S END: its claim not on disk — nothing posted, armed again with a look of its own in ${w.first.at.map((x) => x / 1000)} s, then ${w.second.at.map((x) => x / 1000)} s, said ${w.said} time; the disk answers — ONE post carries both, nothing left armed`, w);
   redIf('W13a', x.first.posted === 0 && !x.first.armed && x.first.at.length === 0 && x.posted === 0, 'W13 RED CONTROL (the miss ends the arm): no look is left — the notices wait for a prompt nobody types', x);
