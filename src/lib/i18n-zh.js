@@ -11997,6 +11997,7 @@ export default {
   "Noted — this message is off the list": "记下了 — 这条消息已移出列表",
   "Noted — the judge learns from it": "记下了 — 判官会从中学习",
   "Judge this account again": "重新判断这个账号",
+  "Its messages no longer go to the judging model, nor do those you marked ✓ / ✗ in it before. Your marks are kept: “Judge this account again” brings them back.": "它的消息不再发给判断模型，你以前在这里标过 ✓ / ✗ 的也不再发。标记会留着：选「重新判断这个账号」就恢复。",
   "Never judge this account": "从不判断这个账号",
   "Learn from what I do": "从我的行为学习",
   "Besides your ✓ / ✗, it learns from what you do. Example: you reply in a conversation it did not pick out, so similar ones are picked out next time; one it picked out that you leave unopened for a day counts as a “no”. You see it in what Channels home lists. Your own ✓ / ✗ always come first.": "除了你点的 ✓ / ✗，它也从你的行为里学。例：它没挑出的对话你回复了，下次类似的就会被挑出；它挑出的对话你一天都没打开，就算作“不需要”。效果体现在频道首页列出哪些对话。你自己点的 ✓ / ✗ 永远优先。",
@@ -12237,7 +12238,7 @@ export default {
   "The model “Draft from my verdicts” asks to rewrite your block from your ✓ / ✗ answers. Example: Sonnet 5.5 words the lines better for about $0.02 a draft. It is sent only the short digests the judging model already saw and your block, through OpenRouter's zero-data-retention endpoints; the draft card names the model. At most $0.10 a day, inside the daily limit.": "“从我的判定起草”用来根据你的 ✓ / ✗ 改写你那段话的模型。例如 Sonnet 5.5 写得更好，每次约 $0.02。只发送判断模型已经看过的简短摘要和你那段话，经由 OpenRouter 的零数据保留端点；草稿卡片上会写出模型名。每天最多 $0.10，算在每日上限之内。",
   "Uses a language model through your OpenAI or OpenRouter key for the features you turn on in its settings: picking out the messages that need you, notification rules written as a sentence, handing messages out by what they say, the For-you order, and drafting “What matters to me”. It never spends more per day than the limit you set.": "通过你的 OpenAI 或 OpenRouter 钥匙使用语言模型，只做你在它的设置里打开的功能：挑出需要你的消息、用一句话写的通知规则、按内容分派消息、For-you 托盘的排序、起草「我在乎什么」。每天花费不会超过你设的上限。",
   "What matters to me": "我在乎什么",
-  "With an OpenRouter key, the “What matters to me” box gets “Draft from my verdicts”: a model reads the short digests of the messages you marked ✓ / ✗ and proposes lines for you to tick. Example: you marked three invoice reminders ✓ — it proposes “Invoices due this week matter”. Nothing is sent until you press the button, nothing is saved until you save.": "有 OpenRouter key 时，「我在乎什么」框下会出现“从我的判定起草”：一个模型读取你标了 ✓ / ✗ 的消息的简短摘要，提议几行让你勾选。例如你给三条发票提醒打了 ✓——它会提议“本周到期的发票重要”。不按按钮什么都不发送，不保存什么都不保存。",
+  "With an OpenRouter key, the “What matters to me” box gets “Draft from my verdicts”: a model reads the short digests of the messages you marked ✓ / ✗ and proposes lines for you to tick (those of an account set never to be judged are left out). Example: you marked three invoice reminders ✓ — it proposes “Invoices due this week matter”. Nothing is sent until you press the button, nothing is saved until you save.": "有 OpenRouter key 时，「我在乎什么」框下会出现“从我的判定起草”：一个模型读取你标了 ✓ / ✗ 的消息的简短摘要（设为「从不判断这个账号」的账号除外），提议几行让你勾选。例如你给三条发票提醒打了 ✓——它会提议“本周到期的发票重要”。不按按钮什么都不发送，不保存什么都不保存。",
   "Block drafts": "起草判据",
   "This week: {n} decisions ({own} yours, {inferred} inferred)": "本周 {n} 个判定（你标的 {own} 个，推断 {inferred} 个）",
   // lane rule-learning-fix: the card counts what Save writes, the empty / over notices, the door refusal, busy / redirect / server error

@@ -243,7 +243,7 @@ ok(dr2.ok && dr2.calls === 0 && got.length === n && dr2.text === dr.text, 'press
 const Cdir = path.join(ROOT, 'onelabel');
 fs.mkdirSync(Cdir, { recursive: true });
 fs.writeFileSync(path.join(Cdir, 'decision-examples.json'), JSON.stringify({ v: 1, examples: [M.exampleOf({ key: 'im/x', lastAt: 1, title: 'x' }, 'needs')] }));
-const lone = require(path.join(REPO, 'src/server/channels-attention.js')).create({ dataDir: Cdir, decision: decisionEngine(Cdir), now, log: quiet });
+const lone = require(path.join(REPO, 'src/server/channels-attention.js')).create({ dataDir: Cdir, decision: decisionEngine(Cdir), now, log: quiet, accountsSaid: () => new Map([['im', 0]]) });   // (its one account may be judged)
 const dr3 = await lone.draft();
 ok(!dr3.ok && dr3.why === 'need-both-labels' && dr3.read === 1, 'one kind of label only ⇒ nothing proposed, the reason named (and no call)');
 

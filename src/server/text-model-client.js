@@ -78,8 +78,8 @@ function create({ integrations = null, ledger = null, fetchImpl = (...a) => glob
     return { exists: a.exists, why: a.why, tier: tier.key, model: tier.id, label: tier.label, estUsd: RL.learnCost(tier.key, RL.LEARN.inputMax, 1000) };
   }
 
-  /** ONE completion. → {ok: true, answer, usage, usd, model, label} | {ok: false, why, status?}. */
-  async function complete({ use = 'learn', messages = [], schema = null, est = 0, outMax = RL.LEARN.outputMax, name = 'proposal' } = {}) {
+  /** ONE completion. `stands` (a question): may what is sent still be sent? Asked with the owner's gates once the reservation is on disk; no: `record-gone`, nothing sent. → {ok: true, answer, usage, usd, model, label} | {ok: false, why, status?}. */
+  async function complete({ use = 'learn', messages = [], schema = null, est = 0, outMax = RL.LEARN.outputMax, name = 'proposal', stands = null } = {}) {
     if (!ledger) return { ok: false, why: 'plugin-off' };
     if (typeof ledger.settingsUnread === 'function' && ledger.settingsUnread()) { ledger.journal({ use, model: null, outcome: 'refused', why: 'settings-unread', zdr: true }); return { ok: false, why: 'settings-unread' }; }   // B-225b: NOT NOW — the daily cap is not known
     { const sh = typeof ledger.storesUnread === 'function' ? ledger.storesUnread() : null; if (sh) { ledger.journal({ use, model: null, outcome: 'refused', why: sh, zdr: true }); return { ok: false, why: sh }; } }   // B-f276 family: the day's spend unknown — never spent on a counter that was not read
@@ -101,6 +101,7 @@ function create({ integrations = null, ledger = null, fetchImpl = (...a) => glob
     { const landed = typeof ledger.landed === 'function' ? await ledger.landed(hold, use) : { ok: false, why: 'reservation-unwritten' };
       if (!landed.ok) return { ok: false, why: landed.why };
       const s2 = settings(), a2 = RL.availability({ integrationRow: credential(), pluginOn: s2.pluginOn, learnOn: s2.learnOn !== false }), v2 = a2.exists ? decide(s2, true) : { ok: false, why: a2.why };
+      if (v2.ok && typeof stands === 'function') { let so = false; try { so = !!stands(); } catch { so = false; } if (!so) { v2.ok = false; v2.why = M.RECORD_GONE; } }   // what a person said meanwhile (row B-6a35): a question without an answer is no yes
       if (!v2.ok) { await ledger.settle(hold, use, { inputTokens: 0, outputTokens: 0 }, 0, 0); ledger.journal({ use, hold, model: tier.id, outcome: 'released', why: v2.why, zdr: true }); return { ok: false, why: v2.why }; } }
     const body = Object.freeze({
       model: tier.id, messages, temperature: 0, max_tokens: outMax,

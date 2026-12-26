@@ -713,13 +713,16 @@ function create(deps = {}) {
   /** the account's «never judge», as it stands when it is asked (each judged road hands the judge this QUESTION, never its answer: r17896);
    *  an account no longer here is not judged either */
   function neverJudged(id) { const r = adapterRecords().adapters.find((x) => x.id === id); return !r || r.judge === 'never'; }
+  /** the same word of every account at once, for the labels a person gave (row B-6a35, 主开发 r17907): an account's id → since when it
+   *  is here, null for never. While the accounts' list is not read it is empty here, and no label leaves: it cannot be told */
+  const accountsSaid = () => new Map(adapterRecords().adapters.map((r) => [r.id, r.judge === 'never' ? null : Number(r.linkedAt) || 0]));
   // lane decision-attention (D2): the first screen's JUDGED rows — the scan, the examples, the draft; a verdict is patched
   // in by one partial broadcast of its row. The body it reads = the conversation's newest records (the store's tail).
   const attention = require('./channels-attention.js').create({ dataDir, decision: decisionEngine, serverSetting, now, log, notify: (keys) => notify(keys),
     policy: () => FO.attentionPolicy((k) => serverSetting(k)),   // lane attention-policy: the owner's switches (the judge sees what they let go)
     viewNow: (key) => { const en = indexReading() ? null : store.index.live()[key];   // r12339: no row while the index reads (its attention waits for the landing)
       const rec = en && !en.unlistedAt && adapterRecords().adapters.find((r) => r.id === en.adapterId); return rec ? rowView(rec, en) : null; },
-    accountNever: neverJudged,
+    accountNever: neverJudged, accountsSaid,
     tailOf: (v, o) => attentionTail(v, o),
     // lane decision-attention-facts: the facts of ONE scan (built once per drain) + the row's read line / own newest message
     facts: () => attentionScanFacts(),

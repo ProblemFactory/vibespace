@@ -260,7 +260,7 @@ const inputCensus = (rlText, attText) => {
   for (const k of read) if (!ALLOWED.includes(k)) problems.push(`buildLearnInput reads an example's .${k}`);
   if (/\b(body|tail|lastText|title|text)\b\s*[:(]/.test(src.replace(/content: user|role: 'user'/g, ''))) problems.push('buildLearnInput names a record field (body / tail / title / text)');
   const ld = fnSource(attText, 'learnDraft');
-  if (!ld.includes('M.examplesForInput(examples') || !ld.includes('userBlock()')) problems.push('learnDraft does not build from examplesForInput + the block');
+  if (!ld.includes('given = givenNow(), sent = M.examplesForInput(given') || !ld.includes('userBlock()')) problems.push('learnDraft does not build from examplesForInput + the block');
   for (const w of ['tailOf', 'attentionRecord', 'viewNow', '.body', 'rowFacts', 'factsFor']) if (ld.includes(w)) problems.push(`learnDraft reads ${w}`);
   return problems;
 };
@@ -599,8 +599,8 @@ console.log('⑪c THE STORED BLOCK THROUGH learnDraft (lane rule-learning-fix-r2
   const CA = require(path.join(repo, 'src/server/channels-attention.js'));
   const e = mkEng();
   const dataDir = path.join(WIRE_ROOT, 'stored'); fs.mkdirSync(dataDir, { recursive: true });
-  fs.writeFileSync(path.join(dataDir, 'decision-examples.json'), JSON.stringify({ v: 1, examples: [{ key: 'k1', lastAt: 1, snippet: 'Invoice 7 — approve today?', verdict: 'needs', at: 1 }, { key: 'k2', lastAt: 2, snippet: 'Forum digest', verdict: 'not', at: 2 }] }));
-  const att = CA.create({ dataDir, decision: e, serverSetting: (k) => (k === 'decision.attentionBlock' ? STORED : undefined), log: quiet });
+  fs.writeFileSync(path.join(dataDir, 'decision-examples.json'), JSON.stringify({ v: 1, examples: [{ key: 'im/k1', lastAt: 1, snippet: 'Invoice 7 — approve today?', verdict: 'needs', at: 1 }, { key: 'im/k2', lastAt: 2, snippet: 'Forum digest', verdict: 'not', at: 2 }] }));
+  const att = CA.create({ dataDir, decision: e, serverSetting: (k) => (k === 'decision.attentionBlock' ? STORED : undefined), accountsSaid: () => new Map([['im', 0]]), log: quiet });
   plan = ['ok']; const k = wire.length;
   const r = await att.learnDraft();
   plan = [];
@@ -637,8 +637,9 @@ console.log('⑬ ONE DRAFT AT A TIME (lane rule-learning-fix L4) — the REAL ch
   const ENG = require(path.join(repo, 'src/server/channels-engine.js'));
   const CH = require(path.join(repo, 'src/channels/index.js'));
   const e = mkEng();
-  const dataDir = path.join(WIRE_ROOT, 'route'); fs.mkdirSync(dataDir, { recursive: true });
-  fs.writeFileSync(path.join(dataDir, 'decision-examples.json'), JSON.stringify({ v: 1, examples: [{ key: 'k1', lastAt: 1, snippet: 'Invoice 7 — approve today?', verdict: 'needs', at: 1 }, { key: 'k2', lastAt: 2, snippet: 'Forum digest', verdict: 'not', at: 2 }] }));
+  const dataDir = path.join(WIRE_ROOT, 'route'); fs.mkdirSync(path.join(dataDir, 'channels'), { recursive: true });
+  fs.writeFileSync(path.join(dataDir, 'channels', 'adapters.json'), JSON.stringify({ v: 1, adapters: [{ id: 'im', kind: 'im', label: 'Made up', enabled: true, auth: { tokenEnc: null, expiresAt: null, scopes: [] } }] }));   // the labels' account is here: only then do they leave (row B-6a35)
+  fs.writeFileSync(path.join(dataDir, 'decision-examples.json'), JSON.stringify({ v: 1, examples: [{ key: 'im/k1', lastAt: 1, snippet: 'Invoice 7 — approve today?', verdict: 'needs', at: 1 }, { key: 'im/k2', lastAt: 2, snippet: 'Forum digest', verdict: 'not', at: 2 }] }));
   const eng = ENG.create({ dataDir, registry: CH.createChannelRegistry(), env: {}, broadcast: () => { }, serverSetting: (k) => (k === 'decision.attentionBlock' ? 'Invoices matter to me.' : undefined), liveSessions: () => [], deliver: null, log: quiet, decisionEngine: e });
   const serve = async (routesMod) => {
     routesMod.setup({ getEngine: () => eng });

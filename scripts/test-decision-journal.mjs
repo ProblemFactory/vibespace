@@ -205,7 +205,7 @@ const WRITTEN_BEFORE = [["    const { v, id, estUsd } = reserve(use, { s, cred, 
 const attentionCopy = (a, b, tag) => MUT.load('src/server/channels-attention.js', anchored(ASRC, a, b, tag), tag);
 { const before = engineCopy(WRITTEN_BEFORE, 'said-before-the-write');
   const valued = attentionCopy("accountNever: () => accountNever(v.adapterId), stands", "accountNever: accountNever(v.adapterId), stands", 'attention-never-value');
-  const blind = attentionCopy(" stands: () => judged(typeof viewNow === 'function' ? viewNow(v.key) : v),", "", 'attention-no-stands');
+  const blind = attentionCopy(" stands: () => judged(typeof viewNow === 'function' ? viewNow(v.key) : v) && given.every(mayLeave()),", "", 'attention-no-stands');
   // nine worlds of their own, side by side: each waits only for the pass's own 200 ms before its first call
   const [none, never, handed, labeled, broken, redNever, redHanded, redValued, redBlind] = await Promise.all([inTheGap(() => { }), inTheGap(NEVER), inTheGap(HANDED),
     inTheGap((P, a, view) => { a.label('im/c1', T0 - 60e3, 'not', view()); }), inTheGap((P) => { P.broken = true; }),
@@ -305,13 +305,13 @@ const firstLine = async (Mod) => {
   ok(r.reads >= 1, 'CONTROL (a copy that counts the file again): a whole read on the loop at the first line — red', r); }
 
 console.log('⑧ law 1 on the text-model client\'s road');
-const textRoad = async (TMmod, { fail }) => {
+const textRoad = async (TMmod, { fail, stands = null }) => {
   const dir = fresh('text'), W = standIn(), asks = []; W.st.fail = fail;
   const fetchImpl = async (url) => { asks.push(url); return { status: 200, ok: true, headers: { get: () => null }, json: async () => ({ choices: [{ message: { content: '{"ok":true}' } }], usage: { prompt_tokens: 40, completion_tokens: 5, cost: 0.002 } }) }; };
   const e = DE.create({ dataDir: dir, writer: W, fetchImpl, now: () => T0, tzOffset: () => 0, log: quiet, integrations: integOR, reserveLandMs: 400 });
   e.attachPlugin({ peek: () => ({ enabled: true }), settings: () => ({ rules: true, dailyBudgetCents: 100, learnModel: 'flash' }) });
   const tm = TMmod.create({ integrations: integOR, ledger: e.ledger, fetchImpl, now: () => T0, log: quiet });
-  const r = await tm.complete({ use: 'learn', messages: [{ role: 'user', content: 'x' }], schema: {}, est: 500 });
+  const r = await tm.complete({ use: 'learn', messages: [{ role: 'user', content: 'x' }], schema: {}, est: 500, ...(stands ? { stands } : {}) });
   W.st.fail = false; W.land(); await tick(); W.land();
   const j = rows(dir);
   return { ok: r.ok, why: r.why, asks: asks.length, inFlight: e.status().today.inFlight, released: j.filter((x) => x.outcome === 'released').length, paired: j.filter((x) => x.outcome === 'reserved').length === 1 && new Set(j.filter((x) => x.call).map((x) => x.call)).size === 1, calls: (spend(dir).learn || {}).calls || 0 };
@@ -323,6 +323,12 @@ const textRoad = async (TMmod, { fail }) => {
 { const NOWAIT = "      if (!landed.ok) return { ok: false, why: landed.why };\n";
   const r = await textRoad(MUT.load('src/server/text-model-client.js', anchored(TSRC, NOWAIT, '', 'text-ask-first'), 'text-ask-first'), { fail: true });
   ok(r.asks === 1, 'CONTROL (a copy of the client that asks whatever its reservation answered): the vendor is asked with nothing on disk — red', r); }
+// row B-6a35 (主开发 r17907): what a person said while the reservation was written is asked here too, by its caller's question
+{ const no = await textRoad(TM, { fail: false, stands: () => false }), broken = await textRoad(TM, { fail: false, stands: () => { throw new Error('a planted read that fails'); } }), yes = await textRoad(TM, { fail: false, stands: () => true });
+  const back = (r) => !r.ok && r.why === DM.RECORD_GONE && r.asks === 0 && r.inFlight === 0 && r.released === 1 && r.calls === 0;
+  ok(back(no) && back(broken) && yes.ok === true && yes.asks === 1, 'a completion whose caller says «no longer», or cannot say, once its reservation is on disk: nothing asked, the hold given back, nothing counted; «still so» is asked once', { no, broken, yes });
+  const deaf = await textRoad(MUT.load('src/server/text-model-client.js', anchored(TSRC, "if (v2.ok && typeof stands === 'function') {", 'if (false) {', 'text-no-stands'), 'text-no-stands'), { fail: false, stands: () => false });
+  ok(deaf.asks === 1, 'CONTROL (a copy of the client that does not ask it): the text leaves — red', deaf); }
 
 console.log('⑨ r2581 (2): a trim that keeps failing never locks the journal; a failed trim leaves the file whole');
 const failingTrim = async (Mod) => {

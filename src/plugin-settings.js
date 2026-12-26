@@ -65,7 +65,7 @@ const PLUGIN_SETTINGS = {
       // named refusal of the learn route `learn-off`
       { key: 'learn', type: 'boolean', default: true, apply: 'server',
         label: t('Draft “What matters to me” from my ✓ / ✗'),
-        description: t('With an OpenRouter key, the “What matters to me” box gets “Draft from my verdicts”: a model reads the short digests of the messages you marked ✓ / ✗ and proposes lines for you to tick. Example: you marked three invoice reminders ✓ — it proposes “Invoices due this week matter”. Nothing is sent until you press the button, nothing is saved until you save.') },
+        description: t('With an OpenRouter key, the “What matters to me” box gets “Draft from my verdicts”: a model reads the short digests of the messages you marked ✓ / ✗ and proposes lines for you to tick (those of an account set never to be judged are left out). Example: you marked three invoice reminders ✓ — it proposes “Invoices due this week matter”. Nothing is sent until you press the button, nothing is saved until you save.') },
       // lane rule-learning (design q-037 P0): the text model that DRAFTS the block above (「从我的判定起草」 — only with an
       // OpenRouter key on the Language model card); both tiers ride the zero-data-retention routing of OpenRouter, never an Anthropic endpoint
       { key: 'learnModel', type: 'enum', default: 'flash', apply: 'server',

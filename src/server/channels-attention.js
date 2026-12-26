@@ -20,7 +20,8 @@
  *  · THE EXAMPLES: data/decision-examples.json (0600, tmp + rename; THIS module is its ONE writer) — a "needs" / "not"
  *    on a judged row is a labeled example (`M.exampleOf`: the record's digest ≤ 200 characters, the label, the clauses,
  *    when), the newest 200 kept, the newest 12 in every input; a "not" drops the tag at once (the label wins), and the
- *    examples hash in the memo material means the next scan judges again with it;
+ *    examples hash in the memo material means the next scan judges again with it. A label leaves this hub only while its
+ *    ACCOUNT may be judged (`givenNow`: the judgments', both drafts' and the memo key's one door — row B-6a35, 主开发 r17907);
  *  · THE DRAFT ("Draft from my recent decisions"): D1's catalogue asked of the newest labeled examples (one call each,
  *    memoised), `M.criteriaProposal` PROPOSES lines for the person's own block — never applied by itself;
  *  · THE TEXT-MODEL DRAFT (lane rule-learning, design q-037 P0 — 「从我的判定起草」, only on an OpenRouter row with a key):
@@ -46,6 +47,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const M = require('../decision-model.js');
+const { accountOfKey } = require('../channel-record.js');   // a key's account by its whole id, split in one place
 const SR = require('../store-read.js');
 const HOLD = require('../store-read-hold.js');   // 主开发 r3005 (the content stores): decision-examples.json under the store-read law
 const EX_SHAPE = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && (v.examples === undefined || Array.isArray(v.examples));
@@ -65,7 +67,7 @@ const STOP = Object.freeze(['plugin-off', 'feature-off', 'no-key', 'daily-budget
 const hash16 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex').slice(0, 16);
 
 function create({ dataDir, decision = null, serverSetting = () => undefined, now = () => Date.now(), tailOf = () => [], notify = () => { },
-  accountNever = () => false, viewNow = null, log = console, policy = () => null, facts = () => () => ({}), factsOff = () => { }, rowState = () => null, writer = null } = {}) {
+  accountNever = () => false, accountsSaid = () => null, viewNow = null, log = console, policy = () => null, facts = () => () => ({}), factsOff = () => { }, rowState = () => null, writer = null } = {}) {
   const FILE = path.join(dataDir, 'decision-examples.json');
   // THE STORE-READ LAW (主开发 r3005, the content stores; src/store-read-hold.js). The release read ANY failure as «no label» and the
   // person's next Needs / Not wrote over the file: every label taught to the attention judge gone. HELD: a label is refused by name
@@ -157,7 +159,18 @@ function create({ dataDir, decision = null, serverSetting = () => undefined, now
     try { const s = decision && typeof decision.settings === 'function' ? decision.settings() : null; return !!(s && s.pluginOn && s.features && s.features.attention); } catch { return false; }
   }
   function on() { return walkRead().on; }
-  const memoParts = (key, lastAt) => ({ id: key, lastAt, userBlock: hash16(userBlock()), examples: hash16(JSON.stringify(M.examplesForInput(examples))) });
+  /** WHICH LABELS MAY LEAVE (row B-6a35, 主开发 r17907): a label holds its row's title and the first line of its message, so «never judge
+   *  this account» is asked of it too, by every road it leaves by: a judgment's examples, both drafts, and the memo's key. A label stays on
+   *  the disk and goes nowhere while its account says never, is no longer here (or another came under its id since: the label is older than
+   *  its link), or cannot be told. `accountsSaid` → each account's whole id → since when it is here, or null for never. As it
+   *  stands when asked: one look at the accounts for a whole list */
+  function mayLeave() {
+    let said = null;
+    try { said = accountsSaid(); } catch { said = null; }
+    return (x) => { const id = said && x ? accountOfKey(x.key, said) : null, since = id === null ? null : said.get(id); return Number.isFinite(since) && (Number(x.at) || 0) >= since; };
+  }
+  const givenNow = () => examples.filter(mayLeave());
+  const memoParts = (key, lastAt, given) => ({ id: key, lastAt, userBlock: hash16(userBlock()), examples: hash16(JSON.stringify(M.examplesForInput(given))) });
   const labelOf = (key, lastAt) => { const x = examples.find((e) => e.key === key); return x && x.lastAt === lastAt ? x.verdict : null; };
 
   /** The row's `judged` view (null: nothing to say) — the verdict on THIS message, the current threshold, the label. */
@@ -186,14 +199,14 @@ function create({ dataDir, decision = null, serverSetting = () => undefined, now
     if (!decision || !on()) { try { factsOff(); } catch { } return 0; }   // B-0f37 follow (r5106 (1)): the judge off keeps no facts map
     const t = now();
     learn(t);
-    let n = 0;
+    let n = 0, given = null;   // the labels that may leave: one look a walk
     for (const v of Array.isArray(views) ? views : []) {
       if (!v || !v.key || queue.has(v.key) || flying.has(v.key) || queue.size >= QUEUE_MAX) continue;
       if (accountNever(v.adapterId) || !FO.judgeCandidate(v, t, pol())) continue;
       const lastAt = Number(v.lastAt) || 0;
       if (labelOf(v.key, lastAt)) continue;
       const have = verdicts.get(v.key);
-      if (have && have.lastAt === lastAt && have.mk === M.memoMaterial('attention', memoParts(v.key, lastAt))) continue;
+      if (have && have.lastAt === lastAt && have.mk === M.memoMaterial('attention', memoParts(v.key, lastAt, given || (given = givenNow())))) continue;
       queue.set(v.key, v); n++;
     }
     if (queue.size && !timer) { timer = setTimeout(() => { timer = null; drain(); }, KICK_MS); if (timer.unref) timer.unref(); }
@@ -245,15 +258,15 @@ function create({ dataDir, decision = null, serverSetting = () => undefined, now
     const lastAt = Number(v && v.lastAt) || 0;
     const judged = (x) => !!x && FO.judgeCandidate(x, now(), pol()) && !labelOf(x.key, lastAt);
     if (!judged(v) || accountNever(v.adapterId)) return;
-    const mp = memoParts(v.key, lastAt);
+    const given = givenNow(), mp = memoParts(v.key, lastAt, given);
     const block = hasBlock();
     const c = rowFacts(v), since = Number(c.readAt) || 0;
     let tail = [];
     try { tail = tailOf(v, { since, limit: since > 0 ? M.UNREAD_SENT : M.TAIL_SENT }) || []; } catch { tail = []; }
     const f = factsFor(v, tail, c);
-    const parts = { rubric: M.rubricText({ hasBlock: block }), userBlock: userBlock(), examples: M.examplesForInput(examples), ...M.attentionRecord(v, tail, f.line, { since: f.ctx.readAt, unread: f.ctx.unread, mail: !!f.ctx.mail }) };
-    const r = await decision.judge('attention', parts, { questions: M.rubricQuestions({ hasBlock: block }), memo: mp, accountNever: () => accountNever(v.adapterId), stands: () => judged(typeof viewNow === 'function' ? viewNow(v.key) : v), perHour: PER_HOUR });
-    if (r && r.why === M.RECORD_GONE) return;   // handed over, answered or labeled while the call was being reserved: as if it had been so before
+    const parts = { rubric: M.rubricText({ hasBlock: block }), userBlock: userBlock(), examples: M.examplesForInput(given), ...M.attentionRecord(v, tail, f.line, { since: f.ctx.readAt, unread: f.ctx.unread, mail: !!f.ctx.mail }) };
+    const r = await decision.judge('attention', parts, { questions: M.rubricQuestions({ hasBlock: block }), memo: mp, accountNever: () => accountNever(v.adapterId), stands: () => judged(typeof viewNow === 'function' ? viewNow(v.key) : v) && given.every(mayLeave()), perHour: PER_HOUR });
+    if (r && r.why === M.RECORD_GONE) { if (!given.every(mayLeave())) queue.set(v.key, v); return; }   // handed over, answered or labeled while the call was being reserved: as if it had been so before; a label's account set to never in it: asked again without that label
     if (!r || !r.ok) { lastWhy = r ? r.why : 'no-answer'; stats.refused++; if (STOP.includes(lastWhy)) queue.clear(); return; }
     lastWhy = null;
     if (r.memo) stats.memo++; else stats.calls++;
@@ -330,7 +343,7 @@ function create({ dataDir, decision = null, serverSetting = () => undefined, now
   /** "Draft from my recent decisions": the catalogue over the newest labeled examples → PROPOSED lines (never applied). */
   async function draft() {
     if (hold.held()) return { ok: false, code: 'labels_unread', why: 'labels-unread', error: hold.words(), read: 0 };   // r3193 MUST (4): never «label a few rows first» from a held list
-    const list = examples.slice(0, DRAFT_EXAMPLES);
+    const list = givenNow().slice(0, DRAFT_EXAMPLES);
     if (!list.some((x) => x.verdict === 'needs') || !list.some((x) => x.verdict === 'not')) return { ok: false, why: 'need-both-labels', read: list.length };
     if (!decision) return { ok: false, why: 'plugin-off', read: 0 };
     const answers = new Array(list.length).fill(null);
@@ -338,7 +351,8 @@ function create({ dataDir, decision = null, serverSetting = () => undefined, now
     const one = async () => {
       while (next < list.length && !stopped) {
         const i = next++, ex = list[i];
-        const r = await decision.judge('attention', { body: ex.snippet }, { questions: M.criteriaQuestions(), memo: { id: `criteria:${ex.key}`, lastAt: ex.lastAt, userBlock: 'catalogue', examples: hash16(ex.snippet) }, perHour: PER_HOUR });
+        const r = await decision.judge('attention', { body: ex.snippet }, { questions: M.criteriaQuestions(), memo: { id: `criteria:${ex.key}`, lastAt: ex.lastAt, userBlock: 'catalogue', examples: hash16(ex.snippet) }, stands: () => mayLeave()(ex), perHour: PER_HOUR });
+        if (r && r.why === M.RECORD_GONE) continue;   // its account set to never since the press: left out from there on
         if (!r || !r.ok) { stopped = r ? r.why : 'no-answer'; return; }
         if (!r.memo) calls++;
         answers[i] = r.answers;
@@ -346,7 +360,7 @@ function create({ dataDir, decision = null, serverSetting = () => undefined, now
     };
     await Promise.all(Array.from({ length: CONCURRENCY }, one));
     const used = list.filter((_, i) => answers[i]), got = answers.filter(Boolean);
-    if (!got.length) return { ok: false, why: stopped || 'no-answer', read: 0 };
+    if (!got.length) return { ok: false, why: stopped || 'need-both-labels', read: 0 };
     const p = M.criteriaProposal(used, got);
     return { ok: true, read: used.length, calls, lines: p.lines, text: p.text, applied: false, ...(p.why ? { why: p.why } : {}), ...(stopped ? { stopped } : {}) };
   }
@@ -362,11 +376,12 @@ function create({ dataDir, decision = null, serverSetting = () => undefined, now
     if (hold.held()) return { ok: false, code: 'labels_unread', why: 'labels-unread', error: hold.words() };   // r3005: the examples are unread
     const av = learnAvailable();
     if (!av.exists) return { ok: false, code: 'not-found', why: av.why };
-    const sent = M.examplesForInput(examples, RL.LEARN.examplesMax, { clauses: true });
+    const given = givenNow(), sent = M.examplesForInput(given, RL.LEARN.examplesMax, { clauses: true });
     if (!sent.length) return { ok: false, why: 'no-examples', read: 0 };
     const block = userBlock();
     const input = RL.buildLearnInput({ block, examples: sent, rubricHits: sent.map((x) => x.clauses) });
-    const r = await decision.textModel.complete({ use: 'learn', messages: input.messages, schema: RL.LEARN_SCHEMA, est: input.est });
+    const r = await decision.textModel.complete({ use: 'learn', messages: input.messages, schema: RL.LEARN_SCHEMA, est: input.est, stands: () => given.every(mayLeave()) });
+    if (r && r.why === M.RECORD_GONE) return learnDraft();   // a label's account set to never while the draft was being booked: drafted without it
     if (!r || !r.ok) return { ok: false, why: r ? r.why : 'no-answer', read: input.examples.length, ...(r && r.status ? { status: r.status } : {}) };
     // the card's table is built on the STORED block, whole — a block already over 1 500 keeps its tail and is said (lane
     // rule-learning-fix-r2 F6); the model saw only the judge's read of it (`shown` = those lines)
