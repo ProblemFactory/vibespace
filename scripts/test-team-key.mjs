@@ -207,7 +207,7 @@ console.log('⑤ who leads, asked again');
 {
   // the limits are judged over the folder's real path, which is awaited: the person names another lead in that moment
   const swap = async (E) => { let go = null, began = null; const at = new Promise((r) => { began = r; }), x = await world({ E, realpath: (p) => (go ? Promise.resolve(p) : new Promise((r) => { go = () => r(p); began(); })) }), n = x.opens.length, p = x.open({}, x.team); await at; x.tg.setLead(x.M, key('c-next')); go(); return { r: await p, more: x.opens.length - n }; };
-  const now = await swap(ENG), red = await swap(without(EF, 'if (key.team) { const again = TK.runningFor(', 'if (false) { const again = TK.runningFor(', 'asked-once'));
+  const now = await swap(ENG), red = await swap(without(EF, 'const ledNow = () => { if (!key.team) return null;', 'const ledNow = () => { return null;', 'asked-once'));
   ok(same(now, { r: 'team_key', more: 0 }), 'another lead is named while the opening is being judged: nothing is opened', now);
   ok(red.r === 'ok team into T' && red.more === 1, 'RED (asked once, before): the former lead opens one more', red);
 }

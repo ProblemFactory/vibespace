@@ -778,25 +778,28 @@ function keyGives(standing, next, { realpath = null } = {}) {
   for (const r of N.cwdRoots) if (!L.cwdRoots.includes(r) && !L.cwdRoots.includes(ALL_PATHS) && !(typeof realpath === 'function' && passes(L, 'cwdRoots', { cwd: r }, { realpath }))) out.push(`cwdRoots ${r}`);
   for (const [f, says] of Object.entries(ASKED_AS)) for (const v of Array.isArray(N[f]) ? N[f] : [ONE_MORE]) if (passes(N, f, { [says]: v }) && !passes(L, f, { [says]: v })) out.push(`${f} ${v === ONE_MORE ? 'any' : v}`);
   if (L.running !== undefined && !runningVerdict(N, Array(L.running).fill('-'))) out.push('running');   // as many as the standing number run: the standing key starts no more
-  const had = new Set((was.plan || []).map((l) => JSON.stringify(l)));
-  const lines = (to.plan || []).filter(Boolean), stay = new Set(lines.map((l) => JSON.stringify(l)));
-  for (const l of lines) if (!had.has(JSON.stringify(l))) out.push(`line ${str(l.agent)}`);
-  for (const l of (was.plan || []).filter(Boolean)) if (l.folder && !stay.has(JSON.stringify(l)) && lines.some((o) => lineAbove(l, o))) out.push(`line ${str(l.agent)}`);   // the nearest folder's line answers (src/team-line.js planVerdict): without it, its folder starts under the one above
+  const had = new Set((was.plan || []).filter(Boolean).map(lineText));   // (by what is judged of a line: how many rules a person has in the settings moves none)
+  const lines = (to.plan || []).filter(Boolean), stay = new Set(lines.map(lineText));
+  for (const l of lines) if (!had.has(lineText(l))) out.push(`line ${str(l.agent)}`);
+  for (const l of (was.plan || []).filter(Boolean)) if (l.folder && !stay.has(lineText(l)) && lines.some((o) => lineAbove(l, o))) out.push(`line ${str(l.agent)}`);   // the nearest folder's line answers (src/team-line.js planVerdict): without it, its folder starts under the one above
   return out;
 }
+/** a line of a team's key by what a start is JUDGED by (src/team-line.js movedFrom), as text: how many rules each settings file holds, a person's own among them, is only drawn beside it, and so is who turned a mode off, and the
+ *  name of the file that set it */
+const lineText = ({ layers, off, ...l }) => JSON.stringify({ ...l, layer: l.layer ? { id: l.layer.id } : null });
 /** is `o` a line of that agent for a folder above `l`'s: the one that answers for that folder where `l` is gone (the nearest folder's line does: src/team-line.js planVerdict) */
 const lineAbove = (l, o) => o.agent === l.agent && !!o.folder && o.folder !== l.folder && within(l.folder, o.folder);
 /** WHAT BOTH OF TWO RECORDS OF ONE KEY LET THROUGH (row B-574d: what stands of an edit whose write did not land) → `key` itself where it lets nothing through that `than` does not, else a copy with the verbs, the
  *  limits and a team's lines that stand in both. As the judges read them: an empty list lets nothing through, «any», all paths and a bound that is not there everything, and of two numbers the smaller one
- *  holds; a folder below another one is no less than it by its name alone (keyGives), so it does not stand; a line for a folder above one whose own line does not stand goes too, else that folder would
+ *  holds; a folder below another one is no less than it by its name alone (keyGives), so it does not stand; a line stands by what is judged of it (lineText); one for a folder above one whose own line does not stand goes too, else that folder would
  *  start under it. What this release does not know of stays as it is */
 function narrowerKey(key, than) {
   const a = keyOf(key), b = keyOf(than); if (!a || !b) return key;
   const all = (l) => l === undefined || l === 'any' || l.includes(ALL_PATHS), both = (x, y) => (all(y) ? x : all(x) ? y : x.filter((v) => y.includes(v))), least = (x, y) => (x === undefined || y < x ? y : x);
   const scopes = both(a.scopes, b.scopes), limits = Object.fromEntries(LIMIT_FIELDS.map((f) => [f, (f === 'running' ? least : both)(a.limits[f], b.limits[f])]).filter(([, v]) => v !== undefined));
-  const [had, its] = [a, b].map((k) => (k.plan || []).filter(Boolean)), text = (l) => JSON.stringify(l), stands = new Set(its.map(text));
-  let lines = had.filter((l) => stands.has(text(l)));
-  for (let n = -1; n !== lines.length;) { n = lines.length; const stay = new Set(lines.map(text)), gone = [...had, ...its].filter((l) => l.folder && !stay.has(text(l))); lines = lines.filter((o) => !gone.some((l) => lineAbove(l, o))); }
+  const [had, its] = [a, b].map((k) => (k.plan || []).filter(Boolean)), stands = new Set(its.map(lineText));
+  let lines = had.filter((l) => stands.has(lineText(l)));
+  for (let n = -1; n !== lines.length;) { n = lines.length; const stay = new Set(lines.map(lineText)), gone = [...had, ...its].filter((l) => l.folder && !stay.has(lineText(l))); lines = lines.filter((o) => !gone.some((l) => lineAbove(l, o))); }
   if (scopes.length === a.scopes.length && lines.length === had.length && LIMIT_FIELDS.every((f) => JSON.stringify(limits[f]) === JSON.stringify(a.limits[f]))) return key;
   return { ...key, scopes: (Array.isArray(key.scopes) ? key.scopes : []).filter((v) => !VERBS.includes(v) || scopes.includes(v)), limits: { ...key.limits, ...limits }, ...(a.plan ? { plan: lines } : {}) };
 }

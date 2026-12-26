@@ -1439,24 +1439,23 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
       if (!held || held.locks !== locks || !db.grants.some((g) => g.id === held.id && g.spentAt === held.at)) return 'kept';
       write({ keys: db.keys, grants: db.grants.map((g) => (g.id === held.id ? { ...g, spentAt: null } : g)) }); return 'released';
     };
-    /** BEHIND THE WAIT FOR THE DISK everything is asked once more, as if this grant were not spent: whether the caller is still there, the vault, the key and its verb, the grant itself, whom it leaves out
-     *  → null (`verdict` is the one of now, with what the grant reaches now) | the named refusal */
+    /** the grants as this call may use them by now: an «allow once» it has spent is its own, any other is the next call's and counts as spent */
+    const own = (g) => !!held && held.locks === locks && g.id === held.id && g.spentAt === held.at, grantsNow = () => liveGrants().map((g) => (g.mode === 'once' ? { ...g, spentAt: own(g) ? null : g.spentAt || g.at || 1 } : g));
+    const wasTaken = (v) => (v.code === 'not_granted' || v.code === 'once_spent' ? 'the grant that let it use the key was taken back while it waited' : null);
+    /** row B-5418: who leads, and whether the team stands, may have changed since the pick → null | the team's own word, told to who asks and to nobody else */
+    const ledNow = () => { if (!key.team) return null; const run = TK.runningFor({ keys: keysSeen(), named: key, verb, args: v0.args, teams: factsNow() }); return run.ok ? null : named(run.code, run.why); };
+    /** BEHIND THE WAIT FOR THE DISK everything is asked once more: whether the caller is still there, the vault, the key and its verb, who leads its team (before the grant, for that is
+     *  the team's to say), the grant itself, whom it leaves out → null (`verdict` is the one of now, with what the grant reaches now) | the named refusal */
     const againstNow = () => {
       if (signal && signal.aborted) return named('caller_gone', 'the call went away while the disk was waited for — nothing ran');
       const no = goneMeanwhile(key.id); if (no) return no;
       if (since !== locks || vaultState() !== 'unlocked') return named('vault_locked');
       db = read(); if (db.bad) return named('failed', `${unreadWords()} — nothing ran`);
-      const at = GM.groupsAsNow(groupsNow, groups, inherited, caller.conversationId), v = A.useVerdict({ key: keyById(key.id), grants: liveGrants().map((g) => (held && g.id === held.id ? { ...g, spentAt: null } : g)), subject, subjectGroups: at.ids, subjectGroupsUnreadable: groupsUnreadable || at.unreadable, subjectInherited: at.inherited, subjectLive: caller.live !== false, verb, vaultState: vaultState() });
-      if (!v.ok) return named(v.code, verdictWords(key, v));
+      const led = ledNow(); if (led) return led;
+      const at = GM.groupsAsNow(groupsNow, groups, inherited, caller.conversationId), v = A.useVerdict({ key: keyById(key.id), grants: grantsNow(), subject, subjectGroups: at.ids, subjectGroupsUnreadable: groupsUnreadable || at.unreadable, subjectInherited: at.inherited, subjectLive: caller.live !== false, verb, vaultState: vaultState() });
+      if (!v.ok) return named(v.code, wasTaken(v) || verdictWords(key, v));
       verdict = v; return null;
     };
-    // AN OPENING WHOSE ROW BINDS IT asks the disk first: that row says whose worker it is (the line it starts under again) and gives it its place among the running ones, so where no list can be written nothing opens
-    // (rows B-5418, B-574d). The list as it stands is written once for it, for nothing else may be owed just then; behind that wait everything is asked again
-    if (verb === 'conversations.open' && (key.team || boundOf(key) !== null)) {
-      if (!held) hand();
-      const why = await notOnDisk(), no = why ? named('failed', `the key list could not be written (${why}) — nothing ran`) : againstNow();
-      if (no) return done({ args: v0.args, ...no }, key.id, { ...(asked ? { ask: asked } : {}), ...(held ? { once: release() } : {}) });
-    }
     // THE LIMITS (lane automation-open-limits — the q-048 verify's M2): WHAT an open asks for, against its key's limits as
     // they stand NOW (re-read — the owner may have edited them while a card waited): AFTER the grant, BEFORE the spend
     // authorizer runs and anything spawns (impl → conversation-ops openConversation). A refused open is never charged and
@@ -1467,9 +1466,18 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
       if (!lim.ok) return done(lim, key.id, { ...(asked ? { ask: asked } : {}), ...(held ? { once: release() } : {}) });
       runArgs = lim.args;
     }
-    if (held || asked === 'always') {
-      const list = await notOnDisk(), why = list || await notOnDisk(grantsOf()?.file || FILE);   // (whom the grant is given to is a file of its own: a grant given a moment ago is on the disk with both)
-      let no = why ? named('failed', `${held && list ? 'the key list' : 'the grant'} could not be written (${why}) — nothing ran`) : againstNow();
+    // WHAT THE DISK MUST HAVE BEFORE THE ACT is waited for here, once: the use of a grant for one call, the grant a card has just given, and the row of AN OPENING WHOSE ROW BINDS IT. That row says whose worker it is (the
+    // line it starts under again) and gives it its place among the running ones, so where no list can be written nothing opens (rows B-5418, B-574d). The list as it stands is written for it, for nothing else may be owed
+    // just then; one that is refused as full, or by the team, writes none
+    const asIs = keyById(key.id) || key, fresh = !!held || asked === 'always', binds = verb === 'conversations.open' && (!!key.team || boundOf(asIs) !== null);
+    if (binds) {
+      const full = db.bad ? null : placeFor(asIs, { take: false }), no = db.bad ? null : ledNow() || (full.ok ? null : full);   // (a list that was not read well is said below)
+      if (no) return done({ ...no, args: v0.args }, key.id, { ...(asked ? { ask: asked } : {}), ...(held ? { once: release() } : {}) });
+      if (!held) hand();
+    }
+    if (fresh || binds) {
+      const list = await notOnDisk(), why = list || (fresh ? await notOnDisk(grantsOf()?.file || FILE) : null);   // (whom the grant is given to is a file of its own: a grant given a moment ago is on the disk with both)
+      let no = why ? named('failed', `${list && (held || binds) ? 'the key list' : 'the grant'} could not be written (${why}) — nothing ran`) : againstNow();
       if (!no && verb === 'conversations.open') {   // …and the limits, for the key may have been narrowed meanwhile: they are read off the loop, so the rest is asked behind them again
         const lim = await limitsJudge(keyById(key.id) || key, v0.args);
         if (lim.ok) runArgs = lim.args;
@@ -1484,7 +1492,6 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     if (db.bad) db = read();
     if (db.bad) return done({ ...named('failed', `${unreadWords()} — nothing ran${held ? '; the once-grant this call reserved stays spent — grant it again' : ''}`), args: v0.args }, key.id, { ...(asked ? { ask: asked } : {}), ...(held ? { once: release() } : {}) });
     { const no = goneMeanwhile(key.id); if (no) return done({ ...no, args: v0.args }, key.id, { ...(asked ? { ask: asked } : {}), ...(held ? { once: release() } : {}) }); }   // (the list was read well just above)
-    if (key.team) { const again = TK.runningFor({ keys: keysSeen(), named: key, verb, args: v0.args, teams: factsNow() }); if (!again.ok) return done({ ...named(again.code, again.why), args: v0.args }, key.id); }   // row B-5418: …and who leads, and whether the team stands, may have changed while the limits were judged
     let place = verb === 'conversations.open' ? placeFor(keyById(key.id) || key) : null;   // row B-5418: taken here, before anything is made, and nothing waits between this and the act
     if (place && !place.ok) return done({ ...place, args: v0.args }, key.id, { ...(asked ? { ask: asked } : {}), ...(held ? { once: release() } : {}) });
     usedNow(key.id);
@@ -1512,14 +1519,14 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     const admitsNow = (target) => {
       db = read(); if (db.bad) return named('store_unread', unreadWords());
       const who = asker(), me = String(who.conversationId || caller.conversationId), at = GM.groupsAsNow(groupsNow, Array.isArray(who.groups) ? who.groups : [], lineageIn(who.inherited), me);
-      const own = (g) => !!held && held.locks === locks && g.id === held.id && g.spentAt === held.at, v = A.useVerdict({ key: keyById(key.id), grants: liveGrants().map((g) => (g.mode === 'once' ? { ...g, spentAt: own(g) ? null : g.spentAt || g.at || 1 } : g)),
+      const v = A.useVerdict({ key: keyById(key.id), grants: grantsNow(),
         subject: `session:${me}`, subjectGroups: at.ids, subjectGroupsUnreadable: !!who.groupsUnreadable || at.unreadable, subjectInherited: at.inherited, verb, vaultState: vaultState() });
-      const said = (r, why) => named(r.code, why || r.why, r.code === 'groups_unreadable' && !(r.unread && !r.unread.again) ? { rests: true } : {}), lost = v.code === 'not_granted' || v.code === 'once_spent';
+      const said = (r, why) => named(r.code, why || r.why, r.code === 'groups_unreadable' && !(r.unread && !r.unread.again) ? { rests: true } : {});
       if (v.code === 'vault_locked') { try { vault.blocked(VB.actorOf(who.name || caller.name), VB.wait('api')); } catch { } return said(v, VB.agentWords('no key works until a person unlocks it on this instance\'s page')); }   // (as any use that meets a locked vault: the owner is told who waits)
-      if (!v.ok) return said(v, lost ? 'the grant that let it use the key was taken back while it waited' : verdictWords(key, v));
+      if (!v.ok) return said(v, wasTaken(v) || verdictWords(key, v));
       const r = ofTeam(target) || A.reachVerdict({ keyId: key.id, caller: me, target, opened: openedOwed.reduce((rows, act) => act(rows), db.opened), reach: v.reach, reachRows: v.reachRows, nameOf: groupNameOf }); return r.ok ? null : said(r);
     };
-    const itsTeam = () => { if (!key.team) return null; const run = TK.runningFor({ keys: keysSeen(), named: key, verb, args: v0.args, teams: factsNow() }); if (!run.ok) return named(run.code, run.why);
+    const itsTeam = () => { const no = ledNow(); if (no || !key.team) return no;
       const at = ofTeam({ conversationId: (asked0 || {}).conversationId || null }); return at && !at.ok ? named(at.code, at.why) : null; };   // (who leads, whether the team stands, and whether a person took the ended one out of it)
     const still = async (now = {}) => {   // `now`: what its record and the person's settings say by then, and once it has rested, who reads its `target`
       const gone = goneMeanwhile(key.id); if (gone) return db.bad ? named('store_unread', unreadWords()) : gone;

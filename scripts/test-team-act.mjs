@@ -15,16 +15,16 @@ import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { heldGrants } from './lib/held-grants.mjs';
-import { onDisk } from './automation-keys-world.mjs';
+import { onDisk, keysWorld } from './automation-keys-world.mjs';
 const require = createRequire(import.meta.url), REPO = path.resolve(new URL('..', import.meta.url).pathname), text = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
-const AF = 'src/server/team-act.js', PF = 'src/team-plan.js', EF = 'src/server/automation-engine.js', RF = 'src/routes/teams.js', WF = 'src/server/team-wiring.js';
-const ACT = require('../' + AF), P = require('../' + PF), ENG = require('../' + EF), READ = require('../src/server/team-line-read.js'), TF = require('../src/server/team-facts.js'), TK = require('../src/team-key.js'), A = require('../src/automation-keys.js'), GS = require('../src/server/grants-store.js');
+const AF = 'src/server/team-act.js', PF = 'src/team-plan.js', EF = 'src/server/automation-engine.js', KF = 'src/automation-keys.js', RF = 'src/routes/teams.js', WF = 'src/server/team-wiring.js';
+const ACT = require('../' + AF), P = require('../' + PF), ENG = require('../' + EF), READ = require('../src/server/team-line-read.js'), TF = require('../src/server/team-facts.js'), TK = require('../src/team-key.js'), A = require('../' + KF), GS = require('../src/server/grants-store.js');
 const VE = require('../src/server/vault-engine.js'), { UserTodoManager } = require('../src/user-todos.js'), { TaskGroupManager } = require('../src/task-groups.js'), { SafeFs } = require('../src/safe-fs.js'), { capsOf } = require('../src/backend-caps.js');
 const CO = require('../src/server/conversation-ops.js'), RL = require('../src/server/resume-line.js'), { harnessRowOf } = require('../src/resume-line.js'), { ENDED_REASON } = require('../src/delivery-wake.js');
 const { ok, report } = checker(), same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const TMP = (() => { const d = scratch('team-act'); fs.rmSync(d, { recursive: true, force: true }); fs.mkdirSync(d, { recursive: true }); return fs.realpathSync(d); })();
 process.on('exit', () => { try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { } });
-const MK = mutantCopies('team-act', REPO), without = (file, from, to, name) => MK.load(file, anchored(text(file), from, to, name), name), pool = new SafeFs({ poolSize: 1, name: 'team-act' });
+const { disk } = keysWorld({ dir: TMP, now: 0 }), MK = mutantCopies('team-act', REPO), without = (file, from, to, name) => MK.load(file, anchored(text(file), from, to, name), name), pool = new SafeFs({ poolSize: 1, name: 'team-act' });
 const QUIET = { log() { }, warn() { }, error() { } }, PW = 'correct horse battery staple', LEAD = 'claude:c-lead', NEXT = 'claude:c-next', AGENTS = require('../src/harnesses').chatHarnessIds();
 const NONE = '/etc/claude-code';   // a machine's own managed settings are no part of a leg: the pool is not asked for them
 const json = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
@@ -43,8 +43,8 @@ const hubFacts = (R, w, on) => R.factsReaderOver({ buffersDir: w.at, road: { kep
 const endedFacts = (w) => ({ goal: 'none', queue: 0, timerMark: null, mode: 'chat', cwd: w.proj, hostId: null, kept: true, run: { id: 'sess-1', at: 1 }, stoppedAt: 5, stopReason: ENDED_REASON, endedBy: { kind: 'agent', actorId: 'automation:ak-1' }, permission: 'acceptEdits' });
 
 let made = 0;
-/** one hub over a folder. `fresh`: a new vault, else what stands in the folder is opened (`shut`: and the vault stays locked) · `Act`, `E`: the act and the engine it runs on · `wrap`: the engine as the act sees it · `on`: the grants of that folder, else the store of a hub */
-async function hub(dir, { fresh = true, shut = false, Act = ACT, E = ENG, facts: Facts = TF, wrap = (e) => e, on = GS.forDir, Groups = TaskGroupManager } = {}) {
+/** one hub over a folder. `fresh`: a new vault, else what stands in the folder is opened (`shut`: and the vault stays locked) · `Act`, `E`: the act and the engine it runs on · `wrap`: the engine as the act sees it · `on`: the grants of that folder, else the store of a hub · `writer`: a disk the suite holds, for the list of the keys */
+async function hub(dir, { fresh = true, shut = false, Act = ACT, E = ENG, facts: Facts = TF, wrap = (e) => e, on = GS.forDir, Groups = TaskGroupManager, writer = null } = {}) {
   let its = null; const store = () => (its ||= on(dir));   // (THE ONE STORE of the grants: the engine's and the Task Groups', as the hub hands it)
   fs.mkdirSync(path.join(dir, 'home', '.claude'), { recursive: true });
   const vault = VE.create({ dataDir: dir, kdf: { N: 1024, r: 8, p: 1 }, log: QUIET, idleTimer: false, register: false }); if (fresh) await vault.setup(PW, {}); else if (!shut) await vault.unlock(PW, {});
@@ -54,7 +54,7 @@ async function hub(dir, { fresh = true, shut = false, Act = ACT, E = ENG, facts:
   let n = 0; const run = (args, ctx) => { const id = `w-${path.basename(dir)}-${++n}`; opens.push({ id, ...args }); ctx.opened(`s-${id}`); if (args.task) tg.bind(args.task, `claude:${id}`); return { ok: true, sessionId: `s-${id}`, claudeSessionId: id, sessionKey: `claude:${id}` }; };
   const verbs = { 'conversations.open': async (a, c) => run(a, c), 'conversations.end': async (a, c) => { const v = c.reach({ conversationId: a.target, webuiId: `s-${a.target}` }); return v.ok ? { ok: true } : { ok: false, code: v.code, why: v.why }; },
     'conversations.resume': async (a, c) => { const m = await c.reopenMode(facts.get(a.target)); if (!m.ok) return { ok: false, code: m.code, why: m.why }; return { ok: true, permission: m.mode }; } }, facts = new Map();
-  const engine = E.create({ dataDir: dir, grants: () => (sight.reads ? store() : { ...store(), health: () => ({ readable: false }) }), vault, userTodos: new UserTodoManager({ dataDir: dir, expirySweepMs: 3600e3 }), verbs, log: () => { }, attention: { useFailed: (x) => notices.push(x.code) }, teams: Facts.over(() => tg),
+  const engine = E.create({ dataDir: dir, writer, grants: () => (sight.reads ? store() : { ...store(), health: () => ({ readable: false }) }), vault, userTodos: new UserTodoManager({ dataDir: dir, expirySweepMs: 3600e3 }), verbs, log: () => { }, attention: { useFailed: (x) => notices.push(x.code) }, teams: Facts.over(() => tg),
     openFacts: { teamLine: async (...a) => { const v = await reader.mayStart(...a), go = sight.reading; sight.reading = null; if (go) await go(); return v; }, defaults: () => ({ accountId: null, model: null }), realpathAsync: fs.promises.realpath } });
   const conv = (key, more = {}) => live.set(key, { backend: key.split(':')[0], mode: 'chat', elsewhere: false, caller: { conversationId: key.split(':')[1], groups: [] }, ...more });
   conv(LEAD); conv(NEXT);
@@ -181,9 +181,25 @@ console.log('③ a fault at each step');
     const all = async () => { const n = w.opens.length, r = await Promise.all(['c-lead', 'c-bound', 'c-free'].map(call)); return { r: r.map((x) => (x.ok ? 'ok' : x.code)).join(), says: r.slice(0, 2).map((x) => /^the key list could not be written \(\w+\) — nothing ran$/.test(x.why || '')).join(), ran: w.opens.length - n }; };
     const mends = refuses(w), shut = await all(); mends(); return { shut, then: await all() };
   };
-  const [nr, nrRed] = await Promise.all([noRow(ENG), noRow(without(EF, "if (verb === 'conversations.open' && (key.team || boundOf(key) !== null)) {", 'if (false) {', 'the-row-in-memory-is-enough'))]);
+  const [nr, nrRed] = await Promise.all([noRow(ENG), noRow(without(EF, "binds = verb === 'conversations.open' && (!!key.team || boundOf(asIs) !== null);", 'binds = false;', 'the-row-in-memory-is-enough'))]);
   ok(same(nr, { shut: { r: 'failed,failed,ok', says: 'true,true', ran: 1 }, then: { r: 'ok,ok,ok', says: 'false,false', ran: 3 } }), 'the lead opens a worker on a disk that refuses the list: nothing runs, and the call says why; the same for a key that lets one run at a time, and a key without such a limit opens as ever. Once the disk writes, each of them opens', nr);
   ok(nrRed.shut.r === 'ok,ok,ok' && nrRed.shut.ran === 3, 'RED (its row in memory is enough): a worker runs that no list names after a restart', nrRed.shut);
+  // …and who leads is asked behind that wait as well: another lead is named while the disk holds the list
+  const former = async (E, tag) => { const D = disk(tag), w = await world({ E, writer: D.W }); try { const t = need(await press(w), 'a team'); D.hang(); const p = w.use('open', { cwd: w.proj, name: 'a job' }); await D.hangs(); const early = w.opens.length; w.tg.setLead(t.place, NEXT); D.lift(); const r = await p; return { early, r: r.startsWith('ok') ? 'ok' : r, told: w.notices.join(), ran: w.opens.length }; } finally { D.end(); } };
+  const [fm, fmRed] = await Promise.all([former(ENG, 'former'), former(without(EF, '      const led = ledNow(); if (led) return led;\n', '', 'who-led-as-it-asked'), 'former-red')]);
+  ok(same(fm, { early: 0, r: 'team_key', told: '', ran: 0 }), 'a lead that was taken back while its opening waits for the disk: nothing opens, it hears that from the team, and nothing is filed for the person', fm);
+  ok(fmRed.r === 'ok' && fmRed.ran === 1, 'RED (who leads is not asked again behind the wait): whom the person has just taken back opens one more worker', fmRed);
+  // …and the team's lines, confirmed anew on such a disk. A rule of the person's own beside them moves none, so they stand; where another mode was confirmed neither line stands, the one before nor the new one, and nobody starts until it is confirmed on a disk that writes
+  const noLine = async (E) => {
+    const w = await world({ E }), opens = async () => (await w.use('open', { cwd: w.proj, name: 'a job' })).split(' ')[0], own = (defaultMode, n) => w.put(U, { permissions: { defaultMode, allow: Array.from({ length: n }, (_, i) => `Bash(x-${i}:*)`) } });
+    own('acceptEdits', 1); const t = need(await press(w, { running: 2 }), 'a team'); w.engine.openedLive(new Map());
+    const anew = async (more) => w.acts.renew(t.team, { ...asRead(w.acts, t.team), ...await lines(w, more) }), refused = async (more) => { const mends = refuses(w), r = await anew(more); mends(); return `${r.ok ? 'done' : r.code} ${r.grantHalf || ''} ${await opens()}`; };
+    const out = [await opens()]; own('acceptEdits', 2); out.push(await refused({ running: 3 })); own('plan', 2); out.push(await opens(), await refused({ running: 2 })); need(await anew({ running: 2 }), 'on a disk that writes'); out.push(await opens()); return out;
+  };
+  const overKeys = (from, to, name) => without(EF, "require('../automation-keys.js')", `require(${JSON.stringify(MK.write(KF, anchored(text(KF), from, to, name), name))})`, `${name}-engine`);
+  const [nl, nlText, nlStay] = await Promise.all([noLine(ENG), noLine(overKeys('const lineText = ({ layers, off, ...l }) => JSON.stringify({ ...l, layer: l.layer ? { id: l.layer.id } : null });', 'const lineText = (l) => JSON.stringify(l);', 'a-line-by-its-whole-text')), noLine(overKeys('...(a.plan ? { plan: lines } : {})', '', 'the-lines-as-confirmed'))]);
+  ok(same(nl, ['ok', 'not_written given ok', 'plan_moved', 'not_written both agent_no_line', 'ok']), 'a higher number confirmed after the person added a rule of their own, on a disk that refuses it: the lines of before stand and the lead opens. Another mode confirmed on such a disk: told as half done, and the lead opens nobody until it is confirmed anew', nl);
+  ok(nlText[1] === 'not_written both agent_no_line' && nlStay[3] === 'not_written both ok', 'RED (a line by its whole text, with the number of those rules): the refused confirm takes every line of a team that stood. RED (the lines stay as confirmed): the lead opens under a line of which the person heard that it is not saved', { nlText, nlStay });
   // the last step fails, and then the key can not be revoked either: the team is not made, and what is left of it is of no use to anybody
   const both = async (Act) => {
     const w = await world({ Act, wrap: (e) => ({ ...e, revoke: (...x) => (w.fault ? no() : e.revoke(...x)) }) }); FAULTS['the end of the making is not on disk'](w); w.fault = true; const r = await press(w), T = w.tg.list().find((g) => !w.tg.teamOf(g.id)).id;
