@@ -828,7 +828,7 @@ class UsageEstimator {
     // live-cost recomputation should see it without waiting for a new anchor.
     const c = this._rateCache.get(identityKey);
     const loading = this._ledgerLoading();
-    if (c && (loading || (!c.partial && !c.stale && Date.now() - c.at < rateTtlMs(identityKey)))) return c.rates; // B3: the TTL SPREAD per identity (a whole population never relearns in one pass)
+    if (c && (loading || (!c.partial && !c.stale && Date.now() - c.at < rateTtlMs(identityKey)) || this._rowsComing())) return c.rates; // B-9a2a: no relearn while the hub's own rows are on their way in, it would be learned again · B3: the TTL SPREAD per identity (a whole population never relearns in one pass)
     // A RELEARN HOLDS THE LOOP A SLICE A TURN (lane usage-relearn-stepped — the owner's bench: one identity of 11 286 pairs held
     // the loop 106 ms, a tick 0.69 s): ONE fold an identity, RELEARN_STEP_LINES lines a turn; the rates it has are served
     // meanwhile (none yet ⇒ «still learning»: null — no estimate, no burn claim, no calib); a fold that ends inside its first
@@ -929,7 +929,7 @@ class UsageEstimator {
         const rates = _fitRates(r.value, this.priorsFor(f.key));
         f.rates = rates; this._foldEnd(f, true);
         if (f.loading) this._rateCache.set(f.key, { rates, at: Date.now(), partial: true });
-        else { const stale = f.dirty || f.late(); this._rateCache.set(f.key, { rates, at: f.at, ...(stale ? { stale: true } : {}) }); this._persistRates(f.key, rates, f.nLines); if (stale) this.landedStale = (this.landedStale || 0) + 1; }
+        else { const stale = f.dirty || f.late(); const coming = this._rowsComing(); this._rateCache.set(f.key, { rates, at: f.at, ...(stale || coming ? { stale: true } : {}) }); if (!coming) this._persistRates(f.key, rates, f.nLines); if (stale || coming) this.landedStale = (this.landedStale || 0) + 1; }
         if (this._movedN) this._movedN.delete(f.key);
         this._ratesLanded(f.key); // round 2 (MUST 2): every estimate built on this identity's earlier rates — or on none — goes
         if (this._foldFail) this._foldFail.delete(f.key);
@@ -1377,6 +1377,10 @@ class UsageEstimator {
     try { const uh = typeof this._usageHistory === 'function' ? this._usageHistory() : this._usageHistory; return uh && typeof uh.ledgerLoading === 'function' ? uh.ledgerLoading() : null; } catch { return null; } // the ONE signal (A2): the ledger's own, its priming hold included
   }
 
+  /** ROWS OF THE HUB'S OWN ON THEIR WAY INTO ITS LEDGER (B-9a2a: `rowsUnderWay`): a figure asked now is answered from what is loaded and is neither KEPT nor WRITTEN — kept, it
+   *  would be what the pool's decision reads once it has waited for those rows. */
+  _rowsComing() { try { const uh = typeof this._usageHistory === 'function' ? this._usageHistory() : this._usageHistory; return !!(uh && typeof uh.rowsUnderWay === 'function' && uh.rowsUnderWay()); } catch { return false; } }
+
   // B3 ON THE STORE WRITER (usage-ledger-walk B, rebased onto hub-loop-stalls commit 2 — ONE writer of rates.json): a relearn of
   // every identity costs the loop no read and no write of this file per identity — the copy is read once (the first persist
   // after a (re)load), each persist merges into it and marks the file dirty, the writer builds the text when its write is due
@@ -1538,7 +1542,7 @@ class UsageEstimator {
         }
       }
     } catch (e) { est = null; if (ik && rates0) this._sayAlone(ik, String((e && e.message) || e).slice(0, 120), 0, 'estimate'); } // round 5: a failed estimate is named (read raw, as the release does)
-    this._estMemo.set(memoKey, { at: nowMs, est, baseFetchedAt, ik, rv, ids });
+    if (!this._rowsComing()) this._estMemo.set(memoKey, { at: nowMs, est, baseFetchedAt, ik, rv, ids }); else this._estMemo.delete(memoKey);
     return ownEstimate(est, rawCache); // read through the member's own «no 5h limit» on EVERY return (the memo is the identity's)
   }
   /** THE VERDICT OF ONE SOURCE'S LANE ON THIS INSTANCE (usage-predict; the hold of the look of 2026-11-15): the WALK over the
@@ -1705,9 +1709,27 @@ function cliRefreshDrift(est, raw, nowMs = Date.now()) {
 // automatic pool decision is SKIPPED — `holds()`: true while loading, said once ("ledger still loading"), and `onWhole`
 // hears the warm's end so every auto pool is decided again. Never throws.
 // B-9a2a: the hub's readers answer from what is loaded while its own new rows are read back off the loop (some ms, usage-history
-// `rowsUnderWay`) — a figure that is only shown may lack them for that long; the two writers wait here, as they do for the warm.
+// `rowsUnderWay`) — a figure that is only shown may lack them for that long; the two writers wait here, as they do for the warm, for as long as it takes.
+// A DECISION THAT WAITED IS MADE AS IT WAS ASKED FOR: `holds(poolId, how)` keeps the ask ({ force, kick, only }: heldAsks) and `onWhole(asks, all)` hands them back; `all`: the ledger was
+// LOADING meanwhile, so every automatic pool is due. An asker that needs the decision in its own call (an automatic continue) waits first: `rowsIn()`.
+/** PURE (its own small map). The pool decisions that met the gate, each pool's asks as ONE: a forced one stays forced, one that owes its decision makes it no kick (the kicks' own gate
+ *  still judges the rest), and a conversation's stop (`only`) stays that conversation's. → { put(id, { force, kick, only }), take() → [[id, how]…], the forced first } */
+function heldAsks() {
+  let whole = new Map(), stops = new Map();
+  return {
+    put(id, { force = false, kick = false, only = null } = {}) {
+      if (only) { stops.set(only, id); return; }
+      const w = whole.get(id); whole.set(id, { force: force || !!(w && w.force), kick: kick && (!w || w.kick) });
+    },
+    take() {
+      const out = [...[...whole].sort((a, b) => b[1].force - a[1].force), ...[...stops].map(([only, id]) => [id, { only }])];
+      whole = new Map(); stops = new Map();
+      return out;
+    },
+  };
+}
 function wholeLedgerGate({ ledger, log = () => {}, onWhole = () => {}, prime = null } = {}) {
-  const queued = [];
+  const queued = [], asks = heldAsks();
   let waiting = null, said = false, held = false, failSaid = false; // follow-up: a failing first load said once with its cause, and its heal
   // `prime` (hotfix usage-ledger-walk A2): a cold cost memo starts its first learn BEFORE the signal is read — the gate then
   // holds through it like through the warm (one signal: the ledger's ledgerLoading, its priming hold included)
@@ -1723,12 +1745,15 @@ function wholeLedgerGate({ ledger, log = () => {}, onWhole = () => {}, prime = n
       said = false;
       if (failSaid) { failSaid = false; log('the usage ledger\'s first load landed after its failures — the automatic pool decisions and the anchor sweep resume'); }
       for (const fn of queued.splice(0)) { try { fn(); } catch { } }
-      if (held) { held = false; try { onWhole(); } catch { } }
+      const was = asks.take(), all = held; held = false;
+      if (all || was.length) { try { onWhole(was, all); } catch { } }
     });
   };
   return {
     loading,
-    holds() { const l = loading(); if (!l) return false; held = true; wait(l); return true; },
+    holds(id = null, how = {}) { const l = loading(); if (!l) return false; if (id) asks.put(id, how); if (!id || !l.underWay || l.late) held = true; wait(l); return true; },
+    /** → null: decide now · a promise: the hub's own rows are on their way, a moment at the most (a ledger that is loading is not waited for here: the decision is held, as ever) */
+    rowsIn() { const l = loading(); return l && l.underWay && !l.late && typeof ledger.rowsRead === 'function' ? ledger.rowsRead() : null; },
     run(fn) { const l = loading(); if (!l) { const v = fn(); return v && typeof v.then === 'function' ? v : 'ran'; } if (!queued.includes(fn)) queued.push(fn); wait(l); return 'waiting'; },
   };
 }
@@ -1738,7 +1763,7 @@ module.exports = {
   PRIOR_WEIGHT_DU,
   normU, scopedKey, scopedFamily, costForKey,
   extractPairs, learnRates, estimateBuckets, overlayCache, predictCalib,
-  CALIB_METRIC, calibMetricRows, sweepAnchorGroup, anchorGroupFresh, cliRefreshDrift, wholeLedgerGate,
+  CALIB_METRIC, calibMetricRows, sweepAnchorGroup, anchorGroupFresh, cliRefreshDrift, wholeLedgerGate, heldAsks,
   burnRates, BURN_WINDOW_MS, rateTtlMs, RELEARN_STEP_LINES, COLD_READ_TURN_BYTES /* r11467 (3): a suite's budget leg */, _extractPairsSteps, _fitRates, // the stepped fold's two halves (a suite drives them against learnRates)
   UsageEstimator,
 };

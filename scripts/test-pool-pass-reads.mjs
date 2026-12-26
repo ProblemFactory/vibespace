@@ -910,8 +910,33 @@ const ownRounds = async (mods) => {
   ok(r.end.early === false && r.end.on === 0 && r.end.off > 0 && r.end.decided === true, `the ledger's warm end, after a decision its loading skipped: ${r.end.on} asks on the loop, ${r.end.off} off it, and it decided the pool`, r.end);
   const d = await ownRounds(engCopy([['const p = poolReads.ahead(fn).catch(', 'const p = Promise.resolve().then(() => ({ ran: true, value: fn() })).catch(']], 'rounds-direct'));
   ok(d.passes[2].on > 0 && d.owed.on > 0 && d.end.on > 0 && d.passed === true && d.owed.decided === true, `RED CONTROL: an engine whose rounds decide with nothing read ahead asks on the loop in its pass, its owed kick and at the warm's end (${d.passes[2].on} / ${d.owed.on} / ${d.end.on})`, { pass: d.passes[2], owed: d.owed, end: d.end });
-  const e = await ownRounds(engCopy([['  onWhole: () => { poolRound(() => { for (', '  onWhole: () => { ((f) => f())(() => { for (']], 'warm-end-direct'));
+  const e = await ownRounds(engCopy([['  onWhole: (asks, all) => {\n    poolRound(() => {\n', '  onWhole: (asks, all) => {\n    ((f) => f())(() => {\n']], 'warm-end-direct'));
   ok(e.end.on > 0 && e.end.decided === true && e.owed.on === 0, `RED CONTROL: an engine that decides at the ledger's warm end by itself asks its files on the loop (${e.end.on} asks)`, e.end);
+}
+
+// B-9a2a: THE HUB'S OWN NEW ROWS ARE ON THEIR WAY INTO ITS LEDGER (some ms): a decision that meets them is made when they are in, AS IT WAS ASKED FOR; an automatic continue waits for them
+{
+  const met = async (mods, act) => {
+    let coming = { underWay: true, bytesLeft: null }, land = null; const landing = new Promise((r) => { land = r; });
+    const w = world({ S: 6, M: 3, ledger: { ledgerLoading: () => null, rowsUnderWay: () => coming, rowsRead: () => landing, whenWarm: () => landing }, ...(mods ? { mods } : {}) }), E = w.eng, o = {}, decided = () => E._poolEvalAt.get(w.P) > 0;
+    fresh(E); await act(w, E, o); if (o.fire) o.fire.then(() => { o.said = true; }); for (let i = 0, end = performance.now() + 5000; i < 50 || (mods && o.fire && !o.said && performance.now() < end); i++) await turn(); o.early = decided(); o.stands = o.said ? 'answered' : 'waits';
+    await quietly(async () => { coming = null; land(); for (let i = 0; i < 3; i++) await turn(); await E._poolRoundsSettled(); if (o.fire) await o.fire; }); o.decided = decided(); delete o.fire; return o;
+  };
+  const quietly = async (fn) => { const l = console.log, wa = console.warn; console.log = console.warn = () => { }; try { await fn(); } finally { console.log = l; console.warn = wa; } };
+  // the default was switched a moment ago, so an ask that is not forced would be turned away
+  const forced = (w, E) => { E._poolAutoLast.set(w.P, Date.now()); quiet(() => E.maybePoolAutoSwitchForPool(w.P, { force: true })); }, kick = (w, E) => { E._poolAutoLast.set(w.P, Date.now()); quiet(() => E.maybePoolAutoSwitchForPool(w.P, { kick: true })); };
+  const f = await met(null, forced), k = await met(null, kick), rf = await met(engCopy([['_wholeLedger.holds(poolId, { force, kick, only })', '_wholeLedger.holds(poolId)']], 'force-forgotten'), forced);
+  ok(!f.early && f.decided && !k.early && !k.decided, 'a forced decision that met the rows is made, forced, once they are in; a kick is still a kick, turned away by the gate it would have met at once', { f, k });
+  ok(!rf.early && !rf.decided, 'RED CONTROL: an engine that forgets how it was asked drops the forced one there', rf);
+  // a stop: its own conversation leaves a spent member, and no other one is decided for it
+  const spent = (w, E, o) => { const s = [...w.sessions.values()][0], nowS = Math.floor(Date.now() / 1000), at = (sid) => w.am.poolCurrentFor(w.P, sid); fs.writeFileSync(path.join(w.cacheDir, w.ids[0] + '.json'), JSON.stringify({ fetchedAt: Date.now(), source: 'on-demand', fiveHour: { utilization: 1, resetsAt: nowS + 3600 }, sevenDay: { utilization: 0.2, resetsAt: nowS + 3 * 86400 } }));
+    o.on = () => ['conv-0', 'conv-3'].map((sid) => w.ids.indexOf(at(sid))); o.was = o.on(); quiet(() => E.maybePoolAutoSwitch(s, { stop: true })); o.met = o.on(); };
+  const s = await met(null, spent), on = s.on(); ok(JSON.stringify(s.was) === '[0,0]' && JSON.stringify(s.met) === '[0,0]' && on[0] !== 0 && on[1] === 0, `a stop that met them: its conversation leaves the spent member once they are in (member ${on[0]}), and the other one there is not decided for it`, { was: s.was, met: s.met, on });
+  // an automatic continue: the pool is decided before it is let through, never skipped
+  const go = (w, E, o) => { const one = [...w.sessions.values()][0]; quiet(() => { o.fire = E.beforeAutoResumeFire('conv-0', one); }); };
+  const g = await met(null, go), rg = await met(engCopy([['await gateTurn(); const rows = _wholeLedger.rowsIn(); if (!rows) return; await rows; } }', 'await gateTurn(); return; } }']], 'gate-goes-on'), go);
+  ok(!g.early && g.stands === 'waits' && g.decided, 'an automatic continue that meets them waits, and the pool is decided in its own call', g);
+  ok(rg.stands === 'answered' && !rg.early, 'RED CONTROL: a gate that goes on lets it through with the pool\'s decision skipped', rg);
 }
 
 console.log('⑲ THE SAME ANSWERS AND THE SAME ERRORS as the synchronous ask, kind by kind');

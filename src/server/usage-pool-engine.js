@@ -583,7 +583,13 @@ async function pushSealedOrders(poolId) {
 // the boot warm, the automatic pool decision is skipped while it loads and every auto pool is decided again at its end
 const _wholeLedger = wholeLedgerGate({
   ledger: usageHistory, log: (m) => console.log(`[usage-pool] ${m}`), prime: () => usageEstimator.primeIfCold(), // A2 (hotfix usage-ledger-walk): the first learn holds the sweep and the decisions too
-  onWhole: () => { poolRound(() => { for (const a of automaticPools()) { try { maybePoolAutoSwitchForPool(a.id); } catch { } } }); },   // B-54e3: the first decision after a start, its files read off the loop first
+  // B-54e3: the first decision after a start, its files read off the loop first · B-9a2a: what met the gate is decided as it was asked for (a stop: its conversation, as it stands now), then every automatic pool nobody asked for, where the ledger was loading
+  onWhole: (asks, all) => {
+    poolRound(() => {
+      for (const [id, how] of asks) { try { const s = how.only ? activeSessions.get(how.only) : null; if (!how.only) maybePoolAutoSwitchForPool(id, how); else if (s) maybePoolAutoSwitch(s, { stop: true }); } catch { } }
+      if (all) for (const a of automaticPools()) if (!asks.some(([id, how]) => id === a.id && !how.only)) { try { maybePoolAutoSwitchForPool(a.id); } catch { } }
+    });
+  },
 });
 function sweepUsageAnchors() { return _wholeLedger.run(sweepUsageAnchorsNow); }
 function sweepUsageAnchorsNow() {
@@ -626,7 +632,11 @@ function sweepGroups(groups) {
     for (const [k, g] of groups) {
       if (!fresh(k, g)) { step(k, g); continue; }
       let view = null;
-      try { view = await usageEstimator.viewFor(k); } catch { view = null; }
+      for (let n = 0; n < 3; n++) {   // B-9a2a: rows that came behind the sweep's own gate are waited for too: the step writes what they cost since the last anchor
+        try { view = await usageEstimator.viewFor(k); } catch { view = null; }
+        const rows = _wholeLedger.rowsIn(); if (!rows) break;
+        await rows;
+      }
       usageEstimator.withView(view, () => step(k, g));
     }
   })();
@@ -5856,6 +5866,9 @@ function preFireProbe(target, session, { personAsked = false, tick = null } = {}
 // loop (timers, I/O) breathes between gates; the chain waits for TURNS, never for a gate's probe
 let _gateTurn = Promise.resolve();
 function gateTurn() { const t = _gateTurn.then(() => new Promise((r) => setImmediate(r))); _gateTurn = t; return t; }
+/** …and where the gate decides the pool in this very call (B-9a2a): the hub's own new rows are read back first, a moment at the most — met by the decision itself they would hold it, and the
+ *  probe and the verdict behind it would judge the member the conversation is leaving. The turn is the gate's own again after each wait. */
+async function gateTurnWhole() { for (let n = 0; n < 4; n++) { await gateTurn(); const rows = _wholeLedger.rowsIn(); if (!rows) return; await rows; } }
 /** THE FIRE'S LAST CHECK (acceptance r3/r4): the link's member when the pool's verdict names ANOTHER member the link did
  *  not move to — its own verdict on the same reading at the same instant if it cannot serve, else null. */
 function linkHold(session, scope, model, v, at) {
@@ -6730,7 +6743,7 @@ async function beforeAutoResumeFire(id, session, { personAsked = false } = {}) {
     // ONE GATE PER TURN (acceptance r4, the burst — repro/accept-r3/skeptic-r3a-gate-burst-fs.mjs): a tick fires every due
     // conversation's gate in ONE macrotask (60 conversations × 14 members: 500–600 ms of decisions in the tick, base and r3
     // alike), and every gate awaiting one probe resumed in ONE microtask drain — each gate now decides in its own turn
-    await gateTurn();
+    await gateTurnWhole();
     // ONE CLOCK (lane pool-silent-members R4, inc-mvsjhna7 13:01:00): the switch and the verdict below judge the SAME
     // instant — the switch read a fractional clock and the verdict a floored one, so at reset + grace the switch moved
     // every conversation onto the member whose window had just landed while the verdict dropped that member
@@ -6765,7 +6778,7 @@ async function beforeAutoResumeFire(id, session, { personAsked = false } = {}) {
     // runs — only the spawn is throttled.
     if (target) await preFireProbe(target, session, { personAsked, tick: gateTick });
     if (session && session._gateDeferred && session._gateDeferred.why === 'tick-bound') return false;   // r6130: no stamp, no read: next tick   // r5863 (1): the bulk resume's attended press asks no unpressed door
-    if (target) await gateTurn(); // …and after the shared probe, each in its own turn again (above)
+    if (target) await gateTurnWhole(); // …and after the shared probe, each in its own turn again (above)
     // THE FRESH READING DECIDES — IN EVERY GATE (acceptance r2 + r3, reproduced: repro/r2/engine-r2.mjs gate,
     // repro/accept-r2/skeptic-gate-two-trace.mjs): the switch above judged the member it moved to on its CACHE; when the
     // reading after the probe (this gate's own, or the one it awaited) says that member cannot serve after all, the pool
@@ -13731,7 +13744,7 @@ function maybePoolAutoSwitchForPool(poolId, { force = false, now: nowIn = null, 
     if (a && a.type === 'pooled' && memberBoundPool(a)) { reconcileBoundAsks(); return; }   // B-4373 unit A: no engine pass decides anything for a member-bound pool (no default, no switch) — step 2 R2 / r13972 S4: but its cards' reconcile runs here, BEFORE the «auto» test
     if (_restartsOwed.size) askRestartsOwed(nowIn != null ? nowIn : Date.now());   // B-4b27: whatever the pool's mode
     if (!a || a.type !== 'pooled' || !a.auto) return;
-    if (_wholeLedger.holds()) return; // lane ledger-dedup-law r2: the estimate + dark-host pessimism below would read half the ledger — decided again at the warm's end
+    if (_wholeLedger.holds(poolId, { force, kick, only })) return; // lane ledger-dedup-law r2: the estimate + dark-host pessimism below would read half the ledger — decided again at the wait's end, as it was asked for
     const now = nowIn != null ? nowIn : Date.now(); // the pre-fire gate's ONE clock when it asks (pool-silent-members R4)
     // `force` passes this gate, which throttles per-RECORD kicks only. Six callers force it, each by design (B-403e's
     // first line, read at 2.369.408): the new-member wake (onMemberReadingFresh) and its login half

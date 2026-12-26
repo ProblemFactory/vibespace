@@ -272,7 +272,7 @@ app.get('/api/usage-stats', async (req, res) => {
     let walking = false;
     if (has || onlyPivots) { /* nothing to wait for */ } else if (early) { let tm = null; walking = await Promise.race([usageHistory.scanSettled().then(() => false), new Promise((r) => { tm = setTimeout(() => r(true), usageHistory.earlyWalkMs || 1500); })]); clearTimeout(tm); }
     else walking = !!(await usageHistory.figuresSettled())?.walking;
-    const told = onlyPivots ? {} : usageHistory.walkTold(walking, again);   // asked BEFORE the fold: a walk that ends beside it is not in its figures
+    const told = onlyPivots ? {} : usageHistory.walkTold(walking, again);   // asked BEFORE the fold: a walk that ends beside it is not in its figures (B-9a2a: the fold writes on it what of the hub's own rows it had to go without)
     const from = req.query.from ? parseInt(req.query.from, 10) : null;
     const to = req.query.to ? parseInt(req.query.to, 10) : null;
     const backend = req.query.backend || null;
@@ -293,7 +293,7 @@ app.get('/api/usage-stats', async (req, res) => {
     req.on?.('close', () => { if (!res.writableEnded) ac.abort(); });
     let answer;
     const rows = req.query.road === 'rows';   // B-360d unit 1: ?road=rows folds the ROWS (the release's road — the same answer, read from the ledger: a check, and the suites that drive the cold worker)
-    try { answer = await usageHistory.aggregateAsync({ from, to, backend, accounts, hostFilter, pivots, ...(rows ? { rows: true } : {}), ...(early ? { early: true } : {}) }, { signal: ac.signal }); } catch (e) {
+    try { answer = await usageHistory.aggregateAsync({ from, to, backend, accounts, hostFilter, pivots, ...(rows ? { rows: true } : {}), ...(early ? { early: true } : {}) }, { signal: ac.signal, note: onlyPivots ? null : told }); } catch (e) {
       // ledger-boot-load follow-up: LOADING is a STATE — its words and the time to ask again (the window does, by itself)
       if (e && e.code === 'LOADING') return res.status(503).json({ error: String(e.message || e), code: 'LOADING', nextTryAt: Number.isFinite(e.nextTryAt) ? e.nextTryAt : null, running: !!e.running });
       return res.status(e && e.code === 'BUSY' ? 429 : 503).json({ error: 'usage summary failed — ' + ((e && e.message) || e) + (e && /ABORTED|FOLD_TOO_BIG|STUCK/.test(e.code || '') ? '' : '; retry'), code: (e && e.code) || null });

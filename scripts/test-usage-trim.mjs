@@ -392,7 +392,7 @@ try {
     const stillRunning = !!big._evCache.absorbing; big._evCache.loading = null;
     const rel5 = Object.create(big); rel5._waitBigWarm = function () { if (this._booting()) return this._bootWait(); return this._pendingLeft() > this._takeoverMax() ? this.warmSettled() : null; }; // the release's body
     const relLook = await raceOf(rel5._waitBigWarm() || Promise.resolve());
-    writeRows(Array.from({ length: 500 }, () => mkRow(T - Math.floor(rnd() * DAY)))); const chained = big._absorbStepped(); // bytes that come mid-absorb
+    const late = Array.from({ length: 500 }, () => mkRow(T - Math.floor(rnd() * DAY))); writeRows(late); big._owe([...new Set(late.map((e) => shardOf(e.ts)))]); const chained = big._absorbStepped(); // the hub's own rows that come mid-absorb: owed by their month, as each append of the hub says it
     const agg = await big.aggregateAsync({ from: T - 20 * DAY, to: T + DAY, rows: true }); await pb; await chained;   // the row road (B-360d unit 1)
     ok(firstLook === 'waiting' && named && named.bytesLeft > 0, 'an async reader mid-absorb (more than the takeover bound left) gets the absorb to wait for, and the ledger says «loading»', { firstLook, named });
     ok(firstLook === 'waiting' && tookBig === 0 && agg && agg.totals && agg.totals.requests === nBig + 12500 && big._evCache.events.length + big._evCache.cold.n === nBig + 12500 && !big._evCache.absorbing,
@@ -405,7 +405,7 @@ try {
     const again = big._absorbStepped(), stepsAgain = big._evCache.absorbed; await again;
     ok(leftAfter == null && stepsAgain && stepsAgain.length >= 3 && big._evCache.events.length + big._evCache.cold.n === nBig + 24500, `an absorb that found nothing ends with no promise left on the cache (${leftAfter}); the next append is taken in ${stepsAgain && stepsAgain.length} steps`);
     const srcA = fs.readFileSync(path.join(REPO, 'src/usage-history.js'), 'utf8');
-    ok(/if \(appendedNow\) await this\._absorbStepped\(\);/.test(srcA) && /if \(sum\.appended\) this\._absorbStepped\(\);/.test(srcA), 'the scan awaits it before it settles; a host batch asks for it');
+    ok(srcA.includes("if (appendedNow) await this._walkWait('its new rows, read back', () => this._absorbStepped());") && srcA.includes('if (sum.appended || (this._owes && this._owes.size)) this._absorbStepped();'), 'the scan awaits it before it settles; a host batch asks for it');
   }
   console.log('§3t the equal-instant tie (the chain\'s cure, small — last: its rows draw nothing the legs before use)');
   { // a coldable row that comes while the stage is open, at the SAME ms as a row this trim MOVES, waits hot and moves at the next

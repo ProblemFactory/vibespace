@@ -439,7 +439,7 @@ export async function quiet(fn) { const o = console.log, c = console.warn, e = c
 
 /** what is at work for this process: a read sent off the loop and its close, a program and its pipes (they may close after it has ended, and its answer is told then), a thread that holds a job (src/safe-fs.js keeps its worker's port
  *  referenced for as long as it does). The store writer's thread and the usage ledger's are never referenced: they are asked themselves — the ledger's
- *  first load is asked for by a hub's first look at it and lands when its thread is done, then reads its folder on the loop and lets the pools decide:
+ *  first load is asked for by a hub's first look at it and lands when its thread is done, its later looks read its folder off the loop (row B-9a2a) and land a slice a turn, and either lets the pools decide:
  *  a step that did not wait for it had those calls or had them not, by how busy the machine was */
 const AT_WORK = /^(?:FSReq|CloseReq|DirHandle|Process|Pipe|MessagePort|Zlib)/;
 const { storeWriter } = require(path.join(REPO, 'src/store-writer.js'));

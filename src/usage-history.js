@@ -295,7 +295,8 @@ const LINE_MAX_BYTES = TAIL_STEP_BYTES;
 const TAKEOVER_MAX_BYTES = 8 * WARM_SLICE_BYTES;
 // B-9a2a: the hub's look at its ledger's files, off the loop — at most one in LOOK_EVERY_MS; sizes an append of its own ran into are read again
 // after LOOK_PAUSE_MS, LOOK_TRIES times; rows it appended and could not read back for ROWS_LATE_MS are said («loading»), never left out in silence
-const LOOK_EVERY_MS = 1000, LOOK_TRIES = 5, LOOK_PAUSE_MS = 20, ROWS_LATE_MS = 5000;
+const LOOK_EVERY_MS = 1000, LOOK_TRIES = 10, LOOK_PAUSE_MS = 10, ROWS_LATE_MS = 5000;
+const codeOf = (e) => (e && e.code) || (e && e.name) || 'error';   // what a file that refused is said by, never its message (it quotes a path)
 // r3: EVERY state a paused shard's remedy can be in — the notice (src/server/ledger-shape-notice.js D_NOW) and the Usage
 // window (src/lib/usage-ledger-note.js) each have a row for every one (test-ledger-whole-law ⑨ walks this list)
 const REMEDY_STATES = Object.freeze(['running', 'judging', 'failed', 'not-rewritten', 'insufficient', 'proven-over', 'ids', 'none']);
@@ -398,6 +399,7 @@ class UsageHistory {
     this._scanYield = scanYield;
     this._commitSliceBytes = commitSliceBytes;   // r10634 (9): the commit's slice (a suite passes a small one)
     this._onCommitSlice = typeof onCommitSlice === 'function' ? onCommitSlice : null;   // a suite's seam: called after each slice landed (a throw = a stop there)
+    this._owes = new Map(); this._ownAt = new Map(); this._commitMonths = null;   // B-9a2a: this hub's own rows not read back yet (_owe) · the months the commit under way appended to
     this._commitCaps = null;   // r10634 (9): while a commit's slices run, shard name → its size before them: a reader reads no further
     this._lanes = new (require('./usage-ledger-dedup.js').ShardLanes)();   // B-574d: every append to a shard, off the loop, one lane a shard
     // lane fuse-canary-notice (B-b327): `paused(roots)` = the mount-health gate (src/server/mount-health-watch.js) —
@@ -1097,7 +1099,7 @@ class UsageHistory {
             // r10917 S2 (R2's edge): the shard's LAST slice writes its line end even with no row in it — a torn tail that is a whole row lacking only
             // its line end is counted once at once, never left waiting for a later append (the same append, the same site)
             const endNl = !keep.length && i >= lines.length && !!(this._commitNeedNl && this._commitNeedNl.has(shard));
-            if (keep.length || endNl) { appendedNow = true; const torn = this._commitNeedNl && this._commitNeedNl.delete(shard); const text = (torn ? '\n' : '') + (keep.length ? keep.join('\n') + '\n' : '');   // r10737 R2: a torn last line (a kill inside an append) never eats this row
+            if (keep.length || endNl) { appendedNow = true; if (this._commitMonths) this._commitMonths.add(shard); const torn = this._commitNeedNl && this._commitNeedNl.delete(shard); const text = (torn ? '\n' : '') + (keep.length ? keep.join('\n') + '\n' : '');   // r10737 R2: a torn last line (a kill inside an append) never eats this row
               await this._walkWait(path.basename(shard), () => this._lanes.run(shard, () => this._lanes.append(shard, { name: 'usage-shards.write', text }))); if (keep.length) landed.push(keptIds); if (this._evCache) this._evCache.checkedAt = 0; } // our own append ⇒ next _loadEvents re-checks
             slice++;
             const more = i < lines.length || si < order.length - 1;
@@ -1128,9 +1130,8 @@ class UsageHistory {
       if (markGen != null) this._markCommittedGen = markGen;   // r10737 R4: the cursor write that holds this commit removes its mark when it LANDS
       this._writeCursors(deadFacts);
       this._liftCaps();   // the readers read on: every row of the pass is in its shard, the cursors handed to the writer
-      if (appendedNow) this._owe();
       if (markGen != null && this._cursorsJson === JSON.stringify(this._cursors)) await this._clearUnlandedIf(markGen);   // already on disk (nothing owed)
-      if (appendedNow) await this._absorbStepped(); // usage-cpu U5: the rows it appended are in the cache, taken a slice a turn, before the scan settles
+      if (appendedNow) await this._walkWait('its new rows, read back', () => this._absorbStepped()); // usage-cpu U5: the rows it appended are in the cache, taken a slice a turn, before the scan settles
       this._lastScan = Date.now(); left = walk.unread || null;
       // B-54e3 (主开发 r16419): A WALK THAT LEFT SOMETHING UNREAD for its storage's sake did not end well: what it read is in, the newest usage is not known to be
       if (!left) { this._walkGood = from; this._walkGoodNo = no; this._walkGoodT = began; this._walkBadAt = 0; this._walkBads = 0; this._walkLeft = null; this._walkLeftSaid = false; }
@@ -1232,7 +1233,7 @@ class UsageHistory {
     const sum = { appended: 0, duplicates: 0, lastTs: 0, lastRid: null };
     try {
       for (const shard of shards) await this._lanes.run(shard, () => this._appendMonth(shard, shardBuffers[shard], batch, sum));
-    } finally { if (sum.appended) this._absorbStepped(); }   // usage-cpu U5: the host's rows taken a slice a turn (a reader before the end takes over within the bound)
+    } finally { if (sum.appended || (this._owes && this._owes.size)) this._absorbStepped(); }   // usage-cpu U5: the host's rows taken a slice a turn (a reader before the end takes over within the bound)
     return sum;
   }
   /** One month's rows, in its shard's lane: judged against the index AS THE SHARD STANDS NOW (every append before this one has landed: a
@@ -1257,8 +1258,7 @@ class UsageHistory {
           if (!e || e.code !== 'ledger-file-replaced' || ++replaced > 2) throw e;
           for (const x of keep) batch.delete(x.rid);   // a repair renamed its rewrite in under these rows: judged again against the new file
           continue;
-        } finally { ix.appending = false; if (this._evCache) this._evCache.checkedAt = 0; } // our own append ⇒ next _loadEvents re-checks (2.369.36 throttle)
-        this._owe();
+        } finally { ix.appending = false; if (this._evCache) this._evCache.checkedAt = 0; this._owe([shard]); } // our own append ⇒ next _loadEvents re-checks (2.369.36 throttle) · B-9a2a: owed until read back, one that failed too (its bytes may be there)
         for (const e of keep) ix.rids.add(e.rid); ix.rows = (ix.rows || 0) + keep.length; // the index knows what it appended (and where the shard ends now)
         // r12634 h4 (lane lg-providers, 主开发 r12671): a stat that FAILED after the append cannot say where the shard ends now — the month's
         // index is DROPPED (read again whole at the next ingest, off the loop where large: each row counted once), never its old size kept
@@ -1293,12 +1293,31 @@ class UsageHistory {
    *  a slice at a time and is «loading» until its end (ledgerLoading; the async readers wait for this pass). */
   _absorbStepped() {
     const c = this._evCache;
-    if (!this.firstLoadInWorker || !c || c.booting) return Promise.resolve();
-    this._owe();
-    return this._absorb(c);
+    return !this.firstLoadInWorker || !c || c.booting ? Promise.resolve() : this._absorb(c);
   }
-  /** Rows of this hub's own are in a shard and not in the cache yet (rowsUnderWay): owed until a pass that BEGAN after them has landed. */
-  _owe() { const c = this._evCache; if (!this.firstLoadInWorker || !c || c.booting) return; c.owed = (c.owed || 0) + 1; c.owedAt ??= performance.now(); }
+  /** ROWS OF THE HUB'S OWN NOT READ BACK YET (rowsUnderWay), by their month's file: `_owes` = Map(file name → { at, since, part }). `at`: owed since;
+   *  `since`: the first append after the pass under way BEGAN, which it may not have seen (null: none). A pass that landed ends the debt of every
+   *  file it read, or moves it up to `since` (_owedRead): rows that keep coming are not late while each pass brings its own in. `_ownAt`: each
+   *  file's newest append — a cache built in the worker was read before some of them (_swapCache). */
+  _owe(shards) {
+    if (!this.firstLoadInWorker) return;
+    const at = performance.now();
+    for (const sh of shards) {
+      const month = path.basename(sh), d = this._owes.get(month);
+      this._ownAt.set(month, at);
+      if (!d) this._owes.set(month, { at, since: at, part: false }); else if (d.since === null) d.since = at;
+    }
+  }
+  /** What the pass that landed read (`shards`: its look's) is owed no more → is there a file with rows that came while it ran? A file it could NOT read stays owed where the
+   *  rows are this hub's own; another month's never holds them (a link to a disk that is gone: said once, _sayUnread). One that is no longer there owes nothing. */
+  _owedRead(shards) {
+    let more = false;
+    for (const [fn, d] of [...this._owes]) {
+      if (shards.get(fn) === null && this._ownAt.has(fn)) continue;
+      if (d.since === null) this._owes.delete(fn); else { d.at = d.since; d.part = false; more = true; }
+    }
+    return more;
+  }
   /** The one pass under way, or a new one → a promise that never rejects. */
   _absorb(c) {
     if (c.absorbing) return c.absorbing;
@@ -1308,88 +1327,106 @@ class UsageHistory {
   }
   async _absorbPasses(c) {
     for (;;) { // rows that came while a pass ran are taken by the next one, which the same promise waits for
-      const owed = c.owed || 0;
-      let ok = false;
-      try { ok = await this._absorbPass(c); } catch (e) {
+      for (const d of this._owes.values()) d.since = null;
+      let read = null;
+      try { read = await this._absorbPass(c); } catch (e) {
         if (!this._lookSaid) { this._lookSaid = true; console.warn(`[usage] the usage ledger's files could not be read (${(e && e.code) || (e && e.name) || 'error'}) — the usage figures stay as they were last read; they are looked at again at the next ask (said once until they are read)`); }
       }
-      if (!ok || this._evCache !== c) return;
+      if (!read || this._evCache !== c) return;
       this._lookSaid = false;
-      if ((c.owed || 0) === owed) { c.owedAt = null; return; }
+      if (!this._owedRead(read)) return;
     }
   }
-  /** ONE PASS: the look aside, then its rows a slice a turn → true when all it saw has landed. */
+  /** ONE PASS: the look aside, then its rows a slice a turn → the look's shards when all it saw has landed, else null. */
   async _absorbPass(c) {
     c.checkedAt = Date.now();
     const look = await this._lookAside(c);
-    if (!look || this._evCache !== c) return false;
+    if (!look || this._evCache !== c) return null;
     if (!c.whole) { // no whole cache to keep serving, and a shard is no longer the one it read: dropped; the next ask starts the first load again, off the loop
       const gone = [...c.consumed.keys()].find((fn) => !look.shards.has(fn)), why = gone ? `a shard vanished (${gone})` : [...look.shards.values()].map((at) => at && at.why).find(Boolean);
-      if (why) { this._rebuildInWorker(why, c); return false; }
+      if (why) { this._rebuildInWorker(why, c); return null; }
     }
     const gen = this._loadSteps(WARM_SLICE_BYTES, TRIM_BATCH_ROWS, look);
     c.look = look;
+    let took = 0;
     try {
       for (;;) {
         if (c.pending === gen) c.pending = null;
         const n0 = c.events.length + c.cold.n, r = gen.next();
-        c.absorbed.push(c.events.length + c.cold.n - n0);
-        if (r.done) return look.landed && look.whole;
+        c.absorbed.push(c.events.length + c.cold.n - n0); took += c.events.length + c.cold.n - n0;
+        if (r.done) return look.landed ? look.shards : null;
         c.pending = gen;
-        if (r.value) { const { fn, from, to } = r.value, at = look.shards.get(fn); at.buf = null; at.buf = await this._readAside(fn, at.st, from, to); at.from = from; if (!at.buf) return false; }
+        if (r.value) { const { fn, from, to } = r.value, at = look.shards.get(fn); at.buf = null; at.buf = await this._readAside(fn, at.st, from, to); at.from = from; if (!at.buf) return null; }
         else await new Promise((res) => setImmediate(res));
-        if (this._evCache !== c) return false;
+        if (this._evCache !== c) return null;
       }
     } finally {
       if (c.pending === gen) c.pending = null;
       c.look = null;
-      if (!look.landed) { try { gen.return(); } catch { } if (look.big) c.owedAt ??= performance.now(); } // part of a long pass stands in the cache: under way until one lands whole
+      if (!look.landed) {
+        try { gen.return(); } catch { }
+        // PART OF A LONG PASS STANDS IN THE CACHE: what is left of its files is owed, and said at once («loading», _rowsLate) — a count now is of half a pass
+        if (look.big && took && this._evCache === c) for (const [fn, at] of look.shards) if (at && !at.why && at.lim > (c.consumed.get(fn) || 0)) { const d = this._owes.get(fn); if (d) d.part = true; else this._owes.set(fn, { at: performance.now(), since: null, part: true }); }
+      }
     }
   }
   /** THE SHARDS AS THEY ARE NOW, asked off the loop, one after the other (never four of the thread pool's four threads on a disk that
-   *  does not answer) → Map(file name → its stat, or null: not read). «No folder yet» is no shard; any other error is thrown. */
-  async _shardStats() {
+   *  does not answer) → Map(file name → its stat, or null: not read, its code in `unread`). «No folder yet» is no shard; any other error is thrown. */
+  async _shardStats(unread = null) {
     let names = [];
     try { names = await fs.promises.readdir(this.dir); } catch (e) { if (!e || e.code !== 'ENOENT') throw e; }
     const out = new Map();
-    for (const f of names.filter((x) => /^events-\d{4}-\d{2}\.ndjson$/.test(x)).sort()) out.set(f, await fs.promises.stat(path.join(this.dir, f)).catch(() => null));
+    for (const f of names.filter((x) => /^events-\d{4}-\d{2}\.ndjson$/.test(x)).sort()) out.set(f, await fs.promises.stat(path.join(this.dir, f)).catch((e) => { if (unread) unread.set(f, codeOf(e)); return null; }));
     return out;
   }
-  /** THE LOOK: what the shards hold past the cache's places, as ONE instant would show it → { shards: Map(name → { st, why | lim, from, buf }),
-   *  left, big, whole }, or null (looked at again at the next ask).
+  /** A month's file that could not be read is said once, by its month and the code, until it reads again: what is not read of it is in no figure. */
+  _sayUnread(unread) {
+    const said = this._unreadSaid || (this._unreadSaid = new Set());
+    for (const fn of [...said]) if (!unread.has(fn)) said.delete(fn);
+    for (const [fn, code] of unread) if (!said.has(fn)) { said.add(fn); console.warn(`[usage] the usage ledger's file of ${fn.slice(7, 14)} could not be read (${code}) — what was not read of it is in no figure; it is asked again at each look (said once until it reads)`); }
+  }
+  /** THE LOOK: what the shards hold past the cache's places, as ONE instant would show it → { shards: Map(name → { st, why | lim, from, buf }, or null: a file
+   *  that could not be read, passed by as it always was, and said), left, big }, or null (looked at again at the next ask).
    *  NO HALF BATCH (what a synchronous look had for nothing): a shard with an append in flight, or in a commit under way, is read up to its size
    *  before it; an append that BEGAN while the sizes were being read makes them no one instant, so they are read again — only a commit's own
    *  shards may grow meanwhile, since nothing past its caps is read. */
   async _lookAside(c) {
-    let stats, was, caps;
+    let stats, was, caps, begun, unread;
     for (let tries = 0; ; tries++) {
-      was = this._lanes.standing(); caps = this._commitCaps;
-      stats = await this._shardStats();
+      was = this._lanes.standing(); caps = this._commitCaps; unread = new Map();
+      stats = await this._shardStats(unread);
       if (this._evCache !== c) return null;
-      if (!this._lanes.begunSince(was).some((fn) => !(caps && caps.has(fn)))) break;
+      begun = this._lanes.begunSince(was);
+      if (!begun.some((fn) => !(caps && caps.has(fn)))) break;
       if (tries >= LOOK_TRIES) return null;
       await new Promise((res) => { setTimeout(res, LOOK_PAUSE_MS).unref?.(); });
     }
-    const shards = new Map(), look = { shards, left: 0, big: false, whole: true, landed: false };
+    const shards = new Map(), look = { shards, left: 0, big: false, landed: false };
+    const readOf = (fn, st, from, to) => this._readAside(fn, st, from, to).catch((e) => { unread.set(fn, codeOf(e)); return undefined; });   // a file that refuses its read is passed by like one that refuses its size
     for (const [fn, st] of stats) {
       shards.set(fn, null);
-      if (!st) { look.whole = false; continue; }
+      if (!st) continue;
       const consumed = c.consumed.get(fn) || 0, mark = c.marks.get(fn);
       let holds = true;
       if (consumed && mark && mark.ino === st.ino && st.size > consumed && mark.probe && mark.probe.length) {
-        const b = await this._readAside(fn, st, consumed - mark.probe.length, consumed);
-        if (!b || this._evCache !== c) return null; // another file by now: the next look sees it whole
+        const b = await readOf(fn, st, consumed - mark.probe.length, consumed);
+        if (b === null || this._evCache !== c) return null; // another file by now: the next look sees it whole
+        if (!b) continue;
         holds = b.equals(mark.probe);
       }
-      const says = this._shardSays(c, fn, st, was.before.get(fn), caps ? caps.get(fn) : undefined, () => holds);
+      // an append of a commit that began after `standing()` is in flight like one before it: its new time says nothing of a rewrite until its size is there
+      const cap = caps ? caps.get(fn) : undefined, flying = was.before.has(fn) || !begun.includes(fn) ? was.before.get(fn) : cap;
+      const says = this._shardSays(c, fn, st, flying, cap, () => holds);
       shards.set(fn, { st, ...says, from: consumed, buf: null });
       if (!says.why) look.left += says.lim - consumed;
     }
     look.big = look.left > this._takeoverMax();
     if (!look.big) for (const [fn, at] of shards) if (at && !at.why && at.lim > at.from) {
-      at.buf = await this._readAside(fn, at.st, at.from, at.lim);
-      if (!at.buf || this._evCache !== c) return null;
+      at.buf = await readOf(fn, at.st, at.from, at.lim);
+      if (at.buf === null || this._evCache !== c) return null;
+      if (!at.buf) { shards.set(fn, null); look.left -= at.lim - at.from; }
     }
+    this._sayUnread(unread);
     return look;
   }
   /** [from, to) of a shard off the loop, out of the very file the look saw → a Buffer, or null (another file by now, or shorter). */
@@ -1401,24 +1438,44 @@ class UsageHistory {
       return (await readExact(fh, b, 0, b.length, from)) === b.length ? b : null;
     } finally { try { await fh.close(); } catch (e) { console.warn(`[usage] ${fn}: its read handle did not close (${(e && e.code) || e})`); } }
   }
-  /** Rows this hub appended that its cache does not hold yet → { underWay, bytesLeft }, else null. They land in ms; past ROWS_LATE_MS (a disk that does
-   *  not answer) the whole ledger says «loading» (ledgerLoading). The pool engine's two money writers wait for them at once (wholeLedgerGate). */
-  rowsUnderWay() { const c = this._evCache; return c && !c.booting && c.owedAt != null ? { underWay: true, bytesLeft: c.look ? c.look.left : 0 } : null; }
-  _rowsLate() { const r = this.rowsUnderWay(); return r && performance.now() - this._evCache.owedAt >= (this.rowsLateMs || ROWS_LATE_MS) ? { ...r, late: true, at: Date.now() } : null; }
-  /** The end of the pass that takes them — or, when the last one failed, of a new one after a pause (a waiter that asks again never spins). */
+  /** Rows this hub appended that its cache does not hold yet → { underWay, bytesLeft (null: not known yet), since (performance.now's clock), part }, else null. They land in
+   *  ms; past ROWS_LATE_MS (a disk that does not answer), or where half of a long pass stands, the whole ledger says «loading» (ledgerLoading). Who DECIDES or WRITES from the
+   *  ledger waits for them at once, for as long as it takes (wholeLedgerGate); who shows a figure waits ROWS_LATE_MS at the most. */
+  rowsUnderWay() {
+    const c = this._evCache; if (!c || c.booting || !this._owes.size) return null;
+    const owes = [...this._owes.values()];
+    return { underWay: true, bytesLeft: c.look ? c.look.left : null, since: Math.min(...owes.map((d) => d.at)), part: owes.some((d) => d.part) };
+  }
+  _lateMs() { return this.rowsLateMs || ROWS_LATE_MS; }
+  _rowsLate() { const r = this.rowsUnderWay(); return r && (r.part || performance.now() - r.since >= this._lateMs()) ? { ...r, late: true, at: Date.now() } : null; }
+  /** THREE WAITS, each with its askers: `_rowsIn` — the end of the pass that takes them, or, when the last one failed, of a new one after a pause (a waiter that
+   *  asks again never spins): whoever decides, through `whenWarm` · `_readerWait` — the same, with an end: who shows a figure · `whenWarm` (usage-hold-road.js) — the
+   *  whole ledger, the first load and the first learn too: the gate. */
   _rowsIn() {
     if (!this.rowsUnderWay()) return null;
     const c = this._evCache;
-    return c.absorbing || new Promise((res) => { setTimeout(() => { if (this._evCache === c) this._absorb(c).then(res); else res(); }, LOOK_EVERY_MS).unref?.(); });
+    return c.absorbing || new Promise((res) => { setTimeout(() => { if (this._evCache === c) this._absorb(c).then(res); else res(); }, this.lookEveryMs || LOOK_EVERY_MS).unref?.(); });
   }
-  /** An ASYNC reader's wait: a pass past the takeover bound; else this hub's own rows under way, at most ROWS_LATE_MS after they were appended. */
-  _readerWait() {
-    const big = this._waitBigWarm();
-    if (big || !this.rowsUnderWay()) return big;
-    const left = this._evCache.owedAt + (this.rowsLateMs || ROWS_LATE_MS) - performance.now();
+  /** An ASYNC reader's wait: a pass past the takeover bound; else this hub's own rows under way, at most ROWS_LATE_MS after they were appended — and, for one that asks again
+   *  after a wait (`w`: its own, kept between them), after its first: rows that keep coming hold no answer. */
+  _readerWait(w = {}) {
+    const big = this._waitBigWarm(), r = big ? null : this.rowsUnderWay();
+    if (!r) return big;
+    const now = performance.now(), left = Math.min(r.since + this._lateMs(), (w.until ??= now + this._lateMs())) - now;
     if (!(left > 0)) return null;
     let t = null;
     return Promise.race([this._rowsIn(), new Promise((res) => { t = setTimeout(res, left); t.unref?.(); })]).finally(() => clearTimeout(t));
+  }
+
+  /** The gate's word for one who needs a decision in its own call: a reader's wait, a moment at the most. */
+  rowsRead() { return this._readerWait(); }
+  /** What an answer says when it goes without rows of the hub's own, in `walkTold`'s words (`note.walk`; the page says it and asks again by itself): the data folder's disk
+   *  has not answered since then, its read fails — or they are only a moment behind. */
+  _noteOwed(note) {
+    const r = this.rowsUnderWay(); if (!r) return;
+    const age = performance.now() - r.since, since = Math.round(Date.now() - age), bad = this._lookSaid || [...this._owes.keys()].some((fn) => this._unreadSaid && this._unreadSaid.has(fn));
+    const was = note.walk || { id: this._walkName(this._scanning ? this._walkNo : this._walkNo + 1), since, stands: null };
+    note.walk = was.stands || was.failed ? was : { ...was, ...(bad ? { failed: { since } } : age >= this._lateMs() ? { stands: { since, place: 'data' } } : {}) };
   }
 
   // ── L0: the cursor store (design 011) ──────────────────────────────────────
@@ -1468,7 +1525,7 @@ class UsageHistory {
     // r10917 M1: the commit's generation has its OWN name — the hold road (its methods on this same prototype) keeps `_markGen` as its table
     const mark = path.join(this.dir, COMMIT_MARK), gen = this._commitMarkGen = (this._commitMarkGen || 0) + 1;
     await this._markOp(() => renameSyncedAsync(mark + '.tmp', mark, JSON.stringify({ v: COMMIT_MARK_V, at: Date.now(), shards }), { where: `[usage-history] ${COMMIT_MARK}`, say: (l) => console.warn(l) }));
-    this._commitCaps = caps; this._commitNeedNl = needNl;
+    this._commitCaps = caps; this._commitNeedNl = needNl; this._commitMonths = new Set();
     return gen;
   }
   /** r10737 R2: does the shard's last byte (at `size` − 1) end a line? Read off the loop through the counted reader; a byte not read is
@@ -1481,7 +1538,7 @@ class UsageHistory {
   }
   /** the mark's writes and its removals, one at a time (a removal never lands over a newer commit's write) */
   _markOp(fn) { const run = (this._markChain || Promise.resolve()).then(fn); this._markChain = run.then(() => { }, () => { }); return run; }
-  _liftCaps() { this._commitCaps = null; this._commitNeedNl = null; if (this._evCache) this._evCache.checkedAt = 0; }
+  _liftCaps() { const wrote = this._commitMonths; this._commitCaps = this._commitNeedNl = this._commitMonths = null; if (this._evCache) this._evCache.checkedAt = 0; if (wrote && wrote.size) { this._owe(wrote); this._absorbStepped(); } }   // B-9a2a: what it appended is owed and read back however it ended: whole, half way, or let go for another cursor store
   /** r10737 R4: THE MARK GOES WHEN THE CURSORS HAVE LANDED — removed for commit `gen` only while no later commit has written the mark
    *  since (its own landing removes it then): a stop between the last slice and the cursor write is covered as every other stop.
    *  OFF the loop, through the mark's own queue; a removal that fails is said once (the next walk reads the mark: what it names is
@@ -2465,10 +2522,11 @@ class UsageHistory {
   /** Resolves when no rebuild is in flight (a test; a reader that wants the rebuilt figures). Never rejects. */
   rebuildSettled() { return this._rb ? this._rb.p.then(() => { }, () => { }) : Promise.resolve(); }
   async _rebuildJob(job) {
-    const t0 = Date.now();
+    const t0 = Date.now(), began = performance.now();
     try {
       const res = await this._inWorker({ op: 'rebuild', dir: this.dir, windowMs: this._ledgerWindowMs(), hotMaxBytes: this._ledgerHotMaxBytes(), coldMaxBytes: this._coldMaxBytes() }, []);
       const t1 = Date.now(), next = await this._stageBuilt(res.built);
+      this._owe([...this._ownAt].filter(([, at]) => at >= began).map(([fn]) => fn));   // B-9a2a: appended after the worker began to read, so perhaps not in what it built — whatever the cache before it had read
       this._swapCache(next);
       this._rbFail = null;
       const rows = next.events.length + next.cold.n, b = this._boot;
@@ -2785,10 +2843,11 @@ class UsageHistory {
    *  (verify #0/#9): a stale place ⇒ rebuild + re-run IN THE WORKER (≤ 3), then an error; a worker death /
    *  out-of-memory / the deadline ⇒ an error every waiter gets (verify #1/#2). The queue holds ≤ 4 distinct
    *  folds (a 5th is refused) and a request that went away leaves it (verify #14). */
-  aggregateAsync(opts = {}, { signal = null } = {}) {
-    const big = this._readerWait(); // lane ledger-dedup-law: never a half ledger, never a takeover past the bound — wait for the warm (B-9a2a: and for this hub's own rows on their way in)
-    if (big) return big.then(() => this.aggregateAsync(opts, { signal }));
+  aggregateAsync(opts = {}, { signal = null, note = null, wait = {} } = {}) {   // `note`: what it had to go without is written on it (_noteOwed)
+    const big = this._readerWait(wait); // lane ledger-dedup-law: never a half ledger, never a takeover past the bound — wait for the warm (B-9a2a: and for this hub's own rows on their way in)
+    if (big) return big.then(() => this.aggregateAsync(opts, { signal, note, wait }));
     this._loadEvents();
+    if (note) this._noteOwed(note);
     const c = this._evCache;
     // B-360d unit 1 (law 4): THE CELLS ANSWER — every range, filter and pivot, folded in slices, reading only an edge's or a
     // straddling slot's rows. The row fold below is the road only while there are no cells (the boot's placeholder, a stood-down

@@ -164,9 +164,9 @@ console.log('② the numbers after the load = a synchronous load\'s');
 console.log('③ rows that arrive during the load are in the cache once after the swap; a reader between sees none');
 const newRow = (rid, extra = {}) => JSON.stringify({ rid, mid: 'msg_' + rid, ts: NOW - 60e3, sid: 'sid-during', be: 'claude', model: 'claude-fable-5-1', acct: null, atype: 'unknown', aname: null, mode: 'chat', cwd: '/srv/work/hub', origin: 'main', i: 11, o: 7, cw5: 0, cw1: 0, cr: 3, ...extra });
 const deviceRow = (rid) => JSON.stringify({ rid, ts: NOW - 50e3, sid: 'sid-dev', model: 'claude-opus-5-5', cwd: '/srv/work/app', origin: 'main', i: 13, cw5: 1, cw1: 0, cr: 500, o: 9 });
-async function during(UH, tag) {
+async function during(UH, tag, { whole = true } = {}) {
   const d = copyOf(), u = hub(UH, d, { rebuildWorkerFile: SLOW(300) }), newest = path.join(ledgerDir(d), shards(d).at(-1));
-  const between = [];
+  const between = []; let behind = 0;
   const stage = u._stageBuilt.bind(u);
   u._stageBuilt = async (b) => { // the worker has read every shard: these come after its read, before the swap
     fs.appendFileSync(newest, newRow(`req_after_read_${tag}`) + '\n' + allLines[allLines.length - 2] + '\n'); // a new turn + a line re-written (a known rid)
@@ -180,10 +180,12 @@ async function during(UH, tag) {
     let r = await u.ingestRemoteEvents('host-d', 'D', deviceRow(`req_dev_${tag}`) + '\n'); // a device's stream lands
     if (r && r.deferred) { await u.ingestIndexSettled?.(); r = await u.ingestRemoteEvents('host-d', 'D', deviceRow(`req_dev_${tag}`) + '\n'); }
     between.unshift({ rows: rowsOf(u).length, knows: ['req_before_read_', 'req_after_read_', 'h:host-d:req_dev_'].map((p) => u.ledgerKnowsId(p + tag)), loading: !!u.ledgerLoading(), first: r });
-    await u.bootLoadSettled(); await u.whenWarm(); // B-9a2a: the rows appended meanwhile are read off the loop after the swap; the whole ledger is whenWarm's word
+    await u.bootLoadSettled(); await u._evCache.absorbing; // B-9a2a: the rows appended meanwhile are read off the loop, by the pass the swap itself begins
+    behind = rowsOf(u).filter((e) => e.rid === `req_after_read_${tag}`).length;
+    if (whole) await u.whenWarm(); // …and the whole ledger is whenWarm's word (it asks again by itself while a row of the hub's own is owed)
   });
   const rows = rowsOf(u), n = (rid) => rows.filter((e) => e.rid === rid).length;
-  return { u, between, said, total: rows.length, n: { before: n(`req_before_read_${tag}`), after: n(`req_after_read_${tag}`), dev: n(`h:host-d:req_dev_${tag}`), rewritten: n(JSON.parse(allLines[allLines.length - 2]).rid) } };
+  return { u, between, behind, said, total: rows.length, n: { before: n(`req_before_read_${tag}`), after: n(`req_after_read_${tag}`), dev: n(`h:host-d:req_dev_${tag}`), rewritten: n(JSON.parse(allLines[allLines.length - 2]).rid) } };
 }
 {
   const r = await during(UsageHistory, 'a');
@@ -192,8 +194,8 @@ async function during(UH, tag) {
   ok(r.n.before === 1 && r.n.after === 1 && r.n.dev === 1 && r.n.rewritten === 1 && r.total === fx.rows + 3, `③ after the swap each is in the cache ONCE: before the worker's read ${r.n.before}, after it ${r.n.after}, the device's ${r.n.dev}, the re-written line's rid ${r.n.rewritten}; ${r.total} rows = ${fx.rows} + 3`);
   // usage-cpu U5: the swap's absorb re-checks the files too — the planted bug keeps the re-check time AND takes nothing appended
   const kept = uhSrc.replace('_swapCache(next) { next.checkedAt = 0; this._evCache = next; this.ledgerGen = (this.ledgerGen || 0) + 1; this._absorbStepped(); }', '_swapCache(next) { next.checkedAt = Date.now(); this._evCache = next; this.ledgerGen = (this.ledgerGen || 0) + 1; }');
-  const R = await during(M.load(UH_REL, kept, 'kept').UsageHistory, 'b');
-  ok(kept !== uhSrc && R.n.after === 0, `control (a swap that keeps a re-check time): the row appended during the hand-over is in the cache ${R.n.after}× ⇒ RED`);
+  const R = await during(M.load(UH_REL, kept, 'kept').UsageHistory, 'b', { whole: false });
+  ok(kept !== uhSrc && r.behind === 1 && R.behind === 0, `control (a swap that keeps a re-check time): behind the swap the row appended during the hand-over is in the cache ${R.behind}×, where the pass the swap begins has it ${r.behind}× ⇒ RED`);
 }
 
 // ── ④ A WORKER THAT FAILS ────────────────────────────────────────────────────────────────────────────────────────────
