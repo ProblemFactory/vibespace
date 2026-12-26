@@ -198,12 +198,12 @@ try {
   // nothing for the second; the older page takes it, by the byte the list was loaded from (`began`). A list loaded between the two has the second in a card of its own till that leaves too
   await section(async () => {
     const hook = (t, words) => ({ type: 'attachment', uuid: uid(), ...stampOf(t), attachment: { type: 'hook_success', hookName: 'Stop:floor', hookEvent: 'Stop', content: words } });
-    const recs = chat(LONG, { 49: () => hook(when(50) - 1000, 'the hook said it'), 51: () => hook(when(50) + 2000, 'the hook said it again, and longer') }), W = await loaded(recs), hooks = (list) => list.filter((m) => J(m.content).includes('the hook said it')).length;
-    const cutTo = async (from, floors, F) => { const w = await loaded(recs, { from }); const cuts = floors.map((at) => cut(w, at, F).ok); return [cuts.every(Boolean), (await seam(w, W, floors.at(-1), { roads: [true] })).length, w.session._residentStart.began === bytesTo(recs, from)]; };
+    const recs = chat(LONG, { 49: () => hook(when(50) - 1000, 'the hook said it'), 51: () => hook(when(50) + 2000, 'the hook said it again, and longer') }), W = await loaded(recs), hooks = (list) => list.filter((m) => J(m.content).includes('the hook said it')).length, longer = (cards) => J(cards.map((m) => m.content)).split('and longer').length - 1;
+    const cutTo = async (from, floors, F) => { const w = await loaded(recs, { from }); const cuts = floors.map((at) => cut(w, at, F).ok), pages = await upward(w, floors.at(-1), 10, true); return [cuts.every(Boolean), (await seam(w, W, floors.at(-1), { roads: [true] })).length, longer([...pages.flatMap((p) => p.messages || []), ...w.list()]), w.session._residentStart.began === bytesTo(recs, from)]; };
     const LISTS = { 'loaded whole': [0, [AT]], 'loaded from line 20': [20, [AT]], 'cut twice': [20, [40, AT]], 'loaded between the two': [50, [AGAIN]] }, got = {}, red = {}, floorWith = (tag, edits) => MUT.load('src/server/history-floor.js', changed('src/server/history-floor.js', edits, tag), tag), blind = floorWith('no-began', [[' began: Number.isFinite(stamp.began) ? stamp.began : stamp.byte,', '']]);
-    for (const [name, [from, floors]] of Object.entries(LISTS)) { got[name] = await cutTo(from, floors, FL); red[name] = (await cutTo(from, floors, blind))[1]; }
-    ok(hooks(W.list()) === 1 && Object.values(got).every((x) => J(x) === '[true,0,true]'), 'a hook\'s second record behind the floor stands in the card of the first, on the older page, and nowhere twice: ' + Object.keys(LISTS).join(', '), got);
-    ok(J(Object.values(red).map((n) => n > 0)) === '[true,true,true,false]', 'RED (the stamp says nothing of where the list was loaded from): its words are on no page', red);
+    for (const [name, [from, floors]] of Object.entries(LISTS)) { got[name] = await cutTo(from, floors, FL); red[name] = (await cutTo(from, floors, blind))[2]; }
+    ok(hooks(W.list()) === 1 && longer(W.list()) === 1 && Object.values(got).every((x) => J(x) === '[true,0,1,true]'), 'a hook\'s second record behind the floor stands in the card of the first, on the older page, and nowhere twice: ' + Object.keys(LISTS).join(', '), got);
+    ok(J(Object.values(red)) === '[0,0,0,1]', 'RED (the stamp says nothing of where the list was loaded from): its words are on no page', red);
   });
   // THE SEARCH INDEX, a batch of it refused behind a cut: a card kept for the older pages is sent again with them, and is none of those that left the list. By the CARD's id: a notice's
   // due goes by its store's

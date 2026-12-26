@@ -13,7 +13,7 @@
  *   waits on (an open question, a helper that runs: `keeper`).
  * WHAT IT ASKS THE FILE: the lines still missing above that place (linesLeft), then the places where a list could begin, PLACES at most, in ONE walk (recordsAt).
  * IN PORTIONS, a turn of the loop each: how many cards leave at one step follows what the last one took, for no step may hold the loop HOLD_MS (r17826). What the hub knows is read again before each: a list read
- *   anew, a page that cannot read about a floor, a rewind on its way, the switch. One step that is over the bound though no smaller one could be made ends the pass, and is counted.
+ *   anew, a page that cannot read about a floor, a rewind on its way, the switch, how far the search index was handed the cards. One step that is over the bound though no smaller one could be made ends the pass, and is counted.
  * TO NO END, NOT EACH MINUTE: a conversation whose file was read and whose list was cut nowhere is left alone for a minute, then two, four, up to REST_MAX of them; a cut ends that.
  * A REFUSAL is no fault and gets no journal line (one that waits for a helper comes each minute): it is counted by its word (`stats`). A conversation that was cut gets one line.
  */
@@ -132,6 +132,9 @@ async function cutAt(session, places, goes) {
   while (left.length) {
     await yieldTurn();
     if (!goes()) { done.why = 'changed'; break; }
+    // how far the index was handed the cards is asked at EACH step, in its own turn: a batch refused while the file was read is owed again, and of what would leave above that place nobody would send the words
+    const sent = SEARCH.sentTo(session); left = left.filter((p) => p.pos <= sent);
+    if (!left.length) { done.why = 'unsent'; break; }
     let k = 0;
     while (k + 1 < left.length && left[k + 1].pos - mm.posOf(0) <= portion) k++;
     const { pos, ...at } = left[k], t0 = clock();
@@ -187,7 +190,7 @@ async function trim(session, sid = null) {
   if (!known.length) return toNoEnd('no-place');
   const done = await cutAt(session, known, goes);
   st.longest = Math.max(st.longest, done.longest);
-  if (!done.steps) return done.why === 'changed' ? done.why : toNoEnd(done.why);
+  if (!done.steps) return done.why === 'changed' || done.why === 'unsent' ? done.why : toNoEnd(done.why);
   resting.delete(mm);
   st.trims++; st.steps += done.steps; st.cards += done.cards;
   for (const id of new Set([session.claudeSessionId, session.backendSessionId])) if (id) require('../session-store.js').trimFacts(String(id)).catch(() => { });   // the kept reading of what left goes with it

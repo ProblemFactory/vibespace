@@ -8,7 +8,7 @@
 //   §3 IN PORTIONS, a turn of the loop each: they grow while a step is quick and are halved where one was slow, one over the bound with no smaller one to be had ends the pass; and how long a step holds the loop over
 //      a hundred thousand cards (printed)
 //   §4 WHAT ENDS IT ABOVE THAT: a call that still runs, the last turn, what the search index was not sent; each gone, the next pass goes on. A place is no card that hangs together with the one above it
-//   §5 WHAT CHANGES MEANWHILE: a page without the word, the switch, the hub's stop, a list read anew, a place the file does not know, a step that throws, one that names a card that stays; a conversation whose file is
+//   §5 WHAT CHANGES MEANWHILE: a page without the word, the switch, the hub's stop, a list read anew, a place the file does not know, a step that throws, one that names a card that stays, a batch the search index refused; a conversation whose file is
 //      read to no end is left alone, longer each time; one that throws takes nobody's turn, and somebody who waits for a conversation goes before all of them
 //   The red copies stand beside their legs.
 import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
@@ -145,7 +145,7 @@ try {
     ok(J(none) === '["little",true,1]' && J(part) === '[null,true]' && J(rest) === '[null,true]', 'what the search index was not sent yet stays: it is asked to take it, and the next pass goes on', { none, part, rest });
     // RED COPIES of these
     const bySearch = async (of) => { const w = await loaded(chat(N6), { from: 20 }); hub.sent = () => w.mm().posOf(130); try { await trim(w, { of, marks: closeTo(w, 150) }); return (w.session._historyFloor || { at: 0 }).at; } finally { hub.sent = () => Infinity; } };
-    const reds = [await inTurn(MUTE('into-turn', [['lastTurn(mm.messages), ', '']])), await bySearch(T), await bySearch(MUTE('unsent', [[', mm.idxOf(sent));', ');']]))];
+    const reds = [await inTurn(MUTE('into-turn', [['lastTurn(mm.messages), ', '']])), await bySearch(T), await bySearch(MUTE('unsent', [[', mm.idxOf(sent));', ');'], ['    const sent = SEARCH.sentTo(session); left = left.filter((p) => p.pos <= sent);\n', '']]))];
     ok(reds[0][1] > 250, 'RED (the last turn not looked for): the list begins inside it', reds[0]);
     ok(reds[1] > 0 && reds[1] <= 130 && reds[2] > 200, 'RED (the search index not asked): cards leave that it was never sent', reds.slice(1));
     // A PLACE NEVER HANGS TOGETHER WITH THE CARD ABOVE IT. A long turn: words and a call of one message on two lines, its result, over and over
@@ -174,6 +174,10 @@ try {
     const real = LINES.recordsAt, reading = async (answer) => { const w = await loaded(chat(N6), { from: 20 }), mm = w.mm(), n = w.list().length; LINES.recordsAt = async (s, ids) => answer(w, await real(s, ids)); try { return [await trim(w), n - mm.messages.length, w]; } finally { LINES.recordsAt = real; } };
     const swapped = await reading((w, r) => { w.session._normalizer = N.createMessageManager('claude', w.sid, { threadId: w.conv }); return r; }), unread = await reading(() => ({ said: 'not-read' }));
     ok(J([swapped, unread].map((x) => x.slice(0, 2))) === J([['changed', 0], ['not-read', 0]]) && !swapped[2].session._historyFloor, 'a list replaced while the file is read, and a file that is not read: nothing is cut', [swapped, unread].map((x) => x.slice(0, 2)));
+    // the index refuses a batch while the file is read: its cards are owed, and stay
+    const refused = async (of = T) => { const w = await loaded(chat(N6), { from: 20 }), n = w.list().length, far = w.mm().posOf(130); LINES.recordsAt = async (s, ids) => { const r = await real(s, ids); hub.sent = () => far; return r; }; try { return [await trim(w, { of }), n - w.list().length]; } finally { LINES.recordsAt = real; hub.sent = () => Infinity; } };
+    const owes = await refused(), took = await refused(MUTE('sent-once', [['    const sent = SEARCH.sentTo(session); left = left.filter((p) => p.pos <= sent);\n', '']]));
+    ok(owes[1] <= 130 && owes[1] > 0 && took[1] > 130, 'what the search index was handed is asked again at the step: a batch refused while the file was read has its cards stay; RED (asked once): they leave, and nobody sends them', { owes, took });
     const whole = await reading((w, r) => r), lame = await reading((w, r) => r.map((x, i) => (i === r.length - 1 ? { said: 'twice' } : x)));
     ok(whole[0] === null && lame[0] === null && lame[1] < whole[1] && lame[1] > whole[1] - 120, 'a place the file does not know is passed over: the list begins at the one above', [whole[1], lame[1]]);
     // the step itself: a throw, and a place it refuses
