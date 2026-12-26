@@ -507,9 +507,10 @@ export async function converse(w, { member = 0, host = null, extra = {}, fields 
   const L = [], wrote = [];
   const pty = { onData(cb) { L.push(cb); return { dispose() { const i = L.indexOf(cb); if (i >= 0) L.splice(i, 1); } }; }, onExit() { return { dispose() { } }; }, write(x) { wrote.push(String(x)); door('written to the program\'s input'); }, resize() { }, kill() { } };
   const bound = w.pooled && w.am.memberBoundPool(w.am.get(w.P));   // its conversation is the member's, with the pool's mark (src/ws-create.js)
+  const holds = w.pooled && !bound && !host && account === undefined && w.backend === 'codex' ? w.members[member] : null;   // …and a program that keeps the account it starts on has that written down at its start (the same file): one without it gets no turn nobody typed (主开发 r18003)
   const s = {
     mode: 'chat', backend: w.backend, name: 'conversation ' + n, cwd: WORKS_IN, sockName: 'cw-' + sid, socketPath: path.join(w.dataDir, 'sockets', 'cw-' + sid), buffer: '', createdAt: Date.now() - 36e5,
-    backendSessionId: cid, claudeSessionId: w.backend === 'claude' ? cid : null, clients: new Map(), _webuiId: sid, _accountId: account !== undefined ? account : w.pooled && !bound ? w.P : w.members[member], ...(bound ? { _poolMark: { pool: w.P } } : {}),
+    backendSessionId: cid, claudeSessionId: w.backend === 'claude' ? cid : null, clients: new Map(), _webuiId: sid, _accountId: account !== undefined ? account : w.pooled && !bound ? w.P : w.members[member], ...(bound ? { _poolMark: { pool: w.P } } : {}), ...(holds ? { _heldPoolMember: holds } : {}),
     _isStreaming: false, _autoResume: true, _spawnModel: modelOf(w.backend), ...(host ? { host, keeperSid: 'k-' + sid } : {}), ...extra,
   };
   s._normalizer = createMessageManager(w.backend, sid);
@@ -520,7 +521,7 @@ export async function converse(w, { member = 0, host = null, extra = {}, fields 
   w.sessions.set(sid, s);
   await quiet(async () => {
     if (w.pooled && s._accountId === w.P && w.backend === 'claude') w.am.ensureSessionPoolLink(w.P, sid, w.members[member], { why: 'spawn' });
-    w.so.writeSessionMeta(s.sockName, { name: s.name, cwd: s.cwd, backend: s.backend, backendSessionId: cid, claudeSessionId: s.claudeSessionId, webuiSessionId: sid, mode: 'chat', accountId: s._accountId, createdAt: s.createdAt, ...fields }, { durable: true, whole: true });
+    w.so.writeSessionMeta(s.sockName, { name: s.name, cwd: s.cwd, backend: s.backend, backendSessionId: cid, claudeSessionId: s.claudeSessionId, webuiSessionId: sid, mode: 'chat', accountId: s._accountId, createdAt: s.createdAt, ...(holds ? { heldPoolMember: holds } : {}), ...fields }, { durable: true, whole: true });
   });
   await settle(w);
   // …and who pays it was looked at once: its rows of the slot record are read by the first look that misses them. A hub that does not know it after that lets no turn
