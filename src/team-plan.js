@@ -14,6 +14,8 @@ const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
 const bad = (why) => no('bad_args', why);
 /** agents times folders: each is a line a person reads before the press */
 const LINES_MAX = 40;
+/** …and so many of them are read at a time: they are read by the workers that read the file window's folders */
+const LINES_AT_ONCE = 4;
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const each = (v) => [...new Set(v)];
 
@@ -32,7 +34,8 @@ function picksOf(raw, { known = [] } = {}) {
 /** THE LINES of these picks, in the order they are drawn: a folder's settings decide for an agent, or VibeSpace's own start does and one line says it for every folder.
  *  `lineOf(agent, folder)`: src/server/team-line-read.js */
 async function linesOf({ folders, agents }, lineOf) {
-  const all = await Promise.all(agents.flatMap((a) => folders.map((f) => lineOf(a, f)))), out = [];
+  const asks = agents.flatMap((a) => folders.map((f) => [a, f])), all = [], out = []; let next = 0;
+  await Promise.all(Array.from({ length: LINES_AT_ONCE }, async () => { while (next < asks.length) { const i = next++; all[i] = await lineOf(...asks[i]); } }));
   for (const l of all) if (!out.some((x) => x.agent === l.agent && (x.folder || null) === (l.folder || null))) out.push(l);
   return out;
 }
@@ -71,4 +74,4 @@ function noLead(s, caps, words) {
   return hears(caps, s.mode) ? null : 'its agent takes no message while it runs';
 }
 
-module.exports = { LINES_MAX, picksOf, linesOf, stands, keyOf, unconfirmed, comesTicked, hears, noLead };
+module.exports = { LINES_MAX, LINES_AT_ONCE, picksOf, linesOf, stands, keyOf, unconfirmed, comesTicked, hears, noLead };

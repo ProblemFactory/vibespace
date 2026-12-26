@@ -652,6 +652,10 @@ function pageOf(src, sent = []) {
   ok(JSON.stringify(now) === JSON.stringify({ board: want, card: want }), '⑬ the page says the same of each, on the board and on the conversation\'s own card', now);
   const bare = seen(anchored(pageSrc, "    if (!Array.isArray(left) || !left.length) return new Map();\n", '    return new Map();\n', 'the page does not read who was taken out'), told);
   ok(bare.board[0] === true && bare.card[0] === true, '⑬ RED (a page that reads its folders alone): the person sees it in the group while every right says out', bare);
+  // the lead's place of a ready-made team (row B-5418) as the hub sends it: whoever is on its list, and nobody by a folder
+  const leads = (src) => { const place = { ...told, team: { of: 'T-team' }, sessions: [rows[0].sessionKey], left: [] }, p = pageOf(src); p._tasks = [place]; const keys = p._getTaskSessionKeys(place, rows.slice(0, 3)); return JSON.stringify(rows.slice(0, 3).map((r) => [keys.has(p._memberKey(r)), p._getSessionTaskGroups(r).length === 1])); };
+  const mine = leads(pageSrc), byFolder = leads(anchored(pageSrc, 'team: !!(task && task.team), ', '', 'the page does not read the mark of a team'));
+  ok(mine === '[[true,true],[false,false],[false,false]]' && byFolder === '[[true,true],[true,true],[true,true]]', '⑬ the lead\'s place of a team: the page shows whoever is on its list, and nobody by a folder (RED, its mark is not read: everyone in the folder is shown as leading)', { mine, byFolder });
   // the page's other two: one added before it had an id is under its row, not under a name nobody has; and one of another machine that was taken out is no loss of the folder rule
   const p = pageOf(pageSrc), early2 = { ...told, sessions: ['webui:sess-first'], left: [] }; p._tasks = [early2];
   const farAway = (left) => p._lostByMachine({ ...told, left }, [far]).reduce((n, o) => n + o.n, 0);

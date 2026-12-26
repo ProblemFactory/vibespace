@@ -13,31 +13,42 @@
  * No idle clock: an entry starts when a start before it ENDED — or when one start passed its bound (START_BOUND_MS, 主开发's must
  * 4: a start that never answers would hold its place for ever; the ORCH line frees it and says so).
  * The line paces the resumes NOBODY PRESSED; a person's own resumes never enter it (a page paces its own).
+ * A RESUME WHOSE ASKER WAS TOLD «QUEUED» IS NOT DROPPED BECAUSE A FILE COULD NOT BE READ AT ITS TURN (主开发 r16842 C1): it is judged once more there, and where that
+ * says only that something is not known now (`unreadNow`) it RESTS in line, gives back what it holds, lets the next ones pass, and is judged again AGAIN_MS later. A start of
+ * its own (a wake's `payload.run`) does not join one that rests: it goes by itself. TWO STARTS OF ONE CONVERSATION NEVER RUN AT ONCE: while that one runs, the one that rested waits on.
  */
 const MAX_STARTS = 2;       // at most two starts at a time (piece 4's constant — until a resume's loop hold is measured)
 const PER_ASKER_MAX = 10;   // one asker's WAITING resumes beyond this are refused by name
 const START_BOUND_MS = 180 * 1000;   // ONE start's bound: twice the create's own known bound (conversation-ops OPEN_TIMEOUT_MS, 90 s) — the discovery read before it, then the create
 
+const AGAIN_MS = 60 * 1000;   // …and one that could not be judged at its turn is judged again after this, as a held wake is
+const UNREAD_CODES = Object.freeze(['store_unread', 'TASK_GROUPS_UNREAD', 'not_ready', 'plan_unread']);
+/** does this refusal say no more than that something could not be read now? */
+const unreadNow = (r) => !!r && r.ok === false && UNREAD_CODES.includes(r.code);
+/** does it rest in line? Not known now, or (`rests`) what it had given back while it rested is another's by now */
+const restsNow = (r) => unreadNow(r) || (!!r && r.ok === false && r.rests === true);
+
 function emptyLine() { return { running: [], waiting: [] }; }
 
 /** Put `entry` in line. → {ok:true, position (0 = starts now or running), joined?:true} | {ok:false, code:'line_full', count} */
 function enqueue(line, entry, { perAskerMax = PER_ASKER_MAX } = {}) {
-  const same = (e) => e.target === entry.target;
+  const own = !!entry.payload && typeof entry.payload.run === 'function', same = (e) => e.target === entry.target && !(own && e.rests);
   const r = line.running.find(same);
   if (r) return { ok: true, joined: true, id: r.id, position: 0 };
-  const wi = line.waiting.findIndex(same);
-  if (wi >= 0) return { ok: true, joined: true, id: line.waiting[wi].id, position: wi + 1 };
+  const w = line.waiting.find(same);
+  if (w) return { ok: true, joined: true, id: w.id, position: positionOf(line, w.id) };
   const mine = line.waiting.filter((e) => e.by === entry.by).length;
   if (entry.by != null && mine >= perAskerMax) return { ok: false, code: 'line_full', count: mine };
   line.waiting.push({ id: entry.id, target: entry.target, by: entry.by == null ? null : entry.by, payload: entry.payload || null });
-  return { ok: true, id: entry.id, position: line.waiting.length };
+  return { ok: true, id: entry.id, position: positionOf(line, entry.id) };
 }
 
-/** The entries that may start NOW (moved from waiting to running): while fewer than maxStarts run, the first waiting. */
+/** The entries that may start NOW (moved from waiting to running): while fewer than maxStarts run, the first waiting that does not rest and whose conversation no other start brings back just now. */
 function takeStartable(line, { maxStarts = MAX_STARTS } = {}) {
   const out = [];
-  while (line.running.length < maxStarts && line.waiting.length) {
-    const e = line.waiting.shift();
+  while (line.running.length < maxStarts) {
+    const i = line.waiting.findIndex((x) => !x.rests && !line.running.some((e) => e.target === x.target)); if (i < 0) break;
+    const [e] = line.waiting.splice(i, 1);
     line.running.push(e);
     out.push(e);
   }
@@ -50,11 +61,19 @@ function finished(line, id) {
   return line;
 }
 
-/** Where an entry stands: 0 running, n ≥ 1 the n-th waiting, -1 not in line */
+/** its turn came and it could not be judged: back to the end of the line, where it rests until `rested` → the line */
+function putBack(line, id) {
+  const e = line.running.find((x) => x.id === id);
+  if (e) { finished(line, id); e.rests = true; line.waiting.push(e); }
+  return line;
+}
+function rested(line, id) { const e = line.waiting.find((x) => x.id === id); if (e) e.rests = false; return line; }
+
+/** Where an entry stands: 0 running, n ≥ 1 the n-th waiting (those that rest before it let it pass, and are not counted), -1 not in line */
 function positionOf(line, id) {
   if (line.running.some((e) => e.id === id)) return 0;
   const i = line.waiting.findIndex((e) => e.id === id);
-  return i < 0 ? -1 : i + 1;
+  return i < 0 ? -1 : line.waiting.slice(0, i).filter((e) => !e.rests).length + 1;
 }
 
 /** A RESUME NOBODY PRESSED MUST NOT START A TURN NOBODY PRESSED (主开发's ruling, 2026-11-17 02:23Z; the cure round's must 1). From the
@@ -117,8 +136,12 @@ function rowDesktopOf(layouts, sessionKey) {
  *  late, and once more after a switch: a mode picked meanwhile is no word of the opening's; a restart of the hub closes it too, src/server/boot-restore.js). `named` null = the opening is not known. `unsaid: true` = this start brought it
  *  back with none named and its program has not said the mode since: it may be in one nobody wrote down.
  *  `named`: what this start names; `again`: it resumes or forks a conversation, whose fact is `prior`. A start that names a mode is a new beginning, except where it names the
- *  opening's own word (a key's resume does) */
-function openedAs({ named = null, again = false, prior = null } = {}) {
+ *  opening's own word (a key's resume does).
+ *  `ofTeam: true` = a READY-MADE TEAM'S KEY opened it (row B-5418). Said at its opening, it stands on every later start; a fork is another conversation, and none of the team's */
+function openedAs({ named = null, again = false, prior = null, ofTeam = false, fork = false } = {}) {
+  const f = openedFact({ named, again, prior }); return ofTeam || (again && !fork && prior && prior.ofTeam === true) ? { ...f, ofTeam: true } : f;
+}
+function openedFact({ named, again, prior }) {
   const was = again && prior && prior.named === '' && typeof prior.is === 'string' && prior.is ? { named: '', is: prior.is } : null;
   if (typeof named === 'string' && named) return was && was.is === named ? was : { named, is: null };
   return again ? { ...(was || { named: null, is: null }), unsaid: true } : { named: '', is: null };
@@ -141,4 +164,4 @@ const STILL_RUNS = 'still_runs_there';
 const attachRefusal = (creator, machine) => (creator && creator._byKey === true
   ? { code: STILL_RUNS, message: `its program still runs on ${machine || 'that machine'}, in a permission mode nobody has read, so nothing was started and nothing attached` } : null);
 
-module.exports = { STILL_RUNS, attachRefusal, MAX_STARTS, PER_ASKER_MAX, START_BOUND_MS, emptyLine, enqueue, takeStartable, finished, positionOf, resumeVerdict, harnessRowOf, rowDesktopOf, openedAs, openedSaid, openedIn };
+module.exports = { STILL_RUNS, attachRefusal, MAX_STARTS, PER_ASKER_MAX, START_BOUND_MS, AGAIN_MS, unreadNow, restsNow, emptyLine, enqueue, takeStartable, finished, putBack, rested, positionOf, resumeVerdict, harnessRowOf, rowDesktopOf, openedAs, openedSaid, openedIn };

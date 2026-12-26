@@ -754,6 +754,10 @@ console.log('⑮ the key\'s verb: reach first, with the owner conversation\'s Ta
   const DW_SRC = fs.readFileSync(path.join(REPO, 'src/server/delivery-wake.js'), 'utf8');
   const AT_FACT = "reach({ conversationId: owner, webuiId: null, groups, inherited: inherited || [], ...(inherited === null || unread ? { groupsUnreadable: true } : {}), ...(lost ? { folderUnknown: lost } : {}), ...require('./groups-hold.js').fact() })";   // lane lg-group-parents (restack 415): + the owner's lineage
   const DWD = mutantCopies('wake-grant-held', REPO).load('src/server/delivery-wake.js', anchored(DW_SRC, AT_FACT, "reach({ conversationId: owner, webuiId: null, groups, inherited: inherited || [], ...(inherited === null || unread ? { groupsUnreadable: true } : {}), ...(lost ? { folderUnknown: lost } : {}) })", 'wake-grant-fact-dropped'), 'wake-grant-fact-dropped');
+  // row B-5418: the job of a worker of a ready-made team — whose it is is said here as at every other verb, and nothing else a reach says is
+  const TEAMS = "(v.code === 'groups_unreadable' || v.code === 'team_worker')", worker = (M, code) => verbOf(M)({ job: cron.id, grant: true }, { caller: {}, keyId: 'ak-1', identity: 'automation:ak-1', reach: () => ({ ok: false, code, why: 'it is a worker of a team, whose lead alone acts on it' }) });
+  const tw = await worker(DWO, 'team_worker'), tOther = await worker(DWO, 'excepted'), twRed = await worker(mutantCopies('wake-grant-team', REPO).load('src/server/delivery-wake.js', anchored(DW_SRC, TEAMS, "v.code === 'groups_unreadable'", 'wake-grant-team-unsaid'), 'wake-grant-team-unsaid'), 'team_worker');
+  ok(!tw.ok && tw.code === 'team_worker' && /whose lead alone/.test(tw.why) && tOther.why === 'the key does not reach that job' && twRed.why === tOther.why, 'the job of a team\'s worker: another key is told whose it is; RED (left out): only that its key does not reach the job', { tw, tOther, twRed });
   const CTX = { caller: {}, keyId: 'K-1', identity: 'automation:K-1', reach: reachExc };
   GH.setHeld(() => true);
   let h1, h1Wrote, hRed;
@@ -1201,6 +1205,10 @@ console.log('㉕ B-87fd (3) (A) follow\'s cure (主开发 r6490): a wake refused
     `r6490 MUST: a wake refused «no member» — no resume tried, the guard not asked, nothing charged, the words wait; the end keeps the pool and the stopped row says «${words}»`, { w: a.w, calls: a.R.calls, wakes: a.R.wakes });
   const KEY = 'it has no account — place it in pool «{pool}»: Manage Agents → «Members & placement…»';
   const wgText = fs.readFileSync(path.join(REPO, 'src/lib/wake-grant-rows.js'), 'utf8');
+  // row B-5418: why the words for a worker of a team wait — its key's number is full, its line could not be read, or it is not what the person confirmed
+  const MOVED = "code === 'plan_moved' || code === 'folder_differs' || code === 'agent_no_line' ? t(", TEAMW = ['running_full', 'plan_unread', 'plan_moved', 'folder_differs', 'agent_no_line'], told = (P) => TEAMW.map((c) => (P.refusalWords(c) === P.refusalWords('nobody-words-this') ? 'the resume failed' : /as many conversations of its key/.test(P.refusalWords(c)) ? 'full' : /could not be read/.test(P.refusalWords(c)) ? 'unread' : /no longer what you confirmed/.test(P.refusalWords(c)) ? 'moved' : '?')).join();
+  const tgW = told(WG), tgR = told(await import(pathToFileURL(MW.write('src/lib/wake-grant-rows.js', anchored(wgText, MOVED, "code === 'plan_moved' ? t(", 'one code alone has the words'), 'one-code-alone')).href));
+  ok(tgW === 'full,unread,moved,moved,moved' && tgR === 'full,unread,moved,the resume failed,the resume failed', 'the row says why a worker of a team was not woken, each cause in its own words; RED (a cause without them): only that the resume failed', { tgW, tgR });
   const dictOf = (m) => m.default || m.ZH || m.JA || m.dict || m;
   const zh = dictOf(await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-zh.js')).href)), ja = dictOf(await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-ja.js')).href));
   ok(wgText.includes(`code === 'no-member' ? t('${KEY}'`) && /\{pool\}/.test(zh[KEY] || '') && /\{pool\}/.test(ja[KEY] || '') && /成员与分配方式/.test(zh[KEY] || '') && /メンバーと割り当て/.test(ja[KEY] || ''),

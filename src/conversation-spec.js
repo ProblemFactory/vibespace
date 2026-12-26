@@ -195,7 +195,8 @@ function spendIdentityOf(by) {
  *  rides `sessionName` — the field src/ws-create.js reads and the New session dialog sends (B-dbba, lane
  *  automation-open-permission-resolve: as `name` it was ignored, and the worker opened as «Session N» until a separate
  *  rename); the conversation then carries it from its create (session.name, nameExplicit, the `created` answer).
- *  `modeNamed` false (主开发 r16851): the opening named no permission mode, and the one in the spec is what its key's limits judged: it is sent by name, never as chosen, so it is nobody's pick */
+ *  `modeNamed` false (主开发 r16851): the opening named no permission mode, and the one in the spec is what its key's limits judged: it is sent by name, never as chosen, so it is nobody's pick
+ *  (a worker of a ready-made team opens so every time, row B-5418: the mode is its LINE's, and each start reads the line as it is then) */
 function wireOf(spec, { modeNamed = true } = {}) {
   const s = spec || {};
   const w = { backend: s.backend, mode: s.mode, cwd: s.cwd };

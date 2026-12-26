@@ -423,7 +423,7 @@ function openedOf(raw) {
   const conversationId = ID_RE.test(str(raw.conversationId)) ? raw.conversationId : null;
   if (!webuiId && !conversationId) return null;
   const at = Number(raw.at);
-  return { keyId: raw.keyId, webuiId, conversationId, at: Number.isFinite(at) ? at : null, asker: ID_RE.test(str(raw.asker)) ? raw.asker : null, ...(LIMIT_ID_RE.test(str(raw.mode)) ? { mode: raw.mode } : {}) };   // `mode`: what a team's worker was started with (row B-5418: another one later is a person's own hand)
+  return { keyId: raw.keyId, webuiId, conversationId, at: Number.isFinite(at) ? at : null, asker: ID_RE.test(str(raw.asker)) ? raw.asker : null };
 }
 /** The conversations a person set aside, by their bare ids (`archived`: the sidebar's own list, `<harness>:<id>`, or an old list's bare id), less those that run
  *  now (`running`: bare ids; null = one with no id of its own yet) → Set. The opened rows' bound lets go of these alone. */

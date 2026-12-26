@@ -72,7 +72,7 @@ say('— ② A DEFAULT IS NEVER SAVED: not stated ⇒ not commanded; «Default»
     const was = INST.permission; INST.permission = 'plan'; try { const out = await w.resumed(c); return { began: startOf(run).permission, saved: w.says(c.key), name: w.nameOf(c.key), back: [out.page.permission, out.hub.permission] }; } finally { INST.permission = was; }
   };
   keyed.n = 0;
-  const k0 = await keyed(), k1 = await keyed({ permission: 'acceptEdits' }), kr = await keyed({}, M.load(OPS_REL, anchored(read(OPS_REL), '{ birthBy, modeNamed });', '{ birthBy });', 'nobody says that no mode was named'), 'mode-not-named'));
+  const k0 = await keyed(), k1 = await keyed({ permission: 'acceptEdits' }), kr = await keyed({}, M.load(OPS_REL, anchored(read(OPS_REL), '{ birthBy, modeNamed, ...', '{ birthBy, ...', 'nobody says that no mode was named'), 'mode-not-named'));
   ok(same(k0, { began: 'acceptEdits', saved: {}, name: NAME, back: ['plan', 'plan'] }), 'an automation opened it and named no mode: it starts in the one its key\'s limits judged, nothing is kept, and it comes back as the instance is set by then', k0);
   ok(same(k1, { began: 'acceptEdits', saved: { permission: 'acceptEdits' }, name: NAME, back: ['acceptEdits', 'acceptEdits'] }), '…and the same mode NAMED at the open is the conversation\'s own', k1);
   ok(same(kr.saved, { permission: 'acceptEdits' }) && same(kr.back, ['acceptEdits', 'acceptEdits']), 'RED, a hub that does not say the open named none: a default is kept as a pick, and the instance\'s new setting never reaches it', kr);

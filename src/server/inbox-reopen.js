@@ -27,7 +27,7 @@ const TEAM_SAYS = {
   unread: i18nKey('Your reply was not sent. This conversation is a worker of a team, and what it may do there without asking could not be read. To go on with it yourself, resume it from its own window.'),
   soon: i18nKey('Your reply was not sent: VibeSpace cannot tell yet whether this conversation is a worker of a team. Try again in a moment.'),
 };
-const teamSays = (code) => TEAM_SAYS[code === 'plan_unread' ? 'unread' : code === 'not_ready' || code === 'store_unread' ? 'soon' : 'moved'];
+const teamSays = (code) => TEAM_SAYS[code === 'plan_unread' ? 'unread' : code === 'not_ready' ? 'soon' : 'moved'];
 
 /** A creator socket nobody holds: the create's frames land in `frames`; `open` false once it answered. */
 function headlessCreator(by = null, byKey = false, ranGone = '', reply = false, lineHere = false) {
@@ -121,8 +121,8 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
     // run that the pool ended to start it again goes on with what that run had (r16359): the same conversation, moments later
     let team = null;
     if (!judged && by !== 'pool-restart' && typeof teamStart === 'function') {
-      const saved = stateOf(us.sessionConfigs, key), ran = kept ? require('./resume-line.js').keptFacts({ meta: kept }).permission : null, own = require('./conversation-ops.js').specTables().byBackend[conv.backend] || {};
-      team = await teamStart(conv.id, { builtIn: own.permissionBuiltIn || null, builtInAlso: own.permissionBuiltInAlso || null, backend: conv.backend, cwd: spec.data.cwd || null, hostId: spec.data.hostId || null, saved: (saved && saved.permission) || null, ranIn: ran });
+      const saved = stateOf(us.sessionConfigs, key), own = require('./conversation-ops.js').specTables().byBackend[conv.backend] || {};
+      team = await teamStart(conv.id, { builtIn: own.permissionBuiltIn || null, builtInAlso: own.permissionBuiltInAlso || null, backend: conv.backend, cwd: spec.data.cwd || null, hostId: spec.data.hostId || null, saved: (saved && saved.permission) || null, ofTeam: !!kept && require('./resume-line.js').keptFacts({ meta: kept }).ofTeam });
       if (team && !team.ok) { log(`[inbox-reopen] ${key}: not started, a worker of a team (${team.code})`); return { ok: false, code: team.code, why: team.why, i18n: { key: teamSays(team.code) } }; }
       if (team) { spec.data.permissionMode = team.mode || undefined; spec.data.extraArgs = undefined; if (spec.data.restartOf) spec.data.restartOf.states = [...spec.data.restartOf.states, 'permission']; }
     }
@@ -137,7 +137,6 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
     if (made) {
       const s = activeSessions.get(made.sessionId);
       if (s && s.clients && typeof s.clients.delete === 'function') s.clients.delete(sock); // nobody looks through this socket
-      if (team) team.ran();
       log(`[inbox-reopen] ${key}: reopened as ${made.sessionId} for ${by === 'pool-restart' ? 'the pool\'s restart' : 'a For-you reply'}`);   // its real asker (B-87fd r5961)
       return { ok: true, sessionId: made.sessionId, conversation: { ...spec.conversation, name: made.name || spec.conversation.name }, ...(startsIn ? { permission: startsIn } : {}) };   // (the mode it started in: the key's answer and its audit line name that one)
     }

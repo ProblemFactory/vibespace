@@ -174,7 +174,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     const sh = getStashHandover();
     if (!sh) return { ok: false, outcome: 'failed', why: 'the hand-over is not ready on this server' };
     // row B-5418: THE LIMIT OF THE KEY THAT OPENED IT holds for a start nobody pressed («at most N running at a time»): full, the words wait for its next turn; not known now, the wake stays owed
-    const room = typeof seams.placeOf === 'function' ? seams.placeOf(cid) : { ok: true, over: () => { } };
+    const room = typeof seams.placeOf === 'function' ? seams.placeOf(cid, { ofTeam: !!(facts && facts.ofTeam) }) : { ok: true, over: () => { } };
     if (!room.ok) return room.code === 'not_ready' ? { ok: false, outcome: 'held', code: 'held', why: room.why } : { ok: false, outcome: 'refused', code: room.code, why: `${room.why}. The message waits for its next turn` };
     place.over = room.over;
     // a PEER's wake keeps its words in the group log (the report rides the prompt hook of the turn this hand-over starts):

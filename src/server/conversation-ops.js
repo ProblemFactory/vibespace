@@ -292,13 +292,13 @@ function opsOver(getDeps) {
    *  handler's very first refusal carries no reqId); the sink leaves the new session's clients the moment it answers, so
    *  nothing the session prints is ever queued for it. Defined as an arrow (`= async (`) so the spend census counts its
    *  ONE call site (below, under the authorizer), never its definition. */
-  const createHeadless = async (spec, by, birthBy = null, { unattended = false, modeNamed = true } = {}) => {   // B-4373 unit C (主开发 r7362, unit B's should): the CALLER says nobody pressed — never this helper for every caller
+  const createHeadless = async (spec, by, birthBy = null, { unattended = false, modeNamed = true, ofTeam = false } = {}) => {   // B-4373 unit C (主开发 r7362, unit B's should): the CALLER says nobody pressed — never this helper for every caller
     const reqId = 'auto-' + crypto.randomBytes(6).toString('hex');
     let answer = null, settle = null;
     const answered = new Promise((res) => { settle = res; });
     const sink = {
       readyState: D().WS_OPEN === undefined ? 1 : D().WS_OPEN,
-      _actBy: SPEC.actByOf(by), _headless: true, _byKey: !!(by && by.kind === 'automation'),   // 主开发 r16359: a key's run says so for its restarts (ws-create)
+      _actBy: SPEC.actByOf(by), _headless: true, ...(ofTeam ? { _ofTeam: true } : {}), _byKey: !!(by && by.kind === 'automation'),   // 主开发 r16359: a key's run says so for its restarts (ws-create)
       send(frame) {
         if (answer) return;
         let m = null;
@@ -342,7 +342,7 @@ function opsOver(getDeps) {
   }
   /** OPEN A CONVERSATION. A ws caller: its own create, byte-identical. No ws: only an automation (a person opens from a
    *  window), its spec judged, the spend guard asked before anything spawns. */
-  async function openConversation(spec, by, { ws = null, attachedSessions = null, birthBy = null, modeNamed = true } = {}) {
+  async function openConversation(spec, by, { ws = null, attachedSessions = null, birthBy = null, modeNamed = true, ofTeam = false } = {}) {   // `ofTeam` (row B-5418): a ready-made team's key opens it, in the mode of its line
     if (ws) return D().handleCreate(ws, spec, attachedSessions);
     const b = SPEC.byVerdict(by);
     if (!b.ok) return b;
@@ -360,7 +360,7 @@ function opsOver(getDeps) {
     const g = await require('./spend-guard.js').askAtLandings(askSpend);
     if (!g || !g.ok) return refusal('spend_refused', agentSpendWords(g) || 'the spend guard refused', { bucket: (g && g.why) || 'unknown', retryAfter: (g && g.retryAfter) || 0 });
     let r;
-    try { r = await createHeadless(v.spec, b.by, birthBy, { unattended: true, modeNamed }); }   // B-4373 unit C (r7362): an automation key's open — NOBODY PRESSED, named here at its caller
+    try { r = await createHeadless(v.spec, b.by, birthBy, { unattended: true, modeNamed, ofTeam }); }   // B-4373 unit C (r7362): an automation key's open — NOBODY PRESSED, named here at its caller
     catch (e) { try { spendGuard.release({ hold: g.hold }); } catch { } throw e; }
     const settled = (opened) => { try { if (opened) spendGuard.note({ reason: OPEN_REASON, identity, hold: g.hold }); else spendGuard.release({ hold: g.hold }); } catch { } };
     // B-574d (主开发 r16329): NOT ANSWERED IN TIME IS NOT «NOT OPENED» — the create is still out, and what it opens is a turn: its place in the
@@ -1428,7 +1428,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
     return { ok: true, s, id, by: (v && v.by) || null };   // lane end-obeys-verdict: how the key reached it (`opener` = it opened it)
   }
   return {
-    'conversations.open': async (args, { caller, keyId, opened = null, modeNamed = true, keeps = null, over = null }) => {
+    'conversations.open': async (args, { caller, keyId, team = null, opened = null, modeNamed = true, keeps = null, over = null }) => {
       const spec = { cwd: args.cwd };
       for (const [from, to] of [['backend', 'backend'], ['mode', 'mode'], ['name', 'name'], ['model', 'model'], ['effort', 'effort'], ['permission', 'permissionMode'], ['task', 'taskId'], ['pool', 'accountId']]) if (args[from] != null) spec[to] = args[from];
       // --task: the Task Group is one the CALLER belongs to — conversations.bind's own rule (lane open-task-binds: the open now
@@ -1436,7 +1436,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       if (spec.taskId) { const held = O().tasksUnread ? O().tasksUnread('opening a conversation in a Task Group') : null; if (held) return { ok: false, code: 'TASK_GROUPS_UNREAD', why: held }; }   // THE STORE HELD UNREAD (lane bl-windows): by its name, never «not in that Task Group»
       if (spec.taskId && !livingOf(caller.groups).includes(spec.taskId)) return { ok: false, code: 'not_granted', reach: 'member', callerMistake: true, why: 'the calling conversation is not in that Task Group' };   // B-3190 follow-up r2: its own cause on the For-you card (no grant cures it)
       const birthBy = spec.taskId ? { name: caller.name || caller.sessionKey || caller.conversationId, key: keyId, session: caller.sessionKey || null } : null;
-      const r = await O().openConversation(spec, byOf(caller, keyId), { birthBy, modeNamed });
+      const r = await O().openConversation(spec, byOf(caller, keyId), { birthBy, modeNamed, ...(team ? { ofTeam: true } : {}) });
       if (r && !r.ok && r.later) {   // row B-5418: no answer in time, and its create goes on: its place is its own until that has ended, and what it opened after all has its opener's row
         if (typeof keeps === 'function') keeps();
         r.later.then((late) => { const wid = late && late.type === 'created' && late.sessionId; if (wid && typeof opened === 'function') opened(wid); }).finally(() => { if (typeof over === 'function') over(); }).catch((e) => console.warn(`[automation] an opening that answered late could not be written down: ${(e && e.code) || 'an error'}`));
@@ -1676,13 +1676,17 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       const own = specTables().byBackend[backend] || {};
       const mode = typeof ctx.reopenMode === 'function' ? await ctx.reopenMode({ backend, conversationId: d.conversationId, ranIn: ranIn(facts), openedIn: (facts && facts.openedIn) || '', saved, builtIn: own.permissionBuiltIn || null, builtInAlso: own.permissionBuiltInAlso || null, offered: (m) => modeLabelOf(m) !== null, folderLate, ...at }) : { ok: false, code: 'not_ready', why: 'this key\'s limits cannot be judged here' };
       if (!mode || !mode.ok) return { ok: false, code: (mode && mode.code) || 'permission_not_allowed', why: (mode && mode.why) || 'its permission mode could not be judged', ...(mode && mode.field ? { field: mode.field } : {}), ...(mode && mode.missing ? { missing: { mode: mode.missing, label: modeLabelOf(mode.missing) } } : {}), noticeName: label };
-      let waits = false;   // (one that starts at once was judged just now)
+      let waits = false, rested = false;   // (one that starts at once was judged just now) · it has rested in the line, so a minute or many have passed
       const yet = async () => {   // (a person may have opened and ended it meanwhile, archived it, or saved another mode for it)
         if (!waits || typeof ctx.still !== 'function') return null;
-        let f = null; try { f = (await resumeFactsOf(d.sessionKey)) || null; } catch { f = null; }
-        const s = savedNow(); return stays(f) || s.no || ctx.still({ ranIn: ranIn(f), saved: s.saved });
+        const since = { ok: false, code: 'not_ended', why: 'it runs, or has run, since this resume was asked for: who wants it back asks again' };   // (what was asked for is over: nobody asked for a start after that run's end)
+        if (rested && findSession(d.sessionKey)) return since;
+        let f = null, unread = false; try { f = (await resumeFactsOf(d.sessionKey)) || null; unread = !!(f && f.unread); } catch { unread = true; }
+        const no = stays(f); if (no) return unread && no.code !== 'archived' ? { ok: false, code: 'store_unread', why: 'its kept record could not be read' } : no;   // (what an unread record does not say ends nothing)
+        if (rested && f && f.run && facts && !facts.unread && f.run.id !== (facts.run || {}).id) return since;
+        const s = savedNow(); return s.no || ctx.still({ ranIn: ranIn(f), saved: s.saved });
       };
-      const q = resumeLine.submit({ target: d.sessionKey, by: ctx.keyId, payload: { cwd: (facts && facts.cwd) || '', hostId: (facts && facts.hostId) || null, actBy: SPEC.actByOf({ kind: 'automation', key: ctx.keyId }), judged: { permission: mode.mode || null, ...(ctx.team ? { here: true } : {}) }, byKey: true, yet, started: ctx.started || null, over: ctx.over || null, still: (at) => { const n = called(at); if (n && n.away && typeof askAway === 'function') void hearsOf(d.conversationId, at ? at.hostId : null); return n; } } });   // (row B-7c5e: …on the machine this start will be on; the one that may run it is asked meanwhile, for the next time)
+      const q = resumeLine.submit({ target: d.sessionKey, by: ctx.keyId, payload: { cwd: (facts && facts.cwd) || '', hostId: (facts && facts.hostId) || null, actBy: SPEC.actByOf({ kind: 'automation', key: ctx.keyId }), judged: { permission: mode.mode || null, ...(ctx.team ? { here: true } : {}) }, byKey: true, yet, over: () => { rested = true; if (typeof ctx.over === 'function') ctx.over(); }, still: (at) => { const n = called(at); if (n && n.away && typeof askAway === 'function') void hearsOf(d.conversationId, at ? at.hostId : null); return n; } } });   // (row B-7c5e: …on the machine this start will be on; the one that may run it is asked meanwhile, for the next time)
       waits = !!(q.ok && q.position > 0);
       if (!q.ok) return { ok: false, code: q.code, why: `${q.count} of this key's resumes wait their turn — ask again once one of them has started (conversations status names it live)`, count: q.count, noticeName: label };
       if (typeof ctx.keeps === 'function') ctx.keeps();   // the line says when its start has ended (`over`), also past the bound of this answer
@@ -1691,7 +1695,8 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       if (q.position > 0) return { ok: true, queued: true, position: q.position, next: `conversations status ${d.sessionKey} answers once it runs; asking again keeps its place`, ...ran, ...base };
       const r = await q.result;
       if (r && !r.ok && (r.away || RENAMED[r.code])) return { ok: false, code: r.code, why: renamedWords(r), noticeName: label };
-      if (!r || !r.ok) return { ok: false, code: r && ['permission_not_allowed', ...require('../window-standing.js').WAITS_FOR_WINDOW, require('../resume-line.js').STILL_RUNS].includes(r.code) ? r.code : 'resume_failed', why: `${(r && r.why) || 'the create gave no reason'} — a person can resume it from its window`, noticeName: label };
+      if (r && r.rests) return { ok: false, code: r.code, why: `${r.why}. The resume that was asked for before this one waits in the line and is looked at again each minute`, noticeName: label };   // (joined to one whose turn had just come)
+      if (!r || !r.ok) return { ok: false, code: r && ['permission_not_allowed', 'key_revoked', 'not_ended', ...require('../window-standing.js').WAITS_FOR_WINDOW, require('../resume-line.js').STILL_RUNS, ...require('../team-key.js').TEAM_CODES, ...Object.values(require('../automation-keys.js').LIMIT_CODES)].includes(r.code) ? r.code : 'resume_failed', why: `${(r && r.why) || 'the create gave no reason'} — a person can resume it from its window`, noticeName: label };
       return { ok: true, sessionId: r.sessionId, ...(r.already ? { already: true, ...(q.joined ? { joined: true } : {}) } : q.joined || !r.permission ? ran : { permission: r.permission }), ...base };   // (already: a page's start, or a person's in flight — the mode is that one's, not told here)
     },
     // B-2083 unit A (主开发 r5167 / r5180): set or clear the target's POOL PIN through the person's pin road's ONE writer (the `pin` its

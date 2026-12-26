@@ -84,7 +84,7 @@ console.log('③ a share that stands still');
 {
   // the file is a plain one when it is looked at and a pipe nobody writes when it is opened: the pool's own worker really stands in that open
   const still = async (Mod, tag, wait) => {
-    const w = world({ [P]: { permissions: { defaultMode: 'plan' } } }), f = path.join(w.at, P), p1 = new SafeFs({ poolSize: 1, name: `still-${tag}` }), bounds = [];
+    const w = world({ [P]: { permissions: { defaultMode: 'plan' } } }), f = path.join(w.at, P), p1 = new SafeFs({ poolSize: 1, name: `still-${tag}` }), bounds = []; await p1.call('stat', { path: w.home });   // the pool stands before the bound's clock starts
     const call = async (op, p, o) => { bounds.push(o && o.timeoutMs); const r = await asked(p, () => p1.call(op, p, o)); if (op === 'stat' && p.path === f) { fs.rmSync(f); execFileSync('mkfifo', [f]); } return r; };
     const got = await Promise.race([Mod.create({ call, home: () => w.home, configDir: () => '', boundMs: 600 }).lineOf('claude', w.proj), new Promise((r) => setTimeout(() => r({ how: 'still waiting' }), wait))]);
     const free = fs.openSync(f, fs.constants.O_RDWR | fs.constants.O_NONBLOCK); fs.closeSync(free);   // the thread that stood is let go

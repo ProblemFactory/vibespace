@@ -8,6 +8,7 @@
 //   ② the eleventh WAITING resume of one asker is refused by name (line_full) with the count; another asker is not
 //   ③ the same conversation twice: joined (one start, both askers hear its end)
 //      ③b two askers of one that waits: each brings its own right, asked when the turn comes; the first that still may starts it
+//      ③c what could not be read at its turn is no refusal: it rests in line, the next ones pass, and it is asked again; nobody waits for its answer as long as it rests
 //   ④ a start that throws or refuses frees its place: the line moves on
 //   ⑤ the PURE arithmetic: enqueue / takeStartable / finished / positionOf
 //   ⑦ ONE START HAS A BOUND (the cure round's must 4): a start that never answers frees its place at its bound, says ONE named
@@ -93,16 +94,59 @@ console.log('— ③b EACH ASKER BRINGS ITS OWN RIGHT');
   const M = mutantCopies('resume-line-askers', REPO), OF = 'src/server/resume-line.js', src = fs.readFileSync(path.join(REPO, OF), 'utf8');
   /** one start holds the only place, a second conversation waits, asked for by two keys: `may` = whether each still may when the turn comes */
   const two = async (mod, may) => {
-    let free = null; const held = new Promise((r) => { free = r; }), began = [], told = [];
+    let free = null; const held = new Promise((r) => { free = r; }), began = [];
     const line = mod.createResumeLine({ maxStarts: 1, log: () => { }, start: mod.startThrough({ reopen: async (s, o) => { began.push(`${s.sessionKey} ${o.by} ${o.judged && o.judged.permission}`); if (began.length === 1) await held; return { ok: true, sessionId: 'sess-1' }; } }) });
     line.submit({ target: 'claude:before', by: 'k0', payload: { actBy: 'k0' } });
-    const q = ['a', 'b'].map((n, i) => line.submit({ target: 'claude:x', by: n, payload: { actBy: n, judged: { permission: `mode-${n}` }, still: async () => (may[i] ? null : { ok: false, code: `gone-${n}`, why: 'taken back' }), started: () => told.push(n) } }));
-    free(); const [ra, rb] = await Promise.all(q.map((x) => x.result)); return { joined: q[1].joined, one: ra === rb, end: ra.ok ? began[1] : ra.code, told: told.join() };
+    const q = ['a', 'b'].map((n, i) => line.submit({ target: 'claude:x', by: n, payload: { actBy: n, judged: { permission: `mode-${n}` }, still: async () => (may[i] ? null : { ok: false, code: `gone-${n}`, why: 'taken back' }) } }));
+    free(); const [ra, rb] = await Promise.all(q.map((x) => x.result)); return { joined: q[1].joined, one: ra === rb, end: ra.ok ? began[1] : ra.code };
   };
   const first = await two({ createResumeLine, startThrough }, [true, true]), second = await two({ createResumeLine, startThrough }, [false, true]), none = await two({ createResumeLine, startThrough }, [false, false]);
   const red = await two(M.load(OF, anchored(src, '(e.payload.also = e.payload.also || []).push(payload);', '{ }', 'the second asker is not kept'), 'one-right-for-all'), [false, true]);
-  ok([first, second, none].every((x) => x.joined && x.one) && first.end === 'claude:x a mode-a' && first.told === 'a' && second.end === 'claude:x b mode-b' && second.told === 'b' && none.end === 'gone-a' && none.told === '', '③b two keys ask for one that waits: the first starts it in its own mode; where the first may no more, the second does, in the mode judged for IT; where neither may, nothing starts', { first, second, none });
+  ok([first, second, none].every((x) => x.joined && x.one) && first.end === 'claude:x a mode-a' && second.end === 'claude:x b mode-b' && none.end === 'gone-a', '③b two keys ask for one that waits: the first starts it in its own mode; where the first may no more, the second does, in the mode judged for IT; where neither may, nothing starts', { first, second, none });
   ok(red.end === 'gone-a', '③b RED CONTROL: the second asker\'s right dropped at the join: the key that may is told a start that never comes', red);
+}
+
+console.log('— ③c WHAT COULD NOT BE READ AT ITS TURN IS NO REFUSAL');
+{
+  const M = mutantCopies('resume-line-rests', REPO), OF = 'src/server/resume-line.js', src = fs.readFileSync(path.join(REPO, OF), 'utf8'), unread = { ok: false, code: 'store_unread', why: 'a stand-in' }, gone = { ok: false, code: 'gone', why: 'taken back' };
+  /** one that waits, asked for by two keys, and another behind it. `says`: turn by turn, what each of the two hears of its right. The time it rests is over when the scene says so */
+  const rests = async (mod, says) => {
+    const again = [], said = [], began = [], over = [], told = []; let free = null, turn = 0, ended = null; const held = new Promise((r) => { free = r; });
+    const line = mod.createResumeLine({ maxStarts: 1, againMs: 3, log: (l) => said.push(l), setTimer: (fn, ms) => { if (ms === 3) { again.push(fn); return null; } const t = setTimeout(fn, ms); t.unref(); return t; }, start: mod.startThrough({ reopen: async (s, o) => { began.push(`${s.sessionKey} ${o.by}`); if (began.length === 1) await held; return { ok: true, sessionId: 'sess-1' }; } }) });
+    line.submit({ target: 'claude:before', by: 'k0', payload: { actBy: 'k0' } });
+    const q = ['a', 'b'].map((n, i) => line.submit({ target: 'claude:x', by: n, payload: { actBy: n, over: () => over.push(n), still: async () => says[turn][i] } }));
+    const hear = (p) => p.then((r) => { if (!r.rests) { ended = r.ok ? 'started' : r.code; return; } told.push(r.code); hear(line.submit({ target: 'claude:x' }).result); }); hear(q[0].result);   // (who hears that it rests asks to hear the next answer)
+    const next = line.submit({ target: 'claude:next', by: 'k1', payload: { actBy: 'k1' } }); free(); await next.result;
+    const at = [line.state().running, line.state().waiting, ended, over.join(), told.join()];
+    while (!ended && again.length && turn < says.length - 1) { turn++; again.shift()(); for (let i = 0; i < 2000 && !ended && !again.length; i++) await tick(1); }
+    return { at, turns: turn + 1, began: began.slice(1).join(), ended, over: over.join(), told: told.length, said: said.filter((l) => /is asked again every/.test(l)).length };
+  };
+  const real = { createResumeLine, startThrough }, one = await rests(real, [[unread, gone], [unread, gone], [null, gone]]), two = await rests(real, [[gone, unread], [gone, null]]), lost = await rests(real, [[unread, unread], [gone, gone]]);
+  const red = await rests(M.load(OF, anchored(src, 'no = no && !L.restsNow(r) ? no : r;', 'no = no || r;', 'the first refusal stands for all'), 'the-first-word'), [[gone, unread], [gone, null]]);
+  ok(JSON.stringify(one) === JSON.stringify({ at: [0, 1, null, 'a,b', 'store_unread'], turns: 3, began: 'claude:next k1,claude:x a', ended: 'started', over: 'a,b,a,b,a,b', told: 2, said: 1 }), '③c its turn came and its right could not be read: it rests, the next one passes, who awaits its answer is told so, what its askers hold is free meanwhile, the journal says it once; read again, it starts', one);
+  ok(two.ended === 'started' && two.began === 'claude:next k1,claude:x b' && lost.ended === 'gone' && lost.turns === 2 && lost.over === 'a,b,a,b', '③c …also where one asker may no more and the other\'s right is not known yet; and one that has lost it meanwhile ends by that name', { two, lost });
+  ok(red.ended === 'gone' && red.turns === 1, '③c RED CONTROL: one asker\'s refusal taken for everybody\'s, the other one is told a start that never comes', red);
+  // a start of its own (a delivery's wake) beside it: one that joined while it waited is told at its rest, and the next goes by itself. What such a start answers is its end, whatever it says of itself
+  const beside = async (mod) => {
+    const again = []; let free = null, first = null, own = null; const held = new Promise((r) => { free = r; }), through = mod.startThrough({}), turns = async (is) => { for (let i = 0; i < 50 && !is(); i++) await tick(0); };
+    const line = mod.createResumeLine({ maxStarts: 1, againMs: 3, startBoundMs: 0, log: () => { }, setTimer: (fn) => { again.push(fn); return null; }, start: (e) => (e.payload && e.payload.run ? e.payload.run(e) : through(e)) });
+    line.submit({ target: 'claude:before', payload: { run: () => held } }); line.submit({ target: 'claude:x', by: 'a', payload: { still: async () => unread } }); const early = line.submit({ target: 'claude:x', payload: { run: async () => ({ ok: true }) } }); early.result.then((r) => { first = r; });
+    free({ ok: true }); await turns(() => first || again.length); await turns(() => first); const late = line.submit({ target: 'claude:x', payload: { run: async () => ({ ok: true, again: true, rest: 'its hand-over' }) } }); late.result.then((r) => { own = r; }); await turns(() => own);
+    return { early: early.joined, told: first && first.rests === true ? first.code : first, late: late.joined, own: own && own.rest ? own.rest : null, rest: again.length, waits: line.state().waiting };
+  };
+  const bs = await beside(real), bAgain = await beside(M.load(OF, anchored(src, 'if (r && r.ok === false && r.rests === true && !settled) {', 'if (r && (r.rests === true || r.again === true) && !settled) {', 'any answer that says again'), 'any-answer-that-says-again')), bDeaf = await beside(M.load(OF, anchored(src, "if (d) d.resolve({ ok: false, code: r.code, why, rests: true }); ", '', 'nobody is told that it rests'), 'nobody-is-told-that-it-rests'));
+  ok(JSON.stringify(bs) === JSON.stringify({ early: true, told: 'store_unread', late: false, own: 'its hand-over', rest: 1, waits: 1 }), '③c a wake that had joined it is told at once that it rests, the next one goes by itself, and its answer is its end; the one that rests stays in line', bs);
+  ok(bAgain.own === null && bAgain.rest === 2, '③c RED CONTROL: an answer that says «again» of itself is taken for a rest: the wake that has just resumed it is started once more a minute later', bAgain);
+  ok(bDeaf.told === null, '③c RED CONTROL: nobody is told that it rests: the wake that had joined it waits as long as the file cannot be read', bDeaf);
+  // its bound was over before its right could be told: that start has ended, and does not go to rest behind its own end
+  const past = async (mod) => {
+    const timers = [], said = [], over = []; let free = null, say = null, end = null; const held = new Promise((r) => { free = r; }), turns = async (is) => { for (let i = 0; i < 50 && !is(); i++) await tick(0); }, through = mod.startThrough({});
+    const line = mod.createResumeLine({ maxStarts: 1, againMs: 3, startBoundMs: 5, log: (l) => said.push(l), setTimer: (fn, ms) => { timers.push({ fn, ms }); return null; }, start: (e) => (e.payload && e.payload.run ? e.payload.run(e) : through(e)) });
+    line.submit({ target: 'claude:before', payload: { run: () => held } }); line.submit({ target: 'claude:x', by: 'a', payload: { over: () => over.push('a'), still: () => new Promise((r) => { say = r; }) } }).result.then((r) => { end = r.code; });
+    free({ ok: true }); await turns(() => say); timers[1].fn(); await turns(() => end); say(unread); await turns(() => over.length); return { end, over: over.join(), rests: timers.filter((t) => t.ms === 3).length, said: said.filter((l) => /is asked again every/.test(l)).length, state: [line.state().running, line.state().waiting].join() };
+  };
+  const ps = await past(real), pRed = await past(M.load(OF, anchored(src, 'r.rests === true && !settled) {', 'r.rests === true) {', 'a rest behind the end'), 'a-rest-behind-the-end'));
+  ok(JSON.stringify(ps) === JSON.stringify({ end: 'start_bound', over: 'a', rests: 0, said: 0, state: '0,0' }) && pRed.said === 1 && pRed.rests === 1, '③c past the bound of its start it has ended, and what its asker holds is free once that start has answered (RED: the journal says that it waits in line, and nothing waits there)', { ps, pRed });
 }
 
 console.log('— ④ A START THAT THROWS OR REFUSES FREES ITS PLACE');
@@ -127,6 +171,20 @@ console.log('— ⑤ THE PURE ARITHMETIC');
   ok(first.join() === 'a,b' && L.positionOf(line, 'c') === 1 && L.positionOf(line, 'a') === 0 && L.positionOf(line, 'zz') === -1, '⑤ two start, the third waits first in line');
   L.finished(line, 'a');
   ok(L.takeStartable(line, { maxStarts: 2 }).map((e) => e.id).join() === 'c' && L.takeStartable(line, { maxStarts: 2 }).length === 0, '⑤ a start that ended frees one place — exactly one more starts');
+  // one that rests lets the next ones pass, keeps its place in the count, and may start once it has rested
+  const P2 = mutantCopies('resume-line-pure', REPO).load('src/resume-line.js', anchored(fs.readFileSync(path.join(REPO, 'src/resume-line.js'), 'utf8'), 'findIndex((x) => !x.rests && ', 'findIndex((x) => ', 'who rests is taken'), 'who-rests-is-taken');
+  const resting = (mod) => { const l = mod.emptyLine(), take = (n) => mod.takeStartable(l, { maxStarts: n }).map((e) => e.id).join(); for (const id of ['p', 'q']) mod.enqueue(l, { id, target: id, by: 'k' }); const r = [take(1)]; mod.putBack(l, 'p'); r.push(l.running.length, take(1), take(9), mod.positionOf(l, 'p')); mod.rested(l, 'p'); r.push(take(9)); return r.join(' '); };
+  ok(resting(L) === 'p 0 q  1 p' && resting(P2).startsWith('p 0 q p'), '⑤ one that rests is passed by the next, and starts once it has rested (RED: it is taken while it rests)', { now: resting(L), red: resting(P2) });
+  // …and is not taken while a start of its own brings the same conversation back: two of one never run at once. Who stands in line behind it is told the place it has
+  const P4 = mutantCopies('resume-line-two', REPO).load('src/resume-line.js', anchored(fs.readFileSync(path.join(REPO, 'src/resume-line.js'), 'utf8'), ' && !line.running.some((e) => e.target === x.target)', '', 'two starts of one conversation'), 'two-starts-of-one'), P5 = mutantCopies('resume-line-place', REPO).load('src/resume-line.js', anchored(fs.readFileSync(path.join(REPO, 'src/resume-line.js'), 'utf8'), '.filter((e) => !e.rests).length + 1', '.length + 1', 'who rests is counted before it'), 'who-rests-is-counted');
+  const beside = (mod) => { const l = mod.emptyLine(), take = () => mod.takeStartable(l).map((e) => e.id).join(), into = (id, target, payload = null) => mod.enqueue(l, { id, target, by: null, payload }).position; into('p', 't'); take(); mod.putBack(l, 'p'); const r = [into('w', 't', { run: () => null })]; r.push(take()); mod.rested(l, 'p'); r.push(take()); mod.finished(l, 'w'); r.push(take()); return r.join(' '); };
+  ok(beside(L) === '1 w  p' && beside(P4) === '1 w p ' && beside(P5) === '2 w  p', '⑤ one that has rested waits on while a start of its own brings its conversation back, and starts right after it; those that rest before one are not counted in its place (RED: both run at once; RED: it is told «second» with nobody before it)', { now: beside(L), red: beside(P4), counted: beside(P5) });
+  // …and one with a start of its own does not join it, while every other asker does
+  const joins = (mod) => { const l = mod.emptyLine(), run = () => null, into = (id, payload) => !!mod.enqueue(l, { id, target: 't', by: null, payload }).joined; into('p', null); const r = [into('w', { run })]; mod.takeStartable(l, { maxStarts: 1 }); mod.putBack(l, 'p'); r.push(into('o', { still: run }), into('w', { run }), into('w2', { run })); return r.join(); };
+  const P3 = mutantCopies('resume-line-join', REPO).load('src/resume-line.js', anchored(fs.readFileSync(path.join(REPO, 'src/resume-line.js'), 'utf8'), ' && !(own && e.rests)', '', 'a wake waits behind one that rests'), 'a-wake-waits-behind-it');
+  ok(joins(L) === 'true,true,false,true' && joins(P3) === 'true,true,true,true', '⑤ a start of its own joins one that waits, not one that rests, and the next of its kind joins that start (RED: it waits behind the one that rests)', { now: joins(L), red: joins(P3) });
+  ok([{ ok: false, code: 'store_unread' }, { ok: false, code: 'running_full', rests: true }].every(L.restsNow) && ![null, { ok: true, rests: true }, { ok: false, code: 'running_full' }].some(L.restsNow), '⑤ what rests: not read now, or a refusal that says so itself');
+  ok(['store_unread', 'TASK_GROUPS_UNREAD', 'not_ready', 'plan_unread'].every((code) => L.unreadNow({ ok: false, code })) && ![null, { ok: true }, { ok: false, code: 'plan_moved' }, { ok: false, code: 'key_revoked' }, { ok: false }].some(L.unreadNow) && L.AGAIN_MS === 60000, '⑤ «not read now» is said by four codes, and is asked again a minute later');
   ok(L.MAX_STARTS === 2 && L.PER_ASKER_MAX === 10 && L.START_BOUND_MS === 180000, '⑤ the constants: two starts at a time, ten waiting per asker, one start bounded at 180 s (twice the create\'s own 90 s)');
 }
 

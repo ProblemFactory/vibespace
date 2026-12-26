@@ -16,14 +16,15 @@
  * already running or waiting in line does NOT start it again — it answers `joined: true` and the SAME result promise as the entry
  * already there: that entry's start answer, in THAT entry's shape (a resume's {ok, sessionId, …}, a wake's own run answer). A
  * joining asker therefore never reads the answer as its own: when the join's end comes it RE-LOOKS at the conversation (is it
- * live now? what do its facts say?) and acts on that.
+ * live now? what do its facts say?) and acts on that. One alone goes beside an entry of its conversation: a start of its own (`payload.run`) where that entry RESTS.
  * createResumeLine({ start, ready, startBoundMs }) → { submit({target, by, payload}), state() }.
  *   submit — `payload` rides to `start(entry)` (the resume's cwd, host and asker)
  *          → { ok:true, position (0 = started now), joined (the conversation was already in line), result: Promise<start's answer> }
- *          `payload.over()` is called when that start has ended, late or not: what its asker held for it (a place) is free again
+ *          `payload.over()` is called when that start has ended, late or not, and each time it goes to rest: what its asker held for it (a place) is free again; `still` takes it anew
  *          | { ok:false, code:'line_full', count } (one asker's waiting resumes past PER_ASKER_MAX).
  * startThrough(road) → the hub's `start`: road.reopen (inbox-reopen's reopen, bound by server.js once built) with the entry's
- *   conversation key, folder and host, asked by the entry's actor; no road yet ⇒ refused by name.
+ *   conversation key, folder and host, asked by the entry's actor; no road yet ⇒ refused by name. `rests: true` beside a refusal: it is none, the entry RESTS in line and
+ *   is asked again (src/resume-line.js restsNow). Who awaits its answer hears that at once, and the line's next answer is a new promise's: nobody waits as long as it rests.
  * sidecarNameOf(kept) / keptFacts(kept, sidecar) → an ended conversation's facts for the verdict (below) — THE READER of the kept
  *   record; its WRITER is piece 3's (lane conversation-facts: an end's record, written after the kill — 主开发's ruling 14:51Z).
  * factsReaderOver({buffersDir, road, readJson}) → the verb's `resumeFactsOf(key)` — `road.kept` = boot-restore keptRecordOf (bound
@@ -33,7 +34,7 @@ const path = require('path');
 const L = require('../resume-line.js');
 const { programRowsOf } = require('../queue-chips.js'); // PURE
 
-function createResumeLine({ start, ready = null, maxStarts = L.MAX_STARTS, perAskerMax = L.PER_ASKER_MAX, startBoundMs = L.START_BOUND_MS, log = console.log,
+function createResumeLine({ start, ready = null, maxStarts = L.MAX_STARTS, perAskerMax = L.PER_ASKER_MAX, startBoundMs = L.START_BOUND_MS, againMs = L.AGAIN_MS, log = console.log,
   setTimer = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, clearTimer = (t) => clearTimeout(t) } = {}) {
   const line = L.emptyLine();
   let open = !ready;
@@ -65,7 +66,15 @@ function createResumeLine({ start, ready = null, maxStarts = L.MAX_STARTS, perAs
       Promise.resolve()
         .then(() => start(e))
         .then((r) => r, (err) => ({ ok: false, why: (err && err.message) || String(err) }))
-        .then((r) => { const owed = overs.get(e.id) || []; overs.delete(e.id); end(r, true); for (const f of owed) { try { f(); } catch (err) { log(`[resume-line] ${e.target}: what its asker is owed at the end failed: ${(err && err.code) || 'an error'}`); } } });
+        .then((r) => {
+          const owed = overs.get(e.id) || [], tell = () => { for (const f of owed) { try { f(); } catch (err) { log(`[resume-line] ${e.target}: what its asker is owed at the end failed: ${(err && err.code) || 'an error'}`); } } };
+          if (r && r.ok === false && r.rests === true && !settled) {   // no refusal yet: it rests in line, and what was held for it is free meanwhile
+            settled = true; if (timer) clearTimer(timer);
+            const why = String(r.why || r.code), d = ends.get(e.id); ends.delete(e.id);
+            if (!(e.said = e.said || []).includes(r.code)) { e.said.push(r.code); log(`[resume-line] ${e.target}: its turn came and it cannot start now (${why.slice(0, 300)}): it waits in line and is asked again every ${Math.round(againMs / 1000)} s`); }
+            L.putBack(line, e.id); tell(); setTimer(() => { L.rested(line, e.id); pump(); }, againMs); if (d) d.resolve({ ok: false, code: r.code, why, rests: true }); pump(); return;
+          }
+          overs.delete(e.id); end(r, true); tell(); });
     }
   }
 
@@ -132,6 +141,7 @@ function keptFacts(k, wm = null) {
   return { goal: at ? endGoal(at) : statedGoal(wm), queue: at ? statedQueue(at, { ended: true }) : statedQueue(wm), timerMark: m.cliTimerMark === true ? true : null,
     mode: at ? (at.mode || m.mode || 'terminal') : (wm && wm.mode === 'chat') ? 'chat' : (m.mode || 'terminal'),   // an end's facts carry the mode, folder and machine as of the end
     cwd: (at && at.folder) || m.cwd || null, hostId: (at && at.machine) || m.host || null, kept: true, ended: !!at,
+    ofTeam: !!m.openedMode && m.openedMode.ofTeam === true,   // a ready-made team's key opened it (row B-5418)
     openedIn: L.openedIn(m.openedMode, m.permissionMode),   // the word its opening, which named none, had for that; '' where it was moved since (r16227 (4))
     // the permission mode it ran in, as the hub last knew it ('': the record says that none was named; null: it says nothing of it — an older record, or a start that
     // brought it back with none named and ended before its program said the mode: Antigravity's may hold one of its own)
@@ -146,25 +156,25 @@ function keptFacts(k, wm = null) {
 }
 
 /** The verb's facts of an ended conversation: its kept record (an end's carries the facts as of the end — piece 3 writes it) and,
- *  for a boot's record, its wrapper's sidecar. */
+ *  for a boot's record, its wrapper's sidecar. `unread: true`: one of the two is there and could not be read just now, so what these facts do not say is not known
+ *  (not there, or its bytes say nothing: that is an answer) */
 function factsReaderOver({ buffersDir, road, readJson }) {
   return async (sessionKey) => {
-    let k = null; try { k = road && typeof road.kept === 'function' ? await road.kept(sessionKey) : null; } catch { k = null; }
+    let unread = false; const missed = (e) => { if (e && e.code && e.code !== 'ENOENT') unread = true; return null; };
+    let k = null; try { k = road && typeof road.kept === 'function' ? await road.kept(sessionKey) : null; } catch (e) { k = missed(e); }
     const name = k && k.meta && k.meta.endFacts ? null : sidecarNameOf(k);
-    let wm = null; if (name) { try { wm = await readJson(path.join(buffersDir, name + '.json')); } catch { wm = null; } }
-    return keptFacts(k, wm);
+    let wm = null; if (name) { try { wm = await readJson(path.join(buffersDir, name + '.json')); } catch (e) { wm = missed(e); } }
+    return { ...keptFacts(k, wm), ...(unread ? { unread: true } : {}) };
   };
 }
 
 function startThrough(road) {
   return async (e) => {
     const first = e.payload || {}; let p = null, no = null;   // `yet`: what allowed it when it was asked, asked again now that its turn has come; of several askers the first that still may starts it, by its own judgement
-    for (const x of [first, ...(first.also || [])]) { const r = typeof x.yet === 'function' ? await x.yet() : null; if (!r) { p = x; break; } no = no || r; }
-    if (!p) return { ok: false, code: no.code, why: no.why };
+    for (const x of [first, ...(first.also || [])]) { const r = typeof x.yet === 'function' ? await x.yet() : null; if (!r) { p = x; break; } no = no && !L.restsNow(r) ? no : r; }
+    if (!p) return { ok: false, code: no.code, why: no.why, ...(L.restsNow(no) ? { rests: true } : {}) };   // (one of them cannot be answered now: it is asked again, no refusal yet)
     if (!road || typeof road.reopen !== 'function') return Promise.resolve({ ok: false, why: 'this server cannot resume conversations yet (still booting) — try again in a moment' });
-    const r = await road.reopen({ sessionKey: e.target, cwd: p.cwd || '', hostId: p.hostId || undefined }, { by: p.actBy || null, judged: p.judged || null, byKey: p.byKey === true, still: p.still || null });   // (`still`: its asker's last word, asked by the reopen itself)   // `judged` {permission}: a KEY's resume starts in the mode its limits judged
-    if (r && r.ok && !r.already && typeof p.started === 'function') p.started();
-    return r;
+    return road.reopen({ sessionKey: e.target, cwd: p.cwd || '', hostId: p.hostId || undefined }, { by: p.actBy || null, judged: p.judged || null, byKey: p.byKey === true, still: p.still || null });   // (`still`: its asker's last word, asked by the reopen itself)   // `judged` {permission}: a KEY's resume starts in the mode its limits judged
   };
 }
 

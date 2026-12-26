@@ -26,13 +26,15 @@ const { mkWorld, caller } = keysWorld({ dir: TMP, now: Date.UTC(2026, 11, 23, 9,
 const ROOT = path.join(TMP, 'proj'); fs.mkdirSync(ROOT, { recursive: true });
 const LIMITS = { cwdRoots: [ROOT], accounts: 'any', permissionModes: ['default'], models: 'any', modes: ['chat'] };
 const need = (r, what) => { if (!r || !r.ok) throw new Error(`${what}: ${r && r.code} ${r && r.why}`); return r; };
+/** a hub that can not read who holds which key, where some key is on file (with none there is nothing to read) */
+const unread = (x) => ({ ok: !!x.engine.list().held });
 /** turns of the loop until `is()` holds → did it; a scene that never forms answers false, and its leg is red by name */
 const until = async (is, turns = 4000) => { for (let i = 0; i < turns; i++) { if (is()) return true; await new Promise((r) => setTimeout(r, 1)); } return is(); };
 
 let made = 0;
-/** one hub: `live` = who runs now. `H`: what the next start does: `gate` (a promise it waits for), `fails` (it answers this code), `throws`, `queue` (the resume waits in the line) */
-async function world({ E = ENG, teams = null, line = null, verbsOf = null } = {}) {
-  const w = await mkWorld(`w${++made}`), live = new Map(), H = { gate: null, fails: null, throws: false, queue: false, known: true, reads: true, began: 0, waiting: [], on: {} }; let n = 0, c = 0;
+/** one hub: `live` = who runs now. `over`: a later one over the folder of an earlier (its `w`) · `reads: false`: it can not read who holds which key, from its start. `H`: what the next start does: `gate` (a promise it waits for), `fails` (it answers this code), `throws`, `queue` (the resume waits in the line) */
+async function world({ E = ENG, teams = null, line = null, verbsOf = null, timers = null, over = null, reads = true } = {}) {
+  const w = over || await mkWorld(`w${++made}`), log = [], live = new Map(), H = { gate: null, fails: null, throws: false, queue: false, known: true, reads, began: 0, waiting: [], on: {} }; let n = 0, c = 0;
   const start = (conv, backend = 'claude') => { const wid = `s-${++n}`; live.set(wid, { backend, mode: 'chat', claudeSessionId: backend === 'claude' ? conv : null, backendSessionId: conv }); return wid; };
   const end = (conv) => { for (const [wid, s] of [...live]) if (s.backendSessionId === conv) live.delete(wid); };
   const act = async (go) => { H.began++; if (H.gate) await H.gate; if (H.throws) throw new Error('the start threw'); return H.fails ? { ok: false, code: H.fails, why: 'the start failed' } : go(); };
@@ -44,18 +46,18 @@ async function world({ E = ENG, teams = null, line = null, verbsOf = null } = {}
       return act(() => ({ ok: true, sessionId: start(conv, backend) }));
     },
   };
-  const engine = E.create({ dataDir: w.dir, vault: w.vault, userTodos: w.userTodos, now: w.now, verbs: verbsOf ? verbsOf({ live, H, start }) : verbs, log: () => { }, grants: () => (H.reads ? GS.forDir(w.dir) : { ...GS.forDir(w.dir), health: () => ({ readable: false }) }), attention: HOOKS.createVaultAttention({ userTodos: w.userTodos, now: w.now }), liveSessions: () => (H.known ? live : null), teams,
+  const engine = E.create({ dataDir: w.dir, vault: w.vault, userTodos: w.userTodos, now: w.now, verbs: verbsOf ? { ...verbs, ...verbsOf({ live, H, start }) } : verbs, log: (l) => log.push(l), ...(timers ? { timers } : {}), grants: () => (H.reads ? GS.forDir(w.dir) : { ...GS.forDir(w.dir), health: () => ({ readable: false }) }), attention: HOOKS.createVaultAttention({ userTodos: w.userTodos, now: w.now }), liveSessions: () => (H.known ? live : null), teams,
     openFacts: line ? { teamLine: async (rows, agent, folder) => TL.planVerdict(rows, { ...line, agent, folder }) } : {} });
   /** a key, given to conv-1 for the whole instance → its id */
   const key = (name, limits = {}, { given = true, ...more } = {}) => { const id = need(engine.mint({ name, scopes: ['conversations.open', 'conversations.resume'], limits: { ...LIMITS, ...limits }, ...more }), name).key.id; if (given) need(engine.grant(id, ['session:conv-1'], { reach: 'instance' }), name); w.tick(1000); return id; };
   /** one call → 'ok <the conversation>' | 'ok waits' | the refusal's code; the whole answer stands in `x.said` */
   const use = async (verb, args, want, who = 'conv-1', more = {}) => { const r = await engine.use({ caller: caller({ conversationId: who, sessionKey: `claude:${who}` }), verb: `conversations.${verb}`, args, want, ...more }); x.said = r; return r.ok ? `ok ${r.result.queued ? 'waits' : r.result.claudeSessionId || args.target}` : r.code; };
-  const x = { w, engine, live, H, start, end, key, said: null, open: (want, args = {}, who, more) => use('open', { cwd: ROOT, name: 'a job', ...args }, want, who, more), resume: (conv, want) => use('resume', { target: conv }, want),
+  const x = { w, engine, live, H, start, end, key, log, said: null, open: (want, args = {}, who, more) => use('open', { cwd: ROOT, name: 'a job', ...args }, want, who, more), resume: (conv, want) => use('resume', { target: conv }, want),
     runs: () => [...live.values()].map((s) => s.backendSessionId).join(), cards: () => (w.userTodos.snapshot().open || []).filter((i) => i.action && i.action.type === ENG.ACTION_TYPE),
     told: () => (w.userTodos.snapshot().open || []).filter((i) => i.action && i.action.type === 'vault-use-failed').map((i) => i.action.code) };
   return x;
 }
-const FULL = 'running_full', TAKES = 'if (take) placing.add(p);', GIVES = 'finally { if (place && !keeps) place.over(); }', REFUSES = 'if (no) return named(no.code, no.why, { field: no.field, limits: limitsTold(k) });';
+const FULL = 'running_full', TAKES = 'placing.add(p);', GIVES = 'finally { if (place && !keeps) place.over(); }', REFUSES = 'if (no) return named(no.code, no.why, { field: no.field, limits: limitsTold(k) });';
 const uncounted = without(EF, REFUSES, '', 'the-number-is-not-asked');
 
 console.log('① the law');
@@ -114,6 +116,10 @@ console.log('④ a place is given back');
   const g = [await after(ENG, 'fails'), await after(ENG, 'throws')], held = without(EF, GIVES, 'finally { }', 'a-place-that-is-kept'), red = await after(held, 'fails');
   ok(same(g, [['failed', 'ok c-1'], ['failed', 'ok c-1']]), 'a start that failed, or threw, leaves its place to the next', g);
   ok(same(red, ['failed', FULL]), 'RED (it is not given back): the key opens nothing any more', red);
+  // a start that never settles keeps its place, for it may still land: the journal says so once it has been long
+  const long = async () => { const set = [], x = await world({ timers: { set: (fn, ms) => { const t = { fn, ms, unref() { } }; set.push(t); return t; }, clear: (t) => { if (t) t.off = true; } } }), k = x.key('one at a time', { running: 1 }), said = () => x.log.filter((l) => /has had its place among the running ones/.test(l)); let go; x.H.gate = new Promise((r) => { go = r; });
+    const p = x.open(k), formed = await until(() => x.H.began === 1), t = set.find((o) => o.ms === 600000), early = said().length; if (t) t.fn(); const l = said(), full = await x.open(k); go(); const r = await p; return { formed, early, lines: l.length, names: !!l[0] && l[0].includes(k) && l[0].includes('for 10 minutes'), full, r, off: !!t && t.off === true }; };
+  const lg = await long(); ok(same(lg, { formed: true, early: 0, lines: 1, names: true, full: FULL, r: 'ok c-1', off: true }), 'a start that holds its place for ten minutes is named in the journal, once, and holds it on; one that ends says nothing more', lg);
 }
 
 console.log('⑤ no card for what would be refused');
@@ -132,7 +138,7 @@ console.log('⑥ a resume, and one that waits its turn');
   const line = async (E) => { const y = await world({ E }), key = y.key('one at a time', { running: 1 }), r = [await y.open(key)]; y.end('c-1'); y.H.queue = true; r.push(await y.resume('c-1', key), await y.open(key)); const wait = y.H.waiting[0]; if (wait) wait.over(); r.push(await y.open(key)); return r; };
   const g = await line(ENG), red = await line(without(EF, GIVES, 'finally { if (place) place.over(); }', 'who-waits-has-no-place'));
   ok(same(g, ['ok c-1', 'ok waits', FULL, 'ok c-2']), 'a resume that waits in the line has its place already; when its start has ended without one, the place is free', g);
-  ok(red[2] === 'ok c-2', 'RED (it has none): another starts, and then this one too', red);
+  ok(red[2] === 'ok c-2', 'RED (it has none): another one starts in its place', red);
   // the window it was opened in shows another conversation by now (a «/clear»): what the key started there runs on, also while the one that ran there before is brought back
   const cleared = async (E) => { const y = await world({ E }), key = y.key('one at a time', { running: 1 }), r = [await y.open(key)], s = y.live.get('s-1'); s.backendSessionId = s.claudeSessionId = 'c-9'; r.push(await y.resume('c-1', key), y.runs()); return r; };
   const cg = await cleared(ENG), cr = await cleared(without(EF, ' && [but, null].includes(addressableId(live.get(wid) || {}) || null))', ')', 'its-row-is-left-out-whole'));
@@ -141,6 +147,24 @@ console.log('⑥ a resume, and one that waits its turn');
   const z = await world(), k2 = z.key('two at a time', { running: 2 }), r = [await z.open(k2), await z.open(k2)]; z.end('c-1'); z.H.queue = true; r.push(await z.resume('c-1', k2)); const wait = z.H.waiting[0], turn = [await wait.still({})]; need(z.engine.edit(k2, { limits: { ...LIMITS, running: 1 } }), 'a lower number'); turn.push((await wait.still({}) || {}).code);
   z.start('c-1'); wait.over(); need(z.engine.edit(k2, { limits: { ...LIMITS, running: 3 } }), 'three'); r.push(await z.open(k2), await z.open(k2));
   ok(same(turn, [null, FULL]) && same(r, ['ok c-1', 'ok c-2', 'ok waits', 'ok c-3', FULL]), 'at its turn it is asked once more, for the number may be lower by then; once it runs it is counted once', { turn, r });
+  // …and through the verb the hub has, over the line it has: one that waits its turn there keeps its place past the answer, and gives it back when its start has ended
+  const real = async (O) => {
+    let free = null, ended = false; const held = new Promise((r) => { free = r; }), line = LINE.createResumeLine({ maxStarts: 1, log: () => { }, start: LINE.startThrough({ reopen: async (s) => { if (s.sessionKey === 'claude:c-busy') await held; else y.start(s.sessionKey.slice('claude:'.length)); return { ok: true, sessionId: 's-z' }; } }) });
+    const kept = { goal: 'none', queue: 0, timerMark: null, mode: 'chat', cwd: ROOT, hostId: null, kept: true, stoppedAt: 5, stopReason: 'dead-socket-at-boot', permission: 'default' }, y = await world({ verbsOf: ({ live }) => ({ 'conversations.resume': O.automationVerbs({ activeSessions: live, resumeLine: { submit: (e) => { const q = line.submit(e); q.result.then(() => { ended = true; }); return q; } }, resumeFactsOf: async () => kept, isArchived: () => false,
+      resumeRowOf: () => ({ headless: true, resumeContinues: 'nothing' }), listedRow: async () => ({ answered: true, row: { cwd: ROOT } }), savedModeOf: () => null, deadOf: (t) => ({ conversationId: t, sessionKey: `claude:${t}`, name: 'a job', groups: [] }) })['conversations.resume'] }) });
+    const key = y.key('one at a time', { running: 1 }), r = [await y.open(key)]; y.end('c-1'); line.submit({ target: 'claude:c-busy', payload: {} }); r.push((await y.resume('c-1', key)), await y.open(key)); free(); r.push(await until(() => ended), y.runs(), await y.open(key)); for (const c of ['c-1', 'c-2']) y.end(c); r.push((await y.open(key)).slice(0, 2)); return r; };
+  const OF = 'src/server/conversation-ops.js', rg = await real(OPS), rKeeps = await real(without(OF, "if (typeof ctx.keeps === 'function') ctx.keeps();   // the line says", '// the line says', 'its-place-goes-with-the-answer-queued')), rOver = await real(without(OF, "over: () => { rested = true; if (typeof ctx.over === 'function') ctx.over(); }", 'over: null', 'nobody-hears-that-it-ended'));
+  ok(same(rg, ['ok c-1', 'ok waits', FULL, true, 'c-1', FULL, 'ok']), 'the resume verb of the hub: while it waits its turn it has its place, it starts in its turn, counts while it runs, and leaves the place when it has ended', rg);
+  ok(rKeeps[2] === 'ok c-2' && rOver[6] === FULL.slice(0, 2), 'RED (its place goes with the answer «queued»): another one starts in it. RED (its end is told to nobody): the key opens nothing any more', { rKeeps, rOver });
+  // one that rests in the line (something could not be read at its turn) gives its place back meanwhile, for nothing runs; at its next turn it takes one, and rests on while there is none
+  const rested = async (E) => { const y = await world({ E }), key = y.key('one at a time', { running: 1 }), r = [await y.open(key)]; y.end('c-1'); y.H.queue = true; r.push(await y.resume('c-1', key)); const wait = y.H.waiting[0]; wait.over(); r.push(await y.open(key)); const full = await wait.still({}); r.push(full && full.code, !!full && full.rests === true); y.end('c-2'); r.push(await wait.still({}), await y.open(key)); wait.over(); r.push(await y.open(key)); return r; };
+  const rs = await rested(ENG), rsEnds = await rested(without(EF, 'return gaveBack ? { ...room, rests: true } : room; place = room; }', 'return room; place = room; }', 'its-place-is-lost')), rsTakes = await rested(without(EF, '{ conversationId: asked0.conversationId }) : place; if (!room.ok)', '{ conversationId: asked0.conversationId, take: false }) : place; if (!room.ok)', 'it-takes-no-place-again'));
+  ok(same(rs, ['ok c-1', 'ok waits', 'ok c-2', FULL, true, null, FULL, 'ok c-3']), 'one that rests has no place: another starts; its turn comes again and there is none, so it rests on; then it takes the one that is free, and leaves it at its end', rs);
+  ok(rsEnds[4] === false && rsTakes[6] === 'ok c-3', 'RED (no room at that turn ends it): whoever was told «queued» is dropped, because a file could not be read. RED (it takes none again): two start in one place', { rsEnds, rsTakes });
+  // …and it is judged anew after it, by the mode it would come back in: a person may have saved a stricter one while it waited. One that only waited its turn starts as it was judged when it was asked for
+  const stricter = async (E) => { const y = await world({ E }), key = y.key('two modes', { permissionModes: ['default', 'plan'] }), r = [await y.open(key)]; y.end('c-1'); y.H.queue = true; r.push(await y.resume('c-1', key)); const wait = y.H.waiting[0], turn = async (saved) => { const no = await wait.still({ ranIn: 'default', saved }); return no ? no.code : 'starts'; }; r.push(await turn('plan')); wait.over(); r.push(await turn(null), await turn('plan'), await turn('acceptEdits')); return r; };
+  const st = await stricter(ENG), stRed = await stricter(without(EF, '} else if (!hasRested) return null;', '} else return null;', 'judged-once-for-all'));
+  ok(same(st, ['ok c-1', 'ok waits', 'starts', 'starts', 'permission_not_allowed', 'permission_not_allowed']) && same(stRed.slice(2), ['starts', 'starts', 'starts', 'starts']), 'one that rested does not start in a mode the person has changed meanwhile, nor in one the key has not. RED (judged once for all): it starts in the one before', { st, stRed });
 }
 
 console.log('⑦ the bound is that of the key that opened it');
@@ -151,17 +175,26 @@ console.log('⑦ the bound is that of the key that opened it');
   ok(red.r[2] === 'ok c-1', 'RED (the opener is not asked): it runs over the number', red);
 }
 
+const RULE = { agent: 'claude', how: 'read', folder: ROOT, mode: 'default', layer: null, off: null, layers: [], own: [] };
+/** a hub with a team that conv-1 leads: `give()` = a key of it, `open(key)` = a worker */
+const teamWorld = async (E) => {
+    const dir = path.join(TMP, `tg${made + 1}`), tg = new TaskGroupManager({ dataDir: dir, homeDir: path.join(dir, 'home') }), T = tg.create({ title: 'Harbour works' }).id, M = tg.makeLeadPlace(T).id, x = await world({ E, teams: TF.over(() => tg), line: RULE }); tg.setLead(M, 'claude:conv-1');
+    const give = () => { const id = need(x.engine.mint({ name: `The team's ${x.w.now()}`, scopes: TK.TEAM_VERBS.slice(), limits: { ...LIMITS, permissionModes: undefined, running: 1 }, plan: [RULE], team: T }), 'the team\'s key').key.id; need(x.engine.grant(id, [`group:${M}`], { door: 'team' }), 'given'); tg.setTeamKey(M, id); x.w.tick(1000); return id; };
+    const open = async (k) => { const r = await x.engine.use({ caller: caller({ conversationId: 'conv-1', sessionKey: 'claude:conv-1', groups: tg.memberIds({ sessionKey: 'claude:conv-1' }) }), verb: 'conversations.open', args: { cwd: ROOT, name: 'a job' }, want: k }); if (r.ok) tg.bind(T, r.result.sessionKey); return r.ok ? `ok ${r.result.claudeSessionId}` : r.code; };
+    return { x, tg, T, M, give, open };
+};
+
 console.log('⑧ a wake that would start an ended one by itself');
 {
   /** the real start of an owed wake; the reopen, the payer and the words that wait are stand-ins. `reopens`: whom it started */
-  const wakes = (x, W = WAKE, fails = false) => { const seen = { reopens: [], claims: 0, back: 0 };
+  const wakes = (x, W = WAKE, fails = false, ofTeam = false) => { const seen = { reopens: [], claims: 0, back: 0 };
     const orch = W.create({ resumeLine: { submit: ({ payload }) => ({ ok: true, joined: false, result: payload.run() }) }, now: x.w.now, log: () => { }, identityOf: () => ({ key: 'slot-1', name: 'Personal' }), spendGuard: { authorize: () => ({ ok: true }) },
       getStashHandover: () => ({ heldWhyOfWake: () => null, claimForWake: () => { seen.claims++; return { ok: true, id: 'claim' }; }, releaseWake: () => { seen.back++; } }),
-      seams: { keyOf: (cid) => ({ sessionKey: `claude:${cid}` }), isArchived: () => false, factsOf: async () => ({ kept: true, stopReason: 'dead-socket-at-boot', stoppedAt: x.w.now(), goal: 'none', queue: 0, timerMark: null, mode: 'chat', cwd: ROOT }), rowOf: () => ({ headless: true, resumeContinues: 'nothing' }), placeOf: (cid) => x.engine.placeOfWake(cid),
+      seams: { keyOf: (cid) => ({ sessionKey: `claude:${cid}` }), isArchived: () => false, factsOf: async () => ({ kept: true, stopReason: 'dead-socket-at-boot', stoppedAt: x.w.now(), goal: 'none', queue: 0, timerMark: null, mode: 'chat', cwd: ROOT, ofTeam }), rowOf: () => ({ headless: true, resumeContinues: 'nothing' }), placeOf: (cid, facts) => x.engine.placeOfWake(cid, facts),
         reopen: async (item) => { const cid = item.sessionKey.slice('claude:'.length); seen.reopens.push(cid); if (fails) return { ok: false, ...(fails === true ? {} : { code: fails }), why: 'it did not start' }; x.start(cid); return { ok: true, sessionId: 's-w', already: true }; } } });
     return { seen, wake: async (cid) => { const r = await orch.onEndedWake(cid, { id: 'e-1', producer: 'jobs', meta: { jobId: 'jb-00000001', jobName: 'a build' }, spendReason: 'job' }); return r; } }; };
   const full = async (W) => { const x = await world(), k = x.key('one at a time', { running: 1 }), r = [await x.open(k)]; x.end('c-1'); r.push(await x.open(k)); const o = wakes(x, W), a = await o.wake('c-1'); return { x, k, r, o, a }; };
-  const g = await full(WAKE), red = await full(without(WF, "typeof seams.placeOf === 'function' ? seams.placeOf(cid) : { ok: true, over: () => { } }", '{ ok: true, over: () => { } }', 'a-wake-asks-nobody'));
+  const g = await full(WAKE), red = await full(without(WF, "typeof seams.placeOf === 'function' ? seams.placeOf(cid, { ofTeam: !!(facts && facts.ofTeam) }) : { ok: true, over: () => { } }", '{ ok: true, over: () => { } }', 'a-wake-asks-nobody'));
   ok(same(g.r, ['ok c-1', 'ok c-2']) && g.a.outcome === 'refused' && g.a.code === FULL && g.a.why.includes('waits for its next turn') && !g.o.seen.reopens.length && !g.o.seen.claims, 'the key is full: the wake starts nobody, claims nothing, and the words wait for its next turn', { a: g.a, seen: g.o.seen });
   ok(same(red.o.seen.reopens, ['c-1']), 'RED (it is not asked): the hub starts one more than the owner said', red.o.seen);
   g.x.H.known = false; const early = await g.o.wake('c-1'); g.x.H.known = true; ok(early.outcome === 'held' && !g.o.seen.reopens.length, 'who runs is not known yet: the wake stays owed', early);
@@ -173,20 +206,23 @@ console.log('⑧ a wake that would start an ended one by itself');
   const stopped = async (W) => { const r = []; for (const code of ['plan_moved', 'plan_unread', 'cwd_gone']) { const a = await wakes(await world(), W, code).wake('no-key-s'); r.push(`${a.outcome} ${a.code || 'with no code'}`); } return r.join(); };
   const sg = await stopped(WAKE), sr = await stopped(without(WF, "...(r && require('../team-line.js').LINE_CODES.includes(r.code) ? { code: r.code } : {}), ", '', 'a-stop-without-its-word'));
   ok(sg === 'failed plan_moved,failed plan_unread,failed with no code' && sr === 'failed with no code,failed with no code,failed with no code', 'a wake that a team\'s line stopped keeps the reason for the person. RED (dropped): only «the resume failed» is left of it', { sg, sr });
+  // not known now is no end of it: what it may do could not be judged at its start (a worker of a team), so the wake stays owed and what it claimed goes back
+  const owed = async (W) => { const o = wakes(await world(), W, 'not_ready'), a = await o.wake('no-key-s'); return [a.outcome, o.seen.claims, o.seen.back]; };
+  const ow = await owed(WAKE), owRed = await owed(without(WF, "if (r && r.ok === false && r.code === 'not_ready') {", 'if (false) {', 'not-known-is-a-failure'));
+  ok(same(ow, ['held', 1, 1]) && same(owRed, ['failed', 1, 1]), 'a wake whose start could not be judged now stays owed. RED (taken for a failed start): it is ended, and the words wait for a person', { ow, owRed });
+  // the list of keys cannot be read, and this hub never read it: the wake hands on what the conversation's own record says
+  const team = await teamWorld(ENG); team.give(); const marked = async (W) => { const x = await world({ teams: TF.over(() => team.tg), line: RULE, over: team.x.w, reads: false }); need(unread(x), 'its keys are not known'); const o = wakes(x, W, false, true), a = await o.wake('c-of-a-team'); return [a.outcome, o.seen.reopens.length]; }, mk = await marked(WAKE), mkRed = await marked(without(WF, 'seams.placeOf(cid, { ofTeam: !!(facts && facts.ofTeam) })', 'seams.placeOf(cid)', 'its-record-is-not-handed-on'));
+  ok(same(mk, ['held', 0]) && mkRed[1] === 1, 'one whose record says that a team\'s key opened it is not woken while no key can be read. RED (its record is not handed on): it is', { mk, mkRed });
   need(g.x.engine.revoke(g.k), 'the key is revoked'); g.x.end('c-1'); const free = g.x.engine.placeOfWake('no-key-s'), mine = g.x.engine.placeOfWake('c-2'), next = g.x.engine.placeOfWake('c-1'); mine.over && mine.over();
   ok(free.ok && mine.ok && next.code === FULL && g.x.engine.placeOfWake('c-1').ok, 'a key that was revoked goes on bounding what it opened: while one of them starts, the next has no place', { mine: mine.code, next: next.code });
   const wiring = text('src/server/mounts-plugins-wiring.js');
-  ok(['placeOf: (cid) => automation.placeOfWake(cid),', 'liveSessions: () => (adoptedAll ? activeSessions : null),', 'adopted: () => { adoptedAll = true;'].every((l) => wiring.split(l).length === 2), 'the hub hands the wake that question, and the engine who runs once the start has taken back what ran');
+  ok(['placeOf: (cid, facts) => automation.placeOfWake(cid, facts),', 'liveSessions: () => (adoptedAll ? activeSessions : null),', 'adopted: () => { adoptedAll = true;'].every((l) => wiring.split(l).length === 2), 'the hub hands the wake that question, and the engine who runs once the start has taken back what ran');
 }
 
 console.log('⑨ a team\'s keys count as one');
 {
-  const RULE = { agent: 'claude', how: 'read', folder: ROOT, mode: 'default', layer: null, off: null, layers: [], own: [] };
   const team = async (E, taken = false) => {
-    const dir = path.join(TMP, `tg${made + 1}`), tg = new TaskGroupManager({ dataDir: dir, homeDir: path.join(dir, 'home') }), T = tg.create({ title: 'Harbour works' }).id, M = tg.makeLeadPlace(T).id, x = await world({ E, teams: TF.over(() => tg), line: RULE }); tg.setLead(M, 'claude:conv-1');
-    const give = () => { const id = need(x.engine.mint({ name: `The team's ${x.w.now()}`, scopes: TK.TEAM_VERBS.slice(), limits: { ...LIMITS, permissionModes: undefined, running: 1 }, plan: [RULE], team: T }), 'the team\'s key').key.id; need(x.engine.grant(id, [`group:${M}`], { door: 'team' }), 'given'); tg.setTeamKey(M, id); x.w.tick(1000); return id; };
-    const open = async (k) => { const r = await x.engine.use({ caller: caller({ conversationId: 'conv-1', sessionKey: 'claude:conv-1', groups: tg.memberIds({ sessionKey: 'claude:conv-1' }) }), verb: 'conversations.open', args: { cwd: ROOT, name: 'a job' }, want: k }); if (r.ok) tg.bind(T, r.result.sessionKey); return r.ok ? `ok ${r.result.claudeSessionId}` : r.code; };
-    const one = give(), r = [await open(one)]; need(x.engine.revoke(one), 'the first key goes'); const two = give();
+    const { x, tg, T, give, open } = await teamWorld(E), one = give(), r = [await open(one)]; need(x.engine.revoke(one), 'the first key goes'); const two = give();
     if (taken) tg.unbind(T, 'claude:c-1', { by: 'person' }); r.push(await open(two)); return r;
   };
   const g = await team(ENG), red = await team(without(EF, 'new Set(k.team ? db.keys.filter((x) => x.team === k.team).map((x) => x.id) : [k.id])', 'new Set([k.id])', 'a-new-key-counts-from-nothing'));
@@ -197,7 +233,7 @@ console.log('⑨ a team\'s keys count as one');
 
 console.log('⑩ the line says when a start has really ended');
 {
-  const story = async (L) => { let go = null; const said = [], line = L.createResumeLine({ start: () => new Promise((r) => { go = r; }), startBoundMs: 1, log: () => { } }), a = line.submit({ target: 'claude:c-1', payload: { over: () => said.push('a') } }), b = line.submit({ target: 'claude:c-1', payload: { over: () => said.push('b') } });
+  const story = async (L) => { let go = null; const said = [], line = L.createResumeLine({ start: () => new Promise((r) => { go = r; }), startBoundMs: 1, setTimer: (fn, ms) => setTimeout(fn, ms), log: () => { } }), a = line.submit({ target: 'claude:c-1', payload: { over: () => said.push('a') } }), b = line.submit({ target: 'claude:c-1', payload: { over: () => said.push('b') } });
     const r = await a.result, late = said.join(); go({ ok: true }); await until(() => said.length >= 2, 200); return [b.joined, r.code, late, said.join()]; };
   const g = await story(LINE), red = await story(without(LF, "if (payload && typeof payload.over === 'function') overs.set(q.id, [...(overs.get(q.id) || []), payload.over]);", '', 'nobody-is-told'));
   ok(same(g, [true, 'start_bound', '', 'a,b']), 'a start past the line\'s bound may still land: who holds a place for it is told at its real end, everyone that asked', g);
@@ -237,9 +273,26 @@ console.log('⑫ an opening that answered too late');
 
 console.log('⑬ while the file cannot be read');
 {
-  const shut = async (E) => { const x = await world({ E }), k = x.key('one at a time', { running: 1 }), r = [await x.open(k)]; x.end('c-1'); x.H.reads = false; need({ ok: x.engine.list().ok !== true || !x.engine.list().keys.length }, 'its keys are not known'); for (const c of ['c-1', 'no-key-s']) { const p = x.engine.placeOfWake(c); r.push(p.ok ? 'may start' : p.code); } x.H.reads = true; r.push(x.engine.placeOfWake('c-1').ok); return r; };
-  const g = await shut(ENG), red = await shut(without(EF, 'return openedByNone(conversationId) ? { ok: true, over: () => { }, stands: () => { } } : named(', 'return named(', 'one-bad-file-holds-everybody'));
-  ok(same(g, ['ok c-1', 'not_ready', 'may start', true]), 'the file of the keys cannot be read: a wake of what a key opened waits, for its number is not known; one that no key had opened, by what was last read, goes on', g);
-  ok(red[2] === 'not_ready', 'RED (it is asked of nothing): one bad file holds every wake of the hub', red);
+  // WHO IS HELD (主开发 r16842 C1): a worker of a team, by what was last read or by the word on its own record. Every other conversation goes as if no key had ever been made
+  const ASK = { 'the worker': ['c-1'], 'an ordinary key\'s': ['c-2'], 'nobody\'s': ['no-key-s'], 'one its record names': ['c-gone', { ofTeam: true }], 'one a person took out': ['c-3', { ofTeam: true }] };
+  const shut = async (E, later = false) => {
+    const t = await teamWorld(E), k = t.give(), own = t.x.key('an ordinary key', { running: 1 }, { given: false }); need(t.x.engine.grant(own, ['session:conv-2'], { reach: 'instance' }), 'another conversation has it');
+    const r = [await t.open(k), await t.x.open(own, {}, 'conv-2')]; for (const c of ['c-1', 'c-2']) t.x.end(c); r.push(await t.open(k)); t.x.end('c-3'); t.tg.unbind(t.T, 'claude:c-3', { by: 'person' }); t.x.H.reads = false; const x = later ? await world({ E, teams: TF.over(() => t.tg), line: RULE, over: t.x.w, reads: false }) : t.x; need(unread(x), 'its keys are not known');
+    const wake = {}, start = {}; for (const [who, [c, f = {}]] of Object.entries(ASK)) { const p = x.engine.placeOfWake(c, f), s = await x.engine.teamStart(c, { backend: 'claude', cwd: ROOT, ...f }); wake[who] = p.ok ? 'goes' : p.code; start[who] = s === null ? 'goes' : s.code || s.mode; }
+    x.H.reads = true; const p = x.engine.placeOfWake('c-1'), back = [p.ok, ((await x.engine.teamStart('c-1', { backend: 'claude', cwd: ROOT })) || {}).mode]; return { r, wake: Object.values(wake), start: Object.values(start), back }; };
+  const NR = 'not_ready', g = await shut(ENG), young = await shut(ENG, true);
+  ok(same(g, { r: ['ok c-1', 'ok c-2', 'ok c-3'], wake: [NR, 'goes', 'goes', NR, 'goes'], start: [NR, 'goes', 'goes', NR, 'goes'], back: [true, 'default'] }), 'the keys cannot be read: a worker of a team waits, by what was last read or by its own record\'s word; a conversation of an ordinary key, one of none, and one that a person has taken out of the team since, is woken as before there were keys; once they are read the worker starts under its line', g);
+  ok(same(young.wake, ['goes', 'goes', 'goes', NR, NR]) && same(young.start, ['goes', 'goes', 'goes', NR, NR]) && same(young.back, [true, 'default']), 'a hub that has not read them since it started holds none but whose own record says so (the limits: a worker from whose record that word is gone goes, and one a person took out waits until they are read)', young);
+  const all = await shut(without(EF, 'if (db.bad) return maybeWorker(conversationId, ofTeam) ? named(', 'if (db.bad) return true ? named(', 'one-bad-file-holds-every-wake'), true), every = await shut(without(EF, 'if (db.bad) return !maybeWorker(conversationId, ofTeam) ? null : named(', 'if (db.bad) return false ? null : named(', 'one-bad-file-holds-every-start'), true), deaf = await shut(without(EF, ' : !!ofTeam;', ' : false;', 'its-record-says-nothing'), true), out = await shut(without(EF, ' && (held || !teams.tookOut(k.team, { conversationId }))', '', 'whoever-was-taken-out-waits'));
+  ok(same(all.wake, [NR, NR, NR, NR, NR]) && same(every.start, [NR, NR, NR, NR, NR]) && deaf.wake[3] === 'goes' && deaf.start[3] === 'goes', 'RED (nobody asks whom it is about): one bad file holds every wake, and every start, of the hub. RED (its record is not asked): a worker starts, as the instance is set', { all: all.wake, every: every.start, deaf: [deaf.wake, deaf.start] });
+  // no team stands here (any more): whatever its record says, nobody is a worker
+  const bare = async (E) => { const d = path.join(TMP, `none${made + 1}`), tg = new TaskGroupManager({ dataDir: d, homeDir: path.join(d, 'home') }), first = await world({ E }); first.key('a key'); const x = await world({ E, teams: TF.over(() => tg), line: RULE, over: first.w, reads: false }); need(unread(x), 'its keys are not known'); const p = x.engine.placeOfWake('c-gone', { ofTeam: true }), s = await x.engine.teamStart('c-gone', { backend: 'claude', cwd: ROOT, ofTeam: true }); return [p.ok ? 'goes' : p.code, s === null ? 'goes' : s.code || s.mode]; };
+  const br = await bare(ENG), brRed = await bare(without(EF, 'if (!teams || !(held || teams.any())) return false;', '', 'its-record-is-enough'));
+  ok(same(br, ['goes', 'goes']) && brRed[0] === NR && out.wake[4] === NR, 'where no team stands, a conversation that one had opened is woken as any other. RED (its record is enough): it waits. RED (nobody asks who was taken out): so does one a person took out of the team', { br, brRed, out: out.wake });
+  // the Task Groups cannot be read: a key given to a group is asked for the lead's place of a team only where a key is a team's
+  const given = async (E, withTeam) => { const t = await teamWorld(E); if (withTeam) t.give(); const k = t.x.key('an ordinary key', {}, { given: false }), G = t.tg.create({ title: 'Another group' }).id, was = t.tg._state; t.tg._state = { version: 1, tasks: {} }; t.tg._unread = { file: 'task-groups.json', code: 'EIO', why: 'EIO', at: Date.now() };
+    const a = t.x.engine.grant(k, [`group:${G}`]); t.tg._unread = null; t.tg._state = was; const place = t.x.engine.grant(k, [`group:${t.M}`]); return [a.ok ? 'given' : a.code, place.ok ? 'given' : place.code]; };
+  const gv = [await given(ENG, false), await given(ENG, true)], gvRed = await given(without(EF, 'held = db.keys.some((k) => k.team) && facts.find', 'held = facts.find', 'every-grant-waits-for-the-groups'), false);
+  ok(same(gv, [['given', 'team_by_person_only'], ['TASK_GROUPS_UNREAD', 'team_by_person_only']]) && gvRed[0] === 'TASK_GROUPS_UNREAD', 'a person gives an ordinary key to a Task Group while the Task Groups cannot be read: done where no key is a team\'s; where one is, refused by name, for it may be the lead\'s place. RED (always asked): refused where nobody has a team', { gv, gvRed });
 }
 report();
