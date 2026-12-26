@@ -88,7 +88,7 @@ function create({
     const backend = str(s.backend) || str(key.split(':')[0]) || 'claude';
     const cid = live ? str(addressableId(s)) : str(row.backendSessionId || row.sessionId || key.slice(key.indexOf(':') + 1));
     const bk = live ? str(s._browserKey) : (() => { try { return str(browserKeyOf(cid)); } catch { return ''; } })();
-    const { conversationKeys, sessionKeys, forkOf } = live ? CF.namesOf(s, live.id, { browserKey: true }) : CF.namesOfStopped({ id: cid, backend, browserKey: bk });
+    const { conversationKeys, sessionKeys, forkPending, forkOf } = live ? CF.namesOf(s, live.id, { browserKey: true }) : CF.namesOfStopped({ id: cid, backend, browserKey: bk });
     let groups = [], groupIds = [], groupsUnreadable = false;   // row B-96a4: `groupIds` = what the doors judge (an archived group's mark among them), `groups` = the living ones, named
     try {
       const said = groupsOf({ sessionKey: (live && str(sessionKeyOf(s, live.id))) || key, cwd: s.cwd || '', hostId: str(s.host || s.hostId) || null, initialGroupId: live ? s._initialGroupId : undefined, initialGroupIds: live ? s._initialGroupIds : undefined }) || [];
@@ -99,7 +99,7 @@ function create({
     // that cannot be read is unreadable too, never «no parents»
     let inheritedGroupIds = [];
     if (!groupsUnreadable && typeof lineageOf === 'function') { try { inheritedGroupIds = (lineageOf(groupIds) || []).map(str); } catch (e) { groupsUnreadable = true; log(`[may-use] ${key}: the Task Groups' parents could not be read (${e && e.message}) — group grants said «unknown»`); } }
-    return { ok: true, ms: swept ? null : ms(t0), swept, facts: { key, live: !!live, webuiId: live ? live.id : null, cid, forkOf, browserKey: conversationKeys.includes(bk) ? bk : '', conversationKeys, sessionKeys, groups, groupIds, inheritedGroupIds, groupsUnreadable,
+    return { ok: true, ms: swept ? null : ms(t0), swept, facts: { key, live: !!live, webuiId: live ? live.id : null, cid, forkPending, forkOf, browserKey: conversationKeys.includes(bk) ? bk : '', conversationKeys, sessionKeys, groups, groupIds, inheritedGroupIds, groupsUnreadable,
       remote: !!(s.hostId || s.host), host: str(s.hostId || s.host) || null, noAgent: !!noAgentOf(backend), backend,
       // B-5b8a: the «SSH keys» row is drawn where the notice applies — a harness carrying its hook, on this hub's own machine; B-1bdf
       // unit 2a (主开发 r9179): on a PAIRED machine ONLY from that machine's own register receipt (s._noticeThere, kept by the dial / ssh
@@ -112,7 +112,7 @@ function create({
   function answersOf(f, { only = null } = {}) {
     const answers = [], parts = {};
     let accounts = [];
-    const doorFacts = { cid: f.cid, conversationKeys: f.conversationKeys, sessionKeys: f.sessionKeys, groupIds: f.groupIds, inheritedGroupIds: Array.isArray(f.inheritedGroupIds) ? f.inheritedGroupIds : [], groupsUnreadable: f.groupsUnreadable, ...(f.forkOf ? { forkOf: f.forkOf } : {}) };
+    const doorFacts = { cid: f.cid, conversationKeys: f.conversationKeys, sessionKeys: f.sessionKeys, groupIds: f.groupIds, inheritedGroupIds: Array.isArray(f.inheritedGroupIds) ? f.inheritedGroupIds : [], groupsUnreadable: f.groupsUnreadable, ...(f.forkPending ? { forkPending: true } : {}), ...(f.forkOf ? { forkOf: f.forkOf } : {}) };
     const part = (which, door, fn) => {
       if (only && M.DOOR_KIND[door] !== only) return;
       const t0 = process.hrtime.bigint();

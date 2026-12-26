@@ -267,8 +267,9 @@ function exitVerdict(access, grant, ctx = {}) {
     if (g.mode === 'everyone') return { ok: true, via: 'everyone', row: null };
     return { ok: true, via: v.via === 'conversation' ? 'session' : 'group', row: v.entry, ...(v.inherited ? { inherited: true } : {}) };   // the chain's cure (B): + through a parent
   }
-  if (v.code === 'excepted') return refuse('excepted', { grant, except: v.entry ? GM.bareOf(v.entry) : null, ...(v.inherited ? { inherited: true } : {}), ...(v.archived ? { archived: true } : {}) });   // row B-96a4: + an archived group's exception
-  return refuse(REFUSALS.includes(v.code) ? v.code : 'not_granted', { grant, ...(v.code === 'not_granted' && v.only ? { only: GM.bareOf(v.only) } : {}), ...(v.code === 'groups_unreadable' && v.entry ? { entry: GM.bareOf(v.entry) } : {}) });   // the chain's cure (B): + the «仅本组» entry that held a child out; row B-96a4: + the group still being read
+  const words = GM.copyWords(v, ctx && ctx.forkOf), copy = words ? { copy: words } : {};   // row B-f7b2: what a copy is told, as at a window
+  if (v.code === 'excepted') return refuse('excepted', { grant, ...copy, except: v.entry ? GM.bareOf(v.entry) : null, ...(v.inherited ? { inherited: true } : {}), ...(v.archived ? { archived: true } : {}) });   // row B-96a4: + an archived group's exception
+  return refuse(REFUSALS.includes(v.code) ? v.code : 'not_granted', { grant, ...copy, ...(v.code === 'not_granted' && v.only ? { only: GM.bareOf(v.only) } : {}), ...(v.code === 'groups_unreadable' && v.entry ? { entry: GM.bareOf(v.entry) } : {}) });   // the chain's cure (B): + the «仅本组» entry that held a child out; row B-96a4: + the group still being read
 }
 const GROUPS_UNREAD_WORDS = 'the Task Group list could not be read';
 /** the chain's cure (B): an exitVerdict answer → the grant model's lineage words ('' when the lineage decided nothing) —
@@ -276,9 +277,9 @@ const GROUPS_UNREAD_WORDS = 'the Task Group list could not be read';
 function lineageOfVerdict(v, nameOf = null) {
   if (!v) return '';
   if (v.ok) return GM.lineageWords({ ok: true, inherited: !!v.inherited, entry: v.row }, nameOf);
-  if (v.code === 'excepted') return GM.lineageWords({ ok: false, code: 'excepted', inherited: !!v.inherited, archived: !!v.archived, entry: v.except }, nameOf);
   if (v.code === 'groups_unreadable') return GM.unreadWhy(v);
-  return GM.lineageWords({ ok: false, code: v.code, only: v.only || null }, nameOf);
+  const own = v.code === 'excepted' ? { code: 'excepted', inherited: !!v.inherited, archived: !!v.archived, entry: v.except } : { code: v.code, only: v.only || null };
+  return [GM.lineageWords({ ok: false, ...own }, nameOf), v.copy].filter(Boolean).join('; ');
 }
 /** What an AGENT sees of a machine: its own two answers — never another principal, never a name. */
 function agentView(access, ctx = {}) {
@@ -842,7 +843,8 @@ function refusalWords(code, { machine = '', grant = 'run', has = {}, cmd = '', e
       return `this conversation may not borrow ${M}'s network — ${WAY_OUT}${has && has.run ? '; you may run commands on it (vibespace-exit run)' : ''}` + LW;
     case 'groups_unreadable': return `whether ${machine ? M : 'a machine'} is open to you through a Task Group could not be judged — ${lineage || GROUPS_UNREAD_WORDS}; run the same command again once${lineage === GM.READING_WORDS ? ', and if it repeats, tell the user' : ''}`;
     // lane grants-unify: the user LEFT THIS CONVERSATION OUT of the list (an exception on a Task Group's / everyone's grant)
-    case 'excepted': return `the user left this conversation out of who may ${grant === 'run' ? 'run commands on' : 'borrow the network of'} ${M} (an exception under "Who can use it" on the machine row, Remote tab) — ask the user to lift the exception or to add this conversation itself` + LW;
+    case 'excepted': if (lineage.includes(GM.COPY_WORDS.leftOut)) return `this conversation may not ${grant === 'run' ? 'run commands on' : 'borrow the network of'} ${M}` + LW;   // row B-f7b2: the exception is its source's; to lift it would open the machine to that one
+      return `the user left this conversation out of who may ${grant === 'run' ? 'run commands on' : 'borrow the network of'} ${M} (an exception under "Who can use it" on the machine row, Remote tab) — ask the user to lift the exception or to add this conversation itself` + LW;
     case 'unknown_shape': return `${M}'s exit access could not be read — nothing is allowed until the user saves it again under "Who can use it" on the machine row (Remote tab)`;
     case 'fork_pending': return 'this conversation is a fork that has not announced its own id yet — run the same command again in a moment';
     case 'ask_pending': return `your previous command on ${M} still waits for the user — wait for it, then try again`;

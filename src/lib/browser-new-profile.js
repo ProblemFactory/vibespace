@@ -19,7 +19,7 @@ import { folderTail } from './principal-picker-model.js';
 import { pickerRows, draftWho, EVERYONE_KEY, allAgentsSentence, refusalWords as whoRefusalWords } from './browser-who-model.js';   // + the who list's own refusals (主开发 05:42Z (4): the Task Groups hold in the page's words)
 import { nameHelpers } from './browser-who-dialog.js';
 import { providerNeedsOf, providerChoices, machineChoices, createBody, createRefusalWords, adoptFormOf, cloneSourceChoices, cloneMachineVerdict } from './browser-new-profile-model.js';
-import { providerRowsShown, roadOfChoice } from './browser-new-profile-model.js'; // lane ui-controls-and-bugs: a row nobody can pick here is not drawn; B-19a9: the chosen provider's road
+import { providerRowsShown, roadOfChoice, copyLeftOutWords } from './browser-new-profile-model.js'; // lane ui-controls-and-bugs: a row nobody can pick here is not drawn; B-19a9: the chosen provider's road
 import { buildRows, choiceOfRow, installHint, buildRefusalWords, buildRefusalDoorOf } from './browser-build-model.js'; // lane browser-admin 2a: the build section
 import { downloadRow, mountDownloadPicker } from './browser-build-dialog.js'; // lane chrome-builds-download: "Download another build…"
 import { enterSubmits } from './chat-enter-keys.js';
@@ -104,6 +104,7 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, onCr
   // "All my conversations" / "Only these" are gone): THE principal picker, ALL AGENTS first and picked by default
   // (= the profile's `use.mode:'all'`); the sentence above it says what the pick means
   const meaning = el('div', 'bwho-meaning agents-note');
+  const copyNote = el('div', 'bwho-meaning agents-note bnew-copy-note');
   body.append(whoHead, meaning);
   let model = null;
   const rowsNow = () => {
@@ -112,6 +113,9 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, onCr
       groups: sb._tasks || [], groupsOfSession: (s) => (typeof sb._getSessionTaskGroups === 'function' ? sb._getSessionTaskGroups(s) || [] : []),
       folderTail, nameOfConversation: names.nameOfConversation, t,
     });
+    const from = fromSession && fromSession.webuiId, said = from ? copyLeftOutWords((sb._webuiSessions || []).find((s) => s && s.id === from), model.wire.has(`session:${from}`), t) : '';
+    if (copyNote.textContent !== said) copyNote.textContent = said;
+    copyNote.style.display = said ? '' : 'none';
     return model.rows;
   };
   rowsNow();
@@ -124,7 +128,7 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, onCr
     everyone: { key: EVERYONE_KEY },
     onChange: () => syncWho() });
   pickWrap.appendChild(picker.el);
-  body.appendChild(pickWrap);
+  body.append(pickWrap, copyNote);
   const whoMode = () => (picker.selected().includes(EVERYONE_KEY) ? 'all' : 'only');
   const syncWho = () => {
     const sentence = whoMode() === 'all'

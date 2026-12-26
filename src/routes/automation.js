@@ -119,7 +119,7 @@ function registerAutomationRoutes(app, { engine, callerOf, subjects = () => ({ s
   // 「CLI 自己的设置（现在是 X）」; null when the hub cannot say (no resolver, another harness) — the row then says no more than before
   const nowOf = async (cwd) => { if (typeof permissionNow !== 'function') return null; try { const r = await permissionNow(cwd || null); return r && r.ok ? { mode: String(r.mode || 'default'), layer: r.layer ? { short: r.layer.short, file: r.layer.file } : null, disabledBy: r.disabledBy ? { short: r.disabledBy.short, file: r.disabledBy.file } : null, cwd: r.cwd || cwd || null } : null; } catch { return null; } };
   // lane vault-key-row-compact: the running conversations' subjects — a `session:` grant outside them is ENDED (PURE grantEnded)
-  const liveOf = (subj) => new Set((((subj || {}).sessions) || []).map((x) => x && x.subject).filter(Boolean));
+  const liveOf = (subj) => new Set([...((subj || {}).sessions || []), ...((subj || {}).pages || [])].map((x) => x && x.subject).filter(Boolean));   // (`pages`, row B-f7b2: a copy that goes by its page's name)
   app.get('/api/automation/keys', person(async () => {
     const l = engine.list();
     for (const k of l.keys) if (k.scopes.includes('conversations.open')) k.permissionNow = await nowOf(k.limits && Array.isArray(k.limits.cwdRoots) ? k.limits.cwdRoots[0] : null); else k.permissionNow = null;   // (a key that opens nothing has no folder to say a mode of)

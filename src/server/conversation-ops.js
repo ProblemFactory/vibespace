@@ -1355,6 +1355,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
     const t = String(target || '');
     if (!t) return null;
     if (activeSessions.has(t)) return [activeSessions.get(t), t];
+    if (t.startsWith('webui:') && activeSessions.has(t.slice(6))) return [activeSessions.get(t.slice(6)), t.slice(6)];   // row B-f7b2: by its page's name, which is all a copy on a paired machine has
     for (const [id, s] of activeSessions) { const cid = idOf(s); if (cid && (cid === t || `${s.backend || 'claude'}:${cid}` === t)) return [s, id]; }
     return null;
   }
@@ -1616,7 +1617,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       let beyond = 0, heldOut = 0, ended = 0;
       const unread = new Set(); let again = false;   // why a row could not be judged, each cause once; again = a later ask may judge one
       for (const r of snap.conversations || []) {
-        const self = !!r.key && r.key === selfKey;
+        const self = r.key ? r.key === selfKey : !!r.id && `webui:${r.id}` === selfKey;
         const cid = r.key ? r.key.slice(r.key.indexOf(':') + 1) : null;
         let v = null;
         if (r.state === 'ended' && ++ended % 25 === 0) await new Promise((go) => setImmediate(go));   // row B-96a4: each is read from the store

@@ -466,7 +466,7 @@ function reachVerdict({ keyId = '', caller = '', target = {}, opened = [], reach
   const t = target && typeof target === 'object' ? target : {};
   const cid = str(t.conversationId) || null, wid = str(t.webuiId) || null;
   if (!cid && !wid) return { ok: false, code: 'not_found', why: 'no conversation named' };
-  if (cid && caller && cid === str(caller)) return { ok: true, by: 'self' };
+  if (caller && (cid ? cid === str(caller) : `webui:${wid}` === str(caller))) return { ok: true, by: 'self' };   // row B-f7b2: a copy goes by its page's name
   const rows = (Array.isArray(opened) ? opened : []).map(openedOf).filter((o) => o && o.keyId === keyId);
   // a row that has its conversation's id counts by that alone: another conversation begun in the same live session (a program started anew in its terminal) is not what the key opened
   if (rows.some((o) => openedThat(o, { cid, wid, begun: t.begun }))) return { ok: true, by: 'opener' };
@@ -502,7 +502,7 @@ function reachVerdict({ keyId = '', caller = '', target = {}, opened = [], reach
  * grant is: 'conversation' › 'group' › 'everyone', B-3190) | { ok: false, code } — in this order: the vault (everything stops
  * while it is locked), the key, its scope, the caller, the grant.
  */
-function useVerdict({ key = null, grants = [], subject = '', subjectGroups = [], subjectGroupsUnreadable = false, subjectInherited = [], subjectLive = true, verb = '', vaultState = 'locked' } = {}) {
+function useVerdict({ key = null, grants = [], subject = '', subjectGroups = [], subjectGroupsUnreadable = false, subjectInherited = [], subjectForkOf = null, subjectLive = true, verb = '', vaultState = 'locked' } = {}) {
   if (vaultState !== 'unlocked') return { ok: false, code: 'vault_locked' };
   const k = keyOf(key);
   if (!k) return { ok: false, code: 'not_granted' };
@@ -513,7 +513,7 @@ function useVerdict({ key = null, grants = [], subject = '', subjectGroups = [],
   if (!external && !subjectLive) return { ok: false, code: 'subject_ended' };
   // an outside caller is judged by `external` grants ONLY; a conversation by THE ONE ADMISSION over each grant's use row
   // (lane grants-unify: its own conversation, one of its Task Groups, All agents — minus the members the owner left out) — never the other's
-  const facts = { conversationKeys: [str(subject).slice('session:'.length)], groupIds: Array.isArray(subjectGroups) ? subjectGroups : [], inheritedGroupIds: subjectInherited, groupsUnreadable: !!subjectGroupsUnreadable };   // lane lg-group-parents U3d: + the caller's lineage
+  const facts = { conversationKeys: [str(subject).slice('session:'.length)], groupIds: Array.isArray(subjectGroups) ? subjectGroups : [], inheritedGroupIds: subjectInherited, groupsUnreadable: !!subjectGroupsUnreadable, forkOf: subjectForkOf };   // lane lg-group-parents U3d: + the caller's lineage; row B-f7b2: + what a copy is made of
   const cands = [];
   let excepted = false, could = null, onlyHeld = null;   // the chain's cure (B): the «仅本组» entry that held this caller (a child) out
   for (const g of (Array.isArray(grants) ? grants : []).map(grantOf)) {
@@ -529,7 +529,7 @@ function useVerdict({ key = null, grants = [], subject = '', subjectGroups = [],
     else if (v.code === 'groups_unreadable' && canAdmit) { const c = { spec: viaRank(undecidedVia(g)), always: g.mode === 'always', ...(v.entry ? { waits: v } : {}) }; if (!could || c.spec > could.spec || (c.spec === could.spec && c.always && !could.always)) could = c; }
   }
   const unreadable = !!could, cx = could ? { could, ...(could.waits ? { left: could.waits } : {}) } : {};   // row B-96a4: `left` = the verdict of one group still being read (the door says it by GM.unreadWhy)
-  if (!cands.length) return { ok: false, code: unreadable ? 'groups_unreadable' : excepted ? 'excepted' : 'not_granted', ...cx, ...(!unreadable && excepted && excepted.archived ? { left: excepted } : {}), ...(!unreadable && !excepted && onlyHeld ? { only: onlyHeld } : {}) };   // row B-96a4: `left` = the model's verdict where an archived group is why (the door says it by GM.archivedWords)
+  if (!cands.length) return { ok: false, code: unreadable ? 'groups_unreadable' : excepted ? 'excepted' : 'not_granted', ...cx, ...(!unreadable && excepted && (excepted.archived || GM.copyWords(excepted, subjectForkOf)) ? { left: excepted } : {}), ...(!unreadable && !excepted && onlyHeld ? { only: onlyHeld } : {}) };   // row B-96a4: `left` = the model's verdict where an archived group is why (the door says it by GM.archivedWords), or what a copy is made of (copyWords)
   // B-3190: the MOST SPECIFIC grant is the one this use rides — the caller's own › a Task Group's › All agents' (a stable sort:
   // the store's order breaks a tie). A released once-grant to All agents is no longer spent by the call the owner's «Allow once»
   // answered (key-grant-everyone r2's minor: the grant the answer wrote stayed unspent, the next open ran with no card)
@@ -565,14 +565,14 @@ function keyNamed(keys, want) {
  * the verb is asked for; none ⇒ not_granted; several ⇒ key_ambiguous (`names`). The caller's Task Groups unreadable and a key
  * they decide in the running ⇒ groups_unreadable (`names`), unless the caller's own grant wins whatever they read.
  */
-function pickKey({ keys = [], grants = [], want = null, subject = '', subjectGroups = [], subjectGroupsUnreadable = false, subjectInherited = [], verb = '' } = {}) {
+function pickKey({ keys = [], grants = [], want = null, subject = '', subjectGroups = [], subjectGroupsUnreadable = false, subjectInherited = [], subjectForkOf = null, verb = '' } = {}) {
   const all = (Array.isArray(keys) ? keys : []).map(keyOf).filter(Boolean);
   const live = all.filter((k) => !k.revokedAt && k.scopes.includes(verb));
   if (want != null && want !== '') {
     const k = keyNamed(all, want);
     return k ? { ok: true, key: k, ask: false } : { ok: false, code: 'not_found' };
   }
-  const judged = live.map((k) => ({ k, v: useVerdict({ key: k, grants, subject, subjectGroups, subjectGroupsUnreadable, subjectInherited, verb, vaultState: 'unlocked' }) }));
+  const judged = live.map((k) => ({ k, v: useVerdict({ key: k, grants, subject, subjectGroups, subjectGroupsUnreadable, subjectInherited, subjectForkOf, verb, vaultState: 'unlocked' }) }));
   const granted = judged.filter((x) => x.v.ok);
   // a key a Task Group decides, not judged (the caller's groups could not be read)
   const undecided = judged.filter((x) => !x.v.ok && x.v.code === 'groups_unreadable'), unread = undecided.map((x) => x.k.name).slice(0, 20);
@@ -596,7 +596,7 @@ function pickKey({ keys = [], grants = [], want = null, subject = '', subjectGro
   if (!live.length) {
     // lane key-folder-picker-all: a verb the owner took off the keys THIS caller holds is refused by name (verb_not_in_scope,
     // the keys named) — never a not_granted that reads as «ask for a grant»
-    const held = all.filter((k) => !k.revokedAt && useVerdict({ key: k, grants, subject, subjectGroups, subjectGroupsUnreadable, subjectInherited, verb: k.scopes[0], vaultState: 'unlocked' }).ok);
+    const held = all.filter((k) => !k.revokedAt && useVerdict({ key: k, grants, subject, subjectGroups, subjectGroupsUnreadable, subjectInherited, subjectForkOf, verb: k.scopes[0], vaultState: 'unlocked' }).ok);
     return held.length ? { ok: false, code: 'verb_not_in_scope', names: held.map((k) => k.name).slice(0, 20) } : { ok: false, code: 'not_granted' };
   }
   // B-3190 (r2's minor): several keys hold the verb, one a Task Group decides could not be judged ⇒ said by name — key_ambiguous

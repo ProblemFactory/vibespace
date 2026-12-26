@@ -189,7 +189,7 @@ class ExitProxyManager {
         else if (!(e && e.code === 'TASK_GROUPS_UNREAD') || e.firstOfHold) this.log(`group membership unreadable for ${sessionId}: ${e.message}`);   // a held store: one line a hold (lane bl-windows)
       },
     });
-    return { sessionKeys: f.sessionKeys, conversationKeys: f.conversationKeys, groupIds: f.groupIds, inheritedGroupIds: f.inheritedGroupIds, ...(f.groupsUnreadable ? { unreadable: true } : {}), ...(f.unread ? { unread: true } : {}), ...(f.forkPending ? { forkPending: true, forkOf: f.forkOf } : {}), ...(f.nobody ? { nobody: true } : {}) };
+    return { sessionKeys: f.sessionKeys, conversationKeys: f.conversationKeys, groupIds: f.groupIds, inheritedGroupIds: f.inheritedGroupIds, ...(f.groupsUnreadable ? { unreadable: true } : {}), ...(f.unread ? { unread: true } : {}), ...(f.forkPending ? { forkPending: true } : {}), ...(f.forkOf ? { forkOf: f.forkOf } : {}), ...(f.nobody ? { nobody: true } : {}) };
   }
   /** B-55dc THE LAW «nobody loses anything on an answer still being read»: a verdict that refuses ONLY because a group row
    *  could decide while the caller's membership is still being READ (not a store that threw) ends nothing — the holder is
@@ -211,7 +211,7 @@ class ExitProxyManager {
    *  `facts` = { sessionKeys, conversationKeys, groupIds, groupsUnreadable } — as may-use-model answer rows (the machine's
    *  name, the grant, its list's mode). */
   mayUseFor(facts = {}) {
-    const ctx = { sessionKeys: (facts.sessionKeys || []).map(String), conversationKeys: (facts.conversationKeys || []).map(String), groupIds: (facts.groupIds || []).map(String), inheritedGroupIds: (facts.inheritedGroupIds || []).map(String), ...(facts.groupsUnreadable ? { unreadable: true } : {}), ...(facts.forkOf ? { forkPending: true, forkOf: String(facts.forkOf) } : {}) };
+    const ctx = { sessionKeys: (facts.sessionKeys || []).map(String), conversationKeys: (facts.conversationKeys || []).map(String), groupIds: (facts.groupIds || []).map(String), inheritedGroupIds: (facts.inheritedGroupIds || []).map(String), ...(facts.groupsUnreadable ? { unreadable: true } : {}), ...(facts.forkPending ? { forkPending: true } : {}), ...(facts.forkOf ? { forkOf: String(facts.forkOf) } : {}) };
     const out = [];
     for (const h of this._hosts()) {
       if (!h || h.id == null) continue;

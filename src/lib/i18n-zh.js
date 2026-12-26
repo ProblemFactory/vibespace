@@ -7485,6 +7485,7 @@ export default {
   "Who can use it": "谁能使用",
   "not open to this conversation": "没有对这个对话开放",
   "not until this copy’s own conversation is known": "这个副本自己的对话确定之前还不能用", // row B-f7b2
+  "The conversation you opened this from is not in the list: it is a copy, and can be picked once its own conversation is known.": "你从中打开这个窗口的对话不在列表里：它是一个副本，等它自己的对话确定之后才能选。",
   "If a browser profile is signed in to {site}, it can be used instead of a new sign-in.": "如果有浏览器配置已登录 {site}，可以用它代替新的登录。",
   "Allow this conversation to use one": "允许这个对话使用其中一个",
   "Any of your conversations can use this browser and its logins — one browser, each conversation in its own tab.": "你的任何会话都能使用这个浏览器和其中的登录 — 同一个浏览器，每个会话在自己的标签页里。",

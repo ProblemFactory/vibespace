@@ -95,8 +95,8 @@ function create({ app = null, activeSessions, getStore, getEngine = () => null, 
     let rows = null;
     try { rows = grants && typeof grants.rowsFor === 'function' ? grants.rowsFor(DOOR, row.id) : null; } catch { rows = null; }
     if (!Array.isArray(rows) || rows.some((r) => r && r.unreadable)) return no('grants_unreadable', 'who may use what cannot be read right now');
-    const v = GM.admits(rows, factsOf(c.s, c.id));
-    if (!v.ok) return no('not_granted', v.code === 'groups_unreadable' ? `${GM.unreadWhy(v, 'this conversation\'s Task Groups cannot be read right now, and a group could decide')} — nothing waits here for that: call again in a moment; if it repeats, tell the user` : v.code === 'excepted' ? `this conversation is excepted from the connection${GM.archivedWords(v, groupNameOf)}` : 'the connection is not open to this conversation');
+    const f = factsOf(c.s, c.id), v = GM.admits(rows, f), copy = GM.copyWords(v, f.forkOf);   // row B-f7b2: what a copy is told
+    if (!v.ok) return no('not_granted', v.code === 'groups_unreadable' ? `${GM.unreadWhy(v, 'this conversation\'s Task Groups cannot be read right now, and a group could decide')} — nothing waits here for that: call again in a moment; if it repeats, tell the user` : v.code === 'excepted' ? `this conversation is excepted from the connection${GM.archivedWords(v, groupNameOf)}${copy ? `; ${copy}` : ''}` : `the connection is not open to this conversation${copy ? `; ${copy}` : ''}`);
     return { ok: true, row };
   }
   /** the declared fields of a connection — never the tool's raw answer */

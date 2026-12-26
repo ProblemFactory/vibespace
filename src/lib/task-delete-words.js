@@ -58,5 +58,5 @@ export function goneGroupWords(from) {
   const listed = () => (from && Array.isArray(from.archived) ? from.archived.map((g) => ({ id: String(g.subject).replace(/^group:/, ''), title: g.name })) : ((from && from.sidebar && from.sidebar._tasks) || []).filter((g) => g && g.archived));
   return { deletedGroup: t('a deleted Task Group'), archivedGroup: (id) => { const g = listed().find((x) => String(x.id) === String(id)); return g ? archivedNamed(g.title || g.name || g.id) : null; } };
 }
-/** the hub's subjects as names: the running conversations, the Task Groups it offers, and the archived ones a grant can still name */
-export const subjectsNamed = (subjects) => { const s = subjects || {}; return [...(s.sessions || []), ...(s.groups || []), ...(s.archived || []).map((g) => ({ ...g, name: archivedNamed(g.name) }))]; };
+/** the hub's subjects as names: the running conversations (`pages`: the copies, by their pages' names), the Task Groups it offers, and the archived ones a grant can still name */
+export const subjectsNamed = (subjects) => { const s = subjects || {}; return [...(s.sessions || []), ...(s.pages || []), ...(s.groups || []), ...(s.archived || []).map((g) => ({ ...g, name: archivedNamed(g.name) }))]; };

@@ -2571,7 +2571,7 @@ console.log('㉑b THE ONCE RESERVATION + UNREADABLE TASK GROUPS (lane key-grant-
   ok(verdictOf(uv(A, [GEX, G({ n: 2, subject: 'session:conv-m' })], 'conv-m', { subjectGroupsUnreadable: true }).ok), '…and the caller\'s OWN grant still counts (rows add)');
   ok(A.pickKey({ keys: [K()], grants: [GEX], subject: 'session:conv-m', subjectGroups: [], subjectGroupsUnreadable: true, verb: 'conversations.rename' }).ask === true && A.pickKey({ keys: [K()], grants: [GEX], subject: 'session:conv-m', subjectGroups: [], verb: 'conversations.rename' }).ask === false,
     'pickKey reads the same fact: an undecided grant is no grant to pick by');
-  const UNEEDLE = 'groupIds: Array.isArray(subjectGroups) ? subjectGroups : [], inheritedGroupIds: subjectInherited, groupsUnreadable: !!subjectGroupsUnreadable };';   // lane lg-group-parents U3d: + the lineage beside the groups (as handed — the model reads a non-list unreadable)
+  const UNEEDLE = 'groupIds: Array.isArray(subjectGroups) ? subjectGroups : [], inheritedGroupIds: subjectInherited, groupsUnreadable: !!subjectGroupsUnreadable, forkOf: subjectForkOf };';   // lane lg-group-parents U3d: + the lineage beside the groups (as handed — the model reads a non-list unreadable)
   ok(SRC.split(UNEEDLE).length === 2, 'ANCHOR: useVerdict hands the unreadable fact to the ONE admission — spelled once');
   if (SRC.split(UNEEDLE).length === 2) {
     const Au = M.load('src/automation-keys.js', editAnchor(SRC, UNEEDLE, 'groupIds: Array.isArray(subjectGroups) ? subjectGroups : [], inheritedGroupIds: subjectInherited };', "src/automation-keys.js"), 'groups-unreadable-dropped');

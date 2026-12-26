@@ -330,6 +330,8 @@ function waitsLine(n, ahead, room) {
   return Buffer.byteLength(said, 'utf-8') + (ahead > 0 ? 2 : 0) <= room ? said : '';
 }
 /** …and B-698b, first of all: a conversation that is open in a terminal window is handed what its last chat process left in its program's own queue (the ladder judges which one that is) */
+/** row B-f7b2: the name what waits for a conversation's next prompt waits under: its own id, or the page's name of a copy that nobody can ever tell its own (how a card of it ended) */
+const waitsUnder = (s, id, cid) => { if (cid) return cid; const a = require('./caller-facts.js').askerOf(s, id); return a.forkPending === false ? a.conversationId : null; };
 function drainStashUnderCap(deliver, cid, ahead, log = console.log, carry = null) {
   if (!deliver || !cid || typeof deliver.stashEntries !== 'function') return '';
   deliver.handOutUnlisted?.(cid);
@@ -943,9 +945,9 @@ app.get('/api/agent/task-context', function taskContextRoute(req, res) {
     // rendered under what is left, taken by identity, or it waits whole.
     try {
       if (deliver && !start) {
-        const caller2 = jobsCaller(s, id);
-        carryParkedFor(caller2.conversationId);
-        const pmText = drainStashUnderCap(deliver, caller2.conversationId, Buffer.byteLength(context || '', 'utf-8') + carry.againBytes, console.log, carry);
+        const mine = waitsUnder(s, id, jobsCaller(s, id).conversationId);
+        carryParkedFor(mine);
+        const pmText = drainStashUnderCap(deliver, mine, Buffer.byteLength(context || '', 'utf-8') + carry.againBytes, console.log, carry);
         if (pmText) context = context ? context + '\n\n' + pmText : pmText;
       }
     } catch { }
@@ -1337,9 +1339,9 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
     // msg-stash drain — INDEPENDENT of the jobs engine (see task-context note); under the room left (verify r5)
     try {
       if (deliver) {
-        const caller2 = jobsCaller(s, id);
-        carryParkedFor(caller2.conversationId);
-        const pmText = drainStashUnderCap(deliver, caller2.conversationId, aheadOfDrains(), console.log, carry);
+        const mine = waitsUnder(s, id, jobsCaller(s, id).conversationId);
+        carryParkedFor(mine);
+        const pmText = drainStashUnderCap(deliver, mine, aheadOfDrains(), console.log, carry);
         if (pmText) parts.push(pmText);
       }
     } catch { }
@@ -2450,8 +2452,8 @@ const groupsOfPrincipal = (p) => ({ groups: p.groups, inheritedGroups: p.inherit
  *  built-in Agents adapter's reach — msg-acl's answer, the same one
  *  vibespace-msg gets — crosswalked by the engine (§12.3). */
 function channelPrincipal(s, id) {
-  // row B-f7b2: a copy that waits goes by its page's name and says what it is a copy of (`forkOf`, read for «left out» alone; never part of a stored principal), never by the id it shows
-  const asker = require('./caller-facts.js').askerOf(s, id), cid = asker.forkPending ? null : asker.conversationId;
+  // row B-f7b2: a copy goes by its page's name and says what it is a copy of (`forkOf`, read for «left out» alone; never part of a stored principal) and whether it waits (`copyWaits`: nothing is filed for it), never by the id it shows
+  const asker = require('./caller-facts.js').askerOf(s, id), copy = asker.forkPending !== undefined, cid = copy ? null : asker.conversationId;
   const myGroups = _myGroupIds(s, id);
   let endpoints = null;   // the other conversations, looked up where the Agents adapter's reach is asked and nowhere else
   // lane lg-group-parents U3c: the ancestors of those groups (the ONE reader) — the channel doors' lineage; `groups` stays own
@@ -2459,14 +2461,14 @@ function channelPrincipal(s, id) {
   let inheritedGroups = [];
   try { inheritedGroups = tasks.grantGroupsOf(myGroups).inherited; } catch { inheritedGroups = null; }   // the restack's cure: a lineage that cannot be read is UNKNOWN (the channel facts read null as groupsUnreadable), never «no parents»
   return {
-    kind: 'agent', id: cid || `webui:${id}`, ...(asker.forkOf ? { forkOf: asker.forkOf } : {}), name: s.name || null, groups: myGroups, inheritedGroups, ...(require('./server/groups-hold.js').fact()),   // THE STORE HELD UNREAD (lane bl-windows): the hub's fact, for the channel judges
+    kind: 'agent', id: cid || `webui:${id}`, ...(asker.forkOf ? { forkOf: asker.forkOf } : {}), ...(asker.forkPending ? { copyWaits: true } : {}), name: s.name || null, groups: myGroups, inheritedGroups, ...(require('./server/groups-hold.js').fact()),   // THE STORE HELD UNREAD (lane bl-windows): the hub's fact, for the channel judges
     // lane chat-needs-you-card: the CONVERSATION's own key — a request the engine files under 'channels' names it (`about`),
     // so its chat draws the card; never part of a stored principal (every record builds its own {kind, id, name})
-    sessionKey: (() => { try { return sessionStatusKey(s, id); } catch { return `webui:${id}`; } })(), ...(asker.forkPending ? { sessionKey: asker.sessionKey } : {}),   // …a copy that waits: its own page's
+    sessionKey: (() => { try { return sessionStatusKey(s, id); } catch { return `webui:${id}`; } })(), ...(copy ? { sessionKey: asker.sessionKey } : {}),   // …a copy: its own page's
     // row B-574d: its Task Groups, and whom it reaches by them, as they are when somebody asks (a proposal, behind the write of its files): the ones above are a copy from when the request came
     groupsNow: () => groupsOfPrincipal(channelPrincipal(s, id)),
     msgLevelFor: (targetCid) => {
-      if (!cid || targetCid === cid) return 'none';
+      if ((!cid && !copy) || targetCid === cid) return 'none';   // (a copy: by its Task Groups, as before)
       const ep = (endpoints || (endpoints = _msgEndpoints(id))).find((e) => e.cid === targetCid);
       return ep ? msgAcl.levelFor(ep, myGroups, _groupExtVis) : 'none';
     },

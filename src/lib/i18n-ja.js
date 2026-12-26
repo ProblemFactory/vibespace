@@ -7484,6 +7484,7 @@ export default {
   "Who can use it": "使える会話",
   "not open to this conversation": "この会話には開かれていません",
   "not until this copy’s own conversation is known": "このコピー自身の会話が確定するまでは使えません", // row B-f7b2
+  "The conversation you opened this from is not in the list: it is a copy, and can be picked once its own conversation is known.": "この画面を開いた会話は一覧にありません。コピーなので、それ自身の会話が確定してから選べます。",
   "If a browser profile is signed in to {site}, it can be used instead of a new sign-in.": "{site} にサインイン済みのブラウザプロファイルがあれば、新しいサインインの代わりに使えます。",
   "Allow this conversation to use one": "この会話にどれかを使わせる",
   "Any of your conversations can use this browser and its logins — one browser, each conversation in its own tab.": "あなたのどの会話もこのブラウザとそのログインを使えます — ブラウザは 1 つ、各会話は自分のタブで動きます。",

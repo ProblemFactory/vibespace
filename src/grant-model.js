@@ -830,6 +830,7 @@ function lineageWords(v, nameOf = null) {
  *  code. True for a chat and a terminal alike: it ends when the copy's own conversation is known, not at a message. */
 const COPY_WORDS = Object.freeze({
   leftOut: 'it is a copy, and the conversation it was made from is the one left out: until this copy\'s own conversation is known, the two count as one there',
+  either: 'it is a copy: where the conversation it was made from is left out it is left out too, and what was approved for that one is not approved for it, until the user picks this copy itself',
   notIts: 'it is a copy, and what was approved for the conversation it was made from is not approved for it: it counts as one that nobody picked until the user picks this copy itself, and most lists do not show it until this copy\'s own conversation is known',
 });
 function copyWords(v, forkOf) {

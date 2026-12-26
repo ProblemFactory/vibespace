@@ -168,7 +168,7 @@ console.log('— ④ A DOOR THAT THROWS answers its part as unknown, by name; th
 }
 
 /** A REAL channel door over a memory grants store: channels-access with the smallest engine context it reads. */
-function channelRig({ conversations = 0, extraConvRows = 0 } = {}) {
+function channelRig({ conversations = 0, extraConvRows = 0, Access = ChannelsAccess } = {}) {
   const store = GS.create({ memory: true });
   const set = (door, res, to, except = []) => { const w = store.set(door, res, { to, except }, 'user'); if (!w.ok) throw new Error(`${door} ${res}: ${w.code} ${w.error || ''}`); };
   set('channel-reach', 'account:a1', [{ kind: 'group', id: 'g1', authority: 'send' }], [{ kind: 'conversation', key: 'c-left' }]);
@@ -190,7 +190,7 @@ function channelRig({ conversations = 0, extraConvRows = 0 } = {}) {
   const adapters = [{ id: 'a1', kind: 'gmail', label: 'Work mail', enabled: true }, { id: 'a2', kind: 'lark', label: 'Team chat', enabled: true }, { id: 'dlg', kind: 'agents', label: 'Agents' }];
   const registry = { get: (kind) => (kind === 'agents' ? require(path.join(REPO, 'src/channels/agents.js')) : { reach: 'grants' }) };   // the agents module's OWN declaration (listed: false, reach: msg-acl)
   const ctx = { store: { index: { live: () => liveProxy, table: (n) => tables[n] || {}, peek: (k) => live[k] } }, adapterRecords: () => ({ adapters }), registry, humanNameOf: (rec, en) => en.title, CG, log: () => { } };
-  const access = ChannelsAccess.create(ctx);
+  const access = Access.create(ctx);
   return { store, access, walkedCount: () => walked };
 }
 console.log('— ⑤ THE CHANNEL DOOR, REAL: accounts in the form\'s rows, rules, single conversations, notifications, raw API');
@@ -214,6 +214,12 @@ console.log('— ⑤ THE CHANNEL DOOR, REAL: accounts in the form\'s rows, rules
   const v = M.viewOf({ answers: r.answers, accounts: r.accounts });
   const ch = v.kinds.find((k) => k.kind === 'channels');
   ok(ch.accounts.length === 2 && ch.accounts[0].account.id === 'a1' && ch.accounts[0].rules.length === 1 && ch.accounts[1].chats.length === 1, '⑤ the view puts each grain under its account', ch.accounts.map((a) => ({ id: a.account.id, rules: a.rules.length, chats: a.chats.length })));
+  // row B-f7b2: a copy of c1 that waits for its own conversation, one that nobody can ever tell its own, and one just begun with no id yet, over a rule and a notification for every agent but c1. The door
+  // leaves both copies out of the rule with their source; a notification wakes none of the three (the roster knows a conversation by its own id), so none is said to
+  const MC5 = mutantCopies('may-use-wakes', REPO), CA = 'src/server/channels-access.js', WAKES = 'const v0 = facts.cid ? CG.watchAdmitsFor(', seen = (Access) => { const R5 = channelRig({ Access }), BUT = { to: [{ kind: 'everyone' }], except: [{ kind: 'conversation', key: 'c1' }] }; for (const [door, res] of [['channel-reach', 'rule:p1'], ['channel-watch', 'account:a1']]) { const s = R5.store.set(door, res, BUT, 'user'); if (!s.ok) throw new Error(`NOT FORMED: ${s.code}`); }
+    return [{ cid: 'c2', conversationKeys: ['c2', 'webui:w-2'] }, { cid: 'c1', conversationKeys: ['c1', 'webui:w-1'] }, { cid: '', conversationKeys: ['webui:w-c'], forkOf: 'c1', forkPending: true }, { cid: '', conversationKeys: ['webui:w-p'], forkOf: 'c1', forkPending: false }, { cid: '', conversationKeys: ['webui:w-n'], forkOf: null }].map((f) => { const a = R5.access.mayUseFor({ groupIds: [], groupsUnreadable: false, ...f }).answers, at = (door, res) => { const x = a.find((y) => y.door === door && y.resource === res); return x ? (x.ok ? 'ok' : x.code) : 'none'; }; return `${at('channel-reach', 'rule:p1')}/${at('channel-watch', 'account:a1')}`; }).join(' '); };
+  const s5 = seen(), r5 = seen(MC5.load(CA, anchored(fs.readFileSync(path.join(REPO, CA), 'utf8'), WAKES, 'const v0 = cid ? CG.watchAdmitsFor(', 'a page name asked as one the roster knows'), 'watch-by-page-name'));
+  ok(s5 === 'ok/ok excepted/excepted excepted/none excepted/none ok/none' && r5 === 'ok/ok excepted/excepted excepted/ok excepted/ok ok/ok', '⑤ a copy is left out of a rule with its source, and no notification is said to wake it, nor one that has no id yet. RED, asked by the page\'s name: «its notifications wake it»', { s5, r5 });
 }
 
 console.log('— ⑥ THE COST at the owner\'s size: 200 000 channel conversation rows, a few hundred grants — under BUDGET_MS, PRINTED');
@@ -555,6 +561,8 @@ console.log('— ⑰ B-460d + B-70f9: Session Properties holds the CPU priority 
   const view = (answers, facts = {}) => M.viewOf({ facts: { live: true, ...facts }, answers, accounts: [] });
   const closed = M.rowOf(row('Work', false, 'not_open'));
   ok(closed && closed.state === 'closed' && M.LISTED_REFUSALS.includes('not_open'), 'B-e630 ONE HOME: a profile not open to this conversation (not_open) is a LISTED row, state closed', closed);
+  const waits = M.rowOf({ door: 'automation-key-use', resource: 'ag-1', name: 'keeper', ok: false, code: 'fork_pending', detail: { keyId: 'ak-1' } });
+  ok(waits && waits.state === 'closed' && waits.code === 'fork_pending' && M.LISTED_REFUSALS.includes('fork_pending'), 'row B-f7b2: a key that a copy may use once its own conversation is known is a LISTED row, state closed, with that word', waits);
   const bOf = (v) => v.kinds.find((k) => k.kind === 'browser');
   const both = bOf(view([row('Mine', true), row('Lark (company login)', false, 'not_open')]));
   ok(both.profiles.map((r) => r.state).join() === 'ok,closed', 'B-e630: the usable profile first, the closed one after it — each by its own name', both.profiles);

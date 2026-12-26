@@ -266,7 +266,8 @@ export function keyRows(keys = [], taskIds = [], inherited = [], admits = null) 
 /** Session Properties' «What it may use» keys AS THE FORM's TICKS (r5746 unit two): `keys` = the store's list, `rows` = THE hub's
  *  verdict for this conversation (GET /api/may-use kinds.keys — one row per grant that admits it, `via` self / group / everyone,
  *  or leaves it out; uncut) → keyRows' shape + `own` (this conversation's own grants, by id: an untick takes them back) and
- *  `unknown` (its standing could not be judged — its Task Groups unreadable: no tick offered, fail closed). The hub judged; this
+ *  `unknown` (its standing could not be judged — its Task Groups unreadable: no tick offered, fail closed) and `waits` (row B-f7b2: a grant would let
+ *  this copy in, and not until its own conversation is known: no tick either). The hub judged; this
  *  only joins its verdict to the list (a reached key's 「除了」 is its grant's own, as the list keeps it). */
 export function keyRowsOfView(keys = [], rows = []) {
   const rs = (Array.isArray(rows) ? rows : []).filter((r) => r && r.detail && r.detail.keyId);
@@ -279,13 +280,14 @@ export function keyRowsOfView(keys = [], rows = []) {
     const g = own.length ? null : ok.find((r) => r.via === 'group') || ok.find((r) => r.via === 'everyone') || null;
     if (k.team && !own.length && !g) continue;   // (as in keyRows)
     const lg = g ? (Array.isArray(k.grants) ? k.grants : []).find((x) => x && String(x.id) === String(g.resource)) : null;
-    const ex = own.length || g ? null : ofKey.find((r) => r.state === 'excepted') || null;
-    const unknown = own.length || g || ex ? null : ofKey.find((r) => r.state === 'unknown') || null;
+    const waits = !own.length && !g && ofKey.some((r) => r.state === 'closed' && r.code === 'fork_pending');
+    const ex = own.length || g || waits ? null : ofKey.find((r) => r.state === 'excepted') || null;
+    const unknown = own.length || g || waits || ex ? null : ofKey.find((r) => r.state === 'unknown') || null;
     out.push({
       id: String(k.id), name: String(k.name || k.id), scopes: Array.isArray(k.scopes) ? k.scopes.map(String) : [],
       reached: !!g, via: g ? (g.via === 'group' ? { kind: 'group', id: String(g.groupId || '') } : { kind: 'everyone' }) : null,
       except: lg && Array.isArray(lg.except) ? lg.except.filter((p) => p && p.kind && (p.key || p.id)) : [],
-      left: ex ? (ex.except && ex.except.kind ? { ...ex.except } : { kind: 'conversation' }) : null, own, unknown: unknown ? String(unknown.code || 'unknown_shape') : null,
+      left: ex ? (ex.except && ex.except.kind ? { ...ex.except } : { kind: 'conversation' }) : null, own, unknown: unknown ? String(unknown.code || 'unknown_shape') : null, waits,
     });
   }
   return out;

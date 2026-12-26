@@ -6231,7 +6231,7 @@ console.log('\n§10c a next-turn watch\'s stored hits ride the free stash at boo
   ok('§10c THE MEMBER\'S TURN through the REAL hook routes: SessionStart asks, the FIRST prompt carries the parked message once, the next carries nothing; pending 0, billed 0', t1.parked === 1 && J(t1.inCtx) === '[0,1,0]' && t1.pending === 0 && t1.billed === 0 && t1.stashLeft === 0, J(t1));
   const t2 = await turnLeg(AR_ROUTES, { backend: 'codex' });
   ok('§10c …a harness without SessionStart (codex): its first prompt asks, the carry lands in the stash and rides the NEXT prompt (never lost, never billed)', t2.parked === 1 && J(t2.inCtx) === '[0,0,1]' && t2.pending === 0 && t2.billed === 0, J(t2));
-  const noAsk = mutantModule('src/agent-routes.js', [['        carryParkedFor(caller2.conversationId);\n', '']]);
+  const noAsk = mutantModule('src/agent-routes.js', [['        carryParkedFor(mine);\n', '']]);
   const k4 = noAsk.mod ? await turnLeg(noAsk.mod) : null;
   ok('§10c CONTROL: the hook routes without the ask ⇒ the member\'s turns carry nothing and the hit stays parked (the d035f7cfa behaviour: it waits for a boot)', gateOf(k4) && J(k4.inCtx) === '[0,0,0]' && k4.pending === 1, noAsk.err || J(k4));
   }   // VS_SPEND_PATHS_REAL

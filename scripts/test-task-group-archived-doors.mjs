@@ -386,7 +386,7 @@ const unknown = (w, d) => (d.hides ? w === HIDES : /^\? .*(unread|cannot be read
     const LF = 'src/browser-login.js', M0 = mutantCopies('living-logins', REPO), AT = { named: ['alice', logins.names(), 'gm'], 'none named': ['', logins.names(), 'deny'], 'nothing stored': ['', [], 'gmSite'] };
     put('browser-login', `${SITE}#*`, row(NEAR, 'near logins'));
     const fill = (S, [user, entries]) => { const v = S.fillVerdict({ tabOrigin: SITE, spec: { ok: true, origin: SITE, user, field: 'password' }, entries, grantRows: (r) => grants.rowsFor('browser-login', r), facts: hub.loginFacts(me) }); return `${v.grant} ${v.error}`; };
-    const told = Object.values(AT).map((x) => fill(BL, x)), RED = Object.entries(AT).map(([k, x]) => fill(M0.load(LF, anchored(text(LF), `leftWordsOf(${x[2]}, nameOf)`, `GM.archivedWords(${x[2]}, nameOf)`, `${k}: an archived group alone is named`), `fill-${x[2]}`), x));
+    const told = Object.values(AT).map((x) => fill(BL, x)), RED = Object.entries(AT).map(([k, x]) => fill(M0.load(LF, anchored(text(LF), `leftWordsOf(${x[2]}, nameOf, facts)`, `GM.archivedWords(${x[2]}, nameOf)`, `${k}: an archived group alone is named`), `fill-${x[2]}`), x));
     ok(told.length === 3 && told.every((w) => /^groups_unreadable /.test(w) && READING.test(w)), '⑦ a login\'s Fill, an account named, none named and nothing stored on the site: each refusal says that a group is still being read', told);
     ok(RED.every((w) => /^groups_unreadable /.test(w) && !READING.test(w)), '⑦ RED (each of the three asks for an archived group\'s name alone): it says that the whole list could not be read', RED);
   }

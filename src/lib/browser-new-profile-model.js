@@ -253,6 +253,9 @@ export function cloneRefusalWords(r, t = (s) => s) {
   }
 }
 
+/** row B-f7b2: the conversation the dialog was opened from is a copy that is not in the list to pick from (`offered`: is it): that it is not, and until when; '' for any other, and for one on a paired machine, which this list never has */
+export const copyLeftOutWords = (row, offered, t = (s) => s) => (row && row.early && row.early.fork && !row.host && !row.hostId && !offered ? t(i18nKey('The conversation you opened this from is not in the list: it is a copy, and can be picked once its own conversation is known.')) : '');
+
 /** lane ui-controls-and-bugs (the walk's browser-profiles-3: three greyed rows nobody could pick): a provider row that can NEVER
  *  be picked from this dialog is not drawn — a window on the desktop (shared from the window itself, never a profile) and a
  *  backend this version cannot use. A row that waits for something the person can do (the desktop consent, its key, This

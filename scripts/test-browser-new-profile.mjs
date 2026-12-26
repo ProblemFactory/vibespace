@@ -93,6 +93,11 @@ function judgeProviders(MM) {
   const CODES = ['label_required', 'label_taken', 'cdp_port_required', 'unsupported-host', 'provider_needs_local_key', 'provider_local_only', 'provider_unavailable', 'provider_unknown', 'provider_needs_consent', 'tier3_is_a_window_target', 'sharing_refused', 'dir_unwritable', 'empty_list', 'no_browser_key', 'session-gone', 'unknown_task', 'unknown_conversation', 'too_many', 'adopt_failed', 'adopt_keeps_browser', 'adopt_form_changed', 'agent_forbidden'];
   const missing = CODES.filter((c) => !M.createRefusalWords({ code: c, name: 'n' }, tEn));
   ok(!missing.length && M.createRefusalWords({ code: 'something_new' }, tEn) === null, 'every refusal code of the create has its sentence; an unknown one is null (the caller adds the server\'s own — never silence)', missing);
+  // row B-f7b2: the dialog of a copy that is not in the list to pick from says so, in one line; nobody else's does
+  const COPY = { id: 'w1', early: { fork: true } }, left = (row, offered, MM = M) => MM.copyLeftOutWords(row, offered, tEn), lines = (MM = M) => [left(COPY, false, MM), left(COPY, true, MM), left({ ...COPY, host: 'dev' }, false, MM), left({ ...COPY, hostId: 'dev' }, false, MM), left({ id: 'w2' }, false, MM), left(null, false, MM)].map((x) => (x ? 'said' : '-')).join('');
+  const LINE = left(COPY, false), dlgText = fs.readFileSync(new URL('../src/lib/browser-new-profile.js', import.meta.url), 'utf8'), saidIn = (d) => /said = from \? copyLeftOutWords\(.*, model\.wire\.has\(`session:\$\{from\}`\), t\) : ''/.test(d) && /body\.append\(pickWrap, copyNote\);/.test(d);
+  ok(lines() === 'said-----' && /is not in the list: it is a copy/.test(LINE) && !!zh[LINE] && !!ja[LINE] && saidIn(dlgText) && !saidIn(editAnchor(dlgText, 'body.append(pickWrap, copyNote);', 'body.appendChild(pickWrap);', 'src/lib/browser-new-profile.js')),
+    'a copy that is not in the list yet: the dialog opened from it says that, and until when; one that is in the list, one on a paired machine (never in this list), any other conversation: no word. RED: the line is not laid in the dialog', { lines: lines(), LINE });
   // i18n: every sentence the model can say exists in zh and ja (the dictionary IS the census — a missing key falls back to English silently)
   const said = new Set();
   const recT = (k) => { said.add(k); return k; };

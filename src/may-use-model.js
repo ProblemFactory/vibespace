@@ -116,10 +116,11 @@ function channelsOf(answers, accounts) {
 const notUsable = (r) => !!r && (r.state === 'closed' || r.state === 'excepted');   // KNOWN not usable — an unknown row (a part that failed, groups unreadable) claims nothing
 
 function viewOf({ facts = {}, answers = [], accounts = [] } = {}) {
+  const first = str((Array.isArray(facts.conversationKeys) ? facts.conversationKeys : [])[0]);
   const rows = (Array.isArray(answers) ? answers : []).map(rowOf).filter(Boolean);
   const of = (kind) => rows.filter((r) => DOOR_KIND[r.door] === kind);
   const f = {
-    live: !!facts.live, noAgent: !!facts.noAgent, remote: !!facts.remote, groupsUnknown: !!facts.groupsUnreadable, cid: str(facts.cid) || null, host: str(facts.host) || null,
+    live: !!facts.live, noAgent: !!facts.noAgent, remote: !!facts.remote, groupsUnknown: !!facts.groupsUnreadable, cid: str(facts.cid) || null, by: first || null, as: str(facts.cid) || (facts.forkOf && !facts.forkPending ? first : '') || null, host: str(facts.host) || null,   // row B-f7b2: `by` = its first name, a copy's page's where it has no id · `as` = the name a tick of this page is written under: its id; the page's of a copy that waits for nothing (a terminal on a paired machine); null = not yet
     signInNotice: !!facts.signInNotice,
     signInNoticeThere: ['on', 'off', 'unknown'].includes(facts.signInNoticeThere) ? facts.signInNoticeThere : null,   // B-1bdf unit 2a: a paired machine's receipt
     signInNoticeWhy: facts.signInNoticeThere === 'off' ? (str(facts.signInNoticeWhy).slice(0, 200) || null) : null,   // its follow (r9243 (5)): «Not on there»'s reason — text of another machine, drawn escaped

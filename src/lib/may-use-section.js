@@ -233,7 +233,7 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
     if (kb) {
       // r5943 (4): a tick made before the view has its data, or one the hub refuses, is put BACK and says why
       if (!st.data) { kb.checked = !kb.checked; showToast(t('What it may use is still being read — try again in a moment'), { type: 'error' }); return; }
-      const id = kb.dataset.keyTick, cid = st.data.facts && st.data.facts.cid, row = st.keyRows.find((x) => x.id === id);
+      const id = kb.dataset.keyTick, cid = st.data.facts && st.data.facts.as, row = st.keyRows.find((x) => x.id === id);
       if (!row || !cid) { kb.checked = !kb.checked; showToast(t('This conversation has no id of its own yet — try again in a moment'), { type: 'error' }); return; }
       st.keyBusy.add(id); kb.disabled = true;
       const wanted = kb.checked;
@@ -244,7 +244,7 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
       return;
     }
     const box = e.target.closest('input[data-acc]'); if (!box || !st.data) return;
-    const cid = st.data.facts && st.data.facts.cid;   // the HUB's id for it (addressableId — never a sidebar row's early webui id)
+    const cid = st.data.facts && st.data.facts.as;   // the HUB's name for it (addressableId, or the page's name of a copy nobody can tell its own: may-use-model `as`), never a sidebar row's early webui id
     const a = ((st.data.kinds.find((k) => k.kind === 'channels') || {}).accounts || []).map((x) => x.account).find((x) => x.id === box.dataset.acc);
     if (!a || !cid) { box.checked = !box.checked; showToast(t('This conversation has no id of its own yet — try again in a moment'), { type: 'error' }); return; }
     box.disabled = true;
@@ -278,7 +278,7 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
   /** B-1bdf (cure r6943): take back the owner's «Always» on a sign-in notice — DELETE /api/sign-in-notices/always/:kind (the person's
    *  door; the conversation leaves the door's grants row through the store's one writer); a refusal said by name. */
   async function takeBackSignIn(kind) {
-    const cid = st.data && st.data.facts && st.data.facts.cid;
+    const f = st.data && st.data.facts, cid = f && (f.cid || f.by);   // row B-f7b2: a copy's «Always» stands under its page's name, and the route takes it
     if (!cid || !kind) { showToast(t('This conversation has no id of its own yet — try again in a moment'), { type: 'error' }); return; }
     const r = await fetchJson(`/api/sign-in-notices/always/${encodeURIComponent(kind)}?conversation=${encodeURIComponent(cid)}`, { method: 'DELETE' });
     if (r && r.ok) showToast(r.removed ? t('Taken back — its next key read asks you again') : t('Nothing to take back — it was not allowed for this conversation itself'));

@@ -4635,12 +4635,12 @@ function create(engineCtx) {
       }
       if (listed(v)) answers.push({ door: 'channel-reach', resource: `conversation:${key}`, name: g.name, parent: g.parent, ...v });
     }
-    // the notifications that wake it (a grain's watch row — the fan-out's own question)
+    // the notifications that wake it (a grain's watch row — the fan-out's own question; one with no id of its own, a copy or one just begun, stands in no roster, so none does: row B-f7b2)
     const goneIn = new Map();   // row B-ea06: the roster, once for this list
     for (const res of CG.resourcesOf(CG.DOORS.watch)) {
       const g = grainOf(res);
       if (!g) continue;
-      const v0 = cid ? CG.watchAdmitsFor(res, { cid, groups, inherited: inh, groupsUnreadable: RF.groupsUnreadable }) : { ok: false, code: 'not_granted' };
+      const v0 = facts.cid ? CG.watchAdmitsFor(res, { cid, groups, inherited: inh, groupsUnreadable: RF.groupsUnreadable }) : { ok: false, code: 'not_granted' };
       const v = v0.ok ? { ok: true, via: v0.via, ...(v0.groupId ? { groupId: v0.groupId } : {}) } : refusal(v0);
       const gone = v.ok && v.via === 'conversation' && (goneAt(res, goneIn) || []).includes(pkOf({ kind: 'agent', id: cid }));   // row B-ea06: set for it by name, and no wake reaches it now
       if (listed(v)) answers.push({ door: 'channel-watch', resource: res, name: g.name, parent: g.parent, ...v, detail: { grain: g.kind, ...(gone ? { gone: true } : {}) } });

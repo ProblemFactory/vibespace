@@ -1563,7 +1563,7 @@ function producerCensus(src) {
   const MUT7 = mutantCopies('stash-strip-r7', REPO);
   const ar = read('src/agent-routes.js');
   // (i) an UNCOUNTED producer after the drains: the census goes red AND the sweep trims
-  const a1 = "        const pmText = drainStashUnderCap(deliver, caller2.conversationId, aheadOfDrains(), console.log, carry);\n        if (pmText) parts.push(pmText);\n";
+  const a1 = "        const pmText = drainStashUnderCap(deliver, mine, aheadOfDrains(), console.log, carry);\n        if (pmText) parts.push(pmText);\n";
   if (!ar.includes(a1)) throw new Error('mutation anchor missing: stash push');
   const extraSrc = editAnchor(ar, a1, a1 + "        parts.push('<vibespace-r7-uncounted>' + 'u'.repeat(700) + '</vibespace-r7-uncounted>');\n", "src/agent-routes.js");
   const c = producerCensus(extraSrc);

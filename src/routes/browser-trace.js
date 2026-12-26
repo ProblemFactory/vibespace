@@ -281,8 +281,8 @@ function conversationRows() {
   }
   return out.sort((a, b) => b.lastActive - a.lastActive);
 }
-/** The conversation id a live session is filed under (claude first, then the backend's own). */
-const convIdOf = (s) => (s && (s.claudeSessionId || s.backendSessionId)) || null;
+/** The conversation id a live session is filed under: its OWN (row B-f7b2: a copy that shows its source's id has none, and is never drawn as that one). */
+const convIdOf = require('../claude-lock-capture.js').addressableId;
 /** A live session on another machine carrying this browser key → {sessionId, name}, else null. */
 function remoteHolderOf(key) {
   for (const [id, s] of (ctx?.activeSessions || new Map())) if (s && s._browserKey === key && (s.hostId || s.host)) return { sessionId: id, name: String(s.webuiName || s.name || id) };

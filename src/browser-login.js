@@ -736,7 +736,7 @@ function parseVaultFillSpec(rawSpec, { user = null, generate = false, tabOrigin 
   };
 }
 
-const leftWordsOf = (v, nameOf) => GM.archivedWords(v, nameOf) || GM.unreadWhy(v);
+const leftWordsOf = (v, nameOf, facts = null) => GM.archivedWords(v, nameOf) || GM.unreadWhy(v) || GM.copyWords(v, facts && facts.forkOf);   // row B-f7b2: + what a copy is told
 function grantWords(code, origin, isNew = false, targetUser = '', cause = null, left = '') {   // row B-96a4: `left` = the model's words when an archived Task Group is why, or one still being read
   // 主开发 r12505 M1: a background job's cause, carried whole to this door too — its words and a remedy that is true for it
   if (code === 'groups_unreadable' && cause === 'job_folder_unknown') return `whether this background job may use a saved login on ${origin} through a Task Group could not be judged — the job's conversation is gone and the folder it was made in was never recorded (only a grant that names the conversation itself counts); running it again will not change that — ask the user to have a live conversation make this job again, or to grant the login to the job's conversation itself`;
@@ -745,12 +745,13 @@ function grantWords(code, origin, isNew = false, targetUser = '', cause = null, 
   if (code === 'groups_unreadable' && cause === 'conversation_list_paused') return `whether this background job may use a saved login on ${origin} through a Task Group could not be judged — its conversation is stopped and the hub's discovery is paused because a storage mount does not answer, so its list of conversations has not been read since it started, or since that conversation ended, and no login is filled; running it again will not help until that storage answers — tell the user: a storage mount is not answering and the hub's discovery is paused`;
   if (code === 'groups_unreadable' && cause === 'job_two_machines') return `whether this background job may use a saved login on ${origin} through a Task Group could not be judged — its conversation is stopped and what the hub keeps names two machines for where it last worked, so no login is filled; running it again will not change that — ask the user to have a conversation that runs on this machine make this job again, or to grant the login to the job's conversation itself`;   // row B-6596
   if (code === 'groups_unreadable' && cause === 'job_place_unread') return `whether this background job may use a saved login on ${origin} through a Task Group could not be judged — its conversation is stopped, or runs on a paired machine that has not answered yet, and the hub is still reading where it last worked, so no login is filled — try again in a moment; if it repeats, tell the user: a paired machine may not be answering`;
+  if (code === 'excepted' && left === GM.COPY_WORDS.leftOut) return `this conversation may not use a saved login on ${origin}: ${left}`;   // row B-f7b2: the exception is its source's; to lift it would open the login to that one
   if (code === 'excepted') return `the owner left this conversation out of the logins it may use on ${origin} — only they lift that, in the Vault window: Web logins → the login's «Use for…», or the header's «Any account on a site…» / «Any site…», where it was left out${left}`;
   if (code === 'groups_unreadable') return left ? `${left}, so no login is filled (never «not in any group») — try again in a moment` : 'the Task Group list could not be read just now, so no login is filled (never «not in any group») — try again in a moment';
   if (code === 'unknown_shape') return 'a permission row for web logins could not be read, so none is filled — the owner sees it in the Vault window';
   return isNew
-    ? `this conversation is not granted «Any account on ${origin}» (or «Any site») to register ${targetUser} — ask the owner: Vault → Web logins, the header's «Any account on a site…» (or «Any site…»)`
-    : `this conversation may not use a saved login on ${origin} — the owner grants it in the Vault window: Web logins → the login's «Use for…» for that account, or the header's «Any account on a site…» / «Any site…»`;
+    ? `this conversation is not granted «Any account on ${origin}» (or «Any site») to register ${targetUser} — ask the owner: Vault → Web logins, the header's «Any account on a site…» (or «Any site…»)${left ? `; ${left}` : ''}`
+    : `this conversation may not use a saved login on ${origin} — the owner grants it in the Vault window: Web logins → the login's «Use for…» for that account, or the header's «Any account on a site…» / «Any site…»${left ? `; ${left}` : ''}`;
 }
 
 /** row B-f2ad: a login an agent stored stands under the id its conversation had then, and that conversation may have another one now. `w` = what the hub knows of it (src/server/stored-by.js):
@@ -791,7 +792,7 @@ function fillVerdict({ tabOrigin, inFrame = false, spec, entries = [], grantRows
   if (spec.isNew) {
     const gNew = checkGrantFor(targetUser);
     if (!gNew.ok) {
-      return no('login_not_granted', grantWords(gNew.code, spec.origin, true, targetUser, cause, leftWordsOf(gNew, nameOf)), {
+      return no('login_not_granted', grantWords(gNew.code, spec.origin, true, targetUser, cause, leftWordsOf(gNew, nameOf, facts)), {
         grant: gNew.code,
         origin: spec.origin,
       });
@@ -812,7 +813,7 @@ function fillVerdict({ tabOrigin, inFrame = false, spec, entries = [], grantRows
       const exact = onSite.find((e) => holdsPair(e, spec.origin, spec.user)) || null;
       const gm = exact && isOwn(exact) ? { ok: true } : checkGrantFor(spec.user, exact);
       if (!gm.ok) {
-        return notShown(exact, spec.user, gm.code) || no('login_not_granted', grantWords(gm.code || 'no_grant', spec.origin, false, spec.user, cause, leftWordsOf(gm, nameOf)), {
+        return notShown(exact, spec.user, gm.code) || no('login_not_granted', grantWords(gm.code || 'no_grant', spec.origin, false, spec.user, cause, leftWordsOf(gm, nameOf, facts)), {
           grant: gm.code || 'no_grant',
           origin: spec.origin,
         });
@@ -829,7 +830,7 @@ function fillVerdict({ tabOrigin, inFrame = false, spec, entries = [], grantRows
       if (!onSite.length) {
         const gmSite = checkGrantFor('');
         if (!gmSite.ok) {
-          return notShown(null, '', gmSite.code) || no('login_not_granted', grantWords(gmSite.code || 'no_grant', spec.origin, false, '', cause, leftWordsOf(gmSite, nameOf)), {
+          return notShown(null, '', gmSite.code) || no('login_not_granted', grantWords(gmSite.code || 'no_grant', spec.origin, false, '', cause, leftWordsOf(gmSite, nameOf, facts)), {
             grant: gmSite.code || 'no_grant',
             origin: spec.origin,
           });
@@ -854,7 +855,7 @@ function fillVerdict({ tabOrigin, inFrame = false, spec, entries = [], grantRows
         // several logins, one answer: what could not be read of ANY of them first, a Task Group list before a permission row (the model's own order), for it may open that one; then one that may be
         // its own; else the first refusal. The code, the words and the archived Task Group they name are all of that ONE verdict: never one login's reason with another's group
         const of = (c) => denied.find((d) => d.gm.code === c), { gm: deny, said } = of('groups_unreadable') || of('unknown_shape') || denied.find((d) => d.said) || denied[0], denyCode = deny.code || 'no_grant';
-        return said || no('login_not_granted', grantWords(denyCode, spec.origin, false, '', cause, leftWordsOf(deny, nameOf)), {
+        return said || no('login_not_granted', grantWords(denyCode, spec.origin, false, '', cause, leftWordsOf(deny, nameOf, facts)), {
           grant: denyCode,
           origin: spec.origin,
         });

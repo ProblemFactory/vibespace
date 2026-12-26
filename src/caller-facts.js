@@ -9,13 +9,14 @@
  * key. A COPY THAT WAITS (a fork whose own conversation is not known yet) shows the id of the conversation it is made of. That id is
  * nobody's name here: it stands in `forkOf` alone, which the model reads for `except` and never for `to`. So whoever left the source
  * out left the copy out, and what the source was given is not the copy's. As soon as the copy's own conversation is known it is a
- * conversation like any other. A TERMINAL WHOSE PROGRAM WENT ON with another conversation (row B-0848, src/window-standing.js): the
+ * conversation like any other. WHERE NOBODY CAN EVER TELL IT (`neverTold`: a terminal on a paired machine) the copy waits for nothing: its
+ * page's name is its lasting name, judged by the same law, and no door says «in a moment» to it. A TERMINAL WHOSE PROGRAM WENT ON with another conversation (row B-0848, src/window-standing.js): the
  * names of its window carry nothing from then on, and while it is nobody it says so (`nobody`): no row reaches it.
  *
  * THE FACTS, the same fields for every door:
  *   conversationKeys   the names above in the model's one spelling (a bare id · `webui:<id>` · a browser key), its own first
  *   sessionKeys        the same two, as an exit's and a window's own lists spell them (`<backend>:<id>` · `webui:<id>`)
- *   forkPending, forkOf   it is a copy that waits · the conversation it is made of
+ *   forkPending, forkOf   it is a copy that waits, false where it waits for nothing (and for whoever is no copy) · the conversation it is made of, null for no copy
  *   nobody             it is a terminal that is nobody now (there only where it is so)
  *   groupIds, inheritedGroupIds   its Task Groups NOW and the groups above them (an archived one as the store's mark)
  *   groupsUnreadable   they could not be read: never «in no group»
@@ -26,12 +27,13 @@
  * Gate: scripts/test-caller-facts.mjs (each door's facts for each kind of caller, and the census: who judges, by whose facts).
  */
 const GM = require('./grant-model.js');
-const { addressableId, liveForkPending, waitingForkOf } = require('./claude-lock-capture.js');
+const { addressableId, liveForkPending, waitingForkOf, neverTold } = require('./claude-lock-capture.js');
 const { windowNames } = require('./window-standing.js');   // row B-0848: what carries a window's name
 
 /** Each name once, none dropped for its form: whether a grant row can hold it is the model's to say */
 const spelled = (keys) => [...new Set(keys.filter((k) => k !== undefined && k !== null && k !== '').map(String))];
 const NO_COPY = Object.freeze({ forkPending: false, forkOf: null });
+const copyOf = (s) => (liveForkPending(s) ? { forkPending: !neverTold(s), forkOf: waitingForkOf(s) } : NO_COPY);
 
 /** What a LIVE conversation is called, no Task Group asked. `browserKey: true` = this door's rows go by its browser key too */
 function namesOf(session, id, { browserKey = false } = {}) {
@@ -39,7 +41,7 @@ function namesOf(session, id, { browserKey = false } = {}) {
   return {
     conversationKeys: spelled([own, ...of]),
     sessionKeys: [...(own ? [`${s.backend || 'claude'}:${own}`] : []), ...of.filter((k) => k.startsWith('webui:'))],
-    ...(liveForkPending(s) ? { forkPending: true, forkOf: waitingForkOf(s) } : NO_COPY), ...(s._nobody ? { nobody: true } : {}),
+    ...copyOf(s), ...(s._nobody ? { nobody: true } : {}),
   };
 }
 /** …and one that does NOT run, by the id it is called by now (whoever kept an older one asks src/server/groups-hold.js `ownerNow`
@@ -49,12 +51,12 @@ function namesOfStopped({ id = null, backend = null, browserKey = null } = {}) {
 }
 
 /** THE ONE NAME A DOOR KEEPS ITS CALLER UNDER where it writes something down of it (a key's use, a budget, a card): its own id. A copy
- *  that waits goes by its page's name, never by the id it shows, `forkPending` and `forkOf` beside it. One that has no id yet and is no copy has no such name
+ *  goes by its page's name, never by the id it shows, `forkPending` (does it wait) and `forkOf` beside it. One that has no id yet and is no copy has no such name
  *  (null): the door says so by its own word, as it did */
 function askerOf(session, id) {
   const { sessionKeys: [first = null], forkPending, forkOf } = namesOf(session, id);
   if (first && !first.startsWith('webui:')) return { conversationId: first.slice(first.indexOf(':') + 1), sessionKey: first };
-  return forkPending ? { conversationId: first, sessionKey: first, forkPending, forkOf } : { conversationId: null, sessionKey: null };
+  return liveForkPending(session) ? { conversationId: first, sessionKey: first, forkPending, forkOf } : { conversationId: null, sessionKey: null };
 }
 
 const idsOf = (list) => (Array.isArray(list) ? list : []).map((g) => (g && typeof g === 'object' ? g.id : g)).filter((g) => g !== undefined && g !== null && g !== '').map(String);

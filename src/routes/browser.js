@@ -2025,7 +2025,7 @@ const PEER_STATUS = Object.freeze({ no_such_link: 404, vault_locked: 409, peer_a
 // first, at most eight; sent only to a side that states the form (src/server/browser-peer-client.js); none while its own key is «webui:»
 // row B-f7b2 (主开发 r16911): a COPY THAT WAITS says so (`waits`) and the client asks nobody for it: the linked side judges the name it is told, and this one names no source
 const CF = require('../copied-from.js');
-const peerConversationOf = (f) => { const key = String((f.conversationKeys || [])[0] || ''); const from = CF.copiedFromOf(f.session, key); return { key, name: String((f.session && (f.session.title || f.session.name)) || ''), ...(from.length ? { from } : {}), ...(f.forkPending ? { waits: true } : {}) }; };
+const peerConversationOf = (f) => { const key = String((f.conversationKeys || [])[0] || ''); const from = CF.copiedFromOf(f.session, key); return { key, name: String((f.session && (f.session.title || f.session.name)) || ''), ...(from.length ? { from } : {}), ...(f.forkPending || f.forkOf ? { waits: true } : {}) }; };
 router.post('/api/agent/browser/peer-run', async (req, res) => {
   const token = agentTokenOf(req, { body: false });
   { const no = require('../server/browser-peer-client.js').askerRefusal(token); if (no) return res.status(403).json(no); }   // r7199 (3): the one verdict

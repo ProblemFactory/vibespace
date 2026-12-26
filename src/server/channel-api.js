@@ -350,12 +350,12 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     const k = String((ctx && ctx.id) || '');
     // row B-96a4: a group that may be ITS OWN still being read is an unread spell too, once a row of ANY credential waits on that folder: then the same
     // answer for any id (its clock is this conversation's alone). No row waits on it ⇒ it is judged as if the group were not there: not granted
-    if (!groupsHeldNow() && !anyRowWaits(ctx)) { unreadSince.delete(k); const no = NOT_GRANTED(); return ctx && ctx.forkOf ? { ...no, error: `${no.error}; ${GM.COPY_WORDS.notIts}` } : no; }   // row B-f7b2: the same words for any credential id
+    if (!groupsHeldNow() && !anyRowWaits(ctx)) { unreadSince.delete(k); const no = NOT_GRANTED(); return ctx && ctx.forkOf ? { ...no, error: `${no.error}; ${GM.COPY_WORDS.either}` } : no; }   // row B-f7b2: the same words for any credential id, so both reasons in one
     if (!unreadSince.has(k)) { if (unreadSince.size >= 5000) unreadSince.delete(unreadSince.keys().next().value); unreadSince.set(k, now()); }
     const r = now() - unreadSince.get(k) >= F.GROUPS_UNREAD_BOUND_MS ? F.groupsUnreadBound() : F.groupsUnreadNow();
     return ran ? { ...r, error: F.GROUPS_UNREAD_WITHHELD, withheld: true } : r;
   };
-  // row B-f7b2: A COPY THAT WAITS READS AS ITS GROUPS AND EVERYONE MAY; a call that needs the user's word files nothing, for its card and its receipt would go by a name it is about to lose
+  // row B-f7b2: A COPY THAT WAITS READS AS ITS GROUPS AND EVERYONE MAY; a call that needs the user's word files nothing, for its card and its receipt would go by a name it is about to lose. (One that waits for nothing, a terminal on a paired machine, keeps its page's name: its card stands under its window)
   const COPY_WAITS = Object.freeze({ ok: false, code: 'fork_pending', error: 'this call needs the user\'s approval, and this conversation is a copy: until this copy\'s own conversation is known nothing is filed for it. Nothing was sent. It becomes known by itself: try again in a moment' });
   // B-a64a's follow (主开发 r9318 (2)): A SHAPE NEVER OUTLIVES A NOT-MEMBER READ, a stopped conversation included. The store read's prune
   // judges a conversation that is not running by the groups RECORDED on its shape, so a removal while it was stopped is not seen there;
@@ -1026,7 +1026,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     if (!vd.ok) { line(req, { verdict: 'refused', code: vd.code }); return { ...vd, error: `${vd.error}${landsSay}`, touch }; }
     const bs = F.budgetCheck(stamps.get(`${cred}|${ctx.id}`) || [], now(), { perDay: tr.perDay });
     if (!bs.ok) { line(req, { verdict: 'refused', code: bs.code }); return { ...bs, touch }; }
-    if (vd.action === 'propose' && ctx.forkOf) { line(req, { verdict: 'refused', code: COPY_WAITS.code }); return { ...COPY_WAITS, touch }; }
+    if (vd.action === 'propose' && ctx.copyWaits) { line(req, { verdict: 'refused', code: COPY_WAITS.code }); return { ...COPY_WAITS, touch }; }
     if (vd.action === 'propose') {
       // r14130 M8: A CARD SHOWS WHAT RUNS — where a card is to be drawn, a word that holds hidden or direction-changing characters is refused
       // by name (the vault run door's own helper and words); only on this road: such a name still lists and reads
@@ -1108,7 +1108,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
       const uploads = () => hcls !== 'upload' || /(^|\/)uploads?(\/|$)/i.test(req.path) || (((F.bodyPartsOf(req.headers, req.body) || {}).parts) || []).some((x) => x && x.file != null);   // r5982 (d) / (e): asked only under a live window; a path SEGMENT «upload(s)»
       if (lw && uploads()) underHour = { cls: hcls, until: lw.until, at: lw.at };
     }
-    if (vd.action === 'propose' && !underHour && ctx.forkOf) { line(req, { verdict: 'refused', code: COPY_WAITS.code }); return { ...COPY_WAITS, touch }; }
+    if (vd.action === 'propose' && !underHour && ctx.copyWaits) { line(req, { verdict: 'refused', code: COPY_WAITS.code }); return { ...COPY_WAITS, touch }; }
     if (vd.action === 'propose' && !underHour && hold.held()) { line(req, { verdict: 'refused', code: 'api_unread' }); return { ...heldRefusal(), touch }; }   // r3005: held — no proposal filed into an unread list
     if (vd.action === 'propose' && !underHour) {
       // a proposal is a call of the budget, and one conversation keeps at most PENDING_MAX waiting (verify r1 M2)

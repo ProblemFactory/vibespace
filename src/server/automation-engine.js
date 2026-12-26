@@ -897,7 +897,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     // own answer (once or always) settles only that card, in answer() (q-048 verify M3: one card per verb)
     // lane grants-unify: «covers» is THE model's answer over the new grant's use row (its own conversation, one of its
     // Task Groups — minus the members the owner left out), never a hand-written membership test
-    const covers = (g, q) => { const at = GM.groupsAsNow(groupsNow, (q.groups || []).map((x) => String(x).replace(/^group:/, '')), lineageIn(q.inherited), String(q.subject).replace(/^session:/, '')); return GM.admits([A.useRowOf(g)].filter(Boolean), { conversationKeys: [String(q.subject).replace(/^session:/, '')], groupIds: at.ids, ...(q.groupsUnreadable === true || at.unreadable ? { groupsUnreadable: true } : {}), ...require('./groups-hold.js').fact() , inheritedGroupIds: at.inherited }).ok; };   // the ask's RECORDED groups judged under the hold (held ⇒ never «covered»: the card stays the person's)   // lane lg-group-parents U3d: + the asker's lineage (recorded on the ask)
+    const covers = (g, q) => { const at = GM.groupsAsNow(groupsNow, (q.groups || []).map((x) => String(x).replace(/^group:/, '')), lineageIn(q.inherited), String(q.subject).replace(/^session:/, '')); return GM.admits([A.useRowOf(g)].filter(Boolean), { conversationKeys: [String(q.subject).replace(/^session:/, '')], groupIds: at.ids, ...(q.groupsUnreadable === true || at.unreadable ? { groupsUnreadable: true } : {}), ...require('./groups-hold.js').fact() , inheritedGroupIds: at.inherited, forkOf: q.forkOf || null }).ok; };   // the ask's RECORDED groups judged under the hold (held ⇒ never «covered»: the card stays the person's)   // lane lg-group-parents U3d: + the asker's lineage (recorded on the ask)
     // B-574d (主开发 r17957): …and it ends behind the landing, as a card's own answer does: the call lets nothing act before that, and a grant that the disk refuses is «always allowed» nowhere
     const up = mode === 'always' && !fromAsk ? [...asks.values()].flatMap((q) => { const g = q.keyId === k.id ? added.find((x) => covers(x, q)) : null; return g ? [[q, g]] : []; }) : [];
     if (up.length) {
@@ -1142,7 +1142,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
       if (open && asks.has(open)) { asks.get(open).waiters.push(waiter); withdrawOn(asks.get(open)); return; }
       const askId = randomBytes(16).toString('hex');
       const who = String(caller.name || caller.sessionKey || caller.conversationId).slice(0, 80);
-      const q = { askId, pair, keyId: key.id, keyName: key.name, subject, groups: (caller.groups || []).map((g) => `group:${g}`), inherited: lineageIn(caller.inherited),   /* lane lg-group-parents U3d */ ...(caller.groupsUnreadable === true ? { groupsUnreadable: true } : {}), sessionKey: caller.sessionKey || null, who, verb, askedAt: now(), waiters: [waiter], todoId: null, timer: null };
+      const q = { askId, pair, keyId: key.id, keyName: key.name, subject, groups: (caller.groups || []).map((g) => `group:${g}`), inherited: lineageIn(caller.inherited),   /* lane lg-group-parents U3d */ ...(caller.groupsUnreadable === true ? { groupsUnreadable: true } : {}), ...(caller.forkOf ? { forkOf: caller.forkOf } : {}), sessionKey: caller.sessionKey || null, who, verb, askedAt: now(), waiters: [waiter], todoId: null, timer: null };
       asks.set(askId, q); byPair.set(pair, askId);
       if (userTodos) {
         try {
@@ -1414,21 +1414,21 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     const inherited = lineageIn(caller.inherited);   // lane lg-group-parents U3d: the caller's lineage (the wiring's ONE reader)
     // lane key-grant-everyone r2: the caller's Task Groups could not be read (the wiring says so) ⇒ a group «除了» is never
     // judged against [] — that admitted the very conversation the owner left out of All agents (groups_unreadable instead)
-    const groupsUnreadable = !!caller.groupsUnreadable;
+    const groupsUnreadable = !!caller.groupsUnreadable, forkOf = caller.forkOf || null;   // row B-f7b2: a copy that waits for nothing is judged by its page's name, and left out where what it is made of is
     // row B-5418: WHAT IS A TEAM'S MATTER RIDES THE TEAM'S KEY, and that key nothing else: said before the pick, for the pick knows grants and ages alone
     const nm = want != null && want !== '' ? A.keyNamed(keysSeen(), want) : null;
     // (`asker`: whoever asked, by the name and the groups it has by then: src/server/mounts-plugins-wiring.js sessionCallerOf)
     const asker = () => (typeof caller.again === 'function' ? caller.again() : caller), teamsOf = (who) => (teams ? teams.at({ sessionKey: who.sessionKey || null, group: v0.args.task || null, groups: Array.isArray(who.groups) ? who.groups : [] }) : null), factsNow = () => teamsOf(asker()), teamsNow = teamsOf(caller);
     const seen = keysSeen(), run = !teams || (want != null && want !== '' && !nm) ? { ok: true, keys: seen, args: v0.args } : TK.runningFor({ keys: seen, named: nm, verb, args: v0.args, teams: teamsNow, workerTeam: (t) => workerNamed(t, String(caller.conversationId)), maybeWorker: (t) => !!workerNamed(t, String(caller.conversationId), openedByTeam),
-      others: () => { const p = A.pickKey({ keys: seen.filter((k) => !k.team), grants: liveGrants(), subject, subjectGroups: groups, subjectGroupsUnreadable: groupsUnreadable, subjectInherited: inherited, verb }); return p.ok && !p.ask ? [p.key] : p.works ? [p.works] : p.code === 'groups_unreadable' ? null : []; } });
+      others: () => { const p = A.pickKey({ keys: seen.filter((k) => !k.team), grants: liveGrants(), subject, subjectGroups: groups, subjectGroupsUnreadable: groupsUnreadable, subjectInherited: inherited, subjectForkOf: forkOf, verb }); return p.ok && !p.ask ? [p.key] : p.works ? [p.works] : p.code === 'groups_unreadable' ? null : []; } });
     if (!run.ok) return done({ ...named(run.code, run.why, run.names ? { names: run.names } : {}), args: v0.args }, nm ? nm.id : null);
     v0.args = run.args;   // (an opening of the team's names the team's group)
-    const pick = A.pickKey({ keys: run.keys, grants: liveGrants(), want, subject, subjectGroups: groups, subjectGroupsUnreadable: groupsUnreadable, subjectInherited: inherited, verb });   // B-3190 r1: the grants the verdict below judges (a once-grant dead since a lock or a restart ranks nothing)
+    const pick = A.pickKey({ keys: run.keys, grants: liveGrants(), want, subject, subjectGroups: groups, subjectGroupsUnreadable: groupsUnreadable, subjectInherited: inherited, subjectForkOf: forkOf, verb });   // B-3190 r1: the grants the verdict below judges (a once-grant dead since a lock or a restart ranks nothing)
     // lane key-folder-picker-all: the keys this conversation holds lack the verb (the owner took it off, or never gave it) ⇒ said by name
     if (!pick.ok) return done({ ...named(pick.code, pick.code === 'key_ambiguous' ? `several keys hold ${verb} — name one with --key (${pick.names.join(', ')})` : pick.code === 'verb_not_in_scope' ? `the key${pick.names.length > 1 ? 's' : ''} granted to this conversation (${pick.names.join(', ')}) do${pick.names.length > 1 ? '' : 'es'} not hold ${verb} — the owner adds it with Edit… in the Vault window` : pick.code === 'groups_unreadable' ? `${GM.unreadWhy(pick.left, "this conversation's Task Groups could not be read just now")}, so which key it may use for ${verb} could not be judged (${pick.names.join(', ')}) — nothing ran; call again in a moment${pick.left && pick.left.entry ? ', and if it repeats, tell the user' : ''}${pick.works ? `, or call with --key ${pick.works.id} («${pick.works.name}», granted to this conversation now)` : ''}` : null), args: v0.args });
     const key = pick.key;
     if (taken.has(key.id)) return done({ ...named('key_revoked', TAKEN_WHY), args: v0.args }, key.id);   // r5889 (3): its true cause   // r5832 (1): no gap in which the record alone admits it
-    let verdict = A.useVerdict({ key, grants: liveGrants(), subject, subjectGroups: groups, subjectGroupsUnreadable: groupsUnreadable, subjectInherited: inherited, subjectLive: caller.live !== false, verb, vaultState: vaultState() });
+    let verdict = A.useVerdict({ key, grants: liveGrants(), subject, subjectGroups: groups, subjectGroupsUnreadable: groupsUnreadable, subjectInherited: inherited, subjectForkOf: forkOf, subjectLive: caller.live !== false, verb, vaultState: vaultState() });
     let asked = null;
     if (key.team && !verdict.ok && (verdict.code === 'not_granted' || verdict.code === 'once_spent')) return done({ ...named('team_key', `"${key.name}" is the key of a team, and this conversation does not hold it now: who leads is said on the team's page`), args: v0.args }, key.id);   // row B-5418: never a first-use card
     if (!verdict.ok && (verdict.code === 'not_granted' || verdict.code === 'once_spent')) {
@@ -1444,12 +1444,12 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
       db = read();
       if (db.bad) return done({ ...named('failed', `${unreadWords()} — nothing ran`), args: v0.args }, key.id, { ask: asked });   // r3001
       const at = GM.groupsAsNow(groupsNow, groups, inherited, caller.conversationId);   // row B-96a4: the card can have waited for minutes — its groups as they are now
-      verdict = A.useVerdict({ key: keyById(key.id), grants: liveGrants(), subject, subjectGroups: at.ids, subjectGroupsUnreadable: groupsUnreadable || at.unreadable, subjectInherited: at.inherited, subjectLive: caller.live !== false, verb, vaultState: vaultState() });
+      verdict = A.useVerdict({ key: keyById(key.id), grants: liveGrants(), subject, subjectGroups: at.ids, subjectGroupsUnreadable: groupsUnreadable || at.unreadable, subjectInherited: at.inherited, subjectForkOf: forkOf, subjectLive: caller.live !== false, verb, vaultState: vaultState() });
       // once: the grant the answer wrote — spent by THIS call (a joined call finds it spent and asks again)
     }
     // lane grants-unify: a conversation the owner LEFT OUT of the key's Task Group grant is refused BY NAME — never a first-use card
     // asking the owner again about the very conversation he excluded
-    const verdictWords = (k, v) => v.code === 'verb_not_in_scope' ? `the key "${k.name}" does not hold ${verb} — the owner adds it with Edit… in the Vault window` : v.code === 'excepted' ? `the owner left this conversation out of the key "${k.name}"'s grant to a Task Group or to all agents (an exception on the key's row in the Vault window) — ask the owner to lift it, or to grant the key to this conversation${GM.archivedWords(v.left, groupNameOf)}` : v.code === 'groups_unreadable' ? `${GM.unreadWhy(v.left, "this conversation's Task Groups could not be read just now")}, so the key "${k.name}"'s grant to a Task Group or to all agents could not be judged — nothing ran (never «in no Task Group»); call again in a moment${v.left && v.left.entry ? ', and if it repeats, tell the user' : ''}` : null;
+    const verdictWords = (k, v) => v.code === 'verb_not_in_scope' ? `the key "${k.name}" does not hold ${verb} — the owner adds it with Edit… in the Vault window` : v.code === 'excepted' ? GM.copyWords(v.left, forkOf) ? `the owner left the conversation this one is a copy of out of the key "${k.name}"'s grant to a Task Group or to all agents: ${GM.copyWords(v.left, forkOf)}` : `the owner left this conversation out of the key "${k.name}"'s grant to a Task Group or to all agents (an exception on the key's row in the Vault window) — ask the owner to lift it, or to grant the key to this conversation${GM.archivedWords(v.left, groupNameOf)}` : v.code === 'groups_unreadable' ? `${GM.unreadWhy(v.left, "this conversation's Task Groups could not be read just now")}, so the key "${k.name}"'s grant to a Task Group or to all agents could not be judged — nothing ran (never «in no Task Group»); call again in a moment${v.left && v.left.entry ? ', and if it repeats, tell the user' : ''}` : null;
     if (!verdict.ok) return done({ ...named(verdict.code, verdictWords(key, verdict)), args: v0.args }, key.id, asked ? { ask: asked } : {});
     // THE ONCE RESERVATION (lane key-grant-everyone r2 — a check-then-write across an await is a race: three conversations
     // opening at once on ONE once-grant to All agents all ran, and two parallel opens on a conversation's once-grant did on
@@ -1481,7 +1481,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
       if (since !== locks || vaultState() !== 'unlocked') return named('vault_locked');
       db = read(); if (db.bad) return named('failed', `${unreadWords()} — nothing ran`);
       const led = ledNow(); if (led) return led;
-      const at = GM.groupsAsNow(groupsNow, groups, inherited, caller.conversationId), v = A.useVerdict({ key: keyById(key.id), grants: grantsNow(), subject, subjectGroups: at.ids, subjectGroupsUnreadable: groupsUnreadable || at.unreadable, subjectInherited: at.inherited, subjectLive: caller.live !== false, verb, vaultState: vaultState() });
+      const at = GM.groupsAsNow(groupsNow, groups, inherited, caller.conversationId), v = A.useVerdict({ key: keyById(key.id), grants: grantsNow(), subject, subjectGroups: at.ids, subjectGroupsUnreadable: groupsUnreadable || at.unreadable, subjectInherited: at.inherited, subjectForkOf: forkOf, subjectLive: caller.live !== false, verb, vaultState: vaultState() });
       if (!v.ok) return named(v.code, wasTaken(v) || verdictWords(key, v));
       verdict = v; return null;
     };
@@ -1549,7 +1549,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
       db = read(); if (db.bad) return named('store_unread', unreadWords());
       const who = asker(), me = String(who.conversationId || caller.conversationId), at = GM.groupsAsNow(groupsNow, Array.isArray(who.groups) ? who.groups : [], lineageIn(who.inherited), me);
       const v = A.useVerdict({ key: keyById(key.id), grants: grantsNow(),
-        subject: `session:${me}`, subjectGroups: at.ids, subjectGroupsUnreadable: !!who.groupsUnreadable || at.unreadable, subjectInherited: at.inherited, verb, vaultState: vaultState() });
+        subject: `session:${me}`, subjectGroups: at.ids, subjectGroupsUnreadable: !!who.groupsUnreadable || at.unreadable, subjectInherited: at.inherited, subjectForkOf: who.forkOf || null, verb, vaultState: vaultState() });
       const said = (r, why) => named(r.code, why || r.why, r.code === 'groups_unreadable' && !(r.unread && !r.unread.again) ? { rests: true } : {});
       if (v.code === 'vault_locked') { try { vault.blocked(VB.actorOf(who.name || caller.name), VB.wait('api')); } catch { } return said(v, VB.agentWords('no key works until a person unlocks it on this instance\'s page')); }   // (as any use that meets a locked vault: the owner is told who waits)
       if (!v.ok) return said(v, wasTaken(v) || verdictWords(key, v));
@@ -1622,7 +1622,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     const subject = caller && caller.conversationId ? `session:${caller.conversationId}` : null;
     if (!subject) return [];
     // lane grants-unify: THE ONE ADMISSION over each grant's use row (its own conversation, a Task Group — minus the members left out)
-    const facts = { conversationKeys: [String(caller.conversationId)], groupIds: caller.groups || [], inheritedGroupIds: lineageIn(caller.inherited), groupsUnreadable: !!caller.groupsUnreadable };   // lane lg-group-parents U3d   // lane key-grant-everyone r2
+    const facts = { conversationKeys: [String(caller.conversationId)], groupIds: caller.groups || [], inheritedGroupIds: lineageIn(caller.inherited), groupsUnreadable: !!caller.groupsUnreadable, forkOf: caller.forkOf || null };   // lane lg-group-parents U3d   // lane key-grant-everyone r2
     const lg = liveGrants();   // cure 2: once per call (it was once per key: every grant copied for each key on the main loop)
     const rankOf = (g) => { const v = GM.admits([A.useRowOf(g)].filter(Boolean), facts); return A.viaRank(v.via, v.inherited === true); };   // lane lg-group-parents U3d (its read, 1)
     const throughOf = (g) => { const v = GM.admits([A.useRowOf(g)].filter(Boolean), facts); return GM.lineageWords(v, groupNameOf); };   // the chain's cure (B): «through its parent Task Group X»
@@ -1653,7 +1653,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
         const base = { door: 'automation-key-use', resource: String(g.id), name: String(k.name || k.id), detail: { mode: g.mode, keyId: String(k.id), scopes: Array.isArray(k.scopes) ? k.scopes.slice() : [], ...(k.team ? { team: k.team } : {}) } };
         if (!row) { out.push({ ...base, ok: false, code: 'unknown_shape' }); continue; }
         const v = GM.admits([row], F);
-        if (v.ok && F.forkOf) out.push({ ...base, ok: false, code: 'fork_pending' });   // row B-f7b2: the door's own answer to a copy that waits (use)
+        if (v.ok && facts.forkPending) out.push({ ...base, ok: false, code: 'fork_pending' });   // row B-f7b2: the door's own answer to a copy that waits (use)
         else if (v.ok) out.push({ ...base, ok: true, via: v.via, ...(v.via === 'group' && v.entry ? { groupId: String(v.entry.id) } : {}) });
         else if (v.code === 'excepted') out.push({ ...base, ok: false, code: 'excepted', ...(v.entry ? { except: GM.bareOf(v.entry) } : {}) });
         else if (v.code === 'groups_unreadable' || v.code === 'unknown_shape') out.push({ ...base, ok: false, code: v.code });

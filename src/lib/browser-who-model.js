@@ -151,7 +151,7 @@ export function pickerRows(view, { sessions = [], groups = [], groupsOfSession =
     wire.set(key, { kind: 'task', id: g.id });
   }
   let remote = false;
-  const liveByKey = new Map();
+  const liveByKey = new Map(), passed = new Set();   // passed: the browser keys of the copies left out below: such a one runs, so it is no «made it · not running now»
   for (const s of Array.isArray(sessions) ? sessions : []) {
     if (!s || !s.id) continue;
     if (capsOf(s.backend).terminalOnly) continue;
@@ -160,7 +160,7 @@ export function pickerRows(view, { sessions = [], groups = [], groupsOfSession =
     const bk = typeof s.browserKey === 'string' && /^bk-[0-9a-f]{8}$/.test(s.browserKey) ? s.browserKey : null;
     // a live session the list already has BY KEY goes back as that key (nothing to resolve); a new pick by its webui id
     const inList = bk && listed.some((w) => w.kind === 'session' && w.key === bk);
-    if (s.early?.fork && !inList && !(Array.isArray(use.except) ? use.except : []).some((w) => w && w.key === `cid:webui:${s.id}`)) continue;   // row B-f7b2: a copy whose own conversation is not known yet is no row to pick until it is (who is left out is kept by a conversation's name, and the name of its page ends with its window); one the list names already is drawn as itself
+    if (s.early?.fork && !inList && !(Array.isArray(use.except) ? use.except : []).some((w) => w && (w.key === `cid:webui:${s.id}` || (bk && w.key === bk)))) { if (bk) passed.add(bk); continue; }   // row B-f7b2: a copy whose own conversation is not known yet is no row to pick until it is (who is left out is kept by a conversation's name, and the name of its page ends with its window); one the list names already is drawn as itself
     let tgs = [];
     try { tgs = groupsOfSession(s) || []; } catch { tgs = []; }
     const key = `session:${s.id}`;
@@ -195,7 +195,7 @@ export function pickerRows(view, { sessions = [], groups = [], groupsOfSession =
   }
   // the conversation that MADE it, when it is not running and not listed (the first one a user thinks of)
   const cb = v.createdBy && typeof v.createdBy === 'object' ? v.createdBy : null;
-  if (cb && cb.key && !liveByKey.has(cb.key) && !wire.has(`session:bk:${cb.key}`)) {
+  if (cb && cb.key && !liveByKey.has(cb.key) && !passed.has(cb.key) && !wire.has(`session:bk:${cb.key}`)) {
     const key = `session:bk:${cb.key}`;
     const name = (cb.conversationId ? nameOfConversation(cb.conversationId) : '') || t('A conversation that is not running now');
     rows.push({ key, kind: 'agent', id: cb.conversationId || cb.key, name, live: false, hint: t('made it · not running now'), groupIds: [], groupNames: [] });

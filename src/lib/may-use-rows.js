@@ -72,6 +72,7 @@ export function keyRowHtml(r, { ticked = false, words = ['', ''], groupNameOf = 
   const what = verbs ? `<span class="ns-pv-via dim ns-key-verbs">${escHtml(verbs)}</span>` : '';
   const name = `<span class="ns-acc-n">${escHtml(r.name)}</span>`;
   if (r.unknown) return `<div class="ns-acc ns-key" data-key-row="${id}"><span></span>${name}<span class="ns-pv-via dim">${escHtml(t('unknown — its Task Groups could not be read'))}</span>${what}</div>`;   // fail closed: no tick
+  if (r.waits) return `<div class="ns-acc ns-key" data-key-row="${id}" data-key-waits="1"><span></span>${name}<span class="ns-pv-via dim">${escHtml(t('not until this copy’s own conversation is known'))}</span>${what}</div>`;   // row B-f7b2
   if (r.reached && r.via) {
     const src = r.via.kind === 'everyone' ? t('All agents') : r.via.inherited ? t('Through its parent group {names}', { names: quoted([groupNameOf(r.via.id)]) }) : t('Through Task Group {names}', { names: quoted([groupNameOf(r.via.id)]) });
     const exc = (r.except || []).map((p) => `<span class="ns-exc">${escHtml(t('Except: '))}<b>${escHtml(exceptName(p))}</b></span>`).join('');
