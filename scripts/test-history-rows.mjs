@@ -279,6 +279,17 @@ const TS = mod('src/transcript-service.js'), SS = mod('src/session-store.js'), N
   const lined = (Mod, line) => { const x = new Mod.HistoryRows({ lead: 'S:' }), m = { id: 'S:u:1', role: 'user', uuid: uuidOf(1), rewound: 'rollback' }; x.stage(m, 10); x.stage({ ...m, id: 'S:u:2', uuid: uuidOf(2) }); x.commit(); const pg = [{ ...m, srcLine: line, rewound: null }, { ...m, id: 'S:u:2', uuid: uuidOf(2), srcLine: 41, rewound: null }], out = Mod.strikePage(only(Mod, x), pg); return pg.map((c) => out.at.get(c) ?? null); };
   const M = mutantCopies('history-rows-mark', REPO), Lineless = M.load('src/history-rows.js', anchored(src('src/history-rows.js'), 'rows.lines[i] >= 0 && Number.isFinite(e.m.srcLine) && e.m.srcLine !== rows.lines[i];', 'false;', 'a card known whatever its line'), 'lineless');
   ok(J([lined(H, 10), lined(H, 40), lined(Lineless, 40)]) === J([[0, 1], [null, 1], [0, 1]]), 'a card of the same name and record on another line is not the row\'s; one whose row says no line is known by its names; CONTROL: a copy that asks for no line takes the one for the other', [lined(H, 10), lined(H, 40), lined(Lineless, 40)]);
+  // A CARD THE HUB DREW ITSELF, whose record is known and stands elsewhere: it was above the message that was taken back, its record is below it. The page finds its row by the record's line and
+  // says what the row says; and it speaks of itself alone: a card beside its record that no row is known for (line 13) is judged by the cards that stood around that line
+  const apart = (Mod, record = 14) => {
+    const x = new Mod.HistoryRows({ lead: 'S:' }), c = (k, role, more = {}) => ({ id: `S:${role[0]}:${k}`, role, uuid: uuidOf(k), ...more }), back = { rewound: 'rollback' };
+    x.stage(c(10, 'user'), 10); x.stage({ id: 'S:h:mine', role: 'user' }, null, record === null ? {} : { record }); x.stage(c(12, 'user', back), 12); x.stage(c(15, 'assistant', back), 15); x.commit();
+    const pg = [[10, 'user'], [12, 'user'], [13, 'user'], [14, 'user'], [15, 'assistant']].map(([k, role]) => c(k, role, { srcLine: k })), out = Mod.strikePage(only(Mod, x), pg);
+    return [wears(pg), pg.map((m) => out.at.get(m) ?? null), out.unsure.length];
+  };
+  const Speaks = M.load('src/history-rows.js', anchored(src('src/history-rows.js'), '(e.at >= 0 && !e.apart && !alone(held.at(e.at)))', '(e.at >= 0 && !alone(held.at(e.at)))', 'a card that stands elsewhere asked of its neighbours'), 'apart-speaks');
+  const BACK = 'rollback', beside = [apart(H), apart(H, null), apart(Speaks)];
+  ok(J(beside) === J([[[null, BACK, BACK, null, BACK], [0, 2, null, 1, 3], 0], [[null, BACK, BACK, BACK, BACK], [0, 2, null, null, 3], 0], [[null, BACK, null, null, BACK], [0, 2, null, 1, 3], 1]]), 'a message the hub drew above the cut, its record below it, stands on the older page: its row is found by the line of its record; one whose record nobody knows is judged by where it stands, and goes with the rest; RED (it speaks for what stands beside its record): the card next to it cannot be told', beside);
   const Lost = M.load('src/history-rows.js', anchored(src('src/history-rows.js'), 'this.marks[i] = card.rewound ? markOf(card.rewound) : 0;', 'this.marks[i] = 0;', 'the mark not kept in the row'), 'no-mark');
   const page3 = await page(REC.length);
   Lost.strikePage(only(Lost, leave(Lost, cards)), page3);

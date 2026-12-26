@@ -13,7 +13,7 @@
  * THE MAKING CAN THROW (a store's own reader, the file's mark): the step throws then, nothing is written, and that is no refusal: its caller has to expect both.
  * A card that leaves is given back by something else: the conversation's file (a card that knows its own line), or the store of a card of the hub's own. The
  * file gives back what its record says: a word the list alone held of such a card goes with it (the handbook, «WHAT THE LIST ALONE HOLDS»). WHAT NOTHING GIVES BACK (a turn's end in words, a
- * hook the stream told, a rewind's notice, a store's card past its bound) goes beside the list AS IT IS, with the line it stands before, and the older pages lay it there (`olderDues`; src/card-homes.js standsBefore, ownOn). THE LOOP: one turn, and it grows with the
+ * hook the stream told, a rewind's notice, a store's card past its bound) goes beside the list AS IT IS, with the line it stands before, and the older pages lay it there (`olderDues`; src/card-homes.js standsBetween, ownOn). THE LOOP: one turn, and it grows with the
  * list, the cards that stay among it. ONE ROW OF EACH STAYS (src/history-rows.js, on the manager: `_leftRows`), for a rewind goes back to a message above the floor as to any other (主开发 r17699). CUT_MAX cards leave at a time, at most (`too-many`): who has more to let go does it in portions, a turn of the loop each. WHAT NOTHING HERE CAN CHECK is the byte: the offsets live with the reader of the file (and, for a list born here that no load
  * stamped, which file that is). The trim takes both from src/server/card-lines.js recordsAt.
  */
@@ -25,6 +25,7 @@ const { CARRIED } = require('../history-pass.js');
 const { Dues, duesFor, dueWaits, noteAside, KEPT_CARD } = require('../normalizers.js');
 const { rewindOut } = require('./rewind-requests.js');
 const { bornHere, owedIds, kindOf, keyPartOf } = require('./card-lines.js');
+const { fileLine } = HOMES;
 
 /** THE CARDS THAT STAY, AT LEAST. The largest newest-page ask of a bundle in use is fifty cards, counted from the PAGE's own count, which may be behind the
  *  list's: fifty for the page, fifty for its lag */
@@ -105,6 +106,7 @@ function without(v, gone) {
 const lineOf = (m) => (m && Number.isInteger(m.srcLine) ? m.srcLine : null);
 const text = (v) => String(v == null ? '' : v);
 /** what a card shares with the others of its record, its message and its batch. The stream's stand-in uuid is every live card's, and `<synthetic>` every message's the CLI writes itself (MessageManager.recordKey): they name no record */
+const tied = (a, b) => { const of = new Set(tiesOf(a)); return of.size > 0 && tiesOf(b).some((t) => of.has(t)); };   // …is it the same one of two cards
 const tiesOf = (m) => [m.meta && m.meta.msgId && m.meta.msgId !== '<synthetic>' ? `m:${m.meta.msgId}` : null, anchorable(m.uuid) ? `u:${m.uuid}` : null, m.batchOf ? `u:${m.batchOf}` : null].filter(Boolean);
 /** is this card a record's, and the first of its name? Told by its own fields alone: whoever looks for a place to cut asks it of many cards (src/server/history-trim.js) */
 function firstOfRecord(card) {
@@ -121,20 +123,20 @@ function recordStart(card, above, stay, runCut) {
   const left = new Set(above.flatMap(tiesOf)), bare = new Set([...left].map((t) => t.slice(2)));   // `bare`: every card that stays is asked at every cut, and hardly one of them is tied. What it is tied by is put together for that one alone
   return !stay.some((m) => (bare.has(m.uuid) || bare.has(m.batchOf) || (m.meta && bare.has(m.meta.msgId))) && tiesOf(m).some((t) => left.has(t)));
 }
-/** TWO KINDS STAND WHERE THE STREAM TOLD THEM, not where their record is, and know no line. They may stay only where that record is below the floor. A pull request's card (told
+/** A CARD THAT STAYS AND WHOSE RECORD's LINE IS NOT KNOWN: might the file have it above the floor? THREE KINDS stand where the stream told them, not where their record is. They learn its line at a turn's end
+ *  (src/server/card-lines.js besideOf), and then that line says it (`lower`, below); till then they may stay only where the record is below the floor by what a turn is. A pull request's card (told
  *  once its push came back, while the file's pointer may be a line above cards that are drawn already): its pointer is taken to lie in the turn it was told in, so it stays where
- *  that turn began at or behind the floor. A message of another agent stands where the stream told it: a moment after its turn began (src/server/stdout/claude-stream-json.js peerCommandCard) or at the turn's end, with
+ *  that turn began at or behind the floor. A person's message taken into a running turn (`landed`): laid behind cards of later records, and written in that same turn, so the same holds. A message of another agent stands where the stream told it: a moment after its turn began (src/server/stdout/claude-stream-json.js peerCommandCard) or at the turn's end, with
  *  the result (src/message-manager.js _processResult), while its record OPENED the turn. It knows no line, so it may stay only where its turn BEGAN behind the floor: its
  *  record is below the floor's then. The turn's mark (`turnStart`) stands on its first card of a person's, an agent's or a hook's kind; a line of the system's own (the
  *  model changed, a safety stop) may stand before that one and be the turn's first, so the turn is taken to begin at the first of those right before the mark. No mark
  *  above the message (the first turn after a load made between two turns wears none) = where it began is not known */
-function openedAbove(stay, m) {
-  if (lineOf(m) !== null) return false;
-  const kind = HOMES.rowOf(m).kind;
-  if (kind !== 'code-change' && !(kind === 'peer' && m.uuid == null)) return false;
+function openedAbove(stay, m, landed) {
+  const row = HOMES.rowOf(m), kind = row.kind, inTurn = kind === 'code-change' || (landed.has(m.id) && row.home === 'file');
+  if (!inTurn && !(kind === 'peer' && m.uuid == null)) return false;
   let n = stay.indexOf(m);
   while (n > 0 && stay[n].turnStart !== true) n--;
-  if (kind === 'code-change') return stay[n].turnStart !== true;
+  if (inTurn) return stay[n].turnStart !== true;
   while (n > 0 && stay[n - 1].role === 'system') n--;
   return n < 1;
 }
@@ -164,9 +166,8 @@ function cutHead(session, { id, line, byte, ino, dev } = {}) {
   if (!recordStart(card, above, stay, stamp.runCut)) return no('not-a-record-start', card);
   if (lineOf(card) === null) return no('floor-no-line', card);
   if (lineOf(card) !== line) return no('other-line', card);
-  // the page above draws every record before the floor's line: a card of one that stays would stand twice. A message handed to a running turn is laid behind cards of
-  // later records; till its line is known, nothing says on which side of the floor its record is
-  const landed = mm._landedFloats || new Set(), lower = stay.find((m) => (lineOf(m) !== null ? lineOf(m) < line : (landed.has(m.id) && HOMES.rowOf(m).home === 'file') || openedAbove(stay, m)));
+  // the page above draws every record before the floor's line: a card of one that stays would stand twice
+  const landed = mm._landedFloats || new Set(), lower = stay.find((m) => { const at = fileLine(m); return at !== null ? at < line : openedAbove(stay, m, landed); });
   if (lower) return no('other-line', lower);
   if (stay.length < STAY_MIN) return no('too-few');
   const beside = new Set();   // the cards that stay as they are, beside the list
@@ -174,29 +175,27 @@ function cutHead(session, { id, line, byte, ino, dev } = {}) {
   for (const m of above) {
     const row = rows.get(m), due = dues.get(m) || null, why = due && dueWaits(due.c) ? 'still-open' : keeps(m, row);
     if (why) return no(why, m);
-    if (row.home === 'file' && row.kind !== 'rewound') { if (lineOf(m) >= line) return no('not-in-file', m); } else if (row.home !== 'kept' || row.unproved || !due) beside.add(m);
+    if (row.home === 'file' && row.kind !== 'rewound') { if (fileLine(m) >= line) return no('other-line', m); }   // sent above, written below: another place may do
+    else if (row.home !== 'kept' || row.unproved || !due) beside.add(m);
   }
   for (const m of beside) dues.delete(m);   // a store that was not shown to give its card back: the card itself stays
-  const stands = HOMES.standsBefore(above, beside, line);
+  const stands = HOMES.standsBetween(above, beside, line);
   // …and the last one: a row of each. Written here, behind the rows of the cards that left before, and nobody's until the writes below show them all at once
   const left = mm._leftRows || new HistoryRows({ lead: `${mm.sessionId}:` });
   left.unstage();   // what a step that threw may have left behind
-  const bare = above.find((m) => !left.stage(m, lineOf(m)));
+  const bare = above.find((m) => !left.stage(m, lineOf(m), { record: fileLine(m) }));
   if (bare) { left.unstage(); return no('no-row', bare); }
 
   // what will be written, made whole before the first write
   const gone = new Set(above.map((m) => m.id)), at = mm.posOf(n), conv = session.claudeSessionId || session.backendSessionId;
   const older = new Dues(mm.olderDues);
   for (const d of dues.values()) older.set(d.key, { id: d.id, c: d.c, at: d.at, came: d.came });   // each moves the pile's count: the search index sends it once more, under the same id
-  for (const m of above) if (beside.has(m)) older.set(m.id, { id: m.id, c: { type: KEPT_CARD, card: m }, at: Number(m.ts) || 0, came: Number(m.ts) || 0, pos: stands.get(m), told: true });
+  above.forEach((m, i) => { if (beside.has(m)) older.set(m.id, { id: m.id, c: { type: KEPT_CARD, card: m }, at: Number(m.ts) || 0, came: Number(m.ts) || 0, ...stands.get(m), seat: mm.posOf(i), told: true }); });   // `seat`: its place in the list, which its clock may not say
   const border = mm.artifactSlab || {};   // of what the pages lay: a store's card that just left is below it, whatever its clock said, and it never moves down (a clock set back), or what the pages hold already would be drawn in the list too
   const slab = { slabFirstAt: Math.max(Number(border.slabFirstAt) || 0, Number(card.ts) || 0, ...[...dues.values()].map((d) => d.at)), slabLastAt: border.slabLastAt || 0 };
   const holders = LEAVES.filter((name) => name !== 'messageIndex' && mm[name] != null).map((name) => [name, without(mm[name], gone)]).filter(([name, v]) => v !== mm[name]).map(([name, v]) => [name, name === '_askIds' && v && !v.size ? null : v]);   // an empty set of asks reads «nothing waits» while a helper's may stand with no card
-  // …and the cards by id: as long as the list is, so no second one is made. The names that leave go out of it, below
-  for (const [name, goes] of Object.entries(ROWED)) {
-    const v = mm[name], keys = v instanceof Map && v.size ? goes(v, above, (x) => gone.has(x) || left.findId(x) >= 0, `${mm.sessionId}:`) : null;
-    if (keys && keys.size) holders.push([name, new Map([...v].filter(([k]) => !keys.has(k)))]);
-  }
+  // …and those as long as the whole conversation: the cards by id, and what a row answers for (ROWED). No second one is made of them: what leaves goes out of them, below
+  const rowed = Object.entries(ROWED).map(([name, goes]) => { const v = mm[name]; return v instanceof Map && v.size ? [v, goes(v, above, (x) => gone.has(x) || left.findId(x) >= 0, `${mm.sessionId}:`)] : null; }).filter(Boolean);
   const start = { ...stamp, byte, skipped: 0, runCut: null, held: false };   // the rest as it was: `load` and `records` (which bytes the records were read from, and how many, do not move with a floor), `ahead` (nothing here proves it may go), `ring` (names)
   const floor = Object.freeze({ at, line, file: require('../transcript-service.js').fileMark(conv, start.dev, start.ino), epoch: epochOf(session) });   // the epoch its position counts in: the op, the attach and a page's answer all carry this object, and a window holds the number against the one it is drawn from
 
@@ -206,6 +205,7 @@ function cutHead(session, { id, line, byte, ino, dev } = {}) {
   mm._headCut = at;
   for (const [name, v] of holders) mm[name] = v;
   mm.messageIndex.forEach((m, k, index) => { if (gone.has(k) || gone.has(idOf(m))) index.delete(k); });
+  for (const [map, keys] of rowed) for (const k of keys) map.delete(k);
   mm.olderDues = older;
   mm.artifactSlab = slab;
   if (dues.size || beside.size) noteAside(mm.sessionId);
@@ -229,7 +229,7 @@ function keeper(mm) {
     if (owed.has(m.id) || calls.has(m.id) || waits) return 'still-open';
     if (row === HOMES.UNKNOWN) return 'homeless';   // a kind no row knows: whether something draws it a second time is not known
     // a card's own line is the proof that the file has its record, whatever was seen of its kind. The mark of a rewind is no word of its record's: its row wears it, and so does the page
-    return row.home === 'file' && row.kind !== 'rewound' && lineOf(m) === null ? 'not-in-file' : null;
+    return row.home === 'file' && row.kind !== 'rewound' && fileLine(m) === null ? 'not-in-file' : null;
   };
 }
 
@@ -258,4 +258,4 @@ function wordlessSince(session, now = Date.now()) {
   return heldBy(session) ? (mark ? mark.at : now) : null;
 }
 
-module.exports = { cutHead, keeper, firstOfRecord, markWordless, wordlessSince, STAY_MIN, CUT_MAX, BESIDE, ELSEWHERE, LEAVES, ROWED };
+module.exports = { cutHead, keeper, firstOfRecord, tied, markWordless, wordlessSince, STAY_MIN, CUT_MAX, BESIDE, ELSEWHERE, LEAVES, ROWED };

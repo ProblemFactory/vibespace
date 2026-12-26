@@ -32,6 +32,7 @@
 const { isDeepStrictEqual } = require('node:util');
 const { cutOf, isPersonPrompt, isSummary, startsATurn } = require('../rewind-cut.js');
 const HOMES = require('../card-homes.js');
+const { RECORD_KEY } = require('../message-manager.js');
 const { placeId } = require('../history-seam.js');
 const { rewoundByRecord } = require('../rewind-ops.js');
 const KEYS_MAX = 256;   // one landing's ask (src/transcript-folds.js KEYS_MAX)
@@ -63,8 +64,17 @@ function kindOf(m) {
   if (rk.startsWith('h:') && anchorable(m.uuid)) return 'file';   // a typed prompt the wrapper stamped with its record's uuid
   return 'hub';
 }
-/** the ask of one card with no line (PURE) → {k, v, b?, rekey?} | null */
-const askOf = (m) => (m && !Number.isFinite(m.srcLine) ? recordOf(m) : null);
+/** the ask of one card with no line (PURE) → {k, v, b?, rekey?, beside?} | null */
+const askOf = (m) => (m && HOMES.fileLine(m) === null ? besideOf(m) || recordOf(m) : null);
+/** A CARD WHOSE RECORD STANDS ELSEWHERE IN THE FILE THAN THE CARD IN THE LIST, or is another card's too (主开发 r17826): its line is learnt BESIDE it (src/card-homes.js RECORD_LINE), it is told to no page, and
+ *  nothing is re-keyed. One of several messages the program took as one record (`batchOf`: that record's uuid) · another agent's message the hub drew itself (src/message-manager.js RECORD_KEY: the
+ *  program's id of it, else its words) · a published change (its address). → its key | null: it stands where its record is, or nothing names that */
+function besideOf(m) {
+  if (m.batchOf && anchorable(m.batchOf)) return { k: 'u', v: m.batchOf, beside: true };
+  if (m[RECORD_KEY]) return { ...m[RECORD_KEY], beside: true };
+  const b = m.noticeKind === 'code-change-published' && Array.isArray(m.content) ? m.content[0] : null;
+  return b && typeof b.url === 'string' && b.url ? { k: 'l', v: b.url.slice(0, 200), beside: true } : null;
+}
 /** …and of a card whatever it knows: the key its record is read back by */
 function recordOf(m) {
   if (!m || kindOf(m) !== 'file') return null;
@@ -944,9 +954,11 @@ async function dueLines(mm, { fp, backend = 'claude', end } = {}, { waitMs = CUT
   try { if (await Promise.race([oneLook(`${fp} moments`, () => over, look), late]) !== 'late') return; } catch (e) { why = (e && e.code) || 'failed'; } finally { clearTimeout(timer); }
   onceAMinute("an older page's own cards were not placed", why);
 }
-const duesAt = (mm, end, on) => (mm && mm.olderDues ? [...mm.olderDues.values()].filter((d) => placed(d, end) && on(d.pos)) : []);
+const duesAt = (mm, end, on) => (mm && mm.olderDues ? [...mm.olderDues.values()].filter((d) => placed(d, end) && on(d.pos, d)) : []);
 const duesUnread = (mm, end) => !!(mm && mm.olderDues) && [...mm.olderDues.values()].some((d) => !placed(d, end));
 const wentAway = (gone) => !!gone && require('../normalizers.js').keptAside(gone);
+/** has the hub a card of that name in its list, or had it one there (a floor's rows) */
+const listed = (mm) => (id) => mm.messageIndex.has(id) || !!(mm._leftRows && mm._leftRows.findId(id) >= 0);
 /** …each that left the list itself (a floor) with what its row says: was it taken back since */
 function byRow(mm, due) {
   const rows = mm._leftRows, held = rows && rows.over(mm.messages);
@@ -956,21 +968,28 @@ function ownCards(mm, cards, { from = 0, to = 0, end = 0, backend = 'claude', go
   if (loading(session) && Array.isArray(cards) && cardUuidOf(backend)) return { messages: cards, ownCards: 'unread' };
   if (!mm) return { messages: cards, ...(wentAway(gone) ? { ownCards: 'unread' } : {}) };   // whatever the page's lines: the load's own start went with it
   if (!Array.isArray(cards) || !mm.constructor.CARD_UUID) return { messages: cards };
-  const { cards: page, dues } = HOMES.ownOn(cards, byRow(mm, require('../normalizers.js').drawDues(mm, duesAt(mm, end, (pos) => pos <= to && (pos > from || (pos === 0 && from === 0))), backend)));
-  const pairs = [...HOMES.layIn(page, dues, { presses: mm._rewindPresses || [], person: isPersonPrompt, summary: isSummary }), ...(to > end ? HOMES.layHeld(page, mm.messages, { head: from <= end }) : [])];
+  // …and those that stood across the page's end: the next page lays them, and what the file says of the same fact may stand on this one
+  const due = duesAt(mm, end, (pos, d) => (pos <= to ? pos > from || (pos === 0 && from === 0) : d.after < to - 1));
+  const { cards: page, dues } = HOMES.ownOn(cards, byRow(mm, require('../normalizers.js').drawDues(mm, due, backend)), { to, knows: listed(mm) });
+  const pairs = [...HOMES.layIn(page, dues, { presses: mm._rewindPresses || [], person: ({ rewound, ...m }) => isPersonPrompt(m), summary: isSummary }), ...(to > end ? HOMES.layHeld(page, mm.messages, { head: from <= end }) : [])];
   return { messages: HOMES.putIn(page, pairs), ...(duesUnread(mm, end) && from < end ? { ownCards: 'unread' } : {}) };
 }
 /** THE SEARCH reads them too (`page`: one page of its answer, changed in place): a hit under the last line above the card, so that the jump to it
  *  reads the page that lays the card, and no `index`, for the list does not hold it. Each on the page of the answer that covers its line; where a
- *  page would say that they are missing (above), the search says that it did not read them */
+ *  page would say that they are missing (above), the search says that it did not read them. A FACT THE FILE TELLS TOO is one hit, the hub's: that is the card the page there
+ *  draws (src/card-homes.js ownOn), so the file's own hit of the same words between the same two lines goes */
 function findOwn(mm, page, q, { end = 0, first = false, backend = 'claude', gone = '', session = null } = {}) {
   const unread = () => { const said = page.notSearched || []; if (!said.some((s) => s.why === 'hub-cards')) page.notSearched = [...said, { from: null, to: null, why: 'hub-cards' }]; };   // once, whoever says it (the search of the list may have)
   if (first && Array.isArray(page.hits) && cardUuidOf(backend) && (mm ? loading(session) : wentAway(gone))) unread();
   if (!mm || !mm.olderDues || !Array.isArray(page.hits) || !(page.covered || first)) return page;
   const lineOf = (pos) => Math.max(0, pos - 1), [a, b] = page.covered || [0, Infinity], word = String(q).toLowerCase(), hits = [];
-  for (const { card, pos } of require('../normalizers.js').drawDues(mm, duesAt(mm, end, (p) => lineOf(p) >= a && lineOf(p) < b), backend)) {
-    const text = String(mm._extractText(card) || ''), i = text.toLowerCase().indexOf(word);
-    if (word && i >= 0) hits.push({ id: card.id, line: lineOf(pos), ts: Number(card.ts) || 0, role: card.role, preview: require('../card-search-text.js').previewAt(text, i, word.length, 160), hubOnly: true });
+  const knows = listed(mm);
+  for (const d of require('../normalizers.js').drawDues(mm, duesAt(mm, end, (p, x) => lineOf(p) >= a && (lineOf(p) < b || x.after < b - 1)), backend)) {
+    const { card, pos } = d, text = String(mm._extractText(card) || ''), i = text.toLowerCase().indexOf(word);
+    if (!word || i < 0) continue;
+    const hit = { id: card.id, line: lineOf(pos), ts: Number(card.ts) || 0, role: card.role, preview: require('../card-search-text.js').previewAt(text, i, word.length, 160), hubOnly: true };
+    if (d.own && HOMES.twofold(card)) { const n = page.hits.findIndex((h) => !h.hubOnly && h.role === hit.role && h.preview === hit.preview && HOMES.between(h.line, d) && !knows(h.id)); if (n >= 0) page.hits.splice(n, 1); }
+    if (hit.line < b) hits.push(hit);
   }
   if (first && !loading(session) && duesUnread(mm, end)) unread();
   page.hits = [...hits.sort((x, y) => y.ts - x.ts), ...page.hits].sort((x, y) => y.line - x.line);
@@ -1026,6 +1045,13 @@ function seatOf(session) {
 /** may what the file answered still be laid on this list: it, and its conversation, are those that were asked about */
 const seatHolds = (session, { mm, bsid }) => session._normalizer === mm && (session.backendSessionId || session.claudeSessionId || null) === bsid;
 
+/** how many walks to the file's end may give a card no line before it is asked no more: a message's record is written when the program takes it, which may be many turns after the card */
+const missesOf = (a) => (a.rekey || (a.beside && a.k !== 'l') ? MISSES_TYPED : MISSES_MAX);
+/** may a line still come for this card: it knows its record's key, and was not asked in vain too often */
+const mayLearn = (m) => { const a = askOf(m); return !!a && (missed.get(m) || 0) < missesOf(a); };
+/** where the turn of the card at `i` begins in the list: the card that wears its mark, and the lines of the system's own right above that one, which may be the turn's (src/server/history-floor.js openedAbove) */
+function turnTop(cards, i) { let n = i; while (n > 0 && cards[n].turnStart !== true) n--; while (n > 0 && cards[n - 1].role === 'system') n--; return n; }
+
 /** ONE LANDING — at most KEYS_MAX cards asked in one walk, in the order they are drawn (async; the walk and the parse in a transcript
  *  worker). `ids`: the named cards alone (else every card with no line, the oldest KEYS_MAX of them). `background`: nobody waits on
  *  it (the turn's end) — the transcript is LOOKED at, src/adapters/codex.js backgroundRead: a look that ran out its bound blames nobody and is
@@ -1037,21 +1063,22 @@ async function landing(session, { ids = null, prefix = null, background = false,
   if (seat.said) return { placed: 0, rekeyed: 0, said: seat.said };
   const owed = owedIds(mm), want = ids ? new Set(ids) : null, asks = [], rekeyGo = rekeyMay(session);
   // 主开发 r11614 T1: FOLDED SENDS — two queued sends the CLI folds into ONE record, both cards wearing its uuid: neither is re-keyed (both
-  // keep their hash ids and no line; the page's rule draws both, src/lib/history-causes.js slabCardsToDraw), never the newer alone
+  // keep their hash ids, and the record's line beside them; the page's rule draws both, src/lib/history-causes.js slabCardsToDraw), never the newer alone
   const worn = new Map();
   for (const m of mm.messages) if (m && keyPartOf(m.id).startsWith('h:') && anchorable(m.uuid)) worn.set(m.uuid, (worn.get(m.uuid) || 0) + 1);
   const lastAt = run ? mm.messages.lastIndexOf(run.last) : -1, end = lastAt < 0 ? mm.messages.length : lastAt + 1;   // a further portion asks no card drawn after this turn's end: its record may still be on its way
   const newest = !!run && !run.left && run.asked.size === 0;   // 主开发 r15294 (1) (a): a turn's end asks the newest cards FIRST — the turn that just ended (after a hub's start every loaded card is without a line, and would go before it)
-  let first = -1;
+  let first = -1, above = Infinity;   // `above`: where the turn of one told at its end begins (its record may have opened it)
   for (let n = 0; n < end; n++) {
     const i = newest ? end - 1 - n : n, m = mm.messages[i];
     if (!m || (owed.has(m.id) && !isCall(m)) || (want && !want.has(m.id))) continue;
-    const a = askOf(m);
-    if (a && a.rekey && (worn.get(m.uuid) || 0) > 1) continue;   // T1: a folded send is never re-keyed (another hash card wears its record)
+    let a = askOf(m);
+    if (a && a.rekey && (worn.get(m.uuid) || 0) > 1) a = { k: a.k, v: a.v, beside: true };   // T1: a folded send is never re-keyed (another hash card wears its record)
     if (a && a.rekey && !rekeyGo) continue;   // 主开发 r10970 B1: a typed message is asked only when its re-key may run (rekeyMay: no older page) — else it keeps its id and no line
-    if (!a || (run && (run.asked.has(m) || (missed.get(m) || 0) >= (a.rekey ? MISSES_TYPED : MISSES_MAX)))) continue;
+    if (!a || (run && (run.asked.has(m) || (missed.get(m) || 0) >= missesOf(a)))) continue;
     if (asks.length >= KEYS_MAX) { if (run) run.more = true; break; }   // the rest: the next portion
     if (newest || first < 0) first = i;   // the oldest card asked, whichever end the taking began at
+    if (a.beside && a.k !== 'u') above = Math.min(above, turnTop(mm.messages, i));
     if (run) run.asked.add(m);
     asks.push({ ...a, id: m.id });
   }
@@ -1060,7 +1087,7 @@ async function landing(session, { ids = null, prefix = null, background = false,
   // the walk's start: by the oldest card asked (startLine), else the stamp — a named card's from the stamp (a card the earlier walks could not
   // place may lie anywhere in the resident)
   const q = { kind: 'keysAt', ino: stamp.ino, keys: asks.map(({ k, v, b }) => (b ? { k, v, b } : { k, v })) };
-  const from = want ? null : startLine(mm.messages, first);
+  const from = want ? null : startLine(mm.messages, Math.min(first, above - 1));   // `above` itself says no line here: that record may stand right before its own
   if (from !== null) q.from = from; else q.fromByte = stamp.byte;
   let ans = null;
   try { ans = await require('../adapters/codex.js').transcriptFoldsAsync(fp, 'claude', q, null, background ? { background: true } : undefined); } catch { ans = null; }
@@ -1078,7 +1105,8 @@ async function landing(session, { ids = null, prefix = null, background = false,
   const rekeyStill = !asks.some((a) => a.rekey) || rekeyMay(session);   // 主开发 r11038 S5: READ AGAIN after the wait — an older page come meanwhile (r11220 (iii)), a re-key ask places nothing
   for (const [i, line] of Object.entries(ans.lines || {})) {
     const a = asks[Number(i)], card = a && mm.messageIndex && mm.messageIndex.get(a.id);
-    if (!card || Number.isFinite(card.srcLine) || (owedNow.has(card.id) && !isCall(card)) || !Number.isInteger(line)) continue;   // it moved, is owed now or was placed meanwhile
+    if (!card || HOMES.fileLine(card) !== null || (owedNow.has(card.id) && !isCall(card)) || !Number.isInteger(line)) continue;   // it moved, is owed now or was placed meanwhile
+    if (a.beside) { HOMES.setRecordLine(card, line); continue; }   // the hub's own knowledge: no page is told a line this card does not stand at
     if (a.rekey && !rekeyStill) continue;   // S5: an older page came during the walk — the typed message keeps its id and no line
     card.srcLine = line;
     if (owedNow.has(card.id)) waits = true;
@@ -1176,5 +1204,5 @@ async function recordsAt(session, ids) {
   });
 }
 
-module.exports = { place, turnEnded, linesLeft, recordsAt, startLine, rekeyMay, nowNamed, NAMES_KEPT, asHeld, hitsApart, takenBack, countAgain, dueLines, ownCards, findOwn, CUTS_WAIT_MS, askOf, kindOf, keyPartOf, blockOf, rekeyCard, owedIds, REKEY_HOLDERS, SESSION_NO_CARD, KEYS_MAX, HEAD };
+module.exports = { place, turnEnded, linesLeft, recordsAt, startLine, rekeyMay, nowNamed, NAMES_KEPT, asHeld, hitsApart, takenBack, countAgain, dueLines, ownCards, findOwn, CUTS_WAIT_MS, askOf, mayLearn, kindOf, keyPartOf, blockOf, rekeyCard, owedIds, REKEY_HOLDERS, SESSION_NO_CARD, KEYS_MAX, HEAD };
 module.exports.bornHere = bornHere;   // the step that sets a floor stamps such a list itself (src/server/history-floor.js)

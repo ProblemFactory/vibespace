@@ -486,6 +486,19 @@ console.log('§8 what stands above a window of the newest cards: the characters 
   ok(CL.KEYS_MAX === 256 && J(lt0.unplaced) === J([{ kind: 'assistant/text', count: LONG - CL.KEYS_MAX, chars: LONG - CL.KEYS_MAX }]) && lt0.unaskedAll.count === 0 && lt0.noHomeAll.count === 0 && lt0.clear.count === 1,
     `(a) a turn of ${LONG} cards whose newest ${CL.KEYS_MAX} have a line: its first ${lt0.unplacedAll.count} stand between cards that have one, and nothing says that no file gives them back`);
 
+  // (a) A CARD THE FILE HAS AT A LINE NOBODY CAN SAY (主开发 r17826): a cut stops at the oldest of them as at one that is owed, and it is said as a cause of its own. One whose record's line is known beside it is in no
+  // table; a kind no row knows stops a cut too
+  const CH = require('../src/card-homes.js'), nine = (planted) => Array.from({ length: 8 }, (_, i) => card({ id: 'v:u:' + i, srcLine: i, ...(planted[i] || {}) }));
+  const peerCard = { id: 'v:s9', srcLine: null, role: 'user', originKind: 'peer-message' }, saysOf = (r) => [r.causes['no-line'], r.causes.waits, r.before, r.clear, r.lost, r.noHome].map((x) => (Array.isArray(x) ? x.map((k) => k.kind).join() : `${x.count}:${x.chars / MB}`));
+  const lost1 = one(nine({ 2: peerCard })), both1 = one(nine({ 1: { permission: { requestId: 'q' } }, 3: peerCard })), odd1 = one(nine({ 2: { id: 'v:s8', srcLine: null, role: 'system', noticeKind: 'a-kind-of-tomorrow' } }));
+  const beside = nine({ 2: peerCard }); CH.setRecordLine(beside[2], 1); const beside1 = one(beside);
+  ok(J(saysOf(lost1)) === '["1:2","0:0","1:2","0:0","peer-message",""]' && J(saysOf(both1)) === '["1:1","1:3","1:1","0:0","peer-message",""]' && J(saysOf(odd1)) === '["1:2","0:0","1:2","0:0","a-kind-of-tomorrow",""]' && J(saysOf(beside1)) === '["0:0","0:0","1:4","1:4","",""]',
+    '(a) a card whose record nobody can place holds back what stands from it on, by a word of its own and beside the owed ones; one whose record\'s line is known holds nothing', { lost1: saysOf(lost1), both1: saysOf(both1), odd1: saysOf(odd1), beside1: saysOf(beside1) });
+  const HOMELY = require(M8.write('src/server/history-release.js', editAnchor(read('src/server/history-release.js'), "  if (stops && !CL.mayLearn(m)) return 'lost';\n", '', 'src/server/history-release.js'), 'homely')), said1 = one(nine({ 2: peerCard }), {}, { home: HOMELY.homeOf });
+  ok(J(saysOf(said1)) === '["0:0","0:0","1:4","1:4","","peer-message"]', 'RED (the hub\'s card said to be no record\'s): the reading says a cut would let all of it go', saysOf(said1));
+  const lostLine = HC.linesOf(HC.rowOf(lost1), 0)[2];
+  ok(lostLine.includes('held back today by: a card nobody can place in the file 2 M in 1;') && lostLine.endsWith('; nobody can place it in the file, so a cut stops there: peer-message 1 (1 M)'), '(a) …and the journal says both', lostLine);
+
   // (b) WHAT A CARD IS OWED FOR: one word a card, the first that is true; its settled twin none; every chip state on one of the two lists
   const { QUEUE_STATES } = require('../src/queue-chips.js');
   const prop = (state) => card({ role: 'system', noticeKind: 'browser-proposal', content: [{ type: 'browser_proposal', id: 'bl-0a0b0c0d', state }] });
@@ -558,9 +571,9 @@ console.log('§8 what stands above a window of the newest cards: the characters 
   const HAND = { at: T, ms: 0, turns: 1, slice: 0, count: 8, left: 0, moved: 1, trimAt: 8 * MB, keep: KEEP, marks: [{ keep: 2 * MB, ...two(7, 53) }, { keep: 4 * MB, ...two(7, 39) }, { keep: 8 * MB, ...two(3, 19) }, { keep: 16 * MB, ...two(1, 4) }],
     fed: 138 * MB, held: 69 * MB, cards: 69, pictures: none, above: { ...two(7, 39), cards: 39 }, due: two(3, 31), holds: { shown: two(1, 10), running: two(1, 4), asking: two(1, 2), recent: two(1, 1), flag: two(1, 5), free: two(1, 16), other: two(1, 1) },
     flagged: two(1, 9), flagOnly: two(1, 9), unsaid: two(1, 2), turn: two(1, 2), owed: { ask: 1, task: 1, queue: 1, offer: 0, open: 0, chars: 3 * MB, presumed: 1 }, before: two(25, 25),
-    causes: { agent: two(2, 2), paired: two(1, 1), 'old-page': two(1, 4), rewind: two(1, 1), afloat: two(1, 2), waits: two(2, 14), turn: two(1, 2) }, clear: two(1, 16), wordless: two(1, 4), wordlessAt: T - 120 * MIN,
+    causes: { agent: two(2, 2), paired: two(1, 1), 'old-page': two(1, 4), rewind: two(1, 1), afloat: two(1, 2), waits: two(2, 14), turn: two(1, 2), 'no-line': none }, clear: two(1, 16), wordless: two(1, 4), wordlessAt: T - 120 * MIN,
     noHome: [{ kind: 'result-line', ...two(1, 1) }, { kind: 'user/undelivered', ...two(1, 1) }], noHomeAll: two(2, 2), unplaced: [{ kind: 'assistant/text', ...two(1, 1) }], unplacedAll: two(1, 1),
-    unasked: [{ kind: 'assistant/text', ...two(5, 5) }, { kind: 'tool', ...two(1, 1) }, { kind: 'user/text', ...two(1, 1) }], unaskedAll: two(7, 7),
+    unasked: [{ kind: 'assistant/text', ...two(5, 5) }, { kind: 'tool', ...two(1, 1) }, { kind: 'user/text', ...two(1, 1) }], unaskedAll: two(7, 7), lost: [], lostAll: none,
     by: [{ label: 'Claude Code', count: 6, fed: 118 * MB, held: 59 * MB, above: 37 * MB }, { label: 'Codex', count: 1, fed: 10 * MB, held: 5 * MB, above: 1 * MB }, { label: 'OpenCode', count: 1, fed: 10 * MB, held: 5 * MB, above: 1 * MB }],
     views: two(1, 3), records: two(1, 2), tails: two(2, 15), tailsAbove: two(1, 10), frames: two(1, 3), framesAway: two(1, 3), rings: two(1, 2), parsed: none };
   const still = { clock: () => 0, weigh: (m) => (m && m.w) || 0 };
@@ -644,7 +657,7 @@ console.log('§8 what stands above a window of the newest cards: the characters 
     ok(words.length === 4 && off < 0, `(f) the journal's four lines, word for word${off < 0 ? '' : ` — line ${off + 1}: «${words[off]}»`}`);
     const hours = lines.filter((l) => /census, up/.test(l)), cardLines = lines.filter((l) => l.startsWith('[memory] cards: '));
     ok(hours.length === 3 && cardLines.length === 3 && lines.length === 15 && J(HC.linesOf(null, T)) === '[]' && HC.rowOf(null) === null, `(f) they follow the hourly census line (${hours.length} hours, ${lines.length} lines), and a census with no reading says nothing of it`);
-    const many = one(Array.from({ length: 40 }, (_, i) => card({ id: 'v:s' + i, role: 'system', noticeKind: 'kind-' + i, w: i < 4 ? 4 * MB : i })).reverse(), {}, { window: { keep: 1, trimAt: 1 } });
+    const many = one(Array.from({ length: 40 }, (_, i) => card({ id: 'v:s' + i, role: 'system', noticeKind: 'kind-' + i, w: i < 4 ? 4 * MB : i })).reverse(), {}, { window: { keep: 1, trimAt: 1 }, home: () => 'hub' });
     ok(many.noHome.length === HC.KINDS_MAX && many.noHome[HC.KINDS_MAX - 1].kind === 'other' && many.noHome.reduce((n, x) => n + x.count, 0) === many.noHomeAll.count, `(f) a table names ${HC.KINDS_MAX - 1} kinds at most, the rest summed: every card is still counted (${many.noHomeAll.count})`);
     ok(gateOf(/cards: \(\) => require\('\.\/src\/server\/history-release\.js'\)\.reading\(activeSessions\.values\(\)\)/.test(read('server.js'))), '(f) server.js hands the sampler the walk over the live conversations');
   } finally { HRC.wire(null); HRC.setNow(null); HRC.resetStop(); SS.jsonlCacheClear(); }

@@ -71,13 +71,16 @@ const differ = (a, b) => { const x = JSON.parse(a), y = JSON.parse(b), of = (p) 
 
 /** another agent's message, whose record (60) opens the turn, and a cut at `line`: → does its card stand behind that of record 64 (the stream tells it with its turn's
  *  result) or of record 61 (`early`: the hub's look for it answered when the turn had begun), the step's word, and (refused) is that card named and nothing changed,
- *  (cut) does it stay. `lead`: the turn's first record is a line of the system's own */
-const byResult = async (line, F = FL, { early = false, lead = false } = {}) => {
+ *  (cut) does it stay. `lead`: the turn's first record is a line of the system's own. A turn's end gives such a card the line of its record, beside it (60, a premise); it is taken from it again
+ *  here, for between its drawing and that end nobody knows it, but where it is `known` */
+const byResult = async (line, F = FL, { early = false, lead = false, known = false } = {}) => {
   const PEER = { kind: 'peer', name: 'Ada', body: 'a word from the harbour', msg_id: 'pm-1' }, SWITCH = (t) => ({ type: 'system', subtype: 'model_refusal_fallback', uuid: uid(), ...stampOf(t), originalModel: 'claude-x', fallbackModel: 'claude-y', content: 'Switched models.' });
   const at = (i, w) => { if (early && i === 61) N.feedPeerCard(w.session, { fromName: PEER.name, text: PEER.body, msgId: PEER.msg_id, kind: 'peer' }); };
   const x = await born(chat(LONG, { 60: (t) => ({ ...typed(t, PEER.body), origin: PEER }), ...(lead ? { 61: SWITCH } : {}) }), { at });
-  const pm = x.list().filter((m) => m.originKind === 'peer-message'), i = x.list().indexOf(pm[0]), b = photo(x.session), r = cut(x, line, F);
-  return [pm.length === 1 && lineOf(x, x.list()[Math.max(0, x.list().indexOf(pm[0]) - 1)]) === (early ? 61 : 64) && i > 0, r.refused || r.ok, r.refused ? r.card === pm[0].id && photo(x.session) === b : x.list().includes(pm[0])];
+  const pm = x.list().filter((m) => m.originKind === 'peer-message'), i = x.list().indexOf(pm[0]), learnt = pm.length === 1 && pm[0].srcLine == null && HOMES.fileLine(pm[0]) === 60;
+  if (learnt && !known) HOMES.setRecordLine(pm[0], null);
+  const b = photo(x.session), r = cut(x, line, F);
+  return [learnt && lineOf(x, x.list()[Math.max(0, x.list().indexOf(pm[0]) - 1)]) === (early ? 61 : 64) && i > 0, r.refused || r.ok, r.refused ? r.card === pm[0].id && photo(x.session) === b : line < 65 ? x.list().includes(pm[0]) : [...(await older(x, 50, line, true)).messages, ...x.list()].filter((m) => m.originKind === 'peer-message').length];
 };
 /** two cuts, the second at a card whose clock had been set back: → the border of what the pages lay, after each */
 const borders = async (F = FL) => { const x = await loaded(chat(LONG), { from: 20 }), one = cut(x, 50, F), b1 = x.mm().artifactSlab.slabFirstAt; cardAt(x, 70).ts = when(30); const two = cut(x, 70, F); return [one.ok, two.ok, b1 - when(0), x.mm().artifactSlab.slabFirstAt - when(0)].map((v) => (typeof v === 'number' ? v / MIN : v)); };
@@ -155,7 +158,7 @@ try {
   const withPR = () => chat(LONG, { 14: () => ({ type: 'pr-link', sessionId: 'x', prNumber: 7, prUrl: PR.url, prRepository: PR.repo, ...stampOf(when(14)) }) });
   const later = async (F = FL) => {
     const o = {}, w = await born(withPR(), { at: (i, x) => { if (i === 33) KINDS['a settled proposal'].tell(x.session, when(33) + 10000); } }), card = w.list().find((m) => m.noticeKind === 'code-change-published');
-    if (card) card.srcLine = 14;   // no landing gives such a card its line today, so a cut stops at it (§5); here unit 14's hand gave it one
+    o.line = card ? [card.srcLine == null, HOMES.fileLine(card)] : null;   // where it stands says nothing of its record; a turn's end learnt that one's line
     o.cut = cut(w, AT, F); const n = w.list().length; let ops = w.ops.length;
     const news = () => { const x = w.ops.slice(ops).map((y) => y.op); ops = w.ops.length; return x; };
     N.feedLive(w.session, { ...pushed, uuid: uid() });
@@ -174,7 +177,7 @@ try {
   const retell = async (F) => { const w = await loaded(chat(LONG), { from: 20, stores: fill }), r = cut(w, AT, F), n = w.list().length, k = w.ops.length, gone = PROPOSALS.get(w.session).find((c) => c.at > when(33) && c.at < when(34)); N.feedProposalCard(w.session, { ...gone, told: true, digest: 'said to the agent' }); return [r.ok, w.list().length - n, w.ops.slice(k).map((x) => x.op)]; };
   await section(async () => {
     const o = await later();
-    ok(o.cut.ok === true && J(o.push) === J([0, [], true]), 'a later push to a pull request whose card left draws nothing: its older page has the card', o);
+    ok(o.cut.ok === true && J(o.line) === '[true,14]' && J(o.push) === J([0, [], true]), 'a later push to a pull request whose card left draws nothing: its older page has the card', o);
     ok(J(o.retold) === J([0, [['edit', true]], ['said to the agent']]), 'a proposal that left and says something new: no second card in the list, the page that drew it is told, the next page says it', o.retold);
     ok(J(o.end) === J(['browser-session', 'browser-session', 'browser-proposal']) && J(o.told) === J(['create', 'create', 'create']) && o.pages === 1, 'a card told after the cut stands at the list\'s end, whatever its clock says, and on no older page', { end: o.end, told: o.told, pages: o.pages });
     const t = await retell(FL);
@@ -274,7 +277,8 @@ try {
     refuse('other-line', 'a card that stays has its record above the floor\'s', () => set(at(121), 'srcLine', 31), { card: () => L().find((m) => m.srcLine === 31 && m.id.endsWith('msg_s121')).id });
     const sent = at(120);
     refuse('other-line', 'a message handed to a running turn stays behind cards of later records, its own record above the floor\'s', () => set(sent, 'srcLine', 31), { card: () => sent.id });
-    refuse('other-line', '…and one whose line is not known yet', () => all(set(sent, 'srcLine', null), set(mm, '_landedFloats', new Set([sent.id]))), { card: () => sent.id });
+    const landed = at(55), taken = () => all(set(landed, 'srcLine', null), set(landed, 'turnStart', false), set(mm, '_landedFloats', new Set([landed.id])));
+    refuse('other-line', '…and one whose line is not known yet, where its turn began above the floor', taken, { card: () => landed.id, line: 51 });
     refuse('still-open', 'a message never delivered, its buttons live', () => set(at(40), 'queueState', 'undelivered'), { card: () => at(40).id });
     refuse('still-open', 'a message that waits for the agent', () => set(at(40), 'queueState', 'queued'), { card: () => at(40).id });
     refuse('still-open', 'a question', () => set(callCard(), 'permission', { requestId: 'p1', toolName: 'Bash', input: {}, resolved: false }), { card: () => callCard().id });
@@ -283,7 +287,7 @@ try {
     refuse('still-open', 'an answer still being written', () => all(set(said1(), 'status', 'streaming'), set(mm, '_openText', said1())), { card: () => said1().id });
     refuse('still-open', 'a proposal that failed, its buttons live', () => { const c = own('a settled proposal'), list = PROPOSALS.get(s); PROPOSALS.set(s, list.map((x) => (c.id.endsWith(x.id) ? { ...x, state: 'failed' } : x))); return () => PROPOSALS.set(s, list); }, { card: () => own('a settled proposal').id });
     refuse('not-in-file', 'a card that knows no line', () => set(said1(), 'srcLine', null), { card: () => said1().id, over: askFor(w, AT) });
-    refuse('not-in-file', 'a message that was sent above and written below', () => set(at(40), 'srcLine', 95), { card: () => L().find((m) => m.uuid === recs[40].uuid).id });
+    refuse('other-line', 'a message that was sent above and written below', () => set(at(40), 'srcLine', 95), { card: () => L().find((m) => m.uuid === recs[40].uuid).id });
     refuse('homeless', 'a card of a kind no row knows', () => { const c = own('a warning of lost writes'); return set(c, 'noticeKind', 'a-kind-of-tomorrow'); }, { card: () => L().find((m) => m.noticeKind === 'a-kind-of-tomorrow').id });
     refuse('no-row', 'a card a row cannot hold: one said above the list\'s begin, which has no place in the order of the rows', () => set(at(40), 'saidAbove', true), { card: () => at(40).id });
     ok(photo(s) === clean, 'a premise: every scene put back what it changed', differ(clean, photo(s)));
@@ -310,7 +314,7 @@ try {
     const firstWrite = step.search(/^ {2}(?:left\.commit\(\);|(?:mm|session)\.\w+ = )/m), lastNo = step.lastIndexOf('return no(');
     ok(firstWrite > lastNo && lastNo > 0, 'every verdict is read before the first write', { firstWrite, lastNo });
     // …and between the first write and the last stand plain assignments, one act on a Set, names taken out of a Map, and the rows, written already, counted in (src/history-rows.js commit): nothing there can throw. Held on the text, so a call moved in between is red
-    const between = step.slice(firstWrite, step.indexOf('  session._historyFloor = floor;\n')).split('\n').filter(Boolean), PLAIN = /^ {2}(?:left\.commit\(\);|(?:mm|session)\.\w+ = \w+;|for \(const \[name, v\] of holders\) mm\[name\] = v;|if \(dues\.size \|\| beside\.size\) noteAside\(mm\.sessionId\);|mm\.messageIndex\.forEach\(\(m, k, index\) => \{ if \(gone\.has\(k\) \|\| gone\.has\(idOf\(m\)\)\) index\.delete\(k\); \}\);)$/;
+    const between = step.slice(firstWrite, step.indexOf('  session._historyFloor = floor;\n')).split('\n').filter(Boolean), PLAIN = /^ {2}(?:left\.commit\(\);|(?:mm|session)\.\w+ = \w+;|for \(const \[name, v\] of holders\) mm\[name\] = v;|if \(dues\.size \|\| beside\.size\) noteAside\(mm\.sessionId\);|mm\.messageIndex\.forEach\(\(m, k, index\) => \{ if \(gone\.has\(k\) \|\| gone\.has\(idOf\(m\)\)\) index\.delete\(k\); \}\);|for \(const \[map, keys\] of rowed\) for \(const k of keys\) map\.delete\(k\);)$/;
     ok(between.length >= 6 && between.every((l) => PLAIN.test(l)) && !PLAIN.test('  mm.x = fileMark(conv);'), 'nothing that can throw stands between the first write and the last', between.filter((l) => !PLAIN.test(l)));
 
     // another agent's message has no line: the stream tells it with its turn's result, or a moment after the turn began, while its record opened the turn
@@ -319,19 +323,26 @@ try {
     ok(J(told) === J([[true, 'other-line', true], [true, 'other-line', true], [true, true, true]]), 'other-line: a message of another agent, drawn at its turn\'s end, stays only where the card that opened the turn stays behind the floor: the page above has its record', told);
     const early = [await byResult(61, FL, { early: true }), await byResult(55, FL, { early: true })], lead = [await byResult(61, FL, { lead: true }), await byResult(62, FL, { lead: true }), await byResult(55, FL, { lead: true })];
     ok(J(early) === J([[true, 'other-line', true], [true, true, true]]) && J(lead) === J([[true, 'other-line', true], [true, 'other-line', true], [true, true, true]]), '…so too where it is drawn right behind the turn\'s first card, and where a line of the system\'s own is that first card', { early, lead });
+    // …ONCE ITS RECORD's LINE IS KNOWN that line says it, and the message itself may leave: the page above has it from its record. Till then it bars every floor below it
+    const KNOWN = { known: true }, wise = [await byResult(61, FL, KNOWN), await byResult(55, FL, KNOWN), await byResult(70, FL, KNOWN), await byResult(70, FL, { ...KNOWN, early: true })], dumb = await byResult(70);
+    ok(J(wise) === J([[true, 'other-line', true], [true, true, true], [true, true, 1], [true, true, 1]]) && J(dumb) === J([true, 'not-in-file', true]), '…its record\'s line known: it bars the floors between the two, and one below both of them lets it go, drawn once by the page above; not known: it bars that one too', { wise, dumb });
 
     // a pull request's card, drawn live, knows no line; the file's pointer to it (line 51) may stand above cards that were drawn before it (52, 53): it stays where its turn began (50) at or
     // behind the floor, and holds every floor inside that turn
     words['other-line'].push('a pull request\'s card, its turn begun above the floor');
-    const link = { url: 'https://example.invalid/harbour/pull/9', repo: 'harbour/lantern', identifier: '9' }, pr = async (line, F = FL) => {
-      const x = await born(chat(LONG, { 51: () => ({ type: 'pr-link', sessionId: 'x', prNumber: 9, prUrl: link.url, prRepository: link.repo, ...stampOf(when(51)), fileOnly: true }) }), { at: (i, y) => { if (i === 53) N.feedLive(y.session, { type: 'system', subtype: 'code_change_published', provider: 'github', action: 'created', ...link, uuid: uid() }); } });
-      const c = x.list().find((m) => m.noticeKind === 'code-change-published'), b = photo(x.session), r2 = cut(x, line, F);
+    const link = { url: 'https://example.invalid/harbour/pull/9', repo: 'harbour/lantern', identifier: '9' }, pr = async (line, F = FL, { row = 51, told = 53, known = false } = {}) => {
+      const x = await born(chat(LONG, { [row]: () => ({ type: 'pr-link', sessionId: 'x', prNumber: 9, prUrl: link.url, prRepository: link.repo, ...stampOf(when(row)), fileOnly: true }) }), { at: (i, y) => { if (i === told) N.feedLive(y.session, { type: 'system', subtype: 'code_change_published', provider: 'github', action: 'created', ...link, uuid: uid() }); } });
+      const c = x.list().find((m) => m.noticeKind === 'code-change-published'), learnt = !!c && c.srcLine == null && HOMES.fileLine(c) === row;
+      if (learnt && !known) HOMES.setRecordLine(c, null);
+      const b = photo(x.session), r2 = cut(x, line, F);
       const isIt = (m) => m.noticeKind === 'code-change-published', same = r2.card === (c && c.id) && photo(x.session) === b;
-      return [!!c && c.srcLine == null, r2.refused || r2.ok, r2.refused ? same : x.list().filter(isIt).length + (await older(x, line - 10, line, true)).messages.filter(isIt).length];   // how often it is drawn: in the list, and on the page right above
+      return [learnt, r2.refused || r2.ok, r2.refused ? same : x.list().filter(isIt).length + (await older(x, line - 10, line, true)).messages.filter(isIt).length];   // how often it is drawn: in the list, and on the page right above
     };
-    const pulled = [await pr(52), await pr(50), await pr(45)], anyone = await pr(52, MUT.load('src/server/history-floor.js', changed('src/server/history-floor.js', [["if (kind !== 'code-change' && !(kind === 'peer'", "if (!(kind === 'peer'"]], 'pull'), 'pull'));
+    const pulled = [await pr(52), await pr(50), await pr(45)], anyone = await pr(52, MUT.load('src/server/history-floor.js', changed('src/server/history-floor.js', [["inTurn = kind === 'code-change' || (", 'inTurn = (']], 'pull'), 'pull'));
     ok(J(pulled) === J([[true, 'other-line', true], [true, true, 1], [true, true, 1]]), 'other-line: a pull request\'s card drawn live stays only where the turn it was told in began at or behind the floor: the page above has its pointer', pulled);
     ok(J(anyone) === J([true, true, 2]), 'RED (its place not asked): it stays, and the page above draws it from the file\'s pointer too: twice', anyone);
+    const late = { row: 54, told: 54 }, near = [await pr(52, FL, late), await pr(52, FL, { ...late, known: true }), await pr(52, FL, { known: true }), await pr(60, FL, { known: true })];
+    ok(J(near) === J([[true, 'other-line', true], [true, true, 1], [true, 'other-line', true], [true, true, 1]]), '…the pointer\'s line known: a floor inside that turn stands where the pointer is below it, and one below the card lets it go', near);
 
     // AN ANSWER STILL BEING WRITTEN, by the real road: its words came at `line`, the turn still runs, and what stands behind them are the program's own lines, none of which closes it. → is it open;
     // the step's word (it asks for enough cards behind the floor before it asks whose card is open); (refused) is that card named and nothing changed, (cut) does it stay; do the pages hear that it is closed when the agent's `next` record comes; the cut then
@@ -347,6 +358,11 @@ try {
     const wrote = [await writing(49, text()), await writing(49, call(when(170), 'msg_next', 'toolu_next')), await writing(169, call(when(170), 'msg_next', 'toolu_next'))], unheard = await writing(49, text(), MUT.load('src/server/history-floor.js', changed('src/server/history-floor.js', [[' && m !== mm._openText ? null : owes;', ' ? null : owes;']], 'open-text'), 'open-text'));
     ok(J(wrote) === J([[true, 'still-open', true, true, true], [true, 'still-open', true, true, true], [true, true, true, true, null]]), 'still-open: an answer still being written above the floor holds the cut till the agent\'s next text or call closes it; one that stands behind the floor holds none, and is closed by the next call as ever', wrote);
     ok(J(unheard) === J([true, true, false, false, null]), 'RED (the open answer not asked for): it leaves, and the pages that drew it never hear that it is whole', unheard);
+
+    // a message taken into a turn that began at the floor itself was written behind it, whatever its line
+    const inside = await loaded(chat(LONG), { from: 20 }), lx = cardAt(inside, 55); Object.assign(lx, { srcLine: null, turnStart: false }); inside.mm()._landedFloats = new Set([lx.id]);
+    const heldBack = cut(inside, 51).refused, goes = cut(inside, AT);
+    ok(heldBack === 'other-line' && goes.ok === true && inside.list().includes(lx), 'a message taken into a running turn, its line not known, stays where that turn began at the floor, and bars one inside the turn', { heldBack, goes });
 
     // a card that stays and knows no line, laid in the order of the file as every card but those two is, holds nothing; nor does an answer above that wears the mark of one being written and is not the open one
     sent.srcLine = null; at(49).status = 'streaming';
@@ -493,7 +509,7 @@ try {
     const marked = await loaded(recs, { from: 20 }), taken = floorWith('still-written', [["owes === 'open' && m.status === 'streaming' && m !== mm._openText ? null : owes;", 'owes;']]); cardAt(marked, 49).status = 'streaming';
     const open = [cut(marked, AT, taken).refused, cut(marked, AT).ok];
     ok(J(open) === J(['still-open', true]), 'RED (the mark of an answer being written taken at its word): one that wears it and is not the open one holds the cut for good', open);
-    const twice = await byResult(61, floorWith('late-word', [[' || openedAbove(stay, m)));', '));']]));
+    const twice = await byResult(61, floorWith('late-word', [['at < line : openedAbove(stay, m, landed); });', 'at < line : false; });']]));
     ok(J(twice) === J([true, true, true]), 'RED (a message told with its turn\'s result, its place not asked): it stays, and the page above has its record', twice);
     const asFirst = await byResult(61, floorWith('mark-as-first', [["  while (n > 0 && stay[n - 1].role === 'system') n--;\n", '']]), { lead: true });
     ok(J(asFirst) === J([true, true, true]), 'RED (the card that wears the turn\'s mark taken for its first): the turn began above it, and so did the message', asFirst);
@@ -747,8 +763,7 @@ try {
     const upTo = async (w, at, on, hub = HUB) => { const up = []; for (let end = at; end > 0; end -= 10) up.unshift(...((await ask(w, { endLine: String(end), count: '10' }, on, hub)).messages || [])); return up; };
     // …and three of the stream's records have a field more than the program's own (a moment): each says so once, on a card no record gives back
     const live = await born(recs, { at: tell }), w = await born(recs, { at: tell }), KINDS_HERE = ['model-line', 'hook/other', 'hook/other', 'result-line', 'auto-allow', 'unknown-record', 'unknown-record', 'copy-stands', 'message/never-ran', 'jump', 'unknown-fields', 'unknown-fields', 'unknown-fields'];
-    /** the list that is never cut, as the pages say it: the hook of minute 26 by the file's own record of it */
-    const tide = (m) => !kindOf(m) && m.content?.[0]?.hookData?.output === 'the tide is out' && !(lineOf(live, m) >= 0), W = { ...live, list: () => live.list().map((m) => (tide(m) ? { ...m, uuid: recs[27].uuid } : m)) };
+    const W = live, tide = (m) => !kindOf(m) && m.content?.[0]?.hookData?.output === 'the tide is out';
     ok(live.list().filter(tide).length === 1 && J(kindsOf(W.list()).sort()) === J(KINDS_HERE.slice().sort()) && J(kindsOf(w.list())) === J(kindsOf(W.list())), 'a premise: the stream told a card of each of these kinds, and no file nor store gives one back', kindsOf(W.list()));
     // …and a group's message past its store's bound, a service, a deliverable with no moment: the store was not shown to give them back
     const past = (x) => { const s = x.session, own = (k) => x.list().find((m) => kindOf(m) === k && m.ts > when(30)), g = own(NAMES[0]), d = own(NAMES[5]); s._groupCards = s._groupCards.filter((e) => e.card.text !== g.content[0].text); Object.values(s._artifacts).find((r) => r.key === d.content[0].key).firstAt = 0; };
@@ -757,7 +772,7 @@ try {
     ok(r.ok === true && again.ok === true && kindsOf(w.list()).length === 0 && kept.length === KINDS_HERE.length + 2 && w.list().length === n0 - r.gone - again.gone && kept.every((d) => Number.isInteger(d.pos) && d.pos <= AT), 'each leaves the list with the rest, and stands beside it with the line it stands before', { r, again, kept: kept.map((d) => [d.id, d.pos]), n0 });
     const whole = plain(W, W.list()), bad = again.ok ? await seam(w, W, AGAIN) : ['no cut'], got = [];
     for (const on of ROADS) got.push(plain(w, [...await upTo(w, AGAIN, on), ...w.list()]));
-    ok(bad.length === 0 && got.every((x) => J(x) === J(whole)) && whole.length === KINDS_HERE.length - 2, 'the pages above the floor and then the list are the list that was never cut: each card once, in its place, with its words; a hook and a record that the file holds too stand once', { bad, want: whole, got });
+    ok(bad.length === 0 && got.every((x) => J(x) === J(whole)) && whole.length === KINDS_HERE.length - 1, 'the pages above the floor and then the list are the list that was never cut: each card once, in its place, with its words; a hook and a record that the file holds too stand once, as the list had them', { bad, want: whole, got });
     // the search of the older part finds one by its words, under the line above it, and a rewind to a message above the floor marks what stands behind that message
     const hits = LINES.findOwn(w.mm(), { hits: [], covered: [0, AGAIN], notSearched: [] }, 'the lamp went out', { end: AGAIN, first: true, session: w.session }).hits;
     ok(hits.length === 1 && hits[0].hubOnly === true && hits[0].line === 29 && !('index' in hits[0]), 'the search finds one by its words, at the line above it', hits);
@@ -777,15 +792,42 @@ try {
     ok(!!d1 && d1.pos === at1 && d1.c.card.content[0].title === 'a new name' && (await upTo(w, AGAIN, true)).filter((m) => m.id === d1.id && m.content[0].title === 'a new name').length === 1, 'a deliverable kept as it is, changed later: its page says so', d1 && d1.c.card.content[0]);
 
     // RED COPIES
-    const fresh = async (F, hub = HUB) => { const x = await born(recs, { at: tell }), one = cut(x, AT, F), cards = one.ok ? [...await upTo(x, AT, true, hub), ...x.list()] : [], all = one.ok ? plain(x, cards) : [one]; return { one, all, at34: cards.filter((m) => lineOf(x, m) === 34).length }; };
+    const fresh = async (F, hub = HUB) => { const x = await born(recs, { at: tell }), one = cut(x, AT, F), cards = one.ok ? [...await upTo(x, AT, true, hub), ...x.list()] : [], all = one.ok ? plain(x, cards) : [one]; return { one, all, at: [27, 34].map((n) => cards.filter((m) => lineOf(x, m) === n).length) }; };
     const floorWith = (tag, edits) => MUT.load('src/server/history-floor.js', changed('src/server/history-floor.js', edits, tag), tag);
-    const lost = await fresh(floorWith('own-lost', [["  for (const m of above) if (beside.has(m)) older.set(", "  for (const m of above) if (false) older.set("]]));
+    const lost = await fresh(floorWith('own-lost', [["above.forEach((m, i) => { if (beside.has(m)) older.set(", "above.forEach((m, i) => { if (false) older.set("]]));
     ok(lost.one.ok === true && lost.all.length < whole.length - 6, 'RED (they leave and nothing keeps them): they stand nowhere', lost.all);
-    const twice = await fresh(FL, pagesBy('fact-twice', [["!(saysCut(d.card) || (rowOf(d.card).laid === false && page.some((c) => sameFact(c, d.card))))", '!saysCut(d.card)']]));
-    ok(twice.one.ok === true && twice.all.length === whole.length + 1 && twice.at34 === 2 && lost.at34 === 1, 'RED (what the page draws itself not asked): the hook and the record stand twice', [twice.all.length, twice.at34, lost.at34]);
-    const live0 = await born(recs, { at: tell }), W0 = { ...live0, list: () => live0.list().map((m) => (tide(m) ? { ...m, uuid: recs[27].uuid } : m)) };
-    const heaped = await (async () => { const x = await born(recs, { at: tell }), one = cut(x, AT, floorWith('own-heaped', [['pos: stands.get(m), told: true', 'pos: line, told: true']])); return one.ok ? seam(x, W0, AT, { roads: [true] }) : [one]; })(), one0 = heaped.find((b) => b.road === 'by id');
+    const once = await fresh(FL), twice = await fresh(FL, pagesBy('fact-twice', [["    if (c) gone.add(c);\n", '']]));
+    ok(twice.one.ok === true && twice.all.length === whole.length && J([once.at, twice.at, lost.at]) === J([[0, 1], [1, 2], [1, 1]]), 'RED (what the page draws itself not asked): the hook and the record stand twice', [twice.all.length, once.at, twice.at, lost.at]);
+    const W0 = await born(recs, { at: tell });
+    const heaped = await (async () => { const x = await born(recs, { at: tell }), one = cut(x, AT, floorWith('own-heaped', [['...stands.get(m), seat: mm.posOf(i), told: true', 'after: -1, pos: line, seat: mm.posOf(i), told: true']])); return one.ok ? seam(x, W0, AT, { roads: [true] }) : [one]; })(), one0 = heaped.find((b) => b.road === 'by id');
     ok(!!one0 && one0.n[0] === one0.n[1] && !one0.twice && J([one0.missing, one0.more]) === '[[],[]]', 'RED (each laid right above the floor): they stand there all, far from what they were said beside', heaped);
+
+    // THE ORDER THE LIST HAD THEM IN, where a clock says another. A message typed while a turn ran, the turn's end told, the message taken back unread: it stood below that end. And a hook told behind the notice of a
+    // rewind whose press nobody knows: behind it. THE HOOK OF MINUTE 26 stands before line 29, and the file's own record of it is line 27: a page that ends at 28 lays neither, the next one the list's
+    const odd = chat(LONG, { 27: () => recs[27], 28: (t) => Object.defineProperty({ type: 'last-prompt', lastPrompt: 'x', sessionId: 's', ...stampOf(t) }, 'fileOnly', { value: true }) });
+    const tellOdd = (i, x) => {
+      const mm = x.mm(), t = when(i);
+      if (i === 26) mm.processLive(TOLD[26](t + 20000));
+      if (i === 44) {
+        mm.processLive({ type: 'user', message: { role: 'user', content: 'too late for the lamp' }, msgId: 'w-late', timestamp: new Date(t + 10000).toISOString(), _fromWebui: true });
+        mm.processLive(TOLD[29](t + 20000));
+        mm.processLive({ type: 'queue_op_result', op: 'remove', ok: true, msg_id: 'w-late', ...stampOf(t + 21000) });
+      }
+      if (i === 49) { mm._processRewindCut({ targetUuid: odd[45].uuid }, true); mm.processLive(TOLD[24](t + 20000)); }
+    };
+    const O = await born(odd, { at: tellOdd }), o = await born(odd, { at: tellOdd }), say1 = (m) => String((m.content[0] || {}).text || ''), at0 = (f) => O.list().findIndex(f), end = at0((m) => /the lamp went out/.test(say1(m))), late = at0((m) => say1(m) === 'too late for the lamp'), note = at0((m) => m.noticeKind === 'rewound'), hook = at0((m) => /UserPromptSubmit/.test(say1(m)));
+    ok(end >= 0 && end < late && O.list()[end].ts > O.list()[late].ts && note >= 0 && note < hook && !O.list()[hook].rewound && O.list()[note - 1].rewound === 'rollback' && !(O.mm()._rewindPresses || []).length, 'a premise: a message below a turn\'s end that was told later, and a hook behind a rewind\'s notice whose press nobody knows', { end, late, note, hook });
+    const oc = cut(o, AT), wantO = plain(O, O.list()), gotO = [], halves = async (hub) => { const n = []; for (const on of ROADS) { let k = 0; for (const line of [28, 38]) k += ((await ask(o, { endLine: String(line), count: '10' }, on, hub)).messages || []).filter(tide).length; n.push(k); } return n; };
+    for (const on of ROADS) gotO.push(plain(o, [...await upTo(o, AT, on), ...o.list()]));
+    ok(oc.ok === true && gotO.every((x) => J(x) === J(wantO)), 'those kept as they are stand in the order the list had them, whatever their clocks say', { oc, wantO, gotO });
+    const byClock = plain(o, [...await upTo(o, AT, true, pagesBy('by-clock', [['const seated = (d) => Number.isInteger(d.seat);', 'const seated = () => false;']])), ...o.list()]);
+    ok(J(byClock) !== J(wantO) && byClock.length === wantO.length && J(byClock.map((s) => JSON.parse(s)[2]).sort()) === J(wantO.map((s) => JSON.parse(s)[2]).sort()), 'RED (their place in the list not asked): the same cards in another order', byClock);
+    const CLOSE = MUT.write('src/server/card-lines.js', changed('src/server/card-lines.js', [['const CUTS_WAIT_MS = 2000,', 'const CUTS_WAIT_MS = 60000,'], [' : d.after < to - 1));', ' : false));']], 'its-page-alone'), 'its-page-alone', { esm: false }), edge = [await halves(HUB), await halves(routes('its-page-alone', null, [[`const HELD = require(${J(patient)});`, `const HELD = require(${J(CLOSE)});`]]))];
+    ok(J(edge) === J([[1, 1], [2, 2]]), 'a fact both sides tell, a page\'s end between the two: one card; RED (only the page that lays it asked): two', edge);
+    // THE SEARCH: the file's own hit of that fact is the hub's, between the same two lines alone
+    const seek = (hits) => LINES.findOwn(o.mm(), { hits, covered: [0, AT], notSearched: [] }, 'sessionstart', { end: AT, first: true, session: o.session }).hits.map((h) => [h.line, h.hubOnly === true]), first = LINES.findOwn(o.mm(), { hits: [], covered: [0, AT], notSearched: [] }, 'sessionstart', { end: AT, first: true, session: o.session }).hits[0];
+    const theirs = (line, more) => ({ id: `x-${line}`, line, role: first && first.role, preview: first && first.preview, ts: when(line), ...more });
+    ok(!!first && J(seek([theirs(27)])) === J([[28, true]]) && J(seek([theirs(12)])) === J([[28, true], [12, false]]) && J(seek([theirs(27, { preview: 'another' })])) === J([[28, true], [27, false]]), 'the search says such a fact once, as the hub\'s; the same words elsewhere, and other words there, are hits of their own', { first, got: seek([theirs(27)]) });
   });
 
   console.log('§14 THE NAMES OF WHAT LEFT');
@@ -820,6 +862,10 @@ try {
     ok(held(deaf, ids).length > 0, 'RED (a count that does not ask the rows): a new card takes the name of one that left', held(deaf, ids));
     const rash = await cutTo(floorWith('count-unasked', [['while (k < n && named(', 'while (k < n || named(']]));
     ok(!!rash && !rash.mm()._rkCounts.has(names[1][0]) && rash.mm()._countLeft(names[1][0]) === 0, 'RED (a count that goes though a card of it was renamed): the name it had would be given again');
+    const holds = await cutTo(floorWith('typed-held', [['  _cliUserUuids(', '  _nobodys(']]));
+    ok(!!holds && [...holds.mm()._cliUserUuids.values()].some((id) => !holds.mm().messageIndex.has(id)), 'RED (the uuids of messages not among them): those of the messages that left stay for the conversation\'s life');
+    const SM = MUT.load('src/search-model.js', changed('src/search-model.js', [['if (!has(id)) { ids.delete(id); n++; }', 'if (!has(id)) n++;']], 'kept-names'), 'kept-names'), full = { from: 0, sent: new Set(W.list().map((m) => m.id)), walked: null }, all = full.sent.size;
+    ok(SM.forgetLeft(full, mm._headCut, () => false) === all && full.sent.size === all && M.forgetLeft({ ...full, left: 0 }, mm._headCut, () => false) === all && full.sent.size === 0, 'RED (counted, not taken out): the cursor of the search index holds the names of all that ever stood in the list');
     const blind = await cutTo(); blind.mm()._leftRows.cardOfRecord = () => null;
     ok(J([30, 45].map((l) => copy(blind, l))) === '[1,1]', 'RED (the rows not asked for a record): the late copy stands as a second message');
   });

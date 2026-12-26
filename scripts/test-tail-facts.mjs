@@ -728,6 +728,16 @@ try {
     const both = await meanwhile(HB, sidOf(56)), older = await meanwhile(copy('not-looked', '    if (_facts.get(id) !== f) continue;   // they followed the file meanwhile\n', ''), sidOf(57));
     ok(J(both) === J([K, LONG + 2 - K, 2, 0]) && J(older) === J([K, LONG - K, 1, 0]), 'facts that followed the file while their new beginning was read: cut as they are now (RED, not looked at again: what they had gained is gone from them)', { both, older });
 
+    // …or another file takes its place meanwhile: the bytes read are that one's
+    const replaced = async (B, sid) => {
+      await drawn(B, sid, CONV); floorAt(B, sid, CONV, K);
+      let let1; const held = new Promise((r) => { let1 = r; }); standIn = (op, payload, opts) => (op === 'viewHead' ? held.then(() => realCall(op, payload, opts)) : undefined);
+      let went; try { const p = B.S.trimFacts(sid); fs.writeFileSync(`${fileOf(sid)}.new`, linesOf(CONV)); fs.renameSync(`${fileOf(sid)}.new`, fileOf(sid)); let1(); went = await p; } finally { standIn = null; let1(); }
+      return [went, factsOf(sid, B.S).messages.length];
+    };
+    const taken = await replaced(HB, sidOf(62)), blindly = await replaced(copy('any-file', ' || String(there.ino) !== String(e.ino) || String(there.dev) !== String(e.dev) || there.size < e.spanEnd) return 0;', ') return 0;'), sidOf(63));
+    ok(J(taken) === J([0, LONG]) && J(blindly) === J([K, LONG - K]), 'another file in its place while its bytes are read: nothing goes (RED, whose bytes they are not asked: the facts take their new beginning from a file they are not of)', { taken, blindly });
+
     // what no cut touches
     const sid = sidOf(58), keep = []; await drawn(HB, sid, CONV);
     const tries = { 'no floor': () => { HB.sessions.get(sid)._historyFloor = null; }, 'a byte inside a line': () => floorAt(HB, sid, CONV, K, { byte: startOf(CONV, K) + 3 }), 'another file': () => floorAt(HB, sid, CONV, K, { ino: 1 }), 'another disk': () => floorAt(HB, sid, CONV, K, { dev: 1 }),

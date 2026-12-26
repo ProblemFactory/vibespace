@@ -137,17 +137,31 @@ function rowOf(card, { ids = true } = {}) {
   return !ids && (row.home === 'file' || (row.home === 'kept' && STORES[row.store].ids === true)) ? NO_IDS : row;
 }
 
-/** WHERE THE CARDS KEPT AS THEY ARE STAND IN THE FILE (ruling A (2)): each before the first record that is behind it in the list, the smallest line of the cards behind it → Map(card →
- *  line). `list` = the cards that leave, in order; `own` = those of them; `line` = the floor's, behind them all. A card that does not stand where its record is (another agent's
- *  message, a code change: told where the stream told them) says nothing of what stands beside it */
-function standsBefore(list, own, line) {
-  const out = new Map();
+/** THE LINE OF A CARD's RECORD, where the card does not stand at its record's place or shares it with others (another agent's message told at a turn's end, a published change, the earlier ones of several messages the
+ *  program took as one): learnt by src/server/card-lines.js and kept beside the card, for `srcLine` says where a card STANDS, and pages are told that one. A symbol: it rides to no page. It is asked by whoever has to know
+ *  on which side of a floor the file has the card: the step that sets one, the trim, the reading */
+const RECORD_LINE = Symbol('recordLine');
+const setRecordLine = (card, line) => { Object.defineProperty(card, RECORD_LINE, { value: line, enumerable: false, configurable: true, writable: true }); };
+const fileLine = (m) => (!m ? null : Number.isInteger(m.srcLine) ? m.srcLine : Number.isInteger(m[RECORD_LINE]) ? m[RECORD_LINE] : null);
+
+/** WHERE THE CARDS KEPT AS THEY ARE STAND IN THE FILE (ruling A (2)) → Map(card → { after, pos }): `pos` = the line it stands before, the smallest one of the cards behind it in the list;
+ *  `after` = the line right above it (-1: none). What the file itself says of the same fact stands between the two (ownOn). `list` = the cards that leave, in order; `own` = those of them;
+ *  `line` = the floor's, behind them all. A card that does not stand where its record is (another agent's message, a code change: told where the stream told them) says nothing of what
+ *  stands beside it */
+function standsBetween(list, own, line) {
+  const out = new Map(), lines = list.map((m) => (own.has(m) || lineOf(m) === null || ['peer', 'code-change'].includes(rowOf(m).kind) ? null : lineOf(m)));
   let first = line;
   for (let i = list.length - 1; i >= 0; i--) {
-    const m = list[i], l = lineOf(m);
-    if (own.has(m)) out.set(m, first);
-    else if (l !== null && l < first && !['peer', 'code-change'].includes(rowOf(m).kind)) first = l;
+    if (own.has(list[i])) out.set(list[i], { after: -1, pos: first });
+    else if (lines[i] !== null && lines[i] < first) first = lines[i];
   }
+  let up = null;   // the one kept right above: beside it, the same line stands above both
+  list.forEach((m, i) => {
+    const at = out.get(m);
+    if (at && up && up.pos === at.pos) at.after = up.after;
+    else if (at) for (let k = i - 1; k >= 0 && at.after < 0; k--) if (lines[k] !== null && lines[k] < at.pos) at.after = lines[k];
+    up = at || null;
+  });
   return out;
 }
 
@@ -163,7 +177,17 @@ const saysCut = (c) => !!c && c.noticeKind === 'rewound';
  *  the rest, unless a press known to be this notice's says that the card came after it. A card that stands among what a rewind took back
  *  wears its mark: `person(card)` = is it a person's message, which is where a cut begins; `summary(card)` = is it a compaction's summary, which stands
  *  unmarked inside a cut (src/rewind-cut.js isSummary) and says nothing of what stands beside it: the next card on that side is asked. A due that says itself whether it was
- *  taken back (`taken`: the hub has a row of the card) is believed: at a page's edge its neighbours may say nothing */
+ *  taken back (`taken`: the hub has a row of the card) is believed: at a page's edge its neighbours may say nothing.
+ *  THOSE KEPT AS THEY ARE STAND IN THE ORDER THE LIST HAD THEM (`seat`: their place in it), whatever their clocks say: a message typed first and never run stood below the turn's
+ *  «Interrupted», and what was told behind a rewind's notice stands behind it, also where no press is known */
+const SEATS = new WeakMap();   // a card laid as it was kept → its place in the hub's list
+const seated = (d) => Number.isInteger(d.seat);
+/** the dues in the order they are laid: by line, then by moment. One with a seat counts by the latest moment of those before it on that line, so no store's card comes between two in the wrong order */
+function inOrder(dues) {
+  let up = null;
+  const own = dues.filter(seated).sort((a, b) => a.pos - b.pos || a.seat - b.seat).map((d) => (up = up && up.pos === d.pos ? { ...d, at: Math.max(d.at, up.at), came: Math.max(d.came, up.came) } : d));
+  return [...dues.filter((d) => !seated(d)), ...own].sort((a, b) => a.pos - b.pos || a.at - b.at);
+}
 function layIn(cards, dues, { presses = [], person = () => false, summary = () => false } = {}) {
   const pairs = [], ts = (c) => (c && Number(c.ts)) || 0, says = saysCut;
   const speaks = (k, step) => { while (cards[k] && !struck(cards[k]) && summary(cards[k])) k += step; return cards[k]; };
@@ -179,37 +203,49 @@ function layIn(cards, dues, { presses = [], person = () => false, summary = () =
     const above = ts(cards[a - 1]), below = ts(cards[z + 1]), between = asked.filter((p) => p.at >= above && p.at <= (below || Infinity));
     return below ? between[between.length - 1 - (z - k)] : above ? between[k - a] : undefined;
   };
+  /** where the hub's list had both this one and that notice: did it stand behind it? null: not known */
+  const behind = (d, c) => (seated(d) && SEATS.has(c) ? d.seat > SEATS.get(c) : null);
   let from = 0;
-  for (const d of dues.slice().sort((a, b) => a.pos - b.pos || a.at - b.at)) {
+  for (const d of inOrder(dues)) {
     while (from < cards.length && !(lineOf(cards[from]) >= d.pos && lineOf(cards[from]) !== null)) from++;
     let i = from, cut = false;
-    while (i > 0 && lineOf(cards[i - 1]) === null && ts(cards[i - 1]) >= d.at) i--;
-    for (; i > 0 && says(cards[i - 1]); i--, cut = true) { const press = pressAt(i - 1); if (press && d.came > press.at) break; }
+    while (i > 0 && lineOf(cards[i - 1]) === null && ts(cards[i - 1]) >= d.at && !behind(d, cards[i - 1])) i--;
+    for (; i > 0 && says(cards[i - 1]); i--, cut = true) {
+      const after = behind(d, cards[i - 1]), press = after === null ? pressAt(i - 1) : null;
+      if (after || (press && d.came > press.at)) break;
+    }
     const prev = cards[i - 1], next = cards[i];
     const above = speaks(i - 1, -1), below = speaks(i, 1), taken = typeof d.taken === 'boolean' ? d.taken : !says(d.card) && (cut || (above ? struck(above) && (!below || struck(below) || says(below)) : struck(below) && !person(below)));   // a rewind's own notice says what was taken back, and never goes with it
-    pairs.push([i, { ...d.card, turnIndex: turnAt(prev, next), ...(taken ? { rewound: 'rollback' } : {}) }]);
+    const card = { ...d.card, turnIndex: turnAt(prev, next), ...(taken ? { rewound: 'rollback' } : {}) };
+    if (seated(d)) SEATS.set(card, d.seat);
+    pairs.push([i, card]);
   }
   return pairs;
 }
-/** THE CARDS KEPT AS THEY ARE (`own`: nothing gives them back, so they left the list as themselves) AND WHAT THE PAGE DRAWS OF THE SAME FACT: never both.
- *  A REWIND's NOTICE goes in first, in the place of the page's own of that cut: it says how much was taken back, and the cards laid after it look for a notice there (layIn).
- *  A HOOK the stream told, whose record the file may hold too, and A RECORD NO TABLE KNOWS: where the page draws it, the page's stands.
- *  → { cards, dues }: the page with those notices in it, and the dues still to be laid */
+/** THE CARDS KEPT AS THEY ARE (`own`: nothing gives them back, so they left the list as themselves) AND WHAT THE PAGE DRAWS OF THE SAME FACT: never both, and THE LIST's OWN STANDS, for that
+ *  is the card a person was shown: a rewind's notice (it says how much was taken back), a hook the stream told, a record no table knows. The page's own of that fact goes: the one between the
+ *  two lines the kept one stood between, also where the page ends between them and another page lays the kept one (`to`: the page's last line; a due behind it is asked for this alone), and on
+ *  the page that lays it a hook of the same name or words within HOOK_MS wherever it stands. Each kept one answers for ONE of the page's, and for none the list had beside it (`knows`: a name the hub had in its list).
+ *  THE NOTICES GO IN FIRST: the cards laid after them look for a notice there (layIn). → { cards, dues }: the page with those notices in it, and the dues still to be laid */
 const HOOK_MS = 5000;   // two records of one hook are one card this long (src/message-manager.js _lastHookCard)
 function sameFact(c, m) {
   const a = block0(c), b = block0(m), near = Math.abs((Number(c.ts) || 0) - (Number(m.ts) || 0)) < HOOK_MS;
   if (b.hookData) return near && !!a.hookData && (a.hookData.name === b.hookData.name || (!!b.hookData.output && String(a.hookData.output).slice(0, 200) === String(b.hookData.output).slice(0, 200)));
   return !!m.noticeKind && c.noticeKind === m.noticeKind && (m.noticeKind === 'unknown-fields' ? a.shape === b.shape : near && a.kind === b.kind && a.name === b.name);
 }
-function ownOn(cards, dues) {
-  const cuts = dues.filter((d) => d.own && saysCut(d.card)), gone = new Set();
-  for (const d of cuts) {
-    const at = lineOf(d.card), mine = (c, k) => saysCut(c) && !gone.has(c) && (at !== null ? lineOf(c) === at : lineOf(c) !== null && lineOf(c) < d.pos && !cards.slice(k).some((x) => !saysCut(x) && lineOf(x) !== null && lineOf(x) < d.pos));
-    const c = cards.find(mine);
+const twofold = (card) => saysCut(card) || rowOf(card).laid === false;   // the kinds the file may tell too
+const between = (line, d) => line !== null && line > d.after && line < d.pos;
+function ownOn(cards, dues, { to = Infinity, knows = () => false } = {}) {
+  const gone = new Set(), here = dues.filter((d) => d.pos <= to), cuts = here.filter((d) => d.own && saysCut(d.card));
+  for (const d of dues) {
+    if (!d.own || !twofold(d.card)) continue;
+    const cut = saysCut(d.card), at = cut ? lineOf(d.card) : null;   // `at`: a notice drawn from the file's own row, which says its line
+    const same = (c) => c.id === d.card.id || (at !== null ? saysCut(c) && lineOf(c) === at : !knows(c.id) && (cut ? saysCut(c) && between(lineOf(c), d) : sameFact(c, d.card) && (d.pos <= to || between(lineOf(c), d))));
+    const c = cards.find((x) => !gone.has(x) && same(x));
     if (c) gone.add(c);
   }
-  const rest = gone.size ? cards.filter((c) => !gone.has(c)) : cards, page = cuts.length ? putIn(rest, layIn(rest, cuts)) : rest;
-  return { cards: page, dues: dues.filter((d) => !d.own || !(saysCut(d.card) || (rowOf(d.card).laid === false && page.some((c) => sameFact(c, d.card))))) };
+  const rest = gone.size ? cards.filter((c) => !gone.has(c)) : cards;
+  return { cards: cuts.length ? putIn(rest, layIn(rest, cuts)) : rest, dues: here.filter((d) => !cuts.includes(d)) };
 }
 /** the turn a card laid between these two stands in (src/normalizers.js placeBrowserCard's rule) */
 const turnAt = (prev, next) => (prev ? prev.turnIndex || 0 : next ? Math.max(0, (next.turnIndex || 0) - (next.role === 'user' ? 1 : 0)) : 0);
@@ -275,4 +311,4 @@ function putIn(cards, pairs) {
   return [...cards.flatMap((c, i) => [...(by.get(i) || []), c]), ...(by.get(cards.length) || [])];
 }
 
-module.exports = { HOMES, STORES, ROWS, UNKNOWN, NO_IDS, HOOK_MS, rowOf, standsBefore, layIn, layHeld, ownOn, putIn };
+module.exports = { HOMES, STORES, ROWS, UNKNOWN, NO_IDS, HOOK_MS, RECORD_LINE, setRecordLine, fileLine, rowOf, standsBetween, layIn, layHeld, ownOn, twofold, between, putIn };

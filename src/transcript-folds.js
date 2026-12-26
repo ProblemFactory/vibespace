@@ -46,6 +46,7 @@ const CUT_NEEDLES = ['"type":"last-prompt"', '"subtype":"compact_boundary"', '"t
 
 // 主开发 r9142 / r9225: THE LINE BOUND — a transcript record longer than this is NEVER handed to a parse (the walk, the slab, the turn map's
 // long-line judge in src/adapters/codex.js, and the id column's verify here): its length off the line index, its bytes never read
+const { holdsRecorded } = require('./group-card.js');   // PURE: is this the record of that posted text
 const LINE_BOUND = require('./line-bound.js').LINE_BOUND;   // row B-54e3 (主开发 r9237 (a) / r9255): the one number lives in the leaf, every road reads it there
 const _seam = { chunk: CHUNK, long: LONG_LINE, line: LINE_BOUND, devLong: DEVICE_LONG };
 /** tests only: the read's chunk and the long line's bound, handed small (no 64 MiB in the fast tier); null restores */
@@ -661,8 +662,8 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
    *  the ask's own signature until the ask ends) */
   function keysAt(fp, { from = 0, fromByte = null, ino = null, keys = [] } = {}) {
     fp = keyOf(fp);
-    const ks = (Array.isArray(keys) ? keys : []).slice(0, KEYS_MAX).map((x) => ({ k: x && x.k, v: String((x && x.v) || '').slice(0, 200), b: x && x.b && typeof x.b === 'object' ? x.b : null }))
-      .filter((x) => (x.k === 'u' || x.k === 't' || x.k === 'm') && x.v);
+    const ks = (Array.isArray(keys) ? keys : []).slice(0, KEYS_MAX).map((x) => ({ k: x && x.k, v: String((x && x.v) || '').slice(0, KEY_MAX), b: x && x.b && typeof x.b === 'object' ? x.b : null }))
+      .filter((x) => x.v && NEEDLE[x.k]);
     const ent = index(fp), s = sets.get(fp), total = ent.totalLines, offs = ent.offsets, size = ent.size;
     // THE FILE'S MARK (law 1): a stamp's inode that is not this file's — the file under the hub's resident moved (an adopted fork, a
     // replaced file) — places NOTHING; `fromByte` = the stamp's byte (its first kept line), else `from` (a line)
@@ -676,7 +677,7 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
     const KP = s.keysPass instanceof Map ? s.keysPass : (s.keysPass = new Map());
     let P = KP.get(sig);
     if (!P) { if (KP.size >= KEYS_PASSES) KP.delete(KP.keys().next().value); P = { to: start, cand: new Map() }; KP.set(sig, P); }
-    const needles = ks.map((x) => Buffer.from(x.k === 'u' ? `"uuid":"${x.v}"` : `"id":"${x.v}"`));
+    const needles = ks.map((x) => Buffer.from(NEEDLE[x.k](x.v)));
     const endOf = (k) => (k + 1 < total ? offs[k + 1] : size);
     const note = (i, k) => { const l = P.cand.get(i) || []; if (!l.includes(k)) l.push(k); P.cand.set(i, l); };
     const fd = fs.openSync(s.fp, 'r');
@@ -726,7 +727,8 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
           if (rec === LONG) { long = true; continue; }
           if (carriesKey(rec, x)) held.push(k);
         }
-        if (held.length === 1 && !long && !unj) { out.lines[i] = held[0]; out.bytes[i] = offs[held[0]]; }
+        // a change's pointer (l) is written again with each of its steps: its card is drawn at the first
+        if ((held.length === 1 || (held.length && x.k === 'l')) && !long && !unj) { out.lines[i] = held[0]; out.bytes[i] = offs[held[0]]; }
         else if (held.length > 1) out.twice.push(i);
         else if (long) out.long.push(i);
         else if (unj) out.unjudged.push(i);
@@ -799,12 +801,26 @@ function twiceIn(c, from, to) {
 /** E7 step three (keysAt's read-back, PURE): does this RECORD carry the card's own key — u: its top-level uuid; t: a tool_use block of its
  *  message with that id; m: its message's id and a content block of the card's type with the same text length and head (`b`) */
 const KEYS_MAX = 256;
+const KEY_MAX = 200;   // characters of a key
 const KEYS_PASSES = 4;   // keysAt's unfinished asks kept a file (each its own cursor: 主开发 r10970 B3)
 const UNJ = Symbol('unjudged'), LONG = Symbol('long');   // keysAt's two marks of a candidate line it could not parse here
 function blockText(bl) { return bl && typeof bl === 'object' ? (typeof bl.text === 'string' ? bl.text : typeof bl.thinking === 'string' ? bl.thinking : null) : null; }
+/** what a line that may carry the key has in it, as the CLI writes it. The last three are of cards that stand where the stream told them and wear no record's id (src/server/card-lines.js besideOf): a message of another
+ *  agent by the id the CLI gave it (p) or by its own words (w: src/group-card.js recordedKeyOf), a published change by its address (l) */
+const NEEDLE = Object.freeze({ u: (v) => `"uuid":"${v}"`, t: (v) => `"id":"${v}"`, m: (v) => `"id":"${v}"`, p: (v) => `"msg_id":"${v}"`, w: (v) => JSON.stringify(v).slice(1, -1), l: (v) => `"prUrl":${JSON.stringify(v).slice(0, -1)}` });
+/** the words of a record that another agent's message is: the message's own, or those of one a running turn took in */
+function peerWords(rec) {
+  const said = rec.attachment && typeof rec.attachment === 'object' ? rec.attachment.prompt : rec.message && rec.message.content;
+  return typeof said === 'string' ? said : Array.isArray(said) ? said.map((bl) => (bl && typeof bl.text === 'string' ? bl.text : '')).join('\n') : '';
+}
 function carriesKey(rec, x) {
   if (!rec || typeof rec !== 'object' || Array.isArray(rec) || !x) return false;
   if (x.k === 'u') return rec.uuid === x.v;
+  if (x.k === 'l') return rec.type === 'pr-link' && typeof rec.prUrl === 'string' && rec.prUrl.slice(0, KEY_MAX) === x.v;
+  if (x.k === 'p' || x.k === 'w') {
+    const from = rec.origin || (rec.attachment && rec.attachment.origin);
+    return !!from && from.kind === 'peer' && (x.k === 'p' ? from.msg_id === x.v : holdsRecorded(peerWords(rec), x));
+  }
   const m = rec.message && typeof rec.message === 'object' ? rec.message : null, content = m && Array.isArray(m.content) ? m.content : [];
   if (x.k === 't') return content.some((bl) => bl && bl.type === 'tool_use' && bl.id === x.v);
   if (x.k !== 'm' || !m || m.id !== x.v) return false;

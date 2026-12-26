@@ -101,6 +101,29 @@ function normalizeCard(card, { now = 0 } = {}) {
 /** The start of a posted text as the ring keeps it (`recordedHead`) — the rebuild finds the transcript's record by it. */
 function recordedHeadOf(text) { return String(text == null ? '' : text).trim().slice(0, RECORDED_HEAD_MAX); }
 
+/** THE RECORD OF A POSTED TEXT, FOUND BY ITS OWN WORDS (主开发 r17826). A card drawn when a text was posted wears no record's id, and the program writes no id of the message's either. Its key is a stretch of the text, with
+ *  the length and the hash of the whole: a record carries it only where the very text stands in it. `words` = what the card says: the stretch begins there, for what stands before it is a frame every post
+ *  of a group shares. → { v, b: { at, len, hash } } | null */
+const KEY_CHARS = 120;
+const textHash = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193); return h >>> 0; };
+const halfPair = (s, i) => i > 0 && i < s.length && s.charCodeAt(i - 1) >= 0xd800 && s.charCodeAt(i - 1) < 0xdc00;   // between the two halves of one character
+function recordedKeyOf(text, words = '') {
+  const t = String(text == null ? '' : text).trim();
+  if (!t) return null;
+  const said = t.indexOf(String(words == null ? '' : words).trim().slice(0, KEY_CHARS));
+  let at = Math.max(0, Math.min(said, t.length - KEY_CHARS)), end = Math.min(t.length, at + KEY_CHARS);
+  if (halfPair(t, at)) at++;
+  if (halfPair(t, end)) end--;
+  return { v: t.slice(at, end), b: { at, len: t.length, hash: textHash(t) } };
+}
+/** does this text hold the whole one the key is of */
+function holdsRecorded(text, { v, b } = {}) {
+  const s = String(text == null ? '' : text);
+  if (!v || !b) return false;
+  for (let i = s.indexOf(v); i >= 0; i = s.indexOf(v, i + 1)) if (i >= b.at && s.length >= i - b.at + b.len && textHash(s.substr(i - b.at, b.len)) === b.hash) return true;
+  return false;
+}
+
 /** THE RING. */
 function ringHas(ring, key) { return !!key && Array.isArray(ring) && ring.some((e) => e && e.k === key); }
 function ringAdd(ring, entry, max = RING_MAX) {
@@ -264,4 +287,4 @@ function deliveredForms(text) {
   return [...new Set([whole, framed, words, upTo(words, CONDUCT)])].filter(Boolean);
 }
 
-module.exports = { deliveredForms, AUTHORS_SHOWN, reportCardOf, readReport, cardOfReport, GROUP_ID_RE, NAME_MAX, TEXT_MAX, RECORDED_HEAD_MAX, RING_MAX, PLACE_SLACK_MS, VIAS, groupOf, cardKey, cardId, normalizeCard, recordedHeadOf, ringHas, ringAdd, ringCards, ringWakeCards, redactRing, placeAt, isGroupCard, pendingEntry };
+module.exports = { deliveredForms, AUTHORS_SHOWN, reportCardOf, readReport, cardOfReport, GROUP_ID_RE, NAME_MAX, TEXT_MAX, RECORDED_HEAD_MAX, RING_MAX, PLACE_SLACK_MS, VIAS, groupOf, cardKey, cardId, normalizeCard, recordedHeadOf, recordedKeyOf, holdsRecorded, ringHas, ringAdd, ringCards, ringWakeCards, redactRing, placeAt, isGroupCard, pendingEntry };

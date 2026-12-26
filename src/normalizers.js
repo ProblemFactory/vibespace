@@ -642,7 +642,7 @@ class Dues extends Map {
   set(id, due) { due.rev = ++this.rev; return super.set(id, due); }
   retell(due, c) { due.c = c; due.rev = ++this.rev; }
 }
-const KEPT_CARD = 'kept-card';   // a due of no store: the card itself (`card`), which nothing gives back. It left the list by a floor (src/server/history-floor.js), which knows the line it stands before (`pos`, `told`)
+const KEPT_CARD = 'kept-card';   // a due of no store: the card itself (`card`), which nothing gives back. It left the list by a floor (src/server/history-floor.js), which knows between which lines it stood (`after`, `pos`, `told`) and its place in the list (`seat`)
 const dueWaits = (c) => (isProposalBlock(c) ? ['open', 'approved', 'failed'].includes(c.state) : c.type === 'vs-notice' && NR.isWaiting(c.entry));
 const dueId = (mm, c) => (GC.isGroupCard(c) ? GC.cardId(mm.sessionId, c.group) : isArtifactBlock(c) ? artifactCardId(mm, c.key)
   : `${mm.sessionId}:${isProposalBlock(c) ? `bp:${c.id}` : isWritesLostCard(c) ? `u:${c.record.uuid}` : c.type === 'vs-notice' ? `n:${c.entry.seq}` : c.type === 'vs-notices-dropped' ? 'n:dropped' : `bs:${c.session}:${c.phase}`}`);
@@ -674,11 +674,11 @@ const ASIDE = new Set(), ASIDE_MAX = 512;
 function noteAside(sid) { ASIDE.delete(sid); ASIDE.add(sid); if (ASIDE.size > ASIDE_MAX) ASIDE.delete(ASIDE.values().next().value); }
 const keptAside = (sid) => ASIDE.has(String(sid || ''));
 /** THE CARDS of these dues, each made new by its own maker on a manager of their own: copies for one reply, never the hub's, and they say so
- *  (`aside: 'pages'`: `movedOn` takes away such a copy alone, never a copy of the list's own card on a page). → [{ card, pos, at, came, own? }] (`own`: a card kept as it is) */
+ *  (`aside: 'pages'`: `movedOn` takes away such a copy alone, never a copy of the list's own card on a page). → [{ card, pos, at, came, own?, after?, seat? }] (`own`: a card kept as it is, and where it stood) */
 function drawDues(mm, dues, backend = 'claude') {
   const made = createMessageManager(backend, mm.sessionId);
-  return dues.flatMap(({ id, c, at, came, pos }) => {
-    if (c.type === KEPT_CARD) return [{ card: { ...c.card, aside: 'pages' }, own: true, pos, at, came }];
+  return dues.flatMap(({ id, c, at, came, pos, after, seat }) => {
+    if (c.type === KEPT_CARD) return [{ card: { ...c.card, aside: 'pages' }, own: true, pos, at, came, after, seat }];
     const n = made.messages.length;
     if (isArtifactBlock(c)) placeArtifactCard(made, c); else placeAnyCard(made, c.entry ? { ...c, entry: { ...c.entry } } : c);   // a notice's maker re-points its entry at the card it made: a copy's
     const card = made.messages[n];

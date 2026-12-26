@@ -13,7 +13,8 @@
  *   waits on (an open question, a helper that runs: `keeper`).
  * WHAT IT ASKS THE FILE: the lines still missing above that place (linesLeft), then the places where a list could begin, PLACES at most, in ONE walk (recordsAt).
  * IN PORTIONS, a turn of the loop each: how many cards leave at one step follows what the last one took, for no step may hold the loop HOLD_MS (r17826). What the hub knows is read again before each: a list read
- *   anew, a page that cannot read about a floor, the switch.
+ *   anew, a page that cannot read about a floor, a rewind on its way, the switch. One step that is over the bound though no smaller one could be made ends the pass, and is counted.
+ * TO NO END, NOT EACH MINUTE: a conversation whose file was read and whose list was cut nowhere is left alone for a minute, then two, four, up to REST_MAX of them; a cut ends that.
  * A REFUSAL is no fault and gets no journal line (one that waits for a helper comes each minute): it is counted by its word (`stats`). A conversation that was cut gets one line.
  */
 const HW = require('../history-weight.js');
@@ -23,6 +24,7 @@ const FLOOR = require('./history-floor.js');
 const LINES = require('./card-lines.js');
 const SEARCH = require('./search-index.js');
 const { loadBusy } = require('./history-release.js');
+const { rewindOut } = require('./rewind-requests.js');
 
 /** no step holds the loop longer (主开发 r17826): the portion is halved well before that, and grows while a step takes little of it */
 const HOLD_MS = 50, SLOW_MS = HOLD_MS * 0.7, QUICK_MS = HOLD_MS * 0.3;
@@ -32,15 +34,19 @@ const PLACES = 64;            // the places asked for in one walk over the file 
 const GAP_MIN = 50;           // two places stand so many cards apart, at least
 const LINE_ROUNDS = 16;       // asks for missing lines in one pass over one conversation, 1 024 cards each: the rest a minute later
 const WORTH = 1048576;        // characters: a cut that lets less go is not worth the walk over the file
+const REST_MAX = 32;          // passes a conversation is left alone at most, after its file was read and nothing could go
 
 let deps = null, window = WINDOW;
 let inPass = null, stopped = false, portion = PORTION.first;
 const CLOCK = () => performance.now(), JOURNAL = (line) => { try { console.log(line); } catch { } };
 let clock = CLOCK, journal = JOURNAL;
-const fresh = () => ({ passes: 0, trims: 0, steps: 0, cards: 0, longest: 0, stops: {} });
+const fresh = () => ({ passes: 0, trims: 0, steps: 0, cards: 0, longest: 0, slow: 0, stops: {} });
 let st = fresh();
-/** what a list held when it was last weighed to its end, and what it had been fed by then: it cannot hold more than that and what it was fed since */
-const weighed = new WeakMap();
+/** what a list held when it was last weighed to its end, and what it had been fed by then: it is weighed again once twice what it was fed since could bring it over the mark (a card holds its record's words and names
+ *  of its own; the cards no record made are not in that count, so this says WHEN TO WEIGH, never that a list is small) */
+const weighed = new WeakMap(), PER_FED = 2;
+/** the lists whose file was read to no end: how often in a row, and how many passes they are left alone still */
+const resting = new WeakMap();
 
 const yieldTurn = () => new Promise((r) => setImmediate(r));
 /** { activeSessions, serverSetting }: the hub's, once (src/ws-handler.js) */
@@ -53,6 +59,7 @@ function bar(session) {
   if (!mm || !Array.isArray(mm.messages) || session._historyLoaded !== true || session._rebuildPromise || session._rebuildQueue) return 'no-list';
   if (session.host) return 'other-machine';
   if (mm.constructor.CARD_UUID !== true) return 'no-record-ids';
+  if (rewindOut(session)) return 'rewind-out';
   return FLOOR.wordlessSince(session) === null ? null : 'page-without-the-word';
 }
 
@@ -65,7 +72,7 @@ function slices(goes) {
 /** HOW MUCH THE CARDS HOLD, from the newest back → the card at which `keep` is reached, once more than `trimAt` is held; null: less, or the list was replaced meanwhile */
 async function overKeep(mm, goes) {
   const was = weighed.get(mm) || { held: 0, fed: 0 }, fed = Number(mm.fedChars) || 0;
-  if (was.held + fed - was.fed <= window.trimAt) return null;
+  if (was.held + PER_FED * (fed - was.fed) <= window.trimAt) return null;
   const list = mm.messages, slice = slices(goes);
   let held = 0, reached = null;
   for (let i = list.length - 1; i >= 0; i--) {
@@ -84,7 +91,7 @@ function lastTurn(list) {
   return 0;
 }
 
-/** HOW FAR A FLOOR MAY STAND: the first card from the top that stays wherever it stands, before `end` → { end, why, worth } (`why`: its word; `worth`: what stands above is worth a cut); null: the list was replaced */
+/** HOW FAR A FLOOR MAY STAND: the first card from the top that stays wherever it stands, before `end` → { end, why, card, worth } (`why`: its word, `card`: itself; `worth`: what stands above is worth a cut); null: the list was replaced */
 async function upTo(mm, end, goes) {
   const list = mm.messages, keeps = FLOOR.keeper(mm), slice = slices(goes);
   let chars = 0, i = 0, why = null;
@@ -94,17 +101,17 @@ async function upTo(mm, end, goes) {
     if (chars < WORTH) chars += HW.recordWeight(list[i]);
     if (!await slice()) return null;
   }
-  return { end: i, why, worth: chars >= Math.min(WORTH, window.trimAt - window.keep) };
+  return { end: i, why, card: why ? list[i] : null, worth: chars >= Math.min(WORTH, window.trimAt - window.keep) };
 }
 
-/** WHERE A LIST COULD BEGIN, from the top to `end`: records' first cards, a turn's own first where one is near → [{ id, pos }] by their positions, the lowest first */
+/** WHERE A LIST COULD BEGIN, from the top to `end`: records' first cards that no record, message or batch ties to the card right above, a turn's own first where one is near → [{ id, pos }] by their positions, the lowest first */
 function placesUpTo(mm, end) {
   const list = mm.messages, gap = Math.max(GAP_MIN, Math.ceil(end / PLACES)), out = [];
   for (let from = end; from > 0 && out.length < PLACES;) {
     let at = 0;
     for (let i = from; i > 0 && (!at || from - i < gap / 2); i--) {
       const opens = opensTurn(list[i], list[i - 1]);
-      if ((at && !opens) || !Number.isInteger(list[i].srcLine) || !FLOOR.firstOfRecord(list[i])) continue;
+      if ((at && !opens) || !Number.isInteger(list[i].srcLine) || !FLOOR.firstOfRecord(list[i]) || FLOOR.tied(list[i], list[i - 1])) continue;
       at = i;
       if (opens) break;
     }
@@ -133,6 +140,7 @@ async function cutAt(session, places, goes) {
     const ms = clock() - t0;
     done.longest = Math.max(done.longest, ms);
     if (ms > SLOW_MS) portion = Math.max(PORTION.least, Math.floor(portion / 2));
+    if (ms > HOLD_MS && k === 0) { st.slow++; if (r.ok) { done.steps++; done.cards += r.gone; } done.why = 'slow'; break; }   // the places stand no closer: the next step would take as long
     if (r.ok) {
       done.steps++; done.cards += r.gone; done.why = null;
       if (ms < QUICK_MS) portion = Math.min(FLOOR.CUT_MAX, portion * 2);
@@ -151,31 +159,36 @@ async function cutAt(session, places, goes) {
 async function trim(session, sid = null) {
   let why = bar(session);
   if (why) return why;
-  const mm = session._normalizer, goes = () => !stopped && isOn() && session._normalizer === mm && bar(session) === null;
+  const mm = session._normalizer, rest = resting.get(mm);
+  if (rest && rest.left > 0) { rest.left--; return 'resting'; }
+  const goes = () => !stopped && isOn() && session._normalizer === mm && bar(session) === null;
   const reached = await overKeep(mm, goes);
   if (!goes()) return 'changed';
   if (!reached) return 'under';
   const sent = SEARCH.sentTo(session);
   const far = () => Math.min(mm.messages.indexOf(reached), lastTurn(mm.messages), mm.messages.length - FLOOR.STAY_MIN, mm.idxOf(sent));   // -1: it left the list meanwhile
-  let stop = await upTo(mm, far(), goes);
-  for (let n = 0, r = { more: true }; stop && stop.why === 'not-in-file' && r.more && r.said !== 'not-read' && r.said !== 'file-moved' && n < LINE_ROUNDS; n++) {
-    r = await LINES.linesLeft(session);
+  /** its file was read, and nothing went: the word, and the list is left alone for a while */
+  const toNoEnd = (word) => { const n = (rest ? rest.n : 0) + 1; resting.set(mm, { n, left: Math.min(2 ** (n - 1), REST_MAX) }); return word; };
+  let stop = await upTo(mm, far(), goes), read = false;
+  for (let n = 0, r = { more: true }; stop && stop.why === 'not-in-file' && LINES.mayLearn(stop.card) && r.more && r.said !== 'not-read' && r.said !== 'file-moved' && n < LINE_ROUNDS; n++) {
+    r = await LINES.linesLeft(session); read = true;
     stop = goes() ? await upTo(mm, far(), goes) : null;
   }
   if (!stop) return 'changed';
   if (!stop.worth) {
-    if (stop.why) return stop.why;
+    if (stop.why) return read ? toNoEnd(stop.why) : stop.why;
     if (sent < mm.posOf(mm.messages.length)) SEARCH.noteLive(session);   // asked to send what it owes: a minute later it has
     return 'little';
   }
   const places = placesUpTo(mm, stop.end), found = await LINES.recordsAt(session, places.map((p) => p.id));
   if (!goes()) return 'changed';
-  if (found.said) return found.said;
+  if (found.said) return toNoEnd(found.said);
   const known = places.map((p, i) => ({ ...p, ...found[i] })).filter((p) => p.said === undefined);
-  if (!known.length) return 'no-place';
+  if (!known.length) return toNoEnd('no-place');
   const done = await cutAt(session, known, goes);
   st.longest = Math.max(st.longest, done.longest);
-  if (!done.steps) return done.why;
+  if (!done.steps) return done.why === 'changed' ? done.why : toNoEnd(done.why);
+  resting.delete(mm);
   st.trims++; st.steps += done.steps; st.cards += done.cards;
   for (const id of new Set([session.claudeSessionId, session.backendSessionId])) if (id) require('../session-store.js').trimFacts(String(id)).catch(() => { });   // the kept reading of what left goes with it
   SEARCH.noteLive(session);   // …and the search index's names of it, at its next flush
@@ -183,13 +196,13 @@ async function trim(session, sid = null) {
   return done.why;
 }
 
-/** ONE PASS over the live conversations, one behind another. It ends where somebody waits for a conversation to be read (the same worker reads both) */
+/** ONE PASS over the live conversations, one behind another: one that throws (a store's reader, a listener) is counted, and the next one has its turn. It ends where somebody waits for a conversation to be read (the same worker reads both) */
 async function pass() {
   st.passes++;
   for (const [sid, session] of [...deps.activeSessions]) {
     await yieldTurn();
     if (stopped || !isOn() || loadBusy()) break;
-    const why = await trim(session, sid);
+    const why = await trim(session, sid).catch(() => 'threw');
     if (why && why !== 'under') st.stops[why] = (st.stops[why] || 0) + 1;
   }
 }
@@ -206,4 +219,4 @@ const stats = () => ({ ...st, stops: { ...st.stops }, portion });
 /** the suites' own: other marks than the hub's, another clock, a journal they read, a first portion; what is not named is the hub's own again, and the figures begin anew */
 function seams({ window: w, clock: c, journal: j, portion: p } = {}) { window = w || WINDOW; clock = c || CLOCK; journal = j || JOURNAL; st = fresh(); portion = p || PORTION.first; stopped = false; }
 
-module.exports = { wire, isOn, tick, trim, stop, stats, seams, HOLD_MS, PORTION, PLACES, WORTH };
+module.exports = { wire, isOn, tick, trim, stop, stats, seams, HOLD_MS, PORTION, PLACES, WORTH, REST_MAX };

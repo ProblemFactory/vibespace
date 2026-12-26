@@ -22,7 +22,7 @@ const { shellSaid } = require('./assistant-note.js'); // PURE: the record of wha
 const { VIBESPACE_NOTICE_HEAD } = require('./notification-senders.js'); // PURE: the head our notifications open with (S3 verify F3: a peer record's PATH, peerOriginOf)
 const { offerOf, offerResolution } = require('./reset-credit.js'); // PURE: the reset-credit offer a peer card may carry (design-reset-credits §5) + its resolution (lane reset-path R3)
 const { refOf: channelRefOf } = require('./channel-ref.js'); // PURE (B-c127): a channel notice's conversation — `peerChannel`
-const { groupOf: groupCardOf, readReport, cardOfReport } = require('./group-card.js'); // PURE (lane group-report-card): a group message's card facts — `peerGroup`
+const { groupOf: groupCardOf, readReport, cardOfReport, recordedKeyOf } = require('./group-card.js'); // PURE (lane group-report-card): a group message's card facts — `peerGroup`
 const { MessageWindow } = require('./message-window.js'); // the ordered card list + its window arithmetic (dc-twins M10)
 const { factsOf } = require('./read-once.js'); // PURE (主开发 r16307): what a list that passes a record's second place over says of itself
 const { COST_START, costFold, costKey, costShown, validCost } = require('./cost-segments.js'); // PURE (2.369.402): THE ONE fold of the CLI's running totals — the restore's too
@@ -281,6 +281,13 @@ function turnByForAsk(tb, background = []) {
 /** The words the CLI RECORDED for a peer card whose text was re-drawn from them (a framed group report) — what the
  *  rebuild's card matching reads (normalizers `recordedTextOf`); a symbol, so it never rides a message to a client. */
 const PEER_RECORDED = Symbol('peerRecorded');
+/** WHAT THE FILE'S RECORD OF A CARD IS FOUND BY, on a message of another agent the hub drew itself (at the post, or from the turn's result): it wears no record's id. The CLI's own id of the message, else its words as they
+ *  were posted. Read by src/server/card-lines.js alone; a symbol, as above */
+const RECORD_KEY = Symbol('recordKey');
+function foundBy(msg, msgId, recorded, words) {
+  const key = msgId ? { k: 'p', v: String(msgId) } : recorded ? recordedKeyOf(recorded, words) : null;
+  if (key) Object.defineProperty(msg, RECORD_KEY, { value: Object.freeze(msgId ? key : { k: 'w', ...key }), enumerable: false, configurable: true, writable: true });
+}
 const LET_AFTER = Object.freeze({ allow: 'allowed', deny: 'denied' });   // what a main card's own answer is in THE ASK TABLE (B-3082)
 const TOLD = Symbol('vibespace: when the history last told of this task');   // on a card's taskInfo, no page reads it (_told)
 /** A transcript peer record's provenance onto its card (the three claude sites): the name and the PATH, and — for a
@@ -566,7 +573,7 @@ class MessageManager extends MessageWindow {
   // record never crosses stdout, and its body-less result.origin is skipped).
   // No containment dedup: the delivery site posts once per fire (same-body
   // repeats are legitimate — the 2.362.2 review lesson).
-  injectPeerCard({ fromName, text, msgId = null, resetCredit = null, kind = null, group = null, exitRun = null, channel = null, belongsTo = null, i18n = null, at = null, ownNotice = false, cameAt = null }) {
+  injectPeerCard({ fromName, text, msgId = null, resetCredit = null, kind = null, group = null, exitRun = null, channel = null, belongsTo = null, i18n = null, at = null, ownNotice = false, cameAt = null, recorded = null }) {
     // C1 (stage C, r7047): `at` = a PLACEMENT BY TIME inside a history conversion (src/normalizers.js, VibeSpace's own notices kept on the
     // conversation): the card takes its own instant, and says no op — the rebuild's clients take the slab, as for every rebuilt record
     const placing = Number.isFinite(at) && at > 0;
@@ -597,6 +604,7 @@ class MessageManager extends MessageWindow {
     if (!ownNotice) this.turnIndex++;
     const msg = this._create({ role: 'user', status: 'complete', content: [{ type: 'text', text: body }], turnIndex: this.turnIndex, startsTurn: !this._turnLive });
     msg.originKind = 'peer-message';
+    if (!ownNotice) foundBy(msg, msgId, recorded, body);
     if (ownNotice) msg.ownNotice = true;   // the minimap keeps its row (message-window turnMap)
     if (this._turnLive && !msg.turnStart) msg.midTurn = true; // lane touch-chip-cause r3: drawn while a turn RAN — it entered that turn (a peer message, a notice, Background Work)
     msg.peerFrom = fromName && String(fromName).trim() ? String(fromName).trim() : null; // a name is its words, never surrounding whitespace (lane S3)
@@ -2993,6 +3001,7 @@ class MessageManager extends MessageWindow {
       && (po.msg_id ? !this._peerMsgIds.has(po.msg_id) : !this._recentUserTextIncludes(po.body))) {
       this._notePeerMsgId(po.msg_id);
       const pm = this._create({ role: 'user', status: 'complete', content: [{ type: 'text', text: po.body }], turnIndex: this.turnIndex });
+      foundBy(pm, po.msg_id, po.body, po.body);
       pm.originKind = 'peer-message'; pm.uuid = null;   // drawn from the turn's result: no line of the file holds that uuid, the message's own record has another
       const pv = peerOriginOf(po, po.body);
       pm.peerFrom = pv.name;
@@ -3579,4 +3588,4 @@ const KNOWN_IGNORED_SYSTEM_SUBTYPES = new Set([
   'task_list_statuses',     // {statuses: [{id, status: pending | in_progress | completed}]}: the task list's statuses — card-less: no consumer yet (the chat draws the task tools' calls as calls)
 ]);
 
-module.exports = { notReadBlock, earlierNotHereBlock, copyStandsBlock, jumpNoticeFacts, turnOpenerOf, turnByForAsk, splitToolResultContent, pictureBaseOf, pictureOrdinalsOf, PICTURE_N0, toolResultText, MessageManager, classifyResultError, parseBackgroundLaunch, normalizeTaskType, TASK_TYPE_MAP, peerDisplayName, peerOriginOf, applyPeerOrigin, userRecordOf, PEER_RECORDED, initFrameFacts, commandNames, normalizeWorkflowProgress, HANDLED_SYSTEM_SUBTYPES, KNOWN_IGNORED_RECORD_TYPES, KNOWN_IGNORED_SYSTEM_SUBTYPES, unknownRecordJson, noteFieldDrift, driftLedgerRows, lateAllowOf };
+module.exports = { notReadBlock, earlierNotHereBlock, copyStandsBlock, jumpNoticeFacts, turnOpenerOf, turnByForAsk, splitToolResultContent, pictureBaseOf, pictureOrdinalsOf, PICTURE_N0, toolResultText, MessageManager, classifyResultError, parseBackgroundLaunch, normalizeTaskType, TASK_TYPE_MAP, peerDisplayName, peerOriginOf, applyPeerOrigin, userRecordOf, PEER_RECORDED, RECORD_KEY, initFrameFacts, commandNames, normalizeWorkflowProgress, HANDLED_SYSTEM_SUBTYPES, KNOWN_IGNORED_RECORD_TYPES, KNOWN_IGNORED_SYSTEM_SUBTYPES, unknownRecordJson, noteFieldDrift, driftLedgerRows, lateAllowOf };

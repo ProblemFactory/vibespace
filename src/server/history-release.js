@@ -243,9 +243,15 @@ function factsOf(s) {
     oldPage: yes(() => require('./old-page.js').holds(s)), wordlessAt: (() => { try { return require('./history-floor.js').wordlessSince(s, now()); } catch { return null; } })(), rewind: yes(() => require('./rewind-requests.js').rewindOut(s)), afloat: Array.isArray(mm._afloat) && mm._afloat.length > 0,
     away: !SHOWN.shownNow(s), tail, parsed };
 }
-/** what a card's id says of a file line (src/server/card-lines.js, the one reader of the ids): 'hub' (no record's) | 'typed' (its line comes
- *  with the re-key alone) | 'file' */
-const homeOf = (m) => { const CL = require('./card-lines.js'); return CL.kindOf(m) !== 'file' ? 'hub' : CL.keyPartOf(m.id).startsWith('h:') ? 'typed' : 'file'; };
+/** what is known of the file line of a card that says none (src/server/card-lines.js, the one reader of the ids; src/card-homes.js): 'beside' (its record's is known, the card stands elsewhere) | 'lost' (the file has its
+ *  record, and no line can come any more: a cut stops at it, src/server/history-floor.js keeper) | 'hub' (no record's) | 'typed' (its line comes with the re-key alone) | 'file' */
+function homeOf(m) {
+  const CL = require('./card-lines.js'), CH = require('../card-homes.js');
+  if (CH.fileLine(m) !== null) return 'beside';
+  const row = CH.rowOf(m), stops = row === CH.UNKNOWN || (row.home === 'file' && row.kind !== 'rewound');
+  if (stops && !CL.mayLearn(m)) return 'lost';
+  return CL.kindOf(m) !== 'file' ? 'hub' : CL.keyPartOf(m.id).startsWith('h:') ? 'typed' : 'file';
+}
 let readLast = null, readBusy = null, readFailed = false;
 /** ONE WALK over the live conversations' cards (a walk still going is joined, never doubled), the loop's turn after each slice; the hub's
  *  stop ends it and keeps the answer before; so does a walk that fails, said once. → its figures (`census` carries them) */

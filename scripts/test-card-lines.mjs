@@ -57,7 +57,7 @@ const MUT = mutantCopies('card-lines', REPO);
 const CX = require(path.join(REPO, 'src/adapters/codex.js'));
 const SS = require(path.join(REPO, 'src/session-store.js'));
 const CL = require(path.join(REPO, 'src/server/card-lines.js'));
-const { createMessageManager } = require(path.join(REPO, 'src/normalizers.js'));
+const { createMessageManager } = require(path.join(REPO, 'src/normalizers.js')), HOMES = require(path.join(REPO, 'src/card-homes.js')), GC = require(path.join(REPO, 'src/group-card.js'));
 const realFolds = CX.transcriptFoldsAsync;
 CX.transcriptFoldsAsync = async (fp, backend, q, sent) => CX.transcriptFolds(fp, backend, q, sent);   // the fold op in this process (the worker's own function)
 
@@ -950,11 +950,11 @@ try {
 
       // (h2) 主开发 r11614 T1: R4's LAW IN EVERY ORDER — a turn's end over two queued sends the CLI folded into ONE record
       // (both cards wear its uuid; the real normalizer, the real placing over the written transcript): the hub re-keys NEITHER (both keep
-      // their hash ids and no line); a page whose window's edge falls between them (it starts at the second) reads the first by range — the
+      // their hash ids and tell no line; the record's stands beside them); a page whose window's edge falls between them (it starts at the second) reads the first by range — the
       // record's card answered as the two cards that wear it (asHeld), the first DRAWN. RED (the folded sends re-keyed: the older, asked first, moves to the
       // record's id, the newer is refused and keeps its hash id): the window's card wears the record's uuid, so the range card, answered under
       // the record's id, is dropped beside it — the first send lost
-      const FOLD_LINE = "    if (a && a.rekey && (worn.get(m.uuid) || 0) > 1) continue;   // T1: a folded send is never re-keyed (another hash card wears its record)\n";
+      const FOLD_LINE = "    if (a && a.rekey && (worn.get(m.uuid) || 0) > 1) a = { k: a.k, v: a.v, beside: true };   // T1: a folded send is never re-keyed (another hash card wears its record)\n";
       const foldScene = async (M) => {
         const h = hub8({ old: false });
         h.mm.processLive({ type: 'user', message: { role: 'user', content: 'gather the logs' }, msgId: 'w-g1', timestamp: ts(36), _fromWebui: true });
@@ -966,11 +966,11 @@ try {
         const r = await M.place(h.session);
         const v = pageOf([gB]);   // the window starts at the second send, as the hub holds it now
         drawInto(v, M.asHeld(h.mm, await olderOf(VG)));
-        return { r, fromA, fromB, a: gA && gA.id, b: gB && gB.id, seen: onPage(v) };
+        return { r, fromA, fromB, a: gA && gA.id, b: gB && gB.id, lines: [gA, gB].map((m) => [m && m.srcLine === undefined, HOMES.fileLine(m)]), seen: onPage(v) };
       };
       const fo = await foldScene(CL), foRed = await foldScene(mut8(FOLD_LINE, '', 'the folded sends re-keyed as before', 'fold-rekey'));
       const recG = `${P8}:u:${VG}`;
-      ok(!!fo.fromA && !!fo.fromB && fo.fromA !== fo.fromB && fo.r.rekeyed === 0 && fo.a === fo.fromA && fo.b === fo.fromB && fo.seen.includes(fo.fromA) && fo.seen.includes(fo.fromB) && !fo.seen.includes(recG)
+      ok(!!fo.fromA && !!fo.fromB && fo.fromA !== fo.fromB && Number.isInteger(L8(VG)) && J(fo.lines) === J([[true, L8(VG)], [true, L8(VG)]]) && fo.r.rekeyed === 0 && fo.a === fo.fromA && fo.b === fo.fromB && fo.seen.includes(fo.fromA) && fo.seen.includes(fo.fromB) && !fo.seen.includes(recG)
          && foRed.r.rekeyed === 1 && foRed.a === recG && foRed.b === foRed.fromB && !foRed.seen.includes(recG) && !foRed.seen.includes(foRed.fromA) && foRed.seen.includes(foRed.fromB),
         `two folded sends: the hub re-keys neither (${fo.r.rekeyed}), both keep their hash ids; a window from the second reads the first by range under its held id — both drawn (${fo.seen.length} cards); RED (re-keyed all the same): the older moves to the record's id (${foRed.r.rekeyed}), and it is not drawn above the edge`, { fo, foRed });
 
@@ -1120,7 +1120,7 @@ try {
     };
     const CLS10 = read('src/server/card-lines.js');
     const copy10 = (edits, tag) => MUT.load('src/server/card-lines.js', edits.reduce((s, [from, to, why]) => anchored(s, from, to, why), CLS10), tag);
-    const HIGHEST = ['const from = want ? null : startLine(mm.messages, first);', 'const from = want ? null : mm.messages.reduce((t, m) => Math.max(t, m && Number.isFinite(m.srcLine) ? m.srcLine : -1), -1) + 1 || null;', 'the walk past the highest line known'];   // the release's start, planted back as the RED
+    const HIGHEST = ['const from = want ? null : startLine(mm.messages, Math.min(first, above - 1));', 'const from = want ? null : mm.messages.reduce((t, m) => Math.max(t, m && Number.isFinite(m.srcLine) ? m.srcLine : -1), -1) + 1 || null;', 'the walk past the highest line known'];   // the release's start, planted back as the RED
     const RELEASE = copy10([HIGHEST, ['const PORTIONS_MAX = 4;', 'const PORTIONS_MAX = 1;', 'one landing a turn\'s end']], 'release-placing');
     // (a) a turn of 400 cards, and the turn after it; (b) 1 200: bounded a turn's end, the rest at the next
     const turnOf = async (M, n, ends) => {
@@ -1262,6 +1262,58 @@ try {
     fs.appendFileSync(fp10, J(FILE10[line10(1)]) + '\n'); nos.twice = await recordAt(rh.session, rc[1].id);
     fs.writeFileSync(`${fp10}.new`, raw10); fs.renameSync(`${fp10}.new`, fp10); nos['file-moved'] = await recordAt(rh.session, rc[0].id);
     ok(Object.entries(nos).every(([k, r]) => J(r) === J({ said: k.trim() })), `each «no» of it by its word, and nothing beside it: ${Object.keys(nos).map((k) => k.trim()).join(', ')}`, nos);
+  }
+
+  console.log('§11 THE LINE OF A CARD THAT STANDS ELSEWHERE THAN ITS RECORD (主开发 r17826): learnt beside it, told to no page');
+  {
+    const SID11 = 'c1a00000-0000-4000-8000-0000000a0011', P11 = 'c1a00000-0000-4000-8000-0000000c0011', u11 = (n) => `c1a00000-0000-4000-a000-${String(n).padStart(12, '0')}`;
+    const WORDS = `the lamp of the harbour is lit, and the ${'long '.repeat(40)}pier is swept`, POSTED = `#### From Bo\n${WORDS}\n(answer by the harbour's own line)`, PULL = 'https://example.invalid/harbour/pull/11';
+    const block11 = (i) => ({ id: `msg_g${i}`, role: 'assistant', content: [{ type: 'tool_use', id: `toolu_g${i}`, name: 'Bash', input: { command: `ls pier-${i}` } }] });
+    const FILE11 = [
+      { type: 'user', uuid: u11(1), timestamp: ts(500), message: { role: 'user', content: 'keep the lamp' } },
+      { type: 'user', uuid: u11(2), timestamp: ts(501), origin: { kind: 'peer', name: 'Ada', msg_id: 'pm-11' }, message: { role: 'user', content: 'come quick' } },
+      { type: 'assistant', uuid: u11(3), timestamp: ts(502), message: block11(0) },
+      { type: 'user', uuid: u11(4), timestamp: ts(503), origin: { kind: 'peer', name: 'Bo' }, message: { role: 'user', content: `a frame of the program's\n${POSTED}\n` } },
+      { type: 'assistant', uuid: u11(5), timestamp: ts(504), message: block11(1) },
+      ...[0, 1].map((i) => ({ type: 'pr-link', sessionId: SID11, prNumber: 11, prUrl: PULL, prRepository: 'harbour/lantern', timestamp: ts(505 + i) })),
+      { type: 'attachment', uuid: u11(6), timestamp: ts(507), attachment: { type: 'queued_command', origin: { kind: 'peer', name: 'Cy', msg_id: 'pm-12' }, prompt: [{ type: 'text', text: 'and the oil' }] } },
+      { type: 'assistant', uuid: u11(7), timestamp: ts(508), message: { id: 'msg_g2', role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_g2', name: 'Bash', input: { msg_id: 'pm-13', prUrl: `${PULL}1`, command: POSTED } }] } },   // it names all three, and is none of them
+    ];
+    const fp11 = SS.knownPathOf(SID11, CWD), put11 = (recs) => { fs.writeFileSync(fp11, recs.map((r) => J(r)).join('\n') + '\n'); return fs.statSync(fp11); }, st11 = put11(FILE11);
+    const seek = (keys, M = CX) => { const q = { kind: 'keysAt', fromByte: 0, ino: st11.ino, keys }, r = M === CX ? CX.transcriptFolds(fp11, 'claude', q) : M.create().keysAt(fp11, q); return [r.lines, r.twice]; };
+    const w = (posted, words) => ({ k: 'w', ...GC.recordedKeyOf(posted, words) });
+    const KEYS = [{ k: 'p', v: 'pm-11' }, { k: 'p', v: 'pm-12' }, w(POSTED, WORDS), { k: 'l', v: PULL }], NONE = [{ k: 'p', v: 'pm-13' }, w(POSTED.replace('own line)', 'own bell)'), WORDS), w(POSTED + ' at once', WORDS), { k: 'l', v: `${PULL}1` }, { k: 'x', v: 'pm-11' }];
+    ok(J(seek(KEYS)) === J([{ 0: 1, 1: 7, 2: 3, 3: 5 }, []]) && J(seek(NONE)) === J([{}, []]), 'another agent\'s message by the program\'s id of it or by its very words, also one a running turn took in, and a published change by its address at its first pointer; a record that only names them, words that end otherwise, a key of no kind: no line', { got: seek(KEYS), none: seek(NONE) });
+    const FOLDS = read('src/transcript-folds.js'), folds = (from, to, tag) => MUT.load('src/transcript-folds.js', anchored(FOLDS, from, to, tag), tag);
+    ok(J(seek(KEYS, folds("(held.length === 1 || (held.length && x.k === 'l'))", '(held.length === 1)', 'one-pointer'))) === J([{ 0: 1, 1: 7, 2: 3 }, [3]]), 'RED (a change\'s pointers taken as one record twice): its card has no line');
+    // THE KEY OF A POSTED TEXT (src/group-card.js): the stretch begins where the card's words do, and never between the two halves of one character
+    const lampAt = GC.recordedKeyOf(POSTED, WORDS), half = GC.recordedKeyOf(`${'x'.repeat(119)}\u{1f3ee}${'y'.repeat(200)}`, 'x'), short = GC.recordedKeyOf('  lit  ', 'lit');
+    ok(lampAt.b.at === POSTED.indexOf(WORDS) && lampAt.v === WORDS.slice(0, 120) && lampAt.b.len === POSTED.length && half.v === 'x'.repeat(119) && J([short.v, short.b.at, short.b.len]) === '["lit",0,3]' && GC.recordedKeyOf('   ') === null && GC.recordedKeyOf(null) === null,
+      'the key of a posted text: a stretch of it that begins with the card\'s own words, its length and its hash; none of an empty one', { lampAt, half, short });
+    ok(GC.holdsRecorded(`${POSTED.slice(0, 40)}${POSTED}`, lampAt) && GC.holdsRecorded(`${WORDS}\n${POSTED}`, lampAt) && !GC.holdsRecorded(WORDS, lampAt) && !GC.holdsRecorded(POSTED.slice(0, -1), lampAt) && !GC.holdsRecorded(POSTED, null), 'a text holds it where the whole of it stands in it, wherever; its words alone, or all but its end, are not it');
+
+    // THE PLACING: a turn that another agent opened (told with its end), a message posted into a turn, a change published
+    const hub11 = () => {
+      const mm = createMessageManager('claude', P11, { threadId: SID11 }), told = []; let ends = 900;
+      mm.onOp((op) => { if (op.op === 'lines') told.push(...Object.keys(op.lines)); });
+      const tool = (i) => mm.processLive({ type: 'assistant', uuid: PH, message: block11(i) }), end = (origin = null) => mm.processLive({ type: 'result', subtype: 'success', is_error: false, duration_ms: 1, num_turns: 1, result: 'ok', uuid: u11(ends++), ...(origin ? { origin } : {}) });
+      const posted = (words = WORDS, text = POSTED) => mm.injectPeerCard({ fromName: 'Bo', text: words, kind: 'peer', recorded: text }), pull = (url = PULL) => mm.processLive({ type: 'system', subtype: 'code_change_published', provider: 'github', action: 'created', url, repo: 'harbour/lantern', identifier: '11', uuid: u11(800) });
+      const peers = () => mm.messages.filter((m) => m.originKind === 'peer-message' || m.noticeKind === 'code-change-published');
+      return { mm, told, tool, end, posted, pull, peers, session: { _normalizer: mm, backend: 'claude', backendSessionId: SID11, cwd: CWD, _residentStart: { ino: st11.ino, dev: st11.dev, byte: 0 } } };
+    };
+    const ADA = { kind: 'peer', name: 'Ada', body: 'come quick', msg_id: 'pm-11' }, all = hub11();
+    all.tool(0); all.end(ADA); all.posted(); all.tool(1); all.pull(); all.end(); await CL.place(all.session);
+    const seen11 = all.peers().map((m) => [m.srcLine === undefined, HOMES.fileLine(m)]);
+    ok(J(seen11) === J([[true, 1], [true, 3], [true, 5]]) && all.told.length === 2 && all.told.every((id) => id.includes(':t:toolu_g')), 'at a turn\'s end each learns its record\'s line beside itself: it stands where it stood, and the pages hear of the calls\' lines alone', { seen11, told: all.told });
+    // its record opened the turn, whose first card has its line already: the walk begins above that one
+    const opener = async (M) => { const x = hub11(); x.mm.processLive({ type: 'user', message: { role: 'user', content: 'keep the lamp' }, msgId: 'w-k1', timestamp: ts(500), _fromWebui: true }); x.mm.processLive({ type: 'frame_stamp', msg_id: 'w-k1', cli_uuid: u11(1) }); x.end(); x.tool(0); await M.place(x.session); const top = x.mm.messages.at(-1).srcLine; x.end(ADA); await M.place(x.session); return [top, x.peers().map((m) => HOMES.fileLine(m))]; };
+    const FROM11 = (to, tag) => MUT.load('src/server/card-lines.js', anchored(read('src/server/card-lines.js'), 'startLine(mm.messages, Math.min(first, above - 1));', to, tag), tag), below = await opener(FROM11('startLine(mm.messages, first);', 'from-the-card'));
+    ok(J(await opener(CL)) === J([2, [1]]) && J(below) === J([2, [null]]), 'a message whose record opened the turn is found though the turn\'s first card has its line already; RED (the walk begun by the card alone): it is not', below);
+    // …asked again while its record may still come, and no more after that: the trim waits on none that nothing gives a line
+    const never = hub11(); never.tool(0); never.pull('https://example.invalid/harbour/pull/99'); never.posted('no such word', 'no such word anywhere'); never.end();
+    const may = []; for (let i = 0; i < 33; i++) { may.push(never.peers().map(CL.mayLearn)); await CL.place(never.session); }
+    const until = [0, 1].map((k) => may.findIndex((x) => x[k] === false)), bare = never.mm._create({ role: 'system', content: [{ type: 'text', text: 'the hub\'s own' }] });
+    ok(J(until) === '[3,32]' && CL.mayLearn(bare) === false && CL.mayLearn(all.peers()[0]) === false, 'a change whose pointer is nowhere is asked for at three turns\' ends, a message at 32; after that, of a card of the hub\'s own and of one whose line is known: none may be learnt', until);
   }
 
 } finally { CX.transcriptFoldsAsync = realFolds; }

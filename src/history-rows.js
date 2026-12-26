@@ -131,12 +131,14 @@ class HistoryRows {
   /** A card that is about to leave → its row, behind the last one: nobody reads it before `commit`. `line` = its line in the file as the
    *  caller knows it (a card drawn live carries none), or null. `owed` = the card itself is kept beside the list, in this place.
    *  → false: this card cannot be held as a row (no id, or one that does not come back the same; one that says it is afloat, or of the part from
-   *  above the list's begin (`saidAbove`); a role the table does not know): it stays. */
-  stage(card, line = null, { owed = false } = {}) {
+   *  above the list's begin (`saidAbove`); a role the table does not know): it stays. `record` = the line of the card's record where the card did not stand at it (src/card-homes.js
+   *  RECORD_LINE): no line of the row's, for a cut's bounds go by where the cards stood; an older page finds the row by it. */
+  stage(card, line = null, { owed = false, record = null } = {}) {
     const id = this._idOf(card);
     if (!id || card.afloat || card.saidAbove || !ROLES.includes(card.role)) return false;
     if (this.written === this.cap) this._grow(Math.ceil(this.cap * 1.25));
     this._put(this.written, this._write(id), id, card, line, owed);
+    if (Number.isInteger(record) && !Number.isInteger(line)) { const at = this.idAt[this.written]; this.side.set(at, { ...this.side.get(at), record }); }
     this.written++;
     return true;
   }
@@ -343,7 +345,8 @@ const bucketOf = (a, d) => (a ^ Math.imul(d, 0x9e3779b1)) | 0;   // by a uuid's 
 /** AN OLDER PAGE'S CARDS WEAR WHAT THEIR ROWS KNOW: a card drawn from the file before the rewind's own record gets its mark. `cards` = the
  *  page's, in the file's order. Which row is a card's:
  *    1. the row of its own id (never when both name a record and not the same one: a card told live wears the stream's stand-in, which names none);
- *    2. else the first free row of its record's uuid and its role (its id may have been renamed since).
+ *    2. else the first free row of its record's uuid and its role (its id may have been renamed since); else the one that is known to be of the record on the card's line (`record`, stage): the hub drew that
+ *       card itself, at another place than its record's, so it says nothing of what stands beside it on the page.
  *  Neither when both say a line and not the same one: two places of the file are two cards (主开发 r16180).
  *  A message the hub drew itself (a delivered one, one sent into a running turn) is in the file under an id and a uuid no row has, and may
  *  stand there at another place than the hub's. It is judged by WHERE IT STANDS ON THE PAGE, from what a rewind is: a cut begins at a card of
@@ -390,6 +393,12 @@ function strikePage(held, cards) {
     const uuid = own ? own.uuid : rows.uuidOf(i), role = own ? own.role : ROLES[rows.roles[i]], e = of.find((x) => x.at < 0 && x.m.role === role && x.m.uuid === uuid && !other(x, i));
     if (e) { e.at = i; used.add(i); }
   }
+  const free = new Map();   // a line → the page's cards on it that no row was found for
+  if (rows.side.size) for (const e of page) if (e.m && e.at < 0 && !e.cut && Number.isInteger(e.m.srcLine)) { if (free.has(e.m.srcLine)) free.get(e.m.srcLine).push(e); else free.set(e.m.srcLine, [e]); }
+  if (free.size) for (const [at, { record }] of rows.side) {
+    const e = Number.isInteger(record) && free.has(record) ? free.get(record).find((x) => x.at < 0) : null, i = e ? rows.idAt.subarray(0, n).indexOf(at) : -1;
+    if (i >= 0 && !used.has(i) && ROLES[rows.roles[i]] === e.m.role) { e.at = i; e.apart = true; used.add(i); }
+  }
   for (const e of page) if (e.at >= 0) out.at.set(e.m, e.at);
   if (!rows.struck && !(held.owed && [...held.owed.values()].some(struck)) && !held.list.some(struck)) return out;
   const put = (e, kind) => { if (kind && !e.m.rewound) { e.m.rewound = kind; out.marked.push(e.m.id); } };
@@ -401,7 +410,7 @@ function strikePage(held, cards) {
   };
   const told = (e, i) => { const c = e && e.cut ? null : held.at(i); return c && !notice(c) ? c.rewound || null : undefined; };   // null: it stands; undefined: no neighbour
   for (const e of page) if (e.at >= 0) put(e, held.markAt(e.at));
-  const speaks = (e) => e.cut || (e.at >= 0 && !alone(held.at(e.at)));
+  const speaks = (e) => e.cut || (e.at >= 0 && !e.apart && !alone(held.at(e.at)));
   for (let k = 0, z = 0; k < page.length; k = ++z) {   // page[k … z) = the cards between two that speak
     while (z < page.length && !speaks(page[z])) z++;
     const run = page.slice(k, z).filter((e) => e.at < 0), L = page[k - 1], R = page[z], says = new Set();
