@@ -521,13 +521,6 @@ const SETTINGS_SCHEMA = {
     when: { setting: 'chat.showHookCards', is: true },
     category: t('Chat'), liveApply: true,
   },
-  'history.rangeCards': {
-    type: 'boolean', default: false,   // OFF in the release .436 (主开发 r9345): the candidate's hosted run read two regressions with it on; both have their cure (E8 unit 8), and the default waits for the owner's word (主开发 r16750)
-    label: t('Draw older messages as the whole conversation does'),
-    description: t('The older messages of a long Claude conversation on this machine are drawn from one read of the whole conversation, where that read was ready when it opened: a subagent or workflow started there shows how it ended.'),
-    details: [t('Otherwise, and with this off, each older page is drawn by itself: a background subagent or a workflow whose end is on a later page keeps saying it is running. A tool\'s result shows either way.')],   // test-plain-words ②: a description past 240 characters folds its rest
-    category: t('Chat'), tier: 'advanced',
-  },
   'history.smallFirstLoad': {   // E8 (b) (主开发 r12233 / r12261): the first load's bound — read by src/adapters/codex.js firstLoadTailOf alone
     // 主开发 r12261 (1): HELD — it exists for the server and the suites, off; no row is drawn until the owner's word on the window's numbers
     // 主开发 r12487 (a), the full round: the hold is NOT LIFTED before its preconditions, each named in the held reason and the kb entry
@@ -541,7 +534,7 @@ const SETTINGS_SCHEMA = {
     type: 'boolean', default: false,
     label: t('Open a long conversation from its newest part'),
     description: t('A long conversation opens from its newest 4 MiB instead of its newest 32 MiB, and its older messages come as you scroll. Off opens from the newest 32 MiB.'),
-    details: [t('Only with older messages drawn as the whole conversation does, and only for a Claude conversation on this machine.')],   // test-plain-words ②: a description past 240 characters folds its rest
+    details: [t('Only for a Claude conversation on this machine.')],
     category: t('Chat'),   // its tier is chosen when it is lifted (a held row is never drawn)
   },
   'chat.enterSends': {

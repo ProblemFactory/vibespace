@@ -555,7 +555,7 @@ console.log('§8 what stands above a window of the newest cards: the characters 
     ['c-terminal', { mode: 'terminal', buffer: 'x' }],
   ]);
   const two = (count, chars) => ({ count, chars: chars * MB }), none = two(0, 0);
-  const HAND = { at: T, ms: 0, turns: 1, slice: 0, count: 8, left: 0, moved: 1, lineRoad: true, trimAt: 8 * MB, keep: KEEP, marks: [{ keep: 2 * MB, ...two(7, 53) }, { keep: 4 * MB, ...two(7, 39) }, { keep: 8 * MB, ...two(3, 19) }, { keep: 16 * MB, ...two(1, 4) }],
+  const HAND = { at: T, ms: 0, turns: 1, slice: 0, count: 8, left: 0, moved: 1, trimAt: 8 * MB, keep: KEEP, marks: [{ keep: 2 * MB, ...two(7, 53) }, { keep: 4 * MB, ...two(7, 39) }, { keep: 8 * MB, ...two(3, 19) }, { keep: 16 * MB, ...two(1, 4) }],
     fed: 138 * MB, held: 69 * MB, cards: 69, pictures: none, above: { ...two(7, 39), cards: 39 }, due: two(3, 31), holds: { shown: two(1, 10), running: two(1, 4), asking: two(1, 2), recent: two(1, 1), flag: two(1, 5), free: two(1, 16), other: two(1, 1) },
     flagged: two(1, 9), flagOnly: two(1, 9), unsaid: two(1, 2), turn: two(1, 2), owed: { ask: 1, task: 1, queue: 1, offer: 0, open: 0, chars: 3 * MB, presumed: 1, noLine: 1 }, before: two(32, 32),
     causes: { agent: two(2, 2), paired: two(1, 1), 'old-page': two(1, 4), rewind: two(1, 1), afloat: two(1, 2), 'no-home': two(1, 10), 'no-line': two(1, 5), turn: two(1, 2) }, clear: two(1, 16), wordless: two(1, 4), wordlessAt: T - 120 * MIN,
@@ -564,7 +564,7 @@ console.log('§8 what stands above a window of the newest cards: the characters 
     by: [{ label: 'Claude Code', count: 6, fed: 118 * MB, held: 59 * MB, above: 37 * MB }, { label: 'Codex', count: 1, fed: 10 * MB, held: 5 * MB, above: 1 * MB }, { label: 'OpenCode', count: 1, fed: 10 * MB, held: 5 * MB, above: 1 * MB }],
     views: two(1, 3), records: two(1, 2), tails: two(2, 15), tailsAbove: two(1, 10), frames: two(1, 3), framesAway: two(1, 3), rings: two(1, 2), parsed: none };
   const still = { clock: () => 0, weigh: (m) => (m && m.w) || 0 };
-  const wired = (HR) => { HR.setNow(() => T); HR.wire({ harnessOf: (b) => HARN[b], serverSetting: (k) => (k === 'history.rangeCards' ? true : undefined) }); return HR; };
+  const wired = (HR) => { HR.setNow(() => T); HR.wire({ harnessOf: (b) => HARN[b], serverSetting: () => undefined }); return HR; };
   const differ = (got, want) => Object.keys({ ...got, ...want }).filter((k) => !alike(got[k], want[k])).map((k) => `${k}: ${J(got[k])} for ${J(want[k])}`).join(' · ');
   SS.jsonlCacheTestPut('cen-tail-free', 10 * MB); SS.jsonlCacheTestPut('cen-tail-small', 5 * MB);
   try {

@@ -227,11 +227,8 @@ const { sweepWriters } = require('./writer-sweep.js');
 const { wrapperCaps, notificationSteerOf, LEGACY_QUEUE_VERBS, QUEUE_EDIT_MAX_CHARS, QUEUE_OP_MAX_BYTES, removeWrapperFiles, removeOffLoop } = require('./server/wrapper-files.js');
 // perf lane chunk D: resume BY SEQ — the attach's rung (PURE) + the entry's capability/arming state
 const { armResume, clientCaps, resumeFor, attachedFrameText, takenAnswerOf, sendHeld, sendHeldEnds } = require('./server/session-broadcast.js');
-// E7 STEP ONE (主开发 r9141 (4), src/history-at.js): THE ROAD IS SAID ON EVERY ATTACH — `historyAt` true only while the page said the
-// word, the setting history.rangeCards is on, the harness's cards carry their record's uuid and the transcript is this machine's
-const historyAtFor = (data, session, setting) => { try { const HAT = require('./history-at.js'); return HAT.closedWhy({ word: (clientCaps(data) || []).includes(HAT.HISTORY_AT), rangeCards: typeof setting === 'function' ? setting('history.rangeCards') : undefined, cardUuid: harnessOf(session.backend || 'claude')?.Normalizer?.CARD_UUID === true, host: session.host || null }) === null; } catch { return false; } };
-// E7 STEP FOUR UNIT B (主开发 r11220 (ii), src/server/old-page.js): an attach WITHOUT the word while the road would be open for one that
-// says it is an OLDER page — answered as today (historyAt false), said ONCE a conversation a run in the journal (by its id only, bounded)
+// E7 STEP FOUR UNIT B (主开发 r11220 (ii), src/server/old-page.js): an attach WITHOUT the word «history-at» is an OLDER page's — answered as
+// any other, said ONCE a conversation a run in the journal (by its id only, bounded)
 // perf r1: the slab an attach asked for (`slab:'floor'|'text'`) → the text window's opts
 const { attachWindowOpts } = require('./text-window.js');
 /** The clients-map entry's op-seq state (caps / armed / lagged) survives an
@@ -467,7 +464,6 @@ function registerWsHandler(wss, ctx) {
   const compressedSaid = (sm, data, failed) => (_there ||= require('./transcript-service').createTranscriptService({ activeSessions, createSessionMessages, hosts }))
     .sayThere(sm, { backend: data.backend || 'claude', sessionId: data.backendSessionId || data.claudeSessionId, host: data.host }, failed)
     .catch((e) => { console.warn(`[view] why ${data.host} shows nothing of it was not learned (${(e && (e.code || e.name)) || 'error'})`); return false; });
-  require('./server/card-lines.js').wire({ serverSetting });   // 主开发 r10970 B1: the re-key's switch (history.rangeCards) read live while a census row is not moved
   require('./adapters/codex.js').wireFirstLoad({ serverSetting });   // E8 (b) (主开发 r12261): the first load's bound (history.smallFirstLoad, held), read live — the worker is handed it per op
 
   // Monotonic sequence for layout-sync rebroadcasts (shared across all
@@ -1913,7 +1909,7 @@ function registerWsHandler(wss, ctx) {
           const job = data.dryRun === true ? D.filesConfirmOf({ session, msgId: data.msgId, by, hosts, conv })
             : D.pressFiles({ session, msgId: data.msgId, by, hosts, conv, choice: data.choice, drawn: data.drawn || null, lastSeenUuid: data.lastSeenUuid, shownTo: data.shownTo, expectTaken: Number.isFinite(data.expectTaken) ? data.expectTaken : null, expectTurns: Number.isFinite(data.expectTurns) ? data.expectTurns : null, reqId: typeof data.reqId === 'string' ? data.reqId : null });
           const reply = (r) => { try { ws.send(JSON.stringify({ type: 'rewind-files-result', sessionId: data.sessionId, reqId: data.reqId ?? null, msgId: data.msgId ?? null, ...r })); } catch { } };
-          job.then((r) => { reply(r); if (data.dryRun !== true) require('./server/rewind-kept-door.js').afterFilesPress(session, conv, r, { broadcastToSession, hosts, msgId: data.msgId, sid: data.sessionId }); }, (e) => { console.error('[rewind-files] the door failed:', e && e.message); reply({ ok: false, reason: 'door-failed', cls: 'failed' }); });   // a throw is said, never a silent page
+          job.then((r) => { reply(r); if (data.dryRun !== true) require('./server/rewind-kept-door.js').afterFilesPress(session, conv, r, { broadcastToSession, hosts, msgId: require('./server/card-lines.js').nowNamed(session, data.msgId), sid: data.sessionId }); }, (e) => { console.error('[rewind-files] the door failed:', e && e.message); reply({ ok: false, reason: 'door-failed', cls: 'failed' }); });   // a throw is said, never a silent page
           break;
         }
 
@@ -2480,7 +2476,7 @@ function registerWsHandler(wss, ctx) {
             if (session.mode === 'chat') SHOWN.noteShown(session, ws, !(data.shown === false && (clientCaps(data) || []).includes(HISTORY_ON_SHOW)), Date.now());   // C2: the first value is the attach's OWN word (no default of «not shown»); a hidden attach replacing a shown one is a way out of shown
             // E4 line 6 (主开发 r9600, law a): a SHOWN window's attach walks its conversation's pass — only when the PAGE stated that a person
             // sees it now (`seen`); an attach that states nothing walks nothing (src/transcript-service.js attachWalk: one walk a conversation)
-            if (session.mode === 'chat') require('./transcript-service').attachWalk({ backend: session.backend || 'claude', conv: session.claudeSessionId || session.backendSessionId || null, cwd: session.cwd || '', host: session.host || null, prefix: data.sessionId, seen: data.seen, rangeOn: require('./transcript-service').rangeCardsOn(serverSetting) }).catch(() => { });
+            if (session.mode === 'chat') require('./transcript-service').attachWalk({ backend: session.backend || 'claude', conv: session.claudeSessionId || session.backendSessionId || null, cwd: session.cwd || '', host: session.host || null, prefix: data.sessionId, seen: data.seen, stamp: session._historyLoaded ? session._residentStart || (require('./server/card-lines.js').bornHere(session) ? { byte: 0 } : null) : null }).catch(() => { });   // …and one begun here is held from its first line before any stamp says so
             if (session.mode === 'chat') {
               // Remote session: pull its transcript into the local cache BEFORE
               // the first history load, so pre-resume history renders and the
@@ -2568,14 +2564,14 @@ function registerWsHandler(wss, ctx) {
                   // E4 line 7 (主开发 r9600, law d): THE SEED AT A SHOWN ATTACH — asked of the walk for at most 250 ms, and only where the walk can
                   // reach the stamp inside that bound (judged before any wait); else the tail is drawn at once, unseeded, as before. Asked
                   // before the join below: a rebuild another page began meanwhile is joined after it, as always
-                  const attachSeedAsk = data.seen === true && !session._historyLoaded ? await require('./transcript-service').attachSeed({ backend: session.backend || 'claude', conv: session.claudeSessionId || session.backendSessionId || null, cwd: session.cwd || '', host: session.host || null, prefix: data.sessionId, seen: data.seen, rangeOn: require('./transcript-service').rangeCardsOn(serverSetting), stamp: require('./session-store').residentStartOf(typeof sm.unfolded === 'function' ? sm.unfolded() : sm.raw()) }).catch(() => null) : null;   // B-54e3 (主开发 r15075 (e)): an ACP reader's live tail is folded by the rebuild's raw() below, never here — the waits between lose no record
-                  if (attachSeedAsk && attachSeedAsk.why !== 'not-asked') {   // 主开发 r9835 (b): the seed's wait (≤ 250 ms) passed — the socket and the session read again before the rebuild (the switch off: nothing asked, no step)
+                  const attachSeedAsk = data.seen === true && !session._historyLoaded ? await require('./transcript-service').attachSeed({ backend: session.backend || 'claude', conv: session.claudeSessionId || session.backendSessionId || null, cwd: session.cwd || '', host: session.host || null, prefix: data.sessionId, seen: data.seen, stamp: require('./session-store').residentStartOf(typeof sm.unfolded === 'function' ? sm.unfolded() : sm.raw()) }).catch(() => null) : null;   // B-54e3 (主开发 r15075 (e)): an ACP reader's live tail is folded by the rebuild's raw() below, never here — the waits between lose no record
+                  if (attachSeedAsk && attachSeedAsk.why !== 'not-asked') {   // 主开发 r9835 (b): the seed's wait (≤ 250 ms) passed — the socket and the session read again before the rebuild (nothing asked: no step)
                     if (ws.readyState !== WS_OPEN) break;
                     if (session !== activeSessions.get(data.sessionId)) { ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'ended-during-attach', message: `Session ${data.sessionId} ended while its history was loading` })); break; }
                   }
                   // E8 (b), THE ROOT's LAW WHERE THE OPEN IS ANSWERED (主开发 r12347): a resident read under the small first load whose seed did
                   // not come answers as today's open — turned back, read once more under today's bound, today's seed asked once (the ask updated in place)
-                  if (!session._historyLoaded && await require('./transcript-service').answerSmallOpen({ sm, ask: attachSeedAsk, args: { backend: session.backend || 'claude', conv: session.claudeSessionId || session.backendSessionId || null, cwd: session.cwd || '', host: session.host || null, prefix: data.sessionId, seen: data.seen, rangeOn: require('./transcript-service').rangeCardsOn(serverSetting) } })) {
+                  if (!session._historyLoaded && await require('./transcript-service').answerSmallOpen({ sm, ask: attachSeedAsk, args: { backend: session.backend || 'claude', conv: session.claudeSessionId || session.backendSessionId || null, cwd: session.cwd || '', host: session.host || null, prefix: data.sessionId, seen: data.seen } })) {
                     if (ws.readyState !== WS_OPEN) break;
                     if (session !== activeSessions.get(data.sessionId)) { ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'ended-during-attach', message: `Session ${data.sessionId} ended while its history was loading` })); break; }
                   }
@@ -2768,8 +2764,8 @@ function registerWsHandler(wss, ctx) {
               if (ws.readyState !== WS_OPEN) break;   // r6974 belt: a socket gone meanwhile gets no answer text built
               if (attachId != null && ws.__attachLatest && ws.__attachLatest.get(data.sessionId) > attachId) break;   // r4686: AGAIN after the waits above — a newer attach that came meanwhile answers; this one builds and sends nothing
               try { require('./server/history-floor.js').markWordless(session, clientCaps(data), ws); } catch { }   // E8 cut (ii) unit 11: a page that cannot read about a floor marks the conversation, so none is set under it
-              try { require('./server/old-page.js').atAttach({ ws, data, session, rangeCards: serverSetting('history.rangeCards'), harnessOf }); } catch { }   // 主开发 r11220 (ii) / r11414: an older page's attach marks the conversation (its epoch) and is said once a conversation a run
-              const livePayload = { type: 'attached', sessionId: data.sessionId, ...(attachId != null ? { attachId } : {}), name: session.name, cwd: session.cwd, ...require('./spawn/line.js').startWarning(session, ws), mode: 'chat', historyAt: historyAtFor(data, session, serverSetting), ...require('./codex-session-store.js').finalWordFor(sm, session), historyNotLoaded: settleSaid || (session._historyLoaded ? null : (session._historyNotLoaded || null)), historyNotLoadedInfo: settleSaid ? { readerCause: 'busy' } : session._historyLoaded ? null : withRetryIn(session._historyNotLoadedInfo),   // row B-422c: the page says the history waits on the reader
+              try { require('./server/old-page.js').atAttach({ ws, data, session, harnessOf }); } catch { }   // 主开发 r11220 (ii) / r11414: an older page's attach marks the conversation (its epoch) and is said once a conversation a run
+              const livePayload = { type: 'attached', sessionId: data.sessionId, ...(attachId != null ? { attachId } : {}), name: session.name, cwd: session.cwd, ...require('./spawn/line.js').startWarning(session, ws), mode: 'chat', ...require('./codex-session-store.js').finalWordFor(sm, session), historyNotLoaded: settleSaid || (session._historyLoaded ? null : (session._historyNotLoaded || null)), historyNotLoadedInfo: settleSaid ? { readerCause: 'busy' } : session._historyLoaded ? null : withRetryIn(session._historyNotLoadedInfo),   // row B-422c: the page says the history waits on the reader
                 totalCount, chatStatus, isStreaming, streamingLabel, streamingKind: isStreaming ? (session._streamingKind || null) : null, autoResume: autoResume?.statusFor?.(data.sessionId) || null, outputStyle: session._outputStyle || null, permissionNotKnown: require('./resume-continuity.js').modeNotRead(session), worktree: !!session._worktree, worktreePath: session._worktreePath || null, spawnOrigin: { model: session._modelOrigin || null, effort: session._effortOrigin || null }, taskState: sm.taskState(), pendingPermissions: pendingPerms,
                 // The input queue as the normalizer knows it (the wrapper's
                 // queue_changed replays through the buffer on a rebuild) —
@@ -2900,7 +2896,7 @@ function registerWsHandler(wss, ctx) {
             const backendSessionId = data.backendSessionId || data.claudeSessionId;
             try { require('./session-store').noteJsonlView(ws, backendSessionId, data.sessionId || backendSessionId); } catch { } // B-360d (A): a window open on its history HOLDS the tail — under the cache's own key, by window (r1374)
             // E4 line 6 (主开发 r9600): a SHOWN view walks its conversation's pass as a shown live attach does (law a: data.seen alone) — after the window's hold on the tail (test-cache-bounds)
-            require('./transcript-service').attachWalk({ backend: data.backend || 'claude', conv: backendSessionId, cwd: data.cwd || '', host: data.host || null, prefix: require('./history-seam').VIEW_PREFIX, seen: data.seen, rangeOn: require('./transcript-service').rangeCardsOn(serverSetting) }).catch(() => { });
+            require('./transcript-service').attachWalk({ backend: data.backend || 'claude', conv: backendSessionId, cwd: data.cwd || '', host: data.host || null, prefix: require('./history-seam').VIEW_PREFIX, seen: data.seen }).catch(() => { });
             // Remote session: pull the transcript over ssh into the local
             // cache first (findSessionJsonlPath scans it) — history then
             // loads through the normal path. Stale cache beats no history.
@@ -2946,11 +2942,11 @@ function registerWsHandler(wss, ctx) {
             // E4 line 7 for a VIEW (主开发 r9600; line 8: a view's resident not seeded takes E1 for every older page, so a view is seeded as a
             // shown live attach is): its seed asked of the walk within the bound, only where the walk can reach the stamp; taken only for
             // ITS stamp's byte and file, before the conversion's first record; its stamp then says «seeded»
-            const viewSeedAsk = data.seen === true ? await require('./transcript-service').attachSeed({ backend: data.backend || 'claude', conv: backendSessionId, cwd: data.cwd || '', host: data.host || null, prefix: require('./history-seam').VIEW_PREFIX, seen: data.seen, rangeOn: require('./transcript-service').rangeCardsOn(serverSetting), stamp: require('./session-store').residentStartOf(sm.raw()) }).catch(() => null) : null;
+            const viewSeedAsk = data.seen === true ? await require('./transcript-service').attachSeed({ backend: data.backend || 'claude', conv: backendSessionId, cwd: data.cwd || '', host: data.host || null, prefix: require('./history-seam').VIEW_PREFIX, seen: data.seen, stamp: require('./session-store').residentStartOf(sm.raw()) }).catch(() => null) : null;
             const mm = createMessageManager(data.backend || 'claude', data.sessionId || 'view', { threadId: backendSessionId }); // the rendered conversation's id (codex ledger key)
             if (viewSeedAsk && viewSeedAsk.why !== 'not-asked' && ws.readyState !== WS_OPEN) break;   // r9990 (b) for a VIEW: its seed's wait passed — a window closed meanwhile converts nothing
             // E8 (b), THE LAW WHERE THE OPEN IS ANSWERED (主开发 r12347): a view read under the small first load whose seed did not come is turned back as an attach is
-            if (await require('./transcript-service').answerSmallOpen({ sm, ask: viewSeedAsk, args: { backend: data.backend || 'claude', conv: backendSessionId, cwd: data.cwd || '', host: data.host || null, prefix: require('./history-seam').VIEW_PREFIX, seen: data.seen, rangeOn: require('./transcript-service').rangeCardsOn(serverSetting) } }) && ws.readyState !== WS_OPEN) break;
+            if (await require('./transcript-service').answerSmallOpen({ sm, ask: viewSeedAsk, args: { backend: data.backend || 'claude', conv: backendSessionId, cwd: data.cwd || '', host: data.host || null, prefix: require('./history-seam').VIEW_PREFIX, seen: data.seen } }) && ws.readyState !== WS_OPEN) break;
             const viewStamp = require('./transcript-service').seedView(mm, viewSeedAsk && viewSeedAsk.seed, sm._residentStart || null);   // its own stamp's seed only, before the first record
             { const home = require('./normalizers').browserCardsReady(); if (home) { await home; if (ws.readyState !== WS_OPEN) break; } }   // 主开发 r15273 (4): the browser record's first read — its cards are placed by time, so the view waits for them (bounded)
             const cardsOwed = browserCardsOwed();

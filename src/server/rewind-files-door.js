@@ -51,6 +51,7 @@ const { rewindFilesRoad } = require('../harnesses/index.js');
 const { cliVersionOf } = require('../cli-caps.js');
 const { rewindStateOf, outWhy, conversationOut, setFilesOut, filesOutOf, requestRewind } = require('./rewind-requests.js');
 const { rewindClosed, rewindWritten } = require('./press-road.js');   // is there a bridge that takes the line now?
+const { nowNamed } = require('./card-lines.js');   // a press by either name (r17789 (7)): the id the card has now, read anew at every step of a press
 const KD = require('./rewind-kept-door.js');
 
 const DRY_MS = 15000;          // one dry run of the CLI
@@ -142,7 +143,7 @@ function factsOf(session, msgId, by) {
   const messages = session._normalizer && Array.isArray(session._normalizer.messages) ? session._normalizer.messages : null;
   if (!row || row.conversation !== true || !messages) return no('not-offered');
   if (session._rebuildPromise) return no('rebuilding');
-  const msg = messages.find((m) => m && m.id === String(msgId || '')) || null;
+  const id = String(nowNamed(session, msgId) || ''), msg = messages.find((m) => m && m.id === id) || null;
   if (!msg) return no('target-not-found');
   return { row, messages, msg };
 }

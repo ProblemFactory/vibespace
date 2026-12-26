@@ -19,35 +19,38 @@ export const CX = mod('src/adapters/codex.js'), SS = mod('src/session-store.js')
 export const FL = mod('src/server/history-floor.js'), LINES = mod('src/server/card-lines.js'), HP = mod('src/history-pass.js'), HAT = mod('src/history-at.js');
 export const pool = CX.transcriptPool();
 
-// ── THE ROUTE as the hub mounts it, over the live set `LIVE`; `rangeOn` = history.rangeCards ──
+// ── THE ROUTE as the hub mounts it, over the live set `LIVE` ──
 export const LIVE = new Map();
-export let rangeOn = true;
-export const setting = (k) => (k === 'history.rangeCards' ? rangeOn : undefined);
-LINES.wire({ serverSetting: setting });
 // the door: the product's own but for the bound of one look, two seconds, which one look of many can pass on a loaded machine
 export const MUT = mutantCopies('history-floor', REPO), read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 export const changed = (rel, edits, tag) => edits.reduce((s, [from, to]) => anchored(s, from, to, `${tag}: ${rel}`), read(rel));
 export const patient = MUT.write('src/server/card-lines.js', changed('src/server/card-lines.js', [['const CUTS_WAIT_MS = 2000,', 'const CUTS_WAIT_MS = 60000,']], 'patient'), 'patient', { esm: false });
-require(patient).wire({ serverSetting: setting });
 /** the hub's two routes of a history: by file line (`gap`) and by position (`list`); `service`, `door` = the red copies' edits of the transcript service, and of the routes' own file */
 export const routes = (tag, service = null, door = []) => {
   const over = service ? [["const { createTranscriptService } = require('../transcript-service');", `const { createTranscriptService } = require(${J(MUT.write('src/transcript-service.js', changed('src/transcript-service.js', service, tag), tag, { esm: false }))});`]] : [];
   const R = MUT.load('src/routes/sessions.js', changed('src/routes/sessions.js', [["const HELD = require('../server/card-lines.js');", `const HELD = require(${J(patient)});`], ...over, ...door], tag), tag);
-  R.setup({ activeSessions: LIVE, webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (x) => new SS.SessionMessages(x, undefined, {}), BUFFERS_DIR: path.join(HOME, 'buffers'), PERMISSION_MODES: [], hosts: null, serverSetting: setting });
+  R.setup({ activeSessions: LIVE, webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (x) => new SS.SessionMessages(x, undefined, {}), BUFFERS_DIR: path.join(HOME, 'buffers'), PERMISSION_MODES: [], hosts: null, serverSetting: () => undefined });
   const of = (url) => R.router.stack.filter((x) => x.route && x.route.path === url && x.route.methods.get).pop().route.stack[0].handle;
   return { gap: of('/api/session-history-gap'), list: of('/api/session-messages') };
 };
 export const HUB = routes('patient');
+/** THE OLD SLAB (`on` = false) is what a list has for its older pages that was loaded before its earlier part had been read: its stamp says «seeded» no more while such an ask is out */
+const SLABS = new Map();
+const unseeded = (s) => {
+  const out = SLABS.get(s) || 0; if (!s || !(out || (s._residentStart && s._residentStart.seeded))) return () => { };
+  SLABS.set(s, out + 1); s._residentStart = { ...s._residentStart, seeded: false };
+  return () => { SLABS.set(s, SLABS.get(s) - 1); if (!SLABS.get(s)) s._residentStart = { ...s._residentStart, seeded: true }; };
+};
 export const through = async (handle, query, on = true) => {
-  const was = rangeOn; rangeOn = on;
+  const back = on ? () => { } : unseeded(LIVE.get(query.sid));
   let status = 200, body = null;
   const res = { status(n) { status = n; return res; }, json(x) { body = JSON.parse(J(x)); return res; }, set() { return res; }, setHeader() { }, on() { }, end() { } };
-  try { await handle({ query: { backend: 'claude', cwd: CWD, ...query }, headers: {}, on() { } }, res); } finally { rangeOn = was; }
+  try { await handle({ query: { backend: 'claude', cwd: CWD, ...query }, headers: {}, on() { } }, res); } finally { back(); }
   return { status, ...(body || {}) };
 };
 export const ask = (w, query, on = true, hub = HUB) => through(hub.gap, { backendSessionId: w.conv, sid: w.sid, ...query }, on);
-export const SETTINGS = [true, false];   // the range's cards, the old slab
-export const older = (w, from, to, on) => ask(w, { ...(on ? { at: '1' } : {}), endLine: String(to), count: String(to - from) }, on);
+export const ROADS = [true, false];   // the range's cards, the old slab
+export const older = (w, from, to, on) => ask(w, { endLine: String(to), count: String(to - from) }, on);
 /** the older pages above line `end`, read upward as a person scrolls, `count` lines each */
 export const upward = async (w, end, count, on) => { const pages = []; for (let i = 0; end > 0 && i < 60; i++) { const r = await older(w, Math.max(0, end - count), end, on); pages.unshift(r); if (!Number.isFinite(r.fromLine) || r.fromLine >= end) break; end = r.fromLine; } return pages; };
 
@@ -127,15 +130,16 @@ export const loaded = async (recs, { from = 0, stores = () => { }, session = {},
   if (lines) await lineAll(w);
   return w;
 };
-/** BORN HERE: every record as the live stream says it, a typed message through the page's send and the wrapper's stamp; `at(i, w)`: what is told after record i; `runs`: its last turn has not ended */
-export const born = async (recs, { at = () => { }, live = true, by = N, runs = false } = {}) => {
-  const w = file(recs); w.from = 0; w.session = sessionOf(w, by, { _bornHere: true, _historyLoaded: true, _normEpoch: 1000 });
+/** BORN HERE: every record as the live stream says it, a typed message through the page's send and the wrapper's stamp; `at(i, w)`: what is told after record i; `runs`: its last turn has not ended;
+ *  `from`: its program went on with a saved conversation by a flag of its own (`--continue`), and what stands before that line was said by nobody here: the list says no start, and no card gets a line */
+export const born = async (recs, { at = () => { }, live = true, by = N, runs = false, from = 0 } = {}) => {
+  const w = file(recs); w.from = from; w.session = sessionOf(w, by, { _bornHere: !from, _historyLoaded: true, _normEpoch: 1000 });
   w.session._normalizer.recordsFromStart = true;
   listening(w);
-  recs.forEach((r, i) => { say(w, r); at(i, w); });
+  recs.forEach((r, i) => { if (i < from) return; say(w, r); at(i, w); });
   if (!runs) w.mm().processLive(ended(w));
   if (live) LIVE.set(w.sid, w.session);
-  await lineAll(w);
+  if (!from) await lineAll(w);
   return w;
 };
 export const TURN_END = { type: 'result', subtype: 'success', is_error: false, duration_ms: 1, num_turns: 1, result: 'ok' };

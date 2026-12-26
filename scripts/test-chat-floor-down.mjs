@@ -54,7 +54,7 @@ const HEAD = ["    if (this._endsBelowFloor()) return this._stepDown({ quiet });
 try {
   console.log('§1 A READER');
   await leg('§1 the step, then to the end, then to the first line', async () => {
-    const got = {}; for (const [name, o] of Object.entries({ 'the map of the file is home': {}, 'the map could not be read': { map: 'failed' }, 'the road by id is open': { at: true } })) {
+    const got = {}; for (const [name, o] of Object.entries({ 'the map of the file is home': {}, 'the map could not be read': { map: 'failed' } })) {
       const p = await notch(await lower(Page, 64, o)), one = step(p), n = await toEnd(p); await toTop(p);
       got[name] = [one, J(drawn(p)) === J(WHOLE), n < 24, p.v._teleported];
     }

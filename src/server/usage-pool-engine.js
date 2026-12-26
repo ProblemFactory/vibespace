@@ -8088,7 +8088,7 @@ function flushRequestStamps() {
  *    boundary is the old context's and counts for nothing; one AT OR AFTER it is the new context's first request: in
  *    flight, warm by the turn law, held (round 2). The new context's first record ends the reset.
  *  · THE REASON IS TRUE (round 2, the acceptance's C): a streamed chat conversation with no stamp is `'no-request'`
- *    only when this hub STARTED it (`_bornHere`: no resume, fork or keeper — nothing before its first record);
+ *    only when this hub STARTED it (`_bornHere`: no resume, fork or keeper, nothing brought back — nothing before its first record);
  *    restored, resumed or forked with no stamp it is `'unseen'` (the time of its last request is not known). A
  *    terminal-mode session is unchanged: no stream, no record, no compaction it could tell — the pty stamp and the
  *    inferred TTL. */

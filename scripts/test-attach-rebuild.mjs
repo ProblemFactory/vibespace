@@ -855,7 +855,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
     H.store.warmTranscript = async () => { warms.n++; return true; };
     H.store.warmTaskState = async () => { warms.n++; return true; };
     const SHOW_CAPS = ['op-seq', 'history-on-show'];
-    const rigB = (WSHx, n, tag, { backend = 'claude', host = null, ring = null, full = null, onRing = null, setting = null } = {}) => {   // E7: `setting` = the hub's serverSetting   // C3: `full` = a loaded history's records, `onRing` = a fact planted while the ring is read
+    const rigB = (WSHx, n, tag, { backend = 'claude', host = null, ring = null, full = null, onRing = null } = {}) => {   // C3: `full` = a loaded history's records, `onRing` = a fact planted while the ring is read
       const sessions = new Map(), cnt = { ring: 0, full: 0, reads: 0, ringRaws: 0, fullRaws: 0, fetches: 0 };
       const reader = (s0, id, opts) => {
         const ringOnly = !!(opts && opts.ringOnly === true);
@@ -865,7 +865,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
       };
       const hosts = { fetchTranscript: async () => { cnt.fetches++; } };
       const ctx = new Proxy({ activeSessions: sessions, WS_OPEN: 1, BUFFERS_DIR: scratchDir, SOCKETS_DIR: scratchDir, fs, path, os, telemetry: { record() { } }, serverNotice() { }, activeSessionsPayload: () => [], resizeSessionToMin() { },
-        broadcastActiveSessions() { }, broadcastToSession() { }, refreshWebuiPids() { }, readSessionMeta: () => null, writeSessionMeta() { }, readLayouts: () => ({}), writeLayouts() { }, createSessionMessages: reader, ...(host ? { hosts } : {}), ...(setting ? { serverSetting: setting } : {}) }, { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) });
+        broadcastActiveSessions() { }, broadcastToSession() { }, refreshWebuiPids() { }, readSessionMeta: () => null, writeSessionMeta() { }, readLayouts: () => ({}), writeLayouts() { }, createSessionMessages: reader, ...(host ? { hosts } : {}) }, { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) });
       const on = {}, wss = { _heartbeatTimer: true, clients: new Set(), on: (ev, fn) => { on[ev] = fn; } };
       WSHx.registerWsHandler(wss, ctx);
       const sids = Array.from({ length: n }, (_, i) => `sb-${tag}-${i}`);
@@ -3370,25 +3370,18 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
         }
         HR.setNow(null); HR.setBudget(null); HR.setJournal(null); HR.setFloor(null);
       }
-      // ── E7 STEP ONE (主开发 r9141 (4) (5)): THE ATTACH ANSWER SAYS THE ROAD — `historyAt` true only while the page said «history-at», the
-      // setting history.rangeCards is on (unset: the tree's default, off in the release .436), the harness's cards carry their record's uuid and the conversation is
-      // this machine's; the real attach, one fact taken away at a time ──
+      // ── ONE ROAD FOR OLDER MESSAGES (主开发 r17789 (8)): the attach answer says no road any more. A page of before the update, which says the word «history-at» and reads that answer,
+      // finds none and goes on by the places of the hub's list; the real attach, asked with the word and without it ──
       {
-        const AT_CAPS = [...SHOW_CAPS, 'history-at'];
-        const answerOf = async (tag, { caps = AT_CAPS, backend = 'claude', host = null, setting = null } = {}) => {
+        const answerOf = async (tag, caps) => {
           LLQ.resetLoadLine(); LLQ.setLoadLineBound(2);
-          const R = rigB(WSH, 1, tag, { backend, host, setting }), sid = R.sids[0], A = R.connect();
+          const R = rigB(WSH, 1, tag, { backend: 'claude' }), sid = R.sids[0], A = R.connect();
           A.h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: 1, caps, shown: false }));
-          const got = await until(() => R.attached(A, sid).length === 1, 4000);
-          const f = R.attached(A, sid)[0] || {};
-          return got ? f.historyAt : 'no-answer';
+          const got = await until(() => R.attached(A, sid).length === 1, 4000), f = R.attached(A, sid)[0] || {};
+          return got ? [f.type, 'historyAt' in f] : 'no-answer';
         };
-        // every case that needs the road OPEN says history.rangeCards ON by name (主开发 r9361: its default is the tree's, off in .436)
-        const ON = (k) => (k === 'history.rangeCards' ? true : undefined), HATm = require(path.join(REPO, 'src/history-at.js'));
-        const AT = { on: await answerOf('e7-on', { setting: ON }), unset: await answerOf('e7-unset'), noWord: await answerOf('e7-noword', { caps: SHOW_CAPS, setting: ON }),
-          off: await answerOf('e7-off', { setting: (k) => (k === 'history.rangeCards' ? false : undefined) }), codex: await answerOf('e7-codex', { backend: 'codex', setting: ON }), paired: await answerOf('e7-paired', { host: 'machine-b', setting: ON }) };
-        ok(AT.on === true && AT.unset === HATm.rangeCardsOn(undefined) && AT.noWord === false && AT.off === false && AT.codex === false && AT.paired === false,
-          `E7 STEP ONE (主开发 r9141 (4) (5), r9361): the attach answer says the road — open for a page that said «history-at» with history.rangeCards ON (unset: the setting's own default); closed without the word, with history.rangeCards OFF (the one rollback: index paging whole), for a codex conversation (its cards carry no uuid: never a guessed line) and for a paired machine's — ${JSON.stringify(AT)}`, JSON.stringify(AT));
+        const said = [await answerOf('one-road-word', [...SHOW_CAPS, 'history-at']), await answerOf('one-road-none', SHOW_CAPS)];
+        ok(said.every((x) => JSON.stringify(x) === JSON.stringify(['attached', false])), `one road: the attach answer names none, to a page that says the word and to one that does not — ${JSON.stringify(said)}`, JSON.stringify(said));
       }
     } finally { H.store.warmTranscript = realWarm.t; H.store.warmTaskState = realWarm.s; }
   }

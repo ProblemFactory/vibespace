@@ -1738,8 +1738,9 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // IMPLICIT fork (locked-conversation resume mints a new id)
             _resumeSpawn: !!SP.resumeMayFork && !!(data.resume && data.resumeId),
             // lane cache-warmth-compact r2: a conversation this hub STARTED — nothing before its first record (the cache facts'
-            // «no request yet» is true only for it; a resume, a fork or an adopted keeper session carries history)
-            _bornHere: !(data.resume && data.resumeId) && !data.fork && !data.keeperSid,
+            // «no request yet» is true only for it; a resume, a fork or an adopted keeper session carries history, and so does one that a flag of the
+            // program's own among the person's arguments brings back (`--continue`): its file holds messages this hub never saw, 主开发 r17789)
+            _bornHere: !(data.resume && data.resumeId) && !data.fork && !data.keeperSid && !(typeof adapter?.bringsBack === 'function' && adapter.bringsBack(extraArgs)),
             // 主开发 r15027 / r15029 (src/stated-picks.js): what this create STATED, owed to the conversation's own settings until it has its own id
             // (conversation-ops settlePicks) — an instance default, a form's untouched prefill, is none of it
             _picks: STATED.birthPicks({ continues: !!(data.resume && data.resumeId && !data.fork) || !!data.keeperSid, broughtBack: !data.fork && typeof adapter?.bringsBack === 'function' && adapter.bringsBack(extraArgs), dropped: (kinds) => { held.letGo = kinds; }, mode: sessionMode, model: data._pickedAs, effort: data.effort, permission: data._modeAsked, account: data.purpose === DAY_ONE.SIGN_IN || harness?.store?.accountBound === true ? '' : data.accountId, branch: data._branch, byHand: data._byHand === true, askFirst: SP.strictestPermission || '', name: data.sessionName, nameGiven: data.purpose !== 'sign-in',

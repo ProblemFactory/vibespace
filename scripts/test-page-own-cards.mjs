@@ -33,15 +33,12 @@ const CX = mod('src/adapters/codex.js'), SS = mod('src/session-store.js'), N = m
 const { slabCardsToDraw, holdNames, notPlacedWords } = await import(pathToFileURL(path.join(REPO, 'src/lib/history-causes.js')).href);
 const pool = CX.transcriptPool();
 
-// ── THE ROUTE as the hub mounts it, over the live set `LIVE`; `rangeOn` = history.rangeCards ──
+// ── THE ROUTE as the hub mounts it, over the live set `LIVE` ──
 const LIVE = new Map();
-let rangeOn = true;
-const setting = (k) => (k === 'history.rangeCards' ? rangeOn : undefined);
 const LINES = mod('src/server/card-lines.js');
 const HOMES = mod('src/card-homes.js');
-LINES.wire({ serverSetting: setting });
 const doorOf = (R) => {
-  R.setup({ activeSessions: LIVE, webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (x) => new SS.SessionMessages(x, undefined, {}), BUFFERS_DIR: path.join(HOME, 'buffers'), PERMISSION_MODES: [], hosts: null, serverSetting: setting });
+  R.setup({ activeSessions: LIVE, webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (x) => new SS.SessionMessages(x, undefined, {}), BUFFERS_DIR: path.join(HOME, 'buffers'), PERMISSION_MODES: [], hosts: null, serverSetting: () => undefined });
   return R.router.stack.filter((x) => x.route && x.route.path === '/api/session-history-gap' && x.route.methods.get).pop().route.stack[0].handle;
 };
 // The door the legs ask: the product's own but for the bound of a look, two seconds, which one of a few hundred looks can pass on a loaded
@@ -50,23 +47,28 @@ const MUT = mutantCopies('page-own-cards', REPO), read = (rel) => fs.readFileSyn
 const changed = (rel, edits, tag) => edits.reduce((s, [from, to]) => anchored(s, from, to, `${tag}: ${rel}`), read(rel));
 const doorWith = (tag, { route = [], lines = [] } = {}) => {
   const at = MUT.write('src/server/card-lines.js', changed('src/server/card-lines.js', [['const CUTS_WAIT_MS = 2000,', 'const CUTS_WAIT_MS = 60000,'], ...lines], tag), tag, { esm: false });
-  require(at).wire({ serverSetting: setting });
   return doorOf(MUT.load('src/routes/sessions.js', changed('src/routes/sessions.js', [["const HELD = require('../server/card-lines.js');", `const HELD = require(${J(at)});`], ...route], tag), tag));
 };
 const shipped = doorOf(RT), handle = doorWith('patient');
-const ask = async (w, query, { on = true, door = handle } = {}) => {
-  const was = rangeOn; rangeOn = on;
+/** THE OLD SLAB (`on` = false) is what a list has for its pages that was loaded before its earlier part had been read: its stamp says «seeded» no more while such an ask is out */
+const SLABS = new Map(), unseeded = (s) => {
+  const out = SLABS.get(s) || 0; if (!s || !(out || (s._residentStart && s._residentStart.seeded))) return () => { };
+  SLABS.set(s, out + 1); s._residentStart = { ...s._residentStart, seeded: false };
+  return () => { SLABS.set(s, SLABS.get(s) - 1); if (!SLABS.get(s)) s._residentStart = { ...s._residentStart, seeded: true }; };
+};
+/** `file` = the mark an earlier answer gave of the file the lines are of, as the page sends it: with it a page by line is answered whether the conversation's session is there or not */
+const ask = async (w, query, { on = true, door = handle, file = null } = {}) => {
+  const back = on ? () => { } : unseeded(LIVE.get(query.sid ?? w.sid));
   let status = 200, body = null;
   const res = { status(n) { status = n; return res; }, json(x) { body = JSON.parse(J(x)); return res; }, set() { return res; }, setHeader() { }, on() { }, end() { } };
-  try { await door({ query: { backend: 'claude', backendSessionId: w.conv, cwd: CWD, sid: w.sid, ...query }, headers: {}, on() { } }, res); } finally { rangeOn = was; }
+  try { await door({ query: { backend: 'claude', backendSessionId: w.conv, cwd: CWD, sid: w.sid, ...(file ? { file } : {}), ...query }, headers: {}, on() { } }, res); } finally { back(); }
   return { status, ...(body || {}) };
 };
-const at1 = (on) => (on ? { at: '1' } : {});
 const ROADS = {
-  older: (w, from, to, on, o) => ask(w, { ...at1(on), endLine: String(to), count: String(to - from) }, { on, ...o }),
-  jump: (w, from, to, on, o) => ask(w, { ...at1(on), startLine: String(from), count: String(to - from), whole: '1' }, { on, ...o }),
+  older: (w, from, to, on, o) => ask(w, { endLine: String(to), count: String(to - from) }, { on, ...o }),
+  jump: (w, from, to, on, o) => ask(w, { startLine: String(from), count: String(to - from), whole: '1' }, { on, ...o }),
 };
-const SETTINGS = [true, false];   // the range's cards, the old slab
+const ROAD2 = [true, false];   // the range's cards, the old slab
 
 // ── made-up records: line i is said at minute i ──
 let uN = 0, nS = 0;
@@ -164,7 +166,7 @@ try {
       const got = {};
       const see = async (road, on, cards, a, b) => { for (const k of kinds) { const g = sigs(x, cards, k), want = sigs(X, segment(X, a, b), k); (got[k] = got[k] || []).push(J(g) === J(want) ? null : { road, on, missing: want.filter((s) => !g.includes(s)).slice(0, 2), more: g.filter((s) => !want.includes(s)).slice(0, 2), n: [g.length, want.length] }); } };
       if (name === 'the loaded part') await see('list', null, x.list(), FROM, N_LINES);
-      else for (const on of SETTINGS) {
+      else for (const on of ROAD2) {
         if (name === 'an older page') { const p = await upward(x, FROM, on); await see('older', on, p.flatMap((r) => r.messages || []), 0, FROM); }
         if (name === 'where two pages meet') { const p = await upward(x, on ? 8 : 10, on);   /* a slab leaves the question and the answer it would begin at to the page above: two lines more, the same three pages */ for (const r of p) await see(`older ${r.fromLine}..${r.toLine}`, on, r.messages, r.fromLine, r.toLine); if (p.length !== 3) got.pages = [p.length]; }
         if (name === 'a jump') { const r = await ROADS.jump(x, 9, 20, on); await see('jump', on, r.messages, r.fromLine, r.toLine); }
@@ -227,7 +229,7 @@ try {
     const early = chat(minutes(N_LINES)), made = (s) => KINDS['a deliverable'](s, when(-5), 'an old chart'), files = (cards) => (cards || []).filter((m) => kindOf(m) === 'a deliverable').length;
     const drawn = async (by) => {
       const x = await world(early, { from: FROM, stores: made, by }), out = [files(x.list())];
-      for (const on of SETTINGS) { const p = await upward(x, 5, on); out.push([files(p[0].messages.slice(0, 1)), files(p.flatMap((r) => r.messages || []))]); }
+      for (const on of ROAD2) { const p = await upward(x, 5, on); out.push([files(p[0].messages.slice(0, 1)), files(p.flatMap((r) => r.messages || []))]); }
       return out;
     };
     const NOPAGE = MUT.load('src/normalizers.js', changed('src/normalizers.js', [['{ if (Number(block.firstAt) > 0) leftToPages(mm, block); return null; }', 'return null;']], 'an-old-file-on-no-page'), 'an-old-file-on-no-page');
@@ -269,7 +271,7 @@ try {
     const waits = (s) => { for (const st of ['open', 'approved', 'failed']) put(PROPOSALS, s, proposal(st, when(2))); put(PROPOSALS, s, proposal('rejected', when(4))); };
     const w = await world(recs, { from: 8, stores: waits }), states = (cards) => cards.filter((m) => m.noticeKind === 'browser-proposal').map((m) => m.content[0].state).sort();
     ok(J(states(w.list())) === J(['approved', 'failed', 'open']), 'a proposal nobody answered, one that runs and one that failed (its buttons are live) stay in the list; the settled one is an older page\'s', states(w.list()));
-    for (const on of SETTINGS) { const p = (await upward(w, 8, on)).flatMap((r) => r.messages || []); ok(J(states(p)) === J(['rejected']), `…and the older page draws the settled one alone (${on ? 'the range\'s cards' : 'the old slab'})`, states(p)); }
+    for (const on of ROAD2) { const p = (await upward(w, 8, on)).flatMap((r) => r.messages || []); ok(J(states(p)) === J(['rejected']), `…and the older page draws the settled one alone (${on ? 'the range\'s cards' : 'the old slab'})`, states(p)); }
     // an offer with its button is the ring's own word for «waits»: read there, never guessed here
     const ring = NR.addNotice(null, { card: { fromName: 'VibeSpace', text: 'a reset is on offer', kind: 'notification', resetCredit: offer }, at: when(3), msg: null }).ring, open = NR.isWaiting(ring.list[0]);
     const o = await world(recs, { from: 8, stores: (s) => { s._noticeCards = ring; } }), inList = o.list().some((m) => m.ownNotice), inPage = (await upward(o, 8, true)).flatMap((r) => r.messages || []).some((m) => m.ownNotice);
@@ -293,7 +295,7 @@ try {
     /** a page's screen: what it holds, by the page's own rule of one id a card */
     const screen = (cards) => { const held = new Map(); for (const m of cards) holdNames(held, m); return { cards: cards.slice(), above(more) { this.cards.unshift(...slabCardsToDraw(more, held)); }, below(more) { const add = underneath(this.cards, more); add.forEach((m) => holdNames(held, m)); this.cards.push(...add); } }; };
     // one holds the newest ten cards, pages up through the list, then by line; the other jumped to the middle and read both ways to the ends
-    for (const on of SETTINGS) {
+    for (const on of ROAD2) {
       const a = screen(w.list().slice(-10)); a.above(w.list().slice(0, -10));
       for (const r of (await upward(w, 7, on)).reverse()) a.above(r.messages || []);
       const b = screen([]), j = await ROADS.jump(w, 9, 20, on); b.below(j.messages || []);
@@ -324,14 +326,14 @@ try {
     const own = (m) => !!(m.ownNotice || m.peerGroup || (m.role === 'system' && (m.status === 'error' || m.status === 'interrupted'))), ids = (l) => l.map((m) => m.id), idOf = (n) => w.list().findIndex((m) => lineOf(w, m) === n);
     const list = w.list(), hubOnly = list.filter(own).length;
     ok(hubOnly === 4, 'a premise: the list holds two notices, a group\'s message and a turn\'s error between its records', list.slice(-10).map((m) => [m.id, m.role, m.noticeKind, m.status]));
-    for (const on of SETTINGS) for (const [name, a, b] of [['a jump\'s page', 4, 28], ['a newer page', 12, 28], ['a page of the last lines', 25, 28]]) {
+    for (const on of ROAD2) for (const [name, a, b] of [['a jump\'s page', 4, 28], ['a newer page', 12, 28], ['a page of the last lines', 25, 28]]) {
       const r = await ROADS.jump(w, a, b, on), cards = (r.messages || []).filter((m) => { const l = lineOf(w, m); return l < 0 || l >= 8; });
       let start = idOf(Math.max(8, a)); while (start > 0 && own(list[start - 1])) start--;
       ok(J(ids(cards)) === J(ids(list.slice(start))), `${name} (${on ? 'the range\'s cards' : 'the old slab'}): the list's cards of its lines in the list's order, those of no record between them`, { got: ids(cards).slice(-9), want: ids(list.slice(start)).slice(-9), road: r.cards });
     }
     // two such pages that meet beside one of them both bring it, under one id: the page draws it once, in either order of reading
     const off = [], both = [];
-    for (const on of SETTINGS) for (let c = 9; c < 28; c++) {
+    for (const on of ROAD2) for (let c = 9; c < 28; c++) {
       const one = await ROADS.jump(w, 8, c, on), up = one.messages, down = (await ROADS.jump(w, one.toLine, 28, on)).messages, held = new Map(); for (const m of down) holdNames(held, m);   // the next page is asked from the line this one says
       if (up.some((m) => own(m) && down.some((x) => x.id === m.id))) both.push(one.toLine);
       for (const l of [[...up, ...underneath(up, down)], [...slabCardsToDraw(up, held), ...down]]) if (J(ids(l)) !== J(ids(list))) off.push([on, c, ids(l).length, list.length]);
@@ -340,7 +342,7 @@ try {
     // read to what was the file's end; a card is born there, and a record comes after it
     N.feedPeerCard(w.session, { fromName: 'VibeSpace', text: 'born at the end', kind: 'notification' });
     live(typed(when(28), 'and what now')); w.recs = [...recs, ...more]; fs.appendFileSync(w.fp, J(more.at(-1)) + '\n');
-    for (const on of SETTINGS) {
+    for (const on of ROAD2) {
       const r = await ROADS.jump(w, 28, 32, on), want = w.list().slice(idOf(27) + 1);
       ok(want.length === 3 && J(ids(r.messages)) === J(ids(want)) && r.messages.slice(0, 2).every((m) => m.aside === 'list'), `a card born at the file's end after a page was read to it comes with the next page (${on ? 'the range\'s cards' : 'the old slab'})`, { got: ids(r.messages), want: ids(want) });
     }
@@ -388,7 +390,7 @@ try {
     const fill = (s) => { for (const [m, k] of [[2, 'stands'], [5, 'inside'], [7, 'before the press'], [8, 'after the press']]) { KINDS['a group\'s message'](s, when(m) + 10000, `${k}, a word`); KINDS['a browser session\'s start'](s, when(m) + 20000, k); KINDS['a deliverable'](s, when(m) + 30000, k); } };
     for (const [said2, presses] of [['its press known', [{ id: 'vsr-1', at: when(8), target: base[4].uuid }]], ['its press not known', null]]) {
       const w = await world(recs, { from: 14, stores: fill, presses }), W = await world(recs, { stores: fill, presses, live: false });
-      for (const on of SETTINGS) {
+      for (const on of ROAD2) {
         // with no press known the whole load leaves the mark off a deliverable (r15689 reads it from the press); the page has its neighbours: below
         const told = (l) => (presses ? l : l.filter((m) => m.noticeKind !== 'artifact'));
         const p = (await upward(w, 14, on)).flatMap((r) => r.messages || []), g = sigs(w, told(p)), want = sigs(W, told(segment(W, 0, 14)));
@@ -404,7 +406,7 @@ try {
     const summed = [...base.slice(0, 5), ...SUM, base[7], row, ...recs.slice(9)], beside = (s) => { for (const m of [3, 4, 6]) KINDS['a group\'s message'](s, when(m) + 10000, `said behind minute ${m}`); };
     const v = await world(summed, { from: 14, stores: beside }), V = await world(summed, { stores: beside, live: false }), worn = (l) => (l || []).filter((m) => m.peerGroup).map((m) => m.rewound || null), GONE = [null, 'rollback', 'rollback'];
     ok(J(worn(V.list())) === J(GONE) && V.list().some((m) => m.summary === true && !m.rewound), 'a premise: the whole load takes back the two messages beside a compaction\'s summary and leaves the summary standing', worn(V.list()));
-    for (const on of SETTINGS) {
+    for (const on of ROAD2) {
       const p = (await upward(v, 14, on)).flatMap((r) => r.messages || []), g = sigs(v, p), want = sigs(V, segment(V, 0, 14)), under = await ROADS.older(v, 5, 8, on);
       ok(J(g) === J(want) && J(worn(p)) === J(GONE), `a card beside a compaction's summary inside a cut wears the mark on an older page, as the whole load has it (${on ? 'the range\'s cards' : 'the old slab'})`, { got: worn(p), more: g.filter((x) => !want.includes(x)).slice(0, 3), missing: want.filter((x) => !g.includes(x)).slice(0, 3) });
       ok(J(worn(under.messages)) === J(['rollback']), `…and right behind the summary a page begins with (${on ? 'the range\'s cards' : 'the old slab'})`, worn(under.messages));
@@ -435,7 +437,7 @@ try {
     ok(old.length === 4 * n && old.every((h) => h.hubOnly === true && h.index === undefined && Number.isInteger(h.line) && h.line < 24 && !!h.preview), 'a store\'s card above the loaded part is a hit, under the line it is laid at', { n: old.length, want: 4 * n, first: old[0] });
     ok(new Set(hits.map((h) => h.id)).size === hits.length && hits.every((h, i) => i === 0 || hits[i - 1].line >= h.line), 'each hit once, newest first', hits.map((h) => [h.line, String(h.id).slice(-14)]).slice(0, 12));
     const lost = [];
-    for (const on of SETTINGS) for (const h of old) { const start = Math.max(0, h.line - 3), r = await ROADS.jump(w, start, start + 6, on); if (!(r.messages || []).some((m) => m.id === h.id)) lost.push([on, h.line, h.id]); }
+    for (const on of ROAD2) for (const h of old) { const start = Math.max(0, h.line - 3), r = await ROADS.jump(w, start, start + 6, on); if (!(r.messages || []).some((m) => m.id === h.id)) lost.push([on, h.line, h.id]); }
     ok(old.length > 0 && lost.length === 0, 'the jump to the hit\'s line reads a page that holds the very card', lost.slice(0, 4));
   });
 
@@ -488,7 +490,8 @@ try {
   await section(async () => {
     const recs = chat(minutes(24)), names = Object.keys(KINDS).filter((k) => k !== 'the counted line'), fill = (s) => names.forEach((k, i) => KINDS[k](s, when(3) + 10000 + i * 5000, `${k} long ago`));
     const w = await world(recs, { from: 12, stores: fill }), other = await world(chat(minutes(4)), {}), own = (r) => (r.messages || []).filter(kindOf);
-    const strangers = [await ask(w, { at: '1', endLine: '12', count: '12', sid: other.sid }, { door: shipped }), await ask(w, { at: '1', endLine: '12', count: '12', sid: '' }, { door: shipped })];
+    const { file } = await ROADS.older(w, 0, 12, true);
+    const strangers = [await ask(w, { endLine: '12', count: '12', sid: other.sid }, { door: shipped, file }), await ask(w, { endLine: '12', count: '12', sid: '' }, { door: shipped, file })];
     ok(strangers.every((r) => (r.messages || []).length === 12 && own(r).length === 0), 'a page asked under another conversation\'s name, or none, holds the file\'s cards alone', strangers.map((r) => [(r.messages || []).length, own(r).length, r.refused || null]));
     // a page reads memory: with every store's reader broken it is the same page
     const ring0 = J(w.session._noticeCards), boom = () => { throw new Error('a store was read for a page'); };
@@ -518,14 +521,14 @@ try {
     let pair; try { pair = await Promise.all([ROADS.older(y, 0, 12, false), ROADS.older(y, 0, 12, false)]); } finally { CX.transcriptFoldsAsync = real; }
     ok(looks === 1 && pair.every((r) => own(r).length === names.length && !r.ownCards), 'two pages asked at one moment: one look for the lines, and both hold the cards', { looks, own: pair.map((r) => own(r).length) });
     // the session ends, its window stays open: what the load kept went with it, and the page says so. One that kept nothing has nothing to say
-    const bare = await world(recs, { from: 12 }); LIVE.delete(x.sid); LIVE.delete(bare.sid);
-    const after = [await ROADS.older(x, 0, 12, true), await ROADS.older(bare, 0, 12, true)];
+    const bare = await world(recs, { from: 12 }), bareFile = (await ROADS.older(bare, 0, 12, true)).file; LIVE.delete(x.sid); LIVE.delete(bare.sid);
+    const after = [await ROADS.older(x, 0, 12, true, { file: good.file }), await ROADS.older(bare, 0, 12, true, { file: bareFile })];
     ok(after.every((r) => (r.messages || []).length === 12) && after[0].ownCards === 'unread' && !after[1].ownCards, 'an older page asked after the session ended says that these cards are missing, where there were any', after.map((r) => [(r.messages || []).length, r.ownCards || null, r.refused || null]));
     // THE SESSION TOOK ANOTHER CONVERSATION while a window still asks for the one it had (主开发 r16333): what that load kept is gone from there, and the page and the
     // search say so, also once that session ended. A session that kept no card aside says nothing
-    const moved = await world(recs, { from: 12, stores: fill }), theirs = await world(chat(minutes(24)), { from: 12 }); moved.session.claudeSessionId = moved.session.backendSessionId = sess();
-    const seen = async (door) => { const r = await ROADS.older(moved, 0, 12, true, { door }); return [(r.messages || []).length, own(r).length, r.ownCards || null]; };
-    const foreign = await ask(w, { at: '1', endLine: '12', count: '12', sid: theirs.sid }), sought = [await ask(moved, { search: 'long ago', page: '1' }), await ask(x, { search: 'long ago', page: '1' }), await ask(w, { search: 'long ago', page: '1', sid: theirs.sid })].map((r) => (r.notSearched || []).filter((s) => s.why === 'hub-cards').length);
+    const moved = await world(recs, { from: 12, stores: fill }), theirs = await world(chat(minutes(24)), { from: 12 }), movedFile = (await ROADS.older(moved, 0, 12, true)).file; moved.session.claudeSessionId = moved.session.backendSessionId = sess();
+    const seen = async (door) => { const r = await ROADS.older(moved, 0, 12, true, { door, file: movedFile }); return [(r.messages || []).length, own(r).length, r.ownCards || null]; };
+    const foreign = await ask(w, { endLine: '12', count: '12', sid: theirs.sid }, { file }), sought = [await ask(moved, { search: 'long ago', page: '1' }), await ask(x, { search: 'long ago', page: '1' }), await ask(w, { search: 'long ago', page: '1', sid: theirs.sid })].map((r) => (r.notSearched || []).filter((s) => s.why === 'hub-cards').length);
     ok(J(await seen(handle)) === J([12, 0, 'unread']) && (foreign.messages || []).length === 12 && own(foreign).length === 0 && !foreign.ownCards && J(sought) === J([1, 1, 0]), 'a page asked under a session that has taken another conversation since says that these cards are missing, and so does its search; one asked under a session that kept none says nothing', { moved: await seen(handle), foreign: [own(foreign).length, foreign.ownCards || null], sought });
     LIVE.delete(moved.sid); ok(J(await seen(handle)) === J([12, 0, 'unread']), '…also once that session ended: its conversation\'s id had changed under one list, as a fork\'s does', await seen(handle)); LIVE.set(moved.sid, moved.session);
     // a search whose own read of the list could not be had says it already: once is enough

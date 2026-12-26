@@ -165,7 +165,7 @@ const OWNERS = Object.freeze([
       name('zst-plain'),   // B-574d (主开发 r15547, lane bl-accounts): a compressed Codex conversation's plain copy — made in the transcript pool's lane 'unpack'; its door (one unpacking a file) and its look stand here
       name('history-pass'),   // E4 stage 1 (主开发 r8154): THE CONVERTER's OWN PASS and its ranges — run in the transcript pool's lane 'convert' (src/adapters/codex.js transcriptConvert)
       name('history-rows'),   // E8 cut (ii), unit 13's pure half (主开发 r15606, lane lg-vault-file): THE ROWS OF THE CARDS THAT LEFT — typed columns, the walk over rows, owed cards and list, the cut over them (PURE; nothing calls it yet)
-      name('card-lines'),   // E7 step three (主开发 r10702, lane bl-chat-a): a live card learns its file line — the turn's end and the at-need ask; the key read runs in a transcript worker (ORCH)
+      name('card-lines'),   // E7 step three (主开发 r10702, lane bl-chat-a): a live card learns its file line at the turn's end; the key read runs in a transcript worker (ORCH)
       name('card-homes'),   // E8 cut (ii), unit 10's pure half (主开发 r15561, lane lg-vault-file): THE CLOSED TABLE of where each kind of card is read back from and how a page lays the cards no file gives back (PURE)
       name('old-page'),   // E7 step four unit B (主开发 r11220, lane bl-chat-a): an attach without the «history-at» word — the re-key waits for it; its journal line once a conversation a run (PURE but a bounded mark; ws-handler, card-lines)
       name('view-list'),   // E8 cut (ii), unit 11 (主开发 r16307, lane lg-vault-file): a View History's own list and its mark (PURE; session-store, transcript-service, ws-handler): the records put back and the cards laid, once an ask
@@ -193,7 +193,7 @@ const OWNERS = Object.freeze([
       name('ring-read'),   // B-54e3 round 352 (主开发 r14493): THE ring-only reads' one line for the whole hub and the tail's one exact rule (PURE but its line; the codex store, the ACP reader)
       name('shown-clock'),   // C2 (stage C, r7676): which page sockets show a conversation and when the last showing ENDED; the off-screen part handed to lg-rewind's historyCensus (PURE; ws-handler, ws-create, the sysinfo route)
       name('history-release'),   // C3 (stage C, r8894): the act and the pass that let go of loaded histories over their budget (src/server/history-release.js — the ws-handler wires it, the census tick starts it)
-      name('history-at'),   // E7 step one (主开发 r9141 / r9254): «history-at» — an older page by its window's first card's id, then by line; the road's three facts, the anchor, the id's place (PURE; the route, the transcript service, the ws-handler's attach answer, the page's seek loader)
+      name('history-at'),   // E7 step one (主开发 r9141 / r9254): the two words a page says about the older history, the anchor (the first card with a record's id), an id's place in its file (PURE; the transcript service, old-page, the floor, the page's seek loader)
       name('load-line'),   // r6974 THE LOAD LINE: at most two histories in the making hub-wide (src/load-line.js PURE + src/server/load-line.js, the attach's queue)
       name('billing-pick'),   // unit «billing pick alive»: a subscription pick sets the machine's key helper aside (PURE; the create)
       name('settings-merge|settings-merge-device'),   // B-e7c0 (paired machine): the create's ONE bounded ask of a paired machine's agent to merge the person's settings file there

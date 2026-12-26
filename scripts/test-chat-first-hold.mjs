@@ -25,7 +25,7 @@ import { writeHugeTranscript } from './huge-transcript-fixture.mjs';
 import { judgeGesture, formatGesture, SNAP_SOURCE, RING_SINCE_SOURCE, WHEEL_POINT_SOURCE, JUMP_SLACK_VIEWPORTS } from './paging-gesture-rules.mjs';
 import { waitPageTarget } from './cdp-page-target.mjs';
 import vm from 'node:vm';
-import { heldSeed, SEED_HELD_MS } from './lib/held-seed.mjs';
+import { heldSeed, SEED_HELD_MS, UNSEEN_OPEN, SEEN_AGAIN } from './lib/held-seed.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice 4 (主开发 r11298, lane bl-ci): THE ONE SCRUB of this suite's browser start
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice 4 (主开发 r11298, lane bl-ci): the start's own temp folder
 // B-1279 slice 4 (主开发 r11298, lane bl-ci): THE START's OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the browser start is
@@ -110,7 +110,7 @@ execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' })
 for (const f of ['src', 'public', 'package.json', 'server.js']) execSync(`rm -rf ${wt}/${f} && cp -r ${repo}/${f} ${wt}/${f}`);
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
-const SEED = heldSeed({ dir: SCRUB_TMP, name: 'first-hold-seed', tree: wt, conv: SID3 });   // §4j's opens with history.rangeCards on, seeded by construction; no other scene turns it on
+const SEED = heldSeed({ dir: SCRUB_TMP, name: 'first-hold-seed', tree: wt, conv: SID3 });   // §4j's seeded opens, by construction
 const hub = startHub({ root, tree: wt, port: PORT, nodeArgs: SEED.nodeArgs, env: { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VS_NO_REAL_CLI: '1' } });
 const chromeDir = scratch('chathold-chrome');
 // B-1279 slice 4 (主开发 r11298, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder
@@ -1565,8 +1565,8 @@ if (LONG) {   // THE LONG ROW (r9740 (2)): §4i
   }
 }
 
-// ── 4j. THE WHEEL HELD AT THE TOP WHILE AN OLDER PAGE IS ON ITS WAY, history.rangeCards OFF AND ON (E8 unit 8, 主开发 r9345 / r16750:
-// the hosted run of the candidate .436 read it, the switch on, twice: five notches of 300 px sent before the first older page came moved
+// ── 4j. THE WHEEL HELD AT THE TOP WHILE AN OLDER PAGE IS ON ITS WAY, drawn from one read of the whole conversation AND page by page (E8 unit 8,
+// 主开发 r9345 / r16750: the hosted run of the candidate .436 read it, drawn from the whole conversation, twice: five notches of 300 px sent before the first older page came moved
 // the card being read 650 px, not 1500). WHY: the wheel's px are kept for the landing, but never more than one viewport of them, a bound
 // made for the window's own pages; the range's first page takes longer than the slab the hub draws by itself, so more notches wait for it
 // and the rest was dropped. THE LAW: an older page that lands by line gives back every px the wheel asked while it was on its way, up to
@@ -1576,11 +1576,10 @@ if (LONG) {   // THE LONG ROW (r9740 (2)): §4i
 // card read before the landing lies 1500 px down then, and two pictures over it, UNDER the line a person reads (the last row in the view, +209 px, and the
 // first below it, +258 px), took their height 20 to 45 ms after the landing. Was a picture in the browser's memory already, it had its height at the landing and the sum was
 // right. Such rows are printed by name and judge nothing here (a place kept for a picture before it is there: row B-f15b). The answer is HELD at the network (as §4i's), so the count of notches that
-// wait for it is placed, never raced; one hold more runs with nothing held, for the time a page takes. The switch is on in this section
-// alone, by the settings' own road, and off again at its end
+// wait for it is placed, never raced; one hold more runs with nothing held, for the time a page takes. The page-by-page scenes are
+// placed (r17789: no setting chooses): their open's frame says no person sees the window, so its load asks no seed (scripts/lib/held-seed.mjs UNSEEN_OPEN)
 const CARRY_VIEWPORTS_WANT = 4;
-const RANGE_SETTING = (v) => `fetch('/api/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ 'history.rangeCards': ${JSON.stringify(v)} }) }).then((r) => r.ok).catch(() => false)`;
-const GAP_ANSWERS = `(() => { if (window.__gapAnswers) return; window.__gapAnswers = []; const f0 = window.fetch; window.fetch = function (...a) { const t0 = performance.now(), p = f0.apply(this, a); try { const u = String((a[0] && a[0].url) || a[0]); if (/session-history-gap/.test(u) && /[?&](endLine|before)=/.test(u)) p.then((r) => r.clone().json()).then((d) => window.__gapAnswers.push({ at: /[?&]at=1/.test(u) ? 1 : 0, cards: d.cards || null, refused: d.refused || d.anchor || null, n: (d.messages || []).length, ms: Math.round(performance.now() - t0) })).catch(() => 0); } catch {} return p; }; })()`;
+const GAP_ANSWERS = `(() => { if (window.__gapAnswers) return; window.__gapAnswers = []; const f0 = window.fetch; window.fetch = function (...a) { const t0 = performance.now(), p = f0.apply(this, a); try { const u = String((a[0] && a[0].url) || a[0]); if (/session-history-gap/.test(u) && /[?&](endLine|before)=/.test(u)) p.then((r) => r.clone().json()).then((d) => window.__gapAnswers.push({ cards: d.cards || null, refused: d.refused || d.anchor || null, n: (d.messages || []).length, ms: Math.round(performance.now() - t0) })).catch(() => 0); } catch {} return p; }; })()`;
 // WHAT STANDS ON THE SCREEN STAYS (the reading of this unit): the landing gave back more than the view's height, so the card read before it lies
 // under the view. A row between the two that takes its height later (a picture, a block of code), seen by no one, moves nothing on the screen.
 // GROW_PX are added to such a row; the control answers for the line of that card, as the settle watch did when it was seeded with it
@@ -1621,11 +1620,9 @@ const GROW_OVER = (control) => `(async () => { ${READ_TOP}
   return { moved: Math.round(at() - at0), grew: row.offsetHeight - h0, alive: !!window.__v._gapSettle }; })()`;
 /** the first law's control: a landing that keeps back what is past one view, as every landing did before this unit */
 const KEEPS_BACK = `(() => { const v = window.__v, apply = v._applyWheelCarry; v._applyWheelCarry = function (...a) { this._wheelCarry = Math.min(this._wheelCarry || 0, this._messageList.clientHeight); return apply.apply(this, a); }; return true; })()`;
-parsePageSources({ RANGE_SETTING: RANGE_SETTING(true), GAP_ANSWERS, GROW_BELOW: GROW_BELOW(false), GROW_BELOW_control: GROW_BELOW(true), LANDING_SRC, LANDED_SRC, GROW_OVER: GROW_OVER(false), GROW_OVER_control: GROW_OVER(true), KEEPS_BACK }, 'before §4j');
+parsePageSources({ UNSEEN_OPEN, SEEN_AGAIN, GAP_ANSWERS, GROW_BELOW: GROW_BELOW(false), GROW_BELOW_control: GROW_BELOW(true), LANDING_SRC, LANDED_SRC, GROW_OVER: GROW_OVER(false), GROW_OVER_control: GROW_OVER(true), KEEPS_BACK }, 'before §4j');
 /** `notches` of the hold's own cadence sent at the top, the first older page's answer held until the page took them all (`held`), or not held */
-const heldAtTop = async (label, { on, notches, held = true, blind = null, grow = false }) => {
-  const said = await evaljs(RANGE_SETTING(on));
-  if (said !== true) return { label, why: 'the setting was not taken' };
+const heldAtTop = async (label, { seeded, notches, held = true, blind = null, grow = false }) => {
   const l0 = SEED.lines().length, seedOf = () => SEED.lines().slice(l0).filter((x) => typeof x.seed === 'string').map((x) => `«${x.seed}» after ${x.ms} ms`).join(', ') || 'no answer written';
   if (!(await pageReady(PORT, 'held at the top, ' + label))) return { label, why: 'no page' };
   await bootRestored('held at the top, ' + label);
@@ -1634,7 +1631,8 @@ const heldAtTop = async (label, { on, notches, held = true, blind = null, grow =
   if (held) await cdp('Fetch.enable', { patterns: [{ urlPattern: '*session-history-gap*', requestStage: 'Response' }] });
   const release = async () => { const id = SLAB.id; SLAB.id = null; if (id) await cdp('Fetch.continueRequest', { requestId: id }); return !!id; };
   try {
-    const opened = await evaljs(OPEN_HUGE(SID3, CWD, 'huge test held ' + label));
+    if (!seeded) await evaljs(UNSEEN_OPEN);
+    const opened = await evaljs(OPEN_HUGE(SID3, CWD, 'huge test held ' + label)), unseen = seeded ? null : await evaljs(SEEN_AGAIN);
     if (!opened?.ok) return { label, why: 'the page did not open' };
     quietSaid(`[held ${label}] the open`, opened.quietMs); gatesSaid(`[held ${label}] the open`, opened);
     await evaljs(JUMP_TOP_SRC); quietSaid(`[held ${label}] the jump`, await evaljs(`(${VIEW_QUIET})(window.__v, window.__list, ${VIEW_QUIET_BOUND_MS})`));
@@ -1662,8 +1660,8 @@ const heldAtTop = async (label, { on, notches, held = true, blind = null, grow =
     const end = await evaljs(END_SRC), land = await evaljs(LANDED_SRC);
     const ring = await ringOf('wheelTop|wheelCarry|wheelSelf|gapUp:reader|gapUp:done|gapUp:settle|atUp|gapSkip');
     const runsMove = (await ringOf('runsRestore')).reduce((n, r) => n + (Number.isFinite(r.from) && Number.isFinite(r.to) ? r.from - r.to : 0), 0);
-    const o = { label, on, notches, asked: notches * NOTCH, ch: opened.ch, room, at: held ? (/[?&]at=1/.test(url || '') ? 1 : 0) : null, landedBefore, landed, gave: land ? land.off - before.off : null, stayed: land ? land.stayed : null, grew: land ? land.grew : null, moved: end ? end.off - before.off - runsMove : null, runsMove,
-      waited: ring.filter((e) => e.tag === 'wheelTop').length, carried: ring.filter((e) => e.tag === 'wheelCarry').map((e) => e.px), answers: await evaljs('window.__gapAnswers || []'), seed: on ? seedOf() : null };
+    const o = { label, seeded, unseen, notches, asked: notches * NOTCH, ch: opened.ch, room, page: held ? (/[?&]endLine=\d+/.exec(url || '') || [null])[0] : null, landedBefore, landed, gave: land ? land.off - before.off : null, stayed: land ? land.stayed : null, grew: land ? land.grew : null, moved: end ? end.off - before.off - runsMove : null, runsMove,
+      waited: ring.filter((e) => e.tag === 'wheelTop').length, carried: ring.filter((e) => e.tag === 'wheelCarry').map((e) => e.px), answers: await evaljs('window.__gapAnswers || []'), seed: seedOf() };
     if (!end || !landed || !land) o.why = `the scene did not run whole (landed ${landed}, at the landing ${JSON.stringify(land)}, end ${JSON.stringify(end)})`;
     if (grow) o.over = [await evaljs(GROW_OVER(false)), await evaljs(GROW_OVER(true))];
     if (grow) o.grow = [await evaljs(GROW_BELOW(false)), await evaljs(GROW_BELOW(true))];
@@ -1675,19 +1673,19 @@ const heldAtTop = async (label, { on, notches, held = true, blind = null, grow =
   }
 };
 if (!LONG) {   // THE SHORT ROW
-  console.log(`§4j the wheel held at the top while an older page is on its way: every px asked is given back at its landing, up to ${CARRY_VIEWPORTS_WANT} viewports, with the older pages drawn as the whole conversation does and without`);
+  console.log(`§4j the wheel held at the top while an older page is on its way: every px asked is given back at its landing, up to ${CARRY_VIEWPORTS_WANT} viewports, with the older pages drawn from one read of the whole conversation and page by page`);
   try {
-    // each open with the switch on is seeded BY CONSTRUCTION (主开发 r16875 (S4); scripts/lib/held-seed.mjs): its attach waits for the read of the whole conversation. Hoped for, it
+    // each open drawn from the whole conversation is seeded BY CONSTRUCTION (主开发 r16875 (S4); scripts/lib/held-seed.mjs): its attach waits for the read of the whole conversation. Hoped for, it
     // failed test-ax-budget ④f on a slow hosted runner. A scene that did not form is red by the seed's own word
     const held = SEED.lines().find((x) => x.ready) || null, broke = SEED.lines().find((x) => x.failed) || null;
     console.log(`  §4j THE SEED BOUND WAS HELD OPEN IN THESE SCENES: ${SEED_HELD_MS} ms in place of the product's ${held ? held.productMs : `(unread: the preload ${broke ? `failed: ${broke.failed}` : 'wrote no line'})`} ms; no leg here judges that road`);
-    const off = await heldAtTop('the switch off, five notches', { on: false, notches: 5 }), free = await heldAtTop('the switch on, nothing held', { on: true, notches: 5, held: false });
-    const on = await heldAtTop('the switch on, five notches', { on: true, notches: 5, grow: true }), long = await heldAtTop('the switch on, twelve notches', { on: true, notches: 12 });
-    const kept = await heldAtTop('the switch off, five notches, a landing that keeps back a part', { on: false, notches: 5, blind: KEEPS_BACK });
+    const off = await heldAtTop('page by page, five notches', { seeded: false, notches: 5 }), free = await heldAtTop('from the whole conversation, nothing held', { seeded: true, notches: 5, held: false });
+    const on = await heldAtTop('from the whole conversation, five notches', { seeded: true, notches: 5, grow: true }), long = await heldAtTop('from the whole conversation, twelve notches', { seeded: true, notches: 12 });
+    const kept = await heldAtTop('page by page, five notches, a landing that keeps back a part', { seeded: false, notches: 5, blind: KEEPS_BACK });
     const lawOf = (o) => { const want = Math.min(o.asked - (o.room || 0), CARRY_VIEWPORTS_WANT * (o.ch || 0)) + (o.room || 0); return { want, ok: !o.why && Math.abs(o.gave - want) <= NOTCH_TOL_PX }; };
     const rowsOf = (o) => (o.grew || []).map((g) => `${g.by > 0 ? '+' : ''}${g.by} px ${g.line} the line, ${g.at} to ${g.foot} of the view's ${o.ch} («${g.what}»)`).join(' · ') || 'none';
-    check(`§4j THE PREMISE: each open with the switch on was seeded (${[on, long].map((o) => o.seed || 'not reached').join(' · ')}; anything else is a scene NOT FORMED, no word on the wheel); the switch off draws its older page by itself, the switch on from one read of the whole conversation (${JSON.stringify([off, on, long].map((o) => (o.answers || [])[0] || null))}); nothing landed before the notches were in`,
-      !off.why && !on.why && !long.why && !!held && [on, long].every((o) => /^«seeded»/.test(o.seed || '')) && !!off.answers[0] && off.answers[0].cards == null && [on, long].every((o) => o.answers[0]?.cards === 'range') && [off, on, long].every((o) => o.landedBefore === 0), JSON.stringify([off, on, long].map((o) => ({ why: o.why, at: o.at, answers: o.answers, landedBefore: o.landedBefore }))));
+    check(`§4j THE PREMISE: each open of the two kinds is what it says (seeded: ${[on, long].map((o) => o.seed || 'not reached').join(' · ')}; as a window nobody sees: ${off.unseen}, its seed: ${off.seed || 'not reached'}; anything else is a scene NOT FORMED, no word on the wheel), and the hub says for each older page how it was drawn (${JSON.stringify([off, on, long].map((o) => (o.answers || [])[0] || null))}); nothing landed before the notches were in`,
+      !off.why && !on.why && !long.why && !!held && [on, long].every((o) => /^«seeded»/.test(o.seed || '')) && off.unseen === 1 && kept.unseen === 1 && off.answers[0]?.cards === 'unseeded' && [on, long].every((o) => o.answers[0]?.cards === 'range') && [off, on, long].every((o) => o.landedBefore === 0), JSON.stringify([off, on, long].map((o) => ({ why: o.why, page: o.page, unseen: o.unseen, answers: o.answers, landedBefore: o.landedBefore }))));
     for (const o of [off, on]) check(`§4j ${o.label} (${o.asked} px) sent before the older page came: its landing moved the card being read ${o.gave} px of the ${lawOf(o).want} (± ${NOTCH_TOL_PX}); no px of the wheel is lost`, lawOf(o).ok, JSON.stringify(o));
     check(`§4j ${long.label} (${long.asked} px): the landing gives back ${CARRY_VIEWPORTS_WANT} viewports and no more — ${long.gave} px of the ${lawOf(long).want} (± ${NOTCH_TOL_PX})`, lawOf(long).ok, JSON.stringify(long));
     check(`§4j CONTROL (a landing that keeps back what is past one view, as before this unit): the same five notches move that card ${kept.gave} px, and the leg says so`, !kept.why && !lawOf(kept).ok && Math.abs(kept.gave - kept.ch) <= NOTCH_TOL_PX, JSON.stringify(kept));
@@ -1701,10 +1699,7 @@ if (!LONG) {   // THE SHORT ROW
     check(`§4j CONTROL (the settle watch answers for the line of the card read before): the same growth moves what is on the screen ${line.moved} px`, !line.why && line.grew === GROW_PX && Math.abs(line.moved + GROW_PX) <= NOTCH_TOL_PX, JSON.stringify(line));
     // a report beside the legs, no verdict (主开发 r16875 (S4)): how many notches come before the page is the machine's own speed
     console.log(`  §4j ${free.label}${free.why ? ` (${free.why})` : ''}: ${free.waited} of its notches came before the page (its answer took ${(free.answers || [])[0]?.ms} ms, «${(free.answers || [])[0]?.cards}»), and the card moved ${free.moved} px of the ${free.asked}`);
-  } finally {
-    const back = await evaljs(RANGE_SETTING(false)).catch(() => false);
-    if (back !== true) check('§4j history.rangeCards put back to off', false, String(back));
-  }
+  } finally { await evaljs(SEEN_AGAIN).catch(() => 0); }   // a scene that threw inside its open leaves no page that says nobody sees it
 }
 
 // ── THE REAL HOME IS UNTOUCHED (test-chat-paging §5's rule, carried with the move): not "no new entry at all" — this box runs

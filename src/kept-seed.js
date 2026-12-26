@@ -18,7 +18,7 @@
  *    began before the drop (a walk still running, a held pass trimmed later, an item already queued) is never written, and while the
  *    conversation is out of reach (archived: the reach the user state says, `reachBy`) none is written or used. Lifted when it is back;
  *  - (f) a write that fails is said ONCE and none is tried again: the conversation works as with no kept state (r10160 f);
- *  - (g) r10299 (5): with the switch off NOTHING OF IT RUNS — `active` only once a switch road named the folder (dir()); the archive's
+ *  - (g) r10299 (5): in a life that opened no long conversation NOTHING OF IT RUNS — `active` only once a walk or a seed named the folder (dir()); the archive's
  *    drop asks it first; and nothing of it is synchronous on the loop: every file call here is a promise (the folder may sit on a
  *    network file system). r10553: A PERSON's ANSWER NEVER STANDS BEHIND THE CLEANUP OF THIS CACHE — the archive's and the
  *    Rescue's drops are started by their door and waited for by nothing; what the wait stood for is two facts: NEVER SERVED AFTER
@@ -42,7 +42,7 @@ const INDEX = 'index.json';
 const NAME = /^[0-9a-f]{64}$/;
 const LAST_DROP_MAX = 4096;    // r10389 (5): the drop marks kept a life, the oldest let go past it (an archived one stays out of reach by the user state)
 
-let active = false;        // (g) a switch road named the folder in this life: only then does any of it run
+let active = false;        // (g) a walk or a seed named the folder in this life: only then does any of it run
 let index = null;          // name → { conv, prefix, bytes, byte, size, hash, usedAt, writtenAt } — the hub's own record of use
 let loading = null;
 let broken = null;         // (f) the first failed write: none tried again
@@ -56,7 +56,7 @@ let outOfReach = () => false; // (c) the user state's word: archived (or unknown
 // meanwhile (a late unlink would take the new file); r10619 (1): the removals a drop queued behind the index without their rows
 const removing = new Map(), afterIndex = new Map();
 // r10619 (3): THIS life of the hub — a row whose file had no birth time is served only in the life that wrote it (it cannot be
-// watched across a life the switch was off); a row with one is checked against the file's birth by the worker at every resume
+// watched across a life this hub did not run in); a row with one is checked against the file's birth by the worker at every resume
 const LIFE0 = `${process.pid}:${Math.round(require('perf_hooks').performance.timeOrigin)}`;
 let LIFE = LIFE0;
 const unwatched = (v) => !(Number(v.born) > 0) && v.life !== LIFE;
@@ -80,9 +80,9 @@ function parseIndex(t) {
   for (const [k, v] of Object.entries(o && typeof o === 'object' ? o : {})) if (NAME.test(k) && v && typeof v === 'object' && Number.isFinite(v.bytes) && Number.isFinite(v.usedAt)) out[k] = v;
   return out;
 }
-/** the folder (the worker reads a state there by its name) — asked only on the switch's roads: from here on it runs (g) */
+/** the folder (the worker reads a state there by its name) — asked by a walk or a seed: from here on it runs (g) */
 const dir = () => { active = true; return DIR; };
-/** whether a switch road has named the folder in this life (the archive's drop asks this first: off, nothing runs) */
+/** whether a walk or a seed has named the folder in this life (the archive's drop asks this first: if none has, nothing runs) */
 const isActive = () => active;
 /** the user state's reach (routes/persistence.js): conv → true when out of a person's reach (archived, or the list unknown) */
 function reachBy(fn) { outOfReach = typeof fn === 'function' ? fn : () => false; }
@@ -240,12 +240,12 @@ const namesOf = (conv) => [...new Set([...Object.keys(index || {}).filter((n) =>
 /** (c) every state of a conversation, dropped — awaited by the act that takes its transcript out of a person's reach (the Rescue);
  *  from now on no state made from a pass begun before it is written */
 async function drop(conv) {
-  if (!conv || !active) return 0;   // r10389 (3): no switch road ran in this life — nothing of it runs (an earlier life's files: the kb's residual)
+  if (!conv || !active) return 0;   // r10389 (3): no walk or seed ran in this life — nothing of it runs (an earlier life's files: the kb's residual)
   noteDrop(conv);
   await load();
   return dropNames(namesOf(conv));
 }
-/** (c) THE ARCHIVE's DROP (routes/persistence.js writeUserState): nothing when no switch road ran in this life (g); else its rows go
+/** (c) THE ARCHIVE's DROP (routes/persistence.js writeUserState): nothing when no walk or seed ran in this life (g); else its rows go
  *  at once (in memory: never served after), the writer forgets them, the files go OFF the loop — STARTED, waited for by nothing
  *  (r10553); a file it leaves goes at the next load's sweep → the promise (suites) */
 function dropArchived(conv) {
@@ -259,7 +259,7 @@ function dropArchived(conv) {
  *  machine's keeps it): every conversation id the file's name carries has its states dropped as a drop drops them — out of the index at
  *  once (on disk first, the files after), and a state made from a pass begun before the save is never written. The name decides, never
  *  the road of the save (in place or by rename). A name that carries no id drops nothing; another file that carries one costs one
- *  unseeded open. Nothing when no switch road ran in this life (g). → the drops' promise | null */
+ *  unseeded open. Nothing when no walk or seed ran in this life (g). → the drops' promise | null */
 const CONV_IN_NAME = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 function savedOver(file) {
   if (!active || typeof file !== 'string' || !file) return null;

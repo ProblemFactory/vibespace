@@ -2455,16 +2455,14 @@ export default {
   "Hook events (context injections, plugin hooks, stop nudges) render as collapsible ✓/✗ cards. Turn off to hide them all — applies to open chats instantly.": "Hook 事件（上下文注入、插件 hook、停止提醒）渲染为可折叠的 ✓/✗ 卡片。关闭则全部隐藏——对已打开的聊天即时生效。",
   "Hide hooks with no output": "隐藏无输出的 hook",
   "Hooks like PostToolUse fire on every tool call with nothing to show — by default those render no card at all. Turn off to see every hook event. Applies to newly loaded history (reopen the window for existing views).": "PostToolUse 这类 hook 每次工具调用都触发但没有可展示内容——默认完全不渲染卡片。关闭此项可看到每个 hook 事件。对新加载的历史生效（已打开的视图需重开窗口）。",
-  "Draw older messages as the whole conversation does": "按整段对话绘制较早的消息",
-  "The older messages of a long Claude conversation on this machine are drawn from one read of the whole conversation, where that read was ready when it opened: a subagent or workflow started there shows how it ended.": "本机上较长的 Claude 对话，如果打开时整段对话已经读完，较早的消息就由这一次读取绘制：在那里启动的子代理或工作流会显示它是怎样结束的。",
-  "Otherwise, and with this off, each older page is drawn by itself: a background subagent or a workflow whose end is on a later page keeps saying it is running. A tool's result shows either way.": "否则，以及关闭此项时，每一页较早的消息单独绘制：结束在后面某一页的后台子代理或工作流会一直显示为运行中。工具的结果在两种情况下都会显示。",
   "Open a long conversation from its newest part": "从最新部分打开长会话",   // E8 (b): the held smallFirstLoad row
   "A long conversation opens from its newest 4 MiB instead of its newest 32 MiB, and its older messages come as you scroll. Off opens from the newest 32 MiB.": "长会话从最新的 4 MiB 打开，而不是最新的 32 MiB，较早的消息随滚动加载。关闭时从最新的 32 MiB 打开。",
-  "Only with older messages drawn as the whole conversation does, and only for a Claude conversation on this machine.": "仅在按整段对话绘制较早消息的设置开启时生效，且仅适用于本机上的 Claude 会话。",
+  "Only for a Claude conversation on this machine.": "仅适用于本机上的 Claude 会话。",
   "This history was read again while this window was open, so the window is drawn again from it.": "此窗口打开期间，这段历史被重新读取，因此窗口按新的读取重新绘制。",   // B-1309 step A: a copy of a paired machine's file that moved
   "This window lost its place in the history, so it is drawn again from the newest messages.": "这个窗口找不到自己在历史中的位置了，将从最新的消息重新显示。",   // E8 (b) (主开发 r12487 (b), r16307): a View History drawn anew
   "This history could not be read as this window shows it.": "无法按此窗口所显示的内容读取这段历史。",   // E8 (b) (主开发 r12651 b1): one mark refused twice — said, with a way to try again
   "This conversation is too large to draw its older messages as a whole, so they are drawn page by page: a subagent or workflow whose end is on a later page may show as still running.": "这个会话太大，无法把较早的消息作为整体绘制，所以逐页绘制：结束在后面某一页的子代理或工作流可能显示为仍在运行。",
+  "Earlier messages are drawn page by page here, each page by itself: a subagent or workflow whose end is on a later page may show as still running.": "这里较早的消息逐页单独绘制：结束在后面某一页的子代理或工作流可能显示为仍在运行。",
   "Earlier messages were still being read, so this page is drawn by itself: a subagent or workflow whose end is on a later page may show as still running.": "较早的消息仍在读取，所以这一页单独绘制：结束在后面某一页的子代理或工作流可能显示为仍在运行。",
   "This page could not be checked for messages taken back later: some shown here may have been taken back without a mark.": "这一页没能核对后来收回的消息：这里显示的内容可能已经收回，却没有标出。",
   "VibeSpace's own cards could not be placed on this page: messages from other agents, notices and files of this time may not be shown here.": "这一页没能放入 VibeSpace 自己的卡片：这段时间里其他 agent 的消息、通知和文件可能没有显示在这里。",
@@ -4022,8 +4020,6 @@ export default {
   "Couldn't load earlier messages: the VibeSpace agent on the machine this conversation runs on is too old to read them — reconnect the machine to upgrade it": "无法加载更早的消息：运行这个会话的机器上的 VibeSpace agent 版本太旧，读不了这些消息——重新连接这台机器即可升级",
   "Couldn't load earlier messages: this conversation's files on its machine have changed, and this hub does not have all of the new ones": "无法加载更早的消息：这个会话在它所在机器上的文件变了，而本机还没有拿到全部新文件",
   "Couldn't load earlier messages yet: they are still being read — try again in a moment": "暂时无法加载更早的消息：它们仍在读取中——请稍后重试",
-  "Couldn't load earlier messages: the place of these messages in the saved history could not be found": "无法加载更早的消息：找不到这些消息在已保存历史中的位置",
-  "Couldn't load earlier messages here: this conversation is too long to draw them above the messages shown — jump to them from the minimap": "无法在此加载更早的消息：这个会话太长，无法在当前显示的消息上方绘制——请从小地图跳转过去",
   "Couldn't load more of this conversation: its saved history moved (forked or replaced) — open it again to read it as it is now": "无法继续加载这个会话：它保存的历史已移动（被分叉或替换）——重新打开即可按现在的样子阅读",
   "This conversation's saved history moved (forked or replaced) — searched again in it as it is now": "这个会话保存的历史已移动（被分叉或替换）——已按它现在的样子重新搜索",
   "This conversation was read again, so what this search had found is out of date — press Enter to search it again": "这个会话重新读取过，之前搜到的结果已过时——按 Enter 重新搜索",
@@ -4032,8 +4028,6 @@ export default {
   "Couldn't jump there: this conversation's saved history moved — the minimap is drawn again": "无法跳转到那里：这个会话保存的历史已移动——小地图已重新绘制",
   "Couldn't jump there: this conversation's saved history moved, and the minimap could not be drawn again": "无法跳转到那里：这个会话保存的历史已移动，小地图也未能重新绘制",
   "Couldn't jump there: this conversation's saved history moved — the minimap has not answered yet": "无法跳转到那里：这个会话保存的历史已移动——小地图尚未应答",
-  "This view was opened by a setting that has since been turned off, so it can't load more here — go to the latest messages to read the whole conversation": "此视图由一项现已关闭的设置打开，因此无法在此加载更多内容——请转到最新消息以阅读整个会话",
-  "Couldn't jump there: the setting this jump used has been turned off — scroll up to read the earlier messages": "无法跳转到那里：这次跳转所用的设置已被关闭——请向上滚动以阅读更早的消息",
   "Go to the latest messages": "转到最新消息",
   "Open again": "重新打开",
   "The search could not finish: this hub could not save its copy of this conversation's history — press Enter to try again": "搜索未能完成：本机无法保存这个会话历史的副本 —— 按回车重试",

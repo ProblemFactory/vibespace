@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { serialize } from 'node:v8';
-import { ok, report, read, mod, J, CX, CXS, SS, REAL, HOME, CWD, BUF, X, pool, realCall, SETS, at, sess, typed, wrote, answered, talk, sizeOf, world, grow, lineAt, faces, same, listOf, of, LIVE, MUT, red, HUB, BIG, sources, card, SHORT } from './lib/view-own-read-world.mjs';
+import { ok, report, read, mod, J, CX, CXS, SS, REAL, HOME, CWD, BUF, X, pool, realCall, at, sess, typed, wrote, answered, talk, sizeOf, world, grow, lineAt, faces, same, listOf, of, LIVE, MUT, red, HUB, BIG, sources, card, SHORT } from './lib/view-own-read-world.mjs';
 
 console.log('§1 a reader that refuses');
 const no = () => Promise.reject(mod('src/safe-fs.js').noWorkerRefusal('the transcript reader'));   // the pool's own refusal
@@ -216,7 +216,7 @@ const finds = async (H) => {
 
 console.log('§5 a seeded window');
 const seeded = async (H) => {
-  sources(H.M.N); X.told = []; X.owedNow = null; SETS['history.rangeCards'] = true;
+  sources(H.M.N); X.told = []; X.owedNow = null;
   try {
     const w = world(BIG); H.bound(w, true);
     let F = null, st = null;
@@ -228,7 +228,7 @@ const seeded = async (H) => {
     for (let i = 0; i < 600; i++) H.M.SS.noteViewStamp(`view-else-${i}`, `else-${i}`, { ino: 1, dev: 1, byte: 0 });
     r.after = await H.all(w, rs); F.shut();
     return r;
-  } finally { delete SETS['history.rangeCards']; X.small = false; }
+  } finally { X.small = false; }
 };
 {
   const g = await seeded(HUB);

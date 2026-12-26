@@ -345,12 +345,11 @@ const parse = (sid) => store.parseSessionJsonl(sid, CWD);
 
 // ── (i) E8 (b) (主开发 r12233 / r12261): THE FIRST LOAD's BOUND — ONE READING (src/adapters/codex.js firstLoadTailOf), HANDED to the
 // worker as data, CARRIED by the span. The setting history.smallFirstLoad is HELD (no row drawn): these legs wire it as the hub does
-// (src/ws-handler.js wireFirstLoad), on with history.rangeCards; unwired = off = today's bytes. Each leg with its red. ──
+// (src/ws-handler.js wireFirstLoad); unwired = off = today's bytes. Each leg with its red. ──
 {
   const CX = require('../src/adapters/codex.js');
   const J = JSON.stringify, SMALL = CX.SMALL_TAIL_BYTES;
-  const ON = (k) => (k === 'history.smallFirstLoad' || k === 'history.rangeCards' ? true : undefined);
-  const MINE_ONLY = (k) => (k === 'history.smallFirstLoad' ? true : undefined);   // rangeCards off: every older page would be E1's slab
+  const ON = (k) => (k === 'history.smallFirstLoad' ? true : undefined);
   try {
     const sid = fixtureSid('c0e8');
     const fp = path.join(PROJ, sid + '.jsonl');
@@ -363,12 +362,10 @@ const parse = (sid) => store.parseSessionJsonl(sid, CWD);
     const copy = path.join(home, 'remote-jsonl', 'h1', sid + '.jsonl'), rollout = path.join(home, '.codex', 'sessions', 'rollout-x.jsonl');
     CX.wireFirstLoad({ serverSetting: ON });
     const onRead = [CX.firstLoadTailOf(fp), CX.firstLoadTailOf(copy), CX.firstLoadTailOf(rollout)];
-    CX.wireFirstLoad({ serverSetting: MINE_ONLY });
-    const noRange = CX.firstLoadTailOf(fp);
     CX.wireFirstLoad({});
     const off = CX.firstLoadTailOf(fp);
-    ok(SMALL === 4 * 1048576 && J(onRead) === J([SMALL, TAIL, TAIL]) && noRange === TAIL && off === TAIL,
-      `(i) THE ONE READING: on, a claude transcript under ~/.claude/projects takes ${SMALL / 1048576} MiB; a file outside it (a paired machine's copy, a codex rollout) keeps ${TAIL / 1048576} MiB; with rangeCards off, or the setting off: ${TAIL / 1048576} MiB`, { onRead, noRange, off });
+    ok(SMALL === 4 * 1048576 && J(onRead) === J([SMALL, TAIL, TAIL]) && off === TAIL,
+      `(i) THE ONE READING: on, a claude transcript under ~/.claude/projects takes ${SMALL / 1048576} MiB; a file outside it (a paired machine's copy, a codex rollout) keeps ${TAIL / 1048576} MiB; with the setting off: ${TAIL / 1048576} MiB`, { onRead, off });
     // (i2) THE SYNC PARSE (the store's road on this loop) — RED: today's constant
     CX.wireFirstLoad({ serverSetting: ON });
     clearCache();
@@ -466,7 +463,7 @@ const parse = (sid) => store.parseSessionJsonl(sid, CWD);
 {
   const CX = require('../src/adapters/codex.js'), TS = require('../src/transcript-service.js'), KS = require('../src/kept-seed.js');
   const J = JSON.stringify, SMALL = CX.SMALL_TAIL_BYTES;
-  const ON = (k) => (k === 'history.smallFirstLoad' || k === 'history.rangeCards' ? true : undefined);
+  const ON = (k) => (k === 'history.smallFirstLoad' ? true : undefined);
   const KEPT = path.join(home, 'kept-seeds-j');
   fs.mkdirSync(KEPT, { recursive: true });
   KS._setDirForTest(KEPT);
@@ -490,7 +487,7 @@ const parse = (sid) => store.parseSessionJsonl(sid, CWD);
     ok(atHand0 === false && w1 === true && bound1 === TAIL && same(p1, oracleAt(fp, TAIL)) && bytesStamps(m) === 0 && redBound === SMALL,
       `(j) A CONVERSATION NEVER WALKED OPENS AS TODAY: with the setting on and no seed at hand, the warm decides today's bound — the ${(size / 1048576).toFixed(1)} MiB file whole (${p1.length} records), the parse after it a hit — CONTRAST, computed, no copy built ((b)'s rule alone): the ${redBound / 1048576} MiB first load with no seed to number it`, { atHand0, w1, bound1 });
     // (j2) ITS WALK GOES ON AND KEEPS ITS STATE; THE NEXT OPEN WITH A SEED AT HAND READS 4 MiB — RED: the open before the walk ended
-    const aw = await TS.attachWalk({ backend: 'claude', conv: sid, cwd: CWD, prefix: 'w-live', seen: true, rangeOn: true, fp });
+    const aw = await TS.attachWalk({ backend: 'claude', conv: sid, cwd: CWD, prefix: 'w-live', seen: true, fp });
     await walkDone(fp, 'w-live', sid);
     const atHand1 = await TS.seedAtHand({ fp, st, conv: sid, prefix: 'w-live' });
     m = metrics.length;
@@ -523,7 +520,7 @@ const parse = (sid) => store.parseSessionJsonl(sid, CWD);
 {
   const CX = require('../src/adapters/codex.js'), TS = require('../src/transcript-service.js'), KS = require('../src/kept-seed.js');
   const SMALL = CX.SMALL_TAIL_BYTES;
-  const ON = (k) => (k === 'history.smallFirstLoad' || k === 'history.rangeCards' ? true : undefined);
+  const ON = (k) => (k === 'history.smallFirstLoad' ? true : undefined);
   const KEPT = path.join(home, 'kept-seeds-k');
   fs.mkdirSync(KEPT, { recursive: true });
   KS._setDirForTest(KEPT);
@@ -539,7 +536,7 @@ const parse = (sid) => store.parseSessionJsonl(sid, CWD);
     const sm = new SessionMessages({ claudeSessionId: sid, cwd: CWD, buffer: '', backend: 'claude', mode: 'chat' });
     await sm.rawAsync(bulk ? { bulk: true } : { prefix, seen: seen === true });
     const wasSmall = sm.firstLoadSmall(), before = recs(sm);
-    const args = { backend: 'claude', conv: sid, cwd: CWD, host: null, prefix, seen: seen === true, rangeOn: true, ...(boundMs ? { boundMs } : {}) };
+    const args = { backend: 'claude', conv: sid, cwd: CWD, host: null, prefix, seen: seen === true, ...(boundMs ? { boundMs } : {}) };
     const ask = seen ? await TS.attachSeed({ ...args, stamp: store.residentStartOf(sm.raw()) }) : null;
     const askSeeded = !!(ask && ask.seed);
     const ans = await TS.answerSmallOpen({ sm, ask, args });
@@ -552,7 +549,7 @@ const parse = (sid) => store.parseSessionJsonl(sid, CWD);
       const sid = fixtureSid('c0eb'), fp = path.join(PROJ, sid + '.jsonl');
       writeBig(fp, sid, 10 * 1048576, 1200);
       const st = fs.statSync(fp);
-      await TS.attachWalk({ backend: 'claude', conv: sid, cwd: CWD, prefix: 'k-live', seen: true, rangeOn: true, fp });
+      await TS.attachWalk({ backend: 'claude', conv: sid, cwd: CWD, prefix: 'k-live', seen: true, fp });
       await walkDone(fp, 'k-live', sid);
       const forecast = await TS.seedAtHand({ fp, st, conv: sid, prefix: 'k-live' });
       const off = await offOpen(sid);
@@ -603,7 +600,7 @@ const parse = (sid) => store.parseSessionJsonl(sid, CWD);
       const sid = fixtureSid('c0f2'), fp = path.join(PROJ, sid + '.jsonl');
       writeBig(fp, sid, 7 * 1048576, 1200);   // past the small bound's whole rule (6 MiB): the smallest file the leg can read
       const st = fs.statSync(fp);
-      await TS.attachWalk({ backend: 'claude', conv: sid, cwd: CWD, prefix: 'k4-live', seen: true, rangeOn: true, fp });
+      await TS.attachWalk({ backend: 'claude', conv: sid, cwd: CWD, prefix: 'k4-live', seen: true, fp });
       await walkDone(fp, 'k4-live', sid);
       clearCache();
       await store.warmSessionJsonlAsync(sid, CWD, { prefix: 'gap', seen: true });   // a view opens it: «gap» has no seed of its own, and joins the set
@@ -621,7 +618,7 @@ const parse = (sid) => store.parseSessionJsonl(sid, CWD);
       const sid = fixtureSid('c0ee'), fp = path.join(PROJ, sid + '.jsonl');
       writeBig(fp, sid, 10 * 1048576, 1200);
       const st = fs.statSync(fp);
-      await TS.attachWalk({ backend: 'claude', conv: sid, cwd: CWD, prefix: 'k-u', seen: true, rangeOn: true, fp });
+      await TS.attachWalk({ backend: 'claude', conv: sid, cwd: CWD, prefix: 'k-u', seen: true, fp });
       await walkDone(fp, 'k-u', sid);
       const forecast = await TS.seedAtHand({ fp, st, conv: sid, prefix: 'k-u' });
       clearCache();
@@ -665,7 +662,7 @@ const parse = (sid) => store.parseSessionJsonl(sid, CWD);
   const REPO = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
   const SS_REL = 'src/session-store.js', SS_SRC = fs.readFileSync(path.join(REPO, SS_REL), 'utf-8');
   const ssCopy = (tag, from, to, what) => mutantCopies(`jsonl-incr-nosync-${tag}`, REPO).load(SS_REL, anchored(SS_SRC, from, to, what), tag);
-  const ON = (k) => (k === 'history.smallFirstLoad' || k === 'history.rangeCards' ? true : undefined);
+  const ON = (k) => (k === 'history.smallFirstLoad' ? true : undefined);
   /** this thread's synchronous calls naming `fp` while `fn` runs (the store's and the reader's `fs` is this one module object; the
    *  transcript worker's reads are another thread's, off the loop, never counted). r12651 c4: IT CANNOT SEE a read or a stat by a
    *  descriptor (readSync, fstatSync: proven only through openSync of the path) nor a listing of the folder (readdirSync names the folder) */

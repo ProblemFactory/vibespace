@@ -21,26 +21,26 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checker } from './lib/check.mjs';
-import { J, mod, HOME, SS, N, FL, LINES, HP, HAT, pool, LIVE, MUT, read, changed, routes, HUB, through, ask, SETTINGS, older, upward, MIN, when, uid, stampOf, typed, agent, said, call, result, chat, LONG,
+import { J, mod, HOME, SS, N, FL, LINES, HP, HAT, pool, LIVE, MUT, read, changed, routes, HUB, through, ask, ROADS, older, upward, MIN, when, uid, stampOf, typed, agent, said, call, result, chat, LONG,
   PROPOSALS, put, proposal, KINDS, NAMES, COUNTED, counted, kindOf, momentsOf, bytesTo, file, loaded, born, say, lineOf, sigs, cardAt, askFor, cut } from './lib/floor-hub.mjs';   // the hub's half made by hand: its lists, its routes, the step's call
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { ok, report } = checker();
 /** THE SEAM of a list that begins at line `at`, against the whole load `W`: → what is wrong, by the road ([] = every card once, in order) */
-const seam = async (w, W, at, { count = 10, settings = SETTINGS } = {}) => {
+const seam = async (w, W, at, { count = 10, roads = ROADS } = {}) => {
   const want = sigs(W, W.list()), bad = [];
   const judge = (road, cards) => {
     const got = sigs(w, cards), ids = cards.map((m) => m.id);
     if (J(got) !== J(want) || new Set(ids).size !== ids.length) bad.push({ road, n: [got.length, want.length], missing: want.filter((s) => !got.includes(s)).slice(0, 3), more: got.filter((s, i) => !want.includes(s) || got.indexOf(s) !== i).slice(0, 3), twice: ids.length - new Set(ids).size });
   };
-  for (const on of settings) {
+  for (const on of roads) {
     const pages = await upward(w, at, count, on);
     if (on && pages.some((p) => p.cards !== 'range')) bad.push({ road: 'the range\'s cards', cards: pages.map((p) => p.cards || p.refused || null) });
     if (pages.some((p) => p.ownCards)) bad.push({ road: on ? 'by line, range' : 'by line, slab', ownCards: 'unread' });
     judge(on ? 'by line, range' : 'by line, slab', [...pages.flatMap((r) => r.messages || []), ...w.list()]);
   }
-  if (settings.includes(true)) {   // by the id of the list's first card: the page holds the anchor's own line too, the page of the window keeps the card it has
-    const held = new Set(w.list().map((m) => m.id)), r = await ask(w, { at: '1', before: w.list()[0].uuid, count: '2000' });
+  if (roads.includes(true)) {   // by the id of the list's first card: as the page asks after its file moved
+    const held = new Set(w.list().map((m) => m.id)), r = await ask(w, { before: w.list()[0].uuid, count: '2000' });
     judge('by id', [...(r.messages || []).filter((m) => !held.has(m.id)), ...w.list()]);
   }
   return bad;
@@ -173,7 +173,7 @@ try {
     const w = await loaded(chat(LONG), { from: 20 }), c = w.list().find((m) => m.role === 'tool' && m.srcLine < AT), line = c.srcLine;
     c.permission = { requestId: 'p1', toolName: 'Bash', input: {}, resolved: 'denied' };
     const r = cut(w, AT), drawn = [];
-    for (const on of SETTINGS) { const p = (await older(w, 20, AT, on)).messages.find((m) => m.toolCallId === c.toolCallId); drawn.push([!!p, p && p.permission ? 'its ask' : 'no ask', J((p && p.content) || null).includes('four')]); }
+    for (const on of ROADS) { const p = (await older(w, 20, AT, on)).messages.find((m) => m.toolCallId === c.toolCallId); drawn.push([!!p, p && p.permission ? 'its ask' : 'no ask', J((p && p.content) || null).includes('four')]); }
     ok(r.ok === true && Number.isInteger(line) && J(drawn) === J([[true, 'no ask', true], [true, 'no ask', true]]), 'a call whose ask was settled leaves with the others; the older page draws it with its result, and without the word that it was denied (a limit, named)', { r, drawn });
   });
   // THE SEARCH INDEX, a batch of it refused behind a cut: a card kept for the older pages is sent again with them, and is none of those that left the list. By the CARD's id: a notice's
@@ -456,8 +456,8 @@ try {
   await section(async () => {
     const floorWith = (tag, edits) => MUT.load('src/server/history-floor.js', changed('src/server/history-floor.js', edits, tag), tag);
     const recs = chat(LONG), W = await loaded(recs, { stores: fill, live: false, lines: false });
-    const scene = async (F, o = {}) => { const w = await loaded(recs, { from: 20, stores: fill, ...o }), n = w.ops.length, r = cut(w, AT, F); return { w, r, ops: w.ops.slice(n).map((x) => x.op), bad: r.ok ? await seam(w, W, AT, { settings: o.settings || [true] }) : [r] }; };
-    const stampLeft = await scene(floorWith('stamp-left', [['  session._residentStart = start;\n', '']]), { settings: [false] });
+    const scene = async (F, o = {}) => { const w = await loaded(recs, { from: 20, stores: fill, ...o }), n = w.ops.length, r = cut(w, AT, F); return { w, r, ops: w.ops.slice(n).map((x) => x.op), bad: r.ok ? await seam(w, W, AT, { roads: o.roads || [true] }) : [r] }; };
+    const stampLeft = await scene(floorWith('stamp-left', [['  session._residentStart = start;\n', '']]), { roads: [false] });
     ok(stampLeft.r.ok === true && stampLeft.bad.some((b) => (b.missing || []).length > 0), 'RED (the stamp left behind): the page above the floor begins where the load began, and what lies between is nowhere', stampLeft.bad.map((b) => [b.road, b.n]));
     const notKept = await scene(floorWith('not-kept', [['  mm.olderDues = older;\n', '']]));
     ok(notKept.r.ok === true && notKept.bad.some((b) => (b.missing || []).some((s) => NAMES.some((k) => s.startsWith(J([k]).slice(0, -1))))), 'RED (a store\'s card not kept aside): it left the list and stands on no page', notKept.bad.map((b) => [b.road, b.missing]));
@@ -466,9 +466,9 @@ try {
     const quiet = await scene(floorWith('no-op', [["  try { mm._emit({ op: 'historyFloor', historyFloor: floor }); } catch (e) { untold = String((e && (e.code || e.name)) || 'error'); }\n", '']]));
     ok(quiet.r.ok === true && quiet.ops.length === 0 && quiet.bad.length === 0, 'RED (the op left out): the cut is whole and no page hears of it', quiet.ops);
     const zero = { from: 0, seeded: false }, bare = await scene(floorWith('unseeded', [[", ...(stamp.byte === 0 ? { seeded: true } : {})", '']]), zero), shipped = await scene(FL, zero);
-    const plain = async (x) => (await ask(x.w, { endLine: String(AT), count: '10' }, true)).cards;   // a page of an older bundle: it asks by line alone, without the word `at`, and there the stamp's word decides (rangeRoad)
+    const plain = async (x) => (await ask(x.w, { endLine: String(AT), count: '10' }, true)).cards;   // the stamp's word decides (rangeRoad)
     const roads = [await plain(shipped), await plain(bare)];
-    ok(shipped.bad.length === 0 && bare.r.ok === true && J(roads) === J(['range', 'unseeded']), 'RED (a list loaded from its file\'s first byte, stamped without its word that it is numbered as the whole): a page asked by line alone loses the range\'s cards', roads);
+    ok(shipped.bad.length === 0 && bare.r.ok === true && J(roads) === J(['range', 'unseeded']), 'RED (a list loaded from its file\'s first byte, stamped without its word that it is numbered as the whole): the pages above the floor lose the range\'s cards', roads);
     // the load's own word that it holds cards from above its stamp: nothing in a cut proves that it no longer does
     const aheadOf = async (F) => { const w = await loaded(recs, { from: 20 }); w.session._residentStart = { ...w.session._residentStart, ahead: true }; const r = cut(w, AT, F); return [r.ok, w.session._residentStart.ahead || false]; };
     const cleared = await aheadOf(floorWith('ahead-cleared', [['held: false, ...(stamp.byte', 'held: false, ahead: false, ...(stamp.byte']]));

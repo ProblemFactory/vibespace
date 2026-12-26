@@ -2455,16 +2455,14 @@ export default {
   "Hook events (context injections, plugin hooks, stop nudges) render as collapsible ✓/✗ cards. Turn off to hide them all — applies to open chats instantly.": "フックイベント（コンテキスト注入、プラグインフック、停止リマインダー）は折りたたみ可能な ✓/✗ カードとして表示されます。オフにするとすべて非表示 — 開いているチャットに即時適用されます。",
   "Hide hooks with no output": "出力のないフックを隠す",
   "Hooks like PostToolUse fire on every tool call with nothing to show — by default those render no card at all. Turn off to see every hook event. Applies to newly loaded history (reopen the window for existing views).": "PostToolUse などのフックはツール呼び出しごとに発火しますが表示する内容がありません — デフォルトではカード自体を表示しません。オフにするとすべてのフックイベントが見えます。新しく読み込む履歴に適用されます（既存ビューはウィンドウを開き直してください）。",
-  "Draw older messages as the whole conversation does": "古いメッセージを会話全体と同じに描く",
-  "The older messages of a long Claude conversation on this machine are drawn from one read of the whole conversation, where that read was ready when it opened: a subagent or workflow started there shows how it ended.": "このマシンにある長い Claude の会話では、開いたときに会話全体の読み取りが済んでいれば、古いメッセージをその一度の読み取りから描きます：そこで始まったサブエージェントやワークフローは、どう終わったかを示します。",
-  "Otherwise, and with this off, each older page is drawn by itself: a background subagent or a workflow whose end is on a later page keeps saying it is running. A tool's result shows either way.": "そうでないとき、またはこの設定がオフのときは、古いページを一枚ずつ単独で描きます：終わりが後のページにあるバックグラウンドのサブエージェントやワークフローは実行中のまま表示されます。ツールの結果はどちらでも表示されます。",
   "Open a long conversation from its newest part": "長い会話を最新の部分から開く",   // E8 (b): the held smallFirstLoad row
   "A long conversation opens from its newest 4 MiB instead of its newest 32 MiB, and its older messages come as you scroll. Off opens from the newest 32 MiB.": "長い会話を最新の 32 MiB ではなく最新の 4 MiB から開き、古いメッセージはスクロールに合わせて読み込みます。オフでは最新の 32 MiB から開きます。",
-  "Only with older messages drawn as the whole conversation does, and only for a Claude conversation on this machine.": "古いメッセージを会話全体と同じに描く設定がオンのときだけ、このマシン上の Claude の会話だけに効きます。",
+  "Only for a Claude conversation on this machine.": "このマシン上の Claude の会話だけに効きます。",
   "This history was read again while this window was open, so the window is drawn again from it.": "このウィンドウを開いている間に履歴が読み直されたため、ウィンドウを読み直した内容で描き直します。",   // B-1309 step A: a copy of a paired machine's file that moved
   "This window lost its place in the history, so it is drawn again from the newest messages.": "このウィンドウは履歴の中での位置を見失ったため、最新のメッセージから表示し直します。",   // E8 (b) (主开发 r12487 (b), r16307): a View History drawn anew
   "This history could not be read as this window shows it.": "この履歴を、このウィンドウが表示しているとおりには読み込めませんでした。",   // E8 (b) (主开发 r12651 b1): one mark refused twice — said, with a way to try again
   "This conversation is too large to draw its older messages as a whole, so they are drawn page by page: a subagent or workflow whose end is on a later page may show as still running.": "この会話は大きすぎるため、古いメッセージを全体として描けず、ページごとに描きます：終わりが後のページにあるサブエージェントやワークフローは実行中と表示されることがあります。",
+  "Earlier messages are drawn page by page here, each page by itself: a subagent or workflow whose end is on a later page may show as still running.": "ここでは古いメッセージを1ページずつ別々に描きます：終わりが後のページにあるサブエージェントやワークフローは実行中と表示されることがあります。",
   "Earlier messages were still being read, so this page is drawn by itself: a subagent or workflow whose end is on a later page may show as still running.": "古いメッセージをまだ読み込み中だったため、このページは単独で描かれています：終わりが後のページにあるサブエージェントやワークフローは実行中と表示されることがあります。",
   "This page could not be checked for messages taken back later: some shown here may have been taken back without a mark.": "このページは、あとで取り消されたメッセージを確認できませんでした。ここに表示されているものは、印がなくても取り消し済みの場合があります。",
   "VibeSpace's own cards could not be placed on this page: messages from other agents, notices and files of this time may not be shown here.": "このページには VibeSpace 自身のカードを配置できませんでした。この時間帯の他のエージェントからのメッセージ、通知、ファイルが表示されていない場合があります。",
@@ -4022,8 +4020,6 @@ export default {
   "Couldn't load earlier messages: the VibeSpace agent on the machine this conversation runs on is too old to read them — reconnect the machine to upgrade it": "以前のメッセージを読み込めませんでした：この会話が動いているマシンの VibeSpace エージェントは古く、それらを読めません —— マシンを再接続するとアップグレードされます",
   "Couldn't load earlier messages: this conversation's files on its machine have changed, and this hub does not have all of the new ones": "以前のメッセージを読み込めませんでした：この会話のファイルはマシン側で変わっており、このハブは新しいファイルをまだすべては持っていません",
   "Couldn't load earlier messages yet: they are still being read — try again in a moment": "以前のメッセージはまだ読み込めません：まだ読み取り中です。しばらくしてからもう一度お試しください",
-  "Couldn't load earlier messages: the place of these messages in the saved history could not be found": "以前のメッセージを読み込めませんでした：保存された履歴の中でこれらのメッセージの位置が見つかりませんでした",
-  "Couldn't load earlier messages here: this conversation is too long to draw them above the messages shown — jump to them from the minimap": "ここでは以前のメッセージを読み込めません：この会話は長すぎて、表示中のメッセージの上に描画できません。ミニマップからジャンプしてください",
   "Couldn't load more of this conversation: its saved history moved (forked or replaced) — open it again to read it as it is now": "この会話の続きを読み込めません：保存された履歴が移動しました（フォークまたは置き換え）。もう一度開くと現在の内容で読めます",
   "This conversation's saved history moved (forked or replaced) — searched again in it as it is now": "この会話の保存された履歴が移動しました（フォークまたは置き換え）。現在の内容でもう一度検索しました",
   "This conversation was read again, so what this search had found is out of date — press Enter to search it again": "この会話は読み込み直されたため、これまでの検索結果は古くなりました。Enter を押すともう一度検索します",
@@ -4032,8 +4028,6 @@ export default {
   "Couldn't jump there: this conversation's saved history moved — the minimap is drawn again": "そこへジャンプできません：この会話の保存された履歴が移動しました。ミニマップを描き直しました",
   "Couldn't jump there: this conversation's saved history moved, and the minimap could not be drawn again": "そこへジャンプできません：この会話の保存された履歴が移動し、ミニマップも描き直せませんでした",
   "Couldn't jump there: this conversation's saved history moved — the minimap has not answered yet": "そこへジャンプできません：この会話の保存された履歴が移動しました。ミニマップはまだ応答していません",
-  "This view was opened by a setting that has since been turned off, so it can't load more here — go to the latest messages to read the whole conversation": "このビューは現在オフになっている設定で開かれたため、ここではこれ以上読み込めません。最新のメッセージへ移動すると会話全体を読めます",
-  "Couldn't jump there: the setting this jump used has been turned off — scroll up to read the earlier messages": "そこへジャンプできません：このジャンプが使う設定はオフになりました。上にスクロールすると以前のメッセージを読めます",
   "Go to the latest messages": "最新のメッセージへ移動",
   "Open again": "もう一度開く",
   "The search could not finish: this hub could not save its copy of this conversation's history — press Enter to try again": "検索を完了できませんでした：このハブはこの会話の履歴のコピーを保存できませんでした —— Enter キーでもう一度試せます",

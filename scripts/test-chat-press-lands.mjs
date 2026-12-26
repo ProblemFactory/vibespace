@@ -242,7 +242,7 @@ const crossed = async (Of, line, act) => {
 };
 const NINE = { ts: T0 + 9 * 60000, id: 's:u:9', startIdx: 299 };
 const ACTS = {
-  'a press on another row': (x) => x.v._jumpToFileTime(NINE.ts, undefined, NINE), 'the way back to the newest': (x) => x.v._noteUserNav('jumpToBottom'), 'a wheel': (x) => { x.v._lastPositionAt = 7; },
+  'a press on another row': (x) => x.v._jumpToFileTime(NINE.ts, undefined, NINE), 'the way back to the newest': (x) => x.v._noteUserNav('jumpToBottom'), 'a wheel': (x) => { x.v._lastPositionAt = 7; },   // stale-pins: kept — the acts' own names
   'a search\'s landing': (x) => { x.v._search = { _lastRevealAt: 7 }; }, 'the view drawn anew': (x) => { x.v._gapRedraws = 1; },
 };
 await leg('§2 overtaken while the map is asked again', async () => {
@@ -293,7 +293,7 @@ await leg('§2 a Retry carries what the press carried', async () => {
   ok(p.wiped, 'RED (the index alone): the Retry replaces the pane with a page that does not hold the message', p);
   /** a search hit of another file than the map's: its page failed; the Retry's page is empty */
   const hit = async (Of) => { let n = 0; const x = viewOf(Of, { async _gapFetch(url) { x.seen.asks.push(url); return n++ ? { ok: true, data: { messages: [] } } : { ok: false, data: null }; } }); await x.v.jumpToFileMatch({ line: 4320, ts: T0 - 5000000, id: 's:u:hit', file: 'the-hits-file' }); await x.seen.rows[0].retry(); clearTimeout(x.v._jumpGuardTimer); return { files: x.seen.asks.map((u) => (/[?&]file=([^&]*)/.exec(u) || [])[1]), said: x.seen.said, kept: x.list.wiped === 0 }; };
-  const h = await hit(ChatView), F = await seekWithout('hitfile', [['this._teleAgainNext = () => this.jumpToFileMatch(match.held === true ? { ...match, since: Date.now() } : match); ', '']]), Q = await seekWithout('silent', [["if (!el && this._jumpMiss === 'empty' && !this._lastTeleportRefused && !this._disposed) this._showHistoryStatus(", 'if (false) this._showHistoryStatus(']]), f = await hit(F), q = await hit(Q);
+  const h = await hit(ChatView), F = await seekWithout('hitfile', [['this._teleAgainNext = () => this.jumpToFileMatch(match); ', '']]), Q = await seekWithout('silent', [["if (!el && this._jumpMiss === 'empty' && !this._lastTeleportRefused && !this._disposed) this._showHistoryStatus(", 'if (false) this._showHistoryStatus(']]), f = await hit(F), q = await hit(Q);
   ok(h.files.join() === 'the-hits-file,the-hits-file' && h.said.length === 2 && h.said[1].includes(SAID.part) && h.kept, 'a search hit\'s Retry carries the hit and its file, and says it when that page comes back with no card', h);
   ok(f.files.join() === 'the-hits-file,the-file' && q.said.length === 1, 'REDS: the line alone — the Retry reads another file\'s line; no word — the press answers with silence', { f: f.files, q: q.said });
 });
@@ -355,13 +355,10 @@ await leg('§3 a line that is a record\'s second place: the jump goes on with th
   const D = await teleport(await seekWithout('landed', [["if (r.ok && Number.isInteger(r.data?.landed)) {", 'if (false) {']]), roundFirst(900, 1500));
   ok(D.r === null && D.kept && D.v._jumpMiss === 'empty', 'RED (the hub\'s word not read): the page round the first line is taken for another part of the file, and the jump lands nowhere', { r: D.r && D.r.dataset.line, miss: D.v._jumpMiss, kept: D.kept });
 });
-await leg('§3 …on the road of a held card, where two jumps cross, and inside a part that is loaded', async () => {
-  // the read of a card the hub holds (at=1&endLine) says what it wants too, and goes by the hub's word: its page ends behind the record's first line
-  const HELD = { _historyAt: true, _teleHeldNext: {} }, held = (Of) => teleport(Of, roundFirst(604, 1201), HELD), a = await held(ChatView), A = await held(await seekWithout('held-landed', [['if (r.ok && Number.isInteger(r.data?.landed)) {', 'if (!atRead && r.ok && Number.isInteger(r.data?.landed)) {']]));
-  ok(a.seen.asks.length === 1 && /[?&]at=1&endLine=4321&/.test(a.seen.asks[0]) && /[?&]want=4320(&|$)/.test(a.seen.asks[0]) && !!a.r && a.r.dataset.line === 1200 && a.v._teleLine === 1200 && A.r === null && A.kept, 'a held card\'s read: the ask says its line, the landing is the line the hub names; RED (that road deaf to it): nothing is landed on', { asks: a.seen.asks, at: a.r && a.r.dataset.line, red: A.r && A.r.dataset.line });
+await leg('§3 …where two jumps cross, and inside a part that is loaded', async () => {
   // two hits pressed one right behind the other: the older one's answer comes first and names another line — of ITS record, never of the newer hit
   const cross = async (Of) => {
-    const send = {}, x = viewOf(Of, { _historyAt: true, _gapFetch(url) { x.seen.asks.push(url); return new Promise((r) => { send[(/[?&]want=(\d+)/.exec(url) || [])[1]] = r; }); } }), hit = (line) => ({ line, ts: T0 - 5000000, id: `s:u:L${line}` });
+    const send = {}, x = viewOf(Of, { _gapFetch(url) { x.seen.asks.push(url); return new Promise((r) => { send[(/[?&]want=(\d+)/.exec(url) || [])[1]] = r; }); } }), hit = (line) => ({ line, ts: T0 - 5000000, id: `s:u:L${line}` });
     const one = hit(4320), two = hit(6000), p = x.v.jumpToFileMatch(one), q = x.v.jumpToFileMatch(two);
     await new Promise((r) => setTimeout(r, 0)); send[4320](roundFirst(900, 1500)); const first = await p; send[6000](pageOf(5700, 6300)); const last = await q;
     clearTimeout(x.v._jumpGuardTimer); clearTimeout(x.v._cvRestoreTimer);
@@ -1092,13 +1089,13 @@ console.log('\n§8 the two edges of the hub\'s list');
 await leg('§8 a window\'s edge moves by what came', async () => {
   /** a window of the cards from `at[0]` to `at[1]` of a hub's 300, paged once each way by a hub that answers at most `most` a page, the first ones of what was asked, or (`late`) the last ones, and says that it begins later: the edges, what was drawn, how many rows
    *  with a Retry, how many asks */
-  const paged = async (Of, way, most, at = [100, 150], { pane = way === 'up' ? 5000 : 300, opts = {}, over = {}, late = false } = {}) => {
+  const paged = async (Of, way, most, at = [100, 150], { pane = way === 'up' ? 5000 : 300, count = 50, over = {}, late = false } = {}) => {
     const drawn = [], asks = [], tall = { childElementCount: 0, children: [], scrollTop: 0, scrollHeight: 5000, clientHeight: pane, querySelector: () => null, insertBefore() { } };
     const { v, seen } = viewOf(Of, { _messageList: tall, _windowStart: at[0], _windowEnd: at[1], _total: 300, async _fetchMessages(from, n) { asks.push(`${from}+${n}`); const first = late ? from + Math.max(0, n - most) : from; return { messages: Array.from({ length: Math.min(n, most) }, (_, i) => ({ id: first + i })), at: first }; },
-      _onCreateMessage(m) { drawn.push(m.id); }, _renderDetached(m) { drawn.push(m.id); return {}; }, _withViewportAnchor(f) { f(); return true; }, _historyAtOn() { return false; },
+      _onCreateMessage(m) { drawn.push(m.id); }, _renderDetached(m) { drawn.push(m.id); return {}; }, _withViewportAnchor(f) { f(); return true; },
       _reserveFreshHeights() { }, _updateRuns() { }, _trimTop() { }, _trimBottom() { }, _applyWheelCarry() { }, _dropWheelCarry() { }, _liftLoadLock() { }, ...over });
     const doc = globalThis.document; globalThis.document = { createDocumentFragment: () => ({ appendChild() { } }) };
-    try { await (way === 'up' ? v._extendTop(50, opts) : v._extendBottom()); } finally { globalThis.document = doc; }
+    try { await (way === 'up' ? v._extendTop(count) : v._extendBottom()); } finally { globalThis.document = doc; }
     return { v, seen, asks, drawn: drawn.sort((a, b) => a - b), at };
   };
   const page = async (Of, way, most, where, o) => {
@@ -1120,10 +1117,10 @@ await leg('§8 a window\'s edge moves by what came', async () => {
   // a pane that is far from full asks on while pages come whole; behind a short one it asks nothing more
   const full = { pane: 5000 }, on = await page(ChatView, 'down', 200, [100, 150], full), stop = await page(ChatView, 'down', 30, [100, 150], full), goes = await page(await viewWithout('goesdown', [['retry: () => this._extendBottom(count) }); break; }', 'retry: () => this._extendBottom(count) }); }']]), 'down', 30, [100, 150], full);
   ok(on === '100-300 whole silent 150+50,200+100' && stop === `100-180 whole ${DOWN} 150+50` && goes.split(' ').pop().split(',').length > 1, 'a pane that is not full yet pages on by itself, and stops at the page that came short; RED: it asks on below the gap', { on, stop, goes });
-  // the Retry of a page that came short, or not at all, is the ask that failed: of a view that pages by its cards' names, the one ask the hub sent back to the places of its list
-  const pressed = async (Of, over) => { const x = await paged(Of, 'up', 30, [100, 150], { opts: { index: true }, over: { _historyAtOn: () => true, ...over } }), calls = []; x.v._extendTop = (n, o) => { calls.push(J([n, o])); }; Object.assign(x.v, { _installSeekSentinel() { return this._seekSentinel = { isConnected: true }; }, _loadEarlierGap() { calls.push('by line'); } }); x.seen.rows[0].retry(); return calls.join(); };
-  const gone = { async _fetchMessages() { throw new Error('gone'); } }, same = [await pressed(ChatView), await pressed(ChatView, gone)], bare = await viewWithout('bareretry', [['retry: () => this._pageUp({ press: true, count, index }) }); break; }', 'retry: () => this._pageUp({ press: true, count }) }); break; }'], [': this._pageUp({ press: true, count, index })),', ': this._pageUp({ press: true, count })),']]), other = [await pressed(bare), await pressed(bare, gone)];   // stale-pins: kept — the red copy's own text
-  ok(same.every((x) => x === '[50,{"index":true}]') && other.every((x) => x === 'by line'), 'its Retry asks by the same road; RED: by the other one, whose loader may take the press for a scroll of its own and do nothing', { same, other });
+  // the Retry of a page that came short, or not at all, is the ask that failed, by its place in the list and of as many cards
+  const pressed = async (Of, over) => { const x = await paged(Of, 'up', 30, [100, 150], { count: 40, over }), calls = []; x.v._extendTop = (n, o) => { calls.push(J([n, o])); }; Object.assign(x.v, { _installSeekSentinel() { return this._seekSentinel = { isConnected: true }; }, _loadEarlierGap() { calls.push('by line'); } }); x.seen.rows[0].retry(); return calls.join(); };
+  const gone = { async _fetchMessages() { throw new Error('gone'); } }, same = [await pressed(ChatView), await pressed(ChatView, gone)], bare = await viewWithout('bareretry', [['retry: () => this._pageUp({ press: true, count }) }); break; }', 'retry: () => this._pageUp({ press: true }) }); break; }'], [': this._pageUp({ press: true, count })),', ': this._pageUp({ press: true })),']]), other = [await pressed(bare), await pressed(bare, gone)];   // stale-pins: kept — the red copy's own text
+  ok(same.every((x) => x === '[40,null]') && other.every((x) => x === '[50,null]'), 'its Retry asks for the same stretch of the list; RED: for another one', { same, other });
   // a card that comes live while cards below the window are missing: counted at the ↓, not drawn under the gap
   const comes = async (Of) => { const { v } = await paged(Of, 'down', 30, [100, 150], { over: { _pinned: false, _newMsgCount: 0, _applyInitHealth() { }, _turnSeqNote() { }, _mapLiveTurn() { } } }); v._total = 200; if (v._windowEnd > 200) v._windowEnd = 200; delete v._onCreateMessage; try { v._onCreateMessage({ id: 'live', role: 'assistant', content: [] }); } catch { } return `${v._renderedMsgIds.has('live') ? 'drawn' : 'counted'} ${v._newMsgCount} ${v._windowEnd}/${v._total}`; };
   const later = await comes(ChatView), under = await comes(E);
@@ -1168,8 +1165,8 @@ await leg('§8 «no record» is said only of the file\'s first line', async () =
     return `${r} ${landSaid.map((s) => (KEPT.test(s) ? 'kept' : s === SAID.part ? 'unread' : s === 'The record that filed it is not drawn in this chat' ? 'unfound' : s)).join('|') || 'silent'} ${asks}`;
   };
   const NC = await needsWithout('said'), kept = { over: { _historyNotShown: true } }, unread = { over: { _historyNotLoadedEl: { isConnected: true } } };
-  /** the conversation redrawn while the hub is asked (its history read again): the answer is of a list that is gone */
-  const crossed = (times) => ({ over: { _historyAt: true, async _gapFetch() { if (times-- > 0) this._gapRedraws = (this._gapRedraws || 0) + 1; return { ok: true, data: { gap: null } }; } } });
+  /** the conversation redrawn while the hub is asked, from a history read again (what was learned of the list is forgotten with it): the answer is of a list that is gone */
+  const crossed = (times) => ({ over: { async _gapFetch() { if (times-- > 0) { this._gapRedraws = (this._gapRedraws || 0) + 1; this._gapForgets = (this._gapForgets || 0) + 1; } return { ok: true, data: { gap: null } }; } } });
   const told = [await end(NC, null), await end(NC, { tailStartLine: 0 }), await end(NC, null, { start: 0 })], dark = [await end(NC, { tailStartLine: 6000 }), await end(NC, { tailStartLine: 6000 }, { start: 0 }), await end(NC, undefined)], away = [await end(NC, null, kept), await end(NC, null, unread), await end(NC, null, { list: ofPart }), await end(NC, null, { list: ofPart, start: 0 })];
   ok(told.every((x) => x === 'end kept 1'), 'the hub says there is no older part, or one that begins at line 0: «asked before the record was kept»', told);
   ok(J(dark) === J(['null unfound 1', 'null unfound 1', 'null unread 1']), 'its list begins further down the file, or it could not say: not known, and the sentence is not said', dark);
@@ -1292,8 +1289,7 @@ await leg('§8 every asker lays a page where the answer says it begins', async (
 });
 /** THE LANDING of an item filed at line `at`, over the REAL view's own roads: the hub's list begins at line `from` of the file (0: it holds the file whole), its last fifty cards drawn, the reader at the end. `answer(what, n)` = the hub's
  *  reply in place of the true one (undefined: the true one); `box` false: what is landed on has no box; `acted` = the reader wheels while that ask is out; `listFails` = a page of the list cannot be read; `mapped` = the page's map is drawn
- *  before the press ('late': it is asked, and comes behind the first page of the list); `mapOf` = what it says otherwise; `crossed` = the asks under which the conversation is drawn anew, one each time (its page keeps a record of each ask then:
- *  history-at), its map gone with it and asked for by that drawing unless `asks` is false (it drew what is no list of the hub's); `sameMs` = that act is stamped in the landing's own millisecond; `slow` = the ask of the map that takes its time (the first, the second); `item` = the item's own facts; `over` = the view's */
+ *  before the press ('late': it is asked, and comes behind the first page of the list); `mapOf` = what it says otherwise; `crossed` = the asks under which the conversation is drawn anew, one each time, its map gone with it and asked for by that drawing unless `asks` is false (it drew what is no list of the hub's); `sameMs` = that act is stamped in the landing's own millisecond; `slow` = the ask of the map that takes its time (the first, the second); `item` = the item's own facts; `over` = the view's */
 const landOn = async (NC, at, { Of = ChatView, from = 6000, filed = [at], answer = null, box = true, acted = null, listFails = false, mapped = false, mapOf = {}, crossed = [], asks = true, slow = 0, sameMs = false, item = {}, over = {} } = {}) => {
   const saved = savedOf({ filed }), held = saved.filter((m) => m.srcLine >= from), out = { asks: [], shown: [], marks: 0, navs: [], ends: 0, back: 0, lists: 0 }, it = askAt(at, item), open = it.status === 'open';
   landSaid.length = 0;
@@ -1301,7 +1297,7 @@ const landOn = async (NC, at, { Of = ChatView, from = 6000, filed = [at], answer
   // THE READER'S ACT IS LATER THAN THE LANDING'S MARK WHATEVER THE CLOCK SAYS (主开发 r17872): only a LATER stamp counts, and a wait of 3 ms does not make one. Node counts a
   // timer from its loop's own last look at the clock, so behind 3 ms of work it is due at once, in the mark's own millisecond (the hosted runner, once: the record's page came down on the reader)
   const acts = async (v) => { await tick(); v._lastPositionAt = sameMs ? v._lastNavAt : Date.now() + 1; await tick(); };
-  const x = viewOf(Of, { _gapMinimapActive: false, _gapMapFile: null, _historyAt: crossed.length > 0, _total: held.length, _windowStart: held.length - 50, _windowEnd: held.length, _messages: held.slice(-50), _elements: new Map(), _pinned: true, _chatMinimap: fileMap(), _lastNavAt: 0,
+  const x = viewOf(Of, { _gapMinimapActive: false, _gapMapFile: null, _total: held.length, _windowStart: held.length - 50, _windowEnd: held.length, _messages: held.slice(-50), _elements: new Map(), _pinned: true, _chatMinimap: fileMap(), _lastNavAt: 0,
     app: { _inboxModel: { todos: { open: open ? [it] : [], resolved: open ? [] : [it] } } }, _noteUserNav(via) { out.navs.push(via); this._lastNavAt = Date.now(); }, _noteTailPress() { }, _scrollToBottom() { out.ends++; }, async jumpToBottom() { out.back++; this._teleported = false; return true; }, _updateRuns() { },
     _onCreateMessage(m) { const el = new Card({ msgId: m.id, ts: m.ts, line: m.srcLine }); this._messageList.appendChild(el); this._elements.set(m.id, el); this._messages.push(m); },
     async _fetchMessages(o, n) { out.lists++; if (listFails) throw new Error('storage'); if (mapped === 'late') { comes(); await tick(); } if (acted === 'list') await acts(this); return { messages: held.slice(o, o + n), at: o }; },

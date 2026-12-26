@@ -1,20 +1,21 @@
 #!/usr/bin/env node
-// E7 STEP ONE «history-at» (memo 3 §E7 «one position on the wire»; 主开发 r9119 / r9141 / r9254; lane bl-chat-a) — an OLDER page by the
-// window's first card's ID, then by LINE, for every file, on E4 stage 1's range cards. In-process, over MADE-UP claude transcripts
-// written at run time; the id column and the converter run in this process (src/adapters/codex.js transcriptFolds / transcriptConvert —
-// the very functions the transcript pool's workers run), the transcript service is the real one.
-//   §1 PURE (src/history-at.js): the road's three facts; the anchor (never a hub-made card, never the stdout placeholder); the id's
-//      place (none / twice / unjudged — never a guessed line); an older page's lines (the anchor's INCLUDED, bounded, never below 0)
-//   §2 THE FILE WHOLLY RESIDENT: jsonlGapInfo `always` answers it (line 0, `whole`) — the release's answer is no gap at all
-//   §3 THE PAGE BY ID, THEN BY LINE (transcript-service olderAt): the anchor's line from E4's id column; every card of the lines up to
-//      and including it, ids and order equal to the whole conversion's — the FIRST card of a record split across the window's top
-//      included (RED: a copy that excludes the anchor's line loses it); the next page by line ends where the first began
-//   §4 SAID BY NAME: an id no line holds, an id found twice, a placeholder — `anchor: 'unplaced'`; a range not ready inside the
-//      resident — `refused: 'range-not-ready'` (never E1's slab there: its ids are not the resident's)
-//   §5 THE WIRING: the route asks olderAt only under `at=1`, after the three facts; the attach answer says `historyAt`; the page says
-//      the word and routes its older page to the road (the real attach's legs are test-attach-rebuild's, the page's test-history-at-chrome)
+// WHERE AN OLDER PAGE BEGINS: BY PLACE IN THE HUB's LIST, AND BY THE FILE's LINES ABOVE IT (memo 3 §E7 «one position on the wire»; 主开发 r9119 / r9141 / r9254; ONE ROAD
+// since 2.369.461: 主开发 r17700 / r17789; lanes bl-chat-a, lg-vault-file). In-process, over MADE-UP claude transcripts written at run time; the id column and the converter run in
+// this process (src/adapters/codex.js transcriptFolds / transcriptConvert — the very functions the transcript pool's workers run), the
+// transcript service and the route are the real ones.
+//   §1 PURE (src/history-at.js): the anchor (never a hub-made card, never the stdout placeholder); the id's place (none / twice / unjudged — never a guessed line)
+//   §2 A LIST HELD FROM ITS FILE's FIRST LINE is answered by memory: nothing stands above it, and its map, its start, its walk and its older pages ask for no read of its file (RED: a
+//      copy of the route without that line asks for them). What reads a small file by lines says so itself (`whole=1`, a mark, a record's name)
+//   §3 THE FILE THAT MOVED: ONE page before a record's id, then by line — every card of the lines up to and including the record's, ids and order equal to the whole
+//      conversion's, the FIRST card of a record split across the page's top included (RED: a copy that excludes the record's line loses it); the next page by line ends where the
+//      first began; where no stamp says where the asking list begins, the page's own line is taken (RED: the start of another load clamps every page to nothing)
+//   §4 SAID BY NAME: an id no line holds, an id found twice, a placeholder — `anchor: 'unplaced'`; the lookup's own failure; §4b the file's mark; §4c who is told it (a page that says it reads it, of an
+//      agent whose cards name their record), and a window that outlives its session
+//   §5 THE WIRING: `at=1` (a page of 2.369.459 and before) is refused by the name it knows, before any read; no attach answer names a road; the page asks by place while its window begins
+//      past the hub's list (the real attach's legs are test-attach-rebuild's, the page's test-history-at-chrome)
 import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -32,48 +33,32 @@ const J = (x) => JSON.stringify(x);
 const HAT = require(path.join(REPO, 'src/history-at.js'));
 const CX = require(path.join(REPO, 'src/adapters/codex.js'));
 const SS = require(path.join(REPO, 'src/session-store.js'));
+const CL = require(path.join(REPO, 'src/server/card-lines.js'));
 const { createMessageManager } = require(path.join(REPO, 'src/normalizers.js'));
-const PREFIX = 'e7a70000-0000-4000-8000-0000000b0001';   // the hub session id both conversions mint with (the route's own prefix)
+const HOME = os.homedir();   // the suite's own (scripts/scratch.mjs)
+const PREFIX = 'gap';   // the prefix both conversions mint with: the route's own for a list no session of the hub names
 const SID = 'e7a70000-0000-4000-8000-0000000a0001';      // the conversation (its threadId)
 const REF = { backend: 'claude', sessionId: SID, cwd: ROOT };
 
+const MC = mutantCopies('history-at', REPO);
 console.log('§1 PURE (src/history-at.js)');
 {
-  // every case that needs the road OPEN says history.rangeCards ON by name (主开发 r9361: its default is the tree's — off in the release .436);
-  // `unset` reads the tree's own default through THE ONE READING
-  const W = { on: HAT.closedWhy({ word: true, rangeCards: true, cardUuid: true }), unset: HAT.closedWhy({ word: true, cardUuid: true }), noWord: HAT.closedWhy({ rangeCards: true, cardUuid: true }), off: HAT.closedWhy({ word: true, rangeCards: false, cardUuid: true }),
-    harness: HAT.closedWhy({ word: true, rangeCards: true, cardUuid: false }), paired: HAT.closedWhy({ word: true, rangeCards: true, cardUuid: true, host: 'machine-b' }) };
-  ok(W.on === null && W.unset === (HAT.rangeCardsOn(undefined) ? null : 'setting') && W.noWord === 'no-word' && W.off === 'setting' && W.harness === 'harness' && W.paired === 'paired-machine',
-    `the road's three facts (r9141 (4) (5)): open with the word, history.rangeCards ON (unset: the tree's default, ${HAT.rangeCardsOn(undefined) ? 'on' : 'off'}), a harness whose cards carry their uuid, this machine's file — else said by name (${J(W)})`);
   const real = '5e7a0000-0000-4000-8000-000000000123', ph = '5e7a0000-0000-4000-8000-000000000001';
-  const A = { hubMade: HAT.anchorOf([{ id: 'n1', uuid: null }, { id: 'p1', uuid: ph }, { id: 'c1', uuid: real }]), none: HAT.anchorOf([{ id: 'n1', uuid: null }, { id: 'n2' }]), bad: HAT.anchorable('not-a-uuid'), ph: HAT.anchorable(ph) };
-  ok(A.hubMade === real && A.none === null && A.bad === false && A.ph === false,
-    `the anchor (r9141 (6)): the first card from the window's top that carries a REAL record's uuid — a hub-made card (uuid null) and a live card's stdout placeholder are passed over; a window of none asks by index (${J(A)})`);
-  const P = { one: HAT.placeOf({ lines: [41] }), none: HAT.placeOf({ lines: [] }), twice: HAT.placeOf({ lines: [3, 9] }), long: HAT.placeOf({ lines: [], long: [{ line: 7 }] }), unj: HAT.placeOf({ lines: [5], unjudged: { lines: [6] } }), junk: HAT.placeOf({ unavailable: 'no-file' }) };
-  ok(J(P.one) === '{"line":41}' && P.none.unplaced === 'none' && P.twice.unplaced === 'twice' && P.long.unplaced === 'unjudged' && P.unj.unplaced === 'unjudged' && P.junk.unplaced === 'unread',
-    `the id's place (r9141 (7)): one line → that line; none, two or more, or a line it could not judge → said by name, never a guessed line; a column not read at all → «unread» (r9361), never «no line holds it» (${J(P)})`);
-  // 主开发 r9361, THE MUST: a FIRST older page the hub sent back takes the road that CAN read — never nothing
-  const R = { index: HAT.backRoad({ windowStart: 12, first: 0, olderFrom: 40 }), line: HAT.backRoad({ windowStart: 0, first: 0, olderFrom: 40 }), sayNone: HAT.backRoad({ windowStart: 0, first: 0, olderFrom: null }), sayZero: HAT.backRoad({ windowStart: 0, first: 0, olderFrom: 0 }) };
-  ok(R.index === 'index' && R.line === 'line' && R.sayNone === 'say' && R.sayZero === 'say',
-    `a first page sent back (r9361): the hub's list above the window → by index; the window at the hub's first card with the resident past line 0 → the LINE road from the resident's start; nothing known → the retry row by name (${J(R)}) — the page's own scene and its red (today's rule: nothing drawn, nothing said) are test-history-at-chrome's H`);
-  // 主开发 r9421 (a): a LATER page sent back never goes by index (the road's pages above the window would be drawn twice) and takes the
-  // line road only from below where it stands; the row promises «try again in a moment» only for a range still being drawn
-  const RL = { laterDeep: HAT.backRoad({ windowStart: 12, first: 0, olderFrom: 40, later: true, cursor: 300 }), laterAbove: HAT.backRoad({ windowStart: 0, first: 0, olderFrom: 40, later: true, cursor: 300 }),
-    laterAt: HAT.backRoad({ windowStart: 0, first: 0, olderFrom: 40, later: true, cursor: 40 }), laterBelow: HAT.backRoad({ windowStart: 0, first: 0, olderFrom: 40, later: true, cursor: 12 }) };
-  const W2 = { late: HAT.rowCode('range-not-ready', 'late'), over: HAT.rowCode('range-not-ready', 'over-budget'), slab: HAT.rowCode('range-not-ready', 'slab'), none: HAT.rowCode('range-not-ready'), unplaced: HAT.rowCode('anchor-unplaced'), read: HAT.rowCode('transcript-unreadable') };
-  ok(RL.laterDeep === 'say' && RL.laterAbove === 'line' && RL.laterAt === 'say' && RL.laterBelow === 'say' && W2.late === 'range-not-ready' && W2.over === 'over-budget' && W2.slab === null && W2.none === null && W2.unplaced === 'anchor-unplaced' && W2.read === 'transcript-unreadable',
-    `a LATER page sent back (r9421 (a)): never by index; the line road only from below where it stands; «try again in a moment» only for a range still being drawn (late) — a range the hub will not draw (over-budget) is its own cause: the row names the jump and offers no Retry (r9479 (3)); any other why the plain sentence (${J({ ...RL, ...W2 })}); the page's scenes and their reds are test-history-at-chrome's H`);
-  // THE ONE READING of history.rangeCards: the road's (rangeCardsOn) is the route's own E4 rangeOn, value for value
-  // (the attach walk, E4 (c) lines 6-10: the route reads the switch through transcript-service's rangeCardsOn, which asks this road's)
-  const RT0 = read('src/routes/sessions.js');
-  const m = /const rangeOn = createTranscriptService\.rangeCardsOn\(serverSetting\);/.exec(RT0);
-  const TSV = require(path.join(REPO, 'src/transcript-service.js'));
-  const routeOn = (v) => TSV.rangeCardsOn((k) => (k === 'history.rangeCards' ? v : undefined));
-  const same = [true, false, undefined].every((v) => routeOn(v) === HAT.rangeCardsOn(v));
-  ok(!!m && same, `the road stands behind the SAME setting as the route's ranges: history.rangeCards read alike for on, off and unset (the route: «${m ? 'rangeCardsOn' : 'not found'}» → ${J([true, false, undefined].map(routeOn))}; unset ⇒ ${HAT.rangeCardsOn(undefined)})`);
-  const L = { first: HAT.olderLines({ anchorLine: 41, count: 2000 }), small: HAT.olderLines({ anchorLine: 41, count: 10 }), next: HAT.olderLines({ endLine: 31, count: 10 }), zero: HAT.olderLines({ endLine: 0 }), cap: HAT.olderLines({ endLine: 100000, count: 99999 }) };
-  ok(J(L.first) === '{"fromLine":0,"toLine":42}' && J(L.small) === '{"fromLine":32,"toLine":42}' && J(L.next) === '{"fromLine":21,"toLine":31}' && J(L.zero) === '{"fromLine":0,"toLine":0}' && L.cap.toLine - L.cap.fromLine === 8000,
-    `an older page's lines: the first ends AFTER its anchor's line (included), a later one where the last began; ${L.small.toLine - L.small.fromLine} lines at most when asked so, 8000 at most ever, never below line 0 (${J(L)})`);
+  const A = { real: HAT.anchorable(real), none: HAT.anchorable(null), bad: HAT.anchorable('not-a-uuid'), ph: HAT.anchorable(ph) };
+  ok(A.real === true && A.none === false && A.bad === false && A.ph === false,
+    `what a page can be asked by (r9141 (6)): a REAL record's uuid, never a hub-made card's (uuid null) nor a live card's stdout placeholder (${J(A)})`);
+  const P = { one: HAT.placeOf({ lines: [41] }), none: HAT.placeOf({ lines: [] }), twice: HAT.placeOf({ lines: [3, 9] }), long: HAT.placeOf({ lines: [], long: [{ line: 7 }] }), unj: HAT.placeOf({ lines: [5], unjudged: { lines: [6] } }), junk: HAT.placeOf({ unavailable: 'no-file' }), own: HAT.placeOf({ lines: [3, 9] }, (n) => n === 9) };
+  ok(J(P.one) === '{"line":41}' && P.none.unplaced === 'none' && P.twice.unplaced === 'twice' && P.long.unplaced === 'unjudged' && P.unj.unplaced === 'unjudged' && P.junk.unplaced === 'unread' && J(P.own) === '{"line":9}',
+    `the id's place (r9141 (7)): one line → that line; none, two or more, or a line it could not judge → said by name, never a guessed line; a column not read at all → «unread» (r9361), never «no line holds it»; of a record written twice, the one place the asking list has (${J(P)})`);
+  // …AND A WINDOW's, by several of its records as they stand: a stretch that was written again (lines 10 to 13 a second time at 30 to 33), then line 34
+  const AT = { a: [10, 30], b: [11, 31], c: [12, 32], old: [14], late: [34], gone: [] }, among = (H, names) => H.placeAmong(names.split(' '), async (n) => H.placeOf({ lines: AT[n] })).then((x) => x.line ?? x.unplaced);
+  const ONE = MC.load('src/history-at.js', anchored(read('src/history-at.js'), 'of names.slice(0, NAMES)', 'of names.slice(0, 1)', 'topmost-alone'), 'topmost-alone'), ways = ['a b c old', 'a b c late', 'a b c', 'gone b old', 'gone'], got = [], red = [];
+  for (const w of ways) { got.push(await among(HAT, w)); red.push(await among(ONE, w)); }
+  ok(J(got) === '[10,30,30,11,"none"]' && J(red) === '[30,30,30,"none","none"]', 'where a window begins in a file its list was not read from: which of two places is told by what follows it there; nothing that follows stands once: the last place, so nothing above any of them is passed over; its topmost record is not in the file: the next one that is; none of them: said by name. RED (the topmost alone): the wrong place, and «not there» of a window whose next card is', { got, red });
+  const absent = async (names) => (await HAT.placeAmong(names.split(' '), async (n) => HAT.placeOf(n === 'long' ? { lines: [], long: [{ line: 7 }] } : { lines: AT[n] }))).missing ?? 0, lack = [];
+  for (const w of ['gone b old', 'gone gone late', 'b gone late', 'a b c', 'long late', 'late gone', 'long gone late', 'gone long late']) lack.push(await absent(w));
+  ok(J(lack) === '[1,2,0,0,0,0,0,1]', 'how many of the topmost this file does not hold is said with the place (none where the first of them stands, nor behind one it could not judge): a copy that begins later than the window', lack);
+  ok(Object.keys(HAT).sort().join() === 'HISTORY_AT,HISTORY_FLOOR,NAMES,anchorable,placeAmong,placeOf', `nothing of the road by record id is left in the file (主开发 r17789): ${Object.keys(HAT).join(', ')}`);
 }
 
 // ── a made-up claude transcript: user prompts, assistant records of ONE line drawing TWO cards (text + tool_use), tool results ──
@@ -110,70 +95,105 @@ function wholeOf(recs0) {
 const realFolds = CX.transcriptFoldsAsync, realConvert = CX.transcriptConvertAsync;
 CX.transcriptFoldsAsync = async (fp, backend, q, sent) => CX.transcriptFolds(fp, backend, q, sent);
 CX.transcriptConvertAsync = async (fp, backend, q) => CX.transcriptConvert(fp, backend, q);
-const { createTranscriptService } = require(path.join(REPO, 'src/transcript-service.js'));
-const svc = createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: null });
-const MC = mutantCopies('history-at', REPO);
+const svcFor = (M = require(path.join(REPO, 'src/transcript-service.js'))) => M.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: null });
+
+// THE ROUTE, mounted as the hub mounts it, over the real service: its file reads go to the transcript pool's workers, and every ask of them is counted
+const RT_REL = 'src/routes/sessions.js', CWD = path.join(HOME, 'work', 'shed');
+const pool = CX.transcriptPool(), poolCall = pool.call.bind(pool);
+let read0 = [];   // what was asked of the file, in order: an op of the pool, a lookup by id, a conversion
+pool.call = (op, ...a) => { read0.push(op); return poolCall(op, ...a); };
+{ const f = CX.transcriptFoldsAsync, c = CX.transcriptConvertAsync; CX.transcriptFoldsAsync = (...a) => { read0.push('folds'); return f(...a); }; CX.transcriptConvertAsync = (...a) => { read0.push(`convert ${a[2] && a[2].kind}`); return c(...a); }; }
+const LIVE = new Map();
+const mount = (R) => {
+  R.setup({ activeSessions: LIVE, webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (x) => new SS.SessionMessages(x, undefined, {}), BUFFERS_DIR: path.join(HOME, 'buffers'), PERMISSION_MODES: [], hosts: null, serverSetting: () => undefined });
+  const handle = R.router.stack.filter((x) => x.route && x.route.path === '/api/session-history-gap' && x.route.methods.get).pop().route.stack[0].handle;
+  return async (query) => {
+    let status = 200, body = null; read0 = [];
+    const res = { status(n) { status = n; return res; }, json(x) { body = x; return res; }, set() { return res; }, setHeader() { }, on() { }, end() { } };
+    await handle({ query: { backend: 'claude', cwd: CWD, ...query }, headers: {}, on() { } }, res);
+    return { status, ...body, reads: read0.slice() };
+  };
+};
+let sN = 0;
+/** a conversation of its own, in the place the store looks for it → { sid, fp } */
+const conv = (recs, sid = `e7a70000-0000-4000-8000-0000000c${String(++sN).padStart(4, '0')}`) => { const fp = SS.transcriptPathOf(sid, CWD); fs.mkdirSync(path.dirname(fp), { recursive: true }); fs.writeFileSync(fp, recs.map((r) => JSON.stringify(r)).join('\n') + '\n'); return { sid, fp }; };
+const RT_SRC = read(RT_REL), ask = mount(require(path.join(REPO, RT_REL)));
 
 try {
   const recs = []; for (let i = 0; i < 40; i++) recs.push(...turn(i, { callFirst: i === 25 }));
-  const fp = writeT(recs);
-  console.log('§2 THE FILE WHOLLY RESIDENT');
+  const fp = writeT(recs), { sid: S0, fp: fp0 } = conv(recs);
+  console.log('§2 A LIST HELD FROM ITS FILE\'S FIRST LINE IS ANSWERED BY MEMORY');
   const gap = CX.jsonlGapInfo(fp, null, { always: true }), rel = CX.jsonlGapInfo(fp, null);
   ok(!!gap && gap.whole === true && gap.tailStartLine === 0 && gap.totalLines === recs.length && rel === null,
-    `jsonlGapInfo \`always\` (a history-at ask) answers a file of ${recs.length} lines wholly resident: its resident's first line is 0, said \`whole\`; the release's answer for it is no gap at all (${rel})`, J(gap));
+    `a file of ${recs.length} lines wholly loaded: «no gap» (${rel}); asked \`always\` (what names a line of it itself) its facts are answered, its loaded part from line 0, said \`whole\``, J(gap));
+  {
+    // 主开发 r17789: «a conversation held whole asks for no reading of its file, at the open, at a step up, at a jump and at a search». The hub's half: every ask of the history route a
+    // window may make of such a list is answered with no read. The page's half (it asks none of them, and lands a hit and a row of its map by place): test-history-at-chrome
+    const st = fs.statSync(fp0), hub = 'e7a70000-0000-4000-8000-0000000b0a00', born = 'e7a70000-0000-4000-8000-0000000b0a01', part = 'e7a70000-0000-4000-8000-0000000b0a02';
+    const live = (o) => ({ backend: 'claude', mode: 'chat', claudeSessionId: S0, cwd: CWD, clients: new Map(), _historyLoaded: true, ...o });
+    LIVE.set(hub, live({ _residentStart: { byte: 0, ino: st.ino, dev: st.dev, seeded: true } }));
+    LIVE.set(born, live({ backendSessionId: S0, _residentStart: null, _bornHere: true, _normalizer: { recordsFromStart: true, messages: [] } }));
+    LIVE.set(part, live({ _residentStart: { byte: Buffer.byteLength(recs.slice(0, 90).map((r) => JSON.stringify(r)).join('\n') + '\n'), ino: st.ino, dev: st.dev, seeded: true } }));
+    const ASKS = { start: { info: '1' }, map: { fullturnmap: '1' }, walk: { walk: '1' }, older: { endLine: '60', count: '30' }, marked: { endLine: '60', count: '30', file: 'x'.repeat(16) }, moved: { before: recs[60].uuid, count: '30' } };
+    const all = async (a, sid) => { const out = {}; for (const [k, x] of Object.entries(ASKS)) { const r = await a({ backendSessionId: S0, sid, ...x }); out[k] = { said: 'walk' in r ? `walk ${r.walk}` : 'gap' in r ? (r.gap ? 'its facts' : 'no gap') : r.fullTurns ? 'a map' : r.refused || `${(r.messages || []).length} cards`, reads: r.reads.length }; } return out; };
+    const held = await all(ask, hub), bornSaid = CL.bornHere(LIVE.get(born)) ? await all(ask, born) : null, partly = await all(ask, part);
+    const LAW = "    if (!pageAsk && req.query.whole !== '1' && (require('../history-seam').fromFirstLine(seam.stamp) || (seam.by === 'live' && HELD.bornHere(activeSessions.get(req.query.sid))))) return res.json(req.query.walk ? { walk: false } : { gap: null });\n";
+    const red = await all(mount(MC.load(RT_REL, anchored(RT_SRC, LAW, '', 'held-reads'), 'held-reads')), hub);
+    const none = (o) => !!o && Object.entries(o).every(([k, x]) => x.reads === 0 && x.said === (k === 'walk' ? 'walk false' : 'no gap')), sum = (o) => Object.entries(o || {}).map(([k, x]) => `${k}: ${x.said}, ${x.reads} reads`).join(' · ');
+    ok(none(held), `a list held from its file's first line: its start, its map, its walk and its older pages, by line, with a mark or before a record, are answered from memory, and its file is asked for nothing (${sum(held)})`, held);
+    ok(none(bornSaid), `…and so is the list of a conversation begun here, which has no start in its file yet (${sum(bornSaid)})`, bornSaid);
+    ok(Object.values(partly).every((x) => x.reads > 0) && partly.older.said.endsWith(' cards') && partly.map.said === 'a map', `the same asks for a list that begins inside its file are answered from the file (${sum(partly)})`, partly);
+    ok(Object.values(red).filter((x) => x.reads > 0).length >= 5, `RED CONTROL (the route without that line): the same list asks its file (${sum(red)})`, red);
+    LIVE.clear();
+  }
 
-  console.log('§3 THE PAGE BY ID, THEN BY LINE');
+  console.log('§3 THE FILE THAT MOVED: ONE PAGE BEFORE A RECORD, THEN BY LINE');
   const W = wholeOf(recs);
   const K = 3 * 25 + 1;   // the assistant record of turn 25: ONE line, TWO cards — its tool call (a card with NO uuid: minted by its call's id) ABOVE its text
   const cardsK = W.cards.filter((m) => W.born.get(m.id) === K);
-  const withId = cardsK.findIndex((c, i) => i > 0 && HAT.anchorable(c.uuid));   // the window begins at the record's card that carries the id: a card of it lies above
+  const withId = cardsK.findIndex((c, i) => i > 0 && HAT.anchorable(c.uuid));   // the page's top is the record's card that carries the id: a card of it lies above
   const windowTop = withId > 0 ? W.cards.slice(W.cards.indexOf(cardsK[withId])) : [];
-  const anchor = HAT.anchorOf(windowTop);
-  const first = await svc.olderAt(REF, fp, gap, { before: anchor, prefix: PREFIX, count: 2000 });
+  const anchor = (windowTop.find((c) => HAT.anchorable(c.uuid)) || {}).uuid || null, Q = { backendSessionId: S0, mark: '1' };   // as this page asks: it reads the mark of the file
+  const first = await ask({ ...Q, before: anchor, count: '2000' });
   const wantFirst = W.cards.filter((m) => { const k = W.born.get(m.id); return Number.isInteger(k) && k <= K; }).map((m) => m.id);
   const got = (first.messages || []).map((m) => m.id);
-  ok(cardsK.length === 2 && withId === 1 && !cardsK[0].uuid && anchor === recs[K].uuid && first.anchorLine === K && first.cards === 'range' && first.fromLine === 0 && first.toLine === K + 1 && J(got) === J(wantFirst) && got.includes(cardsK[0].id),
-    `the first older page names the window's anchor (the record of line ${K}: its tool call — a record-made card with NO uuid — lies above the window, its text opens it) — the hub places it at line ${first.anchorLine} by E4's id column and answers lines ${first.fromLine}–${first.toLine} as range cards: ${got.length} cards, ids and order equal to the whole conversion's, the split record's first card among them`, J({ anchorLine: first.anchorLine, cards: first.cards, n: got.length, want: wantFirst.length }));
-  const small = await svc.olderAt(REF, fp, gap, { before: anchor, prefix: PREFIX, count: 30 });
-  const next = await svc.olderAt(REF, fp, gap, { endLine: small.fromLine, prefix: PREFIX, count: 30 });
+  ok(cardsK.length === 2 && withId === 1 && !cardsK[0].uuid && anchor === recs[K].uuid && first.cards === 'range' && first.fromLine === 0 && first.toLine === K + 1 && !!first.file && J(got) === J(wantFirst) && got.includes(cardsK[0].id),
+    `a page whose file moved names its topmost card (the record of line ${K}: its tool call — a record-made card with NO uuid — lies above it, its text is the card) — the hub finds the record's line in the file as it is now and answers lines ${first.fromLine}–${first.toLine}: ${got.length} cards, ids and order equal to the whole conversion's, the split record's first card among them, with the file's mark`, J({ anchor, k: cardsK.map((c) => [c.id, c.uuid]), got: got.slice(-4), want: wantFirst.slice(-4), first: { ...first, messages: undefined } }));
+  const small = await ask({ ...Q, before: anchor, count: '30' });
+  const next = await ask({ ...Q, endLine: String(small.fromLine), count: '30', file: small.file });
   const both = [...(next.messages || []), ...(small.messages || [])].map((m) => m.id);
   const wantBoth = W.cards.filter((m) => { const k = W.born.get(m.id); return Number.isInteger(k) && k >= next.fromLine && k <= K; }).map((m) => m.id);
-  ok(small.anchorLine === K && small.toLine === K + 1 && next.toLine === small.fromLine && !next.anchorLine && J(both) === J(wantBoth) && new Set(both).size === both.length,
-    `the next older page goes BY LINE, ending where the first began (${next.toLine}): the two pages, ${both.length} cards, are the whole conversion's from line ${next.fromLine} on, each once`, J({ small: [small.fromLine, small.toLine], next: [next.fromLine, next.toLine] }));
-  const TS = read('src/transcript-service.js');
-  const EXCL = MC.load('src/transcript-service.js', anchored(TS, '    const want = HAT.olderLines({ anchorLine, endLine, count }), toLine = Math.min(want.toLine, total), fromLine = Math.min(want.fromLine, toLine);\n', '    const want = HAT.olderLines({ anchorLine, endLine, count }), toLine = Math.min(want.toLine - (anchorLine != null ? 1 : 0), total), fromLine = Math.min(want.fromLine, toLine);   // RED: the anchor\'s line excluded\n', 'e7-exclusive'), 'e7-exclusive');
-  const svcX = EXCL.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: null });
-  const red = await svcX.olderAt(REF, fp, gap, { before: anchor, prefix: PREFIX, count: 2000 });
-  const redIds = (red.messages || []).map((m) => m.id);
-  ok(red.cards === 'range' && !redIds.includes(cardsK[0].id) && redIds.length === wantFirst.length - 2,
-    `RED CONTROL (a copy that EXCLUDES the anchor's line): the split record's first card — above the window, not held — is missing at the seam (${redIds.length} of ${wantFirst.length} cards)`);
+  ok(small.toLine === K + 1 && small.fromLine > 0 && next.toLine === small.fromLine && both.length > 0 && J(both) === J(wantBoth) && new Set(both).size === both.length,
+    `the next older page goes BY LINE, ending where the first began (${next.toLine}): the two pages, ${both.length} cards, are the whole conversion's from line ${next.fromLine} on, each once`, J({ small: [small.fromLine, small.toLine], next: [next.fromLine, next.toLine, next.refused, next.gap] }));
+  const EXCL = mount(MC.load(RT_REL, anchored(RT_SRC, '      endLine = at.line + 1; missing', '      endLine = at.line; missing', 'before-exclusive'), 'before-exclusive'));
+  const redIds = ((await EXCL({ ...Q, before: anchor, count: '2000' })).messages || []).map((m) => m.id);
+  ok(!redIds.includes(cardsK[0].id) && redIds.length === wantFirst.length - 2,
+    `RED CONTROL (a copy that EXCLUDES the record's line): the split record's first card — above the page's top, not held — is missing at the seam (${redIds.length} of ${wantFirst.length} cards)`);
+  // …AND WHERE NO STAMP SAYS WHERE THE ASKING LIST BEGINS (its session ended and the window stayed; its file moved): the file's own loaded part is another load's, for a small file its first line
+  const CLAMP = mount(MC.load(RT_REL, anchored(RT_SRC, "    const ceil = req.query.whole || gap.ceiling !== 'stamp' ? gap.totalLines : gap.tailStartLine;\n", '    const ceil = req.query.whole ? gap.totalLines : gap.tailStartLine;   // RED\n', 'clamped'), 'clamped'));
+  const redPage = await CLAMP({ ...Q, endLine: String(small.fromLine), count: '30', file: small.file }), redBefore = await CLAMP({ ...Q, before: anchor, count: '30' });
+  ok((next.messages || []).length > 0 && redPage.status === 200 && (redPage.messages || [0]).length === 0 && (redBefore.messages || [0]).length === 0,
+    `the line such a page asks for is its own word: ${next.messages.length} cards come; RED CONTROL (clamped at the start another load of the file would have, line 0): ${(redPage.messages || []).length} cards by line, ${(redBefore.messages || []).length} before the record, and no word of it`, J({ redPage, redBefore }));
 
   console.log('§4 SAID BY NAME');
-  const unknown = await svc.olderAt(REF, fp, gap, { before: uid(), prefix: PREFIX });
-  const ph = await svc.olderAt(REF, fp, gap, { before: '5e7a0000-0000-4000-8000-000000000001', prefix: PREFIX });
-  const twiceRecs = [...recs.slice(0, 30), recs[10], ...recs.slice(30)];   // the record of line 10 written again (a rewritten file)
-  const fp2 = writeT(twiceRecs), gap2 = CX.jsonlGapInfo(fp2, null, { always: true });
-  const twice = await svc.olderAt(REF, fp2, gap2, { before: recs[10].uuid, prefix: PREFIX });
-  ok(unknown.anchor === 'unplaced' && unknown.cause === 'none' && ph.anchor === 'unplaced' && ph.cause === 'none' && twice.anchor === 'unplaced' && twice.cause === 'twice' && !unknown.messages && !twice.messages,
-    `an id the hub cannot place is said by name, never a guessed line: one no line holds («${unknown.cause}»), a live card's placeholder («${ph.cause}»), one found on two lines («${twice.cause}») — the page asks that page by index`);
+  const unknown = await ask({ ...Q, before: uid() });
+  const ph = await ask({ ...Q, before: '5e7a0000-0000-4000-8000-000000000001' });
+  const { sid: S2 } = conv([...recs.slice(0, 30), recs[10], ...recs.slice(30)]);   // the record of line 10 written again (a rewritten file), and nothing says which place is the asking list's
+  const twice = await svcFor().lineOfRecord({ ...REF, sessionId: S2 }, SS.transcriptPathOf(S2, CWD), recs[10].uuid);
+  const known = await ask({ ...Q, before: [uid(), anchor].join() });
+  ok(unknown.anchor === 'unplaced' && unknown.cause === 'none' && !!unknown.file && ph.anchor === 'unplaced' && ph.cause === 'none' && twice.line === 30 && !unknown.messages && !ph.messages && known.toLine === first.toLine && known.missing === 1 && first.missing === undefined,
+    `an id the hub cannot place is said by name, never a guessed line: one no line holds («${unknown.cause}»), a live card's placeholder («${ph.cause}»); one found on two lines alone: its last place (line ${twice.line}); one no line holds, and the next that one does: that one's (up to line ${known.toLine}, and that ${known.missing} is missing)`, J({ unknown, ph, twice }));
   // 主开发 r9361, THE LAW: the id lookup's own failure (a short read after a rewrite, the file gone) ends in a NAMED refusal
-  const foldsNow = CX.transcriptFoldsAsync;
+  const foldsNow = CX.transcriptFoldsAsync, TS = read('src/transcript-service.js');
   CX.transcriptFoldsAsync = async () => { throw Object.assign(new Error('a short read'), { code: 'SHORT' }); };
-  const lawGot = await svc.olderAt(REF, fp, gap, { before: anchor, prefix: PREFIX }).then(() => 'answered', (e) => e && e.code);
-  const NOWRAP = MC.load('src/transcript-service.js', anchored(TS, "      try { ans = await require('./adapters/codex.js').transcriptFoldsAsync(fp, norm(ref).backend, { kind: 'idLines', uuid: before }, null); }\n      catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; throw readRefusal(e); }\n", "      ans = await require('./adapters/codex.js').transcriptFoldsAsync(fp, norm(ref).backend, { kind: 'idLines', uuid: before }, null);   // RED: the raw throw\n", 'e7-no-wrap'), 'e7-no-wrap');
-  const svcRaw = NOWRAP.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (s) => new SS.SessionMessages(s, undefined, {}), hosts: null });
-  const rawGot = await svcRaw.olderAt(REF, fp, gap, { before: anchor, prefix: PREFIX }).then(() => 'answered', (e) => e && e.code);
+  const law = await ask({ ...Q, before: anchor });
+  const NOWRAP = MC.load('src/transcript-service.js', anchored(TS, "    catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; throw readRefusal(e); }\n  }\n\n  async function fullTurnmap(", '    catch (e) { throw e; }\n  }\n\n  async function fullTurnmap(', 'e7-nowrap'), 'e7-nowrap');
+  const rawGot = await svcFor(NOWRAP).lineOfRecord(REF, fp, anchor).then(() => 'answered', (e) => e && e.code), lawGot = await svcFor().lineOfRecord(REF, fp, anchor).then(() => 'answered', (e) => e && e.code);
   CX.transcriptFoldsAsync = async () => { throw Object.assign(new Error('pool'), { code: 'transcript_reader_restarting' }); };
-  const poolGot = await svc.olderAt(REF, fp, gap, { before: anchor, prefix: PREFIX }).then(() => 'answered', (e) => e && e.code);
+  const poolGot = await ask({ ...Q, before: anchor });
   CX.transcriptFoldsAsync = foldsNow;
-  const RTs = read('src/routes/sessions.js');
-  ok(lawGot === 'transcript-unreadable' && poolGot === 'transcript_reader_restarting' && rawGot === 'SHORT' && RTs.includes("return res.status(503).json({ error: 'transcript-unreadable', code: 'transcript-unreadable' }); }   // r9361"),
-    `the id lookup's own failure ends in a NAMED refusal («${lawGot}», the gap road's — the route answers 503 with it, never a request left unanswered); the pool's own refusal stays the reader's («${poolGot}»); RED CONTROL (a copy without the wrap): the raw code «${rawGot}» reaches the route`);
-  CX.transcriptConvertAsync = async () => ({ overBudget: true });   // E4's pass past its budget: the door answers E1's slab
-  const notReady = await svc.olderAt(REF, fp, gap, { before: anchor, prefix: PREFIX });
-  CX.transcriptConvertAsync = async (f, b, q) => CX.transcriptConvert(f, b, q);
-  ok(notReady.refused === 'range-not-ready' && notReady.why === 'over-budget' && !notReady.messages && notReady.anchorLine === K,
-    `a range not ready INSIDE the resident is refused by name («${notReady.refused}», ${notReady.why}) — never E1's slab there, whose ids are not the resident's (a card would be drawn twice)`);
+  ok(law.status === 503 && law.code === 'transcript-unreadable' && lawGot === 'transcript-unreadable' && poolGot.status === 503 && poolGot.code === 'transcript_reader_restarting' && rawGot === 'SHORT',
+    `the id lookup's own failure ends in a NAMED refusal (${law.status} «${law.code}», never a request left unanswered); the pool's own refusal stays the reader's («${poolGot.code}»); RED CONTROL (a copy without the wrap): the raw code «${rawGot}» reaches the route`, J({ law, poolGot }));
   // E7 STEP TWO (主开发 r9479 (1)), LAW 1 — A POSITION NAMES ITS FILE: the mark of the file a gap answer read — a short hash over the
   // conversation id and the file's device and inode, never the raw numbers on the page; the same on an append, another on an adoption
   // (another conversation id) or a replaced file (another inode). The worker's own stat answers dev/ino (`fid`), the service marks it
@@ -211,22 +231,38 @@ try {
       `the paired road's answer passes on WITHOUT the machine's raw numbers (${JSON.stringify(dev && dev.gap)}) and with no mark — its road is closed (r9822 (e))`, dev);
     ok(!!devRed && !!devRed.gap && !!devRed.gap.fid && devRed.gap.fid.ino === 9191, `RED CONTROL (the strip left out): the machine's device and inode ride to the page (${JSON.stringify(devRed && devRed.gap && devRed.gap.fid)})`, devRed);
     const RTm = read('src/routes/sessions.js');
-    ok(/if \(fileQ && gap\.file && fileQ !== gap\.file\) return res\.json\(\{ refused: 'file-moved', at: at \|\| undefined, file: gap\.file, tailStartLine: gap\.tailStartLine, totalLines: gap\.totalLines \}\);/.test(RTm)
-       && /mark: \(at && !atWhy\) \|\| !!fileQ/.test(RTm) && /\.\.\.\(gap\.file \? \{ file: gap\.file \} : \{\}\) \}\);\n    \}/.test(RTm),
-      'the route: a line ask that carries another file\'s mark is refused BY NAME before any read (`file-moved`, with the present mark and start); the at road\'s answers name their file; the page\'s scenes and reds are test-history-at-chrome\'s K');
+    ok(/if \(fileQ && gap\.file && fileQ !== gap\.file\) return res\.json\(\{ refused: 'file-moved', file: gap\.file, tailStartLine: gap\.tailStartLine, totalLines: gap\.totalLines \}\);/.test(RTm)
+       && /mark: \(req\.query\.mark === '1' && !ref\.host && namesRecords\(ref\.backend\)\) \|\| !!fileQ \|\| pageAsk \}\);/.test(RTm) && /\.\.\.\(gap\.file \? \{ file: gap\.file \} : \{\}\), \.\.\.\(gap\.ceiling/.test(RTm),
+      'the route: a line ask that carries another file\'s mark is refused BY NAME before any read (`file-moved`, with the present mark and start); every answer names it to a page that says it reads it (below); the page\'s scenes and reds are test-history-at-chrome\'s (K, T, D and its table)');
     ok(/    if \(pageAsk && fileQ && gap && gap\.file && fileQ !== gap\.file\) return res\.json\(\{ refused: 'file-moved', file: gap\.file \}\);\n    if \(pageAsk\) \{/.test(RTm),
       'the route (主开发 r10702 (c)): the search bar\'s page ask that carries another file\'s mark is refused BY NAME before its search runs (`file-moved`, with the present mark); the route\'s legs and the bar\'s restart are test-history-search\'s ⑧b and ㉕');
+  }
+  console.log('§4c WHO IS TOLD THE MARK, AND A WINDOW THAT OUTLIVES ITS SESSION (主开发 r17789)');
+  {
+    // «A page of before the update must go on as it does»: the mark is for a page that says it reads it (`mark=1`), and only of an agent whose cards name their record: refused for its file, the page goes on by one
+    const CXID = '01a2b460-0000-7000-8000-000000000001', dir = path.join(HOME, '.codex', 'sessions', '2026', '12', '26'), row = (type, payload) => JSON.stringify({ timestamp: ts(), type, payload });
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, `rollout-2026-12-26T00-00-00-${CXID}.jsonl`), [row('session_meta', { id: CXID, cwd: '/srv/stand-in', cli_version: '0.153.4' }), ...Array.from({ length: 20 }, (_, i) => row('response_item', { type: 'message', role: i % 2 ? 'assistant' : 'user', content: [{ type: i % 2 ? 'output_text' : 'input_text', text: `line ${i}` }] }))].join('\n') + '\n');
+    const LINE = { endLine: '15', count: '10' }, CXQ = { backend: 'codex', backendSessionId: CXID, cwd: '/srv/stand-in', ...LINE }, said = (r) => `${(r.messages || []).length ? 'cards' : r.gap === null ? 'no gap' : r.refused || r.code || 'none'}, ${typeof r.file === 'string' ? 'the mark' : 'no mark'}`;
+    const told = async (a) => ({ asks: said(await a({ backendSessionId: S0, mark: '1', ...LINE })), old: said(await a({ backendSessionId: S0, ...LINE })), codex: said(await a({ ...CXQ, mark: '1' })) });
+    const now = await told(ask), any = await told(mount(MC.load(RT_REL, anchored(RT_SRC, "mark: (req.query.mark === '1' && !ref.host", 'mark: (!ref.host', 'told-to-all'), 'told-to-all'))), every = await told(mount(MC.load(RT_REL, anchored(RT_SRC, '&& !ref.host && namesRecords(ref.backend))', '&& !ref.host)', 'told-of-all'), 'told-of-all')));
+    ok(J(now) === J({ asks: 'cards, the mark', old: 'cards, no mark', codex: 'cards, no mark' }), 'the mark is told to a page that asks for it, of a Claude conversation; a page of before it, and a Codex conversation\'s, get their cards and no mark', now);
+    ok(any.old === 'cards, the mark' && every.codex === 'cards, the mark', 'REDS: told to every page (one that cannot go on by a record would be refused); told of every agent', { any, every });
+    const { sid: GONE } = conv(recs), over = await ask({ backendSessionId: GONE, sid: 'ended', ...LINE }), silent = await mount(MC.load(RT_REL, anchored(RT_SRC, " || req.query.endLine !== undefined || (seam", ' || (seam', 'ended-silent'), 'ended-silent'))({ backendSessionId: GONE, sid: 'ended', ...LINE });
+    ok(said(over).startsWith('cards') && said(silent).startsWith('no gap'), `a window whose session ended asks for the lines above its own: they come, however small the file (${said(over)}); RED (its facts only where the file is large): ${said(silent)}, which that page can only read as a page that failed`, { over: said(over), silent: said(silent) });
   }
 } finally { CX.transcriptFoldsAsync = realFolds; CX.transcriptConvertAsync = realConvert; }
 console.log('§5 THE WIRING');
 {
-  const RT = read('src/routes/sessions.js'), WS = read('src/ws-handler.js'), WJ = read('src/lib/ws.js'), CV = read('src/lib/chat-view.js'), SK = read('src/lib/chat-view-seek.js');
-  ok(/const at = req\.query\.at === '1';/.test(RT) && /if \(at && atWhy && olderAsk\) return res\.json\(\{ refused: 'history-at-off', why: atWhy \}\);/.test(RT) && /always: \(at && !atWhy\) \|\| \(pageAsk && !ref\.host\), mark: \(at && !atWhy\) \|\| !!fileQ \|\| pageAsk \}\);/.test(RT) && /const read = \(line\) => transcripts\.olderAt\(ref, fp, gap, \{ before:/.test(RT),
-    'the route: `at=1` checks the three facts first — an OLDER page of a closed road refused by name, its probe and teleport answered as the release answers them (r9361) — asks the gap for every file on an open road, and answers the older page through the service\'s olderAt');
-  ok(/historyAt: historyAtFor\(data, session, serverSetting\), /.test(WS) && WJ.includes("const ATTACH_CAPS = ['op-seq', 'history-on-show', 'history-let-go', 'history-at', 'history-floor'];")
-    && /this\._historyAt = msg\.historyAt === true;/.test(CV) && /if \(!index && this\._historyAtOn\(\) && !this\._teleported\) \{ const s = this\._installSeekSentinel\(\); return this\._loadEarlierGap\(s, null, \{ via: 'history-at' \}\); \}/.test(CV)
-    && /atAnchor = markerEl\._gapReanchor \|\| anchorOf\(this\._messages\);/.test(SK) && /`&at=1&before=\$\{encodeURIComponent\(atAnchor\)\}`/.test(SK),
-    'the attach answer says `historyAt` on every chat attach; the page says the word, reads the answer, and routes its older page to the road: the anchor first, by id');
+  const RT = read('src/routes/sessions.js'), WS = read('src/ws-handler.js'), WJ = read('src/lib/ws.js'), CV = read('src/lib/chat-view.js'), SK = read('src/lib/chat-view-seek.js'), CS = read('src/lib/chat-search.js');
+  // 主开发 r17789: «A page of before the update must go on as it does.» Such a page, its road by record id once open, asks with `at=1`: it is told, by the name that page knows, that the road is over
+  const old = await ask({ backendSessionId: SID, at: '1', before: uid(), count: '30' }), oldLine = await ask({ backendSessionId: SID, at: '1', endLine: '40' }), oldInfo = await ask({ backendSessionId: SID, at: '1', info: '1' });
+  ok([old, oldLine, oldInfo].every((r) => r.refused === 'history-at-off' && r.why === 'one-road' && r.status === 200 && r.reads.length === 0),
+    `a page of 2.369.459 and before that asks by the road that is gone (\`at=1\`): each ask refused by the name it knows («${old.refused}», ${old.why}), before any read (${[old, oldLine, oldInfo].map((r) => r.reads.length).join(' / ')}); it goes on by the hub's list`, J([old, oldLine, oldInfo]));
+  const AT = /[?&]at=1|historyAt\b|_historyAtOn|_atGoBack|rangeCardsOn|history\.rangeCards/;
+  ok(!AT.test(CV + SK + CS) && !AT.test(WS) && !AT.test(RT) && WJ.includes("const ATTACH_CAPS = ['op-seq', 'history-on-show', 'history-let-go', 'history-at', 'history-floor'];")
+    && SK.includes('        before = this._olderByRecord();\n        if (!before) markerEl._gapCursor = tailStartLine;\n') && /`&before=\$\{encodeURIComponent\(before\)\}`/.test(SK),
+    'no attach answer names a road, no ask of the page carries `at=1` and no one reads a setting; the page still says both words of its caps, and names a record only where no line of the file that stands is known to be the one its list begins at');
 }
 
 console.log('§5b EVERY ASK CARRIES ITS OWN RECORD (主开发 r10016 (a); every ask counted, r10696; the three files, r10702 (c))');
@@ -235,12 +271,12 @@ console.log('§5b EVERY ASK CARRIES ITS OWN RECORD (主开发 r10016 (a); every 
   // is read (awaited, through a then, or not at all). The view's asks (src/lib/chat-view-seek.js, src/lib/chat-view.js) go through
   // `this._gapFetch`, each led by its `this._askRecord(` (taken as the ask is sent: the file it carries, the counts of redraws, jumps and
   // forgets) and judged against that record alone — no mark of the view read after the wait. The search bar's page ask
-  // (src/lib/chat-search.js, its own class: no view record) carries its own: the ROAD's mark of the file its lines belong to (BAR_MARK, the
+  // (src/lib/chat-search.js, its own class: no view record) carries its own: the mark of the file its lines belong to (BAR_MARK, the
   // view's, refused by name at the hub when that file moved) and its search's token. ONE ask stands outside, BY NAME (主开发 r10696): the
   // train's E4 walk ask, its line pinned as WALK — `walk=1` starts the hub's walk of the conversation's pass (a walk in flight is joined)
   // and no history answers it, so no reply of it is read or judged; that line in any other form counts as an ask. No ask goes around the
   // census: every route string of the three files is one of these asks (ROUTE), every other mention of `this._gapFetch` is named (the
-  // walk's own guard, WALK_GUARD), and the raw ask `this._gapFetchOnce(` is called only inside `_gapFetch` itself. The scenes and the
+  // walk's own guard, WALK_GUARD), and the raw ask, `fetch(url`, stands in the view's two files once, inside `_gapFetch` itself. The scenes and the
   // table's reds: test-history-at-chrome; the bar's restart and the route's refusal: test-history-search ⑧b and ㉕.
   // REDS: one record taken out; one more ask read through a then (the awaited-only count read it as nothing); the walk ask awaited; the ask
   // taken by an alias; the bar's ask without its mark; a raw ask of the route beside the view's door
@@ -261,7 +297,7 @@ console.log('§5b EVERY ASK CARRIES ITS OWN RECORD (主开发 r10016 (a); every 
   };
   const c = census(SKs, CVs);
   const fetchBody = (CVs.split(/  async _gapFetch\(url[^)]*\) \{[^\n]*\n/)[1] || '').split('\n  }\n')[0];
-  const onces = count(SKs, /this\._gapFetchOnce\(/g) + count(CVs, /this\._gapFetchOnce\(/g), oncesInBody = count(fetchBody, /this\._gapFetchOnce\(/g);
+  const onces = count(SKs, /\bfetch\(url\b/g) + count(CVs, /\bfetch\(url\b/g), oncesInBody = count(fetchBody, /\bfetch\(url\b/g);
   const cut = SKs.replace("      const rec = this._askRecord('up', this._atAskFile(markerEl));\n", '');
   const recsCut = census(cut, CVs).recs;
   const thenAsk = census(SKs, CVs.replace(WALK, WALK + "    this._gapFetch(`/api/session-history-gap?${base}&info=1${this._gapSidQ()}`).then((r) => { this._walkInfo = r; });\n"));
@@ -273,14 +309,14 @@ console.log('§5b EVERY ASK CARRIES ITS OWN RECORD (主开发 r10016 (a); every 
   // the start asked by the press on a For-you item (_listFromFirst): led by its own record, judged by it, and nothing of the view is written (the slow table's INFO row names this place)
   const fromFirst = (sk) => { const b = (sk.split('    async _listFromFirst() {\n')[1] || '').split('\n    },\n')[0], own = b.indexOf("const rec = this._askRecord('info');"), ask = b.indexOf('this._gapFetch('); return own > 0 && ask > own && b.indexOf('this._askStill(rec)') > ask && !/\bthis\.\w+\s*=[^=]/.test(b); };
   const firstReds = [SKs.replace("      const rec = this._askRecord('info');   // its own", '      const rec = null;   // its own'), SKs.replace('gap = this._askStill(rec) && r.ok', 'gap = r.ok'), SKs.replace('      return gap === null || gap?.tailStartLine === 0;', '      this._gapInfo = gap;\n      return gap === null || gap?.tailStartLine === 0;')];
-  ok(c.calls === 9 && c.walks === 1 && c.guards === 1 && c.asks === 8 && c.recs === c.asks && c.unnamed === 0 && onces === 2 && oncesInBody === 2
+  ok(c.calls === 8 && c.walks === 1 && c.guards === 1 && c.asks === 7 && c.recs === c.asks && c.unnamed === 0 && onces === 1 && oncesInBody === 1
       && c.viewRoutes === c.calls && c.bar === 1 && c.barMarked === c.bar && c.routes === c.viewRoutes + c.bar && c.rawInView === 0 && !around(c)
       && recsCut === c.asks - 1 && thenAsk.asks === c.asks + 1 && thenAsk.recs === c.recs && thenAsk.awaited === c.awaited
       && walkAwaited.walks === 0 && walkAwaited.asks === c.asks + 1 && alias.unnamed === 1 && unmarked.barMarked === 0 && around(raw)
       && /_atJudge\(rec, data, opts\) \{\n\s*if \(!this\._askStill\(rec, opts\)\) return 'stale';/.test(SKs) && !/const held = this\._atHeldFile\(markerEl\);/.test(SKs)
       && CSs.includes("        if (data && data.refused === 'file-moved') {\n") && CSs.includes("Object.assign(S, { file: (typeof this._fileMark === 'function' && this._fileMark()) || null, moved: false });")
       && fromFirst(SKs) && firstReds.every((x) => x !== SKs && !fromFirst(x)),
-    `every ask of the three files is counted and carries its own record (${c.routes} asks of the route: ${c.calls} view calls, the walk ask outside by name, ${c.asks} with ${c.recs} records; the bar's ${c.bar}, ${c.barMarked} carrying the road's mark; ${c.unnamed} other mentions unnamed; the raw ask ${oncesInBody} of ${onces} inside _gapFetch) and each reply is judged against it alone; REDS: one record taken out — ${recsCut} for ${c.asks}; one more ask read through a then — ${thenAsk.asks} asks for ${thenAsk.recs} records (the awaited-only count read ${thenAsk.awaited}, as before it); the walk ask awaited — ${walkAwaited.asks} asks; the ask taken by an alias — ${alias.unnamed} unnamed; the bar's ask without its mark — ${unmarked.barMarked} of ${unmarked.bar} marked; a raw ask beside the view's door — ${raw.routes} route strings for ${raw.viewRoutes + raw.bar} asks; the start asked by a press on a For-you item is judged by its own record and kept nowhere (its three reds: ${firstReds.map(fromFirst).join(' ')})`);
+    `every ask of the three files is counted and carries its own record (${c.routes} asks of the route: ${c.calls} view calls, the walk ask outside by name, ${c.asks} with ${c.recs} records; the bar's ${c.bar}, ${c.barMarked} carrying the file's mark; ${c.unnamed} other mentions unnamed; the raw ask ${oncesInBody} of ${onces} inside _gapFetch) and each reply is judged against it alone; REDS: one record taken out — ${recsCut} for ${c.asks}; one more ask read through a then — ${thenAsk.asks} asks for ${thenAsk.recs} records (the awaited-only count read ${thenAsk.awaited}, as before it); the walk ask awaited — ${walkAwaited.asks} asks; the ask taken by an alias — ${alias.unnamed} unnamed; the bar's ask without its mark — ${unmarked.barMarked} of ${unmarked.bar} marked; a raw ask beside the view's door — ${raw.routes} route strings for ${raw.viewRoutes + raw.bar} asks; the start asked by a press on a For-you item is judged by its own record and kept nowhere (its three reds: ${firstReds.map(fromFirst).join(' ')})`);
 }
 
 console.log('§6 E8 CUT (i) (主开发 r14499): THE TRIMMED COUNT IN EVERY POSITION; THE FORK\'S PLACE ABSENT BY NAME');
@@ -353,4 +389,5 @@ console.log('§6 E8 CUT (i) (主开发 r14499): THE TRIMMED COUNT IN EVERY POSIT
     J({ F, W8 }));
 }
 
+pool.close();
 report();

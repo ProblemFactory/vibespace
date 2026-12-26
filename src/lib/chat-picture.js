@@ -418,11 +418,10 @@ export function installChatPicture(ChatView) {
     async _fillRoom(R) {
       const on = () => this._room === R && !this._disposed && !this._suspended && !this._picture && R.gen === this._windowGen;
       const free = async () => { for (let n = 0; n < 60 && on() && this._loading; n++) await new Promise((go) => setTimeout(go, 50)); return on() && !this._loading; };
-      const byLine = this._teleported || this._historyAtOn?.();
       const quiet = true;   // nobody pressed: a page that does not come says nothing, and a turn of the wheel asks for it
       try {
         if (R.below >= 1 && await free()) { if (!this._teleported) await this._extendBottom(50, { quiet }); else if (!this._gapDownLoading) await this._loadLaterGap({ quiet }); if (on()) this._roomShrinks(); }
-        if (R.above >= 1 && await free()) { if (!byLine) await this._extendTop(50, { quiet }); else await this._loadEarlierGap(this._installSeekSentinel(), null, { auto: false, via: 'place', quiet }); if (on()) this._roomShrinks(); }
+        if (R.above >= 1 && await free()) { if (!this._teleported) await this._extendTop(50, { quiet }); else await this._loadEarlierGap(this._installSeekSentinel(), null, { auto: false, via: 'place', quiet }); if (on()) this._roomShrinks(); }
       } catch (e) { this._trace?.('place:roomLeft', { why: (e && e.message) || String(e) }); }
     },
   });

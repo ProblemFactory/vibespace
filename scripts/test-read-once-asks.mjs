@@ -153,17 +153,17 @@ await section('§1 a rewind', async () => {
 await section('§2 a jump', async () => {
   const bad = [], landed = []; let asks = 0;
   for (const name of ['a stretch copied whole', 'three places', 'a copy that ends inside a message; compacted', 'rows with no id']) for (const on of [false, true]) {
-    const recs = ALL[name], w = await windowNear(recs, { from: recs.length - 6 }), place = placesOf(recs), due = twinOf(recs, place), at = on ? { at: '1' } : {}; await known(w);
+    const recs = ALL[name], w = await windowNear(recs, { from: recs.length - 6 }), place = placesOf(recs), due = twinOf(recs, place); await known(w);
     // the pages of a jump, read downward from the file's first line to its end
     const cards = await downward(w, 7, { on });
     if (J(sigs(cards)) !== J(due)) bad.push([name, on, sigs(cards).filter((s) => !due.includes(s)).slice(0, 2), due.filter((s) => !sigs(cards).includes(s)).slice(0, 2), [cards.length, due.length]]);
     // …and upward again, as the page above a jump's page is asked
-    const up = []; for (let end = recs.length, i = 0; end > 0 && i < 60; i++) { const r = await ask(w, { ...at, endLine: String(end), count: '9', whole: '1' }, { on }); up.unshift(...r.messages); if (!(r.fromLine < end)) break; end = r.fromLine; }
+    const up = []; for (let end = recs.length, i = 0; end > 0 && i < 60; i++) { const r = await ask(w, { endLine: String(end), count: '9', whole: '1' }, { on }); up.unshift(...r.messages); if (!(r.fromLine < end)) break; end = r.fromLine; }
     if (J(sigs(up)) !== J(due)) bad.push([name, on, 'up', [up.length, due.length]]);
     // EACH LINE JUMPED TO, as the map or a hit names it: the page is that of its record's first line, and says so
     for (let l = 0; l < recs.length; l++) {
       if (!(recs[l].type === 'user' || recs[l].type === 'assistant') || answers(recs[l])) continue; asks++;
-      const start = Math.max(0, l - 3), one = place(l), go = (x) => ask(w, { ...at, startLine: String(start), count: '7', whole: '1', want: String(l), ...x }, { on }); let r = await go({});
+      const start = Math.max(0, l - 3), one = place(l), go = (x) => ask(w, { startLine: String(start), count: '7', whole: '1', want: String(l), ...x }, { on }); let r = await go({});
       if (r.fromLine > one) r = await go({ follows: '1' });   // as the page asks again for a message begun above its first line
       if ((one === l ? r.landed !== undefined : r.landed !== one) || !(r.fromLine <= one && one < r.toLine)) landed.push([name, on, l, one, r.landed, r.fromLine, r.toLine]);
     }
@@ -223,7 +223,7 @@ await section('§4 the fact\'s life on the hub', async () => {
   // ANOTHER FILE under its name, as long, each line begun where the old one's was, and nothing in it written again: nothing the old one told is said of it, for its number is another
   const all = recs.concat(more), copied = laterOf(all), other = all.map((r, l) => (copied.has(l) ? mint({ ...JSON.parse(J(r)), uuid: uid() }) : r)), named = doorWith('any-number', { keep: [[' && String(m.dev) === String(at.fid.dev) && String(m.ino) === String(at.fid.ino)', '']] }); await known(w, named);
   fs.writeFileSync(`${w.fp}.new`, other.map(line).join('')); fs.renameSync(`${w.fp}.new`, w.fp);
-  const jump = await ask(w, { at: '1', startLine: '0', count: '100', whole: '1' }, { on: true }), place = placesOf(other), guess = await ask(w, { at: '1', startLine: '0', count: '100', whole: '1' }, { on: true, door: named });   // asked by the road of ids: a file held whole that is not the stamp's has no gap otherwise
+  const jump = await ask(w, { startLine: '0', count: '100', whole: '1' }, { on: true }), place = placesOf(other), guess = await ask(w, { startLine: '0', count: '100', whole: '1' }, { on: true, door: named });
   ok(copied.size > 15 && jump.toLine === other.length && J(sigs(jump.messages)) === J(twinOf(other, place)) && place(all.length - 1) === all.length - 1, 'another file under the same name, its lines begun at the same bytes: each of them is shown, whatever the old one\'s were', [jump.messages && jump.messages.length, jump.toLine]);
   ok(guess.toLine === other.length && guess.messages.length > 5 && guess.messages.length < jump.messages.length, 'RED (its number not asked): what the old file told is said of the new one, and messages are missing', [guess.messages && guess.messages.length, jump.messages && jump.messages.length]);
   // AN ASK KEEPS THE FACT IT BEGAN WITH: another look came home while it was on its way. The fact and what it was told of are one object, and the reader is handed four numbers of it
@@ -256,7 +256,7 @@ await section('§4 the fact\'s life on the hub', async () => {
 
 await section('§4 the loop turns before each conversion of a page', async () => {
   const MM = mod('src/message-manager.js').MessageManager.prototype, was = MM.convertHistory, w = await windowNear(PLAIN('turns').recs, { from: 14 }), atOnce = doorWith('no-turn', { service: [['await new Promise((res) => setImmediate(res)); const mm', 'const mm']] }); await known(w); await known(w, atOnce);
-  const turnsOf = async (door, on) => { const at = []; let turn = 0, go = true; const tick = () => { turn++; if (go) setImmediate(tick); }; tick(); MM.convertHistory = function (...a) { at.push(turn); return was.apply(this, a); }; try { await ask(w, { ...(on ? { at: '1' } : {}), endLine: String(w.begin), count: '2000' }, { on, door }); } finally { go = false; MM.convertHistory = was; } return at; };
+  const turnsOf = async (door, on) => { const at = []; let turn = 0, go = true; const tick = () => { turn++; if (go) setImmediate(tick); }; tick(); MM.convertHistory = function (...a) { at.push(turn); return was.apply(this, a); }; try { await ask(w, { endLine: String(w.begin), count: '2000' }, { on, door }); } finally { go = false; MM.convertHistory = was; } return at; };
   const [slab, range, red] = [await turnsOf(DOOR, false), await turnsOf(DOOR, true), await turnsOf(atOnce, false)], apart = (l) => l.length > 1 && new Set(l).size === l.length;
   ok(apart(slab) && apart(range), 'a page is converted whole and once more by its own records, each in a turn of the loop of its own', { slab, range });
   ok(red.length === slab.length && !apart(red), 'RED (no turn between): two conversions hold the loop as one', red);
@@ -328,7 +328,7 @@ await section('§6 red copies', async () => {
   ok(!!d && d.twiceN === 4 && d.lostN === 0, 'RED (a record\'s first line, whatever the list holds): the pages repeat the list', d);
   // THE LIST's RULE for what the whole file's conversion draws: it draws a call at its first line and at no other
   const oneRule = doorWith('one-rule', { route: [['req.query.whole || wholeDraws ? places.alone : places.list', 'places.list']] }); await known(w); await known(w, oneRule);
-  const tools = async (door) => { const cards = []; for (let end = recs.length, i = 0; end > 0 && i < 9; i++) { const r = await ask(w, { at: '1', endLine: String(end), count: '9', whole: '1' }, { on: true, door }); cards.push(...r.messages.filter((m) => m.role === 'tool').map(partOf)); if (!(r.fromLine < end)) break; end = r.fromLine; } return new Set(cards).size; }, calls = [await tools(DOOR), await tools(oneRule)];
+  const tools = async (door) => { const cards = []; for (let end = recs.length, i = 0; end > 0 && i < 9; i++) { const r = await ask(w, { endLine: String(end), count: '9', whole: '1' }, { on: true, door }); cards.push(...r.messages.filter((m) => m.role === 'tool').map(partOf)); if (!(r.fromLine < end)) break; end = r.fromLine; } return new Set(cards).size; }, calls = [await tools(DOOR), await tools(oneRule)];
   ok(calls[0] === 2 && calls[1] === 1, 'RED (one rule for all): a call whose second place the list holds is on no page of the range\'s cards', calls);
   // …AND WHERE A CALL's CARD STAYS, by the records: one of the list whose answer stands above it, not one whose answer the list has, nor one read further up, nor one that stands here in its own place
   const at = (l, r) => Object.defineProperty(JSON.parse(J(r)), '__line', { value: l }), R = (id, words) => result(id, words), OWN = (own, above) => ({ own: (l) => own.includes(l), above: (l) => above.includes(l) });

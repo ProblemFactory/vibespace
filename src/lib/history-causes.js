@@ -26,8 +26,6 @@ export function slabFailedWords(code) {
   if (code === 'device-agent-old') return t('Couldn\'t load earlier messages: the VibeSpace agent on the machine this conversation runs on is too old to read them — reconnect the machine to upgrade it');
   if (code === 'copy-moved') return t('Couldn\'t load earlier messages: this conversation\'s files on its machine have changed, and this hub does not have all of the new ones');
   if (code === 'range-not-ready') return t('Couldn\'t load earlier messages yet: they are still being read — try again in a moment');   // E7 (主开发 r9361): a later page the hub sent back by name
-  if (code === 'anchor-unplaced') return t('Couldn\'t load earlier messages: the place of these messages in the saved history could not be found');   // E7 (r9361): no road could read
-  if (code === 'over-budget') return t('Couldn\'t load earlier messages here: this conversation is too long to draw them above the messages shown — jump to them from the minimap');   // E7 step two (主开发 r9479 (3)): a cause final for this file — its row names the road that works and offers no Retry
   if (code === 'file-moved') return t('Couldn\'t load more of this conversation: its saved history moved (forked or replaced) — open it again to read it as it is now');   // E7 step two (r9479 (3)): its row carries the press that opens it again
   return t('Couldn\'t load earlier messages');
 }
@@ -51,9 +49,8 @@ export function searchFailedWords(code) {
  *  record's id a hash-keyed card WEARS → 'worn'). With the Map (主开发 r11222 (1), r11411 R4 (b)): a slab card whose own id the page holds
  *  is that card; a record's card (`:u:`) whose id a held hash card wears is that card; a hash card whose record's id the page holds AS A
  *  CARD (moved there by a `lines` op) is that card — and NEVER is a hash card dropped for a record another hash card wears: two folded
- *  sends share their record's uuid and are two cards, both drawn — in every order, the switch on too: the hub re-keys neither of them
- *  (src/server/card-lines.js place, 主开发 r11614 T1), so no page ever holds that record's id as a card beside them. The rule reads no switch: with history.rangeCards off it drops only a
- *  second copy of one record. TWO PLACES OF THE FILE ARE TWO CARDS (主开发 r16180): a program started again writes a stretch of its conversation once more, ids and
+ *  sends share their record's uuid and are two cards, both drawn — in every order: the hub re-keys neither of them
+ *  (src/server/card-lines.js place, 主开发 r11614 T1), so no page ever holds that record's id as a card beside them. TWO PLACES OF THE FILE ARE TWO CARDS (主开发 r16180): a program started again writes a stretch of its conversation once more, ids and
  *  all, and a record may come back with other words; a card whose name a drawn card of another LINE holds is drawn, under a name with its own line
  *  (placeId), and says no more that the hub's list holds it (`inList`: the list has the other place). `lines` = the held names whose card's line is known, a Map (a window's card says none: where its list holds the name, the hub has
  *  named the page's card already, src/server/card-lines.js asHeld). PURE but for its two arguments. */
@@ -77,6 +74,19 @@ export function slabCardsToDraw(msgs, held, { lines = null } = {}) {
   return out;
 }
 
+/** A PAGE ASKED BY A RECORD ENDS WITH THAT RECORD's OWN LINE (chat-floor.js _olderByRecord), so a card that stands in the window comes once more: under the window's own names, or, where
+ *  its session is gone, under the release's (`gap:`). It is one of the window's by the rest of its name, whatever number that name ends with where the words are the same: a list that begins inside an answer counts
+ *  its parts from there (as src/server/card-lines.js sameBlock), and a record the file holds a second time is numbered `.1` there. `drawn` = the cards that stand here (one that comes without its words: by the
+ *  name alone). PURE → the others */
+export function pastHeld(msgs, drawn) {
+  const rest = (id) => id.slice(id.indexOf(':')), whole = (r) => (/^:[mu]:/.test(r) ? r.replace(/\.\d+$/, '') : r), held = new Map();
+  for (const c of drawn) for (const id of cardNames(c)) { const r = rest(id), k = whole(r); if (!held.has(k)) held.set(k, []); held.get(k).push([r, c]); }
+  const part = (c) => { const b = (Array.isArray(c.content) && c.content[0]) || {}; return [b.type, String(b.text ?? b.thinking ?? '')]; };
+  const says = (a, b, named) => { const [k, x] = part(a), [l, y] = part(b); return k === l && (x === y || (named && (x.startsWith(y) || y.startsWith(x)))); };
+  const stands = (m, r) => (held.get(whole(r)) || []).some(([name, c]) => (!c.content || (name === r && !r.startsWith(':m:')) ? name === r : says(c, m, name === r)));
+  return msgs.filter((m) => !cardNames(m).some((id) => stands(m, rest(id))));
+}
+
 /** Is this card of an older page ANOTHER PLACE of the file than the drawn card that holds its name, whose line is `line`? Only where both lines are
  *  known; one of the hub's own cards has no place of its own */
 export const isElsewhere = (msg, line) => !!msg && !msg.aside && Number.isFinite(msg.srcLine) && Number.isFinite(line) && line !== msg.srcLine;
@@ -90,29 +100,10 @@ export function holdNames(held, m) {
   return held;
 }
 
-/** E7 STEP FOUR UNIT C (主开发 r11659): THE ROAD OF A HELD CARD's JUMP (PURE). `held`: the hub holds the card (a window index); `lineOwn`
- *  and `line`: its OWN file line is known; `open`: this view's road by line is open (its attach's historyAt, history.rangeCards on);
- *  `asked`: the at-need door was asked on this press already. → 'at' (主开发 r11663: the at road's older page ending past its OWN line, then
- *  the card by id — a slab read never draws a line the hub holds) | 'ask' (ask the door once) | 'index' (the index road: exact for a held
- *  card — no longer the first road where the switch is on, and the fallback there) | 'line' (a card the hub does not hold, by line as
- *  today). With the road closed, every held card keeps today's index road */
-export function heldRoad({ held = false, lineOwn = false, line = null, open = false, asked = false } = {}) {
-  if (!held) return 'line';
-  if (!open) return 'index';
-  if (lineOwn && Number.isInteger(line)) return 'at';
-  return asked ? 'index' : 'ask';
-}
-/** the at-need ask's ids: the pressed card FIRST, then the other held cards with no line of their own that the same surface shows (≤ 16) */
-export function askIdsOf(first, others = []) {
-  const out = [];
-  for (const id of [first, ...(Array.isArray(others) ? others : [])]) if (typeof id === 'string' && id && !out.includes(id) && out.length < 16) out.push(id);
-  return out;
-}
-
 const UUID_SHAPE = /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/;   // src/history-at.js's own shape
 /** E7 STEP FOUR UNIT B (主开发 r11222 (1)): ONE CARD, TWO NAMES. A typed message is keyed by its own bytes' hash (`<prefix>:h:…`) until its
  *  re-key gives it its record's key (`<prefix>:u:<uuid>`, the id a full load and E4's range cards give it); the card carries that record's
- *  uuid from the wrapper's stamp on, and the at road's reply keeps the uuid on the card it names by the held id (src/server/card-lines.js
+ *  uuid from the wrapper's stamp on, and a page read by line keeps the uuid on the card it names by the held id (src/server/card-lines.js
  *  asHeld). So a card's NAMES are its id and, for a hash-keyed card that carries a record's uuid (never the stdout placeholder), its
  *  record's id: a page that holds either holds the card, whichever came first — the `lines` op that moved it, or a reply composed before
  *  it. → [id] | [id, recordId] */
@@ -146,13 +137,20 @@ export function slabCardsToReplace(msgs, drawn, { lines = null } = {}) {
 /** 主开发 r8943 (1) / (3), r9089 (5): THE PLAIN SENTENCE where an older page the hub drew BY ITSELF (E1's slab) begins: the conversation
  *  past the walk's memory budget (`over-budget`: once a window — every older page is drawn so), the walk still reading when this page
  *  was asked (`late`), or the walk's lane failing it (`lane`: a worker gone, its deadline, a busy turn) — those two said at EACH such
- *  page, promising nothing of the next. → the words, or null (every other answer) */
+ *  page, promising nothing of the next. `unseeded` (主开发 r17789: nothing is missing without a word): the hub's list was read without what
+ *  the whole conversation knows (its walk not done in the open's wait, past its budget, or nobody looking), and every older page of this
+ *  load is drawn so (src/transcript-service.js rangeRoad); WHICH of these it was is not told, so the sentence says none. → the words, or
+ *  null (every other answer) */
 export function rangeNoteWords(cards) {
   if (cards === 'over-budget') return t('This conversation is too large to draw its older messages as a whole, so they are drawn page by page: a subagent or workflow whose end is on a later page may show as still running.');
+  if (cards === 'unseeded') return t('Earlier messages are drawn page by page here, each page by itself: a subagent or workflow whose end is on a later page may show as still running.');
   if (cards === 'late') return t('Earlier messages were still being read, so this page is drawn by itself: a subagent or workflow whose end is on a later page may show as still running.');
   if (cards === 'lane') return t('Earlier messages could not be read as a whole just now, so this page is drawn by itself: a subagent or workflow whose end is on a later page may show as still running.');
   return null;
 }
+
+/** …said once among the drawn pages: it holds for them all */
+export const rangeNoteOnce = (cards) => cards === 'over-budget' || cards === 'unseeded';
 
 /** 主开发 r15902: a page drawn by itself wears what the file's own rows took back (src/server/card-lines.js takenBack). Where the hub could not
  *  read those rows, or not in time, the answer says `takenBack: 'unread'` — and the PERSON reads it on that page, never a mark left out in

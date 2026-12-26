@@ -966,7 +966,7 @@ try {
       process.env.ANTHROPIC_API_KEY = 'standin-api-key';
       process.env.VS_NO_REAL_CLI = '1'; env.refreshAvailableModels(); const under = asked.length;
       delete process.env.VS_NO_REAL_CLI; env.refreshAvailableModels(); const off = asked.length - under;
-      console.log(`  (B-9dd0: model-list requests — under VS_NO_REAL_CLI=1: ${under}; the switch off: ${off} — ${asked.join(', ') || 'none'})`);
+      console.log(`  (B-9dd0: model-list requests — under VS_NO_REAL_CLI=1: ${under}; the switch off: ${off} — ${asked.join(', ') || 'none'})`);   // stale-pins: kept — this leg's own words
       ok(under === 0, 'B-9dd0: under VS_NO_REAL_CLI=1 the model list asks no vendor, an API key set (the refusal stands in front of the request)', asked.join(', '));
       ok(off === 1 && verdictOf(/^https:\/\/api\.anthropic\.com\/v1\/models\?/.test(asked[under] || '')), 'B-9dd0 RED CONTROL: the same call with the switch off makes its one request (the stand-in sees it — the zero above is the refusal\'s)', asked.join(', '));
     } finally {

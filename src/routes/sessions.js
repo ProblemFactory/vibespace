@@ -11,6 +11,8 @@ const SP = require('../storage-path.js'); // lane hub-fuse-sync-guard: is this p
 const os = require('os');
 const { pressOfReq } = require('./vault.js');   // row B-1bcc: whose act a page's request is on another machine
 const { refusedByName } = require('../device-acts.js');   // PURE; row B-0577: that machine's «no» to a look nobody pressed, by its name
+/** do the cards of this agent's conversations name their record (Normalizer.CARD_UUID: Claude Code's)? */
+const namesRecords = (backend) => { try { return require('../harnesses').get(backend)?.Normalizer?.CARD_UUID === true; } catch { return false; } };
 const { readExact } = require('../read-exact.js');   // r7700 / r7712: the hub's one counted reader (the short-read law) — journalOf's reads
 
 const router = express.Router();
@@ -117,15 +119,20 @@ function setup(ctx) {
   //   ?...&startLine=N&count=C  -> { messages, fromLine, toLine } (records [N, N+C))
   //   ?...&search=q&page=1[&before=L][&asker=<hex>] -> E5: a page of hits newest first (every file of the hub's own; a paired machine's the old way)
   //   ?...&fullturnmap=1        -> every user turn in TIME coordinates for the minimap
+  //   ?...&before=<record id>   -> { messages, fromLine, toLine } (the lines up to and with that record's, for a list drawn from another file than the one that stands; `missing`: how many of the topmost it does not hold), or { anchor: 'unplaced', cause }
+  //   ?...&walk=1               -> { walk, joined }: the conversation's one pass is asked for, no history answers
+  //   …&mark=1 (the page reads `file`, the mark of the file its lines are lines of) and &file=<mark> (the file the asked line is a line of: another one is refused, `file-moved`)
 
   router.get('/api/session-history-gap', async (req, res) => {
     const { backend, backendSessionId, claudeSessionId, cwd } = req.query;
     const resolvedSessionId = backendSessionId || claudeSessionId;
     if (!resolvedSessionId) return res.status(400).json({ error: 'backendSessionId or claudeSessionId required' });
     const ref = { backend: backend || 'claude', sessionId: resolvedSessionId, cwd, byAgent: req.query.by === 'agent', rs: req.query.rs, host: req.query.host, by: pressOfReq(req), memo: {} };   // one request, one read of its history (lane resume-all-paced L3)
-    // 主开发 r9835 (f): WITH THE SWITCH OFF NOTHING LEAVES THE PAGE THAT DID NOT BEFORE — the first turn's walk ask (and a paired machine's)
-    // is refused before any read (no seam, no gap facts, no judging whose copy it is: it asks for no line)
-    if (req.query.walk && (req.query.host || !createTranscriptService.rangeCardsOn(serverSetting))) return res.json({ walk: false });
+    // A PAGE OF BEFORE 2.369.461 that had the older pages' own road (`at=1`: src/history-at.js) is told by the name it knows that the road is over, before any read: it asks again without
+    // the word, or goes on by the hub's list (主开发 r17789: such a page goes on as it does)
+    if (req.query.at === '1') return res.json({ refused: 'history-at-off', why: 'one-road' });
+    // 主开发 r9835 (f): a paired machine's conversation has no pass here: its first turn's walk ask is refused before any read (no seam, no gap facts, no judging whose copy it is: it asks for no line)
+    if (req.query.walk && req.query.host) return res.json({ walk: false });
     // B-1309 step A3: a window's mark of a paired machine's copy: lines of another file than it was drawn from are never answered — judged
     // before anything is read, and at each answer below. Asked of a paired machine's alone: behind a wait a local ask would judge whose window it is a turn too late
     // …where the hub KEEPS the live list that window was drawn from, under that very mark (one of its copies stands still), these lines alone are not its: a cause of its own, for drawn again it would be drawn from the same list and
@@ -149,21 +156,22 @@ function setup(ctx) {
       return require('../history-seam').seamOfAsk({ sid, host: req.query.host || '', conv: resolvedSessionId, active, view }); };
     const seam = seamOf();
     const HELD = require('../server/card-lines.js');
+    // A LIST HELD FROM ITS FILE's FIRST LINE IS ANSWERED BY MEMORY (主开发 r17700 / r17789): nothing stands above it, so its map, its start, its walk and its older pages are answered here, «no gap»,
+    // with no read of its file (Claude's; another agent's list says no stamp: its file is looked at, as ever). Its search looks the words up in the file, as every conversation's (E5), and what
+    // that finds which the list does not hold is read by its line (`whole=1`)
+    if (!pageAsk && req.query.whole !== '1' && (require('../history-seam').fromFirstLine(seam.stamp) || (seam.by === 'live' && HELD.bornHere(activeSessions.get(req.query.sid))))) return res.json(req.query.walk ? { walk: false } : { gap: null });
     const listOf = () => { const s = seamOf().by === 'live' ? activeSessions.get(req.query.sid) : null; return (s && s._normalizer) || null; };   // the list the hub holds of THIS conversation, judged at each reading; null: none
     /** whose ask this is, for what is missing (主开发 r16333): the session, while it holds this conversation; `gone` = the id of one that ended, or that took another conversation since */
     const whose = () => (seamOf().by === 'live' ? { session: activeSessions.get(req.query.sid), gone: '' } : { session: null, gone: req.query.sid });
-    // E7 STEP ONE (主开发 r9141 / r9254, src/history-at.js): `at=1` — a page that said «history-at» asks its older pages by id, then by
-    // line, for EVERY file. The road is open only while its three facts hold (the setting, a harness whose cards carry their record's
-    // uuid, a local transcript) — else refused BY NAME, and the page takes the road that can read (ONE rollback: history.rangeCards)
-    const at = req.query.at === '1';
-    const olderAsk = typeof req.query.before === 'string' || Number.isFinite(parseInt(req.query.endLine));
-    const atWhy = at ? require('../history-at.js').closedWhy({ word: true, rangeCards: typeof serverSetting === 'function' ? serverSetting('history.rangeCards') : undefined, cardUuid: (() => { try { return require('../harnesses').get(ref.backend)?.Normalizer?.CARD_UUID === true; } catch { return false; } })(), host: ref.host || null }) : null;
-    if (at && atWhy && olderAsk) return res.json({ refused: 'history-at-off', why: atWhy });
     // E7 STEP TWO (主开发 r9479, law 1 — A POSITION NAMES ITS FILE): a line ask carries back the MARK of the file its line belongs to (`file`,
-    // the hub's own short hash, src/transcript-service.js fileMark); the at road's answers name it
-    const fileQ = typeof req.query.file === 'string' && req.query.file ? req.query.file : '';   // r9361: only an OLDER page is refused — a closed road's probe or teleport is answered as the release answers it
+    // the hub's own short hash, src/transcript-service.js fileMark). It is told to a page that says it reads it (`mark=1`: one of before .461 goes on as it did), and only where a page that is
+    // refused can go on by a record: a harness whose cards name theirs, in a file of this machine. (Codex's are read through copies and over several files, whose marks change where no line did)
+    const fileQ = typeof req.query.file === 'string' && req.query.file ? req.query.file : '';
     const ONCE = require('../read-once.js'), FILE = require('../server/read-once-file.js');
-    const { gap, fp, hostFetchError, hostFetchCause, refused, unreadable } = await transcripts.gapInfo(ref, { ceil: seam.stamp ? { ino: seam.stamp.ino, byte: seam.stamp.byte, load: require('../history-seam').loadOf(seam.stamp, seam.by === 'view' ? require('../view-list.js').heldBy((viewOf() || {}).list, req.query.held) : null) } : null, told: FILE.toldOf, press: req.query.press === '1', always: (at && !atWhy) || (pageAsk && !ref.host), mark: (at && !atWhy) || !!fileQ || pageAsk });   // r8097 (1): a person's press asks the machine
+    // `always`: the facts of a file the hub would hold whole, too. Of a list that begins past its file's first line that is never its own file (that one was too long to be held whole): the
+    // program went on in a shorter one. Nor of one that is loaded, was not begun here and says no start: its program went on with a saved conversation by a flag of its own (`--continue`), and
+    // what was said before that is in the file alone. «No gap» would say that nothing stands above the list
+    const { gap, fp, hostFetchError, hostFetchCause, refused, unreadable } = await transcripts.gapInfo(ref, { ceil: seam.stamp ? { ino: seam.stamp.ino, byte: seam.stamp.byte, load: require('../history-seam').loadOf(seam.stamp, seam.by === 'view' ? require('../view-list.js').heldBy((viewOf() || {}).list, req.query.held) : null) } : null, told: FILE.toldOf, press: req.query.press === '1', always: !ref.host && (pageAsk || req.query.whole === '1' || !!fileQ || typeof req.query.before === 'string' || req.query.endLine !== undefined || (seam.stamp ? seam.stamp.byte > 0 : seam.by === 'live' && activeSessions.get(req.query.sid)._historyLoaded === true && namesRecords(ref.backend))), mark: (req.query.mark === '1' && !ref.host && namesRecords(ref.backend)) || !!fileQ || pageAsk });   // r8097 (1): a person's press asks the machine
     // Carry a remote failure to the client: "no transcript" and "the machine
     // holding it was unreachable" produce the same empty view otherwise.
     // E1 (主开发 r7081 (b)): a machine that did not answer is a CAUSE (503, a code word) — never an OK «no gap» the page reads as the
@@ -192,9 +200,12 @@ function setup(ctx) {
     const ringOf = () => (req.query.whole ? null : (seamOf().stamp || {}).ring || null);   // …but for what that list has from the output ring alone, where it stands beside the page (no jump's): such a record's place is up there, and its card is the list's
     // A RECORD IS READ ONCE (row B-54e3, unit B commit (b), 主开发 r16307; src/server/read-once-file.js): of a record its file holds twice, each page, the map and the search show the one
     // place it has for this window (`once`). null: nothing in the file is known to be written twice, and every line is shown, as ever. Which of the two rules: `alone` for a jump's pages, and
-    // wherever the whole file's conversion draws (the range's cards, by the road this window's pages take: a list that is not seeded has the old slab, and goes by `list`; a list seeded past the first byte). `want` = the line a jump is for (a row of the map, or a hit, that may have been told
+    // wherever the whole file's conversion draws (the range's cards, by the road this window's pages take, `road`: a list that is not seeded has the old slab, and goes by `list`). `want` = the line a jump is for (a row of the map, or a hit, that may have been told
     // before the file's repeats were, or that names the list's place): its record's own page is answered, and says so (`landed`)
-    const places = FILE.placesOf({ fp, gap, backend: ref.backend, host: ref.host || null }), wholeDraws = (at && !atWhy) || !!createTranscriptService.rangeRoad({ rangeOn: createTranscriptService.rangeCardsOn(serverSetting), stamp: seam.stamp }).opts.ranges || !!(seam.stamp && seam.stamp.seeded && seam.stamp.byte > 0);
+    // E4 stage 1 (主开发 r8154) and line 8 (r9600): THE LINES ARE THE RANGE's CARDS, as the whole conversion draws them, wherever they can be; else E1's slab, and the answer says why in `cards`. NO
+    // MIXING: a resident not seeded at its stamp takes E1's slab for EVERY older page of its load (`cards: 'unseeded'`; its next, seeded load takes the range). ONE decision (r9835 (g))
+    const road = createTranscriptService.rangeRoad({ backend: ref.backend, host: ref.host || null, stamp: seam.stamp, ceilLine: gap ? gap.tailStartLine : null });
+    const places = FILE.placesOf({ fp, gap, backend: ref.backend, host: ref.host || null }), wholeDraws = !!road.opts.ranges;
     const once = places && (req.query.whole || wholeDraws ? places.alone : places.list), want = parseInt(req.query.want), landed = places && want >= 0 && !places.alone.own(want) ? places.alone.at(want) : null;
     // 主开发 r10702 (c), law 1 at the search bar: a page ask that carries the road's mark (`file`) of ANOTHER file — an adopted fork, a
     // replaced file — is refused BY NAME before any read, with the present mark (the bar searches again in the present file, said). Every
@@ -213,22 +224,20 @@ function setup(ctx) {
       // two windows or devices of one person searching one conversation never end each other's search. Any other shape is ignored
       const asker = typeof req.query.asker === 'string' && /^[0-9a-f]{8,32}$/.test(req.query.asker) ? req.query.asker : null;
       let page;
-      try { page = await transcripts.searchPage(ref, fp, String(req.query.search), { before: req.query.before !== undefined && Number.isInteger(b) && b >= 0 ? b : null, prefix: seam.prefix, gap, signal: ac.signal, asker, listFrom, rs, sid: typeof req.query.sid === 'string' ? req.query.sid : null, lineOwn: createTranscriptService.rangeCardsOn(serverSetting), once: places && places.list }); }
+      try { page = await transcripts.searchPage(ref, fp, String(req.query.search), { before: req.query.before !== undefined && Number.isInteger(b) && b >= 0 ? b : null, prefix: seam.prefix, gap, signal: ac.signal, asker, listFrom, rs, sid: typeof req.query.sid === 'string' ? req.query.sid : null, once: places && places.list }); }
       catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); const code = causeOf(e); return res.status(code ? 503 : 502).json({ error: code || 'search-failed', code: code || 'search-failed' }); }   // a cause by its code word, never «no match»
       if (page && page.stopped) return res.end();   // nobody to answer
       if (gap && page && !page.oldWay && !page.superseded) { await HELD.dueLines(listOf(), { fp, backend: ref.backend, end: gap.tailStartLine }); HELD.hitsApart(listOf(), page, { from: listFrom() }); HELD.findOwn(listOf(), page, req.query.search, { end: gap.tailStartLine, first: req.query.before === undefined, backend: ref.backend, ...whose() }); }   // 主开发 r16001 (f): the stores' cards above the list
       if (page && Array.isArray(page.hits) && seam.by === 'view' && listFrom() !== null) page.windowFrom = listFrom();   // …a view's list is not held here: the page is told the line, and judges its own cards by it
       return res.json(gap && gap.file && page && Array.isArray(page.hits) ? { ...page, file: gap.file } : page);   // E5: never the query (ruling (5)); 主开发 r10742 (2): the page names the file it was read from (its mark)
     }
-    // 主开发 r10462 (1): THE ROAD's END IS KNOWN FROM THE REPLY — an ask that still carries the road's word (a page opened under it) and finds no
-    // gap because the road is closed (a file the hub holds whole keeps one only on the road) is told so by name, whatever its door
-    if (!gap) return res.json(at && atWhy ? { refused: 'history-at-off', why: atWhy } : { gap: null });
+    if (!gap) return res.json({ gap: null });
     if (req.query.info) return res.json({ gap });
     // law 1: a line of ANOTHER file is never read as this one's — refused BY NAME before any read, with the present file's mark and start
-    if (fileQ && gap.file && fileQ !== gap.file) return res.json({ refused: 'file-moved', at: at || undefined, file: gap.file, tailStartLine: gap.tailStartLine, totalLines: gap.totalLines });
+    if (fileQ && gap.file && fileQ !== gap.file) return res.json({ refused: 'file-moved', file: gap.file, tailStartLine: gap.tailStartLine, totalLines: gap.totalLines });
     // E4 line 6 (主开发 r9600): A PERSON's FIRST TURN TOWARD OLDER HISTORY (the page's `walk=1`, once a load: the view within two viewports
     // of its first card) walks the conversation's pass — a walk in flight is joined, never a second (law b); no history answers it
-    if (req.query.walk) { const w = await createTranscriptService.firstTurnWalk({ fp, backend: ref.backend, prefix: seam.prefix, threadId: resolvedSessionId, rangeOn: createTranscriptService.rangeCardsOn(serverSetting) }); return res.json({ walk: !!w.walk, joined: !!w.joined }); }
+    if (req.query.walk) { const w = await createTranscriptService.firstTurnWalk({ fp, backend: ref.backend, prefix: seam.prefix, threadId: resolvedSessionId }); return res.json({ walk: !!w.walk, joined: !!w.joined }); }
 
     if (req.query.fullturnmap) {
       let turns;
@@ -243,7 +252,7 @@ function setup(ctx) {
       return res.json({ fullTurns: turns, firstTs, lastTs, ...(turns.unjudged ? { unjudged: turns.unjudged } : {}), ...gap });   // E3 (r7106 (C)): a line no road could judge, said by its code word
     }
 
-    // EVERY PAGE READ BY FILE LINE IS AS THE HUB HOLDS IT (主开发 r11222, whole since r15902): both answers below pass each card through these two.
+    // EVERY PAGE READ BY FILE LINE IS AS THE HUB HOLDS IT (主开发 r11222, whole since r15902): the answer below passes each card through these two.
     // `asHeld`, INSIDE the reply's own expression, nothing awaited after it: where the list holds the card, a copy of THE HELD CARD goes out — and
     // ONLY for the session of THIS conversation, judged again at the reply by the seam's own decision (seamOf): the ask's `sid` may name any
     // session, and a fork holds the same records, so its open question would be shown here. `checked`: a page of the old slab wears what
@@ -254,24 +263,22 @@ function setup(ctx) {
     const OWN = { fp, backend: ref.backend, end: gap.tailStartLine }, worn = async (page, by, came) => (await Promise.all([checked(page, by, came), HELD.dueLines(listOf(), OWN)]))[0];
     const withOwn = (cards, page) => HELD.ownCards(listOf(), cards, { ...OWN, from: page.fromLine, to: page.toLine, ...whose() });
 
-    // E7 (r9141): THE OLDER PAGE BY ID, THEN BY LINE — E4's range cards, the anchor's line included; an id the hub cannot place and a
-    // range not ready inside the resident are said by name (the page takes the road that can read, or says why: r9361)
-    if (at && !atWhy && olderAsk) {
-      let back;
-      const read = (line) => transcripts.olderAt(ref, fp, gap, { before: line === null && typeof req.query.before === 'string' ? req.query.before : null, endLine: line !== null ? line : landed === null ? parseInt(req.query.endLine) : landed + 1, once, anchorOnce: places && places.known ? places.list : null, count: parseInt(req.query.count) || 2000, prefix: seam.prefix, seeded: !!(seam.stamp && seam.stamp.seeded), keptFrom: (seam.stamp && seam.stamp.kept) || null, cutKey: gap.ceiling === 'stamp' ? ((seam.stamp && seam.stamp.runCut) || null) : (gap.runCut || null) });
-      try { back = await FILE.pageOf(once, read, worn); }
-      catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); const code = causeOf(e); if (code) return res.status(503).json({ error: code, code });
-        console.warn(`[transcript] an older page by id could not be read: ${(e && (e.code || e.message)) || e}`); return res.status(503).json({ error: 'transcript-unreadable', code: 'transcript-unreadable' }); }   // r9361: the road ends in a NAMED refusal, never a request left unanswered
-      const older = back.page;
-      return res.json({ ...older, ...(back.cards ? { ...withOwn(asHeld(back.cards), older), ...(back.said ? { takenBack: back.said } : {}) } : {}), at: true, ...(landed === null ? {} : { landed }), tailStartLine: gap.tailStartLine, totalLines: gap.totalLines, ...(gap.ceiling ? { ceiling: gap.ceiling } : {}), ...(gap.file ? { file: gap.file } : {}) });
+    // THE FILE MOVED UNDER THE PAGES DRAWN (E7 step two, 主开发 r9479): a line of the old one says nothing here, so the next older page is asked BY ID, by the topmost card drawn (`before`, and some
+    // that follow it): it ends with that card's own line in the file as it stands. Ids this file does not hold are said by name, never a guessed line (r9141 (7)); no road ends unanswered (r9361)
+    let endLine = parseInt(req.query.endLine), missing = 0;
+    if (typeof req.query.before === 'string') {
+      let at; try { at = gap.parts ? { unplaced: 'unread' } : await transcripts.lineOfRecord(ref, fp, req.query.before, places && places.known ? places.list.own : null); }
+      catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); const code = causeOf(e) || 'transcript-unreadable'; return res.status(503).json({ error: code, code }); }
+      if (at.unplaced) return res.json({ anchor: 'unplaced', cause: at.unplaced, tailStartLine: gap.tailStartLine, totalLines: gap.totalLines, ...(gap.file ? { file: gap.file } : {}) });
+      endLine = at.line + 1; missing = at.missing || 0;
     }
     const count = Math.min(parseInt(req.query.count) || 2000, 8000);
-    const endLine = parseInt(req.query.endLine);
     const startLine = landed === null ? parseInt(req.query.startLine) : Math.max(0, parseInt(req.query.startLine) - want + landed);
     let fromLine, toLine;
     // whole=1: seek anywhere (jump/teleport reads by ABSOLUTE file line);
-    // default clamps to [0, tailStartLine) so scroll-up never re-reads the tail.
-    const ceil = req.query.whole ? gap.totalLines : gap.tailStartLine;
+    // default clamps to [0, tailStartLine) so scroll-up never re-reads the tail: to the line the asking list begins at, where its stamp says it (`ceiling`). Where none does (its file moved,
+    // its session ended and the window stayed) `tailStartLine` is another load's, and what lies between it and the page asked for would be on no page: the line asked is the page's own word
+    const ceil = req.query.whole || gap.ceiling !== 'stamp' ? gap.totalLines : gap.tailStartLine;
     if (Number.isFinite(startLine)) {
       fromLine = Math.max(0, Math.min(startLine, ceil));
       toLine = Math.min(ceil, fromLine + count);
@@ -285,13 +292,6 @@ function setup(ctx) {
     // E1: the slab begins (and a downward read ends) at a RUN START; the answer says the lines it REALLY covers, and its own exit
     let back;
     const cutKey = toLine > gap.tailStartLine ? null : gap.ceiling === 'stamp' ? ((seam.stamp && seam.stamp.runCut) || null) : (gap.runCut || null);   // r8097: an unstamped ceiling's exit (or held call) names its key too; r16099: to every page above the loaded part, for that message may reach past the first
-    // E4 stage 1 (主开发 r8154): behind history.rangeCards (OFF by default in the release .436, 主开发 r9345 — a person turns it on) the lines are THE RANGE's CARDS, as the whole conversion draws
-    // them; OFF — or a paired machine's file, another harness, a pass later than its wait — E1's slab BY NAME, as it stood. ON, the
-    // answer says which (`cards`: 'range', or the slab's reason); OFF it names none
-    const rangeOn = createTranscriptService.rangeCardsOn(serverSetting);
-    // E4 line 8 (主开发 r9600): NO MIXING — a resident not seeded at its stamp takes E1's slab for EVERY older page of its load (the range's
-    // seeded cards never stand beside an unseeded resident); the answer says why (`cards: 'unseeded'`); its next, seeded load takes the range
-    const road = createTranscriptService.rangeRoad({ rangeOn, stamp: seam.stamp, ceilLine: gap.tailStartLine });   // line 8: ONE decision (r9835 (g))
     const down = Number.isFinite(startLine), read = async (line) => {
       const at = line === null ? (down ? fromLine : toLine) : line, lines = once ? ONCE.pageLines(once, at, toLine - fromLine, down ? { down, end: ceil } : {}) : { from: fromLine, to: toLine };
       if (lines.from >= lines.to) return { messages: [], fromLine: down ? at : 0, toLine: down ? ceil : at };   // from there on every record has its place elsewhere
@@ -301,7 +301,7 @@ function setup(ctx) {
     try { back = await FILE.pageOf(once, read, worn, down ? { down, end: ceil } : {}); }
     catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); const code = causeOf(e); if (code) return res.status(503).json({ error: code, code }); throw e; }
     const slab = back.page;
-    res.json({ ...withOwn(asHeld(back.cards), slab), ...(back.said ? { takenBack: back.said } : {}), fromLine: slab.fromLine, toLine: slab.toLine, ...(landed === null ? {} : { landed }), tailStartLine: gap.tailStartLine, totalLines: gap.totalLines, ...(gap.file ? { file: gap.file } : {}), ...(gap.ceiling ? { ceiling: gap.ceiling } : {}), ...(slab.runCut ? { runCut: slab.runCut } : {}), ...(slab.cards ? { cards: slab.cards } : road.cards ? { cards: road.cards } : {}) });
+    res.json({ ...withOwn(asHeld(back.cards), slab), ...(back.said ? { takenBack: back.said } : {}), fromLine: slab.fromLine, toLine: slab.toLine, ...(landed === null ? {} : { landed }), ...(missing ? { missing } : {}), tailStartLine: gap.tailStartLine, totalLines: gap.totalLines, ...(gap.file ? { file: gap.file } : {}), ...(gap.ceiling ? { ceiling: gap.ceiling } : {}), ...(slab.runCut ? { runCut: slab.runCut } : {}), ...(slab.cards ? { cards: slab.cards } : road.cards ? { cards: road.cards } : {}) });
   });
 
   // The SUB-AGENT ROSTER of a conversation (B-7473) — the click-through
@@ -321,20 +321,6 @@ function setup(ctx) {
   // (never block the event loop: no sync fs against a home that may be NFS).
   // The 10s per-root cache stays: the walk is not free even in the worker.
   const _subagentCache = new Map(); // rootThreadId → { at, list }
-  // E7 STEP FOUR UNIT C (主开发 r11659): THE AT-NEED PLACING's DOOR — a page's press asks the lines of held cards that have none (≤ 16, the
-  // pressed one first): a WRITE (it places, may re-key, broadcasts the lines op), so a POST, a page of this hub only (no bearer, the strict
-  // page verdict), bounded in card-lines askAtNeed. → {lines: {<asked id>: {id, line}}, said} ⇒ kb-api «THE AT-NEED PLACING's DOOR»
-  router.post('/api/session-card-lines', async (req, res) => {
-    const why = require('../write-origin.js').ownerPageWhy(req);
-    if (why) return res.status(403).json({ error: 'page-only', why });
-    const b = req.body && typeof req.body === 'object' ? req.body : {};
-    const live = typeof b.sessionId === 'string' && activeSessions && typeof activeSessions.get === 'function' ? activeSessions.get(b.sessionId) : null;
-    if (!live) return res.json({ lines: {}, said: 'no-session' });
-    let r = null;
-    try { r = await require('../server/card-lines.js').askAtNeed(live, b.ids); } catch { r = { lines: {}, said: 'not-read' }; }
-    res.json({ lines: (r && r.lines) || {}, said: (r && r.said) || null });
-  });
-
   router.get('/api/subagents', async (req, res) => {
     const backend = String(req.query.backend || 'claude');
     const threadId = String(req.query.threadId || '');

@@ -515,7 +515,7 @@ try {
     // read under a first load's small bound: its facts follow nothing, and answer only while the file cannot be read
     const z = sidOf(26); await readyWith(z); A.born(z, { _historyLoaded: true });
     let zWent, zKept;
-    CX.wireFirstLoad({ serverSetting: (k) => (k === 'history.smallFirstLoad' || k === 'history.rangeCards' ? true : undefined) });
+    CX.wireFirstLoad({ serverSetting: (k) => (k === 'history.smallFirstLoad' ? true : undefined) });
     try { CX.noteFirstLoad(fileOf(z), { ino: fs.statSync(fileOf(z)).ino, small: true }); await SS.warmSessionJsonlAsync(z, CWD); zWent = await SS.letTailGo(z); zKept = SS._tailFacts.of(z); } finally { CX.wireFirstLoad({}); }
     const tz = await truth(z); let z1;
     standIn = refuses; try { z1 = await A.properties(z); } finally { standIn = null; }

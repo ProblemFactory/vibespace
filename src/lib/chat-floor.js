@@ -88,6 +88,11 @@ export function installChatFloor(ChatView) {
       const known = (this._messages || []).filter((m) => whole(m?.srcLine)), own = known.find((m) => m.role !== 'user') || known[0];
       return own ? Math.min(own.srcLine + 1, floor.line) : null;
     },
+    /** …OR THE RECORDS IT IS ASKED BY: the topmost card drawn that has one, and some that follow it (_atRoadNames), where no line of the file as it stands is known to be the one this list begins at (`stamped` false: the hub's list
+     *  was read from another file, for the program went on in a copy of it or it was replaced, before this window opened or under it). The start told then is that of a list read now: asked
+     *  by it, what lies between the two would be drawn twice, or be on no page. null: the line above is this list's own, or the answer that brought it named no file (a paired machine's, whose
+     *  records the hub cannot look up; an agent whose cards name none): there the line is all there is, as it was */
+    _olderByRecord() { return !this._teleported && this._gapBounds?.stamped === false && this._gapStartFile ? this._atRoadNames().join(',') || null : null; },
     /** …AND ITS ROAD IS FORGOTTEN, the one place that does it: at every jump and at every trim of the window's top. How far it was read (`_gapCursor`, `_atStart`: «the file's first line was
      *  read») was said of a window that began elsewhere: kept, the next page up went on from there and passed over what lies between. A page still on its way is dropped. `from` { line, anchor }:
      *  only its first cards went, and it goes on from the card that stands first now */
@@ -95,14 +100,13 @@ export function installChatFloor(ChatView) {
       this._atStart = false;
       const s = from ? this._installSeekSentinel() : this._seekSentinel; if (!s) return;   // (none where the file's first line had been read)
       if (from) { s._gapCursor = from.line; s._gapAnchor = from.anchor; return; }
-      s._gapCursor = null; s._gapAnchor = null; s._gapFile = null; s._gapMoved = false; s._gapReanchor = null; s._gapRetryAt = 0; s._gapEpoch = (s._gapEpoch || 0) + 1;
+      s._gapCursor = null; s._gapAnchor = null; s._gapFile = null; s._gapOver = null; s._gapShort = null; s._gapRetryAt = 0; s._gapEpoch = (s._gapEpoch || 0) + 1;
     },
     /** THE WAY UP, one choice for every act that asks for older messages: by position while the window begins past the list's own begin, else the older part. A floor is the proof that there
-     *  is one, so its road needs no map. `press`: a Retry, the ACT once more by the road it takes now (`byId`: straight, for by way of _extendTop it would wait as a turn of the wheel does) */
-    _pageUp({ press = false, count = 50, index = false } = {}) {
-      const byId = press && !index && !this._teleported && this._historyAtOn();
-      if (!byId && !this._teleported && this._windowStart > this._floorAt()) return this._extendTop(count, { index });
-      if (!this._atStart && (byId || this._historyFloor || this._gapMinimapActive)) this._installSeekSentinel();   // (none where the first line had been read, and the pages went at a trim)
+     *  is one, so its road needs no map. `press`: a Retry, the ACT once more by the road it takes now */
+    _pageUp({ press = false, count = 50 } = {}) {
+      if (!this._teleported && this._windowStart > this._floorAt()) return this._extendTop(count);
+      if (!this._atStart && (this._historyFloor || this._gapMinimapActive)) this._installSeekSentinel();   // (none where the first line had been read, and the pages went at a trim)
       const s = this._seekSentinel;
       if (s?.isConnected && s._gapCursor != null && s._gapCursor <= 0) { this._finishSeek(s); return; }   // …and they stand above it still (_dropGapSlab)
       if (press && s && s.isConnected) { s._gapRetryAt = 0; return this._loadEarlierGap(s, null, { auto: false, via: 'retry' }); }

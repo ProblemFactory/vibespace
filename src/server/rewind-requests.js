@@ -15,6 +15,7 @@ const { personRow, turnPreviewOf } = require('../assistant-note.js');   // PURE:
 const { conversationInTurn } = require('../account-pool-auto.js'); // PURE: a turn paused on the person is still a turn
 const { rewindRoad } = require('../harnesses/index.js');            // the descriptor's road (B-437e entry condition 3)
 const { rewindClosed, rewindWritten } = require('./press-road.js');  // is there a bridge that takes the line now?
+const { nowNamed } = require('./card-lines.js');                     // a press by either name (r17789 (7)): the id the card has now
 
 /** The state the verdict reads, from the facts the stdout consumers own (the same facts the pool's defer reads). */
 function rewindStateOf(session) {
@@ -131,7 +132,7 @@ function requestRewind({ session, msgId, lastSeenUuid, shownTo = null, by, dryRu
   const closed = rewindClosed(session);                 // no bridge that forwards it: said now, at the confirm and at the press — never written into one and never kept for the next
   if (closed) return no(closed);
   // the page names the newest message IT shows: a conversation that moved past it is refused, never cut unseen
-  const plan = rewindPlanOf(row, messages, String(msgId || ''), { ...rewindStateOf(session), takenFrom: session._normalizer.takenFrom ? (turnId) => session._normalizer.takenFrom(turnId) : null, pageLastSeenUuid: typeof lastSeenUuid === 'string' ? lastSeenUuid : null, pageShownTo: typeof shownTo === 'string' ? shownTo : null });
+  const plan = rewindPlanOf(row, messages, String(nowNamed(session, msgId) || ''), { ...rewindStateOf(session), takenFrom: session._normalizer.takenFrom ? (turnId) => session._normalizer.takenFrom(turnId) : null, pageLastSeenUuid: typeof lastSeenUuid === 'string' ? lastSeenUuid : null, pageShownTo: typeof shownTo === 'string' ? nowNamed(session, shownTo) : null });
   if (!plan.ok) return no(plan.reason);
   // THE ROAD IS THE HARNESS'S OWN (its descriptor's rewind.request) — never chosen by the row's granularity word
   const road = roadOf(session.backend);

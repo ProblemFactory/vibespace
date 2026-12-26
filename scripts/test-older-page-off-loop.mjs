@@ -74,17 +74,17 @@ let standIn = null;   // (op, payload) → an answer in the worker's place, or u
 pool.call = (op, payload, opts) => { asked.push(op); const s = standIn && standIn(op, payload); return s !== undefined && s !== null ? s : realCall(op, payload, opts); };
 const searches = () => asked.filter((x) => x === 'locate').length;
 
-// THE ROUTE, mounted as the hub mounts it (over the transcript service `T`), history.rangeCards on
+// THE ROUTE, mounted as the hub mounts it (over the transcript service `T`); each ask says `whole=1`, as a jumped view's does: these files are short, and no list is named that begins inside one
 const mount = (R, T = TSM) => {
   const real = TSM.createTranscriptService, made = T.createTranscriptService;   // taken before the stand-in: of the product's own module it IS the one replaced
   TSM.createTranscriptService = Object.assign((o) => made(o), real);
-  try { R.setup({ activeSessions: new Map(), webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (x) => new SS.SessionMessages(x, undefined, {}), BUFFERS_DIR: path.join(HOME, 'buffers'), PERMISSION_MODES: [], hosts: null, serverSetting: (k) => (k === 'history.rangeCards' ? true : undefined) }); }
+  try { R.setup({ activeSessions: new Map(), webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (x) => new SS.SessionMessages(x, undefined, {}), BUFFERS_DIR: path.join(HOME, 'buffers'), PERMISSION_MODES: [], hosts: null, serverSetting: () => undefined }); }
   finally { TSM.createTranscriptService = real; }
   const handle = R.router.stack.filter((x) => x.route && x.route.path === '/api/session-history-gap' && x.route.methods.get).pop().route.stack[0].handle;
   return async (query) => {
     let status = 200, body = null;
     const res = { status(n) { status = n; return res; }, json(x) { body = x; return res; }, set() { return res; }, setHeader() { }, on() { }, end() { } };
-    await handle({ query: { backend: 'claude', at: '1', ...query }, headers: {}, on() { } }, res);
+    await handle({ query: { backend: 'claude', whole: '1', ...query }, headers: {}, on() { } }, res);
     return { status, body };
   };
 };
@@ -135,9 +135,9 @@ try {
     ok(all.every((x) => x.hits.length === 0) && all.every((x) => x.out.status === 200) && searches() === 0,
       `four asks answered and this thread called no file (${all.map((x) => x.hits.length).join(' / ')} calls), the worker searched nothing (${searches()})`, { hits: all.flatMap((x) => x.hits).slice(0, 6), st: all.map((x) => x.out) });
     const at60 = (bodies[0].messages || []).map(textOf);
-    ok(bodies[0].anchorLine === 60 && at60.length > 0 && at60[at60.length - 1] === 'question 60' && bodies[1].toLine === bodies[0].fromLine && (bodies[1].messages || []).length > 0
+    ok(bodies[0].toLine === 61 && at60.length > 0 && at60[at60.length - 1] === 'question 60' && bodies[1].toLine === bodies[0].fromLine && (bodies[1].messages || []).length > 0
       && (bodies[2].messages || []).map(textOf).includes('question 10') && bodies[3].gap && bodies[3].gap.totalLines === recs.length,
-      `…with their answers: the page by id ends at its anchor's card (line ${bodies[0].anchorLine}, ${at60.length} cards), the next one ends where it began (${bodies[1].toLine}), the range from line 10 holds its question, the facts say ${bodies[3].gap && bodies[3].gap.totalLines} lines`, bodies.map((b) => J(b).slice(0, 160)));
+      `…with their answers: the page by id ends at that record's card (line ${bodies[0].toLine - 1}, ${at60.length} cards), the next one ends where it began (${bodies[1].toLine}), the range from line 10 holds its question, the facts say ${bodies[3].gap && bodies[3].gap.totalLines} lines`, bodies.map((b) => J(b).slice(0, 160)));
     // the other two asks of this door: a person's first turn toward older history (the conversation's pass), and the minimap's turn map
     const walk = await armed(() => ask(q(sid, { walk: '1' }))), map = await armed(() => ask(q(sid, { fullturnmap: '1' })));
     ok(walk.hits.length + map.hits.length === 0 && walk.out.status === 200 && (walk.out.body.walk === true || walk.out.body.joined === true) && map.out.status === 200 && (map.out.body.fullTurns || []).length > 0,
@@ -353,7 +353,7 @@ try {
     // 主开发 r15294 (1) (e): a harness that names no places. OpenCode keeps no file (its older pages go by index): «no gap» as before, nothing
     // searched and no file asked; a store with a locator and no `placesOf` still gives its older page. RED (its places taken for granted)
     asked = [];
-    const oc = await armed(() => ask(q('ses_152410', { backend: 'opencode', at: '0', endLine: '9' }))), n0 = searches();   // at 0: past the at road's own gate (its cards carry no record uuid)
+    const oc = await armed(() => ask(q('ses_152410', { backend: 'opencode', endLine: '9' }))), n0 = searches();
     const S = require(path.join(REPO, 'src/harnesses')).get('claude').store, had = S.placesOf, sid = sidOf(12), recs = convOf(10);
     put(SS.transcriptPathOf(sid, CWD), recs);
     const granted = mount(RT, MC.load('src/transcript-service.js', anchored(TSRC, "for (const fp of typeof S.placesOf === 'function' ? S.placesOf(r.sessionId, r.cwd) : [])", 'for (const fp of S.placesOf(r.sessionId, r.cwd))', 'its places taken for granted'), 'places-granted'));

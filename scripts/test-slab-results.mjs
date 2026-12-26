@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // test-slab-results.mjs — THE SLAB's RESULTS (lane lg-rewind; 主开发 r10436 / r10571): an older page drawn by E1's slab (the hub's
-// gapSlabAt, its local road — every older page of a load whose resident is unseeded, and every older page with history.rangeCards off)
+// gapSlabAt, its local road — every older page of a load whose resident is unseeded)
 // draws a call whose result lies past the slab's last line WITH that result, as the whole conversion draws it. The folds worker's RESULT
 // COLUMN (src/transcript-folds.js resStep / resLines) names the answering line, read back there; the hub asks it inside the page's own
 // wait. Every scene is a made-up transcript written at run time in this run's scratch HOME (never a real one); every pool a STAND-IN in
@@ -241,7 +241,7 @@ await leg('§3', () => {
     `an append: the column goes on from its last line (${s0.res.to} → ${s1.res.to}; extended, not rebuilt) and finds the appended answer (line ${r1.found[0] && r1.found[0].line}), reading ${s1.stats.bytesRead - s0.stats.bytesRead} bytes for a ${add.length}-byte line (the file: ${size0} bytes)`, { r0, s0: s0.stats, s1: s1.stats });
 });
 
-console.log('§4 THE SLAB WITH ITS RESULT (src/transcript-service.js gapSlabAt `results` — the hub\'s gap route and E7\'s olderAt ask it)');
+console.log('§4 THE SLAB WITH ITS RESULT (src/transcript-service.js gapSlabAt `results` — the hub\'s gap route asks it)');
 await leg('§4', async () => {
   const c = sceneA(), fp = write('d-door', c.recs), whole = wholeOf(fp), to = c.mark.nearResult + 1;
   const n0 = pool.seen.length;
@@ -265,22 +265,8 @@ await leg('§4', async () => {
   const devFar = cardOf(dev.messages.map((m) => ({ ...m, id: m.id.replace(/^gap:/, `${PREFIX}:`) })), FAR);
   ok(asksOf(pool, n1) === 0 && !!devFar && devFar.status === 'pending' && agentSlab
     && AG.includes("t.mm = createMessageManager('claude', sid, { farResults: false });")
-    && /cutKey, results: true, \.\.\.road\.opts \}\);/.test(RT) && TS_SRC.includes('ranges: true, seeded, keptFrom, rangeWaitMs, ceilLine, results: toLine <= ceilLine });'),
-    'the device\'s road: a slab asked without `results` asks no column (and on the machine its agent asks one only when the hub asks results — road (B)), and its live tail says no far result; the hub\'s gap route asks with it, and E7\'s olderAt for a page it draws by E1');
-  // E7's OLDER PAGE (olderAt): the column is asked only for a page E7 DRAWS by E1's slab (below the resident); inside it E1's answer is
-  // refused by name (the page takes the road that can read) — a results' wait there would turn that refusal into the plain one
-  const realConv = C.transcriptConvertAsync;
-  try {
-    C.transcriptConvertAsync = async () => ({ noPass: 'harness' });   // no pass here: E1's slab is the page's road
-    const n = linesOf(fp).length, gap = { totalLines: n, tailStartLine: c.mark.p2 };
-    const e7 = async (S) => { const a = pool.seen.length, inside = await S.olderAt(ref, fp, gap, { endLine: n, count: 6, prefix: PREFIX }), insideAsks = asksOf(pool, a);   // six: the page leaves the message it begins in, or before, to the page above, and the running call stays on it
-      const b = pool.seen.length, below = await S.olderAt(ref, fp, gap, { endLine: to, count: to, prefix: PREFIX }); return { inside, insideAsks, belowAsks: asksOf(pool, b), far: cardOf(below.messages, FAR) }; };
-    const e = await e7(svc);
-    ok(e.inside.refused === 'range-not-ready' && e.insideAsks === 0 && e.belowAsks === 1 && !!e.far && e.far.status === 'complete',
-      `E7's older page: inside the resident E1's answer is refused by name (${e.inside.refused}, why ${e.inside.why}) and no column is asked (${e.insideAsks}); below it the page E7 draws by E1 asks once (${e.belowAsks}) and draws the far call with its result (${e.far && e.far.status})`, { inside: e.inside, asks: [e.insideAsks, e.belowAsks] });
-    const r7 = await e7(serviceOf(loadAt(TS_PATH, anchored(TS_SRC, 'results: toLine <= ceilLine });', 'results: true });', 'the column asked for every E7 page'))));
-    ok(r7.insideAsks === 1, `RED CONTROL — the column asked for every E7 page: inside the resident it is asked for a slab that is refused anyway (${r7.insideAsks})`);
-  } finally { C.transcriptConvertAsync = realConv; }
+    && /cutKey, results: true, \.\.\.road\.opts \}\);/.test(RT),
+    'the device\'s road: a slab asked without `results` asks no column (and on the machine its agent asks one only when the hub asks results — road (B)), and its live tail says no far result; the hub\'s gap route asks with it');
 });
 
 console.log('§5 STILL RUNNING, THEN APPENDED (r10571 (d)): a call no line answers stays «running…»; a result appended later reaches the drawn card');

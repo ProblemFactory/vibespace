@@ -246,14 +246,13 @@ function factsOf(s) {
 /** what a card's id says of a file line (src/server/card-lines.js, the one reader of the ids): 'hub' (no record's) | 'typed' (its line comes
  *  with the re-key alone) | 'file' */
 const homeOf = (m) => { const CL = require('./card-lines.js'); return CL.kindOf(m) !== 'file' ? 'hub' : CL.keyPartOf(m.id).startsWith('h:') ? 'typed' : 'file'; };
-const lineRoad = () => { try { return !!deps && require('../transcript-service.js').rangeCardsOn(deps.serverSetting); } catch { return null; } };
 let readLast = null, readBusy = null, readFailed = false;
 /** ONE WALK over the live conversations' cards (a walk still going is joined, never doubled), the loop's turn after each slice; the hub's
  *  stop ends it and keeps the answer before; so does a walk that fails, said once. → its figures (`census` carries them) */
 function reading(sessions, opts = {}) {
   if (readBusy) return readBusy;
   readBusy = (async () => {
-    const it = HC.walk([...(sessions || [])], { facts: factsOf, weigh: HW.recordWeight, home: homeOf, clock: () => performance.now(), at: now(), lineRoad: lineRoad(), ...opts });
+    const it = HC.walk([...(sessions || [])], { facts: factsOf, weigh: HW.recordWeight, home: homeOf, clock: () => performance.now(), at: now(), ...opts });
     let step = it.next();
     while (!step.done) { await yieldTurn(); if (stopped) return readLast; step = it.next(); }
     return (readLast = step.value);

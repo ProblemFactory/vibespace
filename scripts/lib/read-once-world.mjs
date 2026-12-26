@@ -1,7 +1,7 @@
 // THE WINDOWS A FILE THAT HOLDS RECORDS TWICE IS READ IN (E8, row B-54e3, unit B; lane lg-vault-file, 主开发 r16307 / r17127): the world of scripts/test-read-once-pages.mjs (the pages above the loaded
 // list) and scripts/test-read-once-asks.mjs (a rewind, a jump, the map, the search, the fact's life, the red copies). In-process, over made-up claude transcripts written to files: the product's own load, its
 // route (src/routes/sessions.js) and the real transcript service over its pool's workers. THE JUDGE knows by its own making (scripts/lib/twice-written.mjs) which lines are one record; THE TWIN is the
-// file with each record written at its one place alone, converted whole: the pages and the list together must be the twin, card by card, in its order. With the range's cards on (they draw a call at its
+// file with each record written at its one place alone, converted whole: the pages and the list together must be the twin, card by card, in its order. Where they are the range's cards (a list that was seeded: they draw a call at its
 // first line and at no other) the pages go by the records' first lines whatever the list holds: there the pages alone must be the twin's part above the list. A red is a door over copies (`doorWith`).
 import { anchored } from '../scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
@@ -23,22 +23,18 @@ const HOME = os.homedir(), CWD = path.join(HOME, 'work', 'harbour'), BUF = path.
 const ONCE = mod('src/read-once.js'), FILE = mod('src/server/read-once-file.js'), CX = mod('src/adapters/codex.js'), SS = mod('src/session-store.js'), N = mod('src/normalizers.js'), SEAM = mod('src/history-seam.js'), LINES = mod('src/server/card-lines.js'), TSV = mod('src/transcript-service.js'), VL = mod('src/view-list.js');
 const ALL = { ...FILES, ...SHORTER };
 
-// ── THE ROUTE as the hub mounts it, over the live set `LIVE`; `rangeOn` = history.rangeCards ──
+// ── THE ROUTE as the hub mounts it, over the live set `LIVE` ──
 const LIVE = new Map();
-let rangeOn = false;
-const setting = (k) => (k === 'history.rangeCards' ? rangeOn : undefined);
-LINES.wire({ serverSetting: setting });
 const MUT = mutantCopies('read-once', REPO);
 const changed = (rel, edits, tag) => edits.reduce((s, [from, to]) => anchored(s, from, to, `${tag}: ${rel}`), read(rel));
 const handleOf = (R) => {
-  R.setup({ activeSessions: LIVE, webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (x) => new SS.SessionMessages(x, undefined, {}), BUFFERS_DIR: BUF, PERMISSION_MODES: [], hosts: null, serverSetting: setting });
+  R.setup({ activeSessions: LIVE, webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (x) => new SS.SessionMessages(x, undefined, {}), BUFFERS_DIR: BUF, PERMISSION_MODES: [], hosts: null, serverSetting: () => undefined });
   return R.router.stack.filter((x) => x.route && x.route.path === '/api/session-history-gap' && x.route.methods.get).pop().route.stack[0].handle;
 };
 /** the product's own door, but for the bound of the look for rewinds, two seconds, which one of hundreds may pass on a loaded machine. `route` / `keep` / `rule`: the edits of a red
  *  copy, in the route, in src/server/read-once-file.js and in src/read-once.js as those two load it; `service`: in the transcript service; `lines`: in src/server/card-lines.js → { handle, kept: the facts that door holds } */
 const doorWith = (tag, { route = [], keep = [], rule = [], service = [], lines = [] } = {}) => {
   const patient = MUT.write('src/server/card-lines.js', changed('src/server/card-lines.js', [['const CUTS_WAIT_MS = 2000,', 'const CUTS_WAIT_MS = 60000,'], ...lines], tag), `${tag}-lines`, { esm: false });
-  require(patient).wire({ serverSetting: setting });
   const edits = [["const HELD = require('../server/card-lines.js');", `const HELD = require(${J(patient)});`], ...route]; let kept = FILE;
   if (keep.length || rule.length) {
     const at = rule.length ? MUT.write('src/read-once.js', changed('src/read-once.js', rule, tag), `${tag}-rule`, { esm: false }) : null;
@@ -49,17 +45,17 @@ const doorWith = (tag, { route = [], keep = [], rule = [], service = [], lines =
   return { handle: handleOf(MUT.load('src/routes/sessions.js', changed('src/routes/sessions.js', edits, tag), tag)), kept: kept._keptForTest };
 };
 const DOOR = doorWith('patient'), TOLD = new Set();   // TOLD: every name an answer of the route had, its own and its gap's
-const ask = async (w, query, { on = false, door = DOOR, seeded = on } = {}) => {
-  const was = rangeOn; rangeOn = on; if (w.stamp) w.stamp.seeded = seeded;   // with the range's cards on a list is seeded at its begin, and its pages are those cards; else it is not, as a rule
+const ask = async (w, query, { on = false, door = DOOR } = {}) => {
+  if (w.stamp) w.stamp.seeded = on;   // `on`: the list was seeded at its begin, and its pages are the range's cards; else it was loaded before its earlier part had been read, and they are the old slab's
   let status = 200, body = null;
   const res = { status(n) { status = n; return res; }, json(x) { body = JSON.parse(J(x)); return res; }, set() { return res; }, setHeader() { }, on() { }, end() { } };
-  try { await door.handle({ query: { backend: 'claude', backendSessionId: w.conv, cwd: CWD, sid: w.sid, ...(w.rs ? { rs: w.rs, ...(w.held === undefined ? {} : { held: String(w.held) }) } : {}), ...query }, headers: {}, on() { } }, res); } finally { rangeOn = was; }
+  await door.handle({ query: { backend: 'claude', backendSessionId: w.conv, cwd: CWD, sid: w.sid, ...(w.rs ? { rs: w.rs, ...(w.held === undefined ? {} : { held: String(w.held) }) } : {}), ...query }, headers: {}, on() { } }, res);
   for (const x of [body, body && body.gap]) for (const k of Object.keys(x || {})) TOLD.add(k);
   return { status, ...(body || {}) };
 };
 /** the look for this file has come home: asked as the page asks when its window opens (the map's own first ask), then waited for */
 const known = async (w, door = DOOR) => {
-  await ask(w, { info: '1', at: '1' }, { door, on: true });
+  await ask(w, { info: '1', whole: '1' }, { door, on: true });
   for (let i = 0; i < 6000; i++) { const row = door.kept.get(w.fp); if (row && !row.out) return row; await pause(5); }
   throw new Error('the look for the second places never came home');
 };
@@ -105,10 +101,10 @@ const twinOf = (recs, place, upTo = Infinity) => {
 /** what the pages above a line show where they go by the records' first lines */
 const firstsAbove = (recs, upTo) => twinOf(recs, placesOf(recs), upTo);
 /** the older pages, read upward as a person scrolls; the first one ends where the list begins */
-const upward = async (w, count, { on = false, door = DOOR, seeded = on, at = on } = {}) => {
+const upward = async (w, count, { on = false, door = DOOR } = {}) => {
   const pages = []; let end = w.begin;
   for (let i = 0; end > 0 && i < 400; i++) {
-    const r = await ask(w, { ...(at ? { at: '1' } : {}), endLine: String(end), count: String(count) }, { on, door, seeded });
+    const r = await ask(w, { endLine: String(end), count: String(count) }, { on, door });
     if (!Array.isArray(r.messages)) throw new Error(`no page: ${J(r).slice(0, 300)}`);
     pages.unshift(r); if (r.toLine !== end || !(r.fromLine < end)) { pages.gap = [end, r.fromLine, r.toLine]; break; } end = r.fromLine;
   }
@@ -175,6 +171,6 @@ const JOINED = {
   'pictures behind pictures': () => { const S = [seen('AAAA'), said('msg_j6', 'joined: seen.')], reads = (id) => [call(`msg_${id}`, `toolu_${id}`, 'Read', { file_path: `/tmp/${id}.pdf` }), result(`toolu_${id}`)]; return file(near('j7'), reads('j7'), S, near('j8'), () => again(S.slice(0, 1)), [seen('BBBB')], near('j9'), reads('j9'), [seen('CCCC')], () => again(S), near('k1'), near('k2')); },
 };
 /** a jump's pages, read downward from the file's first line */
-const downward = async (w, count, { on = false, end = w.recs.length, door = DOOR } = {}) => { const cards = []; let from = 0; for (let i = 0; from < end && i < 400; i++) { const r = await ask(w, { ...(on ? { at: '1' } : {}), startLine: String(from), count: String(count), whole: '1', ...(i ? { follows: '1' } : {}) }, { on, door }); cards.push(...r.messages); if (!(r.toLine > from)) break; from = r.toLine; } return cards.filter((m) => m.srcLine < end); };
+const downward = async (w, count, { on = false, end = w.recs.length, door = DOOR } = {}) => { const cards = []; let from = 0; for (let i = 0; from < end && i < 400; i++) { const r = await ask(w, { startLine: String(from), count: String(count), whole: '1', ...(i ? { follows: '1' } : {}) }, { on, door }); cards.push(...r.messages); if (!(r.toLine > from)) break; from = r.toLine; } return cards.filter((m) => m.srcLine < end); };
 
 export { ok, report, J, pause, mod, read, ONCE, FILE, CX, SS, N, SEAM, LINES, TSV, VL, CWD, ALL, MUT, changed, doorWith, DOOR, TOLD, ask, known, startsOf, answers, windowOn, windowNear, placesOf, partOf, wordsOf, sigOf, sigs, twinOf, firstsAbove, upward, downward, drawnBeside, differs, section, beginsOf, PLAIN, LONG, PARTED, OPEN, GOES_ON, HELPED, THIRD, quiet, FAR_OFF, FAR_OVER, AROUND, JOINED };

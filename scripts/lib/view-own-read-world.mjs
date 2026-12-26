@@ -33,11 +33,9 @@ pool.call = (op, payload, opts) => { X.asked.push({ op, payload }); const s = X.
 ok(!pool.inPlace, 'premise: the real transcript worker answers, off this loop');
 
 // ── the bound: `small` = the last 4 MiB of a file past 6, whatever an open decides ──
-const SETS = {};
-const setting = (k) => SETS[k];
 const realNote = CX.noteFirstLoad;
 CX.noteFirstLoad = (fp, o = {}) => realNote(fp, { ...o, small: X.small, late: false });
-const asSmallAllowed = () => CX.wireFirstLoad({ serverSetting: (k) => (k === 'history.smallFirstLoad' || k === 'history.rangeCards' ? true : undefined) });
+const asSmallAllowed = () => CX.wireFirstLoad({ serverSetting: (k) => (k === 'history.smallFirstLoad' ? true : undefined) });
 
 // ── made-up records: one second each ──
 const T0 = Date.UTC(2026, 11, 23, 6);
@@ -79,13 +77,13 @@ const of = (mm) => faces(mm.messages);
 const LIVE = new Map();
 const hub = (M = REAL) => {
   const made = [], seen = [], createSessionMessages = (s, id, o = {}) => { made.push(id || null); const r = s.backend === 'codex' ? new CXS.CodexSessionMessages(s, id, { buffersDir: BUF }) : new M.SS.SessionMessages(s, id, { buffersDir: BUF, permissionModes: ['default'], ...o }); seen.push(new WeakRef(r)); return r; };   // `seen`: is a reader of this hub still held by anybody
-  const ctx = new Proxy({ activeSessions: LIVE, WS_OPEN: 1, BUFFERS_DIR: BUF, SOCKETS_DIR: BUF, fs, path, os, telemetry: { record() { } }, serverNotice() { }, activeSessionsPayload: () => [], resizeSessionToMin() { }, serverSetting: setting,
+  const ctx = new Proxy({ activeSessions: LIVE, WS_OPEN: 1, BUFFERS_DIR: BUF, SOCKETS_DIR: BUF, fs, path, os, telemetry: { record() { } }, serverNotice() { }, activeSessionsPayload: () => [], resizeSessionToMin() { }, serverSetting: () => undefined,
     broadcastActiveSessions() { }, broadcastToSession() { }, refreshWebuiPids() { }, readSessionMeta: () => null, writeSessionMeta() { }, readLayouts: () => ({}), writeLayouts() { }, createSessionMessages }, { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) });
   const on = {}, wss = { _heartbeatTimer: true, clients: new Set(), on: (ev, fn) => { on[ev] = fn; } };
   const answerSmall = M.TS.answerSmallOpen;
   M.TS.answerSmallOpen = async (x) => (X.small ? null : answerSmall(x));   // the low bound stands for the large one here: nothing turns it back
   M.WSH.registerWsHandler(wss, ctx);
-  M.RT.setup({ activeSessions: LIVE, webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages, BUFFERS_DIR: BUF, PERMISSION_MODES: [], hosts: null, serverSetting: setting });
+  M.RT.setup({ activeSessions: LIVE, webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages, BUFFERS_DIR: BUF, PERMISSION_MODES: [], hosts: null, serverSetting: () => undefined });
   asSmallAllowed(); warmBy(M.SS);
   const door = (p) => M.RT.router.stack.filter((x) => x.route && x.route.path === p && x.route.methods.get).pop().route.stack[0].handle;
   const doors = { m: door('/api/session-messages'), g: door('/api/session-history-gap') };
@@ -138,4 +136,4 @@ sources(REAL.N);
 const card = (n, k, x = {}) => BS.cardBlock({ phase: 'start', session: `bs-0000000${n}`, at: T0 + k * 1000 + 500, browserKey: 'bk-0000000a', profileId: 'bp-00000001', label: 'work', ...x });
 const SHORT = [...talk(20, 'short', 0), wrote('msg_w1', 'w-1', path.join(CWD, 'plan.html'), 40), answered('w-1', 41), ...talk(10, 'more', 42)];
 
-export { ok, report, read, mod, J, CX, CXS, SS, HANDED, MM, REAL, HOME, CWD, BUF, X, pool, realCall, SETS, T0, at, uid, sess, typed, said, wrote, answered, talk, sizeOf, world, grow, lineAt, faces, bare, same, listOf, of, LIVE, MUT, red, HUB, BIG, MORE, sources, card, SHORT };
+export { ok, report, read, mod, J, CX, CXS, SS, HANDED, MM, REAL, HOME, CWD, BUF, X, pool, realCall, T0, at, uid, sess, typed, said, wrote, answered, talk, sizeOf, world, grow, lineAt, faces, bare, same, listOf, of, LIVE, MUT, red, HUB, BIG, MORE, sources, card, SHORT };

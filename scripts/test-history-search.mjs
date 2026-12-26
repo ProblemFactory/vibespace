@@ -531,8 +531,8 @@ BG.said('msg_e5d0000102', text('a new lantern answer'));
 BG.person('bye');
 const BGF = written(path.join(PROJ_REL, CSID2 + '.jsonl'), BG.recs);
 const BMM = liveOf(BG.recs.slice(kTail), SIDKEY2);
-const ACTIVE = new Map([
-  [SIDKEY, { backend: 'claude', claudeSessionId: CSID, backendSessionId: CSID, host: null, cwd: CWD, _normalizer: KMM, _historyLoaded: true }],
+const kst = fs.statSync(KF.fp), ACTIVE = new Map([
+  [SIDKEY, { backend: 'claude', claudeSessionId: CSID, backendSessionId: CSID, host: null, cwd: CWD, _normalizer: KMM, _historyLoaded: true, _residentStart: { ino: kst.ino, dev: kst.dev, byte: 0, seeded: true } }],   // loaded whole: its load's stamp says the file's first byte
   [SIDKEY2, { backend: 'claude', claudeSessionId: CSID2, backendSessionId: CSID2, host: null, cwd: CWD, _normalizer: BMM, _historyLoaded: true }],
 ]);
 const ROUTE_CTX = { activeSessions: ACTIVE, webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (sh) => new SS.SessionMessages(sh, undefined, {}), BUFFERS_DIR: path.join(HOME, 'buffers'), PERMISSION_MODES: [], hosts: null, serverSetting: () => undefined };
@@ -598,7 +598,7 @@ SECT.push(['⑧b', Date.now()]);
   const hitsOf = (r) => (r && r.body && Array.isArray(r.body.hits) ? r.body.hits.map((h) => h.id) : null);
   const REFUSAL = "    if (pageAsk && fileQ && gap && gap.file && fileQ !== gap.file) return res.json({ refused: 'file-moved', file: gap.file });\n";
   const noRefusal = await ask(routeOf(MUT.load(RS_REL, anchored(RS_SRC, REFUSAL, '', 'the search refusal left out'), 'no-search-refusal')), SIDKEY2, CSID2, 'AAAAAAAAAAAAAAAA');
-  const noAlways = await ask(routeOf(MUT.load(RS_REL, anchored(RS_SRC, 'always: (at && !atWhy) || (pageAsk && !ref.host), ', 'always: at && !atWhy, ', 'the page ask not asked always'), 'no-always')), SIDKEY, CSID, 'AAAAAAAAAAAAAAAA');
+  const noAlways = await ask(routeOf(MUT.load(RS_REL, anchored(RS_SRC, "always: !ref.host && (pageAsk || req.query.whole === '1' || !!fileQ || ", "always: !ref.host && (req.query.whole === '1' || ", 'the page ask not asked always'), 'no-always')), SIDKEY, CSID, 'AAAAAAAAAAAAAAAA');
   ok(!!MS && !!MB && MS !== MB && J(Object.keys(moved.s.body).sort()) === J(['file', 'refused']) && J(Object.keys(moved.b.body).sort()) === J(['file', 'refused'])
      && J(hitsOf(same.s)) === J(hitsOf(small)) && J(hitsOf(same.b)) === J(hitsOf(big)) && (hitsOf(small) || []).length > 0 && (hitsOf(big) || []).length > 0,
     `another file's mark is refused by name before the search runs (the small file, held whole: ${J(moved.s.body)}; the big one: ${J(moved.b.body)}); the present mark is answered as an ask with none was (${(hitsOf(same.s) || []).length} and ${(hitsOf(same.b) || []).length} hits)`,
@@ -644,7 +644,7 @@ SECT.push(['⑪', Date.now()]);
   const svcOf = (TSm) => TSm.createTranscriptService({ activeSessions: ACTIVE, createSessionMessages: (sh) => new SS.SessionMessages(sh, undefined, {}), hosts: null });
   const kref = () => ({ backend: 'claude', sessionId: CSID, cwd: CWD, memo: {} });
   const g = await svcOf(require(path.join(REPO, SVC_REL))).searchPage(kref(), KF.fp, QK, { prefix: SIDKEY });
-  const FILEONLY = MUT.load(SVC_REL, anchored(SVC_SRC, '    await joinResident(ref, page, query, { gap, first: !Number.isFinite(before), lineOwn, listFrom, rs, sid });\n', '', 'the file only'), 'file-only');
+  const FILEONLY = MUT.load(SVC_REL, anchored(SVC_SRC, '    await joinResident(ref, page, query, { gap, first: !Number.isFinite(before), listFrom, rs, sid });\n', '', 'the file only'), 'file-only');
   const r = await svcOf(FILEONLY).searchPage(kref(), KF.fp, QK, { prefix: SIDKEY });
   const hs = g.hits || [], at = (id) => hs.findIndex((x) => x.id === id), line = (k) => (hs.find((x) => keyOf(x.id) === k) || {}).line;
   const p1 = hs[at(PEER1.id)], p2 = hs[at(PEER2.id)];
@@ -870,7 +870,7 @@ SECT.push(['⑭', Date.now()]);
   const teleWith = async (fn) => {
     const drawn = [], asks = [];
     const v = { _disposed: false, _gapBounds: null, _windowGen: 0, _elements: new Map(), _renderedMsgIds: new Set(), _messages: [], _cvRestoreTimer: null,
-      _gapQueryBase: () => 'q=1', _gapSidQ: () => '', _atQ: () => '', _trace() { }, _traceExpect() { }, _beginHistoryLoad: () => () => { }, _stopGapSettle() { }, _clearWheelCarry() { }, _setStableHeights() { },   // the jump read's stamp words (E7 step one): no session, the road off
+      _gapQueryBase: () => 'q=1', _gapSidQ: () => '', _trace() { }, _traceExpect() { }, _beginHistoryLoad: () => () => { }, _stopGapSettle() { }, _clearWheelCarry() { }, _setStableHeights() { },   // the jump read's stamp words (E7 step one): no session
       _installSeekSentinel: () => ({}), _forgetOlder() { }, _setPinned() { }, _scrollBtn: { classList: { remove() { } } }, _toListPx: (x) => x, _scheduleAxSync() { }, _showHistoryStatus() { }, _noteUserNav() { },
       _messageList: { querySelectorAll: () => [], appendChild: (e) => drawn.push(e), getBoundingClientRect: rect, scrollTop: 0, scrollHeight: 0 },
       _gapElForLine: (line) => drawn.find((e) => Number(e.dataset.line) === line) || null,
@@ -961,7 +961,7 @@ SECT.push(['⑮', Date.now()]);
   const HEAD = '  async _initGapMinimap(', NEXT = "  // Report the visible viewport's time span to the minimap thumb.";
   const probeWith = async (init, data) => {
     const got = [];
-    const v = { _canPaginate: true, _gapMinimapActive: false, _gapMinimapLoading: false, _disposed: false, _gapProbeFailed: null, sentinel: 0, _gapQueryBase: () => 'backend=claude', _gapSidQ: () => '', _atQ: () => '',   // the map's ask carries E7 step one's road word: off
+    const v = { _canPaginate: true, _gapMinimapActive: false, _gapMinimapLoading: false, _disposed: false, _gapProbeFailed: null, sentinel: 0, _gapQueryBase: () => 'backend=claude', _gapSidQ: () => '',
       _gapFetch: async () => ({ ok: true, data }), _chatMinimap: { renderFullExtent: (ext) => { got.push(ext); } }, _installSeekSentinel() { v.sentinel++; }, _reportVisibleTsRange() { } };
     if (typeof init === 'function') await init.call(v, {});
     return { got, active: v._gapMinimapActive, sentinel: v.sentinel };
@@ -1230,23 +1230,23 @@ SECT.push(['⑱', Date.now()]);
     const ALLEL = await bundleSearch(anchored(CS_SRC, 'known && el.dataset.msgId == null && (', 'known && (', 'the window\'s own card asked its line'));
     ok(J(placed(CS)) === J([says(numbered), says(first), says(moved), null, says(learned)]) && J(placed(NOFILE)) === J([says(numbered), says(first), null, null, says(learned)]), 'before a jump: the card of the hit\'s own place or none; a hit the list holds, whose line may be its match\'s, goes by its name; a card read from another file by its name (RED: its line read as this file\'s, and it is not found)', [placed(CS), placed(NOFILE)]);
     ok(J(placed(ALLEL)) === J([says(numbered), says(first), says(moved), null, null]), 'the window\'s own card is known by the hit\'s place in the list, whatever line it learned; RED (asked its line): the card in view is not found', placed(ALLEL));
-    // THE PRESS ITSELF (the real _jumpToSearchResult), the other place's card standing in the pane: before it, for a hit past the window and for one the list
-    // holds whose road by line is closed; and on the page that road brings
-    const inList = hit(5, { index: 1, lineOwn: true }), PRESSES = [[hit(1), false, [second], [first, second]], [inList, true, [], [first, second]], [inList, false, [first], [first, win]]];
+    // THE PRESS ITSELF (the real _jumpToSearchResult), the other place's card standing in the pane: for a hit past the window, by its line, and for one the list
+    // holds, by its place in it
+    const inList = hit(5, { index: 1, lineOwn: true }), PRESSES = [[hit(1), [second], [first, second]], [inList, [first], [first, win]]];
     const presses = async (CSm) => {
       const out = [];
-      for (const [h, open, before, after] of PRESSES) {
+      for (const [h, before, after] of PRESSES) {
         const did = []; let now = before;
-        const cs = pageOf(CSm, { real: true, _messageList: { querySelectorAll: () => now }, _serverSearchResults: [{ ...h }], _searchResultIdx: 0, _expandEl() { }, _onNav: () => { }, _historyAtOpen: () => open, _getWindowBounds: () => ({ windowStart: 100, windowEnd: 150 }),
-          _revealInEl: (e) => did.push(says(e)), _revealNearest: (e) => did.push(`near ${says(e)}`), _jumpToIndex: async () => { did.push('by place'); now = after; }, _jumpToFileMatch: async (m) => { did.push(m.held ? 'by line, held' : 'by line'); now = after; return after[0]; } });
+        const cs = pageOf(CSm, { real: true, _messageList: { querySelectorAll: () => now }, _serverSearchResults: [{ ...h }], _searchResultIdx: 0, _expandEl() { }, _onNav: () => { }, _getWindowBounds: () => ({ windowStart: 100, windowEnd: 150 }),
+          _revealInEl: (e) => did.push(says(e)), _revealNearest: (e) => did.push(`near ${says(e)}`), _jumpToIndex: async () => { did.push('by place'); now = after; }, _jumpToFileMatch: async () => { did.push('by line'); now = after; return after[0]; } });
         await cs._jumpToSearchResult(0); out.push(did.join(' → '));
       }
       return out;
     };
-    const LANDED = [`by line → ${says(first)}`, `by line, held → ${says(second)}`, `by place → ${says(win)}`], pressed = await presses(CS), ASKS = [['before the press', 'const drawn = hit.id ? placeCardOf(this._messageList, hit) : null;'], ['on the page the line brought', 'const own = atEl && hit.id ? placeCardOf(this._messageList, hit) : null;'], ['in the window', 'const targetEl = (hit.id ? placeCardOf(this._messageList, hit) : null)']], plain = [];
+    const LANDED = [`by line → ${says(first)}`, `by place → ${says(win)}`], pressed = await presses(CS), ASKS = [['before the press', 'const drawn = hit.id ? placeCardOf(this._messageList, hit) : null;'], ['in the window', 'const targetEl = (hit.id ? placeCardOf(this._messageList, hit) : null)']], plain = [];
     for (const [where, line] of ASKS) plain.push(await presses(await bundleSearch(anchored(CS_SRC, line, line.replace('placeCardOf(this._messageList, hit)', 'cardElOf(this._messageList, hit.id)'), `${where}: by the name alone`))));
-    ok(J(pressed) === J(LANDED), 'a press while the other place\'s card stands in the pane lands on its hit\'s own: past the window, by the line of a hit the list holds, by its place in the list', { pressed, LANDED });
-    ok(J(plain) === J([[says(second), LANDED[1], says(first)], [LANDED[0], `by line, held → ${says(first)}`, LANDED[2]], [LANDED[0], LANDED[1], `by place → ${says(first)}`]]), 'REDS (each of the three looks by the name alone): the press shows the other place, twice without asking for its own', plain);
+    ok(J(pressed) === J(LANDED), 'a press while the other place\'s card stands in the pane lands on its hit\'s own: past the window by its line, one the list holds by its place there', { pressed, LANDED });
+    ok(J(plain) === J([[says(second), says(first)], [LANDED[0], `by place → ${says(first)}`]]), 'REDS (each of the two looks by the name alone): the press shows the other place, before a jump without asking for its own', plain);
     // the global search's landing (search-window.js: seek with the record's name): a live conversation's hits come named by the hub, the first place under the name with its line
     const sought = async (CSm, mid = 'msg_e5p0000004') => { const b = pageOf(CSm); await withFetch(async () => answer({ hits: [hitP(5, 50), { ...hitP(4, 45), id: `${hitP(4, 45).id}@L45` }], covered: [0, 60], notSearched: [], more: false, before: null }), () => b.seek('lantern', { mid })); return b.landed; };
     const s1 = await sought(CS), s2 = await sought(await bundleSearch(anchored(CS_SRC, "cardKeyOf(m && m.id).replace(/@L\\d+/, '');", 'cardKeyOf(m && m.id);', 'the wanted card by the name as it stands')));
@@ -1260,106 +1260,27 @@ SECT.push(['⑱', Date.now()]);
     ok(J(cx1) === J([1, 2, 1, 2]) && J(cx2) === J([0, 2, 0, 2]) && J(cx3) === J([1, 2, 0, 2]), 'a pressed row that bears the name of a Codex message\'s line lands on that message, found on one page or on two, and it is counted once; RED (the card\'s name alone), RED (the second name dropped): the newest hit instead', { cx1, cx2, cx3 });
     ok(J(s1) === J([1]) && J(s2) === J([0]), 'a landing by the record\'s name finds the hit the hub named with its line; RED (the name as it stands): the newest hit instead', { s1, s2 });
   }
-  // E7 STEP FOUR UNIT C (主开发 r11659 / r11663): A HELD HIT's ROAD (the REAL _jumpToSearchResult). A hit the hub holds (its `index`) whose
-  // line is its card's own (`lineOwn`), the view's road open: THE AT ROAD's read by that line (jumpToFileMatch handed `held: true`), then
-  // its own card by id — no index jump, nothing said. The read drew no card by id (it failed, the file moved, a re-key between the ask and
-  // the draw — or it drew only a neighbour): THE INDEX ROAD, exact for a held card, nothing said (law (b): never a neighbour said as the
-  // hit); RED (the at road with no fallback — the line road's ending): nothing landed, «could not be shown» said. The road closed: the
-  // index road, no jump read (the release). No own line: the door asked ONCE, the pressed hit first with the list's other held hits that
-  // have none; answered, the at road by the answered line; not answered, the index road
+  // A HIT THE HUB'S LIST HOLDS GOES BY ITS PLACE THERE (主开发 r17700 / r17789; the REAL _jumpToSearchResult): whether its line is its card's own (`lineOwn`)
+  // or the match's, no line of the file is asked for it, and it lands on its own card, nothing said. One the list does not hold goes by its line. (One the
+  // list let go of since it was found goes by its line too: test-chat-floor.) RED (every hit by its line): the file is asked for a card the hub holds
   const HELD = (o = {}) => ({ id: `${SIDKEY}:m:msg_e5h00000c1`, index: 7, line: 140, lineOwn: true, ts: T0 + 140, role: 'assistant', preview: 'lantern', ...o });
-  const heldEl = { dataset: { msgId: HELD().id }, isConnected: true }, nearEl = { dataset: { cardId: 'gap:m:msg_e5h00000c2', line: '140' }, isConnected: true };
-  const heldScene = async (CSm, { open = true, hit = HELD(), jump = 'own', others = [], answer = null } = {}) => {
-    const seen = [], jumps = [], indexJumps = [], asks = []; let drawnNow = [];
-    const cs = pageOf(CSm, { real: true, _messageList: { querySelectorAll: () => drawnNow }, _serverSearchResults: [hit, ...others], _searchResultIdx: 0, _expandEl() { }, _onNav: () => { },
+  const heldEl = { dataset: { msgId: HELD().id }, isConnected: true };
+  const heldScene = async (CSm, { hit = HELD(), jump = true, drawn = false } = {}) => {
+    const seen = [], went = []; let drawnNow = drawn ? [heldEl] : [];
+    const cs = pageOf(CSm, { real: true, _messageList: { querySelectorAll: () => drawnNow }, _serverSearchResults: [hit], _searchResultIdx: 0, _expandEl() { }, _onNav: () => { }, _getWindowBounds: () => ({ windowStart: 100, windowEnd: 150 }),
       _revealInEl: (e) => seen.push(['in', e && e.dataset ? e.dataset.msgId || e.dataset.cardId : e]), _revealNearest: (e) => seen.push(['near', e && e.dataset ? e.dataset.cardId : e]),
-      _historyAtOpen: () => open, _askCardLines: async (ids) => { asks.push(ids); return answer; }, _getWindowBounds: () => ({ windowStart: 100, windowEnd: 150 }),
-      _jumpToIndex: async (i) => { indexJumps.push(i); drawnNow = [heldEl]; },
-      _jumpToFileMatch: async (m) => { jumps.push([m.line, m.held === true]); if (jump === 'moved') m.line = 90; if (jump === 'own' || jump === 'moved') { drawnNow = [heldEl]; return heldEl; } if (jump === 'near') { drawnNow = [nearEl]; return nearEl; } return null; } });
+      _jumpToIndex: async (i) => { went.push(`place ${i}`); drawnNow = [heldEl]; }, _jumpToFileMatch: async (m) => { went.push(`line ${m.line}`); if (jump) drawnNow = [heldEl]; return jump ? heldEl : null; } });
     await cs._jumpToSearchResult(0);
-    return { seen, jumps, indexJumps, asks, status: cs._searchStatus.textContent, hit };
+    return { seen, went, status: cs._searchStatus.textContent };
   };
-  const OWN = J([['in', HELD().id]]);
-  const u1 = await heldScene(CS), u2 = await heldScene(CS, { jump: 'none' }), u3 = await heldScene(CS, { jump: 'near' }), u4 = await heldScene(CS, { open: false });
-  ok(J(u1.jumps) === J([[140, true]]) && J(u1.indexJumps) === '[]' && J(u1.seen) === OWN && saysNone(u1)
-     && J(u2.jumps) === J([[140, true]]) && J(u2.indexJumps) === '[7]' && J(u2.seen) === OWN && saysNone(u2)
-     && J(u3.jumps) === J([[140, true]]) && J(u3.indexJumps) === '[7]' && J(u3.seen) === OWN && saysNone(u3)
-     && J(u4.jumps) === '[]' && J(u4.indexJumps) === '[7]' && J(u4.seen) === OWN && saysNone(u4),
-    `unit C: a held hit by its own line takes the at road (${J(u1.jumps)}: the line, held) and lands on its own card, no index jump; its read drew no card by id, or only a neighbour: the index road (${J(u2.indexJumps)}, ${J(u3.indexJumps)}) lands on its own card, nothing said; the road closed: the index road alone`, { u1, u2, u3, u4 });
-  // …AND THE HIT LEARNS WHERE ITS RECORD WAS READ (row B-54e3): a jump that came to another line than the one asked for says so, and the row goes by that line from there on
-  const DEAF = await bundleSearch(anchored(CS_SRC, 'hit.line = asked.line;', '', 'the line a jump came to not taken')), m1 = await heldScene(CS, { jump: 'moved' }), m2 = await heldScene(DEAF, { jump: 'moved' });
-  ok(m1.hit.line === 90 && J(m1.seen) === OWN && m2.hit.line === 140 && J(m2.seen) === OWN, 'a held hit whose jump came to its record\'s first line: the row holds that line; RED (not taken): the old one, asked for again at the next press', { m1, m2 });
-  const NOFALL = await bundleSearch(anchored(CS_SRC, "        road = 'index';\n      }\n", "        if (results === this._serverSearchResults) this._sayLandMiss('none'); return;\n      }\n", 'the at road with no fallback to the index road'));
-  const u2r = await heldScene(NOFALL, { jump: 'none' }), u3r = await heldScene(NOFALL, { jump: 'near' });
-  ok(J(u2r.indexJumps) === '[]' && J(u2r.seen) === '[]' && String(u2r.status).includes(W1) && J(u3r.indexJumps) === '[]' && J(u3r.seen) === '[]' && String(u3r.status).includes(W1),
-    `RED (law (b): the at road with no fallback): its read missed — nothing landed, «${u2r.status}» said of a card the index road lands exactly`, { u2r, u3r });
-  const OTHER = { id: `${SIDKEY}:m:msg_e5h00000c3`, index: 9, line: 5, ts: T0 + 5, role: 'assistant', preview: 'lantern' }, OWNED = { id: `${SIDKEY}:m:msg_e5h00000c4`, index: 11, line: 6, lineOwn: true, ts: T0 + 6, role: 'assistant', preview: 'lantern' }, PAST = { id: `${SIDKEY}:m:msg_e5h00000c5`, line: 8, ts: T0 + 8, role: 'assistant', preview: 'lantern' };
-  const ua1 = await heldScene(CS, { hit: HELD({ lineOwn: undefined, line: 3 }), others: [OTHER, OWNED, PAST].map((h) => ({ ...h })), answer: { [HELD().id]: { id: HELD().id, line: 140 }, [OTHER.id]: { id: OTHER.id, line: 141 } } });
-  const ua2 = await heldScene(CS, { hit: HELD({ lineOwn: undefined, line: 3 }), answer: null });
-  ok(J(ua1.asks) === J([[HELD().id, OTHER.id]]) && J(ua1.jumps) === J([[140, true]]) && J(ua1.indexJumps) === '[]' && J(ua1.seen) === OWN && ua1.hit.lineOwn === true && ua1.hit.line === 140 && saysNone(ua1)
-     && J(ua2.asks) === J([[HELD().id]]) && J(ua2.jumps) === '[]' && J(ua2.indexJumps) === '[7]' && J(ua2.seen) === OWN && saysNone(ua2),
-    `unit C: a held hit with no own line asks the door ONCE (${J(ua1.asks.map((x) => x.map((i) => i.slice(-3))))}: the pressed first, the list's other held hit with none — never one with its own line, never one the hub does not hold); answered, the at road by the answered line; not answered, the index road`, { ua1, ua2 });
-  // 主开发 r11739, THE FOLLOW's LEGS ON THE REAL LANDING. M1 as restated (r11745): ONLY A NEWER ACT OF THE PERSON ENDS A LANDING — the
-  // person acts (the way back, a minimap press) during the at read or during the door's wait: nothing moves, no fallback; r11889 F2: so
-  // does the bar's close (or a new query: the results the press came from are no longer the bar's); with nothing crossed, a read that drew
-  // no card takes the index road (the control — the stale refusal with no act of the person is the same landing here: its own leg is the
-  // real teleport's, test-history-at-chrome scene L, r11889 F5). M2: the
-  // jump's own load row from the press, gone at every end (landed, the index road, a newer act) — never for a drawn hit or a closed road.
-  // T1: a late answer of the door after a second search press moves nothing. Each with its red (the guard taken out of the real landing)
-  const actScene = async (CSm, { during = 'none', close = 'none', hit = HELD(), answer = null, open = true, jump = 'none', drawn = false } = {}) => {
-    const seen = [], jumps = [], indexJumps = [], asks = [], loads = []; let drawnNow = drawn ? [heldEl] : [], acted = false, cs = null;
-    const closeBar = () => { cs._serverSearchResults = []; };   // the bar's close (chat-search: a new empty list), or a new query's first page
-    cs = pageOf(CSm, { real: true, _messageList: { querySelectorAll: () => drawnNow }, _serverSearchResults: [hit], _searchResultIdx: 0, _expandEl() { }, _onNav: () => { },
-      _revealInEl: (e) => seen.push(['in', e && e.dataset ? e.dataset.msgId || e.dataset.cardId : e]), _revealNearest: (e) => seen.push(['near', e && e.dataset ? e.dataset.cardId : e]),
-      _historyAtOpen: () => open, _getWindowBounds: () => ({ windowStart: 100, windowEnd: 150 }),
-      _actedSince: (t) => acted && Number.isFinite(t), _beginJumpLoad: () => { loads.push('begin'); return () => loads.push('end'); },
-      _askCardLines: async (ids) => { asks.push(ids); if (during === 'ask') acted = true; if (close === 'ask') closeBar(); return answer; },
-      _jumpToIndex: async (i) => { indexJumps.push(i); drawnNow = [heldEl]; },
-      _jumpToFileMatch: async (m) => { jumps.push([m.line, m.held === true, Number.isFinite(m.since)]); if (during === 'at') acted = true; if (close === 'at') closeBar(); if (jump === 'own') { drawnNow = [heldEl]; return heldEl; } return null; } });
-    await cs._jumpToSearchResult(0);
-    return { seen, jumps, indexJumps, asks, loads, status: cs._searchStatus.textContent };
-  };
-  const ASKED = { hit: HELD({ lineOwn: undefined, line: 3 }), answer: { [HELD().id]: { id: HELD().id, line: 140 } } };
-  const m1at = await actScene(CS, { during: 'at' }), m1ask = await actScene(CS, { during: 'ask', ...ASKED }), m1none = await actScene(CS, {});
-  const f2at = await actScene(CS, { close: 'at' }), f2ask = await actScene(CS, { close: 'ask', ...ASKED });
-  const AT_GUARD = "        if (actedSince()) return;   // r11745: the person acted since the press — that act stands, no fallback (a stale refusal alone takes the index road)\n";
-  const NOACT_AT = await bundleSearch(anchored(CS_SRC, AT_GUARD, '', 'the at road\'s fallback after a newer act'));
-  // r11889 F2's red: the press's question without the bar's own (the results still the bar's) — the landing moves the view after the bar closed
-  const NOCLOSE = await bundleSearch(anchored(CS_SRC, "    const actedSince = () => results !== this._serverSearchResults || !!(this._actedSince && this._actedSince(pressAt));", '    const actedSince = () => !!(this._actedSince && this._actedSince(pressAt));', 'the bar\'s close unheard'));
-  const NOACT_ASK = await bundleSearch(anchored(CS_SRC, "        if (actedSince()) return;   // r11739 M1: the person went elsewhere while the door was asked — that act stands\n", '', 'the landing after the door\'s wait, a newer act unheard'));
-  const m1atR = await actScene(NOACT_AT, { during: 'at' }), m1askR = await actScene(NOACT_ASK, { during: 'ask', ...ASKED });
-  const f2atR = await actScene(NOCLOSE, { close: 'at' }), f2askR = await actScene(NOCLOSE, { close: 'ask', ...ASKED });
-  ok(J(m1at.jumps) === J([[140, true, true]]) && J(m1at.indexJumps) === '[]' && J(m1at.seen) === '[]' && saysNone(m1at)
-     && J(f2at.indexJumps) === '[]' && J(f2at.seen) === '[]' && J(f2ask.jumps) === '[]' && J(f2ask.indexJumps) === '[]' && J(f2ask.seen) === '[]'
-     && m1ask.asks.length === 1 && J(m1ask.jumps) === '[]' && J(m1ask.indexJumps) === '[]' && J(m1ask.seen) === '[]' && saysNone(m1ask)
-     && J(m1none.indexJumps) === '[7]' && J(m1none.seen) === OWN,
-    `r11739 M1 / r11745: the person acts during the at read (the read carries the press's moment: ${J(m1at.jumps)}) — no index road, nothing revealed; the person acts during the door's wait — no at read, no index road; r11889 F2: the bar closed during the at read or the door's wait — nothing moves; nothing crossed: the read that drew no card takes the index road (${J(m1none.indexJumps)})`, { m1at, m1ask, m1none, f2at, f2ask });
-  ok(J(m1atR.indexJumps) === '[7]' && J(m1atR.seen) === OWN && J(m1askR.jumps) === J([[140, true, true]]) && J(f2atR.indexJumps) === '[7]' && f2askR.jumps.length === 1,
-    `REDS: M1's guard taken out — after a newer act the index road moves the view to the hit (${J(m1atR.indexJumps)}), and after the door the at road goes on (${J(m1askR.jumps)}); F2's — the bar's close unheard: after the at read the index road (${J(f2atR.indexJumps)}), after the door the at road (${J(f2askR.jumps)})`, { m1atR, m1askR, f2atR, f2askR });
-  const m2land = await actScene(CS, { jump: 'own' }), m2drawn = await actScene(CS, { drawn: true }), m2closed = await actScene(CS, { open: false });
-  const NOLOAD = await bundleSearch(anchored(CS_SRC, "    const endLoad = (road === 'ask' || road === 'at') && this._beginJumpLoad ? this._beginJumpLoad() : null;", '    const endLoad = null;', 'no load row from the press'));
-  const m2R = await actScene(NOLOAD, { ...ASKED });
-  const BE = J(['begin', 'end']);
-  ok(J(m2land.loads) === BE && J(m1none.loads) === BE && J(m1at.loads) === BE && J(m1ask.loads) === BE && J(f2at.loads) === BE && J(m2drawn.loads) === '[]' && J(m2closed.loads) === '[]' && J(m2R.loads) === '[]',
-    `r11739 M2: the jump's own load row from the press, ended once at every end — landed (${J(m2land.loads)}), the index road, a newer act during the read or the door's wait, the bar's close; none for a drawn hit or a closed road; RED (no row from the press): ${J(m2R.loads)}`, { m2land, m2drawn, m2closed, m2R });
-  const DR = { id: `${SIDKEY}:m:msg_e5h00000d1`, index: 3, line: 120, ts: T0 + 120, role: 'assistant', preview: 'lantern' }, drEl = { dataset: { msgId: DR.id }, isConnected: true };
-  const lateDoor = async (CSm) => {
-    let release = null; const gate = new Promise((r) => { release = r; });
-    const seen = [], jumps = [], indexJumps = [];
-    const cs = pageOf(CSm, { real: true, _messageList: { querySelectorAll: () => [drEl] }, _serverSearchResults: [HELD({ lineOwn: undefined, line: 3 }), DR], _searchResultIdx: 0, _expandEl() { }, _onNav: () => { },
-      _revealInEl: (e) => seen.push(['in', e && e.dataset ? e.dataset.msgId || e.dataset.cardId : e]), _revealNearest: (e) => seen.push(['near', e]),
-      _historyAtOpen: () => true, _getWindowBounds: () => ({ windowStart: 100, windowEnd: 150 }),
-      _askCardLines: async () => { await gate; return { [HELD().id]: { id: HELD().id, line: 140 } }; },
-      _jumpToIndex: async (i) => { indexJumps.push(i); }, _jumpToFileMatch: async (m) => { jumps.push(m.line); return null; } });
-    const first = cs._jumpToSearchResult(0);   // the first press: the door still asked
-    cs._searchNav(1);                          // the second press: a drawn hit, landed at once
-    release(); await first; await new Promise((r) => setTimeout(r, 0));
-    return { seen, jumps, indexJumps };
-  };
-  const NOPRESS = await bundleSearch(anchored(CS_SRC, "        if (press !== this._landPress) return;   // r9687 (a): a newer press has landed while the ask was out\n", '', 'the door\'s late answer, its press unheard'));
-  const t1 = await lateDoor(CS), t1R = await lateDoor(NOPRESS);
-  ok(J(t1.jumps) === '[]' && J(t1.indexJumps) === '[]' && J(t1.seen) === J([['in', DR.id]]) && (t1R.jumps.length + t1R.indexJumps.length) > 0,
-    `r11739 T1: the door's late answer after a second search press moves nothing (the second's landing stands: ${J(t1.seen.map(([k, i]) => [k, String(i).slice(-3)]))}); RED (its press unheard): the first press goes on (${J(t1R.jumps)} at, ${J(t1R.indexJumps)} index)`, { t1, t1R });
+  const OWN = J([['in', HELD().id]]), PAST = HELD(); delete PAST.index; delete PAST.lineOwn;
+  const u1 = await heldScene(CS), u2 = await heldScene(CS, { hit: HELD({ lineOwn: undefined, line: 3 }) }), u3 = await heldScene(CS, { hit: PAST }), u4 = await heldScene(CS, { drawn: true });
+  ok(J(u1.went) === '["place 7"]' && J(u2.went) === '["place 7"]' && J(u3.went) === '["line 140"]' && J(u4.went) === '[]' && [u1, u2, u3, u4].every((x) => J(x.seen) === OWN && saysNone(x)),
+    `a hit the list holds goes by its place there, its line its card's own or its match's (${J(u1.went)}, ${J(u2.went)}), one the list does not hold by its line (${J(u3.went)}), a drawn one nowhere: each on its own card, nothing said`, { u1, u2, u3, u4 });
+  const BYLINE = await bundleSearch(anchored(CS_SRC, '    if (!Number.isFinite(hit.index)) {\n', '    if (Number.isFinite(hit.line)) {\n', 'every hit by its line'));
+  const u1r = await heldScene(BYLINE), u5r = await heldScene(BYLINE, { jump: false });
+  ok(J(u1r.went) === '["line 140"]' && J(u5r.went) === '["line 140"]' && J(u5r.seen) === '[]' && String(u5r.status).includes(W1),
+    `RED (every hit by its line): the file is asked for a card the hub holds (${J(u1r.went)}), and a read that drew no card says «${u5r.status}» of it`, { u1r, u5r });
   // r9687 (a): A LATE JUMP's SENTENCE IS JUDGED BY ITS PRESS — the first press goes to a hit past the window (its jump read slow, then
   // empty); before it comes back the second press lands on a hit that IS drawn: the bar keeps that landing's words, nothing «could not be shown»
   const DRAWN = { id: `${SIDKEY}:m:msg_e5h000000b`, index: 3, line: 120, ts: T0 + 120, role: 'assistant', preview: 'lantern' };
@@ -1590,7 +1511,7 @@ SECT.push(['㉒', Date.now()]);
     const pill = { textContent: '95–144 / 144', classList: { add: (c) => cls.add(c), remove: (c) => cls.delete(c), contains: (c) => cls.has(c) } };
     const v = { _disposed: false, _gapBounds: null, _windowGen: 0, _elements: new Map(), _renderedMsgIds: new Set(), _messages: [], _cvRestoreTimer: null, _teleported: false,
       _posIndicator: pill, _total: 144, _windowStart: 94, _windowEnd: 144, _pinned: false, _updatePosIndicator: upd,
-      _gapQueryBase: () => 'q=1', _gapSidQ: () => '', _atQ: () => '', _trace() { }, _traceExpect() { }, _beginHistoryLoad: () => () => { }, _stopGapSettle() { }, _clearWheelCarry() { }, _setStableHeights() { },   // the jump read's stamp words (E7 step one): no session, the road off
+      _gapQueryBase: () => 'q=1', _gapSidQ: () => '', _trace() { }, _traceExpect() { }, _beginHistoryLoad: () => () => { }, _stopGapSettle() { }, _clearWheelCarry() { }, _setStableHeights() { },   // the jump read's stamp words (E7 step one): no session
       _installSeekSentinel: () => ({}), _forgetOlder() { }, _setPinned() { }, _scrollBtn: { classList: { remove() { } } }, _toListPx: (x) => x, _scheduleAxSync() { }, _showHistoryStatus() { }, _noteUserNav() { },
       _messageList: { querySelectorAll: () => [], appendChild() { }, getBoundingClientRect: rect, scrollTop: 0, scrollHeight: 0 },
       _gapElForLine: () => null, _renderGapMsg: (m) => ({ dataset: { cardId: 'gap:' + m.key, line: String(m.line) }, getBoundingClientRect: rect }),
@@ -1866,7 +1787,7 @@ SECT.push(['㉗', Date.now()]);
     const asks = [];
     const v = { _teleported: true, _gapMapFile: 'MARK-A', _programmaticScroll: false, _jumpGuardTimer: null, _disposed: false, _messageList: { querySelectorAll: () => [] },
       _searchCardEl: () => null, _gapElForLine: () => null, _nearestElByTs: () => null, _tsOfRenderedEl: () => 0, _scrollElStable() { }, _reportVisibleTsRange() { }, _trace() { },
-      _gapQueryBase: () => 'q=1', _gapSidQ: () => '', _atQ: () => '', _beginHistoryLoad: () => () => { }, _showHistoryStatus() { },
+      _gapQueryBase: () => 'q=1', _gapSidQ: () => '', _beginHistoryLoad: () => () => { }, _showHistoryStatus() { },
       _gapFetch: async (url) => { asks.push(new URL(url, 'http://hub').searchParams.get('file')); return { ok: true, data: { refused: 'file-moved', file: 'MARK-B' } }; }, ...own };
     v._seekTeleport = tele;
     const raf = globalThis.requestAnimationFrame; globalThis.requestAnimationFrame = (f) => setTimeout(f, 0);

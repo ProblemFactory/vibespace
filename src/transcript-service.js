@@ -324,7 +324,7 @@ const hideEmptyHooksNow = () => { try { const MM = require('./message-manager').
 const SEAM = require('./history-seam.js');   // PURE (E1, 主开发 r7068): the run rule every cut of the seam lands on
 const ONCE = require('./read-once.js');   // PURE (row B-54e3): the lines a page of a window reads, where the file's repeats are told
 const ABOUT_MAX = 8 * 1048576;   // …and the bytes of the lines read about a page of the range's cards (gapSlabAt)
-const HAT = require('./history-at.js');   // PURE (E7 step one, 主开发 r9141): «history-at» — an older page by id, then by line
+const HAT = require('./history-at.js');   // PURE (E7 step one, 主开发 r9141): a record's place in its file, by its id
 /** E1 (主开发 r7081 hold (b)): a paired machine that did not answer is a CAUSE, never an empty answer — a CODE WORD the page words
  *  in its own sentence; the machine's raw words went to the journal (tryDevice's warn), never to the page. */
 const deviceRefusal = () => Object.assign(new Error('the paired machine did not answer this read'), { code: 'device-unreachable' });
@@ -372,6 +372,8 @@ const readRefusal = (e) => { console.warn(`[transcript] an older range could not
 
 const BULK = require('./bulk-read');   // B-cd4b r1062: the bulk mark's ONE place
 // ── E4 (c) LINES 6–10 (主开发 r9514 / r9600): WHEN A CONVERSATION's PASS IS WALKED, AND THE SEED AT A SHOWN ATTACH ──
+// SINCE 主开发 r17700 / r17789 NOBODY CHOOSES IT, AND ONLY A CONVERSATION WITH AN OLDER PART IS WALKED: one whose list the hub holds from its
+// file's first line is answered from memory alone (src/history-seam.js fromFirstLine; before its first load: the file's size, olderPartOf).
 // THE WALK starts at a SHOWN window's attach (the page's own word, law a) and at a person's first turn toward older history (the page
 // asks once a load, the view within two viewports of its first card). ONE WALK A CONVERSATION (law b): every driver of a pass — an
 // attach's walk, a first turn's, an older page, the attach's seed — is registered here by the pass's own key (codex.js keys it by file,
@@ -391,19 +393,23 @@ const WARM_BYTES = 8 * 1024 * 1024;   // a seed's warm-up from the checkpoint be
 const reachOf = (boundMs) => Math.floor((boundMs / 1000) * WALK_RATE);   // what a walk covers inside the bound (250 ms: 100 MB, derived)
 const walkKey = (fp, prefix, threadId) => `${fp}\n${prefix || 'gap'}\n${threadId || ''}`;
 const walkInputs = (threadId) => ({ sent: require('./sent-provenance.js').rowsOf(threadId) || [], hideEmptyHooks: hideEmptyHooksNow() });
-/** history.rangeCards as the route reads it — the ONE reading for the route and the attach (at a pick onto the release, record 3299's
- *  «=== true», unset = off, is this one line) */
-function rangeCardsOn(serverSetting) { return typeof serverSetting === 'function' && HAT.rangeCardsOn(serverSetting('history.rangeCards')); }   // THE ONE READING (src/history-at.js): unset = the schema's default, off (record 3299)
-/** law (a): the attach's own word, never inferred — `seen === true` only; the switch on; this hub's own file, of a harness with a pass */
+/** law (a): the attach's own word, never inferred — `seen === true` only; this hub's own file, of a harness with a pass */
 // THE KEPT SEED (主开发 r9606 / r10160): its main-thread half (src/kept-seed.js) by a computed path — the device agent's bundle never
-// takes it (a device keeps no seed: its road is unchanged); every ask of the switch's roads names where a state is kept (q.keep)
+// takes it (a device keeps no seed: its road is unchanged); every ask of the hub's roads names where a state is kept (q.keep)
 const KEPT_SEED = path.join(__dirname, 'kept-seed.js');
 const keptSeed = () => require(KEPT_SEED);
 // E8 (b), THE ROOT (主开发 r12328 D4): THE KEEP FLOOR FOLLOWS THE FIRST LOAD's BOUND — under the held setting (src/adapters/codex.js
 // smallFirstLoadOn) a pass keeps a state for any file past the small bound's whole rule (SMALL_WHOLE_BYTES, 6 MiB), so a conversation
 // walked once opens seeded at a later open after a restart; off, today's floor (the wait's reach). The same store, ceiling, age and drops
 const keepOpt = () => ({ dir: keptSeed().dir(), floor: require('./adapters/codex.js').smallFirstLoadOn() ? require('./adapters/codex.js').SMALL_WHOLE_BYTES : reachOf(SEED_BOUND_MS) });
-function wantsWalk({ seen, rangeOn, host, backend }) { return seen === true && rangeOn === true && !host && require('./history-pass.js').passable(backend || 'claude'); }
+function wantsWalk({ seen, host, backend }) { return seen === true && !host && require('./history-pass.js').passable(backend || 'claude'); }
+/** HAS THIS CONVERSATION AN OLDER PART, OR WILL IT HAVE ONE (主开发 r17789: a list held whole asks for no reading of its file)? `stamp`: a loaded list's own word; without one
+ *  its first load decides, by the size (src/adapters/codex.js wholeAtLoad, the bound every load reads by). A file nobody could look at has none */
+async function olderPartOf(fp, stamp) {
+  if (stamp) return !SEAM.fromFirstLine(stamp);
+  const st = await statOnce(fp);
+  return !!st && !require('./adapters/codex.js').wholeAtLoad(st.size);
+}
 function convertAsk(key, fp, backend, q, opts) {
   const n = (INFLIGHT.get(key) || 0) + 1; INFLIGHT.set(key, n); if (n > 1) WALK_COUNT.twoAtOnce++;
   const off = () => { const m = (INFLIGHT.get(key) || 1) - 1; if (m > 0) INFLIGHT.set(key, m); else INFLIGHT.delete(key); };
@@ -485,18 +491,19 @@ function statOnce(fp) {
 }
 /** LINE 6 (law a): a SHOWN window's attach walks its conversation's pass — only when the PAGE stated that a person sees that window
  *  now (`seen`); an attach that states nothing walks nothing. → { walk } (a walk started) | { joined } (one was in flight) */
-async function attachWalk({ backend = 'claude', conv = null, cwd = '', host = null, prefix, seen, rangeOn, fp: fpGiven = null }) {
-  if (!conv || !wantsWalk({ seen, rangeOn, host, backend })) return { walk: false };
+async function attachWalk({ backend = 'claude', conv = null, cwd = '', host = null, prefix, seen, stamp = null, fp: fpGiven = null }) {   // `stamp`: of the list, where it is loaded
+  if (!conv || !wantsWalk({ seen, host, backend })) return { walk: false };
   let fp = fpGiven;
   if (!fp) { try { fp = await attachPlace(backend, conv, cwd); } catch { return { walk: false, why: 'no-place' }; } }   // r10056 (v): a locator that threw is no «no-file»
   if (!fp) return { walk: false, why: 'no-file' };
+  if (!(await olderPartOf(fp, stamp))) return { walk: false, why: 'held-whole' };
   const t = await walkPass(fp, backend, { prefix, threadId: conv, why: 'attach' });
   if (t.done) t.done.catch(() => { });
   return { walk: !t.joined, joined: !!t.joined, fp };
 }
 /** LINE 6, the second form: a person's first turn toward older history (the route's `walk=1`) walks the pass — joined if in flight */
-async function firstTurnWalk({ fp, backend = 'claude', prefix, threadId, rangeOn }) {
-  if (rangeOn !== true || !fp || isDeviceHandle(fp) || !require('./history-pass.js').passable(backend || 'claude')) return { walk: false };
+async function firstTurnWalk({ fp, backend = 'claude', prefix, threadId }) {
+  if (!fp || isDeviceHandle(fp) || !require('./history-pass.js').passable(backend || 'claude')) return { walk: false };
   const t = await walkPass(fp, backend, { prefix, threadId, why: 'first-turn' });
   if (t.done) t.done.catch(() => { });
   return { walk: !t.joined, joined: !!t.joined };
@@ -505,9 +512,9 @@ async function firstTurnWalk({ fp, backend = 'claude', prefix, threadId, rangeOn
  *  ask walks the whole lines first) plus one checkpoint's warm-up, against what a walk covers inside the bound; beyond it: no ask, no
  *  wait — the attach is answered at once, unseeded. Within it: asked as a person's ask (the walk's pages go first), waited at most the
  *  bound. → { seed (byte and ino its stamp's) | null, why, toWalk } */
-async function attachSeed({ backend = 'claude', conv = null, cwd = '', host = null, prefix, seen, rangeOn, stamp, boundMs = SEED_BOUND_MS, fp: fpGiven = null }) {
+async function attachSeed({ backend = 'claude', conv = null, cwd = '', host = null, prefix, seen, stamp, boundMs = SEED_BOUND_MS, fp: fpGiven = null }) {
   const t0 = Date.now();
-  if (!conv || !wantsWalk({ seen, rangeOn, host, backend }) || !stamp || !Number.isFinite(stamp.byte) || stamp.ino == null) return { seed: null, why: 'not-asked' };
+  if (!conv || !wantsWalk({ seen, host, backend }) || !stamp || !Number.isFinite(stamp.byte) || stamp.ino == null || SEAM.fromFirstLine(stamp)) return { seed: null, why: 'not-asked' };   // (a list from the first line is numbered from it)
   const deadline = t0 + boundMs;
   let fp = fpGiven;
   if (!fp) {   // r9990: the place inside the bound too; r10056 (v): a locator that threw is said as its own reason
@@ -559,7 +566,7 @@ async function attachSeed({ backend = 'claude', conv = null, cwd = '', host = nu
  *  resident's start (a state past it cannot seed it); at hand only when the rest fits the wait by the tree's own reach rule. Reads
  *  nothing of the file; never starts a walk. → boolean */
 async function seedAtHand({ fp, st, conv, prefix, backend = 'claude' } = {}) {
-  if (!fp || !st || !conv || !prefix || !wantsWalk({ seen: true, rangeOn: true, host: null, backend })) return false;
+  if (!fp || !st || !conv || !prefix || !wantsWalk({ seen: true, host: null, backend })) return false;
   const size = st.size, w = WALKING.get(walkKey(fp, prefix, conv));
   let walked = w ? Math.min(size, w.pos || 0) : 0;
   if (walked <= 0) walked = Math.min(size, await heldAt(fp, backend, prefix, conv, STATUS_MS));
@@ -592,11 +599,13 @@ async function answerSmallOpen({ sm, ask = null, args = {} } = {}) {
   }
   return { turned: true };
 }
-/** 主开发 r9835 (g): LINE 8 BY BEHAVIOUR — the route's ONE decision of an older page's road: the range only while the switch is on and
- *  the resident is seeded (or holds no stamp: a tail from the file's start); an unseeded resident takes E1's slab, said «unseeded» */
-function rangeRoad({ rangeOn, stamp, ceilLine }) {
-  const unseeded = !!(stamp && !stamp.seeded);
-  return { opts: rangeOn === true && !unseeded ? { ranges: true, seeded: !!(stamp && stamp.seeded), ceilLine, ...(stamp && stamp.kept ? { keptFrom: { byte: stamp.kept.byte, hash: stamp.kept.hash } } : {}) } : {}, cards: rangeOn === true && unseeded ? 'unseeded' : null };
+/** 主开发 r9835 (g): LINE 8 BY BEHAVIOUR — the route's ONE decision of an older page's road: the range wherever the harness has a pass and the file is this machine's, and
+ *  the resident is seeded (or numbered from the file's first line, or holds no stamp); an unseeded resident takes E1's slab, said «unseeded». Any other harness, a paired
+ *  machine's file: E1's slab, and nothing is said of it */
+function rangeRoad({ backend = 'claude', host = null, stamp, ceilLine }) {
+  if (host || !require('./history-pass.js').passable(backend || 'claude')) return { opts: {}, cards: null };
+  const unseeded = !!(stamp && !stamp.seeded && !SEAM.fromFirstLine(stamp));
+  return { opts: !unseeded ? { ranges: true, seeded: !!(stamp && stamp.seeded), ceilLine, ...(stamp && stamp.kept ? { keptFrom: { byte: stamp.kept.byte, hash: stamp.kept.hash } } : {}) } : {}, cards: unseeded ? 'unseeded' : null };
 }
 /** a VIEW's seed (0250c2e09; r9835 (g) by behaviour): taken only for its own stamp's byte and file, before the conversion's first
  *  record → the stamp the view keeps («seeded», or as it was) */
@@ -1466,7 +1475,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       const made = new Set(records.filter(isOwn).flatMap(SEAM.toolUseIdsOf)), other = new Set(records.filter((rec) => (tail && rec.__line >= page.toLine ? !SEAM.toolResultIdsOf(rec).some((id) => made.has(id)) : !isOwn(rec))));
       return put({ calls: ONCE.callsKept(records, once), ...ONCE.readApart(all || await cardsOf(records), await cardsOf(ONCE.listFacts(records, other, { whole: true })), once), held });
     };
-    // E4 stage 1 (主开发 r8154): `ranges` (the route's, behind history.rangeCards) asks THE RANGE's CARDS first; any other answer is E1's
+    // E4 stage 1 (主开发 r8154): `ranges` (the route's: rangeRoad) asks THE RANGE's CARDS first; any other answer is E1's
     // slab below, said by `cards` (its reason). Without `ranges` this door answers E1's slab byte for byte
     let cards = null;
     if (ranges) {
@@ -1529,7 +1538,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     // result, as the whole conversion draws it. The folds worker's RESULT COLUMN names the answering line (read back there: never
     // another call's) inside the page's own wait; past it, or the lane's own fault, the page is REFUSED by name — never a card
     // «running…» for a call not looked for. A call no line of the file answers is drawn as the whole conversion draws it. `results`:
-    // the HUB's callers alone (its gap route, E7's olderAt) — the device agent's own slab asks none (主开发 r10571 (f): its road unchanged)
+    // the HUB's caller alone (its gap route) — the device agent's own slab asks none (主开发 r10571 (f): its road unchanged)
     const open = results ? openCallsOf(records) : [];
     // r10772 R6: on a machine (`resultsSince`, the ask's receipt) the results' wait is counted HERE, after the slab's own read: the handed
     // wait, never past DEVICE_WAIT_MAX less what the ask has spent so far
@@ -1627,7 +1636,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   const HUB_ONLY = /^s\d+(?:\.\d+)?$/;   // a card minted outside any record (src/message-window.js _nextId's s-fallback): no transcript record
   /** a card id's record part — `<prefix>:<recordKey>[.n]` without its prefix (a live card's is the hub session's, a jump read's «gap») */
   const cardKeyOf = (id) => { const s = String(id == null ? '' : id), i = s.indexOf(':'); return i < 0 ? '' : s.slice(i + 1); };
-  async function searchPage(ref, fp, q, { before = null, prefix = 'gap', gap = null, signal = null, asker = null, lineOwn = false, listFrom = null, rs = null, sid = null, once = null } = {}) {
+  async function searchPage(ref, fp, q, { before = null, prefix = 'gap', gap = null, signal = null, asker = null, listFrom = null, rs = null, sid = null, once = null } = {}) {
     const r = norm(ref), query = String(q == null ? '' : q);
     if (!fp || (r.host && (!gap || isDeviceHandle(fp)))) return oldWayPage(ref, fp, query, gap);
     // B-437e unit 1 B2: a page of a conversation in several files reads ONE of them, the newest below `before`; the next page goes on in the one before it
@@ -1638,7 +1647,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (!x || x.stopped) return { stopped: true };        // the asker hung up
     const page = { hits: Array.isArray(x.hits) ? x.hits : [], covered: Array.isArray(x.covered) ? x.covered : null, notSearched: Array.isArray(x.notSearched) ? x.notSearched : [], more: !!x.more, before: x.more && Number.isFinite(x.before) ? x.before : null };
     if (once) await hitsOnce(ref, page, query, once, { gap, rs, sid });   // before the list's own cards are looked for
-    await joinResident(ref, page, query, { gap, first: !Number.isFinite(before), lineOwn, listFrom, rs, sid });
+    await joinResident(ref, page, query, { gap, first: !Number.isFinite(before), listFrom, rs, sid });
     return page;
   }
   /** A RECORD WRITTEN TWICE IS FOUND ONCE (row B-54e3): the search reads every line, so it finds each place. One whose record has its place above the list is told there (what only the second
@@ -1679,7 +1688,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  A VIEW HISTORY's HITS ARE PLACED IN ITS OWN LIST (E8 unit 11, 主开发 r16307): the one its bar's mark names; never by another list's count */
   const ownsItsList = (ref, { rs, sid }) => !ref.host && ((typeof rs === 'string' && !!rs) || (/^view-/.test(String(sid || '')) && !activeSessions.get(sid) && (() => { try { return harnessOf(ref.backend || 'claude').Normalizer?.CARD_UUID === true; } catch { return false; } })()));   // (a paired machine's window has none here, and its mark is of another kind: `listFor`)
   const CLOCKS_MS = 1000, SAID_WITHIN_MS = 30 * 60000;   // two processes' clocks; the longest from a message's first piece to its line in the program's file
-  async function joinResident(ref, page, q, { gap = null, first = true, lineOwn = false, listFrom = null, rs = null, sid = null } = {}) {
+  async function joinResident(ref, page, q, { gap = null, first = true, listFrom = null, rs = null, sid = null } = {}) {
     const lo = gap && Number.isFinite(gap.tailStartLine) ? gap.tailStartLine : 0;   // the resident's first line (the whole file: no gap)
     const span = page.covered;
     if (span && !(span[1] > lo)) return;   // this page lies wholly below what the hub holds
@@ -1739,7 +1748,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     for (const [p, hits] of said) cardsFor(p, hits).forEach((i, x) => {
       const h = hits[x]; if (i !== undefined && cardKeyOf(list[i].id) !== cardKeyOf(h.id)) h.id = list[i].id;
       const k = cardKeyOf(h.id);
-      if (i !== undefined) { h.index = posOf(i); if (lineOwn) h.lineOwn = true; }   // E7 step four unit C (r11659): a disk hit's line is its own record's
+      if (i !== undefined) { h.index = posOf(i); h.lineOwn = true; }   // E7 step four unit C (r11659): a disk hit's line is its own record's
       if (k && (begins !== null || !lineOf.has(k))) lineOf.set(k, h.line);   // two hits of one card, the newest first: a call written twice stands at its first place; a list that may begin at the later one has it there
     });
     const seam = first && N ? { top: span ? span[1] : -Infinity, form: CT.formOf(mm) } : null;   // r9484 (c): the first page only (above)
@@ -1753,7 +1762,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
         let st = '';
         try { st = String(CT.cardSearchText(m, seam.form) || ''); } catch { st = ''; }
         const sp = st.toLowerCase().indexOf(N);
-        if (sp >= 0) page.hits.push({ id: m.id, line: src != null ? src : anchor == null ? lo : anchor, ts: Number(m.ts) || 0, role: m.role || null, preview: CT.previewAt(st, sp, N.length, 160), index: posOf(i), ...(lineOwn && src != null ? { lineOwn: true } : {}) });   // unit C: own only when the card holds its line (else a neighbour's anchor)
+        if (sp >= 0) page.hits.push({ id: m.id, line: src != null ? src : anchor == null ? lo : anchor, ts: Number(m.ts) || 0, role: m.role || null, preview: CT.previewAt(st, sp, N.length, 160), index: posOf(i), ...(src != null ? { lineOwn: true } : {}) });   // unit C: own only when the card holds its line (else a neighbour's anchor)
         continue;
       }
       let text = '';
@@ -1817,36 +1826,14 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (res && res.notLoaded) for (const k of ['notLoaded', 'storageHung', 'readerGone', 'readerCause', 'readerDetail', 'notKnownYet', 'retryAt', 'retryIn']) if (res[k] !== undefined) said[k] = res[k];
     return { hits, covered: null, notSearched: [], more: false, before: null, oldWay: true, oldRoad: 'list', ...said };
   }
-  /** E7 STEP ONE (主开发 r9141 / r9254): AN OLDER PAGE BY ID, THEN BY LINE («history-at»; the route asks it while the road is open) —
-   *  `before` the window's anchor uuid (the first ask: its line found by E4's id column in the transcript pool's fold worker, OFF the
-   *  loop, and INCLUDED) or `endLine` (a later ask: the line the last page began at). The lines are E4's RANGE CARDS (ids equal to a
-   *  full load's), reaching into the resident when they must — the page drops what it holds by id. Never E1's slab INSIDE the resident
-   *  (its ids are not the resident's: a card would be drawn twice): refused by name, and that ask goes by index.
-   *  → { messages, fromLine, toLine, cards, anchorLine? } | { anchor: 'unplaced', cause } | { refused: 'range-not-ready', why } */
-  async function olderAt(ref, fp, gap, { before = null, endLine = null, count = 2000, prefix = 'gap', seeded = false, keptFrom = null, cutKey = null, rangeWaitMs = RANGE_WAIT_MS, once = null, anchorOnce = null } = {}) {   // `once` = the page's places, `anchorOnce` = the asking list's, for its own oldest card (row B-54e3)
-    let anchorLine = null;
-    if (before != null) {
-      if (!HAT.anchorable(before)) return { anchor: 'unplaced', cause: 'none' };
-      // 主开发 r9361 (the law): the lookup's own failure — the file gone, a permission changed, a short read after a rewrite — ends in a
-      // NAMED refusal (transcript-unreadable, the gap road's), never a raw throw; the pool's own refusal stays the reader's
-      let ans;
-      try { ans = await require('./adapters/codex.js').transcriptFoldsAsync(fp, norm(ref).backend, { kind: 'idLines', uuid: before }, null); }
-      catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; throw readRefusal(e); }
-      const placed = HAT.placeOf(ans, anchorOnce && anchorOnce.own);   // r9141 (7): never a guessed line — the route's own file, its fold worker
-      if (placed.unplaced) return { anchor: 'unplaced', cause: placed.unplaced };
-      anchorLine = placed.line;
-    }
-    const total = gap && Number.isFinite(gap.totalLines) ? gap.totalLines : Infinity, ceilLine = gap && Number.isFinite(gap.tailStartLine) ? gap.tailStartLine : 0;
-    const want = HAT.olderLines({ anchorLine, endLine, count }), toLine = Math.min(want.toLine, total), fromLine = Math.min(want.fromLine, toLine);
-    const lines = once ? ONCE.pageLines(once, toLine, want.toLine - want.fromLine) : { from: fromLine, to: toLine };   // row B-54e3: a stretch of second places passed over; the page covers those lines too
-    const at = anchorLine != null ? { anchorLine } : {};
-    if (lines.from >= lines.to) return { messages: [], fromLine: 0, toLine: once ? toLine : 0, cards: 'range', ...at };
-    // THE SLAB's RESULTS (主开发 r10571): the column is asked only for a page this road DRAWS by E1's slab (below the resident) — inside
-    // it E1's answer is refused below, and a results' wait there would turn that named refusal into the page's plain one
-    const slab = await gapSlabAt(ref, fp, lines.from, lines.to, { once, prefix, snapEnd: false, totalLines: total, parts: partsIn(gap), cutKey: toLine <= ceilLine ? cutKey : null, ranges: true, seeded, keptFrom, rangeWaitMs, ceilLine, results: toLine <= ceilLine });   // r10299 (1): the resident's own kept marks, on this road too
-    if (slab.cards !== 'range' && toLine > ceilLine) return { refused: 'range-not-ready', why: slab.cards || 'slab', ...at };
-    const page = { messages: slab.messages, fromLine: slab.fromLine, toLine: once ? toLine : slab.toLine, cards: slab.cards || 'range', ...at };
-    return once ? Object.defineProperty(page, 'apart', { value: slab.apart }) : page;
+  /** WHERE A RECORD STANDS IN THE FILE AS IT IS NOW, by its id (E7 step one, 主开发 r9141 (7)): asked for one page alone, the older one of a window whose list this file is not (the
+   *  route's `before`: the topmost card's id and some that follow it, comma-joined; src/history-at.js placeAmong). E4's id column, in the transcript pool's fold worker, OFF the loop; never a guessed line. `own` = the asking list's places of the
+   *  records its file holds twice (row B-54e3). The lookup's own failure ends in a NAMED refusal (主开发 r9361). → { line, missing? } | { unplaced: cause } */
+  async function lineOfRecord(ref, fp, uuid, own = null) {
+    const names = String(uuid || '').split(',').filter(HAT.anchorable);
+    if (!names.length || isDeviceHandle(fp)) return { unplaced: 'none' };
+    try { return await HAT.placeAmong(names, async (one) => HAT.placeOf(await require('./adapters/codex.js').transcriptFoldsAsync(fp, norm(ref).backend, { kind: 'idLines', uuid: one }, null), own)); }
+    catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; throw readRefusal(e); }
   }
 
   async function fullTurnmap(ref, fp, gap = null) {
@@ -2118,14 +2105,13 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const out = fn(ref, ...rest);
     return out && typeof out.then === 'function' ? out.then(reply) : reply(out);
   };
-  const api = { copyMoved, copyMovedNow: (ref) => copyMovedNow(norm(ref)), holdsUnder: (ref) => { const r = norm(ref); return !!heldUnder(r) && STANDS.conversation(r.host, r.backend, r.sessionId); }, view, page, turnmap, searchIndexed, status, taskState, filePath, gapInfo, gapSlab, gapSlabAt, gapSlabHere, olderAt, searchFull, searchPage, fullTurnmap, refreshRemote, rescue, rescues: () => rescuesView(), picture, pictureHere, folds, foldsHere, personAsk, bulkOf, sayThere };
+  const api = { copyMoved, copyMovedNow: (ref) => copyMovedNow(norm(ref)), holdsUnder: (ref) => { const r = norm(ref); return !!heldUnder(r) && STANDS.conversation(r.host, r.backend, r.sessionId); }, view, page, turnmap, searchIndexed, status, taskState, filePath, gapInfo, gapSlab, gapSlabAt, gapSlabHere, lineOfRecord, searchFull, searchPage, fullTurnmap, refreshRemote, rescue, rescues: () => rescuesView(), picture, pictureHere, folds, foldsHere, personAsk, bulkOf, sayThere };
   for (const k of Object.keys(api)) if (!Object.prototype.hasOwnProperty.call(NOT_DOORS, k)) api[k] = door(api[k]);
   return api;
 }
 
 // the route reads these through the service's own import (its require line is pinned): one name, no second require of this module
-createTranscriptService.rangeCardsOn = rangeCardsOn;
 createTranscriptService.rangeRoad = rangeRoad;
 createTranscriptService.firstTurnWalk = firstTurnWalk;
-module.exports = { NOT_LOOKED, markNotLooked, ownListOf, lateInList, seedAtHand, answerSmallOpen, createTranscriptService, namedRefusal, gatedRead, rescuesView, copyBoundOf, RESCUE_BOUNDS, fileMark, withMark, deviceWaitOf, agentWaitOf, DEVICE_STALL_MS, DEVICE_WAIT_MAX, NAMED_CAUSES, WHY_MAX, _resAsksForTest: () => RES_ASKS, _setRescueLineBoundForTest: (n) => { rescueLineBound = n == null ? LINE_BOUND : n; }, rangeCardsOn, rangeRoad, seedView, STATUS_MS, attachPlace, attachWalk, firstTurnWalk, attachSeed, SEED_BOUND_MS, REACH_BYTES: reachOf(SEED_BOUND_MS), WARM_BYTES,
+module.exports = { NOT_LOOKED, markNotLooked, ownListOf, lateInList, seedAtHand, answerSmallOpen, createTranscriptService, namedRefusal, gatedRead, rescuesView, copyBoundOf, RESCUE_BOUNDS, fileMark, withMark, deviceWaitOf, agentWaitOf, DEVICE_STALL_MS, DEVICE_WAIT_MAX, NAMED_CAUSES, WHY_MAX, _resAsksForTest: () => RES_ASKS, _setRescueLineBoundForTest: (n) => { rescueLineBound = n == null ? LINE_BOUND : n; }, rangeRoad, seedView, STATUS_MS, attachPlace, attachWalk, firstTurnWalk, attachSeed, SEED_BOUND_MS, REACH_BYTES: reachOf(SEED_BOUND_MS), WARM_BYTES,
   _walksForTest: { WALKING, WALK_COUNT, walkKey, walkTurn, reachOf, keepOpt, reset: () => { WALKING.clear(); INFLIGHT.clear(); Object.assign(WALK_COUNT, { drives: 0, joined: 0, twoAtOnce: 0, why: {}, seed: { asked: 0, beyond: 0, seeded: 0, late: 0 } }); } } };

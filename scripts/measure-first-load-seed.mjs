@@ -3,7 +3,7 @@
 // run you ask me for»; r12326 (2): the same file opened again and again, and a density axis) — A MEASURING SCRIPT: it PRINTS TABLES and
 // judges nothing. No ci.mjs row and no tier (test-architecture §43 counts scripts/test-*.mjs; this is a measure-*.mjs like the others
 // beside it). THE ATTACH's SEED AT THE FIRST LOAD's TWO BOUNDS (today's 32 MiB; the held setting history.smallFirstLoad's 4 MiB, wired
-// as the hub wires it, with history.rangeCards on), on stand-in transcripts (typed prompts and replies, a tool call and its result now
+// as the hub wires it), on stand-in transcripts (typed prompts and replies, a tool call and its result now
 // and then) written FRESH — a file of their own, so no pass is held and no seed state is kept for it. Each open loads its resident
 // through the store's own road (SessionMessages, src/session-store.js) and asks the attach's own seed as the attach asks it
 // (src/transcript-service.js attachSeed: its wait of SEED_BOUND_MS, the real transcript worker's pass). THE CELLS (--cells=…, no
@@ -58,7 +58,7 @@ const KS = require(path.join(REPO, 'src/kept-seed.js'));
 const KEPT = path.join(HOME, 'kept-seeds');
 fs.mkdirSync(KEPT, { recursive: true });
 KS._setDirForTest(KEPT);   // the seed states this run keeps stay in its scratch folder (never the checkout's data/)
-const ON = (k) => (k === 'history.smallFirstLoad' || k === 'history.rangeCards' ? true : undefined);
+const ON = (k) => (k === 'history.smallFirstLoad' ? true : undefined);
 const BOUNDS = [{ name: `${CX.JSONL_TAIL_BYTES / 1048576} MiB (today)`, setting: () => undefined }, { name: `${CX.SMALL_TAIL_BYTES / 1048576} MiB (the held setting on)`, setting: ON }];
 
 const CWD = path.join(HOME, 'work');
@@ -95,7 +95,7 @@ function writeFile(sid, mib, scale = 1) {
 async function askSeed(sid, fp, stamp) {
   const t = performance.now();
   let a = null;
-  try { a = await TS.attachSeed({ backend: 'claude', conv: sid, cwd: CWD, host: null, prefix: sid, seen: true, rangeOn: true, stamp, fp }); } catch (e) { a = { why: `threw: ${(e && e.message) || e}` }; }
+  try { a = await TS.attachSeed({ backend: 'claude', conv: sid, cwd: CWD, host: null, prefix: sid, seen: true, stamp, fp }); } catch (e) { a = { why: `threw: ${(e && e.message) || e}` }; }
   return { why: (a && a.why) || 'no answer', ms: performance.now() - t };
 }
 /** the walk the asks started, ended (at most 120 s) — the next open never queues behind it */
@@ -209,7 +209,7 @@ if (CELLS.includes('restart')) {
   /** ONE open as src/ws-handler.js makes it: its walk started (attachWalk), the warm told the prefix and that it is shown, the seed
    *  asked for the resident's stamp, the open answered (answerSmallOpen); then its walk's end → the cell's words */
   const attachOpen = async (sid, file) => {
-    const prefix = 'r-live', args = { backend: 'claude', conv: sid, cwd: CWD, host: null, prefix, seen: true, rangeOn: true };
+    const prefix = 'r-live', args = { backend: 'claude', conv: sid, cwd: CWD, host: null, prefix, seen: true };
     SS.jsonlCacheClear();   // a cold open: its history let go
     try { await TS.attachWalk({ ...args, fp: file.fp }); } catch { }
     const sm = new SS.SessionMessages({ claudeSessionId: sid, cwd: CWD, buffer: '', backend: 'claude', mode: 'chat' });

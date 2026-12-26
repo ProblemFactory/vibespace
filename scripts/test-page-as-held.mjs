@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 // EVERY PAGE READ BY FILE LINE IS AS THE HUB HOLDS IT (lane lg-vault-file, 主开发 r15902) — in-process, over made-up claude transcripts, the
 // REAL claude normalizer fed the live stream's records, the product's own route (src/routes/sessions.js) and the REAL transcript service
-// over its pool's workers. THREE ROADS bring a page by line: the JUMP and the NEWER page (startLine, whole) and the OLDER page of the at
-// road (at=1, endLine); the first two with the range's cards (history.rangeCards on) and with the old slab (off).
+// over its pool's workers. THREE ROADS bring a page by line that reaches into the list: the JUMP, the NEWER page and the OLDER page of a jumped
+// view (whole=1), each with the range's cards and with the old slab, which a list loaded before its earlier part was read is given.
 //   §1 THE FOREIGN CONVERSATION: an ask whose `sid` names another conversation's session is given nothing of that one — no id, no question
-//   §2 AN ASK IN THE CALL'S CARD, on the three roads: open, a helper's, allowed and running, denied — the card is the list's own card
+//   §2 AN ASK IN THE CALL'S CARD, on every road: open, a helper's, allowed and running, denied — the card is the list's own card
 //   §3 A MESSAGE TAKEN BACK: (a) no row in the file yet, or a row the list never heard of, (b) the row in the file and the range's cards,
 //      (c) the old slab over cards the list does not hold — its marks are the range's, shape by shape, window by window, for no more names
 //      than the page can meet; (d) a card drawn before the rewind
 //   §4 A CONVERSATION BORN HERE: its typed messages under the list's own ids; its cards learn their lines from the first turn's end on, and
-//      its pages keep the range's cards (the trap: a stamp that does not say «seeded» closes them for the whole load)
+//      its pages keep the range's cards, whether its stamp says «seeded» or not: it begins at the file's first line
 //   §5 THE WAITING ROW says where its card lies: the line of its call, or the nearest one before it; one op when it learns it
 //   §6 A PAGE THAT COULD NOT BE CHECKED (the look failed, was late, or met a line no road can judge) says so by its word, in three languages
 //   §7 A MESSAGE THE LOADED PART KEEPS (a call of it waits), over several pages above: its name is told to each of them (主开发 r16099)
@@ -40,21 +40,18 @@ const RT = require(path.join(REPO, 'src/routes/sessions.js'));
 const { createMessageManager } = require(path.join(REPO, 'src/normalizers.js'));
 const pool = CX.transcriptPool();
 
-// ── THE ROUTE as the hub mounts it, over the live set `LIVE`; `rangeOn` = history.rangeCards ──
+// ── THE ROUTE as the hub mounts it, over the live set `LIVE` ──
 const LIVE = new Map();
-let rangeOn = true;
-const setting = (k) => (k === 'history.rangeCards' ? rangeOn : undefined);
-CL.wire({ serverSetting: setting });
 const reader = (x) => new SS.SessionMessages(x, undefined, {});   // a view's own read of its conversation
 const doorOf = (R) => {
-  R.setup({ activeSessions: LIVE, webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (x) => reader(x), BUFFERS_DIR: path.join(HOME, 'buffers'), PERMISSION_MODES: [], hosts: null, serverSetting: setting });
+  R.setup({ activeSessions: LIVE, webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (x) => reader(x), BUFFERS_DIR: path.join(HOME, 'buffers'), PERMISSION_MODES: [], hosts: null, serverSetting: () => undefined });
   return R.router.stack.filter((x) => x.route && x.route.path === '/api/session-history-gap' && x.route.methods.get).pop().route.stack[0].handle;
 };
 const handle = doorOf(RT);
 const MUT = mutantCopies('page-as-held', REPO);
 const linesAt = (tag, lines) => { let cs = read('src/server/card-lines.js'); for (const [from, to] of lines) cs = anchored(cs, from, to, `${tag}: card-lines`); return MUT.write('src/server/card-lines.js', cs, tag, { esm: false }); };
 /** card-lines' copy alone, for a leg that asks the module itself */
-const linesOnly = (tag, lines) => { const M = require(linesAt(tag, lines)); M.wire({ serverSetting: setting }); return M; };
+const linesOnly = (tag, lines) => require(linesAt(tag, lines));
 const PATIENT = ['const CUTS_WAIT_MS = 2000,', 'const CUTS_WAIT_MS = 60000,'];   // the look's bound out of a leg that does not test it: on a loaded machine one of hundreds of looks is late
 /** what the hub said in its journal of pages it did not check, while `run` ran: the word in the brackets */
 const unchecked = async (run) => { const w0 = console.warn, said = []; console.warn = (...x) => { const m = /older page was not checked .*?\(([^()]*)\) — said/.exec(String(x[0])); if (m) said.push(m[1]); else w0(...x); }; try { return { r: await run(), said }; } finally { console.warn = w0; } };
@@ -68,24 +65,31 @@ const copyOf = (tag, { route = [], lines = [] }) => {
     at = linesAt(tag, lines);
     rs = anchored(rs, "const HELD = require('../server/card-lines.js');", `const HELD = require(${J(at)});`, `${tag}: the route's module`);
   }
-  const M = at ? require(at) : CL;
-  if (at) M.wire({ serverSetting: setting });
-  return { door: doorOf(MUT.load('src/routes/sessions.js', rs, tag)), lines: M };
+  return { door: doorOf(MUT.load('src/routes/sessions.js', rs, tag)), lines: at ? require(at) : CL };
 };
-const ask = async (w, query, { on = true, sid = w.sid, door = handle } = {}) => {
-  const was = rangeOn; rangeOn = on;
+/** an edit of the transcript service, as an edit of the route's copy */
+const service = (tag, from, to) => ["require('../transcript-service')", `require(${J(MUT.write('src/transcript-service.js', anchored(read('src/transcript-service.js'), from, to, tag), tag, { esm: false }))})`];
+/** WHICH CARDS A PAGE HAS is the list's own word: `on` = its stamp says «seeded» while the ask is out (the range's cards), or does not (the old slab); null: as it stands */
+const seededWhile = (s, on) => {
+  if (!s || !s._residentStart || typeof on !== 'boolean' || !!s._residentStart.seeded === on) return () => { };
+  s._residentStart = { ...s._residentStart, seeded: on };
+  return () => { s._residentStart = { ...s._residentStart, seeded: !on }; };
+};
+const ask = async (w, query, { on = null, sid = w.sid, door = handle } = {}) => {
+  const back = seededWhile(LIVE.get(sid), on);
   let status = 200, body = null;
   const res = { status(n) { status = n; return res; }, json(x) { body = JSON.parse(J(x)); return res; }, set() { return res; }, setHeader() { }, on() { }, end() { } };   // what leaves the hub is its JSON, taken as it is said
-  try { await door({ query: { backend: 'claude', backendSessionId: w.conv, cwd: CWD, sid, ...query }, headers: {}, on() { } }, res); } finally { rangeOn = was; }
+  try { await door({ query: { backend: 'claude', backendSessionId: w.conv, cwd: CWD, sid, ...query }, headers: {}, on() { } }, res); } finally { back(); }
   return { status, ...(body || {}) };
 };
-/** the five cells of a kind: road → its answer for the lines [from, to) */
+/** the six cells of a kind: road → its answer for the lines [from, to) */
 const ROADS = {
-  'jump, range': (w, from, to, o) => ask(w, { at: '1', startLine: String(from), count: String(to - from), whole: '1' }, { on: true, ...o }),
+  'jump, range': (w, from, to, o) => ask(w, { startLine: String(from), count: String(to - from), whole: '1' }, { on: true, ...o }),
   'jump, slab': (w, from, to, o) => ask(w, { startLine: String(from), count: String(to - from), whole: '1' }, { on: false, ...o }),
-  'newer, range': (w, from, to, o) => ask(w, { at: '1', startLine: String(from + 1), count: '2000', whole: '1' }, { on: true, ...o }),
+  'newer, range': (w, from, to, o) => ask(w, { startLine: String(from + 1), count: '2000', whole: '1' }, { on: true, ...o }),
   'newer, slab': (w, from, to, o) => ask(w, { startLine: String(from + 1), count: '2000', whole: '1' }, { on: false, ...o }),
-  'older by the at road': (w, from, to, o) => ask(w, { at: '1', endLine: String(to), count: String(to - from) }, { on: true, ...o }),
+  'older, range': (w, from, to, o) => ask(w, { endLine: String(to), count: String(to - from), whole: '1' }, { on: true, ...o }),
+  'older, slab': (w, from, to, o) => ask(w, { endLine: String(to), count: String(to - from), whole: '1' }, { on: false, ...o }),
 };
 
 // ── made-up records ──
@@ -163,12 +167,10 @@ try {
     for (const r of A.recs.slice(6)) feed(F, r);
     opens(F, A.ids.O, 'Bash', { command: 'open the hold' });
     LIVE.delete(A.sid);   // the first is open in no window of this hub: its page still names a session
-    // a conversation without a stamp has older pages when its file is longer than a first load (34 MB); the route's own word for «answer this
-    // file too» stands in for that length, on every door of this section
-    const LONG = ['always: (at && !atWhy) || (pageAsk && !ref.host),', 'always: true,'], long = copyOf('long', { route: [LONG] }).door;
+    // (a conversation no window holds has no stamp: all six roads are answered with the range's cards)
     const out = {};
     for (const [road, go] of Object.entries(ROADS)) {
-      const r = await go(A, 0, 13, { sid: F.sid, door: long }), cards = r.messages || [];
+      const r = await go(A, 0, 13, { sid: F.sid }), cards = r.messages || [];
       out[road] = { n: cards.length, ids: cards.filter((m) => String(m.id).startsWith(F.sid)).length, asks: cards.filter((m) => m.permission || (m.helperAsks || []).length).length };
     }
     const vals = Object.values(out);
@@ -180,7 +182,7 @@ try {
     const GUARD = ["const s = seamOf().by === 'live' ? activeSessions.get(req.query.sid) : null;", 'const s = activeSessions.get(req.query.sid);'];
     const BELT = [["rk = id.startsWith(own) ? id.slice(own.length) : '';", "rk = id.slice(id.indexOf(':') + 1);"], ['const same = /^[mut]:/.test(rk) ? mm.messageIndex.get(id) : null;', 'const same = /^[mut]:/.test(rk) ? mm.messageIndex.get(own + rk) : null;']];
     const shown = async (door) => { const r = {}; for (const [road, go] of Object.entries(ROADS)) { const cards = (await go(A, 0, 13, { sid: F.sid, door })).messages || []; r[road] = [cards.length > 0, cards.filter((m) => String(m.id).startsWith(F.sid)).length, cards.filter((m) => m.permission && !m.permission.resolved).length, cards.some((m) => m.uuid === A.typedUuid && String(m.id).startsWith(F.sid))]; } return r; };
-    const both = await shown(copyOf('belts-out', { route: [LONG, GUARD], lines: BELT }).door), noGuard = await shown(copyOf('guard-out', { route: [LONG, GUARD] }).door), noBelt = await shown(copyOf('belt-out', { route: [LONG], lines: BELT }).door);
+    const both = await shown(copyOf('belts-out', { route: [GUARD], lines: BELT }).door), noGuard = await shown(copyOf('guard-out', { route: [GUARD] }).door), noBelt = await shown(copyOf('belt-out', { lines: BELT }).door);
     ok(Object.values(both).every((x) => x[1] > 0 && x[2] === 1 && x[3]), 'RED (the route\'s guard and the prefix belt out): the other conversation\'s open question and its typed message are shown here, on every road', both);
     ok([noGuard, noBelt].every((o) => Object.values(o).every((x) => x[0] && x[1] === 0 && x[2] === 0 && !x[3])), 'either belt alone keeps the other conversation out, on every road', { noGuard, noBelt });
   }
@@ -500,7 +502,7 @@ try {
     w.mm.recordsFromStart = true;
     for (const r of recs) feed(w, r);
     const t = () => w.mm.messages.find((m) => m.uuid === recs[0].uuid);
-    for (const road of ['jump, range', 'newer, range', 'older by the at road']) {
+    for (const road of ['jump, range', 'newer, range', 'older, range']) {
       const r = await ROADS[road](w, road.startsWith('newer') ? -1 : 0, 5), got = (r.messages || []).find((m) => m.uuid === recs[0].uuid);
       ok(!!got && got.id === t().id, `${road}: a typed message of a conversation born here comes under the list's own id`, { got: got && got.id, held: t().id, cards: r.cards, error: r.error });
     }
@@ -514,14 +516,11 @@ try {
     ok(has.ino === st.ino && has.dev === st.dev && has.byte === 0 && has.seeded === true, 'its stamp names the file the reader read, from its first byte', has);
     const r = await ROADS['jump, range'](w, 0, 5);
     ok(r.cards === 'range', `…and its pages are still the range's cards («${r.cards}»)`, { cards: r.cards, stamp: w.session._residentStart || null });
-    // RED, THE TRAP: the stamp without its word «seeded» — the range's cards are closed for the whole load
-    const UNSEEDED = copyOf('unseeded', { lines: [["byte: 0, skipped: 0, runCut: null, held: false, seeded: true };", "byte: 0, skipped: 0, runCut: null, held: false };"]] });
-    const recs2 = recs.map((x) => ({ ...x })), w2 = world(recs2, { session: { _bornHere: true } });
-    w2.mm.recordsFromStart = true;
-    for (const x of recs2) feed(w2, x);
-    await UNSEEDED.lines.place(w2.session, { background: true });
-    const r2 = await ROADS['jump, range'](w2, 0, 5);
-    ok(!!w2.session._residentStart && w2.session._residentStart.seeded === undefined && r2.cards === 'unseeded', `RED (a stamp that does not say «seeded»): the range's cards are closed («${r2.cards}»)`, { cards: r2.cards, stamp: w2.session._residentStart || null });
+    // …AND A STAMP THAT DOES NOT SAY «seeded», of a list that begins at the file's first line, closes nothing. RED, the trap as it was: the range's cards are closed for the whole load
+    w.session._residentStart = { ...has, seeded: undefined };
+    const TRAP = copyOf('unseeded', { route: [service('unseeded', 'const unseeded = !!(stamp && !stamp.seeded && !SEAM.fromFirstLine(stamp));', 'const unseeded = !!(stamp && !stamp.seeded);')] }).door;   // stale-pins: kept — the red copy's own text
+    const bareStamp = [await ROADS['jump, range'](w, 0, 5, { on: null }), await ROADS['jump, range'](w, 0, 5, { on: null, door: TRAP })].map((x) => x.cards);
+    ok(J(bareStamp) === J(['range', 'unseeded']), `a stamp of the first byte that does not say «seeded» keeps the range's cards («${bareStamp[0]}»); RED (that word asked of every stamp): they are closed («${bareStamp[1]}»)`, bareStamp);
   }
   {
     const recs = [typed('hoist the flag'), said('msg_f1', 'Up it goes.')];
@@ -578,17 +577,17 @@ try {
     const pages = [[], []];
     for (const p of pages) w.mm.onOp((op) => { if (op.op === 'meta' && op.subtype === 'pending-asks') p.push(op.data.asks); });
     const typedBefore = w.mm.messages.find((m) => m.uuid === recs[6].uuid).id;
-    const got = await CL.placeNamed(w.session, [card.id]);   // the page's press (askAtNeed's own placing)
-    ok(!!got.lines[card.id] && got.lines[card.id].line === 8 && got.lines[card.id].id === card.id && card.srcLine === 8, `a call that waits for a person is given its line at a press (${J(got.lines)}), its id as it was`, got);
+    const got = await CL.place(w.session, { ids: [card.id] });
+    ok(J(got.lines) === J({ [card.id]: 8 }) && got.rekeyed === 0 && card.srcLine === 8, `a call that waits for a person is given its line when it is asked by name (${J(got.lines)}), its id as it was`, got);
     ok(row().line === 8 && row().near === undefined && pages.every((p) => p.length === 1 && p[0][0].line === 8), `…its waiting row says it, and every open page is told once (${pages.map((p) => p.length).join(', ')})`, { row: row(), pages });
-    ok(w.mm.messages.find((m) => m.uuid === recs[6].uuid).id === typedBefore, 'a press for the call moves no other card\'s id');
+    ok(w.mm.messages.find((m) => m.uuid === recs[6].uuid).id === typedBefore, 'an ask for the call moves no other card\'s id');
     // a message still on its way (no turn has read it) keeps its id and has no line, as before
     const late = typed('and close it after'), msgId = 'w-late';
     write(w, [...recs, late]);
     w.mm.processLive({ type: 'user', message: { role: 'user', content: 'and close it after' }, msgId, timestamp: late.timestamp, _fromWebui: true, webui_copy: true });
     w.mm.processLive({ type: 'frame_stamp', msg_id: msgId, cli_uuid: late.uuid });
     const m = w.mm.messages.find((x) => x.uuid === late.uuid), id = m.id, afloat = CL.owedIds(w.mm).has(id);
-    await CL.placeNamed(w.session, [id]);
+    await CL.place(w.session, { ids: [id] });
     ok(afloat && m.id === id && !Number.isFinite(m.srcLine), 'a typed message still on its way is left whole: its id as it was, no line, though its record is in the file', { afloat, id: m.id, line: m.srcLine });
   }
 
@@ -667,17 +666,17 @@ try {
     const begun = (x = {}) => { const w = world(recs, { from: 11 }); Object.assign(w.session._residentStart, { runCut: `m:${K}`, held: true, seeded: false, ...x }); for (const r of recs.slice(11)) feed(w, r); return w; };
     const w = begun(), list = w.mm.messages, own = new Set(list.map((m) => m.id)), wordsOf = (cards) => cards.filter((m) => m.role === 'assistant').map((m) => m.content[0].text), FOUR = J(['Part 1.', 'Part 2.', 'Part 3.', 'Part 4.']);
     ok(own.has(`${w.sid}:m:${K}`) && own.has(`${w.sid}:m:${K}.1`) && J(wordsOf(list)) === J(['Part 3.', 'Part 4.']), 'a premise: the list numbers the message from the part it begins at', [...own]);
-    /** the older pages of three lines, from the loaded part up, each laid as the window lays it */
-    const climb = async (at, door, w1 = w) => { let cards = w1.mm.messages.slice(), n = 0; for (let end = 11; end > 0 && n < 12; n++) { const r = await ask(w1, { ...(at ? { at: '1' } : {}), endLine: String(end), count: '3' }, { on: at, ...(door ? { door } : {}) }); if (!Array.isArray(r.messages)) return { n, refused: r }; cards = [...HC.slabCardsToDraw(r.messages, new Set(cards.map((m) => m.id))), ...cards]; end = r.fromLine < end ? r.fromLine : 0; } return { n, words: wordsOf(cards.filter((m) => m.id.includes(K))), twice: cards.length - new Set(cards.map((m) => m.id)).size }; };
-    const slab = await climb(false), byId = await climb(true);
+    /** the older pages of three lines, from the loaded part up, each laid as the window lays it: by the old slab, this list's own road, and by the range's cards */
+    const climb = async (on, door, w1 = w) => { let cards = w1.mm.messages.slice(), n = 0; for (let end = 11; end > 0 && n < 12; n++) { const r = await ask(w1, { endLine: String(end), count: '3' }, { on, ...(door ? { door } : {}) }); if (!Array.isArray(r.messages)) return { n, refused: r }; cards = [...HC.slabCardsToDraw(r.messages, new Set(cards.map((m) => m.id))), ...cards]; end = r.fromLine < end ? r.fromLine : 0; } return { n, words: wordsOf(cards.filter((m) => m.id.includes(K))), twice: cards.length - new Set(cards.map((m) => m.id)).size }; };
+    const slab = await climb(false), range = await climb(true);
     const BYNAME = ['if (c && Number.isFinite(from) && Number.isFinite(c.srcLine) && c.srcLine < from) {', 'if (false) {'];   // …and its place not told by its line either (§8)
-    const only = (tag, lines) => copyOf(tag, { route: [['const cutKey = toLine > gap.tailStartLine ? null :', 'const cutKey = toLine !== gap.tailStartLine ? null :'], ["require('../transcript-service')", `require(${J(MUT.write('src/transcript-service.js', anchored(read('src/transcript-service.js'), 'cutKey: toLine <= ceilLine ? cutKey : null', 'cutKey: toLine === ceilLine ? cutKey : null', 'told to the first page alone'), tag, { esm: false }))})`]], lines });
-    const FIRST = only('first-page-alone', [BYNAME]), slab1 = await climb(false, FIRST.door), byId1 = await climb(true, FIRST.door);
-    ok([slab, byId].every((x) => x.n > 1 && J(x.words) === FOUR && x.twice === 0), 'every page above it draws its parts under names the list does not hold, by the old slab and by the at road: each part stands once, in order', { slab, byId });
-    ok([slab1, byId1].every((x) => x.n > 1 && x.words && !x.words.includes('Part 1.')), 'RED (its name told to the page right above alone): the next page mints the first part under the name the list\'s third part wears, and it is left out', { slab1, byId1 });
+    const only = (tag, lines) => copyOf(tag, { route: [['const cutKey = toLine > gap.tailStartLine ? null :', 'const cutKey = toLine !== gap.tailStartLine ? null :']], lines });
+    const FIRST = only('first-page-alone', [BYNAME]), slab1 = await climb(false, FIRST.door), range1 = await climb(true, FIRST.door);
+    ok([slab, range].every((x) => x.n > 1 && J(x.words) === FOUR && x.twice === 0), 'every page above it draws its parts under names the list does not hold, by the old slab and by the range\'s cards: each part stands once, in order', { slab, range });
+    ok([slab1, range1].every((x) => x.n > 1 && x.words && !x.words.includes('Part 1.')), 'RED (its name told to the page right above alone): the next page mints the first part under the name the list\'s third part wears, and it is left out', { slab1, range1 });
     // THE TWO CURES COVER EACH OTHER WHERE THE STAMP SAYS A LINE: a part of another place is named by its line (§8) although its page was not told the message's name. A stamp
-    // that says no line (its list holds cards from above it: `ahead`) leaves the older cure alone, and there it has its own red
-    const TOLD = only('told-once', []), covered = [await climb(false, TOLD.door), await climb(true, TOLD.door)], bare = begun({ ahead: true }), alone = [await climb(false, undefined, bare), await climb(true, undefined, bare)], aloneR = [await climb(false, TOLD.door, bare), await climb(true, TOLD.door, bare)];
+    // that says no line (its list holds cards from above it: `ahead`) leaves the older cure alone, and there it has its own red. By the old slab: a list that numbers the message from its own first part is one that was not seeded, and every page of it is that
+    const TOLD = only('told-once', []), covered = [await climb(false, TOLD.door), await climb(true, TOLD.door)], bare = begun({ ahead: true }), alone = [await climb(false, undefined, bare)], aloneR = [await climb(false, TOLD.door, bare)];
     ok([...covered, ...alone].every((x) => x.n > 1 && J(x.words) === FOUR && x.twice === 0), 'told to the page right above alone, the parts still stand where the list\'s first line is known: by their lines; and where it is not known they stand by the name told to every page', { covered, alone });
     ok(aloneR.every((x) => x.n > 1 && x.words && !x.words.includes('Part 1.')), 'RED (no line known, the name told to the page right above alone): the first part is left out', aloneR);
   }
@@ -719,7 +718,7 @@ try {
     const climb = async (w, from, count, on, { door, lined = true } = {}) => {
       let cards = w.mm.messages.map((m) => ({ m })), n = 0; const pages = [];
       for (let end = from; end > 0 && n < 40; n++) {
-        const r = await ask(w, { ...(on ? { at: '1' } : {}), endLine: String(end), count: String(count) }, { on, ...(door ? { door } : {}) });
+        const r = await ask(w, { endLine: String(end), count: String(count) }, { on, ...(door ? { door } : {}) });
         if (!Array.isArray(r.messages)) return { n, refused: r };
         const held = new Map(), lines = new Map();
         for (const c of cards) { HC.holdNames(held, c.m); if (c.gap && Number.isFinite(c.m.srcLine)) lines.set(c.m.id, c.m.srcLine); }
@@ -748,7 +747,7 @@ try {
       for (const on of [false, true]) for (const count of [3, 7, 60]) {
         const x = await climb(w, from, count, on), good = once(recs, want, on ? [[0, from]] : x.pages || []), got = seen(x), ids = (x.cards || []).map((c) => c.m.id);
         tally.n++;
-        if (J(got) !== J(good) || new Set(ids).size !== ids.length) bad.push([what, from, on ? 'by line' : 'old slab', count, x.refused || { not: good.filter((t) => !got.includes(t)), more: got.filter((t) => !good.includes(t)), twice: ids.length - new Set(ids).size }]);
+        if (J(got) !== J(good) || new Set(ids).size !== ids.length) bad.push([what, from, on ? 'the range\'s cards' : 'old slab', count, x.refused || { not: good.filter((t) => !got.includes(t)), more: got.filter((t) => !good.includes(t)), twice: ids.length - new Set(ids).size }]);
         // RED copies, at one size: the hub that names by the name alone, one that knows no line of a call, and a page that reads the names alone
         if (count !== 7) continue;
         const short = (y) => good.some((t) => !seen(y).includes(t));
@@ -760,7 +759,7 @@ try {
     ok(bad.length === 0, `three files, the loaded part begun at the second place, inside it and behind it, pages of three sizes, two roads (${tally.n} climbs): every record that draws a card stands once at each place it has, in the file's order, no name twice`, bad.slice(0, 3));
     ok(tally.name >= 6 && tally.noLine >= 4 && tally.blind >= 2, `RED (the hub names by the name alone): the first place is short in ${tally.name} climbs; RED (a call's card with no line): in ${tally.noLine}; RED (the page reads the names alone, both places above the loaded part): in ${tally.blind}`, tally);
     // A SEARCH FINDS BOTH, each hit by the name and the line of the card that stands there, the loaded part's own by its place in the list
-    const [, recsA, secondA, fromA, wA] = worlds.find((x) => x[0] === 'a stretch copied whole' && x[3] === 14), hitsOf = async (w, q, door) => { const r = await ask(w, { search: q, page: '1', asker: `a${++nS}`, ...(w.rs ? { rs: w.rs } : {}) }, { on: false, ...(door ? { door } : {}) }); return { from: r.windowFrom ?? null, hits: (r.hits || []).map((h) => ({ id: h.id, line: h.line, held: Number.isFinite(h.index) })) }; };
+    const [, recsA, secondA, fromA, wA] = worlds.find((x) => x[0] === 'a stretch copied whole' && x[3] === 14), hitsOf = async (w, q, door) => { const r = await ask(w, { search: q, page: '1', asker: `a${++nS}`, ...(w.rs ? { rs: w.rs } : {}) }, door ? { door } : {}); return { from: r.windowFrom ?? null, hits: (r.hits || []).map((h) => ({ id: h.id, line: h.line, held: Number.isFinite(h.index) })) }; };
     const up = (await climb(wA, fromA, 7, false)).cards.filter((c) => c.gap), text = 'whole: ringing', at1 = recsA.findIndex((x) => x.message.content[0].text === 'whole: ringing.'), at2 = at1 + secondA - 2;
     const both = await hitsOf(wA, text), cardAt = (line) => up.find((c) => c.m.srcLine === line);
     ok(both.hits.length === 2 && both.hits[0].line === at2 && both.hits[0].held && both.hits[1].line === at1 && !both.hits[1].held && both.hits[1].id === cardAt(at1).m.id && both.hits[0].id !== both.hits[1].id && both.from === null,
@@ -769,7 +768,6 @@ try {
     ok(one.hits.length === 2 && one.hits[0].id === one.hits[1].id, 'RED (the hits not named by their place): two hits of one name, and a press on the older one lands on the loaded part\'s card', one);
     // A VIEW OF A CONVERSATION: its list is not the hub's to name by, so the answer says the line it begins at, and the page judges its cards by it
     // (the window's own list, read from its own first byte: the mark its bar hands names it, 主开发 r16307)
-    const service = (tag, from, to) => ["require('../transcript-service')", `require(${J(MUT.write('src/transcript-service.js', anchored(read('src/transcript-service.js'), from, to, tag), tag, { esm: false }))})`];
     const NOFROM = copyOf('a-view-not-asked-its-line', { route: [service('a-view-not-asked-its-line', "const begins = typeof listFrom === 'function' ? listFrom() : gap && gap.ceiling === 'stamp' ? lo : null,", 'const begins = null,')] });
     const vid = `view-${sess()}`, stampA = { ...wA.session._residentStart, seeded: false }, listA = await require(path.join(REPO, 'src/transcript-service.js')).ownListOf({ id: vid, conv: wA.conv, cwd: CWD, stamp: stampA });
     const rs = SS.noteViewStamp(vid, wA.conv, stampA, listA), V = { ...wA, sid: vid, rs }; let view = null, viewR = null; LIVE.delete(wA.sid);
@@ -777,7 +775,7 @@ try {
     ok(view.from === fromA && J(view.hits.map((h) => [h.line, h.held])) === J([[at2, true], [at1, false]]), `a view's search says the line its loaded part begins at (${view.from}), and its older hit names no place in the list`, view);
     ok(J(viewR.hits.map((h) => [h.line, h.held])) === J([[at2, true], [at1, true]]), 'RED (the line not asked): the older hit goes out as the loaded part\'s card', viewR);
     // THE LIST HOLDS BOTH PLACES ITSELF (a conversation loaded whole, its cards without a line): it numbers the second one itself, while the search names each hit by its own record
-    const hitsIn = async (w, q, door, x = {}) => { const r = await ask(w, { search: q, page: '1', asker: `a${++nS}`, ...x }, { on: false, ...(door ? { door } : {}) }); return (r.hits || []).map((h) => [h.line, h.index ?? null, h.id === (w.mm.messages[h.index] || {}).id]); };
+    const hitsIn = async (w, q, door, x = {}) => { const r = await ask(w, { search: q, page: '1', asker: `a${++nS}`, ...x }, door ? { door } : {}); return (r.hits || []).map((h) => [h.line, h.index ?? null, h.id === (w.mm.messages[h.index] || {}).id]); };
     const loaded = (recs) => { const w = world(recs, { from: 2 }); w.mm.convertHistory(recs.slice(2)); return w; }, placesOf = (w, t) => w.mm.messages.flatMap((m, i) => (String(wordOf(m)).includes(t) ? [i] : []));
     const SAME = loaded(recsA), recsC = FILES[2][1], OTHERW = loaded(recsC), back1 = recsC.findIndex((x) => x.message.content[0].text === 'back: ringing.'), back2 = recsC.findIndex((x) => x.message.content[0].text === 'back: ringing, said again.');
     const [s1, s2] = placesOf(SAME, text), [o1, o2] = placesOf(OTHERW, 'back: ringing'), inA = await hitsIn(SAME, text), inC = await hitsIn(OTHERW, 'back: ringing'), inC2 = await hitsIn(OTHERW, 'said again');
@@ -848,11 +846,11 @@ try {
     // …and by the route, the loaded part begun at a picture, small pages up to the file's first line, both roads
     const climbed = async (from, count, on) => {
       const w = world(recs, { from }), roads = new Set(); w.mm.convertHistory(recs.slice(from).map((r) => JSON.parse(J(r)))); let pics = shown(w.mm.messages);
-      for (let end = from, i = 0; end > 0 && i < 60; i++) { const r = await ask(w, { ...(on ? { at: '1' } : {}), endLine: String(end), count: String(count) }, { on }); if (!Array.isArray(r.messages)) return { refused: r }; roads.add(r.cards || 'slab'); pics = [...shown(r.messages), ...pics]; end = r.fromLine < end ? r.fromLine : 0; }
+      for (let end = from, i = 0; end > 0 && i < 60; i++) { const r = await ask(w, { endLine: String(end), count: String(count) }, { on }); if (!Array.isArray(r.messages)) return { refused: r }; roads.add(r.cards || 'slab'); pics = [...shown(r.messages), ...pics]; end = r.fromLine < end ? r.fromLine : 0; }
       return { pics, roads: [...roads].join() };
     };
-    const walks = {}; for (const [i, count] of [[6, 2], [6, 3], [23, 9]]) for (const on of [true, false]) { const x = await climbed(turns[i].from + 1, count, on); walks[`${i}, ${count} lines, ${on ? 'by line' : 'old slab'}`] = [x.roads || x.refused, J(x.pics) === J(names(0, p))]; }
-    ok(Object.entries(walks).every(([k, [road, whole2]]) => whole2 && road === (k.endsWith('by line') ? 'range' : 'slab')), 'read by the route in pages of two, three and nine lines, on both roads: every picture of the file, once, in its order', walks);
+    const walks = {}; for (const [i, count] of [[6, 2], [6, 3], [23, 9]]) for (const on of [true, false]) { const x = await climbed(turns[i].from + 1, count, on); walks[`${i}, ${count} lines, ${on ? 'the range' : 'old slab'}`] = [x.roads || x.refused, J(x.pics) === J(names(0, p))]; }
+    ok(Object.entries(walks).every(([k, [road, whole2]]) => whole2 && road === (k.endsWith('the range') ? 'range' : 'unseeded')), 'read by the route in pages of two, three and nine lines, on both roads: every picture of the file, once, in its order', walks);
   }
 } catch (e) { ok(false, 'the suite ran to its end', (e && e.stack) || String(e)); }
 finally { try { pool.close(); } catch { } }

@@ -1,7 +1,7 @@
 import { t } from './i18n.js';
 import { metric } from './telemetry-client.js';
-import { slabFailedWords, slabCardsToDraw, slabCardsToReplace, cardMark, holdNames, rangeNoteWords, notCheckedWords, notPlacedWords, probeFailedWords, isElsewhere } from './history-causes.js';   // E1 (主开发 r7081 (b)): a cause is a code word with its own sentence
-import { anchorOf, anchorable, backRoad, rowCode } from '../history-at.js';   // PURE (E7 step one, 主开发 r9141): the window's anchor — its first card that carries an id
+import { slabFailedWords, slabCardsToDraw, slabCardsToReplace, pastHeld, cardMark, holdNames, rangeNoteWords, rangeNoteOnce, notCheckedWords, notPlacedWords, probeFailedWords, isElsewhere } from './history-causes.js';   // E1 (主开发 r7081 (b)): a cause is a code word with its own sentence
+import { anchorable } from '../history-at.js';   // PURE (E7 step one, 主开发 r9141): which cards carry an id a page can be asked by
 import { askState, isWaiting } from '../helper-ask.js';   // PURE (lane S1): is a question on a card still waiting for the person (_keepOpenAsk)
 import { placeId } from '../history-seam.js';   // PURE: a card's name with its own file line
 import { cardElOf, placeCardOf, hitCardOf } from './chat-search.js';   // E5 (主开发 r9267 (9)): a search hit's landing compares the card's id — the one compare
@@ -135,7 +135,7 @@ export function installChatSeek(ChatView) {
       if (!base) return;
       this._trace?.('gapDown:req', { cursor: this._gapCursorDown });
       const asked = this._gapCursorDown, rec = this._askRecord('later', this._gapTeleFile);   // 主开发 r10016 (a): the ask's own record, taken as it is sent
-      const r = await this._gapFetch(`/api/session-history-gap?${base}&startLine=${this._gapCursorDown}&count=${this._foldedRow?.down ? 600 : 2000}&whole=1${this._gapSidQ()}${this._atQ()}&follows=1${rec.file ? `&file=${encodeURIComponent(rec.file)}` : ''}`, quiet ? {} : null);   // E7 (r9141 (9)): the stamp's sid rides it, as every gap ask; step two: the file its lines belong to
+      const r = await this._gapFetch(`/api/session-history-gap?${base}&startLine=${this._gapCursorDown}&count=${this._foldedRow?.down ? 600 : 2000}&whole=1${this._gapSidQ()}&follows=1${rec.file ? `&file=${encodeURIComponent(rec.file)}` : ''}`, quiet ? {} : null);   // E7 (r9141 (9)): the stamp's sid rides it, as every gap ask; step two: the file its lines belong to
       if (this._disposed || !this._teleported) return;
       if (!this._askStill(rec)) { this._trace?.('gapDown:stale', {}); return; }   // r10016 (a): a redraw / jump / forget crossed the wait — nothing written
       if (this._gapCursorDown !== asked) {   // the pane's end was dropped meanwhile (_trimGapDom): these lines are not the next ones any more; a reader back at the end is given those that are
@@ -160,7 +160,6 @@ export function installChatSeek(ChatView) {
       if (this._atJudge(rec, data) === 'moved') { this._gapDownIdleUntil = Infinity; this._trace?.('gapDown:moved', {}); this._atMovedRow(); return; }
       const msgs = data?.messages || [];
       if (Number.isFinite(data?.totalLines) && this._gapBounds) this._gapBounds.totalLines = data.totalLines;
-      if (!msgs.length && this._atRoadEnded && data && data.gap === null) { this._gapDownIdleUntil = Infinity; this._trace?.('gapDown:ended', {}); this._atEndedRow(); return; }   // 主开发 r10462 (1)
       if (this._gapDownSaid) { this._gapDownSaid.remove(); this._gapDownSaid = null; }   // what was said of the file's end: its lines are asked again, and this answer speaks for them
       if (!msgs.length) {
         // 主开发 r16099: lines that draw no card (a helper's records, written among an older file's own) are not the file's end: past them, and on. At
@@ -503,7 +502,7 @@ export function installChatSeek(ChatView) {
     this._trace?.('gapUp:settleEnd', { why });
   },
     _maybeSeekEarlier() {
-    if (!this._gapMinimapActive && !this._historyFloor) return;   // a map that brought turns, or a floor: either says that there is an older part
+    if (!this._teleported && !this._gapMinimapActive && !this._historyFloor) return;   // a map that brought turns, or a floor: either says that there is an older part. (A jumped view always has one: a conversation held whole has no map, and a line of its file may be jumped to)
     const s = this._seekSentinel;
     // _gapRetryAt: a failed slab keeps the sentinel (so history stays
     // reachable) — without a backoff the scroll handler would re-fire the same
@@ -553,14 +552,13 @@ export function installChatSeek(ChatView) {
     // Tail mode: load the registered tail to completion first — the sentinel
     // loads history BELOW line tailStartLine, which must sit above a fully
     // rendered tail. Teleport mode has no registered tail, so skip this.
-    const atOn = this._historyAtOn() && !this._teleported;   // E7 STEP ONE (主开发 r9141): older pages by id, then by line — never the window's index pages
-    const inList = !this._teleported && this._windowStart > this._floorAt();   // …past the place the hub's list begins at
-    if (inList && !atOn) this._trace?.('gapUp:tail', { via, ws: this._windowStart });
-    if (inList && !atOn) { await this._extendTop(); return; }
+    const inList = !this._teleported && this._windowStart > this._floorAt();   // …past the place the hub's list begins at: what the hub holds is read from the hub, by its place (主开发 r17700)
+    if (inList) this._trace?.('gapUp:tail', { via, ws: this._windowStart });
+    if (inList) { await this._extendTop(); return; }
     // 主开发 r9822 (g) — its scene N, read on r10016's dry pick: the sentinel's wait (an info answer with no start, a failed page, a final
     // row) holds for EVERY automatic caller, the observer's too (it fired just after the answer and asked again at once); a press asks
-    // at once. Under the switch alone — the switch off, the release's road
-    if (auto && (this._historyAt === true || markerEl._gapRetryAt === Infinity) && Date.now() < (markerEl._gapRetryAt || 0)) { this._trace?.('gapSkip', { why: 'retry-wait', via }); return; }   // r10462 (4): after a final row nothing asks by itself
+    // at once
+    if (auto && Date.now() < (markerEl._gapRetryAt || 0)) { this._trace?.('gapSkip', { why: 'retry-wait', via }); return; }   // r10462 (4): after a final row nothing asks by itself
     const mine = markerEl._gapLoading = {};   // THIS ask's mark (主开发 r16875 (S3)): a jump forgets it, and the answer that comes after the jump never takes the mark of the page asked since, whose wheel px wait for it
     let late = false, more = false;   // `more`: this page folded short, the next is asked when this ask is over
     const epoch0 = markerEl._gapEpoch || 0, jumps0 = this._gapJumps || 0;   // r9479 (5): what an info await is checked against
@@ -585,26 +583,12 @@ export function installChatSeek(ChatView) {
     try {
       const base = this._gapQueryBase();
       if (!base) return;
-      // First fire: discover the boundary; cursor starts at the tail edge.
-      // E7 (r9141 (6)): under «history-at» the first older page names the window's ANCHOR — its first card that carries an id — and the
-      // hub answers the lines up to and INCLUDING that card's line; a window with no such card asks that page by index
-      let atAnchor = null;
-      if (atOn && markerEl._gapCursor == null) {
-        if (!markerEl._gapReanchor && this._windowStart === 0 && this._gapBounds && this._gapBounds.tailStartLine === 0) { this._finishSeek(markerEl, btn); return; }   // the window holds the file's first line
-        let gapA = markerEl.nextElementSibling;
-        while (gapA && (gapA.classList?.contains('chat-run-header') || gapA.classList?.contains('chat-run-footer'))) gapA = gapA.nextElementSibling;
-        markerEl._gapAnchor = gapA;
-        atAnchor = markerEl._gapReanchor || anchorOf(this._messages);   // r9479: after a moved file, the topmost card the road drew (_atFileMoved)
-        markerEl._gapReanchor = null;
-        // 主开发 r9361 (NOT READ IS NEVER EMPTY AND NEVER THE END): a window with no anchor takes the road that CAN read — the hub's list
-        // above it by index, else the LINE road from the resident's start, else the retry row by name (_atGoBack)
-        if (!atAnchor) {
-          this._trace?.('atUp:back', { code: 'no-anchor', first: 1 });
-          await this._atGoBack(markerEl, btn, 'anchor-unplaced', null, failed, { auto, quiet });
-          return;
-        }
-      }
-      if (!atOn && markerEl._gapCursor == null) {
+      // First fire: discover the boundary; cursor starts at the tail edge. …or, where no line of the file as it stands is known to be the one this list begins at (chat-floor.js
+      // _olderByRecord: a file that moved), ONE page is asked by the record of the topmost card drawn (`before`, with some that follow it): the hub finds its line in that file, answers the
+      // lines up to and INCLUDING it, and the road goes on by lines from there. So at every first page, for as long as this list stands
+      let before = null;
+      const standsFirst = () => { let el = markerEl.nextElementSibling; while (el && (el.classList?.contains('chat-run-header') || el.classList?.contains('chat-run-footer'))) el = el.nextElementSibling; return el; };
+      if (markerEl._gapCursor == null) {
         if (this._historyFloor && this._windowStart === 0 && this._messages?.[0]?.srcLine === 0) { this._finishSeek(markerEl, btn); return; }   // the file's first line stands here (drawn before the list let go of it)
         let tailStartLine = this._olderFrom();
         if (!Number.isFinite(tailStartLine) && !this._historyFloor) {
@@ -615,24 +599,28 @@ export function installChatSeek(ChatView) {
           // the button was REMOVED and earlier history became unreachable.
           if (!info.ok) { failed(true, info.code); return; }
           tailStartLine = this._historyFloor ? this._olderFrom() : info.data?.gap?.tailStartLine;   // (a floor came while it was out: this window's own line)
+          if (Number.isFinite(tailStartLine) && !this._historyFloor) {
+            const gap = info.data.gap;
+            this._gapBounds = { ...(this._gapBounds || {}), tailStartLine, totalLines: gap.totalLines, stamped: gap.ceiling === 'stamp' };
+            if (gap.file) this._gapStartFile = gap.file;   // a start and its file are a pair (r9479 law 1): the page asked by it names that file
+          }
         }
         if (!Number.isFinite(tailStartLine) && this._historyFloor) { this._olderUnknown(markerEl); return; }
-        if (!Number.isFinite(tailStartLine)) { if (btn) btn.remove(); return; }
-        markerEl._gapCursor = tailStartLine;
-        this._trace?.('gapUp:first', { tailStartLine, kids: this._messageList.childElementCount });
+        if (!Number.isFinite(tailStartLine)) { markerEl._gapRetryAt = Date.now() + 5000; if (btn) btn.remove(); return; }   // no start is known yet: the wheel asks again after its wait, never at every turn
+        before = this._olderByRecord();
+        if (!before) markerEl._gapCursor = tailStartLine;
+        this._trace?.('gapUp:first', { tailStartLine, byRecord: before ? 1 : 0, kids: this._messageList.childElementCount });
         // Insert new (older) slabs before this. NEVER anchor on a run-fold
         // header — _updateRuns destroys and rebuilds every header on each
         // pass, and a dead anchor used to fall back to insertBefore(null)
         // = APPEND, landing an older slab BELOW the live tail (review
         // finding). Members (.chat-msg) only ever get class-toggled — stable.
-        let gapA = markerEl.nextElementSibling;
-        while (gapA && (gapA.classList?.contains('chat-run-header') || gapA.classList?.contains('chat-run-footer'))) gapA = gapA.nextElementSibling;
-        markerEl._gapAnchor = gapA;
+        markerEl._gapAnchor = standsFirst();
       }
-      if (!atAnchor && markerEl._gapCursor <= 0) { this._finishSeek(markerEl, btn); return; }
+      if (!before && markerEl._gapCursor <= 0) { this._finishSeek(markerEl, btn); return; }
       // Teleport mode reads across the whole file (whole=1); tail mode stops at
       // tailStartLine (the registered tail lives below).
-      const whole = this._teleported ? `&whole=1${this._atQ()}` : '';   // 主开发 r10016 (the table's find): a jumped view's older page carries the road's word as its newer page does — without it the hub keeps no gap for a file it holds whole and answers none
+      const whole = this._teleported ? '&whole=1' : '';
       // the slab lands on the sentinel EPOCH it was asked on: a `_dropGapSlab`
       // (the window left message 0 while this fetch was in flight) bumps it,
       // and a slab from the old epoch would re-create the stale gap above a
@@ -641,7 +629,7 @@ export function installChatSeek(ChatView) {
       this._trace?.('gapUp:req', { cursor: markerEl._gapCursor, via, whole: whole ? 1 : 0 });
       // E1 (主开发 r7068): the hub session id rides the ask (the probe and the «info» ask too since r8097 (A)) — the hub mints the slab's
       // ids in this conversation's own form (and the release's when it is not this conversation's); a person's press asks the machine
-      const where = atAnchor ? `&at=1&before=${encodeURIComponent(atAnchor)}` : atOn ? `&at=1&endLine=${markerEl._gapCursor}` : `&endLine=${markerEl._gapCursor}${whole}`;   // E7: by id, then by line
+      const where = before ? `&before=${encodeURIComponent(before)}` : `&endLine=${markerEl._gapCursor}${whole}`;
       // 主开发 r10016 (a): THE ASK's OWN RECORD — the file it carries (the road's own mark, else its start's; a jumped view's, the file it
       // jumped in) and the counts, taken as it is sent; its reply is judged against this record alone (_atJudge)
       const rec = this._askRecord('up', this._atAskFile(markerEl));
@@ -671,41 +659,29 @@ export function installChatSeek(ChatView) {
       // 主开发 r10016 MUST A: «another file» is another than the ask CARRIED (its record) — never the view's marks of the moment (a jumped
       // view's ask carries the file it jumped in; the live road's start may still be the old file's)
       if (data && data.refused !== 'file-moved' && this._atJudge(rec, data) === 'moved') {
-        this._trace?.('atUp:movedByAnswer', { byId: atAnchor ? 1 : 0, unplaced: data.anchor === 'unplaced' ? 1 : 0 });
-        if (atAnchor && data.anchor === 'unplaced') { this._atTakeStart(markerEl, data); failed(false, 'file-moved', { press: 'reopen' }); return; }   // r10016 R2: the start goes with its mark
-        if (atAnchor && !data.refused && Number.isFinite(data.fromLine)) this._atTakeStart(markerEl, data);
-        else { await this._atFileMoved(markerEl, btn, { ...data, refused: 'file-moved' }, failed, { atOn, quiet }); return; }
+        this._trace?.('atUp:movedByAnswer', { byId: before ? 1 : 0, unplaced: data.anchor === 'unplaced' ? 1 : 0 });
+        if (before && data.anchor === 'unplaced') { this._atTakeStart(markerEl, data); failed(false, 'file-moved', { press: 'reopen' }); return; }   // r10016 R2: the start goes with its mark
+        if (before && !data.refused && Number.isFinite(data.fromLine)) this._atTakeStart(markerEl, data);
+        else { this._atFileMoved(markerEl, btn, { ...data, refused: 'file-moved' }, failed, { quiet }); return; }
       }
       if (data && data.file && !this._teleported && (data.refused === 'file-moved' || Number.isFinite(data.fromLine))) markerEl._gapFile = data.file;   // the live road's (a jumped view keeps the file it jumped in)
-      if (data && data.refused === 'file-moved') { await this._atFileMoved(markerEl, btn, data, failed, { atOn, quiet }); return; }
-      if (!atOn && data && data.refused && this._atRefusalHeard?.(markerEl, btn, data, failed, quiet)) return;   // 主开发 r10339 LAW (2): a jumped view's page hears the road's refusals
-      // E7 (r9141 (4) (7)): the hub sent this page back by NAME — the road closed (the setting, the harness, a paired machine), an id it
-      // could not place, a range not ready inside the resident. The FIRST page (nothing drawn by the road yet) goes by index; a later one
-      // keeps what is drawn and says so (a window is never redrawn under a person)
-      if (atOn && data && (data.refused || data.anchor === 'unplaced')) {
-        const code = data.refused || 'anchor-unplaced';
-        this._trace?.('atUp:back', { code, cause: data.cause || data.why || null, first: atAnchor ? 1 : 0 });
-        // the ROAD CLOSED (the owner turned history.rangeCards off): this view goes back to the index road whole — the older pages the road
-        // drew are dropped (an index page above the window would draw their cards twice), the one place this step redraws: said in the kb
-        // r9361: and at the window's top, where no index page can read, the release's road takes the ask again (the road is closed now)
-        // (r9421: the road's cursor goes with its pages even when none was left to drop — a trimmed slab's line is not the release's ask)
-        if (data.refused === 'history-at-off') { this._historyAt = false; this._atRoadEnded = true; if (!atAnchor) this._withViewportAnchor(() => this._dropGapSlab('history-at-off')); markerEl._gapCursor = null; if (this._windowStart > this._floorAt()) return this._extendTop(50, { index: true, quiet }); setTimeout(() => this._loadEarlierGap(markerEl, btn, { auto: false, via: 'history-at-off', quiet }), 0); return; }
-        // r9479 (3): a re-anchor after a moved file whose id the present file does not hold — the row says so, with the press that opens it again
-        if (data.anchor === 'unplaced' && markerEl._gapMoved) { markerEl._gapMoved = false; failed(false, 'file-moved', { press: 'reopen' }); return; }
-        // 主开发 r9421 (c) / r9479 (2): the hub's PRESENT resident start fills a start the page does not know (_atAdoptStart)
-        this._atAdoptStart(data);
-        // 主开发 r9361, THE MUST (NOT READ IS NEVER EMPTY AND NEVER THE END) + r9421 (a): the FIRST page sent back, and a LATER page sent back
-        // range-not-ready, take the road that CAN read (_atGoBack) — never nothing, never a promise that cannot come true
-        if (atAnchor || data.refused === 'range-not-ready') { await this._atGoBack(markerEl, btn, code, data, failed, { later: !atAnchor, auto, quiet }); return; }
-        failed(true, code); return;   // (a later page asks by line: only range-not-ready comes back for it)
+      if (data && data.refused === 'file-moved') { this._atFileMoved(markerEl, btn, data, failed, { quiet }); return; }
+      if (data && data.anchor === 'unplaced') { failed(false, 'file-moved', { press: 'reopen' }); return; }   // r9479 (3): the file as it stands does not hold that record: said, with the press that opens it again
+      // A ROAD ASKED BY RECORDS (`before`) begins where they stand in this file, and that may be pages below the first card that stands here: each of its pages is held against what stood here when
+      // it began, and what the hub's list holds (`inList`; `aside: 'list'`, a card of the hub's own) comes by its place, for the window may show a part of that list alone (one whose session is gone is told no such word). And `missing`:
+      // the file does not hold the first of them; till a card older than this window has come, the file's first line is no beginning (_finishSeek)
+      if (before) {
+        const drawn = [...this._messageList.querySelectorAll('.chat-gap-msg[data-gap-id]')];
+        markerEl._gapOver = drawn.map((g) => ({ id: g.dataset.gapId, uuid: g._gapUuid, content: this._recordOf(g)?.content }));
+        markerEl._gapShort = data?.missing > 0 ? { ts: [...drawn.map((g) => this._recordOf(g)), ...(this._messages || [])].find((m) => m && Number(m.ts) > 0)?.ts } : null;
       }
-      const msgs = data?.messages || [];
+      const got = data?.messages || [], msgs = markerEl._gapOver ? pastHeld(got.filter((m) => !m.inList && m.aside !== 'list'), [...markerEl._gapOver, ...(this._messages || [])]) : got;
       const scrollHeightBefore = this._messageList.scrollHeight;
       const scrollTopBefore = this._messageList.scrollTop;
       // Element-anchored viewport preservation (same estimate-vs-real
       // content-visibility flaw as _extendTop — see _withViewportAnchor).
       let firstInserted = null, said = null;
-      const inserted = [];
+      const inserted = []; let older = false;
       const reader = this._gapReaderCard();   // (1) the card a person is reading, and its offset from the top edge
       const anchoredOk = this._withViewportAnchor(() => {
         // A TAIL-MODE GAP SLAB RUNS WITH STABLE HEIGHTS (verifier r1, measured
@@ -758,7 +734,7 @@ export function installChatSeek(ChatView) {
           if (!el) continue;
           el._lineFile = (data && data.file) || null;
           this._messageList.insertBefore(el, insRef);
-          inserted.push(el);
+          inserted.push(el); older = older || (!msg.aside && Number(msg.ts) < markerEl._gapShort?.ts);   // (by the message: many an element keeps a stub of it)
           if (!firstInserted) firstInserted = el;
         }
         // MEASURED heights for the slab, like a window slab (verifier r1): with
@@ -767,10 +743,10 @@ export function installChatSeek(ChatView) {
         // answered every flip inside the frame — a 2,800 px fling moved the
         // reader's card under 110 px, in both directions, with an empty ring.
         this._reserveFreshHeights?.(inserted);
-        // 主开发 r8943 (1) / (3), r9089 (5): an older page the hub drew BY ITSELF says so in plain words where it begins — past the budget
-        // once among the drawn pages (it holds for them all), the late page and the lane's failed page at EACH such page; never only a code
+        // 主开发 r8943 (1) / (3), r9089 (5): an older page the hub drew BY ITSELF says so in plain words where it begins — past the budget, and
+        // where the conversation was opened before its earlier part had been read, once among the drawn pages (it holds for them all), the late page and the lane's failed page at EACH such page; never only a code
         const words = rangeNoteWords(data && data.cards);
-        const saidOnce = data && data.cards === 'over-budget' && !!this._messageList.querySelector('.chat-range-note[data-range-note="over-budget"]');
+        const saidOnce = rangeNoteOnce(data && data.cards) && !!this._messageList.querySelector(`.chat-range-note[data-range-note="${data.cards}"]`);
         if (words && !saidOnce) {
           const note = document.createElement('div'); note.className = 'chat-msg chat-msg-system chat-gap-msg chat-range-note'; note.dataset.rangeNote = data.cards; note.dataset.noteOf = 'above';
           const inner = document.createElement('div'); inner.className = 'chat-system'; inner.textContent = words; note.appendChild(inner);
@@ -783,10 +759,10 @@ export function installChatSeek(ChatView) {
       });
       // Next (older) slab inserts above the one we just added
       if (firstInserted || said) markerEl._gapAnchor = firstInserted || said;   // a page of no new card: the older ones go above its sentence
+      if (older) markerEl._gapShort = null;   // an older part after all (a copy that left a record out); what the copy has of its own at its head (the words of a compaction) is newer, and a card of the hub's own says nothing of the file
       if (Number.isFinite(data?.fromLine)) {
         markerEl._gapCursor = data.fromLine;
         markerEl._gapRetryAt = 0;
-        markerEl._gapMoved = false;   // the road reads the present file again
       } else {
         // 200 OK but no fromLine = `{gap:null}` — the server could not resolve
         // the transcript at all (remote cache still empty / file gone). That is
@@ -794,7 +770,6 @@ export function installChatSeek(ChatView) {
         // instead of ending paging (the ?host= fix makes the remote case
         // resolvable, this is the belt).
         this._trace?.('gapUp:fail', { why: 'nofrom' });
-        if (this._teleported && this._atRoadEnded && data && data.gap === null) { markerEl._gapRetryAt = Infinity; this._atEndedRow(); return; }   // 主开发 r10339 LAW (2): no Retry that cannot read
         failed();
         return;
       }
@@ -843,48 +818,6 @@ export function installChatSeek(ChatView) {
     }
   },
 
-    /** 主开发 r9361 / r9421: the road a page the hub sent back takes (src/history-at.js backRoad) — this view's window and resident */
-    _atBackRoad({ later = false, cursor = null } = {}) { return backRoad({ windowStart: this._windowStart, first: this._floorAt(), olderFrom: this._olderFrom(), later, cursor }); },
-
-    /** 主开发 r9361 / r9421: a page the hub sent back takes the road that CAN read — the hub's list above the window by index (a first page);
-     *  the LINE road from the resident's start (asked again at once); (b) a page at the hub's first card that does not know that start asks
-     *  for it ONCE (the release's own info ask) before it speaks; else the retry row, its sentence true for its cause (rowCode) — or, when
-     *  the resident starts at line 0, the window holds the file's first line: that is the start, said as the start. */
-    async _atGoBack(markerEl, btn, code, data, failed, { later = false, auto = false, quiet = false } = {}) {
-      if (this._windowStart === 0 && !this._historyFloor && !(this._gapBounds && Number.isInteger(this._gapBounds.tailStartLine))) {
-        const epoch = markerEl._gapEpoch || 0, jumps = this._gapJumps || 0;
-        const learned = await this._atLearnStart(auto, quiet);
-        if (!this._atStill(markerEl, epoch, jumps) || learned.stale) { this._trace?.('atUp:stale', { after: 'info' }); return; }   // r9479 (5): a jump crossed the ask — nothing scheduled
-        if (!learned.ok) { failed(true, learned.code || null); return; }   // the info ask's own cause, by name
-        if (learned.none) { markerEl._gapRetryAt = Date.now() + 5000; if (btn) btn.remove(); return; }   // r9479 (6): no start = the release's reading — no older history (once a press)
-      }
-      if (this._historyFloor && this._windowStart <= this._floorAt() && this._olderFrom() == null) { this._olderUnknown(markerEl); return; }
-      const road = this._atBackRoad({ later, cursor: markerEl._gapCursor });
-      this._trace?.('atUp:road', { code, road, later: later ? 1 : 0 });
-      if (road === 'index') { this._extendTop(50, { index: true, quiet }); return; }   // (the caller's finally ends this load's span)
-      if (road === 'line') { markerEl._gapCursor = this._olderFrom(); setTimeout(() => this._loadEarlierGap(markerEl, btn, { auto: false, via: 'history-at-line', quiet }), 0); return; }
-      if (this._windowStart === 0 && this._gapBounds && this._gapBounds.tailStartLine === 0) { this._finishSeek(markerEl, btn); return; }
-      const rc = this._atRowCode(code, data && data.why);
-      if (rc === 'over-budget') { failed(false, rc, { press: 'none' }); return; }   // r9479 (3): final for this file — the row names the jump, no Retry
-      failed(true, rc);
-    },
-    /** r9421 (b): the resident's start from the hub, ONCE (the release's info ask, under the road's word) → { ok, code? } */
-    async _atLearnStart(auto = false, quiet = false) {
-      const base = this._gapQueryBase();
-      if (!base) return { ok: false };
-      const rec = this._askRecord('info');
-      const info = await this._gapFetch(`/api/session-history-gap?${base}&info=1${this._gapSidQ()}${this._atQ()}${auto || quiet ? '' : '&press=1'}`, quiet ? {} : null);
-      if (!this._askStill(rec)) return { ok: true, stale: true };   // 主开发 r10016 (a): a crossed wait writes no start (the caller schedules nothing)
-      if (!info.ok) return { ok: false, code: info.code || null };
-      const t = info.data && info.data.gap ? info.data.gap.tailStartLine : null;
-      if (Number.isInteger(t)) { this._gapBounds = { ...(this._gapBounds || {}), tailStartLine: this._ownStart(t) }; this._gapStartFile = (info.data.gap && info.data.gap.file) || null; }   // r9822: the start and the file it came from
-      return Number.isInteger(t) ? { ok: true } : { ok: true, none: true };   // r9479 (6): an answer with no start (no transcript, the copy not taken yet)
-    },
-    /** r9421 (c) / 主开发 r9479 (2), THE BAND: the hub's present resident start FILLS a start the page does not know — a start the page
-     *  KNOWS is the first line its window was drawn from and is never moved by an answer: the line road reads up to it, so lines between a
-     *  LOWER present start and the window are FETCHED (the range up to the window's own first line) or refused by name (the row says
-     *  why) — never a band no road reads and nothing mentions. A higher present start is read below the window by the same ask. */
-    _atAdoptStart(data) { if (data && !this._historyFloor && Number.isInteger(data.tailStartLine) && data.file && !(this._gapBounds && Number.isInteger(this._gapBounds.tailStartLine))) { this._gapBounds = { ...(this._gapBounds || {}), tailStartLine: data.tailStartLine }; this._gapStartFile = data.file; } },   // 主开发 r10016 R2: never a start without its file
     /** r9479 (5): the sentinel's epoch and the jumps are what they were before an await — else the continuation schedules nothing */
     _atStill(markerEl, epoch, jumps) { return !this._disposed && (markerEl._gapEpoch || 0) === epoch && (this._gapJumps || 0) === jumps; },
     /** r9479 (law 1): the mark of the file the asked line belongs to — the road's own (its last answer), a teleported view's (its jump) */
@@ -893,25 +826,26 @@ export function installChatSeek(ChatView) {
     _atTakeStart(markerEl, data) {
       if (!data || !data.file) return;
       markerEl._gapFile = data.file; this._gapStartFile = data.file;
-      if (Number.isInteger(data.tailStartLine)) this._gapBounds = { ...(this._gapBounds || {}), tailStartLine: this._ownStart(data.tailStartLine) };
+      this._startElsewhere(data);
     },
+    /** What the hub says of a file that is not the one this list was read from: where a list read of it NOW would begin (`stamped` false). Kept for what asks for a start at all; the older
+     *  pages go by the record this list begins at, never by that line (_olderByRecord) */
+    _startElsewhere(data) { if (Number.isInteger(data.tailStartLine)) this._gapBounds = { ...(this._gapBounds || {}), tailStartLine: this._ownStart(data.tailStartLine), stamped: false }; },
     /** 主开发 r10016 (a), THE ASK's OWN RECORD — the check moves into the act: taken when an ask is SENT — `door` (up · later · tele ·
      *  info · probe), the file it carried and the counts that tell a redraw (_gapRedraws), a jump (_gapJumps) and a forget (_gapForgets);
-     *  its reply is judged against this record alone (_atJudge), never against the view's file marks of the moment. `on`: the
-     *  conversation's word historyAt. The switch off, the page is the release (its own checks alone), but for the START: that goes with its list whatever
-     *  the switch says (_askStill) */
+     *  its reply is judged against this record alone (_atJudge), never against the view's file marks of the moment. Every window's asks have one
+     *  since 2.369.461 (before, only where a setting asked for it) */
     _askRecord(door, file = null) { const sent = this._askSent || (this._askSent = {}); sent[door] = (sent[door] || 0) + 1;   // 主开发 r10339 LAW (1): its door's SEND count
-      return { door, seq: sent[door], file: file || null, on: this._historyAt === true, redraws: this._gapRedraws || 0, jumps: this._gapJumps || 0, teleLands: this._gapTeleLands || 0, forgets: this._gapForgets || 0, copies: this._copyRedraws || 0 }; },
+      return { door, seq: sent[door], file: file || null, redraws: this._gapRedraws || 0, jumps: this._gapJumps || 0, teleLands: this._gapTeleLands || 0, forgets: this._gapForgets || 0, copies: this._copyRedraws || 0 }; },
     /** the record still current: nothing redrew, forgot — or, unless `jumps` is false (the map's probe: its facts are the file's, not the
      *  window's), jumped — since its ask was sent. 主开发 r10339 LAW (1), OF OVERLAPPING JUMPS THE LAST ONE ASKED IS THE ONE THAT LANDS: an
      *  ask is stale when a NEWER ask of its own door was SENT, or when the window it was asked for is gone (a redraw, a forget, a jump of
      *  another kind) — a jump's own door never counts its OLDER asks' landings (a drag's replies in flight: the release point lands) */
     _askStill(rec, { jumps = true } = {}) {
-      if (this._disposed || (rec && (rec.copies || 0) !== (this._copyRedraws || 0))) return false;   // B-1309 step A: asked of a file this window is no longer drawn from, the road's word or not
+      if (this._disposed || (rec && (rec.copies || 0) !== (this._copyRedraws || 0))) return false;   // B-1309 step A: asked of a file this window is no longer drawn from
       if (!rec) return true;
       const forgot = rec.forgets !== (this._gapForgets || 0), gone = forgot || rec.redraws !== (this._gapRedraws || 0);
-      if (forgot && (rec.door === 'probe' || rec.door === 'info')) return false;   // 主开发 r16897 (2a1), WHATEVER THE SWITCH SAYS: what these two bring is the START, and the start belongs to the list the window was drawn from. Each road that changes the list forgets; a redraw of the same one (a view healed) does not cross them
-      if (!rec.on) return true;
+      if (rec.door === 'probe' || rec.door === 'info') return !forgot;   // 主开发 r16897 (2a1): what these two bring is the START, and the start belongs to the list the window was drawn from. Each road that changes the list forgets; a redraw of the same one (a view healed) does not cross them
       if (rec.seq != null && rec.seq !== ((this._askSent && this._askSent[rec.door]) || 0)) return false;   // a newer ask of its own door was sent
       if (gone) return false;
       if (!jumps) return true;
@@ -929,31 +863,34 @@ export function installChatSeek(ChatView) {
     },
     /** r9822 MUST ONE: the file the road's position belongs to — its own last answer's, else the file its start came from */
     _atHeldFile(markerEl) { return (markerEl && markerEl._gapFile) || this._gapStartFile || this._historyFloor?.file || null; },
-    /** r9822 MUST TWO, THE LAW: A START BELONGS TO THE WINDOW IT WAS LEARNED FOR — a redraw of the window from an attach answer (a re-attach,
-     *  the press «Open again», a full reset) forgets what the page knew of the resident: its start, the start's file, the map's file; the
+    /** r9822 MUST TWO, THE LAW: A START BELONGS TO THE LIST IT WAS LEARNED FOR — a list made anew (_fullViewReset: another epoch), a view's slab, a list of another
+     *  file, and the press «Open again» forget what the page knew of the resident: its start, the start's file, the map's file; the
      *  map's probe asks again (loadHistory → _initGapMinimap) and the road learns a start before a line is asked by it (the info ask). A probe
      *  still out for the list before blocks the new one no more: its mark goes with the rest, and the strip drawn from the old map (chat-minimap.js
      *  forgetExtent), and «No earlier messages» said of the old list, and the Retry of a jump to a place of it */
-    _forgetResident() { this._gapForgets = (this._gapForgets || 0) + 1; this._chatMinimap?.forgetExtent?.(); if (this._historyStatusAbout === 'start' || this._historyStatusAbout === 'place') this._hideHistoryStatus?.(); this._noEarlierSaid = false; this._gapMinimapLoading = false; this._gapMinimapActive = false; this._gapBounds = null; this._gapStartFile = null; this._gapMapFile = null; this._trace?.('gap:forget', {}); },   // r10016 (a): counted — a reply asked before it writes nothing
+    _forgetResident() { this._gapForgets = (this._gapForgets || 0) + 1; this._chatMinimap?.forgetExtent?.(); if (this._historyStatusAbout === 'start' || this._historyStatusAbout === 'place') this._hideHistoryStatus?.(); this._noEarlierSaid = false; this._gapMinimapLoading = false; this._gapMinimapActive = false; this._gapBounds = null; this._gapStartFile = null; this._gapMapFile = null; this._reopened = false; this._trace?.('gap:forget', {}); },   // r10016 (a): counted — a reply asked before it writes nothing
     /** B-1309 step A: this window is drawn again from ANOTHER file (a history window: its copy moved; a live one: its list was read anew): the old
      *  one's lines, start, sentinel and map go, what a search found too, and an ask still out answers nobody (_askStill) — the new file's
      *  own probe asks again (loadHistory) */
     _forgetCopy() { this._copyRedraws = (this._copyRedraws || 0) + 1; this._forgetResident(); try { this._seekSentinel?.remove(); } catch { } this._seekSentinel = null; this._chatMinimap?.startOver?.(); this._search?.placesGone?.(true); },
-    /** r9479 (law 1): a line asked of a file that moved. On the road: the next older page goes BY ID — the topmost card the road drew that
-     *  carries a record's id (else the window's anchor) — in the present file, from its present start; an id it does not hold is said with
-     *  the press (the refused branch). A teleported view: the row with the press. */
-    async _atFileMoved(markerEl, btn, data, failed, { atOn = false, quiet = false } = {}) {
-      this._trace?.('atUp:moved', { at: atOn ? 1 : 0 });
-      const top = atOn ? this._atRoadTopId() : null;
-      if (!top) { failed(false, 'file-moved', { press: 'reopen' }); return; }
+    /** r9479 (law 1): a line asked of a file that moved. A live window: the next older page goes BY ID — the topmost card drawn that carries a record's id (an older page's, else the
+     *  window's own first) — in the present file; an id it does not hold is said with the press. A jumped view, a history window, or no card with
+     *  such an id: the row with the press. */
+    _atFileMoved(markerEl, btn, data, failed, { quiet = false } = {}) {
+      const byId = !this._teleported && !this._readOnly && this._atRoadNames().length > 0;
+      this._trace?.('atUp:moved', { at: byId ? 1 : 0 });
+      if (!byId) { failed(false, 'file-moved', { press: 'reopen' }); return; }
       if (data.file) { markerEl._gapFile = data.file; this._gapStartFile = data.file; }   // r9822: the refusal names the present file — the road's now
-      if (Number.isInteger(data.tailStartLine)) this._gapBounds = { ...(this._gapBounds || {}), tailStartLine: this._ownStart(data.tailStartLine) };   // the old file's lines are not this one's
-      markerEl._gapMoved = true; markerEl._gapCursor = null; markerEl._gapReanchor = top;
+      this._startElsewhere(data);   // the old file's lines are not this one's
+      markerEl._gapCursor = null;
       setTimeout(() => this._loadEarlierGap(markerEl, btn, { auto: false, via: 'file-moved', quiet }), 0);
     },
-    _atRoadTopId() {
-      for (const g of this._messageList.querySelectorAll(':scope > .chat-gap-msg[data-gap-id]')) if (anchorable(g._gapUuid)) return g._gapUuid;
-      return anchorOf(this._messages);
+    /** THE RECORDS THIS WINDOW BEGINS BY, as they stand, the topmost first (src/history-at.js placeAmong): one alone was no answer where the file does not hold it, or holds it twice. The
+     *  first twelve, and twelve from all over the rest. Under a floor never a person's message at the top where another card is there, for the reason _olderFrom has (src/lib/chat-floor.js) */
+    _atRoadNames() {
+      const own = this._messages || [], top = this._historyFloor ? Math.max(0, own.findIndex((m) => m.role !== 'user' && anchorable(m.uuid))) : 0;
+      const all = [...new Set([...[...this._messageList.querySelectorAll(':scope > .chat-gap-msg[data-gap-id]')].map((g) => g._gapUuid), ...own.slice(top).map((m) => m && m.uuid)].filter(anchorable))], rest = all.slice(12);
+      return rest.length <= 12 ? all : [...all.slice(0, 12), ...Array.from({ length: 12 }, (_, i) => rest[Math.floor(i * rest.length / 12)])];
     },
     /** r9479 (3): a file that moved under a teleported view's newer page — the row with the press that opens it again */
     _atMovedRow() { this._showHistoryStatus(slabFailedWords('file-moved'), { kind: 'error', final: true, retry: () => this._atReopen(), retryLabel: t('Open again') }); },
@@ -962,33 +899,20 @@ export function installChatSeek(ChatView) {
     _atReopen() {
       this._trace?.('atUp:reopen', {});
       // r9822 MUST TWO: «open it again to read it as it is now» — a live window's re-attach REDRAWS from the hub's answer (the poisoned heal's
-      // road: _fullViewReset, which forgets the resident); a view re-sends its view request (a different file redraws its slab)
-      if (!this._readOnly) this._seqPoisoned = true;
+      // road: _fullViewReset). That answer may be the same list, whose epoch forgets nothing there: what was learned of its file goes with it all the same (`_reopened`), or its old mark
+      // would be asked with, and refused, after every press. Not before the answer: a window that knows nothing of its start says «No earlier messages». The wait has its word.
+      // A view re-sends its view request (a different file redraws its slab, and forgets)
+      if (!this._readOnly) { this._reopened = this._seqPoisoned = true; this._reloadWord?.(); this._reloadWord = this._beginHistoryLoad?.(t('Loading messages…')) || null; }
       else this._reopenForce = true;   // 主开发 r10016 R5: a view's press forgets and redraws too, even when the slab it gets back is the one drawn
       this._reloadHistory({ press: true });
     },
-    /** 主开发 r10339 LAW (2), EVERY DOOR THAT SENDS THE ROAD WORD HEARS EVERY REFUSAL THE ROAD CAN ANSWER — a jumped view's older page (it
-     *  carries the word since r10016; the live road hears them in its own branch): «the road is off» (the owner's one rollback, while the
-     *  page is open) ends the word for this page at once and the ask goes again ONCE without it — the release's whole-file page; a range
-     *  not ready shows its cause's own row (over budget: final, no Retry; late: «try again in a moment», which can come true) → heard */
-    _atRefusalHeard(markerEl, btn, data, failed, quiet = false) {
-      if (data.refused === 'history-at-off') { this._historyAt = false; this._atRoadEnded = true; this._trace?.('atUp:off', { door: 'jumped' }); setTimeout(() => this._loadEarlierGap(markerEl, btn, { auto: false, via: 'history-at-off', quiet }), 0); return true; }
-      if (data.refused === 'range-not-ready') { const rc = this._atRowCode('range-not-ready', data.why); this._trace?.('atUp:back', { code: 'range-not-ready', cause: data.why || null, jumped: 1 }); if (rc === 'over-budget') failed(false, rc, { press: 'none' }); else failed(true, rc); return true; }
-      return false;
-    },
-    /** 主开发 r10339 LAW (2), as its table read it (JUP x HAO at be4e38d2a): the road ended under a jumped view of a conversation the hub holds
-     *  WHOLE — the release keeps no gap there (it reads such a conversation by index, from its latest messages, and never jumps in it), so
-     *  the ask without the word is answered none and no Retry can read: the row says so, final, its press the one that reads */
-    _atEndedRow() { this._showHistoryStatus(t('This view was opened by a setting that has since been turned off, so it can\'t load more here — go to the latest messages to read the whole conversation'), { kind: 'error', final: true, retry: () => this._scrollBtn?.click(), retryLabel: t('Go to the latest messages') }); },   // its press IS the ↓ press (a named door of test-conversation-needs ⑩g: no new jump entry)
-    /** 主开发 r10462 (1) (2): THE HUB SAID THE ROAD IS OFF (any door's reply, _gapFetch) — the page's word ends at once and the mark that the road
-     *  ended here stands until an attach says the road is on; → whether this ask goes again without the word (an older page keeps its own road) */
-    _atRoadOff(url) { this._historyAt = false; this._atRoadEnded = true; this._trace?.('atRoad:off', {}); return !/[?&](before|endLine)=/.test(String(url)); },
     /** 主开发 r10462 (3): a live window that holds every message of the conversation — no row stands beside it (a jump there lands by time) */
     _atShowsWhole() { return !this._teleported && this._windowStart === 0 && (this._messages || []).length >= (this._total || 0); },
-    /** r9421 (a): the row's code word (src/history-at.js rowCode) */
-    _atRowCode(code, why) { return rowCode(code, why); },
-
     _finishSeek(markerEl, btn) {
+    if (markerEl._gapShort) {   // the file's first line, and nothing older came while the first of the window's records are not in it: it begins later than this window (a copy made at the last compaction). «No earlier messages» would be said of a conversation that has some
+      if (markerEl._gapRetryAt !== Infinity) { markerEl._gapRetryAt = Infinity; this._trace?.('seek:short', {}); this._atMovedRow(); }
+      return;
+    }
     this._atStart = true;   // the file's first line was read, by whichever road; one place forgets it again (chat-floor.js _forgetOlder)
     this._trace?.('seek:finish', { st: Math.round(this._messageList.scrollTop), sh: this._messageList.scrollHeight });
     if (btn) btn.remove();
@@ -1116,7 +1040,7 @@ export function installChatSeek(ChatView) {
     // ROW B-54e3 unit 5 (主开发 r15242 (c)): EVERY CARD DRAWN BY A FILE LINE CARRIES THE ID BY WHICH AN EDIT FINDS IT (_editGapCard) — set here, on
     // every road that draws one: the older page alone set it, so an Allow given in another window, or the call's outcome, never changed the
     // card a jump (or a newer page below it) had brought. With it the mark of the copy drawn (E4: the replace rule) and its record's id
-    // (E7 step two, 主开发 r9479: a road that moved files goes on from it, _atRoadTopId)
+    // (E7 step two, 主开发 r9479: a road that moved files goes on from it, _atRoadNames)
     if (msg.id) { el.dataset.gapId = msg.id; el._gapMark = cardMark(msg); }
     onlyTheLater(el);
     if (msg.role === 'system') el._gapRecord = msg;   // the renderer keeps a stub on such a card (renderSystemMsg): its details, and an edit of it, need the record
@@ -1206,8 +1130,8 @@ export function installChatSeek(ChatView) {
     async _listFromFirst() {
       const base = this._gapQueryBase();
       if (!base || this._historyNotShown || this._historyNotLoadedEl?.isConnected) return false;
-      const rec = this._askRecord('info');   // its own record (r10016 (a)): crossed by a redraw, a jump or a newer ask of the start, the answer is not known
-      const r = await this._gapFetch(`/api/session-history-gap?${base}&info=1&press=1${this._gapSidQ()}${this._atQ()}`), gap = this._askStill(rec) && r.ok && r.data ? r.data.gap : undefined;
+      const rec = this._askRecord('info');   // its own record (r10016 (a)): where the list was drawn anew meanwhile the answer is not known
+      const r = await this._gapFetch(`/api/session-history-gap?${base}&info=1&press=1${this._gapSidQ()}`), gap = this._askStill(rec) && r.ok && r.data ? r.data.gap : undefined;
       return gap === null || gap?.tailStartLine === 0;
     },
 
@@ -1218,11 +1142,10 @@ export function installChatSeek(ChatView) {
       await out();
       if (!this._gapMinimapActive && this._gapQueryBase()) { await this._initGapMinimap({ press: true }); await out(); }
     },
-    /** a page of the file's lines, READ and not drawn (chat-needs-card _anchorLine): the jump's own ask, of the file its map is of → { messages, from, to }, or { miss }: 'crossed' = the conversation was drawn anew, or a newer jump asked, while it was out (known where the page
-     *  keeps the ask's record, history-at; else its caller's own question ends it); 'moved' = the file the map is of was replaced; 'read' = the read failed */
+    /** a page of the file's lines, READ and not drawn (chat-needs-card _anchorLine): the jump's own ask, of the file its map is of → { messages, from, to }, or { miss }: 'crossed' = the conversation was drawn anew, or a newer jump asked, while it was out; 'moved' = the file the map is of was replaced; 'read' = the read failed */
     async _readLines(line, count, file = null) {
       const base = this._gapQueryBase(), rec = this._askRecord('tele', file);
-      const r = base ? await this._gapFetch(`/api/session-history-gap?${base}&startLine=${line}&count=${count}&whole=1&follows=1${this._gapSidQ()}${this._atQ()}${file ? `&file=${encodeURIComponent(file)}` : ''}`) : null, d = r && r.ok ? r.data : null;
+      const r = base ? await this._gapFetch(`/api/session-history-gap?${base}&startLine=${line}&count=${count}&whole=1&follows=1${this._gapSidQ()}${file ? `&file=${encodeURIComponent(file)}` : ''}`) : null, d = r && r.ok ? r.data : null;
       if (!this._askStill(rec)) return { miss: 'crossed' };
       return d && !d.refused && Array.isArray(d.messages) ? { messages: d.messages, from: d.fromLine, to: d.toLine } : { miss: d && d.refused === 'file-moved' ? 'moved' : 'read' };
     },
@@ -1251,8 +1174,8 @@ export function installChatSeek(ChatView) {
 
     async _jumpToFileTime(ts, line, turn = null) {
     this._noteUserNav('jumpToFileTime');   // minimap time landing: a reader act, not a re-measure
-    // ROW B-54e3 unit 5 (主开发 r15242 (b)): A TURN MADE WHILE THE PAGE IS OPEN HAS NO LINE ON THE MAP until the hub says one (a typed message:
-    // only while history.rangeCards is on). Its row (`turn`) names its card and the card's place in the hub's list (chat-minimap knowTurn): the
+    // ROW B-54e3 unit 5 (主开发 r15242 (b)): A TURN MADE WHILE THE PAGE IS OPEN HAS NO LINE ON THE MAP until the hub says one (at the
+    // turn's end). Its row (`turn`) names its card and the card's place in the hub's list (chat-minimap knowTurn): the
     // card itself where it is drawn, else its page by that place — the card looked for BY ITS ID before anything is cleared — else the map
     // asked again. Never an ask with an empty number. OF THESE PRESSES THE NEWEST LANDS (`press`), and any newer act of the
     // reader's — the way back to the latest, a search, a wheel — overtakes one still on its way (`over`, 主开发 r15270 (4): _readerActs, read
@@ -1354,14 +1277,10 @@ export function installChatSeek(ChatView) {
     this._lastTeleportRefused = false;
     // 主开发 r10970 B4: the mark a search hit handed (jumpToFileMatch) is taken — and cleared — BEFORE the early return below, so a jump
     // that asks nothing never leaves it for the next, unrelated jump (which would carry it and be refused as moved)
-    // E7 step four unit C (主开发 r11663): a HELD card's mark, handed by jumpToFileMatch the same way and taken, and cleared, here
-    const heldMark = this._teleHeldNext || null;
-    this._teleHeldNext = null;
     // 主开发 r15270 (7): the whole press this jump is a part of, handed the same way — its Retry makes THAT press again: it carries the card
     // and the file it was for, not a line alone
     const again = this._teleAgainNext || (() => this._seekTeleport(line));
     this._teleAgainNext = null;
-    const held = !!heldMark, heldSince = heldMark && Number.isFinite(heldMark.since) ? heldMark.since : null;
     const only = this._teleOnlyNext || null, page = this._telePageNext || null;   // chat-picture.js, handed the same way: `only` { signal }: the page alone is read, quietly, and handed back; `page`: such a page, laid now
     this._teleOnlyNext = this._telePageNext = null;
     const stale = this._teleStaleNext || null;   // r16806: the landing's own question, handed the same way: did a newer press, or the reader, come first (chat-needs-card land)
@@ -1377,29 +1296,21 @@ export function installChatSeek(ChatView) {
     let start = Math.max(0, line - 300), r = null;
     let landed = null;   // row B-54e3: the hub's word below
     let keep = '';   // 主开发 r16099: the word that keeps a message begun above the page (below)
-    // E7 STEP FOUR UNIT C (主开发 r11663): a HELD card's line — the slab read never draws a line the hub holds (its range stops at the
-    // resident's start), so this jump reads the AT road's older page ENDING PAST the line (at=1&endLine: the route's own parameter, no new
-    // route) — it reaches into the resident, its cards named by the ids the conversation holds (card-lines asHeld). An older page like any
-    // other: no holder is added (a page with the word is no older page), nothing is held past its answer
-    const atRead = held === true && !!this._historyAtOn?.();
-    if (atRead) start = Math.max(0, line + 1 - 600);
-    this._trace?.('teleport:req', { line, start, ...(atRead ? { at: 1 } : {}) });
+    this._trace?.('teleport:req', { line, start });
     const endLoad = only || page ? () => {} : this._beginHistoryLoad(t('Jumping to that point in the conversation…'));
-    // 主开发 r10016 (a): the jump's own record — the map's file it carries, the counts (a stand-in view that has no record — test-conversation-needs's
-    // — is read as the switch off, by its `?.` calls, as this road's other helpers)
+    // 主开发 r10016 (a): the jump's own record — the map's file it carries, the counts (a stand-in view that keeps no record — test-conversation-needs's
+    // — is read by its `?.` calls, as this road's other helpers)
     // 主开发 r10742 (1): a SEARCH HIT's jump carries the mark of the file its line was found in (the bar's: jumpToFileMatch hands it, once);
     // every other jump carries the map's
-    const teleFile = handed || this._gapMapFile;
-    const rec = this._askRecord?.('tele', teleFile) || { door: 'tele', file: teleFile || null, on: false };
+    const teleFile = handed || (only && this._reopened ? null : this._gapMapFile);   // …but for the page of a card that is looked for after «Open again»: pressed because that file is no more. The line is read in the one that stands, and the card is found there by its name, or not
+    const rec = (only ? null : this._askRecord?.('tele', teleFile)) || { door: 'tele', file: teleFile || null };   // (a page read for a picture lands nowhere: it is no newer jump than one a person made)
     const still = (o) => !this._askStill || this._askStill(rec, o);
     if (page) { r = page.r; line = page.line; start = page.start; landed = page.landed; }
     if (!page) this._teleOut = (this._teleOut || 0) + 1;   // a jump is on its way: no step of the page itself is asked over it (chat-floor.js _stepDown)
     try { for (; !page;) {
-      // unit C: a held card's read is the at road's ONE older page ending past its line (no short-page retry: it ends where it is asked)
-      r = await this._gapFetch(`/api/session-history-gap?${base}${atRead ? `&at=1&endLine=${line + 1}&count=600${this._gapSidQ()}` : `&startLine=${start}&count=600&whole=1${this._gapSidQ()}${this._atQ()}${keep}`}&want=${line}${rec.file ? `&file=${encodeURIComponent(rec.file)}` : ''}`, only);   // E7 (r9141 (9)): the stamp's sid rides it; step two: the map's file
+      r = await this._gapFetch(`/api/session-history-gap?${base}&startLine=${start}&count=600&whole=1${this._gapSidQ()}${keep}&want=${line}${rec.file ? `&file=${encodeURIComponent(rec.file)}` : ''}`, only);   // E7 (r9141 (9)): the stamp's sid rides it; step two: the map's file
       // row B-54e3, unit B: a record its file holds twice stands on a jump's page at its first line; the hub answers round that one and says it, and the jump is for it from here on
       if (r.ok && Number.isInteger(r.data?.landed)) { this._trace?.('teleport:landed', { line, at: r.data.landed }); start = Math.max(0, start - line + r.data.landed); line = landed = r.data.landed; }
-      if (atRead) break;   // unit C: the held read is one page
       // 主开发 r16099: a message begun above the page and going on past the line was left to the older page, the line with it: asked once more, as a page
       // that keeps the rest of such a message (`follows`: its cards under ids no other page has)
       if (!this._disposed && r.ok && !keep && r.data?.fromLine > line) { keep = '&follows=1'; this._trace?.('teleport:inside', { line, from: r.data.fromLine }); continue; }
@@ -1419,15 +1330,10 @@ export function installChatSeek(ChatView) {
       this._trace?.('teleport:stale', { line, newer: newer ? 1 : 0 }); this._lastTeleportRefused = true; return null;
     }
     if (stale && stale()) { this._trace?.('teleport:stale', { line, landing: 1 }); this._lastTeleportRefused = true; return null; }
-    // 主开发 r11739 M1: a HELD read crossed by a newer act of the person since the search's press (the way back pressed in a live window,
-    // a wheel, a minimap press that moved no slab) is stale too: that act stands — nothing drawn, and the search takes no fallback
-    if (heldSince != null && this._readerActedSince?.(heldSince)) { this._trace?.('teleport:stale', { line, acted: 1 }); this._lastTeleportRefused = true; return null; }
     this._teleLine = landed;
     if (!r.ok) {
       this._jumpMiss = 'read';
       this._trace?.('teleport:fail', { line, why: 'fetch' });
-      // unit C (r11663 (b)): a held card's read that failed says nothing here — its caller takes the index road, exact for a held card
-      if (atRead) { this._lastTeleportRefused = false; return null; }
       // A minimap click / search jump that silently did nothing (the whole
       // teleport is the one jump primitive, so this is the entire "go there"
       // gesture) — say it failed instead of leaving the user clicking. Its Retry is the person's press again, stamped as it
@@ -1450,8 +1356,6 @@ export function installChatSeek(ChatView) {
     const data = r.data;
     // E7 step two (主开发 r9479 (4)): a click on a map of ANOTHER file never lands — the map is asked again, and the person is told
     const judged = this._atJudge ? this._atJudge(rec, data) : (data && data.refused === 'file-moved' ? 'moved' : 'read');
-    // unit C (r11663 (b)): a held card's read refused (the file moved) or empty lands nowhere and says nothing — the index road follows
-    if (atRead && (judged === 'moved' || !(data && Array.isArray(data.messages) && data.messages.length))) { this._trace?.('teleport:held-miss', { line, why: judged === 'moved' ? 'moved' : 'empty' }); this._lastTeleportRefused = false; return null; }
     if (judged === 'moved') {
       this._trace?.('teleport:moved', { line });
       this._lastTeleportRefused = true;
@@ -1471,13 +1375,7 @@ export function installChatSeek(ChatView) {
     }
     const msgs = data?.messages || [];
     if (!msgs.length) {
-      this._jumpMiss = 'empty'; this._trace?.('teleport:fail', { line, why: 'empty' });   // r9484: a file with no gap answers {gap: null} — nothing drawn
-      if (this._atRoadEnded && data && data.gap === null && this._atEndedRow) {   // r10339 / 主开发 r10462 (1) (3): the road ended — said, true where it stands
-        if (!this._teleported && this._atShowsWhole?.()) { this._lastTeleportRefused = false; return null; }   // the view shows the whole conversation: the jump lands by time, no row
-        if (this._teleported) this._atEndedRow();
-        else this._showHistoryStatus(t('Couldn\'t jump there: the setting this jump used has been turned off — scroll up to read the earlier messages'), { kind: 'error', autoHideMs: 8000 });
-        this._lastTeleportRefused = true; return null;
-      }
+      this._jumpMiss = 'empty'; this._trace?.('teleport:fail', { line, why: 'empty' });   // r9484: an answer with no card — nothing drawn
       this._lastTeleportRefused = false; return null;
     }
     // ROW B-54e3 unit 5 (主开发 r15242 (a)): A JUMP LOOKS FOR ITS TARGET BEFORE IT EMPTIES THE PANE. The answer's cards are drawn first, off
@@ -1583,18 +1481,16 @@ export function installChatSeek(ChatView) {
       }
     }
     // row B-54e3: a jump that came to another line of the hit's record (`_teleLine`) tells the hit too, for whoever looks for its card next (src/lib/chat-search.js)
-    let el = byId() || (match.held === true ? null : this._gapElForLine(line));          // fast path: already in the loaded slab (a HELD card: by id only — unit C, r11663 (a))
+    let el = byId() || this._gapElForLine(line);          // fast path: already in the loaded slab
     if (el && match.id && Number(el.dataset?.line) !== line && el !== byId()) el = null;   // …nor the card before it, where a loaded page left the hit's record out (as _jumpToFileTime) or ends just before its line (round 731: an item just below the page of another landed on that page's last card, shown as its own): its own page is read
     const came = this._cameTo;   // …and what an earlier press came to for this line, as there
-    if (!el && match.held !== true && came && came.el.isConnected && came.file === (match.file || null) && came.lines.includes(line)) { el = came.el; line = match.line = came.line; }
+    if (!el && came && came.el.isConnected && came.file === (match.file || null) && came.lines.includes(line)) { el = came.el; line = match.line = came.line; }
     this._trace?.('jumpMatch', { line, path: el ? 'loaded' : 'teleport' });
     const asked = !el;
-    if (!el) { this._teleFileNext = match.file || null; this._teleHeldNext = match.held === true ? { since: match.since } : null; this._teleAgainNext = () => this.jumpToFileMatch(match.held === true ? { ...match, since: Date.now() } : match); this._teleStaleNext = match.stale || null; if (match.again) this._teleAgainNext = match.again; const sent = line, to = await this._seekTeleport(line); if (this._lastTeleportRefused) return null; if (Number.isInteger(this._teleLine)) line = match.line = this._teleLine; if (to && Number(to.dataset?.line) !== sent) this._cameTo = { el: to, file: match.file || null, line, lines: [sent, line] }; await settle(); }   // 主开发 r10742 (1): a hit's line belongs to the file the bar searched — its jump carries that mark (a moved file: the road's own «moved» row)   // E4's jump read: `startLine` 300 above the hit's line, whole=1; 主开发 r10016 R1: a search jump refused (a moved file) or crossed lands nowhere — never on a neighbour by time
+    if (!el) { this._teleFileNext = match.file || null; this._teleAgainNext = () => this.jumpToFileMatch(match); this._teleStaleNext = match.stale || null; if (match.again) this._teleAgainNext = match.again; const sent = line, to = await this._seekTeleport(line); if (this._lastTeleportRefused) return null; if (Number.isInteger(this._teleLine)) line = match.line = this._teleLine; if (to && Number(to.dataset?.line) !== sent) this._cameTo = { el: to, file: match.file || null, line, lines: [sent, line] }; await settle(); }   // 主开发 r10742 (1): a hit's line belongs to the file the bar searched — its jump carries that mark (a moved file: the road's own «moved» row)   // E4's jump read: `startLine` 300 above the hit's line, whole=1; 主开发 r10016 R1: a search jump refused (a moved file) or crossed lands nowhere — never on a neighbour by time
     // r15242 (a): a jump that drew nothing (its cause in _jumpMiss) leaves the pane as it was — a hit that names no card is never landed on
     // the drawn card nearest in time, unless the view shows the whole conversation
     if (asked && this._jumpMiss && !match.id && !this._atShowsWhole?.()) return null;
-    // unit C (r11663 (b)): a held card is found BY ID or not at all — its caller takes the index road (never a neighbour by time or line)
-    if (match.held === true) { const own = byId(); if (own) { this._scrollElStable(own); this._reportVisibleTsRange(); } return own; }
     const target = byId() || (match.id ? this._searchCardEl(match.id, match, true) : this._nearestElByTs(match.ts)) || this._gapElForLine(line);
     if (target) { this._scrollElStable(target); this._reportVisibleTsRange(); }
     return target;

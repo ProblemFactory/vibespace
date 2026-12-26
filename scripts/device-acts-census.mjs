@@ -222,7 +222,7 @@ const RUNS_AT_ONCE = new Set(['then', 'catch', 'finally', 'forEach', 'map', 'fla
 /** Functions that lay the word on whatever they are handed (each holds an askInit or a word of its own: the suite reads that). One handed a word
  *  beside it is judged by that word: it takes none, and a second opinion there would be read by nobody. Nothing at all beside it (`null`, `{}`, the one
  *  or the other: how quietly it is asked) is no word. */
-export const LAYS_THE_WORD = { _gapFetch: ['src/lib/chat-view.js', '_gapFetchOnce'], askedAgain: ['src/lib/chat-view.js', 'askedAgain'], itselfWord: ['src/lib/late-focus.js', 'itselfWord'] };
+export const LAYS_THE_WORD = { _gapFetch: ['src/lib/chat-view.js', '_gapFetch'], askedAgain: ['src/lib/chat-view.js', 'askedAgain'], itselfWord: ['src/lib/late-focus.js', 'itselfWord'] };
 /** A frame a function hands back to be sent later is no ask yet: whoever sends it lays the word (the suite reads each of those). */
 export const RECIPES = { _viewSpecOfIds: 'src/lib/chat-view.js' };
 const HOLE = '\u0001';

@@ -3,13 +3,12 @@
 //
 // A throwaway hub in a worktree (the tree's src/ + public/), ONE live chat behind the REAL data/bin/chat-wrapper.js over a stand-in
 // `claude` (no vendor: VS_NO_REAL_CLI), its history a made-up transcript of 40 MB (scripts/huge-transcript-fixture.mjs) — past the
-// hub's 34 MB, so the page draws the whole-conversation map and reads the old part by file line. history.rangeCards at ITS DEFAULT
-// (off; nothing here sets it). Headless Chrome, trusted input: every press goes through the still door (scratch.mjs realClicker), the
+// hub's 34 MB, so the page draws the whole-conversation map and reads the old part by file line. Headless Chrome, trusted input: every press goes through the still door (scratch.mjs realClicker), the
 // message is typed into the composer and sent with Enter.
-//   (b) A PRESS ON A TURN MADE WHILE THE PAGE WAS OPEN: a message sent and answered, the view taken far up by a press on the map's list,
-//       then a press on that new message's own row ⇒ the message is on the screen, and no ask carried an empty number. Then once more
-//       with the hub's page of its place answered EMPTY (its place holds it no longer): the map is asked again, its row has a line by
-//       then, and the press still lands
+//   (b) A PRESS ON A TURN MADE WHILE THE PAGE WAS OPEN: a message sent, its turn waiting for an Allow (its row on the map has no file line before
+//       the turn's end), the view taken far up by a press on the map's list, then a press on that new message's own row ⇒ the message is on
+//       the screen, and no ask carried an empty number. Then once more with the hub's page of its place answered EMPTY (its place holds it
+//       no longer): the map is asked again, its row has a line by then, and the press still lands. And once the turn is over: the row has its line
 //   (a) A JUMP WHOSE REPLY DOES NOT HOLD ITS TARGET, three ways — refused (503, the hub's own word «transcript-unreadable»), a page of
 //       another part of the file (the hub's REAL answer for other lines), and an empty page of the index road ⇒ the pane shows the very
 //       cards it showed, at the same place, and the page says it
@@ -274,7 +273,7 @@ try {
     await evalJs(`(() => { const v = window.__pl.view(), id = [...window.app.sessions].find(([, x]) => x === v)[0], w = window.app.wm.windows.get(id), b = document.getElementById('workspace').getBoundingClientRect(), s = w.element.style;
       s.left = '0px'; s.top = '0px'; s.width = b.width + 'px'; s.height = b.height + 'px'; if (w.onResize) w.onResize(); return true; })()`);
     await still();
-    return { up: true, served, historyAt: await evalJs('window.__pl.view()._historyAt === true') };
+    return { up: true, served };
   };
   const toTail = async () => { await evalJs('Promise.resolve(window.__pl.view().jumpToBottom()).then(() => true)'); const ok = await waitFor('window.__pl.atTail()', LAND_MS); await still(); return ok; };
   let k = 0; const word = () => `PRL${(++k).toString(36)}x${Date.now().toString(36)}`;
@@ -303,10 +302,11 @@ try {
   const goFar = async () => { const e = await early(); const pressed = await pressRow(`window.__pl.rows()[${e.i}]`); const landed = await waitFor(`window.__pl.view()._teleported && window.__pl.lineShown(${e.line})`, LAND_MS); await still(); return { ...e, ok: pressed && landed, miss }; };
 
   // ── (b) A PRESS ON A TURN MADE WHILE THE PAGE WAS OPEN ──
-  const sceneRow = async ({ red = false, placeGone = false } = {}) => {
-    const w = word(), tail = await toTail();
-    await say(`please go on ${w}`);
-    const answered = await waitFor(`window.__pl.shown(${J(w)}).drawn && window.__pl.answered(${J(w)})`, TURN_MS);
+  // `over` = its turn has ended, its row has learned its line; else the turn waits for an Allow, given at the scene's end
+  const sceneRow = async ({ red = false, placeGone = false, over = false } = {}) => {
+    const w = word(), rid = 'ask-' + w, tail = await toTail();
+    await say(`${over ? '' : 'ASK: '}please go on ${w}`);
+    const answered = await waitFor(`window.__pl.shown(${J(w)}).drawn && ${over ? `window.__pl.answered(${J(w)}) && (window.__pl.liveRow(${J(w)}) || {}).line != null` : `window.__pl.asked(${J(rid)})`}`, TURN_MS);
     const row = await evalJs(`window.__pl.liveRow(${J(w)})`);
     const far = await goFar(), gone = !(await evalJs(`window.__pl.shown(${J(w)}).drawn`)), n0 = asks.length;
     if (placeGone) rule = { takes: (u) => u.includes('/api/session-messages') && /[?&]offset=/.test(u), answer: async () => ({ code: 200, body: J({ messages: [], total: 0 }) }) };
@@ -314,8 +314,9 @@ try {
     const came = await waitFor(`window.__pl.shown(${J(w)}).onScreen`, red ? RED_MS : LAND_MS), ms = Date.now() - t0;
     await still();
     const shown = await evalJs(`window.__pl.shown(${J(w)})`), used = rule && rule.used ? 1 : 0; rule = null;
+    if (!over) { ctl.send(J({ type: 'permission-response', sessionId: S0, requestId: rid, approved: true })); for (const t1 = Date.now(); lineOf(`OUT-${w}`) == null && Date.now() - t1 < TURN_MS;) await sleep(100); }
     const wire = asks.slice(n0).map((u) => u.replace(/^.*\/api\//, '').replace(/&(cwd|backendSessionId|claudeSessionId|sid)=[^&]*/g, ''));
-    return { formed: tail && answered && !!row && far.ok && gone && pressed, miss, row, far, came, ms, shown, used, wire, empty: wire.filter((u) => /startLine=(NaN|undefined|null|&|$)/.test(u)).length, said: await evalJs('window.__pl.row()') };
+    return { formed: tail && answered && !!row && (over ? row.line === lineOf(w) : row.line === null) && far.ok && gone && pressed, miss, row, far, came, ms, shown, used, wire, empty: wire.filter((u) => /startLine=(NaN|undefined|null|&|$)/.test(u)).length, said: await evalJs('window.__pl.row()') };
   };
   // ── (a) A JUMP WHOSE REPLY DOES NOT HOLD ITS TARGET ──
   const GAP = (u) => u.includes('/api/session-history-gap') && /[?&]startLine=\d+/.test(u);
@@ -380,9 +381,9 @@ try {
   };
   const NO_RECORD = "Asked before this conversation's record was kept", NOT_READ = "Couldn't load that part of the conversation";
 
-  console.log('THE PAGE OF THIS TREE (en, 1280×900; history.rangeCards at its default)');
+  console.log('THE PAGE OF THIS TREE (en, 1280×900)');
   const F = await openPage('fix');
-  check(`the live conversation opened with its composer and its whole map, on this tree's own page (cures taken out: ${J(F.served)}); the older-pages road by id is off, as shipped (historyAt ${F.historyAt})`, F.up === true && J(F.served) === '[]' && F.historyAt === false, F);
+  check(`the live conversation opened with its composer and its whole map, on this tree's own page (cures taken out: ${J(F.served)})`, F.up === true && J(F.served) === '[]', F);
   if (!F.up) throw new Error('the page did not come up: ' + F.why);
   // (e) the position pill at the newest message: hidden = not drawn. `cut` = its line taken out of the page's own stylesheet for one read, then put back
   const pill = (cut) => evalJs(`(() => { const p = window.__pl.view()._posIndicator, find = () => [...document.styleSheets].flatMap((s) => { try { return [...s.cssRules].map((r, i) => ({ s, r, i })); } catch { return []; } }).find((x) => x.r.selectorText === '.chat-pos-indicator.hidden');
@@ -393,11 +394,13 @@ try {
   check(`(e) at the newest message the position pill is off and NOT drawn; RED (its line of the stylesheet taken out): a box stands over the chat (drawn ${e1.drawn}, words «${e1.words}»)`, !!e0 && e0.ruled && e0.off && !e0.drawn && e1.off && e1.drawn && e1.back, { e0, e1 });
   const b1 = await sceneRow();
   await shot('press-lands-live-turn.png');
-  check(`(b) a message sent and answered with the page open has its row on the map — its card ${b1.row && b1.row.id ? 'known' : 'NOT known'}, its place in the hub's list ${b1.row && b1.row.place}, its file line ${b1.row && b1.row.line == null ? 'not known (the hub says none for a typed message with the switch off)' : b1.row && b1.row.line}; from a view far up (line ${b1.far.line} of the file, reached by an ordinary press) a press on that row puts the message ON THE SCREEN (${b1.ms} ms), and no ask carried an empty number (${b1.empty})`,
+  check(`(b) a message sent with the page open, its turn not over, has its row on the map — its card ${b1.row && b1.row.id ? 'known' : 'NOT known'}, its place in the hub's list ${b1.row && b1.row.place}, its file line ${b1.row && b1.row.line == null ? 'not known before the turn\'s end' : b1.row && b1.row.line}; from a view far up (line ${b1.far.line} of the file, reached by an ordinary press) a press on that row puts the message ON THE SCREEN (${b1.ms} ms), and no ask carried an empty number (${b1.empty})`,
     b1.formed && !!b1.row.id && Number.isInteger(b1.row.place) && b1.shown.onScreen && b1.empty === 0, b1);
   const b2 = await sceneRow({ placeGone: true });
   check(`(b) its place answered EMPTY (the hub's page of that place holds it no longer; answered so ${b2.used} time): the map is asked again, the row has its line by then, and the press still lands — the message drawn by its file line (${b2.shown.byLine}) and ON THE SCREEN (${b2.ms} ms); no ask with an empty number (${b2.empty})`,
     b2.formed && b2.used === 1 && b2.shown.onScreen && b2.shown.byLine && b2.empty === 0 && b2.wire.some((u) => /fullturnmap=1/.test(u)), b2);
+  const b3 = await sceneRow({ over: true });
+  check(`(b) its turn over, the row has the line of its record (${b3.row && b3.row.line}), and the press puts the message ON THE SCREEN (${b3.ms} ms); no ask with an empty number (${b3.empty})`, b3.formed && b3.shown.onScreen && b3.empty === 0, b3);
   const WORDS = { refused: ["Couldn't jump there — the conversation history could not be read", 'the hub refuses the read (503)'], elsewhere: ["Couldn't load that part of the conversation", 'the hub answers with another part of the file'], empty: ["Couldn't load that part of the conversation", 'the index road is answered with no message'] };
   for (const how of Object.keys(FAIL)) {
     const a = await sceneFail(how);

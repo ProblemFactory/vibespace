@@ -9,9 +9,9 @@
  * version a tab (its sessionStorage stamp), held while a person types or a box holds words typed and not sent (the pages since lane
  * think-tools-phone; the chat box's draft is saved and comes back at the load). THE HUB NEVER DISCONNECTS A PAGE TO MAKE IT RELOAD
  * (主开发 r11220 (a)): a page that did not reload stays old until its next reconnect, and is served as today meanwhile.
- * While the switch (history.rangeCards) is on:
- *  (ii)  its attach is answered AS TODAY (the index road: `historyAt` false) and SAID in the hub's journal — the conversation by its id
- *        only, once a conversation a hub run, bounded: SAID_MAX conversations named, then ONE line says the rest are not;
+ * What is different while such a page is there (until 2.369.459 only with the setting history.rangeCards on, since then always):
+ *  (ii)  its attach is SAID in the hub's journal — the conversation by its id only, once a conversation a hub run, bounded: SAID_MAX
+ *        conversations named, then ONE line says the rest are not. It pages older messages by the hub's list and, above it, by the file's lines, as the release did with that setting off;
  *  (iii) THE RE-KEY WAITS while it holds the conversation (src/server/card-lines.js rekeyMay, read before and after the walk): an older
  *        page reads no `lines` op, so a typed message re-keyed under it would keep its old id there while every later read names the
  *        new one — the message twice.
@@ -26,15 +26,13 @@
  * page's own rising attach count, the seq it holds, the caps; the socket's address is bare): the hub cannot tell a page gone for good
  * from one asleep, so the mark is the conversation's — a page's reload or its closed tab does not lift it. An older bundle re-attaches
  * its open conversations at its reconnect BEFORE its stale-tab look reloads it (the look fetches the hub's version first), so after an
- * update every conversation open in an older tab is marked once: its typed messages take the road of a typed message sent with the
- * switch off until the next start (drawn once on every page; nothing lost). Their line and record id come only once the epoch moves: the
- * at-need placing (card-lines placeNamed) asks the same wait (rekeyMay), and no route mounts it today (r11614 T3 (a)). The mark is made
- * with the switch off too, so a switch turned on mid-epoch re-keys nothing in a marked conversation until its epoch moves (T3 (c)); ANY
- * socket client whose attach or create lacks the word marks a conversation — for one epoch (T3 (d)).
+ * update every conversation open in an older tab is marked once: its typed messages keep the name they were drawn under until the next
+ * start (drawn once on every page; nothing lost). Their line and record id come only once the epoch moves. ANY socket client whose attach
+ * or create lacks the word marks a conversation — for one epoch (T3 (d)).
  * A helper's view (sub-agent) makes an entry on the parent conversation; one made where the page holds no entry of its own for the parent
  * is VIEWER-ONLY (`viewerOnly`) and is no older page — that page draws none of the parent's cards (主开发 r11411 R1 / r11414).
  */
-const { HISTORY_AT, closedWhy } = require('../history-at.js');
+const { HISTORY_AT } = require('../history-at.js');
 
 const SAID_MAX = 256;   // the conversations a hub run names in its journal (an id each, ~40 bytes): past it one line, then silence
 
@@ -74,16 +72,16 @@ function holds(session) {
   return false;
 }
 
-/** THE JOURNAL's LINE (ii), made with its own bounded mark: `say({ sid, caps, rangeCards, cardUuid, host })` writes ONE line the first
- *  time an older page attaches to the conversation `sid` in this run, and only where the road would be open for a page that said the
- *  word (the switch on, a harness whose cards carry their record's uuid, this machine's transcript — src/history-at.js closedWhy). Past
- *  `max` conversations it says so once and names no more. → true when a line naming the conversation was written */
+/** THE JOURNAL's LINE (ii), made with its own bounded mark: `say({ sid, caps, cardUuid, host })` writes ONE line the first time an older
+ *  page attaches to the conversation `sid` in this run, and only where a card's id can change under it (a harness whose cards carry their
+ *  record's uuid, a transcript on this machine). Past `max` conversations it says so once and names no more. → true when a line naming the
+ *  conversation was written */
 function sayer({ max = SAID_MAX, log = (s) => console.log(s) } = {}) {
   const said = new Set();
   let over = false;
-  return function say({ sid, caps = null, rangeCards, cardUuid = false, host = null } = {}) {
+  return function say({ sid, caps = null, cardUuid = false, host = null } = {}) {
     if (!sid || (Array.isArray(caps) && caps.includes(HISTORY_AT))) return false;
-    if (closedWhy({ word: true, rangeCards, cardUuid, host }) !== null) return false;
+    if (cardUuid !== true || host) return false;
     const id = String(sid);
     if (said.has(id)) return false;
     if (said.size >= max) {
@@ -91,7 +89,7 @@ function sayer({ max = SAID_MAX, log = (s) => console.log(s) } = {}) {
       return false;
     }
     said.add(id);
-    log(`[history-at] an older page holds ${id} while history.rangeCards is on — served by index; its one reload is its own`);
+    log(`[history-at] an older page holds ${id} — its typed messages keep their names until the hub's next start; its one reload is its own`);
     return true;
   };
 }
@@ -99,16 +97,15 @@ function sayer({ max = SAID_MAX, log = (s) => console.log(s) } = {}) {
 const noteAttach = sayer();
 
 /** AT AN ATTACH's ANSWER (src/ws-handler.js, ONE call for every attach the hub answers — the replay's rung and the slab's alike): the
- *  conversation marked (r11414) and the journal's line said (ii), both from the attach's own words. `rangeCards`: the switch as the hub
- *  read it (history.rangeCards); `harnessOf`: the harness registry's lookup (src/harnesses: a harness whose cards carry their record's
+ *  conversation marked (r11414) and the journal's line said (ii), both from the attach's own words. `harnessOf`: the harness registry's lookup (src/harnesses: a harness whose cards carry their record's
  *  uuid). → { marked, said } */
-function atAttach({ ws = null, data = null, session = null, rangeCards, harnessOf = null, say = noteAttach } = {}) {
+function atAttach({ ws = null, data = null, session = null, harnessOf = null, say = noteAttach } = {}) {
   if (!data || !session || (ws && ws._headless === true)) return { marked: false, said: false };
   const caps = require('./session-broadcast.js').clientCaps(data);
   const m = mark(session, caps, ws);
   let cardUuid = false;
   try { cardUuid = typeof harnessOf === 'function' && harnessOf(session.backend || 'claude')?.Normalizer?.CARD_UUID === true; } catch { }
-  const said = say({ sid: data.sessionId, caps, rangeCards, cardUuid, host: session.host || null });
+  const said = say({ sid: data.sessionId, caps, cardUuid, host: session.host || null });
   return { marked: m, said };
 }
 

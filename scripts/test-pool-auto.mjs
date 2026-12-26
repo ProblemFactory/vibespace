@@ -1344,8 +1344,8 @@ await (async () => {
             fb.unknownWhy === 'no-request' && fr.unknownWhy === 'unseen', JSON.stringify([fb.unknownWhy, fr.unknownWhy]));
         }
         const wsc = fs.readFileSync(path.resolve('src/ws-create.js'), 'utf8'), brs = fs.readFileSync(path.resolve('src/server/boot-restore.js'), 'utf8');
-        ck('CW6 WIRING: ws-create\'s new session is born here only with no resume, fork or keeper (the rule `_historyLoaded` is born with); no restore path ever sets it',
-          gateOf(/_bornHere: !\(data\.resume && data\.resumeId\) && !data\.fork && !data\.keeperSid,/.test(wsc)) && !/_bornHere/.test(brs));
+        ck('CW6 WIRING: ws-create\'s new session is born here only with no resume, fork or keeper (the rule `_historyLoaded` is born with) and no flag of its own program that brings one back; no restore path ever sets it',
+          gateOf(/_bornHere: !\(data\.resume && data\.resumeId\) && !data\.fork && !data\.keeperSid && !\(typeof adapter\?\.bringsBack === 'function' && adapter\.bringsBack\(extraArgs\)\),/.test(wsc)) && !/_bornHere/.test(brs));
       }
       // ── ROUND 3 (the acceptance of 285c7ecca) ──
       // (CW7) A — ONE BOUNDARY RESETS ONCE ACROSS THE FEEDS: the parse runs every record and the device feed runs what the

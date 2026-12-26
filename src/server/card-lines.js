@@ -4,9 +4,8 @@
  *
  * A card the hub made from the live stream (or rebuilt from the transcript's tail) carries no file line: the slab's cards do (the
  * converter hands each record its line), the live ones never did. Here a live card LEARNS its line from the transcript itself:
- *  · WHEN (r10702 (a)): at the TURN's END (the parse's `result`, and the device feed's twin) and AT NEED (a jump that meets a card
- *    with no line asks once, inside its own wait — placeNamed, mounted by E7 step four unit C as a page's POST door through askAtNeed:
- *    主开发 r10970 B2, r11659). Never on a timer.
+ *  · WHEN (r10702 (a)): at the TURN's END (the parse's `result`, and the device feed's twin), for every conversation, whatever a page
+ *    draws (主开发 r17700). Never on a timer, never for a page's ask: a jump to a card the list holds goes by its place in the list.
  *  · HOW (主开发's law 1): a transcript worker reads the keys of the lines past the resident's stamp (src/transcript-folds.js keysAt) and a
  *    line is placed ONLY when the record at it carries that very key, READ BACK by a parse — u: its top-level uuid; t: a tool_use
  *    block with that id; m: its message's id AND the card's own block (type, length, head). No order of the vendor's records is
@@ -23,7 +22,8 @@
  *    first landing after it settles (r10702 (b): no alias, never two ids for one card) — but a CALL's card, whose id never moves, learns its
  *    line while its question waits (主开发 r15902: isCall), and the waiting row says it (src/helper-ask.js pendingAsksOf). AN ID THAT
  *    MOVES IS A STORE MOVE (主开发 r10970 B1): the re-key walks ONE closed census of every holder (REKEY_HOLDERS below; the page's twin
- *    REKEY_PAGE), and while a row of it is not moved the re-key waits behind history.rangeCards (off by default: today's behaviour).
+ *    REKEY_PAGE). It runs for everyone since 2.369.461 (before, only with the setting history.rangeCards on); it waits while an older
+ *    page holds the conversation (rekeyMay), and a page's press that still says the OLD id is answered by it (nowNamed: 主开发 r17789 (7)).
  *  · ONE OP A LANDING (主开发's law 4): `{op: 'lines', lines: {id: line}, rekeys: [{from, to}]}` through the conversation's normalizer —
  *    every page of the conversation gets it (the op ring); kb-api.md.
  * LAW 4, THE CARD KINDS: `kindOf` classes every card's key — FILE-BACKED (m:, u:, t:, a frame-stamped h:) or HUB-ONLY (s<seq>, an h:
@@ -89,9 +89,7 @@ function owedIds(mm) {
  *   'moved'     — the re-key moves it (`move`; a Map or a Set by key, by value and by member: MAPSET);
  *   'stable'    — keyed by something that never moves (said);
  *   'cannot'    — it never holds a typed message's id (why);
- *   'not-moved' — it can hold one and this follow cannot move it (why): WHILE ANY ROW SAYS SO THE RE-KEY WAITS BEHIND THE RANGE SWITCH
- *                 (history.rangeCards, off by default) — a typed message whose id never moves is today's behaviour; one whose id moves
- *                 under a holder is worse than today's.
+ *   'not-moved' — it can hold one and stays as it is: why no person meets the old id there, or what the re-key waits for.
  *  `at`: 'mm' (a field of the conversation's normalizer — test-card-lines §7 holds EVERY field the converter's two files assign on
  *  themselves to a row: one not on it is red), 'session' (a field of the hub's session), 'store' (a store outside the conversation).
  *  The page's twin: src/lib/chat-view.js REKEY_PAGE (the page's walk of its own list). rekeyCard walks THIS list. */
@@ -215,7 +213,7 @@ const REKEY_HOLDERS = [
   row('session', '_subNormalizers', 'cannot', 'the helpers\' own normalizers (src/server/stdout/claude-stream-json.js): their cards carry «sub-<toolUseId>:» ids, never a typed message of this conversation'),
   // ── the stores outside the conversation ──
   row('store', 'search index rows', 'moved', 'the search index keeps a typed message\'s row under its record key (mid): the re-key hands the index its moves (src/server/search-index.js noteRekeys), and the next flush moves each row in the index\'s own worker (rekeyMessages; a row of the new key already standing: the old one dropped); a move that fails falls to «drop the row and send the card again» at the next flush — a hit never names an id no card holds for longer than one flush (主开发 r11038 S1 / r11060 (a))'),
-  row('store', 'a page\'s id on its way to a hub door', 'not-moved', 'a rewind press or confirm (src/server/rewind-requests.js, rewind-files-door.js) carries the id the page held when it was sent: sent before the page took the `lines` op, it names the old id (target-not-found) — no alias (r10702 (b))'),
+  row('store', 'a page\'s id on its way to a hub door', 'moved', 'a rewind press or confirm (src/server/rewind-requests.js, rewind-files-door.js) carries the id the page held when it was sent, or when its confirm was opened: each door looks it up by nowNamed, so the OLD id names the same card (主开发 r17789 (7)). No second id is drawn or sent: the names kept answer an ask, no more'),
   row('store', 'the read mark', 'stable', 'the page\'s unread line is by position and time, never kept on the hub by a card id'),
   row('store', 'a For-you quote', 'stable', 'a tray answer\'s quote names its ITEM\'s id (src/artifacts.js quotedOps), never a card\'s'),
   row('store', 'a bookmark', 'cannot', 'bookmarks.json keeps folders (paths), never a card'),
@@ -574,26 +572,34 @@ const SESSION_NO_CARD = [
   ["subagentEmittedUuids", "record uuids of the stream per tool_use id"],
   ["subagentWatchers", "file watcher handles per tool_use id"],
 ];
-let deps = { serverSetting: null };
-/** wired once by src/ws-handler.js (the Settings row read live) */
-function wire({ serverSetting } = {}) { deps = { serverSetting: typeof serverSetting === 'function' ? serverSetting : null }; }
-/** THE RE-KEY's SWITCH (主开发 r10970 B1): while any row of the census is 'not-moved', the re-key waits behind history.rangeCards (off by
- *  default; read as the route and the attach read it) — a typed message keeps its hash id and learns no line (today's behaviour) */
-function rekeyOn(holders = REKEY_HOLDERS) {
-  if (!holders.some((r) => r.word === 'not-moved')) return true;
-  try { return require('../transcript-service.js').rangeCardsOn(deps.serverSetting); } catch { return false; }
-}
-/** 主开发 r11220 (iii): MAY THIS CONVERSATION's TYPED MESSAGES BE RE-KEYED NOW — the switch (rekeyOn) and NO OLDER PAGE holding it (a
- *  page without the history-at word reads no `lines` op: src/server/old-page.js — attached now, or attached once in this epoch: r11414's
- *  mark). Read before the walk and AGAIN after it (S5): an older page that attached while the walk ran stops it too. A module that
- *  cannot be read: the wait (today's behaviour) */
+/** 主开发 r11220 (iii): MAY THIS CONVERSATION's TYPED MESSAGES BE RE-KEYED NOW — yes, but while an OLDER PAGE holds it (a page without the
+ *  history-at word reads no `lines` op: src/server/old-page.js — attached now, or attached once in this epoch: r11414's mark). Read before the
+ *  walk and AGAIN after it (S5): an older page that attached while the walk ran stops it too. A module that cannot be read: the wait */
 function rekeyMay(session) {
-  if (!rekeyOn()) return false;
   try { return !require('./old-page.js').holds(session); } catch { return false; }
 }
 
+/** A PRESS BY EITHER NAME (主开发 r17789 (7)). A page names a message by the id it held when the press was sent, or when its confirm was opened;
+ *  the turn that ended meanwhile may have re-keyed that card. The hub keeps the names a conversation's cards had (the newest NAMES_KEPT, for
+ *  as long as its session lives: a rebuilt list has the new ids too) and nowNamed says the id a card has NOW. A card that wears the asked id
+ *  itself comes first; an id never moved, or not known, comes back as it was asked, and the door refuses it by its own name */
+const NAMES_KEPT = 256;
+const oldNames = new WeakMap();   // the hub's session → Map(the id a card had → the id it has), the oldest first
+function keepNames(session, rekeys) {
+  let m = oldNames.get(session);
+  if (!m) oldNames.set(session, (m = new Map()));
+  for (const { from, to } of rekeys) { m.delete(from); m.set(from, to); }
+  while (m.size > NAMES_KEPT) m.delete(m.keys().next().value);
+}
+function nowNamed(session, id) {
+  const ix = session && session._normalizer && session._normalizer.messageIndex;
+  if (typeof id !== 'string' || (ix && typeof ix.has === 'function' && ix.has(id))) return id;
+  const m = session ? oldNames.get(session) : null;
+  return (m && m.get(id)) || id;
+}
+
 /** A PAGE READ BY FILE LINE IS AS THE HUB HOLDS IT (主开发 r11220 / r11222, whole since r15902; PURE). A page read by line — the jump, the newer
- *  page, the older page of the at road — reaches INTO the list the hub holds, and the file knows less of those cards than the list: a typed
+ *  page, the older page above a file that moved — reaches INTO the list the hub holds, and the file knows less of those cards than the list: a typed
  *  message may still go by its hash key (its re-key waits, it is owed, or no turn's end has reached it), an ask in a call's card (open,
  *  allowed, denied, a helper's) stands in no transcript, a rewind strikes before its row is written. So where the list holds the card a
  *  record of the page draws, THE HELD CARD ITSELF goes out, never a list of fields laid over the file's copy (the next live field would be
@@ -705,6 +711,7 @@ async function oneLook(fp, over, go) {
 /** A LOOK THAT FAILS IS SAID IN EVERY ANSWER (a page, a search), and in the journal once a minute a cause (主开发 r16333): a person who scrolls asks page
  *  after page. The next line counts the answers since the last one */
 const TOLD = new Map();   // what is said and its cause → { at, more }
+const steadyNow = () => globalThis.performance.now();   // a clock no one sets back
 function onceAMinute(words, why) {
   const key = `${words} (${why})`, was = TOLD.get(key), now = steadyNow();
   if (was && now - was.at < 60000) { was.more++; return; }
@@ -983,7 +990,8 @@ function startLine(cards, first) {
 }
 
 /** ONE LANDING — at most KEYS_MAX cards asked in one walk, in the order they are drawn (async; the walk and the parse in a transcript
- *  worker). `ids`: at need, the cards a jump meets (else every card with no line, the oldest KEYS_MAX of them). `background`: nobody waits on
+ *  worker). `ids`: the named cards alone (else every card with no line, the oldest KEYS_MAX of them; nothing of the hub asks so today: it is
+ *  how the trim to come, 主开发 r17699 A, asks for the lines still missing). `background`: nobody waits on
  *  it (the turn's end) — the transcript is LOOKED at, src/adapters/codex.js backgroundRead: a look that ran out its bound blames nobody and is
  *  not sent again until a person's read of that file was answered; the cards it left are asked at a later turn's end. `run`: place's own, one
  *  a turn's end — which cards it asked (none yet ⇒ this landing takes the NEWEST KEYS_MAX), the last card it may ask, whether more wait.
@@ -1011,7 +1019,7 @@ async function landing(session, { ids = null, prefix = null, background = false,
     if (!m || (owed.has(m.id) && !isCall(m)) || (want && !want.has(m.id))) continue;
     const a = askOf(m);
     if (a && a.rekey && (worn.get(m.uuid) || 0) > 1) continue;   // T1: a folded send is never re-keyed (another hash card wears its record)
-    if (a && a.rekey && !rekeyGo) continue;   // 主开发 r10970 B1: a typed message is asked only when its re-key may run (rekeyMay: the switch, no older page) — else it keeps its id and no line: today's
+    if (a && a.rekey && !rekeyGo) continue;   // 主开发 r10970 B1: a typed message is asked only when its re-key may run (rekeyMay: no older page) — else it keeps its id and no line
     if (!a || (run && (run.asked.has(m) || (missed.get(m) || 0) >= (a.rekey ? MISSES_TYPED : MISSES_MAX)))) continue;
     if (asks.length >= KEYS_MAX) { if (run) run.more = true; break; }   // the rest: the next portion
     if (newest || first < 0) first = i;   // the oldest card asked, whichever end the taking began at
@@ -1020,7 +1028,7 @@ async function landing(session, { ids = null, prefix = null, background = false,
   }
   if (!asks.length) return { placed: 0, rekeyed: 0, said: 'nothing-to-place' };
   if (newest) asks.reverse();
-  // the walk's start: by the oldest card asked (startLine), else the stamp — at need from the stamp (a card the earlier walks could not
+  // the walk's start: by the oldest card asked (startLine), else the stamp — a named card's from the stamp (a card the earlier walks could not
   // place may lie anywhere in the resident)
   const q = { kind: 'keysAt', ino: stamp.ino, keys: asks.map(({ k, v, b }) => (b ? { k, v, b } : { k, v })) };
   const from = want ? null : startLine(mm.messages, first);
@@ -1038,11 +1046,11 @@ async function landing(session, { ids = null, prefix = null, background = false,
   const pre = prefix || mm.sessionId || null, lines = {}, rekeys = [];
   let waits = false;
   const owedNow = owedIds(mm);   // 主开发 r10970 B4: the owed set taken ONCE after the wait (an ask opened meanwhile is in it), never once a line
-  const rekeyStill = !asks.some((a) => a.rekey) || rekeyMay(session);   // 主开发 r11038 S5: the switch READ AGAIN after the wait — turned off meanwhile (or an older page come: r11220 (iii)), a re-key ask places nothing
+  const rekeyStill = !asks.some((a) => a.rekey) || rekeyMay(session);   // 主开发 r11038 S5: READ AGAIN after the wait — an older page come meanwhile (r11220 (iii)), a re-key ask places nothing
   for (const [i, line] of Object.entries(ans.lines || {})) {
     const a = asks[Number(i)], card = a && mm.messageIndex && mm.messageIndex.get(a.id);
     if (!card || Number.isFinite(card.srcLine) || (owedNow.has(card.id) && !isCall(card)) || !Number.isInteger(line)) continue;   // it moved, is owed now or was placed meanwhile
-    if (a.rekey && !rekeyStill) continue;   // S5: the switch went off during the walk — the typed message keeps its id and no line (today's)
+    if (a.rekey && !rekeyStill) continue;   // S5: an older page came during the walk — the typed message keeps its id and no line
     card.srcLine = line;
     if (owedNow.has(card.id)) waits = true;
     let id = card.id;
@@ -1052,6 +1060,7 @@ async function landing(session, { ids = null, prefix = null, background = false,
   const placed = Object.keys(lines).length;
   if (placed && typeof mm._emit === 'function') mm._emit({ op: 'lines', lines, ...(rekeys.length ? { rekeys } : {}) });
   if (waits && typeof mm._syncPendingAsks === 'function') mm._syncPendingAsks();   // 主开发 r15902: a waiting row whose card learned its line says it, one op to every open page
+  if (rekeys.length) keepNames(session, rekeys);   // before any page can name one of them: the op above went out on this turn of the loop
   if (rekeys.length) { try { require('./search-index.js').noteRekeys(session, rekeys); } catch { } }   // 主开发 r11038 S1: the search index's kept row moves with its card
   return { placed, rekeyed: rekeys.length, said: placed ? null : 'none-held', lines, rekeys };
 }
@@ -1060,9 +1069,7 @@ async function landing(session, { ids = null, prefix = null, background = false,
  *  hub's list was read; one this hub started was read from none, so its cards never learned a line and a page read by line met its typed
  *  messages as strangers. It saw every record from the first on (`recordsFromStart`), so its list begins at byte 0 of its file — said here, once
  *  that file was read for its first placing: the worker names the file it read (`fid`), so the hub's own process never looks at the disk for it,
- *  and a storage that does not answer is the worker's bound. `seeded: true` is part of the word, not an ornament: a stamp without it
- *  says «numbered from where the tail begins», and closes the range's cards for the whole load (src/transcript-service.js rangeRoad); here the numbers are
- *  the file's own from its start. NEVER for a resume, a fork, an adopted session (`_bornHere` false), a paired machine's, a list whose head was cut */
+ *  and a storage that does not answer is the worker's bound. `seeded: true`: its cards are numbered from the file's own first line. NEVER for a resume, a fork, an adopted session (`_bornHere` false), a paired machine's, a list whose head was cut */
 const bornHere = (s) => !!s && !s._residentStart && s._bornHere === true && !s.host && s._historyLoaded === true && !!s._normalizer && s._normalizer.recordsFromStart === true && !(s._normalizer._headCut > 0) && !!(s.backendSessionId || s.claudeSessionId) && cardUuidOf(s.backend);
 const bornStamp = (session, fid) => { if (fid && fid.ino != null && bornHere(session)) session._residentStart = { ino: fid.ino, dev: fid.dev, byte: 0, skipped: 0, runCut: null, held: false, seeded: true }; };
 
@@ -1073,8 +1080,8 @@ const bornStamp = (session, fid) => { if (fid && fid.ino != null && bornHere(ses
  *  next turn's end, and no portion follows one that was not read. A message still waiting below the last placed card (afloat) is not asked, nor what is drawn after this turn's end. A card a
  *  walk to the file's end gave no line is asked again at MISSES_MAX turns' ends at most, for a card that never landed would hold every later
  *  walk's start at its place; a typed message at MISSES_TYPED, its record is written when its queue comes to it. NAMED: a card whose record
- *  stands before the record of a card drawn above it and placed at an earlier landing is behind the walk's start. A page's press asks for
- *  each of them, from the stamp */
+ *  stands before the record of a card drawn above it and placed at an earlier landing is behind the walk's start: asked by name, it is
+ *  looked for from the stamp */
 async function place(session, { ids = null, prefix = null, background = false } = {}) {
   if (ids) return landing(session, { ids, prefix, background });
   const mm = session && session._normalizer;
@@ -1090,25 +1097,6 @@ async function place(session, { ids = null, prefix = null, background = false } 
   return all;
 }
 
-/** THE HUB's AT-NEED PLACING of NAMED cards (E7 step three, 主开发 r10702 (a)): the same placing as the turn's end for the cards `ids` names
- *  (16 at most), walked from the resident's stamp → `{ lines: {<asked id>: {id, line}}, said }` — `id` the card's id after a re-key; an id
- *  it could not place is absent. MOUNTED by E7 step four unit C (主开发 r11659) as a WRITE (it re-keys and broadcasts): the POST door
- *  /api/session-card-lines, a page's press only, through askAtNeed below (one in flight a conversation, a floor after its last walk).
- *  Its legs: test-card-lines sections 6 and 9 */
-async function placeNamed(session, ids) {
-  const want = (Array.isArray(ids) ? ids : []).filter((x) => typeof x === 'string' && x).slice(0, 16);
-  if (!session || !want.length) return { lines: {}, said: session ? 'no-ids' : 'no-session' };
-  let r = null;
-  try { r = await place(session, { ids: want }); } catch { r = { said: 'not-read', rekeys: [] }; }
-  const moved = new Map((r && Array.isArray(r.rekeys) ? r.rekeys : []).map((x) => [x.from, x.to]));
-  const mm = session._normalizer, lines = {};
-  for (const id of want) {
-    const now = moved.get(id) || id, card = mm && mm.messageIndex ? mm.messageIndex.get(now) : null;
-    if (card && Number.isInteger(card.srcLine)) lines[id] = { id: now, line: card.srcLine };
-  }
-  return { lines, said: (r && r.said) || null };
-}
-
 /** THE TURN's END (the parse's `result`, the device feed's twin): one placing, fire-and-forget — never awaited by the stream, and a
  *  BACKGROUND look (B-54e3 unit 4): a disk that stopped answering is never said, held or marked for a look nobody asked */
 const inFlight = new WeakSet();
@@ -1118,39 +1106,5 @@ function turnEnded(session) {
   place(session, { background: true }).catch(() => null).finally(() => inFlight.delete(session));
 }
 
-/** E7 STEP FOUR UNIT C (主开发 r11659 (a), the list's line 9 as ruled): THE AT-NEED PLACING's BOUND — a walk only on a page's PRESS (the
- *  door: src/routes/sessions.js POST /api/session-card-lines), ONE in flight a conversation (a second ask waits for that walk's answer:
- *  the ids it covered answer from it, the rest are «busy»), and NOT SOONER than AT_NEED_FLOOR_MS after that conversation's last walk
- *  ENDED (inside it: «busy», and the page takes the index road). The floor is read at the ask on a STEADY clock (主开发 r11739 S1: the
- *  process's monotonic clock, never the wall clock — a stepped wall clock neither stretches nor skips it): no clock fires. An ask whose
- *  every id already has its line is answered from what the conversation holds: no walk, the floor not moved (r11739 S2). With the switch
- *  off: «switch-off», nothing walked. Per session object (a WeakMap: a replaced object starts again). → placeNamed's answer, or {lines, said} */
-const AT_NEED_FLOOR_MS = 2000;
-const atNeedOf = new WeakMap();
-const steadyNow = () => globalThis.performance.now();   // r11739 S1: monotonic (the floor's own clock)
-async function askAtNeed(session, ids, { now = steadyNow, floorMs = AT_NEED_FLOOR_MS } = {}) {
-  if (!session) return { lines: {}, said: 'no-session' };
-  let on = false;
-  try { on = require('../transcript-service.js').rangeCardsOn(deps.serverSetting); } catch { on = false; }
-  if (!on) return { lines: {}, said: 'switch-off' };
-  const want = [...new Set((Array.isArray(ids) ? ids : []).filter((x) => typeof x === 'string' && x))].slice(0, 16);
-  if (!want.length) return { lines: {}, said: 'no-ids' };
-  // r11739 S2: NO WALK WHERE NOTHING IS ASKED OF IT — every asked id already has its line: answered from what is kept, the floor not moved
-  const mm = session._normalizer, kept = {};
-  for (const id of want) { const c = mm && mm.messageIndex && typeof mm.messageIndex.get === 'function' ? mm.messageIndex.get(id) : null; if (c && Number.isInteger(c.srcLine)) kept[id] = { id, line: c.srcLine }; }
-  if (Object.keys(kept).length === want.length) return { lines: kept, said: null };
-  let st = atNeedOf.get(session);
-  if (!st) { st = { p: null, endedAt: -Infinity }; atNeedOf.set(session, st); }
-  if (st.p) {   // one in flight: this ask waits for that walk's answer
-    const r = await st.p, lines = {};
-    for (const id of want) if (r && r.lines && r.lines[id]) lines[id] = r.lines[id];
-    return { lines, said: Object.keys(lines).length === want.length ? (r && r.said) || null : 'busy' };
-  }
-  if (now() - st.endedAt < floorMs) return { lines: {}, said: 'busy' };
-  const p = placeNamed(session, want);
-  st.p = p;
-  try { return await p; } finally { st.p = null; st.endedAt = now(); }
-}
-
-module.exports = { askAtNeed, AT_NEED_FLOOR_MS, place, placeNamed, turnEnded, startLine, wire, rekeyOn, rekeyMay, asHeld, hitsApart, takenBack, countAgain, dueLines, ownCards, findOwn, CUTS_WAIT_MS, askOf, kindOf, keyPartOf, blockOf, rekeyCard, owedIds, REKEY_HOLDERS, SESSION_NO_CARD, KEYS_MAX, HEAD };
+module.exports = { place, turnEnded, startLine, rekeyMay, nowNamed, NAMES_KEPT, asHeld, hitsApart, takenBack, countAgain, dueLines, ownCards, findOwn, CUTS_WAIT_MS, askOf, kindOf, keyPartOf, blockOf, rekeyCard, owedIds, REKEY_HOLDERS, SESSION_NO_CARD, KEYS_MAX, HEAD };
 module.exports.bornHere = bornHere;   // the step that sets a floor stamps such a list itself (src/server/history-floor.js)

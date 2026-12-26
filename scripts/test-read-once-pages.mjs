@@ -27,16 +27,13 @@ await section('§1 the pages above a list', async () => {
   }
   ok(premises.length === 0, `a premise: ${at.windows} windows, the fact of each file home, and each stamp says which bytes its list was read from`, premises.slice(0, 2));
   ok(bad.length === 0 && at.passed > 100 && at.range > 20 && at.pages > at.walks, `${Object.keys(ALL).length} files, ${at.windows} lists, ${at.walks} walks up in ${at.pages} pages (${at.range} of the range's cards): the pages and the list are the twin, card by card, or the pages alone its part above the list; ${at.passed} lines above the lists have their place in them`, bad.slice(0, 3));
-  // a list seeded past the file's first byte, the range's cards turned off since: what its seed knows it does not draw, so its pages go by the first lines as well
-  const one = await windowNear(FILES['three places'], { from: 25 }); await known(one); const pages = await upward(one, 2000, { seeded: true });
-  ok(pages.every((p) => p.cards !== 'range') && differs(one, pages, firstsAbove(one.recs, one.begin), []) === null, 'a list that was seeded at its begin, with the old slab: each record at its first line', differs(one, pages, firstsAbove(one.recs, one.begin), []));
-  // THE SETTING ON, A LIST THAT WAS NOT SEEDED, and its page asked by line: the old slab draws it, by the list's own places
-  const plain = await windowNear(FILES['three places'], { from: 25 }), bySetting = doorWith('by-setting', { route: [['!!createTranscriptService.rangeRoad({ rangeOn: createTranscriptService.rangeCardsOn(serverSetting), stamp: seam.stamp }).opts.ranges', 'createTranscriptService.rangeCardsOn(serverSetting)']] }); await known(plain); await known(plain, bySetting);
-  const line1 = async (door) => { const p = await upward(plain, 2000, { on: true, seeded: false, at: false, door }); return [p.map((x) => x.cards || null), differs(plain, p)]; }, [mine1, set1] = [await line1(DOOR), await line1(bySetting)];
-  ok(mine1[0].length > 0 && mine1[0].every((c) => c === 'unseeded') && mine1[1] === null, 'the range\'s cards on, a list that was not seeded: the old slab, and what the list holds is on no page', mine1);
-  ok(!!set1[1] && set1[1].twiceN > 0 && set1[1].lostN === 0, 'RED (the setting alone asked): the pages repeat the list', set1);
+  // A LIST THAT WAS NOT SEEDED: the old slab draws its pages, by the list's own places, and each page says so
+  const plain = await windowNear(FILES['three places'], { from: 25 }), unasked = doorWith('seed-unasked', { route: [['wholeDraws = !!road.opts.ranges;', 'wholeDraws = true;']] }); await known(plain); await known(plain, unasked);
+  const line1 = async (door) => { const p = await upward(plain, 2000, { door }); return [p.map((x) => x.cards || null), differs(plain, p)]; }, [mine1, set1] = [await line1(DOOR), await line1(unasked)];
+  ok(mine1[0].length > 0 && mine1[0].every((c) => c === 'unseeded') && mine1[1] === null, 'a list that was not seeded: the old slab, said on each page, and what the list holds is on no page', mine1);
+  ok(!!set1[1] && set1[1].twiceN > 0 && set1[1].lostN === 0, 'RED (every list taken for a seeded one): the pages repeat the list', set1);
   // a conversation born here says no load: its list drew each record as it was said, at its first line, so the pages leave none out for it
-  delete one.stamp.load; const born = await upward(one, 2000), all = differs(one, born, firstsAbove(one.recs, one.begin), []);
+  const one = await windowNear(FILES['three places'], { from: 25 }); await known(one); delete one.stamp.load; const born = await upward(one, 2000), all = differs(one, born, firstsAbove(one.recs, one.begin), []);
   ok(all === null && placesOf(one.recs, one.begin, one.end)(7) !== 7, 'a list that does not say which bytes it was read from: each record at its first line', all);
 });
 
@@ -171,16 +168,13 @@ await section('§3 what the list has from the output ring alone', async () => {
 
 await section('§4 the anchor that stands on two lines', async () => {
   const { recs } = PLAIN('anchor'), w = await windowNear(recs, { from: 14 }); await known(w);
-  const uuid = recs[w.begin].uuid, first = await ask(w, { at: '1', before: uuid, count: '6' }, { on: true }), next = { ...w, begin: first.fromLine };
-  const pages = [...(first.fromLine > 0 ? await upward(next, 6, { on: true }) : []), first], d = first.messages ? differs(w, pages, firstsAbove(recs, w.begin + 1), []) : 'no page';
-  ok(recs.filter((r) => r.uuid === uuid).length === 2 && first.anchorLine === w.begin && first.toLine === w.begin + 1 && d === null, 'the page above the list\'s first card, asked by that card\'s id, which the file holds twice: it is read from the line the list has, and what stands above it is shown whole', { a: first.anchor, cause: first.cause, line: first.anchorLine, d });
-  // A LIST THAT DOES NOT SAY WHICH BYTES IT WAS READ FROM: its card's id stands on two lines, and which of them the list has nobody knows. It is refused by its name, and the window asks by the line
-  const mute = await windowNear(PLAIN('mute').recs, { from: 14 }); delete mute.stamp.load; const guess = doorWith('guessed', { route: [['places.known ? places.list : null', 'places.list']] }); await known(mute); await known(mute, guess);
-  const both = []; for (const door of [DOOR, guess]) { const r = await ask(mute, { at: '1', before: mute.recs[mute.begin].uuid, count: '6' }, { on: true, door }); both.push([r.anchor || null, r.cause || null, r.anchorLine ?? null]); }
-  ok(J(both[0]) === J(['unplaced', 'twice', null]), 'the same card of a list that does not say which bytes it was read from: refused by its name, so the window goes by the line it holds', both);
-  ok(both[1][0] === null && both[1][2] === placesOf(mute.recs)(mute.begin) && both[1][2] < mute.begin - 5, 'RED (its first line taken for the list\'s): the page ends there, and what lies between is asked by nobody', both);
-  // A CARD THE LIST HOLDS, jumped to with the range's cards on: the page that ends past its line has it at its first one, and says so
-  const held = await ask(w, { at: '1', endLine: String(w.begin + 1), count: '6', want: String(w.begin) }, { on: true }), one = placesOf(recs)(w.begin);
-  ok(held.landed === one && held.toLine === one + 1 && held.messages.some((m) => m.srcLine === one), 'the held card\'s own jump: its record\'s first line is answered, the page ending past it', { landed: held.landed, one, to: held.toLine });
+  const uuid = recs[w.begin].uuid, first = await ask(w, { before: uuid, count: '6' }, { on: true }), next = { ...w, begin: first.fromLine };
+  const pages = [...(first.fromLine > 0 ? await upward(next, 6, { on: true }) : []), first], d = first.messages ? differs(w, pages, firstsAbove(recs, w.begin), []) : 'no page';
+  ok(recs.filter((r) => r.uuid === uuid).length === 2 && first.toLine === w.begin && d === null, 'the page above the list\'s first card, asked by that card\'s id, which the file holds twice: it is read from the line the list has, and what stands above it is shown whole', { a: first.anchor, cause: first.cause, to: first.toLine, d });
+  // A LIST THAT DOES NOT SAY WHICH BYTES IT WAS READ FROM: its card's id stands on two lines, and which of them the list has nobody knows. Asked by that one alone, its LAST place is taken: nothing above either is passed over, and the window drops by its name what comes twice
+  const mute = await windowNear(PLAIN('mute').recs, { from: 14 }); delete mute.stamp.load; const guess = doorWith('guessed', { route: [['places && places.known ? places.list.own : null', 'places ? places.list.own : null']] }); await known(mute); await known(mute, guess);
+  const id = mute.recs[mute.begin].uuid, last = mute.recs.map((r) => r.uuid).lastIndexOf(id); const both = []; for (const door of [DOOR, guess]) { const r = await ask(mute, { before: id, count: '6' }, { on: true, door }); both.push([r.anchor || null, r.cause || null, r.toLine ?? null]); }
+  ok(last === mute.begin && J(both[0]) === J([null, null, mute.begin]), 'the same card of a list that does not say which bytes it was read from: the page goes up to its last place, where that list begins', { both, last, begin: mute.begin });
+  ok(both[1][0] === null && both[1][2] === placesOf(mute.recs)(mute.begin) + 1 && both[1][2] < mute.begin - 5, 'RED (its first line taken for the list\'s): the page ends there, and what lies between is asked by nobody', both);
 });
 report();

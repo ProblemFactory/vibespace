@@ -100,7 +100,7 @@ check('collapse-from-bar/footer lands ABSOLUTELY on the header under the program
 const suspendBody = cv.slice(cv.indexOf('  setSuspended(on) {'), cv.indexOf('  async _extendTop('));
 check('suspend hides the bar; resume + every runs pass re-schedule it; dispose cancels the rAF', /if \(on\) this\._updateRunBar\(0\);/.test(suspendBody) && /this\._lastStructuralAt = Date\.now\(\);\n\s*this\._scheduleRunBar\(\);/.test(suspendBody) && /this\._runsObserver\?\.takeRecords\(\);\n\s*this\._scheduleRunBar\(\);/.test(cv) && /cancelAnimationFrame\(this\._runBarRaf\)/.test(cv));
 check('_withViewportAnchor + the seek gap anchor skip run chrome (header/footer are rebuilt by the pass = dead anchors)', /const runChrome = \(c\) => c\.classList\.contains\('chat-run-header'\) \|\| c\.classList\.contains\('chat-run-footer'\);/.test(cv)
-  && /chat-run-header'\) \|\| gapA\.classList\?\.contains\('chat-run-footer'\)/.test(read('src/lib/chat-view-seek.js')));
+  && /while \(el && \(el\.classList\?\.contains\('chat-run-header'\) \|\| el\.classList\?\.contains\('chat-run-footer'\)\)\) el = el\.nextElementSibling; return el; \};/.test(read('src/lib/chat-view-seek.js')));
 check('no Esc binding for the run chrome (data-popover owns Esc)', !/Escape/.test(barBody) && !/key === 'Escape'[\s\S]{0,200}chat-run/.test(cv));
 const css = read('public/chat.css');
 check('chat.css (lane run-fold-channel-compact): a compact card hides every body but its head, its rows, an API card and a proposal the call filed (lane chat-proposal-card — a card awaiting the person is never folded away); the command words draw only while compact',

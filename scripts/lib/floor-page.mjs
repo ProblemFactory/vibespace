@@ -25,7 +25,7 @@ export const seekWithout = async (tag, edits) => { const { installChatSeek } = a
 export const floorWithout = async (tag, edits) => { const { installChatFloor } = await copyOf(FLOOR_JS, tag, edits); class V extends Page { } installChatFloor(V); return V; };
 export const needsWithout = async (tag, edits = []) => (await copyOf(NEEDS_JS, tag, [["import { escHtml, showToast } from './utils.js';", `import { escHtml } from './utils.js'; ${TOAST}`], ...edits])).NeedsCards;
 
-// ── the hub: the page's asks go to its two routes; a page by lines answers `lines` of them at a time, and the page of a jump its own 600, or `jump`. `cards`: the setting history.rangeCards, which the release has off ──
+// ── the hub: the page's asks go to its two routes; a page by lines answers `lines` of them at a time, and the page of a jump its own 600, or `jump`. `cards`: the older pages are the range's cards; false: the old slab, as over a list loaded before its earlier part had been read ──
 export const hub = { asks: [], page: null, out: 0, lines: 25, jump: 0, cards: true, fail: null, before: null, after: null };
 globalThis.fetch = async (url) => {
   const u = new URL(url, 'http://hub'), q = Object.fromEntries(u.searchParams), list = u.pathname === '/api/session-messages', road = list ? (q.turnmap ? 'turns' : 'list') : q.info ? 'info' : q.fullturnmap ? 'map' : q.startLine != null ? 'jump' : 'lines';
@@ -49,15 +49,17 @@ export const W = await loaded(recs), WHOLE = sigs(W, W.list());
 /** the hub's step, with four cards for the hundred that must stay at the least: that number is its own suite's (test-history-floor), and here the list is short */
 export const STEP = MU.load('src/server/history-floor.js', anchored(read('src/server/history-floor.js'), 'const STAY_MIN = 100;', 'const STAY_MIN = 4;', 'the step'), 'step');
 /** a list that begins at line `from`, and (`at`) that begins at that line since: the hub's step. `of`: another conversation's records */
-export const world = timed('worlds', async (at = null, { from = 20, of = recs } = {}) => { const w = await loaded(of, { from }); w.floor = (line) => { const r = cut(w, line, STEP); if (!r.ok) throw new Error(`the hub's step was refused at line ${line}: ${r.refused || J(r)}`); return w.session._historyFloor; }; if (at != null) w.floor(at); return w; });
+export const world = timed('worlds', async (at = null, { from = 20, of = recs, stores = () => { } } = {}) => { const w = await loaded(of, { from, stores }); w.floor = (line) => { const r = cut(w, line, STEP); if (!r.ok) throw new Error(`the hub's step was refused at line ${line}: ${r.refused || J(r)}`); return w.session._historyFloor; }; if (at != null) w.floor(at); return w; });
 export const attached = (w, newest = 50) => { const all = w.list(), ms = JSON.parse(J(all.slice(-newest))); return { messages: ms, totalCount: w.mm().total, normEpoch: w.session._normEpoch, historyFloor: w.session._historyFloor ? { ...w.session._historyFloor } : undefined }; };
 export const elOf = (m) => { const el = new El('div', 90, 'chat-msg'); el._rawMsg = m; return el; };
-/** a window over the page's real methods, attached to `w` as the hub attaches one. `map`: the page's map of the file came ('known'), failed ('failed') or was never asked (null); `at`: the road by id is open; `said`: what the attach says, for a page that saw the list as it was */
-export const opened = async (Of, w, { newest = 50, map = 'known', at = false, epoch = true, cards = true, sid = w.sid, said: first = null, over = {} } = {}) => {
+/** the program's own summary of a compaction is drawn as a notice, and such an element keeps a stub, not the message (src/lib/chat-renderers.js _renderNotificationMsg) */
+const typedEl = (m) => elOf(m.summary ? { role: 'system' } : m);
+/** a window over the page's real methods, attached to `w` as the hub attaches one. `map`: the page's map of the file came ('known'), failed ('failed') or was never asked (null); `said`: what the attach says, for a page that saw the list as it was */
+export const opened = async (Of, w, { newest = 50, map = 'known', epoch = true, cards = true, sid = w.sid, said: first = null, over = {} } = {}) => {
   hub.cards = cards; hub.asks = []; hub.page = null; hub.jump = 0; hub.fail = hub.before = hub.after = null; toasts.length = 0;
   const P = Of.prototype, p = windowOf(Of, {
-    sessionId: sid, _getSessionIds: () => ({ backend: 'claude', backendSessionId: w.conv, cwd: CWD, host: null }), _gapQueryBase: P._gapQueryBase, _forgetResident: P._forgetResident, _settleStruck() { }, _historyAt: at, winInfo: null,
-    _renderers: { renderUserMsg: elOf, renderAssistantMsg: elOf, renderToolMsg: elOf, renderSystemMsg: (m) => ({ el: elOf(m) }), addWrapToggles() { }, addOpenInEditorBtn() { }, appendSystem() { return null; }, renderHelperAsks() { } },
+    sessionId: sid, _getSessionIds: () => ({ backend: 'claude', backendSessionId: w.conv, cwd: CWD, host: null }), _gapQueryBase: P._gapQueryBase, _forgetResident: P._forgetResident, _settleStruck() { }, winInfo: null,
+    _renderers: { renderUserMsg: typedEl, renderAssistantMsg: elOf, renderToolMsg: elOf, renderSystemMsg: (m) => ({ el: elOf(m) }), addWrapToggles() { }, addOpenInEditorBtn() { }, appendSystem() { return null; }, renderHelperAsks() { } },
     _chatMinimap: { full: null, turns: [], setViewport() { }, render(turns) { this.turns = turns; }, renderFullExtent(x) { this.full = x; }, forgetExtent() { this.full = null; }, fileTurns() { return (this.full?.fullTurns || []).filter((r) => Number.isInteger(r.line)); }, addTurn() { }, appendFullTurn() { },
       lineNear(ts) { const r = (this.full?.fullTurns || []).slice().sort((a, b) => Math.abs(a.ts - ts) - Math.abs(b.ts - ts))[0]; return r ? r.line : null; } },
     _beginHistoryLoad: () => () => { }, _liftLoadLock() { this._loading = false; }, _autoPagingBlocked: () => null, _withViewportAnchor(f) { f(); return true; }, _reserveFreshHeights() { }, _gapReaderCard: () => null, _watchGapSettle() { }, _applyWheelCarry: () => 0, _dropWheelCarry() { }, _carryRoadOver() { },

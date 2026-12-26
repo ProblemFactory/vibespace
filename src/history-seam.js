@@ -111,6 +111,11 @@ function seamOfAsk({ sid = '', host = '', conv = '', active = null, view = null 
   return { prefix: 'gap', stamp: null, by: 'none' };
 }
 
+/** IS THE LIST THIS STAMP SPEAKS OF HELD FROM ITS FILE's FIRST LINE (主开发 r17700 / r17789)? Then nothing stands above it, and MEMORY ANSWERS IT, place by place: no line of its file is
+ *  asked for, walked or mapped (src/routes/sessions.js, src/transcript-service.js; a conversation begun here has no stamp before its first placing: src/server/card-lines.js bornHere).
+ *  A floor moves the stamp (src/server/history-floor.js), and from then on the list has an older part */
+const fromFirstLine = (stamp) => !!stamp && stamp.byte === 0;
+
 /** THE BYTES A WINDOW's LIST WAS READ FROM → { from, to } | null (row B-54e3, unit B): its load's own word (`load`, src/session-store.js _seamCut); a View History's list says itself
  *  how far it has gone on since. None: which record stands in the list is not known, and none is taken to */
 function loadOf(stamp, list = null) {
@@ -119,4 +124,4 @@ function loadOf(stamp, list = null) {
   return said;
 }
 
-module.exports = { loadOf, VIEW_PREFIX, runKeyOf, leadingRun, trailingRun, exitId, placeId, toolUseIdsOf, toolResultIdsOf, leadCut, seamOfAsk };
+module.exports = { loadOf, fromFirstLine, VIEW_PREFIX, runKeyOf, leadingRun, trailingRun, exitId, placeId, toolUseIdsOf, toolResultIdsOf, leadCut, seamOfAsk };

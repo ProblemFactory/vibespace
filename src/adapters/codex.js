@@ -646,8 +646,7 @@ const JSONL_TAIL_BYTES = 32 * 1024 * 1024;
 // tail-only, readJsonlTail's full and append reads, the sliced reads, the gap info's whole rule and its unstamped tail start — reads
 // its bound through `tailOf`, so they never disagree on where the resident starts. THE SETTING (history.smallFirstLoad, HELD: no row
 // is drawn until the owner's word on the window's numbers) makes it SMALL_TAIL_BYTES for a claude transcript on this machine (its file
-// under ~/.claude/projects; a paired machine's copy lives under data/remote-jsonl) and only while history.rangeCards is on (off, every
-// older page is E1's slab). Off — the default — every read is today's bytes. A codex rollout, a paired machine's copy, the sub-agent
+// under ~/.claude/projects; a paired machine's copy lives under data/remote-jsonl). Off — the default — every read is today's bytes. A codex rollout, a paired machine's copy, the sub-agent
 // viewer (whole), the artifact registry's helper reads (the head+tail road: readJsonlBounded with tailOnly false — not a first load)
 // and lastCodexTurnContextAsync (not a first load) keep JSONL_TAIL_BYTES.
 // THE WORKER HAS NO SETTINGS: this thread reads the bound (firstLoadTailOf) and hands it as data in every op that reads the tail
@@ -658,13 +657,16 @@ const SMALL_TAIL_BYTES = 4 * 1024 * 1024;
 const SMALL_WHOLE_BYTES = JSONL_HEAD_BYTES + SMALL_TAIL_BYTES;   // the small bound's whole rule (6 MiB): the root's keep floor under the setting
 const tailOf = (t) => (Number.isInteger(t) && t > 0 ? t : JSONL_TAIL_BYTES);
 let _firstLoadSetting = () => undefined;
-/** the hub's settings reader, handed once (src/ws-handler.js, beside card-lines' own) — unwired (a worker, a suite): today's bound */
+/** the hub's settings reader, handed once (src/ws-handler.js) — unwired (a worker, a suite): today's bound */
 function wireFirstLoad({ serverSetting } = {}) { _firstLoadSetting = typeof serverSetting === 'function' ? serverSetting : () => undefined; }
 const _claudeProjectsDir = () => path.join(os.homedir(), '.claude', 'projects') + path.sep;
-/** the setting's two words, on (a hub that wired its reader): history.smallFirstLoad AND history.rangeCards — no file asked */
+/** the setting, on (a hub that wired its reader) — no file asked */
 function smallFirstLoadOn() {
-  try { return _firstLoadSetting('history.smallFirstLoad') === true && require('../history-at.js').rangeCardsOn(_firstLoadSetting('history.rangeCards')); } catch { return false; }
+  try { return _firstLoadSetting('history.smallFirstLoad') === true; } catch { return false; }
 }
+/** WILL A FIRST LOAD TAKE A CONVERSATION OF THIS SIZE WHOLE (the whole rule of jsonlGapInfo below, by the bound the loads may read under)? Then nothing of it stands
+ *  above the hub's list (主开发 r17789, src/transcript-service.js olderPartOf) */
+const wholeAtLoad = (size) => size <= (smallFirstLoadOn() ? SMALL_WHOLE_BYTES : JSONL_HEAD_BYTES + JSONL_TAIL_BYTES);
 // E8 (b), THE ROOT (主开发 r12326 (1) way (i), r12328 D1–D5): THE SMALL BOUND ONLY WHERE A SEED IS AT HAND. The decision is the warm's
 // (src/session-store.js decideFirstLoad, the async road every open takes before its parse, handed the opener's prefix): the small bound
 // only when EVERY prefix that read this conversation in this life has a seed at hand for the file (a pass the convert worker holds, or a
@@ -1326,7 +1328,7 @@ function transcriptConvertOne(fp, backend, q = {}, page = null) {
   const kind = q && q.kind, st = fs.statSync(fp);
   const inputs = { sent: Array.isArray(q && q.sent) ? q.sent : [], hideEmptyHooks: !(q && q.hideEmptyHooks === false) }, prefix = (q && q.prefix) || 'gap', threadId = (q && q.threadId) || null;
   const key = `${fp}\n${prefix}\n${threadId || ''}`;   // (r9089 (2)) ONE WALK a file, prefix and thread: a live window and a history view of one file never restart each other's, and a send never starts a walk again
-  const keep = q && q.keep && typeof q.keep.dir === 'string' ? q.keep : null;   // THE KEPT SEED (r9606): asked only on the switch's roads (r10160 g)
+  const keep = q && q.keep && typeof q.keep.dir === 'string' ? q.keep : null;   // THE KEPT SEED (r9606)
   let keptRoad = false;
   const keptFrom = q && q.keptFrom && typeof q.keptFrom === 'object' && Number.isInteger(q.keptFrom.byte) && typeof q.keptFrom.hash === 'string' ? q.keptFrom : null;   // r10299 (1): the resident's OWN kept marks
   const over = OVER.get(key);
@@ -2374,7 +2376,7 @@ function piecedGapInfo(fp, { files = [], before = null, refused = null }, opts) 
   return { headEndLine: 0, tailStartLine: start, totalLines, gapRecords: start, ceiling: 'current', ...(start === 0 ? { whole: true } : {}), fid, parts: said };
 }
 
-function jsonlGapInfo(fp, ceil = null, { always = false, tail, tailIno, pieces = null, runs = true, told = null } = {}) {   // E7 step one (主开发 r9141): `always` — a history-at ask: an answer for EVERY file
+function jsonlGapInfo(fp, ceil = null, { always = false, tail, tailIno, pieces = null, runs = true, told = null } = {}) {   // E7 step one (主开发 r9141): `always`: an answer for EVERY file
   if (pieces) return piecedGapInfo(fp, pieces, { always, tail, tailIno, runs });
   const fp0 = fp;
   fp = plainJsonlPath(fp);
@@ -3195,7 +3197,7 @@ module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet, kno
   readJsonlPart,
   jsonlHeadAtAsync,
   readJsonlPartAsync,
-  SMALL_TAIL_BYTES, SMALL_WHOLE_BYTES, wireFirstLoad, firstLoadTailOf, spanBoundOk, smallFirstLoadOn, noteFirstLoad, firstLoadWasLate,   // E8 (b): the first load's bound, ONE reading; the root: the warm's decision
+  SMALL_TAIL_BYTES, SMALL_WHOLE_BYTES, wireFirstLoad, firstLoadTailOf, spanBoundOk, smallFirstLoadOn, wholeAtLoad, noteFirstLoad, firstLoadWasLate,   // E8 (b): the first load's bound, ONE reading; the root: the warm's decision
   jsonlGapInfo,
   readJsonlLineRange,
   scanJsonlUserTurns,

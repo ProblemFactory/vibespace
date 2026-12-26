@@ -14,21 +14,22 @@
 //      new minting site with no row is red; the hub's own makers' ids class as hub-only
 //   §5 THE WIRING: the turn's end calls the placing from both feeds (the parse's `result` and its device-feed twin); the device feed's
 //      call behaved (RED: no call at the turn's end)
-//   §6 THE HUB's AT-NEED PLACING (src/server/card-lines.js placeNamed): the named cards placed by their keys read back, each answered
-//      with its line and its id after a re-key; no session: nothing, said. NOT MOUNTED (主开发 r10970 B2): no route of the hub asks it
-//      until step four gives it an asker (a GET that writes is a door open to a plain read)
+//   §6 A PLACING BY NAME (src/server/card-lines.js place with `ids`: for the trim that asks for the lines still missing): the named cards placed by their keys
+//      read back, each re-keyed one told by both ids; no session: nothing, said. NO ROUTE of the hub asks it (主开发 r10970 B2: a read that writes is a door open to a plain read; the page's
+//      own door, POST /api/session-card-lines, is gone with the setting it stood behind, 主开发 r17789)
 //   §7 THE RE-KEY's CENSUS (主开发 r10970 B1): every field the converter keeps and every Map and Set the page's view makes is a row of
 //      the re-key's closed list; after a re-key nothing holds the old id; a wrapper copy unclaimed at the re-key is claimed after it; a
-//      search hit kept before it lands on its card after it; a row not moved keeps the re-key behind history.rangeCards (each with its RED)
+//      search hit kept before it lands on its card after it; the rows that do not move are two: one nobody reads, and an older page, for which the re-key waits (each with its RED)
 //   §8 THE OLDER PAGE (E7 step four unit B, 主开发 r11220 / r11222; its follow r11411 / r11414): while a page without the «history-at» word
 //      holds the conversation — attached, or attached once in its epoch (the mark) — the re-key waits (read again after the walk), past
 //      its socket's close until the epoch moves; it returns by seq or past the ring with every card once; two pages on one conversation
-//      each see every card once; the at road names a typed message by the id the conversation holds (asHeld) and the page knows it by
+//      each see every card once; the route names a typed message by the id the conversation holds (asHeld) and the page knows it by
 //      both names, whichever order the reply and the re-key come in (order B through the page's own edit handler); a card drawn above
 //      the window moves with the re-key; the journal's line once, bounded, and the hub's own step; a viewer-only entry is no older page;
 //      two folded sends both drawn; a search hit lands by both names; a page that slept past the ring keeps the hash id and no line
-//      (r11614, the second follow) two folded sends never re-keyed, both drawn with the switch on; the landing tries the held id first;
+//      (r11614, the second follow) two folded sends never re-keyed, both drawn; the landing tries the held id first;
 //      an older page's first attach after a re-key; a mark across a replaced session object; a resize of a viewer-only entry (the safe side)
+//   §9 A PRESS BY EITHER NAME (主开发 r17789 (7)): a door of the hub that is told the id a card had before its turn's end finds the card (nowNamed)
 //   §10 A LONG TURN (主开发 r15264 (2), B-54e3): every card of a turn of 400 learns its line, in portions, one a turn of the loop, bounded a
 //      turn's end, the newest first (r15294: the turn after a hub's start); a card missed above placed ones is reached, the second card of
 //      one record too; one that never landed is asked three times, a typed one 32; the walk's start (PURE)
@@ -127,9 +128,6 @@ try {
 
   console.log('§2 THE PLACING (src/server/card-lines.js place)');
   {
-    // 主开发 r10970 B1: a census row is NOT MOVED (the search index's kept rows; an id on its way to a hub door), so the re-key waits
-    // behind history.rangeCards — this section reads the placing with the switch ON (section 7 reads it off)
-    CL.wire({ serverSetting: (k) => (k === 'history.rangeCards' ? true : undefined) });
     const live = () => {
       const mm = createMessageManager('claude', PREFIX, { threadId: SID });
       const ops = [];
@@ -179,10 +177,9 @@ try {
     const rh = await CL.place(sessionOf(live().mm, { backend: 'codex' }));
     ok(rp.said === 'paired-machine' && rq.said === 'file-moved' && rh.said === 'harness' && !p.ops.some((o) => o.op === 'lines') && !q.ops.some((o) => o.op === 'lines'),
       `nothing placed, said by name: a paired machine (${rp.said}), a file not the stamp's (${rq.said}), a harness whose cards carry no record uuid (${rh.said})`);
-    // 主开发 r10970 B4 — THE REDS THAT WERE MISSING. The placing's source, a copy with ONE edit each (wired with the switch on, as above)
+    // 主开发 r10970 B4 — THE REDS THAT WERE MISSING. The placing's source, a copy with ONE edit each
     const CLSRC = read('src/server/card-lines.js');
-    const SW = { serverSetting: (k) => (k === 'history.rangeCards' ? true : undefined) };
-    const mutant = (from, to, why, tag) => { const M = MUT.load('src/server/card-lines.js', anchored(CLSRC, from, to, why), tag); M.wire(SW); return M; };
+    const mutant = (from, to, why, tag) => MUT.load('src/server/card-lines.js', anchored(CLSRC, from, to, why), tag);
     // (1) the re-key removed: the typed prompt keeps its hash id (the line is placed under it)
     const NOREKEY = mutant("    if (a.rekey && pre) { const to = `${pre}:u:${a.v}`; if (rekeyCard(mm, id, to, session)) { rekeys.push({ from: id, to }); id = to; } }\n", '', 'the re-key removed', 'no-rekey');
     const nr = live(), nrTyped = nr.mm.messages.find((m) => m.role === 'user' && !(m.content || []).some((b) => b && b.type === 'tool_result')), nrId = nrTyped && nrTyped.id;
@@ -192,7 +189,6 @@ try {
     // (2) the owed card placed: both owed skips removed — the typed message's card is placed, and its id moves, while a person still owes its answer
     const OP2 = MUT.load('src/server/card-lines.js', anchored(anchored(CLSRC, '    if (!m || (owed.has(m.id) && !isCall(m)) || (want && !want.has(m.id))) continue;\n', '    if (!m || (want && !want.has(m.id))) continue;\n', 'the ask\'s owed skip removed'),
       ' || (owedNow.has(card.id) && !isCall(card)) || ', ' || ', 'the landing\'s owed skip removed'), 'owed-placed');
-    OP2.wire(SW);
     const ow = live(), owTyped = typedOf(ow), owId = owTyped.id;
     owTyped.permission = { resolved: false };
     const rop = await OP2.place(sessionOf(ow.mm));
@@ -301,42 +297,42 @@ try {
     ok(got === 1 && red === 0, `a turn's end on the device feed asks the placing once for its conversation (${got}); RED (no call at the turn's end): none (${red})`, { got, red });
   }
 
-  console.log('§6 AT NEED (src/server/card-lines.js placeNamed — not mounted)');
+  console.log('§6 A PLACING BY NAME (src/server/card-lines.js place with `ids`; no route of the hub asks it)');
   {
-    // the named cards placed by their keys read back (the same placing as the turn's end) and answered {lines: {<asked id>: {id, line}}}
-    // — the id after a re-key; no session: nothing, said
+    // the named cards placed by their keys read back (the same placing as the turn's end) and answered {lines: {<id it has now>: line}, rekeys: [{from, to}]};
+    // a card nobody named is left as it is; no session: nothing, said
     const mm = createMessageManager('claude', PREFIX, { threadId: SID });
     mm.processLive({ type: 'user', message: { role: 'user', content: 'find the lantern' }, msgId: 'w-c6', timestamp: ts(10), _fromWebui: true });
     mm.processLive({ type: 'frame_stamp', msg_id: 'w-c6', cli_uuid: U1 });
     const typed = mm.messages[mm.messages.length - 1], asked = typed.id;
     const session = { _normalizer: mm, backend: 'claude', backendSessionId: SID, cwd: CWD, _residentStart: { ino: st.ino, dev: st.dev, byte: byteOf(STAMP_LINE) } };
-    const got = await CL.placeNamed(session, [asked]), none = await CL.placeNamed(null, [asked]);
-    ok(!!got && J(got.lines) === J({ [asked]: { id: `${PREFIX}:u:${U1}`, line: L(U1) } }) && none && none.said === 'no-session' && J(none.lines) === '{}',
-      `at need: the card's own line read back and its re-keyed id answered (${J(got && got.lines)}); no session: nothing, said (${none && none.said})`, { got, none });
+    mm.processLive({ type: 'assistant', uuid: PH, message: { id: 'msg_c1', role: 'assistant', content: [{ type: 'thinking', thinking: 'where is the lantern kept' }] } });
+    const other = mm.messages[mm.messages.length - 1], got = await CL.place(session, { ids: [asked] }), none = await CL.place(null, { ids: [asked] }), rest = await CL.place(session, { ids: [other.id] });
+    const now6 = `${PREFIX}:u:${U1}`;
+    ok(got.placed === 1 && J(got.lines) === J({ [now6]: L(U1) }) && J(got.rekeys) === J([{ from: asked, to: now6 }]) && other !== typed && rest.placed === 1 && J(rest.lines) === J({ [other.id]: L(A1) }) && none.placed === 0 && none.said === 'no-cards',
+      `by name: the named card's own line read back, and the id it had beside the one it has (${J(got)}), its neighbour not among them until it is named (${J(rest.lines)}); no session: nothing, said (${none.said})`, { got, rest, none });
     // 主开发 r10970 B2: NOT MOUNTED — no route of the hub's sessions router names it, and no route file calls it (a GET that re-keys and
-    // broadcasts is a door open to a plain read; mounted by step four as a write: same-origin, one in flight a conversation, its walks bound)
+    // broadcasts is a door open to a plain read)
     const R = require(path.join(REPO, 'src/routes/sessions.js'));
     R.setup({ activeSessions: new Map(), webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (sh) => new SS.SessionMessages(sh, undefined, {}), BUFFERS_DIR: path.join(ROOT, 'buffers'), PERMISSION_MODES: [], hosts: null, serverSetting: () => undefined });
     const paths = R.router.stack.filter((x) => x.route).map((x) => x.route.path);
-    // 主开发 r11411 R2: THE CENSUS NOT LOOSENED — no line of a route file names placeNamed or card-lines, but for the ONE exact line that takes the
-    // module for its six helpers that change no card of the list (r15902, r16001, r16180), allowed by name (a comment line calls nothing), and that name
-    // is used for those six alone; a route line that called the writing functions is caught, by either name (the controls: planted lines)
+    // 主开发 r11411 R2: THE CENSUS NOT LOOSENED — no line of a route file names card-lines, but for the ONE exact line that takes the
+    // module for its seven helpers that change no card of the list (r15902, r16001, r16180, r17789), allowed by name (a comment line calls nothing), and that name
+    // is used for those seven alone; a route line that called the writing functions is caught, by either name (the controls: planted lines)
     const ASHELD_LINE = "    const HELD = require('../server/card-lines.js');";
     const heldUses = (text) => {   // «<times the bare name stands> <what is taken of it>», comment lines left out
       const hits = [...text.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n').matchAll(/\bHELD\b(?:\.(\w+))?/g)].map((x) => x[1] || '');
       return `${hits.filter((x) => !x).length} ${[...new Set(hits.filter(Boolean))].sort().join(' ')}`;
     };
-    // 主开发 r11659 (E7 step four unit C): THE DOOR's two lines, allowed by name too — its POST path and its one call into card-lines (askAtNeed)
-    const DOOR_LINES = ["  router.post('/api/session-card-lines', async (req, res) => {", "    try { r = await require('../server/card-lines.js').askAtNeed(live, b.ids); } catch { r = { lines: {}, said: 'not-read' }; }"];
-    const namesCL = (text) => text.split('\n').filter((l) => /placeNamed|card-lines/.test(l) && l !== ASHELD_LINE && !DOOR_LINES.includes(l) && !/^\s*(\/\/|\*|\/\*)/.test(l));   // a comment line calls nothing
+    const namesCL = (text) => text.split('\n').filter((l) => /card-lines/.test(l) && l !== ASHELD_LINE && !/^\s*(\/\/|\*|\/\*)/.test(l));   // a comment line calls nothing
     const callers = fs.readdirSync(path.join(REPO, 'src/routes')).filter((f) => f.endsWith('.js') && namesCL(read(`src/routes/${f}`)).length);
-    const RTL = read('src/routes/sessions.js').split('\n'), allowedOnce = RTL.filter((l) => l === ASHELD_LINE).length, doorOnce = DOOR_LINES.map((d) => RTL.filter((l) => l === d).length);
+    const RTL = read('src/routes/sessions.js').split('\n'), allowedOnce = RTL.filter((l) => l === ASHELD_LINE).length;
     const cardPaths = R.router.stack.filter((x) => x.route && /card-lines/.test(String(x.route.path))).map((x) => `${Object.keys(x.route.methods || {}).join(',')} ${x.route.path}`);
     const planted = namesCL(`${ASHELD_LINE}\n      const r = await require('../server/card-lines.js').place(live);`).length;
     const uses = heldUses(read('src/routes/sessions.js')), usesPlanted = heldUses(`${read('src/routes/sessions.js')}\n      await HELD.place(live);`);
-    ok(uses === '1 asHeld dueLines findOwn hitsApart ownCards takenBack' && usesPlanted === '1 asHeld dueLines findOwn hitsApart ownCards place takenBack', `the module's name in that router stands once, for its six helpers that change no card of the list (${uses}); the control: a planted HELD.place is seen (${usesPlanted})`, { uses, usesPlanted });
-    ok(paths.length > 5 && J(cardPaths) === J(['post /api/session-card-lines']) && callers.length === 0 && allowedOnce === 1 && J(doorOnce) === '[1,1]' && planted === 1 && !read('server.js').includes('placeNamed'),
-      `the at-need placing is mounted ONCE, as a write: the sessions router's ${paths.length} routes name one card-lines door, ${J(cardPaths)} (E7 step four unit C, section 9); no other route line and not server.js call it (${J(callers)}); the lines allowed by name — the gap route's helpers (section 8) and the door's two — each stand once (${allowedOnce}, ${J(doorOnce)}); the control: a planted route line calling place is caught (${planted})`, { callers, cardPaths });
+    ok(uses === '1 asHeld bornHere dueLines findOwn hitsApart ownCards takenBack' && usesPlanted === '1 asHeld bornHere dueLines findOwn hitsApart ownCards place takenBack', `the module's name in that router stands once, for its seven helpers that change no card of the list (${uses}); the control: a planted HELD.place is seen (${usesPlanted})`, { uses, usesPlanted });
+    ok(paths.length > 5 && cardPaths.length === 0 && callers.length === 0 && allowedOnce === 1 && planted === 1 && !read('server.js').includes('card-lines'),
+      `the placing by name is mounted by no route: none of the sessions router's ${paths.length} is a card-lines door, no route line and not server.js calls it (${J(callers)}); the one line allowed by name, the gap route's helpers (section 8), stands once (${allowedOnce}); the control: a planted route line calling place is caught (${planted})`, { callers, cardPaths });
   }
 
   console.log('§7 THE RE-KEY\'s CENSUS (主开发 r10970 B1: an id moves, so every holder is counted)');
@@ -401,20 +397,16 @@ try {
     const cOk = copyScene(H), cRed = copyScene(H.filter((r) => r.name !== '_webuiCopies'));
     ok(cOk.afloatBefore && !cOk.afloat && cOk.copies === 0 && cOk.users === 1 && cOk.id === `${PREFIX}:u:${U9}` && cRed.afloat,
       `a wrapper copy unclaimed at its card's re-key is claimed after it — the message lands (afloat ${cOk.afloat}), one card; RED (the copies' row left out): it never lands (afloat ${cRed.afloat})`, { cOk, cRed });
-    // (d) THE SWITCH: a row is NOT MOVED (the search index's kept rows; an id on its way to a hub door), so the re-key waits behind
-    // history.rangeCards — off (unset, as by default): a typed message keeps its id and learns no line, the turn's other cards are placed
-    const notMoved = H.filter((r) => r.word === 'not-moved').map((r) => r.name);
-    CL.wire({ serverSetting: () => undefined });
-    const offGo = CL.rekeyOn();
-    const off = scene();
-    const ro = await CL.place({ ...off.session, backend: 'claude', backendSessionId: SID, cwd: CWD, _residentStart: { ino: st.ino, dev: st.dev, byte: byteOf(STAMP_LINE) } });
-    CL.wire({ serverSetting: (k) => (k === 'history.rangeCards' ? true : undefined) });
-    const onGo = CL.rekeyOn();
-    ok(notMoved.length >= 1 && offGo === false && onGo === true && CL.rekeyOn([]) === true && off.typed.id === off.from && !Number.isFinite(off.typed.srcLine) && ro.rekeyed === 0,
-      `a census row not moved (${J(notMoved)}): the re-key waits behind history.rangeCards — off: the typed message keeps its id and no line (${ro.said || ro.placed}); on: it runs; a census with no such row: it runs`, { ro });
-    // 主开发 r11038 T1 — THE DEFAULT's SECOND HALF: a live turn with the switch OFF — the turn's other cards are placed (the scene's three:
-    // the thinking, the text, the tool call), the typed message keeps its hash id and no line, and the op carries no re-key. RED (a
-    // placing that stops when the switch is off): nothing placed
+    // (d) WHAT DOES NOT MOVE (主开发 r17789): two rows — a record nobody reads the id of, and an older page, for which the re-key WAITS. No setting stands before it
+    const OPG = require(path.join(REPO, 'src/server/old-page.js')), oldHolds = (session) => { session._normEpoch = 7; OPG.mark(session, ['op-seq'], {}); return session; };   // an older page's attach marks its epoch
+    const notMoved = H.filter((r) => r.word === 'not-moved').map((r) => r.name), free = scene(), held7 = scene();
+    const seat = (x) => Object.assign(x.session, { backend: 'claude', backendSessionId: SID, cwd: CWD, _residentStart: { ino: st.ino, dev: st.dev, byte: byteOf(STAMP_LINE) } });
+    const go = CL.rekeyMay(seat(free)), wait = CL.rekeyMay(oldHolds(seat(held7))), rf = await CL.place(free.session), ro = await CL.place(held7.session);
+    ok(J(notMoved) === J(['the rewind\'s kept-lines record', 'an older page (no history-at word)']) && go === true && wait === false && rf.rekeyed === 1 && free.typed.id === free.to && free.typed.srcLine === L(U1)
+      && ro.rekeyed === 0 && held7.typed.id === held7.from && !Number.isFinite(held7.typed.srcLine),
+      `the census's rows that do not move are two (${J(notMoved)}); no setting stands before the re-key: it runs (${rf.rekeyed}, line ${free.typed.srcLine}), and waits while an older page holds the conversation (${ro.said || ro.placed})`, { rf, ro });
+    // 主开发 r11038 T1: a live turn WHILE THE RE-KEY WAITS — the turn's other cards are placed (the scene's three: the thinking, the text, the
+    // tool call), the typed message keeps its hash id and no line, and the op carries no re-key. RED (a placing that stops there): nothing placed
     const liveTurn = () => {
       const mm = createMessageManager('claude', PREFIX, { threadId: SID });
       const ops = [];
@@ -428,16 +420,12 @@ try {
       const typed = mm.messages.find((m) => m.role === 'user' && !(m.content || []).some((b) => b && b.type === 'tool_result'));
       return { mm, ops, typed, from: typed && typed.id, session: { _normalizer: mm, backend: 'claude', backendSessionId: SID, cwd: CWD, _residentStart: { ino: st.ino, dev: st.dev, byte: byteOf(STAMP_LINE) } } };
     };
-    const OFF = { serverSetting: () => undefined };
-    CL.wire(OFF);
-    const t1 = liveTurn(), t1n = t1.ops.length, r1 = await CL.place(t1.session), op1 = t1.ops.slice(t1n).filter((o) => o.op === 'lines');
-    const STOPS = MUT.load('src/server/card-lines.js', anchored(read('src/server/card-lines.js'), '    if (a && a.rekey && !rekeyGo) continue;', '    if (!rekeyGo) continue;', 'a placing that stops when the switch is off'), 'stops-off');
-    STOPS.wire(OFF);
-    const t2 = liveTurn(), r2 = await STOPS.place(t2.session);
-    CL.wire({ serverSetting: (k) => (k === 'history.rangeCards' ? true : undefined) });
+    const t1 = liveTurn(), t1n = t1.ops.length, r1 = await CL.place(oldHolds(t1.session)), op1 = t1.ops.slice(t1n).filter((o) => o.op === 'lines');
+    const STOPS = MUT.load('src/server/card-lines.js', anchored(read('src/server/card-lines.js'), '    if (a && a.rekey && !rekeyGo) continue;', '    if (!rekeyGo) continue;', 'a placing that stops while the re-key waits'), 'stops-off');
+    const t2 = liveTurn(), r2 = await STOPS.place(oldHolds(t2.session));
     ok(r1.placed === 3 && r1.rekeyed === 0 && t1.typed.id === t1.from && String(t1.from).includes(':h:') && !Number.isFinite(t1.typed.srcLine) && op1.length === 1
        && Object.keys(op1[0].lines).length === 3 && !('rekeys' in op1[0]) && !(t1.from in op1[0].lines) && r2.placed === 0,
-      `the switch off, a live turn: its other cards placed (${r1.placed}: ${J(op1[0] && Object.values(op1[0].lines))}), the typed message keeps its hash id and no line, the op carries no re-key; RED (a placing that stops when the switch is off): ${r2.placed} placed`, { r1, r2 });
+      `a live turn while the re-key waits: its other cards placed (${r1.placed}: ${J(op1[0] && Object.values(op1[0].lines))}), the typed message keeps its hash id and no line, the op carries no re-key; RED (a placing that stops there): ${r2.placed} placed`, { r1, r2 });
     // (e) THE PAGE's LIST IS CLOSED: every Map and Set the view makes (chat-view.js, chat-view-seek.js) is a row of REKEY_PAGE, each with a
     // word and its why. RED: the list without one row names it
     const CVS = read('src/lib/chat-view.js');
@@ -579,19 +567,6 @@ try {
     const cnt = countScene(H), cntRed = countScene(H.filter((r) => r.name !== '_rkCounts'));
     ok(cnt.counted === 2 && cnt.again === `${cnt.to}.1` && cntRed.again === cntRed.to,
       `the re-keyed key counted: a later mint of it draws ${cnt.again} (never ${cnt.to}); RED (the count row left out): it mints ${cntRed.again} — two cards, one id`, { cnt, cntRed });
-    // 主开发 r11038 S5 — THE SWITCH READ AGAIN AFTER THE WAIT: turned off while the walk runs, the typed message keeps its hash id and no line
-    // (the turn's other cards placed). RED (the switch read before the wait only): it is re-keyed
-    const offDuring = async (M) => {
-      const t = liveTurn(), was = CX.transcriptFoldsAsync;
-      M.wire({ serverSetting: (k) => (k === 'history.rangeCards' ? true : undefined) });
-      CX.transcriptFoldsAsync = async (...args) => { M.wire({ serverSetting: () => undefined }); return was(...args); };
-      try { const r = await M.place(t.session); return { r, id: t.typed.id, from: t.from, line: t.typed.srcLine }; } finally { CX.transcriptFoldsAsync = was; M.wire({ serverSetting: (k) => (k === 'history.rangeCards' ? true : undefined) }); }
-    };
-    const s5 = await offDuring(CL);
-    const ONCE = MUT.load('src/server/card-lines.js', anchored(read('src/server/card-lines.js'), '  const rekeyStill = !asks.some((a) => a.rekey) || rekeyMay(session);', '  const rekeyStill = true;', 'the switch read before the wait only'), 'switch-once');
-    const s5red = await offDuring(ONCE);
-    ok(s5.r.placed === 3 && s5.r.rekeyed === 0 && s5.id === s5.from && !Number.isFinite(s5.line) && s5red.r.rekeyed === 1 && s5red.id !== s5red.from,
-      `the switch turned off during the walk: the typed message keeps its id and no line, the other ${s5.r.placed} placed; RED (read before the wait only): it is re-keyed (${s5red.r.rekeyed})`, { s5, s5red });
   }
 
   console.log('§8 THE OLDER PAGE (E7 step four unit B: src/server/old-page.js; card-lines rekeyMay and asHeld; the page\'s two names)');
@@ -599,15 +574,14 @@ try {
     // 主开发 r11220 / r11222. A page whose attach did not say «history-at» is an older bundle: it reads no `lines` op. While one holds the
     // conversation the re-key WAITS (the typed message keeps its hash id and no line, the turn's other cards are placed); the wait ends
     // when the last one leaves. The page WITH the word reads older pages by range — E4's cards, a typed message under its record's key —
-    // and the at road names such a card by the id the conversation HOLDS (asHeld); a page knows a typed message by either name (cardNames).
+    // and the route names such a card by the id the conversation HOLDS (asHeld); a page knows a typed message by either name (cardNames).
     const OP = require(path.join(REPO, 'src/server/old-page.js'));
-    const HAT = require(path.join(REPO, 'src/history-at.js'));
+    const { anchorable } = require(path.join(REPO, 'src/history-at.js')), anchorOf = (cards) => (cards.find((c) => c && anchorable(c.uuid)) || {}).uuid || null;   // the topmost card a page can be asked by
     const HC = await import(pathToFileURL(path.join(REPO, 'src/lib/history-causes.js')).href);
     const realConvert = CX.transcriptConvertAsync;
     CX.transcriptConvertAsync = async (fp2, backend, q) => CX.transcriptConvert(fp2, backend, q);   // the converter as the pool's worker runs it
     const { createTranscriptService } = require(path.join(REPO, 'src/transcript-service.js'));
     const svc = createTranscriptService({ activeSessions: new Map(), createSessionMessages: (sh) => new SS.SessionMessages(sh, undefined, {}), hosts: null });
-    const ON = { serverSetting: (k) => (k === 'history.rangeCards' ? true : undefined) };
     try {
       const P8 = 'c1a00000-0000-4000-8000-0000000c0008', SID8 = 'c1a00000-0000-4000-8000-0000000a0008';
       const VG = 'c1a00000-0000-4000-8000-0000000008f1';   // r11614 T1: ONE record the CLI folded two queued sends into
@@ -646,8 +620,7 @@ try {
       };
       const CLSRC8 = read('src/server/card-lines.js');
       const WAIT_LINE = "  try { return !require('./old-page.js').holds(session); } catch { return false; }";
-      const mut8 = (from, to, why, tag) => { const M = MUT.load('src/server/card-lines.js', anchored(CLSRC8, from, to, why), tag); M.wire(ON); return M; };
-      CL.wire(ON);
+      const mut8 = (from, to, why, tag) => MUT.load('src/server/card-lines.js', anchored(CLSRC8, from, to, why), tag);
 
       // (a) THE WAIT: an older page holds the conversation — the typed message keeps its hash id and no line, the turn's other card is
       // placed, the op carries no re-key. RED (the wait left out): it is re-keyed, and the older page — which reads no `lines` op — holds the
@@ -677,7 +650,7 @@ try {
       // (b) THE WAIT OUTLIVES THE SOCKET, ONE EPOCH (主开发 r11411 M1 / r11414): the older page's socket closes (its entry goes from the
       // clients map — a sleeping laptop, a lost link, or its reload: the hub cannot tell which); its attach MARKED the conversation with its
       // epoch, so the next turn's typed message WAITS too. The epoch moves (a hub restart, a rebuild of the history): the wait ends — the
-      // at-need placing re-keys the waited ones, their lines placed. RED (the mark left out — the wait for the attached only): both
+      // next placing re-keys the waited ones, their lines placed. RED (the mark left out — the wait for the attached only): both
       // are re-keyed while the older page is away; RED (a wait for ANY page): after the epoch moved the page with the word still holds both
       const MARKLESS = "  try { const P = require('./old-page.js'); for (const [w, c] of (session && session.clients) || []) if (P.oldPage(w, c)) return false; return true; } catch { return false; }";
       const endScene = async (M) => {
@@ -688,7 +661,7 @@ try {
         const r2 = await M.place(h.session);
         const away = { t2: t2.id, marked: OP.marked(h.session) };
         h.session._normEpoch += 1;   // the epoch moves
-        await M.placeNamed(h.session, [f1, f2]);
+        await M.place(h.session, { ids: [f1, f2] });
         return { r2, away, f1, f2, t1: { id: t1.id, line: t1.srcLine }, t2: { id: t2.id, line: t2.srcLine }, marked: OP.marked(h.session) };
       };
       const MKL = mut8(WAIT_LINE, MARKLESS, 'the mark left out (the wait for the attached only)', 'markless');
@@ -696,7 +669,7 @@ try {
         enAny = await endScene(mut8(WAIT_LINE, '  return !(session && session.clients && session.clients.size);', 'a wait for any page', 'any-page'));
       ok(en.r2.rekeyed === 0 && en.away.t2 === en.f2 && en.away.marked && !en.marked && en.t1.id === `${P8}:u:${V1}` && en.t2.id === `${P8}:u:${V2}` && en.t1.line === L8(V1) && en.t2.line === L8(V2)
          && enRed.r2.rekeyed === 2 && enRed.away.t2 === `${P8}:u:${V2}` && enAny.t1.id === enAny.f1 && enAny.t2.id === enAny.f2,
-        `the older page's socket closed: the next turn's typed message waits too (${en.r2.rekeyed} re-keyed — the mark stands at the epoch); the epoch moved: the at-need placing re-keys both (lines ${en.t1.line}, ${en.t2.line}); RED (the mark left out): re-keyed while the page is away (${enRed.r2.rekeyed}); RED (a wait for any page): both kept after the epoch moved`, { en, enRed, enAny });
+        `the older page's socket closed: the next turn's typed message waits too (${en.r2.rekeyed} re-keyed — the mark stands at the epoch); the epoch moved: the next placing re-keys both (lines ${en.t1.line}, ${en.t2.line}); RED (the mark left out): re-keyed while the page is away (${enRed.r2.rekeyed}); RED (a wait for any page): both kept after the epoch moved`, { en, enRed, enAny });
 
       // THE PAGE, as src/lib/chat-view-seek.js draws an older page: what it holds by BOTH names (its window's cards, the older cards drawn
       // above it), then the hub's answer through slabCardsToDraw; its re-key is the real _rekeyCard over the real REKEY_PAGE
@@ -718,13 +691,15 @@ try {
       };
       const onPage = (v) => [...v._messages.map((m) => m.id), ...v.gap.map((g) => g.dataset.gapId)];
       const gap8 = CX.jsonlGapInfo(fp8, null, { always: true });
-      const olderOf = async (anchor) => (await svc.olderAt({ backend: 'claude', sessionId: SID8, cwd: CWD }, fp8, gap8, { before: anchor, prefix: P8, count: 2000 })).messages || [];
+      const REF8 = { backend: 'claude', sessionId: SID8, cwd: CWD };
+      /** the page above a file line, the line of the record `anchor` read back (as a page whose file moved asks it): the range's cards, the record's own line among them */
+      const olderOf = async (anchor) => { const at = await svc.lineOfRecord(REF8, fp8, anchor); return (await svc.gapSlabAt(REF8, fp8, 0, at.line + 1, { prefix: P8, ranges: true, results: true, totalLines: gap8.totalLines })).messages || []; };
       const SEEN = (ids, u, h) => ids.filter((id) => id === h || id === `${P8}:u:${u}`).length;
 
       // (c) TWO PAGES ON ONE CONVERSATION (r11220): the older page holds it through two turns — both typed messages keep their hash ids.
       // The OLDER page reads by index: every card once, under the ids the conversation holds. The page WITH THE WORD holds a window that
-      // begins at the second turn and reads its first older page by range, anchored at that window's first card with a record's uuid: the
-      // range brings both typed messages under their records' keys, the at road names them by the held ids (the route's call: asHeld) —
+      // begins at the second turn and reads its first older page by range, up to that window's first card with a record's uuid: the
+      // range brings both typed messages under their records' keys, the route names them by the held ids (asHeld) —
       // the second is dropped (held), the first is drawn under the id the conversation holds. RED (the answer as drawn): the first is drawn
       // under an id no card of the conversation holds (a search hit and every op name the held one: a jump to it lands nowhere)
       // (r11411 R5: the older page's half reads what it was SENT — its creates as they went out — then its next read by index, merged by
@@ -737,7 +712,7 @@ try {
       const tr = await twoTurns(mut8(WAIT_LINE, '  return true;', 'the wait left out', 'no-wait-c'));
       const trHash = tr.sent.filter((id) => id.includes(':h:')), oldSeenRed = [...new Set([...tr.sent, ...tr.h.mm.messages.map((m) => m.id)])];
       const win = C.mm.messages.slice(C.mm.messages.indexOf(c2));
-      const anchor = HAT.anchorOf(win);
+      const anchor = anchorOf(win);
       const reply = await olderOf(anchor);
       const pg = pageOf(win), pgRed = pageOf(win);
       drawInto(pg, CL.asHeld(C.mm, reply));
@@ -749,13 +724,13 @@ try {
          && trHash.length === 2 && SEEN(oldSeenRed, V1, trHash[0]) === 2 && SEEN(oldSeenRed, V2, trHash[1]) === 2
          && new Set(seen).size === seen.length && SEEN(seen, V1, c1.id) === 1 && SEEN(seen, V2, c2.id) === 1 && seen.includes(c1.id) && seen.includes(c2.id) && OLDER8.every((r) => seen.includes(`${P8}:u:${r.uuid}`))
          && seenRed.includes(`${P8}:u:${V1}`) && !seenRed.includes(c1.id) && !hubIds.includes(`${P8}:u:${V1}`)
-         && RT.includes("const s = seamOf().by === 'live' ? activeSessions.get(req.query.sid) : null; return (s && s._normalizer) || null;") && RT.includes('const mm = listOf(); return mm ? HELD.asHeld(mm, cards, { from: listFrom(), ring: ringOf() }) : cards;') && RT.includes('...(back.cards ? { ...withOwn(asHeld(back.cards), older),'),
+         && RT.includes("const s = seamOf().by === 'live' ? activeSessions.get(req.query.sid) : null; return (s && s._normalizer) || null;") && RT.includes('const mm = listOf(); return mm ? HELD.asHeld(mm, cards, { from: listFrom(), ring: ringOf() }) : cards;') && RT.includes('res.json({ ...withOwn(asHeld(back.cards), slab),'),
         `two pages on one conversation, an older one holding it: by index the older page sees ${oldSeen.size} cards, each once, under the conversation's ids; by range the page with the word sees ${seen.length} (its window from the second turn, ${pg.gap.length} drawn above it), each once — the first typed message under the id the conversation holds (the route names it so: asHeld); RED (the wait left out): the older page holds each typed message under both ids; RED (the answer as drawn): it is drawn as ${String(seenRed.find((id) => id.endsWith(V1)) || '').slice(-14)}, an id no card of the conversation holds`, { seen, seenRed });
 
       // (d) THE ORDER (r11222 (1)): a reply composed BEFORE a re-key and read AFTER that re-key's `lines` op, and the other way round — the
       // page knows a typed message by its hash id and by its record's (cardNames: the card carries its record's uuid from the stamp on, and
-      // the reply keeps it on the card it names by the held id), so either order draws it once. The re-key here is the real placing at need
-      // (placeNamed: at a moment the leg chooses). RED (one name a card — the draw by id only): twice
+      // the reply keeps it on the card it names by the held id), so either order draws it once. The re-key here is the real placing by name
+      // (at a moment the leg chooses). RED (one name a card — the draw by id only): twice
       const HSRC = read('src/lib/history-causes.js');
       const ONENAME = await import(pathToFileURL(MUT.write('src/lib/history-causes.js', anchored(HSRC, '  return i > 0 && UUID_SHAPE.test(u) && !/-0{11,}1?$/.test(u) ? [id, `${id.slice(0, i)}:u:${u}`] : [id];', '  return [id];', 'one name a card'), 'one-name', { esm: true })).href);
       const orderScene = async (H) => {
@@ -768,7 +743,7 @@ try {
         const A = pageOf(w), B = pageOf(w);
         h.session.clients.delete(h.OLD); h.session._normEpoch += 1;   // the older page gone and the epoch moved: the wait ends (r11414)
         const n0 = h.ops.length;
-        const r = await CL.placeNamed(h.session, [hashId]);
+        const r = await CL.place(h.session, { ids: [hashId] });
         const op = h.ops.slice(n0).find((o) => o.op === 'lines');
         const after = CL.asHeld(h.mm, await olderOf(V1));    // composed after it: the record's id
         for (const x of op ? op.rekeys || [] : []) A._rekeyCard(x.from, x.to);   // A took the op first, then reads the earlier reply
@@ -778,7 +753,7 @@ try {
         return { r, hashId, rec: `${P8}:u:${V1}`, before: before.find((m) => m.uuid === V1), A: onPage(A), B: onPage(B) };
       };
       const od = await orderScene(HC), odRed = await orderScene(ONENAME);
-      ok(od.r.lines && od.r.lines[od.hashId] && od.r.lines[od.hashId].id === od.rec && od.before && od.before.id === od.hashId && od.before.uuid === V1
+      ok(J(od.r.rekeys) === J([{ from: od.hashId, to: od.rec }]) && od.before && od.before.id === od.hashId && od.before.uuid === V1
          && SEEN(od.A, V1, od.hashId) === 1 && od.A.includes(od.rec) && SEEN(od.B, V1, od.hashId) === 1 && od.B.includes(od.rec)
          && SEEN(odRed.A, V1, odRed.hashId) === 2 && SEEN(odRed.B, V1, odRed.hashId) === 2
          && SEEK8.includes('        for (const m of this._messages || []) holdNames(held, m);') && SEEK8.includes("        for (const g of this._messageList.querySelectorAll('.chat-gap-msg[data-gap-id]')) { holdNames(held, { id: g.dataset.gapId, uuid: g._gapUuid });"),
@@ -794,53 +769,53 @@ try {
         await CL.place(h.session);
         const w = h.mm.messages.slice(h.mm.messages.indexOf(t2));
         const v = pageOf(w, rows);
-        drawInto(v, CL.asHeld(h.mm, await olderOf(HAT.anchorOf(w))));
+        drawInto(v, CL.asHeld(h.mm, await olderOf(anchorOf(w))));
         const drawnAs = v.gap.map((g) => g.dataset.gapId).find((id) => id === t1.id) || null;
         h.session.clients.delete(h.OLD); h.session._normEpoch += 1;   // the older page gone and the epoch moved: the wait ends (r11414)
         const n0 = h.ops.length;
-        await CL.placeNamed(h.session, [t1.id, t2.id]);
+        await CL.place(h.session, { ids: [t1.id, t2.id] });
         for (const o of h.ops.slice(n0)) if (o.op === 'lines') for (const x of o.rekeys || []) v._rekeyCard(x.from, x.to);
-        drawInto(v, CL.asHeld(h.mm, await olderOf(HAT.anchorOf(v._messages))));   // a later older page, after the re-key
+        drawInto(v, CL.asHeld(h.mm, await olderOf(anchorOf(v._messages))));   // a later older page, after the re-key
         const g1 = v.gap.find((g) => g._gapUuid === V1);
         return { drawnAs, hub: h.mm.messages.map((m) => m.id), seen: onPage(v), g1: g1 && { gap: g1.dataset.gapId, card: g1.dataset.cardId } };
       };
-      const af = await afterScene(PAGE8.REKEY_PAGE), afRed = await afterScene(PAGE8.REKEY_PAGE.filter((r) => !String(r[0]).startsWith('the older cards the at road drew')));
+      const af = await afterScene(PAGE8.REKEY_PAGE), afRed = await afterScene(PAGE8.REKEY_PAGE.filter((r) => !String(r[0]).startsWith('the older cards drawn by line')));
       const rec1 = `${P8}:u:${V1}`, rec2 = `${P8}:u:${V2}`;
       ok(!!af.drawnAs && String(af.drawnAs).includes(':h:') && af.hub.includes(rec1) && af.hub.includes(rec2) && af.g1 && af.g1.gap === rec1 && af.g1.card === rec1
          && new Set(af.seen).size === af.seen.length && af.seen.includes(rec1) && af.seen.includes(rec2) && !af.seen.some((id) => String(id).includes(':h:'))
          && afRed.g1 && afRed.g1.gap === afRed.drawnAs && !afRed.hub.includes(afRed.g1.gap),
         `after the wait: the card drawn above the window under the held id (${String(af.drawnAs).slice(-12)}) moves with the resident's when its re-key runs — ${af.seen.length} cards, each once, every typed message under its record's id; RED (the drawn cards' row left out): it keeps ${String(afRed.g1 && afRed.g1.gap).slice(-12)}, an id no card holds`, { af, afRed });
 
-      // (f) THE JOURNAL's LINE (ii) AND THE MARK (r11414): an older page's attach is said ONCE a conversation a run, by its id only, only where
-      // the road would be open for a page with the word, bounded (past `max` one line says the rest are not named); a page with the word, the
-      // switch off, a paired machine's, a harness without record uuids: nothing. Who counts as an older page: a page's socket whose attach did
+      // (f) THE JOURNAL's LINE (ii) AND THE MARK (r11414): an older page's attach is said ONCE a conversation a run, by its id only, only where a
+      // card's id can change under it, bounded (past `max` one line says the rest are not named); a page with the word, a paired
+      // machine's, a harness without record uuids: nothing. Who counts as an older page: a page's socket whose attach did
       // not say the word (none at all counts: the safe side); a headless creator's sink is no page, nor a viewer-only entry. r11411 R5: THE
-      // HUB's OWN STEP DRIVEN — old-page.js atAttach over the attach's own frame, the session, the switch and the REAL harness registry
+      // HUB's OWN STEP DRIVEN — old-page.js atAttach over the attach's own frame, the session and the REAL harness registry
       // (src/harnesses: claude's cards carry their record's uuid, codex's do not): the conversation marked at its epoch and the line said;
       // a page with the word marks nothing; a headless sink nothing. The hub calls it at every attach's answer, the create marks too (pinned)
       const lines8 = [], say = OP.sayer({ max: 2, log: (x) => lines8.push(x) });
-      const open = { rangeCards: true, cardUuid: true, host: null };
-      const said = [say({ sid: 'conv-1', caps: NOWORD, ...open }), say({ sid: 'conv-1', caps: NOWORD, ...open }), say({ sid: 'conv-2', caps: WORD, ...open }), say({ sid: 'conv-3', caps: NOWORD, ...open, rangeCards: undefined }),
+      const open = { cardUuid: true, host: null };
+      const said = [say({ sid: 'conv-1', caps: NOWORD, ...open }), say({ sid: 'conv-1', caps: NOWORD, ...open }), say({ sid: 'conv-2', caps: WORD, ...open }),
         say({ sid: 'conv-4', caps: NOWORD, ...open, host: 'machine-b' }), say({ sid: 'conv-5', caps: null, ...open, cardUuid: false }), say({ sid: 'conv-6', caps: null, ...open }), say({ sid: 'conv-7', caps: NOWORD, ...open }), say({ sid: 'conv-8', caps: NOWORD, ...open })];
       const who = [OP.oldPage({}, { caps: NOWORD }), OP.oldPage({}, { caps: null }), OP.oldPage({}, {}), OP.oldPage({}, { caps: WORD }), OP.oldPage({ _headless: true }, { caps: null }), OP.oldPage({}, { caps: null, viewer: true, viewerOnly: true })];
       const HR = require(path.join(REPO, 'src/harnesses'));
       const lines9 = [], say9 = OP.sayer({ log: (x) => lines9.push(x) });
       const sC = { backend: 'claude', host: null, _normEpoch: 77 }, sW = { backend: 'claude', host: null, _normEpoch: 77 }, sX = { backend: 'codex', host: null, _normEpoch: 77 }, sH = { backend: 'claude', host: null, _normEpoch: 77 };
-      const at = [OP.atAttach({ ws: {}, data: { sessionId: 'conv-c', caps: NOWORD }, session: sC, rangeCards: true, harnessOf: HR.get, say: say9 }),
-        OP.atAttach({ ws: {}, data: { sessionId: 'conv-w', caps: WORD }, session: sW, rangeCards: true, harnessOf: HR.get, say: say9 }),
-        OP.atAttach({ ws: {}, data: { sessionId: 'conv-x', caps: NOWORD }, session: sX, rangeCards: true, harnessOf: HR.get, say: say9 }),
-        OP.atAttach({ ws: { _headless: true }, data: { sessionId: 'conv-h' }, session: sH, rangeCards: true, harnessOf: HR.get, say: say9 })];
+      const at = [OP.atAttach({ ws: {}, data: { sessionId: 'conv-c', caps: NOWORD }, session: sC, harnessOf: HR.get, say: say9 }),
+        OP.atAttach({ ws: {}, data: { sessionId: 'conv-w', caps: WORD }, session: sW, harnessOf: HR.get, say: say9 }),
+        OP.atAttach({ ws: {}, data: { sessionId: 'conv-x', caps: NOWORD }, session: sX, harnessOf: HR.get, say: say9 }),
+        OP.atAttach({ ws: { _headless: true }, data: { sessionId: 'conv-h' }, session: sH, harnessOf: HR.get, say: say9 })];
       const WH = read('src/ws-handler.js'), WC = read('src/ws-create.js');
-      ok(J(said) === J([true, false, false, false, false, false, true, false, false]) && lines8.length === 3 && lines8[0].includes('conv-1') && lines8[1].includes('conv-6') && lines8[2].includes('more than 2') && !lines8[2].includes('conv-7')
+      ok(J(said) === J([true, false, false, false, false, true, false, false]) && lines8.length === 3 && lines8[0].includes('conv-1') && lines8[1].includes('conv-6') && lines8[2].includes('more than 2') && !lines8[2].includes('conv-7')
          && J(who) === J([true, true, true, false, false, false]) && OP.SAID_MAX === 256
          && J(at) === J([{ marked: true, said: true }, { marked: false, said: false }, { marked: true, said: false }, { marked: false, said: false }])
          && OP.marked(sC) && sC._olderPageEpoch === 77 && !OP.marked(sW) && OP.marked(sX) && !OP.marked(sH) && lines9.length === 1 && lines9[0].includes('conv-c')
-         && WH.includes("              try { require('./server/old-page.js').atAttach({ ws, data, session, rangeCards: serverSetting('history.rangeCards'), harnessOf }); } catch { }   // 主开发 r11220 (ii) / r11414: an older page's attach marks the conversation (its epoch) and is said once a conversation a run\n              const livePayload = { type: 'attached',")
+         && WH.includes("              try { require('./server/old-page.js').atAttach({ ws, data, session, harnessOf }); } catch { }   // 主开发 r11220 (ii) / r11414: an older page's attach marks the conversation (its epoch) and is said once a conversation a run\n              const livePayload = { type: 'attached',")
          && WC.includes("            session._normEpoch = Date.now();\n            try { require('./server/old-page.js').mark(session, clientCaps(data), ws); } catch { }"),
-        `the journal: an older page's attach said once a conversation (${lines8.length} lines: two named, then «more than 2» once), never for a page with the word, the switch off, a paired machine's or a harness without record uuids; older = a page's socket without the word (none counts), never a headless sink nor a viewer-only entry; the hub's own step (atAttach, the real harness registry): marked and said for claude, marked and not said for codex, nothing for a page with the word or a headless sink — called at every attach's answer, and the create marks`, { said, lines8, who, at, lines9 });
+        `the journal: an older page's attach said once a conversation (${lines8.length} lines: two named, then «more than 2» once), never for a page with the word, a paired machine's or a harness without record uuids; older = a page's socket without the word (none counts), never a headless sink nor a viewer-only entry; the hub's own step (atAttach, the real harness registry): marked and said for claude, marked and not said for codex, nothing for a page with the word or a headless sink — called at every attach's answer, and the create marks`, { said, lines8, who, at, lines9 });
 
       // (g) THE RETURN (主开发 r11411 M1 / r11414): the older page's socket closes (a sleeping laptop, a lost link); a turn ends while it is
-      // away, and an at-need placing asks for the first turn's typed message (another page's jump). It comes back BY SEQ (the ring's frames
+      // away, and a placing by name asks for the first turn's typed message. It comes back BY SEQ (the ring's frames
       // since its last — the real ring and the real resume rung; it reads no `lines` op) or PAST THE RING (its catch-up from its window's
       // end). The mark holds every re-key through the absence: whichever way it returns, every card once, under the ids the hub holds. RED
       // (the mark left out — the wait for the attached only): re-keyed in the gap — by seq the second typed message, past the ring the first,
@@ -856,7 +831,7 @@ try {
         h.session.clients.delete(h.OLD);
         turn(h.mm, 2);
         await M.place(h.session);
-        await M.placeNamed(h.session, [t1.id]);
+        await M.place(h.session, { ids: [t1.id] });
         const hub = h.mm.messages.map((m) => String(m.id));
         const rung = SB.resumeFor(h.session, { sinceSeq: seq0, sinceEpoch: h.session._normEpoch });
         const bySeq = [...win];   // an older bundle applies the replay: a create adds its card, a `lines` op is not read
@@ -866,19 +841,19 @@ try {
         return { held: rung.held, seq: merged(bySeq), past: merged(pastRing), hx: sent.filter((id) => id.includes(':h:')), h };
       };
       const rt = await returnScene(CL), rtRed = await returnScene(MKL);
-      rt.h.session._normEpoch += 1;   // the epoch moves: the wait ends, the at-need placing re-keys
-      await CL.placeNamed(rt.h.session, rt.hx);
+      rt.h.session._normEpoch += 1;   // the epoch moves: the wait ends, the next placing re-keys
+      await CL.place(rt.h.session, { ids: rt.hx });
       const byEpoch = SB.resumeFor(rt.h.session, { sinceSeq: SB.opRingOf(rt.h.session).seq, sinceEpoch: rt.h.session._normEpoch - 1 });
       const rebuilt = rt.h.mm.messages.map((m) => String(m.id));   // its own handler rebuilds the window from the slab: the hub's ids
       rt.h.session.clients.set(rt.h.OLD, { cols: 120, rows: 30, caps: NOWORD });
-      const reAt = OP.atAttach({ ws: rt.h.OLD, data: { sessionId: P8, caps: NOWORD }, session: rt.h.session, rangeCards: true, harnessOf: null, say: () => false });
+      const reAt = OP.atAttach({ ws: rt.h.OLD, data: { sessionId: P8, caps: NOWORD }, session: rt.h.session, harnessOf: null, say: () => false });
       const once = (r, ids) => r.hx.length === 2 && SEEN(ids, V1, r.hx[0]) === 1 && SEEN(ids, V2, r.hx[1]) === 1;
       ok(rt.held && once(rt, rt.seq) && once(rt, rt.past) && rtRed.held && SEEN(rtRed.seq, V2, rtRed.hx[1]) === 2 && SEEN(rtRed.past, V1, rtRed.hx[0]) === 2
          && byEpoch.held === false && byEpoch.why === 'epoch' && once(rt, rebuilt) && rebuilt.includes(`${P8}:u:${V1}`) && rebuilt.includes(`${P8}:u:${V2}`) && reAt.marked && OP.marked(rt.h.session),
-        `the older page returns after a turn and an at-need placing in its absence: by seq (the ring's replay) and past the ring (the catch-up), every card once under the hub's ids; RED (the mark left out): by seq the second typed message twice, past the ring the first twice; the epoch moved: it returns by epoch (${byEpoch.why}), its window rebuilt under the record ids, and its attach marks the new epoch`, { rt: { seq: rt.seq, past: rt.past }, rtRed: { seq: rtRed.seq, past: rtRed.past }, rebuilt });
+        `the older page returns after a turn and a placing by name in its absence: by seq (the ring's replay) and past the ring (the catch-up), every card once under the hub's ids; RED (the mark left out): by seq the second typed message twice, past the ring the first twice; the epoch moved: it returns by epoch (${byEpoch.why}), its window rebuilt under the record ids, and its attach marks the new epoch`, { rt: { seq: rt.seq, past: rt.past }, rtRed: { seq: rtRed.seq, past: rtRed.past }, rebuilt });
 
-      // (h) THE PAGE's RULE READS NO SWITCH (r11411 R4 (b)): two queued sends the CLI folded into ONE record — the wrapper stamps both frames
-      // with that record's uuid (the real normalizer; no placing, no re-key: as with history.rangeCards off). The window holds the second; the
+      // (h) THE PAGE's RULE READS NO SETTING (r11411 R4 (b)): two queued sends the CLI folded into ONE record — the wrapper stamps both frames
+      // with that record's uuid (the real normalizer; no placing, no re-key). The window holds the second; the
       // index road's slab brings the first, and a range brings the record's own card: the first is DRAWN (a card is never lost by the rule),
       // the record's card is dropped (a second copy of one record); the rule reads no setting. RED (the record's id a hash card wears held as
       // a card — this unit's rule before its follow): the first send is lost
@@ -894,7 +869,7 @@ try {
       const fd = foldDraw(HC), fdRed = foldDraw(WORNASID);
       const SRC_DRAW = HSRC.slice(HSRC.indexOf('export function slabCardsToDraw('), HSRC.indexOf('export function holdNames('));
       ok(!!fA && !!fB && fA.uuid === VF && fB.uuid === VF && fA.id !== fB.id && fd.length === 2 && fd.includes(fA.id) && fd.includes(fB.id) && !fd.includes(`${P8}:u:${VF}`)
-         && !fdRed.includes(fA.id) && SRC_DRAW.length > 200 && !/setting|rangeCards/i.test(SRC_DRAW),
+         && !fdRed.includes(fA.id) && SRC_DRAW.length > 200 && !/setting/i.test(SRC_DRAW),
         `two folded sends (one record …${VF.slice(-4)}): the window holds the second, the slab brings the first and the record's card — the first drawn, the record's card dropped (${fd.length} cards); the rule reads no setting; RED (the worn name held as a card): the first send lost (${fdRed.length})`, { fd, fdRed });
 
       // (i) A CURRENT PAGE NEVER HOLDS THE RE-KEY (r11411 R1 / r11414): a page that opened only a helper's view of the conversation — its entry
@@ -942,7 +917,7 @@ try {
         await CL.place(h.session);   // the older page holds it: it waits
         h.session.clients.delete(h.OLD); h.session._normEpoch += 1;   // gone, the epoch moved: the wait ends
         const n0 = h.ops.length;
-        await CL.placeNamed(h.session, [hashId]);
+        await CL.place(h.session, { ids: [hashId] });
         const op = h.ops.slice(n0).find((o) => o.op === 'lines');
         drawInto(v, CL.asHeld(h.mm, await olderOf(V1)));   // a reply composed after the re-key, read BEFORE its op
         const pre = onPage(v);
@@ -955,7 +930,7 @@ try {
 
       // (j) A SEARCH HIT LANDS ON ITS OWN CARD (r11411 R3) — and THE NAMED LIMIT of a page WITH the word that slept past the ring while a re-key
       // ran (r11414): no `lines` op reaches it (its resume is the catch-up from its window's end), so its card keeps the hash id and lacks its
-      // line until the view reads itself again; nothing is drawn twice (the at road's reply under the record's id is dropped: the card wears
+      // line until the view reads itself again; nothing is drawn twice (an older page's reply under the record's id is dropped: the card wears
       // it), and a search hit naming the record's id lands on it — a window card or a drawn older card (src/lib/chat-search.js cardElOf, by
       // both names). RED (the landing by one name, as before this follow): «another card»
       const CSRC = read('src/lib/chat-search.js');
@@ -963,7 +938,7 @@ try {
       const LAND = landOf(CSRC), LAND_RED = landOf(anchored(CSRC, '    if (cardNames({ id: d.msgId || d.cardId, uuid }).some((n) => cardKeyOf(n) === want)) return el;', '    if (cardKeyOf(d.msgId || d.cardId) === want) return el;', 'the landing by one name'));
       const S = hub8({ old: false }), pageS = livePage(S, EDIT_REAL), s1 = turn(S.mm, 1), hashS = s1.id;
       await CL.place(S.session);   // no older page: the turn's end re-keys it — this page slept past the ring: its `lines` op never reached it
-      drawInto(pageS, CL.asHeld(S.mm, await olderOf(V1)));   // the at road's reply after the re-key: the record's id
+      drawInto(pageS, CL.asHeld(S.mm, await olderOf(V1)));   // an older page's reply after the re-key: the record's id
       const listOf = (els) => ({ querySelectorAll: () => els });
       const winList = listOf(pageS._messages.map((m) => ({ dataset: { msgId: m.id }, _rawMsg: m }))), gapList = listOf([{ dataset: { cardId: hashS }, _gapUuid: V1 }]);
       const hitS = `${P8}:u:${V1}`, cardS = pageS._messages.find((m) => m.id === hashS);
@@ -972,7 +947,7 @@ try {
          && SEEN(onPage(pageS), V1, hashS) === 1 && !!lw && lw.dataset.msgId === hashS && !!lg && lwRed === null && lgRed === null,
         `a page with the word that slept past the ring while its typed message was re-keyed: its card keeps ${String(hashS).slice(-12)}, no line (the hub's is ${L8(V1)}); drawn once (the reply's record card dropped); a search hit naming the record's id lands on it — in the window and drawn above it; RED (the landing by one name): «another card»`, { lw: !!lw, lg: !!lg });
 
-      // (h2) 主开发 r11614 T1: R4's LAW IN EVERY ORDER — the switch ON and a turn's end over two queued sends the CLI folded into ONE record
+      // (h2) 主开发 r11614 T1: R4's LAW IN EVERY ORDER — a turn's end over two queued sends the CLI folded into ONE record
       // (both cards wear its uuid; the real normalizer, the real placing over the written transcript): the hub re-keys NEITHER (both keep
       // their hash ids and no line); a page whose window's edge falls between them (it starts at the second) reads the first by range — the
       // record's card answered as the two cards that wear it (asHeld), the first DRAWN. RED (the folded sends re-keyed: the older, asked first, moves to the
@@ -996,7 +971,7 @@ try {
       const recG = `${P8}:u:${VG}`;
       ok(!!fo.fromA && !!fo.fromB && fo.fromA !== fo.fromB && fo.r.rekeyed === 0 && fo.a === fo.fromA && fo.b === fo.fromB && fo.seen.includes(fo.fromA) && fo.seen.includes(fo.fromB) && !fo.seen.includes(recG)
          && foRed.r.rekeyed === 1 && foRed.a === recG && foRed.b === foRed.fromB && !foRed.seen.includes(recG) && !foRed.seen.includes(foRed.fromA) && foRed.seen.includes(foRed.fromB),
-        `two folded sends, the switch on: the hub re-keys neither (${fo.r.rekeyed}), both keep their hash ids; a window from the second reads the first by range under its held id — both drawn (${fo.seen.length} cards); RED (re-keyed all the same): the older moves to the record's id (${foRed.r.rekeyed}), and it is not drawn above the edge`, { fo, foRed });
+        `two folded sends: the hub re-keys neither (${fo.r.rekeyed}), both keep their hash ids; a window from the second reads the first by range under its held id — both drawn (${fo.seen.length} cards); RED (re-keyed all the same): the older moves to the record's id (${foRed.r.rekeyed}), and it is not drawn above the edge`, { fo, foRed });
 
       // (j2) 主开发 r11614 T2: THE LANDING TRIES THE CARD THAT HOLDS THE ID FIRST — a hash card that WEARS a record's uuid drawn above the card
       // that HOLDS that record's id as its own: a hit naming the record's id lands on the card that holds it, never on its neighbour of the same
@@ -1020,7 +995,7 @@ try {
         const rung = SB.resumeFor(h.session, {});   // its first attach: no seq
         const win = h.mm.messages.map((m) => String(m.id)), seq0 = SB.opRingOf(h.session).seq;   // the slab: the hub's ids now
         h.session.clients.set(h.OLD, { cols: 120, rows: 30, caps: NOWORD });
-        const at = OP.atAttach({ ws: h.OLD, data: { sessionId: P8, caps: NOWORD }, session: h.session, rangeCards: true, harnessOf: null, say: () => false });
+        const at = OP.atAttach({ ws: h.OLD, data: { sessionId: P8, caps: NOWORD }, session: h.session, harnessOf: null, say: () => false });
         h.session.clients.delete(h.OLD);   // its socket drops
         turn(h.mm, 2);
         const r2 = await M.place(h.session);
@@ -1065,116 +1040,55 @@ try {
       ok(OP.oldPage({}, rz) === true && !('viewerOnly' in rz) && OP.oldPage({}, rzRed) === false && WH.includes("session.clients.set(ws, { ...seqStateOf(prev), cols: data.cols, rows: data.rows, real: true });"),
         `a resize that rewrites a viewer-only entry: its entry counts as an older page again (the safe side: the re-key waits) — seqStateOf carries no viewerOnly; RED (a seqStateOf that carried every field): the viewer-only mark kept`, { rz, rzRed });
 
-      console.log('§9 THE AT-NEED PLACING\'s DOOR (E7 step four unit C, 主开发 r11659: src/routes/sessions.js POST /api/session-card-lines; card-lines askAtNeed; the page\'s road)');
-      // (n) THE DOOR, driven through the sessions router's own handler: a page of this hub only (a bearer and a cross-site page refused by name);
-      // the switch off walks nothing; an unknown conversation answered by name. Its answer is the turn's-end placing's own (RED: a door that
-      // does not place); one walk in flight a conversation — a second ask waits for it (RED: no wait, two walks); a floor after the
-      // conversation's last walk ended, read at the ask (RED: no floor, a second walk inside it); owed, folded and waiting cards answered
-      // «nothing-to-place», no line
-      const RS = require(path.join(REPO, 'src/routes/sessions.js')), LIVE9 = new Map();
-      RS.setup({ activeSessions: LIVE9, webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (sh) => new SS.SessionMessages(sh, undefined, {}), BUFFERS_DIR: path.join(ROOT, 'buffers'), PERMISSION_MODES: [], hosts: null, serverSetting: ON.serverSetting });
-      const doorLayer = RS.router.stack.filter((x) => x.route && x.route.path === '/api/session-card-lines' && x.route.methods && x.route.methods.post).pop();
-      const PAGE_H = { 'sec-fetch-site': 'same-origin', host: 'hub.test' };
-      const door = async (body, headers = PAGE_H) => { const res = { statusCode: 200, body: null, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } }; await doorLayer.route.stack[0].handle({ method: 'POST', headers, body, socket: {} }, res); return { code: res.statusCode, ...(res.body || {}) }; };
-      const walksOf = async (fn) => { const was = CX.transcriptFoldsAsync; let n = 0; CX.transcriptFoldsAsync = async (...a) => { n++; return was(...a); }; try { const r = await fn(); return { r, walks: n }; } finally { CX.transcriptFoldsAsync = was; } };
-      const s9 = hub8({ old: false }), t9 = turn(s9.mm, 1), from9 = t9.id, reply9 = s9.mm.messages.find((m) => m.role === 'assistant');
-      LIVE9.set('door-9', s9.session);
-      const bearer = await door({ sessionId: 'door-9', ids: [from9] }, { ...PAGE_H, authorization: 'Bearer vsst_' + 'x'.repeat(8) });
-      const bearerCookie = await door({ sessionId: 'door-9', ids: [from9] }, { ...PAGE_H, authorization: 'Bearer vsst_' + 'y'.repeat(8), cookie: 'vs_session=' + 'z'.repeat(12) });   // r11739 T4: a bearer WITH the person's cookie
-      const cross = await door({ sessionId: 'door-9', ids: [from9] }, { 'sec-fetch-site': 'cross-site', host: 'hub.test' });
-      CL.wire({ serverSetting: () => undefined });
-      const off9 = await walksOf(() => door({ sessionId: 'door-9', ids: [from9] }));
-      CL.wire(ON);
-      const none9 = await door({ sessionId: 'no-such-conversation', ids: [from9] });
-      ok(!!doorLayer && bearerCookie.code === 403 && bearerCookie.error === 'page-only' && bearerCookie.why === 'bearer' && bearer.code === 403 && bearer.error === 'page-only' && bearer.why === 'bearer' && cross.code === 403 && cross.error === 'page-only' && cross.why === 'cross-site'
-         && off9.r.code === 200 && off9.r.said === 'switch-off' && off9.walks === 0 && J(off9.r.lines) === '{}' && t9.id === from9 && !Number.isFinite(t9.srcLine) && none9.said === 'no-session',
-        `the door: a bearer and a cross-site page refused by name (403 page-only: ${bearer.why}, ${cross.why}); with the switch off nothing walked (${off9.r.said}, ${off9.walks} walks); an unknown conversation said (${none9.said})`, { bearer, cross, off: off9.r, none9 });
-      const ans9 = await walksOf(() => door({ sessionId: 'door-9', ids: [from9, reply9.id] }));
-      const tw = hub8({ old: false }), tt = turn(tw.mm, 1), tfrom = tt.id, treply = tw.mm.messages.find((m) => m.role === 'assistant');
-      await CL.place(tw.session);   // the turn's end, the twin
-      const NOPLACE = mut8('  const p = placeNamed(session, want);', "  const p = Promise.resolve({ lines: {}, said: 'none-held' });", 'the door that does not place', 'door-noplace');
-      const tr9 = hub8({ old: false }), ttr = turn(tr9.mm, 1), noPlace = await NOPLACE.askAtNeed(tr9.session, [ttr.id]);
-      ok(ans9.r.code === 200 && ans9.walks === 1 && J(ans9.r.lines[from9]) === J({ id: `${P8}:u:${V1}`, line: L8(V1) }) && J(ans9.r.lines[reply9.id]) === J({ id: reply9.id, line: L8(VA1) })
-         && tt.id === `${P8}:u:${V1}` && tt.srcLine === L8(V1) && treply.srcLine === L8(VA1) && t9.id === tt.id && reply9.srcLine === treply.srcLine
-         && J(noPlace.lines) === '{}' && !Number.isFinite(ttr.srcLine),
-        `the door's answer is the turn's-end placing's own: the typed message re-keyed to its record's id at line ${L8(V1)}, the reply at ${L8(VA1)}, one walk (${ans9.walks}); RED (a door that does not place): no line`, { lines: ans9.r.lines });
-      const s9b = hub8({ old: false }); turn(s9b.mm, 1); const ids9b = s9b.mm.messages.map((m) => m.id);
-      const both = await walksOf(() => Promise.all([CL.askAtNeed(s9b.session, ids9b), CL.askAtNeed(s9b.session, ids9b)]));
-      const NOWAIT = mut8("  if (st.p) {   // one in flight: this ask waits for that walk's answer", '  if (false) {', 'no wait for the walk in flight', 'door-nowait');
-      const s9br = hub8({ old: false }); turn(s9br.mm, 1); const ids9br = s9br.mm.messages.map((m) => m.id);
-      const bothRed = await walksOf(() => Promise.all([NOWAIT.askAtNeed(s9br.session, ids9br), NOWAIT.askAtNeed(s9br.session, ids9br)]));
-      ok(both.walks === 1 && J(both.r[0].lines) === J(both.r[1].lines) && Object.keys(both.r[1].lines).length === ids9b.length && bothRed.walks === 2,
-        `one walk in flight a conversation: two asks at once walk once (${both.walks}), the second answered from the first; RED (no wait): two walks (${bothRed.walks})`, { both: both.r, bothRed: bothRed.walks });
-      let clock9 = 1e6; const now9 = () => clock9;
-      const floorScene = async (M) => {
-        const h = hub8({ old: false }); turn(h.mm, 1); const ids = h.mm.messages.map((m) => m.id);
-        await M.askAtNeed(h.session, [ids[0]], { now: now9 });   // a walk, ended at the clock
-        clock9 += 500; const inside = await walksOf(() => M.askAtNeed(h.session, ids, { now: now9 }));
-        clock9 += M.AT_NEED_FLOOR_MS; const past = await walksOf(() => M.askAtNeed(h.session, ids, { now: now9 }));
-        return { inside, past };
-      };
-      const fl9 = await floorScene(CL), fl9Red = await floorScene(mut8("  if (now() - st.endedAt < floorMs) return { lines: {}, said: 'busy' };\n", '', 'no floor', 'door-nofloor'));
-      ok(CL.AT_NEED_FLOOR_MS === 2000 && fl9.inside.r.said === 'busy' && fl9.inside.walks === 0 && J(fl9.inside.r.lines) === '{}' && fl9.past.r.said !== 'busy' && fl9.past.walks === 1 && Object.keys(fl9.past.r.lines).length === 1
-         && fl9Red.inside.r.said !== 'busy' && fl9Red.inside.walks === 1,
-        `the floor: an ask inside ${CL.AT_NEED_FLOOR_MS} ms of the conversation's last walk is «busy», nothing walked; past it, a walk; RED (no floor): it walks inside it`, { fl9, fl9Red: fl9Red.inside.r });
-      // r11739 S1: THE FLOOR ON A CLOCK THAT DOES NOT STEP — the door's own default clock (no clock handed): a walk ends, the wall clock is
-      // stepped back an hour while the steady clock passes the floor: the next ask walks. RED (the wall clock): «busy» for the whole step
-      const stepScene = async (M) => {
-        const pd = Object.getOwnPropertyDescriptor(globalThis, 'performance'), realNow = Date.now;
-        let steady = 5e6, wall = realNow();
-        Object.defineProperty(globalThis, 'performance', { value: { now: () => steady }, configurable: true, writable: true });
-        Date.now = () => wall;
-        try {
-          const h = hub8({ old: false }); turn(h.mm, 1); const [uId, rId] = h.mm.messages.map((m) => m.id);
-          await M.askAtNeed(h.session, [rId]);   // a walk, ended at the door's own clock
-          wall -= 3600000; steady += M.AT_NEED_FLOOR_MS + 1;
-          return await walksOf(() => M.askAtNeed(h.session, [uId]));
-        } finally { if (pd) Object.defineProperty(globalThis, 'performance', pd); Date.now = realNow; }
-      };
-      const st9 = await stepScene(CL), st9Red = await stepScene(mut8('const steadyNow = () => globalThis.performance.now();', 'const steadyNow = () => Date.now();', 'the floor on the wall clock', 'door-wallclock'));
-      ok(st9.walks === 1 && st9.r.said !== 'busy' && st9Red.walks === 0 && st9Red.r.said === 'busy',
-        `the floor on a steady clock: the wall clock stepped back an hour, the steady one past the floor — the next ask walks (${st9.walks}); RED (the wall clock): «${st9Red.r.said}» for the whole step`, { st9: st9.r, st9Red: st9Red.r });
-      // r11739 S2: NO WALK WHERE NOTHING IS ASKED OF IT — inside the floor an ask whose every id has its line is answered from what the
-      // conversation holds (no walk) and the floor does not move: past it, counted from the WALK's end, an ask walks. RED: «busy»
-      const keptScene = async (M) => {
-        let c = 1e6; const nowF = () => c;
-        const h = hub8({ old: false }); turn(h.mm, 1); const [uId, rId] = h.mm.messages.map((m) => m.id);
-        await M.askAtNeed(h.session, [rId], { now: nowF });   // the reply placed
-        c += 500; const kept = await walksOf(() => M.askAtNeed(h.session, [rId], { now: nowF }));
-        c += M.AT_NEED_FLOOR_MS - 400; const next = await walksOf(() => M.askAtNeed(h.session, [uId], { now: nowF }));
-        return { kept, next, rId };
-      };
-      const kp9 = await keptScene(CL), kp9Red = await keptScene(mut8('  if (Object.keys(kept).length === want.length) return { lines: kept, said: null };\n', '', 'every id placed, walked anyway', 'door-kept'));
-      ok(kp9.kept.walks === 0 && kp9.kept.r.said === null && J(kp9.kept.r.lines) === J({ [kp9.rId]: { id: kp9.rId, line: L8(VA1) } }) && kp9.next.walks === 1 && kp9Red.kept.r.said === 'busy',
-        `an ask whose every id has its line: answered from what is held (line ${L8(VA1)}), ${kp9.kept.walks} walks, the floor not moved (the next ask past the walk's floor walks: ${kp9.next.walks}); RED (walked anyway): «${kp9Red.kept.r.said}» inside the floor`, { kept: kp9.kept.r, kp9Red: kp9Red.kept.r });
+      console.log('§9 A PLACING BY NAME LEAVES WHAT A TURN\'S END LEAVES; A PRESS BY EITHER NAME (主开发 r17789 (7): nowNamed)');
+      // (n) owed, folded and waiting cards asked by name: «nothing-to-place», no line
       const owe = hub8({ old: false }); turn(owe.mm, 1); const oweReply = owe.mm.messages.find((m) => m.role === 'assistant'); oweReply.permission = { resolved: false };   // an open ask on it: owed
-      const owed9 = await CL.askAtNeed(owe.session, [oweReply.id]);
+      const owed9 = await CL.place(owe.session, { ids: [oweReply.id] });
       const fo9 = hub8({ old: false });
       fo9.mm.processLive({ type: 'user', message: { role: 'user', content: 'gather the logs' }, msgId: 'w-n1', timestamp: ts(36), _fromWebui: true });
       fo9.mm.processLive({ type: 'user', message: { role: 'user', content: 'and the traces' }, msgId: 'w-n2', timestamp: ts(37), _fromWebui: true });
       fo9.mm.processLive({ type: 'frame_stamp', msg_id: 'w-n1', cli_uuid: VG }); fo9.mm.processLive({ type: 'frame_stamp', msg_id: 'w-n2', cli_uuid: VG });
-      const fold9 = fo9.mm.messages.filter((m) => m.role === 'user' && m.uuid === VG), foldFrom = fold9.map((m) => m.id), folded9 = await CL.askAtNeed(fo9.session, foldFrom);
-      const wt9 = hub8(), wtt = turn(wt9.mm, 1), wtFrom = wtt.id, wtReply = wt9.mm.messages.find((m) => m.role === 'assistant'), waited9 = await CL.askAtNeed(wt9.session, [wtFrom, wtReply.id]);
-      ok(owed9.said === 'nothing-to-place' && J(owed9.lines) === '{}' && !Number.isFinite(oweReply.srcLine)
-         && folded9.said === 'nothing-to-place' && J(folded9.lines) === '{}' && J(fold9.map((m) => m.id)) === J(foldFrom)
-         && !waited9.lines[wtFrom] && wtt.id === wtFrom && J(waited9.lines[wtReply.id]) === J({ id: wtReply.id, line: L8(VA1) }),
-        `owed, folded and waiting cards: an open ask's card «nothing-to-place», two folded sends «nothing-to-place» (both keep their ids), a typed message an older page holds waits (no line, its id kept) while the reply beside it is placed`, { owed9, folded9, waited9 });
-
-      // (o) THE PAGE's ROAD CHOOSER (src/lib/history-causes.js heldRoad, PURE; 主开发 r11663): a card the hub does not hold → by line (today);
-      // the road closed → the index road (today); its own line → THE AT ROAD's read by that line; none → ask once; asked → the index road (its
-      // fallback). A RED for each branch (the search's use of it, and the at road's fallback to the index road: test-history-search ⑭)
-      const ROAD = [{ held: false }, { held: true, lineOwn: true, line: 7, open: false }, { held: true, lineOwn: true, line: 7, open: true }, { held: true, open: true }, { held: true, open: true, asked: true }];
-      const roads = (H) => ROAD.map((x) => H.heldRoad(x));
-      const roadRed = async (from, to, tag) => roads(await import(pathToFileURL(MUT.write('src/lib/history-causes.js', anchored(HSRC, from, to, tag), tag, { esm: true })).href));
-      const rd = roads(HC);
-      const rdRed = [await roadRed("  if (!held) return 'line';\n", '', 'held not asked'), await roadRed("  if (!open) return 'index';\n", '', 'the closed road not asked'),
-        await roadRed("  if (lineOwn && Number.isInteger(line)) return 'at';\n", '', 'its own line not asked'), await roadRed("  return asked ? 'index' : 'ask';\n", "  return 'index';\n", 'never asked'), await roadRed("  return asked ? 'index' : 'ask';\n", "  return 'ask';\n", 'asked again')];
-      const ids16 = HC.askIdsOf('a', ['b', 'a', ...Array.from({ length: 20 }, (_, i) => `x${i}`)]);
-      ok(J(rd) === J(['line', 'index', 'at', 'ask', 'index']) && rdRed[0][0] !== 'line' && rdRed[1][1] !== 'index' && rdRed[2][2] !== 'at' && rdRed[3][3] !== 'ask' && rdRed[4][4] !== 'index'
-         && ids16.length === 16 && ids16[0] === 'a' && ids16[1] === 'b' && new Set(ids16).size === 16,
-        `the road chooser: not held → line, closed → index, its own line → the at road, none → ask, asked → index (${J(rd)}); each branch's red bites; the ask's ids: the pressed first, at most 16, once each`, { rd, rdRed });
-
-    } finally { CX.transcriptConvertAsync = realConvert; CL.wire(ON); }
+      const fold9 = fo9.mm.messages.filter((m) => m.role === 'user' && m.uuid === VG), foldFrom = fold9.map((m) => m.id), folded9 = await CL.place(fo9.session, { ids: foldFrom });
+      const wt9 = hub8(), wtt = turn(wt9.mm, 1), wtFrom = wtt.id, wtReply = wt9.mm.messages.find((m) => m.role === 'assistant'), waited9 = await CL.place(wt9.session, { ids: [wtFrom, wtReply.id] });
+      ok(owed9.said === 'nothing-to-place' && !Number.isFinite(oweReply.srcLine) && folded9.said === 'nothing-to-place' && fold9.length === 2 && J(fold9.map((m) => m.id)) === J(foldFrom)
+         && waited9.rekeyed === 0 && wtt.id === wtFrom && J(waited9.lines) === J({ [wtReply.id]: L8(VA1) }),
+        `owed, folded and waiting cards asked by name: an open ask's card «nothing-to-place», two folded sends «nothing-to-place» (both keep their ids), a typed message an older page holds waits (no line, its id kept) while the reply beside it is placed`, { owed9, folded9, waited9 });
+      // (o) THE PRESS: a page names a message by the id it had when the press was sent, or when its confirm was opened; the turn's end re-keyed it meanwhile. The hub answers with the id the
+      // card has now; one never moved, one it does not know and another conversation's come back as they were asked (the door refuses them by its own name). A list made anew under the record's
+      // ids is asked alike. The two doors take it from here (below). RED (the names not kept): the old id, not found
+      const press = async (M) => {
+        const h = hub8({ old: false }), t1 = turn(h.mm, 1), was = t1.id, reply = h.mm.messages.find((m) => m.role === 'assistant').id, other = hub8({ old: false }).session, early = M.nowNamed(h.session, was);
+        await M.place(h.session);
+        const out = { was, early, now: M.nowNamed(h.session, was), own: M.nowNamed(h.session, t1.id), same: M.nowNamed(h.session, reply), none: M.nowNamed(h.session, `${P8}:h:unknown:1`), other: M.nowNamed(other, was), odd: M.nowNamed(h.session, null), id: t1.id, reply };
+        const anew = createMessageManager('claude', P8, { threadId: SID8 }); anew.convertHistory(FILE8.slice(OLDER8.length).map((r) => JSON.parse(J(r)))); h.session._normalizer = anew;
+        return { ...out, anew: anew.messageIndex.has(M.nowNamed(h.session, was)) };
+      };
+      const pr = await press(CL), prRed = await press(mut8('  while (m.size > NAMES_KEPT) m.delete(m.keys().next().value);\n', '  m.clear();\n', 'the names not kept', 'names-lost'));
+      ok(pr.was !== pr.id && pr.id === `${P8}:u:${V1}` && pr.early === pr.was && pr.now === pr.id && pr.own === pr.id && pr.same === pr.reply && pr.none === `${P8}:h:unknown:1` && pr.other === pr.was && pr.odd === null && pr.anew
+         && prRed.now === prRed.was && !prRed.anew,
+        `a press that names a typed message by the id it had before its turn's end (${String(pr.was).slice(-12)}) finds the card (${String(pr.now).slice(-12)}), in a list made anew too; an id never moved, one not known and another conversation's come back as asked; RED (the names not kept): «${String(prRed.now).slice(-12)}», an id no card has`, { pr, prRed });
+      // …and at the two doors: a rewind of the conversation and of its files, confirm and press, sent with the old name after the turn's end. RED: a door that looks the asked id up itself
+      // (`shownTo`: the newest card a page has shown, by its id, from which a press on an older part is allowed)
+      const doorsOf = async (RQ, FD) => {
+        const h = hub8({ old: false }), t1 = turn(h.mm, 1), was = t1.id, t2 = turn(h.mm, 2), was2 = t2.id, lines = [];
+        h.mm.processLive({ type: 'result', subtype: 'success', is_error: false, result: '', session_id: SID8 }); await CL.place(h.session);
+        Object.assign(h.session, { mode: 'chat', _historyLoaded: true, pty: { write: (l) => { lines.push(l); } } });
+        const of = (msgId) => ({ session: h.session, msgId, by: { kind: 'human', actBy: null }, lastSeenUuid: V2, conv: 'card-lines-9' }), word = (r) => (r.ok ? 'found' : r.reason);
+        return { moved: t1.id !== was && t2.id !== was2, said: [word(RQ.requestRewind({ ...of(was), dryRun: true })), word(await FD.filesConfirmOf(of(was))), word(await FD.pressFiles({ ...of(was), choice: 'files' })),
+          word(RQ.requestRewind({ ...of(`${P8}:h:unknown:1`), dryRun: true })), word(RQ.requestRewind({ ...of(was), lastSeenUuid: V1, shownTo: was2, dryRun: true })), word(RQ.requestRewind(of(was)))], asked: lines.map((l) => l.includes(V1)) };
+      };
+      const RQ_AT = 'src/server/rewind-requests.js', FD_AT = 'src/server/rewind-files-door.js', OWN = ["String(nowNamed(session, msgId) || '')", "String(msgId || '')"];
+      const dr = await doorsOf(require(path.join(REPO, RQ_AT)), require(path.join(REPO, FD_AT)));
+      const drRed = await doorsOf(MUT.load(RQ_AT, anchored(read(RQ_AT), ...OWN, 'the asked id alone'), 'rewind-own-id'), MUT.load(FD_AT, anchored(read(FD_AT), ...OWN, 'the asked id alone'), 'files-own-id'));
+      const drShown = await doorsOf(MUT.load(RQ_AT, anchored(read(RQ_AT), 'nowNamed(session, shownTo)', 'shownTo', 'the shown card by the asked id'), 'rewind-shown-id'), require(path.join(REPO, FD_AT)));
+      ok(dr.moved && J(dr.said) === J(['found', 'found', 'files-off', 'target-not-found', 'found', 'found']) && J(dr.asked) === J([true]) && drRed.moved && J(drRed.said) === J(Array(6).fill('target-not-found')) && drRed.asked.length === 0
+         && J(drShown.said) === J(['found', 'found', 'files-off', 'target-not-found', 'page-behind', 'found']),
+        `at the two doors: the confirm of a rewind, the confirm of its files, a files press (refused here for its own reason: the switch is off) and the press itself find the message by the name it had (${dr.said.join(', ')}); the one line written names its record; a name nobody had is still refused by name; the newest card the page has shown is found by its old name too; RED (each door looks the asked id up itself): ${drRed.said.join(', ')}; RED (the shown card alone): «${drShown.said[4]}»`, { dr, drRed, drShown });
+      // …the newest NAMES_KEPT of them
+      const many = hub8({ old: false }), KEEP = CL.NAMES_KEPT, FEW = mut8('const NAMES_KEPT = 256;', 'const NAMES_KEPT = 1;', 'one name kept', 'one-name-kept');
+      const m1 = turn(many.mm, 1), n1 = m1.id; const m2 = turn(many.mm, 2), n2 = m2.id; await FEW.place(many.session);
+      ok(KEEP === 256 && m1.id !== n1 && m2.id !== n2 && [n1, n2].map((x) => FEW.nowNamed(many.session, x)).filter((x, i) => x === [m1.id, m2.id][i]).length === 1, `the names kept are bounded: the newest ${KEEP} a conversation (a copy that keeps one: one of two found)`);
+    } finally { CX.transcriptConvertAsync = realConvert; }
   }
 
   console.log('§10 A LONG TURN (主开发 r15264 (2); B-54e3): every card learns its line, in portions; the walk begins by the oldest card still without one');
@@ -1204,8 +1118,7 @@ try {
       try { await fn(); return walks; } finally { on = false; CX.transcriptFoldsAsync = was; }
     };
     const CLS10 = read('src/server/card-lines.js');
-    const copy10 = (edits, tag) => { const M = MUT.load('src/server/card-lines.js', edits.reduce((s, [from, to, why]) => anchored(s, from, to, why), CLS10), tag); M.wire({ serverSetting: (k) => (k === 'history.rangeCards' ? true : undefined) }); return M; };
-    CL.wire({ serverSetting: (k) => (k === 'history.rangeCards' ? true : undefined) });
+    const copy10 = (edits, tag) => MUT.load('src/server/card-lines.js', edits.reduce((s, [from, to, why]) => anchored(s, from, to, why), CLS10), tag);
     const HIGHEST = ['const from = want ? null : startLine(mm.messages, first);', 'const from = want ? null : mm.messages.reduce((t, m) => Math.max(t, m && Number.isFinite(m.srcLine) ? m.srcLine : -1), -1) + 1 || null;', 'the walk past the highest line known'];   // the release's start, planted back as the RED
     const RELEASE = copy10([HIGHEST, ['const PORTIONS_MAX = 4;', 'const PORTIONS_MAX = 1;', 'one landing a turn\'s end']], 'release-placing');
     // (a) a turn of 400 cards, and the turn after it; (b) 1 200: bounded a turn's end, the rest at the next

@@ -1,21 +1,23 @@
 'use strict';
 /**
- * history-at.js — E7 STEP ONE «ONE POSITION ON THE WIRE» (memo 3 §E7; 主开发 r9141 / r9254; lane bl-chat-a). PURE: no require, no I/O.
+ * history-at.js: THE TWO WORDS A PAGE SAYS ABOUT THE OLDER HISTORY, and how a card is found again in the file by its record's id.
+ * PURE: no require, no I/O.
  *
- * A page that says the caps word HISTORY_AT never pages OLDER by an index into the hub's card list: its first older page names the
- * window's first card BY ID (the record uuid a claude card carries) and every later one BY FILE LINE (the line the hub answered), on
- * the one gap route, for EVERY conversation; the hub answers E4's RANGE CARDS (the whole conversion's cards, ids equal to a full load's).
- *  · ONE ROLLBACK (r9141 (4)): the road is open only while three facts hold — the setting history.rangeCards (E4's), a harness whose
- *    cards carry their record's uuid (CARD_UUID: claude's alone today; codex, the ACP harnesses and antigravity keep the index road,
- *    never a guessed line — r9141 (5)), a transcript on this machine (a paired machine's keeps the index road). The hub says it on
- *    EVERY attach answer (`historyAt`) and the route checks the same facts on every ask (refused by name: `history-at-off`).
+ * ONE ROAD (2.369.461; 主开发 r17700 / r17789). Until 2.369.459 a page could page older messages by «record, then file line» (an ask with
+ * `at=1`), while the setting history.rangeCards was on. Both are gone. What the hub's list holds is read from the list, by place; what lies
+ * above it (the older part of a file loaded in part, what stands above a floor) is read by the file's lines, as the hub's range draws it
+ * (src/routes/sessions.js, src/transcript-service.js). Nobody chooses.
+ *  · WHAT IS LEFT OF THE ASK BY RECORD: where the file that stands is another than the one the hub's list was read from, no line of it is known to
+ *    be the one that list begins at. The page then asks ONE page «before this record» (`before=<uuid>`: the topmost card it draws), the hub finds
+ *    the record's line, and the page goes on by lines.
  *  · THE ANCHOR (r9141 (6)): the FIRST card of the window, from its top, that carries a uuid. Two kinds carry NONE: a hub-made card
- *    (`uuid: null` by construction) and a TOOL card (minted by its call's id, message-manager.js) — record-made, so its record's line
- *    lies at or before the next card's that carries one, and the range up to and INCLUDING the anchor's line holds it; never the stdout
- *    PLACEHOLDER uuid a live card wears until its record lands (…-000000000001).
- *  · AN ID THE HUB CANNOT PLACE (r9141 (7)): the id column answers no line (the file rewritten or compacted meanwhile), two or more
- *    (found twice), or only a line it could not judge — said by name (`anchor-unplaced`, its cause), and that ONE ask goes by index.
+ *    (`uuid: null` by construction) and a TOOL card (minted by its call's id, message-manager.js), whose record's line lies at or before the
+ *    next card's that carries one. Never the stdout PLACEHOLDER uuid a live card wears until its record lands (…-000000000001).
+ *  · AN ID THE HUB CANNOT PLACE (r9141 (7)): the id column answers no line (the record is gone from the file), two or more (found twice), or
+ *    only a line it could not judge. It is said by name (`anchor: 'unplaced'`, its cause), never guessed.
  */
+/** THE FIRST WORD: the page follows a card whose id changes (the `lines` op, src/server/card-lines.js). Said by every page of this bundle
+ *  (src/lib/ws.js ATTACH_CAPS); a page that does not say it is an older one (src/server/old-page.js), and no card changes its id under it */
 const HISTORY_AT = 'history-at';
 /** THE SECOND WORD (E8 cut (ii), unit 11; 主开发 r16307): the page reads that the hub's list may begin at a FLOOR, a card past the conversation's first
  *  (src/server/history-floor.js). Said by every page since unit 12 (src/lib/ws.js ATTACH_CAPS; what a page that says it has to have: scripts/test-chat-floor-word.mjs). A page of a release before does not say
@@ -24,30 +26,8 @@ const HISTORY_FLOOR = 'history-floor';
 const UUID_SHAPE = /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/;   // transcript-folds.js's own shape
 const isPlaceholder = (u) => /-0{11,}1?$/.test(String(u || ''));   // the stdout placeholder (message-manager.js keyOf excludes it too)
 
-/** THE ONE READING of the setting history.rangeCards for this road — the SAME as the route's own E4 `rangeOn` (src/routes/sessions.js;
- *  test-history-at holds the two equal): unset = the schema's default, OFF in the release .436 (主开发 r9345) — a person turns it on.
- *  → boolean */
-const rangeCardsOn = (value) => value === true;
-
-/** Why the road is CLOSED for a conversation, or null when it is open. `word`: the page said HISTORY_AT; `rangeCards`: the setting's
- *  value (read by rangeCardsOn); `cardUuid`: the harness's normalizer stamps its record's uuid on a card; `host`: a paired
- *  machine's conversation → null | 'no-word' | 'setting' | 'harness' | 'paired-machine' */
-function closedWhy({ word = false, rangeCards, cardUuid = false, host = null } = {}) {
-  if (!word) return 'no-word';
-  if (!rangeCardsOn(rangeCards)) return 'setting';
-  if (cardUuid !== true) return 'harness';
-  if (host) return 'paired-machine';
-  return null;
-}
-
-/** May a page anchor an older page on this uuid? */
+/** May a page ask for what stands before the record of this uuid? */
 const anchorable = (u) => typeof u === 'string' && UUID_SHAPE.test(u) && !isPlaceholder(u);
-
-/** The anchor of a window: the first card (display order) whose uuid is anchorable → the uuid | null (none: that ask goes by index) */
-function anchorOf(cards) {
-  for (const c of cards || []) if (c && anchorable(c.uuid)) return c.uuid;
-  return null;
-}
 
 /** The id column's answer (transcript-folds idLines through the folds op: {lines, long?, unjudged?}) → { line } | { unplaced: cause },
  *  cause 'none' (no line holds that record) · 'twice' (two lines or more) · 'unjudged' (a candidate it could not judge: past the long
@@ -58,43 +38,31 @@ function placeOf(ans, own = null) {
   if (!ans || typeof ans !== 'object' || ans.unavailable) return { unplaced: 'unread' };   // r9361: a read that did not happen is not «no line holds it»
   const all = ans && Array.isArray(ans.lines) ? ans.lines.filter((n) => Number.isInteger(n) && n >= 0) : [], mine = own && all.length > 1 ? all.filter((n) => own(n)) : [], lines = mine.length ? mine : all;
   const doubt = !!(ans && ((Array.isArray(ans.long) && ans.long.length) || (ans.unjudged && Array.isArray(ans.unjudged.lines) && ans.unjudged.lines.length)));
-  if (lines.length > 1) return { unplaced: 'twice' };
   if (doubt) return { unplaced: 'unjudged' };
+  if (lines.length > 1) return { unplaced: 'twice', lines };
   if (lines.length === 1) return { line: lines[0] };
   return { unplaced: 'none' };
 }
 
-/** The lines an OLDER page of the road reads: the first names its anchor's line and INCLUDES it (a record drawn as several cards whose
- *  first card lies above the window comes back whole; the page drops what it holds by id), a later one ends at the line the last page
- *  began at; `count` lines at most, never below 0 → { fromLine, toLine } */
-function olderLines({ anchorLine = null, endLine = null, count = 2000 } = {}) {
-  const n = Math.max(1, Math.min(Number(count) || 2000, 8000));
-  const to = Number.isInteger(anchorLine) ? anchorLine + 1 : Math.max(0, Number(endLine) || 0);
-  return { fromLine: Math.max(0, to - n), toLine: to };
+/** WHERE A WINDOW BEGINS IN A FILE ITS LIST WAS NOT READ FROM: by several of its records (`names`, as they stand, the topmost first), looked up one after the other (`of(name)` → placeOf's answer)
+ *  till one stands on ONE line. A program that goes on may leave a record out of its copy, or write a stretch a second time, ids and all; which of two places is this window's is told by what
+ *  follows there: each record before the one found stands at its nearest place above it. No record with one line: the LAST place, so nothing that stands above any of them is passed over
+ *  (what comes twice is dropped by its name). → { line, missing? } | { unplaced: the topmost one's cause }: none of them stands in this file. `missing`: how many of the topmost it does not
+ *  hold at all. A copy that begins later than the window (at the last compaction, say) is placed by a deeper one, and its first line is not where the conversation begins */
+const NAMES = 24;
+async function placeAmong(names, of) {
+  const above = [];
+  let why = null, line = null, missing = 0, top = true;   // `top`: every one so far is in no line of this file
+  for (const name of names.slice(0, NAMES)) {
+    const at = await of(name);
+    if (Number.isInteger(at.line)) { line = at.line; break; }
+    if (at.lines) above.push(at.lines); else why = why || at.unplaced;
+    top = top && at.unplaced === 'none'; if (top) missing++;
+  }
+  if (line === null && !above.length) return { unplaced: why || 'none' };
+  if (line === null) line = Infinity;
+  for (const places of above.reverse()) { const over = places.filter((n) => n < line); if (over.length) line = Math.max(...over); }
+  return missing ? { line, missing } : { line };
 }
 
-/** 主开发 r9361, THE MUST — NOT READ IS NEVER EMPTY AND NEVER THE END: the road a FIRST older page the hub sent back by name takes
- *  (range-not-ready, an id it could not place, a window with no anchor). `windowStart`: the window's first card's place in the hub's
- *  list; `first`: the place that list begins at (E8 cut (ii), 主开发 r16897 (2b): a floor's, or 0): it has NO DEFAULT, an asker that does not say it is thrown at;
- *  `olderFrom`: the line of the file the older part begins at FOR THIS WINDOW (src/lib/chat-floor.js _olderFrom), null when not known →
- *  'index' — the hub's own list holds cards above the window: an index page reads them;
- *  'line'  — the window starts at the hub's first card, or before it: the LINE road from there (`endLine` = that line), where the
- *            hub answers the range or E1's slab with its cards note by name — the release's road for that part of the file;
- *  'say'   — no road can read (that line not known, or a later page already at it): the retry row with its cause, by name
- *            — never nothing. `later`: a page after the first (it asked by line); `cursor`: the line it asked from */
-function backRoad({ windowStart = 0, first, olderFrom = null, later = false, cursor = null } = {}) {
-  if (!Number.isInteger(first)) throw new TypeError('backRoad: the place the hub\'s list begins at was not said');
-  // 主开发 r9421 (a): a LATER page never goes by index — the road's pages drawn above the window would be drawn twice; it takes the line
-  // road only from BELOW where it stands (at the hub's first card every line from the resident's start down is in the window)
-  if (Number(windowStart) > first) return later ? 'say' : 'index';
-  if (Number.isInteger(olderFrom) && olderFrom > 0 && (cursor == null || cursor > olderFrom)) return 'line';
-  return 'say';
-}
-
-/** 主开发 r9421 (a) / r9479 (3): the retry row's code word for a page the hub sent back — «try again in a moment» only where it can come
- *  true: a range still being drawn (`late`, past the hub's wait); a range the hub will NOT draw for this file (`over-budget`, past the
- *  convert's bound) is its own cause (`over-budget`: the row names the road that works, the jump, and offers no Retry); any other why
- *  gets the plain sentence (null). Every other code is its own. */
-const rowCode = (code, why = null) => (code !== 'range-not-ready' ? code : why === 'late' ? code : why === 'over-budget' ? 'over-budget' : null);
-
-module.exports = { HISTORY_AT, HISTORY_FLOOR, rangeCardsOn, closedWhy, anchorable, anchorOf, placeOf, olderLines, backRoad, rowCode };
+module.exports = { HISTORY_AT, HISTORY_FLOOR, NAMES, anchorable, placeOf, placeAmong };

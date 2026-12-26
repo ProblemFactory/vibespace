@@ -2,7 +2,7 @@
 // A LIST THAT BEGINS LATER THAN ITS CONVERSATION, IN A REAL PAGE (row B-54e3, r16897 «the browser walk»). A throwaway hub in a git worktree (own
 // data/, a scratch HOME) over a stand-in `claude`, and headless chrome over raw CDP, read with a real wheel. Nothing in the product lets go of a
 // list's oldest cards yet, so this run's copy of server.js has a door at its end: a line put into data/cut.ask has the hub lay its cards' lines (src/server/card-lines.js
-// place, as at a turn's end; a typed message gets one only with the setting history.rangeCards, which is on here) and take its own step (src/server/history-floor.js cutHead) on the open conversation. The hub holds a conversation whole only once a page has
+// place, as at a turn's end) and take its own step (src/server/history-floor.js cutHead) on the open conversation. The hub holds a conversation whole only once a page has
 // attached to its running program, so the page is loaded once more behind each start. The conversations are made up: message k says «Question k» or «Answer k», so the numbers on the page say what is missing or stands twice.
 //   ① the list is cut under an open window; up past the cut to the first message and down to the last: at every turn of the wheel the numbers go up by one.
 //      View History of the same conversation beside it. Then the hub is started again while they read far up, and both ways are walked once more
@@ -74,7 +74,6 @@ function take(m, line) {
 execSync(`git worktree add --detach ${wt} HEAD`, { cwd: repo, stdio: 'ignore' });
 for (const f of ['src', 'public', 'package.json', 'server.js']) execSync(`rm -rf ${wt}/${f} && cp -r ${repo}/${f} ${wt}/${f}`);
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules')); fs.mkdirSync(path.join(wt, 'data'), { recursive: true });
-fs.writeFileSync(path.join(wt, 'data', 'settings.json'), J({ 'history.rangeCards': true }));   // a typed message learns its line only with it, and a list is cut only where every card before the cut has one
 const ASK = path.join(wt, 'data', 'cut.ask'), SAID = path.join(wt, 'data', 'cut.said');
 fs.appendFileSync(path.join(wt, 'server.js'), `
 let cutting = false; setInterval(async () => {   // this run's own door (scripts/test-chat-floor-chrome.mjs): the hub's step on an open conversation

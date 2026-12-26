@@ -134,7 +134,7 @@ try {
       }
       ok(wrong.length === 0 && stamps.length === 0, `${name} (${recs.length} lines): each record once, at its least line past the begin, the stamp of the begin as it was`, { wrong: wrong.slice(0, 3), stamps: stamps.slice(0, 3) });
     }
-    ok(at.begins > 20 && at.passed > 200, `a premise: ${at.lists} lists, ${at.begins} of them begin behind a leading run, ${at.passed} second places passed over`, at);
+    ok(at.begins > 20 && at.passed > 200, `a premise: ${at.lists} lists, ${at.begins} of them begin behind a leading run, ${at.passed} second places passed over`, at);   // stale-pins: kept — this leg's own words
     // A CALL AND ITS ANSWER GO TOGETHER: whatever line the list begins at, no call that was answered is drawn as one still open
     const ends = leftOpen(SS, FILES['a message that ends with its call']), others = Object.values(FILES).map((recs) => leftOpen(SS, recs).bad.length);
     ok(ends.bad.length === 0 && ends.late >= 2 && ends.calls > 20 && others.every((n) => n === 0), `a list that begins at the answer of a call cut with its message (${ends.late} of them) shows the call's second place with its answer: no answered call is left open`, { bad: ends.bad.slice(0, 3), late: ends.late, calls: ends.calls, others });

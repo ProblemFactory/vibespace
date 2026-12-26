@@ -1193,7 +1193,7 @@ console.log('— STAGE B: restoredHidden (pure), the frames, a view kept back as
   // …nor does it page either way between that word and the redraw: the lines and the places it would ask by are the old list's
   const paging = async (proto) => {
     const v = stageView(proto), out = []; let asks = 0;
-    Object.assign(v, { _readOnly: true, _loading: false, _pinned: false, _historyAtOn: () => false, _beginHistoryLoad: () => () => { }, _dropWheelCarry() { }, _liftLoadLock() { }, _showHistoryStatus() { }, _fetchMessages: async () => { asks++; throw Object.assign(new Error('not here'), { code: 'resident-moved' }); } });
+    Object.assign(v, { _readOnly: true, _loading: false, _pinned: false, _beginHistoryLoad: () => () => { }, _dropWheelCarry() { }, _liftLoadLock() { }, _showHistoryStatus() { }, _fetchMessages: async () => { asks++; throw Object.assign(new Error('not here'), { code: 'resident-moved' }); } });
     for (const stands of [false, null, true]) { v._copyStands = stands; asks = 0; for (const way of ['_extendTop', '_extendBottom']) { Object.assign(v, { _loading: false, _windowStart: 50, _windowEnd: 100, _total: 150 }); await v[way](); }
       Object.assign(v, { _teleported: true, _gapDownLoading: false, _gapCursorDown: 9, _loadLaterGap() { asks++; } }); v._maybeSeekLater(); v._teleported = false; out.push(`${asks} ${v._autoPagingBlocked() === 'copy-moved'}`); }
     return out.join();
@@ -1310,10 +1310,10 @@ console.log('— STAGE B: restoredHidden (pure), the frames, a view kept back as
     Object.assign(v, { sessionId: 'sess-1', _readOnly: readOnly, _residentMark: '41', _getSessionIds: () => ({ backend: 'claude', backendSessionId: 'b-1', cwd: '/w', host }), _onCopyMoved() { did.push('view'); }, _onHistoryLetGo() { did.push('live'); }, _reloadHistory() { did.push('own'); }, _showHistoryStatus(w, o) { if (o && o.retry) did.push('said'); } });
     globalThis.fetch = async (u) => { urls.push(new URL(u, 'http://hub').searchParams); return { ok: true, status: 200, json: async () => ({ messages: [], total: 0, ...(refuse ? { refused: 'resident-moved' } : {}) }) }; };
     try {
-      await v._fetchMessagePage(0, 50); await v._fetchMessagePage(50, 200, { end: true }); await v._gapFetchOnce(older); await v._gapFetchOnce(older + v._gapSidQ());   // (…and as the product's own asks name their window)
+      await v._fetchMessagePage(0, 50); await v._fetchMessagePage(50, 200, { end: true }); await v._gapFetch(older); await v._gapFetch(older + v._gapSidQ());   // (…and as the product's own asks name their window)
       const sent = urls.map((p) => `${p.getAll('rs').join('+') || null}${p.get('end') ? '+end' : ''}${p.has('offset') && p.has('host') && p.get('webuiId') !== 'sess-1' ? ' unnamed' : ''}`).join(); refuse = true;
-      const page = await v._fetchMessagePage(0, 50).then(() => 'taken', () => 'refused'), lines = await v._gapFetchOnce(older); v._residentMark = '42'; await v._gapFetchOnce(older);
-      const drawnAgain = did.splice(0).join(); attached(v, { residentMark: '42', historyNotLoaded: null }); await v._gapFetchOnce(older); await v._gapFetchOnce(older);   // its draw came in under the very same mark, and that is refused again
+      const page = await v._fetchMessagePage(0, 50).then(() => 'taken', () => 'refused'), lines = await v._gapFetch(older); v._residentMark = '42'; await v._gapFetch(older);
+      const drawnAgain = did.splice(0).join(); attached(v, { residentMark: '42', historyNotLoaded: null }); await v._gapFetch(older); await v._gapFetch(older);   // its draw came in under the very same mark, and that is refused again
       return `${sent} · ${page} ${lines.code} · ${drawnAgain} · ${did.join()}`;
     } finally { globalThis.fetch = was; }
   };

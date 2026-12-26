@@ -655,7 +655,7 @@ console.log('§5 the replicated slab is E1\'s own (src/transcript-service.js gap
     `the slab's ${lines.length} lines stand in gapSlabAt as replicated here, and the reader tags each record with its line (codex.js)`, missing);
 }
 
-console.log('§11 THE ROUTE\'s ROAD (src/transcript-service.js gapSlabAt with `ranges` — one door; src/routes/sessions.js behind history.rangeCards)');
+console.log('§11 THE ROUTE\'s ROAD (src/transcript-service.js gapSlabAt with `ranges` — one door; src/routes/sessions.js by rangeRoad)');
 {
   const SS = require(path.join(REPO, 'src/session-store.js'));
   const { createTranscriptService } = require(path.join(REPO, 'src/transcript-service.js'));
@@ -697,12 +697,12 @@ console.log('§11 THE ROUTE\'s ROAD (src/transcript-service.js gapSlabAt with `r
     const laneFail = await slab(A.fp, 10, 20);
     ok(laneFail.cards === 'lane' && Array.isArray(laneFail.messages) && laneFail.messages.length > 0, `the LANE's own fault (a worker gone, a lane missing) is never «could not be read»: the older page is E1's slab, said «${laneFail.cards}» (${laneFail.messages.length} cards)`);
     const n1 = asks.length, off = await svc.gapSlabAt(ref, A.fp, 10, 20, { prefix: PREFIX });
-    ok(!('cards' in off) && asks.length === n1 && Array.isArray(off.messages), 'without `ranges` (history.rangeCards OFF): no lane ask and no word added — E1\'s answer as it stood');
+    ok(!('cards' in off) && asks.length === n1 && Array.isArray(off.messages), 'without `ranges` (an unseeded list\'s page): no lane ask and no word added by the door — E1\'s answer as it stood');
   } finally { CX.transcriptConvertAsync = real; MMm.MessageManager.getSetting = prevGet; }
   const R = read('src/routes/sessions.js');
   const TSs = read('src/transcript-service.js');
-  ok(/const rangeOn = createTranscriptService\.rangeCardsOn\(serverSetting\);/.test(R) && /function rangeCardsOn\(serverSetting\) \{ return typeof serverSetting === 'function' && HAT\.rangeCardsOn\(serverSetting\('history\.rangeCards'\)\); \}/.test(TSs) && /const road = createTranscriptService\.rangeRoad\(\{ rangeOn, stamp: seam\.stamp, ceilLine: gap\.tailStartLine \}\);/.test(R) && R.includes('...road.opts') && /\.\.\.\(slab\.cards \? \{ cards: slab\.cards \} : road\.cards \? \{ cards: road\.cards \} : \{\}\) \}\);/.test(R),
-    'the route: ONE door (gapSlabAt) asked for the range road only while history.rangeCards is ON — off by default in the release .436 (主开发 r9345), an unset value off (one reading of the switch, src/transcript-service.js rangeCardsOn, which asks src/history-at.js) AND the resident is seeded — E4 line 8 (主开发 r9600): an unseeded resident takes E1 for every older page of its load, said «unseeded»; its word said, OFF none');
+  ok(!/rangeCardsOn|rangeOn\b|history\.rangeCards/.test(R + TSs) && /const road = createTranscriptService\.rangeRoad\(\{ backend: ref\.backend, host: ref\.host \|\| null, stamp: seam\.stamp, ceilLine: gap \? gap\.tailStartLine : null \}\);/.test(R) && R.includes('...road.opts') && /\.\.\.\(slab\.cards \? \{ cards: slab\.cards \} : road\.cards \? \{ cards: road\.cards \} : \{\}\) \}\);/.test(R),
+    'the route: ONE door (gapSlabAt), its road by ONE decision (rangeRoad: what the list is, never a setting: 主开发 r17789) — the range where the harness has a pass and the file is this machine\'s, but for an unseeded resident, which takes E1 for every older page of its load, said «unseeded» (E4 line 8, 主开发 r9600)');
 }
 
 console.log('§12 THE REBUILD TAKES A SEED OF ITS OWN STAMP — and a seed rides only a shown attach: the live window\'s rebuild and a view\'s conversion, each asked within its bound (主开发 r9600 line 7; r9089: no act of its own ever seeds a resident)');
@@ -827,8 +827,8 @@ console.log('§16 PAST THE BUDGET (主开发 r8943 (A)): the pass stopped and it
   ok(/too large/.test(wo) && /page by page/.test(wo) && /still being read/.test(wl) && !/drawn in full/.test(wl) && /could not be read as a whole/.test(wn) && [wo, wl, wn].every((w) => / a subagent or workflow whose end is on a later page may show as still running\.$/.test(w)) && HC.rangeNoteWords('range') === null && HC.rangeNoteWords('device') === null && HC.rangeNoteWords(undefined) === null,
     `the page's sentences: «${wo}» · «${wl}» · «${wn}» (the late one promises nothing of the next page; what such a page may leave unsaid is the end of a helper: a tool's result it asks for by itself, 主开发 r16782); a range, a paired machine's slab, an older hub's answer: none`);
   const SKs = read('src/lib/chat-view-seek.js');
-  ok(/const saidOnce = data && data\.cards === 'over-budget' && !!this\._messageList\.querySelector\('\.chat-range-note\[data-range-note="over-budget"\]'\);/.test(SKs) && /if \(words && !saidOnce\) \{/.test(SKs) && /this\._messageList\.insertBefore\(note, insRef\);/.test(SKs),
-    'the page draws the sentence where the page it came with begins: past the budget once among the drawn pages, a late or a lane-failed page at each such page');
+  ok(HC.rangeNoteOnce('over-budget') && HC.rangeNoteOnce('unseeded') && !HC.rangeNoteOnce('late') && !HC.rangeNoteOnce('lane') && /const saidOnce = rangeNoteOnce\(data && data\.cards\) && !!this\._messageList\.querySelector\(`\.chat-range-note\[data-range-note="\$\{data\.cards\}"\]`\);/.test(SKs) && /if \(words && !saidOnce\) \{/.test(SKs) && /this\._messageList\.insertBefore\(note, insRef\);/.test(SKs),
+    'the page draws the sentence where the page it came with begins: past the budget, and in a list opened before its older part had been read, once among the drawn pages; a late or a lane-failed page at each such page');
   // THE SYSTEM WINDOW counts the conversations past the budget
   const c = MC.memoryCensus({ main: { rss: 1 << 30, heapTotal: 1 << 26, heapUsed: 1 << 25 }, workers: [{ name: 'transcript#2', mem: { heapTotal: 1 << 24, heapUsed: 1 << 23, counted: { name: 'convert passes', bytes: 1 << 20, count: 1, unit: 'pass', ceiling: 64 << 20, over: 2 } } }] });
   const wr = MC.censusRows(c).workers[0], SRs = read('src/lib/sidebar-rail.js');
@@ -1298,17 +1298,17 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
   // a lane of stand-ins: every convert ask recorded (its kind; whether its first page is asked as a page), each answered when the leg says;
   // its worker holds nothing: a status is answered at once, «not held» (r9990: the seed asks it when a walk in flight has not paged yet)
   const stubLane = () => { const calls = []; CX.transcriptConvertAsync = (fp, backend, q, opts) => { if (q && q.kind === 'status') return Promise.resolve({ held: false, at: 0, byte: 0 }); let res; const pr = new Promise((r) => { res = r; }); calls.push({ fp, kind: q && q.kind, page0: !!(opts && typeof opts.pageOf === 'function' ? opts.pageOf(0) : opts && opts.page), opts, res }); return pr; }; return calls; };
-  const ENa = entriesOf(A.L), La = runStarts(A.L).filter((k) => k > 0)[4], stampOf = (fp) => ({ byte: ENa[La].start, ino: fs.statSync(fp).ino, dev: fs.statSync(fp).dev, skipped: La, runCut: null });
+  const ENa = entriesOf(A.L), La = runStarts(A.L).filter((k) => k > 0)[4], stampOf = (fp) => ({ byte: ENa[La].start, ino: fs.statSync(fp).ino, dev: fs.statSync(fp).dev, skipped: La, runCut: null }), PART = { byte: ENa[La].start, ino: 0 };   // PART: the start of a list that begins inside its file, so that it has an older part (these files are small: with no start known none is walked, (e))
   const svcOf = (T) => T.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (x) => new SS.SessionMessages(x, undefined, {}), hosts: null });
   try {
     // (a) SHOWN IS THE PAGE's OWN WORD: the hub walks only for an attach whose page said `seen: true`; it never infers it
     const words = async (T) => {
       T._walksForTest.reset(); const calls = stubLane(), out = {};
-      for (const [k, seen] of [['nothing', undefined], ['notShown', false], ['aString', 'true'], ['seen', true]]) { const n0 = calls.length; await T.attachWalk({ conv: `a-${k}`, fp: fpCopy(`a-${k}`), prefix: PREFIX, seen, rangeOn: true }); out[k] = calls.length - n0; }
+      for (const [k, seen] of [['nothing', undefined], ['notShown', false], ['aString', 'true'], ['seen', true]]) { const n0 = calls.length; await T.attachWalk({ conv: `a-${k}`, fp: fpCopy(`a-${k}`), prefix: PREFIX, seen, stamp: PART }); out[k] = calls.length - n0; }
       for (const c of calls) c.res({ at: 1, lines: 1, done: true });
       await tick(); return out;
     };
-    const a = await words(TSM), aRed = await words(copyOf([['return seen === true && rangeOn === true', 'return seen !== false && rangeOn === true']]));
+    const a = await words(TSM), aRed = await words(copyOf([['return seen === true && !host', 'return seen !== false && !host']]));
     const VV = require(path.join(REPO, 'src/lib/view-visibility.js')), CVs = read('src/lib/chat-view.js'), SLs = read('src/lib/session-lifecycle.js'), WSs = read('src/ws-handler.js');
     ok(a.nothing === 0 && a.notShown === 0 && a.aString === 0 && a.seen === 1 && aRed.nothing === 1
       && VV.pageSeen(false, 'visible') === true && VV.pageSeen(true, 'visible') === false && VV.pageSeen(false, 'hidden') === false && VV.pageSeen(false, null) === false
@@ -1316,16 +1316,16 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
       && SLs.includes("}, pageSeen(shown === false, typeof document !== 'undefined' ? document.visibilityState : null) ? { seen: true } : {}), (msg) => {")
       && SLs.includes("this.ws.request(Object.assign({}, viewSpec, itselfWord(asksByItself(winInfo, this)), askId != null ? { askId } : {}, pageSeen(!!chatView._suspended, typeof document !== 'undefined' ? document.visibilityState : null) ? { seen: true } : {}), (msg) => {")
       && CVs.includes("this._historyReloadCancel = this.ws.request(Object.assign({}, spec, { askId }, askedAgain(this, press), pageSeen(this._suspended, typeof document !== 'undefined' ? document.visibilityState : null) ? { seen: true } : {}), (msg) => {")
-      && (WSs.match(/attachWalk\(\{[^\n]*seen: data\.seen, rangeOn: require\('\.\/transcript-service'\)\.rangeCardsOn\(serverSetting\)/g) || []).length === 2,
+      && (WSs.match(/attachWalk\(\{[^\n]*seen: data\.seen(?:, stamp: session\._historyLoaded \? session\._residentStart \|\| \(require\('\.\/server\/card-lines\.js'\)\.bornHere\(session\) \? \{ byte: 0 \} : null\) : null)? \}\)/g) || []).length === 2,
       `(a) SHOWN IS THE PAGE's OWN WORD: an attach that states nothing walks ${a.nothing}, «not shown» ${a.notShown}, a word that is not «true» ${a.aString}, «seen» ${a.seen}; the live window's attach frames and a VIEW's (its first send and its reload, each the word at its own time; the kept spec carries none) say it only when a person can see the window (the page in front, the window not held off-screen) and the hub's two walk calls (the live attach, the view's) read data.seen alone — RED (a copy reading «not false» as shown): an attach that stated nothing walks ${aRed.nothing}`, { a, aRed });
 
     // (b) ONE WALK A CONVERSATION: an attach's walk in flight; the page, the seed and a first turn of that conversation join it
     const oneWalk = async (T) => {
       T._walksForTest.reset(); const calls = stubLane(), X = fpCopy('b'), svc = svcOf(T), ref = { backend: 'claude', sessionId: SID, cwd: HOME };
-      await T.attachWalk({ conv: SID, fp: X, prefix: PREFIX, seen: true, rangeOn: true });
+      await T.attachWalk({ conv: SID, fp: X, prefix: PREFIX, seen: true, stamp: PART });
       const pageP = svc.gapSlabAt(ref, X, 0, 4, { prefix: PREFIX, ranges: true, rangeWaitMs: 60000 });
-      const seedP = T.attachSeed({ conv: SID, fp: X, prefix: PREFIX, seen: true, rangeOn: true, stamp: stampOf(X), boundMs: 60000 });
-      const turnP = T.firstTurnWalk({ fp: X, backend: 'claude', prefix: PREFIX, threadId: SID, rangeOn: true });
+      const seedP = T.attachSeed({ conv: SID, fp: X, prefix: PREFIX, seen: true, stamp: stampOf(X), boundMs: 60000 });
+      const turnP = T.firstTurnWalk({ fp: X, backend: 'claude', prefix: PREFIX, threadId: SID });
       await sleep(50); const whileWalking = calls.length, joinedWhile = T._walksForTest.WALK_COUNT.joined;
       let settled = false; Promise.all([pageP, seedP, turnP].map((x) => Promise.resolve(x).catch(() => null))).then(() => { settled = true; });
       for (let i = 0; i < 400 && !settled; i++) { const c = calls.find((x) => !x.done); if (c) { c.done = true; c.res(c.kind === 'range' ? { messages: [], from: 0, to: 4 } : c.kind === 'seed' ? { seed: { turnIndex: 1 } } : { at: 1, lines: 1, done: true }); } await sleep(5); }
@@ -1348,7 +1348,7 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
         const L = pool.lane('convert'), sab = new SharedArrayBuffer(4), held = L.call('__hold', { sab, ms: 20000 }).catch(() => null);
         for (let k = 0; k < 400 && !L.stats().inflight; k++) await sleep(5);
         const WK = T._walksForTest, walks = [];   // the walks' first pages queue behind the held worker before the person's page is asked
-        for (const i of [1, 2, 3]) { const f = fpCopy(`c-w${i}-${tag}`); await T.attachWalk({ conv: `c-w${i}-${tag}`, fp: f, prefix: PREFIX, seen: true, rangeOn: true }); const w = WK.WALKING.get(WK.walkKey(f, PREFIX, `c-w${i}-${tag}`)); walks.push(w ? w.done.then(() => order.push(`walk ${i}`)) : Promise.resolve(order.push(`walk ${i} not started`))); }
+        for (const i of [1, 2, 3]) { const f = fpCopy(`c-w${i}-${tag}`); await T.attachWalk({ conv: `c-w${i}-${tag}`, fp: f, prefix: PREFIX, seen: true, stamp: PART }); const w = WK.WALKING.get(WK.walkKey(f, PREFIX, `c-w${i}-${tag}`)); walks.push(w ? w.done.then(() => order.push(`walk ${i}`)) : Promise.resolve(order.push(`walk ${i} not started`))); }
         for (let k = 0; k < 400 && L._waiting.length < 3; k++) await sleep(5);   // r9835 (g): a MARKER, never a sleep — the three walks' first pages queued
         const page = svc.gapSlabAt(refP, P, 0, 4, { prefix: PREFIX, ranges: true, rangeWaitMs: 60000 }).then((x) => { order.push('page'); return x; });
         for (let k = 0; k < 400 && L._waiting.length < 4; k++) await sleep(5);   // the person's page queued beside them
@@ -1365,7 +1365,7 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
     // (d) NO WAIT THAT CANNOT BE WON: judged before the wait — a file whose walk could not reach the stamp inside the bound asks nothing
     // and waits nothing (answered at once, unseeded); a near one is seeded through the lane and the rebuild takes it
     const LONG = path.join(HOME, 'walk-long.jsonl'); fs.writeFileSync(LONG, A.L.join('\n') + '\n'); fs.truncateSync(LONG, 200 * 1024 * 1024);   // sparse: its size, never read
-    const farSeed = async (T) => { T._walksForTest.reset(); const calls = stubLane(); const r = await T.attachSeed({ conv: 'd-long', fp: LONG, prefix: PREFIX, seen: true, rangeOn: true, stamp: stampOf(LONG) }); return { why: r.why, seed: r.seed, asks: calls.filter((x) => x.kind !== 'status').length, toWalk: r.toWalk, C: { ...T._walksForTest.WALK_COUNT.seed } }; };
+    const farSeed = async (T) => { T._walksForTest.reset(); const calls = stubLane(); const r = await T.attachSeed({ conv: 'd-long', fp: LONG, prefix: PREFIX, seen: true, stamp: stampOf(LONG) }); return { why: r.why, seed: r.seed, asks: calls.filter((x) => x.kind !== 'status').length, toWalk: r.toWalk, C: { ...T._walksForTest.WALK_COUNT.seed } }; };
     const d = await farSeed(TSM), dRed = await farSeed(copyOf([['  if (toWalk + WARM_BYTES > reachOf(boundMs)) { WALK_COUNT.seed.beyond++; return { seed: null, why: \'beyond-reach\', toWalk }; }\n', '']]));
     CX.transcriptConvertAsync = real; TSM._walksForTest.reset();
     const pool = new SafeFs({ workerPath: path.join(REPO, 'src/transcript-worker.js'), name: 'transcript', poolSize: 1, laneFor: (op) => (op === 'convert' ? 'convert' : null), laneOpts: { convert: { hungMs: 0 } } });
@@ -1373,7 +1373,7 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
     try {
       CX._setTranscriptPoolForTest(pool);
       const N = fpCopy('d-near'), st = stampOf(N);
-      near = await TSM.attachSeed({ conv: SID, fp: N, prefix: PREFIX, seen: true, rangeOn: true, stamp: st, boundMs: 60000 });   // the judgement, then the lane's own seed (a wide bound: the seed's truth is judged here, its time by (d) above)
+      near = await TSM.attachSeed({ conv: SID, fp: N, prefix: PREFIX, seen: true, stamp: st, boundMs: 60000 });   // the judgement, then the lane's own seed (a wide bound: the seed's truth is judged here, its time by (d) above)
       const sm = Object.create(SS.SessionMessages.prototype); sm._all = A.L.slice(La).map((l) => JSON.parse(l)).filter((x) => !isSubagentMessage(x)); sm._display = sm._all.slice(); sm._ensureParsed = () => { }; sm._residentStart = st;
       const session = { backend: 'claude', claudeSessionId: SID, cwd: HOME, buffer: '', mode: 'chat' };
       await NZ.rebuildHistory(session, PREFIX, sm.raw(), near && near.seed ? { seed: near.seed } : {});
@@ -1392,7 +1392,7 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
       CX.transcriptConvertAsync = (fp, b, q) => { asks.push(q && q.kind); return q && q.kind === 'status' ? Promise.resolve({ held: false, at: 0 }) : q && q.kind === 'seed' ? new Promise(() => { }) : Promise.resolve({ ok: true }); };
       const t = await T._walksForTest.walkTurn(T._walksForTest.walkKey(LONG, PREFIX, 'd-drop'), 'page', () => Promise.resolve({ ok: true }), { attended: true });
       await t.done; await tick();
-      const r = await T.attachSeed({ conv: 'd-drop', fp: LONG, prefix: PREFIX, seen: true, rangeOn: true, stamp: stampOf(LONG) });
+      const r = await T.attachSeed({ conv: 'd-drop', fp: LONG, prefix: PREFIX, seen: true, stamp: stampOf(LONG) });
       return { why: r.why, seed: !!r.seed, asks: asks.filter((k) => k !== 'status'), status: asks.filter((k) => k === 'status').length };
     };
     const dd = await dropped(TSM), ddRed = await dropped(copyOf([['    walked = Math.min(size, await heldAt(fp, backend, prefix, conv, Math.min(STATUS_MS, left)));\n', '    walked = size;   // the old credit: an ended driver read as walked to the end\n']]));
@@ -1417,7 +1417,7 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
     const heldLong = async (T) => {
       T._walksForTest.reset(); const asks = [], size = fs.statSync(LONG).size;
       CX.transcriptConvertAsync = (fp, b, q) => { asks.push(q && q.kind); return Promise.resolve(q && q.kind === 'status' ? { held: true, at: 300000, byte: size } : q && q.kind === 'seed' ? { seed: { turnIndex: 1 } } : { ok: true }); };
-      const r = await T.attachSeed({ conv: 'ma-held', fp: LONG, prefix: PREFIX, seen: true, rangeOn: true, stamp: stampOf(LONG) });
+      const r = await T.attachSeed({ conv: 'ma-held', fp: LONG, prefix: PREFIX, seen: true, stamp: stampOf(LONG) });
       CX.transcriptConvertAsync = real;
       return { why: r.why, seeded: !!r.seed, toWalk: r.toWalk, asks };
     };
@@ -1503,7 +1503,7 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
       let out;
       try { out = { own: await T.attachPlace('claude', ownConv, ownDir), moved: await T.attachPlace('claude', 'a-place-moved', movedDir), codex: await T.attachPlace('codex', 'th-place', ownDir) }; out.stats = stats; }
       finally { fs.promises.stat = realStat; }
-      out.movedWalk = await T.attachWalk({ conv: 'a-place-moved', cwd: movedDir, prefix: PREFIX, seen: true, rangeOn: true });
+      out.movedWalk = await T.attachWalk({ conv: 'a-place-moved', cwd: movedDir, prefix: PREFIX, seen: true, stamp: PART });
       out.asks = calls.filter((x) => x.kind === 'pass').length; for (const c of calls) c.res({ at: 1, lines: 1, done: true }); await tick(); return out;
     };
     let pl = null, plRed = null, plFinds = null;
@@ -1528,8 +1528,8 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
         if (k === 'seed') return Promise.resolve({ seed: { turnIndex: 1 } });
         return Promise.resolve({ ok: true });
       };
-      await T.attachWalk({ conv: 'i-unpaged', fp: LONG, prefix: PREFIX, seen: true, rangeOn: true });
-      const r = await T.attachSeed({ conv: 'i-unpaged', fp: LONG, prefix: PREFIX, seen: true, rangeOn: true, stamp: stampOf(LONG) });
+      await T.attachWalk({ conv: 'i-unpaged', fp: LONG, prefix: PREFIX, seen: true, stamp: PART });
+      const r = await T.attachSeed({ conv: 'i-unpaged', fp: LONG, prefix: PREFIX, seen: true, stamp: stampOf(LONG) });
       if (relPass) relPass({ done: true }); await tick();
       CX.transcriptConvertAsync = real; T._walksForTest.reset();
       return { why: r.why, seeded: !!r.seed, toWalk: r.toWalk, asks, walkingAtStatus };
@@ -1539,7 +1539,7 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
       `(i) A WALK IN FLIGHT NOT YET PAGED, ON A PASS HELD AT ITS END (r10056): the seed asks the byte status while the walk is in flight (walks then: ${iu.walkingAtStatus}), joins it, and is «${iu.why}» (${iu.toWalk} bytes to walk; asks ${J(iu.asks)}) — RED (the walk in flight trusted alone): «${iuRed.why}», asks ${J(iuRed.asks)}`, { iu, iuRed });
 
     // 主开发 r10056 (ii): A HUNG MOUNT HOLDS ONE THREADPOOL STAT A FILE — two shown attaches (each its walk and its seed) of a file whose
-    // stat never answers: the place reads nothing, both seeds join ONE stat and are answered «late» at the bound; RED: a copy whose
+    // stat never answers: the place reads nothing, the walks' look and both seeds' join ONE stat, the seeds are answered «late» at the bound; RED: a copy whose
     // seed stats for itself (one more stuck thread an attach)
     const hungAttach = async (T) => {
       T._walksForTest.reset(); const calls = stubLane(), realStat = fs.promises.stat, HUNG = path.join(HOME, `hung-${T === TSM ? 'n' : 'r'}.jsonl`); let stuck = 0;
@@ -1548,16 +1548,16 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
       const whys = [];
       try {
         for (let i = 0; i < 2; i++) {
-          await T.attachWalk({ conv: 'ii-hung', fp: HUNG, prefix: PREFIX, seen: true, rangeOn: true });
-          whys.push((await T.attachSeed({ conv: 'ii-hung', fp: HUNG, prefix: PREFIX, seen: true, rangeOn: true, stamp, boundMs: 60 })).why);
+          T.attachWalk({ conv: 'ii-hung', fp: HUNG, prefix: PREFIX, seen: true }).catch(() => { });   // as the hub asks it, not waited for: no list is loaded yet, so it looks at the file's size
+          whys.push((await T.attachSeed({ conv: 'ii-hung', fp: HUNG, prefix: PREFIX, seen: true, stamp, boundMs: 60 })).why);
         }
       } finally { fs.promises.stat = realStat; }
       for (const c of calls) c.res({ at: 1, lines: 1, done: true }); await tick(); CX.transcriptConvertAsync = real; T._walksForTest.reset();
-      return { stuck, whys };
+      return { stuck, whys, walks: calls.length };
     };
     const h2 = await hungAttach(TSM), h2Red = await hungAttach(copyOf([['  const st = await within(statOnce(fp), deadline - Date.now());', '  const st = await within(fs.promises.stat(fp).catch(() => null), deadline - Date.now());']]));
-    ok(h2.stuck === 1 && J(h2.whys) === J(['late', 'late']) && h2Red.stuck === 2,
-      `(ii) A HUNG MOUNT HOLDS ONE THREADPOOL STAT A FILE (r10056): two shown attaches of a file whose stat never answers hold ${h2.stuck} stuck stat (each seed «late» at its bound: ${J(h2.whys)}; the place reads nothing) — RED (each seed its own stat): ${h2Red.stuck}`, { h2, h2Red });
+    ok(h2.stuck === 1 && h2.walks === 0 && J(h2.whys) === J(['late', 'late']) && h2Red.stuck === 3,
+      `(ii) A HUNG MOUNT HOLDS ONE THREADPOOL STAT A FILE (r10056): two shown attaches of a file whose stat never answers hold ${h2.stuck} stuck stat (each seed «late» at its bound: ${J(h2.whys)}; the walks, which look at its size first, asked nothing: ${h2.walks}; the place reads nothing) — RED (each seed its own stat): ${h2Red.stuck}`, { h2, h2Red });
 
     // 主开发 r10056 (iii): A PERSON's OWN ASK STILL TRIMS AS BEFORE — a person's range ask of A past a budget of one pass pushes out B,
     // which a person paged a moment ago (persons compete by age, as before); RED: a copy whose guard ignores the asking ask's nature
@@ -1586,8 +1586,8 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
       hC.store.placeOf = () => { throw new Error('the store could not be read'); };
       let w = null, s = null;
       try {
-        w = await T.attachWalk({ conv: 'v-threw', cwd: ownDir, prefix: PREFIX, seen: true, rangeOn: true });
-        s = await T.attachSeed({ conv: 'v-threw', cwd: ownDir, prefix: PREFIX, seen: true, rangeOn: true, stamp: { byte: 0, ino: 1 } });
+        w = await T.attachWalk({ conv: 'v-threw', cwd: ownDir, prefix: PREFIX, seen: true });
+        s = await T.attachSeed({ conv: 'v-threw', cwd: ownDir, prefix: PREFIX, seen: true, stamp: { byte: ENa[La].start, ino: 1 } });
       } finally { hC.store.placeOf = keep; CX.transcriptConvertAsync = real; }
       return { walk: w && w.why, seed: s && s.why, asks: calls.length };
     };
@@ -1595,29 +1595,29 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
     ok(tv.walk === 'no-place' && tv.seed === 'no-place' && tv.asks === 0 && tvRed.walk === 'no-file' && tvRed.seed === 'no-file',
       `(v) A LOCATOR THAT THREW (r10056): the walk says «${tv.walk}», the seed «${tv.seed}», the lane asked nothing (${tv.asks}) — RED (the throw taken for no file): «${tvRed.walk}» / «${tvRed.seed}»`, { tv, tvRed });
 
-    // r9990 (f) AT THE ROUTE, BY BEHAVIOUR: a first turn's walk ask (walk=1) with the switch OFF, or for a paired machine's conversation,
-    // is answered «no walk» before any read — the gap facts never asked; CONTROL: the switch on, the facts read; RED: a copy of the route
-    // without the refusal reads them with the switch off
+    // r9990 (f) AT THE ROUTE, BY BEHAVIOUR: a first turn's walk ask (walk=1) for a paired machine's conversation is answered «no walk» before
+    // any read — the gap facts never asked; CONTROL: this machine's, the facts read; RED: a copy of the route without the refusal reads them. (A list held from its file's first line is
+    // refused before any read too: test-history-at §2)
     const RT_SRC = read('src/routes/sessions.js');
     const routeWalk = async (R) => {
-      const realCTS = TSM.createTranscriptService; let facts = 0, sw = false;
+      const realCTS = TSM.createTranscriptService; let facts = 0;
       TSM.createTranscriptService = Object.assign((o) => { const sv = realCTS(o); return new Proxy(sv, { get: (t, k) => (k === 'gapInfo' ? async () => { facts++; return { gap: null, fp: null }; } : t[k]) }); }, realCTS);
-      try { R.setup({ activeSessions: new Map(), webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (x) => new SS.SessionMessages(x, undefined, {}), BUFFERS_DIR: HOME, PERMISSION_MODES: [], hosts: null, serverSetting: (k) => (k === 'history.rangeCards' ? sw : undefined) }); }
+      try { R.setup({ activeSessions: new Map(), webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (x) => new SS.SessionMessages(x, undefined, {}), BUFFERS_DIR: HOME, PERMISSION_MODES: [], hosts: null, serverSetting: () => undefined }); }
       finally { TSM.createTranscriptService = realCTS; }
       const handle = R.router.stack.filter((x) => x.route && x.route.path === '/api/session-history-gap' && x.route.methods.get).pop().route.stack[0].handle;
-      const call = async (query, on) => {
-        sw = on; const f0 = facts; let out = null; const res = { status() { return res; }, json(x) { out = x; return res; }, set() { return res; }, setHeader() { }, end() { } };
+      const call = async (query) => {
+        const f0 = facts; let out = null; const res = { status() { return res; }, json(x) { out = x; return res; }, set() { return res; }, setHeader() { }, end() { } };
         try { await handle({ query: { backend: 'claude', backendSessionId: 'f-route', cwd: HOME, walk: '1', ...query }, headers: {}, on() { } }, res); } catch { }
         return { out, facts: facts - f0 };
       };
-      return { off: await call({}, false), host: await call({ host: 'm1' }, true), on: await call({}, true) };
+      return { host: await call({ host: 'm1' }), here: await call({}) };
     };
-    const rw = await routeWalk(require(path.join(REPO, 'src/routes/sessions.js'))), rwRed = await routeWalk(loadCopy('src/routes/sessions.js', swap(RT_SRC, '    if (req.query.walk && (req.query.host || !createTranscriptService.rangeCardsOn(serverSetting))) return res.json({ walk: false });\n', '')));
-    ok(rw.off.facts === 0 && J(rw.off.out) === J({ walk: false }) && rw.host.facts === 0 && J(rw.host.out) === J({ walk: false }) && rw.on.facts === 1 && rwRed.off.facts === 1,
-      `(f) AT THE ROUTE (r9990): walk=1 with the switch off is answered ${J(rw.off.out)} reading no gap facts (${rw.off.facts}), a paired machine's too (${rw.host.facts}); CONTROL — the switch on: the facts read (${rw.on.facts}) — RED (a route without the refusal): the switch off reads them (${rwRed.off.facts})`, { rw, rwRed });
+    const rw = await routeWalk(require(path.join(REPO, 'src/routes/sessions.js'))), rwRed = await routeWalk(loadCopy('src/routes/sessions.js', swap(RT_SRC, '    if (req.query.walk && req.query.host) return res.json({ walk: false });\n', '')));
+    ok(rw.host.facts === 0 && J(rw.host.out) === J({ walk: false }) && rw.here.facts === 1 && rwRed.host.facts === 1,
+      `(f) AT THE ROUTE (r9990): walk=1 for a paired machine's conversation is answered ${J(rw.host.out)} reading no gap facts (${rw.host.facts}); CONTROL — this machine's: the facts read (${rw.here.facts}) — RED (a route without the refusal): the paired machine's reads them (${rwRed.host.facts})`, { rw, rwRed });
 
     // r9990 (b): THE RE-CHECK AFTER A SEED's WAIT, pinned on both roads — the live attach reads its socket and its session again; a VIEW
-    // reads its socket (a window closed meanwhile converts nothing); with the switch off nothing was asked and no step is added
+    // reads its socket (a window closed meanwhile converts nothing); where nothing was asked no step is added
     const WSb = read('src/ws-handler.js');
     ok(/if \(attachSeedAsk && attachSeedAsk\.why !== 'not-asked'\) \{[^\n]*\n {20}if \(ws\.readyState !== WS_OPEN\) break;\n {20}if \(session !== activeSessions\.get\(data\.sessionId\)\)/.test(WSb)
       && /const viewSeedAsk = [^\n]*\n[^\n]*\n {12}if \(viewSeedAsk && viewSeedAsk\.why !== 'not-asked' && ws\.readyState !== WS_OPEN\) break;/.test(WSb),
@@ -1631,8 +1631,8 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
       T._walksForTest.reset(); const calls = stubLane();
       const f = fpCopy(`b-view-${withPage ? 'p' : 'r'}`), conv = 'b-view-conv', vid = 'view-b-view-conv';
       const seam = SEAMm.seamOfAsk({ sid: vid, host: '', conv, active: null, view: { conv, stamp: null } });
-      await T.attachWalk({ conv, fp: f, prefix: attachPrefix, seen: true, rangeOn: true });
-      const ft = await T.firstTurnWalk({ fp: f, prefix: seam.prefix, threadId: conv, rangeOn: true });
+      await T.attachWalk({ conv, fp: f, prefix: attachPrefix, seen: true, stamp: PART });
+      const ft = await T.firstTurnWalk({ fp: f, prefix: seam.prefix, threadId: conv });
       const pg = withPage ? svcOf(T).gapSlabAt({ backend: 'claude', sessionId: conv, cwd: HOME }, f, 0, 4, { prefix: seam.prefix, ranges: true, rangeWaitMs: 1000 }) : null;
       if (pg) await tick();
       const WK = T._walksForTest, out = { walking: WK.WALKING.size, passAsks: calls.filter((x) => x.kind === 'pass').length, rangeAsks: calls.filter((x) => x.kind === 'range').length, joined: WK.WALK_COUNT.joined, ft, seamPrefix: seam.prefix };
@@ -1659,24 +1659,24 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
       && vw.every && !vw.other && !vwRed.every && vwRed.other,
       `MUST ONE (主开发 r9835): ONE NAME FOR A VIEW's WALK — its attach walk, its first turn and its first older page are one drive (walks in flight ${vb.walking}, pass asks ${vb.passAsks}, the first turn joined: ${vb.ft.joined}, the page waiting on it: ${vb.rangeAsks === 0}); the view branch's walk, read, seed and answer take history-seam VIEW_PREFIX («${vb.seamPrefix}», the route's view seam; one call each by its shape: ${vw.byCall.join(' / ')}; RED, a seed under the page's own id: ${vwRed.byCall.join(' / ')}) — RED (the attach under the view's own id): ${vbRed.walking} walks of one file at once, the first turn joined ${vbRed.ft.joined}`, { vb, vbRed, vw, vwRed });
 
-    // 主开发 r9835 (g): THE FIRST TURN's GUARD — with the switch off a first turn asks the lane nothing; RED: a copy without the guard asks
-    // once. AN UNSET SWITCH reads OFF: the train's one reading (src/history-at.js rangeCardsOn, record 3299), on only when set on.
-    // THE ROUTE refuses a first turn's walk ask before any read when the switch is off or the conversation is a paired machine's (f)
-    const ftOff = async (T) => { T._walksForTest.reset(); const calls = stubLane(); const r = await T.firstTurnWalk({ fp: fpCopy('e-ft'), prefix: PREFIX, threadId: 'e-ft', rangeOn: T.rangeCardsOn(() => false) }); const n = calls.length; for (const c of calls) c.res({ at: 1, lines: 1, done: true }); await tick(); return { walk: r.walk, asks: n }; };
-    const fo = await ftOff(TSM), foRed = await ftOff(copyOf([['  if (rangeOn !== true || !fp ||', '  if (!fp ||']]));
+    // 主开发 r9835 (g): THE FIRST TURN's GUARD — a harness whose converter has no pass asks the lane nothing at a first turn; RED: a copy without the guard asks
+    // once. THE ROUTE refuses a first turn's walk ask before any read when the conversation is a paired machine's (f)
+    const ftOther = async (T, backend) => { T._walksForTest.reset(); const calls = stubLane(); const r = await T.firstTurnWalk({ fp: fpCopy('e-ft'), backend, prefix: PREFIX, threadId: 'e-ft' }); const n = calls.length; for (const c of calls) c.res({ at: 1, lines: 1, done: true }); await tick(); return { walk: r.walk, asks: n }; };
+    const fo = await ftOther(TSM, 'opencode'), foOwn = await ftOther(TSM, 'claude'), foRed = await ftOther(copyOf([["  if (!fp || isDeviceHandle(fp) || !require('./history-pass.js').passable(backend || 'claude')) return { walk: false };\n", '  if (!fp || isDeviceHandle(fp)) return { walk: false };\n']]), 'opencode');
     const RTf = read('src/routes/sessions.js');
-    ok(fo.walk === false && fo.asks === 0 && foRed.asks === 1 && TSM.rangeCardsOn(() => undefined) === false && TSM.rangeCardsOn(() => false) === false && TSM.rangeCardsOn(() => true) === true
-      && /if \(req\.query\.walk && \(req\.query\.host \|\| !createTranscriptService\.rangeCardsOn\(serverSetting\)\)\) return res\.json\(\{ walk: false \}\);\n/.test(RTf)
-      && ['await transcripts.copyMoved(ref)', 'const seam = seamOf();', 'await transcripts.gapInfo(ref,'].every((later) => RTf.indexOf('return res.json({ walk: false });') < RTf.indexOf(later)),
-      `THE FIRST TURN's GUARD (r9835 (g)): with the switch off a first turn asks the lane nothing (${fo.asks}) — RED (no guard): ${foRed.asks}; an UNSET switch reads ${TSM.rangeCardsOn(() => undefined)} (the train's one reading: on only when set on); the route refuses walk=1 before any read with the switch off or for a paired machine's conversation (r9835 (f))`, { fo, foRed });
+    ok(fo.walk === false && fo.asks === 0 && foOwn.walk === true && foOwn.asks === 1 && foRed.asks === 1
+      && ['await transcripts.copyMoved(ref)', 'const seam = seamOf();', 'await transcripts.gapInfo(ref,'].every((later) => RTf.indexOf('    if (req.query.walk && req.query.host) return res.json({ walk: false });\n') > 0 && RTf.indexOf('return res.json({ walk: false });') < RTf.indexOf(later)),
+      `THE FIRST TURN's GUARD (r9835 (g)): a harness whose converter has no pass asks the lane nothing (${fo.asks}), Claude's own once (${foOwn.asks}) — RED (no guard): ${foRed.asks}; the route refuses walk=1 for a paired machine's conversation before any read (r9835 (f))`, { fo, foOwn, foRed });
 
     // 主开发 r9835 (g): LINE 8 BY BEHAVIOUR — the route's one decision (rangeRoad), driven: seeded → the range; unseeded → E1, said
-    // «unseeded»; no stamp (a tail from the file's start) → the range; the switch off → neither. RED: a copy blind to the stamp
-    const roads = (T) => [{ seeded: true, ino: 1, byte: 5 }, { ino: 1, byte: 5 }, null].map((stamp) => T.rangeRoad({ rangeOn: true, stamp, ceilLine: 9 })).concat([T.rangeRoad({ rangeOn: false, stamp: { ino: 1, byte: 5 }, ceilLine: 9 })]);
-    const r8 = roads(TSM), r8Red = roads(copyOf([['  const unseeded = !!(stamp && !stamp.seeded);\n', '  const unseeded = false;\n']]));
+    // «unseeded»; no stamp (a tail from the file's start), or a list numbered from its file's first line → the range; a paired machine's file, a harness with no pass → neither, and
+    // nothing said. RED: a copy blind to the stamp; one that takes a list held from its first line for an unseeded one
+    const roads = (T) => [{ seeded: true, ino: 1, byte: 5 }, { ino: 1, byte: 5 }, null, { ino: 1, byte: 0 }].map((stamp) => T.rangeRoad({ stamp, ceilLine: 9 })).concat([T.rangeRoad({ host: 'm1', stamp: { ino: 1, byte: 5 }, ceilLine: 9 }), T.rangeRoad({ backend: 'opencode', stamp: null, ceilLine: 9 })]);
+    const UNS = '  const unseeded = !!(stamp && !stamp.seeded && !SEAM.fromFirstLine(stamp));\n';
+    const r8 = roads(TSM), r8Red = roads(copyOf([[UNS, '  const unseeded = false;\n']])), r8First = roads(copyOf([[UNS, '  const unseeded = !!(stamp && !stamp.seeded);\n']]));   // stale-pins: kept — the red copy's own text
     ok(r8[0].opts.ranges === true && r8[0].opts.seeded === true && r8[0].opts.ceilLine === 9 && r8[0].cards === null && r8[1].opts.ranges === undefined && r8[1].cards === 'unseeded'
-      && r8[2].opts.ranges === true && r8[3].opts.ranges === undefined && r8[3].cards === null && r8Red[1].opts.ranges === true,
-      `LINE 8 BY BEHAVIOUR (r9835 (g)): seeded → the range (${J(r8[0])}); UNSEEDED → E1's slab, said (${J(r8[1])}); no stamp → the range; the switch off → neither (${J(r8[3])}) — RED (blind to the stamp): an unseeded resident given the range (${J(r8Red[1])})`);
+      && r8[2].opts.ranges === true && r8[3].opts.ranges === true && r8[3].cards === null && [r8[4], r8[5]].every((r) => r.opts.ranges === undefined && r.cards === null) && r8Red[1].opts.ranges === true && r8First[3].cards === 'unseeded',
+      `LINE 8 BY BEHAVIOUR (r9835 (g)): seeded → the range (${J(r8[0])}); UNSEEDED → E1's slab, said (${J(r8[1])}); no stamp, and a list from its file's first line → the range; a paired machine's file, a harness with no pass → neither (${J([r8[4], r8[5]])}) — RED (blind to the stamp): an unseeded resident given the range (${J(r8Red[1])}); RED (the first line not asked): a whole list said «${r8First[3].cards}»`);
 
     // the VIEW's SEED BY BEHAVIOUR (seedView, 0250c2e09): the seed of its own stamp numbers the view's resident as the whole and the stamp
     // says «seeded»; a seed of another byte, or of another file, is not applied (the stamp as it was) — §12's rebuild leg as the template
@@ -1692,23 +1692,28 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
 
     // r9835 (g): THE PAGE's FIRST TURN, pinned (its scroll call within two viewports, once a load, reset at each attach)
     const CVw = read('src/lib/chat-view.js');
-    ok(CVw.includes('if (scrollTop < 2 * clientHeight) this._askWalkOnce();') && CVw.includes('if (this._walkAsked || !this._hasEarlier()) return;') && CVw.includes('this._walkAsked = false;   // E4 line 6: a new load asks its first turn\'s walk again'),
-      'THE PAGE\'s FIRST TURN (r9835 (g)): a wheel within two viewports of the first card with older history above asks the walk once a load (the call, its once, its reset at each attach)');
+    ok(CVw.includes('if (scrollTop < 2 * clientHeight) this._askWalkOnce();') && CVw.includes('if (this._walkAsked || !this._hasEarlier() || !(this._gapMinimapActive || this._historyFloor)) return;') && CVw.includes('this._walkAsked = false;   // E4 line 6: a new load asks its first turn\'s walk again'),
+      'THE PAGE\'s FIRST TURN (r9835 (g)): a wheel within two viewports of the first card with older history above, where the hub has said that an older part stands, asks the walk once a load (the call, its once, its reset at each attach)');
 
-    // (e) THE HUB's START IS COUNTED: fifty attaches, three of them saying `seen` — three walks, forty-seven none; the switch OFF — none
-    const start = async (T, on) => {
-      T._walksForTest.reset(); const calls = stubLane(); const rangeOn = T.rangeCardsOn((k) => (k === 'history.rangeCards' ? on : undefined));
-      for (let i = 0; i < 50; i++) await T.attachWalk({ conv: `e-${i}`, fp: fpCopy(`e-${i}`), prefix: `${PREFIX.slice(0, -2)}${String(i).padStart(2, '0')}`, seen: i % 17 === 3 ? true : i % 2 ? false : undefined, rangeOn });
+    // (e) THE HUB's START IS COUNTED, AND A CONVERSATION HELD WHOLE IS NOT READ (主开发 r17789): fifty attaches, three of them saying `seen` — three walks, forty-seven none; the same
+    // fifty of lists held from their file's first line, and of small files not loaded yet (their first load takes them whole) — none; their seeds ask nothing either. RED: a copy that walks
+    // whatever the list is
+    const start = async (T, stamp) => {
+      T._walksForTest.reset(); const calls = stubLane(), whys = new Set();
+      for (let i = 0; i < 50; i++) { const seen = i % 17 === 3 ? true : i % 2 ? false : undefined, w = await T.attachWalk({ conv: `e-${i}`, fp: fpCopy(`e-${i}`), prefix: `${PREFIX.slice(0, -2)}${String(i).padStart(2, '0')}`, seen, stamp }); if (seen === true) whys.add(w.why || 'walked'); }
       const kinds = calls.map((x) => x.kind), pages = calls.every((x) => x.page0 === true); for (const x of calls) x.res({ at: 1, lines: 1, done: true }); await tick();
-      return { walks: kinds.length, pass: kinds.filter((k) => k === 'pass').length, pages, rangeOn };
+      return { walks: kinds.length, pass: kinds.filter((k) => k === 'pass').length, pages, whys: [...whys].join() };
     };
-    const eOn = await start(TSM, true), eOff = await start(TSM, false), eRed = await start(copyOf([['return seen === true && rangeOn === true', 'return seen === true']]), false);
-    ok(eOn.walks === 3 && eOn.pass === 3 && eOn.pages && eOff.walks === 0 && !eOff.rangeOn && eRed.walks === 3 && /if \(session\.mode === 'chat'\) require\('\.\/transcript-service'\)\.attachWalk\(/.test(WSs),
-      `(e) THE HUB's START IS COUNTED: fifty attaches, three saying «seen» — ${eOn.walks} walks (each page asked as a page: ${eOn.pages}), forty-seven none; the same start with history.rangeCards OFF — ${eOff.walks}; every attach goes through one call of its kind (src/ws-handler.js: the live chat attach's, a view's) — RED (a copy blind to the switch): ${eRed.walks} walks with it off`, { eOn, eOff, eRed });
+    const FIRST = { byte: 0, ino: 1 }, WALKS_ALL = copyOf([["  if (!(await olderPartOf(fp, stamp))) return { walk: false, why: 'held-whole' };\n", '']]);
+    const eOn = await start(TSM, PART), eWhole = await start(TSM, FIRST), eNew = await start(TSM, null), eRed = await start(WALKS_ALL, FIRST), eRedNew = await start(WALKS_ALL, null);
+    const seedWhole = await (async () => { TSM._walksForTest.reset(); const calls = stubLane(), r = await TSM.attachSeed({ conv: SID, fp: fpCopy('e-seed'), prefix: PREFIX, seen: true, stamp: FIRST, boundMs: 50 }); return { why: r.why, asks: calls.length }; })();
+    ok(eOn.walks === 3 && eOn.pass === 3 && eOn.pages && [eWhole, eNew].every((x) => x.walks === 0 && x.whys === 'held-whole') && seedWhole.why === 'not-asked' && seedWhole.asks === 0 && eRed.walks === 3 && eRedNew.walks === 3
+      && CX.wholeAtLoad(fs.statSync(fpCopy('e-size')).size) && /if \(session\.mode === 'chat'\) require\('\.\/transcript-service'\)\.attachWalk\(/.test(WSs),
+      `(e) THE HUB's START IS COUNTED: fifty attaches, three saying «seen» — ${eOn.walks} walks (each page asked as a page: ${eOn.pages}), forty-seven none; the same start of conversations held whole — ${eWhole.walks} («${eWhole.whys}»), and before their first load, by the file's size — ${eNew.walks}, their seed «${seedWhole.why}» (${seedWhole.asks} asks): nothing stands above such a list, so its file is not read; every attach goes through one call of its kind (src/ws-handler.js: the live chat attach's, a view's) — RED (a copy that walks whatever the list is): ${eRed.walks} and ${eRedNew.walks}`, { eOn, eWhole, eNew, seedWhole, eRed, eRedNew });
   } finally { CX.transcriptConvertAsync = real; TSM._walksForTest.reset(); }
   // LINE 8 by the route's own lines (§11 reads them too) and LINE 7 by the attach's: the seed asked before the join, handed to the rebuild
   const RSs = read('src/routes/sessions.js'), WSs2 = read('src/ws-handler.js');
-  ok(/const road = createTranscriptService\.rangeRoad\(\{ rangeOn, stamp: seam\.stamp, ceilLine: gap\.tailStartLine \}\);/.test(RSs) && /if \(req\.query\.walk\) \{ const w = await createTranscriptService\.firstTurnWalk\(/.test(RSs)
+  ok(/const road = createTranscriptService\.rangeRoad\(\{ backend: ref\.backend, host: ref\.host \|\| null, stamp: seam\.stamp, ceilLine: gap \? gap\.tailStartLine : null \}\);/.test(RSs) && /if \(req\.query\.walk\) \{ const w = await createTranscriptService\.firstTurnWalk\(/.test(RSs)
     && WSs2.indexOf('const attachSeedAsk = data.seen === true') > 0 && WSs2.indexOf('const attachSeedAsk = data.seen === true') < WSs2.indexOf('// STAGE B, THE LAW (r7927 (2)): a SHOWN attach is never answered by a RING rebuild'),
     'LINES 7 AND 8 by their own lines: the route answers an unseeded resident by E1 for every older page («unseeded») and walks on a first turn (walk=1); the shown attach asks its seed before the rebuild\'s join and hands it to the rebuild');
 }
@@ -1858,21 +1863,21 @@ console.log('§27 THE KEPT SEED (主开发 r9606 laws a–g, r10160 (a)–(h)): 
       && /const out = await rescueOnce\(fp, ctx, \{[^\n]*\);\n(?: {6}\/\/[^\n]*\n)+ {6}if \(out\.replaced \|\| out\.skipped \|\| \(out\.notRead && out\.notRead\.records\)\) \{ try \{ keptSeed\(\)\.drop\(r\.sessionId\)\.catch\(\(\) => \{ \}\); \} catch \{ \} \}\n/.test(TSS),
       '(c) THE HOOKS (r10553): the archive (writeUserState STARTS the newly archived conversation\'s drop, waited for by nothing — the feature is touched only when a conversation was newly archived, and nothing runs unless a switch road ran in this life) and the Rescue (after its rewrite landed: started, never awaited — since the rescue off the loop\'s train form, in rescue() where the session is in scope, on the road that rewrote the file)');
 
-    // (g) WITH THE SWITCH OFF NOTHING IS KEPT AND THE FOLDER IS NEVER MADE: the attach's walk and seed ask the lane nothing; RED: a copy
-    // that walks without the switch asks with the kept folder
+    // (g) FOR A LIST HELD WHOLE NOTHING IS KEPT AND THE FOLDER IS NEVER MADE (主开发 r17789): the attach's walk and seed ask the lane nothing; RED: a copy
+    // that walks whatever the list is asks with the kept folder
     const KD3 = path.join(HOME, 'kept-27-off'); KS._setDirForTest(KD3);
-    const offRoad = async (T) => {
-      const asks = []; CXk.transcriptConvertAsync = (fp, b, q) => { asks.push(q); return new Promise(() => { }); };
+    const wholeRoad = async (T) => {
+      const asks = [], stamp = { byte: 0, ino: fs.statSync(fA).ino }; CXk.transcriptConvertAsync = (fp, b, q) => { asks.push(q); return new Promise(() => { }); };
       try {
         T._walksForTest.reset();
-        await T.attachWalk({ conv: SID, fp: fA, prefix: PREFIX, seen: true, rangeOn: false });
-        await T.attachSeed({ conv: SID, fp: fA, prefix: PREFIX, seen: true, rangeOn: false, stamp: { byte: EA[RS[RS.length - 1]].start, ino: fs.statSync(fA).ino }, boundMs: 50 });
+        await T.attachWalk({ conv: SID, fp: fA, prefix: PREFIX, seen: true, stamp });
+        await T.attachSeed({ conv: SID, fp: fA, prefix: PREFIX, seen: true, stamp, boundMs: 50 });
       } finally { CXk.transcriptConvertAsync = realAsync; T._walksForTest.reset(); }
       return { asks: asks.length, keep: asks.filter((q) => q && q.keep && q.keep.dir === KD3).length };
     };
-    const go = await offRoad(TSK), goRed = await offRoad(tsCopy('return seen === true && rangeOn === true', 'return seen === true', '§27 the switch'));
+    const go = await wholeRoad(TSK), goRed = await wholeRoad(tsCopy("  if (!(await olderPartOf(fp, stamp))) return { walk: false, why: 'held-whole' };\n", '', '§27 a walk of a list held whole'));
     ok(go.asks === 0 && !fs.existsSync(KD3) && goRed.keep >= 1,
-      `(g) WITH THE SWITCH OFF: the attach's walk and seed asked the lane ${go.asks} time(s), no folder made (${!fs.existsSync(KD3)}) — RED (a walk without the switch): ${goRed.keep} ask(s) naming the kept folder`);
+      `(g) A LIST HELD WHOLE: the attach's walk and seed asked the lane ${go.asks} time(s), no folder made (${!fs.existsSync(KD3)}) — RED (walked all the same): ${goRed.keep} ask(s) naming the kept folder`);
 
     // (h) NO NEW WORD: a kept seed not yet confirmed reads on the page as today's «unseeded» (E1's slab and its sentence); the ask said
     // the resident's kept marks. RED: a copy that hands the lane's own word through
@@ -1903,7 +1908,7 @@ console.log('§27 THE KEPT SEED (主开发 r9606 laws a–g, r10160 (a)–(h)): 
       fs.promises.readFile = function (p, ...x) { if (isState(p)) mainReads++; return rp.call(this, p, ...x); };
       v8k.deserialize = function (...x) { mainParses++; return dz.apply(this, x); };
       h.enable();
-      fr = await TSK.attachSeed({ conv: SID, fp: fF, prefix: PREFIX, seen: true, rangeOn: true, stamp: { byte: EF[runStarts(A.L).filter((x) => x >= kF.cp.line).pop()].start, ino: stF.ino }, boundMs: 60000 });
+      fr = await TSK.attachSeed({ conv: SID, fp: fF, prefix: PREFIX, seen: true, stamp: { byte: EF[runStarts(A.L).filter((x) => x >= kF.cp.line).pop()].start, ino: stF.ino }, boundMs: 60000 });
       h.disable();
     } finally { fs.readFileSync = rf; fs.promises.readFile = rp; v8k.deserialize = dz; CXk._setTranscriptPoolForTest(null); try { pool.close(); } catch { } KS._setWriterForTest(null); }
     ok(!!fr && fr.why === 'seeded' && fr.kept === true && !!(fr.seed && fr.seed.kept) && mainReads === 0 && mainParses === 0,
@@ -1911,7 +1916,7 @@ console.log('§27 THE KEPT SEED (主开发 r9606 laws a–g, r10160 (a)–(h)): 
   } finally { CXk.transcriptConvertAsync = realAsync; reset(CXk); CXk._passesForTest(null, null); KS._setDirForTest(KDIR); }
 }
 
-console.log('§28 THE KEPT SEED\'s CURE ROUND (主开发 r10299): the check is of the seed itself on every range road; another converter\'s state never restored; nothing kept out of reach; nothing held after the landing; nothing of it with the switch off, nothing synchronous with it on');
+console.log('§28 THE KEPT SEED\'s CURE ROUND (主开发 r10299): the check is of the seed itself on every range road; another converter\'s state never restored; nothing kept out of reach; nothing held after the landing; nothing of it in a life that kept nothing, nothing synchronous in one that did');
 {
   const v8q = require('v8'), cryptoQ = require('crypto');
   const CXq = require(path.join(REPO, 'src/adapters/codex.js')), KSq = require(path.join(REPO, 'src/kept-seed.js')), TSq = require(path.join(REPO, 'src/transcript-service.js'));
@@ -1939,12 +1944,12 @@ console.log('§28 THE KEPT SEED\'s CURE ROUND (主开发 r10299): the check is o
     // ── (1) THE CHECK IS OF THE SEED ITSELF, ON EVERY ROAD THAT SERVES A RANGE: a walk keeps K; a shown attach seeds the resident from K
     // (its stamp carries K's checkpoint and digest); then (changed) the file changed in place past its head, or (replaced) changed AND a
     // later walk keeps K2 from the new bytes, its pass trimmed before the scroll; the person scrolls through the GAP road (rangeRoad →
-    // gapSlabAt) or the OLDER-PAGE road (olderAt). CONTROL (same): the range. REDs: the tip's olderAt (no marks handed), the tip's
+    // gapSlabAt), the one road there is since 2.369.461. CONTROL (same): the range. REDs: a road that hands no marks, the tip's
     // confirm (the state on disk now)
     const laneQ = (M) => async (fp, b, q) => { let x = null; for (let g = 0; g < 400; g++) { x = M.transcriptConvert(fp, b, q); if (!(x && x.__foldMore)) break; } if (x && typeof x === 'object' && x.__kept) { const it = x.__kept; delete x.__kept; delete x.__transfer; KSq.keep(it); } return x; };
     const refQ = { backend: 'claude', sessionId: SID, cwd: HOME };
     const change1 = (f, before) => { const b = fs.readFileSync(f), at = b.indexOf('"text":"', 4096); if (at < 0 || at + 9 >= before) return false; const fd = fs.openSync(f, 'r+'); try { const c = b[at + 8]; fs.writeSync(fd, Buffer.from([c === 0x61 ? 0x62 : 0x61]), 0, 1, at + 8); } finally { fs.closeSync(fd); } return true; };
-    const scene = async ({ M, T, road, kind, tag }) => {
+    const scene = async ({ M, T, kind, tag }) => {
       resetQ(M); T._walksForTest.reset(); KSq._setDirForTest(path.join(KDQ, `c1-${tag}`)); KSq._setWriterForTest(SWQ); KSq.reachBy(() => false);
       const f = fileQ(`c1-${tag}`, A.L), ino = fs.statSync(f).ino;
       const r0 = askQ(M, f, { kind: 'pass' }), K = r0 && r0.__kept && r0.__kept[0]; if (!K) return { made: false, why: 'no state' };
@@ -1966,8 +1971,7 @@ console.log('§28 THE KEPT SEED\'s CURE ROUND (主开发 r10299): the check is o
       let cards;
       try {
         const svc = T.createTranscriptService({ activeSessions: new Map(), createSessionMessages: (x) => new SSq.SessionMessages(x, undefined, {}), hosts: null });
-        if (road === 'gap') { const o = T.rangeRoad({ rangeOn: true, stamp, ceilLine: line }).opts; const r = await svc.gapSlabAt(refQ, f, Math.max(0, line - 4), line, { prefix: PREFIX, ...o, rangeWaitMs: 60000 }); cards = r && r.cards; }
-        else { const r = await svc.olderAt(refQ, f, { totalLines: A.L.length, tailStartLine: line }, { endLine: line, count: 4, prefix: PREFIX, seeded: true, keptFrom: stamp.kept, rangeWaitMs: 60000 }); cards = r && (r.refused ? `refused ${r.why}` : r.cards); }
+        const o = T.rangeRoad({ stamp, ceilLine: line }).opts, r = await svc.gapSlabAt(refQ, f, Math.max(0, line - 4), line, { prefix: PREFIX, ...o, rangeWaitMs: 60000 }); cards = r && r.cards;
       } catch (e) { cards = `threw: ${e.message}`; }
       finally { CXq.transcriptConvertAsync = realQ; T._walksForTest.reset(); }
       await flushQ();
@@ -1975,18 +1979,17 @@ console.log('§28 THE KEPT SEED\'s CURE ROUND (主开发 r10299): the check is o
       return { made: true, cards, row: !row ? 'none' : row.hash === K.hash ? 'K' : 'K2', replaced: !!K2 && K2.hash !== K.hash };
     };
     const R1 = {};
-    for (const road of ['gap', 'older']) for (const kind of ['same', 'changed', 'replaced']) R1[`${road}/${kind}`] = await scene({ M: CXq, T: TSq, road, kind, tag: `${road}-${kind}` });
-    const OLDER_RED = srcCopy('src/transcript-service.js', [['cutKey: toLine <= ceilLine ? cutKey : null, ranges: true, seeded, keptFrom, rangeWaitMs, ceilLine', 'cutKey: toLine <= ceilLine ? cutKey : null, ranges: true, seeded, rangeWaitMs, ceilLine', '§28 the older-page road hands no kept marks (the tip)']]);
+    for (const kind of ['same', 'changed', 'replaced']) R1[kind] = await scene({ M: CXq, T: TSq, kind, tag: kind });
+    const MARKLESS = srcCopy('src/transcript-service.js', [[', ...(stamp && stamp.kept ? { keptFrom: { byte: stamp.kept.byte, hash: stamp.kept.hash } } : {}) } : {}, cards:', ' } : {}, cards:', '§28 a road that hands no kept marks']]);
     const DISK_RED = srcCopy('src/adapters/codex.js', [['        const got = keptFrom ? e.pass.digestAt(keptFrom.byte) : undefined, differs = got !== undefined && got !== keptFrom.hash;\n',
       '        const dk = (() => { try { const k = HP.keptParse(fs.readFileSync(path.join(keep.dir, HP.keptName(st.dev, st.ino, prefix, threadId)))); return k.state ? { byte: k.state.cp.start, hash: k.state.cp.hashAt } : null; } catch { return null; } })();\n'
       + '        const got = dk ? e.pass.digestAt(dk.byte) : undefined, differs = got !== undefined && got !== dk.hash;\n', '§28 the confirm reads the state on disk now (the tip)']]);
-    const red1 = { olderChanged: await scene({ M: CXq, T: OLDER_RED, road: 'older', kind: 'changed', tag: 'red-older-changed' }), olderReplaced: await scene({ M: CXq, T: OLDER_RED, road: 'older', kind: 'replaced', tag: 'red-older-replaced' }),
-      gapReplaced: await scene({ M: DISK_RED, T: TSq, road: 'gap', kind: 'replaced', tag: 'red-gap-replaced' }) };
-    const made1 = [...Object.values(R1), ...Object.values(red1)].every((x) => x.made) && R1['gap/replaced'].replaced && R1['older/replaced'].replaced;
-    ok(made1 && ['gap', 'older'].every((r) => R1[`${r}/same`].cards === 'range' && R1[`${r}/changed`].cards === 'unseeded' && R1[`${r}/replaced`].cards === 'unseeded')
-      && R1['gap/changed'].row !== 'K' && R1['older/changed'].row !== 'K' && R1['gap/replaced'].row === 'K2' && R1['older/replaced'].row === 'K2'
-      && red1.olderChanged.cards === 'range' && red1.olderReplaced.cards === 'range' && red1.gapReplaced.cards === 'range',
-      `(1) THE CHECK IS OF THE SEED ITSELF, ON EVERY ROAD: a resident seeded from K — the gap road: unchanged «${R1['gap/same'].cards}», changed in place «${R1['gap/changed'].cards}» (K no longer kept: ${R1['gap/changed'].row !== 'K'} — the walk's end kept the new bytes' state), K replaced by a later walk and its pass trimmed «${R1['gap/replaced'].cards}» (K2 stays: ${R1['gap/replaced'].row}); the older-page road: «${R1['older/same'].cards}», «${R1['older/changed'].cards}», «${R1['older/replaced'].cards}» — RED (the tip's older-page road, no marks handed): changed «${red1.olderChanged.cards}», replaced «${red1.olderReplaced.cards}»; RED (the tip's confirm, the state on disk now): replaced «${red1.gapReplaced.cards}» beside the wrongly seeded tail`, { R1, red1 });
+    const red1 = { changed: await scene({ M: CXq, T: MARKLESS, kind: 'changed', tag: 'red-changed' }), replaced: await scene({ M: CXq, T: MARKLESS, kind: 'replaced', tag: 'red-replaced' }),
+      diskReplaced: await scene({ M: DISK_RED, T: TSq, kind: 'replaced', tag: 'red-disk-replaced' }) };
+    const made1 = [...Object.values(R1), ...Object.values(red1)].every((x) => x.made) && R1.replaced.replaced;
+    ok(made1 && R1.same.cards === 'range' && R1.changed.cards === 'unseeded' && R1.replaced.cards === 'unseeded' && R1.changed.row !== 'K' && R1.replaced.row === 'K2'
+      && red1.changed.cards === 'range' && red1.replaced.cards === 'range' && red1.diskReplaced.cards === 'range',
+      `(1) THE CHECK IS OF THE SEED ITSELF: a resident seeded from K — unchanged «${R1.same.cards}», changed in place «${R1.changed.cards}» (K no longer kept: ${R1.changed.row !== 'K'} — the walk's end kept the new bytes' state), K replaced by a later walk and its pass trimmed «${R1.replaced.cards}» (K2 stays: ${R1.replaced.row}) — RED (a road that hands no marks): changed «${red1.changed.cards}», replaced «${red1.replaced.cards}»; RED (the tip's confirm, the state on disk now): replaced «${red1.diskReplaced.cards}» beside the wrongly seeded tail`, { R1, red1 });
 
     // ── (2) A STATE WRITTEN BY ANOTHER CONVERTER IS NEVER RESTORED: the state carries its shape's mark, computed; another mark is dropped
     // and the open unseeded; the converter gains a field — another mark; RED: a hand-kept mark — the field gained, the old state restored
@@ -2126,7 +2129,7 @@ console.log('§28 THE KEPT SEED\'s CURE ROUND (主开发 r10299): the check is o
     const w0 = waitsOf(PRS5, TSS5), wRed = waitsOf(PRS5 + TIP_DOOR, TSS5 + TIP_RESCUE);
     ok(offDrop === null && offPlain === 0 && !offActive && sv.before && sv.sync === 0 && sv.rowGone && sv.onDisk && !sv.archived && !sv.back && svr.onDisk && svr.archived && svr.back
       && gn.left && gn.gone && gr.left && !gr.gone && w0 === 0 && wRed === 4,
-      `(5) THE SWITCH OFF: in a life no switch road named the folder in, the archive's drop ${offDrop}, a drop ${offPlain} (active ${offActive}); ON, the drop STARTED and waited for by nothing: its row at once (${sv.rowGone}), ${sv.sync} synchronous file call(s); NEVER SERVED AFTER — its unlink held for ever, the file on disk (${sv.onDisk}): served archived ${sv.archived}, back in reach ${sv.back} — RED (the record and the read's checks cut): served ${svr.archived}/${svr.back}; GONE IN THE END — an unlink refused left the file (${gn.left}), the next load swept it (${gn.gone}) — RED (no sweep): gone ${gr.gone}; THE LIST OF WAITS behind an answer or a start: ${w0} — RED (this tip's door and Rescue): ${wRed}`, { sv, svr, gn, gr });
+      `(5) IN A LIFE THAT KEPT NOTHING (no road named the folder): the archive's drop ${offDrop}, a drop ${offPlain} (active ${offActive}); in one that kept, the drop STARTED and waited for by nothing: its row at once (${sv.rowGone}), ${sv.sync} synchronous file call(s); NEVER SERVED AFTER — its unlink held for ever, the file on disk (${sv.onDisk}): served archived ${sv.archived}, back in reach ${sv.back} — RED (the record and the read's checks cut): served ${svr.archived}/${svr.back}; GONE IN THE END — an unlink refused left the file (${gn.left}), the next load swept it (${gn.gone}) — RED (no sweep): gone ${gr.gone}; THE LIST OF WAITS behind an answer or a start: ${w0} — RED (this tip's door and Rescue): ${wRed}`, { sv, svr, gn, gr });
     // ── (6) THE SMALL FOLLOW (主开发 r10619), each with its red:
     // (a) NEVER SERVED AFTER, ACROSS A RESTART TOO: the archive's drop with its unlink held for ever, the hub restarted (a new life, the
     // same folder) with the conversation back in reach before its first load — the index ON DISK no longer names the row: never served.
@@ -2365,9 +2368,9 @@ console.log('§28 THE KEPT SEED\'s CURE ROUND (主开发 r10299): the check is o
     // the attach: a kept state whose checkpoint lies past the stamp's byte is not asked for — the stamp is judged as a plain seed
     KSq.keep([{ ...iR, ab: iR.ab.slice(0) }]); await KSq.load(); await flushQ();
     const seedAsks = async (byte) => { const asks = []; CXq.transcriptConvertAsync = (fp, b, q) => { asks.push(q); return Promise.resolve(q && q.kind === 'status' ? { held: false, at: 0, byte: 0 } : { seed: null }); };
-      try { TSq._walksForTest.reset(); await TSq.attachSeed({ conv: SID, fp: fR, prefix: PREFIX, seen: true, rangeOn: true, stamp: { byte, ino: inoR }, boundMs: 60000 }); } finally { CXq.transcriptConvertAsync = realQ; TSq._walksForTest.reset(); }
+      try { TSq._walksForTest.reset(); await TSq.attachSeed({ conv: SID, fp: fR, prefix: PREFIX, seen: true, stamp: { byte, ino: inoR }, boundMs: 60000 }); } finally { CXq.transcriptConvertAsync = realQ; TSq._walksForTest.reset(); }
       const s = asks.find((q) => q && q.kind === 'seed'); return s ? (s.kept ? 'kept' : 'plain') : 'none'; };
-    const below = await seedAsks(0), atOrPast = await seedAsks(E[lineR].start);
+    const below = await seedAsks(E[1].start), atOrPast = await seedAsks(E[lineR].start);
     ok(below === 'plain' && atOrPast === 'kept', `THE ATTACH: a stamp below the kept checkpoint asks a plain seed («${below}»), at or past it the kept one («${atOrPast}»)`);
 
     // the red controls the round found missing: (c) a state of another shape — RED: no shape check (thrown or restored); (e) the ceiling's

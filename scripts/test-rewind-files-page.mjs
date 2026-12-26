@@ -373,7 +373,7 @@ const dryAnswer = (q, over = {}) => q.match({ type: 'rewind-result', sessionId: 
   const WIRES = [['the attach payload\'s files fact', 'fileCheckpoints: session._fileCheckpoints === true,'],
     ['the record sent at an attach, keyed by the conversation, framed for the page', "const KD = require('./server/rewind-kept-door.js'), c = KD.convKeyOf(session); if (c) KD.sendKeptLines(ws, c, { sid: data.sessionId });"],
     ['the files press keyed by the conversation (r2372 (1))', "const conv = require('./server/rewind-kept-door.js').convKeyOf(session);   // the CONVERSATION's own folder"],
-    ['the line after a files press (any answer that kept)', "if (data.dryRun !== true) require('./server/rewind-kept-door.js').afterFilesPress(session, conv, r, { broadcastToSession, hosts, msgId: data.msgId, sid: data.sessionId })"],
+    ['the line after a files press (any answer that kept)', "if (data.dryRun !== true) require('./server/rewind-kept-door.js').afterFilesPress(session, conv, r, { broadcastToSession, hosts, msgId: require('./server/card-lines.js').nowNamed(session, data.msgId), sid: data.sessionId })"],
     ['the lines after a put-back', "require('./server/rewind-kept-door.js').afterPutBack(session, conv, data.press, r, { broadcastToSession, hosts, sid: data.sessionId })"]];
   const unwired = WIRES.filter(([, x]) => WS.split(x).length !== 2).map(([n]) => n);
   const parseLine = VSRC.split('\n').find((l) => l.includes("if ('fileCheckpoints' in meta)"));
