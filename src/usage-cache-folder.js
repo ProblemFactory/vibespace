@@ -16,6 +16,8 @@
  *  - A REFRESH THAT FAILS (the folder not replying, or answering an error) keeps the last reply and SAYS its age: `state()`
  *    answers { asOf, ageMs, held, since, error } — a held read is never an empty one. A refresh that has not replied is never
  *    stacked: at most one is in flight.
+ *  - ONE FILE WHOSE READ DOES NOT COME BACK HOLDS NO OTHER (B-54e3 c3a): four files are read at a time, each for CALL_MS at the most; past it the
+ *    reply lands without it, its last text stands and grows older (`answer`'s age), and it is not asked again before that read returned.
  *  - THE BOOT: the folder's first fill, at the reader's making, is ONE synchronous pass (the boot already read the folder
  *    synchronously before its first turn: the ingestion at setupUsage) — so the boot's first answers have the readings.
  * `via` has run-reads' shape (readdir / readText) and serves only this folder's `.json` names: every reader of the folder
@@ -29,6 +31,8 @@ const { dataWords } = require('./journal-place.js');   // B-ae8c unit 5 (主开�
 
 const EVERY_MS = 30000;
 const WAIT_MS = 2000;
+const CALL_MS = 5000;     // one file's read: past it the reply lands without it
+const AT_ONCE = 4;        // files read at a time, and reads that may stay out: past that no other file is asked
 const readers = new Map();   // the folder (resolved) → its one reader
 // B-ae8c unit 6 (主开发 r12575 (b)) and its follow (r12711): THE NAMES THE JOURNAL MAY SAY — a reading file named in the house's own id
 // shapes, letters, digits, hex and dashes only: an account's id (sub-/pool-/acct-/key- ids; a minted <prefix>-<hex>: cxs-, con-, an
@@ -48,14 +52,15 @@ function laterOf(read, own) {
 }
 const enoent = (p) => Object.assign(new Error(`ENOENT: not in the usage folder's reply, '${p}'`), { code: 'ENOENT' });
 
-function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, log = () => { }, fillSync = true, clocks = AGE.CLOCKS } = {}) {
+function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, log = () => { }, fillSync = true, clocks = AGE.CLOCKS, callMs = CALL_MS } = {}) {
   const DIR = path.resolve(dir);
   // B-ae8c unit 5 (主开发 r12537) / unit 6 (r12575): the JOURNAL says the folder by its place word («[the data store usage-cache]»), a
   // reading file only in an id's own shape (an email kind's file name holds the address, «@» as «_»), an error by its code, else its
   // class name (fixed by code) — never the whole path, never an error's message
   const PLACE = dataWords(DIR.replace(/\/+$/, '').split('/').pop() || 'usage-cache');
   const fileWord = (n) => (FILE_WORD_RE.test(String(n)) ? String(n) : 'a reading file');
-  let reply = null;                     // the last GOOD reply: { at, seen: the same start on two clocks (src/kept-age.js), texts: Map(name → text) }
+  let reply = null;                     // the last GOOD reply: { at, seen: the same start on two clocks (src/kept-age.js), texts: Map(name → text),
+                                        //   older: Map(name → the start of its own last read) for a file whose read did not come back since }
   const early = new Map();              // the hub's own writes while no reply has ever come: what the file holds, shown until the first one
   let inflight = null, startedAt = 0, own = null;   // the refresh in flight, when it started, the hub's writes during it
   let next = null;                      // the refresh asked after the one in flight (fresh): shared by every asker
@@ -64,11 +69,25 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
   const listeners = new Set();
   const skipped = new Map();   // r2120 (3): a reading file that cannot be read now → said once an episode (cleared when it reads again)
   const skip = (n, e) => { const code = (e && e.code) || 'error'; if (!skipped.has(n)) { skipped.set(n, code); log(`[usage-folder] ${PLACE} ${fileWord(n)}: cannot be read (${code}) — skipped; its readings are not in the reply until it reads again`); } };
-  const readOk = (n) => { if (skipped.delete(n)) log(`[usage-folder] ${PLACE} ${fileWord(n)}: reads again`); };
+  const readOk = (n) => { const was = skipped.delete(n), slow = late.delete(n); if (was || slow) log(`[usage-folder] ${PLACE} ${fileWord(n)}: reads again`); };
+  // B-54e3 c3a (主开发 r16118): ONE FILE THAT DOES NOT COME BACK HOLDS NO OTHER. Its read is left past CALL_MS and stays out (a thread of the pool stands
+  // in it): it is not asked again before that read returned, its last text stands, and only grows older. Said once an episode
+  const out = new Map();       // name → its read while it is out: { left: past its bound }
+  const late = new Set();      // the files said so
+  const stay = (n) => { if (!late.has(n)) { late.add(n); log(`[usage-folder] ${PLACE} ${fileWord(n)}: its read does not come back — its last reading stands and grows older, the other files are read`); } };
+  const NO_ANSWER = Object.freeze({ code: 'not-replying' });
+  async function readName(n) {
+    if (out.has(n) || [...out.values()].filter((x) => x.left).length >= AT_ONCE) return NO_ANSWER;
+    const mine = { left: false }; let timer = null; out.set(n, mine);
+    const call = Promise.resolve().then(() => fsp.readFile(path.join(DIR, n), 'utf8')).then((text) => ({ text }), (e) => (e && e.code === 'ENOENT' ? { gone: true } : { code: (e && e.code) || 'error' })).then((a) => { out.delete(n); return a; });
+    const a = await Promise.race([call, new Promise((r) => { timer = setTimeout(() => { mine.left = true; r(NO_ANSWER); }, callMs); if (timer && timer.unref) timer.unref(); })]);
+    clearTimeout(timer);
+    return a;
+  }
   const jsonOnly = (names) => names.filter((n) => typeof n === 'string' && n.endsWith('.json'));
 
-  function land(texts, at, seen) {
-    reply = { at, seen, texts }; failed = null; heldSince = null; early.clear();
+  function land({ texts, older }, at, seen) {
+    reply = { at, seen, texts, older }; failed = null; heldSince = null; early.clear();
     if (said) { said = false; log(`[usage-folder] ${PLACE}: the folder answers again`); }
     endMarks(at);
     for (const fn of listeners) { try { fn(reply); } catch (e) { log(`[usage-folder] a reader of the reply threw: ${((e && (e.code || e.name)) || 'error')}`); } }
@@ -76,11 +95,11 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
   }
   /** B-54e3 H2: AN ACCOUNT MARKED «its reading file could not be read» before this read began, whose file this read has whole: the mark
    *  ends, by the reading door's own rule over the reply — nobody else asks the file of an account in no pool. Never while a refused write
-   *  waits for the file (its replay ends the mark); torn bytes, or a file not in the reply, end nothing. */
+   *  waits for the file (its replay ends the mark); torn bytes, a file not in the reply, or one whose read did not come back, end nothing. */
   function endMarks(at) {
     for (const k of usageWrite.unreadKeys()) {
       const u = usageWrite.readingUnread(k), name = usageWrite.cacheFileName(k);
-      if (u && !u.owed && u.at < at && reply.texts.has(name)) usageWrite.readReading(path.join(DIR, name), k, { via });
+      if (u && !u.owed && u.at < at && reply.texts.has(name) && !reply.older.has(name)) usageWrite.readReading(path.join(DIR, name), k, { via });
     }
   }
   function sayHeld(why) {
@@ -92,24 +111,31 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
   }
   async function readOnce() {
     let all;
-    try { all = await fsp.readdir(DIR); } catch (e) { if (e && e.code === 'ENOENT') return new Map(); throw e; }   // no folder yet (a fresh install): no readings, truthfully — not a held read
+    try { all = await fsp.readdir(DIR); } catch (e) { if (e && e.code === 'ENOENT') return { texts: new Map(), older: new Map() }; throw e; }   // no folder yet (a fresh install): no readings, truthfully — not a held read
     const names = jsonOnly(all);
-    for (const n of [...skipped.keys()]) if (!names.includes(n)) skipped.delete(n);   // r2249: a skipped file that is GONE ends its episode, silently — back and still unreadable, it is said again
-    const texts = new Map();
-    for (const n of names) {
-      // a file that cannot be read now (removed after the list, unreadable, a folder named .json) is SKIPPED, as the release skipped it
-      // (r1976 (b)): it never holds the other identities' readings; only the folder's own listing failing holds the reply
-      try { texts.set(n, await fsp.readFile(path.join(DIR, n), 'utf8')); readOk(n); } catch (e) { if (!e || e.code !== 'ENOENT') skip(n, e); }
-    }
-    return texts;
+    for (const n of [...skipped.keys(), ...late]) if (!names.includes(n)) { skipped.delete(n); late.delete(n); }   // r2249: a skipped file that is GONE ends its episode, silently — back and still unreadable, it is said again
+    const texts = new Map(names.map((n) => [n, null])), older = new Map(), line = [...names];   // in the folder's own order, whichever answers first
+    const lane = async () => {
+      while (line.length) {
+        const n = line.shift(), a = await readName(n);
+        // a file that cannot be read now (removed after the list, unreadable, a folder named .json) is SKIPPED, as the release skipped it
+        // (r1976 (b)): it never holds the other identities' readings; only the folder's own listing failing holds the reply
+        if (typeof a.text === 'string') { texts.set(n, a.text); readOk(n); continue; }
+        const was = a === NO_ANSWER && reply && !skipped.has(n) ? reply.texts.get(n) : undefined;
+        if (typeof was === 'string') { texts.set(n, was); older.set(n, reply.older.get(n) || reply.seen); stay(n); continue; }
+        texts.delete(n); if (!a.gone) skip(n, a);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(AT_ONCE, names.length) }, lane));
+    return { texts, older };
   }
   function refresh() {
     if (inflight) return inflight;
     const at = startedAt = now(), seen = AGE.stamp(clocks); own = new Map();
-    const p = readOnce().then((texts) => {
+    const p = readOnce().then(({ texts, older }) => {
       const mine = own; inflight = null; own = null;
       for (const [n, o] of mine) texts.set(n, o.replace ? o.text : laterOf(texts.get(n), o.text));   // the hub's own writes during the read stand over what it saw — unless the read saw a LATER reading (r1976 (g))
-      return land(texts, at, seen);
+      return land({ texts, older }, at, seen);
     }, (e) => {
       inflight = null; own = null;
       failed = { at: now(), code: (e && e.code) || 'error' };
@@ -164,12 +190,12 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
     return skipped.has(name) ? { unread: skipped.get(name) } : { none: true };
   }
   /** ONE QUESTION OF A LOOK ON WHAT IS KNOWN (src/known-picture.js) about a reading file: { key, val | err, age } or { key, unknown, code, age }. The age is
-   *  the reply's: a write of this hub changes the text and makes nothing younger (what another process wrote meanwhile is not in it). Before the
+   *  the reply's (a file whose read did not come back: that of its last one): a write of this hub changes the text and makes nothing younger (what another process wrote meanwhile is not in it). Before the
    *  folder's first reply nothing is known, the hub's own writes neither */
   function answer(kind, p) {
     const name = path.basename(p), key = name.replace(/\.json$/, '');
     if (!reply) return { key, unknown: failed ? 'unread' : 'never', code: failed ? failed.code : null, age: null };
-    const age = AGE.ageOf(reply.seen, clocks);
+    const age = AGE.ageOf(reply.older.get(name) || reply.seen, clocks);
     if (kind !== 'text' || path.dirname(p) !== DIR || !name.endsWith('.json')) return { key, unknown: 'not-kept', code: null, age };
     const k = kept(name);
     return k.unread ? { key, unknown: 'unread', code: k.unread, age } : k.none ? { key, err: enoent(name), age } : { key, val: k.text, age };
@@ -183,8 +209,8 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
     try {
       const texts = new Map(), at = now(), seen = AGE.stamp(clocks);
       for (const n of jsonOnly(fs.readdirSync(DIR))) { try { texts.set(n, fs.readFileSync(path.join(DIR, n), 'utf8')); } catch (e) { if (!e || e.code !== 'ENOENT') skip(n, e); } }   // r2120 (2): one unreadable file skipped at the boot too
-      reply = { at, seen, texts };
-    } catch (e) { if (e && e.code === 'ENOENT') reply = { at: now(), seen: AGE.stamp(clocks), texts: new Map() }; else { failed = { at: now(), code: (e && e.code) || 'error' }; sayHeld(`the first read failed (${failed.code})`); } }
+      reply = { at, seen, texts, older: new Map() };
+    } catch (e) { if (e && e.code === 'ENOENT') reply = { at: now(), seen: AGE.stamp(clocks), texts: new Map(), older: new Map() }; else { failed = { at: now(), code: (e && e.code) || 'error' }; sayHeld(`the first read failed (${failed.code})`); } }
   }
   return api;
 }

@@ -318,7 +318,7 @@ async function unreadableLeg(mod) {
 {
   const u = await unreadableLeg(F);
   ok(!!(u.held === false && u.names.length === 1 && u.names[0] === 'a.json'), `⑤ one unreadable file is skipped (as the release skipped it): the others come, the folder is not held (${JSON.stringify(u)})`);
-  const Strict = M.load('src/usage-cache-folder.js', anchored(F_SRC, "      try { texts.set(n, await fsp.readFile(path.join(DIR, n), 'utf8')); readOk(n); } catch (e) { if (!e || e.code !== 'ENOENT') skip(n, e); }\n", "      try { texts.set(n, await fsp.readFile(path.join(DIR, n), 'utf8')); } catch (e) { if (!e || e.code !== 'ENOENT') throw e; }\n", 'one unreadable file fails the refresh'), 'strict');
+  const Strict = M.load('src/usage-cache-folder.js', anchored(F_SRC, 'texts.delete(n); if (!a.gone) skip(n, a);', 'texts.delete(n); if (!a.gone) throw a;', 'one unreadable file fails the refresh'), 'strict');
   const s2 = await unreadableLeg(Strict);
   ok(!!(s2.held === true), 'CONTROL (one unreadable file fails the whole refresh): the folder is held for every identity — red');
 }
@@ -449,7 +449,7 @@ async function goneSkipLeg(mod) {
 {
   const g = await goneSkipLeg(F);
   ok(!!(g.skipSaid === 2 && g.againSaid === 0), `r2249 a skipped file that is GONE ends its episode silently: back and still unreadable, it is said again (${g.skipSaid} «cannot be read», ${g.againSaid} «reads again»)`, g);
-  const KeepGone = M.load('src/usage-cache-folder.js', anchored(F_SRC, "    for (const n of [...skipped.keys()]) if (!names.includes(n)) skipped.delete(n);", '', 'the reader keeping a gone file\'s skip'), 'keep-gone');
+  const KeepGone = M.load('src/usage-cache-folder.js', anchored(F_SRC, "    for (const n of [...skipped.keys(), ...late]) if (!names.includes(n)) { skipped.delete(n); late.delete(n); }", '', 'the reader keeping a gone file\'s skip'), 'keep-gone');
   const g2 = await goneSkipLeg(KeepGone);
   ok(!!(g2.skipSaid === 1), `CONTROL (a gone file's skip kept): the file back and still unreadable is never said again (${g2.skipSaid}) — red`, g2);
 }
@@ -472,5 +472,37 @@ async function twoWritesLeg(mod) {
   const Forget = M.load('src/usage-cache-folder.js', anchored(F_SRC, "    if (own) { const was = own.get(name); own.set(name, { text, replace: !!replace || !!(was && was.replace) }); }", '    if (own) own.set(name, { text, replace: !!replace });', 'the second write forgetting the replace'), 'forget-replace');   // stale-pins: kept (r2120's line, the red control)
   const t2 = await twoWritesLeg(Forget);
   ok(!!(t2.foreign === true), 'CONTROL (the second write forgets the replace — r2120\'s line): the foreign reading the repair replaced comes back for one refresh — red', t2);
+}
+// ONE FILE WHOSE READ DOES NOT COME BACK HOLDS NO OTHER (B-54e3 c3a, 主开发 r16118): the reply lands without it, its last reading stands and grows older
+async function stuckLeg(mod, { stuck = ['b.json'], files = ['a.json', 'b.json', 'c.json', 'd.json', 'e.json', 'f.json'], waitMs = 4000 } = {}) {
+  const dir = fs.mkdtempSync(path.join(ROOT, 'stuck-')), text = (k) => JSON.stringify({ fetchedAt: k }), out = [], asked = [], said = [], clock = { t: 1e6 };
+  for (const n of files) fs.writeFileSync(path.join(dir, n), text(1));
+  let hangs = false, most = 0, now = 0;
+  const fsp = { ...fs.promises, readFile: async (p, e) => { const n = path.basename(p); asked.push(n); most = Math.max(most, ++now); try { if (hangs && stuck.includes(n)) await new Promise((r) => out.push(r)); return await fs.promises.readFile(p, e); } finally { now--; } } };
+  const clocks = { steady: () => clock.t, wall: () => clock.t }, r = mod.create(dir, { fsp, fillSync: false, clocks, callMs: 40, log: (m) => said.push(m) });
+  const age = (n) => { const a = r.answer('text', path.join(dir, n)); return a.unknown || ('err' in a ? a.err.code : a.age); }, value = (n) => { try { return JSON.parse(r.via.readText(path.join(dir, n))).fetchedAt; } catch (e) { return e.code; } };
+  const lands = (p) => Promise.race([p.then(() => true), new Promise((z) => setTimeout(() => z(false), waitMs))]);
+  await r.refresh(); const first = { most, order: r.via.readdir(dir).join() === files.join() };
+  hangs = true; for (const n of files) fs.writeFileSync(path.join(dir, n), text(2));
+  clock.t += 30e3; asked.length = 0; const landed = await lands(r.refresh());
+  const one = { landed, a: [value('a.json'), age('a.json')], stuck: [value(stuck[0]), age(stuck[0])], held: r.state().held, asked: asked.length };
+  if (landed) { clock.t += 30e3; asked.length = 0; await lands(r.refresh()); }
+  const two = { again: asked.filter((n) => stuck.includes(n)).length, others: asked.length, a: age('a.json'), stuck: age(stuck[0]), said: said.filter((m) => /does not come back/.test(m)).length };
+  hangs = false; for (const z of out.splice(0)) z(); for (const end = Date.now() + 4000; now && Date.now() < end;) await new Promise((z) => setImmediate(z)); await new Promise((z) => setImmediate(z));
+  if (landed) { clock.t += 30e3; await lands(r.refresh()); }
+  return { first, one, two, three: { stuck: [value(stuck[0]), age(stuck[0])], reads: said.filter((m) => /reads again/.test(m)).length } };
+}
+{
+  const s = await stuckLeg(F);
+  ok(s.first.most === 4 && s.first.order, `the files are read four at a time (${s.first.most}), and stand in the folder's own order`, s.first);
+  ok(s.one.landed && s.one.a[0] === 2 && s.one.a[1] === 0 && s.one.stuck[0] === 1 && s.one.stuck[1] === 30e3 && s.one.held === false, 'one read does not come back: the reply lands with the others, new; that file\'s last reading stands, as old as its own last read', s.one);
+  ok(s.two.again === 0 && s.two.others === 5 && s.two.a === 0 && s.two.stuck === 60e3 && s.two.said === 1, 'half a minute on: it is not asked again while its read is out, it grows older, and it was said once', s.two);
+  ok(s.three.stuck[0] === 2 && s.three.stuck[1] === 0 && s.three.reads === 1, 'its read came back: the next look asks it again, and it is as new as the others', s.three);
+  const four = await stuckLeg(F, { stuck: ['a.json', 'b.json', 'c.json', 'd.json'], files: ['a.json', 'b.json', 'c.json', 'd.json', 'e.json'] });
+  ok(four.one.landed && four.one.held === false && four.two.others === 0 && four.two.again === 0 && four.two.stuck === 60e3, 'four reads that stay out: no fifth thread is given to the folder; every reading stands and grows older, and past the bound a look spends nothing on it', four);
+  const Whole = M.load('src/usage-cache-folder.js', anchored(F_SRC, 'mine.left = true; r(NO_ANSWER);', '', 'a read is waited for without an end'), 'no-bound'), w = await stuckLeg(Whole, { waitMs: 400 });
+  ok(!w.one.landed && w.one.stuck[0] === 1 && w.one.a[0] === 1, 'RED (a read is waited for without an end): one file, and no reading of any account is new any more', w.one);
+  const Young = M.load('src/usage-cache-folder.js', anchored(F_SRC, 'AGE.ageOf(reply.older.get(name) || reply.seen, clocks)', 'AGE.ageOf(reply.seen, clocks)', 'the age of the reply for a file it did not read'), 'reply-age'), y = await stuckLeg(Young);
+  ok(y.one.stuck[0] === 1 && y.one.stuck[1] === 0, 'RED (as old as the reply): a reading of half a minute ago passes for a new one', y.one);
 }
 report();
