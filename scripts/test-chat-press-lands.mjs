@@ -95,7 +95,7 @@ const viewOf = (Of, over = {}) => {
     _total: 300, _windowStart: 250, _windowEnd: 300, _windowGen: 1, _residentGen: 0, _teleported: false, _gapMinimapActive: true, _gapMapFile: 'the-file', _loadingHistory: false, _canPaginate: true,
     _noteUserNav() { }, _trace() { }, _traceExpect() { }, _reportVisibleTsRange() { }, _scheduleAxSync() { }, _updatePosIndicator() { }, _setStableHeights() { }, _updateRuns() { }, _stopGapSettle() { }, _clearWheelCarry() { }, _hideHistoryStatus() { },
     _beginHistoryLoad(text) { let out = true; seen.loading.push(text); return () => { if (out) seen.ended++; out = false; }; }, _showHistoryStatus(text, o = {}) { seen.said.push(text); seen.rows.push({ text, ...o }); }, _setPinned(on) { seen.pins.push(on); }, _atLiveTail() { return false; }, _toListPx(d) { return d; },
-    _scrollBtn: { classList: { remove() { }, add() { } } }, _gapQueryBase() { return 'cwd=x&id=y'; }, revealRecord() { return true; }, _applyElementMarks() { }, _tsOfRenderedEl() { return 0; },
+    _scrollBtn: { classList: { remove() { }, add() { }, contains: () => false } }, _gapQueryBase() { return 'cwd=x&id=y'; }, revealRecord() { return true; }, _applyElementMarks() { }, _tsOfRenderedEl() { return 0; },
     _scrollElStable(el) { seen.landed.push(el); },
     _installSeekSentinel() { return this._seekSentinel || (this._seekSentinel = {}); },
     _renderers: { renderUserMsg: (m) => new Card({}, { raw: m }), renderAssistantMsg: (m) => new Card({}, { raw: m }), renderToolMsg: (m) => new Card(m.toolCallId ? { toolId: m.toolCallId } : {}, { raw: m }), renderSystemMsg: () => null, addWrapToggles() { }, addOpenInEditorBtn() { }, renderHelperAsks() { } },

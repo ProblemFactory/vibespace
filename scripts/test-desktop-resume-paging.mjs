@@ -892,7 +892,7 @@ if (good?.ok) {
   };
   const formed = (x) => x.up >= 100 && x.from > 300 && x.turned.pinned === true && x.turned.room >= 2 && x.turned.room < 50, rounds = async () => { let x = null; for (let i = 0; i < 3; i++) { x = await roundLeg(); if (formed(x)) break; } return x; };   // (a finger held up by a busy machine for 150 ms at the turn is off the list, and the end is written: again, twice at most)
   trusted.round = await rounds();
-  await evaljs('(() => { const v = window.__vs.view, was = Object.getPrototypeOf(v)._noteStood; v._noteStood = function (st) { const l = this._messageList; if (l.scrollHeight - st - l.clientHeight < 2) was.call(this, st); }; let kept; Object.defineProperty(v, "_stoodAt", { configurable: true, get: () => kept, set: (x) => { if (x) kept = x; } }); })()');
+  await evaljs('(() => { const v = window.__vs.view, was = Object.getPrototypeOf(v)._noteStood; v._noteStood = function (st, room) { if (room < 2) was.call(this, st, room); }; let kept; Object.defineProperty(v, "_stoodAt", { configurable: true, get: () => kept, set: (x) => { if (x) kept = x; } }); })()');
   trusted.roundControl = await rounds();
   await evaljs('(() => { const v = window.__vs.view; delete v._noteStood; delete v._stoodAt; })()');
   // …and A FINGER ON THE TEXT THAT THE REPLY IS DRAWING (r17962): every piece draws that text anew, so what the finger went down on is gone from the page by its
