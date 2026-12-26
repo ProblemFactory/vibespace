@@ -24,6 +24,7 @@ const { tokenTieOf } = require('./login-tie.js'); // the refresh token's fingerp
 const accountIdentity = require('./account-identity.js'); // PURE (row B-87fd unit 2): the ONE identity record + the ONE «same account?» comparison
 const LINKS = require('./pool-links-kept.js');   // B-54e3 U1c: the pools' links as this hub knows them, each with its age
 const AGE = require('./kept-age.js');
+const PICTURE = require('./known-picture.js');
 const DISPLAY = require('./account-display-facts.js'); // B-360d (lane chrome-157): the list's sign-in facts, read OFF the loop and kept a folder
 // slice 1b (主开发 r11393 (a), lane bl-accounts): THE STORAGE FACT — whether this machine's own Antigravity login and the named
 // accounts' homes stand on ONE storage (a conversation moves between two stores only by rename, never a copy: memo unit 7). The
@@ -140,6 +141,7 @@ const SAVES = new (require('async_hooks').AsyncLocalStorage)();
 function countingSaves(ctx, fn) { return SAVES.run(ctx, fn); }
 /** B-54e3 U1c: an answer of the links' keeper that names no member. Reading one off it throws: neither «nobody» nor «not known» can pass for a name */
 const noMember = (o) => Object.freeze(Object.defineProperty(o, 'member', { get() { throw new Error(`this answer names no member (${o.nobody || o.unknown})`); } }));
+const notThere = () => Object.assign(new Error('not there'), { code: 'ENOENT' });   // a kept link that is not there, as the disk says it
 /** B-b189: a link reader's «nobody», with its reason for a caller that asks why (see poolCurrentFor's `told`) */
 const nobodyFor = (told, why, e = null, own = false) => { if (told) { told.why = why; told.code = (e && (e.code || e.name)) || null; told.own = own; } return null; };
 class AccountManager {
@@ -207,6 +209,9 @@ class AccountManager {
       : () => this._ownDoor || (this._ownDoor = new (require('./safe-fs.js').SafeFs)({ poolSize: 1, name: 'accounts-door' }));
     this._display = DISPLAY.create({ safeFs: door, onLanded: () => { this._landedN = (this._landedN || 0) + 1; this._notifyRowsSoon(); } });
     this._door = door;   // slice 1b: the storage fact reads through the same door
+    // B-54e3 c3a: a look on what the hub knows asks this store of the pools' links and of the sign-in folders (_linkAnswer, _signinAnswer)
+    const links = path.join(dataDir, 'pool-links'), signins = listHarnesses().map((h) => h.creds && h.creds.subsDirName).filter(Boolean).map((d) => path.join(dataDir, d));
+    this._keepsOff = [PICTURE.keeps(links, 'link', (kind, p) => this._linkAnswer(links, kind, p)), ...signins.map((dir) => PICTURE.keeps(dir, 'signIn', (kind, p) => this._signinAnswer(dir, kind, p)))];
     this._storage = new Map();   // slice 1b: per account-bound harness → { read, at, named, machine, inflight }
     this._state = { version: 1, defaultAccountId: null, defaultCodexAccountId: null, accounts: [] };
     this._load();
@@ -228,7 +233,10 @@ class AccountManager {
   // ── S2 generic credential helpers (read the harness descriptor, never a backend-id branch) ──
   _credsOf(be) { return harnessOf(be || 'claude').creds; }
   _acctDir(be, id) { return path.join(this._dataDir, this._credsOf(be).subsDirName, id); }
-  _readAuthFor(be, id) { return this._signInAnswer(this.get(id), () => this._credsOf(be).parseAuth(this._acctDir(be, id))); }
+  _readAuthFor(be, id) { return this._signInAnswer(this.get(id), () => (PICTURE.running() ? this._authKnown(be, id) : this._credsOf(be).parseAuth(this._acctDir(be, id)))); }
+  /** …inside a look on what is known (src/known-picture.js): what the harness's own parse answered at the folder's last landing, no token in it. One that is not
+   *  known answers as a file that cannot be read does; the look has it written down */
+  _authKnown(be, id) { try { return { ...PICTURE.ask('auth', this._acctDir(be, id)) }; } catch { return { loggedIn: false }; } }
   /** 主开发 r4177 (1) / r4200 (1)(2) — THE ONE CHOKE POINT: every read of a row's sign-in folder that decides «signed in» (readSubCreds,
    *  the pool's placement, the remote ship, the pool-to-subscription link, the engine's read) and the list's display rows answer through
    *  this rule: while a row ASKS, the signed-out shape ONLY — no token, no identity of the sign-in in question, whatever its folder
@@ -795,7 +803,7 @@ class AccountManager {
    *  (the pool engine's identity groups, 主开发 r3680) is dropped when it moves */
   landedEpoch() { return this._landedN || 0; }
   /** the store's OWN file door (built only when none was handed: a suite, a tool) is ended — its worker goes (round wldn7whag) */
-  close() { const d = this._ownDoor; this._ownDoor = null; try { if (d && typeof d.close === 'function') d.close(); } catch { } try { this._hold && this._hold.stop(); } catch { } }
+  close() { for (const off of this._keepsOff || []) off(); const d = this._ownDoor; this._ownDoor = null; try { if (d && typeof d.close === 'function') d.close(); } catch { } try { this._hold && this._hold.stop(); } catch { } }
   /** ask a folder again now — a suite that wrote a sign-in file itself (the ONE seam, then displaySettled) */
   displayRefresh(id) { const a = this.get(id); if (a) this._displayRead(a, { after: this._display.clock() }); return this._display.settled(); }   // a read that started before the suite's own write is chained once
   /** a landed read that changed what is kept: ONE broadcast for the landings of 100 ms (a start lands many folders together) */
@@ -3480,6 +3488,23 @@ class AccountManager {
     if (d.unknown) return noMember({ ...d });
     const age = AGE.oldest(listedAge, d.age), mark = marked(marks.default);
     return d.gone ? noMember({ nobody: mark ? 'unplaced' : 'no-default', own: false, mark, raw: null, age }) : named(d.to, false, age, mark);
+  }
+  /** ONE QUESTION OF A LOOK ON WHAT IS KNOWN (src/known-picture.js), under pool-links: a conversation's own link, by its place («pool/conversation»). A pool
+   *  whose harness's process reads none has none: not there, as linkKnown has it */
+  _linkAnswer(dir, kind, p) {
+    const [poolId, name, ...rest] = path.relative(path.resolve(dir), p).split(path.sep);
+    if (kind !== 'link' || !name || rest.length || !this._poolOfLinks(poolId)) return null;
+    return { key: `${poolId}/${name}`, ...(this._linksItsOwn(poolId) ? this._linkFact(poolId, name) : { err: notThere(), age: 0 }) };
+  }
+  /** …and under a harness's sign-in folders: a file of an account's, by its id; a pool's default link stands among them and is a link, by the pool's id */
+  _signinAnswer(dir, kind, p) {
+    const [id, ...rest] = path.relative(path.resolve(dir), p).split(path.sep);
+    if (!id) return null;
+    return kind === 'link' && !rest.length ? { what: 'link', key: id, ...this._linkFact(id, '') } : { key: id, ...this._display.answer(path.join(dir, id), kind, path.join(dir, id, ...rest)) };
+  }
+  _linkFact(poolId, name) {
+    const k = this._links.known(poolId, name);
+    return k.unknown ? { unknown: k.unknown, code: k.code, age: k.age } : { ...(k.gone ? { err: notThere() } : { val: k.to }), age: k.age };
   }
   _linkName(sessKey) { return sessKey == null ? '' : String(sessKey).replace(/[^\w.-]/g, ''); }   // the link's own name (sessionPoolLinkPath); a pool's default: ''
   _linksItsOwn(poolId) { return !!capsOf(this._acctBackend(this.get(poolId)) || 'claude').planC; }   // a conversation of this pool's harness has a link of its own

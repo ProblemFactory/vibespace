@@ -66,6 +66,7 @@ function create({ app, rootDir, USAGE_CACHE_DIR, activeSessions, wss, WS_OPEN, g
   // writes replace their entries at once
   const usageFolder = require('../usage-cache-folder.js').forDir(USAGE_CACHE_DIR, { log: (m) => console.log(m) });
   RR.watch(USAGE_CACHE_DIR, { flat: true });   // B-403e: the readings folder — each reading asked once per synchronous run (a pass, a record, a broadcast); flat: its files are read by their own names, no link among them
+  require('../known-picture.js').keeps(USAGE_CACHE_DIR, 'reading', usageFolder.answer);   // B-54e3 c3a: a look on what the hub knows asks that reader
   // B-54e3 (主开发 r15710): THE ROUNDS THAT BEGIN OF THEMSELVES READ THEIR FILES OFF THE LOOP, right before they decide (src/run-reads.js
   // READ AHEAD) — the readings, the links and the sign-in files as they stand then, never a kept copy of them. A round whose files do
   // not answer is left out: no account is moved; what it owed is decided by the 30-second pass, which asks for every automatic pool

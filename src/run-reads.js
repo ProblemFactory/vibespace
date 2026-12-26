@@ -92,7 +92,13 @@ function noteAsk(k) {
   asked.set(k, t);
   if (recorder) recorder.set(k, t);
 }
+/** A LOOK ON WHAT THE HUB KNOWS (src/known-picture.js): while one runs — inside one synchronous run — every question of this module is its to answer,
+ *  watched folder or not: the disk is not asked, and nothing is laid into the run's answers. → who answered before */
+let by = null;
+const answeredBy = (f) => { const was = by; by = f; return was; };
+const onPicture = () => !!by;
 function ask(kind, p, fn) {
+  if (by) return by(kind, p);
   if (!watched(p)) return fn();
   const m = scope(), k = kind + '\0' + path.resolve(p);
   noteAsk(k);
@@ -104,9 +110,9 @@ function ask(kind, p, fn) {
   return val;
 }
 /** WHEN THE READ BEGAN that gave this run its answer of `p` (a stamp, src/kept-age.js), or null: this run asked nothing of it, or a
- *  write of this process dropped it since. A round's files are read ahead of it (READ AHEAD, below), so an answer may be up to its bound
+ *  write of this process dropped it since, or a look on what is known runs (it read nothing). A round's files are read ahead of it (READ AHEAD, below), so an answer may be up to its bound
  *  older than the moment it is used — who keeps such an answer beyond the run keeps it with this start (the links' keeper) */
-const begunAt = (kind, p) => { const a = run && typeof p === 'string' && p ? run.get(kind + '\0' + path.resolve(p)) : null; return (a && a.at) || null; };
+const begunAt = (kind, p) => { const a = !by && run && typeof p === 'string' && p ? run.get(kind + '\0' + path.resolve(p)) : null; return (a && a.at) || null; };
 
 /** a file's text (utf-8) */
 const readText = (p) => ask('text', p, () => fs.readFileSync(p, 'utf-8'));
@@ -144,7 +150,7 @@ function facts(p) {
  *  else ONE stat, the run's answer from then on: never more than the release's lone stat (memberLoginState's cross-run
  *  signature). A content ask that failed with the file's stat attached answers with that stat; one without it throws its error */
 function signature(p) {
-  if (run && watched(p)) {
+  if (!by && run && watched(p)) {
     const f = run.get('facts\0' + path.resolve(p));
     if (f) {
       noteAsk('stat\0' + path.resolve(p));   // the question asked is the signature: the next round reads that ahead, not the whole file for it
@@ -355,4 +361,4 @@ function lane(roundWord, { waitMs = ROUND_WAIT_MS, log = (m) => console.warn(m),
   return { ahead, asks: () => [...mine.keys()] };
 }
 
-module.exports = { watch, watched, readText, readlink, entryExists, readdir, facts, stat, signature, begunAt, readingAhead, forget, dropRun, lane, WRITES, FD_WRITES };
+module.exports = { watch, watched, readText, readlink, entryExists, readdir, facts, stat, signature, begunAt, readingAhead, answeredBy, onPicture, forget, dropRun, lane, WRITES, FD_WRITES };

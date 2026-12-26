@@ -24,6 +24,7 @@
 const fs = require('fs');
 const path = require('path');
 const usageWrite = require('./usage-cache-write.js');
+const AGE = require('./kept-age.js');
 const { dataWords } = require('./journal-place.js');   // B-ae8c unit 5 (主开发 r12537): the journal's word for a place under the data folder
 
 const EVERY_MS = 30000;
@@ -47,14 +48,14 @@ function laterOf(read, own) {
 }
 const enoent = (p) => Object.assign(new Error(`ENOENT: not in the usage folder's reply, '${p}'`), { code: 'ENOENT' });
 
-function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, log = () => { }, fillSync = true } = {}) {
+function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, log = () => { }, fillSync = true, clocks = AGE.CLOCKS } = {}) {
   const DIR = path.resolve(dir);
   // B-ae8c unit 5 (主开发 r12537) / unit 6 (r12575): the JOURNAL says the folder by its place word («[the data store usage-cache]»), a
   // reading file only in an id's own shape (an email kind's file name holds the address, «@» as «_»), an error by its code, else its
   // class name (fixed by code) — never the whole path, never an error's message
   const PLACE = dataWords(DIR.replace(/\/+$/, '').split('/').pop() || 'usage-cache');
   const fileWord = (n) => (FILE_WORD_RE.test(String(n)) ? String(n) : 'a reading file');
-  let reply = null;                     // the last GOOD reply: { at, texts: Map(name → text) }
+  let reply = null;                     // the last GOOD reply: { at, seen: the same start on two clocks (src/kept-age.js), texts: Map(name → text) }
   const early = new Map();              // the hub's own writes while no reply has ever come: what the file holds, shown until the first one
   let inflight = null, startedAt = 0, own = null;   // the refresh in flight, when it started, the hub's writes during it
   let next = null;                      // the refresh asked after the one in flight (fresh): shared by every asker
@@ -66,8 +67,8 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
   const readOk = (n) => { if (skipped.delete(n)) log(`[usage-folder] ${PLACE} ${fileWord(n)}: reads again`); };
   const jsonOnly = (names) => names.filter((n) => typeof n === 'string' && n.endsWith('.json'));
 
-  function land(texts, at) {
-    reply = { at, texts }; failed = null; heldSince = null; early.clear();
+  function land(texts, at, seen) {
+    reply = { at, seen, texts }; failed = null; heldSince = null; early.clear();
     if (said) { said = false; log(`[usage-folder] ${PLACE}: the folder answers again`); }
     endMarks(at);
     for (const fn of listeners) { try { fn(reply); } catch (e) { log(`[usage-folder] a reader of the reply threw: ${((e && (e.code || e.name)) || 'error')}`); } }
@@ -104,11 +105,11 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
   }
   function refresh() {
     if (inflight) return inflight;
-    const at = startedAt = now(); own = new Map();
+    const at = startedAt = now(), seen = AGE.stamp(clocks); own = new Map();
     const p = readOnce().then((texts) => {
       const mine = own; inflight = null; own = null;
       for (const [n, o] of mine) texts.set(n, o.replace ? o.text : laterOf(texts.get(n), o.text));   // the hub's own writes during the read stand over what it saw — unless the read saw a LATER reading (r1976 (g))
-      return land(texts, at);
+      return land(texts, at, seen);
     }, (e) => {
       inflight = null; own = null;
       failed = { at: now(), code: (e && e.code) || 'error' };
@@ -162,17 +163,28 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
     if (reply.texts.has(name)) return { text: reply.texts.get(name) };
     return skipped.has(name) ? { unread: skipped.get(name) } : { none: true };
   }
+  /** ONE QUESTION OF A LOOK ON WHAT IS KNOWN (src/known-picture.js) about a reading file: { key, val | err, age } or { key, unknown, code, age }. The age is
+   *  the reply's: a write of this hub changes the text and makes nothing younger (what another process wrote meanwhile is not in it). Before the
+   *  folder's first reply nothing is known, the hub's own writes neither */
+  function answer(kind, p) {
+    const name = path.basename(p), key = name.replace(/\.json$/, '');
+    if (!reply) return { key, unknown: failed ? 'unread' : 'never', code: failed ? failed.code : null, age: null };
+    const age = AGE.ageOf(reply.seen, clocks);
+    if (kind !== 'text' || path.dirname(p) !== DIR || !name.endsWith('.json')) return { key, unknown: 'not-kept', code: null, age };
+    const k = kept(name);
+    return k.unread ? { key, unknown: 'unread', code: k.unread, age } : k.none ? { key, err: enoent(name), age } : { key, val: k.text, age };
+  }
   /** the reading files the folder's last reply NAMED, one it could not read among them (its text is not here; the file is): for who asks which
    *  accounts have a file at all */
   const names = () => (reply ? [...new Set([...reply.texts.keys(), ...skipped.keys()])] : []);
-  const api = { dir: DIR, via, kept, names, refresh, fresh, tick, start, stop, state, noteWritten, onReply(fn) { if (typeof fn === 'function') listeners.add(fn); return () => listeners.delete(fn); }, reply: () => reply };
+  const api = { dir: DIR, via, kept, answer, names, refresh, fresh, tick, start, stop, state, noteWritten, onReply(fn) { if (typeof fn === 'function') listeners.add(fn); return () => listeners.delete(fn); }, reply: () => reply };
   if (fillSync) {
     // THE BOOT'S ONE SYNCHRONOUS PASS (the boot read this folder synchronously before: the ingestion at setupUsage)
     try {
-      const texts = new Map();
+      const texts = new Map(), at = now(), seen = AGE.stamp(clocks);
       for (const n of jsonOnly(fs.readdirSync(DIR))) { try { texts.set(n, fs.readFileSync(path.join(DIR, n), 'utf8')); } catch (e) { if (!e || e.code !== 'ENOENT') skip(n, e); } }   // r2120 (2): one unreadable file skipped at the boot too
-      reply = { at: now(), texts };
-    } catch (e) { if (e && e.code === 'ENOENT') reply = { at: now(), texts: new Map() }; else { failed = { at: now(), code: (e && e.code) || 'error' }; sayHeld(`the first read failed (${failed.code})`); } }
+      reply = { at, seen, texts };
+    } catch (e) { if (e && e.code === 'ENOENT') reply = { at: now(), seen: AGE.stamp(clocks), texts: new Map() }; else { failed = { at: now(), code: (e && e.code) || 'error' }; sayHeld(`the first read failed (${failed.code})`); } }
   }
   return api;
 }
