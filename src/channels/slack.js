@@ -42,7 +42,8 @@
  * person (src/channel-policy.js withAudience — the policy read, the picker, the send cap and the verdict read it); the
  * default stays review; `caps.prepareSend` — when a
  * proposal is made, `prepareSend(convId, {text})` resolves each `@Name` against the conversation's members ONCE
- * (two people answering one name = `unresolved`, the proposal refused by name; no one = words that notify nobody)
+ * (two people answering one name = `unresolved`, the proposal refused by name; no one = words that notify nobody; where
+ * not every member is known, a name is looked for among everybody known and what stays open is said: row B-0f7e)
  * and says who will be notified; that decision is stored on the proposal, shown on the card and handed back verbatim
  * to `send` (a member renamed meanwhile changes nothing). `convCaps.audience` says who will SEE it (a DM, a private
  * channel, the whole workspace, people of another organization). `idempotency: 'none'`: Slack has no idempotency
@@ -634,21 +635,23 @@ function create(record = {}, deps = {}) {
     if (!people.has(u.id) && people.size >= PEOPLE_MAX) people.delete(people.keys().next().value);
     people.set(u.id, { ...personOf(u), at });
   }
+  /** → null, or why this read ended early (the registry's words for a look-up that was not whole). */
   async function listPeople({ until = null } = {}) {
-    if (now() - peopleListedAt < PEOPLE_TTL_MS) return;
+    if (now() - peopleListedAt < PEOPLE_TTL_MS) return null;
     const was = peopleListedAt;
     peopleListedAt = now();
     let cursor = null;
     for (let i = 0; i < PEOPLE_LIST_PAGES; i++) {
       // the follow-up: `until` — a propose's read ends at its deadline (the names it could not match stay words)
-      if (until !== null && now() >= until) { peopleListedAt = was; return; }   // the cure: a read the deadline cut short never stamps its 6 h
+      if (until !== null && now() >= until) { peopleListedAt = was; return 'members-no-answer'; }   // the cure: a read the deadline cut short never stamps its 6 h
       let d;
       try { d = await api('users.list', { limit: 200, ...(cursor ? { cursor } : {}) }, until !== null ? { windowOf: () => Math.max(1000, until - now()) } : {}); }
-      catch (e) { peopleListedAt = was; rateOrNull(e); return; }   // follow-up + the cure: a read refused for rate, or cut by a transport error, never stamps its 6 h
+      catch (e) { peopleListedAt = was; rateOrNull(e); return 'members-no-answer'; }   // follow-up + the cure: a read refused for rate, or cut by a transport error, never stamps its 6 h
       for (const u of Array.isArray(d.members) ? d.members.slice(0, 1000) : []) rememberPerson(u, now());
       cursor = d.response_metadata && d.response_metadata.next_cursor ? String(d.response_metadata.next_cursor).slice(0, 2048) : null;
       if (!cursor) break;
     }
+    return null;
   }
   async function namePeople(ids) {
     let asked = 0;
@@ -742,19 +745,21 @@ function create(record = {}, deps = {}) {
   }
 
   // ── prepareSend: who an @Name is, decided ONCE (D21) ──
+  /** → { ids, cut }: the members, and whether the conversation has more of them than this look-up reads. */
   async function membersOf(convId) {
     const c = members.get(convId);
-    if (c && now() - c.at < MEMBERS_TTL_MS) return c.ids;
+    if (c && now() - c.at < MEMBERS_TTL_MS) return c;
     const ids = [];
-    let cursor = null;
+    let cursor = null, cut = false;
     for (let i = 0; i < 2 && ids.length < MEMBERS_MAX; i++) {
       const d = await api('conversations.members', { channel: convId, limit: 500, ...(cursor ? { cursor } : {}) }, { convId });
-      for (const id of Array.isArray(d.members) ? d.members : []) if (typeof id === 'string' && ID_RE.test(id) && ids.length < MEMBERS_MAX) ids.push(id);
+      for (const id of Array.isArray(d.members) ? d.members : []) if (typeof id === 'string' && ID_RE.test(id)) { if (ids.length < MEMBERS_MAX) ids.push(id); else cut = true; }
       cursor = d.response_metadata && d.response_metadata.next_cursor ? String(d.response_metadata.next_cursor).slice(0, 2048) : null;
       if (!cursor) break;
     }
-    members.set(convId, { ids, at: now() });
-    return ids;
+    const m = { ids, cut: cut || !!cursor, at: now() };
+    members.set(convId, m);
+    return m;
   }
   const fold = (s) => String(s || '').normalize('NFKC').toLowerCase().replace(/\s+/g, '');
   /** THE NAME TIERS an `@Name` is matched in, most specific first: the handle, the display name, the full name (spaces
@@ -762,33 +767,48 @@ function create(record = {}, deps = {}) {
    *  ambiguous (refused) — so `@alice.c` reaches one Alice while `@Alice` with two "Alice"s asks for the full name. */
   const firstOf = (s) => fold(String(s || '').trim().split(/\s+/)[0]);
   const NAME_TIERS = [(p) => [fold(p.handle)], (p) => [fold(p.display)], (p) => [fold(p.real)], (p) => [firstOf(p.display), firstOf(p.real)]];
-  async function prepareSendImpl(convId, { text = '' } = {}) {
+  /** per tier: a name as it is matched → who bears it (`list`: [id, person] pairs) */
+  const nameIndex = (list) => {
+    const tiers = NAME_TIERS.map(() => new Map());
+    for (const [id, p] of list) NAME_TIERS.forEach((tier, k) => { for (const w of new Set(tier(p))) if (w) { const at = tiers[k].get(w); if (at) at.push(id); else tiers[k].set(w, [id]); } });
+    return tiers;
+  };
+  /**
+   * WHERE NOT EVERY MEMBER IS KNOWN (row B-0f7e, 主开发 r17964): the list is longer than one look-up reads (`cut`), or a member
+   * in it has no name yet. Then a name is never settled by those who are known alone. Past a cut list whoever is known
+   * elsewhere (the directory, the people of the conversation's own records: `known`) may be a member too: two who may be
+   * meant ⇒ refused by name; one who is not in the list ⇒ `open` («not looked up»: words that notify nobody), as is a name
+   * nobody bears; one who is in it ⇒ notified, and said to be `unchecked`. Never «not a member» of somebody nobody looked for.
+   */
+  async function prepareSendImpl(convId, { text = '', known = [] } = {}) {
     const t = String(text == null ? '' : text);
     const tooLong = [...t].length > Text.SEND_MAX;
     const names = Text.atNamePairs(Text.withoutTypedMentions(t)).filter((n) => !Text.BROADCAST_WORDS.includes(n.one.toLowerCase()));   // follow-up: a name inside a typed token's label is the token's, never a mention of its own
     const raws = Text.rawMentions(t);   // B-a0ae: a typed `<@U…>`
-    const out = { notifies: [], unresolved: [], plain: [], over: [], mentions: [], tooLong, sendMax: Text.SEND_MAX, at: now() };
+    const out = { notifies: [], unresolved: [], plain: [], over: [], mentions: [], open: [], unchecked: [], tooLong, sendMax: Text.SEND_MAX, at: now() };
+    let whole = true, why = null;
     if (names.length || raws.length) {
-      const ids = await membersOf(convId);
+      const { ids, cut } = await membersOf(convId);
       await namePeople(ids.filter((id) => !people.has(id)).slice(0, 20));
       // B-a0ae: a channel holding members the bounded lookups did not name reads the directory (users.list, Tier 2 —
       // listPeople's own 6 h pace): a person past the first lookups was never matched and their @Name notified nobody.
       // r1: best effort — a rate limit there never refuses the proposal (the names it could not match stay words)
-      if (ids.some((id) => !people.has(id))) { try { await listPeople({ until: now() + DIRECTORY_PROPOSE_MS }); } catch { /* best effort: the lookups' names stand */ } }
-      const candidates = ids.map((id) => [id, people.get(id)]).filter(([, p]) => p && !p.deleted);
+      if (cut || ids.some((id) => !people.has(id))) { try { why = await listPeople({ until: now() + DIRECTORY_PROPOSE_MS }); } catch (e) { why = e && e.code === 'auth-expired' ? 'members-signed-out' : 'members-rate-limited'; /* best effort: the lookups' names stand */ } }
+      whole = !cut && ids.every((id) => people.has(id));
+      if (cut || !why) why = 'members-partial';
+      const here = new Set(ids);
+      const inList = nameIndex(ids.map((id) => [id, people.get(id)]).filter(([, p]) => p && !p.deleted));
+      const elsewhere = cut ? nameIndex([...[...people].filter(([id, p]) => !here.has(id) && !p.deleted),
+        ...(Array.isArray(known) ? known : []).filter((x) => x && ID_RE.test(String(x.id || '')) && !here.has(x.id) && !people.has(x.id)).map((x) => [x.id, { handle: '', display: x.name, real: x.name }])]) : null;
       const match = (n) => {
-        const want = fold(n);
-        let distinct = [];
-        for (const tier of NAME_TIERS) {
-          distinct = [...new Set(candidates.filter(([, p]) => tier(p).filter(Boolean).includes(want)).map(([id]) => id))];
-          if (distinct.length) break;
-        }
-        return distinct;
+        const want = fold(n), first = (at) => { for (let k = 0; k < NAME_TIERS.length; k++) { const d = at(k); if (d.length) return d; } return []; };
+        const inside = (k) => inList[k].get(want) || [];
+        return [...new Set([...first(inside), ...(elsewhere ? first((k) => [...inside(k), ...(elsewhere[k].get(want) || [])]) : [])])];
       };
       for (const r of raws) {
         const p = people.get(r.id);
         if (ids.includes(r.id) && !(p && p.deleted)) { out.mentions.push({ name: r.token, id: r.id, raw: true }); out.notifies.push((p && p.name) || r.id); }
-        else out.plain.push(r.token);
+        else (cut && !(p && p.deleted) ? out.open : out.plain).push(r.token);
       }
       for (const { one, longer } of names) {
         // B-a0ae: «@First Last» — the longest name that answers ONE person first (the full name with its spaces: `@Alice
@@ -798,14 +818,15 @@ function create(record = {}, deps = {}) {
         let hit = null;
         for (const l of [...longer, one]) { const d = match(l); if (d.length) { hit = [l, d]; break; } }
         const [n, distinct] = hit || [one, []];
-        if (distinct.length === 1) { const p = people.get(distinct[0]); out.mentions.push({ name: n, id: distinct[0] }); out.notifies.push(p.name || n); }
+        if (distinct.length === 1 && here.has(distinct[0])) { const p = people.get(distinct[0]); out.mentions.push({ name: n, id: distinct[0] }); out.notifies.push(p.name || n); }
         else if (distinct.length > 1) out.unresolved.push(n);
-        else out.plain.push(n);
+        else (whole ? out.plain : out.open).push(n);
       }
     }
     // the follow-up: the registry keeps MENTIONS_MAX marks — typed tokens and names counted together; past it they go as
     // plain words, SAID on the card («not notified»), never dropped unseen
     if (out.mentions.length > MENTIONS_MAX) { out.over = out.mentions.splice(MENTIONS_MAX).map((m) => m.name); out.notifies.splice(MENTIONS_MAX); }   // the cure: its own list (a member past the bound is no «not a member»)
+    if (!whole) { out.unchecked = [...new Set(out.notifies.filter((_, i) => !out.mentions[i].raw))]; out.openWhy = out.uncheckedWhy = why; }   // a typed token names its one person by id: nobody else can be meant
     out.text = Text.toMrkdwn(t, out.mentions);
     return out;
   }

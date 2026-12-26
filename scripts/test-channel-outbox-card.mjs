@@ -634,6 +634,9 @@ async function chatReadLegs(ENGmod, name) {
         const whys = ['members-no-answer', 'members-partial', 'members-signed-out', 'chat-dissolved', null, 'members-rate-limited'].map((w, i) => rowT(CO.renderProposalCard(app, { ...lb, id: `p-82w${i}`, prepared: { mentions: [], notifies: [], plain: [], open: ['Ann Lee'], ...(w ? { openWhy: w } : {}) } }), 'chan-prop-open'));
         ok(/did not answer when its members were looked up/.test(whys[0]) && /more members than one look-up reads/.test(whys[1]) && /sign-in has expired/.test(whys[2]) && /dissolved/.test(whys[3]) && /members were not looked up/.test(whys[4]) && /rate limit held back the look-up of its members/.test(whys[5]) && whys.every((w) => w.includes('@Ann Lee')),
           'B-82c2 round wn462wr7s (real card): each reason a word was not looked up is said in its own words — no answer, a list not whole, a sign-in expired, a dissolved chat, none named; the follow (r1402): the channel\'s rate limit, by its own words', JSON.stringify(whys));
+        // row B-0f7e: a typed id that could not be looked up is shown as it was typed (Slack's `<@U…>`), never with a second at-sign
+        const typed = rowT(CO.renderProposalCard(app, { ...lb, id: 'p-0f7e', prepared: { mentions: [], notifies: [], plain: [], open: ['Carla', '<@U0PAST0002>'], openWhy: 'members-partial' } }), 'chan-prop-open');
+        ok(typed.includes('@Carla, <@U0PAST0002> — sent as plain words') && !typed.includes('@<@'), 'B-0f7e (real card): «Not looked up» names a typed id as it was typed', typed);
         // round wfgpbe038: a name decided WITHOUT the whole member list is said on its own row (rule B); the at-words past the
         // bounds are said; a press that found a decision the card had not shown leaves ONE line above the rows (rule C), and the
         // card drawn from that record is a NEW card — it arms again, so a double tap cannot send what it never showed

@@ -8,6 +8,8 @@
 //   ③ prepareSend at propose: two Alices ⇒ refused by name, nothing created; @Bob ⇒ <@U…> stored, the notify line and
 //      the audience line on the proposal; a member renamed before approval changes nothing sent; & < > escaped;
 //      over 4 000 characters refused; thread+chat ⇒ reply_broadcast
+//   ③c a conversation whose members are not all known (row B-0f7e): two who may be meant ⇒ refused by name; one who may be a
+//      member ⇒ words, said as not looked up; one in the list ⇒ notified, said as not checked; never «not a member»
 //   ④ the policy (Slack «send directly», 主开发 r11355): "direct" is chosen per CONVERSATION and refused by name on the account; a
 //      stored "direct" sends directly where who would see it is listed (#general), and reads review in a conversation shared with
 //      another organization (reason `audience`)
@@ -309,16 +311,90 @@ async function mentionLeg(name, registry = undefined, { limited = false } = {}) 
   const cut = (from, to, tag) => { if (ssrc.split(from).length !== 2) { ok(false, `CONTROL anchor missing: ${tag} — the line this control patches is not in slack.js once (rewritten?)`); return null; } const reg = CH.createChannelRegistry(); reg.register(require(MC.write('src/channels/slack.js', editAnchor(ssrc, from, to, "src/channels/slack.js"), tag)).adapter); return reg; };
   const noTwo = cut('        for (const l of [...longer, one]) {', '        for (const l of [one]) {', 'a0ae-two');   // the cure: the follow-up rewrote the walk — the same meaning at the new site
   const noRaw = cut('        if (ids.includes(r.id) && !(p && p.deleted)) {', '        if (false) {', 'a0ae-raw');
-  const noDir = cut("      if (ids.some((id) => !people.has(id))) { try { await listPeople({ until: now() + DIRECTORY_PROPOSE_MS }); } catch { /* best effort: the lookups' names stand */ } }", '', 'a0ae-dir');
+  const DIR_READ = "{ try { why = await listPeople({ until: now() + DIRECTORY_PROPOSE_MS }); } catch (e) { why = e && e.code === 'auth-expired' ? 'members-signed-out' : 'members-rate-limited'; /* best effort: the lookups' names stand */ } }";
+  const noDir = cut('      if (cut || ids.some((id) => !people.has(id))) ' + DIR_READ, '', 'a0ae-dir');
   // the follow-up's RED controls: the longest-answering reading (the old fallback to one word) and the catch around the read
   const noAmb = cut("        for (const l of [...longer, one]) { const d = match(l); if (d.length) { hit = [l, d]; break; } }\n        const [n, distinct] = hit || [one, []];", "        for (const l of longer) { const d = match(l); if (d.length === 1) { hit = [l, d]; break; } }\n        const [n, distinct] = hit || [one, match(one)];", 'a0ae-guess');   // stale-pins: kept — the RED control puts the OLD fallback back on purpose
-  const noCatch = cut("{ try { await listPeople({ until: now() + DIRECTORY_PROPOSE_MS }); } catch { /* best effort: the lookups' names stand */ } }", "{ await listPeople({ until: now() + DIRECTORY_PROPOSE_MS }); }", 'a0ae-nocatch');
+  const noCatch = cut(DIR_READ, '{ why = await listPeople({ until: now() + DIRECTORY_PROPOSE_MS }); }', 'a0ae-nocatch');
   ok(!!noTwo && !!noRaw && !!noDir && !!noAmb && !!noCatch, 'the five patch sites of the B-a0ae controls are in slack.js (once each)');
   const C2 = noTwo ? await mentionLeg('a0ae-two', noTwo) : null, CR = noRaw ? await mentionLeg('a0ae-raw', noRaw) : null, CD = noDir ? await mentionLeg('a0ae-dir', noDir) : null;
   const CA = noAmb ? await mentionLeg('a0ae-guess', noAmb) : null, CC = noCatch ? await mentionLeg('a0ae-nocatch', noCatch, { limited: true }) : null;
   ok(gateOf(CA) && CA.adaPark.sent === '<@U0ADA0003> Park please look' && gateOf(CC) && verdictOf(CC.late.refused), `CONTROLS B-a0ae follow-up: the old fallback (a shorter reading when the longer answers TWO) notifies the third member «ada» for «@Ada Park», «Park» left as words (${CA && JSON.stringify(CA.adaPark)}); without the catch a rate-limited directory REFUSES the proposal (${CC && JSON.stringify(CC.late)})`);
   ok(gateOf(C2) && C2.two.refused === 'mention-ambiguous' && gateOf(CR) && gateOf(/^&lt;@U0BOB0001&gt;/.test(CR.raw.sent || '')) && gateOf(CD) && CD.late.sent === '@Zed Late the numbers are in',
     `CONTROLS B-a0ae: without the two-word name «@Alice Chen» is refused as ambiguous (${C2 && JSON.stringify(C2.two)}); without the member check a typed <@U…> is escaped (${CR && CR.raw.sent}); without the directory read the late member notifies nobody (${CD && CD.late.sent})`);
+}
+
+// ── ③c row B-0f7e (主开发 r17964): a look-up reads a thousand members, and names a few of them at a time ──
+console.log('③c not every member is known: a name is never settled by those who are known alone');
+{
+  const who = (id, handle, display, real) => ({ id, team_id: 'T0ACME001', name: handle, real_name: real, profile: { display_name: display, real_name: real } });
+  const EVE = who('U0EVE00001', 'e.one', 'Eve', 'Eve One'), FILL = Array.from({ length: 1000 }, (_, i) => `U0FILL${String(i).padStart(4, '0')}`);
+  // past the thousandth: a second Eve, and Carla. Dora is in the directory and no member: nobody here can tell the one case from the other
+  const PAST = [who('U0PAST0001', 'e.two', 'Eve', 'Eve Two'), who('U0PAST0002', 'carla.p', 'Carla', 'Carla Past')], DORA = who('U0DORA0001', 'dora.e', 'Dora', 'Dora Else');
+  const LISTS = {
+    long: (b) => ({ members: [...b, EVE.id, ...FILL, ...PAST.map((p) => p.id)] }),   // one answer holds more than the look-up keeps
+    paged: (b) => ({ members: [...b, EVE.id], response_metadata: { next_cursor: 'dGhlcmUgaXMgbW9yZQ==' } }),   // two pages read, and the service has more
+    whole: (b) => ({ members: [...b, EVE.id] }),
+    unnamed: (b) => ({ members: [...b, EVE.id, 'U0UNSEEN01'] }),   // all of them read, one of whom nobody has a name for
+  };
+  /** the fixture's #general with another list of members and a longer directory, for `run` alone */
+  const withList = async (list, run) => {
+    const T = FX['conversations.members'], UL = FX['users.list'], was = { T: T.C0GENERAL, ul: UL.members };
+    T.C0GENERAL = { ...was.T, ...LISTS[list](was.T.members) }; UL.members = [...was.ul, EVE, ...PAST, DORA];
+    try { return await run(); } finally { T.C0GENERAL = was.T; UL.members = was.ul; }
+  };
+  /** one text, decided by an adapter that has read nothing yet. → the decision, as the registry hands it on */
+  const decide = (list, text, { mod = slack, known = [], limited = false } = {}) => withList(list, async () => {
+    clock += 61e3;   // each decision in a minute of its own: the methods' buckets are full
+    const v = createSlackVendor({ mode: limited ? { status429: { 'users.list': 30 } } : {} }), reg = CH.createChannelRegistry(); reg.register(mod.adapter);
+    const token = { access_token: TOKEN, user: 'U0SELF001', team: 'T0ACME001', teamName: 'Acme', userId: 'T0ACME001/U0SELF001', label: 'Acme · @mart', scopes: FX.scopesHeader.split(',') };
+    const a = reg.create('slack', { id: 'slack', label: 'Slack' }, { now, fetch: v.fetchFn, tokens: { read: () => ({ token, why: null }), write: async () => {}, clear: async () => {} }, state: { read: () => ({}), write: async () => {} }, log: capture, meter: () => {} });
+    return a.prepareSend('C0GENERAL', { text, known });
+  });
+  const said = (r) => [r.mentions.length ? `notifies ${r.mentions.map((m) => m.id).join()}` : '', r.unresolved.length ? `refused ${r.unresolved.join()}` : '', r.open ? `not looked up ${r.open.join()} (${r.openWhy})` : '', r.unchecked ? `not checked ${r.unchecked.join()} (${r.uncheckedWhy})` : '', r.plain.length ? `not a member ${r.plain.join()}` : ''].filter(Boolean).join(' · ');
+  const PART = '(members-partial)';
+  const rows = [
+    ['long', '@Eve please look', 'refused Eve', 'two Eves, the second past the thousand that are read'],
+    ['long', '@e.one please look', `notifies U0EVE00001 · not checked Eve ${PART}`, 'the one with that handle'],
+    ['long', '@Bob please look', `notifies U0BOB0001 · not checked Bob ${PART}`, 'one Bob in the list and none beyond it that is known'],
+    ['long', '@Carla please look', `not looked up Carla ${PART}`, 'a member past the thousand'],
+    ['long', '@Dora please look', `not looked up Dora ${PART}`, 'in the directory, no member: that cannot be told from the row above'],
+    ['long', '@Nemo please look', `not looked up Nemo ${PART}`, 'nobody who is known'],
+    ['long', '<@U0PAST0002> and <@U0BOB0001>', `notifies U0BOB0001 · not looked up <@U0PAST0002> ${PART}`, 'typed ids: the one in the list is that person, the other could not be looked up'],
+    ['paged', '@Carla and @Bob', `notifies U0BOB0001 · not looked up Carla ${PART} · not checked Bob ${PART}`, 'the service has pages that were not read'],
+    ['unnamed', '@Nemo and @Eve', `notifies U0EVE00001 · not looked up Nemo ${PART} · not checked Eve ${PART}`, 'the list is whole, one member has no name: somebody known to be no member is not counted'],
+    ['whole', '@Eve and @Carla, <@U0PAST0002>', 'notifies U0EVE00001 · not a member <@U0PAST0002>,Carla', 'every member known: as it always was'],
+  ];
+  for (const [list, text, want, why] of rows) { const r = await decide(list, text); ok(said(r) === want, `${list}: ${JSON.stringify(text)} — ${why}: ${want}`, said(r)); }
+  const REC = [{ id: 'U0REC00001', name: 'Bob Ray' }], k = await decide('long', '@Bob Ray please look', { known: REC }), kw = await decide('whole', '@Bob Ray please look', { known: REC }), lim = await decide('unnamed', '@Nemo please look', { limited: true });
+  ok(said(k) === 'refused Bob Ray' && said(kw) === 'notifies U0BOB0001', 'somebody of that name who has written in the conversation counts too, where the list is not whole', { k: said(k), kw: said(kw) });
+  ok(said(lim) === 'not looked up Nemo (members-rate-limited)', 'the directory held back by the service\'s limit: said by that reason', said(lim));
+  const words = await decide('long', '@Carla and <@U0PAST0002> see <this>');
+  ok(words.text === '@Carla and &lt;@U0PAST0002&gt; see &lt;this&gt;', 'what was not looked up goes as words', words.text);
+  // CONTROLS: a copy of slack.js without each part
+  const src = fs.readFileSync(path.join(REPO, 'src/channels/slack.js'), 'utf-8'), copy = (from, to, tag) => require(MC.write('src/channels/slack.js', editAnchor(src, from, to, 'src/channels/slack.js'), tag));
+  const reds = [
+    ['long', '@Eve please look', copy('const elsewhere = cut ? nameIndex(', 'const elsewhere = false ? nameIndex(', '0f7e-list-alone'), `notifies U0EVE00001 · not checked Eve ${PART}`, 'looks in the list alone: the first of two is notified'],
+    ['long', '@Carla please look', copy('whole = !cut && ids.every((id) => people.has(id));', 'whole = true;', '0f7e-always-whole'), 'not a member Carla', 'takes every list for a whole one: a member is said to be none'],
+    ['unnamed', '@Nemo and @Eve', copy('whole = !cut && ids.every((id) => people.has(id));', 'whole = !cut;', '0f7e-unnamed'), 'notifies U0EVE00001 · not a member Nemo', 'forgets the member nobody has named'],
+    ['paged', '@Carla and @Bob', copy('cut: cut || !!cursor', 'cut', '0f7e-pages'), 'notifies U0BOB0001 · not a member Carla', 'forgets the pages it did not read'],
+    ['long', '<@U0PAST0002> and <@U0BOB0001>', copy('else (cut && !(p && p.deleted) ? out.open : out.plain).push(r.token);', 'else out.plain.push(r.token);', '0f7e-typed'), 'notifies U0BOB0001 · not a member <@U0PAST0002>', 'says «not a member» of a typed id it could not look up'],
+  ];
+  for (const [list, text, mod, want, why] of reds) { const r = await decide(list, text, { mod }); ok(said(r) === want, `CONTROL (a copy that ${why}): ${want} — red`, said(r)); }
+  const kr = await decide('long', '@Bob Ray please look', { known: REC, mod: copy('...(Array.isArray(known) ? known : []).filter(', '...[].filter(', '0f7e-records') });
+  ok(said(kr) === `notifies U0BOB0001 · not checked Bob ${PART}`, 'CONTROL (a copy that leaves out who has written there): one of the two is notified — red', said(kr));
+  // the whole road: the agent's answer, what is stored for the card, what is sent
+  await withList('long', async () => {
+    const { eng, v } = await connected('long-list');
+    await eng.setReach('slack', 'C0GENERAL', { principal: { kind: 'agent', id: AGENT.id, name: AGENT.name }, level: 'visible' });
+    const no = await eng.propose(AGENT, 'slack', 'C0GENERAL', { text: '@Eve please look' }), yes = await eng.propose(AGENT, 'slack', 'C0GENERAL', { text: '@Bob and @Carla please look' });
+    ok(no.ok === false && no.why === 'mention-ambiguous' && no.ambiguous.join() === 'Eve' && /more than one person who is, or may be, in this conversation/.test(no.error), 'the agent is refused by that name, and told that the second one may be in the conversation', no.error);
+    const p = yes.ok ? eng.store.outbox.snapshot().proposals[yes.proposal.id].prepared : {};
+    ok(yes.ok === true && p.notifies.join() === 'Bob' && p.open.join() === 'Carla' && p.openWhy === 'members-partial' && p.unchecked.join() === 'Bob' && p.uncheckedWhy === 'members-partial' && !p.plain.length, 'stored for the card: Bob is notified and said as not checked, Carla as not looked up', p);
+    clock += 2000; if (yes.ok) await eng.approve(yes.proposal.id, {});
+    const sent = v.state.posted[v.state.posted.length - 1];
+    ok(gateOf(sent) && sent.text === '<@U0BOB0001> and @Carla please look', 'sent as it was shown', sent && sent.text);
+  });
 }
 
 // ── ④ the policy ──

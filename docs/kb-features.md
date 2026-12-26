@@ -4289,7 +4289,8 @@ too, so a DM with them waits for approval; a shape the adapter does not know is 
 SENT LATER: a direct send goes in its propose or not at all (a held release is another provider's — Lark's sendHold).
 A token caller sets no policy and grants no send (the policy door, every access / assignment write carrying `send`). Pacing:
 a second send to one conversation within a second waits once, a third is refused, never queued. `caps.prepareSend` resolves @names to ids at
-propose (stored, shown, sent verbatim; ambiguous ⇒ refused), `convCaps.audience` = who will see it; `idempotency:
+propose (stored, shown, sent verbatim; ambiguous ⇒ refused; where not every member is known, somebody who may be one is said as not
+looked up, never as «not a member», row B-0f7e), `convCaps.audience` = who will see it; `idempotency:
 'none'`. `caps.retention: 'purge-on-remove'` — removing the account deletes msgs/<id>/, attachments/<id>/ and its ended
 proposals (Slack's Developer Policy). The first real install answers the probe list written into the account's setup
 report (`lastRead`, `sendMarker`, `userOnlyManifest`, `scopes`, `planLimited`, `historyTier`). Suites:

@@ -344,7 +344,7 @@ function appendReplyTarget(card, p) {
     if (pr.everyone === true) card.appendChild(envRow('chan-prop-everyone', t('Notifies everyone'), t('everyone in this chat — only where the group allows mentioning everyone')));
     // B-82c2 round wn462wr7s: an OPEN word (the member list was needed for it and the read was not whole) is its OWN list to the
     // card — «Not looked up», with the read's reason, before the press; it goes as plain words and notifies nobody
-    if (Array.isArray(pr.open) && pr.open.length) card.appendChild(envRow('chan-prop-open', t('Not looked up'), openWhyText(pr.open.map((n) => '@' + n).join(', '), pr.openWhy)));
+    if (Array.isArray(pr.open) && pr.open.length) card.appendChild(envRow('chan-prop-open', t('Not looked up'), openWhyText(pr.open.map((n) => (String(n).startsWith('<@') ? n : '@' + n)).join(', '), pr.openWhy)));
     // round wfgpbe038 RULE B: a name decided WITHOUT the whole member list (the read failed or was cut) is said on its own row —
     // another member may bear it; the reason is the read's
     if (Array.isArray(pr.unchecked) && pr.unchecked.length) card.appendChild(envRow('chan-prop-unchecked', t('Not checked'), t('{names} — taken from this chat; the whole member list was not read, so another member may bear this name: {why}', { names: pr.unchecked.join(', '), why: whyWords(pr.uncheckedWhy) })));

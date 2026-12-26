@@ -1334,7 +1334,7 @@ function create(engineCtx) {
   const LOOK_BACK_PEOPLE = 500;
   /** round wfgpbe038 (a small): the refusal for a name two people here bear names a way out that works even when the FULL name
    *  itself is shared — the @ dropped (the name goes as words), or which one said in words. */
-  const sharedNameWords = (names) => `more than one person in this conversation bears the name after @ (${names.slice(0, 5).join(', ')}): write a longer name if one tells them apart; if the full name itself is shared, drop the @ (the name goes as words) or say in words which one`;
+  const sharedNameWords = (names) => `more than one person who is, or may be, in this conversation bears the name after @ (${names.slice(0, 5).join(', ')}): write a longer name if one tells them apart; if the full name itself is shared, drop the @ (the name goes as words) or say in words which one`;
   /** THE DECISION AS STORED on a proposal (the proposal's and the edit's, one shape): the mentions with their notify names (one to
    *  one), the plain words, the OPEN words with the read's reason (round wn462wr7s: their own list to the card), the overflow. */
   const storedPrepared = (d) => ({ mentions: d.mentions, notifies: d.notifies, plain: d.plain, ...(Array.isArray(d.open) && d.open.length ? { open: d.open.slice(), ...(d.openWhy ? { openWhy: d.openWhy } : {}) } : {}), ...(Array.isArray(d.over) && d.over.length ? { over: d.over.slice() } : {}), ...(d.everyone ? { everyone: true } : {}),

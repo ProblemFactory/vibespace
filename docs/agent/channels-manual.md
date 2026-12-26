@@ -849,7 +849,9 @@ Without a workspace app, the person makes their own app with a one-time setup to
   RESOLVES each name against the conversation's members when you propose and stores the result: one person ⇒ they are
   notified (the card says "Notifies …"); two people answering one name ⇒ the proposal is REFUSED
   (`mention-ambiguous`, the names listed) — write the handle or the full name; nobody ⇒ the words go out as plain text
-  and notify nobody. `@here` / `@channel` / `@everyone` are sent as plain words (S1 never broadcasts).
+  and notify nobody. A long conversation is not read whole (1,000 members, some of them without a name yet): there two
+  people who MAY be meant are refused too, somebody who may be a member goes as words ("not looked up"), and a name found
+  in the part that was read is notified and marked "not checked". `@here` / `@channel` / `@everyone` are sent as plain words (S1 never broadcasts).
 - A reply to a message lands in its thread (Slack's norm); `--also-in-chat` also shows it in the channel
   (`reply_broadcast`) — never with `--attach` (Slack shares a file in a thread OR in the channel: refused when you
   propose). Over 4 000 characters is refused — split it.
