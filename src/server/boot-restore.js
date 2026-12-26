@@ -1743,7 +1743,8 @@ async function stoppedSessions() {
   await loadKept();
   const live = new Set(), typed = new Set(), { typedRun } = require('./conversation-ops.js'); // the conversations live sessions ADDRESS (addressableId: a pending fork addresses none — r2)
   for (const s of activeSessions.values()) { const id = pairedSession(s) ? null : addressableId(s); if (id) (typedRun.unproven(s) ? typed : live).add(`${(s && s.backend) || 'claude'}:${id}`); } // a paired machine's session addresses no copy of this machine's
-  for (const s of [...activeSessions.values()]) if (pairedSession(s) && typedRun.is(s) && !typedRun.unproven(s)) await dropMayRunOf(s.backend, addressableId(s));   // …but the mark that another program may still run goes once a typed run there is known to have found it (row B-eccc; consumeKeptOf: at a turn that ended well)
+  // …but once a typed run is known to have found it, by what its program has written (row B-eccc; consumeKeptOf: at a turn that ended well, of which a terminal shows none), its window stands in the old one's place (row B-1137), and the mark that another program may still run goes, on a paired machine too
+  for (const s of [...activeSessions.values()]) if (typedRun.is(s) && !typedRun.unproven(s)) { windowStands(s); if (pairedSession(s)) await dropMayRunOf(s.backend, addressableId(s)); }
   const rows = [];
   for (const [k, e] of [...keptStopped]) {
     if (live.has(k) && e.meta && e.meta.stopReason === STOP_EXITED_AFTER_ERROR) continue;   // B-882d: its COUNT stays until a turn of the live run ends well (consumeKeptOf) — not listed while it runs
