@@ -1261,7 +1261,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
     } catch { return untold(); }   // whether it ended on another machine is not known
     const far = !!k && require('../task-membership.js').onOtherMachine(k.hostId);
     if (!far && !(k && k.cwd && d.folderUnknown === true)) return d;
-    try { return deadOf(d.sessionKey, { cwd: k.cwd || null, hostId: k.hostId || null, endedAt: k.stoppedAt || null }) || d; } catch { return far ? untold() : d; }
+    try { return deadOf(d.sessionKey, { cwd: k.cwd || null, hostId: k.hostId || null, endedAt: k.stoppedAt || null, closedAt: k.closedAt || null }) || d; } catch { return far ? untold() : d; }
   };
   /** …and where two machines are named for it, no later ask tells: the refusal says who can still do it (the person's own doors ask no grant) */
   const byHand = (d, v, act) => (v && v.code === 'groups_unreadable' && ['machines', 'running'].includes(d.folderUnknown) ? `; the person can still ${act} it from its card in the sidebar` : '');
