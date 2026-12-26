@@ -182,7 +182,7 @@ console.log('③ a fault at each step');
     const all = async () => { const n = w.opens.length, r = await Promise.all(['c-lead', 'c-bound', 'c-free'].map(call)); return { r: r.map((x) => (x.ok ? 'ok' : x.code)).join(), says: r.slice(0, 2).map((x) => /^the key list could not be written \(\w+\) — nothing ran$/.test(x.why || '')).join(), ran: w.opens.length - n }; };
     const mends = refuses(w), shut = await all(); mends(); return { shut, then: await all() };
   };
-  const [nr, nrRed] = await Promise.all([noRow(ENG), noRow(without(EF, "binds = verb === 'conversations.open' && (!!key.team || boundOf(asIs) !== null);", 'binds = false;', 'the-row-in-memory-is-enough'))]);
+  const [nr, nrRed] = await Promise.all([noRow(ENG), noRow(without(EF, "binds = verb === 'conversations.open' && (!!key.team || boundOf(listed) !== null);", 'binds = false;', 'the-row-in-memory-is-enough'))]);
   ok(same(nr, { shut: { r: 'failed,failed,ok', says: 'true,true', ran: 1 }, then: { r: 'ok,ok,ok', says: 'false,false', ran: 3 } }), 'the lead opens a worker on a disk that refuses the list: nothing runs, and the call says why; the same for a key that lets one run at a time, and a key without such a limit opens as ever. Once the disk writes, each of them opens', nr);
   ok(nrRed.shut.r === 'ok,ok,ok' && nrRed.shut.ran === 3, 'RED (its row in memory is enough): a worker runs that no list names after a restart', nrRed.shut);
   // …and who leads is asked behind that wait as well: another lead is named while the disk holds the list

@@ -1469,9 +1469,9 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     // WHAT THE DISK MUST HAVE BEFORE THE ACT is waited for here, once: the use of a grant for one call, the grant a card has just given, and the row of AN OPENING WHOSE ROW BINDS IT. That row says whose worker it is (the
     // line it starts under again) and gives it its place among the running ones, so where no list can be written nothing opens (rows B-5418, B-574d). The list as it stands is written for it, for nothing else may be owed
     // just then; one that is refused as full, or by the team, writes none
-    const asIs = keyById(key.id) || key, fresh = !!held || asked === 'always', binds = verb === 'conversations.open' && (!!key.team || boundOf(asIs) !== null);
+    const listed = keyById(key.id) || key, fresh = !!held || asked === 'always', binds = verb === 'conversations.open' && (!!key.team || boundOf(listed) !== null);
     if (binds) {
-      const full = db.bad ? null : placeFor(asIs, { take: false }), no = db.bad ? null : ledNow() || (full.ok ? null : full);   // (a list that was not read well is said below)
+      const full = db.bad ? null : placeFor(listed, { take: false }), no = db.bad ? null : ledNow() || (full.ok ? null : full);   // (a list that was not read well is said below)
       if (no) return done({ ...no, args: v0.args }, key.id, { ...(asked ? { ask: asked } : {}), ...(held ? { once: release() } : {}) });
       if (!held) hand();
     }
