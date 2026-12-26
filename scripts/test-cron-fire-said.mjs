@@ -16,6 +16,8 @@
 // src/jobs.js that takes it out (or puts the release's line back), run over the scenes that line governs — the rows it turns red
 // there judged exactly.
 // §3 — B-f576 (主开发 r17004): a one-time schedule whose time is past is never «scheduled» again: its start is refused by name, the record left as it was.
+// §4 — B-574d (主开发 r17792): a tick waits for the slot it moved OFF THE LOOP, over a writer thread that holds jobs.json: one tick at a time, no next fire
+//      before that slot is on the disk, and what may have changed behind the wait asked again (one stopped, the engine ended).
 import './scratch.mjs';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -52,16 +54,17 @@ const TASK = { type: 'spawn-task', task: { cmd: { argv: ['sh', '-c', 'true'] } }
 const NOTE = { type: 'notify', text: 'post the digest' };
 let runN = 0;
 const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms));
+const until = async (f, ms = 5000) => { const end = Date.now() + ms; while (!f() && Date.now() < end) await tick(); return !!f(); };
 
 // THE ENGINE: the real JobManager; its stand-ins are set BEFORE init (init's own first tick fires): a start records itself and
 // leaves its run open (no process); every notice to the owner is recorded — or, `real`, goes through the REAL notifier to a
 // stand-in delivery (`deliver`) and a stand-in wake park (`park`)
-function engine(name, JM, before = null, { real = false, deliver = null, park = null } = {}) {
+function engine(name, JM, before = null, { real = false, deliver = null, park = null, writer = null } = {}) {
   const dir = path.join(TMP, name); fs.mkdirSync(dir, { recursive: true });
   const E = { dir, journal: [], told: [], starts: [] };
   const jm = new JM({ dataDir: dir, broadcast() { }, log: (...a) => E.journal.push(a.join(' ')), notifyUser: () => ({ ok: true }),
     deliverToConversation: deliver || (async () => ({ ok: true, lane: 'message', peerName: 'x' })), groupNotifyFor: () => null, notifyGlobal: () => true, peerReachable: () => true,
-    ...(park ? { parkEndedWake: park } : {}) });
+    ...(park ? { parkEndedWake: park } : {}), ...(writer ? { writer } : {}) });
   jm._spawn = (job, trigger) => { E.starts.push({ id: job.id, trigger }); job.runs = job.runs || []; job.runs.push({ startedAt: Date.now(), trigger }); job.state = 'up'; };
   if (!real) jm._notifyOwner = (job, ev) => { E.told.push({ id: job.id, what: ev && ev.what, wake: ev && ev.wake, noWake: !!(ev && ev.noWake), belted: !!(ev && ev.agentWhat), ownerOnly: !!(ev && ev.ownerOnly) }); };
   if (before) before(jm);
@@ -97,7 +100,7 @@ async function skipOnce(name, JM, spec = {}) {   // row B-1ec1 slice A (主开�
   const at = due(cron); await E1.jm._cronTick();
   return { E1, cron, child, at, plant: E1.starts.length === 1 && !!child };
 }
-const bootWith = (name, JM, before = null) => engine(name, JM, before);
+const bootWith = async (name, JM, before = null) => { const E = engine(name, JM, before); await until(() => !E.jm._tickWaits); return E; };   // the start's own tick waits for what it fired
 const catchUps = (E, id) => E.jm.events.filter((e) => e.jobId === id && /^catching up/.test(e.what)).map((e) => e.what);
 
 // ── THE SCENES (the real engine runs them all; each red copy the ones its line governs) ──
@@ -117,7 +120,7 @@ const SCENES = {
     r.slot3 = cron.missedSlot ? { ...cron.missedSlot } : null;
     r.next = cron.nextFireAt;
     E1.jm.shutdown();
-    const E2 = bootWith(name, JM);
+    const E2 = await bootWith(name, JM);
     const c2 = E2.jm.jobs.get(cron.id);
     r.boot = { starts: E2.starts.map((s) => s.trigger), caught: catchUps(E2, cron.id), slot: c2 && c2.missedSlot ? c2.missedSlot : null, disk: diskRow(E2.dir, cron.id).missedSlot || null, next: c2 ? c2.nextFireAt : null };
     await E2.jm._cronTick();
@@ -137,7 +140,7 @@ const SCENES = {
     const name = `due-${++runN}`, { E1, cron } = await skipOnce(name, JM);
     const kept = !!diskRow(E1.dir, cron.id).missedSlot;
     E1.jm.shutdown();
-    const E2 = bootWith(name, JM, (jm) => { const l0 = jm._load; jm._load = function (...a) { const out = l0.apply(this, a); const c = this.jobs.get(cron.id); if (c) c.nextFireAt = Date.now() - 1000; return out; }; });
+    const E2 = await bootWith(name, JM, (jm) => { const l0 = jm._load; jm._load = function (...a) { const out = l0.apply(this, a); const c = this.jobs.get(cron.id); if (c) c.nextFireAt = Date.now() - 1000; return out; }; });
     await E2.jm._cronTick();
     const c2 = E2.jm.jobs.get(cron.id);
     const r = { kept, starts: E2.starts.map((s) => s.trigger), caught: catchUps(E2, cron.id).length, slot: c2 && c2.missedSlot ? c2.missedSlot : null };
@@ -150,7 +153,7 @@ const SCENES = {
     const kept = !!diskRow(E1.dir, cron.id).missedSlot;
     E1.jm.shutdown();
     let set = false;
-    const E2 = bootWith(name, JM, (jm) => { const l0 = jm._load; jm._load = function (...a) { const out = l0.apply(this, a); const c = this.jobs.get(cron.id); if (c) { c.nextFireAt = Date.now() + 5 * 60e3; set = true; } return out; }; });
+    const E2 = await bootWith(name, JM, (jm) => { const l0 = jm._load; jm._load = function (...a) { const out = l0.apply(this, a); const c = this.jobs.get(cron.id); if (c) { c.nextFireAt = Date.now() + 5 * 60e3; set = true; } return out; }; });
     const c2 = E2.jm.jobs.get(cron.id);
     const r = { kept, set, starts: E2.starts.map((s) => s.trigger), caught: catchUps(E2, cron.id).length, slot: c2 && c2.missedSlot ? c2.missedSlot : null };
     E2.jm.shutdown();
@@ -160,7 +163,7 @@ const SCENES = {
   async held(JM) {
     const E = engine(`held-${++runN}`, JM);
     const cron = mkCron(E.jm, { name: 'evening digest', action: TASK });
-    E.jm._onDisk = () => ({ ok: false, why: HOLD });   // THE STAND-IN: the storage does not take the jobs record in time
+    E.jm._onDiskAwaited = async () => ({ ok: false, why: HOLD });   // THE STAND-IN: the storage does not take the jobs record in time
     due(cron); await E.jm._cronTick();
     const r = { id: cron.id, held: E.jm._cronHeld, plantStarts: E.starts.length };
     const m = mark(E); r.due = due(cron);
@@ -169,7 +172,7 @@ const SCENES = {
     // r5935: a held tick at a NEW slot — counted on the record, which is marked changed (no write of its own: the next save carries it)
     E.jm._dirty = false; due(cron); await E.jm._cronTick();
     r.counted = { n: cron.skipSaid && cron.skipSaid.held ? cron.skipSaid.held.n : 0, dirty: E.jm._dirty === true };
-    delete E.jm._onDisk;   // the storage answers again
+    delete E.jm._onDiskAwaited;   // the storage answers again
     const m2 = mark(E); await E.jm._cronTick();
     r.lift = { starts: since(E, m2, cron.id).starts.length };
     E.jm.shutdown();
@@ -179,14 +182,14 @@ const SCENES = {
   async heldMany(JM) {
     const E = engine(`heldmany-${++runN}`, JM);
     const cs = ['digest one', 'digest two', 'digest three'].map((n) => mkCron(E.jm, { name: n, action: TASK }));
-    E.jm._onDisk = () => ({ ok: false, why: HOLD });
+    E.jm._onDiskAwaited = async () => ({ ok: false, why: HOLD });
     due(cs[0]); await E.jm._cronTick();   // the first one's slot is not on disk: the next fires are held
     const held = E.jm._cronHeld;
     const m = mark(E); for (const c of cs) due(c);
     await E.jm._cronTick();
     const ids = new Set(cs.map((c) => c.id));
     const r = { held, journal: E.journal.slice(m.j).filter((l) => /waits — the jobs record is not on disk yet/.test(l)).length, events: E.jm.events.slice(m.e).filter((e) => ids.has(e.jobId) && /waits — the jobs record/.test(e.what)).length, told: E.told.slice(m.t).filter((x) => ids.has(x.id)), names: cs.map((c) => c.id) };
-    delete E.jm._onDisk; E.jm.shutdown();
+    delete E.jm._onDiskAwaited; E.jm.shutdown();
     return r;
   },
   // THE REAL DELIVERY (r5935): conversation-deliver's own ladder under the engine's real notifier — its money gate HELD for the live
@@ -304,7 +307,7 @@ const SCENES = {
     const r = { plant: plant && kept, started: !(st && st.error), slot: cron.missedSlot || null, said: cron.skipSaid || null };
     E1.jm._save(); E1.jm._onDisk(E1.jm.file, 'the suite\'s landing');
     E1.jm.shutdown();
-    const E2 = bootWith(name, JM);
+    const E2 = await bootWith(name, JM);
     r.boot = E2.starts.map((s) => s.trigger);
     E2.jm.shutdown();
     return r;
@@ -314,7 +317,7 @@ const SCENES = {
   async guard(JM) {
     const name = `guard-${++runN}`, { E1, cron } = await skipOnce(name, JM);
     E1.jm.shutdown();
-    const E2 = bootWith(name, JM, (jm) => { jm._stampAnswer = () => ({ state: 'data', stamp: { pid: 999999, starttime: 1, bootId: 'stand-in' } }); jm._verifyAlive = () => true; jm._hubIsMain = () => false; });
+    const E2 = await bootWith(name, JM, (jm) => { jm._stampAnswer = () => ({ state: 'data', stamp: { pid: 999999, starttime: 1, bootId: 'stand-in' } }); jm._verifyAlive = () => true; jm._hubIsMain = () => false; });
     const c2 = E2.jm.jobs.get(cron.id);
     for (let i = 0; i < 300 && !catchUps(E2, cron.id).length; i++) await tick(10);   // row B-1ec1 slice A (主开发 r14247): the boot's tick AWAITS its fire's previous run's record first — the scene waits for that tick's catch-up (its fact, bounded)
     // (its alive skip is the same cause the first engine said today: counted on the record, not said again — the law of MUST 1)
@@ -327,9 +330,9 @@ const SCENES = {
     const name = `landing-${++runN}`, { E1, cron } = await skipOnce(name, JM);
     E1.jm.shutdown();
     const asked = [];
-    const E2 = bootWith(name, JM, (jm) => { jm._onDisk = (f, what) => { asked.push(String(what)); return { ok: false, why: HOLD }; }; });
+    const E2 = await bootWith(name, JM, (jm) => { jm._onDiskAwaited = async (f, what) => { asked.push(String(what)); return { ok: false, why: HOLD }; }; });
     const r = { starts: E2.starts.map((s) => s.trigger), asked: asked.filter((w) => /catch-ups/.test(w)).length, held: E2.jm._cronHeld || null };
-    delete E2.jm._onDisk; E2.jm.shutdown();
+    delete E2.jm._onDiskAwaited; E2.jm.shutdown();
     return r;
   },
 };
@@ -423,7 +426,7 @@ const COPIES = [
   ['no catch-up of a skipped slot at a start', 'no-catch-up', '        if (job.missedSlot && this._catchUpOwed && this._catchUpOwed.delete(job.id)) {\n', '        if (false) {\n', ['alive'], ['restart-caught', 'restart-once']],
   ['a catch-up beside the regular slot due', 'catch-up-beside', "    if (now() >= job.nextFireAt - CATCH_UP_NEAR_MS) { this._touch(job); return 'due'; }\n", '', ['due', 'near'], ['due-one', 'near-one']],
   ['no margin before the regular slot', 'no-margin', 'if (now() >= job.nextFireAt - CATCH_UP_NEAR_MS) {', 'if (now() >= job.nextFireAt) {', ['due', 'near'], ['near-one']],
-  ['the held slot silent (the release\'s bare return)', 'held-silent', 'if (!L0.ok) { this._heldDue(L0.why); return; }', 'if (!L0.ok) return;', ['held'], ['held-said', 'held-counted']],
+  ['the held slot silent (the release\'s bare return)', 'held-silent', 'if (!L.ok) { this._heldDue(L.why); return false; }', 'if (!L.ok) return false;', ['held'], ['held-said', 'held-counted']],
   ['the dedupe silent (the release\'s bare return)', 'dedupe-silent', /^ {8}this\._cronNotDelivered\(job, 'dedupe', .*\n/m, '', ['dedupe'], ['dedupe-said']],
   ['a thrown fire told to nobody (the release\'s journal line only)', 'failed-untold', /^ {8}try \{ this\._cronNotDelivered\(job, 'failed', .*\n/m, '', ['failed'], ['failed-told']],
   ['every skip said again (no day)', 'no-day', 'if (st && Number.isFinite(st.at) && now() >= st.at && now() - st.at < LOSS_SAY_MS) {', 'if (false) {', ['alive', 'held', 'failed', 'cycles'], ['alive-stretch', 'held-said', 'held-counted', 'failed-told', 'cycles-once', 'cycles-day']],
@@ -438,7 +441,7 @@ const COPIES = [
   ['the unread skip keeps no slot', 'unread-unkept', /^ {4}this\._slotMissed\(job, job\.nextFireAt, 'unread'\);.*\n/m, '', ['unread'], ['unread-kept']],
   ['a start again keeps the slot', 'start-keeps', /^ {6}delete job\.missedSlot; delete job\.skipSaid;.*\n/m, '', ['again'], ['again-drop', 'again-noboot']],
   ['a catch-up keeps its slot again', 'remarks', 'if (job._catchingUp || (job.catchUp', 'if ((job.catchUp', ['guard'], ['guard-once']],
-  ['the start\'s catch-ups not landed', 'unlanded', /^ {4}if \(owedLanding\) \{.*\n/m, '', ['landing'], ['landing-held']],
+  ['the start\'s catch-ups not landed', 'unlanded', /^ {4}if \(owedLanding \|\| tells\.length\) \{.*\n/m, '', ['landing'], ['landing-held']],
   ['the notify fire drops no slot', 'notify-keeps', '      this._cronDelivered(job);   // B-8228\n', '', ['failedNotify'], ['failed-notify-ends']],
   ['each held schedule tells its owner (no one notice a hold)', 'held-each', "if (this._cronNotDelivered(job, 'held', what, { tell: false })) {", "if (this._cronNotDelivered(job, 'held', what, {})) {", ['held', 'heldMany'], ['held-said', 'held-one-notice']],
   ['a counted skip leaves the record unmarked', 'count-unmarked', 'if (counted || marked) this._touch(job);', 'if (marked) this._touch(job);', ['held'], ['held-counted']],
@@ -519,5 +522,148 @@ for (const [what, tag, from, to, want] of ONCE_COPIES) {
   try { got = onceRed(await onceScene(MJ.load('src/jobs.js', anchored(JSRC, from, to, what), tag).JobManager)); } catch (e) { got = [e.message]; }
   ok(same([...got].sort(), [...want].sort()), `CONTROL «${what}»: exactly ${want.join(', ')} go red`, got);
 }
-for (const r of copiesCensus(MJ.files, MJ.dir, REPO, { minCopies: COPIES.length + CDCOPIES.length + ONCE_COPIES.length, label: 'B-8228 ' })) ok(r.pass === true, r.name + (r.pass ? '' : ' — ' + r.detail));
+
+// ════════ §4 B-574d (主开发 r17792) ════════ A TICK WAITS FOR ITS SLOT OFF THE LOOP. Behind each fire the slot it moved is on the disk before the next fire (a
+// kill in between would fire it twice): the tick waited for that landing on the hub's loop, as long as the storage took. The writer's own thread holds jobs.json here
+console.log('§4 a tick waits for the slot it moved off the loop');
+const SW = require('../src/store-writer.js'), WRITERS = [];
+/** three schedules due (on the disk as well: a slot read there as moved was written), the tick begun and the first one's record held on the writer's thread, or, `refused`, turned away by the storage.
+ *  `boundMs`: how long a tick waits for a landing; `specs`: other schedules, one of them with `missed` was skipped while the last hub ran; `more`: what the engine is made with beside */
+async function slotWorld(JM, name, boundMs, { specs = ['first', 'second', 'third'].map((n) => ({ name: n, action: TASK })), refused = false, more = {} } = {}) {
+  const STAND = require('./fixtures/store-stand-writer.cjs').make(path.join(TMP, `stand-${++runN}`)), W = SW.create({ log: { log() { }, warn() { }, error() { } }, workerPath: STAND.path, durableMs: 20000, graceMs: boundMs * 3 }); WRITERS.push(W);
+  { const warm = path.join(TMP, `warm-${++runN}.json`); W.dirty(warm, { name: 'warm', produce: () => '{}' }); await W.whenDurable([warm]); }   // (its thread runs: the engine's own first write, the lock, is inside `boundMs` then)
+  const E = engine(`${name}-${++runN}`, JM, null, { writer: W, ...more }), crons = specs.map(({ missed, ...c }) => mkCron(E.jm, c));
+  for (const [i, c] of crons.entries()) if (specs[i].missed) { c.missedSlot = { at: Date.now() - 3600e3, cause: 'alive' }; (E.jm._catchUpOwed || (E.jm._catchUpOwed = new Set())).add(c.id); } else due(c);
+  E.jm._save(); await W.whenDurable([E.jm.file, E.jm.notifsFile]); const past = crons.every((c, i) => specs[i].missed || diskRow(E.dir, c.id).nextFireAt === c.nextFireAt);
+  let flushed = 0, turns = 0, over = false; const flush = W.flushSync; W.flushSync = (...a) => { flushed++; return flush.apply(W, a); };
+  STAND.clearApplied('jobs.json'); if (refused) STAND.failOn('jobs.json', true); else STAND.holdUntil('jobs.json');
+  const clock = setInterval(() => { turns++; }, 5), ticks = [E.jm._cronTick()]; ticks[0].then(() => { over = true; });
+  const held = await until(() => STAND.applied('jobs.json').includes(refused ? 'fail' : 'hold')) && past; await tick(40);
+  const fired = () => E.starts.map((s) => crons.findIndex((c) => (E.jm.jobs.get(s.id) || {}).cronParent === c.id));
+  return { E, W, crons, ticks, fired, seen: () => ({ held, flushed, turns, over, fired: fired(), told: E.told.map((t) => t.what) }), let: () => { STAND.unhold('jobs.json'); STAND.failOn('jobs.json', false); },
+    end: () => { clearInterval(clock); STAND.unhold('jobs.json'); STAND.failOn('jobs.json', false); W.flushSync = flush; E.jm._unreadStopped = false; E.jm.shutdown(); } };
+}
+const SLOTS = {
+  // the storage holds the first one's record; a second tick comes; a person stops the third; the storage answers
+  async slot(JM, boundMs = 20000) {
+    const w = await slotWorld(JM, 'slot', boundMs), { jm } = w.E, r = {};
+    try {
+      r.first = w.seen(); w.ticks.push(jm._cronTick()); await tick(20); r.second = w.seen();
+      jm.stop(w.crons[2]); w.let(); await Promise.all(w.ticks); r.after = w.seen();
+      r.slots = w.crons.slice(0, 2).map((c) => Number(diskRow(w.E.dir, c.id).nextFireAt) > Date.now()); r.heldAfter = jm._cronHeld || null;
+    } finally { w.end(); }
+    return r;
+  },
+  // the engine ends while its tick waits (what shutdown() marks)
+  async ended(JM) {
+    const w = await slotWorld(JM, 'ended', 20000), r = {};
+    try { r.first = w.seen(); w.E.jm._unreadStopped = true; w.let(); await Promise.all(w.ticks); r.after = w.seen(); } finally { w.end(); }
+    return r;
+  },
+  // the storage holds it past the bound: every next fire is held and said to wait, and fires once the record lands
+  async bound(JM) {
+    const w = await slotWorld(JM, 'bound', 150), { jm } = w.E, r = {};
+    try {
+      await Promise.all(w.ticks); r.first = w.seen(); r.why = jm._cronHeld;
+      const m = mark(w.E); await jm._cronTick(); r.waits = since(w.E, m, w.crons[1].id).events.map((e) => e.what); r.second = w.seen();
+      w.let(); for (let i = 0; i < 40 && (jm._cronHeld || w.fired().length < 3); i++) await jm._cronTick(); r.after = w.seen(); r.heldAfter = jm._cronHeld || null;
+    } finally { w.end(); }
+    return r;
+  },
+  // the storage refuses it, and the next tick comes while the writer waits before it tries again
+  async refused(JM) {
+    const w = await slotWorld(JM, 'refused', 150, { refused: true }), { jm } = w.E, r = {};
+    try { await Promise.all(w.ticks); r.first = w.seen(); r.why = jm._cronHeld; const m = mark(w.E); await jm._cronTick(); r.again = since(w.E, m, w.crons[1].id).events.map((e) => e.what); } finally { w.end(); }
+    return r;
+  },
+  // two reminders, one of them caught up from a slot skipped while the last hub ran, and a task behind them
+  async note(JM) {
+    const w = await slotWorld(JM, 'note', 20000, { specs: [{ name: 'skipped', action: { type: 'notify', text: 'the skipped one' }, missed: true }, { name: 'note', action: NOTE }, { name: 'task', action: TASK }] }), r = {};
+    try { r.first = w.seen(); w.let(); await Promise.all(w.ticks); r.after = w.seen(); } finally { w.end(); }
+    return r;
+  },
+  // the start's one catch-up, a reminder, and no other fire: its slot lands with the tick's last save
+  async caught(JM) {
+    const w = await slotWorld(JM, 'caught', 20000, { specs: [{ name: 'skipped', action: NOTE, missed: true }] }), r = {};
+    try { r.first = w.seen(); w.let(); await Promise.all(w.ticks); r.after = w.seen(); } finally { w.end(); }
+    return r;
+  },
+  // two reminders on their way: the one is removed, the other one's content is cleared
+  async taken(JM) {
+    const r = {};
+    for (const [k, act] of [['removed', (jm, c) => jm.jobs.delete(c.id)], ['cleared', (jm, c) => { c.clearedAt = Date.now() + 1; }]]) {
+      const w = await slotWorld(JM, `taken-${k}`, 20000, { specs: [{ name: 'note', action: NOTE }] });
+      try { act(w.E.jm, w.crons[0]); w.let(); await Promise.all(w.ticks); r[k] = w.seen(); } finally { w.end(); }
+    }
+    return r;
+  },
+  // the hub stops while a reminder waits for its slot (the REAL notifier), as server.js does, in one turn of the loop: the exit's first pass, the engine's end, its last pass. Once for an owner that
+  // runs, and once for one that has ended
+  async stops(JM) {
+    const r = {};
+    for (const [k, runs] of [['running', true], ['ended', false]]) {
+      const posts = [], wakes = [], w = await slotWorld(JM, `stops-${k}`, 20000, { specs: [{ name: 'note', action: NOTE }], more: { real: true, deliver: async (cid) => { posts.push(cid); return { ok: true, lane: 'message' }; }, park: (cid, o) => { wakes.push(o && o.meta && o.meta.wake); return { parked: true }; } } }), { jm } = w.E, x = r[k] = {};
+      jm.d.peerReachable = () => runs;
+      try {
+        x.first = { ...w.seen(), posts: posts.length }; w.let(); w.W.beginExit(); w.W.exitFlush({ only: 'rank0' }); jm.shutdown(); w.W.exitFlush(); x.wakes = wakes; x.owed = jm.wakeOwed(CID).length;
+        x.slot = Number(diskRow(w.E.dir, w.crons[0].id).nextFireAt) > Date.now();
+        try { x.stash = JSON.stringify(JSON.parse(fs.readFileSync(jm.notifsFile, 'utf8'))).split(NOTE.text).length - 1; } catch (e) { x.stash = e.message; }
+        await Promise.all(w.ticks); x.posts = posts.length;
+      } finally { w.end(); }
+    }
+    return r;
+  },
+  // the start's tick waits for the first one; meanwhile a person stops and starts the one that is owed a catch-up, and a later fire of it is skipped
+  async anew(JM) {
+    const w = await slotWorld(JM, 'anew', 20000, { specs: [{ name: 'first', action: TASK }, { name: 'skipped', action: TASK, missed: true }] }), { jm } = w.E, c = w.crons[1], r = {};
+    try {
+      r.first = w.seen(); jm.stop(c); jm.start(c); w.let(); await Promise.all(w.ticks); r.after = w.seen();
+      jm._slotMissed(c, Date.now() - 1000, 'alive'); await jm._cronTick(); r.later = w.seen(); r.owed = !!c.missedSlot;
+    } finally { w.end(); }
+    return r;
+  },
+};
+const SLOT_ROWS = [
+  ['off-loop', 'slot', 'THE STORAGE HOLDS THE SLOT A FIRE MOVED: the hub goes on meanwhile, nothing is flushed on its loop', (r) => r.first.held && !r.first.over && r.first.turns > 0 && r.first.flushed === 0 && r.after.flushed === 0],
+  ['law', 'slot', '…and the next schedule due is not fired before that slot is on the disk', (r) => r.first.held && same(r.first.fired, [0])],
+  ['one-tick', 'slot', '…nor by the tick that comes meanwhile: it does nothing', (r) => same(r.second.fired, [0])],
+  ['landed', 'slot', 'the storage answers: the next one fires, one that was stopped meanwhile does not, each slot on the disk', (r) => same(r.after.fired, [0, 1]) && same(r.slots, [true, true]) && r.heldAfter === null],
+  ['ended', 'ended', 'the engine ended while its tick waited: nothing more is fired', (r) => r.first.held && same(r.after.fired, [0])],
+  ['bound', 'bound', 'HELD PAST THE BOUND: the next fires are held by the writer\'s own words, one due meanwhile is said to wait, nothing flushed on the loop', (r) => /still held by the storage at the bound/.test(String(r.why)) && same(r.first.fired, [0]) && same(r.second.fired, [0]) && r.second.flushed === 0 && r.waits.length === 1 && /waits — the jobs record is not on disk yet/.test(r.waits[0])],
+  ['bound-lift', 'bound', '…and each fires once the record lands', (r) => same(r.after.fired, [0, 1, 2]) && r.heldAfter === null],
+  ['refused', 'refused', 'THE STORAGE REFUSES IT: the next fires are held by that refusal, named, also while the writer waits before it tries again', (r) => r.first.held && same(r.first.fired, [0]) && r.why === 'the write failed (EIO)' && r.again.length === 1 && r.again[0].includes(`(${r.why})`)],
+  ['note', 'note', 'A REMINDER IS SAID BEHIND ITS SLOT (a kill in between would say it twice, a turn each): nothing while the storage holds it, a caught-up one neither', (r) => r.first.held && !r.first.over && same(r.first.told, [])],
+  ['note-once', 'note', '…each once as the slot lands, in their order, and the task behind them starts', (r) => same(r.after.told, ['the skipped one', NOTE.text]) && same(r.after.fired, [2])],
+  ['caught', 'caught', '…and the start\'s one catch-up the same, with no fire behind it', (r) => r.first.held && same(r.first.told, []) && same(r.after.told, [NOTE.text])],
+  ['taken', 'taken', 'a reminder removed, or its content cleared, while its slot is on its way: nothing of it is said', (r) => r.removed.held && r.cleared.held && same(r.removed.told, []) && same(r.cleared.told, [])],
+  ['stops', 'stops', 'THE HUB STOPS while a reminder waits: its slot is moved on the disk, and no post is begun that would die with the process: the words are there in its owner\'s stash', (r) => [r.running, r.ended].every((x) => x.first.held && x.first.posts === 0 && x.slot && x.stash === 1 && x.posts === 0)],
+  ['stops-wake', 'stops', '…owed a wake: the next start hands them to an owner that runs, one that has ended is parked for it', (r) => r.running.owed === 1 && same(r.running.wakes, []) && r.ended.owed === 1 && same(r.ended.wakes, ['reminder'])],
+  ['anew', 'anew', 'a schedule stopped and started again while the start\'s tick waits owes no catch-up: one skipped later is kept for the next start', (r) => r.first.held && same(r.after.fired, [0]) && same(r.later.fired, [0]) && r.owed],
+];
+const slotReds = (R) => SLOT_ROWS.filter(([, s, , f]) => R[s] && !f(R[s])).map(([k]) => k);
+// (the scenes run beside each other, each with a disk of its own, for most of their time is a wait for it; the one copy that holds the loop runs alone)
+const slotReal = Object.fromEntries(await Promise.all(Object.entries(SLOTS).map(async ([k, f]) => [k, await f(JobManager)])));
+for (const [, s, n, f] of SLOT_ROWS) ok(f(slotReal[s]), n, slotReal[s]);
+const NEXT = "const L = await wait(this._onDiskAwaited(this.file, 'a schedule\\'s next time'));";
+const SLOT_COPIES = [
+  ['the slot waited for on the loop (the release)', 'slot-flush', NEXT, "const L = this._onDisk(this.file, 'a schedule\\'s next time');", (JM) => SLOTS.slot(JM, 800), 'slot', ['off-loop']],
+  ['the slot not waited for', 'slot-unwaited', NEXT, 'const L = { ok: true };', SLOTS.slot, 'slot', ['off-loop', 'law', 'one-tick', 'landed']],
+  ['a second tick beside the one that waits', 'slot-two-ticks', '    if (this.readOnly || this._tickWaits) return;\n', '    if (this.readOnly) return;\n', SLOTS.slot, 'slot', ['one-tick']],
+  ['the engine not asked again behind the wait', 'slot-ended', '        if (ended()) return;\n        if (!L.ok)', '        if (!L.ok)', SLOTS.ended, 'ended', ['ended']],
+  ['past the bound the next one fired all the same', 'slot-past-bound', "        if (!L.ok) { this._cronHeld = L.why || 'not on disk'; return; }", '', SLOTS.bound, 'bound', ['bound']],
+  ['the hold never lifted', 'slot-no-lift', ' return false; } this._cronHeld = null; return true; };', ' return false; } return true; };', SLOTS.bound, 'bound', ['bound-lift']],
+  ['a refusal told as the storage\'s hold', 'slot-refusal', 'const n = [word(), was].find(', 'const n = [word()].find(', SLOTS.refused, 'refused', ['refused']],
+  ['a reminder said at its fire', 'note-at-once', 'if (tells) tells.push(tell); else tell();', 'tell();', SLOTS.note, 'note', ['note']],
+  ['a caught-up one said at its fire', 'note-caught-at-once', "this._fireCron(job, 'boot', L, tells);", "this._fireCron(job, 'boot', L);", SLOTS.caught, 'caught', ['caught']],
+  ['the last save\'s reminders forgotten', 'note-forgotten', 'if (owedLanding || tells.length) { this._save(); ride();', 'if (owedLanding || tells.length) { this._save();', SLOTS.caught, 'caught', ['caught']],
+  ['one said although it was taken away', 'note-taken', '        if (this.jobs.get(job.id) !== job || clearMarkOf(job) >= at) return;', '', SLOTS.taken, 'taken', ['taken']],
+  ['a post begun as the hub stops', 'note-stops', '    if (this._unreadStopped || this._exitBegun) {', '    if (this._unreadStopped) {', SLOTS.stops, 'stops', ['stops', 'stops-wake']],
+  ['a word that the next start hands to nobody', 'note-stops-kind', "held: { kind: 'hub-stopping' }", "held: { kind: 'not-reachable' }", SLOTS.stops, 'stops', ['stops-wake']],
+  ['its catch-up still owed after a start', 'slot-anew', ' this._catchUpOwed?.delete(job.id);', '', SLOTS.anew, 'anew', ['anew']],
+];
+const slotCopy = async ([what, tag, from, to, run, scene]) => { try { return slotReds({ [scene]: await run(MJ.load('src/jobs.js', anchored(JSRC, from, to, what), tag).JobManager) }); } catch (e) { return [e.message]; } };
+const slotGot = [await slotCopy(SLOT_COPIES[0]), ...await Promise.all(SLOT_COPIES.slice(1).map(slotCopy))];
+for (const [i, [what, , , , , , want]] of SLOT_COPIES.entries()) ok(same([...slotGot[i]].sort(), [...want].sort()), `CONTROL «${what}»: exactly ${want.join(', ')} go red`, slotGot[i]);
+for (const W of WRITERS) { try { W.stop(); } catch { } }
+for (const r of copiesCensus(MJ.files, MJ.dir, REPO, { minCopies: COPIES.length + CDCOPIES.length + ONCE_COPIES.length + SLOT_COPIES.length, label: 'B-8228 ' })) ok(r.pass === true, r.name + (r.pass ? '' : ' — ' + r.detail));
 report();

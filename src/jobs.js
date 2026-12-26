@@ -330,7 +330,7 @@ const GONE_LIST = new Set(['ENOENT', 'ENOTDIR', 'ENODEV']);
 const pause = (ms) => new Promise((res) => setTimeout(res, ms));
 // B-6721: the held kinds a stash entry is OWED A WAKE for (wakeOwed): the conversation was NOT RUNNING, or the 30 s floor held it —
 // never 'not-reachable' (an agent alive that did not take it: the retry park's bound already spent; its may-have-landed copies too)
-const WAKE_OWED_KINDS = ['not-running', 'rate-floor', 'machine-away'];   // B-2566's remainder: a paired machine that cannot be reached — handed over once it replies
+const WAKE_OWED_KINDS = ['not-running', 'rate-floor', 'hub-stopping', 'machine-away'];   // B-2566's remainder: a paired machine that cannot be reached — handed over once it replies
 const FOLLOW_WAKE_MS = 24 * 3600 * 1000;   // 主开发 r16360 (C2): a notice older than this as it follows its conversation to another id (_noticeMoves) is owed no wake by that
 /** the typed held record for a stash entry, from the ladder's own answer */
 function heldOf(r, reason) {
@@ -556,6 +556,7 @@ class JobManager {
     // boot's door, reached late (a set-aside record's lift, a held stamp's lift), reads only what its lift awaited (_lateDoor)
     { const t = setImmediate(() => { this._turned = true; if (this.ready && !this.archive && !this._unreadStopped) this._archiveAsk(); }); t.unref?.(); }
     try {
+      if (!this._exitOff) { const W = this._writer(); this._exitOff = typeof W.onExitBegin === 'function' ? W.onExitBegin(() => { this._exitBegun = true; }) : () => { }; }   // the exit's first pass writes the jobs list BEFORE this engine is told to end (server.js shutdown): what rides that landing knows it (_deliverTo)
       this._identityAnswer();   // B-8e39 (r11752 M1): the probe starts with the boot (on a procfs: answered at once, no exec)
       // B-574d's jobs slice, its last debt site (主开发 r10912): the job-logs folder is made OFF THE LOOP — nothing waits on it (a start
       // makes its own run folder, and says so to its person when it cannot); a folder that cannot be made is said once
@@ -615,6 +616,7 @@ class JobManager {
   shutdown() { for (const t of this._urlTimers || []) clearTimeout(t); this._urlTimers = new Set(); /* B-74f5 r3: the URL checks end with the engine */ this._archiveDisarmed = true; /* B-0248 step 3: an ended engine's archive steps do nothing (the next one reads the files) */ if (this._notifsUnread && this.pendingNotifs.size) this.d.log(`[jobs] job-notifications.json is still held at the engine's end — ${[...this.pendingNotifs.values()].reduce((k, l) => k + l.length, 0)} notice(s) that arrived meanwhile are NOT written (the file is kept as it is)`);   // its read r1 (M2): said
     for (const t of this._timers || []) clearInterval(t); this._timers = [];   // 主开发 r12979 (b): its six boot timers end with the engine — a shutdown that is not the process's end never sweeps a dead engine
     this._waitingStartsEnd();   // 主开发 r9737 (B-574d unit 2, line 7): a start still WAITING FOR THE DISK is taken back BEFORE the exit's flush
+    if (this._exitOff) { this._exitOff(); this._exitOff = null; }
     this._wordEnd();   // r12425: the memory folder of the stop's words, if empty
     if (this._lockHold) { this._lockHold.stop(); this._lockHold = null; } this._lockLanding = null; if (this._exitHolds) { for (const e of this._exitHolds.values()) e.hold.stop(); this._exitHolds.clear(); } if (this._stampHolds) { for (const e of this._stampHolds.values()) e.hold.stop(); this._stampHolds.clear(); }   // B-f276 (s1126): the holds end with the engine
     if (this._keepOutOff) { this._keepOutOff(); this._keepOutOff = null; } this._unreadStopped = true; for (const w of ['store', 'archive']) { if (this._unreadT[w]) clearTimeout(this._unreadT[w]); this._unreadT[w] = null; } if (this._notifsT) { clearTimeout(this._notifsT); this._notifsT = null; } this._logsNoteAtExit(); try { if (this._dirty) this._save({ paced: true }); } catch { } this._unlockAfterStore(); this._logsStop(); }
@@ -749,16 +751,18 @@ class JobManager {
       if (!on.ok) return { state: 'landing', why: on.why, mine: lock.mine };
     }
   }
-  /** the lock's landing AWAITED (slice E), inside the bound of the synchronous wait → {ok, why}; not landed is said in _lockOnDisk's words */
-  async _lockLanded() {
+  /** the lock's landing AWAITED (slice E) → {ok, why}; not landed is said in _lockOnDisk's words */
+  _lockLanded() { return this._onDiskAwaited(this.lockFile, 'the engine lock', ''); }
+  /** `_onDisk`'s question AWAITED (row B-574d): the loop goes on meanwhile. Inside the bound of the synchronous wait, said in its words when it did not land → {ok, why}, never a throw */
+  async _onDiskAwaited(file, what, after = ' — kept in memory, the store writer retries') {
     let why = null;
     try {
-      const W = this._writer(), bound = this._writerBound(W);
-      if (await W.whenDurable([this.lockFile], { timeoutMs: bound })) return { ok: true, why: null };
-      const n = typeof W.whyNotDurable === 'function' ? W.whyNotDurable(this.lockFile) : null;
-      why = n && n.why === 'failed' ? `the write failed (${n.code || 'an error'})` : `its write was still held by the storage at the bound (${(bound / 1000).toFixed(1)} s)`;
+      const W = this._writer(), bound = this._writerBound(W), word = () => (typeof W.whyNotDurable === 'function' ? W.whyNotDurable(file) : null), was = word();
+      if (await W.whenDurable([file], { timeoutMs: bound })) return { ok: true, why: null };
+      const n = [word(), was].find((x) => x && x.why === 'failed');   // one the disk refused, and that waits to be tried again, is «queued» at the bound: the refusal is what keeps it off the disk
+      why = n ? `the write failed (${n.code || 'an error'})` : `its write was still held by the storage at the bound (${(bound / 1000).toFixed(1)} s)`;
     } catch (e) { why = (e && (e.code || e.message)) || 'an error'; }
-    this.d.log(`[jobs] the engine lock: jobs.lock not on disk yet (${why})`);
+    this.d.log(`[jobs] ${what}: ${path.basename(file)} not on disk yet (${why})${after}`);
     return { ok: false, why };
   }
   /** the recovered skeletons' landing at the hub's start (slice E): handed first, never waited for on the loop; one that does not land inside the bound is said, as
@@ -2415,6 +2419,11 @@ class JobManager {
    *  the job's lastNotify (that field narrates the OWNER lane). */
   _deliverTo(cid, job, ev, { subscriber, mark = false, text: preText } = {}) {
     const text = preText || M.renderOwnerNotify(job, ev, { name: this.labelOf(job) });
+    if (this._unreadStopped || this._exitBegun) {   // THE HUB IS LEAVING (a step that rode the exit's flush): the process ends in this same run and no post would go out — the words wait in the stash, which the exit's last pass writes, and an ended owner is owed its wake
+      const item = this._stashNotif(cid, job, ev, 'the hub is stopping', { stampLast: !subscriber, held: { kind: 'hub-stopping' }, mark }); if (ev && ev.noWake === true) item.noWake = true;   // (a kind the next start hands over to an owner that runs: WAKE_OWED_KINDS)
+      if (!this._ownerLive(cid)) this._oweWake(cid, job, ev, { subscriber });
+      return;
+    }
     // engine-side flood floor (the CLI also rate-limits + dedupes): ≥30s
     // between SOCKET posts per conversation, identical text 10min. A floored
     // DISTINCT event is STASHED, not dropped (2.344.1 review catch); only an
@@ -7986,27 +7995,30 @@ class JobManager {
     } catch { }
   }
   async _cronTick() {
-    if (this.readOnly) return;
+    // ONE TICK AT A TIME: whatever a tick waits for (a run's record, a listing, a slot's landing) is awaited and never holds the loop (row B-574d), and a tick
+    // that finds one waiting does nothing (the next comes in thirty seconds). Behind each wait the engine may have ended: nothing is fired then
+    if (this.readOnly || this._tickWaits) return;
+    const ended = () => this.readOnly || this._unreadStopped, wait = async (p) => { this._tickWaits = true; try { return await p; } finally { this._tickWaits = false; } };
     // the census cure ((b)): a fired slot not on disk HOLDS the next fires (a slot fired twice is money): this tick lands it first,
     // and fires nothing while the disk does not hold it (a kill would re-fire every slot fired over a store that never landed)
-    if (this._cronHeld) { const L0 = this._onDisk(this.file, 'a held schedule\'s slot'); if (!L0.ok) { this._heldDue(L0.why); return; } this._cronHeld = null; }   // B-8228: a due fire's wait is SAID
+    const slotLanded = async () => { const L = await wait(this._onDiskAwaited(this.file, 'a held schedule\'s slot')); if (ended()) return false; if (!L.ok) { this._heldDue(L.why); return false; } this._cronHeld = null; return true; };   // B-8228: a due fire's wait is SAID
+    if (this._cronHeld && !(await slotLanded())) return;
     let owedLanding = false;   // B-8228: a catch-up fired this tick, its slot not yet landed (one flush after the loop)
+    // A REMINDER LEAVES BEHIND ITS SLOT: said before the slot it was fired for is on the disk, a kill in between says it twice (each a billed turn). `tells`: what this tick
+    // has to say, handed to that landing by `ride` right after the save, and said there once, whenever that is
+    const tells = [], ride = () => { for (const tell of tells.splice(0)) this._ride(this.file, 'a reminder', tell); };
     // r12779 B1: where there is no procfs, a tick that may fire asks ONE listing first (the fire's check of the previous run reads it)
     const mayFire = (j) => j.kind === 'cron' && j.desiredUp && j.nextFireAt != null && (now() >= j.nextFireAt || (j.missedSlot && this._catchUpOwed && this._catchUpOwed.has(j.id)));
     // 主开发 r14210 should 3: a fire's check of its previous run reads that run's process record — asked and AWAITED first (the promise form,
     // the line's own bound): «not read yet» never skips a fire; the guards are read again after the wait
     { const kids = [...this.jobs.values()].filter(mayFire).map((j) => [...this.jobs.values()].find((x) => x.cronParent === j.id)).filter((k) => k && ['up', 'starting', 'awaiting-user'].includes(k.state)).map((k) => [k, k.runs && k.runs[k.runs.length - 1], 'pid.json']).filter(([, r]) => r && !r.endedAt);
       const w = this._recAwait(kids);
-      if (w) { if (this._tickRecWaits) return; this._tickRecWaits = true; try { await w; } finally { this._tickRecWaits = false; } if (this.readOnly || this._unreadStopped) return; if (this._cronHeld) { const L2 = this._onDisk(this.file, 'a held schedule\'s slot'); if (!L2.ok) { this._heldDue(L2.why); return; } this._cronHeld = null; } } }
+      if (w) { await wait(w); if (ended() || (this._cronHeld && !(await slotLanded()))) return; } }
     let PL;   // (PL: the loop below has an L of its own, the slot's landing)
     if (this._listingRoad() && [...this.jobs.values()].some(mayFire)) {
-      // r12854 R3 (b): AT MOST ONE TICK WAITS ON A LISTING — a tick that finds one waited on does nothing (the next comes in thirty seconds);
-      // after the await the guards read before it are read AGAIN (the engine, the held slot); each slot's due state is read in the loop
-      if (this._tickWaits) return;
-      this._tickWaits = true;
-      try { PL = await this._passListing(); } finally { this._tickWaits = false; }
-      if (this.readOnly || this._unreadStopped) return;
-      if (this._cronHeld) { const L1 = this._onDisk(this.file, 'a held schedule\'s slot'); if (!L1.ok) { this._heldDue(L1.why); return; } this._cronHeld = null; }
+      // r12854 R3 (b): after the listing the guards read before it are read AGAIN (the engine, the held slot); each slot's due state is read in the loop
+      PL = await wait(this._passListing());
+      if (ended() || (this._cronHeld && !(await slotLanded()))) return;
     }
     for (const job of this.jobs.values()) {
       if (job.kind !== 'cron' || !job.desiredUp) continue;
@@ -8024,7 +8036,7 @@ class JobManager {
         // lands with the start's ONE flush after the loop (the census cure (b): a slot fired twice is money; a spawn lands its own
         // intent first, with the slot's drop in the same file), and a regular slot due now or within minutes is this start's one fire
         if (job.missedSlot && this._catchUpOwed && this._catchUpOwed.delete(job.id)) {
-          const c = this._catchUpSkipped(job, PL);
+          const c = this._catchUpSkipped(job, PL, tells);
           if (c === 'fired') owedLanding = true;
           if (c !== 'due') continue;
         }
@@ -8047,13 +8059,14 @@ class JobManager {
             continue;
           }
         }
-        this._fireCron(job, isCatchUp ? 'boot' : 'cron', PL);   // 主开发 r12818 c3: no fire throws «not on disk» since the jobs door (a start waits on nothing) — its dead catch went, as the wiring's 503 branch did (s4)
+        this._fireCron(job, isCatchUp ? 'boot' : 'cron', PL, tells);   // 主开发 r12818 c3: no fire throws «not on disk» since the jobs door (a start waits on nothing) — its dead catch went, as the wiring's 503 branch did (s4)
         job.nextFireAt = job.schedule.at ? null : M.nextFire(job.schedule, now(), undefined, job.nextFireAt); // lane int361: the slot it fired for — a fall-back's repeated time never fires twice
         if (job.schedule.at) { job.state = 'done'; }
         this._touch(job);
-        // the moved2 census (its jobs pass): the slot it fired for is ON DISK before the next tick — a synchronous landing (bounded):
-        // the fire cannot ride (a spawn waits on its own intent), so the release's window after a fire stays this short, never paced
-        this._save(); const L = this._onDisk(this.file, 'a schedule\'s next time');
+        // the moved2 census (its jobs pass): the slot it fired for is ON DISK before the next fire, never paced (its landing awaited, bounded):
+        // the fire cannot ride (a spawn waits on its own intent). What is due is read anew for each job behind it: one stopped meanwhile is not fired
+        this._save(); ride(); const L = await wait(this._onDiskAwaited(this.file, 'a schedule\'s next time'));
+        if (ended()) return;
         if (!L.ok) { this._cronHeld = L.why || 'not on disk'; return; }   // the census cure ((b)): the next fires wait for this slot
         owedLanding = false;   // B-8228: this landing carried the start's catch-ups too (one file)
       } catch (e) {
@@ -8061,8 +8074,8 @@ class JobManager {
         try { this._cronNotDelivered(job, 'failed', `its fire due at ${clockOf(slot0)} failed — ${e.message} (the next tick tries it again; a VibeSpace restart before it is delivered catches it up once)`, { slotAt: slot0, catchUp: true, journal: false, alarm: true, belt: true }); } catch { }   // B-8228: its owner hears it too
       }
     }
-    // B-8228 (the round's should): the start's catch-ups land by ONE flush — never one synchronous flush each
-    if (owedLanding) { this._save(); const L = this._onDisk(this.file, 'the start\'s catch-ups'); if (!L.ok) this._cronHeld = L.why || 'not on disk'; }
+    // B-8228 (the round's should): the start's catch-ups land by ONE write, never one each
+    if (owedLanding || tells.length) { this._save(); ride(); const L = await wait(this._onDiskAwaited(this.file, 'the start\'s catch-ups')); if (!L.ok) this._cronHeld = L.why || 'not on disk'; }
   }
   /** B-8228 (lane bl-jobs, agent feedback fb-08aa56bc8c: a daily reminder lost on a running hub, no line at its minute, no catch-up
    *  at the next start): A DUE FIRE THAT IS NOT DELIVERED IS SAID — never silent. ONCE A DAY per job and cause (round r5814, MUST 1: a
@@ -8110,7 +8123,7 @@ class JobManager {
   /** B-8228: THE CATCH-UP OF A SKIPPED SLOT, once at a start → 'fired' (delivered: its slot lands with the start's one flush) | 'said'
    *  (not caught up, or not delivered — said by its own road) | 'due' (the regular slot is due now or within CATCH_UP_NEAR_MS: ITS
    *  fire is this start's one) */
-  _catchUpSkipped(job, L) {
+  _catchUpSkipped(job, L, tells = null) {
     const ms = job.missedSlot; delete job.missedSlot;
     if (now() >= job.nextFireAt - CATCH_UP_NEAR_MS) { this._touch(job); return 'due'; }
     const why = SKIP_WHY[ms.cause] || ms.cause;
@@ -8118,7 +8131,7 @@ class JobManager {
     this._touch(job, { what: `catching up its fire skipped at ${clockOf(ms.at)} (${why}) — once, at this start` });
     job._catchingUp = ms;
     let fired = false;
-    try { this._fireCron(job, 'boot', L); fired = job._caughtUp === true; }
+    try { this._fireCron(job, 'boot', L, tells); fired = job._caughtUp === true; }
     catch (e) {
       this._cronNotDelivered(job, 'failed', `its catch-up of the fire skipped at ${clockOf(ms.at)} failed — ${e && e.message}`, { slotAt: ms.at, alarm: true, belt: true });   // 主开发 r12818 c3: the «not on disk» exception went (nothing throws it since the jobs door)
     } finally { delete job._catchingUp; delete job._caughtUp; }
@@ -8144,7 +8157,7 @@ class JobManager {
       } catch { }
     }
   }
-  _fireCron(job, trigger, L) {   // L: the tick's ONE listing (r12779 B1; none where there is no procfs: the previous run unknown)
+  _fireCron(job, trigger, L, tells = null) {   // L: the tick's ONE listing (r12779 B1; none where there is no procfs: the previous run unknown) · `tells`: where a reminder waits for its slot's landing (_cronTick; none: said at once)
     const a = job.action || {};
     if (a.type === 'notify') {
       const key = (a.text || '').slice(0, 200);
@@ -8165,14 +8178,18 @@ class JobManager {
       // lane job-notify-user r3: the agent's --text is a FIELD — the For-you copy files it as the template's {text} (the store
       // belts it on its own), and the owner conversation that WROTE it gets it whole while a subscriber gets it belted
       // (_notifyOwner: `agentWhat`); `a.text` is read in place at each sink (test-record-clear-census follows the field)
-      if (M.notifyUserOf(job)) this._forYou(job, M.forYouCopy(job, 'fire', { text: a.text, urgency: a.urgency }));
+      const at = now(), tell = () => {
+        if (this.jobs.get(job.id) !== job || clearMarkOf(job) >= at) return;   // removed or cleared while its slot was on its way: nothing of it is said any more
+        if (M.notifyUserOf(job)) this._forYou(job, M.forYouCopy(job, 'fire', { text: a.text, urgency: a.urgency }));
       // THE 设备运维大师 gap (2.361.5): a notify action only reached the USER
       // inbox — the agent that scheduled its own reminder was never messaged
       // (an agent-created dated obligation woke nobody). Owner-conversation
       // delivery rides the same toggles/rate-floor/stash as every job event.
       // the --text is the author's WORDS (whole to it, belted for a subscriber); with none the body is the job's LABEL — the same
       // belted name the header and the card carry (r4, claim r3-2 minor 6: the raw name rode the body beside a masked header)
-      this._notifyOwner(job, a.text ? { what: a.text, agentWhat: true, wake: 'reminder' } : { what: this.labelOf(job), wake: 'reminder' });
+        this._notifyOwner(job, a.text ? { what: a.text, agentWhat: true, wake: 'reminder', at } : { what: this.labelOf(job), wake: 'reminder', at });
+      };
+      if (tells) tells.push(tell); else tell();
       this._event(job, 'cron fired: notify');
       this._cronDelivered(job);   // B-8228
     } else if (a.type === 'spawn-task') {
@@ -8835,7 +8852,7 @@ class JobManager {
       const vet = M.vetSpec(job); // B-f8c7: a cron spawns only at its next fire — reviving one the vet refuses answers NOW
       if (!vet.ok) { this._refuseRun(job, vet, 'manual'); return { error: vet.error }; }
       delete job._budgetSkips;   // B-b14a: a schedule the owner started again begins a new stretch of skipped fires (its first raises the alarm)
-      delete job.missedSlot; delete job.skipSaid;   // B-8228: …and owes no skipped slot (from now, no fire to remember); its next skip is said again
+      delete job.missedSlot; delete job.skipSaid; this._catchUpOwed?.delete(job.id);   // B-8228: …and owes no skipped slot (from now, no fire to remember); its next skip is said again
       job.state = 'scheduled'; job.nextFireAt = M.nextFire(job.schedule, now(), undefined, null); this._touch(job); this._save(); // lane int361: from now, no fire to remember
       return this._startReply(job); }   // round 2: its fires' wait said by the ONE answer (主开发 r10129 (MUST A))
     // a refusal names the job by ID (lane-redact verify r7): the panel toasts it and the device's toast history (the For-you

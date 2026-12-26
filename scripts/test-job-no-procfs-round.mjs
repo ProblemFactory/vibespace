@@ -214,7 +214,7 @@ async function ticksScene(JM, tag, { hold = false } = {}) {
     e.jm.init();
     const ticks = hold ? [e.jm._cronTick()] : [e.jm._cronTick(), e.jm._cronTick(), e.jm._cronTick()];
     await sleep(200);
-    if (hold) { e.jm._cronHeld = 'placed'; e.jm._onDisk = () => ({ ok: false, why: 'placed' }); }   // PLACED: the schedule held while the tick waits
+    if (hold) { e.jm._cronHeld = 'placed'; e.jm._onDiskAwaited = async () => ({ ok: false, why: 'placed' }); }   // PLACED: the schedule held while the tick waits
     out.listingHeld = !!e.jm._listingOut;   // r14631 (c): THE FORMATION — the one listing still out (held) when the hold is let go: the ticks waited on it
     fs.rmSync(HOLDE, { force: true });
     out.ticks = allTicks.length; out.mine = ticks.length;
@@ -242,9 +242,9 @@ const eI = await ignoreScene(REAL, 'ign');
 const eIR = await ignoreScene(FBJ([["    PI.processListing({ timeoutMs: bound, control: process.pid, killSignal: 'SIGKILL' })", "    PI.processListing({ timeoutMs: bound, control: process.pid })", 'R3 the hard kill'], ["    const timer = setTimeout(() => { if (this._listingChild && !this._stuckSaid) { this._stuckSaid = true; this.d.log(`[jobs] listing_stuck: this machine's process listing did not end at its bound (${bound} ms) — no new listing is asked until it ends; the runs it would judge are kept (r12907 K3)`); } done({ rows: null, askedAt, askedMono, stuck: !!this._listingChild }); }, bound + LISTING_SETTLE_MS); timer.unref?.();", "    const timer = null;   /* RED: no settle of its own */", 'R3 the settle']], 'fd-ign-red'), 'ign-red');
 T('§8 R3 (b) three ticks, and a tick resumed after a hold');
 const eT = await ticksScene(REAL, 'three');
-const eTR = await ticksScene(FBJ([["      if (this._tickWaits) return;\n", '', 'R3 one waiter']], 'fd-ticks-red'), 'three-red');
+const eTR = await ticksScene(FBJ([["    if (this.readOnly || this._tickWaits) return;\n", "    if (this.readOnly) return;\n", 'R3 one waiter']], 'fd-ticks-red'), 'three-red');
 const eH = await ticksScene(REAL, 'held', { hold: true });
-const eHR = await ticksScene(FBJ([["      if (this._cronHeld) { const L1 = this._onDisk(this.file, 'a held schedule\\'s slot'); if (!L1.ok) { this._heldDue(L1.why); return; } this._cronHeld = null; }\n", '', 'R3 the hold read again']], 'fd-held-red'), 'held-red', { hold: true });
+const eHR = await ticksScene(FBJ([["      if (ended() || (this._cronHeld && !(await slotLanded()))) return;\n", "      if (ended()) return;\n", 'R3 the hold read again']], 'fd-held-red'), 'held-red', { hold: true });
 T('§8 never two children');
 const eC = await childScene(REAL, 'child'), eCR = await childScene(FBJ([["    if (this._listingChild) return Promise.resolve({ rows: null, askedAt: Date.now(), askedMono: monoNow(), stuck: true });\n", '', 'r12858 (1) the child\'s mark']], 'fd-child-red'), 'child-red');   // after both chains: it stands in for the one listing call
 console.log('§8 r12854 F-D — R3 and r12858 (1)');

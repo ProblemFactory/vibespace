@@ -395,8 +395,9 @@
  },
  {
   "key": "jobs · src/jobs.js · JobManager._cronTick · _save()",
-  "verdict": "sync",
-  "why": "the fired slot lands before the next tick (_onDisk); a missed one-shot's notices ride",
+  "verdict": "waits",
+  "why": "the fired slot's landing is awaited before the next fire, off the loop; a missed one-shot's notices ride",
+  "at": "src/jobs.js:const L = await wait(this._onDiskAwaited(this.file, 'a schedule\\'s next time'));",
   "branch": "if (!L.ok) { this._cronHeld = L.why || 'not on disk'; return; }",
   "stops": "every next fire until the fired slot is on disk"
  },

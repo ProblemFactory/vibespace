@@ -1210,6 +1210,7 @@ const NOTIF_TAIL = Object.freeze({
   'machine-unpaired': 'These waited for a machine that was unpaired.',
   'retrying': 'These were waiting for a retry — delivered now.',
   'rate-floor': 'These were paced by the 30 s per-conversation floor.',
+  'hub-stopping': 'These came as VibeSpace was stopping — delivered now.',
   'spend-cap': 'These were held by the spending ceiling for turns nobody typed.',
   // B-ef83 r1648: a hold the CEILING did not cause says its own cause (a word, never the cap's by default)
   'spend-held': 'These were held because another VibeSpace process on this data folder kept the record of turns nobody typed.',
@@ -1399,7 +1400,7 @@ function lastLineOf(text, max = 200) {
 // 'retrying' = parked in the ladder's retry park (the fact's kind, never a stash entry's).
 // lane bl-windows (the Task Groups store held unread): 'groups-unread' = a line only a Task Group could prove, held while the store
 // cannot be read — its own kind and words (never «not running»), judged when the store reads
-const HELD_KINDS = ['spend-cap', 'rate-floor', 'not-reachable', 'not-running', 'retrying', 'off', 'wrapper-no-steer', 'groups-unread', 'machine-away', 'machine-unpaired'];
+const HELD_KINDS = ['spend-cap', 'rate-floor', 'hub-stopping', 'not-reachable', 'not-running', 'retrying', 'off', 'wrapper-no-steer', 'groups-unread', 'machine-away', 'machine-unpaired'];
 /** B-2566's remainder (主开发 r1149, the number 10:45Z): the For-you item for a paired machine that cannot be reached waits this long
  *  after it fell silent — a laptop shut for lunch says nothing; a night says it once */
 const MACHINE_AWAY_GRACE_MS = 60 * 60 * 1000;
