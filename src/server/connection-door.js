@@ -46,6 +46,8 @@ const WAY = Object.freeze({
   session_token_required: 'run it inside a VibeSpace conversation or a Background Work job',
   job_not_running: 'only a running job may ask', job_no_owner: 'create the job from a conversation', owner_not_running: 'the user resumes this job\'s conversation; the job\'s next call is judged again',
 });
+/** row B-f7b2: …and for a copy that is out with the conversation it was made from: chosen by name it would stay out */
+const WAY_SOURCE_OUT = 'the user chooses which conversations a connection serves; nothing was run';
 const HUB_ONLY = 'this conversation runs on a paired machine; a connection\'s tool runs on the VibeSpace machine';
 /** r11422 (A1): what a caller the reading refused is told once it waits — the CLI's own English, true in each state */
 const WAITS = 'nothing was run; this conversation now waits for the sign-in: it is woken once the person approves it if it runs on this VibeSpace then, else at a later status check; a wake refused then (by the spend guard, or with no way in) reaches it at its next turn';
@@ -96,7 +98,7 @@ function create({ app = null, activeSessions, getStore, getEngine = () => null, 
     try { rows = grants && typeof grants.rowsFor === 'function' ? grants.rowsFor(DOOR, row.id) : null; } catch { rows = null; }
     if (!Array.isArray(rows) || rows.some((r) => r && r.unreadable)) return no('grants_unreadable', 'who may use what cannot be read right now');
     const f = factsOf(c.s, c.id), v = GM.admits(rows, f), copy = GM.copyWords(v, f.forkOf);   // row B-f7b2: what a copy is told
-    if (!v.ok) return no('not_granted', v.code === 'groups_unreadable' ? `${GM.unreadWhy(v, 'this conversation\'s Task Groups cannot be read right now, and a group could decide')} — nothing waits here for that: call again in a moment; if it repeats, tell the user` : v.code === 'excepted' ? `this conversation is excepted from the connection${GM.archivedWords(v, groupNameOf)}${copy ? `; ${copy}` : ''}` : `the connection is not open to this conversation${copy ? `; ${copy}` : ''}`);
+    if (!v.ok) return no('not_granted', v.code === 'groups_unreadable' ? `${GM.unreadWhy(v, 'this conversation\'s Task Groups cannot be read right now, and a group could decide')} — nothing waits here for that: call again in a moment; if it repeats, tell the user` : v.code === 'excepted' ? `this conversation is excepted from the connection${GM.archivedWords(v, groupNameOf)}${copy ? `; ${copy}` : ''}` : `the connection is not open to this conversation${copy ? `; ${copy}` : ''}`, v.code === 'excepted' && copy ? { hint: WAY_SOURCE_OUT } : {});
     return { ok: true, row };
   }
   /** the declared fields of a connection — never the tool's raw answer */

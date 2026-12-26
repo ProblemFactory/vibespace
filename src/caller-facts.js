@@ -10,7 +10,7 @@
  * nobody's name here: it stands in `forkOf` alone, which the model reads for `except` and never for `to`. So whoever left the source
  * out left the copy out, and what the source was given is not the copy's. As soon as the copy's own conversation is known it is a
  * conversation like any other. WHERE NOBODY CAN EVER TELL IT (`neverTold`: a terminal on a paired machine) the copy waits for nothing: its
- * page's name is its lasting name, judged by the same law, and no door says «in a moment» to it. A TERMINAL WHOSE PROGRAM WENT ON with another conversation (row B-0848, src/window-standing.js): the
+ * page's name is its lasting name, judged by the same law, and no refusal by it promises a moment that never comes. A TERMINAL WHOSE PROGRAM WENT ON with another conversation (row B-0848, src/window-standing.js): the
  * names of its window carry nothing from then on, and while it is nobody it says so (`nobody`): no row reaches it.
  *
  * THE FACTS, the same fields for every door:

@@ -54,7 +54,7 @@ const word = (r) => (r && r.ok ? (r.proposal && r.proposal.status) || 'ok' : (r 
 
 // the laws taken out, by their lines
 const ASK = "const SB = require('./stored-by.js'), { namesNow, whenNames } = require('./groups-hold.js');", FILED_ID = red(API, 'api-filed-id', [ASK, "const SB = require('./stored-by.js'), namesNow = null, { whenNames } = require('./groups-hold.js');"]);   // the release: nobody asks the list
-const ASKER_FILED = red(API, 'api-asker-filed', ['const askerCtx = (p) => { const who = askerNow(p); return', 'const askerCtx = (p) => { const who = {}; return']);
+const ASKER_FILED = red(API, 'api-asker-filed', ['const askerCtx = (p) => { const who = askerNow(p), moved', 'const askerCtx = (p) => { const who = {}, moved']);
 const LIVE_FILED = red(CARDS, 'api-live-filed', ['id: p.convNow || p.principal.id, name:', 'id: p.principal.id, name:']);
 
 console.log('① the call that waits, and how it ended');

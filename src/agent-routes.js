@@ -329,9 +329,9 @@ function waitsLine(n, ahead, room) {
   const said = `(${n} message${n === 1 ? ' waits' : 's wait'} for this conversation — read ${n === 1 ? 'it' : 'them'} now, in this turn: vibespace-msg stash)`;
   return Buffer.byteLength(said, 'utf-8') + (ahead > 0 ? 2 : 0) <= room ? said : '';
 }
-/** …and B-698b, first of all: a conversation that is open in a terminal window is handed what its last chat process left in its program's own queue (the ladder judges which one that is) */
 /** row B-f7b2: the name what waits for a conversation's next prompt waits under: its own id, or the page's name of a copy that nobody can ever tell its own (how a card of it ended) */
 const waitsUnder = (s, id, cid) => { if (cid) return cid; const a = require('./caller-facts.js').askerOf(s, id); return a.forkPending === false ? a.conversationId : null; };
+/** …and B-698b, first of all: a conversation that is open in a terminal window is handed what its last chat process left in its program's own queue (the ladder judges which one that is) */
 function drainStashUnderCap(deliver, cid, ahead, log = console.log, carry = null) {
   if (!deliver || !cid || typeof deliver.stashEntries !== 'function') return '';
   deliver.handOutUnlisted?.(cid);
@@ -858,7 +858,7 @@ app.get('/api/agent/task-context', function taskContextRoute(req, res) {
     // r10175 (3): a drop at the stash's cap — ONE line, composed FIRST: its room is held by every fit and cap below (the group
     // context's too) and it rides at the head, before the drains — no cap cuts it, and it cuts nothing
     let dl = '';
-    try { if (deliver && !start) dl = dropLineFor(deliver, jobsCaller(s, id).conversationId, carry); } catch { dl = ''; }
+    try { if (deliver && !start) dl = dropLineFor(deliver, waitsUnder(s, id, jobsCaller(s, id).conversationId), carry); } catch { dl = ''; }
     const dlRoom = dl ? B(dl) + 2 : 0;
     // r7: a once-per-session teaching rides only when it fits WHOLE beside what is committed (the pending preamble
     // rides above it) — else it waits for the first prompt-context and is NOT stamped seen
@@ -1019,7 +1019,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
     }
     // r10175 (3): a drop at the stash's cap — ONE line at the HEAD, among the heads: parts.join counts it in every fit and drain below
     let dl = '';
-    try { if (deliver) dl = dropLineFor(deliver, jobsCaller(s, id).conversationId, carry); } catch { dl = ''; }
+    try { if (deliver) dl = dropLineFor(deliver, waitsUnder(s, id, jobsCaller(s, id).conversationId), carry); } catch { dl = ''; }
     if (dl) parts.unshift(dl);
     const toolFlags = toolsFor(s, id);   // lane channels-teach: + `channels` (the session's reach), asked once per call
     const groups = tasks.groupsForSession({ sessionKey: key, cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds });
@@ -2407,7 +2407,7 @@ app.get('/api/agent/msg/stash', function msgStashPullRoute(req, res) {
   if (msgPausedRefused(res)) return;
   try {
     const [s, id] = hit;
-    const caller = jobsCaller(s, id), cid = caller && caller.conversationId;
+    const caller = jobsCaller(s, id), cid = waitsUnder(s, id, caller && caller.conversationId);   // row B-f7b2: by the name the prompt's own drain goes by, so its «read them now» finds them
     if (!deliver || !cid) return res.json({ success: true, text: 'Nothing waits for this conversation now.' });
     const refusal = pullRefusalOf(deliver);   // r10645 R2: the list held unread — refused by name
     if (refusal) return res.status(refusal.status).json({ error: refusal.error, code: refusal.code });

@@ -826,12 +826,13 @@ function lineageWords(v, nameOf = null) {
   if (v.ok === false && v.code === 'not_granted' && v.only && v.only.kind === 'group') return LINEAGE_WORDS.only(nm(v.only));
   return '';
 }
-/** row B-f7b2 (主开发 r16908): what a refusal adds for A COPY THAT WAITS (`forkOf` = the conversation it was made from, src/caller-facts.js), '' for any other caller and any other
- *  code. True for a chat and a terminal alike: it ends when the copy's own conversation is known, not at a message. */
+/** row B-f7b2 (主开发 r16908): what a refusal adds for A COPY that shows its source's id (`forkOf` = the conversation it was made from, src/caller-facts.js), '' for any other caller and
+ *  any other code. The words hold for one that waits and for one that waits for nothing (`forkPending` false: a terminal on a paired machine), so they say «while … is not known» and
+ *  promise no moment. `either` is for a door whose answer is the same for any resource, so it cannot say which of the two it is. */
 const COPY_WORDS = Object.freeze({
-  leftOut: 'it is a copy, and the conversation it was made from is the one left out: until this copy\'s own conversation is known, the two count as one there',
+  leftOut: 'it is a copy, and the conversation it was made from is the one left out: while this copy\'s own conversation is not known, the two count as one there',
   either: 'it is a copy: where the conversation it was made from is left out it is left out too, and what was approved for that one is not approved for it, until the user picks this copy itself',
-  notIts: 'it is a copy, and what was approved for the conversation it was made from is not approved for it: it counts as one that nobody picked until the user picks this copy itself, and most lists do not show it until this copy\'s own conversation is known',
+  notIts: 'it is a copy, and what was approved for the conversation it was made from is not approved for it: it counts as one that nobody picked until the user picks this copy itself, and most lists do not show it while this copy\'s own conversation is not known',
 });
 function copyWords(v, forkOf) {
   if (!forkOf || !v || v.ok !== false) return '';

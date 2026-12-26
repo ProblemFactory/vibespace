@@ -314,7 +314,7 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
   async function askOnce(id, what, { conversation, profile = null, argv = null } = {}) {
     const r = rows.get(String(id));
     if (!r) return refused('no_such_link', 'no linked VibeSpace by that handle');
-    if (conversation && conversation.waits) return refused('fork_pending', `${r.name} was not asked: this conversation is a copy, and until this copy's own conversation is known it asks no linked VibeSpace`);
+    if (conversation && conversation.waits) return refused('fork_pending', `${r.name} was not asked: this conversation is a copy, and while this copy's own conversation is not known it asks no linked VibeSpace`);
     if (!PL.ASKS.includes(what) || !r.asks.includes(what)) return refused('peer_ask_unstated', `${r.name} did not state that it answers «${what}»: nothing was asked`);
     if (what === 'browser.run') {
       const pv = PV.peerVerdict(argv);

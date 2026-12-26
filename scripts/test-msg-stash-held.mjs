@@ -848,7 +848,7 @@ console.log('§15 主开发 r5319 (1) on the REAL stash: a proposal\'s receipts 
   const ar = fs.readFileSync(path.join(REPO, 'src/agent-routes.js'), 'utf8');
   const tcB = ar.slice(ar.indexOf("app.get('/api/agent/task-context'"), ar.indexOf("app.get('/api/agent/prompt-context'")), pcB = ar.slice(ar.indexOf("app.get('/api/agent/prompt-context'"), ar.indexOf("app.get('/api/agent/stop-check'"));
   const tcDl = tcB.indexOf("\n    if (dl) context = context ? dl + '\\n\\n' + context : dl;"), pcDl = pcB.indexOf('\n    if (dl) parts.unshift(dl);\n');
-  ok((ar.match(/\bdl = dropLineFor\(deliver, jobsCaller\(s, id\)\.conversationId, carry\)/g) || []).length === 2 && !/dropLineFor\(deliver, caller2\./.test(ar)
+  ok((ar.match(/\bdl = dropLineFor\(deliver, waitsUnder\(s, id, jobsCaller\(s, id\)\.conversationId\), carry\)/g) || []).length === 2 && !/dropLineFor\(deliver, caller2\./.test(ar)
     && tcB.indexOf('dl = dropLineFor(') > 0 && tcB.indexOf('dl = dropLineFor(') < tcB.indexOf('const fitsHere = ') && tcB.includes('carry.againBytes + dlRoom <= INLINE_CAP - INLINE_TAIL_MARGIN;') && tcB.includes('pendingPreambleBytes(s) - carry.againBytes - dlRoom) });')
     && tcDl > tcB.indexOf('withPreamble(s, ') && tcDl < tcB.indexOf('drainNotifsUnderCap(') && tcDl < tcB.indexOf('drainStashUnderCap(')
     && pcDl > pcB.indexOf('const parts = [];') && pcDl < pcB.indexOf('const committed = ') && pcDl < pcB.indexOf('drainNotifsUnderCap(jm, deliver, caller.conversationId, aheadOfDrains()'),

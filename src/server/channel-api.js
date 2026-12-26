@@ -774,7 +774,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     const f = p.frozen;
     const bf = bodyFactsOf(f);
     return {
-      id: p.id, status: p.status, cred: p.cred, credLabel: p.credLabel, at: p.at, conv: p.conv, ...(!who || who.id === p.conv ? {} : who.id ? { convNow: who.id } : { convUnsaid: who.unread ? 'unread' : 'not-shown' }), principal: agent ? undefined : shownPrincipal(p.principal),
+      id: p.id, status: p.status, cred: p.cred, credLabel: p.credLabel, at: p.at, conv: p.conv, ...(!who || who.id === p.conv ? {} : who.id ? { convNow: who.id } : { convUnsaid: who.unread ? 'unread' : 'not-shown' }), principal: agent ? undefined : shownPrincipal(p.principal), ...(p.copyOf && !agent ? { copyOf: p.copyOf } : {}),
       method: f.method, host: f.host, path: f.path, query: f.query, digest: f.digest, sensitive: p.sensitive, offersAlways: p.offersAlways,
       body: bf ? bf.shown : null, bodyBytes: bf ? bf.bytes : 0, ...(bf && bf.kind ? { bodyKind: bf.kind } : {}),
       ...(bf && cutOf(bf) ? { bodyCut: cutOf(bf) } : {}), ...(bf && bf.signs ? { bodySigns: true } : {}),   // row B-46db: only the start stands in `body`: so many of the body's characters
@@ -833,7 +833,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   function waitingOf(ctx, cred, at) { const w = SB.doneBy(namesNow, String(ctx.id), at, pending().filter((p) => p.cred === cred), askedBy); return w.unread ? { n: 0, no: SB.notShownOwn('unread', 'nothing was filed and nothing ran') } : { n: w.own.length }; }
   /** the recorded asker as its access is judged: its rows moved to the id it has now. Where that is not known or not shown, by the id it was filed under: a «no access» is then no answer (`askerUnsaid`), and what a
    *  press would GIVE (a call allowed always, an hour, a new card) is given to nobody: that id may be another conversation's by now */
-  const askerCtx = (p) => { const who = askerNow(p); return judgedCtx(who.id && who.id !== p.conv ? { ...p.principal, id: who.id } : p.principal); };
+  const askerCtx = (p) => { const who = askerNow(p), moved = !!who.id && who.id !== p.conv; return { ...judgedCtx(moved ? { ...p.principal, id: who.id } : p.principal), ...(p.copyOf && !moved ? { forkOf: p.copyOf } : {}) }; };   // row B-f7b2: + whose copy it is, until it has an id of its own
   const ASKER_UNSHOWN_WORDS = 'This was asked under an id its conversation may no longer have, and nothing shows which one it has now — nothing ran; the card stays. Reject it and let the agent ask again';
   const askerUnsaid = (p) => { const who = askerNow(p); return who.id ? null : who.unread ? { ok: false, code: 'groups_unreadable', error: HELD_TIER_WORDS } : { ok: false, code: 'owner_not_shown', error: ASKER_UNSHOWN_WORDS }; };
   /** …of one filed call, for its card: { id } | { unread } | { unshown }; null = no such call */
@@ -875,7 +875,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     // `describe`), asked HERE by the hub alone (never copied from the agent), handed at most 64 KiB of the body; kept only when it is the
     // describer's own answer (the table's words are the view's, at every draw). A view of the frozen request, outside its digest.
     const said = req.method !== 'RCLONE' && c && c.api && typeof c.api.describe === 'function' ? W.describeCall(c.api, { ...req, body: req.body && req.body.length <= 64 * 1024 ? req.body : null, bodyBytes: req.body ? req.body.length : 0, credLabel: c.label }) : null;
-    state.proposals[id] = { ...(said && said.row === W.DESCRIBED_ROW ? { words: said } : {}), id, status: 'pending', cred, credLabel: c.label, kind: c.kind, at, conv: ctx.id, principal: { kind: ctx.kind, id: ctx.id, name: ctx.name || null, groups: ctx.groups || [], ...(ctx.inheritedGroups === null ? { inheritedGroups: null } : Array.isArray(ctx.inheritedGroups) && ctx.inheritedGroups.length ? { inheritedGroups: ctx.inheritedGroups } : {}), ...(ctx.groupsUnreadable === true ? { groupsUnreadable: true } : {}) }, frozen, sensitive, offersAlways: F.offersAlways({ cls, sensitive, method: req && req.method }), note, why, ...extra };
+    state.proposals[id] = { ...(said && said.row === W.DESCRIBED_ROW ? { words: said } : {}), id, status: 'pending', cred, credLabel: c.label, kind: c.kind, at, conv: ctx.id, principal: { kind: ctx.kind, id: ctx.id, name: ctx.name || null, groups: ctx.groups || [], ...(ctx.inheritedGroups === null ? { inheritedGroups: null } : Array.isArray(ctx.inheritedGroups) && ctx.inheritedGroups.length ? { inheritedGroups: ctx.inheritedGroups } : {}), ...(ctx.groupsUnreadable === true ? { groupsUnreadable: true } : {}) }, ...(ctx.forkOf ? { copyOf: ctx.forkOf } : {}), frozen, sensitive, offersAlways: F.offersAlways({ cls, sensitive, method: req && req.method }), note, why, ...extra };
     const keep = Object.values(state.proposals).sort((a, b) => b.at - a.at).slice(PROPOSALS_KEEP).filter((p) => !F.callStays(p, now(), shownOf(p).status));   // r14162: a RUNNING card is never pruned; row B-46db: nor one whose end its cards may still have to tell
     for (const p of keep) delete state.proposals[p.id];
     dropBodies(keep.map((p) => p.frozen && p.frozen.bodyFile));   // r5729: removed with its proposal
@@ -1299,7 +1299,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   const FILED_UNREAD_WORDS = 'This was filed while Task Groups could not be read, and this access depends on one — the agent\'s groups then are unknown, so nothing ran; reject it and let the agent ask again';
   const nowUnread = (t) => !!t && (t.reading === 'now' || t.unread === true);   // row B-96a4: the next press may know more
   const unknownRefusal = (pr) => (pr && pr.groupsUnreadable !== true && (require('./groups-hold.js').held() || nowUnread(tierNow(judgedCtx(pr), ''))) ? { ok: false, code: 'groups_unreadable', error: HELD_TIER_WORDS } : { ok: false, code: 'groups_unknown_filed', error: FILED_UNREAD_WORDS });
-  const shapeCtx = (s) => { const i = String(s.principal).indexOf(':'); return { kind: s.principal.slice(0, i), id: s.principal.slice(i + 1), groups: s.groups || [], inheritedGroups: s.inheritedGroups === null ? null : (s.inheritedGroups || []), ...markOf(s), ...require('./groups-hold.js').fact() }; };
+  const shapeCtx = (s) => { const i = String(s.principal).indexOf(':'); return { kind: s.principal.slice(0, i), id: s.principal.slice(i + 1), groups: s.groups || [], inheritedGroups: s.inheritedGroups === null ? null : (s.inheritedGroups || []), ...markOf(s), ...require('./groups-hold.js').fact(), ...(s.copyOf ? { forkOf: s.copyOf } : {}) }; };
   /** `digest` = the frozen digest the user's card was drawn from: a record that changed since (a restart over an edited
    *  file) runs nothing (verify r1 M3). */
   async function approve(id, { always = false, by = 'user', digest = null, deadline = null } = {}) {
@@ -1345,7 +1345,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     if (isRc) { const no = directNotReady(p.cred, rcCwd); if (no) return { ok: false, code: no.code, error: `${no.error} — the card is still pending: approve it again later` }; }
     const was = { decidedAt: p.decidedAt, decidedBy: p.decidedBy }, shapesBefore = state.shapes.length;
     p.status = 'running'; p.decidedAt = now(); p.decidedBy = by;
-    if (gives) state.shapes.push({ id: `shape-${crypto.randomBytes(5).toString('hex')}`, cred: p.cred, principal: `${ctx.kind}:${ctx.id}`, principalName: ctx.name || null, groups: ctx.groups, ...(ctx.inheritedGroups === null ? { inheritedGroups: null } : ctx.inheritedGroups && ctx.inheritedGroups.length ? { inheritedGroups: ctx.inheritedGroups } : {}), ...markOf(p.principal), shape: F.shapeOf(req), at: now(), by });   // the shape keeps the list's own mark
+    if (gives) state.shapes.push({ id: `shape-${crypto.randomBytes(5).toString('hex')}`, cred: p.cred, principal: `${ctx.kind}:${ctx.id}`, principalName: ctx.name || null, groups: ctx.groups, ...(ctx.inheritedGroups === null ? { inheritedGroups: null } : ctx.inheritedGroups && ctx.inheritedGroups.length ? { inheritedGroups: ctx.inheritedGroups } : {}), ...markOf(p.principal), ...(ctx.forkOf ? { copyOf: ctx.forkOf } : {}), shape: F.shapeOf(req), at: now(), by });   // the shape keeps the list's own mark
     // B-574d: THE RUN'S MARK IS ON DISK BEFORE THE CALL RUNS — else NOTHING runs: a restart would offer the same card again and a second
     // Approve would call the vendor twice. The card goes back to pending, said by name (api_not_recorded).
     // S-channels (B-574d family 4, 主开发 r12116 / r12121 — THE APPROVE SENDS A PERSON'S WORDS TO A VENDOR: ONE PRESS, ONE SEND): the mark's

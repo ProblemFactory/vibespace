@@ -271,5 +271,14 @@ console.log('⑫h A COPY THAT WAITS USES NO KEY (row B-f7b2, 主开发 r16908 (1
   ok(reach({ conversationId: null, webuiId: 'sess-8-1793500000000', forkOf: 'conv-1' }, PAGE8) === 'self' && reach({ conversationId: null, webuiId: 'sess-7-1793500000000', forkOf: 'conv-1' }, PAGE8) === 'no' && reach({ conversationId: 'conv-1', webuiId: 'sess-6-1793500000000' }, PAGE8) === 'no', '…and it reaches itself, not another window and not its source');
   const p1 = await paired('no-source', M.load(EF, editAnchor(srcOf(EF), 'const groupsUnreadable = !!caller.groupsUnreadable, forkOf = caller.forkOf || null;', 'const groupsUnreadable = !!caller.groupsUnreadable, forkOf = null;', EF), 'copy-of-nothing'));
   ok(p1.no === 'ok' && p1.src === 'excepted', 'RED, a door that hands the judge no word of the source: everyone but the source is everyone, and the copy too', p1);
+  // …and its open ask: a grant given in the Vault window meanwhile answers the asks it covers. Everyone but the source is not this copy, so its card stands, while a stranger's is answered; a grant of its own answers it
+  const open = async (tag, eng = ENG) => {
+    const w = await mkWorld('open-' + tag, { E: eng }), k = w.engine.mint({ name: 'later', scopes: ['conversations.rename'] }), S7 = caller({ conversationId: 'conv-7', sessionKey: 'claude:conv-7' }), give = (subjects, o = {}) => { const g = w.engine.grant(k.key.id, subjects, { reach: 'instance', ...o }); if (!g.ok) throw new Error(`NOT FORMED: ${g.code}`); };
+    const asks = [PAIRED, S7].map((who) => w.engine.use({ caller: who, want: k.key.id, verb: 'conversations.rename', args: { name: 'x' } })), waiting = () => w.engine.listAsks().map((a) => a.subject).sort().join(); let left = 100; while (w.engine.listAsks().length < 2 && left--) await new Promise((r) => setTimeout(r, 10));
+    const both = waiting(); give(['everyone:*'], { except: [{ kind: 'conversation', key: 'conv-1' }] }); const after = waiting(); give([`session:${PAGE8}`]); const last = waiting(); for (const a of w.engine.listAsks()) w.engine.answer(a.askId, { answer: 'deny', answeredBy: 'user' });
+    return { both, after, last, ended: (await Promise.all(asks)).map((r) => (r.ok ? 'ok' : r.code)).join() };
+  };
+  const o0 = await open('now'), o1 = await open('uncovered', M.load(EF, editAnchor(srcOf(EF), 'inheritedGroupIds: at.inherited, forkOf: q.forkOf || null }).ok; };', 'inheritedGroupIds: at.inherited }).ok; };', EF), 'ask-of-nobody'));
+  ok(JSON.stringify(o0) === JSON.stringify({ both: `session:conv-7,session:${PAGE8}`, after: `session:${PAGE8}`, last: '', ended: 'ok,ok' }) && o1.both === o0.both && o1.after === '', 'its open ask is not answered by a grant that leaves its source out, and is by one of its own; a stranger\'s is answered by the first. RED, the ask judged with no word of the source: the first grant takes the card away', { o0, o1 });
 }
 report();
