@@ -1779,7 +1779,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     // gives it back
     if (out && v && v.hold) out.hold = v.hold;
     if (!v || v.ok !== false) return true;
-    if (out) out.refusedFor = v.why || null;
+    if (out) { out.refusedFor = v.why || null; out.places = v.places || null; }
     log(`[auto-resume] ${id}: refused ${kind === 'now' ? 'an immediate' : 'a timed'} continue onto ${journalWordOf(ident && ident.key)} (spend budget: ${v.why})`);
     return false;
   }
@@ -1788,17 +1788,19 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
    *  reading). Kept in memory, as it was asked, beside the arm it is for: an arm replaced, spent or dropped meanwhile ends it, and what
    *  the conversation does then is its own event's. A continue the engine's ONE PACED QUEUE asked (`requeue`, handed with the ask) goes back
    *  to that queue: judged at its turn as it was — on what is filed, no pool pass, no usage read (r5798) — and paced as it was, never
-   *  with every other at once. While a wait stands a reading is no occasion of its own (noteQuotaReading): its landing asks */
-  const ledgerWaits = new Map();   // id → { a: the arm, kind, why, cause, origin, whyJournal, requeue }
-  function waitForLedger(id, asked, fire) { const a = asked && asked.refusedFor === 'ledger-unwritten' ? armed.get(id) : null; if (a) ledgerWaits.set(id, { a, ...fire }); }
+   *  with every other at once. While a wait stands a reading is no occasion of its own (noteQuotaReading): its landing asks.
+   *  B-54e3 c3a (主开发 r16118 M5): one held because what the hub knows of who pays was too old ('picture-old') waits here the same way, for the lift of
+   *  its own conversation (`places`) */
+  const ledgerWaits = new Map();   // id → { a: the arm, kind, why, cause, origin, whyJournal, requeue, lift: the hold it waits for, places }
+  function waitForLedger(id, asked, fire) { const lift = asked && asked.refusedFor, a = lift === 'ledger-unwritten' || lift === 'picture-old' ? armed.get(id) : null; fire = { ...fire, lift, places: (asked && asked.places) || null }; if (a) ledgerWaits.set(id, { a, ...fire }); }
   const owedToLanding = (id) => { const w = ledgerWaits.get(id); return !!w && w.a === armed.get(id); };
-  function ledgerLanded({ whys = [] } = {}) {
-    if (!ledgerWaits.size || !whys.includes('ledger-unwritten')) return;
-    const held = [...ledgerWaits]; ledgerWaits.clear();
+  function ledgerLanded({ whys = [], places = null } = {}) {
+    const held = [...ledgerWaits].filter(([, f]) => whys.includes(f.lift) && require('../spend-authorizer.js').liftCovers(places, f.places));
+    for (const [id] of held) ledgerWaits.delete(id);
     for (const [id, f] of held) {
       const session = activeSessions.get(id), a = armed.get(id);
       if (!session || !a || a !== f.a || a.fired || !enabledFor(session) || session._isStreaming) continue;
-      try { if (f.requeue) f.requeue(); else attemptFire(id, session, a, f.kind, f.why, f.cause, f.origin, f.whyJournal ? { whyJournal: f.whyJournal } : {}); } catch (e) { log(`[auto-resume] ${id}: the continue asked at the spend ledger's landing threw: ${(e && (e.code || e.name)) || 'error'}`); }
+      try { if (f.requeue) f.requeue(); else attemptFire(id, session, a, f.kind, f.why, f.cause, f.origin, f.whyJournal ? { whyJournal: f.whyJournal } : {}); } catch (e) { log(`[auto-resume] ${id}: the continue asked at the lift of its hold threw: ${(e && (e.code || e.name)) || 'error'}`); }
     }
   }
   let offGateFree = require('./spend-guard.js').onGateFree(ledgerLanded);   // its off handle, taken at stop()

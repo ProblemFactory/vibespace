@@ -21,7 +21,14 @@ const red = (rel, from, to, tag) => M.load(rel, anchored(text(rel), from, to, ta
 const ROOT = scratchDir('ledger-producers'), UNWRITTEN = 'ledger-unwritten', SLOTS = require(path.join(REPO, 'src/spend-authorizer.js')).LEDGER_SLOTS;
 let dirs = 0;
 const dirOf = (tag) => { const d = path.join(ROOT, `${tag}-${++dirs}`); fs.mkdirSync(d, { recursive: true }); return d; };
-const hold = (deps = {}) => ledgerHold(dirOf('ledger'), { deps });
+let placed = false;
+const hold = (deps = {}) => { const H = ledgerHold(dirOf('ledger'), { deps }); return placed ? unknownPayer(H) : H; };
+/** B-54e3 c3a (主开发 r16118 M5): the same scenes, held because what the hub knows of who pays is too old ('picture-old', its own suite: test-spend-looks): the real
+ *  guard behind, its answer placed from `useUp` on; `land` = what it stands on is read again, said for this scene's conversation; `elsewhere` = for another */
+const LOOK = 'picture-old', HERE = 'look:made-up', SGD = require(path.join(REPO, 'src/server/spend-guard.js')), SAU = require(path.join(REPO, 'src/spend-authorizer.js'));
+const unknownPayer = (H) => { const own = H.guard.authorize; let out = false; H.guard.authorize = (o) => { if (!out) return own(o); const v = SAU.authorizeUnattendedSpend({ reason: o.reason, identity: o.identity || null, state: SAU.emptyBudget(), pictureOld: { lacks: [{ what: 'signIn', why: 'old', age: 180e3 }], waits: SAU.payerWaits(o.reason, o.owed) }, ledger: null, now: Date.now() }); return Object.defineProperty(v, 'places', { value: HERE }); };
+  return Object.assign(H, { useUp() { out = true; return SLOTS; }, land() { out = false; SGD.noteGateFree([LOOK], Date.now(), [HERE]); }, elsewhere() { SGD.noteGateFree([LOOK], Date.now(), ['look:another']); } }); };
+const heldForTheLook = async (fn) => { placed = true; try { return await fn(); } finally { placed = false; } };
 const turns = async (n = 10) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
 /** a guard's three verbs handed to the placed ledger's guard, each ask recorded */
 const wire = (G, H) => { const asked = []; G.authorize = (o) => { asked.push(o.reason); return H.guard.authorize(o); }; G.note = (o) => H.guard.note(o); G.release = (o) => H.guard.release(o); G.keepHoldsWhile = (fn) => H.guard.keepHoldsWhile(fn); return asked; };
@@ -45,13 +52,14 @@ async function restartHeld(E, { onPage = false } = {}) {
   quietSync(() => w.eng.sendColdRestart(w.P, target(sid))); await turns();
   const pass2 = quietSync(() => w.eng.sendColdRestart(w.P, target(sid))); await turns();
   const before = { used, asked: asked.length, waits: pass2.waits.map((x) => x.why), ended: road.ended.length, paged: pg ? pg.sent.length : 0, counted: counted(H), said: w.notices.filter((x) => /^pool-restart-/.test(x.key)).length };
+  if (H.elsewhere) { H.elsewhere(); await turns(); before.elsewhere = asked.length; }
   H.land(); await until(() => asked.length > before.asked, 300);
   if (asked.length > before.asked) await until(() => (pg ? pg.sent.length > 0 : road.reopened.length > 0));
   await turns();
   const atAsk = counted(H); if (pg) quietSync(() => pageSaysYes(w, pg));   // B-4b27: a page's restart is counted when that page makes it
   return { before, atAsk, asked: asked.length, ended: road.ended.length, reopened: road.reopened.length, paged: pg ? pg.sent.length : 0, counted: counted(H) };
 }
-const heldStill = (b) => b.used === SLOTS && b.asked === 1 && b.waits.join() === UNWRITTEN && b.ended === 0 && b.paged === 0 && b.counted === 0 && b.said === 0;
+const heldStill = (b, why = UNWRITTEN) => b.used === SLOTS && b.asked === 1 && b.waits.join() === why && b.ended === 0 && b.paged === 0 && b.counted === 0 && b.said === 0;
 { const r = await restartHeld(engMod);
   ck('① the hub\'s road: held for the ledger\'s write, nothing is ended, counted or said, and a second pass of the pool asks nothing; the landing asks it ONCE: ended, resumed, counted once', heldStill(r.before) && r.asked === 2 && r.ended === 1 && r.reopened === 1 && r.counted === 1, r);
   const p = await restartHeld(engMod, { onPage: true });
@@ -59,6 +67,10 @@ const heldStill = (b) => b.used === SLOTS && b.asked === 1 && b.waits.join() ===
   const noHold = M.load(ENG_REL, anchored(engText, "  if (why === 'ledger-unwritten') { holdRestartForLedger(poolId, t); return; }\n", '', 'the restart kept for no landing'), 'restart-no-landing');
   const x = await restartHeld(noHold);
   ck('① RED: a restart kept for no landing — every pass of the pool asks it again, the landing asks nothing, nothing is restarted', x.before.asked === 2 && x.asked === 2 && x.ended === 0, x); }
+{ const r = await heldForTheLook(() => restartHeld(engMod)), p = await heldForTheLook(() => restartHeld(engMod, { onPage: true }));
+  ck('① held because what the hub knows of who pays is too old: nothing is ended, counted or said, a second pass asks nothing, nor does the lift of another conversation; its own asks it ONCE, on the hub\'s road and on a page\'s', heldStill(r.before, LOOK) && r.before.elsewhere === 1 && r.asked === 2 && r.ended === 1 && r.reopened === 1 && r.counted === 1 && heldStill(p.before, LOOK) && p.before.elsewhere === 1 && p.asked === 2 && p.paged === 1 && p.ended === 0 && p.counted === 1, { r, p });
+  const x = await heldForTheLook(() => restartHeld(M.load(ENG_REL, anchored(engText, "  if (why === 'picture-old') { holdRestartForLedger(poolId, t, why, places); return; }", '', 'the look\'s restart kept for no lift'), 'restart-no-lift')));
+  ck('① RED: kept for no lift — every pass of the pool asks it again, and its lift asks nothing', x.before.asked === 2 && x.asked === 2 && x.ended === 0, x); }
 /** the hub's restart whose resume answers after more than the hold's own three minutes (a slow machine, a long transcript) */
 async function restartLong(E) {
   const w = cold(E), road = holder.road, H = hold(), sid = 'sess-lp-' + (++n), resume = road.reopen; wire(w.eng.spendGuard, H); let open = null; const gate = new Promise((r) => { open = r; });
@@ -140,6 +152,8 @@ async function creditHeld(E, { other = false, end = (H) => H.land() } = {}) {
   ck('② RED: a stop said as a failed write — the conversation\'s card names a disk that is well', xs.cards.length === 1 && /is not saved to disk yet/.test(xs.cards[0]), xs);
   const x = await creditHeld(M.load(ENG_REL, anchored(engText, "    if (!wr.ok && wr.why === 'ledger-unwritten') {\n", "    if (wr.why === 'never') {\n", 'the credit dropped at the hold'), 'credit-dropped'));
   ck('② RED: the rung without its landing — the credit is dropped for a write a few milliseconds away', x.writes.length === 0 && x.asked === x.before, x); }
+{ const r = await heldForTheLook(() => creditHeld(engMod));   // B-54e3 c3a: SKIPPED by name, not owed: a stored credit is never spent at a late lift
+  ck('② held because what the hub knows of who pays is too old: the rung is skipped, no credit is used, now or at the lift, and the conversation\'s card says it was not tried and what was not known', r.first === 'skipped' && r.writes.length === 0 && r.cards.length >= 1 && r.cards.every((c) => /2 stored reset credits available/.test(c) && /it was not tried — who would pay for this turn, and whether that account may, is not known recently enough: the account's sign-in was last read 3 min ago/.test(c)), r); }
 const RC = 'src/routes/reset-credit.js', HELPER = require(path.join(REPO, 'src/codex-reset-helper.js'));
 /** `helper`: no conversation can carry the press, so ONE helper process does (a stand-in that answers nothing: its starts are counted) ·
  *  `read`: an earlier request got no answer — the account is read first (the engine's answer to the first ask is placed), and the turns booked
@@ -193,6 +207,7 @@ async function resumeHeld(Mod, now, meanwhile = null) {
 }
 { const mod = require(path.join(REPO, AR));
   for (const now of [false, true]) { const r = await resumeHeld(mod, now); ck(`③ ${now ? 'an immediate continue (its moment has no later ask of its own)' : 'a continue at its hour'}: held, asked ONCE while it waits${now ? '' : ' (two ticks)'}; the landing sends it (its look, then its hold), counted once, and a tick right behind it asks and sends nothing more`, r.before.asked === 1 && r.before.fired === 0 && r.atLanding === 1 && r.fired === 1 && r.asked === 3 && r.counted === 1, r); }
+  for (const now of [false, true]) { const r = await heldForTheLook(() => resumeHeld(mod, now)); ck(`③ ${now ? 'an immediate continue' : 'a continue at its hour'}, held because what the hub knows of who pays is too old: asked once while it waits, sent at its lift, counted once`, r.before.asked === 1 && r.before.fired === 0 && r.atLanding === 1 && r.fired === 1 && r.asked === 3 && r.counted === 1, r); }
   const again = (ar, id, s, T) => ar.armIfEnabled(id, s, T + 7_200_000, 'another limit'), spent = (ar, id) => ar.noteRecovered(id, 'a turn landed');
   const ra = await resumeHeld(mod, true, again), rs = await resumeHeld(mod, true, spent), quiet = (r) => r.before.asked === 1 && r.asked === 1 && r.fired === 0 && r.counted === 0;
   ck('③ the conversation met ANOTHER limit while it was held (its arm replaced by one for a later hour), or a turn landed there (its arm spent): the landing sends nothing for the old one, nor does a tick behind it', quiet(ra) && quiet(rs), { ra, rs });

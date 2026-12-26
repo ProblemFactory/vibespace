@@ -782,6 +782,18 @@ function payerUnknownDetail(u, pool) {
     : `which account this conversation would be billed to cannot be told: pool "${pool}" names no account for it — pick an account for it; ${PAYER_NONE_WORDS[u && u.waits] || PAYER_NONE_WORDS.lift}`;
 }
 
+/** B-54e3 c3a (主开发 r16118): WHAT THE HUB KNOWS IS TOO OLD, OR NOT KNOWN YET — the look before a turn nobody typed stands on what the hub's keepers read
+ *  last (src/known-picture.js), 120 s old at the most. `lacks` = what of it is missing: { what, why, code, age } each. The words name no account and
+ *  no key: the journal and a person read the same */
+const PICTURE_PARTS = Object.freeze({ link: 'the link by which its pool says who pays', signIn: 'the account\'s sign-in', reading: 'the account\'s usage reading', moves: 'the record of its pool\'s moves' });
+const PICTURE_WAIT_WORDS = Object.freeze({ lift: 'it goes on by itself once that has been read again', live: 'it goes on by itself once that has been read again; if the conversation has ended or VibeSpace was restarted by then, what it carried goes with the next turn', turn: 'what it carried goes with the conversation\'s next turn', press: 'do it again in a moment', skipped: 'it was skipped, and comes up again when the conversation next stops' });
+/** PURE. The one sentence of it */
+function pictureOldDetail(lacks, waits) {
+  const how = (m) => (m.why === 'old' ? `was last read ${Math.max(2, Math.round((Number(m.age) || 0) / 60000))} min ago` : m.why === 'unread' ? `could not be read (${String(m.code || 'error').slice(0, 20)})` : 'is not read yet');
+  const parts = [...new Set((lacks || []).map((m) => `${PICTURE_PARTS[m.what] || 'a file of the account'} ${how(m)}`))];
+  return `who would pay for this turn, and whether that account may, is not known recently enough: ${parts.join(', ') || 'nothing of it is read yet'} — ${PICTURE_WAIT_WORDS[waits] || PICTURE_WAIT_WORDS.lift}`;
+}
+
 /** PURE. THE DECISION. Everything it needs is an argument; nothing is read.
  *  @param reason      one of SPEND_REASONS
  *  @param identity    {key, name} — the credential slot this turn will BILL
@@ -813,6 +825,8 @@ function authorizeUnattendedSpend({
   // B-b189 (主开发 r16615): the engine's fact that WHO PAYS CANNOT BE TOLD — the pool's link could not be read (`cause` 'unread'), or it
   // names nobody and no removal's mark says so — { cause, pool, journalPool } or null. A refusal ADDED, like the one above
   payerUnknown = null,
+  // B-54e3 c3a (主开发 r16118): what the look stood on is not known, or is too old — { lacks, waits } or null. A refusal ADDED, before all that such a look says
+  pictureOld = null,
   // B-ae8c unit 2b (主开发 r12056): the journal's word for an account (the caller's: src/account-pool-auto.js journalWordOf on the hub) —
   // only the detail's journal twin reads it; none given: no twin — the verdict is byte for byte as before
   journalWord = null,
@@ -840,6 +854,9 @@ function authorizeUnattendedSpend({
     // reaches here at runtime it must not spend.
     return no('unknown-reason', `"${String(reason)}" is not a declared unattended-spend reason`);
   }
+  // B-54e3 c3a: what is not known is never an answer — «no member», «signed out» and «does not bill» of such a look are no facts, so it is refused
+  // before any of them is read. Owed to the lift (HELD_WHYS): the keepers read again
+  if (pictureOld) return no('picture-old', pictureOldDetail(pictureOld.lacks, pictureOld.waits), 0, null, { payerWaits: pictureOld.waits || 'lift' });
   // FAIL CLOSED on an unnameable identity: a ceiling nobody can be charged
   // against is not a ceiling. (Structurally rare — wallSlotFor answers
   // `__global__` for a session with no pool — so this is the wiring being
@@ -1203,6 +1220,12 @@ const REFUSAL_WORDS = Object.freeze({
   'payer-none-turn': Object.freeze(['VibeSpace held {producer} in «{conversation}»: it cannot tell which account this conversation would be billed to — pool «{pool}» names none for it. Pick an account for it. It is not started later by itself: what it carried goes with that conversation’s next turn.', 'VibeSpace held {producer}: it cannot tell which account a conversation would be billed to — pool «{pool}» names none for it. Pick an account for it. It is not started later by itself: what it carried goes with that conversation’s next turn.']),
   'payer-none-press': Object.freeze(['VibeSpace held {producer} in «{conversation}»: it cannot tell which account this conversation would be billed to — pool «{pool}» names none for it. Nothing was started: pick an account for it, then do it again.', 'VibeSpace held {producer}: it cannot tell which account a conversation would be billed to — pool «{pool}» names none for it. Nothing was started: pick an account for it, then do it again.']),
   'payer-none-skipped': Object.freeze(['VibeSpace skipped {producer} in «{conversation}»: it cannot tell which account this conversation would be billed to — pool «{pool}» names none for it. Pick an account for it. This one is not kept: it comes up again when that conversation next stops.', 'VibeSpace skipped {producer}: it cannot tell which account a conversation would be billed to — pool «{pool}» names none for it. Pick an account for it. This one is not kept: it comes up again when that conversation next stops.']),
+  // B-54e3 c3a (主开发 r16118): what the hub knows of who pays is not known yet, or older than two minutes: the same five ends
+  'picture-old': Object.freeze(['VibeSpace held {producer} in «{conversation}»: what it knows of the account that would pay is not recent enough for a turn nobody typed. It goes on by itself once VibeSpace has read it again.', 'VibeSpace held {producer}: what it knows of the account that would pay is not recent enough for a turn nobody typed. It goes on by itself once VibeSpace has read it again.']),
+  'picture-old-live': Object.freeze(['VibeSpace held {producer} in «{conversation}»: what it knows of the account that would pay is not recent enough for a turn nobody typed. It goes on by itself once VibeSpace has read it again; if the conversation has ended or VibeSpace was restarted by then, what it carried goes with that conversation’s next turn.', 'VibeSpace held {producer}: what it knows of the account that would pay is not recent enough for a turn nobody typed. It goes on by itself once VibeSpace has read it again; if the conversation has ended or VibeSpace was restarted by then, what it carried goes with that conversation’s next turn.']),
+  'picture-old-turn': Object.freeze(['VibeSpace held {producer} in «{conversation}»: what it knows of the account that would pay is not recent enough for a turn nobody typed. It is not started later by itself: what it carried goes with that conversation’s next turn.', 'VibeSpace held {producer}: what it knows of the account that would pay is not recent enough for a turn nobody typed. It is not started later by itself: what it carried goes with that conversation’s next turn.']),
+  'picture-old-press': Object.freeze(['VibeSpace held {producer} in «{conversation}»: what it knows of the account that would pay is not recent enough for a turn nobody typed. Nothing was started: do it again in a moment.', 'VibeSpace held {producer}: what it knows of the account that would pay is not recent enough for a turn nobody typed. Nothing was started: do it again in a moment.']),
+  'picture-old-skipped': Object.freeze(['VibeSpace skipped {producer} in «{conversation}»: what it knows of the account that would pay is not recent enough for a turn nobody typed. This one is not kept: it comes up again when that conversation next stops.', 'VibeSpace skipped {producer}: what it knows of the account that would pay is not recent enough for a turn nobody typed. This one is not kept: it comes up again when that conversation next stops.']),
   'unknown-reason': Object.freeze(['VibeSpace refused a turn nobody typed in «{conversation}»: «{producer}» is not a declared reason.', 'VibeSpace refused a turn nobody typed: «{producer}» is not a declared reason.']),
   other: Object.freeze(['VibeSpace held {producer} in «{conversation}»: the spend ceiling refused it ({why}).', 'VibeSpace held {producer}: the spend ceiling refused it ({why}).']),
 });
@@ -1246,6 +1269,7 @@ const DOOR_WORDS = Object.freeze({
   place: 'Place it: pick an account for it in pool «{pool}» — Manage Agents → «Members & placement…», or answer its For-you card. Your own messages are never held.',   // B-87fd (3) (A): the door of a conversation with no account
   payer: 'This is VibeSpace failing closed, not a limit: the link by which pool «{pool}» says who pays could not be read. Nothing was started and nothing was counted; VibeSpace looks again by itself, and what is kept for it is asked again once it reads. To go on sooner, pick an account for the conversation on its account chip (if the page says the pick moves it at its next restart, end it and resume it). Your own messages are never held.',   // B-b189
   payernone: 'This is VibeSpace failing closed, not a limit: nothing was started and nothing was counted. Pick an account of pool «{pool}» for the conversation on its account chip (if the page says the pick moves it at its next restart, end it and resume it); what is kept for it is asked again by itself once the conversation has an account. Your own messages are never held.',   // B-b189
+  picture: 'This is VibeSpace failing closed, not a limit: before a turn nobody typed it looks at who pays, whether that account is signed in and whether it bills beyond its plan, and it uses no answer older than two minutes. Nothing was started and nothing was counted; it reads them again by itself every few seconds. If this stays, the disk that holds the data folder does not answer. Your own messages are never held.',   // B-54e3 c3a
   wiring: 'This is VibeSpace failing closed, not a limit: the Usage window lists the accounts and the hub log’s [spend] lines name the conversation — the limits in Settings → Spending cannot help here.',
 });
 // lane setting-doors pick 1 (2026-11-14): a refusal that names a value names where to change it — THE ROW, as its link
@@ -1268,7 +1292,7 @@ function spendRowOf(v) {
 function spendRowLink(v) { const row = spendRowOf(v); return row ? SL.settingLink(row) : ''; }
 /** PURE. The ceiling an 80 % warning is about. */
 function warnRowOf(warn) { return warn ? SPEND_ROW_KEYS[warn.scope === 'hour' ? 'perIdentityHour' : warn.scope === 'instance' ? 'perInstanceDay' : 'perIdentityDay'] : null; }
-const ROW_DOOR = Object.freeze({ 'hour-cap': 'spending', 'day-cap': 'spending', 'instance-cap': 'spending', 'switched-off': 'spending', 'switched-off-instance': 'spending', 'cap-unset': 'unset', 'cap-unset-instance': 'unset', 'overage-in-use': 'overage', 'identity-cannot-serve': 'usage', 'spend-control-reached': 'vendor', 'identity-unknown': 'wiring', 'ledger-unreadable': 'ledger', 'ledger-unwritten': 'unwritten', 'ledger-held-elsewhere': 'held', 'ledger-lock-unwritable': 'lock', 'ledger-lock-unreadable': 'lockread', 'settings-unread': 'settings', 'reading-unread': 'reading', 'pool-waits': 'pool', 'no-member': 'place', 'payer-unknown': 'payer', 'payer-unknown-live': 'payer', 'payer-unknown-turn': 'payer', 'payer-unknown-press': 'payer', 'payer-unknown-skipped': 'payer', 'payer-none': 'payernone', 'payer-none-live': 'payernone', 'payer-none-turn': 'payernone', 'payer-none-press': 'payernone', 'payer-none-skipped': 'payernone', 'unknown-reason': 'wiring', other: 'wiring' });
+const ROW_DOOR = Object.freeze({ 'hour-cap': 'spending', 'day-cap': 'spending', 'instance-cap': 'spending', 'switched-off': 'spending', 'switched-off-instance': 'spending', 'cap-unset': 'unset', 'cap-unset-instance': 'unset', 'overage-in-use': 'overage', 'identity-cannot-serve': 'usage', 'spend-control-reached': 'vendor', 'identity-unknown': 'wiring', 'ledger-unreadable': 'ledger', 'ledger-unwritten': 'unwritten', 'ledger-held-elsewhere': 'held', 'ledger-lock-unwritable': 'lock', 'ledger-lock-unreadable': 'lockread', 'settings-unread': 'settings', 'reading-unread': 'reading', 'pool-waits': 'pool', 'no-member': 'place', 'payer-unknown': 'payer', 'payer-unknown-live': 'payer', 'payer-unknown-turn': 'payer', 'payer-unknown-press': 'payer', 'payer-unknown-skipped': 'payer', 'payer-none': 'payernone', 'payer-none-live': 'payernone', 'payer-none-turn': 'payernone', 'payer-none-press': 'payernone', 'payer-none-skipped': 'payernone', 'picture-old': 'picture', 'picture-old-live': 'picture', 'picture-old-turn': 'picture', 'picture-old-press': 'picture', 'picture-old-skipped': 'picture', 'unknown-reason': 'wiring', other: 'wiring' });
 const SPENT_ROWS = 6;
 const CAP_OF = Object.freeze({ 'hour-cap': ['perIdentityHour', 'hour'], 'day-cap': ['perIdentityDay', 'day'], 'instance-cap': ['perInstanceDay', 'instance'] });
 /** a producer as words: a declared reason says its `what` in the viewer's language; a legacy stamp says so */
@@ -1280,6 +1304,7 @@ function refusalRow(v) {
   if (capOf && Number((v.limits || {})[capOf[0]]) === 0 && capUnset(v.limits, capOf[0])) return v.why === 'instance-cap' ? 'cap-unset-instance' : 'cap-unset';   // B-0a33 (3): said as itself
   if (capOf) return Number((v.limits || {})[capOf[0]]) === 0 ? (v.why === 'instance-cap' ? 'switched-off-instance' : 'switched-off') : v.why;
   if (v && v.why === 'payer-unknown') return (v.payerCause === 'none' ? 'payer-none' : 'payer-unknown') + (PAYER_ENDS[v.payerWaits] || '');   // B-b189
+  if (v && v.why === 'picture-old') return 'picture-old' + (PAYER_ENDS[v.payerWaits] || '');   // B-54e3 c3a
   return v && REFUSAL_WORDS[v.why] ? v.why : 'other';
 }
 function refusalI18n(v, { sessionName = null, behind = null } = {}) {
@@ -1305,7 +1330,7 @@ function refusalI18n(v, { sessionName = null, behind = null } = {}) {
   if (row === 'settings-unread') { /* B-225b: no count is said against limits that are not known */ }
   else if (row === 'pool-waits') { /* r5584 (s2): the pool's own setting, never a limit — no count is said */ }
   else if (row === 'no-member') { /* B-87fd (3) (A): a conversation with no account — no count is said, none was touched */ }
-  else if (v.why === 'payer-unknown') { /* B-b189: nobody can be named, so nobody's count is said */ }
+  else if (v.why === 'payer-unknown' || v.why === 'picture-old') { /* B-b189, B-54e3 c3a: nobody can be named, so nobody's count is said */ }
   else if (row === 'ledger-unreadable' || row === 'ledger-held-elsewhere' || row === 'ledger-lock-unwritable' || row === 'ledger-lock-unreadable' || row === 'ledger-unwritten') { /* B-3b0f / B-ef83: no count can be said — the ledger they live in could not be read, or another process keeps it */ }
   else if (account && v.counts) detail.push({ key: LINE_WORDS.counts, params: { hour: c.hour || 0, hourCap: Number(L.perIdentityHour) || 0, day: c.day || 0, dayCap: Number(L.perIdentityDay) || 0, instance: c.instanceDay || 0, instanceCap: Number(L.perInstanceDay) || 0 } });
   else if (v.counts) detail.push({ key: LINE_WORDS.countsInstance, params: { instance: c.instanceDay || 0, instanceCap: Number(L.perInstanceDay) || 0 } });   // r3: identity-unknown kept «(instance 7/800)» only in English
@@ -1353,7 +1378,8 @@ function noticeText(warn, { journalWord = null } = {}) {   // B-ae8c unit 2b (�
  *  pool's link did not read (or names nobody yet); its lift is one conversation's or one pool's own (`place`), and it is the one of the
  *  family that a person's PRESS meets too: a press is answered at the press, never owed. */
 // B-574d: + 'ledger-unwritten' — the ledger's own write has not landed; its lift is that landing
-const HELD_WHYS = Object.freeze(['ledger-lock-unwritable', 'ledger-lock-unreadable', 'ledger-held-elsewhere', 'ledger-unreadable', 'settings-unread', 'ledger-unwritten', 'payer-unknown']);
+// B-54e3 c3a: + 'picture-old' — what the look stands on was not read lately enough; its lift is the keepers' next landing, a conversation's own (`place`)
+const HELD_WHYS = Object.freeze(['ledger-lock-unwritable', 'ledger-lock-unreadable', 'ledger-held-elsewhere', 'ledger-unreadable', 'settings-unread', 'ledger-unwritten', 'payer-unknown', 'picture-old']);
 const isHeldWhy = (why) => HELD_WHYS.includes(String(why || ''));
 
 module.exports = {
@@ -1367,6 +1393,6 @@ module.exports = {
   budgetLimits, capUnset, CAP_SETTING_KEYS, UNHELD_WORDS, unheldI18n, waitingOverCap, emptyBudget, pruneBudget, mergeBudget, countedOf, countLost, spendCounts, stampAt, countAt, waitingStamp, waitingRids, waitingBehind, stampReason, producerCounts, producersText, notePressRow, notePressEnd, pressesOf,
   pendingCounts, reservePending, releasePending, renewPending, expirePending,
   overageState, overageAllowed, overageText, spendControlState,
-  authorizeUnattendedSpend, payerUnknownDetail, PAYER_WAITS, PAYER_WAIT_WORDS, PAYER_NONE_WORDS, payerWaits, liftCovers, noteUnattendedSpend, returnReservation, reservationState, refusalText, refusalI18n, refusalRow, noticeText,
+  authorizeUnattendedSpend, payerUnknownDetail, pictureOldDetail, PICTURE_WAIT_WORDS, PAYER_WAITS, PAYER_WAIT_WORDS, PAYER_NONE_WORDS, payerWaits, liftCovers, noteUnattendedSpend, returnReservation, reservationState, refusalText, refusalI18n, refusalRow, noticeText,
   REFUSAL_WORDS, NEXT_WORDS, LINE_WORDS, DOOR_WORDS,
 };

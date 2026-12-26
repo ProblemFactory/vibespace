@@ -93,7 +93,7 @@ function loginState(credsPath, { now = Date.now(), backend = null, rd = RR } = {
   // no file ⇒ missing; a file that cannot be read or parsed ⇒ unreadable, written at its mtime; else its state
   let fx = null, raw = null;
   try { fx = rd.facts(credsPath); } catch (e) {
-    if (e && e.code === 'EUNREAD') return { ...base, state: 'unreadable', usable: false, since: null };   // a reader that never read it: no claim of «missing»
+    if (e && (e.code === 'EUNREAD' || e.code === 'EUNKNOWN')) return { ...base, state: 'unreadable', usable: false, since: null };   // a reader that never read it, or a look on what the hub knows that has no answer (src/known-picture.js): no claim of «missing»
     if (e && e.code !== 'ENOENT' && Number.isFinite(e.mtimeMs)) return { ...base, state: 'unreadable', usable: false, since: _mtime(e) };
     return { ...base, state: 'missing', usable: false, since: null };
   }

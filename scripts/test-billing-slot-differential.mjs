@@ -1044,7 +1044,7 @@ console.log('THE POOL STAGE (r9161 (2)): the rows against the one answer, scene 
     'linkMemberOf|thereAlready': 'B-4b27: the link a Claude process reads by itself, against the place a plain restart was to take it to (one that holds a member is judged by that one, its own row)',
     'linkMemberOf|asksAgain': 'B-4b27: the place the line names, to find how long a page\'s misses of it rest: the link, where the restart carries no target of its own',
     'linkMemberOf|notMade': 'B-4b27: where the link goes when a page did not restart it: the place its line names',
-    'linkMemberOf|askRestartsAtLanding': 'B-574d: where a restart held for the spend ledger LANDS once that is written: the link the new process reads (the member it holds, its own row, says whether there is still anything to restart)',
+    'linkMemberOf|askRestartsAtLanding': 'B-574d: where a restart held for the spend ledger (B-54e3 c3a: or for what the hub knows of who pays) LANDS once that is written, or read again: the link the new process reads (the member it holds, its own row, says whether there is still anything to restart)',
     'linkMemberOf|restartLine': 'the restart\'s line: «to» the link the new process reads (its «from» is the held member)',
     'linkMemberOf|wayNow': 'B-574d (主开发 r16801): where a plain restart ahead of a person\'s press takes the conversation — the link the new process reads (the member it holds is the one it leaves)',
     'linkMemberOf|terminalMovePlan': 'B-ca30 unit 2: where the press LANDS when its wait wanted no target — the link the new process reads (the member it stays on is the one answer; the same member is «no target», nothing moved)',

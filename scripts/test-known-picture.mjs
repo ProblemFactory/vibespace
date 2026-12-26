@@ -10,7 +10,7 @@
 //   ⑤ how old: a read begun, a confirmation, a seed on a read ahead, this hub's own write, a clock stepped, a machine that slept
 //   ⑥ before a keeper's first read nothing is known; a file the disk refused is not known, by its code
 //   ⑦ a look writes nothing: a reading that waits, one that is torn, a removal's mark, a held login's stamp, a lapse that is over; the slot record's rows
-//   ⑧ nobody in the product runs a look on it yet, and each folder a look reads has its keeper
+//   ⑧ one door of the product runs a look on it, the spend guard's (test-spend-looks), and each folder a look reads has its keeper
 // Every account, sign-in, link and reading is made up; the clocks are handed in.
 import { scratchDir, anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
 import { mutantCopies } from './mutant-copy.mjs';
@@ -296,10 +296,10 @@ console.log('⑦ a look writes nothing');
     ok(same(o['the engine'], [true, null, 0, true, false]), 'a lapse that is over: the look answers «serves again» and takes no record down; the next ask outside one does', o);
     ok(same(o.cut, [true, null, 0, false, false]), 'RED (taken down where it is read): the look writes the accounts list', o);
     // the login's memo: a look that does not know the file keeps nothing of it
-    const memo = (text) => { const f = run(text, ['credsOf', 'accounts', 'RR', 'loginState'], [(be) => require(path.join(REPO, 'src/harnesses/index.js')).get(be).creds, { get: (x) => am.get(x), subCredsPath: () => nowhere }, RR, loginState], 'memberLoginState'); const k = KP.known(() => f(id.B)); return { look: k.value && k.value.state, missing: k.missing.length, out: (f(id.B) || {}).state || null }; };
+    const memo = (text) => { const f = run(text, ['credsOf', 'accounts', 'RR', 'loginState'], [(be) => require(path.join(REPO, 'src/harnesses/index.js')).get(be || 'claude').creds, { get: (x) => am.get(x), subCredsPath: () => nowhere }, RR, loginState], 'memberLoginState'); const k = KP.known(() => f(id.B)); return { look: (k.value || {}).state || null, missing: k.missing.length, out: (f(id.B) || {}).state || null }; };
     const nowhere = path.join(ROOT, 'no-keeper-here', '.credentials.json'), mm = memo(MEMO), mc = memo(anchored(MEMO, "if (sig === 'none' && RR.onPicture())", 'if (false)', 'the memo of a look'));
-    ok(mm.missing === 1 && mm.look !== 'live' && mm.out === 'missing', 'a sign-in the look does not know: missing; the next ask outside one has the file\'s own', mm);
-    ok(mc.out !== 'missing', 'RED (kept as «no file»): the ask behind the look is answered by what the look did not know', mc);
+    ok(mm.missing === 1 && mm.look === 'unreadable' && mm.out === 'missing', 'a sign-in the look does not know: missing; the next ask outside one has the file\'s own', mm);
+    ok(mc.missing === 1 && mc.out === 'unreadable', 'RED (kept as «no file»): the ask behind the look is answered by what the look did not know', mc);
     off(); am.close();
   }
 
@@ -322,7 +322,8 @@ console.log('⑧ the wiring');
 {
   const src = (d) => fs.readdirSync(path.join(REPO, d), { recursive: true }).map(String).filter((f) => f.endsWith('.js') && !f.startsWith('vendor')).map((f) => path.join(d, f));
   const files = [...src('src'), 'server.js'], who = (word) => files.filter((f) => read(f).includes(word));
-  ok(who('known-picture').filter((f) => /\bknown\(\s*\(/.test(read(f)) && f !== 'src/known-picture.js').length === 0, 'no look of the product stands on it yet');
+  const runs = who('/known-picture.js').flatMap((f) => [...read(f).matchAll(/(?:known-picture\.js'\)|\bKP|\bPICTURE)\.known\(/g)].map(() => f));
+  ok(same(runs, ['src/server/usage-pool-engine.js']), 'one door of the product runs a look on it: the engine\'s, handed to the spend guard', runs);
   const says = files.filter((f) => { const s = read(f), m = /(\w+) = require\('[./]*\/known-picture\.js'\)/.exec(s); return s.includes("/known-picture.js').keeps(") || (!!m && s.includes(`${m[1]}.keeps(`)); }).sort();
   ok(same(says, ['src/accounts.js', 'src/server/usage-pool-engine.js']), 'the two stores that watch these folders say who keeps them', says);
   const subs = require(path.join(REPO, 'src/harnesses/index.js')).list().map((h) => h.creds && h.creds.subsDirName).filter(Boolean), w = await world();

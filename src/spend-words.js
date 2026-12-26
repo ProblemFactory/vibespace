@@ -16,6 +16,7 @@ function agentSpendWords(v) {
   return w ? String(w) : null;
 }
 /** B-b189: a refused wake's closed code for a stored row or an answer whose words a person reads (channel-caps wakeRefusalText): the
- *  spend gate's «who pays cannot be told» is a code of its own — it is no budget that ran out. Any other refusal keeps the ladder's code */
-const wakeRefusedCode = (r) => (r && r.refused === 'spend' && r.why === 'payer-unknown' ? 'payer-unknown' : (r && r.refused) || null);
+ *  spend gate's «who pays cannot be told» is a code of its own — it is no budget that ran out; nor is «what the hub knows of who pays is too
+ *  old» (B-54e3 c3a), which reads the same there. Any other refusal keeps the ladder's code */
+const wakeRefusedCode = (r) => (r && r.refused === 'spend' && (r.why === 'payer-unknown' || r.why === 'picture-old') ? 'payer-unknown' : (r && r.refused) || null);
 module.exports = { agentSpendWords, wakeRefusedCode };

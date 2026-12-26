@@ -1883,8 +1883,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // law (h): the senders of a kept owed wake are told the TRUTH at the refusal — not woken yet, held, asked again at the lift — where
     // today's words told them it fell (the fall's notice road: their own stash, read on their next turn). B-574d: for the ledger's own write
     // only once that write has FAILED or hangs, and once a wake — a wait of milliseconds is over before the sender's next turn reads of it,
-    // and a busy hour asks the same wake again at more than one landing. One that fails AFTER the mark is said then (ledgerStuck)
-    const unwritten = why === 'ledger-unwritten', tells = (e) => { if (!unwritten) return true; if (e.unwrittenTold || !require('./spend-guard.js').ledgerWaitsLong()) return false; e.unwrittenTold = at; return true; };
+    // and a busy hour asks the same wake again at more than one landing. One that fails AFTER the mark is said then (ledgerStuck). B-54e3 c3a:
+    // the same where what the hub knows of who pays was too old: its keepers read it again within seconds, and a wait of a minute is said
+    const unwritten = why === 'ledger-unwritten', tells = (e) => { if (why === 'picture-old') { if (e.unwrittenTold || !require('./spend-guard.js').pictureWaitsLong(e.waitsLift && e.waitsLift.places)) return false; e.unwrittenTold = at; return true; } if (!unwritten) return true; if (e.unwrittenTold || !require('./spend-guard.js').ledgerWaitsLong()) return false; e.unwrittenTold = at; return true; };
     for (const e of marked) if (isOwed(e) && Array.isArray(e.senders) && tells(e)) tellSenders(e, why, at);
     for (const e of marked) emitRetry('held', e.cid, e, { why: String(why), lift: true, attempts: Array.isArray(e.attempts) ? e.attempts.length : 0 });
     log(`[deliver] ${marked[0].cid}: ${marked.map((e) => e.id).join(', ')} not woken yet — the spend gate could not judge (${why}); kept, asked again ONCE when that hold lifts`);
@@ -1898,7 +1899,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   /** the words of a kept owed wake to the agents that asked for it: their own stash, read on their next turn (free) */
   function tellSenders(e, why, at) {
     const name = (e.meta && (e.meta.name || e.meta.memberName)) || e.fromName || null;
-    sayToSenders(e, `${name ? `Your wake of ${name}` : 'A wake you asked for'} is not sent yet: ${String(why) === 'payer-unknown' ? 'which account its conversation would be billed to cannot be told just now (payer-unknown).' : `the spend gate could not judge just now (${why} — its record of turns nobody typed is ${why === 'ledger-unwritten' ? 'not on disk yet' : 'held, a restart\'s seconds or another VibeSpace process'}).`} It is asked again once, by itself, when that hold lifts. The message is in the group and reaches them on their next turn (free).`, at, { held: { kind: 'spend-cap', why: String(why), lift: true } });
+    sayToSenders(e, `${name ? `Your wake of ${name}` : 'A wake you asked for'} is not sent yet: ${String(why) === 'picture-old' ? 'who would pay for its conversation could not be read lately (picture-old).' : String(why) === 'payer-unknown' ? 'which account its conversation would be billed to cannot be told just now (payer-unknown).' : `the spend gate could not judge just now (${why} — its record of turns nobody typed is ${why === 'ledger-unwritten' ? 'not on disk yet' : 'held, a restart\'s seconds or another VibeSpace process'}).`} It is asked again once, by itself, when that hold lifts. The message is in the group and reaches them on their next turn (free).`, at, { held: { kind: 'spend-cap', why: String(why), lift: true } });
   }
   /** …each of them that is at work (`owes`: and is not left out), in its own stash → who took it */
   function sayToSenders(e, text, at, more = {}, owes = () => true) {
@@ -1907,11 +1908,11 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     return took;
   }
   /** B-574d (主开发 r16329): the ledger's write FAILED, or hangs, after a wake was marked for its landing — the senders nothing was said to
-   *  while it was a matter of milliseconds are told now, each wake once */
-  function ledgerStuck() {
+   *  while it was a matter of milliseconds are told now, each wake once. B-54e3 c3a: `why` 'picture-old', of the wakes `places` names */
+  function ledgerStuck({ why = 'ledger-unwritten', places = null } = {}) {
     if (retryClosed) return;
     const at = clock.now(); let n = 0;
-    for (const q of Object.values(retry)) for (const e of q) if (e && e.waitsLift && e.waitsLift.why === 'ledger-unwritten' && !e.unwrittenTold && isOwed(e) && Array.isArray(e.senders)) { e.unwrittenTold = at; tellSenders(e, 'ledger-unwritten', at); n++; }
+    for (const q of Object.values(retry)) for (const e of q) if (e && e.waitsLift && e.waitsLift.why === why && SA.liftCovers(places, e.waitsLift.places) && !e.unwrittenTold && isOwed(e) && Array.isArray(e.senders)) { e.unwrittenTold = at; tellSenders(e, why, at); n++; }
     if (n) handRetry();
   }
   /** the lift of a hold of the family: every wake owed to THAT hold is due now, ONCE (its own road asks the gate again) */

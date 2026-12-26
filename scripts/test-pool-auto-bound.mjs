@@ -963,7 +963,7 @@ import { require, waitEverySave, pass, fail, ck } from './pool-auto-world.mjs'; 
         const landed = await heldMove(null, (H) => H.land()), failed = await heldMove(null, (H) => H.refuse('ENOSPC'));
         ck('step 2 (5) held only for the spend ledger\'s own write: nothing moves and no card is filed while it waits; the landing asks ONCE more and the pool moves it', landed.before.asked === 1 && landed.before.moves === 0 && landed.before.cards === 0 && landed.asked === 2 && landed.moves === 1 && landed.cards === 0, JSON.stringify(landed));
         ck('step 2 (5) …and while that write FAILS the owner is asked instead (one card), nothing moved, nothing asked again', failed.before.cards === 0 && failed.asked === 1 && failed.moves === 0 && failed.cards === 1, JSON.stringify(failed));
-        const noWait = await heldMove(redEng([["const landed = await require('./spend-guard.js').whenLedgerLands(by - Date.now());", 'const landed = false;']], 'bound-no-landing'), (H) => H.land());
+        const noWait = await heldMove(redEng([["const landed = await require('./spend-guard.js').whenItLifts(av, by - Date.now());", 'const landed = false;']], 'bound-no-landing'), (H) => H.land());
         ck('step 2 RED (5) a copy that waits for no landing: a write a few milliseconds away hands the pool\'s own move to the owner', noWait.before.cards === 1 && noWait.moves === 0, JSON.stringify(noWait));
         // (主开发 r16329) the choice itself is made again at the landing: the account it was going to met its own limit while it waited, or the
         // person switched «Move without asking» off

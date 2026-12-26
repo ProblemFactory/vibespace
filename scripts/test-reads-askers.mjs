@@ -118,7 +118,7 @@ console.log('\n④ EVERY DOOR BY WHICH ONE MODULE LETS ANOTHER LISTEN');
     'src/usage-cache-folder.js onReply': B + 'the readings\' folder has replied', 'src/server/spend-guard.js onLimitsWritten': B + 'the spending limits are changed', 'src/server/spend-guard.js onGateFree': B + 'the spend guard may judge again, and nobody waits',
   };
   // …and one of theirs that nobody hears in this world, with why it has no row
-  const UNHEARD = { 'src/server/spend-guard.js onLedgerStuck': 'a turn has waited long for its record, or that write has failed: the delivery ladder alone hears it' };
+  const UNHEARD = { 'src/server/spend-guard.js onLedgerStuck': 'a turn has waited long for its record or for what the hub knows of who pays (B-54e3 c3a), or that write has failed: the delivery ladder alone hears it' };
   // WHO HEARS THEM: every call of one of these names in the hub's process, by where it stands: «file name» → how many. What a listener asks is in the row of its door only where the world has it
   const LISTENS = {
     'of the measured chain: they listen in the measured world, and the row of their door is what they ask': {
@@ -131,7 +131,7 @@ console.log('\n④ EVERY DOOR BY WHICH ONE MODULE LETS ANOTHER LISTEN');
       'src/server/spend-guard.js onLimitsWritten': 1,
       'src/server/spend-guard.js onUnreadLifted': 1,
       'src/server/spend-guard.js onWritten': 1,
-      'src/server/spend-guard.js onGateFree': 1,
+      'src/server/spend-guard.js onGateFree': 2,   // a wait in one's own call: for the ledger's landing, and for its own lift (B-54e3 c3a)
       'src/server/auto-resume.js onGateFree': 2,
       'src/server/usage-reading-for-you.js onUnreadMarked': 1,
       'src/server/usage-reading-for-you.js onUnreadLifted': 1,

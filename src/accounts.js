@@ -3577,6 +3577,12 @@ class AccountManager {
   linksListed(poolId, names, start, { words = null } = {}) { if (this._poolOfLinks(poolId) && this._links.landList(poolId, names, start)) { if (words) words.links = true; else this._notifyLinks(); } }
   /** the read a device's word, or a removal the disk refused, asks for: `reader(poolId, sessKey)` settles when it has landed or its bound is over */
   setLinkReader(reader) { this._linkReader = typeof reader === 'function' ? reader : null; }
+  /** B-54e3 c3a: does somebody read the pools' links on a clock (src/server/pool-links-beat.js)? Else a look on what the hub knows would wait for good */
+  linksRead() { return !!this._linkReader; }
+  /** …and what such a look missed, read again now, off the loop: a link by its place («pool/conversation»; a pool's default: «pool»), a sign-in by its
+   *  account; a read that is out already is the one waited for → settles with it */
+  readLinkAgain(place) { const [poolId, name = ''] = String(place).split('/'); return this._linkAsks.get(`${poolId}|${name}`) || this._askLink(poolId, name || null); }
+  readSignInAgain(id) { const a = this.get(id); return a ? this._displayRead(a) : Promise.resolve(null); }
   _askLink(poolId, sessKey) {
     const key = `${poolId}|${this._linkName(sessKey)}`, p = Promise.resolve().then(() => (this._linkReader ? this._linkReader(poolId, sessKey) : null)).catch(() => null).then(() => { if (this._linkAsks.get(key) === p) this._linkAsks.delete(key); });
     this._linkAsks.set(key, p);
