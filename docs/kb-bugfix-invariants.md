@@ -1282,6 +1282,7 @@
 - (2026-12-26) A CALL THAT WAS SKIPPED READ AS A RED ERROR, and one of unknown outcome as «a result VibeSpace does not recognise» (row B-1b6a). 不变量 = `is_error` is the program's word to its model; a card says how the call ended, and one question answers where errors are counted ⇒ kb-file-structure
 - (2026-12-24) AN END WENT TO A BROWSER THAT WAS NOT PROVEN VIBESPACE'S (row B-3f56, 主开发 r16825). 不变量 = an attach browser's socket folder carries the VibeSpace's own id; the driver a record keeps is asked whose it is before an end; one with no launch file is left and named (kb-bugfix-invariants)
 - (2026-12-26) AN IDLE TERMINAL'S REPAINT PUT AN OLD PERCENT OVER A NEWER READING of its account (row B-168d): every render was filed as measured now. 不变量 = a reading carries the time it was HEARD and is stored only over an older one, window by window ⇒ «A STATUS LINE PAINTED AGAIN»
+- (2026-12-26) AN AUTOMATION'S RESUME ENDED A PROGRAM THAT SOMEBODY HAD STARTED BY HAND (row B-de11; by reading): it swept the machine as a press does. 不变量 = a start nobody pressed only looks, and half an answer is never «nobody there» ⇒ «A START THAT NOBODY PRESSED ENDS NO PROGRAM»
 
 ## THE FIRST SEARCH FLUSH BEHIND A START WALKED A WHOLE CONVERSATION IN ONE TURN (row B-de10, 主开发 r18051, lane lg-vault-file, 2026-12-26)
 
@@ -14765,3 +14766,16 @@ GATE: scripts/test-start-ticks.mjs, a red copy beside each rule; test-orphan-run
 - What a person can take back is handed on as a question. An answer handed on is old by the time it is used.
 
 GATE: scripts/test-decision-journal.mjs ④ (the real pass and the real engine over a storage that holds the line; a red copy for each), the heavy test-channel-agent-watch ⑪ (both rule roads hand the question).
+
+## A START THAT NOBODY PRESSED ENDS NO PROGRAM (row B-de11, 主开发 r16793, r18011, lane bl-design, 2026-12-26)
+
+Found by reading; nobody has reported it. Somebody sits in a terminal of their own, on this machine or on a paired one, and went on with a conversation there by hand. An agent with an automation key asks for that same conversation. The look for a run knows the runs that VibeSpace started, and answered «none». The sweep before the start then found that program, by the history file it holds open or by its lock, and ended it, in the middle of a turn too. The automation's chat stood in its place.
+
+Beside it stood a second one, for every start: over a machine's own agent the sweep's answer had no end. A slow machine that was cut at twenty seconds, or a shell that did not start, read as «nobody writes there», and the start went on without the warning that is meant for just that.
+
+不变量:
+- Whoever is ended is ended by a person's word. A start that nobody pressed asks who is there, and what it finds refuses it by name.
+- An answer has an end, or it is no answer. What it said before it was cut counts for a refusal, never for a yes.
+- The mark of who starts it is made on this side, never read from a message.
+
+GATE: scripts/test-unpressed-start.mjs (the real create at its three starts, over a machine with one program on it; a red copy for each), test-writer-sweep (the same text over living programs), test-conversation-resume ④ (what the agent hears).

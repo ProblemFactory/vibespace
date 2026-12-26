@@ -164,4 +164,18 @@ const STILL_RUNS = 'still_runs_there';
 const attachRefusal = (creator, machine) => (creator && creator._byKey === true
   ? { code: STILL_RUNS, message: `its program still runs on ${machine || 'that machine'}, in a permission mode nobody has read, so nothing was started and nothing attached` } : null);
 
-module.exports = { STILL_RUNS, attachRefusal, MAX_STARTS, PER_ASKER_MAX, START_BOUND_MS, AGAIN_MS, unreadNow, restsNow, emptyLine, enqueue, takeStartable, finished, putBack, rested, positionOf, resumeVerdict, harnessRowOf, rowDesktopOf, openedAs, openedSaid, openedIn };
+/** …AND IT ENDS NOBODY (row B-de11, 主开发 r16793). Before a start its machine is swept for another program that writes the same conversation, and a person's press ends it. Such a program may be a
+ *  person's own, started by hand outside VibeSpace, in the middle of a turn: nobody is behind an automation's start who could say that it may go. So that start's sweep is a look, which signals nobody
+ *  (src/writer-sweep.js `look`; src/ws-create.js), and whoever the sweep would have ended refuses it, by the word above. `block` = sweepBlock's answer to a person, `r` = the look's own (`stands`: the ones
+ *  it is sure of; the others may write it, and could not be judged) → that answer as it is for a person's start, or the agent's */
+const endsNone = (creator) => !!creator && creator._byKey === true;
+function strangerRefusal(creator, block, r) {
+  if (!block || !endsNone(creator)) return block;
+  const { pid, machine } = block.i18n.params, sure = ((r && r.stands) || []).includes(pid);
+  return { code: STILL_RUNS, message: `${sure ? `a program that VibeSpace does not know runs this conversation on ${machine} (process ${pid})` : `process ${pid} on ${machine} may still write this conversation, and VibeSpace cannot tell`}, so nothing was ended and nothing started` };
+}
+/** …and where that look did not answer, nothing is started either: a person's start goes on with a word in its window, and nobody reads this one's */
+const LOOK_UNREAD = 'store_unread';
+const lookUnread = (machine) => ({ code: LOOK_UNREAD, message: `whether another program runs this conversation on ${machine || 'that machine'} could not be looked at just now, so nothing was ended and nothing started: ask again in a moment` });
+
+module.exports = { STILL_RUNS, attachRefusal, endsNone, strangerRefusal, LOOK_UNREAD, lookUnread, MAX_STARTS, PER_ASKER_MAX, START_BOUND_MS, AGAIN_MS, unreadNow, restsNow, emptyLine, enqueue, takeStartable, finished, putBack, rested, positionOf, resumeVerdict, harnessRowOf, rowDesktopOf, openedAs, openedSaid, openedIn };

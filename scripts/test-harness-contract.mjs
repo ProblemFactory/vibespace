@@ -1233,9 +1233,9 @@ console.log('\nstore: every declared field is read outside src/harnesses; a fake
     ok(gateOf(hasWriterSweep('acme-store')) && so.sweep === acmeSweep && JSON.stringify(so.protectSids) === '["s-acme"]',
       'fake harness: writerSweepOpts hands ITS store.writerSweep + the protect list of ITS live sessions on the TARGET machine', JSON.stringify(so.protectSids));
     const ran = [];
-    const hosts = { deviceBounded: async () => ({ runCmd: async (cmd, args) => { ran.push(args[1]); return { stdout: 'SWEPT:4242\n' }; } }) };
+    const hosts = { deviceBounded: async () => ({ runCmd: async (cmd, args) => { ran.push(args[1]); return { stdout: 'SWEPT:4242\n__VS_SWEEP_END__\n' }; } }) };
     const r = await sweepWriters(hosts, null, 'rid-acme', { shq: (s) => `'${s}'`, ...so });
-    ok(r.swept.join() === '4242' && ran[0] === "echo SWEPT:4242 # 'rid-acme'" && calls[0].rid === 'rid-acme',
+    ok(r.swept.join() === '4242' && ran[0] === "echo SWEPT:4242 # 'rid-acme'\necho __VS_SWEEP_END__\n" && calls[0].rid === 'rid-acme',
       'fake harness: sweepWriters runs the hook\'s script on the device and parses its SWEPT lines', JSON.stringify(r));
     ok(JSON.stringify(forkChainEnv('acme-store', 'r2')) === '{"ACME_FORKED_FROM":"r0,r1,r2"}' && JSON.stringify(forkChainEnv('claude', 'r2')) === '{}',
       'fake harness: forkChainEnv = its chain + the resumed id under ITS declared env name; a harness with no chain gets nothing');

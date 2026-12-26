@@ -17,9 +17,10 @@ const { REMOTE_PRELUDE, AGENT_STDIO, nodeFinder, buildRemoteExec, buildRemoteShe
 const { sweepWriters, sweepBlock } = require('../writer-sweep');   // B-0bd4 U1: sweepBlock — a resume beside an unproven writer is refused by name
 const { askFirst, actGoes, agentWay } = require('../server/hub-act-ask.js'), { SAYS } = require('../hub-act-policy.js'); // row B-0577: what the hub does on that machine by itself asks the machine's own list first
 const { refusedByName } = require('../device-acts.js');   // PURE
+const { strangerRefusal } = require('../resume-line.js');   // PURE (row B-de11): an automation's own start ends nobody
 const { locksOf, hasWriterSweep } = require('../resume-store'); // B-fb3d: where a harness's own locks name a conversation (a held terminal's look), and whether it declares a sweep
 const SPRI = require('../server/spawn-priority.js'); // B-460d's remainder (its ssh half): the ONE start verdict, fed by the machine's own answer
-const { priorityArgv, withPriority, splitExtraArgs, sshChatRoad, heldLoginCard, asksRun, paysThere, runVerdict, terminalStands, endAskedOf, endUnheard, sweepUnrun, toolsUnlaid, warnStart, startedBy, pressed, lookBroke, endWaitOf } = require('./line.js'); // …and the ONE composer (PURE): the line from the hub's own constants; the chat's ONE road verdict (r12036 (S1))
+const { priorityArgv, withPriority, splitExtraArgs, sshChatRoad, heldLoginCard, asksRun, paysThere, runVerdict, terminalStands, endAskedOf, endUnheard, lookUnheard, sweptByThen, sweepUnrun, toolsUnlaid, warnStart, startedBy, pressed, lookBroke, endWaitOf } = require('./line.js'); // …and the ONE composer (PURE): the line from the hub's own constants; the chat's ONE road verdict (r12036 (S1))
 
 // B-3972 unit (ii-c) (主开发 r11806 (B), r11876): THE THREE STARTS RIDE THE ONE BUILDER (src/remote-command.js). The terminal's line and
 // the chat keeper road's line are each a FIXED script run by sh, holding only the hub's own session id and its own priority prefix (from
@@ -435,6 +436,7 @@ function sshLadder(c) {
       const r = await sweepWriters(roads, h.id, data.resumeId, { shq, execFileAsync: bySsh, rc: RC, ...sweepOpts(h.id), press, by: startedBy(ws, data) });   // B-3972 slice 3: the builder handed (the ssh road's sh -s)
       if (r.swept.length) session._resumeSwept = { host: h.name, pids: r.swept };
       sweepRefused = sweepBlock(r, h.name);
+      sweepRefused = strangerRefusal(ws, sweepRefused, r);
       // 主开发 r7941 (4): ADMITTED (the sweep refused nothing: a may-run pid read gone) — a kept may-run record of this conversation goes now
       if (!sweepRefused) require('../server/boot-restore.js').dropMayRunNow((session && session.backend) || 'claude', data.resumeId, data._typedHere).catch(() => { });
       hosts.invalidateDiscovery(h.id);
@@ -446,7 +448,8 @@ function sshLadder(c) {
       // a warning so the window can show it, not a silent double-
       // write risk.
       // …but not beside a run the look just saw alive, whose end a person asked for (B-a69b)
-      sweepRefused ||= endUnheard(data, h, e);
+      sweptByThen(session, h.name, e);
+      sweepRefused ||= endUnheard(data, h, e) || lookUnheard(ws, data, h, e);   // …nor for an automation's own start, whose window nobody reads (row B-de11)
       if (!sweepRefused) {
         console.warn('[remote] pre-resume cleanup failed (continuing):', (e && (e.code || e.name)) || 'error');   // its code: a refusal's sentence holds the machine's name
         warnStart(session, sweepUnrun(h, e));

@@ -325,21 +325,29 @@ done`;
 const LOOK_ONLY = `kill() { [ "$1" = -0 ] || set -- -0 "$2"; command kill "$@"; }
 node() { vs_kf="$HOME/.vibespace/run/$3.json"; vs_kp=$(sed -n 's/.*"childPid":\\([0-9]*\\).*/\\1/p' "$vs_kf" 2>/dev/null | head -1); [ -n "$vs_kp" ] && vs_rec_lives "$vs_kf" "$vs_kp" && echo "UNPROVEN:$vs_kp"; }`;
 /** how a run of that script is written and heard: a sweep, or a look, whose «swept» live on */
-const wayOf = (look, hostId) => ({ said: (text) => (look ? `${LOOK_ONLY}\n${text}` : text), heard: (out, via) => { const swept = parseSwept(out), r = sayRefused(out, hostId); return look ? { swept: [], ...r, unproven: [...r.unproven, ...swept], look, via } : { swept, ...r, via }; } });
-/** `look` = nobody is ended: a start whose sender did not ask for a Resume in so many words (a flag typed among the extra arguments). What the sweep would have ended comes back as `unproven`, by which sweepBlock refuses that start and names it */
+const wayOf = (look, hostId) => ({ said: (text) => (look ? `${LOOK_ONLY}\n${text}` : text), heard: (out, via) => { const swept = parseSwept(out), r = sayRefused(out, hostId); return look ? { swept: [], ...r, unproven: [...r.unproven, ...swept], stands: swept, look, via } : { swept, ...r, via }; } });
+/** HEARD TO ITS END, on either road (row B-de11): the end mark stands behind it. Without one it was cut at its bound, or its shell did not start, and that is never «nobody writes there»: it throws, with whom it had ended by then (`swept`),
+ *  unless what came names a program that refuses the start by itself */
+const wholeOf = (heard, out, via) => {
+  const r = heard(out, via);
+  if (new RegExp(`^${SWEEP_END}$`, 'm').test(String(out || '')) || sweepBlock(r) || r.refused.some((x) => x.why === 'in-terminal')) return r;
+  throw Object.assign(new Error('the writer sweep did not run to its end on that machine (its end mark is missing)'), { cut: true, swept: r.swept });
+};
+/** `look` = nobody is ended: a start whose sender did not ask for a Resume in so many words (a flag typed among the extra arguments), or that nobody pressed at all (an automation's, row B-de11). What the sweep would have ended comes back as `unproven`, by which sweepBlock refuses that start and names it; `stands` = those of them it is sure of */
 async function sweepWriters(hosts, hostId, rid, { shq, timeoutMs = 20000, connectMs = 15000, execFileAsync, sweep, protectSids = [], protectPids = [], onOther = null, rc = null, press = false, by = '', look = false } = {}) {
   if (typeof sweep !== 'function') throw new Error('sweepWriters: no store.writerSweep hook for this harness');
   const lists = { protectSids, protectPids, otherSids: typeof onOther === 'function' ? onOther(rid) : [] };
   const { said, heard } = wayOf(look, hostId), script = said(sweep(rid, shq, lists));
   try {
     const dm = await hosts.deviceBounded(hostId, connectMs);
-    const r = await dm.runCmd('sh', ['-c', script], { timeoutMs, by: /^human:/.test(by || '') ? by : 'system:writer-sweep', ...(press === true ? { consent: true } : {}) }); // lane device-act-audit: the resume's double-writer sweep
-    return heard(r?.stdout, 'device');
+    const r = await dm.runCmd('sh', ['-c', `${script}\necho ${SWEEP_END}\n`], { timeoutMs, by: /^human:/.test(by || '') ? by : 'system:writer-sweep', ...(press === true ? { consent: true } : {}) }); // lane device-act-audit: the resume's double-writer sweep
+    return wholeOf(heard, r?.stdout, 'device');
   } catch (e) {
     // ssh hosts keep the legacy per-op channel as the fallback the data plane
     // has always had; local and dial have no second channel by design.
     // …where the device road FAILED. A sweep that the machine's Hub automation list did not let through is answered (row B-0577): thrown on, and the caller goes on as where its sweep broke
-    if (!hostId || !execFileAsync || refusedByName(e)) throw e;
+    // …and one that ran there and was cut is not asked a second time by the other road: whoever waits for this start has waited its whole bound (row B-de11)
+    if (!hostId || !execFileAsync || refusedByName(e) || e.cut) throw e;
     const h = hosts.get(hostId);
     if (h?.transport === 'dial') throw e;
     // 主开发 r14161 (B-3972, slice 3 of the order by harm): THE ssh ROAD RUNS THE ONE BUILDER's `sh -s`, the sweep on its STANDARD INPUT
@@ -360,11 +368,10 @@ async function sweepWriters(hosts, hostId, rid, { shq, timeoutMs = 20000, connec
     // …and that line begins with an EMPTY ONE (row B-eccc, as the look and the question of rows B-a69b / B-7c5e): each answer is read as a whole line, and a login shell's own text may end without a newline: the one program that writes was named behind it, unheard, and the start went on
     const text = `vs_sweep() {\n[ "$#" -eq ${args.length} ] && [ -n "$1" ] || { echo 'the writer sweep refused: its arguments did not arrive whole' >&2; exit 3; }\n${body}\n}\necho; vs_sweep "$@" </dev/null; echo ${SWEEP_END}\n`;
     const out = await execFileAsync('ssh', [...hosts.sshArgs(h, { multiplex: true }), '--', rc.remoteCommand(rc.ARGV_SCRIPT, ['sh', '-s', '--', ...args])], { env: hosts.sshEnv(), timeout: timeoutMs, encoding: 'utf-8', input: text });
-    if (!new RegExp(`^${SWEEP_END}$`, 'm').test(String(out || ''))) throw new Error('the writer sweep did not run to its end on that machine (its end mark is missing)');
-    return heard(out, 'ssh');
+    return wholeOf(heard, out, 'ssh');
   }
 }
-/** the ssh road's END MARK (r14212 (4)): printed by the text's call line after the sweep returns — its absence is a sweep that did not run */
+/** the END MARK (r14212 (4)), printed after the sweep's last line: by the ssh road's call line, and as the last line of the text the device's road hands over (row B-de11) — its absence is a sweep that did not run to its end */
 const SWEEP_END = '__VS_SWEEP_END__';
 
 /** REFUSED:<pid>:<why> / UNPROVEN:<pid> lines → { refused: [{pid, why}], unproven: [pid] }, each said ONCE by name in the
@@ -424,4 +431,4 @@ function parseSwept(stdout) {
   return out;
 }
 
-module.exports = { sweepSharedLegs, sweepSharedFns, sweepSharedRun, parentShellFn, ownAgentFn, runLookScript, RUN_LOOK_END, RUN_LOOK_UNREAD, runStandsScript, runStandsSaying, standsSaid, RUN_STANDS_END, sweepWriters, parseSwept, parseRefused, sweepBlock, SWEEP_BLOCK_KEY, fdScanShellFns, cliIdentityShellFns, procIdentityShellFns };
+module.exports = { sweepSharedLegs, sweepSharedFns, sweepSharedRun, parentShellFn, ownAgentFn, runLookScript, RUN_LOOK_END, RUN_LOOK_UNREAD, runStandsScript, runStandsSaying, standsSaid, RUN_STANDS_END, SWEEP_END, sweepWriters, parseSwept, parseRefused, sweepBlock, SWEEP_BLOCK_KEY, fdScanShellFns, cliIdentityShellFns, procIdentityShellFns };

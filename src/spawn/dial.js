@@ -16,9 +16,10 @@
 const { buildRemoteExec, nodeFinder, agentNodeOf, buildRemoteShellPrelude, acctFolderAssign, acctSecretAssign } = require('../remote-shell');
 const { sweepWriters, sweepBlock } = require('../writer-sweep');   // B-0bd4 U1: sweepBlock — a resume beside an unproven writer is refused by name
 const { refusedByName } = require('../device-acts.js');   // PURE
+const { strangerRefusal } = require('../resume-line.js');   // PURE (row B-de11): an automation's own start ends nobody
 const { S0_SH } = require('../login-shell'); // the login-shell ladder, spelled once (lane cli-shell-truth)
 const SPRI = require('../server/spawn-priority.js'); // B-460d's remainder: a paired machine's start, the hub's SAME verdict
-const { withPriority, pairedLoginCard, asksRun, goesInto, paysThere, runVerdict, endUnheard, sweepUnrun, toolsUnlaid, warnStart, startedBy, pressed, lookBroke, endWaitOf, endWaited } = require('./line.js'); // …and the SAME words in front of the device's spec (PURE) · the refusal of a sign-in here (B-a69b)
+const { withPriority, pairedLoginCard, asksRun, goesInto, paysThere, runVerdict, endUnheard, lookUnheard, sweptByThen, sweepUnrun, toolsUnlaid, warnStart, startedBy, pressed, lookBroke, endWaitOf, endWaited } = require('./line.js'); // …and the SAME words in front of the device's spec (PURE) · the refusal of a sign-in here (B-a69b)
 const HOLD = require('./dial-hold.js'); // B-fb3d: dtach on the machine holds a terminal's program; its start line runs once
 const { hasWriterSweep } = require('../resume-store'); // B-fb3d: a terminal's harness may declare no sweep of its own
 const i18nKey = (k) => k;   // marks a dictionary key (the i18n check reads it)
@@ -209,11 +210,13 @@ function dialLadder(c) {
                     const r = await sweepWriters(hosts, h.id, data.resumeId, { shq, execFileAsync, ...sweepOpts(h.id), press: pressed(ws, data), by: startedBy(ws, data) });
                     if (r.swept.length) session._resumeSwept = { host: h.name, pids: r.swept };
                     sweepRefused = sweepBlock(r, h.name);
+                    sweepRefused = strangerRefusal(ws, sweepRefused, r);
                     // 主开发 r7941 (4): ADMITTED — a kept may-run record of this conversation goes now (never past an admitted Resume)
                     if (!sweepRefused) require('../server/boot-restore.js').dropMayRunNow((session && session.backend) || 'claude', data.resumeId, data._typedHere).catch(() => { });
                     hosts.invalidateDiscovery(h.id);
                   } catch (e) {
-                    sweepRefused ||= endUnheard(data, h, e);
+                    sweptByThen(session, h.name, e);
+                    sweepRefused ||= endUnheard(data, h, e) || lookUnheard(ws, data, h, e);   // …nor for an automation's own start, whose window nobody reads (row B-de11)
                     if (!sweepRefused) {
                       console.warn('[dial] pre-resume cleanup failed (continuing):', (e && (e.code || e.name)) || 'error');   // its code: a refusal's sentence holds the machine's name
                       warnStart(session, sweepUnrun(h, e));

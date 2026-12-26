@@ -30,7 +30,7 @@
 const { refusedByName } = require('../device-acts.js');   // PURE
 const { HELD_RUNS, heldGone, heldMute, heldElsewhere, placeOf, refusalAt, endAskedOf, sidOk, faultOf, wayBackOf: terminalBackOf } = require('./dial-hold.js');   // PURE (B-fb3d): the words and the asks a held terminal and a chat's run share
 const { sweepBlock } = require('../writer-sweep.js');   // the refusal beside a writer nobody could judge
-const { attachRefusal } = require('../resume-line.js');   // PURE: an automation's own resume goes on with no program that runs already
+const { attachRefusal, endsNone, lookUnread } = require('../resume-line.js');   // PURE: an automation's own resume goes on with no program that runs already, and ends none
 const { splitExtraArgs } = require('../mode-args.js');   // PURE: THE ONE SPLIT of a person's extra arguments, in a file the page can load too (row B-4492): this one reaches programs
 const { withHandedMark } = require('../conversation-env.js');   // PURE: the computed mark (B-ba47's follow-up, 主开发 r979)
 const ASSIGN = /^([A-Za-z_][A-Za-z0-9_]*)=([\s\S]*)$/;
@@ -224,6 +224,12 @@ async function terminalStands(t, { data, h, rowOf }) {
 /** THE SWEEP BEFORE A START BROKE, so nobody knows whether it ended anything. Where the look just saw alive the run whose end was asked for (`_endsRun`), nothing is started beside it → the
  *  refusal, by its cause where that is one with a name of its own; else null: the start goes on and says so, as ever */
 const endUnheard = (data, h, e) => (data && data._endsRun === true ? { ...unheard(h, lookBroke(e)), hostId: h && h.id } : null);
+/** …and AN AUTOMATION'S OWN START goes on beside no such silence (row B-de11): its sweep only looks (src/resume-line.js endsNone), and that look was not answered → the refusal: by its cause where that is one for
+ *  good, as the look before it (`h`: that machine; none: this one); else ask again. A program that declares no sweep has nothing to look with, and is started as ever: null */
+const lookUnheard = (creator, data, h, e) => (endsNone(creator) && require('../resume-store.js').hasWriterSweep(data.backend || 'claude')
+  ? { ...((h && require('../server/dial-holds.js').lookRefused(h, lookBroke(e))) || lookUnread(h ? h.name : 'this machine')), ...(h ? { hostId: h.id } : {}) } : null);
+/** …and whom a sweep had ended before it was cut is told as ever (src/writer-sweep.js wholeOf) */
+const sweptByThen = (session, machine, e) => { if (e && e.swept && e.swept.length) session._resumeSwept = { host: machine, pids: e.swept }; };
 /** …AND WHAT THE WINDOW SAYS of a sweep that did not run, where the start goes on. One that the machine's Hub automation list did not let through (row B-0577) is no slow link: the reason is
  *  said, and where a person changes it */
 const SWEEP_UNREAD = i18nKey('Couldn’t verify no other process is writing this conversation on {machine} — if it was still running there, the transcript may double-write. Watch for duplicated messages.');
@@ -260,4 +266,4 @@ const endWaitOf = (data, ws, machine) => ({
 /** …did this create wait for one? What it had asked its machine before is then as old as that wait (src/spawn/dial.js chat()) */
 const endWaited = (data) => endsBy.has(data);
 
-module.exports = { sessionSpawnLine, pairsEnv, exeRefusal, priorityArgv, withPriority, PRIORITY_BY, splitExtraArgs, sshChatRoad, heldLoginCard, pairedLoginCard, defaultThereCard, loginThereCard, HELD_RUNS, runStandsCard, endAskedOf, wayBackOf, asksRun, goesInto, onThatLogin, paysThere, runVerdict, endUnheard, sweepUnrun, TOOLS_NOT_THERE, toolsNotLet, toolsUnlaid, warnStart, startWarning, pressedBy, startedBy, pressed, terminalStands, lookBroke, endWaitOf, endWaited };
+module.exports = { sessionSpawnLine, pairsEnv, exeRefusal, priorityArgv, withPriority, PRIORITY_BY, splitExtraArgs, sshChatRoad, heldLoginCard, pairedLoginCard, defaultThereCard, loginThereCard, HELD_RUNS, runStandsCard, endAskedOf, wayBackOf, asksRun, goesInto, onThatLogin, paysThere, runVerdict, endUnheard, lookUnheard, sweptByThen, sweepUnrun, TOOLS_NOT_THERE, toolsNotLet, toolsUnlaid, warnStart, startWarning, pressedBy, startedBy, pressed, terminalStands, lookBroke, endWaitOf, endWaited };

@@ -147,7 +147,7 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
     const why = err ? String(err.unnamed || err.message || err.code || 'the create was refused') : 'the conversation did not start (no answer from the create)';
     if (err && (err.code === HELD_RUNS || err.code === HELD_LOST)) { log(`[inbox-reopen] ${key}: not resumed — it still runs${err.heldIn ? ` in a ${err.heldIn}` : ''} on its machine${err.code === HELD_LOST ? ', and no window can reach it' : ''}`); return { ok: false, code: err.code, why, i18n: err.i18n }; }   // B-fb3d (主开发 r16737): its code goes along, so that the asker says it in its own words
     log(`[inbox-reopen] ${key}: the resume failed — ${why.slice(0, 300)}`);
-    if (err && err.code === require('../resume-line.js').STILL_RUNS) return { ok: false, code: err.code, why };   // (an automation's own start: a person's goes on with that program)
+    if (err && [require('../resume-line.js').STILL_RUNS, ...(byKey ? [require('../resume-line.js').LOOK_UNREAD] : [])].includes(err.code)) return { ok: false, code: err.code, why };   // (an automation's own start: a person's goes on with that program, or ends it, and goes on where nobody could look)
     if (err && err.code === 'plan_unread') return { ok: false, code: err.code, why, i18n: { key: teamSays(err.code) } };   // (a worker of a team that was last seen on another machine)
     return { ok: false, why, ...(err && require('../window-standing.js').WAITS_FOR_WINDOW.includes(err.code) ? { code: err.code, ...(err.inId ? { inId: err.inId } : {}) } : {}), ...(err && err.i18n && err.i18n.key ? { i18n: err.i18n } : {}) };   // B-a5a4 follow-up r2: a sentence with a name keeps its key + params
   }
@@ -157,7 +157,7 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
   function reopen(item, { by = null, accountId = null, judged = null, byKey = false, still = null } = {}) {
     const key = String((item && item.sessionKey) || '');
     // …and an asker that is no automation goes on with a program that still runs: where the start it met was refused beside one, it asks for itself (row B-8893: as it does where a delivery took its own start back: a person who opens the earlier conversation opens it)
-    if (inflight.has(key) && byKey !== true) return inflight.get(key).then((r) => (r && (r.ofAsker || r.code === require('../resume-line.js').STILL_RUNS) ? reopen(item, { by, accountId, judged, still }) : r));
+    if (inflight.has(key) && byKey !== true) return inflight.get(key).then((r) => (r && (r.ofAsker || [require('../resume-line.js').STILL_RUNS, require('../resume-line.js').LOOK_UNREAD].includes(r.code)) ? reopen(item, { by, accountId, judged, still }) : r));
     // (only a caller with the mark comes this far: one that hands a judged mode WITHOUT it is answered in the line above, and would have to say `already` there)
     if (inflight.has(key)) return judged ? inflight.get(key).then((r) => (r && r.ofAsker ? reopen(item, { by, accountId, judged, byKey, still }) : r && r.ok ? { ...r, already: true } : r)) : inflight.get(key);   // a key's resume that meets another's start did not start it: `already`, and no mode told
     const p = run(item || {}, by, accountId, judged, byKey === true, still).finally(() => inflight.delete(key));

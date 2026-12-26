@@ -2064,7 +2064,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // member. A ladder answers the spawn line {spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd}
           // for the shared dtach / pipe spawn tail below, or nothing once it has answered the socket.
           const ladderCtx = (extra) => ({ ctx, execFileAsync, ws, data, id, backend, SP, sessionMode, session, cwd,
-            spawnAccount, integrationOn, spawnBrowserPre, needsClaudeLoginHelper, sweepOpts: typedHere ? (h) => ({ ...sweepOpts(h), look: true }) : sweepOpts, runPays, laid: (back) => { held.takeBack = back; },   // what a ladder has laid by now goes with every refusal (r16862 (4), r16988)
+            spawnAccount, integrationOn, spawnBrowserPre, needsClaudeLoginHelper, sweepOpts: typedHere || require('./resume-line.js').endsNone(ws) ? (h) => ({ ...sweepOpts(h), look: true }) : sweepOpts, runPays, laid: (back) => { held.takeBack = back; },   // what a ladder has laid by now goes with every refusal (r16862 (4), r16988)
             spawnCmd, spawnArgs, spawnEnvPairs, spawnCwd, ...extra });
           // 主开发 r11073 law 1: a CLI starts only over a WHOLE tool set — this machine's own (the local ladder), or the set a remote ladder
           // ships from data/bin to the machine it starts on (src/spawn/ssh.js tars it at every start, src/spawn/dial.js writes the editor):

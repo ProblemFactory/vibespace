@@ -16,6 +16,7 @@ const { sweepWriters, sweepBlock } = require('../writer-sweep');   // B-0bd4 U1:
 const { inTerminalRefusal } = require('../window-standing.js');   // row B-0848
 const { capsOf } = require('../backend-caps.js');
 const { hasWriterSweep } = require('../resume-store');
+const { strangerRefusal } = require('../resume-line.js'), { lookUnheard, sweptByThen } = require('./line.js');   // PURE (row B-de11): an automation's own start ends nobody
 
 async function prepare(c) {
   const { ctx, data, backend, SP, sessionMode, session, spawnAccount, sweepOpts, usageEnvPairs } = c;
@@ -97,13 +98,17 @@ async function prepare(c) {
               const inside = (r.refused || []).find((x) => x.why === 'in-terminal'), w = inside && (sweepOpts(null).protectPids || []).find((p) => String(p.pid) === inside.pid), own = w && activeSessions && activeSessions.get(w.id);
               if (own) { try { await require('../server/window-standing.js').current().askNow(w.id, own); } catch { } }   // (that window did not know it yet: it is asked before the refusal is answered)
               sweepRefused = sweepBlock(r, 'this machine');   // B-0bd4 U1 (r6722 (i)): an unproven writer here ⇒ the resume refused by name
+              sweepRefused = strangerRefusal(c.ws, sweepRefused, r);   // …to an automation in its own words
               if (inside) sweepRefused = inTerminalRefusal({ id: data.resumeId, name: data.sessionName, window: own && own.name, inId: own ? w.id : null });
               // 主开发 r7941 (4): ADMITTED — a kept may-run record of this conversation goes now (never past an admitted Resume)
               if (!sweepRefused) require('../server/boot-restore.js').dropMayRunNow((session && session.backend) || 'claude', data.resumeId, data._typedHere).catch(() => { });
             } catch (e) {
               // Local device daemon down ⇒ legacy behaviour (no sweep), which
               // is what every release before this one did — warn, never block.
-              console.warn('[session] local pre-resume sweep skipped:', e.message);
+              // …but an automation's own start waits for an answer (row B-de11)
+              sweptByThen(session, 'this machine', e);
+              sweepRefused ||= lookUnheard(c.ws, data, null, e);
+              if (!sweepRefused) console.warn('[session] local pre-resume sweep skipped:', e.message);
             }
             if (sweepRefused) { console.warn(`[session] resume of ${data.resumeId} refused: ${sweepRefused.unnamed || sweepRefused.message}`); c.ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, sessionId: c.id, ...sweepRefused })); return null; }   // the socket answered: no spawn line
           }

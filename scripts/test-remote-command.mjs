@@ -879,9 +879,9 @@ try {
     // release's road): under zsh the agent's state glob, which matches nothing here, aborts the whole text — the sweep rejects (the Resume
     // warns of a double write) and the keeper is never told (主开发 r14163: the zsh red is the unit's own); the other shells said as read
     const WS_REL = 'src/writer-sweep.js', WS_SRC = readRel(WS_REL), WSm = require(path.join(REPO, WS_REL));
-    const MARK_READ16 = "    if (!new RegExp(`^${SWEEP_END}$`, 'm').test(String(out || ''))) throw new Error('the writer sweep did not run to its end on that machine (its end mark is missing)');\n";   // r14212 (4): the end mark's read (cut in the release's road too)
-    const RED16 = MC.load(WS_REL, anchored(anchored(WS_SRC, "rc.remoteCommand(rc.ARGV_SCRIPT, ['sh', '-s', '--', ...args])], { env: hosts.sshEnv(), timeout: timeoutMs, encoding: 'utf-8', input: text });", "script], { env: hosts.sshEnv(), timeout: timeoutMs, encoding: 'utf-8' });", 'the sweep as text to the login shell'), MARK_READ16, '', 'no end mark on the release road'), 'sweep-text');
-    const NOMARK16 = MC.load(WS_REL, anchored(WS_SRC, MARK_READ16, '', 'the end mark read cut'), 'sweep-nomark');   // r14212 (4)'s red
+    const MARK_READ16 = "if (new RegExp(`^${SWEEP_END}$`, 'm').test(String(out || '')) || sweepBlock(r)", UNREAD16 = 'if (true || sweepBlock(r)';   // r14212 (4): the end mark's read (cut in the release's road too)
+    const RED16 = MC.load(WS_REL, anchored(anchored(WS_SRC, "rc.remoteCommand(rc.ARGV_SCRIPT, ['sh', '-s', '--', ...args])], { env: hosts.sshEnv(), timeout: timeoutMs, encoding: 'utf-8', input: text });", "script], { env: hosts.sshEnv(), timeout: timeoutMs, encoding: 'utf-8' });", 'the sweep as text to the login shell'), MARK_READ16, UNREAD16, 'no end mark on the release road'), 'sweep-text');
+    const NOMARK16 = MC.load(WS_REL, anchored(WS_SRC, MARK_READ16, UNREAD16, 'the end mark read cut'), 'sweep-nomark');   // r14212 (4)'s red
     const SWEEP = require(path.join(REPO, 'src/harnesses/index.js')).harnessOf('claude').store.writerSweep;
     const shq16 = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`, RID16 = 'b3972-rid-16';
     const sweep16 = async (W, argv, { cut = false } = {}) => {

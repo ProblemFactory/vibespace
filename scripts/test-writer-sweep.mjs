@@ -55,12 +55,12 @@ const ok = (c, n, diag) => { if (typeof c !== 'boolean') throw new TypeError(`ok
 const shq = (s) => `'${String(s).replace(/'/g, `'"'"'`)}'`;
 
 // A fake machine: records what it was asked to run and answers with SWEPT lines.
-const fakeDevice = (name, { swept = [], fail: shouldFail = false } = {}) => ({
+const fakeDevice = (name, { swept = [], fail: shouldFail = false, cut = false } = {}) => ({
   name, calls: [],
   async runCmd(cmd, args) {
     this.calls.push({ cmd, script: args[1] });
     if (shouldFail) throw new Error('device link lost');
-    return { stdout: swept.map((p) => `SWEPT:${p}`).join('\n'), code: 0 };
+    return { stdout: `${swept.map((p) => `SWEPT:${p}\n`).join('')}${cut ? '' : '__VS_SWEEP_END__\n'}`, code: 0 };   // (`cut`: its answer stops before the end)
   },
 });
 
@@ -296,6 +296,16 @@ ok(gateOf(noMark) && verdictOf(/end mark/.test(noMark.message)), 'an ssh answer 
 let noRc = null;
 try { await sweepWriters(mkHosts(fakeDevice('ssh', { fail: true }), { hostRec: { transport: 'ssh' } }), 'h2', 'rid-abc', { shq, execFileAsync: async () => 'SWEPT:1\n' }); } catch (e) { noRc = e; }
 ok(gateOf(noRc) && verdictOf(/device link lost/.test(noRc.message)), 'no builder handed: no ssh road — the device error stands (the caller warns, as on any failed sweep)');
+
+// row B-de11: THE DEVICE'S ROAD HAS THE SAME MARK. An answer that stops before it is a sweep that did not run to its end: it throws, with whom it had ended by then, and the ssh road is not asked behind it (whoever
+// waits for this start has waited its whole bound); what it named by then that refuses the start by itself stands
+{
+  let cutE = null, asked = 0; const cutDev = fakeDevice('cut', { swept: ['111'], cut: true });
+  try { await sweepWriters(mkHosts(cutDev, { hostRec: { transport: 'ssh' } }), 'h2', 'rid-abc', { shq, rc: RCW, execFileAsync: async () => { asked++; return '__VS_SWEEP_END__\n'; } }); } catch (e) { cutE = e; }
+  ok(gateOf(cutE) && gateOf(/end mark/.test(cutE.message)) && cutE.swept.join() === '111' && asked === 0 && verdictOf(cutDev.calls[0].script.endsWith(`\necho __VS_SWEEP_END__\n`)), 'a machine\'s answer that stops before its end throws and names whom the sweep had ended by then; no second road is asked behind it', { cutE: cutE && [cutE.message, cutE.swept], asked });
+  const lookCut = await sweepWriters(mkHosts(cutDev), null, 'rid-abc', { shq, look: true });
+  ok(lookCut.unproven.join() === '111' && lookCut.stands.join() === '111' && lookCut.swept.length === 0, '…a look that was cut behind a program it named stands: that one refuses the start by itself', lookCut);
+}
 
 // row B-eccc: …and as a LOOK, which ends nobody: the words it ends a program by are taken over before the sweep's text begins, and whoever it would have ended comes back as «may write», by which the start is refused
 let lookText = ''; const rLook = await sweepWriters(mkHosts(fakeDevice('ssh', { fail: true }), { hostRec: { transport: 'ssh' } }), 'h2', 'rid-abc', { shq, rc: RCW, look: true, execFileAsync: async (_c, _a, o) => { lookText = String(o.input); return 'SWEPT:333\nUNPROVEN:44\n__VS_SWEEP_END__\n'; } });
@@ -916,6 +926,18 @@ if (fs.existsSync('/proc/self')) {
 
   const h2 = holder(rollout, { CLAUDE_WEBUI_SESSION_ID: 'sess-live-1' });
   await sleep(300);
+  // row B-de11: WHOM A LOOK NAMES IS WHOM THE SWEEP WOULD END, nobody else: a holder under a live window, a reader that is no agent program, and a record of a program that has ended (its number asked by the same question
+  // of the kernel that says no for another user's) refuse no automation's start. RED: a look that takes every number it is handed for a living one
+  {
+    const reader = holder(rollout, {}, process.execPath), dead = note(spawn(process.execPath, ['-e', ''], { stdio: 'ignore' })); await exited(dead); live.delete(dead.pid);
+    const rec = path.join(home, '.vibespace', 'agent-1', 'state', 'sessions', 'k-dead.json'); fs.mkdirSync(path.dirname(rec), { recursive: true }); fs.writeFileSync(rec, JSON.stringify({ sid: 'k-dead', argv: ['codex', 'resume', tid], childPid: dead.pid })); await sleep(200);
+    const looks = async (hosts = hostsHere) => { const r = await sweepWriters(hosts, null, tid, { shq, backend: 'codex', protectSids: ['sess-live-1'], look: true }); return { unproven: r.unproven, refused: r.refused }; };
+    const EVERY = { deviceBounded: async () => ({ runCmd: async (sh, a) => (await hostsHere.deviceBounded()).runCmd(sh, [a[0], anchored(a[1], 'command kill "$@"; }', 'true; }', 'every number is a living one')]) }) };
+    const left = await looks(), all = await looks(EVERY);
+    ok(left.unproven.length === 0 && left.refused.length === 0 && verdictOf([h2, reader].every((p) => alive(p.pid))), 'a look names none of those whom the sweep leaves by its own rules: a holder under a live window, a reader that is no agent program, a record whose program has ended', left);
+    ok(verdictOf(all.unproven.includes(String(dead.pid))), 'RED (every number taken for a living one): the record of an ended program refuses the start, for ever', all);
+    reader.kill('SIGKILL'); await exited(reader); fs.rmSync(rec);
+  }
   ok(!runSweep({ protectSids: ['sess-live-1'] }).includes(String(h2.pid)) && verdictOf(alive(h2.pid)), 'a holder under a LIVE VibeSpace codex session (protect list) is NEVER swept');
   ok(verdictOf(runSweep({ protectSids: ['sess-other'] }).includes(String(h2.pid))), 'the same holder IS swept once its session is not live (protect mismatch)');
   await exited(h2);
