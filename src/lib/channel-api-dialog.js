@@ -287,7 +287,7 @@ export async function showApiAccessDialog(app, cred) {
     if (over && over.since) changed.say(over.since);
   };
   let of = null;   // the credential a Save is of: were another one looked at by its end, nothing is drawn over that
-  const saves = savesOver({ read: () => held().read, picks: () => held().mine, ok: (r) => !!r && !r.error, left: () => changed.left(), hush: () => { changed.node.hidden = true; }, send: () => send(of = cur.id),
+  const saves = savesOver({ read: () => held().read, picks: () => held().mine, ok: (r) => !!r && !r.error, left: () => changed.left(), hush: () => { changed.node.hidden = true; }, keep: (ex) => held().before?.keep(ex), send: () => send(of = cur.id),
     stands: async () => { let v = null; try { v = await fetchJson('/api/channels/api'); } catch { v = null; } const now = v && cur.id === of && (v.creds || []).find((x) => x.id === of); return now ? { ...readOf(now), now, v } : null; },
     see: (read, air, mine, s) => { const seen = seenAgain(read, air, mine, s); return { ...seen, same: seen.same && !otherwise(s.rows, mine.rows), as: (p) => seen.as(p) && !otherwise(p.rows, s.rows), read: { ...seen.read, rows: rowsKnown(read.rows, air.map((x) => x.rows), mine.rows) } }; },
     move: (s) => { view = s.v; cur = s.now; creds.splice(0, creds.length, ...s.v.creds); }, draw: (s, seen, mine, since) => { const before = held().before; view = s.v; cur = s.now; creds.splice(0, creds.length, ...s.v.creds); draw(); draw({ read: seen.read, mine, before, since }); } });

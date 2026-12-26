@@ -2,7 +2,7 @@
 // stamp of what it read; where that was changed elsewhere meanwhile the hub refuses (`list_changed`), nothing is written, the form reads again, shows what stands and keeps what the person
 // changed in it, with what stands beside it. Each form does its own reading and drawing; here are its words and its one Save at a time.
 import { t } from './i18n.js';
-import { showToast } from './utils.js';
+import { showToast, halfStands } from './utils.js';
 import { lateFocus, startNow } from './late-focus.js';   // B-c87d: a focus after an await
 import { personDialogOf } from './form-yield.js';
 import { LIST_CHANGED } from '../list-stamp.js';   // PURE
@@ -37,15 +37,15 @@ export const oneSave = (act, reads = () => []) => { let on = null; return () => 
  *  alone in the way, or what stands is what the form holds: once more over that, and no oftener; else somebody else's: said, the Save ends · any other refusal: nothing of it went in.
  *  `form`: read() the picks it was drawn on · picks() what it holds · send(first) → the answer (`first`: the reading of before the first Save whose answer is not known, or null: a form that writes differences plans over that one too, and always from what is picked now) · stands(answer) → what stands, as picks; null: it could not
  *  be read · see(first, air, mine, now) → principal-picker-model seenAgain's { same, as, … } · move(now) the stamp alone: the form is drawn on that already, or holds it · draw(now, seen, mine, since) on what stands, the picks over
- *  it (`since`: somebody else changed it: said) · hush() takes that sentence away · left() the person closed it. `looks`: a Save is several writes (a login): read again after EVERY one that failed, and where it could not be read the
+ *  it (`since`: somebody else changed it: said) · keep(except), where the form keeps an exception while no Task Group is picked: whom a Save that may stand left out (principal-picker.js `keep`) · hush() takes that sentence away · left() the person closed it. `looks`: a Save is several writes (a login): read again after EVERY one that failed, and where it could not be read the
  *  next press reads first; `lists()`: what the write that failed may have left.
  *  → press(since) → { r: the last answer, got: 'theirs' or 'left' (said) · 'unread' · 'same' · 'own' · 'half' · null }; forget(): the form is of something else by now */
 export function savesOver(form) {
   let first = null, air = [], owed = null, turn = 0; const forget = () => { first = null; air = []; owed = null; turn++; };
-  const look = async (since, why, r, last) => {
+  const look = async (since, why, r, last, sent = null) => {   // `sent`: what the form held when it sent the Save of which a half stands. Read only later, the picks are held against that too: whoever it took out and is ticked again since is the person's pick
     const mark = turn, now = await form.stands(r); if (mark !== turn) return 'unread';
-    if (!now) { if (why === 'half' || form.looks) owed = { why, r }; return 'unread'; }
-    const mine = form.picks(), seen = form.see(first || form.read(), air, mine, now), again = last && why === 'changed', theirs = why !== 'half' && (again || !air.some(seen.as)); let shown = false; owed = null;
+    if (!now) { if (why === 'half' || form.looks) owed = { why, r, sent }; return 'unread'; }
+    const mine = form.picks(), seen = form.see(first || form.read(), sent ? [...air, sent] : air, mine, now), again = last && why === 'changed', theirs = why !== 'half' && (again || !air.some(seen.as)); let shown = false; owed = null;
     if (seen.same && !again) form.move(now);
     else if (theirs && form.left()) return 'left';
     else if (!theirs && seen.as(form.read())) form.move(now);
@@ -55,12 +55,13 @@ export function savesOver(form) {
     return seen.same && !again ? 'same' : theirs ? 'theirs' : shown && why === 'half' ? 'half' : 'own';
   };
   return { forget, press: async (since) => {
-    const was = owed; let got = was ? await look(since, was.why, was.r, false) : null; if (got && got !== 'same' && got !== 'own') return { r: got === 'half' ? was.r : null, got };   // (a half that could be read only now: what it left is drawn, under its own words, and nothing goes out that was not on the screen)
+    const was = owed; let got = was ? await look(since, was.why, was.r, false, was.sent) : null; if (got && got !== 'same' && got !== 'own') return { r: got === 'half' ? was.r : null, got };   // (a half that could be read only now: what it left is drawn, under its own words, and nothing goes out that was not on the screen)
     for (let last = false; ; last = true) {
       const mark = turn, read = form.read(), mine = form.picks(), r = await form.send(first); if (mark !== turn || form.ok(r)) return { r, got: null };
       const why = r && r.grantHalf ? 'half' : !r || !r.code || r.notOnDisk ? 'lost' : r.code === LIST_CHANGED ? 'changed' : 'no';
+      if (why === 'lost' || halfStands(r)) form.keep?.(mine.except);
       if (why === 'lost' || (why === 'no' && form.looks)) { first = first || read; air.push(...(form.lists ? form.lists() : [read, mine])); }
-      got = why === 'half' || why === 'changed' || form.looks ? await look(since, why, r, last) : null;
+      got = why === 'half' || why === 'changed' || form.looks ? await look(since, why, r, last, why === 'half' ? mine : null) : null;
       if (last || why === 'half' || !(got === 'same' || (got === 'own' && why === 'changed'))) return { r, got };
     }
   } };

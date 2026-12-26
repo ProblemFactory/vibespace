@@ -121,7 +121,7 @@ function whoDialog(app, row, stored, done) {
   };
   // row B-708a, round 807: its Saves (save-over.js savesOver). The refusal brings the row as it stands; after a Save that did not reach the disk it is read from the store the page's own copy is of
   const asRow = (now) => ({ ...rowToPick(now, rosterFromApp(app), pickWords(app)), now });
-  const saves = savesOver({ read: () => drawn, picks, see: seenAgain, left: () => changed.left(), hush: () => { changed.node.hidden = true; }, ok: (a) => !!a && !!a.ok, send: () => send(),
+  const saves = savesOver({ read: () => drawn, picks, see: seenAgain, left: () => changed.left(), hush: () => { changed.node.hidden = true; }, keep: (ex) => picker.keep(ex), ok: (a) => !!a && !!a.ok, send: () => send(),
     stands: async (a) => { if (a && a.code === LIST_CHANGED) return 'row' in a ? asRow(a.row) : null; const s = await fetchJson('/api/sync/grants'); return s && s.data ? asRow(s.data[grantKey(row.id)] || null) : null; },
     move: (s) => { at = s.now; }, draw: (s, seen, mine, since) => { const before = picker; at = s.now; draw(); start = stateOf(); draw(seen.read, mine, before); refusal.hidden = true; if (since) changed.say(since); } });
   draw();
