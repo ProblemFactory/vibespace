@@ -24,9 +24,9 @@
 // held in the page, and handed over only after the clear's broadcasts and every later answer landed, newest first; and
 // a CURRENT status carries the word (the status snapshot every client mirrors names it).
 // THE LIST THAT ASKS TWICE (row B-9a2a, 主开发 r17971): the Background Work window asks for the heads of the jobs, then for the rows it is about to draw.
-// Those rows, answered before the clear, are held on their own and handed over as the very last: the card keeps the cleared sentence.
+// Those rows, answered before the clear, are held on their own and handed over as the very last: the window keeps the cleared sentence.
 // CONTROL: a bundle built with FOUR surfaces' guards removed — the Background Work window drawing the rows of a render that is no longer the
-// latest (its number taken out of the second ask; the word is seen on the card as the last answer lands), the Job input window listening to its own id only (as
+// latest (its number taken out of the second ask; the word is seen in the window as the last answer lands), the Job input window listening to its own id only (as
 // before r5), Session Properties' history painting whichever fill answers last (r5 ④'s latest-fill guard, which no gate
 // caught when reverted before r6) and the sidebar's change guard dropping a named clear (r5 ②) — round 2 goes RED on
 // exactly those surfaces (the Job input window's title, the taskbar's copy of it, Session Properties' history, the
@@ -494,7 +494,7 @@ const clearAll = async (r, label = '') => {
   let behind = 0;
   for (let quiet = 0; quiet < 5; await sleep(100)) { const x = await give(false); if (!x) quiet++; else { quiet = 0; if (x.k >= total) behind++; } }
   while (await give(true)) await sleep(20);
-  out.rows = { held: !!rowsHeld, drewOld: !!(await P1.waitFor(`((${JOBSWIN})?.element.textContent || '').includes(${J(S[r])})`, 2000)), card: await P1.evalJs(`document.querySelector('.jobs-win .jobs-card[data-job=${J(JOB[r])}]')?.textContent || ''`) };
+  out.rows = { held: !!rowsHeld, drewOld: !!(await P1.waitFor(`((${JOBSWIN})?.element.textContent || '').includes(${J(S[r])})`, 2000)), names: await P1.evalJs(`[...((${JOBSWIN})?.element.querySelectorAll('.jobs-group-name, .jobs-name') || [])].map((e) => e.textContent)`) };   // the clear renames the job, so its line is another family's, folded or open as that one stands
   await P1.evalJs(`window.__rcHold.on = false; for (const x of window.__rcHold.q) if (!x.given) x.go(); window.__rcHold.q = []; true`);
   console.log(`    (${staleN} stale answers held before the clear, ${total - staleN} after it; handed over newest first; ${behind} asked behind them, each handed over next; the job list's rows of before the clear last)`);
   return out;
@@ -540,7 +540,7 @@ try {
   await sleep(1200);
   const ra = await clearAll('A');
   check('the clear answered: every kind cleared (the job\'s ask item with it — the cascade — and the CURRENT status entry)', gateOf(ra) && gateOf(ra.ok) && gateOf(ra.current) && gateOf(ra.answers.every((a) => a && a.ok && a.cleared >= 1)) && ra.cleared === 7, ra);
-  check('the job list\'s rows of BEFORE the clear, handed over as the very last answer: the card shows the cleared sentence and never the word', gateOf(ra.rows.held) && !ra.rows.drewOld && ra.rows.card.includes(CT) && !ra.rows.card.includes(S.A), ra.rows);
+  check('the job list\'s rows of BEFORE the clear, handed over as the very last answer: the window shows the cleared sentence and never the word', gateOf(ra.rows.held) && !ra.rows.drewOld && ra.rows.names.includes(CT) && !ra.rows.names.some((n) => n.includes(S.A)), ra.rows);
   await sleep(2500); // the broadcasts, Session Properties' 300 ms debounce, the popup's patches
   check('the guards stayed armed through the broadcasts (client 1\'s select, client 2\'s title field still focused — the words must go anyway)', await P1.evalJs(`document.activeElement && document.activeElement.tagName`) === 'SELECT' && verdictOf(await P2.evalJs(`!!document.activeElement && document.activeElement.classList.contains('task-detail-title')`)), [await P1.evalJs(`document.activeElement && document.activeElement.tagName`), await P2.evalJs(`document.activeElement && document.activeElement.className`)]);
   const afterA1 = await census(P1, 'A');
