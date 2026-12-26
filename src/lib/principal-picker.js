@@ -394,7 +394,7 @@ export function principalPicker({ items = [], app = null, multi = false, compact
   let heldAtOpen = (except && except.held ? except.held.map(String) : exSel).slice();   // `except.held` (row B-708a): what stands, where `except.selected` is the person's own pick over it
   const dropped = new Set(heldAtOpen.filter((k) => !exSel.includes(k)));
   let sentOut = [];   // …and whom a Save of this form left out (`api.keep`)
-  let keptEl = null;
+  let keptEl = null, keysWere = null;   // (keysWere: what had the keyboard in «除了» when a write went out)
   // lane held-except-doors r4 (主开发's acceptance of r3, MINOR 1): «Nobody» — a door whose list is set to nobody keeps its 除了
   // (it holds again when someone is picked); the picker then shows ONLY the kept line (its chips, box, list and «除了» row hidden:
   // `pp-nobody`) and answers `except({held, nobody: true})` — the held ones less every one the person took away
@@ -497,8 +497,18 @@ export function principalPicker({ items = [], app = null, multi = false, compact
     /** The rows this picker has seen (live + the caller's extra) — what `PM.pickToRow` maps keys through. */
     knownRows: () => { const m = new Map(known); if (exInner) for (const r of exInner.knownRows()) if (!m.has(String(r.key))) m.set(String(r.key), r); return [...m.values()]; },
     focus: () => { try { (trigger || box).focus({ preventScroll: true }); } catch {} },
-    /** A write in flight: the box and every row stop taking input (the caller repaints after). */
-    setBusy: (b) => { root.classList.toggle('pp-busy', !!b); box.disabled = !!b; if (trigger) trigger.disabled = !!b; for (const x of chips.querySelectorAll('button')) x.disabled = !!b; if (exWrap) { exWrap.inert = !!b; keptEl.inert = !!b; } },   // («除了» with it: a key there while a Save is on its way was no part of that Save)
+    /** A write in flight: the box and every row stop taking input (the caller repaints after), «除了» with them: a key there while a Save is on its way was no part of that Save. `inert` takes the keyboard out of a part: whoever
+     *  was typing there has it back with the answer, unless it has gone somewhere else (a window that writes at every pick would swallow each letter after the first one: the Share dialog). */
+    setBusy: (b) => {
+      const at = document.activeElement;
+      root.classList.toggle('pp-busy', !!b); box.disabled = !!b; if (trigger) trigger.disabled = !!b; for (const x of chips.querySelectorAll('button')) x.disabled = !!b;
+      if (!exWrap) return;
+      if (b && !exWrap.inert && at) keysWere = [exWrap, keptEl].some((n) => n.contains(at)) ? at : null;
+      exWrap.inert = !!b; keptEl.inert = !!b;
+      if (b || !keysWere) return;
+      const n = keysWere; keysWere = null;
+      if (n.isConnected && (!at || at === document.body || at === n)) n.focus({ preventScroll: true });
+    },
     /** The END of the picker: its popover closed, its roster listener removed — the dialog's `onClose` calls it
      *  (left alone the listener removes itself at the next broadcast it hears with the root gone). */
     close: () => { closePop(); if (exInner) exInner.close(); if (off) { off(); off = null; } },

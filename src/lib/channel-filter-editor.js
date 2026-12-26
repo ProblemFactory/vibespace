@@ -45,7 +45,7 @@ import { routeErrorText, wakeWhyText, principalKindText, groupTitle, principalTe
 // the ONE principal picker (search + list, keyed, recent picks) — never a <select> of the whole roster
 import { principalPicker, rosterFromApp } from './principal-picker.js';
 import { goneGroupWords, archivedNamed } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
-import { nowLine, whoNow, rowsAtRest, madeAnew, oneSave } from './save-over.js';   // B-574d: a Save of which a half stands
+import { nowLine, whoNow, rowsAtRest, madeAnew, oneSave, onePress } from './save-over.js';   // B-574d: a Save of which a half stands
 import { rowToPick, principalOfRow, exceptRemoved, seenAgain } from './principal-picker-model.js';   // lane grants-unify: «除了» — a stored row drawn, a pick written
 /** lane held-except-doors: a grant-model principal's key (what a Save that takes an exception away names — `removeExcept`). */
 const pkOfPrincipal = (p) => (p.kind === 'group' ? `group:${p.id}` : p.kind === 'conversation' ? `conversation:${p.key}` : 'everyone');
@@ -241,11 +241,12 @@ async function readGrain(target) {
 }
 /** `anew` (mirror-193): a whole-list write refused `grain-changed` — the lists moved since the dialog read
  *  them — is not an error to read and dismiss: the dialog opens again on the lists as they are now, once they are read (`reopens`).
+ *  `base_needed` is the same news: where a group was marked «this group only» meanwhile, the stamp this dialog hands back is, letter for letter, the one a page from before the update sends (src/channel-filter.js asBefore).
  *  So is a Save of which a half stands while the disk did not take it (B-574d, utils.js grantHalfWords): the lists have moved by this very Save, and the next one would be refused over the old stamp;
  *  what the person changed is kept over them (`sent`: what the dialog held at this Save). */
 async function put(url, body, method = 'PUT', anew = null, sent = null) {
   const r = await fetchJson(url, { method, headers: JSON_HDR, body: JSON.stringify(body) });
-  if (r && r.code === 'grain-changed' && anew) { await anew.look({ half: null, moved: t('The list changed while this dialog was open (another window, or an agent) — here it is as it is now; nothing was saved'), sent }); return null; }
+  if (r && (r.code === 'grain-changed' || r.code === 'base_needed') && anew) { await anew.look({ half: null, moved: t('The list changed while this dialog was open (another window, or an agent) — here it is as it is now; nothing was saved'), sent }); return null; }
   // lane held-except-doors: the hub holds a 除了 this dialog never drew — nothing written; it re-opens on the lists as they are
   if (r && r.code === 'except_unnamed' && anew) { await anew.look({ half: null, moved: t('This grant changed while the dialog was open — close it and open it again'), sent }); return null; }
   if (halfStands(r) && anew) { await anew.look({ half: routeErrorText(r), moved: null, sent }); return null; }
@@ -537,7 +538,7 @@ export function grantAccessBody(app, st, body, { close, live, target, notify = t
       return true;
     });
   }, besides(actions));
-  save.onclick = () => { doSave(); };
+  save.onclick = onePress(() => { doSave(); });
   actions.appendChild(save);
   body.appendChild(actions);
   const setCaps = (caps) => {
@@ -1217,9 +1218,9 @@ export async function showNotifyDialog(app, target, { over = null, stands: fresh
   const sigs = () => rows.map((r) => r.sig()), drawn = () => JSON.stringify([sigs(), exceptPicks()]), readSig = new Map(st.watchers.map((w, i) => [pkOf(w.principal), rows[i].sig()]));
   let base = over ? JSON.stringify([sigs(), exPick.except]) : drawn();
   if (over) {
-    const mine = new Map(over.own.map((x) => [x.key, x.w])), stands = new Set(outNow.selected), nowSays = st.watchers.map((w) => `${principalText(w.principal)} ${watcherHowText(w)}`).join(', ') || t('Nobody');
-    const laid = [...st.watchers.filter((w) => !over.gone.includes(pkOf(w.principal))).map((w) => mine.get(pkOf(w.principal)) || w), ...over.own.filter((x) => !stands.has(x.key)).map((x) => x.w)];
-    for (const r of rows.splice(0)) r.box.remove();
+    const mine = new Map(over.own.map((x) => [x.key, x.w])), stands = new Set(outNow.selected), out = outs.except.filter((k) => !exPick.except.includes(k)), nowSays = st.watchers.map((w) => `${principalText(w.principal)} ${watcherHowText(w)}`).join(', ') || t('Nobody');
+    const laid = [...st.watchers.filter((w) => ![...over.gone, ...out].includes(pkOf(w.principal))).map((w) => mine.get(pkOf(w.principal)) || w), ...over.own.filter((x) => !stands.has(x.key)).map((x) => x.w)];
+    for (const r of rows.splice(0)) r.box.remove();   // (`out`: left out by the person; a notification another device gave one of them meanwhile is not laid over that)
     laying = false; for (const w of laid) addRow(w);
     if (!laid.length) syncAll();
     if (drawn() !== base) list.before(nowLine(exPick.except.length ? t('{who} — except {except}', { who: nowSays, except: exPick.except.map((k) => exPicker.nameOf(k)).join(', ') }) : nowSays));
@@ -1260,7 +1261,7 @@ export async function showNotifyDialog(app, target, { over = null, stands: fresh
       return true;
     });
   }, besides(actions));
-  save.onclick = () => { saveNow(); };
+  save.onclick = onePress(() => { saveNow(); });
   actions.appendChild(save);
   body.appendChild(actions);
 }

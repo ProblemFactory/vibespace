@@ -322,7 +322,7 @@ export function refusalWords(r, t = (s) => s, { max = 64 } = {}) {
   switch (code) {
     case 'empty_list': return t('Pick All agents, or at least one conversation or Task Group.');
     case 'no_browser_key': return r && r.why === 'remote' ? t('“{name}” runs on another machine — the Agent browser runs on this machine only', { name }) : t('“{name}” has no browser of its own yet — restart it (Terminate → Resume), then add it', { name });
-    case 'session-gone': return t('That conversation is not running any more — pick it again from the list');
+    case 'session-gone': return name ? t('"{name}" is not running any more — pick it again when it is', { name }) : t('That conversation is not running any more — pick it again from the list');
     case 'unknown_task': return t('That Task Group no longer exists — pick another one');
     case 'unknown_conversation': return t('That conversation can no longer be added — pick it again from the list');
     case 'too_many': return t('At most {n} conversations and Task Groups', { n: max });

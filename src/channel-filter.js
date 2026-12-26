@@ -1625,7 +1625,8 @@ function grainStamp(g) {
   return [...a, ...w, ...x, ...y, ...p].join('\n');
 }
 const RULE_LINE = 'p', saysRule = (stamp) => stamp.split('\n').some((l) => l.startsWith(`["${RULE_LINE}",`));
-/** a stamp as a page from before row B-708a wrote it: no rule's line, and no «this group only» at the end of a row's */
+/** a stamp as a page from before row B-708a wrote it: no rule's line, and no «this group only» at the end of a row's. A page of today that read a grain with no rule before one of its groups was marked hands back the same bytes: a mark
+ *  alone moves no row's time */
 const asBefore = (stamp) => stamp.split('\n').filter((l) => !saysRule(l)).map((l) => l.replace(/^(\["[aw]",.*),"only"\]$/, '$1]')).join('\n');
 /**
  * THE WRITE'S VERDICT on its base: `base` absent (the hub's own writer, an
@@ -1640,7 +1641,10 @@ const asBefore = (stamp) => stamp.split('\n').filter((l) => !saysRule(l)).map((l
  * the ones that stand but for that: it does not say which rule it read, or how
  * far a group reached, so it is judged as a body that says none: it may take
  * away, and is told to reload where it would give (round 802: with other lists
- * it is refused, as any stamp of before is).
+ * it is refused, as any stamp of before is). The stamp of a page of today that
+ * read the list before the mark was set is that very one: it is judged alike,
+ * and such a page reads the list again and draws it anew (`put`,
+ * src/lib/channel-filter-editor.js).
  */
 function grainBaseVerdict(current, base) {
   if (base === undefined || base === null) return { ok: true };

@@ -21,7 +21,7 @@ import { fetchJson, showToast, createModalShell, copyText, halfStands } from './
 import { btn, el, noteLine, noteText } from './channel-chrome.js';
 import { principalPicker } from './principal-picker.js';
 import { folderTail, exceptRemoved, seenAgain } from './principal-picker-model.js';
-import { nowLine, whoNow, rowsAtRest, madeAnew, oneSave } from './save-over.js';   // B-574d: a Save of which a half stands
+import { nowLine, whoNow, rowsAtRest, madeAnew, oneSave, onePress } from './save-over.js';   // B-574d: a Save of which a half stands
 import { pickerRows, draftWho, draftUse, loseCount, saveWords, refusalWords, EVERYONE_KEY, draftExcept, keysDrawn, pickNow, sameWho, allAgentsSentence, peerChoicesOf, peerAgain, peerRowsOf, withPeerChoices, peerExceptRemoved, peerHandOverSentence, mintRefusalWords } from './browser-who-model.js';
 
 const DIALOG_ID = 'browser-who-dialog';
@@ -105,8 +105,9 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
   const onlyAtOpen = [...(model.wire || new Map())].filter(([, w]) => w && w.kind === 'task' && w.only === true).map(([k]) => k);
   const pickWrap = el('div', 'bwho-pick'), readNow = { selected: initial, except: initialExcept, only: onlyAtOpen }, inKeys = (p) => ({ selected: p.selected.map((k) => nowKey(k)), except: p.except.map((k) => nowKey(k, true)), only: p.only }), seen = over ? seenAgain(inKeys(over.read), [inKeys(over.sent)], inKeys(over.mine), readNow) : null;
   const atRest = seen ? rowsAtRest(over.rows, { selected: [], except: seen.except }, [...model.rows, ...model.exceptExtra], t('not running now')) : [];
+  const canPick = (k) => k === EVERYONE_KEY || model.wire.has(k), unpicked = seen ? seen.selected.filter((k) => !canPick(k)).map((k) => (over.rows.find((r) => String(r.key) === k) || {}).name).filter(Boolean) : [];   // (picked in the form before this one, ended since and in no list: said in the notes)
   const picker = principalPicker({
-    items: () => rowsNow(), app, multi: true, selected: seen ? seen.selected.filter((k) => k === EVERYONE_KEY || model.wire.has(k)) : initial,   // (whoever cannot be picked any more goes)
+    items: () => rowsNow(), app, multi: true, selected: seen ? seen.selected.filter(canPick) : initial,
     placeholder: t('Add a conversation or Task Group…'), label: t('Who can use it'),
     emptyText: t('No conversation is running and there is no Task Group to pick'),
     // ALL AGENTS = "every conversation of yours, now and later" — the profile's `all` (lane everyone-principal)
@@ -252,7 +253,7 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
   // the footer: Cancel · Save (house text buttons; Save the ONE primary)
   const footer = el('div', 'dialog-footer bwho-footer');
   const cancel = btn(t('Cancel'), () => shell.close());
-  const save = btn(t('Save'), () => doSave(), 'mounts-btn-primary');
+  const save = btn(t('Save'), onePress(() => { doSave(); }), 'mounts-btn-primary');
   footer.append(cancel, save);
   shell.dialog.append(peerWrap, notes, footer);   // r7621: the linked section above the notes, outside the scrolling body
 
@@ -272,6 +273,7 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
   }
   /** A member's name as this dialog drew it (a 除了 one not running now is a row of the exception list only). */
   const nameOfPick = (k) => { const r = [...model.rows, ...model.exceptExtra].find((x) => x.key === k); return (r && r.name) || picker.nameOf(k); };
+  const nameOfSession = (id) => ([...model.rows, ...model.exceptExtra, ...picker.knownRows()].find((r) => r.key === `session:${id}`) || {}).name || null;   // (one that has ended is in no list any more: the row it was picked, or left out, from names it)
   if (seen && seen.beside) pickWrap.prepend(nowLine(whoNow(readNow, (k) => (k === EVERYONE_KEY ? t('All agents') : nameOfPick(k)))));
   function refresh() {
     const d = draft();
@@ -279,8 +281,8 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
     noteText(lose, n ? t('{n} conversation(s) using it now will lose it when you save (their pages in it close).', { n }) : '');
     lose.style.display = n ? '' : 'none';
     const peerGone = peerRemovedNames();   // row B-98ea unit 3: a linked conversation no longer left out is said too
-    noteText(unexcept, [...d.removed.map((k) => t('{name} will no longer be excluded', { name: nameOfPick(k) })), ...peerGone.map((name) => t('{name} will no longer be excluded', { name }))].join(' · '));
-    unexcept.style.display = d.removed.length || peerGone.length ? '' : 'none';
+    noteText(unexcept, [...unpicked.map((name) => t('{name} cannot be picked any more', { name })), ...d.removed.map((k) => t('{name} will no longer be excluded', { name: nameOfPick(k) })), ...peerGone.map((name) => t('{name} will no longer be excluded', { name }))].join(' · '));
+    unexcept.style.display = unpicked.length || d.removed.length || peerGone.length ? '' : 'none';
     remoteLine.style.display = mode() === 'only' && model.remote ? '' : 'none';
     const sentence = mode() === 'all'
       ? allAgentsSentence(view.road, t)   // (lane chrome-157: what is true on this profile's road)
@@ -336,7 +338,7 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
     if (half || (r && r.code === 'list-changed')) { await anew.look({ half: half ? r.error : null, moved: refusalWords(r, t), sent }); return back(); }
     unlock();
     if (!r || r.error) {
-      const words = refusalWords(r, t);
+      const words = refusalWords(r && r.code === 'session-gone' ? { ...r, name: nameOfSession(r.session) } : r, t);
       if (r && r.code === 'empty_list') { refuse(words); return words; }
       showToast(words || (t('Could not change who can use it') + ' — ' + ((r && r.error) || t('server unreachable'))), { type: 'error', duration: 9000 });
       return back();

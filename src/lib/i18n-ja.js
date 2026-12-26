@@ -15957,6 +15957,7 @@ export default {
   "Name the hosts {name} may use it for — a host name or address each (never «any host»)": "{name} が使えるホストを指定してください——ホスト名かアドレスを 1 つずつ（「任意のホスト」は不可）",
   // lane vault-standing-request r10 («Who may use it…»'s Save) — on plain lines (see r9 above)
   "{name} will no longer be excluded": "{name} は除外されなくなります",
+  "{name} cannot be picked any more": "{name} はもう選べません",
   // 主开发 r11396 (lane bl-vault): the vault-use door's leave-out sentence, drawn only while its «除了» list holds a conversation
   "Except holds for a conversation as it is now: if its agent resumes it as a copy, the copy gets a new id and is no longer left out. To keep one out for good, allow the others by name.": "「除外」は、この会話の今の姿にだけ効きます。エージェントがそれをコピーとして再開すると、コピーは新しいIDになり、除外されなくなります。ずっと除外したいときは、ほかの会話を名前で一つずつ許可してください。",
   "This grant changed while the dialog was open — close it and open it again": "ダイアログを開いている間にこの許可が変わりました — 閉じてもう一度開いてください",

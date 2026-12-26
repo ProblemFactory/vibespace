@@ -863,7 +863,7 @@ export function installNewSessionForm(App) {
     if (!access) return;   // it already holds a row there
     const r = await fetchJson(`/api/channels/adapters/${encodeURIComponent(acc.id)}/access`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ access, base: st.stamp }) });
     if (r && r.ok) { try { window.__vsOp?.('ns-access', { adapter: acc.id }); } catch { } return; }
-    if (r && r.code === 'grain-changed' && again) return this._nsWriteAccess(acc, cid, false);   // the list moved since the read: read it again, once
+    if (r && (r.code === 'grain-changed' || r.code === 'base_needed') && again) return this._nsWriteAccess(acc, cid, false);   // the list moved since the read (`base_needed`: a group was marked «this group only»): read it again, once
     showToast(t('Could not open “{name}” to this conversation: {why}', { name: acc.label || acc.id, why: (r && (r.error || r.code)) || t('server unreachable') }), { type: 'error', duration: 9000 });
   };
 }

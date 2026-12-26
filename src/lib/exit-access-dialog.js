@@ -25,7 +25,7 @@ import { goneGroupWords } from './task-delete-words.js'; // row B-96a4: an archi
 import { agoText } from './user-todos-row.js';
 import { accessOfView, summaryOf, grantedOf, spawnFailureText } from '../exit-reach.js';
 import { rowToPick, exceptRemoved, seenAgain } from './principal-picker-model.js';
-import { nowLine, whoNow, rowsAtRest, madeAnew, oneSave } from './save-over.js';   // B-574d: a Save of which a half stands
+import { nowLine, whoNow, rowsAtRest, madeAnew, oneSave, onePress } from './save-over.js';   // B-574d: a Save of which a half stands
 import { AGENT_UPDATE_PRESS_WORDS } from '../foryou-actions.js';
 import { openExitRunsDialog, runWho } from './exit-runs-dialog.js'; // lane-exit-run-output E4: the machine's command list · B-36d1: whose run
 
@@ -383,7 +383,7 @@ export async function openExitAccessDialog(app, { hostId, name = '' } = {}) {
     });
     const line = (words) => { const n = body.querySelector('.exit-access-refuse'); if (n) n.textContent = words; };
     const look = async (why) => { save.disabled = true; await anew.look(why); save.disabled = false; };
-    save.onclick = oneSave(async () => {
+    const doSave = oneSave(async () => {
       if (anew.owed()) return look();
       const sent = { use: sections.use.asItIs().mine, run: sections.run.asItIs().mine };
       const out = { base: d.base };
@@ -453,10 +453,11 @@ export async function openExitAccessDialog(app, { hostId, name = '' } = {}) {
       refuseLine.textContent = w;
       showToast(t('Could not change who can use it') + (j.code ? ` — ${w}` : ''), { type: 'error' });
     }, () => [...actions.parentNode.children].filter((n) => n !== actions && n !== refuseLine));   // (the line is heard as it is written)
+    save.onclick = onePress(doSave);
     // what the person changed, against what this draw showed (a fresh draw — the list moved — starts a new base)
     const drawn = () => JSON.stringify({ sec: ['use', 'run'].map((g) => { const s = sections[g]; return [s.mode, s.picker && typeof s.picker.selected === 'function' ? s.picker.selected().slice().sort() : null, !!(s.askBox && s.askBox.checked), s.picker.except({ held: s.held, nobody: s.mode === 'nobody' }).slice().sort(), s.picker && typeof s.picker.onlyKeys === 'function' ? (s.picker.onlyKeys() || []).slice().sort() : null]; }), hub: hubTouched ? hubMode : null });   // the chain's cure (C, its read): a switch press is a change
     const base = over ? over.base : drawn(); stateNow = drawn;
     dirtyNow = () => drawn() !== base || !!anew.owed()?.half;
-    saveNow = async () => { await save.onclick(); return body.querySelector('.exit-access-refuse')?.textContent || undefined; };
+    saveNow = async () => { await doSave(); return body.querySelector('.exit-access-refuse')?.textContent || undefined; };
   }
 }
