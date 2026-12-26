@@ -1768,7 +1768,11 @@ console.log('— ㉓ B-f3d9 W1 (主开发 r9903): WRITTEN and NOT WRITTEN, by na
   const src = fs.readFileSync(WRAPPER, 'utf8');
   const mut = (n, from, to, opts) => { const f = path.join(MUTBIN, `agy-wrapper-w1-${n}.js`); fs.writeFileSync(f, anchored(src, from, to, `W1 ${n}`, opts)); return f; };
   const NO_WRITTEN = mut('nowritten', "  record('written', ids);", '  void 0;');   // the release: no «written»
-  const OLD_MATCH = mut('oldmatch', W2_MATCH, ANY_ACTIVE_MATCH);   // W2's red, a mutant: a result closes the active prompt, written or not
+  // the wrapper says «written» a step AFTER the line is handed over (its state file is written between, row B-b79a): the stand-in may have read the line and the record not stand yet. PLACED in the red copy below:
+  // e2's record waits (8 s at most) until the scene has seen the line at the stand-in (主开发 r18141: the hosted look counted one record there, at both tries)
+  const SAID = "  record('written', ids);", SAID_LATE = "  for (const end = Date.now() + 8000; ids.msgId === 'e2' && Date.now() < end && !require('fs').existsSync(require('path').join(process.env.HOME, 'e2-read'));) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);\n" + SAID;
+  // W2's red, a mutant: a result closes the active prompt, written or not
+  const OLD_MATCH = (() => { const f = path.join(MUTBIN, 'agy-wrapper-w1-oldmatch.js'); fs.writeFileSync(f, anchored(anchored(src, W2_MATCH, ANY_ACTIVE_MATCH, 'W1 oldmatch'), SAID, SAID_LATE, 'W1 oldmatch: the record a step later')); return f; })();
   // W1's follow (r9985): TODAY's form at 74f698392 — a person's line that left unwritten is not put back; the drain's chain cut by a comment
   const NO_PUT = mut('noput', 'function requeuePerson(mine, { why = null, after = null } = {}) {\n  const o = mine && mine.opts;\n', 'function requeuePerson(mine, { why = null, after = null } = {}) {\n  return null; const o = mine && mine.opts;\n');
   const NO_DRAIN = mut('nodrain', 'requeuePerson(mine, { why, after: mine.steeredBy }); drainPromptQueue(); }', 'requeuePerson(mine, { why, after: mine.steeredBy }); }');   // the form before r15604: the line is put back after the drain, and nothing drains again
@@ -1786,7 +1790,7 @@ console.log('— ㉓ B-f3d9 W1 (主开发 r9903): WRITTEN and NOT WRITTEN, by na
     await w.until(() => w.all('prompt_end').length >= 2, 12000, 'both turns');
     return { q2, written: ids(w.all('written')), starts: ids(w.all('prompt_start')) };
   });
-  const endedBeforeWritten = (name, wrapper) => run(name, wrapper, async (w, tok, wrapper) => {   // a result ends a prompt still in its context wait
+  const endedBeforeWritten = (name, wrapper) => run(name, wrapper, async (w, tok) => {   // a result ends a prompt still in its context wait
     await first(w, tok, 'a stray one', 'e1');   // the stand-in: after this turn's result, ANOTHER result (ERROR) from the same process
     w.send({ type: 'chat-input', text: 'measured1525 next', msgId: 'e2' });
     const q2 = await queuedId(w, 'e2');
@@ -1794,8 +1798,9 @@ console.log('— ㉓ B-f3d9 W1 (主开发 r9903): WRITTEN and NOT WRITTEN, by na
     await w.until(() => w.all('prompt_end').length >= 2 || w.all('result_unmatched').length >= 1, 12000, 'e1 ended, then the stray result (W2: it closes no prompt in its wait)');
     goAll(tok);
     await w.until(() => says(w).length >= 1 || w.all('prompt_start').length >= 2, 8000, 'e2 said, or written');
-    await w.until(() => stdinLines(w) >= 2, wrapper === NO_PUT ? 1500 : 8000, 'e2 read by the stand-in (again, after its put-back)').catch(() => null);
-    return { q2, says: says(w), starts: w.all('prompt_start').map((r) => r.promptId), ends: w.all('prompt_end').map((r) => r.promptId), stdin: stdinLines(w), written: ids(w.all('written')), unmatched: w.all('result_unmatched').map((r) => r.why), endedThenStarted: endedThenStarted(w, 'e2') };
+    let atRead = null;   // the records as the line was seen at the stand-in: its log is a file, they come by a pipe
+    await w.until(() => { if (stdinLines(w) < 2) return false; const n = w.all('written').length; if (atRead === null) { atRead = n; fs.writeFileSync(path.join(ROOT, `w1-${name}`, 'e2-read'), ''); } return n >= 2; }, 8000, 'e2 read by the stand-in, and said written').catch(() => null);
+    return { q2, atRead, says: says(w), starts: w.all('prompt_start').map((r) => r.promptId), ends: w.all('prompt_end').map((r) => r.promptId), stdin: stdinLines(w), written: ids(w.all('written')), unmatched: w.all('result_unmatched').map((r) => r.why), endedThenStarted: endedThenStarted(w, 'e2') };
   });
   const [A, AR, B, C, D, E, ER, F] = await Promise.all([
     written('a', WRAPPER), written('ar', NO_WRITTEN),
@@ -1929,7 +1934,7 @@ console.log('— ㉓ B-f3d9 W1 (主开发 r9903): WRITTEN and NOT WRITTEN, by na
   ok('STEERED OVER, AND THE STEERING MESSAGE TAKEN OUT BEFORE THE WAIT ENDS (主开发 r15604): the person\'s own line, alone in the queue again, is written by itself — once, under its own id, one line at the stand-in\'s input when its turn has ended — and the hub is told each state in its order: listed, the list empty, started, written', !K.err && K.says.length === 2 && has(K.says, { queueId: K.q2, msgId: 'k2', promptId: null, why: 'removed' }) && has(K.says, { queueId: null, msgId: 'k1', promptId: isP, why: 'steered-over' }) && K.written.length === 1 && K.written[0].msgId === 'k1' && /^q\d+-\d+$/.test(String(K.written[0].queueId || '')) && K.stdin === 1 && K.told.join(' · ') === 'listed k1 · listed nothing · started k1 · written k1', K);
   ok('RED CONTROL — THE STEERING MESSAGE TAKEN OUT BEFORE THE WAIT ENDS, on the form before (no drain after the put-back): the line is listed, and nothing starts or writes it', !KR.err && KR.says.length === 2 && KR.written.length === 0 && KR.stdin === 0 && KR.told.join(' · ') === 'listed k1', KR);
   ok('W2 (主开发 r10251), THE ORDER: a stray result closes NO prompt in its wait — e2, at the held context door when the stand-in\'s second result arrives, is not ended and says nothing; the result is said UNMATCHED (no-written-prompt); e2 is written once, as the next turn', !E.err && E.says.length === 0 && E.unmatched.join() === 'no-written-prompt' && E.written.filter((x) => x.msgId === 'e2').length === 1 && E.stdin === 2, E);
-  ok('RED CONTROL — a MUTANT (a result closes the active prompt, written or not; the re-check reads only the exit\'s mark): e2 is ENDED by the stray result in its wait, then STARTED and written after its own end — said by nothing', !ER.err && ER.says.length === 0 && ER.endedThenStarted === true && ER.written.filter((x) => x.msgId === 'e2').length === 1, ER);
+  ok('RED CONTROL — a MUTANT (a result closes the active prompt, written or not; the re-check reads only the exit\'s mark): e2 is ENDED by the stray result in its wait, then STARTED and written after its own end — said by nothing. Its record is held here until the scene has seen the line at the stand-in: ONE stands then, what a scene that waits for the line alone would count', !ER.err && ER.atRead === 1 && ER.says.length === 0 && ER.endedThenStarted === true && ER.written.filter((x) => x.msgId === 'e2').length === 1, ER);
   ok('EXIT: the prompt still in its wait (why exit-while-sending, its prompt id) and the queued entry (why exit), each said ONCE — nothing written — and BOTH person\'s lines go back by the exit\'s own put-back', !F.err && F.says.length === 2 && has(F.says, { queueId: null, msgId: 'f1', promptId: isP, why: 'exit-while-sending' }) && has(F.says, { queueId: F.q2, msgId: 'f2', promptId: null, why: 'exit' }) && F.written === 0 && F.putBack.includes('f1') && F.putBack.includes('f2'), F);
   ok('RED CONTROL — today\'s form (74f698392): the prompt that was waiting is not in the exit\'s put-back — its words are lost', !FR.err && FR.putBack.includes('f2') && !FR.putBack.includes('f1'), FR);
   ok('A DRAINED PEER FRAME stopped in its sign-in wait (steered over a running turn; the restarted agy stalls): its words go back ONCE — one peer_result {ok:false} with them', !G.err && G.backs.length === 1 && G.backs[0] === 'peer words to hand back', G);
