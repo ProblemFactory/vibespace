@@ -122,8 +122,9 @@ const keptPlaceIn = (cid) => {
  *  that end is `sure`. The groups of its start are the job's to say (`init`) → { at: {cwd, hostId, …}, kept, init, two }: `two` = a later end than the record is known, on another machine, and is not taken
  *  for that alone: two machines are named. `cid` = the name it has today */
 function lastPlaceOf(cid, record = null) {
-  let at = record || {}, kept = null, two = false; const M = require('../task-membership.js'), there = (h) => (M.onOtherMachine(h) ? String(h) : ''), init = ownerStartGroups(at), when = Number(at.madeAt || at.endedAt || at.sessionCreatedAt) || 0;
+  let at = record || {}, kept = null, two = false; let M = require('../task-membership.js'), there = (h) => (M.onOtherMachine(h) ? String(h) : ''), init = ownerStartGroups(at), when = Number(at.madeAt || at.endedAt || at.sessionCreatedAt) || 0;
   try { kept = keptPlaceIn(cid); } catch { kept = { unread: true }; }
+  if (kept && kept.closedAt && when === kept.closedAt) when = kept.stoppedAt || 0;   // a row of the list is dated by the end that was written on that very record, one of a start that proved nothing (row B-eccc): it says no more than the record's own run
   if (kept && !kept.unread && when <= (kept.stoppedAt || 0) && (kept.sure || !there(at.hostId) || there(kept.hostId) === there(at.hostId))) at = { cwd: kept.cwd || (there(at.hostId) === there(kept.hostId) ? at.cwd : null), hostId: kept.hostId, endedAt: kept.stoppedAt || at.endedAt, closedAt: kept.closedAt, sure: kept.sure === true };
   else if (kept && !kept.unread && when <= (kept.stoppedAt || 0)) two = true;
   return { at, kept, init, two };
