@@ -2,6 +2,31 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.460 — 2026-12-26
+
+### Fixed
+- Codex chats: replies no longer appear twice after VibeSpace restarts or a chat is opened again.
+- New Session: with many conversations and Task Groups, the page no longer stops for a moment at each letter you type, folder you pick or press of Create.
+- Chats: most pictures now keep their space before they have loaded, so the text you are reading no longer moves down when they appear.
+- OpenCode and Antigravity chats opened or resumed after this update: a waiting message runs as sent, never in a looser mode, and is kept if the chat ends first.
+- Chat status bar: the model button can be read before the model is known, and pressing a button again closes its menu, also on its icon or its words.
+- On a phone, new pop-up notices no longer cover an open "waiting for you" strip: those without room fold into one line and return when you fold the strip.
+- New Session: what you tick is kept if the page closes early; in a Claude terminal on VibeSpace's own Linux machine, what you begin there later gets it too.
+- New Session: a full-ID resume flag in Additional Arguments now counts as Resume: a conversation open on that machine gets its window, not a second program.
+- Claude terminals on VibeSpace's own Linux machine: after /clear, settings you change on the old conversation stay there; a name you type stays on the new one.
+- Other machines: a very long chat's history here keeps updating after its file there was restored, and a "Not looked at" window loads when you show it again.
+- After a resume gave a chat a new id, your comments on its design now reach it, and so do your answers when it had proposed installing an app or ending chats.
+- Claude chats on SSH machines: after a restart, VibeSpace by itself starts no second copy of one still running there; a resumed one can use its app window again.
+- SSH machines whose login prints text with no line break at its end: Resume no longer overlooks a chat still running there and ends its program.
+- On VibeSpace's own machine, a conversation moved from a third-party provider to an account without its model now starts on the default one; your pick is kept.
+- Saving who may use something no longer freezes VibeSpace on a slow disk; if it cannot be written, the page says which part of the change holds for now.
+
+### Security
+- Automation keys, connections, website logins, a channel's raw API: saving a form no longer restores access you took away elsewhere; it shows what holds now.
+- New Session: channel accounts and keys you tick no longer go to an older conversation brought back in that window; its Session properties offer them instead.
+- The permission you give on a vault card, for a command or a secret you type, now goes only to the chat that asked, even if it got a new id before you answered.
+- Claude terminals on VibeSpace's own Linux machine: what you begin by /clear or a branch from one under "Except" now stays out even if its origin is unclear.
+
 ## 2.369.459 — 2026-12-25
 
 ### Added
