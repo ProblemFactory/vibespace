@@ -515,7 +515,7 @@ function opsOver(getDeps) {
    *  (`at`). So whatever the hub carried, at a start, late, in a hold, with the hub ended in between, is asked of those two alone. THE FACTS go into the note, at each settle, for an act is remembered for a week and the record longer (noteFollows):
    *  · THE ID of a run whose conversation went on: this one, where the changes of ids lead here. One brought back or begun inside a terminal is another conversation, with a note that says nothing of it, as ever. WHO PAYS goes by that change alone: the account
    *    this run pays by came along, any other one was picked. In a run that was begun under this id already, one that came along later by an act from before that start is no pick either (row B-4e07: `came`); any that was picked since the start is, the very one of
-   *    the note too where the run pays by another, and the note says so (`since`), for the act is remembered for a week and the run may go on for longer
+   *    the note too, whoever the run pays by, and so is one that was let go of; the note says so (`since`), for the act is remembered for a week and the run may go on for longer
    *  · `told` {mode, as}: that this mode was said 'before' the run began, which its start did not know (of a run that began while acts are still remembered, also one that nobody remembers); or that the very one it knew was picked 'again' since (not by a
    *    settings file, which speaks of every conversation, nor for a run whose start says no time: one from before)
    *  AND A RESTART JUDGES, by the mode the run is in then, never before: an agent that plans is in «plan» for a while (judged; the note as src/resume-continuity.js restartCarry compares it, where another value = a pick made since):

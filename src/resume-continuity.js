@@ -313,11 +313,12 @@ function restartCarry(data, run, { strictest = '', accounts = false, bound = fal
   const says = savedPicksOf(data.savedPicks), then = !r || !r.saved ? null : r.saved.id === data.resumeId ? r.saved : NONE_SAVED, unheard = !states.has('account') && !!says && !!then && typeof then.was === 'string' && says.account === then.was && listed === then.account && listed !== then.was, now = says && (unheard || (own && says.account === own)) ? { ...says, account: then ? then.account : '' } : says;
   // (`unheard`, row B-a2bc: the page still says what stood there before the hub itself saved, or took off, the account as this run began, `was`; what is saved there now, `listed`, is the run's own. Taken for no pick made since: a page hears of a save once it is on disk)
   // (`again`, row B-4e07: the note says that an account was picked since that run began, `since`, and the list, which reads now, has the very one it had then, while the run pays by another: picked again. A sender's word alone is none: it may be older than that pick)
-  const again = !!then && then.since === true && !!now && !!now.account && now.account === listed && now.account !== (r.accountId || 'subscription');
+  const pays = r ? r.accountId || 'subscription' : '', back = !!then && then.since === true && !!now && !!now.account && now.account === listed, again = back && now.account !== pays;   // (`pays`: whom that run pays by; no account = this machine's own login)
   const moved = (k) => !!r && !!now && (then ? now[k] !== then[k] : k !== 'permission' && !!now[k]);
-  // (`back`: picked since, whoever that run pays by: a delivery's gate may have judged another one in between. `taken`: the account taken away had only come along, where nothing was saved as that run began (`was`), and is not the one it was started on: it goes on by that one. `unread`: that word can be asked of nobody, for the list is held: put off)
-  const back = !!then && then.since === true && !!now && !!now.account && now.account === listed, taken = !!then && !!now && !now.account && then.was === '' && then.account !== (r.accountId || 'subscription');
-  const payer = (moved('account') || again) && !taken, unread = !states.has('account') && !payer && accounts && !bound && listed === null && !!then && then.since === true && !!now && !!now.account && now.account !== (r.accountId || 'subscription');
+  // (`back`: picked since, whoever that run pays by: a delivery's gate may have judged another one in between. `gone`: an act since that run began leaves the place empty: somebody let go of the account, whatever the note had there, which names none where that start put the pick off. `taken`: the account taken away had come along, where nothing was saved as that run began (`was`),
+  //  and is not the one it was started on, also where it was picked by hand in between: the run never paid by it, and goes on by its own. `unread`: that word can be asked of nobody, for the list is held: put off)
+  const gone = !!then && then.since === true && !!now && !now.account && listed === '', taken = !!then && !!now && !now.account && !!then.account && then.was === '' && then.account !== pays;
+  const payer = (moved('account') || again || gone) && !taken, unread = !states.has('account') && !payer && accounts && !bound && listed === null && !!then && then.since === true && !!now && !!now.account && now.account !== pays;
   if (states.has('permission')) from.permission = 'stated';
   else if (r && !moved('permission')) { out.permissionMode = r.permission || undefined; from.permission = 'run'; }
   else if (data.permissionMode) from.permission = r ? 'picked' : 'saved';
@@ -340,7 +341,7 @@ function restartCarry(data, run, { strictest = '', accounts = false, bound = fal
   const passed = gated && !!now && !!now.account && (loginSaid || ((payer || back) && now.account !== data.accountId));   // (row B-4e07: so it is where that gate judged an account by its name; asked against that one, not against what the ended run paid by)
   const before = then && !again && !(passed && back) ? then.account : '';
   if (states.has('account')) { from.account = 'stated'; if (loginSaid) out.accountId = 'subscription'; if (passed) out.savedPicks = { ...now, account: before }; }
-  else if (r && accounts && (bound || standsIn || !payer)) { out.accountId = r.accountId || 'subscription'; from.account = standsIn ? 'stands-in' : 'run'; }   // no account = this machine's own login, SAID (silence means the instance's default account)
+  else if (r && accounts && (bound || standsIn || !payer)) { out.accountId = pays; from.account = standsIn ? 'stands-in' : 'run'; }   // no account = this machine's own login, SAID (silence means the instance's default account)
   else if (accounts && picked && !standsIn) { out.accountId = now.account; from.account = r ? 'picked' : 'saved'; }   // …over the account a restart nobody pressed names (the pool's own)
   else if (paid && accounts && !data.accountId) { out.accountId = paid; from.account = 'run'; }   // B-fb3d: nobody named another
   else from.account = standsIn ? 'stands-in' : data.accountId ? 'saved' : 'none';
