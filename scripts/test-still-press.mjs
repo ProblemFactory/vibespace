@@ -141,7 +141,7 @@ console.log('⑤ THE CENSUS — heavy suites, and the local helper modules they 
   'test-browser-windows': 3, 'test-browser-x-picture': 5, 'test-cache-warmth-chrome': 3, 'test-channel-edit-autosize': 2,
   'test-channel-jump': 1, 'test-channel-outbox-window': 1, 'test-channel-threads-ui': 3,
   'test-channel-window-render': 7, 'test-channels-aggregate-ui': 1, 'test-channels-e2e': 2, 'test-channels-groups-e2e': 1,
-  'test-channels-panel-redraw': 2, 'test-chat-mermaid-chrome': 1, 'test-chat-needs-card-chrome': 4,
+  'test-channels-panel-redraw': 1, 'test-chat-mermaid-chrome': 1, 'test-chat-needs-card-chrome': 4,
   'test-chat-needs-strip-chrome': 4, 'test-chat-proposal-card': 1, 'test-chat-scroll': 1, 'test-chat-send-landing': 1,
   'test-claude-wrapper-queue': 1, 'test-collab-live-counter': 1, 'test-decision-engine': 1, 'test-decision-rule': 1,
   'test-design-window': 6, 'test-desktop-app-fixed': 3, 'test-desktop-app-notify': 1, 'test-desktop-app-snap': 1,

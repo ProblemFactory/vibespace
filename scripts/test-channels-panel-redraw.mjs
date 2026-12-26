@@ -266,14 +266,19 @@ const MEASURE = (d) => `(async () => {
   const wall = performance.now() - t0;
   return { grows: s0.grows.length, rows: s0.rows.length, whole: whole.map((x) => Math.round(x * 10) / 10), partial: partial.map((x) => Math.round(x * 10) / 10), sameGrows: same(s0.grows, s1.grows), sameRows: same(s0.rows, s1.rows), sameBox: !!s0.box && s0.box === s1.box, sameList: !!s0.list && s0.list === s1.list, samePart: !!s0.part && s0.part === s1.part, sameSec: !!s0.sec && s0.sec === s1.sec, storm: { n, busyMs: Math.round(busy), wallMs: Math.round(wall), share: Math.round(1000 * busy / wall) / 10, longGaps: gaps.filter((g) => g > 50).length, p95: Math.round(gaps.sort((a, b) => a - b)[Math.floor(gaps.length * 0.95)] || 0) } };
 })()`;
+/** THE ONE PLACE this suite puts the button down and lets it up: a trusted press at a point, its two halves apart, for what happens between them */
+async function pressDown(p, pt) {
+  await p.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pt.x, y: pt.y });
+  await p.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: pt.x, y: pt.y, button: 'left', clickCount: 1 });
+}
+const letUp = (p, pt) => p.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pt.x, y: pt.y, button: 'left', clickCount: 1 });
 /** A trusted click on a row with a broadcast between the press and the release: does its window open? */
 async function clickAcrossBroadcast(p, d) {
   const pt = await p.evaljs(`(() => { const rows = [...document.querySelectorAll('.chan-row')]; const row = rows[Math.min(5, rows.length - 1)]; row.scrollIntoView({ block: 'center' }); const r = row.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), conv: row.dataset.conv, wins: window.app.wm.windows ? window.app.wm.windows.size : Object.keys(window.app.wm._windows || {}).length }; })()`);
-  await p.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pt.x, y: pt.y });
-  await p.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: pt.x, y: pt.y, button: 'left', clickCount: 1 });
+  await pressDown(p, pt);
   await p.evaljs(`(() => { const d = ${J(d)}; ${relayBroadcastJs("{ type: 'channels-updated', digest: d }")} return 1; })()`);
   await sleep(40);
-  await p.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pt.x, y: pt.y, button: 'left', clickCount: 1 });
+  await letUp(p, pt);
   await sleep(400);
   const opened = await p.evaljs(`(() => { const n = document.querySelectorAll('.chanwin').length; for (const w of [...(window.app.wm.windows ? window.app.wm.windows.values() : [])]) { if (w.content && w.content.querySelector('.chanwin')) window.app.wm.closeWindow(w.id); } return { chanWindows: n }; })()`);
   return { ...pt, ...opened };
@@ -390,8 +395,7 @@ async function clickHeadAcross(p, d, sel, bc, { hideMs = 0, waitBox = true, hubW
   if (!pt) return { found: false };
   if (!waitBox) { await sleep(hideMs + 100); return { found: true, judgedOnly: true, had: pt.had, laid: pt.laid, chain: pt.chain, pressAt: [pt.x, pt.y], underPress: pt.underPress, box0: pt.box }; }   // the read as it was: its press point judged, never pressed
   if (!pt.laid) return { found: true, laid: false, waited: pt.waited, frames: pt.frames, chain: pt.chain, box0: pt.box };   // never laid out within the bound: named
-  await p.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pt.x, y: pt.y });
-  await p.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: pt.x, y: pt.y, button: 'left', clickCount: 1 });
+  await pressDown(p, pt);
   // design 008: the card's unread is the ACCOUNT's kept count (adapters[].scheduler.unread) — an 'unread' broadcast moves it as a message does
   // `bc`: false = no broadcast; true = a partial digest naming ONE row unchanged (round 5); 'unread' = the same row with
   // its unread one more than the last such broadcast said — the head's COUNT title changes ("{n} conversations · {k} unread"), what every message brings (round 6)
@@ -399,7 +403,7 @@ async function clickHeadAcross(p, d, sel, bc, { hideMs = 0, waitBox = true, hubW
     // PLACED, never timed (主开发 r1021): the release waits for the patch to have landed — the count's title changed (an
     // 'unread' broadcast) or one drawn frame (a same-row one) — bounded, said if it never lands
     await p.evaljs(`(async () => { const want = ${J(bc === 'unread')}, asItWas = ${J(asItWas)}, from = asItWas ? window.__t0 : window.__t1; const t0 = Date.now(); const frame = () => new Promise((r) => requestAnimationFrame(() => r())); for (;;) { await frame(); if (!want || (!asItWas && window.__t2 !== window.__t1) || ${TITLE} !== from) { window.__landed = true; break; } if (Date.now() - t0 > 2000) { window.__landed = false; break; } } await frame(); const u = document.elementFromPoint(${pt.x}, ${pt.y}); window.__under = u ? (u.closest(${J(sel)}) ? 'the button' : String(u.className || u.tagName)) : null; return 1; })()`); }
-  await p.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pt.x, y: pt.y, button: 'left', clickCount: 1 });
+  await letUp(p, pt);
   await sleep(300);
   const back = await p.evaljs(`(() => { const menus = document.querySelectorAll('.context-menu').length - window.__m0; const mm = document.querySelector('.context-menu'); const at = mm ? [Math.round(mm.getBoundingClientRect().left), Math.round(mm.getBoundingClientRect().top)] : null; const sec = document.querySelector('.chan-sec.chan-account'); const toggled = sec.classList.contains('chan-collapsed') !== window.__c0; const sameHead = sec.querySelector('.chan-sec-head') === window.__h0; const b = document.querySelector(${J(sel)}); const r1 = b ? b.getBoundingClientRect() : null; const box1 = r1 ? [Math.round(r1.left), Math.round(r1.top), Math.round(r1.width)] : null; const moved = !!box1 && JSON.stringify(box1) !== JSON.stringify(window.__box0); const landed = window.__landed !== false, count = [window.__t1 || null, window.__t2 || null], stands = ${TITLE}; for (const m of document.querySelectorAll('.context-menu')) m.remove(); return { found: true, hit: window.__saves.hit, menus, at, toggled, sameHead, landed, count, stands, moved, under: window.__under || null, box0: window.__box0, box1 }; })()`);
   if (back.hit !== 'the button') { back.missed = `the press fell on ${back.hit}`; back.closed = await closeWindows(p); }   // …and what it opened there is closed
@@ -683,8 +687,11 @@ console.log('⑩ CONTROL: the scratch bundle rebuilt with the side bar\'s late w
   await p10.evaljs('window.__hold = 30000; 1');   // the head in sight brings the list's end near: its next page is kept back, it would lay rows above the head
   const E2 = await lookInTheEcho(p10);
   ok(E2.from > 500 && E2.looked - E2.from > 1000 && E2.at === E2.from && E2.stands > E2.seen + 1000, `RED FORMED AT WILL (主开发 r18083, two of three lone runs of 12-26): with the late write as it was the same look is taken back (the list's place ${E2.from} → ${E2.looked}, then ${E2.at} again; the head at y ${E2.seen}, then ${E2.stands}): the press would fall on another row`, J(E2));
-  // …and what came of it in that run: where the head was seen stands a row now; clicked there, its window goes into the hub's record. The page is left without it
-  const fellOn = await p10.evaljs(`(() => { const e = document.elementFromPoint(${E2.x}, ${E2.seen + 8}), r = e && e.closest('[data-grow], [data-conv]'); if (e) e.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window })); return r ? r.dataset.grow || r.dataset.conv : String(e && (e.className || e.tagName)); })()`);
+  // …and what came of it in that run: pressed where the head was seen, the press falls on a row; its window goes into the hub's record (a page saves what a
+  // person's press did, so the press is a trusted one). The page is left without it
+  await p10.evaljs(`window.__saves.want = '.chan-sec.chan-account .chan-sec-head'; window.__saves.hit = null; 1`);
+  const seenAt = { x: E2.x, y: E2.seen + 8 }; await pressDown(p10, seenAt); await letUp(p10, seenAt);
+  const fellOn = await p10.evaljs('window.__saves.hit');
   const held = await recordHolds(1);
   ok(/^lark\/oc_/.test(fellOn || '') && held === 1, `RED FORMED AT WILL: a press where the head was seen falls on a row (${fellOn}) and opens its window, which the hub's record keeps (${held})`, J({ fellOn, held }));
   await leave(p10);
