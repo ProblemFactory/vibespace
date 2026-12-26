@@ -63,6 +63,10 @@ const widened = from('', async (s) => { await runs(s, mode('default')); await s.
 const yesOfBefore = from('', async (s) => { const said = () => why(s).filter((w) => w.startsWith('goal-')); await s.piece(mode('default'), reviews); await s.begins(1); await s.turnEnds(); await s.readOn(); const told = () => s.asked('thread/settings/update').length; s.later(true); await s.piece(mode('read-only'), mode('yolo'), reviews); await s.until(() => told() === 3, 'the wide one'); await s.piece({ type: 'interrupt' }, mode('default'), goal); await s.until(() => told() === 5 || goals(s).length > 0, 'the goal, or what it asks first'); s.later(false); await s.until(() => said().length > 0 || goals(s).length > 0); if (goals(s).length) await s.begins(2); return { said: said(), goals: goals(s).length }; }, { CODEX_WEBUI_AS_IT_RUNS: '1', MODE: 'widest' }, true);
 /** a copy that goes by what the program was told, not by what it said yes to */
 const believed = redOf('believed', ['(!modesOut && modeTaken && samePolicy(modeTaken, threadPolicy) && noWider(modeTaken, picked))', 'tells > 0']);
+/** the helper that most scenes here lean on: `readOn` goes on once the wrapper heard the new name. The program holds that answer back; and one that goes on as the program is asked, as it did before */
+const heardFirst = from('read-only', async (s) => { await runs(s); await s.turnEnds(); s.names(true); let on = false; const read = s.readOn().then(() => { on = true; }); await s.until(() => s.asked('thread/name/set').length > 0); await s.orNever(() => on, 200); const early = on; s.names(false); await read; await s.piece(goal); await s.begins(2); return { early, noted: s.noted() }; });
+const heardBehind = from('read-only', async (s) => { await runs(s); await s.turnEnds(); await s.readOn(); s.names(true); await s.piece({ type: 'set-thread-name', name: 'behind' }); await s.until(() => s.asked('thread/name/set').length > 1); await s.piece(goal); await s.begins(2); s.names(false); await s.heard('behind'); return { noted: s.noted() }; });
+const heardBoth = Promise.all([heardFirst(REAL), heardBehind(REAL)]);
 const rowFirst = from('', async (s) => { await runs(s); await s.piece(m2, mode('default')); await listed(s, 1); await s.piece(goal); await s.until(() => why(s).length > 0 || sent(s) > 0); return { said: why(s), sent: sent(s) }; }, { CODEX_WEBUI_AS_IT_RUNS: '1' });
 
 /** a goal that could not be paused, twice, for a message that was then taken out: the next one that waits is counted anew. `late`: …and the second refusal came only after that (the goal is read slowly) */
@@ -92,10 +96,11 @@ const [tw, twR, tl, tlR, ob, obR, sn, snR, so, soR, nw, nwR, sa, saR, pk, pkR, l
   refused(REAL), stopFirst(REAL), lessRefused(REAL), lessRefused(believed),
   bothRefused(REAL), bothRefused(believed), startRefused(REAL), startRefused(believed), wideRefused(REAL), wideRefused(believed), widened(REAL), widened(redOf('theirs-unheard', ['      if (wide) { tells++; modeTaken = null; }', '      if (wide) tells++;'])), yesOfBefore(REAL), yesOfBefore(redOf('an-older-yes', ['(!modesOut && modeTaken && samePolicy(', '(modeTaken && samePolicy('])), rowFirst(REAL), rowFirst(redOf('goes-anyway', ["  if (rowsWait() && !noWider(picked, modeTaken || NOT_READ)) not('waits');", '  if (rowsWait()) return go();'])),
   counted(REAL), counted(redOf('counts-on', ['  goalRefused = 0;   // nothing waits any more: what waits next is counted anew\n', ''])), counted(REAL, true), counted(redOf('counts-gone', ['heldRows.includes(row) && ++goalRefused === 3', '++goalRefused === 3']), true),
-]);
+]), [hf, hb] = await heardBoth;
 over(ok);
 
 console.log('① a turn the program begins by itself, as it is written down');
+ok(!hf.early && hf.noted === 'read-only never, readOnly low' && is(hb.ran, hf.ran) && hb.noted === `${hf.noted}, and what stands`, 'a scene goes on once the wrapper has heard the new name it asks by; RED (once the program was asked): the name is written down behind the next turn, and reads as the mode said again', show({ hf, hb }));
 ok(is(tw.ran, [`one: ${RO}`, `the goal: ${WIDE}`]) && tw.noted === 'danger-full-access never, dangerFullAccess low, and what stands', 'another client set a wider mode, and the program begins a turn by itself: that turn is written down in the mode it runs in, for the hub too, and what is picked here is said again behind it', show(tw));
 ok(is(twR.ran, tw.ran) && twR.noted === 'read-only never, readOnly low', 'RED (what we told it, alone): as one that changes nothing', show(twR));
 ok(is(tl.ran, [`one: ${WIDE}`, `the goal: ${RO}`]) && tl.noted === 'read-only never, readOnly low, and what stands', '…and so with a narrower one', show(tl));
