@@ -2772,6 +2772,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               },
             });
           }
+          OPS.askedThere.arm(id, session);   // row B-8656: a Claude terminal on a paired machine: that machine is asked which conversation its program runs (src/server/claude-there.js; a no for any other)
 
           // B-7e2d (主开发 r11456): A LOCAL TERMINAL codex conversation learns its thread BY ITS OWN PROCESS — the rollout its CLI (a
           // descendant of this conversation's wrapper, proven by number AND start) holds open — never by its folder or its clock, and

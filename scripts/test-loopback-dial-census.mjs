@@ -35,12 +35,13 @@ const TOOL = 'a command line tool, shipped to other machines as a loose file: it
 const THREAD = 'a thread that reads files: what can dial comes with the harness rows and is not used there';
 const CHANNEL = 'the channel registry loads it by the adapter\'s name, in the hub';
 const FILES_ONLY = 'named in a function the standing agent calls for a transcript, after its line has run; what can dial comes with the harness rows';
+const ASKED_LATER = 'named in a function the standing agent calls when it is asked which conversation a terminal runs, after its line has run; what can dial comes with the harness rows';
 const ROWS = {
   'server.js': { on: true, before: {
     'src/server/runtime-boot.js': 'a newer node takes this process\'s place; its module asks other machines, when a person has it fetched',
     'src/server/hub-port.js': 'reads the start word from a pipe it was handed; its module joins the front at a socket file, later' } },
   'src/server/browser-picture-take-worker.js': { on: true, before: {} },   // the hub's one thread that dials (a driven browser's own door)
-  'src/agentd/agentd.js': { on: true, before: { 'src/transcript-service.js': FILES_ONLY, 'src/session-store.js': FILES_ONLY, 'src/codex-session-store.js': FILES_ONLY } },
+  'src/agentd/agentd.js': { on: true, before: { 'src/transcript-service.js': FILES_ONLY, 'src/session-store.js': FILES_ONLY, 'src/codex-session-store.js': FILES_ONLY, 'src/claude-lock-rule.js': ASKED_LATER } },
   'src/agentd/attach-cli.js': { on: true, before: {} },
 
   'data/bin/acp-wrapper.js': { not: WRAPPER }, 'data/bin/agy-wrapper.js': { not: WRAPPER }, 'data/bin/codex-chat-wrapper.js': { not: WRAPPER },

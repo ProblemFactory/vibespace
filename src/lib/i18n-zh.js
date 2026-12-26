@@ -19980,4 +19980,7 @@ export default {
   "as many conversations of its key run as that key may have at a time — the words wait for its next turn": "开它的那把 key 同时运行的对话已经到上限——消息会等到它下一轮",
   "it is a worker of a team, and what it may do without asking could not be read — resume it yourself": "它是一个小组的工人，它不用问就能做什么，现在读不出来——请你自己恢复它",
   "it is a worker of a team, and what it may do without asking is no longer what you confirmed — resume it yourself": "它是一个小组的工人，它不用问就能做的事，已经不是你确认过的那些——请你自己恢复它",
+  "Not known: the connection to its machine was interrupted, or VibeSpace was started again on one of the two. What was ticked for it at its start is not given, and its settings are not saved for a later Resume. A new terminal there shows its conversation again.": "不清楚：它与那台机器的连接曾经中断，或者其中一边的 VibeSpace 重新启动过。启动时为它勾选的权限不会给它，它的设置也不会为以后的恢复保存。在那台机器上新开的终端会重新显示它的对话。",
+  "Not known: on this kind of machine (a Mac, for example) VibeSpace cannot tell which conversation a terminal runs. What was ticked for it at its start is not given, and its settings are not saved for a later Resume. A chat there always shows its conversation.": "不清楚：在这类机器上（例如 Mac），VibeSpace 无法得知终端里运行的是哪个对话。启动时为它勾选的权限不会给它，它的设置也不会为以后的恢复保存。那台机器上的聊天总会显示它的对话。",
+  "Not known: the VibeSpace agent on its machine is older than this version. What was ticked for it at its start is not given, and its settings are not saved for a later Resume. Reconnect the machine to upgrade it: a new terminal there then shows its conversation.": "不清楚：那台机器上的 VibeSpace agent 比这个版本旧。启动时为它勾选的权限不会给它，它的设置也不会为以后的恢复保存。重新连接那台机器即可升级它，之后在那里新开的终端会显示它的对话。",
 };

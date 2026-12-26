@@ -868,24 +868,27 @@ console.log('⑥ WIRING — both capture sites use the ONE module');
   ok(!/lockData\.startedAt|claimed\.add\(os\.claudeSessionId\)|pickClaudeLock\(|readClaudeLocks\(|tryCapture\(15\)/.test(wc + br), 'CENSUS: no inline lock-matching loop and no capped claude chain left in ws-create / boot-restore');
 }
 
-console.log('⑦ NEGATIVE CONTROLS for ⑥ (patched copies of src/claude-lock-capture.js)');
+console.log('⑦ NEGATIVE CONTROLS for ⑥ (patched copies of src/claude-lock-capture.js, and of the rule it asks: src/claude-lock-rule.js)');
 {
   const M = globalThis.__forkMutants;
   const lcSrc = fs.readFileSync(LC_PATH, 'utf8');
   const mut = (tag, from, to) => { const t = lcSrc.replace(from, to); ok(t !== lcSrc, `control (${tag}) edit applied`); return M.load('src/claude-lock-capture.js', t, tag); };
+  // row B-8656: whose a lock is stands in a file of its own, which a paired machine's agent asks too: its copy, under a capture that asks that copy
+  const RULE = 'src/claude-lock-rule.js', ruleSrc = fs.readFileSync(path.join(REPO, RULE), 'utf8'), ASKS = "require('./claude-lock-rule.js');\n";
+  const mutRule = (tag, from, to) => { const t = ruleSrc.replace(from, to), p = M.write(RULE, t, `rule-${tag}`), over = lcSrc.replace(ASKS, `require(${JSON.stringify(p)});\n`); ok(t !== ruleSrc && over !== lcSrc, `control (${tag}) edit applied`); return M.load('src/claude-lock-capture.js', over, tag); };
   const LCc = mut('c', "  return !!session._forkRequested;\n", '  return false;\n');
   const rc = chainJudged(await terminalForkChain(LCc));
   ok(!rc.captured && !rc.bound && !rc.groups, 'control (c): the capture gated on an EMPTY id (the shipped gate) ⇒ the terminal fork keeps the parent id, nothing binds ⇒ ⑥ RED (round-1 finding 1, reproduced)');
   const LCd = mut('d', '    if (os._forkRequested) continue;\n', '');
   const rd1 = parentRace(LCd, 'fork-first'), rd2 = parentRace(LCd, 'parent-first');
   ok(rd1.pick !== PARENT && rd2.pick !== PARENT, 'control (d): a fork\'s seed counted as a claim ⇒ the parent cannot adopt its own lock ⇒ ⑥ RED (round-1 finding 3)', JSON.stringify({ rd1, rd2 }));
-  const LCe = mut('e', '    const d = Number(pidDepth(l.pid)) || 0;\n', '    const d = 1;\n');
+  const LCe = mutRule('e', '    const d = Number(pidDepth(l.pid)) || 0;\n', '    const d = 1;\n');
   const re = siblingPicks(LCe, false), re2 = siblingPicks(LCe, false, false), rex = strayJudged(strayPicks(LCe));
   ok(re.f1Early === S2 && re2.f1Early === S2 && !rex.external, 'control (e): the pid witness removed (every lock "ours") ⇒ the earlier session takes its sibling\'s lock, the external lock is adopted ⇒ ⑥ RED (round-2 findings 1+2, reproduced)', JSON.stringify({ re, ext: rex.external }));
-  const LCf = mut('f', '  if (excludeId && best.sessionId === excludeId) return null;\n', '');
+  const LCf = mutRule('f', '  if (excludeId && best.sessionId === excludeId) return null;\n', '');
   const rf = strayPicks(LCf);
   ok(rf.seedLock === PARENT, 'control (f): excludeId removed ⇒ the fork adopts its SEED (the parent\'s id) ⇒ ⑥ RED', JSON.stringify(rf.seedLock));
-  const LCg = mut('g', '  if (!(Number(best.startedAt) >= t0)) return null;\n', '');
+  const LCg = mutRule('g', '  if (!(Number(best.startedAt) >= t0)) return null;\n', '');
   ok(strayPicks(LCg).stale === SD, 'control (g): the start floor removed ⇒ a stale file under a re-used pid name is adopted ⇒ ⑥ RED');
   const LCh = mut('h', '  const step = () => {\n', '  const step = () => {\n    if (n >= 15) { ARMED.delete(session); return; }\n');
   const rh = driveArm(LCh, 40);
@@ -917,7 +920,7 @@ console.log('⑦ NEGATIVE CONTROLS for ⑥ (patched copies of src/claude-lock-ca
   ok(rp.reopened === 2 && rp.armed.length === 0, 'control (p): the R6 re-open call commented out ⇒ nothing is armed ⇒ ⑥ RED (round-3 finding 6: the old substring pin stayed green)', JSON.stringify(rp));
   ok(!/armRestoredCapture\(id, session\);/.test(codeOnly(brP).split('restoreAgentdPipeSessions')[1] || ''), 'control (p): …and the code-only pin no longer sees the call');
   // round 4
-  const LCq = mut('q', `    if (unreadable && !Number.isInteger(Number(l.pid))) continue;
+  const LCq = mutRule('q', `    if (unreadable && !Number.isInteger(Number(l.pid))) continue;
     const d = Number(pidDepth(l.pid)) || 0;`, `    if (unreadable && !Number.isInteger(Number(l.pid))) continue;
     if (claimed && claimed.has(l.sessionId)) continue;
     if (excludeId && l.sessionId === excludeId) continue;
@@ -940,7 +943,7 @@ console.log('⑦ NEGATIVE CONTROLS for ⑥ (patched copies of src/claude-lock-ca
       // round 5`);
   const ruRaw = await nestedLegs(LCu), ru = nestedJudged(ruRaw);
   ok(!ru.torn && ruRaw.torn === SNEST3, 'control (u): the reader skips a torn lock again (the round-4 readClaudeLocks) ⇒ over the real tree the fork adopts the NESTED claude\'s id while its own lock is torn ⇒ ⑥ RED (round-5 finding 2, reproduced)', JSON.stringify({ torn: ruRaw.torn, read: ruRaw.tornRead }));
-  const LCv = mut('v', "    if (unreadable && !Number.isInteger(Number(l.pid))) continue;\n", "    if (unreadable) continue;\n");
+  const LCv = mutRule('v', "    if (unreadable && !Number.isInteger(Number(l.pid))) continue;\n", "    if (unreadable) continue;\n");
   const rvRaw = strayPicks(LCv), rv = strayJudged(rvRaw);
   ok(rvRaw.pastTorn === SNEST && !rv.tornTie, 'control (v): the pick skips an unreadable placeholder ⇒ the nested lock below a torn nearest one is adopted and a torn tie is no tie ⇒ ⑥ RED', JSON.stringify(rv));
   const ct = await consumerLeg(mutCs('t', '  if (!(n <= 3 || n % 100 === 0)) return;\n', ''));

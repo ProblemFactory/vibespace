@@ -49,12 +49,14 @@
 const fs = require('fs');
 const path = require('path');
 const { wentOnIn } = require('./window-conversation.js');   // row B-8c35: handed on, for the pool's engine
+const { pickClaudeLock, wrapperDepthOf, lockWrittenByItsPid } = require('./claude-lock-rule.js');
 
 const claudeRun = (session) => !!session && (session.backend || 'claude') === 'claude';
 /** a Claude conversation on this computer: the one whose lock and transcript this machine reads */
 const localClaude = (session) => claudeRun(session) && !session.host;
-/** …and its terminal on a paired machine: nobody here can ever tell whose conversation it shows (its id carries no time, its transcript lies there), so nothing its start picked is saved with one (conversation-ops settlePicks) */
-const neverTold = (session) => claudeRun(session) && session.mode !== 'chat' && !!session.host;
+/** …and its terminal on another machine, which nobody asks: whose conversation it shows is never told here (its id carries no time, its transcript lies there), so nothing its start picked is saved with one (conversation-ops settlePicks). While a paired machine's agent is asked it is not so (row B-8656:
+ *  src/server/claude-there.js) */
+const neverTold = (session) => claudeRun(session) && session.mode !== 'chat' && !!session.host && session._idThere !== 'waiting';
 
 /** Should the lock capture run (still) for this session?
  *  local + claude + (no id yet | a pending fork still carrying its source's
@@ -82,52 +84,7 @@ function claimedLockIds(activeSessions, selfId) {
   return claimed;
 }
 
-/** PURE: which lock is this session's? `locks` = parsed lock objects (any
- *  order). `pidDepth(pid)` = how many parent hops from that pid reach THIS
- *  session's wrapper (0 / falsy = not ours, dead, or unknown). `isWriter(lock)`
- *  (captureLockId passes `lockWrittenByItsPid`) is asked only of a lock that
- *  already descends from the wrapper — the descendant may be any child of the
- *  CLI. No witness ⇒ null: a lock is never picked by cwd or by clock.
- *  TWO STEPS, IN THIS ORDER (round 4, reproduced on a scratch upgrade): first
- *  the NEAREST live wrapper-descendant lock written by its pid — that lock IS
- *  the session's CLI (a tie is refused: null, the chain asks again); only then
- *  is it judged: the fork seed (`excludeId`), an id another session holds
- *  (`claimed`) or a file older than the session (`createdAt`) ⇒ null. An
- *  UNREADABLE nearest lock (`{pid, unreadable}` from readClaudeLocks, still
- *  asked `isWriter` — with no procStart the pid must be a claude) is no answer
- *  this step either (round 5), never a reason to judge the next one down. The old
- *  one-pass filter skipped the excluded depth-1 lock and let a DEEPER one win:
- *  a restored record misread as a pending fork (its OWN id as the seed) took
- *  the lock of a `claude -p` its Bash tool ran and persisted that foreign id.
- *  A deeper lock is a child of the CLI, never the CLI — no exclusion falls
- *  through to it. */
-function pickClaudeLock({ locks, createdAt, claimed, excludeId = null, pidDepth, isWriter = null, onSeed = null }) {
-  if (typeof pidDepth !== 'function') return null;
-  const t0 = Number(createdAt) || 0;
-  let best = null, bestDepth = Infinity, tie = false;
-  for (const l of locks || []) {
-    if (!l) continue;
-    const unreadable = !!l.unreadable || typeof l.sessionId !== 'string' || !l.sessionId;
-    if (unreadable && !Number.isInteger(Number(l.pid))) continue;
-    const d = Number(pidDepth(l.pid)) || 0;
-    if (d <= 0) continue;
-    if (isWriter && !isWriter(l)) continue; // the live pid must be the process that WROTE this file (round 3)
-    if (d < bestDepth) { best = l; bestDepth = d; tie = false; }
-    else if (d === bestDepth && l.sessionId !== best.sessionId) tie = true; // a placeholder's missing id differs from any real one
-  }
-  if (!best || tie) return null;
-  // round 5: the nearest lock exists but could not be read (torn mid-rewrite)
-  // ⇒ no answer this step; the lock below it is a child's, never judged.
-  // (The start floor below would refuse a placeholder too — it has no
-  // startedAt — but the rule is stated here, not inherited from that one.)
-  if (best.unreadable || typeof best.sessionId !== 'string' || !best.sessionId) return null;
-  // the CLI's own lock, judged — never skipped in favour of a deeper one (round 4)
-  if (onSeed && excludeId && best.sessionId === excludeId && Number(best.startedAt) >= t0) onSeed(best); // the fork proof's sighting (forkResumedParent)
-  if (excludeId && best.sessionId === excludeId) return null;
-  if (claimed && claimed.has(best.sessionId)) return null;
-  if (!(Number(best.startedAt) >= t0)) return null;
-  return best.sessionId;
-}
+// WHICH LOCK IS A SESSION'S OWN, how far a process stands below its wrapper, and who wrote a lock: src/claude-lock-rule.js, the one rule, which a paired machine's agent carries too (row B-8656). Handed on here, for every caller of this file
 
 /** PURE — A FORK IS PROVEN BEFORE THE CHILD WRITES (B-8b7b): a pending fork
  *  whose OWN CLI (the nearest live descendant of its wrapper, written by its
@@ -140,25 +97,6 @@ function forkResumedParent({ locks, createdAt, seedId, pidDepth, isWriter = null
   let seen = null;
   pickClaudeLock({ locks, createdAt, claimed: null, excludeId: seedId, pidDepth, isWriter, onSeed: (l) => { seen = l; } });
   return seen;
-}
-
-/** The ownership walk: pid → its parents, up to `maxHops`, looking for the
- *  session's wrapper. A dead or unreadable pid answers 0 (liveness is part of
- *  the witness). `readPpid` is src/cli-identity.js's (procfs, or ONE ps table). */
-function wrapperDepthOf(wrapperPid, readPpid, maxHops = 8) {
-  const w = Number(wrapperPid);
-  return (pid) => {
-    let p = Number(pid);
-    if (!Number.isInteger(w) || w <= 1 || !Number.isInteger(p) || p <= 1 || p === w) return 0;
-    for (let d = 1; d <= maxHops; d++) {
-      const q = readPpid(p);
-      if (q == null || !Number.isInteger(q)) return 0;
-      if (q === w) return d;
-      if (q <= 1) return 0;
-      p = q;
-    }
-    return 0;
-  };
 }
 
 /** The lock dir as parsed objects; a lock without a pid field is named by
@@ -193,31 +131,6 @@ function readClaudeLocks(dir) {
     }
   }
   return out;
-}
-
-/** IS THE LIVE PID THE PROCESS THAT WROTE THIS LOCK? (round 3, reproduced:
- *  a stale lock under a pid name that now belongs to a `sleep` the CLI ran
- *  descends from the wrapper, starts inside the window, and was adopted — a
- *  restored pending fork cleared its flag on it.) The §4 rule, the one
- *  session-store's isLockClaude applies to discovery: the CLI stamps its own
- *  `/proc/<pid>/stat` field 22 into `procStart` (verified byte-equal on live
- *  locks), so where the lock carries it and the pid is readable they MUST be
- *  equal — a re-used pid name cannot fake a start instant; with no usable
- *  procStart (a macOS lock writes `procStartFt`; an older CLI none) the pid
- *  must BE a claude by cli-identity's one predicate. Pure /proc reads — no
- *  spawn per lock (the fork-tax law). */
-function lockWrittenByItsPid(lock, { procStartOf, isCli } = {}) {
-  const pid = Number(lock && lock.pid);
-  if (!Number.isInteger(pid) || pid <= 1) return false;
-  const ci = (procStartOf && isCli) ? null : require('./cli-identity');
-  const startOf = procStartOf || ci.procStartTicks;
-  const cli = isCli || ci.isCliProcess;
-  const want = lock.procStart != null && /^\d+$/.test(String(lock.procStart)) ? String(lock.procStart) : null;
-  if (want) {
-    const have = startOf(pid);
-    if (have != null) return String(have) === want;
-  }
-  return !!cli(pid, 'claude');
 }
 
 /** The wrapper's own pid, from the sidecar it writes BEFORE it spawns the CLI. */
@@ -481,7 +394,7 @@ async function lookAtLocks(sessions, { sessionsDir, sidecarOf, readPpid, procSta
 }
 
 module.exports = {
-  neverTold, lookAtLocks, wentOnIn,
+  neverTold, claudeRun, lookAtLocks, wentOnIn,
   lockCaptureWanted, claimedLockIds, pickClaudeLock, wrapperDepthOf, readClaudeLocks, wrapperPidOf,
   lockWrittenByItsPid, captureLockId, forkResumedParent, captureForkProof, captureDelay, armLockCapture, adoptCapturedId, restoredForkPending, liveForkPending, addressableId, begunSince, begunIdOf, begunNotOf, begunWord, startWord, startGroupsCounted, startBeganThen, transcriptBegan, forkWaitingOn, waitingForkOf, memberNameOf, ownsItsId,
   forkSourceOf, restoredForkSource,

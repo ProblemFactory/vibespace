@@ -90,6 +90,7 @@ export const CONNECTS = {
   'src/routes/browser.js': { '/api/agent/browser/providers': 'agent' },
   'src/server/browser-access.js': { forwardCdp: ['opened', 'if (by && forwards.has(key)) await openFor(hostId, by);'] },
   'src/server/browser-keeper.js': { askAfterSilence: 'hub', remoteOrphans: 'hub', askAfterBreak: 'hub', keptForward: 'hub', adoptRemote: 'hub' },
+  'src/server/claude-there.js': { linkOf: ['linked', 'D().deviceOf(host)'] },
   'src/server/conversation-deliver.js': { judgeAway: 'hub' },
   'src/server/conversation-ops.js': { settleBegun: ['linked', 'D().deviceOf(s.host)'], later: ['linked', 'D().deviceOf(s.host)'] },
   'src/server/desktop-access.js': { forwardPort: ['opened', 'await hosts.openFor(hostId, by);'], readFile: 'hub', displayFacts: 'hub', linkPing: 'hub', handleIfConnected: ['paired', DIAL], probeDesktop: ['door', 'POST /machine-desktop/connect'], openMachineDesktop: ['door', 'POST /machine-desktop/connect'],

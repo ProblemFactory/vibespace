@@ -104,6 +104,8 @@ function census(T) {
       if (!/broadcastActiveSessions\(\)/.test(lines.slice(i + 1, i + 31).join('\n'))) v.push(`${file}:${i + 1} adopts a captured id without broadcastActiveSessions() within 30 lines`);
     });
   }
+  // …and row B-8656's file calls it by the name of the part it is handed (`listChanged`)
+  if (!/\n  const broadcastActiveSessions = \(\) => \{ try \{ if \(typeof D\(\)\.listChanged === 'function'\) D\(\)\.listChanged\(\); \}/.test(T.sessionFiles['src/server/claude-there.js'] || '') || !/\n {4}listChanged: broadcastActiveSessions,/.test(T.sessionFiles['src/ws-handler.js'] || '')) v.push("src/server/claude-there.js is not handed THE ONE (ws-handler's listChanged)");
   if (!/function broadcastActiveSessions\(\) \{[^\n]*\n\s*try \{ exitProxy\.rejudgeAll\('sessions'\); \} catch \{ \}/.test(T.server)) v.push('server.js: broadcastActiveSessions does not call exitProxy.rejudgeAll');
   // C5 — the exit manager's own writers end in THE ONE re-judge; nothing else drops a pair
   const X = methodsOf(T.exit);
@@ -162,6 +164,8 @@ console.log('① the census');
   ok(verdictOf(c.some((x) => /window-standing\.js:\d+ moves a live session's reach fact/.test(x))), 'CONTROL C4c: a terminal that stops being its conversation without the re-judge is caught', c);
   c = plant('src/server/window-standing.js', '    const patch = ops.beginsHere(s, x, { first: n.first === true });', '    ops.beginsHere(s, x); return;\n  }\n  function never() {\n    const patch = {};');
   ok(verdictOf(c.some((x) => /conversation-ops\.js:\d+ moves a live session's reach fact/.test(x))), 'CONTROL C4c: …and one that goes on with its own next conversation without it', c);
+  c = plant('src/ws-handler.js', '\n    listChanged: broadcastActiveSessions,', '\n    listChanged: () => { },');
+  ok(verdictOf(c.some((x) => /claude-there\.js is not handed THE ONE/.test(x))), 'CONTROL C4d: a terminal on a paired machine whose conversation is learned without the re-judge is caught', c);
   c = plant('exit', "    await this.rejudgeAll('access-changed').done;", "    for (const k of [...this._asks.values()]) { if (k.hostId === hostId) this._settleAsk(k, 'denied', 'revoked'); }");
   ok(gateOf(c.some((x) => /setAccess\(\) does not end in this\.rejudgeAll/.test(x))) && verdictOf(c.some((x) => /setAccess\(\) runs a second ask re-judge loop/.test(x))), 'CONTROL C5: a setAccess with its own loop instead of THE ONE re-judge is caught', c);
 }

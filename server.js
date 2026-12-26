@@ -24,6 +24,7 @@ const { createMessageManager, feedLive, feedPeerCard } = require('./src/normaliz
 const { Telemetry } = require('./src/telemetry');
 const { SyncStore } = require('./src/sync-store');
 const { cwdToProjectDir, SessionMessages, findSessionJsonlPathAsync, dedupWebuiSockets } = require('./src/session-store');
+const { shownOf: idThereOf } = require('./src/server/claude-there.js'); // row B-8656: why a paired machine cannot tell which conversation a terminal there runs
 const { wentOnIn } = require('./src/window-conversation'); // row B-8c35: the live list says which conversation a window's program went on in
 const { addressableId } = require('./src/claude-lock-capture'); // verify r5 (channel-withdraw): the roster's own-id rule — a pending fork is nobody's address
 const { readChildPids } = require('./src/cli-identity');   // THE process reader — /proc first, ONE `ps` table where there is none, never a fork per item
@@ -1471,7 +1472,7 @@ function activeSessionsPayload() {
       backend: s.backend || 'claude',
       backendSessionId: s.backendSessionId || s.claudeSessionId || null,
       sessionKey: getSessionKey(s),
-      claudeSessionId: s.claudeSessionId || null, runs: wentOnIn(s) || undefined, /* row B-8c35: the conversation its program went on in, where that is another one than the window holds */ early: earlyOf(s, id), start: startOf(s, id), standing: standingOf(s), wentOn: wentOnOf(s), /* row B-0848 */ /* row B-34bd: no id of its own yet — a fork that still shows its source's, the groups it was started in */ letGo: s._letGoThreads || undefined, // 主开发 r15104 (b): the threads its ended programs ran — a saved window of it that still names one is no window of that conversation
+      claudeSessionId: s.claudeSessionId || null, runs: wentOnIn(s) || undefined, /* row B-8c35: the conversation its program went on in, where that is another one than the window holds */ idThere: idThereOf(s), /* row B-8656 */ early: earlyOf(s, id), start: startOf(s, id), standing: standingOf(s), wentOn: wentOnOf(s), /* row B-0848 */ /* row B-34bd: no id of its own yet — a fork that still shows its source's, the groups it was started in */ letGo: s._letGoThreads || undefined, // 主开发 r15104 (b): the threads its ended programs ran — a saved window of it that still names one is no window of that conversation
       sourceKind: s.sourceKind || null,
       agentKind: s.agentKind || 'primary',
       agentRole: s.agentRole || '',

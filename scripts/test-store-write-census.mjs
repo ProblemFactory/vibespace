@@ -1656,6 +1656,7 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
           // row B-16eb: what a session's record keeps of its start — what it owes, what was found of the conversation it shows (asked while the store is READ: the birth pass waits for a held one)
           ["src/server/conversation-ops.js", "{ ...(begunNotOf(s) || { is: word, why: 'before' }", 1, "record"],
           ["src/server/conversation-ops.js", "{ is: 'older', why: 'before', groups: [] }", 1, "record"],
+          ["src/server/conversation-ops.js", "{ id: cid, is: 'older', why: 'before', groups: [] ", 1, "record"],   // row B-8656: the machine's own answer says that an older one was brought back; no group yet
           ["src/server/conversation-ops.js", "{ ...s._birthBind, groupIds: [...new Set([...(s._b", 1, "record"],
           ["src/server/conversation-ops.js", "{ id: cid, is: own === false ? 'older' : 'cannot',", 1, "record"],
           ["src/server/exit-routes.js", "{ sessions, groups }", 1, "answer"],

@@ -97,6 +97,7 @@ const LIVE_SESSION_FACTS = Object.freeze({
   // row B-8c35: the id of the conversation that this window's program went on in (after a /clear, say) while the window holds the one before. CARRIED-ONLY here: the
   // row it changes is the newer conversation's, whose `runsIn` and status gate its own card (_merge, _mergeAndRender)
   runs: { digest: null },
+  idThere: { digest: null },                          // row B-8656: why its machine cannot tell which conversation this terminal runs: Session Properties says it (id-there-words.js); no card draws it
   // row B-34bd: { fork, started: [group id] } while the conversation has no id of its own (task-membership earlyFact): the Task Groups' lists ask by it
   // whose row this is and where it was started; it goes once, with the id, so it GATES
   early: { digest: (v) => (v ? `${v.fork ? 'fork' : 'first'} ${(v.started || []).join(' ')}` : '') },

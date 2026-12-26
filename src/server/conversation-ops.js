@@ -49,7 +49,7 @@ const { capsOf } = require('../backend-caps');
 const SPEC = require('../conversation-spec.js');
 const { birthBindVerdict, birthBindOwed, birthBindWithout, sameConversation, startAskedAt } = require('../task-membership.js'); // PURE (lane open-task-binds): a birth group is a membership
 const { spawnGroupIds } = require('../new-session-spec.js'); // PURE: the Task Groups a start names
-const { liveForkPending, waitingForkOf, addressableId, begunSince, begunIdOf, begunNotOf, begunWord, startWord, transcriptBegan } = require('../claude-lock-capture.js');   // a fork that still carries its source's id has none of its own
+const { claudeRun, liveForkPending, waitingForkOf, addressableId, begunSince, begunIdOf, begunNotOf, begunWord, startWord, transcriptBegan } = require('../claude-lock-capture.js');   // a fork that still carries its source's id has none of its own
 const { runValuesOf, keptRunValues, leftPicksOf, paidBy, savedByHub, savedMoved, savedWaits, savedPicksOf } = require('../resume-continuity.js'); // PURE (主开发 r15027): what a run had, for the restart that carries it
 const { wentOnIn } = require('../window-conversation.js'); // row B-8c35: the conversation a window's program runs, where it is another than the window holds
 const PICKS = require('../stated-picks.js'); // PURE (主开发 r15027 / r15029): the stated picks live with the conversation
@@ -1096,6 +1096,16 @@ function opsOver(getDeps) {
     if (a.state === 'own' && a.threadId !== threadId) return null;   // …its program holds another thread now: the hub hears of that one by its own road, and this id is told by nothing here
     const began = begunSince(threadId, at); if (began === null) because('no-time'); return began;
   }
+  /** …AND THE SAME OF A CLAUDE TERMINAL THERE (row B-8656), whose id carries no time: that machine names the conversation its program runs and judges it by the file its program writes (claude-lock-rule beganSince); an answer about another one tells nothing of this → as above */
+  async function deviceClaudeBegan(dm, id, s, cid, { because = () => { }, opened = () => { } } = {}) {
+    if (!dm || typeof dm.claudeOwnConversation !== 'function') return null;
+    const there = require('./claude-there.js'); let a = null; try { a = await there.askThere(dm, id); } catch (e) { if (e && e.code === 'host_needs_daemon') { because('agent-older'); return null; } throw e; }
+    if (!a) return null;
+    if (a.openedAt) opened(a.openedAt);
+    if (a.state === 'not-held' || a.state === 'no-procfs') { because(a.state); return null; }   // (not-held: waited for, as above)
+    if (a.state !== 'own' || a.cid !== cid) return null;
+    const began = there.beganBy(a, s); if (began === null && a.why) because(a.why, a.at); return began;
+  }
   /** WHEN THAT MACHINE STARTED THIS WINDOW'S PROGRAM, by its own clock, kept with the window's record the first time an answer says it (the witness of its thread asks from the start:
    *  codex-session-store deviceOwnThreadAsk; a word of its own in the record, no add waits for it). Row B-fb3d: a paired terminal's program outlives its link and a restart of VibeSpace, and the terminal that comes back to it goes out with no id:
    *  the machine answers «not-held» from then on, for as long as that program runs, and an older conversation brought back in it by then would be told by nobody */
@@ -1130,7 +1140,8 @@ function opsOver(getDeps) {
     if (same && was.timer) clearTimeout(was.timer);
     const ask = { cid, again: 0, at: 0, tries: same ? was.tries : 0, said: same && was.said, moved: same ? was.moved : null, unheld: same ? was.unheld : 0, timer: null, p: null }; let kind = null, unheld = false;
     const because = (k, at) => { if (k === 'not-held') { unheld = true; ask.unheld = ask.unheld || Date.now(); if (Date.now() - ask.unheld >= BEGUN_UNHELD_MS) kind = 'not-its-terminal'; } else if (k !== 'birth-moves') kind = k; else if (ask.moved !== null && ask.moved !== at) kind = 'no-birth'; else ask.moved = at; };   // a birth that is the last change, at two looks with a change between them: that storage keeps none
-    const there = () => (s.host ? (s._agentdSession ? deviceThreadBegan(typeof D().deviceOf === 'function' ? D().deviceOf(s.host) : null, id, cid, { because, kept: s._openedThere, opened: openedSince(id, s) }) : (because('no-agent'), null)) : transcriptBegan(s, cid, because));
+    const far = () => { const dm = typeof D().deviceOf === 'function' ? D().deviceOf(s.host) : null, opened = openedSince(id, s); return claudeRun(s) ? deviceClaudeBegan(dm, id, s, cid, { because, opened }) : deviceThreadBegan(dm, id, cid, { because, kept: s._openedThere, opened }); };
+    const there = () => (s.host ? (s._agentdSession ? far() : (because('no-agent'), null)) : transcriptBegan(s, cid, because));
     ask.p = Promise.resolve().then(there).catch(() => null).then((own) => {
       ask.at = Date.now(); if (!unheld) ask.unheld = 0;   // (its link was lost since: that time begins anew)
       const live = D().activeSessions;
@@ -1161,6 +1172,15 @@ function opsOver(getDeps) {
     BEGUN_ASKS.set(s, ask);
     return ask.p;
   }
+  /** …AND WHERE THE ANSWER THAT BROUGHT THE ID SAYS IT (row B-8656: a Claude terminal on a paired machine; src/server/claude-there.js), nobody is asked: `began` true · false; null: it did not tell, settleBegun asks. What is known of that id already stands (one that a typed flag
+   *  brought back: firstShown writes it in) */
+  function begunTold(id, s, cid, began) {
+    if (typeof began !== 'boolean' || addressableId(s) !== cid || begunNotOf(s) || begunIdOf(s) !== undefined) return;
+    if (began) { s._begunId = cid; keepBegan(s, id); } else { s._begunNot = { id: cid, is: 'older', why: 'before', groups: [] }; keepStart(s, id); }
+    if (waited(id, s)) startHeard();
+  }
+  /** …the one ladder of such terminals: `arm(id, s)` at a create and at a start of the hub, `programOpened(id, s)` where a program was opened in one */
+  const askedThere = require('./claude-there.js').create({ D, openedSince, begunTold });
   /** does this live one (x) go on, or did it go on, with what the start of s owed: a restart of the same conversation that holds the debt, or that has its groups for its own start's */
   const goesOnOf = (s) => (x) => { const owed = s._birthBind ? s._birthBind.groupIds || [s._birthBind.groupId] : null; return !!x && x !== s && addressableId(x) === addressableId(s) && (!!(x._birthBind && x._birthBind.start) || (!!owed && owed.every((g) => (x._initialGroupIds || []).includes(g)))); };
   /** …its window left the live ones before that was known, and a group waited for it: nobody asks after an end, so none of them has it. The journal says so once (its last ask, or the clock's next step, meets that end), and only what stays true: the groups its start owed
@@ -1252,7 +1272,7 @@ function opsOver(getDeps) {
   }
   /** …and is it long enough on its way to be said on the row */
   const startLate = (s) => { const ask = s && BEGUN_ASKS.get(s); return !!ask && ask.tries >= BEGUN_SAID_TRIES; };
-  return { runsElsewhere, savedGoesOn, savedPays: paysNow, savedNoted, savedWentOn, planBegan, planEnds, modeStands, modeRefused, planAtStart, modePressed, takesSaved, savePicksLeft, owedLeft, onDisk, onWayTo, beginsHere, ticksOf, firstPrompt, settleBegun, openedSince, startAsked, startLate, startEnds, startGains, conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, notesFollow, restartNote, resumeNote, savedAsked, handPick, savedWith, notedWith, accountWith, keepAccount, notedGone, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
+  return { runsElsewhere, savedGoesOn, savedPays: paysNow, savedNoted, savedWentOn, planBegan, planEnds, modeStands, modeRefused, planAtStart, modePressed, takesSaved, savePicksLeft, owedLeft, onDisk, onWayTo, beginsHere, ticksOf, firstPrompt, settleBegun, openedSince, askedThere, startAsked, startLate, startEnds, startGains, conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, notesFollow, restartNote, resumeNote, savedAsked, handPick, savedWith, notedWith, accountWith, keepAccount, notedGone, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
 }
 const sharedOps = opsOver(() => shared);
 /** ws-handler's own instance: its parts first, the provided ones (the task store, the spend guard…) behind them. */

@@ -836,8 +836,9 @@ function holdersAnswerOf(v) {
 }
 /** B-7e2d (主开发 r14710 (4)): THE DEVICE PAYS ONE WALK AT A TIME — one walk child in flight, its answer kept `keepMs`; every sid asked
  *  meanwhile is judged (ownThreadOf, in the agent) against that ONE list. `runChild(cb)` starts the walk child (cb(err, stdout)); a
- *  child that fails answers { procfs: null, holders: null } (not known). → walk(): Promise<{ procfs, holders }> */
-function ownWalkKeeper({ runChild, keepMs = 5000, now = Date.now } = {}) {
+ *  child that fails answers { procfs: null, holders: null } (not known). → walk(): Promise<{ procfs, holders }>
+ *  `read(line, or null for a child that failed)` = another walk's own reading of its child's answer (row B-8656: the locks of Claude) */
+function ownWalkKeeper({ runChild, keepMs = 5000, now = Date.now, read = holdersAnswerOf } = {}) {
   let cur = null;
   return function walk() {
     if (cur && !cur.done) return cur.p;
@@ -848,11 +849,11 @@ function ownWalkKeeper({ runChild, keepMs = 5000, now = Date.now } = {}) {
       const fin = (r) => { if (ended) return; ended = true; w.r = r; w.done = true; w.at = now(); resolve(r); };
       try {
         runChild((err, out) => {
-          if (err) { fin({ procfs: null, holders: null }); return; }
+          if (err) { fin(read(null)); return; }
           let v = null; try { v = JSON.parse(String(out || '')); } catch { v = null; }
-          fin(holdersAnswerOf(v));
+          fin(read(v));
         });
-      } catch { fin({ procfs: null, holders: null }); }
+      } catch { fin(read(null)); }
     });
     cur = w;
     return w.p;
@@ -867,6 +868,7 @@ function ownRootsTable() {
     open(rec) { t.set(rec.sid, rec); return rec; },
     exit(rec) { if (rec && t.get(rec.sid) === rec) t.delete(rec.sid); },
     heldFor(sid, hub = null) { const r = typeof sid === 'string' ? t.get(sid) : null; return r && (r.hub || null) === (hub || null) ? r : null; },
+    all() { return [...t.values()]; },   // (row B-8656: the terminals that one walk answers for)
     size() { return t.size; },
   };
 }

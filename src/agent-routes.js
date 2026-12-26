@@ -2148,7 +2148,7 @@ function msgCaller(req, res, ref = null) {
 const NO_CID_YET = 'this session has no conversation id yet — try again after its first turn';
 /** B-7e2d (主开发 r11456): «after its first turn» is FALSE for a terminal codex conversation — its turns name no id; its words come
  *  from its capture's state (src/codex-session-store.js codexIdWhy), else null and NO_CID_YET stands */
-const codexIdWhyOf = (s) => { try { return require('./codex-session-store').codexIdWhy(s); } catch { return null; } };
+const codexIdWhyOf = (s) => { try { return require('./server/claude-there.js').whyNoId(s) || require('./codex-session-store').codexIdWhy(s); } catch { return null; } };   // (row B-8656: a Claude terminal on a paired machine)
 /** …and the one a PENDING FORK gets (verify r3, 2026-09-27): until the harness announces the fork's own id the
  *  session carries its PARENT's conversation id, so a draft it made would be recorded as the parent's (the
  *  receipt — and a "wake now" turn — would land on the parent) and it could withdraw the parent's drafts. The
@@ -2168,7 +2168,7 @@ function ownConversationIdOf(s) {
   if (!s) return { cid: null, why: NO_CID_YET };
   const cid = s.claudeSessionId || s.backendSessionId || null;
   if (!cid) return { cid: null, why: codexIdWhyOf(s) || NO_CID_YET };   // B-7e2d (主开发 r11456): a terminal codex conversation's own true sentence
-  if (liveForkPending(s)) return { cid: null, why: FORK_PENDING };
+  if (liveForkPending(s)) return { cid: null, why: codexIdWhyOf(s) || FORK_PENDING };
   return { cid: addressableId(s), why: null };   // verify r5: the ONE predicate (claude-lock-capture) — the same answer the rosters give
 }
 const JOB_NO_MEMBERSHIP = 'a job token may list, read and send — it never creates a group or changes membership (create / invite / leave / kick / rename / archive / notify); run that from the conversation that owns this job';

@@ -464,15 +464,15 @@ console.log(JSON.stringify({ procs: (r.procs || []).length, ok: (r.procs || []).
   const bridgeOf = (Lib) => new Lib.DialSessionBridge({ deviceForDial: async () => dm, hostTokenFor: () => TOK7, log: () => { } });
   const opened = [];
   // a terminal THROUGH a bridge, by the attach's own words (hello, open-session) on the bridge's port → { sid, pid, file, ctl, A, sock, bridge }
-  const termVia = async (bridge, sid, n) => {
+  const termVia = async (bridge, sid, n, claude = null) => {   // `claude` (row B-8656): a stand-in for that program in place of codex's → its command
     const port = await bridge.ensure({ sid, deviceId: 'b7e2d-device' });
     const sock = net7.connect(port, '127.0.0.1'); await new Promise((r) => sock.once('connect', r));
     const ctl = []; const A = new Mux7(sock, { heartbeat: false, onControl: (m) => ctl.push(m), onData: (c, b) => A.credit(c, b.length) });
-    const t = { sid, pid: 0, file: roll7(n), ctl, A, sock, bridge };
+    const t = { sid, pid: 0, file: claude ? null : roll7(n), ctl, A, sock, bridge };
     opened.push(t);
     A.control({ op: 'hello', protoVersion: PV7, hostToken: TOK7 });
     await factWithin(() => ctl.some((m) => m.op === 'hello-ack'));
-    A.control({ op: 'open-session', chan: 1, cmd: codex7, args: ['-e', HOLD, t.file], cols: 80, rows: 24, cwd: home, env: {} });
+    A.control({ op: 'open-session', chan: 1, ...(claude || { cmd: codex7, args: ['-e', HOLD, t.file] }), cols: 80, rows: 24, cwd: home, env: {} });
     const open = await factWithin(() => ctl.find((m) => m.op === 'session-open'));
     t.pid = open ? open.pid : 0;
     return t;
@@ -514,6 +514,24 @@ console.log(JSON.stringify({ procs: (r.procs || []).length, ok: (r.procs || []).
     const red = standOf(); const redOut = await Promise.race([noGate.prototype.codexOwnThread.call(red, sidB).then(() => 'answered', () => 'refused'), new Promise((res) => setTimeout(() => res('hung'), RED_HANG_MS))]);
     ok(!!oldErr && oldErr.code === 'host_needs_daemon' && old.asked === 0 && redOut === 'hung' && red.asked === 1,
       `B-7e2d r14710: an agent whose hello lacks codex-own-thread is NEVER asked (host_needs_daemon, nothing sent). RED (the gate taken out): the op goes out and is still unanswered at this leg's own bound, RED_HANG_MS ${RED_HANG_MS} ms (${JSON.stringify({ old: old.asked, redOut, red: red.asked })})`);
+    // 4f″. Row B-8656 (主开发 r17851): THE SAME FOR CLAUDE's PROGRAM, whose lock file under the agent's own home names its conversation — each terminal a stand-in `claude` (this node under that name, never the real one) that writes such
+    // a file for itself. Asked together: each its own id, whether it began there, and when that terminal was opened; one whose file was there before the terminal is an older one; after the end nothing is held; an agent without the word is never asked
+    const claude7 = path.join(bin7, 'claude'); fs.symlinkSync(process.execPath, claude7);
+    const cid7 = (n) => `8656beef-0000-4000-8000-${String(n).padStart(12, '0')}`, sess7 = path.join(home, '.claude', 'sessions'), lockOf = (n) => { try { return fs.readdirSync(sess7).filter((f) => f.endsWith('.json')).map((f) => path.join(sess7, f)).find((f) => fs.readFileSync(f, 'utf8').includes(cid7(n))) || null; } catch { return null; } }, proj7 = path.join(home, '.claude', 'projects', require(path.join(REPO, 'src/session-store.js')).cwdToProjectDir(home));
+    const LOCKS = "const fs=require('fs'),d=process.argv[1]+'/.claude/sessions',s=fs.readFileSync('/proc/self/stat','utf8');fs.mkdirSync(d,{recursive:true});fs.writeFileSync(d+'/'+process.pid+'.t',JSON.stringify({pid:process.pid,sessionId:process.argv[2],cwd:process.argv[1],startedAt:Date.now(),procStart:s.slice(s.lastIndexOf(')')+2).split(' ')[19]}));fs.renameSync(d+'/'+process.pid+'.t',d+'/'+process.pid+'.json');setInterval(()=>{},60000)";
+    const oldFile = path.join(proj7, `${cid7(3)}.jsonl`); fs.mkdirSync(proj7, { recursive: true }); fs.writeFileSync(oldFile, '{}\n'); await new Promise((r) => setTimeout(r, 20)); fs.appendFileSync(oldFile, '{}\n'); const os7 = fs.statSync(oldFile), keeps7 = os7.birthtimeMs > 0 && os7.birthtimeMs < os7.ctimeMs;
+    const from7 = Date.now(), cl = []; for (const n of [1, 2, 3]) cl.push(await termVia(bridge, `b8656-${n}-${process.pid}`, 0, n === 2 ? { cmd: '/bin/sh', args: ['-c', '"$0" "$@"; :', claude7, '-e', LOCKS, home, cid7(n)] } : { cmd: claude7, args: ['-e', LOCKS, home, cid7(n)] }));   // (the second one's program stands below the terminal's root, a shell that waits for it)
+    const wrote7 = await factWithin(() => cl.every((t, i) => t.pid > 1 && !!lockOf(i + 1))) && path.basename(lockOf(1)) === `${cl[0].pid}.json` && path.basename(lockOf(2)) !== `${cl[1].pid}.json`, [c1, c2, c3] = await Promise.all(cl.map((t) => dm.claudeOwnConversation(t.sid))), cx = await dm.claudeOwnConversation(`b8656-none-${process.pid}`);
+    ok(wrote7 && [c1, c2, c3].every((a, i) => a.state === 'own' && a.cid === cid7(i + 1) && a.openedAt >= from7 && a.openedAt <= Date.now()) && c1.began === true && c2.began === true && cx.state === 'not-held' && JSON.stringify(Object.keys(bare(c1)).sort()) === JSON.stringify(['began', 'cid', 'openedAt', 'since', 'state']) && !JSON.stringify([c1, c2, c3]).includes(home),
+      `row B-8656: END TO END THROUGH THE DIAL BRIDGE on the REAL agent — three terminals asked together answer each the conversation of its own program, begun there while nothing is written of it, and when that terminal was opened; no folder, and an id with no terminal: not-held (${JSON.stringify({ wrote7, c1: bare(c1), c2: bare(c2), cx: bare(cx) })})`);
+    ok(keeps7 ? c3.began === false && c3.bornAt === Math.floor(os7.birthtimeMs) : c3.began === null && ['no-birth', 'birth-moves'].includes(c3.why), `row B-8656: …and one whose file was there before its terminal is an older conversation${keeps7 ? '' : ' (this file system keeps no birth time: not known, by name)'} (${JSON.stringify(bare(c3))})`);
+    cl[0].A.control({ op: 'kill-session', chan: 1 }); const exit7 = await factWithin(() => cl[0].ctl.some((m) => m.op === 'session-exit')), after7 = await dm.claudeOwnConversation(cl[0].sid);
+    ok(exit7 && after7.state === 'not-held' && after7.cid === null, `row B-8656: its terminal ended: nothing is held under its id any more (${JSON.stringify(bare(after7))})`);
+    const GATE8 = "    if (!conn.info?.capabilities?.includes?.('claude-own-conversation')) throw Object.assign(new Error('this machine\\'s agent does not know claude-own-conversation (capabilities gate)'), { code: 'host_needs_daemon' });\n", lacks8 = caps7.filter((c) => c !== 'claude-own-conversation');
+    const stand8 = () => { const s = { asked: 0 }; s.connect = async () => ({ info: { capabilities: lacks8 } }); s._request = async () => { s.asked++; return {}; }; return s; }, a8 = stand8(), b8 = stand8(), no8 = await DeviceManager.prototype.claudeOwnConversation.call(a8, 'x').then(() => null, (e) => e.code);
+    await mutantCopies('sysinfo-op-b8656', REPO).load('src/agentd/client.js', editAnchor(clientSrc7, GATE8, '', 'src/agentd/client.js'), 'b8656-nogate').DeviceManager.prototype.claudeOwnConversation.call(b8, 'x');
+    ok(lacks8.length === caps7.length - 1 && no8 === 'host_needs_daemon' && a8.asked === 0 && b8.asked === 1, 'row B-8656: an agent whose hello lacks the word is never asked (RED: the client without its gate asks it)');
+    for (const n of [1, 2, 3]) { const f = lockOf(n); if (f) fs.rmSync(f, { force: true }); } fs.rmSync(oldFile, { force: true });
   } finally {
     for (const t of opened) { try { t.A.control({ op: 'kill-session', chan: 1 }); } catch { } try { t.bridge.close(t.sid); } catch { } }
     await factWithin(() => opened.every((t) => !(t.pid > 1) || gone7(t.pid)));

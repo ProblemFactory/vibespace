@@ -395,6 +395,7 @@ const SESSION_FIELDS = {
   _codexCaptureEnded:  { owner: 'ws',     persisted: null,      note: 'B-7e2d: that picker ended without a match, or the conversation is on another machine — the refusal names what is true (codexIdWhy)' },
   _ownWrapper:         { owner: 'ws',     persisted: null,      note: 'B-7e2d F8: the conversation\'s wrapper as it recorded itself at its start {pid, start, boot} — read off the loop once, kept (codex-session-store armCodexWitness)' },
   _codexWitness:       { owner: 'ws',     persisted: null,      note: 'B-7e2d F8: \'waiting\' while the witness capture is armed (r15077: and while the record loses a let-go id, before the device is asked again) — the refusal says «not matched yet» (codexIdWhy)' },
+  _idThere:            { owner: 'ws',     persisted: null,      note: 'row B-8656: a Claude terminal on a paired machine that shows no conversation of its own: \'waiting\' while that machine is asked which one its program runs (src/server/claude-there.js), else why nobody asks any more, one word of its ENDS (not-held, no-procfs, agent-older): Session Properties says it. Gone with the id' },
 };
 
 // Per-session config keys that are NOT a live-session field (the resume carrier census above):

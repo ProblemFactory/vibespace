@@ -517,6 +517,7 @@ const lookAtLate = (id, session) => {
   locksLooked = locksLooked.then(() => new Promise((r) => setTimeout(r, 50))).then(() => { if (lateLook === list) lateLook = null; return lookWithin(list); });
 };
 function armRestoredCapture(id, s) {
+  if (s && s.host) { require('./conversation-ops.js').askedThere.arm(id, s); return; }   // row B-8656: a Claude terminal on a paired machine: that machine is asked
   if (!s || s.host || s.backend !== 'claude' || !lockCaptureWanted(s)) return;
   const { SESSIONS_DIR } = require('../session-store');
   const sidecarPath = sidecarOfRestored(id);
@@ -653,6 +654,7 @@ function dialProgramOpened(id, program) {
   if (!s) return;
   require('../codex-session-store').noteProgramOpened(s);   // an answer still out about the program before it is not adopted
   forgetOpened(s, program);
+  require('./conversation-ops.js').askedThere.programOpened(id, s);   // row B-8656: …and a Claude terminal's machine is asked of this one from its start
   if (letGoThread(id, s, program)) broadcastActiveSessions();
 }
 

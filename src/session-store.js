@@ -538,12 +538,12 @@ const oneTranscriptIndex = () => (indexOut || (indexOut = claudeTranscriptIndex(
  *  folder by rules of its own (a link followed, a space). That tree is the home's own: where the hub's environment names another configuration folder, a file that is not in it proves
  *  nothing (server/handed-sweep.js refuses to judge by it there too). → true · false · null: not known (that, a folder not read, a storage that gives no answer, a file system that keeps no birth time).
  *  `because(kind, at)` names what no later look will change (row B-16eb): 'other-config' · 'no-birth' · 'birth-moves' (its birth is its last change, made `at`: so it is where a storage keeps none, and for a
- *  file just made; whoever asks tells them apart by a second look) */
-async function transcriptBegunSince(claudeSessionId, cwd, since, { because = () => { }, fsp = fs.promises, index = oneTranscriptIndex, pathOf = transcriptPathOf, hung = (fp) => C().fileStorageHung(fp), pause = (ms) => new Promise((r) => setTimeout(r, ms)), configDir = process.env.CLAUDE_CONFIG_DIR || '', homeConfig = path.join(os.homedir(), '.claude') } = {}) {
+ *  file just made; whoever asks tells them apart by a second look). `birth(ms)` hears when a file that tells was made: whoever asks may have another time to hold it against (row B-8656) */
+async function transcriptBegunSince(claudeSessionId, cwd, since, { because = () => { }, birth = () => { }, fsp = fs.promises, index = oneTranscriptIndex, pathOf = transcriptPathOf, hung = (fp) => C().fileStorageHung(fp), pause = (ms) => new Promise((r) => setTimeout(r, ms)), configDir = process.env.CLAUDE_CONFIG_DIR || '', homeConfig = path.join(os.homedir(), '.claude') } = {}) {
   if (!claudeSessionId || !(Number(since) > 0)) return null;
   const GONE = 'gone', look = async (fp) => {
     if (hung(fp)) return null;   // the memory calls it the storage's: no stat
-    try { const st = await fsp.stat(fp), born = st.birthtimeMs > 0 && st.birthtimeMs < st.ctimeMs; if (!born) because(st.birthtimeMs > 0 ? 'birth-moves' : 'no-birth', st.ctimeMs); return born ? st.birthtimeMs >= Number(since) : null; }   // (a birth the last change stands in for is none)
+    try { const st = await fsp.stat(fp), born = st.birthtimeMs > 0 && st.birthtimeMs < st.ctimeMs; if (!born) because(st.birthtimeMs > 0 ? 'birth-moves' : 'no-birth', st.ctimeMs); if (born) birth(st.birthtimeMs); return born ? st.birthtimeMs >= Number(since) : null; }   // (a birth the last change stands in for is none)
     catch (e) { return e && e.code === 'ENOENT' ? GONE : null; }
   };
   const own = pathOf(claudeSessionId, cwd), there = own ? await look(own) : GONE;

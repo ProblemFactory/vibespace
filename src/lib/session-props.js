@@ -21,6 +21,8 @@ import { ownedJobsView } from '../job-model.js'; // B-70f9 ② (PURE): the jobs 
 import { liveIdOf } from '../task-membership.js'; // PURE (row B-34bd): a row's live session
 import { savedMode } from '../saved-mode.js'; // PURE CJS (row B-4e07): the mode a conversation starts in
 import { btn as textBtn, icon as uiIcon } from './channel-chrome.js'; // the house text button (`mounts-btn`) and the tree's own icons
+import { idThereWords } from './id-there-words.js'; // row B-8656 (PURE): why a terminal on a paired machine shows no conversation
+import { agentUpdateDoor } from './agent-update-door.js'; // …and the way out where its machine's agent is too old to say it
 import { cpuPriorityWords } from './cpu-priority-words.js'; // B-460d (PURE): the CPU priority the conversation started at
 import { mountMayUse } from './may-use-section.js'; // unit what-it-may-use: «What it may use» — every door, by what (GET /api/may-use)
 import { pressHold } from './may-use-rows.js'; // row B-604a: the window is not drawn anew under a person's press
@@ -334,7 +336,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
   // whole moved at every carried fact the window never draws (a working conversation's steps, several a turn: `todo`) and drew the
   // window whole each time. The census (scripts/test-record-clear.mjs) holds this list to those reads, both ways: a field read with no
   // place here is red, and so is one here that no read carries
-  const SIG_FIELDS = ['agentKind', 'agentNickname', 'agentRole', 'auth', 'autoAllowed', 'backend', 'backendSessionId', 'browserCap', 'browserFact', 'browserKey', 'claudeSessionId', 'cpuNice', 'cwd', 'early', 'effort', 'effortOrigin', 'fileCheckpoints', 'host', 'hostName', 'mode', 'modelOrigin', 'name', 'outputStyle', 'pid', 'poolPin', 'sessionId', 'spawnModel', 'startedAt', 'status', 'webuiId', 'webuiMode', 'webuiName', 'worktree', 'worktreePath'];
+  const SIG_FIELDS = ['agentKind', 'agentNickname', 'agentRole', 'auth', 'autoAllowed', 'backend', 'backendSessionId', 'browserCap', 'browserFact', 'browserKey', 'claudeSessionId', 'cpuNice', 'cwd', 'early', 'effort', 'effortOrigin', 'fileCheckpoints', 'host', 'hostName', 'idThere', 'mode', 'modelOrigin', 'name', 'outputStyle', 'pid', 'poolPin', 'sessionId', 'spawnModel', 'startedAt', 'status', 'webuiId', 'webuiMode', 'webuiName', 'worktree', 'worktreePath'];
   let lastViewSig = null;
   const viewSig = () => {
     const s = findSession();
@@ -483,6 +485,8 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     const idSec = section(t('Identity'));
     row(idSec, t('Name'), escHtml(displayName) + (customName ? ` <span class="sp-dim-note">${escHtml(t('(custom)'))}</span>` : ''));
     row(idSec, t('ID'), escHtml(s.sessionId || ''), { copy: s.sessionId || '' });
+    const noConv = idThereWords(s.idThere, t), convRow = noConv ? row(idSec, t('Conversation'), escHtml(noConv), { wrap: true }) : null;
+    if (convRow && s.idThere === 'agent-older') convRow.lastChild.append(' ', agentUpdateDoor(s.host || null, { cls: 'mounts-btn need-door agent-update-door', app }));   // that machine's old agent: the way to its update, on its line
     if (/^bk-[0-9a-f]{8}$/.test(String(s.browserKey || ''))) row(idSec, t('Browser key'), escHtml(s.browserKey), { copy: s.browserKey });   // B-ae8c (主开发 r11922 (b)): the key the journal names this conversation's browser by — only for one that has one
     const bm = getBackendMeta(s.backend || 'claude');
     const agentBits = [bm.label, (s.agentKind && s.agentKind !== 'primary') ? getAgentKindMeta(s.agentKind).label : null, getAgentRoleLabel(s.agentRole), s.agentNickname || null].filter(Boolean).join(' / ');
