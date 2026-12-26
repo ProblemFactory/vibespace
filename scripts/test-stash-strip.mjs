@@ -1894,9 +1894,10 @@ console.log('⑤ negative controls (patched scratch copies)');
   const anchor8 = "    // drain is on disk already (`landed`, not enumerable — never in a record) — a hand-over holds its reply behind it, off the loop\n    const drained = this._saveNotifs();\n";
   const LazyNotifs = MUT.load('src/jobs.js', anchored(jbsrc, anchor8, "    const drained = { ok: true };   // MUTANT: the drain persists lazily\n", 'the drain persists at once'), 'lazy-notifs');
   {
-    const R8 = rig2({ jobsModule: LazyNotifs });
+    const R8 = rig2({ jobsModule: LazyNotifs, deferPost: true });
     R8.jm._stashNotif(R8.CID, job('j1', 'nightly'), { what: 'ctl-lazy-job' }, 'not reachable'); R8.jm._save();
-    await R8.view.handOver('w1');
+    const q8 = R8.view.handOver('w1'); await R8.posting(); await R8.jm.whenNotifsLanded({ timeoutMs: 8000 });   // B-574d: what waits and its claim are HANDED to the store's writer: on disk before the post goes, so what is read below is the drain's own write or the want of it
+    await R8.release(); await q8;
     ok((JSON.parse(fs.readFileSync(path.join(R8.dir, 'job-notifications.json'), 'utf8'))[R8.CID] || []).length === 1, 'CONTROL the jobs drain persisted on the 2 s tick: right after a delivered hand-over the notifs file still holds the job result (②c can go red)');
   }
   // the restorer removed: the frame that came back is ONE blob
