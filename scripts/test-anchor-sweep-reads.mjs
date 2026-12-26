@@ -15,6 +15,8 @@
 //  ⑩ (r7436 (2)) one file with a LASTING fault is «not read», said once; the store ready without it (RED: every fault rethrown)
 //  ⑩ (r7308) a last line read SHORT at the prime ⇒ the prime rejects, the store not ready, lastAnchor reads whole (RED: the release
 //     parses the short text: an earlier line kept as the last)
+//  ⑪ (B-9a2a) rows of the hub's own that come behind the sweep's gate: the step waits for them; late, or the ledger loading: nothing is
+//     written, the next sweep writes it (RED: no wait; written though late)
 //  ⑤ RED CONTROLS (copies through scratch.mjs anchored): the kept line cut (the release's whole read every minute), the view
 //     cut (the fresh step's estimator stats the file), the repair's notice cut (a stale kept line: the release records, it not)
 import fs from 'node:fs';
@@ -78,14 +80,14 @@ function seedData() {
   }
   return { root, dataDir, cacheDir, aDir, am, ids, last };
 }
-function engineOf(engMod, d) {
+function engineOf(engMod, d, ledger = null) {
   const { ClaudeCodeAdapter } = require(path.join(REPO, 'src/adapters/claude-code.js'));
   const app = { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} };
   const eng = engMod.create({
     app, rootDir: d.root, USAGE_CACHE_DIR: d.cacheDir, activeSessions: new Map(), wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { },
     serverNotice: () => { }, serverSetting: () => undefined, getAccounts: () => d.am,
     getHosts: () => ({ device: async () => ({ poolOrders: async () => { }, ackPoolOrdersLog() { } }) }),
-    getUsageHistory: () => ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter },
+    getUsageHistory: () => ledger || ({ _cost: () => 0, ingestRemoteEvents() { } }), recordUsageAttribution() { }, adapterRegistry: { get: () => ClaudeCodeAdapter },
     getAutoResume: () => ({ armIfEnabled() { }, noteFireOutcome() { }, noteRecovered() { }, noteNoPoolTarget() { } }), getQuotaProbe: () => null, getSessionMetaStore: () => null,
   });
   return { eng, est: app.locals.usageEstimator };
@@ -366,5 +368,29 @@ const shortPrime = async (Mod, tag) => {
   const RelL = M.load('src/usage-anchors.js', anchored(A_SRC, NOW_LAST, '          throw e;\n', 'r7436 the tip before: every fault rethrown'), 'r7436-rethrow-all');
   const Lr = await lasting(RelL, 'rethrow');
   ok(!!(Lr.ready === false && Lr.threw === 'EISDIR'), `⑩ RED CONTROL (every fault rethrown, the tip before r7436): the store is NEVER ready while that one file is bad (${Lr.threw})`, Lr);
+}
+// ═══ ⑪ B-9a2a: rows of the hub's own, on their way into its ledger when the sweep is at its step (an anchor keeps what was spent since the last one, for good) ═══
+console.log('\n— ⑪ rows that come behind the sweep\'s gate are waited for; late, or the ledger loading: nothing is written until the next sweep');
+const rowsCome = async (E, how = 'soon') => {
+  const d = seedData(), f = d.last.A.file, o = {}, turn = () => new Promise((r) => setImmediate(r)), grew = () => lineCount(landedFile(f)) - ANCHORS;
+  let coming = null, loading = null, land = null, waited = 0, done = false; const landing = new Promise((r) => { land = r; });
+  const w = await quiet(async () => engineOf(E, d, { _cost: () => 0, ingestRemoteEvents() { }, ledgerLoading: () => loading, rowsUnderWay: () => coming, rowsRead: () => { waited++; return landing; }, whenWarm: () => landing }));
+  await quiet(() => w.eng.usageAnchors.prime()); moveCache(d, 'A', d.last.A.fetchedAt + 600e3);
+  const run = quiet(() => w.eng.sweepUsageAnchors()).then(() => { done = true; });   // it has begun, and nothing was on its way
+  if (how === 'loading') loading = { bytesLeft: 1 }; else coming = { underWay: true, bytesLeft: null, ...(how === 'late' ? { late: true } : {}) };
+  for (const end = performance.now() + 5000; !done && !waited && performance.now() < end;) await turn();
+  for (let k = 0; k < 20; k++) await turn();
+  o.waits = !done; o.meanwhile = grew(); coming = loading = null; land(); await run; o.after = grew();
+  if (how !== 'soon') { await quiet(() => w.eng.sweepUsageAnchors()); o.next = grew(); }
+  return o;
+};
+{
+  const WAIT = '        const rows = _wholeLedger.rowsIn(); if (!rows) break;\n        await rows;\n', SKIP = '      if (_wholeLedger.loading()) continue;';
+  const soon = await rowsCome(ENG), late = await rowsCome(ENG, 'late'), load = await rowsCome(ENG, 'loading');
+  ok(soon.waits && soon.meanwhile === 0 && soon.after === 1, '⑪ rows on their way: the step waits, and its one line is written once they are in', soon);
+  ok([late, load].every((r) => !r.waits && r.after === 0 && r.next === 1), '⑪ late, or the ledger loading: the sweep goes on without that group and writes nothing of it; the next sweep does', { late, load });
+  const noSkip = anchored(E_SRC, SKIP, '      ', 'written whatever the ledger says'), r1 = await rowsCome(M.load('src/server/usage-pool-engine.js', anchored(noSkip, WAIT, '        break;\n', 'the step does not wait'), 'sweep-no-wait')), r2 = await rowsCome(M.load('src/server/usage-pool-engine.js', noSkip, 'sweep-late'), 'late');
+  ok(!r1.waits && r1.meanwhile === 1, '⑪ RED CONTROL (no wait): the line is written without the rows', r1);
+  ok(!r2.waits && r2.after === 1, '⑪ RED CONTROL (the wait alone): with the rows late, the line is written without them', r2);
 }
 report();

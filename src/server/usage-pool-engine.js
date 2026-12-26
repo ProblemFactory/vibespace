@@ -583,11 +583,11 @@ async function pushSealedOrders(poolId) {
 // the boot warm, the automatic pool decision is skipped while it loads and every auto pool is decided again at its end
 const _wholeLedger = wholeLedgerGate({
   ledger: usageHistory, log: (m) => console.log(`[usage-pool] ${m}`), prime: () => usageEstimator.primeIfCold(), // A2 (hotfix usage-ledger-walk): the first learn holds the sweep and the decisions too
-  // B-54e3: the first decision after a start, its files read off the loop first · B-9a2a: what met the gate is decided as it was asked for (a stop: its conversation, as it stands now), then every automatic pool nobody asked for, where the ledger was loading
+  // B-54e3: the first decision after a start, its files read off the loop first · B-9a2a: what met the gate is decided as it was asked for (a stop: its conversation, as it stands now), then every automatic pool nobody asked for, where the ledger was loading — ONE whole pass a pool (heldAsks: it takes that pool's stops with it)
   onWhole: (asks, all) => {
     poolRound(() => {
       for (const [id, how] of asks) { try { const s = how.only ? activeSessions.get(how.only) : null; if (!how.only) maybePoolAutoSwitchForPool(id, how); else if (s) maybePoolAutoSwitch(s, { stop: true }); } catch { } }
-      if (all) for (const a of automaticPools()) if (!asks.some(([id, how]) => id === a.id && !how.only)) { try { maybePoolAutoSwitchForPool(a.id); } catch { } }
+      if (all) for (const a of automaticPools()) if (!asks.some(([id]) => id === a.id)) { try { maybePoolAutoSwitchForPool(a.id); } catch { } }
     });
   },
 });
@@ -637,6 +637,7 @@ function sweepGroups(groups) {
         const rows = _wholeLedger.rowsIn(); if (!rows) break;
         await rows;
       }
+      if (_wholeLedger.loading()) continue;   // …and where they are late, or the ledger is loading, nothing is written: an anchor without them stays for good; the reading is still fresh for the next sweep
       usageEstimator.withView(view, () => step(k, g));
     }
   })();
@@ -5867,8 +5868,15 @@ function preFireProbe(target, session, { personAsked = false, tick = null } = {}
 let _gateTurn = Promise.resolve();
 function gateTurn() { const t = _gateTurn.then(() => new Promise((r) => setImmediate(r))); _gateTurn = t; return t; }
 /** …and where the gate decides the pool in this very call (B-9a2a): the hub's own new rows are read back first, a moment at the most — met by the decision itself they would hold it, and the
- *  probe and the verdict behind it would judge the member the conversation is leaving. The turn is the gate's own again after each wait. */
-async function gateTurnWhole() { for (let n = 0; n < 4; n++) { await gateTurn(); const rows = _wholeLedger.rowsIn(); if (!rows) return; await rows; } }
+ *  probe and the verdict behind it would judge the member the conversation is leaving. The turn is the gate's own again after each wait. Where nothing of the kind is decided (a conversation
+ *  of no pool, or of one that is not automatic) nothing is waited for. */
+async function gateTurnWhole(session) {
+  for (let n = 0; n < 4; n++) {
+    await gateTurn();
+    const a = session && session._accountId ? accounts.get(session._accountId) : null, rows = a && a.type === 'pooled' && a.auto ? _wholeLedger.rowsIn() : null;
+    if (!rows) return; await rows;
+  }
+}
 /** THE FIRE'S LAST CHECK (acceptance r3/r4): the link's member when the pool's verdict names ANOTHER member the link did
  *  not move to — its own verdict on the same reading at the same instant if it cannot serve, else null. */
 function linkHold(session, scope, model, v, at) {
@@ -6743,7 +6751,7 @@ async function beforeAutoResumeFire(id, session, { personAsked = false } = {}) {
     // ONE GATE PER TURN (acceptance r4, the burst — repro/accept-r3/skeptic-r3a-gate-burst-fs.mjs): a tick fires every due
     // conversation's gate in ONE macrotask (60 conversations × 14 members: 500–600 ms of decisions in the tick, base and r3
     // alike), and every gate awaiting one probe resumed in ONE microtask drain — each gate now decides in its own turn
-    await gateTurnWhole();
+    await gateTurnWhole(session);
     // ONE CLOCK (lane pool-silent-members R4, inc-mvsjhna7 13:01:00): the switch and the verdict below judge the SAME
     // instant — the switch read a fractional clock and the verdict a floored one, so at reset + grace the switch moved
     // every conversation onto the member whose window had just landed while the verdict dropped that member
@@ -6778,7 +6786,7 @@ async function beforeAutoResumeFire(id, session, { personAsked = false } = {}) {
     // runs — only the spawn is throttled.
     if (target) await preFireProbe(target, session, { personAsked, tick: gateTick });
     if (session && session._gateDeferred && session._gateDeferred.why === 'tick-bound') return false;   // r6130: no stamp, no read: next tick   // r5863 (1): the bulk resume's attended press asks no unpressed door
-    if (target) await gateTurnWhole(); // …and after the shared probe, each in its own turn again (above)
+    if (target) await gateTurnWhole(session); // …and after the shared probe, each in its own turn again (above)
     // THE FRESH READING DECIDES — IN EVERY GATE (acceptance r2 + r3, reproduced: repro/r2/engine-r2.mjs gate,
     // repro/accept-r2/skeptic-gate-two-trace.mjs): the switch above judged the member it moved to on its CACHE; when the
     // reading after the probe (this gate's own, or the one it awaited) says that member cannot serve after all, the pool

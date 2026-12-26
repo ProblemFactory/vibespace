@@ -917,9 +917,9 @@ const ownRounds = async (mods) => {
 // B-9a2a: THE HUB'S OWN NEW ROWS ARE ON THEIR WAY INTO ITS LEDGER (some ms): a decision that meets them is made when they are in, AS IT WAS ASKED FOR; an automatic continue waits for them
 {
   const met = async (mods, act) => {
-    let coming = { underWay: true, bytesLeft: null }, land = null; const landing = new Promise((r) => { land = r; });
-    const w = world({ S: 6, M: 3, ledger: { ledgerLoading: () => null, rowsUnderWay: () => coming, rowsRead: () => landing, whenWarm: () => landing }, ...(mods ? { mods } : {}) }), E = w.eng, o = {}, decided = () => E._poolEvalAt.get(w.P) > 0;
-    fresh(E); await act(w, E, o); if (o.fire) o.fire.then(() => { o.said = true; }); for (let i = 0, end = performance.now() + 5000; i < 50 || (mods && o.fire && !o.said && performance.now() < end); i++) await turn(); o.early = decided(); o.stands = o.said ? 'answered' : 'waits';
+    let coming = { underWay: true, bytesLeft: null }, land = null, waited = 0; const landing = new Promise((r) => { land = r; });
+    const w = world({ S: 6, M: 3, ledger: { ledgerLoading: () => null, rowsUnderWay: () => coming, rowsRead: () => { waited++; return landing; }, whenWarm: () => landing }, ...(mods ? { mods } : {}) }), E = w.eng, o = {}, decided = () => E._poolEvalAt.get(w.P) > 0;
+    fresh(E); await act(w, E, o); if (o.fire) o.fire.then(() => { o.said = true; }); for (let i = 0, end = performance.now() + 5000; i < 50 || (o.fire && !o.said && !waited && performance.now() < end); i++) await turn(); o.early = decided(); o.stands = o.said ? 'answered' : 'waits'; o.waited = waited;
     await quietly(async () => { coming = null; land(); for (let i = 0; i < 3; i++) await turn(); await E._poolRoundsSettled(); if (o.fire) await o.fire; }); o.decided = decided(); delete o.fire; return o;
   };
   const quietly = async (fn) => { const l = console.log, wa = console.warn; console.log = console.warn = () => { }; try { await fn(); } finally { console.log = l; console.warn = wa; } };
@@ -934,9 +934,14 @@ const ownRounds = async (mods) => {
   const s = await met(null, spent), on = s.on(); ok(JSON.stringify(s.was) === '[0,0]' && JSON.stringify(s.met) === '[0,0]' && on[0] !== 0 && on[1] === 0, `a stop that met them: its conversation leaves the spent member once they are in (member ${on[0]}), and the other one there is not decided for it`, { was: s.was, met: s.met, on });
   // an automatic continue: the pool is decided before it is let through, never skipped
   const go = (w, E, o) => { const one = [...w.sessions.values()][0]; quiet(() => { o.fire = E.beforeAutoResumeFire('conv-0', one); }); };
-  const g = await met(null, go), rg = await met(engCopy([['await gateTurn(); const rows = _wholeLedger.rowsIn(); if (!rows) return; await rows; } }', 'await gateTurn(); return; } }']], 'gate-goes-on'), go);
+  const g = await met(null, go), rg = await met(engCopy([["rows = a && a.type === 'pooled' && a.auto ? _wholeLedger.rowsIn() : null;", 'rows = null;']], 'gate-goes-on'), go);
   ok(!g.early && g.stands === 'waits' && g.decided, 'an automatic continue that meets them waits, and the pool is decided in its own call', g);
   ok(rg.stands === 'answered' && !rg.early, 'RED CONTROL: a gate that goes on lets it through with the pool\'s decision skipped', rg);
+  // …only where a pool is decided there: a conversation on an account of its own, or of a pool whose record still says «by hand» (the switch is retired: no save writes it any more), waits for nothing
+  const alone = (w, E, o) => { [...w.sessions.values()][0]._accountId = w.ids[1]; go(w, E, o); }, byHand = (w, E, o) => { w.am.get(w.P).auto = false; go(w, E, o); };
+  const n1 = await met(null, alone), n2 = await met(null, byHand), rn = await met(engCopy([["rows = a && a.type === 'pooled' && a.auto ? _wholeLedger.rowsIn() : null;", 'rows = _wholeLedger.rowsIn();']], 'gate-waits-for-all'), alone);
+  ok(n1.stands === 'answered' && n1.waited === 0 && n2.stands === 'answered' && n2.waited === 0, 'a continue of a conversation on its own account, or of a pool that is not automatic, does not wait for them', { n1, n2 });
+  ok(rn.stands === 'waits' && rn.waited > 0, 'RED CONTROL: a gate that waits for every conversation holds that one too', rn);
 }
 
 console.log('⑲ THE SAME ANSWERS AND THE SAME ERRORS as the synchronous ask, kind by kind');

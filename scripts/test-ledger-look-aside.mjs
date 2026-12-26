@@ -9,11 +9,14 @@
 //   §4 A READER BETWEEN TWO SLICES lands the rest from memory (RED: a reader that does not counts a part and nothing says so); past the takeover bound it is named «loading» and waited for
 //   §5 A REWRITTEN MONTH is told by the same words on both roads; a folder that cannot be listed changes nothing, and is said once
 //   §6 SLICES OF ANY SIZE: rows, places and append-only proofs = the synchronous pass's, with the bytes in memory and with each slice asked for
-//   §7 A FIGURE ASKED WHILE ROWS ARE ON THEIR WAY is not kept: the pool that waited decides on all of them (RED: on the one the page asked for); nor is a rate written
+//   §7 A FIGURE ASKED WHILE ROWS ARE ON THEIR WAY goes when they are in: the pool that waited decides on all of them (RED: on the one the page asked for); no rate is written
+//      meanwhile, one learned then is learned again. The hook is handed over where the hub makes its ledger
 //   §8 LOOKS THAT FAIL while a row is owed: a pause each, never a spin; a file renamed over or cut short between the sizes and the read; a month that begins meanwhile
 //   §9 WHAT IS OWED, by month: a listed month whose disk is gone holds nothing up; the hub's own does; half of a long pass is «loading» at once; a steady stream is never late;
-//      a commit that stopped half way; the hub's own walk; a cache swapped in that was built before the newest row. Each with its RED
-//   §10 A DECISION THAT WAITED is made as it was asked for; the page says what its answer had to go without
+//      a commit that stopped half way; the hub's own walk; a cache swapped in that was built before the newest row; an append refused at its open, of a machine's batch and of a
+//      commit; a pass that stopped at a commit's cap, or found the month rewritten. Each with its RED
+//   §10 A DECISION THAT WAITED is made as it was asked for, one pass a pool; the page says what its answer had to go without: «the disk has not answered» of a call that is out, never
+//      of a long landing, and since one instant however often it is asked
 // Run: node scripts/test-ledger-look-aside.mjs (no network, no worker)
 import { anchored, scratchDir } from './scratch.mjs';   // FIRST (§113)
 import fs from 'node:fs';
@@ -202,6 +205,9 @@ console.log('§6 slices of any size');
 }
 /** rows of the hub's own, by the one append its writers make: landed, owed, and looked for at once */
 const own = async (w, text, f = w.file) => { await w.u._lanes.run(f, () => w.u._lanes.append(f, { name: 'usage-shards.write', text })); w.u._owe([f]); w.u._absorbStepped(); };
+/** a conversation of `n` billed answers in this world's own home folder: what its walk finds */
+const say = (k) => JSON.stringify({ type: 'assistant', requestId: `req_w${k}`, timestamp: new Date(T - 60e3 + k).toISOString(), cwd: '/srv/app', message: { id: `msg_w${k}`, model: 'claude-fable-5', usage: { input_tokens: 100 + k, output_tokens: 20 } } }) + '\n';
+const talk = (v, n) => { const p = path.join(v.dir, 'home', '.claude', 'projects', '-srv-app'); fs.mkdirSync(p, { recursive: true }); fs.writeFileSync(path.join(p, '11111111-2222-4333-8444-555555555555.jsonl'), Array.from({ length: n }, (_, k) => say(k)).join('')); };
 const EIO = () => { throw Object.assign(new Error('EIO: made up'), { code: 'EIO' }); };
 
 console.log('§7 what is asked while rows are on their way is not kept');
@@ -211,31 +217,35 @@ console.log('§7 what is asked while rows are on their way is not kept');
   const at = (k) => T - (9 - k) * 20 * MIN, line = (k) => ({ ts: at(k), fetchedAt: at(k), source: 'statusline', accountId: ACCT, identityKey: IK, buckets: { fiveHour: { u: 0.1 + k * 0.04, resetsAt }, sevenDay: { u: 0.1 + k * 0.02, resetsAt: resetsAt + 86400 } }, prevFetchedAt: k ? at(k - 1) : null, costSince: k ? { total: 6, byFamily: { fable: 0, opus: 6, sonnet: 0, haiku: 0, other: 0 }, requests: 1 } : null });
   const raw = { fetchedAt: at(8), fiveHour: { utilization: 0.42, resetsAt }, sevenDay: { utilization: 0.26, resetsAt: resetsAt + 86400 } };
   /** a member whose rate is learned; a paired machine's dear batch lands in its file, and the page asks before the hub has read it back */
-  const gap = async (E) => {
+  const gap = async (E, hook = true) => {
     const w = world(UsageHistory, { text: rows(100, 20) + Array.from({ length: 8 }, (_, k) => dear(`t${k}`, at(k) + 5 * MIN)).join('') }), dir = path.join(w.dir, 'usage-anchors'), g = gate(), o = {};
     fs.mkdirSync(dir); fs.writeFileSync(EST.UsageEstimator.prototype._file.call({ dir }, IK), Array.from({ length: 9 }, (_, k) => JSON.stringify(line(k)) + '\n').join(''));
     w.u._acctAt = () => ACCT; w.u._resolveAccount = () => ({ type: 'subscription', name: 'A' });
     const make = (u) => { const e = new E.UsageEstimator({ anchorsDir: dir, usageHistory: u, resolveIdentity: () => ({ identityKey: IK }), lagS: 0 }); e.wrote = 0; e._persistRates = () => { e.wrote++; }; return e; };
     const pct = (e) => { const v = e.estimateFor(ACCT, raw, T); return v && v.fiveHour ? Math.round(v.fiveHour.utilization * 1e4) / 1e4 : null; };
-    const est = make(w.u); await till(() => pct(est) !== null && !est._rateCache.get(IK).stale); o.before = pct(est); est.wrote = 0;
+    const est = make(w.u), all = [est]; w.u._onOwedRead = hook ? (since) => { for (const e of all) e.owedRead(since); } : null;   // the hub's wire (server.js, below)
+    await till(() => pct(est) !== null && !est._rateCache.get(IK).stale); o.before = pct(est); est.wrote = 0;
     const undo = held('readdir', 'usage-history', () => g.shut);
     try {
       await w.u.ingestRemoteEvents('host-m', 'M', Array.from({ length: 6 }, (_, k) => JSON.stringify({ rid: `d${k}`, ts: T - 5 * MIN + k, sid: 'sr', model: 'claude-opus-4-1', cwd: '/srv/app', origin: 'main', i: 400000, cw5: 0, cw1: 0, cr: 0, o: 100 }) + '\n').join(''));
       est.invalidate(IK);   // as the hub does when a machine's batch is in
       const door = E.wholeLedgerGate({ ledger: w.u, onWhole: () => { o.decided = pct(est); } }); o.holds = door.holds('pool-a');
-      o.page = pct(est); const young = make(w.u); await till(() => young.ratesFor(IK)); o.young = { stale: !!young._rateCache.get(IK).stale, wrote: young.wrote };
-      g.open(); await till(() => o.decided !== undefined); await till(() => young.ratesFor(IK) && !young._rateCache.get(IK).stale); o.after = young.wrote;
+      o.page = pct(est); const young = make(w.u); all.push(young); await till(() => young.ratesFor(IK)); o.young = { rate: !!young._rateCache.get(IK), wrote: young.wrote };
+      g.open(); await till(() => o.decided !== undefined); for (let k = 0; k < 400 && !(young.ratesFor(IK) && young.wrote > o.young.wrote); k++) await turn(); o.after = young.wrote - o.young.wrote;
     } finally { g.open(); undo(); }
     const t = make(twin(w)); await till(() => pct(t) !== null); o.truth = pct(t);
     return o;
   };
   const r = await gap(EST);
   ok(r.holds === true && r.page === r.before && r.page < r.truth && r.decided === r.truth, `a batch is in its file and not read back yet: the page is told ${r.page} of the window, the pool waits and decides on ${r.decided}, which is what a ledger read whole says (${r.truth})`, r);
-  ok(r.young.stale === true && r.young.wrote === 0 && r.after >= 1, `a rate first learned in that moment serves it and is not written (${r.young.wrote}); it is learned again once the rows are in, and that one is (${r.after})`, r);
-  const x = await gap(MU.load('src/usage-estimator.js', anchored(anchored(SRCE, 'if (!this._rowsComing()) this._estMemo.set(', 'this._estMemo.set(', 'an estimate is kept whatever is on its way'), '; else this._estMemo.delete(memoKey);', ';', 'and its other half'), 'estimate-kept'));
-  ok(x.decided === x.page && x.decided < x.truth, `RED (an estimate kept meanwhile): the pool waits for the rows, then decides without them (${x.decided}, not ${x.truth})`, x);
-  const y = await gap(MU.load('src/usage-estimator.js', anchored(SRCE, 'const coming = this._rowsComing();', 'const coming = false;', 'a rate is written whatever is on its way'), 'rate-written'));
-  ok(y.young.wrote === 1 && y.young.stale === false, `RED (a rate kept meanwhile): it is written (${y.young.wrote}) and taken for a fresh one`, y);
+  ok(r.young.rate && r.young.wrote === 0 && r.after >= 1, `a rate first learned in that moment serves it and is not written (${r.young.wrote}); it is learned again once the rows are in, and that one is (${r.after})`, r);
+  const x = await gap(EST, false);
+  ok(x.decided === x.page && x.decided < x.truth && x.after === 0, `RED (nobody is told that the rows are in): the pool waits for them, then decides on the figure kept before (${x.decided}, not ${x.truth}); the rate learned without them is not learned again`, x);
+  const y = await gap(MU.load('src/usage-estimator.js', anchored(SRCE, 'if (!this._rowsComing()) this._persistRates(', 'this._persistRates(', 'a rate is written whatever is on its way'), 'rate-written'));
+  ok(y.young.wrote === 1, `RED (a rate written meanwhile): it is on the disk (${y.young.wrote})`, y);
+  // the engine is made before the ledger is, so the hook set there would be dropped without a word (src/server/lazy.js): it is handed over where the ledger is made
+  const made = /new UsageHistory\(\{([\s\S]*?)\n\}\);/.exec(read('server.js')), told = []; new UsageHistory({ dataDir: path.join(TMP, 'none'), homeDir: path.join(TMP, 'none'), onOwedRead: (since) => told.push(since) })._onOwedRead(5);
+  ok(!!made && /onOwedRead: \(since\) => usageEstimator\.owedRead\(since\)/.test(made[1]) && same(told, [5]), 'the hub hands its ledger the hook as it makes it', { made: !!made, told });
 }
 
 console.log('§8 looks that fail, and files that change under one');
@@ -272,7 +282,7 @@ console.log('§9 what is owed, and by which month');
 {
   const FAR = 'events-2001-01.ndjson', linked = (w) => fs.symlinkSync(path.join(w.dir, 'a-disk-that-is-not-there'), path.join(w.base, FAR));
   const dangling = async (UH) => { const w = world(UH); let wholes = 0, n = 0; linked(w); w.u.lookEveryMs = 25; const said = await quiet(async () => { await own(w, rows(200, 1)); wholeLedgerGate({ ledger: w.u, onWhole: () => { wholes++; n = w.n(); } }).holds('pool-a'); for (let k = 0; k < 4; k++) { await (w.u._evCache.absorbing || turn()); w.due(); w.u._loadEvents(); } await w.u._evCache.absorbing; for (let k = 0; k < 5; k++) await turn(); }); const r = { wholes, n, owed: !!w.u.rowsUnderWay(), said }; w.u._owes.clear(); return r; };
-  const d = await dangling(UsageHistory), rd = await dangling(copy('    let more = false;\n    for (const [fn, d] of [...this._owes])', '    let more = false; if ([...shards.values()].includes(null)) return false;\n    for (const [fn, d] of [...this._owes])', 'any-month-holds'));
+  const d = await dangling(UsageHistory), rd = await dangling(copy('    let more = false, from = null;\n', '    let more = false, from = null; if ([...shards.values()].includes(null)) return false;\n', 'any-month-holds'));
   ok(d.wholes === 1 && d.n === 41 && !d.owed && d.said.length === 1 && /of 2001-01 could not be read \(ENOENT\)/.test(d.said[0]), `a listed month whose disk is gone holds nothing up: the hub's own row is in, the pool decides on ${d.n} rows, and the month is said once, by its name and the code, over five looks`, d);
   ok(rd.wholes === 0 && rd.owed, 'RED (a look that must read every month): the pool waits without an end', rd);
   const w = world(); w.u.lookEveryMs = 25; const undo = held('stat', NOWM, EIO), o = {}; await quiet(async () => { fs.appendFileSync(w.file, rows(200, 1)); w.u._owe([w.file]); w.u._absorbStepped(); await w.u._evCache.absorbing; o.owed = !!w.u.rowsUnderWay(); w.u.rowsLateMs = 1e-6; o.late = w.u.ledgerLoading(); o.note = {}; w.u._noteOwed(o.note); undo(); await w.u.whenWarm(); }); o.end = w.u.rowsUnderWay(); o.n = w.n();
@@ -287,19 +297,48 @@ console.log('§9 what is owed, and by which month');
   // rows that keep coming: the debt is as old as the first one the last pass has not brought in
   const drain = async (UH) => { const v = world(UH), seen = []; let k = 0; const real = v.u._owedRead.bind(v.u); v.u._owedRead = (s) => { const more = real(s), r = v.u.rowsUnderWay(); if (r) seen.push(r.since); return more; };
     const un = held('open', NOWM, (_, [flag]) => (flag === 'r' && ++k % 2 === 0 && k <= 8 ? own(v, rows(2000 + k, 1)) : null)); try { await own(v, rows(200, 1)); await v.u.whenWarm(); } finally { un(); } return { seen, n: v.n(), end: v.u.rowsUnderWay() }; };
-  const s = await drain(UsageHistory), rs = await drain(copy('{ d.at = d.since; d.part = false; more = true; }', '{ d.part = false; more = true; }', 'debt-of-the-first'));
+  const s = await drain(UsageHistory), rs = await drain(copy('{ Object.assign(d, d.since, { since: null, part: false }); more = true; }', '{ d.since = null; d.part = false; more = true; }', 'debt-of-the-first'));
   ok(s.seen.length >= 3 && s.seen.every((x, j) => !j || x > s.seen[j - 1]) && s.end === null && s.n === 45, `rows that come while each pass reads: the oldest one owed is a newer one after every pass (${s.seen.length} of them), so a steady stream is never «late»; all ${s.n} rows are in at its end`, s);
   ok(rs.seen.length >= 3 && new Set(rs.seen).size === 1, 'RED (the hour of the first append of all): it grows old while every pass lands', rs);
 
   // a commit that stops half way: what it did append is owed
   process.env.CODEX_HOME = path.join(TMP, 'no-codex');
-  const say = (k) => JSON.stringify({ type: 'assistant', requestId: `req_w${k}`, timestamp: new Date(T - 60e3 + k).toISOString(), cwd: '/srv/app', message: { id: `msg_w${k}`, model: 'claude-fable-5', usage: { input_tokens: 100 + k, output_tokens: 20 } } }) + '\n';
-  const talk = (v, n) => { const p = path.join(v.dir, 'home', '.claude', 'projects', '-srv-app'); fs.mkdirSync(p, { recursive: true }); fs.writeFileSync(path.join(p, '11111111-2222-4333-8444-555555555555.jsonl'), Array.from({ length: n }, (_, k) => say(k)).join('')); };
   const stops = async (UH) => { const v = world(UH), g = gate(), r = {}; let k = 0, wholes = 0; talk(v, 6); v.u._commitSliceBytes = 200; const un = onShardAppend((f, t, write) => { if (++k === 3) throw Object.assign(new Error('ENOSPC: made up'), { code: 'ENOSPC' }); return write(t); }), ud = held('readdir', 'usage-history', () => (k >= 3 ? g.shut : null));
     const realErr = console.error; console.error = () => { }; try { r.walk = await v.u.scan(true); r.owed = !!v.u.rowsUnderWay(); r.held = wholeLedgerGate({ ledger: v.u, onWhole: () => { wholes++; r.n = v.n(); } }).holds('pool-a'); g.open(); if (r.held) await till(() => wholes); } finally { console.error = realErr; g.open(); un(); ud(); } return r; };
-  const c = await stops(UsageHistory), rc = await stops(copy('if (wrote && wrote.size) { this._owe(wrote); this._absorbStepped(); }', '', 'stopped-unowed'));
+  const c = await stops(UsageHistory), rc = await stops(copy('if (wrote.length) { this._owe(wrote); this._absorbStepped(); }', '', 'stopped-unowed'));
   ok(c.walk.error && c.owed && c.held && c.n === 42, `a commit that fails at its third slice: the ${c.n - 40} rows it did append are owed, and the pool waits until they are in`, c);
   ok(rc.walk.error && !rc.held, 'RED (owed only by a commit that ended well): the pool decides at once, without them', rc);
+  // refused at its open, an append wrote nothing: a month whose disk is gone is owed nothing, and holds no pool — a paired machine's batch, and a commit
+  const GONE = Date.UTC(2001, 0, 15), gone = (w) => fs.symlinkSync(path.join(w.dir, 'no-such-disk', FAR), path.join(w.base, FAR)), after = async (v) => { let wholes = 0, n = 0; const holds = wholeLedgerGate({ ledger: v.u, onWhole: () => { wholes++; n = v.n(); } }).holds('pool-a'); for (let k = 0; k < 60 && holds && !wholes; k++) await new Promise((r) => setTimeout(r, 5)); const r = { holds, wholes, n: v.n(), owed: [...v.u._owes.keys()] }; v.u._owes.clear(); return r; };
+  const refusedBatch = async (UH) => { const v = world(UH); let failed = null, r = null; v.u.lookEveryMs = 5; gone(v); await quiet(async () => { await v.u.ingestRemoteEvents('host-m', 'M', remote(1) + JSON.stringify({ ...JSON.parse(remote(2)), ts: GONE }) + '\n').catch((e) => { failed = e.code; }); r = await after(v); }); return { failed, ...r }; };
+  const refusedCommit = async (UH) => { const v = world(UH), r = {}; v.u.lookEveryMs = 5; gone(v); talk(v, 3); fs.appendFileSync(path.join(v.dir, 'home', '.claude', 'projects', '-srv-app', '11111111-2222-4333-8444-555555555555.jsonl'), say(9).replace(/"timestamp":"[^"]+"/, `"timestamp":"${new Date(GONE).toISOString()}"`));
+    const realErr = console.error; console.error = () => { }; try { await quiet(async () => { r.walk = await v.u.scan(true); Object.assign(r, await after(v)); }); } finally { console.error = realErr; } return r; };
+  const f1 = await refusedBatch(UsageHistory), f2 = await refusedBatch(copy('this._owe(this._lanes.begunSince(was).filter((fn) => fn === path.basename(shard)));', 'this._owe([shard]);', 'refused-owed'));
+  ok(f1.failed === 'ENOENT' && (!f1.holds || f1.wholes === 1) && f1.n === 41 && f1.owed.length === 0, `a machine's batch of two months, one of which cannot be opened: that one is owed nothing, the other's row is in (${f1.n}) and the pool decides`, f1);
+  ok(f2.failed === 'ENOENT' && f2.holds && f2.wholes === 0 && same(f2.owed, [FAR]), 'RED (owed whatever became of the append): the pool waits without an end for a row that was never written', f2);
+  const f3 = await refusedCommit(UsageHistory), f4 = await refusedCommit(copy('this._lanes.begunSince(from).filter((fn) => caps.has(fn)) : [];', '[...caps.keys()] : [];', 'refused-commit-owed'));
+  ok(f3.walk.error && (!f3.holds || f3.wholes === 1) && f3.owed.length === 0, 'a commit whose month cannot be opened: nothing of that month is owed, and the pool decides', f3);
+  ok(f4.walk.error && f4.holds && f4.wholes === 0 && f4.owed.includes(FAR), 'RED (every month of the commit owed): the pool waits without an end', f4);
+
+  // read, but not to its end: a commit's cap stops the pass before the row that is owed; the lift looks again
+  const capped = async (UH) => { const v = world(UH), r = {}; let n = 0; v.u.lookEveryMs = 5; v.u._commitCaps = new Map([[NOWM, fs.statSync(v.file).size]]); v.u._commitFrom = v.u._lanes.standing(); await own(v, rows(200, 1)); await v.u._evCache.absorbing; r.read = v.n(); r.owed = !!v.u.rowsUnderWay();
+    r.holds = wholeLedgerGate({ ledger: v.u, onWhole: () => { n = v.n(); } }).holds('pool-a'); for (let k = 0; k < 20; k++) await turn(); r.early = n; v.u._liftCaps(); if (r.holds) await till(() => n); r.decided = n; return r; };
+  const p1 = await capped(UsageHistory), p2 = await capped(copy('at && (at.why || at.short)) {', 'at && at.why) {', 'cap-ends-it'));
+  ok(p1.read === 40 && p1.owed && p1.holds && p1.early === 0 && p1.decided === 41, `a machine's row behind the cap of a commit under way: a pass reads up to the cap, the row stays owed, and the pool decides once the commit is through (on ${p1.decided})`, p1);
+  ok(p2.read === 40 && !p2.owed && !p2.holds, `RED (any pass ends the debt): the pool decides on ${p2.read} rows`, p2);
+  // …and a commit that ends while a pass reads up to its cap: whoever waits for that pass (the walk itself) has all of it
+  const lifted = async (UH) => { const v = world(UH), g2 = gate(); v.u.lookEveryMs = 5; v.u._commitCaps = new Map([[NOWM, fs.statSync(v.file).size]]); v.u._commitFrom = v.u._lanes.standing(); await v.u._lanes.run(v.file, () => v.u._lanes.append(v.file, { name: 'usage-shards.write', text: rows(200, 2) }));
+    const un = held('stat', NOWM, (k) => { if (k === 1) { g2.came(); return g2.shut; } }); try { v.due(); v.u._loadEvents(); await g2.here; v.u._liftCaps(); const p = v.u._absorbStepped(); g2.open(); await p; } finally { g2.open(); un(); } const r = { n: v.n() }; await v.u.whenWarm(); r.end = v.n(); return r; };
+  const l1 = await lifted(UsageHistory), l2 = await lifted(copy('if (at && at.short && d.since !== null) more = true; continue;', 'continue;', 'lift-unseen'));
+  ok(l1.n === 42 && l2.n === 40 && l2.end === 42, `a commit ends while a pass reads up to its cap: the same wait brings its rows (${l1.n}; RED: ${l2.n}, and they come at some later look)`, { l1, l2 });
+  // …or found the month rewritten: what the worker builds is waited for
+  const rewritten = async (UH) => { const v = world(UH), g2 = gate(), r = {}; let n = 0; v.u.lookEveryMs = 5; delete v.u._requestRebuild; v.u._inWorker = async () => { g2.came(); await g2.shut; return { built: new UsageHistory({ dataDir: v.dir, homeDir: path.join(v.dir, 'home') })._packWhole().built }; };
+    await quiet(async () => { await v.u._lanes.run(v.file, () => v.u._lanes.append(v.file, { name: 'usage-shards.write', text: rows(200, 1) })); fs.writeFileSync(v.file + '.x', fs.readFileSync(v.file)); fs.renameSync(v.file + '.x', v.file); v.u._owe([v.file]); v.u._absorbStepped(); await g2.here; await v.u._evCache.absorbing;
+      r.read = v.n(); r.owed = !!v.u.rowsUnderWay(); r.holds = wholeLedgerGate({ ledger: v.u, onWhole: () => { n = v.n(); } }).holds('pool-a'); for (let k = 0; k < 20; k++) await turn(); r.early = n; g2.open(); await v.u.rebuildSettled(); if (r.holds) await till(() => n); r.decided = n; r.end = v.u.rowsUnderWay(); }); return r; };
+  const q1 = await rewritten(UsageHistory), q2 = await rewritten(copy('at && (at.why || at.short)) {', 'at && at.short) {', 'rewrite-ends-it'));
+  ok(q1.read === 40 && q1.owed && q1.holds && q1.early === 0 && q1.decided === 41 && q1.end === null, `a month rewritten while a row of it is owed: the pass that finds it so leaves it to the worker, and the pool decides on what that built (${q1.decided})`, q1);
+  ok(q2.read === 40 && !q2.owed && !q2.holds, `RED (any pass ends the debt): the pool decides on ${q2.read} rows`, q2);
+
   // the hub's own walk, whole: the gate holds from its append to its rows
   const l = world(), g = gate(); let done = false, whole = 0; talk(l, 3); const ur = held('readdir', 'usage-history', () => (l.u._owes.size ? g.shut : null));
   try { const p = l.u.scan(true); p.then(() => { done = true; }); await till(() => l.u.rowsUnderWay()); for (let k = 0; k < 20; k++) await turn(); const at = l.n(), holds = wholeLedgerGate({ ledger: l.u, onWhole: () => { whole = l.n(); } }).holds('pool-a'), open = done; g.open(); await p; await till(() => whole);
@@ -316,7 +355,10 @@ console.log('§10 a decision that waited is made as it was asked for, and a page
 {
   const E = require('../src/usage-estimator.js'), a = E.heldAsks();
   a.put('p1', { kick: true }); a.put('p2', { force: true }); a.put('p1', {}); a.put('p2', { kick: true }); a.put('p3', { kick: true }); a.put('p1', { force: true, only: 's1' }); a.put('p1', { only: 's1' });
-  const got = a.take(); ok(same(got, [['p2', { force: true, kick: false }], ['p1', { force: false, kick: false }], ['p3', { force: false, kick: true }], ['p1', { only: 's1' }]]) && a.take().length === 0, 'each pool\'s asks become one: the forced one first and still forced, a kick only where nobody asked for more, a stop its own conversation\'s, once', got);
+  a.put('p4', { only: 's4' }); a.put('p4', { only: 's4' });
+  const got = a.take(); ok(same(got, [['p1', { force: true, kick: false }], ['p2', { force: true, kick: false }], ['p3', { force: false, kick: true }], ['p4', { only: 's4' }]]) && a.take().length === 0, 'each pool\'s asks become one whole pass, that of its stopped conversation with them: still forced where one of them was, a kick only where nobody asked for more; a stop alone is its own conversation\'s, once', got);
+  const both = (e) => { const h = e.heldAsks(); h.put('p1', { only: 's1', force: true }); h.put('p1', { only: 's2' }); h.put('p2', { only: 's3' }); return h.take(true); }, two = both(E), rtwo = both(MU.load('src/usage-estimator.js', anchored(read('src/usage-estimator.js'), 'if (all || w) whole.set(', 'if (false) whole.set(', 'a stop is a pass of its own'), 'stops-apart'));
+  ok(same(two, [['p1', { force: true, kick: false }], ['p2', { force: false, kick: false }]]) && rtwo.length === 3 && rtwo.every(([, how]) => how.only), `where every pool is due: two stops of one pool are ONE whole pass of it, forced as the first was (RED: ${rtwo.length} passes of their own, and each pool's whole one after them)`, { two, rtwo });
   const w = world(), g = gate(), told = [], undo = held('readdir', 'usage-history', () => g.shut);
   try {
     await own(w, rows(200, 1)); const door = E.wholeLedgerGate({ ledger: w.u, onWhole: (asks, all) => told.push([asks, all]) }); let rowsIn = 'waits';
@@ -324,18 +366,31 @@ console.log('§10 a decision that waited is made as it was asked for, and a page
     ok(h.every(Boolean) && before === 'waits' && same(told, [[[['p1', { force: true, kick: false }]], false]]) && door.rowsIn() === null && w.n() === 41, 'the gate hands back what it held, and nothing of the pools nobody asked for; one who needs its decision at once waits for the rows first', { h, before, told });
   } finally { g.open(); undo(); }
   const l = world(); let loading = { bytesLeft: 1 }, warm; l.u.ledgerLoading = () => loading; l.u.whenWarm = () => new Promise((r) => { warm = r; }); const all = []; const door = E.wholeLedgerGate({ ledger: l.u, log() { }, onWhole: (asks, every) => all.push([asks, every]) });
-  door.holds('p1', { kick: true }); const at = door.rowsIn(); loading = null; warm(); await till(() => all.length); ok(at === null && same(all, [[[['p1', { force: false, kick: true }]], true]]), 'a ledger that was LOADING: every automatic pool is due besides, and no caller waits for it in its own call', { at, all });
+  door.holds('p1', { kick: true }); door.holds('p2', { only: 's2', force: true }); const at = door.rowsIn(); loading = null; warm(); await till(() => all.length); ok(at === null && same(all, [[[['p2', { force: true, kick: false }], ['p1', { force: false, kick: true }]], true]]), 'a ledger that was LOADING: every automatic pool is due besides (a stop there is its pool\'s one pass), and no caller waits for it in its own call', { at, all });
 
   // the page: past its wait the answer says what it had to go without; an ask that is already waiting is let go by the bound
   const p = world(), g3 = gate(), u3 = held('readdir', 'usage-history', () => g3.shut), LN = await import('../src/lib/usage-ledger-note.js');
   try {
     await own(p, rows(200, 1)); p.u.rowsLateMs = 40; p.u.askWalkMs = 40; const note = {}, rid = p.u.eventForRid('req_200'); const ans = await p.u.aggregateAsync({ to: T + DAY }, { note });
     const says = LN.earlyNote({ ...ans, ...note }).map((x) => x.words), found = await rid;
-    ok(ans.totals.requests === 40 && note.walk && note.walk.stands && note.walk.stands.place === 'data' && same(says, [LN.LEDGER_NOTE_WORDS.walkStandsData]) && LN.isEarlyPartial({ ...ans, ...note }) && found === null, `an answer that waited its time for a disk that does not answer: ${ans.totals.requests} rows, and the page says «${says[0]}», drawn «so far» and asked again by itself; one message's look-up is let go too`, { note, says, found });
+    ok(ans.totals.requests === 40 && note.walk && note.walk.stands && note.walk.stands.place === 'data' && note.walk.stands.since === p.u._passCall.at && same(says, [LN.LEDGER_NOTE_WORDS.walkStandsData]) && LN.isEarlyPartial({ ...ans, ...note }) && found === null, `an answer that waited its time for a disk that does not answer: ${ans.totals.requests} rows, and the page says «${says[0]}», drawn «so far» and asked again by itself; one message's look-up is let go too`, { note, says, found });
+    // the machine's clock is set a second on between two asks: the same instants, so the page has nothing to draw anew
+    const since = (v) => { const one = {}, more = {}, real = Date.now; v._noteOwed(one); Date.now = () => real() + 1000; try { v._noteOwed(more); } finally { Date.now = real; } return [one.walk, more.walk]; }, [s1, s2] = since(p.u), KEPT = 'const since = r.wall, call', ds = Object.assign(Object.create(copy(KEPT, 'const since = Math.round(Date.now() - (performance.now() - r.since)), call', 'since-reckoned').prototype), p.u), [d1, d2] = since(ds);
+    ok(s1.stands && same(s1, s2) && d1.since !== d2.since, 'asked twice, it says the same two instants (RED: reckoned at each ask, they move)', { s1, s2, d1, d2 });
     p.u.rowsLateMs = 1e7; const soon = {}; p.u._noteOwed(soon); const next = p.u.eventForRid('req_200'), whole = p.u.aggregateAsync({ to: T + DAY }, { note: (p.after = {}) }); g3.open(); const ev = await next, full = await whole;
     ok(soon.walk && soon.walk.stands === null && !soon.walk.failed && ev && ev.rid === 'req_200' && full.totals.requests === 41 && !p.after.walk, 'the disk answers: both look-ups have the row, and nothing is said', { soon, ev, n: full.totals.requests, after: p.after });
     const kept = { walk: { id: 'x-3', since: 1, stands: { since: 1, place: 'conversations' } } }, was = JSON.stringify(kept); p.u._owe([p.file]); p.u._noteOwed(kept); ok(JSON.stringify(kept) === was, 'what the walk already says of itself is left as it is', kept);
   } finally { g3.open(); u3(); }
+
+  // a long landing is no disk that does not answer: nothing is out then
+  const lands = async (UH) => { const v = world(UH), r = {}; v.add(rows(1000, BIG, { pad: PAD })); await v.u._lanes.run(v.file, () => v.u._lanes.append(v.file, { name: 'usage-shards.write', text: rows(200, 1) })); v.u._owe([v.file]); v.u._absorbStepped(); await till(() => v.u._evCache.pending); v.u.rowsLateMs = 1e-6; const m = {}; v.u._noteOwed(m); r.walk = m.walk; r.landed = v.n() - 40; await v.u.whenWarm(); return r; };
+  const n1 = await lands(UsageHistory), n2 = await lands(MU.load('src/usage-history.js', anchored(anchored(SRC, 'stands = call && performance.now() - r.since >= this._lateMs() && performance.now() - call.t0 >= this._lateMs() / 2,', 'stands = performance.now() - r.since >= this._lateMs(),', 'late is enough'), '{ stands: { since: call.at, place: call.place } }', "{ stands: { since, place: 'data' } }", 'and its other half'), 'late-stands').UsageHistory);
+  ok(n1.landed > 0 && n1.landed < BIG && !!n1.walk && !n1.walk.stands && !n1.walk.failed && !!n2.walk.stands, `rows that take long to land (${n1.landed} of ${BIG + 1} so far): the figures are behind, and no disk is blamed (RED: late is taken for a disk that does not answer)`, { n1, n2 });
+  // …nor in the walk's own word, whose last step is to read its rows back
+  const walks = async (UH) => { const v = world(UH), r = {}; v.u.walkStandsMs = 1e-6; talk(v, 1); const un = onShardAppend(async (f, t, write) => { const x = await write(t); fs.appendFileSync(f, rows(1000, BIG, { pad: PAD })); return x; });
+    try { const w = v.u.scan(true); await till(() => v.u._owes.size && v.u._evCache.pending); r.walk = v.u.walkState(); await w; r.n = v.n(); } finally { un(); } return r; };
+  const m1 = await walks(UsageHistory), m2 = await walks(copy('if (appendedNow) await this._absorbStepped();', "if (appendedNow) await this._walkWait('its new rows, read back', () => this._absorbStepped());", 'read-back-stands'));
+  ok(!!m1.walk && m1.walk.stands === null && m1.n === 41 + BIG && !!m2.walk && !!m2.walk.stands, 'a walk whose rows take long to land says of no disk that it does not answer (RED: its whole last step taken for one call)', { m1, m2 });
 }
 clearInterval(alive);
 report();

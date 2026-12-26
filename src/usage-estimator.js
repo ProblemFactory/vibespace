@@ -929,7 +929,7 @@ class UsageEstimator {
         const rates = _fitRates(r.value, this.priorsFor(f.key));
         f.rates = rates; this._foldEnd(f, true);
         if (f.loading) this._rateCache.set(f.key, { rates, at: Date.now(), partial: true });
-        else { const stale = f.dirty || f.late(); const coming = this._rowsComing(); this._rateCache.set(f.key, { rates, at: f.at, ...(stale || coming ? { stale: true } : {}) }); if (!coming) this._persistRates(f.key, rates, f.nLines); if (stale || coming) this.landedStale = (this.landedStale || 0) + 1; }
+        else { const stale = f.dirty || f.late(); this._rateCache.set(f.key, { rates, at: f.at, t: performance.now(), ...(stale ? { stale: true } : {}) }); if (!this._rowsComing()) this._persistRates(f.key, rates, f.nLines); if (stale) this.landedStale = (this.landedStale || 0) + 1; }
         if (this._movedN) this._movedN.delete(f.key);
         this._ratesLanded(f.key); // round 2 (MUST 2): every estimate built on this identity's earlier rates — or on none — goes
         if (this._foldFail) this._foldFail.delete(f.key);
@@ -1377,9 +1377,16 @@ class UsageEstimator {
     try { const uh = typeof this._usageHistory === 'function' ? this._usageHistory() : this._usageHistory; return uh && typeof uh.ledgerLoading === 'function' ? uh.ledgerLoading() : null; } catch { return null; } // the ONE signal (A2): the ledger's own, its priming hold included
   }
 
-  /** ROWS OF THE HUB'S OWN ON THEIR WAY INTO ITS LEDGER (B-9a2a: `rowsUnderWay`): a figure asked now is answered from what is loaded and is neither KEPT nor WRITTEN — kept, it
-   *  would be what the pool's decision reads once it has waited for those rows. */
+  /** ROWS OF THE HUB'S OWN ON THEIR WAY INTO ITS LEDGER (B-9a2a: `rowsUnderWay`): a figure asked now is answered from what is loaded; nothing learned now is WRITTEN, and what is KEPT
+   *  goes when they are in (owedRead): the pool's decision, which waited for them, reads no figure of before. */
   _rowsComing() { try { const uh = typeof this._usageHistory === 'function' ? this._usageHistory() : this._usageHistory; return !!(uh && typeof uh.rowsUnderWay === 'function' && uh.rowsUnderWay()); } catch { return false; } }
+
+  /** THE LEDGER READ ROWS OF THE HUB'S OWN IT WAS OWED SINCE `from` (performance.now's clock; B-9a2a, usage-history onOwedRead), whoever brought them: every estimate kept until now
+   *  was made without them and goes, and a rate learned since then is learned again. One learned before keeps its time, as ever (a new anchor and a machine's batch end it: invalidate). */
+  owedRead(from) {
+    this._estMemo.clear();
+    for (const c of this._rateCache.values()) if (c.t >= from) c.stale = true;
+  }
 
   // B3 ON THE STORE WRITER (usage-ledger-walk B, rebased onto hub-loop-stalls commit 2 — ONE writer of rates.json): a relearn of
   // every identity costs the loop no read and no write of this file per identity — the copy is read once (the first persist
@@ -1542,7 +1549,7 @@ class UsageEstimator {
         }
       }
     } catch (e) { est = null; if (ik && rates0) this._sayAlone(ik, String((e && e.message) || e).slice(0, 120), 0, 'estimate'); } // round 5: a failed estimate is named (read raw, as the release does)
-    if (!this._rowsComing()) this._estMemo.set(memoKey, { at: nowMs, est, baseFetchedAt, ik, rv, ids }); else this._estMemo.delete(memoKey);
+    this._estMemo.set(memoKey, { at: nowMs, est, baseFetchedAt, ik, rv, ids });
     return ownEstimate(est, rawCache); // read through the member's own «no 5h limit» on EVERY return (the memo is the identity's)
   }
   /** THE VERDICT OF ONE SOURCE'S LANE ON THIS INSTANCE (usage-predict; the hold of the look of 2026-11-15): the WALK over the
@@ -1713,16 +1720,19 @@ function cliRefreshDrift(est, raw, nowMs = Date.now()) {
 // A DECISION THAT WAITED IS MADE AS IT WAS ASKED FOR: `holds(poolId, how)` keeps the ask ({ force, kick, only }: heldAsks) and `onWhole(asks, all)` hands them back; `all`: the ledger was
 // LOADING meanwhile, so every automatic pool is due. An asker that needs the decision in its own call (an automatic continue) waits first: `rowsIn()`.
 /** PURE (its own small map). The pool decisions that met the gate, each pool's asks as ONE: a forced one stays forced, one that owes its decision makes it no kick (the kicks' own gate
- *  still judges the rest), and a conversation's stop (`only`) stays that conversation's. → { put(id, { force, kick, only }), take() → [[id, how]…], the forced first } */
+ *  still judges the rest), and a conversation's stop (`only`) stays that conversation's — but where its pool is decided WHOLE in the same round (asked for, or `all`), that one pass decides
+ *  it too, and is forced where the stop was. → { put(id, { force, kick, only }), take(all) → [[id, how]…], the forced first } */
 function heldAsks() {
   let whole = new Map(), stops = new Map();
   return {
     put(id, { force = false, kick = false, only = null } = {}) {
-      if (only) { stops.set(only, id); return; }
+      if (only) { const s = stops.get(only); stops.set(only, { id, force: force || !!(s && s.force) }); return; }
       const w = whole.get(id); whole.set(id, { force: force || !!(w && w.force), kick: kick && (!w || w.kick) });
     },
-    take() {
-      const out = [...[...whole].sort((a, b) => b[1].force - a[1].force), ...[...stops].map(([only, id]) => [id, { only }])];
+    take(all = false) {
+      const alone = [];
+      for (const [only, s] of stops) { const w = whole.get(s.id); if (all || w) whole.set(s.id, { force: s.force || !!(w && w.force), kick: false }); else alone.push([s.id, { only }]); }
+      const out = [...[...whole].sort((a, b) => b[1].force - a[1].force), ...alone];
       whole = new Map(); stops = new Map();
       return out;
     },
@@ -1745,7 +1755,7 @@ function wholeLedgerGate({ ledger, log = () => {}, onWhole = () => {}, prime = n
       said = false;
       if (failSaid) { failSaid = false; log('the usage ledger\'s first load landed after its failures — the automatic pool decisions and the anchor sweep resume'); }
       for (const fn of queued.splice(0)) { try { fn(); } catch { } }
-      const was = asks.take(), all = held; held = false;
+      const all = held, was = asks.take(all); held = false;
       if (all || was.length) { try { onWhole(was, all); } catch { } }
     });
   };

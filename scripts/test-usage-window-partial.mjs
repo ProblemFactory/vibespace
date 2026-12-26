@@ -18,6 +18,7 @@
 //      does not read the mark draws the short figures as whole. ⑥ the popup's ask by itself: until it is found, closed, or its pace is at its end
 //   ⑦ A WALK THAT COULD NOT READ (主开发 r16419) is no walk that found nothing new: a list, a file or a folder its storage refused or its mount door shut —
 //      the figures stay «so far», the reading is said to fail, what was read is in; «not there» and «not allowed» cry no wolf; each with its RED
+//   ⑨ (B-9a2a) rows of the hub's own its ledger cannot read back: the REAL route hands the fold its own words, and the page says it, since one instant. RED: the route's note cut
 //   ⑧ what the window's own ask begins and names (a walk's count, never its time), a split beside a standing walk, the pace, a hidden page, the popup
 // Run: node scripts/test-usage-window-partial.mjs
 import fs from 'node:fs';
@@ -495,5 +496,23 @@ const EIO = () => Object.assign(new Error('made up: the storage refuses'), { cod
   const p1 = await popup(row + ask, [DISK]), p2 = await popup(row + ask, [DISK, { found: false }, IN]), p3 = await popup(anchored(row, 'if (billing) billing.textContent = val; else ', '', 'a second row each time') + ask, [DISK, { found: false }, IN]);
   ok(p1.asked === NOTE.LEDGER_AGAIN_MS.length + 1 && p1.rows.length === 1 && /a disk the usage is read from does not answer/.test(p1.rows[0]), '⑧ the popup of a message, its own text: asked again by itself, and a disk that does not answer is named', p1);
   ok(p2.asked === 3 && p2.rows.join() === 'made-up' && p3.rows.length === 3, '⑧ …one row, its words replaced once the ledger has the message (RED: a row for each answer)', { p2, p3 });
+}
+
+// ── ⑨ the hub's own new rows, which its ledger's disk does not hand back (B-9a2a) ──
+{
+  const alive = setInterval(() => { }, 1000);   // the waits' timers hold no process
+  const owed = async (tag, routes) => {
+    const uh = ledger(tag, false), ask = routeOf(uh, '/api/usage-stats', routes), q = { from: fromOf(7) }, file = path.join(uh.dir, shardOf(NOW - 60e3)); let go; const shut = new Promise((r) => { go = r; });
+    uh.firstLoadInWorker = true; uh._requestRebuild = () => Promise.resolve(); uh.rowsLateMs = 60; uh.askWalkMs = 60; const before = (await ask(q)).body, look = uh._lookAside; await uh._evCache.absorbing;   // the hub's ledger; its walk has ended, and none is due for 15 s; the look that ask began is over
+    uh._lookAside = async function (c) { await shut; return look.call(this, c); };
+    await uh._lanes.run(file, () => uh._lanes.append(file, { name: 'usage-shards.write', text: JSON.stringify(row(NOW - 60e3)) + '\n' })); uh._owe([file]); uh._absorbStepped();
+    const one = (await ask(q)).body, two = (await ask(q)).body; go(); await uh.whenWarm(); const after = (await ask(q)).body;
+    return { before, one, two, after };
+  };
+  const r = await owed('owed'), d = drawn(NOTE, r.one), red = await owed('owed-red', edited(ROUTES, [['note: onlyPivots ? null : told', 'note: null']], 'the route hands the fold no note')), dr = drawn(NOTE, red.one);
+  ok(!r.before.walk && same(r.one, r.before) && r.one.walk && r.one.walk.stands && r.one.walk.stands.place === 'data' && d.soFar && d.lines.length === 1 && /^The newest usage is missing: the disk of VibeSpace's data folder has not answered since \d{4}-/.test(d.lines[0]), `⑨ the route answers without them, and the page says «${d.lines[0]}», drawn «so far»`, { walk: r.one.walk, drawn: d, before: sumOf(r.before), one: sumOf(r.one), was: r.before.walk || null });
+  ok(JSON.stringify(r.one.walk) === JSON.stringify(r.two.walk) && !r.after.walk && r.after.totals.requests === r.before.totals.requests + 1, '⑨ asked again meanwhile, the same words to the letter; the disk answers: they are in, and nothing is said', { one: r.one.walk, two: r.two.walk, after: sumOf(r.after) });
+  ok(same(red.one, red.before) && !red.one.walk && !dr.soFar, '⑨ RED: a route that hands no note draws the short figures as whole', { walk: red.one.walk, drawn: dr, before: sumOf(red.before), one: sumOf(red.one) });
+  clearInterval(alive);
 }
 report();
