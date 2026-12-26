@@ -847,30 +847,54 @@ if (good?.ok) {
   //      pulled 45 px (the browser keeps the first 15 for itself), and one pulled slowly for 75 px and kept down. What lands within the 50 px
   //      that count as the end is left there too. PageUp and a press on the scrollbar's track go further, but over many frames. Red beside it:
   //      the page as it was, no act read and the follow written under the moving hand (a piece every 16 ms took all six back).
+  const pullBegins = (x, y) => cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });   // the one place where a finger is put down to pull: no press
   const smallLeg = async (act, every, back = false) => {
     const finger = act.startsWith('finger'), touch = (type, y) => cdp('Input.dispatchTouchEvent', { type, touchPoints: y == null ? [] : [{ x: g.x, y }] });
     await cdp('Emulation.setTouchEmulationEnabled', { enabled: finger, maxTouchPoints: finger ? 5 : 1 }); await evaljs('window.__vs.toTail()');
-    const g = await evaljs(`(() => { const l = window.__vs.list, v = window.__vs.view, r = l.getBoundingClientRect(); v._traceRing = []; l.focus({ preventScroll: true });
+    const g = await evaljs(`(() => { const l = window.__vs.list, v = window.__vs.view, r = l.getBoundingClientRect(); v._traceRing = []; v._handWay = 0; l.focus({ preventScroll: true });
       window.__vsFollow = setInterval(() => { if (v._pinned) v._scrollToBottom(); }, ${every}); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
     await sleep(200);
     if (finger) {
-      await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: g.x, y: g.y }] }); for (let d = 5; d <= (act === 'fingerSmall' ? 45 : 75); d += 5) { await touch('touchMove', g.y + d); await sleep(16); }
+      await pullBegins(g.x, g.y); for (let d = 5; d <= (act === 'fingerSmall' ? 45 : 75); d += 5) { await touch('touchMove', g.y + d); await sleep(16); }
       await sleep(250); await touch('touchEnd');
     } else if (act === 'track') {
       const b = await evaljs('window.__vs.bareScrollbar()'), sx = b.right - Math.max(2, b.sbw / 2);
       await Promise.all([barDown(sx, b.top + 60), mouse('mouseReleased', sx, b.top + 60, { button: 'left', clickCount: 1, buttons: 0 })]);
     } else if (act === 'wheel') await mouse('mouseWheel', g.x, g.y, { deltaX: 0, deltaY: -30 });
     else for (const type of ['rawKeyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key: act, code: act, windowsVirtualKeyCode: act === 'PageUp' ? 33 : 38, nativeVirtualKeyCode: act === 'PageUp' ? 33 : 38 });
-    const end = await evaljs('window.__vs.finish(700)'); let home = null;
+    const end = await evaljs('window.__vs.finish(700)'), heard = await evaljs('window.__vs.view._handWay < 0'); let home = null;   // `heard` = the act reached the page and was read as one up
     if (back) { await mouse('mouseWheel', g.x, g.y, { deltaX: 0, deltaY: 300 }); home = await evaljs('window.__vs.finish(700)'); }
     await evaljs('clearInterval(window.__vsFollow)');
-    return { act, every, pinned: end.pinned, fromBottom: end.fromBottom, ...(home && { home: { pinned: home.pinned, fromBottom: home.fromBottom } }), traces: end.traces.filter((x) => /^(un)?pin|userPos|scrolledAway/.test(x)).slice(-6) };
+    return { act, every, heard, pinned: end.pinned, fromBottom: end.fromBottom, ...(home && { home: { pinned: home.pinned, fromBottom: home.fromBottom } }), traces: end.traces.filter((x) => /^(un)?pin|userPos|scrolledAway/.test(x)).slice(-6) };
   };
   const SMALL = ['wheel', 'ArrowUp', 'PageUp', 'track', 'fingerSmall', 'fingerSlow'];
   trusted.small = []; for (const every of [16, 200]) for (const act of SMALL) trusted.small.push(await smallLeg(act, every, act === 'wheel'));
   await evaljs('(() => { const v = window.__vs.view; v._letsGo = () => false; v._scrollToBottom = function () { this._forceScrollToBottom(); }; })()');
   trusted.smallControl = []; for (const act of SMALL) trusted.smallControl.push(await smallLeg(act, 16));
   await evaljs('(() => { const v = window.__vs.view; delete v._letsGo; delete v._scrollToBottom; })()');
+  // …and ROUND IN THE SAME MOVEMENT, 30 px short of an end that has moved on (主开发 r17962): a finger takes the reader 150 px up, 240 px of the reply come, a
+  //      second one brings them down to some 30 px of the new end and, never lifted, up again. They stay where it took them. Red beside it: a view that
+  //      knows only the end it stood at before (no place noted as the pin goes on, nor further down) holds them by that one and takes them down.
+  const roundLeg = async () => {
+    await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); await evaljs('window.__vs.toTail()');
+    const g = await evaljs(`(() => { const l = window.__vs.list, v = window.__vs.view, r = l.getBoundingClientRect(); v._traceRing = [];
+      window.__vsRoom = () => Math.round(l.scrollHeight - l.scrollTop - l.clientHeight); window.__vsFollow = setInterval(() => { if (v._pinned) v._scrollToBottom(); }, 16); return { x: r.left + r.width / 2, y: r.top + r.height / 2, h: r.height }; })()`);
+    const touch = (type, y) => cdp('Input.dispatchTouchEvent', { type, touchPoints: y == null ? [] : [{ x: g.x, y }] }), room = () => evaljs('window.__vsRoom()'), half = Math.round(g.h / 2) - 20;
+    let y = g.y - half; await pullBegins(g.x, y); for (let i = 0; i < 40 && await room() < 150; i++) { await touch('touchMove', y += 5); await sleep(16); } await sleep(250); await touch('touchEnd');
+    await sleep(500); const up = await room();
+    await evaljs('(() => { const d = document.createElement("div"); d.id = "__vsGrown"; d.style.height = "240px"; [...window.__vs.list.querySelectorAll(".chat-msg")].filter((e) => e.offsetParent).pop().append(d); })()'); await sleep(200);
+    y = g.y + half; await pullBegins(g.x, y); let r = await room(); const from = r;
+    for (let i = 0; i < 200 && r > 36 && y > g.y - half; i++) { await touch('touchMove', y -= Math.max(3, Math.min(20, r - 30))); await sleep(16); r = await room(); }
+    const turned = await evaljs('({ room: window.__vsRoom(), pinned: window.__vs.view._pinned })'); for (let i = 0; i < 12; i++) { await touch('touchMove', y += 10); await sleep(16); }
+    await sleep(250); await touch('touchEnd'); const end = await evaljs('window.__vs.finish(700)');
+    await evaljs('(() => { clearInterval(window.__vsFollow); document.getElementById("__vsGrown")?.remove(); })()');
+    return { up, from, turned, pinned: end.pinned, fromBottom: end.fromBottom, traces: end.traces.filter((x) => /^(un)?pin|scrolledAway/.test(x)).slice(-6) };
+  };
+  const formed = (x) => x.up >= 100 && x.from > 300 && x.turned.pinned === true && x.turned.room >= 2 && x.turned.room < 50, rounds = async () => { let x = null; for (let i = 0; i < 3; i++) { x = await roundLeg(); if (formed(x)) break; } return x; };   // (a finger held up by a busy machine for 150 ms at the turn is off the list, and the end is written: again, twice at most)
+  trusted.round = await rounds();
+  await evaljs('(() => { const v = window.__vs.view, was = Object.getPrototypeOf(v)._noteStood; v._noteStood = function (st) { const l = this._messageList; if (l.scrollHeight - st - l.clientHeight < 2) was.call(this, st); }; let kept; Object.defineProperty(v, "_stoodAt", { configurable: true, get: () => kept, set: (x) => { if (x) kept = x; } }); })()');
+  trusted.roundControl = await rounds();
+  await evaljs('(() => { const v = window.__vs.view; delete v._noteStood; delete v._stoodAt; })()');
   await cdp('Emulation.setTouchEmulationEnabled', { enabled: false, maxTouchPoints: 1 });
   // …and TWO NOTCHES DOWN over the last 40 px, the reply 120 px longer as the first is told: the follow is owed until the hand is off, and the notches' own
   //      scrolls are told with more than 50 px still below. The view follows on. Red beside it: those scrolls judged without asking which way the hand went.
@@ -887,7 +911,7 @@ if (good?.ok) {
   };
   trusted.down = await downLeg(); await evaljs('void (window.__vs.view._wentUp = () => null)'); trusted.downControl = await downLeg(); await evaljs('delete window.__vs.view._wentUp;');
   await cdp('Emulation.setFocusEmulationEnabled', { enabled: false });
-  console.log(`  [trusted, a small scroll up under a reply] ${JSON.stringify({ small: trusted.small, control: trusted.smallControl, down: trusted.down, downControl: trusted.downControl })}`);
+  console.log(`  [trusted, a small scroll up under a reply] ${JSON.stringify({ small: trusted.small, control: trusted.smallControl, round: trusted.round, roundControl: trusted.roundControl, down: trusted.down, downControl: trusted.downControl })}`);
   console.log(`  [trusted, Shift+Tab] ${JSON.stringify({ tab: trusted.tab, control: trusted.tabControl, follow: trusted.tabFollow, followControl: trusted.tabFollowControl, box: trusted.box, boxControl: trusted.boxControl })}`);
   console.log(`  [trusted, the bar's track] ${JSON.stringify({ track: trusted.track, control: trusted.trackControl, thumb: trusted.thumb })}`);
 
@@ -926,10 +950,12 @@ if (good?.ok) {
   check('…and its control proves the leg touches the path: with that focus an act wherever it lands the same displacement strands the window in old history',
     trusted.boxControl.moved > 100 && trusted.boxControl.traces.includes('userPos/focus') && trusted.boxControl.pinned === false && trusted.boxControl.fromBottom > 600, JSON.stringify(trusted.boxControl).slice(0, 700));
   check('A SMALL SCROLL UP WHILE A REPLY RUNS (one notch of 30 px, one arrow key, PageUp, the scrollbar\'s track, a finger pulled 45 px, one pulled slowly 75 px): the reader stays where the act took them, a piece of the reply every 16 ms or every 200 ms',
-    trusted.small.length === 12 && trusted.small.every((x) => x.pinned === false && x.fromBottom > 8), JSON.stringify(trusted.small).slice(0, 1800));
+    trusted.small.length === 12 && trusted.small.every((x) => x.heard && x.pinned === false && x.fromBottom > 8), JSON.stringify(trusted.small).slice(0, 1800));
   check('…and back at the end by one notch down the view follows the reply again', trusted.small.filter((x) => x.home).length === 2 && trusted.small.every((x) => !x.home || (x.home.pinned === true && x.home.fromBottom <= 8)), JSON.stringify(trusted.small.filter((x) => x.home)).slice(0, 700));
   check('…and its control proves the leg touches the path: the page as it was takes each of the six back to the end of the reply',
-    trusted.smallControl.length === 6 && trusted.smallControl.every((x) => x.fromBottom <= 8), JSON.stringify(trusted.smallControl).slice(0, 1200));
+    trusted.smallControl.length === 6 && trusted.smallControl.every((x) => x.heard && x.fromBottom <= 8), JSON.stringify(trusted.smallControl).slice(0, 1200));
+  check('…ROUND IN THE SAME MOVEMENT: a finger that comes down to within 50 px of an end that has moved on by 240 px and turns up again leaves the reader where it took them; its control, held by the end of before, is taken down',
+    formed(trusted.round) && formed(trusted.roundControl) && trusted.round.pinned === false && trusted.round.fromBottom >= 80 && trusted.roundControl.pinned === true && trusted.roundControl.fromBottom <= 8, JSON.stringify([trusted.round, trusted.roundControl]).slice(0, 1200));
   check('…TWO NOTCHES DOWN OVER THE LAST 40 px while the reply grows by 120 px under them: the view follows on; its control, that scroll judged without asking which way the hand went, follows no more',
     trusted.down.grown?.some(([room, pin]) => room >= 50 && pin) && trusted.down.pinned === true && trusted.down.fromBottom <= 8 && trusted.downControl.grown && trusted.downControl.pinned === false, JSON.stringify([trusted.down, trusted.downControl]).slice(0, 900));
   // ── ROUND 4 ──

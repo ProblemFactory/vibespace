@@ -17,7 +17,7 @@ import { anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
-const ok = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e ? ' — ' + e : '')); } };
+const ok = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e ? ' — ' + (typeof e === 'object' ? JSON.stringify(e) : e) : '')); } };
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
 // anchor: none) is a red row of this suite's own check naming the anchor and the file; the copy is then built as before (nothing
 // crashes). 'first' = an anchor the product holds more than once today: the first one is patched, as it always was
@@ -279,7 +279,7 @@ ok('a bare CLICK / non-navigation key only stamps input and ends the settle WIND
 ok('…and the message-list listeners route by GRADE: wheel/touchmove/navigation keys position, pointerdown and other keys merely input',
   gateOf(/addEventListener\('wheel', \(e\) => \{[\s\S]{0,400}this\._notePositioning\('wheel'\);/.test(cv))
   && gateOf(/addEventListener\('touchmove', \(\) => this\._notePositioning\('touch'\)/.test(cv))
-  && gateOf(/addEventListener\('pointerdown', \(e\) => \{\s*this\._noteUserInput\(\);\s*this\._pointerDownOnScrollbar = this\._pointerOnScrollbar\(e\);\s*this\._pointerDownScrollTop = this\._messageList\.scrollTop;/.test(cv))
+  && gateOf(/addEventListener\('pointerdown', \(e\) => \{\s*this\._noteUserInput\(\);\s*this\._pointerDownOnScrollbar = !\(e\.button > 1\) && this\._pointerOnScrollbar\(e\);[^\n]*\n\s*this\._pointerDownScrollTop = this\._messageList\.scrollTop;/.test(cv))
   && gateOf(/if \(NAV_KEYS\.includes\(e\.key\)\) this\._notePositioning\('key'\);\s*else this\._noteUserInput\(\);/.test(cv))
   && verdictOf(/const NAV_KEYS = \['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'PageDown', 'PageUp', 'Home', 'End', ' '\];/.test(cv)));
 // ── ROUND 4: the drag signature is WHERE the press landed, never WHEN a
@@ -548,24 +548,26 @@ ok('a POSITIONING act and an off-list NAVIGATION both cancel the chain — a bar
     ok('B-7b3d «followed since»: the follow asked for then or later, or its chain running; an older one, or none, is not', followed({ _followAskedAt: 500 }, 500) && followed({ _followAskedAt: 1 }, 500) === false && followed({}, 500) === false && followed({ _fsbActive: true }, 500));
     // ── WHO LEAVES THE END HAS LEFT IT, HOWEVER LITTLE (主开发 r17803). The REAL listeners of the hand, the REAL scroll listener and the REAL follow, the list a
     // stand-in that tells its scroll with the next frame, as a browser does; `reply` = a reply that grows by `px` every `each` ms, each piece asking for the end
-    const HANDS = cut("    this._messageList.addEventListener('wheel', (e) => {\n      // A wheel is a POSITIONING act", "{ target: e.target, deltaY })) this._handGoes(deltaY);\n    }, { passive: true });");
+    const HANDS = cut("    this._messageList.addEventListener('wheel', (e) => {\n      // A wheel is a POSITIONING act", "if (!fingerInner) this._handGoes(deltaY);\n    }, { passive: true });");
     const BAR = cut("    this._messageList.addEventListener('pointerdown', (e) => {\n      this._noteUserInput();", '    }, { passive: true });'), KEYS = cut("    this._messageList.addEventListener('keydown', (e) => {\n      // NAVIGATION", '    });');
     const NAV = cut('const NAV_KEYS = ', '];'), PIECE = cut('    if (this._pinned) this._scrollToBottom();\n    else if (this._leftEnd) this._scheduleScrollBtnSync();   //', 'grows out of sight');
     ok('r17803 the hand\'s listeners and a piece\'s own ask are found', !!HANDS && !!BAR && !!KEYS && !!NAV && !!PIECE);
+    // (r17962) the page whose catch-up and whose read-only watch ask no arrow: loaded while the clock is still the real one
+    const LATER = 'if (this._pinned) this._scrollToBottom(); else this._syncScrollBtn();', { ChatView: Unasked } = await import(mutantCopies('r843', REPO).write('src/lib/chat-view.js', anchored(cv, LATER, 'if (this._pinned) this._scrollToBottom();', 'the two roads ask no arrow', { count: 2 }), 'no-arrow', { esm: true }));
     const realLater = globalThis.setTimeout, realStyle = globalThis.getComputedStyle; let timers = [];
     globalThis.setTimeout = (fn, ms) => { timers.push({ fn, at: T + (ms || 0) }); return timers.length; };
     globalThis.getComputedStyle = (el) => ({ overflowY: el.scrolls ? 'auto' : 'visible' });
     try {
       const END = 4618, inner = { scrolls: true, scrollTop: 90, scrollHeight: 900, clientHeight: 300 };
-      const hand = (over = {}, listen) => {
+      const hand = (over = {}, listen, bar = BAR, text = PIECE) => {
         timers = []; const s = scene(listen), { list, v } = s, on = {}; let told = list.scrollTop, hidden = true;
         inner.parentElement = list;
         const kept = list._l.scroll; list.addEventListener = (t, fn) => { (on[t] = on[t] || []).push(fn); };
         Object.assign(v, { _chooseAim() { }, _clearWheelCarry() { }, _pointerOnScrollbar: () => true, _pressPages: () => false, _pointerDownOnScrollbar: false, _scrollBtn: { classList: { add() { hidden = true; }, remove() { hidden = false; } } } }, over);
-        run(HANDS, []).call(v); run(BAR, []).call(v); run(KEYS, ['NAV_KEYS'], new Function(`${NAV} return NAV_KEYS;`)()).call(v);
+        run(HANDS, []).call(v); run(bar, []).call(v); run(KEYS, ['NAV_KEYS'], new Function(`${NAV} return NAV_KEYS;`)()).call(v);
         s.on = (t, e) => { for (const fn of on[t]) fn({ target: list, ...e }); };
         s.go = (ms) => { for (const to = T + ms; T < to;) { if (list.scrollTop !== told) { told = list.scrollTop; kept(); } s.frame(); for (const x of timers.filter((q) => q.at <= T)) { timers.splice(timers.indexOf(x), 1); x.fn(); } } return s; };
-        const piece = run(PIECE, []); s.piece = (px) => { list.scrollHeight += px; piece.call(v); return s; };
+        const piece = run(text, []); s.piece = (px) => { list.scrollHeight += px; piece.call(v); return s; };
         s.reply = (ms, each, px) => { for (const to = T + ms; T < to;) s.piece(px).go(each); return s; };
         s.end = () => list.scrollHeight - list.clientHeight; s.at = () => list.scrollTop; s.btn = () => !hidden;
         s.wheel = (px, e = {}) => { s.on('wheel', { deltaY: px, ...e }); return s; };
@@ -626,6 +628,75 @@ ok('a POSITIONING act and an off-list NAVIGATION both cancel the chain — a bar
       ok('r17803 …THE SCROLLBAR PRESSED: from the end its track goes up; its thumb goes nowhere, and what moves the list behind that press is not the person\'s', track.v._handWay === -1 && !(press < 0) && thumb.v._pinned === true && why(thumb) === '', { track: track.v._handWay, press, why: why(thumb) });
       const bar = hand(); bar.on('pointerdown', {}); const first = bar.v._handWay; bar.list.scrollTop -= 30; bar.go(300); const held = bar.v._pinned; bar.v._pointerDownOnScrollbar = false;
       ok('r17803 …drawn 30 px up its thumb\'s own scrolls say which way, and the pin is off', !(first < 0) && held === false && bar.reply(600, 48, 7).at() === END - 30, { first, held, at: bar.at() - END });
+      // ── WHERE THEY WENT FROM (主开发 r17962: read by three, one must). `was` = one method of the view as it stood before, one line of it changed; everything else the real one
+      const OWN = cut('const HAND_GOES_MS = ', ';'), { AT_END_PX } = await import(path.join(REPO, 'src/lib/chat-end.js'));
+      const was = (name, from, to, tag) => { const at = cv.indexOf(`\n  ${name}(`) + 3; return { [name]: new Function('AT_END_PX', `${OWN} return ({ ${anchored(cv.slice(at, cv.indexOf('\n  }\n', at) + 4), from, to, tag)} }).${name};`)(AT_END_PX) }; };
+      const NOTED = 'if (on) { this._stoodAt = null; if (this._messageList?.clientHeight > 0) this._noteStood(this._messageList.scrollTop); }', LOWER = 'if (end && st > end.at) this._noteStood(st);';
+      const unnoted = was('_setPinned', NOTED, '', 'the place is not noted as the pin goes on'), unlowered = was('_handAtEnd', LOWER, 'if (0) ;', 'nor followed further down');
+      // THE PIN TAKEN AGAIN 30 px SHORT OF AN END THAT MOVED: up two screens, the reply grows by 900 px, down again, and round in the same movement (`steps` of 20 px)
+      const round = (steps, over) => {
+        const s = hand(over); s.wheel(-1500); s.list.scrollTop -= 1500; s.go(48); const off = s.v._pinned === false; s.list.scrollHeight += 900; s.go(2000);
+        s.wheel(2370); s.list.scrollTop = s.end() - 30; s.go(16); const on = s.v._pinned === true, from = s.at();
+        for (let i = 0; i < steps; i++) { s.wheel(-20); s.list.scrollTop -= 20; s.piece(3).go(16); }
+        s.reply(1000, 48, 7); return { off, on, pin: s.v._pinned, up: from - s.at(), short: s.end() - s.at(), btn: s.btn(), why: why(s) };
+      };
+      const stays = (x, up) => x.off && x.on && x.pin === false && x.up === up && x.btn, taken = (x) => x.off && x.on && x.pin === true && x.short === 0;
+      const turned = [round(15), round(3), round(1)], turnedRed = round(15, { ...unnoted, ...unlowered }), onceRed = round(1, unnoted);
+      ok('r17962 ROUND IN THE SAME MOVEMENT, 30 px short of an end that has moved on (up two screens, 900 px of reply, down and up again by 300, 60 or 20 px): the reader stays where they went', stays(turned[0], 300) && stays(turned[1], 60) && stays(turned[2], 20), turned);
+      ok('r17962 …RED (held by the end of long ago, as it was): 300 px up, and taken down to the end once the hand is off', taken(turnedRed), turnedRed);
+      ok('r17962 …RED (the place not noted as the pin goes on): one small notch up is taken back', taken(onceRed), onceRed);
+      // …and with the pin on all the while: the hand goes down with a reply that outgrows it, then round
+      const chased = (over) => { const s = hand(over); s.wheel(30).piece(900); for (let i = 0; i < 10; i++) { s.wheel(30); s.list.scrollTop += 30; s.piece(3).go(16); } const held = s.v._pinned === true && s.at() === END + 300; for (let i = 0; i < 10; i++) { s.wheel(-20); s.list.scrollTop -= 20; s.piece(3).go(16); } s.reply(1000, 48, 7); return { held, pin: s.v._pinned, at: s.at() - END, short: s.end() - s.at() }; };
+      const chase = chased(), chaseRed = chased(unlowered);
+      ok('r17962 DOWN WITH A REPLY THAT OUTGROWS THE HAND, THEN ROUND: who goes up goes up from the furthest down they stood, and stays; RED (from where the pin was taken): held, and taken to the end', chase.held && chase.pin === false && chase.at === 100 && chaseRed.held && chaseRed.pin === true && chaseRed.short === 0, { chase, chaseRed });
+      // A CARD CLOSES under an act up that moved nothing: the browser cuts the scroll, the list stands at its end still, and the next card comes in the same frame
+      const closes = (over) => { const s = hand(over); s.wheel(-30); s.list.scrollHeight -= 260; s.list.scrollTop = s.at(); s.piece(0).piece(44).go(HAND_MS + 60); return { pin: s.v._pinned, short: s.end() - s.at(), why: why(s) }; };
+      const shut = closes(), shutRed = closes(was('_letsGo', 'if (room < AT_END_PX) this._noteStood(st); return false;', 'return false;', 'the end it stands at now is not noted'));
+      ok('r17962 A CARD THAT CLOSES (260 px shorter) under a notch that moved nothing, a card of 44 px behind it: the pin holds and the list is at its end; RED (the end that is gone): «pulled up»', shut.pin === true && shut.short === 0 && shut.why === '' && shutRed.pin === false && shutRed.why === 'unpin/pulledUp', { shut, shutRed });
+      // THE WAY BACK IS ASKED AS THE WAY UP: 4 px or more below the highest they stood, by an act down no older than 600 ms
+      const BACK = 'Date.now() - this._handWayAt <= HAND_GOES_MS && st - end.at >= LEAVES_END_PX', HIGHER = 'else if (!end || st < end.at) this._noteStood(st);';
+      const slowBack = (over) => { const s = hand(over).finger(30).go(700).finger(-20, 2); return s.v._pinned && s.piece(7).go(300).at() === s.end(); };
+      const lateBack = (over) => { const s = hand(over).finger(30).go(700); s.wheel(20); s.go(200); s.list.scrollTop += 20; s.go(48); return s.v._pinned && s.piece(7).go(300).at() === s.end(); };
+      const rolls = (over) => { const s = hand(over).finger(45).finger(-3, 3).reply(1000, 48, 7); return { pin: s.v._pinned, at: s.at() - END }; };
+      const rolled = rolls(), rolledRed = rolls(was('_handAtEnd', BACK, 'this._handOnList()', 'any act down is the way back'));
+      ok('r17962 THE WAY BACK at 2 px a frame adds up, and is followed; RED (each step measured from the one before): it never does', slowBack() === true && slowBack(was('_handAtEnd', HIGHER, 'else this._noteStood(st);', 'no step adds up')) === false);
+      ok('r17962 …a notch down that a busy page tells 200 ms late is one too; RED (150 ms): it is not', lateBack() === true && lateBack(was('_handAtEnd', BACK, 'this._handOnList() && st - end.at >= LEAVES_END_PX', 'the act is off the list')) === false);
+      ok('r17962 …a finger pulled 45 px that rolls 3 px back as it lifts has not come back; RED (any act down): taken to the end', rolled.pin === false && rolled.at === -42 && rolledRed.pin === true, { rolled, rolledRed });
+      // THE PLACE PAST THE END (a page pulled over its edge, as a phone draws it) is the end itself: easing back from it is no way up
+      const tugged = (over) => { const s = hand(over); s.list._st = END + 40; s.go(16); s.on('touchstart', { touches: [{ clientY: 300 }] }); s.on('touchmove', { touches: [{ clientY: 310 }] }); s.list._st = END + 10; s.piece(20).go(HAND_MS + 60); return { pin: s.v._pinned, short: s.end() - s.at() }; };
+      const tug = tugged(), tugRed = tugged({ _noteStood(st) { this._stoodAt = { at: st, from: this._windowStart }; } });
+      ok('r17962 PULLED 40 px PAST THE END and easing back while the reply grows: still at the end; RED (the place as the browser says it): let go of', tug.pin === true && tug.short === 0 && tugRed.pin === false, { tug, tugRed });
+      // WHOSE THE PULL IS, asked as the finger sets out and where it turns
+      const drag = (ys, takes, target) => { const s = hand(); let asks = 0; s.v._handWay = 0; s.v._innerTakes = (e) => { asks++; return takes(e, asks); }; s.on('touchstart', { touches: [{ clientY: ys[0] }] }); for (const y of ys.slice(1)) s.on('touchmove', { target, touches: [{ clientY: y }] }); return { asks, way: s.v._handWay }; };
+      const listOwn = drag([300, 303, 306, 309, 306, 303, 306], () => false), blockOwn = drag([300, 303, 306, 309], (e, n) => n === 1);
+      ok('r17962 A FINGER\'S INNER BOX is asked at its first move and at each turn (3 times in 6 moves), and one it began in keeps the whole pull', listOwn.asks === 3 && listOwn.way === -1 && blockOwn.asks === 1 && blockOwn.way === 0, { listOwn, blockOwn });
+      // THE BAR UNDER THE RIGHT BUTTON: it moves nothing, and its release may go to the system's own menu
+      const right = (bar) => { const s = hand({}, LISTEN, bar); s.on('pointerdown', { button: 2 }); s.piece(60).go(3 * HAND_MS); return { held: s.v._pointerDownOnScrollbar, short: s.end() - s.at() }; }, mid = hand(); mid.on('pointerdown', { button: 1 });
+      const menu = right(), menuRed = right(anchored(BAR, '!(e.button > 1) && ', '', 'the bar under any button'));
+      ok('r17962 THE SCROLLBAR PRESSED WITH THE RIGHT BUTTON, its release never told: the reply is followed; the middle one draws the bar in Chrome on Linux and counts; RED (any button): held for good', menu.held === false && menu.short === 0 && mid.v._pointerDownOnScrollbar === true && menuRed.held === true && menuRed.short === 60, { menu, menuRed });
+      // PageUp IN THE MESSAGE BOX while the end is owed
+      const PAGE = cut('      onPageKey: (dir) => {', ' },\n'), typed = (page) => { const s = hand(); s.list.scrollBy = ({ top }) => { s.list.scrollTop += top; }; const key = new Function(`return ({ ${page} }).onPageKey;`).call(s.v); s.wheel(30).piece(60); key(-1); s.go(48).reply(600, 48, 7); return { pin: s.v._pinned, up: END - s.at() }; };
+      const paged = typed(PAGE), pagedRed = typed(anchored(PAGE, 'this._handGoes(dir); ', '', 'a page key of the box says no way'));
+      ok('r17962 PageUp IN THE MESSAGE BOX while the end is owed leaves; RED (its way not said): taken back', paged.pin === false && paged.up === 632 && pagedRed.pin === true && pagedRed.up < 0, { paged, pagedRed });
+      const hid = hand(); hid.wheel(30).piece(60); hid.v._suspended = true; const hidAt = hid.go(3 * HAND_MS).at(), chain = hid.v._fsbActive === true; hid.v._suspended = false;
+      ok('r17962 …an end owed as the view is hidden is not written behind its back', hidAt === END && !chain && hid.piece(7).go(200).at() === hid.end());
+      // ↓ FOR WHO LEFT BY A FEW px, wherever cards come below: a text drawn as it streams, a catch-up behind a lost link, a read-only view that grows, a window with no box
+      const STREAM = cut('    if (this._pinned) this._scrollToBottom();\n    else if (this._leftEnd) this._scheduleScrollBtnSync();\n', '_scheduleScrollBtnSync();\n');
+      const streamed = (piece) => { const s = hand({}, LISTEN, BAR, piece).finger(30); const before = s.btn(); s.reply(600, 48, 7); return !before && s.btn(); };
+      ok('r17962 ↓ comes as a streamed text grows out of the sight of who left by 30 px; RED (not asked there): it does not', !!STREAM && streamed(STREAM) && !streamed(anchored(STREAM, 'else if (this._leftEnd) this._scheduleScrollBtnSync();', '', 'the streamed text asks no arrow')));
+      const settle = async (s) => { for (let i = 0; i < 40; i++) { await null; s.go(16); } }, doc = globalThis.document;
+      const later = async (Of, act) => { const s = hand().finger(30).go(300), before = s.btn(); let told = 0; Object.assign(s.v, { _messages: [{ id: 'last' }], _windowGen: 1, _floorAt: () => 0, _endsBelowFloor: () => false, _noHole() { }, _atEndAgain() { }, _reattachCatchUp: Of.prototype._reattachCatchUp, _startReadOnlyPolling: Of.prototype._startReadOnlyPolling, _onCreateMessage() { told++; s.list.scrollHeight += 120; } }); act(s.v); await settle(s); return { before, told, btn: s.btn(), at: s.at() - END }; };
+      const link = (v) => { v._fetchMessages = async (from) => ({ messages: [{ id: 'last' }, { id: 'new', role: 'assistant' }], at: from }); void v._reattachCatchUp(); };
+      const review = (v) => { let once = true; Object.assign(v, { _readOnly: true, sessionId: 'view-1', _getSessionIds: () => ({ backend: 'codex' }), _fetchMessagePage: async (from) => { const messages = once ? [{ id: 'new', role: 'assistant' }] : []; once = false; return { messages, at: from }; } }); v._startReadOnlyPolling(); for (const x of timers.splice(0)) x.fn(); };
+      try {
+        globalThis.document = { hidden: false };
+        const roads = [await later(ChatView, link), await later(ChatView, review)], roadsRed = [await later(Unasked, link), await later(Unasked, review)];
+        ok('r17962 …the catch-up behind a lost link and a read-only view that grows (120 px each) show it too, the reader where they were; RED (the cards drawn and nothing asked): the rest of the answer below, unsaid', roads.every((x) => !x.before && x.told === 1 && x.btn && x.at === -30) && roadsRed.every((x) => !x.before && x.told === 1 && !x.btn && x.at === -30), { roads, roadsRed });
+      } finally { if (doc === undefined) delete globalThis.document; else globalThis.document = doc; }
+      const QUIET = Object.fromEntries(['_scheduleRunBar', '_tickCollab', '_askOwedChips', '_showAsks', '_sayShown', '_placeHides', '_pictureHides'].map((k) => [k, () => { }]));
+      const away = (grow, more, over) => { const s = hand({ ...QUIET, ...over }).finger(30).go(100); if (grow) s.reply(300, 48, 7); const { scrollHeight: sh, clientHeight: ch } = s.list, st = s.at(), before = s.btn(); s.v.setHidden('minimized', true); Object.assign(s.list, { scrollHeight: 0, clientHeight: 0, _st: 0 }); s.v._syncScrollBtn(); const hiddenBtn = s.btn(); Object.assign(s.list, { scrollHeight: sh + more, clientHeight: ch, _st: st }); s.v.setHidden('minimized', false); s.v._resumeSettleUntil = 0; s.go(48); return { before, hiddenBtn, btn: s.btn(), pin: s.v._pinned }; };
+      const grew = away(false, 300), kept2 = away(true, 0), grewRed = away(false, 300, { _scheduleScrollBtnSync() { } }), keptRed = away(true, 0, was('_syncScrollBtn', 'else if (list.clientHeight !== 0) btn', 'else btn', 'a list with no box measured as any other'));
+      ok('r17962 …A WINDOW THAT HAD NO BOX: what came below meanwhile shows ↓ as it is shown again, and a ↓ that was there is not lost to a list that measures nothing; RED, each', !grew.before && grew.btn && !grew.pin && kept2.before && kept2.hiddenBtn && kept2.btn && !grewRed.btn && keptRed.hiddenBtn === false, { grew, kept2, grewRed, keptRed });
     } finally { globalThis.setTimeout = realLater; globalThis.getComputedStyle = realStyle; }
     // A SESSION'S END: the page's own lines go and come as ONE change; every other word of the hub is no change of them
     const seen = []; let inside = 0, lines = 0, reg = null;

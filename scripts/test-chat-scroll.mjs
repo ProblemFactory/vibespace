@@ -547,7 +547,8 @@ try {
   await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: c12.x, y: c12.y, deltaX: 0, deltaY: -700 }); await sleep(600);
   const gUp = await geo2(); r11 = await ring2(m11);
   const unp = r11.find((e) => e.tag === 'unpin');
-  check(`a real wheel up unpins — traced \`unpin\` {why: ${unp?.why}} — and ↓ shows`, gUp.pin === false && unp?.why === 'scrolledAway' && gUp.btn === true, { gUp, unp });
+  // (which of the two depends on how far its first told frame got: within the 50 px it is a pull up, r17803)
+  check(`a real wheel up unpins — traced \`unpin\` {why: ${unp?.why}} — and ↓ shows`, gUp.pin === false && ['scrolledAway', 'pulledUp'].includes(unp?.why) && gUp.btn === true, { gUp, unp });
   m11 = await seq2();
   for (let i = 0; i < 10; i++) { await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: c12.x, y: c12.y, deltaX: 0, deltaY: 400 }); await sleep(250); if ((await geo2()).pin) break; }
   await sleep(400);
