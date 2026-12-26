@@ -10,6 +10,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Marked } from 'marked';
 import { checker } from './lib/check.mjs';
+import { bestMs } from './cost-ratio.mjs';
+import { startWorkMeter, linear } from './work-meter.mjs';
 import { markConversationLinks } from '../src/lib/subagent-card.js';
 
 const { ok, report } = checker();
@@ -25,7 +27,7 @@ const priced = (...cuts) => {
   return (s) => { sum.paid = 0; md.parse(s); return sum.paid; };
 };
 const HOLD = ['const TYPED_HOLD = 1000;', 'const TYPED_HOLD = Infinity;'];   // (what is read is asked there, not how long it took)
-const own = new Marked(), once = (f) => { const t0 = performance.now(); f(); return performance.now() - t0; }, took = (f) => Math.min(once(f), once(f), once(f)), words = (s) => `<p>${escaped(s)}</p>\n`;
+const own = new Marked(), once = (f) => bestMs(f, { reps: 1 }), took = (f) => bestMs(f, { reps: 2 }), words = (s) => `<p>${escaped(s)}</p>\n`;
 // the documents of this tree, as marked reads them (③ and ⑥)
 const docs = fs.readdirSync(path.join(REPO, 'docs')).filter((f) => f.endsWith('.md')).map((f) => ({ f, text: read('docs/' + f) })).filter((d) => d.text.length <= 100000).map((d) => ({ ...d, html: own.parse(d.text) }));
 
@@ -144,9 +146,11 @@ console.log('⑥ formatting tags nobody closes');
   ok(STEPS.map((r) => r.now).join() === '36,0,0,0,0,36,36,36' && STEPS.every((r) => !r.once && r.red === r.due), `forty-one links nobody closes, of which five may stay, and in between each time ${STEPS.map((r) => `${r.name}: ${r.now} are words`).join('; ')}; RED (counted once whatever stands in them; each with its own rule left out): ${STEPS.map((r) => [r.once, r.red].filter((x) => x !== undefined).join(' ')).join(', ')}`, STEPS);
   const touched = (f) => Object.entries(USUAL).filter(([, one]) => f(many(one, 60)) !== many(one, 60)).map(([name]) => name), twenty = touched((h) => now(h, 20));
   ok(docs.length > 40 && other.length === 0 && touched(now).length === 0 && twenty.join() === Object.keys(USUAL).slice(1).join(), `${docs.length} documents of this tree, and sixty each of ${Object.keys(USUAL).join('; ')}: all as they were; RED (twenty for any text): not so ${twenty.join(' and ')} (links count once)`, { other, touched: touched(now), twenty });
-  // …and it takes no longer than the text does
-  const odd = (n) => [`<b ${'a="1" '.repeat(n)}>`, '<b a="'.repeat(n), '< / </ <! '.repeat(n), '<i ='.repeat(n), '<b>'.repeat(n), '<!---->'.repeat(n), '<title></title>'.repeat(n), '<q><b></b>'.repeat(n), '<q>'.repeat(n) + '</b>'.repeat(n), '<b></b>'.repeat(n), '<a><div>'.repeat(n)], ms = (n) => odd(n).map((s) => took(() => now(s)));
-  let slow; for (let i = 0; i < 3 && (!slow || slow.some((x) => x > 16)); i++) { const [a, b] = [ms(4000), ms(32000)]; slow = b.map((x, k) => +(x / Math.max(a[k], 0.05)).toFixed(1)); }
-  ok(slow.every((x) => x <= 16), `eight times the tags take ${slow.join(', ')} times as long`, slow);
+  // …and it takes no longer than the text does: by the steps it goes, the same on every machine (scripts/work-meter.mjs, which slows the whole process: the last leg)
+  const ODD = [(n) => `<b ${'a="1" '.repeat(n)}>`, (n) => '<b a="'.repeat(n), (n) => '< / </ <! '.repeat(n), (n) => '<i ='.repeat(n), (n) => '<b>'.repeat(n), (n) => '<!---->'.repeat(n), (n) => '<title></title>'.repeat(n), (n) => '<q><b></b>'.repeat(n), (n) => '<q>'.repeat(n) + '</b>'.repeat(n), (n) => '<b></b>'.repeat(n), (n) => '<a><div>'.repeat(n)];
+  startWorkMeter();
+  const COUNTED = 'few-open-counted.js', eightfold = (of, ...cuts) => linear(of, new Function(`${cut(part, cuts)}\nreturn fewOpen;\n//# sourceURL=${COUNTED}`)(), 300, [COUNTED], { factor: 8 });   // (a text of its own: one that was compiled before is not counted)
+  const slow = ODD.map((of) => eightfold(of)), again = eightfold(ODD[4], ['run = []; of.clear();', 'of.clear();']);
+  ok(slow.every((r) => r.ok && r.w1 > 1000) && again.r > 24, `eight times the tags take ${slow.map((r) => r.r.toFixed(1)).join(', ')} times the steps; RED (what stood open is counted anew at every break): ${again.r.toFixed(1)}`, { slow, again });
 }
 report();
