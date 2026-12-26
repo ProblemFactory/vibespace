@@ -53,7 +53,7 @@ const { runValuesOf, keptRunValues, leftPicksOf, paidBy, savedByHub, savedMoved,
 const { wentOnIn } = require('../window-conversation.js'); // row B-8c35: the conversation a window's program runs, where it is another than the window holds
 const PICKS = require('../stated-picks.js'); // PURE (主开发 r15027 / r15029): the stated picks live with the conversation
 const TICKS = require('../start-ticks.js'); // PURE (row B-604a): what a person ticked for the conversation of a start; its payer is `D().ticks` (src/server/start-ticks.js, provided where the two stores stand)
-const { PLAN, MODE_FIELDS, planOf, savedMode } = require('../saved-mode.js'); // PURE (row B-4e07): the mode a conversation starts in, and the plan that stands beside it
+const { PLAN, MODE_FIELDS, planOf, markOf, savedMode, modeAct } = require('../saved-mode.js'); // PURE (row B-4e07): the mode a conversation starts in, and the plan that stands beside it
 const { inOrder } = require('./hand-mode.js'); // which of two modes of a program is the stricter
 /** An error in a journal line: its CODE, else its class NAME, else «error» — never its message (a store's error names its file). Bound to a name before the line is written: a caught error handed on inside a journal call counts as printed (test-journal-names, r14812). */
 const errWord = (e) => (e && (e.code || e.name)) || 'error';
@@ -541,7 +541,8 @@ function opsOver(getDeps) {
     const was = inClock(note, s), goes = !!was.id && was.id !== own, led = goes ? s.leads(was.id) : true, { is, at, file } = s, knew = (was.at || {}).permission, t = at.permission;
     if (led === false || (led === null && !Object.keys(is).some((k) => is[k] || at[k] !== null))) return was;   // (null: the list of the changes cannot be read, or lets older ones go)
     const { told: had = null, ...next } = was, yes = next.yes, since = t > (knew || 0), other = is.permission !== was.permission;
-    const as = t === null ? (had && had.mode === is.permission ? had.as : !other ? '' : yes && yes.mode === is.permission ? 'since' : knew > s.from ? 'before' : '') : yes && since && t > yes.at && (other || !file.permission) ? 'after' : other ? (!since ? 'before' : yes ? 'since' : '') : since && is.permission && knew !== undefined && !file.permission ? 'again' : '';
+    const came = !!s.yes && s.yes.asWas === true && s.yes.mode === is.permission;   // (row B-4e07: a yes to a plan that lay over another one brought that mode along, as its run was: nobody picked it, however long ago this run began)
+    const as = t === null ? (had && had.mode === is.permission ? had.as : !other ? '' : yes && yes.mode === is.permission ? 'since' : knew > s.from || came ? 'before' : '') : yes && since && t > yes.at && (other || !file.permission) ? 'after' : other ? (!since ? 'before' : yes ? 'since' : '') : since && is.permission && knew !== undefined && !file.permission ? 'again' : '';
     const waits = (left = null) => !!is.account && is.account !== pays && typeof s.came === 'function' && s.came(null, left);   // (row B-4e07: the account that stands there came along as one that waits for its next start, whoever that run pays by; from `left`, where the note is still that id's: what it says of a pick is said of that one)
     if (goes) { next.id = own; delete next.since; delete next.off; if (waits(was.id)) Object.assign(next, was.off === is.account ? { off: was.off } : was.since ? { since: true } : {}); next.account = is.account === pays ? pays : is.account ? '' : at.account > ((was.at || {}).account || 0) ? was.account : ''; }
     else if (!was.since) {
@@ -587,7 +588,7 @@ function opsOver(getDeps) {
    *  list is held the word of its sender is all there is of it. A page that has just named a mode over that plan says so (`savedPicks.ended`, as at a Resume): the plan is over for this start, whether the list has heard of it or not */
   function restartNote(run, data) {
     const program = data.backend || 'claude', own = String(data.resumeId), list = savedNoteOf(program, own), said = savedPicksOf(data.savedPicks), a = data._savedAsked, states = Array.isArray(data.restartOf && data.restartOf.states) ? data.restartOf.states : [], free = !states.includes('permission');
-    const ended = Number((data.savedPicks || {}).ended) || 0, s = list && list.plan && ended >= list.plan.at ? { ...list, plan: null } : list, b = run && run.permission === PLAN && run.beforePlan, since = !b || !b.laid || (b.wall && !s) ? null : b.wall ? D().savedClock(b.at) : b.at, endedHere = since !== null && ended >= since;   // (`since`: how old the plan of that run is, where it is the list's; `endedHere`: that page has ended it)
+    const ended = Number((data.savedPicks || {}).ended) || 0, s = list && list.plan && ended > 0 && ended >= list.plan.at ? { ...list, plan: null } : list, b = run && run.permission === PLAN && run.beforePlan, since = !b || !b.laid || (b.wall && !s) ? null : b.wall ? D().savedClock(b.at) : b.at, endedHere = since !== null && ended > 0 && ended >= since;   // (`since`: how old the plan of that run is, where it is the list's; `endedHere`: that page has ended it)
     const goesOn = (note, timed) => { if (a && note) a.goes = { permission: note.permission, ...(timed && (note.at || {}).permission !== undefined ? { at: note.at.permission } : {}), ...(note.yes ? { yes: note.yes } : {}), ...(note.told ? { told: note.told } : {}) }; };   // (row B-4e07: a start that goes on in a plan has gone by nothing that was picked beneath it: the new run's note says of the mode what this one's did)
     if (!s) {   // (held: what the note was told is judged all the same, and a stricter mode it was told of goes over a wider one that a page names. No time is said of it: the wider one may be a press on its way, and the next restart hears of it)
       const told = run && run.saved && run.saved.told, gone = endedHere && !!run.saved && free; if (!gone && run && run.permission === PLAN && said && free && [PLAN, run.saved && run.saved.permission].includes(said.permission)) goesOn(run.saved, false);
@@ -623,17 +624,32 @@ function opsOver(getDeps) {
   /** …AND SO DOES A RESUME (src/ws-create.js), a page's that shows the mode beneath too: it says that one as it is saved, and starts in it. One that names another mode states it; so does one whose page has just named a mode over this very plan, for the list may hear of that after the start
    *  (`savedPicks.ended`: since when the plan had stood that was taken away there). A page that shows no mode at all names none: what it sends is the instance's own (a page from before an update, whose hub has laid the plan beside an empty place since).
    *  A PAGE WHOSE LIST IS AN OLDER ONE names the mode that was saved by then. It says that it has no word of its own on the way about that mode, and that its press named none (`savedPicks.heard`): a stricter one that the list has by now stands over it, as at a Restart. One that names no mode starts in
-   *  the instance's default, which that page has laid there already (`blank`: what that one is) */
+   *  the instance's default, which that page has laid there already (`blank`: what that one is).
+   *  WHILE THE LIST IS HELD what this hub still owes to that conversation is asked in its place (owedNote). A RESUME FLAG TYPED INTO THE EXTRA ARGUMENTS comes with the form of a new session (`filled`, row B-eccc): a mode that form had filled in, and nobody touched, is nobody's word, as one of a page that has none of its own */
   function resumeNote(data) {
-    const program = data.backend || 'claude', s = savedNoteOf(program, String(data.resumeId)), said = savedPicksOf(data.savedPicks), a = data._savedAsked; if (!s) return;
-    const heard = !!said && data.savedPicks.heard === true, none = heard || (!!said && !said.permission);   // (`none`: nobody named a mode with this press, or that page shows none as saved, and the one it sends is the instance's own)
-    if (heard && said.permission !== s.is.permission && inOrder(program, s.is.permission || s.blank || '', data.permissionMode || '') < 0) {
-      data.permissionMode = s.is.permission || s.blank || undefined; data.spawnOriginHint = { ...(data.spawnOriginHint || {}), permissionByHand: !!s.hand }; said.permission = s.is.permission; data.savedPicks = { ...data.savedPicks, ...said }; if (a && !a.wall) a.at.permission = s.now;
+    const program = data.backend || 'claude', id = String(data.resumeId), said = savedPicksOf(data.savedPicks), a = data._savedAsked, rows = (data.spawnOriginHint || {}).untouched, filled = data._typedHere === true && Array.isArray(rows) && rows.includes('permission');
+    const s = savedNoteOf(program, id) || owedNote(program, id, said ? said.permission : filled ? '' : data.permissionMode); if (!s) return;
+    const heard = filled || (!!said && data.savedPicks.heard === true), none = heard || (!!said && !said.permission);   // (`none`: nobody named a mode with this press, or that page shows none as saved, and the one it sends is the instance's own)
+    if (heard && (said ? said.permission : '') !== s.is.permission && inOrder(program, s.is.permission || s.blank || '', data.permissionMode || '') < 0) {
+      data.permissionMode = s.is.permission || s.blank || undefined; data.spawnOriginHint = { ...(data.spawnOriginHint || {}), permissionByHand: !!s.hand }; if (said) { said.permission = s.is.permission; data.savedPicks = { ...data.savedPicks, ...said }; if (a && !a.wall) a.at.permission = s.now; }
     }
-    if (!s.plan || Number((data.savedPicks || {}).ended) >= s.plan.at) return;
+    const ended = Number((data.savedPicks || {}).ended) || 0; if (!s.plan || (ended > 0 && ended >= s.plan.at)) return;
     planNamed(s, said, data); if (!none && ![PLAN, '', s.is.permission].includes(data.permissionMode || '')) return;
-    if (none && said.permission !== s.is.permission) { said.permission = s.is.permission; data.savedPicks = said; if (a && !a.wall) a.at.permission = s.now; }
+    if (none && said && said.permission !== s.is.permission) { said.permission = s.is.permission; data.savedPicks = said; if (a && !a.wall) a.at.permission = s.now; }
     knewTo(a, s.plan); layPlan(s.plan, data);
+  }
+  /** …WHAT THE RUNS OF A CONVERSATION THAT HAVE ENDED STILL OWE TO ITS MODE while the list takes nothing: a plan, or another mode, that was pressed in that hold, and what a window was started in. Laid on the mode that the sender shows (`shown`) by the list's own rule, as it will land (landPicks) → a note as
+   *  savedNoteOf's, of the mode alone, or null: nothing of it is owed. (A restart needs none: the run it names says itself what it is in) */
+  function owedNote(program, id, shown) {
+    let row = { permission: shown || '' }, at = 0, owed = false;
+    for (const n of endedOwing(D().activeSessions).values()) {
+      if ((n.backend || 'claude') !== program || !PICKS.owes(n)) continue;   // (one that was let go of owes nothing: its note has no picks)
+      const lands = PICKS.landingOf(n, PICKS.paysOf(n, n.whose)), its = ownIdOf(n) === id ? lands : ((lands && lands.ran) || []).find((x) => x.id === id); if (!its) continue;
+      const { permission: mode = '', permissionByHand: hand } = its.config || {}, named = (its.over || []).includes('permission'), t = (its.at || {}).permission || n.createdAt || 1;
+      const states = named ? [{ names: mode, hand, at: t }] : !mode || savedMode(row) ? [] : [mode === PLAN ? { plan: true, at: t, ...(hand ? { hand: true } : {}) } : { names: mode, hand, at: t }];
+      for (const act of [...states, ...(its.modes || [])]) { owed = true; ({ row, at } = modeAct(row, at, act, (x, y) => inOrder(program, x, y) < 0)); }
+    }
+    return owed ? { is: { permission: row.permission || '', effort: '', account: '' }, hand: markOf(row), plan: planOf(row), at: { permission: at }, now: Date.now() } : null;
   }
   /** WHAT A RUN WAS IN BEFORE ITS PLAN, as it starts in one (`_beforePlan`, below): what the run was in that this one goes on from (`ended`: its restart, in its own plan), else nobody knows it. One that was asked for by the plan in the list, or that is laid there with this start, is a pressed one; a page's or a settings file's own
    *  «plan», and the instance's, is a value, and no yes uses that one up. While the list is held nobody can tell, and it is taken for a pressed one: its yes is said to the list, where a «plan» that is a value stands by the rule of the list.
@@ -706,13 +722,13 @@ function opsOver(getDeps) {
   /** IT BEGINS (src/server/stdout/claude-stream-json.js), `t` = when. One pressed in a plan goes on from what was before that one */
   function planBegan(s, { laid = false, t = Date.now() } = {}) { const was = s._beforePlan; s._beforePlan = { mode: s._permissionMode === PLAN ? (was ? was.mode : null) : s._permissionMode || 'default', ...stamp(t), laid }; }
   /** A MODE THAT WAS PRESSED IN THIS WINDOW, as its program says yes to it (`press`: its note, {mode, ts, person}), before the run is said to be in it. «Plan» begins one; any other mode ends the one it is in, and what was before that is over */
-  function modePressed(s, press) { const t = Number(press.ts) || Date.now(); if (press.mode === PLAN) planBegan(s, { laid: true, t }); else s._beforePlan = null; return handPick(s, PICKS.pressedMode(press), { t }); }
+  function modePressed(s, press) { const t = Number(press.ts) || Date.now(), again = s._permissionMode === PLAN && !!s._beforePlan && s._beforePlan.laid === true; if (press.mode === PLAN) planBegan(s, { laid: true, t }); else s._beforePlan = null; return handPick(s, PICKS.pressedMode(press), { t, again }); }   // (`again`: in the very plan that the list has)
   /** …AND IT ENDS, the run goes on in `mode`. `t` = when a person said yes, 0 = nobody did: the run left it by itself, and what the list has stands. A run that had begun in a page's own «plan» lands on that one at its next start (the note names no mode).
-   *  Allowed as it was before: the plan is taken away in the list, and the saved mode was never touched. Allowed INTO ANOTHER MODE, or by a mode card that a person accepted (`card`): the run's note keeps the yes and its time; it is said to the list only of a plan that is the list's (主开发 r17747: the agent's own, and a card, speak of this run) */
+   *  Allowed as it was before: the plan is taken away in the list, and the saved mode was never touched (one that lay over another plan with no mode beneath leaves the run's there: src/saved-mode.js `over`). Allowed INTO ANOTHER MODE, or by a mode card that a person accepted (`card`): the run's note keeps the yes and its time; it is said to the list only of a plan that is the list's (主开发 r17747: the agent's own, and a card, speak of this run) */
   function planEnds(s, mode, { t = 0, card = false } = {}) {
     const was = s._beforePlan, now = t ? stamp(t) : null, since = was && { since: was.at, ...(was.wall ? { sinceWall: true } : {}) }; s._beforePlan = null;
     if (!t) { if (was && was.mode === null && !was.laid) noteIs(s, { permission: null }); return; }
-    if (was && was.mode === mode && !card) { if (was.laid) sayMode(s, { asWas: true, ...now, ...since }); return; }
+    if (was && was.mode === mode && !card) { if (was.laid) sayMode(s, { asWas: true, mode, ...now, ...since }); return; }
     noteIs(s, { yes: { mode, ...now } }); if (!card && (!was || was.laid)) sayMode(s, was ? { yes: mode, ...now, ...since } : { yes: mode, ...now, unsure: true });
   }
   /** A MODE THAT WAITS FOR THE TURN THAT RUNS (OpenCode, row B-b79a, src/server/stdout/acp-events.js) is said here as it is pressed, and its agent is asked for it later: refused then, it was nobody's word (modeRefused). → what stands of the mode before that press: in the list, and since when (`row`, `of`), or what is owed while that
@@ -791,9 +807,9 @@ function opsOver(getDeps) {
   /** A HAND CHANGE of a running conversation (the last one wins): while something is owed it joins that; else it is saved over the pick
    *  before, and one the store cannot take now stays owed. `change` = {model | effort | permission}; `t` = when a mode was pressed: what somebody picked between that press and the program's yes stands (row B-4e07). A «plan» goes beside the saved mode (sayMode).
    *  Never called for a fallback, a limit's step down, a lock's repin or any other switch the hub or the CLI made. */
-  function handPick(s, change, { t = Date.now() } = {}) {
+  function handPick(s, change, { t = Date.now(), again = false } = {}) {
     if (!s || !change || s.mode !== 'chat') return false;
-    if (change.permission === PLAN) { const b = s._beforePlan; return sayMode(s, { plan: true, ...(b && b.laid ? { at: b.at, ...(b.wall ? { wall: true } : {}) } : stamp(t)), ...(change.permissionByHand === PLAN ? { hand: true } : {}) }); }
+    if (change.permission === PLAN) { const b = s._beforePlan; return sayMode(s, { plan: true, ...(again ? { again } : {}), ...(b && b.laid ? { at: b.at, ...(b.wall ? { wall: true } : {}) } : stamp(t)), ...(change.permissionByHand === PLAN ? { hand: true } : {}) }); }
     if ('permission' in change && (s._savedAtStart || {}).yes) noteIs(s, { yes: null });   // (the later word)
     if (carries.length || endedOwing(D().activeSessions).size) settlePicks();   // what a run before it still owes, or is still to be carried to it, lands first
     const reads = readsOf(s.backend), late = { at: t, ran: ranNow(s) };   // (a change that waits for the list keeps when it was made, and which conversation ran then)

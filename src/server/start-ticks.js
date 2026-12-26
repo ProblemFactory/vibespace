@@ -60,7 +60,7 @@ function storesOver({ automation = () => null, channels = () => null, savePicks 
     tools: {
       nameOf: () => '',
       stand: async (_row, ats) => { const l = ats.map(({ key }) => { const c = configOf(key); return { given: !!(c && c.tools), left: false }; }); return !l.some((x) => x.given) || await onList() ? l : l.map((x) => (x.given ? { ...x, given: null } : x)); },
-      give: async (row, { key, over = false }) => (savePicks([{ key, config: { tools: row.pick }, over: over ? ['tools'] : [], past: true }]) === null ? no({ code: 'store_unread', error: 'the settings of your conversations cannot be written now' }, { held: true })
+      give: async (row, { key, over = false }) => (savePicks([{ key, config: { tools: row.pick }, over: over ? ['tools'] : [], waited: true }]) === null ? no({ code: 'store_unread', error: 'the settings of your conversations cannot be written now' }, { held: true })
         : await onList() ? { ok: true } : no({ code: 'not_written', error: 'not saved yet: the storage did not write it. It is tried again' }, { held: true })),
     },
   };

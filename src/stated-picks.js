@@ -203,7 +203,7 @@ function picksInto(state, key, { config = {}, name = '', over = [], pin = null, 
     if (!config || !(k in config)) continue;
     const v = word(config[k]), was = word(have[k]), may = (k === 'permission' ? !savedMode(have) : !was) || over.includes(k) || (k === 'account' && !!ranAccountOf(have));
     if (!may || (!was && !over.includes(k) && noted && word(noted[k]))) continue;
-    if (k === 'permission' && v === PLAN && !over.includes(k)) { next.plan = { at: Number(began) || 0, ...(markOf(config) ? { hand: true } : {}) }; moved = true; continue; }   // (⑭)
+    if (k === 'permission' && v === PLAN && !over.includes(k)) { next.plan = { at: Number(began) || 1, ...(markOf(config) ? { hand: true } : {}) }; moved = true; continue; }   // (⑭)
     // (⑪: the mark goes with the mode it names; the same mode saved again by somebody else takes no mark away, and one pressed by hand gets it)
     if (k === 'permission') { const by = handMark(v, config.permissionByHand).permissionByHand; if (by ? next.permissionByHand !== by : was !== v && 'permissionByHand' in next) { delete next.permissionByHand; if (by) next.permissionByHand = by; moved = true; } }
     if (was === v && k === 'account' && over.includes(k) && 'accountRan' in next && !word(config.accountRan)) { delete next.accountRan; moved = true; }   // (⑫: …and the very same one, named by a person, is their pick from then on)

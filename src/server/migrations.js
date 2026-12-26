@@ -1199,7 +1199,7 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
         // a run with NO hub: the file itself, as 2026-12-folder-set-keys reads it (what it holds of the acts stays: the time of the press is that plan's)
         const { planBeside } = require('../saved-mode.js'), f = path.join(dataDir, 'user-state.json');
         const st = require('../store-hold.js').readNow(f, { valid: (v) => !!v && typeof v === 'object' && !Array.isArray(v), what: 'this migration' });
-        const all = Object.entries((st && st.sessionConfigs) || {}), is = all.map(([k, c]) => [k, planBeside(c, 0)]), moved = is.filter(([, r]) => r).length;
+        const all = Object.entries((st && st.sessionConfigs) || {}), is = all.map(([k, c]) => [k, k.includes(':') ? planBeside(c, 0) : null]), moved = is.filter(([, r]) => r).length;
         if (moved) replaceSynced(f + '.tmp', f, JSON.stringify({ ...st, sessionConfigs: Object.fromEntries(all.map(([k, c], i) => [k, is[i][1] || c])) }));
         const rep = { rows: all.length, moved, via: 'file' }; console.log('[migrate] plan-beside-mode:', JSON.stringify(rep)); return rep;
       },

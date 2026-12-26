@@ -333,7 +333,7 @@ console.log('⑭ r3245 (2) / r3749 — a torn record the person removed is resta
   const scene = async (SSx, s) => {
     const f = path.join(META_DIR, s + '.json');
     fs.writeFileSync(f, '{"name":"a torn conversation with a live session","cwd":"/made/up');
-    ACTIVE.set('sess-' + s, { sockName: s, name: 'the live one', _accountId: 'acct-' + s, host: 'machine-' + s, _initialGroupId: 'g-' + s, _startedByKey: false, _savedAtStart: { id: 'c-' + s, permission: '', effort: 'low', account: '' }, _wentOn: { id: 'c-next', saved: true }, ...WHOSE });
+    ACTIVE.set('sess-' + s, { sockName: s, name: 'the live one', _accountId: 'acct-' + s, host: 'machine-' + s, _initialGroupId: 'g-' + s, _startedByKey: false, _savedAtStart: { id: 'c-' + s, permission: '', effort: 'low', account: '' }, _beforePlan: { mode: 'acceptEdits', at: 7, laid: true }, _wentOn: { id: 'c-next', saved: true }, ...WHOSE });
     SSx.readSessionMeta(s); await copied(s);
     fs.unlinkSync(f);
     const gone = SSx.readSessionMeta(s); ACTIVE.delete('sess-' + s);
@@ -347,9 +347,9 @@ console.log('⑭ r3245 (2) / r3749 — a torn record the person removed is resta
   // 主开发 r16359 / r15096: …and what a restart of it reads (who started it; what was saved with the conversation as the run began), by both restatements
   const BOTH = 'startedByKey: s._startedByKey, savedAtStart: s._savedAtStart, beforePlan: s._beforePlan || undefined }', whole = onDisk('vs-smheld-sock-torn-4');
   const N = await scene(mk14(M14.load('src/server/session-stdout.js', anchored(SSsrc, BOTH, '}', 'the live extras without the two'), 'two-unsaid')), 'vs-smheld-removed-live-two');
-  ok(!!g && g.startedByKey === false && !!g.savedAtStart && g.savedAtStart.effort === 'low' && !!whole && whole.startedByKey === true && !!whole.savedAtStart && whole.savedAtStart.permission === 'plan',
-    'a torn record restated (after its removal, and by a whole write) says who started the run and what was saved as it began', { g: g && [g.startedByKey, g.savedAtStart], whole: whole && [whole.startedByKey, whole.savedAtStart] });
-  ok(!!N && N.accountId === 'acct-vs-smheld-removed-live-two' && !('startedByKey' in N) && !('savedAtStart' in N), 'RED, a restatement that names neither: its account is there, the two are gone', N);
+  ok(!!g && g.startedByKey === false && !!g.savedAtStart && g.savedAtStart.effort === 'low' && JSON.stringify(g.beforePlan) === '{"mode":"acceptEdits","at":7,"laid":true}' && !!whole && whole.startedByKey === true && !!whole.savedAtStart && whole.savedAtStart.permission === 'plan',
+    'a torn record restated (after its removal, and by a whole write) says who started the run, what was saved as it began, and what it was in before the plan it is in (row B-4e07)', { g: g && [g.startedByKey, g.savedAtStart, g.beforePlan], whole: whole && [whole.startedByKey, whole.savedAtStart] });
+  ok(!!N && N.accountId === 'acct-vs-smheld-removed-live-two' && !('startedByKey' in N) && !('savedAtStart' in N) && !('beforePlan' in N), 'RED, a restatement that names none of the three: its account is there, they are gone', N);
   const NAMES = 'letGoOlder: s._letGoOlder || undefined, startOwes: s._birthBind, begunNot: s._begunNot, begunId: s._begunId, openedThere: s._openedThere, ';
   const V = await scene(mk14(M14.load('src/server/session-stdout.js', anchored(SSsrc, NAMES, '', 'the live extras without whose it is'), 'whose-unsaid')), 'vs-smheld-removed-live-whose');
   ok(!!g && JSON.stringify(whoseOf(g)) === JSON.stringify(WHOSE), 'a torn record restated after its removal says what its start still owes its Task Groups, and what is known of whose conversation it shows (five facts)', g && whoseOf(g));

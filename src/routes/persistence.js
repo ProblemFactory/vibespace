@@ -1195,7 +1195,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     let cur; try { cur = readUserState(); } catch (e) { if (e && e.code === 'store_unread') return null; throw e; }
     const { picksInto, ofKey } = require('../stated-picks.js'), went = new Map(wentPairs());
     let next = cur, n = 0; const wall = Date.now(), facts = _userStateFacts.draft(), decided = new Set(), now = userStateNow();
-    const aged = (r) => (r && (r.at || r.modes) ? { ...r, ...(r.at ? { at: Object.fromEntries(Object.entries(r.at).map(([f, t]) => [f, onList(t, wall, now)])) } : {}), ...(r.modes ? { modes: r.modes.map(onClock) } : {}) } : r), onClock = (a) => ({ ...a, at: a.wall ? onList(a.at, wall, now) : Math.min(a.at, now), ...('since' in a ? { since: a.sinceWall ? onList(a.since, wall, now) : a.since } : {}) });
+    const aged = (r) => (r && (r.at || r.modes) ? { ...r, ...(r.at ? { at: Object.fromEntries(Object.entries(r.at).map(([f, t]) => [f, onList(t, wall, now)])) } : {}), ...(r.modes ? { modes: r.modes.map(onClock) } : {}) } : r), onClock = (a) => ({ ...a, at: a.wall ? onList(a.at, wall, now) : Math.min(a.at, now), ...('since' in a ? { since: a.sinceWall ? onList(a.since, wall, now) : a.since } : {}), ...('over' in a ? { over: a.overWall ? onList(a.over, wall, now) : a.over } : {}) });
     // row B-4e07: what was said of a mode is laid by its own rule, behind the rest: the one named by hand (`over`), as old as that press, and what was pressed or allowed since
     const modesLast = (item, r) => { const c = (r && r.config) || {}, over = (r && r.over) || [], named = over.includes('permission') && 'permission' in c, { permission, permissionByHand, ...rest } = c; return { its: lastWord(facts, item, named ? { ...r, config: rest } : r), acts: [...(named ? [{ names: permission, hand: permissionByHand, at: (r.at || {}).permission || now }] : []), ...((r && r.modes) || [])] }; };
     const said = (item, acts) => { const st = acts.length && item.includes(':') ? modesOn(next, item, acts, facts, decided) : null; if (st) next = st; return !!st; };
@@ -1359,11 +1359,11 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
 
   /** row B-4e07: THE LIST OF A HUB FROM BEFORE THAT RULE, once (src/server/migrations.js 2026-12-plan-beside-mode; PURE src/saved-mode.js planBeside). There a «plan» that was pressed stood over the mode, and its yes wrote over it. It stands beside it from here on, as old as that press, and a yes ends it as it did. The
    *  place beneath is empty, and nobody's word: older than any act. Recorded only once that write LANDED. A HELD LIST IS WAITED FOR, and laid out in the turn it reads, before anything else is heard of it: a «plan» that a person picks after that is a choice for every start. A hub that ends before
-   *  that has recorded nothing, and nobody has picked anything there. Where a person puts another list, or an empty one, in the place of a damaged one, nothing of the older hub is left to lay out (`gone`), and what comes is a value. → Promise<{rows, moved}> */
+   *  that has recorded nothing, and nobody has picked anything there. A row under a bare id, a form from before the program stood in the key, stays as it is, where this list's reader has not given it its whole key by then (it knows one of Claude's by its form): nobody can say which program's it is, and a «plan» that is its mode stays a value. Where a person puts another list, or an empty one, in the place of a damaged one, nothing of the older hub is left to lay out (`gone`), and what comes is a value. → Promise<{rows, moved}> */
   router.plansBeside = () => new Promise((resolve, reject) => {
     let cur; try { cur = readUserState(); } catch (e) { if (!(e && e.code === 'store_unread')) throw e; _plansOwed = (gone) => { if (gone) resolve({ rows: 0, moved: 0 }); else router.plansBeside().then(resolve, reject); }; return; }
     const all = Object.entries((cur && cur.sessionConfigs) || {}), is = {}, facts = _userStateFacts.draft(), decided = new Set(); let moved = 0;
-    for (const [item, c] of all) { const row = planBeside(c, actOn(facts, item).t); is[item] = row || c; if (!row) continue; decide(facts, decided, item, 'permission', { t: 0, page: null, counter: 0 }); moved++; }
+    for (const [item, c] of all) { const row = item.includes(':') ? planBeside(c, actOn(facts, item).t) : null; is[item] = row || c; if (!row) continue; decide(facts, decided, item, 'permission', { t: 0, page: null, counter: 0 }); moved++; }
     if (!moved) { resolve({ rows: all.length, moved }); return; }
     writeUserState({ ...cur, sessionConfigs: is }, { facts, decided, along: false });
     userStateHold.after((ok) => (ok ? resolve({ rows: all.length, moved }) : reject(Object.assign(new Error('user-state.json: the plans laid beside their modes are not on disk yet: not recorded, tried again at the next start'), { code: 'not-landed' }))));
@@ -1988,8 +1988,9 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   /** …the later ids of these conversations (`keys`), by the changes this list has followed, and the ones that windows' programs went on in from there (`pairs`) → Map(`<key>\n<later key>` → {pair, when: the first change on that way}) */
   function ledPairs(keys, pairs) {
     const out = new Map(); if (!_savedIds || !Number.isInteger(_savedAt.followed)) return out;
-    const changes = _savedIds.all().changes.filter((c) => c.program && c.n <= _savedAt.followed); if (!changes.length) return out;
+    const changes = _savedIds.all().changes.filter((c) => c.program && c.n <= _savedAt.followed), left = new Set(changes.map((c) => `${c.program}:${c.from}`)); if (!left.size) return out;
     for (const key of keys) {
+      if (!left.has(key)) continue;   // (almost none of them went on: a request may name thousands)
       const way = new Map([[key, Infinity]]); for (const c of changes) { const from = `${c.program}:${c.from}`, to = `${c.program}:${c.to}`; if (!way.has(from) || way.has(to)) continue; const when = Math.min(way.get(from), whenOf(c.at, c.n)); way.set(to, when); out.set(`${key}\n${to}`, { pair: [key, to], when }); }
       for (const [held, runs] of pairs) if (held !== key && way.has(held) && !way.has(runs)) out.set(`${key}\n${runs}`, { pair: [key, runs], when: way.get(held) }); }
     return out;

@@ -85,14 +85,17 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
       // 主开发 r15027: the mode a person asked for on this running conversation, confirmed — saved as its own; the wrapper's own word is nobody's pick
       const ST = require('../../stated-picks.js'), press = ST.confirmsMode(session, m); if (press) { try { const was = runs ? require('../conversation-ops.js').modeStands(session, overWaiting.get(session)) : null; require('../conversation-ops.js').modePressed(session, press); if (runs) overWaiting.set(session, { was, last: m, ts: Number(press.ts) || Date.now(), left: session._picks, refused: false }); } catch { } }
       // …and behind a refusal another mode stands than the one that waits: that one, or a narrower one picked over it, was refused, and it is asked for no more. What was saved before is saved again, or the next start asked for it
-      const waited = press ? null : overWaiting.get(session);
+      const waited = press ? null : overWaiting.get(session); let back = false;
       if (waited && waited.last === m) waited.refused = false;
-      else if (waited && waited.refused) { overWaiting.delete(session); try { require('../conversation-ops.js').modeRefused(session, waited); } catch { } }
+      else if (waited && waited.refused) { overWaiting.delete(session); try { back = require('../conversation-ops.js').modeRefused(session, waited); } catch { } }
       if (!runs) overWaiting.delete(session);   // the agent is in the mode that stands
       const moved = (session._permissionMode || null) !== m; if (!moved && opened === was && !saidNew) return;
+      // row B-4e07: A PLAN THAT THE AGENT BEGINS, OR LEAVES, BY ITSELF, as src/server/stdout/claude-stream-json.js has it: left with nobody's yes it stands where it is saved, a value too, and what this run remembers of it ends with it. (OpenCode's agent does; Antigravity's wrapper goes into another mode at a press alone. Neither has a word for a yes: what a person agrees to in there is not told.) Not the first word of a
+      // start: OpenCode's `session` record names the agent's own mode, and the plan that was asked for follows it
+      if (moved && !press && !back) try { if (m === 'plan') { if (!session._beforePlan) require('../conversation-ops.js').planBegan(session); } else if (session._permissionMode === 'plan' && rec.kind !== 'session') require('../conversation-ops.js').planEnds(session, m, { t: 0 }); } catch { }
       session._permissionMode = m; session._openedMode = opened;
       // round 2 (law B): the person's permission mode — the writer's NEXT write, the ack after it
-      let w = Promise.resolve(true); if (session.sockName) { try { w = Promise.resolve(writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), permissionMode: m, openedMode: session._openedMode || null, modeSaid: session._modeSaid || undefined }, { durable: true })); } catch { } }
+      let w = Promise.resolve(true); if (session.sockName) { try { w = Promise.resolve(writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), permissionMode: m, beforePlan: session._beforePlan || undefined, openedMode: session._openedMode || null, modeSaid: session._modeSaid || undefined }, { durable: true })); } catch { } }
       w.then((ok) => moved && broadcastToSession(session, id, { type: 'permission-mode-ack', sessionId: id, ok: true, mode: m || '', ...notSaved(ok) }), () => { });
     };
     // …AND A MODE THE AGENT REFUSED (主开发 r15891): the wrapper's notice names it (`modeRefused`) and is a card of the conversation. That press is over
@@ -103,6 +106,7 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
     const noteRefusedMode = (msg) => {
       const press = typeof msg.modeRefused === 'string' ? require('../../stated-picks.js').refusedPress(session, msg.modeRefused) : null;
       if (typeof msg.modeRefused === 'string' && overWaiting.has(session)) overWaiting.get(session).refused = true;
+      else if (msg.modeRefused === 'plan' && !press && session._beforePlan && session._permissionMode !== 'plan') try { require('../conversation-ops.js').planEnds(session, session._permissionMode, { t: 0 }); } catch { }   // (row B-4e07: the plan that this start asked for: it was never in it. Its restart asks for it again where it is saved)
       if (press) broadcastToSession(session, id, { type: 'permission-mode-ack', sessionId: id, ok: false, final: true, mode: msg.modeRefused, by: press.by, error: String(msg.text || '').slice(0, 600) || null });
     };
     if (session._modeSaid && session._modeSaid.turn) { const last = lastRuns(session.buffer); if (last) noteMode({ modeRuns: last.modeRuns }); }

@@ -25,7 +25,7 @@ export const OPS_REL = 'src/server/conversation-ops.js', OPS = require(path.join
 export const CL_REL = 'src/server/stdout/claude-stream-json.js', CX_REL = 'src/server/stdout/codex-events.js', AC_REL = 'src/server/stdout/acp-events.js', WC_REL = 'src/ws-create.js', WH_REL = 'src/ws-handler.js', IR_REL = 'src/server/inbox-reopen.js';
 /** THE MODE THAT IS SAVED, by the product's own rule (row B-4e07); a changed copy of that rule (its file), and of what reads it: the store, the rule of what is owed. `OVER_MODE` = the red of all of them: a plan is written over the mode, as it was before that rule */
 export const SM_REL = 'src/saved-mode.js', SM = require(path.join(REPO, SM_REL)), tagged = (why) => why.replace(/[^a-z]+/gi, '-').slice(0, 24), byMode = (rel, asked, from, to, why) => M.load(rel, anchored(read(rel), `require('${asked}')`, `require(${J(M.write(SM_REL, anchored(read(SM_REL), from, to, why), tagged(why)))})`, why), tagged(why));
-export const OVER_MODE = ["next.plan = { at: act.at, ...(act.hand || byHandOf(next) === PLAN ? { hand: true } : {}) };\n    return { row: next, at };", "return { row: named(next, PLAN, act.hand ? PLAN : ''), at: act.at };", 'a plan is written over the mode'];
+export const OVER_MODE = ["next.plan = over.length && !word(next.permission) ? { ...is, over: Math.max(...over) } : is;\n    return { row: next, at };", "return { row: named(next, PLAN, act.hand ? PLAN : ''), at: act.at };", 'a plan is written over the mode'];
 export const SPEC = require(path.join(REPO, 'src/conversation-spec.js')), BR = require(path.join(REPO, 'src/server/boot-restore.js'));
 export const FORM = await import(path.join(REPO, 'src/lib/new-session-model.js'));
 // the page's module with ITS OWN four rules (the rig stands every other import in): what a resume asks for is resumeSpawnPick's and namedModel's answer, the mode it starts in savedMode's, and who pays for it resumeAccountOf's
@@ -71,11 +71,13 @@ export function world({ create, handler, parser, ops = OPS, reopen, rule = null,
   const stub = () => { };
   const CL = (parser || require(path.join(REPO, CL_REL))).create({ activeSessions: active, CLAUDE_STREAM_TYPES: new Set(['system', 'assistant', 'user', 'result', 'control_response']), _seenStreamTypes: new Set(), USAGE_SCANNER_PATH: '/nonexistent', checkClaudeGoalStatus: stub,
     noteModelSeen: stub, sbSeenFirst: () => true, hosts: null, usageHistory: null, engine: new Proxy({ _vsuPending: new Map(), modelsMatch: () => false, resolveUsageKey: () => '__g__', usageEstimator: { noteLive: stub }, ...(late ? { recordIsLate: late } : {}) }, { get: (t, k) => (k in t ? t[k] : typeof k === 'string' ? stub : undefined) }) });
+  /** what a reader writes into the record of a run, field by field, as its file has it */
+  const records = (s, wrote) => (_n, rec) => { const keeps = s._rec ||= {}; for (const [k, v] of Object.entries(rec || {})) if (v === undefined) delete keeps[k]; else keeps[k] = JSON.parse(J(v)); return wrote(); };
   /** the CLI's side of a run: its records go through the real parser; what the hub writes to it is kept */
   w.cli = (run) => {
     const wrote = [], pty = { data: null, onData(cb) { pty.data = cb; }, onExit: stub, write: (t) => { wrote.push(String(t)); }, kill: stub, resize: stub, pid: noProcessPid(8) };
     run.session._normalizer ||= { processLive: stub, listeners: [] }; run.session.buffer = run.session.buffer || '';
-    CL.attach(run.session, run.id, pty, { feedLive: stub, broadcastActiveSessions: () => w.notify(), readSessionMeta: () => ({}), writeSessionMeta: (_n, rec) => { const keeps = run.session._rec ||= {}; for (const [k, v] of Object.entries(rec || {})) if (v === undefined) delete keeps[k]; else keeps[k] = JSON.parse(J(v)); return w.disk || Promise.resolve(!w.badDisk); }, updateSessionTodos: stub, applyTaskToolUpdate: stub, emitTaskListTodos: stub, broadcastToSession: (s, sid, m) => { w.told.push(m); } });
+    CL.attach(run.session, run.id, pty, { feedLive: stub, broadcastActiveSessions: () => w.notify(), readSessionMeta: () => ({}), writeSessionMeta: records(run.session, () => w.disk || Promise.resolve(!w.badDisk)), updateSessionTodos: stub, applyTaskToolUpdate: stub, emitTaskListTodos: stub, broadcastToSession: (s, sid, m) => { w.told.push(m); } });
     run.session.pty = pty;
     return { wrote, feed: (...recs) => quiet(async () => { for (const r of recs) pty.data(J(r) + '\n'); await tick(0); }) };
   };
@@ -84,15 +86,16 @@ export function world({ create, handler, parser, ops = OPS, reopen, rule = null,
   w.echo = (cid, words) => ({ type: 'user', session_id: cid, uuid: CID(), message: { role: 'user', content: `<local-command-stdout>Set model to ${words}</local-command-stdout>` } });
   w.end = (cid) => ({ type: 'result', subtype: 'success', session_id: cid, uuid: CID(), is_error: false, num_turns: 0, result: '' });
   /** codex's and an ACP agent's side of a run: their own readers of the wrapper's records */
-  w.drive = (s, id, PROTO) => { let data = null; const stub = () => { }, pty = { onData(cb) { data = cb; }, onExit: stub, write: stub, kill: stub, resize: stub, pid: noProcessPid(8) };
-    PROTO.create({ engine: {}, noteHarnessModels: stub, deliverRef: null, permissionRulesRef: null }).attach(s, id, pty, { feedLive: stub, broadcastToSession: stub, broadcastActiveSessions: () => w.notify(), readSessionMeta: () => ({}), writeSessionMeta: () => Promise.resolve(true), updateSessionTodos: stub });
+  w.drive = (s, id, PROTO) => { let data = null; const pty = { onData(cb) { data = cb; }, onExit: stub, write: stub, kill: stub, resize: stub, pid: noProcessPid(8) };
+    PROTO.create({ engine: {}, noteHarnessModels: stub, deliverRef: null, permissionRulesRef: null }).attach(s, id, pty, { feedLive: stub, broadcastToSession: stub, broadcastActiveSessions: () => w.notify(), readSessionMeta: () => ({}), writeSessionMeta: records(s, () => Promise.resolve(true)), updateSessionTodos: stub });
     s.pty = pty; return (...recs) => quiet(async () => { for (const r of recs) data(J(r) + '\n'); await tick(0); w.notify(); }); };
   /** a run of another harness, as the hub holds one: its record says nothing is owed */
   w.live = (id, backend, o = {}) => { const s = { mode: 'chat', backend, backendSessionId: null, claudeSessionId: null, name: 'Session 4', buffer: '', clients: new Map(), forkedFrom: [], _picks: { saved: true }, ...o }; active.set(id, s); return s; };
   /** the page's own form and create; `rows` = what the form showed, `touched` = the rows the person changed */
   w.form = (rows = PICK, touched = ['model', 'effort', 'permission', 'account'], o = {}) => ({ ...FORM.createPlan({ backend: 'claude', cwd: CWD, name: NAME, accountId: '', ...rows, ...o,
     untouched: FORM.untouchedRows(Object.fromEntries(['model', 'effort', 'permission', 'account'].map((k) => { const value = k === 'account' ? o.accountId || '' : rows[k]; return [k, { value, stated: touched.includes(k) ? value : undefined }]; }))) }).payload });
-  w.page = () => { const P = page(pageOf, door, [], { app: { _getBackendSessionDefaults: () => ({ ...INST, ...(w.extraArgs ? { extraArgs: w.extraArgs } : {}) }) }, sidebar: { getSessionConfig: (s) => w.saved(`${s.backend || 'claude'}:${s.backendSessionId || s.sessionId}`), getCustomName: () => null } }); OPS.provide(deps); return P; };   // (a page stand-in brings a hub of its own, which hands the ops ITS list: this world's again)
+  /** (`words`: what this page says of its own about the mode, as src/lib/sidebar-state.js does: `heard`, it has no word of its own on the way; `ended`, since when the plan had stood that somebody has just ended there) */
+  w.words = null; w.page = () => { const P = page(pageOf, door, [], { app: { _getBackendSessionDefaults: () => ({ ...INST, ...(w.extraArgs ? { extraArgs: w.extraArgs } : {}) }) }, sidebar: { getSessionConfig: (s) => w.saved(`${s.backend || 'claude'}:${s.backendSessionId || s.sessionId}`), getCustomName: () => null, ...(w.words ? { modeHeard: () => w.words.heard === true, planEnded: () => w.words.ended || 0 } : {}) } }); OPS.provide(deps); return P; };   // (a page stand-in brings a hub of its own, which hands the ops ITS list: this world's again)
   w.pageCreate = async (args) => { const P = w.page(); await quiet(() => P.app.createSession(args)); return P.creates[0] || null; };
   /** a conversation opened by `frame` → its run, the CLI's side of it, its key; the id lands with the CLI's first record */
   w.open = async (frame, { id = true, before = null } = {}) => {

@@ -728,7 +728,7 @@ const startTicks = (() => {
   const saved = () => ((persistenceRouter.readUserStatePending || persistenceRouter.readUserState)() || {}).sessionConfigs || {};   // (a list that is held unread throws: asked again)
   const made = TK.create({ activeSessions: () => activeSessions, keyOf: (s) => { const c = cidOf(s); return c ? `${s.backend || 'claude'}:${c}` : ''; },
     stores: TK.storesOver({ automation: () => automation, channels: () => (mayUseDoors ? mayUseDoors() || {} : {}).channels || null, savePicks: (rows) => parts().savePicks(rows), configOf: (key) => saved()[key], picksLanded: () => parts().picksLanded(), answering: (fn) => require('./grants-store.js').store().answering(fn) }),
-    keepRecord: (s, ticked, id, here) => parts().keepTicked(s, ticked, id, here), saveOffers: (key, offers) => parts().savePicks([{ key, config: {}, over: [], offers, past: true }]), offersOf: (key) => (saved()[key] || {}).offered,
+    keepRecord: (s, ticked, id, here) => parts().keepTicked(s, ticked, id, here), saveOffers: (key, offers) => parts().savePicks([{ key, config: {}, over: [], offers, waited: true }]), offersOf: (key) => (saved()[key] || {}).offered,
     keysOf: (cid) => Object.keys(saved()).filter((k) => k.slice(k.indexOf(':') + 1) === cid), offersLanded: () => parts().picksLanded(), unproven: (s) => OPS.typedRun.unproven(s), knowsNone: (s) => OPS.typedRun.none(s), ask: (id, s) => OPS.settleBegun(id, s),
     tell: ({ id, key }) => bcastAll({ type: 'start-ticks', sessionId: id, key }) });   // (which conversation alone: the page asks /api/may-use)
   TK.hears(require('./grants-store.js').store(), { keyOfGrant: (grant) => automation.keyOfGrant(grant), touched: made.touched, takesBack: made.takesBack, onNo: automation.onNo });

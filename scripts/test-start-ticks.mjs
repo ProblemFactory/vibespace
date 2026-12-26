@@ -6,7 +6,7 @@
 //   ⑤ the hub ended at any moment of a giving · ⑥ a store that says no, not now, or cannot be read · ⑦ the window ends, or goes on, first · ⑧ a restart of the program goes on with it
 //   ⑨ a person's Give and No, and nobody else's · ⑩ what is offered is the hub's word · ⑪ what a page says and does
 //   ⑫ what was ticked is the window's: each conversation its own program begins there has it, less what a person took back from any that had it · ⑬ what the form knows before the tick
-//   ⑭ given means on the disk (row B-574d): what its write did not get there was not given, and nobody took it back
+//   ⑭ given means on the disk (row B-574d): what its write did not get there was not given, and nobody took it back · ⑮ over the real writer of the conversations' settings
 // The real stores (the channels' engine, the automation keys', the one store of the grants), the real rule of the conversations' settings, the real payer; no program is started. Beside a
 // rule, a copy of the product without it, red for it.
 // Run: node scripts/test-start-ticks.mjs
@@ -50,7 +50,7 @@ async function hub(tag, { PAYER = PAY, WIRE = PAYER, torn = false, writer = null
   const fly = (p) => { const q = Promise.resolve(p).catch(() => { }).finally(() => flying.delete(q)); flying.add(q); return p; };
   const stores = Object.fromEntries(Object.entries(real).map(([k, st]) => [k, { ...st, give: (row, at) => { trace.push(`${k} is asked`); return fly(st.give(row, at)); } }]));
   const keep = async (s, ticked, id, own) => { if (own !== undefined) windows.set(s.sockName || s._webuiId, J(own)); const kept = ticked ? J(ticked) : null; records.set(s.sockName || s._webuiId, kept); trace.push(ticked ? `kept: ${ticked.rows.map((r) => `${r.kind} ${r.state}`).join(', ')}` : 'kept: nothing'); return at.keeps; };
-  const payer = (K = PAYER) => K.create({ activeSessions: () => active, keyOf, stores, keepRecord: keep, saveOffers: (key, offers) => savePicks([{ key, config: {}, over: [], offers, past: true }]), offersOf: (key) => { if (laid.settings.shut) throw Object.assign(new Error('held'), { code: 'store_unread' }); return (state.sessionConfigs[key] || {}).offered; },
+  const payer = (K = PAYER) => K.create({ activeSessions: () => active, keyOf, stores, keepRecord: keep, saveOffers: (key, offers) => savePicks([{ key, config: {}, over: [], offers, waited: true }]), offersOf: (key) => { if (laid.settings.shut) throw Object.assign(new Error('held'), { code: 'store_unread' }); return (state.sessionConfigs[key] || {}).offered; },
     keysOf: (cid) => { if (laid.settings.lost === cid) throw Object.assign(new Error('held'), { code: 'store_unread' }); return Object.keys(state.sessionConfigs).filter((k) => k.endsWith(':' + cid)); }, offersLanded: async () => landed, unproven: OPS.typedRun.unproven, knowsNone: OPS.typedRun.none, ask: (id) => { trace.push(`asks about ${id}`); }, tell: (m) => told.push(m), timer: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clear: (n) => { if (timers[n - 1]) timers[n - 1].fn = null; }, log });
   const at = { grants, automation, channels, active, records, windows, trace, lines, told, readings, timers, laid, state: () => state, keeps: true, land: (on) => { landed = on; }, ticks: payer() };
   WIRE.hears(grants, { keyOfGrant: (g) => automation.keyOfGrant(g), touched: (...a) => at.ticks.touched(...a), takesBack: (...a) => at.ticks.takesBack(...a), onNo: automation.onNo, log });
@@ -527,5 +527,22 @@ console.log('— ⑭ GIVEN MEANS ON THE DISK');
   ok(same(pressed, [['channel', 'key'], 2]), 'a person gives both by hand and the disk refuses it: not saved, so the start owes both still, and both are the window\'s still', pressed);
   ok(same(redNow[0], []), 'RED (asked of memory alone): owed no more, for a grant that nobody has', redNow); ok(redWhy[1] < 2, 'RED (what the store took back itself is a person\'s word): it has left the window for good', redWhy);
   ok(stale[2] === false && same(stale[4], ['channel-reach']), 'RED (a key\'s grant by its record alone): one whose row was taken back counts as given, and the disk has none', stale); clearInterval(alive);
+}
+
+console.log('— ⑮ OVER THE REAL WRITER OF THE CONVERSATIONS\' SETTINGS');
+{
+  // The window that holds conversation A runs another one by now, B (a /clear): what a person changes there goes along to B (row B-560b). What this hub gives to A, or offers with A, names A: it lands there alone. This suite's own copy of the writer knows of one conversation; here it is src/routes/persistence.js itself, and the hub's own line that offers, run as written
+  const OFFERS = (read('src/server/mounts-plugins-wiring.js').match(/saveOffers: \(key, offers\) => (parts\(\)\.savePicks\(\[[^\n]*?\}\]\)), offersOf/) || [])[1]; if (!OFFERS) throw new Error('NOT FORMED: the hub\'s own line that offers');
+  const landing = () => { const put = (f, o) => { const b = o.produce(); fs.writeFileSync(f, (Array.isArray(b) ? b : [b]).map(String).join('')); if (o.onWritten) o.onWritten(true, null); }; return { dirty: put, durable(f, o) { if (o && typeof o.produce === 'function') put(f, o); if (o && typeof o.answer === 'function') o.answer(true); return Promise.resolve(true); }, flush: () => Promise.resolve(true), flushSync() { }, stop() { } }; };
+  const P = require('../src/routes/persistence.js'), gives = async (tag, { K = PAY, line = OFFERS } = {}) => {
+    const dir = path.join(ROOT, tag), A = here(), B = here(), s = { mode: 'chat', backend: 'claude', claudeSessionId: A, backendSessionId: A, _cliSaidId: B, _wentOn: { id: B, saved: true }, clients: new Map(), forkedFrom: [], _picks: { saved: true } }; fs.mkdirSync(dir, { recursive: true });
+    P.setup({ writer: landing(), dataDir: dir, wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map([['sess-1', s]]), auth: null, getHosts: () => [], getMounts: () => [], getTasks: () => null, getAccounts: () => null, getUsageHistory: () => null, onSettingsWrite: () => { } });
+    const savePicks = (rows) => P.router.savePicks(rows), of = (id) => { const c = (P.router.readUserStatePending().sessionConfigs || {})['claude:' + id] || {}; return `${c.tools ? 'tools' : 'no tools'}, ${(c.offered || []).length} offered, ${c.model || 'no model'}`; };
+    savePicks([{ key: 'claude:' + A, config: { model: 'opus' }, over: ['model'] }]);   // (a person's change in that window: it goes along)
+    await K.storesOver({ savePicks, configOf: () => null }).tools.give({ kind: 'tools', id: 'tools', name: '', pick: TOOLS }, { cid: A, key: 'claude:' + A, by: 'user' });
+    new Function('parts', 'key', 'offers', `return ${line};`)(() => ({ savePicks }), 'claude:' + A, { add: [T.offerOf({ kind: 'channel', id: FEED, name: 'A channel' }, 'refused', OPENED)], drop: [] }); return [of(A), of(B)];
+  };
+  const g = await gives('real-writer'), gr = [await gives('real-writer-red', { K: cutOf(HUB, "over: over ? ['tools'] : [], waited: true }])", "over: over ? ['tools'] : [], past: true }])", 'the-old-word') }), await gives('real-writer-red-2', { line: anchored(OFFERS, 'waited: true', 'past: true', 'the old word') })];
+  ok(same(g, ['tools, 1 offered, opus', 'no tools, 0 offered, opus']) && same(gr.map((x) => x[1]), ['tools, 0 offered, opus', 'no tools, 1 offered, opus']) && gr.every((x) => x[0] === g[0]), 'the tools that were ticked for a conversation, and what is offered with it, land there and not in the one that its window runs by now, where a person\'s own change goes along (RED twice, by the word that the writer does not know: the next conversation of that window has them too)', { g, gr });
 }
 report();
