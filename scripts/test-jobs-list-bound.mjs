@@ -181,6 +181,7 @@ const cmd = { argv: ['sh', '-c', 'true'], cwd: CWD }, OPEN = { view: 'all', cont
 const jm = new JobManager({ dataDir: path.join(TMP, 'jobs'), broadcast() { }, log() { }, notifyUser() { return { ok: true }; }, deliverToConversation: async () => ({ ok: true, lane: 'message', peerName: 'x' }), groupNotifyFor: () => null, notifyGlobal: () => true, peerReachable: () => true });
 jm._spawn = (job, trigger) => { job.runs = job.runs || []; job.runs.push({ startedAt: Date.now(), trigger }); job.state = 'up'; };   // stubbed BEFORE init: nothing starts
 fs.mkdirSync(path.join(TMP, 'jobs'), { recursive: true }); hush(() => jm.init()); for (const t of jm._timers || []) clearInterval(t);
+jm._budgetFacts = () => ({ budgetMb: 4096, running: 2, usedMb: 900 });   // on a machine with a memory limit each row tells how many jobs run, a figure kept for a second: a list built inside the second after two were taken away was not the one built after it (red once, 12-26). One figure here, as in test-jobs-page-list
 const must = (r) => { if (!r || !r.job) throw new Error('setup create: ' + JSON.stringify(r)); return r.job; };
 const make = (k, spec) => jm.jobs.get(must(hush(() => jm.create({ kind: 'task', cmd, owner: ownerOf(k), access: OPEN, ...spec }, caller(k)))).id);
 const T0 = Date.now(); fillStore(jm, { jobs: JOBS, now: T0, make, owners: [ownerOf('A'), ownerOf('B')] });
@@ -203,6 +204,8 @@ function mount(mod) {
   });
 }
 const rowsOf = (r) => JSON.parse(r.text).jobs, idsOf = (r) => rowsOf(r).map((j) => j.id);
+/** the first row in which two answers differ: its id and those fields, as each has them (a failing leg's detail) */
+const apart = (a, b) => { const x = rowsOf(a), y = rowsOf(b), k = x.findIndex((r, n) => !same(r, y[n])); if (k < 0) return x.length === y.length ? null : { rows: [x.length, y.length] }; const [p, q] = [x[k], y[k] || {}]; return { id: p.id, ...Object.fromEntries(Object.keys({ ...p, ...q }).filter((f) => !same(p[f], q[f])).slice(0, 3).map((f) => [f, [p[f], q[f]].map((v) => (JSON.stringify(v) || 'none').slice(0, 160))])) }; };
 const ask = mount(AR);
 {
   const own = (j) => j.owner.conversation.id === CID.A, live = [...jm.jobs.values()], over = live.filter(M.hasEnded), goes = live.filter((j) => !M.hasEnded(j));
@@ -246,7 +249,7 @@ const ask = mount(AR);
   ok(now.turn * 4 < was.turn && all.turn * 4 < was.turn, `the longest stretch is under a quarter of the release's work in a copy, for the plain list (${now.turn} ms of ${was.turn}) and for every job (${all.turn} ms of ${was.turn})`, { now: now.turn, all: all.turn, was: was.turn });
   ok(all.out.writes > 3 && all.out.json === 0 && all.out.sync === false && all.beats > 3, `--all is built and sent in slices with turns between them (${all.out.writes} pieces, ${all.beats} turns)`, { writes: all.out.writes, beats: all.beats });
   ok(turn.out.json === 1 && turn.out.writes === 0 && turn.out.sync === true && was.out.json === 1 && was.out.sync === true, 'RED: without the slices (a copy) the whole list is one answer built in the caller\'s own turn');
-  ok(all.out.text === turn.out.text && same(rowsOf(was.out), rowsOf(turn.out)), 'the pieces are the very bytes of the list sent whole, and every row\'s words are those the old times wrote', { all: all.out.text.length, turn: turn.out.text.length });
+  ok(all.out.text === turn.out.text && same(rowsOf(was.out), rowsOf(turn.out)), 'the pieces are the very bytes of the list sent whole, and every row\'s words are those the old times wrote', { all: all.out.text.length, turn: turn.out.text.length, pieces: apart(all.out, turn.out), old: apart(was.out, turn.out) });
 }
 {
   // what changes while the list is built
