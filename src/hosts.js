@@ -3263,7 +3263,7 @@ class HostManager {
    *  automation list let nobody ask: nothing was sent · null = not known: it does not answer (one on a dial link that is not there now is not waited for), or a place it could not read. `press`, `by`: as the look above */
   async runStands(id, sid, { by = '', press = false } = {}) {
     let h = null; try { h = this.get(id); } catch (e) { if (e && e.code === 'host_not_found') return 'gone'; }
-    if (!h || !sid || (h.transport === 'dial' && !this.connectedDevice(h.id))) return null;
+    if (!h || !sid || (h.transport === 'dial' && !this.connectedDevice(h.id) && !this.dialOnline?.(h.deviceId))) return null;   // (a dial-in drops the handle this hub had; that machine is there all the same)
     const { runStandsSaying, standsSaid } = require('./writer-sweep');
     try { return standsSaid(await this._hostShell(h, RC.remoteCommand(RC.ARGV_SCRIPT, ['sh', '-c', runStandsSaying(), 'sh', String(sid)]), { timeoutMs: 15000, consent: press === true, by: /^human:/.test(by || '') ? by : undefined })); } catch (e) { return e && e.stage === 'gate' ? 'held' : null; }
   }

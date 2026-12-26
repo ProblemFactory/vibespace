@@ -182,8 +182,9 @@ answer's `note` says so).
     and ended again before it took a turn, it is refused when it is asked for once more: its record does not say what it was
     opened with. A person can resume it.
   - `still_runs_there`: its program still runs on a paired machine, in a permission mode nobody has read, or it may still run
-    on one and nothing has said yet that it ended there. Nothing was started and nothing attached. Tell the user, who can
-    resume it from its card in the sidebar; where the program still runs, that goes on with it. The answer says so where that
+    on one and nothing has said yet that it ended there. Nothing was started and nothing attached. That machine is asked
+    now that you want the conversation, so asking again later may go through. Tell the user, who can resume it from its card in
+    the sidebar; where the program still runs, they are offered that very run. The answer says so where that
     machine was removed from VibeSpace (asking again does not help then), and where it may still run on this very machine, in
     a window that cannot be looked at now (the user can stop that window).
   - A resume that waited in the line (`queued: true`) and was refused at its turn is not live afterwards, and nobody keeps the

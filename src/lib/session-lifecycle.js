@@ -408,7 +408,7 @@ export function installSessionLifecycle(App, ctx = {}) {
           const re = this._reopenWin(winInfo.id);
           if (re) { re.place = winBounds ? { ...re.place, ...winBounds } : re.place; this._attachInRow(re, msg.existingId, msg.existingName || sessionName, msg.existingCwd || cwd, {
             mode: msg.existingMode || sessionMode, backend,
-            backendSessionId: resumeId || undefined, hostId: msg.existingHostId || hostId || undefined,
+            backendSessionId: resumeId || undefined, hostId: (msg.existingHostId ?? hostId) || undefined,   // (the hub's word where it is there, '' = its own machine; an older hub says none)
             openAt, ...(quiet ? { quiet: true } : {}),   // B-c87d r671: the create's own start and its quiet
             byItself,
           }); }
@@ -446,18 +446,19 @@ export function installSessionLifecycle(App, ctx = {}) {
         // into the view-only pipeline with a REAL viewSession openSpec so the
         // window shows history + Resume and persists/syncs like any other.
         const itsConv = resumeId || (msg.code === 'may-run-elsewhere' && !fork && msg.resumeId) || '';   // rows B-7c5e, B-eccc: a resume typed into the extra arguments names its conversation to the hub alone, and this refusal says which one it is
+        const left = createArgs.wayFrom || { hostId: hostId || msg.hostId, cwd };   // row B-7c5e: a way into a run on another machine that did not come to be leaves its window where the press was made: the next Resume starts from there, and asks that machine anew
         const keepWindow = () => {   // …and before each dialog below, which may stand for hours: a page reloaded meanwhile opens this window again, as that history
           winInfo._openSpec = {
             action: 'viewSession', sessionId: itsConv, backend,
             backendSessionId: itsConv, sessionKey: `${backend}:${itsConv}`,
-            hostId: hostId || msg.hostId || undefined, cwd: cwd || '', name: sessionName || '',   // the machine is the hub's word where this window named none
+            hostId: left.hostId || undefined, cwd: left.cwd || '', name: sessionName || '',   // the machine is the hub's word where this window named none
           };
-          this.wm.setTitle(winInfo.id, `${sessionName || itsConv.slice(0, 8)} — ${cwd || ''}`);
+          this.wm.setTitle(winInfo.id, `${sessionName || itsConv.slice(0, 8)} — ${left.cwd || ''}`);
           this.layoutManager?.scheduleAutoSave?.();
         };
         const rescueViewOnly = () => {
           keepWindow();
-          this._viewIntoWindow(winInfo, { backend, backendSessionId: itsConv, cwd, name: sessionName, hostId: hostId || msg.hostId });
+          this._viewIntoWindow(winInfo, { backend, backendSessionId: itsConv, cwd: left.cwd, name: sessionName, hostId: left.hostId });
           this.sessions.get(winInfo.id)?._renderers?.appendSystem(text);
           // …and the message this resume carried stands there, for nobody was sent it: not where it waits for the vault, nor where the bar says it (`standsBar`)
           if (createArgs.initialMessage && !msg.resumesAtUnlock && !(msg.code === 'held-running' && msg.heldSid)) this.sessions.get(winInfo.id)?._renderers?.appendSystem(`${t('Your message was not sent:')}\n${createArgs.initialMessage}`);
@@ -585,12 +586,14 @@ export function installSessionLifecycle(App, ctx = {}) {
           });
           return true;
         }
-        // row B-7c5e: …OR IT MAY RUN STILL ON ANOTHER MACHINE than this start is on. The person who pressed is asked by the hub's own sentence; their yes starts it here. A resume nobody pressed, or one of many, asks nobody
+        // row B-7c5e: …OR IT MAY RUN STILL ON ANOTHER MACHINE than this start is on. The person who pressed is asked by the hub's own sentence (`ask`; `text` is the same without the question). Their yes starts it here; where that machine said that it runs (`there`), it goes INTO that very
+        // run instead, as a press of its card there does, and nothing is started. A resume nobody pressed, or one of many, asks nobody
         if (msg.code === 'may-run-elsewhere' && itsConv && !fork && (winInfo._joinedByPress || !(quiet || amongMany || restartOf?.alone))) {
-          keepWindow();
-          showConfirmDialog({ title: t('Resume session'), message: text, confirmText: t('Resume here'), cancelDefault: true }).then((ok) => {
+          keepWindow(); const there = msg.there && msg.there.hostId && msg.there.sid ? msg.there : null;
+          showConfirmDialog({ title: t('Resume session'), message: msg.ask && msg.ask.key ? t(msg.ask.key, i18nParams(msg.ask)) : text, confirmText: there ? t('Open it there') : t('Resume here'), cancelDefault: true }).then((ok) => {
             if (!this._winIs(winInfo)) return; // the answer came after the window was re-made / closed (r3 N4)
             if (!ok) { rescueViewOnly(); return; }
+            if (there) { this._runStandsWays(winInfo, { ...createArgs, resumeId: itsConv, backendSessionId: itsConv, hostId: there.hostId, cwd: there.cwd || cwd, startsBeside: undefined, ...(untouched?.includes('name') ? { name: undefined } : {}), wayFrom: { hostId, cwd } }, { sid: String(there.sid), why: text }).back(); return; }   // `wayFrom`: where the press itself was made, for a window that this way leaves behind
             const re = this._reopenWin(winInfo.id); // the row, re-opened (r2 N1)
             const { onCreateEnd: _e, syncId: _s, winBounds: _w, ...asked } = createArgs;
             this.createSession({ ...asked, endHeld: endNamed, startsBeside: true, quiet: undefined, byItself: undefined, bulk: undefined, amongMany: undefined, winBounds: winBounds || re?.place, syncId: re?.id });   // the yes is a person's own press, whatever it joined
@@ -600,7 +603,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         // …AND IT STILL RUNS IN ITS TERMINAL THERE (主开发 r16837): the person who pressed is offered the way back into it, by the holder the hub named, for its card may have none (an older
         // agent there, a row under another id). Nothing is started or ended by that. Not offered to a resume that carries a message: a terminal takes none
         // (a chat's run has its two ways in a bar over its history, below: `heldIn`)
-        const standsBar = () => { if (msg.code === 'held-running' && msg.heldSid && (hostId || msg.hostId)) this.sessions.get(winInfo.id)?._showRunStandsBar?.(this._runStandsWays(winInfo, { ...createArgs, mode: sessionMode, hostId: hostId || msg.hostId }, { sid: msg.heldSid, heldIn: msg.heldIn, noBack: msg.noBack === true, noEnd: msg.noEnd === true, why: text })); };   // the machine is the hub's word where this window named none
+        const standsBar = () => { if (msg.code === 'held-running' && msg.heldSid && (hostId || msg.hostId) && !createArgs.wayFrom) this.sessions.get(winInfo.id)?._showRunStandsBar?.(this._runStandsWays(winInfo, { ...createArgs, mode: sessionMode, hostId: hostId || msg.hostId }, { sid: msg.heldSid, heldIn: msg.heldIn, noBack: msg.noBack === true, noEnd: msg.noEnd === true, why: text })); };   // the machine is the hub's word where this window named none
         if (msg.code === 'held-running' && msg.heldIn !== 'chat' && msg.heldSid && resumeId && !fork && !createArgs.initialMessage && (winInfo._joinedByPress || !(quiet || amongMany || restartOf?.alone))) {
           keepWindow();
           showConfirmDialog({ title: t('Go back into its terminal?'), message: text, confirmText: t('Go back into it'), cancelDefault: true }).then((ok) => {

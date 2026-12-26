@@ -2834,7 +2834,7 @@ async function composeCallers(req, res, eng, s, id, b) {
 // row B-96a4: a job whose conversation is STOPPED is judged by that conversation's groups as the browser's job road reads them (endedGroupsOf, never a throw: its
 // folder as the sessions list keeps it, else as the job recorded it). It was «in no group»: «everyone but a group» let its member in, and a grant to its group refused it.
 // By the name it has NOW (`who.now`, 主开发 r16863), never by the id the job was made under: another conversation may bear that one. What it is called not known: refused where its token is taken (msgCaller, r16888)
-const endedCaller = (who) => (who.now ? require('./server/mounts-plugins-wiring.js').endedGroupsOf(tasks, who.now, (who.job && who.job.owner) || null) : { groups: [], inherited: null, groupsUnreadable: true });
+const endedCaller = (who) => (who.now ? require('./server/mounts-plugins-wiring.js').endedGroupsOf(tasks, who.now, (who.job && who.job.owner) || null, { asks: true }) : { groups: [], inherited: null, groupsUnreadable: true });
 const stoppedCallerGroups = (who) => { const f = endedCaller(who); return { groups: f.groups, inheritedGroups: f.inherited, ...(f.groupsUnreadable ? { groupsUnreadable: true } : {}) }; };
 const callerChannelPrincipal = (who) => (who.s ? channelPrincipal(who.s, who.id) : (who.now ? Object.assign({ kind: 'agent', id: who.now, name: null, ...stoppedCallerGroups(who) }, require('./server/groups-hold.js').fact(), { groupsNow: () => groupsOfPrincipal(callerChannelPrincipal(who)) }) : null));   // lane lg-group-parents U3c: + the lineage (restack 412: moved into the helper); row B-574d: its groups asked again, as a session's
 app.post('/api/agent/channels/proposals/:id/withdraw', async (req, res) => {

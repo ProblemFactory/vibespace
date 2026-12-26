@@ -1133,7 +1133,8 @@ if (fs.existsSync('/proc/self')) {
   ok(gateOf(hit) && hit.existingId === 'sess-1' && hit.existingName === 'codex live', 'codex resume of a LIVE thread is refused with the live session handed back');
   ok(!(await drive(live, { backend: 'codex', resume: true, resumeId: 'tid-live', fork: true })), 'codex FORK of a live thread passes (thread/fork mints a new id)');
   ok(!(await drive(live, { backend: 'codex', resume: true, resumeId: 'tid-other' })), 'codex resume of a thread nobody holds passes');
-  ok(!(await drive(live, { backend: 'codex', resume: true, resumeId: 'tid-remote' })), 'host semantics: a thread live on h1 is not "live" for a local resume');
+  // row B-7c5e: …and where it goes on in a window on ANOTHER machine, that window is the answer, whichever machine the start names: a second program would write the same conversation
+  ok((await drive(live, { backend: 'codex', resume: true, resumeId: 'tid-remote' }))?.existingId === 'sess-3', 'host semantics: a thread that a window holds on h1 is live for a resume here too, and that window is handed back');
   ok((await drive(live, { backend: 'codex', resume: true, resumeId: 'tid-remote', hostId: 'h1' }))?.existingId === 'sess-3', 'host semantics: the same thread IS live for a resume on h1');
   ok((await drive(live, { backend: 'claude', resume: true, resumeId: 'cid-live' }))?.existingId === 'sess-2', 'claude guard unchanged');
   ok(!(await drive(live, { backend: 'claude', resume: true, resumeId: 'tid-live' })), 'backends never cross-match (a claude resume of a codex thread id is not refused)');

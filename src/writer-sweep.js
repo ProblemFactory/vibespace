@@ -185,7 +185,7 @@ echo ${RUN_LOOK_END}`;
 /** DOES THE RUN OF ONE RECORD STILL STAND ON ITS MACHINE (row B-7c5e; src/server/boot-restore.js readoptOrphanKeeperSessions), sh text, `$1` = the run's own id. A machine keeps its runs in two places, the old keeper's folder and the one of each
  *  agent there, and a run is in one of them: «no such record» is an answer only where both were read. Living is asked as the look above asks it: by the birth its record names. It only reads. Its answers: `PID=<n>` (and the hub's address it was given) = it
  *  lives, kept by the old keeper · `AGENT=own` = it lives, kept by the agent that answers this road, `AGENT=apart` = by another one there (`vs_own_agent`) · else by its exit: 3 = every place there was read, and none has a record of it · 4 = its record says that it has ended, or names a process that is gone · 5 = NOT KNOWN: a folder or a record
- *  could not be read, a record is of a Windows program (`w`: the sh that answers there lists its own processes alone, and has none of that number), a record names no process (or its number cannot be read: a title in another encoding behind it stops the «.» of that machine's sed), or that home has no such place at all (a run was started there: another login, or a disk that is not there). «Not there» is taken of the listing of the folder it would stand in, never of a look at it that failed: a link to a disk that is not there, or a place behind a dead mount, is named in that listing and cannot be looked at */
+ *  could not be read, a record is of a Windows program (`w`, or the sh that answers is one of Windows, for a birth nobody could read says nothing: it lists its own processes alone, and has none of that number), a record names no process (or its number cannot be read: a title in another encoding behind it stops the «.» of that machine's sed), or that home has no such place at all (a run was started there: another login, or a disk that is not there). «Not there» is taken of the listing of the folder it would stand in, never of a look at it that failed: a link to a disk that is not there, or a place behind a dead mount, is named in that listing and cannot be looked at */
 const runStandsScript = () => `echo
 k=$1; V="$HOME/.vibespace"; no=; over=; saw=
 [ -n "$k" ] && [ -d "$HOME" ] && [ -r "$HOME" ] && [ -x "$HOME" ] || exit 5
@@ -201,6 +201,7 @@ vs_run() {
   P=$(sed -n 's/.*"childPid":\\([0-9]*\\).*/\\1/p' "$1" 2>/dev/null | head -1)
   case "$P" in ''|*[!0-9]*) no=1; return 1;; esac
   grep -q '"startTime":"w' "$1" 2>/dev/null && { no=1; return 1; }
+  case "$(uname -s 2>/dev/null)" in MINGW*|MSYS*|CYGWIN*) no=1; return 1;; esac
   vs_rec_lives "$1" "$P" || { over=1; return 1; }
 }
 vs_in "$V" || exit 5

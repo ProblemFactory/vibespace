@@ -19805,7 +19805,11 @@ export default {
   "“{name}” runs on {machine}, as VibeSpace last read it. Nothing was started.": "按 VibeSpace 最近一次读到的情况，「{name}」正在 {machine} 上运行。没有启动任何程序。",
   "“{name}” may still run on {machine}, and VibeSpace cannot end it": "「{name}」可能还在 {machine} 上运行，而 VibeSpace 无法结束它",   // …and a program nobody can judge, said in For you (src/server/dial-holds.js)
   "This conversation may still be running on “{machine}”, which does not answer now. Resume it here anyway?": "这个对话可能还在「{machine}」上运行，而那台机器现在没有回应。仍要在此继续吗？",   // row B-7c5e
-  "This conversation is still running on “{machine}”. Resume it here anyway?": "这个对话还在「{machine}」上运行。仍要在此继续吗？",
+  "This conversation is still running on “{machine}”. Open it there?": "这个对话还在「{machine}」上运行。要在那里打开它吗？",
+  "Open it there": "在那里打开",
+  "This conversation may still be running on “{machine}”, which does not answer now.": "这个对话可能还在「{machine}」上运行，而那台机器现在没有回应。",
+  "This conversation is still running on “{machine}”.": "这个对话还在「{machine}」上运行。",
+  "This conversation may still be running on a machine that was removed from VibeSpace.": "这个对话可能还在一台已从 VibeSpace 移除的机器上运行。",
   "This conversation may still be running on a machine that was removed from VibeSpace. Resume it here anyway?": "这个对话可能还在一台已从 VibeSpace 移除的机器上运行。仍要在此继续吗？",
   "The program of a closed terminal may still run on {machine}, and VibeSpace cannot end it": "一个已关闭终端的程序可能还在 {machine} 上运行，而 VibeSpace 无法结束它",
   "VibeSpace cannot make sure which process it is, so it does not end it. Only you can end it there.": "VibeSpace 无法确认它是哪个进程，所以不会去结束它。只有你能在那台机器上结束它。",

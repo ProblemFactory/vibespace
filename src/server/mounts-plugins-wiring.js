@@ -138,8 +138,10 @@ const endedPastList = (at) => !!at.endedAt && (at.sure === true || require('../r
  *  reader above, plus what it could NOT tell. What was found counts, the rest is said NOT KNOWN: no folder known, one still being read, the sessions list not
  *  read yet (the job's own record is then not taken as sure: the browser's job road says the same), a throw. `folderUnknown` = no read under way will tell:
  *  true = nothing here names its folder, 'paused' = the hub's discovery is paused (a storage mount does not answer), 'machines' = the list and the record name two machines for it, and neither is still being read, 'running' = none of that is asked: it may run still → { groups, inherited (null = unknown), … }. `askAnew` = one that waits may
- *  settle it: the list is older than the end its kept record tells of, or the kept records of the earlier boots are not in memory yet */
-function endedGroupsOf(tasks, cid, record = null) {
+ *  settle it: the list is older than the end its kept record tells of, or the kept records of the earlier boots are not in memory yet.
+ *  `asks` = this ONE is judged, no row of a list: the machine it may run on is asked beside the answer (row B-7c5e) */
+function endedGroupsOf(tasks, cid, record = null, { asks = false } = {}) {
+  if (asks && require('./boot-restore.js').mayRunYet(cid) && !endSeen(cid)) askedNow(cid);
   if (require('./boot-restore.js').mayRunYet(cid) && !endSeen(cid)) return { groups: [], inherited: null, groupsUnreadable: true, folderUnknown: 'running' };   // row B-0b2c: IS IT A STOPPED ONE AT ALL? This start has not brought back all that ran
   // `cid` = the name it has TODAY: a key's target and a row of the list say it so, and a JOB's doors ask it first (groups-hold ownerNow: a job keeps the id of its making, or the one it was last
   // told of). It is not followed again here: an old id opened again is a conversation of its own, never judged by the groups of the one that went on from it, nor that one by its groups (row
@@ -171,9 +173,9 @@ function endedGroupsOf(tasks, cid, record = null) {
  *  and marked on it why that may not be the whole. `cid` = its name of today → [ids] + `keptUnread` (+ `keptPaused`): the hub's list of conversations is not read · `partial`: no folder of it is known ·
  *  `twoMachines`: two are named for it · `placeUnread`: where it last worked is still being read · `unread`: its groups are. `mayRun` = this start does not know yet whether it runs, here or on a paired
  *  machine that has not answered: no judge of a stopped one is asked then, and that is said */
-const askedNow = (cid) => { Promise.resolve(require('./boot-restore.js').askAwaited(cid)).catch(() => null); };   // (row B-7c5e: …and the machine it may run on is asked beside this answer, so the next ask may be told: nobody else may want that conversation)
+const askedNow = (cid) => { Promise.resolve(require('./boot-restore.js').askAwaited(cid)).catch(() => null); };   // (row B-7c5e: …and the machine it may run on is asked beside the answer of every judge of ONE conversation, so the next ask may be told: nobody else may want it)
 function jobOwnerTasks(tasks, cid, owner = null, { mayRun = false } = {}) {
-  const e = mayRun && !endSeen(cid) ? { groups: [], groupsUnreadable: true, askAnew: true } : endedGroupsOf(tasks, cid, owner); if (e.folderUnknown === 'running') askedNow(cid);
+  const e = mayRun && !endSeen(cid) ? { groups: [], groupsUnreadable: true, askAnew: true, open: true } : endedGroupsOf(tasks, cid, owner, { asks: true }); if (e.open) askedNow(cid);
   const ids = [...e.groups], mark = (...names) => { for (const k of names) Object.defineProperty(ids, k, { value: true, enumerable: false }); return ids; };
   if (!e.groupsUnreadable) return ids;
   if (e.folderUnknown) return e.folderUnknown === 'paused' ? mark('keptUnread', 'keptPaused') : mark(e.folderUnknown === 'machines' ? 'twoMachines' : e.folderUnknown === 'running' ? 'placeUnread' : 'partial');
@@ -574,7 +576,7 @@ function endedKeyOf(target, record = null) {   // `target` = by the name it has 
   if (st.customNames && st.customNames[sessionKey]) name = String(st.customNames[sessionKey]);
   // row B-96a4: its groups by THE reader a stopped owner's job is judged by (every key spelling, the folder and the machine the sessions list still
   // keeps, the archived groups, their ancestors). By the key alone a member through its FOLDER was «in no group», and «everyone but that group» reached it
-  return { conversationId: cid, sessionKey, name, ...(backend ? {} : { guessed: true }), ...endedGroupsOf(tasks, cid, record) };
+  return { conversationId: cid, sessionKey, name, ...(backend ? {} : { guessed: true }), ...endedGroupsOf(tasks, cid, record, { asks: true }) };
 }
 /** BEFORE «two machines» OR «not read yet» IS SAID of a stopped conversation (row B-96a4, 主开发 r16888; row B-11fa): its kept record is read, and where that names another machine than the list's row does, the
  *  row may be older than its end, and the list is asked anew, once. `now` = its name of today: not followed again, and asked under every harness (one that no name, setting, group, row of the list or record in memory knows is «claude:<id>» by a guess, and its record is not).
@@ -626,7 +628,7 @@ const deliveryWakeSeams = { namesNow: (list) => openedNamesNow.owners(list), /* 
 const deliveryWake = require('./delivery-wake.js').create({ resumeLine, seams: deliveryWakeSeams, ...deliveryWakeDeps(), spendGuard: deliveryWakeDeps().spendGuard,   // the guard NAMED at its site (test-spend-paths §2c: a spread hands nothing it can read)
   isPoolScope: (id) => { try { const a = getAccounts() && getAccounts().get(id); return !!(a && a.type === 'pooled'); } catch { return false; } },
   log: (m) => console.log(m) });
-if (deliver && typeof deliver.registerEndedWake === 'function') deliver.registerEndedWake(Object.assign((cid, entry) => deliveryWake.onEndedWake(cid, entry), { awayYet: (cid) => !!deliveryWakeSeams.runsAway(cid, null) }));
+if (deliver && typeof deliver.registerEndedWake === 'function') deliver.registerEndedWake(Object.assign((cid, entry) => deliveryWake.onEndedWake(cid, entry), { awayYet: (cid, on) => !!deliveryWakeSeams.runsAway(cid, on || null) }));
 const endedGoesOn = require('./delivery-wake.js').wentOnOver(deliveryWakeSeams, (m) => console.log(m));
 require('./conversation-ops.js').provide({ endedGoesOn, runsAway: deliveryWakeSeams.runsAway, askAway: deliveryWakeSeams.askAway });   // (row B-7c5e: the last two for a person's press, src/ws-create.js) row B-f271: the same question, for the pool's own start (server.js getRestartRoad)
 // lane conversation-facts (majordomo piece 2): conversations.list's ONE builder — hoisted (lane login-request-card, majordomo piece

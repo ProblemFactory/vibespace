@@ -1415,17 +1415,17 @@ try {
   {
     // the REAL findKeeperFor on a stand-in machine whose _hostShell runs the command it is handed under each login shell this machine holds, in
     // a scratch home, and REJECTS on a status that is not 0 (as _ssh does): (i) an agent store holding this conversation's live session (its
-    // child the suite's own process) and no old keeper folder answers that session; (ii) a home with no store at all answers no keeper (null),
-    // never the probe's failure. RED (the builder cut, a copy: the same script handed to the login shell as text, the release's road): under zsh
-    // the first glob that matched nothing aborts the whole text, and both answer the failure sentinel the Resume refuses as the machine not
+    // child the suite's own process) and no old keeper folder answers that session; (ii) a store with no run in it, and (iii) a home with no store at
+    // all, a machine that was just added, answer no keeper (null), never the probe's failure. RED (the builder cut, a copy: the same script handed to the login shell as text, the release's road): under zsh
+    // the first glob that matched nothing aborts the whole text, and (i) and (ii) answer the failure sentinel the Resume refuses as the machine not
     // responding (主开发 r14163: the zsh red is the unit's own); the release's road under every other shell is said as read
     const H_REL = 'src/hosts.js', H_SRC = readRel(H_REL), { HostManager } = require(path.join(REPO, H_REL));
     const RED14 = MC.load(H_REL, anchored(H_SRC, "RC.remoteCommand(RC.ARGV_SCRIPT, ['sh', '-c', held ? `${look}\\n${held[1]}` : look, 'sh', conversationId, ...(held ? held.slice(4) : [])])", '`set -- ${JSON.stringify(conversationId)}; ${look}`', 'the keeper probe as text to the login shell'), 'hosts-keeper-text').HostManager;
     const CID = 'b3972_cid-14', SID = 'agentd-sid-14';
-    const drive = async (HM, argv, withStore) => {
+    const drive = async (HM, argv, holds) => {   // `holds`: 'run' | 'no run' | 'no store'
       const home = freshDir('kp14');
-      const d = path.join(home, '.vibespace', 'agentd', 'state', 'sessions'); fs.mkdirSync(d, { recursive: true });   // (an agent's store with no run in it: a pattern that names no file ends the text of a login shell that is zsh)
-      if (withStore) fs.writeFileSync(path.join(d, `${SID}.json`), JSON.stringify({ sid: SID, args: ['--resume', CID], childPid: process.pid }));
+      const d = path.join(home, '.vibespace', 'agentd', 'state', 'sessions'); if (holds !== 'no store') fs.mkdirSync(d, { recursive: true });   // (with no run in it a pattern names no file, which ends the text of a login shell that is zsh)
+      if (holds === 'run') fs.writeFileSync(path.join(d, `${SID}.json`), JSON.stringify({ sid: SID, args: ['--resume', CID], childPid: process.pid }));
       let sent = null;
       const fake = { get: (id) => ({ id, name: id }), _hostShell: async (h, cmd) => { sent = cmd; const r = runIn(argv, cmd, [], { cwd: home, home }); if (r.status !== 0) throw new Error(String(r.stderr || '').trim().slice(0, 120) || `status ${r.status}`); return String(r.stdout || ''); } };
       let val; try { val = await HM.prototype.findKeeperFor.call(fake, 'h14', CID); } catch (e) { val = { threw: String((e && e.message) || e) }; }
@@ -1436,18 +1436,18 @@ try {
     else {
       const rows = [];
       for (const [sname, argv] of SHELLS) {
-        const live = await drive(HostManager, argv, true), none = await drive(HostManager, argv, false);
-        const rLive = await drive(RED14, argv, true), rNone = await drive(RED14, argv, false);
-        rows.push({ sname, live: live.val, none: none.val, sent: live.sent || '', rLive: rLive.val, rNone: rNone.val });
+        const live = await drive(HostManager, argv, 'run'), none = await drive(HostManager, argv, 'no run'), bare = await drive(HostManager, argv, 'no store');
+        const rLive = await drive(RED14, argv, 'run'), rNone = await drive(RED14, argv, 'no run');
+        rows.push({ sname, live: live.val, none: none.val, bare: bare.val, sent: live.sent || '', rLive: rLive.val, rNone: rNone.val });
       }
       const M = globalThis.__vsB3972Models, sent = rows[0].sent;
       const modelsOne = !!M && M.fishModel(sent).cmds?.length === 1 && !M.cshModel(sent).error && M.cshModel(sent).cmds?.length === 1;
-      const right = rows.every((x) => x.live && x.live.kind === 'agentd' && x.live.sid === SID && x.none === null && RC.isBuilt(x.sent));
+      const right = rows.every((x) => x.live && x.live.kind === 'agentd' && x.live.sid === SID && x.none === null && x.bare === null && RC.isBuilt(x.sent));
       const z = rows.find((x) => x.sname === 'zsh');
       if (!z) notFormed('⑭ its red under zsh', 'zsh is not on this machine: the release\'s road NOT MEASURED under it');
       const others = rows.filter((x) => x.sname !== 'zsh').map((x) => `${x.sname}: ${said(x.rLive)} / ${said(x.rNone)}`).join('; ');
       ok(right && modelsOne && (!z || !!(z.rNone && z.rNone.error)),
-        `under ${rows.map((x) => x.sname).join(', ')}, the probe built (the id its encoded argument): an agent store holding the conversation's live session and no old keeper folder answers agentd|${SID}; a store with no run in it answers none, never the failure; its command reads as one under the fish and csh MODELS — RED (the builder cut, a copy: the script as text to the login shell)${z ? `: under zsh ${said(z.rLive)} / ${said(z.rNone)} (the Resume refused as the machine not responding)` : ' under zsh: NOT FORMED'}; under the others, as read: ${others || 'none'}`,
+        `under ${rows.map((x) => x.sname).join(', ')}, the probe built (the id its encoded argument): an agent store holding the conversation's live session and no old keeper folder answers agentd|${SID}; a store with no run in it, and a home with no store at all, answer none, never the failure; its command reads as one under the fish and csh MODELS — RED (the builder cut, a copy: the script as text to the login shell)${z ? `: under zsh ${said(z.rLive)} / ${said(z.rNone)} (the Resume refused as the machine not responding)` : ' under zsh: NOT FORMED'}; under the others, as read: ${others || 'none'}`,
         rows.map((x) => ({ sname: x.sname, live: said(x.live), none: said(x.none), built: RC.isBuilt(x.sent) })));
     }
   }
