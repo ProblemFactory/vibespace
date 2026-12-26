@@ -191,7 +191,7 @@ function wakeRig(sc, G, { live = false, jobs = false, Sh = SH, Dw = DWO, Dl = DE
   const goes = async (n = 1) => { for (let i = 0; i < 400 && !(posts.length >= n && waits() === 0); i++) { await run(1); await sleep(5); } };   // the n-th post is out and what it carried is taken; the clock goes on meanwhile, a road's next step may be armed behind a write of the disk
   // row B-8893: the session `s` goes on as `to`: it says so, the list of changed ids has it from now on, and what waits goes along (that list is the hub's one: `HOLD.setNames(null)` when the leg is over)
   const goesOnAs = (to, s) => { const from = Math.max(Date.now(), c.now); s.claudeSessionId = s.backendSessionId = to; up.delete(cid); up.add(to); HOLD.setNames({ owners: (list) => list.map(({ id, at }) => (id === cid && !(Number(at) > from) ? { id: to, at: from } : { id, at })) }); deliver.followNames(); };
-  return { cid, dataDir, jm, deliver, view, posts, reopens, logs, asked, hook, kept, stop, back, goes, goesOnAs, run, keep, waiting: () => view.waitingAll()[cid] || null, owed: () => deliver.endedEntries(cid).length,
+  return { cid, dataDir, up, jm, deliver, view, posts, reopens, logs, asked, hook, kept, stop, back, goes, goesOnAs, run, keep, waiting: () => view.waitingAll()[cid] || null, owed: () => deliver.endedEntries(cid).length,
     result: () => { keep('nightly report finished'); return deliver.parkEndedWake(cid, { producer: 'jobs', spendReason: 'job-notification', kind: 'notification', fromName: 'Background Work · nightly', reason: 'done', meta: { jobId: 'jb-1', jobName: 'nightly', wake: 'result' } }); } };
 }
 const words = (x) => JSON.stringify(x);

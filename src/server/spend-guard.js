@@ -1117,14 +1117,16 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
   /** MAY A TURN STILL GO ON A YES GIVEN BEFORE (a parked message tried again, with the hold of its first try)? Only while it is the newest on its account, its turn has said
    *  nothing and a first word's time is not over (nobody else was let go meanwhile), and the hub knows that this account is the one it would bill now. Else its holder gives it back and asks anew.
    *  Its turn begins with this try, so its minute begins anew: who waits behind it waits for the turn that goes, not for the one that did not.
-   *  `fresh`: the yes of this very try, asked once more behind a wait for the disk — of it the account alone is asked; one that stands in no line here has none to compare */
+   *  `fresh`: the yes of this very try, asked once more behind a wait for the disk — of it the account alone is asked; one that stands in no line here has none to compare,
+   *  nor has a conversation this hub runs no session of (its inbox answers still: its yes says who pays), nor a question nobody keeps (its yes was asked of the disk) */
   function yesStands({ hold, session = null, fresh = false } = {}) {
     if (typeof onPicture !== 'function') return true;   // nobody looks here: a hold is good for its own time, as ever
+    if (fresh && !session) return true;
     for (const [key, ys] of lastYes) {
       const y = fresh ? ys.find((x) => x.hold === hold) : ys[ys.length - 1]; if (!y || y.hold !== hold) continue;
       if (!fresh && (y.spoke || AGE.ageOf(y.mark) >= FIRST_WORD_MS)) return false;
       const r = lookAt(() => ({ pu: payerUnknownFact(session), key: (identityFor(session, null) || {}).key || null }));
-      const stands = !!r && !r.lacks && !r.f.pu && r.f.key === key;
+      const stands = r ? !r.lacks && !r.f.pu && r.f.key === key : fresh;
       if (stands && !y.spoke) y.mark = AGE.stamp();
       return stands;
     }

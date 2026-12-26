@@ -276,8 +276,8 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     const d = getDeliver();
     const wid = ownWidOf(cid);   // B-6721: by the ladder's predicate (a pending fork listed before its live parent was picked)
     const s = wid != null ? activeSessions.get(wid) : null;
-    // B-54e3 c3a: words owed to a lift by themselves (`sids`), and no session of it stands at that lift: it may be starting anew just now (a restart, its account changed) — looked at again, AWAY_LOOKS times, before they are left to its next turn
-    if (d && !s && !closed && owed && owed.sids && (owed.away = (owed.away || 0) + 1) <= AWAY_LOOKS) { const f = { cid: marking(cid) }; floors.add(f); schedule(() => { floors.delete(f); runArmed(f.cid, why, true, owed).catch(over); }, AWAY_LOOK_MS); return; }
+    // B-54e3 c3a: words owed to a lift by themselves (`sids`), and no session of it stands at that lift, or one that takes nothing yet: it may be starting anew just now (a restart, its account changed) — looked at again, AWAY_LOOKS times, before they are left to its next turn
+    if (d && !closed && owed && owed.sids && (!s || (typeof d.peerReachable === 'function' && !d.peerReachable(cid))) && (owed.away = (owed.away || 0) + 1) <= AWAY_LOOKS) { const f = { cid: marking(cid) }; floors.add(f); schedule(() => { floors.delete(f); runArmed(f.cid, why, true, owed).catch(over); }, AWAY_LOOK_MS); return; }
     if (!d || !s) { armMisses.delete(cid); over(); if (owed) log.log?.(`[stash] ${cid}: it does not run now — its waiting notices go with its next turn, not by themselves`); return; }
     const floor = Number(d.RETRY_FLOOR_MS) || 30 * 1000;
     const since = typeof d.sincePost === 'function' ? d.sincePost(cid) : Infinity;
