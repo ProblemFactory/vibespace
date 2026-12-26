@@ -735,6 +735,14 @@
    "suite": "test-oat-materialize"
   },
   {
+   "id": "statusline-answered-here",
+   "file": "data/bin/vibespace-usage",
+   "keyedOn": "version",
+   "needsReleaseOnOrdinaryUpdate": false,
+   "road": "answeredHere: from 2.1.251 on the statusline payload names the conversation's prompt cache after its first answer, so a grown total without it is another conversation's; a later build that states it no more is believed from the second answer in a row on, the sixth where the conversation once came with it (and on a full window always)",
+   "suite": "test-usage-repaint-windows"
+  },
+  {
    "id": "facts-level-since",
    "file": "src/conversation-facts.js",
    "keyedOn": "version",

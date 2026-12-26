@@ -555,13 +555,13 @@ const L = require(path.join(REPO, 'src/server/usage-probe-log.js'));
         // week heard between them: the five hours go over the hub's, the older week does not, and each keeps its time
         const OLD = PAT - 2 * 3600e3, MID = PAT - 3600e3, week = (u, at) => ({ utilization: u, status: 'allowed', resetsAt: S + 3 * 86400, asOf: at });
         const mixed = async (UM, tag) => {
-          fs.writeFileSync(path.join(pDir, '__global__.json'), JSON.stringify({ ...reading, sevenDay: week(0.08, OLD), scopedWeekly: [{ name: 'Made', ...week(0.33, OLD) }] }));
+          fs.writeFileSync(path.join(pDir, '__global__.json'), JSON.stringify({ ...reading, sevenDay: week(0.08, OLD), scopedFetchedAt: OLD, scopedWeekly: [{ name: 'Made', utilization: 0.33, status: 'allowed', resetsAt: S + 3 * 86400 }] }));
           fs.writeFileSync(path.join(cacheDir, `host-box-${tag}.json`), JSON.stringify({ fetchedAt: MID, source: 'remote-statusline', fiveHour: { utilization: 0.2, status: 'allowed', resetsAt: S + 2 * 3600, asOf: MID }, sevenDay: week(0.12, MID), scopedWeekly: [] }));
           const { got } = await olderPassive(UM, tag), at = (b) => (b ? `${Math.round(b.utilization * 100)}@${Math.round(((b.measuredAt || b.asOf || 0) - PAT) / 60e3)}` : '-');
           return got ? `${at(got.fiveHour)} ${at(got.sevenDay)} ${(got.scopedWeekly || []).map(at).join(' ')} | ${Math.round((got.fetchedAt - PAT) / 60e3)}` : 'none';
         };
         const mx = await mixed(usageMod, 'k1m');
-        ok('§5 ④k B-168d: a paired machine\'s file with windows heard at different times — each goes over the hub\'s row only where it is newer, with its own time (the five hours in, the older week not, the model\'s cap with its own)', mx === '27@0 12@-60 33@-120 | 0', mx);
+        ok('§5 ④k B-168d: a paired machine\'s file with windows heard at different times — each goes over the hub\'s row only where it is newer, with its own time (the five hours in, the older week not, the model\'s cap with the file\'s stamp of the caps)', mx === '27@0 12@-60 33@-120 | 0', mx);
         // that machine says «no 5h limit»: the hub's older five hours go, and are not told again as heard now
         const gone = async (UM, tag) => {
           fs.writeFileSync(path.join(pDir, '__global__.json'), JSON.stringify({ fetchedAt: PAT, source: 'passive', fiveHourAbsent: PAT, sevenDay: week(0.08, PAT), scopedWeekly: [] }));
@@ -572,9 +572,18 @@ const L = require(path.join(REPO, 'src/server/usage-probe-log.js'));
         const [none, again] = [await gone(usageMod, 'k1o'), await gone(told, 'k1p')];
         ok('§5 ④k B-168d: a paired machine\'s «no 5h limit» reaches the hub\'s row that still holds older five hours', none === '- no 5h limit', none);
         ok('RED control: the hub\'s own older window written back as heard now undoes it (the release)', again === '88 said nothing', again);
-        const oneWrite = M.load('src/usage-routes.js', anchored(USRC, 'const heardAt = (b) => Number(b.measuredAt || b.asOf) || j.fetchedAt,', 'const heardAt = () => j.fetchedAt,', 'B-168d: one write at the file\'s own time'), 'routes-one-write');
+        const oneWrite = M.load('src/usage-routes.js', anchored(USRC, 'ownAt = (b) => quotaModel.bucketInstant(b, { scopedAt: caps.includes(b) ? j.scopedFetchedAt : null, fileAt: j.fetchedAt });', 'ownAt = () => j.fetchedAt;', 'B-168d: one write at the file\'s own time'), 'routes-one-write');
         const mr = await mixed(oneWrite, 'k1n');
         ok('RED control: the whole file written at its own time (the release) puts the older week over the newer one, as new', mr.includes(' 8@0 '), mr);
+        // a file of many times (a damaged one): at most eight writes of the hub's row, a window over that never dated later than it was heard
+        const many = async (UM, tag) => {
+          fs.writeFileSync(path.join(pDir, '__global__.json'), JSON.stringify({ fetchedAt: PAT, source: 'passive', sevenDay: week(0.08, PAT), scopedWeekly: Array.from({ length: 11 }, (_, i) => ({ name: `Made ${i}`, ...week(0.3, PAT - (12 - i) * 60e3) })) }));
+          const { got } = await olderPassive(UM, tag); return ((got && got.scopedWeekly) || []).map((b) => Math.round(((b.measuredAt || b.asOf || 0) - PAT) / 60e3)).sort((x, y) => x - y).join(' ');
+        };
+        const unbound = M.load('src/usage-routes.js', anchored(USRC, 'times = [...all.slice(0, 7), ...all.slice(7).slice(-1)];', 'times = all;', 'B-168d: as many writes as the file has times'), 'routes-unbound');
+        const [eight, twelve] = [await many(usageMod, 'k1u'), await many(unbound, 'k1v')];
+        ok('§5 ④k B-168d: a paired machine\'s file with twelve times is written in eight', eight === '-12 -11 -10 -9 -8 -7 -6 -6 -6 -6 -6', eight);
+        ok('RED control: without the bound each time is a write of its own', twelve === '-12 -11 -10 -9 -8 -7 -6 -5 -4 -3 -2', twelve);
       }
     } finally { https.request = realReq; }
   }

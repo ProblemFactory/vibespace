@@ -300,11 +300,10 @@ function establishedWindows() {
  *  sub-millisecond negative a JUST-minted link can read (float noise between two
  *  clock reads — observed here as -0.00 s), where `unknown` and `just now` have
  *  the same answer anyway, rather than inventing a threshold nothing measured. */
+function repointedAt() { try { return fs.lstatSync(process.env.VIBESPACE_ACCOUNT_LINK).mtimeMs; } catch { return null; } }
 function repointAgeMs() {
-  try {
-    const ms = Date.now() - fs.lstatSync(process.env.VIBESPACE_ACCOUNT_LINK).mtimeMs;
-    return ms >= 0 ? ms : null;
-  } catch { return null; }
+  const at = repointedAt(), ms = at === null ? -1 : Date.now() - at;
+  return ms >= 0 ? ms : null;
 }
 /** A refusal is an assertion about the system, so it is written down. Beside the
  *  cache (a checkout-less host cannot derive the server's archive path) and NOT
@@ -664,16 +663,22 @@ function writeSlotState(f, st, fresh, prev = null) {
 // status line again where nobody typed (its window took a new size, its prompt cache ran out, a rate window's reset passed, a permission
 // question closed), and such a paint states the percents of the conversation's LAST answer. The release wrote every one as measured now: an
 // idle terminal put its old percent over a newer reading of the account, and two of them moved the figure to and fro.
-// WHEN A WINDOW WAS HEARD, by what the payload says (the vendor's status-line page; the text of builds 2.1.319 / 2.1.335, no program started):
+// WHEN A WINDOW WAS HEARD, by what the payload says (the vendor's status-line page; the text of builds 2.1.319 to 2.1.335, no program started):
 //  · AN ANSWER: `cost`, the API time and the dollars, grew since the conversation's render before, and the last answer's own token counts
-//    (`context_window.current_usage`) changed, and so did the time `prompt_cache` (its end less its length) says it was asked (the same time =
-//    no new request: the conversation was wound back to an earlier answer). Painted at once, so heard when it was asked; not stated, or a time
-//    that does not fit (THE SECOND RULE: ahead of the clock, a length this tool does not know, before the answer in front of it) = now. A program that states `prompt_cache` (2.1.251 and later) states it from a conversation's first answer on and
-//    drops it when another conversation is taken up: with none there, the grown totals are saved ones and the percents another conversation's.
+//    (`context_window.current_usage`) changed. Painted at once, so heard when it was asked, which `prompt_cache` says (its end less its
+//    length); not stated, or a time that does not fit (THE SECOND RULE: ahead of the clock, a length this tool does not know, before the
+//    answer in front of it) = now; no later than the last thing the conversation stated (a percent painted while the answer was on its way; no
+//    new request at all, the conversation wound back to an earlier answer) = a moment after that. A program that states `prompt_cache` (2.1.251
+//    and later, its cache switched off or not) states it from a conversation's first answer on and drops it when another conversation is taken
+//    up: with none there, the grown totals are saved ones and the percents another conversation's. Only the SECOND such answer in a row is
+//    believed (the sixth, where the conversation once came with the field): a later build that states it no more.
 //  · NO ANSWER, BUT A PERCENT THE CONVERSATION NEVER SHOWED: a refused request (it moves no total), or one beside the conversation (a
 //    subagent's, the prompt suggestion's: totals, and no paint). It is a reading only where it is AHEAD of the stored one (`aheadOf`): use only
-//    grows in a window. With no total moved = now; else no older than the render before, and later than the stored one it is ahead of. A
-//    program that heard no answer of the conversation is believed on a full window alone.
+//    grows in a window. With no total moved = now; else no older than the render before. A program that heard no answer of the conversation
+//    is believed on a full window alone.
+//  · AHEAD OF THE STORED ONE = HEARD AFTER IT, an answer's figure or not: one dated no later than that takes its time and a moment (`after`). So
+//    what another conversation read while an answer was on its way does not keep the higher percent of that answer out. Ahead = more used in the
+//    same window, or in the one after it, once that has ended (a refusal, full and with nothing grown, is believed while it is open too).
 //  · A FULL WINDOW ahead of the stored one = now, whatever brought it: a window stays full to its end, and a refusal may lie behind an answer's
 //    paint. It does not wait for the throttle (writeUsage). At a first sight only where the program's word lies behind the link's last move.
 //  · A program that states no totals: a figure that moved is heard now, one that stands is no reading.
@@ -681,10 +686,12 @@ function writeSlotState(f, st, fresh, prev = null) {
 //    window says after the link moved. Never later than now; an answer's never earlier than the last one the conversation stated.
 // A window is stored only over an OLDER one, each by its own stamp (writeUsage): the reading the throttle held back is stored by a later paint,
 // unless something newer is there. The memory is `.heard-<conversation>` beside the slot states and bounded as they are, for a conversation with
-// no account link too: the last render's time and its last HEARD_MAX figures { t: totals, own: token counts, a: the last request's time as
-// stated, key: the account they were heard on, m: when its last answer was first painted, w: { window: [percent, reset, heard at] } }. Lost = the next render is a first sight.
+// no account link too: the last render's time and its last HEARD_MAX figures { t: totals, own: token counts, key: the account they
+// were heard on, m: when its last answer was heard, w: { window: [percent, reset, heard at] }, ans: an answer brought it, says: the conversation
+// once came with `prompt_cache`, mute: the answers in a row without it }. Lost = the next render is a first sight.
 const HEARD_MAX = 4;
 const CACHE_TTL_MS = { '5m': 300000, '1h': 3600000 };
+const ROUNDED = 0.0005;   // the program states tenths of a percent, the other roads what they were told
 const ASKED_SLACK_MS = 5000;   // the program paints an answer within 300 ms; the rest is this tool's own start on a busy machine
 /** what the program has spent on the conversation: [API ms, dollars] — null = it states neither */
 function totalsOf(p) {
@@ -710,10 +717,11 @@ function lastAskedAt(p, now) {
   const at = ttl && typeof c.expires_at === 'number' ? (c.expires_at - 1) * 1000 - ttl : 0;
   return at > 0 && at <= now ? at : null;
 }
+const statesCache = (p) => !!p.prompt_cache && typeof p.prompt_cache === 'object';
 /** did this program hear an answer of this conversation since it took it up (true for one before 2.1.251, or with no version: it does not say) */
 function answeredHere(p) {
   const v = /^(\d+)\.(\d+)\.(\d+)/.exec(String(p.version || ''));
-  return !!(p.prompt_cache && typeof p.prompt_cache === 'object') || !v || Number(v[1]) * 1e6 + Number(v[2]) * 1e3 + Number(v[3]) < 2001251;
+  return statesCache(p) || !v || Number(v[1]) * 1e6 + Number(v[2]) * 1e3 + Number(v[3]) < 2001251;
 }
 /** the windows a payload states: { '5h' | '7d' | 'cap:<name>': [utilization, reset (s)] } */
 function statedWindows(rl) {
@@ -730,17 +738,18 @@ function storedWindow(prev, id) {
   if (b && typeof b === 'object') return { u: Number(b.utilization) || 0, reset: Number(b.resetsAt) || 0, at: at || 0 };
   return id === '5h' && Number(o.fiveHourAbsent) > 0 ? { u: -1, reset: 0, at: Number(o.fiveHourAbsent) } : null;   // «no 5h limit»: the witness rule judges a five-hour window over it
 }
-/** does a window that no answer brought stand AHEAD of the stored one: still open, and more used in the SAME window, or in a LATER one (an earlier
- *  window is never heard after it), or with nothing stored of it */
-function aheadOf([u, reset], s, now) {
+/** does a window stand AHEAD of the stored one: still open, and more used in the SAME window (by more than the program's rounding), or in a LATER
+ *  one, once that has ended (two open at once are two logins', or the vendor began one early: `refused` = heard just now, so believed), or with
+ *  nothing stored of it */
+function aheadOf([u, reset], s, now, refused) {
   if (!(reset * 1000 > now)) return false;
   if (!s || s.u < 0) return true;
   if (!s.reset) return u >= s.u;   // stored with no reset: not to be told from this one, which states it
-  return Math.abs(reset - s.reset) <= SAME_WEEK_SEC ? u > s.u : reset > s.reset;
+  return Math.abs(reset - s.reset) <= SAME_WEEK_SEC ? u > s.u + ROUNDED : reset > s.reset && (refused || s.reset * 1000 <= now);
 }
 /** ONE RENDER HEARD, and the conversation's memory of it kept → { key: the account its figures were heard on, at: { window: ms, 0 = not known },
- *  answer: it is the first paint of an answer }; `stored` answers the account's reading, asked only where it decides; `since` = when the conversation's
- *  link was pointed at that account (ms; 0 = no link, or not known) */
+ *  answer: an answer brought them, each window it stated still there }; `stored` answers the account's reading, asked only where it decides;
+ *  `since` = when the conversation's link was pointed at that account (ms; 0 = no link, or not known) */
 function hear(p, key, stored, since = 0) {
   const now = Date.now(), sf = slotStateFile(p), f = sf && path.join(CACHE_DIR, '.heard-' + path.basename(sf).slice('.slot-'.length));
   const shown = statedWindows(p.rate_limits), ids = Object.keys(shown), t = totalsOf(p), own = ownUsageOf(p), asked = lastAskedAt(p, now), here = answeredHere(p);
@@ -751,13 +760,13 @@ function hear(p, key, stored, since = 0) {
   const shows = (x, id) => !!x.w[id] && same(x.w[id].slice(0, 2), shown[id]), grown = last ? totalsMoved(last.t, t) : 0, seen = past(had && had.seen);
   const first = !last || grown < 0;   // a first sight: of the conversation, or of its program begun again (the totals fell)
   if (!ids.length && last && grown >= 0) return { key, at: {}, answer: false };   // no windows (an API key's, or a program before its first answer): remembered once
-  let e = list.filter((x) => same(x.t, t) && ids.every((id) => shows(x, id))).pop() || null, answer = false;   // shown before: its own time stands
+  let e = list.filter((x) => same(x.t, t) && ids.every((id) => shows(x, id))).pop() || null;   // shown before: its own time stands
   const fresh = !e;
   if (!e) {
-    answer = !first && grown > 0 && here && (own === null || (own !== '' && own !== last.own)) && (asked === null || asked !== last.a);
+    const grew = !first && grown > 0 && (own === null || (own !== '' && own !== last.own));
+    const says = statesCache(p) || !!(last && last.says), mute = here || first ? 0 : (Number(last.mute) || 0) + (grew ? 1 : 0), answer = grew && (here || mute > (says ? 5 : 1));
     const known = Math.max(0, ...Object.values(last ? last.w : {}).map((w) => w[2]));
-    const fits = asked !== null && !(answer && (asked <= known || asked < last.m - ASKED_SLACK_MS));
-    const at = answer ? (fits ? asked : now) : first ? asked || 0 : !last.t && !t ? now : 0;
+    const at = answer ? (asked === null || asked < last.m - ASKED_SLACK_MS ? now : Math.max(asked, Math.min(now, known + 1))) : first ? asked || 0 : !last.t && !t ? now : 0;
     // WHOSE WINDOWS THESE ARE. An answer asked since the link was pointed here: this account's. Else the account the conversation already heard
     // them on, by the week's reset where both state a week (it names an account), else by any window's: after a move, those of the account
     // before stay its own. Never heard: this account's, but not ('' = nobody's) an answer's asked before the link was pointed here, nor a first
@@ -765,30 +774,34 @@ function hear(p, key, stored, since = 0) {
     // conversation, or none since the link was pointed here
     const alike = (x) => (x.w['7d'] && shown['7d'] ? ['7d'] : ids).some((id) => x.w[id] && x.w[id][1] === shown[id][1]);
     const asks = answer || first, before = asked === null ? first : asked < since, heardOn = list.filter((x) => x.key && alike(x)).map((x) => x.key);
-    const alien = () => { const s = storedWindow(stored(), '7d'); return (!here || since > last.m) && !!s && !!shown['7d'] && s.reset * 1000 > now && Math.abs(s.reset - shown['7d'][1]) > SAME_WEEK_SEC; };
+    let file; const held = (id) => storedWindow(file === undefined ? (file = stored()) : file, id);
+    const alien = () => { const s = held('7d'); return (!here || since > last.m) && !!s && !!shown['7d'] && s.reset * 1000 > now && Math.abs(s.reset - shown['7d'][1]) > SAME_WEEK_SEC; };
     const on = asks && !before ? key : heardOn.length ? (heardOn.includes(key) ? key : heardOn.pop()) : asks || alien() ? '' : key;
-    const full = (id) => shown[id][0] >= 1 && on === key && (at > 0 || !first) && aheadOf(shown[id], storedWindow(stored(), id), now);
-    const unanswered = (id) => {
-      const s = storedWindow(stored(), id);
-      if (on !== key || !aheadOf(shown[id], s, now)) return 0;
-      if (here && !grown) return now;
-      return here ? Math.max(seen, s ? Math.min(now, s.at + 1) : 0) : 0;
+    // ahead of the stored one = heard after it: `from`, or that one's time and a moment where it is later; 0 = not ahead, or not this account's
+    const after = (id, from) => {
+      if (on !== key) return 0;
+      const s = held(id);
+      return aheadOf(shown[id], s, now, shown[id][0] >= 1 && here && !first && !grown) ? Math.max(from, s ? Math.min(now, s.at + 1) : 0) : 0;
     };
-    const w = {};
-    for (const id of ids) w[id] = [...shown[id], full(id) ? now : at || (first ? 0 : last.key === on && shows(last, id) ? last.w[id][2] : unanswered(id))];
-    e = { t, own, a: asked, key: on, m: answer || first ? now : last.m, w };
+    const heard = (id) => {
+      const full = shown[id][0] >= 1 && (at > 0 || !first) ? after(id, now) : 0;
+      if (full || at) return full || after(id, at) || at;
+      if (first) return 0;
+      return last.key === on && shows(last, id) ? last.w[id][2] : here ? after(id, grown ? seen : now) : 0;
+    };
+    e = { t, own, key: on, m: answer || first ? at : last.m, w: Object.fromEntries(ids.map((id) => [id, [...shown[id], heard(id)]])), ...(answer ? { ans: 1 } : {}), ...(says ? { says: 1 } : {}), ...(mute ? { mute } : {}) };
     list.push(e);
   }
   if (f && (fresh || now - seen >= THROTTLE_MS)) keepHeard(f, { seen: now, list: list.slice(-HEARD_MAX) }, !had);
-  return { key: e.key, at: Object.fromEntries(ids.map((id) => [id, e.w[id][2]])), answer };
+  return { key: e.key, at: Object.fromEntries(ids.map((id) => [id, e.w[id][2]])), answer: !!e.ans && Object.keys(e.w).length === ids.length };
 }
 function keepHeard(f, heard, first) {
   try {
     fs.mkdirSync(CACHE_DIR, { recursive: true });
     if (first) {   // the slot states' own bound: over SLOT_STATE_MAX the oldest go, never one younger than a five-hour window and its snap
-      const all = fs.readdirSync(CACHE_DIR).filter((n) => n.startsWith('.heard-')).map((n) => ({ n, t: (() => { try { return fs.statSync(path.join(CACHE_DIR, n)).mtimeMs; } catch { return 0; } })() }));
-      const old = all.filter((x) => x.t < Date.now() - FIVE_HOUR_MS - FIVE_HOUR_RESET_SNAP_MS).sort((a, b) => a.t - b.t);
-      for (const x of old.slice(0, Math.max(0, all.length - SLOT_STATE_MAX))) { try { fs.unlinkSync(path.join(CACHE_DIR, x.n)); } catch {} }
+      const all = fs.readdirSync(CACHE_DIR).filter((n) => n.startsWith('.heard-')), over = all.length - SLOT_STATE_MAX;
+      const aged = over > 0 ? all.map((n) => ({ n, t: (() => { try { return fs.statSync(path.join(CACHE_DIR, n)).mtimeMs; } catch { return 0; } })() })) : [];   // their times are read only then
+      for (const x of aged.filter((x) => x.t < Date.now() - FIVE_HOUR_MS - FIVE_HOUR_RESET_SNAP_MS).sort((a, b) => a.t - b.t).slice(0, over)) { try { fs.unlinkSync(path.join(CACHE_DIR, x.n)); } catch {} }
     }
     fs.writeFileSync(f + '.tmp', JSON.stringify(heard));
     fs.renameSync(f + '.tmp', f);
@@ -852,7 +865,7 @@ function writeUsage(p) {
   }
   // B-168d: NO READING — no window whose hearing is known, or heard on ANOTHER account: no window, no witness, no stamp. The slot state above and
   // the printed line stand as ever
-  const onLink = process.env.VIBESPACE_ACCOUNT_LINK ? repointAgeMs() : null, since = onLink === null ? 0 : Date.now() - onLink, ear = hear(p, key, () => storedOf(key), since);
+  const pointed = process.env.VIBESPACE_ACCOUNT_LINK ? repointedAt() : null, ear = hear(p, key, () => storedOf(key), pointed <= Date.now() ? pointed || 0 : 0);
   const heardAt = (id) => (ear.key === key && ear.at[id] > 0 ? ear.at[id] : 0);
   if (!Object.keys(ear.at).some(heardAt)) return;
   // ② THE WINDOW IDENTITY GUARD — the same rule the server applies to every
@@ -890,10 +903,23 @@ function writeUsage(p) {
   const f = path.join(CACHE_DIR, key + '.json');
   // Throttle: the statusline re-renders often; one write / 25s per account is
   // plenty (usage windows move slowly) and keeps disk churn negligible.
-  // B-168d: a file dated ahead (the clock set back) holds nothing back, nor is a FULL window the file does not have held back: a refused
-  // conversation may paint no more, and the pool waits for that reading
-  const wall = () => { const old = storedOf(key); return Object.entries(statedWindows(rl)).some(([id, w]) => { const s = storedWindow(old, id); return w[0] >= 1 && heardAt(id) > 0 && !(id === '5h' && fhVerdict && fhVerdict.held) && !(s && (s.at >= heardAt(id) || (s.u >= 1 && s.reset * 1000 > Date.now()))); }); };
-  try { const st = fs.statSync(f); if (Math.abs(Date.now() - st.mtimeMs) < THROTTLE_MS && !wall()) return; } catch {}
+  let age = Infinity; try { age = Math.abs(Date.now() - fs.statSync(f).mtimeMs); } catch {}
+  // r3136 (the store census, form 3 item 2): «NOT THERE» IS TOLD FROM «THE READ FAILED» AND FROM «THE BYTES DO NOT PARSE» — the
+  // hub's writer (src/usage-cache-write.js) has the same rule. A read that FAILED writes NOTHING over the file: this render's
+  // reading is dropped (a render is its own process: nothing can wait in memory), and the next render states it again within
+  // seconds while the conversation runs. TORN BYTES are kept aside ONCE per content (compared byte for byte with the newest
+  // copies), then this render starts the file again, marked `startedAgain` (what it did not state is unknown, not absent).
+  let prev = null, tornKept = null, buf = null, torn = false;
+  try { buf = fs.readFileSync(f); } catch (e) { if (!(e && e.code === 'ENOENT')) return; }
+  if (buf) { try { prev = JSON.parse(buf.toString('utf-8')); } catch { torn = true; } }
+  // B-168d, WINDOW BY WINDOW (r18088): each is written only over an OLDER one, by the stamp THAT window has in the file, whoever wrote it (the
+  // chat's road and the vendor's panel write there too); a stamp ahead of the clock is no word. One left out here is not «not stated»
+  const newer = (id) => { const at = heardAt(id), s = at > 0 ? storedWindow(prev, id) : null; return at > 0 && !(s && s.at >= at && s.at <= Date.now()); };
+  // a file dated ahead (the clock set back) holds nothing back, nor is a FULL window the file does not have held back: a refused conversation
+  // may paint no more, and the pool waits for that reading
+  const wall = () => Object.entries(statedWindows(rl)).some(([id, w]) => { const s = storedWindow(prev, id); return w[0] >= 1 && newer(id) && !(s && s.u >= 1 && s.reset * 1000 > Date.now()); });
+  if (age < THROTTLE_MS && !wall()) return;
+  if (torn) { tornKept = keepTornAside(f, buf); if (!tornKept) return; }
   // A WINDOW THE RENDER DID NOT STATE IS NO WINDOW (lane no-5h-window): this tool wrote a 0 % 'unknown' window for a
   // missing five_hour (and seven_day). And a missing five_hour is not «no 5h limit» either: the CLI DROPS a window
   // whose reset has passed from `rate_limits` and re-renders AT that reset (2.1.314), so it is first of all the
@@ -910,20 +936,6 @@ function writeUsage(p) {
     held5 = !heardAt('5h') ? null : { u: Number(rl.five_hour.used_percentage) / 100, resetsAt: Number(rl.five_hour.resets_at) || null, from: fhVerdict.from || (moveOnto && moveOnto.from) || null, at: heardAt('5h'), by: 'statusline' };
     fiveHour = null;
   }
-  let prev = null, tornKept = null;
-  // r3136 (the store census, form 3 item 2): «NOT THERE» IS TOLD FROM «THE READ FAILED» AND FROM «THE BYTES DO NOT PARSE» — the
-  // hub's writer (src/usage-cache-write.js) has the same rule. A read that FAILED writes NOTHING over the file: this render's
-  // reading is dropped (a render is its own process: nothing can wait in memory), and the next render states it again within
-  // seconds while the conversation runs. TORN BYTES are kept aside ONCE per content (compared byte for byte with the newest
-  // copies), then this render starts the file again, marked `startedAgain` (what it did not state is unknown, not absent).
-  {
-    let buf = null;
-    try { buf = fs.readFileSync(f); } catch (e) { if (!(e && e.code === 'ENOENT')) return; }
-    if (buf) { try { prev = JSON.parse(buf.toString('utf-8')); } catch { tornKept = keepTornAside(f, buf); if (!tornKept) return; prev = null; } }
-  }
-  // B-168d, WINDOW BY WINDOW (r18088): each is written only over an OLDER one, by the stamp THAT window has in the file, whoever wrote it (the
-  // chat's road and the vendor's panel write there too); a stamp ahead of the clock is no word. One left out here is not «not stated»
-  const stands = (id) => { const s = storedWindow(prev, id); return !!s && s.at >= heardAt(id) && s.at <= Date.now(); }, newer = (id) => heardAt(id) > 0 && !stands(id);
   if (held5 && prev && Math.max(Number(prev.heldFiveHour && prev.heldFiveHour.at) || 0, (storedWindow(prev, '5h') || { at: 0 }).at) >= held5.at) held5 = null;   // held already, or the member's own figure ended it
   if (!newer('5h')) fiveHour = null;
   if (!newer('7d')) sevenDay = null;
@@ -951,7 +963,8 @@ function writeUsage(p) {
   // the file's last writer — every session on the account writes this file (see the mirror's header above)
   const had = !!(prev && prev.fiveHour && typeof prev.fiveHour === 'object');
   const absentAt = !had && prev && Number(prev.fiveHourAbsent) > 0 ? Number(prev.fiveHourAbsent) : 0;
-  const producer = p && typeof p.session_id === 'string' && p.session_id ? 'sl:' + p.session_id.replace(/[^\w.-]/g, '_').slice(0, 80) : null;
+  // B-168d: a paint no answer brought, with no five hours in it, is no witness, and does not take the answer's place behind it
+  const producer = p && typeof p.session_id === 'string' && p.session_id && (ear.answer || win(rl.five_hour)) ? 'sl:' + p.session_id.replace(/[^\w.-]/g, '_').slice(0, 80) : null;
   const wit = countPassiveAnswer({ witnesses: prev && prev.fiveHourAbsentWitnesses, producer, sig: planWeekSigOf(sevenDay), fiveHour, absent5h: !win(rl.five_hour) && !!sevenDay && !(had && storedWindow(prev, '5h').at > heardAt('7d')) && ear.answer, absentAt, now: Date.now() });   // a held five-hour is no witness either way
   const five = wit.stale ? null : fiveHour; // a 5h window older than the tombstone: a session that never saw the lift
   if (!five && !sevenDay && !scopedMeasured.length && !(held5 && prev && prev.fetchedAt)) return; // a render stating NO window states nothing; one kept apart is said beside the reading

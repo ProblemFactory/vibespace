@@ -1311,9 +1311,12 @@ app.post('/api/usage/refresh', async (req, res) => {
             let prev = usageWrite.readCacheObject(USAGE_CACHE_DIR, hkey), kept = null;
             if (prev?.fetchedAt && prev.fetchedAt >= j.fetchedAt) continue;
             // B-168d: that machine's tool stamps each window with the time it was heard, and its file can hold several. Each time is a
-            // write of its own, the oldest first, so a window goes over an older one alone and keeps its time (the write path's merge)
-            const heardAt = (b) => Number(b.measuredAt || b.asOf) || j.fetchedAt, caps = Array.isArray(j.scopedWeekly) ? j.scopedWeekly.filter(Boolean) : [];
-            const times = [...new Set([j.fiveHour, j.sevenDay, ...caps].filter(Boolean).map(heardAt))].sort((a, b) => a - b);
+            // write of its own, the oldest first, so a window goes over an older one alone and keeps its time (the write path's merge); at most
+            // eight, a window over that at the last of them not later than its own. (A file written behind a later reading names a moment more
+            // than its newest window: the next press finds it newer than the row and writes the same windows again, which changes nothing.)
+            const caps = Array.isArray(j.scopedWeekly) ? j.scopedWeekly.filter(Boolean) : [], ownAt = (b) => quotaModel.bucketInstant(b, { scopedAt: caps.includes(b) ? j.scopedFetchedAt : null, fileAt: j.fetchedAt });
+            const all = [...new Set([j.fiveHour, j.sevenDay, ...caps].filter(Boolean).map(ownAt))].sort((a, b) => a - b), times = [...all.slice(0, 7), ...all.slice(7).slice(-1)];
+            const heardAt = (b) => times.filter((t) => t <= ownAt(b)).pop();
             for (const at of times.length ? times : [j.fetchedAt]) {
               const merged = { ...(prev || {}), ...j, fetchedAt: at, source: 'remote-statusline' };
               if (j.corroborated === undefined) delete merged.corroborated; // provenance belongs to the write that made it — the host's own label, if it sent one, describes THIS reading
