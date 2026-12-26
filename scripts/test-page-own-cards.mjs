@@ -555,7 +555,7 @@ try {
     ok(J(await count({ door: none })) === J([0, 0]), 'RED (the page lays nothing): the message is nowhere', await count({ door: none }));
     const heap = loader('heap', [['  noteAside(mm.sessionId);\n  return true;', '  return false;'], ['if (mm.olderDues && mm.olderDues.delete(id) && tell)', 'if (false)']]);
     ok(J(await count({ by: heap })) === J([2, 2]), 'RED (the heap kept beside the pages): the message stands twice', await count({ by: heap }));
-    const both = doorWith('both-edges', { lines: [['pos > from || (pos === 0 && from === 0)', 'pos >= from']] }), neither = doorWith('no-edge', { lines: [['(pos <= to ? pos > from', '(pos < to ? pos > from']] });
+    const both = doorWith('both-edges', { lines: [['pos > from || (pos === 0 && from === 0)', 'pos >= from']] }), neither = doorWith('no-edge', { lines: [['const lays = (pos) => pos <= to &&', 'const lays = (pos) => pos < to &&']] });
     ok(J(await count({ cut: 4, on: true })) === J([1, 1]) && J(await count({ door: both, cut: 4, on: true })) === J([2, 1]), 'RED (a page takes the cards above its first line too): the message where two pages meet stands on both (the range\'s cards: a page of the old slab never begins at the line it is asked from)', await count({ door: both, cut: 4, on: true }));
     ok(J(await count({ door: neither, cut: 4 })) === J([0, 1]), 'RED (a page leaves out what stands right below its last line): that message is on neither', await count({ door: neither, cut: 4 }));
     const impatient = loader('no-waits', [["(isProposalBlock(c) ? ['open', 'approved', 'failed'].includes(c.state)", '(isProposalBlock(c) ? false']]), w = await world(recs, { from: 12, by: impatient, stores: (s) => put(PROPOSALS, s, proposal('open', when(2))) });

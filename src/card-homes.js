@@ -152,8 +152,9 @@ function standsBetween(list, own, line) {
   const out = new Map(), lines = list.map((m) => (own.has(m) || lineOf(m) === null || ['peer', 'code-change'].includes(rowOf(m).kind) ? null : lineOf(m)));
   let first = line;
   for (let i = list.length - 1; i >= 0; i--) {
+    const at = own.has(list[i]) ? lineOf(list[i]) : lines[i];   // one of them that knows its own line (a record no table knows) stands there: what is above it stands before that line
     if (own.has(list[i])) out.set(list[i], { after: -1, pos: first });
-    else if (lines[i] !== null && lines[i] < first) first = lines[i];
+    if (at !== null && at < first) first = at;
   }
   let up = null;   // the one kept right above: beside it, the same line stands above both
   list.forEach((m, i) => {
@@ -224,7 +225,7 @@ function layIn(cards, dues, { presses = [], person = () => false, summary = () =
 }
 /** THE CARDS KEPT AS THEY ARE (`own`: nothing gives them back, so they left the list as themselves) AND WHAT THE PAGE DRAWS OF THE SAME FACT: never both, and THE LIST's OWN STANDS, for that
  *  is the card a person was shown: a rewind's notice (it says how much was taken back), a hook the stream told, a record no table knows. The page's own of that fact goes: the one between the
- *  two lines the kept one stood between, also where the page ends between them and another page lays the kept one (`to`: the page's last line; a due behind it is asked for this alone), and on
+ *  two lines the kept one stood between, also where the page ends between them and another page lays the kept one (`lays`: does this page lay what stands before that line; a due it does not lay is asked for this alone), and on
  *  the page that lays it a hook of the same name or words within HOOK_MS wherever it stands. Each kept one answers for ONE of the page's, and for none the list had beside it (`knows`: a name the hub had in its list).
  *  THE NOTICES GO IN FIRST: the cards laid after them look for a notice there (layIn). → { cards, dues }: the page with those notices in it, and the dues still to be laid */
 const HOOK_MS = 5000;   // two records of one hook are one card this long (src/message-manager.js _lastHookCard)
@@ -235,12 +236,12 @@ function sameFact(c, m) {
 }
 const twofold = (card) => saysCut(card) || rowOf(card).laid === false;   // the kinds the file may tell too
 const between = (line, d) => line !== null && line > d.after && line < d.pos;
-function ownOn(cards, dues, { to = Infinity, knows = () => false } = {}) {
-  const gone = new Set(), here = dues.filter((d) => d.pos <= to), cuts = here.filter((d) => d.own && saysCut(d.card));
+function ownOn(cards, dues, { to = Infinity, lays = (pos) => pos <= to, knows = () => false } = {}) {
+  const gone = new Set(), here = dues.filter((d) => lays(d.pos)), cuts = here.filter((d) => d.own && saysCut(d.card));
   for (const d of dues) {
     if (!d.own || !twofold(d.card)) continue;
     const cut = saysCut(d.card), at = cut ? lineOf(d.card) : null;   // `at`: a notice drawn from the file's own row, which says its line
-    const same = (c) => c.id === d.card.id || (at !== null ? saysCut(c) && lineOf(c) === at : !knows(c.id) && (cut ? saysCut(c) && between(lineOf(c), d) : sameFact(c, d.card) && (d.pos <= to || between(lineOf(c), d))));
+    const same = (c) => c.id === d.card.id || (at !== null ? saysCut(c) && lineOf(c) === at : !knows(c.id) && (cut ? saysCut(c) && between(lineOf(c), d) : sameFact(c, d.card) && (lays(d.pos) || between(lineOf(c), d))));
     const c = cards.find((x) => !gone.has(x) && same(x));
     if (c) gone.add(c);
   }

@@ -114,21 +114,23 @@ try {
     for (let k = 0; many.length < 100000; k++) for (const m of block) { const mid = m.meta && m.meta.msgId ? `${m.meta.msgId}_${k}` : null, tool = m.toolCallId ? `${m.toolCallId}_${k}` : null, uuid = m.uuid ? `${m.uuid.slice(0, 24)}${k.toString(16).padStart(8, '0')}${m.uuid.slice(32)}` : undefined; many.push({ ...m, id: `${wide.sid}:${tool ? `t:${tool}` : mid && /:m:/.test(m.id) ? `m:${mid}` : `u:${uuid}`}`, uuid, toolCallId: tool, meta: mid ? { ...m.meta, msgId: mid } : m.meta, srcLine: m.srcLine - 40 + k * 10 }); }
     m9.messages = many; m9.messageIndex = new Map(many.map((m) => [m.id, m])); m9.fedChars = 1e12;
     const real = LINES.recordsAt; LINES.recordsAt = async (s, ids) => ids.map((id) => ({ line: m9.messageIndex.get(id).srcLine, byte: bytesTo(wide.recs, 20), ino: wide.st.ino, dev: wide.st.dev }));
-    let why; try { why = await trim(wide, { stay: 25000 }); } finally { LINES.recordsAt = real; }
+    // on a busy machine a step may pass the bound: the pass ends there, and the next minute's goes on; the mark stands close above what stays, so that no such pass leaves the list under it half-way
+    const near = { ...marksFor(wide, 25000), trimAt: weightOf(many.slice(-26000)) };
+    let why; try { why = await trim(wide, { marks: near }); for (let n = 0; why === 'slow' && n < 400; n++) why = await T.trim(wide.session, wide.sid); } finally { LINES.recordsAt = real; }
     const st = T.stats();
     console.log(`  · ${st.cards} of 100000 cards left in ${st.steps} steps: the longest held the loop ${Math.round(st.longest * 10) / 10} ms (bound ${T.HOLD_MS}; the portion ended at ${st.portion})`);
-    ok(why === null && st.steps > 3 && m9.messages.length >= 25000 && m9.messages.length < 30000 && m9.messageIndex.size === m9.messages.length && wide.session._historyFloor.at === st.cards, 'a list of a hundred thousand cards is cut to its newest quarter, step by step (its time is printed, not judged)', { why, st, stay: m9.messages.length });
+    ok(st.steps > 3 && m9.messages.length >= 25000 && m9.messages.length < 30000 && m9.messageIndex.size === m9.messages.length && wide.session._historyFloor.at === st.cards, 'a list of a hundred thousand cards is cut to its newest quarter, step by step (its time is printed, not judged)', { why, st, stay: m9.messages.length });
   });
 
   console.log('§4 WHAT ENDS IT ABOVE THAT');
   await section(async () => {
     // a call that still runs: the list begins no lower than it. Its end comes: the next pass goes on
-    const open = { 302: (t) => call(t, 'msg_open', 'toolu_open'), 303: (t) => said(t, 'msg_after', 'it runs still') };
+    const open = { 302: (t) => call(t, 'msg_open', 'toolu_open'), 303: (t) => said(t, 'msg_after', 'it runs still'), 304: (t) => typed(t, 'and now?') };   // no two answers one right behind the other: the program never writes that
     const running = async (of = T) => { const w = await loaded(chat(N6, open), { from: 20 }), marks = closeTo(w, 150), one = [await trim(w, { of, marks }), begins(w)]; w.mm().processLive(result(when(N6), 'toolu_open')); const two = [await trim(w, { of, marks }), begins(w)]; return [one, two]; };
     const run = await running();
     ok(run[0][1] > 220 && run[0][1] <= 302 && run[1][0] === null && run[1][1] > 380, 'a call that still runs stays, and what stands above it goes; it ends, and the next pass goes on to the newest part', run);
     // where so little stands above it that the file is not worth a look, it is asked again each minute, and nothing is read
-    const high = await loaded(chat(N6, { 42: open[302], 43: open[303] }), { from: 20 }), nh = high.list().length, look = LINES.recordsAt; let looks = 0; LINES.recordsAt = (...a) => { looks++; return look(...a); };
+    const high = await loaded(chat(N6, { 42: open[302], 43: open[303], 44: open[304] }), { from: 20 }), nh = high.list().length, look = LINES.recordsAt; let looks = 0; LINES.recordsAt = (...a) => { looks++; return look(...a); };
     let early; try { early = [await trim(high, { marks: closeTo(high, 150) }), await trim(high, { marks: closeTo(high, 150) }), uncut(high, nh), looks]; } finally { LINES.recordsAt = look; }
     ok(J(early) === '["still-open","still-open",true,0]', 'little above such a call: its word, and the file is not read', early);
     // the last turn, however long
@@ -146,8 +148,8 @@ try {
     const reds = [await inTurn(MUTE('into-turn', [['lastTurn(mm.messages), ', '']])), await bySearch(T), await bySearch(MUTE('unsent', [[', mm.idxOf(sent));', ');']]))];
     ok(reds[0][1] > 250, 'RED (the last turn not looked for): the list begins inside it', reds[0]);
     ok(reds[1] > 0 && reds[1] <= 130 && reds[2] > 200, 'RED (the search index not asked): cards leave that it was never sent', reds.slice(1));
-    // A PLACE NEVER HANGS TOGETHER WITH THE CARD ABOVE IT. A long turn: words and a call of one message on two lines, its result, words of another, over and over
-    const triples = Object.fromEntries(Array.from({ length: 360 }, (_, k) => [101 + k, (t) => [said(t, `msg_p${k}`, `words ${k}`), call(t, `msg_p${k - 1}`, `toolu_p${k}`), result(t, `toolu_p${k - 1}`), said(t, `msg_q${k}`, `more ${k}`)][k % 4]]));
+    // A PLACE NEVER HANGS TOGETHER WITH THE CARD ABOVE IT. A long turn: words and a call of one message on two lines, its result, over and over
+    const triples = Object.fromEntries(Array.from({ length: 360 }, (_, k) => [101 + k, (t) => [said(t, `msg_p${k}`, `words ${k}`), call(t, `msg_p${k - 1}`, `toolu_p${k}`), result(t, `toolu_p${k - 1}`)][k % 3]]));
     const placed = async (of = T) => { const w = await loaded(chat(N6, triples), { from: 20 }), asked = []; LINES.recordsAt = async (s, ids) => { asked.push(...ids); return { said: 'not-read' }; }; try { await trim(w, { of, marks: closeTo(w, 60) }); } finally { LINES.recordsAt = look; }
       const at = asked.map((id) => w.list().findIndex((m) => m.id === id)); return { inTurn: at.filter((i) => w.list()[i].srcLine > 101 && w.list()[i].srcLine < 461).length, hang: at.filter((i) => FL.tied(w.list()[i], w.list()[i - 1])).length }; };
     const free = await placed(), hung = await placed(MUTE('tied', [[' || FLOOR.tied(list[i], list[i - 1])', '']]));

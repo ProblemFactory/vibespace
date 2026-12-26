@@ -966,7 +966,7 @@ try {
         const r = await M.place(h.session);
         const v = pageOf([gB]);   // the window starts at the second send, as the hub holds it now
         drawInto(v, M.asHeld(h.mm, await olderOf(VG)));
-        return { r, fromA, fromB, a: gA && gA.id, b: gB && gB.id, lines: [gA, gB].map((m) => [m && m.srcLine === undefined, HOMES.fileLine(m)]), seen: onPage(v) };
+        return { r, fromA, fromB, a: gA && gA.id, b: gB && gB.id, lines: [gA, gB].map((m) => [!!m && !Number.isInteger(m.srcLine), HOMES.fileLine(m)]), seen: onPage(v) };
       };
       const fo = await foldScene(CL), foRed = await foldScene(mut8(FOLD_LINE, '', 'the folded sends re-keyed as before', 'fold-rekey'));
       const recG = `${P8}:u:${VG}`;
@@ -1051,9 +1051,9 @@ try {
       fo9.mm.processLive({ type: 'frame_stamp', msg_id: 'w-n1', cli_uuid: VG }); fo9.mm.processLive({ type: 'frame_stamp', msg_id: 'w-n2', cli_uuid: VG });
       const fold9 = fo9.mm.messages.filter((m) => m.role === 'user' && m.uuid === VG), foldFrom = fold9.map((m) => m.id), folded9 = await CL.place(fo9.session, { ids: foldFrom });
       const wt9 = hub8(), wtt = turn(wt9.mm, 1), wtFrom = wtt.id, wtReply = wt9.mm.messages.find((m) => m.role === 'assistant'), waited9 = await CL.place(wt9.session, { ids: [wtFrom, wtReply.id] });
-      ok(owed9.said === 'nothing-to-place' && !Number.isFinite(oweReply.srcLine) && folded9.said === 'nothing-to-place' && fold9.length === 2 && J(fold9.map((m) => m.id)) === J(foldFrom)
+      ok(owed9.said === 'nothing-to-place' && !Number.isFinite(oweReply.srcLine) && folded9.said === 'none-held' && fold9.length === 2 && J(fold9.map((m) => [m.id, Number.isInteger(m.srcLine), HOMES.fileLine(m)])) === J(foldFrom.map((id) => [id, false, L8(VG)]))
          && waited9.rekeyed === 0 && wtt.id === wtFrom && J(waited9.lines) === J({ [wtReply.id]: L8(VA1) }),
-        `owed, folded and waiting cards asked by name: an open ask's card «nothing-to-place», two folded sends «nothing-to-place» (both keep their ids), a typed message an older page holds waits (no line, its id kept) while the reply beside it is placed`, { owed9, folded9, waited9 });
+        `owed, folded and waiting cards asked by name: an open ask's card «nothing-to-place», two folded sends keep their ids and stand at no line, their record's kept beside them, a typed message an older page holds waits (no line, its id kept) while the reply beside it is placed`, { owed9, folded9, waited9 });
       // (o) THE PRESS: a page names a message by the id it had when the press was sent, or when its confirm was opened; the turn's end re-keyed it meanwhile. The hub answers with the id the
       // card has now; one never moved, one it does not know and another conversation's come back as they were asked (the door refuses them by its own name). A list made anew under the record's
       // ids is asked alike. The two doors take it from here (below). RED (the names not kept): the old id, not found
@@ -1303,7 +1303,7 @@ try {
     };
     const ADA = { kind: 'peer', name: 'Ada', body: 'come quick', msg_id: 'pm-11' }, all = hub11();
     all.tool(0); all.end(ADA); all.posted(); all.tool(1); all.pull(); all.end(); await CL.place(all.session);
-    const seen11 = all.peers().map((m) => [m.srcLine === undefined, HOMES.fileLine(m)]);
+    const seen11 = all.peers().map((m) => [!Number.isInteger(m.srcLine), HOMES.fileLine(m)]);
     ok(J(seen11) === J([[true, 1], [true, 3], [true, 5]]) && all.told.length === 2 && all.told.every((id) => id.includes(':t:toolu_g')), 'at a turn\'s end each learns its record\'s line beside itself: it stands where it stood, and the pages hear of the calls\' lines alone', { seen11, told: all.told });
     // its record opened the turn, whose first card has its line already: the walk begins above that one
     const opener = async (M) => { const x = hub11(); x.mm.processLive({ type: 'user', message: { role: 'user', content: 'keep the lamp' }, msgId: 'w-k1', timestamp: ts(500), _fromWebui: true }); x.mm.processLive({ type: 'frame_stamp', msg_id: 'w-k1', cli_uuid: u11(1) }); x.end(); x.tool(0); await M.place(x.session); const top = x.mm.messages.at(-1).srcLine; x.end(ADA); await M.place(x.session); return [top, x.peers().map((m) => HOMES.fileLine(m))]; };
@@ -1312,7 +1312,7 @@ try {
     // …asked again while its record may still come, and no more after that: the trim waits on none that nothing gives a line
     const never = hub11(); never.tool(0); never.pull('https://example.invalid/harbour/pull/99'); never.posted('no such word', 'no such word anywhere'); never.end();
     const may = []; for (let i = 0; i < 33; i++) { may.push(never.peers().map(CL.mayLearn)); await CL.place(never.session); }
-    const until = [0, 1].map((k) => may.findIndex((x) => x[k] === false)), bare = never.mm._create({ role: 'system', content: [{ type: 'text', text: 'the hub\'s own' }] });
+    const until = [0, 1].map((k) => may.findIndex((x) => x[k] === false)); never.mm._leaveRecord(); const bare = never.mm._create({ role: 'system', content: [{ type: 'text', text: 'the hub\'s own' }] });
     ok(J(until) === '[3,32]' && CL.mayLearn(bare) === false && CL.mayLearn(all.peers()[0]) === false, 'a change whose pointer is nowhere is asked for at three turns\' ends, a message at 32; after that, of a card of the hub\'s own and of one whose line is known: none may be learnt', until);
   }
 

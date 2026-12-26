@@ -492,10 +492,10 @@ console.log('§8 what stands above a window of the newest cards: the characters 
   const peerCard = { id: 'v:s9', srcLine: null, role: 'user', originKind: 'peer-message' }, saysOf = (r) => [r.causes['no-line'], r.causes.waits, r.before, r.clear, r.lost, r.noHome].map((x) => (Array.isArray(x) ? x.map((k) => k.kind).join() : `${x.count}:${x.chars / MB}`));
   const lost1 = one(nine({ 2: peerCard })), both1 = one(nine({ 1: { permission: { requestId: 'q' } }, 3: peerCard })), odd1 = one(nine({ 2: { id: 'v:s8', srcLine: null, role: 'system', noticeKind: 'a-kind-of-tomorrow' } }));
   const beside = nine({ 2: peerCard }); CH.setRecordLine(beside[2], 1); const beside1 = one(beside);
-  ok(J(saysOf(lost1)) === '["1:2","0:0","1:2","0:0","peer-message",""]' && J(saysOf(both1)) === '["1:1","1:3","1:1","0:0","peer-message",""]' && J(saysOf(odd1)) === '["1:2","0:0","1:2","0:0","a-kind-of-tomorrow",""]' && J(saysOf(beside1)) === '["0:0","0:0","1:4","1:4","",""]',
+  ok(J(saysOf(lost1)) === '["1:2","0:0","2:2","0:0","peer-message",""]' && J(saysOf(both1)) === '["1:1","1:3","1:1","0:0","peer-message",""]' && J(saysOf(odd1)) === '["1:2","0:0","2:2","0:0","a-kind-of-tomorrow",""]' && J(saysOf(beside1)) === '["0:0","0:0","4:4","1:4","",""]',
     '(a) a card whose record nobody can place holds back what stands from it on, by a word of its own and beside the owed ones; one whose record\'s line is known holds nothing', { lost1: saysOf(lost1), both1: saysOf(both1), odd1: saysOf(odd1), beside1: saysOf(beside1) });
   const HOMELY = require(M8.write('src/server/history-release.js', editAnchor(read('src/server/history-release.js'), "  if (stops && !CL.mayLearn(m)) return 'lost';\n", '', 'src/server/history-release.js'), 'homely')), said1 = one(nine({ 2: peerCard }), {}, { home: HOMELY.homeOf });
-  ok(J(saysOf(said1)) === '["0:0","0:0","1:4","1:4","","peer-message"]', 'RED (the hub\'s card said to be no record\'s): the reading says a cut would let all of it go', saysOf(said1));
+  ok(J(saysOf(said1)) === '["0:0","0:0","4:4","1:4","","peer-message"]', 'RED (the hub\'s card said to be no record\'s): the reading says a cut would let all of it go', saysOf(said1));
   const lostLine = HC.linesOf(HC.rowOf(lost1), 0)[2];
   ok(lostLine.includes('held back today by: a card nobody can place in the file 2 M in 1;') && lostLine.endsWith('; nobody can place it in the file, so a cut stops there: peer-message 1 (1 M)'), '(a) …and the journal says both', lostLine);
 

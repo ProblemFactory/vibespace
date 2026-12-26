@@ -968,9 +968,11 @@ function ownCards(mm, cards, { from = 0, to = 0, end = 0, backend = 'claude', go
   if (loading(session) && Array.isArray(cards) && cardUuidOf(backend)) return { messages: cards, ownCards: 'unread' };
   if (!mm) return { messages: cards, ...(wentAway(gone) ? { ownCards: 'unread' } : {}) };   // whatever the page's lines: the load's own start went with it
   if (!Array.isArray(cards) || !mm.constructor.CARD_UUID) return { messages: cards };
-  // …and those that stood across the page's end: the next page lays them, and what the file says of the same fact may stand on this one
-  const due = duesAt(mm, end, (pos, d) => (pos <= to ? pos > from || (pos === 0 && from === 0) : d.after < to - 1));
-  const { cards: page, dues } = HOMES.ownOn(cards, byRow(mm, require('../normalizers.js').drawDues(mm, due, backend)), { to, knows: listed(mm) });
+  // …and those that stood across one of its ends: the page beside it lays them, and what the file says of the same fact may stand on this one. Behind its last line, or before its first: a rewind's notice is drawn when the
+  // record behind its row is read, so a page that begins at that record has it, under the row's own line
+  const lays = (pos) => pos <= to && (pos > from || (pos === 0 && from === 0)), low = cards.reduce((n, c) => (Number.isFinite(c.srcLine) && c.srcLine < n ? c.srcLine : n), from);
+  const due = duesAt(mm, end, (pos, d) => lays(pos) || (pos > to ? d.after < to - 1 : pos > low && d.told === true));
+  const { cards: page, dues } = HOMES.ownOn(cards, byRow(mm, require('../normalizers.js').drawDues(mm, due, backend)), { lays, knows: listed(mm) });
   const pairs = [...HOMES.layIn(page, dues, { presses: mm._rewindPresses || [], person: ({ rewound, ...m }) => isPersonPrompt(m), summary: isSummary }), ...(to > end ? HOMES.layHeld(page, mm.messages, { head: from <= end }) : [])];
   return { messages: HOMES.putIn(page, pairs), ...(duesUnread(mm, end) && from < end ? { ownCards: 'unread' } : {}) };
 }

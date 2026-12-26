@@ -117,7 +117,8 @@ function recordedKeyOf(text, words = '') {
   return { v: t.slice(at, end), b: { at, len: t.length, hash: textHash(t) } };
 }
 /** does this text hold the whole one the key is of */
-function holdsRecorded(text, { v, b } = {}) {
+function holdsRecorded(text, key) {
+  const { v, b } = key || {};
   const s = String(text == null ? '' : text);
   if (!v || !b) return false;
   for (let i = s.indexOf(v); i >= 0; i = s.indexOf(v, i + 1)) if (i >= b.at && s.length >= i - b.at + b.len && textHash(s.substr(i - b.at, b.len)) === b.hash) return true;

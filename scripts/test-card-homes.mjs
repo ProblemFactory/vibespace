@@ -216,7 +216,7 @@ console.log('— §2 who reads the table');
 {
   const loads = (t) => t.split('\n').some((l) => /\b(?:require|import|from)\b/.test(l) && /\/card-homes(?:\.js)?['"`)]/.test(l));
   const users = PRODUCT.filter((f) => f !== 'src/card-homes.js' && loads(src(f)));
-  ok(J(users) === J(['src/server/card-lines.js', 'src/server/history-floor.js']) && loads("const H = require('./card-homes.js');") && loads("import H from '../src/card-homes.js'"), `two files of the product load src/card-homes.js, the page of the older history (src/server/card-lines.js) and the step that sets a floor (src/server/history-floor.js; ${PRODUCT.length} files read; the two spellings of a load are caught by the same reading)`, users);
+  ok(J(users) === J(['src/server/card-lines.js', 'src/server/history-floor.js', 'src/server/history-release.js']) && loads("const H = require('./card-homes.js');") && loads("import H from '../src/card-homes.js'"), `three files of the product load src/card-homes.js, the page of the older history (src/server/card-lines.js), the step that sets a floor (src/server/history-floor.js) and the reading over the live lists (src/server/history-release.js; ${PRODUCT.length} files read; the two spellings of a load are caught by the same reading)`, users);
 }
 
 // ═══ §3 THE FILE GIVES IT BACK ═══
