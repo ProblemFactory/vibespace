@@ -1252,6 +1252,7 @@
 - (2026-12-25) …AND SO DID «WHO MAY USE IT» (row B-708a, by reading): a list of who may use a thing, saved from an older page, gave back what was taken away. 不变量 = no stamp takes away only; what gives is asked of the grant model, never read off the lists ⇒ «WHAT IT HAD READ»
 - (2026-12-25) A LIST OF WHO IS LEFT OUT GREW BY ONE WITH EACH CLEAR IN A TERMINAL, UNTIL IT TOOK NO MORE (row B-2484, by reading). 不变量 = what the hub adds by itself carries a mark, and goes again once its conversation is gone for good; what a person wrote, never ⇒ «A LIST OF WHO IS LEFT OUT GREW»
 - (2026-12-25) WHAT WAS TICKED AT NEW SESSION WENT TO WHATEVER CONVERSATION ITS WINDOW SHOWED FIRST (row B-604a, by reading). 不变量 = a grant is given by the hub, once, to the conversation that start is known to have begun; else it is offered, with why ⇒ «WHAT WAS TICKED AT NEW SESSION»
+- (2026-12-26) A SEARCH IN A CODEX CONVERSATION THAT RUNS FOUND EACH MESSAGE TWICE (row B-dec5, by reading), and the newest hit «could not be shown»: the file and the list name it differently. 不变量 = two readers of one thing by its name say what each names it by ⇒ «FOUND TWICE»
 - (2026-12-25) EACH MESSAGE OF A CODEX AGENT STOOD TWICE after a hub start (主开发 r17797, the owner's word): the file's copy and the stream's were compared by all that was left of them; the program had gained three fields. 不变量 = two copies are joined by the fields a reader needs, NAMED ⇒ «STOOD TWICE»
 
 ## EACH MESSAGE OF A CODEX AGENT STOOD TWICE (主开发 r17797, the owner's word, lane card-door-in-chat, 2026-12-25)
@@ -1277,6 +1278,18 @@
 **Not covered, named.** A file from before the program wrote ids, whose turn says the same words twice, still shows them once where the stream does not hold both: nothing tells such copies from a fork's repeats. Three thoughts stand for two where all of this meets: a file whose thoughts bear no ids, two of them under one heading in one turn, a stream cut between them, and the stream's whole of the second written a moment before the file's; that whole joins the first one, and the pieces before it stay a card of their own. A stop whose record in the file names no turn stands twice beside the stream's, which names one. Where the file's words differ from those shown (the citation), the card has them once the stream no longer holds that message. A message the program marks `incomplete` stands like a finished one.
 
 **不变量.** Two copies of one thing are joined by the fields a reader needs, each named; never by «all that is left». A new kind of record the wrapper writes gets a row in that test's list.
+
+## A SEARCH IN A CODEX CONVERSATION THAT RUNS FOUND EACH MESSAGE TWICE (row B-dec5, lane card-door-in-chat, 2026-12-26)
+
+**What a person would see** (found by reading). Someone searches in a Codex conversation that is running. The count says twice as many as there are, and the newest result says that it cannot be shown. A result of the global search opens the conversation at the newest match, not at the one pressed.
+
+**Why.** The search reads the program's file, line by line, and names each hit by the record it stands in. The window's list is drawn from the wrapper's stream, and its cards are named by the wrapper's records (a message's first piece, else its whole). The hub laid the two together by the name alone. So the hit had no place in the list, and the list's own card, whose name no hit bore, was added as one the file did not have yet. While each message stood twice in the list («STOOD TWICE»), the file's card was one of the two and hid this.
+
+**The cure.** An agent's hit whose name no card bears goes by the name of the card it is (`joinResident`, src/transcript-service.js): the one of its role that shows the same words around the match; of several alike the last one begun by the time the line was written, and each card is one hit's of a page. Only the cards of the last half hour before a page's lines are read for it, so a long list is not read whole at every page. The hit keeps its own name beside it (`nameInFile`), and a result pressed in the global search is found by either (src/lib/chat-search.js `seek`). A card's own name was not changed: the index of the global search keeps names on disk.
+
+**Not covered, named.** Where the words differ around the match (a citation that the program's screen leaves out), the hit stays beside its card, as before; where another message of the half hour before shows those very words and its own line does too, that one is taken. The same words said twice within a second may change places. A message whose first piece came more than half an hour before its line is found twice as before. A person's message bears one name in both; where a program gave it another, it is found twice, for the same words typed again may still wait for their line, and the time does not tell the two apart. A paired machine's old road, which searches the list, was never touched by it.
+
+**不变量.** Where two readers name one thing, whoever lays their answers together knows both names, or asks for the thing by what it says. Legs: scripts/test-history-search.mjs ⑪ and ⑭, a red each.
 
 ## A MESSAGE TYPED TO CODEX WHILE ANOTHER MACHINE'S LINK WAS DOWN WAS TAKEN AND LOST (row B-a134, 主开发 r16545 / r17246, lane card-door-in-chat, 2026-12-23)
 

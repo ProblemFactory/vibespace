@@ -202,7 +202,7 @@ function setup(ctx) {
     // and the page NAMES it (`file`, r10742 (2)): a bar whose view holds no mark takes the first page's and sends it with every later page
     if (pageAsk && fileQ && gap && gap.file && fileQ !== gap.file) return res.json({ refused: 'file-moved', file: gap.file });
     if (pageAsk) {
-      // THE PAGE (src/transcript-service.js searchPage): { hits: [{ id, line, ts, role, preview, index?, hubOnly? }], covered, notSearched,
+      // THE PAGE (src/transcript-service.js searchPage): { hits: [{ id, line, ts, role, preview, index?, hubOnly?, nameInFile? }], covered, notSearched,
       // more, before } — a paired machine's with `oldWay` (ruling (1)). WHO MAY ASK: exactly who may ask this route — the owner's cookie
       // (src/auth.js middleware: a PAGE class, src/door.js), or every same-origin page of an instance nobody signs in to; nothing here
       // reads a bearer. The query is NEVER in the reply, a log line or a broadcast (ruling (5)); the asker gone stops the ask

@@ -1678,6 +1678,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  is found so.
    *  A VIEW HISTORY's HITS ARE PLACED IN ITS OWN LIST (E8 unit 11, 主开发 r16307): the one its bar's mark names; never by another list's count */
   const ownsItsList = (ref, { rs, sid }) => !ref.host && ((typeof rs === 'string' && !!rs) || (/^view-/.test(String(sid || '')) && !activeSessions.get(sid) && (() => { try { return harnessOf(ref.backend || 'claude').Normalizer?.CARD_UUID === true; } catch { return false; } })()));   // (a paired machine's window has none here, and its mark is of another kind: `listFor`)
+  const CLOCKS_MS = 1000, SAID_WITHIN_MS = 30 * 60000;   // two processes' clocks; the longest from a message's first piece to its line in the program's file
   async function joinResident(ref, page, q, { gap = null, first = true, lineOwn = false, listFrom = null, rs = null, sid = null } = {}) {
     const lo = gap && Number.isFinite(gap.tailStartLine) ? gap.tailStartLine : 0;   // the resident's first line (the whole file: no gap)
     const span = page.covered;
@@ -1696,6 +1697,25 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const begins = typeof listFrom === 'function' ? listFrom() : gap && gap.ceiling === 'stamp' ? lo : null, partOf = (id) => { const k = cardKeyOf(id); return /[@.]/.test(k) ? k.replace(/@L\d+/, '').replace(/\.\d+$/, '') : k; };
     const holds = (i) => { try { return String(CT.cardSearchText(list[i], CT.formOf(mm)) || '').toLowerCase().includes(N); } catch { return true; } };
     const push = (map, k, x) => { const l = map.get(k); if (l) l.push(x); else map.set(k, [x]); }, said = new Map(); let mine = null;   // a message → its hits on this page; → its cards in the list, read at the first need
+    // A CODEX MESSAGE BEARS TWO NAMES (row B-dec5): its hit is named by the file's record, its card in a conversation that runs by the wrapper's, which that record is not (src/codex-session-store.js). A hit whose name no
+    // card bears is the card of its role that shows the same words around the match, of two alike the last one begun by the time its line was written, each for one hit of a page; it goes by that card's name from here on
+    // (`nameInFile`: the other one, by which the global search asks for it). A person's message bears one name in both, and one typed twice may still wait for its line: never matched so. Where the words themselves differ, a citation taken out, it stays what it was. Only the cards of the time this page's lines were written in
+    // are read: a long list is not read whole at every page
+    const byHash = (id) => /^h:/.test(cardKeyOf(id)), borne = N && page.hits.some((h) => byHash(h.id)) ? new Set(list.map((m) => partOf(m && m.id))) : null;
+    const nameless = borne ? page.hits.filter((h) => h.role !== 'user' && byHash(h.id) && !borne.has(partOf(h.id)) && !(h.line < lo)).sort((a, b) => b.line - a.line) : [];
+    if (nameless.length) {
+      const named = new Set(page.hits.map((h) => partOf(h.id))), shows = new Map(), times = nameless.map((h) => h.ts), from = Math.min(...times) - SAID_WITHIN_MS, to = Math.max(...times) + CLOCKS_MS;
+      for (const m of list) {
+        const ts = Number(m && m.ts); if (!(ts >= from && ts <= to) || !byHash(m.id) || Number.isFinite(m.srcLine) || named.has(partOf(m.id))) continue;
+        let words = ''; try { words = String(CT.cardSearchText(m, CT.formOf(mm)) || ''); } catch { continue; }
+        const p = words.toLowerCase().indexOf(N); if (p >= 0) push(shows, `${m.role} ${CT.previewAt(words, p, N.length, 160)}`, m);
+      }
+      for (const h of nameless) {
+        const alike = shows.get(`${h.role} ${h.preview}`) || []; let x = alike.length - 1;
+        while (x >= 0 && Number(alike[x].ts) > h.ts + CLOCKS_MS) x--;
+        if (x >= 0 && Number(alike[x].ts) >= h.ts - SAID_WITHIN_MS) { h.nameInFile = h.id; h.id = alike.splice(x, 1)[0].id; }
+      }
+    }
     for (const h of page.hits) if (begins === null || !(h.line < begins)) push(said, partOf(h.id), h);
     const cardsOf = (p) => { if (!mine) { mine = new Map(); list.forEach((m, i) => { const x = partOf(m && m.id); if (x) push(mine, x, i); }); } return mine.get(p) || []; };
     /** the cards of the list one message's hits stand for, hit by hit (undefined: not held). By the name, as ever. WHERE THE LIST HOLDS BOTH PLACES ITSELF it numbered
@@ -1704,7 +1724,8 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
      *  A page may end between the two places. The FIRST page has the newest hits, so of the cards drawn from the hits' own records the last ones are theirs */
     const recordOf = (i) => { const c = i === undefined ? null : list[i], u = c && c.uuid; return typeof u === 'string' && !/-0{11,}1?$/.test(u) ? u : c && /^h:/.test(cardKeyOf(c.id)) ? partOf(c.id) : null; };   // by its id (the output's stand-in names none), else by the hash of its words
     const cardsFor = (p, hits) => {
-      const named = hits.map((h) => at.get(cardKeyOf(h.id))), cards = p ? cardsOf(p) : [], once = (l) => !l.includes(undefined) && new Set(l).size === l.length;
+      const named = hits.map((h) => at.get(cardKeyOf(h.id))); if (hits[0].nameInFile) return named;   // each was given its card above
+      const cards = p ? cardsOf(p) : [], once = (l) => !l.includes(undefined) && new Set(l).size === l.length;
       if (!cards.length || (cards.length === 1 && hits.length === 1 && named[0] !== undefined)) return named;
       const byLine = hits.map((h, x) => { const there = cards.filter((i) => list[i].srcLine === h.line); return there.includes(named[x]) ? named[x] : there.find(holds); }); if (once(byLine)) return byLine;
       const held = cards.filter(holds), nth = (h) => Number((/\.(\d+)$/.exec(cardKeyOf(h.id)) || [])[1] || 0);

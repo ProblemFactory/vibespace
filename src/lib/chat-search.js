@@ -239,7 +239,7 @@ class ChatSearch {
     // its `.n`) is landed on, on whichever page it comes; hit 0 lands like any other (E1: the release jumped only `i > 0`). A hit that
     // never comes: the newest one, as a typed search lands
     const base = mid ? String(mid).replace(/\.\d+$/, '') : '';
-    const want = !mid ? null : (m) => { const k = cardKeyOf(m && m.id).replace(/@L\d+/, ''); return !!k && (k === mid || k === base || k.replace(/\.\d+$/, '') === base || k.endsWith(':' + mid)); };
+    const want = !mid ? null : (m) => { const k = cardKeyOf(m && m.id).replace(/@L\d+/, ''); return !!k && (k === mid || k === base || k.replace(/\.\d+$/, '') === base || k.endsWith(':' + mid)) || !!(m && m.nameInFile) && want({ id: m.nameInFile }); };   // `nameInFile`: a Codex message's other name (src/transcript-service.js joinResident)
     await this._executeSearch(query, { want });
     return (this._serverSearchResults || []).length;
   }
@@ -365,7 +365,10 @@ class ChatSearch {
         if (!S.file && data && typeof data.file === 'string' && data.file) S.file = data.file;
         for (const h of Array.isArray(data && data.hits) ? data.hits : []) {
           const name = h && h.id ? cardKeyOf(h.id) || String(h.id) : null, k = name && !data.oldWay && !Number.isFinite(h.index) && Number.isFinite(h.line) ? `${name}@${h.line}` : name;   // 主开发 r16180: one name at two lines of the file is two places, both found
-          if (!h || (k && seen.has(k))) continue;   // a card whose words span an ask's edge comes again: the first is kept
+          if (!h || (k && seen.has(k))) {   // a card whose words span an ask's edge comes again: the first is kept, with the name its record in the file has
+            const kept = h && h.nameInFile ? this._serverSearchResults.find((x) => cardKeyOf(x.id) === name) : null; if (kept && !kept.nameInFile) kept.nameInFile = h.nameInFile;
+            continue;
+          }
           if (k) seen.add(k);
           const of = { ...(S.file ? { file: S.file } : {}), ...(Number.isFinite(data.windowFrom) ? { from: data.windowFrom } : {}), ...(data.oldWay ? { oldWay: true } : {}) };   // 主开发 r10742 (1): each hit names the file its line belongs to — its jump carries that mark
           this._serverSearchResults.push(Object.keys(of).length ? { ...h, ...of } : h);
