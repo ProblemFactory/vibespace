@@ -393,6 +393,7 @@ export function principalPicker({ items = [], app = null, multi = false, compact
   // away on the kept line (`dropped`: each is left out of what `api.except` saves, so the door says and names it)
   let heldAtOpen = (except && except.held ? except.held.map(String) : exSel).slice();   // `except.held` (row B-708a): what stands, where `except.selected` is the person's own pick over it
   const dropped = new Set(heldAtOpen.filter((k) => !exSel.includes(k)));
+  let sentOut = [];   // …and whom a Save of this form left out (`api.keep`)
   let keptEl = null;
   // lane held-except-doors r4 (主开发's acceptance of r3, MINOR 1): «Nobody» — a door whose list is set to nobody keeps its 除了
   // (it holds again when someone is picked); the picker then shows ONLY the kept line (its chips, box, list and «除了» row hidden:
@@ -484,18 +485,20 @@ export function principalPicker({ items = [], app = null, multi = false, compact
     refresh: () => { rows = source() || []; noteRows(); drawChips(); drawList({ byPerson: false }); syncExcept(); },
     /** «除了»: the exceptions a save writes — PURE `exceptSaved`; while no Task Group / All agents is picked, `held` (the stored
      *  row's exception keys) VERBATIM (lane held-except-doors — every caller passes it). */
-    except: ({ held = null, nobody: nb = false } = {}) => (nb ? (Array.isArray(held) ? held.map(String).filter((k) => !dropped.has(k)) : []) : PM.exceptSaved(rows, sel, exSel, { held: Array.isArray(held) ? held.filter((k) => !dropped.has(String(k))) : held })),   // r2: less the ones ✕-ed on the kept line; r4: «Nobody» — the held ones less every one taken away
+    except: ({ held: read = null, nobody: nb = false } = {}) => { const held = sentOut.length ? [...new Set([...(read || []).map(String), ...sentOut])] : read; return nb ? (Array.isArray(held) ? held.map(String).filter((k) => !dropped.has(k)) : []) : PM.exceptSaved(rows, sel, exSel, { held: Array.isArray(held) ? held.filter((k) => !dropped.has(String(k))) : held }); },   // r2: less the ones ✕-ed on the kept line; r4: «Nobody» — the held ones less every one taken away
+    /** row B-3bb4: A SAVE OF THIS FORM MAY STAND, though its answer was lost or said that only a half does: whom it left out (`keys`) is kept from then on like whom the form had read, also while no Task Group is picked, until the person takes it away */
+    keep: (keys) => { for (const k of (keys || []).map(String)) if (exSel.includes(k) && !heldAtOpen.includes(k)) { heldAtOpen.push(k); sentOut.push(k); } syncExcept(); },
     /** r4: the door's list is «Nobody» — only the kept line is drawn (the rest of the picker hidden), until it is someone again. */
     setNobody: (on) => { nobody = !!on; root.classList.toggle('pp-nobody', nobody); syncExcept(); },
     // the cure's cure (MUST): the switch's state as the STORE says it — ONE setter, each redraw of a door hands it (a second
     // client's change, a press that failed); only a picked group can carry it; a chip whose face changed is drawn again
     setOnly: (keys) => { if (!onlyOffered) return; const before = new Set(onlySet); onlySet.clear(); for (const k of (Array.isArray(keys) ? keys : []).map(String)) if (sel.includes(k)) onlySet.add(k); for (const k of new Set([...before, ...onlySet])) if (before.has(k) !== onlySet.has(k)) chipNodes.delete(k); drawChips(); },
-    setExcept: (keys) => { exSel = (keys || []).map(String); heldAtOpen = exSel.slice(); dropped.clear(); if (exInner) exInner.setSelected(exSel); syncExcept(); },   // r2: the stored row re-drawn (window-share) — the kept line follows it
+    setExcept: (keys) => { exSel = (keys || []).map(String); heldAtOpen = exSel.slice(); sentOut = []; dropped.clear(); if (exInner) exInner.setSelected(exSel); syncExcept(); },   // r2: the stored row re-drawn (window-share) — the kept line follows it
     /** The rows this picker has seen (live + the caller's extra) — what `PM.pickToRow` maps keys through. */
     knownRows: () => { const m = new Map(known); if (exInner) for (const r of exInner.knownRows()) if (!m.has(String(r.key))) m.set(String(r.key), r); return [...m.values()]; },
     focus: () => { try { (trigger || box).focus({ preventScroll: true }); } catch {} },
     /** A write in flight: the box and every row stop taking input (the caller repaints after). */
-    setBusy: (b) => { root.classList.toggle('pp-busy', !!b); box.disabled = !!b; if (trigger) trigger.disabled = !!b; for (const x of chips.querySelectorAll('button')) x.disabled = !!b; },
+    setBusy: (b) => { root.classList.toggle('pp-busy', !!b); box.disabled = !!b; if (trigger) trigger.disabled = !!b; for (const x of chips.querySelectorAll('button')) x.disabled = !!b; if (exWrap) { exWrap.inert = !!b; keptEl.inert = !!b; } },   // («除了» with it: a key there while a Save is on its way was no part of that Save)
     /** The END of the picker: its popover closed, its roster listener removed — the dialog's `onClose` calls it
      *  (left alone the listener removes itself at the next broadcast it hears with the root gone). */
     close: () => { closePop(); if (exInner) exInner.close(); if (off) { off(); off = null; } },

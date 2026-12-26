@@ -160,15 +160,16 @@ export function policyRowEl(app, { grain, policy, onPick }) {
  *  SAME row as a conversation's; a pick PUTs `{policy, base}` — moved since ⇒ 409 `policy-changed`, re-read), ② who
  *  may read and act = the Grant access body itself (imported, never a copy — a `send` pick is offered the moment ①
  *  reads direct, in place, no reopen), ③ who is woken = a line + the Notify… door (not a second copy). */
-export async function showAccountReachDialog(app, adapter, { over = null } = {}) {
+export async function showAccountReachDialog(app, adapter, { over = null, stands = null } = {}) {   // stands: the account as it was just read (row B-3bb4)
   const target = { kind: 'account', adapter };
-  const st = await grainState(target);
+  const st = stands || await grainState(target);
   if (!st) return;
   const aid = encodeURIComponent(adapter.id);
   let part = null;
   // lane dialog-unsaved-guard: section ② (the access rows) changed and not saved ⇒ ✕ / Esc / the backdrop asks; the policy
   // (section ①) saves at its pick
-  const { body, close, raised } = createModalShell({ id: 'chan-account-reach-dialog', key: adapter.id, title: t('Reach & policy — {title}', { title: st.name }), dialogClass: 'chan-dialog chan-assign chan-access chan-reach', escapeToClose: true, onClose: () => { if (part) part.picker.close(); },
+  // not the subject: stands — the same account as the form before this one read it: with it nothing is awaited between that form's close and this one
+  const { body, close, raised, live } = createModalShell({ id: 'chan-account-reach-dialog', key: adapter.id, title: t('Reach & policy — {title}', { title: st.name }), dialogClass: 'chan-dialog chan-assign chan-access chan-reach', escapeToClose: true, onClose: () => { if (part) part.picker.close(); },
     unsaved: { isDirty: () => !!part && part.isDirty(), save: () => part && part.save() }, kind: 'form' });
   if (raised) return;   // raised: the same subject's form, as it was
   let pol = st.adapter.policy || null;
@@ -190,7 +191,7 @@ export async function showAccountReachDialog(app, adapter, { over = null } = {})
   body.appendChild(polHost);
   const sec2 = el('div', 'chan-account-access');
   body.appendChild(sec2);
-  part = grantAccessBody(app, st, sec2, { close, target, notify: false, reopen: (o) => showAccountReachDialog(app, adapter, { over: o }), policyAbove: true, over });
+  part = grantAccessBody(app, st, sec2, { close, live, target, notify: false, reopen: (o, now) => showAccountReachDialog(app, adapter, { over: o, stands: now }), policyAbove: true, over });
   const n = (st.watchers || []).length;
   body.appendChild(el('div', 'chan-opt-label', t('Who is woken')));
   const wk = el('div', 'chan-flow-actions chan-account-woken');

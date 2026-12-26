@@ -150,7 +150,7 @@ console.log('— the list\'s wiring pins and the src/ censuses (pins, <select>, 
   const libDir = path.join(REPO, 'src/lib');
   const noteOffenders = fs.readdirSync(libDir).filter((f) => f.endsWith('.js')).flatMap((f) => judgeNotes(fs.readFileSync(path.join(libDir, f), 'utf8')).map((v) => f + ': ' + v));
   const wd = fs.readFileSync(path.join(libDir, 'browser-who-dialog.js'), 'utf8');
-  ok(!noteOffenders.length && /noteText\(lose, /.test(wd) && (wd.match(/noteText\(refusal, /g) || []).length === 3, 'NOTE-LINE CENSUS: no noteLine() in src/lib is re-worded by reaching into its children — the who dialog writes both sentences through noteText()', noteOffenders);
+  ok(!noteOffenders.length && /noteText\(lose, /.test(wd) && (wd.match(/noteText\(refusal, /g) || []).length === 2 && /refuse = \(words\) => \{ noteText\(refusal, words\);/.test(wd), 'NOTE-LINE CENSUS: no noteLine() in src/lib is re-worded by reaching into its children — the who dialog writes both sentences through noteText() (a refusal by its one `refuse`)', noteOffenders);
   const preWho = wd.replace(/noteText\(lose, ([^;]*)\);/, "lose.querySelector('span').textContent = $1;");
   ok(preWho !== wd && judgeNotes(preWho).includes('lose'), 'CONTROL: the pre-fix write (`lose.querySelector(\'span\').textContent = …`) is flagged by the same judge');
   const CC = fs.readFileSync(path.join(libDir, 'channel-chrome.js'), 'utf8');

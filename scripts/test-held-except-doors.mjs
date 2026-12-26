@@ -38,7 +38,7 @@
 // the 除了 shown, the line counts it, a last carrier un-picked is said. RED on 6f68c1a1d by name.
 // r6 (主开发's acceptance of ddd6a46c2): ⑲ nothing the person did not do is a change — a chip leaves with its last carrier and a
 // re-pick is new; a group picked itself keeps its 除了 as its own kept line; a new grant says it takes the chips shown.
-// B-574d (after ⑤): A SAVE OF WHICH A HALF STANDS — the same dialogs over a store whose disk refuses the write (lib/held-grants.mjs).
+// B-574d (after ⑤): A SAVE OF WHICH A HALF STANDS — the same dialogs over a store whose disk refuses the write (lib/held-grants.mjs). Row B-3bb4, in the same block: …and what stands cannot be read.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -90,11 +90,13 @@ class FakeEl {
   get firstChild() { return this.children[0] || null; }
   get lastChild() { return this.children[this.children.length - 1] || null; }
   get isConnected() { return true; }
+  get options() { return this.children.filter((c) => c.tagName === 'OPTION'); }
   appendChild(n) { if (n.parentElement) n.parentElement.children.splice(n.parentElement.children.indexOf(n), 1); n.parentElement = this; this.children.push(n); return n; }
   append(...ns) { for (const n of ns) if (n != null) this.appendChild(typeof n === 'string' ? Object.assign(new FakeEl('#text'), { _text: n }) : n); }
   prepend(...ns) { for (const n of ns.reverse()) if (n != null) this.insertBefore(typeof n === 'string' ? Object.assign(new FakeEl('#text'), { _text: n }) : n, this.firstChild); }
   insertBefore(n, ref) { if (n.parentElement) n.parentElement.children.splice(n.parentElement.children.indexOf(n), 1); n.parentElement = this; const i = ref ? this.children.indexOf(ref) : -1; if (i < 0) this.children.push(n); else this.children.splice(i, 0, n); return n; }
   replaceChildren(...ns) { this.textContent = ''; this.append(...ns); }
+  before(...ns) { for (const n of ns) this.parentElement.insertBefore(n, this); }
   contains(n) { return n === this || this.all.includes(n); }
   setAttribute(k, v) { this.attrs[k] = String(v); }
   getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
@@ -159,7 +161,8 @@ globalThis.__hx = {
   showToast: (m) => { PAGE.cur.toasts.push(String(m)); },
   grantHalfWords: (half) => GS.NOT_SAVED[half] || null,   // (the page's own sentences: test-grants-doors)
   lastPersonAct: () => (PAGE.cur && PAGE.cur.act) || null, pageClock: () => (PAGE.cur && PAGE.cur.clock) || 0,   // the late-focus door's two questions of the page (⑱b)
-  createModalShell: (o) => { const P = PAGE.cur; const dialog = new FakeEl('div'), body = new FakeEl('div'); dialog.appendChild(body); P.shell = { dialog, body, opts: o }; const close = () => { P.closed++; try { o && o.onClose && o.onClose(); } catch { } }; return { dialog, body, overlay: dialog, close, live: () => P.live !== false, dismiss: () => { if (o && o.unsaved && typeof o.unsaved.isDirty === 'function' && o.unsaved.isDirty()) { P.asks++; return; } close(); }, raised: false, ready: Promise.resolve(true) }; },   // B-f212: `dismiss` = the shell's guard (a dirty dialog asks — counted —, a clean one closes)
+  createModalShell: (o) => { const P = PAGE.cur, of = `${o && o.id} ${o && o.key}`; if (P.open.has(of)) { P.raised++; return { raised: true, live: () => true, ready: Promise.resolve(true) }; } P.open.add(of); let gone = false;   // (row B-3bb4: a second open of one subject raises the first, as the real shell)
+    const dialog = new FakeEl('div'), body = new FakeEl('div'); dialog.appendChild(body); P.shell = { dialog, body, opts: o }; const close = () => { P.closed++; if (!gone) P.open.delete(of); gone = true; try { o && o.onClose && o.onClose(); } catch { } }; return { dialog, body, overlay: dialog, close, live: () => P.live !== false && !gone, dismiss: () => { if (o && o.unsaved && typeof o.unsaved.isDirty === 'function' && o.unsaved.isDirty()) { P.asks++; return; } close(); }, raised: false, ready: Promise.resolve(true) }; },   // B-f212: `dismiss` = the shell's guard (a dirty dialog asks — counted —, a clean one closes)
   picker: (o) => PAGE.cur.picker(o),
   roster: (app, opts = {}) => PAGE.cur.rosterRows.filter((r) => opts.groups !== false || r.kind !== 'group'),
 };
@@ -169,7 +172,7 @@ function newPage({ routes, roster = [] }) {
   const starve = Number(process.env.HX_STARVE_MS || 0);   // r11 CONTROL: a starved loop (a slow runner) — each page busy-waits this long
   if (starve > 0) { const t0 = Date.now(); while (Date.now() - t0 < starve) { /* the loop held, as on a loaded runner */ } }
   disposePage(PAGE.cur);
-  const P = { posts: [], toasts: [], closed: 0, asks: 0, shell: null, pickers: [], rosterRows: roster, timers: new Set(), inflight: 0 };
+  const P = { posts: [], toasts: [], closed: 0, asks: 0, raised: 0, open: new Set(), shell: null, pickers: [], rosterRows: roster, timers: new Set(), inflight: 0 };
   P.fetch = async (url, o) => { P.inflight++; try { let body = {}; try { body = o && o.body ? JSON.parse(o.body) : {}; } catch { body = {}; } const method = (o && o.method) || 'GET'; if (method !== 'GET') P.posts.push({ url, method, body }); const r = await routes(url, method, body); return JSON.parse(J(r === undefined ? { error: 'no route', code: 'not-found' } : r)); } finally { P.inflight--; } };
   P.picker = (o) => {
     const raw = () => (typeof o.items === 'function' ? o.items() : o.items) || [];
@@ -177,6 +180,7 @@ function newPage({ routes, roster = [] }) {
     const source = () => { const r = raw(); return allRow && !r.some((x) => x && PM.isEveryone(x)) ? [allRow, ...r] : r; };
     const extra = () => { const e = o.except && o.except.extra; return (typeof e === 'function' ? e() : e) || []; };
     const st = { sel: (o.selected || []).map(String), ex: ((o.except && o.except.selected) || []).map(String), only: ((o.only && o.only.keys) || []).map(String) };
+    const kept0 = ((o.except && !globalThis.__unheld && o.except.held) || st.ex).map(String), dropped = new Set(kept0.filter((k) => !st.ex.includes(k))), sentOut = [];   // (the real picker's own two lines: what stands, and whom the person took away of it)
     const known = new Map();
     const note = () => { for (const r of [...source(), ...extra()]) if (r && r.key != null && !known.has(String(r.key))) known.set(String(r.key), r); };
     note();
@@ -184,22 +188,24 @@ function newPage({ routes, roster = [] }) {
     const api = {
       el: new FakeEl('div'), o, st,
       selected: () => st.sel.slice(),
-      selectedRows: () => st.sel.map((k) => known.get(k)).filter(Boolean),
+      selectedRows: () => { const now = source(); return st.sel.map((k) => now.find((r) => String(r.key) === k)).filter(Boolean); },   // (of the rows as they are now, like the real one)
       setSelected: (keys) => { st.sel = (keys || []).map(String); st.ex = st.ex.filter((k) => !st.sel.includes(k)); },
       refresh: () => { note(); },
-      except: (o = {}) => (o && o.nobody ? (Array.isArray(o.held) ? o.held.map(String) : []) : PM.exceptSaved(source(), st.sel, st.ex, o)),   // THE real picker's answer (src/lib/principal-picker.js api.except; r4: «Nobody» — the held ones)
+      keep: (keys) => { if (!globalThis.__unsentEx) sentOut.push(...keys.map(String).filter((k) => st.ex.includes(k) && !kept0.includes(k))); },
+      except: (o = {}) => { const held = (o && Array.isArray(o.held)) || sentOut.length ? [...new Set([...((o && o.held) || []).map(String), ...sentOut])].filter((k) => !dropped.has(k)) : null; return o && o.nobody ? held || [] : PM.exceptSaved(source(), st.sel, st.ex, { ...o, held }); },   // THE real picker's answer (src/lib/principal-picker.js api.except; r4: «Nobody» — the held ones)
       setNobody() { },
-      setExcept: (keys) => { st.ex = (keys || []).map(String); },
+      setExcept: (keys) => { st.ex = (keys || []).map(String); dropped.clear(); },
       // lane lg-group-parents U5b's «仅本组» (B-f212 r513): the real picker's answer — null when the door does not offer the switch
       onlyKeys: () => (o.only ? st.sel.filter((k) => st.only.includes(k)) : null),
       setOnly: (keys) => { if (o.only) st.only = (keys || []).map(String).filter((k) => st.sel.includes(k)); },
       knownRows: () => { note(); return [...known.values()]; },
       nameOf: (k) => (known.get(k) || {}).name || k,
-      focus() { }, setBusy() { }, close() { },
+      focus() { }, setBusy: (b) => { st.busy = !!b; }, close() { },
       // the test's hands: a pick (a member picked itself leaves the 除了 — the real picker's syncExcept), a chip's ✕ in «除了»
       pick: (keys) => { st.sel = keys.map(String); st.ex = st.ex.filter((k) => !st.sel.includes(k)); note(); fire(); },
+      leaveOut: (k) => { st.ex = [...st.ex, String(k)]; note(); fire(); }, letIn: (k) => { dropped.add(k); st.ex = st.ex.filter((x) => x !== k); fire(); },   // a member ticked in «除了»; the ✕ on the kept line
       flipOnly: (k) => { if (!o.only) return; st.only = st.only.includes(k) ? st.only.filter((x) => x !== k) : [...st.only, k]; fire(); },   // a group chip's «仅本组» switch
-      unexcept: (k) => { st.ex = st.ex.filter((x) => x !== k); if (o.except && typeof o.except.onChange === 'function') o.except.onChange(PM.exceptSaved(source(), st.sel, st.ex)); fire(); },
+      unexcept: (k) => { if (sentOut.includes(k)) dropped.add(k); st.ex = st.ex.filter((x) => x !== k); if (o.except && typeof o.except.onChange === 'function') o.except.onChange(PM.exceptSaved(source(), st.sel, st.ex)); fire(); },
     };
     P.pickers.push(api);
     return api;
@@ -225,7 +231,7 @@ function stubOf(file) {
 async function bundleDoors() {
   const lib = path.join(REPO, 'src/lib');
   // the doors' OWN entry functions only (named — esbuild leaves the rest of the dialog modules' exports out: the fast tier's sum)
-  const NEED = [['browser-who-dialog', ['openWhoDialog']], ['channel-api-dialog', ['showApiAccessDialog']], ['channel-filter-editor', ['grantAccessBody', 'showGrantAccessDialog', 'showNotifyDialog']], ['exit-access-dialog', ['openExitAccessDialog']], ['vault-automation', ['showGrantPicker']], ['browser-who-model', ['pickerRows', 'draftExcept']], ['vault-use-row', ['showUseGrantDialog']], ['window-share', ['renderPicker']]];   // r3: + the browser door's model, the vault «Who may use» door; lane lg-group-parents (the cure's cure, ㉖): + the window Share dialog's picker
+  const NEED = [['browser-who-dialog', ['openWhoDialog']], ['channel-api-dialog', ['showApiAccessDialog']], ['channel-filter-editor', ['grantAccessBody', 'showGrantAccessDialog', 'showNotifyDialog']], ['exit-access-dialog', ['openExitAccessDialog']], ['vault-automation', ['showGrantPicker']], ['browser-who-model', ['pickerRows', 'draftExcept', 'peerAgain']], ['vault-use-row', ['showUseGrantDialog']], ['window-share', ['renderPicker']], ['channel-reach-editor', ['showAccountReachDialog']], ['principal-picker', ['principalPicker']]];   // r3: + the browser door's model, the vault «Who may use» door; lane lg-group-parents (the cure's cure, ㉖): + the window Share dialog's picker
   const entry = NEED.map(([m, names], i) => `import { ${names.join(', ')} } from ${J(path.join(lib, m + '.js'))};\nexport const D${i} = { ${names.join(', ')} };`).join('\n');
   const stubs = { name: 'page-edge', setup(b) {
     b.onResolve({ filter: /^\.\/(utils|i18n|principal-picker|build-version)\.js$/ }, (a) => (a.importer.startsWith(lib + path.sep) ? { path: path.join(lib, a.path.slice(2)), namespace: 'stub' } : undefined));
@@ -235,7 +241,7 @@ async function bundleDoors() {
   const out = path.join(SCR, 'doors.bundle.mjs');
   await esbuild.build({ stdin: { contents: entry, resolveDir: lib, loader: 'js' }, bundle: true, format: 'esm', platform: 'neutral', mainFields: ['module', 'main'], outfile: out, plugins: [stubs], logLevel: 'silent', minifyWhitespace: true, legalComments: 'none' });   // r2: whitespace-minified — 3 MB of comment-rich sources parse in less time (the fast tier's sum)
   const M = await import(pathToFileURL(out).href);
-  return { BW: M.D0, CA: M.D1, CF: M.D2, EX: M.D3, VA: M.D4, WM: M.D5, VU: M.D6, WS: M.D7 };
+  return { BW: M.D0, CA: M.D1, CF: M.D2, EX: M.D3, VA: M.D4, WM: M.D5, VU: M.D6, WS: M.D7, CR: M.D8, PP: M.D9 };   // (PP: the picker itself, no stand-in)
 }
 // r2: the channels engine's modules (legs ⑧–⑨) are required WHILE the bundle builds (esbuild works in its own process)
 const D_P = bundleDoors();
@@ -357,7 +363,7 @@ console.log('② channel API access (channel-api-dialog.js → F.apiGrant → CG
 console.log('③ channel «Grant access…» (channel-filter-editor.js grantAccessBody → CG.setGrainRows, the access row)');
 const CH_RES = 'conversation:a1/c1';
 const chanWorld = () => { const st = GS.create({ memory: true }); return { st, CG: CGM.create({ grants: st }) }; };
-const grainView = (CG) => ({ access: CG.accessOf(CH_RES).map((r) => ({ principal: r.principal, authority: r.authority })), watchers: CG.watchOf(CH_RES).to.map((e) => ({ principal: GM.toChannelPrincipal(e), mode: 'all', notify: 'wake' })), except: [...CG.exceptOf(CH_RES)], watchExcept: [...CG.watchOf(CH_RES).except] });
+const grainView = (CG, res = CH_RES) => ({ access: CG.accessOf(res).map((r) => ({ principal: r.principal, authority: r.authority })), watchers: CG.watchOf(res).to.map((e) => ({ principal: GM.toChannelPrincipal(e), mode: 'all', notify: 'wake' })), except: [...CG.exceptOf(res)], watchExcept: [...CG.watchOf(res).except] });
 {
   const { st, CG } = chanWorld();
   const seed = () => { st.remove('channel-reach', CH_RES, 'user'); st.set('channel-reach', CH_RES, { to: [{ ...TEAM, authority: 'draft' }, { ...ADA, authority: 'draft' }], except: [CEE] }, 'user'); };
@@ -497,47 +503,186 @@ console.log('B-574d: a Save of which a half stands (the disk refuses the write):
   const crew = { key: 'group:g-crew', kind: 'group', id: 'g-crew', name: 'Crew', groupIds: [], groupNames: [] }, roster = [...CH_ROSTER, crew], APP = { sidebar: { ...CH_APP.sidebar, _tasks: [...CH_APP.sidebar._tasks, { id: 'g-crew', title: 'Crew' }] } };
   const answer = (r, more = {}) => (r.ok ? { ok: true, ...more } : { error: r.error || r.code, code: r.code }), chat = { kind: 'conversation', conv: { adapterId: 'a1', id: 'c1' } };
   const drawnChat = () => ({ conversation: { id: 'c1', title: 'Launch chat', own: grainView(CG), eligibleAbove: [], authorityCaps: { offersSend: false, sendWhy: 'read-only-adapter', policyRequiresReview: true }, watchers: [], stats: null }, adapter: { id: 'a1', auth: {} } });
-  const grain = (body, next) => { const v = F.grainBaseVerdict(grainView(CG), body.base); return answer(v.ok ? CG.setGrainRows(CH_RES, next, 'user') : v); };
+  const grain = (body, next, res = CH_RES) => { const v = F.grainBaseVerdict(grainView(CG, res), body.base); return answer(v.ok ? CG.setGrainRows(res, next, 'user') : v); }, ACC = 'account:a1';
   const exitNow = () => E.exitAccessOf({ exit: { ask: false } }, { use: g.rowsFor('exit', `${H}:use`), run: g.rowsFor('exit', `${H}:run`) }), HUB = { sessions: [{ id: 'w-cid-ada', backendSessionId: 'cid-ada', name: 'Ada' }], groups: [{ id: 'g-team', title: 'Team' }, { id: 'g-crew', title: 'Crew' }] };
   const both = [TEAM, ADA], reach = both.map((e) => ({ ...e, authority: 'draft' }));
   // each window: the row it writes, what the hub answers it, and how it is opened
+  const ADA_BK = 'bk-0000ada1', BO_BK = 'bk-000000b0', KEYS = { 'w-cid-ada': ADA_BK, 'w-cid-bo': BO_BK, 'w2-cid-bo': BO_BK }, CONV = { [ADA_BK]: 'cid-ada', [BO_BK]: 'cid-bo' }, RUNS = APP.sidebar._webuiSessions, BW_RUNS = [], MADE = { by: null, bare: null }, bkOf = (id) => (MADE.bare && id.endsWith(MADE.bare) ? null : KEYS[id] || null);   // (BW_RUNS: the browser's sidebar, the same array while a scene lasts · MADE.by: the conversation that made the profile · MADE.bare: one that has no browser key)
+  const LINK = { id: 'pl-0000000b', name: 'Box B', from: 'b', at: 1, asked: [] };
   const WINDOWS = {
-    browser: { row: ['browser-profile', PID], to: both, open: (DD) => DD.BW.openWhoDialog({ sidebar: { ...APP.sidebar, _webuiSessions: [], _getSessionTaskGroups: () => [], getCustomName: () => '', _allSessions: [{ sessionId: 'cid-ada', name: 'Ada' }] } }, PID, {}),
-      routes: (url, method, body) => { const p = { id: PID, label: 'Work', grantUse: B.useOfRows(g.rowsFor('browser-profile', PID), { browserKeyOf: () => null }) };
-        if (method === 'GET') return { profile: { id: PID, label: 'Work', legacy: false }, use: B.useDigestOf(p), base: B.useStamp(p), usedBy: [], createdBy: null };
-        const bv = B.useBaseVerdict(p, body.base), v = bv.ok ? B.usePatchVerdict({ profile: p, use: body.use, knownTask: () => true }) : bv; return v.ok ? answer(g.set('browser-profile', PID, { to: v.row.to, except: v.row.except }, 'user'), { profile: { id: PID, label: 'Work' }, detached: [] }) : answer(v); } },
-    access: { row: ['channel-reach', CH_RES], to: reach, open: (DD) => DD.CF.showGrantAccessDialog(APP, chat), routes: (url, method, body) => (method === 'GET' ? drawnChat() : grain(body, { access: body.access, except: body.except })) },
-    notify: { row: ['channel-watch', CH_RES], to: both, first: () => g.set('channel-reach', CH_RES, { to: reach }, 'user'), open: (DD) => DD.CF.showNotifyDialog(APP, chat), routes: (url, method, body) => (method === 'GET' ? drawnChat() : /\/watchers$/.test(url) ? grain(body, { watchers: body.watchers, watchExcept: body.except }) : undefined) },
+    browser: { row: ['browser-profile', PID], to: both, open: (DD) => DD.BW.openWhoDialog({ sidebar: { ...APP.sidebar, _webuiSessions: BW_RUNS, _getSessionTaskGroups: () => [], getCustomName: () => '', _allSessions: [{ sessionId: 'cid-ada', name: 'Ada' }, { sessionId: 'cid-cee', name: 'Cee' }] } }, PID, {}),   // (Ada runs: one that does not is taken by its place in the list alone)
+      routes: (url, method, body) => { const p = { id: PID, label: 'Work', grantUse: B.useOfRows(g.rowsFor('browser-profile', PID), { browserKeyOf: (k) => (k === MADE.bare ? null : Object.keys(CONV).find((b) => CONV[b] === k) || null) }) };
+        if (method === 'GET') return { profile: { id: PID, label: 'Work', legacy: false }, use: B.useDigestOf(p), base: B.useStamp(p), usedBy: [], createdBy: MADE.by };
+        const gone = [...(body.use.who || []), ...(body.use.except || [])].find((x) => x.session && !BW_RUNS.some((s) => s.id === x.session)); if (gone) return answer({ code: 'session-gone', error: 'gone' });   // (as the route resolves a picked session)
+        const keyed = (l) => l.map((x) => (x.session ? { kind: 'session', key: bkOf(x.session) || `cid:${x.session.replace(/^w2?-/, '')}` } : x)), use = { ...body.use, ...(body.use.who ? { who: keyed(body.use.who) } : {}), ...(body.use.except ? { except: keyed(body.use.except) } : {}) };
+        const bv = B.useBaseVerdict(p, body.base), v = bv.ok ? B.usePatchVerdict({ profile: p, use, knownTask: () => true, knownKey: (k) => k in CONV || k.startsWith('cid:'), conversationOf: (k) => (k.startsWith('cid:') ? k.slice(4) : CONV[k] || null) }) : bv; return v.ok ? answer(g.set('browser-profile', PID, { to: v.row.to, except: v.row.except, removeExcept: body.removeExcept || [] }, 'user'), { profile: { id: PID, label: 'Work' }, detached: [] }) : answer(v); } },
+    access: { row: ['channel-reach', CH_RES], to: reach, open: (DD) => DD.CF.showGrantAccessDialog(APP, chat), routes: (url, method, body) => (method === 'GET' ? drawnChat() : grain(body, { access: body.access, except: body.except, removeExcept: body.removeExcept || [] })) },
+    account: { row: ['channel-reach', ACC], to: reach, open: (DD) => DD.CR.showAccountReachDialog(APP, { id: 'a1' }),   // (the same lists, inside «Reach & policy…» of a whole account)
+      routes: (url, method, body) => (method === 'GET' ? { adapter: { id: 'a1', label: 'Chat', sendAs: [], policy: { mode: 'review', source: 'default' }, accountGrain: grainView(CG, ACC) } } : grain(body, { access: body.access, except: body.except, removeExcept: body.removeExcept || [] }, ACC)) },
+    notify: { row: ['channel-watch', CH_RES], to: both, first: () => g.set('channel-reach', CH_RES, { to: reach }, 'user'), open: (DD) => DD.CF.showNotifyDialog(APP, chat), routes: (url, method, body) => (method === 'GET' ? drawnChat() : /\/watchers$/.test(url) ? grain(body, { watchers: body.watchers, watchExcept: body.except, watchRemoveExcept: body.removeExcept || [] }) : undefined) },
     machine: { row: ['exit', `${H}:use`], to: both, open: (DD) => DD.EX.openExitAccessDialog({ sidebar: {} }, { hostId: H, name: 'Box' }),
       routes: (url, method, body) => { const a = exitNow(); if (method === 'GET') return { machine: { id: H, name: 'Box', online: true }, access: E.exitView(a, { roster: HUB }), base: E.exitStamp(a), usedBy: { use: [], run: [] }, lastRun: null, audit: [], hub: null };
-        const v = E.patchVerdict(a, body, { now: 5, by: 'user' }); return v.ok ? answer(g.setMany(E.exitRows(v.access, H, v.removeExcept), 'user'), { access: E.exitView(v.access), base: E.exitStamp(v.access) }) : answer(v); } },
+        const named = (l) => l && l.map((x) => (x.kind === 'session' ? { kind: 'conversation', key: x.session.slice(2), name: x.name } : x)), side = (s) => (s ? { ...s, ...(s.who ? { who: named(s.who) } : {}), ...(s.except ? { except: named(s.except) } : {}) } : s);   // (as the route resolves a picked session)
+        const gone = ['use', 'run'].flatMap((g2) => [...((body[g2] || {}).who || []), ...((body[g2] || {}).except || [])]).some((x) => x.kind === 'session' && !APP.sidebar._webuiSessions.some((s) => s.id === x.session)); if (gone) return answer({ code: 'session-gone', error: 'gone' });
+        const v = E.patchVerdict(a, { ...body, use: side(body.use), run: side(body.run) }, { now: 5, by: 'user' }); return v.ok ? answer(g.setMany(E.exitRows(v.access, H, v.removeExcept), 'user'), { access: E.exitView(v.access), base: E.exitStamp(v.access) }) : answer(v); } },
   };
-  const ids = (r) => ((r && r.to) || []).map((e) => e.id || e.key).sort().join(), named = (pk) => pk.selectedRows().map((r) => ({ 'group:g-team': 'Team', 'group:g-crew': 'Crew' })[r.key] || r.name);   // (a notification's row writes «Group · …»)
+  const ids = (r) => ((r && r.to) || []).map((e) => e.id || e.key).sort().join(), label = (r) => ({ 'group:g-team': 'Team', 'group:g-crew': 'Crew', 'agent:cid-ada': 'Ada' })[r.key] || r.name, named = (pk) => pk.selected().map((k) => label(pk.knownRows().find((r) => String(r.key) === k) || { key: k, name: k }));   // (a notification's row writes «Group · …»)
   /** `names` are the ones the first Save leaves picked. → what was said, what the window shows after it (`beside`: its line «Now: …»), what stands; and once the disk writes again, what the next Save has put on it: as the
    *  window stands by then, `next` changed in it (in the notifications Team taken away) */
-  const run = async (DD, name, names, next = (l) => [...new Set([...l, 'Crew'])]) => {
-    const X = WINDOWS[name], notify = name === 'notify'; for (const [d, r] of [['channel-watch', CH_RES], ['channel-reach', CH_RES], X.row]) g.remove(d, r, 'user'); X.first?.(); g.set(...X.row, { to: X.to }, 'user'); w.lands();
-    const P = newPage({ roster, routes: async (url, method, body) => (method === 'GET' ? X.routes(url, method, body) : (await asked(() => X.routes(url, method, body), GS)).body) }); await X.open(DD); let at = 0;
-    const picks = () => P.pickers.slice(at).filter((p) => (!notify || p.o.compact) && P.shell.dialog.contains(p.el)), save = async () => { await P.shell.opts.unsaved.save(); await settledOf(P); };
-    const press = (want) => { if (!notify) { const pk = picks()[0], key = (n) => (pk.knownRows().find((r) => r.name === n) || {}).key; pk.pick(want.map(key)); return; }
-      const rows = picks(), rm = P.shell.dialog.all.filter((n) => n._cls.includes('chan-af-rm')); rows.forEach((p, i) => { if (!want.includes(named(p)[0])) rm[i].click(); }); };
-    press(names); w.fails(true); const n = P.pickers.length; await save(); const anew = P.pickers.length > n; if (anew) at = n;
-    const out = { said: P.toasts.at(-1) || '', drawn: anew ? picks().flatMap(named).sort().join() : 'as it was', beside: P.shell.dialog.all.filter((n) => n._cls.includes('vw-ak-nowline')).map((n) => n.textContent).join(' | '), dirty: P.shell.opts.unsaved.isDirty(), stands: ids(g.rowsFor(...X.row)[0]) }; w.lands();
-    const l = notify ? [] : next(picks().flatMap(named)); if (l) press(l); await save(); return { ...out, then: ids(w.row(...X.row)) };
+  const scene = async (DD, name, get = WINDOWS[name].routes, { runs = true, row = null, linked = false } = {}) => {   // one window over its row (Ada and Team, or `row`), as it was opened; `get` = what the hub answers its readings; `runs`: Ada's conversation does; `linked`: a linked VibeSpace stands
+    APP.sidebar._webuiSessions = RUNS.filter((s) => runs || s.backendSessionId !== 'cid-ada'); BW_RUNS.splice(0, 9, ...['Ada', 'Bo'].map((n) => ({ id: `w-cid-${n.toLowerCase()}`, backendSessionId: `cid-${n.toLowerCase()}`, name: n, browserKey: bkOf(`w-cid-${n.toLowerCase()}`) })));
+    const X = WINDOWS[name], notify = name === 'notify'; for (const [d, r] of [['channel-watch', CH_RES], ['channel-reach', CH_RES], X.row]) g.remove(d, r, 'user'); X.first?.(); g.set(...X.row, row ? row(X) : { to: X.to }, 'user'); w.lands();
+    const P = newPage({ roster: roster.filter((r) => runs || r.id !== 'cid-ada'), routes: async (url, method, body) => (/peer-link\/links$/.test(url) ? (linked && s.links ? { links: [LINK], linkable: false } : undefined) : method === 'GET' ? get(url, method, body) : (await asked(() => X.routes(url, method, body), GS)).body) }), s = { links: true }; await X.open(DD); if (linked) await settledOf(P); let at = 0;
+    const picks = () => P.pickers.slice(at).filter((p) => (!notify || p.o.compact) && P.shell.dialog.contains(p.el)), names = () => picks().flatMap(named).sort().join();
+    const save = async () => { const n = P.pickers.length; await P.shell.opts.unsaved.save(); await settledOf(P); const anew = P.pickers.length > n; if (anew) at = n; return anew; };   // → whether the window was drawn anew
+    const press = (want) => { if (!notify) { const pk = picks()[0], key = (n) => (pk.knownRows().find((r) => label(r) === n) || {}).key; pk.pick(want.map(key)); return; }
+      const rows = picks(), rm = P.shell.dialog.all.filter((n) => n._cls.includes('chan-af-rm')); rows.forEach((p, i) => { if (!want.includes(named(p)[0])) rm[i].click(); }); for (const n of want.filter((n) => !rows.some((p) => named(p).includes(n)))) { P.shell.body.all.filter((x) => x._cls.includes('chan-af-add')).at(-1).click(); const p = picks().at(-1); if (!named(p).includes(n)) p.pick([p.knownRows().find((r) => label(r) === n).key]); } };   // (one that is missing is made anew: «Add a notification» stands under the rows)
+    const ex = () => P.pickers.slice(at).find((p) => p.o.except && P.shell.dialog.contains(p.el)), leaveOut = (n) => { const p = ex(); p.leaveOut(p.knownRows().find((r) => r.name === n).key); };
+    const ends = (cid) => { P.rosterRows = P.rosterRows.filter((r) => r.id !== cid); APP.sidebar._webuiSessions = APP.sidebar._webuiSessions.filter((x) => x.backendSessionId !== cid); const i = BW_RUNS.findIndex((x) => x.backendSessionId === cid); if (i >= 0) BW_RUNS.splice(i, 1); };   // a conversation ends while the window is open
+    const begins = (cid) => { BW_RUNS.push({ id: `w2-${cid}`, backendSessionId: cid, name: 'Bo', browserKey: bkOf(`w2-${cid}`) }); };   // …and runs again, in the browser's sidebar, as another session
+    const mode = (m) => { for (const r of P.shell.dialog.all.filter((n) => n.name === 'exit-use-mode')) { r.checked = r.value === m; if (r.checked) r.onchange(); } };
+    return Object.assign(s, { X, P, notify, picks, names, save, press, ex, leaveOut, ends, begins, mode, out: () => { const p = ex(); return p.st.ex.map((k) => p.nameOf(k)).sort().join(); }, beside: () => P.shell.dialog.all.filter((n) => n._cls.includes('vw-ak-nowline')).map((n) => n.textContent).join(' | ') });
   };
-  const all = async (DD) => ({ browser: await run(DD, 'browser', ['Team', 'Crew']), access: await run(DD, 'access', ['Team', 'Crew']), machine: await run(DD, 'machine', ['Team', 'Crew']), notify: await run(DD, 'notify', ['Team']) });
-  const RED = await (async () => { const f = path.join(SCR, 'doors.half-left.mjs'); fs.writeFileSync(f, anchored(fs.readFileSync(path.join(SCR, 'doors.bundle.mjs'), 'utf8'), /function halfStands\((\w+)\)\{return[^}]*\}/, 'function halfStands($1){return false}', 'the windows stay as they were')); const M = await import(pathToFileURL(f).href); return { BW: M.D0, CF: M.D2, EX: M.D3 }; })();
+  const run = async (DD, name, names, next = null) => {   // `next`: what is picked then, of what stands picked (null: left as the window shows it)
+    const { X, P, notify, picks, save, press, names: drawn, beside } = await scene(DD, name);
+    press(names); w.fails(true); const anew = await save();
+    const out = { said: P.toasts.at(-1) || '', drawn: anew ? drawn() : 'as it was', beside: beside(), dirty: P.shell.opts.unsaved.isDirty(), stands: ids(g.rowsFor(...X.row)[0]) }; w.lands();
+    const now = picks().flatMap(named), l = next ? next(now) : notify ? [] : [...new Set([...now, 'Crew'])]; if (l) press(l); await save(); return { ...out, then: ids(w.row(...X.row)) };
+  };
+  const all = async (DD) => ({ browser: await run(DD, 'browser', ['Team', 'Crew']), access: await run(DD, 'access', ['Team', 'Crew']), account: await run(DD, 'account', ['Team', 'Crew']), machine: await run(DD, 'machine', ['Team', 'Crew']), notify: await run(DD, 'notify', ['Team']) });
+  const other = async (file, ...how) => { const f = path.join(SCR, file); fs.writeFileSync(f, how.reduce((s, [anchor, to, why]) => anchored(s, anchor, to, why), fs.readFileSync(path.join(SCR, 'doors.bundle.mjs'), 'utf8'))); const M = await import(pathToFileURL(f).href); return { BW: M.D0, CF: M.D2, EX: M.D3, CR: M.D8 }; };
+  const RED = await other('doors.half-left.mjs', [/function halfStands\((\w+)\)\{return[^}]*\}/, 'function halfStands($1){return false}', 'the windows stay as they were']);
   const cured = await all(D), red = await all(RED), given = await run(D, 'browser', ['Ada', 'Team', 'Crew']), half = (k) => ({ said: GS.NOT_SAVED[k], drawn: k === 'both' ? 'Crew,Team' : 'Team', beside: k === 'both' ? 'Now: Team' : '', dirty: k === 'both', stands: 'g-team' });
-  const as = {}; for (const k of ['browser', 'access', 'machine']) as[k] = await run(D, k, ['Team', 'Crew'], () => null);
-  for (const k of ['browser', 'access', 'machine']) ok(J(cured[k]) === J({ ...half('both'), then: 'g-crew,g-team' }), `${k}: Ada taken away and Crew given in one Save the disk refuses: the window says which half stands, keeps Crew as it was picked with «Now: Team» beside it, and the next Save puts it on the disk`, cured[k]);
+  const as = {}, WHO = ['browser', 'access', 'account', 'machine']; for (const k of WHO) as[k] = await run(D, k, ['Team', 'Crew'], () => null);
+  for (const k of WHO) ok(J(cured[k]) === J({ ...half('both'), then: 'g-crew,g-team' }), `${k}: Ada taken away and Crew given in one Save the disk refuses: the window says which half stands, keeps Crew as it was picked with «Now: Team» beside it, and the next Save puts it on the disk`, cured[k]);
   ok(Object.values(as).every((r) => r.then === 'g-crew,g-team' && r.drawn === 'Crew,Team'), '…and nothing has to be picked again: pressed as the window stands, the next Save gives Crew', as);
   ok(J(cured.notify) === J({ ...half('taken'), then: '' }), 'notify: Ada\'s notification taken away in a Save the disk refuses: it stays away, the window shows Team\'s alone, and the next Save goes in', cured.notify);
   ok(given.said.endsWith(GS.NOT_SAVED.given) && given.drawn === 'as it was' && given.stands === 'cid-ada,g-team' && given.then === 'cid-ada,g-crew,g-team', 'CONTROL: a Save that only gives, refused by the disk: the row is as it was, so the window keeps its picks, and the same Save again goes in', given);
   ok(Object.values(red).every((r) => r.drawn === 'as it was' && r.then === 'g-team'), 'RED (the windows as they were): each keeps the stamp of before, and its next Save is refused', red);
   // RED (the join of the two): the windows drawn on what stands and nothing else, as they were for one commit: Crew has to be found and picked again
-  const LOSES = await (async () => { const f = path.join(SCR, 'doors.picks-lost.mjs'); fs.writeFileSync(f, anchored(fs.readFileSync(path.join(SCR, 'doors.bundle.mjs'), 'utf8'), /function seenAgain\((\w+),(\w+),(\w+),(\w+)\)\{/, 'function seenAgain($1,$2,$3,$4){return{...$4,read:$4,same:true,beside:false,theirs:false};', 'the picks are not kept')); const M = await import(pathToFileURL(f).href); return { BW: M.D0, CF: M.D2, EX: M.D3 }; })();
-  const bare = {}; for (const k of ['browser', 'access', 'machine']) bare[k] = await run(LOSES, k, ['Team', 'Crew'], () => null);
+  const LOSES = await other('doors.picks-lost.mjs', [/function seenAgain\((\w+),(\w+),(\w+),(\w+)\)\{/, 'function seenAgain($1,$2,$3,$4){return{...$4,read:$4,same:true,beside:false,theirs:false};', 'the picks are not kept']);
+  const bare = {}; for (const k of WHO) bare[k] = await run(LOSES, k, ['Team', 'Crew'], () => null);
   ok(Object.values(bare).every((r) => r.drawn === 'Team' && !r.beside && r.then === 'g-team'), 'RED (the picks are not laid over what stands): the windows show Team alone, and the next Save gives Crew nothing', bare);
+
+  // ── row B-3bb4: …AND WHAT STANDS CANNOT BE READ. The windows closed first and read then: where the reading failed the picks were gone with the window (a linked machine's stayed, over the stamp of before: its next
+  // Save was refused as «changed elsewhere», of its own change). `moved`: 'half' = the disk refuses this Save, 'else' = Ada was taken away on another device before it. Two presses while nothing can be read, then the
+  // disk writes and the hub answers: two more. → what each press left: a new window or the same one, whom it shows, how many writes went out by then, how often the lists were read in it, and whether everything can be
+  // pressed again · `shuts`: the person closes the window while that is being read · `twice`: presses the Save of «You have unsaved changes» meanwhile · `picks`: ticks these after the first press (Ada's conversation does not run then, where the hub takes one that does not) · `sees`: the readings answer
+  const NOW = { half: GS.NOT_SAVED.both, else: ' now; nothing was saved', none: 'so nothing was saved.' };
+  const LISTS = /\/(use|exit-access|view|c1)$/, dark = async (DD, name, moved, { presses = 4, shuts = false, twice = false, sees = shuts || twice, picks = null, first = null, between = null, row = null, linked = false } = {}) => {
+    let blind = !sees, armed = false, s = null, reads = 0, second = null; const steps = [];
+    s = await scene(DD, name, (...a) => { if (LISTS.test(a[0])) reads++; if (armed && shuts) { armed = false; s.P.live = false; s.P.shell.opts.onClose?.(); } if (armed && twice) { twice = false; second = s.P.shell.opts.unsaved.save(); } return armed && blind ? { error: 'no answer', code: 'down' } : WINDOWS[name].routes(...a); }, { runs: !picks || name === 'browser' || name === 'notify', row, linked });
+    if (first) first(s); else s.press(s.notify ? ['Team'] : ['Team', 'Crew']); if (moved === 'half') w.fails(true); else { g.set(...s.X.row, { to: s.X.to.filter((e) => e.id === 'g-team') }, 'user'); w.lands(); }
+    armed = true; let anews = 0;
+    for (let i = 0; i < presses; i++) {
+      if (i === 2) { blind = false; w.lands(); }
+      const said = s.P.toasts.length; reads = 0; let anew = await s.save(); if (second) { await second; await settledOf(s.P); } if (anew) anews++;
+      const D = s.P.shell.dialog, saves = D.all.filter((n) => n.tagName === 'BUTTON' && n.textContent === 'Save');
+      steps.push({ window: anew ? 'new' : s.P.closed > anews ? 'gone' : 'same', shows: s.names(), writes: s.P.posts.length, reads, free: saves.length === 1 && !saves[0].disabled && !D.all.some((n) => n.inert) && !s.picks().some((p) => p.st.busy), beside: s.beside(), out: s.out(), dirty: s.P.shell.opts.unsaved.isDirty(), notes: D.textContent, said: s.P.toasts.slice(said).join(' | ') });
+      if (i === 0 && picks) { s.press(picks); steps[0].unsaved = s.P.shell.opts.unsaved.isDirty(); }
+      if (i === 0 && between) between(s);
+    }
+    w.lands(); const R = w.row(...s.X.row); return { steps, then: ids(R), left: ids({ to: (R && R.except) || [] }), body: (s.P.posts.at(-1) || {}).body };
+  };
+  const says = (x, k) => x.said.includes(NOW[k]), line = (x) => `${x.window} ${x.shows} ${x.writes}${x.free ? '' : ' (held)'}`;
+  for (const k of [...WHO, 'notify']) {
+    const mine = k === 'notify' ? 'Team' : 'Crew,Team', h = await dark(D, k, 'half'), half = k === 'notify' ? GS.NOT_SAVED.taken : NOW.half, [a, b, c, d] = h.steps;
+    ok(line(a) === `same ${mine} 1` && a.said.includes(half) && line(b) === `same ${mine} 1` && !says(b, 'none') && !b.said.includes(half) && b.said !== '', `${k}: a half of the Save stands and what stands cannot be read: the window stays with its picks and says which half; pressed again it reads, says why not, and sends nothing`, { a, b });
+    ok(line(c) === `new ${mine} 1` && c.reads === 1 && c.said.endsWith(half) && c.beside === (k === 'notify' ? '' : 'Now: Team') && d.writes === 2 && d.said !== '' && !/not |nothing/i.test(d.said) && h.then === (k === 'notify' ? 'g-team' : 'g-crew,g-team'), `${k}: …once it can be read, that press draws it, the picks over it, in the words of that half, and sends nothing; the next one goes in`, { c, d, then: h.then });
+    const Q = k === 'notify' ? { ticks: ['Team', 'Ada'], shows: 'Ada,Team', then: 'cid-ada,g-team' } : { ticks: ['Ada', 'Team'], shows: 'Ada,Team', then: 'cid-ada,g-team' };
+    const back = await dark(D, k, 'half', { picks: Q.ticks }), [p0, p1, p2, p3] = back.steps;   // (the ticks are again those the window was opened with)
+    ok(line(p0) === `same ${mine} 1` && p0.unsaved === true && line(p1) === `same ${Q.shows} 1` && line(p2) === `new ${Q.shows} 1` && p2.beside.startsWith('Now: ') && /team/i.test(p2.beside) && !/ada/i.test(p2.beside) && p3.writes === 2 && back.then === Q.then, `${k}: Ada, whom that Save took out, ticked again before what stands was read: it is still unsaved, stands in the new window as the person's pick, and the next Save gives it back`, { ...back, want: Q });
+    const [now] = (await dark(D, k, 'else', { presses: 1, sees: true })).steps, [two] = (await dark(D, k, 'half', { presses: 1, twice: true })).steps;
+    ok(line(now) === 'new Team 1' && now.reads === 1 && now.beside === '' && says(now, 'else') && !says(now, 'none'), `${k}: changed on another device and read at once: the window opens on what stands, and says so`, now);
+    ok(line(two) === `new ${mine} 1` && two.reads === 1 && two.said === half, `${k}: the Save of «You have unsaved changes» pressed while what stands is being read is the same Save: one write, one reading, the picks kept, and no word of another window`, two);
+    const e = (await dark(D, k, 'else', { presses: 3 })).steps;
+    ok(line(e[0]) === `same ${mine} 1` && says(e[0], 'none') && !says(e[0], 'else') && line(e[1]) === `same ${mine} 1` && line(e[2]) === 'new Team 1' && says(e[2], 'else'), `${k}: changed on another device and not to be read: the window stays, and says that nothing was saved; it says «here it is as it is now» once it shows that`, e);
+    const [x] = (await dark(D, k, 'half', { presses: 1, shuts: true })).steps, [y] = (await dark(D, k, 'else', { presses: 1, shuts: true })).steps;
+    ok(x.window !== 'new' && x.said === half && y.window !== 'new' && says(y, 'none') && !says(y, 'else'), `${k}: closed by the person while what stands was being read: it does not open again, and what became of the Save was said`, { x, y });
+  }
+  // …AND WHOEVER IS NAMED IN IT. A window made anew knows people by the roster and by what stands: one who was picked, or left out, and whose conversation has ended since is in neither, and went from the next Save without a word
+  // (one left out came in again); in the browser's window the same conversation goes by another key once it has ended
+  const EVERY = [...WHO, 'notify'], GONE = 'is not running any more', CEE = { kind: 'conversation', key: 'cid-cee' }, BO = { kind: 'conversation', key: 'cid-bo' };
+  const RESTS = { between: (s) => { if (!s.notify && s.X !== WINDOWS.browser) s.press(['Crew', 'Team', 'Cee']); s.leaveOut('Bo'); s.ends('cid-bo'); s.ends('cid-cee'); } };
+  const rests = async (DD, k) => { const { steps, then, left } = await dark(DD, k, 'half', RESTS); return { shows: steps[2].shows, out: steps[2].out, said: steps[3].said, names: 'Cee', then, left }; };
+  const restsAre = (k, r) => (k === 'browser' || k === 'machine' ? r.out === 'Bo' && r.said.includes(k === 'machine' ? `"${r.names}" ${GONE}` : GONE) && r.then === 'g-team' && r.left === '' : k === 'notify' ? r.shows === 'Team' && r.out === 'Bo' && r.then === 'g-team' && r.left === 'cid-bo' : r.shows === 'Cee,Crew,Team' && r.out === 'Bo' && r.then === 'cid-cee,g-crew,g-team' && r.left === 'cid-bo');
+  for (const k of EVERY) { const r = await rests(D, k); ok(restsAre(k, r), k === 'browser' || k === 'machine' ? `${k}: Bo left out before what stands was read, and that conversation ended: the new window still has Bo by name, and the Save, which names one that runs by its session, is refused by name; nothing goes in as if nobody had been left out` : `${k}: ${k === 'notify' ? '' : 'Cee picked and '}Bo left out before what stands was read, their conversations ended since: the new window has them by name, and the next Save writes them`, r); }
+  const TICKED = async (DD, k) => { const s = await scene(DD, k); s.press(['Ada', 'Team', 'Bo']); s.ends('cid-bo'); await s.save(); return ids(w.row(...s.X.row)); }, ticked = { access: await TICKED(D, 'access'), account: await TICKED(D, 'account') };
+  ok(Object.values(ticked).every((x) => x === 'cid-ada,cid-bo,g-team'), 'a channel, an ordinary Save: Bo picked, the conversation ended before the press: Bo is written as picked, by the row Bo was picked from', ticked);
+  const ENDED = async (DD) => { const s = await scene(DD, 'browser'); s.press(['Ada', 'Team', 'Crew']); s.ends('cid-ada'); await s.save(); return ids(w.row(...s.X.row)); }, ended = await ENDED(D), toast = PAGE.cur.toasts.at(-1) || '';
+  ok(ended === 'cid-ada,g-crew,g-team' && ['Ada', 'Team', 'Crew'].every((n) => toast.includes(n)), 'browser, an ordinary Save: Ada in the list, and that conversation ends while the dialog is open: Ada stays in the list, and the Save says so', { ended, toast });
+  MADE.by = { key: BO_BK, conversationId: 'cid-bo' };   // …and the conversation that made the profile, which has a row of its own at rest
+  const MAKER = { row: (X) => ({ to: X.to, except: [BO] }), first: (s) => { s.ex().letIn(s.ex().st.ex[0]); s.press(['Team', 'Crew']); }, between: (s) => s.ends('cid-bo') }, made = await dark(D, 'browser', 'half', RESTS), letIn = await dark(D, 'browser', 'half', MAKER);
+  ok(made.steps[2].out !== '' && made.left === 'cid-bo' && made.then === 'g-crew,g-team', 'browser: Bo, whose conversation made the profile, left out and then ended: Bo can be named there, and is left out on the disk', made);
+  ok(/will no longer be excluded/.test(letIn.steps[2].notes) && letIn.left === '' && letIn.then === 'g-crew,g-team', '…and let in again in a Save of which only the taking away stands, then ended: the new window says «will no longer be excluded», and the next Save does it', letIn);
+  MADE.by = null;
+  { const s = await scene(D, 'browser'); s.press(['Team', 'Bo']); s.ends('cid-bo'); await s.save(); const got = { then: ids(w.row(...s.X.row)), said: s.P.toasts.at(-1) || '' }; ok(got.then === 'g-team' && /Team/.test(got.said) && !/\bBo\b/.test(got.said), 'browser, an ordinary Save: Bo picked, not in the list yet, and that conversation ends before the press: it cannot be named there, and the Save does not say that Bo may use it', got); }
+  const TAKEN = { first: (s) => s.press(['Ada', 'Crew']), between: (s) => { s.press(['Crew']); s.ends('cid-ada'); } }, taken = await dark(D, 'browser', 'half', TAKEN);
+  ok(taken.steps[2].shows === 'Crew' && taken.steps[2].beside === 'Now: Ada' && taken.then === 'g-crew', 'browser: Ada unticked before what stands was read, and that conversation ended: Ada stays unticked in the new window, «Now: Ada» beside it, and goes with the next Save', taken);
+  // an exception taken away on the kept line («Kept from an earlier grant») while only one of the half stands
+  const LINE = { row: (X) => ({ to: [...X.to.filter((e) => e.key === 'cid-ada'), { ...X.to.find((e) => e.key === 'cid-ada'), ...BO }], except: [CEE] }), first: (s) => { s.ex().letIn(s.ex().st.ex[0]); s.press(['Bo']); } };
+  const lineOf = async (k) => { const { steps, then, left } = await dark(D, k, 'half', LINE); return { shows: steps[2].shows, says: /(Cee|cid-cee) will no longer be excluded/.test(steps[2].notes), then, left }; };
+  const kept = {}, unheld = {}; for (const k of WHO) kept[k] = await lineOf(k); globalThis.__unheld = true; try { for (const k of WHO) unheld[k] = await lineOf(k); } finally { delete globalThis.__unheld; }
+  ok(Object.values(kept).every((r) => r.shows === 'Bo' && r.says && r.then === 'cid-bo' && r.left === ''), 'Cee, left out from an earlier grant, let in again on that line in a Save of which only the taking away stands: the new window says «will no longer be excluded», and the next Save does it', kept);
+  ok(Object.values(unheld).every((r) => !r.says && r.left === 'cid-cee'), 'RED (the picker is not told what stands): Cee is left out again without a word', unheld);
+  // …and «除了» is a pick like the others, whatever else is changed before what stands is read
+  const UNTICK = { first: (s) => { s.press(['Team']); s.leaveOut('Bo'); }, between: (s) => s.press(['Ada']) }, unticked = {}, untold = {}, was2 = (r) => ({ shows: r.steps[2].shows, out: r.steps[2].out, says: / will no longer be excluded/.test(r.steps[2].notes), then: r.then, left: r.left });
+  for (const k of EVERY) unticked[k] = was2(await dark(D, k, 'half', UNTICK)); globalThis.__unsentEx = true; try { for (const k of EVERY) untold[k] = was2(await dark(D, k, 'half', UNTICK)); } finally { delete globalThis.__unsentEx; }
+  ok(Object.values(unticked).every((r) => r.shows === 'Ada' && r.out === 'Bo' && !r.says && r.then === 'cid-ada' && r.left === 'cid-bo'), 'each window: Bo left out of Team in a Save of which that half stands, and Team unticked before what stands was read: nobody took the exception away, so Bo stays left out of any Task Group picked later, as in a window opened anew', unticked);
+  ok(Object.values(untold).every((r) => r.says && r.left === ''), 'RED (the picker is not told what that Save sent): the window says «will no longer be excluded» of what nobody took away, and the next Save does it', untold);
+  const OWNROW = { row: (X) => ({ to: [...X.to, BO] }), first: (s) => s.press(['Team', 'Bo']), between: (s) => { s.press(['Team']); s.leaveOut('Bo'); } }, ownRow = was2(await dark(D, 'notify', 'half', OWNROW));
+  ok(ownRow.shows === 'Team' && ownRow.out === 'Bo' && ownRow.then === 'g-team' && ownRow.left === 'cid-bo', 'notify: Bo\'s own notification taken away and Bo left out of Team\'s, before what stands was read: the new window has both, though Bo\'s row still stands', ownRow);
+  const OUT = { first: (s) => s.press(['Team']), between: (s) => s.leaveOut('Bo') }, asks = async (DD) => { const s = await scene(DD, 'machine'), dirty = () => s.P.shell.opts.unsaved.isDirty(), at = [dirty()]; s.leaveOut('Bo'); at.push(dirty()); return [...at, (await dark(DD, 'machine', 'half', { first: OUT.first })).steps[2].dirty, (await dark(DD, 'machine', 'half', OUT)).steps[2].dirty]; }, asked2 = await asks(D);
+  ok(J(asked2) === J([false, true, false, true]), 'machine: somebody left out and nothing else changed is something unsaved, in a window just opened and in one made anew over what stands', asked2);
+  const AGAIN = async (DD) => { const s = await scene(DD, 'browser'); s.leaveOut('Bo'); s.ends('cid-bo'); s.begins('cid-bo'); await s.save(); return { left: ids({ to: w.row(...s.X.row).except || [] }), said: s.P.toasts.at(-1) || '' }; }, runsAgain = await AGAIN(D);
+  ok(runsAgain.left === 'cid-bo' && !runsAgain.said.includes(GONE), 'browser: Bo left out, and that conversation ended and runs again before the press: Bo is left out by the session it has now', runsAgain);
+  const KEYLESS = { first: (s) => { s.press(['Team', 'Crew']); s.leaveOut('Bo'); }, between: (s) => s.ends('cid-bo') }, keyless = async (DD) => { MADE.bare = 'cid-bo'; try { return was2(await dark(DD, 'browser', 'half', KEYLESS)); } finally { MADE.bare = null; } }, noKey = await keyless(D);
+  ok(noKey.out !== '' && !noKey.out.includes(',') && noKey.then === 'g-crew,g-team' && noKey.left === 'cid-bo', 'browser: Bo has no browser key yet, is left out, and ends before what stands was read: one Bo is drawn, the one that stands, and the next Save goes in', noKey);
+  const PICKED = async (DD) => { const s = await scene(DD, 'browser', undefined, { row: (X) => ({ to: X.to, except: [BO] }) }); s.ends('cid-bo'); s.begins('cid-bo'); const pk = s.picks()[0]; pk.pick([...pk.selected(), 'session:w2-cid-bo']); const says = /Bo will no longer be excluded/.test(s.P.shell.dialog.textContent); await s.save(); const R = w.row(...s.X.row); return { says, then: ids(R), left: ids({ to: R.except || [] }) }; }, picked = await PICKED(D);
+  ok(picked.says && picked.then === 'cid-ada,cid-bo,g-team' && picked.left === '', 'browser: Bo stands left out, runs again as another session and is picked: the window says «will no longer be excluded», and the Save names Bo once, as picked', picked);
+  const EARLY = D.WM.pickerRows({ use: { mode: 'all', except: [{ kind: 'session', key: 'cid:webui:w-f', conversationId: 'webui:w-f' }] } }, { sessions: [{ id: 'w-f', name: 'New' }] }).exceptSelected.join();
+  ok(EARLY === 'session:w-f', 'browser: one left out before it had an id of its own, and that runs, is drawn as the conversation it is', EARLY);
+  const FORKS = (early) => D.WM.pickerRows({ use: { mode: 'all', except: [{ kind: 'session', key: 'cid:cid-bo', conversationId: 'cid-bo' }] } }, { sessions: [{ id: 'w-f', backendSessionId: 'cid-bo', name: 'Bo again', early }] }).exceptSelected.join();
+  ok(FORKS({ fork: true }) === 'session:x:cid:cid-bo' && FORKS(undefined) === 'session:w-f', 'browser: a fork of Bo that waits for its first message is not drawn as Bo, who is left out; CONTROL: a conversation that shows an id of its own is', [FORKS({ fork: true }), FORKS(undefined)]);
+  const SHUT = async (DD, how) => { const X = WINDOWS.browser, real = X.routes, s = await scene(DD, 'browser'); s.press(['Team', 'Crew']); if (how === 'half') w.fails(true); if (how === 'else') { g.set(...s.X.row, { to: [TEAM] }, 'user'); w.lands(); } X.routes = (u, m, b) => { if (m !== 'GET') { s.P.live = false; s.P.shell.opts.onClose?.(); } return real(u, m, b); }; try { await s.save(); } finally { X.routes = real; w.lands(); } return s.P.toasts.at(-1) || ''; }, shuts3 = async (DD) => [await SHUT(DD, 'half'), await SHUT(DD, 'lands'), await SHUT(DD, 'else')], shutSaid = await shuts3(D);
+  ok(shutSaid[0] === NOW.half && /^Who can use Work/.test(shutSaid[1]) && says({ said: shutSaid[2] }, 'none'), 'browser: closed while the Save was on its way: what became of it is said all the same: a half stands, it is saved, or nothing was', shutSaid);
+  // the machine's «Nobody», and back
+  const BACK = { first: (s) => s.mode('nobody'), between: (s) => s.mode('only') }, nobody = await dark(D, 'machine', 'half', BACK), stays = await dark(D, 'machine', 'half', { first: (s) => s.mode('nobody') });
+  ok(nobody.steps[2].shows === 'Ada,Team' && nobody.steps[2].beside === 'Now: Nobody' && nobody.then === 'cid-ada,g-team', 'machine: set to Nobody, and back to «Agents you pick» before what stands was read: those ticked there are the person\'s picks in the new window, «Now: Nobody» beside them, and the next Save gives it back', nobody);
+  ok(stays.steps[2].shows === '' && stays.then === '', 'CONTROL: left at Nobody, nobody is ticked behind it, and the next Save keeps it at Nobody', stays);
+  // the last notification taken away: a row that fills itself with the first agent would be one nobody asked for
+  const none = await run(D, 'notify', [], () => null);
+  ok(none.drawn === '' && none.dirty === false && none.beside === '' && none.then === '' && none.said.endsWith(GS.NOT_SAVED.taken), 'notify: the only notification taken away in a Save the disk refuses: the new window has no row, and the Save after it wakes nobody', none);
+  // the choices of a linked VibeSpace, where the links do not answer the new window
+  const LINKED = { linked: true, between: (s) => { const box = s.P.shell.dialog.all.find((n) => n._cls.includes('bwho-peer-row')).children[0]; box.checked = true; box.fire('change'); s.links = false; } };
+  const peersOf = (r) => ((r.body.use || {}).who || []).filter((x) => x.kind === 'peer').map((x) => `${x.peer} ${x.of}`).join(), linked = await dark(D, 'browser', 'half', LINKED);
+  ok(peersOf(linked) === `${LINK.id} everyone`, 'browser: «All conversations of Box B» ticked before what stands was read, and the links do not answer the new window: the next Save still sends it', linked);
+  const c = (all, allow, leave) => ({ all, allow: allow.split('').map((key) => ({ key, name: `n${key}` })), leave: leave.split('').map((key) => ({ key, name: `n${key}` })) }), flat = (x) => `${x.all} ${x.allow.map((y) => y.key).sort().join('')} ${x.leave.map((y) => y.key).sort().join('')}`;
+  const again = [[c(false, 'ab', ''), c(false, 'abc', ''), c(false, 'abc', ''), c(false, 'b', ''), 'false b '], [c(false, 'ab', ''), c(false, 'ab', ''), c(false, 'abc', ''), c(false, 'b', ''), 'false bc '], [c(false, 'ab', ''), c(false, 'b', ''), c(false, 'ab', ''), c(false, 'b', ''), 'false ab '],
+    [c(true, '', 'a'), c(true, '', ''), c(true, '', ''), c(true, '', 'ab'), 'true  b'], [c(true, '', ''), c(false, '', ''), c(false, '', ''), c(true, '', 'a'), 'false  a'], [c(false, '', ''), c(false, '', ''), c(false, '', ''), c(true, 'a', 'b'), 'true a b']].map(([r, s, m, n, want]) => [flat(D.WM.peerAgain(r, s, m, n)), want]);
+  ok(again[0][0] === 'false bc ' && again.slice(1).every(([got, want]) => got === want), 'one link\'s choices, tick by tick: what the person changed, against the reading or against that Save, is as it was held; a conversation taken away on another device meanwhile stays away', again);
+  const OLD = await other('doors.anew.mjs', [/if\((\w+)&&(\w+)\.live\(\)\)\{owed=null;/, "if(($1||globalThis.__anew==='first')&&($2.live()||globalThis.__anew==='shut')){owed=null;", 'the window closes before what stands is read, or opens again once closed'], [/else\{owed=why;/, "else{owed=globalThis.__anew==='forgets'?null:why;", 'what is still to be read is forgotten'],
+    [/function seenAgain\((\w+),(\w+),(\w+),(\w+)\)\{const own=\[\1,\.\.\.\2\]/, "function seenAgain($1,$2,$3,$4){const own=[$1,...(globalThis.__anew==='unsent'?[]:$2)]", 'the picks are held against the reading alone'], [/if\((\w+)\)return \1;const parts=/, "if($1&&globalThis.__anew!=='twice')return $1;const parts=", 'a second Save goes out beside the first'],
+    [/rowsAtRest=\((\w+),(\w+),(\w+),(\w+)\)=>/, "rowsAtRest=($1,$2,$3,$4)=>globalThis.__anew==='rowless'?[]:", 'whoever ended has no row'], [/if\((live\d*)\)(\w+)\.push\(/, "if($1&&globalThis.__anew!=='rowless')$2.push(", 'one left out who ended is dropped'],
+    [/\|\|(\w+)\.knownRows\(\)\.filter\(/, "||(globalThis.__anew==='unnamed'?[]:$1.knownRows()).filter(", 'a pick is named by the roster alone'], [/function pickNow\((\w+),(\w+),(\w+),(\w+)=(false|!1)\)\{/, "function pickNow($1,$2,$3,$4=$5){if(globalThis.__anew==='onekey')return $3;", 'a key is a key for good'],
+    [/selected:(\w+)===(["'])nobody\2\?\[\]:/, "selected:$1==='nobody'&&globalThis.__anew!=='hidden'?[]:", 'the ticks behind «Nobody» are sent'], [/if\(!(\w+)\.length\)(syncAll\d*)\(\)/, "if(!$1.length)globalThis.__anew==='filled'?addRow(null):$2()", 'an empty list fills a row'],
+    [/if\(!(laying\w*)\)/, "if(!$1||globalThis.__anew==='dropped')", 'the rows that stand are told to the exceptions too'], [/((\w+)\.picker\.except\(\{held:\2\.held,nobody:\2\.mode===(["'])nobody\3\}\))\.slice\(\)\.sort\(\)/, "(globalThis.__anew==='unasked'?[]:$1.slice().sort())", 'who is left out is no change'], [/if\((half\w*)\|\|(\w+)&&\2\.code===(["'])list-changed\3\)/, "if(globalThis.__anew==='mute')return;if($1||$2&&$2.code==='list-changed')", 'a closed window says nothing'], [/function sameWho\((\w+),(\w+),(\w+)\)\{/, "function sameWho($1,$2,$3){if(globalThis.__anew==='onekey')return $2===$3;", 'one left out by another key is somebody else'],
+    [/peerArrays\(peerDrawn\((\w+)\)\)/, "peerArrays(globalThis.__anew==='undrawn'?{all:false,allow:new Map,leave:new Map}:peerDrawn($1))", 'the choices of links that do not answer are those that stand']);
+  const red3 = async (how, k, ...a) => { globalThis.__anew = how; try { return (await dark(OLD, k, ...a)).steps; } finally { delete globalThis.__anew; } };
+  const first = {}, forgets = {}, shut = {}; for (const k of ['browser', 'access', 'account', 'notify']) first[k] = await red3('first', k, 'half', { presses: 1 }); for (const k of [...WHO, 'notify']) forgets[k] = await red3('forgets', k, 'half', { presses: 2 }); for (const k of ['browser', 'access', 'machine']) shut[k] = await red3('shut', k, 'half', { presses: 1, shuts: true });
+  const unsent = {}, twice = {}; for (const k of WHO) unsent[k] = await red3('unsent', k, 'half', { presses: 3, picks: ['Ada', 'Team'] }); for (const k of [...WHO, 'notify']) twice[k] = await red3('twice', k, 'half', { presses: 1, twice: true });
+  const rowless = {}; for (const k of EVERY) { globalThis.__anew = 'rowless'; try { rowless[k] = await rests(OLD, k); } finally { delete globalThis.__anew; } }
+  ok(EVERY.every((k) => rowless[k].left === '' && !rowless[k].said.includes(GONE)), 'RED (whoever ended has no row in the new window): the Save goes in, and Bo, who was left out, is let in without a word', rowless);
+  const as2 = async (how, f) => { globalThis.__anew = how; try { return await f(); } finally { delete globalThis.__anew; } };
+  const reds = { ticked: await as2('unnamed', () => TICKED(OLD, 'access')), ended: await as2('onekey', () => ENDED(OLD)), taken: (await as2('onekey', () => dark(OLD, 'browser', 'half', TAKEN))).then, nobody: (await as2('hidden', () => dark(OLD, 'machine', 'half', BACK))).steps[2].shows, none: (await as2('filled', () => run(OLD, 'notify', [], () => null))).then, linked: peersOf(await as2('undrawn', () => dark(OLD, 'browser', 'half', LINKED))) };
+  ok(reds.ticked === 'cid-ada,g-team' && reds.ended === 'g-crew,g-team' && reds.taken === 'cid-ada,g-crew' && reds.nobody === '' && reds.none !== '' && reds.linked === '', 'RED, one each (picked by the roster alone · one key for a conversation · the ticks behind «Nobody» · a row that fills itself · the links\' choices only as they are drawn): each goes wrong as it did', reds);
+  const reds2 = { own: was2(await as2('dropped', () => dark(OLD, 'notify', 'half', OWNROW))).left, asks: await as2('unasked', () => asks(OLD)), again: (await as2('onekey', () => AGAIN(OLD))).said.includes(GONE), noKey: (await as2('onekey', () => keyless(OLD))).out.includes(','), shut: (await as2('mute', () => shuts3(OLD))).join(''), picked: await as2('onekey', () => PICKED(OLD)) };
+  ok(reds2.own === '' && J(reds2.asks) === J([false, false, false, false]) && reds2.again && reds2.noKey && reds2.shut === '' && reds2.picked.left === 'cid-bo' && !reds2.picked.says, 'RED, one each (the exceptions hear of the rows that stand · who is left out is no change · one key for a conversation, twice · a closed window says nothing): Bo is let in, nothing is asked, the Save is refused, Bo is drawn twice and goes under two keys, and nobody hears what became of the Save', reds2);
+  ok(Object.values(first).every(([a]) => a.window === 'gone'), 'RED (closed first and read then, as they were): the window is gone with its picks', first);
+  ok(Object.values(forgets).every(([, b]) => b.writes === 2 && says(b, 'none')), 'RED (what is to be read is forgotten): the next press sends over the stamp of before, and the person\'s own change is said to be somebody else\'s', forgets);
+  ok(Object.values(shut).every(([a]) => a.window === 'new'), 'RED (nobody asks whether the window is still open): closed by the person, it opens again', shut);
+  ok(Object.values(unsent).every(([, , c]) => c.window === 'new' && c.shows === 'Team' && c.beside === ''), 'RED (held against the reading alone, as it was): Ada ticked again is no change of the person\'s, and goes without a word', unsent);
+  ok(Object.values(twice).every(([a]) => a.writes === 2), 'RED (two Saves side by side): the second goes out over the stamp of before', twice);
   over();
 }
 
@@ -613,6 +758,12 @@ const kidOf = (n, cls) => (n ? n.children.find((c) => c._cls.includes(cls)) || n
 const ppRow = (pp, key) => { const l = kidOf(pp, 'pp-list'); return l ? l.children.find((n) => n.dataset.key === key) || null : null; };
 const keptOf = (pp) => { const k = kidOf(pp, 'pp-kept'); if (!shown(k)) return null; const chips = k.children.filter((c) => c._cls.includes('pp-kept-chip')); return { text: textOf(k), names: chips.map((c) => textOf(kidOf(c, 'pp-kept-name'))), x: (key) => kidOf(chips.find((c) => c.dataset.key === key), 'pp-kept-x') }; };
 const exChipsOf = (pp) => { const w = kidOf(pp, 'pp-except'); const inner = w && w.all.find((n) => n._cls.includes('pp-except-picker')); return shown(w) && shown(inner) ? inner.all.filter((n) => n._cls.includes('pp-chip')).map((c) => textOf(kidOf(c, 'pp-chip-name'))) : []; };
+{ // row B-3bb4: the picker itself, as the scenes' stand-in answers for it: what a Save left out is kept while no Task Group is picked, till its ✕; and while a Save is on its way «除了» takes no key
+  const BO = 'agent:cid-bo', TEAM = 'group:g-team', p = D.PP.principalPicker({ items: [{ key: TEAM, kind: 'group', id: 'g-team', name: 'Team' }, ...['ada', 'bo'].map((n) => ({ key: `agent:cid-${n}`, kind: 'agent', id: `cid-${n}`, name: n, groupIds: ['g-team'] }))], multi: true, selected: [TEAM], everyone: { key: 'everyone:*' }, except: { selected: [BO], held: [] } });
+  p.setSelected(['agent:cid-ada']); const got = [p.except({ held: [] })], line = () => { const k = kidOf(p.el, 'pp-kept'); return shown(k) && /bo/.test(textOf(k)); }, lines = [line()], keep = (k) => { p.setSelected([TEAM]); p.keep(k); p.setSelected(['agent:cid-ada']); }; keep([BO]); got.push(p.except({ held: [] }), p.except({ held: [], nobody: true })); lines.push(line()); const parts = [kidOf(p.el, 'pp-except'), kidOf(p.el, 'pp-kept')], inert = () => parts.map((n) => !!n.inert); p.setBusy(true); const busy = inert(); p.setBusy(false); const free = inert();
+  p.setSelected([TEAM]); const x = kidOf(parts[0].all.find((n) => n._cls.includes('pp-chip') && n.dataset.key === BO), 'pp-chip-x'); x.click(); p.setSelected(['agent:cid-ada']); got.push(p.except({ held: [] })); lines.push(line()); keep([BO]); got.push(p.except({ held: [] }));
+  ok(J(got) === J([[], [BO], [BO], [], []]) && J(lines) === J([false, true, false]) && J(busy) === J([true, true]) && J(free) === J([false, false]), 'the picker: Bo, left out in a Save that may stand, is kept while Team is not picked, on the kept line and under «Nobody» too, and goes by the ✕ alone; a Save on its way holds the exceptions with the rest', { got, lines, busy, free });
+}
 const exChipX = (pp, key) => { const w = kidOf(pp, 'pp-except'); const chip = w && w.all.find((n) => n._cls.includes('pp-chip') && n.dataset.key === key); return kidOf(chip, 'pp-chip-x'); };
 
 // ── THE REAL CHANNELS ENGINE (a fake adapter, no messages): Em (m1) and Mo (m2) in Task Groups G1 / G2, Ex (x1) in none ──

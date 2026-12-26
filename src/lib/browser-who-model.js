@@ -156,7 +156,7 @@ export function pickerRows(view, { sessions = [], groups = [], groupsOfSession =
     if (!s || !s.id) continue;
     if (capsOf(s.backend).terminalOnly) continue;
     if (s.host || s.hostId) { remote = true; continue; }
-    const cid = s.backendSessionId || s.claudeSessionId || null;
+    const cid = s.early?.fork ? null : s.backendSessionId || s.claudeSessionId || null;   // row B-0b2c: a fork that waits for its first message shows its source's id: it is not the source, left out or picked
     let tgs = [];
     try { tgs = groupsOfSession(s) || []; } catch { tgs = []; }
     const key = `session:${s.id}`;
@@ -216,7 +216,7 @@ export function pickerRows(view, { sessions = [], groups = [], groupsOfSession =
       continue;
     }
     const pk = w.conversationId ? `conversation:${w.conversationId}` : /^cid:/.test(String(w.key || '')) ? `conversation:${String(w.key).slice(4)}` : null;
-    const live = rows.find((r) => r.kind === 'agent' && r.live && ((w.conversationId && String(r.id) === String(w.conversationId)) || (w.key && keyOfPick.get(r.key) === w.key)));
+    const live = rows.find((r) => r.kind === 'agent' && r.live && ((w.conversationId && String(r.id) === String(w.conversationId)) || (w.key && (keyOfPick.get(r.key) === w.key || w.key === `cid:webui:${r.webuiId}`))));   // (the last: one left out before it had an id of its own)
     // lane held-except-doors r3 (主开发's acceptance of r2, MINOR 2): a KEPT exception whose conversation runs is drawn as its
     // live row but sent back AS STORED (its key) — never re-resolved as a live session (one that stopped while the dialog was
     // open was a 410 «pick it again from the list» about an exception the owner did not touch)
@@ -242,11 +242,27 @@ export function draftExcept(keys, model) {
     const kept = m.exceptWire && m.exceptWire.get(key);
     if (kept) { out.push({ ...kept }); continue; }
     if (key.startsWith('task:')) { out.push({ kind: 'task', id: key.slice('task:'.length) }); continue; }
-    const row = (m.rows || []).find((r) => r.key === key);
-    if (row && row.webuiId) out.push({ kind: 'session', session: String(row.webuiId) });
+    const rest = /^session:bk:(.+)$/.exec(key), live = /^session:(?!bk:|x:)(.+)$/.exec(key);
+    if (rest) out.push({ kind: 'session', key: rest[1] });   // one drawn at rest (the conversation that made the profile)
+    if (live) out.push({ kind: 'session', session: live[1] });   // …one that has ended since it was left out here too: the hub refuses it by name; dropped here, it would be let in without a word
   }
   return out;
 }
+
+/** row B-3bb4: A PICK'S KEY IS OF A MOMENT. A conversation that runs is drawn by its session, the same one at rest by the key the list has for it. `known` = every key drawn so far → the list's keys of its conversation, filled from each
+ *  model as it is drawn */
+export function keysDrawn(model, known) {
+  for (const r of [...model.rows, ...model.exceptExtra]) if (r.kind === 'agent') known.set(r.key, [model.keyOfPick.get(r.key), (model.exceptWire.get(r.key) || {}).key, ...(r.webuiId ? [r.id !== r.webuiId && `cid:${r.id}`, `cid:webui:${r.webuiId}`] : [])].filter(Boolean));
+  return known;
+}
+/** …and the key THIS model draws the conversation behind `key` by; whom it does not draw keeps the key it had. `left`: it is one left out: the one that made the profile may stand twice at rest, to be picked and as left out */
+export function pickNow(model, known, key, left = false) {
+  const of = known.get(key) || [], same = (r) => (known.get(r.key) || []).some((n) => of.includes(n)), out = left && model.exceptExtra.find(same), drawn = [...model.rows, ...model.exceptExtra];
+  return out ? out.key : drawn.some((r) => r.key === key) ? key : (drawn.find(same) || { key }).key;
+}
+
+/** …are these two keys one conversation? */
+export function sameWho(known, a, b) { const of = known.get(b) || []; return a === b || (known.get(a) || []).some((n) => of.includes(n)); }
 
 /** The picker's selection → the PATCH's `who` rows (unknown keys dropped; ALL AGENTS is the mode, never a row). */
 export function draftWho(selected, wire) {
@@ -337,6 +353,13 @@ export function peerChoicesOf(view) {
     of(String(w.peer)).leave.set(String(w.key), peerName(w.name));
   }
   return out;
+}
+/** row B-3bb4: ONE LINK'S CHOICES, READ AGAIN after a Save of which a half stands, tick by tick, each { all, allow: [{key, name}], leave: [{key, name}] }: what the form before this one held otherwise than it had read it, or than that
+ *  Save sent it, is as it held it; the rest is as it stands now (a conversation taken away on another device meanwhile stays away) */
+export function peerAgain(read, sent, mine, now) {
+  const own = [read, sent], has = (c, f, k) => c[f].some((x) => x.key === k), all = own.some((p) => !!p.all !== !!mine.all) ? mine.all : now.all;
+  const list = (f) => [...new Map([...now[f], ...mine[f]].map((x) => [x.key, x])).values()].filter(({ key: k }) => has(own.some((p) => has(p, f, k) !== has(mine, f, k)) ? mine : now, f, k));
+  return { all: !!all, allow: list('allow'), leave: list('leave') };
 }
 /** THE ROWS of one link's section under «All conversations of ‹B›» — each conversation that ASKED (the link's asked list, newest first)
  *  and each one the list names that is not on it now («not asking now»); nothing else (no roster: names come only with asks). Each row:

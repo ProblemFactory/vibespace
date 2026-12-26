@@ -15,11 +15,16 @@ const CHANGED_WORDS = () => t('This was changed somewhere else while this window
 export const nowLine = (words) => el('vw-ak-hint vw-ak-nowline', t('Now: {value}', { value: words }));
 /** whom a stored row names, in words, for that line: `read` = its picker keys (principal-picker-model rowToPick), `nameOf(key)` = a name as the form draws it; a group marked so is said with it */
 export const whoNow = (read, nameOf) => { const who = read.selected.map((k) => ((read.only || []).includes(k) ? `${nameOf(k)} (${t('this group only')})` : nameOf(k))).join(', ') || t('Nobody'); return read.except.length ? t('{who} — except {except}', { who, except: read.except.map(nameOf).join(', ') }) : who; };
+/** of `rows`, whoever `picks` still names and `have` does not hold */
+const alsoNamed = (rows, picks, have) => { const has = new Set(have.map((r) => String(r.key))), want = new Set([...picks.selected, ...picks.except].map(String)); return rows.filter((r) => want.has(String(r.key)) && !has.has(String(r.key))); };
 /** the rows a picker is drawn from again: the roster, whom the stored row names beyond it (`extra`), and whoever `picks` still names that only the picker before this one knew */
 export function rowsAgain(roster, extra, before, picks) {
-  const out = [...roster, ...extra.filter((x) => !roster.some((r) => String(r.key) === String(x.key)))], have = new Set(out.map((r) => String(r.key))), want = new Set([...picks.selected, ...picks.except].map(String));
-  return [...out, ...(before ? before.knownRows() : []).filter((r) => want.has(String(r.key)) && !have.has(String(r.key)))];
+  const out = [...roster, ...extra.filter((x) => !roster.some((r) => String(r.key) === String(x.key)))];
+  return [...out, ...alsoNamed(before ? before.knownRows() : [], picks, out)];
 }
+/** …and for a window made anew (row B-3bb4): a conversation picked, or LEFT OUT, that has ended since. No roster names it any more, and without a row the next Save would drop it without a word: it is drawn as one that does not run (`hint`). Its
+ *  session stays on it: where a door names a conversation by that, the hub refuses it by name. Never by the id it was drawn with: a copy that waits for its first message shows its SOURCE's */
+export const rowsAtRest = (rows, picks, have, hint) => alsoNamed(rows, picks, have).filter((r) => r.kind !== 'everyone').map((r) => (r.kind === 'agent' ? { ...r, live: false, hint } : r));
 /** ONE SAVE AT A TIME: pressed again while it is on its way (its answer, and the reading after a refusal), it is the same Save: two would carry one stamp, and the second be told that somebody changed the list. `act`
  *  is handed the press it began with (B-c87d). `reads()` = the parts of the form the Save reads: while it is on its way they take no press and no key, else a tick changed after they were read
  *  went with the form, under «Saved» (row B-708a) */
@@ -58,6 +63,23 @@ export function savesOver(form) {
       got = why === 'half' || why === 'changed' || form.looks ? await look(since, why, r, last) : null;
       if (last || why === 'half' || !(got === 'same' || (got === 'own' && why === 'changed'))) return { r, got };
     }
+  } };
+}
+/** A WINDOW MADE ANEW OVER WHAT STANDS (row B-3bb4) — the three older ones (a browser profile, a channel's lists, a linked machine). Their list moved, by a Save of their own of which a half stands (B-574d) or by
+ *  somebody else: what stands is read FIRST, and only then does the new drawing take the old one's place. Where it cannot be read, the window stays with all that is picked in it, and its next Save reads first and
+ *  sends nothing: what it was drawn on is of before.
+ *  `form`: read(again) → what stands, or null (why not is its own to say; `again`: the press was for this alone) · live(): the shell's word · say(words, half) · make(now, half, sent): the new drawing; `half`: that half's
+ *  words, and the picks are kept, as they are there and then, held against what was read AND against what was sent (`sent`): whoever was taken out by that Save and is ticked again since is the person's pick; null:
+ *  somebody else's change, and they go · keep(sent): whom that Save left out is on the hub now (principal-picker.js `keep`): it is no «taken away» where its Task Group is not picked by the time the window is made anew.
+ *  look({ half, moved, sent }): that half's words, or null and the window's own sentence of a list drawn as it is now · owed(): the same, where it is still to be read: look() is the next press, and after a half there
+ *  is something unsaved whatever is ticked. A window saves through `oneSave`: the Save of «You have unsaved changes» is a second one while what stands is being read */
+export function madeAnew(form) {
+  let owed = null;
+  return { owed: () => owed, look: async (why = owed) => {
+    const again = !!owed, { half, moved } = why; if (half && !again) { form.say(half, true); form.keep(why.sent); }
+    const now = await form.read(again);
+    if (now && form.live()) { owed = null; form.make(now, half, why.sent); if (!half || again) form.say(half || moved, !!half); }
+    else { owed = why; if (!half && !again) form.say(NOT_SAVED(), false); }
   } };
 }
 /** The Save button's press. The second click of a double one is none: the form may have been drawn anew between the two, and nobody has read it yet */
