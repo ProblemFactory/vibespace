@@ -4,12 +4,14 @@
 // hand-over) once its claim is on the disk: a start takes a claimed notice for one that may have been read and wakes nobody for it; without the claim a
 // kill right behind the answer wakes the conversation for it again, a billed turn. FAST, in-process: the REAL routes, jobs engine, deliverer and
 // hand-over view over scratch folders, each hub with a writer of its own whose thread holds job-notifications.json; the view's looks are run by hand.
-//   ① a prompt's answer: it waits for the claim off the loop, a second at most, only where a notice is owed a wake, and says what the words are by then
+//   ① a prompt's answer, and a session's start: it waits for the claim off the loop, a second at most, whatever comes in it, only where a notice is owed a wake, and says what the words are by then
 //   ② THE HUB KILLED right behind that answer: the next start posts nothing. RED: without the wait it posts again, one unit
 //   ③ a hand-over that holds such a notice posts nothing before the claim is on the disk, and once it is, once; any other goes on at the bound, as the
 //     messages do, and says so; a file held unread owes nothing
-//   ④ the disk does not take it for hours: the look comes back past its twelfth time, after an hour For you says it once, as an item of its own, and the storage's answer posts it once
-//   ⑤ what may come between: the Context read again behind the wait, a notice that comes during it, a hub that ends in it, a refused write, a copy whose original is still in the park
+//   ④ the disk does not take it for hours: the look comes back past its twelfth time, after an hour For you says it once, as an item of its own, and the storage's answer posts it once;
+//     that item goes with the first claims the disk takes, whatever the post then answers, and is said again where the conversation goes on under another id
+//   ⑤ what may come between: the Context read again behind the wait, a notice that comes during it, a hub that ends in it, a refused write, a copy whose original is still in the park,
+//     a second prompt, a notice the answer has no room for, a read that throws
 // Run: node scripts/test-notice-claim-lands.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -39,13 +41,16 @@ const rowsOf = (dir) => { try { return JSON.parse(fs.readFileSync(path.join(dir,
 // the answer's bound is the product's own in the one leg about it; elsewhere a loaded machine's landing gets room (the hold itself is lifted by a fact)
 const BOUND = 'const OWED_CLAIM_MS = 1000;', ROOMY = [BOUND, 'const OWED_CLAIM_MS = 20000;'];
 const ROUTES = copyOf(AP, [ROOMY], 'the answer\'s bound');
+// …and the legs that ask whether all of it stays inside ONE bound have one of a second and a half, and look 0.4 s behind it
+const WIDER = [BOUND, 'const OWED_CLAIM_MS = 1500;'], ROUTES_WIDER = copyOf(AP, [WIDER], 'a bound of a second and a half'), LATE_MS = 1900;
+const PLACED = 'a throw of this suite'; process.on('unhandledRejection', (e) => { if (!e || e.message !== PLACED) throw e; });   // (the red copies that catch nothing)
 let seq = 0;
 
 /** ONE HUB PROCESS over `dir`. `A` / `S` / `J` = the routes, the hand-over view, the jobs engine (the REAL ones, or a red copy); `claimLandMs`: a hand-over's bound for its claim; `sigs`: the Context
- *  read (tasks.readSignatures); `spendNo`: how many asks the spend gate refuses first */
-function hub(dir, { A = ROUTES, S = SH, J = JobManager, claimLandMs = 8000, graceMs = undefined, sigs = null, spendNo = 0 } = {}) {   // `graceMs`: a third of it bounds a wait on the loop (the one copy that makes one)
+ *  read (tasks.readSignatures); `member`: who is in a Task Group (tasks.membershipRead); `rescue`: bytes the answer keeps free for a line; `spendNo`: how many asks the spend gate refuses first */
+function hub(dir, { A = ROUTES, S = SH, J = JobManager, claimLandMs = 8000, graceMs = undefined, sigs = null, member = null, rescue = '', spendNo = 0 } = {}) {   // `graceMs`: a third of it bounds a wait on the loop (the one copy that makes one)
   const c = { now: Date.now() }, stand = STANDS.make(path.join(dir, `ctl-${++seq}`));
-  const writer = SWM.create({ workerPath: stand.path, log: { warn() { }, log() { }, error() { } }, ...(graceMs ? { graceMs } : {}) }), sessions = new Map(), inbox = new Set(), posts = [], units = [], logs = [], later = [], filed = [], log = (...a) => logs.push(a.join(' '));
+  const writer = SWM.create({ workerPath: stand.path, log: { warn() { }, log() { }, error() { } }, ...(graceMs ? { graceMs } : {}) }), sessions = new Map(), inbox = new Set(), posts = [], units = [], logs = [], later = [], filed = [], shut = [], log = (...a) => logs.push(a.join(' '));
   let flushes = 0; const flush = writer.flushSync; writer.flushSync = function (names, o) { if ((names || []).some((f) => path.basename(String(f)) === NOTES)) flushes++; return flush.call(this, names, o); };
   const deliver = DELIVER.create({
     dataDir: dir, activeSessions: sessions, serverSetting: () => undefined, retryClock: { now: () => c.now, setTimeout: () => ({}), clearTimeout() { } }, log, renderBatch: AR.renderMsgStash, writer,
@@ -53,12 +58,13 @@ function hub(dir, { A = ROUTES, S = SH, J = JobManager, claimLandMs = 8000, grac
     getHosts: () => null, getConvIndex: () => null, emitPeerCard: () => true,
     authorizeSpend: ({ reason }) => { if (spendNo-- > 0) return { ok: false, why: 'hour-cap', reason: 'the hour is full', limits: { perIdentityHour: 1 } }; units.push(reason); return { ok: true, identity: { key: 'slot-1', name: 'Personal' }, hold: { id: `h${units.length}` } }; }, noteSpend: () => { }, releaseSpend: () => { },
   });
-  const jm = new J({ dataDir: path.join(dir, 'jobs'), writer, log, broadcast: () => { }, notifyUser: () => { }, noticeWakeWaiting: (o) => { filed.push(o); return `ut-${filed.length}`; }, resolveWakeWaiting: () => 1 });
+  const jm = new J({ dataDir: path.join(dir, 'jobs'), writer, log, broadcast: () => { }, notifyUser: () => { }, noticeWakeWaiting: (o) => { filed.push(o); return `ut-${filed.length}`; }, resolveWakeWaiting: () => { shut.push('nothing waits'); return 1; }, resolveWakeUnsaved: () => { shut.push('the disk took it'); return 1; } });
   jm.init(); for (const t of jm._timers || []) { clearInterval(t); clearTimeout(t); } jm._timers = [];
+  let marks = null; const follow = deliver.followWith; deliver.followWith = (m) => { marks = m; return follow(m); };
   const view = S.create({ activeSessions: sessions, getDeliver: () => deliver, getJobs: () => jm, getGroups: () => null, broadcastSessions: () => { }, renderMsgStash: AR.renderMsgStash, renderNotifStash: JM_MODEL.renderNotifStash, debounceMs: 5, handoverLandMs: 2000, claimLandMs, writer, log: { log, warn: log }, now: () => c.now, dataDir: dir,
     schedule: (fn, ms) => { if (ms < 1000) { const t = setTimeout(fn, ms); t.unref?.(); return t; } later.push({ fn, ms }); return null; } });   // its own looks of a second and more: kept, run by `look`
   const routes = {}, on = (verb) => (p, h) => { routes[`${verb} ${p}`] = h; }, app = { get: on('GET'), post: on('POST'), put() { }, delete() { }, use() { } };
-  A.setupAgentRoutes({ app, activeSessions: sessions, tasks: { groupsForSession: () => [], ...(sigs ? { readSignatures: () => sigs(H) } : {}), _persistRescueLine: () => '', backlogNudgeFor: () => '' },
+  A.setupAgentRoutes({ app, activeSessions: sessions, tasks: { groupsForSession: () => [], ...(sigs ? { readSignatures: (g, o) => sigs(H, o || {}) } : {}), ...(member ? { membershipRead: (a, o) => member(H, o || {}) } : {}), _persistRescueLine: () => rescue, backlogNudgeFor: () => '' },
     sessionStatus: { consumeNotices: () => [], pendingNotices: () => [], get: () => null, rekey() { }, dropNotices() { } }, SessionStatusManager: { renderNotices: () => '', renderNotice: () => '' },
     userTodos: {}, sessionStatusKey: (s) => 'claude:' + s.claudeSessionId, serverSetting: () => undefined, integrationEnabled: () => true, scheduleCtxSync() { }, remoteCtxBaseFor: () => null, readUserState: () => ({}), getJobs: () => jm, deliver, getGroups: () => null });
   view.register(app);
@@ -67,11 +73,12 @@ function hub(dir, { A = ROUTES, S = SH, J = JobManager, claimLandMs = 8000, grac
     let code = 200; const res = { json: (o) => resolve({ status: code, ...(o || {}) }), status: (x) => { code = x; return res; }, setHeader() { } };
     try { Promise.resolve(routes[route]({ headers, body, params, query: {} }, res)).catch(reject); } catch (e) { reject(e); } finally { console.log = l; console.warn = w; }
   });
-  const H = { dir, c, stand, W: writer, jm, view, deliver, posts, units, logs, later, filed, flushes: () => flushes, refusals: () => spendNo, session: () => sessions.get(WID) };
+  const H = { dir, c, stand, W: writer, jm, view, deliver, posts, units, logs, later, filed, shut, inbox, marks: () => marks, flushes: () => flushes, refusals: () => spendNo, refuse: (n) => { spendNo = n; }, session: () => sessions.get(WID) };
   H.goLive = () => { sessions.set(WID, { claudeSessionId: CID, backendSessionId: CID, name: 'gamma', mode: 'chat', backend: 'claude', agentToken: TOKEN, cwd: ROOT, _isStreaming: false, _toolsIntroSeen: true, _mgrIntroSeen: true }); inbox.add(CID); };
   H.put = async (w, more) => { const q = jm.pendingNotifs.get(CID) || []; q.push({ jobId: 'jb-' + w.toLowerCase(), jobName: 'nightly', text: w, ts: c.now, urgency: 'low', ...more }); jm.pendingNotifs.set(CID, q); jm._saveNotifs(); await H.landed(); };
   H.landed = async () => { if (!(await jm.whenNotifsLanded({ timeoutMs: 8000 })).landed) throw new Error('NOT FORMED: a healthy disk takes the notices'); await new Promise((r) => setImmediate(r)); };
   H.answer = () => call('GET /api/agent/prompt-context', { headers: { authorization: `Bearer ${TOKEN}`, 'x-vibespace-confirm': '1' } });
+  H.begin = () => call('GET /api/agent/task-context', { headers: { authorization: `Bearer ${TOKEN}`, 'x-vibespace-confirm': '1' } });   // a session's start: a resume
   H.press = () => call('POST /api/sessions/:id/stash/hand-over', { headers: { 'sec-fetch-site': 'same-origin' }, params: { id: WID } });
   /** PLACED: the notices' file held on the writer's thread until `let` */
   H.hold = () => { stand.clearApplied(NOTES); stand.holdUntil(NOTES); };
@@ -90,9 +97,9 @@ async function on(fn) { const dir = dirOf(), all = [], mk = (o) => { const H = h
 
 const SCENES = {
   // the notice's claim is held; its words change meanwhile (a clear); the storage answers; the hub is killed right behind the answer and starts again
-  answer: (o = {}) => on(async (mk) => {
+  answer: (o = {}, start = false) => on(async (mk) => {
     const H = mk(o); H.goLive(); await H.put('WORD-ONE', OWED);
-    H.hold(); let a = null, turns = 0; const clock = setInterval(() => { turns++; }, 5), p = H.answer().then((x) => { a = x; });
+    H.hold(); let a = null, turns = 0; const clock = setInterval(() => { turns++; }, 5), p = (start ? H.begin() : H.answer()).then((x) => { a = x; });
     await until(() => a || H.stand.applied(NOTES).includes('hold'), 'the claim met the hold'); await sleep(40);
     const r = { early: !!a, turns, flushes: H.flushes() };
     if (!a) { H.jm.pendingNotifs.get(CID)[0].text = 'WORD-NOW'; H.let(); }
@@ -137,6 +144,49 @@ const SCENES = {
     H.jm._taken(item).ride(() => { left = true; }); const a = await H.press(); await H.quiet(); const r = { code: a.status === 200 ? 200 : `${a.status}/${a.code}`, first: H.posts.length, before: left };
     H.let(); await H.landed(); for (let k = 0; k < 60 && !H.posts.length; k++) { await H.press(); await H.quiet(); } return { ...r, left, posts: H.posts.length };
   }),
+  // a window whose next conversation has not begun: its start tells nothing that waits, and so it claims nothing and waits for nothing
+  next: (o = {}) => on(async (mk) => {
+    const H = mk(o); H.goLive(); H.session()._nextWaits = true; await H.put('WORD-ONE', OWED); H.hold();
+    let a = null; const p = H.begin().then((x) => { a = x; }); await until(() => a, 'answered at once', 1500).catch(() => { }); const early = !!a, mark = H.jm.pendingNotifs.get(CID)[0].ho || 'free'; H.let(); await p;
+    return { early, mark, told: count(a.context, 'WORD-ONE') };
+  }),
+  // a second prompt of the conversation, another device's, while the first one's claim is held
+  second: (o = {}) => on(async (mk) => {
+    const H = mk(o); H.goLive(); await H.put('WORD-ONE', OWED); H.hold(); const p = H.answer(); await until(() => H.stand.applied(NOTES).includes('hold'), 'the claim met the hold');
+    let b = null; const q = H.answer().then((x) => { b = x; }); await until(() => b, 'answered at once', 1500).catch(() => { }); const early = !!b; H.let(); const a = await p; await q;
+    return { early, told: [count(a.context, 'WORD-ONE'), count(b.context, 'WORD-ONE')] };
+  }),
+  // the answer has no room for it: it was claimed, and is not told; the hub is killed behind that answer
+  leftOut: (o = {}) => on(async (mk) => {
+    const H = mk({ ...o, rescue: 'x'.repeat(9300) }); H.goLive(); await H.put('WORD-ONE', OWED); H.hold(); const p = H.answer(); await until(() => H.stand.applied(NOTES).includes('hold'), 'the claim met the hold'); H.let();
+    const a = await p; await H.landed(); const r = { told: count(a.context, 'WORD-ONE'), file: rowsOf(H.dir).map((n) => n.ho || 'free').join() };
+    H.kill(); TC._newProcess(); const N = mk({ ...o, claimLandMs: 8000 }); N.goLive(); N.summary(); for (let i = 0; i < 4 && !N.posts.length; i++) await N.look(); return { ...r, posts: N.posts.length };
+  }),
+  // the storage refuses the claim's write by name, at a prompt
+  codePrompt: (o = {}) => on(async (mk) => {
+    const H = mk({ A: ROUTES_WIDER, ...o }); H.goLive(); await H.put('WORD-ONE', OWED); H.stand.failOn(NOTES, true); let late = false; const t = setTimeout(() => { late = true; }, 1100), a = await H.answer(); clearTimeout(t);
+    return { late, refused: H.stand.applied(NOTES).includes('fail'), told: count(a.context, 'WORD-ONE') };
+  }),
+  // the claim lands late, and a second notice has come by then, whose own claim is held
+  oneBound: (o = {}) => on(async (mk) => {
+    const H = mk({ A: ROUTES_WIDER, ...o }); H.goLive(); await H.put('WORD-ONE', OWED); const first = H.jm.landsFirst.bind(H.jm); let asks = 0; H.jm.landsFirst = (...a) => { if (++asks === 2) H.hold(); return first(...a); }; H.hold();
+    let late = false; const t = setTimeout(() => { late = true; }, LATE_MS), p = H.answer().then((x) => { clearTimeout(t); return x; }); await until(() => H.stand.applied(NOTES).includes('hold'), 'the claim met the hold'); await sleep(600);
+    H.jm.pendingNotifs.get(CID).push({ jobId: 'jb-two', jobName: 'nightly', text: 'WORD-TWO', ts: H.c.now, urgency: 'low', ...OWED }); H.jm._saveNotifs(); H.let();
+    const a = await p; return { late, asks, told: [count(a.context, 'WORD-ONE'), count(a.context, 'WORD-TWO')] };
+  }),
+  // the claim lands late, and both reads asked again behind it meet a folder that does not answer (each waits for its bound, as theirs do)
+  reads: (o = {}) => on(async (mk) => {
+    const got = [], slow = (name, own) => { let n = 0; return (_h, { boundMs = own }) => { if (++n !== 2) return null; got.push(`${name} ${boundMs === own ? 'its own' : 'what is left'}`); return sleep(boundMs); }; };
+    const H = mk({ A: ROUTES_WIDER, member: slow('members', 700), sigs: slow('context', 700), ...o }); H.goLive(); await H.put('WORD-ONE', OWED); H.hold();
+    let late = false; const t = setTimeout(() => { late = true; }, LATE_MS), p = H.answer().then((x) => { clearTimeout(t); return x; }); await until(() => H.stand.applied(NOTES).includes('hold'), 'the claim met the hold'); await sleep(600); H.let();
+    const a = await p; return { late, got: got.join(), told: count(a.context, 'WORD-ONE') };
+  }),
+  // what throws behind the wait: one of the two reads, or the wait itself
+  throws: (o = {}, where = 'members') => on(async (mk) => {
+    const at = (name) => { let n = 0; return () => { if (++n === 2 && where === name) throw new Error(PLACED); return null; }; }, H = mk({ member: at('members'), sigs: at('context'), ...o }); H.goLive(); await H.put('WORD-ONE', OWED);
+    if (where === 'wait') H.jm.whenClaimOnDisk = async () => { throw new Error(PLACED); };
+    let a = null; H.answer().then((x) => { a = x; }); await until(() => a, 'answered all the same', 1500).catch(() => { }); return { answered: !!a, told: a ? count(a.context, 'WORD-ONE') : 0, delivery: !!(a && a.delivery) };
+  }),
   // two that no wake is owed for: nothing to wait for
   rides: (o = {}) => on(async (mk) => {
     const H = mk(o); H.goLive(); await H.put('WORD-CAP', RIDES); await H.put('WORD-FACT', { ...OWED, noWake: true }); H.hold();
@@ -170,12 +220,33 @@ const SCENES = {
     H.c.now += 2 * MIN; await H.put('WORD-TWO', OWED); H.hold(); await arm(); for (let i = 0; i < 16; i++) if (!(await H.look())) break;
     r.second = H.filed.length; return r;
   }),
+  // an hour of it was said; then the disk takes the claim, and the spend gate refuses that post
+  took: (o = {}) => on(async (mk) => {
+    const H = mk({ claimLandMs: 40, ...o }); H.goLive(); await H.put('WORD-ONE', OWED); H.hold(); H.summary(); for (let i = 0; i < 16 && !H.filed.length; i++) if (!(await H.look())) break;
+    const r = { said: H.filed.length, before: H.shut.length }; H.refuse(1e6); H.let(); await H.landed(); for (let i = 0; i < 60 && !H.shut.length; i++) if (!(await H.look())) break;
+    return { ...r, shut: H.shut.join(), posts: H.posts.length, waits: (H.jm.pendingNotifs.get(CID) || []).filter((n) => !n.ho).length };
+  }),
+  // forty minutes of it; then the conversation is resumed for a wake, and that hand-over goes; then as long again
+  resumed: (o = {}) => on(async (mk) => {
+    const H = mk({ claimLandMs: 40, ...o }), spell = async () => { const t0 = H.c.now; H.hold(); H.summary(); for (let i = 0; i < 16 && H.c.now - t0 < 36 * MIN; i++) if (!(await H.look())) break; const over = Math.round((H.c.now - t0) / MIN); H.let(); await H.landed(); return over; };
+    H.goLive(); await H.put('WORD-ONE', OWED); const first = await spell(); let went = null; for (let i = 0; i < 60 && !(went && went.ok); i++) { const c = H.view.claimForWake(CID); went = c.ok ? await H.view.handOverWake(CID, c, { reason: 'job-notification' }) : c; await H.quiet(); }
+    await H.landed(); const posts = H.posts.length; H.c.now += 2 * MIN; await H.put('WORD-TWO', OWED); const again = await spell(); return { went: went.ok, posts, first, again, said: H.filed.length };
+  }),
+  // an hour of it was said; then the conversation goes on under another id, and the disk refuses still
+  renamed: (o = {}) => on(async (mk) => {
+    const H = mk({ claimLandMs: 40, ...o }), NEXT = 'eeeeeeee-0000-4000-8000-000000000058'; H.goLive(); await H.put('WORD-ONE', OWED); H.hold(); H.summary(); for (let i = 0; i < 16 && !H.filed.length; i++) if (!(await H.look())) break;
+    const s = H.session(); s.claudeSessionId = s.backendSessionId = NEXT; H.inbox.add(NEXT); H.jm.setNames((list) => list.map((x) => (x.id === CID ? { id: NEXT, at: H.c.now } : x))); H.jm.followNames(); for (const w of H.marks().waiting()) if (w.cid === CID) w.went(NEXT);
+    if (!(H.jm.pendingNotifs.get(NEXT) || []).length) throw new Error('NOT FORMED: the notice goes on under the new id');
+    for (let i = 0; i < 3; i++) if (!(await H.look())) break; return { said: H.filed.map((f) => (f.cid === CID ? 'the earlier id' : f.cid === NEXT ? 'the new id' : f.cid)).join(), shut: H.shut.join(), posts: H.posts.length };
+  }),
 };
 const ROWS = [
   ['waits', 'answer', '① a prompt whose answer tells a notice owed a wake: nothing is answered while the disk holds its claim, and the loop turns meanwhile, nothing flushed on it', (r) => !r.early && r.turns > 0 && r.flushes === 0],
   ['stamped', 'answer', '…the claim is on the disk before the answer goes', (r) => r.file === 'carry' && r.mark === 'carry' && r.delivery],
   ['words', 'answer', '…and it tells the words as they are by then (one cleared meanwhile), once', (r) => r.now === 1 && r.old === 0],
   ['killed', 'answer', '② THE HUB KILLED right behind that answer: the next start wakes nobody for it, no unit; it waits for the next prompt', (r) => r.next.posts === 0 && r.next.units === 0 && r.next.waits === 1],
+  ['start', 'start', '① a session\'s start tells what waits as a prompt does, and waits for the claim as it does: killed right behind it, nobody is woken for it', (r) => !r.early && r.flushes === 0 && r.file === 'carry' && r.now === 1 && r.next.posts === 0 && r.next.waits === 1],
+  ['next', 'next', '① …but not the start of a window\'s next conversation, which tells nothing that waits: answered at once, nothing claimed', (r) => r.early && r.mark === 'free' && r.told === 0],
   ['bound', 'bound', '① past a second the prompt goes on, told all the same', (r) => r.held === 'hold' && r.waited && !r.onDisk && r.told === 1 && r.flushes === 0],
   ['rides', 'rides', '① one that is owed no wake holds up nothing: a kill tells it again with a prompt, free', (r) => r.early && r.told.join() === '1,1'],
   ['press', 'press', '③ a hand-over that holds one posts NOTHING while its claim is not on the disk: the press is told by name, no unit, the notice free again; the loop turned meanwhile', (r) => r.first.code === '503/claim_not_saved' && r.first.posts === 0 && r.first.units === 0 && r.first.free === 1 && r.first.turns > 0 && r.first.said === 'nothing is posted'],
@@ -184,6 +255,12 @@ const ROWS = [
   ['unread', 'unread', '③ a file that could not be read holds no claim: the post goes', (r) => r.status === 200 && r.posts === 1],
   ['sigs', 'sigs', '⑤ the Context read asked again behind the wait: the claim stands until the answer goes, and is on the disk then', (r) => r.asked === 2 && r.file === 'carry' && r.told === 1],
   ['newcomer', 'newcomer', '⑤ one that comes during the wait is claimed and waited for as well: both are on the disk before the answer tells them', (r) => r.file === 'carry,carry' && r.told.join() === '1,1'],
+  ['one-bound', 'oneBound', '⑤ …all within the one bound: a newcomer that is claimed late gets what is left of it', (r) => !r.late && r.told.join() === '1,1'],
+  ['reads', 'reads', '⑤ …and so do the two reads that are asked again: folders that do not answer hold the prompt no longer', (r) => !r.late && r.got === 'members what is left,context what is left' && r.told === 1],
+  ...['throws', 'throwsContext', 'throwsWait'].map((s) => [s, s, `⑤ ${s === 'throws' ? 'who is a member' : s === 'throwsContext' ? 'the Context read' : 'the wait itself'} throws behind the wait: the prompt is answered all the same, and tells it once`, (r) => r.answered && r.told === 1 && r.delivery]),
+  ['second', 'second', '⑤ a second prompt during the wait does not wait and does not tell it; the first one does, once', (r) => r.early && r.told.join() === '1,0'],
+  ['left-out', 'leftOut', '⑤ one that the answer has no room for is free again, on the disk too: the hub killed behind that answer, the next start wakes the conversation for it', (r) => r.told === 0 && r.file === 'free' && r.posts === 1],
+  ['code-prompt', 'codePrompt', '⑤ a claim the storage refuses holds a prompt until the refusal, not for the second', (r) => r.refused && !r.late && r.told === 1],
   ['stop', 'stop', '⑤ THE HUB ENDS while an answer waits: the claim is given back with the exit, and the next start wakes the conversation for it, once', (r) => r.file === 'free' && r.posts === 1 && r.units === 1],
   ['code', 'code', '⑤ a claim the storage refuses is said as refused, by its code, at the refusal', (r) => r.status === 503 && r.posts === 0 && r.said === 'could not be written (EIO)'],
   ['park', 'park', '⑤ a copy whose original still lies in the park is not posted before its claim is on the disk, though no wake is owed for it; once it is there the original has left, and it is posted once', (r) => r.code === '503/claim_not_saved' && r.first === 0 && !r.before && r.left && r.posts === 1],
@@ -193,8 +270,11 @@ const ROWS = [
     [`${s}-once`, s, '…and it is posted once the disk takes it again, one unit, behind its claim', (r) => r.after.posts === 1 && r.after.units === 1 && r.after.stamped === 1],
     [`${s}-again`, s, '…a second stretch as long after that is said anew', (r) => r.second === 2],
   ]),
+  ['took', 'took', '④ the first claim that the disk takes ends what For you says, though the spend gate refuses that post: the notice waits on', (r) => r.said === 1 && r.before === 0 && r.shut === 'the disk took it' && r.posts === 0 && r.waits === 1],
+  ['resumed', 'resumed', '④ a hand-over that goes as the conversation is resumed ends the hour\'s count too: what is refused before it and after it is not added up', (r) => r.went && r.posts === 1 && r.first < 60 && r.again < 60 && r.first + r.again > 60 && r.said === 0],
+  ['renamed', 'renamed', '④ the conversation goes on under another id while the disk refuses: the item of the earlier one is closed, and the next refusal says it of the new one', (r) => r.said === 'the earlier id,the new id' && r.shut.includes('nothing waits') && r.posts === 0],
 ];
-SCENES.pressRides = (o) => SCENES.press(o, RIDES); SCENES.refusedTurn = (o) => SCENES.refused(o, true);
+SCENES.pressRides = (o) => SCENES.press(o, RIDES); SCENES.refusedTurn = (o) => SCENES.refused(o, true); SCENES.start = (o) => SCENES.answer(o, true); SCENES.throwsContext = (o) => SCENES.throws(o, 'context'); SCENES.throwsWait = (o) => SCENES.throws(o, 'wait');
 const redsOf = (s, r) => ROWS.filter(([, x, , f]) => x === s && !f(r)).map(([k]) => k);
 const attempt = async (s, o) => { try { return await SCENES[s](o); } catch (e) { return { threw: (e && e.message) || String(e) }; } };
 
@@ -204,13 +284,18 @@ for (const [, s, n, f] of ROWS) ok(!REAL[s].threw && f(REAL[s]), n, REAL[s]);
 
 // THE FOR-YOU ITEM (the real wiring over a list that keeps its items): its sentence is the one a press gets, in the reader's language, and it is an item of its own
 const cards = (W) => {
-  const dir = dirOf(), list = [], noApp = { get() { }, post() { }, put() { }, delete() { }, patch() { }, use() { } }, of = (id) => list.find((i) => i.id === id);
+  const dir = dirOf(), list = [], held = { yes: false, waits: [] }, noApp = { get() { }, post() { }, put() { }, delete() { }, patch() { }, use() { } }, of = (id) => list.find((i) => i.id === id);
   const w = W.create({ app: noApp, dataDir: dir, broadcastAll: () => { }, log: () => { }, serverSetting: () => undefined, taskGroups: null, activeSessions: new Map(), deliver: { peerReachable: () => false, deliverToConversation: async () => ({ ok: false, reason: 'none' }) },
-    userTodos: { filerKey: () => null, snapshot: () => ({ open: [], resolved: [] }), idsWhere: (f) => list.filter(f).map((i) => i.id), add: (key, it) => { const x = { ...it, id: `ut-${list.length + 1}`, status: 'open', createdAt: 100 }; list.push(x); return x; }, get: of, setStatus: (id, st) => { of(id).status = st; }, isHeldUnread: () => false } });
+    userTodos: { filerKey: () => null, snapshot: () => ({ open: [], resolved: [] }), idsWhere: (f) => list.filter(f).map((i) => i.id), add: (key, it) => { const x = { ...it, id: `ut-${list.length + 1}`, status: 'open', createdAt: 100 }; list.push(x); return x; }, get: of, setStatus: (id, st, by) => { of(id).status = st; of(id).resolvedBy = by; }, isHeldUnread: () => held.yes, whenRead: (fn) => { held.waits.push(fn); } } });
   const file = (o) => w.jm.d.noticeWakeWaiting({ cid: CID, since: 1, ...o }), words = (id) => of(id).i18n, r = {};
-  const away = file({}), held = file({ unsaved: true }); r.two = away !== held; r.held = words(held); r.away = words(away); r.again = file({ unsaved: true }) === held;
+  const away = file({}), saves = file({ unsaved: true }); r.two = away !== saves; r.held = words(saves); r.away = words(away); r.again = file({ unsaved: true }) === saves;
   r.closed = w.jm.d.resolveWakeWaiting(CID); r.open = list.filter((i) => i.status === 'open').length;
   list.splice(0); const gone = file({}); of(gone).status = 'dismissed'; r.aside = file({ unsaved: true }) !== gone;
+  // the disk took a claim: that item alone goes; refused again, it is filed anew; set aside by a person, it is not
+  list.splice(0); const stays = file({}), one = file({ unsaved: true }); r.took = [w.jm.d.resolveWakeUnsaved(CID), of(stays).status, of(one).status].join(); const two = file({ unsaved: true }); r.anew = two !== one; of(two).status = 'dismissed'; of(two).resolvedBy = 'user'; r.kept = file({ unsaved: true }) === two;
+  // For you is not read yet: what the disk refused is filed at its read, unless it took since
+  list.splice(0); w.jm.wakeOwed = () => [{ ts: 1, held: { kind: 'rate-floor' } }]; held.yes = true; const read = () => { held.yes = false; for (const fn of held.waits.splice(0)) fn(); const n = list.length; list.splice(0); held.yes = true; return n; };
+  w.jm.sayWakeWaiting(CID, { unsaved: true }); const refuses = read(); w.jm.sayWakeWaiting(CID, { unsaved: true }); w.jm.diskTook(CID); r.atRead = [refuses, read()].join();
   try { w.shutdown(); } catch { /* never read its files */ } return r;
 };
 {
@@ -220,16 +305,22 @@ const cards = (W) => {
   ok(own(r) === 'true,true,true,2,0' && own(red) === 'false,true,false,1,0', '④ …and stands beside an older one of that conversation, open or set aside; once at a time, and both close together. RED (one item for both, a copy): the older one swallows it', [own(r), own(red)]);
 }
 
+{
+  const own = (x) => [x.took, x.anew, x.kept, x.atRead].join(), r = own(cards(JW)), any = own(cards(copyOf(WP, [[" && !(unsaved && i.resolvedBy === 'agent')));", '));']], 'closed for good'))), late = own(cards(copyOf(WP, [['(unsaved ? jm.diskRefuses(cid) : n.held.kind', '(unsaved || n.held.kind']], 'filed late')));
+  ok(r === '1,open,done,true,true,1,0' && any === '1,open,done,false,true,1,0' && late === '1,open,done,true,true,1,1', '④ the disk takes a claim: that item alone is done; refused again it is filed anew, but not where a person set it aside, nor at a late read of For you where the disk has taken one since. RED, each a copy: closed once it is never said again; filed at the read though it is over', [r, any, late]);
+}
+
 console.log('RED COPIES: each line of the change taken out, over the scenes it governs');
 const J = (edits, name, more = {}) => ({ J: copyOf(JP, edits, name).JobManager, ...more }), S = (edits, name) => ({ S: copyOf(SP, edits, name) });
 const REFUSED = "      if (r && r.code === 'claim_not_saved') { heldByDisk(cid); next = [step + 1, null]; return; }", UNREACH = "      if (r && r.code === 'unreachable') {\n        const was";
+const WAITED_OUT = ['    const L = await this._landsIn(this.notifsFile, timeoutMs)', '    const L = await this.whenNotifsLanded({ timeoutMs }).then((x) => ({ ok: x.landed, failed: [this._writer().whyNotDurable(this.notifsFile)].find((w) => w && w.why === \'failed\') }))'];
 const COPIES = [
   ['the answer does not wait for the claim', () => ({ A: copyOf(AP, [ROOMY, ['  if (owedClaimed.has(req)) return false;\n', '  return false;\n']], 'no wait') }), 'answer', ['waits', 'stamped', 'words', 'killed']],
   ['the engine answers before the landing', () => J([['const { landed } = await this.whenClaimOnDisk({ timeoutMs: Math.max(0, end - monoNow()) });', 'const landed = true;']], 'no landing'), 'answer', ['waits', 'stamped', 'words', 'killed']],
-  ['the answer composed before the Context read is asked again', () => ({ A: copyOf(AP, [ROOMY, ['    if (!readMembership(req, res, sigs, s, id)) sigs();\n', '    tell(() => route(req, res));\n']], 'reads inside') }), 'sigs', ['sigs']],
+  ['the answer composed before the Context read is asked again', () => ({ A: copyOf(AP, [ROOMY, ['    again(() => readMembership(req, res, sigs, s, id, left()), sigs);\n', '    tell(() => route(req, res));\n']], 'reads inside') }), 'sigs', ['sigs']],
   ['one that comes during the wait not waited for', () => J([['if (!landed || monoNow() >= end || !take()) return { landed, tell };', 'return { landed, tell };']], 'one wait'), 'newcomer', ['newcomer']],
   ['the claim left standing at the end', () => J([['    for (const giveBack of this._owedClaims || []) giveBack();', '']], 'left standing'), 'stop', ['stop']],
-  ['a refusal waited out like a slow storage', () => J([['    const L = await this._landsIn(this.notifsFile, timeoutMs)', '    const L = await this.whenNotifsLanded({ timeoutMs }).then((x) => ({ ok: x.landed, failed: [this._writer().whyNotDurable(this.notifsFile)].find((w) => w && w.why === \'failed\') }))']], 'waited out', { claimLandMs: 300 }), 'code', ['code']],
+  ['a refusal waited out like a slow storage', () => J([WAITED_OUT], 'waited out', { claimLandMs: 300 }), 'code', ['code']],
   ['the park\'s original forgotten', () => J([['const owed = new Set(this.wakeOwed(cid, { claimed })), U = this._unlanded;', 'const owed = new Set(this.wakeOwed(cid, { claimed })), U = null;']], 'forgotten'), 'park', ['park']],
   ['every notice waited for', () => J([['const more = this.landsFirst(cid);', 'const more = (this.pendingNotifs.get(cid) || []).filter((n) => !n.ho);']], 'all'), 'rides', ['rides']],
   ['the notices written on the loop (the release)', () => J([["    if (!this._notifsUrgent()) return { ok: false, why: 'the store writer did not take it' };\n", "    this._notifsUrgent(); return this._onDisk(this.notifsFile, 'the notifications');\n"]], 'sync', { graceMs: 1500 }), 'press', ['press-once'], true],
@@ -239,7 +330,17 @@ const COPIES = [
   ['a refusal counted as a miss (twelve, and the look ends)', () => S([[REFUSED, "      if (r && r.code === 'claim_not_saved') heldByDisk(cid);"], [UNREACH, UNREACH.replace("r.code === 'unreachable'", "(r.code === 'unreachable' || r.code === 'claim_not_saved')")], ["(r.code === 'unreachable' || r.code === 'in_flight')) {", "(r.code === 'unreachable' || r.code === 'in_flight' || r.code === 'claim_not_saved')) {"]], 'twelve'), 'refused', ['refused-looks', 'refused-once', 'refused-again']],
   ['nobody told', () => S([['if (h.said || t - h.at < DISK_SAY_MS) return;', 'return;']], 'silent'), 'refused', ['refused-said', 'refused-again']],
   ['told at every look', () => S([['if (h.said || t - h.at < DISK_SAY_MS) return;', 'if (t - h.at < DISK_SAY_MS) return;']], 'every look'), 'refused', ['refused-said', 'refused-again']],
-  ['a hand-over that went does not end the spell', () => S([['if (r && r.ok) diskHeld.delete(to); ', '']], 'one spell'), 'refused', ['refused-again']],
+  ...[['refused', ['refused-again']], ['refusedTurn', ['refusedTurn-again']], ['took', ['took']], ['resumed', ['resumed']]].map(([s, want]) => [`claims on the disk do not end the spell (${s})`, () => S([['    if (ok && jobsOn.landed && parked && prep.releases.length) diskTook(nowOf(cid, prep.at));', '']], 'one spell'), s, want]),
+  ['the mark goes on as said', () => S([['if (spell) spell.said = false;', '']], 'said for good'), 'renamed', ['renamed']],
+  ['a session\'s start does not wait', () => ({ A: copyOf(AP, [ROOMY, ['    if (!start && claimOwedFirst(req, res, taskContextRoute, s, id)) return;', '']], 'start') }), 'start', ['start']],
+  ['every start waits', () => ({ A: copyOf(AP, [ROOMY, ['    if (!start && claimOwedFirst(', '    if (claimOwedFirst(']], 'every start') }), 'next', ['next']],
+  ['each newcomer with a bound of its own', () => J([['this.whenClaimOnDisk({ timeoutMs: Math.max(0, end - monoNow()) })', 'this.whenClaimOnDisk({ timeoutMs })'], ['if (!landed || monoNow() >= end || !take())', 'if (!landed || !take())']], 'fresh'), 'oneBound', ['one-bound']],
+  ['the two reads with their own bounds', () => ({ A: copyOf(AP, [WIDER, ['left = () => ({ boundMs: Math.max(0, end - performance.now()) });', 'left = () => ({});']], 'own bounds') }), 'reads', ['reads']],
+  ...['throws', 'throwsContext'].map((s) => [`a throw caught by nobody (${s})`, () => ({ A: copyOf(AP, [ROOMY, ['try { waits = read(); } catch (err) {', 'waits = read(); if (waits === null) { const err = waits;']], 'uncaught') }), s, [s]]),
+  ['a wait that breaks off with its throw', () => J([['} } catch (e) { this.d.log(`[jobs] ${cid}: the wait for a claim broke off', '} } catch (e) { if (e) throw e; this.d.log(`[jobs] ${cid}: the wait for a claim broke off']], 'broke off'), 'throwsWait', ['throwsWait']],
+  ['a second prompt takes what the first has claimed', () => J([['    if (!take()) return null;\n', '    if (!take()) mine.push(...this.landsFirst(cid, { claimed: true }));\n']], 'takes'), 'second', ['second']],
+  ['what is left out free in memory alone', () => J([['try { return fn(); } finally { const left', 'const r = fn(); return r; { const left']], 'memory alone'), 'leftOut', ['left-out']],
+  ['a refusal waited out at a prompt', () => J([WAITED_OUT], 'waited out at a prompt'), 'codePrompt', ['code-prompt']],
   ['the hand-over after a turn\'s end says nothing', () => S([[' m.n++; heldByDisk(cid);\n', ' m.n++;\n']], 'turn silent'), 'refusedTurn', ['refusedTurn-said', 'refusedTurn-again']],
 ];
 const judged = async ([name, make, s, want]) => { let o; try { o = make(); } catch (e) { return ok(false, `RED CONTROL «${name}»: its copy could not be made`, e.message); } const r = await attempt(s, o), got = r.threw ? [r.threw] : redsOf(s, r); return ok(JSON.stringify([...got].sort()) === JSON.stringify([...want].sort()), `RED CONTROL «${name}»: exactly ${want.join(', ')} go red`, { got, r }); };

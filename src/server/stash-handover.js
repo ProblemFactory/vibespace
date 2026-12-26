@@ -37,8 +37,9 @@
  *   - A RESTART MID-HAND-OVER RE-DELIVERED. The claim lived in memory; the entries stayed on disk; the SIGTERM
  *     shutdown flushed and exited while the post was on its way; the next boot's injection carried the frame the CLI
  *     had already taken. Now (a) every hand-over has an ID (`ho-…`) that its frame's text carries; (b) the claim is
- *     the entry's own `ho:<id>` stamp, written to BOTH stores synchronously before the post; (c) the drain after a
- *     delivery persists synchronously (the 500 ms / 2 s debounce after it was a second window); (d) the shutdown
+ *     the entry's own `ho:<id>` stamp in BOTH stores, waited for off the loop before the post (claimLanded; since
+ *     B-574d no store is flushed for it); (c) the answer after a delivery waits for the drain's landing the same way
+ *     (the 500 ms / 2 s debounce after it was a second window); (d) the shutdown
  *     WAITS for a hand-over in flight (`settle()`, bounded) so a SIGTERM restart is exactly-once by construction;
  *     (e) a stamp a dead process left (SIGKILL / OOM inside the socket round-trip) is RELEASED at boot, by name in
  *     the log — a repeat is visible and traceable by its id, a loss would be silent.
@@ -310,7 +311,8 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
    *  that conversation, so no prompt would come to do it. A turn that ends meanwhile takes the arm, as any; else its own timer does, at the
    *  wake chain's longer steps (30 s, 1, 2, 5, 10 min). One timer a conversation; said once, at the first miss in a row */
   /** B-574d (主开发 r17823): …AND SO DOES A WAKE'S CHAIN, FOR AS LONG AS THE DISK REFUSES: nothing was posted, nothing was charged, and what waits is dropped by nobody. An hour of it is said ONCE in For
-   *  you, by the sentence a press gets (sayWakeWaiting); a hand-over that goes ends the spell, and so does half an hour in which none was refused (what waited went another way) */
+   *  you, by the sentence a press gets (sayWakeWaiting). THE FIRST HAND-OVER WHOSE CLAIMS ARE ALL ON THE DISK ENDS THE SPELL AND THAT ITEM (diskTook, 主开发 r17856), on either road and whatever the post
+   *  then answers: the disk is well, and the item says that it is not. Half an hour in which none was refused ends the spell too (what waited went another way) */
   const DISK_SAY_MS = 60 * 60 * 1000, DISK_SPELL_MS = 30 * 60 * 1000;
   const diskHeld = new Map();   // cid → { at: since when, last: the last refusal, said }
   function heldByDisk(cid) {
@@ -321,6 +323,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     const jm = jobsReady();
     try { h.said = !!(jm && typeof jm.sayWakeWaiting === 'function' && jm.sayWakeWaiting(cid, { unsaved: true })); } catch { }
   }
+  function diskTook(cid) { const jm = jobsReady(); diskHeld.delete(cid); try { if (jm && typeof jm.diskTook === 'function') jm.diskTook(cid); } catch { } }
   const armMisses = new Map();   // cid → { n: misses in a row, timer, cid: whose it is now (marksGo) }
   const floors = new Set();      // { cid }: an armed hand-over that waits the floor out
   function armAgain(cid, why, r) {
@@ -369,6 +372,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   const nowOf = (cid, at) => { const d = getDeliver(); let to = null; try { to = d && typeof d.nameNow === 'function' ? d.nameNow(cid, at) : null; } catch { to = null; } return to || cid; };
   function marksGo(from, to) {
     const noticeOf = (x) => Number(x.at) || Number(x.upTo) || 0, goes = (m) => { const v = m.get(from), had = m.get(to); m.delete(from); if (v && (!had || noticeOf(v) > noticeOf(had))) m.set(to, v); };   // two of one kind: the one of the newer notice
+    const spell = diskHeld.get(from); if (spell) spell.said = false;   // what For you said, it said of the earlier id, and that item is closed as the notices go (src/jobs.js followNames): the next refusal says it of this one
     goes(wakeQuiet); goes(wakeMisses); goes(armedHeld); goes(diskHeld);
     const owed = armedHeld.get(to); if (owed) owed.cid = to;   // B-b189: also while it is asked, or waits for another one's end
     const words = leftTo.get(from), misses = armMisses.get(from), chain = wakeChains.get(from);
@@ -969,12 +973,12 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     changed();   // the fact says `inFlight` to every client
     rec.p = handOverNow(s, cid, id, { auto, pressed, passed: rec.passed, sends: () => { rec.sent = true; } });
     let r = null;
-    try { return (r = await rec.p); } finally { const to = nowOf(cid, rec.since); if (to !== cid) await goneAlong(); if (inflight.get(cid) === rec) inflight.delete(cid); if (r && r.ok) diskHeld.delete(to); handOverEnded(to, r || (rec.sent ? { threw: true } : null), rec.passed); changed(); }   // it threw: behind its frame that one may have landed, before it nothing went and what was owed stays
+    try { return (r = await rec.p); } finally { const to = nowOf(cid, rec.since); if (to !== cid) await goneAlong(); if (inflight.get(cid) === rec) inflight.delete(cid); handOverEnded(to, r || (rec.sent ? { threw: true } : null), rec.passed); changed(); }   // it threw: behind its frame that one may have landed, before it nothing went and what was owed stays
   }
   /** THE TWO HALVES OF A HAND-OVER (piece 7 split them so a resumed conversation's hand-over is the SAME road): PREPARE reads
    *  both stores BY CONVERSATION (no live session needed), renders what a frame would carry and CLAIMS it — the `ho:<id>`
-   *  stamp on disk in both stores before anything else happens — and POST sends ONE frame through the ladder, drains exactly
-   *  what went out and releases the claims (also on a refusal). */
+   *  stamp, handed to both stores' writer — and POST waits for that to land (claimLanded, bounded), sends ONE frame through
+   *  the ladder, drains exactly what went out and releases the claims (also on a refusal). */
   function prepareHandOver(cid, id) {
     const d = getDeliver();
     if (!d || typeof d.deliverToConversation !== 'function') return { ok: false, code: 'unavailable', error: 'the delivery ladder is not wired on this instance' };
@@ -1003,7 +1007,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     const n = pm.shown.length + (jobsText ? jobs.length : 0);
     const held = pm.rest.length + passed.length;   // past its budget, and in another answer's hands
     // THE CLAIM: what this hand-over is about to deliver is spoken for — the injection's full drain leaves it; the
-    // stamp is on disk in both stores before the post leaves (verify r2)
+    // stamp is handed here, and the post waits for it to be on disk (claimLanded: what goes on past the bound is said there)
     const releases = [];
     if (shownStashed.length && typeof d.claimStash === 'function') releases.push(d.claimStash(cid, shownStashed, id));
     const parkClaim = shownParked.length && typeof d.claimRetry === 'function' ? d.claimRetry(cid, shownParked, id, { handed: true }) : null;   // the park's timer skips a claimed entry; handed: the post waits for its landing off the loop (claimLanded)
@@ -1141,13 +1145,14 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     const { jm } = prep, jobs = prep.jobsText && jm && typeof jm.whenClaimOnDisk === 'function' ? prep.jobs : [], waking = jobs.length && typeof jm.landsFirst === 'function' ? jm.landsFirst(cid, { claimed: true }).filter((n) => jobs.includes(n)) : [];
     const told = jobs.length ? jm.whenClaimOnDisk({ timeoutMs: claimLandMs }) : { landed: true };
     const park = prep.parkClaim && typeof prep.parkClaim.onDisk === 'function' ? Promise.resolve(prep.parkClaim.onDisk({ timeoutMs: claimLandMs })).then((v) => v === true, () => false) : true;
+    let ok = true;   // the message list's claim
     if (prep.shownStashed && prep.shownStashed.length && typeof d.whenStashOnDisk === 'function') {
-      let ok = false;
       try { ok = await d.whenStashOnDisk({ timeoutMs: claimLandMs }); } catch { ok = false; }
       if (!ok) { const h = typeof d.stashHealth === 'function' ? d.stashHealth() : null;   // a write that FAILED is said as failed, never as late
         log.warn?.(`[stash] ${cid}: the claim of hand-over ${id} (${some(prep.shownStashed.length)}) ${h && h.since ? `could not be written (${h.failedAs || 'an error'})` : late} — held in memory, the post goes on; a crash before it lands re-delivers them`); }
     }
     const jobsOn = await told, by = jobsOn.why ? `could not be written (${jobsOn.why})` : late, parked = await park;
+    if (ok && jobsOn.landed && parked && prep.releases.length) diskTook(nowOf(cid, prep.at));   // every claim it made is there (r17856)
     if (!jobsOn.landed && !waking.length) log.warn?.(`[stash] ${cid}: the claim of hand-over ${id} on ${some(jobs.length)} of job results ${by} — held in memory, the post goes on; a crash before it lands tells them again, with a prompt`);
     if (parked && (jobsOn.landed || !waking.length)) return null;
     if (parked) log.warn?.(`[stash] ${cid}: the claim of hand-over ${id} on ${some(waking.length)} of job results ${by} — nothing is posted (a crash after the post would post ${waking.length === 1 ? 'it' : 'them'} again, billed); all of it keeps waiting`);

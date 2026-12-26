@@ -3258,7 +3258,7 @@ class JobManager {
       for (const n of mine) if (n.ho === tag) delete n.ho;
       try { return fn(); } finally { const left = mine.filter((n) => !n.ho); for (const n of left) this._gaveBack(n); this._saveNotifs(); if (left.length) this.followSoon(); }   // (its conversation may have another id since)
     };
-    const lands = async () => { for (;;) { const { landed } = await this.whenClaimOnDisk({ timeoutMs: Math.max(0, end - monoNow()) }); if (!landed || monoNow() >= end || !take()) return { landed, tell }; } };
+    const lands = async () => { try { for (;;) { const { landed } = await this.whenClaimOnDisk({ timeoutMs: Math.max(0, end - monoNow()) }); if (!landed || monoNow() >= end || !take()) return { landed, tell }; } } catch (e) { this.d.log(`[jobs] ${cid}: the wait for a claim broke off (${(e && (e.code || e.name)) || 'an error'}) — the prompt goes on`); return { landed: false, tell }; } };
     return lands();
   }
   /** `step` once the notifications as they are NOW are on disk (lane lg-store-writes, the moved2 cure 2: a stash hand-over drops
@@ -3453,11 +3453,22 @@ class JobManager {
     const owed = this.wakeOwed(cid).filter((n) => unsaved || (n.held.kind !== 'rate-floor' && n.held.kind !== 'machine-away' && !(this._namedAway && this._namedAway.has(n))));   // B-2566 MUST 2: a failure said by name is ONE item; r1277 (2): its machine's item counts machine-away
     if (!owed.length || typeof this.d.noticeWakeWaiting !== 'function') return null;
     try {
+      if (unsaved) this._diskSaid().set(cid, true);
       const id = this.d.noticeWakeWaiting({ cid, since: Math.min(...owed.map((n) => Number(n.ts) || now())), ...(unsaved ? { unsaved: true } : {}) }) || null;
       if (id) this.noteWakeSaid(cid);
       return id;
     } catch (e) { this.d.log(`[jobs] ${cid}: the «notices wait» For-you item was not filed — ${e && e.message}`); return null; }
   }
+  /** B-574d (主开发 r17856): THE DISK TOOK A HAND-OVER'S CLAIMS: what For you says of a disk that refuses is over, whatever becomes of that post. The other item stays, for what waits still waits (wakeSettled).
+   *  The store is asked where this run said it, else once a run for a conversation (an item that an earlier run filed) */
+  _diskSaid() { return this._diskWord || (this._diskWord = new Map()); }   // cid → true: For you was told that the disk refuses; false: it took since
+  diskTook(cid) {
+    if (!cid || this._diskSaid().get(cid) === false || typeof this.d.resolveWakeUnsaved !== 'function') return;
+    this._diskSaid().set(cid, false);
+    try { this.d.resolveWakeUnsaved(cid); } catch (e) { this.d.log(`[jobs] ${cid}: the «could not save» For-you item was not closed — ${e && e.message}`); }
+  }
+  /** is a disk that refuses still the last word of this conversation's claims? (an item that waited for For you to be read asks it before it is filed, or closed) */
+  diskRefuses(cid) { return this._diskSaid().get(cid) === true; }
   /** …the item of the old id was closed as its notices moved here (followNames), so what it said goes on about this one, whichever run of the hub filed it: one that is owed a wake is said by the
    *  road above at the next look; one that was sent once and never answered for is owed none, so nothing else says that it still waits */
   _waitsOn(cid) {

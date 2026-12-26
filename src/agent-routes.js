@@ -572,19 +572,19 @@ const turnRead = new WeakSet();   // the requests whose Context read already ran
 // (tasks.membershipRead), and the route is entered AGAIN once it settled — the same seam as readTurnSigs, placed before
 // anything is consumed; with everything already read it stays synchronous.
 const memberRead = new WeakSet();
-function readMembership(req, res, route, s, id) {
+function readMembership(req, res, route, s, id, { boundMs } = {}) {   // `boundMs`: what is left of a wait this read is a part of (claimOwedFirst); without it, its own
   if (memberRead.has(req) || typeof tasks.membershipRead !== 'function') return false;
-  const p = tasks.membershipRead({ sessionKey: sessionStatusKey(s, id), cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds });
+  const p = tasks.membershipRead({ sessionKey: sessionStatusKey(s, id), cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds }, { boundMs });
   if (!p) return false;
   memberRead.add(req);
   p.then(() => route(req, res), () => route(req, res));
   return true;
 }
 const turnGroups = new WeakMap();   // whose signatures an entry asked for (claimOwedFirst asks them again behind its wait)
-function readTurnSigs(req, res, route, s, groups) {
+function readTurnSigs(req, res, route, s, groups, { boundMs } = {}) {
   turnGroups.set(req, groups);
   if (turnRead.has(req) || typeof tasks.readSignatures !== 'function') return false;
-  const p = tasks.readSignatures(groups, { stale: s._sigStale || null });
+  const p = tasks.readSignatures(groups, { stale: s._sigStale || null, boundMs });
   if (!p) return false;
   turnRead.add(req);
   p.then(() => route(req, res), () => route(req, res));
@@ -593,18 +593,21 @@ function readTurnSigs(req, res, route, s, groups) {
 /** B-574d (主开发 r17823): THE LAST OF THE THREE, for the job notices that are owed a WAKE: their claim is on disk before the answer tells them (src/jobs.js claimOwed), waited for off the loop, a second at
  *  most and only where one waits. Past it the prompt goes on: a kill between the answer and the landing can then wake the conversation for such a notice again, billed (docs/kb-api.md). The route is
  *  entered again and composes everything in one turn of the loop: nothing it says is older than that. What the two reads above answered may be too old by then (a signature holds for some seconds): they are
- *  asked again while the claims still stand, and that entry, told that they are answered, waits for nothing more */
+ *  asked again while the claims still stand, IN WHAT IS LEFT OF THAT SECOND (主开发 r17856: the hook gives up at 3 s, and then the turn goes without any context), and that entry, told that they are answered,
+ *  waits for nothing more. A read that throws is one that was not made: the prompt is answered all the same, once, and gives the claims back */
 const OWED_CLAIM_MS = 1000;
 const owedClaimed = new WeakSet();
 function claimOwedFirst(req, res, route, s, id) {
   if (owedClaimed.has(req)) return false;
+  const end = performance.now() + OWED_CLAIM_MS, left = () => ({ boundMs: Math.max(0, end - performance.now()) });
   let p = null; try { const jm = getJobs && getJobs(); p = jm && jm.ready && typeof jm.claimOwed === 'function' ? jm.claimOwed(jobsCaller(s, id).conversationId, TC.CLAIM_TAG, { timeoutMs: OWED_CLAIM_MS }) : null; } catch { p = null; }
   if (!p) return false;
   owedClaimed.add(req);
   p.then(({ tell }) => {
     const go = () => { memberRead.add(req); turnRead.add(req); tell(() => route(req, res)); };
-    const sigs = () => { if (!readTurnSigs(req, res, go, s, turnGroups.get(req) || [])) go(); };
-    if (!readMembership(req, res, sigs, s, id)) sigs();
+    const again = (read, then) => { let waits = false; try { waits = read(); } catch (err) { console.warn(`[inject] a read asked again behind the wait for a claim failed (${(err && (err.code || err.name)) || 'an error'}): the prompt goes on without it`); } if (!waits) then(); };
+    const sigs = () => again(() => readTurnSigs(req, res, go, s, turnGroups.get(req) || [], left()), go);
+    again(() => readMembership(req, res, sigs, s, id, left()), sigs);
   });
   return true;
 }

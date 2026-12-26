@@ -524,7 +524,7 @@ function rig2({ dir = null, deferPost = false, backend = 'claude', streaming = f
   const n = await st; const r = await p;
   await R.deliver.whenStashOnDisk({ timeoutMs: 5000 });   // U3b: the list's drain is HANDED to its writer (the loop never waits on it)
   ok(n === 1 && gateOf(r.ok) && r.delivered === 2 && gateOf(/\(hand-over ho-[a-z0-9]+-[a-z0-9]+\)/.test(R.posts[0])) && R.diskMsg().length === 0 && R.diskJobs().length === 0,
-    'the post lands ⇒ settle() resolves, the drain of BOTH stores is on disk (the jobs store\'s at once, the list\'s handed and landed), the frame carries the hand-over id', { n, r, disk: [R.diskMsg().length, R.diskJobs().length] });
+    'the post lands ⇒ settle() resolves, the drain of BOTH stores is on disk (each handed to its writer; the jobs store\'s has landed before the hand-over answers), the frame carries the hand-over id', { n, r, disk: [R.diskMsg().length, R.diskJobs().length] });
   R.deliver.flush(); R.jm.shutdown();
   const N = rig2({ dir: R.dir, boot: true });     // the next server over the same data dir
   ok(N.deliver.drainStash(N.CID).length === 0 && N.jm.drainNotifs(N.CID).length === 0 && N.deliver.releasedAtBoot.length === 0 && (N.jm.releasedAtBoot || []).length === 0,
@@ -547,15 +547,15 @@ function rig2({ dir = null, deferPost = false, backend = 'claude', streaming = f
   void p;
 }
 {
-  // ── the drain after a delivered hand-over persists AT ONCE (was: 500 ms for the ladder's store, 2 s for the jobs store) ──
+  // ── the drain after a delivered hand-over is HANDED at once (was: 500 ms later for the ladder's store, 2 s for the jobs store), and the jobs store's has landed when it answers (B-574d) ──
   const R = rig2();
   R.deliver.stashFor(R.CID, { source: 'agent', kind: 'peer', fromName: 'Ada', text: 'now' }); R.deliver.flush();
   R.jm._stashNotif(R.CID, job('j3', 'x'), { what: 'now-j' }, 'not reachable'); R.jm._save();
   const r = await R.view.handOver('w1');
-  const jobsAtOnce = R.diskJobs().length;
+  const jobsAtItsAnswer = R.diskJobs().length;
   await R.deliver.whenStashOnDisk({ timeoutMs: 5000 });   // U3b: the list's drain HANDED to its writer — a SIGKILL before it lands re-delivers it (a duplicate, the window U3b accepts and says)
-  ok(gateOf(r.ok) && r.delivered === 2 && R.diskMsg().length === 0 && jobsAtOnce === 0, 'the hand-over resolved: the jobs store\'s drain on disk at once, the list\'s once its handed write landed — neither holds the delivered entries');
-  // the injection route's full drain persists at once too (the same class: a drained injection + a kill = a duplicate)
+  ok(gateOf(r.ok) && r.delivered === 2 && R.diskMsg().length === 0 && jobsAtItsAnswer === 0, 'the hand-over resolved: the jobs store\'s drain is on disk as it answers, the list\'s once its handed write landed — neither holds the delivered entries');
+  // the injection route's full drain is handed at once too (the same class: a drained injection + a kill = a duplicate)
   R.deliver.stashFor(R.CID, { source: 'agent', kind: 'peer', fromName: 'Bo', text: 'inj' }); R.deliver.flush();
   R.deliver.drainStash(R.CID);
   await R.deliver.whenStashOnDisk({ timeoutMs: 5000 });   // U3b: handed, never a wait at the injection
@@ -641,7 +641,8 @@ function rig2({ dir = null, deferPost = false, backend = 'claude', streaming = f
   const after = R.view.summaryFor(R.s);
   ok(gateOf(after) && after.count === 5 && S.summaryDigest(after) === S.summaryDigest(before) && R.jm.peekNotifs(R.CID).length === 1 && R.jm.peekNotifs(R.CID)[0].text === 'done-7' && R.deliver.stashEntries(R.CID).map((e) => e.text).join() === 'receipt-0,receipt-1,receipt-2,hi',
     'the REAL consumer restores the ORIGINAL five: three receipts + a message from Ada in the ladder\'s store (their own order), the job result in ITS store — the strip says the same five it said before (was: "1 VibeSpace notice")', { after, before });
-  ok(gateOf(R.deliver.stashEntries(R.CID).every((e) => !e.ho)) && R.diskMsg().length === 4 && R.diskJobs().length === 1, 'restored entries carry no claim, on disk in both stores');
+  await R.jm.whenNotifsLanded({ timeoutMs: 8000 });   // B-574d: a put-back is handed to the store's writer, as a drain is
+  ok(gateOf(R.deliver.stashEntries(R.CID).every((e) => !e.ho)) && R.diskMsg().length === 4 && R.diskJobs().length === 1, 'restored entries carry no claim, on disk in both stores once the handed write has landed');
   // the same frame a second time (a Stop AND a queue removal both echo it) restores nothing twice; a foreign frame is stashed as itself
   R.feedCodex({ type: 'event_msg', payload: { type: 'peer_message_result', ok: false, reason: 'dropped by Stop', text: R.frames[0].text, fromName: R.frames[0].fromName, kind: 'notification' } });
   ok(R.view.summaryFor(R.s).count === 5 && R.deliver.restoreFrame(R.CID, R.frames[0].text) === 5, 'the same frame echoed twice restores once — the second echo is handled, never a blob of the copy (the memory is spent, the record marked)');

@@ -168,14 +168,15 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
     // the person — is left as it is (never reopened under them); the words name no job (nothing of a job lives in the item for
     // a «Clear content…» to miss — the Background Work panel lists them); closed by the agent once nothing owed a wake is left
     // `unsaved` (B-574d): the conversation runs, and the disk has refused for an hour what must stand on it before a post: the sentence a press gets then (src/stash-summary.js), as an item
-    // of its own, for the other one may stand open since the conversation was away, or was set aside then, and says something else. Both close together
+    // of its own, for the other one may stand open since the conversation was away, or was set aside then, and says something else. Both close when nothing is owed any more, and this one as soon as
+    // the disk takes a hand-over's claims (resolveWakeUnsaved, r17856): closed by that, it does not stand for a later refusal, and is filed again
     noticeWakeWaiting: function noticeWakeWaiting({ cid, since = 0, unsaved = false }) {
       // B-6721 meets B-44f3 (the move onto c72bbedd2): For you HELD UNREAD — nothing is filed into a store that cannot be read; the
       // item is filed AT THE READ if the conversation still owes a wake then (the engine notes it said, so its close finds it)
-      if (userTodos.isHeldUnread?.()) { userTodos.whenRead(() => { const owes = (jm.wakeOwed(cid) || []).some((n) => n && n.held && (unsaved || n.held.kind !== 'rate-floor')); if (owes && noticeWakeWaiting({ cid, since, unsaved })) jm.noteWakeSaid(cid); }, 'the «notices wait» item'); return null; }
+      if (userTodos.isHeldUnread?.()) { userTodos.whenRead(() => { const owes = (jm.wakeOwed(cid) || []).some((n) => n && n.held && (unsaved ? jm.diskRefuses(cid) : n.held.kind !== 'rate-floor')); if (owes && noticeWakeWaiting({ cid, since, unsaved })) jm.noteWakeSaid(cid); }, 'the «notices wait» item'); return null; }
       const key = `${unsaved ? 'jobs-wake-unsaved' : 'jobs-wake-waiting'}:${cid}`;
       const had = userTodos.idsWhere((i) => i.itemKey === key).map((id) => userTodos.get(id)).filter(Boolean);
-      const same = had.find((i) => i.status === 'open' || Number(i.createdAt) >= Number(since));
+      const same = had.find((i) => i.status === 'open' || (Number(i.createdAt) >= Number(since) && !(unsaved && i.resolvedBy === 'agent')));
       if (same) return same.id;
       let sessName = null;
       if (activeSessions) for (const s of activeSessions.values()) { if ((s.claudeSessionId || s.backendSessionId) === cid) { sessName = s.name || null; break; } }
@@ -201,9 +202,15 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
     resolveWakeWaiting: function resolveWakeWaiting(cid, closed = null) {   // `closed`: what goes on once an item was closed (its notices moved: they wait on under another id)
       // B-44f3's law here too: For you held unread — the close runs AT THE READ, if nothing is owed a wake then
       if (userTodos.isHeldUnread?.()) { userTodos.whenRead(() => { if (!(jm.wakeOwed(cid) || []).length) resolveWakeWaiting(cid, closed); }, 'the «notices wait» item\'s close'); return 0; }
-      const ids = userTodos.idsWhere((i) => (i.itemKey === `jobs-wake-waiting:${cid}` || i.itemKey === `jobs-wake-unsaved:${cid}`) && i.status === 'open');
+      const done = (key) => { const ids = userTodos.idsWhere((i) => i.itemKey === `${key}:${cid}` && i.status === 'open'); for (const id of ids) { try { userTodos.setStatus(id, 'done', 'agent'); } catch (e) { log('[jobs] For-you resolve failed:', e.message); } } return ids.length; };
+      const waited = done('jobs-wake-waiting'), n = waited + done('jobs-wake-unsaved');
+      if (waited && closed) closed();   // (the other one speaks of a conversation that ran: it is said again at the next refusal, by the hand-over's own mark)
+      return n;
+    },
+    resolveWakeUnsaved: function resolveWakeUnsaved(cid) {   // held unread: at the read, unless the disk has refused again by then
+      if (userTodos.isHeldUnread?.()) { userTodos.whenRead(() => { if (!jm.diskRefuses(cid)) resolveWakeUnsaved(cid); }, 'the «could not save» item\'s close'); return 0; }
+      const ids = userTodos.idsWhere((i) => i.itemKey === `jobs-wake-unsaved:${cid}` && i.status === 'open');
       for (const id of ids) { try { userTodos.setStatus(id, 'done', 'agent'); } catch (e) { log('[jobs] For-you resolve failed:', e.message); } }
-      if (ids.length && closed) closed();
       return ids.length;
     },
     // B-2566's remainder (主开发 r1147 / r1149): WHAT WAITS FOR A PAIRED MACHINE THAT CANNOT BE REACHED — ONE For-you item a machine

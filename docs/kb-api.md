@@ -1542,8 +1542,13 @@ and restored at boot.
   and its claim was refused, or was not on disk within 3 s — nothing was posted, everything keeps
   waiting; one with neither is posted at that bound, and the journal says so. A
   prompt's answer (`GET /api/agent/prompt-context`, `task-context`) that would tell
-  such a notice waits for its claim too, off the loop, one second at most;
-  past it the prompt goes on, and what remains is said here: the hub killed between
+  such a notice waits for its claim too, off the loop, one second at most, with the
+  two reads that are asked again behind it (r17856); before it such a call may
+  have waited for who is in a Task Group (1.5 s at most) and for the Context
+  folders (1 s at most), so with all three at their bounds it answers after
+  3.5 s, and a hook gives up at 3: that turn goes without its context, and what
+  was not confirmed is told at the next.
+  Past that second the prompt goes on, and what remains is said here: the hub killed between
   that answer and the landing can wake the conversation for that notice once more
   (a notice that came in the last instant of the wait: the same); the restore of a
   handed-back frame requires the frame's EXACT text (a tag quoted in a peer's
