@@ -657,7 +657,7 @@ function opsOver(getDeps) {
   function planAtStart(data, { ended = null, birth = false, from = null, at = Date.now() } = {}) {
     if (data.permissionMode !== PLAN) return null; const b = ended && ended.permission === PLAN ? ended.beforePlan : null; if (!b && planOf(from)) return { mode: null, at: planOf(from).at, laid: true };   // (`from`: the settings of the one before it, which it is to have: row B-ea64)
     const s = data.resume && data.resumeId && !data.fork ? savedNoteOf(data.backend || 'claude', String(data.resumeId)) : undefined;
-    const value = !!s && !s.plan && s.is.permission === PLAN;   // (a page's own «plan» by now: what the run before was in is no word any more, and a plan that is left by itself lands on that one, as in a run that began in it)
+    const value = !!s && !s.plan && s.is.permission === PLAN;   // (a «plan» that is a value in the list, whenever it was picked: what the run before was in is no word any more, and a plan that is left by itself lands on that one, as in a run that began in it)
     if (b && !value) return s && s.plan ? { mode: b.mode, at: Math.max(s.plan.at, !b.laid ? 0 : b.wall ? D().savedClock(b.at) : b.at), laid: true } : b;
     return { mode: null, ...(s && s.plan ? { at: s.plan.at } : stamp(at)), laid: s === null ? typeof D().savedNote === 'function' : s ? !!s.plan : birth };
   }
