@@ -551,6 +551,8 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
     const ACTS = method('  _readerActs(', '  /** Is an atBottom→false transition'); // (r5; absent before it — its jumpToBottom read the stamps inline)
     ok(verdictOf(Object.values(REAL).every((f) => typeof f === 'function')), 'the REAL jumpToBottom, _releaseTailHold, jumpToIndex and revealRecord are read out of src/lib/chat-view.js', Object.keys(REAL).filter((k) => typeof REAL[k] !== 'function'));
     const tick = (ms) => new Promise((r) => setTimeout(r, ms));
+    // AN ACT NEVER LANDS IN ANOTHER ACT's OWN MILLISECOND (the view compares their stamps): what is waited for is the clock's next one, for behind some work a timer of 3 ms is due at once (Node counts it from its loop's last look at the clock; r17872)
+    const laterMs = async () => { const t = Date.now(); do await tick(2); while (Date.now() <= t); };
     /** the view's own roads: the REAL jumps over the fake view's records (a tail page held by `tailGate`, a jump's page by `jumpGate`) */
     const roads = (v, C, hidden = new Set()) => {
       const draw = (m) => { v._messages.push(m); v._renderedMsgIds.add(m.id); if (hidden.has(m.id)) return; const el = new El(); el.classList.add('chat-msg'); el.dataset.msgId = m.id; v._messageList.append(el); v._elements.set(m.id, el); };
@@ -584,7 +586,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
       v2.tailGate = deferred();
       const p2 = nc2.land(X.id);
       for (let i = 0; i < 60 && !v2.log.includes('jumpToBottom(REAL)'); i++) await tick(2);
-      await tick(3); v2._lastPositionAt = Date.now();
+      await laterMs(); v2._lastPositionAt = Date.now();
       v2.tailGate.open(); v2.tailGate = null;
       const r2 = await p2;
       ok(r2 === null && v2._windowStart === 100 && !v2.log.includes('forceScrollToBottom') && verdictOf(v2.log.includes('trace:jumpToBottom:stale')), 'RED-able (r3 #1 — ed660f19: the wheel was yanked to the tail, pinned): the reader\'s own wheel while the tail fetch is out ⇒ the fetch\'s result is dropped', { r2, ws: v2._windowStart, log: v2.log });
@@ -708,7 +710,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
       const v = roads(fakeView(C, [Y], 100, 150), C), nc = cardsFor(v);
       nc._pass(); v.tailGate = deferred();
       const retail = v.jumpToBottom({ user: false });
-      await until(v, /^fetchPage/); await tick(3); // (a stamp is a time: a person's act never lands in the call's own millisecond)
+      await until(v, /^fetchPage/); await laterMs(); // (a stamp is a time: a person's act never lands in the call's own millisecond)
       const landed = await nc.land(Y.id, { since: Date.now() - 50 });
       v.tailGate.open(); v.tailGate = null;
       const moved = await retail;
@@ -719,7 +721,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
       const v = roads(fakeView(C, [X, Y], 100, 150), C), nc = cardsFor(v);
       v._pinned = false; nc._pass(); v.tailGate = deferred();
       const down = v.jumpToBottom();
-      await until(v, /^fetchPage/); await tick(3);
+      await until(v, /^fetchPage/); await laterMs();
       const landed = await nc.land(Y.id);
       v.tailGate.open(); v.tailGate = null;
       const moved = await down;
@@ -727,7 +729,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
       const v2 = roads(fakeView(C, [X, Y], 100, 150), C), nc2 = cardsFor(v2);
       v2._pinned = false; nc2._pass(); v2.tailGate = deferred();
       const p = nc2.land(X.id);
-      await until(v2, /^fetchPage/); await tick(3);
+      await until(v2, /^fetchPage/); await laterMs();
       const down2 = v2.jumpToBottom();
       v2.tailGate.open(); v2.tailGate = null;
       const [r, m2] = await Promise.all([p, down2]);
@@ -846,13 +848,13 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
       // while teleported, the c-v restore firing while its tail page is out — `arm` 'reveal' | 'target' (no reveal); `press`
       const replayRace = async (arm, press, during = (v) => v._setStableHeights(false)) => {
         const C = conv(310, []), v = replayView(C);
-        v._scrollElStable(v.target); await tick(2);
+        v._scrollElStable(v.target); await laterMs();
         if (arm === 'reveal') v._search._scrollToRange(v.range);
-        await tick(3);
+        await laterMs();
         v.tailGate = deferred();
         const p = press(v);
-        await until(v, /^fetchPage/); await tick(2);
-        const pre = stamps(v), mark = Date.now(); await tick(2);
+        await until(v, /^fetchPage/); await laterMs();
+        const pre = stamps(v), mark = Date.now(); await laterMs();
         during(v);
         const post = stamps(v), since = v._navigatedSince(mark);
         v.tailGate.open(); v.tailGate = null;
@@ -891,7 +893,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
         await until(v, /^fetchPage/);
         const echo = { id: 'sent-echo', ts: NOW + 1, role: 'user', content: [{ type: 'text', text: 'my message' }] };
         S.push(echo); v._onOp({ op: 'create', message: echo }); // the server feeds the sent message live in the same breath (held)
-        await tick(3);
+        await laterMs();
         let other = null;
         if (act === 'press') other = nc.land(Y.id); else REAL5._notePositioning.call(v, act); // a newer press: a card landing at c120
         gate.open(); gate = null;
@@ -969,13 +971,13 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
         try {
           v.jumpGate = deferred();
           const first = road === 'minimap' ? (v._noteUserNav('minimap'), v.jumpToIndex(200)) : road === 'chip' ? v.jumpToPendingAsk() : (v._noteUserNav('minimap-time'), v._jumpToFileTime(C[200].ts, 200)); // as chat-view.js wires them
-          await until(v, /^fetch\(|^seekTeleport/); await tick(2);
+          await until(v, /^fetch\(|^seekTeleport/); await laterMs();
           const second = v.jumpToBottom(press === 'send' ? sendArgs : undefined);
           await until(v, /^fetchPage/);
           if (press === 'send') { const echo = { id: 'sent-echo', ts: NOW + 1, role: 'user', content: [{ type: 'text', text: 'my message' }] }; S.push(echo); v._onOp({ op: 'create', message: echo }); } // the server feeds the sent message live in the same breath (held)
-          await tick(2);
+          await laterMs();
           v.jumpGate.open(); v.jumpGate = null; const r1 = await first; // the OLDER page answers first
-          const landed = v._lastJumpAt > 0, at = `${v._windowStart}..${v._windowEnd}`; await tick(2);
+          const landed = v._lastJumpAt > 0, at = `${v._windowStart}..${v._windowEnd}`; await laterMs();
           tailGate.open(); tailGate = null; const moved = await second;
           return { road, press, older: !!r1, landed, olderAt: at, moved, window: `${v._windowStart}..${v._windowEnd}`, pinned: v._pinned, teleported: v._teleported, stale: v.log.includes('trace:jumpToBottom:stale'), echoDrawn: v._elements.has('sent-echo'), echoDeferred: deferredIds.includes('sent-echo'), lateStamp: v.log.includes('nav:jumpToAsk'), total: S.length };
         } finally { globalThis.fetch = fetch0; }
@@ -995,12 +997,12 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
         v._fetchMessages = async (o, l) => { const g = gates[Math.min(calls++, 1)]; v.log.push(`fetch(${o},${l})`); await g.p; return { messages: C.slice(o, o + l), at: o }; }; // the minimap's page on gate 0, the card's reads on gate 1
         v._pinned = false; nc._pass();
         v._noteUserNav('minimap'); const first = v.jumpToIndex(200);
-        await tick(3);
+        await laterMs();
         const card = nc.land(A.id);
         for (let i = 0; i < 60 && calls < 2; i++) await tick(2);
-        await tick(3); // (gone() compares times: the older page answers a few ms after the card's press)
+        await laterMs(); // (gone() compares times: the older page answers a few ms after the card's press)
         gates[0].open(); const r1 = await first; // the OLDER page answers first: the minimap lands (180..230)
-        const olderAt = `${v._windowStart}..${v._windowEnd}`; await tick(2);
+        const olderAt = `${v._windowStart}..${v._windowEnd}`; await laterMs();
         gates[1].open(); const res = await card;
         const r = { r1, olderAt, res, window: `${v._windowStart}..${v._windowEnd}`, cards: cardsOf(v), jumpAt: v._lastJumpAt > 0 };
         ok(r1 === true && olderAt === '180..230' && res === 'card' && v._windowStart === 0 && verdictOf(cardsOf(v).some((c) => c.id === A.id && c.at === 'c10')), 'RED-able (r6 — d5ab5a88: null, the card dropped, the reader left at 180..230): a needs card pressed while an OLDER minimap jump\'s page is out LANDS though that page lands first (c10, the window 0..50)', r); }
@@ -1071,7 +1073,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
         const S = searchOf(v, { file, rendered });
         v.tailGate = deferred();
         const p = v.jumpToBottom(press === 'send' ? sendArgs : undefined);
-        await until(v, /^fetchPage/); await tick(2);        // (a person's two presses never share a millisecond — both write _lastNavAt)
+        await until(v, /^fetchPage/); await laterMs();        // (a person's two presses never share a millisecond — both write _lastNavAt)
         await S._jumpToSearchResult(0);
         const at = { teleported: v._teleported, window: `${v._windowStart}..${v._windowEnd}` };
         v.tailGate.open(); v.tailGate = null;
@@ -1101,7 +1103,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
         v._pinned = newer === 'send'; nc._pass();
         const card = nc.land(A.id);                                  // the OLDER press: the card's landing, its read out
         for (let i = 0; i < 60 && calls < 1; i++) await tick(2);
-        await tick(3);                                               // (gone() compares times)
+        await laterMs();                                               // (gone() compares times)
         if (newer === 'search') await v._search._jumpToSearchResult(0); else R7.onSend.call(v);
         gate.open(); const res = await card;
         return { newer, res, window: `${v._windowStart}..${v._windowEnd}`, pinned: v._pinned, navs: v.log.filter((l) => l.startsWith('nav:')), tailPress: (v._lastTailPressAt || 0) > 0, atHit: v.log.includes('scrollIntoView') };
@@ -1261,12 +1263,12 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
       v._messageList.appendChild = (c) => v._messageList.append(c);
       v._noteUserNav('jumpToFileTime'); await v._seekTeleport(4000);           // the first press (a minimap time jump): its teleport FAILS — the notice, its Retry
       const armed = typeof retry === 'function';
-      await tick(3);
+      await laterMs();
       v._fetchMessages = async (o, l) => { calls++; v.log.push(`fetch(${o},${l})`); await gate.p; return { messages: C.slice(o, o + l), at: o }; };
       v._pinned = false; nc._pass();
       const landing = nc.land(A.id);                                            // the OLDER press: a needs card landing, its read out
       for (let k = 0; k < 60 && calls < 1; k++) await tick(2);
-      await tick(3);                                                            // (gone() compares times)
+      await laterMs();                                                            // (gone() compares times)
       if (armed) await retry();                                                 // the NEWER press: Retry
       const atSlab = { teleported: v._teleported, slab: v._messageList.querySelectorAll('.chat-msg').map((e) => e.dataset.msgId).join(',') };
       gate.open(); const res = await landing;                                   // the landing's read answers after the slab landed

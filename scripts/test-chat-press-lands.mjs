@@ -624,7 +624,7 @@ await leg('§3 a page that folds short', async () => withDoc(async () => {
   const af = await after(ChatView), ra = await after(await seekWithout('own-scroll', [['if (this._foldedRow?.full && this._placeTouched?.(this._foldedRow.full) === false) return;', '']]));
   ok(J(af) === J({ own: '', turned: DOWN(8) }) && ra.own === DOWN(8), 'behind the eighth page a scroll that nobody made asks for nothing, and a turn of the wheel reads on; RED (whose scroll it is not asked): eight more for the same press', { af, ra });
   /** …and a wheel turned while the eighth is on its way: the scroll it makes once that page stands is theirs */
-  const during = async (Of) => { const x = view(Of, steps), f = x.v._gapFetch, rest = () => new Promise((r) => setTimeout(r, 12)); x.v._gapFetch = async (u) => { const r = await f.call(x.v, u); if (x.seen.asks.length === 8) { x.v._lastUserScrollAt = Date.now() + 1; await rest(); } return r; }; await x.v._seekTeleport(4320); await idle(x); await rest(); await rest(); await idle(x); const eight = x.seen.asks.length; x.v._maybeSeekLater(); await idle(x); return [eight, x.seen.asks.length]; };
+  const during = async (Of) => { const x = view(Of, steps), f = x.v._gapFetch, rest = async () => { do await new Promise((r) => setTimeout(r, 12)); while (Date.now() <= (x.v._lastUserScrollAt || 0) + 1); }; x.v._gapFetch = async (u) => { const r = await f.call(x.v, u); if (x.seen.asks.length === 8) { x.v._lastUserScrollAt = Date.now() + 1; await rest(); } return r; }; await x.v._seekTeleport(4320); await idle(x); await rest(); await rest(); await idle(x); const eight = x.seen.asks.length; x.v._maybeSeekLater(); await idle(x); return [eight, x.seen.asks.length]; };
   const du = await during(ChatView), rd = await during(await seekWithout('as-it-landed', [['row.full = row.at;', 'row.full = Date.now();']]));
   ok(J(du) === J([8, 16]) && J(rd) === J([8, 8]), 'a wheel turned while the eighth page is on its way reads on too; RED (only what comes behind its landing counts): it is not heard', { du, rd });
   const E = await seekWithout('row-no-end', [['row[dir] < 7 && ', '']]), re = await jump(E, steps, 12000);
@@ -1293,15 +1293,18 @@ await leg('§8 every asker lays a page where the answer says it begins', async (
 /** THE LANDING of an item filed at line `at`, over the REAL view's own roads: the hub's list begins at line `from` of the file (0: it holds the file whole), its last fifty cards drawn, the reader at the end. `answer(what, n)` = the hub's
  *  reply in place of the true one (undefined: the true one); `box` false: what is landed on has no box; `acted` = the reader wheels while that ask is out; `listFails` = a page of the list cannot be read; `mapped` = the page's map is drawn
  *  before the press ('late': it is asked, and comes behind the first page of the list); `mapOf` = what it says otherwise; `crossed` = the asks under which the conversation is drawn anew, one each time (its page keeps a record of each ask then:
- *  history-at), its map gone with it and asked for by that drawing unless `asks` is false (it drew what is no list of the hub's); `slow` = the ask of the map that takes its time (the first, the second); `item` = the item's own facts; `over` = the view's */
-const landOn = async (NC, at, { Of = ChatView, from = 6000, filed = [at], answer = null, box = true, acted = null, listFails = false, mapped = false, mapOf = {}, crossed = [], asks = true, slow = 0, item = {}, over = {} } = {}) => {
+ *  history-at), its map gone with it and asked for by that drawing unless `asks` is false (it drew what is no list of the hub's); `sameMs` = that act is stamped in the landing's own millisecond; `slow` = the ask of the map that takes its time (the first, the second); `item` = the item's own facts; `over` = the view's */
+const landOn = async (NC, at, { Of = ChatView, from = 6000, filed = [at], answer = null, box = true, acted = null, listFails = false, mapped = false, mapOf = {}, crossed = [], asks = true, slow = 0, sameMs = false, item = {}, over = {} } = {}) => {
   const saved = savedOf({ filed }), held = saved.filter((m) => m.srcLine >= from), out = { asks: [], shown: [], marks: 0, navs: [], ends: 0, back: 0, lists: 0 }, it = askAt(at, item), open = it.status === 'open';
   landSaid.length = 0;
   let comes, maps = 0; const came = new Promise((r) => { comes = r; }), cuts = [...crossed], tick = () => new Promise((r) => setTimeout(r, 3));
+  // THE READER'S ACT IS LATER THAN THE LANDING'S MARK WHATEVER THE CLOCK SAYS (主开发 r17872): only a LATER stamp counts, and a wait of 3 ms does not make one. Node counts a
+  // timer from its loop's own last look at the clock, so behind 3 ms of work it is due at once, in the mark's own millisecond (the hosted runner, once: the record's page came down on the reader)
+  const acts = async (v) => { await tick(); v._lastPositionAt = sameMs ? v._lastNavAt : Date.now() + 1; await tick(); };
   const x = viewOf(Of, { _gapMinimapActive: false, _gapMapFile: null, _historyAt: crossed.length > 0, _total: held.length, _windowStart: held.length - 50, _windowEnd: held.length, _messages: held.slice(-50), _elements: new Map(), _pinned: true, _chatMinimap: fileMap(), _lastNavAt: 0,
     app: { _inboxModel: { todos: { open: open ? [it] : [], resolved: open ? [] : [it] } } }, _noteUserNav(via) { out.navs.push(via); this._lastNavAt = Date.now(); }, _noteTailPress() { }, _scrollToBottom() { out.ends++; }, async jumpToBottom() { out.back++; this._teleported = false; return true; }, _updateRuns() { },
     _onCreateMessage(m) { const el = new Card({ msgId: m.id, ts: m.ts, line: m.srcLine }); this._messageList.appendChild(el); this._elements.set(m.id, el); this._messages.push(m); },
-    async _fetchMessages(o, n) { out.lists++; if (listFails) throw new Error('storage'); if (mapped === 'late') { comes(); await tick(); } if (acted === 'list') { await tick(); this._lastPositionAt = Date.now(); await tick(); } return { messages: held.slice(o, o + n), at: o }; },
+    async _fetchMessages(o, n) { out.lists++; if (listFails) throw new Error('storage'); if (mapped === 'late') { comes(); await tick(); } if (acted === 'list') await acts(this); return { messages: held.slice(o, o + n), at: o }; },
     async _gapFetch(url) {
       const q = new URLSearchParams(url.split('?')[1]), line = Number(q.get('startLine')), what = q.get('info') === '1' ? 'info' : q.get('fullturnmap') === '1' ? 'map' : line, to = Math.min(9000, line + Number(q.get('count')));
       out.asks.push(what);
@@ -1309,7 +1312,7 @@ const landOn = async (NC, at, { Of = ChatView, from = 6000, filed = [at], answer
       if (what === 'info' && mapped === 'later') setTimeout(comes, 3);
       if (what === 'map' && (mapped === 'late' || mapped === 'later')) await came;
       if (cuts[0] === what) { cuts.shift(); this._gapRedraws = (this._gapRedraws || 0) + 1; this._forgetResident(); if (asks) this._initGapMinimap(); }
-      if (acted === what) { await tick(); this._lastPositionAt = Date.now(); await tick(); }
+      if (acted === what) await acts(this);
       const own = answer ? answer(what, out.asks.length, out) : undefined;
       if (own !== undefined) return own;
       if (!from) return { ok: true, data: { gap: null } };   // a file the hub holds whole has no older part, no map and no page by its lines
@@ -1455,6 +1458,8 @@ await leg('§8 the landing\'s jump', async () => {
   const NC = await needsWithout('jump'), failed = { ok: false, data: null, code: 'storage' };
   const acted = await landOn(NC, 2404, { acted: 2104 }), S = await seekWithout('landstale', [["if (stale && stale()) { this._trace?.('teleport:stale', { line, landing: 1 }); this._lastTeleportRefused = true; return null; }", '']]), rs = await landOn(NC, 2404, { Of: S, acted: 2104 });
   ok(acted.res === null && acted.kept && acted.said === '' && acted.shown.length === 0 && rs.res === null && !rs.kept, 'the reader moves while the record\'s page is on its way: they stay where they are; RED (the landing\'s question not handed on): the pane is emptied under them', { acted: [acted.res, acted.kept, acted.said], red: [rs.res, rs.kept] });
+  const same = await landOn(NC, 2404, { acted: 2104, sameMs: true });
+  ok(same.res === 'record' && !same.kept, 'RED (the act stamped in the landing\'s own millisecond, as the hosted runner did it once): it is no later act, and the page comes down on the reader', { same: [same.res, same.kept] });
   // …and while the map, or a page of the file, is read: no further page is asked, nothing is jumped to
   const early = [await landOn(NC, 2404, { acted: 'map' }), await landOn(NC, 2404, { acted: 2400 })], G = await needsWithout('gone', [['    if (gone()) return null;\n    if (read.crossed) return relook();\n', '    if (read.crossed) return relook();\n']]), L = await needsWithout('reads', [['const p = stale() ? null : await view._readLines', 'const p = await view._readLines']]);
   const rg = await landOn(G, 2404, { acted: 2400 }), rl = await landOn(L, 2404, { acted: 'map' });

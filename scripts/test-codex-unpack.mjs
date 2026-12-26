@@ -8,7 +8,7 @@
 //      read whole. A red beside each
 //   ③ TURNS TAKEN BACK IN CODEX's OWN TERMINAL, their file compressed since the index read it (主开发 r16162): found no more at the first read of the
 //      file that goes on; a time that was not read, or a file this Node cannot unpack, is no «done»; what the index's thread holds in hand it lets go
-// The hold of the loop at full size and the real bound of 256 MB are test-codex-unpack-full (slow); the frames, the door, the folder's
+// What the loop has in hand at full size and the real bound of 256 MB are test-codex-unpack-full (slow); the frames, the door, the folder's
 // bounds, a paired machine and the page's sentences are test-codex-unpack-doors.
 import './scratch.mjs';   // FIRST (B-ba47)
 import fs from 'node:fs';

@@ -149,6 +149,17 @@ const onApp = (n) => n.url.startsWith(ORIGIN);
 const key = async (dir) => { for (const type of ['rawKeyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, modifiers: 1, key: dir, code: dir, windowsVirtualKeyCode: dir === 'ArrowLeft' ? 37 : 39, nativeVirtualKeyCode: dir === 'ArrowLeft' ? 37 : 39 }); };
 /** The BROWSER's back (Alt+Left → NavigationController::GoBack, the intervention's path — Android's back takes it). */
 const browserBack = async (wait = 700) => { await key('ArrowLeft'); await sleep(wait); };
+/** A KEY OF THE PERSON'S BEFORE THE BACK (主开发 r17872; row B-0673). The stay's own push marks the page's entry, and a back steps over a marked entry;
+ *  any key or touch takes the mark away. The suites' back IS a key, but the browser hears of a key by one road and acts on it by another: once in the
+ *  hosted runs the back ran first (its index 35 to 33, the mark told at 3011 ms). So a key goes AHEAD of the back: Alt with F13, which the product takes
+ *  for no tap (navInput: a key held with Alt) and binds to nothing. → true once the page has heard it; two answers of the browser and 250 ms stand behind that, for it does not say when the mark is gone */
+const keyAhead = async () => {
+  await evalJs("window.__keyAhead = 0; addEventListener('keydown', (e) => { if (e.key === 'F13') window.__keyAhead++; }, { capture: true, once: true }); true");
+  for (const type of ['rawKeyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, modifiers: 1, key: 'F13', code: 'F13', windowsVirtualKeyCode: 124, nativeVirtualKeyCode: 124 });
+  const heard = await evalJs('window.__keyAhead === 1').catch(() => false);
+  await nav(); await sleep(250);
+  return heard;
+};
 const tapAt = async (x, y) => {
   await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await sleep(50);
   await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(250);
@@ -315,8 +326,8 @@ const probeNotice = (p, heard = null) => !p ? 'no probe' : [
 const probeLine = (p, heard = null) => !p ? 'no probe' : `${marksWords(p.marks, heard)} · the browser's index at the three backs ${stepsWords(p.steps)} · the page before VibeSpace answered ${p.answered.join(', ') || 'nothing'} ms from the exit · at the stay (${p.atStay.at} ms) state ${JSON.stringify(p.atStay.st)}, the browser's entries [${p.atStay.browser ? p.atStay.browser.e.join(' | ') : '—'}] at ${p.atStay.browser ? p.atStay.browser.cur : '—'}, the page's [${p.atStay.page ? p.atStay.page.e.join(' | ') : '—'}] at ${p.atStay.page ? p.atStay.page.cur : '—'} · just before the next back (${p.beforeBack.at} ms) the browser's at ${p.beforeBack.browser ? p.beforeBack.browser.cur : '—'} of ${p.beforeBack.browser ? p.beforeBack.browser.e.length : '—'}, the page's at ${p.beforeBack.page ? p.beforeBack.page.cur : '—'} of ${p.beforeBack.page ? p.beforeBack.page.e.length : '—'} · after it the tab at ${p.after} · the rows ${p.rowsAt}`;
 /** ⑦ — G3's road onto a page that answers 204 the second time: the exit's go() cancelled; after the stay, the next back.
  *  `back` (row B-0673 unit 1): the hand that presses all three backs, the browser's Alt+Left unless the measure gives its own; `watch`: the
- *  page's own count of keys and presses across them (inputWatch) — the suite asks neither. */
-const cancelBackRoad = async ({ back = browserBack, watch = false } = {}) => {
+ *  page's own count of keys and presses across them (inputWatch) — the suite asks neither; `ahead`: a key before the next back (keyAhead; the measure asks what a back does WITHOUT one). */
+const cancelBackRoad = async ({ back = browserBack, watch = false, ahead = true } = {}) => {
   const prev = `${AUX}/p204-${++nth}`;
   await phone();
   await cdp('Page.navigate', { url: prev }); await sleep(600);
@@ -335,6 +346,7 @@ const cancelBackRoad = async ({ back = browserBack, watch = false } = {}) => {
   const atStay = await historyShape(t0);   // r13667's probe: read, never judged
   const l0 = appLoads, r0 = restores;
   const beforeBack = await historyShape(t0), answered = await answersOf(prev, t0).catch(() => []);
+  const keyed = ahead ? await keyAhead().catch(() => false) : null;
   const tNext = Date.now();
   await back(900); // the NEXT back
   const n = await nav();
@@ -345,7 +357,7 @@ const cancelBackRoad = async ({ back = browserBack, watch = false } = {}) => {
   const inputs = watch ? await inputRead() : null;
   const probe = { answered, atStay, beforeBack, marks: marksTold ? { before: marksIn(tFirst, t0).map((t) => t - t0), after: marksIn(t0, tNext).map((t) => t - t0) } : null,
     steps: [[at0th, at1st], [at1st, at2nd], [beforeBack.browser ? beforeBack.browser.cur : '-', n.index]], after: `${n.index}:${at0(n.url)}`, rowsAt: rows.filter((r) => TOLD.has(r.k)).map((r) => `${row(r)}@${r.t - t0}`).join(' ') };
-  return { prevKept: keptSince(k0, prev) ? new URL(prev).pathname : null, armed, asked, stayed, loads, restored, onApp: onApp(n), same, said, rows: told(rows), fwd: fwdTold(rows), probe,
+  return { prevKept: keptSince(k0, prev) ? new URL(prev).pathname : null, armed, asked, stayed, keyed, loads, restored, onApp: onApp(n), same, said, rows: told(rows), fwd: fwdTold(rows), probe,
     ...(watch ? { inputs, popped: rows.filter((r) => r.k === 'pop' && r.t >= tNext).length } : {}) };
 };
 /** ⑧ — G7's road, the older document's HTML held 6 s; a tap 1 s into the exit's pending go(). The tap: a pointerdown and

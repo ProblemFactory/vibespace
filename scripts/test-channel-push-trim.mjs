@@ -43,6 +43,8 @@ const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'push-trim-'));
 let n = 0;
 const tmp = (tag) => { const d = path.join(ROOT, `${tag}-${n++}`); fs.mkdirSync(d, { recursive: true }); return d; };
 const turns = (ms) => new Promise((z) => setTimeout(z, ms));
+// EVERY WAIT IS FOR THE THING ITSELF, bounded: the batch's stamps land first, its trim is asked only after the page was told and its row counted from the log off the loop (B-54e3), so a few ms after the stamps were too few on a slow machine (④'s red counted two of three, once)
+const until = async (yes) => { for (const end = Date.now() + 10000; !yes() && Date.now() < end;) await turns(2); };
 const redOf = (src, from, run) => (src.includes(from) ? run() : (ok(false, `RED CONTROL: its anchor is not in this tree (${from.slice(0, 60)}…)`), null));
 const T0 = Date.parse('2026-11-24T10:00:00Z');
 // THE BOUNDS ARE THE MECHANISM'S OWN (scripts/wall-clock-census.mjs): the tree's hold (HOLD_MS), placed as the slow read and judged
@@ -87,12 +89,12 @@ async function world(EM, tag, { retention } = {}) {   // retention: channels.ret
   for (const k of Object.keys(calls)) { const f = e.store[k]; if (typeof f === 'function') e.store[k] = function (...a) { calls[k]++; const p = f.apply(this, a); if (k === 'trimAsync') calls.pending = p; return p; }; }
   let k = 0;
   const lastPush = () => Number(((e.store.index.peek('webhook/ci') || {}).lane || {}).lastPushAt) || 0;
-  // one push = one batch: the record stored, the batch flushed (its index half landed at this clock), its trim (if any) ended
+  // one push = one batch: the record stored, the batch flushed (its index half landed at this clock); its trim (if any) is `trimmed`'s to wait for
   const push = async () => {
     clock += 1000; k++;
     const rec = WR.toRecord({ adapterId: 'webhook', slug: 'ci', caller: { id: c.id, name: c.name }, value: { text: `deploy ${k}` }, bodyText: JSON.stringify({ text: `deploy ${k}` }), eventId: `${c.id}:k${k}`, at: clock, mapping: { textPath: 'text' } });
     const r = await e.pushInbound('webhook', { kind: 'record', convId: 'ci', eventId: rec.vendorId, record: rec });
-    for (let i = 0; i < 400 && lastPush() !== clock; i++) await turns(2);
+    await until(() => lastPush() === clock);
     await turns(5);
     return r;
   };
@@ -102,27 +104,28 @@ async function world(EM, tag, { retention } = {}) {   // retention: channels.ret
 }
 
 /** a batch's `n`-th trim was asked and is over: a first batch counts its row off the loop before it trims (B-54e3) */
-const trimmed = async (w, n) => { for (let i = 0; i < 400 && w.calls.trim + w.calls.trimAsync < n; i++) await turns(2); if (w.calls.pending) await w.calls.pending; };
+const trimmed = async (w, n) => { await until(() => w.calls.trim + w.calls.trimAsync >= n); if (w.calls.pending) await w.calls.pending; };
 
 // ═══ ① A HUNDRED PUSH BATCHES ═══
 console.log('① a hundred push batches for one conversation inside TRIM_EVERY_MS: one trim');
-async function batchesLeg(EM, tag) {
+async function batchesLeg(EM, tag, due) {   // due = the trims this engine owes: the last one may still be on its way
   const w = await world(EM, tag);
   const off = quickDebounce(w.e.PUSH_NOTIFY_DEBOUNCE_MS);
   let r;
   try {
     let stored = 0;
     for (let i = 0; i < 100; i++) { const p = await w.push(); if (p && p.persisted) stored++; }
+    await trimmed(w, due); await turns(5);
     r = { stored, trims: w.calls.trim + w.calls.trimAsync, calls: { ...w.calls }, records: w.e.store.readTail('webhook', 'ci', { limit: 500 }).length };
   } finally { off(); w.stop(); }
   return r;
 }
 {
-  const r = await batchesLeg(ENG, 'batches');
+  const r = await batchesLeg(ENG, 'batches', 1);
   ok(r.stored === 100 && r.records === 100 && r.trims === 1, `① a hundred push batches for one conversation (${r.stored} stored, ${r.records} in its log): ${r.trims} trim (the gate: once in TRIM_EVERY_MS, as the poll road)`, r);
   const GATE = "        if (b.appended && (!en.trimmedAt || now() - en.trimmedAt >= TRIM_EVERY_MS) && (typeof store.rewriteTake !== 'function' || store.rewriteTake())) { en.trimmedAt = now(); trims.push(convId); }   // r5834 (1): the store's one pace — put off, owed";   // B-574d (r5834): the gate as it stands
   await redOf(ESRC, GATE, async () => {
-    const rn = await batchesLeg(M.load('src/server/channels-engine.js', anchored(ESRC, GATE, '        trims.push(convId);', 'a push road with no gate (the release\'s)'), 'no-gate'), 'batches-red');
+    const rn = await batchesLeg(M.load('src/server/channels-engine.js', anchored(ESRC, GATE, '        trims.push(convId);', 'a push road with no gate (the release\'s)'), 'no-gate'), 'batches-red', 100);
     ok(rn.trims === 100, `① RED CONTROL: a push road with no gate — ${rn.trims} trims for a hundred batches, a whole read of the log each — the leg above would go red`, rn);
   });
 }
@@ -206,10 +209,10 @@ async function paceLeg(EM, tag) {
   let k = 0;
   const push = async (id) => {
     k++;
-    const c = callers[id];
+    const c = callers[id], asked = trimmed.length;
     const rec = WR.toRecord({ adapterId: 'webhook', slug: id, caller: { id: c.id, name: c.name }, value: { text: `deploy ${k}` }, bodyText: JSON.stringify({ text: `deploy ${k}` }), eventId: `${c.id}:k${k}`, at: clock, mapping: { textPath: 'text' } });
     const r = await e.pushInbound('webhook', { kind: 'record', convId: id, eventId: rec.vendorId, record: rec });
-    for (let i = 0; i < 400 && lastPush(id) !== clock; i++) await turns(2);
+    await until(() => lastPush(id) === clock && (stamp(id) !== clock || trimmed.slice(asked).includes(id)));   // the batch landed, and where it wrote the stamp, that trim was asked
     await turns(5);
     return r;
   };

@@ -175,7 +175,7 @@ try {
         if (room() < 0) { console.log(`  · pairs ${i} to ${TRIES}: NOT RUN — ${Math.round(timeLeft() / 1000)} s of the suite's own clock left, a try takes up to ${Math.round(worst / 1000)} s`); break; }
         pairs = i;
         for (const [hand, back] of hands) {
-          const t = Date.now(), x = await cancelBackRoad({ back, watch: true }), r = readTry(x, { forced: isForced, keyless: hand === 'keyless' });
+          const t = Date.now(), x = await cancelBackRoad({ back, watch: true, ahead: false }), r = readTry(x, { forced: isForced, keyless: hand === 'keyless' });
           worst = Math.max(worst, Date.now() - t); got[hand].push({ x, r });
           console.log(`  · ${hand}, try ${i}: ${wordsOf(r)} — marks between the exit and the next back ${marksOf(x)}; the browser's index at the three backs ${x.probe.steps.map((p) => p.join('→')).join(', ')}; the page was given ${(x.inputs || []).map(([k]) => k).join(' ') || 'nothing'}; the tab at ${x.probe.after}; fwd «${x.fwd}» rows «${x.probe.rowsAt}» (loads ${x.loads}, restored ${x.restored}, said ${x.said}, its back rows ${x.popped})`);
         }

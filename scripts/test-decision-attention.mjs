@@ -14,7 +14,8 @@
 //   ⑥ NEVER JUDGE: the account's field ⇒ its tags gone and 0 calls; cleared ⇒ back;
 //   ⑦ THE SWITCH: the attention feature off ⇒ 0 calls, `judging` false;
 //   ⑧ THE DRAFT: the catalogue (20 questions) asked of each labeled example, PROPOSED lines (applied: false); again ⇒ memo;
-//   ⑨ CONTROL (scripts/mutant-copy.mjs): the scan's candidate rule bypassed in a scratch copy ⇒ the census of ② is RED.
+//   ⑨ CONTROL (scripts/mutant-copy.mjs): the scan's candidate rule bypassed in a scratch copy ⇒ the census of ② is RED; a row handed over
+//     while it waits in the queue, placed; and the scene ① stood on till r17872 (the judge begun before the hand-overs), five calls for four.
 // (② first caught a real race: a row queued by a read BEFORE its hand-over was judged — each call re-asks the row as it is now.)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -78,7 +79,10 @@ const world = () => new Map(TITLES.map((title, i) => [`c${i}`, { id: `c${i}`, ti
 const settings = { 'decision.attentionBlock': 'Invoices and contracts matter to me.' };
 let plug = { enabled: true, config: { attention: true } };
 const decisionEngine = createDecisionEngine({ REPO, fetch: fakeFetch, now, quiet, plug: () => plug });   // the shared harness (B-0f37)
-async function engines(name, W, engineMod = ENG, fresh = true) {
+/** `begun` (a wait on a fact): the pass's own broadcast queues its rows and the judge begins KICK_MS later; the hand-overs land behind that fact.
+ *  Without it the world is formed with the judge's switch OFF, as ⑩'s content world is (r5012): on the hosted runner the two hand-overs took longer
+ *  than those 200 ms, a row still to be handed over was judged, and ①'s wait for exactly four calls stood 120 s before five (red there twice, 主开发 r17872) */
+async function engines(name, W, engineMod = ENG, fresh = true, { begun = null } = {}) {
   const dataDir = path.join(ROOT, name);
   if (fresh) {
     fs.mkdirSync(path.join(dataDir, 'channels'), { recursive: true });
@@ -90,8 +94,13 @@ async function engines(name, W, engineMod = ENG, fresh = true) {
   const decision = decisionEngine(dataDir);
   const eng = engineMod.create({ dataDir, registry, env: {}, now, broadcast: (m) => events.push(m), serverSetting: (k) => settings[k], liveSessions: () => [], deliver: null, log: quiet, decisionEngine: decision });
   if (fresh) {
-    await eng.pass('im', { force: true });
-    for (const id of FACT) { const r = await eng.setAssignment('im', id, { principal: { kind: 'agent', id: `cid-${id}`, name: `Agent ${id}` }, mode: 'all' }); if (!r.ok) console.log('    setAssignment', JSON.stringify(r)); }
+    const was = plug;
+    if (!begun) plug = { ...was, config: { ...was.config, attention: false } };
+    try {
+      await eng.pass('im', { force: true });
+      if (begun) await begun(eng);
+      for (const id of FACT) { const r = await eng.setAssignment('im', id, { principal: { kind: 'agent', id: `cid-${id}`, name: `Agent ${id}` }, mode: 'all' }); if (!r.ok) console.log('    setAssignment', JSON.stringify(r)); }
+    } finally { plug = was; }
   }
   return { eng, events, dataDir, decision };
 }
@@ -255,11 +264,25 @@ const anchor2 = "const v = typeof viewNow === 'function' ? viewNow(queued.key) :
 ok(attSrc.includes(anchor2), 'ANCHOR: each call reads the row as it is now');
 const attMut2 = MUT.write('src/server/channels-attention.js', editAnchor(attSrc, anchor2, 'const v = queued;', "src/server/channels-attention.js"), 'stale-row');
 const engMut2 = MUT.load('src/server/channels-engine.js', editAnchor(engSrc, "require('./channels-attention.js')", `require(${JSON.stringify(attMut2)})`, "src/server/channels-engine.js"), 'mut-stale');
-n = got.length;
-const C2 = await engines('control-stale', world(), engMut2);
-C2.eng.digest();
-await idle(C2.eng);
-ok(factNamed(got.slice(n)).length >= 1, `CONTROL: judging the QUEUED snapshot (no re-read before the call) sends the rows handed over after they were queued (${factNamed(got.slice(n)).length}) — the race leg ② caught`);
+// THE HAND-OVER MEETS A JUDGE THAT HAS BEGUN, PLACED (r17872): the vendor holds the judge's three calls, the three other rows wait in the queue,
+// then the two hand-overs land and the hold opens. Which rows wait is the world's order: the handed ones last and oldest, or as they stand in ①
+const handedLast = () => { const w = world(); for (const id of FACT) { const x = w.get(id); w.delete(id); for (const r of x.recs) r.at -= 15 * 60e3; w.set(id, x); } return w; };
+async function handedMeanwhile(name, W, mod) {
+  let open = null, placed = false; const n0 = got.length;
+  J.holdAll = new Promise((r) => { open = r; });
+  let E = null;
+  try {
+    E = await engines(name, W, mod, true, { begun: async (eng) => { placed = await until(() => { const st = eng.attention.status(); return J.heldCount === 3 && st.inFlight === 3 && st.queued === 3; },
+      () => { const st = eng.attention.status(); return `${name}: three calls held at the vendor, three rows waiting (${J.heldCount} held, ${st.inFlight} in flight, ${st.queued} queued)`; }); } });
+  } finally { J.holdAll = null; open(); }
+  E.eng.digest();
+  await idle(E.eng);
+  return { placed, calls: got.length - n0, handed: factNamed(got.splice(n0)).length };   // its calls given back: every later leg reads its own
+}
+const late = await handedMeanwhile('handed-late', handedLast(), ENG), stale = await handedMeanwhile('control-stale', handedLast(), engMut2), first = await handedMeanwhile('judge-first', world(), ENG);
+ok(late.placed && late.calls === 4 && late.handed === 0, "a row handed over while it waits in the queue is never sent: each call asks the row as it is now (4 calls, none names a handed row)", late);
+ok(stale.placed && stale.calls === 6 && stale.handed === 2, `CONTROL: judging the QUEUED snapshot (no re-read before the call) sends the rows handed over after they were queued (${stale.handed}) — the race leg ② caught`, stale);
+ok(first.placed && first.calls === 5 && first.handed === 1, "RED (the scene ① stood on till r17872: the judge begins, then the rows are handed over): FIVE calls, one of them for a row handed over after its call went out", first);
 // r2988: the RED of ①'s in-flight leg, made by a HELD promise (never by load): the scan with the in-flight guard removed in a copy —
 // the last row's call held, two reads queue that very row again (the queue's own size, read at once)
 const anchor3 = 'queue.has(v.key) || flying.has(v.key) ||';

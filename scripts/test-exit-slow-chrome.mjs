@@ -16,7 +16,9 @@
 //      (round 3: none)
 //   ⑦ a cancelled exit, then a back: G3's road onto a page before VibeSpace that answers 204 — after the stay, the next
 //      back is ours: the 「再返回一次退出」 toast on the same document (round 3: no sentinel above the page — the
-//      browser's own back LOADED the older document)
+//      browser's own back LOADED the older document). A key of the person's goes ahead of that back (keyAhead, r17872): with
+//      no input at all the browser steps over the page, by row B-0673 as it was closed, and so did once a back that ran
+//      before the browser had heard its own key
 //   ⑧ a tap while the exit's go() is pending (G7's road, the older document answering in 6 s; the tap — its pointerdown
 //      and pointerup, round 7 — 1 s in): the go() is ABORTED by the step onto the sentinel above — the page stays,
 //      re-armed, the older document never loads (round 3: the traversal went on and the older document booted — the tap
@@ -77,8 +79,8 @@ try {
       G.later, G.later.held >= 1 && gateOf(G.later.onApp) && gateOf(G.later.booted) && G.later.incidents.length === 1 && gateOf(/a slow exit/.test(G.later.incidents[0])) && gateOf(/slow:\d+/.test(G.later.rows)) && gateOf(/cost:slow/.test(G.later.rows)) && G.later.slow >= 11900, G.later);
     judged(`${C}⑦ RED (round 3): a cancelled exit (the page before VibeSpace answers 204), then a back — no sentinel above the page: the browser's own back LOADED the older document`,
       R.back, !!R.back && R.back.armed && R.back.asked === 2 && !R.back.same && R.back.loads + R.back.restored === 1, R.back);
-    judged(`${C}⑦ the shipped rules: after the stay the page stands on a sentinel again (rearm why cancelled), and the next back is ours — the 「再返回一次退出」 toast on the same document, no load`,
-      G.back, G.back.armed && G.back.asked === 2 && G.back.stayed?.st?.vs === 1 && G.back.same && G.back.said && G.back.loads === 0 && /cancelled rearm:cancelled/.test(G.back.rows), G.back);
+    judged(`${C}⑦ the shipped rules: after the stay the page stands on a sentinel again (rearm why cancelled), and the next back, behind a key of the person's, is ours — the 「再返回一次退出」 toast on the same document, no load`,
+      G.back, G.back.armed && G.back.asked === 2 && G.back.keyed === true && G.back.stayed?.st?.vs === 1 && G.back.same && G.back.said && G.back.loads === 0 && /cancelled rearm:cancelled/.test(G.back.rows) && !/input/.test(G.back.rows), G.back);   // (that key was no tap of the page's)
     // 主开发 r13667 (row B-0673): ⑦'s PROBE, printed for both rule sets on every run, green or red — no judge reads it. Since r15145 it
     // begins with the browser's own word on the cause: how many times it marked an entry skippable between the exit and the next back
     // (round 3 pushes nothing at the stay: none is its ready control)
