@@ -11,12 +11,13 @@
 //      mark; and the window drawn anew after it counts the file as it is now
 //   §5 after a restart of the hub, or once 512 newer rows took its place: found again from the file alone, or refused where it held a card of the hub's or a rewind's row. WHAT IS COMPARED THEN is
 //      the place and the 4 KiB behind it, not the end that was counted (the mark does not carry it): a line taken out farther on, the file longer since, is answered one place off. That limit is a leg here
+//   §6 a list may be a whole file's: its index, its map and its search go in slices, the loop given back between them (how long a turn holds it: scripts/test-view-own-read-holds.mjs)
 // THE OTHER HALF, who asks and when: scripts/test-view-own-read-asks.mjs. Their one world, the hub's own roads over made-up transcripts, and how a red is made: scripts/lib/view-own-read-world.mjs.
-import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
+import { anchored } from './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { ok, report, J, HANDED, MM, CWD, BUF, X, T0, uid, sess, typed, said, wrote, answered, talk, sizeOf, world, grow, lineAt, faces, bare, same, listOf, of, LIVE, red, HUB, BIG, MORE, sources, card, SHORT } from './lib/view-own-read-world.mjs';
+import { ok, report, read, mod, J, HANDED, MM, MUT, CWD, BUF, X, T0, uid, sess, typed, said, wrote, answered, talk, sizeOf, world, grow, lineAt, faces, bare, same, listOf, of, LIVE, red, HUB, BIG, MORE, sources, card, SHORT } from './lib/view-own-read-world.mjs';
 
 const require = createRequire(import.meta.url);
 
@@ -429,5 +430,50 @@ const older = async (H) => {
   ok(same(g.before, [null, g.k]) && g.k > 0 && g.newest && g.stamp === null && g.found === 0, 'the older lines of a window whose mark is kept no more: no other window\'s place is said for it, and a page by the mark brings its own back', g);
   const other = await red('its-ids-newest', { 'src/session-store.js': [['(mark && conv ? _viewStamps.get(_listKey(conv, mark)) : viewId && _viewStamps.get(viewId)) || null;', '(mark && conv && _viewStamps.get(_listKey(conv, mark))) || (viewId && _viewStamps.get(viewId)) || null;']] }, older);   // stale-pins: kept — the red copy's own text
   ok(!other.threw && !!other.stamp && other.stamp.byte > 0, 'RED (its id\'s newest in its place): the second window\'s first line is taken for the first one\'s', { stamp: other.stamp, threw: other.threw });
+}
+
+console.log('§6 a list as long as its file, in slices');
+/** BY COUNT AND BY NO CLOCK: every look at a clock says 30 ms more than the last, so a slice ends at its first look; the turns of the loop are counted beside it */
+const MW = mod('src/message-window.js').MessageWindow.prototype, hurried = async (what, on, fn) => {
+  const was = Object.getOwnPropertyDescriptor(what, on), from = what[on](); let k = 0;
+  Object.defineProperty(what, on, { value: () => from + 30 * ++k, configurable: true, writable: true });
+  try { return await fn(); } finally { if (was) Object.defineProperty(what, on, was); else delete what[on]; }
+};
+const slices = async (H) => {
+  sources(H.M.N); X.told = []; X.owedNow = null;
+  const w = world(BIG), C = H.M.SS._mergeCounts, r = { most: 0, indexed: 0, asked: [], live: [] }, was = {}, begin = () => lineAt(w, H.M.SS.viewStampOf(w.vid).stamp.byte);
+  H.bound(w, true); const F = await H.attach(w), rs = F.residentMark; grow(w, MORE); for (const k = begin(); (w.recs.length - k) % 64 !== 10;) grow(w, [typed('and one more', 1200)]); H.bound(w, true);   // the store's entry begins behind the window's list: the two parts are joined in an array of this ask's own
+  let n = C.posIndexed, into = r.asked, spin = true;
+  const look = () => { const d = C.posIndexed - n; n += d; r.indexed += d; r.most = Math.max(r.most, d); if (spin) setImmediate(look); };
+  for (const name of ['turnMap', 'turnMapSliced', 'search', 'searchSliced']) { was[name] = MW[name]; MW[name] = function (...a) { into.push(name); return was[name].apply(this, a); }; }
+  was.convertHistoryAsync = MW.convertHistoryAsync; MW.convertHistoryAsync = function (...a) { r.between ??= C.posIndexed === n; return was.convertHistoryAsync.apply(this, a); };
+  setImmediate(look);
+  try {
+    r.page = (await hurried(performance, 'now', () => H.page(w, rs, 0, 30))).total; spin = false;
+    const map = await H.map(w, rs), found = await H.get('m', w, { search: 'answer 1', rs, sid: w.vid }), mm = await listOf(w, begin());
+    into = []; r.map = same(map.turns, JSON.parse(J(mm.turnMap()))) && map.turns.length > 100; r.found = same(found.matches, JSON.parse(J(mm.search('answer 1')))) && found.matches.length > 5;
+    LIVE.set('live-6', { _normalizer: mm, backend: 'claude', claudeSessionId: w.conv, backendSessionId: w.conv, cwd: CWD, clients: new Map(), buffer: '', _historyLoaded: true });
+    into = r.live; await H.map(w, null); await H.get('m', w, { search: 'answer 1' });   // a loaded conversation goes on meanwhile: one moment's answer
+  } finally { spin = false; LIVE.delete('live-6'); Object.assign(MW, was); F.shut(); X.small = false; }
+  return r;
+};
+{
+  const g = await slices(HUB);
+  ok(g.indexed > 250 && g.indexed % 64 === 10 && g.most === 64 && g.page > 250, `the ${g.indexed} records of a list joined from two parts are indexed 64 in a turn of the loop at the most, where the clock says each look that it is time`, g);
+  ok(g.between === true, 'the conversion begins in a turn of its own, behind the last of them', g);
+  ok(g.map && g.found && same(g.asked, ['turnMapSliced', 'searchSliced']) && same(g.live, ['turnMap', 'search']), 'its map and a search in it are asked in slices, and say what they say in one go; a loaded conversation, which goes on meanwhile, answers of one moment', g);
+  const once = await red('indexed-at-once', { 'src/session-store.js': [['    await posInSlices(entry.messages);\n', '']] }, slices);
+  ok(!once.threw && once.indexed === g.indexed && once.most === g.indexed, 'RED (its index made where it is read): every record in one turn', once);
+  const behind = await red('in-the-same-turn', { 'src/transcript-service.js': [['      await new Promise((res) => setImmediate(res));   // the conversion begins in a turn of its own', '      // the conversion begins in a turn of its own']] }, slices);
+  ok(!behind.threw && behind.between === false, 'RED (no turn before the conversion): it begins in the turn the records were read in', behind);
+  const whole = await red('the-map-at-once', { 'src/transcript-service.js': [['await (readHere(v) ? mm.turnMapSliced() : mm.turnMap())', 'mm.turnMap()'], ['await (readHere(v) ? mm.searchSliced(q) : mm.search(q))', 'mm.search(q)']] }, slices);
+  ok(!whole.threw && same(whole.asked, ['turnMap', 'search']), 'RED (the walks of a loaded conversation): its map and its search in one go', whole);
+  // …and what a walk in slices is: a turn of the loop each 64 cards where every look says that it is time
+  const mm = new MM('slices'); await mm.convertHistoryAsync(talk(400, 'walk', 0));
+  const turns = async (P, name, ...a) => { let k = 0, spin = true; const tick = () => { k++; if (spin) setImmediate(tick); }; setImmediate(tick); try { return [await hurried(Date, 'now', () => P[name].call(mm, ...a)), k]; } finally { spin = false; } };
+  const NOTURN = MUT.load('src/message-window.js', anchored(read('src/message-window.js'), 'if (Date.now() - t >= budgetMs) { await turn(); t = Date.now(); }', 'if (Date.now() - t >= budgetMs) t = Date.now();', 'a walk with no turn'), 'no-turn').MessageWindow.prototype;
+  const [m1, t1] = await turns(MW, 'turnMapSliced'), [s1, u1] = await turns(MW, 'searchSliced', 'walk answer'), [m2, t2] = await turns(NOTURN, 'turnMapSliced'), want = Math.floor(mm.total / 64);
+  ok(mm.total === 800 && same(m1, mm.turnMap()) && m1.length === 400 && same(s1, mm.search('walk answer')) && s1.length === 400 && t1 >= want && u1 >= want && same(await mm.searchSliced(''), []), `the map and the search of ${mm.total} cards give the loop back ${want} times`, [t1, u1]);
+  ok(same(m2, m1) && t2 < 4, 'RED (a walk that waits before its first card alone): the same map, the loop given back that once', t2);
 }
 report();

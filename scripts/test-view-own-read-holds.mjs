@@ -7,14 +7,14 @@
 //   NO LEG IS JUDGED BY A CLOCK, but the instrument's own control ② (主开发 r16682): how long a piece of work takes says as much of the machine as of the road. THE MEASURE is one
 //   piece of that very work, read here first: the 64 MiB file of a working conversation converted without its slices. On the machine this was
 //   first read on it held the loop 471 ms and the longest step of the road 125, so a step stands while it holds the loop for less than HALF of
-//   that one piece. Each figure is printed beside the 250 ms, for a reader.
+//   that one piece. Each figure is printed beside the 250 ms, on a slow machine too, and the last line but one names every hold past them: so one over the law is seen in a green log.
 //   ① every shape at 32 MiB (the store's own bound) and at 64 MiB (the bound of a View), read by the real transcript worker.
 //   ② the instrument's control: a planted hold of 300 ms is read as one.
 //   ③ RED, the measure itself: against the sliced conversion of the same file, one piece holds the loop at least three times as long and gives
 //     it back fewer times — so a road that lost its slices is red here.
 //   ④ THE ROAD ITSELF: the hub's own service asked by a window's mark for a page of a list that is 62 MiB of its file, twice (the list as its attach
-//     began it, then as the first answer left it), and for its map: the store's end of the file, the part above it, the conversion, the page cut
-//     from the list. THE SEND IS NOT IN IT: the service hands its answer on as an object; writing it as text is ①'s «as it is sent».
+//     began it, then as the first answer left it), for its map and for a search in it: the store's end of the file, the part above it, the index of its records, the conversion, the
+//     page cut from the list, the walks over all its cards (in slices: 主开发 r18145, a hosted machine read 217 ms here for a list of 131 541 cards, its index made in one go). THE SEND IS NOT IN IT: the service hands its answer on as an object; writing it as text is ①'s «as it is sent».
 // A turn is judged by its HOLD (主开发 r14286 / r14289): its wall gap less the main thread's own wait for a CPU (/proc/thread-self/schedstat,
 // field 2). The files are BUILT here, never a person's; on disk under /var/tmp (src/fixture-guard.js TMP_ROOTS[1]), removed at every exit.
 import fs from 'node:fs';
@@ -67,6 +67,7 @@ const cpuWaitMs = () => {
   try { const n = fs.readSync(SCHED_FD, schedBuf, 0, schedBuf.length, 0); const w = Number(schedBuf.toString('latin1', 0, n).trim().split(/\s+/)[1]); return Number.isFinite(w) ? w / 1e6 : null; } catch { return null; }
 };
 console.log(`each turn judged by ${cpuWaitMs() !== null ? 'its hold (the wall gap less the main thread\'s own wait for a CPU)' : 'its wall gap (this machine keeps no count of the wait for a CPU)'}`);
+const past = [];   // every hold of a step of the road that is over the law, whatever the measure says of it
 /** one step: its answer, the longest hold of a turn, the turns, the whole time */
 async function step(name, fn) {
   const r = { name, longest: 0, wall: 0, turns: 0, ms: 0 };
@@ -79,7 +80,8 @@ async function step(name, fn) {
   r.ms = Math.round(performance.now() - t0);
   await new Promise((z) => setImmediate(z)); look();
   for (const k of ['longest', 'wall']) r[k] = Math.round(r[k]);
-  console.log(`  · ${name}: the longest hold ${r.longest} ms${r.longest >= LAW_MS ? `, past the ${LAW_MS} of the law` : ''} (its wall gap ${r.wall} ms), ${r.turns} turns, ${r.ms} ms in all; the hub's heap ${Math.round(process.memoryUsage().heapUsed / MIB)} MB`);
+  console.log(`  · ${name}: the longest hold ${r.longest} ms, the law ${LAW_MS}${r.longest >= LAW_MS ? ': PAST IT' : ''} (its wall gap ${r.wall} ms), ${r.turns} turns, ${r.ms} ms in all; the hub's heap ${Math.round(process.memoryUsage().heapUsed / MIB)} MB`);
+  if (r.longest >= LAW_MS && !/^[②③]/.test(name)) past.push(`${name}: ${r.longest} ms`);
   return r;
 }
 {
@@ -105,7 +107,7 @@ async function readPart(fp) {
   return { records, facts };
 }
 let piece = null;   // THE MEASURE: how long one piece of the work holds the loop on this machine
-const stands = (r) => r.longest < piece / 2, by = (r) => `(the longest hold ${r.longest} ms; half of one piece of the work is ${Math.round(piece / 2)})`;
+const stands = (r) => r.longest < piece / 2, by = (r) => `(the longest hold ${r.longest} ms, the law ${LAW_MS}; half of one piece of the work is ${Math.round(piece / 2)})`;
 for (const [shape, mib] of [['work', 64], ['work', 32], ...['talk', 'long'].flatMap((s) => [[s, 32], [s, 64]])]) {   // the measure's own file first
   const f = build(shape, mib * MIB);
   console.log(`① «${shape}», ${mib} MiB: ${f.lines} lines, ${f.bytes} bytes`);
@@ -139,9 +141,11 @@ for (const [i, shape] of Object.keys(SHAPES).entries()) {
   const A = await step(`④ «${shape}»: a page from its top`, () => service.page(ref(), { offset: '0', limit: '50', rs, sid: id }));
   const B = await step(`④ «${shape}»: the same again`, () => service.page(ref(), { offset: '0', limit: '50', rs, sid: id }));
   const M = await step(`④ «${shape}»: its map`, () => service.turnmap(ref(), { rs, sid: id }));
-  ok(top(A) && top(B) && A.out.total === B.out.total && M.out.total === A.out.total && M.out.turns.length > 0, `④ ${shape}, premise: each ask was answered from the list: ${A.out && A.out.total} cards`, [A.out && A.out.refused, A.out && A.out.notLoaded, B.out && B.out.total, M.out && M.out.total]);
-  for (const [what, r] of [['a page', A], ['the page again', B], ['the map', M]]) ok(stands(r), `④ ${shape}: ${what} by the window's mark, up to the answer (its text is not written here) — no turn holds the loop for half of one piece ${by(r)}`);
+  const Q = await step(`④ «${shape}»: a search in it`, () => service.searchIndexed(ref(), '12', { rs, sid: id }));
+  ok(top(A) && top(B) && A.out.total === B.out.total && M.out.total === A.out.total && M.out.turns.length > 0 && Q.out.total === A.out.total && Q.out.matches.length > 0, `④ ${shape}, premise: each ask was answered from the list: ${A.out && A.out.total} cards`, [A.out && A.out.refused, A.out && A.out.notLoaded, B.out && B.out.total, M.out && M.out.total, Q.out && Q.out.total]);
+  for (const [what, r] of [['a page', A], ['the page again', B], ['the map', M], ['a search', Q]]) ok(stands(r), `④ ${shape}: ${what} by the window's mark, up to the answer (its text is not written here) — no turn holds the loop for half of one piece ${by(r)}`);
   fs.rmSync(fp, { force: true });
 }
 try { pool.close(); } catch { }
+console.log(past.length ? `PAST THE LAW of ${LAW_MS} ms a turn: ${past.join(' · ')}` : `no step of the road held the loop for the ${LAW_MS} ms of the law`);
 report();

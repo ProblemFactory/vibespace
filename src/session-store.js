@@ -1691,6 +1691,19 @@ function jsonlPosOf(jsonl, key = null, from = undefined) {
   _jsonlPosMemo.set(jsonl, pos);
   return pos;
 }
+/** …made beforehand IN SLICES, the loop given back between them, for a window's own list (readOwn): that may be a whole file's records, in an array of its ask's own, so the index is made anew at each ask.
+ *  In one go it was most of the longest hold of that road (131 541 records of a line each; 主开发 r18145; the figures: kb-file-structure «A VIEW COUNTS ITS OWN READ») */
+const POS_SLICE_MS = 20;
+async function posInSlices(jsonl) {
+  if (_jsonlPosMemo.has(jsonl)) return;
+  const pos = makePos();
+  let t = performance.now();
+  for (let i = 0; i < jsonl.length; i++) {
+    posIndex(pos, jsonl[i], i);
+    if (i % 64 === 63 && performance.now() - t >= POS_SLICE_MS) { await new Promise((r) => { setImmediate(r); }); t = performance.now(); }
+  }
+  if (!_jsonlPosMemo.has(jsonl)) { _mergeCounts.posBuilt++; _jsonlPosMemo.set(jsonl, pos); }   // the store's own array may have got one meanwhile
+}
 /** = jsonl.some((m) => m.type === 'user' && m.timestamp >= ts): for string stamps the greatest one answers (the same order);
  *  a transcript holding a user stamp that is not a string is scanned, as the release did */
 function userAtOrAfter(pos, jsonl, ts) {
@@ -2115,6 +2128,7 @@ class SessionMessages {
         entry = tail ? { ...tail, messages: part.messages.concat(tail.messages), starts: part.starts.concat(tail.starts), spanStart: from } : part;
       }
     } catch (e) { entry = { messages: Object.assign([], { notLoaded: NOT_LOADED, storageHung: !!(e && e.storageHung), retryAt: (e && e.retryAt) || null, readerGone: !!(e && e.readerGone), readerCause: (e && e.readerCause) || null }) }; }
+    await posInSlices(entry.messages);
     this._takenEntry = entry;
     try { this._ensureParsed(); } finally { this._takenEntry = null; }
     if (this.notLoaded) return true;

@@ -24,6 +24,14 @@ const { cardSearchText } = require('./card-search-text.js'); // PURE (E5 unit 1)
 // `cli-record-surprise` for a build it DOES register (a real surprise: the chip's hover says so). Never a card in the chat.
 const _kindsCounted = new Set();
 
+/** A walk over a list, IN SLICES: `steps` stops each STEP cards, and the loop is given back once `budgetMs` of work ran, and before the first of them (what is asked for has just been converted) */
+const STEP = 64, turn = () => new Promise((r) => setImmediate(r));
+async function sliced(steps, budgetMs = 25) {
+  await turn();
+  let t = Date.now();
+  for (const _ of steps) if (Date.now() - t >= budgetMs) { await turn(); t = Date.now(); }
+}
+
 class MessageWindow {
   constructor(sessionId) {
     this.sessionId = sessionId;
@@ -142,38 +150,42 @@ class MessageWindow {
   slice(offset, limit) { const a = Math.max(0, this.idxOf(offset)), b = this.idxOf(offset + limit); return b > 0 ? this.messages.slice(a, b) : []; }
 
   /** Turn boundaries for the minimap: [{turnIndex, startIdx, ts, role, preview?, isCompact?}] */
-  turnMap() {
-    const turns = [];
+  turnMap() { const turns = []; for (const _ of MessageWindow.turnRows(this, turns)); return turns; }
+  /** …the same IN SLICES, the loop given back between them: a window's own list may hold a whole file (src/transcript-service.js readOwnView), a card a line. For a list nobody writes into meanwhile */
+  async turnMapSliced() { const turns = []; await sliced(MessageWindow.turnRows(this, turns)); return turns; }
+  static *turnRows(w, turns) {
     let lastTurn = -1;
-    for (let i = 0; i < this.messages.length; i++) {
-      const m = this.messages[i];
+    for (let i = 0; i < w.messages.length; i++) {
+      if (i % STEP === STEP - 1) yield;
+      const m = w.messages[i];
       // A RETRACTED / rolled-back message is not a turn marker: the minimap
       // must never offer a jump to a turn the harness itself has taken back (§2.10).
       if (m.rewound) continue;
       const turnIndex = m.turnIndex ?? 0;
       // r7067 (b): VibeSpace's own notice carries the number of the turn it fell in, and keeps its own row (as the page's live addTurn)
       if (turnIndex === lastTurn && !m.ownNotice) continue;
-      const entry = { turnIndex, startIdx: this.posOf(i), ts: m.ts, role: m.role };   // E8 cut (i): a position
+      const entry = { turnIndex, startIdx: w.posOf(i), ts: m.ts, role: m.role };   // E8 cut (i): a position
       if (m.isCompact) { entry.isCompact = true; entry.preview = COMPACT_PREVIEW; }
       if (m.role === 'user') Object.assign(entry, turnPreviewOf(m)); // B-40f8: THE preview rule (a note says its sentence)
       turns.push(entry);
       lastTurn = turnIndex;
     }
-    return turns;
   }
 
   /** Search messages by text query → [{index, id, type, preview}] */
-  search(query) {
+  search(query) { const matches = []; for (const _ of MessageWindow.matchRows(this, query, matches)); return matches; }
+  /** …the same in slices, as `turnMapSliced` */
+  async searchSliced(query) { const matches = []; await sliced(MessageWindow.matchRows(this, query, matches)); return matches; }
+  static *matchRows(w, query, matches) {
     const q = String(query || '').toLowerCase();
-    if (!q) return [];
-    const matches = [];
-    for (let i = 0; i < this.messages.length; i++) {
-      const text = this._extractText(this.messages[i]);
+    if (!q) return;
+    for (let i = 0; i < w.messages.length; i++) {
+      if (i % STEP === STEP - 1) yield;
+      const text = w._extractText(w.messages[i]);
       if (text.toLowerCase().includes(q)) {
-        matches.push({ index: this.posOf(i), id: this.messages[i].id, type: this.messages[i].role, preview: text.slice(0, 120) });   // E8 cut (i): a position
+        matches.push({ index: w.posOf(i), id: w.messages[i].id, type: w.messages[i].role, preview: text.slice(0, 120) });   // E8 cut (i): a position
       }
     }
-    return matches;
   }
 
   /** A card's searchable text — src/card-search-text.js in this normalizer's form (`SEARCH_FORM`: a normalizer whose blocks read

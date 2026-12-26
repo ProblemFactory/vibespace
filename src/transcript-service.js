@@ -972,6 +972,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (sm.notLoaded) return refusedBy(sm);
     { const home = N.browserCardsReady(); if (home) await home; }
     for (;;) {
+      await new Promise((res) => setImmediate(res));   // the conversion begins in a turn of its own, behind what reading a whole file's records took
       // THE COUNT AGAINST WHAT WAS READ, before each draft and in its step: in any wait of this road a later window of the list may have taken it on, of a file grown since. What that one counted is read first, or the count would go back
       if (list.n > sm.raw().length) {
         if (!(await sm.readOwn(list))) { ST.dropViewList(list); return MOVED; }
@@ -1059,6 +1060,9 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     return { messages: newest, total: mm.total, ...(stood ? { copyStands: true } : {}), ...floorSaid(r0, v, mm.total - newest.length), ...saidOf(v) };
   }
 
+  /** Was this list read and drawn for the ask (a window's own list, a conversation nobody has loaded)? Then nobody writes into it, and it may hold a whole file: its map and its search go in slices.
+   *  A loaded conversation's goes on meanwhile: the answer is of one moment */
+  const readHere = (v) => v.read === true || !v.session;
   async function turnmap(ref, { rs, sid } = {}) {
     const r = norm(ref), held = heldUnder(r);
     if (held) { refreshRemote(r, { throttled: true }); return { turns: held.turnMap(), total: held.total, ...floorSaid(r, { mm: held, session: liveSession(r) }) }; }   // (…its look beside it, as a page's)
@@ -1067,7 +1071,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (viaDev) return (await copyMoved(ref)) ? { turns: [], total: 0, refused: COPY_MOVED } : viaDev;
     const v = await listFor(ref, r, { rs, sid }), { mm } = v;
     if (v.moved || (r.host && await copyMoved(ref))) return { turns: [], total: 0, refused: 'resident-moved' };   // …its minimap as its pages (主开发 r12646): never markers placed in another list
-    return { turns: mm.turnMap(), total: mm.total, ...floorSaid(r, v), ...saidOf(v) };
+    return { turns: await (readHere(v) ? mm.turnMapSliced() : mm.turnMap()), total: mm.total, ...floorSaid(r, v), ...saidOf(v) };
   }
 
   async function searchIndexed(ref, q, { rs, sid } = {}) {
@@ -1075,7 +1079,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     if (viaDev) return viaDev;
     const v = await listFor(ref, r, { rs, sid }), { mm } = v;
     if (v.moved) return { matches: [], total: 0, refused: 'resident-moved' };
-    return { matches: mm.search(q), total: mm.total, ...floorSaid(r, v), ...saidOf(v) };
+    return { matches: await (readHere(v) ? mm.searchSliced(q) : mm.search(q)), total: mm.total, ...floorSaid(r, v), ...saidOf(v) };
   }
 
   /** chatStatus + taskState + turnMap composite (the withStatus attach shape).
