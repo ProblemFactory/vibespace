@@ -73,6 +73,7 @@ const RATE_MIN_CALLS = 20;                   // recorded-cost calls before the r
 const MEMO_MAX = 5000;
 const FEATURES = Object.freeze(['attention', 'rules', 'routing', 'inbox']);   // inbox = use ④, the For-you tray's two sections (lane inbox-decision-group)
 const WHY = Object.freeze(['plugin-off', 'feature-off', 'no-key', 'account-never', 'reconnect', 'plan', 'shape', 'backoff', 'daily-budget', 'use-budget', 'per-hour']);   // + use-budget: a use's own cap a day (lane rule-learning)
+const RECORD_GONE = 'record-gone';   // no gate of the road's: the record is no longer one to judge (handed over, answered, labeled: r17896) — its caller drops it, nobody is told
 
 const DIALECTS = Object.freeze({
   openai: { baseUrl: 'https://api.openai.com', path: '/v1/decisions' },
@@ -1176,7 +1177,7 @@ module.exports = {
   attentionThreshold, attentionHits, userBlockOf, attentionRecord, judgedOf, exampleOf, addExample, examplesForInput, criteriaQuestions,
   UNREAD_SENT, TAIL_SENT, INBOX_DUP_MS, IMPLICIT_MS, ADDRESSED, attentionFacts, ageWords, automatedOf, inboxKey, inboxCount, trimMailBody, implicitLabel, needsNowP, rubricClauses,   // lane decision-attention-facts
   QUESTION_TYPES, PROVIDERS, PROVIDER_LABEL, DEFAULT_MODEL, PRICE_PER_MTOK_USD, REFUSED_READ_MAX, readHead, saidCostOf, DAILY_BUDGET_CENTS_DEFAULT, THRESHOLD_DEFAULT, THRESHOLD_RANGE,
-  BACKOFF_MS, RETRY_AFTER_MAX_MS, RATE_MIN_CALLS, MEMO_MAX, FEATURES, WHY, DIALECTS, USES, PLANS, NEVER, JOURNAL_FIELDS, RUBRIC, GOLDEN, CRITERIA_CATALOGUE,
+  BACKOFF_MS, RETRY_AFTER_MAX_MS, RATE_MIN_CALLS, MEMO_MAX, FEATURES, WHY, RECORD_GONE, DIALECTS, USES, PLANS, NEVER, JOURNAL_FIELDS, RUBRIC, GOLDEN, CRITERIA_CATALOGUE,
   dialectOf, urlOf, questionError, buildRequest, normalizeAnswers, usageOf, estimateUsd, usdOf, estTokens, questionTokens,
   cutHeadTail, fitTokens, maskAddresses, eraseSecrets, scrub, cleanPart, scrubQuestions, inputPlan, buildInput, memoMaterial, memoKey, batchQuestions, unbatchAnswers,
   READOUT_WARN_AT, READOUT_USES, moneyText, decisionTodayLine, monthSpend, daySpendByUse,   // lane decision-spend-readout

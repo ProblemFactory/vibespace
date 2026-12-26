@@ -10,7 +10,8 @@
  *  · THE CALLS: ONE record per call (D1's probe, 2026-10-12: five records in one call changed the needs_now verdicts
  *    — agreement 12/20 — for a 9 % token saving), every rubric question in that one call, through D1's engine
  *    `judge('attention', …)` — the ONE caller, its memo (a redraw, a reopen, a restart never re-bill), its budget, its
- *    walls. A QUEUE, at most CONCURRENCY in flight, every row asked AGAIN as it is now right before its call; a refusal that holds for every row (no key, a switch off, the
+ *    walls. A QUEUE, at most CONCURRENCY in flight, every row asked AGAIN as it is now right before its call, and once more by the
+ *    engine when the call's reservation is on disk (`stands`: a row handed over in that write is not sent); a refusal that holds for every row (no key, a switch off, the
  *    day's budget, the hour's cap, a backoff) empties the queue — the next read queues again;
  *  · ASYNC: the rows are drawn first; a verdict is patched in by ONE partial broadcast of its row (`notify([key])`) —
  *    the first screen never waits on a judgment (the scale law);
@@ -242,7 +243,8 @@ function create({ dataDir, decision = null, serverSetting = () => undefined, now
     // handed to an agent, answered by the owner or labeled (the census caught a hand-over landing between the two)
     const v = typeof viewNow === 'function' ? viewNow(queued.key) : queued;
     const lastAt = Number(v && v.lastAt) || 0;
-    if (!v || accountNever(v.adapterId) || !FO.judgeCandidate(v, now(), pol()) || labelOf(v.key, lastAt)) return;
+    const judged = (x) => !!x && FO.judgeCandidate(x, now(), pol()) && !labelOf(x.key, lastAt);
+    if (!judged(v) || accountNever(v.adapterId)) return;
     const mp = memoParts(v.key, lastAt);
     const block = hasBlock();
     const c = rowFacts(v), since = Number(c.readAt) || 0;
@@ -250,7 +252,8 @@ function create({ dataDir, decision = null, serverSetting = () => undefined, now
     try { tail = tailOf(v, { since, limit: since > 0 ? M.UNREAD_SENT : M.TAIL_SENT }) || []; } catch { tail = []; }
     const f = factsFor(v, tail, c);
     const parts = { rubric: M.rubricText({ hasBlock: block }), userBlock: userBlock(), examples: M.examplesForInput(examples), ...M.attentionRecord(v, tail, f.line, { since: f.ctx.readAt, unread: f.ctx.unread, mail: !!f.ctx.mail }) };
-    const r = await decision.judge('attention', parts, { questions: M.rubricQuestions({ hasBlock: block }), memo: mp, accountNever: accountNever(v.adapterId), perHour: PER_HOUR });
+    const r = await decision.judge('attention', parts, { questions: M.rubricQuestions({ hasBlock: block }), memo: mp, accountNever: () => accountNever(v.adapterId), stands: () => judged(typeof viewNow === 'function' ? viewNow(v.key) : v), perHour: PER_HOUR });
+    if (r && r.why === M.RECORD_GONE) return;   // handed over, answered or labeled while the call was being reserved: as if it had been so before
     if (!r || !r.ok) { lastWhy = r ? r.why : 'no-answer'; stats.refused++; if (STOP.includes(lastWhy)) queue.clear(); return; }
     lastWhy = null;
     if (r.memo) stats.memo++; else stats.calls++;

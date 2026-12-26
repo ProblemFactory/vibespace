@@ -1259,6 +1259,7 @@
 - (2026-12-25) LISTING THE JOBS HELD THE LOOP (row B-9a2a): each time in words made its formatters anew, and the list told every ended job in one turn. 不变量 = a formatter is made once a zone; a list has a bound, says what it leaves out, and is built in slices ⇒ «LISTING THE JOBS HELD THE LOOP»
 - (2026-12-25) OLDER «WHO MAY USE IT» WINDOWS CLOSED BEFORE WHAT STANDS WAS READ (row B-3bb4, by reading): the reading failed, and the picks were gone; a machine's stayed over its old stamp. 不变量 = read first, close then; unread, it stays and its next Save reads first ⇒ «WHAT IT HAD READ»
 - (2026-12-25) A BARE `--` IN THE EXTRA ARGUMENTS SWITCHED OFF WHAT VIBESPACE ADDS TO CLAUDE CODE, who pays among it (row B-4b24, by reading): every word behind it is text. 不变量 = what is added goes in front of where the line's flags end, by ONE rule (`flagsEnd`) ⇒ «B-4b24 (2026-12-25)»
+- (2026-12-26) WHAT A PERSON SAID WHILE A JUDGMENT WAS BEING BOOKED WAS NOT HEARD (主开发 r17896; by reading): «never judge», or a message handed to an agent, in the write before the send. 不变量 = behind a write all a person can have said is asked again, with the gates, in one place ⇒ «WHILE A JUDGMENT»
 
 ## LISTING THE JOBS HELD THE LOOP (row B-9a2a, 主开发 r17883, lane hub-loop-stalls, 2026-12-25)
 
@@ -14471,3 +14472,17 @@ GATE: scripts/test-start-ticks.mjs, a red copy beside each rule; test-orphan-run
 - A PICK OF THE VERY SAME VALUE CHANGES NOTHING IN A LIST, so whoever listens for the list's number does not hear of it: the notes are asked again where an act alone was written, too (`savedRev`).
 - AN ACCOUNT THAT WAITS IS NOT AN OLD ONE (主开发 r17757). Only the account the run paid by went along with a change of the id, so one that a person had picked for the next start, or that a start had put off, was left with the earlier id and forgotten. It goes along with the mark that it waits; the older rule holds for every other: an account saved before the run began on another is nobody's word about the next start. The mark is kept by the run's note, for the act that tells it is forgotten after a week, and the note is written anew by the next hub and by a run that is started in a hold (scripts/test-saved-follows-pays.mjs).
 - WHERE: src/server/conversation-ops.js `noteFollows`, src/routes/persistence.js `savedNote` (`came`) and `accountsGiven`, src/resume-continuity.js `restartCarry` (`again`, `back`, `gone`, `taken`, `unread`, `passed`, `off`), src/ws-create.js. The legs: scripts/test-saved-follows-orders.mjs, WHO PAYS, each cause with a red copy of its own; the pure rows in scripts/test-restart-carry.mjs; the two words side by side in scripts/test-restart-kept-run.mjs ④.
+
+## WHAT A PERSON SAID WHILE A JUDGMENT WAS BEING BOOKED WAS NOT HEARD (主开发 r17896, lane bl-scratch, 2026-12-26; found by reading, no case of it was looked for)
+
+**What could happen.** Before the decision judge (src/server/decision-engine.js `judge`) is asked anything, a line that books the call's cost is written to disk, and the call waits for it. On a slow storage that is seconds. When it was written the switches, the key and the budget were looked at again. Two things a person can say were not: that this account is never to be judged (its answer had been taken before the write), and that the message is no longer one for the judge, handed to an agent or answered meanwhile. The message then left for the judge after the person had said no.
+
+**The cure: one place asks everything again.** `accountNever` is handed to the judge as a question, never as the answer of the moment it was called, and `stands` is a second one: is this still a record to judge? Both are asked with the gates, when the call is booked and once more when the line is on disk (`saidNow` → `verdictOf`). A record that is gone is `record-gone`: nothing is sent, the booking is given back (its slot, the hour, a «released» line in the journal), and nobody is told of a refusal, for the road is well. A question that throws is no yes. Who hands `stands`: the first screen's pass (the row as it is now, by the rule that queued it) and the For-you pass (the item is still one to sort; the pass goes on to the next). The two rule roads hand the question on the account; an account that was removed is not judged.
+
+**The bound.** A rule or a watcher taken off in that write is not asked again: that one message is still judged.
+
+不变量:
+- A check made before a wait is made again behind it, all of it, in the one place that stands right before the act.
+- What a person can take back is handed on as a question. An answer handed on is old by the time it is used.
+
+GATE: scripts/test-decision-journal.mjs ④ (the real pass and the real engine over a storage that holds the line; a red copy for each), the heavy test-channel-agent-watch ⑪ (both rule roads hand the question).

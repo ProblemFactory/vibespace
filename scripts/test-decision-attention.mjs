@@ -262,7 +262,7 @@ await idle(C.eng);
 ok(factNamed(got.slice(n)).length >= 1, `CONTROL: with the filter bypassed the fact-tagged rows ARE sent (${factNamed(got.slice(n)).length}) — leg ② would be red`);
 const anchor2 = "const v = typeof viewNow === 'function' ? viewNow(queued.key) : queued;";
 ok(attSrc.includes(anchor2), 'ANCHOR: each call reads the row as it is now');
-const attMut2 = MUT.write('src/server/channels-attention.js', editAnchor(attSrc, anchor2, 'const v = queued;', "src/server/channels-attention.js"), 'stale-row');
+const attMut2 = MUT.write('src/server/channels-attention.js', editAnchor(editAnchor(attSrc, anchor2, 'const v = queued;', "src/server/channels-attention.js"), "stands: () => judged(typeof viewNow === 'function' ? viewNow(v.key) : v)", 'stands: null', "src/server/channels-attention.js"), 'stale-row');   // both looks at the row left out: the one before the call and the engine's own behind the booking (r17896)
 const engMut2 = MUT.load('src/server/channels-engine.js', editAnchor(engSrc, "require('./channels-attention.js')", `require(${JSON.stringify(attMut2)})`, "src/server/channels-engine.js"), 'mut-stale');
 // THE HAND-OVER MEETS A JUDGE THAT HAS BEGUN, PLACED (r17872): the vendor holds the judge's three calls, the three other rows wait in the queue,
 // then the two hand-overs land and the hold opens. Which rows wait is the world's order: the handed ones last and oldest, or as they stand in ①

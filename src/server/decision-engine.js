@@ -3,7 +3,7 @@
  * THE DECISION ENGINE (lane decision-core, D1 of docs/design-decision-api.zh.md) — ORCH, and the ONLY caller of
  * a decisions API in the tree (scripts/test-vendor-whitelist.mjs allowlists this file alone, by its gates).
  *
- * `judge(use, parts, {questions, memo, accountNever, perHour})`:
+ * `judge(use, parts, {questions, memo, accountNever, stands, perHour})`:
  *   1. the MEMO (data/decision-memo.json, LRU 5 000, + memory) — a hit makes NO call;
  *   2. the key from the registry row (`resolveIntegration('llm')`: the user's own > the cluster preset > none) and the
  *      LLM plugin's switches + budget + judging model (src/plugins/llm.js attaches its record here — lane
@@ -13,7 +13,10 @@
  *      provider refused, a backoff, the day's budget spent (SETTLED + the open RESERVATIONS + this estimate, in USD),
  *      the hour: a QUIET named refusal (journalled once per reason per 5 min; the day's budget stop says ONE server
  *      notice) — and on a pass the estimate is reserved IN THE SAME synchronous step (`reserve`), so N judgments in
- *      flight with room for one make exactly one call;
+ *      flight with room for one make exactly one call. Once the reservation is on disk EVERYTHING A PERSON CAN HAVE SAID
+ *      MEANWHILE is asked again, in this one place (主开发 r17896): the switches, the key and the budget, the account's «never
+ *      judge» (`accountNever`, a question) and whether the record is still one to judge (`stands`: a row handed over, an item
+ *      answered — refused as `record-gone`, told to nobody). Refused there, nothing is sent and the reservation is given back;
  *   4. ONE fetch to the dialect's URL (every question's owner-written text through `M.scrubQuestions` first — the ONE
  *      scrub, B-d375); the body FROZEN where it is built, serialized ONCE into bytes and sent as a ONE-SHOT stream with
  *      its length (`M.oneShotBody`, the text client's own — lane judge-one-shot-body: Node's fetch re-sends a string body
@@ -317,27 +320,28 @@ function create({ dataDir, integrations = null, fetchImpl = (...a) => globalThis
   function say(next, line) { if (next !== state) { state = next; log.warn?.(`[decision] ${line}`); } }
   /** RESERVE — the verdict and the write in ONE synchronous step (no await between them): the ceiling sees every
    *  call in flight. → {v, id?}. */
-  function reserve(use, { s, cred, accountNever, est, perHour, t }) {
+  function reserve(use, { s, cred, said, est, perHour, t }) {
     const rate = cred ? M.rateOf((usage.rate || {})[rateKey(cred)], M.PRICE_PER_MTOK_USD[cred.provider]) : 0;
     const estUsd = est * rate;
-    const v = verdictOf(use, { s, cred, accountNever, estUsd, perHour, t });
+    const v = verdictOf(use, { s, cred, said, estUsd, perHour, t });
     if (!v.ok) return { v };
     const id = ++openSeq;
     open.set(id, { use, usd: estUsd });
     hourCalls.push(t);
     return { v, id, estUsd };
   }
-  /** the owner's gates and the ceiling, as they stand at `t` → budgetVerdict's answer. `mine` (B-0248): judged AGAIN for a call whose
+  /** the owner's gates and the ceiling, as they stand at `t`, and what was `said` of the account and the record → budgetVerdict's answer, or `record-gone`. `mine` (B-0248): judged AGAIN for a call whose
    *  reservation just landed — its own slot (estimate and hour) is not counted against itself; every other call in flight is */
-  function verdictOf(use, { s, cred, accountNever, estUsd, perHour, t, mine = false }) {
+  function verdictOf(use, { s, cred, said, estUsd, perHour, t, mine = false }) {
     const feature = FEATURE_OF[use];
     while (hourCalls.length && hourCalls[0] <= t - 3600e3) hourCalls.shift();
     const held = use === 'test' ? null : stopOf(cred);   // the owner's Test always calls: it is how a fixed plan is seen
-    return M.budgetVerdict({
-      pluginOn: use === 'test' || s.pluginOn, featureOn: feature === null || s.features[feature] === true, keyPresent: !!cred, accountNever,
+    const v = M.budgetVerdict({
+      pluginOn: use === 'test' || s.pluginOn, featureOn: feature === null || s.features[feature] === true, keyPresent: !!cred, accountNever: said.never,
       reconnect: held === 'reconnect', plan: held === 'plan', shape: held === 'shape', backoffUntil: backoff.until, now: t,
       spentUsd: totalOf(today()).usd + reservedUsd() - (mine ? estUsd : 0), estUsd, ceilingCents: s.dailyBudgetCents, hourCount: hourCalls.length - (mine ? 1 : 0), perHour,
     });
+    return v.ok && said.gone ? { ok: false, why: M.RECORD_GONE } : v;
   }
   /** SETTLE — the reservation leaves; what the call cost lands in the day's counter (a 0-cost error counts nothing).
    *  → the counter's durable() promise (true once on disk), or null when nothing changed */
@@ -588,7 +592,7 @@ function create({ dataDir, integrations = null, fetchImpl = (...a) => globalThis
     if (jSeq !== j0 && !(r && r.why === 'reservation-unwritten')) { try { await W().durable(F.journal, { timeoutMs: reserveLandMs }); } catch { } }   // B-0248: its journal lines on disk before the answer (bounded; never a refusal)
     return r;
   }
-  async function judgeCall(use, parts, { questions, memo: memoParts = null, accountNever = false, perHour = Infinity, resolved = null } = {}, call) {
+  async function judgeCall(use, parts, { questions, memo: memoParts = null, accountNever = false, stands = null, perHour = Infinity, resolved = null } = {}, call) {
     const n = Array.isArray(parts && parts.records) ? parts.records.length : 1;
     if (n > M.inputPlan(use).batch) throw new Error(`a ${use} judgment takes at most ${M.inputPlan(use).batch} record(s)`);
     const qs = n > 1 ? M.batchQuestions(questions, n) : questions;
@@ -603,8 +607,11 @@ function create({ dataDir, integrations = null, fetchImpl = (...a) => globalThis
     if (input.est > input.ceiling) return quiet(use, 'over-ceiling');            // the plan and the builder disagree — never sent
     const est = input.est + M.questionTokens(qs);
     const t = now();
-    const { v, id, estUsd } = reserve(use, { s, cred, accountNever, est, perHour, t });   // budgetVerdict + the reservation, one step
-    if (!v.ok) return quiet(use, v.why, v.retryAt ? { retryAt: v.retryAt } : {});
+    // what a person says of the account and of the record, asked each time the gates are; a question that throws is no yes
+    const saidNow = () => { try { return { never: typeof accountNever === 'function' ? !!accountNever() : accountNever, gone: typeof stands === 'function' && !stands() }; } catch (e) { log.warn?.(`[decision] a ${use} judgment is not sent: whether its record still stands could not be read (${(e && e.code) || 'an error'})`); return { never: false, gone: true }; } };
+    const refuse = (x) => (x.why === M.RECORD_GONE ? { ok: false, why: M.RECORD_GONE } : quiet(use, x.why, x.retryAt ? { retryAt: x.retryAt } : {}));   // a record that is gone is no refusal of the road: nothing to tell
+    const { v, id, estUsd } = reserve(use, { s, cred, said: saidNow(), est, perHour, t });   // budgetVerdict + the reservation, one step
+    if (!v.ok) return refuse(v);
     const reserved = Math.round(estUsd * 1e8) / 1e8;
     const base = { use, call: callOf(id), memo: key, dialect: cred.provider, model: cred.model, est, reserved, truncated: input.truncated, n, keyFp: sha(cred.key).slice(0, 6) };
     // B-0248 (r2417 laws 1–3): THE RESERVATION LINE IS ON DISK BEFORE THE REQUEST IS BUILT — the slot was taken above, in the deciding
@@ -612,9 +619,10 @@ function create({ dataDir, integrations = null, fetchImpl = (...a) => globalThis
     journal({ ...base, outcome: 'reserved' });
     { const landed = await reservationLanded(id, use, t); if (!landed.ok) return { ok: false, why: landed.why, detail: landed.detail }; }
     // …and the owner's gates are judged AGAIN once it landed (its own slot not counted against itself): a switch turned off, a budget
-    // lowered, a row stop or a wall that came while the line was being written is never passed by the write's wait
-    { const again = verdictOf(use, { s: settings(), cred: credential(resolved), accountNever, estUsd, perHour, t: now(), mine: true });   // a key removed meanwhile: no-key
-      if (!again.ok) { giveBack(id, t); journal({ ...base, outcome: 'released', why: again.why }); return quiet(use, again.why, again.retryAt ? { retryAt: again.retryAt } : {}); } }
+    // lowered, a row stop or a wall that came while the line was being written is never passed by the write's wait; nor an account set to
+    // «never judge», nor a record handed over in it (主开发 r17896: the word was taken before the write, the record not asked again)
+    { const again = verdictOf(use, { s: settings(), cred: credential(resolved), said: saidNow(), estUsd, perHour, t: now(), mine: true });   // a key removed meanwhile: no-key
+      if (!again.ok) { giveBack(id, t); journal({ ...base, outcome: 'released', why: again.why }); return refuse(again); } }
     const sent = M.scrubQuestions(qs);   // B-d375: a rule's condition / a choice's description are the owner's words — the ONE scrub
     const body = Object.freeze(M.buildRequest(cred.provider, { model: cred.model, input: input.text, questions: sent }));
     const bytes = new TextEncoder().encode(JSON.stringify(body));   // serialized ONCE — the bytes the one-shot stream sends (never a string body: lane judge-one-shot-body)
@@ -798,7 +806,9 @@ function create({ dataDir, integrations = null, fetchImpl = (...a) => globalThis
       const due = eligible.filter(([it]) => tied.has(it.id));
       untied = eligible.length - due.length;
       for (const [it, f] of due.slice(0, max)) {
-        const r = await judge('inbox', M.inboxScoreInput(it, f, t), { questions: [M.INBOX_QUESTION], memo: M.inboxMemoOf(it, sha, f) });
+        const stands = () => { const x = inbox.openItems().find((y) => y.id === it.id); return !!x && M.inboxEligible(x, now(), f) === true; };   // answered, closed or made urgent since the pass read the tray: not sent, the next one is asked
+        const r = await judge('inbox', M.inboxScoreInput(it, f, t), { questions: [M.INBOX_QUESTION], stands, memo: M.inboxMemoOf(it, sha, f) });
+        if (r.why === M.RECORD_GONE) continue;
         if (!r.ok) { stopped = r.why || 'refused'; break; }
         const v = M.inboxVerdict(r.answers[0]);
         if (inbox.setJudged(it.id, { group: v ? v.group : null, why: v ? v.why : null, p: v ? v.p : null, at: now(), v: M.INBOX.version, facts: f, sig: M.inboxFactsSig(f) })) judged++;

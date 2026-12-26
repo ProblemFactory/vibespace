@@ -7,7 +7,10 @@
 //   ① laws 1+2: a reservation that does not land ⇒ nothing asked, refused by name, its slot given back, never counted (RED: the ask first)
 //   ② law 2: a reservation past its bound ⇒ refused by name, nothing asked
 //   ③ law 3: two at once at the last slot ⇒ one refused (RED: the slot taken after the write, no second look)
-//   ④ the owner's gates judged again once the line landed: a budget lowered meanwhile ⇒ nothing asked (RED: no second look)
+//   ④ the owner's gates judged again once the line landed: a budget lowered meanwhile ⇒ nothing asked (RED: no second look); and, in the
+//      same place (r17896), what a person says in that gap, over the REAL attention pass: the account set to «never judge», the row handed
+//      to an agent, labeled, unreadable; and a For-you item answered in it ⇒ nothing asked, the reservation given back (RED each: the word
+//      and the record taken before the write; a caller that hands its answer, or no question)
 //   ⑤ law 4: a kill between the reservation and the result ⇒ the next start counts it spent, ONCE (RED: a boot that skips reservations)
 //   ⑥ law 5: the trim under an append in flight ⇒ no line lost; the day's rows and a reservation with no result kept (RED: the release's
 //      trim on the loop); the index follows the file through a second trim (every line whole, each once)
@@ -100,15 +103,16 @@ const standIn = () => {
   return W;
 };
 /** the fake provider (openai's dialect): every question answered as a predicate; `hang` never answers (a stop before the answer) */
-const vendor = (asks, { hang = false } = {}) => async (url, opts) => {
+const vendor = (asks, { hang = false, said = null } = {}) => async (url, opts) => {
   asks.push(url);
   if (hang) return new Promise(() => { });
   const req = JSON.parse(await new Response(opts.body).text());
+  if (said) said.push(String(req.input));
   return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ answers: (req.questions || []).map((q) => ({ type: 'predicate', name: q.name, probability: 0.7 })), usage: { input_tokens: 120, output_tokens: 4 } }) };
 };
-const mk = (Mod, { dir, writer, fetchImpl, cents = 100, landMs = 400, log = quiet }) => {
+const mk = (Mod, { dir, writer, fetchImpl, cents = 100, landMs = 400, log = quiet, uses = {} }) => {
   const e = Mod.create({ dataDir: dir, integrations: integ, fetchImpl, writer, now: () => T0, tzOffset: () => 0, log, reserveLandMs: landMs, timeoutMs: 60000 });
-  let c = cents; e.attachPlugin({ peek: () => ({ enabled: true }), settings: () => ({ dailyBudgetCents: c }) }); e.setCents = (x) => { c = x; };
+  let c = cents; e.attachPlugin({ peek: () => ({ enabled: true }), settings: () => ({ ...uses, dailyBudgetCents: c }) }); e.setCents = (x) => { c = x; };
   return e;
 };
 const TEST_WORDS_RE = /spending line could not be written to the data folder — nothing was charged/;   // the Test's sentence for reservation-unwritten (r2581 (3))
@@ -174,6 +178,65 @@ const lowered = async (Mod) => {
   ok(r.asks === 0 && r.error === 'daily-budget' && r.released === 1 && r.inFlight === 0 && r.day === 0, 'a budget LOWERED to nothing while the reservation was written: judged again at its landing — refused (daily-budget), nothing asked, released, nothing counted', r); }
 { const r = await lowered(engineCopy([[AGAIN, '']], 'no-second-look'));
   ok(r.asks === 1, 'CONTROL (a copy without the second look): the vendor is asked past the owner\'s new budget — red', r); }
+
+// r17896 (主开发): WHAT A PERSON SAYS WHILE THE LINE IS WRITTEN is asked again with the gates, in the one place. The word «never judge» was
+// taken before the write and whether the record was handed over was not asked again: a message left for the judge after the person had
+// said no. The REAL attention pass over the real engine; the storage holds the line until the leg has spoken
+const AT = require(path.join(repo, 'src/server/channels-attention.js'));
+const ASRC = fs.readFileSync(path.join(repo, 'src/server/channels-attention.js'), 'utf8');
+const waitFor = async (fn, ms = 20000) => { const t0 = Date.now(); while (!fn() && Date.now() - t0 < ms) await new Promise((r) => setTimeout(r, 5)); return !!fn(); };
+const inTheGap = async (say, { Mod = DE, AMod = AT } = {}) => {
+  const dir = fresh('gap'), W = standIn(), asks = [], P = { never: false, row: {}, broken: false }, F = path.join(dir, JF);
+  const e = mk(Mod, { dir, writer: W, fetchImpl: vendor(asks), uses: { attention: true }, landMs: 60000 });
+  const view = () => { if (P.broken) throw new Error('a planted read that fails'); return { key: 'im/c1', id: 'c1', adapterId: 'im', adapterLabel: 'Chat', kind: 'group', title: 'Budget', lastAt: T0 - 60e3, lastText: 'Can somebody look at this?', ...P.row }; };
+  const a = AMod.create({ dataDir: dir, decision: e, now: () => T0, writer: standIn(), log: quiet, accountNever: () => P.never, viewNow: view, tailOf: () => [{ at: T0 - 60e3, who: 'A colleague', text: 'Can somebody look at this?' }] });
+  const queued = a.note([view()]);
+  W.st.auto = false;
+  const held = await waitFor(() => W.pending(F)), inFlight0 = e.status().today.inFlight;   // the reservation is made, its line not on disk
+  say(P, a, view); W.st.auto = true; W.land();
+  const settled = await waitFor(() => a.idle()); W.land();
+  const j = rows(dir), of = (o) => j.filter((x) => x.outcome === o), res = of('reserved'), rel = of('released');
+  return { queued, held, inFlight0, settled, asks: asks.length, reserved: res.length, paired: res.length === 1 && rel.length === 1 && res[0].call === rel[0].call, why: rel.map((x) => x.why).join(), refusedRows: of('refused').map((x) => x.why).join(), inFlight: e.status().today.inFlight, spent: e.ledger.spentUsd(), day: Object.keys(spend(dir)).length, passRefused: a.status().refused };
+};
+const givenBack = (r) => r.queued === 1 && r.held && r.inFlight0 === 1 && r.settled && r.asks === 0 && r.paired && r.inFlight === 0 && r.spent === 0 && r.day === 0;
+const NEVER = (P) => { P.never = true; };
+const HANDED = (P) => { P.row = { assignment: { source: 'conversation', principal: { kind: 'agent', id: 'agent-1', name: 'Worker' } } }; };
+const WRITTEN_BEFORE = [["    const { v, id, estUsd } = reserve(use, { s, cred, said: saidNow(), est, perHour, t });", "    const said = saidNow();\n    const { v, id, estUsd } = reserve(use, { s, cred, said, est, perHour, t });"], ["cred: credential(resolved), said: saidNow(), estUsd", "cred: credential(resolved), said, estUsd"]];
+const attentionCopy = (a, b, tag) => MUT.load('src/server/channels-attention.js', anchored(ASRC, a, b, tag), tag);
+{ const before = engineCopy(WRITTEN_BEFORE, 'said-before-the-write');
+  const valued = attentionCopy("accountNever: () => accountNever(v.adapterId), stands", "accountNever: accountNever(v.adapterId), stands", 'attention-never-value');
+  const blind = attentionCopy(" stands: () => judged(typeof viewNow === 'function' ? viewNow(v.key) : v),", "", 'attention-no-stands');
+  // nine worlds of their own, side by side: each waits only for the pass's own 200 ms before its first call
+  const [none, never, handed, labeled, broken, redNever, redHanded, redValued, redBlind] = await Promise.all([inTheGap(() => { }), inTheGap(NEVER), inTheGap(HANDED),
+    inTheGap((P, a, view) => { a.label('im/c1', T0 - 60e3, 'not', view()); }), inTheGap((P) => { P.broken = true; }),
+    inTheGap(NEVER, { Mod: before }), inTheGap(HANDED, { Mod: before }), inTheGap(NEVER, { AMod: valued }), inTheGap(HANDED, { AMod: blind })]);
+  ok(none.queued === 1 && none.held && none.settled && none.asks === 1 && none.inFlight === 0 && none.day === 1, 'PREMISE: nothing said while the line is written ⇒ the row is asked, once', none);
+  ok(givenBack(never) && never.why === 'account-never' && never.refusedRows === 'account-never', 'the account set to «never judge» while the reservation was written: nothing asked, the reservation given back (its slot, its line «released»), nothing counted', never);
+  ok(givenBack(handed) && handed.why === DM.RECORD_GONE && handed.refusedRows === '' && handed.passRefused === 0, 'the row HANDED TO AN AGENT while the reservation was written: nothing asked, the reservation given back; no refusal is told (the row left, the road is well)', handed);
+  ok(givenBack(labeled) && labeled.why === DM.RECORD_GONE, '…and a row the person LABELED in it', labeled);
+  ok(givenBack(broken) && broken.why === DM.RECORD_GONE, '…and a row that cannot be read just then: a question without an answer is no yes', broken);
+  ok(redNever.held && redNever.asks === 1, 'CONTROL (a copy that takes the word before the write): the message of an account set to «never judge» goes out — red', redNever);
+  ok(redHanded.held && redHanded.asks === 1, 'CONTROL (the same copy): the message handed to an agent goes out — red', redHanded);
+  ok(redValued.held && redValued.asks === 1, 'CONTROL (a pass that hands the engine its ANSWER on the account, not the question): the message goes out — red', redValued);
+  ok(redBlind.held && redBlind.asks === 1, 'CONTROL (a pass that hands no question about the row): the message handed to an agent goes out — red', redBlind); }
+// …the For-you pass: two items the judge would sort, the first ANSWERED while its own reservation is written
+const trayGap = async (Mod) => {
+  const dir = fresh('tray'), W = standIn(), asks = [], said = [], F = path.join(dir, JF);
+  const e = mk(Mod, { dir, writer: W, fetchImpl: vendor(asks, { said }), uses: { inbox: true }, landMs: 60000 });
+  const item = (id, text) => ({ id, status: 'open', urgency: 'normal', kind: 'ask', sessionKey: 'claude:s1', sessionName: 'Ops agent', createdAt: T0 - 5 * 60e3, text });
+  const items = [item('ut-a', 'Which expense process for the trip?'), item('ut-b', 'Where does the report go?')], judged = [];
+  e.attachInbox({ openItems: () => items.filter((x) => x.status === 'open'), setJudged: (id) => { judged.push(id); return true; }, setFacts: () => { } }, { tickMs: 0 });
+  W.st.auto = false;
+  const p = e.inboxPass();
+  const held = await waitFor(() => W.pending(F));
+  items[0].reply = { text: 'By card.', at: T0 }; W.st.auto = true; W.land();
+  const r = await p; W.land();
+  return { held, asks: asks.length, first: said.filter((x) => x.includes('expense process')).length, second: said.filter((x) => x.includes('report go')).length, judged: judged.join(), stopped: r.stopped, released: rows(dir).filter((x) => x.outcome === 'released').map((x) => x.why).join(), inFlight: e.status().today.inFlight };
+};
+{ const r = await trayGap(DE);
+  ok(r.held && r.asks === 1 && r.first === 0 && r.second === 1 && r.judged === 'ut-b' && r.stopped === null && r.released === DM.RECORD_GONE && r.inFlight === 0, 'a For-you item ANSWERED while its reservation was written: it is not sent, its reservation is given back, and the pass goes on to the next item', r); }
+{ const r = await trayGap(engineCopy([["{ questions: [M.INBOX_QUESTION], stands, memo:", "{ questions: [M.INBOX_QUESTION], memo:"]], 'tray-no-stands'));
+  ok(r.held && r.first === 1, 'CONTROL (a pass that hands no question about the item): the answered item goes out — red', r); }
 
 console.log('⑤ law 4: never under-counted');
 const killed = async (Mod) => {

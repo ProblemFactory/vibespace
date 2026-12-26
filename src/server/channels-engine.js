@@ -710,13 +710,16 @@ function create(deps = {}) {
   const pausedAnswer = () => { const rf = readingFact(); return { ok: false, code: 'store-blocked', paused: true, error: pausedWords(), ...(rf ? { reading: rf } : {}) }; };
   let pausedSaid = false, startOnRead = false, starts = 0;
   const sayPaused = () => { if (pausedSaid) return; pausedSaid = true; if (indexReading()) { log.warn('[channels] the engine waits for the index\'s landing (read in steps after the port opened) — it starts then'); return; } log.warn(`[channels] ${pausedWords()} — the engine does not start${store.index.held && store.index.held() ? '; once the file reads again, restart VibeSpace to load it' : ''}`); };
+  /** the account's «never judge», as it stands when it is asked (each judged road hands the judge this QUESTION, never its answer: r17896);
+   *  an account no longer here is not judged either */
+  function neverJudged(id) { const r = adapterRecords().adapters.find((x) => x.id === id); return !r || r.judge === 'never'; }
   // lane decision-attention (D2): the first screen's JUDGED rows — the scan, the examples, the draft; a verdict is patched
   // in by one partial broadcast of its row. The body it reads = the conversation's newest records (the store's tail).
   const attention = require('./channels-attention.js').create({ dataDir, decision: decisionEngine, serverSetting, now, log, notify: (keys) => notify(keys),
     policy: () => FO.attentionPolicy((k) => serverSetting(k)),   // lane attention-policy: the owner's switches (the judge sees what they let go)
     viewNow: (key) => { const en = indexReading() ? null : store.index.live()[key];   // r12339: no row while the index reads (its attention waits for the landing)
       const rec = en && !en.unlistedAt && adapterRecords().adapters.find((r) => r.id === en.adapterId); return rec ? rowView(rec, en) : null; },
-    accountNever: (id) => { const r = adapterRecords().adapters.find((x) => x.id === id); return !!(r && r.judge === 'never'); },
+    accountNever: neverJudged,
     tailOf: (v, o) => attentionTail(v, o),
     // lane decision-attention-facts: the facts of ONE scan (built once per drain) + the row's read line / own newest message
     facts: () => attentionScanFacts(),
@@ -13052,7 +13055,7 @@ function create(deps = {}) {
       const memo = { id: String(r0.id), rule: ask.join(','), ...(routes.length ? { groups: routes.join(',') } : {}) };
       let res = null;
       try {
-        res = await decisionEngine.judge(routes.length ? 'routing' : 'rule', { body: r0.text || '', thread: tailOf(r0) }, { questions: ask.map((k, i) => F.decisionQuestion(rules.get(k), `q${i + 1}`)), memo, accountNever: rec.judge === 'never' });
+        res = await decisionEngine.judge(routes.length ? 'routing' : 'rule', { body: r0.text || '', thread: tailOf(r0) }, { questions: ask.map((k, i) => F.decisionQuestion(rules.get(k), `q${i + 1}`)), memo, accountNever: () => neverJudged(rec.id) });
       } catch (err) { res = { ok: false, why: `error: ${(err && err.message) || err}`.slice(0, 160) }; }
       if (!res || !res.ok || res.memo) {   // no call made (a refusal, a memo answer): the reserved hour slots go back
         for (const k of ask) { const a = decisionHours.get(k) || []; const i = a.lastIndexOf(t); if (i >= 0) a.splice(i, 1); }
@@ -13124,7 +13127,7 @@ function create(deps = {}) {
       let res = null;
       try {
         // + what was written between (lane reply-infer-owner-between): F's fixed line, never anybody's words — the judge sees the turns around the candidate
-        res = await decisionEngine.judge('reply-infer', { sent: sentText, reply: r0.text || '', gap: `${c.gapMin} minutes`, ...(c.between ? { between: F.inferBetweenLine(c.between) } : {}) }, { questions: [DM.REPLY_INFER_QUESTION], memo: { id: String(r0.id), sent: String(c.sent.id) }, accountNever: rec.judge === 'never' });
+        res = await decisionEngine.judge('reply-infer', { sent: sentText, reply: r0.text || '', gap: `${c.gapMin} minutes`, ...(c.between ? { between: F.inferBetweenLine(c.between) } : {}) }, { questions: [DM.REPLY_INFER_QUESTION], memo: { id: String(r0.id), sent: String(c.sent.id) }, accountNever: () => neverJudged(rec.id) });
       } catch (err) { res = { ok: false, why: `error: ${(err && err.message) || err}`.slice(0, 160) }; }
       if (!res || !res.ok || res.memo) { const a = inferHourly.get(conv) || []; const i = a.lastIndexOf(t); if (i >= 0) a.splice(i, 1); }   // no call made: the slot goes back
       if (!res || !res.ok) { inferSay(rec, convId, (res && res.why) || 'refused', 1); skip(r0, DM.roadWhyOf(res && res.why), { items }); return; }
