@@ -1625,6 +1625,8 @@ function grainStamp(g) {
   return [...a, ...w, ...x, ...y, ...p].join('\n');
 }
 const RULE_LINE = 'p', saysRule = (stamp) => stamp.split('\n').some((l) => l.startsWith(`["${RULE_LINE}",`));
+/** a stamp as a page from before row B-708a wrote it: no rule's line, and no «this group only» at the end of a row's */
+const asBefore = (stamp) => stamp.split('\n').filter((l) => !saysRule(l)).map((l) => l.replace(/^(\["[aw]",.*),"only"\]$/, '$1]')).join('\n');
 /**
  * THE WRITE'S VERDICT on its base: `base` absent (the hub's own writer, an
  * agent's watch) = unconditional, as before; null (a body that says none: a
@@ -1634,16 +1636,18 @@ const RULE_LINE = 'p', saysRule = (stamp) => stamp.split('\n').some((l) => l.sta
  * (`grain-changed`) — the writer re-reads and shows the user the list as it
  * is, never overwrites it. The refusal names the principals that differ, so
  * the words can say who arrived or left. `unsaid`: the stamp of a page from
- * before a rule's own line was of it, whose LISTS are the ones that stand — it
- * does not say which rule it read, so it is judged as a body that says none
- * (round 802: with other lists it is refused, as any stamp of before is).
+ * before a rule's own line, and «this group only», were of it, whose LISTS are
+ * the ones that stand but for that: it does not say which rule it read, or how
+ * far a group reached, so it is judged as a body that says none: it may take
+ * away, and is told to reload where it would give (round 802: with other lists
+ * it is refused, as any stamp of before is).
  */
 function grainBaseVerdict(current, base) {
   if (base === undefined || base === null) return { ok: true };
   if (typeof base !== 'string') return refuse('bad-request', 'base must be the grain stamp the reader was given (a string)');
   const now = grainStamp(current);
   if (now === base) return { ok: true };
-  if (saysRule(now) && base === now.split('\n').filter((l) => !saysRule(l)).join('\n')) return { ok: true, unsaid: true };
+  if (base === asBefore(now)) return { ok: true, unsaid: true };
   const keysOf = (stamp) => new Set(String(stamp).split('\n').map((l) => { try { const v = JSON.parse(l); return Array.isArray(v) && v[0] !== RULE_LINE ? v[1] : null; } catch { return null; } }).filter(Boolean));
   const was = keysOf(base), is = keysOf(now);
   return {

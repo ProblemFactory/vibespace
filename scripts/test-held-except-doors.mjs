@@ -1259,6 +1259,7 @@ console.log('⑱b row B-acf4: «授权给…», the key\'s form and the reach\'s
     ['read = { ...at.limits, scopes: at.scopes }', "read = globalThis.__acf4red === 'first' ? { ...key.limits, scopes: key.scopes } : { ...at.limits, scopes: at.scopes }"],
     ['draw(seen.value, ', "draw(globalThis.__acf4red === 'reach' ? (Array.isArray(mine) ? { taskGroups: mine } : mine) : seen.value, "],
     ['...held.filter((v) => !SCOPES.some((x) => x.verb === v))', "...(globalThis.__acf4red === 'unknown' ? [] : held).filter((v) => !SCOPES.some((x) => x.verb === v))"],
+    ['if (unsent()) {', "if (unsent() && globalThis.__acf4red !== 'quiet') {"],
     ['beside.scopes = beside.scopes || saysNow(\'scopes\');', "beside.scopes = beside.scopes || (globalThis.__acf4red === 'unsaid' ? undefined : saysNow('scopes'));"],
     [': [...new Set(v.map((p) => normPath(p) || p))]);', ": globalThis.__acf4red === 'folder' ? v : globalThis.__acf4red === 'double' ? v.map((p) => normPath(p) || p) : [...new Set(v.map((p) => normPath(p) || p))]);"],
   ], SHARED = [   // …and in what the forms share (src/lib/save-over.js, row B-708a)
@@ -1350,6 +1351,13 @@ console.log('⑱b row B-acf4: «授权给…», the key\'s form and the reach\'s
   const RESUME = AK.scopeOf('conversations.resume').label, v = await veiled(), vRed = await red('hidden', veiled), uRed = await red('unsaid', veiled);
   ok(v.r1 === false && v.hidden && v.says === `Now: ${RESUME}` && J(v.scopes) === J(['conversations.resume']) && J(v.accounts) === J(['subscription']) && v.base === 's2' && v.end === 'Saved', '(c) an account widened here, the verb that opens taken away elsewhere: the form says under the verbs what stands, and its next Save sends no limit it does not show', v);
   ok(vRed.accounts === 'any' && uRed.says === '', '(c) RED: every limit is sent, seen or not: the wider account is written unseen · RED: nothing under the verbs says why the limits are gone', { sent: vRed.accounts, says: uRed.says });
+  // …and what the person changed there and the Save does not send is said beside that verb (主开发 r17813)
+  const told = (f) => { const l = byCls(f.body, 'vw-ak-verbs').children, i = l.findIndex((n) => n._cls.includes('vw-ak-nowline')); return i < 0 ? '' : `${l[i - 1].children[0].value}: ${textOf(l[i])}`; }, TELLS = 'conversations.open: The limits you changed are not saved while this is not ticked.';
+  const tells = async () => { const f = await keyForm({ now: { scopes: ['conversations.resume'] } }), out = []; f.tickAny(); out.push(told(f)); await f.save(); out.push(told(f)); f.tick('conversations.open', true); out.push(told(f)); return out; };
+  const both2 = async () => { const f = await keyForm({ own: { cwdRoots: ['/w/a', '/w/b'] } }), out = []; f.tick('conversations.open', false); f.tick('conversations.resume', false); out.push(told(f)); f.tick('conversations.open', true); byCls(findDeep(f.body, (n) => n.dataset.root === '/w/b'), 'vw-ak-x').click(); f.tick('conversations.open', false); out.push(told(f)); f.tick('conversations.resume', true); out.push(told(f)); return out; };
+  const te = await tells(), b2 = await both2(), teRed = await red('quiet', tells);
+  ok(J(te) === J(['', TELLS, '']) && J(b2) === J(['', TELLS, '']), '(c) a limit changed here that the Save will not send (the verb it hangs on was taken away elsewhere, or un-ticked here with the other): one line beside that verb says so, and goes once it is sent; a key whose limits were not touched has none', { te, b2 });
+  ok(J(teRed) === J(['', '', '']), '(c) RED: «Saved», and no word of the limit that went nowhere', teRed);
   // the other way round: narrowed in sight, then the verb un-ticked
   const narrowed = async () => { const f = await keyForm({ own: { cwdRoots: ['/w/a', '/w/b'] }, over: 's1' }), chip = findDeep(f.body, (n) => n.dataset.root === '/w/b'), opens = findDeep(f.body, (n) => n.tagName === 'INPUT' && n.value === 'conversations.open'); byCls(chip, 'vw-ak-x').click(); opens.checked = false; opens.fire('change'); await f.save(); const b = (f.P.posts[0] || {}).body || {}; return [b.scopes, (b.limits || {}).cwdRoots, f.P.toasts]; };
   const nr = await narrowed(), nrRed = await red('dropped', narrowed);

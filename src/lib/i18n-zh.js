@@ -7829,6 +7829,7 @@ export default {
   "This grant was taken back while the dialog was open, so nothing was saved.": "这个授权在对话框打开期间被收回了，所以没有保存。",   // row B-acf4 (主开发 r17698)
   "Saved, but not for {names}: that was changed somewhere else meanwhile and stays as it is.": "已保存，但不包括 {names}：它同时在别处被改动过，保持现状。",   // row B-acf4 (主开发 r17698)
   "This was changed somewhere else while this window was open, so nothing was saved. The form now shows the current values. What you changed here is kept, with the current value next to it. Check it, then press Save again.": "这个窗口打开期间，这项内容在别处被改动过，所以刚才没有保存。现在显示的是最新内容；你在这里改过的地方保留了你的选择，旁边写着目前的内容。请再看一遍，然后重新按保存。",   // row B-acf4 (主开发 r16986)
+  "The limits you changed are not saved while this is not ticked.": "你改动的限制，在这一项没有勾选时不会保存。",   // 主开发 r17813
   "[cleared at the user's request]": "已按用户要求清除",
   "Clear content…": "清除内容…",
   "Clear content?": "清除这条内容？",

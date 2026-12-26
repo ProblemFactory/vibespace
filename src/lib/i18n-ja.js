@@ -7828,6 +7828,7 @@ export default {
   "This grant was taken back while the dialog was open, so nothing was saved.": "このダイアログを開いている間にこの許可は取り消されたため、保存していません。",   // row B-acf4 (主开发 r17698)
   "Saved, but not for {names}: that was changed somewhere else meanwhile and stays as it is.": "保存しました。ただし {names} は、その間に別の場所で変更されたため、そのままです。",   // row B-acf4 (主开发 r17698)
   "This was changed somewhere else while this window was open, so nothing was saved. The form now shows the current values. What you changed here is kept, with the current value next to it. Check it, then press Save again.": "このウィンドウを開いている間に別の場所で変更されたため、保存されませんでした。現在の内容を表示しています。ここで変更した項目はそのまま残り、その横に現在の内容を示しています。確認してから、もう一度保存を押してください。",   // row B-acf4 (主开发 r16986)
+  "The limits you changed are not saved while this is not ticked.": "変更した制限は、ここにチェックが入っていない間は保存されません。",   // 主开发 r17813
   "[cleared at the user's request]": "ユーザーの要請により消去済み",
   "Clear content…": "内容を消去…",
   "Clear content?": "この内容を消去しますか？",

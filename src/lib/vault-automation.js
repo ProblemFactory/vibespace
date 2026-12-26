@@ -272,12 +272,14 @@ export function showEditDialog(key, data, { refresh } = {}) {
   const changed = changedLine(body, live), form = el('div', 'vw-ak-form');
   body.append(changed.node, form);
   // row B-acf4: the form is of the key AS IT WAS READ (`at`); a Save sends that key's stamp, and one the hub refuses because the key was changed elsewhere reads it again and draws anew
-  let at = key, vp = null, ed = null, base = '', openSeen = false;
+  let at = key, vp = null, ed = null, base = '', openSeen = false, asRead = null;   // asRead: the limits that stand, as the form shows them
   const shape = (scopes, lim) => JSON.stringify([scopes.slice().sort(), Object.keys(lim).sort().map((f) => [f, !Array.isArray(lim[f]) ? lim[f] : f === 'cwdRoots' && lim[f].includes(ALL_PATHS) ? [ALL_PATHS] : lim[f].slice().sort()])]);
   const ticked = () => vp.boxes.filter((b) => b.checked).map((b) => b.value), drawn = () => shape(ticked(), ed.value());
   /** the limits a Save sends: those the person has had in sight since the form was drawn. Where the verb that opens was not ticked in it, that is the permission modes alone (limitsFollowOpen), and the
    *  others go as they were read. Drawn anew with the person's own un-tick of that verb, it still counts as seen: what they took out before it goes with the next Save */
   const limitsShown = () => (openSeen ? ed.value() : { ...at.limits, permissionModes: ed.value().permissionModes });
+  /** the person changed a limit that a Save would not send as the verbs are ticked now: said beside the verb it hangs on (主开发 r17813), never lost under «Saved» without a word */
+  const unsent = () => { const mine = ed.value(), goes = !limited(ticked()) ? asRead : openSeen ? mine : { ...asRead, permissionModes: mine.permissionModes }; return shape([], mine) !== shape([], goes); };
   const draw = (scopes, limits, beside = {}) => {
     vp = verbPicks(scopes);
     form.replaceChildren(el('div', 'vw-ak-sec', t('What it may do')), ...(beside.scopes ? [beside.scopes] : []), vp.node,
@@ -289,6 +291,9 @@ export function showEditDialog(key, data, { refresh } = {}) {
     form.append(limWrap);
     limitsFollowOpen(vp.boxes, limWrap);
     const opens = vp.boxes.find((b) => b.value === OPEN_VERB); openSeen = opens.checked || (openSeen && at.scopes.includes(OPEN_VERB)); opens.addEventListener('change', () => { openSeen = openSeen || opens.checked; });
+    asRead = asRead || ed.value();
+    const line = el('div', 'vw-ak-hint vw-ak-nowline', t('The limits you changed are not saved while this is not ticked.')), say = () => { if (unsent()) { if (!line.parentNode) vp.node.insertBefore(line, vp.node.children[vp.boxes.indexOf(opens) + 1] || null); } else line.remove(); };
+    for (const b of vp.boxes) b.addEventListener('change', say); say();
   };
   draw(key.scopes, key.limits); base = drawn();
   /** Changed elsewhere → 'drawn': what stands, with the person's picks over it, tick by tick (PURE laidOver) · 'stands': what this form holds is what stands · null: the key is not there to be read */
@@ -307,6 +312,7 @@ export function showEditDialog(key, data, { refresh } = {}) {
     }
     // a limit changed here that the form does not show any more (its verb was taken away elsewhere): the verbs say what stands, so the person sees why. It stands here again when they tick that verb
     if (!over.scopes.includes(OPEN_VERB) && Object.keys(beside).some((f) => f !== 'scopes' && !(f === 'permissionModes' && over.scopes.includes(RESUME_VERB)))) beside.scopes = beside.scopes || saysNow('scopes');
+    asRead = now.limits;
     at = now; base = shape(now.scopes, now.limits); draw(over.scopes, { ...now.limits, ...over }, beside); changed.say(since);
     return 'drawn';
   };
