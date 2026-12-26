@@ -963,7 +963,7 @@ import { require, waitEverySave, pass, fail, ck } from './pool-auto-world.mjs'; 
         const landed = await heldMove(null, (H) => H.land()), failed = await heldMove(null, (H) => H.refuse('ENOSPC'));
         ck('step 2 (5) held only for the spend ledger\'s own write: nothing moves and no card is filed while it waits; the landing asks ONCE more and the pool moves it', landed.before.asked === 1 && landed.before.moves === 0 && landed.before.cards === 0 && landed.asked === 2 && landed.moves === 1 && landed.cards === 0, JSON.stringify(landed));
         ck('step 2 (5) …and while that write FAILS the owner is asked instead (one card), nothing moved, nothing asked again', failed.before.cards === 0 && failed.asked === 1 && failed.moves === 0 && failed.cards === 1, JSON.stringify(failed));
-        const noWait = await heldMove(redEng([["landed = await SG.whenItLifts(av, by + (isPictureWhy(av.why) ? SG.NEXT_WAIT_MS - SG.LEDGER_WAIT_MS : 0) - Date.now());", 'landed = false;']], 'bound-no-landing'), (H) => H.land());
+        const noWait = await heldMove(redEng([['do landed = await SG.whenItLifts(av, look ? SG.NEXT_WAIT_MS : by - Date.now());', 'do landed = false;']], 'bound-no-landing'), (H) => H.land());
         ck('step 2 RED (5) a copy that waits for no landing: a write a few milliseconds away hands the pool\'s own move to the owner', noWait.before.cards === 1 && noWait.moves === 0, JSON.stringify(noWait));
         // (主开发 r16329) the choice itself is made again at the landing: the account it was going to met its own limit while it waited, or the
         // person switched «Move without asking» off
@@ -971,9 +971,20 @@ import { require, waitEverySave, pass, fail, ck } from './pool-auto-world.mjs'; 
         const asksNow = (r) => r.before.asked === 1 && r.before.moves === 0 && r.asked === 1 && r.moves === 0 && r.cards === 1;
         const toFull = await heldMove(null, (H) => H.land(), full), toOff = await heldMove(null, (H) => H.land(), off);
         ck('step 2 (5) …while it waited the account it was going to met its own limit, or «Move without asking» was switched off: the landing decides anew — nothing moves, the owner is asked (one card)', asksNow(toFull) && asksNow(toOff), JSON.stringify({ toFull, toOff }));
-        const old = redEng([["      const d = boundDecide(again, session, conv, w, at, { by, notAlso });\n      return d && d.by === 'pool' ? d.done : null;\n", '      return boundMoveByPool(b, session, conv, to, w, now, basis, { by });\n']], 'bound-choice-kept');
+        const old = redEng([["      const d = boundDecide(again, session, conv, w, at, { ...(look ? {} : { by }), notAlso });   // a wait in line used nothing of the ledger's bound\n      return d && d.by === 'pool' ? d.done : null;\n", '      return boundMoveByPool(b, session, conv, to, w, now, basis, { by });\n']], 'bound-choice-kept');
         const rFull = await heldMove(old, (H) => H.land(), full), rOff = await heldMove(old, (H) => H.land(), off);
         ck('step 2 RED (5) a copy that keeps the choice made before the wait: it moves to the account that has no room, and against the switch', rFull.moves === 1 && rOff.moves === 1, JSON.stringify({ rFull, rOff }));
+        // B-54e3 c3a (主开发 r16118 (A)): held for the turn before it on the account it goes to, it stands in line as long as that takes: the owner is asked for nothing that is only a wait
+        const GM = require(path.resolve('src/server/spend-guard.js')), PLACE = ['look:made-up'], inLine = async (E) => {
+          const R = allowWorld(E), SG = R.wb.eng.spendGuard, asked = [], c = R.conv(), m0 = moves.length, was = GM.NEXT_WAIT_MS; let busy = true;
+          SG.authorize = (o) => { asked.push(o.reason); return busy ? Object.defineProperty({ ok: false, why: 'picture-next', detail: 'another turn is out' }, 'places', { value: PLACE }) : { ok: true, identity: o.identity, hold: 'h-made-up' }; }; SG.note = SG.release = () => { };
+          fakeMover(); GM.NEXT_WAIT_MS = 10; const d = atEnd(R, c.s, R.wall); await new Promise((r) => setTimeout(r, 45));   // several of its waits are over
+          const before = { asked: asked.length, moves: moves.length - m0, cards: R.todos.added.length }; busy = false; GM.noteGateFree(['picture-old', 'picture-next'], Date.now(), PLACE); await settle(d); GM.NEXT_WAIT_MS = was;
+          const out = { before, asked: asked.length, moves: moves.length - m0, cards: R.todos.added.length }; endWorld(R.wb); return out;
+        };
+        const line = await inLine(null), once = await inLine(redEng([['while (look && !landed && ', 'while (false && !landed && ']], 'bound-one-wait'));
+        ck('step 2 (6) held behind another turn on the account it goes to: it stands in line, no card is filed, and it moves once at its lift', line.before.asked === 1 && line.before.moves === 0 && line.before.cards === 0 && line.asked === 2 && line.moves === 1 && line.cards === 0, JSON.stringify(line));
+        ck('step 2 RED (6) a copy that waits once: a longer line hands the pool\'s own move to the owner', once.before.cards === 1 && once.moves === 0, JSON.stringify(once));
         // (主开发 r16628) «ALWAYS» at a card whose account (Home) met its limit before the press, the pool's own move to another one held in its turn: the
         // choice made again at the landing never goes back to the account the press named, and the reply names the account it LANDED on
         const heldPress = async (E, meanwhile) => {

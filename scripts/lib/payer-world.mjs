@@ -161,7 +161,7 @@ function wakeRig(sc, G, { live = false, jobs = false, Sh = SH, Dw = DWO, Dl = DE
   const deliver = Dl.create({
     dataDir, activeSessions: sc.sessions, serverSetting: () => undefined, retryClock: clock, log: (...a) => logs.push(a.join(' ')), renderBatch: ROUTES.renderMsgStash, getHosts: () => null, getConvIndex: () => null, emitPeerCard: () => true, onStashChange: () => { if (view) view.changed(); },
     peerMsg: { findPeer: (x) => (up.has(x) ? { name: x, socketPath: '/dev/null' } : null), postToPeer: async (peer, text) => { posts.push({ cid: peer.name, text }); const p = hook.post; hook.post = null; return p || { ok: true, phase: 'written' }; }, postChannelEvent: async () => ({ ok: false }) },
-    authorizeSpend: (q) => { const v = hook.gate || G.g.authorize(q); if (hook.once) hook.gate = hook.once = null; asked.push(v && v.ok ? 'allowed' : (v && v.why) || '?'); return v; }, noteSpend: (r) => G.g.note(r), releaseSpend: (r) => G.g.release(r),
+    authorizeSpend: (q) => { const v = hook.gate || G.g.authorize(q); if (hook.once) hook.gate = hook.once = null; asked.push(v && v.ok ? 'allowed' : (v && v.why) || '?'); return v; }, noteSpend: (r) => G.g.note(r), releaseSpend: (r) => G.g.release(r), spendStands: (q) => G.g.yesStands(q),
   });
   // `hook.claim`: what a hand-over's claim meets, before its frame; `drain`: what it meets behind it, as it takes out what went; `onItsWay`: what happens while a delivery's answer is on its way back to the hand-over; `onReopen`: while the wake's reopen answers;
   // `gate`: a verdict that stands in for the guard's own (`once`: for one ask); `post`: what the next post answers

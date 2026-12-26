@@ -521,7 +521,7 @@ console.log('⑪ (B-574d, 主开发 r16329) THE SPEND LEDGER\'S OWN WRITE: the g
   const c = await held11(CE, (H) => H.refuse('ENOSPC'));
   ok(c.asked === 0 && c.told === 'false' && c.stashed === 1 && c.waits.length === 0, '⑪ the write FAILS: as at every hold — its words go to that conversation\'s next turn, at once', c);
   const GATE = "    if (!isPress(pressed)) { const SG = require('./spend-guard.js'); await SG.whenLedgerHasRoom(); if (SG.hubEnds()) return { done: 'stays', why: 'not_running' }; }\n";
-  const inside = M.load('src/server/connection-engine.js', edit(edit(ENGINE0, GATE, '', 'src/server/connection-engine.js'), "{ spendReason: 'connection-approved-auto', atLanding: false }", "{ spendReason: 'connection-approved-auto' }", 'src/server/connection-engine.js'), 'waits-with-its-waiter-taken');
+  const inside = M.load('src/server/connection-engine.js', edit(edit(ENGINE0, GATE, '', 'src/server/connection-engine.js'), "{ spendReason: 'connection-approved-auto', atLanding: false, owesLift: true }", "{ spendReason: 'connection-approved-auto' }", 'src/server/connection-engine.js'), 'waits-with-its-waiter-taken');
   const x = await held11(inside, (H) => H.land());
   ok(x.onDisk.length === 0 && x.asked === 1, 'RED CONTROL (the wait inside the delivery): the waiter is off the list on disk while its words are in memory alone — a hub that ends there loses the wake for good', x);
   const y = await held11(mutant('await SG.whenLedgerHasRoom(); if (SG.hubEnds()) return', 'await SG.whenLedgerHasRoom(); if (false) return', 'taken-at-the-stop'), (H) => H.guard.endLandingWaits());
@@ -531,7 +531,7 @@ console.log('⑪ (B-574d, 主开发 r16329) THE SPEND LEDGER\'S OWN WRITE: the g
   const z = await stopped11(CE), zx = await stopped11(mutant('await SG.whenLedgerHasRoom(); if (SG.hubEnds()) return', 'if (!(await SG.whenLedgerHasRoom()) && SG.hubEnds()) return', 'the-stop-with-room'));
   ok(z.free > 0 && J(z.waits) === J(['conv-a']) && J(z.after) === J(['conv-a']) && J(z.reasons) === '{}', '⑪ the stop has begun while turns may still be let go: nobody is taken off the list either', z);
   ok(zx.waits.length === 0, 'RED CONTROL (the stop asked only behind a wait that ended): with room left the waiter is taken off the list of a hub that is ending', zx);
-  /** B-54e3 c3a (M4): the ladder says whose turn it is (conversation-deliver whenItsTurn, its own wait: test-spend-looks ⑤); `end`: that turn comes, or the hub is told to stop */
+  /** B-54e3 c3a (M4): the ladder says whose turn it is (conversation-deliver whenItsTurn, its own wait: test-spend-looks-turns); `end`: that turn comes, or the hub is told to stop */
   const inLine = async (mod, stops) => {
     W(['conv-a']); reset(); const H = ledgerHold(path.join(ROOT, 'l11-' + (++folder))), L = ladder(), asked = []; let comes = null; L.whenItsTurn = (cid, reason) => { asked.push(`${cid} ${reason}`); return new Promise((r) => { comes = r; }); };
     const R = rig({ store, mod, L, run }); await R.E.read(id, 'person'); await turns(); const out = { onDisk: waiting11(), asked: asked.join(), early: L.calls.length };

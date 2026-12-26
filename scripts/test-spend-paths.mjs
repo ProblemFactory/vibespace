@@ -5087,9 +5087,11 @@ console.log('\n§5e the two calls that must NOT consume the budget: the probe an
     // lift): the answer cannot be yes, for the same look is run again in the same moment, and nothing is asked, ended or counted behind it
     // …and (r16118 (A)) the FOURTH — a producer that takes its wake off a list on disk asks whether its turn has come before it takes it (whenItsTurn): the answer
     // only ends its wait; what it then delivers is authorized WITH a hold by the ladder under the same reason
-    const JUDGED_PROBES = ['src/server/auto-resume.js:', 'src/server/conversation-deliver.js:', 'src/server/delivery-wake.js:', 'src/server/usage-pool-engine.js:'];
-    ok('§5e every probe in the tracked server source is a JUDGED pre-gate question — auto-resume\'s, a delivery\'s wake before its resume (piece 7), a restart whose payer is not known, a listed wake that waits for its turn on the account; a dispatch\'s compaction is HELD + noted under peer-compact, never probed',
-      probes.length === JUDGED_PROBES.length && verdictOf(JUDGED_PROBES.every((j) => probes.filter((x) => x.startsWith(j)).length === 1)), probes.join(', ') || 'none found');
+    // …and the FIFTH, auto-resume's second (askAnew) — a continue whose record landed when who pays was not known any more: nothing was sent, its wait is back, and the
+    // answer only says which lift it waits for (or that it is asked again at once); the send behind either is authorized WITH a hold, as ever
+    const JUDGED_PROBES = ['src/server/auto-resume.js:', 'src/server/auto-resume.js:', 'src/server/conversation-deliver.js:', 'src/server/delivery-wake.js:', 'src/server/usage-pool-engine.js:'];
+    ok('§5e every probe in the tracked server source is a JUDGED pre-gate question — auto-resume\'s two, a delivery\'s wake before its resume (piece 7), a restart whose payer is not known, a listed wake that waits for its turn on the account; a dispatch\'s compaction is HELD + noted under peer-compact, never probed',
+      probes.length === JUDGED_PROBES.length && verdictOf(JUDGED_PROBES.every((j) => probes.filter((x) => x.startsWith(j)).length === JUDGED_PROBES.filter((k) => k === j).length)), probes.join(', ') || 'none found');
     const sh = read('src/server/stash-handover.js');
     const wakeBody = sh.slice(sh.indexOf('async function handOverWake('), sh.indexOf('function releaseWake('));
     ok('§5e …and the turn a delivery\'s probe precedes is CHARGED: handOverWake posts through the ladder (its own authorize + hold) under the delivery\'s reason, both spelled as literals',

@@ -1798,15 +1798,31 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
    *  B-54e3 c3a (主开发 r16118 M5, M4): one held because what the hub knows of who pays was too old ('picture-old'), or for the turn before it on its
    *  account ('picture-next'), waits here the same way, for the lift of its own conversation (`places`) */
   const ledgerWaits = new Map();   // id → { a: the arm, kind, why, cause, origin, whyJournal, requeue, lift: the hold it waits for, places }
-  function waitForLedger(id, asked, fire) { const lift = asked && asked.refusedFor, a = lift === 'ledger-unwritten' || require('../spend-authorizer.js').isPictureWhy(lift) ? armed.get(id) : null; fire = { ...fire, lift, places: (asked && asked.places) || null }; if (a) ledgerWaits.set(id, { a, ...fire }); }
+  function waitForLedger(id, asked, fire) {
+    const lift = asked && asked.refusedFor, picture = require('../spend-authorizer.js').isPictureWhy(lift), a = lift === 'ledger-unwritten' || picture ? armed.get(id) : null; if (!a) return;
+    fire = { ...fire, lift, places: (asked && asked.places) || null }; ledgerWaits.set(id, { a, ...fire });
+    if (picture) require('./spend-guard.js').noteGateWait(lift, fire.places);   // it is kept for that lift, and says so: a place in the account's line that nobody keeps goes to the next one
+  }
+  /** B-54e3 c3a: ITS RECORD LANDED, AND BY THEN WHO PAYS WAS NOT KNOWN ANY MORE — nothing was sent, the wait is back; an immediate continue has no later ask of its
+   *  own, so it asks what it waits for now, and goes at that lift. Known again already ⇒ it is asked again at once, and only once so (`anew`) */
+  function askAnew(id, session, ident, kind, asFired) {
+    const a = armed.get(id), probe = {}; if (!a || activeSessions.get(id) !== session) return;
+    if (!spendOk(id, session, ident, kind, probe, { hold: false })) { waitForLedger(id, probe, asFired); return; }
+    if (asFired.anew) return;
+    const mine = { a, ...asFired, anew: true, lift: 'picture-old', places: null };
+    ledgerWaits.set(id, mine); setImmediate(() => { if (ledgerWaits.get(id) === mine) askHeld([[id, mine]]); });
+  }
   const owedToLanding = (id) => { const w = ledgerWaits.get(id); return !!w && w.a === armed.get(id) && { why: w.lift, places: w.places }; };   // → false, or the hold it waits for
   function ledgerLanded({ whys = [], places = null } = {}) {
-    const held = [...ledgerWaits].filter(([, f]) => whys.includes(f.lift) && require('../spend-authorizer.js').liftCovers(places, f.places));
+    askHeld([...ledgerWaits].filter(([, f]) => whys.includes(f.lift) && require('../spend-authorizer.js').liftCovers(places, f.places)));
+  }
+  function askHeld(held) {
     for (const [id] of held) ledgerWaits.delete(id);
     for (const [id, f] of held) {
       const session = activeSessions.get(id), a = armed.get(id);
       if (!session || !a || a !== f.a || a.fired || !enabledFor(session) || session._isStreaming) continue;
-      try { if (f.requeue) f.requeue(); else attemptFire(id, session, a, f.kind, f.why, f.cause, f.origin, f.whyJournal ? { whyJournal: f.whyJournal } : {}); } catch (e) { log(`[auto-resume] ${id}: the continue asked at the lift of its hold threw: ${(e && (e.code || e.name)) || 'error'}`); }
+      if (session._arFiring && !f.behind) { const next = { ...f, behind: true }; ledgerWaits.set(id, next); setImmediate(() => { if (ledgerWaits.get(id) === next) askHeld([[id, next]]); }); continue; }   // the ask that was refused is still being put away in this turn of the loop: behind it, once
+      try { if (f.requeue) f.requeue(); else attemptFire(id, session, a, f.kind, f.why, f.cause, f.origin, { ...(f.whyJournal ? { whyJournal: f.whyJournal } : {}), ...(f.anew ? { anew: true } : {}) }); } catch (e) { log(`[auto-resume] ${id}: the continue asked at the lift of its hold threw: ${(e && (e.code || e.name)) || 'error'}`); }
     }
   }
   let offGateFree = require('./spend-guard.js').onGateFree(ledgerLanded);   // its off handle, taken at stop()
@@ -1885,7 +1901,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     }
     return true;
   }
-  function attemptFire(id, session, a, kind, why, cause = null, origin = null, { claim = false, pressed = null, on = null, out = null, tick = null, refused = null, whyJournal = null, requeue = null } = {}) {
+  function attemptFire(id, session, a, kind, why, cause = null, origin = null, { claim = false, pressed = null, on = null, out = null, tick = null, refused = null, whyJournal = null, requeue = null, anew = false } = {}) {
     const now = Date.now();
     // B-9a24 U1: the press's test notes ONE press row (its ask, its charge, its end) — never the single road's counted stamp
     const pressId = pressed ? `rc-${pressed.reqId || 0}-${now.toString(36)}` : null;
@@ -1918,7 +1934,7 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
     // work, and the identity the continue actually LANDS on must be checked
     // again once the gate has had its say.
     if (pressed && !pressSpend(id, session, ident, pressPaid, out)) return false;   // B-9a24 U1: the press's test asks the attended door
-    const asFired = { kind, why, cause, origin, whyJournal, requeue };   // what the ledger's landing asks again (waitForLedger)
+    const asFired = { kind, why, cause, origin, whyJournal, requeue, anew };   // what the ledger's landing asks again (waitForLedger)
     const probe = {};
     if (!pressed) { if (!spendOk(id, session, ident, kind, probe, { hold: false })) { waitForLedger(id, probe, asFired); return false; } }
     if (pressPaid && notePress) { try { notePress(pressId, 1, pressPaid.spendReason); pressNoted = true; } catch (e) { log('[auto-resume] recording the press failed: ' + e.message); } }
@@ -2021,10 +2037,10 @@ function create({ dataDir, activeSessions, sendToSession, serverSetting, broadca
             if (session._moveHold) return 'being-moved';   // round 425: its doors are held while it moves to another account (src/server/conversation-move.js)
             if (inMemoryOnly(a2) && session._turnPersonStop === true) return 'person-stop';   // round 425: a person's Stop while a landed move's own continue was on its way
             if (!enabledFor(session)) return 'switched-off';
-            const i3 = billsOn(id, session) || ident2; if (i3 && i3.missing) return 'payer-not-known'; if ((i3 ? i3.key : null) !== key2) return 'account-moved';
+            const i3 = billsOn(id, session) || (pressed ? ident2 : null); if (!i3 ? !!key2 : i3.missing) return 'payer-not-known'; if ((i3 ? i3.key : null) !== key2) return 'account-moved';   // B-54e3 c3a: nobody named where somebody was is no «as before»
             return null;
           })();
-          if (notNow) { log(`[auto-resume] ${id}: its record landed and nothing was sent (${notNow}) — the wait put back`); giveBack(); if (noteDelivered) { try { noteDelivered(id, false); } catch { } } putBack(() => close(false)); return; }
+          if (notNow) { log(`[auto-resume] ${id}: its record landed and nothing was sent (${notNow}) — the wait put back`); giveBack(); if (noteDelivered) { try { noteDelivered(id, false); } catch { } } putBack(() => { close(false); if (notNow === 'payer-not-known' && !pressed) askAnew(id, session, billsOn(id, session), kind, asFired); }); return; }
           try { ok = deliverContinue(session, verb, continuePromptFor(note, label2, freshRun(id, a2)), (s2, text) => sentNoted(s2, text, sendToSession(id, s2, text, { ...carried, byPress: !!pressPaid }))); } // B-fcd6 (r5988 (e)): the send carries the WORD that a person's press asked it — never the press; B-3d90 item 2: the continue's own record — a rebuild still says VibeSpace sent it
           catch (e) { log(`[auto-resume] ${id}: the '${verb.form}' resume verb threw: ${e.message}`); ok = false; }
           if (noteDelivered) { try { noteDelivered(id, !!ok); } catch { } }   // 主开发 r7378 (1): the delivery's own answer (a reset mark's proof is SENT here, never at its gate)

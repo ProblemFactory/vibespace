@@ -169,12 +169,12 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     let limit = null;
     try {
       const scope = bills._accountId && isPoolScope(bills._accountId) ? bills._accountId : (usageCacheKeyFor ? usageCacheKeyFor(bills) : null), judged = !!(verdict.ok && ended.ok && identity);   // a wake that is refused already asks no limit
-      const mine = asked && asked.scope === scope ? asked : null;
+      const mine = asked && asked.scope === scope && !(asked.late && asked.n < LIMIT_ASKS) ? asked : null;
       // B-54e3 c3a: ITS LIMIT IS READ AHEAD, OFF THE LOOP, as the pools' own rounds read theirs (the engine's quotaVerdictAhead), fresh. A disk that does not answer within
-      // that round's bound says nothing of the limit: the guard judges alone then, and it spends on nothing the hub does not know
+      // that round's bound is asked again, LIMIT_ASKS times in all; then its limit is not known, and it waits by that name (the guard counts turns, it judges no limit)
       if (scope && judged && quotaVerdictAhead && !mine && (asked ? asked.n : 0) < LIMIT_ASKS) {
-        const now1 = { scope, n: (asked ? asked.n : 0) + 1, q: null, threw: null };
-        try { now1.q = await quotaVerdictAhead(scope, { session: bills }); } catch (e) { now1.threw = e || new Error('it threw'); }
+        const now1 = { scope, n: (asked ? asked.n : 0) + 1, q: null, threw: null, late: false };
+        try { now1.q = await quotaVerdictAhead(scope, { session: bills }); } catch (e) { now1.threw = e || new Error('it threw'); now1.late = now1.threw.code === 'ETIMEDOUT'; }
         return startOne(cid, entry, key, backend, place, now1);
       }
       if (mine && mine.threw) throw mine.threw;

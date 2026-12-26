@@ -1133,7 +1133,7 @@ const LEGS = {
     const okA = !!a.answer && a.answer.sent === true && !a.sc.all.includes('s3') && a.sc.all.slice().sort().join(',') === 's1,s2,s4' && a.sc.left.includes('s3') && seen(a.lines) === 1 && a.sc.drainedAt === true;
     const detail = `s3 queued, a press of s3 in flight at its turn (its gate held, then refusing; it answered ${JSON.stringify(a.answer)}) ⇒ s3 sent ${a.sc.all.includes('s3') ? 'yes' : 'no'}, still armed ${a.sc.left.includes('s3') ? 'yes' : 'no'}, the drop said ${seen(a.lines)} time(s), the others ${a.sc.all.join(',') || 'none'}`;
     if (path.resolve(T) !== REPO) return { ok: okA, detail };
-    const cq = engineCopyOf(T, " : s._arFiring ? 'a continue of it is already in flight — if that one is refused, its wait and its timed continue stand' : on !== q.member", " : on !== q.member   /* the plant: no in-flight drop (the turn consumed in silence) */", 'no-inflight-drop');
+    const cq = engineCopyOf(T, " : s._arFiring ? 'a continue of it is already in flight — if that one is refused, its wait and its timed continue stand' : known && on !== q.member", " : known && on !== q.member   /* the plant: no in-flight drop (the turn consumed in silence) */", 'no-inflight-drop');
     if (!cq.planted) { skip('wake-press-inflight RED CONTROL (no in-flight drop): its plant was not in force — not judged'); return { ok: okA, detail }; }
     const b = await scene(cq.M);
     const redOk = seen(b.lines) === 0 && !b.sc.all.includes('s3');
@@ -1186,7 +1186,7 @@ const LEGS = {
   // USABLE member would be continued there under the wake's words naming A, so for that case askQueued's own drop is the only holder
   async 'wake-drops-holders'(T) {
     if (path.resolve(T) !== REPO) return { ok: false, detail: 'judged on this tree only' };
-    const ch = engineCopyOf(T, " : s._isStreaming ? 'it is running a turn' : s._arFiring ? 'a continue of it is already in flight — if that one is refused, its wait and its timed continue stand' : on !== q.member ? 'it lands on another account now' : cold ? 'its pool is cold now — its wait and its timed continue stand' : null;", " : s._arFiring ? 'a continue of it is already in flight — if that one is refused, its wait and its timed continue stand' : cold ? 'its pool is cold now — its wait and its timed continue stand' : null;   /* the plant: the two drops removed */", 'holders');
+    const ch = engineCopyOf(T, " : s._isStreaming ? 'it is running a turn' : s._arFiring ? 'a continue of it is already in flight — if that one is refused, its wait and its timed continue stand' : known && on !== q.member ? 'it lands on another account now' : cold ? 'its pool is cold now — its wait and its timed continue stand' : null;", " : s._arFiring ? 'a continue of it is already in flight — if that one is refused, its wait and its timed continue stand' : cold ? 'its pool is cold now — its wait and its timed continue stand' : null;   /* the plant: the two drops removed */", 'holders');
     if (!ch.planted) return { ok: false, detail: 'the plant (askQueued without its two drops) was not in force' };
     const mv = await offerScene(ch.M, { road: 'wake', n: 4, paceMs: 30, second: false, waitMs: 1000, wallB: true, during: ({ x }) => x.am.ensureSessionPoolLink(x.P, 's3', x.id.B, { why: 'moved while queued' }) });
     const st = await offerScene(ch.M, { road: 'wake', n: 4, paceMs: 30, second: false, waitMs: 1000, during: ({ ss }) => { ss[2]._isStreaming = true; } });

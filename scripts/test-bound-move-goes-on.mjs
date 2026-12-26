@@ -348,7 +348,7 @@ say('— ⑯ THE SPEND LEDGER NOT ON DISK YET');
   };
   const mh = await moveHeld(ENG), heldMove = (x) => x.at.used > 0 && x.at.by === 'pool' && J(x.at.asked) === J(['pool-restart ledger-unwritten']) && x.at.moves === 0 && !x.at.told && x.moves === 1;
   ok(heldMove(mh) && mh.key && J(mh.sent) === J([true]) && mh.said.length === 0 && J(mh.charged) === J(['pool-restart', 'auto-resume']), 'the pool\'s own move held for that write: nothing moves before it lands; then one move, and the conversation goes on by itself, each counted once', mh);
-  const mhX = await moveHeld(engBy('const d = boundDecide(again, session, conv, w, at, { by, notAlso });', 'const d = boundDecide(again, session, conv, { ...w, stop: null }, at, { by, notAlso });', 'stop-lost'));
+  const mhX = await moveHeld(engBy('const d = boundDecide(again, session, conv, w, at, {', 'const d = boundDecide(again, session, conv, { ...w, stop: null }, at, {', 'stop-lost'));
   ok(heldMove(mhX) && !mhX.key && mhX.sent.length === 0 && J(mhX.said) === J([true]) && mhX.why, 'RED, an engine whose second decision has lost the stop: it is moved, and stands there («nothing was sent»)', mhX);
 }
 

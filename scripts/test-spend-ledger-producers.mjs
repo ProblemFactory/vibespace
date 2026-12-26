@@ -69,7 +69,7 @@ const heldStill = (b, why = UNWRITTEN) => b.used === SLOTS && b.asked === 1 && b
   ck('① RED: a restart kept for no landing — every pass of the pool asks it again, the landing asks nothing, nothing is restarted', x.before.asked === 2 && x.asked === 2 && x.ended === 0, x); }
 { const r = await heldForTheLook(() => restartHeld(engMod)), p = await heldForTheLook(() => restartHeld(engMod, { onPage: true }));
   ck('① held because what the hub knows of who pays is too old: nothing is ended, counted or said, a second pass asks nothing, nor does the lift of another conversation; its own asks it ONCE, on the hub\'s road and on a page\'s', heldStill(r.before, LOOK) && r.before.elsewhere === 1 && r.asked === 2 && r.ended === 1 && r.reopened === 1 && r.counted === 1 && heldStill(p.before, LOOK) && p.before.elsewhere === 1 && p.asked === 2 && p.paged === 1 && p.ended === 0 && p.counted === 1, { r, p });
-  const x = await heldForTheLook(() => restartHeld(M.load(ENG_REL, anchored(engText, "  if (isPictureWhy(why)) { holdRestartForLedger(poolId, t, why, places); return; }", '', 'the look\'s restart kept for no lift'), 'restart-no-lift')));
+  const x = await heldForTheLook(() => restartHeld(M.load(ENG_REL, anchored(engText, "  if (isPictureWhy(why)) { holdRestartForLedger(poolId, t, why, places, key); return; }", '', 'the look\'s restart kept for no lift'), 'restart-no-lift')));
   ck('① RED: kept for no lift — every pass of the pool asks it again, and its lift asks nothing', x.before.asked === 2 && x.asked === 2 && x.ended === 0, x); }
 /** the hub's restart whose resume answers after more than the hold's own three minutes (a slow machine, a long transcript) */
 async function restartLong(E) {
@@ -213,7 +213,7 @@ async function resumeHeld(Mod, now, meanwhile = null) {
   ck('③ the conversation met ANOTHER limit while it was held (its arm replaced by one for a later hour), or a turn landed there (its arm spent): the landing sends nothing for the old one, nor does a tick behind it', quiet(ra) && quiet(rs), { ra, rs });
   const xa = await resumeHeld(red(AR, 'if (!session || !a || a !== f.a || a.fired', 'if (!session || !a || a.fired', 'the old wait sent on the new arm'), true, again);
   ck('③ RED: without the look at the arm the old wait\'s continue goes out on the new one, two hours early', xa.atLanding === 1 && xa.counted === 1, xa);
-  const noWait = red(AR, 'if (a) ledgerWaits.set(id, { a, ...fire }); }', 'void a; }', 'a continue kept for no landing');
+  const noWait = red(AR, 'places: (asked && asked.places) || null }; ledgerWaits.set(id, { a, ...fire });', 'places: (asked && asked.places) || null };', 'a continue kept for no landing');
   const x = await resumeHeld(noWait, true), y = await resumeHeld(noWait, false);
   ck('③ RED: kept for no landing — the immediate continue is lost, the timed one is asked by every tick', x.fired === 0 && y.before.asked === 2 && y.atLanding === 0, { x, y }); }
 
@@ -396,7 +396,7 @@ async function armedHeld(mod, { clear = false, closed = false, back = 4000, afte
   ck('⑦ a «Clear content…» pressed while it is held reaches the frame (it is rendered anew at the landing); the hub stopping meanwhile: the landing posts nothing, the notices stay', c.posts === 1 && !c.told && c.cleared && s.posts === 0 && s.left === 1, { c, s });
   const kept = red(SHO, "spendReason: 'stash-retry', fromName: FROM_NAME, cardText, atLanding: false })", "spendReason: 'stash-retry', fromName: FROM_NAME, cardText })", 'the armed hand-over that waits inside its claim'), x = await armedHeld(kept, { clear: true, back: 300 });
   ck('⑦ RED: waiting inside its claim — the frame rendered before the clear goes out with the cleared words', x.held.claimed === 1 && x.posts === 1 && x.told, x);
-  const y = await armedHeld(red(SHO, 'armedHeld.set(marking(cid), { cid, held: String(r.why), places: r.places || null, why, upTo: Math.max(0, ...noticesOf(cid).map(tsOf)) }); waitForLift(r.why, r.places); return;', 'return;', 'the armed hand-over owed to no lift'), { after: 300 });
+  const y = await armedHeld(red(SHO, 'armedHeld.set(marking(cid), { cid, held: String(r.why), places: r.places || null, why, upTo: own ? -1 : Math.max(0, ...noticesOf(cid).map(tsOf)), sids: meant.length ? new Map(meant) : null }); waitForLift(r.why, r.places); return;', 'return;', 'the armed hand-over owed to no lift'), { after: 300 });
   ck('⑦ RED: owed to no lift — the landing asks nothing, the notices wait for a next prompt', y.asks === 1 && y.posts === 0 && y.left === 1, y); }
 
 scene('⑧ the wake of an ENDED conversation: refused at its hand-over\'s own door, after its reopen and its posting mark');

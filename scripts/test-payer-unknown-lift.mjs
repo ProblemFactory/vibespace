@@ -241,7 +241,7 @@ for (const G0 of [GUARD, aloneDeaf]) { // two conversations follow a default tha
   } else { await R1.run(60e3); ok(R1.posts.length === 0 && G.open() === 1, '§4 RED: a guard that looks at the pool\'s default alone keeps that conversation waiting after the pick', { posts: R1.posts.length, open: G.open() }); }
   off(); await x.heal();
 }
-const noOlder = M.load('src/server/stash-handover.js', anchored(shText, 'const was = owed && heldBy(cid, owed.upTo);', 'const was = owed && noticesOf(cid);', 'what waits at the lift, whatever its age'), 'no-older');
+const noOlder = M.load('src/server/stash-handover.js', anchored(shText, 'const was = owed && heldBy(cid, owed);', 'const was = owed && noticesOf(cid);', 'what waits at the lift, whatever its age'), 'no-older');
 // THE TWO FORMS OF «ASKED AGAIN AT THE LIFT» IN ONE COPY: the older line, which asks by the hold's name alone, put back beside the one that ships
 const bothAsk = M.load('src/server/stash-handover.js', anchored(shText, '      for (const [c, q] of [...armedHeld]) if (!q.asking && lifts(q)) {', '      for (const [c, q] of [...armedHeld]) if (whys.includes(q.held)) runArmed(c, q.why, true).catch(() => { });\n      for (const [c, q] of [...armedHeld]) if (!q.asking && lifts(q)) {', 'two forms ask at one lift'), 'both-ask');
 for (const Sh of [SH, noOlder, bothAsk]) { // the person types before the lift: that turn takes the notice, and a line that comes since is meant for the next one
@@ -250,7 +250,7 @@ for (const Sh of [SH, noOlder, bothAsk]) { // the person types before the lift: 
   if (Sh === SH) ok(took === 1 && R.asked.length === 1 && R.posts.length === 0 && R.kept() === 1 && words(G.charged()) === '{}' && R.logs.some((l) => /no turn is started for it/.test(l)), '§4 the notice went with a turn of the person\'s own before the lift: the lift starts no turn for a line that came since', { took, asked: R.asked, posts: R.posts.length, charged: G.charged(), logs: R.logs.slice(-2) });
   else ok(await until(() => R.posts.length === 1), Sh === bothAsk ? '§4 RED: two forms that both ask at the lift: the older one starts a turn for that line' : '§4 RED: a copy that asks only whether something waits starts a turn for that line', { posts: R.posts.length });
 }
-const passedBy = M.load('src/server/stash-handover.js', anchored(shText, 'heldBy = (cid, upTo) => noticesOf(cid).filter((e) => tsOf(e) <= upTo);', 'heldBy = (cid, upTo) => noticesOf(cid).filter((e) => !e.ho && tsOf(e) <= upTo);', 'what an answer holds, not seen at the lift'), 'passed-by');
+const passedBy = M.load('src/server/stash-handover.js', anchored(shText, 'heldBy = (cid, q) => noticesOf(cid).filter((e) => owes(q, e));', 'heldBy = (cid, q) => noticesOf(cid).filter((e) => !e.ho && owes(q, e));', 'what an answer holds, not seen at the lift'), 'passed-by');
 for (const Sh of [SH, passedBy]) { // the lift comes while an answer of the conversation's own carries the notice; nobody confirms that answer, and its claim ends
   const sc = await scene('own-error'), G = guardOf(sc), R = wakeRig(sc, G, { live: true, Sh }); await ARMED(R, sc);
   const lost = R.deliver.claimStash(R.cid, R.deliver.stashEntries(R.cid), 'carry'); await sleep(5); R.keep('a line for its next turn');
@@ -267,7 +267,7 @@ for (const Sh of [SH, chainBlind]) { // …and on the wake's own road
   if (Sh === SH) ok(held.asked === 1 && held.posts === 0 && R.posts.length === 1 && R.kept() === 0, '§4 the wake\'s chain too: a notice an answer carries at the lift is waited for, and goes once when that answer is lost', { held, posts: R.posts.length, kept: R.kept(), logs: R.logs.slice(-4) });
   else ok(held.asked === 1 && R.posts.length === 0 && R.kept() === 1, '§4 RED: a lift that looks at free notices alone arms nothing, and that answer lost, the notice waits', { held, posts: R.posts.length, kept: R.kept() });
 }
-const postsAgain = M.load('src/server/stash-handover.js', anchored(shText, '    if (ends) armedHeld.delete(cid);', '    if (r && r.ok) armedHeld.delete(cid);', 'a written frame posted again at the lift'), 'posts-again');
+const postsAgain = M.load('src/server/stash-handover.js', anchored(shText, '    else if (ends) armedHeld.delete(cid);', '    else if (r && r.ok) armedHeld.delete(cid);', 'a written frame posted again at the lift'), 'posts-again');
 for (const Sh of [SH, postsAgain]) { // the link reads again; before the look says so a person presses, the frame is written and never answered: it may have landed
   const sc = await scene('own-error'), G = guardOf(sc), R = wakeRig(sc, G, { live: true, Sh }); await ARMED(R, sc); await sc.heal();
   R.hook.post = { ok: false, reason: 'timeout', phase: 'write', transient: true }; const r = await R.view.handOver(sc.sid, { pressed: PRESS }), wrote = R.posts.length; await G.look(); await R.run(600e3);

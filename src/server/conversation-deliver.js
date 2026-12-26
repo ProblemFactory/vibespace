@@ -121,7 +121,7 @@ const RETRY_CAP = STASH_CAP;   // the hand-over's sender (src/notification-sende
 // cannot name. It is charged to a NAMED bucket (`host:<id>` / `unattributed`)
 // rather than guessed at or waved through — the instance/day ceiling still
 // applies to it, and the name says what we do not know.
-function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activeSessions, emitPeerCard, authorizeSpend = null, noteSpend = null, releaseSpend = null, keepSpendHolds = null, reservationState = null, waitingReservations = null, waitingOverCap = null, onStashChange = () => { }, log = () => { }, retryClock = null, renderBatch = null, writer = null, getAccounts = null, clearLandMs = 20000, stampLandMs = 3000 }) {   // renderBatch (verify r1 N1d): the hand-over's renderer (agent-routes renderMsgStash), injected — a batch of parked entries goes out as ONE frame in its shape
+function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activeSessions, emitPeerCard, authorizeSpend = null, noteSpend = null, releaseSpend = null, spendStands = null, keepSpendHolds = null, reservationState = null, waitingReservations = null, waitingOverCap = null, onStashChange = () => { }, log = () => { }, retryClock = null, renderBatch = null, writer = null, getAccounts = null, clearLandMs = 20000, stampLandMs = 3000 }) {   // renderBatch (verify r1 N1d): the hand-over's renderer (agent-routes renderMsgStash), injected — a batch of parked entries goes out as ONE frame in its shape
   const stashFile = path.join(dataDir, 'msg-stash.json');
   // ROW B-0848: every lookup of a program's inbox in this file passes over a terminal whose program has gone on (src/server/window-standing.js inboxes): the registry names what a program runs NOW, and nothing
   // is posted into a window that is nobody. `inTerminal`: an open terminal may be running it and no window holds it as its own (a terminal of a paired machine too, whose machine has an inbox for it); its words wait and its wake stays owed, asked again each minute, until that
@@ -554,6 +554,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const sentOff = evicted.filter((e) => e.held && e.held.maybeDelivered).length;   // those may have been read: only the others were never delivered (as the jobs' own cap says it)
     if (evicted.length) log(`[deliver] ${cid}: ${evicted.length} oldest waiting entr${evicted.length === 1 ? 'y' : 'ies'} fell off the ${STASH_CAP}-entry cap (${evicted.map((e) => `${e.source}:${stashKindOf(e)} ${new Date(Number(e.ts) || 0).toISOString()}${e.held && e.held.maybeDelivered ? ' — a may-have-landed copy, gave way first' : ''}`).join('; ')}) — ${!sentOff ? 'never delivered' : sentOff < evicted.length ? 'the others never delivered' : 'not sent again'}`);
     emitStash('stashed', cid, [entry]);
+    if (tried && tried.lift) for (const fn of [...liftOwedListeners]) { try { fn(cid, { ...tried.lift, sid: entry.sid }); } catch (e) { log('[deliver] a listener of what waits for a lift threw:', (e && (e.code || e.name)) || 'error'); } }
     if (keptOff.length) emitStash('evicted', cid, keptOff, { held: q.length, heldCap: HELD_CAP });
     if (evicted.length) emitStash('evicted', cid, evicted, { held: q.length });
     stashChanged(cid);
@@ -596,9 +597,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // A FIRST TRY IS ON ITS WAY FOR SECONDS, and what it did not deliver is filed when it has missed: by the park, by the wake an ended conversation is owed, by its caller's stash. It has waited
   // since the ladder was entered, and is dated by that: dated by its miss, words on their way while their conversation went on under another id stood under the earlier one for good. A miss is
   // kept in mind until this turn of the loop is over, for every caller files at once: no caller hands a time about
-  const justMissed = new Map();   // cid → [{ text, at (the park's clock), wall, from (whose words: its card's name), ended (its answer: the conversation runs nowhere, so a wake may be owed), by: who filed after it already }]
-  function noteMiss(cid, text, at, wall, { from = null, ended = false } = {}) {
-    const m = { text: String(text == null ? '' : text), at, wall, from: String(from || ''), ended, by: new Set() }, l = justMissed.get(cid) || []; l.push(m); justMissed.set(cid, l);
+  const liftOwedListeners = new Set();
+  const justMissed = new Map();   // cid → [{ text, at (the park's clock), wall, from (whose words: its card's name), ended (its answer: the conversation runs nowhere, so a wake may be owed), lift (B-54e3 c3a: { why, places } — refused only for now, by what the hub knows of who pays or for the turn before it: owed to that lift), by: who filed after it already }]
+  function noteMiss(cid, text, at, wall, { from = null, ended = false, lift = null } = {}) {
+    const m = { text: String(text == null ? '' : text), at, wall, from: String(from || ''), ended, lift, by: new Set() }, l = justMissed.get(cid) || []; l.push(m); justMissed.set(cid, l);
     setImmediate(() => { l.splice(l.indexOf(m), 1); if (!l.length && justMissed.get(cid) === l) justMissed.delete(cid); });
   }
   /** the try that has just missed and for which `by` (the list, a wake) files now, or null: `is` says which it can be. The list: one of these words (a caller may file less than it sent: a peer's words without
@@ -2775,7 +2777,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // ONE authorization for ONE frame: an entry's hold still inside its TTL, else asked ONCE for the frame (a restart
     // dropped the holds, or the TTL passed) — judged against the ceiling as it stands now
     let charged = null;
-    for (const e of shown) if (e.charged && e.charged.hold && now - (e.charged.holdAt || 0) <= RESERVE_TTL_MS) { charged = e.charged; break; }
+    for (const e of shown) if (e.charged && e.charged.hold && now - (e.charged.holdAt || 0) <= RESERVE_TTL_MS) {
+      if (typeof spendStands === 'function' && !spendStands({ hold: e.charged.hold, session: localSessionFor(cid) })) { releaseHoldOf(e); continue; }   // B-54e3 c3a (M4): another turn went on that account since, or it would bill another one now: that yes is given back and a new one asked
+      charged = e.charged; break;
+    }
     if (authorizeSpend && !charged) {
       const session = localSessionFor(cid);
       const prev = shown.find((e) => e.charged && e.charged.identity);
@@ -4066,14 +4071,13 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  next start, and a «Clear content…» pressed in it would not reach the frame. The words of a waiting delivery are in memory alone: the
    *  stop ends the waits first (endLandingWaits) and waits for these as for a post in flight, so each caller reaches its stash before the
    *  last flush; a hub KILLED in that wait loses them, as it does a post on its way.
-   *  B-54e3 c3a (M4): so does one refused for what the hub knows of who pays, or for the turn before it on its account: the lift of its own conversation,
-   *  PICTURE_LADDER_MS at the most (a command that waits for its wake gives up at sixty seconds); past it the words go to the stash. Not where the caller
-   *  keeps such a wake itself (`parksPicture`: a group's) */
-  const PICTURE_LADDER_MS = 50 * 1000;
+   *  B-54e3 c3a (M4): so does one refused for what the hub knows of who pays, or for the turn before it on its account: the lift of its own conversation, as long.
+   *  Past it the words go to the stash as ever, and what its caller files there is OWED TO THAT LIFT (`lift` of its miss: the stash hands it over once, by itself,
+   *  src/server/stash-handover.js), and so is a connection's, which waited before (`owesLift`). Not where the caller keeps such a wake itself (`parksPicture`: a group's) */
   async function deliverAtLanding(cid, text, { atLanding = true, parksPicture = false, ...opts } = {}) {
     const SG = require('./spend-guard.js'), from = Date.now();
     let r = await deliverToConversation(cid, text, opts);
-    let whose = cid; const left = () => (!atLanding || !whose || !r || r.ok !== false || r.refused !== 'spend' || r.parked || r.fell ? 0 : r.why === 'ledger-unwritten' ? from + SG.LEDGER_WAIT_MS - Date.now() : SA.isPictureWhy(r.why) && !parksPicture ? from + PICTURE_LADDER_MS - Date.now() : 0);
+    let whose = cid; const left = () => (!atLanding || !whose || !r || r.ok !== false || r.refused !== 'spend' || r.parked || r.fell ? 0 : r.why === 'ledger-unwritten' || (SA.isPictureWhy(r.why) && !parksPicture) ? from + SG.LEDGER_WAIT_MS - Date.now() : 0);
     if (!(left() > 0)) return r;
     // row B-8893: its conversation may go on under another id in that wait, and somebody open the earlier one again: each further call is to the one these words are for. Which that is cannot be asked: the refusal is the answer
     const again = () => { const began = beganOf(cid); whose = began !== null && began <= opts.since ? cid : follows.nameNow(cid, opts.since); return whose ? deliverToConversation(whose, text, opts) : r; };
@@ -4091,10 +4095,13 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   }
 
   /** …AND AS THEY REACH IT: when it was entered goes along, for the park and for what its caller files when it misses (missOf) */
-  async function deliverDated(cid, text, opts = {}) {
+  async function deliverDated(cid, text, { owesLift = false, ...opts } = {}) {
     const since = follows.stamp(cid, clock.now()), wall = follows.stamp(cid, Date.now()); let r = null;
     try { r = await deliverAtLanding(cid, text, { ...opts, since }); return r; }
-    finally { if (!(r && r.ok)) noteMiss(cid, text, since, wall, { from: opts.fromName, ended: !!(r && r.notRunning && !r.parked) }); postOver(cid, since); }
+    finally {
+      const lift = r && r.refused === 'spend' && SA.isPictureWhy(r.why) && !r.parked && !r.fell && !opts.parksPicture && (owesLift || opts.atLanding !== false) ? { why: r.why, places: r.places || null } : null;
+      if (!(r && r.ok)) noteMiss(cid, text, since, wall, { from: opts.fromName, ended: !!(r && r.notRunning && !r.parked), lift }); postOver(cid, since);
+    }
   }
 
   return {
@@ -4116,6 +4123,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // lane queued-is-not-woke (law 1): the wrapper's queue and turn edges, and a queued frame handed back — read off its records
     // fresh: the wrapper's own dated listing (round 4) — the only queue listing that can prove a frame did not run
     noteQueueItems: (cid, items, opts = {}) => { checkHolder(cid); queued.noteQueue(cid, items, holderOf(cid) || undefined, { fresh: !!(opts && opts.fresh), read: !!(opts && opts.read), keeps: !!(opts && opts.keeps), home: homeOf((opts && opts.session) || localSessionFor(cid)), stash: heldBackStash(cid) }); }, noteTurnStarted: (cid) => { checkHolder(cid); queued.noteTurnStarted(cid); clearEndedAnswer(cid); for (const fn of turnStartListeners) { try { fn(cid); } catch (e) { log('[deliver] a turn-start listener threw:', e.message); } } },
+    onLiftOwed: (fn) => { liftOwedListeners.add(fn); return () => liftOwedListeners.delete(fn); },   // B-54e3 c3a: a stored entry whose delivery was refused only for now → (cid, { why, places, sid })
     onTurnStarted: (fn) => { turnStartListeners.add(fn); return () => turnStartListeners.delete(fn); }, noteConversationEnded: (cid, why) => { lateStarts.delete(cid); return queued.dropConversation(cid, why); }, onQueuedDropped: (fn) => queued.onDropped(fn), noteTurnEnded: (cid) => queued.noteTurnEnded(cid),
     noteHandedBack: (cid, text, reason, maybe, first) => queued.noteHandedBack(cid, text, reason, heldBackStash(cid), maybe, first) || noticeCame(cid, text, maybe), onCarried: (fn) => queued.onCarried(fn), onHandedBack: (fn) => queued.onHandedBack(fn),
     // B-0ec4: a frame its sender takes back (queued-wakes takeBack), what the wrapper answered to a queue edit, and the parked wakes of a message taken back

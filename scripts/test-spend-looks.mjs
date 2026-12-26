@@ -8,72 +8,19 @@
 //   ③ who is told: nobody for a minute, then one item and the agent that asked; the item is over at the lift
 //   ④ the askers (M2): from a road's first line to its send, whom it bills is one question to what the hub knows, and its answer goes to the guard,
 //      the send and the count: a continue, a restart by a page and by the hub, an owed wake and its account's limit, a stored reset credit
-//   ⑤ one at a time on one account (M4): two conversations, one picture; the turn before says nothing for a minute; the harness's own first word;
-//      a turn given back; the line; whom it does not hold; what is not read in all that time; the waits of a delivery, a continue and a restart
+// ⑤, one at a time on one account (M4), is its own suite over the same world: test-spend-looks-turns (scripts/lib/looks-world.mjs).
 // The restart and the reset credit held the same way: test-spend-ledger-producers. Every account, sign-in, link and reading is made up; the guard's
 // timers are in the leg's hand.
 import { anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
-import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
-import { askedCopy } from './lib/ledger-asked.mjs';   // B-574d (r16329): a red copy's guard was asked once already too
-import { REPO, read, sleep, until, ROOT, GUARD, SA, AR, ENG, quietly, scene, guardOf, timedRig, wakeRig, DWO, diskBack } from './lib/payer-world.mjs';   // the world of the who-pays suites
-import { mkRoad, page, pageSaysYes, target } from './pool-never-bill-world.mjs';   // …and the restarts' own: the hub's road, a page that has it open
+import { REPO, read, sleep, until, ROOT, GUARD, SA, AR, quietly, scene, timedRig, wakeRig, DWO, diskBack } from './lib/payer-world.mjs';   // the world of the who-pays suites
+import { MU, CONTINUE_KEPT, guardWith, engineOf, ENGINE, ASKS, onTheLoop, later, reading, NEVER, OLD, REFUSED, awake, ask, keeps, handed, heard, paidOn, restarts, RR, engText, AR_REL, now } from './lib/looks-world.mjs';   // …and the ONE world of the two suites of the look
+import { pageSaysYes } from './pool-never-bill-world.mjs';   // the restarts' own: the hub's road, a page that has it open
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { ok, report } = checker();
-const KP = require(path.join(REPO, 'src/known-picture.js')), RR = require(path.join(REPO, 'src/run-reads.js')), BEAT = require(path.join(REPO, 'src/server/pool-links-beat.js'));
-const MU = mutantCopies('spend-looks', REPO), engText = read(ENG), GUARD_REL = 'src/server/spend-guard.js', AR_REL = 'src/server/auto-resume.js';
-const CONTINUE_KEPT = "lift === 'ledger-unwritten' || require('../spend-authorizer.js').isPictureWhy(lift) ? armed.get(id) : null";
-const guardWith = (from, to, tag) => askedCopy(MU.load(GUARD_REL, anchored(read(GUARD_REL), from, to, tag), tag.replace(/\W+/g, '-')));
-/** the engine, or a copy of it, that tells the facts its own guard is handed */
-const engineOf = (src, tag) => MU.load(ENG, anchored(src, '    noMemberOf: noMemberNow, sessionBillingMember, wallKeyFor', '    payerAnswers, creditAsk, poolWaitsNow, readRawReading, noMemberOf: noMemberNow, sessionBillingMember, wallKeyFor', 'the engine\'s export list'), tag);
-const ENGINE = engineOf(engText, 'facts');
-
-/** every call of the runtime that asks a disk on the loop while `fn` runs */
-const ASKS = ['readFileSync', 'readlinkSync', 'statSync', 'lstatSync', 'openSync', 'readdirSync', 'existsSync', 'realpathSync', 'accessSync', 'readSync', 'fstatSync'];
-function onTheLoop(fn) {
-  const was = {}, asked = [];
-  for (const n of ASKS) { was[n] = fs[n]; fs[n] = Object.assign(function (...a) { asked.push(`${n} ${path.basename(String(a[0]))}`); return was[n].apply(fs, a); }, was[n]); }
-  try { return { value: fn(), asked }; } finally { for (const n of ASKS) fs[n] = was[n]; }
-}
-let ahead = 0; const clock = Date.now;
-const later = (ms) => { ahead += ms; Date.now = () => clock() + ahead; }, now = () => { ahead = 0; Date.now = clock; };
-
-// ── THE WORLD: a conversation of a pool whose own link names B (a Codex one has none: its process holds A, the pool's default as it started); the hub's three keepers awake, each has read what it keeps ──
-const sec = () => Math.floor(Date.now() / 1000);
-/** a reading well inside its plan, or (`past`) past it with extra usage allowed: every turn on it is billed */
-const reading = (past) => ({ fetchedAt: Date.now() - 60e3, source: 'on-demand', fiveHour: { utilization: 0.1, resetsAt: sec() + 7200 }, sevenDay: { utilization: past ? 0.99 : 0.4, resetsAt: sec() + 4 * 86400 }, scopedWeekly: [], ...(past ? { overage: { inUse: false, status: 'allowed' } } : {}) });
-const NEVER = (r) => ({ key: r && r.key, unknown: 'never', code: null, age: null }), OLD = (r) => ({ ...r, age: 180e3 }), REFUSED = (r) => ({ key: r && r.key, unknown: 'unread', code: 'EIO', age: 5e3 });
-/** `past`: B is past its plan and the pool never pays. → the scene, with `quiet`: what a keeper answers instead, by its word, while it stands there */
-async function awake({ past = false, E = ENGINE, backend = 'claude', more = {} } = {}) {
-  const sc = await scene(backend === 'codex' ? 'default' : 'own', { E, backend, more }), { am, eng, P, id, cacheDir, sid, s } = sc, quiet = new Map();
-  for (const k of [id.A, id.B]) fs.writeFileSync(path.join(cacheDir, k + '.json'), JSON.stringify(reading(past && k === id.B)));
-  if (past) am._state.accounts.find((a) => a.id === P).billedLastResort = 'never';
-  const told = (what, own) => (...a) => { const r = own(...a), as = quiet.get(what); return as ? as(r) : r; };
-  am._linkAnswer = told('link', am._linkAnswer.bind(am)); am._signinAnswer = told('signIn', am._signinAnswer.bind(am));
-  KP.keeps(cacheDir, 'reading', told('reading', eng.usageFolder.answer));
-  const links = BEAT.create({ accounts: am, door: { readlink: (p) => fs.promises.readlink(p), names: (p) => fs.promises.readdir(p), ends: () => 0 }, held: () => (backend === 'codex' ? [] : [{ poolId: P, sessKey: sid }]), log: () => { }, warn: () => { }, set: () => ({ unref() { } }), clear: () => { } });
-  await links.beat(); for (const k of [id.A, id.B, P]) am.displayRefresh(k); await am.displaySettled(); await eng.usageFolder.refresh();
-  const lacks = () => KP.known(() => { eng.payerUnknownOf(s); eng.noMemberOf(s); eng.fireIdentityFor(s); for (const k of [id.A, id.B]) { eng.accountCredentialState(k); eng.readRawReading(k); } }).missing.map((m) => `${m.what} ${m.why}`);
-  await until(() => quietly(lacks).length === 0);   // the slot record's rows are read by the first look that misses them
-  return { ...sc, links, quiet, lacks, left: quietly(lacks) };
-}
-const ask = (g, sc, o = {}) => quietly(() => g.authorize({ reason: 'job-notification', session: sc.s, sessionId: sc.sid, sessionName: sc.s.name, hold: false, ...o }));
-/** THE GUARD over that scene's own facts: `says` its answers, `read` what its keepers were asked for, `land` those keepers read again, `next` its own next look */
-function handed(sc, { G = GUARD, more = {} } = {}) {
-  const H = { says: [], read: [], out: [], looked: 0 };
-  const g = guardOf(sc, { G, more: { readCacheFor: (k) => sc.eng.readRawReading(k), credentialStateOf: (k) => sc.eng.accountCredentialState(k), poolWaitsNow: (s, i) => sc.eng.poolWaitsNow(s, i),
-    onPicture: (facts, how) => { H.looked++; return KP.known(facts, how); }, readPicture: (lacks) => { H.read.push([...new Set(lacks.map((m) => m.what))].sort().join('+')); return new Promise((r) => { H.out.push(r); }); }, ...more } });
-  const own = g.g.authorize; g.g.authorize = (o) => { const v = own(o); H.says.push(v.ok ? 'allowed' : v.why); return v; };
-  if (G !== GUARD) G.onGateFree((x) => GUARD.noteGateFree(x.whys, x.at, x.places || null));   // a copy's listeners are its own: what it says is said to the hub's
-  H.land = async (...what) => { for (const w of what) sc.quiet.delete(w); for (const r of H.out.splice(0)) r(); await sleep(3); };
-  H.next = async () => { for (const t of g.timers.filter((x) => !x.off && x.ms === 5000)) { t.off = true; quietly(() => t.fn()); } await sleep(3); };
-  H.items = () => g.todos.open().filter((i) => String(i.itemKey || '').startsWith('spend-picture-old')); H.open = () => g.todos.open().length;
-  return Object.assign(H, { g: g.g, logs: g.logs, charged: g.charged, timers: g.timers });
-}
-const heard = () => { const places = [], off = GUARD.onGateFree((x) => { if (x.whys.includes('picture-old')) places.push(...(x.places || ['everybody'])); }); return { places, off }; };
 
 console.log('① the look: what the hub knows, and what it does not');
 {
@@ -130,9 +77,10 @@ console.log('② the lift: asked again once, when all it needs is there');
   ok(x.end[0] > 1, `RED (a landing that lifts whatever it brought): asked in vain ${x.end[0]} times`, x);
 }
 {
-  const sc = await awake(), H = handed(sc), h = heard(), two = await scene('own', { w: sc.W, E: ENGINE }); await sc.links.beat(); sc.am._landLink(sc.P, two.sid, { to: sc.id.B }, sc.am.linkReadBegins());
+  const sc = await awake(), two = await scene('own', { w: sc.W, E: ENGINE }); sc.am.ensureSessionPoolLink(sc.P, two.sid, sc.id.A, { why: 'pin' }); await sleep(1);   // on an account of its own: two that wait for one account are let go one behind the other (⑤)
+  await sc.links.beat(); sc.am._landLink(sc.P, two.sid, { to: sc.id.A }, sc.am.linkReadBegins()); const H = handed(sc), h = heard();   // the guard is the newest: «kept» is said to that one
   sc.quiet.set('signIn', NEVER); sc.quiet.set('link', (r) => (String(r && r.key).endsWith(two.sid) ? NEVER(r) : r));
-  const a = ask(H.g, sc), b = ask(H.g, two); await sleep(1); const asked = H.read.length;
+  const a = keeps(ask(H.g, sc)), b = keeps(ask(H.g, two)); await sleep(1); const asked = H.read.length;
   await H.next(); const hung = H.read.length;   // the first ask of the keepers never came back: its five seconds are over
   await H.land('signIn'); const one = h.places.join(); await H.next(); await H.land('link'); const both = h.places.join(); h.off();
   ok(a.why === 'picture-old' && b.why === 'picture-old' && asked === 1 && hung === 2, 'one ask of the keepers is out at a time, however many turns wait; one that does not come back is given up after five seconds, and they are asked again', { a: a.why, b: b.why, asked, hung });
@@ -161,7 +109,7 @@ console.log('③ who is told');
 {
   const minute = async (G) => {
     const sc = await awake(), H = handed(sc, { G }), o = {}; sc.quiet.set('signIn', NEVER);
-    ask(H.g, sc); ask(H.g, sc, { reason: 'peer-message' }); ask(H.g, sc, { reason: 'pool-restart', identity: { key: sc.id.A, name: 'A' } }); o.atOnce = H.open();
+    for (const x of [{}, { reason: 'peer-message' }, { reason: 'pool-restart', identity: { key: sc.id.A, name: 'A' } }]) keeps(ask(H.g, sc, x), G); o.atOnce = H.open();
     await H.next(); o.soon = H.items().length; later(61e3); await H.next(); o.minute = H.items().length; o.text = String((H.items()[0] || {}).text || ''); await H.next(); o.still = H.items().length;
     await H.land('signIn'); o.end = H.items().length; now(); return o;
   };
@@ -196,14 +144,6 @@ async function asksOf(sc, start, done) {
   console.log = console.warn = () => { };
   try { await start(); return { went: await until(done, 300), asked }; } finally { [console.log, console.warn] = o; for (const n of ASKS) fs[n] = was[n]; }
 }
-const paidOn = (g, sc) => Object.entries((g.snapshot().budget || {}).identities || {}).filter(([, v]) => Array.isArray(v) && v.length).map(([k, v]) => `${sc.name(k)} ${v.length}`).join();
-/** a pool that restarts its conversations at a move: the hub's own road, or (`page`) the page that has it open. → the scene, awake, its guard asked once already */
-async function restarts({ onPage = false, E = ENGINE } = {}) {
-  const at = { road: null }, sc = await awake({ E, more: { getRestartRoad: () => at.road, restartExitWaitMs: 300, restartSettleMs: 0 } }), pg = onPage ? page() : null;
-  sc.am.updatePool(sc.P, { hot: false }); at.road = mkRoad(sc); Object.assign(sc.s, { claudeSessionId: 'c-' + sc.sid, _turnState: 'idle', ...(pg ? { clients: new Map([[pg, {}]]) } : {}) });
-  ask(sc.eng.spendGuard, sc); await sleep(3); await until(() => quietly(sc.lacks).length === 0);
-  return { ...sc, pg, road: at.road, go: () => sc.eng.sendColdRestart(sc.P, target(sc.sid)) };
-}
 const ROADS = {
   'a continue': async ({ E }) => { const sc = await awake({ E }), H = handed(sc), T = timedRig(sc, H); T.arm(); const r = await asksOf(sc, () => T.ar.fireNow(sc.sid, 'the pool moved it'), () => T.sent.length > 0 && Object.keys(H.charged()).length > 0); if (typeof T.ar.stop === 'function') T.ar.stop(); return { ...r, paid: paidOn(H.g, sc) }; },
   'a restart the page makes': async ({ E }) => { const sc = await restarts({ onPage: true, E }), r = await asksOf(sc, () => sc.go(), () => sc.pg.sent.length > 0 && pageSaysYes(sc, sc.pg)); return { ...r, paid: paidOn(sc.eng.spendGuard, sc) }; },
@@ -226,7 +166,7 @@ const ROADS = {
   ok(Object.values(x).every((r) => r.went && r.asked.length > 0), `RED (each asks the disk itself): ${Object.entries(x).map(([road, r]) => `${road} ${line(r)}`).join('; ')}`, Object.fromEntries(Object.entries(x).map(([k, r]) => [k, [r.went, r.paid, [...new Set(r.asked)].slice(0, 4)]])));
 }
 { // the reset credit's automatic rung: whose credit it is, of a pool of Codex accounts
-  const credit = async (E) => { const sc = await awake({ backend: 'codex', E }), l = onTheLoop(() => quietly(() => sc.eng.creditAsk(sc.s))); sc.quiet.set('link', NEVER); const n = quietly(() => sc.eng.creditAsk(sc.s)), p = quietly(() => sc.eng.creditAsk(sc.s, { press: true })); return { left: sc.left, asked: l.asked.length, on: sc.name(l.value.payer.key), whose: sc.name(l.value.ci.key), unread: [sc.name(n.payer.key), !!n.payer.missing], press: [sc.name(p.payer.key), !!p.payer.missing] }; };
+  const credit = async (E) => { const sc = await awake({ backend: 'codex', E }), l = onTheLoop(() => quietly(() => sc.eng.creditAsk(sc.s))); sc.quiet.set('signIn', (r) => (r && r.what === 'link' ? { ...NEVER(r), what: 'link' } : r)); const n = quietly(() => sc.eng.creditAsk(sc.s)), p = quietly(() => sc.eng.creditAsk(sc.s, { press: true })); return { left: sc.left, asked: l.asked.length, on: sc.name(l.value.payer.key), whose: sc.name(l.value.ci.key), unread: [sc.name(n.payer.key), !!n.payer.missing], press: [sc.name(p.payer.key), !!p.payer.missing] }; };
   const g = await credit(ENGINE);
   ok(g.asked === 0 && g.on === 'A' && g.whose === 'A' && g.unread.join() === 'nobody,true' && g.press[1] === false, 'a stored reset credit nobody pressed for: whose it is comes of what the hub knows, and with its link unread nobody is named and the ceiling is handed that; a person\'s press asks as ever', g);
 }
@@ -245,121 +185,17 @@ const ROADS = {
     const R = wakeRig(sc, H, { Dw, wake: { isPoolScope: () => false, usageCacheKeyFor: () => at, quotaVerdictFor: () => { asked.push('on the loop'); return null; }, quotaVerdictAhead: async (scope) => { asked.push(scope); await sleep(3); if (moves) at = 'the second'; return answer ? answer(scope) : { usable: scope !== 'the second', known: true, blockedUntil: Date.now() + 36e5 }; } } });
     R.result(); for (let i = 0; i < 12 && !R.posts.length; i++) { await R.run(50); await sleep(5); } return { asked: asked.join(', '), posts: R.posts.length, says: H.says.join() };
   };
-  const g = await wake(DWO), x = await wake(MU.load('src/server/delivery-wake.js', anchored(read('src/server/delivery-wake.js'), 'const mine = asked && asked.scope === scope ? asked : null;', 'const mine = asked || null;', 'the first answer kept'), 'wake-first-answer'));
+  const g = await wake(DWO), x = await wake(MU.load('src/server/delivery-wake.js', anchored(read('src/server/delivery-wake.js'), 'const mine = asked && asked.scope === scope && !(asked.late && asked.n < LIMIT_ASKS) ? asked : null;', 'const mine = asked || null;', 'the first answer kept'), 'wake-first-answer'));
   ok(g.asked.startsWith('the first, the second') && g.posts === 0, 'its account changes while its limit is read: the limit of the one it would run on now is read too, and that one is at its limit: it does not start', g);
   ok(x.asked === 'the first' && x.posts === 1, 'RED (the first answer kept): it starts on an account that is at its limit', x);
-  const none = await wake(DWO, { moves: false, answer: () => null }), threw = await wake(DWO, { moves: false, answer: () => { throw new Error('made up'); } });
-  ok(none.posts === 1 && none.asked === 'the first' && /^allowed(,allowed)*$/.test(none.says) && threw.posts === 0, 'a disk that does not answer in time says nothing of the limit: the guard judges alone; a verdict that threw starts nothing', { none, threw });
-}
-console.log('⑤ one at a time on one account: the next yes needs that account read after the last one, and the first word of the turn before it');
-const word = (v) => (v.ok ? 'goes' : v.why);
-/** one more conversation of `a`'s pool, known like the first: its link (a Codex one has none: it holds the pool's default, A), and its row of the slot record, which the first look that misses it reads */
-const joins = async (a, c) => { if (a.backend !== 'codex') a.am._landLink(a.P, c.sid, { to: a.id.B }, a.am.linkReadBegins()); await until(() => quietly(() => KP.known(() => { a.eng.payerUnknownOf(c.s); a.eng.noMemberOf(c.s); a.eng.fireIdentityFor(c.s); })).missing.length === 0); };
-/** `n` conversations of that pool, a b c…, all on one account (B by their links; Codex: A) and known. `yes`: a turn nobody typed is asked for and, allowed, sent; `again`: that account's sign-in
- *  and reading are read from the disk anew and the guard's ask of them comes home; `next`: whose wait was lifted, in order */
-async function talks(n, { G = GUARD, E = ENGINE, backend = 'claude', own = false } = {}) {
-  const a = await awake({ E, backend }), all = [a]; for (let i = 1; i < n; i++) all.push(await scene(backend === 'codex' ? 'default' : 'own', { w: a.W, E, backend }));
-  await a.links.beat(); for (const c of all.slice(1)) await joins(a, c);
-  const H = own ? null : handed(a, { G }), g = own ? a.eng.spendGuard : H.g, h = heard(), name = (p) => 'abcdef'[all.findIndex((c) => p === `look:${c.sid}`)] || '';
-  if (own) await until(() => ask(g, a).ok);
-  const yes = (c, o = {}) => { const v = ask(g, c, { hold: true, ...o }); if (v.ok && o.sent !== false) g.note({ reason: o.reason || 'job-notification', session: c.s, identity: v.identity, hold: v.hold }); return o.sent === false ? v : word(v); };
-  return { all, H, g, a, h, yes, next: () => h.places.map(name).join(''), spoke: async (c) => { g.turnSpoke(c.s); await sleep(3); }, paid: () => paidOn(g, a),
-    again: async () => { a.am.displayRefresh(backend === 'codex' ? a.id.A : a.id.B); await a.am.displaySettled(); await a.eng.usageFolder.refresh(); await (H ? H.land() : sleep(3)); } };
-}
-{ // two conversations, one account, one picture
-  const two = async (G) => {
-    const t = await talks(2, { G }), [a, b] = t.all, o = { first: `${t.yes(a)} ${t.yes(b)}`, paid: t.paid(), told: t.H.open() };
-    await t.again(); await t.H.next(); o.early = t.next(); await t.spoke(a); o.read = t.H.read.join(); o.spoken = t.next(); await t.again(); o.lifted = t.next(); o.second = t.yes(b); o.end = t.paid(); t.h.off(); return o;
-  };
-  const g = await two(GUARD), x = await two(guardWith(' if (looksFor(reason, owed) && goesInLine(reason)) saidYes({ key, hold, reason, names: namesOf(session, cid, sessionId) });', '', 'no memory of the last yes'));
-  ok(g.first === 'goes picture-next' && g.paid === 'B 1' && g.told === 0, 'two conversations on one account, all of it known: one goes and the second waits, uncounted, and nobody is told of it', g);
-  ok(g.early === '' && g.read === 'reading+signIn' && g.spoken === '' && g.lifted === 'b' && g.second === 'goes' && g.end === 'B 2', '…the first turn says its first word: the account\'s sign-in and reading are read again for the second, and with them it goes', g);
-  ok(x.first === 'goes goes' && x.paid === 'B 2', 'RED (no memory of the last yes): both go on one picture', x);
-  const y = await two(guardWith('    if (!y.spoke && age < FIRST_WORD_MS) return y.turn && y.who.has(whoseWait(place).slice(5)) ? null : { lacks: [] };\n', '', 'the first word not waited for')), z = await two(guardWith('{ mostMs: age - 0.001 }', '{}', 'the picture of before the yes'));
-  ok(y.early === 'b', 'RED (the file read alone): the second is let go before the first turn has said a word', y);
-  ok(z.spoken === 'b' && z.read === '', 'RED (the picture of before the yes will do): it is let go on the reading the first one stood on', z);
-}
-{ // a turn that says nothing
-  const t = await talks(2), [a, b] = t.all; t.yes(a); const o = { b: t.yes(b) }; later(59e3); await t.H.next(); o.before = t.H.read.join(); later(2e3); await t.H.next(); o.asked = t.H.read.join(); await t.again(); o.lifted = t.next(); o.goes = t.yes(b); now(); t.h.off();
-  ok(o.b === 'picture-next' && o.before === '' && o.asked === 'reading+signIn' && o.lifted === 'b' && o.goes === 'goes', 'the first turn says nothing for a minute: its account is read anew behind that minute, and the second goes', o);
-}
-{ // its first word is the harness's own row
-  const R5 = sec() + 7200, CLAUDE = { type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.2, resetsAt: R5 } }, CODEX = { type: 'rate_limits_updated', rateLimits: { primary: { used_percent: 20, window_minutes: 300, resets_at: R5 }, secondary: { used_percent: 40, window_minutes: 10080, resets_at: R5 + 3 * 86400 } } };
-  const says = async (backend, tell, E = ENGINE, n = 400) => { const t = await talks(2, { own: true, backend, E }), [a, b] = t.all, o = { first: `${t.yes(a)} ${t.yes(b)}` }; await sleep(10); o.early = t.next(); try { quietly(() => tell(t.a.eng, a.s)); } catch (e) { o.threw = String(e && e.message).slice(0, 80); } await until(() => t.next() !== '', n); o.lifted = t.next(); o.second = t.yes(b); t.h.off(); return o; };
-  const right = (o) => o.first === 'goes picture-next' && o.early === '' && o.lifted === 'b' && o.second === 'goes' && !o.threw, limits = (e, s) => e.recordRateLimitEvent(s, CLAUDE), ends = (e, s) => e.noteTurnEnd(s, { type: 'result', subtype: 'success', result: 'done' }), codex = (e, s) => e.recordCodexQuotaSignal(s, CODEX), asked = (e, s) => e.recordCodexQuotaSignal(s, { ...CODEX, onDemand: true });
-  const g = { limits: await says('claude', limits), end: await says('claude', ends), codex: await says('codex', codex) }, q = await says('codex', asked, ENGINE, 20);
-  ok(Object.values(g).every(right), 'the hub\'s own guard and keepers: the first turn\'s harness states its limits, or its turn ends (Claude), or it pushes its limits (Codex): the account is read again and the second goes', g);
-  ok(q.first === 'goes picture-next' && q.lifted === '' && q.second === 'picture-next', '…a read of the limits that somebody asked for is no word of that turn', q);
-  const deaf = async (backend, tell, from, to, tag) => says(backend, tell, engineOf(anchored(engText, from, to, tag), tag.replace(/\W+/g, '-')), 20);
-  const x = { limits: await deaf('claude', limits, 'const r = recordRateLimitEventNow(session, msg); spendGuard.turnSpoke(session); return r;', 'return recordRateLimitEventNow(session, msg);', 'limits unheard'), end: await deaf('claude', ends, '  spendGuard.turnSpoke(session);   // B-54e3 c3a (M4): …or its end', '  // B-54e3 c3a (M4): …or its end', 'the end unheard'),
-    codex: await deaf('codex', codex, "!payload.onDemand && !payload.beforeReset))) spendGuard.turnSpoke(session);", '!payload.onDemand && !payload.beforeReset))) { }', 'the push unheard') };
-  ok(Object.values(x).every((o) => o.first === 'goes picture-next' && o.lifted === '' && o.second === 'picture-next'), 'RED (each of them unheard): the second waits on', x);
-}
-{ // a yes that became no turn, and one that starts none
-  const back = async (G) => { const t = await talks(2, { G }), [a, b] = t.all, v = t.yes(a, { sent: false }), o = { b: t.yes(b) }; t.g.release({ hold: v.hold }); await sleep(3); o.read = t.H.read.join(); await t.again(); o.lifted = t.next(); o.goes = t.yes(b); o.paid = t.paid(); t.h.off(); return o; };
-  const g = await back(GUARD), x = await back(guardWith('    yesOver(hold, true);\n', '', 'a turn given back unheard'));
-  ok(g.b === 'picture-next' && g.read === 'reading+signIn' && g.lifted === 'b' && g.goes === 'goes' && g.paid === 'B 1', 'a turn whose send fell through is given back: there is no word to wait for, the account is read anew and the next goes', g);
-  ok(x.lifted === '' && x.goes === 'picture-next', 'RED (given back unheard): the next waits out the minute', x);
-  const t = await talks(2), [a, b] = t.all, B = { key: t.a.id.B, name: 'B' }, v = t.yes(a, { sent: false, reason: 'pool-restart', identity: B }), o = { a: word(v), b: t.yes(b) };
-  await t.again(); o.before = t.next(); t.g.note({ reason: 'pool-restart', session: a.s, identity: B, hold: v.hold }); await sleep(3); await t.again(); o.lifted = t.next(); t.h.off();
-  ok(o.a === 'goes' && o.b === 'picture-next' && o.before === '' && o.lifted === 'b', 'a restart starts no turn of its own: once it is counted the next needs the account\'s new reading alone', o);
-}
-{ // in line
-  const line = async (G) => {
-    const t = await talks(3, { G }), [a, b, c] = t.all, o = {}; t.yes(a); o.wait = `${t.yes(b)} ${t.yes(c)}`; await t.spoke(a); await t.again(); o.first = t.next(); o.over = t.yes(c); o.b = t.yes(b); o.then = t.next(); await t.spoke(b); await t.again(); o.last = t.next(); o.c = t.yes(c); t.h.off(); return o;
-  };
-  const g = await line(GUARD), x = await line(guardWith("    if (key && pictureHeld.size) goesNext.set(key, { who: whoseWait(place), mark: AGE.stamp() });", '', 'every one let go at once'));
-  ok(g.wait === 'picture-next picture-next' && g.first === 'b' && g.over === 'picture-next' && g.b === 'goes' && g.then === 'b' && g.last === 'bc' && g.c === 'goes', 'three on one account go in the order they came: one is let go at a time, and whoever asks before its turn waits on', g);
-  ok(x.first === 'bc' && x.over === 'goes' && x.b === 'picture-next', 'RED (let go together): both are asked again at once and the later one goes first', x);
-  const idle = async () => { const t = await talks(3), [a, b, c] = t.all; t.yes(a); t.yes(b); t.yes(c); await t.spoke(a); await t.again(); const o = { first: t.next() }; later(5001); await t.H.next(); now(); o.then = t.next(); t.h.off(); return o; }, i = await idle();
-  const gone = async (G) => { const t = await talks(3, { G }), [a, b, c] = t.all; t.yes(a); t.yes(b); t.yes(c); await t.spoke(a); await t.again(); t.a.quiet.set('link', (r) => (String(r && r.key).endsWith(b.sid) ? NEVER(r) : r)); const o = { first: t.next(), b: t.yes(b) }; await sleep(3); o.then = t.next(); t.h.off(); return o; };
-  const k = await gone(GUARD), y = await gone(guardWith('    hasAsked(whose);\n    if (A.isHeldWhy(v.why)', '    if (A.isHeldWhy(v.why)', 'a refusal that keeps its place'));
-  ok(i.first === 'b' && i.then === 'bc', 'one that is let go and does not ask holds the line for five seconds, no longer', i);
-  ok(k.first === 'b' && k.b === 'picture-old' && k.then === 'bc', '…and one that asks and may not go now gives its place on at once', k);
-  ok(y.b === 'picture-old' && y.then === 'b', 'RED (a refusal keeps its place): the next waits five seconds for nothing', y);
-}
-{ // whom it does not hold
-  const t = await talks(2), [a, b] = t.all, o = { probe: word(ask(t.g, a)), a: t.yes(a) }, own = { session: null, sessionId: null };
-  o.press = word(ask(t.g, b, { reason: 'outbox-wake-now' })); o.credit = t.yes(b, { ...own, reason: 'codex-reset-credit', identity: { key: t.a.id.B, name: 'B' } }); o.same = t.yes(a, { reason: 'peer-message' });
-  o.automation = [0, 1].map(() => t.yes(b, { ...own, reason: 'automation-open', identity: { key: 'automation:made-up', name: 'Made Up' } })).join(' '); o.b = t.yes(b); await t.spoke(a); o.after = t.yes(a); t.h.off();
-  const u = await talks(2); o.creditFirst = `${u.yes(u.all[0], { ...own, reason: 'codex-reset-credit', identity: { key: u.a.id.B, name: 'B' } })} ${u.yes(u.all[1])}`; u.h.off();
-  const w = await talks(2); ask(w.g, w.all[0]); o.probeFirst = w.yes(w.all[1]); w.h.off();
-  ok(o.a === 'goes' && o.press === 'goes' && o.credit === 'goes' && o.same === 'goes' && o.automation === 'goes goes' && o.b === 'picture-next' && o.after === 'picture-next', 'not held behind a turn on its account: a person\'s press, a stored reset credit, the same conversation while its own turn is out, and what bills no account of this hub; its next turn is', o);
-  ok(o.probe === 'goes' && o.probeFirst === 'goes' && o.creditFirst === 'goes goes', 'a question that holds nothing is no yes, and neither is a stored reset credit', o);
-}
-{ // the account is not read again in all that time
-  const t = await talks(2), [a, b] = t.all; t.yes(a); const o = { b: t.yes(b) }, at = async (ms) => { later(ms); await t.H.next(); return `${t.H.items().length} ${GUARD.pictureWaitsLong([`look:${b.sid}`])}`; };
-  o.minute = await at(61e3); o.old = await at(62e3); o.why = word(ask(t.g, b)); o.said = await at(61e3); o.text = String((t.H.items()[0] || {}).text || ''); now(); t.h.off();
-  ok(o.b === 'picture-next' && o.minute === '0 false' && o.old === '0 false' && o.why === 'picture-old' && o.said === '1 true' && / is not known recently enough/.test(o.text), 'nobody reads that account again: the wait for the turn before it is told to nobody; past two minutes it is a wait for what is not known, and that is said after a minute of its own', o);
-}
-{ // the waits of those who carry such a turn: a delivery that nobody keeps, a continue, a restart
-  const DL = 'src/server/conversation-deliver.js', wait = async (Dl) => {
-    const t = await talks(2), [a, b] = t.all, R = wakeRig(a, t.H, { live: true, ...(Dl ? { Dl } : {}) }); t.yes(b); let r = null;
-    R.deliver.deliverToConversation(R.cid, 'a made-up wake', { kind: 'notification', spendReason: 'job-notification', fromName: 'Tester' }).then((x) => { r = x; }); await until(() => t.H.says.length > 1); await sleep(10);
-    const o = { held: `${t.H.says.at(-1)} ${R.posts.length} ${r ? r.why || r.ok : 'waits'}` }; await t.spoke(b); await t.again(); await until(() => R.posts.length > 0, Dl ? 40 : 400); await sleep(3); t.h.off(); return { ...o, posts: R.posts.length, ok: !!(r && r.ok), paid: t.paid() };
-  };
-  const g = await wait(), x = await wait(MU.load(DL, anchored(read(DL), ': SA.isPictureWhy(r.why) && !parksPicture ? from + PICTURE_LADDER_MS - Date.now() : 0);', ': 0);', 'a delivery that does not wait'), 'delivery-no-wait'));
-  ok(g.held === 'picture-next 0 waits' && g.posts === 1 && g.ok === true && g.paid === 'B 2', 'a delivery nobody keeps waits in its own call for the turn before it, and is posted once', g);
-  ok(x.held === 'picture-next 0 picture-next' && x.posts === 0, 'RED (the delivery waits for the ledger alone): refused at once', x);
-  const turnOf = async (Dl) => {   // …and for a producer that asks first (a connection's: its waiter stays on the list on disk meanwhile)
-    const t = await talks(2), [a, b] = t.all, R = wakeRig(a, t.H, { live: true, ...(Dl ? { Dl } : {}) }); t.yes(b); let over = false; R.deliver.whenItsTurn(R.cid, 'connection-approved-auto').then(() => { over = true; }); await sleep(10);
-    const o = { early: over, says: t.H.says.at(-1) }; await t.spoke(b); await t.again(); await until(() => over, 100); t.h.off(); return { ...o, over, paid: t.paid(), next: t.next() };
-  };
-  const w = await turnOf(), wx = await turnOf(MU.load(DL, anchored(read(DL), '    if (s) await SG.askAtLandings(', '    if (false) await SG.askAtLandings(', 'nobody asks whose turn it is'), 'whose-turn-unasked'));
-  ok(w.early === false && w.says === 'picture-next' && w.over === true && w.paid === 'B 1' && w.next === 'a', 'whoever asks whose turn it is waits until its own comes, holds nothing and starts nothing', w);
-  ok(wx.early === true, 'RED (nobody asks): it goes on at once', wx);
-  const goOn = async (ARm) => { const t = await talks(2), [a, b] = t.all, T = timedRig(a, t.H, ARm ? { ARm } : {}); t.yes(b); T.arm(); quietly(() => T.ar.fireNow(a.sid, 'the pool moved it')); await until(() => t.H.says.length > 1); await sleep(5); const held = `${t.H.says.at(-1)} ${T.sent.length}`; await t.spoke(b); await t.again(); await until(() => T.sent.length > 0, ARm ? 40 : 400); await sleep(5); if (typeof T.ar.stop === 'function') T.ar.stop(); t.h.off(); return { held, sent: T.sent.length, paid: t.paid() }; };
-  const c = await goOn(), cx = await goOn(MU.load(AR_REL, anchored(read(AR_REL), CONTINUE_KEPT, "lift === 'ledger-unwritten' || lift === 'picture-old' ? armed.get(id) : null", 'a continue kept for the old picture alone'), 'continue-old-alone'));
-  ok(c.held === 'picture-next 0' && c.sent === 1 && c.paid === 'B 2', 'a continue at the switch of its account the same: sent once when its place comes', c);
-  ok(cx.held === 'picture-next 0' && cx.sent === 0, 'RED (kept for what is not known alone): it never goes', cx);
-  const restart = async (E) => {
-    const sc = await restarts({ onPage: true, E }), g2 = sc.eng.spendGuard, two = await scene('own', { w: sc.W, E }); await joins(sc, two);
-    const v = ask(g2, two, { hold: true }); g2.note({ reason: 'job-notification', session: two.s, identity: v.identity, hold: v.hold }); const w = quietly(() => sc.go()), o = { v: word(v), held: `${w.waits.map((q) => q.why).join()} ${sc.pg.sent.length}` };
-    g2.turnSpoke(two.s); await until(() => sc.pg.sent.length > 0, E === ENGINE ? 400 : 40); o.sent = sc.pg.sent.length; o.yes = o.sent > 0 && quietly(() => pageSaysYes(sc, sc.pg)); o.paid = paidOn(g2, sc); return o;
-  };
-  const r = await restart(ENGINE), rx = await restart(engineOf(anchored(engText, '  if (isPictureWhy(why)) { holdRestartForLedger(', "  if (why === 'picture-old') { holdRestartForLedger(", 'a restart that waits for the old picture alone'), 'restart-old-alone'));
-  ok(r.v === 'goes' && r.held === 'picture-next 0' && r.sent === 1 && r.yes === true && r.paid === 'B 2', 'a restart by the pool the same: asked of the page once, when the turn before it on that account has said its word', r);
-  ok(rx.v === 'goes' && rx.sent === 0, 'RED (it waits for what is not known alone): it is not asked again', rx);
+  const LATE = () => { throw Object.assign(new Error('made up'), { code: 'ETIMEDOUT' }); }, late = (n) => { let i = 0; return () => (++i <= n ? LATE() : { usable: true, known: true, blockedUntil: null }); }, DWT = read('src/server/delivery-wake.js');
+  const none = await wake(DWO, { moves: false, answer: () => null }), threw = await wake(DWO, { moves: false, answer: () => { throw new Error('made up'); } }), slow = await wake(DWO, { moves: false, answer: late(2) }), mute = await wake(DWO, { moves: false, answer: late(99) });
+  ok(none.posts === 1 && none.asked === 'the first' && threw.posts === 0 && threw.asked === 'the first', 'no reading of its limit at all is no limit; a verdict that threw starts nothing', { none, threw });
+  ok(slow.posts === 1 && slow.asked === 'the first, the first, the first' && mute.posts === 0 && mute.asked === 'the first, the first, the first' && !/allowed/.test(mute.says), 'a disk that does not answer in time is asked three times; it answers at the third: it starts; it never does: its limit is not known, and it does not start', { slow, mute });
+  const y = await wake(MU.load('src/server/delivery-wake.js', anchored(DWT, "now1.late = now1.threw.code === 'ETIMEDOUT';", 'now1.q = null; now1.threw = null;', 'a disk that says nothing taken for no limit'), 'wake-late-is-none'), { moves: false, answer: late(99) });
+  ok(y.posts === 1 && y.asked === 'the first', 'RED (a disk that says nothing is «no limit»): it starts on an account whose limit nobody read', y);
+  const says = async (E) => (await awake({ E })).eng.quotaVerdictAhead('made-up-key', {}).then(() => 'answers', (e) => String(e && e.code)), o = { read: await says(ENGINE), left: await says(engineOf(anchored(engText, 'const r = await poolReads.ahead(() => quotaVerdictFor(scope, opts)); if (!r.ran)', 'const r = { ran: false }; if (!r.ran)', 'a round left out'), 'round-left-out')) };
+  ok(o.read === 'answers' && o.left === 'ETIMEDOUT', 'the engine answers with its verdict; a round whose files did not answer in time says so by that code, never «nothing known»', o);
 }
 diskBack();
 report();

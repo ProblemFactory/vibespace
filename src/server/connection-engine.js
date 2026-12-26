@@ -439,7 +439,7 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     again();   // its leaving was on its way to the disk
     const text = wakeText(row);
     // THE ONE BILLED SITE of this feature (the literals are what the spend census reads): attended only on the person's press
-    const paid = isPress(pressed) ? { spendReason: 'connection-approved' } : { spendReason: 'connection-approved-auto', atLanding: false };   // no landing left to wait for: a refusal goes to the stash at once, as at every hold
+    const paid = isPress(pressed) ? { spendReason: 'connection-approved' } : { spendReason: 'connection-approved-auto', atLanding: false, owesLift: true };   // no landing left to wait for: a refusal goes to the stash at once, as at every hold; one for the turn before it on its account is handed over from there at that lift (B-54e3 c3a)
     let r = null;
     try { r = await deliver.deliverToConversation(conversation, text, { kind: 'notification', ...paid, fromName: WAKE_FROM, cardText: text }); } catch (e) { r = { ok: false, reason: 'delivery threw: ' + (e && e.message) }; }
     if (r && r.ok) return { done: 'woken' };

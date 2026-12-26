@@ -69,6 +69,7 @@ function create({ activeSessions, getGroups = () => null, getSendUserInput = () 
       else if (at - Number(o.since || 0) > OWED_COMPACT_MAX_MS) { owedCompactions.delete(k); log(`[dispatch] ${String(o.from).slice(0, 8)} → ${String(o.to).slice(0, 8)}: the owed compaction ends — past its bound (${OWED_COMPACT_MAX_MS / 60000} min since the brief), dropped at a later brief's add`); }
     }
     owedCompactions.set(key, rec);
+    if (SA.isPictureWhy(rec.why)) require('./spend-guard.js').noteGateWait(rec.why, rec.places);   // B-54e3 c3a: it is kept for that lift, and says so
   }
   function liveOf(cid) {
     try { for (const [wid, s] of activeSessions) if (s && addressableId(s) === cid) return { wid, s }; } catch { }
@@ -292,7 +293,7 @@ function create({ activeSessions, getGroups = () => null, getSendUserInput = () 
     let woke = null;
     if (compaction && compaction.sent !== false && ge && typeof ge.wake === 'function' && o.gid && o.rec) { try { woke = await ge.wake(o.gid, o.to, o.rec, 'dispatch'); } catch (e) { woke = { ok: false, reason: e && e.message }; } }
     if (!(woke && woke.ok)) giveBack({ attempted: true }); else paced = false;   // the grant spent by the wake, or given back
-    end(`asked at the lift: ${compaction && compaction.sent === false ? 'the compaction was not sent' : 'compacted'}; ${woke && woke.ok ? 'the worker woken for its brief' : `not woken (${(woke && woke.reason) || 'no wake road'}) — the brief rides its next turn`}`);
+    end(`asked at the lift: ${compaction && compaction.sent === false ? 'the compaction was not sent' : 'compacted'}; ${woke && woke.ok ? 'the worker woken for its brief' : woke && woke.parked ? 'its brief waits for the turn before it on its account, and wakes it then' : `not woken (${(woke && woke.reason) || 'no wake road'}) — the brief rides its next turn`}`);
   }
   const offGateFree = require('./spend-guard.js').onGateFree(({ whys = [], places = null } = {}) => {   // r4410 (g): its off handle kept for close()
     for (const [key, o] of [...owedCompactions]) {

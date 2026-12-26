@@ -21,7 +21,7 @@ const entryOf = (R, text) => R.deliver.stashEntries(R.cid).filter((e) => e.text 
 const lift = async (places) => { GUARD.noteGateFree(['payer-unknown'], Date.now(), places); await tick(); };
 
 console.log('§1 THE HAND-OVER NOBODY PRESSED: what is left of its debt when another one ends');
-const notBack = shCopy(', left = ends ? passed.filter((e) => tsOf(e) <= q.upTo) : [];\n    if (left.length) comeBack(cid, left);\n', ';\n', 'what it passed by, forgotten with the debt', 'not-back');
+const notBack = shCopy(', left = ends ? passed.filter((e) => owes(q, e)) : [];\n    if (left.length) comeBack(cid, left);\n', ';\n', 'what it passed by, forgotten with the debt', 'not-back');
 for (const Sh of [SH, notBack]) { // the gate held two notices; an answer of the conversation's own takes one; a press posts the other; nobody confirms that answer
   const sc = await scene('own-error'), G = guardOf(sc), R = wakeRig(sc, G, { live: true, Sh }); await ARMED(R, sc, 'another kept notice');
   const lost = R.deliver.claimStash(R.cid, entryOf(R, 'a kept notice'), 'carry'); await sc.heal();
@@ -31,7 +31,7 @@ for (const Sh of [SH, notBack]) { // the gate held two notices; an answer of the
   if (Sh === SH) ok(pressed && R.posts.length === 2 && /a kept notice/.test(R.posts[1].text) && !/another kept notice/.test(R.posts[1].text) && R.kept() === 0, '§1 a press that goes past a notice an answer holds: that answer lost, the notice the gate had held goes by itself, once', { r, held, posts: R.posts.length, kept: R.kept(), logs: R.logs.slice(-4) });
   else ok(pressed && R.posts.length === 1 && R.kept() === 1, '§1 RED: a copy that ends the whole debt with the press leaves that notice waiting for somebody to type', { r, held, posts: R.posts.length, kept: R.kept() });
 }
-const backForAll = shCopy('passed.filter((e) => tsOf(e) <= q.upTo)', 'passed.slice()', 'what came since, come back for too', 'back-for-all');
+const backForAll = shCopy('passed.filter((e) => owes(q, e))', 'passed.slice()', 'what came since, come back for too', 'back-for-all');
 for (const Sh of [SH, backForAll]) { // …and only what the gate had held: a line that came since, in that answer, is no turn's reason
   const sc = await scene('own-error'), G = guardOf(sc), R = wakeRig(sc, G, { live: true, Sh }); await ARMED(R, sc); await sleep(5); R.keep('a line for its next turn');
   const lost = R.deliver.claimStash(R.cid, entryOf(R, 'a line for its next turn'), 'carry'); await sc.heal();

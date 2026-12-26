@@ -951,8 +951,8 @@ function create({
   };
   const causeOf = (meta) => (meta && Object.hasOwn(KEPT_FOR, meta.keptFor || '') ? KEPT_FOR[meta.keptFor] : BY_PACE);
   function mergeOwed(a, b) {
-    const awaited = (x) => x && (x.why === 'await' || x.why === 'both');
-    const lead = awaited(b) ? b : awaited(a) ? a : b;
+    const awaited = (x) => x && (x.why === 'await' || x.why === 'both'), asked = (x) => x && x.why === 'dispatch';
+    const lead = awaited(b) ? b : awaited(a) ? a : !asked(b) && asked(a) ? a : b;
     return { gid: b.gid, at: Math.max(Number(a.at) || 0, Number(b.at) || 0), fromAt: Math.min(...[a, b].map((x) => Number(x.fromAt ?? x.at)).filter(Number.isFinite)), why: lead.why, awaitAt: lead.awaitAt == null ? null : lead.awaitAt, vids: [...new Set([...(a.vids || []), ...(b.vids || [])])], ...(a.keptFor || b.keptFor ? { keptFor: a.keptFor === b.keptFor ? b.keptFor : 'several' } : {}) };
   }
   /** …one entry a (group, MEMBER), named by the place it joined at: an id may have been another member's name before (B-3a0a: whoever opened it again and was invited), and what waits under it for that
@@ -988,6 +988,11 @@ function create({
   /** …and one the spend gate refused for a moment (B-54e3 c3a, M4: the turn before it on its account, or what the hub knows of who pays), the same way: asked at that
    *  lift, once (`lift`), and its turn of the pace is asked for then */
   const paceOfLift = (lift) => ({ retryInMs: 1, rule: G.liftReason(lift.why), lift });
+  /** …and for a caller outside this engine, which keeps no wake itself (a dispatch's owed compaction) → wake's own answer, `parked` when it waits for that lift */
+  async function wakeOrPark(gid, member, rec, why, ...more) {
+    const r = await wake(gid, member, rec, why, ...more);
+    return r && r.lift && parkPaced(gid, member, rec, why, paceOfLift(r.lift)) ? { ...r, parked: true } : r;
+  }
   /** an awaited reply's row follows its parked wake (`vids` = the awaits it carries) */
   async function patchAwaits(gid, vids, patch) {
     if (!Array.isArray(vids) || !vids.length) return;
@@ -1045,10 +1050,10 @@ function create({
     if (Number(m.reportedUpTo) >= Number(at)) return owedPastMarker(g, m, e);
     if (cid !== parkedAs) return { fall: 'it goes on under another id since', fallDetail: { why: 'id-changed' } };   // B-3a0a: NEVER TO THE ID IT HAD — whoever answers there now is another conversation. The fall asks for this wake again under the one it has (askedUnder)
     let records; try { records = readLog(gid); } catch (err) { sayUnreadable(gid, err); return { wait: 'its group\'s messages could not be read just now — it waits and is asked again', held: true }; }   // r7157: held, never a fall over a log not read
-    // THE VERDICT IS ASKED AGAIN AT THE FRAME (acceptance r2, P3, measured: a member who switched to next-turn after the park was woken and billed, under a lead that said «always»): the member's CURRENT mode decides whether an owed wake still fires, and the lead tells the truth. Any record still owed that wakes it is enough (an @ stands whatever the mode); an awaited reply is the asker's own request, until it mutes the group
+    // THE VERDICT IS ASKED AGAIN AT THE FRAME (acceptance r2, P3, measured: a member who switched to next-turn after the park was woken and billed, under a lead that said «always»): the member's CURRENT mode decides whether an owed wake still fires, and the lead tells the truth. Any record still owed that wakes it is enough (an @ stands whatever the mode); an awaited reply is the asker's own request, until it mutes the group; so is a dispatch's brief (B-54e3 c3a: posted with no wake of its own, its worker compacted for it)
     const awaited = why === 'await' || why === 'both';
     let nowWhy = why;
-    if (!awaited || m.notify === 'mute') {
+    if (!(awaited || why === 'dispatch') || m.notify === 'mute') {
       const since = Number.isFinite(m.reportedUpTo) ? m.reportedUpTo : m.joinedAt - 1;
       const stands = records.filter((r) => r && Number(r.at) > since && Number(r.at) <= Number(at)).map((r) => G.wakeVerdict(g, cid, r)).filter((v) => v.wake);
       if (!stands.length) return { fall: modeFall(m), fallDetail: { why: 'mode-changed' } };
@@ -2722,7 +2727,7 @@ function create({
     list, listFor, markRead, liveRoster, pacerFor, noteRoster, get: (id) => { const g = getGroup(id); return g ? view(g, null) : null; }, resolveGroup, resolveMember, resolveTarget, reach,
     sharesGroup, dispatchLedger,   // lane worker-dispatch verify r1 ④ / ②
     create: createGroup, invite, leave: (o) => remove({ ...o, kick: false }), kick: (o) => remove({ ...o, kick: true }),
-    rename: renameGroup, archive: archiveGroup, setNotify, post, sendToAgent, findPair, findOrCreatePair, wake, read, takeBack, ownUnread, takenBackWhole, clearMessages, clearedCopies, clearedCopiesAsync,
+    rename: renameGroup, archive: archiveGroup, setNotify, post, sendToAgent, findPair, findOrCreatePair, wake: wakeOrPark, read, takeBack, ownUnread, takenBackWhole, clearMessages, clearedCopies, clearedCopiesAsync,
     reportsForTurn, reportsNotSent, reportStarts, turnBegan, commitReports,
     WAKE_BUDGET, TURN_BUDGET, MIN_REPORT_ROOM,
   }, GROUP_HELD_DOORS, { held: groupsPaused, error: groupsPausedError, answer: groupsPausedAnswer, say: sayPausedDoor });

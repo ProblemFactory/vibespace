@@ -266,7 +266,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   // post landed within the ladder's floor, in which case it waits the floor out and re-checks (idle, live, something
   // still waiting; a turn running again re-arms for its own end). Refusals are logged; the stash is untouched.
   // `owed` (B-b189): the hand-over a lift asks again. It stays in `armedHeld` until its own run goes, so one that a press made meanwhile, or
-  // may have made, asks nothing; it goes only while a notice as old as its refusal still waits (`upTo`): what came later is no turn's reason.
+  // may have made, asks nothing; it goes only while a notice as old as its refusal still waits (`upTo`; or one of its own, `sids`): what came later is no turn's reason.
   // It is asked under the id its conversation has by then (`owed.cid`, row B-8893: marksGo moves it with the other marks)
   async function runArmed(cid, why, deferred = false, owed = null) {
     if (owed) cid = owed.cid;
@@ -281,7 +281,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     const since = typeof d.sincePost === 'function' ? d.sincePost(cid) : Infinity;
     if (since < floor) { const f = { cid: marking(cid) }; floors.add(f); schedule(() => { floors.delete(f); runArmed(f.cid, why, true, owed).catch(over); }, floor - since); return; }   // the floor: never two posts inside it
     if (deferred || owed) {
-      const was = owed && heldBy(cid, owed.upTo);
+      const was = owed && heldBy(cid, owed);
       const sm = summaryFor(s);
       if (!sm || (sm.dropped && !(Number(sm.count) > 0))) { armMisses.delete(cid); over(); return; }     // drained meanwhile (a prompt, a click); r10645: a drop alone is nothing to hand over
       if (owed && onItsWay(cid)) { waits(); return; }
@@ -295,17 +295,18 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       }
     }
     over();
-    const began = stampOf(cid), passed = [], r = await handOver(wid, { auto: true, passed });
+    const began = stampOf(cid), passed = [], r = await handOver(wid, { auto: why === LIFTED ? LIFTED : true, passed });
     cid = nowOf(cid, began);   // row B-8893: its conversation may have gone on under another id meanwhile
     if (r && r.code === 'claim_not_saved') { armAgain(cid, why, r); return; }
     armMisses.delete(cid);
     if (r && r.code === 'spend_refused' && require('../spend-authorizer.js').isHeldWhy(r.why)) {   // B-574d: the gate could not judge — asked once more at that hold's lift, re-checked as after the floor
-      log.log?.(`[stash] ${cid}: the armed hand-over after the turn end was not made — the spend gate could not judge (${r.why}); asked again once when that hold lifts, unless the next prompt takes the notices first`);
-      armedHeld.set(marking(cid), { cid, held: String(r.why), places: r.places || null, why, upTo: Math.max(0, ...noticesOf(cid).map(tsOf)) }); waitForLift(r.why, r.places); return;
+      log.log?.(`[stash] ${cid}: the armed hand-over ${why === LIFTED ? 'at its lift' : 'after the turn end'} was not made — the spend gate could not judge (${r.why}); asked again once when that hold lifts, unless the next prompt takes the notices first`);
+      const own = owed && owed.upTo < 0, meant = [...((owed && owed.sids) || []), ...((armedHeld.get(cid) || {}).sids || [])];   // `own`: of its own notices alone — what else waits here waits for a prompt
+      armedHeld.set(marking(cid), { cid, held: String(r.why), places: r.places || null, why, upTo: own ? -1 : Math.max(0, ...noticesOf(cid).map(tsOf)), sids: meant.length ? new Map(meant) : null }); waitForLift(r.why, r.places); return;
     }
     const again = !!r && (r.ok || r.code === 'in_flight') && comeBack(cid, passed);   // what another answer holds was left to it: looked at again by itself (nobody may type there); a press on its way took the rest, and a press comes back for nothing
-    if (r && r.ok) log.log?.(`[stash] ${cid}: ${r.delivered} waiting notice(s) posted as a message after the turn ended (hand-over ${r.id}, lane ${r.lane || '?'}${r.held ? `, ${r.held} more held` : ''})`);
-    else log.log?.(`[stash] ${cid}: the armed hand-over after the turn end was ${r && r.cameBack ? 'handed back' : 'not made'} — ${(r && r.code) || 'unknown'}: ${(r && r.error) || ''} (the notices keep waiting; ${again ? 'looked at again by itself' : 'the next prompt re-arms it'})`);
+    if (r && r.ok) log.log?.(`[stash] ${cid}: ${r.delivered} waiting notice(s) posted as a message ${why === LIFTED ? 'at the lift of what had held them' : 'after the turn ended'} (hand-over ${r.id}, lane ${r.lane || '?'}${r.held ? `, ${r.held} more held` : ''})`);
+    else log.log?.(`[stash] ${cid}: the armed hand-over ${why === LIFTED ? 'at its lift' : 'after the turn end'} was ${r && r.cameBack ? 'handed back' : 'not made'} — ${(r && r.code) || 'unknown'}: ${(r && r.error) || ''} (the notices keep waiting; ${again ? 'looked at again by itself' : 'the next prompt re-arms it'})`);
   }
   /** B-574d SET TWO (主开发 r15177): AN ARMED HAND-OVER WHOSE CLAIM WAS NOT ON DISK IN TIME POSTED NOTHING, AND IS ARMED AGAIN — nobody may type in
    *  that conversation, so no prompt would come to do it. A turn that ends meanwhile takes the arm, as any; else its own timer does, at the
@@ -473,9 +474,22 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   // asks nothing here. An armed one asked beside a hand-over on its way, or while a turn runs, is asked at that one's end (`due`); one that a
   // hand-over made meanwhile, or whose frame may have been read, is owed no more (handOverEnded). A person's press is never owed: it was
   // answered to the person. In memory: a restart leaves the notices to the next prompt, or to the wake they owe, as before
-  const armedHeld = new Map();   // cid → { cid: whose it is now (marksGo), held: the hold's why, places, why: what armed the hand-over, upTo: the newest notice that waited then; asking: its lift was said, its run is set; due: it runs at the end of what is on its way }
+  const armedHeld = new Map();   // cid → { cid: whose it is now (marksGo), held: the hold's why, places, why: what armed the hand-over, upTo: the newest notice that waited then (-1: none but its own), sids: the notices that wait for that lift by themselves, and since when (liftOwed); asking: its lift was said, its run is set; due: it runs at the end of what is on its way }
   const tsOf = (e) => Number(e && e.ts) || 0, noticesOf = (cid) => { const w = allWaiting(cid); return [...w.msg, ...w.jobs, ...w.retry]; };   // one an answer holds too: its claim may end with nobody told
-  const heldBy = (cid, upTo) => noticesOf(cid).filter((e) => tsOf(e) <= upTo);   // of what waits, what stood at that refusal
+  const owes = (q, e) => tsOf(e) <= q.upTo || !!(q.sids && e && q.sids.has(e.sid));
+  const heldBy = (cid, q) => noticesOf(cid).filter((e) => owes(q, e));   // of what waits, what stood at that refusal
+  const LIFTED = 'lifted';
+  /** B-54e3 c3a (主开发 r16118 (A), M5): A MESSAGE WHOSE DELIVERY WAITED ITS TEN SECONDS FOR THE TURN BEFORE IT ON ITS ACCOUNT, OR FOR WHAT THE HUB KNOWS OF WHO PAYS, and was filed
+   *  here: the lift hands it over, once, with all that waits for that conversation; without it an idle conversation would hear nothing until somebody typed there. An older notice, which
+   *  waits for a prompt, is no reason of its own (`sids`). One armed already keeps what it is armed for, and waits for the newest refusal */
+  function liftOwed(cid, { why, places = null, sid } = {}) {
+    if (closed || !sid) return;
+    const q = armedHeld.get(cid), sids = new Map([...((q && q.sids) || []), [sid, now()]]);
+    if (q) Object.assign(q, { sids, ...(q.asking ? {} : { held: String(why), places }) }); else armedHeld.set(marking(cid), { cid, held: String(why), places, why: LIFTED, upTo: -1, sids });
+    log.log?.(`[stash] ${cid}: a message to it was not sent yet (${why}) — it waits here, and is handed over once when that lifts, unless a prompt takes it first`);
+    waitForLift(String(why), places);
+  }
+  { const d0 = getDeliver(); if (d0 && typeof d0.onLiftOwed === 'function') d0.onLiftOwed(liftOwed); }
   let offGateLift = null;
   // …but a conversation its own WAKE resumed is owed its words by that wake until the wake ends (r10846: the park's entry, its session on
   // it): EVERY look of the chain leaves them to it and looks again in 30 s — not only the one at a lift: that wake's claim is given back while it
@@ -509,13 +523,15 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
    *  Owed no more ⇒ what it PASSED BY and the refusal had held too (`upTo`) is come back for first (主开发 r16942): it stands in an answer whose
    *  confirm may never come, and a press comes back for nothing.
    *  `cid`: what its conversation is called now, not the id it was claimed under (row B-8893) */
-  function handOverEnded(cid, r, passed = []) {
+  function handOverEnded(cid, r, passed = [], since = 0) {   // `since`: when it was claimed
     const q = armedHeld.get(cid);
     if (!q) return;
-    const ends = !!r && (r.ok || r.cameBack || r.unanswered === true || r.threw), left = ends ? passed.filter((e) => tsOf(e) <= q.upTo) : [];
+    const ends = !!r && (r.ok || r.cameBack || r.unanswered === true || r.threw), left = ends ? passed.filter((e) => owes(q, e)) : [];
     if (left.length) comeBack(cid, left);
-    if (ends) armedHeld.delete(cid);
-    else if (q.due && !closed) askArmed(q);
+    const later = ends && q.sids ? [...q.sids].filter(([sid, at]) => at > since && noticesOf(cid).some((e) => e.sid === sid)) : [];   // filed for a lift while that one was on its way: no part of it
+    if (later.length) Object.assign(q, { why: LIFTED, upTo: -1, sids: new Map(later) });
+    else if (ends) armedHeld.delete(cid);
+    if ((!ends || later.length) && q.due && !closed) askArmed(q);
   }
   function stopLiftWait() { if (offGateLift) { offGateLift(); offGateLift = null; } }
   const bootAt = now();
@@ -973,7 +989,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     changed();   // the fact says `inFlight` to every client
     rec.p = handOverNow(s, cid, id, { auto, pressed, passed: rec.passed, sends: () => { rec.sent = true; } });
     let r = null;
-    try { return (r = await rec.p); } finally { const to = nowOf(cid, rec.since); if (to !== cid) await goneAlong(); if (inflight.get(cid) === rec) inflight.delete(cid); handOverEnded(to, r || (rec.sent ? { threw: true } : null), rec.passed); changed(); }   // it threw: behind its frame that one may have landed, before it nothing went and what was owed stays
+    try { return (r = await rec.p); } finally { const to = nowOf(cid, rec.since); if (to !== cid) await goneAlong(); if (inflight.get(cid) === rec) inflight.delete(cid); handOverEnded(to, r || (rec.sent ? { threw: true } : null), rec.passed, rec.at); changed(); }   // it threw: behind its frame that one may have landed, before it nothing went and what was owed stays
   }
   /** THE TWO HALVES OF A HAND-OVER (piece 7 split them so a resumed conversation's hand-over is the SAME road): PREPARE reads
    *  both stores BY CONVERSATION (no live session needed), renders what a frame would carry and CLAIMS it — the `ho:<id>`
@@ -1174,6 +1190,8 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       // its own declared reason, spelled literally beside the user's (the spend census reads the literal)
       const frame = auto === 'reachable'   // B-6721: the conversation can take them now — everything the stash holds (a hand-over carries all)
         ? `VibeSpace delivers the ${n} notice(s) that were waiting for this conversation (hand-over ${id}):\n\n${text}`
+        : auto === LIFTED   // B-54e3 c3a: they were held for the turn before them on its account, or for a reading of who pays
+        ? `VibeSpace delivers the ${n} notice(s) that waited until a turn could be started here (hand-over ${id}):\n\n${text}`
         : auto
         ? `VibeSpace delivers the ${n} notice(s) that did not fit your previous prompt's context (hand-over ${id}):\n\n${text}`
         : `The user handed over the ${n} notice(s) that were waiting for your next turn (hand-over ${id}):\n\n${text}`;
@@ -1181,7 +1199,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       const cardText = S.handoverCardText(n, text, { why: prep.why });   // 2026-09-28: the card carries the notices behind an expander (handoverFacts), not the count alone; R4: its head says why they waited
       try {
         sends();
-        r = auto === 'reachable'   // B-6721: the wake of a conversation that can take its notices now — its own declared reason
+        r = auto === 'reachable' || auto === LIFTED   // B-6721: the wake of a conversation that can take its notices now — its own declared reason
           ? await d.deliverToConversation(cid, frame, { kind: 'notification', spendReason: 'stash-reachable', fromName: FROM_NAME, cardText, atLanding: false })
           : !isPress(pressed)
           ? await d.deliverToConversation(cid, frame, { kind: 'notification', spendReason: 'stash-retry', fromName: FROM_NAME, cardText, atLanding: false })
@@ -1282,7 +1300,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     } finally {
       for (const rel of prep.releases) { try { rel(); } catch { } }
       const to = here(); if (to !== cid) await goneAlong();
-      const cur = inflight.get(cid); if (cur && cur.id === id) { inflight.delete(cid); handOverEnded(to, ended); }
+      const cur = inflight.get(cid); if (cur && cur.id === id) { inflight.delete(cid); handOverEnded(to, ended, [], cur.at); }
       if (doneP) doneP();
       changed();
     }

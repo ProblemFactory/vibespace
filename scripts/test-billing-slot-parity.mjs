@@ -132,7 +132,7 @@ export const ROWS = Object.freeze([
   ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'lands', 'spend', 3],   // B-9a24 U1: the press's gate and its one test ask where a conversation's continue lands; + 主开发 r6978: the reset mark's proof's own gate (markProofGate) asks the same; + 主开发 r9062 (2): that gate's landing asked again after its spent fact's write (markProofLandsStill)
   ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'noteTurnEnd', 'pool', 1],   // B-87fd (1) r5584 (s5): a standing pool-waits stop is kept while the gate's fact of now holds — asked of the gate's own member
   ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'offerWalk', 'spend', 1],   // B-9a24 U2: an offered reading goes only to the conversations whose continue lands on its account
-  ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'askQueued', 'spend', 1],   // B-9a24 U2b: a queued wake is dropped at its turn when its continue would land on another account
+  ['payerOf@src/server/usage-pool-engine.js', 'src/server/usage-pool-engine.js', 'askQueued', 'spend', 1],   // B-9a24 U2b: a queued wake is dropped at its turn when its continue would land on another account; B-54e3 c3a: not known is no other account
   ['sessionBillingMember', 'src/server/usage-pool-engine.js', 'beforeAutoResumeFire', 'spend', 2],
   // ── the census cure (主开发 2026-11-19 04:09Z): the nine names the list lacked, every call a row (derived by this suite's scan) ──
   ['accountOfSession', 'src/routes/provider-models.js', 'cliTarget', 'routes', 1],
@@ -262,7 +262,7 @@ export const ROWS = Object.freeze([
   ['fallbackBackVerdict', 'src/server/usage-pool-engine.js', 'fallbackFactOf', 'pool', 1],   // B-d578 r3918: the member that can take it back NOW (the pool row's verdict)
   ['fireIdentity@src/server/auto-resume.js', 'src/server/auto-resume.js', 'identityFor', 'pile', 1],
   ['billsOn@src/server/auto-resume.js', 'src/server/auto-resume.js', 'attemptFire', 'spend', 1],
-  ['billsOn@src/server/auto-resume.js', 'src/server/auto-resume.js', 'deliver', 'spend', 1],
+  ['billsOn@src/server/auto-resume.js', 'src/server/auto-resume.js', 'deliver', 'spend', 2],   // B-54e3 c3a: …and asked again where nothing was sent because its payer was not known any more: whose lift it waits for
   ['identityFor@src/server/auto-resume.js', 'src/server/auto-resume.js', 'fireNowOnClaim', 'spend', 1],   // B-9a24 U1 follow (r5474): the press's test asks the breaker its own reason on the identity it lands on
   ['payerFor@src/server/auto-resume.js', 'src/server/auto-resume.js', 'breakerSays', 'spend', 1],   // B-9a24 U2b: the queue asks the breaker its word on the identity a continue lands on before it queues it
   ['identityFor@src/server/auto-resume.js', 'src/server/auto-resume.js', 'resumeBatch', 'spend', 3],   // r11645: + the look on the record's yes (the account the batch authorized moved ⇒ not delivered)
@@ -272,6 +272,7 @@ export const ROWS = Object.freeze([
   ['payerOf@src/server/auto-resume.js', 'src/server/auto-resume.js', 'payerFor', 'pile', 1],
   ['payerOf@server.js', 'server.js', 'payerOf', 'pile', 1],
   ['identityFor@src/server/spend-guard.js', 'src/server/spend-guard.js', 'factsOf', 'pile', 1],   // B-54e3 c3a: authorize's facts, asked in one look on what the hub knows
+  ['identityFor@src/server/spend-guard.js', 'src/server/spend-guard.js', 'yesStands', 'spend', 1],   // B-54e3 c3a: may a parked message still go on the yes of its first try — only while it is the newest of the account it would bill now
   ['identityFor@src/server/spend-guard.js', 'src/server/spend-guard.js', 'authorizeBatch', 'pile', 1],
   ['identityFor@src/server/spend-guard.js', 'src/server/spend-guard.js', 'chargedOn', 'pile', 1],   // B-54e3 c3a: whom a charge is booked under — the one handed with it, else the one its hold was given for
   ['chargedOn@src/server/spend-guard.js', 'src/server/spend-guard.js', 'note', 'spend', 1],
@@ -306,7 +307,8 @@ export const ROWS = Object.freeze([
   ['payerOf@src/server/usage-pool-engine.js', 'src/server/usage-pool-engine.js', 'sendColdRestart', 'spend', 1],
   ['payerOf@src/server/usage-pool-engine.js', 'src/server/usage-pool-engine.js', 'hubStart', 'spend', 1],   // …read again at its start in the line
   ['payerOf@src/server/usage-pool-engine.js', 'src/server/usage-pool-engine.js', 'askRestartsAtLanding', 'pool', 1],   // B-574d: a restart held for the spend ledger, or for what the hub knows of who pays, asked again at its landing
-  ['linkMemberOf', 'src/server/usage-pool-engine.js', 'lands', 'spend', 3],
+  ['payerOf@src/server/usage-pool-engine.js', 'src/server/usage-pool-engine.js', 'askRestartsOwed', 'pool', 1],   // B-4b27: a plain restart that gave way to a turn, or that its page never made, asked again — where it lands now
+  ['linkMemberOf', 'src/server/usage-pool-engine.js', 'lands', 'spend', 4],
   ['wallKeyFor', 'src/server/usage-pool-engine.js', 'ask', 'pile', 1],
   ['fireIdentityFor', 'src/server/usage-pool-engine.js', 'ask', 'pile', 1],
   ['spendGuard.authorize', 'src/server/usage-pool-engine.js', 'hubStart', 'spend', 1],   // the hub's count, at its own start in the line
@@ -325,7 +327,6 @@ export const ROWS = Object.freeze([
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'sendColdRestart', 'pool', 1],   // …and none is asked where its process is with its pin
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'hubStart', 'pool', 1],   // …the same at its start in the line
   ['linkMemberOf', 'src/server/usage-pool-engine.js', 'memberRemoved', 'pool', 1],   // B-3fc9: does the own link of a conversation whose process holds a member that was taken out name one too
-  ['linkMemberOf', 'src/server/usage-pool-engine.js', 'askRestartsOwed', 'pool', 1],   // B-4b27: a plain restart that gave way to a turn, or that its page never made, asked again — where it lands now
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'askRestartsOwed', 'pool', 1],   // …and whether that still differs from the member it holds
   ['heldPoolMemberFor', 'src/server/usage-pool-engine.js', 'thereAlready', 'pool', 1],   // B-4b27: is a plain restart's process with the member it is to land on already: the one it holds
   ['linkMemberOf', 'src/server/usage-pool-engine.js', 'thereAlready', 'pool', 1],   // …else the link it reads
@@ -673,7 +674,7 @@ export const CONSUMERS = Object.freeze({
   "notMade": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-4b27: a page's time to make a plain restart is over — linkMemberOf only names, in the conversation's line, where its link goes; returns nothing"},
   "passAsks": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-4b27: a yes or a no — does a pass of the pool decide this restart anew (its process holds a member the pool lists no more: the members' sweep takes it off that one at every pass)"},
   "asksAgain": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-4b27: the sentence behind a wait's line, who asks again — where it lands only finds how long a page's misses of that place rest, and the member it holds only says whether the pool asks again at a limit"},
-  "askRestartsOwed": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-4b27: the pool's plain restarts that were not made, handed to sendColdRestart again: linkMemberOf and heldPoolMemberFor only say where each lands now and that it still differs from the member it holds; returns nothing"},
+  "askRestartsOwed": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-4b27: the pool's plain restarts that were not made, handed to sendColdRestart again: payerOf and heldPoolMemberFor only say where each lands now and that it still differs from the member it holds; returns nothing"},
   "askRestartsAtLanding": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "the pool's restarts held for the spend ledger, or for what the hub knows of who pays, read again (B-54e3 c3a), handed to sendColdRestart again at the landing: payerOf and heldPoolMemberFor only say where each lands now and that it still differs from the member it holds; returns nothing"},
   "sendColdRestart": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-87fd r5804 the restart's door: payerOf names the slot its one count is charged to (spendGuard.authorize); returns {sent, affected, page, hub, waits} — conversations and roads, no account"},
   "wayNow": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-574d (主开发 r16801): the place a move or a restart on its way takes the conversation to — linkMemberOf names the member a plain restart lands on; answered to the press's door as a place (its id and label), never a spend's account"},
@@ -693,7 +694,7 @@ export const CONSUMERS = Object.freeze({
   "beforeClaimFire": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-9a24 U1: the press's own gate: _wallScope names the scope of the marked account's own verdict; it returns only a boolean go/no-go."},
   "lands": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-9a24 U1: the press's gate and its one test ask fireIdentityFor where a conversation's continue lands, only to compare it with the marked account. B-54e3 c3a: the closure of the same name a restart and a reset credit hand to payerOf, whose answer leaves only through it."},
   "offerWalk": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-9a24 U2: the offer's walk asks fireIdentityFor where each armed conversation's continue lands, only to compare it with the account the reading is of; it queues ids, never returns an account."},
-  "askQueued": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-9a24 U2b: a queued wake asks fireIdentityFor where its continue lands at its turn, only to compare it with the account it was queued for; it starts or drops the entry, never returns an account."},
+  "askQueued": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-9a24 U2b: a queued wake asks payerOf where its continue lands at its turn, only to compare it with the account it was queued for; it starts or drops the entry, never returns an account."},
   "pressSpend": {"file": "src/server/auto-resume.js", "fields": [], "why": "B-9a24 U1: the press's one test asks the bulk resume's attended door (authorizeSpendBatch) for one conversation; it returns only a boolean and the door's refusal code for the reply."},
   "beforeAutoResumeFire": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Pre-fire gate: sessionBillingMember and _wallScope pick the probe target and the verdict scope; it returns only a boolean go/no-go."},
   "gateOnFiled": {"file": "src/server/usage-pool-engine.js", "fields": ["why"], "why": "r5798: the pre-fire gate's judgement on the FILED reading for the offer road (no read, no schedule); _wallScope names the verdict scope; it returns ok and the verdict's reason words (`why`), which may name a member as the verdict does."},
@@ -769,6 +770,7 @@ export const CONSUMERS = Object.freeze({
   "pickLiveProbeSession": {"file": "src/server/usage-pool-engine.js", "fields": null, "why": "Picks a live session to probe through; liveQuotaKeyFor only matches sessions to the target's identity group; callers re-resolve its key.", "gap": "Returns a live session object (the whole mutable session record), not an answer object; no fixed field carries the resolver's answer."},
   "pinRoad": {"file": "src/server/account-usage-routes.js", "fields": null, "why": "B-2083 unit A: the pin route's own two calls (setConversationPin, then the session list's broadcast) handed to the automation verb conversations.pin; its answer reaches src/server/conversation-ops.js pinConversation and the verb's reply (`member`, `current` told to the calling agent), never a spend, a reading's file name or a spawn's account.", "gap": "Returns the road itself (a closure handed through conversation-ops' provide as `pin`), not an answer object; the answer's fields are read only in the verb's reply."},
   "poolAlternativeFor": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Returns a boolean (can the pool move this conversation now), or null where the one answer names nobody (B-87fd (3) r9268: unknown ⇒ the verdict switches first); the current member is only the decision's input."},
+  "yesStands": {"file": "src/server/spend-guard.js", "fields": [], "why": "B-54e3 c3a: a yes or a no — may a parked message still go on the yes its first try was given; identityFor is only compared with the account of that yes"},
   "previewBatch": {"file": "src/server/spend-guard.js", "fields": ["refusedSlots", "overageBilled"], "why": "Previews a bulk resume: identityFor groups items by slot; refusedSlots/overageBilled name accounts for the dialog and plan skips, no charge."},
   "probeUsageForAccountKey": {"file": "src/server/usage-pool-engine.js", "fields": ["target"], "why": "resolveUsageKey only selects which live session to ask; the detail's target is the window guard's write target from guardReadingTarget."},
   "probeUsageViaSession": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "Returns the parsed get_usage reply or null; resolveUsageKey only labels the timeout/unparsed probe-log lines."},

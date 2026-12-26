@@ -137,7 +137,7 @@ function noticeExpiry(about, now = Date.now()) {
  * @param deps.log                console.log
  * @param deps.writer             the store writer (default: the hub's own)
  */
-function create({ dataDir, serverSetting = () => undefined, identityOf = null, listHeld = null, readCacheFor = null, readingItemOpen = null, credentialStateOf = null, poolWaitsNow = null, noMemberOf = null, payerUnknownOf = null, payerAnswers = null, onPicture = null, readPicture = null, getUserTodos = () => null, log = () => { }, schedule = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, unschedule = (t) => clearTimeout(t) , readLedgerSync = null, readLedgerAsync = null, lockSchedule = null, lockUnschedule = null, writer: givenWriter = null } = {}) {
+function create({ dataDir, serverSetting = () => undefined, identityOf = null, listHeld = null, readCacheFor = null, readingItemOpen = null, credentialStateOf = null, poolWaitsNow = null, noMemberOf = null, payerUnknownOf = null, payerAnswers = null, onPicture = null, readPicture = null, runs = null, getUserTodos = () => null, log = () => { }, schedule = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, unschedule = (t) => clearTimeout(t) , readLedgerSync = null, readLedgerAsync = null, lockSchedule = null, lockUnschedule = null, writer: givenWriter = null } = {}) {
   const writer = givenWriter || require('../store-writer.js').storeWriter();   // B-574d: the ledger's one writer (a suite hands one over a disk of its own)
   // B-ef83: the LOCK's own timers (its heartbeat and its retry), apart from the guard's — a suite that counts the guard's timers
   // never meets them
@@ -1088,46 +1088,60 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
   const FIRST_WORD_MS = 60 * 1000;
   const goesInLine = (reason) => waitsAsked(reason) && reason !== 'codex-reset-credit';
   const NO_ACCOUNT = /^(?:automation:|host:|__unattributed__$|__no-identity__$)/;   // the key an automation is billed under, the buckets of a conversation another machine runs
-  const lastYes = new Map();    // account → { mark: when, on two clocks (src/kept-age.js), hold, who: its conversation's names, turn: false = this yes starts none, spoke }
+  const lastYes = new Map();    // account → [{ mark: when, on two clocks (src/kept-age.js), hold, who: its conversation's names, turn: false = this yes starts none, spoke }], the newest last: a conversation may have two out (its next message, a retry), and one of them given back says nothing for the other
+  const READ_AFTER_MS = 2;      // a read counts as begun after a yes when it began this much after it: the wall clock's own step is one
   const goesNext = new Map();   // account → { who: the place whose wait was lifted, mark }
   const whoseWait = (place) => String(place || '').split('/')[0];
   const namesOf = (session, ...ids) => new Set([session && session._webuiId, session && session.claudeSessionId, session && session.backendSessionId, ...ids].filter(Boolean).map(String));
   /** → null: nothing before it to wait for · { lacks }: it waits, and `lacks` of the account are older than the last yes (none: that turn has not said its word) */
   function nextFact(key, place) {
     if (!key || NO_ACCOUNT.test(key) || !RR.onPicture()) return null;   // no look runs: asked of the disk, as ever
-    const first = goesNext.get(key), y = lastYes.get(key);
+    const first = goesNext.get(key), ys = lastYes.get(key) || [], y = ys[ys.length - 1], out = ys.filter((x) => !x.spoke && AGE.ageOf(x.mark) < FIRST_WORD_MS);
     if (first && first.who !== whoseWait(place) && AGE.ageOf(first.mark) < PICTURE_LOOK_MS) return { lacks: [] };
     if (!y) return null;
-    const age = AGE.ageOf(y.mark);
-    if (!y.spoke && age < FIRST_WORD_MS) return y.turn && y.who.has(whoseWait(place).slice(5)) ? null : { lacks: [] };
-    const r = onPicture(() => { overageFor(key); credentialFor(key); }, { mostMs: age - 0.001 }), lacks = r ? r.missing.filter((m) => !UNKEPT.has(m.why)) : [];
+    if (out.length) return out.every((x) => x.turn && x.who.has(whoseWait(place).slice(5))) ? null : { lacks: [] };
+    const r = onPicture(() => { overageFor(key); credentialFor(key); }, { mostMs: AGE.ageOf(y.mark) - READ_AFTER_MS }), lacks = r ? r.missing.filter((m) => !UNKEPT.has(m.why)) : [];
     return lacks.length ? { lacks } : null;
   }
   function saidYes({ key, hold, reason, names }) {
     goesNext.delete(key);
-    for (const [k, y] of lastYes) if (AGE.ageOf(y.mark) > KNOWN_MOST_MS) lastYes.delete(k);   // every picture that still counts is younger than it
-    if (!NO_ACCOUNT.test(key)) lastYes.set(key, { mark: AGE.stamp(), hold, who: names, turn: A.SPEND_REASONS[reason].turn !== false, spoke: false });
+    for (const [k, ys] of lastYes) { const young = ys.filter((y) => AGE.ageOf(y.mark) <= KNOWN_MOST_MS); if (young.length) lastYes.set(k, young); else lastYes.delete(k); }   // every picture that still counts is younger than those that go
+    if (!NO_ACCOUNT.test(key)) lastYes.set(key, [...(lastYes.get(key) || []), { mark: AGE.stamp(), hold, who: names, turn: A.SPEND_REASONS[reason].turn !== false, spoke: false }]);
   }
   /** a lifted conversation has asked, and goes not on that account now: the next one is let go */
   function hasAsked(place) { let any = false; for (const [k, f] of goesNext) if (f.who === whoseWait(place)) { goesNext.delete(k); any = true; } if (any) lookSoon(); }
   /** a yes whose turn never came (given back), or that starts none (a restart: done when counted) has no word to wait for */
-  function yesOver(hold, givenBack) { for (const y of lastYes.values()) if (hold && y.hold === hold && !y.spoke && (givenBack || !y.turn)) { y.spoke = true; lookSoon(); } }
+  function yesOver(hold, givenBack) { for (const y of [...lastYes.values()].flat()) if (hold && y.hold === hold && !y.spoke && (givenBack || !y.turn)) { y.spoke = true; lookSoon(); } }
   /** THE FIRST WORD of a turn: its harness stated its limits, or it ended — told by whoever reads that off the harness's own row (usage-pool-engine.js) */
-  function turnSpoke(session) { const names = namesOf(session); for (const y of lastYes.values()) if (!y.spoke && [...y.who].some((n) => names.has(n))) { y.spoke = true; lookSoon(); } }
+  function turnSpoke(session) { const names = namesOf(session); for (const y of [...lastYes.values()].flat()) if (!y.spoke && [...y.who].some((n) => names.has(n))) { y.spoke = true; lookSoon(); } }
+  /** MAY A TURN STILL GO ON A YES GIVEN BEFORE (a parked message tried again, with the hold of its first try)? Only while it is the newest on its account, its turn has said
+   *  nothing and a first word's time is not over (nobody else was let go meanwhile), and the hub knows that this account is the one it would bill now. Else its holder gives it back and asks anew */
+  function yesStands({ hold, session = null } = {}) {
+    if (typeof onPicture !== 'function') return true;   // nobody looks here: a hold is good for its own time, as ever
+    for (const [key, ys] of lastYes) {
+      const y = ys[ys.length - 1]; if (y.hold !== hold) continue;
+      if (y.spoke || AGE.ageOf(y.mark) >= FIRST_WORD_MS) return false;
+      const r = lookAt(() => ({ pu: payerUnknownFact(session), key: (identityFor(session, null) || {}).key || null }));
+      return !!r && !r.lacks && !r.f.pu && r.f.key === key;
+    }
+    return false;
+  }
   let looksSoon = false;
   /** …behind what the same run of the loop still writes (a reading, a limit) */
   function lookSoon() { if (looksSoon || !pictureHeld.size || closing) return; looksSoon = true; queueMicrotask(() => { looksSoon = false; if (pictureHeld.size && !closing) lookAtPictures(false); }); }
   // …AND ITS LIFT: while a conversation's turn waits, the SAME look is run again every PICTURE_LOOK_MS (memory alone) and at each landing its refusal
   // asked for; it finds all it needs ⇒ what waits for that conversation is asked again, ONCE: two keepers that land apart are one lift, at the
   // second. The keepers are asked again at each look that still misses. Its notice is filed only when a turn has waited PICTURE_SAID_MS (after a start the
-  // first landings are a second away), and closed when none waits. Nothing waits: no timer
+  // first landings are a second away), and closed when none waits. Nothing waits: no timer.
+  // WHOSE WAIT IT IS IS SAID BY WHOEVER WAITS (noteGateWait): a turn that somebody keeps for its lift (`kept`), or waits for in its own call (`waits`: whenItLifts, until it gives
+  // up). A refusal that nobody keeps (a nudge that is dropped, a jump, a delivery whose words went to the stash) holds no place in the line, and is looked for no more after two looks
   const PICTURE_LOOK_MS = 5000, PICTURE_SAID_MS = 60 * 1000, PICTURE_FREED_MS = 5 * 60 * 1000;
-  const pictureHeld = new Map();    // place → { place, facts, lacks, old: what it needs is not known (false: it waits for the turn before it), v, sessionName, since: when it became so, told: it waits long, and that was said }; in the order they came
+  const pictureHeld = new Map();    // place → { place, facts, lacks, old: what it needs is not known (false: it waits for the turn before it), v, sessionName, since: when it became so, told: it waits long, and that was said, kept / waits: somebody keeps it, how many wait for it in their own call, over: its conversation ran and ended since }; in the order they came
   const pictureFreed = new Map();   // place → when its lift was said (pictureWaitedFor)
   let pictureTimer = null;
   const pictureSig = 'inbox|*|picture-old';
   /** whose wait it is: the conversation's, under the account it names (handed in: a restart's), by a word that says nobody's name */
-  const picturePlace = ({ session, cid, identityHint, reason }) => `look:${(session && session._webuiId) || cid || reason}${identityHint && identityHint.key ? '/' + require('crypto').createHash('sha1').update(String(identityHint.key)).digest('hex').slice(0, 12) : ''}`;
+  const picturePlace = ({ session, cid, identityHint, reason }) => `look:${(session && session._webuiId) || cid || reason}${identityHint ? '/' + require('crypto').createHash('sha1').update(String(identityHint.key || ` ${reason}`)).digest('hex').slice(0, 12) : ''}`;   // …one that could not be named yet by what asks: a restart and a continue of one conversation wait each for its own
   const pictureToRead = new Map(); let pictureReads = false;   // what is missed while an ask of the keepers is out rides the next one: one look at its landing, however many turns wait
   function askKeepers(lacks) {
     if (typeof readPicture !== 'function' || closing) return;
@@ -1138,8 +1152,8 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     Promise.race([asked, new Promise((r) => { late = schedule(r, PICTURE_LOOK_MS); })]).then(() => { try { unschedule(late); } catch { } pictureReads = false; if (pictureHeld.size) lookAtPictures(false); if (!pictureHeld.size) pictureToRead.clear(); askKeepers([]); });
   }
   function watchPicture(place, held) {
-    const was = pictureHeld.get(place);
-    pictureHeld.set(place, { ...held, place, since: was && was.old === held.old ? was.since : held.since, told: !!was && was.told });
+    const was = pictureHeld.get(place), ran = !!held.session && typeof runs === 'function' && runs(held.session);
+    pictureHeld.set(place, { kept: !!was && was.kept, waits: was ? was.waits : 0, looks: 0, over: () => ran && !runs(held.session), ...held, place, since: was && was.old === held.old ? was.since : held.since, told: !!was && was.told });
     askKeepers(held.lacks);
     armPictureLook();
   }
@@ -1150,6 +1164,8 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
   function lookAtPictures(beat) {
     const now = Date.now(), still = [], newly = [];
     for (const [place, p] of [...pictureHeld]) {
+      if (p.over()) { pictureLifted(place, now); continue; }   // its conversation ended: whoever keeps the turn asks by the road of an ended one, or drops it
+      if (beat && !p.kept && !p.waits && ++p.looks > 1) { pictureHeld.delete(place); pictureFreed.set(place, now); continue; }   // nobody keeps it (one who says so later is told at once: pictureWaitedFor)
       let r = null; try { r = lookAt(p.facts); } catch { r = null; }   // it cannot be looked at any more: asked again by its own road
       const w = waitsOn(r); if (!w) { pictureLifted(place, now, r && r.f ? r.f.key : null); continue; }
       newly.push(...w.lacks.filter((m) => !p.lacks.some((x) => x.what === m.what && x.key === m.key)));   // a reading is asked for once its sign-in is known, an account once the turn before it has answered: at once, not five seconds on
@@ -1166,7 +1182,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
   }
   function pictureLifted(place, now, key = null) {
     const p = pictureHeld.get(place); pictureHeld.delete(place);
-    if (key && pictureHeld.size) goesNext.set(key, { who: whoseWait(place), mark: AGE.stamp() });   // whoever waits for the same account is let go behind it
+    if (key && p && (p.kept || p.waits > 0) && pictureHeld.size) goesNext.set(key, { who: whoseWait(place), mark: AGE.stamp() });   // whoever waits for the same account is let go behind it
     if (p && p.old && now - p.since >= PICTURE_SAID_MS) log(`[spend] what the hub knows of who pays is read again after ${Math.round((now - p.since) / 1000)} s — what waited for it is asked again, once`);
     for (const [k, t] of pictureFreed) if (now - t > PICTURE_FREED_MS) pictureFreed.delete(k);
     pictureFreed.set(place, now);
@@ -1177,7 +1193,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     noteGateFree(A.PICTURE_WHYS, now, [place]);
   }
   /** a producer's mark, set some loop turns after its refusal: its lift may have been said meanwhile — said again, for this mark */
-  function pictureWaitedFor(places) { const gone = [].concat(places || []).filter((p) => pictureFreed.has(p) && !pictureHeld.has(p)); if (gone.length) noteGateFree(A.PICTURE_WHYS, Date.now(), gone); }
+  function pictureWaitedFor(places, inCall) { for (const p of [].concat(places || [])) { const e = pictureHeld.get(p); if (e && inCall) e.waits++; else if (e) e.kept = true; } const gone = [].concat(places || []).filter((p) => pictureFreed.has(p) && !pictureHeld.has(p)); if (gone.length) noteGateFree(A.PICTURE_WHYS, Date.now(), gone); }
   function sayPicture(p, now) {
     if (now - (Number(state.notices[pictureSig]) || 0) <= REFUSE_INBOX_MS) return;
     const v = { ...p.v, why: 'picture-old', detail: A.pictureOldDetail(p.lacks, p.v.payerWaits) };   // …said of what it waits for now: it may have begun behind another turn
@@ -1193,9 +1209,9 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
   function authorize({ reason, session = null, sessionId = null, sessionName = null, cid = null, identity: identityHint = null, hold: takeHold = true, owed = false, now = Date.now() } = {}) {
     if (resetNotice && now - lastNoticeTry > 60 * 1000) fileResetNotice(now);   // B-23c3: a reset's notice the store could not take at boot (tried once a minute at most)
     sweepHolds(now);
-    const unsaid = identityHint && identityHint.missing && typeof identityHint.again === 'function' ? identityHint : null;   // M2: what its asker missed (looked, above) is missing here
+    const asker = identityHint && typeof identityHint.again === 'function' ? identityHint : null, unsaid = asker && asker.missing ? asker : null;   // M2: what its asker missed (looked, above) is missing here
     const whose = picturePlace({ session, cid, identityHint, reason });
-    const facts = () => factsOf({ reason, session, identityHint: unsaid ? unsaid.again() : identityHint, owed, place: whose });
+    const facts = (named = unsaid ? unsaid.again() : identityHint) => factsOf({ reason, session, identityHint: named, owed, place: whose });
     const { f, lacks } = (looksFor(reason, owed) && (lookAt(facts) || (unsaid && { f: null, lacks: unsaid.missing }))) || { f: facts(), lacks: null }, pu = lacks ? null : f.pu;
     const identity = lacks && lacks.some((m) => m.what === 'link') ? null : f && f.identity;   // B-54e3 c3a: under a link that is not known the account named is a guess
     const key = identity && identity.key;
@@ -1231,7 +1247,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     if (A.isHeldWhy(v.why) && v.why !== 'payer-unknown' && !A.isPictureWhy(v.why)) wanted = true;   // held by the lock or the read: the write that lifts it books for it
     if (v.why === 'ledger-unwritten') heldUnwritten({ v, sessionName: nameSaid(session, sessionName), n: 1, now });   // B-574d: asked again by the next landing, never by a timer
     if (v.why === 'payer-unknown') payerOn(v, pu);
-    if (A.isPictureWhy(v.why)) { const w = { lacks: lacks || f.next.lacks, old: !!lacks }; payerOn(v, { place: whose, lacks: w.lacks }); watchPicture(whose, { facts, ...w, v, sessionName: nameSaid(session, sessionName), since: now }); }
+    if (A.isPictureWhy(v.why)) { const w = { lacks: lacks || f.next.lacks, old: !!lacks }; payerOn(v, { place: whose, lacks: w.lacks }); watchPicture(whose, { facts: asker ? () => facts(asker.again()) : () => facts(), session, ...w, v, sessionName: nameSaid(session, sessionName), since: now }); }
     return sayRefusal({ reason, session, sessionId, sessionName, cid, identity, key, v, now });
   }
   /** the place rides the verdict for the guard's own roads and the park's (not enumerable: it is said nowhere and sent nowhere) */
@@ -1781,14 +1797,15 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
   fileResetNotice(); armNoticeRetry();
   lastGuard = {
     // (noteGateWait) the settings' hold says its own lift; the others are said by a landing — this keeper's next one, or the takeover's
-    waitsFor: (why, places) => {
+    waitsFor: (why, places, inCall = false) => {
       if (why === 'payer-unknown') { if (!closing) payerWaitedFor(places); return; }   // no landing lifts this one
-      if (A.isPictureWhy(why)) { if (!closing) pictureWaitedFor(places); return; }   // …nor these
+      if (A.isPictureWhy(why)) { if (!closing) pictureWaitedFor(places, inCall); return; }   // …nor these
       if (closing || (why === 'settings-unread' && settingsHeld())) return;
       wanted = true; liftOwed.add(why);
       if (heldBy || unreadable) return;
       if (why === 'ledger-unwritten' && unwrittenLast) waitUnwritten(unwrittenLast, null, Date.now()); else persist(true);   // a turn marked behind its landing waits for the NEXT write: one that hangs is said as the first would have been
     },
+    waitedOut: (places) => { for (const p of [].concat(places || [])) { const e = pictureHeld.get(p); if (e && e.waits > 0) e.waits--; } },
     limitsMoved: () => { if (freeSlots() > booking()) persist(); },   // a cap lowered below what stands booked: the next write books no more than it
     stuck: () => closing || ending || !!writeCode,
     long: () => !!writeCode || unwrittenLong,
@@ -1800,7 +1817,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     // r1648 (d): the ledger's lock state for the usage meter's note — 'unlocked' (kept without it since boot) | 'refused' (turns nobody
     // typed held: the lock cannot be written) | null
     ledgerNotice: () => (heldBy && heldBy.lockUnwritable ? { state: 'refused', error: heldBy.lockUnwritable, since: heldBy.since } : heldBy && heldBy.lockUnreadable ? { state: 'unreadable', error: heldBy.lockUnreadable, since: heldBy.since } : lockUnmade ? { state: 'unlocked', error: lockUnmade.error, since: lockUnmade.since } : null),
-    looked, authorize, authorizeBatch, previewBatch, notePress, notePressEnd, pressesToday, renewHolds, keepHoldsWhile, note, release, turnSpoke, recheckLedger, lockAgain, overageFor, spendControlFor, nudgeRec, noteNudge, flush, stop, endLandingWaits,
+    looked, authorize, authorizeBatch, previewBatch, notePress, notePressEnd, pressesToday, renewHolds, keepHoldsWhile, note, release, turnSpoke, yesStands, recheckLedger, lockAgain, overageFor, spendControlFor, nudgeRec, noteNudge, flush, stop, endLandingWaits,
     reservationState: (rid) => A.reservationState(state, rid),   // lane queued-is-not-woke round 3: 'converted' | 'reserved' | null
     // B-0a33 round 1: queued-wakes ends the ones no live entry holds. B-0a33 (2): the answer also carries `overCap` (read
     // lazily) — the waiting reservations no cap holds now: server.js wires this ONE function into the ladder, so the
@@ -1847,7 +1864,7 @@ function noteGateFree(whys, at = Date.now(), places = null) {   // `places` (B-b
 /** B-574d: A PRODUCER WAITS FOR THIS LIFT, said to the guard — for a mark set some loop turns after its refusal (a wake refused inside the
  *  resume line): the landing that lifted it may have passed meanwhile, so the next one says it (again). A hold that stands says its own */
 let lastGuard = null;   // the process's guard (the last one made): { waitsFor(why, places), limitsMoved(), stuck(), long(), room(), ends() }
-function noteGateWait(why, places = null) { if (lastGuard && A.isHeldWhy(why)) lastGuard.waitsFor(why, places); }   // `places` (B-b189): whose lift it waits for
+function noteGateWait(why, places = null, { inCall = false } = {}) { if (lastGuard && A.isHeldWhy(why)) lastGuard.waitsFor(why, places, inCall); }   // `places` (B-b189): whose lift it waits for; `inCall`: waited for in its own call, which may give up (whenItLifts)
 const ledgerWriteFails = () => !!(lastGuard && lastGuard.stuck());   // the ledger's last write failed and none has landed since: what waits for it may wait long
 const pictureWaitsLong = (places) => !!(lastGuard && lastGuard.pictureLong(places));   // B-54e3 c3a: …or what the hub knows of who pays has not been read again for a minute (`places`: whose wait)
 const ledgerWaitsLong = () => !!(lastGuard && lastGuard.long());     // …or a held turn has waited UNWRITTEN_LOOK_MS for a write still out: said to people, as the For-you item is
@@ -1890,11 +1907,11 @@ function whenItLifts(v, ms = LEDGER_WAIT_MS) {
   if (!A.isPictureWhy(why) || !(ms > 0) || hubEnds()) return Promise.resolve(false);
   return new Promise((resolve) => {
     let off = null, t = null;
-    const end = (x) => { if (off) off(); pictureWaits.delete(end); clearTimeout(t); resolve(x); };
+    const end = (x) => { if (off) off(); pictureWaits.delete(end); clearTimeout(t); if (!x && lastGuard) lastGuard.waitedOut(places); resolve(x); };
     off = onGateFree((e) => { if (e.whys.includes(why) && A.liftCovers(e.places, places)) end(true); });
     pictureWaits.add(end);
     t = setTimeout(() => end(false), ms); if (t.unref) t.unref();
-    noteGateWait(why, places);
+    noteGateWait(why, places, { inCall: true });
   });
 }
 /** …and for a producer that takes its wake off a list ON DISK before it delivers (主开发 r16329): it waits HERE first, the wake still on that
