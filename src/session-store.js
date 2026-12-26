@@ -1694,8 +1694,11 @@ function jsonlPosOf(jsonl, key = null, from = undefined) {
 /** …made beforehand IN SLICES, the loop given back between them, for a window's own list (readOwn): that may be a whole file's records, in an array of its ask's own, so the index is made anew at each ask.
  *  In one go it was most of the longest hold of that road (131 541 records of a line each; 主开发 r18145; the figures: kb-file-structure «A VIEW COUNTS ITS OWN READ») */
 const POS_SLICE_MS = 20;
-async function posInSlices(jsonl) {
+async function posInSlices(jsonl, entry) {
   if (_jsonlPosMemo.has(jsonl)) return;
+  // the store's own array (`entry`: its entry), appended to since its records were indexed: that index moves with the new lines, and its array goes. Made anew it would be a second one, held until the next append
+  const from = entry && entry.messages === jsonl ? entry._posFrom : null;
+  if (from && _jsonlPosMemo.has(from)) { jsonlPosOf(jsonl, null, from); entry._posFrom = null; return; }
   const pos = makePos();
   let t = performance.now();
   for (let i = 0; i < jsonl.length; i++) {
@@ -2113,11 +2116,12 @@ class SessionMessages {
     const id = getHistorySessionId(this._session), cwd = this._session.cwd, from = list.start.byte, { n, end } = list;   // as they are when the file is asked: a later window of the list may take it on in any wait below
     this._letFactsGo(); this._all = null; this._handed = null; this._display = null; this._ownList = list;
     try { await warmSessionJsonlAsync(id, cwd, null); } catch { }   // the entry as the file stands; refused: what it held, or the whole part read below
-    let entry = null;
+    let entry = null, stored = null;
     try {
       const at = await viewHeadOf(id, cwd, from, list.head.len, end);
       if (!VL.stillThere(list, at, end) || at.size - from > VL.PART_MAX) return false;
       const same = (x) => String(x.ino) === String(at.ino) && String(x.dev) === String(at.dev), e = wholeOf(id), tail = e && e.incr && same(e) && Number.isFinite(e.spanStart) ? e : null;
+      stored = tail;
       if (tail && tail.spanStart <= from) {
         let lo = 0, hi = tail.starts.length;   // the first record at or past the list's byte (a line that is no record of the list may start there)
         while (lo < hi) { const m = (lo + hi) >> 1; if (tail.starts[m] < from) lo = m + 1; else hi = m; }
@@ -2128,7 +2132,7 @@ class SessionMessages {
         entry = tail ? { ...tail, messages: part.messages.concat(tail.messages), starts: part.starts.concat(tail.starts), spanStart: from } : part;
       }
     } catch (e) { entry = { messages: Object.assign([], { notLoaded: NOT_LOADED, storageHung: !!(e && e.storageHung), retryAt: (e && e.retryAt) || null, readerGone: !!(e && e.readerGone), readerCause: (e && e.readerCause) || null }) }; }
-    await posInSlices(entry.messages);
+    await posInSlices(entry.messages, stored);
     this._takenEntry = entry;
     try { this._ensureParsed(); } finally { this._takenEntry = null; }
     if (this.notLoaded) return true;

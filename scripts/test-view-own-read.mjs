@@ -462,7 +462,7 @@ const slices = async (H) => {
   ok(g.indexed > 250 && g.indexed % 64 === 10 && g.most === 64 && g.page > 250, `the ${g.indexed} records of a list joined from two parts are indexed 64 in a turn of the loop at the most, where the clock says each look that it is time`, g);
   ok(g.between === true, 'the conversion begins in a turn of its own, behind the last of them', g);
   ok(g.map && g.found && same(g.asked, ['turnMapSliced', 'searchSliced']) && same(g.live, ['turnMap', 'search']), 'its map and a search in it are asked in slices, and say what they say in one go; a loaded conversation, which goes on meanwhile, answers of one moment', g);
-  const once = await red('indexed-at-once', { 'src/session-store.js': [['    await posInSlices(entry.messages);\n', '']] }, slices);
+  const once = await red('indexed-at-once', { 'src/session-store.js': [['    await posInSlices(entry.messages, stored);\n', '']] }, slices);
   ok(!once.threw && once.indexed === g.indexed && once.most === g.indexed, 'RED (its index made where it is read): every record in one turn', once);
   const behind = await red('in-the-same-turn', { 'src/transcript-service.js': [['      await new Promise((res) => setImmediate(res));   // the conversion begins in a turn of its own', '      // the conversion begins in a turn of its own']] }, slices);
   ok(!behind.threw && behind.between === false, 'RED (no turn before the conversion): it begins in the turn the records were read in', behind);
@@ -475,5 +475,23 @@ const slices = async (H) => {
   const [m1, t1] = await turns(MW, 'turnMapSliced'), [s1, u1] = await turns(MW, 'searchSliced', 'walk answer'), [m2, t2] = await turns(NOTURN, 'turnMapSliced'), want = Math.floor(mm.total / 64);
   ok(mm.total === 800 && same(m1, mm.turnMap()) && m1.length === 400 && same(s1, mm.search('walk answer')) && s1.length === 400 && t1 >= want && u1 >= want && same(await mm.searchSliced(''), []), `the map and the search of ${mm.total} cards give the loop back ${want} times`, [t1, u1]);
   ok(same(m2, m1) && t2 < 4, 'RED (a walk that waits before its first card alone): the same map, the loop given back that once', t2);
+}
+/** …and where the list is the store's own array, nothing cut at its head, whose file grew since its records were indexed: ONE INDEX IS HELD (by the census), the one there was, moved with the new lines */
+const moved = async (H) => {
+  sources(H.M.N); X.told = []; X.owedNow = null;
+  const SS = H.M.SS, C = SS._mergeCounts, held = () => SS._jsonlPosCensus().keys, keysOf = (recs) => new Set(recs.flatMap((x) => [`u:${x.uuid}`, ...(x.message.id ? [`m:${x.message.id}`] : [])])).size;
+  const w = world(BIG); H.bound(w, false); const none = held(), F = await H.attach(w), one = held() - none, r = { first: [one, keysOf(w.recs)] };
+  grow(w, MORE); const was = { ...C };
+  r.page = [(await H.page(w, F.residentMark, 0, 30)).total, of(await listOf(w, 0)).length]; r.held = [held() - none, keysOf(w.recs)];
+  r.counts = ['posExtended', 'posBuilt', 'posIndexed'].map((k) => C[k] - was[k]);
+  F.shut();
+  return r;
+};
+{
+  const g = await moved(HUB);
+  ok(g.first[0] === g.first[1] && g.first[0] > 0 && g.page[0] === g.page[1], 'premise: the attach indexed the file\'s records, and the window\'s page counts the ones that came since', g);
+  ok(g.held[0] === g.held[1] && same(g.counts, [1, 0, MORE.length]), `the file grew by ${MORE.length} records and a page was asked: the index moved, those alone read for it, and the store holds that one`, g);
+  const second = await red('a-second-index', { 'src/session-store.js': [['  if (from && _jsonlPosMemo.has(from)) { jsonlPosOf(jsonl, null, from); entry._posFrom = null; return; }\n', '']] }, moved);
+  ok(!second.threw && second.held[0] === second.held[1] + second.first[1] && same(second.counts, [0, 1, BIG.length + MORE.length]), 'RED (the index made anew whatever the store has): every record read again, and the store holds the one before it too', second);
 }
 report();
