@@ -87,7 +87,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     if (raw.followed !== undefined) place.followed = raw.followed;
     for (const r of raw.rows) {
       const n = GM.normRow(r);
-      if (n.ok) rows.set(keyOf(n.row.door, n.row.resource), n.row);
+      if (n.ok) rows.set(keyOf(n.row.door, n.row.resource), GM.asSaved(n.row));
       else if (r && typeof r === 'object' && GM.DOORS.includes(r.door) && typeof r.resource === 'string') rows.set(keyOf(r.door, r.resource), r);   // judged as it is: admits refuses it by name
       else bad.push(r);
     }
@@ -638,7 +638,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
       }
       else {
         const n = m.row, stands = n.to.length || n.except.length || n.rule || n.blocks || n.cleared, went = (f) => diff(keysOf(r[f]), keysOf(n[f])).removed.map((x) => redactSecrets(String(x)).text);
-        changes.push({ k, next: stands ? n : null, line: { at, by, op: m.gone ? 'gone-ended' : 'gone-look', door: r.door, resource: r.resource, ...(m.gone ? { to: { added: [], removed: went('to') }, except: { added: [], removed: went('except') } } : {}), looked: m.looked, back: m.back } });
+        changes.push({ k, next: stands ? n : null, line: { at, by, op: m.gone ? 'gone-ended' : 'gone-look', door: r.door, resource: r.resource, ...(m.gone ? { to: { added: [], removed: went('to') }, except: { added: [], removed: went('except') }, ...(n.blocks ? { blocks: { added: [], removed: (r.blocks || []).filter((b) => !n.blocks.some((x) => x.key === b.key)).map((b) => redactSecrets(String(b.key)).text) } } : {}) } : {}), looked: m.looked, back: m.back } });
       }
       out.gone += m.gone; out.looked += m.looked; out.back += m.back;
     }

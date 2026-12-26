@@ -724,7 +724,7 @@ const startTicks = (() => {
     keepRecord: (s, ticked, id, here) => parts().keepTicked(s, ticked, id, here), saveOffers: (key, offers) => parts().savePicks([{ key, config: {}, over: [], offers, past: true }]), offersOf: (key) => (saved()[key] || {}).offered,
     keysOf: (cid) => Object.keys(saved()).filter((k) => k.slice(k.indexOf(':') + 1) === cid), offersLanded: () => parts().picksLanded(), ask: (id, s) => OPS.settleBegun(id, s),
     tell: ({ id, key }) => bcastAll({ type: 'start-ticks', sessionId: id, key }) });   // (which conversation alone: the page asks /api/may-use)
-  TK.hears(require('./grants-store.js').store(), { keyOfGrant: (grant) => automation.keyOfGrant(grant), touched: made.touched, onNo: automation.onNo });
+  TK.hears(require('./grants-store.js').store(), { keyOfGrant: (grant) => automation.keyOfGrant(grant), touched: made.touched, takesBack: made.takesBack, onNo: automation.onNo });
   OPS.provide({ ticks: made }); return made;
 })();
 // row B-2484: what the hub alone added to a list of who may use what (left out along with the one before, ticked at a start) goes again once its conversation is gone for good: two looks a week apart, once a day (src/server/gone-entries.js)

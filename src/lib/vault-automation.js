@@ -34,7 +34,7 @@ import GM from '../grant-model.js'; // PURE — row B-96a4: livingOf
 import { stampAt as when } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { valueWord, modelLabelWords } from './value-words.js'; // lane ui-language: an owner's act (key.mint …) in words (the walk's vault-grants-1)
 import { fetchJson, showToast, showConfirmDialog, createModalShell, createPopover } from './utils.js';
-import { SCOPES, ALL_PATHS, normPath, limitSetView, verbFamilies, grantOrder, EVERYONE_SUBJECT } from '../automation-keys.js'; // PURE: the closed table of verbs (their words); `/` = 「所有路径」; lane vault-key-row-compact: a limit's set in words, the verbs' families, the grants' order
+import { SCOPES, ALL_PATHS, normPath, limitSetView, verbFamilies, grantOrder, byItself, EVERYONE_SUBJECT } from '../automation-keys.js'; // PURE: the closed table of verbs (their words); `/` = 「所有路径」; lane vault-key-row-compact: a limit's set in words, the verbs' families, the grants' order
 import { NOT_SAVED, nowLine, oneSave, onePress, changedLine, savesOver } from './save-over.js'; // rows B-acf4, B-708a: the words of a form whose list was changed elsewhere, and its one Save at a time
 import { laidOver, sameField, LIST_CHANGED } from '../list-stamp.js'; // PURE (row B-acf4): a form read again after a Save that was refused because its list was changed elsewhere
 import { BACKEND_META } from './agent-meta.js';
@@ -353,7 +353,7 @@ export async function showAuditDialog(key, data) {
     row.dataset.verb = l.verb || ''; row.dataset.code = l.code || '';
     // a use: who called · the verb · allowed or the refusal's code; an owner's act (key.mint / .grant / .limits / …): you · the act → whom
     const own = /^key\./.test(String(l.verb || ''));
-    row.append(el('span', 'vw-ak-when', whenText(Date.parse(l.at))), el('span', 'vw-ak-who', own || l.subject === 'owner' ? t('You') : subjectName(l.subject, data)),
+    row.append(el('span', 'vw-ak-when', whenText(Date.parse(l.at))), el('span', 'vw-ak-who', own || l.subject === 'owner' ? (byItself(l) ? t('VibeSpace') : t('You')) : subjectName(l.subject, data)),
       el('span', 'vw-ak-verb', SCOPES.some((x) => x.verb === l.verb) ? verbWord(l.verb) : own ? valueWord('vault-act', l.verb, t) : l.verb));
     if (own) { if (l.subject && l.subject !== 'owner') row.append(el('span', 'vw-ak-arg', '→ ' + subjectName(l.subject, data))); }
     else row.append(el('span', 'vw-ak-outcome', l.ok ? t('Allowed') : l.code));

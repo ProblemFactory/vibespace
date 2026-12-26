@@ -5,8 +5,8 @@
  * in a list that takes LIST_MAX, and most of those conversations are gone the next day. This file asks, and the store takes them off (grants-store.js afterLook, by the PURE rule of grant-model.js).
  *
  *  · WHICH: the ones that carry the hub's own mark, never one that a person wrote or saved (GM.laidIn). The mark names the program whose conversation it is.
- *  · CANNOT COME BACK: that program's own file of it is not there, its folder read whole (`files`: the one reader of who is still there, channels-wiring.js). A program whose files are not read, a folder that did not answer, and
- *    one where not even a conversation that a window of this machine names has its file (the program writes somewhere else, as it may where another folder is named for it: `writesElsewhere` there) say nothing.
+ *  · CANNOT COME BACK: that program's own file of it is not there, its folder read whole (`files`: the one reader of who is still there, channels-wiring.js). A program whose files say nothing of that (every one but Claude: `FILES_OF` there), a folder that did
+ *    not answer or holds a link that does not, and one where not even a conversation that a window of this machine names has its file (the program writes somewhere else, as it may where another folder is named for it: `writesElsewhere` there) say nothing.
  *  · NOBODY RUNS OR AWAITS IT: no live window shows it, has it among those it left, or is owed something for it; no record of a window names it; the store waits to leave nobody out beside it (`awaited`). Where that cannot be told, nobody is judged.
  *  · TWICE, at least a week apart (GM.LOOKS_APART_MS): the first look writes its instant beside the entry, a later one takes the entry off, after the folders were read anew. One that is there again loses the instant.
  *  · WHEN: once a day, and at once where a list is full, for that list alone (the store's `onFullList`). There too only what had its first look a week ago goes; where nothing has, the list is full, and says so.
@@ -47,19 +47,21 @@ function create({ grants, files, awaited, endGrants = () => 0, log = console, ti
     if (stopped) return null;
     const r = grants().afterLook(say, { only }); if (!r.ok) return null;
     const went = r.gone + (r.grants.length ? endGrants(r.grants) : 0);
-    if (went) log.log(`[grants] ${went} ${went === 1 ? 'entry' : 'entries'} VibeSpace had added for conversations that are gone for good: taken off who may use what`);
+    if (went) { log.log(`[grants] ${went} ${went === 1 ? 'entry' : 'entries'} VibeSpace had added for conversations that are gone for good: taken off who may use what`); payWaits(); }
     return { gone: went, looked: r.looked, back: r.back };
   }
+  /** …and where room was made, whoever waits to be left out is asked for again */
+  function payWaits() { try { grants().payLeftOut(); } catch (e) { const cause = errWord(e); log.warn(`[grants] who waits to be left out could not be asked for again (${cause}); that comes with the next look, or as the vault is unlocked`); } }
   /** one at a time: whoever asks while one runs has the next (what was full may not have been in the one that runs) */
   function look({ only = null } = {}) {
     const mine = (running || Promise.resolve()).then(() => (stopped ? null : once(only))).catch((e) => { const cause = errWord(e); log.warn(`[grants] who is gone for good could not be asked (${cause}): nothing was taken off`); return null; });
     running = mine; mine.finally(() => { if (running === mine) running = null; }); return mine;
   }
-  /** a list that takes no more: its own look now, and then those who wait to be left out are asked for again */
+  /** a list that takes no more: its own look now */
   function full({ door, resource }) {
     const k = GM.rowKey(door, String(resource)), at = now(); if (stopped || at - (fullAt.get(k) || -Infinity) < FULL_APART_MS) return null;
     fullAt.set(k, at); if (fullAt.size > 500) fullAt.delete(fullAt.keys().next().value);
-    return look({ only: { door, resource } }).then((r) => { if (r && r.gone && !stopped) grants().payLeftOut(); return r; });
+    return look({ only: { door, resource } });
   }
   const next = (ms) => { if (stopped) return; timer = timers.set(() => { timer = null; look().then(() => next(DAY_MS + Math.floor(random() * WANDER_MS))); }, ms); if (timer && timer.unref) timer.unref(); };
   return { look, full, start() { grants().onFullList(full); next(FIRST_MS + Math.floor(random() * FIRST_MS)); }, stop() { stopped = true; if (timer) timers.clear(timer); timer = null; } };

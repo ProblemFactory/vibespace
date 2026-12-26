@@ -893,6 +893,8 @@ function grantOrder(rows) {
   const nameOf = (r) => str((r && r.name) || (r && r.subject));
   return (Array.isArray(rows) ? rows : []).slice().sort((a, b) => rank(a) - rank(b) || nameOf(a).localeCompare(nameOf(b)) || str(a.subject).localeCompare(str(b.subject)));
 }
+/** Did VibeSpace itself do what a line of the audit says, and nobody press for it (the grants of conversations that are gone for good, row B-2484; a key whose value had left the vault)? The page names it, never «You» */
+const byItself = (line) => /^(?:system|vault)$/.test(str(line && line.by));
 /** The audit note of 清理已结束的授权: what went, by subject — within the audit's 300 characters («+N more» past them). */
 function pruneWords(subjects) {
   const list = (Array.isArray(subjects) ? subjects : []).map(str);
@@ -960,6 +962,6 @@ module.exports = {
   keyFacts, keyStamp, keyGives, grantFacts, grantStamp, reachGives,   // row B-acf4
   useVerdict, pickKey, mintPlan, scopesPlan, editPlan, scopesChangeWords, entryOf, keyIdOfEntry, identityOf, argsSummary, auditLine,
   LIMIT_FIELDS, LIMIT_CODES, OPEN_MODES, HARNESS_DEFAULT, SUBSCRIPTION, DEFAULT_LIMITS, ALL_PATHS, allPaths, normPath, limitsOf, limitsPlan, limitIdOk, limitModelOk, limitsWords, openLimitsVerdict, permissionResolvedVerdict,
-  NAMED_MAX, limitSetView, FAMILIES, familyOf, verbFamilies, grantEnded, grantOrder, pruneWords,   // lane vault-key-row-compact
+  NAMED_MAX, limitSetView, FAMILIES, familyOf, verbFamilies, grantEnded, grantOrder, pruneWords, byItself,   // lane vault-key-row-compact
   MAINTAINER_PREFIX, MAINTAINER_RE, MAINTAINER_SHA_ENV, MAINTAINER_VERBS, MAINTAINER_SUBJECT, MAINTAINER_NAME, maintainerShaOf, isMaintainerToken, maintainerVerdict, maintainerNote,   // lane fleet-feedback-marks
 };

@@ -86,7 +86,7 @@ async function settingsReadOff(file) {
   } catch (e) { return e && e.code === 'ENOENT' ? { missing: true } : { text: null }; } finally { try { if (fh) await fh.close(); } catch { } }
 }
 const START_FACT_MS = 5000;   // the whole start answer: past it, «cannot be read» (billing wins) — the hub's own bound is 8 s
-let loginDirMemo = null;      // the login shell's CLAUDE_CONFIG_DIR (the CLI on this machine starts under `sh -lc`), and its CODEX_HOME beside it, asked at most once a minute
+let loginDirMemo = null;      // the login shell's CLAUDE_CONFIG_DIR (the CLI on this machine starts under `sh -lc`), asked at most once a minute
 let loginDirAsk = null, loginDirGen = 0;   // ONE login shell in flight: starts that find it asking join it (as the file reads do)
 // B-77ed's remainder (主开发 2026-11-20): a Windows machine starts a conversation under `sh -lc` exactly when the hub's door lets the
 // spawn through — when the list its agent's LAST HELLO said holds `sh` (src/agentd/agentd.js posixShells: a shell that answered a
@@ -110,17 +110,17 @@ async function loginConfigDir() {
   if (loginDirAsk) return loginDirAsk;
   const gen = loginDirGen;
   const ask = (async () => {
-    const out = await exec('sh', process.platform === 'win32' ? ['-lc', WIN_CCD_READ, process.execPath.replace(/\\/g, '/'), WIN_CCD_JS] : ['-lc', 'printf "\\n__VS_CXH__%s\\n__VS_CCD__%s\\n" "$CODEX_HOME" "$CLAUDE_CONFIG_DIR"'], 3000);   // POSIX machines: one ask for both
+    const args = process.platform === 'win32' ? ['-lc', WIN_CCD_READ, process.execPath.replace(/\\/g, '/'), WIN_CCD_JS] : ['-lc', 'printf "\\n__VS_CCD__%s\\n" "$CLAUDE_CONFIG_DIR"'];   // POSIX machines: today's read, unchanged
+    // the hub asks it on a timer (row B-2484: src/server/gone-entries.js), so through its starter where it handed one, as execVersion: no start of a program from its main process. The device agent keeps its own
+    const out = versionVia ? await versionVia('sh', args, { timeout: 3000, maxBuffer: 64 * 1024 }).then((r) => (r && !r.err ? String(r.stdout || '') : null), () => null) : await exec('sh', args, 3000);
     const i = out == null ? -1 : out.lastIndexOf('\n__VS_CCD__');
-    const dir = i < 0 ? null : out.slice(i + 11).split('\n')[0].trim(), x = i < 0 ? -1 : out.lastIndexOf('\n__VS_CXH__', i), codex = x < 0 ? null : out.slice(x + 11).split('\n')[0].trim();
-    if (gen === loginDirGen) loginDirMemo = { at: Date.now(), dir, codex };   // an unanswered login shell (null ⇒ cannot be read) is remembered too: no 3 s a start; an answer asked before a forget writes nothing
+    const dir = i < 0 ? null : out.slice(i + 11).split('\n')[0].trim();
+    if (gen === loginDirGen) loginDirMemo = { at: Date.now(), dir };   // an unanswered login shell (null ⇒ cannot be read) is remembered too: no 3 s a start; an answer asked before a forget writes nothing
     return dir;
   })().finally(() => { if (loginDirAsk === ask) loginDirAsk = null; });
   loginDirAsk = ask;
   return ask;
 }
-/** the same shell's CODEX_HOME, from the same ask (row B-2484): '' = names none, null = the shell did not say (it did not answer, or this is a Windows machine) */
-async function loginCodexHome() { await loginConfigDir(); return loginDirMemo && typeof loginDirMemo.codex === 'string' ? loginDirMemo.codex : null; }
 /** ONE READ IN FLIGHT PER FILE across starts (as the hub's readOneFactOnce): a start that finds a read of the same file pending
  *  joins it — a hung open on a stuck mount holds ONE libuv thread, never one more per start */
 const startReads = new Map();
@@ -583,4 +583,4 @@ function runNested(bin, argv, ms) {
 /** Suites only: forget the machine's fact, its pause and the arm (a «restart» of a process nobody armed). */
 function _nestedProcReset() { _nestedProc = null; _nestedSettled = null; _nestedPaused = null; _sandboxArmed = false; }
 
-module.exports = { nestedProcFact, nestedProcPeek, nestedProcVerdict, armSandboxCheck, sandboxArmFor, nextSandboxPause, SANDBOX_RETRY_MS, SANDBOX_RETRY_MAX_MS, NESTED_PROC_ARGV, _nestedProcReset, useStarter, settingsMergeOp, sweepMergedSettings, SETTINGS_KEEP_MS, SUBS_MAX, EMAIL_MAX, cliFacts, dtachFact, credsFacts, classifyInstall, which, cliVersion, cliBinary, cliBinaryIdentity, cliLevel, _levelReset, _levelInFlight, realCliRefusal, sayNotRun, startHelperFact, loginConfigDir, loginCodexHome, forgetLoginDir, useShellsSaid };
+module.exports = { nestedProcFact, nestedProcPeek, nestedProcVerdict, armSandboxCheck, sandboxArmFor, nextSandboxPause, SANDBOX_RETRY_MS, SANDBOX_RETRY_MAX_MS, NESTED_PROC_ARGV, _nestedProcReset, useStarter, settingsMergeOp, sweepMergedSettings, SETTINGS_KEEP_MS, SUBS_MAX, EMAIL_MAX, cliFacts, dtachFact, credsFacts, classifyInstall, which, cliVersion, cliBinary, cliBinaryIdentity, cliLevel, _levelReset, _levelInFlight, realCliRefusal, sayNotRun, startHelperFact, loginConfigDir, forgetLoginDir, useShellsSaid };

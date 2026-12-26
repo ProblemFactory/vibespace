@@ -443,10 +443,10 @@ function normEntry(e, door) {
   if (b.kind === 'conversation') Object.assign(out, lookedOf(e));   // row B-2484 (the last field, as marksAfter puts it)
   return out;
 }
-/** row B-2484: WHAT VIBESPACE ADDED TO A LIST BY ITSELF IS KNOWN BY A MARK, which names the program whose conversation it is (`claude`, `codex`): whether that one is still there is asked of that program's own files. `along: '<program>'` = a
+/** row B-2484: WHAT VIBESPACE ADDED TO A LIST BY ITSELF IS KNOWN BY A MARK, which names the program whose conversation it is (`claude`, `codex`): whether that one is still there is asked of that program's own files, where they can say it. `along: '<program>'` = a
  *  conversation of this machine that is left out beside the one it comes from (leaveOutAlong, below), in `except` and in a channel's `blocks`; in `to` it is the giver's word, `by: 'start:<program>'`: ticked at a start (row B-604a; the bare
  *  `by: 'start'` names no program, and nothing takes that entry). `looked` = when the first look found that conversation gone for good (afterLook). An entry without the mark is a person's, and so is every one from before this row.
- *  A release that does not know the mark reads the entry as what it is, and drops the mark with its next write: it is a person's from then on */
+ *  A release that does not know the mark reads the entry as what it is, and drops `along` and `looked` with its next write; the giver's word in `to` it keeps, whoever writes that list (`asSaved`, below): a person's from then on */
 const lookedOf = (e) => { const n = Math.floor(Number(e.looked)); return n > 0 && n <= 8.64e15 ? { looked: n } : {}; };
 const programOf = (w) => (typeof w === 'string' && /^[a-z][a-z0-9-]{0,31}$/.test(w) ? w : '');
 const alongOf = (e) => (programOf(e.along) ? { along: e.along, ...lookedOf(e) } : {});
@@ -462,6 +462,8 @@ function marksAfter(was, next, { person = false, by = 'user' } = {}) {
   const blocks = mark(next.blocks, was.blocks, (b) => b.key, alongOf);
   return { ...next, to: mark(next.to, was.to, principalKey, lookedOf), except: mark(next.except, was.except, principalKey, alongOf), ...(blocks ? { blocks } : {}) };
 }
+/** …A ROW AS ITS FILE IS READ: what a person wrote last names persons. Here a Save ends the marks (above), so a start's word in such a row is one that a release from before the mark left on what was saved there */
+const asSaved = (row) => (/^user\b/.test(str(row.by)) ? marksAfter(null, row, { person: true, by: row.by }) : row);
 /** …and where ONE LIST NAMES A CONVERSATION TWICE, once by the hub and once by a person, the person's word stands: `n` = the later of the two, `list` = what was read so far */
 function personsWord(list, n) {
   if (n.along || ofStart(n.by)) return;
@@ -1373,7 +1375,7 @@ module.exports = {
   rowFieldsOf, blobOf, BLOB_MAX,   // lane lg-group-parents B-526c: what a channel row carries
   API_WINDOW_CLASSES, apiWindowsOf,   // r5730 / r5731: a conversation's hour windows on a channel-api entry
   principalKey, bareOf, normEntry, normExcept, normRow, validateWrite, exceptUnnamed, EXCEPT_UNNAMED_WORDS, onlyCarried, ONLY_UNNAMED_WORDS, factsOf, admits, prepareRow, prepareFacts, hitsOf, sharesGroup, names, namesNow, specificityOf,
-  publicRow, rowKey, conversationKeyOf, conversationKeysOf, keyFromSessionKey, keyFromSubject, moveConversationKey, leaveOutAlong, startedBy, toAs, marksAfter, laidIn, afterLook, LOOKS_APART_MS, withoutGroup, narrower, MEET,
+  publicRow, rowKey, conversationKeyOf, conversationKeysOf, keyFromSessionKey, keyFromSubject, moveConversationKey, leaveOutAlong, startedBy, toAs, marksAfter, asSaved, laidIn, afterLook, LOOKS_APART_MS, withoutGroup, narrower, MEET,
   fromSessionPrincipal, fromExitGrant, fromHostExit, browserKeyResolver, fromBrowserOwner, fromWindowRecord, fromSubject, fromAutomationGrant,
   fromAutomationReach, fromChannelPrincipal, toChannelPrincipal, fromChannelAccess, fromChannelRows, fromChannelApiRows,
   fromChannelWatchers, fromGroupVisibility, rowsOfHosts, rowsOfBrowserProfiles, rowsOfAutomationGrants, LEGACY, OLD_HUB_MODES,

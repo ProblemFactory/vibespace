@@ -561,11 +561,11 @@ async function transcriptBegunSince(claudeSessionId, cwd, since, { because = () 
  *  reads in libuv, the JS a few µs per directory), one directory at a time. A directory that fails (EACCES, EMFILE, one that
  *  vanished), or a walk past `boundMs`, leaves the index UNKNOWN (`ok: false`) — its caller then judges nobody gone on it.
  *  A missing ~/.claude/projects or data/remote-jsonl is not a failure: there is nothing there (as the per-id lookup finds).
- *  → { ok, topReadable, has(id) → boolean, at(id) → its file under ~/.claude/projects or null, dirs, entries } — `topReadable` = the projects directory itself was read (the
- *  liveness reader's `dirReadable`). */
+ *  → { ok, topReadable, has(id) → boolean, at(id) → its file under ~/.claude/projects or null, dirs, entries, away } — `topReadable` = the projects directory itself was read (the
+ *  liveness reader's `dirReadable`); `away` = how many of its files are links whose target did not answer (as the per-id lookup finds: none there; whoever takes something away for good on it asks: row B-2484). */
 async function claudeTranscriptIndex({ boundMs = 10000, fsp = fs.promises, projectsRoot = path.join(os.homedir(), '.claude', 'projects'), remoteRoot = path.join(__dirname, '..', 'data', 'remote-jsonl') } = {}) {
   const names = new Map();   // file name → the folder it was read in, the first one
-  const st = { ok: true, topReadable: false, dirs: 0, entries: 0 };
+  const st = { ok: true, topReadable: false, dirs: 0, entries: 0, away: 0 };
   const listOf = async (dir, { top = false } = {}) => {
     try { st.dirs++; const ents = await fsp.readdir(dir, { withFileTypes: true }); st.entries += ents.length; return ents; }
     catch (e) {
@@ -577,7 +577,7 @@ async function claudeTranscriptIndex({ boundMs = 10000, fsp = fs.promises, proje
   const addJsonl = async (dir, ents) => {
     for (const e of ents) {
       if (!e.name.endsWith('.jsonl')) continue;
-      if (e.isSymbolicLink()) { try { await fsp.stat(path.join(dir, e.name)); } catch { continue; } } // existsSync follows a link: a dangling one finds nothing
+      if (e.isSymbolicLink()) { try { await fsp.stat(path.join(dir, e.name)); } catch { st.away++; continue; } } // existsSync follows a link: a dangling one finds nothing
       if (!names.has(e.name)) names.set(e.name, dir);
     }
   };
@@ -600,7 +600,7 @@ async function claudeTranscriptIndex({ boundMs = 10000, fsp = fs.promises, proje
   const ok = st.ok;   // a late walk that finishes after the bound changes nothing handed out
   // a name the walk READ is a fact even when the walk failed later (round 2: equal to the per-id lookup for what was read);
   // `ok` says whether an absent name means absent
-  return { ok, topReadable: st.topReadable, dirs: st.dirs, entries: st.entries, at: (id) => { const f = String(id) + '.jsonl', d = names.get(f); return d && path.dirname(d) === projectsRoot ? path.join(d, f) : null; }, has: (id) => names.has(String(id) + '.jsonl') };
+  return { ok, topReadable: st.topReadable, dirs: st.dirs, entries: st.entries, away: st.away, at: (id) => { const f = String(id) + '.jsonl', d = names.get(f); return d && path.dirname(d) === projectsRoot ? path.join(d, f) : null; }, has: (id) => names.has(String(id) + '.jsonl') };
 }
 const TRANSCRIPT_WALKS_OUT = new Map();   // roots → {since, said}: a walk past its bound, still out
 /** A walk that never returns leaves its tree UNKNOWN for as long as it stays out (the hub's life, if it never answers):

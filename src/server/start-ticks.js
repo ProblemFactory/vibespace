@@ -225,12 +225,20 @@ function create({ activeSessions = () => new Map(), keyOf = () => '', stores = {
     }
     unoffered(r, cid);
   }
+  /** how a window stands to that tick and that conversation: `w` its own row of it, `had`: that one had it by the tick, or was offered it, `shows`: it is what the window shows, `its`: …and one that it may give the tick to */
+  const between = (s, r, cid) => { const w = T.hereRow(s._ticksHere, r), shows = addressableId(s) === cid; return { w, had: !!w && w.had.includes(cid), shows, its: shows && begunWord(s) !== 'older' }; };
+  /** would a person's No to that one take back anything ticked at a start (`touched`, below)? The card of its own ask to use a key says so before it is pressed (src/server/automation-engine.js) */
+  function takesBack(kind, tid, cid) {
+    const r = { kind, id: String(tid) };
+    for (const s of activeSessions().values()) if (s) { const { w, had, shows, its } = between(s, r, cid); if ((w && (had || its)) || (shows && holds(s, r))) return true; }
+    return keysOf(cid).some((key) => (offered(key) || []).some((x) => T.same(x, r)));
+  }
   /** THE STORE'S LIST CHANGED FOR ONE CONVERSATION (`hears`). By a person: a start owes it that no more, and nothing offers it; `taken`: a window that gave or offered it by the tick, or whose own conversation it is, gives it to none
    *  begun there from now on. By nobody's word (a key's ended grants cleared away, an entry the hub moves): that one is asked about it no more */
   function touched(kind, tid, cid, { person = true, taken = false } = {}) {
     const r = { kind, id: String(tid) }, quiet = (p) => p.catch(() => { }); if (person && !taken) { quiet(byHand(r, cid)); return; }
     for (const [id, s] of activeSessions().entries()) {
-      if (!s) continue; const w = T.hereRow(s._ticksHere, r), had = !!w && w.had.includes(cid), shows = addressableId(s) === cid, its = shows && begunWord(s) !== 'older';
+      if (!s) continue; const { w, had, shows, its } = between(s, r, cid);
       if (!person) { if (taken && had) { s._ticksHere = T.hereHad(s._ticksHere, r, cid, false); quiet(keep(id, s)); } continue; }
       if (taken && w && (had || its)) { quiet(leaves(id, s, r)); continue; }
       if (shows && (w || holds(s, r))) quiet(strike(id, s, r));
@@ -271,15 +279,15 @@ function create({ activeSessions = () => new Map(), keyOf = () => '', stores = {
     }
     return null;
   }
-  return { nameOf, settle, ended, wentOn, owesNext, unspoken, kept, goesOn, touched, shown, act, oldForm, refuses };
+  return { nameOf, settle, ended, wentOn, owesNext, unspoken, kept, goesOn, touched, takesBack, shown, act, oldForm, refuses };
 }
 
 /** WHAT THE GRANTS STORE SAYS OF EACH CHANGE (its `onChange`), as `touched(kind, id, conversation, { person, taken })`: `person` by the name it was written under, `taken`: its entry went, or it was left out. Of a conversation named by
  *  itself alone. A grant of a key is a row by the grant's own id (`keyOfGrant`): a new one's record is written a moment after its row. What the store takes back itself, for it did not reach the disk (`why`), is nobody's word.
  *  …AND A NO THAT NO LIST HOLDS (row B-3fdf): on the card of a conversation's own ask to use a key, Deny pressed there (`onNo`, the engine's). It is a person's hand on what was ticked there, as one that takes the key away: owed and offered no more, and given to none begun
- *  in that window from then on. The window's record has that, so it holds over a start of the hub */
-function hears(store, { keyOfGrant, touched, onNo = null, log = console }) {
-  if (onNo) onNo((key, cid) => touched('key', key, cid, { person: true, taken: true }));
+ *  in that window from then on. The window's record has that, so it holds over a start of the hub. Where it would take anything back that card says so (`takesBack`) */
+function hears(store, { keyOfGrant, touched, takesBack = null, onNo = null, log = console }) {
+  if (onNo) onNo((key, cid) => touched('key', key, cid, { person: true, taken: true }), takesBack && ((key, cid) => takesBack('key', key, cid)));
   const names = (row) => ['to', 'except'].flatMap((side) => ((row && row[side]) || []).filter((p) => p && p.kind === 'conversation').map((p) => `${side} ${p.key}`));
   return store.onChange(({ door, resource, row, was, by, why = '' }) => {
     if (!['channel-reach', 'automation-key-use'].includes(door)) return;

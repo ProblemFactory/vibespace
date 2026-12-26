@@ -134,6 +134,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
   const quiet = new Map();     // pair → until (a refusal / an expiry quiets it 10 minutes)
   const saidNo = new Set();   // `<key> <subject>`: a person refused that conversation's own ask for the key, or put its card away, since this start of the hub (row B-604a: what a start ticked before that is not given over it: keyStands)
   let noHeard = null;          // (key, conversation): a person pressed Deny on it (row B-3fdf: what a start ticked for it is taken back by that, for good: src/server/start-ticks.js hears). A card put away (done, dismissed, all of them seen) is no such word
+  let noTakes = null;          // (key, conversation) → would that Deny take anything back? The card says so then, before it is pressed
   const settled = new Map();   // askId → 'settled' | 'expired' (a second answer says which)
 
   // ── THE STORE ──
@@ -929,6 +930,9 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
             : { key: "The key's folders: {roots} (with their subfolders).", params: { roots: roots.join(', ').slice(0, 300) } };
           const fill = (k, p) => k.replace(/\{(\w+)\}/g, (_, n) => (p && p[n] != null ? String(p[n]) : `{${n}}`));
           const D1 = 'Allow once lets this call go ahead. Always grants the key to this conversation (the Vault window lists it; take it back there). Deny refuses it and asks no more for 10 minutes. No answer in 60 s: refused. The key\'s value is never shown to the conversation.';
+          // row B-3fdf (主开发 r17820): where the key was ticked at the start of its window, or is offered to it since, Deny ends that too, and the card says so. Anywhere else it is as it was
+          let takes = false; try { takes = !!(noTakes && caller.conversationId && noTakes(key.id, String(caller.conversationId))); } catch (e) { log(`${q.sessionKey || q.askId}: whether a No to key ${key.id} takes back what was ticked for it could not be told (${(e && e.code) || 'an error'}): its card says nothing of that`); }
+          const D_NO = takes ? 'Deny also takes back what was ticked for this window at its start; you can give the key again on its row in the Vault window.' : null;
           // lane key-grant-everyone: the card names the WHO it does not offer — All agents, on the key's row (never a bare everyone:*)
           // the chain's cure (B): a key refused by a «仅本组» entry says THAT on its card, with the door that changes it
           const onlyGroup = only && only.id ? (() => { let n = null; try { n = typeof groupNameOf === 'function' ? groupNameOf(only.id) : null; } catch { n = null; } return String(n || only.id); })() : null;
@@ -937,9 +941,9 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
           const it = userTodos.add(caller.sessionKey || 'vault', {
             origin: 'vault', urgency: 'urgent', kind: 'action', by: 'agent', sessionName: who, expiresAt: q.askedAt + A.ASK_TTL_MS,
             text: `${who} wants to use the automation key "${key.name}" (${verbWord})`,
-            detail: [onlyLine ? fill(onlyLine.key, onlyLine.params) : null, openLine ? fill(openLine.key, openLine.params) : null, rootsLine ? fill(rootsLine.key, rootsLine.params) : null, D1, 'The reach says which other conversations it may rename, end or archive with this key: only the ones it opens (the default), the conversations of its Task Groups, or every conversation on this VibeSpace — change it later on the key\'s row in the Vault window.', D_ALL].filter(Boolean).join('\n'),
+            detail: [onlyLine ? fill(onlyLine.key, onlyLine.params) : null, openLine ? fill(openLine.key, openLine.params) : null, rootsLine ? fill(rootsLine.key, rootsLine.params) : null, D1, D_NO, 'The reach says which other conversations it may rename, end or archive with this key: only the ones it opens (the default), the conversations of its Task Groups, or every conversation on this VibeSpace — change it later on the key\'s row in the Vault window.', D_ALL].filter(Boolean).join('\n'),
             i18n: { text: { key: '{who} wants to use the automation key "{key}" ({verb})', params: { who, key: key.name, verb: verbWord } },
-              detail: [...(onlyLine ? [onlyLine] : []), ...(openLine ? [openLine] : []), ...(rootsLine ? [rootsLine] : []), { key: D1 },
+              detail: [...(onlyLine ? [onlyLine] : []), ...(openLine ? [openLine] : []), ...(rootsLine ? [rootsLine] : []), { key: D1 }, ...(D_NO ? [{ key: D_NO }] : []),
                 // lane key-instance-scope: the card offers the grant's REACH beside its answers (the client draws the three choices off action.groups)
                 { key: 'The reach says which other conversations it may rename, end or archive with this key: only the ones it opens (the default), the conversations of its Task Groups, or every conversation on this VibeSpace — change it later on the key\'s row in the Vault window.' }, { key: D_ALL }] },
             action: { type: 'automation-ask', askId, keyId: key.id, key: String(key.name).slice(0, 60), verb, subject, groups: ((mine) => [...mine.slice(0, 4), ...(mine.length > 4 ? [`+${mine.length - 4}`] : [])].join(' '))(groupIdsOfAsk(q)) },   // the caller's Task Group ids, space-joined (an action field is a string of at most 200 characters; an id is up to 42 — row B-96a4 —: four whole ones, never a cut one, then «+n» for the rest; the answer grants by all of them)
@@ -1358,7 +1362,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
    *  list without asking it (the agent's keys route) */
   const held = () => (db && db.bad ? { code: 'automation_unread', why: unreadWords(), file: db.badFile || 'data/automation-keys.json' } : null);
   db = read();   // r5716 (2): the start settles every key whose vault value is gone, before any door is handed out
-  return { _keysHold: keysHold, _formAgain: formAgain, _formHeld: () => !!formHeld, _settleAgain: () => { if (settleTimer) { timers.clear(settleTimer); settleTimer = null; } settleOwed = true; db = read(); return db; }, _taken: () => [...taken.keys()], held, openedLive, openedMoved, list, keyNameOf, keyStands, keyOfGrant, onNo: (fn) => { noHeard = fn; }, keyOpened, mint, revoke, grant, ungrant, pruneEnded, endGrants, setReach, setExcept, setOnly, edit, save, use, useMaintainer, answer, reconcile, keysFor, mayUseFor, auditFor, auditOfKey, vaultRows, vaultReveal, listAsks, ACTION_TYPE, _asks: asks };
+  return { _keysHold: keysHold, _formAgain: formAgain, _formHeld: () => !!formHeld, _settleAgain: () => { if (settleTimer) { timers.clear(settleTimer); settleTimer = null; } settleOwed = true; db = read(); return db; }, _taken: () => [...taken.keys()], held, openedLive, openedMoved, list, keyNameOf, keyStands, keyOfGrant, onNo: (fn, takes = null) => { noHeard = fn; noTakes = takes; }, keyOpened, mint, revoke, grant, ungrant, pruneEnded, endGrants, setReach, setExcept, setOnly, edit, save, use, useMaintainer, answer, reconcile, keysFor, mayUseFor, auditFor, auditOfKey, vaultRows, vaultReveal, listAsks, ACTION_TYPE, _asks: asks };
 }
 
 module.exports = { create, ACTION_TYPE };

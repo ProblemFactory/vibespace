@@ -20,19 +20,18 @@ const { create: createApiCards } = require('./channel-api-cards.js');
 const N = require('../normalizers.js');
 const HOLD = require('./groups-hold.js');   // row B-8e40: what a draft's conversation is called now
 const SEARCH = require('./search-index.js');   // B-b291: the search index answers to a group message's clear
-/** row B-2484: where a program's conversations lie: in which of the two trees that this hub walks, under which folder of its own at home, and what names another folder for it, in an environment and in the login shell (machine-probes.js'
- *  function that asks it). No row: nobody reads that program's files here */
-const TREE_OF = Object.freeze({
-  claude: { tree: 'projects', own: '.claude', env: 'CLAUDE_CONFIG_DIR', login: 'loginConfigDir' },
-  codex: { tree: 'rollouts', own: '.codex', env: 'CODEX_HOME', login: 'loginCodexHome' },
+/** row B-2484: THE PROGRAMS WHOSE FILES CAN SAY THAT A CONVERSATION IS GONE FOR GOOD: the walk that reads them all, the program's folder at home, and what names another folder for it, in an environment and in the login shell. NO ROW: nobody is judged by
+ *  that program's files. Codex has none (主开发 r17820): a conversation that is archived there leaves the sessions folder and comes back by Codex's own word, under a member's sign-in it lies in that member's home, and one may live in the program's own store with no file at all */
+const FILES_OF = Object.freeze({
+  claude: { own: '.claude', env: 'CLAUDE_CONFIG_DIR', login: () => require('../machine-probes.js').loginConfigDir(), walk: (io) => require('../session-store.js').claudeTranscriptIndex(io) },
 });
-const loginSays = (program) => require('../machine-probes.js')[TREE_OF[program].login]();
+const loginSays = (program) => FILES_OF[program].login();
 /** …and which of these programs may write somewhere else than there: the hub's own environment names another folder for it, or the login shell does that a start goes through, or that shell does not
  *  answer. What such a tree does not have may stand in the other folder → each program's yes or no */
 async function writesElsewhere({ env = process.env, home = require('os').homedir(), login = loginSays } = {}) {
   const other = (dir, own) => dir === null || (!!String(dir || '').trim() && path.resolve(String(dir).trim()) !== path.join(home, own));
   const away = {};
-  for (const [program, row] of Object.entries(TREE_OF)) { let said = null; try { said = await login(program); } catch { } away[program] = other(env[row.env], row.own) || other(said, row.own); }
+  for (const [program, row] of Object.entries(FILES_OF)) { let said = null; try { said = await login(program); } catch { } away[program] = other(env[row.env], row.own) || other(said, row.own); }
   return away;
 }
 
@@ -114,12 +113,13 @@ function livenessReader({ liveSessions = () => [], readUserState = () => ({}), c
     judge.index = idx;
     return judge;
   };
-  /** row B-2484: THE FILES ALONE, one walk for as many ids as are asked → (program) → { has(id): its file was read there, whole: its folder was read to the end, and is the one that program writes in } | null: nobody reads that program's
-   *  files here · or a promise of null: no walk */
+  /** row B-2484: THE FILES ALONE, one walk for as many ids as are asked → (program) → { has(id): its file was read there, whole: its folder was read to the end, no file in it is a link whose target did not answer, and it is the one that program
+   *  writes in } | null: nobody is judged by that program's files · or a promise of null: no walk */
   reader.files = async () => {
-    let idx = null; try { idx = indexes ? await indexes() : null; } catch { idx = null; } if (!idx) return null;
-    const { projects: c, rollouts: x } = idx.trees, away = await elsewhere(), whole = { projects: c.ok && c.topReadable === true && !away.claude, rollouts: x.ok === true && !away.codex };
-    return (program) => { const tree = Object.hasOwn(TREE_OF, program) ? TREE_OF[program].tree : null; return tree && { has: (id) => idx.trees[tree].has(id), whole: whole[tree] }; };
+    if (findTranscript) return null;
+    const read = {}; try { for (const [program, row] of Object.entries(FILES_OF)) read[program] = await row.walk(io[program] || {}); } catch { return null; }
+    const other = await elsewhere(), whole = (program, x) => x.ok === true && x.topReadable === true && !x.away && !other[program];
+    return (program) => (Object.hasOwn(read, program) ? { has: (id) => read[program].has(id), whole: whole(program, read[program]) } : null);
   };
   reader.asks = () => asks;   // the drill's count of the gone candidates asked again
   return reader;
