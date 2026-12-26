@@ -350,7 +350,8 @@ console.log('④ a held program nobody can reach is ended, or owed on disk');
   //   opened    its window was open at the cut and went before that dial-in, so that end is owed too; a Resume takes it up; that window goes by itself · refused  …or a Terminate of that window cannot be written · unopened  …that end's own write is stuck too, and the Resume's window does not open
   // → [the write is stuck, what was answered, the files in the gap, those once the stuck write landed, those at the end, what the machine was asked since]
   const realOpen = fs.promises.open, openRules = new Map(), NOSPACE = () => Object.assign(new Error('no space left'), { code: 'ENOSPC' });
-  const gap = async (lib, tag, how, looks = 300) => {
+  // `files`: how many stand once the stuck write landed, waited for as long whether the code is the true one or a copy (a loaded machine lands it late); a copy is given ITS number, for the true one's never comes there
+  const gap = async (lib, tag, how, files = ['unwritten', 'failed', 'across', 'resumed'].includes(how) ? 0 : 1) => {
     const name = 'leavegap-' + tag, conv = ['resumed', 'opened', 'refused'].includes(how), wins = new Map([['w-g1', { ...own('g-1'), ...(conv ? { backend: 'locky' } : {}) }]]), x = rig(name, { lib, sessions: wins, answers: { 'g-1': ALIVE } });
     let go = null, fail = null, opens = 0, said = null, press = null, went = null; const gate = new Promise((r) => { go = r; }), later = new Promise((r) => { fail = r; }), failing = { unwritten: 2, failed: 2, refused: 3 }[how], ends = () => x.X.owe('g-1', 'dev/1', 'x', { by: ME });
     openRules.set(`owed-${name}${path.sep}`, async () => { const n = ++opens; if (n === 1) await gate; else if (how === 'across') { await later; throw NOSPACE(); } else if (how === 'unopened' && n === 2) await later; else if (n === failing) throw NOSPACE(); });
@@ -367,7 +368,7 @@ console.log('④ a held program nobody can reach is ended, or owed on disk');
       if (how === 'ended' || how === 'unwritten' || how === 'refused') said = await ends();
       if (how === 'across') { fail(); said = await press; } if (how === 'pressed') { await x.X._owing(); await waitFor(() => !x.files().length, 300); }
       if (said === true) wins.clear(); const mid = x.files().join(); go(); await x.X._owing(); if (how === 'pressed') { said = await press; wins.clear(); } if (how === 'unopened') { fail(); await went; }
-      await waitFor(() => x.files().length === (['unwritten', 'failed', 'across', 'resumed'].includes(how) ? 0 : 1), looks); const landed = x.files().join();
+      await waitFor(() => x.files().length === files, 300); const landed = x.files().join();
       wins.clear(); if (conv && said !== false) await x.X.windowGone(x.hold('g-1', true)); await x.X.settle('dial-m1'); return [formed, said, mid, landed, x.files().join(), [...new Set(x.asked.slice(n))].sort().join()];
     } finally { openRules.delete(`owed-${name}${path.sep}`); go(); fail(); }
   };
@@ -381,7 +382,7 @@ console.log('④ a held program nobody can reach is ended, or owed on disk');
   try {
     fs.promises.open = async (p, ...z) => { for (const [f, rule] of openRules) if (String(p).includes(f)) await rule(); return realOpen.call(fs.promises, p, ...z); };
     gp = await Promise.all(['gone', 'ended', 'unwritten', 'pressed', 'failed', 'across', 'resumed', 'opened', 'refused', 'answered', 'unopened'].map((how) => gap(DH, how, how)));
-    gpR = await Promise.all([['anyplain', 'gone'], ['notput', 'unwritten'], ['oneway', 'pressed'], ['kept', 'failed'], ['blind', 'across'], ['neither', 'resumed'], ['late', 'resumed'], ['nottaken', 'opened'], ['wasnot', 'refused'], ['removals', 'answered'], ['lost', 'unopened']].map(([r, how]) => gap(REDS[r], `${how}-${r}`, how, 20)));
+    gpR = await Promise.all([['anyplain', 'gone', 2], ['notput', 'unwritten', 1], ['oneway', 'pressed', 1], ['kept', 'failed', 1], ['blind', 'across', 1], ['neither', 'resumed', 1], ['late', 'resumed', 1], ['nottaken', 'opened', 1], ['wasnot', 'refused', 1], ['removals', 'answered', 0], ['lost', 'unopened', 0]].map(([r, how, n]) => gap(REDS[r], `${how}-${r}`, how, n)));
   } finally { fs.promises.open = realOpen; }
   ok(J(gp) === J([[true, null, G1U, G1U, G1U, UNLESS], [true, true, G1, G1, G1, OUT], [true, false, '', '', '', ''], [true, true, '', G1, G1, OUT], [true, false, '', '', '', ''], [true, false, '', '', '', ''], [true, 'function', '', '', '', ''], [true, 'function', '', G1, '', ''], [true, false, '', G1, '', ''], [true, true, G1, G1, G1, OUT], [true, 'function', G1, G1, G1, OUT]]),
     'THE REMOVAL\'S WRITE STILL STUCK WHEN ITS MACHINE IS PAIRED AGAIN: its order lands late and is void, and what was said since stands. The window went by itself: ended unless a Resume finds it. A Terminate, in the gap or under way since before the removal: paid outright, for its row went. One that could not be written, before that dial-in, across it or after it: its row stays, nothing is owed. A Resume took the program up, its window gone before the removal or open at the cut: a person works in it; where its window did not open, the end its old window left is owed again, though its write was under way', gp);
