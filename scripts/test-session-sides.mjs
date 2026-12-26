@@ -71,7 +71,7 @@ const code = recordNames(REPO);
 /** Written through a name this reading cannot follow, each with the record's names it carries. */
 const ADOPTED = ['backendSessionId', 'claudeSessionId', 'forkedFrom', 'forkRequested'];   // src/claude-lock-capture.js adoptCapturedId
 const HANDED = [
-  ['src/ws-create.js', 'adoptCapturedId(', ADOPTED], ['src/server/boot-restore.js', 'adoptCapturedId(', ADOPTED], ['src/server/claude-there.js', 'LC.adoptCapturedId(', ADOPTED],
+  ['src/ws-create.js', 'adoptCapturedId(', ADOPTED], ['src/server/boot-restore.js', 'adoptCapturedId(', ADOPTED], ['src/server/claude-there.js', 'LC.adoptCapturedId(', ADOPTED], ['src/server/claude-there.js', 'its', ['begunId', 'begunNot']],   // (…`its`: whose that conversation is, src/server/conversation-ops.js begunTold)
   ['src/server/boot-restore.js', 'inHand.patch', ['poolPin', 'heldPoolOrigin', 'startOwes', 'letGoThreads', 'letGoAt', 'letGoOlder']],   // what a restore changed of the record in its hand
 ];
 const record = (T, c = code) => { const all = new Map(c.names); for (const [, , ns] of HANDED) for (const n of ns) if (!all.has(n)) all.set(n, new Set(['by name']));
