@@ -70,7 +70,7 @@ import * as R from '../integration-registry.js';
 import { routeErrorText, groupErrorText, statusTagParts, viewSwitchText } from './channel-words.js';
 // g3 (design §22): the IM-first list's arithmetic and the group dialogs.
 import { groupListRows, foldsFrom, GROUP_ADAPTER_ID, firstScreen, statusTag, listingTag, filterRows, internalBlock, isInternal } from './channel-groups-view.js';
-import { accountFold, accountFoldDefault, accountFoldKey, accountMatches, foldsToWrite, needsYou, oldMailNeedsYou } from './channel-groups-view.js';   // lane channels-fold-default
+import { accountFold, accountFoldDefault, accountFoldKey, accountMatches, accountsPartFold, channelsListStands, foldsToWrite, needsYou, oldMailNeedsYou } from './channel-groups-view.js';   // lane channels-fold-default
 // design 008 (B-3cf8): the rows this panel HOLDS — the first read + every page read, keyed (PURE)
 import { createRowStore, applyFirst, applyPage, applyBroadcast, listRows, focusRowsOf, ensureList, pageQueryOf, accountList, cardCount, archiveNotReady, archiveNoteState } from './channel-rows.js';
 import { afterCursor, PAGE_MAX, listRowModel, attentionPolicy, ATTENTION_RULES, firstScreenSplit } from '../channel-focus.js';
@@ -1383,6 +1383,9 @@ const NEEDS_OPEN = new Set();
  *  (a row that comes to need the person later never opens a list under their hand — the folded head's count and dot
  *  rise instead). The person's own open / close is user state (`channelsPanelFolds['acct:<id>']`) and wins. */
 const DEFAULT_FOLD = new Map();
+/** row B-adb0: the ACCOUNTS PART's own default, decided at the first draw of a list that stands and HELD like the sections' (null = not
+ *  decided yet): a part that folds at a later draw takes every head away under the hand. The person's own choice (`accounts`) wins. */
+let ACCOUNTS_FOLD = null;
 /** The accounts of the last draw — the fold map written back keeps only theirs (it never outlives an account). */
 let LIVE_ACCOUNTS = null;
 /** The archived-groups fold (per page session — a list the user asked to see). */
@@ -2036,10 +2039,11 @@ export function renderChannelsPanel(app, c) {
     const ordinal = new Map();
     for (const a of adapters) { const n = (siblings.get(a.kind) || 0) + 1; siblings.set(a.kind, n); ordinal.set(a.id, n); }
     const kinds = (d && Array.isArray(d.kinds)) ? d.kinds : [];
-    // lane channels-fold-default: every account section's fold this draw — Accounts itself folds by default when all do
+    // lane channels-fold-default: every account section's fold this draw — Accounts itself folds by default when all do, held for the page (B-adb0)
     LIVE_ACCOUNTS = new Set(adapters.map((a) => a.id));
     curFolds = new Map(accounts.map((a) => [a.id, foldOf(a, listRows(store, accountList(a.id)), q, now)]));
-    const allFolded = accounts.length > 0 && accounts.every((a) => curFolds.get(a.id).folded);
+    const partFold = accountsPartFold({ held: ACCOUNTS_FOLD, folds: accounts.map((a) => curFolds.get(a.id)), stands: FOLDS_READ && channelsListStands(d) });
+    ACCOUNTS_FOLD = partFold.held;
     partUnfolded.accounts = () => {   // r11970 (A): the Accounts part unfolded by the person — each open section's end line now in sight is marked (a line with words only)
       accountsPartFolded = false;
       for (const a of accounts) { const fo = curFolds.get(a.id); if (fo && !fo.folded && a.oldMail && chanCaps.oldMailLineText(a.oldMail, { t })) oldMailLineShown(a.id, a.oldMail, true); }
@@ -2066,7 +2070,7 @@ export function renderChannelsPanel(app, c) {
         blk.appendChild(cb);
         b.appendChild(blk);
       }
-    }, allFolded));
+    }, partFold.folded));
     // ── SECONDARY: the message watcher (agents as SOURCES: track / assign / filter) ──
     if (watcher.length) {
       into.appendChild(part('watcher', t('Message watcher'), '', (b) => {

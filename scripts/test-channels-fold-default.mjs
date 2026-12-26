@@ -13,7 +13,10 @@
 // a FOLDED head with a long account name beside a two-digit «need attention» count: the count stays whole (the name gives way) or its words'
 // cut is shown (an ellipsis) — its digits never; at 260, 180 and 140 px (under 160 px of panel the digits stand alone), on the desk; RED: the
 // release's markup and rule clip it silently. Pictures fold-<px>-<lang>.png.
-// CONTROLS (the bundle rebuilt): the person's choice ignored ⇒ ③ red; the default not held ⇒ ② red.
+// ⑧ row B-adb0 (主开发 r18075, lane bl-tests-a): THE ACCOUNTS PART stands as it stood when the page opened: the last open section folded by the person, a word of the
+// hub (and the echo of the fold) behind it — the part stays open, every head in sight; a page opened with every section folded has the part folded, a filter's
+// match opens it while it is typed, and another page's open section does not.
+// CONTROLS (the bundle rebuilt): the person's choice ignored ⇒ ③ red; the default not held ⇒ ② red; the part's default not held, or held over a list that does not stand ⇒ ⑧ red.
 // FDF_TREE=<dir> bundles another tree (a base checkout: the suite is red there); FDF_SHOTS=<dir> writes desk.png
 // (1100 px), phone.png (390 px) and desk-filter.png.
 import { spawn } from 'node:child_process';
@@ -58,6 +61,8 @@ renderChannelsPanel(app, document.getElementById('host'));`;
 await bundle('after.js');
 await bundle('nomemory.js', { from: 'const choice = FOLDS ? FOLDS[accountFoldKey(a.id)] : null;', to: 'const choice = null;' }).catch((e) => ok(false, 'CONTROL bundle (no memory)', e.message));
 await bundle('foldrelease.js', [{ from: `const [sepEl, nEl, wEl] = need.childNodes;`, to: `const sepEl = { textContent: '' }, nEl = need, wEl = { textContent: '' };` }, { from: `const sepText = needN ? '· ' : '', nText = needN ? whole.slice(0, cut) : '', wText = needN ? whole.slice(cut) : '';`, to: `const sepText = '', nText = needN ? '· ' + whole : '', wText = '';` }, { from: "need.append(chanEl('span', 'chan-sec-fold-sep'), chanEl('span', 'chan-sec-fold-n'), chanEl('span', 'chan-sec-fold-w')); ", to: '' }]).catch((e) => { RED_WHY = RED_WHY || 'the release bundle: ' + e.message; });   // ⑦'s RED: the count's digits and words in ONE span again
+await bundle('partanew.js', { from: 'held: ACCOUNTS_FOLD, folds: ', to: 'held: null, folds: ' }).catch((e) => ok(false, 'CONTROL bundle (the part\'s default not held)', e.message));
+await bundle('heldearly.js', { from: 'stands: FOLDS_READ && channelsListStands(d)', to: 'stands: FOLDS_READ' }).catch((e) => ok(false, 'CONTROL bundle (held over a list that does not stand)', e.message));
 await bundle('notheld.js', { from: 'if (!DEFAULT_FOLD.has(a.id)) DEFAULT_FOLD.set(', to: 'DEFAULT_FOLD.set(' }).catch((e) => ok(false, 'CONTROL bundle (default not held)', e.message));
 
 // ── the stub server (synthesized — never the owner's data)
@@ -79,6 +84,7 @@ const adaptersLong = [acct('lark:a', 'lark', 'Lark'), acct('gmail:a', 'gmail', L
 const convsLong = convs.map((c) => (c.adapterId === 'gmail:a' ? { ...c, atYou: 1, unread: 3 } : c));
 const digestLong = digestOf(adaptersLong, convsLong);
 let LONG = false;
+let EARLY = null;   // ⑧'s early draw: the answers of /api/channels kept back until the page has drawn once without them (`&early=1`)
 let US = {};   // the user state — PATCH merges top-level keys (the server's rule), a reload reads it back
 let patches = 0;
 const files = { '/style.css': [path.join(tree, 'public/style.css'), 'text/css'] };
@@ -96,11 +102,12 @@ try {
 const srv = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   const json = (o) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
-  if (u.pathname === '/') { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end(`<!doctype html><html data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/${u.searchParams.get('css') === 'red' ? 'style-red.css' : 'style.css'}"><style>body{margin:0;background:var(--bg-root)} #win{background:var(--bg-window);width:${u.searchParams.get('w') || '520px'};min-height:100vh;box-sizing:border-box;padding:10px 8px}</style>${u.searchParams.get('face') && FACE ? `<style>html, body { font-family: '${FACE}', sans-serif !important; }</style>` : ''}<script>try{localStorage.setItem('vibespace.lang',${JSON.stringify(u.searchParams.get('lang') || 'zh')})}catch{}</script></head><body><div id="win"><div id="host" class="rail-panel rail-panel-channels chan-window"></div></div><script src="/${u.searchParams.get('b') || 'after.js'}"></script></body></html>`); return; }
+  if (u.pathname === '/') { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end(`<!doctype html><html data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/${u.searchParams.get('css') === 'red' ? 'style-red.css' : 'style.css'}"><style>body{margin:0;background:var(--bg-root)} #win{background:var(--bg-window);width:${u.searchParams.get('w') || '520px'};min-height:100vh;box-sizing:border-box;padding:10px 8px}</style>${u.searchParams.get('face') && FACE ? `<style>html, body { font-family: '${FACE}', sans-serif !important; }</style>` : ''}<script>try{localStorage.setItem('vibespace.lang',${JSON.stringify(u.searchParams.get('lang') || 'zh')})}catch{}</script></head><body><div id="win"><div id="host" class="rail-panel rail-panel-channels chan-window"></div></div><script src="/${u.searchParams.get('b') || 'after.js'}"></script>${u.searchParams.get('early') ? `<script>window.__fire({ type: 'user-state-updated', state: ${JSON.stringify(US)} }); window.__early = document.querySelectorAll('.chan-part[data-part="accounts"]').length + ' part, ' + document.querySelectorAll('.chan-account').length + ' accounts'; fetch('/early-drawn');</script>` : ''}</body></html>`); return; }
   if (/^\/[a-z]+\.js$/.test(u.pathname) && fs.existsSync(path.join(dir, u.pathname.slice(1)))) { res.writeHead(200, { 'Content-Type': 'text/javascript' }); res.end(fs.readFileSync(path.join(dir, u.pathname.slice(1)))); return; }
   if (files[u.pathname]) { res.writeHead(200, { 'Content-Type': files[u.pathname][1] }); res.end(fs.readFileSync(files[u.pathname][0])); return; }
   if (u.pathname.startsWith('/brand/')) { const f = path.join(tree, 'public', path.normalize(u.pathname)); if (f.startsWith(path.join(tree, 'public/brand/')) && fs.existsSync(f)) { res.writeHead(200, { 'Content-Type': 'image/svg+xml' }); res.end(fs.readFileSync(f)); return; } }
-  if (u.pathname === '/api/channels') return json(LONG ? digestLong : digest);
+  if (u.pathname === '/api/channels') { const say = () => json(LONG ? digestLong : digest); if (EARLY) EARLY.push(say); else say(); return; }
+  if (u.pathname === '/early-drawn') { const kept = EARLY || []; EARLY = null; for (const say of kept) say(); return json({ ok: true }); }
   if (u.pathname === '/api/channels/rows') {
     const q = (u.searchParams.get('q') || '').trim().toLowerCase(), ad = u.searchParams.get('adapter') || u.searchParams.get('adapterId') || '';
     const rows = (LONG ? convsLong : convs).filter((c) => (!ad || c.adapterId === ad) && (!q || [c.title, c.lastText].some((x) => String(x).toLowerCase().includes(q))));
@@ -239,6 +246,57 @@ if (fs.existsSync(path.join(dir, 'notheld.js'))) {
   ok(!Y.folded && Y.rows.length === 12, 'CONTROL: the default re-decided at every draw — the arriving row OPENS Gmail under the person\'s hand (leg ② would be red)', JSON.stringify(Y));
   c2.close();
 }
+
+console.log('§8 row B-adb0: the Accounts part stands as it stood when the page opened');
+// the person folds the last open section (Slack); then the hub speaks: a word of its own, or the echo of the fold. What stands of the part, and of the heads in it
+const LASTFOLD = (road) => `(async () => {
+  const sec = (id) => document.querySelector('.chan-account[data-adapter="' + id + '"]'), frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+  const at = () => { const p = document.querySelector('.chan-part[data-part="accounts"]'); return { part: p.classList.contains('chan-part-collapsed') ? 'folded' : 'open', open: [...document.querySelectorAll('.chan-account[data-adapter]')].filter((s) => !s.classList.contains('chan-collapsed')).length, heads: [...document.querySelectorAll('.chan-account .chan-sec-head')].filter((h) => h.getBoundingClientRect().height > 0).length }; };
+  const of = window.fetch; let save = null; window.fetch = (u, o) => { const r = of(u, o); if (o && o.method === 'PATCH') save = r; return r; };
+  const from = at(); sec('slack:a').querySelector('.chan-sec-head').click(); const pressed = at(); window.fetch = of;
+  if (${JSON.stringify(road)} === 'word') window.__fire({ type: 'channels-updated', digest: { partial: true, conversations: [] } });
+  else { await save; await new Promise((r) => setTimeout(r, 0)); window.__fire({ type: 'user-state-updated', state: await (await fetch('/api/user-state')).json() }); }   // behind its save's answer: an echo that comes while the save is out is passed over
+  let after = at(); for (let i = 0; i < 20; i++) { await frame(); after = at(); }
+  return { from, pressed, after };
+})()`;
+const stood = (x) => J8(x.from) === J8({ part: 'open', open: 1, heads: 3 }) && J8(x.pressed) === J8({ part: 'open', open: 0, heads: 3 }), J8 = (x) => JSON.stringify(x);
+for (const road of ['word', 'echo']) {
+  US = {};
+  const p8 = await page(1100, 900, 'b=after.js');
+  const X = await p8.ev(LASTFOLD(road));
+  ok(stood(X) && X.after.part === 'open' && X.after.heads === 3 && X.after.open === 0, `⑧ the last open section folded, then ${road === 'word' ? 'a word of the hub' : 'the echo of the fold'}: the Accounts part stays open, its three heads in sight`, J8(X));
+  if (road === 'echo') {
+    // a fresh page: every section folded by the person's choices ⇒ the part folded, as designed; a filter's match opens it, cleared it is folded again
+    await p8.load();
+    const all = await p8.ev(SECS), n0 = patches;
+    await p8.ev(FIND('invoice zeta')); const typed = await p8.ev(SECS);
+    await p8.ev(FIND('')); const cleared = await p8.ev(SECS);
+    await p8.ev(`(() => { window.__fire({ type: 'user-state-updated', state: { channelsPanelFolds: { 'acct:slack:a': true, 'acct:lark:a': false } } }); return 1; })()`);
+    const other = await p8.ev(SECS);
+    ok(all.accountsFolded === true && typed.accountsFolded === false && typed.secs['gmail:a'].rows.length === 1 && cleared.accountsFolded === true && patches === n0,
+      '⑧ a page opened with every section folded has the part folded; the filter\'s match is in sight while it is typed; cleared, the part is folded again and nothing was written', J8({ all: all.accountsFolded, typed: typed.accountsFolded, rows: typed.secs['gmail:a'].rows, cleared: cleared.accountsFolded, patches: patches - n0 }));
+    ok(other.accountsFolded === true && other.secs['lark:a'].folded === false, '⑧ …and a section another page opened stands open in it, the part as it was', J8({ part: other.accountsFolded, lark: other.secs['lark:a'].folded }));
+  }
+  p8.close();
+  if (fs.existsSync(path.join(dir, 'partanew.js'))) {
+    US = {};
+    const r8 = await page(1100, 900, 'b=partanew.js');
+    const Y = await r8.ev(LASTFOLD(road));
+    ok(stood(Y) && Y.after.part === 'folded' && Y.after.heads === 0, `RED (as it was, the part's default worked out anew at every draw): ${road === 'word' ? 'the hub\'s word' : 'the echo'} folds the whole part under the hand, no head in sight`, J8(Y));
+    r8.close();
+  }
+}
+// a draw before the hub's first answer (another page's fold came in, the person typed): no account stands in it, and it decides nothing
+for (const [b, own] of [['after.js', true], ['heldearly.js', false]]) if (fs.existsSync(path.join(dir, b))) {
+  US = { channelsPanelFolds: { 'acct:slack:a': true } }; EARLY = [];
+  const pe = await page(1100, 900, `b=${b}&early=1`);
+  const drawn = await pe.ev('window.__early'), E = await pe.ev(SECS), secs = Object.values(E.secs);
+  const formed = drawn === '1 part, 0 accounts' && EARLY === null && secs.length === 3 && secs.every((s) => s.folded);
+  if (own) ok(formed && E.accountsFolded === true, '⑧ a draw before the first answer decides nothing: the list lands with every section folded, and the part is folded, as designed', J8({ drawn, part: E.accountsFolded }));
+  else ok(formed && E.accountsFolded === false, 'RED (the default decided at any draw): the empty draw before the first answer holds the part open for the page', J8({ drawn, part: E.accountsFolded }));
+  pe.close();
+}
+US = {};
 
 console.log('§7 B-243d: a folded head\'s «need attention» count — its digits always whole; its words cut only with an ellipsis');
 // the folded Gmail head as drawn, on the DESK (a 1100 px viewport; the panel's own width set): the count's DIGITS by a text range (the

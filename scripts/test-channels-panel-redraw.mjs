@@ -136,7 +136,7 @@ async function listStands({ ms = 60000, onReading = () => {} } = {}) {
     await sleep(100);
   }
 }
-/** THE SCENE every press on the account's head stands on: its section open by the person's choice, the part Accounts with no choice (it folds by itself while
+/** THE SCENE every press on the account's head stands on: its section open by the person's choice, the part Accounts with no choice (it opens folded where
  *  every section in it is folded: lane channels-fold-default; nothing in this account needs the person, so it starts folded) */
 const SCENE = { 'acct:lark': false }, SCENE_MS = 15000;
 const opened = await api('PATCH', '/api/user-state', { channelsPanelFolds: SCENE });
@@ -353,7 +353,7 @@ console.log('⑤c a trusted click on the account head\'s ⋯ (and on the head it
 /** The hub's own word, by its form (channels-engine notify([], { full: false })), handed to `list` (the page's handlers) */
 const hubWordOf = (d, list) => `{ const said = ${J({ ...d, partial: true, conversations: [] })}; ${relayBroadcastJs("{ type: 'channels-updated', changed: [], changedKeys: [], partial: true, digest: said }", list)} }`;
 /** WHAT A LEG LEAVES IS LAID BACK WHOLE before the next one begins, and waited for (主开发 r18055, r18056, lane bl-tests-a). A press on the head folds the
- *  section and draws nothing; the part Accounts then folds at the NEXT draw, since every section in it is folded, and there are two roads to one: a word of
+ *  section and draws nothing; until row B-adb0 the part Accounts then folded at the NEXT draw, since every section in it is folded, and there are two roads to one: a word of
  *  the hub (`channels-updated`), and the hub's echo of the page's own save where the save's answer came first. The leg opened its section again by a second
  *  press, which draws nothing either: the part stayed folded, as long as no word came and the second echo met the second save still out (it is passed over
  *  then), and the ⋯ of three legs in a row had no box (2.369.461's candidate, the first try). So: the page's own saves are answered first; then the
@@ -454,8 +454,9 @@ const HW2 = await clickHeadAcross(p1, digest, '.chan-sec.chan-account .chan-sec-
 if (pressed(HW2, '⑤d the hub\'s word, read in its turn', { at: true })) ok(gateOf(HW2.found) && gateOf(HW2.landed) && HW2.menus === 1 && gateOf(HW2.sameHead) && J(HW2.at) === J(H0.at) && unreadOf(HW2.count?.[0]) === HUB_UNREAD && unreadOf(HW2.count?.[1]) > HUB_UNREAD && verdictOf(HW2.stands === HW2.count?.[0]), `⑤d THE SAME WORD OF THE HUB, the title read in the broadcast's own turn: the count went up ("${HW2.count?.[1]}"), the menu opened under the button, and the head shows what the hub said last ("${HW2.stands}")`, J(HW2));
 // 主开发 r18055, r18056: WHAT A LEG LEFT, FORMED AT WILL by each of its two roads alone. The section is folded by its head and opened again by its head, as the legs
 // did; between the two comes ONE draw: the hub's word, or the hub's echo of the first save, handed on after that save was answered. The second save's answer
-// is kept back until its echo has come (passed over: a save is out), and the hub's own words wait outside: nothing else may draw. As it was, the
-// next leg began there: the section open, the part folded, the ⋯ with no box. The scene is then laid back, and the next press lands
+// is kept back until its echo has come (passed over: a save is out), and the hub's own words wait outside: nothing else may draw. Until row B-adb0 (主开发 r18075)
+// that draw folded the whole part, and the next leg began there: the section open, the part folded, the ⋯ with no box. The panel now holds the part as the
+// page opened it: judged here on both roads; what it was stands in ⑪, on the panel as it was
 const foldedAndOpened = (road) => `(async () => {
   const S = window.__saves, ws = window.app.ws, all = ws.globalHandlers, waits = [];
   const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
@@ -477,14 +478,14 @@ const foldedAndOpened = (road) => `(async () => {
     return out;
   } finally { letGo(); ws.globalHandlers = all; for (const m of waits) hear(m); }
 })()`;
-const leftFolded = (x) => !!x && x.secOpen && !x.partOpen && x.box[2] === 0;
-for (const [road, words] of [['word', 'a word of the hub between the two presses'], ['echo', 'the first save answered before its echo came, the second echo while the second save was out']]) {
+const ROADS = [['word', 'a word of the hub between the two presses'], ['echo', 'the first save answered before its echo came, the second echo while the second save was out']];
+const partStood = (x) => !!x && x.partOpen, wholeAt = (x) => !!x && x.secOpen && x.partOpen && x.box[2] > 0;
+/** the road was gone: the section folded by its head with nothing drawn, the one draw between, the second echo passed over */
+const roadGone = (road, from, R) => from.whole && wholeAt(R.from) && !R.folded.secOpen && R.folded.partOpen && (road === 'word' || (R.answered && R.said === true)) && R.quiet1 && R.echoed && R.passedOver && R.quiet;
+for (const [road, words] of ROADS) {
   const from = await layBack(p1);
   const R = await p1.evaljs(foldedAndOpened(road));
-  ok(from.whole && R.from.partOpen && R.from.box[2] > 0 && !R.folded.secOpen && R.folded.partOpen && !R.drawn.partOpen && (road === 'word' || (R.answered && R.said === true)), `FIXTURE (⑤d, ${road}): the press folds the section and draws nothing; ${road === 'word' ? 'the hub\'s word' : 'the echo behind its save\'s answer'} folds the part Accounts`, J({ from, R }));
-  ok(R.quiet1 && leftFolded(R.opened) && R.echoed && R.passedOver && leftFolded(R.stays) && R.quiet && leftFolded(R.left), `RED FORMED AT WILL (主开发 r18055, r18056, the hosted run of 2.369.461's candidate): ${words} — the section opened again as the leg did leaves the part folded, the ⋯ with no box`, J(R));
-  const H = await clickHeadAcross(p1, digest, '.chan-sec.chan-account .chan-sec-more', 'unread');
-  if (pressed(H, `⑤d the left-over (${road})`, { at: true })) ok(gateOf(H.found) && gateOf(H.landed) && H.menus === 1 && gateOf(H.sameHead) && verdictOf(J(H.at) === J(H0.at)), `⑤d THE SAME LEFT-OVER, laid back whole before the next leg: its ⋯ click opens the menu under the button`, J(H));
+  ok(roadGone(road, from, R) && partStood(R.drawn) && !R.drawn.secOpen && wholeAt(R.opened) && wholeAt(R.stays) && wholeAt(R.left), `⑤d B-adb0 (${road}): ${words} — the part Accounts stands as the page opened it, and the section opened again has its ⋯ in sight`, J({ from, R }));
 }
 const scrollerOf = `(() => { for (let n = document.querySelector('.chan-groups').parentElement; n; n = n.parentElement) { const oy = getComputedStyle(n).overflowY; if ((oy === 'auto' || oy === 'scroll') && n.scrollHeight > n.clientHeight) return n; } return document.scrollingElement; })()`;
 /** THE CAUSE OF THE LONE RUNS' TWO REDS, FORMED AT WILL (主开发 r18083, row B-0add): the hub's echo of a saved state makes the side bar render, though nothing in it
@@ -695,6 +696,30 @@ console.log('⑩ CONTROL: the scratch bundle rebuilt with the side bar\'s late w
   const held = await recordHolds(1);
   ok(/^lark\/oc_/.test(fellOn || '') && held === 1, `RED FORMED AT WILL: a press where the head was seen falls on a row (${fellOn}) and opens its window, which the hub's record keeps (${held})`, J({ fellOn, held }));
   await leave(p10);
+}
+
+// ═══ ⑪ CONTROL (row B-adb0, 主开发 r18055, r18056, r18075): the panel AS IT WAS — the part's default worked out anew at every draw ═══
+console.log('⑪ CONTROL: the scratch bundle rebuilt with the part Accounts folding at any draw (as it was): what a leg leaves, and the scene laid back');
+{
+  const rel = 'src/lib/channels-panel.js';
+  const src = fs.readFileSync(path.join(repo, rel), 'utf-8');
+  const from = 'accountsPartFold({ held: ACCOUNTS_FOLD, ';
+  ok(src.split(from).length === 2, 'CONTROL setup: the part\'s held default is handed over once');
+  fs.writeFileSync(path.join(wt, rel), src.replace(from, 'accountsPartFold({ held: null, '));   // the SCRATCH copy only
+  fs.copyFileSync(path.join(repo, 'src/lib/sidebar.js'), path.join(wt, 'src/lib/sidebar.js'));   // ⑩'s side bar goes
+  bundle();
+  const pA = await newPage();
+  ok(verdictOf(await pA.load()), 'the panel as it was loaded');
+  await pA.evaljs(OPEN);
+  const leftFolded = (x) => !!x && x.secOpen && !x.partOpen && x.box[2] === 0;
+  for (const [road, words] of ROADS) {
+    const whole = await layBack(pA);
+    const R = await pA.evaljs(foldedAndOpened(road));
+    ok(roadGone(road, whole, R) && !R.drawn.partOpen && leftFolded(R.opened) && leftFolded(R.stays) && leftFolded(R.left), `RED FORMED AT WILL (the hosted run of 2.369.461's candidate): ${words} — the section opened again as the leg did leaves the part folded, the ⋯ with no box`, J({ whole, R }));
+    const H = await clickHeadAcross(pA, digest, '.chan-sec.chan-account .chan-sec-more', 'unread');
+    if (pressed(H, `⑪ the left-over (${road})`)) ok(gateOf(H.found) && gateOf(H.landed) && H.menus === 1 && gateOf(H.sameHead) && gateOf(H.at) && verdictOf(H.at[1] > 20), `THE SAME LEFT-OVER, laid back whole before the next leg (${road}): its ⋯ click opens the menu under the button`, J(H));
+  }
+  await leave(pA);
 }
 
 console.log(`\n(${Math.round((Date.now() - T0) / 1000)} s)`);

@@ -666,13 +666,28 @@ console.log('\nchannels-fold-default: the account sections\' fold');
   const many = {}; for (let i = 0; i < 100; i++) many['acct:a' + i] = true;
   ok(Object.keys(V.foldsToWrite(many)).length === V.ACCOUNT_FOLDS_MAX && Object.keys(V.foldsFrom({ channelsPanelFolds: many })).length === 4 + V.ACCOUNT_FOLDS_MAX && V.ACCOUNT_FOLDS_MAX === 64,
     'fold-default: at most ACCOUNT_FOLDS_MAX (64) account folds read or written');
-  // the panel's wiring (source pins): the default HELD per page, the choice in user state, the derived Accounts fold
+  // row B-adb0 (主开发 r18075, lane bl-tests-a): THE ACCOUNTS PART's own default is decided once per page and held, as a section's is. The draws of one page, in their order: the part
+  // must not move at a later draw, whatever its sections do; only a filter's match opens it, for as long as it is typed
+  const fd = (folded, virtual = false) => ({ folded, virtual });
+  const draws = (M, list) => { let held = null; return list.map((o) => { const r = M.accountsPartFold({ held, stands: true, ...o }); held = r.held; return r.folded; }).join(); };
+  const OPEN1 = [fd(true), fd(false)], NONE = [fd(true), fd(true)], MATCH = [fd(true), fd(false, true)];
+  const legPart = (M) => draws(M, [{ folds: OPEN1 }, { folds: NONE }, { folds: NONE }]) === 'false,false,false';
+  ok(verdictOf(legPart(V)), 'B-adb0: the person folds the last open section and the hub\'s next word draws again — the Accounts part stays open, its heads and their counts in sight', draws(V, [{ folds: OPEN1 }, { folds: NONE }, { folds: NONE }]));
+  ok(draws(V, [{ folds: NONE }, { folds: OPEN1 }]) === 'true,true' && draws(V, [{ folds: NONE }, { folds: MATCH }, { folds: NONE }]) === 'true,false,true' && draws(V, [{ folds: OPEN1 }, { folds: MATCH }, { folds: NONE }]) === 'false,false,false',
+    'B-adb0: a page opened with every section folded has the part folded, and keeps it; a filter\'s match opens it and leaves no trace');
+  ok(draws(V, [{ folds: NONE, stands: false }, { folds: OPEN1 }, { folds: NONE }]) === 'true,false,false' && draws(V, [{ folds: [] }, { folds: NONE }]) === 'false,false' && draws(V, [{ folds: NONE }, { folds: [] }, { folds: NONE }]) === 'true,false,true' && draws(V, [{ folds: [], stands: false }, { folds: NONE }]) === 'false,true',
+    'B-adb0: nothing is held over a list that does not stand yet; a part with no account is open, and the first account connected does not fold it');
+  const heldBy = (files, more = {}) => ({ adapters: [{ id: 'a' }], paused: { files, ...more } });
+  const legStands = (M) => M.channelsListStands({ adapters: [], paused: null }) === true && M.channelsListStands({}) === false && M.channelsListStands(null) === false && M.channelsListStands(heldBy(['index.json'], { reading: { done: 1, of: 2 } })) === false && M.channelsListStands(heldBy(['adapters.json'])) === false
+    && ['poll-stamps.json', 'outbox.json', 'aliases.json'].every((f) => M.channelsListStands(heldBy([f])) === true);
+  ok(verdictOf(legStands(V)), 'B-adb0: the list stands once the hub has answered and holds neither the conversations nor the accounts; a hold of the fetch times, the outbox or the names, which may last, takes nothing from it');
+  // the panel's wiring (source pins): the default HELD per page, the choice in user state, the Accounts part's fold
   const PS = read('src/lib/channels-panel.js');
   ok(gateOf(/if \(!DEFAULT_FOLD\.has\(a\.id\)\) DEFAULT_FOLD\.set\(a\.id, accountFoldDefault\(\{ needN, dot: /.test(PS)) && gateOf(/const choice = FOLDS \? FOLDS\[accountFoldKey\(a\.id\)\] : null;/.test(PS))
     && PS.split('setFold(accountFoldKey(a.id), nowFolded);').length === 3 && gateOf(/FOLDS = foldsToWrite\(\{ \.\.\.\(FOLDS \|\| \{\}\), \[part\]: !!folded \}, LIVE_ACCOUNTS\);/.test(PS))
-    && gateOf(/const allFolded = accounts\.length > 0 && accounts\.every\(\(a\) => curFolds\.get\(a\.id\)\.folded\);/.test(PS)) && gateOf(/\}, allFolded\)\);/.test(PS))
+    && gateOf(/const partFold = accountsPartFold\(\{ held: ACCOUNTS_FOLD, folds: accounts\.map\(\(a\) => curFolds\.get\(a\.id\)\), stands: FOLDS_READ && channelsListStands\(d\) \}\);\n\s*ACCOUNTS_FOLD = partFold\.held;/.test(PS)) && gateOf(/\}, partFold\.folded\)\);/.test(PS))
     && verdictOf(/for \(const conv of fo\.virtual \? fo\.matchRows : listed\) rows\.appendChild\(row\(conv, \{ child: true \}\)\);/.test(PS)),
-    'fold-default PIN: each section\'s default is decided ONCE per page (a new row that needs the person never opens it), the person\'s open / close is user state (both heads), Accounts folds when every section does, a filter-opened section draws its matches');
+    'fold-default PIN: each section\'s default is decided ONCE per page (a new row that needs the person never opens it), the person\'s open / close is user state (both heads), the Accounts part\'s own default is decided once too (B-adb0), a filter-opened section draws its matches');
   // CONTROLS: the rule's two halves, each removed from a copy of the model
   const MC = mutantCopies('chan-fold-default', REPO);
   const VS = read('src/lib/channel-groups-view.js');
@@ -684,7 +699,17 @@ console.log('\nchannels-fold-default: the account sections\' fold');
   const V2 = await import(MC.write('src/lib/channel-groups-view.js', editAnchor(VS, CH, '', "src/lib/channel-groups-view.js"), 'fold-no-memory', { esm: true }));
   ok(!legChoice(V2) && V2.accountFold({ choice: false, held: true }).folded === true,
     'CONTROL: a copy that ignores the remembered fold — the person\'s open of a folded-by-default section is lost, the choice leg is RED');
-  for (const c of copiesCensus(MC.files, MC.dir, REPO, { minCopies: 2, label: 'chan-fold-default: ' })) ok(verdictOf(c.pass), c.name, c.pass ? undefined : c.detail);
+  const HELD = "typeof held === 'boolean' ? held : stands ? now : null";
+  ok(VS.split(HELD).length === 2, 'B-adb0 CONTROL setup: the part\'s held default is spelled once');
+  const V3 = await import(MC.write('src/lib/channel-groups-view.js', editAnchor(VS, HELD, 'stands ? now : null', "src/lib/channel-groups-view.js"), 'fold-part-anew', { esm: true }));
+  ok(!legPart(V3) && draws(V3, [{ folds: OPEN1 }, { folds: NONE }]) === 'false,true',
+    'RED (as it was): a copy that works the part\'s default out anew at every draw folds the whole part under the hand at the hub\'s next word');
+  const FIRSTANSWER = '  if (!d || !Array.isArray(d.adapters)) return false;\n', TWOFILES = "return !files.includes('index.json') && !files.includes('adapters.json');";
+  ok(VS.split(FIRSTANSWER).length === 2 && VS.split(TWOFILES).length === 2, 'B-adb0 CONTROL setup: what a standing list is, is spelled once');
+  const V4 = await import(MC.write('src/lib/channel-groups-view.js', editAnchor(VS, TWOFILES, 'return !files.length;', "src/lib/channel-groups-view.js"), 'fold-any-hold', { esm: true }));
+  ok(!legStands(V4) && draws(V4, [{ folds: OPEN1, stands: V4.channelsListStands(heldBy(['outbox.json'])) }, { folds: NONE, stands: V4.channelsListStands(heldBy(['outbox.json'])) }]) === 'false,true' && draws(V, [{ folds: OPEN1, stands: V.channelsListStands(heldBy(['outbox.json'])) }, { folds: NONE, stands: V.channelsListStands(heldBy(['outbox.json'])) }]) === 'false,false',
+    'RED: a copy that takes any held file for a list not read — with the outbox held the part folds under the hand again, for as long as the hold lasts');
+  for (const c of copiesCensus(MC.files, MC.dir, REPO, { minCopies: 4, label: 'chan-fold-default: ' })) ok(verdictOf(c.pass), c.name, c.pass ? undefined : c.detail);
 }
 
 console.log(`\n${fail ? 'FAILED' : 'ALL PASS'} (${pass} passed, ${fail} failed)`);
