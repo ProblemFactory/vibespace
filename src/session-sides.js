@@ -147,6 +147,7 @@ const RECORD_ONLY = {
   browserPinAtStart: ['run', 'stays', "what the start's ladder picked for a run with no browser key yet"],
   orphanedAt: ['window', 'stays', 'when its socket was found with no window'], readoptedAt: ['window', 'stays', 'when a window took it again'],
   stopReason: ['window', 'stays', "why the program ended, read off the ended window's record"], afterError: ['window', 'stays', "the end's own word"], deadFacts: ['window', 'stays', "the end's own facts"],
+  lastRan: ['window', 'stays', "when its own run ended, on a record that a typed start's end was written on (row B-eccc)"],
   bufferOwner: ['window', 'stays', 'whose buffer file it is'], unwritten: ['window', 'stays', 'the store: a change that has not landed'],
 };
 

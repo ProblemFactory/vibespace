@@ -219,6 +219,13 @@ function exitedByItselfRecordOf(meta, byItself, now = Date.now()) {
   const at = Number(b.at) > 0 ? Number(b.at) : now;
   return { ...meta, status: 'stopped', stoppedAt: at, stopReason: STOP_EXITED_BY_ITSELF, byItself: { ...b, by: 'itself', at } };
 }
+/** OF THE RUN A KEPT RECORD `e` IS OF: when it ended, and `ranAt`, the latest moment at which it surely was: its end, but where a start of the hub only FOUND it ended, its beginning; 0 = not known, or it may run there still (the may-run mark).
+ *  `lastRan` = the same two, kept on a record that the end of ANOTHER run was written on: one that a typed flag began and nothing proved (row B-eccc: keepEndOnOlder, conversation-ops beforeOf). That end says that a person left, for
+ *  whoever would start the conversation, and when, for the page; of where and when the conversation ran it says nothing (主开发 r17812): one that may run still on a machine that is silent was let go by it */
+const lastRanOf = (e) => {
+  const f = require('./resume-line.js').keptFacts(e), own = e.meta.lastRan, found = (f.stopReason || STOP_DEAD_SOCKET) === STOP_DEAD_SOCKET ? !(f.endedBy && f.endedBy.kind === 'restart') : !!(f.afterError && f.afterError.dead);
+  return { stoppedAt: f.stoppedAt, ranAt: f.stopReason === STOP_MAY_RUN ? 0 : own ? Number(own.ranAt) || 0 : Math.max((f.run && f.run.at) || 0, found ? 0 : f.stoppedAt || 0) };
+};
 /** B-882d (主开发 r7701 (2)) — THE START MARK, PURE: the record marked started (`on`: the wake road's ONE start after the vendor's error,
  *  written before it starts) or the mark taken back (a start that did not happen). A marked record that stands again answers «stopped
  *  again» (src/delivery-wake.js endedRule) — whatever road its run ended by, seen by a teardown or not (a hub that was down sees none). */
@@ -1512,7 +1519,7 @@ async function keepExitedAfterErrorNow(sockFile, session, id, afterError, byItse
 async function keepEndOnOlder(key, afterError, byItself) {
   await loadKept();
   const DW = require('../delivery-wake.js'), e = keptStopped.get(String(key || '')); if (!e || !e.meta || !DW.endedRule(DW.endedHow(e.meta)).ok) return null;
-  const { endedBy, ...kept } = e.meta, over = { meta: e.meta, kept }; e.meta = exitedByItselfRecordOf(kept, byItself);   // (`endedBy`: a restart's word, true of the end before this one)
+  const { endedBy, ...its } = e.meta, kept = { ...its, lastRan: lastRanOf(e) }, over = { meta: e.meta, kept }; e.meta = exitedByItselfRecordOf(kept, byItself);   // (`endedBy`: a restart's word, true of the end before this one)
   return keepHeld(e.sockFile, keepExitedAfterErrorNow(e.sockFile, null, null, afterError, byItself, over), (k) => !(k && k.unwritten));
 }
 /** B-882d's wider gap (主开发 r9145 line 4, r9147 (6) / (9)) — THE KEPT RECORD OF HOW A PROCESS ENDED BY ITSELF, from the teardown (the session
@@ -1719,13 +1726,13 @@ async function keptRecordOf(key) {
 }
 /** …WHERE ITS LAST RUN WORKED, from MEMORY ALONE (row B-11fa: a judge that waits for nothing): the last end this hub saw since its own start (conversation-ops `endedPlaceOf`: every one, whatever machine it
  *  was on), `sure`: no later run of it on this hub's roads ended; else the record kept of it, which says nothing of a run after it (one that ends by itself on a paired machine keeps none).
- *  `ranAt` = the latest moment at which that run surely was: its end, but where a start of the hub only FOUND it ended, its beginning; 0 = not known, or it may run there still (the may-run mark).
+ *  `stoppedAt`, `ranAt` = when that run ended, and the latest moment at which it surely was (lastRanOf).
  *  → { cwd, hostId, stoppedAt, ranAt, sure? } | null: none is kept | { unread: true }: the earlier boots' records are not in memory yet, and none is there under this key (the ask starts that read, nothing awaited) */
 const SAME_END_MS = 60000;   // a record is written, and dated, within this of the end it is of
 function keptPlaceOf(key) {
   const e = keptStopped.get(String(key || '')), f = e ? require('./resume-line.js').keptFacts(e) : null, n = require('./conversation-ops.js').endedPlaceOf(activeSessions, key);
   if (n && (!f || (f.stoppedAt || 0) <= n.at + SAME_END_MS)) return { cwd: n.cwd, hostId: n.hostId, stoppedAt: n.at, ranAt: n.at, sure: true };
-  if (f) { const found = (f.stopReason || STOP_DEAD_SOCKET) === STOP_DEAD_SOCKET ? !(f.endedBy && f.endedBy.kind === 'restart') : !!(f.afterError && f.afterError.dead); return { cwd: f.cwd, hostId: f.hostId, stoppedAt: f.stoppedAt, ranAt: f.stopReason === STOP_MAY_RUN ? 0 : Math.max((f.run && f.run.at) || 0, found ? 0 : f.stoppedAt || 0) }; }
+  if (f) return { cwd: f.cwd, hostId: f.hostId, ...lastRanOf(e) };
   if (keptWhole) return null;
   if (!keptLoaded) loadKept();
   return { unread: true };
@@ -3239,7 +3246,7 @@ function restoreScript() {
 
 module.exports = { create, resumeLoadingOf, lastResumeStateOf, restoreScript, lastApiKeySource, restoreBufOf, restoreCatchUp, answersOf, restoreAnswerOf, heldOriginOf, persistNoStart, resumeIdOf, turnRan, pairedSession, poolPinFromMeta, poolFallbackOf, STOP_DEAD_SOCKET, STOP_ENDED, STOP_PROCESS_GONE,
   STOP_EXITED_AFTER_ERROR, keptMetaOfSession, keptRunOf, leftRunOf, forkFactsKeptOf, exitedAfterErrorRecordOf, afterErrorMarked, afterErrorCarried,   // B-882d: an exit after the vendor's error
-  STOP_EXITED_BY_ITSELF, exitedByItselfRecordOf,   // B-882d's wider gap: an exit BY ITSELF — its reason and its PURE record
+  STOP_EXITED_BY_ITSELF, exitedByItselfRecordOf, lastRanOf,   // B-882d's wider gap: an exit BY ITSELF — its reason and its PURE record · row B-eccc: the dates of the run a record is of
   keepExitedAfterError: (...a) => (liveKeepExitedAfterError ? liveKeepExitedAfterError(...a) : Promise.resolve(null)),
   markAfterErrorStart: (...a) => (liveMarkAfterErrorStart ? liveMarkAfterErrorStart(...a) : Promise.resolve(false)),
   followHolder: (...a) => (liveFollowHolder ? liveFollowHolder(...a) : Promise.resolve(false)),

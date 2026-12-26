@@ -836,11 +836,11 @@ function opsOver(getDeps) {
   const beforeOf = async (id) => {
     const live = D().activeSessions; const s = live && typeof live.get === 'function' ? live.get(id) : null;
     if (!s || !s.sockName) return null;
-    // (row B-eccc: a run that a typed flag began, closed while nothing says yet that it found that conversation, leaves no record of its own. Where the one that stands of it would let a waiting delivery start it (a restart's), this end is written on that one, which keeps its folder and its account)
+    // (row B-eccc: a run that a typed flag began, closed while nothing says yet that it found that conversation, leaves no record of its own. Where the one that stands of it would let a waiting delivery start it (a restart's), this end is written on that one, which keeps its folder, its account and the dates of its own run: `lastRan`)
     let stands = null; if (typedRun.unproven(s)) { const DW = require('../delivery-wake.js'); try { stands = await require('./boot-restore.js').keptRecordOf(endKey(s.backend, s.backendSessionId || s.claudeSessionId)); } catch { stands = null; } if (!stands || !DW.endedRule(DW.endedHow(stands.meta)).ok) return null; }
     const of = stands ? stands.meta : s;   // (…its machine and its mode too: what is read of the run before its end is read of the one that record is of)
     let facts = (stands && of.endFacts) || null; if (!facts) try { facts = typeof D().endFactsBefore === 'function' ? await D().endFactsBefore(of, stands ? of.webuiSessionId : id) : null; } catch { facts = null; }
-    return stands ? { id, sock: stands.sockFile, meta: stands.meta, facts } : { id, sock: s.sockName, meta: keptMetaOf(s, id), facts };
+    return stands ? { id, sock: stands.sockFile, meta: { ...stands.meta, lastRan: require('./boot-restore.js').lastRanOf(stands) }, facts } : { id, sock: s.sockName, meta: keptMetaOf(s, id), facts };
   };
   // 主开发 r16687 (d): AN END THAT WAS REFUSED — the conversation's machine sent no stop, or did not confirm one (or could not be asked) and that it is
   // owed could not be written (ws-handler endSessionBody's three reasons). The row stands and its program may run on: said by that name, never «no live conversation»
