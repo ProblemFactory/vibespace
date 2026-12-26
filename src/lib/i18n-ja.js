@@ -13135,7 +13135,7 @@ export default {
   "Not done — {reason}": "完了しませんでした — {reason}", // design q-046 (lane automation-keys-core)
   "{who} wants to use the automation key \"{key}\" ({verb})": "{who} が自動化キー「{key}」を使おうとしています（{verb}）", // design q-046 (lane automation-keys-core)
   "Allow once lets this call go ahead. Always grants the key to this conversation (the Vault window lists it; take it back there). Deny refuses it and asks no more for 10 minutes. No answer in 60 s: refused. The key's value is never shown to the conversation.": "「1 回だけ許可」はこの呼び出しだけを通します。「常に」はこのキーをこの会話に付与します（保管庫ウィンドウに表示され、そこで取り消せます）。「拒否」は拒否し、10 分間は再確認しません。60 秒応答がなければ拒否。キーの値が会話に見えることはありません。", // design q-046 (lane automation-keys-core)
-  "Deny also takes back what was ticked for this window at its start; you can give the key again on its row in the Vault window.": "「拒否」すると、このウィンドウの開始時にチェックしたこのキーも取り消されます。もう一度渡すには、保管庫ウィンドウのこのキーの行で付与してください。",   // row B-3fdf
+  "Deny also takes back this key, which was ticked for this window at its start; you can give it again on its row in the Vault window.": "「拒否」すると、このウィンドウの開始時にチェックしたこのキーも取り消されます。もう一度渡すには、保管庫ウィンドウのこのキーの行で付与してください。",   // row B-3fdf
   "Always for this conversation": "常に（この会話に付与）", // design q-046 (lane automation-keys-core)
   "Grants the key to this conversation — the Vault window lists it; take it back there": "このキーをこの会話に付与します — 保管庫ウィンドウに表示され、そこで取り消せます", // design q-046 (lane automation-keys-core)
   "Granted — the key is listed with this conversation in the Vault window": "付与しました — 保管庫ウィンドウでこの会話とともに表示されます", // design q-046 (lane automation-keys-core)

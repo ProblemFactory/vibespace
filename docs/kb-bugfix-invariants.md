@@ -14383,6 +14383,8 @@ GATE: scripts/test-gone-entries.mjs, a red copy beside each rule; test-window-go
 - Whoever remembers a conversation by its id follows the one hook of a changed id, before what stands under the earlier id moves away; and one that did not hear of the change gives nothing, never more.
 - A mark that a start sets by «is it a Resume» asks what the person's form was, not what the hub made of it.
 - «Its window will ask for it» holds until something says that no window comes. Whoever learns that says so to each debt that waited.
+- An id that a person wrote names a conversation only once its program shows it: nothing is laid under it before.
+- One that a call names while the program's own lock names another is on its way, and nobody went on from it: nothing that is the other's (its name, who pays) is written for it.
 
 **Three more of the same day.** An account's list took fewer entries than its store, and a terminal adds one with each conversation: it filled up, and the row said that the conversation may be left out, which was not so. The ticked row said «at create» under a sentence that said «only offered». And a fork of a long name lost « (forked)»: since the page writes no name a second time, the name is the hub's, which keeps 60 characters.
 

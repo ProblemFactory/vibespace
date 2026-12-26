@@ -23,7 +23,7 @@ const OPEN_FAMILY = /^(store-blocked|store_unread|store_unreadable|automation_un
 
 /** THE THREE STORES, each { nameOf(id), stand(row, [at]) → how each of them stands with it, by ONE reading: [{ given: true | false | null (not to be told now), left: did a person leave that one out of it, beside what it has }], or null: it cannot
  *  be read now, give(row, at) → { ok } | { ok: false, code, error, gone? | full? | refused? | held? } }; `at` = { cid, key, by, over }. `answering` = the grants store's own (src/server/grants-store.js): a step that changes grants, and whether that is on the disk */
-function storesOver({ automation = () => null, channels = () => null, savePicks = () => null, configOf = () => null, answering = (fn) => ({ value: fn(), landed: async () => ({ ok: true }) }) } = {}) {
+function storesOver({ automation = () => null, channels = () => null, savePicks = () => null, configOf = () => null, picksLanded = async () => true, answering = (fn) => ({ value: fn(), landed: async () => ({ ok: true }) }) } = {}) {
   const no = (r, extra) => ({ ok: false, code: (r && r.code) || 'failed', error: (r && (r.error || r.why)) || '', ...extra });
   const LEFT = Object.freeze({ code: 'left_out', error: 'a person left this conversation out of it' }), PUT_AWAY = Object.freeze({ code: 'card_put_away', error: 'the card of its own ask to use it was put away' });
   /** …of one channel account, for several conversations → null: not to be told now. A list of the grants that is held unread refuses its doors by throwing */
@@ -31,6 +31,8 @@ function storesOver({ automation = () => null, channels = () => null, savePicks 
   const ofKey = (id, cids) => { const a = automation(); return (a && a.keyStands(id, cids)) || null; };
   /** `is()` = how they stand in memory. A yes waits for the disk, and all are asked again: what did not get there stands no more; what is on its way still is not to be told now */
   const onDisk = async (is) => { const a = is(); if (!a || !a.some((x) => x.given)) return a; const l = await answering(() => ({ ok: true })).landed(), b = is(); return b && !l.ok ? b.map((x) => (x.given ? { ...x, given: null } : x)) : b; };
+  /** …and of the settings of the conversations, whose list is written behind the act: is what it took on the disk? */
+  const onList = async () => { try { return await picksLanded() !== false; } catch { return false; } };
   /** `fn` gives it → its answer, once that is on the disk; else a write that failed */
   const given = async (fn) => { const a = answering(fn), r = await a.value; if (!r || !r.ok) return r; const l = await a.landed(); return l.ok ? r : { ok: false, code: 'not_written', error: 'not saved: the storage did not write it. Try again' }; };
   return {
@@ -57,13 +59,14 @@ function storesOver({ automation = () => null, channels = () => null, savePicks 
     /** …the tools: a setting of the conversation, which its next start hands the program again. Where one stands it stays, but for a person's own press on this one (`over`) */
     tools: {
       nameOf: () => '',
-      stand: async (_row, ats) => ats.map(({ key }) => { const c = configOf(key); return { given: !!(c && c.tools), left: false }; }),
-      give: (row, { key, over = false }) => (savePicks([{ key, config: { tools: row.pick }, over: over ? ['tools'] : [], past: true }]) === null ? no({ code: 'store_unread', error: 'the settings of your conversations cannot be written now' }, { held: true }) : { ok: true }),
+      stand: async (_row, ats) => { const l = ats.map(({ key }) => { const c = configOf(key); return { given: !!(c && c.tools), left: false }; }); return !l.some((x) => x.given) || await onList() ? l : l.map((x) => (x.given ? { ...x, given: null } : x)); },
+      give: async (row, { key, over = false }) => (savePicks([{ key, config: { tools: row.pick }, over: over ? ['tools'] : [], past: true }]) === null ? no({ code: 'store_unread', error: 'the settings of your conversations cannot be written now' }, { held: true })
+        : await onList() ? { ok: true } : no({ code: 'not_written', error: 'not saved yet: the storage did not write it. It is tried again' }, { held: true })),
     },
   };
 }
 
-function create({ activeSessions = () => new Map(), keyOf = () => '', stores = {}, keepRecord = null, saveOffers = null, offersOf = () => null, keysOf = () => [], offersLanded = null, ask = null, tell = null, now = () => Date.now(), timer = setTimeout, clear = clearTimeout, log = console } = {}) {
+function create({ activeSessions = () => new Map(), keyOf = () => '', stores = {}, keepRecord = null, saveOffers = null, offersOf = () => null, keysOf = () => [], offersLanded = null, unproven = () => false, knowsNone = () => false, ask = null, tell = null, now = () => Date.now(), timer = setTimeout, clear = clearTimeout, log = console } = {}) {
   const clocks = new WeakMap();   // session → { busy, timer, landing: [the rows that are offered, and whose offer is not on disk yet], held: [the rows whose list could not be read at the last try] }
   const over = new WeakSet();     // sessions whose end was heard (more than one body notes an end)
   const unsaved = new Map();      // conversation key → { add, drop, then }: what its settings could not take yet (that list is held unread), in this hub's memory
@@ -153,7 +156,8 @@ function create({ activeSessions = () => new Map(), keyOf = () => '', stores = {
       const word = begunWord(s), what = T.verdictOf(word), key = keyOf(s);
       const again = key && s._ticked.start ? (offered(key) || []).filter((x) => x.why === 'ended' && holds(s, x)) : []; if (again.length) offers(key, { drop: again });   // (a restart goes on with them: owed, and offered no more)
       if (what === 'give') give(id, s).catch((e) => { const cause = errWord(e); log.warn(`[ticks] ${id}: what was ticked for it is not given yet (${cause})`); });
-      else if (what === 'offer') { if (clockOf(s).busy) continue; if (word === 'older' && next(s)) { unspoken(s); keep(id, s); } else offer(id, s, s._ticked.rows, word); }   // (an older one brought back where another began: nothing was ever ticked for it)
+      else if (what === 'offer') { if (clockOf(s).busy || unproven(s)) continue;   // (row B-eccc: the id a person typed; whether its program has that conversation, it has not shown yet)
+        if (word === 'older' && next(s)) { unspoken(s); keep(id, s); } else offer(id, s, s._ticked.rows, word); }   // (an older one brought back where another began: nothing was ever ticked for it)
       else if (word === 'asking' && typeof ask === 'function') { try { Promise.resolve(ask(id, s)).catch(() => { }); } catch { } }
     }
   }
@@ -196,8 +200,8 @@ function create({ activeSessions = () => new Map(), keyOf = () => '', stores = {
     const c = clockOf(s), key = addressableId(shows) ? keyOf(shows) : '', rows = s._ticked.rows, word = begunWord(shows), inHand = c.busy;
     over.add(s); if (c.timer) { clear(c.timer); c.timer = null; }
     const here = T.endsHere(s, addressableId(shows)), letGo = () => { if (stands && typeof keepRecord === 'function') Promise.resolve(keepRecord({ _webuiId: id, ...stands }, null, id, here)).catch(() => { }); };
-    if (s._nextWaits) { log.log(`[ticks] ${id}: it ended before anybody spoke to its next conversation: ${T.countsOf(rows)} ticked for the window are owed to that one again only by a Restart`); letGo(); return; }   // (src/start-ticks.js carriedOf)
-    if (!key) { log.warn(`[ticks] ${id}: it ended before the hub knew its conversation: ${T.countsOf(rows)} ticked for it are given to nobody`); letGo(); return; }
+    if (s._nextWaits) { log.log(`[ticks] ${id}: it ended before anybody spoke to its next conversation: ${T.countsOf(rows)} ticked for the window are owed ${s._nobody ? 'to the one that a Restart of it begins' : 'to that one again only by a Restart'}`); letGo(); return; }   // (src/start-ticks.js carriedOf)
+    const none = knowsNone(s); if (!key || none) { log.warn(`[ticks] ${id}: ${none ? 'its program knows no conversation by the id that was typed' : 'it ended before the hub knew its conversation'}: ${T.countsOf(rows)} ticked for it are given to nobody`); letGo(); return; }
     offers(key, { add: rows.map((r) => T.offerOf(r, word === 'older' || word === 'cannot' ? word : 'ended', now())) }, letGo);
     log.log(`[ticks] ${id}: it ended with ${T.countsOf(rows)} still owed; offered with its conversation`);
     if (!inHand) for (const r of rows.filter((x) => x.state === 'giving')) has(r, at(shows)).then((there) => { if (there === true) offers(key, { drop: [r] }); });   // (a hub that ended as it was given: the store may have it)

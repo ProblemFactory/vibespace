@@ -562,10 +562,10 @@ async function transcriptBegunSince(claudeSessionId, cwd, since, { because = () 
  *  vanished), or a walk past `boundMs`, leaves the index UNKNOWN (`ok: false`) — its caller then judges nobody gone on it.
  *  A missing ~/.claude/projects or data/remote-jsonl is not a failure: there is nothing there (as the per-id lookup finds).
  *  → { ok, topReadable, has(id) → boolean, at(id) → its file under ~/.claude/projects or null, dirs, entries, away } — `topReadable` = the projects directory itself was read (the
- *  liveness reader's `dirReadable`); `away` = how many of its files are links whose target did not answer (as the per-id lookup finds: none there; whoever takes something away for good on it asks: row B-2484). */
+ *  liveness reader's `dirReadable`); `away` = the conversations whose file is a link and what it leads to did not answer (as the per-id lookup finds: none there; whoever takes something away for good on it asks: row B-2484). */
 async function claudeTranscriptIndex({ boundMs = 10000, fsp = fs.promises, projectsRoot = path.join(os.homedir(), '.claude', 'projects'), remoteRoot = path.join(__dirname, '..', 'data', 'remote-jsonl') } = {}) {
   const names = new Map();   // file name → the folder it was read in, the first one
-  const st = { ok: true, topReadable: false, dirs: 0, entries: 0, away: 0 };
+  const st = { ok: true, topReadable: false, dirs: 0, entries: 0, away: new Set() };
   const listOf = async (dir, { top = false } = {}) => {
     try { st.dirs++; const ents = await fsp.readdir(dir, { withFileTypes: true }); st.entries += ents.length; return ents; }
     catch (e) {
@@ -577,7 +577,7 @@ async function claudeTranscriptIndex({ boundMs = 10000, fsp = fs.promises, proje
   const addJsonl = async (dir, ents) => {
     for (const e of ents) {
       if (!e.name.endsWith('.jsonl')) continue;
-      if (e.isSymbolicLink()) { try { await fsp.stat(path.join(dir, e.name)); } catch { st.away++; continue; } } // existsSync follows a link: a dangling one finds nothing
+      if (e.isSymbolicLink()) { try { await fsp.stat(path.join(dir, e.name)); } catch { st.away.add(e.name.slice(0, -'.jsonl'.length)); continue; } } // existsSync follows a link: a dangling one finds nothing
       if (!names.has(e.name)) names.set(e.name, dir);
     }
   };

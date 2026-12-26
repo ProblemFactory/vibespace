@@ -720,16 +720,16 @@ const startTicks = (() => {
   const TK = require('./start-ticks.js'), OPS = require('./conversation-ops.js'), cidOf = require('../claude-lock-capture.js').addressableId, parts = () => OPS.provide({});   // (read at each call: more of them are provided later)
   const saved = () => ((persistenceRouter.readUserStatePending || persistenceRouter.readUserState)() || {}).sessionConfigs || {};   // (a list that is held unread throws: asked again)
   const made = TK.create({ activeSessions: () => activeSessions, keyOf: (s) => { const c = cidOf(s); return c ? `${s.backend || 'claude'}:${c}` : ''; },
-    stores: TK.storesOver({ automation: () => automation, channels: () => (mayUseDoors ? mayUseDoors() || {} : {}).channels || null, savePicks: (rows) => parts().savePicks(rows), configOf: (key) => saved()[key], answering: (fn) => require('./grants-store.js').store().answering(fn) }),
+    stores: TK.storesOver({ automation: () => automation, channels: () => (mayUseDoors ? mayUseDoors() || {} : {}).channels || null, savePicks: (rows) => parts().savePicks(rows), configOf: (key) => saved()[key], picksLanded: () => parts().picksLanded(), answering: (fn) => require('./grants-store.js').store().answering(fn) }),
     keepRecord: (s, ticked, id, here) => parts().keepTicked(s, ticked, id, here), saveOffers: (key, offers) => parts().savePicks([{ key, config: {}, over: [], offers, past: true }]), offersOf: (key) => (saved()[key] || {}).offered,
-    keysOf: (cid) => Object.keys(saved()).filter((k) => k.slice(k.indexOf(':') + 1) === cid), offersLanded: () => parts().picksLanded(), ask: (id, s) => OPS.settleBegun(id, s),
+    keysOf: (cid) => Object.keys(saved()).filter((k) => k.slice(k.indexOf(':') + 1) === cid), offersLanded: () => parts().picksLanded(), unproven: (s) => OPS.typedRun.unproven(s), knowsNone: (s) => OPS.typedRun.none(s), ask: (id, s) => OPS.settleBegun(id, s),
     tell: ({ id, key }) => bcastAll({ type: 'start-ticks', sessionId: id, key }) });   // (which conversation alone: the page asks /api/may-use)
   TK.hears(require('./grants-store.js').store(), { keyOfGrant: (grant) => automation.keyOfGrant(grant), touched: made.touched, takesBack: made.takesBack, onNo: automation.onNo });
   OPS.provide({ ticks: made }); return made;
 })();
 // row B-2484: what the hub alone added to a list of who may use what (left out along with the one before, ticked at a start) goes again once its conversation is gone for good: two looks a week apart, once a day (src/server/gone-entries.js)
 { const GE = require('./gone-entries.js'), store = () => require('./grants-store.js').store(), records = () => { const R = require('./session-records.js').recordsOf(path.join(rootDir, 'data', 'session-meta')); return R.filling() ? null : R.read(); };
-  GE.create({ grants: store, files: async () => { const l = (mayUseDoors ? mayUseDoors() || {} : {}).liveness; return l && typeof l.files === 'function' ? l.files() : null; }, endGrants: (ids) => automation.endGrants(ids),
+  GE.create({ grants: store, judges: (program) => { const l = (mayUseDoors ? mayUseDoors() || {} : {}).liveness; return !!l && typeof l.judges === 'function' && l.judges(program); }, files: async () => { const l = (mayUseDoors ? mayUseDoors() || {} : {}).liveness; return l && typeof l.files === 'function' ? l.files() : null; }, endGrants: (ids) => automation.endGrants(ids),
     awaited: () => GE.awaitedOf({ sessions: [...activeSessions.values()], records, owed: () => store().leftOutOwed().map((to) => ({ to, ...store().leftOutWaits(to) })) }) }).start(); }
 require('../routes/automation.js').registerAutomationRoutes(app, { engine: automation, who: (req) => require('../auth.js').Auth.signInHandle(req),
   limitChoices: () => require('./conversation-ops.js').limitChoices({ accounts: getAccounts() }),   // lane automation-open-limits: the limit pickers

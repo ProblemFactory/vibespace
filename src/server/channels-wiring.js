@@ -26,12 +26,12 @@ const FILES_OF = Object.freeze({
   claude: { own: '.claude', env: 'CLAUDE_CONFIG_DIR', login: () => require('../machine-probes.js').loginConfigDir(), walk: (io) => require('../session-store.js').claudeTranscriptIndex(io) },
 });
 const loginSays = (program) => FILES_OF[program].login();
-/** …and which of these programs may write somewhere else than there: the hub's own environment names another folder for it, or the login shell does that a start goes through, or that shell does not
- *  answer. What such a tree does not have may stand in the other folder → each program's yes or no */
+/** …and which of these programs may write somewhere else than there: the hub's own environment names another folder for it, or the login shell does that a start goes through ('named'), or that shell does
+ *  not answer ('shell'). What such a tree does not have may stand in the other folder → each program's word, or false */
 async function writesElsewhere({ env = process.env, home = require('os').homedir(), login = loginSays } = {}) {
-  const other = (dir, own) => dir === null || (!!String(dir || '').trim() && path.resolve(String(dir).trim()) !== path.join(home, own));
+  const other = (dir, own) => !!String(dir || '').trim() && path.resolve(String(dir).trim()) !== path.join(home, own);
   const away = {};
-  for (const [program, row] of Object.entries(FILES_OF)) { let said = null; try { said = await login(program); } catch { } away[program] = other(env[row.env], row.own) || other(said, row.own); }
+  for (const [program, row] of Object.entries(FILES_OF)) { let said = null; try { said = await login(program); } catch { } away[program] = other(env[row.env], row.own) || other(said, row.own) ? 'named' : said === null ? 'shell' : false; }
   return away;
 }
 
@@ -113,13 +113,15 @@ function livenessReader({ liveSessions = () => [], readUserState = () => ({}), c
     judge.index = idx;
     return judge;
   };
-  /** row B-2484: THE FILES ALONE, one walk for as many ids as are asked → (program) → { has(id): its file was read there, whole: its folder was read to the end, no file in it is a link whose target did not answer, and it is the one that program
-   *  writes in } | null: nobody is judged by that program's files · or a promise of null: no walk */
+  /** row B-2484: may that program's files say that a conversation of it is gone for good (asked before any walk) */
+  reader.judges = (program) => Object.hasOwn(FILES_OF, program);
+  /** …and THE FILES ALONE, one walk for as many ids as are asked → (program) → { has(id): its file was read there, or is a link and what it leads to did not answer (it is on a disk that is not there), whole: its folder was read to the end and is the one that program
+   *  writes in, why: what keeps it from being that ('unread' · 'named' · 'shell') } | null: nobody is judged by that program's files · or a promise of null: no walk */
   reader.files = async () => {
     if (findTranscript) return null;
     const read = {}; try { for (const [program, row] of Object.entries(FILES_OF)) read[program] = await row.walk(io[program] || {}); } catch { return null; }
-    const other = await elsewhere(), whole = (program, x) => x.ok === true && x.topReadable === true && !x.away && !other[program];
-    return (program) => (Object.hasOwn(read, program) ? { has: (id) => read[program].has(id), whole: whole(program, read[program]) } : null);
+    const other = await elsewhere(), why = (program, x) => (x.ok !== true || x.topReadable !== true ? 'unread' : other[program] || null);
+    return (program) => { const x = Object.hasOwn(read, program) ? read[program] : null; if (!x) return null; const w = why(program, x); return { has: (id) => x.has(id) || x.away.has(id), whole: !w, why: w }; };
   };
   reader.asks = () => asks;   // the drill's count of the gone candidates asked again
   return reader;

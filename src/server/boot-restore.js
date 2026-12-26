@@ -1033,8 +1033,9 @@ const orphanSays = (note, facts) => { orphanTurn = orphanTurn.then(async () => {
   if (!note.orphan) { if (patchSessionMeta) patchSessionMeta(note.sockName, facts, { owner: note._webuiId || null, durable: true }).catch(() => { }); return; }   // (its window is back since this was asked: the record that one has)
   const f = note.orphan, file = path.join(META_DIR, f);
   try { const m = JSON.parse(await fs.promises.readFile(file, 'utf-8')); await require('../fd-close.js').renameSyncedAsync(`${file}.${process.pid}.tmp`, file, JSON.stringify({ ...m, ...facts }), { where: 'a paired machine\'s record', say: (l) => console.warn(`[picks] ${l}`) }); }
-  catch (e) { if (!(e && e.code === 'ENOENT')) console.warn(`[picks] ${f}: its record does not say that its picks landed — ${(e && e.code) || 'an error'}`); }
-}); };
+  catch (e) { if (!(e && e.code === 'ENOENT')) { console.warn(`[picks] ${f}: its record does not say what landed — ${(e && e.code) || 'an error'}`); return false; } }
+  return true;
+}); return orphanTurn; };
 /** A dead dtach socket: the socket goes; a REMOTE session's meta is kept as an orphan for the re-adopt; a LOCAL one that names a
  *  conversation is kept as STOPPED (`<sock>.json.stopped`, stoppedAt) and deleted only when its harness answers that no
  *  transcript exists (settleStopped, off the loop); one that names none (a shell) is deleted as before.
@@ -1866,7 +1867,7 @@ require('./conversation-ops.js').provide({ keepPicks: (s, picks) => {
 // row B-604a (src/server/start-ticks.js): …and what was ticked for its conversation and is owed still, or null, with what is the window's own of it (`here`; not said: as it stands) → a promise: true once that is on disk
 require('./conversation-ops.js').provide({ keepTicked: (s, ticked, id, here) => {
   const facts = { ticked, ...(here === undefined ? {} : { ticksHere: here }) };
-  if (s && s.orphan) { orphanSays(s, facts); return Promise.resolve(true); }   // (a paired machine's run found dead at this start: its record on the disk)
+  if (s && s.orphan) return orphanSays(s, facts);   // (a paired machine's run found dead at this start: its record on the disk)
   return s && s.sockName && patchSessionMeta ? patchSessionMeta(s.sockName, facts, { owner: id || s._webuiId || null, durable: true }) : Promise.resolve(true);
 } });
 /** A stale duplicate of a conversation another socket owns — B-b2d3 step 2 (主开发 r5028 / r5032, lane nl-starts): NOTHING IS SIGNALLED BY

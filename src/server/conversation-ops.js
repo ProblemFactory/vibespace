@@ -1070,10 +1070,10 @@ function opsOver(getDeps) {
    *  alone, as for an ended run (settlePicks lands those first). `next`: one that began here and that its window never took (what a person left the one before it out of could not be written for it: window-standing owedGoes) has the account
    *  its program ran on too, and what beginsHere and firstPrompt would have given it: the name typed for the window since, else the one stated in the start's form (row B-04ef), the pinned pool member. That account is written as the hub's own word (stated-picks ⑫, row B-a2bc), but where a
    *  person picked it for the start, still owed. One picked for the conversation before is laid there first (owedGoes: takesSaved), and a note never goes over a pick → true: written, or nothing to write */
-  function savePicksLeft(id, s, cid, { next = false } = {}) {
+  function savePicksLeft(id, s, cid, { next = false, ticks = next } = {}) {
     const left = leftPicksOf(s), on = left && left.config.account; if (on && (s._picks || {}).account !== on) left.config.accountRan = on;
     const pin = next && s._poolPin && s._poolPin.memberId ? s._poolPin : null, own = (next && !(left && left.name) && s._startGave && s._startGave.name) || '';
-    if (next) D().ticks?.wentOn(id, s, cid, { begun: true });   // (row B-604a: what was ticked for its window is offered with it, for nobody gives it any more)
+    if (ticks) D().ticks?.wentOn(id, s, cid, { begun: true });   // (row B-604a: what was ticked for its window is offered with it, for nobody gives it any more; not with a branch that the window took and that was left before a word, as with any other one nobody spoke to)
     const row = left || own || pin ? { config: {}, ...left, ...(own ? { name: own } : {}), ...(pin ? { pin } : {}) } : null, key = `${s.backend || 'claude'}:${cid}`, noted = s._savedAtStart && s._savedAtStart.id === cid ? s._savedAtStart : null; if (!cid || !row) return true;   // (`noted`: an account taken away from it since stays that, row B-ea64)
     if (endedOwing(D().activeSessions).size) landPicks(key);   // (what an earlier window still owes it lands first: an older word never goes over this one)
     const save = D().savePicks; let n = null;
@@ -1627,7 +1627,8 @@ const typedRuns = new WeakMap(), FINDS_NONE = 32768;   // characters of output: 
 // Neither of the two may break who asks: a program without a window, or a dead one that stays in the list, is worse than a chain
 const chainAsked = (f, what) => { try { return f(); } catch (e) { console.warn(`[file-checkpoint-chains] a start by a typed flag was not ${what} (${(e && e.code) || 'an error'})`); return null; } };
 const typedRun = { begins: (s) => { typedRuns.set(s, { id: s.backendSessionId || s.claudeSessionId, undo: null }); }, notes: (s, note) => { const t = typedRuns.get(s); if (t) t.undo = chainAsked(note, 'noted'); }, found: (s) => { typedRuns.delete(s); },
-  lost: (s) => { const t = typedRuns.get(s), it = !!t && String(s.buffer || '').length <= FINDS_NONE, undo = it && t.undo; if (undo) { t.undo = null; chainAsked(undo, 'taken back'); } return it; },   // → was it such a run, whatever id its window goes by now (the line that says so may carry one of its own, which the hub adopts)
+  lost: (s) => { const t = typedRuns.get(s), it = !!t && String(s.buffer || '').length <= FINDS_NONE, undo = it && t.undo; if (it) t.none = true; if (undo) { t.undo = null; chainAsked(undo, 'taken back'); } return it; },   // → was it such a run, whatever id its window goes by now (the line that says so may carry one of its own, which the hub adopts)
+  none: (s) => (typedRuns.get(s) || {}).none === true,   // (…and it was said)
   is: (s) => { const id = (typedRuns.get(s) || {}).id; return !!id && (s.backendSessionId === id || s.claudeSessionId === id); }, unproven: (s) => typedRun.is(s) && String(s.buffer || '').length <= FINDS_NONE };   // (a window that shows another conversation by now is that one's)
 function noteEnd(activeSessions, id, session) {
   const unread = session ? session._metaUnread : null, own = session && activeSessions.get(id) === session ? (unread ? unread.conv : addressableId(session)) : null; if (!own) return;

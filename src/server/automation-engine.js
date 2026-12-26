@@ -932,7 +932,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
           const D1 = 'Allow once lets this call go ahead. Always grants the key to this conversation (the Vault window lists it; take it back there). Deny refuses it and asks no more for 10 minutes. No answer in 60 s: refused. The key\'s value is never shown to the conversation.';
           // row B-3fdf (主开发 r17820): where the key was ticked at the start of its window, or is offered to it since, Deny ends that too, and the card says so. Anywhere else it is as it was
           let takes = false; try { takes = !!(noTakes && caller.conversationId && noTakes(key.id, String(caller.conversationId))); } catch (e) { log(`${q.sessionKey || q.askId}: whether a No to key ${key.id} takes back what was ticked for it could not be told (${(e && e.code) || 'an error'}): its card says nothing of that`); }
-          const D_NO = takes ? 'Deny also takes back what was ticked for this window at its start; you can give the key again on its row in the Vault window.' : null;
+          const D_NO = takes ? 'Deny also takes back this key, which was ticked for this window at its start; you can give it again on its row in the Vault window.' : null;
           // lane key-grant-everyone: the card names the WHO it does not offer — All agents, on the key's row (never a bare everyone:*)
           // the chain's cure (B): a key refused by a «仅本组» entry says THAT on its card, with the door that changes it
           const onlyGroup = only && only.id ? (() => { let n = null; try { n = typeof groupNameOf === 'function' ? groupNameOf(only.id) : null; } catch { n = null; } return String(n || only.id); })() : null;

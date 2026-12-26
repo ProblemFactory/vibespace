@@ -232,7 +232,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
    *  takes from itself from here on; the list takes nothing now: both are laid once it does, and the note stays */
   function branchGoes(id, s, x) {
     const { takes = null, stood = null, ...note } = s._savedAtStart && s._savedAtStart.id === x ? s._savedAtStart : {}; if (!takes || takes === x) return false;
-    const took = ops.takesSaved(id, s, takes, { to: x, wrote: () => { }, stood: stoodBack(stood) }); ops.savePicksLeft(id, s, x, { next: true }); if (!took) return false;
+    const took = ops.takesSaved(id, s, takes, { to: x, wrote: () => { }, stood: stoodBack(stood) }); ops.savePicksLeft(id, s, x, { next: true, ticks: false }); if (!took) return false;
     s._savedAtStart = { id: x, ...W.owedMarks({ saved: { ...note, ...took } }).saved, takes: x }; return true;
   }
   /** WHAT A PERSON'S NARROWER WORD IS STILL OWED TO (`_outOwed`, the record's `outOwed`): the conversations proven begun in this window for which it could not be written yet, each { id, kind, after: what it was begun after, why }.
@@ -362,7 +362,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     const lock = await lockOf(wit.pid), st = await statOf(wit.pid); if ((no = ends())) return no;
     const n = W.nobodyOf(s), says = st && st.start === wit.start && st.state !== 'Z' ? W.lockSays(lock, wit) : null, asks = () => W.lookSays(n, says, { mine: mine(id) });
     if (asks().to === 'stay') return { is: 'wait', why: 'no-answer' };
-    const early = !last && !!n.heard && n.heard !== says.id, on = n.named !== says.id, goes = on ? waiting(s, n.named) : null;
+    const early = !last && !!n.heard && n.heard !== says.id, on = n.named !== says.id, goes = on && (n.left || says.id !== n.was) ? waiting(s, n.named) : null;   // (one that a call names while the lock names the window's own still is on its way or was not taken up: nobody went on from it, and the name and the account here are the other's)
     if (goes && !ranBefore(goes)) { const f = await fileOf(goes.id, says.cwd || k.cwd || s.cwd), h = f && f.st ? await headIn(f.fp, f.st.size) : null; if ((no = ends())) return no; if (h && h.answered) marked(id, s, goes.id, 'spoken'); }   // (row B-69d0: somebody may have spoken to it since the last look: its own file says so)
     const act = asks();   // (may this window take the older one back: asked behind the last read, in the turn it is acted in, for a start of that one may have come meanwhile)
     if (goes && owedGoes(id, s)) unnamed(id, s);
