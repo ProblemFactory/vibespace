@@ -25,7 +25,8 @@
 //      loop) and looks at it late; RED the boot's step cut ⇒ the spec stays readable, nothing looks
 //   ⑩ THE MARK ON DISK BEFORE THE ASK (r4767), on the supervised restart road (no save of its own after the spawn): a kill placed in
 //      the reply window (the folder as it stands on disk, booted by a fresh engine) — the mark there, the spec dropped, the run looked at
-//      late; RED cfaed91bd's form (the mark after the intent's save) ⇒ no mark on disk, nothing dropped
+//      late; RED cfaed91bd's form (the mark after the intent's save) ⇒ no mark on disk, nothing dropped. The copy of that folder passes a
+//      write under way (its temp name goes with the rename); RED a copy that leaves out the lock alone ⇒ it falls over the name that went
 // §F4 (B-574d family (4), the jobs door, with r12779 / r12818's legs) lives in test-job-start-door (主开发 r12879: split by sections).
 // FAST, in-process: the real engine, the real wrapper over scratch data folders, the real starter (small node children); every
 // process is this suite's own child, ended at exit by identity.
@@ -373,6 +374,9 @@ T('⑩ the «asked» mark');
 // ════════ ⑩ THE «ASKED» MARK IS ON DISK BEFORE THE STARTER IS ASKED — the supervised restart road (r4767) ════════
 console.log('⑩ a supervised restart: the run\'s «asked» mark is on disk before the starter is asked — a hub killed in the reply window leaves it');
 {
+  /** the folder as a killed hub leaves it, copied to `to`, but for a write under way: the engine beside it still writes, a whole file goes under a temp name and is renamed, so that name can go between the
+   *  copy's listing and its look at it (row B-b610), and the file itself is whole at any moment. So temp names stay behind, as the lock does. `named` is told of each name before the copy looks at it */
+  const LEFT = /^jobs\.lock$|\.tmp(-|$)/, copyOf = (from, to, left = LEFT, named = () => { }) => fs.cpSync(from, to, { recursive: true, filter: (s) => { named(s); return !left.test(path.basename(s)); } });
   const scene = async (Mod, tag) => {
     const dd = folder('restart-ask-' + tag), id = 'jb-91aa0e0' + (tag === 'red' ? '2' : '1');
     fs.writeFileSync(path.join(dd, 'jobs.json'), JSON.stringify([{ id, kind: 'service', name: 'restart-ask-' + tag, state: 'down', desiredUp: false, owner: {}, access: { view: 'all', control: 'all' }, cmd: { argv: ['sleep', '30'], cwd: dd }, runs: [], supervise: { consecutiveFails: 0, parkedAt: null }, createdAt: Date.now() - 3600000 }]));
@@ -381,11 +385,11 @@ console.log('⑩ a supervised restart: the run\'s «asked» mark is on disk befo
     if (job) { try { j1._startAfter(job, 'restart-policy', () => true); } catch { } }   // the supervised restart road (no save of its own after the spawn)
     await until(() => { const rr = job && lastRun(job); return !!(rr && rr._spawned); }, 5000);   // B-574d family (4): the starter is asked at its spec's landing (its record landed before)
     const run = job && lastRun(job), ctl = run ? j1._ctlDir(job, run.startedAt) : '', spec = run ? path.join(ctl, `spec.${run.startedAt}.json`) : '';
-    // THE KILL, placed in the window: the data folder AS IT STANDS ON DISK now (no later save: the engine's timers are cleared) — copied
-    // without the lock, and a fresh engine boots over the copy, as the next hub would
+    // THE KILL, placed in the window: the data folder AS IT STANDS ON DISK now — copied
+    // without the lock and without a write under way (`copyOf`: the save that follows the spawn may still be one), and a fresh engine boots over the copy, as the next hub would
     let onDisk = null; try { const rec = JSON.parse(fs.readFileSync(path.join(dd, 'jobs.json'), 'utf8')).find((r) => r.id === id); onDisk = rec && rec.runs && rec.runs.length ? rec.runs[rec.runs.length - 1].ask || null : null; } catch { }
     const dd2 = dd + '-after-kill';
-    fs.cpSync(dd, dd2, { recursive: true, filter: (s) => path.basename(s) !== 'jobs.lock' });
+    copyOf(dd, dd2);
     CS.setChildStarter(S);
     const spec2 = spec ? spec.replace(dd, dd2) : '';
     const j2 = engine(JM, dd2);
@@ -401,6 +405,14 @@ console.log('⑩ a supervised restart: the run\'s «asked» mark is on disk befo
   // the red takes both off (the mark set after the intent's save)
   const Late = MJ.load('src/jobs.js', anchored(anchored(anchored(JSRC, PUSH, "    job.runs.push({ startedAt: runTs, trigger, log:", 'red-mark-late'), '    run.diskWait = true; run._waitsHere = true;', '', 'red-mark-late: the disk-wait mark'), '    try { go(); this._save({ storeOnly: true }); }', '    try { go(); }', 'red-mark-late: no write after the spawn (r12779 A2 off)'), 'mark-late');
   const red = await scene(Late, 'red');
+  // the writer's rename, placed: its temp name stands as the copy lists the folder, and is renamed the moment the copy has named it
+  const renamed = (tag, left) => {
+    const dd = folder('copy-' + tag), file = path.join(dd, 'jobs.json'), temp = `${file}.tmp-1-w`; fs.writeFileSync(file, '["old"]'); fs.writeFileSync(temp, '["new"]');
+    let went = false; try { copyOf(dd, dd + '-2', left, (s) => { if (s === temp) { fs.renameSync(temp, file); went = true; } }); } catch (e) { return [went, e.code]; }
+    return [went, fs.readdirSync(dd + '-2').sort().join(), JSON.parse(fs.readFileSync(path.join(dd + '-2', 'jobs.json'), 'utf8')).length];
+  };
+  const passed = renamed('now'), fell = renamed('red', /^jobs\.lock$/);
+  ok(JSON.stringify(passed) === JSON.stringify([true, 'bin,jobs.json', 1]) && JSON.stringify(fell) === JSON.stringify([true, 'ENOENT']), '⑩ the copy of a folder still written to passes a write under way: its temp name goes in that moment, the file is whole; RED (only the lock left out, as it was): the copy falls over the name that went', { passed, fell });
   ok(red.asked && red.onDisk === null && !red.dropped && !red.looked, 'RED (cfaed91bd\'s form: the mark set after the intent\'s save): on disk the run carries NO mark — the next boot drops nothing and looks nothing late (a slow wrapper could run beside the replayed run, unheld)', red);
 }
 
