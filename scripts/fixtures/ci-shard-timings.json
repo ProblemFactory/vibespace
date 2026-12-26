@@ -1,6 +1,7 @@
 {
  "about": "per-suite wall ms on the hosted Actions runner (2 lanes, 4 cpus) — the hosted shards are packed by THE SHARD LAW (heavyShardPlan: a suite's time is the larger of this file's and its row's «· N s»), and test-ci-gate-hosts judges each shard's need against the job's bound; refresh with `node scripts/ci.mjs --shard-timings <gh run view --log output>…` (a time rises on one reading, is lowered only on two)",
  "sources": [
+  "the train 2.369.460 (int361, by the rule of 主开发 r15368 (6)): test-cdp-ask-clock-chrome 29014 ms (read green on the kit, run 653051fb0-20261225214327-box); the next refresh replaces them",
   "the train 2.369.459 (int361, by the rule of 主开发 r15368 (6)): test-chat-end-chrome 201211 ms (read green on the kit, run e9b7ded47-20261225105105h-box); test-look-reads 17280 ms (read green on the kit, run 0b247b192-20261225122337h-box); test-record-reads 18783 ms (read green on the kit, run 0b247b192-20261225122337h-box); the next refresh replaces them",
   "the train 2.369.458 (int361, by the rule of 主开发 r15368 (6)): test-pool-restart-rest-reds 74937 ms (read green on the kit, run 158e35a2f-20261224175024-box); test-view-own-read-holds 10491 ms (read green on the kit, run a246c6e6a-20261224141330-both); the next refresh replaces them",
   "the train 2.369.457 (int361, by the rule of 主开发 r15368 (6)): test-remote-profile-start-owner 12377 ms (read green on the kit, run c18d8121b-20261223181021-box); test-copy-stands-chrome 43157 ms (read green on the kit, run 4c3c165e9-20261224071059-box); test-chat-press-lands-chrome 103854 ms (read green on the kit, run 235e978cb-20261224025916-both); test-codex-rewind-wrapper 58785 ms (read green on the kit, run 9608bd4d9-20261224003907-both); test-codex-rewind-chrome 32527 ms (read green on the kit, run 4c3c165e9-20261224071059-box); test-codex-unpack-full 5559 ms (read green on the kit, run 468c1afff-20261223085523-both); test-page-named-ends 12313 ms (read green on the kit, run 1055d754d-20261223134638-box); test-process-table-ends 23174 ms (read green on the kit, run de745e854-20261223064452-box); the next refresh replaces them",
@@ -148,6 +149,7 @@
   "test-cache-bounds-walks": 15617,
   "test-cache-warmth-chrome": 560744,
   "test-card-list-indent-chrome": 14770,
+  "test-cdp-ask-clock-chrome": 29014,
   "test-channel-agent-watch": 14829,
   "test-channel-api-chrome": 107706,
   "test-channel-api-files-ui": 81378,
