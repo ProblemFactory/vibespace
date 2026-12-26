@@ -172,7 +172,7 @@ const REKEY_HOLDERS = [
   row('mm', 'recordsFromStart', 'cannot', BOOL),
   row('mm', 'derivedArtifacts', 'cannot', 'a rebuild\'s artifact rows (tool ops)'),
   row('mm', 'artifactSlab', 'cannot', 'a rebuild\'s slab bounds (lines)'),
-  row('mm', 'olderDues', 'cannot', 'the stores\' cards the older pages lay, by their own ids (a group\'s, a notice\'s, a deliverable\'s…): never a typed message\'s'),
+  row('mm', 'olderDues', 'cannot', 'the stores\' cards the older pages lay, by their own ids (a group\'s, a notice\'s, a deliverable\'s…), and the cards nothing gives back, as they are: of the typed messages only one that never ran, which no record will ever name'),
   row('mm', '_goalState', 'cannot', 'the goal\'s condition'),
   row('mm', '_cost', 'cannot', 'the cost reading'),
   row('mm', '_costSeek', 'cannot', 'the cost reading\'s key'),
@@ -928,14 +928,15 @@ function strikeBy({ rows, lines, bare }, from, to, cards, once = null, came = nu
  *  conversation is being loaded, or could not be (`loading`): which cards are whose is not known yet; and one asked under a session that has taken
  *  another conversation since (主开发 r16333). An agent whose cards carry no record's id gets nothing here, neither cards nor the word: its list's
  *  cards could not be told apart from the page's */
+const placed = (d, end) => d.told === true || d.end === end;   // is its line known: said by the floor it left at, or looked up over the lines above `end`
 const loading = (s) => !!s && (!!s._rebuildQueue || !!s._historyNotLoaded || !s._normalizer);
 async function dueLines(mm, { fp, backend = 'claude', end } = {}, { waitMs = CUTS_WAIT_MS } = {}) {
-  const dues = mm && mm.olderDues ? [...mm.olderDues.values()].filter((d) => d.end !== end) : [];
+  const dues = mm && mm.olderDues ? [...mm.olderDues.values()].filter((d) => !placed(d, end)) : [];
   if (!fp || !dues.length) return;
   let timer = null, over = false, why = 'late';
   const late = new Promise((res) => { timer = setTimeout(() => { over = true; res('late'); }, waitMs); });
   const look = async () => {
-    const left = dues.filter((d) => d.end !== end);   // a page that waited for another's look finds them said
+    const left = dues.filter((d) => !placed(d, end));   // a page that waited for another's look finds them said
     if (!left.length) return;
     const ans = await require('../adapters/codex.js').transcriptFoldsAsync(fp, backend, { kind: 'momentsAt', moments: left.map((d) => d.at), end }, null);
     left.forEach((d, i) => { d.pos = ans.lines[i]; d.end = end; });   // a look that was late still says them to the next page
@@ -943,8 +944,8 @@ async function dueLines(mm, { fp, backend = 'claude', end } = {}, { waitMs = CUT
   try { if (await Promise.race([oneLook(`${fp} moments`, () => over, look), late]) !== 'late') return; } catch (e) { why = (e && e.code) || 'failed'; } finally { clearTimeout(timer); }
   onceAMinute("an older page's own cards were not placed", why);
 }
-const duesAt = (mm, end, on) => (mm && mm.olderDues ? [...mm.olderDues.values()].filter((d) => d.end === end && on(d.pos)) : []);
-const duesUnread = (mm, end) => !!(mm && mm.olderDues) && [...mm.olderDues.values()].some((d) => d.end !== end);
+const duesAt = (mm, end, on) => (mm && mm.olderDues ? [...mm.olderDues.values()].filter((d) => placed(d, end) && on(d.pos)) : []);
+const duesUnread = (mm, end) => !!(mm && mm.olderDues) && [...mm.olderDues.values()].some((d) => !placed(d, end));
 const wentAway = (gone) => !!gone && require('../normalizers.js').keptAside(gone);
 /** …each that left the list itself (a floor) with what its row says: was it taken back since */
 function byRow(mm, due) {
@@ -955,9 +956,9 @@ function ownCards(mm, cards, { from = 0, to = 0, end = 0, backend = 'claude', go
   if (loading(session) && Array.isArray(cards) && cardUuidOf(backend)) return { messages: cards, ownCards: 'unread' };
   if (!mm) return { messages: cards, ...(wentAway(gone) ? { ownCards: 'unread' } : {}) };   // whatever the page's lines: the load's own start went with it
   if (!Array.isArray(cards) || !mm.constructor.CARD_UUID) return { messages: cards };
-  const due = byRow(mm, require('../normalizers.js').drawDues(mm, duesAt(mm, end, (pos) => pos <= to && (pos > from || (pos === 0 && from === 0))), backend));
-  const pairs = [...HOMES.layIn(cards, due, { presses: mm._rewindPresses || [], person: ({ rewound, ...m }) => isPersonPrompt(m), summary: isSummary }), ...(to > end ? HOMES.layHeld(cards, mm.messages, { head: from <= end }) : [])];
-  return { messages: HOMES.putIn(cards, pairs), ...(duesUnread(mm, end) && from < end ? { ownCards: 'unread' } : {}) };
+  const { cards: page, dues } = HOMES.ownOn(cards, byRow(mm, require('../normalizers.js').drawDues(mm, duesAt(mm, end, (pos) => pos <= to && (pos > from || (pos === 0 && from === 0))), backend)));
+  const pairs = [...HOMES.layIn(page, dues, { presses: mm._rewindPresses || [], person: isPersonPrompt, summary: isSummary }), ...(to > end ? HOMES.layHeld(page, mm.messages, { head: from <= end }) : [])];
+  return { messages: HOMES.putIn(page, pairs), ...(duesUnread(mm, end) && from < end ? { ownCards: 'unread' } : {}) };
 }
 /** THE SEARCH reads them too (`page`: one page of its answer, changed in place): a hit under the last line above the card, so that the jump to it
  *  reads the page that lays the card, and no `index`, for the list does not hold it. Each on the page of the answer that covers its line; where a

@@ -13,7 +13,7 @@
 //   §4 «A NAMED STORE GIVES IT BACK», one leg a kind: fed live, the list dropped by a rebuild, back from its store with the same words;
 //      with empty stores none is back; the bounds, and what a hub restart keeps
 //   §5 WHAT STAYS: drawn by its own maker from a record no transcript carries; the size its maker lets it reach
-//   §6 rowOf / anchorOf: what is not known stays; where a card that stays is laid into an older page
+//   §6 rowOf / standsBefore / ownOn: what is not known stays; the line a card kept as it is stands before; what the page draws of the same fact
 // The minting METHODS by the key of their card are another census's (scripts/test-card-lines.mjs §4): not repeated here.
 import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
@@ -566,10 +566,24 @@ console.log('— §6 the row of a card, the place of a card that stays');
   ok(kindOf(lostWord) === 'message/undelivered' && H.rowOf(lostWord, { ids: false }) === H.NO_IDS && H.STORES.handed.ids === true, '…but for the records only the Claude wrapper writes: another agent\'s undelivered message stays');
   const kinds = H.ROWS.map((r) => r.kind);
   ok(new Set(kinds).size === kinds.length && H.ROWS.every((r) => H.HOMES.includes(r.home) && Object.isFrozen(r)) && Object.isFrozen(H.ROWS), `the table is closed: ${kinds.length} kinds, one row each, one of three homes, frozen`);
-  const list = [{ srcLine: 4 }, { srcLine: null }, {}, { srcLine: 9 }, { srcLine: undefined }];
-  ok(H.anchorOf(list, 0) === 4 && H.anchorOf(list, 1) === 9 && H.anchorOf(list, 2) === 9 && H.anchorOf(list, 4) === null && H.anchorOf([], 0) === null && H.anchorOf([{ srcLine: 0 }], 0) === 0, 'a card that stays is laid before the next card that has a line; with none after it, nowhere');
-  const learnt = new Map([['b', 7]]);
-  ok(H.anchorOf([{ id: 'a' }, { id: 'b' }], 0) === null && H.anchorOf([{ id: 'a' }, { id: 'b' }], 0, (m) => learnt.get(m.id)) === 7, '…by the lines the caller knows: a card drawn live carries none of its own');
+  const own = (id) => ({ id, noticeKind: 'jump', content: [{ text: 'lit' }] }), at = (srcLine, more) => ({ role: 'assistant', content: [{ type: 'text', text: 'lit' }], srcLine, ...more });
+  const [a, b, c] = ['a', 'b', 'c'].map(own), stand = (list, line = 20, mine = [a, b, c]) => { const m = H.standsBefore(list, new Set(mine), line); return mine.filter((x) => m.has(x)).map((x) => m.get(x)); };
+  ok(J(stand([at(4), a, b, at(9), c])) === J([9, 9, 20]) && J(stand([a, at(0)], 20, [a])) === J([0]), 'a card kept as it is stands before the next record behind it in the list; with none, before the floor');
+  ok(J(stand([a, at(12), b, at(7), at(15)], 20, [a, b])) === J([7, 7]), '…the smallest line behind it, for a card may stand a little out of its record\'s place');
+  ok(J(stand([a, at(3, { role: 'user', originKind: 'peer-message' }), at(2, { noticeKind: 'code-change-published', role: 'system' }), at(null), at(9)], 20, [a])) === J([9]), '…and a card that is told elsewhere than its record stands (another agent\'s message, a code change) says nothing of it');
+  // WHAT THE PAGE DRAWS OF THE SAME FACT
+  const T = Date.UTC(2026, 3, 1), due = (card, pos, more) => ({ card, pos, at: card.ts || 0, came: card.ts || 0, own: true, ...more }), left = (cards, dues) => { const r = H.ownOn(cards, dues); return [r.cards.map((x) => x.id), r.dues.map((d) => d.card.id)]; };
+  const hook = (id, name, output, ts, more) => ({ id, role: 'system', ts, content: [{ type: 'system_info', hookData: { name, output } }], ...more }), told = hook('told', 'SessionStart', 'the tide is out', T);
+  const page = (more) => [{ ...at(5), id: 'r5' }, more, { ...at(9), id: 'r9' }];
+  ok(J(left(page(hook('file', 'SessionStart', '', T + 400, { srcLine: 6 })), [due(told, 7)])) === J([['r5', 'file', 'r9'], []]) && J(left(page(hook('file', 'Stop', 'the tide is out', T - 400, { srcLine: 6 })), [due(told, 7)])[1]) === '[]', 'a hook the page draws from the file is not laid a second time: the same name, or the same words, within five seconds');
+  ok(J(left(page(hook('file', 'SessionStart', 'the tide is out', T + H.HOOK_MS, { srcLine: 6 })), [due(told, 7)])[1]) === J(['told']) && J(left(page(hook('file', 'Stop', 'another', T, { srcLine: 6 })), [due(told, 7)])[1]) === J(['told']), '…one of another time, or of another name and other words, is another hook');
+  const odd = (id, kind, ts, more) => ({ id, role: 'system', noticeKind: 'unknown-record', ts, content: [{ kind }], ...more });
+  ok(J(left(page(odd('file', 'zz_lantern', T, { srcLine: 6 })), [due(odd('o1', 'zz_lantern', T + 10), 7), due(odd('o2', 'zz_beacon', T + 10), 7)])[1]) === J(['o2']), 'a record no table knows: the page\'s own stands, another kind of record is laid');
+  const cutNote = (id, text, more) => ({ id, role: 'system', noticeKind: 'rewound', content: [{ text }], ...more });
+  const both = H.ownOn(page(cutNote('file', 'in no number', { srcLine: 6 })), [due(cutNote('told', 'four taken back'), 7), due(own('beside'), 7)]);
+  ok(J(both.cards.map((x) => x.id)) === J(['r5', 'told', 'r9']) && J(both.dues.map((d) => d.card.id)) === J(['beside']) && !both.cards[1].rewound, 'a rewind\'s notice goes in the place of the page\'s own of that cut, unmarked, and first: the cards laid after it look for one there', both.cards);
+  ok(J(left(page(cutNote('file', 'in no number', { srcLine: 5 })), [due(cutNote('told', 'four', { srcLine: 3 }), 7)])[0].filter((x) => x !== 'r5' && x !== 'r9').sort()) === J(['file', 'told']), '…another cut\'s stands beside it');
+  ok(J(left(page({ ...at(6), id: 'x' }), [{ card: told, pos: 7, at: T, came: T }])) === J([['r5', 'x', 'r9'], ['told']]), 'a store\'s card is no business of this: it is laid as ever');
   // THE CHIP OF A MESSAGE says whether the agent ever had it: every state of the chip's own table has its answer here, a new one is red
   const CHIPS = { queued: 'message/waiting', handed: 'message/waiting', kept: 'message/waiting', steered: 'message', read: 'message', undelivered: 'message/undelivered', unconfirmed: 'message/undelivered', removed: 'message/never-ran', stopped: 'message/never-ran', resent: 'message/never-ran', dismissed: 'message/never-ran' };
   const states = mod('src/queue-chips.js').QUEUE_STATES, chipOff = [...new Set([...states, ...Object.keys(CHIPS)])].filter((q) => !states.includes(q) || kindOf({ id: 'S:u', role: 'user', queueState: q, content: [{ type: 'text', text: 'lit' }] }) !== CHIPS[q]);

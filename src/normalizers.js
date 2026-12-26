@@ -300,7 +300,7 @@ function clearGroupCards(mm, keys, text) {
   for (const k of (Array.isArray(keys) ? keys : [keys]).filter(Boolean)) {
     const id = `${mm.sessionId || 'view'}:gm:${k}`, msg = mm.messageIndex.get(id), due = mm.olderDues ? mm.olderDues.get(id) : null;
     if (!(due && !due.c.cleared) && !(msg && !msg.peerCleared)) continue;
-    if (due) mm.olderDues.retell(due, { ...due.c, text: words, cleared: true });
+    if (due) mm.olderDues.retell(due, { ...due.c, ...(due.c.type === KEPT_CARD ? { card: { ...due.c.card, content, peerCleared: true } } : { text: words }), cleared: true });
     if (msg) { msg.content = content; msg.peerCleared = true; }
     if (typeof mm._emit === 'function') mm._emit({ op: 'edit', id, fields: { content, peerCleared: true, status: 'complete' } });
   }
@@ -642,6 +642,7 @@ class Dues extends Map {
   set(id, due) { due.rev = ++this.rev; return super.set(id, due); }
   retell(due, c) { due.c = c; due.rev = ++this.rev; }
 }
+const KEPT_CARD = 'kept-card';   // a due of no store: the card itself (`card`), which nothing gives back. It left the list by a floor (src/server/history-floor.js), which knows the line it stands before (`pos`, `told`)
 const dueWaits = (c) => (isProposalBlock(c) ? ['open', 'approved', 'failed'].includes(c.state) : c.type === 'vs-notice' && NR.isWaiting(c.entry));
 const dueId = (mm, c) => (GC.isGroupCard(c) ? GC.cardId(mm.sessionId, c.group) : isArtifactBlock(c) ? artifactCardId(mm, c.key)
   : `${mm.sessionId}:${isProposalBlock(c) ? `bp:${c.id}` : isWritesLostCard(c) ? `u:${c.record.uuid}` : c.type === 'vs-notice' ? `n:${c.entry.seq}` : c.type === 'vs-notices-dropped' ? 'n:dropped' : `bs:${c.session}:${c.phase}`}`);
@@ -661,9 +662,9 @@ function leftToPages(mm, c, { live = false } = {}) {
 function leavePages(mm, id, tell) { if (mm.olderDues && mm.olderDues.delete(id) && tell) mm._emit({ op: 'edit', id, fields: { movedOn: true } }); }
 /** an older page's card that says something new: the next page draws it, and one that drew it already is told (`tell`) */
 function retellDue(mm, id, c, tell = true) {
-  const due = mm.olderDues ? mm.olderDues.get(id) : null, { autoOpen, ...next } = c;
-  if (!due || JSON.stringify(due.c) === JSON.stringify(next)) return;
-  mm.olderDues.retell(due, next);
+  const due = mm.olderDues ? mm.olderDues.get(id) : null, { autoOpen, ...next } = c, itself = due && due.c.type === KEPT_CARD;   // a card kept as it is goes on saying where it stood: its store may name no moment
+  if (!due || JSON.stringify(itself ? due.c.card.content[0] : due.c) === JSON.stringify(next)) return;
+  mm.olderDues.retell(due, itself ? { ...due.c, card: { ...due.c.card, content: [next] } } : next);
   if (tell) mm._emit({ op: 'edit', id, fields: { content: [{ ...next }] } });
 }
 /** THE LOADS OF THIS HUB'S RUN THAT KEPT CARDS ASIDE, by their session's id, newest last: a window stays open when its session ends or takes another
@@ -673,10 +674,11 @@ const ASIDE = new Set(), ASIDE_MAX = 512;
 function noteAside(sid) { ASIDE.delete(sid); ASIDE.add(sid); if (ASIDE.size > ASIDE_MAX) ASIDE.delete(ASIDE.values().next().value); }
 const keptAside = (sid) => ASIDE.has(String(sid || ''));
 /** THE CARDS of these dues, each made new by its own maker on a manager of their own: copies for one reply, never the hub's, and they say so
- *  (`aside: 'pages'`: `movedOn` takes away such a copy alone, never a copy of the list's own card on a page). → [{ card, pos, at, came }] */
+ *  (`aside: 'pages'`: `movedOn` takes away such a copy alone, never a copy of the list's own card on a page). → [{ card, pos, at, came, own? }] (`own`: a card kept as it is) */
 function drawDues(mm, dues, backend = 'claude') {
   const made = createMessageManager(backend, mm.sessionId);
   return dues.flatMap(({ id, c, at, came, pos }) => {
+    if (c.type === KEPT_CARD) return [{ card: { ...c.card, aside: 'pages' }, own: true, pos, at, came }];
     const n = made.messages.length;
     if (isArtifactBlock(c)) placeArtifactCard(made, c); else placeAnyCard(made, c.entry ? { ...c, entry: { ...c.entry } } : c);   // a notice's maker re-points its entry at the card it made: a copy's
     const card = made.messages[n];
@@ -1046,4 +1048,4 @@ module.exports = { createMessageManager, NORMALIZERS, feedLive, feedPeerCard, re
   setProposalCardSource, placeProposalCard, patchProposalCard, feedProposalCard, setWritesLostSource,
   drawDues, keptAside, placeArtifactCard, patchArtifactCard, feedArtifactCard, artifactCardId, artifactDeriveOpts, setArtifactStoreSource, setArtifactHelperSource, artifactStoreRows, setArtifactServiceSource, setArtifactPersistSink, setArtifactQuoteSource, // lane artifacts-model: the deliverable card // lane browser-propose: the proposal card
   setGroupCardPersist, feedGroupCard, placeGroupCard, upgradeWakeCards, redactGroupCards, resolveOffersOf };
-Object.assign(module.exports, { Dues, duesFor, dueWaits, noteAside });   // the step that sets a floor (src/server/history-floor.js)
+Object.assign(module.exports, { Dues, duesFor, dueWaits, noteAside, KEPT_CARD });   // the step that sets a floor (src/server/history-floor.js)

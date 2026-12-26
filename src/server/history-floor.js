@@ -11,8 +11,9 @@
  * many cards left; `untold`: a listener threw at the op, by its code or its name, and those behind it did not hear it) or `{ refused: '<word>', card? }` (`card`: the first card that made it so). THREE PARTS, IN THIS ORDER: every verdict is read; all that
  * will be written is made; then plain assignments alone. No write stands before a refusal, and nothing that can throw between the first write and the last.
  * THE MAKING CAN THROW (a store's own reader, the file's mark): the step throws then, nothing is written, and that is no refusal: its caller has to expect both.
- * A cut can let go only a card that something else gives back: the conversation's file (a card that knows its own line), or the store of a card of the hub's own. The
- * file gives back what its record says: a word the list alone held of such a card goes with it (the handbook, «WHAT THE LIST ALONE HOLDS»). THE LOOP: one turn, and it grows with the
+ * A card that leaves is given back by something else: the conversation's file (a card that knows its own line), or the store of a card of the hub's own. The
+ * file gives back what its record says: a word the list alone held of such a card goes with it (the handbook, «WHAT THE LIST ALONE HOLDS»). WHAT NOTHING GIVES BACK (a turn's end in words, a
+ * hook the stream told, a rewind's notice, a store's card past its bound) goes beside the list AS IT IS, with the line it stands before, and the older pages lay it there (`olderDues`; src/card-homes.js standsBefore, ownOn). THE LOOP: one turn, and it grows with the
  * list, the cards that stay among it. ONE ROW OF EACH STAYS (src/history-rows.js, on the manager: `_leftRows`), for a rewind goes back to a message above the floor as to any other (主开发 r17699). CUT_MAX cards leave at a time, at most (`too-many`): who has more to let go does it in portions, a turn of the loop each. WHAT NOTHING HERE CAN CHECK is the byte: the offsets live with the reader of the file (and, for a list born here that no load
  * stamped, which file that is). Unit 14 takes both from src/server/card-lines.js recordAt.
  */
@@ -21,7 +22,7 @@ const HOMES = require('../card-homes.js');
 const { owedOf } = require('../history-census.js');
 const { HistoryRows } = require('../history-rows.js');
 const { CARRIED } = require('../history-pass.js');
-const { Dues, duesFor, dueWaits, noteAside } = require('../normalizers.js');
+const { Dues, duesFor, dueWaits, noteAside, KEPT_CARD } = require('../normalizers.js');
 const { rewindOut } = require('./rewind-requests.js');
 const { bornHere, owedIds, kindOf, keyPartOf } = require('./card-lines.js');
 
@@ -137,19 +138,22 @@ function cutHead(session, { id, line, byte, ino, dev } = {}) {
   const landed = mm._landedFloats || new Set(), lower = stay.find((m) => (lineOf(m) !== null ? lineOf(m) < line : (landed.has(m.id) && HOMES.rowOf(m).home === 'file') || openedAbove(stay, m)));
   if (lower) return no('other-line', lower);
   if (stay.length < STAY_MIN) return no('too-few');
+  const beside = new Set();   // the cards that stay as they are, beside the list
   const owed = owedIds(mm), calls = new Set([...(mm.pendingToolCalls || new Map()).values()].map((v) => v && v.msgId));
   const rows = new Map(above.map((m) => [m, HOMES.rowOf(m)])), dues = duesFor(session, above.filter((m) => rows.get(m).home === 'kept'));
   for (const m of above) {
-    const row = rows.get(m), due = dues.get(m) || null, owes = owedOf(m);   // `queue`: a message whose fate is not said is no waiting work, its home speaks for it
+    const row = rows.get(m), due = dues.get(m) || null, owes = owedOf(m);
     // AN ANSWER STILL BEING WRITTEN STAYS. The list holds its one open text by name (`_openText`), whatever was told behind it since (a notice, a group's message): the
     // next text, call or message, or the turn's end, closes it, and the pages that drew it are owed that (they draw its pictures only then); of a card that left they
     // would never hear it. The mark `streaming` by itself says nothing of the kind: a card that wears it and is not the open one is whole, and nothing comes for it
     const waits = owes === 'open' && m.status === 'streaming' && m !== mm._openText ? null : owes;
-    if (owed.has(m.id) || calls.has(m.id) || (waits && waits !== 'queue') || (due && dueWaits(due.c))) return no('still-open', m);
-    if (m.rewound) return no('taken-back', m);   // the mark is no word of its own record's, and that the file has one was not seen: a page would draw it as if it stood
-    if (row.home === 'file' && (row.unproved || lineOf(m) === null || lineOf(m) >= line)) return no('not-in-file', m);
-    if (row.home === 'stays' || (row.home === 'kept' && (row.unproved || !due))) return no('homeless', m);
+    if (owed.has(m.id) || calls.has(m.id) || waits || (due && dueWaits(due.c))) return no('still-open', m);
+    if (row === HOMES.UNKNOWN) return no('homeless', m);   // a kind no row knows: whether something draws it a second time is not known
+    // a card's own line is the proof that the file has its record, whatever was seen of its kind. The mark of a rewind is no word of its record's: its row wears it, and so does the page
+    if (row.home === 'file' && row.kind !== 'rewound') { if (lineOf(m) === null || lineOf(m) >= line) return no('not-in-file', m); } else if (row.home !== 'kept' || row.unproved || !due) beside.add(m);
   }
+  for (const m of beside) dues.delete(m);   // a store that was not shown to give its card back: the card itself stays
+  const stands = HOMES.standsBefore(above, beside, line);
   // …and the last one: a row of each. Written here, behind the rows of the cards that left before, and nobody's until the writes below show them all at once
   const left = mm._leftRows || new HistoryRows({ lead: `${mm.sessionId}:` });
   left.unstage();   // what a step that threw may have left behind
@@ -160,6 +164,7 @@ function cutHead(session, { id, line, byte, ino, dev } = {}) {
   const gone = new Set(above.map((m) => m.id)), at = mm.posOf(n), conv = session.claudeSessionId || session.backendSessionId;
   const older = new Dues(mm.olderDues);
   for (const d of dues.values()) older.set(d.key, { id: d.id, c: d.c, at: d.at, came: d.came });   // each moves the pile's count: the search index sends it once more, under the same id
+  for (const m of above) if (beside.has(m)) older.set(m.id, { id: m.id, c: { type: KEPT_CARD, card: m }, at: Number(m.ts) || 0, came: Number(m.ts) || 0, pos: stands.get(m), told: true });
   const border = mm.artifactSlab || {};   // of what the pages lay: a store's card that just left is below it, whatever its clock said, and it never moves down (a clock set back), or what the pages hold already would be drawn in the list too
   const slab = { slabFirstAt: Math.max(Number(border.slabFirstAt) || 0, Number(card.ts) || 0, ...[...dues.values()].map((d) => d.at)), slabLastAt: border.slabLastAt || 0 };
   const holders = LEAVES.filter((name) => mm[name] != null).map((name) => [name, without(mm[name], gone)]).filter(([name, v]) => v !== mm[name]).map(([name, v]) => [name, name === '_askIds' && v && !v.size ? null : v]);   // an empty set of asks reads «nothing waits» while a helper's may stand with no card
@@ -173,7 +178,7 @@ function cutHead(session, { id, line, byte, ino, dev } = {}) {
   for (const [name, v] of holders) mm[name] = v;
   mm.olderDues = older;
   mm.artifactSlab = slab;
-  if (dues.size) noteAside(mm.sessionId);
+  if (dues.size || beside.size) noteAside(mm.sessionId);
   session._residentStart = start;
   session._historyFloor = floor;
   let untold = null;   // the list is cut by now, whatever a listener does: its throw is the caller's to say, and no refusal

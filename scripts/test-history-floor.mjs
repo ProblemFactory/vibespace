@@ -17,18 +17,20 @@
 //      the word is told where the floor is, every other is refused whole; a fork's preview never is; with its red copies
 //   §11 WHAT THE STEP IS HANDED, FROM THE FILE (the cards' lines still missing, a card's line and byte: src/server/card-lines.js linesLeft and recordAt): for every card of a list told live, and of one loaded
 //   §12 A REWIND TO A MESSAGE THAT LEFT, AND A SECOND ONE FURTHER UP, against the same conversation never cut: what the confirm says, what is written, the notice, the marks of
-//      the list, of the rows and of the older pages; where the list holds no message to the agent any more; the program's own row; with its red copies
+//      the list, of the rows and of the older pages; where the list holds no message to the agent any more; the program's own row; a cut behind a rewind; with its red copies
+//   §13 WHAT NOTHING GIVES BACK LEAVES AS IT IS: a turn's end in words, a hook the stream told, a message the agent never had, a store's card past its bound…: each stands on the older
+//      page where it stood in the list, once, also where the file draws the same fact; a rewind above the floor marks it; the search finds it; with its red copies
 import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checker } from './lib/check.mjs';
-import { J, mod, HOME, SS, N, FL, LINES, HP, HAT, pool, LIVE, MUT, read, changed, patient, routes, HUB, through, ask, ROADS, older, upward, MIN, when, uid, stampOf, typed, agent, said, call, result, chat, LONG,
+import { J, mod, HOME, SS, N, FL, LINES, HP, HAT, pool, LIVE, MUT, read, changed, routes, HUB, patient, through, ask, ROADS, older, upward, MIN, when, uid, stampOf, typed, agent, said, call, result, chat, LONG,
   PROPOSALS, put, proposal, KINDS, NAMES, COUNTED, counted, kindOf, momentsOf, bytesTo, file, loaded, born, say, lineOf, sigs, cardAt, askFor, cut } from './lib/floor-hub.mjs';   // the hub's half made by hand: its lists, its routes, the step's call
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const { ok, report } = checker();
+const { ok, report } = checker(), HOMES = mod('src/card-homes.js');
 /** THE SEAM of a list that begins at line `at`, against the whole load `W`: → what is wrong, by the road ([] = every card once, in order) */
 const seam = async (w, W, at, { count = 10, roads = ROADS } = {}) => {
   const want = sigs(W, W.list()), bad = [];
@@ -77,6 +79,13 @@ const byResult = async (line, F = FL, { early = false, lead = false } = {}) => {
 };
 /** two cuts, the second at a card whose clock had been set back: → the border of what the pages lay, after each */
 const borders = async (F = FL) => { const x = await loaded(chat(LONG), { from: 20 }), one = cut(x, 50, F), b1 = x.mm().artifactSlab.slabFirstAt; cardAt(x, 70).ts = when(30); const two = cut(x, 70, F); return [one.ok, two.ok, b1 - when(0), x.mm().artifactSlab.slabFirstAt - when(0)].map((v) => (typeof v === 'number' ? v / MIN : v)); };
+
+/** the route over a copy of src/card-homes.js: what an older page lays among its cards, and what it draws itself */
+const pagesBy = (tag, edits) => {
+  const homes = MUT.write('src/card-homes.js', changed('src/card-homes.js', edits, tag), tag, { esm: false });
+  const lines = MUT.write('src/server/card-lines.js', changed('src/server/card-lines.js', [['const CUTS_WAIT_MS = 2000,', 'const CUTS_WAIT_MS = 60000,'], ["const HOMES = require('../card-homes.js');", `const HOMES = require(${J(homes)});`]], tag), tag, { esm: false });
+  return routes(tag, null, [[`const HELD = require(${J(patient)});`, `const HELD = require(${J(lines)});`]]);
+};
 
 // a section that throws is a red of its own, and the sections after it still run
 const section = async (fn) => { try { await fn(); } catch (e) { ok(false, `the section threw, its later legs did not run: ${e && e.stack}`); } };
@@ -264,7 +273,8 @@ try {
     const sent = at(120);
     refuse('other-line', 'a message handed to a running turn stays behind cards of later records, its own record above the floor\'s', () => set(sent, 'srcLine', 31), { card: () => sent.id });
     refuse('other-line', '…and one whose line is not known yet', () => all(set(sent, 'srcLine', null), set(mm, '_landedFloats', new Set([sent.id]))), { card: () => sent.id });
-    refuse('taken-back', 'a message a rewind took back', () => set(at(40), 'rewound', 'rollback'), { card: () => at(40).id });
+    refuse('still-open', 'a message never delivered, its buttons live', () => set(at(40), 'queueState', 'undelivered'), { card: () => at(40).id });
+    refuse('still-open', 'a message that waits for the agent', () => set(at(40), 'queueState', 'queued'), { card: () => at(40).id });
     refuse('still-open', 'a question', () => set(callCard(), 'permission', { requestId: 'p1', toolName: 'Bash', input: {}, resolved: false }), { card: () => callCard().id });
     refuse('still-open', 'a call with no result', () => { mm.pendingToolCalls.set('toolu_x', { msgId: callCard().id }); return () => mm.pendingToolCalls.delete('toolu_x'); }, { card: () => callCard().id });
     refuse('still-open', 'a helper that runs', () => set(callCard(), 'taskInfo', { status: 'running' }), { card: () => callCard().id });
@@ -272,22 +282,19 @@ try {
     refuse('still-open', 'a proposal that failed, its buttons live', () => { const c = own('a settled proposal'), list = PROPOSALS.get(s); PROPOSALS.set(s, list.map((x) => (c.id.endsWith(x.id) ? { ...x, state: 'failed' } : x))); return () => PROPOSALS.set(s, list); }, { card: () => own('a settled proposal').id });
     refuse('not-in-file', 'a card that knows no line', () => set(said1(), 'srcLine', null), { card: () => said1().id, over: askFor(w, AT) });
     refuse('not-in-file', 'a message that was sent above and written below', () => set(at(40), 'srcLine', 95), { card: () => L().find((m) => m.uuid === recs[40].uuid).id });
-    refuse('homeless', 'a message never delivered', () => set(at(40), 'queueState', 'undelivered'), { card: () => at(40).id });
-    refuse('homeless', 'a group\'s message past its ring', () => { const ring = s._groupCards, c = own('a group\'s message'); return set(s, '_groupCards', ring.filter((e) => !(c.content[0].text === e.card.text))); }, { card: () => own('a group\'s message').id });
-    refuse('homeless', 'a notice whose store points at the card of a list before this one, of the same name', () => { const c = own('a notice of VibeSpace\'s own'), e = s._noticeCards.list.find((x) => x.msg === c); return set(e, 'msg', { ...c }); }, { card: () => own('a notice of VibeSpace\'s own').id });
-    refuse('homeless', 'a service: that its store gives it back is not shown', () => { const c = own('a deliverable'), was = c.content; c.content = [{ ...was[0], kind: 'service' }]; return () => { c.content = was; }; }, { card: () => own('a deliverable').id });
-    refuse('homeless', 'a deliverable with no moment, which stands on no page', () => { const c = own('a deliverable'), row = Object.values(s._artifacts).find((x) => x.key === c.content[0].key); return set(row, 'firstAt', 0); }, { card: () => own('a deliverable').id });
-    refuse('homeless', 'a message taken back before the agent read it', () => set(at(40), 'queueState', 'removed'), { card: () => at(40).id });
+    refuse('homeless', 'a card of a kind no row knows', () => { const c = own('a warning of lost writes'); return set(c, 'noticeKind', 'a-kind-of-tomorrow'); }, { card: () => L().find((m) => m.noticeKind === 'a-kind-of-tomorrow').id });
     refuse('no-row', 'a card a row cannot hold: one said above the list\'s begin, which has no place in the order of the rows', () => set(at(40), 'saidAbove', true), { card: () => at(40).id });
     ok(photo(s) === clean, 'a premise: every scene put back what it changed', differ(clean, photo(s)));
     // THE MAKING of what is to be written can throw: the step throws then, and has written nothing
     { const undo = set(mm, 'posOf', () => { throw new Error('the making broke'); }), b = photo(s), n = w.ops.length; let threw = null; try { cut(w, AT); } catch (e) { threw = e.message; } const same = photo(s) === b && w.ops.length === n; undo(); ok(threw === 'the making broke' && same, 'a throw in the making of what will be written is the caller\'s to catch, and nothing was written', { threw, same }); }
 
-    // a record whose kind was never seen in a real file: not on the kind's word
-    const v = await loaded(chat(LONG, { 31: NOTE }), { from: 20 }), note = v.list().find((m) => m.noticeKind === 'harness-notification');
-    if (note) note.srcLine = 31;
-    const p0 = photo(v.session), rn = cut(v, AT); (words['not-in-file'] || []).push('a kind no real file was seen to hold');
-    ok(!!note && rn.refused === 'not-in-file' && rn.card === note.id && photo(v.session) === p0, 'not-in-file: a kind no real file was seen to hold stays, though its card knows a line', { rn, note: note && note.id });
+    // a record whose kind was never seen in a real file: not on the kind's word, but on this card's own line, for the reader made the card of it
+    const noted = chat(LONG, { 31: NOTE }), v = await loaded(noted, { from: 20 }), V = await loaded(noted, { live: false, lines: false }), note = v.list().find((m) => m.noticeKind === 'harness-notification'), its = note && note.srcLine;
+    if (note) note.srcLine = null;
+    const p0 = photo(v.session), rn = cut(v, AT), still = photo(v.session) === p0; (words['not-in-file'] || []).push('a kind no real file was seen to hold');
+    if (note) note.srcLine = its;
+    const rl = cut(v, AT), given = rl.ok ? await seam(v, V, AT) : [rl];
+    ok(!!note && its === 31 && rn.refused === 'not-in-file' && rn.card === note.id && still && given.length === 0, 'not-in-file: a kind no real file was seen to hold stays while its card knows no line; by its own line it leaves, and its page gives it back', { rn, its, given });
 
     // how many must stay
     const few = async (stay) => { const x = await loaded(chat(LONG), { from: 20 }), n = x.list().indexOf(cardAt(x, AT)); for (const m of x.list().splice(n + stay)) x.mm().messageIndex.delete(m.id); const b = photo(x.session), r = cut(x, AT); return [r.refused || r.ok, r.refused ? photo(x.session) === b : x.list().length]; };
@@ -673,6 +680,27 @@ try {
     const rowed = []; for (const next of [null, 45, 30]) rowed.push([J(await byRow(false, next)), J(await byRow(true, next))]);
     ok(rowed.every(([a, b]) => a === b) && rowed[0][0] === rowed[2][0] && JSON.parse(rowed[0][0])[0].join() === 'create,rewound' && rowed[1][0] === J([[], [], false]), 'by the program\'s own row: the same cut and the same notice as over the whole list; a later row that names a card inside it (one that left) takes it back, one that names a card above it does not', rowed);
 
+    // A CUT BEHIND A REWIND: what it took back leaves with its marks, and so does its notice, which says how much it was. The conversation goes on for as long again; `row`: the file holds
+    // the program's own row of the rewind, of which a page draws a notice of its own
+    const ON = chat(LONG + 150), ROW = { type: 'last-prompt', lastPrompt: 'x', explicit: true, sessionId: 's', rewound: true, cutUuid: ON[45].uuid, leafUuid: ON[44].uuid, fileOnly: true };
+    const behind = async (row, hub = HUB) => {
+      const all = row ? [...ON.slice(0, LONG), ROW, ...ON.slice(LONG)] : ON, to = LONG + (row ? 21 : 20), made = {};
+      for (const [k, o] of [['W', { live: false }], ['w', { from: 20 }]]) {
+        const x = made[k] = able(await loaded(all, { ...o, stores: fill, records: (r) => r.slice(0, LONG - (o.from || 0)) }));
+        press(x, 45, ON[195].uuid); all.slice(LONG).forEach((r) => say(x, r)); x.mm().processLive({ type: 'result', subtype: 'success', is_error: false, num_turns: 1, result: 'ok', uuid: uid() }); await lineAll(x);
+      }
+      const { W, w } = made, notes = (cards) => cards.filter((m) => m.noticeKind === 'rewound').map((m) => J(m.content[0])), had = notes(W.list()), r = cut(w, to), pages = [];
+      if (!r.ok) return { r, had };
+      for (const on of ROADS) { const up = []; for (let end = to; end > 0; end -= 10) up.unshift(...((await ask(w, { endLine: String(end), count: '10' }, on, hub)).messages || [])); pages.push(notes(up)); }
+      return { r: r.ok, left: w.list().filter((m) => m.rewound || m.noticeKind === 'rewound').length, had, pages, struck: W.list().filter((m) => m.rewound).length, bad: hub === HUB ? await seam(w, W, to) : null };
+    };
+    for (const row of [false, true]) {
+      const b = await behind(row);
+      ok(b.r === true && b.left === 0 && b.struck > 100 && b.had.length === 1 && /\d/.test(b.had[0]) && J(b.pages) === J([b.had, b.had]) && b.bad.length === 0, `a cut behind a rewind${row ? ', the program\'s own row of it in the file' : ''}: what was taken back leaves with its marks, and its notice stands above the floor once, in the words it had`, b);
+    }
+    const twoNotes = await behind(true, pagesBy('notice-beside', [["    if (c) gone.add(c);\n", '']]));
+    ok(twoNotes.r === true && twoNotes.pages.every((p) => p.length === 2), 'RED (the page\'s own notice not looked for): one rewind is told twice', twoNotes.pages);
+
     // RED COPIES
     const bare = MUT.load('src/server/history-floor.js', changed('src/server/history-floor.js', [['  left.commit();\n', '']], 'no-rows'), 'no-rows'), x = cutTwice(able(await loaded(recs, { from: 20 })), bare), y = press(x, 35, recs[195].uuid), f = await files(x), p = (await older(x, 30, 40, true)).messages;
     ok(J([x.cuts, y.dry.reason, f.reason, p.some((m) => m.inRows)]) === J([[true, true], 'target-not-found', 'target-not-found', false]) && J(await alone(bare)) !== J(one) && J(await named(bare)) !== J(hashed), 'RED (a step that shows no rows): the press, the files and the page know nothing of a message that left', { cuts: x.cuts, dry: y.dry, files: f });
@@ -686,6 +714,71 @@ try {
     ok(healed[0].join() === 'create,rewound', 'RED (the same, for the program\'s own row): the row that takes the rewind back is not heard', healed[0]);
     const mute = cutTwice(able(await loaded(recs, { from: 20, stores: fill }))); press(mute, 35, recs[195].uuid); const rows = mute.mm()._leftRows; mute.mm()._leftRows = null; const lost = await seam(mute, W, AGAIN); mute.mm()._leftRows = rows; const back = await seam(mute, W, AGAIN);
     ok(lost.length > 0 && back.length === 0, 'RED (older pages that do not ask the rows): the messages that were taken back stand on them as if they had not been', { lost: lost.map((b) => [b.road, b.missing.length]), back });
+  });
+
+  console.log('§13 WHAT NOTHING GIVES BACK LEAVES AS IT IS');
+  await section(async () => {
+    const sys = (t, subtype, more) => ({ type: 'system', subtype, uuid: uid(), session_id: 's', ...stampOf(t), ...more }), HOOK = { hook_name: 'SessionStart:startup', hook_event: 'SessionStart', outcome: 'success', exit_code: 0 };
+    /** what the stream tells after the record of a minute, and the file never holds */
+    const TOLD = {
+      21: (t) => sys(t, 'init', { model: 'claude-x', permissionMode: 'default', slash_commands: [] }),
+      24: (t) => sys(t, 'hook_response', { ...HOOK, hook_name: 'UserPromptSubmit', hook_event: 'UserPromptSubmit', output: '' }),
+      26: (t) => sys(t, 'hook_response', { ...HOOK, output: 'the tide is out' }),
+      29: (t) => ({ type: 'result', subtype: 'error_max_turns', is_error: true, result: 'the lamp went out', uuid: uid(), ...stampOf(t) }),
+      33: (t) => sys(t, 'vs_auto_allow', { request_id: 'ask-9', tool: 'Bash', head: 'ls shed', reason_type: 'other', reason: 'a script' }),
+      36: (t) => ({ type: 'zz_beacon', oil: 'seen on the stream alone', uuid: uid(), ...stampOf(t) }),
+      39: (t) => sys(t, 'vs_copy_stands', { part: true, host: 'the harbour' }),
+      43: (t) => ({ type: 'jump_notice', text: 'come quick', jump: { level: 'now', sender: 'Ada', cliName: 'Ada', back: [] }, ...stampOf(t) }),
+    };
+    // two facts both sides hold: the file's own record of the hook of minute 26, and a record no table knows
+    const recs = chat(LONG, { 27: (t) => ({ type: 'attachment', attachment: { type: 'hook_success', hookName: HOOK.hook_name, hookEvent: HOOK.hook_event, stdout: 'the tide is out', stderr: '', exitCode: 0 }, uuid: uid(), timestamp: new Date(when(26) + 21000).toISOString(), fileOnly: true, was: t }),
+      34: (t) => ({ type: 'zz_lantern', oil: 'on both sides', uuid: uid(), ...stampOf(t) }) });
+    const tell = (i, w) => {
+      if (TOLD[i]) w.mm().processLive(TOLD[i](when(i) + 20000));
+      if (i === 41) { const t = when(41) + 30000; w.mm().processLive({ type: 'user', message: { role: 'user', content: 'never mind the lamp' }, msgId: 'w-own', timestamp: new Date(t).toISOString(), _fromWebui: true }); w.mm().processLive({ type: 'queue_op_result', op: 'remove', ok: true, msg_id: 'w-own', ...stampOf(t + 1000) }); }
+      tellAt(i, w);
+    };
+    const kindsOf = (cards) => cards.filter((m) => !kindOf(m)).map((m) => HOMES.rowOf(m)).filter((r) => r.home === 'stays').map((r) => r.kind);
+    /** a card of no record as a person reads it: its words, its moment, its mark (which of two names it has is no matter) */
+    const plain = (w, cards) => cards.map((m) => (kindOf(m) || lineOf(w, m) >= 0 ? null : J([m.noticeKind || m.role, m.queueState || null, m.content[0].hookData ? m.content[0].hookData.output : (m.content[0].text || m.content[0].name || m.content[0].record || ''), m.noticeKind === 'unknown-record' ? 0 : m.ts, m.rewound || null]))).filter(Boolean);
+    const upTo = async (w, at, on, hub = HUB) => { const up = []; for (let end = at; end > 0; end -= 10) up.unshift(...((await ask(w, { endLine: String(end), count: '10' }, on, hub)).messages || [])); return up; };
+    const W = await born(recs, { at: tell }), w = await born(recs, { at: tell }), KINDS_HERE = ['model-line', 'hook/other', 'hook/other', 'result-line', 'auto-allow', 'unknown-record', 'unknown-record', 'copy-stands', 'message/never-ran', 'jump'];
+    ok(J(kindsOf(W.list()).sort()) === J(KINDS_HERE.slice().sort()) && J(kindsOf(w.list())) === J(kindsOf(W.list())), 'a premise: the stream told a card of each of these kinds, and no file nor store gives one back', kindsOf(W.list()));
+    // …and a group's message past its store's bound, a service, a deliverable with no moment: the store was not shown to give them back
+    const past = (x) => { const s = x.session, own = (k) => x.list().find((m) => kindOf(m) === k && m.ts > when(30)), g = own(NAMES[0]), d = own(NAMES[5]); s._groupCards = s._groupCards.filter((e) => e.card.text !== g.content[0].text); Object.values(s._artifacts).find((r) => r.key === d.content[0].key).firstAt = 0; };
+    past(W); past(w);
+    const n0 = w.list().length, r = cut(w, AT), again = r.ok ? cut(w, AGAIN) : r, kept = [...(w.mm().olderDues || new Map()).values()].filter((d) => d.told);
+    ok(r.ok === true && again.ok === true && kindsOf(w.list()).length === 0 && kept.length === KINDS_HERE.length + 2 && w.list().length === n0 - r.gone - again.gone && kept.every((d) => Number.isInteger(d.pos) && d.pos <= AT), 'each leaves the list with the rest, and stands beside it with the line it stands before', { r, again, kept: kept.map((d) => [d.id, d.pos]), n0 });
+    const whole = plain(W, W.list()), bad = again.ok ? await seam(w, W, AGAIN) : ['no cut'], got = [];
+    for (const on of ROADS) got.push(plain(w, [...await upTo(w, AGAIN, on), ...w.list()]));
+    ok(bad.length === 0 && got.every((x) => J(x) === J(whole)) && whole.length === KINDS_HERE.length, 'the pages above the floor and then the list are the list that was never cut: each card once, in its place, with its words; a hook and a record that the file holds too stand once', { bad, want: whole, got });
+    // the search of the older part finds one by its words, under the line above it, and a rewind to a message above the floor marks what stands behind that message
+    const hits = LINES.findOwn(w.mm(), { hits: [], covered: [0, AGAIN], notSearched: [] }, 'the lamp went out', { end: AGAIN, first: true, session: w.session }).hits;
+    ok(hits.length === 1 && hits[0].hubOnly === true && hits[0].line === 29 && !('index' in hits[0]), 'the search finds one by its words, at the line above it', hits);
+    for (const x of [W, w]) x.mm()._processRewindCut({ targetUuid: recs[35].uuid }, true);
+    const marked = []; for (const on of ROADS) marked.push(plain(w, [...await upTo(w, AGAIN, on), ...w.list()]).filter((s) => !s.startsWith('["rewound"')));
+    const struck = plain(W, W.list()).filter((s) => !s.startsWith('["rewound"')), says = (list) => list.map((s) => JSON.parse(s)[4]);
+    ok(says(struck).includes('rollback') && says(struck).includes(null) && marked.every((x) => J(x) === J(struck)), 'a rewind to a message above the floor: those that came after it wear its mark, those before it do not', { struck, marked });
+
+    // A GROUP's MESSAGE CLEARED BY ITS SENDER, which its store holds no more: the older page and the search say what the clear left of it
+    const g = [...w.mm().olderDues.values()].map((d) => d.c.card).find((m) => m && kindOf(m) === NAMES[0]), words = g && g.content[0].text, on1 = async () => (await upTo(w, AGAIN, true)).filter((m) => g && m.id === g.id).map((m) => m.content[0].text), was = await on1();
+    if (g) N.redactGroupCards(w.session, [g.id.split(':gm:')[1]], 'cleared by its sender');
+    const is = await on1(), find = (q) => LINES.findOwn(w.mm(), { hits: [], covered: [0, AGAIN], notSearched: [] }, q, { end: AGAIN, first: true, session: w.session }).hits.length;
+    ok(!!g && J(was) === J([words]) && J(is) === J(['cleared by its sender']) && find(words) === 0 && find('cleared by its sender') === 1, 'a group\'s message kept as it is, cleared later: its old words stand on no page and in no search', { was, is });
+    // a deliverable kept as it is takes what its store says later, and stands where it stood
+    const d1 = [...w.mm().olderDues.values()].find((d) => d.c.card && kindOf(d.c.card) === NAMES[5]), b1 = d1 && d1.c.card.content[0], at1 = d1 && d1.pos;
+    if (d1) N.patchArtifactCard(w.mm(), { ...b1, title: 'a new name' }, { pages: true });
+    ok(!!d1 && d1.pos === at1 && d1.c.card.content[0].title === 'a new name' && (await upTo(w, AGAIN, true)).filter((m) => m.id === d1.id && m.content[0].title === 'a new name').length === 1, 'a deliverable kept as it is, changed later: its page says so', d1 && d1.c.card.content[0]);
+
+    // RED COPIES
+    const fresh = async (F, hub = HUB) => { const x = await born(recs, { at: tell }), one = cut(x, AT, F), all = one.ok ? plain(x, [...await upTo(x, AT, true, hub), ...x.list()]) : [one]; return { one, all }; };
+    const floorWith = (tag, edits) => MUT.load('src/server/history-floor.js', changed('src/server/history-floor.js', edits, tag), tag);
+    const lost = await fresh(floorWith('own-lost', [["  for (const m of above) if (beside.has(m)) older.set(", "  for (const m of above) if (false) older.set("]]));
+    ok(lost.one.ok === true && lost.all.length < whole.length - 6, 'RED (they leave and nothing keeps them): they stand nowhere', lost.all);
+    const twice = await fresh(FL, pagesBy('fact-twice', [["!(saysCut(d.card) || (rowOf(d.card).laid === false && page.some((c) => sameFact(c, d.card))))", '!saysCut(d.card)']]));
+    ok(twice.one.ok === true && twice.all.length === whole.length + 2, 'RED (what the page draws itself not asked): the hook and the record stand twice', twice.all.length);
+    const heaped = await (async () => { const x = await born(recs, { at: tell }), one = cut(x, AT, floorWith('own-heaped', [['pos: stands.get(m), told: true', 'pos: line, told: true']])); return one.ok ? seam(x, await born(recs, { at: tell }), AT, { roads: [true] }) : [one]; })();
+    ok(heaped.length > 0 && heaped.every((b) => b.n && b.n[0] === b.n[1] && !b.twice), 'RED (each laid right above the floor): they stand there all, far from what they were said beside', heaped);
   });
 } catch (e) { ok(false, `the suite threw: ${e && e.stack}`); } finally { try { pool.close(); } catch { } }
 report();

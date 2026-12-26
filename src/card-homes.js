@@ -2,7 +2,7 @@
 // WHERE A CARD IS READ BACK FROM (E8 cut (ii), the pure half of unit 10; 主开发 r15561; the design's judge, musts 6 and 14, rulings A and B;
 // row B-54e3). A hub that lets the older cards of a long conversation go may let go only what something else gives back. This file is the
 // CLOSED TABLE of that: every kind of card has ONE home. PURE: no clock, no I/O, imports nothing. Its readers: the page of the older
-// history, which lays the cards of no record among its own (layIn, layHeld below), and the step that sets a floor, which asks a card's home before
+// history, which lays the cards of no record among its own (layIn, layHeld, ownOn below), and the step that sets a floor, which asks a card's home before
 // what this very card knows (src/server/history-floor.js); scripts/test-card-homes.mjs holds every place that makes a card to a row here.
 //
 //   'file'   the conversation's transcript holds the card's own record: the older page draws it again. `from` = the records' shapes in the
@@ -11,8 +11,9 @@
 //            here, a page's pictures one by one), so the page's card has another id. `less` = what the live card says and the file's does not.
 //   'kept'   the file never holds it and a NAMED STORE does. A store has a bound (`keeps`): past it the card is not there, so a trim ASKS
 //            THE STORE for this very card and never trusts the kind. `restart` false: the store lives in memory, a hub restart empties it.
-//   'stays'  nothing gives it back. The card stays, small, in a block of its own. `most` = the characters its maker lets its words hold
-//            (every string of its content, added up) · null: the maker sets no bound, unit 10 has to.
+//   'stays'  nothing gives it back. When the list lets it go THE CARD ITSELF stays, beside the list, and the older pages lay it where it stood
+//            (src/server/history-floor.js). `most` = the characters its maker lets its words hold (every string of its content, added up) ·
+//            null: the maker sets no bound. No trim sets one: beside the list a card takes what it took in it, and no word of it is lost.
 //
 //  · A ROW SAYS WHAT THE FILE HOLDS OF A KIND, NOT THAT THIS CARD'S RECORD LANDED, nor on which line: a card drawn live carries no line, the
 //    page's card does (`srcLine`), a call's too. The trim asks that.
@@ -26,7 +27,7 @@
 //  · WHAT IS NOT KNOWN STAYS: a card no row knows, and a 'file' card of an agent whose manager stamps no record's uuid (`ids` false:
 //    CARD_UUID, today every agent but Claude Code) — no line of a file can be named for it. `only: 'no-ids'` = a kind only such an agent makes.
 //  · `laid: false` = a page that reaches into the list never takes this card from it (layHeld): it waits at the list's end, or the page may
-//    draw the same fact from the file under another id.
+//    draw the same fact from the file under another id (one that left the list is laid all the same, unless the page does: ownOn).
 //  · WHAT STILL WAITS IS NOT THIS TABLE'S: an open question, a running helper, an unread message, an open offer is OWED whatever its kind
 //    (ruling A) and never leaves on a row's word.
 const HOMES = Object.freeze(['file', 'kept', 'stays']);
@@ -136,12 +137,18 @@ function rowOf(card, { ids = true } = {}) {
   return !ids && (row.home === 'file' || (row.home === 'kept' && STORES[row.store].ids === true)) ? NO_IDS : row;
 }
 
-/** WHERE A CARD THAT STAYS IS LAID INTO AN OLDER PAGE (ruling A (2)): before the next card that has a line in the file → that line, or
- *  null: no newer card has one, so nothing says where it stands and that conversation is not trimmed. `list` = the cards in order;
- *  `lineOf` = what the caller knows of a card's line (a card drawn live carries none of its own: unit 10 hands in what it learnt). */
-function anchorOf(list, i, lineOf = (m) => m.srcLine) {
-  for (let k = i; k < list.length; k++) { const l = list[k] ? lineOf(list[k]) : null; if (Number.isFinite(l)) return l; }
-  return null;
+/** WHERE THE CARDS KEPT AS THEY ARE STAND IN THE FILE (ruling A (2)): each before the first record that is behind it in the list, the smallest line of the cards behind it → Map(card →
+ *  line). `list` = the cards that leave, in order; `own` = those of them; `line` = the floor's, behind them all. A card that does not stand where its record is (another agent's
+ *  message, a code change: told where the stream told them) says nothing of what stands beside it */
+function standsBefore(list, own, line) {
+  const out = new Map();
+  let first = line;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const m = list[i], l = lineOf(m);
+    if (own.has(m)) out.set(m, first);
+    else if (l !== null && l < first && !['peer', 'code-change'].includes(rowOf(m).kind)) first = l;
+  }
+  return out;
 }
 
 // ── A PAGE OF THE FILE AND THE CARDS NO RECORD OF IT DRAWS (the other half of unit 10; 主开发 r16001) ──
@@ -149,6 +156,7 @@ function anchorOf(list, i, lineOf = (m) => m.srcLine) {
 // `putIn`. `struck`: the word a rewind's mark says on what it took back.
 const lineOf = (c) => (c && Number.isFinite(c.srcLine) ? c.srcLine : null);
 const struck = (c) => !!c && c.rewound === 'rollback';
+const saysCut = (c) => !!c && c.noticeKind === 'rewound';
 /** the store's cards DUE on this page, `dues` = [{card, pos (the line it stands before), at (the moment it is laid by), came (its own)}]: each before the
  *  page's first card of its line or a later one, and above the cards of no line next to that one which are not older (a card its converter gives none).
  *  A REWIND's NOTICE right above that place (its row says no time, so the card stands behind it): the card goes above it, taken back with
@@ -157,7 +165,7 @@ const struck = (c) => !!c && c.rewound === 'rollback';
  *  unmarked inside a cut (src/rewind-cut.js isSummary) and says nothing of what stands beside it: the next card on that side is asked. A due that says itself whether it was
  *  taken back (`taken`: the hub has a row of the card) is believed: at a page's edge its neighbours may say nothing */
 function layIn(cards, dues, { presses = [], person = () => false, summary = () => false } = {}) {
-  const pairs = [], ts = (c) => (c && Number(c.ts)) || 0, says = (c) => !!c && c.noticeKind === 'rewound';
+  const pairs = [], ts = (c) => (c && Number(c.ts)) || 0, says = saysCut;
   const speaks = (k, step) => { while (cards[k] && !struck(cards[k]) && summary(cards[k])) k += step; return cards[k]; };
   const asked = presses.slice().sort((x, y) => x.at - y.at).filter((p, n, all) => !p.target || all.findIndex((q) => q.target === p.target) === n);   // a message taken back twice draws one notice
   /** the press of the notice at `k`: the one whose message stands among what it took back here, else the one of its place among the presses of the
@@ -178,10 +186,30 @@ function layIn(cards, dues, { presses = [], person = () => false, summary = () =
     while (i > 0 && lineOf(cards[i - 1]) === null && ts(cards[i - 1]) >= d.at) i--;
     for (; i > 0 && says(cards[i - 1]); i--, cut = true) { const press = pressAt(i - 1); if (press && d.came > press.at) break; }
     const prev = cards[i - 1], next = cards[i];
-    const above = speaks(i - 1, -1), below = speaks(i, 1), taken = typeof d.taken === 'boolean' ? d.taken : cut || (above ? struck(above) && (!below || struck(below) || says(below)) : struck(below) && !person(below));
+    const above = speaks(i - 1, -1), below = speaks(i, 1), taken = typeof d.taken === 'boolean' ? d.taken : !says(d.card) && (cut || (above ? struck(above) && (!below || struck(below) || says(below)) : struck(below) && !person(below)));   // a rewind's own notice says what was taken back, and never goes with it
     pairs.push([i, { ...d.card, turnIndex: turnAt(prev, next), ...(taken ? { rewound: 'rollback' } : {}) }]);
   }
   return pairs;
+}
+/** THE CARDS KEPT AS THEY ARE (`own`: nothing gives them back, so they left the list as themselves) AND WHAT THE PAGE DRAWS OF THE SAME FACT: never both.
+ *  A REWIND's NOTICE goes in first, in the place of the page's own of that cut: it says how much was taken back, and the cards laid after it look for a notice there (layIn).
+ *  A HOOK the stream told, whose record the file may hold too, and A RECORD NO TABLE KNOWS: where the page draws it, the page's stands.
+ *  → { cards, dues }: the page with those notices in it, and the dues still to be laid */
+const HOOK_MS = 5000;   // two records of one hook are one card this long (src/message-manager.js _lastHookCard)
+function sameFact(c, m) {
+  const a = block0(c), b = block0(m), near = Math.abs((Number(c.ts) || 0) - (Number(m.ts) || 0)) < HOOK_MS;
+  if (b.hookData) return near && !!a.hookData && (a.hookData.name === b.hookData.name || (!!b.hookData.output && String(a.hookData.output).slice(0, 200) === String(b.hookData.output).slice(0, 200)));
+  return !!m.noticeKind && c.noticeKind === m.noticeKind && (m.noticeKind === 'unknown-fields' ? a.shape === b.shape : near && a.kind === b.kind && a.name === b.name);
+}
+function ownOn(cards, dues) {
+  const cuts = dues.filter((d) => d.own && saysCut(d.card)), gone = new Set();
+  for (const d of cuts) {
+    const at = lineOf(d.card), mine = (c, k) => saysCut(c) && !gone.has(c) && (at !== null ? lineOf(c) === at : lineOf(c) !== null && lineOf(c) < d.pos && !cards.slice(k).some((x) => !saysCut(x) && lineOf(x) !== null && lineOf(x) < d.pos));
+    const c = cards.find(mine);
+    if (c) gone.add(c);
+  }
+  const rest = gone.size ? cards.filter((c) => !gone.has(c)) : cards, page = cuts.length ? putIn(rest, layIn(rest, cuts)) : rest;
+  return { cards: page, dues: dues.filter((d) => !d.own || !(saysCut(d.card) || (rowOf(d.card).laid === false && page.some((c) => sameFact(c, d.card))))) };
 }
 /** the turn a card laid between these two stands in (src/normalizers.js placeBrowserCard's rule) */
 const turnAt = (prev, next) => (prev ? prev.turnIndex || 0 : next ? Math.max(0, (next.turnIndex || 0) - (next.role === 'user' ? 1 : 0)) : 0);
@@ -247,4 +275,4 @@ function putIn(cards, pairs) {
   return [...cards.flatMap((c, i) => [...(by.get(i) || []), c]), ...(by.get(cards.length) || [])];
 }
 
-module.exports = { HOMES, STORES, ROWS, UNKNOWN, NO_IDS, rowOf, anchorOf, layIn, layHeld, putIn };
+module.exports = { HOMES, STORES, ROWS, UNKNOWN, NO_IDS, HOOK_MS, rowOf, standsBefore, layIn, layHeld, ownOn, putIn };
