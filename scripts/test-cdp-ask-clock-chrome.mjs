@@ -7,8 +7,10 @@
 //   ③ a page KILLED, with an ask waiting, and with an ask sent after: red at once, long before the look
 //   ④ a page whose process is stopped: THE PAGE STOOD STILL WITHOUT WORK, while a new tab answers
 //   ⑤ the whole browser stopped: THE BROWSER STOOD STILL; ended by itself: THE BROWSER IS GONE
-//   ⑥ a page the suite closed: nothing is said
+//   ⑥ a page the suite closed, or crashed by itself: nothing is said
 // The faults come from outside this process's own sockets (a worker thread with its own socket), so the clock cannot take them for the suite's acts.
+// WHAT CHROME MUST HAVE SAID OR DONE FIRST IS WAITED FOR, never slept for: the hosted runner's Chrome says a crash 931 to 1293 ms after it, for it
+// writes the crash down first, and ⑥ asked after 700 ms (red there twice, 主开发 r17838). A fixed sleep that is left is a quiet time, in which nothing may come, or is tried again (④).
 import { scratchDir, freePorts, ASK_CLOCK, CHROME_QUIET, CHROME_STORE } from './scratch.mjs';
 import { startChrome } from './cdp-page-target.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';
@@ -47,6 +49,9 @@ async function tab() {
 }
 const evaluate = (d, expression, more = {}) => d.cdp('Runtime.evaluate', { expression, returnByValue: true, ...more });
 const NEVER = { awaitPromise: true };
+const CHROME_MS = 10000;   // the longest wait for a word or a deed of Chrome's
+const hasSaid = (d, word) => d.heard.some(([, w]) => w === word), says = (d, word) => until(() => hasSaid(d, word), CHROME_MS);
+const CRASHED = 'Inspector.targetCrashed';
 /** One leg under a clock of its own. */
 async function under(times, fn) {
   const out = path.join(root, `out-${Math.random().toString(36).slice(2)}`), fd = fs.openSync(out, 'w'), ends = [], t0 = Date.now();
@@ -76,16 +81,16 @@ try {
     await until(S.red); show(S);
     ok(S.red() && /^✗ \[asks' clock\] THE PAGE IS BUSY WITHOUT END, the browser is not: a new tab answers, and a page process worked \d+ % of the time/.test(S.last()), '② the last line: the page works without end, the browser does not', S.last());
     const w = await worked(500); ok(w.length > 0 && w[0].share > 0.5, `② CONTROL: the loop is one page process at work (${w.map((x) => Math.round(x.share * 100) + ' %').join(', ')})`, w);
-    d.ws.close(); if (w.length) endId(idOf(w[0].pid));   // the loop ends with its process, or ④ would find two at work
+    d.ws.close(); if (w.length) { endId(idOf(w[0].pid)); await until(() => !C.browserProcs().some((x) => x.pid === w[0].pid), CHROME_MS); }   // the loop ends with its process, or ④ would find two at work
   });
 
   console.log('③ a page that is killed');
   for (const [when, waits] of [['with an ask waiting', true], ['with an ask sent after', false]]) {
     await under({ lookMs: 60000 }, async (S) => {
       const d = await tab(); await evaluate(d, '1'); let answered = null;
-      if (waits) evaluate(d, 'new Promise(() => { })', NEVER).then((m) => { answered = m; });
-      await sleep(200); const t0 = Date.now(), sent = await outside(d.url, 'Page.crash');
-      if (!waits) evaluate(d, '1 + 1').then((m) => { answered = m; });
+      if (waits) { evaluate(d, 'new Promise(() => { })', NEVER).then((m) => { answered = m; }); await evaluate(d, '2'); }   // the small ask behind it is answered: the long one is at the page
+      const t0 = Date.now(), sent = await outside(d.url, 'Page.crash');
+      if (!waits) { await says(d, CRASHED); evaluate(d, '1 + 1').then((m) => { answered = m; }); }
       await until(S.red, 15000); show(S);
       console.log(`    · what Chrome said (${sent}): ${JSON.stringify(d.heard.slice(1))}; the ask ${answered ? 'was answered: ' + JSON.stringify(answered).slice(0, 160) : 'was never answered'}`);
       ok(S.red() && Date.now() - t0 < 15000 && /^✗ \[asks' clock\] THE PAGE CRASHED, by the browser's own word; the browser lives\. The ask: Runtime\.evaluate/.test(S.last()), `③ killed ${when}: red ${Date.now() - t0} ms after, where the look is a minute away`, S.last());
@@ -95,9 +100,10 @@ try {
 
   console.log('④ a page whose process is stopped');
   await under({}, async (S) => {
-    const d = await tab(), busy = evaluate(d, '(() => { for (const t = Date.now(); Date.now() - t < 1500;) { } })()'); await sleep(200);
-    const w = await worked(800), id = w.length ? idOf(w[0].pid) : null; await busy;
-    ok(!!id && w[0].share > 0.6 && (w.length === 1 || w[1].share < 0.3), `④ CONTROL: the page's own process is known by its work (${w.map((x) => Math.round(x.share * 100) + ' %').join(', ')})`, w);
+    const d = await tab(), alone = (x) => x.length > 0 && x[0].share > 0.6 && (x.length === 1 || x[1].share < 0.3); let w = [];
+    for (let n = 0; n < 5 && !alone(w); n++) { const busy = evaluate(d, '(() => { for (const t = Date.now(); Date.now() - t < 1500;) { } })()'); await sleep(200); w = await worked(800); await busy; }   // a loop that began late is asked for again
+    const id = w.length ? idOf(w[0].pid) : null;
+    ok(!!id && alone(w), `④ CONTROL: the page's own process is known by its work (${w.map((x) => Math.round(x.share * 100) + ' %').join(', ')})`, w);
     endId(id, 'SIGSTOP');
     try { evaluate(d, '1'); await until(S.red); show(S); } finally { endId(id, 'SIGCONT'); }
     ok(S.red() && /^✗ \[asks' clock\] THE PAGE STOOD STILL WITHOUT WORK, the browser did not: a new tab answers, and no page process worked more than \d+ % of the time/.test(S.last()), '④ the last line: the page stood still without work, a new tab answers', S.last());
@@ -113,7 +119,7 @@ try {
     d.ws.close();
   });
   await under({}, async (S) => {
-    const d = await tab(), v = await json('/json/version'); evaluate(d, 'new Promise(() => { })', NEVER); await sleep(100);
+    const d = await tab(), v = await json('/json/version'); evaluate(d, 'new Promise(() => { })', NEVER); await evaluate(d, '1');
     const sent = await outside(v.webSocketDebuggerUrl, 'Browser.crash');
     await until(S.red); show(S);
     ok(S.red() && /^✗ \[asks' clock\] THE BROWSER IS GONE: its port takes no connection/.test(S.last()), `⑤ ended by itself (${sent}): the last line says that the browser is gone`, S.last());
@@ -123,14 +129,25 @@ try {
   port = P2; chrome = await start(P2, 2);
   await under({ lookMs: 800 }, async (S) => {
     const root0 = new WS((await json('/json/version')).webSocketDebuggerUrl); await new Promise((r) => { root0.on('open', r); });
-    for (const how of ['its socket', 'its tab, over the browser\'s socket', 'its tab, over /json/close', 'by its own Page.close', 'a crash the suite asked for']) {
-      const d = await tab(); evaluate(d, 'new Promise(() => { })', NEVER); await sleep(60);
-      if (how === 'its socket') d.ws.close(); else if (/browser's socket/.test(how)) root0.send(JSON.stringify({ id: 1, method: 'Target.closeTarget', params: { targetId: d.id } })); else if (/json/.test(how)) await fetch(`http://127.0.0.1:${port}/json/close/${d.id}`); else d.cdp(/crash/.test(how) ? 'Page.crash' : 'Page.close');
-      if (/crash/.test(how)) { await sleep(700); ok(d.heard.some(([, w]) => w === 'Inspector.targetCrashed') && !S.red(), '⑥ a page the suite crashed by itself: Chrome says so, and nothing is red', d.heard); d.ws.close(); }
+    for (const how of ['its socket', 'its tab, over the browser\'s socket', 'its tab, over /json/close', 'by its own Page.close']) {
+      const d = await tab(); evaluate(d, 'new Promise(() => { })', NEVER); await evaluate(d, '1');
+      if (how === 'its socket') d.ws.close(); else if (/browser's socket/.test(how)) root0.send(JSON.stringify({ id: 1, method: 'Target.closeTarget', params: { targetId: d.id } })); else if (/json/.test(how)) await fetch(`http://127.0.0.1:${port}/json/close/${d.id}`); else d.cdp('Page.close');
+      await says(d, 'closed');
     }
     await sleep(2500);
-    ok(!S.red() && S.said().length === 0, '⑥ closed five ways by the suite itself: nothing is said, nothing is red', S.said());
+    ok(!S.red() && S.said().length === 0, '⑥ closed four ways by the suite itself: nothing is said, nothing is red', S.said());
     root0.close();
+  });
+  // The look is a minute away: a wait for Chrome's word longer than the look would be a suite that stands, and the clock would be right to look at it.
+  await under({ lookMs: 60000, killMs: 0 }, async (S) => {
+    const d = await tab(), id = idOf(chrome.pid); await evaluate(d, '1'); evaluate(d, 'new Promise(() => { })', NEVER); await evaluate(d, '2');
+    endId(id, 'SIGSTOP'); let early = null;
+    try { d.cdp('Page.crash'); await sleep(700); early = hasSaid(d, CRASHED); } finally { endId(id, 'SIGCONT'); }
+    const t0 = Date.now(), came = await says(d, CRASHED), ms = Date.now() - t0;
+    ok(early === false && came, `⑥ CONTROL: a Chrome held for 700 ms has said nothing by then, where a fixed sleep would have asked it; waited for, it says so (${ms} ms after it went on)`, d.heard);
+    await sleep(700);
+    ok(hasSaid(d, CRASHED) && !S.red() && S.said().length === 0, '⑥ a page the suite crashed by itself: Chrome says so, and nothing is said, nothing is red', { heard: d.heard, said: S.said() });
+    d.ws.close();
   });
 } finally { chrome.kill('SIGKILL'); }
 report();
