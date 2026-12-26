@@ -340,11 +340,12 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   /** THE KEEP PASS's READER's stand-in (the form: the account-wide pager reads ONE conversation's page a step through it; lane lg-rewind's
    *  cold door in the product): the stored log of a conversation, the `limit` newest strictly before the boundary (before, beforeId),
    *  oldest first — read from the store's own sync reader, a page yielding the loop as I/O does; `hold` holds the `holdAt`-th page */
-  const pagerOf = (W, eng, { holdAt = 0, hold = null, failConv = null, right = false } = {}) => async (a, c, { before = null, beforeId = null, limit = 200, again = false } = {}) => {
+  const pagerOf = (W, eng, { holdAt = 0, hold = null, failConv = null, right = false, seen = null } = {}) => async (a, c, { before = null, beforeId = null, limit = 200, again = false } = {}) => {
     W.pages++;
     if (right && again) return { records: [] };   // B-9692: a conversation that was read right answers nothing to the pass that comes back once
     (W.pagesBy = W.pagesBy || {})[c] = (W.pagesBy[c] || 0) + 1;   // r8656 (2): the pages read of each conversation
     (W.pageSeq = W.pageSeq || []).push(c);   // and their order (who reads again after a restart: MAIN, or TAIL and the owed queue)
+    if (seen) seen(eng(), c, W.pagesBy[c]);   // a leg's own step, placed at a page (r18058)
     if (failConv && c === failConv) { W.fails = (W.fails || 0) + 1; return { failed: true, error: 'EIO (a stand-in log that cannot be read)' }; }   // the form's follow (r8539 (1))
     if (hold && W.pages === holdAt) await hold;   // a page held until the leg releases it (r7334 N1: what is owed meanwhile)
     await new Promise((r) => setImmediate(r));   // a page is I/O: it yields the loop
@@ -1609,7 +1610,20 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
   const YQB = ['  const autoQMax = AA.QUEUE_MAX;', '  const autoQMax = 3;'];
   const SIXY = Array.from({ length: 6 }, (_, i) => ({ name: `y${i}.pdf`, stated: 1 * MB, real: 16 }));
   const plantY = async (eng) => { for (let i = 0; i < 6; i++) await eng.store.appendRecords('pics', `y${i}`, [{ vendorId: `ym${i}`, at: Date.UTC(2026, 10, 30, 12, 0, i), author: { id: 'u1', name: 'Ada' }, text: `y${i}`, attachments: [{ id: `f${i}`, name: `y${i}.pdf`, mime: 'application/pdf', bytes: 1 * MB }] }]); await eng.store.index.update(() => { for (let i = 0; i < 6; i++) { const en = eng.store.index.entry('pics', `y${i}`); en.lastAt = Date.UTC(2026, 10, 30, 12, 0, i); } }); };
-  const yieldScene = async (E0, tag) => {
+  // 主开发 r18058 (lane bl-tests-a): A CONVERSATION IS READ ONCE MORE THAN THE LAWS BELOW COUNT ONLY BEHIND A TOUCH. While a pass runs, a row of its account that is touched (or the whole
+  // map) lowers the pass's ceiling to it, and TAIL reads it and every newer row again (the touch hook, r7774): what a start does beside the pass touches rows too, and where the machine is slow one of those
+  // comes behind the first pages. The hosted run of 2.369.461's candidate read y5 a third time, at the very end, with every other fact as the leg wants. So the touches are
+  // heard, each with the number of pages read before it, and only a read that no law and no touch asked for is named. `seq` = the pages in their order, `laws` = the reads the laws give
+  const unaskedOf = (seq, touched, laws) => {
+    const at = {}, out = [], reaches = (k, c) => k === null || (/^pics\/y\d$/.test(k) && Number(k.slice(6)) <= Number(c.slice(1)));   // y0 is the oldest
+    seq.forEach((c, i) => {
+      const was = at[c] || (at[c] = []), from = was.at(-1);
+      if (was.length >= laws(c) && !touched.some(([k, n]) => reaches(k, c) && n > from && n <= i)) out.push(`${c} (page ${i + 1})`);
+      was.push(i);
+    });
+    return out;
+  };
+  const yieldScene = async (E0, tag, seen = null) => {
     const name = `form-yield-${tag}`;
     STAGE.now = `yield ${tag}: the first life`;
     const R1 = await rig(name, SIXY, { E0, pass: false, pager: { limit0: 4 } });
@@ -1621,22 +1635,30 @@ console.log('⑥ THE ENGINE: the door queues and answers at once; the worker fet
     const first = { ...(R1.W.pagesBy || {}) };
     stop(R1);
     STAGE.now = `yield ${tag}: the second life`;
-    const R2 = await rig(name, SIXY, { E0, reuse: true, pass: false, start: true, seams: OPEN, pager: { limit0: 4 } });
+    const R2 = await rig(name, SIXY, { E0, reuse: true, pass: false, start: true, seams: OPEN, pager: { limit0: 4, seen } });
+    const touched = []; R2.eng.store.index.onTouch((k) => touched.push([k === null || k === undefined ? null : String(k), (R2.W.pageSeq || []).length]));
     const ended = await settle(() => { const k = R2.eng.autoView('pics').keep; return !!(k && k.pass === null); }, tag === 'red' ? 4000 : FACT_MS);   // r13904: under the named bound; the red keeps its 4000 ms
     const second = { ...(R2.W.pagesBy || {}) }, seq2 = [...(R2.W.pageSeq || [])];
     stop(R2);
     const most = Math.max(0, ...Object.keys(first).map((c) => (first[c] || 0) + (second[c] || 0)));
-    return { placed, main1, first, second, seq2, ended, most };
+    const unasked = unaskedOf(seq2, touched, (c) => (first[c] ? 2 : 1));
+    return { placed, main1, first, second, seq2, ended, most, unasked, touched };
   };
   const yd = await bounded('yieldScene own', yieldScene(copyOf([YQB], 'the queue bound at three'), 'own'));
   // the heavy read of b901c66d1 (lane bl-vault's placement): the restart OWES THE LOST QUEUE again (r7437 (2): the reducer's `start` folds
   // the queue's shadow — y5's and y4's files, queued when the first life stopped — into `owed`, its own pass after the running one), so y5
   // and y4 are read three times in all BY THE LAWS: the first life, the crash law's one TAIL read, the owed queue's pass. What the place
   // written at the yield changes is WHO reads them again — never MAIN: the second life's FIRST read is y3 (MAIN goes on below the place)
-  const firstRead = Object.keys(yd.first || {});
+  const FIRST = 'y5,y4';
+  console.log(`    (the second life's pages: ${(yd.seq2 || []).join(' ')}; touches heard: ${(yd.touched || []).map(([k, n]) => `${k === null ? 'the whole map' : k} behind page ${n}`).join(', ') || 'none'})`);
   ok(!yd.timedOut && yd.placed && !!yd.main1 && /\/y4$/.test(String(yd.main1.key || '')) && yd.ended && (yd.seq2 || [])[0] === 'y3'
-      && ['y3', 'y2', 'y1', 'y0'].every((c) => (yd.second || {})[c] === 1) && firstRead.every((c) => ((yd.second || {})[c] || 0) <= 2),
-    'r8656 (2): the pass YIELDED at half the queue with fewer records handed than a page — THE RECORD\'s PLACE WAS WRITTEN AT THE YIELD (it names the conversation it stood at); after a restart during the drain MAIN goes on BELOW it (the second life\'s first read y3, each later one once), and what the first life read is read again only by the crash law\'s one TAIL read and the lost queue\'s owed pass (r7437 (2)); the pass ends', yd);
+      && Object.keys(yd.first || {}).join() === FIRST && ['y3', 'y2', 'y1', 'y0'].every((c) => (yd.second || {})[c] >= 1) && (yd.unasked || ['?']).length === 0,
+    'r8656 (2): the pass YIELDED at half the queue with fewer records handed than a page — THE RECORD\'s PLACE WAS WRITTEN AT THE YIELD (it names the conversation it stood at); after a restart during the drain MAIN goes on BELOW it (the second life\'s first read y3, each later one once), and what the first life read is read again only by the crash law\'s one TAIL read and the lost queue\'s owed pass (r7437 (2)), any page past these behind a touch alone; the pass ends', yd);
+  // FORMED AT WILL (r18058): y1's row touched while MAIN stands at y0 (TAIL reads y1 and every newer row again), and y5's while the owed pass stands at y4 (TAIL reads it a third time, as
+  // on the hosted runner). The counts alone («each later one once», «at most twice») are red on it
+  const ydT = await bounded('yieldScene touched', yieldScene(copyOf([YQB], 'the queue bound at three'), 'touched', (eng, c, n) => { const k = c === 'y0' && n === 1 ? 'pics/y1' : c === 'y4' && n === 2 ? 'pics/y5' : null; if (k) eng.store.index.touch(k); }));
+  ok(!ydT.timedOut && ydT.ended && (ydT.seq2 || [])[0] === 'y3' && ydT.second.y3 >= 2 && ydT.second.y5 >= 3 && (ydT.unasked || ['?']).length === 0 && ['y1 ', 'y2 ', 'y3 ', 'y5 '].every((y) => unaskedOf(ydT.seq2, [], (c) => (FIRST.includes(c) ? 2 : 1)).some((x) => x.startsWith(y))),
+    'r18058: a row touched behind the first pages is read once more, and every newer row with it, by the touch hook\'s law: no fault of the place; the same pages with no touch heard name y1, y2, y3 and y5', ydT);
   const ydR = await bounded('yieldScene red', yieldScene(copyOf([YQB, ['{ keepWriteLive(rec); break; }   // r8656 (2): its live place written before it yields', 'break;']], 'the yield writes nothing'), 'red'));
   ok(!ydR.timedOut && !ydR.main1 && (ydR.seq2 || [])[0] === 'y5', 'RED (the yield writes nothing, as the form was taken): the record still holds the pass\'s start — a restart during the drain reads the same conversations again in MAIN (its first read y5) — the leg above is red on it', ydR);
   // (3) A FILE MET THE PACE IN USE (its turn counted from then), then left the queue with nothing charged by itself — a person opened it,
