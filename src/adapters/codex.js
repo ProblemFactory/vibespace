@@ -665,7 +665,7 @@ function smallFirstLoadOn() {
   try { return _firstLoadSetting('history.smallFirstLoad') === true; } catch { return false; }
 }
 /** WILL A FIRST LOAD TAKE A CONVERSATION OF THIS SIZE WHOLE (the whole rule of jsonlGapInfo below, by the bound the loads may read under)? Then nothing of it stands
- *  above the hub's list (主开发 r17789, src/transcript-service.js olderPartOf) */
+ *  above the hub's list (主开发 r17789, src/transcript-service.js noOlderPart) */
 const wholeAtLoad = (size) => size <= (smallFirstLoadOn() ? SMALL_WHOLE_BYTES : JSONL_HEAD_BYTES + JSONL_TAIL_BYTES);
 // E8 (b), THE ROOT (主开发 r12326 (1) way (i), r12328 D1–D5): THE SMALL BOUND ONLY WHERE A SEED IS AT HAND. The decision is the warm's
 // (src/session-store.js decideFirstLoad, the async road every open takes before its parse, handed the opener's prefix): the small bound
@@ -1245,10 +1245,13 @@ function keptPush(e, why) {
   const k = e.keptKey, name = HP.keptName(k.dev, k.ino, k.prefix, k.threadId), last = KEPT_AT.get(name);
   if (last && (now - last.at < KEEP_GAP_MS || !((e.byte || 0) > last.byte))) return false;   // the file's last state: inside the gap, or nothing new
   const head = crypto.createHash('sha1').update(e.head).digest('hex');
-  const buf = HP.keptOf(e.pass, { dev: k.dev, ino: k.ino, born: k.born || 0, head, size: e.size, byte: e.byte || 0 });
+  // WHAT IS KEPT ON DISK MUST BE OF USE (主开发 r17893): the checkpoint that is kept lies before the place where an open of the file as it is now begins its list (its last JSONL_TAIL_BYTES), for a list that begins above
+  // a checkpoint is not numbered from it: the last one of all lay behind that border till the file had grown by a whole tail. One too far from the file's end to be reached in an attach's wait is not written
+  const cp = HP.keptCheckpoint(e.pass, (e.byte || 0) - JSONL_TAIL_BYTES), reach = Number(e.keptReach);
+  if (cp && reach > 0 && (e.byte || 0) - cp.start > reach) return false;
+  const buf = HP.keptOf(e.pass, { dev: k.dev, ino: k.ino, born: k.born || 0, head, size: e.size, byte: e.byte || 0 }, cp);
   if (!buf) return false;
   const ab = buf.byteOffset === 0 && buf.byteLength === buf.buffer.byteLength ? buf.buffer : buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
-  const cp = e.pass.checkpoints[e.pass.checkpoints.length - 1];
   KEPT_OUT.push({ name, conv: k.threadId, prefix: k.prefix, size: e.size, byte: cp.start, hash: cp.hashAt, why, since: e.madeAt, born: k.born || 0, bytes: ab.byteLength, ab });
   e.keptAt = now; e.keptByte = e.byte || 0;
   KEPT_AT.delete(name); KEPT_AT.set(name, { at: now, byte: e.byte || 0 }); if (KEPT_AT.size > 4096) KEPT_AT.delete(KEPT_AT.keys().next().value);
@@ -1341,10 +1344,10 @@ function transcriptConvertOne(fp, backend, q = {}, page = null) {
     else if (e && kind !== 'status' && e.pass.inputs && e.pass.inputs.hideEmptyHooks !== inputs.hideEmptyHooks) { PASSES.delete(key); e = null; }   // the setting flipped: every record draws otherwise — the walk starts again
     if (e && kind !== 'status' && e.pass.inputs) { e.pass.inputs.sent = inputs.sent; e.pass.sig = HP.inputsSig(e.pass.inputs); }   // new sent rows HANDED to the walk: a row matches only records after its send
     if (!e && kind === 'status') { const kh = KEPT_HELD.get(key); return kh && kh.dev === st.dev && kh.ino === st.ino && st.size >= kh.size ? { held: true, at: kh.line, byte: kh.byte, kept: true } : { held: false, at: 0, byte: 0 }; }   // 主开发 r9835 MUST TWO: a status creates nothing — what is held (a resumed kept state too, r10160 d), or nothing
-    keptRoad = !e && kind === 'seed' && !!keep && !!(q.kept && typeof q.kept.name === 'string');   // the KEPT SEED's resume: no pass held, a kept state named
+    keptRoad = kind === 'seed' && !!keep && !!(q.kept && typeof q.kept.name === 'string') && (!e || (!e.atEnd && (e.byte || 0) <= Number(q.kept.byte)));   // the KEPT SEED's resume: a kept state named, and no pass held, or one still on its way to that state's place (its walk goes on beside it)
     if (!e && !keptRoad) { WALKS.n++; e = { pass: HP.createPass({ backend: backend || 'claude', prefix, threadId, inputs, ...(passEvery ? { every: passEvery } : {}), hashed: !!(keep && (keptFrom || st.size >= (Number(keep.floor) || 0))) }), dev: st.dev, ino: st.ino, head, size: st.size, pos: 0, byte: 0, at: Date.now(), madeAt: Date.now() }; PASSES.set(key, e); }
     if (e && e.pass.hash && e.keptDir === undefined && keep) {   // a new hashed pass: the resumed state it replaces is let go, its checkpoint WANTED (its digest taken as the walk passes it)
-      e.keptDir = keep.dir; e.keptKey = { dev: st.dev, ino: st.ino, born: Number(st.birthtimeMs) > 0 ? st.birthtimeMs : 0, prefix, threadId };   // born: r10619 (3)
+      e.keptDir = keep.dir; e.keptReach = keep.reach; e.keptKey = { dev: st.dev, ino: st.ino, born: Number(st.birthtimeMs) > 0 ? st.birthtimeMs : 0, prefix, threadId };   // born: r10619 (3)
       const kh = KEPT_HELD.get(key); if (kh && kh.dev === st.dev && kh.ino === st.ino) e.pass.want(kh.byte); KEPT_HELD.delete(key);
     }
     if (e && e.pass.hash && keptFrom && (e.byte || 0) <= keptFrom.byte) e.pass.want(keptFrom.byte);
@@ -1352,10 +1355,16 @@ function transcriptConvertOne(fp, backend, q = {}, page = null) {
   if (kind !== 'status' && e) e.at = Date.now();   // a status is no use of the pass (r9835)
   if (kind !== 'status' && e) e.size = Math.max(e.size, st.size);   // r9990: a status grows no size either — it touches nothing
   if (kind === 'status') return { held: true, at: e.pos, byte: e.byte || 0, checkpoints: e.pass.checkpoints.length, cpBytes: e.pass.checkpoints.reduce((x, c) => x + c.blob.length, 0), bytes: passBytes(e), passes: PASSES.size };
-  const personAsk = kind === 'range' || kind === 'seed';   // r9835 (e), r9990 MUST B: a person's ask (an older page, a shown open's seed) — ITS OWN nature judges the trim it makes
+  const personAsk = kind === 'range' || kind === 'seed' || !!(q && q.person === true);   // r9835 (e), r9990 MUST B: a person's ask (an older page, a shown open's seed) — ITS OWN nature judges the trim it makes
   if (personAsk && e) e.person = Date.now();   // its pass is a person's for the minute after (PASS_HELD_MS: the person paging it now), never for good
-  if (keptRoad) return keptSeedOf({ q, keep, st, key, head: head0, prefix, threadId, inputs, fp });   // the resume never builds the whole file's index
-  const ent = _folds.index(fp);   // the folds' line index (paged: «more» while it is built)
+  if (keptRoad) {   // the resume never builds the whole file's index
+    if (e && e.pass.hash) e.pass.want(Number(q.kept.byte));   // the walk on its way confirms it when it passes there: the pages of this list ask for that
+    const r = keptSeedOf({ q, keep, st, key, head: head0, prefix, threadId, inputs, fp });
+    if (e) KEPT_HELD.delete(key);   // the pass is what is held of this file
+    return r;
+  }
+  let ent;   // the folds' line index (paged: «more» while it is built, and that page's place is the index's: where the WALK has come goes with it, `walked`)
+  try { ent = _folds.index(fp); } catch (err) { if (err && err.code === FOLDS.MORE) err.walked = e.byte || 0; throw err; }
   const bytesCap = page && page.bytes > 0 ? page.bytes : Infinity, msCap = page && page.ms > 0 ? page.ms : Infinity, t0 = Date.now();
   const fd = fs.openSync(fp, 'r');
   // (主开发 r9089 (1)) ONLY WHOLE LINES ARE FED: the index counts a last line with no line end (its writer is still writing it) as a line;
@@ -2370,7 +2379,7 @@ function piecedGapInfo(fp, { files = [], before = null, refused = null }, opts) 
   let start = from + (own ? own.tailStartLine : 0);
   if (!own || own.whole) for (const p of parts.slice().reverse()) { if (p.held === null) break; start = p.held; if (p.held > p.from) break; }
   const said = [...parts, ...(own ? [{ fp, from, lines: null, holes }] : [])].map((p) => ({ fp: p.fp, from: p.from, lines: p.lines, ...(p.holes.length && !whole ? { holes: p.holes } : {}) })), totalLines = from + (own ? own.totalLines : 0);
-  const { dev, ino } = own ? own.fid : fs.statSync(fp), fid = { dev, ino: `${ino}+${from}` };   // THE MARK IS OF ALL ITS FILES: a file before it that comes or goes, or that can no longer be unpacked here, is another count of lines, so another mark («file-moved») — never one line number for two lines
+  const { dev, ino, size } = own ? own.fid : fs.statSync(fp), fid = { dev, ino: `${ino}+${from}`, size };   // THE MARK IS OF ALL ITS FILES: a file before it that comes or goes, or that can no longer be unpacked here, is another count of lines, so another mark («file-moved») — never one line number for two lines
   if (own && !own.whole) return { ...own, headEndLine: 0, tailStartLine: start, totalLines, gapRecords: start, fid, parts: said };
   if (start === 0 && !opts.always) return null;
   return { headEndLine: 0, tailStartLine: start, totalLines, gapRecords: start, ceiling: 'current', ...(start === 0 ? { whole: true } : {}), fid, parts: said };
@@ -2389,7 +2398,7 @@ function jsonlGapInfo(fp, ceil = null, { always = false, tail, tailIno, pieces =
   const whole = stat.size <= JSONL_HEAD_BYTES + T && !(stamped && ceil.byte > 0);   // the file is wholly resident: no gap
   if (whole && !always) return null;
   const { offsets, totalLines, size } = getJsonlLineIndex(fp);
-  const fid = { dev: stat.dev, ino: stat.ino };   // E7 step two (主开发 r9479 (1)): the file read — the hub's service makes its MARK of it and never passes these on
+  const fid = { dev: stat.dev, ino: stat.ino, size: stat.size };   // E7 step two (主开发 r9479 (1)): the file read — the hub's service makes its MARK of it and never passes these on (`size`: how long a walk of it takes, src/transcript-service.js rangeCardsOf)
   const lineAt = (byte) => { let lo = 0, hi = totalLines; while (lo < hi) { const mid = (lo + hi) >> 1; if (offsets[mid] < byte) lo = mid + 1; else hi = mid; } return lo; };
   // row B-54e3: the lines the asking window's list was read from (src/history-seam.js loadOf) · `told` = { line, byte } of what is known of this file (src/server/read-once-file.js): does that line begin there
   // `still`? A file only grows; one written anew under its own number does not begin its lines where they were. The service keeps both to itself

@@ -311,7 +311,9 @@ class ChatSearch {
     Object.assign(S, { pending: [], again: 0, stalled: false, walked: false });   // r9484 MUST 1: the spans of a page asked again (said meanwhile), its asks in a row, stopped past AGAIN_MAX
     // 主开发 r10702 (c) — LAW 1 AT THE SEARCH BAR: every page ask carries the ROAD's mark of the file its lines are lines of (the view's own
     // mark, the one its jumps carry); the hub refuses a moved file by name (an adopted fork, a replaced file) and names the present one
-    Object.assign(S, { file: (typeof this._fileMark === 'function' && this._fileMark()) || null, moved: false });
+    // …and a mark that was refused once is asked with no more (主开发 r17893): the view may hold it for as long as no older page is read, and every search began twice. `_fileNow`: what the hub said in its stead
+    const mark = (typeof this._fileMark === 'function' && this._fileMark()) || null;
+    Object.assign(S, { file: mark && this._fileNow?.was === mark ? this._fileNow.is : mark, moved: false });
     const seen = new Set();
     let before = null, landed = false;
     const land = (i) => { landed = true; this._searchResultIdx = i; this._jumpToSearchResult(i); };
@@ -341,6 +343,7 @@ class ChatSearch {
         if (data && data.refused === 'file-moved') {
           this._serverSearchResults = []; seen.clear(); before = null; landed = false; this._searchResultIdx = -1;
           if (S.moved || typeof data.file !== 'string' || !data.file) { S.failed = 'file-moved'; break; }
+          if (mark) this._fileNow = { was: mark, is: data.file };
           Object.assign(S, { moved: true, file: data.file, notSearched: [], oldRoad: null, pending: [], again: 0, stalled: false, walked: false });
           this._updateSearchStatus();
           continue;

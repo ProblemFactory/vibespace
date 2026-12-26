@@ -143,6 +143,20 @@ await leg('§2 by the line of the file', async () => {
   ask.answer({ messages: conv.slice(40, 120), fromLine: 120, toLine: 360, totalLines: 615 }); await pass(w, 100); const at = byLine(w); await pass(w, 2500);
   ok(stood && asked && at === -25 && near(byLine(w), -25) && w.v._teleported && !w.v._picture && w.v._newMsgCount === 1 && !w.seen.said.includes(LOST), 'a card with no place in either list, but with a line in the file: the page is read by that line, and the reader stands where they stood', { asked, came: w.v._newMsgCount, stood, at, said: w.seen.said, asks: hub.asks.map((a) => a.url) });
 });
+await leg('§2 by the line, though the map is of a file that is no more', async () => {
+  // 主开发 r17893: the program went on under a new id, and the hub began again: the window is drawn anew from the new file's list, nobody pressed anything, and the map is still the old file's. The page is read to find a CARD: it is found
+  // by its name in the file that stands, or not at all, so the ask carries no mark. RED: the map's old mark rides, the hub refuses the page, and the reader is taken to the newest messages
+  const wentOn = async (Of) => {
+    const conv = lined(200), w = windowAt(Of, conv, { over: SEEK }); Object.assign(w.v, { _teleported: true, _gapMinimapActive: true, _gapMapFile: 'the-old-file' });
+    await attach(w, answerOf(lined(205), 2, { turnMap: null })); const ask = hub.asks[0], mark = ask ? new URL(ask.url, 'http://hub').searchParams.get('file') : undefined, stood = stands(w), at0 = byLine(w);
+    if (ask) ask.answer(mark ? { refused: 'file-moved', file: 'the-new-file' } : { messages: conv.slice(40, 120), fromLine: 120, toLine: 360, totalLines: 615, file: 'the-new-file' });
+    await pass(w, 2600); return { road: ask?.road, mark, stood, at0, at: byLine(w), lost: w.seen.said.includes(LOST), asks: hub.asks.length };
+  };
+  const g = await wentOn(ChatView), r = await wentOn(await seekWithout('mapmark', [['handed ?? (only || page ? null : this._gapMapFile);', 'handed ?? this._gapMapFile;']]));   // stale-pins: kept — the red copy's own text
+  const laid = await wentOn(await seekWithout('mapmarklaid', [['handed ?? (only || page ? null : this._gapMapFile);', 'handed ?? (only ? null : this._gapMapFile);']]));   // stale-pins: kept — the red copy's own text
+  ok(g.road === 'line' && g.mark === null && g.stood && near(g.at, -25) && !g.lost && g.asks === 1, 'the program went on under a new id and the hub began again: the reader stands where they stood, by one page asked for with no mark', g);
+  ok(r.mark === 'the-old-file' && !near(r.at ?? NaN, -25) && laid.mark === null && laid.lost && !near(laid.at ?? NaN, -25), 'RED, each alone: the map\'s old mark rides, and the page is refused; none rides, but the page is held against the map\'s as it is laid: their place is lost', { r, laid });
+});
 await leg('§2 a View History, and who waits for nothing', async () => {
   const conv = talk(200), w = windowAt(ChatView, conv, { over: { _readOnly: true } }); w.v._reopenForce = true; w.v._reloadViewSlab({ messages: slab(conv, null).messages, totalCount: 200 }); const stood = stands(w), told = w.v.facts.length, its = hub.asks[0], ask = its?.at; if (its) pageOf(its, conv); await pass(w, 100);
   const nowhere = windowAt(await without('viewpos', [['  if (!rows.length) return roads.pos;', '  if (!rows.length) return null;']]), conv, { over: { _readOnly: true } }); nowhere.v._chatMinimap._turnMap = null; nowhere.v._reopenForce = true; nowhere.v._reloadViewSlab({ messages: slab(conv, null).messages, totalCount: 200 }); ok(hub.asks.length === 0 && nowhere.at(80) === null, 'RED (no turn, no place): a View History asks for nothing, and its reader stands at the end');

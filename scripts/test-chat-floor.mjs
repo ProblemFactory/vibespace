@@ -199,17 +199,28 @@ try {
     // that one is known to be where this list begins: EVERY first older page is asked by the record that stands on top, not the one after the refusal alone. `late`: replaced under the window, else
     // before it opened (the hub tells the facts of a file it would hold whole too, where the list's start is no line of it); read to the first line, its older cards let go of, and read again
     const replace = (w) => { fs.copyFileSync(w.fp, `${w.fp}.new`); fs.renameSync(`${w.fp}.new`, w.fp); }, FACTS = routes('facts-always', null, [['always: !ref.host && (pageAsk || ', 'always: !ref.host && (true || pageAsk || ']]).gap;
-    const climb = async (Of, late, door = null) => {
+    const climb = async (Of, late, door = null, cards = true) => {
       const w = await world(), own = HUB.gap; if (door) HUB.gap = door; if (!late) replace(w);
       try {
-        const p = await opened(Of, w, { newest: 144 }); if (late) replace(w); await toTop(p); const first = faults(p); p.seen.said.length = 0; p.v._noEarlierSaid = false;
+        const p = await opened(Of, w, { newest: 144, cards }); if (late) replace(w); await toTop(p); const first = faults(p); p.seen.said.length = 0; p.v._noEarlierSaid = false;
         p.v._dropGapSlab('trimTop'); const left = shown(p).length; await toTop(p); return [first, left, faults(p), asksOf(p, 'lines').filter((a) => a.q.before).length];
       } finally { HUB.gap = own; }
     };
     const NOID = [["&& this._gapStartFile ? this._atRoadNames().join(',') || null : null; },", '&& this._gapStartFile ? null : null; },']], LINED = [['tailStartLine: this._ownStart(data.tailStartLine), stamped: false }', 'tailStartLine: this._ownStart(data.tailStartLine), stamped: true }']];
-    const got = [await climb(Page, true), await climb(Page, false)], red = [await climb(await floorWithout('no-record', NOID), true), await climb(await floorWithout('no-record-open', NOID), false), await climb(await seekWithout('lined', LINED), true)];
-    ok(got.every((x) => J(x) === '[[],144,[],2]'), 'replaced under the window, and before it opened: up to the first line, each card once and in order, and again after the older cards were let go of; each climb asks one page by a record', got);
+    const got = [await climb(Page, true), await climb(Page, false), await climb(Page, true, null, false), await climb(Page, false, null, false)], red = [await climb(await floorWithout('no-record', NOID), true), await climb(await floorWithout('no-record-open', NOID), false), await climb(await seekWithout('lined', LINED), true)];
+    ok(got.every((x) => J(x) === '[[],144,[],2]'), 'replaced under the window, and before it opened: up to the first line, each card once and in order, and again after the older cards were let go of; each climb asks one page by a record; so too where the older pages are drawn each by itself (a list whose earlier part had not been read as it opened)', got);
     ok(red.every((x) => x[0].length > 0 && x[2].length > 0 && x[3] === 0), 'RED, three times (the start another load of that file would have, line 0, taken for this list\'s): «No earlier messages», with twenty lines above it on no page', red);
+    /** …replaced BETWEEN two older pages: the record asked by is the topmost card that stands, a card of the page before, so no page is read twice. `over`: a window that is only read has no list of its
+     *  own to go on from: its row says that the history moved, with the press that opens it again, and it asks no page by a record */
+    const between = async (Of, over = {}) => {
+      const w = await world(null, { from: 60 }), p = await opened(Of, w, { newest: 112, over }); await up(p); const one = shown(p).length; replace(w); const n = asksOf(p, 'lines').length;
+      if (over._readOnly) await up(p); else await toTop(p);
+      const since = asksOf(p, 'lines').slice(n); return { one, stood: shown(p).length, first: since[0]?.said || null, by: since.filter((a) => a.q.before).length, asks: since.length, bad: over._readOnly ? p.seen.said.map((s) => (/saved history moved/.test(s) ? 'moved' : s)).join() : faults(p) };
+    };
+    const mid = await between(Page), low = await between(await seekWithout('own-names-alone', [["[...this._messageList.querySelectorAll(':scope > .chat-gap-msg[data-gap-id]')].map((g) => g._gapUuid)", '[]']]));
+    ok(mid.one > 112 && mid.first === 'file-moved' && mid.by === 1 && J(mid.bad) === '[]' && mid.stood === WHOLE.length && low.asks > mid.asks, 'replaced between two older pages: the next one is asked by the topmost card of the page before, and the climb ends at the first line, each card once; RED (by the window\'s own cards alone): the page before is read a second time', { mid, low });
+    const view = await between(Page, { _readOnly: true }), eager = await between(await seekWithout('a-view-by-record', [['!this._teleported && !this._readOnly && this._atRoadNames()', '!this._teleported && this._atRoadNames()']]), { _readOnly: true });
+    ok(view.one > 112 && view.first === 'file-moved' && view.by === 0 && view.stood === view.one && view.bad === 'moved' && eager.by === 1 && eager.bad !== 'moved', 'a window that is only read, its file replaced between two older pages: what it shows stands, and its row says that the history moved; RED (a page by a record there too): cards of another copy above those of this one', { view, eager });
     const NOTE = "|| (seam.stamp ? seam.stamp.byte > 0 : seam.by === 'live' && activeSessions.get(req.query.sid)._historyLoaded === true && namesRecords(ref.backend))), mark:", UNSAID = routes('facts-unsaid', null, [[NOTE, '), mark:']]).gap, blank = await climb(Page, false, UNSAID);
     ok(blank[0].length > 0 && blank[3] === 0, 'RED (the hub tells no facts of a file it would hold whole, of whichever list): «No earlier messages» in a window that was opened after it was replaced, with twenty lines on no page', blank);
     /** a chat whose program went on with a saved conversation by a flag of its own (`--continue`): the list holds what was said since, from line 120 on, and says no start */
@@ -350,7 +361,7 @@ try {
     ok(row.length === 1 && lineNow(p) === turnAt(30).line, 'its page failed, the list was cut, and Retry is pressed: the press lands by the road it has now', { row, at: lineNow(p) });
     const reds = {
       'asked for by a place the list let go of': (await press(await viewWithout('jump-zero', [['Math.max(this._floorAt(), targetIdx - 20);', 'Math.max(0, targetIdx - 20);']]), F + 1))[2] < F,   // stale-pins: kept — the red copy's own text
-      'no second road': (await press(Page, F - 1, { edits: [['this.jumpToIndex(at, { older: () => (turn ? this._jumpToFileTime(turn.ts, turn.line, turn) : this._jumpByShare(at)) });', 'this.jumpToIndex(at);']] }))[0] === null,   // stale-pins: kept — the red copy's own text
+      'no second road': (await press(Page, F - 1, { edits: [['this.jumpToIndex(at, { older: () => (turn ? this._jumpToFileTime(turn.ts, turn.line, turn, of) : this._jumpByShare(at)) });', 'this.jumpToIndex(at);']] }))[0] === null,   // stale-pins: kept — the red copy's own text
       'a page that begins after the target': (await press(await viewWithout('jump-late', [['    if (older && targetIdx < from) return older();', '    ']]), 60, { at: 40, during: 100 }))[0] === null,
       'a refusal': (await press(await viewWithout('jump-refused', [['      if (older && e?.code === HISTORY_FLOOR) return older();\n', '']]), 30, { at: 40, during: 140 }))[0] === null,
     };

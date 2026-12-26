@@ -568,8 +568,7 @@ export function installChatSeek(ChatView) {
     // Retry backoff for the sentinel's scroll-driven auto-load: without it a
     // persistent failure (host down, transcript unreadable) would re-fire on
     // every scroll frame.
-    // E7 step two (主开发 r9479 (3)): `press` — 'retry' (the release's), 'reopen' (the window's own reload: a file that moved) or 'none' (a
-    // cause final for this file — no Retry that cannot help); a row without a Retry is not asked again by itself (a jump starts anew)
+    // E7 step two (主开发 r9479 (3)): `press` — 'retry' (the release's) or 'reopen' (the window's own reload: a file that moved), which is not asked again by itself
     const failed = (retryable = true, code = null, { press = 'retry' } = {}) => {
       if (quiet && press === 'retry') return;   // a row that ends the road is said all the same
       if (press !== 'retry') markerEl._gapRetryAt = Infinity;
@@ -577,7 +576,7 @@ export function installChatSeek(ChatView) {
       this._showHistoryStatus(slabFailedWords(code), {   // E1 (主开发 r7081 (b)): the cause's own sentence (a code word from the hub)
         kind: 'error', code, final: press !== 'retry',   // r9822 (d): a row that stops the road for good stays until its press or a jump
         // an explicit retry CLICK is intent — never gated by _autoPagingBlocked
-        ...(press === 'none' ? {} : press === 'reopen' ? { retry: () => this._atReopen(), retryLabel: t('Open again') } : { retry: () => this._pageUp({ press: true }) }),   // the ACT once more: the marker this page was asked by may be gone, and its place with it (chat-floor.js)
+        ...(press === 'reopen' ? { retry: () => this._atReopen(), retryLabel: t('Open again') } : { retry: () => this._pageUp({ press: true }) }),   // the ACT once more: the marker this page was asked by may be gone, and its place with it (chat-floor.js)
       });
     };
     try {
@@ -680,7 +679,7 @@ export function installChatSeek(ChatView) {
       const scrollTopBefore = this._messageList.scrollTop;
       // Element-anchored viewport preservation (same estimate-vs-real
       // content-visibility flaw as _extendTop — see _withViewportAnchor).
-      let firstInserted = null, said = null;
+      let firstInserted = null, said = null, note = null;
       const inserted = []; let older = false;
       const reader = this._gapReaderCard();   // (1) the card a person is reading, and its offset from the top edge
       const anchoredOk = this._withViewportAnchor(() => {
@@ -748,7 +747,7 @@ export function installChatSeek(ChatView) {
         const words = rangeNoteWords(data && data.cards);
         const saidOnce = rangeNoteOnce(data && data.cards) && !!this._messageList.querySelector(`.chat-range-note[data-range-note="${data.cards}"]`);
         if (words && !saidOnce) {
-          const note = document.createElement('div'); note.className = 'chat-msg chat-msg-system chat-gap-msg chat-range-note'; note.dataset.rangeNote = data.cards; note.dataset.noteOf = 'above';
+          note = document.createElement('div'); note.className = 'chat-msg chat-msg-system chat-gap-msg chat-range-note'; note.dataset.rangeNote = data.cards; note.dataset.noteOf = 'above';
           const inner = document.createElement('div'); inner.className = 'chat-system'; inner.textContent = words; note.appendChild(inner);
           this._messageList.insertBefore(note, insRef);
         }
@@ -758,7 +757,7 @@ export function installChatSeek(ChatView) {
         this._updateRuns?.();
       });
       // Next (older) slab inserts above the one we just added
-      if (firstInserted || said) markerEl._gapAnchor = firstInserted || said;   // a page of no new card: the older ones go above its sentence
+      if (firstInserted || note || said) markerEl._gapAnchor = firstInserted || note || said;   // a page of no new card: the older ones go above its sentences, the topmost of them
       if (older) markerEl._gapShort = null;   // an older part after all (a copy that left a record out); what the copy has of its own at its head (the words of a compaction) is newer, and a card of the hub's own says nothing of the file
       if (Number.isFinite(data?.fromLine)) {
         markerEl._gapCursor = data.fromLine;
@@ -1132,7 +1131,7 @@ export function installChatSeek(ChatView) {
       if (!base || this._historyNotShown || this._historyNotLoadedEl?.isConnected) return false;
       const rec = this._askRecord('info');   // its own record (r10016 (a)): where the list was drawn anew meanwhile the answer is not known
       const r = await this._gapFetch(`/api/session-history-gap?${base}&info=1&press=1${this._gapSidQ()}`), gap = this._askStill(rec) && r.ok && r.data ? r.data.gap : undefined;
-      return gap === null || gap?.tailStartLine === 0;
+      return gap === null || (gap?.tailStartLine === 0 && gap.ceiling === 'stamp');   // (a start of 0 that no stamp says is of a list that begins elsewhere: a conversation gone on with, a file that moved)
     },
 
     /** a press that reads the file by its lines (chat-needs-card _anchorLine) begins from the map's turns: a page whose probe is on its way waits for it, one whose probe failed asks once more (a file the hub holds whole has none);
@@ -1172,7 +1171,7 @@ export function installChatSeek(ChatView) {
       return line;
     },
 
-    async _jumpToFileTime(ts, line, turn = null) {
+    async _jumpToFileTime(ts, line, turn = null, of = this._gapMapFile || null) {
     this._noteUserNav('jumpToFileTime');   // minimap time landing: a reader act, not a re-measure
     // ROW B-54e3 unit 5 (主开发 r15242 (b)): A TURN MADE WHILE THE PAGE IS OPEN HAS NO LINE ON THE MAP until the hub says one (at the
     // turn's end). Its row (`turn`) names its card and the card's place in the hub's list (chat-minimap knowTurn): the
@@ -1181,9 +1180,20 @@ export function installChatSeek(ChatView) {
     // reader's — the way back to the latest, a search, a wheel — overtakes one still on its way (`over`, 主开发 r15270 (4): _readerActs, read
     // once the road's own stamps are written), as does a view drawn anew. `again`: this press, made once more by the Retry of a read that failed
     const press = (this._timePress = (this._timePress || 0) + 1);
-    const acts = () => `${(this._readerActs?.() || []).join('|')} ${this._gapRedraws || 0}`, again = () => this._jumpToFileTime(ts, line, turn);
-    let seen = acts();
-    const over = () => press !== this._timePress || acts() !== seen;
+    const mine = () => (this._readerActs?.() || []).join('|'), again = () => this._jumpToFileTime(ts, line, turn, of);
+    let seen = mine(), redraws = this._gapRedraws || 0;
+    const redrawn = () => (this._gapRedraws || 0) !== redraws, over = () => press !== this._timePress || mine() !== seen || redrawn();
+    // …BUT A PRESS THE PAGE ITSELF CROSSED IS MADE ONCE MORE, BY ITSELF (主开发 r17893): the map was of a file that is no more, and the one that stands is drawn (it was refused, and the person's second press landed); or the
+    // window was drawn anew while the place, the map or the page was read (it ended without a word). The turn's time is in hand, `at`: its line in the map as it is now. Once, and never over a newer act; crossed again, it is said
+    // `of`: THE FILE THE LINE IS A LINE OF, the map's when it was pressed: it goes with the line, for what stands by then may be of another (a new list laid by this very press, a map drawn anew under a Retry)
+    const second = this._pressOnceMore === true; this._pressOnceMore = false;
+    const onceMore = (at, why = 'crossed') => {
+      if (this._disposed || press !== this._timePress || mine() !== seen) return null;
+      if (second) { this._showHistoryStatus(t('Couldn\'t load that part of the conversation'), { kind: 'error', autoHideMs: 8000, retry: again }); return null; }
+      this._trace?.('jumpTime', { path: 'once more', why });
+      this._pressOnceMore = true;
+      return this._jumpToFileTime(ts, at, turn, this._gapMapFile || null);
+    };
     const own = turn && turn.id ? this._searchCardEl?.(turn.id) || null : null;
     if (own && this.revealRecord?.(own) !== false) {
       this._trace?.('jumpTime', { line, path: 'own' });
@@ -1193,30 +1203,34 @@ export function installChatSeek(ChatView) {
     if (!Number.isInteger(line) && turn && turn.id && Number.isInteger(turn.startIdx)) {
       this._trace?.('jumpTime', { idx: turn.startIdx, path: 'place' });
       const going = this.jumpToIndex(turn.startIdx, { id: turn.id, stale: over, again });
-      seen = acts();   // it stamped the press as its own
+      seen = mine(); redraws = this._gapRedraws || 0;   // it stamped the press as its own
       const went = await going;
-      if (went !== null) return went ? this._searchCardEl?.(turn.id) || null : null;   // landed; or failed and said, or a newer act came
+      if (went !== null) return went ? this._searchCardEl?.(turn.id) || null : redrawn() ? onceMore(line) : null;   // landed; or failed and said, or a newer act came
     }
     // Already rendered in the live view? Just scroll (tight tolerance — beyond
     // ±2s the actual turn isn't rendered and we teleport instead).
     if (!this._teleported && this._scrollToNearestTs(ts, 2000)) { this._trace?.('jumpTime', { line, path: 'near' }); this._landedFollow?.(); return null; }
     if (!Number.isInteger(line)) {
       line = await this._lineByMap(ts, over, again);
-      if (this._disposed || over() || line == null) return null;
+      if (this._disposed || over() || line == null) return redrawn() ? onceMore(null) : null;
+      of = this._gapMapFile || null;
     }
     let el = this._gapElForLine(line);
-    if (el && Number(el.dataset?.line) !== line) el = null;   // row B-54e3: a loaded page may have left the line's record out, for it stands elsewhere in the file, and the card before it is another's: the jump finds it
+    if (el && (Number(el.dataset?.line) !== line || (of && el._lineFile && el._lineFile !== of))) el = null;   // a page of another file has a line of that number too; row B-54e3: a loaded page may have left the line's record out, for it stands elsewhere in the file, and the card before it is another's: the jump finds it
     // A LINE THE HUB WAS ASKED FOR, AND HAD NO CARD AT, IS NOT READ AND DRAWN AGAIN AT EACH PRESS (主开发 r17127): what the jump came to is kept with the line and its file (`_cameTo`, the newest
     // one's), for as long as that card stands in the list
-    const asked = line, file = this._gapMapFile || null, came = this._cameTo;
-    if (!el && came && came.el.isConnected && came.file === file && came.lines.includes(line)) { el = came.el; line = came.line; }
+    const asked = line, came = this._cameTo;
+    if (!el && came && came.el.isConnected && came.file === of && came.lines.includes(line)) { el = came.el; line = came.line; }
     this._trace?.('jumpTime', { line, path: el ? 'loaded' : 'teleport' });
     if (!el) {
-      this._teleAgainNext = again;   // r15270 (7)
+      this._teleAgainNext = again; this._teleOnceNext = !second; this._teleFileNext = of;   // r15270 (7); …and the first of two; and its line's own file
       el = await this._seekTeleport(line);
-      if (this._lastTeleportRefused) return null;   // r9822 (c): a jump refused on a moved file lands nowhere
+      if (this._lastTeleportRefused) {   // r9822 (c): a jump refused on a moved file lands nowhere, by the line it had
+        const why = this._jumpMiss;
+        return why !== 'moved' && why !== 'crossed' ? null : onceMore(!this._gapMinimapActive || (this._picture && !this._picture.drawn) ? null : why === 'crossed' && (this._gapMapFile || null) === of ? asked : this._chatMinimap.lineNear(ts), why);   // (while a new list waits to be laid, the map is the old one's: this press lays it, and the map is asked again)
+      }
       if (Number.isInteger(this._teleLine)) line = this._teleLine;
-      if (el && Number(el.dataset?.line) !== asked) this._cameTo = { el, file, line, lines: [asked, line] };
+      if (el && Number(el.dataset?.line) !== asked) this._cameTo = { el, file: of, line, lines: [asked, line] };
       // r15242 (a): A JUMP THAT FAILED LEAVES THE PANE AS IT WAS — it scrolled to the drawn card nearest in time, a place nobody asked for.
       // Only a view that shows the whole conversation lands by time (r10462 (3)): that card is the turn's
       if (!el && !this._atShowsWhole?.()) {
@@ -1281,6 +1295,7 @@ export function installChatSeek(ChatView) {
     // and the file it was for, not a line alone
     const again = this._teleAgainNext || (() => this._seekTeleport(line));
     this._teleAgainNext = null;
+    const once = this._teleOnceNext === true; this._teleOnceNext = false;   // a press on the map that makes itself once more (_jumpToFileTime)
     const only = this._teleOnlyNext || null, page = this._telePageNext || null;   // chat-picture.js, handed the same way: `only` { signal }: the page alone is read, quietly, and handed back; `page`: such a page, laid now
     this._teleOnlyNext = this._telePageNext = null;
     const stale = this._teleStaleNext || null;   // r16806: the landing's own question, handed the same way: did a newer press, or the reader, come first (chat-needs-card land)
@@ -1301,8 +1316,8 @@ export function installChatSeek(ChatView) {
     // 主开发 r10016 (a): the jump's own record — the map's file it carries, the counts (a stand-in view that keeps no record — test-conversation-needs's
     // — is read by its `?.` calls, as this road's other helpers)
     // 主开发 r10742 (1): a SEARCH HIT's jump carries the mark of the file its line was found in (the bar's: jumpToFileMatch hands it, once);
-    // every other jump carries the map's
-    const teleFile = handed || (only && this._reopened ? null : this._gapMapFile);   // …but for the page of a card that is looked for after «Open again»: pressed because that file is no more. The line is read in the one that stands, and the card is found there by its name, or not
+    // a press on the map its line's own (_jumpToFileTime), every other jump the map's ('' = a line of the file as it stands now: none)
+    const teleFile = handed ?? (only || page ? null : this._gapMapFile);   // …but for a page that is read to find a card, and when it is laid: it is found there by its name, or not, in the file that stands (the map may be of the one before: refused, the reader's place was lost; 主开发 r17893). A mark handed with it still rides (chat-floor.js _stepDown)
     const rec = (only ? null : this._askRecord?.('tele', teleFile)) || { door: 'tele', file: teleFile || null };   // (a page read for a picture lands nowhere: it is no newer jump than one a person made)
     const still = (o) => !this._askStill || this._askStill(rec, o);
     if (page) { r = page.r; line = page.line; start = page.start; landed = page.landed; }
@@ -1360,15 +1375,17 @@ export function installChatSeek(ChatView) {
       this._trace?.('teleport:moved', { line });
       this._lastTeleportRefused = true;
       // r9822 (b): the MAP alone is asked again (mapOnly: the window's start is not this probe's to move); 主开发 r10016 R6: the person is
-      // told at once that the map is being drawn again, then the outcome when its probe has answered — true either way
-      this._showHistoryStatus(t('Couldn\'t jump there: this conversation\'s saved history moved — the minimap is being drawn again'), { kind: 'error', autoHideMs: 8000 });
+      // told at once that the map is being drawn again, then the outcome when its probe has answered — true either way. (`once`: the press goes on by itself, so till then it is on its way)
+      const endMap = once ? this._beginHistoryLoad(t('Jumping to that point in the conversation…')) : null;
+      if (!once) this._showHistoryStatus(t('Couldn\'t jump there: this conversation\'s saved history moved — the minimap is being drawn again'), { kind: 'error', autoHideMs: 8000 });
       this._gapMinimapActive = false; this._gapMapFile = null;
       // 主开发 r10339 (5): a sentence a person reads is true — a probe already in flight (two quick clicks after a move) is WAITED for, never
       // read as «could not be drawn»; and the outcome has a bound: past it the page says the map has not answered yet (true then)
       let mapBound = null;
       const mapDrawn = await Promise.race([(async () => { await this._initGapMinimap({ press: true, mapOnly: true }); if (this._gapMinimapLoading && this._gapMinimapWait) await this._gapMinimapWait; return true; })(), new Promise((res) => { mapBound = setTimeout(() => res(false), this._mapSayMs || 15000); })]);
-      clearTimeout(mapBound);   // r10462 (5): the bound's timer ends with its race
-      if (this._disposed || !still({ jumps: false })) { this._lastTeleportRefused = true; return null; }   // a redraw meanwhile drew its own map, or a newer jump was asked: nothing more to say
+      clearTimeout(mapBound); endMap?.();   // r10462 (5): the bound's timer ends with its race
+      if (this._disposed || !still({ jumps: false })) { if (once) this._jumpMiss = 'crossed'; this._lastTeleportRefused = true; return null; }   // a redraw meanwhile drew its own map, or a newer jump was asked: nothing more to say
+      if (once && mapDrawn && this._gapMinimapActive) { this._jumpMiss = 'moved'; this._lastTeleportRefused = true; return null; }
       this._showHistoryStatus(!mapDrawn ? t('Couldn\'t jump there: this conversation\'s saved history moved — the minimap has not answered yet') : this._gapMinimapActive ? t('Couldn\'t jump there: this conversation\'s saved history moved — the minimap is drawn again') : t('Couldn\'t jump there: this conversation\'s saved history moved, and the minimap could not be drawn again'), { kind: 'error', autoHideMs: 8000 });
       this._lastTeleportRefused = true;
       return null;
@@ -1487,7 +1504,7 @@ export function installChatSeek(ChatView) {
     if (!el && came && came.el.isConnected && came.file === (match.file || null) && came.lines.includes(line)) { el = came.el; line = match.line = came.line; }
     this._trace?.('jumpMatch', { line, path: el ? 'loaded' : 'teleport' });
     const asked = !el;
-    if (!el) { this._teleFileNext = match.file || null; this._teleAgainNext = () => this.jumpToFileMatch(match); this._teleStaleNext = match.stale || null; if (match.again) this._teleAgainNext = match.again; const sent = line, to = await this._seekTeleport(line); if (this._lastTeleportRefused) return null; if (Number.isInteger(this._teleLine)) line = match.line = this._teleLine; if (to && Number(to.dataset?.line) !== sent) this._cameTo = { el: to, file: match.file || null, line, lines: [sent, line] }; await settle(); }   // 主开发 r10742 (1): a hit's line belongs to the file the bar searched — its jump carries that mark (a moved file: the road's own «moved» row)   // E4's jump read: `startLine` 300 above the hit's line, whole=1; 主开发 r10016 R1: a search jump refused (a moved file) or crossed lands nowhere — never on a neighbour by time
+    if (!el) { this._teleFileNext = match.file ?? null; this._teleAgainNext = () => this.jumpToFileMatch(match); this._teleStaleNext = match.stale || null; if (match.again) this._teleAgainNext = match.again; const sent = line, to = await this._seekTeleport(line); if (this._lastTeleportRefused) return null; if (Number.isInteger(this._teleLine)) line = match.line = this._teleLine; if (to && Number(to.dataset?.line) !== sent) this._cameTo = { el: to, file: match.file || null, line, lines: [sent, line] }; await settle(); }   // 主开发 r10742 (1): a hit's line belongs to the file the bar searched — its jump carries that mark (a moved file: the road's own «moved» row)   // E4's jump read: `startLine` 300 above the hit's line, whole=1; 主开发 r10016 R1: a search jump refused (a moved file) or crossed lands nowhere — never on a neighbour by time
     // r15242 (a): a jump that drew nothing (its cause in _jumpMiss) leaves the pane as it was — a hit that names no card is never landed on
     // the drawn card nearest in time, unless the view shows the whole conversation
     if (asked && this._jumpMiss && !match.id && !this._atShowsWhole?.()) return null;

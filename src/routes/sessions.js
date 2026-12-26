@@ -295,11 +295,11 @@ function setup(ctx) {
     const down = Number.isFinite(startLine), read = async (line) => {
       const at = line === null ? (down ? fromLine : toLine) : line, lines = once ? ONCE.pageLines(once, at, toLine - fromLine, down ? { down, end: ceil } : {}) : { from: fromLine, to: toLine };
       if (lines.from >= lines.to) return { messages: [], fromLine: down ? at : 0, toLine: down ? ceil : at };   // from there on every record has its place elsewhere
-      const slab = await transcripts.gapSlabAt(ref, fp, lines.from, lines.to, { prefix: seam.prefix, snapEnd: down, follows: req.query.follows === '1' || line !== null, totalLines: gap.totalLines, parts: gap.parts || null, once, cutKey, results: true, ...road.opts });
+      const slab = await transcripts.gapSlabAt(ref, fp, lines.from, lines.to, { prefix: seam.prefix, snapEnd: down, follows: req.query.follows === '1' || line !== null, totalLines: gap.totalLines, parts: gap.parts || null, once, bytes: gap.read ? gap.read.fid.size : null, cutKey, results: true, ...road.opts });
       return !once ? slab : Object.assign(slab, down ? { fromLine: slab.fromLine > lines.from ? slab.fromLine : at } : { toLine: at });   // the lines passed over at its ends are covered too
     };
     try { back = await FILE.pageOf(once, read, worn, down ? { down, end: ceil } : {}); }
-    catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); const code = causeOf(e); if (code) return res.status(503).json({ error: code, code }); throw e; }
+    catch (e) { if (e && e.code === 'transcript_reader_restarting') return readerRefused(e); const why = causeOf(e), code = why || 'transcript-unreadable'; if (!why) console.error(`[history] an older page could not be made: ${(e && e.code) || 'no code'}`); return res.status(503).json({ error: code, code }); }
     const slab = back.page;
     res.json({ ...withOwn(asHeld(back.cards), slab), ...(back.said ? { takenBack: back.said } : {}), fromLine: slab.fromLine, toLine: slab.toLine, ...(landed === null ? {} : { landed }), ...(missing ? { missing } : {}), tailStartLine: gap.tailStartLine, totalLines: gap.totalLines, ...(gap.file ? { file: gap.file } : {}), ...(gap.ceiling ? { ceiling: gap.ceiling } : {}), ...(slab.runCut ? { runCut: slab.runCut } : {}), ...(slab.cards ? { cards: slab.cards } : road.cards ? { cards: road.cards } : {}) });
   });

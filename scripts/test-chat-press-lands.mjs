@@ -191,7 +191,7 @@ globalThis.document = doc0;
 {
   const map = read(MAP_JS), view = read(VIEW_JS);
   ok((map.match(/this\._jumpToTime\((turn|pendingTurn)\.ts, \1\.line, \1\)/g) || []).length === 3 && (map.match(/this\._jumpToTime\(/g) || []).length === 3, 'wiring: the map\'s three presses (click, drag, the list\'s row) each hand the row itself');
-  ok(/\(ts, line, turn\) => \{ const at = this\._mapLine \? this\._mapLine\(line\) : line; this\._noteUserNav\('minimap-time'\); return this\._jumpToFileTime\(ts, at, turn\); \}/.test(view) && (view.match(/_chatMinimap\.knowTurn\?\.\(/g) || []).length === 2, 'wiring: the view passes the row on, and tells the map of a live turn on both roads one arrives by (the live append, a reconnect\'s catch-up)');
+  ok(/\(ts, line, turn\) => \{ const at = this\._mapLine \? this\._mapLine\(line\) : line, of = this\._gapMapFile \|\| null; this\._noteUserNav\('minimap-time'\); return this\._jumpToFileTime\(ts, at, turn, of\); \}/.test(view) && (view.match(/_chatMinimap\.knowTurn\?\.\(/g) || []).length === 2, 'wiring: the view passes the row on, and tells the map of a live turn on both roads one arrives by (the live append, a reconnect\'s catch-up)');
 }
 
 // ── §2 ──
@@ -243,7 +243,7 @@ const crossed = async (Of, line, act) => {
 const NINE = { ts: T0 + 9 * 60000, id: 's:u:9', startIdx: 299 };
 const ACTS = {
   'a press on another row': (x) => x.v._jumpToFileTime(NINE.ts, undefined, NINE), 'the way back to the newest': (x) => x.v._noteUserNav('jumpToBottom'), 'a wheel': (x) => { x.v._lastPositionAt = 7; },   // stale-pins: kept — the acts' own names
-  'a search\'s landing': (x) => { x.v._search = { _lastRevealAt: 7 }; }, 'the view drawn anew': (x) => { x.v._gapRedraws = 1; },
+  'a search\'s landing': (x) => { x.v._search = { _lastRevealAt: 7 }; },
 };
 await leg('§2 overtaken while the map is asked again', async () => {
   const bad = [];
@@ -259,6 +259,68 @@ await leg('§2 overtaken while the map is asked again', async () => {
   const g = await two(ChatView), E = await seekWithout('emptied', [['await this._initGapMinimap({ press: true, mapOnly: true, again: true });', 'this._gapMinimapActive = false; this._gapMapFile = null; await this._initGapMinimap({ press: true, mapOnly: true });']]), e = await two(E);
   ok(g.maps === 1 && g.said.length === 1 && g.said[0].includes(SAID.read) && g.stands, 'two such presses at once and a read that fails: one ask, the newest says it, and the map stands with its file', g);
   ok(e.active === false && e.file === null, 'RED (the map emptied for the ask): the failed read leaves the view with no map and no file', e);
+});
+// 主开发 r17893: A PRESS THE PAGE ITSELF CROSSED LANDS — it is made once more, by itself, once
+const MOVED_SAID = 'saved history moved';
+/** a view on the map of a file that is no more: a page asked by its mark is refused, the map asked again is the present file's, where the pressed turn stands at line 4320; `redrawAt` = the asks for a page while which the window is drawn anew */
+const oldMap = (Of, { file = 'the-file', refuse = (url) => /[?&]file=the-file(&|$)/.test(url), redrawAt = [], over = {} } = {}) => {
+  const x = viewOf(Of, { _chatMinimap: fileMap(), _gapMapFile: file, async _gapFetch(url) {
+    if (/[?&]fullturnmap=1/.test(url)) { x.seen.maps++; if (x.gate) await x.gate; return mapReply(4320); }
+    x.seen.asks.push(`${(/[?&]startLine=(\d+)/.exec(url) || [])[1]} ${(/[?&]file=([^&]*)/.exec(url) || [])[1] || 'no mark'}`);
+    if (redrawAt.includes(x.seen.asks.length)) x.v._gapRedraws = (x.v._gapRedraws || 0) + 1;
+    return refuse(url) ? { ok: true, data: { refused: 'file-moved', file: 'the-file-now' } } : pageOf(4000, 4600);
+  }, _noteUserNav() { this._lastNavAt = (this._lastNavAt || 0) + 1; }, ...over });
+  return x;
+};
+const at = (r) => (r ? r.dataset.line ?? r.dataset.msgId : null);
+await leg('§2 the same press once more', async () => {
+  const x = oldMap(ChatView), r = await x.v._jumpToFileTime(TURN.ts, 4000);
+  ok(at(r) === 4320 && x.seen.asks.join() === '3700 the-file,4020 the-file-now' && x.seen.maps === 1 && x.seen.said.length === 0 && x.seen.loading.length === x.seen.ended && x.v._gapMapFile === 'the-file-now', 'the map was of a file that is no more: the map is drawn again and the press goes on to the turn\'s line in it, with no word but the loading row\'s', { r: at(r), ...x.seen, landed: x.seen.landed.length });
+  const again = oldMap(ChatView, { refuse: () => true }), r2 = await again.v._jumpToFileTime(TURN.ts, 4000);
+  ok(r2 === null && again.seen.asks.length === 2 && again.seen.landed.length === 0 && again.list.wiped === 0 && again.seen.said.length === 2 && again.seen.said.every((s) => s.includes(MOVED_SAID)), 'refused a second time: once, and no more — it is said, and the pane stands', { asks: again.seen.asks, said: again.seen.said });
+  const f = oldMap(await seekWithout('one-press', [['this._teleOnceNext = !second;', 'this._teleOnceNext = false;']])), rf = await f.v._jumpToFileTime(TURN.ts, 4000);
+  ok(rf === null && f.seen.asks.length === 1 && f.seen.said.length === 2 && f.seen.said[1].includes(MOVED_SAID), 'RED (as released): the first press is refused, and the person presses again', { asks: f.seen.asks, said: f.seen.said });
+  // the window drawn anew while the page, the map or the place was read
+  const page = oldMap(ChatView, { file: 'the-file-now', redrawAt: [1] }), rp = await page.v._jumpToFileTime(TURN.ts, 4320);
+  const map = await crossed(ChatView, 4320, (y) => { y.v._gapRedraws = 1; });
+  const place = viewOf(ChatView, { async jumpToIndex(idx, o) { place.seen.indexJumps.push(idx); if (place.seen.indexJumps.length === 1) { await tick(); this._gapRedraws = 1; return !o.stale(); } place.list.appendChild(new Card({ msgId: TURN.id })); return true; } }), rl = await place.v._jumpToFileTime(TURN.ts, undefined, TURN);
+  ok(at(rp) === 4320 && page.seen.asks.join() === '4020 the-file-now,4020 the-file-now' && page.seen.said.length === 0 && at(map.r) === 4320 && map.seen.maps === 2 && map.seen.said.length === 0 && at(rl) === TURN.id && place.seen.indexJumps.join() === '280,280' && place.seen.said.length === 0,
+    'the window drawn anew while the page of its line, the map or the page of its place was read: the press lands all the same', { page: [at(rp), page.seen.asks, page.seen.said], map: [at(map.r), map.seen.maps, map.seen.said], place: [at(rl), place.seen.indexJumps, place.seen.said] });
+  const twice = oldMap(ChatView, { file: 'the-file-now', redrawAt: [1, 2] }), rt = await twice.v._jumpToFileTime(TURN.ts, 4320);
+  ok(rt === null && twice.seen.asks.length === 2 && twice.seen.landed.length === 0 && twice.seen.said.length === 1 && twice.seen.said[0].includes(SAID.part) && typeof twice.seen.rows[0].retry === 'function', 'drawn anew a second time: it is said, with a Retry', { asks: twice.seen.asks, said: twice.seen.said });
+  const Q = await seekWithout('no-more', [["      if (second) { this._showHistoryStatus(t('Couldn\\'t load that part", "      if (true) return null;\n      if (second) { this._showHistoryStatus(t('Couldn\\'t load that part"]]), q = oldMap(Q, { file: 'the-file-now', redrawAt: [1] }), rq = await q.v._jumpToFileTime(TURN.ts, 4320), qm = await crossed(Q, 4320, (y) => { y.v._gapRedraws = 1; });
+  ok(rq === null && q.seen.asks.length === 1 && q.seen.said.length === 0 && qm.r === null && qm.seen.said.length === 0, 'RED (as released): it ends there without a word', { asks: q.seen.asks, said: q.seen.said, map: qm.seen.said });
+  // never over a newer act: one that comes while the map is asked again
+  const bad = [];
+  for (const [name, act] of Object.entries(ACTS)) {
+    let go = null; const y = oldMap(ChatView); y.gate = new Promise((res) => { go = res; });
+    const going = y.v._jumpToFileTime(TURN.ts, 4000); await tick(); const other = act(y); go(); const ry = await going; await other;
+    if (!(ry === null && y.seen.asks.length === 1 && y.seen.said.length === 0 && y.seen.landed.length === (name === 'a press on another row' ? 1 : 0))) bad.push({ name, asks: y.seen.asks, said: y.seen.said, landed: y.seen.landed.length });
+  }
+  ok(bad.length === 0, `never over a newer act (${Object.keys(ACTS).join(', ')}): the press is not made again, and says nothing`, bad);
+});
+await leg('§2 a line goes with the file it is a line of', async () => {
+  // the hub's answer for a list of another file waits to be laid (chat-picture.js `_picture`), and a press lays it: the map of before is forgotten with the list it was drawn for
+  const lays = { _noteUserNav() { this._lastNavAt = (this._lastNavAt || 0) + 1; if (this._picture) { this._picture = null; this._gapMapFile = null; this._gapMinimapActive = false; } } };
+  const NO_WAIT = ["onceMore(!this._gapMinimapActive || (this._picture && !this._picture.drawn) ? null", 'onceMore(!this._gapMinimapActive ? null'], NO_FILE = ['this._teleOnceNext = !second; this._teleFileNext = of;', 'this._teleOnceNext = !second;'];
+  const what = (x, r) => ({ at: at(r), asks: x.seen.asks.join(), maps: x.seen.maps, said: x.seen.said.length });
+  // it comes while the page of the press is read: that ask is crossed, and the same press made again lays the list
+  const under = async (Of) => { const x = oldMap(Of, { redrawAt: [1], over: lays }), read1 = x.v._gapFetch; x.v._gapFetch = async function (url) { const r = await read1.call(this, url); if (x.seen.asks.length === 1 && !x.seen.maps) this._picture = {}; return r; }; return what(x, await x.v._jumpToFileTime(TURN.ts, 4000)); };
+  const u = await under(ChatView), uSaid = await under(await seekWithout('no-wait', [NO_WAIT])), uRed = await under(await seekWithout('no-wait-no-file', [NO_WAIT, NO_FILE]));
+  ok(u.at === 4320 && u.asks === '3700 the-file,4020 the-file-now' && u.maps === 1 && u.said === 0, 'a list of another file came while the page was read: the press goes on by the map of that file', u);
+  ok(uSaid.at === null && uSaid.asks === '3700 the-file,3700 the-file' && uSaid.said > 0 && uRed.at === 4000 && uRed.asks === '3700 the-file,3700 no mark' && uRed.said === 0, 'RED: the old line handed on is refused by its file, and said; without its file it lands on another message, with no word', { uSaid, uRed });
+  // it waits already when the person presses: the door itself lays it
+  const door = (src) => { const a = src.indexOf('(ts, line, turn) => { const at = this._mapLine'); return new Function(`return ${src.slice(a, src.indexOf('\n', a)).replace(/\);$/, '')};`); }, VIEW = read(VIEW_JS), pressed = async (src) => { const x = oldMap(ChatView, { over: lays }); x.v._picture = {}; return what(x, await door(src).call(x.v)(TURN.ts, 4000)); };
+  const w = await pressed(VIEW), wRed = await pressed(anchored(VIEW, 'return this._jumpToFileTime(ts, at, turn, of); }', 'return this._jumpToFileTime(ts, at, turn); }', 'the door hands no file'));
+  ok(w.at === 4320 && w.asks === '3700 the-file,4020 the-file-now' && w.said === 0 && wRed.at === 4000 && wRed.asks === '3700 no mark', 'a press on the map while such a list waits: refused by the file its line is of, and made once more by the map of the new one; RED: another message', { w, wRed });
+  // its Retry, when the map was drawn anew meanwhile
+  const later = async (Of) => { let n = 0; const x = oldMap(Of), read1 = x.v._gapFetch; x.v._gapFetch = async function (url) { return n++ ? read1.call(this, url) : { ok: false, data: null }; }; await x.v._jumpToFileTime(TURN.ts, 4000); x.v._gapMapFile = 'the-file-now'; return what(x, await x.seen.rows[0].retry()); };
+  const l = await later(ChatView), lRed = await later(await seekWithout('retry-no-file', [['again = () => this._jumpToFileTime(ts, line, turn, of);', 'again = () => this._jumpToFileTime(ts, line, turn);']]));
+  ok(l.at === 4320 && l.asks === '3700 the-file,4020 the-file-now' && lRed.at === 4000 && lRed.asks === '3700 the-file-now', 'the Retry of such a press carries the file too; RED: the old line, asked for in the new file', { l, lRed });
+  // a card that stands here with that number, of a page of another file
+  const beside = async (Of) => { const x = oldMap(Of), el = new Card({ line: 4000, msgId: 's:u:other' }, { gap: true }); el._lineFile = 'the-file-now'; x.list.appendChild(el); return what(x, await x.v._jumpToFileTime(TURN.ts, 4000)); };
+  const b = await beside(ChatView), bRed = await beside(await seekWithout('any-file', [['|| (of && el._lineFile && el._lineFile !== of))) el = null;', ')) el = null;']]));
+  ok(b.at === 4320 && b.asks === '3700 the-file,4020 the-file-now' && bRed.at === 4000 && bRed.asks === '', 'a drawn card with that number in another file is not the line\'s; RED: the press goes to it', { b, bRed });
 });
 await leg('§2 the newest press', async () => {
   let go = null; const stales = [];
@@ -374,7 +436,7 @@ await leg('§3 …where two jumps cross, and inside a part that is loaded', asyn
   };
   const byMap = (v) => v._jumpToFileTime(T0 - 9000000 + 4320 * 1000, 4320), byHit = (v) => v.jumpToFileMatch({ line: 4320, ts: T0 - 5000000, id: 's:u:once' });
   const m = await inside(ChatView, byMap), h = await inside(ChatView, byHit), own = await inside(ChatView, byMap, null);
-  const M = await inside(await seekWithout('loaded-map', [['if (el && Number(el.dataset?.line) !== line) el = null;', '']]), byMap), H = await inside(await seekWithout('loaded-hit', [['if (el && match.id && Number(el.dataset?.line) !== line && el !== byId()) el = null;', '']]), byHit);
+  const M = await inside(await seekWithout('loaded-map', [['if (el && (Number(el.dataset?.line) !== line || (of && el._lineFile && el._lineFile !== of))) el = null;', '']]), byMap), H = await inside(await seekWithout('loaded-hit', [['if (el && match.id && Number(el.dataset?.line) !== line && el !== byId()) el = null;', '']]), byHit);
   ok(m.at === 1200 && m.asks === 1 && h.at === 1200 && h.asks === 1 && own.at === 4320 && own.asks === 0, 'a line the loaded part passed over: the hub is asked, and the jump lands at the record\'s own place; a line whose card is loaded asks nothing', { m, h, own });
   ok(M.asks === 0 && M.at !== 1200 && H.asks === 0 && H.at !== 1200, 'REDS (the card before it taken for it): the press lands on another message, by either road', { M, H });
   // THE SAME PRESS ONCE MORE (主开发 r17127): what the hub had for the line stands on the screen, and is not read and drawn again. A line whose record draws no card (the page it asked for has none there),
@@ -383,7 +445,7 @@ await leg('§3 …where two jumps cross, and inside a part that is loaded', asyn
   const none = { ...pageOf(4020, 4620) }; none.data = { ...none.data, messages: none.data.messages.filter((m) => m.srcLine !== 4320) }; const there = roundFirst(900, 1500), hit2 = (v) => v.jumpToFileMatch({ line: 4320, ts: T0 - 5000000, id: 's:u:once', file: 'f1' });
   const two = [await twice(ChatView, byMap, none), await twice(ChatView, hit2, none), await twice(ChatView, byMap, there), await twice(ChatView, hit2, there)], again2 = [await twice(ChatView, byMap, none, (x) => { x.v._gapMapFile = 'f2'; }), await twice(ChatView, byMap, none, (x) => { x.v._cameTo.el.remove(); })];
   ok(two.every((x) => / 1$/.test(x) && x.split(' ')[0] === x.split(' ')[1]) && again2.every((x) => / 2$/.test(x)), 'a second press on such a line lands where the first did and asks nothing; a line of another file, or a card that has gone, is asked for again', { two, again2 });
-  const KM = await twice(await seekWithout('press-forgets', [['if (el && Number(el.dataset?.line) !== asked) this._cameTo = { el, file, line, lines: [asked, line] };', '']]), byMap, none), KH = await twice(await seekWithout('hit-forgets', [[' if (to && Number(to.dataset?.line) !== sent) this._cameTo = { el: to, file: match.file || null, line, lines: [sent, line] };', '']]), hit2, none);
+  const KM = await twice(await seekWithout('press-forgets', [['if (el && Number(el.dataset?.line) !== asked) this._cameTo = { el, file: of, line, lines: [asked, line] };', '']]), byMap, none), KH = await twice(await seekWithout('hit-forgets', [[' if (to && Number(to.dataset?.line) !== sent) this._cameTo = { el: to, file: match.file || null, line, lines: [sent, line] };', '']]), hit2, none);
   ok(/ 2$/.test(KM) && / 2$/.test(KH), 'REDS (what the jump came to not kept): six hundred lines are read and drawn once more at each press', { KM, KH });
 });
 /** cards that put themselves into the list as they are built (chat-renderers: an error, a full context, a refused model): every tenth of a page's; `boom` = the line whose card cannot be drawn */
@@ -726,9 +788,12 @@ await leg('§3 a page of no new card, the hub\'s own cards not placed', async ()
   const last = pageWith(4620, 5220, [], { ...LOST, totalLines: 5220 }), filled = pageWith(4620, 5220, [lineCard(4700)], { totalLines: 5220 }), found = await go(ChatView, [last, filled], 'down'), late = await go(ChatView, [last, last], 'down');
   const LEFT = await seekWithout('said-stays', [['if (this._gapDownSaid) { this._gapDownSaid.remove(); this._gapDownSaid = null; }', '']]), stays = await go(LEFT, [last, filled], 'down');
   ok(found.list === `${OWN} 4700` && late.list === `${OWN} said` && stays.list === `${OWN} said 4700`, 'the file\'s last lines with no card: found at the next ask, the cards come and the sentence is gone; not found, it stands once; RED (left standing): it says of the cards below it that they are missing', { found, late, stays });
-  const SILENT = await seekWithout('bare-silent', [['      if (!words) return null;\n      const row', '      if (!words || bare) return null;\n      const row']]), UNDER = await seekWithout('under', [['if (firstInserted || said) markerEl._gapAnchor = firstInserted || said;', 'if (firstInserted) markerEl._gapAnchor = firstInserted;']]);   // stale-pins: kept — the red copy's own text
+  const SILENT = await seekWithout('bare-silent', [['      if (!words) return null;\n      const row', '      if (!words || bare) return null;\n      const row']]), UNDER = await seekWithout('under', [['if (firstInserted || note || said) markerEl._gapAnchor = firstInserted || note || said;', 'if (firstInserted) markerEl._gapAnchor = firstInserted;']]);   // stale-pins: kept — the red copy's own text
   const s = [await go(SILENT, [HELD], 'up'), await go(SILENT, [NOCARD], 'down')].map((x) => x.list), u = (await go(UNDER, [HELD, whole], 'up')).list;
   ok(J(s) === J([OWN, OWN]) && u === `said 3000 3004 ${OWN}`, 'REDS: such a page left silent (as in the first form): cards are missing and nothing says it; the older cards laid under its sentence', { s, u });
+  // …and the sentence of a page the hub drew by itself (its earlier part was still being read) is the topmost of such a page as well: the next page's cards go above it
+  const LATE = pageWith(3420, 4020, [lineCard(4316)], { cards: 'late' }), above = await go(ChatView, [LATE, whole], 'up'), NOTED = await seekWithout('noted-under', [['if (firstInserted || note || said) markerEl._gapAnchor = firstInserted || note || said;', 'if (firstInserted || said) markerEl._gapAnchor = firstInserted || said;']]), beneath = await go(NOTED, [LATE, whole], 'up');   // stale-pins: kept — the red copy's own text
+  ok(above.list === `3000 3004 said ${OWN}` && beneath.list === `said 3000 3004 ${OWN}`, 'a page drawn by itself, all its cards standing here already: the older ones go above its sentence too; RED (that sentence passed over): under it', { above, beneath });
 }));
 await leg('§3 what changes while a page is on its way', async () => {
   // the hub answers with its cards as they stand; the edit made after that comes by the socket BEFORE the page is drawn
@@ -1167,9 +1232,9 @@ await leg('§8 «no record» is said only of the file\'s first line', async () =
   const NC = await needsWithout('said'), kept = { over: { _historyNotShown: true } }, unread = { over: { _historyNotLoadedEl: { isConnected: true } } };
   /** the conversation redrawn while the hub is asked, from a history read again (what was learned of the list is forgotten with it): the answer is of a list that is gone */
   const crossed = (times) => ({ over: { async _gapFetch() { if (times-- > 0) { this._gapRedraws = (this._gapRedraws || 0) + 1; this._gapForgets = (this._gapForgets || 0) + 1; } return { ok: true, data: { gap: null } }; } } });
-  const told = [await end(NC, null), await end(NC, { tailStartLine: 0 }), await end(NC, null, { start: 0 })], dark = [await end(NC, { tailStartLine: 6000 }), await end(NC, { tailStartLine: 6000 }, { start: 0 }), await end(NC, undefined)], away = [await end(NC, null, kept), await end(NC, null, unread), await end(NC, null, { list: ofPart }), await end(NC, null, { list: ofPart, start: 0 })];
-  ok(told.every((x) => x === 'end kept 1'), 'the hub says there is no older part, or one that begins at line 0: «asked before the record was kept»', told);
-  ok(J(dark) === J(['null unfound 1', 'null unfound 1', 'null unread 1']), 'its list begins further down the file, or it could not say: not known, and the sentence is not said', dark);
+  const told = [await end(NC, null), await end(NC, { tailStartLine: 0, ceiling: 'stamp' }), await end(NC, null, { start: 0 })], dark = [await end(NC, { tailStartLine: 6000 }), await end(NC, { tailStartLine: 6000 }, { start: 0 }), await end(NC, { tailStartLine: 0 }), await end(NC, undefined)], away = [await end(NC, null, kept), await end(NC, null, unread), await end(NC, null, { list: ofPart }), await end(NC, null, { list: ofPart, start: 0 })];
+  ok(told.every((x) => x === 'end kept 1'), 'the hub says there is no older part, or that the list this window is drawn from begins at line 0: «asked before the record was kept»', told);
+  ok(J(dark) === J(['null unfound 1', 'null unfound 1', 'null unfound 1', 'null unread 1']), 'its list begins further down the file, or nobody can say where (line 0 as the file stands now, with no list to go by), or it could not say: not known, and the sentence is not said', dark);
   const over = [await end(NC, null, crossed(1)), await end(NC, null, crossed(9))];
   ok(J(over) === J(['end kept 0', 'null unread 0']), 'the conversation drawn again while the hub was asked: the answer is of the list before it, so it is asked once more; drawn again under that one too, the sentence is not said: that part could not be loaded', over);
   ok(away.every((x) => x === 'null unfound 0'), 'a history kept back or not loaded (the list is the program\'s own output till then), a conversation whose earlier part is not here, in the window or on the page read: the same, and the hub is not asked', away);

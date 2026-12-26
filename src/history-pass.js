@@ -518,7 +518,7 @@ function passable(backend) {
 
 // ── THE KEPT SEED (主开发 r9606, the ten lines of 12-08 03:40Z, r10160): a pass's state kept on disk so a later open of a long
 // conversation resumes from it instead of walking the whole file. ONE v8 blob: its FORMAT VERSION beside the pass's INPUTS MARK (a state
-// another hub wrote is dropped, never restored into another shape — r10160 (b)); the file it names; the pass's LAST checkpoint (a run
+// another hub wrote is dropped, never restored into another shape — r10160 (b)); the file it names; one checkpoint of the pass (keptCheckpoint; a run
 // start: a checkpoint is never taken mid-run) with the digest of the file's bytes before it; the mint table's columns (read as of the
 // checkpoint's line, as a range reads them). No ledger: the leg compares a kept seed with the whole's (test-range-identity §27).
 const KEPT_V = 2;   // 2: a table written before counted one name in two as minted once at most (hashPair)
@@ -539,9 +539,13 @@ const MARKS = new Map();   // backend → its mark (made once a process: one fre
 function keptMark(backend = 'claude') { let m = MARKS.get(backend); if (!m) { m = markOf(shapeOf(backend)); MARKS.set(backend, m); } return m; }
 /** the kept state's file name (law d): opaque — a hash of the file's identity, the prefix and the thread, never a path, a title or words */
 const keptName = (dev, ino, prefix, threadId) => crypto.createHash('sha256').update(`${dev}:${ino}:${prefix}:${threadId || ''}`).digest('hex');
+/** the checkpoint a kept state carries: the newest that begins at or before the byte `below` (a list opened later begins behind it), else the last one */
+function keptCheckpoint(pass, below = Infinity) {
+  const all = (pass && pass.checkpoints) || [];
+  return all.findLast((c) => c.start <= below) || all[all.length - 1] || null;
+}
 /** → the kept state's bytes (a Buffer), or null when the pass cannot be kept (not hashed, no checkpoint) */
-function keptOf(pass, file) {
-  const cp = pass && pass.checkpoints[pass.checkpoints.length - 1];
+function keptOf(pass, file, cp = keptCheckpoint(pass)) {
   if (!pass || !pass.hash || !cp || typeof cp.hashAt !== 'string') return null;
   const t = pass.mints;
   return v8.serialize({ v: KEPT_V, mark: keptMark(pass.backend), sig: pass.sig, backend: pass.backend, prefix: pass.prefix, threadId: pass.threadId, file,
@@ -578,4 +582,4 @@ function keptParse(buf, { maxBytes = Infinity, sig = null } = {}) {
 /** tests only: a narrow hash (4 bits plants collisions by count); null restores the 64-bit pair */
 function _setHashBitsForTest(bits) { HASH_MASK = bits == null ? 0xffffffff : ((1 << bits) - 1) >>> 0; }
 
-module.exports = { createPass, rangeAt, seedAt, applySeed, passable, CARRIED, NOT_A_MERGE, CONVERTER_LOCALS, RUN_STATE, WIRING, LET_GO, GLOBAL, CODE_CHANGE_SEED_MAX, FOLD_LINES_MAX, withInputs, inputsSig, withLine, CHECKPOINT_EVERY, WINDOW, MintTable, Ledger, KEPT_V, keptName, keptOf, keptParse, keptMark, _shapeOfForTest: shapeOf, _markOfForTest: markOf, _setHashBitsForTest };
+module.exports = { createPass, rangeAt, seedAt, applySeed, passable, CARRIED, NOT_A_MERGE, CONVERTER_LOCALS, RUN_STATE, WIRING, LET_GO, GLOBAL, CODE_CHANGE_SEED_MAX, FOLD_LINES_MAX, withInputs, inputsSig, withLine, CHECKPOINT_EVERY, WINDOW, MintTable, Ledger, KEPT_V, keptName, keptCheckpoint, keptOf, keptParse, keptMark, _shapeOfForTest: shapeOf, _markOfForTest: markOf, _setHashBitsForTest };

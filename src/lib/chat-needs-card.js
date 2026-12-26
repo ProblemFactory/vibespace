@@ -1089,7 +1089,7 @@ export class NeedsCards {
     // a waiting question whose row names its line and no place in the list (none, or −1): that line first, and nothing is searched where it holds the card
     const ask = item.action?.requestId != null ? (view._pendingAsks || []).find((a) => a && String(a.requestId) === String(item.action.requestId)) : null;
     if (ask && Number.isInteger(ask.line) && (ask.msgIndex == null || ask.msgIndex < 0) && typeof view.jumpToFileMatch === 'function') {
-      const there = await byLine({ id: ask.msgId || null, line: ask.line, ts: Number(ask.at) || Number(item.createdAt) || 0, file: view._gapMapFile || null }, false);
+      const there = await byLine({ id: ask.msgId || null, line: ask.line, ts: Number(ask.at) || Number(item.createdAt) || 0, file: '' }, false); // (the hub says the line of the file as it stands now, which the map may not be of: no mark)
       if (there !== undefined) return there;
     }
     // ③ its record outside what is loaded: the history read TOWARD it — up or down (r2: only upward, and an ask filed BELOW

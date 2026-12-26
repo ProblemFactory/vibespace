@@ -827,7 +827,7 @@ function paged(store, payload, run) {
     if (Array.isArray(r) && r.unjudged) return { result: { __turns: r.slice(), unjudged: r.unjudged } };
     return out;
   } catch (e) {
-    if (e && e.code === MORE) { store.stats.pages++; return { result: { __foldMore: { pos: e.pos, size: e.size, long: e.long || null } } }; }
+    if (e && e.code === MORE) { store.stats.pages++; return { result: { __foldMore: { pos: e.pos, size: e.size, long: e.long || null, ...(Number.isFinite(e.walked) ? { walked: e.walked } : {}) } } }; }
     throw e;
   } finally { _page = prev; store.atOpEnd(store.bytes() > before); }
 }

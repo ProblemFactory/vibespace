@@ -156,8 +156,8 @@ await leg('§1 «Open again»', async () => {
     const { v, seen } = viewOf(Of, { _reloadHistory() { } }), get = () => { void v._pageByLine(30, new AbortController().signal); const a = seen.asks.at(-1); a.answer({ ok: true, data: { messages: [], fromLine: 0, toLine: 600 } }); return `${/[?&]startLine=0&/.test(a.url) ? 'by its line' : a.url}, ${/[?&]file=/.test(a.url) ? 'with the mark' : 'no mark'}`; };
     draw(v, 1); seen.asks[0].answer(mapReply(200, 'file-1')); await tick(); const before = get(); v._atReopen(); const after = get(); await tick(); quiet(v); return [before, after];
   };
-  const page = await asked(ChatView), old = await asked(await seekWithout('old-mark', [['handed || (only && this._reopened ? null : this._gapMapFile);', 'handed || this._gapMapFile;']]));   // stale-pins: kept — the red copy's own text
-  ok(J(page) === J(['by its line, with the mark', 'by its line, no mark']) && old[1] === 'by its line, with the mark', 'and the card a person was reading in a jumped view is looked for in the file that stands; RED: by the old file\'s mark, which the hub refuses: their place is lost', { page, old });
+  const page = await asked(ChatView), old = await asked(await seekWithout('old-mark', [['handed ?? (only || page ? null : this._gapMapFile);', 'handed ?? this._gapMapFile;']]));   // stale-pins: kept — the red copy's own text
+  ok(J(page) === J(['by its line, no mark', 'by its line, no mark']) && old[1] === 'by its line, with the mark', 'and the card a person was reading in a jumped view is looked for by its name in the file that stands, before the press and after it; RED: by the old file\'s mark, which the hub refuses: their place is lost', { page, old });
 });
 await leg('§1 what a search found', async () => {
   // 主开发 r17530 (14): its hits count the places of the list they were found in

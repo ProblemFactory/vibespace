@@ -844,11 +844,11 @@ class ChatView {
     // see a minimap drag, so the landing itself is the navigation stamp
     // (round-2 verifier's MAJOR: a minimap/search/run-bar jump 400ms into a
     // desktop resume was yanked back to the live tail 2.2s later).
-    // (`_mapSeat`, `_mapLine`: the map may be the old list's, src/lib/chat-picture.js; `ts`: a turn whose place in the new one is not known)
+    // (`of`: the map's file, taken before the press lays a list that waits; `_mapSeat`, `_mapLine`: the map may be the old list's, src/lib/chat-picture.js; `ts`: a turn whose place in the new one is not known)
     this._chatMinimap = new ChatMinimap(container, this._messageList,
       // (`older`: a place the hub's list let go of, src/lib/chat-floor.js: the turn's own time, or that place's share of the older part)
-      (idx, turn) => { const at = this._mapSeat?.(idx) ?? idx; this._noteUserNav('minimap'); return at.ts ? this._jumpToFileTime(at.ts, null) : this.jumpToIndex(at, { older: () => (turn ? this._jumpToFileTime(turn.ts, turn.line, turn) : this._jumpByShare(at)) }); },
-      (ts, line, turn) => { const at = this._mapLine ? this._mapLine(line) : line; this._noteUserNav('minimap-time'); return this._jumpToFileTime(ts, at, turn); });
+      (idx, turn) => { const at = this._mapSeat?.(idx) ?? idx, of = this._gapMapFile || null; this._noteUserNav('minimap'); return at.ts ? this._jumpToFileTime(at.ts, null) : this.jumpToIndex(at, { older: () => (turn ? this._jumpToFileTime(turn.ts, turn.line, turn, of) : this._jumpByShare(at)) }); },
+      (ts, line, turn) => { const at = this._mapLine ? this._mapLine(line) : line, of = this._gapMapFile || null; this._noteUserNav('minimap-time'); return this._jumpToFileTime(ts, at, turn, of); });
     this._chatMinimap.listFrom = () => this._floorAt();
     // Sync minimap bounds on resize
     // Minimap ResizeObserver is handled by ChatMinimap internally

@@ -947,9 +947,9 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
     // echo deferred undrawn — B-172e); the REAL jumps, the REAL landing writer, the REAL _fetchMessagePage / _onOp (the echo
     // held during the fetch); the older page answers first (requests are answered in order)
     console.log('⑩f THE TAIL r6 — a reader act is stamped when it starts, never when its page lands: an older jump landing late never drops a newer ↓ / send / card');
-    const R6 = { jumpToPendingAsk: method('  async jumpToPendingAsk(', '  /** A helper card\'s lifecycle chip'), _jumpToFileTime: methodOf(SEEKS, '    async _jumpToFileTime(ts, line, turn = null) {', '    _scrollElStable(el, ') };
+    const R6 = { jumpToPendingAsk: method('  async jumpToPendingAsk(', '  /** A helper card\'s lifecycle chip'), _jumpToFileTime: methodOf(SEEKS, '    async _jumpToFileTime(ts, line, turn = null, of = this._gapMapFile || null) {', '    _scrollElStable(el, ') };
     ok(verdictOf(Object.values(R6).every((f) => typeof f === 'function')), 'the REAL jumpToPendingAsk (chat-view.js) and _jumpToFileTime (chat-view-seek.js) are read out of the sources', Object.keys(R6).filter((k) => typeof R6[k] !== 'function'));
-    const MINIMAP = /\(idx, turn\) => \{ const at = this\._mapSeat\?\.\(idx\) \?\? idx; this\._noteUserNav\('minimap'\); return at\.ts \? this\._jumpToFileTime\(at\.ts, null\) : this\.jumpToIndex\(at, \{ older: /.test(CVS) && /\(ts, line, turn\) => \{ const at = this\._mapLine \? this\._mapLine\(line\) : line; this\._noteUserNav\('minimap-time'\); return this\._jumpToFileTime\(ts, at, turn\); \}/.test(CVS);
+    const MINIMAP = /\(idx, turn\) => \{ const at = this\._mapSeat\?\.\(idx\) \?\? idx, of = this\._gapMapFile \|\| null; this\._noteUserNav\('minimap'\); return at\.ts \? this\._jumpToFileTime\(at\.ts, null\) : this\.jumpToIndex\(at, \{ older: /.test(CVS) && /\(ts, line, turn\) => \{ const at = this\._mapLine \? this\._mapLine\(line\) : line, of = this\._gapMapFile \|\| null; this\._noteUserNav\('minimap-time'\); return this\._jumpToFileTime\(ts, at, turn, of\); \}/.test(CVS);
     const raf6 = globalThis.requestAnimationFrame; globalThis.requestAnimationFrame = () => 0; // (the REAL centring loops: their first step only)
     try {
       /** press 1 = the OLDER jump (`road`), its page held; press 2 while it is out = ↓ or a send (`press`), its tail page held */
@@ -1029,7 +1029,7 @@ console.log('⑩b THE TAIL r2 — the end is the display order\'s; the landing r
         _noteUserNav: methodOf(src.CVS, '  _noteUserNav(via) {', '  /** Did the READER position'), _notePositioning: methodTo(src.CVS, '  _notePositioning(via) {'),
         jumpToIndex: methodOf(src.CVS, '  async jumpToIndex(', '  // Jump to the bottom of the conversation.'), jumpToBottom: methodOf(src.CVS, '  async jumpToBottom(', '  /** Replay the live ops a tail fetch held'),
         jumpToPendingAsk: methodOf(src.CVS, '  async jumpToPendingAsk(', '  /** A helper card\'s lifecycle chip'), _landOnHeader: methodOf(src.CVS, '  _landOnHeader(run) {', '  // Collapse from the bar/footer'),
-        _jumpToFileTime: methodOf(src.SEEKS, '    async _jumpToFileTime(ts, line, turn = null) {', '    _scrollElStable(el, '), jumpToFileMatch: methodOf(src.SEEKS, '    async jumpToFileMatch(match) {', '    _scrollToNearestTs('),
+        _jumpToFileTime: methodOf(src.SEEKS, '    async _jumpToFileTime(ts, line, turn = null, of = this._gapMapFile || null) {', '    _scrollElStable(el, '), jumpToFileMatch: methodOf(src.SEEKS, '    async jumpToFileMatch(match) {', '    _scrollToNearestTs('),
         _jumpToSearchResult: methodOf(src.SRCH, '  async _jumpToSearchResult(idx) {', '  // ── Highlight Layer'), _revealInEl: methodOf(src.SRCH, '  _revealInEl(el) {', '  /**\n   * Full-file jumps land'),
         _revealNearest: methodOf(src.SRCH, '  _revealNearest(el) {', '  /**\n   * Bring a highlight range'),
         // r8: the press that keeps the tail; the resume repair, un-stubbed (r7's census stubbed _endResumeSettle and never saw

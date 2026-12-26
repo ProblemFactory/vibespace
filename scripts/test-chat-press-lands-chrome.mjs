@@ -113,7 +113,7 @@ if (args.includes('--version')) { console.log('2.1.281 (Claude Code) stub'); pro
 if (args.includes('--help')) { console.log('Usage: claude [options]'); process.exit(0); }
 const SID = ${J(SID)}, FILE = ${J(FILE)}, MODEL = 'claude-fable-5';
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
-const write = (o) => { const r = { parentUuid: null, isSidechain: false, userType: 'external', cwd: process.cwd(), sessionId: SID, version: '2.1.281', ...o, uuid: randomUUID(), timestamp: new Date().toISOString() }; fs.appendFileSync(FILE, JSON.stringify(r) + '\\n'); return r; };
+const write = (o) => { const r = { parentUuid: null, isSidechain: false, userType: 'external', cwd: process.cwd(), sessionId: SID, version: '2.1.281', ...o, uuid: o.uuid || randomUUID(), timestamp: new Date().toISOString() }; fs.appendFileSync(FILE, JSON.stringify(r) + '\\n'); return r; };
 const both = (o) => out({ ...write(o), session_id: SID, parent_tool_use_id: null });
 const usage = { input_tokens: 1, output_tokens: 1 };
 const said = (id, content, stop) => both({ type: 'assistant', message: { id, type: 'message', role: 'assistant', model: MODEL, content, stop_reason: stop, usage } });
@@ -132,7 +132,7 @@ function take(m, line) {
     return;
   }
   const w = m.type === 'user' && /PRL[0-9a-z]+/.exec(line); if (!w) return;
-  write({ type: 'user', message: m.message });
+  write({ type: 'user', message: m.message, uuid: m.uuid });   // the CLI keeps the uuid the wrapper stamped on the frame as its record's own: by it the card learns its line
   setTimeout(() => {
     if (/\\bASK\\b/.test(line)) {
       const input = { command: 'ls work', description: 'List the folder' };

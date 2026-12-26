@@ -317,6 +317,7 @@ const mb = (n) => `${Math.round((Number(n) || 0) / 1048576)} MB`;
 // a close the rescue's worker could not make is SAID with the rescue (test-fd-close-census: no close under an empty catch)
 const saidCloses = (faults, mark) => { if (Array.isArray(faults) && faults.length) console.warn(`[transcript] rescue: a file it opened could not be closed beside the transcript of ${convIdWords(mark)} (${faults.join('; ')})`); };
 const RANGE_BYTES = 4 * 1024 * 1024, RANGE_WAIT_MS = 10000, RANGE_LATE = Symbol('late');
+const PAGE_WAIT_MS = 1500;   // NOBODY WAITS LONGER THAN BEFORE (主开发 r17893): an older page is there within two seconds. It waits this long for the one read of its file, and not at all where what is left of that read cannot be done in it (rangeCardsOf); the hub's own page is made then, in the rest, and the read goes on for the next one. RANGE_WAIT_MS is the wait for the results of a page's calls
 const FILE_FAULTS = new Set(['EACCES', 'EPERM', 'ENOENT', 'EIO', 'EISDIR', 'ENOTDIR', 'transcript-unreadable']);   // a range's failure that is the FILE's   // E4 stage 1: a range's records, the route's wait
 const NOT_THERE = new Set(['ENOENT', 'ENOTDIR', 'ENAMETOOLONG', 'ELOOP']), SEARCH_HOLD_MS = 60000;   // r15241: a place with no file (the worker's own answer; a name no folder can hold and a link that ends nowhere, as the finder's look read them); a search that ran out its bound is not sent again for a minute
 /** chat.hideEmptyHooks as the hub's own conversion reads it (server.js sets MessageManager.getSetting) — handed to the convert lane */
@@ -373,7 +374,7 @@ const readRefusal = (e) => { console.warn(`[transcript] an older range could not
 const BULK = require('./bulk-read');   // B-cd4b r1062: the bulk mark's ONE place
 // ── E4 (c) LINES 6–10 (主开发 r9514 / r9600): WHEN A CONVERSATION's PASS IS WALKED, AND THE SEED AT A SHOWN ATTACH ──
 // SINCE 主开发 r17700 / r17789 NOBODY CHOOSES IT, AND ONLY A CONVERSATION WITH AN OLDER PART IS WALKED: one whose list the hub holds from its
-// file's first line is answered from memory alone (src/history-seam.js fromFirstLine; before its first load: the file's size, olderPartOf).
+// file's first line is answered from memory alone (src/history-seam.js fromFirstLine; before its first load: the file's size, noOlderPart).
 // THE WALK starts at a SHOWN window's attach (the page's own word, law a) and at a person's first turn toward older history (the page
 // asks once a load, the view within two viewports of its first card). ONE WALK A CONVERSATION (law b): every driver of a pass — an
 // attach's walk, a first turn's, an older page, the attach's seed — is registered here by the pass's own key (codex.js keys it by file,
@@ -401,14 +402,17 @@ const keptSeed = () => require(KEPT_SEED);
 // E8 (b), THE ROOT (主开发 r12328 D4): THE KEEP FLOOR FOLLOWS THE FIRST LOAD's BOUND — under the held setting (src/adapters/codex.js
 // smallFirstLoadOn) a pass keeps a state for any file past the small bound's whole rule (SMALL_WHOLE_BYTES, 6 MiB), so a conversation
 // walked once opens seeded at a later open after a restart; off, today's floor (the wait's reach). The same store, ceiling, age and drops
-const keepOpt = () => ({ dir: keptSeed().dir(), floor: require('./adapters/codex.js').smallFirstLoadOn() ? require('./adapters/codex.js').SMALL_WHOLE_BYTES : reachOf(SEED_BOUND_MS) });
+const keepOpt = () => ({ dir: keptSeed().dir(), floor: require('./adapters/codex.js').smallFirstLoadOn() ? require('./adapters/codex.js').SMALL_WHOLE_BYTES : reachOf(SEED_BOUND_MS), reach: reachOf(SEED_BOUND_MS) - WARM_BYTES });   // `reach`: a state farther than this from its file's end seeds nobody (src/adapters/codex.js keptPush)
 function wantsWalk({ seen, host, backend }) { return seen === true && !host && require('./history-pass.js').passable(backend || 'claude'); }
 /** HAS THIS CONVERSATION AN OLDER PART, OR WILL IT HAVE ONE (主开发 r17789: a list held whole asks for no reading of its file)? `stamp`: a loaded list's own word; without one
- *  its first load decides, by the size (src/adapters/codex.js wholeAtLoad, the bound every load reads by). A file nobody could look at has none */
-async function olderPartOf(fp, stamp) {
-  if (stamp) return !SEAM.fromFirstLine(stamp);
+ *  its first load decides, by the size (src/adapters/codex.js wholeAtLoad, the bound every load reads by). ONE LOOK AT THE FILE, IN THIS PROCESS (主开发 r17893): the storage memory is asked first, so none is sent to a storage
+ *  that does not answer. → null: it has; else why nothing is walked: 'held-whole', 'storage', 'no-file' */
+async function noOlderPart(fp, stamp) {
+  if (stamp) return SEAM.fromFirstLine(stamp) ? 'held-whole' : null;
+  const C = require('./adapters/codex.js');
+  if (C.fileStorageHung(fp)) return 'storage';
   const st = await statOnce(fp);
-  return !!st && !require('./adapters/codex.js').wholeAtLoad(st.size);
+  return !st ? 'no-file' : C.wholeAtLoad(st.size) ? 'held-whole' : null;
 }
 function convertAsk(key, fp, backend, q, opts) {
   const n = (INFLIGHT.get(key) || 0) + 1; INFLIGHT.set(key, n); if (n > 1) WALK_COUNT.twoAtOnce++;
@@ -441,9 +445,9 @@ async function walkTurn(key, why, make, { attended = false, deadline = Infinity 
 /** a walk nobody waits on (an attach's, a first turn's): joined at once when one is in flight; every page a page until a person joins */
 function walkPass(fp, backend, { prefix, threadId, why }) {
   const key = walkKey(fp, prefix, threadId);
-  return walkTurn(key, why, (w) => convertAsk(key, fp, backend, { kind: 'pass', prefix, threadId, keep: keepOpt(), ...walkInputs(threadId) }, {
+  return walkTurn(key, why, (w) => convertAsk(key, fp, backend, { kind: 'pass', prefix, threadId, keep: keepOpt(), ...(why === 'page' ? { person: true } : {}), ...walkInputs(threadId) }, {
     pageOf: () => !(w.waiting > 0),
-    onPage: (m) => { if (m && Number.isFinite(m.pos)) { w.pos = m.pos; if (Number.isFinite(m.size)) w.size = m.size; } },
+    onPage: (m) => { if (m && Number.isFinite(m.pos)) { w.pos = m.walked ?? m.pos; if (Number.isFinite(m.size)) w.size = m.size; } },   // `walked`: a page of the line index, which the walk builds first, says how far the walk itself has come
   }), { attended: false, deadline: Date.now() });
 }
 /** a promise raced against a bound → its value, or undefined when the bound came first */
@@ -466,14 +470,16 @@ const within = (p, ms) => { let t = null; return Promise.race([p, new Promise((r
 /** 主开发 r9835 MUST TWO, r9990 MUST A: the BYTES the WORKER HOLDS NOW of this file's pass — its own 'status' answers the pass's byte
  *  place (the next line's start; it creates and touches nothing), asked inside `ms` (STATUS_MS at most); a pass not held, or no
  *  answer inside the bound: 0 (nothing credited) */
-async function heldAt(fp, backend, prefix, threadId, ms = STATUS_MS) {
+async function heldAt(fp, backend, prefix, threadId, ms = STATUS_MS) { return (await heldNow(fp, backend, prefix, threadId, ms)) || 0; }
+/** …and null where that is not known: no answer inside the bound (a busy lane), a file or a harness with no pass */
+async function heldNow(fp, backend, prefix, threadId, ms = STATUS_MS) {
   let r;
   try { r = await within(require('./adapters/codex.js').transcriptConvertAsync(fp, backend || 'claude', { kind: 'status', prefix, threadId }).catch(() => null), ms); } catch { r = null; }
-  return r && r.held === true && Number.isFinite(r.byte) ? r.byte : 0;   // bytes, as the file's size it is held against (never `at`: a line)
+  return !r || typeof r.held !== 'boolean' ? null : r.held && Number.isFinite(r.byte) ? r.byte : 0;   // bytes, as the file's size it is held against (never `at`: a line)
 }
 /** r9990 (a), r10056 (ii) (v): THE ATTACH's PLACE — asked of the HARNESS's store, never of its name, and READING NOTHING: its own
  *  place (`placeOf`; claude's: the path a find answered, else its folder's own path, computed — never statted: a path with no file
- *  fails its walk inside the transcript worker, behind the pool's door, and the seed's one stat says «no-file»), else its awaited
+ *  fails at the one look at its size (noOlderPart), and the seed's one stat says «no-file»), else its awaited
  *  locator (`locateAsync`; codex: the rollout index), else none. A store that THROWS rejects: the caller says «no-place», never «no-file» */
 async function attachPlace(backend, conv, cwd) {
   const S = harnessOf(backend || 'claude').store || {};
@@ -482,7 +488,7 @@ async function attachPlace(backend, conv, cwd) {
   return null;
 }
 /** r10056 (ii): ONE STAT A FILE IN FLIGHT — a shown attach's seed joins the stat of its file that has not answered yet; a hung mount
- *  holds ONE threadpool stat a file however many attaches come (the place reads nothing; the walk's stat is the transcript worker's) */
+ *  holds ONE threadpool stat a file however many attaches come, the walk's look with them (the place reads nothing) */
 const STATS = new Map();
 function statOnce(fp) {
   let p = STATS.get(fp);
@@ -496,7 +502,7 @@ async function attachWalk({ backend = 'claude', conv = null, cwd = '', host = nu
   let fp = fpGiven;
   if (!fp) { try { fp = await attachPlace(backend, conv, cwd); } catch { return { walk: false, why: 'no-place' }; } }   // r10056 (v): a locator that threw is no «no-file»
   if (!fp) return { walk: false, why: 'no-file' };
-  if (!(await olderPartOf(fp, stamp))) return { walk: false, why: 'held-whole' };
+  const none = await noOlderPart(fp, stamp); if (none) return { walk: false, why: none };
   const t = await walkPass(fp, backend, { prefix, threadId: conv, why: 'attach' });
   if (t.done) t.done.catch(() => { });
   return { walk: !t.joined, joined: !!t.joined, fp };
@@ -531,24 +537,26 @@ async function attachSeed({ backend = 'claude', conv = null, cwd = '', host = nu
   // MUST TWO, r9990 MUST A: what is HELD NOW, IN BYTES — the walk in flight's own byte position; none in flight, or one not paged yet
   // (0): the worker's status (its pass's byte place) inside STATUS_MS and never past the bound's end; nothing else is credited
   let walked = w ? Math.min(size, w.pos || 0) : 0;
-  if (!(walked > 0)) {
+  if (!(walked > 0) && !(w && w.size > 0)) {   // (a walk that has paged and stands at 0 is at the file's first byte: nothing to ask)
     const left = deadline - Date.now(); if (!(left > 0)) { WALK_COUNT.seed.late++; return { seed: null, why: 'late' }; }
     walked = Math.min(size, await heldAt(fp, backend, prefix, conv, Math.min(STATUS_MS, left)));
   }
   // THE KEPT SEED (r9606): a file whose pass is not held in flight, a state kept for it — what the seed walks is the bytes since
   // its checkpoint; the seed names it and the worker reads it (never this thread). r10299: the index read first, inside the bound (the
-  // first attach after a start is seeded too); a state whose checkpoint lies past the stamp's byte cannot seed it — judged as a plain seed
+  // first attach after a start is seeded too); a state whose checkpoint lies past the stamp's byte cannot seed it — judged as a plain seed.
+  // ASKED WHILE A WALK IS ON ITS WAY TOO (主开发 r17893): the open's own walk begins at the file's first byte before this ask, so after a start of the hub no state was ever looked at. One that
+  // lies farther on than the walk has come is resumed BESIDE it (the worker answers it between two pages of the walk): it drives no pass, and waits for none
   const kname = keptSeed().nameOf(st.dev, st.ino, prefix, conv), kleft = deadline - Date.now();
-  let kk = !w && kleft > 0 ? ((await within(keptSeed().lookupAsync(kname), kleft)) || null) : null;
-  if (kk && !(Number.isFinite(kk.byte) && Number.isFinite(kk.size) && kk.size <= size && stamp.byte >= kk.byte)) kk = null;
-  if (kk) walked = Math.max(walked, Math.min(size, kk.byte));
+  let kk = kleft > 0 ? ((await within(keptSeed().lookupAsync(kname), kleft)) || null) : null;
+  if (kk && !(Number.isFinite(kk.byte) && Number.isFinite(kk.size) && kk.size <= size && stamp.byte >= kk.byte && kk.byte >= walked)) kk = null;
+  if (kk) walked = Math.min(size, kk.byte);
   const toWalk = Math.max(0, size - walked);
   if (toWalk + WARM_BYTES > reachOf(boundMs)) { WALK_COUNT.seed.beyond++; return { seed: null, why: 'beyond-reach', toWalk }; }
   WALK_COUNT.seed.asked++;
   let timer = null;
   const late = new Promise((res) => { timer = setTimeout(() => res(null), Math.max(0, deadline - Date.now())); });
-  const ask = walkTurn(key, 'seed', () => convertAsk(key, fp, backend, { kind: 'seed', byte: stamp.byte, ino: stamp.ino, prefix, threadId: conv, keep: keepOpt(), ...(kk ? { kept: { name: kname }, reachBytes: Math.max(0, reachOf(boundMs) - WARM_BYTES) } : {}), ...walkInputs(conv) }), { attended: true, deadline })
-    .then((t) => (t && t.done ? t.done : null));
+  const seedOf = (k) => convertAsk(k, fp, backend, { kind: 'seed', byte: stamp.byte, ino: stamp.ino, prefix, threadId: conv, keep: keepOpt(), ...(kk ? { kept: { name: kname, byte: kk.byte }, reachBytes: Math.max(0, reachOf(boundMs) - WARM_BYTES) } : {}), ...walkInputs(conv) });
+  const ask = kk && WALKING.has(key) ? seedOf(`${key}\nkept`) : walkTurn(key, 'seed', () => seedOf(key), { attended: true, deadline }).then((t) => (t && t.done ? t.done : null));
   ask.catch(() => { });
   let r = null;
   try { r = await Promise.race([ask, late]); } catch { r = null; } finally { clearTimeout(timer); }
@@ -563,18 +571,18 @@ async function attachSeed({ backend = 'claude', conv = null, cwd = '', host = nu
 /** E8 (b), THE ROOT (主开发 r12328 D2): IS A SEED AT HAND for this file, prefix and thread — the judgement attachSeed makes, asked
  *  before a first load (src/session-store.js decideFirstLoad), never waited on by an attach: a walk in flight credits its position, else
  *  the pass the convert worker HOLDS (its status, inside STATUS_MS), else a KEPT STATE whose checkpoint lies at or below the small
- *  resident's start (a state past it cannot seed it); at hand only when the rest fits the wait by the tree's own reach rule. Reads
+ *  resident's start (a state past it cannot seed it) and farther on than what is walked; at hand only when the rest fits the wait by the tree's own reach rule. Reads
  *  nothing of the file; never starts a walk. → boolean */
 async function seedAtHand({ fp, st, conv, prefix, backend = 'claude' } = {}) {
   if (!fp || !st || !conv || !prefix || !wantsWalk({ seen: true, host: null, backend })) return false;
   const size = st.size, w = WALKING.get(walkKey(fp, prefix, conv));
   let walked = w ? Math.min(size, w.pos || 0) : 0;
   if (walked <= 0) walked = Math.min(size, await heldAt(fp, backend, prefix, conv, STATUS_MS));
-  if (walked <= 0) {   // (a test that never reads as attachSeed's own lines: suites anchor those)
+  if (size - walked + WARM_BYTES > reachOf(SEED_BOUND_MS)) {   // (a test that never reads as attachSeed's own lines: suites anchor those)
     const kname = keptSeed().nameOf(st.dev, st.ino, prefix, conv);
     const kk = (await within(keptSeed().lookupAsync(kname), STATUS_MS)) || null;
     const smallStart = size - require('./adapters/codex.js').SMALL_TAIL_BYTES;
-    if (kk && Number.isFinite(kk.byte) && Number.isFinite(kk.size) && kk.size <= size && kk.byte <= smallStart) walked = kk.byte;
+    if (kk && Number.isFinite(kk.byte) && Number.isFinite(kk.size) && kk.size <= size && kk.byte <= smallStart) walked = Math.max(walked, kk.byte);
   }
   return walked > 0 && size - walked + WARM_BYTES <= reachOf(SEED_BOUND_MS);
 }
@@ -1462,7 +1470,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
       return { messages: sl.messages, fromLine: sl.fromLine, toLine: sl.toLine, runCut: sl.runCut };
     } catch (e) { if (!named) throw e; return namedRefusal(e); }
   }
-  async function gapSlabAt(ref, fp, fromLine, toLine, { prefix = 'gap', snapEnd = false, follows = false, totalLines = Infinity, cutKey = null, ranges = false, seeded = false, keptFrom = null, rangeWaitMs = RANGE_WAIT_MS, ceilLine = null, results = false, resultsSince = null, parts, once = null } = {}) {
+  async function gapSlabAt(ref, fp, fromLine, toLine, { prefix = 'gap', snapEnd = false, follows = false, totalLines = Infinity, cutKey = null, ranges = false, seeded = false, keptFrom = null, rangeWaitMs = null, ceilLine = null, results = false, resultsSince = null, parts, once = null, bytes = null } = {}) {
     // A RECORD IS READ ONCE (row B-54e3, unit B): `once` = the places of the asking window (src/read-once.js placesFor). The page is drawn whole all the same, for what a rewind took back is
     // told by the cards it was said behind; with it goes `apart`, what its own records say by themselves, by which the caller lays each at its one place (src/read-once.js onePlace). Never in an answer
     const cardsOf = async (list) => { const r = norm(ref); await new Promise((res) => setImmediate(res)); const mm = createMessageManager(r.backend, prefix, { threadId: r.sessionId }); gateRun(r, () => mm.convertHistory(list)); return mm.tail(mm.total); };   // the loop turns between two conversions
@@ -1479,7 +1487,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     // slab below, said by `cards` (its reason). Without `ranges` this door answers E1's slab byte for byte
     let cards = null;
     if (ranges) {
-      const rc = await rangeCardsOf(ref, fp, fromLine, toLine, { prefix, down: snapEnd, cutKey, seeded, keptFrom, waitMs: rangeWaitMs, ceil: Number.isFinite(ceilLine) ? ceilLine : null });
+      const rc = await rangeCardsOf(ref, fp, fromLine, toLine, { prefix, down: snapEnd, cutKey, seeded, keptFrom, waitMs: rangeWaitMs ?? PAGE_WAIT_MS, ceil: Number.isFinite(ceilLine) ? ceilLine : null, bytes });
       if (rc && Array.isArray(rc.messages)) {
         const page = { messages: rc.messages, fromLine: rc.fromLine, toLine: rc.toLine, runCut: null, cards: 'range' };
         // the pass hands on cards, not their records: they are read here, with the EDGE lines before the page and behind it, for a card may begin above it and its last one has the words of what follows;
@@ -1542,7 +1550,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const open = results ? openCallsOf(records) : [];
     // r10772 R6: on a machine (`resultsSince`, the ask's receipt) the results' wait is counted HERE, after the slab's own read: the handed
     // wait, never past DEVICE_WAIT_MAX less what the ask has spent so far
-    if (open.length) records = records.concat(await slabResults(ref, fp, open, to, Number.isFinite(resultsSince) ? agentWaitOf(rangeWaitMs, Date.now() - resultsSince) : rangeWaitMs));
+    if (open.length) records = records.concat(await slabResults(ref, fp, open, to, Number.isFinite(resultsSince) ? agentWaitOf(rangeWaitMs, Date.now() - resultsSince) : rangeWaitMs ?? RANGE_WAIT_MS));
     const r = norm(ref);
     const mm = createMessageManager(r.backend, prefix, { threadId: r.sessionId }); // a slab carries no session_meta — only the reader knows the file
     gateRun(r, () => mm.convertHistory(records));   // a paired machine's slab read here: the device road's gate
@@ -1557,18 +1565,24 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  through src/adapters/codex.js transcriptConvert), with the hub's own inputs (the conversation's sent rows, chat.hideEmptyHooks).
    *  At most RANGE_BYTES of records a range (the lane moves the start up, or a downward read's end down: the answer says its lines), and
    *  beside them the lines that fold into one of its cards from below, 64 a card, a document's page pictures among them.
-   *  The pass walks the file to its end before its first range (about 2 s a GiB at the probe's rate); an answer later than `waitMs` is
-   *  NOT waited for — { notHere: 'late' }, the route answers E1's slab and the pass goes on. A paired machine's file: { notHere } at
+   *  The pass walks the file to its end before its first range (about 2 s a GiB at the probe's rate, and slower the more records a MiB holds); an answer later than `waitMs` is
+   *  NOT waited for — { notHere: 'late' }, the route answers E1's slab and the pass goes on. NOR IS ONE THAT CANNOT COME IN TIME (主开发 r17893): of a long file (`bytes`, as the worker
+   *  that read this page's facts found it: no look at the file here) what is held of the pass is asked first, and where the rest is more than a walk covers in the wait, the slab answers at once and the walk is started, or left to go on. A paired machine's file: { notHere } at
    *  once; a harness whose converter has no pass (the lane says it: noPass) and a conversation past the lane's budget, by name. An
    *  UNSEEDED resident (`seeded` false: numbered from 0 at its stamp) keeps E1's exit at the stamp (`cutKey`) on this side, so no range
    *  card's id meets a resident card's. gapSlabAt's own road (its door: one reply, one consume) → { messages, fromLine, toLine } | { notHere } */
-  async function rangeCardsOf(ref, fp, fromLine, toLine, { prefix = 'gap', down = false, cutKey = null, seeded = false, keptFrom = null, waitMs = RANGE_WAIT_MS, ceil = null } = {}) {
+  async function rangeCardsOf(ref, fp, fromLine, toLine, { prefix = 'gap', down = false, cutKey = null, seeded = false, keptFrom = null, waitMs = PAGE_WAIT_MS, ceil = null, bytes = null } = {}) {
     const r = norm(ref);
     if (isDeviceHandle(fp) || r.host) return { notHere: 'device' };   // the hub's own copy of such a file too (主开发 r16782, row 8): its list has no stamp, so nobody could say where these cards end and the list begins
     const q = { kind: 'range', a: fromLine, b: toLine, ...(down ? { down: true } : {}), ...(Number.isFinite(ceil) ? { ceil } : {}), ...(seeded ? { seeded: true } : {}), ...(keptFrom ? { keptFrom: { byte: keptFrom.byte, hash: keptFrom.hash } } : {}), keep: keepOpt(), maxBytes: RANGE_BYTES, prefix, threadId: r.sessionId, sent: require('./sent-provenance.js').rowsOf(r.sessionId) || [], hideEmptyHooks: hideEmptyHooksNow() };
     // E4 law (b), 主开发 r9600: ONE WALK A CONVERSATION — a walk of this pass in flight (an attach's, a first turn's) is JOINED within this
     // page's own wait (a person waits here: the walk's pages go first from now, law c), then the range is asked; past the wait: «late»
-    const t0 = Date.now(), key = walkKey(fp, prefix, r.sessionId);
+    const key = walkKey(fp, prefix, r.sessionId);
+    if (bytes > reachOf(waitMs)) {   // (a file a walk covers in the wait is asked for as it is: nothing is asked beside it)
+      const w = WALKING.get(key), held = w && (w.pos > 0 || w.size > 0) ? w.pos : await heldNow(fp, r.backend, prefix, r.sessionId);
+      if (held !== null && bytes - held > reachOf(waitMs)) { walkPass(fp, r.backend || 'claude', { prefix, threadId: r.sessionId, why: 'page' }).then((t) => t.done && t.done.catch(() => { })); return { notHere: 'late' }; }
+    }
+    const t0 = Date.now();
     const turn = await walkTurn(key, 'page', () => convertAsk(key, fp, r.backend || 'claude', q), { attended: true, deadline: t0 + waitMs });
     if (!turn.done) return { notHere: 'late' };   // the walk in flight goes on; E1's slab answers this page
     const ask = turn.done;

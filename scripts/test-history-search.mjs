@@ -1717,6 +1717,14 @@ SECT.push(['㉕', Date.now()]);
     `the asks carry the road's mark (${J(once.asked)}); refused on the older page, the moved file's 2 hits are dropped and the search starts again in the present file: ${J(once.ids)}, landed again, said «${once.said}»`, once);
   ok(J(twice.asked) === J([[null, 'MARK-A'], [null, 'MARK-B']]) && twice.ids.length === 0 && twice.said === AGAIN && J(none.asked) === J([[null, null]]) && J(none.ids) === J(['m:msg_e5p0000001']),
     `moved again while it searched: it stops, said «${twice.said}» (never «No results»); a view whose road holds no mark asks with none (${J(none.asked)})`, { twice, none });
+  // 主开发 r17893: …and the mark that was refused is asked with no more: the view may hold it for as long as no older page is read, and every search began twice. Another mark of the view's is asked with as it is. RED: a bar that remembers nothing
+  const secondOf = async (CSm) => {
+    let mark = 'MARK-A'; const urls = [], cs = pageOf(CSm, { _fileMark: () => mark }), DONE = { hits: [hitP(9, 90)], covered: [0, 100], notSearched: [], more: false, before: null }, answers = [REF, DONE, DONE, DONE];
+    await withFetch(async (u) => { urls.push(urlOf(u).searchParams.get('file')); return answer(answers[urls.length - 1] || DONE); }, async () => { await cs._executeSearch('Lantern '); await cs._executeSearch('Lantern b'); mark = 'MARK-D'; await cs._executeSearch('Lantern c'); });
+    return urls.join();
+  };
+  const second = await secondOf(CS), secondRed = await secondOf(await bundleSearch(anchored(CS_SRC, "          if (mark) this._fileNow = { was: mark, is: data.file };\n", '', 'the bar that remembers no refusal')));
+  ok(second === 'MARK-A,MARK-B,MARK-B,MARK-D' && secondRed === 'MARK-A,MARK-B,MARK-A,MARK-D', `a second search asks at once by the mark the refusal named, and a view's newer mark is asked as it is (${second}); RED: the refused one is asked with again (${secondRed})`, { second, secondRed });
   const NORESTART = await bundleSearch(anchored(CS_SRC, "        if (data && data.refused === 'file-moved') {\n", "        if (false) {\n", 'the bar without its restart'));
   const red = await run(NORESTART, A, { _fileMark: () => 'MARK-A' });
   ok(J(red.ids) === J(['m:msg_e5p0000005', 'm:msg_e5p0000004']) && red.asked.length === 2,
@@ -1796,7 +1804,10 @@ SECT.push(['㉗', Date.now()]);
   };
   const HIT2 = { id: `${SIDKEY}:m:msg_e5r0000009`, line: 90, ts: T0 + 90, file: 'MARK-B' };
   const real = await press(jumpOf(SEEK_SRC), teleOf(SEEK_SRC), HIT2), map = await press(jumpOf(SEEK_SRC), teleOf(SEEK_SRC), { ...HIT2, file: undefined });
-  const DROP = anchored(SEEK_SRC, 'this._teleFileNext = match.file || null; ', '', 'the jump that drops the hit\'s mark');
+  // 主开发 r17893: a waiting question's own line is one of the file as it stands now, which the map may not be of: handed as '' it is asked for with no mark (chat-needs-card.js). RED: '' read as nothing handed, the map's old mark rides
+  const bare = await press(jumpOf(SEEK_SRC), teleOf(SEEK_SRC), { ...HIT2, file: '' }), BLANK = anchored(SEEK_SRC, 'handed ?? (only || page ? null : this._gapMapFile);', 'handed || (only || page ? null : this._gapMapFile);', 'a line with no mark takes the map\'s'), bareRed = await press(jumpOf(BLANK), teleOf(BLANK), { ...HIT2, file: '' });
+  ok(J(bare.asks) === J([null]) && bare.left && J(bareRed.asks) === J(['MARK-A']), `a line of the file as it stands now is asked for with no mark (${J(bare.asks)}) — RED (the map's rides): ${J(bareRed.asks)}`, { bare, bareRed });
+  const DROP = anchored(SEEK_SRC, 'this._teleFileNext = match.file ?? null; ', '', 'the jump that drops the hit\'s mark');
   const red = await press(jumpOf(DROP), teleOf(DROP), HIT2);
   ok(J(hitFile) === J(['MARK-B']) && J(real.asks) === J(['MARK-B']) && real.left && J(map.asks) === J(['MARK-A']) && J(red.asks) === J(['MARK-A']),
     `after the bar searched again in the present file its hits name it (${J(hitFile)}); a press's jump carries the hit's mark (${J(real.asks)}), handed once; a jump with no hit mark carries the map's (${J(map.asks)}); RED (the jump that drops the hit's mark): the stale map's (${J(red.asks)}) — refused as moved`);

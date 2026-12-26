@@ -1104,13 +1104,14 @@ console.log('§4f first paint by text count: the §1c attach slab holds ≥ minT
     check(`§4f the attached frame is bounded: ${(m.frame.len / 1048576).toFixed(2)} MB ≤ 1.9 MB and the slab ≤ maxRecords (${m.frame.n}) (the tight bound — ≤ 128 KiB over tail(50) — is asserted against the control below)`, m.frame.len <= 1.9 * 1048576 && m.frame.n <= TEXT_WINDOW.maxRecords, JSON.stringify(m.frame));
     // the reconnect no-op (2.369.2) with the bigger slab: a SECOND attach of the same conversation (the reconnect
     // re-attach's round trip, sent by hand — the reconnect ladder skips read-only windows, and this view-only
-    // window has no live session to re-attach) must ship the SAME slab, and loadHistory must skip the rebuild
+    // window has no live session to re-attach) must ship the SAME slab, and loadHistory must skip the rebuild. It says `seen`, as the
+    // page's own ask does of a window somebody looks at: a list begun from the kept state of the lines above it holds other cards than one that was not
     const re = await evaljs(`(async () => {
       const v = window.__v, mark = v._traceSeq || 0;
       const d = await new Promise((resolve) => {
         const h = (m) => { if (m.type === 'attached' && m.sessionId === v.sessionId) { window.app.ws.offGlobal(h); resolve(m); } };
         window.app.ws.onGlobal(h);
-        window.app.ws.send({ type: 'attach', sessionId: v.sessionId, viewOnly: true, backend: 'claude', backendSessionId: ${JSON.stringify(SID3)}, claudeSessionId: ${JSON.stringify(SID3)}, cwd: ${JSON.stringify(CWD)} });
+        window.app.ws.send({ type: 'attach', sessionId: v.sessionId, seen: true, viewOnly: true, backend: 'claude', backendSessionId: ${JSON.stringify(SID3)}, claudeSessionId: ${JSON.stringify(SID3)}, cwd: ${JSON.stringify(CWD)} });
         setTimeout(() => { window.app.ws.offGlobal(h); resolve(null); }, 30000);
       });
       if (!d) return { ok: false };
@@ -1118,7 +1119,7 @@ console.log('§4f first paint by text count: the §1c attach slab holds ≥ minT
       const same = d.messages.length === cur.length && d.messages[0]?.id === cur[0]?.id && d.messages[d.messages.length - 1]?.id === cur[cur.length - 1]?.id;
       v.loadHistory(d.messages, d.totalCount, false, { chatStatus: d.chatStatus });
       const ring = (v._traceRing || []).filter((e) => e.seq > mark);
-      return { ok: true, n: d.messages.length, same, skip: ring.some((e) => e.tag === 'loadHistory:identical-skip') };
+      return { ok: true, n: d.messages.length, total: [d.totalCount, v._total], same, skip: ring.some((e) => e.tag === 'loadHistory:identical-skip') };
     })()`);
     console.log(`  [fix] second attach: ${re.n} records, same slab ${re.same}; identical-skip ${re.skip}`);
     check('§4f a second attach of the same conversation ships the SAME slab (the window is a pure function of the list) and loadHistory skips the rebuild (2.369.2 stays reachable)', gateOf(re.ok) && gateOf(re.same) && re.n === m.frame.n && verdictOf(re.skip), JSON.stringify(re));
