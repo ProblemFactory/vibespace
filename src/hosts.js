@@ -4111,13 +4111,15 @@ class HostManager {
           let r; try { r = await dm.fsReadRange(remotePath, off, len); } catch (e) { if (e && !e.code && /^(?:EACCES|EPERM)\b/.test(String(e.message))) return Buffer.alloc(0); throw e; }   // the agent answered: that file cannot be read there. Nothing of it, as the ssh rung's own read says it
           await unmovedAfter(r); return r.data;
         };
-        // …and that no other file was put in its place UNDER a read of more than one of the agent's pieces: such a read can hold bytes of both, and the copy's end would then be the new file's own
+        // …and that no other file was put in its place UNDER a read of more than one of the agent's pieces: such a read can hold bytes of both, and the copy's end would then be the new file's own.
+        // One whose size and time are what they were is a file at rest: a file system whose numbers are not stable gives one file another number at a look. One that is written to is asked for its number once more:
+        // where that is another one again it says nothing there (another file, put there once, keeps the number it has), and the read is landed, as one of a file with no number is. A birth that differs is another file's
         const oneFileUnder = async (n) => {
           if (!fid || n <= AGENT_PIECE) return;
-          const s2 = await told(dm.fsStat(remotePath)), now = s2 && s2.stat ? fileIdOf(s2.stat.ino, Number(s2.stat.born) / 1000) : null;
-          if (now && !(fid.ino && now.ino && now.ino !== fid.ino) && !(fid.born && now.born && now.born !== fid.born)) return;
-          if (s2 && s2.stat && s2.stat.size === size && Math.floor(s2.stat.mtimeMs / 1000) === mtime) return;   // its size and its time are what they were, a file at rest: a file system whose numbers are not stable gives one file another number at every look
-          observed.other = now; throw new Error('another file was put at its path under the read — not landed');
+          const look = async () => { const s = (await told(dm.fsStat(remotePath)))?.stat; return s ? { rests: s.size === size && Math.floor(s.mtimeMs / 1000) === mtime, id: fileIdOf(s.ino, Number(s.born) / 1000) } : {}; };
+          const { rests, id: now } = await look(), numbered = (a, b) => !!(a.ino && b && b.ino && b.ino !== a.ino), born = !!(now && fid.born && now.born && now.born !== fid.born);
+          if (rests || (now && !born && (!numbered(fid, now) || numbered(now, (await look()).id)))) return;
+          observed.other = now || null; throw new Error('another file was put at its path under the read — not landed');
         };
         if (otherFile(fid)) observed.other = fid;   // handed to the ssh rung where this one ends before it knows
         if (await twinHolds(remotePath, size, mtime, localSize, readSlab)) return cachePath;

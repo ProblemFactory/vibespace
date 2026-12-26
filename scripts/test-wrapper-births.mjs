@@ -166,7 +166,7 @@ try {
         'if (pendingRestart && !activePrompt) { const why = pendingRestart; pendingRestart = null; restartChild(why); return; }': 'a pending restart at a turn\'s end',
         'restartChild(why);': 'a message the living process was not started for (runPrompt `first`, B-b79a: a retry\'s bypass, a narrower mode picked in its wait)',
         "if (!fits(needOf(promptQueue[0]?.opts))) { restartChild(promptQueue.length ? 'for what the next message was sent in' : 'for what stands'); return; }": 'the next message, or what stands, needs another process (drainPromptQueue, B-b79a: at a turn\'s end, or as a process starts) — restartChild: its spawn waits for the old child\'s exit',
-        "else { notice('info', words + '.', 'command_applied'); restartChild(`${key} ${v}`); }": 'a setting applied',
+        'if (!activePrompt) restartChild(`${key} ${v}`);': 'a setting applied',
         "if (fwd) { markCancelled(fwd, 'stop'); restartChild('stop', true); }": 'the Stop, FIRST (law 6) — restartChild closes the old child\'s stdin at once; its spawn waits for that child\'s exit',
       } },
     };

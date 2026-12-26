@@ -1474,7 +1474,8 @@ function reattachLocalPty(id, session, why, { kind = 'reattach' } = {}) {
  *  replaces it (then they are replayed through the new attach, in order). One message re-sent per detector was the
  *  hole: a second message typed inside the first one's 5 s was ended by the ack of the first one's re-send, and a
  *  heal by the attach probe or the dead-bridge watch re-sent nothing at all. `writeSessionInput` is the ONE write of
- *  a typed input (src/server/user-input.js); the hold ends at the first byte, so it lives for one bridge's silence. */
+ *  a typed input (src/server/user-input.js); the hold ends at the first byte, so it lives for one bridge's silence; a line typed
+ *  behind a press that this bridge was not given yet is held too, until that press has gone (the input road's `release`). */
 function writeSessionInput(session, line) {
   const held = session._bridgeHeldInputs;
   if (held && held.pty === session.pty && held.replaying) { held.lines.push(line); return; }   // a heal's replay has not run yet: queue behind it (order)

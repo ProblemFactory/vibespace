@@ -89,6 +89,9 @@ console.log('— ② the same words said twice');
   const thought = (s, seal) => item(s, { type: 'reasoning', summary: [{ type: 'summary_text', text: 'weighing' }], encrypted_content: seal, ...its() }), sealed = [thought(5, 'gAAAAAB1'), thought(90, 'gAAAAAB2')];
   const Bare = store(' || !!(e.seal && seal && e.seal !== seal)', '', 'unsealed');
   ok(merged(NOW, sealed, []) === 'weighing | weighing' && merged(Bare, sealed, []) === 'weighing', 'two thoughts under one heading in a file with no ids are two (RED: the heading alone asked, one is gone)', [merged(NOW, sealed, []), merged(Bare, sealed, [])]);
+  // …and a fork's file tells both once more, one behind the other: each is its own, however many came since
+  const Unasked = store("if (e.seal) once('seal', () => at(bySeal, e.seal).push(e));", '', 'seal-unasked'), forked = (road) => merged(road, [...sealed, thought(100, 'gAAAAAB1'), thought(100.01, 'gAAAAAB2')], []);
+  ok(forked(NOW) === 'weighing | weighing' && forked(Unasked) === Array(4).fill('weighing').join(' | '), 'the two told again by a fork\'s file stand once each (RED: what is sealed not asked for, twice)', [forked(NOW), forked(Unasked)]);
   // …and each has a card's id of its own, as two reviews' ends have: an older page is drawn by them. (The red copy: the seal left out of the id)
   const seals = (road) => new Set(drawn(road, sealed).map((m) => m.id.replace(/\.\d+$/, ''))).size, ends = drawn(NOW, [5, 90].map((s) => event(s, { type: 'exited_review_mode', review_output: { findings: [s] } }))).map((m) => m.id.replace(/\.\d+$/, ''));
   const Unkeyed = { ...NOW, MM: MUT.load(MANAGER, anchored(read(MANAGER), 'const { item_id, itemId, id, internal_chat_message_metadata_passthrough, webui_peer,', 'const { encrypted_content, item_id, itemId, id, internal_chat_message_metadata_passthrough, webui_peer,', 'unkeyed'), 'unkeyed').CodexMessageManager };
@@ -232,6 +235,9 @@ console.log('— ⑤ a hub that starts, a list read anew');
   const think2 = (s, delta) => event(s, { type: 'agent_reasoning_delta', item_id: 'rs_9', delta }), stopped = (road) => { const cards = drawn(road, road.S.mergeCodexRecords([context(0), event(5, { type: 'turn_aborted', turn_id: TURN, reason: 'interrupted' })], [think2(4.9, 'weigh'), think2(5.008, 'ing'), event(5.015, { type: 'turn_aborted', turn_id: TURN, webui_history_mode: 'paginated' }), item(30, { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'go on' }], webui_msg_id: 'm-2' })])); return cards.map((m) => textOf(m) + (m.status === 'streaming' ? ' …' : '')).join(' | '); };
   const Behind = store('return stop ? { before: stop.record } : false;', 'return false;', 'behind-the-stop');
   ok(stopped(NOW) === 'weighing | Interrupted | go on' && stopped(Behind) !== stopped(NOW), 'a piece of a thought behind the file\'s stop stands before it, and the stop closes the thought (RED: it stays behind, a card of its own)', [stopped(NOW), stopped(Behind)]);
+  // …of ITS turn: the next one's first thought, begun right behind it, is behind it
+  const AnyStop = store('notices.get(`turn_aborted at ${pos}`)', "notices.get('turn_aborted')", 'any-stop'), goesOn = (road) => merged(road, [event(5, { type: 'turn_aborted', turn_id: TURN, reason: 'interrupted' }), context(6, NEXT)], [think2(7, 'weighing')]);
+  ok(goesOn(NOW) === 'Interrupted | weighing' && goesOn(AnyStop) === 'weighing | Interrupted', '…while the thought the next turn begins with, two seconds later, stands behind that stop (RED: the turn of the piece not asked)', [goesOn(NOW), goesOn(AnyStop)]);
 }
 {
   // THE PROGRAM's REAL BYTES (0.177.3), and beside each message the wrapper's record in the wrapper's real shape (data/bin/codex-chat-wrapper.js, agentMessage)
@@ -255,13 +261,14 @@ console.log('— ⑥ one sentence, all night');
     'in one turn, the stream cut': [file(own), stream(own).slice(N / 2)],
     'in one turn, a file with no ids': [file(none), stream(U)],
     'thoughts under one heading, a file with no ids': thoughts,
+    'thoughts under one heading and one id': [each((i) => item(seconds(i), { ...think, id: 'rs_0', encrypted_content: `gAAAAAB${i}`, ...its() })), []],
   };
   /** how many kept records one record is held against, in the mean */
   const steps = ({ S }, [theirs, ours]) => { const before = S.mergeCounts().looked, got = S.mergeCodexRecords([context(0), ...theirs], ours).filter((r) => r.type === 'response_item'); return { said: got.length, each: Math.round((S.mergeCounts().looked - before) / (theirs.length + ours.length) * 10) / 10 }; };
   const nights = Object.entries(NIGHTS).map(([night, recs]) => ({ night, ...steps(NOW, recs) }));
-  ok(nights.every((x) => x.said === N && x.each <= 5), `one sentence ${N} times: each stands, and a record is held against a few, not against all before it`, nights);
-  const NoTurn = store('const placesOf = (turn, pos) => (turn && turn !== pos ? [turn, pos] : [pos]);', "const placesOf = () => [''];", 'no-turn'), OneByOne = store('e.phase, e.turn].join();', 'e.phase, e.turn, e.n].join();', 'one-by-one');
-  const walks = [steps(NoTurn, NIGHTS['a turn each']), steps(OneByOne, NIGHTS['in one turn, a file with no ids'])];
-  ok(walks.every((x) => x.said === N && x.each > 50), 'RED (kept by the words alone, without the turn; each looked at, not the first of its sort): it grows with the night', walks);
+  ok(nights.every((x) => x.said === N && x.each <= (x.night.endsWith('and one id') ? 20 : 5)), `one sentence ${N} times: each stands, and a record is held against a few, not against all before it`, nights);
+  const NoTurn = store('const placesOf = (turn, pos) => (turn && turn !== pos ? [turn, pos] : [pos]);', "const placesOf = () => [''];", 'no-turn'), OneByOne = store('e.phase, e.turn].join();', 'e.phase, e.turn, e.n].join();', 'one-by-one'), AllOfId = store('(map.get(`${x} ${i}`) || []).slice(-8)', '(map.get(`${x} ${i}`) || [])', 'all-of-an-id');
+  const walks = [steps(NoTurn, NIGHTS['a turn each']), steps(OneByOne, NIGHTS['in one turn, a file with no ids']), steps(AllOfId, NIGHTS['thoughts under one heading and one id'])];
+  ok(walks.every((x) => x.said === N && x.each > 50), 'RED (kept by the words alone, without the turn; each looked at, not the first of its sort; all that bear one id): it grows with the night', walks);
 }
 report();

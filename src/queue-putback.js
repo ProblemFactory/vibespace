@@ -5,7 +5,7 @@
 // dropped comes back into the input box, once, on every open client:
 //   · the WRAPPER says what it dropped: ONE `queue_dropped` record per Stop, between the per-item `queue_op_result
 //     {reason:'stopped'}` results and the emptied `queue_changed` (acp / agy / codex; each carries an inline TWIN of
-//     droppedRecordFor below — a wrapper cannot require src/ — and test-queue-putback pins every twin to this one);
+//     droppedRecordFor below, and test-queue-putback pins every twin to this one);
 //   · the SERVER's ONE writer (src/server/queue-putback.js, at session-stdout's feedLive gate) prepends the texts to the
 //     session's draft as an ABSOLUTE value whose op carries `prepended` (the prefix's length);
 //   · every CLIENT lands that op as a prefix over its LIVE box (landDraftPrepend — unsaved typing kept, caret shifted)
@@ -30,7 +30,7 @@ const IMAGE_TYPES = new Set(['image', 'localImage']);
 /** THE RECORD's payload — the person's rows Stop removed, oldest first, each text cut at 20000 (never inside a
  *  surrogate pair), rows past 100000 chars of text in one record counted as `omitted`, attachments as descriptors;
  *  a row that had started and was stopped carries `started: true` (absent otherwise — the older shape, unchanged).
- *  Each wrapper carries a BYTE-IDENTICAL inline twin of this function (they cannot require src/); test-queue-putback
+ *  Each wrapper carries a BYTE-IDENTICAL inline twin of this function; test-queue-putback
  *  pins every twin's text to this one and drives them on one fixture. */
 function droppedRecordFor(rows, { dropId, turnId } = {}) {
   const ITEM_MAX = 20000, TOTAL_MAX = 100000;

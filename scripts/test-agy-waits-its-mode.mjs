@@ -34,11 +34,14 @@ const byHand = (file) => typed(file, RULED, [hand('plan'), m2, mode('auto'), m3]
 /** the arguments name a mode, none was picked, and a hand picks a stricter one behind a message */
 const NAMED = { args: ['--mode', 'auto'], env: { AGY_WEBUI_MODE_RULE: show({ row: CAPS.modeArgs, order: ORDER, own: ['--mode', 'auto'] }) } }, unpicked = (file) => typed(file, NAMED, [m2, hand('accept-edits')], 1);
 
+/** a model picked while the process is being started anew and a message waits for it */
+const asItStarts = (file) => scene(file, {}, async (s) => { await s.piece(mode('plan'), m1, model('m-b')); await s.readOn(); const says = s.of('notice').filter((n) => n.noticeKind === 'command_applied').at(-1)?.text || ''; await s.begins(1); await s.ends(); await s.until(() => s.started().length > 2, 'the start for what was picked'); return { says }; });
+
 /** most of a scene is a wait for something that must not come: these run while the others do, each group behind the one before it */
 const later = (async () => [
   await Promise.all([rowOf(REAL), rowOf(redOf('its-id-alone', ['.map((q) => `${q.id} ${needOf(q.opts).mode}`)', '.map((q) => q.id)']))]),
   await Promise.all([byHand(REAL), byHand(redOf('hand-of-now', ['= argsBy(as.hand),', "= argsBy(''),"])), since(REAL), since(redOf('hand-of-then', ["for (const by of [hand, handMode === state.mode ? handMode : ''])", 'for (const by of [hand])'], ["const argsNow = () => argsBy('');", "const argsNow = () => argsBy(handMode === state.mode ? handMode : '');"]))]),
-  await Promise.all([unpicked(REAL), unpicked(redOf('its-own-setting', ['state.mode) || by ||', 'state.mode) ||']))]),
+  await Promise.all([unpicked(REAL), unpicked(redOf('its-own-setting', ['state.mode) || by ||', 'state.mode) ||'])), asItStarts(REAL), asItStarts(redOf('no-word-of-it', ['waits && ` (after what waits: ${waits})`}', "''}"]))]),
 ])();
 later.catch(() => { });   // said where it is read
 const [w, wRed, o, oRed, n, nRed, un, no, id1, idRed, ow, owRed, owWide] = await Promise.all([wider(REAL), wider(redOf('what-stands', ['const as = opts?.as || stands(),', 'const as = stands(),'])), others(REAL), others(redOf('mode-alone', ["const KEYS = ['model', 'effort', 'mode'];", "const KEYS = ['mode'];"])),
@@ -57,7 +60,7 @@ ok(is([hd.early, hd.then], [`${ALL}, in plan`, `${ALL}, in it`]) && hdOwn.early 
 
 console.log('② a narrower mode holds for what waits too   ③ where nobody knows the order each runs as sent');
 ok(is(n.ran, ['one: all - -', 'two: plan - -', 'theirs: plan - -', 'three: plan - -']) && n.started.length === 2 && !n.rows.some((r) => r.endsWith('(as sent)')), `from the next turn on, whoever sent it: ${n.ran.join(' · ')}`, show(n));
-const [[rw, rwRed], [bh, bhRed, si, siRed], [up, upRed]] = await later;
+const [[rw, rwRed], [bh, bhRed, si, siRed], [up, upRed, an, anRed]] = await later;
 ok(is([rw.sent, rw.now, rw.ran], [{ mode: ALL, asSent: true }, { mode: 'plan', asSent: true, narrowed: true }, ['one: all - -', 'two: plan - -']]) && is(rwRed.now, rwRed.sent), `its row names the mode it will run in from that moment on, and that it is a narrower one than it was sent in: ${show(rw)}; RED (the list is said again for its id alone): ${show(rwRed.now)}`, show({ rw, rwRed }));
 ok(is(nRed.ran?.slice(1, 3), ['two: all - -', 'theirs: all - -']), `RED (each as it was sent): ${show(nRed.ran)}`, show(nRed));
 ok(is(un.ran, ['one: auto - -', 'two: auto - -', 'three: accept-edits - -']) && is(no.ran?.slice(0, 2), ['one: all - -', 'two: all - -']), `two modes in one place of the order, or no order given: ${show(un.ran)} ${show(no.ran)}`, show({ un, no }));
@@ -68,6 +71,9 @@ ok(is(id1.started, ['own - -', 'plan - -']) && id1.chip === 'plan' && is(id1.ran
 console.log('⑤ a mode picked while a message is on its way');
 ok(is(ow.ran, ['one: plan - -']) && ow.ends === 0 && ow.left === 0 && is(owRed.ran, ['one: all - -']), `a narrower one: the message has not begun, so it runs in that one, once, with nothing said to have ended: ${show(ow)}; RED (looked at before the wait alone): ${show(owRed.ran)}`, show({ ow, owRed }));
 ok(is(owWide.ran, ['one: plan - -']), `a wider one: it runs in the one it was typed in: ${show(owWide.ran)}`, show(owWide));
+
+const APPLY = 'to apply it';
+ok(is(an.ran, ['one: plan - -']) && is(an.started, ['own - -', 'plan - -', 'plan m-b -']) && an.says.endsWith(`${APPLY} (after what waits: a message that already waits runs in the model it was sent in).`) && anRed.says.endsWith(`${APPLY}.`), `a model picked while the process is being started anew for a message that waits: that start is the message's, and it is said so: «${an.says}»; RED: «${anRed.says}»`, show({ an, anRed }));
 
 console.log('⑥ the harness\'s order and the words of the page');
 const { AGY_MODES } = require(path.join(REPO, 'src/adapters/agy.js')), names = ORDER.split(/[<=]/).map((m) => m.trim());

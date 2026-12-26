@@ -1088,7 +1088,7 @@ const frameAttachments = (o) => frameBlocks(o).filter((b) => b && typeof b.type 
   .map((b) => ({ type: b.type, mime: (b.source && typeof b.source.media_type === 'string' && b.source.media_type) || null, name: (typeof b.title === 'string' && b.title) || null }));
 
 /** STOP PUTS THE DROPPED QUEUE BACK (lane stop-refills-composer, owner 2026-10-24) — the `queue_dropped` record's payload.
- *  The BYTE-IDENTICAL inline twin of src/queue-putback.js droppedRecordFor (a wrapper cannot require src/):
+ *  The BYTE-IDENTICAL inline twin of src/queue-putback.js droppedRecordFor:
  *  test-queue-putback pins this text to that one and drives both on one fixture. */
 function droppedRecordFor(rows, { dropId, turnId } = {}) {
   const ITEM_MAX = 20000, TOTAL_MAX = 100000;

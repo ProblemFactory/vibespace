@@ -3,7 +3,8 @@
 // turns, so a retry that may use every tool is a start of its own. The REAL wrapper over a stand-in program (scripts/lib/agy-waits-world.mjs); every scene is judged by what RAN.
 //   ① «Allow once and retry»   ② nothing that waits is lost   ③ VibeSpace's own reminder at a stop, which nobody typed
 // What is picked while something runs or waits: test-agy-waits-its-mode. A red copy for each part.
-import './scratch.mjs';
+import { scratch } from './scratch.mjs';
+import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
@@ -36,10 +37,13 @@ ok(is(tb.ran, ['deny: auto - -', 'again: plan - -']) && tbRed.ran?.[1] === 'agai
 ok(is(np.ran, ['deny: own - -', 'again: own - -']) && npRed.ran?.[1] === 'again: all - -' && npAll.ran?.[1] === 'again: all - -', `pressed where no mode was picked, any pick since but the widest takes it back: ${show(np.ran)}; the widest: ${show(npAll.ran)}; RED: ${show(npRed.ran)}`, show({ np, npRed, npAll }));
 ok(is(so.ran, ['deny: own - -', 'two: own - -']) && is(so.started, ['own - -', 'all - -', 'own - -']) && soRed.ran?.[1] === 'two: all - -', `a Stop takes it out before it begins: the next message runs where it was typed: ${show(so)}; RED (not asked what the program was started for): ${show(soRed.ran)}`, show({ so, soRed }));
 
-console.log('② nothing that waits is lost');
+console.log('② nothing that waits is lost, and nothing else is said to be');
 const back = (s) => s.of('queue_dropped').map((r) => `${r.by}: ${r.items.map((i) => i.text).join(',')}`), said = (s) => (leftWaitingOf(s.meta())?.items || []).map((i) => i.text);
 const waitTwo = async (s) => { await s.piece(m1); await s.begins(1); await s.piece(m2, peer, m3); await s.readOn(); };
 const ended = scene(REAL, {}, async (s) => { await waitTwo(s); const left = said(s); await s.dies(); return { left, back: back(s), same: leftWaitingOf(s.meta())?.dropId === s.of('queue_dropped')[0]?.dropId, peers: s.of('peer_result').filter((r) => !r.ok).map((r) => r.text) }; });
+/** a tool is allowed for good while its turn runs: the wrapper's own line to try again waits behind that, and a message behind the line */
+const ACCOUNT = scratch('agy-waits-left-account'); fs.mkdirSync(path.join(ACCOUNT, '.gemini', 'antigravity-cli'), { recursive: true }); fs.writeFileSync(path.join(ACCOUNT, '.vibespace-agy-account'), '');
+const byRule = (file) => scene(file, { env: { HOME: ACCOUNT } }, async (s) => { await s.piece({ ...m1, text: 'deny' }); const press = await s.again(); await s.piece({ ...press, optionId: 'rule' }, m2); await s.readOn(); return { rows: s.of('queue_changed').at(-1).items.map((r) => `${r.kind}: ${r.text || 'no words'}`), left: said(s) }; });
 const killed = scene(REAL, {}, async (s) => { await waitTwo(s); await s.killed(); return { left: said(s) }; });
 const stopped = scene(REAL, {}, async (s) => { await waitTwo(s); await s.piece({ type: 'interrupt' }); await s.until(() => s.of('prompt_end').length > 0, 'its end'); await s.readOn(); return { back: back(s), left: said(s), from: [s.of('queue_changed').at(-1).mode_from, s.meta().caps.modeFrom] }; });
 // the file at each write that is made at once (the one that comes 200 ms later is put off): it names a message from its coming to its going
@@ -50,10 +54,11 @@ const inTurn = async (s) => { await s.begins(1); await s.piece(m2, mode('plan'))
 const over = async (s) => { await s.piece(m2); await s.readOn(); await s.piece({ type: 'queue-op', op: 'steer', id: s.of('queue_changed').at(-1).items[0].id }); s.opens(); await s.begins(1); await s.on(); };
 const taken = async (s) => { await s.piece(m2); await s.readOn(); await s.piece({ type: 'interrupt' }); };
 const LATER = [["      if (activePrompt) markCancelled(activePrompt, 'stop');   // before the file is written: its words are in the box now\n", ''], ['      if (activePrompt) writeMetaNow();   // not yet dispatched', "      if (activePrompt) { markCancelled(activePrompt, 'stop'); writeMetaNow(); }   // not yet dispatched"]];
-const [en, ki, st, f, fRed, fGap, ov, ovRed, ta, taRed] = await Promise.all([ended, killed, stopped, fileOf('file', {}, inTurn), fileOf('still-waits', {}, inTurn, ['  writeMetaNow();   // B-b79a: it waits no more\n', '']), fileOf('nobody-has-it', {}, inTurn, ['  const next = promptQueue.shift();\n  publishQueue(true);', '  const next = promptQueue.shift();\n  publishQueue();']),
+const [ru, ruRed, en, ki, st, f, fRed, fGap, ov, ovRed, ta, taRed] = await Promise.all([byRule(REAL), byRule(redOf('its-line-a-persons', ["theirs(q) ? 'user' : 'system',", "(q.opts?.nudge || q.opts?.retry) ? 'system' : 'user',"])), ended, killed, stopped, fileOf('file', {}, inTurn), fileOf('still-waits', {}, inTurn, ['  writeMetaNow();   // B-b79a: it waits no more\n', '']), fileOf('nobody-has-it', {}, inTurn, ['  const next = promptQueue.shift();\n  publishQueue(true);', '  const next = promptQueue.shift();\n  publishQueue();']),
   fileOf('steered', HELD, over), fileOf('steered-red', HELD, over, ["    if (mine.cancelled === 'steer') goesBack = mine;", '    ']), fileOf('stop', HELD, taken), fileOf('stop-red', HELD, taken, ...LATER)]);
 ok(is(en.left, ['two', 'three']) && is(en.back, ['exit: two,three']) && en.same === true && is(en.peers, ['theirs']), `the program ends: the person's words come back in one piece, the same that the wrapper's file said all along, another conversation's message goes back to its sender: ${show(en)}`, show(en));
 ok(is(ki.left, ['two', 'three']) && is(st.back, ['stop: two,three']) && is(st.left, []) && is(st.from, ['next-turn', 'next-turn']), `the wrapper is killed: its file says them: ${show(ki.left)}; a Stop: they come back once, and the file no longer says that they wait; the list and the file say from when on a mode picked holds: ${show(st)}`, show({ ki, st }));
+ok(is(ru.rows, ['system: no words', 'user: two']) && is(ru.left, ['two']) && is(ruRed.rows, ['user: no words', 'user: two']), `the wrapper's own line to try a tool again is nobody's: a run that ends while it waits has lost no message of a person's: ${show(ru)}; RED (its row said to be a person's, which nothing gives back): ${show(ruRed.rows)}`, show({ ru, ruRed }));
 ok(f.file === '; one; ; two; ;' && /one; two;/.test(fRed.file) && /two; ; two;/.test(fGap.file), `the file says a message from its coming to its going, with no moment between in which nobody has it: ${f.file}; RED (not written as it goes): ${fRed.file}; RED (written as it leaves the list): ${fGap.file}`, show({ f, fRed, fGap }));
 
 ok(ov.file === '; one; one+two; two+one; one; ;' && is(ov.ran, ['two: own - -', 'one: own - -']) && /one\+two; two; /.test(ovRed.file), `the second is steered over the first, which has not gone yet: both wait until each goes: ${ov.file}; RED: ${ovRed.file}`, show({ ov, ovRed }));

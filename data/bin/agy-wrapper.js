@@ -1251,7 +1251,7 @@ async function maybeStopNudge() {
 }
 const preview = (t) => { const s = String(t || '').replace(/\s+/g, ' ').trim(); return s.length > 120 ? s.slice(0, 119) + '…' : s; };
 /** STOP PUTS THE DROPPED QUEUE BACK (lane stop-refills-composer, owner 2026-10-24) — the `queue_dropped` record's payload.
- *  The BYTE-IDENTICAL inline twin of src/queue-putback.js droppedRecordFor (a wrapper cannot require src/):
+ *  The BYTE-IDENTICAL inline twin of src/queue-putback.js droppedRecordFor (the record of this wrapper's end is written with that one: LEFT):
  *  test-queue-putback pins this text to that one and drives both on one fixture. */
 function droppedRecordFor(rows, { dropId, turnId } = {}) {
   const ITEM_MAX = 20000, TOTAL_MAX = 100000;
@@ -1376,7 +1376,7 @@ const waitSig = (w) => (w ? `${w.turnSince}|${w.started}|${w.working}` : '');
 function sayWaitIfChanged() { if (promptQueue.length && waitSig(waitsFor()) !== waitSaid) publishQueue(true); }
 /** `later`: no message came or went, or the one that did is on its way (its own write of the file follows, runPrompt); else the file is written at once: what waits is in it */
 function publishQueue(later = false) {
-  const items = promptQueue.map((q) => ({ id: q.id, msgId: q.opts?.msgId || '', preview: preview(q.text), ...(!q.opts?.peer && !q.opts?.nudge && !q.opts?.retry && q.text && q.text.length <= 20000 ? { text: q.text } : {}), ts: q.ts || null, kind: q.opts?.peer ? 'peer' : (q.opts?.nudge || q.opts?.retry) ? 'system' : 'user', from: q.opts?.peerFrom || null, ...WAITS.listed({ mode: needOf(q.opts).mode, otherwise: asSent(q), narrowed: narrowed(q) }) }));   // B-b79a: it waits, and the strip's word where it runs under another thing than stands now
+  const items = promptQueue.map((q) => ({ id: q.id, msgId: q.opts?.msgId || '', preview: preview(q.text), ...(theirs(q) && q.text && q.text.length <= 20000 ? { text: q.text } : {}), ts: q.ts || null, kind: q.opts?.peer ? 'peer' : theirs(q) ? 'user' : 'system', from: q.opts?.peerFrom || null, ...WAITS.listed({ mode: needOf(q.opts).mode, otherwise: asSent(q), narrowed: narrowed(q) }) }));   // B-b79a: it waits, and the strip's word where it runs under another thing than stands now
   listedAsSent = asSentIds();
   meta.queue = items; if (later) scheduleMeta(); else writeMetaNow();
   const wait = waitsFor(); waitSaid = waitSig(wait);   // B-f3d9 W4: the wait's facts ride the list
@@ -1758,8 +1758,9 @@ function applySetting(key, value, label, byHand = false) {
   record('config', { ...configSnapshot(), source: 'set_' + key });
   const words = `${label} → ${v || 'Antigravity default'} — Antigravity restarts its process on the same conversation to apply it${key === 'mode' && left ? `, without the default extra args that name another mode (${left})` : ''}`;
   // B-b79a: while something runs or waits it is read when the next message begins, or when nothing waits any more (drainPromptQueue)
-  if (activePrompt) notice('info', `${words} (after the running turn${promptQueue.length ? `; a message that already waits runs in the ${key} it was sent in${key === 'mode' ? ', or in a narrower one' : ''}` : ''}).`, 'command_applied');
-  else { notice('info', words + '.', 'command_applied'); restartChild(`${key} ${v}`); }
+  const waits = promptQueue.length ? `a message that already waits runs in the ${key} it was sent in${key === 'mode' ? ', or in a narrower one' : ''}` : '';   // …and the process that is started now is started for that one
+  notice('info', `${words}${activePrompt ? ` (after the running turn${waits && '; ' + waits})` : waits && ` (after what waits: ${waits})`}.`, 'command_applied');
+  if (!activePrompt) restartChild(`${key} ${v}`);
   if (promptQueue.length && asSentIds() !== listedAsSent) publishQueue(true);
 }
 async function handleInput(msg) {

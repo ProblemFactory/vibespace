@@ -982,7 +982,7 @@ function agentsCopies() {
       const words = record.type === 'response_item' ? saidOf(p) : null;
       if (!words) return null;
       const { kind, text, phase } = words, s = sides(p), ids = idsOf(p), own = ownOf(p), item = live(p), seal = p.encrypted_content, turn = turnOfItem(p), places = placesOf(turn, pos).map((x) => `${kind} ${x}`), here = said.get(text);
-      const byIds = (map, of) => places.flatMap((x) => of.flatMap((i) => map.get(`${x} ${i}`) || []));
+      const byIds = (map, of) => places.flatMap((x) => of.flatMap((i) => (map.get(`${x} ${i}`) || []).slice(-8)));   // the last few: a service may give one id to every thought
       const sameTurn = (e) => !(e.turn && turn && e.turn !== turn);   // …of two that share a place
       const two = (e) => (e.own.length > 0 && own.length > 0 && !e.own.some((i) => own.includes(i))) || !!(e.live && item && e.live !== item) || !!(e.seal && seal && e.seal !== seal);   // told apart by what each bears
       const sameWords = (e) => sameTurn(e) && !two(e) && (!e.phase || !phase || e.phase === phase);   // an id a service gives to every item joins none of what differs in these

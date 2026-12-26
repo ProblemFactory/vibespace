@@ -451,7 +451,10 @@ const differs = (as, k) => !!as[k] && (as[k] !== has[k] || unsure.has(k) || (k =
 const standAs = (as, q) => inLine(async () => {
   for (const k of KEYS) if (!q.cancelled && differs(as, k)) await tell(k, as[k]);
   if (as.mode && !noMoreThan(as.mode)) return false;
-  if (as.mode && WAITS.noWider.knows(stands.mode) && !WAITS.noWider(has.mode, stands.mode)) notice('info', 'This message runs in the permission mode it was sent in, which is wider than the one picked since. Stop ends it.', 'runs-as-sent');
+  if (as.mode && WAITS.noWider.knows(stands.mode) && !WAITS.noWider(has.mode, stands.mode)) {   // a mode without a place in the order counts as wider, and nothing is known of it: it is said so
+    const known = WAITS.noWider.knows(has.mode);
+    notice('info', `This message runs in the permission mode it was sent in, which ${known ? 'is wider' : 'may allow more'} than the one picked since. Stop ends it.`, 'runs-as-sent', known ? null : { mayAllowMore: true });
+  }
   return true;
 });
 /** nothing runs and nothing waits: the agent is told what stands */
@@ -576,7 +579,7 @@ function acpQueueFullText(blocks) {
   return parts.join('\n');
 }
 /** STOP PUTS THE DROPPED QUEUE BACK (lane stop-refills-composer, owner 2026-10-24) — the `queue_dropped` record's payload.
- *  The BYTE-IDENTICAL inline twin of src/queue-putback.js droppedRecordFor (a wrapper cannot require src/):
+ *  The BYTE-IDENTICAL inline twin of src/queue-putback.js droppedRecordFor (the record of this wrapper's end is written with that one: LEFT):
  *  test-queue-putback pins this text to that one and drives both on one fixture. */
 function droppedRecordFor(rows, { dropId, turnId } = {}) {
   const ITEM_MAX = 20000, TOTAL_MAX = 100000;
