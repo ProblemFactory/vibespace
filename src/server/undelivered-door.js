@@ -50,9 +50,9 @@ function resend(session, sessionId, { by = null, msgId, sendUserInput }) {
   const frame = JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: g.bubble.words }] }, webui_resend_of: msgId });
   const pend = pendingOf(session);
   pend.set(msgId, g.bubble.acts);   // before the write: a second press on this loop meets it
-  const nid = newMsgId(), pictures = g.bubble.pictures;
+  const nid = newMsgId(), pictures = g.bubble.pictures, told = { back: () => pend.delete(msgId) };   // row B-b4bf: a Stop took it back before the wrapper had it, so no word of the wrapper's will answer this press
   const go = () => {
-    const r = sendUserInput(sessionId, frame, { msgId: nid, origin: 'ws', door: 'enter' });   // THE typing path (test-spend-paths: its ALLOW row for this file)
+    const r = sendUserInput(sessionId, frame, { msgId: nid, origin: 'ws', door: 'enter', told });   // THE typing path (test-spend-paths: its ALLOW row for this file)
     if (!r || !r.ok) { pend.delete(msgId); return refused('send-refused', { code: (r && r.code) || null, error: (r && r.error) || null, i18n: (r && r.i18n) || null, left: (r && r.left) || null }); }
     return { ok: true, pictures };
   };

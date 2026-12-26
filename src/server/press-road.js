@@ -13,6 +13,8 @@
  *   3. A STOP IS FOR THE TURN THAT STOOD AT THE PRESS, by the hub's own mark (`turnMark`): one that ended meanwhile, with another begun after it, is
  *      not stopped by an old press.
  *   4. A NEW MESSAGE OF THE PERSON TAKES A WAITING STOP OFF (src/server/user-input.js): it would stop the turn of the words just typed.
+ *      WHAT THE HUB ITSELF STILL HOLDS IS TAKEN BACK BY A STOP (row B-b4bf): a line that no connection was given yet, typed behind a pick that is on its way, say. The Stop goes at once and none
+ *      of those runs behind it; where they alone had set the conversation running there is nothing to stop, and no line is written: a message typed right behind it is touched by neither step.
  *   5. NOT DELIVERED IS SAID, and every mark of the press goes back: the turn is not «stopped by the person», its wall and its continue behave as
  *      if nobody had pressed; the mode's badge returns.
  *
@@ -31,7 +33,7 @@ const MODE_OVER = 'The permission mode you picked does not hold: a switch to ano
  *  src/server/stdout (主开发 r15762). */
 const notSaved = (ok) => (ok === false ? { persisted: false, error: 'Saved, but not on disk yet — the storage has not written it (it is slow or failing). It stays in memory and is written when the storage can; a restart before then loses it.' } : {});
 
-let deps = null;   // { road: {activeSessions, reattachLocalPty, ptyQuietSince}, broadcast(session, id, msg), buffersDir }
+let deps = null;   // { road: {activeSessions, reattachLocalPty, ptyQuietSince}, broadcast(session, id, msg), buffersDir, heldBack(id): what the hub holds of typed lines is taken back (src/server/user-input.js) → how many }
 function install(d) { deps = d || null; }
 
 /** the id the wrapper names when it read this line (Claude's control requests carry one; the other harnesses' presses have none) */
@@ -68,6 +70,11 @@ function pressStop(session, sessionId, adapter, { person = false, origin = null,
     session.pty.write(line + '\n');
     adapter.postInterrupt(session, sessionId, { say });
     read?.();
+    return;
+  }
+  if (deps.heldBack?.(sessionId) && !turnMark(session).live) {   // …and nothing runs but for what was taken back
+    console.log(`[${sessionId}] a Stop took back what waited here, and no turn runs: none is sent`);
+    lost?.('no turn runs', false);
     return;
   }
   const mark = turnMark(session), whose = origin ? 'the product\'s own Stop' : 'a Stop', persons = person || onTheWay.get(session) === true;

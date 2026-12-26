@@ -69,6 +69,7 @@ class AcpAdapter extends BackendAdapter {
     const stdinPayload = JSON.stringify({ type: 'chat-input', text, msgId });
     return { stdinPayload, userMsg: AcpAdapter._buildUserPreview(text, msgId) };
   }
+  droppedRecord(d) { return { type: 'acp', kind: 'queue_dropped', ts: new Date().toISOString(), ...d }; }
   formatInterrupt() { return JSON.stringify({ type: 'interrupt' }); }
   postInterrupt() {} // session/cancel is the protocol's own path — no SIGINT fallback
   formatPermissionResponse(data) {

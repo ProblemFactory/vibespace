@@ -1270,7 +1270,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
         return { bound: !!bound && bound.member === v.M, code: (r && r.code) || (r && r.ok === false ? 'refused' : 'sent'), fileTried: !!(f && Number(f.triedAt) > 0), memTried: !!(m && Number(m.triedAt) > 0) };
       };
       const UI_REAL = require(path.resolve('src/server/user-input.js'));
-      const WRITE = '    try { writeSessionInput(session, payloadLine); }';   // the tell as it stood: AHEAD of the write (主开发 r11325 G1 moved the flight line, the old anchor, after it)
+      const WRITE = '    try { held = writeSessionInput(session, payloadLine, {';   // the tell as it stood: AHEAD of the write (主开发 r11325 G1 moved the flight line, the old anchor, after it)
       const tellEarly = copyOf('src/server/user-input.js', UI_SRC, 'tell-before-the-write', [[UI_TELL + '\n', ''], [WRITE, '    if (!wasInFlight && noteTurnSending) { try { noteTurnSending(session); } catch { } }   /* RED: the tell as it stood */\n' + WRITE]]);
       const sf = await startSend2(UI_REAL, { writeFails: true }), sl = await startSend2(UI_REAL, { text: '/cost' });
       const sfR = tellEarly ? await startSend2(tellEarly, { writeFails: true }) : null, slR = tellEarly ? await startSend2(tellEarly, { text: '/cost' }) : null;

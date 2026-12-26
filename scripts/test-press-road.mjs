@@ -92,12 +92,12 @@ console.log('— ③ a bridge that never spoke —');
   const t = await typedThen(REAL), rt = await typedThen(copyOf('ahead-of-the-lines', { [ROAD]: [['    after: first ? 0 : unsent(session, ptyQuietSince),', '    after: 0,']] }));
   ok(t.sent && t.lines === 'user,interrupt' && t.codes === '', 'typed, then Stop, on one dead bridge: the program reads them in that order', t);
   ok(rt.lines === 'interrupt,user', 'RED (the Stop does not wait for the lines before it): it stops nothing and the message runs after it', rt);
-  // pressed once the healed bridge had connected, in the half second before the typed line goes through it
+  // picked once the healed bridge had connected, in the half second before the typed line goes through it (a Stop takes that line back: test-stop-held)
   // (the typed line's own watch is the one thing that heals here: the first bridge's byte must not fall in its millisecond, where it counts as an answer)
-  const between = async (K) => { const v = inTurn(K); await sleep(2); let at = null; v.deaf(); opens(v, () => { v.stop(); at = v.lines(); }); v.type('go on'); await until(() => v.prog.lines.length > 1, 1500); v.done(); return { at, lines: v.lines(), codes: v.codes() }; };
+  const between = async (K) => { const v = inTurn(K); await sleep(2); let at = null; v.deaf(); opens(v, () => { K.PR.pressMode(v.s, v.id, K.adapter, 'acceptEdits'); at = v.lines(); }); v.type('go on'); await until(() => v.prog.lines.length > 1, 1500); v.done(); return { at, lines: v.lines(), codes: v.codes() }; };
   const b2 = await between(REAL), rb = await between(copyOf('into-the-replay', { [ROAD]: [['connected(session, road) && !(p.after && replaying(session, session.pty));', 'connected(session, road);']] }));
-  ok(b2.at === '' && b2.lines === 'user,interrupt' && b2.codes === '', 'typed, healed, connected, then Stop before the replay: it waits for the words it was pressed after', b2);
-  ok(rb.at === 'interrupt' && rb.lines === 'interrupt,user', 'RED (written at once): it overtakes them, and its second step ends the program in their turn', rb);
+  ok(b2.at === '' && b2.lines === 'user,set_permission_mode acceptEdits' && b2.codes === '', 'typed, healed, connected, then a wider mode picked before the replay: it waits for the words it was picked after', b2);
+  ok(rb.at === 'set_permission_mode acceptEdits' && rb.lines === 'set_permission_mode acceptEdits,user', 'RED (written at once): it overtakes them, and they run in the wider mode', rb);
   // the clock stands still while the first bridge speaks, the next is opened and the line is typed: one millisecond holds all three
   const sameMs = async (K, ms) => { const now = Date.now, at = now(); let v; Date.now = () => at; try { v = inTurn(K); v.deaf(); opens(v); v.type('go on'); } finally { Date.now = now; } await until(() => v.lines() !== '', ms); v.done(); return v.lines(); };
   const tie = await sameMs(REAL, 1500), rtie = await sameMs(copyOf('the-bare-time', { [ROAD]: [['const sentAt = Math.max(Date.now(), Number(session._ptyOpenedAt) || 0);', 'const sentAt = Date.now();']] }), 2 * HEAL_MS);
@@ -242,7 +242,7 @@ console.log('— ⑪ the ladder, an ended process, another machine, another harn
 console.log('— ⑫ the wiring and the words —');
 {
   const ws = read('src/ws-handler.js'), readers = ['claude-stream-json', 'codex-events', 'acp-events'].map((r) => read(`src/server/stdout/${r}.js`));
-  ok(read('server.js').includes("require('./src/server/press-road.js').install({ road: { activeSessions, reattachLocalPty, ptyQuietSince }, broadcast: broadcastToSession, buffersDir: BUFFERS_DIR });"), 'server.js hands the road, the windows and the wrappers\' files in');
+  ok(read('server.js').includes("require('./src/server/press-road.js').install({ road: { activeSessions, reattachLocalPty, ptyQuietSince }, broadcast: broadcastToSession, buffersDir: BUFFERS_DIR, heldBack: (id) => sendUserInput.heldBack(id) });"), 'server.js hands the road, the windows, the wrappers\' files and what the hub holds in');
   ok(/pressStop\(session, data\.sessionId, session && adapterRegistry\.get\(session\.backend\), \{ person: ws\._personPage === true, say \}\)/.test(ws) && /pressMode\(session, data\.sessionId, session && adapterRegistry\.get\(session\.backend\), data\.mode, data\.by, \{ person: ws\._personPage === true, nth \}\)/.test(ws) && !/formatInterrupt|formatSetPermissionMode/.test(ws), 'the two ws cases press by this road and write no line of their own');
   ok(readers.every((r) => r.includes("if (msg.type === '_stdin_ack' || msg.type === '_stdin_nack') { acked(session, msg); continue; }") && !/_stdinAckReceived/.test(r)), 'every reader hands the wrapper\'s word to the road');
   const pool = read('src/server/usage-pool-engine.js');

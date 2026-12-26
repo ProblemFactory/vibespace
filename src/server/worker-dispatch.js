@@ -44,6 +44,7 @@ const { capsOf } = require('../backend-caps.js');
 const { cleanName, takenBackFrom, memberNow } = require('../channel-groups.js');
 const SA = require('../spend-authorizer.js');   // B-ef83 unit 1: the family «the gate could not judge»
 const { agentSpendWords } = require('../spend-words.js');   // B-ef83 unit 2 (r4696): THE ONE DOOR for a verdict's words to an agent
+const STOPPED = 'Stop was pressed in that conversation before the compaction reached its agent: nothing of this dispatch was sent. Send it again when that conversation may go on.';   // row B-b4bf: agent-facing
 const OWED_COMPACT_MAX_MS = 60 * 60 * 1000;   // r4410 (d): an owed compaction's age — the park's own bound (conversation-deliver RETRY_MAX_MS)
 
 // verify r2 ②: the ledger key is the brief's identity for REPLAY (a lost-answer retry / a restart). The optional
@@ -81,6 +82,19 @@ function create({ activeSessions, getGroups = () => null, getSendUserInput = () 
     try { const r = await ge.setNotify({ by: from, group: groupId, notify: M.DISPATCH_REPLY_NOTIFY }); if (r && r.ok) return M.DISPATCH_REPLY_NOTIFY; }
     catch (e) { log('[dispatch] arming the reply wake failed: ' + (e && e.message)); }
     try { const g = typeof ge.get === 'function' ? ge.get(groupId) : null; const m = g && Array.isArray(g.members) ? g.members.find((x) => x.member === from) : null; return (m && m.notify) || null; } catch { return null; }
+  }
+  /** THE `/compact` IS TYPED (`type(told)`, by each site under its own authorization), AND ONLY ONE THAT WENT COUNTS (row B-b4bf). Typed behind a pick that is still on its way it waits in the hub, and a Stop of the worker's person takes it back unread
+   *  (src/server/user-input.js heldBack) → the typing path's answer, or its refusal `stopped_first` then; `end` = how the compaction ends (`awaitEnd`), or null where that Stop came once it was
+   *  counted: it had been written into a bridge that was replaced before it read a word */
+  async function typeCompact(wid, type) {
+    const t0 = now();
+    let went = null, back = null;
+    const given = new Promise((res) => { went = res; }), stopped = new Promise((res) => { back = res; });
+    const sent = type({ went: () => went(true), back: () => { went(false); back(null); } });
+    if (!sent || !sent.ok) return sent;
+    const bound = (ms) => { let t = null; const p = new Promise((res) => { t = setTimeout(res, ms, true); t.unref?.(); }); return { p, off: () => clearTimeout(t) }; };
+    if (sent.held) { const late = bound(waitMs), ok = await Promise.race([given, late.p]); late.off(); if (!ok) return { ok: false, code: 'stopped_first', error: STOPPED }; }
+    return { ...sent, end: Promise.race([awaitEnd(wid, { timeoutMs: Math.max(1, waitMs - (now() - t0)) }), stopped]) };   // listened for from this very step, as the line went; ONE bound over both waits, shorter than its command's own
   }
   async function dispatch({ from, fromKind = 'session', target = null, text = '', compactFirst = true, mayWake = null, consent = null, again = false, attempt = '' } = {}) {
     const ge = getGroups();
@@ -162,16 +176,23 @@ function create({ activeSessions, getGroups = () => null, getSendUserInput = () 
         const by = { cid: from, name: cleanName((byS && byS.name) || '') || String(from).slice(0, 8) };
         // the facts above were read in THIS tick (no await since): the target is idle, and the typing sender marks
         // it 'compacting' synchronously, so a second dispatch arriving now reads `compacting` and never sends twice
-        const sent = typeof sendUserInput === 'function' ? sendUserInput(wid, '/compact', { origin: 'dispatch', by }) : { ok: false, error: 'the typing path is not wired' };
+        const sent = await typeCompact(wid, (told) => (typeof sendUserInput === 'function' ? sendUserInput(wid, '/compact', { origin: 'dispatch', by, told }) : { ok: false, error: 'the typing path is not wired' }));
         if (!sent || !sent.ok) {
-          compaction = { sent: false, error: (sent && (sent.error || sent.code)) || 'refused' };
+          compaction = { sent: false, error: (sent && (sent.error || sent.code)) || 'refused', ...(sent && sent.code === 'stopped_first' ? { stopped: true } : {}) };
           if (charge && charge.hold && releaseSpend) { try { releaseSpend({ hold: charge.hold }); } catch { } }   // no frame left us: the hold goes back
         } else {
           // the CLI took the frame: a model call was made (success or canceled) — COUNTED now, not after the wait
           if (charge) { charge.counted = true; if (noteSpend) { try { noteSpend({ reason: 'peer-compact', identity: charge.identity, session: s, hold: charge.hold }); } catch (e) { log('[dispatch] spend accounting for the compaction failed: ' + (e && e.message)); } } }
-          compaction = await awaitEnd(wid, { timeoutMs: waitMs });
+          compaction = await sent.end || { sent: false, stopped: true, error: STOPPED };
         }
       } finally { inFlight.delete(cid); }
+      // row B-b4bf: THE BRIEF DOES NOT FOLLOW A COMPACTION THAT A STOP TOOK BACK: it would begin the next turn in the conversation that was just stopped. Nothing of the dispatch stands, so the same one may be sent again
+      if (compaction.stopped) {
+        if (ledger) { try { ledger.set(key, { from, to: cid, compactAt: 0 }); } catch { } }
+        if (typeof mayWake === 'function' && typeof mayWake.refund === 'function') { try { mayWake.refund(cid, { attempted: false }); } catch { } }
+        log(`[dispatch] ${String(from).slice(0, 8)} → ${cid.slice(0, 8)}: a Stop there took its compaction back before the agent had it — the brief was not posted, nobody is woken`);
+        return { ok: false, code: 'stopped_first', error: STOPPED, compaction };
+      }
     } else if (charge && charge.hold && releaseSpend) { try { releaseSpend({ hold: charge.hold }); } catch { } charge = null; }
     // ── wake (or stash) — the brief, as `send --wake` ──
     // lane paced-wake-retry: `park` posts like a wake — `reserved` answers the same refusal (its wait), and wakeAll parks the wake for the window's end
@@ -259,12 +280,12 @@ function create({ activeSessions, getGroups = () => null, getSendUserInput = () 
       // gate (peer-compact, a hold) answered yes just above; it names its door exactly as the dispatch's own call does
       const by = { cid: from, name: cleanName((byS && byS.name) || '') || String(from).slice(0, 8) };
       let sent;
-      try { sent = typeof sendUserInput === 'function' ? sendUserInput(wid, '/compact', { origin: 'dispatch', by }) : { ok: false, error: 'the typing path is not wired' }; }
+      try { sent = await typeCompact(wid, (told) => (typeof sendUserInput === 'function' ? sendUserInput(wid, '/compact', { origin: 'dispatch', by, told }) : { ok: false, error: 'the typing path is not wired' })); }
       catch (e) { sent = { ok: false, error: 'the typing path threw: ' + ((e && e.message) || e) }; }   // the round's should: its hold and its pace grant go back like any frame that did not leave
       if (!sent || !sent.ok) { compaction = { sent: false }; if (v && v.hold && releaseSpend) { try { releaseSpend({ hold: v.hold }); } catch { } } giveBack({ attempted: false }); }
       else {
         if (noteSpend) { try { noteSpend({ reason: 'peer-compact', identity: v && v.identity, session: s, hold: v && v.hold }); } catch (e) { log('[dispatch] spend accounting for the owed compaction failed: ' + e.message); } }
-        compaction = await awaitEnd(wid, { timeoutMs: waitMs });
+        compaction = await sent.end || { sent: false };   // a Stop took it back (`typeCompact`): its brief rides the worker's next turn, nobody is woken for it
       }
     } finally { inFlight.delete(o.to); }
     let woke = null;

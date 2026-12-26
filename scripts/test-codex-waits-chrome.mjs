@@ -14,6 +14,7 @@
 //      (scripts/lib/acp-waits-world.mjs, agy-waits-world.mjs): the mode's menu says what holds there, a message that waits under another mode than stands says on both
 //      pages that it runs as sent, and in which mode, and each runs in the mode it was sent in
 //   ⑦ what Antigravity's wrapper says of a typed command, of a Stop and of an account that is not signed in (主开发 r17960): on each page in its language, the last with a button that opens Manage agents
+//   ⑧ a message that waits in the hub, behind a mode that was picked over a connection that nobody reads: a Stop puts it back into the box of both pages, one from the phone while a turn runs, one from the page that sent it where none does; what is sent behind that one runs alone, in the picked mode (row B-b4bf)
 // PNGs only into $VS_UI_SHOTS_DIR (the kit's `--shots`), one a scene, language and width.
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -40,7 +41,7 @@ const ZH = (await import('../src/lib/i18n-zh.js')).default, SHOTS = process.env.
 const TMP = scratchDir('stmp-codex-waits-chrome'); fs.chmodSync(TMP, 0o700);
 const VNC_ENV = await vncEnv(), [PORT, CDP_PORT] = await freePorts(2);
 const root = mintRoot('codex-waits-wt'), wt = path.join(root, 't'), home = path.join(root, 'home'), bin = path.join(root, 'stub'), chromeHome = path.join(root, 'chrome-home');
-const PLACES = ['shop', 'stays', 'killed', 'closed', 'open', 'anti', 'out'].map((n) => path.join(home, 'work', n)), [SHOP, STAYS, KILLED, CLOSED, OPEN, ANTI, OUT] = PLACES, THREAD = '019b0000-0000-7000-8000-00000000d0b';
+const PLACES = ['shop', 'stays', 'killed', 'closed', 'open', 'anti', 'out', 'taken'].map((n) => path.join(home, 'work', n)), [SHOP, STAYS, KILLED, CLOSED, OPEN, ANTI, OUT, TAKEN] = PLACES, THREAD = '019b0000-0000-7000-8000-00000000d0b';
 for (const d of [bin, chromeHome, ...PLACES, ...PLACES.map((p) => p + '-cap'), path.join(home, '.claude', 'projects'), path.join(home, '.claude', 'sessions'), path.join(home, '.config'), path.join(home, '.vibespace')]) fs.mkdirSync(d, { recursive: true });
 
 // ── the stand-in codex: the version it is asked for, or the stand-in app-server; what it is asked goes into <its folder>-cap, and <its folder>-end ends its turn ──
@@ -220,6 +221,25 @@ try {
   const doors = []; for (const p of both) { await p.front(); const line = wrapperWords(OUT_SAYS, p.t, null, 'antigravity'), shown = `[...document.querySelectorAll('.agents-dialog-body')].some((e) => e.getClientRects().length > 0)`, was = await p.ev(shown), at = await p.press(`(${LINE(line)}?.querySelector('button'))`); doors.push({ was, at, miss: p.press.lastMiss, label: await p.ev(`${LINE(line)}?.querySelector('button')?.textContent`), open: !!(await until(() => p.ev(shown), 10000)) }); }
   await desk.shot('sign-in-door'); await phone.shot('sign-in-door');
   ok(outThere && signIn.fine && doors.every((d, i) => !d.was && d.at === true && d.open && d.label === both[i].t('Open Manage agents')), 'an account that is not signed in, and the button beside the sentence opens Manage agents', { outThere, signIn, doors, frames: frames.slice(-3).map((f) => JSON.stringify(f).slice(0, 300)) });
+  console.log('⑧ a Stop while the hub still holds a message');
+  const shut8 = await phone.press(`(document.querySelector('#agents-dialog-overlay .dialog-close'))`), clear8 = !!(await until(() => phone.ev(`!document.querySelector('#agents-dialog-overlay')?.getClientRects().length`), 6000));   // what the last button opened covers a phone's page
+  // The process that carries the conversation's lines stands still, so a pick is written into a connection that nobody reads; then it ends, and the hub opens another one. The pick's own look gives it to that one some 5600 ms after it was written, and what is typed there until then waits in the hub (row B-b4bf)
+  const words = (pid) => { try { return fs.readFileSync(`/proc/${pid}/cmdline`, 'latin1'); } catch { return ''; } }, links = () => fs.readFileSync(`/proc/${again.pid}/task/${again.pid}/children`, 'latin1').trim().split(/\s+/).filter((pid) => path.basename(words(pid).split('\0')[0]) === 'dtach');
+  const others = links(), T = await begin(TAKEN), thereT = !!T && !!(await desk.open(T, 'Night market', TAKEN)) && !!(await phone.open(T, 'Night market', TAKEN)), link = () => links().filter((pid) => !others.includes(pid)).at(-1);
+  const replaced = async (mode) => { const was = link(), still = !!was && endId(idOf(was), 'SIGSTOP').ok; await desk.menu(); const picked = await desk.pick(mode), at = Date.now();
+    const written = await desk.ev(`new Promise((done) => { const reqId = 'behind-the-pick-' + Date.now(); app.ws.request({ type: 'resume-pays', reqId, backend: 'codex', resumeId: 'none' }, (m) => m.type === 'resume-pays' && m.reqId === reqId && (done(true), true), { timeoutMs: 3000, onTimeout: () => done(false) }); })`);   // the hub answers it behind the pick, which came by the same socket
+    const ended = still && written && endId(idOf(was), 'SIGKILL').ok, next = !!(ended && await until(() => link() && link() !== was, 4000, 50)); await sleep(150);   // (it says its first word as it connects)
+    return { was, still, picked, written, ended, next, at, fine: still && picked && ended && next }; }, since = (l) => `the Stop came ${Date.now() - l.at} ms after the pick (behind some 5600 ms nothing is held any more: then this scene did not form)`;
+  const took = () => (again.log().match(/a Stop took back 1 line\(s\) that no connection was given yet: 1 of the person's/g) || []).length, stops = () => asked(TAKEN, 'turn/interrupt').length, press8 = (p) => () => p.press(`(${VIEW}._container.querySelector('.chat-interrupt-btn'))`);
+  const boxes = async (text) => { const r = []; for (const p of both) r.push(!!(await until(() => p.ev(`${BOX}.value.trim() === ${JSON.stringify(text)}`), 10000))); return r; }, idle8 = async () => { const r = []; for (const p of both) r.push(!!(await until(() => p.ev(`!${VIEW}._chatInput?.isStreaming`), 15000))); return r; };
+  await desk.send(FIRST); const onT = !!(await desk.runs()) && !!(await phone.runs()) && !!(await until(() => starts(TAKEN).length === 1)), linkA = await replaced('yolo');
+  await desk.send(SIGN); const pressedA = await until(press8(phone), 4000), sinceA = since(linkA), tookA = !!(await until(() => took() === 1, 4000)), boxA = await boxes(SIGN), stopA = !!(await until(() => stops() === 1)), idleA = await idle8(); await desk.shot('taken-back'); await phone.shot('taken-back');
+  ok(thereT && clear8 && onT && linkA.fine && pressedA === true && tookA && boxA.every(Boolean) && stopA && idleA.every(Boolean), 'a turn runs: the Stop from the phone ends it, and the message that waited stands in the box of both pages', { thereT, shut8, clear8, onT, linkA, sinceA, pressedA, miss: phone.press.lastMiss, tookA, boxA, stopA, idleA, box: await Promise.all(both.map((p) => p.ev(`${BOX}.value`))) });
+  // …and where nothing runs but that message: no Stop goes to the program, and what is sent right behind it runs alone, in the mode that was picked. (Pressed on the page that sent it: another one has a Stop only once the program said a word of the turn)
+  const linkB = await replaced('read-only'); await desk.ev(`(${BOX}.select(), true)`); await desk.send(LIST); const runsB = !!(await desk.runs()), pressedB = await until(press8(desk), 4000), sinceB = since(linkB), tookB = !!(await until(() => took() === 2, 4000)), boxB = await boxes(LIST);
+  await desk.ev(`(${BOX}.select(), true)`); await desk.send(BLUE); const ranT = await until(() => (starts(TAKEN).length >= 2 ? starts(TAKEN) : null), 20000), idleB = await idle8(); await desk.shot('sent-behind-it'); await phone.shot('sent-behind-it');
+  ok(linkB.fine && runsB && pressedB === true && tookB && boxB.every(Boolean), 'nothing runs but the message that waits: the Stop puts it back into the box of both pages', { linkB, sinceB, runsB, pressedB, miss: desk.press.lastMiss, tookB, boxB });
+  ok(same(ranT, [`${FIRST}: workspaceWrite`, `${BLUE}: readOnly`]) && stops() === 1 && idleB.every(Boolean), 'one turn begins behind it, that of the message sent then, in the mode that was picked; the program was asked to stop once, for the first turn', { ranT: ranT || starts(TAKEN), stops: stops(), idleB });
   ok(pageErrors.length === 0, 'no page exception in the whole run', pageErrors.slice(0, 3));
 } catch (e) { ok(false, 'the suite threw: ' + ((e && e.stack) || e)); }
 if (SHOTS) console.log(`  PNGs (${shots.length}) in ${SHOTS}: ${shots.join(' ')}`);

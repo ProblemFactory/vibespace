@@ -2835,6 +2835,8 @@ class CodexAdapter extends BackendAdapter {
     return { stdinPayload, userMsg };
   }
 
+  droppedRecord(d) { return { timestamp: new Date().toISOString(), type: 'event_msg', payload: { type: 'queue_dropped', ...d } }; }
+
   formatInterrupt() {
     return JSON.stringify({ type: 'interrupt' });
   }

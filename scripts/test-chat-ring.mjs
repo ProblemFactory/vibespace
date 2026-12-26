@@ -280,6 +280,7 @@ const WRITES = [
   ['server.js', 's.buffer = require(\'./src/chat-ring.js\').trimRing(s.buffer + JSON.stringify(userMsg) + \'\\n\', s, id);', 1, 'ring', 'the automatic resume\'s send (the fifth writer, r1488 (3))'],
   ['src/server/stdout/claude-stream-json.js', 'session.buffer = trimRing(session.buffer + output, session, id);', 1, 'ring', 'the stream parser'],
   ['src/server/user-input.js', 'session.buffer = trimRing(session.buffer + JSON.stringify(userMsg) + \'\\n\', session, sessionId);', 1, 'ring', 'the person\'s send record'],
+  ['src/server/user-input.js', 'session.buffer = trimRing(session.buffer + JSON.stringify(record) + \'\\n\', session, sessionId);', 1, 'ring', 'what a Stop took back of the hub\'s own (row B-b4bf)'],
   ['src/server/permission-answer.js', 'session.buffer = trimRing(session.buffer + payload + \'\\n\', session);', 1, 'ring', 'a permission answer'],
   ['src/server/bypass-auto-allow.js', 'session.buffer = trimRing(session.buffer + JSON.stringify(mark) + \'\\n\', session, id);', 1, 'ring', 'an auto-allow mark'],
   ['src/server/session-stdout.js', 'session.buffer += output;', 2, 'other', 'a chat backend with no stream protocol (raw passthrough) and a terminal: their own rings'],
@@ -320,7 +321,7 @@ function census(read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8'), rows 
 }
 {
   const red = census();
-  ok(red.length === 0 && codeFiles.length > 300, `every write of a session's ring in ${codeFiles.length} hub files (every spelling: «<x>.buffer =» / «+=») is a row — the five claude ring writers through trimRing with their session, ${WRITES.filter((r) => r[3] === 'other').length} rows of the other rings named`, red.slice(0, 6));
+  ok(red.length === 0 && codeFiles.length > 300, `every write of a session's ring in ${codeFiles.length} hub files (every spelling: «<x>.buffer =» / «+=») is a row — the ${WRITES.filter((r) => r[3] === 'ring').length} writers of a ring through trimRing with their session, ${WRITES.filter((r) => r[3] === 'other').length} rows of the other rings named`, red.slice(0, 6));
   const sj = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
   const relSrv = anchored(sj, "s.buffer = require('./src/chat-ring.js').trimRing(s.buffer + JSON.stringify(userMsg) + '\\n', s, id);", "s.buffer = (s.buffer + JSON.stringify(userMsg) + '\\n').slice(-500000);", 'release-fifth');
   const r5 = census((f) => (f === 'server.js' ? relSrv : fs.readFileSync(path.join(ROOT, f), 'utf8')));

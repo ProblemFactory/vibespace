@@ -2237,6 +2237,11 @@ console.log('B-02a3 the group press: drawn mid-turn where Enter steers, the door
   const r5 = await view.handOverGroups('w1', {});
   ok(r3.code === 'not_mid_turn' && sB._groupHandover === null && r4.code === 'spend_refused' && typed.length === t0 + 1 && spent.length === s0 + 1 && r5.code === 'not_a_person' && typed.length === t0 + 1 && groupsWaiting() === 1,
     'the typing path\'s «not mid-turn» comes back by name and clears the hand-over; a spend refusal writes nothing; a call with no person\'s press is refused before anything; the message still waits', { r3: r3.code, r4: r4.code, r5: r5.code, typed: typed.length - t0, left: groupsWaiting() });
+  // …and a Stop that takes the frame back before any connection had it (row B-b4bf, src/server/user-input.js heldBack): said at once, and the messages wait as before the press
+  const p6 = view.handOverGroups('w1', { pressed: PRESS }); await sleep(15);
+  const held6 = !!sB._groupHandover; typed.at(-1).o.told?.back?.();
+  const r6 = await p6; await sleep(20);
+  ok(held6 && r6.ok === false && r6.code === 'stopping' && !sB._groupHandover && groupsWaiting() === 1, 'RED-able (before: «unconfirmed», once the wait for a word was over): a Stop took the hand-over back: the press is answered by that name, nothing is settled, and the message still waits', { r6, left: groupsWaiting() });
   // (4b) THE DOOR AS THE HUB BUILDS IT (the cure — 主开发 12:19Z: «in production the press can never work»): server.js's OWN
   // argument text for the stash door, evaluated over the hub's names, with the REAL spend guard (src/server/spend-guard.js over a
   // scratch data dir; its account reader is the hub's seam) — no hand-made authorizer — and pressed
@@ -2304,7 +2309,7 @@ console.log('B-02a3 the group press: drawn mid-turn where Enter steers, the door
   sess._turnLive = false; fs.writeFileSync(path.join(bufs, 'w9.json'), JSON.stringify({ pid: 1, caps: { inputQueue: true, queueVerbs: ['remove', 'steer', 'steer-all', 'reorder', 'edit'] } }));
   const ux = sendX('w9', 'group words', { origin: 'group-handover' }); sess._turnLive = true;
   ok(ux.ok === true && lines.length === 3, 'RED CONTROL the typing path without its mid-turn check WRITES the frame to an idle agent (a turn the press would start)', { ux, lines: lines.length });
-  const shSrc = read('src/server/stash-handover.js'), shA = "      const r = sendUserInput(String(webuiId), frame, { origin: 'group-handover', steer: true });   // its door: the running turn (the typing path writes it only there)\n";
+  const shSrc = read('src/server/stash-handover.js'), shA = "      const r = sendUserInput(String(webuiId), frame, { origin: 'group-handover', steer: true, told });   // its door: the running turn (the typing path writes it only there)\n";
   if (!shSrc.includes(shA)) throw new Error('the anchor of the control «settled at the write» is not in the source');
   view = mkView(MUTGH.load('src/server/stash-handover.js', editAnchor(shSrc, shA, shA + "      pend.said('handed');\n", "src/server/stash-handover.js"), 'settle-at-write'));
   await ge.post({ group: made.group.id, from: A, text: 'a fifth one' }); await sleep(30);

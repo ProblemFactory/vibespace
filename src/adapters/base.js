@@ -35,6 +35,8 @@ BackendAdapter.typedIdOf = function(words, { flags = [], isId = () => true, last
 };
 /** a whole id in the spelling that every guard, look and record goes by: small letters, however it was typed; anything else as it stands */
 BackendAdapter.wholeId = (v) => (/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v) ? v.toLowerCase() : v);
+/** What THE HUB gives back of the person's at a Stop (row B-b4bf; `d` = src/queue-putback.js droppedRecordFor) as a record of the kind this program's wrapper writes for what IT gives back: its list of messages reads both the same way */
+BackendAdapter.prototype.droppedRecord = function(d) { return { type: 'queue_dropped', ...d }; };
 BackendAdapter.prototype.formatInterrupt = function(session) { throw new Error('not implemented'); };
 BackendAdapter.prototype.formatPermissionResponse = function(data) { throw new Error('not implemented'); };
 BackendAdapter.prototype.formatSetPermissionMode = function(mode) { throw new Error('not implemented'); };

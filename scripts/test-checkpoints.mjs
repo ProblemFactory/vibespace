@@ -1656,7 +1656,7 @@ say('— §9 the page\'s door');
        && J(g1[1]) === J({ code: 'ok', error: null, running: true, kind: 'compacting', told: 'streaming-label:compacting', recovered: 1, requestOut: true, turnSaid: null, localMark: true, stopFallback: 'cancelled' }),
       '§9 r11325 G1: A SEND THAT DID NOT GO LEAVES NOTHING BEHIND THAT SAYS IT WENT — a person\'s «/compact» whose write throws (send_failed): not running, no request stamped sent, the loop breaker untouched, «Compacting context…» told to no window, a Stop\'s fallback still armed; the same send that went does each', J(g1));
     const movedG1 = sl(UIT, '    // 主开发 r11325 G1: A SEND THAT DID NOT GO', '    // 主开发 r8941 (1) + r9062 (3)');
-    const tipOrder = anchored(anchored(UIT, movedG1, '', 'G1: done after the write'), '    try { writeSessionInput(session, payloadLine); }', movedG1 + '    try { writeSessionInput(session, payloadLine); }', 'G1: done ahead of the write, as at this tip');
+    const tipOrder = anchored(anchored(UIT, movedG1, '', 'G1: done after the write'), '    try { held = writeSessionInput(session, payloadLine, {', movedG1 + '    try { held = writeSessionInput(session, payloadLine, {', 'G1: done ahead of the write, as at this tip');
     const g1r = g1Send(compileUI(tipOrder).createUserInputSender, true);
     ok(g1r.code === 'send_failed' && g1r.running && g1r.kind === 'compacting' && g1r.told === 'streaming-label:compacting' && g1r.recovered === 1 && g1r.requestOut && g1r.stopFallback === 'cancelled',
       `RED (this tip's order, all done ahead of the write and none put back): a send that never went left the conversation running, its request stamped sent, the loop breaker cleared, every window told «Compacting context…», a Stop's fallback cancelled (${J(g1r)})`);

@@ -1,5 +1,5 @@
 // scripts/lib/bridge-world.mjs — ONE CONVERSATION OF THE REAL PRODUCT BEHIND BRIDGES A SUITE DRIVES (rows B-54e3 and its follow, 主开发 r15349 /
-// r15374): test-answer-road, test-press-road, test-press-mode (-behind, -late), test-wish-road and test-continue-road stand on it. The product's half is its own files: the bridge wiring, the healer and the ladder of
+// r15374): test-answer-road, test-press-road, test-press-mode (-behind, -late), test-stop-held, test-wish-road and test-continue-road stand on it. The product's half is its own files: the bridge wiring, the healer and the ladder of
 // src/server/session-stdout.js, the stream readers, the normalizer, the asks' door, the presses' road, the typed message's sender. The suite's half:
 // node-pty's spawn (a bridge it connects, silences and ends) and the program behind it, which reads what a bridge forwards.
 // ON IMPORT, for the whole process: node-pty's spawn is the suite's; a wait of 500 ms or more runs FIFTY TIMES faster (`HEAL_MS` = more than one look
@@ -71,7 +71,9 @@ export const ROAD = 'src/server/input-road.js', SS = 'src/server/session-stdout.
   STREAM = 'src/server/stdout/claude-stream-json.js', CODEX_STREAM = 'src/server/stdout/codex-events.js', ACP_STREAM = 'src/server/stdout/acp-events.js', READERS = 'src/server/stdout/index.js', PRESS = 'src/server/press-road.js', TYPED = 'src/server/user-input.js', CLAUDE = 'src/adapters/claude-code.js';
 const { CodexAdapter } = require(path.join(REPO, 'src/adapters/codex.js'));
 export const N = require(path.join(REPO, 'src/normalizers.js')), H = require(path.join(REPO, 'src/helper-ask.js'));
-const codex = new CodexAdapter({}), load = (at) => { const adapter = new (require(at[CLAUDE]).ClaudeCodeAdapter)({ buffersDir: BUFFERS_DIR }); return { SS: require(at[SS]), IR: require(at[ROAD]), HA: require(at[DOOR]), D: require(at[BYPASS]), PR: require(at[PRESS]), UI: require(at[TYPED]), adapter, adapterRegistry: { get: (b) => (b === 'codex' ? codex : adapter) } }; };
+const harnesses = require(path.join(REPO, 'src/harnesses/index.js'));
+export const CHATS = harnesses.chatHarnessIds();   // every program that holds a chat, by the product's own register
+const codex = new CodexAdapter({}), others = Object.fromEntries(CHATS.filter((b) => b !== 'claude' && b !== 'codex').map((b) => { const h = harnesses.get(b); return [b, new h.Adapter(h.adapterConfig({}))]; })), load = (at) => { const adapter = new (require(at[CLAUDE]).ClaudeCodeAdapter)({ buffersDir: BUFFERS_DIR }); return { SS: require(at[SS]), IR: require(at[ROAD]), HA: require(at[DOOR]), D: require(at[BYPASS]), PR: require(at[PRESS]), UI: require(at[TYPED]), adapter, adapterRegistry: { get: (b) => ({ codex, ...others }[b] || adapter) } }; };
 export const REAL = load(Object.fromEntries([SS, ROAD, DOOR, BYPASS, PRESS, TYPED, CLAUDE].map((f) => [f, path.join(REPO, f)])));
 export const M = mutantCopies(NAME, REPO);
 /** the road's files as ONE closed world of copies, `edit` = {file: [[anchor, to], …]} */
@@ -91,28 +93,30 @@ export function copyOf(tag, edit) {
 
 const engine = new Proxy({ _vsuPending: new Map(), usageEstimator: { noteLive() { } } }, { get: (t, k) => (k in t ? t[k] : () => undefined), has: () => true });
 let seq = 0;
-/** One conversation of `K`'s product on a bridge that spoke, its windows' frames and its cards' ops. `sidecar` = what its wrapper wrote beside its
+/** One conversation of `K`'s product on a bridge that spoke, its windows' frames and its cards' ops, its input box (`box()`, over a stand-in of the drafts store). `sidecar` = what its wrapper wrote beside its
  *  buffer (by itself it says nothing of what it can do); `acks` = `program`'s. */
-export function world(K = REAL, { mode = 'default', backend = 'claude', road = true, acks = null, sidecar = { pid: noProcessPid(800) } } = {}) {
+export function world(K = REAL, { mode = 'default', backend = 'claude', road = true, acks = null, draws = false, sidecar = { pid: noProcessPid(800) } } = {}) {
   const id = `conv-${++seq}`, act = new Map(), frames = [], ops = [], prog = program({ acks });
+  const kept = new Map(), drafts = { version: 0, get: (k) => kept.get(k), set(k, v) { kept.set(k, v); this.version++; } };
   const sock = path.join(ROOT, 'sockets', 'cw-' + id); fs.writeFileSync(sock, '');
   const side = path.join(BUFFERS_DIR, id + '.json'), writeSide = (o) => fs.writeFileSync(side, JSON.stringify(o));
   writeSide(sidecar);   // always one: without it the product looks for the wrapper among the machine's processes
   const E = K.SS.create({ rootDir: REPO, BUFFERS_DIR, META_DIR: path.join(ROOT, 'meta'), DTACH_CMD: 'never-run-here', USAGE_SCANNER_PATH: '',
     CLAUDE_STREAM_TYPES: new Set(['system', 'assistant', 'user', 'result', 'control_request', 'control_response', 'control_cancel_request', '_stdin_ack']), _seenStreamTypes: new Set(), activeSessions: act, engine, checkClaudeGoalStatus() { },
     broadcastToSession: (s, i, m) => frames.push(JSON.parse(JSON.stringify(m))), broadcastActiveSessions() { }, noteModelSeen() { }, noteHarnessModels() { }, recordUsageAttribution() { }, daemonPtyShim: (h) => h, agentEnv: () => ({}), sbSeenFirst: () => true,
-    getDeviceMgr: () => null, getHosts: () => null, getUsageHistory: () => null, getTelemetry: () => null, getNoConvoRef: () => ({ map: new Map() }), getDeliver: () => null, getPages: () => null, getPermissionRules: () => null, getBrain: () => null });
+    getDeviceMgr: () => null, getHosts: () => null, getUsageHistory: () => null, getTelemetry: () => null, getNoConvoRef: () => ({ map: new Map() }), getDeliver: () => null, getPages: () => null, getPermissionRules: () => null, getBrain: () => null, getSyncStore: () => drafts });
   const s = { mode: 'chat', backend, name: 'a conversation', clients: new Map(), buffer: '', socketPath: sock, cwd: ROOT, _webuiId: id, _permissionMode: mode, _normalizer: N.createMessageManager(backend, id), _subNormalizers: new Map() };
   s._normalizer.onOp((op) => ops.push(op));
   act.set(id, s);
   const tell = (x, i, m) => frames.push(JSON.parse(JSON.stringify(m))), theRoad = { activeSessions: act, reattachLocalPty: E.reattachLocalPty, ptyQuietSince: E.ptyQuietSince };
   K.HA.install({ activeSessions: act, log: { log() { }, warn() { } }, broadcast: tell, road: road ? theRoad : null });
-  K.PR.install(road ? { road: theRoad, broadcast: tell, buffersDir: BUFFERS_DIR } : null);
-  const typed = K.UI.createUserInputSender({ activeSessions: act, adapterRegistry: K.adapterRegistry, BUFFERS_DIR, broadcastToSession: tell, feedLive() { }, autoResume: null, reattachLocalPty: E.reattachLocalPty, ptyQuietSince: E.ptyQuietSince, writeSessionInput: E.writeSessionInput, log() { }, framesDir: path.join(ROOT, 'frames') });
+  K.PR.install(road ? { road: theRoad, broadcast: tell, buffersDir: BUFFERS_DIR, heldBack: (i) => typed.heldBack(i) } : null);
+  const typed = K.UI.createUserInputSender({ activeSessions: act, adapterRegistry: K.adapterRegistry, BUFFERS_DIR, broadcastToSession: tell, feedLive: draws ? N.feedLive : () => { }, autoResume: null, reattachLocalPty: E.reattachLocalPty, ptyQuietSince: E.ptyQuietSince, writeSessionInput: E.writeSessionInput, takeUngiven: E.takeUngiven, giveBack: E.giveBack, log() { }, framesDir: path.join(ROOT, 'frames') });
   const w = { K, E, id, s, act, frames, ops, prog, sock, writeSide,
     on: (b, o = {}) => { E.setupSessionPty(s, id, b, o); return b; },
     press: (rid, approved = true, more = {}) => K.HA.answerFrame({ type: 'permission-response', sessionId: id, requestId: rid, approved, ...more }, { activeSessions: act, adapterRegistry: K.adapterRegistry, feedLive: N.feedLive }),
-    type: (text, more) => typed.send(id, text, more),
+    type: (text, more) => typed.send(id, text, more), typed,
+    box: (v) => { if (v !== undefined) drafts.set('chat:' + id, v); return drafts.get('chat:' + id) || ''; },
     ask: (b, rid, tuid, extra) => { prog.asks.add(rid); b.say(callOf(tuid), askOf(rid, tuid, extra)); },
     card: (tuid) => s._normalizer.messages.find((m) => m.toolCallId === tuid),
     waits: () => s._normalizer.pendingAsks().map((a) => String(a.requestId)),

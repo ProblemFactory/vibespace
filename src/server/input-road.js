@@ -239,6 +239,8 @@ const unanswered = (session) => (owed.get(session) || []).some((a) => !a.slot);
 const pending = (session, first = false) => ungiven(session).some((p) => !first || !p.after || unanswered(session));
 /** The first `n` of the held lines went (all of them: the bridge spoke, so it forwarded what it was given): a press counts the lines before it anew. */
 const forwarded = (session, n = Infinity) => { for (const p of ungiven(session)) p.after = Math.max(0, p.after - n); };
+/** A Stop took held lines back (row B-b4bf): `left` of them stand, so no press waits behind more. */
+const takenOff = (session, left) => { for (const p of presses.get(session)?.values() || []) p.after = Math.min(p.after, left); };
 /** The lines that were held for one (session-stdout holdInputs) go once none is left in front of them; into a bridge that has not spoken, once none is left at all: what is written there may be written
  *  again into the next one, and a press among them would have lost its place. */
 function release(session) {
@@ -387,4 +389,4 @@ function giveUp(session, why) {
   inOrder(session, () => { for (const a of l) tell(a.lost, why); });
 }
 
-module.exports = { STDIN_QUIET_MS, STDIN_CONFIRM_MS, LINK_WORD_MS, linkStateOf, linkDownWord, linkTold, withAge, linkHolds, linkDigest, watchStdin, ending, unreachable, closedNow, sendAnswer, takesNow, takeBack, nthAct, modeSwitched, switchedSince, sendPress, dropPress, onItsWay, pending, release, forwarded, typedBehind, acked, heard, between, giveUp };
+module.exports = { STDIN_QUIET_MS, STDIN_CONFIRM_MS, LINK_WORD_MS, linkStateOf, linkDownWord, linkTold, withAge, linkHolds, linkDigest, watchStdin, ending, unreachable, closedNow, sendAnswer, takesNow, takeBack, nthAct, modeSwitched, switchedSince, sendPress, dropPress, onItsWay, pending, release, forwarded, takenOff, unanswered, typedBehind, acked, heard, between, giveUp };

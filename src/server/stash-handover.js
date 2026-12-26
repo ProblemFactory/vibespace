@@ -1434,7 +1434,12 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       s._groupHandover = pend;
       schedule(() => { if (s._groupHandover === pend) s._groupHandover = null; }, GROUP_LATE_MS);   // a word later than this settles nothing
       notSent = null;
-      const r = sendUserInput(String(webuiId), frame, { origin: 'group-handover', steer: true });   // its door: the running turn (the typing path writes it only there)
+      const told = { back: () => {   // row B-b4bf: a Stop took it back before any connection had it (src/server/user-input.js heldBack): the messages wait for the next turn, as before the press, however late that word comes
+        if (s._groupHandover === pend) s._groupHandover = null;
+        try { ge.reportsNotSent?.(cid, marks); } catch (e) { log.warn?.(`[stash] ${cid}: what its report named could not be given back (${(e && (e.code || e.name)) || 'an error'})`); }
+        sayHanded('back'); changed();
+      } };
+      const r = sendUserInput(String(webuiId), frame, { origin: 'group-handover', steer: true, told });   // its door: the running turn (the typing path writes it only there)
       if (!r || !r.ok) {
         if (s._groupHandover === pend) s._groupHandover = null;
         const byName = !!r && ['not_mid_turn', 'not_steerable', 'stopping'].includes(r.code);
@@ -1442,6 +1447,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
         return { ok: false, code: byName ? r.code : 'unreachable', id, error: (r && r.error) || 'the agent could not be reached — the group messages keep waiting for its next turn' };
       }
       const word = await Promise.race([handed, new Promise((res) => schedule(() => res(null), groupHandedWaitMs))]);
+      if (word === 'back') return { ok: false, code: 'stopping', id, error: 'Stop was pressed before they went — the group messages keep waiting for the agent\'s next turn' };
       if (word !== 'handed') return { ok: false, code: 'unconfirmed', id, error: `the agent did not say it took the group messages within ${Math.round(groupHandedWaitMs / 1000)} s — they stay waiting for its next turn (a later word still settles them)` };
       log.log?.(`[stash] ${cid}: ${n} group message(s) handed to the running turn (group hand-over ${id})`);
       return { ok: true, id, delivered: n, lane: 'steer' };

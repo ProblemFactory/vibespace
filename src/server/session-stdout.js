@@ -83,6 +83,8 @@ function create({ rootDir, BUFFERS_DIR, META_DIR, SOCKETS_DIR = null, DTACH_CMD,
   // attach (it writes the draft of THIS webui id) and BEFORE the normalizer — the draft op precedes the record's meta op
   const putback = require('./queue-putback.js').create({ getSyncStore, activeSessions });
   const helpersFor = (id) => ({ ...stdoutHelpers, feedLive: (s, m) => { if (putback.onLiveRecord(s, id, m)) keepMark(s, id); stdoutHelpers.feedLive(s, m); } });
+  /** …and what THE HUB held of the person's as a Stop came (row B-b4bf, src/server/user-input.js heldBack): the same record by the same writer */
+  const giveBack = (session, id, record) => { putback.onLiveRecord(session, id, record); drawLive(session, record); };
   /** B-b79a: what a run's end gave back is said in its own record once the drafts are on the disk: whoever finds that run and its wrapper's file later gives the same words back no second time */
   const keepMark = (session, id) => { if (session.sockName) putback.keptBack(session).then((mark) => (mark ? patchSessionMeta(session.sockName, { waitedBack: mark }, { owner: id }) : null)).catch(() => { }); };
 // ── PTY setup helper (onData + onExit wiring) ──
@@ -524,7 +526,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     if (activeSessions.get(id) !== session) return;
     releaseLiveHolds();
     const held = session._bridgeHeldInputs, unsent = held && held.pty === null && Array.isArray(held.lines) ? held.lines.length : 0;
-    session._bridgeHeldInputs = null; session._ladder = null; session._reattachAttempts = 0;
+    nothingHeld(session); session._ladder = null; session._reattachAttempts = 0;
     console.log(`[session] process gone ${id} mode=${session.mode} backend=${session.backend || 'claude'} — ${lad.gone} attaches in a row refused by a master that is gone (no preamble, its own exit, both rungs «none»; ${tries} tries): recorded as STOPPED, nothing started, its socket file left as it is${unsent ? `; ${unsent} typed line(s) never reached it` : ''}`);
     try { global.__vsEvent?.('session-process-gone', String(session.backend || 'claude')); } catch { }
     session._resumeLoad = null;   // r12897 B3: the session's own end clears a resume's loading fact (the pages clear its line on «exited»)
@@ -1475,21 +1477,38 @@ function reattachLocalPty(id, session, why, { kind = 'reattach' } = {}) {
  *  hole: a second message typed inside the first one's 5 s was ended by the ack of the first one's re-send, and a
  *  heal by the attach probe or the dead-bridge watch re-sent nothing at all. `writeSessionInput` is the ONE write of
  *  a typed input (src/server/user-input.js); the hold ends at the first byte, so it lives for one bridge's silence; a line typed
- *  behind a press that this bridge was not given yet is held too, until that press has gone (the input road's `release`). */
-function writeSessionInput(session, line) {
-  const held = session._bridgeHeldInputs;
-  if (held && held.pty === session.pty && held.replaying) { held.lines.push(line); return; }   // a heal's replay has not run yet: queue behind it (order)
+ *  behind a press that this bridge was not given yet is held too, until that press has gone (the input road's `release`).
+ *  `typed` = what its sender knows of it (src/server/user-input.js), kept while it is held: a Stop gives it back by that (`takeUngiven`). → is it held, given to no bridge that stands? */
+function writeSessionInput(session, line, typed = null) {
+  const held = session._bridgeHeldInputs, note = () => { if (typed) { if (!typedOf.has(session)) typedOf.set(session, new Map()); typedOf.get(session).set(line, typed); } return true; };
+  if (held && held.pty === session.pty && held.replaying) { held.lines.push(line); return note(); }   // a heal's replay has not run yet: queue behind it (order)
   if (inputRoad.pending(session)) {   // row B-b79a: a press that this bridge was not given yet, a mode say, and this was typed behind it: it goes behind it
     const quiet = ptyQuietSince(session, Number(session._ptyOpenedAt) || 0), had = quiet && held && held.pty === session.pty ? held.lines : [];
     if (!quiet) inputRoad.forwarded(session);
     const go = holdInputs(session, session.pty, [...had, line], had.length);
-    session._bridgeHeldInputs.flush = go; return;
+    session._bridgeHeldInputs.flush = go; return note();
   }
   session.pty.write(line + '\n');
-  if (!session.socketPath) return;
-  if (!ptyQuietSince(session, Number(session._ptyOpenedAt) || 0)) { if (held) session._bridgeHeldInputs = null; return; }   // this bridge spoke: it forwards what it gets
+  if (!session.socketPath) return false;
+  if (!ptyQuietSince(session, Number(session._ptyOpenedAt) || 0)) { if (held) nothingHeld(session); return false; }   // this bridge spoke: it forwards what it gets
   if (held && held.pty === session.pty) held.lines.push(line);
   else session._bridgeHeldInputs = { pty: session.pty, lines: [line], replaying: false };
+  note(); return false;
+}
+const typedOf = new WeakMap();   // session → Map(held line → what its sender knows of it); it goes with the hold
+const nothingHeld = (session) => { session._bridgeHeldInputs = null; typedOf.delete(session); };
+/** A STOP TAKES BACK WHAT WAS TYPED AND GIVEN TO NO BRIDGE (row B-b4bf; its asker: src/server/user-input.js heldBack) → what their senders know of them, the oldest first. A line written into a bridge
+ *  that has said nothing yet is none of them: it may arrive, so it stays, and the Stop goes behind it. With none left the hold is over, and what was picked behind them goes at its time. */
+function takeUngiven(session) {
+  const held = session._bridgeHeldInputs, known = typedOf.get(session);
+  if (!held || held.pty !== session.pty || !held.replaying) return [];
+  const from = held.from || 0, off = held.lines.slice(from).filter((line) => known?.has(line));
+  if (!off.length) return [];
+  held.lines = held.lines.filter((line, i) => i < from || !off.includes(line));
+  inputRoad.takenOff(session, held.lines.length);
+  const typed = off.map((line) => { const t = known.get(line); known.delete(line); return t; }).filter(Boolean);
+  if (held.lines.length <= from && !inputRoad.unanswered(session)) held.go?.();   // none is left to be given, so nothing else would end this hold: a pick that waited behind them goes here, if the bridge has spoken, as at their end (an answer that waits its half second takes it along)
+  return typed;
 }
 /** What a heal must replay: the held lines of the CURRENT bridge, only if it never spoke (or its own replay never ran). */
 function takeHeldInputs(session) {
@@ -1497,6 +1516,7 @@ function takeHeldInputs(session) {
   session._bridgeHeldInputs = null;
   if (!held || held.pty !== session.pty) return [];
   const quiet = ptyQuietSince(session, Number(session._ptyOpenedAt) || 0);
+  if (!held.replaying && !quiet) typedOf.delete(session);
   if (!held.replaying) { if (quiet) return held.lines; inputRoad.forwarded(session); return []; }   // it spoke: it forwarded them, and a press that waits has none of them in front of it any more
   const n = quiet ? 0 : held.from || 0;   // healed again inside the last heal's 500 ms, or while they waited for a press: the first `from` alone were written, and forwarded if it spoke
   inputRoad.forwarded(session, n);
@@ -1505,14 +1525,15 @@ function takeHeldInputs(session) {
 /** Hold them for this bridge, which was handed the first `from` of them already → what writes the others, each press that waits at its place among them (src/server/input-road.js `between`). */
 function holdInputs(session, pty, lines, from = 0) {
   const quiet = () => ptyQuietSince(session, Number(session._ptyOpenedAt) || 0), held = session._bridgeHeldInputs = { pty, lines, from, replaying: true, flush: null, quiet };
-  return () => {
-    if (session._bridgeHeldInputs !== held || session.pty !== pty) return;   // healed again meanwhile: that heal took the lines
+  return held.go = () => {
+    if (session._bridgeHeldInputs !== held || session.pty !== pty || !held.replaying) return;   // healed again meanwhile: that heal took the lines; or they went, or were taken back, before
     held.replaying = false; held.flush = null;
-    for (let i = from; i < held.lines.length; i++) {
+    for (let i = held.from; i < held.lines.length; i++) {   // (`held.from`: a run that broke off wrote those before it)
       inputRoad.between(session, pty, i);
       try { pty.write(held.lines[i] + '\n'); } catch { held.from = i; held.replaying = true; return; }   // it takes nothing: this one and the rest wait for the next heal
+      typedOf.get(session)?.get(held.lines[i])?.went?.();
     }
-    if (!quiet()) { session._bridgeHeldInputs = null; inputRoad.heard(session, pty, true); }   // 主开发 r15374: a press that followed these lines goes behind them (one whose bridge has not spoken yet goes at its first bytes)
+    if (!quiet()) { nothingHeld(session); inputRoad.heard(session, pty, true); }   // 主开发 r15374: a press that followed these lines goes behind them (one whose bridge has not spoken yet goes at its first bytes)
   };
 }
 /** Replay through the new attach, after the 500 ms the single re-send always waited (dtach sets its raw mode first).
@@ -1682,7 +1703,7 @@ function attachToDtach(id, socketPath, session, { repaint = false, restore = fal
   return { setupSessionPty, attachToDtach, readSessionMeta, readSessionMetaOff, owedMeta, metaSeqOf, writeSessionMeta, patchSessionMeta,
     deleteSessionMeta, sessionMetaOwnerConflict, _metaTombstones, keptMetaCensus,
     applyTaskToolUpdate, emitTaskListTodos, updateSessionTodos,
-    reattachLocalPty, ptyQuietSince, writeSessionInput,
+    reattachLocalPty, ptyQuietSince, writeSessionInput, takeUngiven, giveBack,
     attachConnected: (p) => connectedPtys.has(p) }; // r6587 (3): the attach's own CONNECTED fact, read (a suite waits on it, never a span); the ONE healer + the ONE liveness reader (ws-handler's input detector shares both) + the ONE typed-input write (B-c20d)
 }
 module.exports = { create };

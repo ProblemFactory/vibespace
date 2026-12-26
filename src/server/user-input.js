@@ -67,6 +67,16 @@ const { capsOf, sendDoors, doorCapsOf } = require('../backend-caps.js');
 const { requestInFlight, noteTurnFlight, noteRequestSent, localCommandText } = require('../turn-state.js'); // PURE: a request's send instant — the prompt cache's in-flight fact (lane cache-warmth-tiles r4)
 const { watchStdin, nthAct } = require('./input-road.js');   // the broken-stdin detector, one function for a typed message and an answer
 const { dropStop, narrows, undone, notReached, BY_A_CARD } = require('./press-road.js');
+const { droppedRecordFor } = require('../queue-putback.js');
+/** WHO TYPES THROUGH THIS DOOR, and what each does with a line that a Stop took back before any connection had it (row B-b4bf, `heldBack` below; pinned: scripts/test-stop-held.mjs). `box`: a person's words, they go back into the
+ *  conversation's input box, as what waits in a wrapper does. Else its asker is told (`told.back`), does no more of what it asked for, and wakes the conversation by itself for nothing of it. */
+const ASKERS = Object.freeze({
+  ws: 'box',                 // the page's composer, and «Send again» (src/server/undelivered-door.js: told too, its old bubble takes a press again)
+  'inbox-reply': 'box',      // a reply typed in the For you tray: its item stays answered, as with a message a wrapper gives back
+  'design-comment': 'box', 'doc-comment': 'box',
+  dispatch: 'the brief is not sent either, and what its compaction held is given back (src/server/worker-dispatch.js)',
+  'group-handover': 'the group messages wait for the next turn, as before the press (src/server/stash-handover.js)',
+});
 /** B-02a3: the longest a Stop is taken to settle without the CLI's idle — the wrapper's own backstop for an owed turn (30 s,
  *  data/bin/chat-wrapper.js OWED_BACKSTOP_MS) and a margin; the CLI's idle ends it sooner (claude-stream-json). A Stop window
  *  the wrapper keeps open longer while a user's prompt hook runs (up to the hook's own timeout) is named, not covered. */
@@ -74,11 +84,15 @@ const STOP_SETTLE_MS = 35 * 1000;
 
 const SENT = require('./sent-record.js'); // B-9a2e: what VibeSpace itself sent (instant, length, digest, kind — never the words)
 /** The words a send carries: a client-built frame (a picture beside them) is its text blocks — what the transcript keeps. */
+const framed = (text) => { try { const j = JSON.parse(text), c = j && j.type === 'user' && j.message ? j.message.content : null; return Array.isArray(c) ? c : []; } catch { return []; } };
+/** What a send gives back (row B-b4bf), as a wrapper does with one of its own: the words, and the pictures and files beside them by name, never carried (src/queue-putback.js) */
+const wordsBack = (text) => { const b = framed(text); return b.length ? b.filter((x) => x && x.type === 'text' && typeof x.text === 'string').map((x) => x.text).join('\n') : text; };
+const besideWords = (text) => framed(text).filter((b) => b && b.type && b.type !== 'text').map((b) => ({ type: b.type, mime: b.source && b.source.media_type, name: b.title }));
 function wordsOfFrame(text) { try { const j = JSON.parse(text); if (j && j.type === 'user' && j.message) { const c = j.message.content; return Array.isArray(c) ? c.filter((b) => b && b.type === 'text').map((b) => b.text || '').join('') : String(c == null ? '' : c); } } catch { } return text; }
 /** B-574d «big message»: under this many characters a text's frame is under 64 KiB in every harness's form, however it is escaped (a
  *  character becomes 6 at the most, plus the marks) — such a send is never weighed; the wait for a frame's file is bounded by the second */
 const SURELY_SMALL = 8 * 1024, LAND_BOUND_MS = 10 * 1000;
-function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, broadcastToSession, feedLive, autoResume, reattachLocalPty, ptyQuietSince, writeSessionInput = (s, line) => s.pty.write(line + '\n'), log = console.log, noteTurnSending = null, framesDir = path.join(__dirname, '..', '..', 'data', 'chat-frames'), landBoundMs = LAND_BOUND_MS }) {
+function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, broadcastToSession, feedLive, autoResume, reattachLocalPty, ptyQuietSince, writeSessionInput = (s, line) => { s.pty.write(line + '\n'); }, takeUngiven = () => [], giveBack = feedLive, log = console.log, noteTurnSending = null, framesDir = path.join(__dirname, '..', '..', 'data', 'chat-frames'), landBoundMs = LAND_BOUND_MS }) {
   // B-9a2e: the hub's record of what VibeSpace sent, installed once beside the conversations' metadata (data/) — a suite's scratch buffers dir installs none
   if (!SENT.isInstalled() && BUFFERS_DIR && require('path').basename(String(BUFFERS_DIR)) === 'session-buffers') SENT.install({ dataDir: require('path').dirname(String(BUFFERS_DIR)), log: (...a) => log(...a) });
   /** THE CONVERSATION'S OWN ENTER DOOR (lane reply-door-follows-enter — the owner, 2026-11-13: a For-you reply sat «queued»
@@ -183,7 +197,31 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     }
     return new Promise((res) => { line.q.push({ pick: true, mode, ready: true, go: (its = true) => { const off = its && undone(session, mode, nth); if (off) notReached(session, sessionId, mode, by, BY_A_CARD); res(its && !off); } }); });
   }
-  function send(sessionId, text, { msgId: givenMsgId = null, origin = 'ws', by = null, steer = false, door = null } = {}) {
+  /** A STOP TAKES BACK WHAT THE HUB STILL HOLDS (row B-b4bf; src/server/press-road.js pressStop, a person's and the product's own): lines typed behind a pick that is still on its way, or while no bridge stands. No bridge was
+   *  given them, so none of them runs any more: the Stop wins over what waits, wherever it waits. A person's go back into the box by the one record and the one writer; any other goes to its asker (`ASKERS`).
+   *  Where no turn ran but for these lines, the conversation is idle again: they alone had set it running. The pick stays on its way. → how many */
+  let backSeq = 0;
+  function heldBack(sessionId) {
+    const session = activeSessions.get(sessionId), off = session ? takeUngiven(session) : [];
+    if (!off.length) return 0;
+    const alone = off.filter((o) => !o.ran).pop();   // the last one typed while nothing ran…
+    if (alone && alone.opened === (Number(session._turnOpenedAt) || 0)) {   // …and no turn has opened since
+      session._isStreaming = false; noteTurnFlight(session, Date.now());
+      session._streamingLabel = ''; session._streamingKind = null;
+      broadcastToSession(session, sessionId, { type: 'streaming-label', sessionId, label: '', kind: null });
+    }
+    for (const o of off) if (o.file) dropFrame(o.file);   // nobody will read it
+    const own = off.filter((o) => ASKERS[o.kind] === 'box'), others = off.filter((o) => !own.includes(o));
+    log(`[${sessionId}] a Stop took back ${off.length} line(s) that no connection was given yet: ${own.length} of the person's, back into the box${others.length ? `; ${others.map((o) => o.kind).join(', ')}: its asker is told` : ''}`);
+    if (own.length) {
+      const record = adapterRegistry.get(session.backend).droppedRecord(droppedRecordFor(own.map((o) => ({ msgId: o.msgId, ts: o.at, text: wordsBack(o.text), attachments: besideWords(o.text) })), { dropId: `hub-${Date.now().toString(36)}-${++backSeq}` }));
+      session.buffer = trimRing(session.buffer + JSON.stringify(record) + '\n', session, sessionId);
+      giveBack(session, sessionId, record);
+    }
+    for (const o of off) { try { o.told?.back?.(); } catch (e) { log(`[${sessionId}] the asker of a line that was taken back (${o.kind}) threw: ${(e && e.code) || 'an error'}`); } }
+    return off.length;
+  }
+  function send(sessionId, text, { msgId: givenMsgId = null, origin = 'ws', by = null, steer = false, door = null, told = null } = {}) {
     const session = activeSessions.get(sessionId);
     if (!session) return { ok: false, code: 'no_session', error: 'no live session ' + sessionId };
     // B-318f (主开发 r9058 (1)): AN ENDED ROW TAKES NO WORDS — while its end runs, and once it was ended and is not proven gone (a person ended
@@ -315,7 +353,8 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
       }
     }
     const wasInFlight = requestInFlight({ isStreaming: session._isStreaming, turnState: session._turnState }); // read BEFORE the flag write
-    try { writeSessionInput(session, payloadLine); }   // session-stdout's ONE typed-input write: a bridge that never spoke holds it for the heal (B-c20d)
+    let held = false;   // `told` (an asker with something of its own to do): `went` once a bridge was given the line that waits, `back` if a Stop took it back before that
+    try { held = writeSessionInput(session, payloadLine, { kind: origin, msgId, text, at: Date.now(), ran: wasInFlight || session._turnState === 'requires_action', opened: Number(session._turnOpenedAt) || 0, file: (T && T.file) || null, told, went: () => told?.went?.() }) === true; }   // session-stdout's ONE typed-input write: a bridge that never spoke holds it for the heal (B-c20d)
     catch (e) {
       log(`[${sessionId}] chat-input write failed (${origin}): ${e.message}`);
       return { ok: false, code: 'send_failed', error: 'writing to the session failed: ' + e.message };   // 主开发 r11325 G3: true through every door (a press too)
@@ -374,7 +413,7 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     // THE BROKEN-STDIN DETECTOR (src/server/input-road.js watchStdin — an answer calls the same one, 主开发 r15349 (1)): no ack and no byte in
     // 5 s ⇒ the ONE healer re-attaches, and what a bridge that never spoke was handed is re-sent by it, in order (B-c20d)
     watchStdin({ activeSessions, sessionId, session, ptyQuietSince, heal: (why) => reattachLocalPty(sessionId, session, why) });
-    return { ok: true, msgId };
+    return { ok: true, msgId, ...(held ? { held } : {}) };
   }
   /** B-51dd: a big frame's road is decided by the wrapper's sidecar (above) — a caller that just STARTED the session (the
    *  For-you reopen) asks this before its one send, instead of sending into «has not reported its capabilities yet» */
@@ -385,8 +424,8 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     if (c && c.frameFile) { s._wrapperFrameFile = true; return true; }
     return !(c && c.reason === 'no-sidecar');
   }
-  send.framesReady = framesReady; send.landing = landing; send.stopAsked = stopAsked; send.behind = behind;
-  return { send, framesReady, landing, stopAsked, behind };
+  send.framesReady = framesReady; send.landing = landing; send.stopAsked = stopAsked; send.behind = behind; send.heldBack = heldBack;
+  return { send, framesReady, landing, stopAsked, behind, heldBack };
 }
 
-module.exports = { createUserInputSender };
+module.exports = { createUserInputSender, ASKERS };
