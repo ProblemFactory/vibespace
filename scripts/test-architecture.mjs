@@ -25,7 +25,7 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { format as formatArgs } from 'node:util';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { GIT_REDIRECTORS, gitEnvFrom } from './git-env.mjs';
-import { SPAWN, walk, dataRanges, judge as judgeHubHomes, classify as classifyBoots, hostSites, rehomed as rehomedBy, SITE_ROWS as HUB_SITE_ROWS, OK_CLASSES as HUB_OK, orderCensus, rehomesFirst, reachesScratch, lateLoads, envCensus, outsideReaders, OUTSIDE_ROW, hubEnvReads, hubKnobCensus, hubReadsOfText, BOOT_LINE, LOAD_TIME_HOME, loadTimeHomeOf, loadTimeHomeFiles, requireClosure, PICK_C, outsideByTier, SELF_LOOKUP, KIT_HANDED, KIT_HANDED_READ, kitNamesOf } from './hub-home-census.mjs';   // §57 + §113: the one reader of a server.js spawn
+import { SPAWN, walk, dataRanges, blanked, judge as judgeHubHomes, classify as classifyBoots, hostSites, rehomed as rehomedBy, SITE_ROWS as HUB_SITE_ROWS, OK_CLASSES as HUB_OK, orderCensus, rehomesFirst, reachesScratch, lateLoads, envCensus, outsideReaders, OUTSIDE_ROW, hubEnvReads, hubKnobCensus, hubReadsOfText, BOOT_LINE, LOAD_TIME_HOME, loadTimeHomeOf, loadTimeHomeFiles, requireClosure, PICK_C, outsideByTier, SELF_LOOKUP, KIT_HANDED, KIT_HANDED_READ, kitNamesOf } from './hub-home-census.mjs';   // §57 + §113: the one reader of a server.js spawn
 import { trackedFiles } from './tracked-files.mjs';   // lane grants-unify: §97 (b) lists src via git ls-files
 import * as acorn from 'acorn';   // lane grants-unify (verify F3): §97 (a) judges each reader's function body, not its lines
 import { engineSource, FAMILIES as ENGINE_FAMILIES } from './channels-engine-src.mjs';
@@ -9567,7 +9567,7 @@ await section(async () => {
   const allowRows = [...allowBlock.matchAll(/suite: '([\w.-]+\.mjs)', kind: '(suite|by-hand)', why: (['"])(.{40,}?)\3 \}/g)].map((m) => ({ suite: m[1], kind: m[2], why: m[4] }));
   const allow = allowRows.map((r) => r.suite);
   const codeCalls = (re) => fs.readdirSync(path.join(REPO, 'scripts')).filter((f) => f.endsWith('.mjs') && f !== 'scratch.mjs')
-    .filter((f) => { const t = read('scripts/' + f), data = dataRanges(t); return [...t.matchAll(re)].some((m) => !data.some(([a, b]) => m.index >= a && m.index < b)); }).sort();   // a call in CODE — never one spelled in a string or a comment
+    .filter((f) => { const t = read('scripts/' + f), calls = [...t.matchAll(re)]; if (!calls.length) return false; const data = dataRanges(t); return calls.some((m) => !data.some(([a, b]) => m.index >= a && m.index < b)); }).sort();   // a call in CODE — never one spelled in a string or a comment
   const callers = codeCalls(/\bhandedCli(?:Candidates)?\s*\(/g);
   ok(allowRows.length >= 5 && allow[0] === 'test-claude-steer-chrome.mjs' && JSON.stringify(callers) === JSON.stringify([...allow].sort()) && verdictOf(allowRows.every((r) => r.why.length > 40)),
     `§113 THE REAL-CLI ALLOW LIST (${allowRows.map((r) => `${r.suite} [${r.kind}]`).join(', ')}): each row has its kind and reason and asks for the HANDED env's CLI; no other script does (callers: ${callers.join(', ') || 'none'})`);
@@ -9700,20 +9700,21 @@ await section(async () => {
   const codeFiles = trackedFiles(REPO).filter((f) => /^(?:scripts|src)\/.*\.(?:m?js|cjs)$/.test(f) && !f.startsWith('scripts/fixtures/') && f !== 'scripts/test-architecture.mjs');
   const titleReads = codeFiles.filter((f) => { const t = read(f).replace(/\/\/[^\n]*/g, ''); return [...t.matchAll(/process\.title\b(?!\s*=[^=])/g)].some((m) => !/['"`]/.test(t.slice(Math.max(0, m.index - 40), m.index).split('\n').pop())); });
   const reportReads = codeFiles.filter((f) => /header\s*\.\s*(?:commandLine|argv|execPath)\b/.test(read(f)));
-  const codeOnly = (t) => { const a = t.split(''); for (const [x, y, k] of dataRanges(t)) if (k !== 'regex') for (let i = x; i < y && i < a.length; i++) if (a[i] !== '\n') a[i] = ' '; return a.join(''); };   // a worker source written in a string is a child's
+  const codeOnly = (t) => blanked(t, dataRanges(t), (k) => k !== 'regex');   // a worker source written in a string is a child's
+  const namesBoth = (t) => t.includes('parentPort') && t.includes('process.execPath');   // B-2ec7: only a text that spells what is looked for is taken apart (three of these censuses took every file)
   // a WORKER in a suite's own process sees the node it was started with, not the suite's own: the product's worker code that a
   // suite loads in-process (src/), and a worker source a suite writes in a string — neither may read process.execPath.
   // src/agentd/agentd.js is not one: it runs as its OWN process (the device daemon), started from the suite's own node.
   const WORKER_OWN_PROCESS = { 'src/agentd/agentd.js': 'the device daemon runs as its own process, started from the suite\'s own node — its workers see that node' };
   const workerExec = [
-    ...codeFiles.filter((f) => f.startsWith('src/') && !WORKER_OWN_PROCESS[f]).filter((f) => { const t = codeOnly(read(f)); return /\bparentPort\b/.test(t) && /process\.execPath/.test(t); }),
-    ...codeFiles.filter((f) => /^scripts\/(?:test|dbg)-/.test(f)).filter((f) => { const t = read(f); return dataRanges(t).some(([x, y, k]) => k !== 'comment' && k !== 'regex' && /\bparentPort\b/.test(t.slice(x, y)) && /process\.execPath/.test(t.slice(x, y))); }),
+    ...codeFiles.filter((f) => f.startsWith('src/') && !WORKER_OWN_PROCESS[f]).filter((f) => { if (!namesBoth(read(f))) return false; const t = codeOnly(read(f)); return /\bparentPort\b/.test(t) && /process\.execPath/.test(t); }),
+    ...codeFiles.filter((f) => /^scripts\/(?:test|dbg)-/.test(f)).filter((f) => { const t = read(f); return namesBoth(t) && dataRanges(t).some(([x, y, k]) => k !== 'comment' && k !== 'regex' && /\bparentPort\b/.test(t.slice(x, y)) && /process\.execPath/.test(t.slice(x, y))); }),
   ];
   ok(titleReads.length === 0 && reportReads.length === 0 && workerExec.length === 0, `§113 (g) the said limits: nothing reads the process title (${titleReads.length}), the report's command line (${reportReads.length}), or a worker's own execPath (${workerExec.length})`, { titleReads, reportReads, workerExec });
   // (e3) A1's said limit: the suite's own executable link in the process table still names the handed node — so nothing reads it
   // a READ in code (a comment that names the kernel's link, as test-agentd-stay's does, reads nothing)
-  const codeOf113 = (t) => { const a = t.split(''); for (const [x, y, k] of dataRanges(t)) if (k === 'comment') for (let i = x; i < y; i++) a[i] = ' '; return a.join(''); };   // the file's own reader (a // in a string or a regex stays)
-  const selfExe = trackedFiles(REPO).filter((f) => /^(?:scripts|src)\/.*\.(?:m?js|cjs)$/.test(f) && !f.startsWith('scripts/fixtures/') && f !== 'scripts/test-architecture.mjs').filter((f) => { try { return codeOf113(read(f)).includes('/proc/self/exe'); } catch { return false; } });
+  const codeOf113 = (t) => blanked(t, dataRanges(t), (k) => k === 'comment');   // the file's own reader (a // in a string or a regex stays)
+  const selfExe = trackedFiles(REPO).filter((f) => /^(?:scripts|src)\/.*\.(?:m?js|cjs)$/.test(f) && !f.startsWith('scripts/fixtures/') && f !== 'scripts/test-architecture.mjs').filter((f) => { try { return read(f).includes('/proc/self/exe') && codeOf113(read(f)).includes('/proc/self/exe'); } catch { return false; } });
   ok(selfExe.length === 0, `§113 A1's limit: no file in scripts/ or src/ reads /proc/self/exe (the suite's own process keeps the kernel's answer; ${selfExe.length})`, selfExe);
   // (f) THE SUITES OUTSIDE BOTH FENCES — one row (主开发 14:15Z: many ⇒ a row; they ride with shape H): the count may only fall
   const outs = outsideReaders(path.join(REPO, 'scripts'), ord.outside);

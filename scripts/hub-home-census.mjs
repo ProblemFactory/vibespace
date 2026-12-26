@@ -65,13 +65,22 @@ export const dataRanges = (t) => {
   return out;
 };
 
+let LAST_CODE = { t: null, r: null };
 /** the text with every comment and regex literal blanked (same length, newlines kept) — strings and templates stay, so a
  *  'server.js' argument is still read; the string ranges are returned too: a call spelled INSIDE one is data, not a boot */
 function codeOf(t) {
+  if (LAST_CODE.t === t) return LAST_CODE.r;   // the readers below ask it for one file in a row (its imports, its late loads, its first statement)
   const ranges = dataRanges(t);
-  const a = t.split('');
-  for (const [x, y, kind] of ranges) if (kind === 'comment' || kind === 'regex') for (let i = x; i < y && i < a.length; i++) if (a[i] !== '\n') a[i] = ' ';
-  return { code: a.join(''), strs: ranges.filter((r) => r[2] === 'string' || r[2] === 'template') };
+  const r = { code: blanked(t, ranges, (kind) => kind === 'comment' || kind === 'regex'), strs: ranges.filter((x) => x[2] === 'string' || x[2] === 'template') };
+  LAST_CODE = { t, r };
+  return r;
+}
+/** a text with the ranges of the asked kinds blanked: the same length, its newlines kept. The ranges stand in the text's order; the text is
+ *  put together from its pieces (B-2ec7: as a list of its letters it took eight bytes for each, and the scripts are 142 million) */
+export function blanked(t, ranges, asked) {
+  let out = '', at = 0;
+  for (const [x, y, kind] of ranges) if (asked(kind)) { out += t.slice(at, x) + t.slice(x, y).replace(/[^\n]/g, ' '); at = Math.min(y, t.length); }
+  return out + t.slice(at);
 }
 const strip = (t) => codeOf(t).code;
 /** index after the bracket matching s[i] (one of ( [ {), skipping strings; -1 if unbalanced */
@@ -413,8 +422,7 @@ const NOT_REEXPORT = /^export\s+(?:const|let|var|function|class|async|default)\b
 export function firstStatement(src) {
   const raw = String(src).replace(/^#![^\n]*/, (m) => ' '.repeat(m.length));
   const { code, strs } = codeOf(raw);
-  const blank = code.split(''); for (const [x, y] of strs) for (let i = x + 1; i < y - 1 && i < blank.length; i++) if (blank[i] !== '\n') blank[i] = ' ';
-  const kw = blank.join('');
+  const kw = blanked(code, strs.map(([x, y]) => [x + 1, y - 1]), () => true);   // the strings' own words (their quotes stay)
   for (const m of kw.matchAll(/(?<![\w$.])(import|export)\b/g)) {
     const at = code.slice(m.index);
     if (m[1] === 'import' && /^import\s*(?:\(|\.)/.test(at)) continue;   // a dynamic import, import.meta: not a declaration
@@ -572,11 +580,17 @@ export function envCensus(repo, HV) {
   // the tree's files by git's own list (test-architecture §96: a data/bin listing is git ls-files-derived)
   const tree = execFileSync('git', ['-C', repo, 'ls-files', '-z', '--', 'src', 'scripts', 'server.js', 'data/bin', '.github/workflows'], { encoding: 'utf8', maxBuffer: 1 << 28 }).split('\0').filter((f) => f && !f.startsWith('scripts/fixtures/')).map((f) => path.join(repo, f));
   const OWN = new Set(['src/home-verdict.js', 'scripts/test-home-verdict.mjs', 'scripts/test-architecture.mjs', 'scripts/hub-home-census.mjs'].map((f) => path.join(repo, f)));
-  const treeText = tree.filter((f) => !OWN.has(f) && (/\.(?:m?js|cjs|sh|ya?ml|py)$/.test(f) || f.includes('/data/bin/'))).map(read).join('\n');
   // READ = an env read in code (process.env.N, env.N, env['N'], a destructure), a shell's $N / ${N}, a workflow's `N:` env key, os.environ
-  const readByTree = (n) => new RegExp(`(?:process\\.env|\\benv)(?:\\.${n}\\b|\\[\\s*['"\`]${n}['"\`])|\\$\\{?${n}\\b|^\\s+${n}:\\s|environ(?:\\.get)?[\\[(]\\s*['"]${n}['"]|\\{[^}]*\\b${n}\\b[^}]*\\}\\s*=\\s*process\\.env`, 'm').test(treeText);
-  const rows = [...HV.ENV_ROWS.filter((r) => r.name), ...HV.ENV_NOT];
-  const unread = rows.filter((r) => !r.prog && !readByTree(r.name)).map((r) => r.name);
+  const readOf = (n) => new RegExp(`(?:process\\.env|\\benv)(?:\\.${n}\\b|\\[\\s*['"\`]${n}['"\`])|\\$\\{?${n}\\b|^\\s+${n}:\\s|environ(?:\\.get)?[\\[(]\\s*['"]${n}['"]|\\{[^}]*\\b${n}\\b[^}]*\\}\\s*=\\s*process\\.env`, 'm');
+  const rows = [...HV.ENV_ROWS.filter((r) => r.name), ...HV.ENV_NOT].filter((r) => !r.prog), left = new Map(rows.map((r) => [r.name, readOf(r.name)]));
+  // file by file, until every name is found (B-2ec7): the tree joined into one text was 390 MB. From the list's end: src/ reads most of them
+  for (const f of tree.reverse()) {
+    if (!left.size) break;
+    if (OWN.has(f) || !(/\.(?:m?js|cjs|sh|ya?ml|py)$/.test(f) || f.includes('/data/bin/'))) continue;
+    const t = read(f);
+    for (const [n, re] of left) if (t.includes(n) && re.test(t)) left.delete(n);
+  }
+  const unread = rows.filter((r) => left.has(r.name)).map((r) => r.name);
   return { knobs: [...knobs.keys()].sort(), knobFiles: knobs, unread };
 }
 
