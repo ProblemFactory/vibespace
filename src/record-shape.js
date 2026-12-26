@@ -892,7 +892,7 @@ const TRANSCRIPT_KINDS = Object.freeze({
   'session-owner': SRC_335('{sessionId, …the owner}: the vendor\'s account and organization the conversation belongs to. The account a conversation runs on is VibeSpace\'s own fact'),
   'isolation-latch': SRC_335('{side}: on which side of the program\'s own isolation the conversation stands, set once'),
   'dev-mods': SRC_335('{folder}: the folder of the mods this conversation develops. A FOLDER\'S NAME; nothing here shows it'),
-  'worktree-state': SRC_335('{worktreeSession | null}: the git worktree the conversation stands in, null after it left. A FOLDER\'S AND A BRANCH\'S NAME; the git chip reads the stream (vcs_state_changed)'),
+  'worktree-state': SRC_335('{worktreeSession | null}: the git worktree the conversation stands in, null after it left. A FOLDER\'S AND A BRANCH\'S NAME; nothing here reads it: VibeSpace follows only a worktree it started itself, by the folder the init frame names'),
   'bridge-session': SRC_335('{bridgeSessionId, lastSequenceNum, …}: the vendor\'s Remote Control session beside this conversation, its ids alone'),
   'data-flow-records': SRC_335('{v, records, snapshot?, agentId?}: by its name and its call ids the program\'s own list of what a call brought in; written behind a switch of the vendor\'s service'),
   'data-flow-incomplete': SRC_335('{v, codes, agentId?}: that list is not whole, and why, as codes; behind the same switch'),

@@ -198,7 +198,7 @@ console.log('②g 2.1.335 (row B-6455): this release registers it — the last b
 console.log('②h 2.1.358 (row B-6455): known by a RECORDED RUN — a build in compiled form alone has no dump; the page says «by a recorded run», and what the run did not play as not known');
 {
   const V = '2.1.358', dir = path.join(tmp, 'data-358'), lines = [], events = [], mk = (o = {}) => REG.create({ dataDir: dir, rootDir: REPO, log: (...a) => lines.push(a.join(' ')), event: (n, d) => events.push([n, d]), now: () => 1798243200000, ...o });
-  const on = mk(), before = on.status().byRun.length, r = on.note(V + ' (Claude Code)', 'hub'); on.note(V, 'conversation');
+  const on = mk(), before = on.status().byRun.length, r = on.note(V + ' (Claude Code)', 'hub'); on.note(V, 'conversation'); await on.landed();   // a save would land off the loop
   const st = on.status(), codes = R.RUN_CLI_VERSIONS[V];
   ok('a hub that meets it says nothing (no journal line, no telemetry event, nothing kept in a file); the status names it apart: known by a run, where it was seen, the scenes that run did not play', r.registered === true && r.said === false && lines.length === 0 && events.length === 0 && !fs.existsSync(path.join(dir, 'cli-registration.json')) && before === 0
     && st.unregistered.length === 0 && st.hub.registered === true && st.newest === NEWEST && st.runs.join() === V && JSON.stringify(st.byRun.map(({ asked, ...b }) => b)) === JSON.stringify([{ version: V, sources: ['hub', 'conversation'], notPlayed: [...codes] }]), { r, st, lines });
@@ -208,8 +208,8 @@ console.log('②h 2.1.358 (row B-6455): known by a RECORDED RUN — a build in c
   const both = mk({ dataDir: path.join(tmp, 'data-358b') }); both.note(V, 'hub'); both.note('2.1.399', 'conversation');
   const two = page(null, both.status());
   ok('…beside a build nothing is known of: two sections, that build\'s own row as it stood, and both the page and the journal say which build a run made known', (two.match(/<h2>/g) || []).length === 2 && gateOf(two.includes(esc(LINE('2.1.399')))) && gateOf(two.includes('By a recorded run it also knows 2.1.358.')) && lines.length === 1 && gateOf(lines[0].includes(`this release knows ${NEWEST} and older, and by a recorded run ${V}`)), { two, lines });
-  const off = mk({ dataDir: path.join(tmp, 'data-358-off'), runs: {} }); lines.length = 0; off.note(V, 'hub');
-  ok('RED CONTROL: with no run recorded the same sighting says the journal\'s line, by name, and Diagnostics lists the build as one without a record table', lines.length === 1 && gateOf(/2\.1\.358 is newer than this release's record table/.test(lines[0])) && off.status().byRun.length === 0 && off.status().unregistered.map((u) => u.version).join() === V, { lines });
+  const off = mk({ dataDir: path.join(tmp, 'data-358-off'), runs: {} }); lines.length = 0; off.note(V, 'hub'); await off.landed();
+  ok('RED CONTROL: with no run recorded the same sighting says the journal\'s line, by name, keeps it in the file, and Diagnostics lists the build as one without a record table', fs.existsSync(path.join(tmp, 'data-358-off', 'cli-registration.json')) && lines.length === 1 && gateOf(/2\.1\.358 is newer than this release's record table/.test(lines[0])) && off.status().byRun.length === 0 && off.status().unregistered.map((u) => u.version).join() === V, { lines });
 }
 
 console.log('③ THE DRAFT ROAD — over a FIXTURE binary (0644, built from the tracked dump); the binary is never run');
