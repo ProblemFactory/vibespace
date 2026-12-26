@@ -2784,7 +2784,7 @@ class JobManager {
   }
   /** r1397 (3): the machine GAVE its word (the conversation ended there) and the resume line then REFUSED (the guard at release,
    *  archived, the store unread): its notices no longer wait for the machine — they wait for the conversation (not-running: «the
-   *  conversation was not running; delivered when it next resumes»; its row says why it was not resumed), «notices wait» counts them
+   *  conversation was not running; delivered when it next resumes or with its next prompt»; its row says why it was not resumed), «notices wait» counts them
    *  again, and the machine's item is settled NOW (never at the next drain) */
   _machineReplied(cid) {
     let n = 0;

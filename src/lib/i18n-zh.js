@@ -9566,7 +9566,7 @@ export default {
   "auto-notify was off for this conversation": "这个对话关闭了自动通知",
   "they were held until now": "它们一直被保留到现在",
   "they were held until now — some may have reached the agent already": "它们一直被保留到现在 — 其中一些可能已经送达过 agent",
-  "the conversation was not running; delivered when it next resumes": "对话当时没有在运行；它下次恢复时送达",
+  "the conversation was not running; delivered when it next resumes or with its next prompt": "对话当时没有在运行；它下次恢复时，或随它的下一条消息送达",
   "the agent did not accept it at once; posted again when its turn ends": "agent 没有立刻接收；它本轮结束时会再次投递",
   "the agent did not accept it (busy or unreachable); delivered with the conversation’s next prompt or a hand-over": "agent 没有接收（忙碌或无法连通）；随对话的下一条消息或一次交接送达",
   "it was sent and no answer came back, so the agent may have it already; it goes with the conversation’s next prompt or a hand-over": "已发送但没有收到回复，agent 可能已经收到；随对话的下一条消息或一次交接送达",

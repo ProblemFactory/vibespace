@@ -9565,7 +9565,7 @@ export default {
   "auto-notify was off for this conversation": "この会話の自動通知はオフでした",
   "they were held until now": "今まで保留されていました",
   "they were held until now — some may have reached the agent already": "今まで保留されていました — 一部はすでに agent に届いている可能性があります",
-  "the conversation was not running; delivered when it next resumes": "会話が動いていませんでした。次に再開したときに届きます",
+  "the conversation was not running; delivered when it next resumes or with its next prompt": "会話が動いていませんでした。次に再開したとき、または次のメッセージと一緒に届きます",
   "the agent did not accept it at once; posted again when its turn ends": "agent がすぐに受け取りませんでした。ターン終了時に再送します",
   "the agent did not accept it (busy or unreachable); delivered with the conversation’s next prompt or a hand-over": "agent が受け取りませんでした（処理中または到達不能）。会話の次のメッセージか引き渡しで届きます",
   "it was sent and no answer came back, so the agent may have it already; it goes with the conversation’s next prompt or a hand-over": "送信しましたが応答がなく、agent にすでに届いている可能性があります。会話の次のメッセージか引き渡しで届きます",

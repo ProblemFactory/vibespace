@@ -216,7 +216,7 @@ export function heldText(digest, { t, cid = null } = {}) {
   } else if (kind === 'rate-floor') why = tr('the 30 s per-conversation floor is pacing them; delivered with the conversation’s next prompt');
   else if (kind === 'off') why = tr('auto-notify is off for this conversation');
   else if (kind === 'wrapper-no-steer') why = tr('this session’s agent predates notification steering, so a delivery now would queue a billed turn; delivered with the conversation’s next prompt') + ' · ' + tr('Restart this session to receive notifications without a billed turn');
-  else if (kind === 'not-running') why = tr('the conversation was not running; delivered when it next resumes');
+  else if (kind === 'not-running') why = tr('the conversation was not running; delivered when it next resumes or with its next prompt');
   else if (kind === 'hub-stopping') why = tr('they came as VibeSpace was stopping; delivered when the conversation next runs');
   else if (kind === 'machine-away') why = tr('the machine this conversation runs on cannot be reached; delivered when it replies');   // B-2566's remainder
   else if (kind === 'machine-unpaired') why = tr('its machine was unpaired while these waited; open the conversation to read them');   // r1277 (6): never «when it replies»; r1397 (6): true once paired again
