@@ -109,10 +109,10 @@ function goesOn(ticked, offered) {
 /** WHAT IS KNOWN BEFORE THE TICK, for the form's own words → { gives, next }. `gives`: 'no-id' (a program whose own terminal never shows which conversation runs in it: nothing can be ticked for one) · 'back' (the arguments
  *  typed beside it bring an older conversation back: it is offered, not given) · 'there' (another machine, which may not be able to tell) · 'yes'. `next`: the terminal's program can begin another conversation by itself, and
  *  that one has it too (`goesOn` = its caps row `terminalGoesOn`, handed in). The start itself asks the program's own adapter (`bringsBack`, and `typedResume`, by which it is a Resume: row B-eccc) and the harness; scripts/test-start-ticks.mjs
- *  holds the two lists here to those answers, for every registered program (`terminal`: a word of that program's own terminal, none in a chat of it). A value that looks like such a flag counts as one: the page then says too much, and nothing else goes by it. Behind the
+ *  holds the two lists here to those answers, for every registered program (`terminal`: a word of that program's own terminal, none in a chat of it; null: it has no conversation). A value that looks like such a flag counts as one: the page then says too much, and nothing else goes by it. Behind the
  *  program's own separator, a bare `--`, every word is text and brings nothing back (row B-4b24): the first one ends the flags here, whatever it is */
 const SHOWN_IN_TERMINAL = Object.freeze(['claude', 'codex']);
-const BRINGS_BACK = Object.freeze({ claude: /^(--(resume|continue|from-pr|teleport)(=|$)|-p*[cr])/, antigravity: /^(--conversation|--continue|-c)(=|$)/, opencode: /^(--session|-s)(=|$)/, codex: Object.freeze({ terminal: /^resume$/ }) });
+const BRINGS_BACK = Object.freeze({ claude: /^(--(resume|continue|from-pr|teleport)(=|$)|-p*[cr])/, antigravity: /^(--conversation|--continue|-c)(=|$)/, opencode: /^(--session|-s)(=|$)/, codex: Object.freeze({ terminal: /^resume$/ }), shell: null });
 function beforeTick({ backend = 'claude', terminal = false, goesOn = false, elsewhere = false, args = [] } = {}) {
   const known = !terminal || SHOWN_IN_TERMINAL.includes(backend), back = BRINGS_BACK[backend], flag = back && back.terminal ? (terminal ? back.terminal : null) : back, end = args.indexOf('--'), flags = end < 0 ? args : args.slice(0, end);
   return { gives: !known ? 'no-id' : flag && flags.some((a) => flag.test(String(a))) ? 'back' : elsewhere ? 'there' : 'yes', next: known && terminal && goesOn && !elsewhere };
