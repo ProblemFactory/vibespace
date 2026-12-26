@@ -373,7 +373,7 @@ await guard('§11 m6', () => {
   for (const r of [R.queue(), R.send('A go', 'm-a'), R.running(), R.init(), R.toolUse('toolu_1'), R.send('B held', 'm-b'), R.queueOf('m-b'), R.queued('m-b'), R.toolResult('toolu_1'), R.toolUse('toolu_2'), R.toolResult('toolu_2'), R.said('final answer'), R.result(false)]) { mm.processLive(r); flush(); }
   const missing = mm.messages.filter((m) => (!m.status || m.status === 'complete') && !cur.sent.has(m.id)).map((m) => m.role + ':' + textOf(m).slice(0, 14));
   ok(typeof SM.liveWalk === 'function' && missing.length === 0, 'm6 the live search index sends every card inserted above an afloat message (its cursor never passes the afloat block)', missing);
-  ok(verdictOf(/const walk = M\.liveWalk\(msgs, Math\.max\(0, Math\.min\(idxOf\(cur\.from\), msgs\.length\)\), cur\.sent, Array\.isArray\(mm\._afloat\) \? mm\._afloat\.length : 0, cur\.walked\);/.test(read('src/server/search-index.js'))), '…the hub\'s flushLive walks with that rule (E8 cut (i): its cursor a position in the epoch, read as a list index here)');
+  ok(verdictOf(/const walk = M\.liveWalk\(msgs, Math\.max\(0, Math\.min\(idxOf\(mm, w\.at\), msgs\.length\)\), cur\.sent, Array\.isArray\(mm\._afloat\) \? mm\._afloat\.length : 0, cur\.walked,\n/.test(read('src/server/search-index.js'))), '…the hub\'s portion walks with that rule (E8 cut (i): its cursor a position in the epoch, read as a list index here)');
 });
 await guard('§11 m7', () => {
   // a send INSIDE the Stop window (after the stop's first result, before the follow-up's interrupt) — the wrapper HOLDS it
@@ -454,8 +454,8 @@ await guard('§13 m12', () => {
   ok(mv(one) === 0 && mv(two) <= 2 && S(order(two.mm).slice(-3)) === S(['B[kept]', 'C[removed]', 'D[removed]']), 'm12 no cancelling pair of moves: one send held inside the Stop window = 0 moves (6c7d4d7ca 0), two + a second Stop ≤ 2 (6c7d4d7ca 2) — the block already in the order sent moves nothing', { one: mv(one), two: mv(two), order: order(two.mm) });
 });
 await guard('§13 m13', () => {
-  // the hub's flush (search-index flushLive): 12 000 complete cards on a fresh cursor — over LIVE_QUEUE_MAX, so that batch is
-  // DROPPED (taken back out of `sent`, left to the backfill) — then 3 new cards, one flush each
+  // the hub's flush (search-index flushLive): 12 000 complete cards on a fresh cursor, a batch the hub gives up (taken back out of
+  // `sent`, left to the backfill: a portion refused six times, today) — then 3 new cards, one flush each
   const SM = require(path.join(REPO, 'src/search-model.js'));
   const MAX = 10000;
   const msgs = Array.from({ length: 12000 }, (_, i) => ({ id: 'c' + i, role: 'assistant', status: 'complete', content: [{ type: 'text', text: 'card ' + i }] }));
@@ -463,8 +463,8 @@ await guard('§13 m13', () => {
   const flush = () => { const w = SM.liveWalk(msgs, Math.min(cur.from, msgs.length), cur.sent, 0, cur.walked); for (const id of (w.passed || [])) cur.walked.add(id); const out = w.send.map((i) => msgs[i].id); for (const id of out) cur.sent.add(id); cur.from = w.from; walkedPerFlush.push(out.length); if (out.length > MAX) { for (const id of out) cur.sent.delete(id); dropped += out.length; } else indexed.push(...out); };
   flush();
   for (let k = 0; k < 3; k++) { msgs.push({ id: 'new' + k, role: 'assistant', status: 'complete', content: [{ type: 'text', text: 'new ' + k }] }); flush(); }
-  ok(S(walkedPerFlush) === S([12000, 1, 1, 1]) && S(indexed) === S(['new0', 'new1', 'new2']) && dropped === 12000, 'm13 after one capped (dropped) flush, each next flush walks only the card placed since — 3/3 new cards indexed; the dropped batch waits for the backfill, never re-walked and re-dropped at every flush', { walkedPerFlush, indexed, dropped });
-  ok(gateOf(/cur\.walked\.add\(id\)/.test(read('src/server/search-index.js'))) && verdictOf(/walked: new Set\(\)/.test(read('src/server/search-index.js'))), '…and the hub\'s flushLive keeps that walked set (a dropped batch leaves `sent`, never `walked`)');
+  ok(S(walkedPerFlush) === S([12000, 1, 1, 1]) && S(indexed) === S(['new0', 'new1', 'new2']) && dropped === 12000, 'm13 after one flush whose cards were given up, each next flush walks only the card placed since — 3/3 new cards indexed; those given up wait for the backfill, never walked again at every flush', { walkedPerFlush, indexed, dropped });
+  ok(gateOf(/cur\.walked\.add\(id\)/.test(read('src/server/search-index.js'))) && verdictOf(/walked: new Set\(\)/.test(read('src/server/search-index.js'))), '…and the hub\'s walk keeps that set (what is given up leaves `sent` and stays in `walked`)');
 });
 await guard('§13 a failed call', () => {
   // B-54e3 (主开发 r15240, the judge's must 5): A FAILED CALL IS NOT AN OPEN ONE. The walk passed «complete» only, so the first failed
@@ -519,7 +519,7 @@ await guard('§13 a failed call', () => {
   const managers = ['src/message-manager.js', 'src/codex-message-manager.js', 'src/acp-message-manager.js', 'src/normalizers.js'].map(read);
   const words = [...new Set(managers.flatMap(wordsOf))].sort(), strange = (list) => list.filter((w) => !SM.FINAL_STATES.includes(w) && !OPEN.includes(w));
   ok(S(words) === S(['complete', 'error', 'interrupted', 'pending', 'streaming']) && strange(words).length === 0 && S(strange(wordsOf("this._create({ role: 'tool', status: ok ? 'complete' : 'failed', content: [] })"))) === S(['failed']), '…every state the managers write on a card is one the walk knows (three ended, two open); a new word is named here', words);
-  ok(gateOf(read('src/server/search-index.js').includes("const body = !cur.sent.has(m.id) && M.isFinal(m) ? M.textOf(m) : '';")), '…and the hub\'s flushLive asks the same rule for a card it sends again');
+  ok(gateOf(read('src/server/search-index.js').includes('if (!cur.sent.has(m.id) && M.isFinal(m) && put(m)) cur.sent.add(m.id);')), '…and the hub\'s portion asks the same rule for a card it sends again');
 });
 
 // ── §14 B-f3d9 U1 (主开发 r9904): THE ACP ROAD — the chat's order is the order the agent lived ──

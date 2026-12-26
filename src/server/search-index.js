@@ -8,8 +8,8 @@
 //       while the loop lags), resumable by the worker's cursors;
 //   (2) LIVE — session-stdout's feedLive (the ONE gate every stdout consumer —
 //       stream-json, codex-events, acp-events — feeds the normalizer through)
-//       calls noteLive(session); the session's new complete cards are appended,
-//       fire-and-forget, through a bounded queue (dropped and SAID past 10 000);
+//       calls noteLive(session); the session's new complete cards are appended
+//       in PORTIONS, one a loop turn and one at the worker, for all conversations;
 //   (3) ARTIFACTS — the artifact registry's one writer (noteOp) and noteEdit
 //       call noteArtifact(); the file is (re)read in the worker.
 // A CLEARED GROUP MESSAGE IS NOT FOUND (B-b291): the groups engine's clear
@@ -35,7 +35,9 @@ const AN = require('../assistant-note.js'); // PURE (B-19bd): the person-row ver
 const REASON = Object.freeze({ OFF: 'not-started', STARTING: 'starting', NO_SQLITE: 'no-node-sqlite', LOCKED: 'locked-by-another-server', WRITE_FAILED: 'write-failed',
   EXITED: 'worker-exited', CLOSED: 'closed', UNDER_DATA: 'index-under-data', NOT_LOCAL: 'not-local-disk' });
 const NETWORK_FS = new Set([0x6969 /* nfs */, 0xff534d42 /* cifs */, 0xfe534d42 /* smb2 */, 0x65735546 /* fuse */, 0x517b /* smb */, 0x564c /* ncp */]);
-const LIVE_QUEUE_MAX = 10000;
+// ONE TURN OF THE LIVE DOOR (row B-de10, 主开发 r18051): the cards it looks at, its milliseconds, the characters it hands over (a hand-over is a copy on this
+// thread, and one message may be long). The first bound met ends the portion; one card is always taken
+const PORTION = Object.freeze({ cards: 1000, ms: 10, chars: 512 * 1024 });
 const MOVES_MAX = 256;
 const TYPED_STEPS_A_WALK = 1000;   // row B-8685 (主开发 r11257 V4): the one-time pass's steps a backfill walk at most (TYPED_STEP rowids each: a table of 20 000 000 rows)
 const MOVE_TRIES = 5;   // 主开发 r11151 T3: a conversation's row moves refused this many flushes in a row are left to the backfill, said   // E7 step four unit A (S1): a conversation's row moves held for the next flush (card-lines' KEYS_MAX a landing)
@@ -60,19 +62,19 @@ function localDiskVerdict(dir, dataReal, { statfs = fs.statfsSync } = {}) {
 
 function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirname, '..', 'search-index-worker.js'), buffersDir = null,
   listConversations = async () => [], activeSessions = () => new Map(), log = console, heapMb = 1536, idleExitMs = 10 * 60 * 1000,
-  bootDelayMs = 60 * 1000, backfillEveryMs = 30 * 60 * 1000, clearedRetryMs = 60 * 1000, liveDebounceMs = 1500, closeBoundMs = 2000, searchWaitMs = 15000, exitHook = true, statfs, now = () => Date.now(),
+  bootDelayMs = 60 * 1000, backfillEveryMs = 30 * 60 * 1000, clearedRetryMs = 60 * 1000, liveDebounceMs = 1500, livePortion = PORTION, turnClock = () => performance.now(), closeBoundMs = 2000, searchWaitMs = 15000, exitHook = true, statfs, now = () => Date.now(),
   clearedCopies = (gid, o) => (clearedSource ? clearedSource(gid, o) : {}), clearedCopiesAll = () => (clearedSourceAll ? clearedSourceAll() : null),
   retryTimer = (fn, ms) => { const t = setTimeout(fn, ms); t.unref?.(); return t; } } = {}) {
   let worker = null, dir = null, dataReal = null, st = 'off', reason = REASON.OFF, code = null, ready = null;
   let seq = 1, idleTimer = null, lastCallAt = 0, backfillTimer = null, walking = null;
   const calls = new Map();
   const ctl = new Int32Array(new SharedArrayBuffer(8));
-  const counts = { appended: 0, dropped: 0, liveQueued: 0, artifacts: 0, walked: 0, failed: 0 };
+  const counts = { appended: 0, liveQueued: 0, artifacts: 0, walked: 0, failed: 0 };
   /** a heal's answer: the person's own doubles, and what another wrote, each by its name (主开发 r16561) */
   const countHealed = (r) => { const sent = (r && r.sent) || 0; counts.typedHealed = (counts.typedHealed || 0) + ((r && r.healed) || 0) - sent; counts.sentHealed = (counts.sentHealed || 0) + sent; };
   const progress = { done: 0, total: 0, running: false, startedAt: 0, finishedAt: 0, rows: 0, bytes: 0, ms: 0 };
   const names = new Map(); // `${host}|${sid}` → {name, backend, cwd} from the last listing
-  let droppedSaidAt = 0, movesSaidAt = 0, typedSwept = false, liveSaidAt = 0;
+  let movesSaidAt = 0, typedSwept = false, liveSaidAt = 0;
   // B-8ab4 F2: the live conversations whose refused cards are KEPT for the backfill («host|sid»): its next walk reads each as not live
   // (the transcript whole, the typed rows kept), and lets the key go when a read of it parsed (bounded: OWED_BACKFILL_MAX, the oldest let go)
   const owedBackfill = new Map();   // r12725 t1: «host|sid» → the kept card ids (OWED_IDS_MAX at most a conversation), handed back to the live door after the read
@@ -197,7 +199,6 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
 
   // ── (2) LIVE ──
   const liveTimers = new Map();
-  let liveQueued = 0;
   const sidOf = (s) => (s && (s.backendSessionId || s.claudeSessionId)) || null;
   // B-437e unit 1 B2: a later file of this conversation its harness knows of (no disk read), else null — the index's worker finds files by itself and keeps what it found
   const presentFileOf = (c) => { try { const st = require('../harnesses').get(c.backend).store; return st && typeof st.presentFile === 'function' ? st.presentFile(c.sid) : null; } catch { return null; } };
@@ -207,89 +208,139 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
   /** a card id's record part (`<prefix>:<record part>`), as the index keeps it */
   const nameOf = (id) => { const s = String(id || ''), i = s.indexOf(':'); return i < 0 ? '' : s.slice(i + 1); };
   /** row B-8685: the hash ids a live conversation's cards still hold (a typed message the CLI has not written yet), and, each with its moment, the names of its cards of no record that say what was said to the agent (主开发 r16354) — never healed away. The list's last 4096 of both kinds TOGETHER: one before them is taken for a card that stands no more (r16533) */
-  const typedHeld = (mm) => { const out = []; for (const m of (mm && mm.messages) || []) { let id = String((m && m.id) || ''); const name = nameOf(id); if (M.bareMid(name)) { if (m.role !== 'user') continue; id += M.heldName(name, m.ts).slice(name.length); } else if (!name.startsWith('h:')) continue; out.push(id); } return out.slice(-4096); };
+  const typedHeld = (mm) => { const out = []; for (const m of (mm && mm.messages) || []) { let id = String((m && m.id) || ''); if (!'hsnx'.includes(id.charAt(id.indexOf(':') + 1))) continue; const name = nameOf(id); if (M.bareMid(name)) { if (m.role !== 'user') continue; id += M.heldName(name, m.ts).slice(name.length); } else if (!name.startsWith('h:')) continue; out.push(id); } return out.slice(-4096); };
   /** Called by session-stdout's feedLive gate for every live record: the
-   *  session's NEW complete cards go to the index ~1.5 s later. Never throws. */
+   *  session's NEW complete cards go to the index ~1.5 s later. Never throws. A conversation being walked is not begun a second time: its
+   *  walk reads the list as it stands and meets what came, and what came behind its last portion has the next one, 1.5 s after its end */
   function noteLive(session) {
     try {
+      const running = walks.get(session);
+      if (running) { running.noted = true; return; }
       if (!session || !session._normalizer || liveTimers.has(session)) return;
       const t = setTimeout(() => { liveTimers.delete(session); flushLive(session); }, liveDebounceMs);
       t.unref?.();
       liveTimers.set(session, t);
     } catch { }
   }
+  // THE WALKS (row B-de10, 主开发 r18051). The first flush behind a start walked a conversation's whole list in one turn of this loop, and
+  // past the queue's bound its batch was refused and walked again, five times. Now a walk goes in PORTIONS (PORTION's three bounds), one a turn, and ONE PORTION AT THE WORKER for all
+  // conversations together: they stand in line, and go to its end for their next one. ONE WALK A CONVERSATION, on its cursor (session._searchIx). A walk that is broken off leaves a
+  // cursor that passes no card nobody took: `from` never goes past the lowest open card met, nor past the place the walk has reached
+  const walks = new Map();   // session → its walk { noted (something came meanwhile), cur, on, at (a position), low, lowId (the lowest open card's place and name), open (their ids), aside, asideWas, owedAside, over, broken }
+  let portionOut = false;
+  const posOf = (mm, i) => (typeof mm.posOf === 'function' ? mm.posOf(i) : i), idxOf = (mm, p) => (typeof mm.idxOf === 'function' ? mm.idxOf(p) : p);
+  /** the history was laid anew (another normalizer, another epoch): the cursor is of the one before */
+  const stale = (session, cur) => cur.mm !== session._normalizer || cur.epoch !== (session._normEpoch || 0);
   function flushLive(session) {
-    try {
-      const mm = session._normalizer, sid = sidOf(session);
-      if (!mm || !sid || st === 'disabled' || st === 'closed') return;
-      const epoch = session._normEpoch || 0;
-      let cur = session._searchIx;
-      // row B-8685 (主开发 r11211): a NEW cursor (this hub's first flush of the conversation, or a history rebuilt) heals the typed
-      // messages' hash rows its record rows double — once, after this flush's own rows (the worker's one line keeps the order)
-      if (!cur || cur.epoch !== epoch || cur.mm !== mm) {
-        // 主开发 r11151 T1 (a): a cursor replaced (a rebuild of the conversation's history) CARRIES the moves it still owes, and their fallback
-        // r11211 W1: a carried move is kept only where the NEW normalizer holds its new id and not its old one (a rebuild that mints the
-        // hash id again would else get the reverse double)
-        const fits = (x) => !!(x && mm.messageIndex && mm.messageIndex.has(x.to) && !mm.messageIndex.has(x.from));
-        const owed = cur ? { moves: (cur.moves || []).filter(fits), redo: (cur.redo || []).filter(fits), tries: cur.tries || 0 } : null;
-        cur = session._searchIx = { epoch, mm, from: 0, sent: new Set(), walked: new Set(), heal: true, ...(owed && (owed.moves.length || owed.redo.length) ? owed : {}) };
-      }
-      const healNow = cur.heal === true;
-      cur.heal = false;
-      const heal = () => { if (healNow) call('healTypedRows', { sid, host: session.host || '', keep: typedHeld(mm) }).then(countHealed, () => { cur.heal = true; }); };
+    if (walks.has(session)) { walks.get(session).noted = true; return; }
+    walks.set(session, { noted: false, cur: null });
+    nextPortion();
+  }
+  function nextPortion() {
+    if (portionOut || !walks.size) return;
+    const [session, w] = walks.entries().next().value;
+    portionOut = true;
+    let rows = null;
+    try { rows = portionOf(session, w); } catch { w.over = w.broken = true; }
+    const behind = () => {
+      if (w.over) endWalk(session, w);
+      if (walks.delete(session)) walks.set(session, w);   // behind the others for its next one
+      setImmediate(() => { portionOut = false; nextPortion(); });
+    };
+    if (rows) rows.then(behind, () => { w.over = w.broken = true; behind(); }); else behind();
+  }
+  /** ONE PORTION: what one turn takes. → the worker's answer to its rows, or null where it had none; `w.over`: the list and what is kept beside it are at their end */
+  function portionOf(session, w) {
+    const mm = session._normalizer, sid = sidOf(session), host = session.host || '';
+    if (!mm || !sid || st === 'disabled' || st === 'closed') { w.over = w.broken = true; return null; }
+    // a history that is being laid anew (src/normalizers.js rebuildHistory: an empty list, filled a slice at a time) has no end yet and does not know the cards an owed move names:
+    // the walk is let go and asked again, till the list is whole. Its cursor stays the one before, with all it owes
+    if (session._rebuildQueue) { w.over = w.broken = w.noted = true; return null; }
+    let cur = session._searchIx;
+    // row B-8685 (主开发 r11211): a NEW cursor (this hub's first flush of the conversation, or a history rebuilt) heals the typed
+    // messages' hash rows its record rows double — once, behind the walk's last portion (endWalk)
+    if (!cur || stale(session, cur)) {
+      // 主开发 r11151 T1 (a): a cursor replaced (a rebuild of the conversation's history) CARRIES the moves it still owes, and their fallback
+      // r11211 W1: a carried move is kept only where the NEW normalizer holds its new id and not its old one (a rebuild that mints the
+      // hash id again would else get the reverse double)
+      const fits = (x) => !!(x && mm.messageIndex && mm.messageIndex.has(x.to) && !mm.messageIndex.has(x.from));
+      const owed = cur ? { moves: (cur.moves || []).filter(fits), redo: (cur.redo || []).filter(fits), tries: cur.tries || 0 } : null;
+      const left = ((cur && cur.again) || []).map((c) => c.id).filter((id) => !(mm.messageIndex && mm.messageIndex.has(id)));   // their rows are dropped already, and the new list does not hold them: the backfill's
+      if (left.length) { keepFor(host + '|' + sid, left); counts.liveKept = (counts.liveKept || 0) + left.length; }
+      cur = session._searchIx = { epoch: session._normEpoch || 0, mm, from: 0, sent: new Set(), walked: new Set(), heal: true, ...(owed && (owed.moves.length || owed.redo.length) ? owed : {}) };
+    }
+    if (w.cur !== cur) {   // the walk begins: the conversation's, or, between two portions, that of a history laid anew
+      Object.assign(w, { cur, on: false, at: cur.from, low: Infinity, open: new Set(), aside: cur.aside || 0, owedAside: Infinity });
+      // the open card the cursor stood at has slipped from its place (cards above it went): the look at this walk's end finds it
+      const first = (mm.messages || [])[idxOf(mm, cur.from)]; if (cur.heldBy && !(first && first.id === cur.heldBy)) cur.strayed = true;
       cur.flushes = (cur.flushes || 0) + 1;   // r11211 W3: the ceiling's own count
-      const msgs = mm.messages || [];
-      const out = [], outCards = [];
-      // E7 step four unit A (S1): a move that failed falls to «drop the row and send the card again» HERE, at the next flush; then this
-      // flush's moves go to the worker before its new rows (one FIFO: a move lands before a later append)
-      const again = cur.redo && cur.redo.length ? resendOf(session, cur, sid) : [];
-      if (cur.moves && cur.moves.length) moveRows(session, cur, sid);
+      // E7 step four unit A (S1): a move that failed falls to «drop the row and send the card again» HERE, at the next walk; its cards wait on the cursor for a portion that has room
+      if (cur.redo && cur.redo.length) (cur.again || (cur.again = [])).push(...resendOf(session, cur, sid));
+    }
+    if (cur.moves && cur.moves.length) moveRows(session, cur, sid);   // …and each portion's moves go to the worker before its new rows (one FIFO: a move lands before a later append)
+    const out = [], outCards = [], own = [], t0 = turnClock();
+    let chars = 0, looked = 0;
+    const full = () => looked >= livePortion.cards || chars >= livePortion.chars || turnClock() - t0 >= livePortion.ms;
+    const put = (m) => { const body = M.textOf(m); if (!body) return false; outCards.push(m); out.push(rowOf(m, body)); chars += body.length; return true; };   // B-b291: the group a card is of (a peer card that names none: peerCard); B-19bd: who wrote it, judged on the whole card
+    while (cur.again && cur.again.length && !(looked && full())) {   // S1: a card whose row's move failed, sent again under its present id (once, whatever the walk says)
+      const m = cur.again.shift(); looked++;
+      if (!cur.sent.has(m.id) && M.isFinal(m) && put(m)) cur.sent.add(m.id);   // the walk's own rule (B-54e3): an ended card, however it ended
+    }
+    let ended = false;
+    if (!(looked && full())) {
       // the walk is PURE (search-model liveWalk): the cursor never passes the afloat block — cards inserted above a
       // person's unread message are indexed live (lane midturn-order r2 m6)
       // E8 cut (i) (主开发 r14499): the cursor is a POSITION in the epoch (the cards trimmed from the head count), read here as a list index
-      const idxOf = (p) => (typeof mm.idxOf === 'function' ? mm.idxOf(p) : p), posOf = (i) => (typeof mm.posOf === 'function' ? mm.posOf(i) : i);
-      const walk = M.liveWalk(msgs, Math.max(0, Math.min(idxOf(cur.from), msgs.length)), cur.sent, Array.isArray(mm._afloat) ? mm._afloat.length : 0, cur.walked);
-      for (const id of walk.passed) cur.walked.add(id);   // r4 m13: what a walk passed — a dropped batch below leaves `sent`, never this
-      for (const i of walk.send) {
-        const m = msgs[i];
-        const body = M.textOf(m);
-        if (body) outCards.push(m);
-        if (body) out.push(rowOf(m, body));   // B-b291: the group a card is of (a peer card that names none: peerCard); B-19bd: who wrote it, judged on the whole card
-        cur.sent.add(m.id);
+      const msgs = mm.messages || [], before = looked;
+      const walk = M.liveWalk(msgs, Math.max(0, Math.min(idxOf(mm, w.at), msgs.length)), cur.sent, Array.isArray(mm._afloat) ? mm._afloat.length : 0, cur.walked,
+        { on: w.on, full: (n) => { looked = before + n; return full(); }, take: (m) => { put(m); cur.sent.add(m.id); } });
+      for (const id of walk.passed) cur.walked.add(id);   // r4 m13: what a walk passed, sent or not (what becomes of a refused portion's: oweLive)
+      for (const i of walk.open) { w.open.add(msgs[i].id); if (posOf(mm, i) < w.low) { w.low = posOf(mm, i); w.lowId = msgs[i].id; } }
+      looked = before + walk.passed.length + walk.open.length;
+      w.at = posOf(mm, walk.at); w.on = true;
+      cur.from = Math.min(posOf(mm, walk.from), w.low);
+      cur.heldBy = cur.from === w.low ? w.lowId : null;
+      ended = walk.at >= msgs.length;
+    }
+    // 主开发 r16001: what the older pages lay is no card of the list, and still this conversation's words: sent once the load is whole, then the ones that joined or changed since
+    // (主开发 r16333), in the order they did. Their rows are taken out first: the index keeps the row it has of a card's id, and a kept card may say something new under its own (a group's
+    // message cleared). Never a notice's: its number counts from one again with each start of the hub, and the row that has it may be another's (r16354: set aside at the write)
+    w.asideWas = w.aside;
+    const dues = ended && mm.olderDues ? [...mm.olderDues.values()].filter((d) => d.rev > w.aside).sort((a, b) => a.rev - b.rev) : [];
+    for (const due of dues) {
+      if (looked && full()) { ended = false; break; }
+      looked++; w.aside = due.rev;
+      for (const { card } of require('../normalizers.js').drawDues(mm, [due], session.backend || undefined)) if (put(card)) own.push(card.id);
+    }
+    cur.aside = Math.min(w.aside, w.owedAside);
+    w.over = ended;
+    if (!ended) cur.strayed = true;
+    counts.portions = (counts.portions || 0) + 1;
+    if (!out.length) return null;
+    const mids = own.filter((id) => !M.bareMid(nameOf(id)));
+    if (mids.length) call('dropMessages', { sid, host, mids }).catch(() => owedAside(w, cur));
+    counts.liveQueued = out.length;
+    return call('appendMessages', { sid, host, backend: session.backend || null, msgs: out })
+      .then((r) => { counts.appended += (r && r.rows) || 0; liveCur(session, cur).liveRefusals = 0; }, () => { counts.liveRefused = (counts.liveRefused || 0) + out.length; oweLive(session, cur, out, outCards); })
+      .finally(() => { counts.liveQueued = 0; });
+  }
+  /** a refused portion's own dues are owed: the next walk sends them again, and no later portion of this one says otherwise */
+  const owedAside = (w, cur) => { if (w.aside > w.asideWas) w.owedAside = Math.min(w.owedAside, w.asideWas); cur.aside = Math.min(cur.aside, w.owedAside); };
+  /** A WALK AT ITS END. A history laid anew meanwhile is walked at once. Behind more than one portion the list is looked through once more, by ids alone (M.unmetAt: a card that no portion
+   *  met), and the walk goes on there. Then, once, the heal of the typed rows (row B-8685): behind the last portion's answer. A walk broken off heals nothing: the next one does */
+  function endWalk(session, w) {
+    try {
+      const cur = w.cur, mm = session._normalizer;
+      if (!w.broken && cur && mm) {
+        if (stale(session, cur)) { w.over = false; return; }
+        const at = cur.strayed ? M.unmetAt(mm.messages || [], cur.walked, w.open) : -1;
+        if (at >= 0) { w.at = posOf(mm, at); w.over = false; return; }
+        cur.strayed = false;
+        if (cur.heal === true) { cur.heal = false; call('healTypedRows', { sid: sidOf(session), host: session.host || '', keep: typedHeld(mm) }).then(countHealed, () => { cur.heal = true; }); }
       }
-      for (const m of again) {   // S1: a card whose row's move failed, sent again under its present id (once, whatever the walk said)
-        const body = !cur.sent.has(m.id) && M.isFinal(m) ? M.textOf(m) : '';   // the walk's own rule (B-54e3): an ended card, however it ended
-        if (!body) continue;
-        outCards.push(m);
-        out.push(rowOf(m, body));
-        cur.sent.add(m.id);
-      }
-      cur.from = posOf(walk.from);
-      // 主开发 r16001: what the older pages lay is no card of the list, and still this conversation's words: sent once the load is whole, then the ones that joined or changed since
-      // (主开发 r16333). Their rows are taken out first: the index keeps the row it has of a card's id, and a kept card may say something new under its own (a group's
-      // message cleared). Never a notice's: its number counts from one again with each start of the hub, and the row that has it may be another's (r16354: set aside at the write)
-      const dues = mm.olderDues && !session._rebuildQueue ? [...mm.olderDues.values()].filter((d) => d.rev > (cur.aside || 0)) : [];
-      if (dues.length) {
-        cur.aside = mm.olderDues.rev;
-        const said = require('../normalizers.js').drawDues(mm, dues, session.backend || undefined).flatMap(({ card }) => { const body = M.textOf(card); return body ? [[card, rowOf(card, body)]] : []; });
-        const own = said.map(([c]) => c.id).filter((id) => !M.bareMid(nameOf(id)));
-        if (own.length) call('dropMessages', { sid, host: session.host || '', mids: own }).catch(() => { cur.aside = -1; });
-        for (const [c, row] of said) { outCards.push(c); out.push(row); }
-      }
-      if (!out.length) { heal(); return; }
-      if (liveQueued + out.length > LIVE_QUEUE_MAX) {
-        counts.dropped += out.length;
-        oweLive(session, cur, out, outCards);   // B-8ab4 F2: OWED, never dropped — walked again, or kept for the backfill
-        heal();
-        if (now() - droppedSaidAt > 60000) { droppedSaidAt = now(); log.warn?.(`[search-index] live queue full (${LIVE_QUEUE_MAX}) — ${counts.dropped} message(s) owed so far — walked again at the next flush; kept for the backfill at the sixth refusal in a row`); }
-        return;
-      }
-      liveQueued += out.length; counts.liveQueued = liveQueued;
-      call('appendMessages', { sid, host: session.host || '', backend: session.backend || null, msgs: out })
-        .then((r) => { counts.appended += (r && r.rows) || 0; liveCur(session, cur).liveRefusals = 0; }, () => { counts.liveRefused = (counts.liveRefused || 0) + out.length; oweLive(session, cur, out, outCards); })
-        .finally(() => { liveQueued -= out.length; counts.liveQueued = liveQueued; });
-      heal();
     } catch { }
+    walks.delete(session);
+    if (w.noted) noteLive(session);
   }
 
   // ── (3) ARTIFACTS ──
@@ -343,16 +394,17 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     if (moved.length) owe(session, cur, moved, cur.flushes);
   }
   /** B-8ab4 F2 (主开发 r12547 / r12549 / r12725): A SEARCH-INDEX ROW THAT CANNOT BE SENT AGAIN IS NEVER DROPPED — at the live door too. A
-   *  batch the worker refused (it ended with calls queued: its heap bound under a long backfill, an idle close) or the full queue dropped
-   *  was walked and marked «sent» at its making; its cards are OWED: out of «sent» (S1: under the id each card holds now; a card re-keyed
+   *  PORTION the worker refused (it ended with calls queued: its heap bound under a long backfill, an idle close)
+   *  was walked and marked «sent» at its making; its cards, and no others (主开发 r18051), are OWED: out of «sent» (S1: under the id each card holds now; a card re-keyed
    *  since is owed under its new key, againIfRekeyed) AND out of «walked», and the cursor's start pulled back to the first of them as the
-   *  list holds them now — the next flush walks and sends them again (this owing asks that flush). FIVE such walks again in a row (a
-   *  success resets the count: LIVE_TRIES); at the SIXTH refusal the cards stay walked and the conversation is KEPT for the backfill with
-   *  their ids (keepFor). t2: a refused card the list no longer holds (it left the list; a cursor replaced since by a rebuilt list without
+   *  list holds them now — the walk is broken off there, and the next one sends them again (this owing asks it). FIVE such walks again in a row (a
+   *  success resets the count: LIVE_TRIES); at the SIXTH refusal the cards stay walked, the conversation is KEPT for the backfill with
+   *  their ids (keepFor), and the walk goes on behind them. t2: a refused card the list no longer holds (it left the list; a cursor replaced since by a rebuilt list without
    *  it) is met by no walk — kept for the backfill too. Said in ONE journal line at most a minute (counts only) */
   function oweLive(session, cur, out, outCards) {
+    const w = walks.get(session);
     for (const m of out) cur.sent.delete(m.mid);
-    cur.aside = -1;   // the older pages' own cards may have been among them
+    if (w && w.cur === cur) owedAside(w, cur);   // the older pages' own cards may have been among them
     for (const c of outCards) cur.sent.delete(c.id);   // S1: the card's id AS IT IS NOW (a re-key may have moved `sent` since the capture)
     againIfRekeyed(session, cur, out, outCards);
     const key = (session.host || '') + '|' + sidOf(session);
@@ -361,13 +413,14 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     const dues = session._normalizer && session._normalizer.olderDues;   // a card kept for the older pages is in no list, and is sent again by `aside`: not one that left. By the CARD's id: a notice's due goes by its store's
     const aside = new Set(dues && dues.size ? [...dues.values()].map((d) => d.id) : []);
     const gone = index && typeof index.has === 'function' ? outCards.map((c) => c.id).filter((id) => !index.has(id) && !aside.has(id)) : [];   // t2: cards that left the list — no walk meets them
-    if (liveCur(session, cur) !== cur) { if (gone.length) keepFor(key, gone); return; }   // a cursor replaced since: its first walk passes every card its rebuilt list holds
+    if (stale(session, cur)) { if (gone.length) keepFor(key, gone); return; }   // a history laid anew since: its own walk passes every card its list holds
     cur.liveRefusals = (cur.liveRefusals || 0) + 1;
     if (cur.liveRefusals > LIVE_TRIES) {
       cur.liveRefusals = 0;
       keepFor(key, outCards.map((c) => c.id));
       counts.liveKept = (counts.liveKept || 0) + out.length;
     } else {
+      if (w) w.over = w.broken = true;
       const ids = new Set(outCards.map((c) => c.id));
       for (const m of out) { ids.add(m.mid); cur.walked.delete(m.mid); }
       for (const c of outCards) cur.walked.delete(c.id);
@@ -375,7 +428,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
       if (gone.length) keepFor(key, gone);
       noteLive(session);
     }
-    if (now() - liveSaidAt > 60000) { liveSaidAt = now(); log.warn?.(`[search-index] a live batch was refused or dropped — ${(counts.liveRefused || 0) + (counts.dropped || 0)} message(s) owed so far: walked again at the next flush; ${counts.liveKept || 0} kept for the backfill at the sixth refusal in a row`); }
+    if (now() - liveSaidAt > 60000) { liveSaidAt = now(); log.warn?.(`[search-index] a live batch was refused — ${counts.liveRefused || 0} message(s) owed so far: walked again at the next flush; ${counts.liveKept || 0} kept for the backfill at the sixth refusal in a row`); }
   }
   /** r12725 t1: a conversation KEPT for the backfill, with the card ids it owes (bounded: OWED_IDS_MAX a conversation, OWED_BACKFILL_MAX
    *  conversations, the oldest let go — then its rows wait for the conversation to stop). r12758 (b): at worst 4096 by 4096 = 16 777 216
@@ -541,7 +594,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     return r;
   }
 
-  const api = { start, schedule, backfill, noteLive, noteRekeys, noteArtifact, noteCleared, search, status, rebuild, forget, close, call, stats: () => ({ state: st, reason, code, dir, ready, lastBuild: lastBuildAt, clearedPartial: clearedPartial || partialGroups.size > 0, ...counts, backfill: { ...progress } }), get dir() { return dir; } };
+  const api = { start, schedule, backfill, noteLive, noteRekeys, noteArtifact, noteCleared, search, status, rebuild, forget, close, call, stats: () => ({ state: st, reason, code, dir, ready, lastBuild: lastBuildAt, clearedPartial: clearedPartial || partialGroups.size > 0, liveWalks: walks.size, ...counts, backfill: { ...progress } }), get dir() { return dir; } };
   return api;
 }
 
@@ -608,4 +661,4 @@ let clearedSource = null, clearedSourceAll = null;
 const setClearedSource = (fn, all = null) => { clearedSource = typeof fn === 'function' ? fn : null; clearedSourceAll = typeof all === 'function' ? all : null; };
 const noteCleared = (gid) => { if (wired && typeof wired.noteCleared === 'function') wired.noteCleared(gid); };
 
-module.exports = { create, mount, wire, get, use, noteLive, noteRekeys, noteArtifact, noteCleared, setClearedSource, indexDirFor, localDiskVerdict, REASON, LIVE_QUEUE_MAX };
+module.exports = { create, mount, wire, get, use, noteLive, noteRekeys, noteArtifact, noteCleared, setClearedSource, indexDirFor, localDiskVerdict, REASON, PORTION };

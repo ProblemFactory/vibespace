@@ -416,7 +416,7 @@ function healSent(sid, host, held) {
   for (const [ts, id] of took) S.setTook.run(ts, id);
   return gone.length;
 }
-/** the live door's heal (the hub asks it at a NEW live cursor's first flush, after the rows it appended) */
+/** the live door's heal (the hub asks it at the end of a NEW live cursor's first walk, after the rows it appended) */
 function healTypedRows({ sid, host = '', keep = [] } = {}) {
   if (!sid) return { healed: 0 };
   const { healed, sent } = tx(() => healTyped(String(sid), host, keep));

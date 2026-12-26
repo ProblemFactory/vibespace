@@ -240,7 +240,7 @@ console.log('§6b E7 step four unit A (主开发 r11038 S1 / r11060 (a)): a re-k
   const carried = await run({ tag: '7', reset: true });
   // in this tree a NEW cursor also HEALS a typed message's hash row where its record's row stands (row B-8685): that road covers this
   // scene too, so the red takes BOTH away — the owed moves thrown away AND the new cursor's heal left out
-  const NOCARRY = MUT.load('src/server/search-index.js', editAnchor(editAnchor(O1, '        const owed = cur ? { moves: (cur.moves || []).filter(fits), redo: (cur.redo || []).filter(fits), tries: cur.tries || 0 } : null;\n', '        const owed = null;\n', 'src/server/search-index.js'), 'walked: new Set(), heal: true, ...(owed', 'walked: new Set(), heal: false, ...(owed', 'src/server/search-index.js'), 'rk-nocarry');
+  const NOCARRY = MUT.load('src/server/search-index.js', editAnchor(editAnchor(O1, '      const owed = cur ? { moves: (cur.moves || []).filter(fits), redo: (cur.redo || []).filter(fits), tries: cur.tries || 0 } : null;\n', '      const owed = null;\n', 'src/server/search-index.js'), 'walked: new Set(), heal: true, ...(owed', 'walked: new Set(), heal: false, ...(owed', 'src/server/search-index.js'), 'rk-nocarry');
   const lost = !REDS ? null : await run({ Mod: NOCARRY, tag: '8', reset: true, green: false, redFact: (x, T) => !!T.s._searchIx && T.s._searchIx.epoch === 2 && x.stats().appended >= 2 });
   ok(J(carried.after) === J([`u:${U}`]) && (!REDS || (Array.isArray(lost.after) && lost.after.length === 2 && lost.after.some((h) => /^h:/.test(h)))),
     `a cursor replaced before the flush carries its owed move: found once (${J(carried.after)}); RED (the moves thrown away and the new cursor's heal left out): found ${REDS ? (Array.isArray(lost.after) ? lost.after.length : '?') : '(its red: the heavy twin test-global-search-reds)'} times (${REDS ? J(lost.after) : ''})`, { carried, lost });
@@ -264,7 +264,7 @@ console.log('§6b E7 step four unit A (主开发 r11038 S1 / r11060 (a)): a re-k
     } finally { await x.close({ final: true }); }
   };
   const w1 = await remint(SI, '1');
-  const CARRYALL = !REDS ? null : MUT.load('src/server/search-index.js', editAnchor(O1, '        const fits = (x) => !!(x && mm.messageIndex && mm.messageIndex.has(x.to) && !mm.messageIndex.has(x.from));\n', '        const fits = () => true;\n', 'src/server/search-index.js'), 'rk-carryall');
+  const CARRYALL = !REDS ? null : MUT.load('src/server/search-index.js', editAnchor(O1, '      const fits = (x) => !!(x && mm.messageIndex && mm.messageIndex.has(x.to) && !mm.messageIndex.has(x.from));\n', '      const fits = () => true;\n', 'src/server/search-index.js'), 'rk-carryall');
   const w1red = !REDS ? null : await remint(CARRYALL, '2');
   ok(/:h:/.test(w1.held) && J(w1.after) === J([w1.held.slice(w1.held.indexOf(':') + 1)]) && (!REDS || w1red.after.includes(`u:${U}`)),
     `a rebuild that mints the hash id again: the owed move not carried, the row stays under the id the card holds (${J(w1.after)}); RED (carried unasked): the row moved to an id no card holds, ${REDS ? J(w1red.after) : '(its red: the heavy twin)'}`, { w1, w1red });
@@ -438,7 +438,7 @@ console.log('§6b E7 step four unit A (主开发 r11038 S1 / r11060 (a)): a re-k
     "async function appendMessages({ sid, host = '', backend = null, msgs = [] } = {}) {\n  if (msgs.some((m) => String(m.mid || '').includes(':h:'))) { await new Promise((r) => setTimeout(r, 300)); throw new Error('the batch refused (a suite\\'s worker)'); }\n", 'src/search-index-worker.js'), 'rk-slowfail');
   const across = async (Mod, tag, green = true) => {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), `gs-rk-${tag}-`));
-    const x = Mod.create({ dataDir: d, homeDir: home, log: quiet, exitHook: false, bootDelayMs: 1e9, liveDebounceMs: 0, workerFile: SLOWFAIL });
+    const x = Mod.create({ dataDir: d, homeDir: home, log: quiet, exitHook: false, bootDelayMs: 1e9, liveDebounceMs: 0, turnClock: () => 0, workerFile: SLOWFAIL });
     const T = typedScene(`0f5e1a00-0000-4000-8000-0000000017b${tag}`);
     T.sid = `0f5e1a00-0000-4000-8000-0000000017b${tag}`;
     try {
@@ -464,7 +464,7 @@ console.log('§6b E7 step four unit A (主开发 r11038 S1 / r11060 (a)): a re-k
     "function appendMessages({ sid, host = '', backend = null, msgs = [] } = {}) {\n  { const f = require('path').join(require('worker_threads').workerData.dbDir, 'f2-ended'); if (!require('fs').existsSync(f)) { require('fs').writeFileSync(f, '1'); process.exit(3); } }\n", 'src/search-index-worker.js'), 'f2-ends-once');   // r12725 t4: the marker under the run's own data folder (the leg's mkdtemp), never a machine-global name
   const ended = async (Mod, tag, green = true) => {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), `gs-f2-${tag}-`));
-    const x = Mod.create({ dataDir: d, homeDir: home, log: quiet, exitHook: false, bootDelayMs: 1e9, liveDebounceMs: 20, workerFile: ENDSONCE });
+    const x = Mod.create({ dataDir: d, homeDir: home, log: quiet, exitHook: false, bootDelayMs: 1e9, liveDebounceMs: 20, turnClock: () => 0, workerFile: ENDSONCE });
     const sid = `0f5e1a00-0000-4000-8000-0000000f2e${tag}0`;
     const marker = path.join(SI.indexDirFor(d, home).dir, 'f2-ended');   // r12725 t4: the worker's own data folder (home's db, keyed by this run's folder): never a machine-global name
     const workerEnded = () => fs.existsSync(marker);
@@ -503,7 +503,7 @@ console.log('§6b E7 step four unit A (主开发 r11038 S1 / r11060 (a)): a re-k
     const rec = (i, text) => JSON.stringify({ type: 'user', uuid: `f2h-${tag}-r${i}`, sessionId: sid, timestamp: new Date(1e12 + i * 1000).toISOString(), message: { role: 'user', content: text } }) + '\n';
     fs.writeFileSync(tfile, rec(0, 'an older message of this conversation'));
     const s = { backend: 'claude', backendSessionId: sid, host: '', _normEpoch: 1, _normalizer: createMessageManager('claude', 'w-f2h') };
-    const x = Mod.create({ dataDir: d, homeDir: home, log: quiet, exitHook: false, bootDelayMs: 1e9, liveDebounceMs: 20, workerFile: HOLDS,
+    const x = Mod.create({ dataDir: d, homeDir: home, log: quiet, exitHook: false, bootDelayMs: 1e9, liveDebounceMs: 20, turnClock: () => 0, workerFile: HOLDS,
       listConversations: async () => [{ sid, backend: 'claude', cwd }], activeSessions: () => new Map([['w-f2h', s]]) });
     const dir = SI.indexDirFor(d, home).dir, hold = path.join(dir, 'f2-hold'), refuse = path.join(dir, 'f2-refuse'), reading = path.join(dir, 'f2-reading');
     try {
@@ -545,12 +545,12 @@ console.log('§6b E7 step four unit A (主开发 r11038 S1 / r11060 (a)): a re-k
     const keys = s._groupCards.map((c) => c.k), recs = [0, 1].map((i) => ({ type: 'user', uuid: `dues-${tag}-${i}`, timestamp: new Date(T + (i + 1) * 3600000).toISOString(), message: { role: 'user', content: `a newer question ${i}` } }));
     const load = (t) => N.rebuildHistory(t, 'w-dues', SSM.prototype.raw.call({ _whole() { }, _residentStart: { ino: 1, dev: 1, byte: 4096, skipped: 0, runCut: null, held: false }, _all: recs }), { fromStart: false });
     await load(s);
-    const x = Mod.create({ dataDir: d, homeDir: home, log: quiet, exitHook: false, bootDelayMs: 1e9, liveDebounceMs: 10, workerFile: HOLDS }), refuse = path.join(SI.indexDirFor(d, home).dir, 'f2-refuse');
+    const x = Mod.create({ dataDir: d, homeDir: home, log: quiet, exitHook: false, bootDelayMs: 1e9, liveDebounceMs: 10, turnClock: () => 0, workerFile: HOLDS }), refuse = path.join(SI.indexDirFor(d, home).dir, 'f2-refuse');
     const NEW = 'wombatcleared', found = async (q) => ((await x.search({ q })).hits || []).filter((h) => h.sid === sid).length;
     /** one flush asked, made and answered: → how many rows it wrote, how many cards are found by their first words, how many by the ones a clear put in their place */
     const flush = async (t = s, words = [WORD, NEW]) => {
       const f0 = (t._searchIx && t._searchIx.flushes) || 0, r0 = x.stats().appended || 0; x.noteLive(t);
-      const made = await until(() => !!t._searchIx && t._searchIx.flushes > f0, 3000) && await until(() => x.stats().liveQueued === 0, 3000);
+      const made = await until(() => !!t._searchIx && t._searchIx.flushes > f0, 3000) && await until(() => !x.stats().liveWalks, 3000);
       await x.call('status', {}); return [made, (x.stats().appended || 0) - r0, await found(words[0]), await found(words[1])];
     };
     try {
@@ -559,7 +559,7 @@ console.log('§6b E7 step four unit A (主开发 r11038 S1 / r11060 (a)): a re-k
       N.redactGroupCards(s, [keys[0]], NEW); out.cleared = await flush(); if (!whole) return out;
       fs.writeFileSync(refuse, '1'); N.redactGroupCards(s, [keys[1]], NEW); x.noteLive(s);
       out.refused = await until(() => (x.stats().liveRefused || 0) > 0, 3000);
-      fs.rmSync(refuse, { force: true }); await until(() => x.stats().liveQueued === 0, 3000); out.again = (await flush()).slice(2);
+      fs.rmSync(refuse, { force: true }); await until(() => !x.stats().liveWalks, 3000); out.again = (await flush()).slice(2);
       // two starts of the hub, each with its first notice of its own: one id
       const start = async (text) => { const t = fresh(); t._noticeCards = NR.addNotice(null, { card: { fromName: 'VibeSpace', text, kind: 'notification' }, at: T + 1000, msg: null }).ring; await load(t); return (await flush(t, ['giraffegate', 'herongate'])).slice(2); };
       out.starts = [await start('the giraffegate is open'), await start('the herongate is open')];
@@ -567,10 +567,10 @@ console.log('§6b E7 step four unit A (主开发 r11038 S1 / r11060 (a)): a re-k
     } finally { try { fs.rmSync(refuse, { force: true }); } catch { } await x.close({ final: true }); }
   };
   const dues = await keptAside(SI, '1');
-  const byNumber = !REDS ? null : await keptAside(MUT.load('src/server/search-index.js', editAnchor(O1, '.filter((d) => d.rev > (cur.aside || 0)) : [];', '.filter(() => cur.aside !== mm.olderDues.rev && cur.many !== mm.olderDues.size) : []; if (dues.length) cur.many = dues.length;', 'src/server/search-index.js'), 'dues-by-number'), '2', false);
-  const doubled = !REDS ? null : await keptAside(MUT.load('src/server/search-index.js', editAnchor(O1, "if (own.length) call('dropMessages',", "if (false) call('dropMessages',", 'src/server/search-index.js'), 'dues-row-left'), '4');
+  const byNumber = !REDS ? null : await keptAside(MUT.load('src/server/search-index.js', editAnchor(O1, '.filter((d) => d.rev > w.aside).sort((a, b) => a.rev - b.rev) : [];', '.filter(() => cur.aside !== mm.olderDues.rev && cur.many !== mm.olderDues.size) : []; if (dues.length) cur.many = dues.length;', 'src/server/search-index.js'), 'dues-by-number'), '2', false);
+  const doubled = !REDS ? null : await keptAside(MUT.load('src/server/search-index.js', editAnchor(O1, "if (mids.length) call('dropMessages',", "if (false) call('dropMessages',", 'src/server/search-index.js'), 'dues-row-left'), '4');
   const older = !REDS ? null : await keptAside(MUT.load('src/server/search-index.js', editAnchor(O1, '.filter((id) => !M.bareMid(nameOf(id)));', ';', 'src/server/search-index.js'), 'dues-notice-dropped'), '5');
-  const unowed = !REDS ? null : await keptAside(MUT.load('src/server/search-index.js', editAnchor(O1, "    cur.aside = -1;   // the older pages' own cards may have been among them\n", '', 'src/server/search-index.js'), 'dues-unowed'), '3');
+  const unowed = !REDS ? null : await keptAside(MUT.load('src/server/search-index.js', editAnchor(O1, "    if (w && w.cur === cur) owedAside(w, cur);   // the older pages' own cards may have been among them\n", '', 'src/server/search-index.js'), 'dues-unowed'), '3');
   ok(dues.kept === 2 && dues.inList === 2 && dues.first[0] && dues.first[2] === 2 && J(dues.second) === J([true, 0, 2, 0]) && J(dues.cleared) === J([true, 1, 1, 1]) && dues.refused && J(dues.again) === J([0, 2]) && J(dues.starts) === J([[1, 0], [1, 1]]),
     'the two cards a load kept for its older pages are found by their words; a second flush sends nothing; one whose words were cleared is sent again, alone, and found by the new ones only, and so is one whose batch the worker refused; a notice is found by its words, and so is the next start\'s first notice, of the same id, beside it (the reds: the heavy twin test-global-search-reds)', dues);
   if (REDS) ok(J(byNumber.cleared.slice(2)) === J([2, 0]) && J(doubled.cleared.slice(2)) === J([2, 0]) && J(older.starts) === J([[1, 0], [0, 1]]) && J(unowed.cleared.slice(2)) === J([1, 1]) && unowed.refused && J(unowed.again) === J([0, 1]),
@@ -617,7 +617,7 @@ console.log('§6d a card of no record is named by the list it stands in (主开�
       for (const w of words) { const l = ((await x.search({ q: w })).hits || []).filter((h) => h.sid === sid).map((h) => { const m = mm && mm.messages.find((c) => c.id.slice(c.id.indexOf(':') + 1) === h.uuid); return !mm ? h.uuid.replace(/[:\d].*/, '') : m && J(m.content).includes(w) ? 'right' : m ? 'another card' : 'no card'; }).sort(); if (l.length) by[w] = l.join(' + '); }
       return by;
     };
-    const flushed = async (s) => { const was = s._searchIx, f0 = (was && was.flushes) || 0, mm = s._normalizer; x.noteLive(s); let i = 0; for (; i < 600 && !(s._searchIx && (s._searchIx !== was || s._searchIx.flushes > f0) && x.stats().liveQueued === 0); i++) await new Promise((r) => setTimeout(r, 5)); return i < 600 ? hits(mm) : { flushed: false }; };
+    const flushed = async (s) => { const was = s._searchIx, f0 = (was && was.flushes) || 0, mm = s._normalizer; x.noteLive(s); let i = 0; for (; i < 600 && !(s._searchIx && (s._searchIx !== was || s._searchIx.flushes > f0) && !x.stats().liveWalks); i++) await new Promise((r) => setTimeout(r, 5)); return i < 600 ? hits(mm) : { flushed: false }; };
     const giraffe = { h: 1.2, text: 'the giraffegate is open', own: true }, heron = { h: 2, text: 'the herongate is open', own: true };
     const puffin = { h: 30, text: 'the puffingate waits', peer: true }, oriole = { h: 31, text: 'the oriolegate has landed, and Bo says:\n\nthe puffingate waits', peer: true };
     const robin = { h: 30.5, text: `${HEAD} the robingate creaks` }, echo = { h: 30.6, text: 'the robingate creaks', peer: true }, tern = { h: 41, text: 'the terngate\n\nis shut', peer: true }, wren = { h: 43, text: 'the wrengate is up', peer: true };

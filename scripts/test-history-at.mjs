@@ -346,7 +346,7 @@ console.log('§6 E8 CUT (i) (主开发 r14499): THE TRIMMED COUNT IN EVERY POSIT
   // the cursor over a live feed, in their own suites); the fork window says the absence in its sentence, in three languages
   const SIs = read('src/server/search-index.js'), SLs = read('src/lib/session-lifecycle.js'), Z = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js');
   const SENT = 'The message this fork starts from is not in the part of the conversation read here, so the messages before it are not shown.';
-  const W8 = { join: TSs8.split('index: posOf(i)').length - 1 === 2 && TSs8.includes('h.index = posOf(i);'), cursor: SIs.includes('cur.from = posOf(walk.from);') && SIs.includes('Math.min(idxOf(cur.from), msgs.length)'),
+  const W8 = { join: TSs8.split('index: posOf(i)').length - 1 === 2 && TSs8.includes('h.index = posOf(i);'), cursor: SIs.includes('cur.from = Math.min(posOf(mm, walk.from), w.low);') && SIs.includes('Math.min(idxOf(mm, w.at), msgs.length)') && SIs.includes('Object.assign(w, { cur, on: false, at: cur.from,'),
     said: SLs.includes(`else if (data.absent === 'until-uuid' && !data.notLoaded) chatView._renderers?.appendSystem?.(t('${SENT}'));`) && Z.includes(`"${SENT}"`) && JA.includes(`"${SENT}"`) };
   ok(Object.values(F).every(Boolean) && Object.values(W8).every(Boolean),
     `E8 cut (i): THE FORK's READ — found, the cards up to its card and its position + 1 (${found.total}, the whole's ${foundWhole.total}); a uuid the read does not hold: no card, absent by name (${J({ absent: miss.absent, cards: miss.messages.length })}); RED (the release's branch): the newest ${missRed.messages.length} as the fork's place; the join, the cursor and the window's sentence (${J(W8)})`,

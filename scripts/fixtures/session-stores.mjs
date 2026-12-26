@@ -80,6 +80,7 @@ export const STORES = [
   ['src/exit-proxy.js', 'endedS', 'window', 'the ended windows of one question'],
   ['src/server/automation-engine.js', 'idOf toAsk', 'window', "one pass over the rows an automation key opened"],
   ['src/server/search-index.js', 'liveTimers', 'chat', "a chat's new cards on their way to the search index"],
+  ['src/server/search-index.js', 'walks', 'chat', "a chat whose cards go to the search index now, a portion a turn"],
   ['src/server/window-targets-engine.js', 'launching', 'window', 'the desktop browsers it is starting right now'],
   ['src/server/pod-update-quiet-facts.js', 'termSeen', 'window', "whether the terminal's program is busy, read anew at each pass", 'by hand'],
   ['src/exit-proxy.js', 'users bySession', 'window', "who dials through a machine's exit, and by which word: the window's own, its program keeps them"],

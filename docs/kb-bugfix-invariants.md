@@ -1,6 +1,7 @@
 # KB: Bug-fix invariants (incident essays)
 
 ## INDEX (one line per incident; essays below)
+- (2026-12-26) THE FIRST SEARCH FLUSH BEHIND A START WALKED A WHOLE CONVERSATION IN ONE TURN (row B-de10): several long ones held the hub in turn. 不变量 = what follows a list takes a turn's share of it: cards, time and text each bounded; a cursor passes only what was taken ⇒ «IN ONE TURN»
 - (2026-12-26) A SMALL SCROLL UP WAS TAKEN BACK WHILE A REPLY RAN (主开发 r17803): 50 px counted as the end, whoever moved the list. 不变量 = a tolerance is for what is no person's: who leaves by an act of theirs has left, however little; no follow is written under a moving hand ⇒ «WHO LEAVES THE END»
 - (2026-12-25) ONE LETTER IN THE NEW SESSION FORM SORTED THE TASK GROUPS SIXTEEN TIMES, each comparison a walk over every conversation (row B-8ff7, a person's report). 不变量 = what a sort compares is reckoned once for each row, before it; one act asks for one order ⇒ «ONE ORDER FOR ONE ACT»
 - (2026-12-25) A PICTURE TOOK ITS HEIGHT ONLY WHEN IT HAD LOADED, and the text under it moved down while a person read (row B-f15b). 不变量 = what is drawn later keeps its room from the first frame: a picture's sides are read where its bytes are, and go with its card ⇒ «KEEPS ITS ROOM»
@@ -1266,6 +1267,22 @@
 - (2026-12-25) A BARE `--` IN THE EXTRA ARGUMENTS SWITCHED OFF WHAT VIBESPACE ADDS TO CLAUDE CODE, who pays among it (row B-4b24, by reading): every word behind it is text. 不变量 = what is added goes in front of where the line's flags end, by ONE rule (`flagsEnd`) ⇒ «B-4b24 (2026-12-25)»
 - (2026-12-26) WHAT A PERSON SAID WHILE A JUDGMENT WAS BEING BOOKED WAS NOT HEARD (主开发 r17896; by reading): «never judge», or a message handed to an agent, in the write before the send. 不变量 = behind a write all a person can have said is asked again, with the gates, in one place ⇒ «WHILE A JUDGMENT»
 - (2026-12-26) A PAUSED CODEX GOAL COUNTED AS RUNNING: an older answer was written over the program's word behind it, so a message waited 5 s for nothing. 不变量 = an answer is taken at its own line, and the goal's fields have one writer ⇒ «What the program says of its goal» (kb-bugfix-invariants)
+
+## THE FIRST SEARCH FLUSH BEHIND A START WALKED A WHOLE CONVERSATION IN ONE TURN (row B-de10, 主开发 r18051, lane lg-vault-file, 2026-12-26)
+
+SEEN: long conversations opened together behind a restart of the hub, and every request of every page stood still for a moment, again and again, while the opens themselves were long done. The hold was no part of an open: 1.5 s behind each conversation's first word the search index's live door looked at it for the first time.
+
+WHAT IT WAS. `flushLive` (src/server/search-index.js) follows a conversation by a cursor in memory. Behind a start there is none, so the first flush began at the list's beginning, made the text of every card, and handed all of it to the worker in one message: one turn of the loop for the whole list, and the hand-over is a copy on the same thread. Past the bound on what may wait at the worker the batch was refused whole, and the same walk made again 1.5 s later, five times. The bound stood on what waited at the worker; it did nothing for the loop, and for a conversation longer than it the work was done six times for nothing.
+
+THE CURE: a flush is a walk in portions, each with three bounds (cards, milliseconds, characters), one a turn, one at the worker for all conversations. The worker's answer is what lets the next one be made.
+
+WHAT TO KEEP:
+- A cursor that lives in memory has a FIRST walk after every start, and that walk is as long as the list. Ask of each follower of a list what its first step costs, not its usual one.
+- A bound that refuses a whole batch and tries again does the same work again. A bound belongs on what is MADE, before it is made.
+- One bound is not enough: many cards of nothing, a few dear ones and one very long message each pass two of the three.
+- Between two portions the list is anybody's: laid anew, trimmed at its head, a card placed below the place reached. A cursor goes no further than the lowest card it left open, and the end is a look by ids, not the count. A list that is being laid anew has no end yet: whoever walks it waits till it is whole.
+
+GATE: scripts/test-search-live-portions.mjs (cards that count who looks at them, and in which turn; it asks no clock).
 
 ## THE CHANNELS' START WALKED THE INDEX TWICE FOR A HANDFUL OF ROWS (row B-9a2a, 主开发 r17908, lane hub-loop-stalls, 2026-12-26)
 

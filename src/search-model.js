@@ -197,29 +197,36 @@ const isFinal = (m) => !m.status || FINAL_STATES.includes(m.status);
  *  starts. A card still open (isFinal says no) is skipped and holds the cursor at it; a card already sent is skipped.
  *  The cursor never passes the AFLOAT block (src/message-window.js — the person's messages the agent has not read sit at
  *  the end of the list, and every later card is inserted ABOVE them): an append-only cursor at the list's end never saw
- *  those inserts until the 30-minute backfill. `walked` (r4 m13) = the ids every earlier walk PASSED (sent or not — a
- *  batch the caller then dropped or the index rejected leaves `sent`, never `walked`). → {send: [index…], from, passed: [id…]} */
-function liveWalk(msgs, from, sent, afloatCount = 0, walked = null) {
-  const send = [];
-  let firstOpen = -1;
+ *  those inserts until the 30-minute backfill. `walked` (r4 m13) = the ids every earlier walk PASSED, sent or
+ *  not; what the index refused and is to be sent again the caller takes out of both. → {send: [index…], from, passed: [id…]}
+ *  A PORTION OF IT (主开发 r18051): `by` = { on: this walk goes on at `from`, where its last portion stopped (no step back: unmetAt looks at its end),
+ *  full(n): n cards looked at, is the turn's share spent (never asked before the first: a portion takes one at least), take(card): one to send }.
+ *  Then also → `at`: the index the next portion begins at (the list's length: its end is reached), `open`: the open cards met, by index */
+function liveWalk(msgs, from, sent, afloatCount = 0, walked = null, by = null) {
+  const send = [], open = [], passed = [];
   const floatStart = msgs.length - Math.max(0, afloatCount | 0);
   // r3 m13: a message that went afloat AFTER the last walk pulled the block's start below the cursor, and a card placed
   // above it since sits below the cursor too — the walk starts at the block (or the cursor) and steps back over every card
-  // no walk has PASSED yet (r4: exactly the cards placed since the last walk — never a card a dropped or rejected batch
-  // took back out of `sent`: those wait for the backfill, as before, instead of being re-walked and re-dropped at every flush)
+  // no walk has PASSED yet (r4: exactly the cards placed since the last walk, by `walked` and not by `sent`: a card with no
+  // words, or one left to the backfill, was passed and is in no `sent`, and it is not walked again at every flush)
   const seen = walked || sent;
-  let start = Math.min(from, floatStart);
-  while (start > 0 && msgs[start - 1] && !seen.has(msgs[start - 1].id)) start--;
-  const passed = [];
-  for (let i = start; i < msgs.length; i++) {
-    const m = msgs[i];
-    if (!isFinal(m)) { if (firstOpen < 0) firstOpen = i; continue; }
+  let start = by && by.on ? from : Math.min(from, floatStart);
+  while (!(by && by.on) && start > 0 && msgs[start - 1] && !seen.has(msgs[start - 1].id)) start--;
+  let at = start;
+  for (; at < msgs.length; at++) {
+    if (by && at > start && by.full(at - start)) break;
+    const m = msgs[at];
+    if (!isFinal(m)) { open.push(at); continue; }
     passed.push(m.id);
     if (sent.has(m.id)) continue;
-    send.push(i);
+    send.push(at);
+    if (by) by.take(m);
   }
-  return { send, from: Math.min(firstOpen >= 0 ? firstOpen : msgs.length, floatStart), passed };
+  return { send, from: Math.min(open.length ? open[0] : at, floatStart), passed, at, open };
 }
+/** THE FIRST CARD NO PORTION HAS MET, by its index (-1: none). Between two portions the list may change below the place the walk had reached (a card placed
+ *  by its time, a message that waited and lands above, a card gone and all behind it one up): a walk of several portions asks this once at its end, by ids alone */
+const unmetAt = (msgs, walked, open) => msgs.findIndex((m) => !walked.has(m.id) && !open.has(m.id));
 
 /** A CARD OF NO RECORD's NAME (a row's `mid`): `s<count>`, its place in the count of the list it stands in (src/message-window.js _nextId), or `n:<number>`, its place
  *  among the notices kept since the hub's start (src/normalizers.js dueId). The next list counts anew: there the name says another card, or none. `x:<row>` is the
@@ -228,4 +235,4 @@ const bareMid = (mid) => /^(?:s\d+(?:\.\d+)?|n:(?:\d+|dropped)|x:\d+)$/.test(Str
 /** …so where a card that STANDS is named to the index (the hub's list of what it holds), such a name goes with the card's moment: another list's card of the name is not it */
 const heldName = (mid, ts) => (bareMid(mid) ? `${mid} ${Number(ts) || 0}` : mid);
 
-module.exports = { bareMid, heldName, MAX_ROW_BYTES, liveWalk, isFinal, FINAL_STATES, MAX_ARTIFACT_BYTES, SNIPPET_SIDE, HITS_SHOWN, segment, termsOf, queryFor, highlightTerms, capUtf8, textOf, kindOf, htmlText, artifactTextOf, snippetOf, rankRows, isCjk };
+module.exports = { bareMid, heldName, MAX_ROW_BYTES, liveWalk, unmetAt, isFinal, FINAL_STATES, MAX_ARTIFACT_BYTES, SNIPPET_SIDE, HITS_SHOWN, segment, termsOf, queryFor, highlightTerms, capUtf8, textOf, kindOf, htmlText, artifactTextOf, snippetOf, rankRows, isCjk };

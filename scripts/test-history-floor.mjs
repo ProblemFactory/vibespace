@@ -182,7 +182,7 @@ try {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), `floor-search-${tag}-`)), kept = globalThis[`floorKept_${tag}`] = [], O = 'src/server/search-index.js', W = 'src/search-index-worker.js', quiet = { log() { }, warn() { }, error() { } };
     const SI = MUT.load(O, changed(O, [['  function keepFor(key, ids) {\n', `  function keepFor(key, ids) {\n    globalThis[${J(`floorKept_${tag}`)}].push(...ids);\n`], ...edits], tag), tag);
     const workerFile = MUT.write(W, changed(W, [["function appendMessages({ sid, host = '', backend = null, msgs = [] } = {}) {\n", "function appendMessages({ sid, host = '', backend = null, msgs = [] } = {}) {\n  throw new Error('the batch refused (a suite\\'s worker)');\n"]], `refuses-${tag}`), `refuses-${tag}`);
-    const x = SI.create({ dataDir: d, homeDir: HOME, workerFile, log: quiet, exitHook: false, bootDelayMs: 1e9, liveDebounceMs: 5, activeSessions: () => new Map(), listConversations: async () => [] });
+    const x = SI.create({ dataDir: d, homeDir: HOME, workerFile, log: quiet, exitHook: false, bootDelayMs: 1e9, liveDebounceMs: 5, turnClock: () => 0, activeSessions: () => new Map(), listConversations: async () => [] });
     try {
       const w = await loaded(chat(LONG), { from: 20, stores: fill }), r = cut(w, AT), notes = new Set([...w.mm().olderDues].filter(([k, due]) => k !== due.id).map(([, due]) => due.id));
       x.start(); await x.call('status', {}); x.noteLive(w.session);
