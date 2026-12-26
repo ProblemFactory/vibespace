@@ -6506,6 +6506,9 @@ await section(async () => {
 // jm.jobs.forEach / a Map-entry loop / archivedList(). This follows the RECORD over each file's AST: from its ORIGINS
 // through every binding, copy, list, Map and callee it reaches, to every read of its name. Files are parsed on demand (a
 // file a record can start in, or a callee one reaches); `from` + `changed` re-run a control from the converged base.
+// WHAT IT HOLDS (B-2ec7): the trees of the base run, which every control reads again. A control's own tree (of a planted copy of a
+// file) goes with that control: it is kept nowhere, and the summaries, keyed by a function's node, are a WeakMap. A tree carries no
+// line and column: a hit's place is reckoned from its offset, by the parser's own line ends.
 function makeFlow93(acorn) {
   const BUILT93 = new Map(), keep93 = (file, src, kept) => { let m = BUILT93.get(file); if (!m) BUILT93.set(file, m = new Map()); m.set(src, kept); };   // B-2c31: file → text → { record, its requires }
   // a record's ORIGINS: the engine's jobs Map (`this.jobs` in the engine, `jm.jobs` / `getJobs().jobs` / `….jm.jobs` elsewhere —
@@ -6532,6 +6535,13 @@ function makeFlow93(acorn) {
   // the files a full run STARTS from — every spelling of an origin (r7: an engine handle, `{ jobs } =`, `['jobs']`, every source
   // call — r6's list missed a destructured Map and a holder that calls the engine by another name) and a seed's name read
   const INITIAL = new RegExp(String.raw`\bjm\b|\bjobManager\b|\bgetJobs\b|\.jm\b|\bjobs\s*\(|\.jobs\b|\[\s*['"\x60]jobs['"\x60]\s*\]|\{[^}]*\bjobs\b[^}]*\}\s*=|liveHits|archHits|` + [...SOURCE_CALLS].join('|') + String.raw`|\b(?:job|jb)\s*(?:\?\.|\.)\s*name\b`);
+  const eachKid = (n, fn) => { for (const k in n) { if (k === '$p') continue; const v = n[k]; if (Array.isArray(v)) { for (const x of v) if (x && typeof x.type === 'string') fn(x); } else if (v && typeof v.type === 'string') fn(v); } };   // read off the node: a list of them beside each node was a fifth of what the trees held
+  const LINE_END = /\r\n?|[\n\u2028\u2029]/g;
+  const placeOf = (P, at) => {   // an offset's line (from 1) and column, as the parser's `locations` say them
+    if (!P.starts) { P.starts = [0]; for (const m of P.src.matchAll(LINE_END)) P.starts.push(m.index + m[0].length); }
+    let lo = 0, hi = P.starts.length; while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (P.starts[mid] <= at) lo = mid; else hi = mid; }
+    return { line: lo + 1, column: at - P.starts[lo] };
+  };
   return function flow93({ files, read, seeds = ['job', 'jb'], nonCarry = [], from = null, changed = null, initial = INITIAL }) {
     const NON_CARRY = new Set([...NON_CARRY0, ...nonCarry]), SEEDS = new Set(seeds);
     const known = new Set(files);
@@ -6551,14 +6561,14 @@ function makeFlow93(acorn) {
       // B-2c31: a record is its file's name, its text and the requires its pre-walk resolved against THIS run's files — the
       // pre-walk below writes every field and node mark, the flow only reads them. A FRESH run (no `from`: its summaries keyed by
       // node start empty) takes one this instance built for the same file and text when every require resolves as it did then
-      // (the FULL control re-parsed every file); a run from the base keeps its own reuse alone, as before.
+      // (the FULL control re-parsed every file); a run from the base keeps its own reuse alone, and what it parses is not kept here.
       const kept = !from && BUILT93.get(file), was = kept && kept.get(src);
       if (was && was.reqs.every(([spec, to]) => reqFile(file, spec) === to)) { if (!was.P.ast) unparsed.add(file); parsed.set(file, was.P); return was.P; }
       const reqs93 = [];
       let ast = null;
-      for (const sourceType of ['script', 'module']) { try { ast = acorn.parse(src, { ecmaVersion: 'latest', sourceType, locations: true, allowHashBang: true, allowReturnOutsideFunction: true, allowAwaitOutsideFunction: true }); break; } catch { } }
-      if (!ast) { unparsed.add(file); P = { file, ast: null, lines: [], fns: new Map(), props: new Map(), alias: new Map(), imported: new Map(), scopes: new Map() }; parsed.set(file, P); keep93(file, src, { P, reqs: reqs93 }); return P; }
-      P = { file, ast, lines: src.split('\n'), fns: new Map(), props: new Map(), alias: new Map(), imported: new Map(), scopes: new Map() };
+      for (const sourceType of ['script', 'module']) { try { ast = acorn.parse(src, { ecmaVersion: 'latest', sourceType, allowHashBang: true, allowReturnOutsideFunction: true, allowAwaitOutsideFunction: true }); break; } catch { } }
+      if (!ast) { unparsed.add(file); P = { file, ast: null, fns: new Map(), props: new Map(), alias: new Map(), imported: new Map(), scopes: new Map() }; parsed.set(file, P); if (!from) keep93(file, src, { P, reqs: reqs93 }); return P; }
+      P = { file, src, ast, starts: null, fns: new Map(), props: new Map(), alias: new Map(), imported: new Map(), scopes: new Map() };
       // one pre-walk: parents, scopes (a function or the program) + what each declares, the named functions, the requires
       const decl = (scope, pat) => { if (!pat) return; if (pat.type === 'Identifier') scope.declared.add(pat.name); else if (pat.type === 'AssignmentPattern') decl(scope, pat.left); else if (pat.type === 'RestElement') decl(scope, pat.argument); else if (pat.type === 'ArrayPattern') pat.elements.forEach((e) => decl(scope, e)); else if (pat.type === 'ObjectPattern') pat.properties.forEach((p) => decl(scope, p.type === 'RestElement' ? p.argument : p.value)); };
       const pre = (n, parent, scope) => {
@@ -6592,13 +6602,10 @@ function makeFlow93(acorn) {
             if (t && n.id.type === 'ObjectPattern') for (const p of n.id.properties) if (p.type === 'Property' && p.value.type === 'Identifier') P.imported.set(p.value.name, [t, p.key.name || p.key.value]);
           }
         }
-        const kids = [];
-        for (const k of Object.keys(n)) { if (k === '$p' || k === 'loc' || k === '$c') continue; const v = n[k]; if (Array.isArray(v)) { for (const x of v) if (x && typeof x.type === 'string') kids.push(x); } else if (v && typeof v.type === 'string') kids.push(v); }
-        n.$c = kids;
-        for (const x of kids) pre(x, n, scope);
+        eachKid(n, (x) => pre(x, n, scope));
       };
       pre(ast, null, null);
-      parsed.set(file, P); keep93(file, src, { P, reqs: reqs93 }); return P;
+      parsed.set(file, P); if (!from) keep93(file, src, { P, reqs: reqs93 }); return P;
     };
     const fnIn = (file, name) => { if (!known.has(file)) return null; const P = parse(file); return P.fns.get(name) || P.props.get(name) || null; };
     const resolve = (file, P, callee) => {
@@ -6618,7 +6625,7 @@ function makeFlow93(acorn) {
     const edge = (target, k) => { if (!target || !target.$key) return; const s = paramTaint.get(target.$key) || new Set(); if (s.has(k)) return; s.add(k); paramTaint.set(target.$key, s); dirty.add(target.$key.split('#')[0]); };
     // what a function hands BACK (its return summary): `all` = every parameter a record, else none — a resolved callee carries a
     // record out only when its own return does (r6: `AF.jobOwnerCid(j)` answers a conversation id, never the record it took)
-    const summaries = from ? from.summaries : new Map();
+    const summaries = from ? from.summaries : new WeakMap();   // by the function's node: a control's own go with its tree
     const returnsOf = (fn, all) => { const k = all ? 1 : 0; let m = summaries.get(fn); if (!m) summaries.set(fn, (m = [null, null])); if (m[k] != null) return m[k]; m[k] = false; return (m[k] = analyze(fn.$file, fn, all ? 'all' : 'none')); };
     const analyze = (file, root, summary = null) => {
       if (!summary) for (const k of [...hits.keys()]) if (k.startsWith(file + ':')) hits.delete(k);
@@ -6634,7 +6641,7 @@ function makeFlow93(acorn) {
       const taintPath = (p) => { const s = setOf(local, P.ast); if (!s.has('@' + p)) { s.add('@' + p); grew = true; } };
       // r7 (accept-r6 unverified 1): EVERY read on a line is its own hit (its columns) — r6 kept the first per line, so a second raw
       // read on an allowed line was never judged
-      const hit = (node, how, fnName) => { if (summary) return; const line = node.loc.start.line, col = node.loc.start.column, text = P.lines[line - 1] || ''; const end = node.loc.end.line === line ? node.loc.end.column : text.length; const k = `${file}:${line}:${col}`; if (!found.has(k)) found.set(k, { file, line, col, end, text, fn: fnName, how }); };
+      const hit = (node, how, fnName) => { if (summary) return; const { line, column: col } = placeOf(P, node.start), last = placeOf(P, node.end), at = P.starts[line - 1], to = P.src.indexOf('\n', at), text = P.src.slice(at, to < 0 ? undefined : to); const end = last.line === line ? last.column : text.length; const k = `${file}:${line}:${col}`; if (!found.has(k)) found.set(k, { file, line, col, end, text, fn: fnName, how }); };
       const isEngine = (n, scope) => {
         n = unwrap(n); if (!n) return false;
         if (n.type === 'ThisExpression') return file === ENGINE;
@@ -6767,7 +6774,7 @@ function makeFlow93(acorn) {
             if (propName(n) === 'name' && carries(n.object, scope) && !(n.$p && n.$p.type === 'AssignmentExpression' && n.$p.left === n)) hit(n, 'a read', fnName);
             return;
           default:
-            for (const x of n.$c) walk(x, scope, fnName);
+            eachKid(n, (x) => walk(x, scope, fnName));
         }
       };
       const top = root === P.ast ? P.scopes.get(P.ast) : P.scopes.get(root).parent;
@@ -7982,13 +7989,14 @@ await section(async () => {
 // (memoized, a cycle read once), a bag by its `= {}` default or its name (spec). WHAT IT STILL CANNOT FOLLOW IS SAID BY NAME —
 // BLIND_SPOTS, printed with the census, each shape planted and proven unfollowed (a road that becomes followed leaves the list).
 await section(async () => {
-  // ONE PARSE PER FILE (B-2c31): census103, readers103 and systemOpens103 each parsed the same src texts with the same options —
-  // the whole of src twice over. One cache for this section (freed with it); a text that does not parse throws again, as before.
-  const AST103 = new Map(), OPTS103 = { ecmaVersion: 'latest', sourceType: 'module', locations: true, allowHashBang: true };
-  const parse103 = (src) => { let v = AST103.get(src); if (v === undefined) { try { v = acorn.parse(src, OPTS103); } catch (e) { v = { error: e }; } AST103.set(src, v); } if (v.error) throw v.error; return v; };
+  // A TREE LIVES FOR ITS FILE'S TURN (B-2ec7): each census below judges file by file and keeps what it found (rows, the openers'
+  // names), never a tree. Every tree of this section was held to its end before (B-2c31): some 700 MB, to spare a second parse of
+  // the few files two of the censuses read. A text that does not parse throws, as before.
+  const OPTS103 = { ecmaVersion: 'latest', sourceType: 'module', locations: true, allowHashBang: true };
+  const parse103 = (src) => acorn.parse(src, OPTS103);
   // A NAME A FILE SPELLS (B-2c31): in its text with its \u escapes read (an identifier may be written `\u0061…`). A census that
   // looks for a call of a NAME finds none in a file that spells none of its names, so such a file is not parsed for it
-  // (systemOpens103 parsed every src file and held every tree: 38.7 MB of text). Exact: only fewer parses, the same rows.
+  // (systemOpens103 parsed every src file: 38.7 MB of text). Exact: only fewer parses, the same rows.
   const UNESC103 = new Map();
   const unescaped103 = (src) => { if (!src.includes('\\u')) return src; let t = UNESC103.get(src); if (t === undefined) { t = src.replace(/\\u\{([0-9a-fA-F]+)\}|\\u([0-9a-fA-F]{4})/g, (m, a, b) => { try { return String.fromCodePoint(parseInt(a || b, 16)); } catch { return m; } }); UNESC103.set(src, t); } return t; };
   // a whole word: an identifier never touches another ASCII word character (a non-ASCII one still lets the name match — more parses, never fewer rows)
@@ -8448,8 +8456,9 @@ await section(async () => {
     const stillSystem = (fnNode, parent) => !!parent && (parent.type === 'CallExpression' || parent.type === 'NewExpression') && parent.arguments.includes(fnNode) && SYS_NEST.has(calleeName(parent));
     const out = [];
     const ROW_RE = spellsRe103(['createModalShell', ...openers]);   // a row is a call of createModalShell or of an opener, by its name
+    const SYS_RE = /\b(?:setInterval|onGlobal|onBroadcast|onMessage|ws)\b/;   // …inside a callback sysCallback takes: a file that spells none of its words has none
     for (const [f, src] of files) {
-      if (!spells103(src, ROW_RE)) continue;
+      if (!spells103(src, ROW_RE) || !spells103(src, SYS_RE)) continue;
       let ast; try { ast = parse103(src); } catch { continue; }
       // the local functions a system callback calls (one level deep — never an opener itself: its call is the row): their bodies count
       const sysBodies = [];
