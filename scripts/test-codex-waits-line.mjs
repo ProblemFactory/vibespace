@@ -62,7 +62,7 @@ const awaited = redOf('awaited', AWAITED), NO_CHAIN = ['  if (g.before) return;\
 const [la, laR, mi, fu, no, noR, pi, piR, ag, agR, st, stR, wa, waR, as, asR, pl, plR, ba, baR, ou, ouR, un, unR, jo, joR, jg, jgR, ja, jaR, idl, idlR, ids, idsR, fn, fnR, nd, ndR, up, upR, ur, urR, ma, maR, maN, sh, shR, tb, tbR] = await Promise.all([
   last(REAL), last(redOf('no-chain', NO_CHAIN)), middle(REAL), full(redOf('three-wait', THREE)),
   instant(REAL), instant(awaited), picked(REAL), picked(awaited),
-  again(REAL), again(redOf('tried-once', ['goalPaused = null; goalTried = -1;', 'goalPaused = null;'])), stopped(REAL), stopped(redOf('not-kept', ['    if (entry.kept) return;   // a Stop came meanwhile (goalKept)\n', ''])),
+  again(REAL), again(redOf('tried-once', ['goalPaused = null; goalTried = -1;', 'goalPaused = null;'])), stopped(REAL), stopped(redOf('not-kept', ['      if (entry.kept) return false;   // a Stop came meanwhile (goalKept)\n', ''])),
   waited(REAL), waited(redOf('listed-not-into', notInto)), asked(REAL), asked(redOf('mode-before', ['  if (!turnsBegun.has(startedId)) turnPolicy = as.permission;', '  '])),
   plain(REAL), plain(redOf('named-alone', ["modelOf = (as) => as.model || as.threadModel || '';", "modelOf = (as) => as.model || '';"])), back(REAL), back(redOf('no-default', ['const byDefault = !effort && !!effortNamed;', 'const byDefault = false;'])),
   outside(REAL), outside(redOf('not-heard', ['      if (wide) { tells++; modeTaken = null; }', '      if (wide) modeTaken = null;'])),

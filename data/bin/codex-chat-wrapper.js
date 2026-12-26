@@ -655,6 +655,7 @@ function takeThreadAtReply(result) {
 function request(method, params, timeoutMs = 30000, over = null) {
   if (method === 'thread/settings/update') tells++;   // B-b79a (mayQueue)
   const id = nextId++, ask = { id, method, params };
+  const heard = (err, value) => { if (over) try { over(err, value); } catch (e) { log(`${method}: what hears its answer failed: ${(e && e.message) || 'error'}`); } };   // …and the promise ends all the same: a throw here would end the reading of the program's lines
   if (method !== 'turn/interrupt' || linkTakes) send(ask);   // B-a134: a Stop's ask waits for no link: once it is read the turn it names is asked anew, where it still runs (linkReadOn, stopAgain)
   const asked = new Promise((resolve, reject) => {
     const timeout = timeoutMs == null ? null : setTimeout(() => {
@@ -664,19 +665,19 @@ function request(method, params, timeoutMs = 30000, over = null) {
         for (const g of unheard) if (g.line === line) g.back = true;
       }
       const late = Object.assign(new Error(`${method} timed out after ${timeoutMs}ms`), { unanswered: method });
-      if (over) over(late);
+      heard(late);
       reject(late);
     }, timeoutMs);
     pendingRequests.set(id, {
       method,
       resolve: (value) => {
         clearTimeout(timeout);
-        if (over) over(null, value);
+        heard(null, value);
         resolve(value);
       },
       reject: (err) => {
         clearTimeout(timeout);
-        if (over) over(err);
+        heard(err);
         reject(err);
       },
     });
@@ -2067,8 +2068,23 @@ const rowTaken = () => [...queueMeta.values()].some((k) => k.over === null || Da
 /** WHAT IS KNOWN OF THE GOAL HAS ONE WRITER, and what is told to the hub of it goes out beside it (row B-0f81): the program's word is taken at its own line, and what it answers about the goal at that
  *  answer's own line (`over`, request), so both stand in the order the program said them. What an answer's promise begins runs behind every line that came in the same piece: written there, an older
  *  «active» stood over the word «paused» behind it, and what was typed waited for a turn that does not come; or a goal that was cleared came back. LEANED ON: an answer is no older than a word before it */
-const goalIs = (now) => { if ('goal' in now) meta.goal = now.goal; if ('goalStatus' in now) meta.goalStatus = now.goalStatus; if ('goalElapsed' in now) meta.goalElapsed = now.goalElapsed; if ('goalTokensUsed' in now) meta.goalTokensUsed = now.goalTokensUsed; };
+const goalIs = (now, refused = false) => { if ('goal' in now) meta.goal = now.goal; if ('goalStatus' in now) meta.goalStatus = now.goalStatus; if ('goalElapsed' in now) meta.goalElapsed = now.goalElapsed; if ('goalTokensUsed' in now) meta.goalTokensUsed = now.goalTokensUsed; if (refused) return; const goal = 'goal' in now ? now.goal : theirGoal; if (meta.goalStatus !== 'paused' || goal !== theirGoal) pausesOver++; theirGoal = goal; };
 const goalTimes = (g) => ({ goalElapsed: (g?.timeUsedSeconds || g?.time_used_seconds || 0) * 1000, goalTokensUsed: g?.tokensUsed || g?.tokens_used || 0 });
+/** A PAUSE OF OURS (for what waits, goalWaits; a kill's) IS OURS UNTIL THE GOAL IS SAID TO BE ANYTHING BUT PAUSED, or another one (row B-8262): somebody else set it going then, and a pause that comes
+ *  behind that is theirs. So ours is let go at that word: it is not given back over a pause of the person's (its turns are paid), it is not said to stand, and what still waits has the goal paused anew.
+ *  `pausesOver` counts those words, whoever's they are; a pause notes the count at the program's yes to it (`at`). A goal that the program refuses with a code is no word of it (`refused`): it has the one it had (`theirGoal`). NOT TOLD APART: a pause that a person asks for while ours stands changes nothing the program says */
+let pausesOver = 0, theirGoal = null;
+const stillOurs = (p) => !!p && p.at === pausesOver;
+/** what hears the answer to a question that decides something (a pause, its giving back, what a new process holds): taken like the program's word, and told to the hub where it is news, for no word came with it. The
+ *  decision itself is made in the step that sends, by what is known then: a word may stand behind the answer in the same piece */
+function goalHeard(err, got) {
+  if (err) return;
+  const g = got?.goal || null, had = `${meta.goal} ${meta.goalStatus}`;
+  goalIs({ goal: g?.objective || null, goalStatus: g?.status || null, ...goalTimes(g) });
+  if (`${meta.goal} ${meta.goalStatus}` === had) return;
+  scheduleMeta();
+  record('event_msg', g ? { type: 'goal_updated', goal: g } : { type: 'goal_cleared', threadId: meta.threadId });
+}
 /** WHERE THE GOAL IS ALL THAT COULD BEGIN THE NEXT TURN, that wait ends as the program says that the goal goes on no more (row B-0f81): a turn that FAILED leaves it blocked, or at its
  *  limit, and that word may come behind the turn's end. Behind any other end the wait stands, whatever is said of the goal: a client may say it too, a moment after the program began the
  *  goal's next turn, and what is typed then would go into that turn and run under its mode. `paused` and `complete` are no such word. A command of ours that did not run yet (and that no end before counted) keeps the wait as well,
@@ -2155,18 +2171,22 @@ async function ownStart(frame, row, id, as) {
 function itBegins(row) { row.begins = true; row.begun = turnsBegunCount; writeMetaNow(); sayRow(row); }
 /** the pause for what waits with us, the same act as a kill's (jumpGoalPause / jumpGoalBack: read first, a goal the person changed is not touched): given back once the last of them has begun or
  *  was taken out. A Stop and the program's end leave it paused, and say so: nothing is to run on by itself behind a Stop */
-let goalPaused = null, goalTried = -1, goalRefused = 0, goalReturns = null;   // `goalRefused`: how often in a row it could not be paused; `goalReturns`: the giving back that is out
+let goalPaused = null, goalTried = -1, goalAnew = -1, goalRefused = 0, goalReturns = null;   // `goalRefused`: how often in a row it could not be paused; `goalReturns`: the giving back that is out; `goalAnew`: the turn in which it was paused anew
 async function goalWaits(row) {
   while (goalReturns) await goalReturns.promise;
+  if (goalPaused && !stillOurs(goalPaused)) {   // another client set it going: paused anew at once, or its next turn goes first. Once a turn, so a client that does so by itself each time is not fought over
+    if (goalAnew !== turnsBegunCount) { goalAnew = turnsBegunCount; goalTried = -1; }
+    goalPaused = null;
+  }
   if (!heldRows.includes(row) || goalPaused || !meta.goal || meta.goalStatus !== 'active' || goalTried === turnsBegunCount) return;
   goalTried = turnsBegunCount;
-  try { goalPaused = await jumpGoalPause('for what waits'); goalRefused = 0; if (goalPaused) { writeMetaNow(); says('goal-waits'); } } catch (e) { log(`the goal could not be paused for what waits: ${codeOf(e)}`); if (heldRows.includes(row) && ++goalRefused === 3) says('goal-not-paused'); }
+  try { goalPaused = await jumpGoalPause('for what waits'); goalRefused = 0; if (stillOurs(goalPaused)) { writeMetaNow(); says('goal-waits'); } } catch (e) { log(`the goal could not be paused for what waits: ${codeOf(e)}`); if (heldRows.includes(row) && ++goalRefused === 3) says('goal-not-paused'); }
   if (goalPaused && !apartRows().length) { if (row.stopped) goalKept(); else goalGoesOn(); }   // it went back meanwhile
 }
 function goalGoesOn() {
   if (apartRows().length) return;
   goalRefused = 0;   // nothing waits any more: what waits next is counted anew
-  if (!goalPaused) return;
+  if (!stillOurs(goalPaused)) { if (goalPaused) goalTried = -1; goalPaused = null; return; }   // …and so does what waits after one that was let go
   const entry = goalReturns = { paused: goalPaused, ...gate() }; goalPaused = null; goalTried = -1;   // …and what waits after it pauses it again, in the same turn too
   jumpGoalBack(entry).then((active) => {
     if (!active && entry.goalStuck) goalSaid('goal-not-resumed');
@@ -2176,11 +2196,10 @@ function goalKept() {
   goalRefused = 0;
   const back = goalReturns && !goalReturns.went && !goalReturns.kept;   // it is being given back and that is not asked yet: it is not asked any more
   if (back) goalReturns.kept = true;
-  if (!goalPaused && !back) return;
-  goalPaused = null; goalSaid('goal-left-paused');
+  const stays = stillOurs(goalPaused) || (back && stillOurs(goalReturns.paused));
+  goalPaused = null; if (stays) goalSaid('goal-left-paused');
 }
-const pausedStill = () => meta.goalStatus === 'paused';   // …and nobody has set it going again since: another client may
-function goalSaid(code) { if (!meta.goal || !pausedStill()) return; says(code); record('event_msg', { type: 'goal_updated', goal: { objective: meta.goal, status: 'paused', timeUsedSeconds: Math.round((meta.goalElapsed || 0) / 1000) }, unchanged: true }); }
+function goalSaid(code) { if (!theirGoal) return; says(code); record('event_msg', { type: 'goal_updated', goal: { objective: theirGoal, status: 'paused', timeUsedSeconds: Math.round((meta.goalElapsed || 0) / 1000) }, unchanged: true }); }
 /** what was picked while rows waited in the program's queue is told once none is there, for the turns the program begins by itself */
 function tellOwed() { if (owed && meta.threadId && !rowsWait()) { owed = false; tellSince({ ...threadUnder(), effort: null, styles: -1 }); } }
 function startTurn(text, attachments = [], msgId = '', as = standing(), goes = null) { return starting(() => beginTurn(text, attachments, msgId, as, goes), as); }
@@ -2311,7 +2330,7 @@ const heldPeers = new Set();
 const askedOnly = (r) => r.begins && r.begun === turnsBegunCount;
 const LEFT = WT.leftIn(meta, {
   rows: () => [...takenOut, ...heldRows.filter((r) => (!r.begins || askedOnly(r)) && !r.from && !r.peer).map((r) => (r.begins ? { ...r, started: true } : r))],   // …and what a Stop has taken out of the program's queue and not given back yet
-  goal: () => !!goalPaused && pausedStill(),
+  goal: () => stillOurs(goalPaused),
 });
 async function peerHeldByTakeBack(frame, link = null, as = null) { frame.wait = waitWord(link); heldPeers.add(frame); try { await waitOver(link, as); } finally { heldPeers.delete(frame); } }
 /** …THE PERSON'S WORDS THAT WAIT GO BACK INTO THE BOX, in one record, the oldest first: at a Stop — no turn began for them, and the hub counts one from
@@ -2335,7 +2354,7 @@ function heldBack(exit = false) {
   }
   const all = heldRows.splice(0), back = (r) => !r.begins || (exit && (r.into || askedOnly(r))), rows = all.filter(back), own = rows.filter((r) => !r.from && !r.peer), others = rows.filter((r) => r.from), peers = rows.filter((r) => r.peer), listed = rows.filter((r) => r.frame && r.id);
   heldRows.push(...all.filter((r) => !back(r)));   // its start went out: the interrupt is for its turn
-  const goal = !!goalPaused && pausedStill();
+  const goal = stillOurs(goalPaused);
   goalKept();
   if (!rows.length) return;
   for (const r of rows) {
@@ -3701,33 +3720,34 @@ const JUMP_EXIT_BOUND_MS = Math.max(50, Number(process.env.CODEX_WEBUI_JUMP_EXIT
 const noGoalDoor = (e) => { if (!e) return false; const w = String(e.message || ''); return e.rpcCode === -32601 || (e.rpcCode === -32600 && (/goals feature is disabled/i.test(w) || (/^Invalid request: /.test(w) && (/unknown variant/i.test(w) || w.includes('thread/goal/get'))))); };
 function holdForRestart(entry = null) { let open = null; const promise = new Promise((r) => { open = r; }); jumpRestartHold = { promise, open, entry, under: (entry && entry.under) || currentPermission }; }   // r14408: the hold knows the kill it is for, and the mode its message came in under
 function openAfterRestart() { const h = jumpRestartHold; jumpRestartHold = null; if (h) h.open(); tellMode(); }
-/** R5 (b): an Active goal is paused on the old process before the end → the pause this act made ({objective}), or null (none Active) */
+/** R5 (b): an Active goal is paused on the old process before the end → the pause this act made (`at`: stillOurs), or null (none Active) */
 async function jumpGoalPause(by = '') {   // `by`: not the kill's (goalWaits), for the log
-  let got = null;
-  try { got = await request('thread/goal/get', { threadId: meta.threadId }, 10000); }
+  try { await request('thread/goal/get', { threadId: meta.threadId }, 10000, goalHeard); }
   catch (e) { if (noGoalDoor(e)) { log(`${by || 'jump kill'}: this app-server has no goal door (${codeOf(e)}) — nothing to pause, ${by ? 'what waits' : 'the kill'} goes on`); return null; } throw e; }
-  const goal = got && got.goal;
-  if (!goal || goal.status !== 'active') return null;
-  await request('thread/goal/set', { threadId: meta.threadId, status: 'paused' }, 15000, (e) => { if (!e) goalIs({ goalStatus: 'paused' }); });
+  if (!meta.goal || meta.goalStatus !== 'active') return null;
+  let at = -1;
+  await request('thread/goal/set', { threadId: meta.threadId, status: 'paused' }, 15000, (e, now) => { if (!e) { at = pausesOver; goalIs({ goalStatus: now?.goal?.status || 'paused' }); } });
   log(by ? `the running goal is paused ${by}` : 'jump kill: the running goal is paused for the message (a resume would continue it first)');
-  return { objective: typeof goal.objective === 'string' ? goal.objective : '', back: false };
+  return { at, back: false };
 }
-/** R5 (b): THE PAUSE THIS ACT MADE, GIVEN BACK — read first: only a goal still paused, of the same objective, is set active again (on a
+/** R5 (b): THE PAUSE THIS ACT MADE, GIVEN BACK — read first: only a goal that has stood paused since, of the same objective, is set active again (on a
  *  busy thread that starts nothing; the goal goes on at the next idle). A failure is the notice's goal fact. */
 async function jumpGoalBack(entry) {
   const p = entry.paused;
   if (!p || p.back) return;
   p.back = true;
   try {
-    const got = await request('thread/goal/get', { threadId: meta.threadId }, 10000);
-    const goal = got && got.goal;
-    if (!goal || goal.status !== 'paused' || String(goal.objective || '') !== p.objective) { log('jump kill: the goal changed since the pause this act made — it is not set again'); return; }
-    if (entry.kept) return;   // a Stop came meanwhile (goalKept)
-    entry.went = true;
-    await starting(() => request('thread/goal/set', { threadId: meta.threadId, status: 'active' }, 15000, (e) => { if (!e) goalIs({ goalStatus: 'active' }); }));   // B-437e unit 3a: through the door of every starter
+    await request('thread/goal/get', { threadId: meta.threadId }, 10000, goalHeard);
+    const went = await starting(() => {   // B-437e unit 3a: through the door of every starter. Asked in the step that sends, a take-back may have been waited for
+      if (!stillOurs(p)) { log('jump kill: the goal changed since the pause this act made — it is not set again'); return false; }
+      if (entry.kept) return false;   // a Stop came meanwhile (goalKept)
+      entry.went = true;
+      return request('thread/goal/set', { threadId: meta.threadId, status: 'active' }, 15000, (e, now) => { if (!e) goalIs({ goalStatus: now?.goal?.status || 'active' }); });
+    });
+    if (went === false) return;
     log('jump kill: the goal paused for the message is active again');
     return true;
-  } catch (e) { entry.goalStuck = true; log(`jump kill: the goal paused for the message could not be set active again (${(e && e.message) || 'error'})`); }
+  } catch (e) { if (stillOurs(p) && !entry.kept) entry.goalStuck = true; log(`jump kill: the goal paused for the message could not be set active again (${(e && e.message) || 'error'})`); }
 }
 /** the kill's message entered its turn: the pause given back, then the ONE notice (its facts known now) */
 async function jumpKillRan(entry) { await jumpKillSettle(entry); }
@@ -3737,7 +3757,7 @@ async function jumpKillRan(entry) { await jumpKillSettle(entry); }
 async function jumpKillSettle(entry, { ended = true, noProcess = false, keepPause = false, unrun = false } = {}) {
   if (entry.settled) return;
   entry.settled = true;
-  if (entry.paused && !entry.paused.back) {
+  if (stillOurs(entry.paused) && !entry.paused.back) {
     if (noProcess) { entry.paused.back = true; entry.goalStuck = true; }
     else if (keepPause) { entry.paused.back = true; entry.goalKept = true; }   // r14241 M-B: a person's Stop or removal — the pause STAYS (a goal set active on the idle thread would start a goal turn), said
     else await jumpGoalBack(entry);
@@ -3859,7 +3879,7 @@ const JUMP_KEPT_ABSENT = 'the new process\'s queue does not hold it, and nothing
 async function jumpRowProof(entry) {
   if (entry.paused && !entry.paused.back) {
     try {
-      const got = await request('thread/goal/get', { threadId: meta.threadId }, 10000, (e, now) => { if (now?.goal?.status === 'active') { goalIs({ goalStatus: 'active' }); scheduleMeta(); } });
+      const got = await request('thread/goal/get', { threadId: meta.threadId }, 10000, goalHeard);
       if (got && got.goal && got.goal.status === 'active') { entry.paused.back = true; entry.goalResumed = true; log('jump kill: the new process holds the goal this act paused ACTIVE again — the pause is lost: it is said, never set again'); }
     } catch (e) { log(`jump kill: the goal could not be read on the new process (${(e && e.message) || 'error'}) — nothing is claimed of it`); }
   }
@@ -5045,7 +5065,7 @@ async function handleInput(msg, own = false, under = currentPermission) {   // `
         // goal parked in usageLimited/paused/blocked stays parked, and the
         // app-server's continue_if_idle only fires for Active goals (so the
         // "Continue Goal" button silently did nothing on a usageLimited goal).
-        await starting((out) => pickFirst(under, out, () => request('thread/goal/set', { threadId: meta.threadId, objective: msg.goal, status: 'active' }, 30000, (e) => { if (!e) goalIs({ goal: msg.goal, goalStatus: 'active' }); else if (e.rpcCode !== undefined) goalIs({ goal: msg.goal }); })));   // B-437e unit 3a: an idle thread's goal begins a turn at once
+        await starting((out) => pickFirst(under, out, () => request('thread/goal/set', { threadId: meta.threadId, objective: msg.goal, status: 'active' }, 30000, (e, now) => { if (!e) goalIs({ goal: now?.goal?.objective || msg.goal, goalStatus: now?.goal?.status || 'active' }); else if (e.rpcCode !== undefined) goalIs({ goal: msg.goal }, true); })));   // B-437e unit 3a: an idle thread's goal begins a turn at once
         log('Goal set via thread/goal/set: ' + msg.goal.substring(0, 80));
       } catch (e) {
         log('thread/goal/set failed: ' + e.message);
@@ -5053,7 +5073,7 @@ async function handleInput(msg, own = false, under = currentPermission) {   // `
       }
     } else if (!msg.goal && meta.threadId) {
       try {
-        await request('thread/goal/clear', { threadId: meta.threadId }, 30000, (e) => { if (!e || e.rpcCode !== undefined) goalIs({ goal: null }); });
+        await request('thread/goal/clear', { threadId: meta.threadId }, 30000, (e) => { if (!e || e.rpcCode !== undefined) goalIs({ goal: null }, !!e); });
         log('Goal cleared via thread/goal/clear');
       } catch (e) { log('thread/goal/clear failed: ' + e.message); if (e.rpcCode === undefined) goalStays('unanswered'); }
     } else {

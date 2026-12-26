@@ -92,7 +92,7 @@ const [st, stR, en, de, deT, an, anR, ot, otR, od, odR, fi, fiR, fbR, fsR, fo, f
   atOnce('out-at-once', { NO_ANSWER: 'two' }, goesOut), atOnce('out-later', { NO_ANSWER: 'two' }, goesOut, ['row.begun = turnsBegunCount; writeMetaNow();', 'row.begun = turnsBegunCount; scheduleMeta();']),
   sweptOut(REAL), sweptOut(redOf('swept-unsaid', ['rows: () => [...takenOut, ...heldRows', 'rows: () => [...heldRows'])), sweptOut(redOf('swept-at-once', SLOW)), sweptOut(redOf('swept-later', SLOW, ['        writeMetaNow();   // no queue holds it now', '        scheduleMeta();   // no queue holds it now'])),
   sweptOver(redOf('swept-over', SLOW)), sweptOver(redOf('swept-over-later', SLOW, ['  takenOut = []; writeMetaNow();', '  takenOut = []; scheduleMeta();'])),
-  goalAlone(REAL), goalAlone(redOf('goal-unsaid', ['goal: () => !!goalPaused && pausedStill(),', 'goal: () => false,'])),
+  goalAlone(REAL), goalAlone(redOf('goal-unsaid', ['goal: () => stillOurs(goalPaused),', 'goal: () => false,'])),
   startOut(REAL, (s) => s.programEnds(), peer), startOut(redOf('peer-known', [" + r.wait, r.begins || undefined);", ' + r.wait);']), (s) => s.programEnds(), peer),
   onItsWay(REAL, (s) => s.programEnds()), onItsWay(redOf('nowhere-else', ['} else heldPeers.add(out);', '}']), (s) => s.programEnds()), onItsWay(redOf('no-first-answer', [", mode: c.card ? 'undelivered' : undefined });", ' });']), (s) => s.programEnds()), onItsWay(REAL, stopFirst), onItsWay(redOf('stop-unasked', ['if (stop !== stopGate) {', 'if (waited && stop !== stopGate) {']), stopFirst),
   turnSince(REAL), turnSince(redOf('turn-since', ['(exit && (r.into || askedOnly(r)))', '(exit && askedOnly(r))'])),

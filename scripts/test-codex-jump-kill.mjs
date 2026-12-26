@@ -98,7 +98,7 @@ async function scenes(table) {
   return new Proxy(byName, { get: (o, k) => { if (typeof k === 'string' && k !== 'then' && !Object.prototype.hasOwnProperty.call(o, k)) throw new Error(`NO SCENE NAMED «${k}» in this table (its names: ${names.join(', ')})`); return o[k]; } });
 }
 section('KILL — the process ended, ONE new one through the ordinary start, the thread resumed with the current settings, the message first; an Active goal paused before the end and given back once the message ran', async (ok) => {
-  const { K0, KR } = await scenes({K0: killScene('kill', { env: { STAND_IN_GOAL_ACTIVE: OBJ } }), KR: killScene('kill-red', { env: { STAND_IN_GOAL_ACTIVE: OBJ }, script: mut("  if (!goal || goal.status !== 'active') return null;\n  await request('thread/goal/set', { threadId: meta.threadId, status: 'paused' }, 15000,", "  if (true) return null;\n  await request('thread/goal/set', { threadId: meta.threadId, status: 'paused' }, 15000,", 'no-pause') })});
+  const { K0, KR } = await scenes({K0: killScene('kill', { env: { STAND_IN_GOAL_ACTIVE: OBJ } }), KR: killScene('kill-red', { env: { STAND_IN_GOAL_ACTIVE: OBJ }, script: mut("  if (!meta.goal || meta.goalStatus !== 'active') return null;\n", '  if (true) return null;\n', 'no-pause') })});
   const { w, ran } = K0;
   const p = answer(w), st = w.starts();
   okw(ok, w, ran && !!p && p.ok === true && p.mode === 'queued' && p.jump.level === 'kill' && p.jump.did === 'killed' && !!p.jump.kill && typeof p.jump.kill.listed === 'number' && ['ended', 'stale', 'unknown', 'refused'].every((k) => typeof p.jump.kill[k] === 'number') && /it started listed, \d+ ended by identity, \d+ gone or another process at the act, \d+ not judged, \d+ not ours to signal/.test(w.log()), 'the answer: did «killed», mode queued, what the one kill road listed and ended — and (r14301 (3)) its stale, unknown and refused, in the answer and the log line', { kill: p.jump.kill });
@@ -127,7 +127,7 @@ section('KILL — the goal\'s roads: a pause refused ends nothing; a give-back r
     GAR: killScene('goal-pause-refused-red', { person: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_GOAL_REFUSE: 'paused' }, script: mut("    catch (e) { refuse(`its running goal could not be paused before its process was ended (${(e && e.message) || 'error'}) — nothing was ended`); return; }", '    catch (e) { }', 'pause-unread') }),
     GB: killScene('goal-back-refused', { person: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_GOAL_REFUSE: 'active' } }),
     GC: killScene('goal-changed', { person: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_GOAL_CHANGE_AT_RESUME: 'another objective' } }),
-    GCR: killScene('goal-changed-red', { person: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_GOAL_CHANGE_AT_RESUME: 'another objective' }, script: mut("    if (!goal || goal.status !== 'paused' || String(goal.objective || '') !== p.objective) { log('jump kill: the goal changed since the pause this act made — it is not set again'); return; }", '', 'restore-unread') }),
+    GCR: killScene('goal-changed-red', { person: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_GOAL_CHANGE_AT_RESUME: 'another objective' }, script: mut("      if (!stillOurs(p)) { log('jump kill: the goal changed since the pause this act made — it is not set again'); return false; }\n", '', 'restore-unread') }),
     GD: killScene('goal-none', { person: false })});
   const ra = GA.w.events('peer_message_result').find((x) => x.mode === 'undelivered');
   okw(ok, GA.w, !!ra && /could not be paused/.test(ra.reason) && /nothing was ended/.test(ra.reason) && ra.text === TEXT && GA.w.starts().length === 1 && !methods(GA.w, 'thread/queue/add').some((r) => String(r.params.clientUserMessageId).startsWith('jump-')), 'a pause REFUSED: the kill does not go on — refused by name, its words back, nothing queued, nothing ended (one process)', ra);
@@ -494,11 +494,12 @@ section('PROOF — r14361 / r14363: the kill proves its row on the new process (
   const p2evs = (w) => w.evs().filter((e) => e.pid === p2(w));
   const at2 = (w, pred) => p2evs(w).findIndex(pred);
   const asked = (w, m) => (p2(w) ? w.rpc(p2(w)).filter((r) => r.method === m) : []);
-  const { R0, RR, P0, PR, B0, BR, U0, UR, G0, GR } = await scenes({
+  const { R0, RR, P0, PR, PT, B0, BR, U0, UR, G0, GR } = await scenes({
     R0: killScene('proof-row', { person: false, settle: false, env: { STAND_IN_LOSE_AT_RESUME: 'row' } }),
     RR: killScene('proof-row-red', { person: false, settle: false, env: { STAND_IN_LOSE_AT_RESUME: 'row' }, script: mut(PROOF, '', 'no-proof') }),
     P0: killScene('proof-pause', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_LOSE_AT_RESUME: 'pause', STAND_IN_GOAL_TURN_TO_LIST: '2' } }),
     PR: killScene('proof-pause-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_LOSE_AT_RESUME: 'pause', STAND_IN_GOAL_TURN_TO_LIST: '2' }, script: mut(GOAL_READ, "      if (false) { entry.paused.back = true; entry.goalResumed = true;", 'no-goal-read') }),
+    PT: killScene('proof-pause-untold', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_LOSE_AT_RESUME: 'pause', STAND_IN_GOAL_TURN_TO_LIST: '2' }, script: mut('const got = await request(\'thread/goal/get\', { threadId: meta.threadId }, 10000, goalHeard);', 'const got = await request(\'thread/goal/get\', { threadId: meta.threadId }, 10000);', 'goal-untold') }),
     B0: killScene('proof-both', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_LOSE_AT_RESUME: 'both', STAND_IN_GOAL_TURN_TO_LIST: '2' } }),
     BR: killScene('proof-both-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_LOSE_AT_RESUME: 'both', STAND_IN_GOAL_TURN_TO_LIST: '2' }, script: mut(PROOF, '', 'no-proof-both') }),
     U0: killScene('proof-unread', { person: false, settle: false, env: { STAND_IN_LOSE_AT_RESUME: 'row', STAND_IN_LIST_FAIL_AFTER_RESUME: '1' } }),
@@ -511,6 +512,7 @@ section('PROOF — r14361 / r14363: the kill proves its row on the new process (
     until(() => RR.w.log().includes(RAN) || backs(RR.w).length >= 1, HUNG_MS),
     until(() => heads(P0.w).length >= 1 && notices(P0.w).length >= 1 && P0.w.events('task_complete').length >= 2, HUNG_MS),
     until(() => heads(PR.w).length >= 1 && notices(PR.w).length >= 1, HUNG_MS),
+    until(() => PT.w.events('task_complete').length >= 1, HUNG_MS),
     until(() => handBack(B0.w).length >= 1 && lostLines(B0.w).length >= 1, HUNG_MS),
     until(() => BR.w.log().includes(RAN) || BR.w.log().includes("it waits at the queue's head") || backs(BR.w).length >= 1, HUNG_MS),   // r14479: the goal turn holds the queue to the second list (C2) — the kept road
     until(() => U0.w.events('jump_result').some((x) => x.did === 'kept') || backs(U0.w).length >= 1, HUNG_MS),
@@ -525,6 +527,9 @@ section('PROOF — r14361 / r14363: the kill proves its row on the new process (
     else { const n = notices(w);
       okw(ok, w, n.length === 1 && n[0].jump.stayed === 'queued' && JSON.stringify(n[0].jump.back) === JSON.stringify(['goal-resumed']) && !n[0].text.includes('runs now') && n[0].text.includes('and the message waits in the queue of the new process.') && n[0].text.includes('The running goal was paused for the message, but the new process holds it active again.') && asked(w, 'thread/goal/set').length === 0 && heads(w).length === 1, 'PAUSE LOST: the new process read the goal Active — said (the goal fact), never set again; its turn went first, so the ONE notice never says «runs now» (the message waits in the queue); the message then runs once', { n: n.map((x) => x.text), sets: asked(w, 'thread/goal/set').length }); } }
   okw(ok, PR.w, notices(PR.w).some((x) => /runs now on a new process/.test(x.text)) && !notices(PR.w).some((x) => (x.jump.back || []).includes('goal-resumed')), 'RED CONTROL (the goal read removed, in a copy): «runs now» said though the goal\'s turn went first, and the lost pause unsaid', notices(PR.w).map((x) => x.text));
+  { // row B-8262: the new process says no word by itself of the goal it holds active again, so the hub is told what it answered, before that goal's turn is over
+    const order = (w) => { const at = (is, from = 0) => w.recs.findIndex((r, i) => i >= from && r && r.payload && is(r.payload)), p = at((e) => e.type === 'goal_updated' && e.goal.status === 'paused'), a = at((e) => e.type === 'goal_updated' && e.goal.status === 'active', p + 1), end = at((e) => e.type === 'task_complete', p + 1); return p < 0 || end < 0 ? 'not formed' : a >= 0 && a < end ? 'told' : 'later'; };
+    okw(ok, [P0.w, PT.w], order(P0.w) === 'told' && order(PT.w) === 'later', 'PAUSE LOST: the page shows the goal as running once the new process was read; RED CONTROL (its answer not told, in a copy): it shows it as paused through that whole turn', [order(P0.w), order(PT.w)]); }
   { const w = B0.w, n = notices(w);
     okw(ok, w, handBack(w).length === 1 && backs(w).length === 1 && lostLines(w).length === 1 && n.length === 2 && n[0].jump.stayed === 'unrun' && JSON.stringify(n[0].jump.back) === JSON.stringify(['goal-resumed']) && asked(w, 'thread/queue/add').length === 0 && asked(w, 'thread/goal/set').length === 0 && heads(w).length === 0, 'BOTH LOST: known gone once the turn that began (the goal\'s) carried another message — the notice ends at what stays with the goal fact, then the ONE more line; ONE hand-back, no add, the goal never set again', { n: n.map((x) => x.text), backs: backs(w).length }); }
   okw(ok, BR.w, backs(BR.w).length === 0 && BR.w.log().includes("it waits at the queue's head") && !BR.w.log().includes(RAN), 'RED CONTROL (both lost, the proof list removed, in a copy): the goal\'s turn holds the queue to the second list (C2), so the run bound meets it — the lost row is said to wait at the queue\'s head, nothing goes back (r14480 (b): the one road its scene forms)', { backs: backs(BR.w).length });
@@ -535,7 +540,7 @@ section('PROOF — r14361 / r14363: the kill proves its row on the new process (
     if (!(iT >= 0 && iL > iT && iB > iL)) okw(ok, w, false, 'DRAIN IN FLIGHT — NOT FORMED: the proof list did not answer between the row\'s leaving and its turn\'s start (the stand-in forms that order on the lists — the scene\'s order, not a verdict on the product)', { iT, iL, iB });
     else okw(ok, w, heads(w).length === 1 && backs(w).length === 0 && lostLines(w).length === 0 && w.log().includes('the message is NOT there'), 'DRAIN IN FLIGHT (r14363 ADDITION ONE): the list answered without the row while its turn was on its way — the drain\'s chance awaited: the message runs ONCE and nothing goes back', { heads: heads(w).length, backs: backs(w).length }); }
   okw(ok, GR.w, handBack(GR.w).length === 1 && heads(GR.w).length === 1, 'RED CONTROL (the verdict taken at the list\'s answer, in a copy): handed back AND run', { backs: backs(GR.w).length, heads: heads(GR.w).length });
-  for (const s of [R0, RR, P0, PR, B0, BR, U0, UR, G0, GR]) await s.w.end();
+  for (const s of [R0, RR, P0, PR, PT, B0, BR, U0, UR, G0, GR]) await s.w.end();
 });
 
 // ── THE ROW PROOF's ROUND (r14364, round 343): A — never «known gone» over a turn that showed nothing; B — the frames held through the
