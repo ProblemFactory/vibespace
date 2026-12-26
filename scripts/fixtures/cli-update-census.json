@@ -739,10 +739,10 @@
    "file": "src/conversation-facts.js",
    "keyedOn": "version",
    "needsReleaseOnOrdinaryUpdate": false,
-   "road": "LEVEL_MEASURED_FROM / LEVEL_MEASURED_TO — the span of the tracked dumps that declare the background level signal, now a FLOOR (lane level-signal-2b): the HUB reads a never-published set as empty for a stated build inside it OR one whose own binary declares the signal (read at runtime by the model catalog's one reader of the binary, kept per build); a build not declaring it, or not read yet, reads unknown (the safe side) — an ordinary update never needs a release",
+   "road": "LEVEL_MEASURED_FROM to LEVEL_DUMP_TO — the span of the tracked dumps that declare the background level signal — and LEVEL_RUN_TO, the newest build whose recorded run published it (row B-fd41): together a FLOOR (lane level-signal-2b): the HUB reads a never-published set as empty for a stated build inside it OR one whose own binary declares the signal (read at runtime by the model catalog's one reader of the binary, kept per build); a build not declaring it, not read yet, or above both with no source text to read, reads unknown (the safe side: nothing is ended on it, and it says so) until a run of it is recorded; the word «quiet» alone waits for that run, an ordinary update never needs a release",
    "suite": "test-conversation-facts",
    "match": "version-literal",
-   "sites": 2
+   "sites": 3
   },
   {
    "id": "rewind-files-none-restored",

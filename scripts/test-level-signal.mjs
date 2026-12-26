@@ -13,6 +13,8 @@
 //      restart and refuses a malformed one; an older reader's entry is read once more.
 //   C  the hub's judgment (src/conversation-facts.js trackedFacts): declared ⇒ known-empty; not declared / not read ⇒ unknown, said;
 //      the doubts still come first; the list wired to the catalog; the judgment reads no file. RED: the span alone.
+//   D  a build KNOWN BY A RECORDED RUN (row B-fd41): its file carries no source text, so nothing of it can be read; a conversation there
+//      that never had background work is quiet for all who ask; a build above both stays «not known». RED: the span of the dumps alone.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -134,7 +136,7 @@ console.log('C · the hub\'s judgment: the span is the FLOOR (src/conversation-f
   ok(t(st(ABOVE), () => false).background === null && /does not declare the background signal/.test(t(st(ABOVE), () => false).backgroundWhy), 'a build whose binary does not declare it: unknown, said');
   ok(t(st(ABOVE), () => 'partial').background === null && /not found in the bytes read/.test(t(st(ABOVE), () => 'partial').backgroundWhy) && !/does not declare/.test(t(st(ABOVE), () => 'partial').backgroundWhy),
     '«could not look» is not «does not declare»: a binary read only in part reads unknown, «not found in the bytes read»');
-  ok(t(st(ABOVE), () => 'no-text').background === null && t(st(ABOVE), () => 'no-text').backgroundWhy === `its CLI ${ABOVE}: the background signal cannot be read from this build (its program file carries no source text) — whether it has it is unknown`,
+  ok(t(st(ABOVE), () => 'no-text').background === null && t(st(ABOVE), () => 'no-text').backgroundWhy === `its CLI ${ABOVE}: the background signal cannot be read from this build (its program file carries no source text) — whether it has it is unknown (measured ${CF.LEVEL_SPAN})`,
     '主开发 r15168: a build with no source text reads UNKNOWN (the safe side: nothing is ended on it), «cannot be read from this build»', t(st(ABOVE), () => 'no-text').backgroundWhy);
   ok(t(st('2.1.200'), () => true).background === null && /2\.1\.200 is not measured for background tasks/.test(t(st('2.1.200'), () => true).backgroundWhy) && t(st('2.1.280'), () => true).background === null,
     'MUST (主开发 14:26Z) BELOW THE FLOOR STAYS UNKNOWN: an older build whose binary declares the signal is never asked — nothing ever measured it');
@@ -160,10 +162,47 @@ console.log('C · the hub\'s judgment: the span is the FLOOR (src/conversation-f
   if (src.split(N).length !== 2) throw new Error('anchor missing: the floor');
   const mC = mutantCopies('level-signal-c', REPO).load('src/conversation-facts.js', anchored(src, N, '    {', 'span-only'), 'span-only');
   ok(mC.trackedFacts(st(ABOVE), { ...K, levelDeclared: () => true }).background === null, `RED: the span alone reads a declaring ${ABOVE} «unknown» — the feature off from the first build above the span`);
-  const NF = "  else if (!(/^\\d+(\\.\\d+)*/.test(st.cli) && versionCmp(st.cli, LEVEL_MEASURED_TO) > 0)) { out.background = null; out.backgroundWhy = `its CLI version ${st.cli} is not measured for background tasks (measured ${LEVEL_MEASURED_FROM}–${LEVEL_MEASURED_TO})`; }   // BELOW the floor: nothing ever measured it — never asked\n";
+  const NF = "  else if (!(/^\\d+(\\.\\d+)*/.test(st.cli) && versionCmp(st.cli, LEVEL_MEASURED_TO) > 0)) { out.background = null; out.backgroundWhy = `its CLI version ${st.cli} is not measured for background tasks (measured ${LEVEL_SPAN})`; }   // BELOW the floor: nothing ever measured it — never asked\n";
   if (src.split(NF).length !== 2) throw new Error('anchor missing: below the floor');
   const mF = mutantCopies('level-signal-floor', REPO).load('src/conversation-facts.js', anchored(src, NF, '', 'below-floor-asked'), 'below-floor-asked');
   ok(Array.isArray(mF.trackedFacts(st('2.1.200'), { ...K, levelDeclared: () => true }).background), 'RED: without the floor\'s branch a 2.1.200 build whose binary declares the signal reads «owns nothing» — on a build nothing ever measured');
+}
+
+console.log('D · a build known by a RECORDED RUN (row B-fd41): a conversation there that never had background work is quiet, whoever asks');
+{
+  const EP = require(path.join(REPO, 'src/end-proposal.js')), QF = require(path.join(REPO, 'src/server/pod-update-quiet-facts.js'));
+  const K = { keeps: { background: true, timers: true, lastRecordAt: true }, turn: 'idle', levelDeclared: () => 'no-text' };   // what such a build's own file answers, on any machine
+  // a made-up conversation: its first record, a file read, the turn's end
+  const TALK = [{ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'toolu_1', name: 'Read', input: { file_path: '/tmp/a.txt' } }] } }, { type: 'result', subtype: 'success' }];
+  const list = (...ids) => ({ type: 'system', subtype: 'background_tasks_changed', tasks: ids.map((id) => ({ task_id: id, task_type: 'local_bash', description: 'a server' })) });
+  const started = { type: 'system', subtype: 'task_started', task_id: 't1', task_type: 'local_bash', is_backgrounded: true }, ended = { type: 'system', subtype: 'task_notification', task_id: 't1', status: 'completed' };
+  const idle = { key: 'claude:e2e00000-0000-4000-8000-0000000000d6', id: 's1', mode: 'chat', host: null, turn: 'idle', heldPrompts: 0, asks: 0, goal: 'none', continue: { armed: false }, browser: null, handover: false, jobs: { running: 0, schedules: 0, items: [] } };
+  /** every one that asks, over ONE row: the list's word, an agent's end (the archive's too), the tick on a proposal to end, the pod's restart that waits for quiet */
+  const asked = (C, v, more = []) => {
+    const st = C.factsFresh(); for (const r of [{ type: 'system', subtype: 'init', claude_code_version: v }, ...TALK, ...more]) C.factsStep(st, r, 1);
+    const row = C.shapeRow({ ...idle, ...C.trackedFacts(st, K) });
+    const look = QF.gather({ sessions: new Map([['s1', { backend: 'claude', mode: 'chat' }]]), rowOf: () => row, jobs: { jobs: new Map() }, transfersRunning: () => false, selfUpdating: () => false, terminals: { kick() { }, seen: () => null, work: () => ({ work: false, names: [], at: 1 }) }, now: 1 }).look;
+    return { word: C.cellOf(row, 'background'), says: [row.busy.map((b) => b.code).join() || 'may end', EP.drawnRow(row).pick ? 'ticked' : 'not ticked', look.cli === true ? 'quiet' : look.cli === false ? 'at work' : 'not known'].join(' · ') };
+  };
+  const QUIET = 'may end · ticked · quiet', UNKNOWN = 'background_unknown · not ticked · not known';
+  const up = (v, k) => v.split('.').map((x, i) => (i === 2 ? Number(x) + k : x)).join('.');
+  const now = asked(CF, CF.LEVEL_RUN_TO);
+  ok(now.word === '0' && now.says === QUIET, `a ${CF.LEVEL_RUN_TO} conversation that never had background work: none is running — an agent may end it, a proposal ticks it, the pod's restart need not wait for it`, now);
+  const row = (await COL.create({ activeSessions: new Map([['s1', { backend: 'claude', mode: 'chat', name: 'A', cwd: '/tmp', _convFacts: (() => { const s = CF.factsFresh(); CF.factsStep(s, { type: 'system', subtype: 'init', claude_code_version: CF.LEVEL_RUN_TO }, 1); return s; })() }]]), keyOf: () => idle.key,
+    capsOf: COL.sourcesFrom({}).capsOf, levelDeclared: () => 'no-text', turnOf: () => 'idle', turnKnown: () => true, heldOf: () => 0, asksOf: () => [], goalOf: () => 'none', continueOf: () => ({ armed: false }), jobsOf: () => ({ running: 0, schedules: 0, nextFireAt: null, items: [] }),
+    waitingOf: () => ({ notices: 0 }), handoverOf: () => false, browserOf: () => null, desktopOf: () => ({ desktop: null, window: false }), desktops: () => [], machineMem: async () => ({ memTotal: 1, memAvailable: 1 }), memOf: async () => 1 }).list()).conversations[0];
+  ok(Array.isArray(row.background) && row.background.length === 0 && row.endable === true, 'the same in the hub\'s own list, whose rows all of them read', { bg: row.background, why: row.backgroundWhy, busy: row.busy });
+  ok(CF.LEVEL_RUN_TO !== up(CF.LEVEL_DUMP_TO, 1) && asked(CF, up(CF.LEVEL_DUMP_TO, 1)).says === QUIET, `a build between the last dump and the run (${up(CF.LEVEL_DUMP_TO, 1)}) is judged by those on either side of it`);
+  const above = asked(CF, up(CF.LEVEL_MEASURED_TO, 1));
+  ok(above.says === UNKNOWN && above.word.includes(CF.LEVEL_SPAN) && CF.LEVEL_SPAN === `${CF.LEVEL_MEASURED_FROM}–${CF.LEVEL_DUMP_TO}, by a recorded run up to ${CF.LEVEL_RUN_TO}`, `a build above both (${up(CF.LEVEL_MEASURED_TO, 1)}) stays «not known», and the word names both bounds, each by how it was measured`, above);
+  // what the run's build says itself still goes first
+  const says = [[list('t1')], [started, list('t1'), ended, list()], [started]].map((more) => asked(CF, CF.LEVEL_RUN_TO, more).says);
+  ok(says[0] === 'background · not ticked · at work' && says[1] === QUIET && says[2] === UNKNOWN, 'a task on its list keeps it at work; ended, and the list empty: quiet again; a task started in the background that no list names: not known, as on any build', says);
+  // RED: the span as it was, of the dumps alone
+  const src = fs.readFileSync(path.join(REPO, 'src/conversation-facts.js'), 'utf8');
+  const mD = mutantCopies('level-signal-run', REPO).load('src/conversation-facts.js', anchored(src, `const LEVEL_RUN_TO = '${CF.LEVEL_RUN_TO}';`, `const LEVEL_RUN_TO = '${CF.LEVEL_MEASURED_FROM}';`, 'dumps-alone'), 'dumps-alone');
+  const was = asked(mD, CF.LEVEL_RUN_TO);
+  ok(was.says === UNKNOWN && mD.LEVEL_MEASURED_TO === CF.LEVEL_DUMP_TO && mD.LEVEL_SPAN === `${CF.LEVEL_MEASURED_FROM}–${CF.LEVEL_DUMP_TO}` && asked(mD, CF.LEVEL_DUMP_TO).says === QUIET, `RED: by the dumps alone the same ${CF.LEVEL_RUN_TO} conversation is «not known» for good: refused to an agent, unticked, and the restart waits on it`, was);
 }
 
 fs.rmSync(dir, { recursive: true, force: true });

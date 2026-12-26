@@ -145,11 +145,20 @@ function unknownLegs(M) {
   const none = CF.trackedFacts(m.st, { keeps: { background: false, timers: false, lastRecordAt: false }, turn: 'idle' });
   ok(none.background === null && none.backgroundWhy === CF.WHY.noHarnessBg && none.timers === null && none.idleSince === null, 'a harness row that keeps none of them: unknown with its reason (the row decides, never a harness id)', none);
   ok(CF.trackedFacts(m.st, { ...K, turn: 'running' }).idleSinceWhy === CF.WHY.turnRunning, 'a running turn has no idle age («a turn is running»)');
-  // the measured span is the tree's own: the tracked dumps of the CLI builds that declare the level signal
+  // the measured span is the tree's own: the tracked dumps of the CLI builds that declare the level signal, then the recorded runs that published it
   const dumps = fs.readdirSync(path.join(REPO, 'scripts/fixtures/claude-cli')).filter((f) => /^\d+\.\d+\.\d+\.json$/.test(f))
     .filter((f) => fs.readFileSync(path.join(REPO, 'scripts/fixtures/claude-cli', f), 'utf8').includes('background_tasks_changed')).map((f) => f.slice(0, -5))
     .sort((a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; });
-  ok(dumps.length >= 2 && dumps[0] === CF.LEVEL_MEASURED_FROM && dumps[dumps.length - 1] === CF.LEVEL_MEASURED_TO, `the measured span ${CF.LEVEL_MEASURED_FROM}–${CF.LEVEL_MEASURED_TO} IS the tracked dumps that declare the level signal (${dumps.length}) — a new dump moves it here`, dumps);
+  ok(dumps.length >= 2 && dumps[0] === CF.LEVEL_MEASURED_FROM && dumps[dumps.length - 1] === CF.LEVEL_DUMP_TO, `the measured span ${CF.LEVEL_MEASURED_FROM}–${CF.LEVEL_DUMP_TO} IS the tracked dumps that declare the level signal (${dumps.length}) — a new dump moves it here`, dumps);
+  // row B-fd41: a build in compiled form alone has no dump; what is known of its signal is that a recorded run WITH background work published the list
+  const FIX = path.join(REPO, 'scripts/fixtures/claude-cli'), LIST = 'system/background_tasks_changed';
+  const showed = (run) => ['a command in the background', 'a helper agent'].every((x) => run.played.includes(x)) && !!run.stdout[LIST] && run.stdout[LIST].times >= 2;   // a task came on the list, and left it
+  const runs = fs.readdirSync(FIX).filter((f) => f.endsWith('-kinds-run.json')).map((f) => JSON.parse(fs.readFileSync(path.join(FIX, f), 'utf8'))).filter(showed).map((r) => r.cli)
+    .sort((a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; });
+  ok(runs.length >= 1 && runs[runs.length - 1] === CF.LEVEL_RUN_TO && Object.keys(require(path.join(REPO, 'src/record-shape.js')).RUN_CLI_VERSIONS).includes(CF.LEVEL_RUN_TO) && [CF.LEVEL_DUMP_TO, CF.LEVEL_RUN_TO].includes(CF.LEVEL_MEASURED_TO) && CF.levelMeasured(CF.LEVEL_DUMP_TO) && CF.levelMeasured(CF.LEVEL_RUN_TO),
+    `…and beyond them ${CF.LEVEL_RUN_TO} IS the newest recorded run that had background work and published the list (${runs.length}) — a new run moves it here`, runs);
+  const one = JSON.parse(fs.readFileSync(path.join(FIX, `${CF.LEVEL_RUN_TO}-kinds-run.json`), 'utf8')), { [LIST]: _gone, ...without } = one.stdout;
+  ok(!showed({ ...one, stdout: without }) && !showed({ ...one, played: ['a turn'] }), 'CONTROL: a run that published no list, or one that played no background work, moves nothing');
 }
 {
   // the words: never «sleep» or its kin, in any language — the strings this module adds, with a planted control

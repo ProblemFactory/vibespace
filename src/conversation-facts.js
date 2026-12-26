@@ -48,15 +48,22 @@ const WHY = Object.freeze({
 // (trackedFacts): known-empty only for a CLI version the tree has MEASURED, a timer by the hub's own list of tool names.
 /** The shape version a wrapper advertises (`meta.caps.facts`) and writes (`meta.facts.v`). */
 const FACTS_VERSION = 2;
-/** THE MEASURED SPAN of the background level signal: the tracked dumps of the CLI builds (scripts/fixtures/claude-cli/<v>.json)
- *  from the first to the newest that declare `background_tasks_changed` — «emitted whenever membership changes», so a set never
- *  published from the CLI's start IS the empty set on a build inside the span. A build outside it (older, or newer and not yet
- *  measured) reads UNKNOWN and says so; a measurement lane moves the bound (test-conversation-facts pins it to the dumps).
- *  A build BETWEEN two tracked dumps (2.1.323 to 2.1.327, between 2.1.322 and 2.1.328; 2.1.329 to 2.1.331, between 2.1.328 and 2.1.332;
- *  2.1.333 and 2.1.334, between 2.1.332 and 2.1.335: never dumped) is read as INSIDE the span —
- *  judged by the dumps on either side of it, not by a dump of its own (B-9ff2 step 3, said plainly). */
+/** THE MEASURED SPAN of the background level signal, `background_tasks_changed`: «emitted whenever membership changes», so a set never
+ *  published from the CLI's start IS the empty set on a build inside the span. Its top is measured in one of two ways, each named:
+ *    LEVEL_DUMP_TO  the newest tracked dump (scripts/fixtures/claude-cli/<v>.json) that declares it, as LEVEL_MEASURED_FROM is the first;
+ *    LEVEL_RUN_TO   the newest build whose RECORDED RUN published it (scripts/fixtures/claude-cli/<v>-kinds-run.json). A build since
+ *                   2.1.354 carries no source text, so no dump and no read of its file can ever say it: the run is what is known of it
+ *                   (row B-fd41: until then a conversation there that never ran background work was «not known» for good, never quiet).
+ *  A build outside the span (older, or newer than both) reads UNKNOWN and says so; a measurement lane moves the bounds
+ *  (test-conversation-facts pins each to its files). A build BETWEEN two measured ones (2.1.323 to 2.1.327, 2.1.329 to 2.1.331, 2.1.333 and
+ *  2.1.334 between two dumps; 2.1.336 to 2.1.357 between the last dump and the run) is read as INSIDE the span — judged by those on
+ *  either side of it, not by a measurement of its own (B-9ff2 step 3, said plainly). */
 const LEVEL_MEASURED_FROM = '2.1.281';
-const LEVEL_MEASURED_TO = '2.1.335';   // row B-6455: the release tracks 2.1.335's dump, which declares the signal (was 2.1.332, 主开发 r5510)
+const LEVEL_DUMP_TO = '2.1.335';   // row B-6455: the release tracks 2.1.335's dump, which declares the signal (was 2.1.332, 主开发 r5510)
+const LEVEL_RUN_TO = '2.1.358';   // row B-fd41: its run published the list in each scene with background work, and in none without
+const LEVEL_MEASURED_TO = versionCmp(LEVEL_RUN_TO, LEVEL_DUMP_TO) > 0 ? LEVEL_RUN_TO : LEVEL_DUMP_TO;   // the span's top: the higher of the two
+/** …in words, each bound by how it was measured */
+const LEVEL_SPAN = `${LEVEL_MEASURED_FROM}–${LEVEL_DUMP_TO}${LEVEL_MEASURED_TO === LEVEL_DUMP_TO ? '' : `, by a recorded run up to ${LEVEL_RUN_TO}`}`;
 /** Tool names that set a CLI timer (the tree's own recordings: the init's tools list names ScheduleWakeup and CronCreate). */
 const TIMER_TOOLS = Object.freeze(['ScheduleWakeup', 'CronCreate']);
 /** A tool the hub does not know whose name looks like a timer reads unknown, never «none seen». */
@@ -293,20 +300,20 @@ function trackedFacts(st, { keeps = null, turn = null, levelDeclared = null } = 
   else if (st.cli === null) { out.background = null; out.backgroundWhy = WHY.noInitSeen; }   // work seen with no first record: a renamed init reads unknown
   else if (st.cli === '') { out.background = null; out.backgroundWhy = WHY.oldCli; }
   else if (levelMeasured(st.cli)) out.background = [];                               // never published on a MEASURED build = none
-  else if (!(/^\d+(\.\d+)*/.test(st.cli) && versionCmp(st.cli, LEVEL_MEASURED_TO) > 0)) { out.background = null; out.backgroundWhy = `its CLI version ${st.cli} is not measured for background tasks (measured ${LEVEL_MEASURED_FROM}–${LEVEL_MEASURED_TO})`; }   // BELOW the floor: nothing ever measured it — never asked
+  else if (!(/^\d+(\.\d+)*/.test(st.cli) && versionCmp(st.cli, LEVEL_MEASURED_TO) > 0)) { out.background = null; out.backgroundWhy = `its CLI version ${st.cli} is not measured for background tasks (measured ${LEVEL_SPAN})`; }   // BELOW the floor: nothing ever measured it — never asked
   else {
     // piece 2b: the span is the FLOOR — a build ABOVE it whose own binary DECLARES the signal (read by the hub off the loop, once per
     // build, kept: src/server/cli-model-catalog.js levelSignalOf) has it too; one that does not, whose bytes were read only in part,
-    // or that is not read yet, stays unknown, said
+    // or that is not read yet, stays unknown, said. A build with NO SOURCE TEXT can only be measured by a recorded run (LEVEL_RUN_TO)
     let d = null; try { d = typeof levelDeclared === 'function' ? levelDeclared(st.cli) : null; } catch { d = null; }
     if (d === true) out.background = [];
     else {
       out.background = null;
       const noText = d === 'no-text' ? 'its program file' : d && d.pending === 'no-text' ? `its program file on «${String(d.machine || 'its machine').slice(0, 80)}»` : null;   // 主开发 r15168: nothing found in a build with no source text is «cannot be read», never «does not declare»
-      out.backgroundWhy = noText ? `its CLI ${st.cli}: the background signal cannot be read from this build (${noText} carries no source text) — whether it has it is unknown`
+      out.backgroundWhy = noText ? `its CLI ${st.cli}: the background signal cannot be read from this build (${noText} carries no source text) — whether it has it is unknown (measured ${LEVEL_SPAN})`
         : d === false ? `its CLI ${st.cli} does not declare the background signal in its own record union`
         : d === 'partial' ? `its CLI ${st.cli}: the background signal was not found in the bytes read (the read stops 64 MiB past the model catalog) — whether it has it is unknown`
-        : `its CLI version ${st.cli} is above the measured span (${LEVEL_MEASURED_FROM}–${LEVEL_MEASURED_TO}) and its binary has not been read for the background signal yet${levelPending(d)}`;
+        : `its CLI version ${st.cli} is above the measured span (${LEVEL_SPAN}) and its binary has not been read for the background signal yet${levelPending(d)}`;
     }
   }
   const tools = st && Array.isArray(st.tools) ? st.tools : [];
@@ -463,6 +470,6 @@ function cellOf(row, fact) {
 }
 
 module.exports = { WHY, ROW_FACTS, VERDICT_FIELDS, REASONS, verdictInput, endVerdict, refusalOf, PROPOSE_DOOR, PROPOSE_NO_VERB, shapeRow, cellOf,
-  FACTS_VERSION, LEVEL_MEASURED_FROM, LEVEL_MEASURED_TO, TIMER_TOOLS, NON_TIMER_TOOLS, TIMERISH, BG_MAX, TOOLS_MAX, TASKS_MAX, SEEN_MAX,
+  FACTS_VERSION, LEVEL_MEASURED_FROM, LEVEL_MEASURED_TO, LEVEL_DUMP_TO, LEVEL_RUN_TO, LEVEL_SPAN, TIMER_TOOLS, NON_TIMER_TOOLS, TIMERISH, BG_MAX, TOOLS_MAX, TASKS_MAX, SEEN_MAX,
   BG_MEASURED, BG_MEASURED_KINDS, BG_MEASURED_ASK_TOOLS, TASK_ENDS, bgDoubt, levelMeasured, factsFresh, factsStep, factsFromSidecar,
   adoptionProof, factsAtAdoption, factsAdopted, trackedFacts };

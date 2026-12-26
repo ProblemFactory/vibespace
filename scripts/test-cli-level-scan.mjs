@@ -452,7 +452,7 @@ console.log('⑤ the facts read is the trigger');
   ok(/no Claude Code program was found on «box-d» for it/.test(wNone) && /the file read on «box-d» names no build/.test(wUnnamed) && !/older/.test(wNone) && !/no longer on/.test(wUnnamed),
     '…and says what happened: NO program there (never «the agent is older»), a file read that names NO build (never «that build is no longer there»)', { wNone, wUnnamed });
   const wNoText = await wordsOf({ state: 'no-text', version: V2, whole: true });
-  ok(wNoText === `its CLI ${V2}: the background signal cannot be read from this build (its program file on «box-d» carries no source text) — whether it has it is unknown`, '…and of a build with no source text: it cannot be read from it, on that machine — never «does not declare», never «not read yet»', wNoText);
+  ok(wNoText === `its CLI ${V2}: the background signal cannot be read from this build (its program file on «box-d» carries no source text) — whether it has it is unknown (measured ${CF.LEVEL_SPAN})`, '…and of a build with no source text: it cannot be read from it, on that machine — never «does not declare», never «not read yet»', wNoText);
   // THE MUST (round wiqep65pr): the door is judged BEFORE any ask — in EVERY read of that state
   const door = async (lib, linkNow) => {
     R._reset(); asked.length = 0; link = linkNow;
