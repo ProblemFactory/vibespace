@@ -67,7 +67,7 @@
    "src/server/apps-wiring.js": 2,
    "src/server/artifact-registry.js": 14,
    "src/server/auto-resume.js": 31,
-   "src/server/automation-engine.js": 11,
+   "src/server/automation-engine.js": 7,
    "src/server/boot-restore.js": 19,
    "src/server/boot-trace.js": 1,
    "src/server/bridge-watch.js": 3,
