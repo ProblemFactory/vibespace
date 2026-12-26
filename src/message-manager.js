@@ -1879,7 +1879,8 @@ class MessageManager extends MessageWindow {
         { const at = this._taskRecordAt(emit); if (at) next.aliveAt = at; }
         existing.taskInfo = next; this._told(existing);
         this.taskMsgByToolUse.set(raw.tool_use_id, existing.id);
-        if (raw.task_id != null) { this.taskMsgByTaskId.set(String(raw.task_id), existing.id); this._adoptHelperOrphans(String(raw.task_id), emit, raw.tool_use_id); } // lane S1: a helper's ask held for this id lands on its card
+        // …a kept start that finds its card over leaves the task to the other card that has it: the run that goes on there may ask (row B-3e92)
+        if (raw.task_id != null && !(over && own && own !== existing)) { this.taskMsgByTaskId.set(String(raw.task_id), existing.id); this._adoptHelperOrphans(String(raw.task_id), emit, raw.tool_use_id); } // lane S1: a helper's ask held for this id lands on its card
         if (emit) this._emit({ op: 'edit', id: existing.id, fields: { taskInfo: existing.taskInfo } });
       } else if (raw.subtype === 'task_progress') {
         if (existing.taskInfo) {
@@ -2035,8 +2036,9 @@ class MessageManager extends MessageWindow {
   }
   /** THE HISTORY'S WORD STANDS (rows B-3e92, B-939e). A restart plays the kept records behind the history (`replay`), and the hub can have been
    *  down: what the history tells of a task after the kept record was read is never taken back by it; the kept one adds what the card lacks.
-   *  So a card notes when the history last told of its task: a start, an end or a stop in the output ring is the stream's own newest (Infinity), the
-   *  message that tells an end has its stamp. A kept record heard AFTER that ring was read is newer than any word of it (`since`, replay): the mark goes. */
+   *  So a card notes when the history last told of its task: a start, an end or a stop in the output ring is the stream's own newest (Infinity), and so
+   *  is a later launch that took its task over; the message that tells an end has its stamp. A kept record heard AFTER that ring was read is newer than
+   *  any word of it (`since`, replay): the mark goes. */
   _told(m, at = Infinity) { const ti = m && m.taskInfo; if (ti && this._replayAt == null) ti[TOLD] = Math.max(ti[TOLD] || 0, Number(at) || 0); }
   _toldLater(m) { return this._replayAt != null && m.taskInfo[TOLD] > this._replayAt; }
   /** …and does a kept START find its task over, or told later? A `task_updated` stands in the ring alone. So does the level set, but its close is a
@@ -2045,10 +2047,10 @@ class MessageManager extends MessageWindow {
   _overSince(m, start) {
     if (this._replayAt == null) return false;
     const ti = m.taskInfo;
-    return ti ? this._toldLater(m) || (ti.closedBy === 'level' && !this._listed(start.task_id, m)) || ti.closedBy === 'task_updated' : start.is_backgrounded === false && m.content?.[0]?.type === 'tool_result';
+    return ti ? this._toldLater(m) || (ti.closedBy === 'level' && !this._listed(start.task_id)) || ti.closedBy === 'task_updated' : start.is_backgrounded === false && m.content?.[0]?.type === 'tool_result';
   }
-  /** Does the program's last list name this task, and is this its card? (A helper that goes on under another call has that call's.) */
-  _listed(id, m) { const own = this.taskMsgByTaskId.get(String(id)); return (!own || own === m.id) && (this._bgTasks || []).some((t) => t.id === String(id)); }
+  /** Does the program's last list name this task? */
+  _listed(id) { return (this._bgTasks || []).some((t) => t.id === String(id)); }
   /** WHOSE CARDS DOES AN END CLOSE: the one of the call it names; and the task's own, where that one waits (any end of the task ends its wait) or where
    *  the call named has no task of its own. The end of a helper's EARLIER run, told late by its old call, is no end of the run that goes on under
    *  another: a question that helper asks would leave the list with it. */
@@ -2630,6 +2632,7 @@ class MessageManager extends MessageWindow {
           if (prevId && prevId !== existing.id) {
             const prev = this.messageIndex.get(prevId);
             if (prev?.taskInfo?.status === 'running') this._taskEnded(prev, 'completed', null, emit);
+            this._told(prev);   // …and no kept start opens it again (row B-3e92)
           }
           existing.taskInfo = { ...syn, status: 'running', backgrounded: true }; // the ack text says "in background" — a member of the level set
           this.taskMsgByToolUse.set(toolUseId, existing.id);

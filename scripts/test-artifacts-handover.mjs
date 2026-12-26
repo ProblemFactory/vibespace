@@ -106,6 +106,11 @@ console.log('① a Task subagent\'s writes are the PARENT\'s rows (via.subagent)
   await REG.helperSettled(bg);
   const r = bg._artifacts[':' + CWD + '/notes.md'];
   ok(gateOf(r) && r.writes === 1 && r.edits === 1 && r.via.name === 'Background notes', 'a background agent: read at its launch AND at its notification — each op counted once', r);
+  // a notice with no status (the helper resumed, a check-in) is news of one that goes on: it ended nothing, and no file is looked for
+  const end = note('toolu_T2', 14), news = { ...end, message: { ...end.message, content: end.message.content.replace('\n<status>completed</status>', '\n<summary>Agent "Background notes" was resumed</summary>') } }, at2 = { sessionId: SID, cwd: CWD };
+  const { claude: anyNote } = M.load('src/harnesses/helper-transcripts.js', anchored(fs.readFileSync(path.join(REPO, 'src/harnesses/helper-transcripts.js'), 'utf8'), 'if (call && status) {', 'if (call) {', 'news ends'), 'news-ends');
+  const looked = [await HT.claude(end, at2), HT.claude(news, at2), await anyNote(news, at2)].map((x) => (Array.isArray(x) ? x.map((y) => path.basename(y.file)).join() : 'a look'));
+  ok(looked.join(' · ') === 'agent-a02.jsonl ·  · agent-a02.jsonl', 'a notice with no status ends no helper: nothing is read for it; RED (any notice taken as an end, as released) its file is looked for', looked);
   const wf = mk('L4');
   REG.configure({ activeSessions: () => new Map([['L4', wf]]), log: quiet });
   agent(path.join(SUB, 'workflows', 'wf_demo1'), 'w01', { agentType: 'workflow-agent', description: 'review: tables' }, [side('w01', 'toolu_W1', 'Write', { file_path: CWD + '/review.md', content: 'r' }, 21)]);

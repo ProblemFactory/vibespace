@@ -297,15 +297,18 @@ ok('a workflow row opens its run directly (as the single-workflow chip did)', ve
   const { MessageManager: Unread } = require(MG.write('src/message-manager.js', anchored(mmSrc, 'if (short) this.taskMsgByTaskId.set(short, existing.id);', '', 'unread'), 'short-id-unread'));
   const unread = word(playedBy(Unread, [...flow, named], {}), W), readIt = word(playedBy(MM, [...flow, named], {}), W);
   ok('B-3e92 RED CONTROL (the short id not read from the launch answer): the list closes the row of the workflow it names', unread === 'finished by level' && readIt === 'running', JSON.stringify([unread, readIt]));
-  const { MessageManager: Hard } = require(MG.write('src/message-manager.js', anchored(mmSrc, "(ti.closedBy === 'level' && !this._listed(start.task_id, m))", "ti.closedBy === 'level'", 'hard'), 'level-is-final'));
+  const { MessageManager: Hard } = require(MG.write('src/message-manager.js', anchored(mmSrc, "(ti.closedBy === 'level' && !this._listed(start.task_id))", "ti.closedBy === 'level'", 'hard'), 'level-is-final'));
   const [hard, soft] = [Hard, MM].map((M) => word(playedBy(M, [...mute, named], { [W]: { started: begun } }), W));
   ok('B-3e92 RED CONTROL (the list\'s close taken as final, no short id in the answer): the workflow that runs reads «finished»', hard === 'finished by level' && soft === 'running', JSON.stringify([hard, soft]));
 
-  // …to that task's card alone: a helper launched again under another call is one task and two cards, and the list names the run that goes on
-  const O = 'toolu_g0a', P = 'toolu_g0b', twice = [O, P].flatMap((c, i) => [...called(c, 'Agent', 'Async agent launched successfully.\nagentId: g0helper (internal)'), list(i ? 'g0helper' : 'b2shell')]), both0 = { [O]: { started: start('g0helper', O, 'local_agent') }, [P]: { started: start('g0helper', P, 'local_agent') } };
-  const { MessageManager: AnyCard } = require(MG.write('src/message-manager.js', anchored(mmSrc, 'return (!own || own === m.id) && ', 'return ', 'any-card'), 'any-card-of-it'));
-  const [oneCard, anyCard] = [MM, AnyCard].map((M) => { const m = playedBy(M, twice, both0); return `${word(m, O)}, ${word(m, P)}`; });
-  ok('B-3e92 the list opens the card of the run it names, not an earlier run\'s; RED (any card of that task): both run', oneCard === 'finished by level, running' && anyCard === 'running, running', JSON.stringify([oneCard, anyCard]));
+  // ONE TASK LAUNCHED TWICE, a workflow resumed under its run id and a helper launched again: the later launch took the task over, so the kept start
+  // of the first opens its card no more, whether the list names the task or not
+  const twice = (id, name, acks) => ['toolu_g0a', 'toolu_g0b'].flatMap((c, i) => called(c, name, acks[i])).concat(list(id));
+  const TWICE = { 'a workflow resumed': ['g0flow2', 'Workflow', ['g0flow1', 'g0flow2'].map((t) => `Workflow launched in background. Task ID: ${t}\nRun ID: wf_g0-1`), ['g0flow1', 'g0flow2']], 'a helper launched again': ['g0helper', 'Agent', Array(2).fill('Async agent launched successfully.\nagentId: g0helper (internal)'), ['g0helper', 'g0helper']] };
+  const taken = (M) => Object.fromEntries(Object.entries(TWICE).map(([k, [id, name, acks, ids]]) => { const m = playedBy(M, twice(id, name, acks), { toolu_g0a: { started: start(ids[0], 'toolu_g0a', 'local_agent') }, toolu_g0b: { started: start(ids[1], 'toolu_g0b', 'local_agent') } }); return [k, `${word(m, 'toolu_g0a')}, ${word(m, 'toolu_g0b')}`]; }));
+  const tookOver = taken(MM), { MessageManager: Untold } = require(MG.write('src/message-manager.js', anchored(mmSrc, '            this._told(prev);', '', 'untold'), 'taken-over-untold')), untold = taken(Untold);
+  ok('B-3e92 a launch that a later one took over stays over after a restart, and the later one runs: ' + JSON.stringify(tookOver), Object.values(tookOver).every((x) => x === 'completed, running'), JSON.stringify(tookOver));
+  ok('B-3e92 RED CONTROL (the first launch not told as over, as released): both cards of the one task run', Object.values(untold).every((x) => x === 'running, running'), JSON.stringify(untold));
 
   // THE END OF A HELPER'S EARLIER RUN, told late by its old call: the run that goes on under another call keeps its card, and its question stays
   const H = 'g2helper', A = 'toolu_g2a', B = 'toolu_g2b', runs2 = [...called(A, 'Agent', `Async agent launched successfully.\nagentId: ${H} (internal)`), start(H, A, 'local_agent'), { type: 'queue-operation', operation: 'enqueue', content: told(H, A, 'completed') }, at(use(B, 'SendMessage'), '11:30'), start(H, B, 'local_agent')];
@@ -317,6 +320,14 @@ ok('a workflow row opens its run directly (as the single-workflow chip did)', ve
   const { MessageManager: Every } = require(MG.write('src/message-manager.js', anchored(mmSrc, 'return own && own !== named && (!named || !named.taskInfo || (own.taskInfo && own.taskInfo.waits)) ? [named, own] : [named]; }', 'return own && own !== named ? [named, own] : [named]; }', 'every'), 'every-card'));
   const lateRed = late(Every);
   ok('B-3e92 RED CONTROL (an end closes the task\'s own card, whichever call it names): the helper that works reads «completed», and its question is asked nowhere', Object.values(lateRed).every((x) => x === 'completed, completed, 0 asked'), JSON.stringify(lateRed));
+
+  // SENT ON WHILE THE HUB WAS DOWN: the kept start of the earlier run is all the hub heard. It opens nothing, and takes the helper from no other card
+  const sentOn = [...called(A, 'Agent', `Async agent launched successfully.\nagentId: ${H} (internal)`), at({ type: 'user', message: { role: 'user', content: told(H, A, 'completed') } }, '12:05'), at(use(B, 'SendMessage'), '12:06'), start(H, B, 'local_agent')];
+  const asks = (M) => { const m = playedBy(M, sentOn, { [A]: { started: start(H, A, 'local_agent') } }); m.processLive(copy(ask)); return `${word(m, A).split(' ')[0]}, ${word(m, B)}, ${m.pendingAsks().length} asked, by ${m.helperCallOf(H)}`; };
+  const { MessageManager: Takes } = require(MG.write('src/message-manager.js', anchored(mmSrc, 'if (raw.task_id != null && !(over && own && own !== existing)) {', 'if (raw.task_id != null) {', 'takes'), 'start-takes-the-task'));
+  const asked = [MM, Takes].map(asks);
+  ok('B-3e92 the question of a helper sent on while the hub was down is asked once after the restart, by the call that runs', asked[0] === `completed, running, 1 asked, by ${B}`, asked[0]);
+  ok('B-3e92 RED CONTROL (the kept start of the earlier run takes the task back to its card): the question is asked nowhere', asked[1] === `completed, running, 0 asked, by ${A}`, asked[1]);
 
   // WHAT THE HUB HEARD AFTER THE RING WAS READ (a shown attach waits a moment between that reading and the rebuild) is newer than any word of the ring
   const C = 'toolu_g3', K = 'g3helper', one = [...called(C, 'Agent', `Async agent launched successfully.\nagentId: ${K} (internal)`), start(K, C, 'local_agent')], mark = sys('task_notification', K, C, { status: 'completed', waiting_on_agents: true });

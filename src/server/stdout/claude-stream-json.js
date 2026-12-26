@@ -1807,7 +1807,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
             try {
               const recs = session._taskRecords || (session._taskRecords = {});
               const cur = recs[msg.tool_use_id] || (recs[msg.tool_use_id] = {});
-              if (msg.subtype === 'task_started') cur.started = msg;
+              if (msg.subtype === 'task_started') { cur.started = msg; delete cur.notification; }   // it runs again under this call: the end of its run before is no end of this one
               else if (msg.subtype === 'task_progress') {
                 // the tree is INTERMITTENT (heartbeats omit it) — keep the last one seen
                 const prevTree = cur.progress && cur.progress.workflow_progress;

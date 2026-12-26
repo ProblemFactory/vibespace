@@ -7,7 +7,7 @@
 // agents under subagents/workflows/<wf>/ — the usage walker's 2.265.0 walk is the precedent for FINDING them).
 //   · a tool_result carrying `agentId` (toolUseResult / tool_use_result — a Task / Agent call ended, or launched in the
 //     background) whose tool_use_id an agent's meta names; every other tool's result is answered [] without a disk read
-//   · a task-notification user record naming that tool-use id (a background agent / a workflow run ended)
+//   · a task-notification user record naming that tool-use id, with a status (a background agent / a workflow run ended; with none it is news of one that goes on)
 //   · a tool_result saying "Run ID: wf_…" REMEMBERS the run under its tool-use id (ctx.runs) — its notification reads
 //     every agent of the run
 // `ctx` = {sessionId, cwd, home, runs: Map, call, looked, before, kept}; this machine's disk only (a remote conversation's sidechains are not
@@ -30,9 +30,9 @@
 // under way.
 const fs = require('fs');
 const path = require('path');
+const { noticeOf } = require('../conversation-facts.js');   // PURE: the one reading of a task's notice
 
 const RUN_ID = /Run ID: (wf_[\w-]+)/;
-const NOTE_TUID = /<tool-use-id>([\s\S]*?)<\/tool-use-id>/;
 const SID = /^[0-9a-f-]{36}$/i;
 const textOf = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((x) => (x && typeof x.text === 'string' ? x.text : '')).join('\n') : '');
 const projDirOf = (cwd) => String(cwd || '').replace(/[^a-zA-Z0-9]/g, '-');
@@ -156,8 +156,8 @@ function claude(record, ctx = {}) {
   }
   const t = typeof content === 'string' ? content : '';
   if ((r.origin && r.origin.kind === 'task-notification') || /^\s*<task-notification>/.test(t)) {
-    const m = NOTE_TUID.exec(t);
-    if (m) { ended.push(m[1].trim()); note = true; }
+    const { call, status } = noticeOf(t);
+    if (call && status) { ended.push(call); note = true; }
   }
   if (!ended.length) return [];
   const sid = r.sessionId || r.session_id || ctx.sessionId;

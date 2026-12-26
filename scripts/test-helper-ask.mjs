@@ -2587,7 +2587,7 @@ async function waitsLeg(consumer) {
     }
   };
   try {
-    return { crowd: await run('h', [], 45), waits: await run('a', []), on: await run('b', [start]), bare: await run('c', [bare]), end: await run('d', [sys('task_notification', { status: 'completed' })]), killed: await run('e', [{ type: 'system', subtype: 'task_updated', task_id: ID, patch: { status: 'killed' } }]), notice: await run('f', [notice]), news: await run('i', [news]), newsOn: await run('j', [start, news]), patch: await run('g', [{ type: 'system', subtype: 'task_updated', task_id: ID, patch: { status: 'completed' } }]) };
+    return { crowd: await run('h', [], 45), waits: await run('a', []), on: await run('b', [start]), bare: await run('c', [bare]), end: await run('d', [sys('task_notification', { status: 'completed' })]), killed: await run('e', [{ type: 'system', subtype: 'task_updated', task_id: ID, patch: { status: 'killed' } }]), notice: await run('f', [notice]), news: await run('i', [news]), newsOn: await run('j', [start, news]), again: await run('k', [sys('task_notification', { status: 'completed' }), start]), patch: await run('g', [{ type: 'system', subtype: 'task_updated', task_id: ID, patch: { status: 'completed' } }]) };
   } finally { console.warn = warn; }
 }
 {
@@ -2596,11 +2596,14 @@ async function waitsLeg(consumer) {
   check('㉔ it goes on (its start, with its call or the task alone): watched, and a restart draws it running, not waiting', a.on === 'watched, running' && a.bare === a.on, a);
   check('㉔ its end lets the log go, and a restart draws the end — its notification, the message that carries one, or «killed» alone', a.end === 'let go, completed' && a.notice === a.end && a.killed === 'let go, killed', a);
   check('㉔ a notice with no status is news of a helper that goes on: its log stays watched, and a restart draws it as it was, waiting or running', a.news === 'watched, running waits' && a.newsOn === 'watched, running', a);
+  check('㉔ it ended, and runs again under the same call: watched, and a restart draws it running; the end of its run before is none of this one', a.again === 'watched, running', a);
   check('㉔ …also behind forty later calls: the row of a helper that waits is not the oldest to go (an older wrapper keeps the wait nowhere else)', a.crowd === a.waits, a);
   const MW = mutantCopies('helper-ask-waits', REPO), csSrc = read('src/server/stdout/claude-stream-json.js');
   const b = await waitsLeg(MW.load('src/server/stdout/claude-stream-json.js', anchored(csSrc, 'const wait = helperWaitOf(msg), waitedCalls = [];', 'const wait = null, waitedCalls = [];', 'wait-unread'), 'wait-unread'));
   const c = await waitsLeg(MW.load('src/server/stdout/claude-stream-json.js', anchored(csSrc, 'Object.keys(recs).filter((k) => !helperWaits(recs[k].notification))', 'Object.keys(recs)', 'wait-bound'), 'wait-bound'));
   const d = await waitsLeg(MW.load('src/server/stdout/claude-stream-json.js', anchored(csSrc, 'if (status && call && session.subagentWatchers?.has(call)) {', 'if (call && session.subagentWatchers?.has(call)) {', 'news-ends'), 'news-ends'));
+  const e = await waitsLeg(MW.load('src/server/stdout/claude-stream-json.js', anchored(csSrc, '{ cur.started = msg; delete cur.notification; }', 'cur.started = msg;', 'old-end'), 'old-end'));
+  check('㉔ RED CONTROL (the old end kept beside the new start, as released): after a restart the helper that runs reads «completed»', e.again === 'watched, completed' && e.on === a.on, e);
   check('㉔ RED CONTROL (the status not asked, as released): the log of a helper that goes on is let go at the news of it', d.news === 'let go, running waits' && d.newsOn === 'let go, running' && d.notice === a.notice, d);
   check('㉔ RED CONTROL (its row under the bound as any): the restart draws it running, not waiting', c.crowd === 'watched, running', c);
   check('㉔ RED CONTROL (the word not read here, as released): its log is let go while it only waits, and a stop that sends «killed» alone leaves it waiting after every restart', b.waits === 'let go, running waits' && b.killed === 'let go, running waits', b);
