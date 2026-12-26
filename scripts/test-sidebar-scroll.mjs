@@ -21,6 +21,7 @@ import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, CHROME_STORE, CHROME_QUIE
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { waitPageTarget } from './cdp-page-target.mjs';
 import { verdictOf } from './lib/check.mjs';
+import { buildClientBundle } from './client-bundle.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice 3 (主开发 r11149, lane bl-ci): THE ONE SCRUB of this suite's browser start
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice 3 (主开发 r11149, lane bl-ci): the start's own temp folder
 // B-1279 slice 3 (主开发 r11149, lane bl-ci): THE START's OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the browser start is
@@ -282,7 +283,7 @@ for (const [name, from, to, want, file = SB] of [
 ]) {
   if (NOW[file].split(from).length !== 2) { check(`RED COPY (${name}): its line stands once in ${file}`, false); continue; }
   for (const f of [SB, TASKS]) fs.writeFileSync(path.join(wt, f), f === file ? NOW[f].replace(from, () => to) : NOW[f]);
-  execSync('npx esbuild src/client.js --bundle --outfile=public/bundle.js --format=iife --platform=browser --target=es2020 --loader:.css=css', { cwd: wt, stdio: 'ignore' });
+  buildClientBundle({ repo, root: wt, outFile: 'public/bundle.js' });   // as the product builds it
   const P = await placesOf(), L = legs(P);
   check(`RED COPY (${name}): exactly its own legs fall`, J(L) === J(want), J({ L, P }));
 }
