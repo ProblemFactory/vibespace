@@ -22,6 +22,7 @@
 //   ⑨ A LIVE wrapper's frame in flight is never drawn «Not confirmed»; the page's words and chips (en / zh / ja), the chip table
 //   ㉖ (r4372) ONE BUBBLE where the hub's own send record (the live ring) meets a drawn copy of the same message — in BOTH orders,
 //      each placed by its records' dates (never this run's clock); RED: the drawer before the cure draws a second bubble copy-first
+//   ㉗ (row B-4b24) THE LINE ITS PROGRAM IS STARTED WITH, a pair: the wrapper's own flags in front of a typed separator, and behind ssh's; RED each
 import { stopWrapper, anchored } from './scratch.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -73,9 +74,9 @@ function conversation(tag, { conv = uuid(++k), transcript = null } = {}) {
 function writeTranscript(c, id, recs) { fs.writeFileSync(c.tfile(id), recs.map((r) => J({ sessionId: id, cwd: c.cwd, ...r })).join('\n') + '\n'); }
 const recordsOf = (c, id = c.conv) => { try { return new Map(JSON.parse(fs.readFileSync(HANDED.fileOf(c.buffers, id), 'utf8')).frames.map((r) => [r.msgId, r])); } catch { return new Map(); } };
 /** the REAL wrapper as the hub starts a resumed claude conversation (a NEW hub id each time): `--resume <conv>` (+ extra argv) */
-function startWrapper(c, hubId, { wrapper = WRAPPER, extra = [] } = {}) {
+function startWrapper(c, hubId, { wrapper = WRAPPER, extra = [], env = {} } = {}) {
   const buf = path.join(c.buffers, hubId + '.buf'), meta = path.join(c.buffers, hubId + '.json');
-  const child = spawn(process.execPath, [wrapper, buf, meta, process.execPath, STAND_IN, '--resume', c.conv, ...extra], { cwd: c.cwd, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, HOME, CLAUDE_CONFIG_DIR: CFG, VIBESPACE_SKIP_AGENT_HOOKS: '1', STAND_IN_LONG_MS: '60000' } });
+  const child = spawn(process.execPath, [wrapper, buf, meta, process.execPath, STAND_IN, '--resume', c.conv, ...extra], { cwd: c.cwd, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, HOME, CLAUDE_CONFIG_DIR: CFG, VIBESPACE_SKIP_AGENT_HOOKS: '1', STAND_IN_LONG_MS: '60000', ...env } });
   const out = []; let lb = '';
   child.stdout.setEncoding('utf8');
   child.stdout.on('data', (d) => { lb += d; let i; while ((i = lb.indexOf('\n')) >= 0) { const l = lb.slice(0, i); lb = lb.slice(i + 1); try { out.push(JSON.parse(l)); } catch { } } });
@@ -694,6 +695,20 @@ WD.section('㉖');
     `the send record first: ONE bubble, as before the cure; and the copy-first bubble's chip is the send-first one's (${J(cf.chip)} = ${J(rsf.chip)}): what the live ring says`, { sf, rsf, cf });
   ok(rcf.bubbles === 2 && rcfU.bubbles === 2,
     `RED: the drawer before the cure draws a SECOND bubble when the copy is dated first (${rcf.bubbles} «Not delivered», ${rcfU.bubbles} «Not confirmed») — the message manager's drop by msgId holds only after a send record`, { rcf, rcfU });
+}
+
+say('㉗ THE LINE ITS PROGRAM IS STARTED WITH — the wrapper\'s own flags in front of a typed separator, and behind ssh\'s (row B-4b24)');
+WD.section('㉗');
+{
+  const PIPED = require(path.join(ROOT, 'src/harnesses/claude-transport.js')).CHAT_TRANSPORT_ARGS.flat(), TYPED = ['--', 'explain', 'this folder'], SSH = ['-o', 'BatchMode=yes', 'u@h', '-T', '--', 'a script'], FAR = { VIBESPACE_REMOTE_SID: 'sess-1-1' };
+  const lineOf = async (tag, extra, { env = {}, wrapper = WRAPPER } = {}) => {
+    const c = conversation(tag), to = path.join(c.buffers, 'starts.log'), w = startWrapper(c, 'sess-27-' + tag, { wrapper, extra, env: { ...env, STAND_IN_ARGV_LOG: to } }), told = () => { try { return JSON.parse(fs.readFileSync(to, 'utf8').split('\n')[0]).argv; } catch { return null; } };
+    await until(() => !!told()); await stopWrapper(w.child); const all = told() || []; return { goesOn: all[0] === '--resume' && all[1] === c.conv, line: all.slice(2) };
+  };
+  const UNCUT = redWrapper('typed-uncut', [["const typedText = OFFSET_MODE ? [] : args.splice(require(path.join(__dirname, '..', '..', 'src', 'harnesses', 'claude-transport.js')).flagsEnd(args));", 'const typedText = [];   // MUTANT: laid behind the typed words']]).path, FARCUT = redWrapper('ssh-cut', [['const typedText = OFFSET_MODE ? [] : args.splice(', 'const typedText = args.splice(']]).path;
+  const [typed, typedRed, ssh, sshRed] = await Promise.all([lineOf('line-typed', TYPED), lineOf('line-typed-red', TYPED, { wrapper: UNCUT }), lineOf('line-ssh', SSH, { env: FAR }), lineOf('line-ssh-red', SSH, { env: FAR, wrapper: FARCUT })]);
+  ok([typed, typedRed, ssh, sshRed].every((x) => x.goesOn) && J(typed.line) === J([...PIPED, ...TYPED]) && J(typedRed.line) === J([...TYPED, ...PIPED]), 'a line with a bare «--» a person typed: every flag of the wrapper\'s own stands in front of it, the typed words last as they were typed; RED, laid behind them: the program takes them for text', { typed, typedRed });
+  ok(J(ssh.line) === J([...SSH, ...PIPED]) && J(sshRed.line) === J([...SSH.slice(0, 4), ...PIPED, ...SSH.slice(4)]), 'an ssh machine\'s line, whose «--» is ssh\'s own: nothing of the wrapper\'s stands in front of it; RED, that one taken for a person\'s: ssh is handed the program\'s flags as its own', { ssh, sshRed });
 }
 
 say('⑦b TWO WRITERS — the merge and the forward-only state, each with its control');

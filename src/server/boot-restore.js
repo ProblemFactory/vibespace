@@ -1773,7 +1773,7 @@ async function stoppedSessions() {
  *  sockFile | null */
 async function consumeKeptOf(session, rec = null) {
   if (!turnRan(rec, session)) return null;
-  const { typedRun } = require('./conversation-ops.js'), typed = typedRun.is(session); typedRun.found(session); if (typed) windowStands(session);   // row B-eccc: a flag typed into the extra arguments began it, and its program has that conversation: it stands in the old window's place from here on
+  const { typedRun } = require('./conversation-ops.js'), typed = typedRun.is(session); typedRun.found(session); if (typed) windowStands(session);   // row B-eccc: a flag typed into the extra arguments began it, and its program has that conversation: it stands in the old window's place from here on, if no look has seen it proven before
   if (typed && pairedSession(session)) await dropMayRunOf(session.backend, addressableId(session));   // …so the mark that another program may still run goes, as at the look of a pressed Resume
   if (pairedSession(session)) return null;   // a kept copy is THIS machine's socket; the address names no machine
   const id = session ? addressableId(session) : null;
@@ -2340,7 +2340,7 @@ const windowOn = (meta, s) => onThatRun(meta, s) || (ownsItsId(meta) && !liveFor
 const tookPlace = (meta, s) => windowOn(meta, s) && (onThatRun(meta, s) || !require('./conversation-ops.js').typedRun.unproven(s));
 /** row B-1137: road `id` closes where window `s` has taken the place of the one its record is of, and carries that one's browser key, if it had one */
 const closeIfHeir = (id, s) => { const of = roads.whose.get(id), key = roads.orphans.get(id); if (!roads.orphans.has(id)) roads.left.delete(id); else if (of && tookPlace(of, s) && (!key || s._browserKey === key)) { roads.left.delete(id); closeRoad(id); } };
-/** …asked as a window enters the live set (src/ws-create.js, right behind that line and in its turn: never before, or nobody would hold what the old one held) */
+/** …asked as a window enters the live set (src/ws-create.js, right behind that line and in its turn: never before, or nobody would hold what the old one held); of one that a typed flag began, again once it is proven (consumeKeptOf, stoppedSessions) */
 function windowStands(s) { for (const id of roads.left) closeIfHeir(id, s); }
 /** …and as the re-adoption is done with a record whose road is open still: a window may have come while its machine was asked */
 function leftOpen(id) { if (!roads.orphans.has(id)) return; roads.left.add(id); for (const s of activeSessions.values()) closeIfHeir(id, s); }

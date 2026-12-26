@@ -538,7 +538,7 @@ const BACKEND_CAPS = {
     toolAllowlist: CLAUDE_TOOL_ALLOWLIST, // --allowedTools / --disallowedTools (essay at CLAUDE_TOOL_ALLOWLIST)
     modeReach: CLAUDE_MODE_REACH,
     modeOrder: 'plan < dontAsk < default = manual < acceptEdits < auto < bypassPermissions', // THE ORDER of its permission modes, the one place it is written (read as `spawn.permissionOrder` on the hub, src/harnesses/index.js): plan changes nothing · dontAsk refuses what default asks about · auto lets a check of its own say yes
-    modeArgs: { skip: ['--dangerously-skip-permissions'], skipIs: 'bypassPermissions', flags: ['--permission-mode'], wins: true, asks: 'default' }, // row B-4492: which arguments of a start name a permission mode (src/mode-args.js)
+    modeArgs: { skip: ['--dangerously-skip-permissions'], skipIs: 'bypassPermissions', flags: ['--permission-mode'], valued: true, wins: true, asks: 'default' }, // row B-4492: which arguments of a start name a permission mode (src/mode-args.js)
     // The documented settings hierarchy read straight off disk (managed /
     // user / project / local settings.json + permissions.allow|deny|ask).
     // No session needed and no live verb: the files ARE the answer.

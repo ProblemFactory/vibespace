@@ -132,8 +132,8 @@ function lastPlaceOf(cid, record = null) {
 /** …HAS IT ENDED SINCE THE RUN THAT IS STILL AWAITED? Then it came back and stopped, whatever a machine that never answers would say of that older run: an end this hub saw since its own start; or the kept record of
  *  one that surely was later than the record that is awaited (boot-restore `awaitedSince`, `ranAt`): at each start of the hub that record is awaited anew. One that says no date holds the conversation back */
 const endSeen = (cid) => { try { const p = keptPlaceIn(cid); if (!p || p.unread) return false; if (p.sure === true) return true; const since = require('./boot-restore.js').awaitedSince(cid); return since > 0 && p.ranAt > since; } catch { return false; } };
-/** …and is that end the later word over the row the list holds of it: one this hub saw itself, or one the list is older than (a list as new as it may say what came after) */
-const endedPastList = (at) => !!at.endedAt && (at.sure === true || require('../routes/sessions').listHolds(at.endedAt) !== true);
+/** …and is that end the later word over the row the list holds of it: one this hub saw itself, or one the list is older than (a list as new as it may say what came after; a start that never found the conversation, closed on that record since, wants a list as new as its close) */
+const endedPastList = (at) => !!at.endedAt && (at.sure === true || require('../routes/sessions').listHolds(at.closedAt || at.endedAt) !== true);
 /** row B-96a4: AN ENDED CONVERSATION'S GROUPS, for every door that judges one (a key's verbs, its lists and proposals, a stopped job's channels, the browser it asks for: jobOwnerTasks): the one
  *  reader above, plus what it could NOT tell. What was found counts, the rest is said NOT KNOWN: no folder known, one still being read, the sessions list not
  *  read yet (the job's own record is then not taken as sure: the browser's job road says the same), a throw. `folderUnknown` = no read under way will tell:

@@ -16,6 +16,8 @@
  *                         false = they are there, and which of the two the program goes by is not known: nothing is claimed but that
  *    none: mode           the mode VibeSpace names where none is picked (Codex: its `default`); absent = it names none there, and no mode is claimed for such a start
  *    asks: mode           the mode a row put on «Default» by hand starts in, and is saved as (the descriptor's `spawn.strictestPermission`); absent = none
+ *    valued: bool         true = its other flags that take a value are known too (Claude Code: src/harnesses/claude-transport.js VALUE_FLAGS), so a bare `--` that is the value of one is no separator.
+ *                         absent = known of `flags` alone: any other bare `--` ends what is read here
  *    terminal: bool       only a terminal's start takes them (Codex: a chat's program is handed its mode with every turn, and nothing on its line stands over that)
  *  } · null = no argument of this program names a mode
  *
@@ -27,6 +29,7 @@
  */
 
 const { codexPermissionOf, codexModeOf, CODEX_APPROVALS, CODEX_POLICY_TYPES } = require('./codex-permission-table.js');
+const { flagsEnd } = require('./harnesses/claude-transport.js');   // PURE, asks for nothing: where a line's flags end
 const word = (v) => (typeof v === 'string' ? v.trim() : '');
 
 /** THE ORDER OF A PROGRAM'S MODES, read from its row's line: «plan < default = manual < auto» → Map word → its place, narrow to wide; a row that is no such line gives an empty one: then nothing is ordered */
@@ -38,12 +41,11 @@ function orderOf(row) {
 
 /** a start's words → { found: the ones that name a mode, as they were typed · rest: all the others · skips · values: [[flag, value]] } (a skip word counts wherever it stands, as the adapter reads it) */
 function readArgs(row, words) {
-  const out = { found: [], rest: [], skips: [], values: [] }; let i = 0;
-  for (; i < words.length; i++) {
+  const out = { found: [], rest: [], skips: [], values: [] }, end = flagsEnd(words, row.valued === true ? undefined : new Set(row.flags)); let i = 0;   // from `end` on every word is text for the program (row B-4b24)
+  for (; i < end; i++) {
     const w = String(words[i]), short = /^-[a-z]./i.test(w) && row.flags.includes(w.slice(0, 2)), at = short ? (w[2] === '=' ? 2 : 1) : w.indexOf('='), name = short ? w.slice(0, 2) : at > 0 ? w.slice(0, at) : w;
-    if (w === '--') break;   // the program's own separator: every word from here on is text for it (row B-4b24)
     if (row.skip.includes(w)) out.found.push(w);
-    else if (!row.flags.includes(name) || (at <= 0 && i + 1 >= words.length)) out.rest.push(words[i]);
+    else if (!row.flags.includes(name) || (at <= 0 && i + 1 >= end)) out.rest.push(words[i]);
     else if (at > 0) { out.values.push([name, w.slice(at + 1)]); out.found.push(w); } else { out.values.push([name, String(words[++i])]); out.found.push(`${w} ${words[i]}`); }
   }
   out.skips.push(...words.slice(0, i).map(String).filter((w) => row.skip.includes(w))); out.rest.push(...words.slice(i));

@@ -1010,12 +1010,11 @@ function isProductHook(command) {
   const m = /^\s*(?:"([^"]+)"|(\S+))\s+(\S+)\s*$/.exec(String(command || ''));
   return !!(own && m && /^node(?:js)?(?:\.exe)?$/.test(path.basename(m[1] || m[2])) && m[3] === own);
 }
-/** A settings value the CLI takes from its arguments: inline JSON or a file (relative to the CLI's cwd). */
+/** A settings value the CLI takes from its arguments, in front of the place where its flags end: inline JSON or a file (relative to the CLI's cwd). */
 function argSettings(argv, flag) {
-  const out = [];
-  for (let i = 0; i < argv.length; i++) {
-    const a = String(argv[i]); if (a === '--') break;   // (text from here on)
-    const v = a === flag ? argv[++i] : (a.startsWith(flag + '=') ? a.slice(flag.length + 1) : null);
+  const out = [], { flags } = require(path.join(__dirname, '..', '..', 'src', 'harnesses', 'claude-transport.js')).flagWords(argv);
+  for (let i = 0; i < flags.length; i++) {
+    const a = String(flags[i]), v = a === flag ? flags[++i] : (a.startsWith(flag + '=') ? a.slice(flag.length + 1) : null);
     if (v != null) out.push(String(v));
   }
   return out;

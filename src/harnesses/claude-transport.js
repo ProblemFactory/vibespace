@@ -1,10 +1,11 @@
 'use strict';
 // CLAUDE CHAT TRANSPORT ARGS — the stream-json flags a chat-mode claude needs,
 // spelled ONCE (dc-harness-store, 2.369.213). PURE, no requires: the local
-// data/bin/chat-wrapper.js appends them to its argv, and the remote spawn
+// data/bin/chat-wrapper.js lays them into its argv (in front of a text typed
+// behind the program's own separator: flagsEnd, below), and the remote spawn
 // (ws-create's ssh/dial leg, which runs claude without that wrapper) reads
 // them through the adapter's chatTransportArgs() — never a backend check.
-// Each entry = [flag, ...value]; appended only when the flag is absent.
+// Each entry = [flag, ...value]; laid only when the flag is absent.
 const CHAT_TRANSPORT_ARGS = Object.freeze([
   ['--output-format', 'stream-json'],
   ['--input-format', 'stream-json'],
@@ -16,9 +17,10 @@ const CHAT_TRANSPORT_ARGS = Object.freeze([
 const VALUE_FLAGS = new Set([...CHAT_TRANSPORT_ARGS.filter((a) => a.length > 1).map((a) => a[0]), '--model', '--fallback-model', '--effort', '--agent', '--agents', '--settings', '--setting-sources', '--system-prompt', '--system-prompt-file', '--append-system-prompt', '--append-system-prompt-file', '--permission-mode',
   '--mcp-config', '--add-dir', '--allowedTools', '--allowed-tools', '--disallowedTools', '--disallowed-tools', '--tools', '--betas', '--plugin-dir', '--session-id', '--json-schema', '--max-budget-usd', '--max-turns', '--name', '-n', '--debug-file', '--autocompact', '--system-prompt-snapshot', '--managed-settings']);
 /** WHERE A LINE'S FLAGS END (row B-4b24). Behind a bare `--` every word is text for the program, no flag, whatever it looks like; and a flag typed last without its value takes the next word laid behind it for that value. A person may type
- *  either into the extra arguments, so what VibeSpace adds to a line goes in FRONT of this place, and whoever reads a line's flags reads the words in front of it alone. A `--` that is the value of a flag ends nothing. PURE */
-function flagsEnd(argv) {
-  for (let i = 0; i < argv.length; i++) { if (argv[i] === '--') return i; if (VALUE_FLAGS.has(argv[i]) && ++i >= argv.length) return i - 1; }
+ *  either into the extra arguments, so what VibeSpace adds to a line goes in FRONT of this place, and whoever reads a line's flags reads the words in front of it alone. A `--` that is the value of a flag ends nothing.
+ *  `takes` = the flags known to take a value: these, or those of another program (src/mode-args.js). PURE */
+function flagsEnd(argv, takes = VALUE_FLAGS) {
+  for (let i = 0; i < argv.length; i++) { if (argv[i] === '--') return i; if (takes.has(argv[i]) && ++i >= argv.length) return i - 1; }
   return argv.length;
 }
 /** …the line cut there → { flags, text } (a copy; no text: []) */

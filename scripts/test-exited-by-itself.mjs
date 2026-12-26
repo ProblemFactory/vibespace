@@ -102,9 +102,9 @@ const plantRun = (d, { sock = `cw-88${++seq}-1793900000000`, socket = true, side
   return { sock, wid, live: path.join(d, 'meta', sock + '.json'), stopped: path.join(d, 'meta', sock + '.json.stopped'), socketFile: path.join(d, 'sockets', sock) };
 };
 /** THE WAKE ROAD's REAL START (src/server/delivery-wake.js) over a hub's kept record: a peer's message with a wake waits for it */
-const wakeOf = (h) => {
+const wakeOf = (h, DWm = require(path.join(REPO, DWS_REL))) => {
   const R = { probes: 0, reopens: 0, logs: [] };
-  const orch = require(path.join(REPO, DWS_REL)).create({
+  const orch = DWm.create({
     resumeLine: { submit: ({ payload }) => ({ ok: true, result: Promise.resolve().then(() => payload.run()) }) },
     getStashHandover: () => ({ heldWhyOfWake: () => null, claimForWake: () => ({ ok: true, claim: 'c-1' }), releaseWake: () => { }, handOverWake: async () => ({ ok: true, delivered: 1 }) }),
     seams: {
@@ -370,9 +370,13 @@ for (const [name, wmeta, want] of SCENES) {
   ok(!!SEEN, 'the wiring\'s one question, as it stands');
   const dates = async (h, BRm = BR) => { const rec = await h.br.keptRecordOf(KEY), p = BRm.keptPlaceOf(KEY), letGo = (since) => new Function('keptPlaceIn', 'require', `return ${SEEN[1]};`)(() => p, () => ({ awaitedSince: () => since }))(CID); return [rec.meta.stopReason, off(rec.meta.stoppedAt), off(RL.keptFacts(rec).stoppedAt), off(p.stoppedAt), off(p.ranAt), p.closedAt === rec.meta.stoppedAt ? 'and closed' : 'no more', letGo(BEGAN + 1), letGo(ITS_END + 1)].join(' '); };
   const next = async (h, d) => { const B = freshBR(), h2 = hubFs(B, d); return [await dates(h), await dates(h2, B)].join(' | '); }, inside = async (BRm, tag, meta) => { const d = path.join(DIR, tag), h = hubFs(BRm, d); put(d, meta); await quietly(() => BRm.keepEndOnOlderNow(KEY, null, { by: 'itself', at: Date.now(), code: 0 })); return dates(h, BRm); };
-  const torn = async (tag) => { put(path.join(DIR, tag), FOUND); const t = await teardownOf(SS, tag, { pid: process.pid, childExitCode: 0, childExitSignal: null }, { waitMs: 200, noConvo: { map: new Map() }, extra: { buffer: 'the last lines', cwd: '/w/typed' }, before: ({ session }) => { OPS.typedRun.begins(session); } }); return dates(t.h); };
+  const tornOf = async (tag) => { put(path.join(DIR, tag), FOUND); const t = await teardownOf(SS, tag, { pid: process.pid, childExitCode: 0, childExitSignal: null }, { waitMs: 200, noConvo: { map: new Map() }, extra: { buffer: 'the last lines', cwd: '/w/typed' }, before: ({ session }) => { OPS.typedRun.begins(session); } }); return t.h; }, torn = async (tag) => dates(await tornOf(tag));
   const w = [await closed(SAME, 'dated-closed', FOUND, next), await closed(SAME, 'dated-pool', BY_POOL, (h) => dates(h)), await torn('dated-left'), await inside(BR, 'dated-inside', BY_POOL)];
   ok(sameList(w, ['ended now 0 0 -9000 and closed false false | ended now 0 0 -9000 and closed false false', 'ended now 0 0 0 and closed true false', 'exited-by-itself now 0 0 -9000 and closed false false', 'exited-by-itself now 0 0 0 and closed true false']), '…and it gives no date to the run before it: the record says when that window was closed, for the page; when that conversation\'s own run ended, and where it surely was last (its beginning, where a start of the hub only found it ended), are as they were, and it names that close beside them for whoever asks how new a list must be, at the hub\'s next start too: a conversation that may run still on a machine that is silent is let go by none of it', w);
+  // …and a message whose delivery that end refuses hears when THAT window ended, by the real start over the real record; not the date of the run before it, which ended otherwise
+  const DWS_SRC = src(DWS_REL), hears = async (tag, DWm) => { const h = await tornOf(tag), rec = await h.br.keptRecordOf(KEY), told = await wakeOf(h, DWm).wake(), at = (n) => new Date(n).toISOString().replace(/\.\d{3}Z$/, 'Z'); return `${told && told.code}: ${String(told && told.why).split(at(rec.meta.stoppedAt)).join('its close').split(at(ITS_END)).join('the run before it')}`; };
+  const heard = [await hears('dated-heard'), await hears('dated-heard-red', MUT.load(DWS_REL, anchored(DWS_SRC, 'facts.closedAt || facts.stoppedAt', 'facts.stoppedAt', 'the refusal is dated by the run before'), 'wake-dated'))];
+  ok(sameList(heard, ['its close', 'the run before it'].map((d) => `ended_by_itself: it ended by itself (exit code 0, ${d}) — it waits until it is resumed`)), '…and a message that it refuses is told of that close, with its exit code and its own time (RED, dated by the record\'s run: the sender reads that code beside the time of another run\'s end)', heard);
   // …nor to one whose own end this hub saw: that one is the later word still, with the close beside it
   const seenEnd = async (h) => { const s0 = { backend: 'antigravity', backendSessionId: CID, mode: 'chat', cwd: '/w/its-own', host: null, clients: new Map(), buffer: '' }; h.activeSessions.set('sess-0', s0); OPS.noteRun(h.activeSessions, 'sess-0', s0); h.activeSessions.delete('sess-0'); await new Promise((r) => setTimeout(r, 5)); };
   const saw = await closed(SAME, 'dated-seen', FOUND, () => { const p = BR.keptPlaceOf(KEY); return [p.cwd, p.sure === true, p.stoppedAt === p.ranAt, p.closedAt > p.stoppedAt].join(' '); }, seenEnd);
@@ -402,7 +406,7 @@ for (const [name, wmeta, want] of SCENES) {
     const s = { backend: 'claude', claudeSessionId: CID, backendSessionId: CID, mode: 'terminal', cwd: '/w/typed', host: null, sockName: 'cw-97-1793900000000', clients: new Map(), buffer: 'trust this folder?' }; OPS.typedRun.begins(s); h.activeSessions.set('sess-97', s); BRm.windowStands(s); look();
     for (const more of ['', LONG, '']) { s.buffer += more; await quietly(() => h.br.stoppedSessions()); look(); } return [...at.map(String), told.length].join(' '); };
   const rd = [await road(BR, 'road-typed'), await road(UNSAID, 'road-typed-red')];
-  ok(sameList(rd, ['machine machine null null 1', 'machine machine machine machine 0']), 'the road of the window that a silent machine kept away stays open past a typed start in a terminal, and closes, told once, at the first look behind more output than a program writes that finds none (RED, the look says nothing to it: open as long as the hub runs, and what the old window held is refused to the new one)', rd);
+  ok(sameList(rd, ['machine machine null null 1', 'machine machine machine machine 0']), 'the road of the window that a silent machine kept away stays open past a typed start in a terminal, and closes, told once, at the first look behind more output than a program writes that finds none (RED, the look says nothing to it: open still, however much it writes; what an open road costs the new window, scripts/test-live-set-roads.mjs shows)', rd);
 }
 
 SECT.push(['④', Date.now()]);   // the section's start (its time said in ONE kept NOTE line at the end)

@@ -336,11 +336,11 @@ await guard('§r7 the hook bound is two facts: which hooks the CLI loads AND how
   fs.mkdirSync(path.join(home, '.claude'), { recursive: true }); fs.mkdirSync(cwd, { recursive: true });
   const hooksOf = (...hs) => JSON.stringify({ hooks: { UserPromptSubmit: [{ hooks: hs }] } });
   const PRODUCT = { type: 'command', command: `"${process.execPath}" ${path.join(bin, 'vibespace-hook.mjs')}`, timeout: 10 };
-  const run = ({ settings, argv = [], env = {}, started = 1 }) => {
+  const run = ({ settings, argv = [], env = {}, started = 1, src = body }) => {
     fs.writeFileSync(path.join(home, '.claude', 'settings.json'), settings);
     const proc = { env: { HOME: home, ...env }, platform: 'linux', cwd: () => cwd, argv: ['node', 'chat-wrapper.js', 'b.buf', 'm.json', 'claude', ...argv] };
-    const f = new Function('fs', 'path', 'os', 'process', '__dirname', body + '\nreturn { promptHookCensus, promptHookBound };');
-    return f(fs, path, { ...os, homedir: () => home }, proc, bin).promptHookBound(started);
+    const f = new Function('fs', 'path', 'os', 'process', '__dirname', 'require', src + '\nreturn { promptHookCensus, promptHookBound };');
+    return f(fs, path, { ...os, homedir: () => home }, proc, bin, require).promptHookBound(started);
   };
   try {
     const flag = path.join(root, 'mine.json'); fs.writeFileSync(flag, hooksOf({ type: 'command', command: 'sleep 100', timeout: 120 }));
@@ -354,6 +354,10 @@ await guard('§r7 the hook bound is two facts: which hooks the CLI loads AND how
     ok(flagged.ms === 125000 && verdictOf(/not the product's: its timeout 120 s/.test(flagged.why)), '(r7) a `--settings <file>` in the CLI\'s arguments is READ: its 120 s hook attributed ⇒ 125 s', flagged);
     const inline = run({ settings: hooksOf(PRODUCT), argv: ['--settings=' + hooksOf({ type: 'command', command: 'sleep 1', timeout: 40 })], started: 2 });
     ok(inline.ms === 45000, '(r7) an inline `--settings=<json>` is read too ⇒ its 40 s hook + 5 s', inline);
+    // row B-4b24: where the CLI's flags end, by the one rule (src/harnesses/claude-transport.js): a `--` that is a flag's value ends nothing, a bare one makes text of what stands behind it, and a flag typed last without its value names nothing
+    const LINES = [['--append-system-prompt', '--', '--settings', flag], ['--', '--settings', flag], ['--settings', flag, '--append-system-prompt'], ['--settings']], bounds = (src) => LINES.map((argv) => run({ settings: hooksOf(PRODUCT), argv, started: 2, src }).ms).join();
+    const ends = { now: bounds(body), RED: bounds(anchored(body, '.flagWords(argv);', ".flagWords(argv.slice(0, argv.indexOf('--') < 0 ? argv.length : argv.indexOf('--')));", 'the first bare separator ends the flags')) };
+    ok(ends.now === '125000,605000,125000,605000' && ends.RED === '605000,605000,125000,605000', 'a `--settings <file>` behind a flag whose value is `--` is read as the CLI reads it (125 s); behind a separator of its own it is text and is not (the hook nobody named: 605 s); RED, the first bare `--` taken for the end: that file is not read, and the wrapper waits the longest bound', ends);
     const named = run({ settings: hooksOf({ type: 'command', command: 'sleep 125 # vibespace-hook.mjs' }) });
     ok(named.ms === 605000 && !/product's hook/.test(named.why), '(r7) the product\'s hook by IDENTITY, never a name match: `sleep 125 # vibespace-hook.mjs` is a user hook ⇒ its 600 s default + 5 s', named);
     const elsewhere = run({ settings: hooksOf({ type: 'command', command: 'node /var/tmp/some-other-place/vibespace-hook.mjs', timeout: 600 }) });
