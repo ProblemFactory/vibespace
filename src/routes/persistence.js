@@ -28,6 +28,7 @@ const SH = require('../store-hold.js'); // B-225b (lane lg-store-writes): a stor
 const MACHINE_CALL = new (require('async_hooks').AsyncLocalStorage)();
 const { wentOnIn } = require('../window-conversation.js'), { liveForkPending } = require('../claude-lock-capture.js'); // row B-560b: does a window's program run another conversation than it holds
 const UO = require('../user-state-ops.js'); // PURE (lane sidebar-echo-order, inc-mwbn2xp8-ks0b): user state by item, in the server's order (stateRev within a life, stateEpoch)
+const { MODE_FIELDS, LAYER, markOf, planOf, yesOf, savedMode, listAsValues, modeAct, planBeside } = require('../saved-mode.js');   // PURE (row B-4e07): the mode a conversation starts in, and the plan that stands beside it
 const { handsKept, placesKept } = require('../stated-picks.js');   // PURE (row B-4492): the mark of a permission mode picked by hand, at the three doors below · (row B-206b) of a model picked on a provider's account, at the one write
 const personAsks = (req) => { try { return require('../server/rewind-requests.js').personOfUpgrade(req) === true; } catch { return false; } };   // …which a person's own page alone may write: the proof its socket has at the handshake
 const { normalizeCustomThemes } = require('../custom-theme-normalize.js'); // PURE (lane cache-warmth-ramp r3): a value a theme derivation superseded is dropped at the store's ONE writer
@@ -1186,7 +1187,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   // the model, the effort, the permission mode, the account, the name — into the conversation's own settings, through the same store and broadcast as a
   // press of the gear. THE HUB's ONE WRITER of them (src/server/conversation-ops.js settlePicks at the conversation's own id, handPick at
   // a later hand change); the rule is PURE src/stated-picks.js picksInto: an empty field only, but for the fields `over` names. `rows` =
-  // [{key, config, name, over, leaving, at, undone, ran, past, began, own}] (landingOf's; `past` = what a window owed as it went on once more: a carry comes right behind it): however many conversations land at once, ONE write.
+  // [{key, config, name, over, modes, at, ran, waited, began, own}] (landingOf's; `waited` = a press the list could not take then: it is a word for the conversation that ran as it was made, `ran`, and for no other one): however many conversations land at once, ONE write.
   // → how many were written (0: nothing to write) · null (the list is HELD unread: ask again)
   let listAhead = 0;   // how far the list's clock runs ahead of the machine's: two looks at both that differ by less than this are one (a pause between the two reads), so the same press is as old at each landing
   const onList = (at, wall, now) => { if (Math.abs(now - wall - listAhead) > 100) listAhead = now - wall; return Math.min(now, (Number(at) || wall) + listAhead); };   // a moment told by the machine's clock, in the list's own: as long ago as it is, as a page tells it (the list's runs on ahead where the machine's was set back)
@@ -1194,66 +1195,62 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     let cur; try { cur = readUserState(); } catch (e) { if (e && e.code === 'store_unread') return null; throw e; }
     const { picksInto, ofKey } = require('../stated-picks.js'), went = new Map(wentPairs());
     let next = cur, n = 0; const wall = Date.now(), facts = _userStateFacts.draft(), decided = new Set(), now = userStateNow();
-    const aged = (r) => (r && (r.at || r.allowed) ? { ...r, ...(r.at ? { at: Object.fromEntries(Object.entries(r.at).map(([f, t]) => [f, onList(t, wall, now)])) } : {}), ...(r.allowed ? { allowed: onList(r.allowed, wall, now) } : {}) } : r);
+    const aged = (r) => (r && (r.at || r.modes) ? { ...r, ...(r.at ? { at: Object.fromEntries(Object.entries(r.at).map(([f, t]) => [f, onList(t, wall, now)])) } : {}), ...(r.modes ? { modes: r.modes.map(onClock) } : {}) } : r), onClock = (a) => ({ ...a, at: a.wall ? onList(a.at, wall, now) : Math.min(a.at, now), ...('since' in a ? { since: a.sinceWall ? onList(a.since, wall, now) : a.since } : {}) });
+    // row B-4e07: what was said of a mode is laid by its own rule, behind the rest: the one named by hand (`over`), as old as that press, and what was pressed or allowed since
+    const modesLast = (item, r) => { const c = (r && r.config) || {}, over = (r && r.over) || [], named = over.includes('permission') && 'permission' in c, { permission, permissionByHand, ...rest } = c; return { its: lastWord(facts, item, named ? { ...r, config: rest } : r), acts: [...(named ? [{ names: permission, hand: permissionByHand, at: (r.at || {}).permission || now }] : []), ...((r && r.modes) || [])] }; };
+    const said = (item, acts) => { const st = acts.length && item.includes(':') ? modesOn(next, item, acts, facts, decided) : null; if (st) next = st; return !!st; };
     for (const r of (rows || []).map(aged)) {
-      const k = String((r && r.key) || ''), runs = r && r.past ? '' : went.get(k), its = lastWord(facts, k, r), add = k.includes(':') ? picksInto(next, k, its) : null;   // (`past`: the one that runs now has it by its own carry)
-      if (r && r.leaving && ((ofKey(next.sessionConfigs, k) || {}).permission || '') === r.leaving) allowedAt(facts, decided, k, r);
+      const k = String((r && r.key) || ''), runs = r && r.waited ? '' : went.get(k), { its, acts } = modesLast(k, r), began = r && r.began && !r.own ? onList(r.began, wall, now) : 0, add = k.includes(':') ? picksInto(next, k, { ...its, began }) : null;   // (`waited`: it names whom it was said to, below; one that runs since has it by its own carry)
       // row B-a2bc: WHAT VibeSpace SAYS THERE BY ITSELF IS NO ACT OF THIS MOMENT. The account a terminal left a conversation on, noted or taken back again (`own`), is nobody's act: as old as the last one there. The pick of a start, as it lands, is as old as that
       // window's start (`began`). So the account a person named since stands, one whose request comes later too
       const laid = add && add.sessionConfigs && (ofKey(add.sessionConfigs, k) || {}).account !== (ofKey(next.sessionConfigs, k) || {}).account, asOld = !laid ? 0 : r.own || (its.config || {}).accountRan ? 1 : r.began && !(its.over || []).includes('account') ? onList(r.began, wall, now) : 0;
       if (asOld) decide(facts, decided, k, 'account', { t: Math.max(asOld, factOn(facts, k, 'account').t), page: null, counter: 0 });
-      const began = r && r.began && !r.own ? onList(r.began, wall, now) : 0;
-      if (add) { const was = next; next = { ...next, ...add }; n++; if (began) asStarted(facts, decided, k, its, was, next, began); }
-      // row B-560b: …and for the conversation its window's program runs now, by the same rule: an empty field, those `over` names, and the one mode `leaving` names; and what was pressed while it ran another one, for that one (`ran`: the window has gone on once more since, or has ended)
+      if (add) { const was = next; next = { ...next, ...add }; if (began) asStarted(facts, decided, k, its, was, next, began); }
+      if (said(k, acts) || add) n++;
+      // row B-560b: …and for the conversation its window's program runs now, by the same rule: an empty field, those `over` names, and what was said of its mode; and what was pressed while it ran another one, for that one (`ran`: the window has gone on once more since, or has ended)
       const ran = ((r && r.ran) || []).map((x) => [`${k.slice(0, k.indexOf(':'))}:${x.id}`, aged(x)]).filter(([to]) => to !== k && to !== runs), theirs = [];
-      for (const [to, x] of runs ? [[runs, r], ...ran] : ran) { const mine = lastWord(facts, to, alsoFor(facts, decided, to, x)), also = picksInto(next, to, { ...mine, name: '' }), was = next; if (also) { next = { ...next, ...also }; if (began) asStarted(facts, decided, to, mine, was, next, began); } theirs.push([to, mine]); }
-      if (theirs.length || (r && r.at)) for (const [item, row] of [[k, its], ...theirs]) for (const f of r.own ? [] : row.over || []) if (f in (row.config || {}) && !(row.leaving && f === 'permission')) decide(facts, decided, item, f, { t: Math.min(Number((row.at || {})[f]) || now, now), page: null, counter: 0 });   // …where it finds the value there too, and as old as the press (one that waited for the list keeps its time): an older press heard later does not go over it, a later one does (of an allowed plan the mode alone is not said here: it goes only where the plan stood)
+      for (const [to, x] of runs ? [[runs, r], ...ran] : ran) { const { account: _pays, ...how } = x.config || {}, { its: mine, acts: also } = modesLast(to, { ...x, config: how }), put = picksInto(next, to, { ...mine, name: '', began }), was = next; if (put) { next = { ...next, ...put }; if (began) asStarted(facts, decided, to, mine, was, next, began); } said(to, also); theirs.push([to, mine]); }   // (no account: who pays goes along at the change alone, savedInto)
+      if (theirs.length || (r && r.at)) for (const [item, row] of [[k, its], ...theirs]) for (const f of r.own ? [] : row.over || []) if (f in (row.config || {})) decide(facts, decided, item, f, { t: Math.min(Number((row.at || {})[f]) || now, now), page: null, counter: 0 });   // …where it finds the value there too, and as old as the press (one that waited for the list keeps its time): an older press heard later does not go over it, a later one does
     }
     if (next !== cur) writeUserState(next, { facts, decided, along: false }); else if (decided.size) writeUserFacts(facts, now);
     return n;
   };
-  // row B-560b, A «plan» GOES OVER BOTH, AND BACK FOR EACH (主开发 r17392: the new one never starts wider than what was picked for it by hand): [the running one's key] → {own, act}, only while the «plan» there is the window's: `own` = the
-  // permission and its mark that it had of its own before that, and their act, or null: it had what the window had. Kept by every write (writeUserState), in this hub's memory
-  let planOver = new Map();
   const MODE = ['permission', 'permissionByHand'], NEVER = Object.freeze({ t: 0, page: null, counter: 0 });
   const factOn = (facts, item, field) => { const f = UO.factAt(facts, UO.slotOf({ key: 'sessionConfigs', item, field }, false)) || NEVER, all = facts.get(UO.keySlotOf('sessionConfigs')); return all && all.t >= f.t ? { t: all.t, page: null, counter: 0, all: true } : f; };   // (`all`: a settings file brought in since is each one's own word)
   const actOn = (facts, item) => MODE.map((f) => factOn(facts, item, f)).reduce((a, b) => (b.t >= a.t ? b : a));   // (a press of the mark alone is a press of the mode)
   const sameAct = (a, b) => !a.all && !b.all && a.t === b.t && (a.page || '') === (b.page || '') && (a.counter || 0) === (b.counter || 0);
   const decide = (facts, decided, item, f, act) => { for (const field of f === 'permission' ? MODE : [f]) { const slot = UO.slotOf({ key: 'sessionConfigs', item, field }, false); UO.decideBy(facts, slot, act); decided.add(slot); } };   // (a mode and its mark are one)
-  /** a plan allowed while the list took nothing (`allowed`): what it goes back to is as old as that word, not as the lift: what a person picked since, owed still, is the later one */
-  const allowedAt = (facts, decided, item, r) => { if (r.allowed) decide(facts, decided, item, 'permission', { t: r.allowed, page: null, counter: 0 }); };
+  /** row B-4e07: WHAT WAS SAID OF ONE CONVERSATION'S MODE, laid on its settings in the order it was said (PURE src/saved-mode.js modeAct), each act by its own time: `acts` = the mode that somebody named, a plan that was pressed, a yes that ended one. The time of the mode there is the one of the act that named it: a plan and
+   *  a yes have their own beside it, so of a mode that a yes wrote the older act stays told → the state, or null: nothing of it changes */
+  const stricterFor = (item) => { const s = String(item), i = s.indexOf(':'), program = i > 0 ? s.slice(0, i) : 'claude', blank = blankMode(program); return (a, b) => require('../server/hand-mode.js').inOrder(program, a || blank, b || blank) < 0; };
+  /** …and «Default» is as strict as what it stands for: a page's Resume lays the instance's own «Default permission mode» in that place (src/lib/session-lifecycle.js), and that may be the widest one of all. '' = the instance names none, or its settings cannot be read: the program's own, which asks */
+  const blankMode = (program) => { try { const { settings } = require('../harnesses').harnessOf(program), row = settings.rows.find((r) => r.key === 'defaultPermissionMode'); return String(require('../harness-settings.js').readRow(settings, row, (k) => readSettings()[k]) || ''); } catch { return ''; } };
+  const modesOn = (st, item, acts, facts, decided) => {
+    const had = require('../stated-picks.js').ofKey(st.sessionConfigs, item) || {}, was = actOn(facts, item).t; let row = had, t = was;
+    for (const a of acts) ({ row, at: t } = modeAct(row, t, a, stricterFor(item)));
+    if (t !== was) decide(facts, decided, item, 'permission', { t, page: null, counter: 0 }); else for (const field of MODE) if (row[field] !== had[field]) decided.add(UO.slotOf({ key: 'sessionConfigs', item, field }, false));
+    return JSON.stringify(row) === JSON.stringify(had) ? null : { ...st, sessionConfigs: { ...(st.sessionConfigs || {}), [item]: row } };
+  };
+  /** …AND A MODE THAT A PAGE NAMES, where a plan or a yes stands beside the one that is saved: its act goes by the same rule. `facts` = a request's, as it was judged: each act has a time of its own, one that finds the very mode there is an act too, and `items` are the conversations it speaks of; whatever stood beside
+   *  the mode is taken as it stood, so it may be asked twice. Without them (an older page's whole key): each mode it brings that is another one, now; what it leaves out is no act. → `data`, or a copy with those settings put right */
+  function modesKept(prev, data, facts = null, items = null) {
+    const was = prev.sessionConfigs || {}, is = (data && data.sessionConfigs) || {}, now = facts ? 0 : userStateNow(); let out = null; if (!facts && is === was) return data;
+    for (const item of new Set(items || Object.keys(is))) {
+      const had = was[item], c = is[item]; if (!had || !LAYER.some((f) => had[f]) || (!facts && (c === had || !c))) continue;
+      const before = actOn(_userStateFacts, item), act = facts ? actOn(facts, item) : null, its = c || {}; if (act ? act.all || sameAct(before, act) : !its.permission || (its.permission === had.permission && markOf(its) === markOf(had))) continue;
+      const { permission: _m, permissionByHand: _h, plan: _p, yes: _y, ...rest } = its, row = modeAct({ ...rest, ...Object.fromEntries(MODE_FIELDS.filter((f) => had[f] !== undefined).map((f) => [f, had[f]])) }, before.t, { names: its.permission || '', hand: its.permissionByHand, at: act ? act.t : now }, stricterFor(item)).row;
+      if (JSON.stringify(row) !== JSON.stringify(its)) (out ||= { ...is })[item] = row;
+    }
+    return out ? { ...data, sessionConfigs: out } : data;
+  }
   /** row B-bd46: WHAT A WINDOW WAS STARTED WITH IS AS OLD AS THAT START (`began`), however late the list takes it: what a person picked since, heard after that, is the later word. `was`, `is` = the list before and after it landed. (A press has a time of its own, `at`; the account is asked above) */
   const asStarted = (facts, decided, item, row, was, is, began) => {
     const { ofKey } = require('../stated-picks.js'), at = (st, f) => JSON.stringify((ofKey(st.sessionConfigs, item) || {})[f]);
-    const not = ['account', 'accountRan', 'permissionByHand', ...(row.over || []), ...(row.leaving ? ['permission'] : [])];
+    const not = ['account', 'accountRan', 'permissionByHand', ...(row.over || [])];
     for (const f of Object.keys(row.config || {})) if (!not.includes(f) && at(was, f) !== at(is, f)) decide(facts, decided, item, f, { t: Math.max(began, (f === 'permission' ? actOn(facts, item) : factOn(facts, item, f)).t), page: null, counter: 0 });
   };
-  /** did the mode that stands for the running one come with the window's, by the times the list keeps of its acts? */
-  const cameAlong = (facts, held, runs) => MODE.some((f) => sameAct(actOn(facts, runs), factOn(facts, held, f)));
-  /** a press that waited for the list (`at`), as it stands for one conversation now: a field somebody set there since keeps that */
-  const lastWord = (facts, item, r) => { if (!r || !r.at) return r; const config = { ...r.config }; for (const f of Object.keys(r.at)) if ((f === 'permission' ? actOn(facts, item) : factOn(facts, item, f)).t > r.at[f]) for (const x of f === 'permission' ? MODE : [f]) delete config[x]; return { ...r, config }; };
-  /** …the notes as a write leaves them. A «plan» picked for the running one itself has none, and an act of its own on one that has ends it */
-  function plansAfter(prev, next, after) {
-    const { ofKey } = require('../stated-picks.js'), of = (st, key) => ofKey(st.sessionConfigs, key) || {}, out = new Map();
-    for (const [held, runs, carried] of wentPairs()) {
-      if (of(next, runs).permission !== 'plan') continue;
-      const before = _userStateFacts.draft(), act = actOn(before, runs), now = actOn(after, runs), its = of(prev, held).permission || '', { permission: mode = '', permissionByHand = '' } = of(prev, runs);
-      if (mode === 'plan') { if (planOver.has(runs) && (!now.t || sameAct(act, now) || cameAlong(after, held, runs))) out.set(runs, planOver.get(runs)); continue; }   // (no time: past the week that an act is remembered)
-      if (!cameAlong(after, held, runs) && !(!carried && now.all)) continue;   // (what a settings file brought for the window, on its way at the change)
-      const same = mode ? mode === its && act.t > 0 && cameAlong(before, held, runs) : !carried || (!its && (!act.t || act.all || cameAlong(before, held, runs)));   // (what was saved is still on its way to it: what it has then is the window's; and so is a mode that one act took off both)
-      out.set(runs, same ? { own: null } : { own: { permission: mode, permissionByHand }, act });
-    }
-    return out;
-  }
-  /** a pick of the hub's as the running one takes it: no account (who pays goes along at the change alone: savedInto), and of an allowed plan what stood there before it, as old as it was, or nothing: its «plan» is a word of its own, or this
-   *  hub does not know what it went over (it began since) — it stays, the strict side. A plan pressed and allowed before the list took either (`undone`) never came to it */
-  function alsoFor(facts, decided, runs, r) {
-    const { account, permission, permissionByHand, ...rest } = r.config || {}, as = (mode) => ({ ...r, config: { ...rest, ...mode } }), note = planOver.get(runs);
-    if (permission === undefined || r.undone || (r.leaving && !note)) return as(null);
-    if (r.leaving && note.own) { decide(facts, decided, runs, 'permission', note.act); return as(note.own); }
-    if (r.leaving) allowedAt(facts, decided, runs, r);
-    return as({ permission, permissionByHand });
-  }
+  /** a press that waited for the list (`at`), as it stands for one conversation now: a field somebody set there since keeps that (its mode is asked above) */
+  const lastWord = (facts, item, r) => { if (!r || !r.at) return r; const config = { ...r.config }; for (const f of Object.keys(r.at)) if (f !== 'permission' && factOn(facts, item, f).t > r.at[f]) delete config[f]; return { ...r, config }; };
   /** row B-ea64: WHAT A PERSON SAVED WITH A CONVERSATION GOES ON WITH IT, through the same store and broadcast (PURE src/stated-picks.js savedInto). `from`, `to` = the two keys,
    *  `at` = when the id changed: the act's time, so a page's press for the new one made after it stands, though the list was held then and is written later. `stays` (row B-560b: the window keeps `from`): each setting is as old
    *  there as it is here, for the carry is nobody's act: a press made for either of the two and heard after it, late, is the newer word. `had`, `hadAt` (row B-69d0): `from`'s settings as they stood when `to` began, and that moment: no setting of theirs is younger than it. → {n: what went, as counts, config: the settings it took} · null (the list is HELD unread: ask again) */
@@ -1262,7 +1259,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     const gave = (r) => (r ? { n: r.n, config: r.config } : { n: null, config: {} });
     if (_savedIds && Number.isInteger(opts.n)) try { return gave(followNow({ upTo: opts.n, own: { ...opts, from: String(from || ''), to: String(to || '') } })); } catch (e) { if (e && e.code === 'store_unread') return null; throw e; }   // (a file that appeared at this write, and cannot be read: held from here on)
     const when = whenOf(opts.at), last = opts.had && opts.hadAt > 0 ? whenOf(opts.hadAt) : Infinity, since = Number.isFinite(when) ? Math.min(when, last) : when, r = require('../stated-picks.js').savedInto(cur, String(from || ''), String(to || ''), { ...opts, emptied: emptiedAfter(String(to || ''), since, cur) }), how = actAt(when);   // (`since`: what somebody set back to nothing on the new one from then on stays empty)
-    if (r && opts.stays) { const facts = _userStateFacts.draft(), slot = (item, field) => UO.slotOf({ key: 'sessionConfigs', item: String(item), field }, false), act = (f) => { const a = UO.factAt(facts, slot(from, f)) || { page: null, counter: 0, t: 0 }; return a.t > last ? { page: null, counter: 0, t: last } : a; }; how.writers = new Map(Object.keys(r.config).map((f) => [slot(to, f), act(f)])); }   // (no act on it is remembered: older than any)
+    if (r && opts.stays) { const facts = _userStateFacts.draft(), slot = (item, field) => UO.slotOf({ key: 'sessionConfigs', item: String(item), field }, false), act = (f) => { const a = UO.factAt(facts, slot(from, f)) || { page: null, counter: 0, t: 0 }; return a.t > last ? { page: null, counter: 0, t: last } : a; }; how.writers = new Map(toldOf(r.config).map((f) => [slot(to, f), act(f)])); }   // (no act on it is remembered: older than any)
     if (!opts.stays) how.writers = cameBy(_userStateFacts.draft(), String(from), String(to), r ? r.config : {}, since, r ? { ...cur, ...r.state } : cur);
     if (r || (how.writers && how.writers.size)) writeUserState({ ...cur, ...(r ? r.state : {}) }, how);
     return gave(r);
@@ -1358,6 +1355,18 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     // the read turned them in memory and handed its own rewrite to the ONE writer (no slot changed by an act: no fact moves as «now», F5);
     // the run is recorded only once that version LANDED — a write that fails there REJECTS (nothing recorded; the next start runs it again)
     userStateHold.after((ok) => (ok ? resolve({ keys: keys.length, moved }) : reject(Object.assign(new Error('user-state.json: the turned folder keys are not on disk yet — not recorded; tried again at the next start'), { code: 'not-landed' }))));
+  });
+
+  /** row B-4e07: THE LIST OF A HUB FROM BEFORE THAT RULE, once (src/server/migrations.js 2026-12-plan-beside-mode; PURE src/saved-mode.js planBeside). There a «plan» that was pressed stood over the mode, and its yes wrote over it. It stands beside it from here on, as old as that press, and a yes ends it as it did. The
+   *  place beneath is empty, and nobody's word: older than any act. Recorded only once that write LANDED. A HELD LIST IS WAITED FOR, and laid out in the turn it reads, before anything else is heard of it: a «plan» that a person picks after that is a choice for every start. A hub that ends before
+   *  that has recorded nothing, and nobody has picked anything there. Where a person puts another list, or an empty one, in the place of a damaged one, nothing of the older hub is left to lay out (`gone`), and what comes is a value. → Promise<{rows, moved}> */
+  router.plansBeside = () => new Promise((resolve, reject) => {
+    let cur; try { cur = readUserState(); } catch (e) { if (!(e && e.code === 'store_unread')) throw e; _plansOwed = (gone) => { if (gone) resolve({ rows: 0, moved: 0 }); else router.plansBeside().then(resolve, reject); }; return; }
+    const all = Object.entries((cur && cur.sessionConfigs) || {}), is = {}, facts = _userStateFacts.draft(), decided = new Set(); let moved = 0;
+    for (const [item, c] of all) { const row = planBeside(c, actOn(facts, item).t); is[item] = row || c; if (!row) continue; decide(facts, decided, item, 'permission', { t: 0, page: null, counter: 0 }); moved++; }
+    if (!moved) { resolve({ rows: all.length, moved }); return; }
+    writeUserState({ ...cur, sessionConfigs: is }, { facts, decided, along: false });
+    userStateHold.after((ok) => (ok ? resolve({ rows: all.length, moved }) : reject(Object.assign(new Error('user-state.json: the plans laid beside their modes are not on disk yet: not recorded, tried again at the next start'), { code: 'not-landed' }))));
   });
 
   /** the rename's follow G8 (主开发 r11541): the START's read runs before the machines list is built (server.js makes it later), so its
@@ -1537,10 +1546,11 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   // wired in src/server/mounts-plugins-wiring.js) lands before any later save can; at the next notify it would go over that later one
   const _userStateLiftHooks = [];
   router.onUserStateLift = (fn) => { if (typeof fn === 'function') _userStateLiftHooks.push(fn); };
+  let _plansOwed = null;   // row B-4e07: the list of an older hub, held at this start, is laid out by the rule before any of that lands (plansBeside)
   const userStateHold = SH.create({
     file: USER_STATE_FILE,
     valid: (v) => !!v && typeof v === 'object' && !Array.isArray(v),
-    onLift: () => { userStateAgain('its hold lifted'); for (const fn of _userStateLiftHooks) { try { fn(); } catch (e) { console.warn('[user-state] a lift hook failed:', (e && (e.code || e.name)) || 'error'); } } },
+    onLift: () => { userStateAgain('its hold lifted'); const owed = _plansOwed; _plansOwed = null; if (owed) owed(); for (const fn of _userStateLiftHooks) { try { fn(); } catch (e) { console.warn('[user-state] a lift hook failed:', (e && (e.code || e.name)) || 'error'); } } },
     // B-0248 (c) (lane bl-loop-b): THE STORE WRITER's — a write that held the loop for its rename before its own answer. At the
     // LANDING (once a write — a burst of changes is one): every page told the state that landed, then the write hook (the archived
     // list the groups judge) — never ahead of the disk; a write that changed no state (its facts alone, the read's own rewrite) tells nothing
@@ -1589,22 +1599,24 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
    *  that alone (savedNote, below; conversation-ops noteFollows): was it picked since I began? What was said of the EARLIER id after the change (somebody opened that one again) is no word about the one that went on, and of some no act is
    *  remembered: older than any (0). AN EMPTY PLACE HAS ITS ACT TOO: a mode set back to «Default», an account taken off, under the earlier id before the change, is as much a word of a person, and is said as such of the new one, where nothing stands
    *  and nothing was said, or by a settings file alone that was brought in before (`st` = the list as the carry leaves it). `facts`: the list's, or a draft of them, which takes them too → `writers`: [the place] → that act */
+  /** (row B-4e07: a plan and a yes have times of their own and no act here; where they come along, the act of the mode that they stand beside is told) */
+  const toldOf = (config) => { const all = Object.keys(config); return [...all.filter((f) => !LAYER.includes(f)), ...(all.some((f) => LAYER.includes(f)) && !all.includes('permission') ? ['permission'] : [])]; };
   const cameBy = (facts, from, to, config, when, st, writers = new Map()) => {
-    const slot = (item, field) => UO.slotOf({ key: 'sessionConfigs', item, field }, false), { ofKey } = require('../stated-picks.js'), none = (id, f) => !(ofKey((st || {}).sessionConfigs, id) || {})[f];
-    for (const f of ['permission', 'effort', 'account']) { const said = (id) => (f === 'permission' ? actOn(facts, id) : factOn(facts, id, f)), a = said(from); if (f in config || !none(from, f) || !none(to, f) || !(a.t > 0) || a.all || a.t > when || said(to).t > (said(to).all ? a.t : 0)) continue; const act = { t: a.t, page: a.page, counter: a.counter, digest: a.digest || null }; writers.set(slot(to, f), act); UO.decideBy(facts, slot(to, f), act); }
-    for (const f of Object.keys(config)) { const a = factOn(facts, from, f), act = a.t > 0 && !(a.t > when) ? { t: a.t, page: a.page, counter: a.counter, digest: a.digest || null } : { t: 0, page: null, counter: 0 }; writers.set(slot(to, f), act); UO.decideBy(facts, slot(to, f), act); }
+    const slot = (item, field) => UO.slotOf({ key: 'sessionConfigs', item, field }, false), { ofKey } = require('../stated-picks.js'), its = (id) => ofKey((st || {}).sessionConfigs, id) || {}, none = (id, f) => (f === 'permission' ? !savedMode(its(id)) && !yesOf(its(id)) : !its(id)[f]), told = toldOf(config);
+    for (const f of ['permission', 'effort', 'account']) { const said = (id) => (f === 'permission' ? actOn(facts, id) : factOn(facts, id, f)), a = said(from); if (told.includes(f) || !none(from, f) || !none(to, f) || !(a.t > 0) || a.all || a.t > when || said(to).t > (said(to).all ? a.t : 0)) continue; const act = { t: a.t, page: a.page, counter: a.counter, digest: a.digest || null }; writers.set(slot(to, f), act); UO.decideBy(facts, slot(to, f), act); }
+    for (const f of told) { const a = factOn(facts, from, f), act = a.t > 0 && !(a.t > when) ? { t: a.t, page: a.page, counter: a.counter, digest: a.digest || null } : { t: 0, page: null, counter: 0 }; writers.set(slot(to, f), act); UO.decideBy(facts, slot(to, f), act); }
     return writers;
   };
   /** row B-4e07: THE ACCOUNTS THAT A SETTINGS FILE REALLY CHANGES (`was`, `is` = the settings before and after it): it decides the whole list by one fact, and to each conversation that it names with another account than it had it gave that one, by an act of its own time (`gave`, below). One that it only says once
    *  more stays the act's that gave it. A conversation that is not in the file loses what was saved with it, and has no act of that: no more is said of it here. No more of them than one write may name one by one */
   const accountsGiven = (was, is, t) => { const { ofKey } = require('../stated-picks.js'), acct = (c) => (c && typeof c.account === 'string' ? c.account : ''), out = new Map(); if (was !== is) for (const [item, c] of Object.entries(is || {})) { if (acct(c) === acct(ofKey(was, item))) continue; if (out.size >= UO.MAX_WHOLE_MOVES) break; out.set(UO.slotOf({ key: 'sessionConfigs', item, field: 'account' }, false), { t, page: null, counter: 0 }); } return out; };
-  /** WHAT IS SAVED WITH A CONVERSATION BY NOW, for the note of a run of it → {is: {permission, effort, account}, hand: its mode's mark, at: {each: when it was said, in the list's clock; 0 = older than any act; null = none is remembered}, now: that clock, from: an act since then would be remembered, file: {each: by a settings file, which speaks of every conversation; the account goes by the act that gave it, and a file that only says it once more gave nothing}, came(pays): did that account come along from an earlier id (row B-4e07), as the one that the run paid by there, or as one that waited there for its next start, where this run was started on another account since (one that pays by what that run paid by has it waiting still): by the act that gave it, which is that id's own or older than the change, and only where none is remembered by what the two say, leads(from): do the
+  /** WHAT IS SAVED WITH A CONVERSATION BY NOW, for the note of a run of it → {is: {permission, effort, account}, hand: its mode's mark, plan, yes: what stands beside that mode, or null, blank: what a page starts in where no mode is saved (row B-4e07), at: {each: when it was said, in the list's clock; 0 = older than any act; null = none is remembered}, now: that clock, from: an act since then would be remembered, file: {each: by a settings file, which speaks of every conversation; the account goes by the act that gave it, and a file that only says it once more gave nothing}, came(pays): did that account come along from an earlier id (row B-4e07), as the one that the run paid by there, or as one that waited there for its next start, where this run was started on another account since (one that pays by what that run paid by has it waiting still): by the act that gave it, which is that id's own or older than the change, and only where none is remembered by what the two say, leads(from): do the
    *  changes of ids that this list has followed lead from that id to THIS one (one id may have gone on as two); null: not known just now} · null: the list is held unread */
   router.savedNote = (program, id) => {
     let st; try { st = readUserState(); } catch (e) { if (e && e.code === 'store_unread') return null; throw e; }
-    const { ofKey, byHandOf } = require('../stated-picks.js'), key = `${program}:${id}`, c = ofKey(st.sessionConfigs, key) || {}, said = (f) => !!UO.factAt(_userStateFacts, UO.slotOf({ key: 'sessionConfigs', item: key, field: f }, false)) || !!_userStateFacts.get(UO.keySlotOf('sessionConfigs'));
+    const { ofKey } = require('../stated-picks.js'), key = `${program}:${id}`, c = ofKey(st.sessionConfigs, key) || {}, said = (f) => !!UO.factAt(_userStateFacts, UO.slotOf({ key: 'sessionConfigs', item: key, field: f }, false)) || !!_userStateFacts.get(UO.keySlotOf('sessionConfigs'));
     const each = (fn) => Object.fromEntries(['permission', 'effort', 'account'].map((f) => [f, fn(f)])), gave = (k) => UO.factAt(_userStateFacts, UO.slotOf({ key: 'sessionConfigs', item: k, field: 'account' }, false)) || NEVER, act = each((f) => (f === 'permission' ? actOn(_userStateFacts, key) : f === 'account' ? gave(key) : factOn(_userStateFacts, key, f)));
-    return { is: each((f) => (typeof c[f] === 'string' ? c[f] : '')), hand: byHandOf(c), at: each((f) => ((f === 'permission' ? MODE : [f]).some(said) ? act[f].t : null)), now: userStateNow(), from: userStateNow() - UO.MAX_ACT_AGE_MS, file: each((f) => act[f].all === true), came: (pays = null, left = null) => {   // (`left`: asked of the change that led away from that id alone, and whether the account went along there as one that waits for its next start) (older than the change: the carry gives it the time of a file that was brought in behind that act, cameBy, and the earlier id may have had another one since, opened again)
+    return { is: each((f) => (typeof c[f] === 'string' ? c[f] : '')), hand: markOf(c), plan: planOf(c), yes: yesOf(c), blank: blankMode(program), at: each((f) => ((f === 'permission' ? MODE : [f]).some(said) ? act[f].t : null)), now: userStateNow(), from: userStateNow() - UO.MAX_ACT_AGE_MS, file: each((f) => act[f].all === true), came: (pays = null, left = null) => {   // (`left`: asked of the change that led away from that id alone, and whether the account went along there as one that waits for its next start) (older than the change: the carry gives it the time of a file that was brought in behind that act, cameBy, and the earlier id may have had another one since, opened again)
       if (!_savedIds) return false; const back = new Set([String(id)]), led = [], its = act.account; for (const x of [..._savedIds.all().changes].reverse()) if (x.program === program && x.n <= _savedAt.followed && back.has(x.to)) { back.add(x.from); led.push(x); }
       return led.some((x) => { const waits = () => !!waiting(_userStateFacts, st, key, x, whenOf(x.at, x.n)); if (left !== null && (x.from !== String(left) || !waits())) return false; if (c.account && x.pays !== c.account && (x.pays === pays || !waits())) return false; const from = `${program}:${x.from}`; return its.t > 0 ? sameAct(its, gave(from)) || its.t <= whenOf(x.at, x.n) : !!c.account && (ofKey(st.sessionConfigs, from) || {}).account === c.account; });
     }, leads: (from) => {
@@ -1842,9 +1854,8 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   function writeUserFacts(draft, now) {
     const next = { ...readUserState(), [UO.CLOCK_KEY]: now };
     _userStateFacts.sweep(draft, now);
-    const plans = plansAfter(next, next, draft);
     writeUserStateFile(next, draft);   // (the cache and the facts move in its `accepted`)
-    planOver = plans; _userFactsAlone++;   // (row B-560b)
+    _userFactsAlone++;
   }
 
   let _userStateTurnedAtRead = 0;   // the rename U1's follow (F2): how many old-form folder keys the last whole read turned
@@ -1958,10 +1969,10 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   /** …what a write changes for the one it changes for the other too, as the same act and of the same time (the rule: src/stated-picks.js savedAlong). `j` = a page's request as it was judged (UO.judgeRequest): its acts have times of their
    *  own, and the later one stands, whoever made it; each act that goes along decides the field there as it does here. Without it (an older page's whole key): what is changed, at the time of the write. `t`: the write is the act of
    *  ANOTHER TIME (actAt: a change of the id the window holds, followed late). The running one was begun in that window behind that change: whatever it has, and whatever was said of it itself, is the later word, field by field, one set back to
-   *  «Default» too, by no clock; a settings file is one where it was brought in after that time → `data`, or a copy with that in it */
+   *  «Default» too, by no clock; and one that waits for its own carry yet has all of it then, with what was pressed in between (row B-4e07); a settings file is one where it was brought in after that time → `data`, or a copy with that in it */
   function alongside(prev, data, j = null, t = null, acts = null, waits = null) {
     if (!data || data.sessionConfigs === prev.sessionConfigs) return data;
-    const pairs = wentPairs(); if (!pairs.length) return data;
+    const pairs = wentPairs().filter(([, , carried]) => t === null || carried); if (!pairs.length) return data;
     const slot = (item, field) => UO.slotOf({ key: 'sessionConfigs', item, field }, false), here = (item, field) => !!j && j.writers.has(slot(item, field));
     const last = (item, fields) => fields.map((f) => { const x = j && UO.factAt(j.facts, slot(item, f)); return x && { ...x, here: here(item, f) }; }).filter(Boolean).sort((x, y) => y.t - x.t || y.counter - x.counter);   // the acts on them, the newest first
     const mine = (held, changed) => last(held, changed).find((x) => x.here);   // …and the one this request brings
@@ -1969,13 +1980,46 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     const before = _userStateFacts.draft(), picked = (held, runs) => { const own = factOn(before, runs, 'account'); return own.all || !(own.t > 0) ? null : !sameAct(own, factOn(before, held, 'account')); };   // whose the running one's account is, by the acts from before this write (what came with the window's has the window's act; a settings file is nobody's pick)
     const own = (runs) => require('../stated-picks.js').ofKey(prev.sessionConfigs, runs) || {}, stands = t === null ? null : (runs, all) => all.some((f) => { const x = factOn(before, runs, f); return own(runs)[f] !== undefined || (x.all ? x.t > t : x.t > 0); });
     const more = require('../stated-picks.js').savedAlong(prev, data, pairs, { later, acted: here, picked, stands }, waits); if (!more) return data;
-    if (j) for (const [held, runs, field, changed] of more.went) { const a = mine(held, changed); if (a) { UO.decideBy(j.facts, slot(runs, field), a); j.decided.add(slot(runs, field)); } }
+    if (j) for (const [held, runs, field, changed] of more.went) { const a = LAYER.includes(field) ? null : mine(held, changed); if (a) { UO.decideBy(j.facts, slot(runs, field), a); j.decided.add(slot(runs, field)); } }
     else if (acts) for (const [held, runs, field] of more.went) { const a = acts.get(slot(held, field)) || (MODE.includes(field) ? acts.get(slot(held, 'permission')) : null); if (a) acts.set(slot(runs, field), a); }   // (what the hub carries is nobody's act there either: whose the account is, is asked of it at the next press)
     return more.sessionConfigs === data.sessionConfigs ? data : { ...data, sessionConfigs: more.sessionConfigs };
+  }
+  const WHO_PAYS = ['account', 'accountRan', require('../stated-picks.js').SAVED_PIN];
+  /** …the later ids of these conversations (`keys`), by the changes this list has followed, and the ones that windows' programs went on in from there (`pairs`) → Map(`<key>\n<later key>` → {pair, when: the first change on that way}) */
+  function ledPairs(keys, pairs) {
+    const out = new Map(); if (!_savedIds || !Number.isInteger(_savedAt.followed)) return out;
+    const changes = _savedIds.all().changes.filter((c) => c.program && c.n <= _savedAt.followed); if (!changes.length) return out;
+    for (const key of keys) {
+      const way = new Map([[key, Infinity]]); for (const c of changes) { const from = `${c.program}:${c.from}`, to = `${c.program}:${c.to}`; if (!way.has(from) || way.has(to)) continue; const when = Math.min(way.get(from), whenOf(c.at, c.n)); way.set(to, when); out.set(`${key}\n${to}`, { pair: [key, to], when }); }
+      for (const [held, runs] of pairs) if (held !== key && way.has(held) && !way.has(runs)) out.set(`${key}\n${runs}`, { pair: [key, runs], when: way.get(held) }); }
+    return out;
+  }
+  /** WHAT A PAGE PICKED FOR AN EARLIER ID BEFORE THAT ONE CHANGED, heard behind the change (row B-4e07: the list was held, or the page was away): it is as much the later id's as what went along at the change, each act of the request by itself (`j.acts`, UO.judgeRequest: those that a later word beat for the earlier id too).
+   *  A mode is laid there as the act of its own time (modesOn), anything else by the rule of what goes along (savedAlong), where nobody said anything later of that one, nor had it a value of its own that did not come along. Who pays goes no way: that was decided at the change. `person`: a mark of a hand stands on a person's page alone → `data`, or a copy */
+  function heardLate(prev, data, j, person) {
+    const acts = (j.acts || []).map((x) => ({ ...x, all: [...x.ops, ...x.lost].filter((op) => op.key === 'sessionConfigs') })).filter((x) => x.all.length); if (!acts.length) return data;
+    const { ofKey, savedAlong } = require('../stated-picks.js'), pairs = wentPairs(), led = ledPairs(new Set(acts.flatMap((x) => x.all.map((op) => op.item))), pairs); for (const [a, b] of pairs) led.delete(`${a}\n${b}`); if (!led.size) return data;   // (the one a window's program runs has it already: alongside)
+    const its = (id) => ofKey(prev.sessionConfigs, id) || {}, fact = (id, f) => (f === 'permission' ? actOn(_userStateFacts, id) : factOn(_userStateFacts, id, f)), alike = (a, b) => JSON.stringify(a) === JSON.stringify(b); let st = data;
+    // what the later id had of its own as the id changed stood over what went along then, and does now. Of a MODE that is sure only where a page picked it and the earlier id was not set anew since; in doubt the stricter of the two stands. Of anything else the pick goes on
+    const ownThere = (from, to, all, when, pick = '') => all.some((f) => { const act = fact(to, f), then = fact(from, f), anew = then.t > when, v = its(to)[f]; if (!v || (act.t > 0 && !act.all ? sameAct(act, then) : alike(v, its(from)[f]))) return false; return f === 'permission' ? (!!act.page && !anew) || !stricterFor(from)(pick, v) : !anew; });
+    for (const x of acts) for (const { pair: [from, to], when } of led.values()) {
+      const ops = x.all.filter((op) => op.item === from), by = { t: x.t, page: x.page, counter: x.counter, digest: x.digest }, of = (f) => (ops.find((op) => op.field === f) || {}).value || ''; if (!ops.length || x.t > when) continue;
+      if (ops.some((op) => op.field === 'permission') && !ownThere(from, to, ['permission'], when, of('permission'))) {
+        const was = actOn(j.facts, to).t, laid = modesOn(st, to, [{ names: of('permission'), hand: person ? of('permissionByHand') : '', at: x.t }], j.facts, j.decided); if (laid) st = laid; if (actOn(j.facts, to).t !== was) decide(j.facts, j.decided, to, 'permission', by);
+      }
+      const rest = ops.filter((op) => !MODE.includes(op.field)); if (!rest.length) continue;
+      const at = ofKey(st.sessionConfigs, to), was = { sessionConfigs: { [from]: its(from), ...(at ? { [to]: at } : {}) } }, is = handsKept(was, UO.applyOps(was, rest), person), slot = (f) => UO.slotOf({ key: 'sessionConfigs', item: to, field: f }, false);
+      const later = (_held, _runs, _changed, all) => all.some((f) => WHO_PAYS.includes(f) || MODE.includes(f) || (UO.factAt(j.facts, slot(f)) || NEVER).t > x.t) || ownThere(from, to, all, when);
+      const more = savedAlong(was, is, [[from, to]], { later, acted: (item, f) => item === from && rest.some((op) => op.field === f) }); if (!more) continue;
+      for (const [, , f] of more.went) { UO.decideBy(j.facts, slot(f), by); j.decided.add(slot(f)); }
+      const configs = { ...st.sessionConfigs }; if (more.sessionConfigs[to]) configs[to] = more.sessionConfigs[to]; else delete configs[to]; st = { ...st, sessionConfigs: configs };
+    }
+    return st;
   }
   function writeUserState(data, { facts = null, decided = null, writer = null, writers = undefined, omits = false, whole = false, maxMoves = Infinity, along = true, followed = null, waits = null } = {}) {
     const prev = _userStateCache || readUserState();
     if (along && !whole && !facts) data = alongside(prev, data, null, writer && Number.isFinite(writer.t) ? writer.t : null, writers, waits);   // (row B-560b: a page's request brings it with it, the hub's own save of a pick too; an import is nobody's pick in a window)
+    if (omits) data = modesKept(prev, data);   // (row B-4e07: an older page's whole key. A request that was judged, and the hub's own save of a pick, have done it by their acts; what the hub carries from one id to another names no mode, and its plan and its yes go with it)
     data = placesKept(prev, data, (backend, account, model) => { try { return (getAccounts?.()?.providerModelFor?.(account, backend, model) || {}).ok === true; } catch { return false; } });   // (row B-206b: src/stated-picks.js ⑬)
     // lane sidebar-echo-order («once» is on disk before it is said): the next state and its FACTS are ONE write; a write REFUSED (held,
     // a file that appeared, a full disk at the exclusive create) changes nothing here, and its caller says so. B-0248 (c): the change
@@ -2002,13 +2046,11 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     if (turned.length) UO.moveFolderFacts(draft, turned);   // (G8: before the diff — the turned keys are no act of «now»)
     // (round 10, MUST 3: `omits` = an old page's whole key — what it lacks is its ignorance; every other writer is an act at its time)
     const seen = {};
-    UO.moveFacts(draft, prevT, after, now, decided || new Set(), writer, undefined, omits, whole ? UO.KEYS : null, maxMoves, seen);   // (an import decides every key whole, at its time)
+    UO.moveFacts(draft, prevT, after, now, decided || new Set(), writer, undefined, omits, whole ? UO.KEYS : null, maxMoves, seen, (op) => op.key === 'sessionConfigs' && LAYER.includes(op.field));   // (an import decides every key whole, at its time)
     keptDropArchived(seen.moves);   // r11114: the kept seed's drop from the road's own change (asked first whether it is active)
     _userStateFacts.sweep(draft, now);   // a fact older than a week is dropped HERE, at most hourly (no op old enough to need it is applied)
-    const plans = whole ? new Map() : plansAfter(prev, next, draft);   // (an import is nobody's pick in a window: a «plan» it brings is the conversation's own)
     writeUserStateFile(next, draft);   // a refusal by name throws here, nothing moved; else the cache (THE PENDING STATE) and the facts
     // move in its `accepted` — and every page is told the state, and the write hook runs, at the LANDING (userStateLanded)
-    planOver = plans;   // (row B-560b)
   }
 
   // round 9: THE HUB'S CLOCK MARK IS TAKEN AT BOOT — the state (and its mark) read and the clock taken once, before the routes serve
@@ -2090,7 +2132,8 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     const now = userStateNow();
     // round 7: THE LATER ACT WINS — each op judged against its slot's fact by the act's age (UO.judgeRequest)
     const j = UO.judgeRequest(_userStateFacts.draft(), r.page, r.list, cur, now);
-    const next = j.ops.length ? alongside(cur, handsKept(cur, UO.applyOps(cur, j.ops), personAsks(req)), j) : cur;   // (row B-560b: …and what it changes in a window whose program went on in another conversation)
+    const items = [...new Set(j.ops.filter((o) => o.key === 'sessionConfigs' && MODE.includes(o.field)).map((o) => o.item))], kept = (st, more = []) => (items.length ? modesKept(cur, st, j.facts, [...items, ...more]) : st);   // (row B-4e07: a mode it names ends the plan beside it, and where it stands over a yes is asked)
+    const next = heardLate(cur, j.ops.length ? kept(alongside(cur, kept(handsKept(cur, UO.applyOps(cur, j.ops), personAsks(req))), j), wentPairs().map(([, runs]) => runs)) : cur, j, personAsks(req));   // (row B-560b: …and what it changes in a window whose program went on in another conversation; row B-4e07: and in the later id of one that changed since)
     // the state and its facts ONE write, answered after it — a write that fails moves neither, and is said by name
     const lastB = r.list[r.list.length - 1];
     const last = lastB ? { page: r.page, counter: lastB.seq, t: Math.floor(Math.min(now - lastB.age, now)) } : null;   // (round 8: the act's time)
@@ -2406,6 +2449,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     if (why) { res.status(403).json({ error: `only the person, on this VibeSpace page, replaces ${h.file} — it could not be read (damaged)`, code: 'store_person_only', why, held: h }); return false; }
     try { const aside = STORE_SECTIONS[section].hold.setAside(); console.warn(`[persistence] ${h.file} was damaged — set aside as ${aside} for a person's whole replace`); }   // B-ae8c (r11934): a file by its whole path, never a name-shaped call
     catch (e) { res.status(500).json({ error: `${h.file} could not be set aside (${(e && (e.code || e.message)) || e}) — nothing was replaced`, code: 'store_set_aside_failed' }); return false; }
+    if (section === 'userState' && _plansOwed) { const owed = _plansOwed; _plansOwed = null; owed(true); }   // (row B-4e07)
     return true;
   };
   // R7 — THE PAGE'S ONE FACE reads the holds here: the boot and every reconnect (a word said while a page was away never arrives)
@@ -2515,7 +2559,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     take('settings', readSettings);
     take('customThemes', themesOut);   // B-0248 (c): what LANDED (the three stores the writer writes)
     take('layouts', readLayouts);
-    take('userState', () => UO.personKeys(userStateOut()));   // lane sidebar-echo-order: stateRev / stateBatches are the server's, never exported
+    take('userState', () => listAsValues(UO.personKeys(userStateOut())));   // lane sidebar-echo-order: stateRev / stateBatches are the server's, never exported
     take('bookmarks', bookmarksOut);
     take('tasks', () => getTasks?.()?.exportBundle?.() || null);
     take('pricing', () => getUsageHistory?.()?.pricingTable?.() || null);
@@ -2650,7 +2694,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
       if (setAsideSaid.includes('settings.json')) settingsAgain('a person\'s import replaced the damaged settings', { afterWrite: true });
       apply('customThemes', (d) => { if (d && typeof d === 'object') { writeCustomThemes(d); } });
       apply('layouts', (d) => { if (d && typeof d === 'object') writeLayouts(d); });
-      apply('userState', (d) => { if (d && typeof d === 'object') { let was = {}; try { was = readUserState(); } catch { } writeUserState(handsKept(was, d, personAsks(req)), { whole: true }); } });   // (row B-4492: a mode «picked by hand» in the file is one where a person imports it)
+      apply('userState', (d) => { if (d && typeof d === 'object') { let was = {}; try { was = readUserState(); } catch { } writeUserState(handsKept(listAsValues(was), listAsValues(d), personAsks(req)), { whole: true }); } });   // (row B-4492: a mode «picked by hand» in the file is one where a person imports it · row B-4e07: a mode in a file is a value, «plan» too, and what stood beside the ones it replaces is gone with them)
         // lane sidebar-echo-order r10: a person's import is an ACT at its time — an act made before it, re-sent after, does not land over it
       apply('bookmarks', (d) => { if (Array.isArray(d)) writeBookmarks(d); });   // (every page told at its landing — the hold's onLanded)
       // lane lg-store-writes, the census cure ((b)): the groups not on disk at the bound stop the import before the other stores — said

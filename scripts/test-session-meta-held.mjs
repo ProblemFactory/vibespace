@@ -345,7 +345,7 @@ console.log('⑭ r3245 (2) / r3749 — a torn record the person removed is resta
   ok(!!(g && !unread(g) && g.accountId === 'acct-vs-smheld-removed-live' && g.host === 'machine-vs-smheld-removed-live' && g.taskId === 'g-vs-smheld-removed-live' && R && !unread(R) && !R.accountId && !R.host),
     `a torn record the person REMOVED after its copy reads as what its live conversation knows — its account (${g && g.accountId}), machine, group — never an empty record a stub would spread; RED (the lift handed an empty record): none of them (${R && JSON.stringify(R)})`, { g, R });
   // 主开发 r16359 / r15096: …and what a restart of it reads (who started it; what was saved with the conversation as the run began), by both restatements
-  const BOTH = 'startedByKey: s._startedByKey, savedAtStart: s._savedAtStart }', whole = onDisk('vs-smheld-sock-torn-4');
+  const BOTH = 'startedByKey: s._startedByKey, savedAtStart: s._savedAtStart, beforePlan: s._beforePlan || undefined }', whole = onDisk('vs-smheld-sock-torn-4');
   const N = await scene(mk14(M14.load('src/server/session-stdout.js', anchored(SSsrc, BOTH, '}', 'the live extras without the two'), 'two-unsaid')), 'vs-smheld-removed-live-two');
   ok(!!g && g.startedByKey === false && !!g.savedAtStart && g.savedAtStart.effort === 'low' && !!whole && whole.startedByKey === true && !!whole.savedAtStart && whole.savedAtStart.permission === 'plan',
     'a torn record restated (after its removal, and by a whole write) says who started the run and what was saved as it began', { g: g && [g.startedByKey, g.savedAtStart], whole: whole && [whole.startedByKey, whole.savedAtStart] });

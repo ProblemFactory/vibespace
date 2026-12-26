@@ -15,6 +15,7 @@ import { sessionDisplayName } from '../session-name.js'; // lane session-title-r
 import { defaultArgsSay } from './mode-args-said.js'; // row B-4492: the default extra args name a permission mode too
 import { browserFactWords } from '../browser-fact.js'; // lane S2: THE browser fact's words (the card's chip prints them)
 import { chipWords as stoppedChipWords } from '../stopped-by.js'; // lane auto-resume-bulk: WHY it stopped — the card's mark («因用量停止 · 重置 14:00»)
+import { savedMode as startsIn, byHandOf } from '../saved-mode.js'; // PURE CJS (row B-4e07): the mode a conversation starts in, a plan that stands beside the saved one first
 import { stashHintChip } from './stash-strip.js'; // 2026-09-27: "N waiting" — what waits for this agent's next turn (the stash fact)
 import { stoppedWhyOf, keptAccountOf } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: a stopped row says WHY (its process ended while the server was down)
 import { createBackendIcon, createAgentKindIcon, createModeBackendIcon, getBackendMeta, getAgentKindMeta, getAgentRoleLabel, getAgentRoleShortLabel, getSessionKey, backendFeatureCaps, forkCannotBeMade, settingsPrefixFor, billingRow, effortDoorViewFor, effortPopoverRow, effortLabel, uiRow, accountBound } from './agent-meta.js';
@@ -616,7 +617,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
     const cfg = state.getSessionConfig?.(s) || {};
     const acctLabel = cfg.account === 'subscription' ? tr('Subscription')
       : cfg.account ? ((app._accounts?.accounts || []).find(a => a.id === cfg.account)?.name || cfg.account) : null;
-    const parts = ['model', 'effort', 'permission'].filter(k => cfg[k]).map(k => `${k}: ${cfg[k]}`);
+    const its = { ...cfg, permission: startsIn(cfg) }, parts = ['model', 'effort', 'permission'].filter(k => its[k]).map(k => `${k}: ${its[k]}`);
     if (acctLabel) parts.push(`account: ${acctLabel}`);
     let dot = card.querySelector('.config-corner-dot');
     if (!parts.length) { dot?.remove(); return; }
@@ -721,7 +722,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
       legendTimer = setTimeout(() => {
         removeLegend();
         const cfg = state.getSessionConfig?.(s) || {};
-        const cfgParts = ['model', 'effort', 'permission'].filter(k => cfg[k]).map(k => cfg[k]);
+        const cfgParts = [cfg.model, cfg.effort, startsIn(cfg)].filter(Boolean);
         if (cfg.account) cfgParts.push(cfg.account === 'subscription' ? tr('Subscription') : ((app._accounts?.accounts || []).find(a => a.id === cfg.account)?.name || cfg.account));
         const dot = (color, dim) => `<span class="ilp-dot" style="background:${color};${dim ? 'opacity:.45' : ''}"></span>`;
         const connColor = (s.status === 'live' || s.status === 'tmux') ? 'var(--green)' : s.status === 'external' ? 'var(--yellow, #e5c07b)' : 'var(--text-dim)';
@@ -975,7 +976,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
     // and applies to ALL resume paths via app.resumeSession's savedCfg lookup).
     // Empty string = no override (use global default).
     const savedCfg = state.getSessionConfig?.(s) || {};
-    const overrides = { model: savedCfg.model || '', effort: savedCfg.effort || '', permission: savedCfg.permission || '', permissionByHand: savedCfg.permissionByHand || '', account: savedCfg.account || '' };
+    const overrides = { model: savedCfg.model || '', effort: savedCfg.effort || '', permission: startsIn(savedCfg), permissionByHand: byHandOf(savedCfg), account: savedCfg.account || '' };
     let stays = null;   // row B-206b: what is said at the account's row of the model that does not go along; a press there says it, then saves
     const persistOverrides = (key = '') => {
       if (key === 'permission') overrides.permissionByHand = overrides.permission;   // row B-4492: this row is a person's hand (src/stated-picks.js ⑪); another row's change leaves the mark as it was
@@ -983,7 +984,9 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
       // the popover edits FOUR keys of the conversation's config — everything else it holds (the
       // pool pin, the model lock, the response style…) rides along untouched (verify r1: a fresh
       // four-key object erased the rest at every pick here)
-      state.setSessionConfig?.(s, { ...(state.getSessionConfig?.(s) || {}), ...overrides });
+      // (row B-4e07: only the mode's own row names one. What it shows may be a plan that stands beside the saved mode, and a press on any other row leaves both as they are)
+      const { permission, permissionByHand, ...rest } = overrides, names = key === 'permission';
+      state.setSessionConfig?.(s, { ...(state.getSessionConfig?.(s) || {}), ...(names ? overrides : rest) }, { names });
       updateCfgBadge();
     };
 
@@ -1005,7 +1008,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
         mode: resumeMode,
         model: overrides.model || undefined,
         effort: overrides.effort || undefined,
-        permission: overrides.permission || undefined,
+        // (no mode, row B-4e07: a pick on this card is saved as it is made, so the settings themselves say it as they are at the press, a plan that stands too, and not as they were when this card was drawn: resumeSession)
         accountId: heldAccountOfRow(app, s) ? undefined : (overrides.account || undefined),   // r11177 K1: a held conversation is handed no pick
         ...agentOpts,
       });

@@ -145,6 +145,7 @@ const OWNERS = Object.freeze([
       name('input-road'),   // B-54e3 (主开发 r15349, lane bl-jobs): the road of a person's input into a conversation's bridge — the broken-stdin detector and the answers no bridge has taken yet
       name('press-road'),   // B-54e3's follow (主开发 r15374, lane bl-jobs): Stop and the permission mode, on their way to the program (press-road.js)
       name('mode-reach'),   // 主开发 r16807 (lane bl-storage): how far a tool of VibeSpace may go for a conversation by its permission mode (PURE; the agent's doors ask it)
+      name('saved-mode'),   // row B-4e07 (主开发 r17747): the mode a conversation starts in, and the plan that stands beside it (PURE)
       name('stated-picks'),   // 主开发 r15027 / r15029 (lane lg-providers): what a create stated, what lands with the conversation and what a later hand change replaces (PURE)
       name('fork-keeps|fork-start'),   // row B-a545 (主开发 r16905, lane bl-accounts): what a fork keeps of the conversation it came from, the rule (PURE) and the one place that asks it, behind the create and the Fork dialog
       name('mode-args|hand-mode'),   // row B-4492 (主开发 r16952, lane bl-accounts): a stricter permission mode picked by hand over the instance's own arguments, the rule (PURE) and the one place that asks it at a start

@@ -11,6 +11,7 @@ import { t as tr } from './i18n.js';
 import { reportOwnerPage } from './owner-facts.js'; // lane agent-context-owner-facts (B-7960 b): what this page tells the hub about the owner's screen
 import { sessionRowOf, placeOf, settingsPolicy } from '../attention-model.js'; // PURE: THE attention list (lane attention-predicate-shared) — the rank reads a session's band
 import { carrierPatches } from './pool-pin-carrier.js'; // PURE (B-2083's carrier follow, lane lg-rewind): the live rows' pins into the resume carrier
+import { LAYER, MODE_FIELDS, planOf, savedMode } from '../saved-mode.js'; // PURE CJS (row B-4e07): the mode a conversation starts in, and the plan that stands beside it
 import { diffOps, viewOf, createSync, folderKeyOf, folderSetKey } from '../user-state-ops.js'; // PURE CJS (lane sidebar-echo-order, inc-mwbn2xp8-ks0b): the page's user state = the server's newest + its own acts not yet confirmed; a push carries the person's ops
 
 export function installSidebarState(SidebarClass) {
@@ -350,7 +351,10 @@ export function installSidebarState(SidebarClass) {
   proto._pushUserState = async function({ ago = 0 } = {}) {
     const sync = this._userSync();
     // (round 13: the diff reads the engine's view as it stands — no copy of either side — and copies only the values it changed)
-    const ops = diffOps(sync.peek(), this._userStateView(), undefined, false).map((o) => (o.value !== null && typeof o.value === 'object' ? { ...o, value: JSON.parse(JSON.stringify(o.value)) } : o));
+    // (row B-4e07: the two fields that the hub alone writes are no act of a page; a mode that a person names while they stand is one, the very mode that is saved there too: setSessionConfig)
+    const named = this._modesNamed || new Set(), view = this._userStateView(), acts = diffOps(sync.peek(), view, undefined, false).filter((o) => o.key !== 'sessionConfigs' || !LAYER.includes(o.field)); this._modesNamed = new Set();
+    for (const item of named) if (!acts.some((o) => o.key === 'sessionConfigs' && o.item === item && o.field === 'permission')) acts.push({ key: 'sessionConfigs', item, field: 'permission', value: ((view.sessionConfigs || {})[item] || {}).permission || null });
+    const ops = acts.map((o) => (o.value !== null && typeof o.value === 'object' ? { ...o, value: JSON.parse(JSON.stringify(o.value)) } : o));
     if (!ops.length) return;
     await sync.record(ops, { ago });
   };
@@ -575,7 +579,13 @@ export function installSidebarState(SidebarClass) {
   /** how often the account of this conversation was changed on this page (row B-a2bc: picked, and taken back, is an act too: the save of an earlier press does not go over it) */
   proto.accountActs = function(sessionOrKey) { return (this._accountActs && this._accountActs.get(this._getSessionStateKey(sessionOrKey))) || 0; };
 
-  proto.setSessionConfig = function(sessionOrKey, config, { ago = 0 } = {}) {   // `ago`: how long ago it was pressed (row B-a2bc)
+  /** has this page no word of its own on the way about the mode of that conversation (row B-4e07: a Resume says so, `savedPicks.heard`: what it names is then the mode of the list it has heard, which may be an older one)? */
+  proto.modeHeard = function(sessionOrKey) { const item = this._getSessionStateKey(sessionOrKey); return !this._userSync().unconfirmed().some((o) => o.key === 'sessionConfigs' && o.item === item && ['permission', 'permissionByHand'].includes(o.field)); };
+
+  /** since when the plan had stood that a mode a person named on this page took away last, 0 = none (row B-4e07): a Resume says so, for the hub may hear of that save after it */
+  proto.planEnded = function(sessionOrKey) { return planOf(this.getSessionConfig(sessionOrKey)) ? 0 : (this._plansEnded && this._plansEnded.get(this._getSessionStateKey(sessionOrKey))) || 0; };
+
+  proto.setSessionConfig = function(sessionOrKey, config, { ago = 0, names = false } = {}) {   // `ago`: how long ago it was pressed (row B-a2bc) · `names`: a person picked a mode by this very press (row B-4e07, below)
     const stateKey = this._getSessionStateKey(sessionOrKey);
     if (!stateKey) return;
     const clean = {};
@@ -624,6 +634,13 @@ export function installSidebarState(SidebarClass) {
       clean.poolPin = { memberId: config.poolPin.memberId, at: Number(config.poolPin.at) || null, ...(typeof config.poolPin.poolId === 'string' && config.poolPin.poolId ? { poolId: config.poolPin.poolId } : {}) }; // poolId = the pool the pin was MADE on (a resume onto another pool carries no pin)
     }
     if (Array.isArray(config?.offered) && config.offered.length) clean.offered = config.offered;   // row B-604a: what is offered with it is the hub's own word (it keeps that over any page's save); here it stays on this page's row meanwhile
+    // A MODE IS NAMED, OR IT STANDS (row B-4e07, src/saved-mode.js): where a plan stands beside the saved mode, or a yes, a save that says neither another mode than the one shown and the saved one, nor `names`, is about something else, and what stands of the mode stays as it is. One that names a mode, the
+    // very one beneath that plan too, ends the plan: here at once, and in the list as that act is heard
+    const had = this.getSessionConfig(sessionOrKey) || {};
+    if (LAYER.some((f) => had[f])) {
+      if (names || ![savedMode(had), had.permission || ''].includes(clean.permission || '')) { (this._modesNamed || (this._modesNamed = new Set())).add(stateKey); if (planOf(had)) (this._plansEnded || (this._plansEnded = new Map())).set(stateKey, planOf(had).at); }
+      else for (const f of MODE_FIELDS) { delete clean[f]; if (had[f] !== undefined) clean[f] = had[f]; }
+    }
     if ((this._sessionConfigs[stateKey]?.account || '') !== (clean.account || '')) (this._accountActs || (this._accountActs = new Map())).set(stateKey, this.accountActs(stateKey) + 1);
     if (Object.keys(clean).length) this._sessionConfigs[stateKey] = clean;
     else delete this._sessionConfigs[stateKey];

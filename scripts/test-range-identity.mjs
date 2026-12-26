@@ -1853,7 +1853,7 @@ console.log('§27 THE KEPT SEED (主开发 r9606 laws a–g, r10160 (a)–(h)): 
 
     // (c) THE HOOKS, pinned: the archive's write drops at once before it is handed on; the Rescue drops after its swap, before it answers
     const PRS = read('src/routes/persistence.js'), TSS = read('src/transcript-service.js');
-    ok(/const seen = \{\};\n {4}UO\.moveFacts\([^\n]*maxMoves, seen\);[^\n]*\n {4}keptDropArchived\(seen\.moves\);/.test(PRS) && /KS\.dropArchived\(/.test(PRS)
+    ok(/const seen = \{\};\n {4}UO\.moveFacts\([^\n]*maxMoves, seen, [^\n]*\n {4}keptDropArchived\(seen\.moves\);/.test(PRS) && /KS\.dropArchived\(/.test(PRS)
       && /function keptDropArchived\(moves\) \{\n {4}let KS = null; try \{ KS = require\('\.\.\/kept-seed\.js'\); \} catch \{ return; \}\n {4}if \(!KS\.isActive\(\)\) return;/.test(PRS) && !/userStateHold\.after\s*=/.test(PRS)
       && /const out = await rescueOnce\(fp, ctx, \{[^\n]*\);\n(?: {6}\/\/[^\n]*\n)+ {6}if \(out\.replaced \|\| out\.skipped \|\| \(out\.notRead && out\.notRead\.records\)\) \{ try \{ keptSeed\(\)\.drop\(r\.sessionId\)\.catch\(\(\) => \{ \}\); \} catch \{ \} \}\n/.test(TSS),
       '(c) THE HOOKS (r10553): the archive (writeUserState STARTS the newly archived conversation\'s drop, waited for by nothing — the feature is touched only when a conversation was newly archived, and nothing runs unless a switch road ran in this life) and the Rescue (after its rewrite landed: started, never awaited — since the rescue off the loop\'s train form, in rescue() where the session is in scope, on the road that rewrote the file)');

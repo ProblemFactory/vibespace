@@ -577,6 +577,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           let ended = restarts ? OPS.runOf(activeSessions, data.restartOf.run) : null, known = '', argsLeft = false;
           if (restarts && !ended) { const k = await require('./server/boot-restore.js').keptRunOf(backend, String(data.resumeId), data.restartOf); ended = k.run; argsLeft = k.argsLeft === true; known = k.run ? 'its kept record' : `not known (${k.why})`; }
           if (restarts) ended = OPS.restartNote(ended, data);   // row B-f2a0: what is saved with it by now, and what of that was picked since that run began
+          else if (data.resume && data.resumeId && !data.fork && !data.keeperSid && !data.heldSid) OPS.resumeNote(data);   // row B-4e07: a plan that stands beside the saved mode: the start is in the plan
           if (ended && ended.accountOnly) known = `not known but for who pays it, the mode it named or how it was started (it had gone back into a program that ran already)${known ? ', by ' + known : ''}`;
           // ROW B-a2bc: WHOSE WORD THE ACCOUNT IS that this conversation is saved with: one VibeSpace noted itself as its terminal left it is nobody's pick (`noted`: src/stated-picks.js ⑫)
           const itsKey = data.resume && data.resumeId && !data.fork ? `${backend}:${data.resumeId}` : '', noted = itsKey ? OPS.notedWith(itsKey) : '';   // (a list that cannot be read: what the sender says stands, as a pick)
@@ -1740,6 +1741,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               stated: data._stated, reads: { model: typeof harness?.store?.lastTurnModel === 'function', effort: typeof harness?.store?.lastTurnEffort === 'function' } }),
             sockName, socketPath, buffer: '',
           };
+          session._beforePlan = OPS.planAtStart(data, { ended, from, birth: session._picks.permission === 'plan', at: session.createdAt });   // row B-4e07: what it was in before the plan it starts in
           session._startGave = sessionMode === 'terminal' && !session._picks.saved ? STATED.startGaveOf(session._picks) : null; session._nextWaits = false;   // row B-0848: what a next conversation of this window is owed too; it is «before its first id», never nobody
           const anew = over && WINDOWS.standsFor(session) && !session._begunNot; session._nobody = anew ? STANDING.current().begins(over.ran) : null;   // …but where a Restart began it and what ran before is left out of something: nobody until its first conversation is left out there too
           if (anew && session._poolPin) session._picks = { ...session._picks, poolPin: { ...session._poolPin, poolId: data._poolPinPool } };   // …and the member a person pinned that window to is saved with the new one, as at a clear
@@ -2648,6 +2650,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             argsLeftOut: session._argsLeftOut || undefined, // row B-4492: …or left the instance's mode arguments out
             modelLeft: session._modelLeft || undefined, // rows B-a2bc, B-206b: …or whose word its model was
             savedAtStart: session._savedAtStart || null, // r15096: …kept in the record, so a hub restart in between knows it (boot-restore)
+            beforePlan: session._beforePlan || undefined, // row B-4e07: …and what it was in before its plan
             startGave: session._startGave || undefined,   // row B-0848: what the start stated, for the next conversation that begins in this window
             startAs: session._startAs || undefined, nobody: session._nobody || undefined,   // row B-0848: how this window was started, and that it is nobody yet
             picks: session._picks,   // 主开发 r15027: what the conversation still owes of its stated picks, or that none are owed (a restart of the hub asks again)
@@ -2811,7 +2814,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 argsLeftOut: session._argsLeftOut || undefined,
                 modelLeft: session._modelLeft || undefined,
                 startedByKey: typeof session._startedByKey === 'boolean' ? session._startedByKey : undefined,
-                savedAtStart: session._savedAtStart || null,
+                savedAtStart: session._savedAtStart || null, beforePlan: session._beforePlan || undefined,
                 outputStyle: session._outputStyle || null,
                 fileCheckpoints: session._fileCheckpointsFacts || null,
                 createdAt: session.createdAt,

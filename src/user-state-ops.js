@@ -701,10 +701,11 @@ function judgeOp(f, page, counter, madeAt, now) {
 }
 /** a request's batches against the facts (a draft), in the body's order → { verdicts: [{id, verdict, problem}], ops: [the ops to
  *  apply], writers: Map(slot → {page, counter}) } — 'applied' (at least one op of it applied), 'held' (its own duplicate),
- *  'superseded' (every op of it overridden by a later act), 'old' (made more than MAX_ACT_AGE_MS ago), 'refused'. A batch's ops
+ *  'superseded' (every op of it overridden by a later act), 'old' (made more than MAX_ACT_AGE_MS ago), 'refused'; acts: [each batch
+ *  judged op by op: {t: its time, page, counter, digest, ops: what of it applies, lost: what a later act beat}]. A batch's ops
  *  are judged against the facts as they stood BEFORE that batch (two ops of one act on one slot share its counter) */
 function judgeRequest(facts, page, list, state, now) {
-  const verdicts = [], ops = [], writers = new Map(), decided = new Set();
+  const verdicts = [], ops = [], writers = new Map(), decided = new Set(), acts = [];
   // an op that LOST to a fact is remembered by it (prev): a later copy of it — longer in transit, so its age looks younger — is
   // superseded, never applied over the act that beat it
   const lost = (slot, seq, digest) => { const f = factAt(facts, slot); if (!f) return; facts.set(slot, { ...f, prev: addPrev(f.prev, page, seq, f.page, digest) }); decided.add(slot); };
@@ -761,7 +762,7 @@ function judgeRequest(facts, page, list, state, now) {
     for (const op of b.ops) if (kindOf(op.key) === 'member' && op.member !== undefined && op.value) { const g = groupNow(op); if (!g || !g.has(op.member)) { const k2 = op.key + '\t' + op.item; grow.set(k2, (grow.get(k2) || (g ? g.size : 0)) + 1); } }
     if ([...grow.values()].some((n) => n > MAX_GROUP_MEMBERS)) { verdicts.push({ id: b.id, verdict: 'refused', problem: `batch ${b.id} grows a group past ${MAX_GROUP_MEMBERS} members`, code: 'too-large-group' }); continue; }
     let applied = 0, held = 0;
-    const mine = [], dropped = [], losers = [];   // (a loser is remembered once the batch is judged: its ops share the facts before it)
+    const mine = [], dropped = [], losers = [], beaten = [];   // (a loser is remembered once the batch is judged: its ops share the facts before it)
     for (let k = 0; k < b.ops.length; k++) {
       const op = b.ops[k];
       const kind = kindOf(op.key);
@@ -797,9 +798,10 @@ function judgeRequest(facts, page, list, state, now) {
         if (gv !== 'apply') { v = gv; judged = gs; }
       }
       if (v === 'apply') { take(mine, op); applied++; } else { if (v === 'held') held++; dropped.push(k); }
-      if (v === 'superseded') losers.push(judged);
+      if (v === 'superseded') { losers.push(judged); beaten.push(op); }
     }
     for (const sl of losers) lost(sl, b.seq, b.digest);
+    acts.push({ t: stamp, page, counter: b.seq, digest: b.digest, ops: mine, lost: beaten });
     // the batch's applied ops DECIDE their slots — the facts move now (also where the value was already so: the later act decided
     // it), so the request's later batches, and every later request, are judged against them
     for (const op of mine) {
@@ -809,7 +811,7 @@ function judgeRequest(facts, page, list, state, now) {
     }
     verdicts.push({ id: b.id, verdict: applied ? 'applied' : held ? 'held' : 'superseded', dropped: applied ? dropped : [] });   // (an applied batch names its ops not applied)
   }
-  return { verdicts, ops, writers, decided, facts };
+  return { verdicts, ops, writers, decided, facts, acts };
 }
 /** AN ACT THAT DECIDES ANOTHER SLOT TOO (row B-560b: what is changed in a window whose program went on in another conversation, src/routes/persistence.js alongside): that slot's fact as the act leaves its own, by its page and of its time, also
  *  where the value was already so, and with what it went over remembered. A write that follows takes the slot as decided */
@@ -819,8 +821,8 @@ function decideBy(facts, slot, act) { const old = factAt(facts, slot) || null; f
  *  writer), `fallback` (the request's page and last act — a group made by a member added; null for a whole-key writer: an old
  *  page, desktop-app-prefs, a restore, the server's own archive / rename), prev: the act it superseded}. Only the keys the write
  *  replaced are diffed (applyOps and a merge copy only those) — the diff costs the keys a write changed (its facts' TEXT still joins
- *  every kept fact: factStore) */
-function moveFacts(facts, before, after, now, decided = new Set(), fallback = null, writers = new Map(), omits = false, wholeKeys = null, maxMoves = Infinity, seen = null) {
+ *  every kept fact: factStore). `untold`(op) → true: a field that the hub alone writes, and by rules of its own (src/saved-mode.js): no act is told of it here */
+function moveFacts(facts, before, after, now, decided = new Set(), fallback = null, writers = new Map(), omits = false, wholeKeys = null, maxMoves = Infinity, seen = null, untold = null) {
   const move = (slot, removal) => {
     if (decided.has(slot)) return;
     const w = writers.get(slot) || fallback;
@@ -842,10 +844,10 @@ function moveFacts(facts, before, after, now, decided = new Set(), fallback = nu
   for (const k of whole) facts.set(keySlotOf(k), { t: now, page: null, counter: 0, digest: null, prev: [] });   // (an import: the key decided whole, now)
   // round 14 (主开发: «an act is taken back only for a reason about ITS OWN item»): THE OMISSION RULE FIRST, AT EVERY SIZE — a stale
   // whole key's removals are no acts (round 13 counted them first: a stale key omitting 20 001 items became a key-wide act)
-  let acts = moves;
-  if (omits && moves.length > maxMoves) {
-    acts = [];
-    for (const op of moves) {
+  let acts = untold ? moves.filter((op) => !untold(op)) : moves;
+  if (omits && acts.length > maxMoves) {
+    const all = acts; acts = [];
+    for (const op of all) {
       if (op.value === false || op.value === null) { const slot = slotOf(op, false); if (!(writers.get(slot) || fallback)) { move(slot, true); continue; } }
       acts.push(op);
     }
@@ -929,7 +931,13 @@ function createSync({ send, setTimer = setTimeout, clearTimer = clearTimeout, on
   // spent half their time copying the whole state); view() is still a COPY (a page that edits its view in place never edits the base),
   // peek() the shared one, read only
   let applied = null;
-  const appliedNow = () => { if (!applied || applied.base !== base || applied.pending !== pending || applied.len !== pending.length) applied = { base, pending, len: pending.length, st: applyOps(base, pending.map((p) => p.op)) }; return applied.st; };
+  const appliedNow = () => { if (!applied || applied.base !== base || applied.pending !== pending || applied.len !== pending.length) applied = { base, pending, len: pending.length, st: plansEnded(applyOps(base, pending.map((p) => p.op))) }; return applied.st; };
+  // (row B-4e07: a mode that this page names over a «plan» ends that plan, in the list once it hears of it and here at once. `plan` is written by the hub alone, so no act of the page says it: the act keeps how old the plan was that stood there (`ends`), and one that began since stands)
+  const planAt = (st, item) => { const c = isObj(st && st.sessionConfigs) ? st.sessionConfigs[item] : null, p = isObj(c) ? c.plan : null; return isObj(p) && Number.isFinite(p.at) ? p.at : 0; };
+  const plansEnded = (st) => {
+    for (const { op, ends } of pending) if (ends > 0 && planAt(st, op.item) > 0 && planAt(st, op.item) <= ends) { const { plan: _over, ...rest } = st.sessionConfigs[op.item], { [op.item]: _was, ...others } = st.sessionConfigs; st.sessionConfigs = Object.keys(rest).length ? { ...st.sessionConfigs, [op.item]: rest } : others; }
+    return st;
+  };
   const view = () => viewOf(appliedNow());
   /** what this page will not send (round 13: read BEFORE any road carries an act — the ops door's bounds, and a group grown past
    *  MAX_GROUP_MEMBERS by what the page shows) → {byOp: [code|null], codes: [distinct codes]} | null */
@@ -1217,14 +1225,14 @@ function createSync({ send, setTimer = setTimeout, clearTimer = clearTimeout, on
       if (no) { shown('answer'); for (const code of no.codes) say('refused', { code, local: true }); }
       if (!list.length) return;
       let id = null, n = 0, bytes = 0, vals = 0;
-      const at = now() - ago, atM = mono() - ago, act = ++acts;   // the act's time on the device's wall clock + its monotonic one, its number (every part of one act shares them)
+      const at = now() - ago, atM = mono() - ago, act = ++acts, was = appliedNow();   // the act's time on the device's wall clock + its monotonic one, its number (every part of one act shares them) · what the page showed before it
       for (const op of list) {
         const b = utf8Length(JSON.stringify(op)) + 1;
         const vs = valueSize(op.value), vc = typeof vs === 'number' ? vs : 0;
         // (round 12: a part also holds at most a request's VALUES — every part this page builds fits one request)
         if (!id || n >= maxOps || bytes + b > maxBytes || vals + vc > maxRequestValueChars) { id = `${page}:${++seq}`; n = 0; bytes = 0; vals = 0; }
         n++; bytes += b; vals += vc;
-        pending.push({ op, id, at, atM, act, sent: null, bytes: b, vchars: vc, rev: null, epoch: null });
+        pending.push({ op, id, at, atM, act, sent: null, bytes: b, vchars: vc, rev: null, epoch: null, ...(op.key === 'sessionConfigs' && op.field === 'permission' && planAt(was, op.item) ? { ends: planAt(was, op.item) } : {}) });
       }
       shown();
       probesLeft = probesMax;

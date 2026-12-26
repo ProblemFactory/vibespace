@@ -186,7 +186,7 @@ function create({ engine, deliverRef, permissionRulesRef }) {
           const ST = require('../../stated-picks.js'), press = msg.type === 'wrapper_meta' && typeof payload.permissionMode === 'string' ? ST.confirmsMode(session, payload.permissionMode) : null;
           if (press) {
             picked = payload.permissionMode;
-            try { require('../conversation-ops.js').handPick(session, ST.pressedMode(press)); } catch { }   // …and it is the conversation's own from here on (src/stated-picks.js)
+            try { require('../conversation-ops.js').modePressed(session, press); } catch { }   // …and it is the conversation's own from here on (src/stated-picks.js)
             if (session._permissionMode !== payload.permissionMode) { session._permissionMode = payload.permissionMode; changed = true; }
           }
           if (sourceMeta) {

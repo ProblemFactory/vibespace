@@ -18,6 +18,7 @@
 const KEEPS = require('../fork-keeps.js');
 const { capsOf } = require('../backend-caps.js');
 const { givesWay } = require('../mode-args.js');
+const { savedMode } = require('../saved-mode.js');   // PURE (row B-4e07)
 const { fenceAt } = require('./hand-mode.js');
 const { byHandOf, startsBy, pickedAccountOf, ranAccountOf, thereModelOf, wordNote, noteOf } = require('../stated-picks.js');
 const { splitExtraArgs } = require('../spawn/line.js');
@@ -162,7 +163,7 @@ function argsOf(ask, saved, { live, run, unread }, backend, id, { fence, asks })
   if (!words.length) return { words, left: null, hand: false, all: false };
   const byKey = !live ? false : typeof live._startedByKey === 'boolean' ? live._startedByKey : require('./conversation-ops.js').keyOpened(run, id);
   if (byKey !== false) return { words: [], left: null, hand: false, all: true };
-  const hand = as(byHandOf(saved)), picked = word(saved.permission), now = hand || (live ? modeNotRead(live) : unread) && as(picked || word(asks)) || (live && (live.mode === 'chat' || live._argsLeftOut === true) && (!picked || as(picked)) ? as(word(live._permissionMode)) : null);
+  const hand = as(byHandOf(saved)), picked = savedMode(saved), now = hand || (live ? modeNotRead(live) : unread) && as(picked || word(asks)) || (live && (live.mode === 'chat' || live._argsLeftOut === true) && (!picked || as(picked)) ? as(word(live._permissionMode)) : null);
   return now ? { words: now.words, left: now.left, hand: !!hand, all: false } : { words, left: null, hand: false, all: false };
 }
 
@@ -180,7 +181,7 @@ async function branchOf(ask, { activeSessions, adapter = null, harness = null, a
   const SP = (harness && harness.spawn) || {}, today = word(ask.permissionMode);
   const less = argsOf(ask, saved, { live, run, unread }, backend, id, { fence: fenceAt(adapter, ask.hostId), asks: SP.strictestPermission }), laid = adapter && typeof adapter.modeOfArgs === 'function' ? adapter.modeOfArgs(less.words) : { mode: null, settings: false };
   const own = () => ownModeOf({ harness, backend, hostId: ask.hostId, cwd: ask.cwd, settings: laid.settings });
-  const deaf = (s) => !!(adapter && adapter.terminalTakesMode === false && s.mode !== 'chat'), picked = word(saved.permission);
+  const deaf = (s) => !!(adapter && adapter.terminalTakesMode === false && s.mode !== 'chat'), picked = savedMode(saved);
   // (a run that was started with none named and has not said its mode yet is in the program's own; one the instance's arguments lay a mode over is in that one, and so is its branch)
   // (…and one its window went back into, on another machine, and that has not said its mode: started who knows how, so nobody knows, and the branch asks — src/resume-continuity.js, B-a69b)
   const kept = picked || (laid.mode ? '' : live ? (deaf(live) ? '' : word(live._permissionMode) || (modeNotRead(live) ? null : today ? await own() : '')) : unread ? null : '');

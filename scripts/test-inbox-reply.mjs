@@ -686,7 +686,7 @@ const RO = require(path.join(REPO, 'src/inbox-reopen.js'));
   // THE MIRROR CENSUS: the page's resume road reads these config fields and sends these keys — a new one reds HERE
   const life = read('src/lib/session-lifecycle.js');
   const resumeBody = (life.match(/\n  resumeSession\(sessionId, cwd, sessionName[\s\S]*?\n  \},\n/) || [''])[0];
-  const cfgReads = [...new Set([...resumeBody.matchAll(/savedCfg\.(\w+)/g)].map((m) => m[1]))].sort();
+  const cfgReads = [...new Set([...[...resumeBody.matchAll(/savedCfg\.(\w+)/g)].map((m) => m[1]), ...(/\bsavedMode\(savedCfg\)/.test(resumeBody) && /\bmodeBeneath\(savedCfg\)/.test(resumeBody) && /\bbyHandOf\(savedCfg\)/.test(resumeBody) ? ['permission', 'permissionByHand', 'plan'] : [])])].sort();
   ok(resumeBody.length > 1000 && JSON.stringify(cfgReads) === JSON.stringify([...RO.REOPEN_CFG_KEYS].sort()), `session-lifecycle resumeSession reads exactly REOPEN_CFG_KEYS from the conversation's config (${cfgReads.join(', ')})`, { cfgReads, REOPEN_CFG_KEYS: RO.REOPEN_CFG_KEYS });
   const createMsg = (life.match(/const createMsg = \{[\s\S]*?\n    \};/) || [''])[0];
   const sentKeys = Object.keys(a.data).filter((k) => k !== 'type');

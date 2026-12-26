@@ -169,6 +169,7 @@ function continuityLogLine(backend, resumeId, picks) {
 //   · A PICK THAT WAS ONLY PUT OFF («stands-in») is not an applied one (r15159): the new run notes what was saved before it
 // The model keeps its own ladder above (the door names it, the saved pick, the conversation's own).
 const { isThirdPartyAccount } = require('./provider-ids.js');
+const { PLAN, savedMode } = require('./saved-mode.js');   // PURE (row B-4e07): the mode a conversation starts in, and the plan that stands beside it
 const { startCarried } = require('./task-membership.js');   // PURE: what a start still owes its Task Groups goes on with a restart (row B-16eb)
 const { endsHere } = require('./start-ticks.js');   // PURE: …and what was ticked for its window (row B-604a)
 const RESTART_STATES = Object.freeze(['permission', 'effort', 'account']);
@@ -185,12 +186,14 @@ function savedPicksOf(x) {
  *  the run knows what was said of each of the three (`at`, in the list's clock; `wall`: told by the machine's, for that list was held): not of one that the sender named otherwise than the list had it. A list without that clock says no time, and neither does a note from before */
 function savedAtStart({ resume, resumeId, fork, keeperSid, savedPicks, _savedAsked } = {}) {
   if (keeperSid) return null;
-  const a = _savedAsked, t = a ? { at: a.at, ...(a.wall ? { wall: true } : {}) } : {};
+  const a = _savedAsked, t = a ? { at: a.at, ...(a.wall ? { wall: true } : {}) } : {}, g = a && a.goes;
   if (!resume || !resumeId || fork) return { ...NONE_SAVED, ...t, ...(a ? { at: Object.fromEntries(RESTART_STATES.map((k) => [k, a.t])) } : {}) };
   const p = savedPicksOf(savedPicks);
-  return p ? { id: String(resumeId), ...p, ...t } : null;
+  if (!p || !g) return p ? { id: String(resumeId), ...p, ...t, ...(a && a.yes ? { yes: a.yes } : {}) } : null;   // (`yes`, row B-4e07: a yes of the run that this restart goes on from, past a plan that stands in the list)
+  const { permission: _now, ...at } = t.at || {};   // (`goes`, row B-4e07: a restart that goes on in a plan: what the ending run's note says of the mode, and until when it knew, is what this one's says)
+  return { id: String(resumeId), ...p, permission: g.permission, ...t, at: { ...at, ...(g.at !== undefined ? { permission: g.at } : {}) }, ...(g.yes ? { yes: g.yes } : {}), ...(g.told ? { told: g.told } : {}) };
 }
-const timesOf = (note) => ({ ...(note.at ? { at: note.at } : {}), ...(note.wall ? { wall: true } : {}), ...(note.told ? { told: note.told } : {}) });
+const timesOf = (note) => ({ ...(note.at ? { at: note.at } : {}), ...(note.wall ? { wall: true } : {}), ...(note.told ? { told: note.told } : {}), ...(note.yes ? { yes: note.yes } : {}) });
 
 /** …and what THE HUB ITSELF saves off a running conversation (a stated pick landing at its own id, a mode the CLI confirmed —
  *  conversation-ops settlePicks / handPick) is the run's own word, no pick for the next start: the note takes it, so it is no change. `at` = {when each was said, as the list has it} (of one that is not in it the time stays). */
@@ -238,6 +241,7 @@ function runValuesOf(s) {
     backend: word(s.backend) || 'claude', ids: [s.claudeSessionId, s.backendSessionId].filter((x) => word(x)),
     permission: word(s._permissionMode), effort: word(s._effort), effortOrigin: word(s._effortOrigin),
     accountId: word(s._accountId), billingHow: word(s._billingHow), name: word(s.name), nameExplicit: s._nameExplicit === true,   // `billingHow`: how it billed (`paidBy` asks it); null = not said
+    ...(s._permissionMode === PLAN && s._beforePlan && typeof s._beforePlan === 'object' ? { beforePlan: s._beforePlan } : {}),   // row B-4e07: what it was in before the plan it is in (src/server/conversation-ops.js planBegan)
     saved: s._savedAtStart && typeof s._savedAtStart === 'object' ? { ...NONE_SAVED, ...s._savedAtStart } : null,   // r15096: what was saved with the conversation as this run began; null = not known
     savedAtFallback: s._poolFallback && typeof s._poolFallback.savedModel === 'string' ? s._poolFallback.savedModel : null,   // r15186: the model saved with it as the pool moved it onto its fallback; null = not there, or not known
     byKey: typeof s._startedByKey === 'boolean' ? s._startedByKey : null,   // r16359: did an automation key start it; null = not known
@@ -269,7 +273,7 @@ function keptRunValues(meta, { id = '', at = 0 } = {}) {
   if (meta.valuesNotKnown) { const run = runValuesOf({ backend: meta.backend, claudeSessionId: meta.claudeSessionId, backendSessionId: meta.backendSessionId, _accountId: meta.accountId, _valuesNotKnown: meta.valuesNotKnown, _argsLeftOut: meta.argsLeftOut }); return run ? { run } : no('it had gone back into a program that ran already, and nobody read what that one ran with'); }   // B-fb3d
   if (!('permissionMode' in meta)) return no('its record does not say what it ran with');   // (an older one, or of a run whose own record could not be read)
   return { run: runValuesOf({ backend: meta.backend, claudeSessionId: meta.claudeSessionId, backendSessionId: meta.backendSessionId, _permissionMode: meta.permissionMode, _effort: meta.effort, _effortOrigin: meta.effortOrigin,
-    _accountId: meta.accountId, _billingHow: meta.billingHow, name: meta.name, _nameExplicit: meta.nameExplicit === true, _savedAtStart: meta.savedAtStart, _poolFallback: typeof meta.savedAtFallback === 'string' ? { savedModel: meta.savedAtFallback } : meta.poolFallback, _startedByKey: meta.startedByKey, _argsLeftOut: meta.argsLeftOut, _openedMode: meta.openedMode, _spawnModel: meta.spawnModel, _pickedModel: meta.pickedModel, _modelLeft: meta.modelLeft, _heldPoolMember: meta.heldPoolMember,
+    _accountId: meta.accountId, _billingHow: meta.billingHow, name: meta.name, _nameExplicit: meta.nameExplicit === true, _savedAtStart: meta.savedAtStart, _beforePlan: meta.beforePlan, _poolFallback: typeof meta.savedAtFallback === 'string' ? { savedModel: meta.savedAtFallback } : meta.poolFallback, _startedByKey: meta.startedByKey, _argsLeftOut: meta.argsLeftOut, _openedMode: meta.openedMode, _spawnModel: meta.spawnModel, _pickedModel: meta.pickedModel, _modelLeft: meta.modelLeft, _heldPoolMember: meta.heldPoolMember,
     mode: meta.mode, host: meta.host, createdAt: meta.createdAt, _birthBind: meta.startOwes, _ticked: meta.ticked, _ticksHere: meta.ticksHere, _nextWaits: meta.nextWaits === true, _begunNot: meta.begunNot, _begunId: meta.begunId, _openedThere: meta.openedThere, _letGoAt: meta.letGoAt, _initialGroupId: meta.taskId, _initialGroupIds: meta.taskIds }) };
 }
 /** …and what a kept record holds for it (boot-restore keptMetaOfSession): nothing where the hub could not read the run's own record; of a run that went back
@@ -277,7 +281,7 @@ function keptRunValues(meta, { id = '', at = 0 } = {}) {
 function keptRunFacts(s) {
   if (s && s._valuesNotKnown && !s._metaUnread) return { valuesNotKnown: s._valuesNotKnown, ...(s._argsLeftOut === true ? { argsLeftOut: true } : {}) };
   const v = runValuesOf(s); if (!v) return {};
-  return { permissionMode: v.permission, effort: v.effort, effortOrigin: v.effortOrigin, savedAtStart: v.saved, ...(v.savedAtFallback === null ? {} : { savedAtFallback: v.savedAtFallback }), ...(v.byKey === null ? {} : { startedByKey: v.byKey }), ...(v.argsLeft ? { argsLeftOut: true } : {}), ...(v.billingHow === null ? {} : { billingHow: v.billingHow }), ...(v.owes ? { startOwes: v.owes.mark, begunNot: v.owes.begunNot, begunId: v.owes.begunId, ...(v.owes.ticked ? { ticked: v.owes.ticked } : {}) } : {}), ...(v.ticksHere ? { ticksHere: v.ticksHere } : {}) };
+  return { permissionMode: v.permission, effort: v.effort, effortOrigin: v.effortOrigin, savedAtStart: v.saved, ...(v.beforePlan ? { beforePlan: v.beforePlan } : {}), ...(v.savedAtFallback === null ? {} : { savedAtFallback: v.savedAtFallback }), ...(v.byKey === null ? {} : { startedByKey: v.byKey }), ...(v.argsLeft ? { argsLeftOut: true } : {}), ...(v.billingHow === null ? {} : { billingHow: v.billingHow }), ...(v.owes ? { startOwes: v.owes.mark, begunNot: v.owes.begunNot, begunId: v.owes.begunId, ...(v.owes.ticked ? { ticked: v.owes.ticked } : {}) } : {}), ...(v.ticksHere ? { ticksHere: v.ticksHere } : {}) };
 }
 
 /** Has nobody read which permission mode such a window's run is in? Neither that run's own word (its init, a pick it confirmed) stands on the record nor a start's: the page
@@ -376,10 +380,10 @@ function restartCarry(data, run, { strictest = '', accounts = false, bound = fal
  *  → the fields to lay over the create; a model or an effort laid is said as picked, as where the page names it */
 const TAKEN_KEYS = Object.freeze(['model', 'outputStyle', 'fileCheckpoints', 'worktree', 'tools', 'autoResume', 'modelLock', 'lockModel', 'lockContext']);
 function takenStart(data, saved, { restarts = false, branch = false, keyed = false, paid = '' } = {}) {
-  const out = {}, c = saved && typeof saved === 'object' ? saved : {}, blank = (v) => v === undefined || v === null || v === '', hint = data.spawnOriginHint || {};
+  const out = {}, c = saved && typeof saved === 'object' ? saved : {}, mode = savedMode(c), blank = (v) => v === undefined || v === null || v === '', hint = data.spawnOriginHint || {};
   for (const k of branch ? ['model'] : TAKEN_KEYS) if (blank(data[k]) && !blank(c[k])) out[k] = c[k];
   if (!restarts && !blank(c.effort) && blank(data.effort)) out.effort = c.effort;
-  if (!restarts && !branch && !keyed && !blank(c.permission) && (blank(data.permissionMode) || (hint.permission !== 'chosen' && blank((data.savedPicks || {}).permission)))) out.permissionMode = c.permission;   // (one saved with this conversation itself is a person's word for it, whoever asks for the start)
+  if (!restarts && !branch && !keyed && !blank(mode) && (blank(data.permissionMode) || (hint.permission !== 'chosen' && blank((data.savedPicks || {}).permission)))) out.permissionMode = mode;   // (one saved with this conversation itself is a person's word for it, whoever asks for the start)
   if (!restarts && !branch && paid && blank(data.accountId)) out.accountId = paid;
   const picked = ['model', 'effort'].filter((k) => k in out);
   if (picked.length) out.spawnOriginHint = { ...hint, ...Object.fromEntries(picked.map((k) => [k, 'chosen'])) };

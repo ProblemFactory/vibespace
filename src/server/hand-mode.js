@@ -60,4 +60,7 @@ function atStart(data, { person = false, strictest = '', adapter = null, before 
   return { _byHand: byHand, _argsLeft: left && left.left, _modeRule: own && row.terminal !== true ? { row, order, own } : null, ...(left ? { extraArgs: left.words, ...(runs ? { permissionMode: runs } : {}) } : {}) };
 }
 
-module.exports = { atStart, fenceAt, ARGS_LEFT, ARGS_LEFT_UNKNOWN };
+/** WHICH OF TWO MODES OF ONE PROGRAM IS THE STRICTER, by its own order → below 0: `a` is; 0: they are one; NaN: nobody can say. None named is the one that asks, the program's own default (rows B-f2a0, B-4e07: a run's note, and the one writer of the saved mode, src/routes/persistence.js) */
+const inOrder = (program, a, b) => { let sp = null; try { sp = require('../harnesses').harnessOf(program).spawn; } catch { sp = null; } const rank = orderOf(capsOf(program).modeOrder || ''), asks = (sp && sp.strictestPermission) || (rank.has('default') ? 'default' : ''), x = a || asks, y = b || asks; return x === y ? 0 : rank.has(x) && rank.has(y) ? rank.get(x) - rank.get(y) : NaN; };
+
+module.exports = { atStart, fenceAt, inOrder, ARGS_LEFT, ARGS_LEFT_UNKNOWN };

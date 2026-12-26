@@ -306,6 +306,7 @@ console.log('§r1 the pin\'s resume carrier (the real setSessionConfig)');
   const { mutantCopies } = await import('./mutant-copy.mjs');
   const REPO = path.resolve('.');
   const MC = mutantCopies('poolpin-cfg', REPO);
+  globalThis.vsSavedMode = require('../src/saved-mode.js');
   const domFree = (s) => s
     .replace("import { getSessionKey, backendFeatureCaps } from './agent-meta.js';", 'const getSessionKey = (s) => (s && s.sessionKey) || null, backendFeatureCaps = () => ({});')
     .replace("import { showToast, showInputDialog } from './utils.js';", 'const showToast = () => {}, showInputDialog = async () => null;')
@@ -313,6 +314,7 @@ console.log('§r1 the pin\'s resume carrier (the real setSessionConfig)');
     .replace(/^import \{ reportOwnerPage \} from '\.\/owner-facts\.js';.*$/m, 'const reportOwnerPage = () => null;')   // lane agent-context-owner-facts: the page's report (never used by the store)
     // lane attention-predicate-shared: the rank's PURE attention functions (never used by setSessionConfig) — stubbed like the rest
     .replace(/^import \{ sessionRowOf, placeOf, settingsPolicy \} from '\.\.\/attention-model\.js';.*$/m, 'const sessionRowOf = () => null, placeOf = () => 0, settingsPolicy = () => null;')
+    .replace(/^import (\{[^}]*\}) from '\.\.\/saved-mode\.js';.*$/m, (_, names) => `const ${names} = globalThis.vsSavedMode;`)   // row B-4e07: the mode and the plan beside it (PURE), the real one
     .replace(/^import \{ carrierPatches \} from '\.\/pool-pin-carrier\.js';.*$/m, 'const carrierPatches = () => ({ patches: [], seen: new Map(), lifted: [] });')   // B-2083's carrier follow: the live pins' rule (PURE, never used by setSessionConfig)
     .replace(/^import \{[^}]*\} from '\.\.\/user-state-ops\.js';.*$/m, 'const diffOps = () => [], viewOf = (v) => v, createSync = () => ({}), createTabStore = () => ({});')   // lane sidebar-echo-order: the user-state engine (never used by setSessionConfig — _pushUserState is stubbed);
   const src = fs.readFileSync(path.resolve('src/lib/sidebar-state.js'), 'utf8');
@@ -350,7 +352,7 @@ console.log('§r1 the pin\'s resume carrier (the real setSessionConfig)');
   ok(old.getSessionConfig(key) == null, 'control: …and a pin-only config vanishes whole');
   // the stopped card's popover edits four keys — it must carry the rest along
   const card = fs.readFileSync(path.resolve('src/lib/session-card.js'), 'utf8').split('\n').map((l) => l.replace(/(^|\s)\/\/.*$/, '')).join('\n');
-  ok(gateOf(/state\.setSessionConfig\?\.\(s, \{ \.\.\.\(state\.getSessionConfig\?\.\(s\) \|\| \{\}\), \.\.\.overrides \}\);/.test(card)) && !/state\.setSessionConfig\?\.\(s, overrides\);/.test(card), 'WIRING PIN: the session card\'s popover writes its four keys OVER the saved config (a model pick on a stopped conversation keeps its pin)');
+  ok(gateOf(/state\.setSessionConfig\?\.\(s, \{ \.\.\.\(state\.getSessionConfig\?\.\(s\) \|\| \{\}\), \.\.\.\(names \? overrides : rest\) \}, \{ names \}\);/.test(card)) && !/state\.setSessionConfig\?\.\(s, (overrides|rest)[,)]/.test(card), 'WIRING PIN: the session card\'s popover writes its four keys OVER the saved config (a model pick on a stopped conversation keeps its pin)');
   // …and every other writer spreads what is saved (census: a fresh object anywhere drops the pin)
   const writers = [];
   for (const f of fs.readdirSync(path.resolve('src/lib')).filter((x) => x.endsWith('.js'))) {

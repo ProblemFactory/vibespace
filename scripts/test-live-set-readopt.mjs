@@ -258,7 +258,7 @@ try {
       const dead = await until5(() => fs.existsSync(orphan), 5000); if (inside) fs.promises.readFile = async function (p, ...a) { if (asked && !met && String(p) === orphan) { met = true; land(true); await turn5(); } return read0.call(this, p, ...a); };
       let ended = null; try { ended = await within(withPath(() => quietly(() => sc.api.readoptOrphanKeeperSessions())).then(() => 'ended', (e) => (e && e.code) || 'threw'), 20000); } finally { fs.promises.readFile = read0; }
       const s = onRun(sc, 'k91')[0] || null;
-      const mid = s ? picksIn(sc, s) : null; let hand = null; if (s && unread) { await quietly(async () => { OPS5.handPick(s, { permission: 'plan' }); }); hand = picksIn(sc, s); held = false; }
+      const mid = s ? picksIn(sc, s) : null; let hand = null; if (s && unread) { await quietly(async () => { OPS5.handPick(s, { permission: 'acceptEdits' }); }); hand = picksIn(sc, s); held = false; }
       await quietly(async () => { OPS5.settlePicks(); land(true); await turn5(); await sc.api.orphansSettled(); await turn5(); OPS5.settlePicks(); await turn5(); });
       const out = { dead, ...(inside ? { met } : {}), ended, back: !!s, saves, mid, hand, says: s ? picksIn(sc, s) : null, noted: s && s._savedAtStart ? s._savedAtStart.account : null, left: fs.existsSync(orphan) };
       endRuns(sc); OPS5.provide({ keepPicks() { } }); return out;
@@ -274,9 +274,9 @@ try {
       ok(i1.dead && i1.met && i1.back && !i1.left && i1.saves.length === 1 && i1.says === SAVED5, 'row B-89ee: …the list on disk just as the pass writes that record anew: the word waits for that step and goes into the new one', i1);
       ok(i1R.dead && i1R.met && i1R.back && i1R.says === OWED5, 'RED (that word gone with the old record): the new one owes them for good', i1R);
       const o2 = await onceScene(BR, 'once-unread', { unread: true }), o2R = await onceScene(brCopy('note-alone', [[BACK5, '    if (took) {']]), 'once-unread-red', { unread: true }), both = (x) => { const p = JSON.parse(x); return [p.account || null, p.permission || null].join(); };
-      ok(o2.dead && o2.back && both(o2.hand) === 'acct-picked,plan', 'row B-89ee: that list still held unread: what the run owed stays in the record of the window that came back, and a mode picked there by hand joins it', o2);
-      ok(o2.saves.length === 1 && both(o2.saves[0]) === 'acct-picked,plan' && o2.says === SAVED5, 'row B-89ee: …and both land in one write as the list is read', o2);
-      ok(o2R.dead && o2R.back && both(o2R.hand) === ',plan', 'RED (owed by the hub\'s note alone): the mode takes the place of the account in that record, and a hub that ends now has lost who pays', o2R);
+      ok(o2.dead && o2.back && both(o2.hand) === 'acct-picked,acceptEdits', 'row B-89ee: that list still held unread: what the run owed stays in the record of the window that came back, and a mode picked there by hand joins it', o2);
+      ok(o2.saves.length === 1 && both(o2.saves[0]) === 'acct-picked,acceptEdits' && o2.says === SAVED5, 'row B-89ee: …and both land in one write as the list is read', o2);
+      ok(o2R.dead && o2R.back && both(o2R.hand) === ',acceptEdits', 'RED (owed by the hub\'s note alone): the mode takes the place of the account in that record, and a hub that ends now has lost who pays', o2R);
     } finally { OPS5.provide(was5); }
     // A BRANCH THAT NEVER HAD A MESSAGE HAS THE ID OF THE CONVERSATION IT COMES FROM: neither is the other. And a run that a window is on already gets no second one, whatever its id
     const twoScene = async (BRm, tag) => {

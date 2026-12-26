@@ -208,7 +208,7 @@ say('— ③ WHO STARTED IT: a key\'s run goes on without the instance\'s extra 
     new Function('session', 'id', 'sockName', 'sessionMode', 'activeSessions', 'writeSessionMeta', 'readSessionMeta', 'broadcastActiveSessions', 'require', 'console', `${body}\nreturn adoptCodexThread;`)(s, 'w-1', 'cw-1', 'terminal', new Map([['w-1', s]]), (n, rec) => writes.push(rec), () => ({}), () => { }, () => ({ adoptFor() { } }), { log() { } })('t-1', null);
     return writes.length === 1 ? { key: writes[0].startedByKey, saved: writes[0].savedAtStart } : { writes: writes.length };
   };
-  const ROWS = "                startedByKey: typeof session._startedByKey === 'boolean' ? session._startedByKey : undefined,\n                savedAtStart: session._savedAtStart || null,\n";
+  const ROWS = "                startedByKey: typeof session._startedByKey === 'boolean' ? session._startedByKey : undefined,\n                savedAtStart: session._savedAtStart || null, beforePlan: session._beforePlan || undefined,\n";
   const w2 = second(WC), w2Red = second(anchored(WC, ROWS, '', 'the second write without the two'));
   ok(w2.key === true && !!w2.saved && w2.saved.id === 't-1', 'the record written a second time, whole, says both too', w2);
   ok(w2Red.key === undefined && w2Red.saved === undefined, 'RED, a second write that names neither: both are gone from the record it restates', w2Red);

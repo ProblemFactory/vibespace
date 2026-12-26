@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 const { ok, report } = checker({ log: say, err: cry });
+const SM = require(path.join(REPO, 'src/saved-mode.js'));   // the mode a conversation starts in: a plan that a fork starts in stands beside its mode (row B-4e07)
 const FK_REL = 'src/fork-keeps.js', KEEPS = require(path.join(REPO, FK_REL)), FKSRC = read(FK_REL);
 const { capsOf } = require(path.join(REPO, 'src/backend-caps.js')), CXT = require(path.join(REPO, 'src/codex-permission-table.js'));
 const SKIP = '--dangerously-' + 'skip-permissions';
@@ -79,7 +80,7 @@ say('— ③ A SOURCE THAT KEEPS A NARROWER MODE than the instance\'s default');
   const f = await forked({ permission: 'plan' }), FREE = create('if (data.fork && data.resumeId) {\n            const b = await', 'if (false) {\n            const b = await', 'the create holds no fork'), r = await forked({ permission: 'plan' }, { hub: { create: FREE } });
   ok(f.started === true && f.frame.permissionMode === 'bypassPermissions' && f.permission === 'plan', 'the page sends the instance\'s default, and the HUB starts the fork in its source\'s mode', seen(f));
   ok(r.permission === 'bypassPermissions', 'RED, a create that does not ask: the fork of a «plan» conversation runs with every question skipped', seen(r));
-  ok(same(f.waiting, { permission: 'plan' }) && same(f.src, { permission: 'plan' }) && f.own.permission === 'plan', 'that mode is saved with the fork once it has an id of its own; the source\'s settings are not touched, while it waits either', { waiting: f.waiting, src: f.src, own: f.own });
+  ok(SM.savedMode(f.waiting) === 'plan' && same(f.src, f.waiting) && SM.savedMode(f.own) === 'plan', 'that mode is saved with the fork once it has an id of its own; the source\'s settings are not touched, while it waits either', { waiting: f.waiting, src: f.src, own: f.own });
   ok(same(modeSaid(f), { mode: 'plan', from: 'kept', keeps: null }), 'the page is told what it started in and why', f.created.branch);
   const back = await f.w.resumed(f.c), LOST = create('...(b.keep ? { spawnOriginHint:', '...(false && b.keep ? { spawnOriginHint:', 'the kept mode is nobodys pick'), l = await forked({ permission: 'plan' }, { hub: { create: LOST } }), lback = await l.w.resumed(l.c);
   ok(back.page.permission === 'plan' && back.hub.permission === 'plan', 'its NEXT start keeps it, by the page\'s Resume and by the hub\'s own', back);
@@ -89,8 +90,8 @@ say('— ③ A SOURCE THAT KEEPS A NARROWER MODE than the instance\'s default');
 say('— ④ A WIDER SOURCE GIVES NOTHING AWAY');
 {
   const narrow = { ...INST, permission: 'plan' }, f = await forked({ permission: 'bypassPermissions' }, { inst: narrow }), s = await forked({ permission: 'plan' }, { inst: narrow });
-  ok(f.permission === 'plan' && !('permission' in f.own) && f.created.branch.from === 'today', 'the default is the narrower one: it stands, and a default is not saved', seen(f));
-  ok(s.permission === 'plan' && s.own.permission === 'plan' && s.created.branch.from === 'same', 'both name one mode: it is the fork\'s, and stays saved with it as it was with its source', seen(s));
+  ok(f.permission === 'plan' && !SM.savedMode(f.own) && f.created.branch.from === 'today', 'the default is the narrower one: it stands, and a default is not saved', seen(f));
+  ok(s.permission === 'plan' && SM.savedMode(s.own) === 'plan' && s.created.branch.from === 'same', 'both name one mode: it is the fork\'s, and stays saved with it as it was with its source', seen(s));
   const ALONE = start('mode = m.mode || (', 'mode = kept || m.mode || (', 'the source alone decides'), r = await judge(ALONE, { permission: 'bypassPermissions' }, { permissionMode: 'plan' });
   ok(r.mode === 'bypassPermissions', 'RED, the source\'s mode alone decides: under a «plan» default the fork asks nothing', r.mode);
 }
@@ -98,7 +99,7 @@ say('— ④ A WIDER SOURCE GIVES NOTHING AWAY');
 say('— ⑤ NOTHING SAVED WITH THE SOURCE');
 {
   const f = await forked(null, { live: { _permissionMode: 'plan' } }), e = await forked(null), unread = { claudeSessionId: null, backendSessionId: null, _metaUnread: { sock: 'cw-1-1', socketPath: '/x' } }, u = await forked(null, { live: unread, ask: { accountId: 'sub-a1' } });
-  ok(f.permission === 'plan' && f.own.permission === 'plan', 'it RUNS NOW in a narrower mode: that one counts as kept', seen(f));
+  ok(f.permission === 'plan' && SM.savedMode(f.own) === 'plan', 'it RUNS NOW in a narrower mode: that one counts as kept', seen(f));
   ok(e.permission === 'bypassPermissions' && !('permission' in e.own), '…it has ended: the default, as its own Resume takes', seen(e));
   ok(u.permission === 'default' && u.created.branch.from === 'asks', '…right after a restart a run stands whose record is still being read, under no conversation\'s id: it may be the source\'s, nobody knows its mode, so the fork asks (an account was picked for it: with none it is refused, test-fork-pays)', seen(u));
   const DEAF = start('out.unread = true;', '{}', 'the unread run is passed over'), of = async (mod, saved, s) => { const v = await judge(mod, saved, { permissionMode: 'auto' }, [s]); return `${v.mode} ${v.from}`; };
@@ -154,7 +155,7 @@ say('— ⑦ THE INSTANCE\'S OWN ARGUMENTS are the person\'s word for every star
 {
   const inst = { ...INST, permission: '', extraArgs: `${SKIP} --add-dir /x` }, f = await forked({ permission: 'plan' }, { inst }), e = await forked(null, { inst });
   ok(f.args.includes(SKIP) && e.args.includes(SKIP) && flag(f.run, '--add-dir') === '/x', 'one of them asks no question at all: it stands at a fork as at any start, and so do the others', { args: f.args.filter((a) => /^--/.test(a)) });
-  ok(same(modeSaid(f), { mode: 'bypassPermissions', from: 'args', keeps: null, over: true }) && same(modeSaid(e), { mode: 'bypassPermissions', from: 'args', keeps: null }) && f.permission === 'plan' && f.own.permission === 'plan' && !('permission' in e.own), 'the page is told the mode the fork RUNS in; its source\'s own is named and saved with it all the same, and with a source that keeps none nothing is', { branch: f.created.branch, own: f.own, none: e.own });
+  ok(same(modeSaid(f), { mode: 'bypassPermissions', from: 'args', keeps: null, over: true }) && same(modeSaid(e), { mode: 'bypassPermissions', from: 'args', keeps: null }) && f.permission === 'plan' && SM.savedMode(f.own) === 'plan' && !SM.savedMode(e.own), 'the page is told the mode the fork RUNS in; its source\'s own is named and saved with it all the same, and with a source that keeps none nothing is', { branch: f.created.branch, own: f.own, none: e.own });
   const NAMED = start("laid.mode || mode, from: laid.mode ? 'args' : m.from,", 'mode, from: m.from,', 'tells the named mode'), RUN = start("(laid.mode ? '' : live ?", '(live ?', 'the run is taken for its own'), ask = { permissionMode: 'acceptEdits', extraArgs: SKIP, mode: 'terminal' }, live = [{ backend: 'claude', mode: 'terminal', claudeSessionId: 'src', _permissionMode: 'plan' }];
   const n = await judge(NAMED, { permission: 'plan' }, ask), a = await judge(START, null, ask, live), b = await judge(RUN, null, ask, live);
   ok(n.runs === 'plan' && (await judge(START, { permission: 'plan' }, ask)).runs === 'bypassPermissions', 'RED, the named mode is told: the dialog says «Plan» of a fork that asks nothing', n);
@@ -166,7 +167,7 @@ say('— ⑦ THE INSTANCE\'S OWN ARGUMENTS are the person\'s word for every star
 say('— ⑦ …AND WHERE THE SOURCE RUNS WITHOUT THEM the fork leaves them behind too (row B-4492, 主开发 r16957 / r16966)');
 {
   const HANDY = { permission: 'plan', permissionByHand: 'plan' }, inst = { ...INST, permission: '', extraArgs: `${SKIP} --add-dir /x` }, f = await forked(HANDY, { inst }), left = (x) => (x.w.notices || []).filter((n) => /started in its own permission mode/.test(String(n[1])));
-  ok(!f.args.includes(SKIP) && flag(f.run, '--add-dir') === '/x' && f.permission === 'plan' && f.own.permission === 'plan' && f.own.permissionByHand === 'plan' && same(modeSaid(f), { mode: 'plan', from: 'kept', keeps: null }) && left(f).length === 1, 'a source whose mode was picked by hand, and is stricter: its own starts leave the argument that names another out, so the fork does; the mark goes along, and it is said', { ...seen(f), args: f.args.filter((a) => /^--/.test(a)), told: left(f).length });
+  ok(!f.args.includes(SKIP) && flag(f.run, '--add-dir') === '/x' && f.permission === 'plan' && SM.savedMode(f.own) === 'plan' && SM.byHandOf(f.own) === 'plan' && same(modeSaid(f), { mode: 'plan', from: 'kept', keeps: null }) && left(f).length === 1, 'a source whose mode was picked by hand, and is stricter: its own starts leave the argument that names another out, so the fork does; the mark goes along, and it is said', { ...seen(f), args: f.args.filter((a) => /^--/.test(a)), told: left(f).length });
   f.w.extraArgs = inst.extraArgs; const next = await f.w.resumed(f.c);
   ok(next.page.permission === 'plan' && next.hub.permission === 'plan' && ![f.w.sps.page, f.w.sps.hub].some((sp) => sp.args.includes(SKIP)), '…and its next start does as the source\'s', next);
   const at = async (mod, saved, live, permissionMode = 'bypassPermissions') => { const v = await judge(mod, saved, { permissionMode, extraArgs: `${SKIP} --add-dir /x` }, live ? [{ backend: 'claude', mode: 'chat', claudeSessionId: 'src', ...live }] : []); return `${v.runs} ${v.from} · ${v.args ? v.args.join(' ') || 'none' : 'as they came'} · ${v.argsLeft ? 'left' : '-'}${v.hand ? ' · by hand' : ''}`; };
@@ -218,7 +219,7 @@ say('— ⑨ TOOLS SWITCHED OFF, AND CODEX\'S SANDBOX');
 {
   const f = await forked({ tools: { allow: ['WebFetch'], deny: ['Write'] } }), l = await forked(null, { live: { _permissionMode: 'plan', _toolPick: { allow: [], deny: ['Edit'] } } });
   ok(f.deny === 'Write' && f.allow === null && same(f.own, { tools: { deny: ['Write'] } }), 'a tool switched off for the source is off in the fork and saved so; one it lets through without asking is not', seen(f));
-  ok(l.deny === 'Edit' && same(l.own, { permission: 'plan', tools: { deny: ['Edit'] } }), '…with nothing saved, those of the running program', seen(l));
+  ok(l.deny === 'Edit' && SM.savedMode(l.own) === 'plan' && same(l.own.tools, { deny: ['Edit'] }), '…with nothing saved, those of the running program', seen(l));
   const words = (x) => String(x.deny || '').split(/[ ,]+/).filter(Boolean).sort(), theirs = { ask: { tools: { allow: ['Bash'], deny: ['Glob'] } } }, own = await forked({ tools: { deny: ['Write'] } }, theirs);
   const TAKEN = create('tools: b.tools || undefined,', 'tools: data.tools || undefined,', 'the frames tools are taken'), raw = await forked({ tools: { deny: ['Write'] } }, { ...theirs, hub: { create: TAKEN } });
   ok(same(words(own), ['Glob', 'Write']) && own.allow === null, 'a create that names tools of its own is held to the same rule: what it switches off joins the source\'s, what it lets through without asking stays behind', seen(own));
@@ -293,12 +294,12 @@ say('— ⑪ A TERMINAL');
     const owes = [t._picks.over, [...(t._picks.start || [])].sort()]; Object.assign(t, begun(cid)); await quiet(async () => w.notify()); return { owes, saved: w.saved(key), name: w.nameOf(key), left: SP.owes(t) }; };
   const own = (cid) => ({ _begunId: cid }), older = (cid) => ({ _begunNot: { id: cid, is: 'older', why: 'before', groups: [] } }), KEEPS2 = { permission: 'plan', tools: { deny: ['Write'] } };
   const n3 = await late(ruleWith("word(p.permission) && startsOf(p).includes('permission')) out.permission", 'word(p.permission) && !Array.isArray(p.over)) out.permission', 'a name typed late ends it'), own), n1 = await late(null, own), n2 = await late(null, older);
-  ok(same(n1, { owes: [['name'], ['permission', 'tools']], saved: KEEPS2, name: HAND, left: false }), '…RENAMED by hand before that, while the list of names takes nothing: its mode and its tools are saved with it all the same, beside the name typed', n1);
+  ok(same([n1.owes, SM.savedMode(n1.saved), n1.saved.tools, n1.name, n1.left], [[['name'], ['permission', 'tools']], 'plan', KEEPS2.tools, HAND, false]), '…RENAMED by hand before that, while the list of names takes nothing: its mode and its tools are saved with it all the same, beside the name typed', n1);
   ok(same(n2.saved, {}) && n2.name === HAND, '…and with an older conversation that came back in it, the name alone', n2);
   ok(same(n3.saved, { tools: { deny: ['Write'] } }) && n3.name === HAND && n3.left === false, 'RED, no mode beside a later name: the tools are saved, the mode is not and nothing owes it any more: its next start would take the default', n3);
   const handy = JSON.parse(J((await forked({ permission: 'plan', permissionByHand: 'plan' }, { info })).run.session._picks)), h1 = await late(null, own, handy), h2 = await late(ruleWith('if (out.permission) Object.assign(out, handMark(out.permission, p.permissionByHand));', '', 'the mark stays behind'), own, handy);
-  ok(same(h1.owes, [['name'], ['permission']]) && SP.byHandOf(h1.saved) === 'plan' && h1.name === HAND && h1.left === false, '…a mode its source was picked by hand goes along with its mark, beside that name too (row B-4492)', h1);
-  ok(h2.saved.permission === 'plan' && SP.byHandOf(h2.saved) === '', 'RED, the mark left behind: the mode is saved, and its next start takes the arguments again', h2.saved);
+  ok(same(h1.owes, [['name'], ['permission']]) && SM.byHandOf(h1.saved) === 'plan' && h1.name === HAND && h1.left === false, '…a mode its source was picked by hand goes along with its mark, beside that name too (row B-4492)', h1);
+  ok(SM.savedMode(h2.saved) === 'plan' && SM.byHandOf(h2.saved) === '', 'RED, the mark left behind: the mode is saved, and its next start takes the arguments again', h2.saved);
   const LINE = (WCSRC.match(/^ *(\.\.\.\(data\._branch \? \{ branch: .*?\} : \{\}\)),   \/\/ row B-a545/m) || [])[1] || '', CLC = require(path.join(REPO, 'src/claude-lock-capture.js')), tell = (line) => new Function('data', 'session', 'neverTold', `return ({ ${line} }).branch;`), told = tell(LINE), EVERY = tell(LINE.replace(' && neverTold(session)', ''));
   const u = (o, b = {}, by = told) => (by({ _branch: { runs: 'plan', from: 'kept', keeps: null, ...b } }, { mode: 'terminal', backend: 'claude', host: 'h1', ...o }, CLC.neverTold) || {}).unkept === true;
   ok(same([u({}), u({}, { from: 'today', keeps: { deny: ['Write'] } }), u({ host: null }), u({ mode: 'chat' }), u({ backend: 'codex' }), u({}, { from: 'today' }), u({}, { from: 'same' })], [true, true, false, false, false, false, false]), 'on a PAIRED machine nobody can tell whose conversation a Claude terminal shows, so nothing it took is saved: its page is told, and only where something was taken', LINE.slice(0, 60));
@@ -326,8 +327,8 @@ say('— ⑬ THE WIRING');
   const LATE = WCSRC.replace("require('./server/fork-start.js').branchOf({ ...data, cwd }", 'nobody({ ...data, cwd }') + "\nrequire('./server/fork-start.js').branchOf({ ...data, cwd }";
   ok(steps(LATE).every(([n]) => n >= 1) && !inOrder(steps(LATE)), 'RED, asked behind the store\'s copy: a refused fork leaves one behind');
   const line = (read('src/server/mounts-plugins-wiring.js').match(/^require\('\.\/conversation-ops\.js'\)\.provide\(\{ userState: .*$/m) || [''])[0], w = world(); let got = null;
-  w.R.savePicks([{ key: 'claude:abc', config: { permission: 'plan' } }]); new Function('persistenceRouter', 'require', line)(w.R, () => ({ provide: (d) => { got = d; } })); OPS.provide(got || {});
-  ok(!!got && same(OPS.savedWith('claude:abc'), { permission: 'plan' }) && OPS.savedWith('claude:none') === null, 'the hub\'s own line hands the reader the list as it stands now', line.slice(0, 80));
+  w.R.savePicks([{ key: 'claude:abc', config: { permission: 'acceptEdits' } }]); new Function('persistenceRouter', 'require', line)(w.R, () => ({ provide: (d) => { got = d; } })); OPS.provide(got || {});
+  ok(!!got && same(OPS.savedWith('claude:abc'), { permission: 'acceptEdits' }) && OPS.savedWith('claude:none') === null, 'the hub\'s own line hands the reader the list as it stands now', line.slice(0, 80));
   const real = START.answer, asked = []; START.answer = (ws, data, on) => { asked.push([data.resumeId, typeof ws.send, on.activeSessions === w.active, !!on.adapterRegistry]); };
   try { await w.send({ type: 'fork-start', reqId: 'r1', backend: 'claude', resumeId: 'abc' }); } finally { START.answer = real; }
   ok(same(asked, [['abc', 'function', true, true]]) && read('src/ws-handler.js').includes("require('./server/fork-start.js').answer(ws, data, { activeSessions, adapterRegistry, hosts, accounts });"), 'the socket\'s `fork-start` asks the same reader over the hub\'s own sessions and accounts', asked);

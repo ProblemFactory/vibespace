@@ -296,6 +296,8 @@ const PURE = new Set(['src/view-list.js' /* E8 cut (ii) unit 11 (主开发 r1630
   'src/stated-picks.js',
   // WHAT A PERSON TICKED IN THE FORM FOR THE CONVERSATION OF A START (row B-604a): what a create may say, what is owed, given, offered; a pick is judged as data, its store asked elsewhere
   'src/start-ticks.js',
+  // WHICH MODE A CONVERSATION STARTS IN (row B-4e07, 主开发 r17747): the plan that stands beside the saved mode, and the rule of each word about either
+  'src/saved-mode.js',
   // WHICH CONVERSATION A CLAUDE TERMINAL RUNS NOW, OR NOBODY (row B-0848): what a hook's call, a program's lock and a transcript's head mean, the closed lists of a window that is nobody
   'src/window-standing.js',
   // WHOSE NUMBERS ARE THESE (inc-mts8a8mr-ulmm): the lag shadow + the window

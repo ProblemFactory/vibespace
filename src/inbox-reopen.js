@@ -23,12 +23,13 @@
  * conversation — the reply that follows is the PERSON's typed turn (the route says so at its call).
  */
 const { resumeSpawnPick } = require('./resume-continuity.js');
+const { savedMode, modeBeneath } = require('./saved-mode.js');   // PURE (row B-4e07): the mode a conversation starts in, a plan that stands beside the saved one first
 /** B-a5a4 (6): THE refusal of a conversation this machine holds no transcript of — ONE sentence for the For-you reopen and the
  *  resume seam (src/routes/sessions.js heldAccountOf); the i18n row translates it once. */
 const NO_TRANSCRIPT_HERE = 'no transcript of this conversation was found on this machine — it cannot be reopened here';
 
 /** The fields of a conversation's config a resume carries (session-lifecycle resumeSession's `savedCfg.*` reads). */
-const REOPEN_CFG_KEYS = Object.freeze(['model', 'permission', 'effort', 'outputStyle', 'worktree', 'autoResume', 'account', 'modelLock', 'lockModel', 'lockContext', 'poolPin', 'tools', 'fileCheckpoints', 'permissionByHand']);   // B-437e U1: the files switch rides a resume (its next start applies it) · row B-4492: the mark of a mode picked by hand is read by the start itself, from what is saved (src/server/hand-mode.js): no word of this frame's
+const REOPEN_CFG_KEYS = Object.freeze(['model', 'permission', 'effort', 'outputStyle', 'worktree', 'autoResume', 'account', 'modelLock', 'lockModel', 'lockContext', 'poolPin', 'tools', 'fileCheckpoints', 'permissionByHand', 'plan']);   // B-437e U1: the files switch rides a resume (its next start applies it) · row B-4492: the mark of a mode picked by hand is read by the start itself, from what is saved (src/server/hand-mode.js): no word of this frame's
 
 const str = (v) => (typeof v === 'string' ? v : '');
 /** "host: /path" (a merged record's display cwd) → the real path — the client's stripCwdHostLabel (src/lib/utils.js). */
@@ -71,7 +72,7 @@ function reopenCreate({ key, entry = null, item = null, cfg = null, defaults = n
   // r15131: a POOL's restart names its pool, as the page's own does (an account saved since the run began stands over it — the create's rule);
   // `own` = the person moved THIS conversation: the pool is stated; the move's model is that pool's choice, with what is saved beside it; `modelKept` = a move back's: the conversation's own, with what is saved now (r15186)
   const pool = restartOf ? str(it.pool) : '';
-  const permission = c.permission !== undefined || restartOf ? c.permission : d.permission;
+  const permission = savedMode(c) || (c.permission !== undefined || restartOf ? '' : d.permission);
   const pin = c.poolPin && typeof c.poolPin === 'object' && typeof c.poolPin.memberId === 'string' ? c.poolPin : null;
   const data = {
     type: 'create', backend: conv.backend, hostId: hostId || undefined, mode: 'chat', cwd, sessionName: str(name) || undefined,
@@ -83,7 +84,7 @@ function reopenCreate({ key, entry = null, item = null, cfg = null, defaults = n
     spawnOriginHint: { model: modelPick.origin, effort: effortPick.origin },
     resume: true, resumeId: conv.id, cols: 120, rows: 30, reqId: str(reqId) || undefined,
     restartOf: restartOf ? { run: restartOf, ...(Number(it.restartAt) > 0 ? { at: Number(it.restartAt) } : {}), ...(nameSaved === true ? { nameSaved: true } : {}), states: (pool && it.own === true) || goOn || it.accountJudged === true ? ['account'] : [], ...(goOn ? { goOn } : {}), ...(it.own === true ? {} : { alone: true }), ...(pool && str(it.model) && it.modelKept === true ? { modelKept: true, modelSaved: modelPick.value || '' } : {}), ...(pool && str(it.model) && it.modelKept !== true ? { modelOf: { account: pool, saved: modelPick.value || '' } } : {}) } : undefined,
-    savedPicks: { permission: str(c.permission), effort: str(c.effort), account: str(c.account) },   // 主开发 r15096: what is saved now, as the page's resume says it (a restart compares it with what was saved as the run began)
+    savedPicks: { permission: modeBeneath(c), effort: str(c.effort), account: str(c.account) },   // 主开发 r15096: what is saved now, as the page's resume says it (a restart compares it with what was saved as the run began)
     taskId: str(taskId) || undefined,
     accountId: pool || (it.accountJudged === true ? '' : str(c.account)) || undefined,   // r16410: the gate judged one and hands it on (none = this machine's own login, or the account that holds it): a pick saved a moment later is not read for it
     modelLock: c.modelLock || undefined, lockModel: c.lockModel || undefined, lockContext: c.modelLock && c.lockContext === '1m' ? '1m' : undefined,   // B-6c55

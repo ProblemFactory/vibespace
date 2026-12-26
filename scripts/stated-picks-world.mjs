@@ -23,10 +23,13 @@ export const { CWD, creator, wsDoor, flag, startOf, page } = W;
 export const SP_REL = 'src/stated-picks.js', SP = require(path.join(REPO, SP_REL)), SPSRC = read(SP_REL);
 export const OPS_REL = 'src/server/conversation-ops.js', OPS = require(path.join(REPO, OPS_REL));
 export const CL_REL = 'src/server/stdout/claude-stream-json.js', CX_REL = 'src/server/stdout/codex-events.js', AC_REL = 'src/server/stdout/acp-events.js', WC_REL = 'src/ws-create.js', WH_REL = 'src/ws-handler.js', IR_REL = 'src/server/inbox-reopen.js';
+/** THE MODE THAT IS SAVED, by the product's own rule (row B-4e07); a changed copy of that rule (its file), and of what reads it: the store, the rule of what is owed. `OVER_MODE` = the red of all of them: a plan is written over the mode, as it was before that rule */
+export const SM_REL = 'src/saved-mode.js', SM = require(path.join(REPO, SM_REL)), tagged = (why) => why.replace(/[^a-z]+/gi, '-').slice(0, 24), byMode = (rel, asked, from, to, why) => M.load(rel, anchored(read(rel), `require('${asked}')`, `require(${J(M.write(SM_REL, anchored(read(SM_REL), from, to, why), tagged(why)))})`, why), tagged(why));
+export const OVER_MODE = ["next.plan = { at: act.at, ...(act.hand || byHandOf(next) === PLAN ? { hand: true } : {}) };\n    return { row: next, at };", "return { row: named(next, PLAN, act.hand ? PLAN : ''), at: act.at };", 'a plan is written over the mode'];
 export const SPEC = require(path.join(REPO, 'src/conversation-spec.js')), BR = require(path.join(REPO, 'src/server/boot-restore.js'));
 export const FORM = await import(path.join(REPO, 'src/lib/new-session-model.js'));
-// the page's module with ITS OWN three rules (the rig stands every other import in): what a resume asks for is resumeSpawnPick's and namedModel's answer, and who pays for it resumeAccountOf's
-export const PAGESRC = ['../resume-continuity.js', '../model-providers.js', './stopped-why.js'].reduce((t, f) => anchored(t, `from '${f}'`, `from "${f}"`, 'the page keeps its own rule'), read('src/lib/session-lifecycle.js'));
+// the page's module with ITS OWN four rules (the rig stands every other import in): what a resume asks for is resumeSpawnPick's and namedModel's answer, the mode it starts in savedMode's, and who pays for it resumeAccountOf's
+export const PAGESRC = ['../resume-continuity.js', '../model-providers.js', './stopped-why.js', '../saved-mode.js'].reduce((t, f) => anchored(t, `from '${f}'`, `from "${f}"`, 'the page keeps its own rule'), read('src/lib/session-lifecycle.js'));
 export const install = await loadLifecycle(PAGESRC);
 export const INST = { model: 'sonnet', effort: 'max', permission: 'bypassPermissions' };   // the instance's own defaults: none of them a pick below
 export const PICK = { model: 'opus', effort: 'low', permission: 'plan' }, NAME = 'Given name';
@@ -34,8 +37,10 @@ export const same = (a, b) => J(a) === J(b);
 let seq = 0;
 export const CID = () => `ab5eed00-0000-4000-8000-${String(++seq).padStart(12, '0')}`;
 
+/** the program's reader, which asks the operations of the world it is in (a changed copy of them) */
+let hearing = null; export const hearsOps = () => (hearing ||= M.load(CL_REL, read(CL_REL).split("require('../conversation-ops.js')").join("(globalThis.vsOpsAsked || require('../conversation-ops.js'))"), 'its-reader-asks-the-copy'));
 /** the real persistence router over a folder of its own; its writer lands each write at its call */
-export const PREL = 'src/routes/persistence.js';
+export const PREL = 'src/routes/persistence.js', storeByMode = (from, to, why) => byMode(PREL, '../saved-mode.js', from, to, why);
 export const landing = () => { const put = (f, o) => { const b = o.produce(), parts = Array.isArray(b) ? b : [b]; fs.writeFileSync(f + '.t', parts.map((x) => (Buffer.isBuffer(x) ? x : Buffer.from(String(x)))).reduce((a, x) => Buffer.concat([a, x]), Buffer.alloc(0))); fs.renameSync(f + '.t', f); if (o.onWritten) o.onWritten(true, null); };
   return { dirty: put, durable(f, o) { if (o && typeof o.produce === 'function') put(f, o); if (o && typeof o.answer === 'function') o.answer(true); return Promise.resolve(true); }, flush: () => Promise.resolve(true), flushSync() { }, stop() { } }; };
 export const LIFT = (read('src/server/mounts-plugins-wiring.js').match(/^if \(typeof persistenceRouter\.onUserStateLift === 'function'\).*$/m) || [''])[0];   // the hub's own line, run as written: what is settled as the held list lifts
@@ -55,12 +60,13 @@ export function world({ create, handler, parser, ops = OPS, reopen, rule = null,
   const w = { active, R, H, door, notices, kept, told: [], save: save || ((rows) => R.savePicks(rows)) };
   const deps = { activeSessions: active, getSessionKey: (s) => { const id = s.backendSessionId || s.claudeSessionId; return id ? `${s.backend || 'claude'}:${id}` : null; }, savePicks: (rows) => w.save(rows), picksLanded: () => (w.landed ? w.landed() : R.picksLanded()), keepPicks: (s, p) => { kept.push(JSON.parse(J(p))); }, tasks: null, listChanged: () => w.notify(), keepBegun() { } };   // (an answer that lands is heard at the list's one notify, as in the hub: row B-16eb)
   OPS.provide(deps);
-  const mine = w.ops = ops === OPS ? OPS : ops.opsOver(() => deps);
+  const mine = w.ops = ops === OPS ? OPS : ops.opsOver(() => deps); globalThis.vsOpsAsked = ops === OPS ? null : mine;   // (a changed copy, which a reader that asks it does: `hearsOps`)
   w.provide = (part) => { Object.assign(deps, part); OPS.provide(deps); };   // …a road one suite alone needs (test-saved-follows)
   w.notify = () => { mine.settleBirthGroups(); };   // what server.js's session list asks at each notify
   if (lift) new Function('persistenceRouter', 'require', LIFT)(R, () => ({ settlePicks: () => mine.settlePicks() }));
   w.state = () => R.readUserStatePending();
   w.saved = (key) => ({ ...((w.state().sessionConfigs || {})[key] || {}) });
+  w.says = (key) => SM.asValue(w.saved(key));   // …as a settings file has it: the mode it starts in as one value, a plan that stands beside the saved one first
   w.nameOf = (key) => (w.state().customNames || {})[key] || null;
   const stub = () => { };
   const CL = (parser || require(path.join(REPO, CL_REL))).create({ activeSessions: active, CLAUDE_STREAM_TYPES: new Set(['system', 'assistant', 'user', 'result', 'control_response']), _seenStreamTypes: new Set(), USAGE_SCANNER_PATH: '/nonexistent', checkClaudeGoalStatus: stub,
@@ -69,7 +75,7 @@ export function world({ create, handler, parser, ops = OPS, reopen, rule = null,
   w.cli = (run) => {
     const wrote = [], pty = { data: null, onData(cb) { pty.data = cb; }, onExit: stub, write: (t) => { wrote.push(String(t)); }, kill: stub, resize: stub, pid: noProcessPid(8) };
     run.session._normalizer ||= { processLive: stub, listeners: [] }; run.session.buffer = run.session.buffer || '';
-    CL.attach(run.session, run.id, pty, { feedLive: stub, broadcastActiveSessions: () => w.notify(), readSessionMeta: () => ({}), writeSessionMeta: () => w.disk || Promise.resolve(!w.badDisk), updateSessionTodos: stub, applyTaskToolUpdate: stub, emitTaskListTodos: stub, broadcastToSession: (s, sid, m) => { w.told.push(m); } });
+    CL.attach(run.session, run.id, pty, { feedLive: stub, broadcastActiveSessions: () => w.notify(), readSessionMeta: () => ({}), writeSessionMeta: (_n, rec) => { const keeps = run.session._rec ||= {}; for (const [k, v] of Object.entries(rec || {})) if (v === undefined) delete keeps[k]; else keeps[k] = JSON.parse(J(v)); return w.disk || Promise.resolve(!w.badDisk); }, updateSessionTodos: stub, applyTaskToolUpdate: stub, emitTaskListTodos: stub, broadcastToSession: (s, sid, m) => { w.told.push(m); } });
     run.session.pty = pty;
     return { wrote, feed: (...recs) => quiet(async () => { for (const r of recs) pty.data(J(r) + '\n'); await tick(0); }) };
   };

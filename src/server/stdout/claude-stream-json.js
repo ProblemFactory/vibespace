@@ -1292,18 +1292,17 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
             && saysPlan(session, msg.subtype === 'status' && msg.permissionMode === 'plan' && session._permissionMode !== 'plan' && session._modeAccepted?.mode !== 'plan');
           if (msg.type === 'system' && (msg.subtype === 'init' || (msg.subtype === 'status' && (session._permissionMode === 'plan' || session._modeAccepted?.mode === msg.permissionMode || (session._planAllowed && msg.permissionMode !== 'plan')))) && !msg.parent_tool_use_id && !msg.isSidechain && typeof msg.permissionMode === 'string' && msg.permissionMode
               && session._permissionMode !== msg.permissionMode) {
-            // 主开发 r15027: a PLAN the person approved (r15159: only then — the allow of that ask in this run, src/server/helper-asks.js; the CLI
-            // leaving «plan» on its own keeps the strict side) — a saved «plan» would start the next run in it again; no other
-            // mode the CLI moves to by itself is anybody's pick: back in the mode it was in before the person's «plan», the pick from before
-            // that stands again (none ⇒ none; `_beforePlan`), never that mode as a pick
-            if (session._permissionMode === 'plan' && session._planAllowed) { try { const was = session._beforePlan; require('../conversation-ops.js').handPick(session, was && was.mode === msg.permissionMode ? { permission: was.saved, permissionByHand: was.hand } : { permission: msg.permissionMode }, { leaving: 'plan', back: was && was.mode === msg.permissionMode ? was : null }); } catch { } }
-            if (session._modeAccepted?.mode === msg.permissionMode) session._modeAccepted = null;
+            // 主开发 r15027 / r17747: a PLAN the person approved (r15159: only then — the allow of that ask in this run, src/server/helper-asks.js; the CLI
+            // leaving «plan» on its own keeps the strict side) is over, and one that stands beside the saved mode is taken away; no other mode
+            // the CLI moves to by itself is anybody's pick (conversation-ops planEnds). An accepted mode card is a word about this run alone
+            const OPS = require('../conversation-ops.js'), inPlan = session._permissionMode === 'plan', card = session._modeAccepted?.mode === msg.permissionMode ? session._modeAccepted : null, yes = Number(session._planAllowed || (card && card.at)) || 0;
+            try { if (msg.permissionMode === 'plan') OPS.planBegan(session); else if (inPlan || yes) OPS.planEnds(session, msg.permissionMode, { t: yes, card: !inPlan || !session._planAllowed }); } catch { }   // (a yes to a plan that the agent went into by itself, and that this hub never took for the run's mode, is a word about this run, as a card is. The next message's init may come before the CLI's answer to the person's switch, below)
+            if (card) session._modeAccepted = null;
             if (msg.permissionMode === 'plan') session._planAllowed = false;   // in «plan» again: an older allow is not of this one
-            session._beforePlan = msg.permissionMode === 'plan' ? require('../conversation-ops.js').beforePlan(session) : null;   // (the next message's init may come before the CLI's answer to the person's switch, below)
             session._permissionMode = msg.permissionMode;
             // round 3 (smaller 3): DURABLE — re-derived only while the CLI runs; a kill in the window resumed the conversation
             // in the OLD mode (a person who had left plan mode found it again)
-            const kept = session.sockName ? writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), permissionMode: msg.permissionMode, modeSaid: session._modeSaid || undefined }, { durable: true }) : true;
+            const kept = session.sockName ? writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), permissionMode: msg.permissionMode, beforePlan: session._beforePlan || undefined, modeSaid: session._modeSaid || undefined }, { durable: true }) : true;
             // 主开发 r15788: an init reaches the pages as a record of its own, the bare word reaches none — every badge said «plan» over an agent
             // that edits, until the next turn. So the pages hear the yes of a confirmed press, after the disk
             if (msg.subtype === 'status') { const now = msg.permissionMode; Promise.resolve(kept).then((ok) => { if (session._permissionMode === now) broadcastToSession(session, id, { type: 'permission-mode-ack', sessionId: id, ok: true, mode: now, ...notSaved(ok) }); }, () => { }); }   // (still the run's mode: an init waits for no disk, and an older yes never follows it on a page)
@@ -1330,10 +1329,9 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
             if (ok) {
               if (!(session._planAllowed >= pend.ts)) session._planAllowed = false;   // a mode the person pressed SINCE is the newer act; one pressed before that answer is not (r15807)
               if (!(session._modeAccepted?.at >= pend.ts)) session._modeAccepted = null;
-              if (pend.mode !== 'plan') session._beforePlan = null; else if (session._permissionMode !== 'plan') session._beforePlan = require('../conversation-ops.js').beforePlan(session);   // (read before the plan is saved)
+              try { require('../conversation-ops.js').modePressed(session, pend); } catch { }   // 主开发 r15027: a mode a person set, confirmed by the CLI, is the conversation's (src/stated-picks.js)
               session._permissionMode = pend.mode; saysPlan(session, false);   // a person's act: the agent's own word is over
-              try { require('../conversation-ops.js').handPick(session, require('../../stated-picks.js').pressedMode(pend)); } catch { }   // 主开发 r15027: a mode a person set, confirmed by the CLI, is the conversation's (src/stated-picks.js)
-              if (session.sockName) persisted = Promise.resolve(writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), permissionMode: pend.mode, modeSaid: session._modeSaid || undefined }, { durable: true }));   // round 2 (law B): the ack after the disk
+              if (session.sockName) persisted = Promise.resolve(writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), permissionMode: pend.mode, beforePlan: session._beforePlan || undefined, modeSaid: session._modeSaid || undefined }, { durable: true }));   // round 2 (law B): the ack after the disk
             }
             if (!ok) global.__vsEvent?.('perm-mode-refused', pend.mode);
             persisted.then((pok) => { if (!ok || session._permissionMode === pend.mode) broadcastToSession(session, id, {   // (a yes only while that is still the run's mode, as the word's above: what moved it on told the pages; a refusal is always said)

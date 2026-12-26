@@ -62,7 +62,7 @@ const MOVED = '  const moved = (k) => !!r && !!now && (then ? now[k] !== then[k]
 const ruleBy = (from, to, tag) => M.load('src/ws-create.js', anchored(read('src/ws-create.js'), TAKES, `const { restartCarry, restartLine, savedAtStart } = require(${J(M.write('src/resume-continuity.js', anchored(read('src/resume-continuity.js'), from, to, tag), tag))});`, 'the create reads that rule'), tag);
 const createBy = (rule, tag) => ruleBy(MOVED, rule, tag);
 const OPUS = 'claude-opus-4-1', SON = 'claude-sonnet-4-5';   // a model a pool chose for its own account; the one saved with the conversation
-const load = (src) => loadLifecycle(src, { real: ['../resume-continuity.js', '../model-providers.js', './stopped-why.js'] });   // the page's own reading of a saved effort and account, and its own word on a model's name: a stand-in's drops every one
+const load = (src) => loadLifecycle(src, { real: ['../resume-continuity.js', '../model-providers.js', './stopped-why.js', '../saved-mode.js'] });   // the page's own reading of a saved effort and account, and its own word on a model's name: a stand-in's drops every one
 const install = await load();
 
 // ── ⑤'s and ⑦'s: a conversation of a person over several restarts ───────────────────────────────────────────────────────────────────

@@ -71,6 +71,7 @@ import { createCardTraceLoader } from './browser-trace-view.js'; // agent browse
 import { createChannelTouchView, openTouchRow, rowProposalWords } from './channel-touch-view.js'; // §26 (B-099e): the conversations an agent read / drafted, as rows on the tool card + the status-bar chip
 import { serviceOpenSpec, publishArtifacts } from './artifact-card.js'; // lane artifacts-services(-url): a service row's link (the server's ladder: published forward, else this instance's proxy)
 import { requestPhrases } from '../command-words.js'; // PURE (lane door-healthy-chat): the waiting line's plain question
+import { byHandOf } from '../saved-mode.js'; // PURE CJS (row B-4e07): the mode a conversation starts in, where it was picked by hand
 import { stallVerdict, waitingOnUser } from '../turn-state.js'; // PURE (lane parked-ask-stall): the delivery-stall verdict + "is the turn waiting on the user"
 import { hasPendingHelperAsk, askState, isWaiting, answerRefusalWords } from '../helper-ask.js'; // PURE (lane S1): a helper's permission ask — the fold rule + the waiting chip's words
 import { endedWaitLine } from './wake-grant-rows.js'; // the manager design's piece 7: an ended window's «n notices are waiting»
@@ -619,7 +620,7 @@ class ChatView {
       onConfigChange: (patch) => this._persistSessionConfig(patch),
       // one-click Terminate+Resume from the style menu (owner UX 2.369.8)
       onRestartSession: readOnly ? null : () => { if (this._endedFork || this._forkHold) return; this.app?.restartConversationInPlace?.({ webuiId: this.sessionId }); },   // 主开发 r13606 S4: an ended fork's window restarts nothing (its live row, until the list drops it, names the source)
-      pickedByHand: () => { const ids = this._getSessionIds(), c = this.app?.sidebar?.getSessionConfig?.({ backend: ids?.backend || 'claude', backendSessionId: ids?.backendSessionId }) || {}; return c.permissionByHand && c.permissionByHand === c.permission ? c.permission : ''; },   // row B-4492
+      pickedByHand: () => { const ids = this._getSessionIds(), c = this.app?.sidebar?.getSessionConfig?.({ backend: ids?.backend || 'claude', backendSessionId: ids?.backendSessionId }); return byHandOf(c); },   // row B-4492
       // Design chip (2.366.0): a brief → a design request the agent fulfils
       // in the Design window (vibespace-design) and publishes to THIS VibeSpace (view-only windows: none)
       onDesignRequest: readOnly ? null : (brief, opts) => this._sendDesignRequest(brief, opts), // false = refused (the dropdown keeps the brief)
@@ -7128,7 +7129,7 @@ class ChatView {
     const cwd = ids.cwd || this.winInfo?._openSpec?.cwd || '';
     if (!backendSessionId || !cwd || this.app._isWaitingFork?.(this.sessionId)) { showToast(t('Session id not known yet — try again after the first reply'), { type: 'error' }); return; }   // row B-34bd: a waiting fork shows its source's
     if (this.app._forkHolds?.({ backend: ids.backend, id: backendSessionId, hostId: ids.host, except: this.sessionId, mode: 'chat', go: () => { if (!this._disposed) this._restartWithPermission(mode); } })) return;
-    this._persistSessionConfig({ permission: mode, permissionByHand: mode });   // row B-4492: a person said yes to it
+    this._persistSessionConfig({ permission: mode, permissionByHand: mode }, { names: true });   // row B-4492: a person said yes to it
     const backend = ids.backend || 'claude';
     const name = this.app.sidebar?.getCustomName?.({ backend, backendSessionId }) || this.winInfo?.name || t('Session');
     const winId = this.winInfo?.id, killed = this.sessionId;
@@ -7148,7 +7149,7 @@ class ChatView {
   /** row B-4492: the default extra args may start it in another mode than the one a restart asks for: said with the question */
   _modeArgsSay(mode) { return defaultArgsSay(this.app?.settings, this._getSessionIds().backend || 'claude', { picked: mode, hand: true }); }
 
-  _persistSessionConfig(patch) {
+  _persistSessionConfig(patch, how = {}) {   // `how`: setSessionConfig's (`names`: a mode, by a person's press)
     if (this._endedFork || this._forkHold) return;   // 主开发 r13606 S4 / r13614 L2: an ended (or held) fork's picks write no conversation's config (its live row, until the list drops it, names the source)
     try {
       const sb = this.app?.sidebar;
@@ -7158,7 +7159,7 @@ class ChatView {
       const target = match || (spec?.backendSessionId ? { backend: spec.backend || 'claude', backendSessionId: spec.backendSessionId } : null);
       if (!target) return; // brand-new session with no backend id yet — nothing durable to key on
       const cur = sb.getSessionConfig?.(target) || {};
-      sb.setSessionConfig(target, { ...cur, ...patch });
+      sb.setSessionConfig(target, { ...cur, ...patch }, how);
     } catch { /* config persistence is best-effort */ }
   }
 

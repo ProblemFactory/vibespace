@@ -124,7 +124,7 @@ const RECORD = {
   cwdRecreated: '_cwdRecreated', forkRequested: '_forkRequested', forkSourceId: '_forkSourceId', browserPinOwed: '_browserPinOwed', resumeSpawn: '_resumeSpawn', sawFirstId: '_sawFirstId',
   remotePort: '_remotePort', backend: 'backend', backendSessionId: 'backendSessionId', claudeSessionId: 'claudeSessionId', sourceKind: 'sourceKind', agentKind: 'agentKind', agentRole: 'agentRole',
   agentNickname: 'agentNickname', parentThreadId: 'parentThreadId', permissionMode: '_permissionMode', modeSaid: '_modeSaid', argsLeftOut: '_argsLeftOut', openedMode: '_openedMode', effort: '_effort', modelOrigin: '_modelOrigin',
-  effortOrigin: '_effortOrigin', valuesNotKnown: '_valuesNotKnown', startedByKey: '_startedByKey', savedAtStart: '_savedAtStart', picks: '_picks', outputStyle: '_outputStyle', fileCheckpoints: '_fileCheckpointsFacts',
+  effortOrigin: '_effortOrigin', valuesNotKnown: '_valuesNotKnown', startedByKey: '_startedByKey', savedAtStart: '_savedAtStart', beforePlan: '_beforePlan', picks: '_picks', outputStyle: '_outputStyle', fileCheckpoints: '_fileCheckpointsFacts',
   browserKey: '_browserKey', browserVariant: '_browserVariant', browserProfileId: '_browserProfileId', browserPinOrigin: '_browserPinOrigin', browserEnv: '_browserEnv', browserCap: '_browserCap',
   browserProfileActive: '_browserProfileActive', worktree: '_worktree', worktreePath: '_worktreePath', modelLocked: '_modelLocked', lockedModel: '_lockedModel', lockedContext: '_lockedContext',
   spawnContext: '_spawnContext', settingsFileGoverns: '_settingsFileGoverns', agentToken: 'agentToken', taskId: '_initialGroupId', taskIds: '_initialGroupIds', startOwes: '_birthBind', ticked: '_ticked', ticksHere: '_ticksHere',

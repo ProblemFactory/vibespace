@@ -48,7 +48,7 @@ function lastRuns(buffer) {
   }
   return null;
 }
-/** A MODE THAT WAITS FOR THE TURN THAT RUNS is confirmed to the person, and saved as the person's pick, before the agent is asked for it (row B-b79a): session → {over: what was saved before all that wait, last: the one that waits, refused} */
+/** A MODE THAT WAITS FOR THE TURN THAT RUNS is confirmed to the person, and saved as the person's pick, before the agent is asked for it (row B-b79a): session → {was: what stood of the mode before all that wait (conversation-ops modeStands), last: the one that waits, ts: when that one was pressed, left: what was owed behind it, refused} */
 const overWaiting = new WeakMap();
 
 function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
@@ -83,11 +83,11 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
       if (typeof rec.mode !== 'string') { if (saidNew && session.sockName) { try { writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), modeSaid: session._modeSaid || undefined }, { durable: true }); } catch { } } return; }   // a restart of the hub reads that word back
       const m = rec.mode || null, was = session._openedMode || null, opened = openedSaid(was, rec.mode, rec.kind === 'session');   // the word its program has for «none named»: its START's own record says it, a `config` is a change (r16227 (4))
       // 主开发 r15027: the mode a person asked for on this running conversation, confirmed — saved as its own; the wrapper's own word is nobody's pick
-      const ST = require('../../stated-picks.js'), press = ST.confirmsMode(session, m); if (press) { try { if (runs) overWaiting.set(session, { over: overWaiting.has(session) ? overWaiting.get(session).over : require('../conversation-ops.js').beforePlan(session), last: m, refused: false }); require('../conversation-ops.js').handPick(session, ST.pressedMode(press)); } catch { } }
+      const ST = require('../../stated-picks.js'), press = ST.confirmsMode(session, m); if (press) { try { const was = runs ? require('../conversation-ops.js').modeStands(session, overWaiting.get(session)) : null; require('../conversation-ops.js').modePressed(session, press); if (runs) overWaiting.set(session, { was, last: m, ts: Number(press.ts) || Date.now(), left: session._picks, refused: false }); } catch { } }
       // …and behind a refusal another mode stands than the one that waits: that one, or a narrower one picked over it, was refused, and it is asked for no more. What was saved before is saved again, or the next start asked for it
       const waited = press ? null : overWaiting.get(session);
       if (waited && waited.last === m) waited.refused = false;
-      else if (waited && waited.refused) { overWaiting.delete(session); const { over, last } = waited; if (over) { try { require('../conversation-ops.js').handPick(session, { permission: over.saved, permissionByHand: over.hand }, { leaving: last, back: over }); } catch { } } }
+      else if (waited && waited.refused) { overWaiting.delete(session); try { require('../conversation-ops.js').modeRefused(session, waited); } catch { } }
       if (!runs) overWaiting.delete(session);   // the agent is in the mode that stands
       const moved = (session._permissionMode || null) !== m; if (!moved && opened === was && !saidNew) return;
       session._permissionMode = m; session._openedMode = opened;

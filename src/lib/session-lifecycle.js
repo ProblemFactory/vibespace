@@ -48,6 +48,7 @@ import { onVaultFacts, vaultFacts } from './vault-unlock.js'; // B-864f: a conve
 import { inTurn } from './resume-pacer.js'; // B-864f: ONE lane with the bulk resume — never two creates in flight
 import { openCliMissingDialog, cliMissingWords } from './cli-missing-dialog.js'; // lane cli-shell-truth: a CLI the person's login shell cannot find is refused by name — a dialog
 import { oneAfterAnother } from '../pool-terminal-move.js'; // B-ca30 (主开发 r13588 small 2): a press's handed restarts, one after another
+import { savedMode, modeBeneath, byHandOf } from '../saved-mode.js'; // PURE CJS (row B-4e07): the mode a conversation starts in, a plan that stands beside the saved one first
 
 // lane mirror-green-228: a window's focus on the server's answer never takes the keys from an open app dialog (the Rename
 // dialog a double-click on its own sidebar row opened while the attach was in flight)
@@ -620,7 +621,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         // row B-0848: an open terminal runs this conversation, or may, and the page had not heard of it: said with its way on, where a person pressed (one of many is named by that act's closing line)
         const inTerminal = msg.code === 'resume-in-terminal' && msg.inId && resumeId && !(quiet || amongMany || restartOf?.alone) && this.askOpenInstead;
         if (inTerminal) this.askOpenInstead({ terminal: msg.inId, window: (msg.i18n && msg.i18n.params && msg.i18n.params.window) || '', maybe: msg.maybe === true, text, id: resumeId, name: sessionName || '', cwd, go: (more) => this.resumeSession(resumeId, cwd, sessionName, {
-          mode: sessionMode, model, permission, effort, accountId: savedPicks?.account && (!restartOf || (restartOf.states || []).includes('account')) ? accountId : undefined, backend, backendSessionId, hostId, initialMessage: createArgs.initialMessage, onCreateResult,   // (the account of its row, where nobody had picked one, is found anew: handed on it would be said as saved, row B-a2bc)
+          mode: sessionMode, model, permission: (restartOf?.states || []).includes('permission') ? permission : undefined, effort, accountId: savedPicks?.account && (!restartOf || (restartOf.states || []).includes('account')) ? accountId : undefined, backend, backendSessionId, hostId, initialMessage: createArgs.initialMessage, onCreateResult,   // (the account of its row, where nobody had picked one, is found anew: handed on it would be said as saved, row B-a2bc; so is the mode, but for one that a restart stated: a stricter one may have been picked while the question stood, row B-4e07)
           ...(restartOf ? { excludeWebuiId: restartOf.run, restartAs: restartOf, landed: (restartOf.states || []).includes('account') } : {}),   // (a restart goes on as the very restart it was: the run it names, what its press stated and no more, the continue it owes; the account it stated is settled already)
           ...more, ...(this._winIs(winInfo) ? { fromWin: winInfo.id } : {}) }) });
         // lane cli-shell-truth: a CLI the person's login shell cannot find is said in a DIALOG (what was asked, where it
@@ -1811,8 +1812,8 @@ export function installSessionLifecycle(App, ctx = {}) {
       resumeId: sessionId,
       mode: sessionMode,
       model: model !== undefined ? model : savedCfg.model,
-      permission: permission !== undefined ? permission : savedCfg.permission,
-      permissionByHand: !!savedCfg.permissionByHand && savedCfg.permissionByHand === (permission !== undefined ? permission : savedCfg.permission),   // row B-4492: said here too, for the save of a pick made a moment ago can still be on its way
+      permission: permission !== undefined ? permission : savedMode(savedCfg) || undefined,
+      permissionByHand: !!byHandOf(savedCfg) && byHandOf(savedCfg) === (permission !== undefined ? permission : savedMode(savedCfg)),   // row B-4492: said here too, for the save of a pick made a moment ago can still be on its way
       effort: effort !== undefined ? effort : savedCfg.effort,
       outputStyle: savedCfg.outputStyle,   // 2.368.0: spawn-only settings key, so a resume is where a change lands
       fileCheckpoints: savedCfg.fileCheckpoints,   // B-437e U1: the files switch — the CLI reads it at its start, so a resume (or a restart in place) is where it lands
@@ -1839,7 +1840,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         ...(goOn ? { goOn } : {}), ...(unattended && !statesAccount ? { alone: true } : {}), ...(modelKept ? { modelKept: true, modelSaved: savedCfg.model || '' } : {}), ...(unattended && !modelKept && accountId && model !== undefined ? { modelOf: { account: accountId, saved: savedCfg.model || '' } } : {}) } : undefined),   // `restartAs`: one that was refused and is asked again. goOn: a landed move's one automatic continue (r15151)
       // r15096: …and what is saved with it now, as saved (an account a press names is saved once the start is confirmed — _persistAccountOnCreate — so that one is said)
       endHeld: (endHeld ?? (!!excludeWebuiId && !unattended)) || undefined,   // B-fb3d, B-a69b: a Restart and a person's move to another account ask for the end of the run they replace (a door that says so itself is taken at its word); every other resume meets one that stands and is told
-      savedPicks: { permission: savedCfg.permission || '', effort: savedCfg.effort || '', account: (accountId !== undefined && !unattended ? accountId : savedCfg.account) || '' },
+      savedPicks: { permission: modeBeneath(savedCfg), effort: savedCfg.effort || '', account: (accountId !== undefined && !unattended ? accountId : savedCfg.account) || '', ended: this.sidebar?.planEnded?.({ backend, sessionId, backendSessionId: targetBackendId }) || undefined, heard: (permission === undefined && this.sidebar?.modeHeard?.({ backend, sessionId, backendSessionId: targetBackendId })) || undefined },   // (`ended`, row B-4e07: the plan that a mode named on this page took away · `heard`: this press names no mode, and none is on its way from here: a stricter one that the list has by now stands over the one this page still shows)
       syncId: syncId || row?.id, // LAW 1: the row's own id — the record keeps the row, its box and its group
       ...(unpressed ? { quiet: true } : {}), // nobody pressed it: drawn, the person's window keeps the focus (r4 N3)
       ...(unattended ? { byItself: true, personsRow: !!row?.persons } : {}),   // row B-0577: WHO ASKS is another question than what takes the focus — «Resume all» (`stay`) is the person's press on every machine it reaches, an unattended resume nobody's, wherever its window stands

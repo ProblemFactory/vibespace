@@ -19,6 +19,7 @@ import { notLookedWords } from './reader-words.js';
 import { metaChanged } from '../task-delta.js'; // PURE (lane task-group-fanout): did a tasks-updated delta move anything but a log
 import { ownedJobsView } from '../job-model.js'; // B-70f9 ② (PURE): the jobs this conversation owns, attention first
 import { liveIdOf } from '../task-membership.js'; // PURE (row B-34bd): a row's live session
+import { savedMode } from '../saved-mode.js'; // PURE CJS (row B-4e07): the mode a conversation starts in
 import { btn as textBtn, icon as uiIcon } from './channel-chrome.js'; // the house text button (`mounts-btn`) and the tree's own icons
 import { cpuPriorityWords } from './cpu-priority-words.js'; // B-460d (PURE): the CPU priority the conversation started at
 import { mountMayUse } from './may-use-section.js'; // unit what-it-may-use: «What it may use» — every door, by what (GET /api/may-use)
@@ -778,7 +779,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
 
     // ── Config overrides (summary; edit via the card ⚙) ──
     const cfg = sidebar.getSessionConfig?.(s) || {};
-    const cfgBits = ['model', 'effort', 'permission'].filter(k => cfg[k]).map(k => `${k}: ${cfg[k]}`);
+    const shown = { ...cfg, permission: savedMode(cfg) }, cfgBits = ['model', 'effort', 'permission'].filter(k => shown[k]).map(k => `${k}: ${shown[k]}`);
     // ONE header, however many of the rows below exist. `section()` APPENDS a
     // new header every time it is called, so the `cfgSec || section(...)`
     // idiom below was only ever correct while exactly ONE lazy row could

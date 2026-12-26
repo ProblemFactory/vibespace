@@ -100,8 +100,8 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
     // A KEY'S RESUME (主开发 r16199 M1) starts in the mode the key's limits judged — never the gear's or the instance's setting — and without the instance's extra
     // arguments: a «skip every question» flag among them goes before any mode, and no opening of a key carries them. A person's reopen has no `judged`
     if (judged) {
-      // …AND A STRICTER ONE A PERSON PICKED BY HAND FOR IT HOLDS (row B-4492, 主开发 r16957 (2)): the judging lies a wait back, in the resume line, and a pick may have come since. The stricter of the two, never a wider
-      const caps = require('../backend-caps.js').capsOf(conv.backend), mode = require('../mode-args.js').stricterOf(caps.modeOrder, judged.permission, require('../stated-picks.js').byHandOf(stateOf(us.sessionConfigs, key)));
+      // …AND A STRICTER ONE A PERSON PICKED BY HAND FOR IT HOLDS (row B-4492, 主开发 r16957 (2)): the judging lies a wait back, in the resume line, and a pick may have come since. The stricter of the two, never a wider. A plan that stands beside the saved mode holds whoever's press it was (row B-4e07): every start is in it, and the answer names the mode it started in
+      const caps = require('../backend-caps.js').capsOf(conv.backend), mode = require('../mode-args.js').stricterOf(caps.modeOrder, judged.permission, require('../saved-mode.js').planOf(stateOf(us.sessionConfigs, key)) ? 'plan' : require('../stated-picks.js').byHandOf(stateOf(us.sessionConfigs, key)));
       // …and a sandbox or an approval a person picked by hand for it goes over EVERY mode (Codex, the one harness of that kind): it rides where it keeps within the mode judged
       // (r16227 (3)); a looser one would run in place of what was judged, so it is refused, never dropped
       const tp = require('../backend-caps.js').toolAllowlistArgs({ backend: conv.backend, pick: spec.data.tools });

@@ -1192,6 +1192,19 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
       },
     },
     {
+      id: '2026-12-plan-beside-mode',
+      note: "«PLAN» STANDS BESIDE THE SAVED MODE (row B-4e07, 主开发 r17747). Until this release a «plan» that was pressed in a conversation's window was saved over its mode, and the yes that ended it wrote over that again. By the new rule a `permission: 'plan'` is a choice for every next start, and no yes uses it up: such a conversation would have started in the plan after each yes. So each one that was saved then is laid beside the mode, with its time and its mark (PURE src/saved-mode.js planBeside), and its yes ends it as before. THROUGH the user state's ONE writer (src/routes/persistence.js plansBeside), recorded only once the write LANDED: one that did not is not recorded, and is tried again at the next start. A held list is waited for and laid out as it reads, before a page is heard: a «plan» that is picked behind that is a choice.",
+      run() {
+        if (userState && typeof userState.plansBeside === 'function') return Promise.resolve(userState.plansBeside()).then((rep) => { console.log('[migrate] plan-beside-mode:', JSON.stringify({ ...rep, via: 'store' })); return { ...rep, via: 'store' }; });
+        // a run with NO hub: the file itself, as 2026-12-folder-set-keys reads it (what it holds of the acts stays: the time of the press is that plan's)
+        const { planBeside } = require('../saved-mode.js'), f = path.join(dataDir, 'user-state.json');
+        const st = require('../store-hold.js').readNow(f, { valid: (v) => !!v && typeof v === 'object' && !Array.isArray(v), what: 'this migration' });
+        const all = Object.entries((st && st.sessionConfigs) || {}), is = all.map(([k, c]) => [k, planBeside(c, 0)]), moved = is.filter(([, r]) => r).length;
+        if (moved) replaceSynced(f + '.tmp', f, JSON.stringify({ ...st, sessionConfigs: Object.fromEntries(all.map(([k, c], i) => [k, is[i][1] || c])) }));
+        const rep = { rows: all.length, moved, via: 'file' }; console.log('[migrate] plan-beside-mode:', JSON.stringify(rep)); return rep;
+      },
+    },
+    {
       id: '2026-12-task-group-member-names',
       note: "A TASK GROUP'S MEMBER LIST NAMES EVERY CONVERSATION BY THE ONE NAME THE HUB ASKS BY (row B-34bd, 主开发 r15938). Until this release a list took each entry as its writer spelled it: a bare id (the old session groups, carried over whole), or `<program>:sess-…` (a press on a conversation that had no id yet). The board counted both in; the hub, which decides the context, the messages, the grants and the jobs, never did. After this run a list says what the BOARD showed before it, and nobody the board showed as out comes in by it (PURE task-membership repairedMembers): a bare id gets its one name; a session's name becomes `webui:sess-…` while that session's record has no id of its own, and goes when it has one (it had shown nobody since; kept in data/archive/task-group-member-names.json); two spellings become one; what nobody can name stays as it was written. And a conversation STARTED in a group, with an id, that is not on its list — whoever was taken out before this release: the hub counted it in for good — is out of that start (a mark `update`; the group's folder still finds it, whoever adds it lifts it). THROUGH the live store, the file alone when there is none; a store held unread, a record that could not be read ⇒ thrown by name, tried again at the next start. STEPPED: the records are read off the loop and the lists land through the store writer, so it ends after the start's own steps (whoever is bound meanwhile is on the list by then: the judging is done in one turn, over the lists as they are)",
       run() {

@@ -80,7 +80,7 @@ ok(gateOf(bh) && bh.persisted === null && bh.owner === 'stdout' && gateOf(writes
   const declaredOf = (fields, only) => {
     const out = new Map();
     for (const [f, row] of Object.entries(fields)) if (row && row.config) out.set(row.config.key, { field: f, example: row.config.example });
-    for (const [k, v] of Object.entries(only || {})) out.set(k, { field: null, example: v.example, reader: v.reader });
+    for (const [k, v] of Object.entries(only || {})) out.set(k, { field: null, example: v.example, reader: v.reader, hub: v.by === 'hub' });
     return out;
   };
   const declared = declaredOf(SESSION_FIELDS, SESSION_CONFIG_ONLY);
@@ -123,6 +123,7 @@ ok(gateOf(bh) && bh.persisted === null && bh.owner === 'stdout' && gateOf(writes
   ok(undeclared.length === 0, 'CENSUS: every key the resume reads or a writer writes is declared in src/session-schema.js (a row\'s `config`, or SESSION_CONFIG_ONLY)', undeclared.join(', '));
 
   // …and the STORE keeps every declared key (the real setSessionConfig, DOM-free: its imports stubbed)
+  globalThis.vsSavedMode = require(path.join(REPO, 'src/saved-mode.js'));
   const domFree = (s) => s
     .replace("import { getSessionKey, backendFeatureCaps } from './agent-meta.js';", 'const getSessionKey = (s) => (s && s.sessionKey) || null, backendFeatureCaps = () => ({});')
     .replace("import { showToast, showInputDialog } from './utils.js';", 'const showToast = () => {}, showInputDialog = async () => null;')
@@ -130,6 +131,7 @@ ok(gateOf(bh) && bh.persisted === null && bh.owner === 'stdout' && gateOf(writes
     .replace(/^import \{ reportOwnerPage \} from '\.\/owner-facts\.js';.*$/m, 'const reportOwnerPage = () => null;')   // lane agent-context-owner-facts: the page's report (never used by the store)
     // lane attention-predicate-shared: the rank's PURE attention functions (never used by the store) — stubbed like the rest
     .replace(/^import \{ sessionRowOf, placeOf, settingsPolicy \} from '\.\.\/attention-model\.js';.*$/m, 'const sessionRowOf = () => null, placeOf = () => 0, settingsPolicy = () => null;')
+    .replace(/^import (\{[^}]*\}) from '\.\.\/saved-mode\.js';.*$/m, (_, names) => `const ${names} = globalThis.vsSavedMode;`)   // row B-4e07: the mode and the plan beside it (PURE), the real one
     .replace(/^import \{ carrierPatches \} from '\.\/pool-pin-carrier\.js';.*$/m, 'const carrierPatches = () => ({ patches: [], seen: new Map(), lifted: [] });')   // B-2083's carrier follow: the live pins' rule (PURE, never used by setSessionConfig)
     .replace(/^import \{[^}]*\} from '\.\.\/user-state-ops\.js';.*$/m, 'const diffOps = () => [], viewOf = (v) => v, createSync = () => ({}), createTabStore = () => ({});')   // lane sidebar-echo-order: the user-state engine (never used by setSessionConfig — _pushUserState is stubbed);
   const storeSrc = src('src/lib/sidebar-state.js');
@@ -148,11 +150,12 @@ ok(gateOf(bh) && bh.persisted === null && bh.owner === 'stdout' && gateOf(writes
     store.setSessionConfig(key, all);
     for (const [k, v] of decl) if (JSON.stringify(store.getSessionConfig(key)?.[k]) !== JSON.stringify(v.example)) lost.add(k);
     for (const [k, v] of decl) { store.setSessionConfig(key + ':' + k, { [k]: v.example }); if (JSON.stringify(store.getSessionConfig(key + ':' + k)?.[k]) !== JSON.stringify(v.example)) lost.add(k); }
+    for (const [k, v] of decl) if (v.hub && !lost.delete(k)) lost.add(`${k}, which the hub alone writes`);   // (row B-4e07: a page that sends one of those changes nothing)
     return [...lost];
   };
   const real = await loadStore(storeSrc, 'real');
   const lostReal = await dropped(real, declared);
-  ok(lostReal.length === 0, `CENSUS: the real setSessionConfig keeps every declared key WHOLE — alone and beside the others (${declared.size}, tri-state false and object values included)`, lostReal.join(', '));
+  ok(lostReal.length === 0, `CENSUS: the real setSessionConfig keeps every declared key WHOLE — alone and beside the others (${declared.size}, tri-state false and object values included), and takes none that the hub alone writes`, lostReal.join(', '));
 
   // NEGATIVE CONTROLS — the census must SEE each of the three ways the class came back
   const pinClause = /    if \(config\?\.poolPin && typeof config\.poolPin === 'object'[\s\S]*?\n    \}\n/;

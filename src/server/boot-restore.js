@@ -454,6 +454,7 @@ function sessionFromMeta(meta, transportFacts) {
     // mark until the session runs again — and so does a per-session auto-resume choice (the bulk «turn it on for every
     // session» was undone by every deploy before: the flag lived only in memory and in the client's resume config)
     _stoppedBy: meta.stoppedBy && typeof meta.stoppedBy === 'object' ? meta.stoppedBy : null, // every reader re-validates it (src/stopped-by.js normalizeStoppedBy); this function is also evaluated stand-alone by suites, so it names nothing outside it
+    _beforePlan: meta.permissionMode === 'plan' && meta.beforePlan && typeof meta.beforePlan === 'object' ? meta.beforePlan : null, // row B-4e07: what it was in before the plan it is in
     ...(typeof meta.autoResume === 'boolean' ? { _autoResume: meta.autoResume } : {}),
     ...(typeof meta.waitedBack === 'string' ? { _waitedBefore: meta.waitedBack } : {}), // B-b79a: what waited with its wrapper at an end this hub saw and took back: given back then (src/server/queue-putback.js atEnd)
     // agent-browser P0 (§3.2.1): the CONVERSATION's browser identity and the
