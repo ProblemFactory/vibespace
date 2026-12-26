@@ -636,12 +636,16 @@ else {
  *  主开发 r14287 / r14290 (the hosted run 50583544603 at 2.369.450, ⑫'s first-try red: settled, the shot, then the card stood 254 px higher
  *  at the same height — placed as «mover not known»: no read said what moved it): the settle ALSO waits for the view's own WRITE mark and
  *  its STRUCTURAL mark to stand still with the place, and every read carries the list's scroll and height and those marks — so a card that
- *  moves after the settle NAMES ITS MOVER (moverOf). Strict either way: a move after the settle is a jump a person sees, whoever moved it */
-const SETTLE_FRAMES = 600, SETTLE_STILL = 5, SETTLE_AIMS = 3;
+ *  moves after the settle NAMES ITS MOVER (moverOf). Strict either way: a move after the settle is a jump a person sees, whoever moved it
+ *  主开发 r17859 (the hosted run 51896636726 of 2.369.460, ⑫'s first-try red: still for five frames, then the view's own follow wrote the list to its end, with
+ *  no pin and no unpin told between): THE AIM IS A SCRIPT's SCROLL, no person's. A view takes such a scroll for its own while it mutes itself and in its first
+ *  seconds on the screen (its RESUME_DISPLACEMENT_MS, 2.8 s): it keeps its pin and goes to its end again. So the aim waits for a view that is QUIET, and what
+ *  counts as settled is a view that HEARD it: its pin is off, or the list stands at its very end, where a follow moves nothing */
+const SETTLE_FRAMES = 600, SETTLE_STILL = 5, SETTLE_AIMS = 3, SHOWN_MS = 3000;
 /** r14290: THE ONE LOOK at a card's place, shared by the settle, the read after the shot and the control — its place in the list's view,
  *  the list's scroll and height, and the view's own marks: the WRITE mark (_stWriteSeq — every stamped scrollTop writer of the view counts
  *  it, src/lib/chat-view.js _traceExpect — with the last writer's name) and the STRUCTURAL mark (_lastStructuralAt: a slab added or trimmed) */
-const LOOK_JS = `const look = (el) => { const L = v._messageList, a = el.getBoundingClientRect(), b = L.getBoundingClientRect(); return { top: Math.round(a.top - b.top), bottom: Math.round(b.bottom - a.bottom), shown: a.height > 0, st: Math.round(L.scrollTop), sh: L.scrollHeight, pin: !!v._fsbActive, ws: v._stWriteSeq || 0, wb: v._lastStWriteBy || '', sa: v._lastStructuralAt || 0 }; };`;
+const LOOK_JS = `const look = (el) => { const L = v._messageList, a = el.getBoundingClientRect(), b = L.getBoundingClientRect(); return { top: Math.round(a.top - b.top), bottom: Math.round(b.bottom - a.bottom), shown: a.height > 0, st: Math.round(L.scrollTop), sh: L.scrollHeight, end: Math.round(L.scrollHeight - L.scrollTop - L.clientHeight), pinned: !!v._pinned, shownAgo: v._resumeAt ? Date.now() - v._resumeAt : -1, busy: !!(v._fsbActive || v._programmaticScroll) || Date.now() - (v._resumeAt || 0) < ${SHOWN_MS}, ws: v._stWriteSeq || 0, wb: v._lastStWriteBy || '', sa: v._lastStructuralAt || 0 }; };`;
 const cardSettled = (pick) => ev(`(async () => { const v = window.__mto; const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
   const find = () => { const m = (v._messages || []).filter((x) => ${pick}).pop(); return m ? [...v._messageList.children].find((e) => e.dataset && e.dataset.msgId === m.id) || null : null; };
   ${LOOK_JS}
@@ -649,16 +653,17 @@ const cardSettled = (pick) => ev(`(async () => { const v = window.__mto; const f
   for (; n < ${SETTLE_FRAMES}; n++) {
     await frame(); el = find(); if (!el) { prev = null; still = 0; continue; }
     const now = look(el);
-    if (!now.pin && aims < ${SETTLE_AIMS} && (aims === 0 || now.top < 0 || now.bottom < 0)) { el.scrollIntoView({ block: 'center' }); aims++; prev = null; still = 0; continue; }
-    still = prev && !now.pin && now.top === prev.top && now.st === prev.st && now.sh === prev.sh && now.ws === prev.ws && now.sa === prev.sa ? still + 1 : 0; prev = now;
+    if (!now.busy && aims < ${SETTLE_AIMS} && (aims === 0 || now.top < 0 || now.bottom < 0)) { const L = v._messageList; el.scrollIntoView({ block: 'center' }); if (look(el).end < 50) L.scrollTop = L.scrollHeight; aims++; prev = null; still = 0; continue; }
+    still = prev && aims > 0 && !now.busy && (!now.pinned || now.end <= 1) && now.top === prev.top && now.st === prev.st && now.sh === prev.sh && now.ws === prev.ws && now.sa === prev.sa ? still + 1 : 0; prev = now;
     if (still >= ${SETTLE_STILL}) break;
   }
-  return el && prev ? { top: prev.top, bottom: prev.bottom, shown: prev.shown, settled: still >= ${SETTLE_STILL}, aims, frames: n, st: prev.st, sh: prev.sh, ws: prev.ws, wb: prev.wb, sa: prev.sa, seq: v._traceSeq || 0 } : null; })()`);
+  return el && prev ? { top: prev.top, bottom: prev.bottom, shown: prev.shown, settled: still >= ${SETTLE_STILL}, aims, frames: n, st: prev.st, sh: prev.sh, end: prev.end, pinned: prev.pinned, shownAgo: prev.shownAgo, ws: prev.ws, wb: prev.wb, sa: prev.sa, seq: v._traceSeq || 0,
+    trail: (v._traceRing || []).slice(-6).map((e) => e.tag + (e.why ? ':' + e.why : '') + ' ' + (Date.now() - e.t) + ' ms ago') } : null; })()`);
 /** the same card's place in the list's view NOW, nothing moved (the look right after the shot); `since` (the settle's trace seq): the view's
  *  trace entries after it, ten at most — what the view did between the settle and this read */
 const cardNow = (pick, since = null) => ev(`(() => { const v = window.__mto; const m = (v._messages || []).filter((x) => ${pick}).pop(); const el = m && [...v._messageList.children].find((e) => e.dataset && e.dataset.msgId === m.id); if (!el) return null;
   ${LOOK_JS}
-  const r = look(el); delete r.pin;
+  const r = look(el); delete r.busy;
   ${since == null ? '' : `r.trace = (v._traceRing || []).filter((e) => e.seq > ${Number(since)}).slice(-10).map((e) => ({ seq: e.seq, tag: e.tag, ...(e.by ? { by: e.by } : {}), ...(e.from != null ? { from: e.from, to: e.to } : {}) }));`}
   return r; })()`);
 /** r14290: WHAT MOVED A CARD between the settle and the read after the shot — a writer of the view (its write mark moved; the last writer
@@ -668,7 +673,7 @@ const cardNow = (pick, since = null) => ev(`(() => { const v = window.__mto; con
 const signed = (n) => (n >= 0 ? '+' : '') + n;
 const moverOf = (a, b) => (!a || !b ? null : {
   mover: b.ws !== a.ws ? `a writer of the view: «${b.wb || '(unnamed)'}», ${b.ws - a.ws} write(s) since the settle` : "no write of the view: the rows' own layout",
-  moved: b.top - a.top, scrollTop: signed(b.st - a.st), scrollHeight: signed(b.sh - a.sh), structural: b.sa !== a.sa, trace: b.trace || [] });
+  moved: b.top - a.top, scrollTop: signed(b.st - a.st), scrollHeight: signed(b.sh - a.sh), structural: b.sa !== a.sa, pinned: [!!a.pinned, !!b.pinned], shownAgo: b.shownAgo, trail: a.trail, trace: b.trace || [] });
 /** the detail of a «still there right after the shot» check: the mover FIRST when the card moved (a failed line is cut at 1400 characters) */
 const heldDetail = (a, b) => (a && b && a.top !== b.top ? { mover: moverOf(a, b), atShot: a, after: b } : { atShot: a, after: b });
 const shownIn = (x) => !!x && x.shown === true && x.top >= 0 && x.bottom >= 0;   // a place read by cardSettled / cardNow: drawn, inside the list's view
