@@ -151,7 +151,7 @@ export function savePlan(stored = { to: [], except: [] }, picked = { to: [], exc
   const ungrant = [...had].filter((k) => !want.has(k));
   return { grant, ungrant };
 }
-/** …over SEVERAL rows at once (row B-708a, round 807): what the form was drawn on, and what stands by its own earlier Saves. Whoever is picked otherwise than in ANY of them is written: planned over the first alone, one
+/** …over SEVERAL rows at once (row B-708a, round 807): the row of before its first Save whose answer is not known, the one the form was drawn on, and the one that stands by its own earlier Saves. Whoever is picked otherwise than in ANY of them is written: planned over the first alone, one
  *  given by such a Save and un-ticked since would be no difference, and keep the login under «Saved»; over the last alone, what the hub has not on its disk yet would never be asked again */
 export function savePlanOver(rows, picked) {
   const plans = rows.map((r) => savePlan(r, picked));

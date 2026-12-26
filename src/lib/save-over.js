@@ -30,29 +30,29 @@ export const oneSave = (act, reads = () => []) => { let on = null; return () => 
  *  What an answer means: · ok · none, or one with no code, or «kept and not on the disk yet»: not known · `grantHalf`: known, whichever half it is, and all of it the form's own work, the half that stands for NOTHING
  *  too («it is as it was before»): read again and drawn on what stands, the words are that half's, and it is not sent again (the hub has just said that it is not on the disk) · «changed elsewhere»: read again. Its own work
  *  alone in the way, or what stands is what the form holds: once more over that, and no oftener; else somebody else's: said, the Save ends · any other refusal: nothing of it went in.
- *  `form`: read() the picks it was drawn on · picks() what it holds · send(more) → the answer (`more`: what stands is what it holds, asked once more whether that is on the disk) · stands(answer) → what stands, as picks; null: it could not
+ *  `form`: read() the picks it was drawn on · picks() what it holds · send(first) → the answer (`first`: the reading of before the first Save whose answer is not known, or null: a form that writes differences plans over that one too, and always from what is picked now) · stands(answer) → what stands, as picks; null: it could not
  *  be read · see(first, air, mine, now) → principal-picker-model seenAgain's { same, as, … } · move(now) the stamp alone: the form is drawn on that already, or holds it · draw(now, seen, mine, since) on what stands, the picks over
  *  it (`since`: somebody else changed it: said) · hush() takes that sentence away · left() the person closed it. `looks`: a Save is several writes (a login): read again after EVERY one that failed, and where it could not be read the
  *  next press reads first; `lists()`: what the write that failed may have left.
- *  → press(since) → { r: the last answer, got: 'theirs' or 'left' (said) · 'unread' · 'same' · 'own' · null }; forget(): the form is of something else by now */
+ *  → press(since) → { r: the last answer, got: 'theirs' or 'left' (said) · 'unread' · 'same' · 'own' · 'half' · null }; forget(): the form is of something else by now */
 export function savesOver(form) {
   let first = null, air = [], owed = null, turn = 0; const forget = () => { first = null; air = []; owed = null; turn++; };
   const look = async (since, why, r, last) => {
     const mark = turn, now = await form.stands(r); if (mark !== turn) return 'unread';
-    if (!now) { if (why === 'half' || form.looks) owed = why; return 'unread'; }
-    const mine = form.picks(), seen = form.see(first || form.read(), air, mine, now), again = last && why === 'changed', theirs = why !== 'half' && (again || !air.some(seen.as)); owed = null;
+    if (!now) { if (why === 'half' || form.looks) owed = { why, r }; return 'unread'; }
+    const mine = form.picks(), seen = form.see(first || form.read(), air, mine, now), again = last && why === 'changed', theirs = why !== 'half' && (again || !air.some(seen.as)); let shown = false; owed = null;
     if (seen.same && !again) form.move(now);
     else if (theirs && form.left()) return 'left';
     else if (!theirs && seen.as(form.read())) form.move(now);
-    else form.draw(now, seen, mine, theirs ? since : null);
+    else { form.draw(now, seen, mine, theirs ? since : null); shown = true; }
     if (why === 'half') form.hush();
     if (why === 'half' || (theirs && !seen.same) || again) { first = null; air = []; }
-    return seen.same && !again ? 'same' : theirs ? 'theirs' : 'own';
+    return seen.same && !again ? 'same' : theirs ? 'theirs' : shown && why === 'half' ? 'half' : 'own';
   };
   return { forget, press: async (since) => {
-    let got = owed ? await look(since, owed, null, false) : null; if (got && got !== 'same' && got !== 'own') return { r: null, got };
+    const was = owed; let got = was ? await look(since, was.why, was.r, false) : null; if (got && got !== 'same' && got !== 'own') return { r: got === 'half' ? was.r : null, got };   // (a half that could be read only now: what it left is drawn, under its own words, and nothing goes out that was not on the screen)
     for (let last = false; ; last = true) {
-      const mark = turn, read = form.read(), mine = form.picks(), r = await form.send(got === 'same'); if (mark !== turn || form.ok(r)) return { r, got: null };
+      const mark = turn, read = form.read(), mine = form.picks(), r = await form.send(first); if (mark !== turn || form.ok(r)) return { r, got: null };
       const why = r && r.grantHalf ? 'half' : !r || !r.code || r.notOnDisk ? 'lost' : r.code === LIST_CHANGED ? 'changed' : 'no';
       if (why === 'lost' || (why === 'no' && form.looks)) { first = first || read; air.push(...(form.lists ? form.lists() : [read, mine])); }
       got = why === 'half' || why === 'changed' || form.looks ? await look(since, why, r, last) : null;
