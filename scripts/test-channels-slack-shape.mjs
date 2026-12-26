@@ -279,6 +279,15 @@ console.log('③ list, convCaps, older, reactions');
   clock += slack.RX_CACHE_TTL_MS + 1;
   const rx2 = await a.reactions('C0GENERAL', { messageId: ts(12) });
   ok(rx2.pages === 1 && v.calls[v.calls.length - 1].method === 'reactions.get', '…a stale one asks reactions.get');
+  // B-0f7e: the account's own reaction behind more than twenty others is one of the twenty kept
+  {
+    const at = '1700000099.000199', others = Array.from({ length: 24 }, (_, i) => `U0PEER${String(i).padStart(3, '0')}`);
+    v.FX['reactions.get'][`C0GENERAL|${at}`] = { ok: true, type: 'message', channel: 'C0GENERAL', message: { ts: at, reactions: [{ name: 'tada', users: [...others, 'U0SELF001'], count: 25 }, { name: '+1', users: others, count: 24 }] } };
+    const big = await a.reactions('C0GENERAL', { messageId: at });
+    delete v.FX['reactions.get'][`C0GENERAL|${at}`];
+    const [mineToo, others20] = ['tada', '+1'].map((k) => big.list.find((x) => x.key === k));
+    ok(mineToo.count === 25 && mineToo.by.length === 20 && mineToo.by[0] === 'U0SELF001' && mineToo.rids.length === 20 && others20.by.join() === others.slice(0, 20).join(), 'B-0f7e: twenty names a reaction are kept and the account\'s own is one of them, wherever Slack lists it — a reaction without it keeps the first twenty', JSON.stringify([mineToo.by.slice(0, 3), others20.by.length]));
+  }
   const rr = await a.react('C0GENERAL', { messageId: ts(12), key: 'tada' });
   await a.unreact('C0GENERAL', { messageId: ts(12), key: 'tada', reactionId: rr.reactionId });
   ok(rr.reactionId === 'tada' && v.state.reactions.map((x) => `${x.op}:${x.name}:${x.timestamp}`).join() === `add:tada:${ts(12)},remove:tada:${ts(12)}`, 'add / remove as the person: Slack names a reaction by its emoji (no reaction id)');

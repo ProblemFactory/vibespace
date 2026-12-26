@@ -696,7 +696,9 @@ function create(record = {}, deps = {}) {
     }
   }
   const rxList = (list) => (Array.isArray(list) ? list : []).slice(0, 64).filter((x) => x && typeof x.name === 'string' && x.name.length <= 64).map((x) => {
-    const by = (Array.isArray(x.users) ? x.users : []).filter((u) => typeof u === 'string' && ID_RE.test(u)).slice(0, 20);
+    const users = (Array.isArray(x.users) ? x.users : []).filter((u) => typeof u === 'string' && ID_RE.test(u));
+    const own = users.indexOf(selfId());   // B-0f7e: the account's own is never the one the twenty cut («yours», and what takes it back)
+    const by = own >= 20 ? [users[own], ...users.slice(0, 19)] : users.slice(0, 20);
     return { key: x.name, count: Math.max(by.length, Math.min(1e6, Number(x.count) || 0)), by, rids: by.map(() => x.name) };
   });
 

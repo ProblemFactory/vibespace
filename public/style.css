@@ -7850,10 +7850,12 @@ a.chanmsg-file:hover .chanmsg-att-dl { color: var(--accent); }
 .rx-img { width: 16px; height: 16px; object-fit: contain; }
 .rx-name { font-size: 11px; max-width: 10em; overflow: hidden; text-overflow: ellipsis; }
 .rx-n { font-variant-numeric: tabular-nums; font-size: 11px; }
+.rx-total { align-self: center; font-size: 11px; color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }   /* B-0f7e: the end of a row the service holds more of */
 .rx-who, .rx-picker { background: var(--bg-dialog); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-window); padding: 8px; color: var(--text); font-size: 12px; }
 .rx-who { max-width: 240px; display: flex; flex-direction: column; gap: 2px; }
 .rx-who-head { font-weight: 600; margin-bottom: 2px; }
 .rx-who-row, .rx-who-more { color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rx-who-bound { color: var(--text-secondary); margin-top: 2px; }
 .rx-picker { width: 300px; max-width: calc(100vw - 16px); display: flex; flex-direction: column; gap: 6px; }
 .rx-picker-note { font-size: 11px; color: var(--text-dim); }
 .rx-picker-quick, .rx-picker-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; }

@@ -19950,4 +19950,5 @@ export default {
   "as many conversations of its key run as that key may have at a time — the words wait for its next turn": "开它的那把 key 同时运行的对话已经到上限——消息会等到它下一轮",
   "it is a worker of a team, and what it may do without asking could not be read — resume it yourself": "它是一个小组的工人，它不用问就能做什么，现在读不出来——请你自己恢复它",
   "it is a worker of a team, and what it may do without asking is no longer what you confirmed — resume it yourself": "它是一个小组的工人，它不用问就能做的事，已经不是你确认过的那些——请你自己恢复它",
+  "Only some of the reactions to this message were read, so there may be more of each.": "这条消息的表情回应只读到了一部分，每一种都可能更多。",
 };

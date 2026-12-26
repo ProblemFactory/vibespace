@@ -166,6 +166,10 @@ lark-1/oc_x — Weekly sync · fetched 2 min ago · 7 message(s)
     ↳ quotes C: "Ship on Friday" (id om_x0)
 ```
 
+- `reactions: 👍 at least 87 · ❤️ at least 63 · more were not read` — the message
+  has more reactions than the channel lists in one look (Lark: the first 150), so
+  each number is a lower bound and an emoji you do not see may be there too. Never
+  report such a number as the total.
 - A message sits in one of two places. Inside a THREAD (a Lark topic — a
   topic group's message, or a reply made in the thread; a Slack thread): its
   line ends `· in thread <key>`, and the thread's ROOT carries `[thread <key> ·

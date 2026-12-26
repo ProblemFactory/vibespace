@@ -1134,7 +1134,7 @@ console.log('\n⑩ lane channel-threads: the thread walk, reactions list / add /
 {
   const C = 'oc_ops_room_0001';
   const calls = [];
-  const V = { rxPages: 5, reactFail: null, delFail: null, replyFail: null };
+  const V = { rxPages: 5, rxOwn: 0, reactFail: null, delFail: null, replyFail: null };
   const msg = (id, off, { parent = null, root = null, thread = null, text = 'x', sender = 'ou_member_b' } = {}) => ({ message_id: id, create_time: String(T0 + off), msg_type: 'text', chat_id: C, body: { content: JSON.stringify({ text }) }, sender: { id: sender, id_type: 'open_id', sender_type: 'user' }, mentions: [], ...(parent ? { parent_id: parent } : {}), ...(root ? { root_id: root } : {}), ...(thread ? { thread_id: thread } : {}) });
   const THREAD = [msg('om_t4', 4000, { parent: 'om_t0', root: 'om_t0', thread: 'omt_x' }), msg('om_t3', 3000, { parent: 'om_t1', root: 'om_t0', thread: 'omt_x' }), msg('om_t2', 2000, { parent: 'om_t0', root: 'om_t0', thread: 'omt_x' }), msg('om_t1', 1000, { parent: 'om_t0', root: 'om_t0', thread: 'omt_x' }), msg('om_t0', 0, { thread: 'omt_x', text: 'the topic head' })];
   const fetchFn = async (url, init = {}) => {
@@ -1161,7 +1161,7 @@ console.log('\n⑩ lane channel-threads: the thread walk, reactions list / add /
     const rx = /^\/open-apis\/im\/v1\/messages\/([^/]+)\/reactions(?:\/([^/]+))?$/.exec(u.pathname);
     if (rx && method === 'GET') {
       const n = Number(u.searchParams.get('page_token') || 0);
-      const items = Array.from({ length: 50 }, (_, i) => ({ reaction_id: `rid-${n}-${i}`, operator: { operator_type: 'user', operator_id: i === 0 && n === 0 ? 'ou_member_a' : `ou_p${n}_${i}` }, reaction_type: { emoji_type: i % 3 ? 'THUMBSUP' : 'OK' }, action_time: String(T0 + i) }));
+      const items = Array.from({ length: 50 }, (_, i) => ({ reaction_id: `rid-${n}-${i}`, operator: { operator_type: 'user', operator_id: i === V.rxOwn && n === 0 ? 'ou_member_a' : `ou_p${n}_${i}` }, reaction_type: { emoji_type: i % 3 ? 'THUMBSUP' : 'OK' }, action_time: String(T0 + i) }));
       return jsonRes({ code: 0, data: { items, has_more: n + 1 < V.rxPages, page_token: String(n + 1) } });
     }
     if (rx && method === 'POST') { if (V.reactFail) { const c = V.reactFail; V.reactFail = null; return jsonRes({ code: c, msg: `vendor refusal ${c}` }, 400); } return jsonRes({ code: 0, data: { reaction_id: 'rid-new-1', operator: { operator_id: 'ou_member_a', operator_type: 'user' }, action_time: String(T0 + 99), reaction_type: body.reaction_type } }); }
@@ -1327,6 +1327,20 @@ console.log('\n⑩ lane channel-threads: the thread walk, reactions list / add /
   ok(L.pages === lc.length, `verify r3: the list reports the REQUESTS it sent (pages ${L.pages}) — the engine's reaction ceiling counts requests, not lists`);
   const up = L.list.find((x) => x.key === 'THUMBSUP'), okk = L.list.find((x) => x.key === 'OK');
   ok(gateOf(up) && gateOf(okk) && up.count + okk.count === 150 && up.by.length <= 20 && okk.by[0] === 'ou_member_a' && okk.rids[0] === 'rid-0-0', 'grouped by emoji_type with counts, ≤ 20 reactor ids, reaction ids ALIGNED (ours is what an unreact needs)', JSON.stringify(L.list.map((x) => [x.key, x.count, x.by.length])));
+  // B-0f7e: THE ACCOUNT'S OWN REACTION IS NEVER THE ONE THE TWENTY CUT — forty before it on the list, its name and its id are kept
+  {
+    const MO = mutantCopies('chan-lark-ownrx', REPO);
+    const srcO = fs.readFileSync(path.join(REPO, 'src/channels/lark.js'), 'utf-8');
+    const lo = MO.load('src/channels/lark.js', editAnchor(srcO, "        if (who === own && e.by.length >= 20) { e.by.length = 19; e.rids.length = 19; }\n", '', 'src/channels/lark.js'), 'own-cut');
+    const ro = CH.createChannelRegistry(); ro.register(lo.adapter);
+    const ao = ro.create('lark', { id: 'lark', options: {} }, { now, fetch: fetchFn, tokens, resolveIntegration: () => CRED, log: { warn() {} }, pace: async () => {}, meter: () => {} });
+    V.rxOwn = 40;
+    const own = (await a.reactions(C, { messageId: 'om_t1' })).list.find((x) => x.key === 'THUMBSUP'), ownRed = (await ao.reactions(C, { messageId: 'om_t1' })).list.find((x) => x.key === 'THUMBSUP');
+    V.rxOwn = 0;
+    ok(own.by.length === 20 && own.rids.length === 20 && own.by.indexOf('ou_member_a') === 19 && own.rids[19] === 'rid-0-40' && own.count > 20, 'B-0f7e: the account\'s own reaction behind more than twenty others is one of the twenty kept, with the id that takes it back', JSON.stringify([own.count, own.by.slice(17), own.rids.slice(17)]));
+    ok(ownRed.count === own.count && !ownRed.by.includes('ou_member_a'), 'CONTROL: a copy without the rule cuts it like any other — the chip would not say «yours», and nothing here could take it back', JSON.stringify(ownRed.by.slice(17)));
+    for (const c of copiesCensus(MO.files, MO.dir, REPO, { minCopies: 1 })) ok(verdictOf(c.pass), c.name, c.detail);
+  }
   // ADD: the documented body, the answer's reaction_id; F9's code map
   calls.length = 0;
   const add = await a.react(C, { messageId: 'om_t1', key: 'THUMBSUP' });

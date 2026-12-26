@@ -290,6 +290,41 @@ const RX_KEY = 'hourglass';   // never seeded (the seed draws from the first 12 
   const late = engineOver(['reaction', 'recall'].reduce((t, k) => anchored(t, LAST + k + NEXT, `${LAST}${k}: true });\n    await told;\n    await retractUnknownItem(p1);`, 'item-after-the-line'), outSrc), 'item-after-the-line');
   const ri = await itemWhileTheLineWaits('r478-item-red', late);
   ok(both(ri, 'open'), 'RED (the wait put before the retraction): the item stands open for as long as the log line waits', JSON.stringify(ri));
+
+  // ── B-0f7e: A LIST THE SERVICE DID NOT END PROVES WHAT IT SHOWS, NEVER WHAT IT DOES NOT. «Check outcome» of a lost reaction and of a
+  // lost removal over such a list: absent from it, the outcome stays unknown and says why; shown by it, it is settled; a list read to its
+  // end settles both ways as before. The side line carries the word, and the fold every count as a lower bound.
+  const checkOver = async (name, engine = ENG) => {
+    let shown = [], ended = false;
+    const { eng } = await world(name, engine, () => ({ reactions: async () => ({ list: [{ key: 'tada', count: 150, by: ['u-cass'], rids: ['r-1'] }, ...shown], truncated: !ended, at: Date.now(), pages: 1 }) }));
+    const target = eng.store.readTail(A, C, { limit: 50 }).find((r) => r && r.vendorId);
+    const check = async (key, op) => {
+      const pr = await eng.proposeReaction(AGENT, A, C, { msg: target.vendorId, key });
+      if (!pr.proposal) return pr.code || pr.error;
+      await eng.store.outbox.update((ob) => { const p = ob.proposals[pr.proposal.id]; p.state = 'unknown'; p.reaction.op = op; });
+      const rc = await eng.reconcile(pr.proposal.id);
+      const p = eng.store.outbox.snapshot().proposals[pr.proposal.id];
+      return { op, resolved: rc.resolved, answer: rc.answer, state: p.state, why: (p.reconcile && p.reconcile.lastWhy) || null };
+    };
+    const out = { add: await check('bell', 'add'), remove: await check('gift', 'remove') };
+    const line = eng.store.readSide(A, C, { msgs: new Set([target.vendorId]) }).filter((x) => x.form === 'snapshot').pop();
+    out.side = { more: line.more, truncated: line.truncated };
+    out.fold = (eng.reactionsRead(A, C, [target.vendorId]).reactions[target.vendorId] || []).map((x) => `${x.key}:${x.count}:${x.atLeast === true}`);
+    shown = [{ key: 'moon', count: 1, by: ['u-me'], rids: ['r-me'] }];
+    out.seen = await check('moon', 'add');
+    shown = []; ended = true;
+    out.whole = await check('star', 'add');
+    eng.stop();
+    return out;
+  };
+  const lc = await checkOver('rx-not-ended');
+  const stays = (x) => x && x.resolved === false && x.state === 'unknown' && /only the first reactions of this message can be read/.test(x.why || '');
+  ok(stays(lc.add) && stays(lc.remove), 'B-0f7e «Check outcome» over a list the service did not end: a lost add and a lost removal that it does not show stay UNKNOWN, and say why', JSON.stringify([lc.add, lc.remove]));
+  ok(lc.seen.resolved === true && lc.seen.state === 'sent' && lc.whole.resolved === true && lc.whole.answer === 'not-landed', 'B-0f7e: a reaction such a list SHOWS is settled, and a list read to its end settles by absence as before', JSON.stringify([lc.seen, lc.whole]));
+  ok(lc.side.more === true && lc.side.truncated === undefined && lc.fold.join() === 'tada:150:true', 'B-0f7e: the side line of such a list carries `more`, and its reader every count as a lower bound', JSON.stringify([lc.side, lc.fold]));
+  const guessed = engineOver(anchored(outSrc, 'if (r0 && r0.truncated && !list.some((y) => y.key === x.key && y.mine)) {', 'if (false) {', 'absent-is-proof'), 'absent-is-proof');
+  const lr = await checkOver('rx-not-ended-red', guessed);
+  ok(lr.add.answer === 'not-landed' && lr.add.state === 'failed' && lr.remove.answer === 'landed' && lr.remove.state === 'sent', 'RED (absence taken as proof): the add reads «it never landed» and the removal «done», of a list that ended at its hundred and fiftieth', JSON.stringify([lr.add, lr.remove]));
 }
 // THE CONTROL (spec §7.1): an engine copy whose `off` line is gone creates the proposal the row forbids
 {

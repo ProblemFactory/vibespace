@@ -6,7 +6,8 @@
 //     innerHTML), the count, `.rx-mine` (aria-pressed) when the account's user reacted, the who-list in the title
 //     and on a long press. A click toggles — the chip flips when the ROUTE answers (never optimistically), disabled
 //     while in flight. The strip is patched IN PLACE by key (PURE `chipPlan`): a count re-spelled, a key appended, a
-//     key removed — never a rebuilt strip under the pointer (the a3 keyed-chips rule). A message with no reaction has
+//     key removed — never a rebuilt strip under the pointer (the a3 keyed-chips rule). A list the service did not end
+//     (B-0f7e) draws each count as «87+» and ends with all that was read, «150+ in all». A message with no reaction has
 //     NO strip (lane reaction-hover, 2026-10-01: the `+` that took a line under every message moved into the message's
 //     hover action bar, src/lib/channel-msg-bar.js — the picker opens from there).
 //   · THE PICKER: a popover (createPopover — the `data-popover` Esc protocol, an outside press closes it): a quick
@@ -53,7 +54,7 @@ function chipOf(x, ctx) {
   b.dataset.key = x.key;
   b.setAttribute('aria-pressed', x.mine ? 'true' : 'false');
   b.appendChild(faceOf(x, ctx.adapterBase));
-  b.appendChild(el('span', 'rx-n', String(x.count)));
+  b.appendChild(el('span', 'rx-n', Rx.countText(x)));
   spellChip(b, x, ctx);
   b.onclick = (ev) => { ev.stopPropagation(); if (b.disabled) return; ctx.onToggle && ctx.onToggle(b, x.key); };
   // a long press (the product's contextmenu synthesis on touch) / a right click: the who-list, in a popover
@@ -87,27 +88,43 @@ export function refaceStrips(root, set, adapterBase) {
 function spellChip(b, x, ctx) {
   refaceChip(b, x, ctx && ctx.adapterBase);
   const n = b.querySelector('.rx-n');
-  if (n && n.textContent !== String(x.count)) n.textContent = String(x.count);
+  const count = Rx.countText(x);
+  if (n && n.textContent !== count) n.textContent = count;
   b.classList.toggle('rx-mine', !!x.mine);
   b.setAttribute('aria-pressed', x.mine ? 'true' : 'false');
   const label = x.glyph || `:${x.key}:`;
   const who = whoText(x);
   const age = ctx.asOf ? humanAge(Math.max(0, (Date.now() - ctx.asOf) / 1000)) : '';
-  b.title = [who ? `${label} ${who}` : label, age ? t('as of {age} ago', { age }) : ''].filter(Boolean).join(' · ');
-  b.setAttribute('aria-label', `${x.label || x.key} ${x.count}${x.mine ? ` (${t('you')})` : ''}`);
+  b.title = [who ? `${label} ${who}` : label, x.atLeast ? moreWords() : '', age ? t('as of {age} ago', { age }) : ''].filter(Boolean).join(' · ');
+  b.setAttribute('aria-label', `${x.label || x.key} ${count}${x.mine ? ` (${t('you')})` : ''}`);
   b._rx = x;
 }
 function showWho(chip) {
   const x = chip._rx;
   if (!x) return;
   const pop = createPopover(chip, 'rx-who');
-  pop.appendChild(el('div', 'rx-who-head', `${x.glyph || `:${x.key}:`} ${x.count}`));
+  pop.appendChild(el('div', 'rx-who-head', `${x.glyph || `:${x.key}:`} ${Rx.countText(x)}`));
   // names only (the naive-user pass): the owner is "You", a reactor with no name here is counted, never an "unknown" row
   let rows = 0;
   if (x.mine === true) { pop.appendChild(el('div', 'rx-who-row', t('You'))); rows++; }
   for (const b of Array.isArray(x.by) ? x.by : []) if (b && b.self !== true && b.name) { pop.appendChild(el('div', 'rx-who-row', b.name)); rows++; }
   const more = Math.max(0, (Number(x.count) || 0) - rows);
   if (more > 0) pop.appendChild(el('div', 'rx-who-more', rows ? t('and {n} more', { n: more }) : t('{n} reactions', { n: more })));
+  if (x.atLeast) pop.appendChild(el('div', 'rx-who-bound', moreWords()));
+}
+/** What a list the service did not end says of itself (a chip's hover, the long-press list, the end of the row). */
+function moreWords() { return t('Only some of the reactions to this message were read, so there may be more of each.'); }
+/** THE END OF THE ROW: «150+ in all» after the last chip while the list is one the service did not end — a word, no button; kept in
+ *  place and last, gone with the next list that is whole. */
+function spellTotal(strip, list) {
+  const n = Rx.totalText(list);
+  let end = strip.querySelector(':scope > .rx-total');
+  if (!n) { if (end) end.remove(); return; }
+  if (!end) end = el('span', 'rx-total');
+  const text = t('{n} in all', { n });
+  if (end.textContent !== text) end.textContent = text;
+  end.title = moreWords();
+  if (strip.lastElementChild !== end) strip.appendChild(end);
 }
 
 /**
@@ -120,6 +137,7 @@ export function renderReactionStrip(rec, ctx) {
   const strip = el('div', 'chanmsg-rx');
   strip.dataset.vid = rec.vendorId || '';
   for (const x of list) strip.appendChild(chipOf(x, ctx));
+  spellTotal(strip, list);
   return strip;
 }
 /**
@@ -145,6 +163,7 @@ export function patchReactionStrip(row, rec, list, ctx) {
     if (c && c.isConnected) spellChip(c, x, ctx);
     else strip.appendChild(chipOf(x, ctx));
   }
+  spellTotal(strip, list);
   if (!list.length) strip.remove();
 }
 

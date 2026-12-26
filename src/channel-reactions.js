@@ -24,6 +24,9 @@
  *     may not list it).
  *  F4 `count` ≤ 1e6 and ≥ `by.length`; `byTruncated` = count − by.length.
  *  F5 total: a malformed line contributes nothing and throws nothing.
+ *  F7 a snapshot the service did not end (`more`, B-0f7e: Lark lists fifty a request and three are asked) makes EVERY
+ *     entry `atLeast`: any of them may have more, a key it does not name may be there too. A delta after it leaves the
+ *     word (one more or one less on top of a lower bound is a lower bound); the next whole snapshot takes it away.
  *  F6 `glyph` / `label` from the ADAPTER's declared vocabulary; a key it does
  *     not know is drawn as `:key:` text — never nothing, never a vendor image.
  * Keys come out in FIRST-APPEARANCE order, so a re-fold of the same input is
@@ -174,7 +177,7 @@ function foldReactions(side, { selfId = null, byMax = BY_MAX, names = null, voca
     const mine = !!selfId && (s.mineDelta === 'add' || (s.mineDelta !== 'remove' && s.by.includes(String(selfId))));
     const e = emojiOf(vocabulary, key);
     const by = s.by.map((id) => ({ id, name: (names && typeof names.get === 'function' && names.get(id)) || nameOf.get(id) || '', ...(selfId && id === String(selfId) ? { self: true } : {}) }));
-    out.push({ key, glyph: e.glyph, label: e.label, count, mine, by, byTruncated: Math.max(0, count - by.length), customImage: e.customImage });
+    out.push({ key, glyph: e.glyph, label: e.label, count, mine, by, byTruncated: Math.max(0, count - by.length), customImage: e.customImage, ...(snap && snap.more === true ? { atLeast: true } : {}) });
   }
   out.sort((a, b) => (order.get(a.key) ?? 1e9) - (order.get(b.key) ?? 1e9));
   return R.validateReactions(out).reactions;
@@ -236,7 +239,7 @@ function compactSide(lines) {
     // snapshot keeps the first REACTIONS_MAX in order and says `truncated` — a line stays within its bound
     const list = [];
     for (const k of order) { const s = state.get(k); if (!s) continue; if (list.length >= R.REACTIONS_MAX) { truncated = true; break; } list.push({ key: k, count: Math.max(s.by.length, s.count), by: s.by.map((b) => b.id), rids: s.by.map((b) => b.rid) }); }
-    out.push({ k: 'rx', msg: String(last.msg), at: Number(last.at), form: 'snapshot', src: 'list', list, ...(truncated ? { truncated: true } : {}) });
+    out.push({ k: 'rx', msg: String(last.msg), at: Number(last.at), form: 'snapshot', src: 'list', list, ...(truncated ? { truncated: true } : {}), ...(snap && snap.more === true ? { more: true } : {}) });
   }
   if (th.length) { let newest = th[0]; for (const x of th) if (Number(x.at) >= Number(newest.at)) newest = x; out.push(newest); }
   return out;
@@ -255,24 +258,34 @@ function myRidsOf(snapshot, selfId) {
   return out;
 }
 
-/** §6.4 — what an AGENT may see of a reaction list: counts and whether the
+/** §6.4 — what an AGENT may see of a reaction list: counts (and whether they are a lower bound) and whether the
  *  ACCOUNT's user reacted. Never `by`, never `byTruncated`, never an id. */
 function forAgent(list) {
-  return (Array.isArray(list) ? list : []).map((x) => ({ key: x.key, glyph: x.glyph || null, label: x.label || x.key, count: Number(x.count) || 0, mine: x.mine === true }));
+  return (Array.isArray(list) ? list : []).map((x) => ({ key: x.key, glyph: x.glyph || null, label: x.label || x.key, count: Number(x.count) || 0, mine: x.mine === true, ...(x.atLeast === true ? { atLeast: true } : {}) }));
 }
 
 /** One reaction as text: the glyph when known, `:key:` otherwise. */
 function reactionText(x) { return (x && x.glyph) || `:${(x && x.key) || '?'}:`; }
+/** A chip's count as it is drawn: `3`, or `87+` when it is a lower bound (F7) — the window's and the digest's one spelling. */
+function countText(x) { return `${Math.max(0, Number(x && x.count) || 0)}${x && x.atLeast === true ? '+' : ''}`; }
+/** What the row of chips ends with when the service held more than was read: all that WAS read, as a lower bound (`150+`);
+ *  '' for a list read whole. The keys past the bound of a line count in no chip, so the sum is a lower bound either way. */
+function totalText(list) {
+  const xs = (Array.isArray(list) ? list : []).slice(0, R.REACTIONS_MAX).filter((x) => x && x.count > 0);
+  if (!xs.some((x) => x.atLeast === true)) return '';
+  return countText({ count: xs.reduce((n, x) => n + (Number(x.count) || 0), 0), atLeast: true });
+}
 
 /**
  * §1.8 / §6.4 — the agent's line: `reactions: 👍 3 (the account owner) ·
- * :party_parrot: 1`. NEVER a reactor's name (the argument is stripped first,
- * whatever it carries). Frame-inert. '' when there is none.
+ * :party_parrot: 1`; a list the service did not end says it: `reactions: 👍 at
+ * least 87 · more were not read` (B-0f7e). NEVER a reactor's name (the argument
+ * is stripped first, whatever it carries). Frame-inert. '' when there is none.
  */
 function agentReactionsLine(list) {
   const xs = forAgent(list).filter((x) => x.count > 0);
   if (!xs.length) return '';
-  return R.inertFrameLine('reactions: ' + xs.map((x) => `${reactionText(x)} ${x.count}${x.mine ? ' (the account owner)' : ''}`).join(' · '));
+  return R.inertFrameLine('reactions: ' + xs.map((x) => `${reactionText(x)} ${x.atLeast ? 'at least ' : ''}${x.count}${x.mine ? ' (the account owner)' : ''}`).join(' · ') + (xs.some((x) => x.atLeast) ? ' · more were not read' : ''));
 }
 
 /**
@@ -284,7 +297,7 @@ function reactionDigestLine(list, { title = '' } = {}) {
   const xs = forAgent(list).filter((x) => x.count > 0);
   if (!xs.length) return '';
   const where = String(title || '').slice(0, 1024).replace(/[\r\n\t]+/g, ' ').slice(0, 120);   // bound before the parse (a title is ≤ 300 at ingest; the cut here is the belt)
-  return R.inertFrameLine(`${xs.map((x) => `${reactionText(x)} ×${x.count}`).join(' · ')} on your reply in ${where || 'a conversation'}`);
+  return R.inertFrameLine(`${xs.map((x) => `${reactionText(x)} ×${countText(x)}`).join(' · ')} on your reply in ${where || 'a conversation'}`);
 }
 
 /** The window's hover / long-press words: "You, A, B and 2 more" as STRUCTURE
@@ -315,6 +328,6 @@ function chipPlan(drawnKeys, list) {
 
 module.exports = {
   BY_MAX, QUICK_MAX, DIGEST_LINES_MAX,
-  unicodeKeyOf, glyphOfUnicodeKey, reactionKeyOf, emojiOf, quickSet, searchSet, foldReactions, compactSide, myRidsOf, forAgent, reactionText,
+  unicodeKeyOf, glyphOfUnicodeKey, reactionKeyOf, emojiOf, quickSet, searchSet, foldReactions, compactSide, myRidsOf, forAgent, reactionText, countText, totalText,
   agentReactionsLine, reactionDigestLine, whoList, chipPlan,
 };

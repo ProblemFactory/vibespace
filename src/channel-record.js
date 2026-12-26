@@ -842,7 +842,8 @@ const idOf = (v) => (v === null || v === undefined ? '' : str(v, SIDE_ID_MAX));
 /**
  * VALIDATE (and clean) a message's READ-SHAPE reaction list — the list the
  * engine attaches at read time (never stored on the message line):
- * `[{key, glyph, label, count, mine, by:[{id, name}], byTruncated, customImage}]`.
+ * `[{key, glyph, label, count, mine, by:[{id, name}], byTruncated, customImage, atLeast?}]` (`atLeast`: the service held
+ * more reactions than were read — the count is a lower bound; present only when true).
  * An entry that breaks a rule is REFUSED BY NAME and left out (never drawn):
  * `bad-key` (outside the alphabet / too long), `bad-glyph` (not one emoji
  * cluster — a glyph that is prose), `bad-image` (a custom image that is not
@@ -875,7 +876,7 @@ function validateReactions(list) {
     const by = (Array.isArray(x.by) ? x.by : []).slice(0, REACTION_BY_MAX).map((b) => ({ id: peerText(b && b.id, SIDE_ID_MAX), name: peerName(b && b.name, 200) || '', ...(b && b.self === true ? { self: true } : {}) })).filter((b) => b.id || b.name);
     const count = Math.max(by.length, intIn(x.count, 0, REACTION_COUNT_MAX) || 0);
     seen.add(x.key);
-    out.push({ key: x.key, glyph, label: peerName(x.label === undefined || x.label === null ? x.key : x.label, REACTION_LABEL_MAX) || x.key, count, mine: x.mine === true, by, byTruncated: Math.max(0, count - by.length), customImage });
+    out.push({ key: x.key, glyph, label: peerName(x.label === undefined || x.label === null ? x.key : x.label, REACTION_LABEL_MAX) || x.key, count, mine: x.mine === true, by, byTruncated: Math.max(0, count - by.length), customImage, ...(x.atLeast === true ? { atLeast: true } : {}) });
   }
   return { ok: true, reactions: out, refused };
 }
@@ -884,7 +885,9 @@ function validateReactions(list) {
  * VALIDATE (and bound) ONE SIDE RECORD before it is appended — every
  * peer-written field judged by its LENGTH before anything reads it:
  *   {k:'rx', msg, at, form:'delta', op, key, actor:{id, name}, rid?, src}
- *   {k:'rx', msg, at, form:'snapshot', src, list:[{key, count, by:[ids], rids:[ids]}], truncated?}
+ *   {k:'rx', msg, at, form:'snapshot', src, list:[{key, count, by:[ids], rids:[ids]}], truncated?, more?}   (B-0f7e, two words:
+ *                                                        `truncated` = WE kept fewer names / keys than the answer held, the counts are
+ *                                                        whole; `more` = the SERVICE held more than was read, every count is «at least»)
  *   {k:'th', msg, at, src, count, lastAt, replyUsers:[ids]}
  *   {k:'pl', msg, at, src, threadKey|null, root|null}   (lane lark-threads: a place patch — at least one id, ≤ 512 each,
  *                                                        no control character; a root equal to `msg` is no root)
@@ -957,6 +960,7 @@ function validateSide(input) {
     }
     out = { k: 'rx', msg: s.msg, at, form: 'snapshot', src: s.src, list };
     if (truncated) out.truncated = true;
+    if (s.more === true) out.more = true;
   } else return no('bad-form', `an rx side record is a ${SIDE_FORMS.join(' or a ')}`);
   // THE LINE BOUND: a snapshot is cut (keys, then ids) until it fits; any other form past it is refused
   let json = JSON.stringify(out);

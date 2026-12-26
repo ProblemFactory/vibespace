@@ -2248,10 +2248,13 @@ function create(record = {}, deps = {}) {
   }
   /** ONE message's reactions (L8): the vendor's list, paged to `has_more === false` but at most REACTION_PAGES_MAX
    *  pages (150); grouped by emoji_type with the reactors' open ids and their reaction ids aligned (the engine keeps
-   *  OUR ids for an unreact and never serves them). `truncated` when the vendor held more. */
+   *  OUR ids for an unreact and never serves them). `truncated` when the vendor held more. Twenty reactors a key are
+   *  kept, and THE ACCOUNT'S OWN is one of them whenever the read met it (B-0f7e): past the twentieth it was cut like
+   *  any other, so the chip did not say «yours» and it could not be taken back from here. */
   async function reactionsImpl(convId, { messageId } = {}) {
     if (!messageId) throw new ChannelError('not-found', 'lark: a reaction list needs its message id', { retryable: false });
     const byKey = new Map();
+    const own = selfOpenId();
     let pageToken = null, pages = 0, truncated = false;
     do {
       const p = new URLSearchParams({ page_size: '50', user_id_type: 'open_id' });
@@ -2265,6 +2268,7 @@ function create(record = {}, deps = {}) {
         let e = byKey.get(key);
         if (!e) { e = { key, count: 0, by: [], rids: [] }; byKey.set(key, e); }
         e.count++;
+        if (who === own && e.by.length >= 20) { e.by.length = 19; e.rids.length = 19; }
         if (who && e.by.length < 20) { e.by.push(who); e.rids.push(String(it.reaction_id || '')); }
       }
       pageToken = nextToken(d.data);

@@ -589,6 +589,47 @@ console.log('③ who reacted: names only — "You" for the owner, a nameless rea
   const PickOld = await import(pathToFileURL(M.write(path.join(REPO, 'src/lib/reaction-picker.js'), pOld, 'old-whotext')).href);
   const cw = PickOld.whoText(fire);
   ok(gateOf(/u-me/.test(cw)) && !/^You/.test(cw), `CONTROL: the pre-fix pair words the same fold "${cw}" — the owner's own id, the words the user read`, cw);
+
+  // ── B-0f7e: THE ROW OF A LIST THE SERVICE DID NOT END, drawn and patched: each count «87+», the row's end «150+ in all» — a word, no
+  // button, always last; the chips are the same nodes when a click comes in, and the next whole list takes every mark away ──
+  const RXM = require(RX_PATH);
+  const SOME = 'Only some of the reactions to this message were read, so there may be more of each.';
+  class Row extends El {
+    querySelectorAll(sel) { const kid = /^:scope > \.([\w-]+)$/.exec(sel); return kid ? this.children.filter((c) => c.classList.contains(kid[1])) : super.querySelectorAll(sel); }
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+    get firstElementChild() { return this.children[0] || null; }
+    get lastElementChild() { return this.children[this.children.length - 1] || null; }
+  }
+  const VOCAB = { keys: [{ key: 'THUMBSUP', glyph: '👍', label: 'thumbs up' }, { key: 'HEART', glyph: '❤️', label: 'heart' }] };
+  const people = new Map([['ou_a', 'Ada'], ['ou_b', 'Bo']]);
+  const listed = (at, extra) => ({ k: 'rx', msg: 'm', at, form: 'snapshot', src: 'list', list: [{ key: 'THUMBSUP', count: 87, by: ['ou_a'], rids: ['r1'] }, { key: 'HEART', count: 63, by: ['ou_b'], rids: ['r2'] }], ...extra });
+  const clicked = { k: 'rx', msg: 'm', at: 2000, form: 'delta', op: 'add', key: 'PARTY', actor: { id: 'ou_a', name: 'Ada' }, src: 'event' };
+  const foldOf = (...side) => RXM.foldReactions(side, { names: people, vocabulary: VOCAB });
+  const drive = (P) => {
+    const row = new Row('div'), rec = { vendorId: 'm' }, texts = () => row.children[0].children.map((c) => c.textContent);
+    P.patchReactionStrip(row, rec, foldOf(listed(1000, { more: true })), {});
+    const strip = row.children[0], first = strip.children[0], end = strip.children[2], out = { drawn: texts() };
+    out.end = end ? { tag: end.tagName, title: end.title } : null;
+    out.chip = { title: first.title, label: first.getAttribute('aria-label') };
+    P.patchReactionStrip(row, rec, foldOf(listed(1000, { more: true }), clicked), {});
+    out.clicked = texts(); out.sameNodes = strip.children[0] === first && row.children[0] === strip;
+    P.patchReactionStrip(row, rec, foldOf(listed(3000, {})), {});
+    out.whole = texts(); out.wholeTitle = strip.children[0].title;
+    P.patchReactionStrip(row, rec, foldOf(), {});
+    out.gone = row.children.length;
+    return out;
+  };
+  globalThis.document = { createElement: (t) => new Row(t) };
+  try {
+    const d = drive(Pick);
+    ok(d.drawn.join(' ') === '👍87+ ❤️63+ 150+ in all' && d.end.tag === 'SPAN' && d.end.title === SOME && d.chip.title === `👍 Ada and 86 more · ${SOME}` && d.chip.label === 'thumbs up 87+', `B-0f7e: a row of which the service holds more: "${d.drawn.join(' ')}" — and a chip's hover says why`, J(d));
+    ok(d.clicked.join(' ') === '👍87+ ❤️63+ :PARTY:1+ 151+ in all' && d.sameNodes, `B-0f7e: a reaction that comes in: "${d.clicked.join(' ')}" — the end stays last, the chips are the same nodes`, J(d.clicked));
+    ok(d.whole.join(' ') === '👍87 ❤️63' && !d.wholeTitle.includes(SOME) && d.gone === 0, 'B-0f7e: the next list that is whole takes every mark away, and the last reaction gone takes the row with it', J([d.whole, d.wholeTitle, d.gone]));
+    const noEnd = editAnchor(editAnchor(pSrc, '  spellTotal(strip, list);\n  if (!list.length) strip.remove();\n', '  if (!list.length) strip.remove();\n', 'src/lib/reaction-picker.js'), "import * as Rx from '../channel-reactions.js';", `import * as Rx from ${JSON.stringify(pathToFileURL(RX_PATH).href)};`, 'src/lib/reaction-picker.js');
+    const r = drive(await import(pathToFileURL(M.write(path.join(REPO, 'src/lib/reaction-picker.js'), noEnd, 'end-not-patched')).href));
+    ok(r.clicked.join(' ') === '👍87+ ❤️63+ 150+ in all :PARTY:1+' && r.whole.includes('150+ in all'), `CONTROL: a patch that leaves the end alone: "${r.clicked.join(' ')}", and a whole list that still says 150+`, J([r.clicked, r.whole]));
+  } finally { delete globalThis.document; }
+  ok(PICK_SRC.includes("if (x.atLeast) pop.appendChild(el('div', 'rx-who-bound', moreWords()));") && gateOf(ZH.get(SOME)) && gateOf(JA.get(SOME)), 'WIRING: the long-press list says it too (a phone has no hover), in the three languages');
 }
 
 // ═══ ④ a reaction digest is not a channel message ════════════════════════════════════════════════

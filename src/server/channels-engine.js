@@ -11235,7 +11235,7 @@ function create(deps = {}) {
         const r = await vendor(rec, e, () => e.adapter.reactions(convId, { messageId: id }));
         if (outlived(rec, e)) { mem.set(id, Drain.rxApply(mem.get(id), 'failed', now())); refused.push({ id, code: 'account-changed', rule: 'account', retryAfterMs: null }); continue; }
         notePages(e, r);
-        const snap = { k: 'rx', msg: id, at: Number(r && r.at) || now(), form: 'snapshot', src: 'list', list: (r && r.list) || [], ...(r && r.truncated ? { truncated: true } : {}) };
+        const snap = { k: 'rx', msg: id, at: Number(r && r.at) || now(), form: 'snapshot', src: 'list', list: (r && r.list) || [], ...(r && r.truncated ? { more: true } : {}) };   // B-0f7e: the SERVICE held more — its own word in the side line, never the one for our cut of the names
         await appendSides(rec, convId, [snap]);
         const mine = Rx.myRidsOf(validateSide(snap).side || snap, e.adapter.selfId());
         ridsPut(e, key, id, { ...ridsOf(e, key, id), ...mine });
@@ -11324,7 +11324,7 @@ function create(deps = {}) {
     if (inBackoff(e)) return backoffRefusal(rec, e);
     if (!affordable(rec, e)) return budgetRefusal(rec, e);
     const ck = `${adapterId}/${convId}`;
-    let rid = ridsOf(e, ck, id)[key] || null;
+    let rid = ridsOf(e, ck, id)[key] || null, notWhole = false;
     const prevBy = e.chargeBy; e.chargeBy = 'owner';
     try {
       if (!rid && reactionsRow(c).read === 'list') {
@@ -11337,14 +11337,15 @@ function create(deps = {}) {
         try { r0 = await vendor(rec, e, () => e.adapter.reactions(convId, { messageId: id })); }
         catch (err) { if (err instanceof ChannelError && err.code === 'rate-limited' && !outlived(rec, e)) noteRxRateLimit(e, err); throw err; }
         notePages(e, r0);
-        const snap = { k: 'rx', msg: id, at: Number(r0 && r0.at) || now(), form: 'snapshot', src: 'list', list: (r0 && r0.list) || [], ...(r0 && r0.truncated ? { truncated: true } : {}) };
+        const snap = { k: 'rx', msg: id, at: Number(r0 && r0.at) || now(), form: 'snapshot', src: 'list', list: (r0 && r0.list) || [], ...(r0 && r0.truncated ? { more: true } : {}) };
+        notWhole = !!(r0 && r0.truncated);
         await appendSides(rec, convId, [snap]);
         m0.set(id, Drain.rxApply(Drain.rxApply(m0.get(id), 'ask', now()), 'landed', now()));
         const mine = Rx.myRidsOf(validateSide(snap).side || snap, e.adapter.selfId());
         ridsPut(e, ck, id, { ...ridsOf(e, ck, id), ...mine });
         rid = mine[key] || null;
       }
-      if (!rid) return { ok: false, code: 'reaction-not-mine', error: 'only a reaction you added can be removed' };
+      if (!rid) return { ok: false, code: 'reaction-not-mine', error: notWhole ? 'only the first reactions of this message can be read and yours is not among them — remove it in the app itself' : 'only a reaction you added can be removed' };
       await vendor(rec, e, () => e.adapter.unreact(convId, { messageId: id, key, reactionId: rid }));
     } catch (err) { return reactionRefusal(err); }
     finally { e.chargeBy = prevBy; }

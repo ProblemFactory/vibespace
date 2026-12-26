@@ -19949,4 +19949,5 @@ export default {
   "as many conversations of its key run as that key may have at a time — the words wait for its next turn": "それを開いたキーの会話が、同時に実行できる上限まで実行中です——メッセージは次のターンを待ちます",
   "it is a worker of a team, and what it may do without asking could not be read — resume it yourself": "チームの作業者ですが、確認なしに何を実行できるかを読み取れませんでした — ご自身で再開してください",
   "it is a worker of a team, and what it may do without asking is no longer what you confirmed — resume it yourself": "チームの作業者ですが、確認なしに実行できることが、あなたが確認した内容と違っています — ご自身で再開してください",
+  "Only some of the reactions to this message were read, so there may be more of each.": "このメッセージのリアクションは一部しか読み込めていないため、それぞれもっと多い可能性があります。",
 };

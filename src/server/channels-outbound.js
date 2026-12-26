@@ -2407,7 +2407,8 @@ function create(engineCtx) {
   }
 
   /** A LOST REACTION'S OUTCOME (spec §5.3): ONE reaction list read (paced, metered, inside the minute's ceiling),
-   *  matched on (key, the account's user): present ⇒ an add landed / a removal did not; absent ⇒ the reverse. */
+   *  matched on (key, the account's user): present ⇒ an add landed / a removal did not; absent ⇒ the reverse — of a list read
+   *  to its end alone (B-0f7e). */
   async function reconcileReaction(id, p, rec, c, by) {
     const x = p.reaction || {};
     const t = now();
@@ -2430,9 +2431,12 @@ function create(engineCtx) {
     try {
       const r0 = await vendor(rec, e, () => e.adapter.reactions(p.convId, { messageId: x.msg })).catch((err) => { if (err instanceof ChannelError && err.code === 'rate-limited' && !outlived(rec, e)) noteRxRateLimit(e, err); throw err; });
       notePages(e, r0);
-      const snap = { k: 'rx', msg: x.msg, at: Number(r0 && r0.at) || now(), form: 'snapshot', src: 'list', list: (r0 && r0.list) || [], ...(r0 && r0.truncated ? { truncated: true } : {}) };
+      const snap = { k: 'rx', msg: x.msg, at: Number(r0 && r0.at) || now(), form: 'snapshot', src: 'list', list: (r0 && r0.list) || [], ...(r0 && r0.truncated ? { more: true } : {}) };
       await appendSides(rec, p.convId, [snap]);
       list = reactionsFor(rec, p.convId, [x.msg], { e }).get(x.msg) || [];
+      // B-0f7e: a list the service did not end proves what it SHOWS, never what it does not — absent from it, the outcome stays
+      // unknown (before: an add past the 150th reaction read «it never landed», a removal «done»)
+      if (r0 && r0.truncated && !list.some((y) => y.key === x.key && y.mine)) { list = null; why = 'only the first reactions of this message can be read and yours is not among them — only a person can check the platform'; }
     } catch (err) { why = `the reaction list could not be read: ${(err && err.message) || err}`; }
     finally { e.chargeBy = prevBy; }
     if (!list) {
