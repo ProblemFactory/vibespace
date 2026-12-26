@@ -63,7 +63,7 @@ const WAITED = new WeakMap();   // …the live sessions → the ids of the forks
 const BEGUN_ASKS = new WeakMap(), BEGUN_UNHELD_MS = 75 * 1000, BEGUN_AGAIN_MS = 60 * 1000, BEGUN_WAIT_MS = 5000;   // settleBegun: live session → { cid, again, tries, p, … }
 // row B-16eb: where a group waits for the answer it is asked again on a clock of its own, not only when the session list changes: these steps, the last one from then on. A machine that is not linked
 // costs nothing to look at (its link is in memory), so it is looked at every quarter of a minute at the least; a prompt asks at once, two seconds after the last answer at the soonest. A machine whose agent holds no
-// terminal of that name is asked for BEGUN_UNHELD_MS before that is an answer: after a restart of VibeSpace its terminal is opened anew a while after the link is back (the wrapper's retry: half a minute at the most)
+// terminal of that name is asked for BEGUN_UNHELD_MS before that is an answer about a Codex thread: after a restart of VibeSpace its terminal is opened anew a while after the link is back (the wrapper's retry: half a minute at the most). Of a Claude terminal claude-there.js says when it is one (`believed`)
 const BEGUN_LADDER_MS = [2000, 5000, 15000, 60000, 300000], BEGUN_LINK_MS = 15000, BEGUN_PROMPT_MS = 2000, BEGUN_SAID_TRIES = 3;
 let listSaid = false;   // a throw of what follows the session list, said once
 let settleOwed = false;   // row B-34bd: a pass that met the lists' one-shot repair waits for its end (settleBirthGroups), once
@@ -1100,14 +1100,12 @@ function opsOver(getDeps) {
     const began = begunSince(threadId, at); if (began === null) because('no-time'); return began;
   }
   /** …AND THE SAME OF A CLAUDE TERMINAL THERE (row B-8656), whose id carries no time: that machine names the conversation its program runs and judges it by the file its program writes (claude-lock-rule beganSince); an answer about another one tells nothing of this → as above */
-  async function deviceClaudeBegan(dm, id, s, cid, { because = () => { }, opened = () => { } } = {}) {
-    if (!dm || typeof dm.claudeOwnConversation !== 'function') return null;
-    const there = require('./claude-there.js'); let a = null; try { a = await there.askThere(dm, id); } catch (e) { if (e && e.code === 'host_needs_daemon') { because('agent-older'); return null; } throw e; }
-    if (!a) return null;
-    if (a.openedAt) opened(a.openedAt);
-    if (a.state === 'not-held' || a.state === 'no-procfs') { because(a.state); return null; }   // (not-held: waited for, as above)
+  async function deviceClaudeBegan(id, s, cid, because = () => { }) {
+    const a = await askedThere.once(id, s); if (!a || a.passing || a.state === 'away') return null;   // (when «I hold no such terminal» is that machine's last word is said by one rule for all who ask: claude-there.js `believed`)
+    if (a.state === 'not-held') { because('not-its-terminal'); return null; }
+    if (a.state === 'no-procfs' || a.state === 'agent-older') { because(a.state); return null; }
     if (a.state !== 'own' || a.cid !== cid) return null;
-    const began = there.beganBy(a, s); if (began === null && a.why) because(a.why, a.at); return began;
+    const began = require('./claude-there.js').beganBy(a, s); if (began === null && a.why) because(a.why, a.at); return began;
   }
   /** WHEN THAT MACHINE STARTED THIS WINDOW'S PROGRAM, by its own clock, kept with the window's record the first time an answer says it (the witness of its thread asks from the start:
    *  codex-session-store deviceOwnThreadAsk; a word of its own in the record, no add waits for it). Row B-fb3d: a paired terminal's program outlives its link and a restart of VibeSpace, and the terminal that comes back to it goes out with no id:
@@ -1143,7 +1141,7 @@ function opsOver(getDeps) {
     if (same && was.timer) clearTimeout(was.timer);
     const ask = { cid, again: 0, at: 0, tries: same ? was.tries : 0, said: same && was.said, moved: same ? was.moved : null, unheld: same ? was.unheld : 0, timer: null, p: null }; let kind = null, unheld = false;
     const because = (k, at) => { if (k === 'not-held') { unheld = true; ask.unheld = ask.unheld || Date.now(); if (Date.now() - ask.unheld >= BEGUN_UNHELD_MS) kind = 'not-its-terminal'; } else if (k !== 'birth-moves') kind = k; else if (ask.moved !== null && ask.moved !== at) kind = 'no-birth'; else ask.moved = at; };   // a birth that is the last change, at two looks with a change between them: that storage keeps none
-    const far = () => { const dm = typeof D().deviceOf === 'function' ? D().deviceOf(s.host) : null, opened = openedSince(id, s); return claudeRun(s) ? deviceClaudeBegan(dm, id, s, cid, { because, opened }) : deviceThreadBegan(dm, id, cid, { because, kept: s._openedThere, opened }); };
+    const far = () => { const dm = typeof D().deviceOf === 'function' ? D().deviceOf(s.host) : null, opened = openedSince(id, s); return claudeRun(s) ? deviceClaudeBegan(id, s, cid, because) : deviceThreadBegan(dm, id, cid, { because, kept: s._openedThere, opened }); };
     const there = () => (s.host ? (s._agentdSession ? far() : (because('no-agent'), null)) : transcriptBegan(s, cid, because));
     ask.p = Promise.resolve().then(there).catch(() => null).then((own) => {
       ask.at = Date.now(); if (!unheld) ask.unheld = 0;   // (its link was lost since: that time begins anew)

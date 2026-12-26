@@ -388,6 +388,7 @@ export default {
   "{member} may have been woken in {group}: the server stopped while the wake was on its way": "{group} で {member} は起動された可能性があります: 送信中にサーバーが停止しました",
   "the server stopped while the wake was on its way": "送信中にサーバーが停止しました",
   "With sign-in off your wakes are paced like an agent's. Each message stays in its group.": "サインインがオフのとき、あなたの起動もエージェントと同じく間隔制限を受けます。各メッセージはそれぞれのグループに残ります。",
+  "Each message stays in its group.": "各メッセージはそれぞれのグループに残ります。",
   "it is running, but takes no message mid-session": "実行中ですが、実行の途中ではメッセージを受け取りません",
   "it is running in a terminal, where it takes no message mid-session": "ターミナルで実行中で、実行の途中ではメッセージを受け取りません",
   "it is running, but its process predates live messages — a restart of the session reaches it at once": "実行中ですが、プロセスがライブメッセージより前に起動しています — セッションを再起動するとすぐに届きます",

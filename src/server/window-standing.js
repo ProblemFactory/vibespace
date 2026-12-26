@@ -38,7 +38,7 @@ const { wentOnIn } = require('../window-conversation.js');   // row B-8c35: a ch
 const LOCK_BYTES = 64 * 1024;   // a lock is some 400 bytes
 const LOOK_MS = 5000;                                     // a look of the chain that got no answer by then is one with none
 const LAND_MS = 2000;                                     // …and how long a look waits for the disk: well within its own bound, so that what is still owed then is noted by this very look
-const AWAY_AT = 3;                                        // a doubt whose machine is away is looked for by this step of the chain's looks (five seconds), and goes on from it once the link is back
+const AWAY_AT = 3;                                        // a doubt whose machine is away, or does not hold the terminal again yet, is looked for by this step of the chain's looks (five seconds), and goes on from it once that is over
 const INSIDE_MS = 60 * 1000;                              // a program inside a paired machine's terminal, told as one, is not asked about again for that long: it calls at each turn of its own
 const SEEN = ['_groupSeenAt', '_ctxSig', '_groupSnap', '_sigStale', '_toolsIntroSeen', '_preambleSeen', '_mgrIntroSeen', '_marksRestored', '_seenMarksKey', '_jobsEventsSeenTs'];   // what a start call told on two facts alone moved
 
@@ -139,19 +139,19 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
    *  THE CLOCK: every moment in it is of that machine's clock, and is said here in this one's, by one lead for all of them: what its clock was ahead of this one as it looked, the largest that was seen (an answer is some ms old, or up to five seconds: a kept one), until it falls by more than a minute (a clock
    *  that was set). So they stand among each other as they do there, and a moment of this hub's (when a conversation was last heard) is off by no more than one such answer's age */
   function farOf(k, a) {
-    if (!a || a.passing || a.state === 'away') return { why: 'no-answer', ...(a && a.state === 'away' ? { away: true } : {}) };
+    if (!a || a.passing || a.state === 'away') return { why: 'no-answer', ...(a ? { [a.passing ? 'passing' : 'away']: true } : {}) };
     if (a.state !== 'own') return { why: a.state === 'none' || Object.hasOwn(CANNOT, a.state) ? 'no-program' : 'no-answer', ...(Object.hasOwn(CANNOT, a.state) ? { cannot: true } : {}) };
     if (!a.readAt) return { why: 'no-program', cannot: true };   // (an agent of before this rule: it names an id, and not when it looked)
     const lead = a.readAt - now(); if (k.lead === null || lead > k.lead || k.lead - lead > W.GRACE_MS) k.lead = lead;
     const here = (t) => (Number(t) > 0 ? t - k.lead : 0), read = typeof a.answered === 'boolean'; k.readAt = a.readAt;
-    return { says: { id: a.cid, at: here(a.since || a.openedAt), first: !a.since, cwd: '', version: '' }, at: here(a.readAt), read: a.readAt,
-      head: read && (a.firstAt || a.parent || a.answered) ? { parent: a.parent || null, at: here(a.firstAt), answered: a.answered } : null, born: a.bornAt ? here(a.bornAt) : null, gone: read && !a.firstAt && !a.bornAt };
+    const head = read && (a.firstAt || a.parent || a.answered) ? { parent: a.parent || null, at: here(a.firstAt), answered: a.answered } : null, born = a.bornAt ? here(a.bornAt) : null;
+    return { says: { id: a.cid, at: here(a.since || a.openedAt), first: !a.since, cwd: '', version: '' }, at: here(a.readAt), read: a.readAt, head, born, gone: read && !a.firstAt && !a.bornAt, bare: !head && !born };   // `bare`: nothing shows that it is written: it is not, or that could not be read in time
   }
   /** one question. `fresh`: an answer that machine still keeps from the last one is none (the later looks of a chain, a person's press) */
   const farLook = async (id, s, { fresh = false } = {}) => { const k = of(s); return farOf(k, await ops.askedThere.once(id, s, { after: fresh ? k.readAt : 0 })); };
   /** IN DOUBT (r17915): a call named another conversation than the window's, and whose call that was is not known before its machine has said what the terminal's own program runs. Until then the window is held to be nobody's for whoever would hand something INTO it (a message, a wake, a tick, a
    *  Task Group); its own calls and tools go on. Its machine is asked on the chain's own looks: another one → the window has gone on · the held one, by a look that began after that call: a program inside it called · no such answer by the last look: as before this row. THE MINUTE OF THOSE LOOKS COUNTS ONLY WHILE THE LINK STANDS (主开发 r17993): a machine that is away holds the doubt, looked for every five
-   *  seconds in memory alone, and the looks begin anew once it is back; one that is there and names nothing for a minute leaves all as before this row. `calls`: each program that called meanwhile, by the conversation it named */
+   *  seconds in memory alone, and so does one that is back and does not hold this terminal again yet (`passing`: r18037, a link that died and came back between two looks); the looks begin anew after that. One that is there and names nothing for a minute leaves all as before this row. `calls`: each program that called meanwhile, by the conversation it named */
   const inDoubt = (s) => { const k = s && KEPT.get(s); return !!(k && k.doubt); };
   function doubts(id, s, call, at) {
     const k = of(s), d = k.doubt || (k.doubt = { since: now(), i: 0, timer: null, air: false, calls: new Map() }), was = d.calls.get(call.id);
@@ -167,7 +167,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
         const runs = f && f.says ? f.says.id : null, call = runs ? d.calls.get(runs) : null;
         if (runs && runs !== W.heldIdOf(s)) { if (call) saidOf(k, call); enter(id, s, runs); ring(id, s); if (call && call.spoke) look(id, s).then(() => marked(id, s, runs, 'spoken')); return; }
         if (runs && d.at && f.read !== d.at) { k.heardAt = Math.max(k.heardAt, f.at); doubtOver(id, s, true); return; }
-        if (f && f.away) Object.assign(d, { since: now(), i: AWAY_AT });
+        if (f && (f.away || f.passing)) Object.assign(d, { since: now(), i: AWAY_AT });
         if (runs) d.at = f.read;
         if ((f && f.cannot) || d.i >= W.LOOKS_MS.length) doubtOver(id, s); else doubtOn(id, s, d);
       });
@@ -187,8 +187,8 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     if (n) { if (waiting(s, x)) k.heardAt = Math.max(k.heardAt, f.at); if (!k.timer) ring(id, s); return true; }
     if (!held || LC().liveForkPending(s)) return true;
     if (x === held) { k.heardAt = Math.max(k.heardAt, f.at); if (s._nextWaits === true && f.head && f.head.answered) ops.firstPrompt(id, s); return true; }
-    if (f.gone && (f.says.first || k.seen !== x)) { k.seen = x; return false; }
-    const { name } = s; enter(id, s, x); if (k.back) k.ends.push((closed) => { if (!closed) tellLeft([[id, s, name]], `windows-went-on-${id}`); }); ring(id, s); return true;   // (no word of a terminal that a person has just closed)
+    if (f.says.first ? f.bare : f.gone && k.seen !== x) { k.seen = x; return false; }
+    const { name } = s; enter(id, s, x); if (k.back) k.ends.push((closed) => { if (!closed) tellLeft([[id, s, name]], `windows-went-on-${id}`); }); ring(id, s); return true;   // (no word of a terminal that is gone by then, whether a person closed it or its program ended)
   }
   /** …a program was opened in it there, or (`back`) it is on the one that ran on without it: what was read before is over. A doubt stands on over a way back: the call it is about came from that program, and its machine has not answered yet */
   function anew(id, s, { back = false } = {}) { const k = of(s); if (!back) doubtOver(id, s); k.inside.clear(); Object.assign(k, { seen: null, back }); if (W.nobodyOf(s) && stands(id, s)) ring(id, s); }
@@ -566,7 +566,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     const says = far ? far.says || (far.why === 'no-program' ? 'none' : null) : await within((async () => { const w = await witnessOf(id, s); return w === null ? 'none' : w ? W.lockSays(await lockOf(w.pid), w) : null; })(), W.CALL_MS);
     if (!says || says === 'none' || !stands(id, s) || W.heldIdOf(s) !== held) return W.nobodyOf(s) ? 'nobody' : says === 'none' ? 'none' : 'unread';
     if (says.id === held) { if (hears) of(s).heardAt = far ? Math.max(of(s).heardAt, far.at) : now(); return 'own'; }
-    if (far && says.first && far.gone) return 'unread';   // (one that its program started with and wrote nothing of yet is no proof that it went on, as in `there`: a Resume that asks the person something first names it as well)
+    if (far && says.first && far.bare) return 'unread';   // (one that its program started with, and of which nothing is seen written, is no proof that it went on, as in `there`: a Resume that asks the person something first names it as well)
     enter(id, s, says.id); ring(id, s); await within(look(id, s), W.CALL_MS);
     return W.nobodyOf(s) ? 'nobody' : 'own';
   }

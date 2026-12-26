@@ -1242,7 +1242,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  nobody has looked yet. At the lift it goes as a first try goes, its local inbox first, else the WHOLE ladder, and what that finds is its producer's FIRST answer */
   const onlyHeld = (e) => !!e && !isOwed(e) && !isEnded(e) && Array.isArray(e.attempts) && e.attempts.length > 0 && e.attempts.every((a) => a && a.phase === 'spend');
   const neverTried = (e) => onlyHeld(e) && !mayHaveRead(e);
-  const wasAsked = (e) => isOwed(e) && !!e.meta && e.meta.asked === true;
+  const keptOther = (e) => isOwed(e) && !!e.meta && !!e.meta.keptFor;   // kept for another cause than its pace (groups-engine KEPT_FOR, whatever the word): nothing here says that the pace held it
   const owedProducers = new Map();   // producer → {render(cid, e) → words|null, fell?(cid, e, extra) → true, cancelled?(cid, e)}
   let wakePacer = null;              // (sender, entry) → mayWake — the groups engine's persisted pacer, ONE ledger
   const parkBootAt = clock.now();    // the instant this process's park came up (`unready`'s own bound)
@@ -1808,7 +1808,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     rereadRetry();   // B-f276's remainder: a HELD park's file read again at the park's own road (no-op when it reads)
     // THE ONE GATE, in the door every park goes through (acceptance r6, P22, measured: the receipt road parked with no gate, so a live agy drafter was promised «sends it in N s» and was then called «not running»): a wake that could not fire is never parked, and the answer says why
     const blocked = wakeBlock(cid);
-    if (blocked) { log(`[deliver] ${cid}: a paced wake is not parked, it could not fire (${blocked.cause}): ${blocked.why}`); return { parked: false, blocked }; }
+    if (blocked) { log(`[deliver] ${cid}: a ${meta && meta.keptFor ? 'kept' : 'paced'} wake is not parked, it could not fire (${blocked.cause}): ${blocked.why}`); return { parked: false, blocked }; }
     const now = clock.now();
     const at = now + Math.max(OWED_MIN_WAIT_MS, Number(retryInMs) || 0);
     const same = (retry[cid] || []).find((x) => isOwed(x) && x.producer === producer && x.key === key && !x.inflight && !x.ho && !x.maybeDelivered);   // one on the wire already carries the older words: this wake is its own
@@ -1826,7 +1826,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     scheduleRetry();
     stashChanged(cid);
     emitRetry('parked', cid, e, { nextAt: e.nextAt, phase: 'pace', busy: null, late: 0 });
-    log(`[deliver] ${cid}: a wake the pace refused is parked for the window's end (${e.id}, sent in ${Math.ceil((at - now) / 1000)} s): ${String(reason).slice(0, 200)}`);
+    log(`[deliver] ${cid}: ${keptOther(e) ? 'a wake is kept' : 'a wake the pace refused is parked for the window\'s end'} (${e.id}, sent in ${Math.ceil((at - now) / 1000)} s): ${String(reason).slice(0, 200)}`);
     const waiting = () => (retry[cid] || []).filter((x) => x && !x.inflight && !x.ho && !x.maybeDelivered);
     if (waiting().length > RETRY_CAP) asideHeld(cid);   // B-f276 1a: the door first — the oldest NOT held falls; held wakes are bounded by their own key (one per producer and key)
     for (let victim; waiting().length > RETRY_CAP && (victim = waiting().find((x) => !x.waitsHeld));) fellRetry(victim, 'not-reachable', `the retry park holds ${RETRY_CAP} per conversation — the oldest falls to the stash`, { evicted: true });
@@ -2352,7 +2352,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       if (ended && e.inflight) delete e.riders; else removeRetry(e);
       if (ended) endedAnswers.delete(cid);
       emitRetry('withdrawn', cid, e, { ended });
-      log(`[deliver] ${cid}: the wake it was owed (${e.id}, ${ended ? 'a resume' : 'held for the pace'}) ends — its sender took the message back`);
+      log(`[deliver] ${cid}: the wake it was owed (${e.id}, ${ended ? 'a resume' : keptOther(e) ? 'kept' : 'held for the pace'}) ends — its sender took the message back`);
     }
     for (const e of new Set([...lateOf(cid), ...lateFor(cid)])) {   // (by the id it was asked for under as well: whoever takes a message back knows that one)
       const asked = withRiders(e);
@@ -2548,7 +2548,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   function retryFrameOf(batch, wordsOf = (e) => e) {
     if (batch.length === 1) return { text: mayHaveRead(batch[0]) ? `${wordsOf(batch[0]).text}\n\n${isOwed(batch[0]) ? REPEAT_TAIL_PARTLY : REPEAT_TAIL}` : wordsOf(batch[0]).text, shown: batch, rest: [], body: null };
     const paced = batch.some(isOwed), cold = batch.some(neverTried);   // cold: one of them was never tried (the gate held it) — no cause is said for all of them
-    const bare = cold || batch.some(wasAsked);   // (…nor where one was held till it was known which conversation a terminal runs, row B-8656)
+    const bare = cold || batch.some(keptOther);   // (…nor where one was kept for another cause than its pace, row B-8656)
     const views = [...batch].sort((a, b) => (Number(a.firstAt) || 0) - (Number(b.firstAt) || 0)).map((e) => ({ source: 'agent', kind: wordsOf(e).kind, fromName: wordsOf(e).fromName || null, text: wordsOf(e).text, ts: e.firstAt, ...(isOwed(e) ? { whole: true } : {}), ...(mayHaveRead(e) ? { held: { ...readMark(e), ...(isOwed(e) ? { partly: true } : {}) } } : {}), _retry: e }));   // an owed report is never cut to a line: its landing moves the markers (D1)
     let pm = null;
     if (typeof renderBatch === 'function') { try { pm = renderBatch(views, { maxEntries: RETRY_FRAME_MAX_ENTRIES, maxBytes: RETRY_FRAME_MAX_BYTES, keep: 'oldest', heading: paced && !bare ? RETRY_FRAME_PACED_HEADING : bare || batch.some(mayHaveRead) ? RETRY_FRAME_HEADING_REPEAT : RETRY_FRAME_HEADING }); } catch (err) { log('[deliver] batch render failed (joining plainly):', err && err.message); pm = null; } }
@@ -2567,7 +2567,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   }
   /** why a frame of several was held, as its card says it: the pace's word for its wakes; with one that was never tried among them, no cause but the wait (and that some may have been read, where one may) */
   function frameWhy(shown) {
-    const cold = shown.some(neverTried), kinds = shown.map((e) => (mayHaveRead(e) && (cold || !isOwed(e)) ? 'maybe-unanswered' : isOwed(e) ? 'paced' : 'retrying')); if (shown.some(wasAsked)) return stashSummary.heldWhyOf([...kinds, 'paced', 'retrying']);
+    const cold = shown.some(neverTried), kinds = shown.map((e) => (mayHaveRead(e) && (cold || !isOwed(e)) ? 'maybe-unanswered' : isOwed(e) ? 'paced' : 'retrying')); if (shown.some(keptOther)) return stashSummary.heldWhyOf([...kinds, 'paced', 'retrying']);
     return !cold && shown.some(isOwed) ? stashSummary.HELD_WHY.paced : stashSummary.heldWhyOf(cold ? [...kinds, 'paced', 'retrying'] : kinds);
   }
   /** ONE attempt for a conversation: every parked entry of it (unclaimed, not in flight) in ONE frame. The pid first
@@ -2704,7 +2704,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       if (r && r.ok) {
         for (const e of shown) { e.retries = e.attempts.length; removeRetry(e); }
         handRetry();
-        log(`[deliver] ${cid}: ${shown.map((e) => e.id).join(', ')} delivered on retry (${why}, via the ladder's ${r.lane || 'lane'}; the wake the pace held)`);
+        log(`[deliver] ${cid}: ${shown.map((e) => e.id).join(', ')} delivered on retry (${why}, via the ladder's ${r.lane || 'lane'}; the wake ${shown.some(keptOther) ? 'that was kept' : 'the pace held'})`);
         const at = clock.now();
         for (const e of shown) emitRetry('delivered', cid, e, { lane: r.lane || null, peerName: r.peerName || null, attempts: e.attempts.length + 1, why, deliveredAt: at, parkedFor: at - e.firstAt, via: 'message', ...(shown.length > 1 ? { frame: shown.length } : {}) });
         await settleOwed(r.lane || null);
@@ -2717,7 +2717,13 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       for (const e of shown) { const w = words.get(e); if (w) w.missed = r; }   // B-0ec4: whether the words may have left the hub is its producer's to read (release)
       if (r && r.refused === 'spend' && SA.isHeldWhy(r.why)) { waitLift(shown, r.why, clock.now(), r.places || null); return; }   // B-ef83 unit 1: the gate could not judge — kept, asked at its lift
       if (r && r.refused === 'spend') { for (const e of shown) fellRetry(e, 'spend-cap', r.reason || 'spend budget', { why: r.why || undefined, identity: r.identity ? String(r.identity.name || r.identity.key) : undefined, cap: Number.isFinite(Number(r.cap)) && r.cap != null ? Number(r.cap) : undefined, retryAfter: Number(r.retryAfter) > 0 ? Number(r.retryAfter) : undefined, capUnset: r.capUnset === true ? true : undefined }); return; }   // B-0a33 (3)
-      if (r && r.notRunning) { for (const e of stillHere(cid, shown)) fellRetry(e, 'not-running', r.reason || 'the conversation is no longer running', neverTried(e) && r.unreachable === true ? { unreachable: true, hostId: r.hostId || null, since: r.since } : {}); return; }
+      if (r && r.notRunning) {
+        const here = stillHere(cid, shown), aside = r.inTerminal ? here.filter(isOwed) : [];   // AN OPEN TERMINAL MAY RUN IT, and that was not so at this try's own door (asideHeld): it came while the stamp was written. Set aside as the door does, never felled for it (主开发 r18037)
+        for (const e of aside) setAside(e, r.reason, clock.now(), { terminal: true });
+        if (aside.length) { handRetry(); log(`[deliver] ${cid}: ${aside.map((e) => e.id).join(', ')} set aside at its post, held — ${r.reason}: no fall, no post, asked again every ${HELD_STEP_MS / 1000} s`); scheduleRetry(); stashChanged(cid); }
+        for (const e of here) if (!aside.includes(e)) fellRetry(e, 'not-running', r.reason || 'the conversation is no longer running', neverTried(e) && r.unreachable === true ? { unreachable: true, hostId: r.hostId || null, since: r.since } : {});
+        return;
+      }
       const attempt = { at: now, reason: (r && r.reason) || 'unknown', phase: (r && r.phase) || null, busy: null, late: 0, why, ...(sentUnanswered(r) ? { unanswered: true } : {}) };   // the other machine's lost answer has no phase of its own
       let step = Infinity;
       const keep = frame.rest.filter((e) => retry[cid] && retry[cid].includes(e));   // a turn the post opened may have carried them already

@@ -388,6 +388,7 @@ export default {
   "{member} may have been woken in {group}: the server stopped while the wake was on its way": "可能已在 {group} 中唤醒 {member}：发送途中服务器停止了",
   "the server stopped while the wake was on its way": "发送途中服务器停止了",
   "With sign-in off your wakes are paced like an agent's. Each message stays in its group.": "登录关闭时，你的唤醒和 agent 一样受节流限制。每条消息都留在各自的群组里。",
+  "Each message stays in its group.": "每条消息都留在各自的群组里。",
   "it is running, but takes no message mid-session": "它在运行，但运行中不接收消息",
   "it is running in a terminal, where it takes no message mid-session": "它在终端中运行，运行中不接收消息",
   "it is running, but its process predates live messages — a restart of the session reaches it at once": "它在运行，但它的进程早于实时消息功能——重启会话后即可立即送达",

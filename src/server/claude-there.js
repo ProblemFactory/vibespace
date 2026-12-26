@@ -11,7 +11,7 @@
  *  · TWO ANSWERS END THE ASKING for as long as that program lives: `no-procfs` (nobody can tell on that machine; one whose hello names no Linux is not asked at all) and `not-held` (its agent holds no terminal of this name). A terminal that comes back to the program its machine held (a
  *    lost link, a start of VibeSpace) says there under which name it was held, and the mark of its holder names the program (src/claude-lock-rule.js markRoot): `not-held` is left for a program that has no holder. The window says it in Session Properties (`_idThere`; idThereWords), and
  *    the journal once a program.
- *    `not-held` MAY BE PASSING, by ONE rule for all who ask through `once` (the ladder, and the law of a window that went on: window-standing farOf): a link that died took the agent's records of its terminals along, and each is there again only with its terminal's own attach, one to thirty
+ *    `not-held` MAY BE PASSING, by ONE rule for all who ask through `once` (the ladder, the law of a window that went on: window-standing farOf, and whose start began it: conversation-ops deviceClaudeBegan): a link that died took the agent's records of its terminals along, and each is there again only with its terminal's own attach, one to thirty
  *    seconds after the link; a terminal just made is not opened there yet either. So it is handed on as `passing` until it was the answer for UNHELD_MS over one link, with no other answer, no program opened and no way back in between (`believed`).
  *  · AN AGENT WITHOUT THE OP is never asked, and the window says that too. Each step looks at the hello that its link holds (memory, nothing is sent), and one that knows the question by then is asked.
  *  · NOTHING IS WRITTEN HERE OF WHOSE IT IS (its start's own, or an older one): conversation-ops begunTold hears the answer that brought the id, and its settleBegun asks again (`beganBy` reads either) where that one did not tell.
@@ -150,4 +150,4 @@ function create({ D, openedSince, begunTold, standing = () => require('./window-
   return { arm, once, programOpened, programBack, waiting: () => [...machines].map(([host, m]) => [host, m.waits.size, m.n]) };
 }
 
-module.exports = { create, wants, looks, waitDelay, askThere, beganBy, shownOf, whyNoId, ENDS, UNHELD_MS };
+module.exports = { create, wants, looks, waitDelay, beganBy, shownOf, whyNoId, ENDS, UNHELD_MS };
