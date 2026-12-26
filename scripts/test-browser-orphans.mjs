@@ -613,6 +613,8 @@ const HELD_ROWS = Object.freeze({
     endMarked: PRIM('async function endMarked(rec, p) {'),
     endKept: PRIM('async function endKept(rec, why, door = null) {'),   // row B-3f56: a start's end of what a record keeps, behind the ask whose it is
     sweepNamespace: PRIM('async function sweepNamespace(rec, p, why) {'),
+    endProven: PRIM('async function endProven(rec, d, row, rows, {'),   // row B-3f56: the one end of a proven driver, for the sweep and for the next
+    endInItsPlace: PRIM('async function endInItsPlace(rec, p, why, heldNow, yet = []) {'),   // …a Stop whose own driver has ended
     scanDoor: PRIM('async function scanDoor(rec, scanMark, heldNow = null) {'),
     finishOwed: PRIM('async function finishOwed(rec, site) {'),   // r11604 F3: its callers are the person's End (after the lift) and the Stop's road after its judge
     attachStart: PRIM('async function attachStart(p, rec, prevRec, {'),

@@ -65,15 +65,18 @@ ok(planted.length === 2 && /^src\/server\/browser-keeper\.js: attachSocketDir\( 
 const KEEPER = TREE.find(([f]) => f === 'src/server/browser-keeper.js')[1];
 /** every reader of an attach browser's folder in the keeper, by the line it stands on: each reads the record */
 const READERS = [
+  ['the start names that folder with the id of this VibeSpace', 'profileId, hub: hubSwitch() }))'],
   ['the start writes the folder it made on the record', 'rec.socketDir = so.dir;'],
   ["the keeper's own calls of the driver", 'attach: { cdp, socketDir: rec.socketDir || null }'],
   ["a conversation's lease (the words its tool runs the driver with)", "socketDir: rec && rec.launch === 'attach' ? rec.socketDir : null"],
   ["a Stop's sweep of what stands in the folder", 'fs.promises.readdir(rec.socketDir)'],
 ];
 const missing = (text) => READERS.filter(([, line]) => times(text, line) !== 1).map(([what]) => what);
-ok(missing(KEEPER).length === 0, `the ${READERS.length} readers in the keeper take it from the record`, missing(KEEPER));
-const byItself = anchored(KEEPER, READERS[2][1], 'socketDir: AT.attachSocketDir({ uid: process.getuid(), profileId: p.id, hub: hubSwitch() }).dir', 'a lease that builds the name by itself');
-ok(missing(byItself).join() === READERS[2][0] && census([['src/server/browser-keeper.js', byItself]]).some((l) => /^src\/server\/browser-keeper\.js: attachSocketDir\( ×2/.test(l)), 'RED: a lease that builds the name by itself is named by both tables', missing(byItself));
+ok(missing(KEEPER).length === 0, `the start names the folder with the id, and the ${READERS.length - 1} readers in the keeper take it from the record`, missing(KEEPER));
+const without = anchored(KEEPER, READERS[0][1], 'profileId }))', 'a start that hands no id');
+ok(missing(without).join() === READERS[0][0], 'RED: a start that hands no id is named (two VibeSpaces of one user would meet in that folder)', missing(without));
+const byItself = anchored(KEEPER, READERS[3][1], 'socketDir: AT.attachSocketDir({ uid: process.getuid(), profileId: p.id, hub: hubSwitch() }).dir', 'a lease that builds the name by itself');
+ok(missing(byItself).join() === READERS[3][0] && census([['src/server/browser-keeper.js', byItself]]).some((l) => /^src\/server\/browser-keeper\.js: attachSocketDir\( ×2/.test(l)), 'RED: a lease that builds the name by itself is named by both tables', missing(byItself));
 const cdp = AT.cdpUrlOf(1, '/devtools/browser/x'), lease = B.attachedEnvFor({ browserKey: 'bk-0123abcd', profileId: P1, cdpUrl: cdp, socketDir: plain }) || [], call = AT.attachCall(['tab', 'list'], {}, { cdp, socketDir: plain });
 ok(lease.includes(`AGENT_BROWSER_SOCKET_DIR=${plain}`) && call.env.AGENT_BROWSER_SOCKET_DIR === plain, "a browser opened under the older name goes on where it is: the lease and the keeper's calls name the record's folder as it stands", { lease, env: call.env });
 

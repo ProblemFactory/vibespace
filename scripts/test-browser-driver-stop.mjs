@@ -8,13 +8,15 @@
 //   ③ a start that fails ends no such driver either; one that could hand out no file ends its own as before
 //   ④ the driver a record names, with another VibeSpace's launch file: a Stop closes, asks and signals nothing of it, the record lets it go, and the next start is refused over it
 //   ⑤ …or with none, or a person's own, on such a record; or one whose folder cannot be followed; what says nothing (an older record, an environment not read) leaves it to the identity,
-//      as before; this data folder's own is ended, also where the folder has moved since
-//   ⑥ the ends that are no Stop: a hub start whose page does not answer, an update's mark, the sweep of leftover browsers
+//      as before; this data folder's own is ended, also where the folder has moved since, and where the folder its file names is gone (主开发 r17946)
+//   ⑥ the ends that are no Stop: a hub start whose page does not answer, or whose proxy cannot be bound again, an update's mark, the sweep of leftover browsers
 //   ⑦ a second Stop over a driver that was left, where nothing is asked anew: never «stopped» while it runs   ⑧ two ends at once hear one answer
+//   ⑨ (a Stop whose own driver has ended: test-browser-driver-ended)   ⑩ the record's word (`launchFile`) goes over a refused start and over a restart of the hub
 //   RED beside each, by a changed copy of the one line it stands on.
 // THE RIG: scripts/lib/driver-proof-world.mjs. Run: node scripts/test-browser-driver-stop.mjs
 import './scratch.mjs';   // FIRST: the re-home before any of this suite's code
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
@@ -22,7 +24,7 @@ import { driverRig } from './lib/driver-proof-world.mjs';
 
 const { ok, report } = checker();
 const DEAD = createRequire(import.meta.url)('../src/browser-attach.js').cdpUrlOf(1, '/devtools/browser/x');   // an endpoint where nothing answers
-const RIG = driverRig('driver-stop', 'drvstop'), { K, ST, COPY, copyFile, at, sleep, set, lines, launched, verbs, startOf, stands, endOne, rowOf, world, copyOf, stranger } = RIG;
+const RIG = driverRig('driver-stop', 'drvstop'), { K, ST, COPY, copyFile, at, sleep, set, lines, launched, verbs, startOf, stands, endOne, rowOf, world, copyOf, stranger } = RIG, SW = createRequire(import.meta.url)('../src/store-writer.js');
 const UNREAD = () => Object.assign([], { unread: true });   // a table not read, as the product's own reader says it
 const closes = (from) => verbs(from).filter((v) => v.split(' ')[0] === 'close').length;
 
@@ -65,8 +67,8 @@ const kept = async (Kmod, tag, file, { mark = true, live = true, blind = false, 
   rec.pid = pid; rec.starttime = Number(startOf(pid)); if (!mark) delete rec.launchFile; if (!live) rec.state = 'failed';
   const from = lines('calls.log').length; at.blind = blind; let said = null;
   try { if (act) said = await act(w, rec, (x) => { rows = x; }, pid); else await w.kk.stop(w.p.id, { why }); } finally { at.blind = false; }
-  const now = { ...w.rec() }, asked = closes(from), left = stands(pid), next = act || !left ? null : await w.start(); w.end();
-  return { formed: r.code === 'ready' && own, pid, stands: left, asked, state: now.state, names: now.pid, by: now.standingBy || null, said: now.lastError || '', next: next && { code: next.code, why: next.err && next.err.why, opened: next.opened }, out: said }; };
+  const now = { ...w.rec() }, asked = closes(from), left = stands(pid), next = act || !left ? null : await w.start(), carried = w.rec().launchFile === true; w.end();
+  return { formed: r.code === 'ready' && own, pid, stands: left, asked, state: now.state, names: now.pid, by: now.standingBy || null, said: now.lastError || '', next: next && { code: next.code, why: next.err && next.err.why, opened: next.opened, carried }, out: said }; };
 const TAKEN = [['why = w.ours ? null : notThisOnes(rec, w);', 'why = null;']], NONE_IS_OURS = [['w.none ? NO_LAUNCH_FILE : ', '']];
 const D1 = await kept(K, 'kept', copyFile), d1 = await kept(copyOf('kept-is-ours', TAKEN), 'kept-red', copyFile), D2 = await kept(K, 'kept-dead', copyFile, { live: false }), d2 = await kept(copyOf('kept-dead-is-ours', TAKEN), 'kept-dead-red', copyFile, { live: false });
 ok([D1, D2].every((x) => x.formed && x.stands && x.asked === 0 && x.names === null && x.state === 'failed'), 'a person\'s Stop leaves it running: nothing is asked to close, nothing is signalled, and the record names it no more (a live record, and one that is not)', { live: D1, dead: D2 });
@@ -87,10 +89,22 @@ ok(E5.formed && E5.stands && E5.asked === 0 && (E5.by || {}).what === 'unproven'
 ok(E6.formed && E6.stands && E6.asked === 0 && /lies in a folder that could not be read: not proven/.test(E6.said) && e6.formed && !e6.stands, '…and one whose file lies in a data folder that cannot be followed: not proven is left, as the sweep has it (RED: ended)', { E6, e6 });
 const E7 = await kept(K, 'kept-bare', null, { bare: true }), e7 = await kept(NEVER, 'kept-bare-red', null, { bare: true });
 ok(E7.formed && !E7.stands && E7.state === 'stopped' && e7.formed && e7.stands, 'where the start could hand out no file, a driver that names none is the record\'s own, in every later life (RED: left for ever)', { E7, e7 });
-const OLD = path.join(RIG.ROOT, 'was-here', 'data'), oldFile = path.join(OLD, 'browser-env', 'machine-x.json'), moved = (start) => async (w, rec, _t, pid) => { rec.movedFrom = { pid, start: start || rec.starttime, places: [OLD] }; await w.kk.stop(w.p.id, { why: 'user' }); };
-const E8 = await kept(K, 'kept-moved', oldFile, { act: moved() }), E9 = await kept(K, 'kept-moved-other', oldFile, { act: moved(7) }), e8 = await kept(copyOf('old-place-forgotten', [['    if (fromOldPlace(rec, pid, start, file)) return { here: true,', '    if (false) return { here: true,']]), 'kept-moved-red', oldFile, { act: moved() });
+const OLD = path.join(RIG.ROOT, 'was-here', 'data'), oldFile = path.join(OLD, 'browser-env', 'machine-x.json'); fs.mkdirSync(OLD, { recursive: true });   // (left standing, as a copied folder's original is)
+const moved = (start) => async (w, rec, _t, pid) => { rec.movedFrom = { pid, start: start || rec.starttime, places: [OLD] }; await w.kk.stop(w.p.id, { why: 'user' }); };
+const LINK = path.join(RIG.ROOT, 'linked'), byLink = path.join(LINK, 'data', 'browser-env', 'machine-x.json'); fs.mkdirSync(path.join(OLD, 'browser-env')); fs.symlinkSync(path.dirname(OLD), LINK);
+const E8 = await kept(K, 'kept-moved', oldFile, { act: moved() }), E9 = await kept(K, 'kept-moved-other', oldFile, { act: moved(7) }), e8 = await kept(copyOf('old-place-forgotten', [['String(m.start) === String(start) ? m : null; };', 'false ? m : null; };']]), 'kept-moved-red', oldFile, { act: moved() });
 ok(E8.formed && !E8.stands && E8.state === 'stopped' && e8.formed && e8.stands, 'a data folder that moved: its own driver goes on naming the old place, and what the record noted at the move ends it (RED: told as another VibeSpace\'s; who writes that note: test-hub-mark)', { E8, e8 });
 ok(E9.formed && E9.stands && (E9.by || {}).what === 'elsewhere', '…for that very process alone: one with another start that names the old place is another VibeSpace\'s', E9);
+
+const E12 = await kept(K, 'kept-moved-link', byLink, { act: moved() }), e12 = await kept(copyOf('links-not-followed', [['rec && await leadsToOldPlace(rec, pid, start, file)', 'false']]), 'kept-moved-link-red', byLink, { act: moved() }), E13 = await kept(K, 'kept-moved-link-other', byLink, { act: moved(7) });
+ok(E12.formed && !E12.stands && E12.state === 'stopped' && e12.formed && e12.stands && (e12.by || {}).what === 'elsewhere', '…also where its VibeSpace was started by a link to the old place: the driver names its file by that link, and the record keeps the real path (RED, the link not followed: told as another VibeSpace\'s)', { E12, e12 });
+ok(E13.formed && E13.stands && (E13.by || {}).what === 'elsewhere', '…and by a link too for that very process alone', E13);
+
+// …a move that an older release saw: it noted the old place nowhere, and that place is gone
+const goneFile = path.join(RIG.ROOT, 'is-gone', 'data', 'browser-env', 'machine-x.json');
+const E10 = await kept(K, 'kept-gone', goneFile), e10 = await kept(copyOf('gone-is-anothers', [[' && await folderGone(folder)) return {', ' && false) return {']]), 'kept-gone-red', goneFile), E11 = await swept(K, 'beside-gone', { file: goneFile });
+ok(E10.formed && !E10.stands && E10.asked > 0 && E10.state === 'stopped' && E10.said === '' && e10.formed && e10.stands && (e10.by || {}).what === 'elsewhere', 'a launch file whose data folder is not there any more names no VibeSpace that stands: the record\'s number and start decide, as in the release (RED: told as another VibeSpace\'s, and never ended)', { E10, e10 });
+ok(E11.formed && E11.stands && (E11.by || {}).what === 'elsewhere', '…for the process the record names alone: one beside it with such a file is left and named', E11);
 
 // ── ⑥ ──
 console.log('— ⑥ the ends that are no Stop');
@@ -110,6 +124,13 @@ const with_ = (file) => async (w, rec, table, pid) => { w.table = file === 'mine
 const H2 = await kept(K, 'leftover-none', null, { act: with_(null) }), H3 = await kept(K, 'leftover-own', 'mine', { act: with_('mine') });
 ok(H2.formed && H2.stands && !H2.out.ended.length && H3.formed && !H3.stands && H3.out.ended.includes(H3.pid), '…one that names no launch file is left by the same rule; CONTROL: this data folder\'s own leftover is ended', { H2, H3 });
 
+const held = net.createServer(); await new Promise((r) => held.listen(0, '127.0.0.1', r)); const PORT = held.address().port;   // the port its launch named is another program's by now
+const wrapped = async (w, rec) => { rec.cdpUrl = DEAD; rec.egress = { engine: 'an-engine', label: 'An engine', setting: 'browser.none', port: PORT }; await w.kk.adoptAll(); };
+const notices = [], WRAP = () => ({ pageAsk: async () => ({ list: true, pages: [{ reached: true, answered: true }] }), userTodos: { add: (_k, x) => { notices.push(x.text); return { id: 'n' }; } } });
+const P1 = await kept(K, 'proxy', copyFile, { act: wrapped, extra: WRAP() }), n1 = notices.splice(0), p1 = await kept(copyOf('proxy-is-ours', TAKEN), 'proxy-red', copyFile, { act: wrapped, extra: WRAP() }), n1r = notices.splice(0), P2 = await kept(K, 'proxy-own', 'mine', { act: wrapped, extra: WRAP() }), n2 = notices.splice(0); held.close();
+ok(P1.formed && P1.stands && P1.names === null && P1.state === 'failed' && P1.said.includes(`cannot listen on its port ${PORT} again`) && P1.said.includes(`(pid ${P1.pid}) was left running`) && !n1.length && p1.formed && !p1.stands && n1r.length === 1, 'a browser behind a proxy whose port another program holds: another VibeSpace\'s driver is let go, and no notice says that it was ended (RED: ended)', { P1, n1, p1, n1r });
+ok(P2.formed && !P2.stands && P2.said.includes('its daemon was ended at the restart (ended)') && n2.length === 1, 'CONTROL: this data folder\'s own is ended there, and said, as before', { P2, n2 });
+
 // ── ⑦ ──
 console.log('— ⑦ a second Stop, where the sweep asks nobody (a shared profile)');
 const twice = async (Kmod, tag) => {
@@ -118,7 +139,7 @@ const twice = async (Kmod, tag) => {
   const look = () => ({ state: w.rec().state, by: w.rec().standingBy || null, stands: stands(pid) }), out = [];
   await w.kk.stop(w.p.id, { why: 'user' }); out.push(look()); await w.kk.stop(w.p.id, { why: 'user' }); out.push(look()); await endOne(pid); await w.kk.stop(w.p.id, { why: 'user' }); out.push(look()); w.end();
   return { formed: r.code === 'ready' && own, pid, out }; };
-const J1 = await twice(K, 'twice'), j1 = await twice(copyOf('second-stop-forgets', [['const standsYet = (rec, p) => (p && ', 'const standsYet = (rec, p) => (false && ']]), 'twice-red');
+const J1 = await twice(K, 'twice'), j1 = await twice(copyOf('second-stop-forgets', [['const standsYet = (rec, p) => (p && ', 'const standsYet = (rec, p) => (false && '], ['const there0 = rec.standing && ownGone', 'const there0 = false && ownGone']]), 'twice-red');
 ok(J1.formed && [0, 1].every((i) => J1.out[i].state === 'failed' && J1.out[i].stands && J1.out[i].by.procs[0].pid === J1.pid && J1.out[i].by.folder === COPY), 'the second press names the process that still runs, as the first did', J1);
 ok(J1.out[2].state === 'stopped' && !J1.out[2].stands && J1.out[2].by === null, '…and once somebody has ended it, the next press says stopped', J1.out[2]);
 ok(j1.formed && j1.out[0].state === 'failed' && j1.out[1].state === 'stopped' && j1.out[1].stands, 'RED, the release\'s sweep alone: the second press says stopped over a driver that runs', j1);
@@ -129,5 +150,16 @@ const both = async (Kmod, tag) => { let got = null; await kept(Kmod, tag, copyFi
 const L1 = await both(K, 'both'), l1 = await both(copyOf('each-asks', [['    if (asksWhose.has(rec)) return asksWhose.get(rec);\n', '']]), 'both-red');
 ok(L1[0] > 1 && L1[0] === L1[1] && l1.filter(Boolean).length === 1, 'both hear that it was let go (RED: the second hears nothing, and would close that driver\'s session)', { L1, l1 });
 
-await RIG.finish(ok, 15);
+// ── ⑩ ──
+console.log('— ⑩ the record\'s word');
+const d3 = await kept(copyOf('a-refusal-forgets', [['      if (prevRec && prevRec.launchFile) rec.launchFile = true;', '      /* RED */']]), 'kept-forgets', copyFile);
+ok(D1.next.carried && D2.next.carried && d3.formed && d3.next.code === 'driver_not_ours' && !d3.next.carried, 'a start that was refused leaves it on the record it writes: the next Stop asks a driver that names no file by the same rule (RED: the record reads as an older release\'s)', { D1: D1.next, D2: D2.next, d3: d3.next });
+/** a start of one hub, and the Stop of the next one over the same folder: its driver has ended meanwhile, and one that names no launch file has its number on the record */
+const restarted = async (Kmod, tag) => { const w1 = await world(Kmod, tag), r = await w1.start(), own = await endOne(r.launched); w1.end(); SW.storeWriter().flushSync();
+  const w = await world(Kmod, tag, { again: w1 }), read = w.rec().launchFile === true, pid = await w.driver(null); Object.assign(w.rec(), { pid, starttime: Number(startOf(pid)), state: 'ready' }); await w.kk.stop(w.p.id, { why: 'user' }); const now = { ...w.rec() }; w.end();
+  return { formed: r.code === 'ready' && own && w.kk !== w1.kk, read, stands: stands(pid), state: now.state, said: now.lastError || '' }; };
+const R1 = await restarted(K, 'restarted'), r1 = await restarted(copyOf('never-said', [['if (launchFile) rec.launchFile = true; else delete rec.launchFile;', '']]), 'restarted-red');
+ok(R1.formed && R1.read && R1.stands && R1.state === 'failed' && /this process names none/.test(R1.said) && r1.formed && !r1.read && !r1.stands, 'the next hub over that folder reads it back, and its Stop leaves such a driver (RED, the word never written: ended by its number)', { R1, r1 });
+
+await RIG.finish(ok, 20);
 report();

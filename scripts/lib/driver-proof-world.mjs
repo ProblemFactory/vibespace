@@ -1,5 +1,5 @@
-// scripts/lib/driver-proof-world.mjs — A REAL KEEPER OVER A STAND-IN DRIVER, for the two suites of row B-5a6d (test-browser-driver-proof and its half
-// test-browser-driver-number; lane bl-design). The stand-in's daemons are real `sleep`s, each with the environment it was started with. The driver is ONE function: it answers in this
+// scripts/lib/driver-proof-world.mjs — A REAL KEEPER OVER A STAND-IN DRIVER, for the four driver suites (test-browser-driver-proof and its half
+// test-browser-driver-number, row B-5a6d; test-browser-driver-stop and its half test-browser-driver-ended, row B-3f56; lane bl-design). The stand-in's daemons are real `sleep`s, each with the environment it was started with. The driver is ONE function: it answers in this
 // process (a node start for every question made these suites too slow for the fast tier), and the program in BIN is the same function, for a leg that asks it by the product's own child.
 // What a process runs with is read from /proc of this run's own daemons alone. A helper, no suite: it asserts nothing and is in no tier.
 // `driverRig(name, folder)`: the suite's own, of its copies and of its scratch folder (short: a socket's path has 103 bytes; a keeper that needs another place gets this run's own,
@@ -87,15 +87,15 @@ const log = { log() { }, warn() { }, error() { } };
 /** a driver's row in the process table, as the product's own reader builds it */
 const rowOf = (pid, sess, file) => ({ pid, ppid: 1, starttime: Number(startOf(pid)), startedAt: Date.now(), argv: ['agent-browser'], env: { AGENT_BROWSER_DAEMON: '1', AGENT_BROWSER_SESSION: sess, AGENT_BROWSER_NAMESPACE: sess, AGENT_BROWSER_CONFIG: file } });
 const dataOf = (tag) => path.join(ROOT, 'data-' + tag);
-/** a keeper over a data folder of its own, one profile in it, and what one start of it does */
-async function world(Kmod, tag, extra = {}) {
+/** a keeper over a data folder of its own, one profile in it, and what one start of it does. `again`: the world whose folder a next keeper stands over, as a restart of the hub has it */
+async function world(Kmod, tag, { again = null, ...extra } = {}) {
   for (const n of ['open', 'comes', 'runs-with', 'quiet', 'stale', 'hung']) set(n, null); at.open = null;
   fs.mkdirSync(dataOf(tag), { recursive: true });
   const kk = Kmod.create({ ...socketPlaces(), dataDir: dataOf(tag), homeDir: HOME, env: () => ({ ...ENV }), broadcast: () => { }, serverSetting: () => undefined, serverNotice: () => true, getTelemetry: () => ({ record: () => { } }),
     liveKeys: () => new Set(['bk-0000a5a5']), limits: { ...LIMITS, CONCURRENT_CAP: 9 }, log, now: () => Date.now(), tickMs: 3600e3, install: false, daemonTable: async () => [] /* no look at the machine's own table */,
     facts: BF.createBrowserFacts({ env: ENV, execFileImpl: (b, a, o, cb) => asked(b, a, { ...o, env: ENV }, cb) }), runtime: BF.createBrowserRuntime({ env: ENV, execFileImpl: asked }), ...extra });
-  await kk._facts.probeVersion();
-  const p = kk.createProfile({ label: 'Work' }, { owner: { kind: 'instance', id: null } }), sess = `vs-${p.id}`, runDir = `${HOME}/.agent-browser/namespaces/${sess}/run`;
+  await kk._facts.probeVersion(); if (again) kk.list();   // (it has read its registry, as a hub that started has)
+  const p = again ? again.p : kk.createProfile({ label: 'Work' }, { owner: { kind: 'instance', id: null } }), sess = `vs-${p.id}`, runDir = `${HOME}/.agent-browser/namespaces/${sess}/run`;
   const w = { kk, p, sess, mine: path.join(dataOf(tag), 'browser-env', `machine-${p.id}.json`), rec: () => (kk._reg().browsers || {})[p.id] || {}, page: () => (kk.list().browsers || {})[p.id] || {},
     socket: () => { fs.mkdirSync(runDir, { recursive: true }); fs.writeFileSync(path.join(runDir, `${sess}.sock`), ''); },
     /** a driver that stands in this profile's session, started by this suite with that launch file (none: a person's own); `later`: it answers once an open is asked */
@@ -112,6 +112,7 @@ async function world(Kmod, tag, extra = {}) {
 const MC = mutantCopies(name, REPO), SRC = fs.readFileSync(path.join(REPO, 'src/server/browser-keeper.js'), 'utf8');
 const copyOf = (tag, edits) => MC.load('src/server/browser-keeper.js', edits.reduce((t, [from, to]) => anchored(t, from, to, `${name} ${tag}`), SRC), tag);
 const COPY = path.join(ROOT, 'the-copy', 'data'), copyFile = path.join(COPY, 'browser-env', 'machine-of-the-copy.json');
+fs.mkdirSync(COPY, { recursive: true });   // (it stands: a launch file whose data folder is gone says nothing)
 /** some program of this machine: no driver, and it names no launch file */
 const stranger = () => { const c = spawn('sleep', ['600'], { detached: true, stdio: 'ignore', env: { PATH: PATH_ENV } }); c.unref(); hold(c.pid); return c.pid; };
 const short = (r) => ({ code: r.code, opened: r.opened, pid: r.pid, reads: r.reads });

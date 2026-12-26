@@ -201,8 +201,8 @@ console.log('— ② L2: a record whose daemon is GONE starts no browser-CLI chi
   const procGone = await new Promise((r) => { if (proc.exitCode !== null || proc.signalCode) return r(true); proc.once('exit', () => r(true)); setTimeout(() => r(false), 2000); });
   ok(st != null && c.removed === 4 && c.closes === 1 && verdictOf(procGone), `CONTROL: beside 3 gone daemons, ONE whose daemon runs (pid ${proc.pid}, its start time recorded) is still closed by the browser CLI — 1 start in all — and ended; all 4 records removed`, { st, removed: c.removed, closes: c.closes, procGone });
   try { proc.kill('SIGKILL'); } catch { /* gone */ }
-  // MUTANT: the gone-daemon judgment removed (every live-looking record goes to the CLI's close)
-  const noJudge = editAnchor(ksrc, "        if (B.isLiveBrowser(rec0) && isLocalRec(rec0) && !starting.has(profileId) && !stopping.has(profileId) && daemonSeenGone(rec0)) {", '        if (false) {', "src/server/browser-keeper.js");
+  // MUTANT: the gone-daemon judgment removed at both places that hold the law, the sweep's own and the Stop's (row B-3f56) (every live-looking record goes to the CLI's close)
+  const noJudge = editAnchor(editAnchor(ksrc, 'daemonSeenGone(rec) ? await endInItsPlace(rec, p, why, heldNow, yet) : null', 'false ? null : null', "src/server/browser-keeper.js"), "        if (B.isLiveBrowser(rec0) && isLocalRec(rec0) && !starting.has(profileId) && !stopping.has(profileId) && daemonSeenGone(rec0)) {", '        if (false) {', "src/server/browser-keeper.js");
   ok(noJudge !== ksrc, 'MUTANT (the gone-daemon judgment removed): the patch applies');
   if (noJudge !== ksrc) {
     const Kj = M.load('src/server/browser-keeper.js', noJudge, 'no-judge');

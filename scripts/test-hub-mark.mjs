@@ -306,7 +306,19 @@ const MK = mutantCopies('hub-mark-keeper', REPO);
   const kM = mk(K, DB2); await kM.boot(); const ansM = await kM.answerHubDoubt('move'); const recM = kM._reg().browsers[A.p.id];
   ok(ansM.ok && kM.hubMark().kind === 'mine' && kM.hubMark().id === id && recM && !recM.held && recM.pid === A.pid && recM.state === 'ready',
     '«IT MOVED HERE»: the held browser is proven again and adopted by its identity (the person\'s word, never a guess)', { ansM, state: recM && recM.state, pid: recM && recM.pid, calls: fake.calls().slice(c0).map((c) => c.verb) });
-  try { await kM.stop(A.p.id); } catch { } kM.shutdown(); flush();
+  // row B-3f56 (主开发 r17946): …and from then on it is this folder's own to end, while the old folder still stands: its driver goes on naming that one, and the record keeps the place for it
+  const fromM = recM && recM.movedFrom; flush(); const reads = JSON.parse(fs.readFileSync(path.join(DB2, 'browser-profiles.json'), 'utf8')).browsers[A.p.id].movedFrom; await kM.stop(A.p.id, { why: 'user' }); const endM = kM._reg().browsers[A.p.id]; kM.shutdown(); flush();
+  ok(fs.existsSync(A.D) && fromM && fromM.pid === A.pid && fromM.places.join() === fs.realpathSync(A.D) && !!reads && reads.pid === A.pid && endM.state === 'stopped' && !endM.standingBy && !alive(A.pid), '…a person\'s Stop ends it: the answer noted the old place on the record it took back, and that is on disk with it', { fromM, reads, state: endM.state, said: endM.lastError });
+  const An = await hubA('doubt-move-red'), idn = idOf(An.D); An.k.shutdown(); flush(); fs.writeFileSync(claimOf(idn), JSON.stringify({ ...JSON.parse(fs.readFileSync(claimOf(idn), 'utf8')), start: -1 }));
+  const unnoted = MK.load('src/server/browser-keeper.js', anchored(kSrc, "if (s.answer === 'move' && s.from && !rec.held) keepOldPlace(s.from, [rec]);", '/* RED */', 'the answer notes the old place'), 'moveunnoted'), kN = mk(unnoted, copyOf(An.D, 'doubt-move-red')); await kN.boot(); const ansN = await kN.answerHubDoubt('move'); await kN.stop(An.p.id, { why: 'user' }); const endN = kN._reg().browsers[An.p.id];
+  ok(ansN.ok && alive(An.pid) && endN.state === 'failed' && (endN.standingBy || {}).what === 'elsewhere', 'RED (the place not noted): that Stop tells its own browser as another VibeSpace\'s and leaves it running', { ansN, state: endN.state, by: endN.standingBy });
+  kN.shutdown(); flush();   // (that browser ends with the stand-in's own, at the suite's end)
+  // a record that the same answer leaves as another VibeSpace's gets no such note: its browser is not this folder's by any word of the person
+  const Ao = await hubA('doubt-move-other'), ido = idOf(Ao.D); Ao.k.shutdown(); flush(); fs.writeFileSync(claimOf(ido), JSON.stringify({ ...JSON.parse(fs.readFileSync(claimOf(ido), 'utf8')), start: -1 }));
+  const DO = copyOf(Ao.D, 'doubt-move-other'), oF = path.join(DO, 'browser-profiles.json'), oDoc = JSON.parse(fs.readFileSync(oF, 'utf8')); oDoc.browsers[Ao.p.id].hub = HM.mintHubId(); fs.writeFileSync(oF, JSON.stringify(oDoc));
+  const kO = mk(K, DO); await kO.boot(); const kindO = kO.hubMark().kind, ansO = await kO.answerHubDoubt('move'), recO = kO._reg().browsers[Ao.p.id]; await kO.stop(Ao.p.id, { why: 'user' });
+  ok(kindO === 'doubt' && ansO.ok && recO && recO.held && recO.held.whose === 'another' && !recO.movedFrom && alive(Ao.pid), '…and a record of another VibeSpace\'s stays held under that answer, with no note, and its browser runs on', { kindO, ansO, held: recO && recO.held && recO.held.whose, from: recO && recO.movedFrom });
+  kO.shutdown(); flush();
 }
 // 主开发 r11584 R7 (lane lg-vault-file): THE DOUBT'S ANSWER LIFTING A HOLD, DRIVEN — a copy in the doubt (its original's browser held
 // pending), a conversation's lease on that profile, the profile's grant narrowed WHILE held (the re-judge skips a held profile:
@@ -375,18 +387,38 @@ const MK = mutantCopies('hub-mark-keeper', REPO);
   const id = idOf(A.D); A.k.shutdown(); flush();
   const cl = JSON.parse(fs.readFileSync(claimOf(id), 'utf8')); fs.writeFileSync(claimOf(id), JSON.stringify({ ...cl, start: -1 }));
   const DM = path.join(ROOT, `moved-${++seq}`); fs.renameSync(A.D, DM);
-  const kM = mk(K, DM); await kM.boot(); const recM = kM._reg().browsers[A.p.id];
+  // what the registry's file says of the old place while that start is still under way (its look at the process table comes before its own last write; nothing is flushed here: what is read was on disk by itself)
+  const midway = (D, id) => { const seen = []; return { seen, daemonTable: async () => { const r = JSON.parse(fs.readFileSync(path.join(D, 'browser-profiles.json'), 'utf8')).browsers[id]; seen.push(r && r.movedFrom ? r.movedFrom.places.length : 0); return []; } }; }, mid = midway(DM, A.p.id);
+  const kM = mk(K, DM, { daemonTable: mid.daemonTable }); await kM.boot(); const recM = kM._reg().browsers[A.p.id];
   ok(kM.hubMark().kind === 'mine' && kM.hubMark().id === id && recM && !recM.held && recM.pid === A.pid && recM.state === 'ready' && idOf(DM) === id && JSON.parse(fs.readFileSync(claimOf(id), 'utf8')).path === fs.realpathSync(DM),
     'THE MOVE (the hub stopped, the folder moved, its browser running): the old place holds no such folder — the SAME mark, the claim retaken at the new path, the browser re-owned', { mark: kM.hubMark(), state: recM && recM.state });
-  // row B-3f56: the start AFTER that one knows of no move any more; the record has noted the old place for the very process it named, so its own browser is no other VibeSpace's
-  kM.shutdown(); flush(); const k3 = mk(K, DM); await k3.boot(); const at3 = k3._reg().browsers[A.p.id], from3 = at3 && at3.movedFrom; await k3.stop(A.p.id, { why: 'user' }); const end3 = k3._reg().browsers[A.p.id];
-  ok(from3 && from3.pid === A.pid && from3.places.length === 1 && end3.state === 'stopped' && !end3.standingBy && !alive(A.pid), '…and one start later a person\'s Stop still ends that browser: the record keeps the place its folder moved from', { from3, state: end3.state, said: end3.lastError });
+  // row B-3f56: the start AFTER that one knows of no move any more; the record has noted the old place for the very process it named, so its own browser is no other VibeSpace's. The folder moves
+  // once more before it: the writer keeps both places, for the driver goes on naming the first; it was written at the move, not at that start's end; and by now another folder stands at the first place
+  const was1 = fs.realpathSync(DM);
+  kM.shutdown(); flush(); fs.writeFileSync(claimOf(id), JSON.stringify({ ...JSON.parse(fs.readFileSync(claimOf(id), 'utf8')), start: -1 })); const DN = path.join(ROOT, `moved-${++seq}`); fs.renameSync(DM, DN); const k2 = mk(K, DN); await k2.boot(); k2.shutdown(); flush();
+  fs.mkdirSync(A.D); const k3 = mk(K, DN); await k3.boot(); const at3 = k3._reg().browsers[A.p.id], from3 = at3 && at3.movedFrom; await k3.stop(A.p.id, { why: 'user' }); const end3 = k3._reg().browsers[A.p.id];
+  ok(mid.seen[0] === 1 && from3 && from3.pid === A.pid && from3.places.length === 2 && from3.places[1] === was1 && end3.state === 'stopped' && !end3.standingBy && !alive(A.pid), '…and two moves and one start later a person\'s Stop still ends that browser: the record keeps each place its folder moved from, on disk before that start is over', { midway: mid.seen, from3, state: end3.state, said: end3.lastError });
   k3.shutdown(); flush();
   const C = await hubA('move-forgets'), idC = idOf(C.D); C.k.shutdown(); flush(); fs.writeFileSync(claimOf(idC), JSON.stringify({ ...JSON.parse(fs.readFileSync(claimOf(idC), 'utf8')), start: -1 }));
-  const DM3 = path.join(ROOT, `moved-${++seq}`); fs.renameSync(C.D, DM3); const forgets = MK.load('src/server/browser-keeper.js', anchored(kSrc, ' moveHere(); keepOldPlace(hub.movedFrom); }', ' moveHere(); }', 'the old place noted'), 'forgetsplace');
-  const kF = mk(forgets, DM3); await kF.boot(); kF.shutdown(); flush(); const kF3 = mk(forgets, DM3); await kF3.boot(); await kF3.stop(C.p.id, { why: 'user' }); const endF = kF3._reg().browsers[C.p.id];
+  const DM3 = path.join(ROOT, `moved-${++seq}`); fs.renameSync(C.D, DM3); const forgets = MK.load('src/server/browser-keeper.js', anchored(kSrc, 'if (keepOldPlace(hub.movedFrom)) saveNow();', '', 'the old place noted'), 'forgetsplace');
+  const kF = mk(forgets, DM3); await kF.boot(); kF.shutdown(); flush(); fs.mkdirSync(C.D); const kF3 = mk(forgets, DM3); await kF3.boot(); await kF3.stop(C.p.id, { why: 'user' }); const endF = kF3._reg().browsers[C.p.id];
   ok(alive(C.pid) && endF.state === 'failed' && (endF.standingBy || {}).what === 'elsewhere', 'RED (the place not noted): that Stop tells its own browser as another VibeSpace\'s and leaves it running', { state: endF.state, by: endF.standingBy });
   kF3.shutdown(); flush();   // (that browser ends with the stand-in's own, at the suite's end)
+  const L = await hubA('move-late'), idL = idOf(L.D); L.k.shutdown(); flush(); fs.writeFileSync(claimOf(idL), JSON.stringify({ ...JSON.parse(fs.readFileSync(claimOf(idL), 'utf8')), start: -1 }));
+  const DL = path.join(ROOT, `moved-${++seq}`); fs.renameSync(L.D, DL); const later = MK.load('src/server/browser-keeper.js', anchored(kSrc, 'if (keepOldPlace(hub.movedFrom)) saveNow();', 'keepOldPlace(hub.movedFrom);', 'the note written at once'), 'notedlater');
+  const midL = midway(DL, L.p.id), kL = mk(later, DL, { daemonTable: midL.daemonTable }); await kL.boot(); const inMind = kL._reg().browsers[L.p.id].movedFrom;
+  ok(!!inMind && midL.seen[0] === 0, 'RED (written with that start\'s last write): a hub cut in between has the new place in its id file and no word of the old one', { midway: midL.seen, inMind });
+  try { await kL.stop(L.p.id); } catch { } kL.shutdown(); flush();
+  // …and THE NOTE COMES FIRST: a hub that is cut between the two writes has the old place in its id file still, so the next start does the whole move again and that place is noted once
+  const cutAt = async (tag, instead) => {
+    const N = await hubA(tag), idN = idOf(N.D), was = fs.realpathSync(N.D); N.k.shutdown(); flush(); fs.writeFileSync(claimOf(idN), JSON.stringify({ ...JSON.parse(fs.readFileSync(claimOf(idN), 'utf8')), start: -1 }));
+    const DC = path.join(ROOT, `moved-${++seq}`); fs.renameSync(N.D, DC); const kC = mk(MK.load('src/server/browser-keeper.js', anchored(kSrc, 'if (keepOldPlace(hub.movedFrom)) saveNow();', instead, 'the hub is cut there'), tag), DC); await kC.boot(); kC.shutdown(); flush();
+    fs.writeFileSync(claimOf(idN), JSON.stringify({ ...JSON.parse(fs.readFileSync(claimOf(idN), 'utf8')), start: -1 })); const kD = mk(K, DC); await kD.boot(); const m = (kD._reg().browsers[N.p.id] || {}).movedFrom, kind = kD.hubMark().kind;
+    fs.mkdirSync(N.D); await kD.stop(N.p.id, { why: 'user' }); const end = kD._reg().browsers[N.p.id], lives = alive(N.pid); kD.shutdown(); flush(); return { kind, noted: !!m && m.pid === N.pid && m.places.length === 1 && m.places[0] === was, state: end.state, by: (end.standingBy || {}).what || null, lives };
+  };
+  const cutBefore = await cutAt('move-cut', 'if (keepOldPlace(hub.movedFrom)) saveNow(); if (hub.id) return hub.kind;'), cutBehind = await cutAt('move-cut-red', 'moveHere(); if (hub.id) return hub.kind;');
+  ok(cutBefore.kind === 'mine' && cutBefore.noted && cutBefore.state === 'stopped' && !cutBefore.lives, 'a hub that is cut after that note and before its id file names the new place does the whole move again at its next start, and a Stop ends that browser', cutBefore);
+  ok(cutBehind.kind === 'mine' && !cutBehind.noted && cutBehind.state === 'failed' && cutBehind.by === 'elsewhere' && cutBehind.lives, 'RED (the id file first): cut there, the next start knows of no move, and that Stop leaves its own browser as another VibeSpace\'s', cutBehind);
   const B = await hubA('move-red');
   const idB = idOf(B.D); B.k.shutdown(); flush();
   const clB = JSON.parse(fs.readFileSync(claimOf(idB), 'utf8')); fs.writeFileSync(claimOf(idB), JSON.stringify({ ...clB, start: -1 }));
@@ -1852,7 +1884,7 @@ await hmBlock('THE WALK, the proof table as data (r10631 (2))', async () => {
   const J0 = await legJ(K);
   if (formedOr('(j)', J0)) ok(greenJ(J0), '主开发 r11005 REQUIRED (j) AN ANSWER NEVER ENDS A BROWSER — a browser this hub started itself in the doubt, across «a copy»: restamped, alive, and never asked (no call under its name after the answer, no end recorded)', J0);
   LEG['j-never-ends'] = !!J0.formed && greenJ(J0);
-  const asksOwn = MU.load('src/server/browser-keeper.js', anchored(kSrc, '      else { if (r.hub) rec.hub = r.hub; if (wasHeld && !rec.held) released.push(profileId); }', '      else { if (r.hub) rec.hub = r.hub; if (!rec.held) released.push(profileId); }   /* RED (主开发 r11005): this hub\'s own browsers asked by the answer */', 'only what came out of a hold'), 'answer-asks-own');
+  const asksOwn = MU.load('src/server/browser-keeper.js', anchored(kSrc, '        if (r.hub) rec.hub = r.hub; if (wasHeld && !rec.held) released.push(profileId);', '        if (r.hub) rec.hub = r.hub; if (!rec.held) released.push(profileId);   /* RED (主开发 r11005): this hub\'s own browsers asked by the answer */', 'only what came out of a hold'), 'answer-asks-own');
   const J1 = await legJ(asksOwn);
   if (formedOr('RED (j)', J1)) ok(!greenJ(J1) && J1.asked.length > 0, 'RED (j), this tip: the answer «a copy» hands this hub\'s own browser to the start-up adoption — it is ASKED (a call under its name), so a browser that does not answer in time is ended; the (j) leg is red on it', J1);
   // (k) A PRESS AFTER THE ANSWER IS IN FORCE: «already answered» by its code (the table's in-force|press), never untranslated server words —

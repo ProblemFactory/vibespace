@@ -511,7 +511,7 @@ function attachAnswer(r, { cdp = false, agent = null } = {}) {
 const notThePerson = (req) => isAgentBearer(req) || !!pressBearer(req.headers);
 function browserFor(req, b) {
   if (!b || typeof b !== 'object') return b;
-  const v = { ...b, hub: undefined, unproven: undefined, daemonWas: undefined, runWas: undefined };
+  const v = { ...b, hub: undefined, unproven: undefined, daemonWas: undefined, runWas: undefined, movedFrom: undefined, launchFile: undefined };
   if (!notThePerson(req)) return v;
   delete v.healedClock;   // 主开发 r15083 / r15909 (e): the keeper's own relaunch mark, never an agent's (`agentBrowserOf`'s rule)
   return require('../browser-profiles.js').withoutOtherComputer(v);
@@ -520,7 +520,7 @@ function browserFor(req, b) {
  *  path) and a path choice by kind only (versions cross to an agent, paths never; the keeper's `agentBrowserView` rule). */
 function agentBrowserOf(b) {
   if (!b || typeof b !== 'object') return b;
-  const { launchEnv, paint, framed, elsewhere, daemonWas, runWas, hub, unproven, ...rest } = b; // eslint-disable-line no-unused-vars — row B-456e U2: the other VibeSpace's computer is the person's to read; r5747 (lens two): `paint` and `framed` are the PERSON's (the live view's lines), never another conversation's answer
+  const { launchEnv, paint, framed, elsewhere, daemonWas, runWas, movedFrom, launchFile, hub, unproven, ...rest } = b; // eslint-disable-line no-unused-vars — row B-456e U2: the other VibeSpace's computer is the person's to read; r5747 (lens two): `paint` and `framed` are the PERSON's (the live view's lines), never another conversation's answer
   delete rest.healedClock;   // 主开发 r15083: the keeper's own relaunch mark, never an agent's (the keeper's agentBrowserView rule)
   // verify r2 (H1): the CLI the browser runs, by VERSION (the agent's CLI finds that version on its own machine) + the words
   // when it left this machine — never the program's path
