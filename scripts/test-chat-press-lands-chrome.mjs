@@ -209,7 +209,7 @@ try {
   let created = null;
   ctl.on('message', (d) => { if (d.length > 65536) return; try { const m = JSON.parse(String(d)); if ((m.type === 'created' || m.type === 'error') && m.reqId === 'c0') created = m; } catch { } });
   await new Promise((r, j) => { ctl.on('open', r); ctl.on('error', j); });
-  ctl.send(J({ type: 'create', backend: 'claude', mode: 'chat', cwd: CWD, resume: true, resumeId: SID, reqId: 'c0', name: 'press lands', cols: 80, rows: 24 }));
+  ctl.send(J({ type: 'create', backend: 'claude', mode: 'chat', cwd: CWD, resume: true, resumeId: SID, reqId: 'c0', name: 'press lands', cols: 80, rows: 24, caps: ['history-at'] }));   // a page's word: a socket without it counts as a page of before the update, and no typed message learns its line under one (src/server/old-page.js)
   for (const t0 = Date.now(); !created && Date.now() - t0 < TURN_MS;) await sleep(100);
   if (!created || created.type !== 'created') throw new Error('the conversation was not created: ' + J(created).slice(0, 400));
   const S0 = created.sessionId;

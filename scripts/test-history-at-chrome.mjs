@@ -568,7 +568,7 @@ try {
     else check(`${name} — RED CONTROL (the forget planted away): the redraw ran (${p.forgot} forget asked, nothing forgotten) and the first line asked is the start of the window before it (${first})`, p.redrawn === true && p.forgot >= 1 && first === 20, facts);
   }
   // r9822 (b) (c) (e): THE MINIMAP's REFUSAL ON A MOVED FILE — PLANTED: the map holds another file's mark (the map drawn before its file
-  // moved); the map's own jump (the minimap's time callback) to line 5, past the window: the teleport is refused by the hub (file-moved),
+  // moved); the map's own jump (the minimap's time callback) to a message of the person's, the only ones the map has a row for (line 4), past the window: the teleport is refused by the hub (file-moved),
   // the map is asked again (its mark now the hub's), and the press is made ONCE MORE by itself, by the line that map has for the turn's time, and lands: no sentence (主开发 r17893: the first press was
   // refused and the person's second one landed). T2 («mw»): the map stays the other file's (PLANTED: whatever is written, it reads so): refused twice, the jump LANDS NOWHERE (the reader's place
   // unchanged, the view not teleported), it asks no third time, and the sentence is said after the second probe answered. RED (TR, «mv»): the check after the await planted away: the release's
@@ -576,14 +576,14 @@ try {
   const mapJump = async (key, plant) => {
     const X = await open(key);
     if (!X.S0 || !X.drawn) return { X };
-    const ts5 = Date.parse(RECS[key][5].timestamp);   // the record on line 5
+    const ts4 = Date.parse(RECS[key][4].timestamp);   // the person's message on line 4
     const before = await P.ev(`(() => { const v = ${VIEW(X.S0)}; window.__said = []; window.__mapDone = 0; window.__tMoved = 0;
       const real = v._gapFetch.bind(v); v._gapFetch = (u) => real(u).then((r) => { if (/[?&]fullturnmap=1/.test(u)) window.__mapDone = Date.now(); if (/[?&]startLine=/.test(u) && r && r.data && r.data.refused === 'file-moved') window.__tMoved++; return r; });
       const s0 = v._showHistoryStatus.bind(v); v._showHistoryStatus = (text, o) => { window.__said.push({ text, kind: (o && o.kind) || 'info', at: Date.now() }); return s0(text, o); };
       v._gapMapFile = 'x0x0x0x0x0x0x0x0'; ${plant};
       return { st: Math.round(v._messageList.scrollTop), ws: v._windowStart, first: (v._messages || [])[0] && v._messages[0].id }; })()`);
     const tJ = await P.ev('Date.now()');
-    const landed = await P.ev(`(async () => { const v = ${VIEW(X.S0)}; const r = await v._chatMinimap._jumpToTime(${ts5}, 5); return !!r; })()`);
+    const landed = await P.ev(`(async () => { const v = ${VIEW(X.S0)}; const r = await v._chatMinimap._jumpToTime(${ts4}, 4); return !!r; })()`);
     const after = await P.ev(`(() => { const v = ${VIEW(X.S0)}; return { st: Math.round(v._messageList.scrollTop), ws: v._windowStart, first: (v._messages || [])[0] && v._messages[0].id, tele: !!v._teleported, refused: v._lastTeleportRefused === true, map: v._gapMapFile || null, active: !!v._gapMinimapActive, said: window.__said.slice(), mapDone: window.__mapDone, moved: window.__tMoved }; })()`);
     const asks = (await asksOf(tJ)) || [], teles = asks.filter((u) => /[?&]startLine=/.test(u));
     return { X, landed, before, after, teles, teleAsk: teles[0] || null, mapAsk: asks.find((u) => /[?&]fullturnmap=1/.test(u)) || null, hubMark: await markOf(SIDS[key]) };
@@ -792,7 +792,7 @@ try {
         JUP: `v._loadEarlierGap(v._installSeekSentinel(), null, { auto: false, via: 'table' })`,
         LATER: 'v._loadLaterGap()',
         INFO: `v._loadEarlierGap(v._installSeekSentinel(), null, { auto: false, via: 'table' })`,
-        MAP: `v._chatMinimap._jumpToTime(${ts(5)}, 5)`,
+        MAP: `v._chatMinimap._jumpToTime(${ts(4)}, 4)`,   // a turn of the map's: a press made once more goes by the line the new map has for its time
         SEARCH: `v.jumpToFileMatch({ line: 5, ts: ${ts(5)} })`,
         PRESS: `(() => { const b = v._historyStatus && v._historyStatus.querySelector('[role="button"]'); if (b) b.click(); return null; })()`,
       }[c.d];
