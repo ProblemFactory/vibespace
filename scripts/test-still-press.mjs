@@ -146,7 +146,7 @@ console.log('⑤ THE CENSUS — heavy suites, and the local helper modules they 
   'test-claude-wrapper-queue': 1, 'test-collab-live-counter': 1, 'test-decision-engine': 1, 'test-decision-rule': 1,
   'test-design-window': 6, 'test-desktop-app-fixed': 3, 'test-desktop-app-notify': 1, 'test-desktop-app-snap': 1,
   'test-desktop-app-window': 5, 'test-desktop-display-modes-chrome': 1, 'test-desktop-move': 7,
-  'test-desktop-resume-paging': 4, 'test-desktop-small-chrome': 7, 'test-desktop-v2-chrome': 1,
+  'test-desktop-resume-paging': 5, 'test-desktop-small-chrome': 7, 'test-desktop-v2-chrome': 1,
   'test-desktop-v2-latency-chrome': 1, 'test-desktop-webrtc-chrome': 3, 'test-desktop-xpra-window-hidpi': 1,
   'test-desktop-xpra-window-open': 1, 'test-desktop-xpra-window-scale': 1, 'test-desktop-xpra-window-seamless': 6,
   'test-dialog-yield-chrome': 1, 'test-doc-window': 5, 'test-docx-viewer': 2, 'test-draft-focus-chrome': 1,
@@ -170,6 +170,7 @@ console.log('⑤ THE CENSUS — heavy suites, and the local helper modules they 
   'test-chat-end-chrome': 1,
   // no press either (主开发 r17803): the phone's far scene drawn up by a finger, begun by its touchStart over the chat's own text
   'test-codex-rewind-chrome': 1,
+  // …and the fifth of test-desktop-resume-paging above (主开发 r17803): the small pull of a finger over the chat's own text
   // 主开发 r11913: A PRESS IS COUNTED WHERE IT STANDS — a local helper module a heavy suite imports is a row under its own name (its
   // path under scripts/), counted once. These two presses ALWAYS STOOD UNSEEN: the ratchet read only the suites' own files (measured
   // at 213e46a56 with the census's own two patterns: gutter-drag.mjs imported by two heavy suites, xpra-window-boot.mjs by seven)

@@ -60,7 +60,7 @@ import { turnPreviewOf, wordsBack } from '../assistant-note.js'; // PURE (B-40f8
 import { collabTrafficStats, collabHeadText, collabRunPart, subAgentStreamLabel } from '../collab-row.js';
 import { TEXT_WINDOW } from '../text-window.js';
 import { createConnectionNotice } from './connection-notice.js'; // a connection state is ONE live notice (lane connection-notice-once)
-import { keepEnd, HAND_MS } from './chat-end.js'; // B-7b3d: a view that stands at its end stays there when the list's box or a line of the page's own takes the room
+import { keepEnd, AT_END_PX, HAND_MS } from './chat-end.js'; // B-7b3d: a view that stands at its end stays there when the list's box or a line of the page's own takes the room
 import { timeOn } from './owner-facts.js'; // the notice's time is the owner's clock: 24-hour, the page's zone (src/when-words.js)
 import { attachSlab, pageSeen } from './view-visibility.js'; // perf r1: which slab an attach asks for // PURE: the attach slab's numbers (the rescue's harm bound reads maxRecords)
 import { heldText } from './jobs-layout.js';
@@ -230,6 +230,10 @@ const POINTER_DRAG_PX = 2;
 // By WHERE it landed again (_pressPages). The thumb is reckoned from the list's
 // own numbers, never read: at least this long, and nothing is said this near it.
 const BAR_THUMB_MIN_PX = 40, BAR_THUMB_NEAR_PX = 16;
+// A person's act up the list, for as long as what it moves may still be told: a
+// notch's smooth scroll and a finger's fling run on after it, a busy page tells
+// it late (_letsGo). Less than this many px is a hand that rests on a trackpad.
+const HAND_GOES_MS = 600, LEAVES_END_PX = 4;
 // SCOPED REFUSALS — a per-session `error` frame that rejects ONE ACTION and
 // leaves the session alive (inc-mt2arppw: a too-large paste flipped the LIVE
 // window into the Resume bar, because the only reading of a session-scoped
@@ -924,8 +928,17 @@ class ChatView {
       // the view stable — and that was being read as "the user is scrolling
       // toward the end". This is the only reliable discriminator.
       if (e.deltaY) { this._wheelDir = e.deltaY > 0 ? 1 : -1; this._wheelDirAt = Date.now(); }
+      if (e.deltaY && !e.ctrlKey && !this._innerTakes(e)) this._handGoes(e.deltaY);   // (a card's own block that scrolls, a pinch: not the list)
     }, { passive: true });
     this._messageList.addEventListener('touchmove', () => this._notePositioning('touch'), { passive: true });
+    let fingerY = null;   // …and which way: a finger that moves down takes the list up
+    this._messageList.addEventListener('touchstart', (e) => { fingerY = e.touches?.[0]?.clientY ?? null; }, { passive: true });
+    this._messageList.addEventListener('touchmove', (e) => {
+      const y = e.touches?.[0]?.clientY ?? null, deltaY = y == null || fingerY == null ? 0 : fingerY - y;
+      fingerY = y;
+      if (e.touches.length > 1) this._handGoes(0);   // a pinch, or a pan whose way is not read
+      else if (deltaY && !this._innerTakes({ target: e.target, deltaY })) this._handGoes(deltaY);
+    }, { passive: true });
     // Scrollbar drags and keyboard paging produce NO wheel/touch events — they
     // must still count as user input for the positive-evidence gate below
     // (inc-mspemym2 round 5), or those readers stall at the window end.
@@ -946,7 +959,10 @@ class ChatView {
       this._pointerDownScrollTop = this._messageList.scrollTop;
       // a press on the scrollbar, stamped: a jump's hold lets go at it (r1175, chat-view-seek _scrollElStable)
       if (this._pointerDownOnScrollbar) this._gutterPressAt = Date.now();
-      if (this._pointerDownOnScrollbar && this._pressPages(e)) this._notePositioning('scrollbar-track');
+      if (this._pointerDownOnScrollbar && this._pressPages(e)) {
+        this._notePositioning('scrollbar-track');
+        if (this._pinned) this._handGoes(-1);   // from the end a track pages no other way
+      } else if (this._pointerDownOnScrollbar) this._handGoes(0);   // the thumb, whose scrolls say which way; or the track too near it to be told from it
     }, { passive: true });
     // B-ef04 (int358's race hunt on 571f1903: a turn landing grew the drafted row and the tail pin scrolled the card ~110 px between
     // the person's aim and the press — the click opened the NEIGHBOUR's conversation): THE PRESS-ARM RULE FOR A ROW THAT OPENS A
@@ -991,6 +1007,8 @@ class ChatView {
       // NAVIGATION keys move the view — everything else is mere input.
       if (NAV_KEYS.includes(e.key)) this._notePositioning('key');
       else this._noteUserInput();
+      const way = /^(Arrow|Page)Up$|^Home$/.test(e.key) || (e.key === ' ' && e.shiftKey) ? -1 : /^(Arrow|Page)Down$|^End$|^ $/.test(e.key) ? 1 : 0;
+      if (way) this._handGoes(e.target?.closest?.('input, textarea, select, [contenteditable]') ? 0 : way);   // a caret's key: the list may go nowhere by it
     });
     // FOCUS EXPOSES ITS CARD IN THE FOCUS EVENT'S OWN TASK (the reader's band,
     // _syncAxExposure): Tab / Shift+Tab / .focus() can land inside a band-hidden
@@ -1107,7 +1125,7 @@ class ChatView {
       scrollTick = true;
       requestAnimationFrame(() => {
         scrollTick = false;
-        const shWas = this._geomSeen?.sh;   // B-7b3d: as the last scroll was told, for `stays` below
+        const was = this._geomSeen, shWas = was?.sh;   // B-7b3d: as the last scroll was told, for `stays` below
         if (this._suspended) return; // hidden-desktop window: geometry is meaningless, decide nothing
         this._notchMoved?.();
         const { scrollTop, scrollHeight, clientHeight } = this._messageList;
@@ -1123,6 +1141,7 @@ class ChatView {
         // starts inside; a press in the content area never gets here, so the
         // resume's own displacement can no longer masquerade as a drag.
         if (this._pointerDragScroll(scrollTop)) this._notePositioning('scrollbar-drag');
+        if (this._pointerDownOnScrollbar && was && Math.round(scrollTop) !== was.st) this._handGoes(Math.round(scrollTop) - was.st);
         // RESUME SETTLE (inc-mtq5bpjt-0o0n): a window that was JUST un-hidden
         // is still re-measuring — the capture shows scrollTop transiting
         // 1967→0→1976→3297→1950 in 240ms with zero user input. Decide nothing
@@ -1168,6 +1187,7 @@ class ChatView {
           return;
         }
         const atBottom = scrollHeight - scrollTop - clientHeight < 50;
+        this._handAtEnd(was, atBottom);   // within the 50 px: a person who leaves the end, or comes back to it
         // PINNED ⇔ AT THE LIVE TAIL (inc-mubvu3a4-x8sb, H2): the bottom of the
         // DOM is the middle of history after an upward page — re-pinning there
         // (`repin we:1851 total:3201`) handed the reader to the pinned auto-
@@ -1200,6 +1220,7 @@ class ChatView {
             this._scrollToBottom();
             return;
           }
+          if (this._pinned && this._followOwed && this._wentUp() === false) return;   // a reply grew under a hand that does not go up: its end is owed
           if (this._endKeeper?.stays(shWas)) { this._scrollToBottom(); return; }   // B-7b3d: the box got smaller since this scroll, or its end is owed still
           this._setPinned(false, 'scrolledAway', { st: Math.round(scrollTop), wheelAgo: this._lastUserScrollAt ? Date.now() - this._lastUserScrollAt : -1 });
           this._scrollBtn.classList.remove('hidden');
@@ -1377,7 +1398,7 @@ class ChatView {
       onInterrupt: () => this.ws.send({ type: 'interrupt', sessionId: this.sessionId }),
       onLogin: () => this._onSlashLogin(), // lane signin-card-real-screen: «/login» opens the sign-in card
       // lane door-healthy-chat: PageUp / PageDown in the message box page the CONVERSATION — a positioning act like the list's own keys
-      onPageKey: (dir) => { this._notePositioning('key'); this._messageList.scrollBy({ top: dir * Math.max(40, Math.round(this._messageList.clientHeight * 0.9)) }); },
+      onPageKey: (dir) => { this._notePositioning('key'); this._handGoes(dir); this._messageList.scrollBy({ top: dir * Math.max(40, Math.round(this._messageList.clientHeight * 0.9)) }); },
       getCwd: () => this._getSessionIds().cwd,
       getHost: () => this._getSessionIds().host || null,
       // Dropline voice input (q-029 P0): the conversation's title + messages the PURE dictationContext reads (text blocks only)
@@ -4041,6 +4062,43 @@ class ChatView {
     if (via !== 'wheel') this._clearWheelCarry?.(via);   // moved by hand, key or scrollbar: a notch still kept for a page on its way is stale (E8 unit 8)
   }
 
+  /** WHICH WAY the person's last act on the list goes (a notch, a finger, a paging key, the scrollbar drawn): `by` < 0 is up, to what is older; 0 = not known,
+   *  and then the place alone is asked (_wentUp), past the 50 px */
+  _handGoes(by) { this._handWay = Math.sign(by); this._handWayAt = Date.now(); }
+
+  /** Did that act, a moment ago, take the list up from where it last stood at its end (`_stoodAt`, by what is drawn from the same card on)? null = not to be
+   *  told from here: where it stood is not known */
+  _wentUp() {
+    if (!(this._handWay <= 0) || Date.now() - this._handWayAt > HAND_GOES_MS) return false;
+    const end = this._stoodAt;
+    return !end || end.from !== this._windowStart ? null : end.at - this._messageList.scrollTop >= LEAVES_END_PX;
+  }
+
+  /** WHO LEAVES THE END HAS LEFT IT, HOWEVER LITTLE (主开发 r17803). The 50 px of the live tail are there for what is no person's: a fraction of a pixel, a
+   *  card whose height comes later, a list a few px taller than its box. They took a person's small pull (a finger, a trackpad, one arrow key: 30 or 40 px) for
+   *  the end too, the pin stayed, and the next piece of a reply took the reader back down; pulled slowly while a reply runs, the list never got away. So the
+   *  pin goes by the ACT: the last one went up, and the list stands above where it last stood at its end (_wentUp). A list that only grew stands where it
+   *  stood, an act that moved nothing has left nothing, and who pressed for the end since (a send, the ↓) wants it. True = the pin is off now */
+  _letsGo() {
+    if (!this._pinned || !(this._handWay < 0) || this._wentUp() !== true || (this._lastTailPressAt || 0) > this._handWayAt) return false;
+    if (this._teleported || this._windowEnd < this._total) return false;
+    const list = this._messageList, st = list.scrollTop, room = list.scrollHeight - st - list.clientHeight;
+    if (room < LEAVES_END_PX) return false;
+    this._setPinned(false, 'pulledUp', { st: Math.round(st), room: Math.round(room) });
+    this._leftEnd = room < 50;
+    return true;
+  }
+
+  /** A scroll as it is told, by the hand (`was` = the one told before it). Within the 50 px a person who left the end (`_leftEnd`) stays where they are until
+   *  they come BACK: down by an act of theirs, or to the very end by any road. Further off than that the live tail's own rule holds again */
+  _handAtEnd(was, atBottom) {
+    if (!atBottom) { this._leftEnd = false; return; }
+    const list = this._messageList, st = list.scrollTop;
+    if (list.scrollHeight - st - list.clientHeight < AT_END_PX) { this._stoodAt = { at: st, from: this._windowStart }; this._leftEnd = false; return; }
+    if (this._letsGo() || !this._leftEnd) return;
+    if (this._handWay > 0 && this._handOnList() && was && st - was.st > POINTER_DRAG_PX) this._leftEnd = false;
+  }
+
   /** B-ef04 cure 2: arm the re-aim — 160 ms after the person's LAST positioning act (or at the scroll's end, or at a press —
    *  whichever comes first), the aim is the row then under the pointer (_reaim) */
   _chooseAim() {
@@ -5519,7 +5577,7 @@ class ChatView {
     }
     if (must) this._trace('foldCeiling', { side, n: els.length, forced: must });
     if (!n) { this._trace('trimSkipZone', { side, n: els.length, st: Math.round(st), sh: shBefore, ch }); return 0; }
-    const removedIds = new Set();
+    const removedIds = new Set(), stood = side === 'top' && this._stoodAt?.from === this._windowStart ? this._stoodAt : null;
     // ONE RELEASE for both roads (lane needs-card-tail r4 — the cut took a record drawn as nothing out of _messages but kept
     // its id in _renderedMsgIds: paged back over, _onCreateMessage refused it, the window held one record fewer than its
     // bounds and the next trim moved them one short — a drawn record never fetched again, one round trip later)
@@ -5573,6 +5631,7 @@ class ChatView {
       this._traceExpect('trimTop:delta');
       list.scrollTop -= (shBefore - list.scrollHeight);
     }
+    if (stood) this._stoodAt = { at: stood.at + list.scrollTop - st, from: this._windowStart };   // where the end was, among the cards that stay (_wentUp)
     this._scheduleAxSync(side === 'bottom' ? 'trimBottom' : 'trimTop');
     return n;
   }
@@ -5823,13 +5882,14 @@ class ChatView {
    *  the part of the carry it had no room for (_applyWheelCarry keepRest,
    *  r1b): consumed at the first, room-less pass, the loop landed at the very
    *  bottom and the landing's own scroll — after this flag drops — re-pinned.
-   *  A notch smaller than the 50 px band still lands inside it and re-pins
-   *  (the tail's own hysteresis, as a 30 px scroll up from any tail does).
+   *  A notch smaller than the 50 px band that PAGED still lands inside it and
+   *  re-pins (the tail's own hysteresis). One that left the live tail by itself
+   *  does not: `_leftEnd` (_letsGo, _handAtEnd).
    *  Gates: test-chat-trim-guard ⑧/⑨ (unit + the loop) and test-chat-paging
    *  §4b (the constructed bands + their controls). */
   _repinVerdict(atTail) {
     if (!atTail || this._pinned) return null;
-    return this._extendingTop ? 'skip' : 'repin';
+    return this._extendingTop ? 'skip' : this._leftEnd ? null : 'repin';
   }
 
   /** PINNED ⇔ THE RENDERED WINDOW ENDS AT THE LIVE TAIL (inc-mubvu3a4-x8sb, H2).
@@ -5853,6 +5913,7 @@ class ChatView {
     const on = !!v;
     if (on && this._scrollBtn) { this._scrollBtn.classList.add('hidden'); if (this._newMsgCount) this._scrollBtn.textContent = '\u2193'; } // the count's badge leaves with the count
     if (on) this._newMsgCount = this._endAsked = 0;   // (…and who asked for the end has it: chat-place.js _followsEnd)
+    if (on) this._leftEnd = false;
     if (this._pinned === on) return false;
     this._pinned = on;
     this._trace(on ? 'pin' : 'unpin', { why: why || '', ...(extra || {}) });
@@ -5870,6 +5931,7 @@ class ChatView {
     if (this._pinned) { btn.classList.add('hidden'); return; }
     const list = this._messageList;
     const room = list ? list.scrollHeight - list.scrollTop - list.clientHeight : Infinity;
+    if (!(room < 50)) this._leftEnd = false;   // what came since is more than the band: the live tail's own rule again
     if (this._teleported || this._windowEnd < this._total || !(room < 50)) btn.classList.remove('hidden');
     else btn.classList.add('hidden');
   }
@@ -6216,6 +6278,7 @@ class ChatView {
         list.scrollTop = sh;
         this._listMovedAt = performance.now(); // B-ef04: the tail pin moved what stands under a still pointer
       }
+      this._stoodAt = { at: sh - list.clientHeight, from: this._windowStart };   // the end, as it stands there now (_letsGo)
       // An A-B-A height (back to the value of two frames ago) is a card
       // resolving and re-locking, not growth: following it is the shake —
       // the chain ends there too (the next real append restarts it).
@@ -6914,6 +6977,7 @@ class ChatView {
     // Streaming label driven by server broadcast — no client-side sync needed here
 
     if (this._pinned) this._scrollToBottom();
+    else if (this._leftEnd) this._scheduleScrollBtnSync();   // they left the end by a few px: ↓ comes as the reply grows out of sight
 
     // Permission update
     if (fields.permission) {
@@ -7112,6 +7176,7 @@ class ChatView {
       if ((msg.content[0].text || '').trim()) oldEl.classList.remove('chat-empty-thinking');
     }
     if (this._pinned) this._scrollToBottom();
+    else if (this._leftEnd) this._scheduleScrollBtnSync();
   }
 
   // Handle meta ops (usage, cost, turn_complete)
@@ -8813,7 +8878,18 @@ class ChatView {
     this._statusBar.setInitHealth(initHealthIssues(frame));
   }
 
+  /** THE VIEW'S OWN FOLLOW (a card, a piece of a reply, an end that is owed). NOT UNDER A MOVING HAND: the first frame of a pull or a notch stands at the end
+   *  still and is pinned, and a reply asks for the end many times a second. Written there, the end takes the reader back, and it mutes the very scroll that
+   *  would have said they left. So who pulled up is let go of first; else it waits until the hand is off the list and asks again by the pin of that moment.
+   *  Who pressed for the end itself since their last move (a send, the ↓) waits for nothing */
   _scrollToBottom() {
+    if (this._pinned && !((this._lastTailPressAt || 0) > Math.max(this._lastPositionAt || 0, this._gutterPressAt || 0))) {
+      if (this._letsGo()) return;
+      if (this._handOnList()) {
+        if (!this._followOwed) this._followOwed = setTimeout(() => { this._followOwed = 0; if (this._pinned && !this._suspended && !this._disposed) this._scrollToBottom(); }, HAND_MS);
+        return;
+      }
+    }
     this._forceScrollToBottom();
   }
 
@@ -11132,6 +11208,7 @@ class ChatView {
     clearTimeout(this._rewindAnswerTimer); this._rewindCancel?.(); // B-437e: a closed view says nothing about a rewind
     this._endForkHoldListeners();   // 主开发 r13622 P1: a held window's two listeners end with it
     this._endKeptView?.(); // B-437e U3 (r2372 (2)): «Checking the files…» and the strip's size watcher end with the view
+    clearTimeout(this._followOwed);
     clearTimeout(this._placeTimer); this._reloadWord?.();   // no place is written of a closed view, and no row
     clearTimeout(this._historyReaskTimer); this._historyReaskTimer = null; try { this._historyAskCancel?.(); this._historyReloadCancel?.(); this._historyReadyOff?.(); } catch { }   // row B-422c: a closed view asks nothing again
     try { this._outboxOff?.(); } catch { } // lane outbox-session-chip: the chip stops hearing the outbox feed

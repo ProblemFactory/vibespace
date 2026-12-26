@@ -259,7 +259,7 @@ ok('…and it asserts off the pin SNAPSHOT taken when the window was HIDDEN (a t
 ok('the scroll handler updates the run-bar READOUT first, stamps a scrollbar DRAG, then no-ops for the settle BEFORE it touches the pin (transitional geometry must not unpin)',
   verdictOf(/this\._suspended\) return;[\s\S]{0,400}this\._updateRunBar\(scrollTop\);[\s\S]{0,200}this\._programmaticScroll\) return;[\s\S]{0,700}this\._pointerDragScroll\(scrollTop\)\)[\s\S]{0,1400}Date\.now\(\) < \(this\._resumeSettleUntil \|\| 0\)\) return;[\s\S]{0,2400}const atBottom =/.test(cv)));
 ok('…and the UNPIN itself is gated on positive evidence for the rest of the horizon (the settle alone was a one-shot cliff)',
-  gateOf(/if \(this\._pinned && this\._resumeDisplacement\(\)\) \{[\s\S]{0,260}_scrollToBottom\(\);\s*return;\s*\}[\s\S]{0,200}this\._setPinned\(false, 'scrolledAway'/.test(cv))
+  gateOf(/if \(this\._pinned && this\._resumeDisplacement\(\)\) \{[\s\S]{0,260}_scrollToBottom\(\);\s*return;\s*\}[\s\S]{0,360}this\._setPinned\(false, 'scrolledAway'/.test(cv))
   && verdictOf(/_resumeDisplacement\(\) \{/.test(cv)));
 ok('the loadHistory auto-fill DEFERS through the settle instead of deciding on transitional geometry',
   verdictOf(/const tryAutoFill = \(retries\) => \{[\s\S]{0,400}this\._resumeSettleUntil \|\| 0\) - Date\.now\(\)[\s\S]{0,200}tryAutoFill\(retries - 1\)/.test(cv)));
@@ -295,7 +295,7 @@ ok('…and a SCROLLBAR DRAG is keyed on the GUTTER the press landed in (position
   && gateOf(/_pointerOnScrollbar\(e\) \{/.test(cv))
   && verdictOf(/this\._pointerDragScroll\(scrollTop\)\) this\._notePositioning\('scrollbar-drag'\);/.test(cv)));
 ok('…a press on the bar\'s TRACK is the act itself, noted as it is pressed (its scroll may come after the release), and only such a press is',
-  gateOf(/if \(this\._pointerDownOnScrollbar && this\._pressPages\(e\)\) this\._notePositioning\('scrollbar-track'\);/.test(cv)) && (cv.match(/_pressPages\(/g) || []).length === 2);
+  gateOf(/if \(this\._pointerDownOnScrollbar && this\._pressPages\(e\)\) \{\s*this\._notePositioning\('scrollbar-track'\);/.test(cv)) && (cv.match(/_pressPages\(/g) || []).length === 2);
 ok('…a FOCUS that lands in the list is asked whether it moved it, in the event\'s own task (the browser has scrolled to what it focuses by then)',
   gateOf(/addEventListener\('focusin', \(e\) => \{[\s\S]{0,300}this\._focusScroll\(e\.target\);\n    \}\);/.test(cv)) && (cv.match(/_focusScroll\(/g) || []).length === 2);
 ok('…the time-window signature is GONE (POINTER_DRAG_MS / _pointerDownAt cannot come back by accident)',
@@ -546,6 +546,87 @@ ok('a POSITIONING act and an off-list NAVIGATION both cancel the chain — a bar
     ok('B-7b3d the keeper may: pinned, on the screen, alive, and no needs card holds lent room', mayOf({}) === true && mayOf({ _needsCards: { _lent: 0 } }) === true && [{ _pinned: false }, { _suspended: true }, { _disposed: true }, { _needsCards: { _lent: 40 } }].every((o) => mayOf(o) === false));
     const followed = (o, t) => { Object.assign(d.v, { _fsbActive: false, _followAskedAt: undefined }, o); return d.told.followed(t); };
     ok('B-7b3d «followed since»: the follow asked for then or later, or its chain running; an older one, or none, is not', followed({ _followAskedAt: 500 }, 500) && followed({ _followAskedAt: 1 }, 500) === false && followed({}, 500) === false && followed({ _fsbActive: true }, 500));
+    // ── WHO LEAVES THE END HAS LEFT IT, HOWEVER LITTLE (主开发 r17803). The REAL listeners of the hand, the REAL scroll listener and the REAL follow, the list a
+    // stand-in that tells its scroll with the next frame, as a browser does; `reply` = a reply that grows by `px` every `each` ms, each piece asking for the end
+    const HANDS = cut("    this._messageList.addEventListener('wheel', (e) => {\n      // A wheel is a POSITIONING act", "{ target: e.target, deltaY })) this._handGoes(deltaY);\n    }, { passive: true });");
+    const BAR = cut("    this._messageList.addEventListener('pointerdown', (e) => {\n      this._noteUserInput();", '    }, { passive: true });'), KEYS = cut("    this._messageList.addEventListener('keydown', (e) => {\n      // NAVIGATION", '    });');
+    const NAV = cut('const NAV_KEYS = ', '];'), PIECE = cut('    if (this._pinned) this._scrollToBottom();\n    else if (this._leftEnd) this._scheduleScrollBtnSync();   //', 'grows out of sight');
+    ok('r17803 the hand\'s listeners and a piece\'s own ask are found', !!HANDS && !!BAR && !!KEYS && !!NAV && !!PIECE);
+    const realLater = globalThis.setTimeout, realStyle = globalThis.getComputedStyle; let timers = [];
+    globalThis.setTimeout = (fn, ms) => { timers.push({ fn, at: T + (ms || 0) }); return timers.length; };
+    globalThis.getComputedStyle = (el) => ({ overflowY: el.scrolls ? 'auto' : 'visible' });
+    try {
+      const END = 4618, inner = { scrolls: true, scrollTop: 90, scrollHeight: 900, clientHeight: 300 };
+      const hand = (over = {}, listen) => {
+        timers = []; const s = scene(listen), { list, v } = s, on = {}; let told = list.scrollTop, hidden = true;
+        inner.parentElement = list;
+        const kept = list._l.scroll; list.addEventListener = (t, fn) => { (on[t] = on[t] || []).push(fn); };
+        Object.assign(v, { _chooseAim() { }, _clearWheelCarry() { }, _pointerOnScrollbar: () => true, _pressPages: () => false, _pointerDownOnScrollbar: false, _scrollBtn: { classList: { add() { hidden = true; }, remove() { hidden = false; } } } }, over);
+        run(HANDS, []).call(v); run(BAR, []).call(v); run(KEYS, ['NAV_KEYS'], new Function(`${NAV} return NAV_KEYS;`)()).call(v);
+        s.on = (t, e) => { for (const fn of on[t]) fn({ target: list, ...e }); };
+        s.go = (ms) => { for (const to = T + ms; T < to;) { if (list.scrollTop !== told) { told = list.scrollTop; kept(); } s.frame(); for (const x of timers.filter((q) => q.at <= T)) { timers.splice(timers.indexOf(x), 1); x.fn(); } } return s; };
+        const piece = run(PIECE, []); s.piece = (px) => { list.scrollHeight += px; piece.call(v); return s; };
+        s.reply = (ms, each, px) => { for (const to = T + ms; T < to;) s.piece(px).go(each); return s; };
+        s.end = () => list.scrollHeight - list.clientHeight; s.at = () => list.scrollTop; s.btn = () => !hidden;
+        s.wheel = (px, e = {}) => { s.on('wheel', { deltaY: px, ...e }); return s; };
+        /** a finger that takes the list `px` up (below nought: down) in steps of `step` a frame, a piece of the reply in each frame where `px1` is given */
+        s.finger = (px, step = 5, px1 = null) => { let y = 300; s.on('touchstart', { touches: [{ clientY: y }] }); for (let d = 0; d < Math.abs(px); d += step) { y += Math.sign(px) * step; s.on('touchmove', { touches: [{ clientY: y }] }); list.scrollTop -= Math.sign(px) * step; if (px1 != null) s.piece(px1); s.go(16); } return s; };
+        s.go(32); return s;
+      };
+      const why = (s) => s.traces.filter((x) => /pin/.test(x)).join(' ');
+      // a pull of 30 px while a reply runs
+      const pulled = (over) => hand(over).finger(30).reply(1000, 48, 7), p = pulled(), pRed = pulled({ _letsGo: () => false });
+      ok('r17803 A SMALL PULL STAYS: 30 px by a finger, then a second of a reply: the pin is off, the list stands where the finger left it, and ↓ shows once the reply has grown out of sight', p.v._pinned === false && p.at() === END - 30 && p.end() - p.at() > 50 && p.btn() && why(p) === 'unpin/pulledUp', { at: p.at() - END, room: p.end() - p.at(), btn: p.btn(), why: why(p) });
+      ok('r17803 …RED (the 50 px alone, as before): the pin stays, and the reader is back at the end', pRed.v._pinned === true && pRed.at() === pRed.end(), { at: pRed.at() - END, room: pRed.end() - pRed.at() });
+      const few = hand().finger(10).reply(100, 48, 7);
+      ok('r17803 …after 10 px, and no ↓ while nothing is out of sight', few.v._pinned === false && few.at() === END - 10 && !few.btn(), { at: few.at() - END, btn: few.btn() });
+      // …begun slowly while the pieces come with every frame: the follow waits for the hand
+      const slow = (over) => hand(over).finger(24, 2, 1).reply(600, 16, 1), q = slow(), qRed = slow({ _handOnList: () => false });
+      ok('r17803 A SLOW PULL UNDER A QUICK REPLY (2 px a frame, a piece in each) gets away: no follow is written under the hand', q.v._pinned === false && q.at() === END - 24, { at: q.at() - END, why: why(q) });
+      ok('r17803 …RED (a follow that waits for no hand): each piece takes it back before it is 4 px', qRed.v._pinned === true && qRed.at() === qRed.end(), { at: qRed.at() - END, room: qRed.end() - qRed.at() });
+      const late = hand(); late.wheel(-30); late.list.scrollTop -= 30; late.piece(7);
+      ok('r17803 …a piece that comes before that scroll is told lets go of the end too', late.v._pinned === false && late.v._fsbActive !== true && late.go(400).at() === END - 30, { why: why(late), at: late.at() - END });
+      // what the 50 px are for is no person's: the pin holds
+      const three = hand().finger(3, 1).reply(400, 48, 7);
+      ok('r17803 A HAND THAT RESTS (3 px) has not left: the pin holds, and the list goes to its end once the hand is off', three.v._pinned === true && three.at() === three.end(), { at: three.at(), end: three.end() });
+      const still = hand().wheel(-30).piece(40), waits = still.at() === END && still.v._fsbActive !== true, went = still.go(HAND_MS + 60).at() === still.end();
+      ok('r17803 …an act that moved nothing: the follow waits for the hand, then goes', waits && went && still.v._pinned === true, { waits, went });
+      const moved = hand(); moved.list.scrollTop -= 30; moved.go(48);
+      ok('r17803 …the same 30 px by nobody\'s act: the pin holds, as it always did', moved.v._pinned === true && why(moved) === '');
+      const trim = hand().wheel(-30, { target: inner }); trim.v._handGoes(-1); trim.v._windowStart += 50; trim.list.scrollHeight += 40 - 900; trim.list.scrollTop -= 900; trim.go(48);
+      ok('r17803 …the oldest cards trimmed away under an act: what the list moved by is not the person\'s', trim.v._pinned === true && trim.end() - trim.at() === 40, { why: why(trim), room: trim.end() - trim.at() });
+      // THE FOLLOW IS OWED UNDER THE HAND, and the reply grows by more than the 50 px meanwhile: a scroll told then is no reader who left
+      const grown = (f, over) => { const s = hand(over); f(s); s.piece(60); s.list.scrollTop += 5; s.go(48); const pin = s.v._pinned; s.go(HAND_MS + 60); return { pin, end: s.v._pinned && s.at() === s.end(), why: why(s) }; };
+      const under = [(s) => s.wheel(30), (s) => s.on('keydown', { key: ' ' }), (s) => s.wheel(-3, { target: inner }), (s) => s.wheel(-30)].map((f) => grown(f)), underRed = grown((s) => s.wheel(30), { _wentUp: () => null });
+      ok('r17803 A CARD OF 60 px UNDER A HAND THAT DOES NOT TAKE THE LIST UP (a notch down, the space bar, a notch a card\'s own block takes, a notch up that moved nothing): the pin holds, and the list is at its end once the hand is off', under.every((x) => x.pin && x.end && x.why === ''), under);
+      ok('r17803 …RED (not asked which way the hand went): the scroll told under it takes the pin off, and the reply is followed no more', underRed.pin === false && underRed.end === false && underRed.why === 'unpin/scrolledAway', underRed);
+      const gone = [(s) => { s.wheel(-30); s.list.scrollTop -= 30; }, (s) => { s.on('touchstart', { touches: [{ clientY: 300 }, { clientY: 400 }] }); s.on('touchmove', { touches: [{ clientY: 310 }, { clientY: 410 }] }); s.v._stoodAt = null; s.list.scrollTop -= 30; }].map((f) => grown(f));
+      ok('r17803 …while who went up under that card has left, two fingers whose way is not read too, by the rule there always was', gone.every((x) => x.pin === false) && gone[0].why === 'unpin/pulledUp' && gone[1].why === 'unpin/scrolledAway', gone);
+      // …and by the scroll handler's own question, the end already owed when they go: up by a notch, by a press on the track too near the thumb, by a key in a one-line box
+      const BOX = { closest: () => ({}) }, off = (f, listen) => { const s = hand({}, listen); s.wheel(30).piece(60); f(s); s.list.scrollTop -= 120; s.go(48); return s.v._pinned === false && why(s) === 'unpin/scrolledAway'; };
+      const goes = [(s) => s.wheel(-120), (s) => { s.on('pointerdown', {}); s.v._pointerDownOnScrollbar = false; }, (s) => s.on('keydown', { key: 'PageUp', target: BOX })].map((f) => off(f));
+      const redHeld = off((s) => s.wheel(-120), anchored(LISTEN, 'this._followOwed && this._wentUp() === false', 'this._followOwed && this._wentUp() !== null', 'who went up is held too'));
+      ok('r17803 WHO GOES UP WHILE THE END IS OWED HAS LEFT: a notch, a track press that is not told from the thumb, PageUp in a one-line box of a card; RED (held whoever went up): the notch is taken back', goes.every(Boolean) && redHeld === false, { goes, redHeld });
+      // the way back
+      const back = (f) => { const s = hand().finger(30).go(700); f(s); s.go(48); return s; };
+      const down = back((s) => s.finger(-20)), alone = back((s) => { s.list.scrollTop += 20; }), whole = back((s) => { s.list.scrollTop += 30; });
+      ok('r17803 THE WAY BACK: down again by an act, the 50 px count as the end once more and the reply is followed', down.v._pinned === true && down.piece(7).go(300).at() === down.end(), why(down));
+      ok('r17803 …20 px down by nobody\'s act are no way back, the very end is by any road', alone.v._pinned === false && whole.v._pinned === true, { alone: why(alone), whole: why(whole) });
+      const sent = hand().finger(30); sent.v._noteTailPress('send'); sent.v._setPinned(true, 'send'); sent.v._scrollToBottom();
+      ok('r17803 A SEND right after a pull waits for nothing and is not let go of again', sent.v._fsbActive === true && sent.go(200).at() === END && sent.v._pinned === true, why(sent));
+      const far = hand().wheel(-120); far.list.scrollTop -= 120; far.go(32);
+      ok('r17803 a notch past the 50 px leaves by the rule it always did', far.v._pinned === false && why(far) === 'unpin/scrolledAway', why(far));
+      // which way the hand goes, by the listeners themselves
+      const way = (f) => { const s = hand(); s.v._handWay = 0; f(s); return s.v._handWay; }, key = (k, e = {}) => way((s) => s.on('keydown', { key: k, ...e })), finger = (...ys) => way((s) => { s.on('touchstart', { touches: ys[0].map((clientY) => ({ clientY })) }); for (const y of ys.slice(1)) s.on('touchmove', { touches: y.map((clientY) => ({ clientY })) }); });
+      ok('r17803 THE WAY of a notch, a finger and a key', way((s) => s.wheel(-3)) === -1 && way((s) => s.wheel(3)) === 1 && finger([300], [310]) === -1 && finger([300], [290]) === 1 && ['ArrowUp', 'PageUp', 'Home'].every((k) => key(k) === -1) && ['ArrowDown', 'PageDown', 'End', ' '].every((k) => key(k) === 1) && key(' ', { shiftKey: true }) === -1);
+      ok('r17803 …none of a pinch, two fingers, a finger that moves sideways, a key that is no way, or a block inside a card that takes the notch itself', way((s) => s.wheel(-3, { ctrlKey: true })) === 0 && finger([300, 400], [310, 390]) === 0 && finger([300], [300]) === 0 && key('ArrowLeft') === 0 && key('a') === 0 && way((s) => s.wheel(-3, { target: inner })) === 0 && way((s) => { s.on('touchstart', { touches: [{ clientY: 300 }] }); s.on('touchmove', { target: inner, touches: [{ clientY: 310 }] }); }) === 0);
+      ok('r17803 …nor of a caret\'s key in a text box of a card; two fingers are an act whose way is not known', key('ArrowUp', { target: BOX }) === 0 && (() => { const s = hand().finger(-5).go(500), was = s.v._handWayAt; s.on('touchmove', { touches: [{ clientY: 1 }, { clientY: 2 }] }); return s.v._handWay === 0 && s.v._handWayAt > was; })());
+      const track = hand({ _pressPages: () => true }); track.on('pointerdown', {});
+      const thumb = hand(); thumb.on('pointerdown', {}); thumb.v._pointerDownOnScrollbar = false; const press = thumb.v._handWay; thumb.list.scrollTop -= 30; thumb.go(HAND_MS + 60);
+      ok('r17803 …THE SCROLLBAR PRESSED: from the end its track goes up; its thumb goes nowhere, and what moves the list behind that press is not the person\'s', track.v._handWay === -1 && !(press < 0) && thumb.v._pinned === true && why(thumb) === '', { track: track.v._handWay, press, why: why(thumb) });
+      const bar = hand(); bar.on('pointerdown', {}); const first = bar.v._handWay; bar.list.scrollTop -= 30; bar.go(300); const held = bar.v._pinned; bar.v._pointerDownOnScrollbar = false;
+      ok('r17803 …drawn 30 px up its thumb\'s own scrolls say which way, and the pin is off', !(first < 0) && held === false && bar.reply(600, 48, 7).at() === END - 30, { first, held, at: bar.at() - END });
+    } finally { globalThis.setTimeout = realLater; globalThis.getComputedStyle = realStyle; }
     // A SESSION'S END: the page's own lines go and come as ONE change; every other word of the hub is no change of them
     const seen = []; let inside = 0, lines = 0, reg = null;
     const view = { _handler: (m) => seen.push(`${m.type}:${m.sessionId}:${inside}`), _endKeeper: { line(f) { lines++; inside = 1; try { return f(); } finally { inside = 0; } } }, ws: { onGlobal(f) { reg = f; } } };
@@ -1020,6 +1101,11 @@ ok('desktop _showWin resumes the ChatView (the resume settle is armed from there
     // (c200, at 20000) sits at 800 after 192 removals and the restore puts scrollTop there
     ok(`…top trim: removes only cards above the zone (${removed}), and the ANCHORED restore lands the viewport on the same card (scrollTop 20000 → 800), windowStart follows`,
       removed === 192 && ids(list)[0] === 'c192' && list.scrollTop === 800 && v._windowStart === 1000 + 192, JSON.stringify({ removed, first: ids(list)[0], st: list.scrollTop }));
+    // r17803: WHERE THE END WAS GOES WITH THE CARDS THAT STAY. A person pulled 30 px up from it, and a card of the reply has the oldest trimmed away
+    const pulled = (from) => { const l = fakeList({ st: 20000, cards }), w = mkView(l, { _stoodAt: { at: 20030, from }, _handWay: -1, _handWayAt: Date.now() }); w._trimTop(); return { ...w._stoodAt, st: l.scrollTop, up: w._wentUp() }; };
+    const known = pulled(1000), stale = pulled(999);
+    ok('r17803 …the top trim takes the place where the view last stood at its end along (20030 → 830 beside 20000 → 800): a small pull is still one; a place noted by another first card stays unknown',
+      known.st === 800 && known.at === 830 && known.from === 1192 && known.up === true && stale.at === 20030 && stale.from === 999 && stale.up === null, JSON.stringify({ known, stale }));
   }
   // ③ A FOLDED FAR END: 100 visible cards then 300 folded members of one run.
   //    Folded cards sit at their header (the nearest visible thing above), so
@@ -1167,6 +1253,7 @@ ok('desktop _showWin resumes the ChatView (the resume settle is armed from there
     const V = (over) => Object.assign(Object.create(ChatView.prototype), { _pinned: false, _extendingTop: false, ...over });
     ok('unit: at the live tail, unpinned, no page in flight → re-pin (the designed pin)', V({})._repinVerdict(true) === 'repin');
     ok('unit: …with an upward page in flight → skip (the wheel-up\'s own scroll never re-pins the view it just unpinned)', V({ _extendingTop: true })._repinVerdict(true) === 'skip');
+    ok('unit: …left by a person\'s own act (r17803) → no decision until they come back', V({ _leftEnd: true })._repinVerdict(true) === null);
     ok('unit: already pinned, or not at the tail → no decision', V({ _pinned: true })._repinVerdict(true) === null && V({})._repinVerdict(false) === null && V({ _extendingTop: true })._repinVerdict(false) === null);
     ok('the scroll handler routes its re-pin through _repinVerdict (skip traced as repinSkipPageUp) and _extendTop raises the flag with _loading and drops it in its finally',
       gateOf(/const repin = this\._repinVerdict\(atTail\);\n\s*if \(repin === 'skip'\) this\._trace\('repinSkipPageUp'/.test(cv)) && gateOf(/else if \(repin === 'repin'\) \{\n\s*this\._trace\('repin'/.test(cv))
