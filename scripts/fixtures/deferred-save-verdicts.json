@@ -970,7 +970,7 @@
   "why": "row note after the daemon ended"
  },
  {
-  "key": "browser-keeper · src/server/browser-keeper.js · create > settleAway · saveNow()",
+  "key": "browser-keeper · src/server/browser-keeper.js · create > settleAway · save()",
   "verdict": "none",
   "why": "not landed: the writer retries"
  },

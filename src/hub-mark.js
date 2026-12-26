@@ -114,13 +114,14 @@ function hubVerdict({ here, idDoc = null, claim = null, holder = null, self = fa
 
 /**
  * The OLD PLACE, read once, OFF the loop, bounded (`OLD_PLACE_MS`): does a data folder there still name this id?
- * → 'gone' (no id file there, or another id: the folder MOVED; `stands`: a data folder with another id is there) | 'holds' (it names this id: a COPY or a leftover — the doubt) |
- *   'unread' (an error other than «not there», or no answer in the bound: held, read again)
+ * → 'gone' (no id file there, or another id: the folder MOVED; `stands`: a data folder with another id is there) | 'holds' (it names this id: a COPY or a leftover — the doubt;
+ *   `itself`: and that very place, as the folder that ran there wrote it — a copy names the place it was copied from) |
+ *   'unread' (an error other than «not there», or no answer in the bound: held, read again). `boundMs` null: its caller bounds it
  */
 async function oldPlace(oldPath, id, { configRel = 'browser-env', boundMs = OLD_PLACE_MS, fsp = fs.promises, hereFile = null } = {}) {
   const file = path.join(String(oldPath), configRel, ID_FILE);
   let timer = null;
-  const late = new Promise((res) => { timer = setTimeout(() => res({ answer: 'unread', why: `the old place did not answer within ${Math.round(boundMs / 1000)} s` }), boundMs); if (timer && timer.unref) timer.unref(); });
+  const late = new Promise((res) => { if (boundMs !== null) timer = setTimeout(() => res({ answer: 'unread', why: `the old place did not answer within ${Math.round(boundMs / 1000)} s` }), boundMs); if (timer && timer.unref) timer.unref(); });
   const read = (async () => {
     try {
       const st = await fsp.stat(file);
@@ -129,7 +130,8 @@ async function oldPlace(oldPath, id, { configRel = 'browser-env', boundMs = OLD_
       if (hereFile) { let h = null; try { h = await fsp.stat(hereFile); } catch { h = null; } if (h && h.dev === st.dev && h.ino === st.ino) return { answer: 'gone', why: `${oldPath} reaches this data folder itself (a link its move left): a move` }; }
       if (!st.isFile() || st.size > SMALL_MAX) return { answer: 'unread', why: 'its id file is not a small file' };
       const doc = idDocOf({ state: 'data', value: JSON.parse(await fsp.readFile(file, 'utf8')) });
-      return doc && doc.id === id ? { answer: 'holds', why: `the data folder at ${oldPath} still names this id` } : { answer: 'gone', stands: true, why: `the data folder at ${oldPath} names another id` };
+      if (doc && doc.id === id) return { answer: 'holds', itself: doc.path === String(oldPath) || await fsp.realpath(String(oldPath)).then((real) => real === doc.path, () => false), why: `the data folder at ${oldPath} still names this id` };
+      return { answer: 'gone', stands: true, why: `the data folder at ${oldPath} names another id` };
     } catch (e) {
       if (e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')) return { answer: 'gone', why: `no data folder at ${oldPath} names this id` };
       return { answer: 'unread', why: `the old place could not be read: ${String((e && e.message) || e).slice(0, 160)}` };

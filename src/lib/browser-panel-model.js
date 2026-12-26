@@ -67,11 +67,13 @@ export function nameChips(r, x = {}) {
 /** 主开发 r15769: A REFUSED STOP SAYS WHAT WAS NOT ENDED, WHY, AND THE ONE ACT THAT MAKES STOP WORK — from the record's fact (`standingBy`, the
  *  keeper's saySweep), never from its English: processes answer on this profile that nothing proves VibeSpace's own (`unproven`), or that were
  *  started from another VibeSpace's data folder (`elsewhere`: as its launch file names it, also where that folder could not be read); with none of
- *  them left to name, who stands there now was not asked: the row asks for the press that looks again. `b` = the browser record as a view hands it
+ *  them left to name, who stands there now was not asked: the row asks for the press that looks again; so it does where nothing could be read of
+ *  what runs there (`unread`), and says that it is not known. `b` = the browser record as a view hands it
  *  → the sentence, or '' (it stopped, or what stands is named another way: its own error says it). The toast and the row say this one. */
 export function standsText(b, t = (s) => s) {
   const by = b && b.state === 'failed' && b.standing && b.standingBy && typeof b.standingBy === 'object' ? b.standingBy : null;
   const pid = (by && Array.isArray(by.procs) ? by.procs : []).map((x) => x && x.pid).filter((n) => Number.isInteger(n)).join(', ');
+  if (by && by.what === 'unread') return t('VibeSpace could not read what runs on this machine, so it is not known whether something still runs on this profile — press Stop again, and VibeSpace looks once more');
   if (!pid) return by && Array.isArray(by.procs) && !by.procs.length ? t('This browser is not marked as stopped yet — press Stop again, and VibeSpace checks whether anything still runs on this profile') : '';
   if (by.what === 'elsewhere' && by.folder) return t('Something still runs on this profile (process {pid}) and was not ended, because it seems to have been started from another VibeSpace folder ({folder}) — stop it in that VibeSpace, or end it by hand if that one is gone, then press Stop again', { pid, folder: String(by.folder) });
   return by.what === 'unproven' ? t('Something still runs on this profile (process {pid}) and was not ended, because VibeSpace cannot prove that it started it — end it on the machine VibeSpace runs on, then press Stop again', { pid }) : '';

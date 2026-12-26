@@ -5,7 +5,8 @@
 // THE LAW: nothing of the record's own is there to close, so no close is sent. Who stands there by now is asked, by the sweep, or, where the sweep asks nobody (a shared profile, a conversation's own
 // browser), of the process table: this VibeSpace's own ⇒ ended by its number; any other, and what could not be read ⇒ left, and the row names it for the next press, which asks again.
 //   ① a named profile   ② a shared one   ③ a conversation's own   ④ what is not proven   ⑤ what could not be read, and the second press   ⑥ a data folder that moved: the note goes along with a
-//   start that joins its driver, and another VibeSpace at the old place is another
+//   start that joins its driver, and another VibeSpace at the old place is another   ⑦ (主开发 r18014) the driver a record names, once more: a conversation's own, and the leftover of a move that was
+//   answered for under an older release   ⑧ the old place is looked at once a Stop, and never while a look is out
 //   RED beside each, by a changed copy of the one line it stands on.
 // THE RIG: scripts/lib/driver-proof-world.mjs. Run: node scripts/test-browser-driver-ended.mjs
 import './scratch.mjs';   // FIRST: the re-home before any of this suite's code
@@ -39,7 +40,7 @@ const ended = async (Kmod, tag, road, file, { unread = false, unseen = false, ol
   return { formed: was.state === 'ready' && own, pid, asked, ...first, ...(second ? { second: { pid: second, stands: stands(second) } } : {}), ...(its ? { page: stands(its) } : {}), ...(then ? { then } : {}) }; };
 const left = (x) => x.formed && x.stands && x.asked === 0 && x.state === 'failed', named = (x, what) => (x.by || {}).what === what && x.by.procs.some((d) => d.pid === x.pid), another = (x) => left(x) && named(x, 'elsewhere');
 const gone = (x) => x.formed && !x.stands && x.asked === 0 && x.state === 'stopped' && !x.by && x.said === '';
-const RELEASE = copyOf('closes-anyway', [['daemonSeenGone(rec) ? await endInItsPlace(rec, p, why, heldNow, yet) : null', 'daemonSeenGone(rec) ? null : null']]);
+const RELEASE = copyOf('closes-anyway', [['daemonSeenGone(rec) ? await endInItsPlace(rec, p, why, heldNow, yet, reads) : null', 'daemonSeenGone(rec) ? null : null']]);
 
 // ── ① ──
 console.log('— ① a named profile\'s, with another VibeSpace\'s in its session since');
@@ -77,7 +78,9 @@ ok(left(F) && named(F, 'unproven') && /this process names none/.test(F.said), 'o
 console.log('— ⑤ what could not be read, and the second press');
 const FIRST_ONLY = copyOf('asked-once', [['const there0 = rec.standing && ownGone', 'const there0 = false && ownGone']]);
 const U = await ended(K, 'unread', 'shared', copyFile, { unread: true }), Y = await ended(K, 'unread-twice', 'shared', 'mine', { unread: true, twice: true }), y = await ended(FIRST_ONLY, 'unread-twice-red', 'shared', 'mine', { unread: true, twice: true });
-ok(left(U) && !U.by && /the process table could not be read, so what runs in its folder by now is not known/.test(U.said), 'a table not read is not known: nothing is closed or ended, and the row says so', U);
+ok(left(U) && (U.by || {}).what === 'unread' && !U.by.procs.length && /^NOT known to be stopped — what runs on this profile could not be read, so a daemon of it may still run: not read \(.*the process table could not be read, so what runs in its folder by now is not known/.test(U.said) && !/still stands/.test(U.said), 'a table not read is not known: nothing is closed or ended, and the row says that, never that a daemon stands', U);
+const u = await ended(copyOf('unread-stands', [["unread = sw.left.every((d) => d.unread);", 'unread = false;']]), 'unread-red', 'shared', copyFile, { unread: true });
+ok(left(u) && !u.by && /still stands/.test(u.said), 'RED, the sentence of a driver that was seen: it says that one stands, and the row has no sentence of its own', u);
 ok(left(Y) && !Y.then.stands && Y.then.state === 'stopped' && Y.then.said === '', 'the next press reads it, and ends this VibeSpace\'s own', Y);
 ok(left(y) && y.then.stands && y.then.state === 'stopped', 'RED (asked at the first press alone): the second says stopped over a driver that runs', y.then);
 const B = await ended(K, 'copy-twice', 'shared', copyFile, { twice: true });
@@ -117,10 +120,51 @@ const taken = async (Kmod, tag, { later = false, same = false } = {}) => {
   const w = await world(Kmod, tag, { again: w1 }), first = w.kk.hubMark().kind; await w.kk.boot(); const kind = w.kk.hubMark().kind, r = await w.start(), mine = await endOne(r.launched); if (later) put(); const pid = await w.driver(path.join(was, 'browser-env', 'machine-x.json'));
   Object.assign(w.rec(), { pid, starttime: Number(startOf(pid)), state: 'ready' }); await w.kk.stop(w.p.id, { why: 'user' }); const now = { ...w.rec() }; w.end();
   return { formed: r1.code === 'ready' && own && first === 'away' && kind === 'mine' && r.code === 'ready' && mine, was, kinds: [first, kind], code: r.code, stands: stands(pid), state: now.state, by: now.standingBy || null, said: now.lastError || '' }; };
-const SEEN = "if (r && (r.stands || r.answer === 'holds')) hub.oldStands = true;", OURS = copyOf('old-place-is-ours', [[SEEN, '']]), G = await taken(K, 'taken'), g = await taken(OURS, 'taken-red');
+const SEEN = "if (r.stands || r.answer === 'holds') hub.oldStands = true;", OURS = copyOf('old-place-is-ours', [[SEEN, '']]), G = await taken(K, 'taken'), g = await taken(OURS, 'taken-red');
 ok(G.formed && G.stands && (G.by || {}).what === 'elsewhere' && G.by.folder === G.was && g.formed && !g.stands, 'another VibeSpace\'s folder at the old place is another\'s: its driver is left and named (RED, whatever names the old place taken for this one\'s: ended)', { G, g });
-const C = await taken(K, 'taken-later', { later: true, same: true }), c = await taken(copyOf('a-copy-is-ours', [[SEEN, 'if (r && r.stands) hub.oldStands = true;']]), 'taken-later-red', { later: true, same: true });
+const C = await taken(K, 'taken-later', { later: true, same: true }), c = await taken(copyOf('a-copy-is-ours', [[SEEN, 'if (r.stands) hub.oldStands = true;']]), 'taken-later-red', { later: true, same: true });
 ok(C.formed && C.stands && (C.by || {}).what === 'elsewhere' && C.by.folder === C.was && c.formed && !c.stands, '…so is one that was put there while this VibeSpace ran, also a copy of this very folder with its id file (RED, only another id counts: ended)', { C, c });
 
-await RIG.finish(ok, 11);
+// ── ⑦ ──
+console.log('— ⑦ the driver a record names, as a start of an older release left it');
+const TAKEN_7 = [['why = w.ours ? null : notThisOnes(rec, w);', 'why = null;']];
+/** a record that names a driver which runs with `file`; then a person's Stop. `road`: a named profile's, or a conversation's own (talk). `id`: the id file that is in that one's data folder by then (its path, for this keeper) */
+const joined = async (Kmod, tag, file, { road = 'named', idFile = null } = {}) => {
+  const w = await world(Kmod, tag); let id = w.p.id;
+  if (road === 'talk') { fs.rmSync(path.join(ST, `${TALK}.json`), { force: true }); await w.kk.ensureEphemeral({ browserKey: KEY, sessionId: 's-1', envPairs: PAIRS, sessionName: 'Talk', variant: 'N' }); id = w.kk._reg().profiles.find((x) => x.ephemeral).id; } else await w.start();
+  RIG.holdLaunched(); const rec = () => w.kk._reg().browsers[id], was = rec().state, own = await endOne(rec().pid), pid = await w.driver(file); if (road === 'talk') fs.writeFileSync(path.join(ST, `${TALK}.json`), JSON.stringify({ pid }));
+  Object.assign(rec(), { pid, starttime: Number(startOf(pid)) }); const hubIs = w.kk.hubMark(); if (idFile) fs.writeFileSync(path.join(path.dirname(file), HM.ID_FILE), JSON.stringify({ id: hubIs.id, path: idFile(tag) }));
+  const from = lines('calls.log').length; await w.kk.stop(id, { why: 'user' }); const now = { ...rec() }, asked = closes(from); w.end();
+  return { formed: was === 'ready' && own && hubIs.kind === 'mine' && hubIs.claimed, pid, stands: stands(pid), asked, state: now.state, names: now.pid, by: now.standingBy || null, said: now.lastError || '' }; };
+const T1 = await joined(K, 'talk-live', copyFile, { road: 'talk' }), t1 = await joined(copyOf('talk-live-is-ours', TAKEN_7), 'talk-live-red', copyFile, { road: 'talk' });
+ok(another(T1) && T1.names === null && t1.formed && !t1.stands && t1.asked > 0, 'a conversation\'s own browser whose record names another VibeSpace\'s driver, which runs: a Stop sends no close into its session, and lets that one go (RED, not asked whose it is: closed)', { T1, t1 });
+const LEFT = path.join(RIG.ROOT, 'left-behind', 'data'), leftFile = path.join(LEFT, 'browser-env', 'machine-x.json'); fs.mkdirSync(path.dirname(leftFile), { recursive: true });
+const X1 = await joined(K, 'leftover', leftFile, { idFile: () => LEFT }), x1 = await joined(copyOf('leftover-is-anothers', [[" || (old !== 'taken' && await isLeftover(folder, reads))", '']]), 'leftover-red', leftFile, { idFile: () => LEFT });
+ok(X1.formed && !X1.stands && X1.asked > 0 && X1.state === 'stopped' && X1.said === '' && another(x1), '«It moved here», answered under a release that noted the old place nowhere, and the old folder still stands: its id file names this VibeSpace\'s id and that very place, so the record\'s number and start decide (RED: told as another VibeSpace\'s, and never ended)', { X1, x1 });
+const X2 = await joined(K, 'a-copy-of-it', leftFile, { idFile: dataOf }), x2 = await joined(copyOf('a-copy-is-a-leftover', [[" && r.itself === true;", ';']]), 'a-copy-of-it-red', leftFile, { idFile: dataOf });
+ok(another(X2) && x2.formed && !x2.stands, '…but a copy of this folder that nobody has answered for yet names the place it was copied from: that one is another VibeSpace, and its driver is left (RED, the id alone: ended)', { X2, x2 });
+const NOT_A_FOLDER = path.join(RIG.ROOT, 'a-file'), under = path.join(NOT_A_FOLDER, 'data', 'browser-env', 'machine-x.json'); fs.writeFileSync(NOT_A_FOLDER, '');
+const X3 = await joined(K, 'a-file-there', under), x3 = await joined(copyOf('one-word-of-gone', [["(['ENOENT', 'ENOTDIR'].includes(r.e.code) ? false : null)", "(r.e.code === 'ENOENT' ? false : null)"]]), 'a-file-there-red', under);
+ok(X3.formed && !X3.stands && X3.state === 'stopped' && x3.formed && x3.stands && /lies in a folder that could not be read/.test(x3.said), 'a data folder whose place has a file by now is gone as well: number and start decide (RED: a folder that could not be read)', { X3, x3 });
+
+// ── ⑧ ──
+console.log('— ⑧ the old place, looked at once a Stop');
+/** a move the machine proves, and three drivers on a shared profile that name the old place, started since the record's own had ended; `silent`: that place gives no answer. What each press asks of it */
+const asks = async (Kmod, tag, { silent = false } = {}) => {
+  const old = `${tag}-was`, w1 = await world(K, old), r1 = await w1.start(), own = await endOne(r1.launched); w1.end(); SW.storeWriter().flushSync(); const was = dataOf(old), id = JSON.parse(fs.readFileSync(path.join(was, 'browser-env', HM.ID_FILE), 'utf8')).id, claim = HM.claimFileOf(HOME, id);
+  fs.writeFileSync(claim, JSON.stringify({ ...JSON.parse(fs.readFileSync(claim, 'utf8')), start: -1 })); fs.renameSync(was, dataOf(tag));
+  let rows = []; const w = await world(Kmod, tag, { again: w1, daemonTable: async () => rows, pathReadMs: 200 }); await w.kk.boot(); const kind = w.kk.hubMark().kind, r = await w.start(), mine = await endOne(r.launched);
+  w.kk._reg().profiles.find((x) => x.id === w.p.id).sharing = 'instance'; const pids = [1, 2, 3].map(() => stranger()); rows = pids.map((pid) => rowOf(pid, w.sess, path.join(was, 'browser-env', 'machine-x.json')));
+  const real = HM.oldPlace, waits = [], out = []; let n = 0; const beat = setInterval(() => { }, 50);   // (a look that gives no answer holds no process open, and neither does its bound)
+  HM.oldPlace = (...a) => { n++; return silent && waits.length < 1 ? new Promise((res) => { waits.push(() => real(...a).then(res)); }) : real(...a); };
+  const press = async () => { const n0 = n; await w.kk.stop(w.p.id, { why: 'user' }); out.push({ looks: n - n0, stand: pids.filter(stands).length, state: w.rec().state }); };
+  try { await press(); if (silent) { await press(); for (const x of waits) x(); await sleep(50); await press(); } } finally { HM.oldPlace = real; clearInterval(beat); for (const x of waits) x(); w.end(); }
+  return { formed: r1.code === 'ready' && own && kind === 'mine' && r.code === 'ready' && mine, out }; };
+const L = await asks(K, 'looks'), l = await asks(copyOf('asked-of-each', [['if (looked.has(key)) return looked.get(key);', '']]), 'looks-red');
+ok(L.formed && L.out[0].looks === 1 && L.out[0].stand === 0 && L.out[0].state === 'stopped' && l.formed && l.out[0].looks === 3, 'three drivers that name it, and one look answers for all of them: it is this folder\'s own old place, and they are ended (RED: one look for each)', { L: L.out, l: l.out });
+const I = await asks(K, 'silent', { silent: true }), i = await asks(copyOf('begun-beside-it', [['if (q && q.late) return null;', 'if (q && q.late) q = null;']]), 'silent-red', { silent: true });
+ok(I.formed && I.out.map((x) => x.looks).join() === '1,0,1' && I.out[0].stand === 3 && I.out[1].stand === 3 && I.out[0].state === 'failed' && I.out[2].stand === 0 && I.out[2].state === 'stopped', 'a place that gives no answer: nothing is proven by it, no second look is begun while the first is out, and once that one has ended the next press looks anew', I.out);
+ok(i.formed && i.out[1].looks === 1, 'RED (a look beside the one that is out): each press keeps one more thread of the hub', i.out);
+
+await RIG.finish(ok, 18);
 report();

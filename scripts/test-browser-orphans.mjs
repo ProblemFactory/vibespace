@@ -612,9 +612,9 @@ const HELD_ROWS = Object.freeze({
     endDisplay: PRIM('function endDisplay(rec, why) {'),
     endMarked: PRIM('async function endMarked(rec, p) {'),
     endKept: PRIM('async function endKept(rec, why, door = null) {'),   // row B-3f56: a start's end of what a record keeps, behind the ask whose it is
-    sweepNamespace: PRIM('async function sweepNamespace(rec, p, why) {'),
+    sweepNamespace: PRIM('async function sweepNamespace(rec, p, why, reads = readsOf()) {'),
     endProven: PRIM('async function endProven(rec, d, row, rows, {'),   // row B-3f56: the one end of a proven driver, for the sweep and for the next
-    endInItsPlace: PRIM('async function endInItsPlace(rec, p, why, heldNow, yet = []) {'),   // …a Stop whose own driver has ended
+    endInItsPlace: PRIM('async function endInItsPlace(rec, p, why, heldNow, yet = [], reads = readsOf()) {'),   // …a Stop whose own driver has ended
     scanDoor: PRIM('async function scanDoor(rec, scanMark, heldNow = null) {'),
     finishOwed: PRIM('async function finishOwed(rec, site) {'),   // r11604 F3: its callers are the person's End (after the lift) and the Stop's road after its judge
     attachStart: PRIM('async function attachStart(p, rec, prevRec, {'),
@@ -1116,7 +1116,7 @@ function orphansCopy(name, from, to) {
   ok(l7.state === 'ready' && l7.liveStands && !l7.lines.some((l) => /ENDED-BY-SEAM|CENSUS-THREW/.test(l)), '⑩ L7 a census tick 61 s and 122 s after a silent re-own: the record kept as not answered stays live and its daemon is never swept', l7);
   // 主开发 r11522: the anchor is the census's lookup as it stands (row B-456e U1 added «ownRec(r) &&»; the release's line is gone, so
   // the copy never formed and this control read null)
-  const KL7 = keeperCopy('census-blind', [["        const rec = named && (named.launch === 'attach' || byOwnHand(named) || !notThisOnes(named, await fileSays((d.env && d.env.AGENT_BROWSER_CONFIG) || '', { rec: named, pid: d.pid, start: d.starttime }))) ? named : null;", '        const rec = null;']]);
+  const KL7 = keeperCopy('census-blind', [["        const rec = named && (named.launch === 'attach' || byOwnHand(named) || !notThisOnes(named, await fileSays((d.env && d.env.AGENT_BROWSER_CONFIG) || '', { rec: named, pid: d.pid, start: d.starttime, reads }))) ? named : null;", '        const rec = null;']]);
   const l7r = KL7 ? await bootScene(KL7, 'l7-red', { ticks: true }) : null;
   ok(gateOf(l7r) && l7r.lines.some((l) => /ENDED-BY-SEAM/.test(l)), '⑩ L7 RED CONTROL (a census that does not count the kept record): the daemon is ended once its Chrome has not answered CDP for a minute', l7r);
 }
@@ -1245,7 +1245,7 @@ function orphansCopy(name, from, to) {
   ok(gateOf(prr) && /has not answered for 15 s \(2 tries\)/.test(prr.msg2), '⑩ (d) RED CONTROL (from the first refusal): the same two asks say 15 s', prr && prr.msg2);
   ok(/refused its session info \(browser_cli_unconfirmed\)/.test(sq.msg) && /the next command finds it/.test(sq.msg2), '⑩ (r9766, the wait) a refusal that is not silence starts no wait: the first SILENCE after it says the next command finds it', sq);
   ok(gateOf(sqr) && /has not answered for \d+ s \(2 tries\)/.test(sqr.msg2), '⑩ (the wait) RED CONTROL (every refusal counted): the first silence is told it has waited two tries', sqr && sqr.msg2);
-  ok(n1.state === 'failed' && /NOT stopped — a daemon of this profile still stands: a daemon \(vs-bk-000000b9: [\s\S]*?, and the process table could not be read \(its socket file [^)]*\/vs-bk-000000b9\.sock\): not proven, left\)/.test(n1.lastError), '⑩ MUST 2 NOT READ IS NEVER EMPTY: a table that threw keeps the session that did not answer LEFT and named («the process table could not be read») — a person\'s Stop reads failed, never stopped', n1.lastError);
+  ok(n1.state === 'failed' && /NOT known to be stopped — what runs on this profile could not be read, so a daemon of it may still run: not read \(vs-bk-000000b9: [\s\S]*?, and the process table could not be read \(its socket file [^)]*\/vs-bk-000000b9\.sock\): not proven, left\)/.test(n1.lastError) && !/still stands/.test(n1.lastError), '⑩ MUST 2 NOT READ IS NEVER EMPTY: a table that threw keeps the session that did not answer LEFT and named («the process table could not be read») — a person\'s Stop reads failed, never stopped, and the row says that it is not known, never that a daemon stands (主开发 r18014)', n1.lastError);
   ok(gateOf(n1r) && n1r.state === 'stopped', '⑩ MUST 2 RED CONTROL (a table that threw read as empty): the row says stopped while that session may stand', n1r && n1r.state);
   ok(Array.isArray(u) && u.length === 0 && u.unread === true, '⑩ MUST 2 the facts\' table: a /proc that cannot be read answers no rows MARKED unread (never a plain «none»)', { n: u.length, unread: u.unread });
   ok(b1.state === 'failed' && /pid 4000001 \(vs-bk-000000b9: it refused its session info: not proven, left\)/.test(b1.lastError) && !/dialog/.test(b1.lastError), '⑩ (b) + the leg gap: a session that REFUSED its info and has a process of this namespace in the table is named with that pid, «refused» — never «a page\'s own dialog» — and the row reads failed', b1.lastError);
