@@ -2,40 +2,28 @@
 // A STOP WHILE THE HUB STILL HOLDS A MESSAGE (row B-b4bf). The connection to a program was replaced while a picked mode was on its way: what is typed then waits in the hub, so that it runs in that mode, though the new
 // connection takes lines already. A Stop pressed in that time went behind it. Now it goes at once, and the message comes back into the box: the Stop wins over what waits, wherever it waits, and the pick stays on its way.
 // ① a turn runs · ② none does: no Stop is sent at all, and a message typed right behind it runs alone · ③ what a silent connection was given stays there · ④ no connection at all · ⑤ the product's own Stop · ⑥ pictures,
-// and every program's own list of messages · ⑦ a dispatch is over as its compaction is taken back · ⑧ everyone who types through that door has an entry. The scenes drive src/server/press-road.js, src/server/user-input.js
-// and src/server/session-stdout.js with the real parts of scripts/lib/bridge-world.mjs. RED CONTROLS: copies of the product with ONE edit. PURE of processes.
+// and every program's own list of messages. Whoever else types through that door: test-stop-held-askers. The scenes drive src/server/press-road.js, src/server/user-input.js and src/server/session-stdout.js with the real
+// parts of scripts/lib/bridge-world.mjs. RED CONTROLS: copies of the product with ONE edit; the legs of ④, ⑤ and ⑥ without one drive the same lines as ① and ②, in another place. PURE of processes.
 import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
-import { HEAL_MS, REPO, sleep, until, giveConsoleBack, bridge, reads, require, read, M, PRESS, SS, TYPED, REAL, CHATS, copyOf, inTurn, opens } from './lib/bridge-world.mjs';
+import { REPO, until, giveConsoleBack, bridge, require, read, M, PRESS, SS, TYPED, REAL, CHATS, PICK, copyOf, inTurn, hears, opens, replace, replaced, settled, setNextBridge } from './lib/bridge-world.mjs';
 
 const { ok, report } = checker();
-const PICK = 'set_permission_mode acceptEdits', box = (...words) => words.map((w) => w + '\n\n').join('');
+const box = (...words) => words.map((w) => w + '\n\n').join('');
 const is = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-/** a conversation whose connection was replaced while a picked mode was on its way: the pick went into one that nobody reads, and what is typed now waits until it was given to this one */
-const replaced = (K, { runs = true, backend = 'claude', ...more } = {}) => {
-  const v = inTurn(K, { draws: true, backend, ...more }), A = K.adapterRegistry.get(backend);
-  v.words = []; reads(v, (f) => { const c = f.type === 'user' ? f.message.content : f.type === 'chat-input' ? f.text : null; if (c !== null) v.words.push(typeof c === 'string' ? c : c.map((b) => b.text || `(${b.type})`).join(' ')); });
-  if (!runs) v.s._isStreaming = false;
-  v.on(bridge()).connect();
-  K.PR.pressMode(v.s, v.id, A, 'acceptEdits');
-  v.on(bridge({ prog: v.prog })).connect(); opens(v);
-  v.stop = (o = { person: true }) => K.PR.pressStop(v.s, v.id, A, o);
-  v.chip = (msgId) => v.s._normalizer.messages.filter((m) => m.role === 'user').map((m) => m.queueState || null)[msgId];
-  v.toast = () => v.ops.filter((o) => o.subtype === 'queue-putback').map((o) => [o.n, o.images].join());
-  return v;
-};
-/** the program has read that many lines, and there was time for one more. A copy that never sends the last ones is not waited for: `red`, how many it does send */
-const settled = async (v, n) => { await until(() => v.prog.lines.length >= n, 1500); await sleep(HEAL_MS); }, of = (K, n, red) => (K === REAL ? n : red);
+const chip = (v, n) => v.s._normalizer.messages.filter((m) => m.role === 'user').map((m) => m.queueState || null)[n], toast = (v) => v.ops.filter((o) => o.subtype === 'queue-putback').map((o) => [o.n, o.images].join());
+/** how many lines a scene waits for: a copy that never sends the last ones is not waited for (`red`, how many it does send) */
+const of = (K, n, red) => (K === REAL ? n : red);
 
 console.log('① a turn runs');
 const inATurn = async (K, how) => {
   const v = replaced(K), told = []; v.box('typed since'); v.type('go on'); v.type('and on');
   v.stop(how ? { ...how, read: () => told.push('read'), lost: () => told.push('lost') } : undefined);
-  const at = v.lines(), chips = [v.chip(0), v.chip(1)], marks = v.marks(), runs = v.s._isStreaming; await settled(v, 2); v.done();
-  return { at, lines: v.lines(), box: v.box(), chips, toast: v.toast(), codes: v.codes(), marks, runs, told };
+  const at = v.lines(), chips = [chip(v, 0), chip(v, 1)], marks = v.marks(), runs = v.s._isStreaming; await settled(v, 2); v.done();
+  return { at, lines: v.lines(), box: v.box(), chips, toast: toast(v), codes: v.codes(), marks, runs, told };
 };
 const one = await inATurn(REAL), r1 = await inATurn(copyOf('behind-what-waits', { [PRESS]: [['deps.heldBack?.(sessionId) && ', 'false && ']] }));
 ok(one.at === 'interrupt' && one.lines === `interrupt,${PICK}` && one.runs === true && one.marks === 'true,true' && one.codes === '', 'the Stop goes at the press, for the turn that runs; the messages never go, and the pick goes at its time', one);
@@ -60,6 +48,11 @@ const began = async (K) => { const v = replaced(K, { runs: false }); v.type('go 
 const be = await began(REAL), rbe = await began(copyOf('whatever-opened', { [TYPED]: [['alone.opened === (Number(session._turnOpenedAt) || 0)', 'true']] }));
 ok(be.at === 'interrupt' && be.box === box('go on') && be.runs === true, 'the program began a turn by itself while the message waited: the Stop goes, for that turn', be);
 ok(rbe.at === '' && rbe.runs === false, 'RED (that turn is not asked for): it runs on, and the page says that nothing does', rbe);
+// …and whoever counts the turns that begin (a reset mark's one proof is spent with the first) hears of this one as it goes, not as it is typed
+const begins = async (K, stop) => { const v = replaced(K, { runs: false }); v.type('go on'); const typed = v.begun(); if (stop) v.stop(); await settled(v, stop ? 1 : 2); v.done(); return [typed, v.begun()].join(); };
+const bg = [await begins(REAL, true), await begins(REAL, false)], rbg = await begins(copyOf('begun-as-typed', { [TYPED]: [['if (held) begins = tell; else tell();', 'tell();']] }), true);
+ok(is(bg, ['0,0', '0,1']), 'a message that is taken back began no turn, and one that goes begins it as it goes', bg);
+ok(rbg === '1,1', 'RED (told as it is typed): a turn is said to begin, and none runs', rbg);
 
 console.log('③ a connection that has said nothing yet');
 const silent = async (K) => {
@@ -79,6 +72,40 @@ const again = async (K) => {
 const ag = await again(REAL), rag = await again(copyOf('nothing-ends-the-hold', { [SS]: [['&& !inputRoad.unanswered(session)) held.go?.();', '&& false) held.go?.();']] }));
 ok(ag.box === box('one') && ag.lines === `${PICK},interrupt,user` && ag.end === ag.lines && ag.codes === '', 'it is taken back too; the pick goes at once, for that connection speaks, and so does what is typed behind the Stop', ag);
 ok(rag.box === box('one') && rag.lines === 'interrupt' && rag.end === rag.lines, 'RED (nothing ends the hold): the pick and the next message stand there still', rag);
+// …the same, and it says nothing in that half second either: what is typed behind the Stop is written into it at once, and the end of the half second finds nothing left to give. (The Stop comes right behind the opening, the first word behind that end, in front of the hub's next look: by the timers' own order)
+const slowly = async (K) => {
+  const v = hears(inTurn(K, { draws: true })); let b = null; v.s._isStreaming = false; v.on(bridge({ prog: v.prog, slow: true })); v.type('one');
+  setNextBridge(() => { const first = !b, next = bridge({ prog: v.prog, slow: true }); if (first) { b = next; queueMicrotask(() => { v.stop(); v.type('next'); setTimeout(() => b.connect(), 1000); }); } return next; });
+  await until(() => v.words.length > 0); await settled(v, of(K, 1, 2)); v.done(); return { words: v.words, lines: v.lines(), box: v.box(), codes: v.codes() };
+};
+const sl = await slowly(REAL), rsl = await slowly(copyOf('given-once-more', { [SS]: [['session.pty !== pty || !held.replaying) return;', 'session.pty !== pty) return;']] }));
+ok(is(sl.words, ['next']) && sl.lines === 'user' && sl.box === box('one') && sl.codes === '', 'the message typed then runs once, and the one before it stands in the box', sl);
+ok(is(rsl.words, ['next', 'next']), 'RED (that end gives what it was given): it runs twice', rsl);
+// …an older Stop that waits behind that line: with the line taken back nothing runs, so neither of the two is sent
+const older = async (K) => {
+  const v = inTurn(K, { draws: true }), at = {}; let once = false; v.s._isStreaming = false; v.on(bridge({ prog: v.prog, slow: true })); v.type('one'); v.stop(); at.first = v.lines();
+  opens(v, () => { if (once) return; once = true; v.stop(); Object.assign(at, { lines: v.lines(), box: v.box(), runs: v.s._isStreaming }); });
+  await until(() => once); await settled(v, of(K, 0, 1)); v.done(); return { ...at, end: v.lines(), codes: v.codes() };
+};
+const ol = await older(REAL), rol = await older(copyOf('judged-before-it-is-idle', { [SS]: [['settle?.(typed);\n  if (held.lines.length <= from && !inputRoad.unanswered(session)) held.go?.();', 'if (held.lines.length <= from && !inputRoad.unanswered(session)) held.go?.();\n  settle?.(typed);']] }));
+ok(ol.first === '' && ol.lines === '' && ol.end === '' && ol.box === box('one') && ol.runs === false && ol.codes === '', 'a second Stop takes the line back that an older one waits behind: nothing runs, and the program reads neither', ol);
+ok(rol.lines === 'interrupt', 'RED (the hold ends first): the older one is judged as if the line ran, and the program reads it', rol);
+// …two picks with a message between them, and the Stop takes that message back: both picks stand in front of what is typed next
+const picks = async (K) => {
+  const v = hears(inTurn(K, { draws: true })), pick = (mode) => K.PR.pressMode(v.s, v.id, K.adapter, mode); v.on(bridge({ prog: v.prog, slow: true })); v.type('one'); pick('acceptEdits'); v.type('two'); pick('bypassPermissions');
+  v.stop(); v.type('three'); v.s.pty.connect(); await settled(v, 4); v.done(); return { lines: v.lines(), words: v.words, box: v.box() };
+};
+const pk = await picks(REAL), rpk = await picks(copyOf('the-place-it-had', { [SS]: [['  inputRoad.takenOff(session, held.lines.length);\n', '']] }));
+ok(pk.lines === `user,${PICK},set_permission_mode bypassPermissions,user` && is(pk.words, ['one', 'three']) && pk.box === box('two'), 'the next message runs in the mode that was picked last', pk);
+ok(rpk.lines === `user,${PICK},user,set_permission_mode bypassPermissions`, 'RED (the pick keeps its place behind two lines): it goes behind the message, which runs in the mode before', rpk);
+// …an answer waits its half second behind first words that are not a connection's own, and a pick behind it: the end of the hold hurries neither
+const answers = async (K) => {
+  const v = inTurn(K, { draws: true }); v.ask(v.first, 'R1', 'T1'); const b = v.deaf(); v.press('R1', false); K.PR.pressMode(v.s, v.id, K.adapter, 'acceptEdits'); b.connect('a link that speaks\n'); v.type('go on');
+  v.stop(); const at = v.lines(), back = v.box(); await settled(v, 3); v.done(); return { at, back, lines: v.lines() };
+};
+const an = await answers(REAL), ran = await answers(copyOf('past-the-answer', { [SS]: [['held.lines.length <= from && !inputRoad.unanswered(session)) held.go', 'held.lines.length <= from) held.go']] }));
+ok(an.at === 'interrupt' && an.back === box('go on') && an.lines === `interrupt,answer deny,${PICK}`, 'the Stop goes at once, the answer and the pick at their time', an);
+ok(ran.at.startsWith('answer deny'), 'RED (whatever waits goes with the hold): the answer is written at once, into what may be no connection yet', ran);
 // …and the connection takes the first of two lines and no more: the second comes back, the first is not written twice. The Stop comes right behind that write, in front of every timer: the hub's own look at a typed line, late on a busy machine, opens another connection and gives it the second line alone
 const broke = async (K) => { const v = replaced(K), to = v.s.pty, write = to.write; let n = 0; to.write = (l) => { if (l.includes('"type":"user"') && n++ === 1) { queueMicrotask(() => v.stop()); throw new Error('it takes nothing'); } return write.call(to, l); }; v.type('one'); v.type('two'); await until(() => n > 1); await settled(v, of(K, 3, 4)); v.done(); return { n, lines: v.lines(), words: v.words, box: v.box() }; };
 const br = await broke(REAL), rbr = await broke(copyOf('from-the-first-again', { [SS]: [['let i = held.from; i < held.lines.length', 'let i = from; i < held.lines.length']] }));
@@ -102,9 +129,18 @@ ok(own.at === 'interrupt' && own.box === one.box && own.marks === 'false,true' &
 console.log('⑥ what comes back');
 const shot = async (backend) => {
   const v = replaced(REAL, { backend }); v.type(JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBORw0KGgo=' } }, { type: 'text', text: 'look at /tmp/a b.txt' }] } }));
-  v.stop(); const r = { box: v.box(), chip: v.chip(0), toast: v.toast(), ring: v.s.buffer.split('\n').filter((l) => l.includes('queue_dropped')).length }; v.done(); return r;
+  v.stop(); const r = { box: v.box(), chip: chip(v, 0), toast: toast(v), ring: v.s.buffer.split('\n').filter((l) => l.includes('queue_dropped')).length }; v.done(); return r;
 };
 for (const backend of CHATS) { const r = await shot(backend); ok(is(r, { box: box('look at /tmp/a b.txt'), chip: 'removed', toast: ['1,1'], ring: 1 }), `${backend}: the words with the path in them, the picture named as one that does not come back; its own list of messages reads the record`, r); }
+
+// …a long one stands in a file: nobody will read that any more, and its words come back cut, as a wrapper's queue gives them back
+const LONG = 'a long story '.repeat(6000), long = async (K) => {
+  const v = inTurn(K, { draws: true }); v.s._wrapperFrameFile = true; await v.typed.landing(v.id, LONG, { msgId: 'long' }); replace(v); v.type(LONG, { msgId: 'long' });
+  const file = JSON.parse(v.s._bridgeHeldInputs.lines.at(-1)).path || '', stood = fs.existsSync(file); v.stop(); const gone = await until(() => !fs.existsSync(file), of(K, 4000, 200)); v.done(); return { stood, gone, cut: v.box() === box(LONG.slice(0, 20000)), toast: toast(v) };
+};
+const lo = await long(REAL), rlo = await long(copyOf('its-file-stays', { [TYPED]: [['for (const o of off) if (o.file) dropFrame(o.file);', '']] }));
+ok(is(lo, { stood: true, gone: true, cut: true, toast: ['1,0'] }), 'a message of 78 000 characters: its file goes, and 20 000 of them stand in the box', lo);
+ok(rlo.stood && !rlo.gone, 'RED (its file is left): it stands there for good', rlo);
 
 // …«Send again» on a message that was not delivered: the new one is taken back, so the old bubble takes a press again
 const UD = 'src/server/undelivered-door.js';
@@ -117,37 +153,5 @@ const se = sentAgain(require(path.join(REPO, UD))), rse = sentAgain(M.load(UD, a
 ok(is(se.r, ['sent', 'pending', 'sent']) && se.back === box('once more'), '«Send again»: the words come back into the box, and the button on the old message can be pressed again', se);
 ok(is(rse.r, ['sent', 'pending', 'pending']), 'RED (its door is not told): the button answers «pending» for good', rse);
 
-console.log('⑦ a dispatch');
-const WD = 'src/server/worker-dispatch.js', CID = '0b4bf000-0000-4000-8000-000000000001';
-const dispatched = async (module, stop, late = 0) => {
-  const v = replaced(REAL, { runs: false }), did = [], led = new Map(), bounds = []; let shift = 0; v.s.claudeSessionId = v.s.backendSessionId = CID;
-  const ge = { reach: () => 'messageable', sharesGroup: () => true, get: () => null, dispatchLedger: { get: (k) => led.get(k), set: (k, p) => led.set(k, { ...led.get(k), ...p }) }, sendToAgent: async () => { did.push('the brief'); return { ok: true, group: { id: 'g' }, message: null, woke: [] }; } };
-  const mayWake = () => { did.push('a wake, reserved'); return true; }; mayWake.refund = () => did.push('…given back');
-  const d = module.create({ activeSessions: v.act, getGroups: () => ge, getSendUserInput: () => v.typed.send, authorizeSpend: () => ({ ok: true, identity: { key: 'a', name: 'A' }, hold: 'h' }), noteSpend: () => did.push('a turn, counted'), releaseSpend: () => did.push('the turn, given back'), waitMs: 20000, now: () => Date.now() + shift, ...(late ? { awaitEnd: async (wid, o) => { bounds.push(o.timeoutMs); return { ended: false, waitedMs: 1 }; } } : {}) });
-  const going = d.dispatch({ from: 'asker', target: { cid: CID }, text: 'the brief', mayWake });
-  await until(() => v.s._streamingKind === 'compacting'); const label = !!v.s._streamingLabel, early = did.join(); shift = late;
-  if (stop) v.stop(); const r = await going; await settled(v, 1); d.close(); v.done();
-  return { ok: r.ok, code: r.code || null, label, early, did, bounds, lines: v.lines(), box: v.box(), runs: [v.s._isStreaming, v.s._streamingLabel, v.s._streamingKind], ledger: [...led.values()].map((e) => [e.compactAt > 0, e.deliveredAt > 0].join()) };
-};
-const wd = require(path.join(REPO, WD)), copy = (tag, from, to) => M.load(WD, anchored(read(WD), from, to, tag), tag);
-const di = await dispatched(wd, true), rdi = await dispatched(copy('the-brief-all-the-same', 'if (compaction.stopped) {', 'if (false) {'), true), dw = await dispatched(wd, false), rdw = await dispatched(copy('counted-at-once', 'if (sent.held) {', 'if (false) {'), false);
-ok(di.ok === false && di.code === 'stopped_first' && di.label && is(di.did, ['a wake, reserved', 'the turn, given back', '…given back']) && di.lines === PICK && di.box === '' && is(di.runs, [false, '', null]) && is(di.ledger, ['false,false']), 'its compaction is taken back: no brief follows, nobody is woken, what it held is given back, nothing stands in the person\'s box, and the same dispatch may be sent again', di);
-ok(rdi.did.includes('the brief'), 'RED (the rest of it goes on): the brief is sent into the conversation that was just stopped', rdi.did);
-ok(dw.ok === true && dw.early === 'a wake, reserved' && is(dw.did, ['a wake, reserved', 'a turn, counted', 'the brief']) && dw.lines === `${PICK},user`, 'with no Stop it goes behind the pick, and its turn is counted once it went', dw);
-ok(rdw.early === 'a wake, reserved,a turn, counted', 'RED (counted as it is typed): a turn is counted that a Stop may still take back', rdw.early);
-const lt = await dispatched(wd, false, 15000), rlt = await dispatched(copy('a-bound-for-each-wait', 'Math.max(1, waitMs - (now() - t0))', 'waitMs'), false, 15000);
-ok(lt.ok === true && lt.bounds.length === 1 && lt.bounds[0] > 0 && lt.bounds[0] <= 5000, 'a compaction that went late: both waits stand under one bound', lt.bounds);
-ok(is(rlt.bounds, [20000]), 'RED (each wait has the whole bound): the answer comes when nobody waits for it any more', rlt.bounds);
-
-console.log('⑧ who types through that door');
-{
-  const files = ['server.js', ...fs.readdirSync(path.join(REPO, 'src'), { recursive: true }).filter((f) => f.endsWith('.js') && !f.startsWith('lib' + path.sep)).map((f) => path.join('src', f))];   // the page's own files (src/lib) hold no such door
-  /** the origins a text's calls of that door name; one that names none is `ws` (its default), one that names it by anything but a word is unread */
-  const origins = (text) => [...text.matchAll(/\bsendUserInput\((?!\))/g)].map((m) => { let j = m.index + m[0].length; for (let d = 1; d && j < text.length; j++) d += text[j] === '(' ? 1 : text[j] === ')' ? -1 : 0; const call = text.slice(m.index, j); return (/\borigin: '([\w-]+)'/.exec(call) || [])[1] || (call.includes('origin') ? 'unread' : 'ws'); });
-  const seen = new Set(files.flatMap((f) => origins(read(f)))), listed = Object.keys(REAL.UI.ASKERS);
-  ok(is([...seen].sort(), [...listed].sort()), 'each asker has an entry that says what it does with a line that is given back, and each entry an asker', { seen: [...seen], listed });
-  ok(!listed.includes(origins("const r = sendUserInput(sid, text, { msgId: 'x', origin: 'new-door' });")[0]), 'RED (a planted asker): it has none');
-  ok(is(listed.filter((o) => REAL.UI.ASKERS[o] !== 'box'), ['dispatch', 'group-handover']), 'every asker but two is a person: the words go back into the box');
-}
 giveConsoleBack();
 report();

@@ -6031,7 +6031,7 @@ function markProofLandsStill(session, mp) {
   return lands !== mp.member ? { why: 'the conversation no longer lands on it', code: 'moved' } : null;
 }
 function markProofStartRuns(sid, p, live, now = Date.now(), told = false) {
-  if (!p || p.cause !== 'start' || p.sentAt || !(told || (live && live._isStreaming === true))) return;
+  if (!p || p.cause !== 'start' || p.sentAt || !(told || (live && live._isStreaming === true && !live._bridgeHeldInputs?.replaying))) return;   // (row B-b4bf: a message that waits here for a connection set that mark, and no turn runs yet)
   p.sentAt = now; markProofSpend(p.keys); markProofSpentOnDisk(p, now);
   console.log(`[pool] ${sid}: the reset mark's proof — the new conversation's first turn runs on ${p.member}; the mark is spent now (one turn tells)`);
 }

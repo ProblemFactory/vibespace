@@ -68,7 +68,7 @@ const { requestInFlight, noteTurnFlight, noteRequestSent, localCommandText } = r
 const { watchStdin, nthAct } = require('./input-road.js');   // the broken-stdin detector, one function for a typed message and an answer
 const { dropStop, narrows, undone, notReached, BY_A_CARD } = require('./press-road.js');
 const { droppedRecordFor } = require('../queue-putback.js');
-/** WHO TYPES THROUGH THIS DOOR, and what each does with a line that a Stop took back before any connection had it (row B-b4bf, `heldBack` below; pinned: scripts/test-stop-held.mjs). `box`: a person's words, they go back into the
+/** WHO TYPES THROUGH THIS DOOR, and what each does with a line that a Stop took back before any connection had it (row B-b4bf, `heldBack` below; pinned: scripts/test-stop-held-askers.mjs). `box`: a person's words, they go back into the
  *  conversation's input box, as what waits in a wrapper does. Else its asker is told (`told.back`), does no more of what it asked for, and wakes the conversation by itself for nothing of it. */
 const ASKERS = Object.freeze({
   ws: 'box',                 // the page's composer, and «Send again» (src/server/undelivered-door.js: told too, its old bubble takes a press again)
@@ -85,9 +85,12 @@ const STOP_SETTLE_MS = 35 * 1000;
 const SENT = require('./sent-record.js'); // B-9a2e: what VibeSpace itself sent (instant, length, digest, kind — never the words)
 /** The words a send carries: a client-built frame (a picture beside them) is its text blocks — what the transcript keeps. */
 const framed = (text) => { try { const j = JSON.parse(text), c = j && j.type === 'user' && j.message ? j.message.content : null; return Array.isArray(c) ? c : []; } catch { return []; } };
-/** What a send gives back (row B-b4bf), as a wrapper does with one of its own: the words, and the pictures and files beside them by name, never carried (src/queue-putback.js) */
-const wordsBack = (text) => { const b = framed(text); return b.length ? b.filter((x) => x && x.type === 'text' && typeof x.text === 'string').map((x) => x.text).join('\n') : text; };
-const besideWords = (text) => framed(text).filter((b) => b && b.type && b.type !== 'text').map((b) => ({ type: b.type, mime: b.source && b.source.media_type, name: b.title }));
+/** What a send gives back (row B-b4bf), as a wrapper does with one of its own: the words, and the pictures and files beside them by name, never carried (src/queue-putback.js). Its frame is read once: the Stop goes behind this */
+function givenBack({ text, msgId, at }) {
+  const blocks = framed(text), b = blocks.filter((x) => x && x.type);
+  return { msgId, ts: at, text: blocks.length ? b.filter((x) => x.type === 'text' && typeof x.text === 'string').map((x) => x.text).join('\n') : text,
+    attachments: b.filter((x) => x.type !== 'text').map((x) => ({ type: x.type, mime: x.source && x.source.media_type, name: x.title })) };
+}
 function wordsOfFrame(text) { try { const j = JSON.parse(text); if (j && j.type === 'user' && j.message) { const c = j.message.content; return Array.isArray(c) ? c.filter((b) => b && b.type === 'text').map((b) => b.text || '').join('') : String(c == null ? '' : c); } } catch { } return text; }
 /** B-574d «big message»: under this many characters a text's frame is under 64 KiB in every harness's form, however it is escaped (a
  *  character becomes 6 at the most, plus the marks) — such a send is never weighed; the wait for a frame's file is bounded by the second */
@@ -199,27 +202,26 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
   }
   /** A STOP TAKES BACK WHAT THE HUB STILL HOLDS (row B-b4bf; src/server/press-road.js pressStop, a person's and the product's own): lines typed behind a pick that is still on its way, or while no bridge stands. No bridge was
    *  given them, so none of them runs any more: the Stop wins over what waits, wherever it waits. A person's go back into the box by the one record and the one writer; any other goes to its asker (`ASKERS`).
-   *  Where no turn ran but for these lines, the conversation is idle again: they alone had set it running. The pick stays on its way. → how many */
+   *  Where no turn ran but for these lines, the conversation is idle again: they alone had set it running (`idleWithout`, told before an older Stop that waits behind them is judged). The pick stays on its way. → how many */
   let backSeq = 0;
   function heldBack(sessionId) {
-    const session = activeSessions.get(sessionId), off = session ? takeUngiven(session) : [];
+    const session = activeSessions.get(sessionId), off = session ? takeUngiven(session, (typed) => { if (!idleWithout(session, typed)) return; session._streamingLabel = ''; session._streamingKind = null; broadcastToSession(session, sessionId, { type: 'streaming-label', sessionId, label: '', kind: null }); }) : [];
     if (!off.length) return 0;
-    const alone = off.filter((o) => !o.ran).pop();   // the last one typed while nothing ran…
-    if (alone && alone.opened === (Number(session._turnOpenedAt) || 0)) {   // …and no turn has opened since
-      session._isStreaming = false; noteTurnFlight(session, Date.now());
-      session._streamingLabel = ''; session._streamingKind = null;
-      broadcastToSession(session, sessionId, { type: 'streaming-label', sessionId, label: '', kind: null });
-    }
     for (const o of off) if (o.file) dropFrame(o.file);   // nobody will read it
     const own = off.filter((o) => ASKERS[o.kind] === 'box'), others = off.filter((o) => !own.includes(o));
     log(`[${sessionId}] a Stop took back ${off.length} line(s) that no connection was given yet: ${own.length} of the person's, back into the box${others.length ? `; ${others.map((o) => o.kind).join(', ')}: its asker is told` : ''}`);
     if (own.length) {
-      const record = adapterRegistry.get(session.backend).droppedRecord(droppedRecordFor(own.map((o) => ({ msgId: o.msgId, ts: o.at, text: wordsBack(o.text), attachments: besideWords(o.text) })), { dropId: `hub-${Date.now().toString(36)}-${++backSeq}` }));
+      const record = adapterRegistry.get(session.backend).droppedRecord(droppedRecordFor(own.map(givenBack), { dropId: `hub-${Date.now().toString(36)}-${++backSeq}` }));
       session.buffer = trimRing(session.buffer + JSON.stringify(record) + '\n', session, sessionId);
       giveBack(session, sessionId, record);
     }
     for (const o of off) { try { o.told?.back?.(); } catch (e) { log(`[${sessionId}] the asker of a line that was taken back (${o.kind}) threw: ${(e && e.code) || 'an error'}`); } }
     return off.length;
+  }
+  function idleWithout(session, off) {
+    const alone = off.filter((o) => !o.ran).pop();   // the last one typed while nothing ran…
+    if (alone && alone.opened === (Number(session._turnOpenedAt) || 0)) { session._isStreaming = false; noteTurnFlight(session, Date.now()); return true; }   // …and no turn has opened since
+    return false;
   }
   function send(sessionId, text, { msgId: givenMsgId = null, origin = 'ws', by = null, steer = false, door = null, told = null } = {}) {
     const session = activeSessions.get(sessionId);
@@ -353,8 +355,8 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
       }
     }
     const wasInFlight = requestInFlight({ isStreaming: session._isStreaming, turnState: session._turnState }); // read BEFORE the flag write
-    let held = false;   // `told` (an asker with something of its own to do): `went` once a bridge was given the line that waits, `back` if a Stop took it back before that
-    try { held = writeSessionInput(session, payloadLine, { kind: origin, msgId, text, at: Date.now(), ran: wasInFlight || session._turnState === 'requires_action', opened: Number(session._turnOpenedAt) || 0, file: (T && T.file) || null, told, went: () => told?.went?.() }) === true; }   // session-stdout's ONE typed-input write: a bridge that never spoke holds it for the heal (B-c20d)
+    let held = false; let begins = null, gone = false;   // `told` (an asker with something of its own to do): `went` once a bridge was given the line that waits, `back` if a Stop took it back before that, `ended` if the conversation was over before that
+    try { held = writeSessionInput(session, payloadLine, { kind: origin, msgId, text, at: Date.now(), ran: wasInFlight || session._turnState === 'requires_action', opened: Number(session._turnOpenedAt) || 0, file: (T && T.file) || null, told, went: () => { gone = true; told?.went?.(); begins?.(); begins = null; }, ended() { if (held && !gone) idleWithout(session, [this]); told?.ended?.(); } }) === true; }   // session-stdout's ONE typed-input write: a bridge that never spoke holds it for the heal (B-c20d)
     catch (e) {
       log(`[${sessionId}] chat-input write failed (${origin}): ${e.message}`);
       return { ok: false, code: 'send_failed', error: 'writing to the session failed: ' + e.message };   // 主开发 r11325 G3: true through every door (a press too)
@@ -401,7 +403,7 @@ function createUserInputSender({ activeSessions, adapterRegistry, BUFFERS_DIR, b
     }
     // 主开发 r8941 (1) + r9062 (3): a reset mark's start is SENT by a sending that WENT — after the person's words were written to the
     // conversation (never before a write that can still fail), never for a local command that sends no turn (a first message `/model …`)
-    if (!wasInFlight && noteTurnSending && !session._lastSendLocal) { try { noteTurnSending(session); } catch { } }
+    if (!wasInFlight && noteTurnSending && !session._lastSendLocal) { const tell = () => { try { noteTurnSending(session); } catch { } }; if (held) begins = tell; else tell(); }   // …and of one that still waits here (row B-b4bf) as it goes: a Stop may take it back
     SENT.noteFor(session, { text: wordsOfFrame(text), kind: handing ? 'peer' : human ? 'typed' : 'dispatch' });   // B-9a2e: the typed door's own record — a rebuild tells the person's words from a machine's (B-02a3 at the restack: a group hand-over's frame carries other sessions' words — `peer`, never the person's `typed`)
     if (userMsg && !handing) {   // B-02a3: a group hand-over draws no record of its own — the groups engine's cards do, once it was handed
       // verify r1 ① (lane worker-dispatch): the live record of a frame an AGENT typed carries who typed it — the

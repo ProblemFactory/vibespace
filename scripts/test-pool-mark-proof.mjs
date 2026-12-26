@@ -678,7 +678,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     // ── r7397 (3) THE START ROAD (r8865 (4): a CHANGE to 2.369.432 — the spend moves from the choice to the first turn's sending): the mark
     // RESERVED at the spawn, bound to its conversation by ITS OWN create (the created frame's `proof`), spent when a turn runs; a bound start
     // that sends no turn lapses — «not tried» in it, «not tried» on the ROW, the mark given back (the next wall takes it)
-    const startScene = async (E, { runs = false, died = false, other = false } = {}) => {
+    const startScene = async (E, { runs = false, died = false, other = false, taken = false } = {}) => {
       const v = world({ E }); if (!v) return null;
       const nm = (x) => (x === v.M ? 'M' : x === v.X ? 'X' : x === v.Y ? 'Y' : x);
       const first = v.cap(() => v.eng.poolChooserForModel(v.P, { model: 'sonnet', startProofId: 'sp-1' }));
@@ -689,6 +689,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       const real = Date.now; let out = null;
       try {
         if (runs) { Date.now = () => real() + 3 * MIN; n1._isStreaming = true; v.wall(v.mk('probe'), v.X); }
+        if (taken) { Date.now = () => real() + 3 * MIN; Object.assign(n1, { _isStreaming: true, _bridgeHeldInputs: { replaying: true } }); v.wall(v.mk('probe'), v.X); Object.assign(n1, { _isStreaming: false, _bridgeHeldInputs: null }); }   // row B-b4bf: its first message waits in the hub, the sweep looks, then a Stop takes it back
         if (died) { Date.now = () => real() + 3 * MIN; n1._turnStartedAt = Date.now(); v.sessions.delete('n1'); }   // r7633 (3): its first turn ran, then its process died before any look
         Date.now = () => real() + 11 * MIN;
         if (runs) n1._isStreaming = true;
@@ -709,6 +710,11 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
     }
     const stRun = await startScene(engReal, { runs: true });
     ck(`mark proof (r7397 (3)) a start's first turn that RUNS spends the mark: no «not tried», and no wall takes a second proof (${J(stRun && { notTried: stRun.notTried, tTakes: stRun.tTakes })})`, !!stRun && stRun.notTried === 0 && stRun.tTakes === 0);
+    if (POOL_MARK_PROOF_AXIS) {   // row B-b4bf (主开发 r18080 (4)): the tier rule, in the twin
+      const stT = await startScene(engReal, { taken: true }), redWaits = engRed('spent-while-it-waits', [['live._isStreaming === true && !live._bridgeHeldInputs?.replaying', 'live._isStreaming === true']]), stTR = redWaits ? await startScene(redWaits, { taken: true }) : null;
+      ck(`mark proof (B-b4bf) a start's first message that waits in the hub and is taken back by a Stop spends nothing: the mark is given back at its hold, and the next wall takes it (${J(stT && { row: stT.rowLapsed, tTakes: stT.tTakes })}); RED, a message that waits read as a turn that runs: the mark is spent and nobody proves it (${J(stTR && { tTakes: stTR.tTakes })})`,
+        !!stT && !!stT.rowLapsed && stT.rowLapsed.kind === 'not-run' && stT.rowLapsed.why === 'hold' && stT.tTakes === 1 && !!stTR && stTR.tTakes === 0);
+    }
     const redSpawn = engRed('spent-at-spawn', [["      if (d.proving && d.proving.state === 'marked') { _markProofStartRes.set(d.to,", "      if (d.proving && d.proving.state === 'marked') { markProofSpend(standingPlanMark(d.to)); _markProofStartRes.set(d.to,"]]);
     const stR = redSpawn ? await startScene(redSpawn) : null;
     ck(`mark proof RED (r7397 (3), 2.369.432's start: spent AT THE CHOICE): a new conversation that never runs a turn leaves the mark spent, and the next wall takes no try (${J(stR && { tTakes: stR.tTakes })})`, !!stR && stR.tTakes === 0);
@@ -1145,7 +1151,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
         return { bound: !!bound && bound.member === v.M, sent: !!r && r.ok !== false, before, fileTried: !!(f && Number(f.triedAt) > 0) };
       };
       const UI_SRC = fs.readFileSync('src/server/user-input.js', 'utf8');
-      const UI_TELL = "    if (!wasInFlight && noteTurnSending && !session._lastSendLocal) { try { noteTurnSending(session); } catch { } }";
+      const UI_TELL = '    if (!wasInFlight && noteTurnSending && !session._lastSendLocal) { const tell = () => { try { noteTurnSending(session); } catch { } }; if (held) begins = tell; else tell(); }';
       const ss = await startSend(engReal, require(path.resolve('src/server/user-input.js')));
       const uiUntold = UI_SRC.split(UI_TELL).length === 2 ? MPM.load('src/server/user-input.js', anchored(UI_SRC, UI_TELL, '    /* RED: the send tells nothing */', 'send-untold'), 'send-untold') : null;
       const ssR = uiUntold ? await startSend(engReal, uiUntold) : null;
@@ -1271,7 +1277,7 @@ const ck = (n, c) => { if (typeof n !== 'string') throw new TypeError(`ck(name, 
       };
       const UI_REAL = require(path.resolve('src/server/user-input.js'));
       const WRITE = '    try { held = writeSessionInput(session, payloadLine, {';   // the tell as it stood: AHEAD of the write (主开发 r11325 G1 moved the flight line, the old anchor, after it)
-      const tellEarly = copyOf('src/server/user-input.js', UI_SRC, 'tell-before-the-write', [[UI_TELL + '\n', ''], [WRITE, '    if (!wasInFlight && noteTurnSending) { try { noteTurnSending(session); } catch { } }   /* RED: the tell as it stood */\n' + WRITE]]);
+      const tellEarly = copyOf('src/server/user-input.js', UI_SRC, 'tell-before-the-write', [[UI_TELL, ''], [WRITE, '    if (!wasInFlight && noteTurnSending) { try { noteTurnSending(session); } catch { } }   /* RED: the tell as it stood */\n' + WRITE]]);
       const sf = await startSend2(UI_REAL, { writeFails: true }), sl = await startSend2(UI_REAL, { text: '/cost' });
       const sfR = tellEarly ? await startSend2(tellEarly, { writeFails: true }) : null, slR = tellEarly ? await startSend2(tellEarly, { text: '/cost' }) : null;
       ck(`mark proof (r9062 (3)) a start's first message whose write to the conversation FAILS (send_failed) leaves the mark unspent (${J(sf)}); a first message that is a LOCAL command (/cost, no turn) leaves it unspent too (${J(sl)})`,

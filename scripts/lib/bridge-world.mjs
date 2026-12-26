@@ -1,5 +1,5 @@
 // scripts/lib/bridge-world.mjs — ONE CONVERSATION OF THE REAL PRODUCT BEHIND BRIDGES A SUITE DRIVES (rows B-54e3 and its follow, 主开发 r15349 /
-// r15374): test-answer-road, test-press-road, test-press-mode (-behind, -late), test-stop-held, test-wish-road and test-continue-road stand on it. The product's half is its own files: the bridge wiring, the healer and the ladder of
+// r15374): test-answer-road, test-press-road, test-press-mode (-behind, -late), test-stop-held (-askers), test-wish-road and test-continue-road stand on it. The product's half is its own files: the bridge wiring, the healer and the ladder of
 // src/server/session-stdout.js, the stream readers, the normalizer, the asks' door, the presses' road, the typed message's sender. The suite's half:
 // node-pty's spawn (a bridge it connects, silences and ends) and the program behind it, which reads what a bridge forwards.
 // ON IMPORT, for the whole process: node-pty's spawn is the suite's; a wait of 500 ms or more runs FIFTY TIMES faster (`HEAL_MS` = more than one look
@@ -111,11 +111,12 @@ export function world(K = REAL, { mode = 'default', backend = 'claude', road = t
   const tell = (x, i, m) => frames.push(JSON.parse(JSON.stringify(m))), theRoad = { activeSessions: act, reattachLocalPty: E.reattachLocalPty, ptyQuietSince: E.ptyQuietSince };
   K.HA.install({ activeSessions: act, log: { log() { }, warn() { } }, broadcast: tell, road: road ? theRoad : null });
   K.PR.install(road ? { road: theRoad, broadcast: tell, buffersDir: BUFFERS_DIR, heldBack: (i) => typed.heldBack(i) } : null);
-  const typed = K.UI.createUserInputSender({ activeSessions: act, adapterRegistry: K.adapterRegistry, BUFFERS_DIR, broadcastToSession: tell, feedLive: draws ? N.feedLive : () => { }, autoResume: null, reattachLocalPty: E.reattachLocalPty, ptyQuietSince: E.ptyQuietSince, writeSessionInput: E.writeSessionInput, takeUngiven: E.takeUngiven, giveBack: E.giveBack, log() { }, framesDir: path.join(ROOT, 'frames') });
+  let begun = 0;
+  const typed = K.UI.createUserInputSender({ noteTurnSending: () => { begun++; }, landBoundMs: 600000, activeSessions: act, adapterRegistry: K.adapterRegistry, BUFFERS_DIR, broadcastToSession: tell, feedLive: draws ? N.feedLive : () => { }, autoResume: null, reattachLocalPty: E.reattachLocalPty, ptyQuietSince: E.ptyQuietSince, writeSessionInput: E.writeSessionInput, takeUngiven: E.takeUngiven, giveBack: E.giveBack, log() { }, framesDir: path.join(ROOT, 'frames') });
   const w = { K, E, id, s, act, frames, ops, prog, sock, writeSide,
     on: (b, o = {}) => { E.setupSessionPty(s, id, b, o); return b; },
     press: (rid, approved = true, more = {}) => K.HA.answerFrame({ type: 'permission-response', sessionId: id, requestId: rid, approved, ...more }, { activeSessions: act, adapterRegistry: K.adapterRegistry, feedLive: N.feedLive }),
-    type: (text, more) => typed.send(id, text, more), typed,
+    type: (text, more) => typed.send(id, text, more), typed, begun: () => begun,   // `begun`: how often a send said that a turn begins with it
     box: (v) => { if (v !== undefined) drafts.set('chat:' + id, v); return drafts.get('chat:' + id) || ''; },
     ask: (b, rid, tuid, extra) => { prog.asks.add(rid); b.say(callOf(tuid), askOf(rid, tuid, extra)); },
     card: (tuid) => s._normalizer.messages.find((m) => m.toolCallId === tuid),
@@ -157,8 +158,15 @@ export const inTurn = (K = REAL, { acks = 'named', sidecar = NAMED, ...more } = 
 };
 /** every line the program reads, as it is (`prog.lines` keeps the kinds alone) */
 export const reads = (w, f) => { const read0 = w.prog.read; w.prog.read = (x, b) => { let r = null; try { r = JSON.parse(x); } catch { } if (r) f(r); read0(x, b); }; };
+/** …and of the messages the words: `words` */
+export const hears = (w) => { w.words = []; reads(w, (f) => { const c = f.type === 'user' ? f.message.content : f.type === 'chat-input' ? f.text : null; if (c !== null) w.words.push(typeof c === 'string' ? c : c.map((b) => b.text || `(${b.type})`).join(' ')); }); return w; };
 /** the next bridges connect by themselves in the first moment of their life, before typed lines are replayed through them */
 export const opens = (w, then = () => { }) => setNextBridge(() => { const b = bridge({ prog: w.prog }); realTimeout(() => { b.connect(); then(); }, 1); return b; });
+/** test-stop-held and -askers: its connection is replaced while a picked mode is on its way. The pick went into one that nobody reads, and what is typed from now on waits in the hub until it was given to this one */
+export const PICK = 'set_permission_mode acceptEdits', replace = (w) => { w.on(bridge()).connect(); w.K.PR.pressMode(w.s, w.id, w.K.adapterRegistry.get(w.s.backend), 'acceptEdits'); w.on(bridge({ prog: w.prog })).connect(); opens(w); return w; };
+export const replaced = (K, { runs = true, backend = 'claude', ...more } = {}) => { const w = hears(inTurn(K, { draws: true, backend, ...more })); if (!runs) w.s._isStreaming = false; w.stop = (o = { person: true }) => K.PR.pressStop(w.s, w.id, K.adapterRegistry.get(backend), o); return replace(w); };
+/** the program has read that many lines, and there was time for one more */
+export const settled = async (w, n) => { await until(() => w.prog.lines.length >= n, 1500); await sleep(HEAL_MS); };
 /** …or end by themselves: a master that refuses */
 export const refuses = (w) => setNextBridge(() => { const b = bridge({ prog: w.prog }); realTimeout(() => b.end(), 1); return b; });
 /** a piece of a file by its two ends: gone ⇒ the suite says so */

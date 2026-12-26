@@ -241,6 +241,11 @@ const pending = (session, first = false) => ungiven(session).some((p) => !first 
 const forwarded = (session, n = Infinity) => { for (const p of ungiven(session)) p.after = Math.max(0, p.after - n); };
 /** A Stop took held lines back (row B-b4bf): `left` of them stand, so no press waits behind more. */
 const takenOff = (session, left) => { for (const p of presses.get(session)?.values() || []) p.after = Math.min(p.after, left); };
+/** What the sender of a held line knows of it (row B-b4bf; session-stdout writeSessionInput, `takeUngiven`): session → Map(line → that). It goes with the hold. */
+const typedOf = new WeakMap();
+/** THE CONVERSATION ENDS: by its process (session-stdout), by the ladder's end, by a person's Terminate (src/ws-handler.js). No connection will take what still waits here, and whoever typed it hears that now (`ended`): a dispatch would wait
+ *  its three minutes for a compaction that never went. In front of `giveUp`: with no pick left to follow, the lines go (`release`), into a connection that is over, and would be told as gone. */
+function heldEnds(session) { const l = typedOf.get(session); typedOf.delete(session); for (const o of l?.values() || []) { try { o.ended?.(); } catch { } } }
 /** The lines that were held for one (session-stdout holdInputs) go once none is left in front of them; into a bridge that has not spoken, once none is left at all: what is written there may be written
  *  again into the next one, and a press among them would have lost its place. */
 function release(session) {
@@ -389,4 +394,4 @@ function giveUp(session, why) {
   inOrder(session, () => { for (const a of l) tell(a.lost, why); });
 }
 
-module.exports = { STDIN_QUIET_MS, STDIN_CONFIRM_MS, LINK_WORD_MS, linkStateOf, linkDownWord, linkTold, withAge, linkHolds, linkDigest, watchStdin, ending, unreachable, closedNow, sendAnswer, takesNow, takeBack, nthAct, modeSwitched, switchedSince, sendPress, dropPress, onItsWay, pending, release, forwarded, takenOff, unanswered, typedBehind, acked, heard, between, giveUp };
+module.exports = { STDIN_QUIET_MS, STDIN_CONFIRM_MS, LINK_WORD_MS, linkStateOf, linkDownWord, linkTold, withAge, linkHolds, linkDigest, watchStdin, ending, unreachable, closedNow, sendAnswer, takesNow, takeBack, nthAct, modeSwitched, switchedSince, sendPress, dropPress, onItsWay, pending, release, forwarded, takenOff, typedOf, heldEnds, unanswered, typedBehind, acked, heard, between, giveUp };

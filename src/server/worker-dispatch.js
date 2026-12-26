@@ -45,6 +45,7 @@ const { cleanName, takenBackFrom, memberNow } = require('../channel-groups.js');
 const SA = require('../spend-authorizer.js');   // B-ef83 unit 1: the family «the gate could not judge»
 const { agentSpendWords } = require('../spend-words.js');   // B-ef83 unit 2 (r4696): THE ONE DOOR for a verdict's words to an agent
 const STOPPED = 'Stop was pressed in that conversation before the compaction reached its agent: nothing of this dispatch was sent. Send it again when that conversation may go on.';   // row B-b4bf: agent-facing
+const ENDED = 'That conversation ended before the compaction reached its agent.';
 const OWED_COMPACT_MAX_MS = 60 * 60 * 1000;   // r4410 (d): an owed compaction's age — the park's own bound (conversation-deliver RETRY_MAX_MS)
 
 // verify r2 ②: the ledger key is the brief's identity for REPLAY (a lost-answer retry / a restart). The optional
@@ -84,16 +85,16 @@ function create({ activeSessions, getGroups = () => null, getSendUserInput = () 
     try { const g = typeof ge.get === 'function' ? ge.get(groupId) : null; const m = g && Array.isArray(g.members) ? g.members.find((x) => x.member === from) : null; return (m && m.notify) || null; } catch { return null; }
   }
   /** THE `/compact` IS TYPED (`type(told)`, by each site under its own authorization), AND ONLY ONE THAT WENT COUNTS (row B-b4bf). Typed behind a pick that is still on its way it waits in the hub, and a Stop of the worker's person takes it back unread
-   *  (src/server/user-input.js heldBack) → the typing path's answer, or its refusal `stopped_first` then; `end` = how the compaction ends (`awaitEnd`), or null where that Stop came once it was
+   *  (src/server/user-input.js heldBack) → the typing path's answer, or its refusal `stopped_first` then, and `ended` where that conversation was over before it went; `end` = how the compaction ends (`awaitEnd`), or null where that Stop came once it was
    *  counted: it had been written into a bridge that was replaced before it read a word */
   async function typeCompact(wid, type) {
     const t0 = now();
     let went = null, back = null;
     const given = new Promise((res) => { went = res; }), stopped = new Promise((res) => { back = res; });
-    const sent = type({ went: () => went(true), back: () => { went(false); back(null); } });
+    const sent = type({ went: () => went(true), back: () => { went('stopped_first'); back(null); }, ended: () => went('ended') });
     if (!sent || !sent.ok) return sent;
     const bound = (ms) => { let t = null; const p = new Promise((res) => { t = setTimeout(res, ms, true); t.unref?.(); }); return { p, off: () => clearTimeout(t) }; };
-    if (sent.held) { const late = bound(waitMs), ok = await Promise.race([given, late.p]); late.off(); if (!ok) return { ok: false, code: 'stopped_first', error: STOPPED }; }
+    if (sent.held) { const late = bound(waitMs), how = await Promise.race([given, late.p]); late.off(); if (how !== true) return { ok: false, code: how, error: how === 'ended' ? ENDED : STOPPED }; }
     return { ...sent, end: Promise.race([awaitEnd(wid, { timeoutMs: Math.max(1, waitMs - (now() - t0)) }), stopped]) };   // listened for from this very step, as the line went; ONE bound over both waits, shorter than its command's own
   }
   async function dispatch({ from, fromKind = 'session', target = null, text = '', compactFirst = true, mayWake = null, consent = null, again = false, attempt = '' } = {}) {

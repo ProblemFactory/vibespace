@@ -190,6 +190,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     if (head.length < ATTACH_PREAMBLE.length && ATTACH_PREAMBLE.startsWith(head)) return;   // not decided yet
     const connected = head.startsWith(ATTACH_PREAMBLE); head = null;
     inputRoad.heard(session, ptyProcess, connected);   // B-54e3 (主开发 r15349 (1)): the answers no bridge had taken go now, each judged again first
+    if (session.pty === ptyProcess && !session._bridgeHeldInputs?.replaying) typedOf.delete(session);   // it speaks, so what it was given went through it: none of that comes back, and the words are let go
     if (!connected) return;
     connectedPtys.add(ptyProcess);
     if (session.pty === ptyProcess) { if (session._reattachAttempts) session._reattachAttempts = 0; if (session._ladder) session._ladder = null; }
@@ -460,6 +461,8 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
   // r6510 (2) THE HOLDS A LIVE SESSION RELEASES AT ITS END — the exit teardown's own list, in its own order and words, moved here
   // unchanged so the two ends that release a live session (the teardown below; the ladder's end, endGone) run ONE list. → midTurn.
   const releaseLiveHolds = () => {
+    let midTurn = !!session._isStreaming;   // was it working (B-f698, below)? Read in front of what clears it
+    inputRoad.heldEnds(session);   // row B-b4bf: what still waits here never went, and its asker hears it now
     inputRoad.giveUp(session, 'process-ended');   // B-54e3: an answer that waited for a bridge never reached this process — said while the pages still listen
     // Real teardown: clean up subagent file watchers and normalizers
     if (session.subagentWatchers) {
@@ -474,7 +477,6 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     if (session._interruptTimer) { clearTimeout(session._interruptTimer); session._interruptTimer = null; }
     // B-f698: was it WORKING when it died — a turn running, or background tasks the CLI still listed live
     // (the 2026-09-24 three were between turns with Workflows in flight)? Read before this teardown clears it.
-    let midTurn = !!session._isStreaming;
     try { midTurn = midTurn || (session._normalizer?.backgroundTasks?.() || []).length > 0; } catch { }
     session._isStreaming = false;
     noteTurnFlight(session, Date.now()); // nothing is in flight from a dead process (lane cache-warmth-tiles r3)
@@ -1495,11 +1497,12 @@ function writeSessionInput(session, line, typed = null) {
   else session._bridgeHeldInputs = { pty: session.pty, lines: [line], replaying: false };
   note(); return false;
 }
-const typedOf = new WeakMap();   // session → Map(held line → what its sender knows of it); it goes with the hold
+const { typedOf } = inputRoad;
 const nothingHeld = (session) => { session._bridgeHeldInputs = null; typedOf.delete(session); };
 /** A STOP TAKES BACK WHAT WAS TYPED AND GIVEN TO NO BRIDGE (row B-b4bf; its asker: src/server/user-input.js heldBack) → what their senders know of them, the oldest first. A line written into a bridge
- *  that has said nothing yet is none of them: it may arrive, so it stays, and the Stop goes behind it. With none left the hold is over, and what was picked behind them goes at its time. */
-function takeUngiven(session) {
+ *  that has said nothing yet is none of them: it may arrive, so it stays, and the Stop goes behind it. With none left the hold is over, and what was picked behind them goes at its time: `settle` is told of them
+ *  before that, for an older Stop that waited behind them goes then too, and is judged by whether a turn runs. */
+function takeUngiven(session, settle = null) {
   const held = session._bridgeHeldInputs, known = typedOf.get(session);
   if (!held || held.pty !== session.pty || !held.replaying) return [];
   const from = held.from || 0, off = held.lines.slice(from).filter((line) => known?.has(line));
@@ -1507,6 +1510,7 @@ function takeUngiven(session) {
   held.lines = held.lines.filter((line, i) => i < from || !off.includes(line));
   inputRoad.takenOff(session, held.lines.length);
   const typed = off.map((line) => { const t = known.get(line); known.delete(line); return t; }).filter(Boolean);
+  settle?.(typed);
   if (held.lines.length <= from && !inputRoad.unanswered(session)) held.go?.();   // none is left to be given, so nothing else would end this hold: a pick that waited behind them goes here, if the bridge has spoken, as at their end (an answer that waits its half second takes it along)
   return typed;
 }

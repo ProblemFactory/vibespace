@@ -1125,6 +1125,7 @@ function registerWsHandler(wss, ctx) {
       if (session._normalizer) session._normalizer.listeners.length = 0;
       session.subagentBuffers = null;
       session.subagentEmittedUuids = null;
+      try { require('./server/input-road.js').heldEnds(session); } catch { }   // row B-b4bf: a typed line that still waits in the hub went to nobody, and its asker hears it (onExit's own teardown never runs here)
       // what the session held goes with it, then its row — after the answer (B-318f: a conversation NOT PROVEN GONE runs this at its later look)
       const finish = () => {
         try { if (session._accountId && accounts?.get?.(session._accountId)?.type === 'pooled') accounts.dropSessionPoolLink(session._accountId, data.sessionId, (f) => removeOffLoop(f, `${data.sessionId}: its pool link`)); } catch { }   // 主开发 r15881: its file off the loop too, the start's sweep takes one that stays
