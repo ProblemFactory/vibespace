@@ -564,7 +564,7 @@
    "road": "SHAPE_SINCE / the per-field notes name the build each shape was read on — labels; a field a new build adds is passed through quietly",
    "suite": "test-record-shape",
    "match": "version-literal",
-   "sites": 27
+   "sites": 28
   },
   {
    "id": "record-kind-count",

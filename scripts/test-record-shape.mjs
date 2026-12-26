@@ -861,7 +861,7 @@ console.log('§4b the CLI 2.1.280 pass (2026-09-22): the latency reason told tru
 
 console.log('§4c the CLI 2.1.281 pass (2026-09-23): the pinned build, six fields on three shapes, one new subtype routed to the fall-back card');
 {
-  ok('2.1.281 stays a PINNED build beside 2.1.288, 2.1.296, 2.1.306, 2.1.307, 2.1.308, 2.1.312, 2.1.314, 2.1.319, 2.1.321, 2.1.322, 2.1.328 and 2.1.332 (SCHEMA_CLI_VERSIONS; SCHEMA_CLI_VERSION = the newest)', R.SCHEMA_CLI_VERSIONS.join() === '2.1.281,2.1.288,2.1.296,2.1.306,2.1.307,2.1.308,2.1.312,2.1.314,2.1.319,2.1.321,2.1.322,2.1.328,2.1.332' && R.SCHEMA_CLI_VERSION === '2.1.332', R.SCHEMA_CLI_VERSIONS);
+  ok('2.1.281 stays a PINNED build beside 2.1.288, 2.1.296, 2.1.306, 2.1.307, 2.1.308, 2.1.312, 2.1.314, 2.1.319, 2.1.321, 2.1.322, 2.1.328, 2.1.332 and 2.1.335 (SCHEMA_CLI_VERSIONS; SCHEMA_CLI_VERSION = the newest)', R.SCHEMA_CLI_VERSIONS.join() === '2.1.281,2.1.288,2.1.296,2.1.306,2.1.307,2.1.308,2.1.312,2.1.314,2.1.319,2.1.321,2.1.322,2.1.328,2.1.332,2.1.335' && R.SCHEMA_CLI_VERSION === '2.1.335', R.SCHEMA_CLI_VERSIONS);
   const ADDED = [['system/init', 'per_turn_effort_active'], ['system/init', 'view_mode'], ['assistant', 'local_command_outcome'], ['conversation_reset', 'trigger'], ['conversation_reset', 'user_message_uuid'], ['conversation_reset', 'timestamp']];
   ok('the six fields 2.1.281 added are declared IGNORED (never known — known is the 2.1.274 dump), each with a reason naming the build', ADDED.every(([k, f]) => { const sp = R.SHAPES['claude:stream:' + k]; return !sp.known.has(f) && /2\.1\.281/.test(sp.ignored.get(f) || '') && sp.ignored.get(f).length > 60; }), ADDED.map(([k, f]) => k + '.' + f + ' = ' + R.SHAPES['claude:stream:' + k].ignored.get(f)));
   const pte = R.SHAPES['claude:stream:system/per_turn_effort_changed'];
@@ -971,7 +971,7 @@ console.log('§4e the PINNED dumps (lane cli-2-1-288-records, B-e05e): every bui
     const texts = (d, drop = []) => JSON.stringify(d.sentences.rows.map((x) => x.text).filter((t) => !drop.includes(t)).sort());
     const M9T = PO.PERMISSION_OUTCOME_ROWS.find((r) => r.id === 'm9t'), d314s = dumps.find((d) => d.version === '2.1.314');
     const OU9 = PO.PERMISSION_OUTCOME_ROWS.find((r) => r.id === 'OU'), d319s = dumps.find((d) => d.version === '2.1.319'), d321s = dumps.find((d) => d.version === '2.1.321'), d322s = dumps.find((d) => d.version === '2.1.322');
-    ok('§4d 2.1.281 → 2.1.288 → 2.1.296 → 2.1.306 → 2.1.307 → 2.1.308 → 2.1.312: the same 14 sentences (none added, none vanished — no row needs `until`); 2.1.314 = those 14 + ONE (m9t, since 2.1.314); 2.1.319 = those 15 + ONE (OU, since 2.1.319); 2.1.321 = those 16, renamed — none vanished; 2.1.322 = those 16, renamed again (B-9ff2); 2.1.328 = those 16 + FIVE (pBe, w5e, b5e, k5e, rHn — since 2.1.328, B-9ff2 step 2); 2.1.332 = those 21, renamed (主开发 r5510); PERMISSION_OUTCOME_CLI_VERSION 2.1.332 (the newest pinned)', dumps.filter((d) => vcmp(d.version, '2.1.312') <= 0).every((d) => texts(d) === texts(dumps[0])) && !!d314s && !!M9T && M9T.since === '2.1.314' && d314s.sentences.rows.some((x) => x.text === M9T.text) && texts(d314s, [M9T.text]) === texts(dumps[0]) && !!d319s && !!OU9 && OU9.since === '2.1.319' && d319s.sentences.rows.some((x) => x.text === OU9.text) && texts(d319s, [OU9.text]) === texts(d314s) && !!d321s && texts(d321s) === texts(d319s) && !!d322s && texts(d322s) === texts(d321s) && (() => { const d328s = dumps.find((d) => d.version === '2.1.328'), N5 = PO.PERMISSION_OUTCOME_ROWS.filter((r) => r.since === '2.1.328'); return !!d328s && N5.map((r) => r.id).join() === 'pBe,w5e,b5e,k5e,rHn' && texts(d328s, N5.map((r) => r.text)) === texts(d322s) && (() => { const d332s = dumps.find((d) => d.version === '2.1.332'); return !!d332s && texts(d332s) === texts(d328s); })(); })() && PO.PERMISSION_OUTCOME_CLI_VERSION === '2.1.332' && PO.PERMISSION_OUTCOME_CLI_VERSION === R.SCHEMA_CLI_VERSION);
+    ok('§4d 2.1.281 → 2.1.288 → 2.1.296 → 2.1.306 → 2.1.307 → 2.1.308 → 2.1.312: the same 14 sentences (none added, none vanished — no row needs `until`); 2.1.314 = those 14 + ONE (m9t, since 2.1.314); 2.1.319 = those 15 + ONE (OU, since 2.1.319); 2.1.321 = those 16, renamed — none vanished; 2.1.322 = those 16, renamed again (B-9ff2); 2.1.328 = those 16 + FIVE (pBe, w5e, b5e, k5e, rHn — since 2.1.328, B-9ff2 step 2); 2.1.332 = those 21, renamed (主开发 r5510); 2.1.335 = those 21, renamed (row B-6455); PERMISSION_OUTCOME_CLI_VERSION 2.1.335 (the newest pinned)', dumps.filter((d) => vcmp(d.version, '2.1.312') <= 0).every((d) => texts(d) === texts(dumps[0])) && !!d314s && !!M9T && M9T.since === '2.1.314' && d314s.sentences.rows.some((x) => x.text === M9T.text) && texts(d314s, [M9T.text]) === texts(dumps[0]) && !!d319s && !!OU9 && OU9.since === '2.1.319' && d319s.sentences.rows.some((x) => x.text === OU9.text) && texts(d319s, [OU9.text]) === texts(d314s) && !!d321s && texts(d321s) === texts(d319s) && !!d322s && texts(d322s) === texts(d321s) && (() => { const d328s = dumps.find((d) => d.version === '2.1.328'), N5 = PO.PERMISSION_OUTCOME_ROWS.filter((r) => r.since === '2.1.328'); return !!d328s && N5.map((r) => r.id).join() === 'pBe,w5e,b5e,k5e,rHn' && texts(d328s, N5.map((r) => r.text)) === texts(d322s) && (() => { const d332s = dumps.find((d) => d.version === '2.1.332'); const d335s = dumps.find((d) => d.version === '2.1.335'); return !!d332s && texts(d332s) === texts(d328s) && !!d335s && texts(d335s) === texts(d332s); })(); })() && PO.PERMISSION_OUTCOME_CLI_VERSION === '2.1.335' && PO.PERMISSION_OUTCOME_CLI_VERSION === R.SCHEMA_CLI_VERSION);
     // THE EIGHT DECISIONS, each on its evidence (the dump's zod literal)
     const z = dumps[1].zod || {};
     const EIGHT = ['session_metadata', 'instruction_size_warning', 'ui_invalidate', 'ui_log', 'ui_toast', 'ui_status', 'ui_scroll', 'ui_focus'];
@@ -1551,8 +1551,8 @@ console.log('§4e the PINNED dumps (lane cli-2-1-288-records, B-e05e): every bui
       pt.length > 0 && !(pt.includes('uuid') && pt.includes('session_id')) && typeof (d332.zod || {}).page_texts === 'string' && /^ignored — \(2\.1\.332\)/.test(R.ZOD_NON_RECORDS.page_texts || '') && !R.ATTACHMENT_PAYLOADS.page_texts
         && ['array', 'audio', 'boolean'].every((k) => !(k in R.ZOD_NON_RECORDS) && !(k in R.ATTACHMENT_PAYLOADS) && !R.SHAPES['claude:stream:' + k]), { pt, zod: (d332 && d332.zod) || null });
     const c32 = d332 && outcomeCensus(d332.sentences.rows, PO.PERMISSION_OUTCOME_ROWS, '');
-    ok('the sentences: the SAME 21 texts as 2.1.328 on the same lists (every name renamed), so the census classifies every one — and it names the build it was read from (PERMISSION_OUTCOME_CLI_VERSION = 2.1.332)',
-      !!d332 && d332.sentences.rows.length === 21 && JSON.stringify(d332.sentences.rows.map((r) => r.text + '|' + r.from).sort()) === JSON.stringify(d328.sentences.rows.map((r) => r.text + '|' + r.from).sort()) && !!c32 && c32.unclassified.length === 0 && PO.PERMISSION_OUTCOME_CLI_VERSION === '2.1.332', c32 && c32.unclassified);
+    ok('the sentences: the SAME 21 texts as 2.1.328 on the same lists (every name renamed), so the census classifies every one',
+      !!d332 && d332.sentences.rows.length === 21 && JSON.stringify(d332.sentences.rows.map((r) => r.text + '|' + r.from).sort()) === JSON.stringify(d328.sentences.rows.map((r) => r.text + '|' + r.from).sort()) && !!c32 && c32.unclassified.length === 0, c32 && c32.unclassified);
     const nj32 = d332 ? [...judgeDump(R, d332), ...nestedUndeclared(R, d332.nested)] : null;
     ok('the lists and shapes of THIS tree judge the 2.1.332 dump clean, nested objects too (the strict oracle the hub\'s machine runs: 2.1.332 is pinned)', !!nj32 && nj32.length === 0, nj32);
     // CONTROL (主开发 r5135 law 1: judged on a WITNESS that its plant was in force — the copy's shapes really lack every FIELDS_332 entry)
@@ -1598,6 +1598,86 @@ console.log('§4e the PINNED dumps (lane cli-2-1-288-records, B-e05e): every bui
       named32.length === 22 && gg32.status !== null && gg32.status <= 1 && found32.length === 0, found32);
     const planted32 = readers32(String(gg32.stdout || '') + '\nsrc/lib/chat-renderers.js:1:    if (rec.served_notice) showNotice(rec.served_notice.text);\nsrc/server/x.js:2:  // a comment naming tool_hold_detail is no reader\n');
     ok('CONTROL: a planted reader (a renderer reading served_notice) is NAMED by the same judge — and a comment naming another is not', planted32.length === 1 && planted32[0] === 'served_notice @ src/lib/chat-renderers.js:1', planted32);
+    // THE 2.1.335 PIN (row B-6455, 2026-12-26) — the last build whose source text was read: its dump taken by the tree's dump script over the
+    // file (strings, never run), the four new keys' zod literals in it. Against 2.1.332: no new subtype, no sentence; `written_at` on 71 stream
+    // shapes at once (the ENVELOPE's, one row for all); 17 more fields on ten stream shapes (FIELDS_335), two off a stream shape
+    // (FIELDS_335_ELSEWHERE), one nested key, four zod non-records. Each classified; nothing draws for a person.
+    const d335 = dumps.find((d) => d.version === '2.1.335');
+    const diff35 = d335 && d332 ? dumpDiff(d332, d335) : null;
+    const f35 = (diff35 && diff35.fields) || {};
+    const stamped35 = Object.entries(f35).filter(([, f]) => f.add.includes('written_at')).map(([k]) => k).sort();
+    const rest35 = Object.fromEntries(Object.entries(f35).map(([k, f]) => [k, f.add.filter((x) => x !== 'written_at')]).filter(([, a]) => a.length));
+    ok('2.1.335 against 2.1.332 (the dump diff, recomputed): 95 changes — FOUR new keys (a fetched page\'s answer) and none gone, `written_at` added on 71 keys and 19 other fields on 12, none gone, ONE nested key (session_metadata\'s goal), no sentence added or gone',
+      !!diff35 && diff35.changes === 95 && diff35.newKeys.join() === 'http_error,needs_ask,page,redirect' && diff35.goneKeys.length === 0 && Object.values(f35).every((f) => f.gone.length === 0)
+        && stamped35.length === 71 && Object.keys(rest35).length === 12 && Object.values(rest35).reduce((s, a) => s + a.length, 0) === 19 && JSON.stringify(diff35.nested) === '{"system/session_metadata.metadata":{"add":["goal"],"gone":[]}}'
+        && diff35.sentencesAdded.length === 0 && diff35.sentencesGone.length === 0,
+      diff35 && { changes: diff35.changes, newKeys: diff35.newKeys, goneKeys: diff35.goneKeys, stamped: stamped35.length, rest: rest35, nested: diff35.nested });
+    ok('…its dump names the build its own stamp says, by the tree\'s method, with no draft and no path, machine or person in it', !!d335 && d335.version === '2.1.335' && /^strings -n 8 <binary>/.test(d335.method) && !('draft' in d335) && !/\/(home|Users|var|tmp)\//.test(JSON.stringify(d335)));
+    const isStream35 = (k) => !!R.SHAPES['claude:stream:' + (k === 'result/success' ? 'result' : k)];
+    ok('`written_at` is the envelope\'s: every one of the 71 keys it came to is a declared stream shape that carries uuid and session_id, no shape has a row of its own for it, and no older dump holds it',
+      stamped35.length === 71 && stamped35.every((k) => isStream35(k) && d335.union[k].includes('uuid') && d335.union[k].includes('session_id')) && [...R.ENVELOPES['claude:stream']].join() === 'uuid,session_id,written_at'
+        && Object.entries(R.SHAPES).every(([k, sp]) => !k.startsWith('claude:stream:') || (!sp.known.has('written_at') && !sp.ignored.has('written_at'))) && dumps.filter((d) => d.version !== '2.1.335').every((d) => Object.values(d.union).every((u) => !u.includes('written_at'))), stamped35.filter((k) => !isStream35(k)));
+    const NON_STREAM35 = Object.keys(rest35).filter((k) => !isStream35(k)).sort();
+    const streamAdds35 = Object.entries(rest35).filter(([k]) => isStream35(k)).flatMap(([k, a]) => a.map((x) => 'claude:stream:' + k + '.' + x)).sort();
+    const fl335 = Object.entries(R.FIELDS_335 || {}).flatMap(([k, m]) => Object.keys(m).map((x) => k + '.' + x)).sort();
+    ok(`FIELDS_335: the ${fl335.length} fields on ten stream shapes ARE the dump diff's stream fields without written_at, computed, each IGNORED with a reason naming 2.1.335, never known (no reader in the tree)`,
+      fl335.length === 17 && JSON.stringify(fl335) === JSON.stringify(streamAdds35) && fl335.every((n) => { const i = n.lastIndexOf('.'), sp = R.SHAPES[n.slice(0, i)], f = n.slice(i + 1); return !!sp && !sp.known.has(f) && /\(2\.1\.335/.test(sp.ignored.get(f) || '') && sp.ignored.get(f).length > 80; }),
+      { fl335, streamAdds35 });
+    const off35 = NON_STREAM35.flatMap((k) => rest35[k].map((x) => k + '.' + x)).sort();
+    ok('…and what the diff grew off a stream shape is named, never a stream row: ' + NON_STREAM35.join(', ') + ' — FIELDS_335_ELSEWHERE holds exactly their ' + off35.length + ' added fields, each with its reason',
+      NON_STREAM35.join() === 'evaluated,parts' && JSON.stringify(Object.keys(R.FIELDS_335_ELSEWHERE || {}).sort()) === JSON.stringify(off35) && Object.values(R.FIELDS_335_ELSEWHERE).every((v) => /^ignored — \(2\.1\.335\)/.test(v)), { NON_STREAM35, off35 });
+    ok('the four new keys: none with uuid + session_id (never a stream record), a zod literal of each in the dump, ONE ZOD_NON_RECORDS row each naming 2.1.335',
+      !!d335 && diff35.newKeys.every((k) => { const u = d335.union[k]; return Array.isArray(u) && !(u.includes('uuid') && u.includes('session_id')) && typeof (d335.zod || {})[k] === 'string' && /^ignored — \(2\.1\.335\)/.test(R.ZOD_NON_RECORDS[k] || '') && !R.ATTACHMENT_PAYLOADS[k]; }), d335 && d335.zod);
+    const c35 = d335 && outcomeCensus(d335.sentences.rows, PO.PERMISSION_OUTCOME_ROWS, '');
+    ok('the sentences: the SAME 21 texts as 2.1.332 on the same lists (every name renamed), so the census classifies every one — and it names the build it was read from (PERMISSION_OUTCOME_CLI_VERSION = 2.1.335)',
+      !!d335 && d335.sentences.rows.length === 21 && JSON.stringify(d335.sentences.rows.map((r) => r.text + '|' + r.from).sort()) === JSON.stringify(d332.sentences.rows.map((r) => r.text + '|' + r.from).sort()) && !!c35 && c35.unclassified.length === 0 && PO.PERMISSION_OUTCOME_CLI_VERSION === '2.1.335', c35 && c35.unclassified);
+    const nj35 = d335 ? [...judgeDump(R, d335), ...nestedUndeclared(R, d335.nested)] : null;
+    ok('the lists and shapes of THIS tree judge the 2.1.335 dump clean, nested objects too (the strict oracle the hosted machine runs: 2.1.335 is the newest pinned)', !!nj35 && nj35.length === 0, nj35);
+    // CONTROLS, each with its WITNESS: a copy without FIELDS_335, a copy whose envelope has no written_at
+    const F335 = R.FIELDS_335 || {}, no335 = { ...R, SHAPES: Object.fromEntries(Object.entries(R.SHAPES).map(([k, sp]) => [k, F335[k] ? { ...sp, ignored: new Map([...sp.ignored].filter(([f]) => !(f in F335[k]))) } : sp])) };
+    const plant335 = Object.entries(F335).every(([k, m]) => Object.keys(m).every((f) => !no335.SHAPES[k].ignored.has(f) && !no335.SHAPES[k].known.has(f)));
+    const n335 = d335 && plant335 ? judgeDump(no335, d335) : null, wantU35 = streamAdds35.map((n) => 'UNDECLARED ' + n.slice('claude:stream:'.length)).sort();
+    if (!plant335) skip('CONTROL (a copy without FIELDS_335)', 'its plant was not in force — the copy still declares a FIELDS_335 field; not judged');
+    else ok(`CONTROL: a copy without FIELDS_335 (witness: its shapes declare none of them) is red on the 2.1.335 dump — every one of the ${wantU35.length} fields named, written_at not among them — and green on 2.1.332`, !!n335 && JSON.stringify(n335.slice().sort()) === JSON.stringify(wantU35) && judgeDump(no335, d332).length === 0, n335);
+    const noStamp = { ...R, ENVELOPES: { ...R.ENVELOPES, 'claude:stream': new Set([...R.ENVELOPES['claude:stream']].filter((f) => f !== 'written_at')) } };
+    const nStamp = d335 ? judgeDump(noStamp, d335) : null;
+    ok('CONTROL: a copy whose envelope has no written_at (witness: uuid and session_id alone) is red on the 2.1.335 dump with that one name on each of the 71 shapes, and green on 2.1.332', !!nStamp && noStamp.ENVELOPES['claude:stream'].size === 2 && JSON.stringify(nStamp.slice().sort()) === JSON.stringify(stamped35.map((k) => 'UNDECLARED ' + k + '.written_at').sort()) && judgeDump(noStamp, d332).length === 0, nStamp && nStamp.length);
+    // what the person sees: nothing, measured — a 2.1.335 conversation whose records carry the new fields
+    const W35 = '2026-12-26T00:00:00.335Z';
+    const recs35 = (conv) => [
+      { type: 'user', session_id: conv, uuid: 'u-335-u', message: { role: 'user', content: 'Run the tests' }, written_at: W35, resultEndsInWaitingNote: true, bash_edit_diff: { files: ['diff-word-335'] } },
+      { type: 'assistant', session_id: conv, uuid: 'u-335-a', message: { id: 'm-335', role: 'assistant', content: [{ type: 'text', text: 'Ran them.' }] }, written_at: W35, names_plan_file: 'in_project' },
+      { type: 'system', subtype: 'informational', session_id: conv, uuid: 'u-335-i', content: 'Saved two files', level: 'info', written_at: W35 },
+      { type: 'system', subtype: 'session_metadata', session_id: conv, uuid: 'u-335-g', metadata: { goal: { condition: 'goal-word-335', set_at: 1, iterations: 0, last_reason: null, met: false } }, written_at: W35 },
+      { type: 'command_lifecycle', session_id: conv, uuid: 'u-335-c', command_uuid: 'c-335', state: 'cancelled', idle: true, written_at: W35 },
+      { type: 'result', subtype: 'success', session_id: conv, uuid: 'u-335-r', is_error: false, num_turns: 1, result: 'ok', duration_ms: 1, duration_api_ms: 1, stop_reason: 'end_turn', total_cost_usd: 0, usage: {}, modelUsage: {}, permission_denials: [], written_at: W35, code_mode_refusal: 'refusal-word-335' },
+    ];
+    const NEW35 = ['written_at', 'resultEndsInWaitingNote', 'bash_edit_diff', 'names_plan_file', 'idle', 'code_mode_refusal'];
+    const C35 = 'e2e00000-0000-4000-8000-000000000335';
+    const mm35 = createMessageManager('claude', C35); for (const r of recs35(C35)) mm35.processLive(JSON.parse(JSON.stringify(r)));
+    const all35 = JSON.stringify(mm35.messages);
+    ok('the REAL normalizer on a 2.1.335 conversation (every line stamped written_at; a user record, an answer, an informational line, a goal pushed as session metadata, a cancelled command and a result, each with its new fields) ⇒ no unknown card, no drift card, no ledger row, and none of the new fields\' words appear',
+      unknownCards(mm35).length === 0 && driftCards(mm35).length === 0 && ledgerOf(C35).length === 0 && !/diff-word-335|goal-word-335|refusal-word-335|00\.335Z/.test(all35), { unknown: unknownCards(mm35).map((m) => m.content[0].name), drift: driftCards(mm35).map((m) => [m.content[0].shape, m.content[0].fields]), rows: ledgerOf(C35).length });
+    const C35b = 'e2e00000-0000-4000-8000-000000000336';
+    const bare35 = recs35(C35b).filter((r) => r.subtype !== 'session_metadata').map((r) => { const c = { ...r }; for (const f of NEW35) delete c[f]; return c; });
+    const full35 = drawn21(recs35(C35b), C35b), stripped35 = drawn21(bare35, C35b);
+    ok('«nothing, by design» is MEASURED: the same conversation with the new fields and the pushed goal, and without them, draws the same messages word for word', full35.length >= 3 && JSON.stringify(full35) === JSON.stringify(stripped35) && bare35.every((r) => NEW35.every((f) => !(f in r))), { full: full35.length, stripped: stripped35.length });
+    // THE DOORS CENSUS (as 2.1.332's): every name the diff added is a door of NOTHING; each searchable name is SEARCHED
+    const named35 = diff35 ? [...new Set([...diff35.newKeys, ...Object.values(f35).flatMap((f) => f.add), ...Object.values(diff35.nested).flatMap((f) => f.add)])].sort() : [];
+    const COMMON35 = { answered: 'an English word', description: 'an English word', duration_ms: 'read on other records (a result, a compaction)', goal: 'an English word (the chat\'s own goal bar)', idle: 'an English word', page: 'an English word', reason: 'an English word', redirect: 'an English word' };
+    const searched35 = named35.filter((n) => !(n in COMMON35));
+    const readers35 = (grepOut) => String(grepOut || '').split('\n').filter(Boolean).flatMap((l) => {
+      const m = /^([^:]+):(\d+):(.*)$/.exec(l); if (!m) return [];
+      const [, file, line, text] = m, t = text.trim();
+      if (file === 'src/record-shape.js' || t.startsWith('//') || t.startsWith('*') || t.startsWith('/*')) return [];
+      return searched35.filter((n) => new RegExp('(^|[^\\w$])' + n + '([^\\w$]|$)').test(text)).map((n) => `${n} @ ${file}:${line}`);
+    });
+    const gg35 = spawnSync('git', ['-C', REPO, 'grep', '-n', '-F', '-w', ...searched35.flatMap((n) => ['-e', n]), '--', 'src', 'server.js', 'data/bin'], { encoding: 'utf8', maxBuffer: 64 << 20 });
+    const found35 = readers35(gg35.stdout);
+    ok(`the doors census: every one of the ${named35.length} names the 2.1.335 diff added is a door of NOTHING, and each of the ${searched35.length} searchable ones has NO reader in the code (${Object.keys(COMMON35).length} common words listed unsearched: ${Object.keys(COMMON35).join(', ')})`,
+      named35.length === 24 && Object.keys(COMMON35).every((n) => named35.includes(n)) && gg35.status !== null && gg35.status <= 1 && found35.length === 0, { named35, found35 });
+    const planted35 = readers35(String(gg35.stdout || '') + '\nsrc/lib/chat-renderers.js:1:    if (rec.waiting_on_agents) keepRunning(rec);\nsrc/server/x.js:2:  // a comment naming code_mode_refusal is no reader\n');
+    ok('CONTROL: a planted reader (a renderer reading waiting_on_agents) is NAMED by the same judge — and a comment naming another is not', planted35.length === 1 && planted35[0] === 'waiting_on_agents @ src/lib/chat-renderers.js:1', planted35);
   }
 }
 

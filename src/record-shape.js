@@ -29,7 +29,7 @@
 // the design's census; since 2.1.281 the minifier spells it `d({type:R(…)`, so the extractor reads the
 // helper names off an anchor instead of spelling them); the fields 2.1.280 and 2.1.281 added sit in each
 // shape's `ignored` map with a reason (a shape NEW in a later build carries that build's declaration as
-// `known`; 2.1.288's / 2.1.296's / 2.1.306's / 2.1.307's / 2.1.312's fields sit in FIELDS_288 / FIELDS_296 / FIELDS_306 / FIELDS_307 / FIELDS_312 / FIELDS_319 / FIELDS_321 / FIELDS_328 / FIELDS_332; 2.1.314 added none), and the oracle runs STRICT against the pinned builds (SCHEMA_CLI_VERSIONS); `uuid`/`session_id` ride
+// `known`; 2.1.288's / 2.1.296's / 2.1.306's / 2.1.307's / 2.1.312's fields sit in FIELDS_288 / FIELDS_296 / FIELDS_306 / FIELDS_307 / FIELDS_312 / FIELDS_319 / FIELDS_321 / FIELDS_328 / FIELDS_332 / FIELDS_335; 2.1.314 added none), and the oracle runs STRICT against the pinned builds (SCHEMA_CLI_VERSIONS); `uuid`/`session_id` ride
 // the stream envelope and are omitted per row. Corpus-
 // only fields (seen live, undeclared upstream) are appended in CORPUS_KNOWN with a note.
 
@@ -45,8 +45,11 @@ function sh(known, extra = {}) {
 const ENVELOPES = Object.freeze({
   // the claude JSONL row around a record (never on stdout)
   'claude:transcript': asSet(['parentUuid', 'logicalParentUuid', 'isSidechain', 'isMeta', 'timestamp', 'level', 'userType', 'entrypoint', 'cwd', 'sessionId', 'version', 'gitBranch', 'slug', 'promptId', 'requestId', 'uuid', 'agentId', 'isCompactSummary', 'isVisibleInTranscriptOnly', 'toolUseResult', 'sourceToolAssistantUUID', 'sourceToolUseID', '__line']),
-  // every stream-json record carries these two (the binary puts them on every shape)
-  'claude:stream': asSet(['uuid', 'session_id']),
+  // every stream-json record carries the first two (the binary puts them on every shape). `written_at` since 2.1.335 (row B-6455), on 71 shapes at
+  // once: «when the process wrote this message to stdout as a stream-json line», UTC, on that process's clock, only on a message that bears no
+  // timestamp of its own; absent from older builds. The envelope's, so it is said here once and not on each row. No reader: a card's time is
+  // the record's own timestamp, else the hub's clock
+  'claude:stream': asSet(['uuid', 'session_id', 'written_at']),
   // the codex rollout line around a payload (+ the reader's provenance tags)
   'codex:rollout': asSet(['timestamp', 'ordinal', 'type', 'payload', 'metadata', '__line', '__threadId']),   // `metadata`: beside each response_item since 0.177 (row B-1970): its place in the history the model is sent, none of it a reader's
 });
@@ -178,7 +181,7 @@ const SHAPES = {
   // (2.1.288 `zi()`; read again on 2.1.307–2.1.314 as `Yd()` = stream-json && uiSurfaceChannel && (!remote || an attached client))
   // asks for an attached client only on a REMOTE transport (lane cli-2-1-314-records r2; «VibeSpace attaches none» was wrong);
   // card-less: plugin UI the chat does not host (the chat is not the TUI).
-  "claude:stream:system/session_metadata": sh(['metadata'], { nested: { metadata: sh(['artifacts']) } }),
+  "claude:stream:system/session_metadata": sh(['metadata'], { nested: { metadata: sh(['artifacts'], { ignored: { goal: NESTED_NOTE('2.1.335', 'the cloud session\'s /goal ({condition, set_at, iterations, last_reason, met}, null once cleared), for a host that keeps a summary without reading the transcript — card-less, as artifacts') } }) } }),
   "claude:stream:system/instruction_size_warning": sh(['total_chars', 'total_limit_chars', 'file_count', 'largest_chars']),
   "claude:stream:system/ui_invalidate": sh(['event', 'instances']),
   "claude:stream:system/ui_log": sh(['plugin', 'text']),
@@ -545,6 +548,56 @@ const FIELDS_332_ELSEWHERE = Object.freeze({
   'evaluated.judged_as': 'ignored — (2.1.332) on an `evaluated` body {judged_as?} the CLI parses (its literal carries no describe), by its name; never a stream record',
   'sdk.remoteControlMetaKeys': 'ignored — (2.1.332) on an MCP server CONFIG of type sdk (the SDK host\'s, not a record), by its name; VibeSpace writes no such config',
 });
+// The fields 2.1.335 added to shapes 2.1.332 already declared (2026-12-26, row B-6455: the last build whose source text was read; its dump
+// taken by the tree's dump script over the file — strings, never run; minus the 2.1.332 dump). `written_at`, on 71 shapes at once, is the
+// envelope's (ENVELOPES above). A note says what the field's own `.describe()` says, read as text; the two whose describe the read did not
+// reach are noted by their name. A grep of src/ server.js data/bin found NO reader for any of them: each is an `ignored` row.
+const NEW_335 = (what) => what + ' (2.1.335) — no consumer yet (declared so no drift is recorded; move to known with the consumer)';
+const NAME_335 = (what) => what + ' (2.1.335; by its name — the read did not reach its describe) — no consumer yet (declared so no drift is recorded; move to known with the consumer)';
+const FIELDS_335 = Object.freeze({
+  'claude:stream:assistant': {
+    names_plan_file: NEW_335('@internal display only: this frame\'s one content block named the session\'s plan file when it was made (in_default_directory | in_project); live frames carry it only to the VS Code extension, and its absence proves nothing — a plan card is made from the plan call itself'),
+  },
+  'claude:stream:command_lifecycle': {
+    idle: NEW_335('@internal only on «cancelled», only as true: as the frame is written no turn is under way and nothing that would start one waits, so no result is owed; its absence promises nothing — the wrapper reads the state'),
+  },
+  'claude:stream:control_cancel_request': {
+    answered: NEW_335('@internal «rule» or «mode»: the program judged a waiting permission request again and a rule or the mode now allows the call, so the call runs without an answer; a receiver that does not know the member closes the card, as at any cancel'),
+  },
+  'claude:stream:control_request': {
+    interrupted_by: NEW_335('@internal on an interrupt that no person asked for: «session» (another session\'s Claude) or «system» (the sender by itself); absent = a person\'s Stop. A word of the SENDER, and VibeSpace\'s interrupts carry none'),
+  },
+  'claude:stream:result': {
+    code_mode_refusal: NEW_335('@internal on the zeroed result of a resume that Code Mode refused: why, as a closed value — the result card reads is_error / subtype / the text'),
+  },
+  'claude:stream:system/init': {
+    code_mode: NEW_335('@internal for the vendor\'s desktop app: this turn runs in Code Mode by the public opt-in; absent otherwise — the init reader takes model / tools / version'),
+    mcp_servers_denied_by_name: NEW_335('@internal only in a session the vendor\'s desktop app started: the MCP servers that app\'s own setting refuses by name — the init reader takes model / tools / version'),
+    mcp_servers_left_out_by_lock: NEW_335('@internal only in a session the vendor\'s desktop app started: the MCP servers that would load but for a managed setting — the init reader takes model / tools / version'),
+    model_invocable_skills: NEW_335('@internal sent by the cloud, server and self-hosted runner workers: the command names a person can type and Claude may start with the Skill tool, not complete — the init reader takes model / tools / version'),
+  },
+  'claude:stream:system/notification': {
+    code_mode_refusal: NEW_335('@internal on the message that a start runs without Code Mode: why, as a closed value — the notification is drawn from its text'),
+  },
+  'claude:stream:system/task_notification': {
+    duration_ms: NAME_335('how long the task ran, in ms — the task card reads status and the summary'),
+    summary_ends_in_waiting_note: NEW_335('@internal only as true: the summary\'s last line is the program\'s own note that the subagent has not reported yet and waits on its own background work — the task card reads status and the summary'),
+    waiting_on_agents: NEW_335('@internal only as true, with status completed: the subagent has NOT ended, it finished a turn and waits for agents it started, and the summary is not its result — the task card reads status and the summary'),
+  },
+  'claude:stream:tool_progress': {
+    description: NAME_335('the description of the call that is running — the running card is drawn from the tool\'s own input'),
+  },
+  'claude:stream:user': {
+    bash_edit_diff: NEW_335('@internal output only, sent only where the host asked for it at start: the files a failed Bash command changed, as a successful one\'s tool_use_result.bashEditDiff — the chat draws a user record from its message'),
+    local_command_run: NEW_335('@internal output only: on a user-role message that holds what a local command printed, that command ({command, args, plugin?}, as on an assistant message) — the chat draws a user record from its message'),
+    resultEndsInWaitingNote: NEW_335('@internal output only, on a subagent\'s completion notice: the last line of its result is the program\'s own note that the subagent has not reported yet (as summary_ends_in_waiting_note) — the chat draws a user record from its message'),
+  },
+});
+// …and what the diff grew OFF a stream shape (a body the CLI parses, never a record): named, never a stream row.
+const FIELDS_335_ELSEWHERE = Object.freeze({
+  'evaluated.reason': 'ignored — (2.1.335) on an `evaluated` body {outcome, explanation, cited_rule, judged_as, reason} the CLI parses, by its name; never a stream record',
+  'parts.pageTexts': 'ignored — (2.1.335) on a file read\'s `parts` result, its describe: «@internal Each page\'s text layer, in page order» of a PDF too long to read whole and asked with no page range (there are then no page images); a tool result\'s body, never a stream record',
+});
 // (filled BEFORE the CORPUS_KNOWN line: test-record-shape §5's control clears every ignored map at that line)
 for (const [key, fields] of Object.entries(FIELDS_288)) for (const [f, note] of Object.entries(fields)) if (!SHAPES[key].known.has(f)) SHAPES[key].ignored.set(f, note);
 for (const [key, fields] of Object.entries(FIELDS_296)) for (const [f, note] of Object.entries(fields)) if (!SHAPES[key].known.has(f)) SHAPES[key].ignored.set(f, note);
@@ -555,6 +608,7 @@ for (const [key, fields] of Object.entries(FIELDS_319)) for (const [f, note] of 
 for (const [key, fields] of Object.entries(FIELDS_321)) for (const [f, note] of Object.entries(fields)) if (!SHAPES[key].known.has(f)) SHAPES[key].ignored.set(f, note);
 for (const [key, fields] of Object.entries(FIELDS_328)) for (const [f, note] of Object.entries(fields)) if (!SHAPES[key].known.has(f)) SHAPES[key].ignored.set(f, note);
 for (const [key, fields] of Object.entries(FIELDS_332)) for (const [f, note] of Object.entries(fields)) if (!SHAPES[key].known.has(f)) SHAPES[key].ignored.set(f, note);
+for (const [key, fields] of Object.entries(FIELDS_335)) for (const [f, note] of Object.entries(fields)) if (!SHAPES[key].known.has(f)) SHAPES[key].ignored.set(f, note);
 for (const [key, fields] of Object.entries(CORPUS_KNOWN)) for (const [f, note] of Object.entries(fields)) if (!SHAPES[key].known.has(f)) SHAPES[key].ignored.set(f, note);
 
 
@@ -787,6 +841,12 @@ const ZOD_NON_RECORDS = Object.freeze({
   web_search_tool_result: 'known — (2.1.328) {type: web_search_tool_result, tool_use_id, content: [{title, url}] | {error_code}}: the API\'s web-search result block, CONTENT_BLOCK_TYPES — the renderer folds it under its search card; never a stream record',
   // 2.1.332 (主开发 r5510, lane cli-update-needs-nothing): one more, read on its literal in the 2.1.332 dump's `zod` (no uuid / session_id)
   page_texts: 'ignored — (2.1.332) {type: page_texts, file_uuid}: a body naming a file by its uuid (by its literal alone); never a stream record',
+  // 2.1.335 (row B-6455): four more, read on their literals in the 2.1.335 dump's `zod` (no uuid / session_id): the variants of ONE answer the
+  // CLI parses, a page fetched for it by the host (asked as {url, allowed_by_person?}; `failed` above is the fifth)
+  page: 'ignored — (2.1.335) {type: page, content, bytes, code, content_type, saved?}: a fetched page\'s answer body; never a stream record',
+  redirect: 'ignored — (2.1.335) {type: redirect, redirect_url, status_code}: the same answer, sent on to another address; never a stream record',
+  http_error: 'ignored — (2.1.335) {type: http_error, status_code, retry_after?}: the same answer, refused by the site; never a stream record',
+  needs_ask: 'ignored — (2.1.335) {type: needs_ask}: the same answer, a person has to allow the address first; never a stream record',
 });
 
 // ── carrier + shape key ──────────────────────────────────────────────────────────────────────────
@@ -958,12 +1018,15 @@ function unknownFieldsSample(record) {
 // queued_command, an attachment payload message-manager already reads; five more sentences, src/permission-outcome.js) + 2.1.332
 // (2026-11-27, 主开发 r5510, lane cli-update-needs-nothing — the hub's machine's build since 2026-11-26, dumped by the integrator's box row
 // r5513, the file READ, never run: no new subtype, no sentence; 18 fields on nine stream shapes: FIELDS_332; three off a stream shape:
-// FIELDS_332_ELSEWHERE; one zod non-record, page_texts; array / audio / boolean gone, never declared). Each
+// FIELDS_332_ELSEWHERE; one zod non-record, page_texts; array / audio / boolean gone, never declared) + 2.1.335
+// (2026-12-26, row B-6455 — the last build whose source text was read, the file READ, never run: no new subtype, no sentence; `written_at` on 71
+// shapes at once: ENVELOPES; 17 fields on ten stream shapes: FIELDS_335; two off a stream shape: FIELDS_335_ELSEWHERE; one nested key
+// (session_metadata's goal); four zod non-records, a fetched page's answer). Each
 // pinned build has its TRACKED dump in scripts/fixtures/claude-cli/<version>.json, judged with no binary at all;
 // test-record-shape's binary oracle runs on whichever claude is installed and expects the rows of THAT build
 // (SHAPE_SINCE excuses a newer row on an older build). STRICT on any developer box; on the Actions mirror (which
 // installs whatever npm serves today) an UNPINNED build's drift is printed and skipped, never a red gate nobody reads.
-const SCHEMA_CLI_VERSIONS = Object.freeze(['2.1.281', '2.1.288', '2.1.296', '2.1.306', '2.1.307', '2.1.308', '2.1.312', '2.1.314', '2.1.319', '2.1.321', '2.1.322', '2.1.328', '2.1.332']);
+const SCHEMA_CLI_VERSIONS = Object.freeze(['2.1.281', '2.1.288', '2.1.296', '2.1.306', '2.1.307', '2.1.308', '2.1.312', '2.1.314', '2.1.319', '2.1.321', '2.1.322', '2.1.328', '2.1.332', '2.1.335']);
 const SCHEMA_CLI_VERSION = SCHEMA_CLI_VERSIONS[SCHEMA_CLI_VERSIONS.length - 1];
 
-module.exports = { SCHEMA_CLI_VERSION, SCHEMA_CLI_VERSIONS, FIELDS_288, FIELDS_296, FIELDS_306, FIELDS_307, FIELDS_312, FIELDS_319, FIELDS_319_ELSEWHERE, FIELDS_321, FIELDS_321_ELSEWHERE, FIELDS_328, FIELDS_328_ELSEWHERE, FIELDS_332, FIELDS_332_ELSEWHERE, ATTACHMENT_PAYLOADS, WORKFLOW_PROGRESS_ITEMS, ZOD_NON_RECORDS, SHAPE_SINCE, SHAPES, ENVELOPES, OURS, isOurs, CONTENT_BLOCK_TYPES, CORPUS_KNOWN, INIT_UUIDS_MEASURED, DECLARED_UPSTREAM_UNSEEN, CORPUS_ONLY_SUBTYPES, carrierOf, shapeKeyOf, unknownFields, redactRecord, unknownFieldsSample, isSecretKey, keySegments };
+module.exports = { SCHEMA_CLI_VERSION, SCHEMA_CLI_VERSIONS, FIELDS_288, FIELDS_296, FIELDS_306, FIELDS_307, FIELDS_312, FIELDS_319, FIELDS_319_ELSEWHERE, FIELDS_321, FIELDS_321_ELSEWHERE, FIELDS_328, FIELDS_328_ELSEWHERE, FIELDS_332, FIELDS_332_ELSEWHERE, FIELDS_335, FIELDS_335_ELSEWHERE, ATTACHMENT_PAYLOADS, WORKFLOW_PROGRESS_ITEMS, ZOD_NON_RECORDS, SHAPE_SINCE, SHAPES, ENVELOPES, OURS, isOurs, CONTENT_BLOCK_TYPES, CORPUS_KNOWN, INIT_UUIDS_MEASURED, DECLARED_UPSTREAM_UNSEEN, CORPUS_ONLY_SUBTYPES, carrierOf, shapeKeyOf, unknownFields, redactRecord, unknownFieldsSample, isSecretKey, keySegments };

@@ -161,8 +161,8 @@ console.log('②e THE HOSTED RUNNER\'S 2.1.328 (B-9ff2 step 2, lane bl-ci): this
   ok('2.1.328 is registered: a hub that meets it says nothing — no journal line, no telemetry event, nothing for ⚙ Diagnostics', gateOf(R.SCHEMA_CLI_VERSIONS.includes('2.1.328')) && r.registered === true && r.said === false && lines.length === 0 && events.length === 0 && on.status().unregistered.length === 0 && on.status().hub.registered === true, { r, lines });
   const d328 = JSON.parse(read('scripts/fixtures/claude-cli/2.1.328.json'));
   ok('…its tracked dump stays pinned beside the newer 2.1.332 (主开发 r5510), the build its own stamp names, read by the tree\'s method, no draft kept in it', R.SCHEMA_CLI_VERSIONS.indexOf('2.1.328') >= 0 && R.SCHEMA_CLI_VERSIONS.indexOf('2.1.328') < R.SCHEMA_CLI_VERSIONS.indexOf('2.1.332') && d328.version === '2.1.328' && gateOf(/^strings -n 8 <binary>/.test(d328.method)) && !('draft' in d328));
-  // the .413 list (073cc4a1e) — the builds up to 2.1.322: 2.1.328 newer than all of them (2.1.332, pinned since, would make it a build BETWEEN two)
-  const off = REG.create({ dataDir: path.join(tmp, 'data-328-base'), rootDir: REPO, pinned: R.SCHEMA_CLI_VERSIONS.filter((v) => v !== '2.1.328' && v !== '2.1.332'), log: (...a) => lines.push(a.join(' ')), event: (n, d) => events.push([n, d]), now: () => 1792652400000 });
+  // the .413 list (073cc4a1e) — the builds up to 2.1.322: 2.1.328 newer than all of them (2.1.332 and 2.1.335, pinned since, would make it a build BETWEEN two)
+  const off = REG.create({ dataDir: path.join(tmp, 'data-328-base'), rootDir: REPO, pinned: R.SCHEMA_CLI_VERSIONS.filter((v) => !['2.1.328', '2.1.332', '2.1.335'].includes(v)), log: (...a) => lines.push(a.join(' ')), event: (n, d) => events.push([n, d]), now: () => 1792652400000 });
   off.note('2.1.328 (Claude Code)', 'hub');
   ok('RED CONTROL: over the .413 list (073cc4a1e) the same sighting says the journal\'s line, by name, and Diagnostics lists the build', lines.length === 1 && gateOf(/2\.1\.328 is newer than this release's record table/.test(lines[0])) && events.length === 1 && off.status().unregistered.map((u) => u.version).join() === '2.1.328', { lines });
 }
@@ -174,10 +174,23 @@ console.log('②f THE HUB\'S MACHINE\'S 2.1.332 (主开发 r5510, lane cli-updat
   const r = on.note('2.1.332 (Claude Code)', 'hub');
   ok('2.1.332 is registered: a hub that meets it says nothing — no journal line, no telemetry event, nothing for ⚙ Diagnostics', gateOf(R.SCHEMA_CLI_VERSIONS.includes('2.1.332')) && r.registered === true && r.said === false && lines.length === 0 && events.length === 0 && on.status().unregistered.length === 0 && on.status().hub.registered === true, { r, lines });
   const d332 = JSON.parse(read('scripts/fixtures/claude-cli/2.1.332.json'));
-  ok('…its tracked dump is the newest pinned build (the road the registry\'s draft diffs against next), the build its own stamp names, read by the tree\'s method, no draft kept in it', R.SCHEMA_CLI_VERSION === '2.1.332' && d332.version === '2.1.332' && gateOf(/^strings -n 8 <binary>/.test(d332.method)) && !('draft' in d332));
-  const off = REG.create({ dataDir: path.join(tmp, 'data-332-base'), rootDir: REPO, pinned: R.SCHEMA_CLI_VERSIONS.filter((v) => v !== '2.1.332'), log: (...a) => lines.push(a.join(' ')), event: (n, d) => events.push([n, d]), now: () => 1793174400000 });
+  ok('…its tracked dump stays pinned beside the newer 2.1.335 (row B-6455), the build its own stamp names, read by the tree\'s method, no draft kept in it', R.SCHEMA_CLI_VERSIONS.indexOf('2.1.332') >= 0 && R.SCHEMA_CLI_VERSIONS.indexOf('2.1.332') < R.SCHEMA_CLI_VERSIONS.indexOf('2.1.335') && d332.version === '2.1.332' && gateOf(/^strings -n 8 <binary>/.test(d332.method)) && !('draft' in d332));
+  const off = REG.create({ dataDir: path.join(tmp, 'data-332-base'), rootDir: REPO, pinned: R.SCHEMA_CLI_VERSIONS.filter((v) => !['2.1.332', '2.1.335'].includes(v)), log: (...a) => lines.push(a.join(' ')), event: (n, d) => events.push([n, d]), now: () => 1793174400000 });
   off.note('2.1.332 (Claude Code)', 'hub');
   ok('RED CONTROL: over the list before this unit (the train 2.369.423\'s second pick) the same sighting says the journal\'s line, by name, and Diagnostics lists the build', lines.length === 1 && gateOf(/2\.1\.332 is newer than this release's record table/.test(lines[0])) && events.length === 1 && off.status().unregistered.map((u) => u.version).join() === '2.1.332', { lines });
+}
+
+console.log('②g 2.1.335 (row B-6455): this release registers it — the last build whose source text was read, dumped from the file (never run)');
+{
+  const lines = [], events = [];
+  const on = REG.create({ dataDir: path.join(tmp, 'data-335'), rootDir: REPO, log: (...a) => lines.push(a.join(' ')), event: (n, d) => events.push([n, d]), now: () => 1798243200000 });
+  const r = on.note('2.1.335 (Claude Code)', 'hub');
+  ok('2.1.335 is registered: a hub that meets it says nothing — no journal line, no telemetry event, nothing for ⚙ Diagnostics', gateOf(R.SCHEMA_CLI_VERSIONS.includes('2.1.335')) && r.registered === true && r.said === false && lines.length === 0 && events.length === 0 && on.status().unregistered.length === 0 && on.status().hub.registered === true, { r, lines });
+  const d335 = JSON.parse(read('scripts/fixtures/claude-cli/2.1.335.json'));
+  ok('…its tracked dump is the newest pinned build (the road the registry\'s draft diffs against next, and the build the hosted machine installs), the build its own stamp names, read by the tree\'s method, no draft kept in it', R.SCHEMA_CLI_VERSION === '2.1.335' && d335.version === '2.1.335' && gateOf(/^strings -n 8 <binary>/.test(d335.method)) && !('draft' in d335));
+  const off = REG.create({ dataDir: path.join(tmp, 'data-335-base'), rootDir: REPO, pinned: R.SCHEMA_CLI_VERSIONS.filter((v) => v !== '2.1.335'), log: (...a) => lines.push(a.join(' ')), event: (n, d) => events.push([n, d]), now: () => 1798243200000 });
+  off.note('2.1.335 (Claude Code)', 'hub');
+  ok('RED CONTROL: over the list before this unit (up to 2.1.332) the same sighting says the journal\'s line, by name, and Diagnostics lists the build', lines.length === 1 && gateOf(/2\.1\.335 is newer than this release's record table/.test(lines[0])) && events.length === 1 && off.status().unregistered.map((u) => u.version).join() === '2.1.335', { lines });
 }
 
 console.log('③ THE DRAFT ROAD — over a FIXTURE binary (0644, built from the tracked dump); the binary is never run');
