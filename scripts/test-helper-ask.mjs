@@ -2526,12 +2526,12 @@ console.log('⑱i (B-3082) A CALL THE PROGRAM LET RUN BY ITSELF: a rule or the m
     const stop = await helper(MessageManager, N, [go(null)], 'stop');
     check('⑱i …and a helper that was stopped reads as before: its request waits no longer, the helper was stopped', stop.live.state === 'cancelled' && gateOf(/helper was stopped/.test(stop.live.words)) && stop.left === 0, stop);
     // RED CONTROL: the word not read, as released: a false «Not run» on both cards, and on the helper's it stays though its call ran
+    // (its live card: a restart's card is made by the registry's own class, which a copy does not reach)
     const MLR = mutantCopies('let-run-unread', REPO), haSrc = read('src/helper-ask.js'), READS = '(raw && LET_BY.includes(raw.answered) ? raw.answered : null)';
     const haNo = MLR.write('src/helper-ask.js', anchored(haSrc, READS, '(null)', 'let-run-unread'), 'let-run-unread');
     const mmNo = MLR.write('src/message-manager.js', editAnchor(read('src/message-manager.js'), "require('./helper-ask.js')", `require(${JSON.stringify(haNo)})`, 'src/message-manager.js'), 'let-run-unread');
-    const NNo = require(MLR.write('src/normalizers.js', editAnchor(read('src/normalizers.js'), "require('./message-manager')", `require(${JSON.stringify(mmNo)})`, 'src/normalizers.js'), 'let-run-unread'));   // …the restart's road with it
-    const MMNo = require(mmNo).MessageManager, main0 = run(MMNo, [use, ask, cancel('mode')], 'sess-li-red'), helper0 = await helper(MMNo, NNo, [go('mode'), done], 'red');
-    check('⑱i RED CONTROL (the word not read, as released): the main card reads «' + main0.words + '» while the call runs, and the helper\'s «' + helper0.live.words + '» for good, its call\'s good result behind it', main0.resolved === 'cancelled' && gateOf(/^Not run/.test(main0.words)) && helper0.live.state === 'cancelled' && helper0.rebuilt.state === 'cancelled', { main0, helper0 });
+    const MMNo = require(mmNo).MessageManager, main0 = run(MMNo, [use, ask, cancel('mode')], 'sess-li-red'), helper0 = await helper(MMNo, N, [go('mode'), done], 'red');
+    check('⑱i RED CONTROL (the word not read, as released): the main card reads «' + main0.words + '» while the call runs, and the helper\'s «' + helper0.live.words + '» for good, its call\'s good result behind it', main0.resolved === 'cancelled' && gateOf(/^Not run/.test(main0.words)) && helper0.live.state === 'cancelled', { main0, live: helper0.live });
   } finally { HA.install({ userTodos: null, sessionKeyFor: null, activeSessions: null, log: { log() {}, warn() {} } }); }
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
   check('⑱i the four sentences in zh and ja', [RULE, MODE, RULE + LATE, MODE + LATE].every((w) => [zh, ja].every((d) => d.includes(JSON.stringify(w) + ':'))));
