@@ -8,6 +8,8 @@
 //      Diagnostics section absent while every build is registered; every t() literal has zh + ja
 //   ② the registry (src/server/cli-registration.js): said ONCE per build (a second source adds no line), kept across a
 //      restart, a build a release registers drops out; a registered build is never said
+//   ②h a build known by a RECORDED RUN (row B-6455): its one sentence, what the run did not play said as not known; in ③, that such a
+//      build never leads what reads source text (the hosted install, the draft, the dump compared with)
 //   ③ THE DRAFT ROAD over a FIXTURE binary (a 0644 file built from the tracked 2.1.308 dump + one planted field, one planted
 //      subtype): versionOfBinary / dumpDiff PURE; the registry's draft() runs the real `scripts/claude-cli-dump.mjs --auto`
 //      child (serviceEnv) and the draft names exactly the two plants; kept on a second press; single-flight; refused for a
@@ -193,6 +195,23 @@ console.log('②g 2.1.335 (row B-6455): this release registers it — the last b
   ok('RED CONTROL: over the list before this unit (up to 2.1.332) the same sighting says the journal\'s line, by name, and Diagnostics lists the build', lines.length === 1 && gateOf(/2\.1\.335 is newer than this release's record table/.test(lines[0])) && events.length === 1 && off.status().unregistered.map((u) => u.version).join() === '2.1.335', { lines });
 }
 
+console.log('②h 2.1.358 (row B-6455): known by a RECORDED RUN — a build in compiled form alone has no dump; the page says «by a recorded run», and what the run did not play as not known');
+{
+  const V = '2.1.358', dir = path.join(tmp, 'data-358'), lines = [], events = [], mk = (o = {}) => REG.create({ dataDir: dir, rootDir: REPO, log: (...a) => lines.push(a.join(' ')), event: (n, d) => events.push([n, d]), now: () => 1798243200000, ...o });
+  const on = mk(), before = on.status().byRun.length, r = on.note(V + ' (Claude Code)', 'hub'); on.note(V, 'conversation');
+  const st = on.status(), codes = R.RUN_CLI_VERSIONS[V];
+  ok('a hub that meets it says nothing (no journal line, no telemetry event, nothing kept in a file); the status names it apart: known by a run, where it was seen, the scenes that run did not play', r.registered === true && r.said === false && lines.length === 0 && events.length === 0 && !fs.existsSync(path.join(dir, 'cli-registration.json')) && before === 0
+    && st.unregistered.length === 0 && st.hub.registered === true && st.newest === NEWEST && st.runs.join() === V && JSON.stringify(st.byRun.map(({ asked, ...b }) => b)) === JSON.stringify([{ version: V, sources: ['hub', 'conversation'], notPlayed: [...codes] }]), { r, st, lines });
+  const page = (d, s = st) => W.diagnosticsSection(s, { t: tOf(d), esc, when: () => 'WHEN' }), en = page(null);
+  ok('⚙ Diagnostics: ONE section with ONE sentence — «by a recorded run», the scenes named in words, «is not known»; never absent, never a draft to take; Manage agents\' row says nothing', (en.match(/<h2>/g) || []).length === 1 && (en.match(/<tr>/g) || []).length === 1 && gateOf(/Claude Code 2\.1\.358 is known by a recorded run, not by a record table/.test(en)) && gateOf(/such as a usage limit, an answer the model refused, a conversation on a paired machine, is not known<\/td>/.test(en)) && !/absent|no longer|[Dd]raft|undefined/.test(en) && W.hubRegistrationRow(st, { t: tOf(null) }) === null, en);
+  ok('…every code a run can leave out has its words, en / zh / ja (none left as a code, none empty)', R.NOT_PLAYED.every((c) => [null, zh, ja].every((d) => { const l = W.byRunLine({ version: V, notPlayed: [c] }, tOf(d)); return !/\{|\}/.test(l) && !new RegExp('\\b' + c + '\\b').test(l.replace('a usage limit', '').replace('a paired machine', '').replace('the model refused', '')) && l !== W.byRunLine({ version: V, notPlayed: [] }, tOf(d)); })) && gateOf(page(zh).includes('通过一次录制的运行认识的')) && gateOf(page(ja).includes('記録した一度の実行で知っているビルド')), [page(zh), page(ja)]);
+  const both = mk({ dataDir: path.join(tmp, 'data-358b') }); both.note(V, 'hub'); both.note('2.1.399', 'conversation');
+  const two = page(null, both.status());
+  ok('…beside a build nothing is known of: two sections, that build\'s own row as it stood, and both the page and the journal say which build a run made known', (two.match(/<h2>/g) || []).length === 2 && gateOf(two.includes(esc(LINE('2.1.399')))) && gateOf(two.includes('By a recorded run it also knows 2.1.358.')) && lines.length === 1 && gateOf(lines[0].includes(`this release knows ${NEWEST} and older, and by a recorded run ${V}`)), { two, lines });
+  const off = mk({ dataDir: path.join(tmp, 'data-358-off'), runs: {} }); lines.length = 0; off.note(V, 'hub');
+  ok('RED CONTROL: with no run recorded the same sighting says the journal\'s line, by name, and Diagnostics lists the build as one without a record table', lines.length === 1 && gateOf(/2\.1\.358 is newer than this release's record table/.test(lines[0])) && off.status().byRun.length === 0 && off.status().unregistered.map((u) => u.version).join() === V, { lines });
+}
+
 console.log('③ THE DRAFT ROAD — over a FIXTURE binary (0644, built from the tracked dump); the binary is never run');
 {
   const dump = JSON.parse(read(`scripts/fixtures/claude-cli/${NEWEST}.json`));
@@ -269,6 +288,19 @@ console.log('③ THE DRAFT ROAD — over a FIXTURE binary (0644, built from the 
   const dSrc = read('scripts/claude-cli-dump.mjs'), stampOnly = await import(pathToFileURL(mutantCopies('cli-dump-stamp-only', REPO).write('scripts/claude-cli-dump.mjs', anchored(dSrc, 'versionOfBinary(real, text) || packageVersionOf(real);', 'versionOfBinary(real, text);', 'the stamp alone'), 'stamp-only')).href);
   const unnamed = said(stampOnly.autoDraft({ bin: npmLink, dataDir: dir3, force: true }));
   ok('RED CONTROL: the road as it stood (the folder\'s name or the stamp alone) names no build at all — the line of five hosted runs', gateOf(/could not be read — the binary names no version /.test(unnamed)) && !unnamed.includes('9.9.354'), unnamed);
+  // 主开发 r18002 point 2: A BUILD KNOWN BY A RUN NEVER LEADS WHAT READS SOURCE TEXT — the hosted install (ci-claude pin), the draft of a new
+  // build and the dump it is compared with all take the newest build WITH A DUMP. Measured on this tree and on one where the run's build
+  // stands in that list (the same scripts, copied beside a changed record table)
+  const tree = path.join(tmp, 'run-leads'); for (const d of ['scripts', 'src']) fs.mkdirSync(path.join(tree, d), { recursive: true });
+  for (const f of ['scripts/ci-claude.mjs', 'scripts/claude-cli-dump.mjs']) fs.copyFileSync(path.join(REPO, f), path.join(tree, f));
+  fs.symlinkSync(path.join(REPO, 'scripts/fixtures'), path.join(tree, 'scripts/fixtures'));
+  fs.writeFileSync(path.join(tree, 'src/record-shape.js'), anchored(read('src/record-shape.js'), `'${NEWEST}']);`, `'${NEWEST}', '2.1.358']);`, 'a run\'s build among those with a dump'));
+  const doors = (root, data) => { const run = (f, ...a) => { const r = spawnSync(process.execPath, [path.join(root, 'scripts', f), ...a], { encoding: 'utf8', maxBuffer: 64 << 20 }); return { status: r.status, out: String(r.stdout || '').trim() }; };
+    const pin = run('ci-claude.mjs', 'pin'), draft = run('claude-cli-dump.mjs', '--auto', '--bin', bin, '--data', path.join(tmp, data)); let j = null; try { j = JSON.parse(fs.readFileSync(path.join(tmp, data, 'claude-cli-dumps/2.1.399.json'), 'utf8')); } catch { }
+    return { pin: pin.out, exit: draft.status, against: j && j.draft.against, says: draft.out.slice(0, 200) }; };
+  const here = doors(REPO, 'data-lead-here'), there = doors(tree, 'data-lead-there'), runs = Object.keys(R.RUN_CLI_VERSIONS);
+  ok(`a build known by a run (${runs.join(', ')}) leads nothing that reads source text: the hosted machine installs ${here.pin}, a new build's draft is compared with ${here.against}'s dump, and every build of that list has its dump`, runs.length > 0 && here.pin === NEWEST && here.exit === 0 && here.against === NEWEST && !runs.includes(NEWEST) && R.SCHEMA_CLI_VERSIONS.every((v) => !runs.includes(v) && fs.existsSync(path.join(REPO, 'scripts/fixtures/claude-cli', v + '.json'))) && runs.every((v) => !fs.existsSync(path.join(REPO, 'scripts/fixtures/claude-cli', v + '.json')) && fs.existsSync(path.join(REPO, 'scripts/fixtures/claude-cli', v + '-kinds-run.json'))), here);
+  ok('RED CONTROL: with 2.1.358 in that list the hosted machine would install it, and no draft can be taken any more (there is no dump of it to compare with)', there.pin === '2.1.358' && there.exit === 1 && there.against === null && gateOf(/ENOENT/.test(there.says)), there);
   // B-5e52 cure: the MANUAL road (`node scripts/claude-cli-dump.mjs <bin>`) on ~/.local/bin/claude — a link named «claude» whose
   // target sits under versions/2.1.399 and whose stamp votes 2.1.398: the real path's name decides, as --auto's road does
   const vdir2 = path.join(tmp, 'home2/.local/share/claude/versions'); fs.mkdirSync(vdir2, { recursive: true }); fs.mkdirSync(path.join(tmp, 'home2/.local/bin'), { recursive: true });

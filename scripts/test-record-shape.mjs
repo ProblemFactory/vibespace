@@ -23,6 +23,7 @@
 //      entry. SKIP with reason when no claude binary is installed. Red locally the day the CLI updates.
 //   §4e the PINNED dumps (lane cli-2-1-288-records): each build in SCHEMA_CLI_VERSIONS judged from its tracked
 //      dump (scripts/fixtures/claude-cli/<v>.json) — runs with no claude installed; a version-less new row is red.
+//   §4f the build a RECORDED RUN made known (2.1.358: compiled form alone, no dump) — its file of names judged, the script that reads one.
 //   §5 negative control: a scratch copy with every `ignored` map emptied goes red on §1.
 // Run: node scripts/test-record-shape.mjs
 import fs from 'node:fs';
@@ -1715,6 +1716,78 @@ console.log('§4e the PINNED dumps (lane cli-2-1-288-records, B-e05e): every bui
   }
 }
 
+// ── §4f A BUILD KNOWN BY A RECORDED RUN (row B-6455): 2.1.358 ships compiled form alone, so there is no dump; the run's file holds names only ──
+console.log('§4f the build a RECORDED RUN made known (2.1.358): every kind and field that run showed is declared, by its name; what it did not play is named, never «absent»');
+{
+  const HANDLED = MM.HANDLED_SYSTEM_SUBTYPES, IGN = MM.KNOWN_IGNORED_SYSTEM_SUBTYPES, IGNT = MM.KNOWN_IGNORED_RECORD_TYPES;
+  const mmSrc = read('src/message-manager.js'), route = mmSrc.slice(mmSrc.indexOf('_routeMessage(raw, emit) {'), mmSrc.indexOf('_processTombstone(raw, emit) {'));
+  const cases = new Set([...route.matchAll(/case '([a-z_-]+)':/g)].map((m) => m[1]));
+  const run = JSON.parse(read('scripts/fixtures/claude-cli/2.1.358-kinds-run.json'));
+  /** PURE: every name of a recorded run that this table (or the lists) does not hold — kinds, fields, members of a judged object, block types */
+  const judgeRun = (Rx, types) => ['stdout', 'transcript'].flatMap((road) => Object.entries(run[road]).flatMap(([kind, row]) => {
+    const carrier = road === 'stdout' ? 'stream' : 'transcript', [type, sub] = kind.split('/'), out = [];
+    if (type === 'system' ? !HANDLED.has(sub) && !IGN.has(sub) && !(sub in Rx.DECLARED_UPSTREAM_UNSEEN.system) : !cases.has(type) && !types.has(type) && !(type in Rx.DECLARED_UPSTREAM_UNSEEN.types)) out.push('UNLISTED ' + road + ' ' + kind);
+    const key = 'claude:' + carrier + ':' + (type === 'system' ? kind : type), spec = Rx.SHAPES[key];
+    if (!spec) return out;
+    const names = (r) => [...r.always, ...r.sometimes];
+    if (spec.blocks) return [...out, ...(row.blocks || []).filter((b) => !spec.blocks.has(b)).map((b) => 'BLOCK ' + key + ' ' + b)];
+    for (const f of names(row)) if (f !== 'type' && f !== 'subtype' && !Rx.ENVELOPES['claude:' + carrier].has(f) && !Rx.isOurs(f) && !spec.known.has(f) && !spec.ignored.has(f)) out.push('UNDECLARED ' + key + '.' + f);
+    for (const [at, r] of Object.entries(row.inside || {})) { const s = at.split('.').reduce((x, k) => x && x.nested[k], spec); if (s) for (const f of names(r)) if (!s.known.has(f) && !s.ignored.has(f)) out.push('UNDECLARED ' + key + '.' + at + '.' + f); }
+    return out;
+  })).sort();
+  const every = (o) => (Array.isArray(o) ? o.flatMap(every) : o && typeof o === 'object' ? Object.entries(o).flatMap(([k, v]) => [k, ...every(v)]) : typeof o === 'string' ? [o] : []);
+  const words58 = [...every(run.stdout), ...every(run.transcript)];
+  ok(`the recorded run: ${Object.keys(run.stdout).length} kinds on the stream and ${Object.keys(run.transcript).length} in the transcript, NAMES ONLY (no value, no path, no address), the build and the scenes said`,
+    run.cli === '2.1.358' && Object.keys(run).join() === '_note,cli,played,notPlayed,stdout,transcript' && Object.keys(run.stdout).length === 17 && Object.keys(run.transcript).length >= 30 && run.played.length === 19 && words58.length > 500 && words58.every((w) => /^[A-Za-z_][A-Za-z0-9_./-]{0,99}$/.test(w)) && run.played.every((s) => /^[a-z ]+$/.test(s)), words58.filter((w) => !/^[A-Za-z_][A-Za-z0-9_./-]{0,99}$/.test(w)));
+  const clean58 = judgeRun(R, IGNT);
+  ok('every kind of the run is routed or on a list, every field and block of it is declared', clean58.length === 0, clean58);
+  const codes58 = R.RUN_CLI_VERSIONS['2.1.358'] || [];
+  ok(`RUN_CLI_VERSIONS names 2.1.358 with the scenes that run did not play (${codes58.join(', ')}) — each a code of NOT_PLAYED, the file's own among them; no such build stands among those with a dump, and the normalizer takes a new kind of it for an ordinary one, no surprise`,
+    Object.keys(R.RUN_CLI_VERSIONS).join() === '2.1.358' && codes58.length > 0 && codes58.every((c) => R.NOT_PLAYED.includes(c)) && run.notPlayed.every((c) => codes58.includes(c)) && !R.SCHEMA_CLI_VERSIONS.includes('2.1.358') && createMessageManager('claude', 'test-shape-358-r').recordTable.registered('2.1.358') === false && createMessageManager('claude', 'test-shape-358-r').recordTable.registered(R.SCHEMA_CLI_VERSION) === true);
+  // CONTROLS: without what this run added, exactly that is named
+  const F58 = R.FIELDS_RUN_358, FN58 = Object.entries(F58).flatMap(([k, m]) => Object.keys(m).map((at) => k + '.' + at)).sort();
+  const drop58 = (spec, ats) => { const own = new Set(ats.filter((a) => !a.includes('.'))), deep = ats.filter((a) => a.includes('.')).map((a) => a.split('.')); return { ...spec, ignored: new Map([...spec.ignored].filter(([f]) => !own.has(f))), nested: Object.fromEntries(Object.entries(spec.nested).map(([k, s]) => [k, { ...s, ignored: new Map([...s.ignored].filter(([f]) => !deep.some(([a, b]) => a === k && b === f))) }])) }; };
+  const no58 = { ...R, SHAPES: Object.fromEntries(Object.entries(R.SHAPES).map(([k, s]) => [k, F58[k] ? drop58(s, Object.keys(F58[k])) : s])) };
+  ok(`FIELDS_RUN_358: ${FN58.length} fields, each with its reason (seen in a run, by its name) — and the CONTROL: a copy without them is red on the run's file with exactly these`, FN58.length === 5 && Object.values(F58).every((m) => Object.values(m).every((v) => /\(2\.1\.358, seen in a recorded run\)/.test(v))) && JSON.stringify(judgeRun(no58, IGNT)) === JSON.stringify(FN58.map((f) => 'UNDECLARED ' + f)), judgeRun(no58, IGNT));
+  const RK = Object.keys(R.RUN_KINDS).sort(), d335 = JSON.parse(read('scripts/fixtures/claude-cli/2.1.335.json')).transcript;
+  ok('RUN_KINDS: the two kinds the run wrote that 2.1.335\'s own tables do not have — and the CONTROL: a list without them names exactly these', RK.join() === 'api-request-route,call-started' && RK.every((k) => !d335.kinds.includes(k) && !d335.beside.includes(k) && R.RUN_KINDS[k].startsWith('passed by — (2.1.358, seen in a recorded run) {')) && judgeRun(R, new Set([...IGNT].filter((k) => !RK.includes(k)))).join() === RK.map((k) => 'UNLISTED transcript ' + k).join());
+  // what the person sees: nothing of it
+  const W58 = 'run-word-358', conv58 = 'e2e00000-0000-4000-8000-000000000358';
+  const recs58 = [
+    { type: 'api-request-route', sessionId: conv58, provider: W58, credential: W58 }, { type: 'call-started', sessionId: conv58, name: 'Bash', toolUseId: 'toolu_358', input: { command: W58 }, lastRowUuid: 'u-1', promptUuid: 'u-0' },
+    { type: 'system', subtype: 'task_notification', session_id: conv58, uuid: 'u-358-t', task_id: 't-358', status: 'completed', summary: 'Done', output_file: '', report_message_uuids: [W58] },
+    { type: 'control_request', request_id: 'r-358', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'ls' }, tool_use_id: 'toolu_359', server_policy_ask_only: true, auto_mode_offered: true } },
+    { type: 'system', subtype: 'local_command', sessionId: conv58, uuid: 'u-358-l', parentUuid: null, content: '<local-command-stdout>ok</local-command-stdout>', commandRun: { command: 'cost', args: W58 } },
+    { type: 'system', subtype: 'compact_boundary', sessionId: conv58, uuid: 'u-358-c', parentUuid: null, content: 'Conversation compacted', compactMetadata: { trigger: 'manual', preTokens: 10, preCompactOrganizationsCoverStart: true } },
+  ];
+  const live58 = (MMx) => { const m = new MMx.MessageManager(conv58); for (const r of recs58) m.processLive(structuredClone(r)); return { unknown: unknownCards(m).map((x) => x.content[0].name).sort().join(), drift: driftCards(m).length, fields: driftCards(m).flatMap((x) => x.content[0].fields).sort().join() }; };
+  const real58 = live58(MM), M58 = mutantCopies('record-358', REPO), rsSrc = read('src/record-shape.js');
+  const FILL58 = rsSrc.split('\n').find((l) => l.startsWith('for (const [key, fields] of Object.entries(FIELDS_RUN_358))')) + '\n';
+  const rs58 = M58.write('src/record-shape.js', anchored(rsSrc, FILL58, '', 'fill-run-358'), 'no-run-358');
+  const red58 = live58(require(M58.write('src/message-manager.js', anchored(anchored(mmSrc, "require('./record-shape.js')", 'require(' + JSON.stringify(rs58) + ')', 'req-358'), mmSrc.split('\n').find((l) => l.startsWith('  ...Object.keys(RUN_KINDS),')) + '\n', '', 'kinds-358'), 'mm-no-run-358')));
+  ok('the REAL normalizer over the two rows and one record of each shape with its new field ⇒ no unknown-record notice, no drift card', real58.unknown === '' && real58.drift === 0, real58);
+  ok('RED CONTROL: the same records on a copy without the run\'s two rows and five fields ⇒ exactly those two notices and a drift card for each of the four shapes, naming the fields', red58.unknown === RK.join() && red58.drift === 4 && red58.fields === FN58.map((f) => f.replace(/^claude:[a-z]+:(?:system\/)?[a-z_]+\./, '')).sort().join() && M58.files.every((f) => !f.startsWith(REPO)), red58);
+
+  // THE SCRIPT THAT READS SUCH A RUN (scripts/claude-cli-kinds.mjs): names only; it starts nothing, and says no to a person's own store
+  const K = await import('./claude-cli-kinds.mjs'), at58 = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-record-shape-run-'));
+  try {
+    const put = (name, rows) => { const f = path.join(at58, name); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, rows.map((r) => JSON.stringify(r)).join('\n') + '\n'); return f; };
+    const V = '9.9.358', init = { type: 'system', subtype: 'init', session_id: 's', uuid: 'u', cwd: '/x/' + W58, claude_code_version: V, a_new_field: W58 };
+    const out = put('out.jsonl', [init, { type: 'control_request', request_id: 'r', request: { subtype: 'can_use_tool', tool_name: W58, input: {}, 'not a name — a value': 1 } }]);
+    const rows = put('rows/a.jsonl', [{ type: 'user', sessionId: 's', version: V, message: { role: 'user', content: W58 } }, { type: 'a-new-kind', sessionId: 's', text: W58 }]), rowsDir = path.dirname(rows);
+    const asked = (o = {}) => K.recording({ stdout: [out], transcript: [rowsDir], played: ['a turn'], notPlayed: ['paired'], home: path.join(at58, 'home'), ...o });
+    const good = asked(), text = JSON.stringify(good);
+    ok('claude-cli-kinds over a made-up run: the build off the records, each kind with its fields\' names, a key that is no name counted and never shown — and not one value in it', !good.error && good.json.cli === V && Object.keys(good.json.stdout).join() === 'system/init,control_request/can_use_tool' && good.json.stdout['system/init'].always.includes('a_new_field') && good.json.stdout['control_request/can_use_tool'].inside.request.unnamed === 1 && Object.keys(good.json.transcript).join() === 'user,a-new-kind' && !text.includes(W58) && !text.includes('not a name'), good);
+    ok('…and it says what this release does not know: the kind on no list, the field on no shape', good.said.includes('the kind a-new-kind') && good.said.some((l) => /^claude:stream:system\/init · .*a_new_field/.test(l)), good.said);
+    put('home/.claude/projects/p/own.jsonl', [init]); fs.symlinkSync(path.join(at58, 'home/.claude/projects'), path.join(at58, 'linked'));
+    const other = put('other.jsonl', [{ ...init, claude_code_version: '9.9.359' }]);
+    const no = { scenes: asked({ played: [] }), code: asked({ notPlayed: ['weather'] }), own: asked({ transcript: [path.join(at58, 'home/.claude/projects')] }), linked: asked({ transcript: [path.join(at58, 'linked')] }), builds: asked({ stdout: [out, other] }), road: asked({ transcript: [] }) };
+    ok('…it says no, and reads out nothing, without the scenes that were played, for a code that is no scene, for a person\'s own store (by a link too), for two builds in one run, for one road alone', Object.values(no).every((r) => r.error && !r.json) && /which scenes/.test(no.scenes.error) && /weather/.test(no.code.error) && /own ~\/\.claude/.test(no.own.error) && /own ~\/\.claude/.test(no.linked.error) && /more than one build/.test(no.builds.error) && /both roads/.test(no.road.error), no);
+    const ks = read('scripts/claude-cli-kinds.mjs');
+    ok('…and it can start nothing and write nothing: no child process, no socket, no write in it', !/child_process|node:net|node:http|\bfetch\(|writeFile|appendFile|createWriteStream|mkdir|rename|rmSync|unlink/.test(ks) && /readFileSync/.test(ks));
+  } finally { fs.rmSync(at58, { recursive: true, force: true }); }
+}
+
 console.log('§5 negative control — a scratch copy with every `ignored` map emptied goes red on §1');
 {
   const src = read('src/record-shape.js');
@@ -1722,7 +1795,9 @@ console.log('§5 negative control — a scratch copy with every `ignored` map em
   ok('the scratch mutation targets the ONE line that fills the ignored maps (the control is meaningful only if that line exists)', src.includes(line));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-record-shape-neg-'));
   try {
-    const mutated = editAnchor(src, line, "for (const [key] of Object.entries(CORPUS_KNOWN)) SHAPES[key].ignored.clear(); for (const s of Object.values(SHAPES)) s.ignored.clear(); // NEGATIVE CONTROL", "src/record-shape.js");
+    // (the run's fields are filled further down, after the transcript's twins stand: that line goes too)
+    const runLine = src.split('\n').find((l) => l.startsWith('for (const [key, fields] of Object.entries(FIELDS_RUN_358))'));
+    const mutated = editAnchor(editAnchor(src, runLine, '', "src/record-shape.js"), line, "for (const [key] of Object.entries(CORPUS_KNOWN)) SHAPES[key].ignored.clear(); for (const s of Object.values(SHAPES)) s.ignored.clear(); // NEGATIVE CONTROL", "src/record-shape.js");
     fs.writeFileSync(path.join(dir, 'record-shape.js'), mutated);
     const neg = require(path.join(dir, 'record-shape.js'));
     const emptied = Object.values(neg.SHAPES).every((s) => s.ignored.size === 0);

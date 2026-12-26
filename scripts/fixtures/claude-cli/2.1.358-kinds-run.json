@@ -1,0 +1,1319 @@
+{
+ "_note": "RECORDED from made-up conversations against a stand-in service, by scripts/claude-cli-kinds.mjs — names only, never edited by hand.",
+ "cli": "2.1.358",
+ "played": [
+  "a turn",
+  "writing and editing a file",
+  "a command",
+  "a command in the background",
+  "a helper agent",
+  "a skill",
+  "a tool search",
+  "an MCP server",
+  "a plan",
+  "a name by the person",
+  "the cost",
+  "another model",
+  "another permission mode",
+  "a compaction",
+  "a stop",
+  "a resume",
+  "a resume behind a torn turn",
+  "a fork",
+  "a clearing"
+ ],
+ "notPlayed": [
+  "paired"
+ ],
+ "stdout": {
+  "system/hook_started": {
+   "times": 7,
+   "always": [
+    "hook_event",
+    "hook_id",
+    "hook_name",
+    "session_id",
+    "subtype",
+    "type",
+    "uuid",
+    "written_at"
+   ],
+   "sometimes": []
+  },
+  "system/hook_response": {
+   "times": 7,
+   "always": [
+    "exit_code",
+    "hook_event",
+    "hook_id",
+    "hook_name",
+    "outcome",
+    "output",
+    "session_id",
+    "stderr",
+    "stdout",
+    "subtype",
+    "type",
+    "uuid",
+    "written_at"
+   ],
+   "sometimes": []
+  },
+  "system/init": {
+   "times": 29,
+   "always": [
+    "additional_directories",
+    "agents",
+    "analytics_disabled",
+    "apiKeySource",
+    "capabilities",
+    "claude_code_version",
+    "cwd",
+    "fast_mode_disabled_reason",
+    "fast_mode_state",
+    "mcp_servers",
+    "memory_paths",
+    "messaging_socket_path",
+    "model",
+    "original_cwd",
+    "output_style",
+    "per_turn_effort_active",
+    "permissionMode",
+    "plugins",
+    "product_feedback_disabled",
+    "sandbox_enabled",
+    "served_by_anthropic",
+    "session_id",
+    "skills",
+    "slash_commands",
+    "subtype",
+    "terminal_slash_commands",
+    "tools",
+    "type",
+    "ultrathink_available",
+    "ultrathink_typed_raises",
+    "uuid",
+    "view_mode",
+    "written_at"
+   ],
+   "sometimes": []
+  },
+  "assistant": {
+   "times": 50,
+   "always": [
+    "message",
+    "parent_tool_use_id",
+    "session_id",
+    "timestamp",
+    "type",
+    "uuid"
+   ],
+   "sometimes": [
+    "agent_id",
+    "local_command_run",
+    "local_command_source",
+    "subagent_type",
+    "task_description",
+    "tool_use_meta"
+   ],
+   "blocks": [
+    "text",
+    "tool_use"
+   ]
+  },
+  "result/success": {
+   "times": 27,
+   "always": [
+    "duration_api_ms",
+    "duration_ms",
+    "fast_mode_disabled_reason",
+    "fast_mode_state",
+    "is_error",
+    "modelUsage",
+    "model_usage_since_last_result",
+    "num_turns",
+    "permission_denials",
+    "queued_turn_count",
+    "result",
+    "result_index",
+    "safety_stops",
+    "session_id",
+    "stop_reason",
+    "subagent_stats",
+    "subtype",
+    "total_cost_usd",
+    "type",
+    "usage",
+    "uuid",
+    "written_at"
+   ],
+   "sometimes": [
+    "api_error_status",
+    "first_content_frame_ms",
+    "local_command",
+    "origin",
+    "terminal_reason",
+    "time_to_request_ms",
+    "ttft_ms",
+    "ttft_stream_ms"
+   ]
+  },
+  "control_request/can_use_tool": {
+   "times": 5,
+   "always": [
+    "request",
+    "request_id",
+    "type"
+   ],
+   "sometimes": [],
+   "inside": {
+    "request": {
+     "times": 5,
+     "always": [
+      "display_name",
+      "input",
+      "subtype",
+      "tool_name",
+      "tool_use_id"
+     ],
+     "sometimes": [
+      "auto_mode_offered",
+      "blocked_path",
+      "description",
+      "mcp_server",
+      "permission_suggestions",
+      "requires_user_interaction",
+      "server_policy_ask_only"
+     ]
+    }
+   }
+  },
+  "user": {
+   "times": 17,
+   "always": [
+    "message",
+    "parent_tool_use_id",
+    "session_id",
+    "timestamp",
+    "type",
+    "uuid"
+   ],
+   "sometimes": [
+    "isReplay",
+    "isSynthetic",
+    "local_command_run",
+    "tool_result_meta",
+    "tool_use_result"
+   ],
+   "blocks": [
+    "text",
+    "tool_result"
+   ]
+  },
+  "system/background_tasks_changed": {
+   "times": 5,
+   "always": [
+    "session_id",
+    "subtype",
+    "tasks",
+    "type",
+    "uuid",
+    "written_at"
+   ],
+   "sometimes": []
+  },
+  "system/task_started": {
+   "times": 2,
+   "always": [
+    "description",
+    "is_backgrounded",
+    "run_id",
+    "session_id",
+    "subtype",
+    "task_id",
+    "task_type",
+    "tool_use_id",
+    "type",
+    "uuid",
+    "written_at"
+   ],
+   "sometimes": [
+    "prompt",
+    "spawn_depth",
+    "subagent_type"
+   ]
+  },
+  "system/task_updated": {
+   "times": 2,
+   "always": [
+    "patch",
+    "run_id",
+    "session_id",
+    "subtype",
+    "task_id",
+    "type",
+    "uuid",
+    "written_at"
+   ],
+   "sometimes": []
+  },
+  "system/task_notification": {
+   "times": 2,
+   "always": [
+    "output_file",
+    "run_id",
+    "session_id",
+    "status",
+    "subtype",
+    "summary",
+    "task_id",
+    "tool_use_id",
+    "type",
+    "uuid",
+    "written_at"
+   ],
+   "sometimes": [
+    "duration_ms",
+    "report_message_uuids",
+    "summary_is_report",
+    "usage"
+   ],
+   "inside": {
+    "usage": {
+     "times": 1,
+     "always": [
+      "duration_ms",
+      "tool_uses",
+      "total_tokens"
+     ],
+     "sometimes": []
+    }
+   }
+  },
+  "system/status": {
+   "times": 5,
+   "always": [
+    "session_id",
+    "status",
+    "subtype",
+    "type",
+    "uuid",
+    "written_at"
+   ],
+   "sometimes": [
+    "compact_result",
+    "permissionMode"
+   ]
+  },
+  "system/session_title_changed": {
+   "times": 7,
+   "always": [
+    "session_id",
+    "subtype",
+    "title",
+    "type",
+    "uuid",
+    "written_at"
+   ],
+   "sometimes": []
+  },
+  "control_response": {
+   "times": 3,
+   "always": [
+    "response",
+    "type"
+   ],
+   "sometimes": []
+  },
+  "system/compact_boundary": {
+   "times": 1,
+   "always": [
+    "compact_metadata",
+    "logical_parent_uuid",
+    "session_id",
+    "subtype",
+    "type",
+    "uuid",
+    "written_at"
+   ],
+   "sometimes": [],
+   "inside": {
+    "compact_metadata": {
+     "times": 1,
+     "always": [
+      "cumulative_dropped_tokens",
+      "duration_ms",
+      "post_tokens",
+      "pre_compact_discovered_tools",
+      "pre_tokens",
+      "preserved_messages",
+      "preserved_segment",
+      "trigger"
+     ],
+     "sometimes": []
+    }
+   }
+  },
+  "result/error_during_execution": {
+   "times": 1,
+   "always": [
+    "duration_api_ms",
+    "duration_ms",
+    "errors",
+    "fast_mode_disabled_reason",
+    "fast_mode_state",
+    "is_error",
+    "modelUsage",
+    "model_usage_since_last_result",
+    "num_turns",
+    "permission_denials",
+    "queued_turn_count",
+    "result_index",
+    "safety_stops",
+    "session_id",
+    "stop_reason",
+    "subagent_stats",
+    "subtype",
+    "terminal_reason",
+    "total_cost_usd",
+    "type",
+    "usage",
+    "uuid",
+    "written_at"
+   ],
+   "sometimes": []
+  },
+  "conversation_reset": {
+   "times": 1,
+   "always": [
+    "new_conversation_id",
+    "session_id",
+    "timestamp",
+    "trigger",
+    "type",
+    "user_message_uuid",
+    "uuid"
+   ],
+   "sometimes": []
+  }
+ },
+ "transcript": {
+  "custom-title": {
+   "times": 7,
+   "always": [
+    "customTitle",
+    "sessionId",
+    "type"
+   ],
+   "sometimes": []
+  },
+  "agent-name": {
+   "times": 7,
+   "always": [
+    "agentName",
+    "sessionId",
+    "type"
+   ],
+   "sometimes": []
+  },
+  "mode": {
+   "times": 5,
+   "always": [
+    "mode",
+    "sessionId",
+    "type"
+   ],
+   "sometimes": []
+  },
+  "atis-latch": {
+   "times": 12,
+   "always": [
+    "atis",
+    "sessionId",
+    "type"
+   ],
+   "sometimes": []
+  },
+  "tools-used": {
+   "times": 12,
+   "always": [
+    "sessionId",
+    "tools",
+    "type"
+   ],
+   "sometimes": []
+  },
+  "api-request-route": {
+   "times": 17,
+   "always": [
+    "credential",
+    "provider",
+    "sessionId",
+    "type"
+   ],
+   "sometimes": []
+  },
+  "queue-operation": {
+   "times": 58,
+   "always": [
+    "operation",
+    "sessionId",
+    "timestamp",
+    "type"
+   ],
+   "sometimes": [
+    "content"
+   ]
+  },
+  "system/compact_boundary": {
+   "times": 2,
+   "always": [
+    "compactMetadata",
+    "content",
+    "cwd",
+    "entrypoint",
+    "gitBranch",
+    "isMeta",
+    "isSidechain",
+    "level",
+    "logicalParentUuid",
+    "parentUuid",
+    "sessionId",
+    "subtype",
+    "timestamp",
+    "type",
+    "userType",
+    "uuid",
+    "version"
+   ],
+   "sometimes": [
+    "slug"
+   ],
+   "inside": {
+    "compactMetadata": {
+     "times": 2,
+     "always": [
+      "cumulativeDroppedTokens",
+      "durationMs",
+      "postTokens",
+      "preCompactDiscoveredTools",
+      "preCompactOrganizationsCoverStart",
+      "preTokens",
+      "preservedMessages",
+      "preservedSegment",
+      "trigger"
+     ],
+     "sometimes": []
+    }
+   }
+  },
+  "user": {
+   "times": 65,
+   "always": [
+    "cwd",
+    "entrypoint",
+    "gitBranch",
+    "isSidechain",
+    "message",
+    "parentUuid",
+    "sessionId",
+    "timestamp",
+    "type",
+    "userType",
+    "uuid",
+    "version"
+   ],
+   "sometimes": [
+    "agentId",
+    "brief",
+    "interruptedByCancel",
+    "isCompactSummary",
+    "isMeta",
+    "isVisibleInTranscriptOnly",
+    "mcpCallNotReadOnly",
+    "noCommandRan",
+    "origin",
+    "permissionDecision",
+    "permissionMode",
+    "promptId",
+    "promptSource",
+    "queueSkipAttachments",
+    "rowSource",
+    "sandboxed",
+    "sentAtMs",
+    "slug",
+    "sourceToolAssistantUUID",
+    "sourceToolUseID",
+    "toolLimits",
+    "toolResultForClaude",
+    "toolResultScreened",
+    "toolResultWriteKind",
+    "toolUseResult",
+    "turnCompanion",
+    "turnOrigin",
+    "turnPosition",
+    "turnPromptId"
+   ],
+   "blocks": [
+    "text",
+    "tool_result"
+   ]
+  },
+  "assistant": {
+   "times": 55,
+   "always": [
+    "cwd",
+    "entrypoint",
+    "gitBranch",
+    "isSidechain",
+    "madeBy",
+    "message",
+    "parentUuid",
+    "sessionId",
+    "timestamp",
+    "type",
+    "userType",
+    "uuid",
+    "version"
+   ],
+   "sometimes": [
+    "agentId",
+    "apiBlockIndex",
+    "attributionAgent",
+    "attributionMcpServer",
+    "attributionMcpTool",
+    "attributionSkill",
+    "effort",
+    "isApiErrorMessage",
+    "namesPlanFile",
+    "perTurnEffort",
+    "promptCacheRequested",
+    "requestRef",
+    "requestSessionId",
+    "requestedModel",
+    "serverClassifierRequest",
+    "slug",
+    "toolInputStreamMs",
+    "toolLimits"
+   ],
+   "blocks": [
+    "text",
+    "tool_use"
+   ]
+  },
+  "attachment/compact_file_reference": {
+   "times": 2,
+   "always": [
+    "attachment",
+    "cwd",
+    "entrypoint",
+    "gitBranch",
+    "isSidechain",
+    "parentUuid",
+    "rendered",
+    "renderedRole",
+    "sessionId",
+    "timestamp",
+    "type",
+    "userType",
+    "uuid",
+    "version"
+   ],
+   "sometimes": [
+    "slug"
+   ],
+   "inside": {
+    "attachment": {
+     "times": 2,
+     "always": [
+      "displayPath",
+      "filename",
+      "pathOnly",
+      "type"
+     ],
+     "sometimes": []
+    }
+   }
+  },
+  "attachment/task_status": {
+   "times": 2,
+   "always": [
+    "attachment",
+    "cwd",
+    "entrypoint",
+    "gitBranch",
+    "isSidechain",
+    "parentUuid",
+    "rendered",
+    "renderedRole",
+    "sessionId",
+    "timestamp",
+    "type",
+    "userType",
+    "uuid",
+    "version"
+   ],
+   "sometimes": [
+    "slug"
+   ],
+   "inside": {
+    "attachment": {
+     "times": 2,
+     "always": [
+      "canContinueAgent",
+      "deltaSummary",
+      "description",
+      "outputFilePath",
+      "status",
+      "taskId",
+      "taskType",
+      "type"
+     ],
+     "sometimes": []
+    }
+   }
+  },
+  "attachment/plan_file_reference": {
+   "times": 2,
+   "always": [
+    "attachment",
+    "cwd",
+    "entrypoint",
+    "gitBranch",
+    "isSidechain",
+    "parentUuid",
+    "rendered",
+    "renderedRole",
+    "sessionId",
+    "timestamp",
+    "type",
+    "userType",
+    "uuid",
+    "version"
+   ],
+   "sometimes": [
+    "slug"
+   ],
+   "inside": {
+    "attachment": {
+     "times": 2,
+     "always": [
+      "planContent",
+      "planFilePath",
+      "type"
+     ],
+     "sometimes": []
+    }
+   }
+  },
+  "attachment/invoked_skills": {
+   "times": 2,
+   "always": [
+    "attachment",
+    "cwd",
+    "entrypoint",
+    "gitBranch",
+    "isSidechain",
+    "parentUuid",
+    "rendered",
+    "renderedRole",
+    "sessionId",
+    "timestamp",
+    "type",
+    "userType",
+    "uuid",
+    "version"
+   ],
+   "sometimes": [
+    "slug"
+   ],
+   "inside": {
+    "attachment": {
+     "times": 2,
+     "always": [
+      "skills",
+      "type"
+     ],
+     "sometimes": []
+    }
+   }
+  },
+  "attachment/deferred_tools_delta": {
+   "times": 5,
+   "always": [
+    "attachment",
+    "cwd",
+    "entrypoint",
+    "gitBranch",
+    "isSidechain",
+    "parentUuid",
+    "rendered",
+    "renderedRole",
+    "sessionId",
+    "timestamp",
+    "type",
+    "userType",
+    "uuid",
+    "version"
+   ],
+   "sometimes": [
+    "agentId",
+    "slug",
+    "toolLimits"
+   ],
+   "inside": {
+    "attachment": {
+     "times": 5,
+     "always": [
+      "addedLines",
+      "addedNames",
+      "readdedNames",
+      "removedNames",
+      "type",
+      "wireHiddenNames"
+     ],
+     "sometimes": [
+      "failedMcpServers",
+      "loadedBeforeSummaryNames",
+      "needsAuthMcpServers",
+      "pendingMcpServers"
+     ]
+    }
+   }
+  },
+  "attachment/agent_listing_delta": {
+   "times": 4,
+   "always": [
+    "attachment",
+    "cwd",
+    "entrypoint",
+    "gitBranch",
+    "isSidechain",
+    "parentUuid",
+    "rendered",
+    "renderedRole",
+    "sessionId",
+    "timestamp",
+    "type",
+    "userType",
+    "uuid",
+    "version"
+   ],
+   "sometimes": [
+    "slug"
+   ],
+   "inside": {
+    "attachment": {
+     "times": 4,
+     "always": [
+      "addedLines",
+      "addedTypes",
+      "builtInPluginTypes",
+      "builtInTypes",
+      "isInitial",
+      "removedTypes",
+      "showConcurrencyNote",
+      "type"
+     ],
+     "sometimes": []
+    }
+   }
+  },
+  "attachment/skill_listing": {
+   "times": 5,
+   "always": [
+    "attachment",
+    "cwd",
+    "entrypoint",
+    "gitBranch",
+    "isSidechain",
+    "parentUuid",
+    "rendered",
+    "renderedRole",
+    "sessionId",
+    "timestamp",
+    "type",
+    "userType",
+    "uuid",
+    "version"
+   ],
+   "sometimes": [
+    "agentId",
+    "slug",
+    "toolLimits"
+   ],
+   "inside": {
+    "attachment": {
+     "times": 5,
+     "always": [
+      "content",
+      "digests",
+      "isInitial",
+      "names",
+      "skillCount",
+      "type"
+     ],
+     "sometimes": []
+    }
+   }
+  },
+  "attachment/environment": {
+   "times": 5,
+   "always": [
+    "attachment",
+    "cwd",
+    "entrypoint",
+    "gitBranch",
+    "isSidechain",
+    "parentUuid",
+    "rendered",
+    "renderedRole",
+    "sessionId",
+    "timestamp",
+    "type",
+    "userType",
+    "uuid",
+    "version"
+   ],
+   "sometimes": [
+    "agentId",
+    "slug",
+    "toolLimits"
+   ],
+   "inside": {
+    "attachment": {
+     "times": 5,
+     "always": [
+      "snapshot",
+      "type"
+     ],
+     "sometimes": []
+    }
+   }
+  },
+  "attachment/model": {
+   "times": 6,
+   "always": [
+    "attachment",
+    "cwd",
+    "entrypoint",
+    "gitBranch",
+    "isSidechain",
+    "parentUuid",
+    "rendered",
+    "renderedRole",
+    "sessionId",
+    "timestamp",
+    "type",
+    "userType",
+    "uuid",
+    "version"
+   ],
+   "sometimes": [
+    "agentId",
+    "slug",
+    "toolLimits"
+   ],
+   "inside": {
+    "attachment": {
+     "times": 6,
+     "always": [
+      "identity",
+      "text",
+      "type"
+     ],
+     "sometimes": []
+    }
+   }
+  },
+  "attachment/session_context": {
+   "times": 5,
+   "always": [
+    "attachment",
+    "cwd",
+    "entrypoint",
+    "gitBranch",
+    "isSidechain",
+    "parentUuid",
+    "sessionId",
+    "timestamp",
+    "type",
+    "userType",
+    "uuid",
+    "version"
+   ],
+   "sometimes": [
+    "agentId",
+    "slug",
+    "toolLimits"
+   ],
+   "inside": {
+    "attachment": {
+     "times": 5,
+     "always": [
+      "context",
+      "type"
+     ],
+     "sometimes": []
+    }
+   }
+  },
+  "attachment/date": {
+   "times": 5,
+   "always": [
+    "attachment",
+    "cwd",
+    "entrypoint",
+    "gitBranch",
+    "isSidechain",
+    "parentUuid",
+    "rendered",
+    "renderedRole",
+    "sessionId",
+    "timestamp",
+    "type",
+    "userType",
+    "uuid",
+    "version"
+   ],
+   "sometimes": [
+    "agentId",
+    "slug",
+    "toolLimits"
+   ],
+   "inside": {
+    "attachment": {
+     "times": 5,
+     "always": [
+      "date",
+      "type"
+     ],
+     "sometimes": []
+    }
+   }
+  },
+  "attachment/remote_session_change": {
+   "times": 6,
+   "always": [
+    "attachment",
+    "cwd",
+    "entrypoint",
+    "gitBranch",
+    "isSidechain",
+    "parentUuid",
+    "rendered",
+    "renderedBesideToolResult",
+    "renderedRole",
+    "sessionId",
+    "timestamp",
+    "type",
+    "userType",
+    "uuid",
+    "version"
+   ],
+   "sometimes": [
+    "agentId",
+    "slug",
+    "toolLimits"
+   ],
+   "inside": {
+    "attachment": {
+     "times": 6,
+     "always": [
+      "commit",
+      "managedCommit",
+      "managedPr",
+      "pr",
+      "sendUserFileHint",
+      "type",
+      "url"
+     ],
+     "sometimes": []
+    }
+   }
+  },
+  "attachment/prompt_snapshot": {
+   "times": 10,
+   "always": [
+    "attachment",
+    "cwd",
+    "entrypoint",
+    "gitBranch",
+    "isSidechain",
+    "parentUuid",
+    "sessionId",
+    "timestamp",
+    "type",
+    "userType",
+    "uuid",
+    "version"
+   ],
+   "sometimes": [
+    "agentId",
+    "slug",
+    "toolLimits"
+   ],
+   "inside": {
+    "attachment": {
+     "times": 10,
+     "always": [
+      "contextRendering",
+      "echoWireToolInputs",
+      "reminderFold",
+      "systemPrompt",
+      "type"
+     ],
+     "sometimes": [
+      "cliPrefix",
+      "inlineTools",
+      "keptReminders",
+      "systemTurns",
+      "toolChangeHeader",
+      "tools"
+     ]
+    }
+   }
+  },
+  "attachment/deferred_tools_record": {
+   "times": 3,
+   "always": [
+    "attachment",
+    "cwd",
+    "entrypoint",
+    "gitBranch",
+    "isSidechain",
+    "parentUuid",
+    "sessionId",
+    "timestamp",
+    "type",
+    "userType",
+    "uuid",
+    "version"
+   ],
+   "sometimes": [
+    "slug"
+   ],
+   "inside": {
+    "attachment": {
+     "times": 3,
+     "always": [
+      "entries",
+      "type"
+     ],
+     "sometimes": []
+    }
+   }
+  },
+  "api-request-shape": {
+   "times": 6,
+   "always": [
+    "sessionId",
+    "shape",
+    "shapeHash",
+    "timestamp",
+    "type",
+    "version"
+   ],
+   "sometimes": [
+    "agentId"
+   ]
+  },
+  "api-request-blob": {
+   "times": 26,
+   "always": [
+    "hash",
+    "message",
+    "sessionId",
+    "type"
+   ],
+   "sometimes": [
+    "agentId"
+   ]
+  },
+  "api-request": {
+   "times": 38,
+   "always": [
+    "cacheControl",
+    "echoWireToolInputs",
+    "id",
+    "keep",
+    "params",
+    "querySource",
+    "requestDigest",
+    "sessionId",
+    "shapeHash",
+    "tail",
+    "thread",
+    "timestamp",
+    "type",
+    "version"
+   ],
+   "sometimes": [
+    "agentId",
+    "base"
+   ]
+  },
+  "last-prompt": {
+   "times": 11,
+   "always": [
+    "lastPrompt",
+    "leafUuid",
+    "sessionId",
+    "type"
+   ],
+   "sometimes": []
+  },
+  "cost-state": {
+   "times": 5,
+   "always": [
+    "hasUnknownModelCost",
+    "modelUsage",
+    "sessionId",
+    "startTime",
+    "totalAPIDuration",
+    "totalAPIDurationWithoutRetries",
+    "totalCostUSD",
+    "totalDuration",
+    "totalLinesAdded",
+    "totalLinesRemoved",
+    "totalToolDuration",
+    "type"
+   ],
+   "sometimes": []
+  },
+  "system/local_command": {
+   "times": 3,
+   "always": [
+    "commandRun",
+    "content",
+    "cwd",
+    "entrypoint",
+    "gitBranch",
+    "isMeta",
+    "isSidechain",
+    "level",
+    "parentUuid",
+    "sessionId",
+    "subtype",
+    "timestamp",
+    "type",
+    "userType",
+    "uuid",
+    "version"
+   ],
+   "sometimes": [
+    "slug"
+   ]
+  },
+  "call-started": {
+   "times": 6,
+   "always": [
+    "input",
+    "lastRowUuid",
+    "name",
+    "promptUuid",
+    "sessionId",
+    "timestamp",
+    "toolUseId",
+    "type"
+   ],
+   "sometimes": []
+  },
+  "attachment/command_permissions": {
+   "times": 2,
+   "always": [
+    "attachment",
+    "cwd",
+    "entrypoint",
+    "gitBranch",
+    "isSidechain",
+    "parentUuid",
+    "sessionId",
+    "timestamp",
+    "type",
+    "userType",
+    "uuid",
+    "version"
+   ],
+   "sometimes": [
+    "slug"
+   ],
+   "inside": {
+    "attachment": {
+     "times": 2,
+     "always": [
+      "allowedTools",
+      "type"
+     ],
+     "sometimes": []
+    }
+   }
+  },
+  "attachment/plan_mode": {
+   "times": 1,
+   "always": [
+    "attachment",
+    "cwd",
+    "entrypoint",
+    "gitBranch",
+    "isSidechain",
+    "parentUuid",
+    "rendered",
+    "renderedRole",
+    "sessionId",
+    "slug",
+    "timestamp",
+    "type",
+    "userType",
+    "uuid",
+    "version"
+   ],
+   "sometimes": [],
+   "inside": {
+    "attachment": {
+     "times": 1,
+     "always": [
+      "isSubAgent",
+      "planExists",
+      "planFilePath",
+      "reminderType",
+      "type"
+     ],
+     "sometimes": []
+    }
+   }
+  },
+  "attachment/plan_mode_exit": {
+   "times": 1,
+   "always": [
+    "attachment",
+    "cwd",
+    "entrypoint",
+    "gitBranch",
+    "isSidechain",
+    "parentUuid",
+    "rendered",
+    "renderedRole",
+    "sessionId",
+    "slug",
+    "timestamp",
+    "type",
+    "userType",
+    "uuid",
+    "version"
+   ],
+   "sometimes": [],
+   "inside": {
+    "attachment": {
+     "times": 1,
+     "always": [
+      "planExists",
+      "planFilePath",
+      "type"
+     ],
+     "sometimes": []
+    }
+   }
+  }
+ }
+}

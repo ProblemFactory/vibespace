@@ -17,12 +17,15 @@
  *       starts from a dump taken on the box that saw the build. It never registers anything: that stays a reviewed
  *       commit. The long-lived-token measurement stays 主开发's namespace rung; the account row already names it as
  *       the owed step (`cli-unmeasured`).
+ * A BUILD WITHOUT SOURCE TEXT (2.1.354 and later: no dump can be taken) is registered by a RECORDED RUN (record-shape RUN_CLI_VERSIONS,
+ * 主开发 r18000): nothing is said of it in the journal either, but status().byRun names it with the scenes that run did not play, and
+ * ⚙ Diagnostics says in one sentence that what it records there is not known.
  * No vendor call, no session, no `claude update`.
  */
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
-const { SCHEMA_CLI_VERSIONS } = require('../record-shape.js');
+const { SCHEMA_CLI_VERSIONS, RUN_CLI_VERSIONS } = require('../record-shape.js');
 const { cliVersionOf } = require('../cli-caps.js');
 const { serviceEnv } = require('../agent-env.js');
 const SR = require('../store-read.js');   // B-f276 (lane hub-loop-stalls, r4719): cli-registration.json under the store-read law…
@@ -33,13 +36,15 @@ const DRAFT_TIMEOUT_MS = 120e3;
 const KEEP_BUILDS = 20;
 const vcmp = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
 
-function create({ dataDir, rootDir, claudeCmd = null, pinned = SCHEMA_CLI_VERSIONS, log = (...a) => console.log(...a), event = (n, d) => global.__vsEvent?.(n, d), now = Date.now, timeoutMs = DRAFT_TIMEOUT_MS, writer: W = null,
+function create({ dataDir, rootDir, claudeCmd = null, pinned = SCHEMA_CLI_VERSIONS, runs = RUN_CLI_VERSIONS, log = (...a) => console.log(...a), event = (n, d) => global.__vsEvent?.(n, d), now = Date.now, timeoutMs = DRAFT_TIMEOUT_MS, writer: W = null,
   modelsAsked = (v) => (typeof global.__vsCliModelsAsked === 'function' ? global.__vsCliModelsAsked(v) : null) } = {}) {
   if (!dataDir || !rootDir) throw new Error('cli-registration: dataDir and rootDir are required');
   const stateFile = path.join(dataDir, 'cli-registration.json');
   const dumpsDir = path.join(dataDir, 'claude-cli-dumps');
   const script = path.join(rootDir, 'scripts', 'claude-cli-dump.mjs');
-  const known = (v) => pinned.includes(v);
+  const byRun = (v) => Object.prototype.hasOwnProperty.call(runs, v);
+  const known = (v) => pinned.includes(v) || byRun(v);
+  const ran = new Map();   // the builds known by a recorded run that were met since this start: version → where (kept nowhere: nothing is owed for one)
   let seen = {};
   // a build this release registers is no longer owed: its row goes (the file then holds only what is still unknown)
   const prune = (o) => { for (const v of Object.keys(o)) if (!cliVersionOf(v) || known(v) || !o[v] || !Array.isArray(o[v].sources)) delete o[v]; return o; };
@@ -52,7 +57,7 @@ function create({ dataDir, rootDir, claudeCmd = null, pinned = SCHEMA_CLI_VERSIO
   const isRecord = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
   let pending = {};
   const sayNewer = (v, source) => {   // a CLI version newer than the record table (v: the version; source: 'hub' or the records)
-    log(`[cli-registration] claude ${v} is newer than this release's record table — a record kind it adds is listed in Diagnostics, conversations are not affected (seen ${source === 'hub' ? 'as the hub\'s CLI' : 'on a conversation\'s records'}; this release knows ${pinned[pinned.length - 1]} and older. Record draft: Manage agents ▸ claude ▸ 生成记录草稿, or node scripts/claude-cli-dump.mjs --auto)`);
+    log(`[cli-registration] claude ${v} is newer than this release's record table — a record kind it adds is listed in Diagnostics, conversations are not affected (seen ${source === 'hub' ? 'as the hub\'s CLI' : 'on a conversation\'s records'}; this release knows ${pinned[pinned.length - 1]} and older${Object.keys(runs).length ? `, and by a recorded run ${Object.keys(runs).join(', ')}` : ''}. Record draft: Manage agents ▸ claude ▸ 生成记录草稿, or node scripts/claude-cli-dump.mjs --auto)`);
     try { event('cli-unknown-version', `claude ${v} · ${source}`); } catch { }
   };
   const hold = HOLD.create({ file: stateFile, valid: isRecord, code: 'cli_registration_unread', aside: (m) => stateFile + '.corrupt-' + m,
@@ -90,6 +95,7 @@ function create({ dataDir, rootDir, claudeCmd = null, pinned = SCHEMA_CLI_VERSIO
     const v = cliVersionOf(raw);
     if (!v || !SOURCES.includes(source)) return null;
     if (source === 'hub') hub = v;
+    if (byRun(v)) ran.set(v, [...new Set([...(ran.get(v) || []), source])]);
     if (known(v)) return { version: v, registered: true, said: false };
     if (hold.held()) {   // HELD: kept in memory, said nothing (the record may already hold it) — judged at the lift
       const p = pending[v];
@@ -111,12 +117,15 @@ function create({ dataDir, rootDir, claudeCmd = null, pinned = SCHEMA_CLI_VERSIO
   }
   /** what this hub's own check asked a build with no source text (主开发 r15231: src/server/cli-self-measure.js askedOf) — {state, models?, why?} | null */
   const askedOf = (v) => { try { return modelsAsked(v) || null; } catch { return null; } };
-  /** what Diagnostics and Manage agents word: the hub's CLI, the newest registered build, every unregistered build seen */
+  /** what Diagnostics and Manage agents word: the hub's CLI, the newest build with a record table, every unregistered build seen, and those
+   *  met that a recorded run made known (`runs`: all of these this release has) */
   function status() {
     return {
       newest: pinned[pinned.length - 1],
       hub: hub ? { version: hub, registered: known(hub) } : null,
       unregistered: Object.keys(seen).filter((v) => !known(v)).sort(vcmp).map((v) => ({ version: v, sources: seen[v].sources.slice(), firstSeen: seen[v].firstSeen || null, draft: draftOf(v), asked: askedOf(v) })),   // `asked`: what the program itself answered of its models
+      runs: Object.keys(runs).sort(vcmp),
+      byRun: [...ran].sort((a, b) => vcmp(a[0], b[0])).map(([v, sources]) => ({ version: v, sources: sources.slice(), notPlayed: [...runs[v]], asked: askedOf(v) })),
       held: hold.held() ? { code: 'cli_registration_unread', words: hold.words() } : null,   // B-f276: the record unread — what it holds is not shown as nothing
     };
   }

@@ -42,18 +42,32 @@ export function askedLine(a, t) {
   return a.state === 'not-read' ? t('Asked for its models, it gave none: {why}', { why }) : a.state === 'cannot-run' ? t('It could not be asked for its models: {why}', { why }) : '';
 }
 
-/** ⚙ Diagnostics: '' while every claude build seen is registered; else ONE section, a row per unregistered build */
+/** the scenes a recorded run can leave out (src/record-shape.js NOT_PLAYED), in words */
+const sceneWords = (code, t) => ({ limit: t('a usage limit'), refusal: t('an answer the model refused'), paired: t('a conversation on a paired machine') })[code] || '';
+/** a build known by a recorded run (主开发 r18000: its program file has no source text, so there is no record table) — the ONE sentence that
+ *  says it, and says what the run did not play as NOT KNOWN, never as absent */
+export function byRunLine(b, t) {
+  const scenes = (Array.isArray(b.notPlayed) ? b.notPlayed : []).map((c) => sceneWords(c, t)).filter(Boolean).join(t(', '));
+  return scenes ? t('Claude Code {v} is known by a recorded run, not by a record table (its program file holds no readable source) — what it records in a scene that run did not play, such as {scenes}, is not known', { v: b.version, scenes })
+    : t('Claude Code {v} is known by a recorded run, not by a record table (its program file holds no readable source) — what it records in a scene that run did not play is not known', { v: b.version });
+}
+
+/** ⚙ Diagnostics: '' while every claude build seen has its record table; else one section for the builds nothing is known of (a row each)
+ *  and one for those a recorded run made known */
 // page-time: a PURE module (imports nothing) — its caller hands in page-time's `when` (setup-flows.js); this default is a test's
 export function diagnosticsSection(status, { t, esc, when = (ms) => new Date(ms).toLocaleString() }) {
-  const rows = status && Array.isArray(status.unregistered) ? status.unregistered.filter((u) => u && u.version) : [];
-  if (!rows.length) return '';
+  const listOf = (k) => (status && Array.isArray(status[k]) ? status[k].filter((u) => u && u.version) : []), rows = listOf('unregistered'), ran = listOf('byRun');
+  const asked = (u) => { const l = askedLine(u.asked, t); return l ? `<div>${esc(l)}</div>` : ''; };
+  const byRun = ran.length ? `<h2>${esc(t('Claude builds known by a recorded run'))}</h2>
+      <table class="cli-registration">${ran.map((b) => `<tr><td>${esc(byRunLine(b, t))}${asked(b)}</td></tr>`).join('')}</table>` : '';
+  if (!rows.length) return byRun;
   const where = (s) => (Array.isArray(s) ? s : []).map((x) => (x === 'hub' ? t('the hub\'s claude') : t('a conversation\'s records'))).join(' · ');
   const isHub = (u) => !!(status.hub && status.hub.version === u.version);
   const next = (u) => (u.draft ? draftLine(u.draft, t)
     : isHub(u) ? t('No draft yet — Manage agents ▸ claude ▸ Draft the record table, or node scripts/claude-cli-dump.mjs --auto')
       : t('No draft — run node scripts/claude-cli-dump.mjs --auto on the machine whose claude this is'));
-  const tr = rows.map((u) => `<tr><td><b>${esc(unregisteredLine(u.version, t))}</b><div class="dim">${esc(t('seen as {where} · first {when}', { where: where(u.sources), when: u.firstSeen ? when(u.firstSeen) : '?' }))}</div>${askedLine(u.asked, t) ? `<div>${esc(askedLine(u.asked, t))}</div>` : ''}<div>${esc(next(u))}</div></td></tr>`).join('');
+  const tr = rows.map((u) => `<tr><td><b>${esc(unregisteredLine(u.version, t))}</b><div class="dim">${esc(t('seen as {where} · first {when}', { where: where(u.sources), when: u.firstSeen ? when(u.firstSeen) : '?' }))}</div>${asked(u)}<div>${esc(next(u))}</div></td></tr>`).join('');
   return `<h2>${esc(t('Claude builds without a record table'))}</h2>
-      <p class="dim">${esc(t('Builds of claude this server saw that this release has no record table for (it knows {newest} and older). Until a release registers one, its conversations count the records it added in one quiet chip of their status bar. The draft is the build\'s static dump — its strings, never run — for the release that registers it.', { newest: status.newest || '?' }))}</p>
-      <table class="cli-registration">${tr}</table>`;
+      <p class="dim">${esc(t('Builds of claude this server saw that this release has no record table for (it knows {newest} and older). Until a release registers one, its conversations count the records it added in one quiet chip of their status bar. The draft is the build\'s static dump — its strings, never run — for the release that registers it.', { newest: status.newest || '?' }))}${Array.isArray(status.runs) && status.runs.length ? ' ' + esc(t('By a recorded run it also knows {builds}.', { builds: status.runs.join(', ') })) : ''}</p>
+      <table class="cli-registration">${tr}</table>${byRun}`;
 }

@@ -652,6 +652,26 @@ Object.assign(SHAPES, {
   'claude:transcript:assistant': sh([], { blocks: CONTENT_BLOCK_TYPES }),
   'claude:transcript:pr-link': sh(['sessionId', 'prNumber', 'prUrl', 'prRepository', 'timestamp']), // the same fact as code_change_published, persisted last-wins
 });
+// WHAT ONE RECORDED RUN OF 2.1.358 SHOWED BEYOND THE TABLES ABOVE (row B-6455; RUN_CLI_VERSIONS below): a build without source text, so each
+// field stands by its NAME and its place, and where the source of 2.1.335 has the same word, by that. `a.b` = the member b of the object a.
+// Nothing in src/ server.js data/bin reads one of them. Filled here, after the transcript's twins stand (§5's control empties this line too).
+const RUN_358 = (what) => what + ' (2.1.358, seen in a recorded run) — no consumer yet (declared so no drift is recorded; move to known with the consumer)';
+const FIELDS_RUN_358 = Object.freeze({
+  'claude:stream:control_request': {
+    'request.auto_mode_offered': RUN_358('on a permission request, by its bare name alone; what it means is not known (it is not in 2.1.335\'s source) — the permission card is made from the tool, its input and the suggestions'),
+    'request.server_policy_ask_only': RUN_358('on a permission request; 2.1.335\'s source: true = nothing but the default prompt asked for a person on this call, for a host that answers such a request by itself — VibeSpace answers none by it'),
+  },
+  'claude:stream:system/task_notification': {
+    report_message_uuids: RUN_358('by its name: the messages that hold the helper\'s report — the task card reads status and the summary'),
+  },
+  'claude:transcript:system/compact_boundary': {
+    'compactMetadata.preCompactOrganizationsCoverStart': RUN_358('2.1.335\'s source: whether the list of the vendor\'s organizations the conversation was served under before this compaction reaches back to its start'),
+  },
+  'claude:transcript:system/local_command': {
+    commandRun: RUN_358('the command a person typed whose printout this row holds ({command, args, form?, plugin?}); the stream says the same as local_command_run — the row is drawn from its text'),
+  },
+});
+for (const [key, fields] of Object.entries(FIELDS_RUN_358)) for (const [at, note] of Object.entries(fields)) { const [a, b] = at.split('.'); (b ? SHAPES[key].nested[a] : SHAPES[key]).ignored.set(b || a, note); }
 
 // ── codex ROLLOUT (0.153.4 / 0.154.0 corpus; struct sizes from the binary) — payload-level ──
 const CODEX_TOKEN_INFO = sh(['total_token_usage', 'last_token_usage', 'model_context_window', 'last_usage_includes_reasoning']);
@@ -888,6 +908,13 @@ const TRANSCRIPT_KINDS = Object.freeze({
   'host-row': SRC_335('{agentId, ranByToolUseId, timestamp, …}: a call that a script ran by itself, with ITS TEXT, under the call that ran the script. The card of that call shows what the script printed'),
 });
 
+/** …and the two a recorded run of 2.1.358 wrote that no table of 2.1.335 has (RUN_CLI_VERSIONS): by their members' names and their places. */
+const SEEN_358 = (what) => 'passed by — (2.1.358, seen in a recorded run) ' + what;
+const RUN_KINDS = Object.freeze({
+  'api-request-route': SEEN_358('{provider, credential}: by which provider and which sort of login the requests go, beside the request replay rows (api-request). The account a conversation runs on is VibeSpace\'s own fact'),
+  'call-started': SEEN_358('{name, toolUseId, input, lastRowUuid, promptUuid}: a tool call by itself, where a tool ran and not for every call, with ITS INPUT\'S TEXT. The tool card is made from the answer\'s own tool_use of the same id'),
+});
+
 // ── carrier + shape key ──────────────────────────────────────────────────────────────────────────
 /** Which carrier wrote this record. claude: a JSONL row wears the transcript envelope
  *  (parentUuid / isSidechain / sessionId…); the wire never does. codex: one carrier — the live buffer
@@ -1067,5 +1094,16 @@ function unknownFieldsSample(record) {
 // installs whatever npm serves today) an UNPINNED build's drift is printed and skipped, never a red gate nobody reads.
 const SCHEMA_CLI_VERSIONS = Object.freeze(['2.1.281', '2.1.288', '2.1.296', '2.1.306', '2.1.307', '2.1.308', '2.1.312', '2.1.314', '2.1.319', '2.1.321', '2.1.322', '2.1.328', '2.1.332', '2.1.335']);
 const SCHEMA_CLI_VERSION = SCHEMA_CLI_VERSIONS[SCHEMA_CLI_VERSIONS.length - 1];
+// THE BUILDS KNOWN BY A RECORDED RUN (row B-6455). Since 2.1.354 the vendor ships compiled form alone: the file holds no source text, so no
+// dump can be taken. NO SUCH BUILD STANDS IN SCHEMA_CLI_VERSIONS: its newest is what the hosted machine installs, what the hub's draft of a
+// new build is compared with and what a dump is held against, and each of these reads source text (test-cli-registration holds it).
+// What such a build writes was learned from ONE run of made-up conversations against a stand-in service: scripts/fixtures/claude-cli/
+// <version>-kinds-run.json, names only, printed by scripts/claude-cli-kinds.mjs; every kind and field in it is declared above. A RUN SAYS WHAT
+// WAS WRITTEN IN THE SCENES IT PLAYED: each build here names those it did not (codes of NOT_PLAYED), ⚙ Diagnostics says them as NOT KNOWN,
+// never as absent, and a kind this table lacks is on such a build no surprise (MessageManager.recordTable asks SCHEMA_CLI_VERSIONS alone).
+const NOT_PLAYED = Object.freeze(['limit', 'refusal', 'paired']);
+const RUN_CLI_VERSIONS = Object.freeze({
+  '2.1.358': Object.freeze(['limit', 'refusal', 'paired']),
+});
 
-module.exports = { SCHEMA_CLI_VERSION, SCHEMA_CLI_VERSIONS, FIELDS_288, FIELDS_296, FIELDS_306, FIELDS_307, FIELDS_312, FIELDS_319, FIELDS_319_ELSEWHERE, FIELDS_321, FIELDS_321_ELSEWHERE, FIELDS_328, FIELDS_328_ELSEWHERE, FIELDS_332, FIELDS_332_ELSEWHERE, FIELDS_335, FIELDS_335_ELSEWHERE, ATTACHMENT_PAYLOADS, WORKFLOW_PROGRESS_ITEMS, ZOD_NON_RECORDS, TRANSCRIPT_KINDS, SHAPE_SINCE, SHAPES, ENVELOPES, OURS, isOurs, CONTENT_BLOCK_TYPES, CORPUS_KNOWN, INIT_UUIDS_MEASURED, DECLARED_UPSTREAM_UNSEEN, CORPUS_ONLY_SUBTYPES, carrierOf, shapeKeyOf, unknownFields, redactRecord, unknownFieldsSample, isSecretKey, keySegments };
+module.exports = { SCHEMA_CLI_VERSION, SCHEMA_CLI_VERSIONS, FIELDS_288, FIELDS_296, FIELDS_306, FIELDS_307, FIELDS_312, FIELDS_319, FIELDS_319_ELSEWHERE, FIELDS_321, FIELDS_321_ELSEWHERE, FIELDS_328, FIELDS_328_ELSEWHERE, FIELDS_332, FIELDS_332_ELSEWHERE, FIELDS_335, FIELDS_335_ELSEWHERE, ATTACHMENT_PAYLOADS, WORKFLOW_PROGRESS_ITEMS, ZOD_NON_RECORDS, TRANSCRIPT_KINDS, RUN_KINDS, FIELDS_RUN_358, RUN_CLI_VERSIONS, NOT_PLAYED, SHAPE_SINCE, SHAPES, ENVELOPES, OURS, isOurs, CONTENT_BLOCK_TYPES, CORPUS_KNOWN, INIT_UUIDS_MEASURED, DECLARED_UPSTREAM_UNSEEN, CORPUS_ONLY_SUBTYPES, carrierOf, shapeKeyOf, unknownFields, redactRecord, unknownFieldsSample, isSecretKey, keySegments };
