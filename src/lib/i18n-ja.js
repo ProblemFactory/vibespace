@@ -2455,6 +2455,9 @@ export default {
   "Hook events (context injections, plugin hooks, stop nudges) render as collapsible ✓/✗ cards. Turn off to hide them all — applies to open chats instantly.": "フックイベント（コンテキスト注入、プラグインフック、停止リマインダー）は折りたたみ可能な ✓/✗ カードとして表示されます。オフにするとすべて非表示 — 開いているチャットに即時適用されます。",
   "Hide hooks with no output": "出力のないフックを隠す",
   "Hooks like PostToolUse fire on every tool call with nothing to show — by default those render no card at all. Turn off to see every hook event. Applies to newly loaded history (reopen the window for existing views).": "PostToolUse などのフックはツール呼び出しごとに発火しますが表示する内容がありません — デフォルトではカード自体を表示しません。オフにするとすべてのフックイベントが見えます。新しく読み込む履歴に適用されます（既存ビューはウィンドウを開き直してください）。",
+  "Keep only the newest part of a long conversation in memory": "長い会話は最新の部分だけをメモリに残す",   // E8 cut (ii): the held trimWindow row
+  "Once a conversation holds more than about 8 million characters, VibeSpace keeps the newest 4 million in memory and reads older messages from its file as you scroll up to them. Off keeps all of it in memory.": "会話が約 800 万文字を超えると、VibeSpace は最新の 400 万文字だけをメモリに残し、それより古いメッセージは上へスクロールしたときに会話のファイルから読み込みます。オフでは会話全体をメモリに残します。",
+  "Only for a Claude conversation on this machine.": "このマシン上の Claude の会話だけに効きます。",
   "This history was read again while this window was open, so the window is drawn again from it.": "このウィンドウを開いている間に履歴が読み直されたため、ウィンドウを読み直した内容で描き直します。",   // B-1309 step A: a copy of a paired machine's file that moved
   "This window lost its place in the history, so it is drawn again from the newest messages.": "このウィンドウは履歴の中での位置を見失ったため、最新のメッセージから表示し直します。",   // E8 (b) (主开发 r12487 (b), r16307): a View History drawn anew
   "This history could not be read as this window shows it.": "この履歴を、このウィンドウが表示しているとおりには読み込めませんでした。",   // E8 (b) (主开发 r12651 b1): one mark refused twice — said, with a way to try again

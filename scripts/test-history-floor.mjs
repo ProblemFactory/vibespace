@@ -10,12 +10,12 @@
 //   §4 A FLOOR ENDS WITH ITS LIST: a load anew, a let-go
 //   §5 EVERY REFUSAL BY NAME, the conversation's whole state compared field by field after each; how long one cut of the largest size holds the loop in a list of a hundred thousand cards (printed)
 //   §6 WHO HOLDS A CARD's ID: every holder has its word, and after a cut none names a card that left but those whose word is to keep it
-//   §7 WHO MAY SET ONE: the callers of the step and the writers of what it writes, an empty list, with a planted control
+//   §7 WHO MAY SET ONE: the callers of the step (the trim alone) and the writers of what it writes, with a planted control
 //   §8 THE PAGES THAT CANNOT READ ABOUT A FLOOR: the mark and its reader (the real attach: test-attach-rebuild; the real create: test-billing-pick)
 //   §9 RED COPIES: one line of the step taken out, its section's cell turns
 //   §10 AN ASK BY POSITION, at every position of a list that begins at a floor: what it holds is answered as before the cut; below it the page that says
 //      the word is told where the floor is, every other is refused whole; a fork's preview never is; with its red copies
-//   §11 WHAT THE STEP IS HANDED, FROM THE FILE (the cards' lines still missing, a card's line and byte: src/server/card-lines.js linesLeft and recordAt): for every card of a list told live, and of one loaded
+//   §11 WHAT THE STEP IS HANDED, FROM THE FILE (the cards' lines still missing, a card's line and byte: src/server/card-lines.js linesLeft and recordsAt): for every card of a list told live, and of one loaded
 //   §12 A REWIND TO A MESSAGE THAT LEFT, AND A SECOND ONE FURTHER UP, against the same conversation never cut: what the confirm says, what is written, the notice, the marks of
 //      the list, of the rows and of the older pages; where the list holds no message to the agent any more; the program's own row; a cut behind a rewind; with its red copies
 //   §13 WHAT NOTHING GIVES BACK LEAVES AS IT IS: a turn's end in words, a hook the stream told, a message the agent never had, a store's card past its bound…: each stands on the older
@@ -29,16 +29,16 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checker } from './lib/check.mjs';
 import { J, mod, HOME, SS, N, FL, LINES, HP, HAT, pool, LIVE, MUT, read, changed, routes, HUB, patient, through, ask, ROADS, older, upward, MIN, when, uid, stampOf, typed, agent, said, call, result, chat, LONG,
-  PROPOSALS, put, proposal, KINDS, NAMES, COUNTED, counted, kindOf, momentsOf, bytesTo, file, loaded, born, say, lineOf, sigs, cardAt, askFor, cut } from './lib/floor-hub.mjs';   // the hub's half made by hand: its lists, its routes, the step's call
+  PROPOSALS, put, proposal, KINDS, NAMES, COUNTED, counted, kindOf, momentsOf, bytesTo, file, loaded, lineAll, born, say, lineOf, sigs, cardAt, askFor, cut } from './lib/floor-hub.mjs';   // the hub's half made by hand: its lists, its routes, the step's call
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { ok, report } = checker(), HOMES = mod('src/card-homes.js');
 /** THE SEAM of a list that begins at line `at`, against the whole load `W`: → what is wrong, by the road ([] = every card once, in order) */
 const seam = async (w, W, at, { count = 10, roads = ROADS } = {}) => {
-  const want = sigs(W, W.list()), bad = [];
+  const want = sigs(W, W.list()), bad = [], over = (a, b) => { const n = new Map(); for (const s of b) n.set(s, (n.get(s) || 0) + 1); return a.filter((s) => { const k = n.get(s) || 0; n.set(s, k - 1); return k <= 0; }); };   // of `a`, what `b` has fewer of
   const judge = (road, cards) => {
     const got = sigs(w, cards), ids = cards.map((m) => m.id);
-    if (J(got) !== J(want) || new Set(ids).size !== ids.length) bad.push({ road, n: [got.length, want.length], missing: want.filter((s) => !got.includes(s)).slice(0, 3), more: got.filter((s, i) => !want.includes(s) || got.indexOf(s) !== i).slice(0, 3), twice: ids.length - new Set(ids).size });
+    if (J(got) !== J(want) || new Set(ids).size !== ids.length) bad.push({ road, n: [got.length, want.length], missing: over(want, got).slice(0, 3), more: over(got, want).slice(0, 3), twice: ids.length - new Set(ids).size });
   };
   for (const on of roads) {
     const pages = await upward(w, at, count, on);
@@ -309,8 +309,8 @@ try {
     // no write stands before a refusal: the step's first assignment to the list or the session comes after its last verdict
     const firstWrite = step.search(/^ {2}(?:left\.commit\(\);|(?:mm|session)\.\w+ = )/m), lastNo = step.lastIndexOf('return no(');
     ok(firstWrite > lastNo && lastNo > 0, 'every verdict is read before the first write', { firstWrite, lastNo });
-    // …and between the first write and the last stand plain assignments, one act on a Set, and the rows, written already, counted in (src/history-rows.js commit): nothing there can throw. Held on the text, so a call moved in between is red
-    const between = step.slice(firstWrite, step.indexOf('  session._historyFloor = floor;\n')).split('\n').filter(Boolean), PLAIN = /^ {2}(?:left\.commit\(\);|(?:mm|session)\.\w+ = \w+;|for \(const \[name, v\] of holders\) mm\[name\] = v;|if \(dues\.size\) noteAside\(mm\.sessionId\);)$/;
+    // …and between the first write and the last stand plain assignments, one act on a Set, names taken out of a Map, and the rows, written already, counted in (src/history-rows.js commit): nothing there can throw. Held on the text, so a call moved in between is red
+    const between = step.slice(firstWrite, step.indexOf('  session._historyFloor = floor;\n')).split('\n').filter(Boolean), PLAIN = /^ {2}(?:left\.commit\(\);|(?:mm|session)\.\w+ = \w+;|for \(const \[name, v\] of holders\) mm\[name\] = v;|if \(dues\.size \|\| beside\.size\) noteAside\(mm\.sessionId\);|mm\.messageIndex\.forEach\(\(m, k, index\) => \{ if \(gone\.has\(k\) \|\| gone\.has\(idOf\(m\)\)\) index\.delete\(k\); \}\);)$/;
     ok(between.length >= 6 && between.every((l) => PLAIN.test(l)) && !PLAIN.test('  mm.x = fileMark(conv);'), 'nothing that can throw stands between the first write and the last', between.filter((l) => !PLAIN.test(l)));
 
     // another agent's message has no line: the stream tells it with its turn's result, or a moment after the turn began, while its record opened the turn
@@ -362,7 +362,7 @@ try {
     for (let i = 1; i <= 3; i++) { const t0 = performance.now(), r9 = FL.cutHead(wide.session, floorAt(most * i)); held.push([r9.gone || r9, Math.round((performance.now() - t0) * 10) / 10]); }
     console.log(`  · one cut of ${most} cards out of ${many.length} (${m9.messageIndex.size} by name): the loop held ${held.map((h) => h[1]).join(', ')} ms, one cut behind another`);
     ok(block.length === 8 && new Set(many.map((m) => m.id)).size === many.length && over.refused === 'too-many' && whole9 && held.every((h) => h[0] === most) && m9._headCut === 3 * most && m9.messages.length === many.length - 3 * most, 'too-many: a cut of more cards than may leave at once is refused, and who has more to let go goes on in the next (its time is printed, not judged)', { over, held, block: block.length });
-    const said2 = [...new Set([...step.matchAll(/return no\('([a-z-]+)'/g)].map((m) => m[1]))];
+    const said2 = [...new Set([...step.matchAll(/return (?:no\()?'([a-z-]+)'| [?] '([a-z-]+)' : null;/g)].map((m) => m[1] || m[2]))];   // the step's own, and those of what keeps a card in the list (keeper)
     ok(said2.length > 15 && said2.every((x) => words[x]) && Object.keys(words).every((x) => said2.includes(x)), 'every name the step can say has its scene, and no other', { said: said2.filter((x) => !words[x]), scenes: Object.keys(words).filter((x) => !said2.includes(x)) });
     const dot = await loaded(chat(LONG, { 52: (t) => call(t, 'msg_dot', 'toolu_dot.5'), 53: (t) => result(t, 'toolu_dot.5') }), { from: 20 }), rd = cut(dot, 52);
     ok(rd.ok === true && dot.list()[0].toolCallId === 'toolu_dot.5', 'a call whose own id ends like a number is the first of its name', rd);
@@ -422,26 +422,26 @@ try {
 
   console.log('§7 WHO MAY SET A FLOOR');
   await section(async () => {
-    // THE PIN. Who calls the step, and who writes what it writes, over src and server.js. The list of lawful callers is EMPTY: unit 14 brings the
-    // first, src/server/history-trim.js, and adds its row here in the commit that brings it (the trim's own reads and its hold are its verdicts). THE BOUND OF THIS PIN: it reads names as text, a
-    // guard against a mistake and no proof (a name put together at run time passes). So a second fact stands beside the first: who loads the file at all
-    const LAWFUL = [];
+    // THE PIN. Who calls the step, and who writes what it writes, over src and server.js. ONE FILE CALLS IT, the trim (src/server/history-trim.js: when, how far, in what portions), and it writes
+    // none of these. THE BOUND OF THIS PIN: it reads names as text, a guard against a mistake and no proof (a name put together at run time passes). So a second fact stands beside the first: who
+    // loads the file at all
+    const TRIM = 'src/server/history-trim.js';
     const files = (() => { const out = ['server.js'], walk = (d) => { for (const e of fs.readdirSync(path.join(REPO, d), { withFileTypes: true })) { const p = `${d}/${e.name}`; if (e.isDirectory()) walk(p); else if (/\.(?:js|mjs|cjs)$/.test(e.name)) out.push(p); } }; walk('src'); return out; })();
     const STEP = 'src/server/history-floor.js';
     const FACTS = {
-      'a call of the step': [/\bcutHead\b/, [STEP]],
-      'a load of the step\'s file': [/require\([^)]*history-floor(?:\.js)?'\)/, ['server.js', 'src/ws-create.js', 'src/ws-handler.js', 'src/server/history-release.js']],   // each for the mark of a page without the word
+      'a call of the step': [/\bcutHead\b/, [STEP, TRIM]],
+      'a load of the step\'s file': [/require\([^)]*history-floor(?:\.js)?'\)/, ['server.js', 'src/ws-create.js', 'src/ws-handler.js', 'src/server/history-release.js', TRIM]],   // each but the trim for the mark of a page without the word
       'a write of the count of cards cut': [/\._headCut\s*(?:=(?!=)|\+=|\+\+)/, [STEP, 'src/message-window.js']],                     // message-window: nought at a list's birth
       'a write of the rows of the cards that left': [/\._leftRows\s*=(?!=)/, [STEP, 'src/message-window.js']],                      // message-window: none at a list's birth
       'a write of the floor': [/\._historyFloor\s*=(?!=)/, [STEP, 'src/normalizers.js', 'src/lib/chat-floor.js']],                 // normalizers: none at a load's start; chat-floor.js: the page's own word of it
       'a write of where the list begins': [/\bsession\._residentStart\s*=(?!=)/, [STEP, 'src/normalizers.js', 'src/server/card-lines.js']],   // the load's own stamp; the one a list born here is given
     };
-    const census = (texts) => Object.fromEntries(Object.entries(FACTS).map(([k, [re, lawful]]) => [k, Object.entries(texts).filter(([rel, t]) => !lawful.includes(rel) && !LAWFUL.includes(rel) && t.split('\n').some((l) => re.test(l.replace(/^\s*(?:\/\/|\*|\/\*).*$/, '')))).map(([rel]) => rel)]));
+    const census = (texts) => Object.fromEntries(Object.entries(FACTS).map(([k, [re, lawful]]) => [k, Object.entries(texts).filter(([rel, t]) => !lawful.includes(rel) && t.split('\n').some((l) => re.test(l.replace(/^\s*(?:\/\/|\*|\/\*).*$/, '')))).map(([rel]) => rel)]));
     const texts = Object.fromEntries(files.map((f) => [f, read(f)])), c = census(texts), mine = Object.fromEntries(Object.entries(FACTS).map(([k, [re, lawful]]) => [k, lawful.filter((rel) => !re.test(texts[rel] || ''))]));
-    ok(files.length > 300 && Object.values(c).every((x) => x.length === 0), 'nothing in the product calls the step or writes what it writes', c);
+    ok(files.length > 300 && Object.values(c).every((x) => x.length === 0), 'nothing in the product but the trim calls the step, and nothing but the step and each fact\'s own files writes what it writes', c);
     ok(Object.values(mine).every((x) => x.length === 0), 'a premise: each file named beside a fact does write it', mine);
-    const planted = census({ ...texts, 'src/server/history-trim.js': "const { cutHead } = require('./history-floor.js');\nfunction trim(session, q) { return cutHead(session, q); }\n", 'src/elsewhere.js': 'mm._headCut = 40;\nmm._leftRows = null;\nsession._historyFloor = { at: 40 };\nsession._residentStart = { byte: 9 };\n' });
-    ok(J(planted) === J({ 'a call of the step': ['src/server/history-trim.js'], 'a load of the step\'s file': ['src/server/history-trim.js'], 'a write of the count of cards cut': ['src/elsewhere.js'], 'a write of the rows of the cards that left': ['src/elsewhere.js'], 'a write of the floor': ['src/elsewhere.js'], 'a write of where the list begins': ['src/elsewhere.js'] }), 'the control: a caller and a writer planted are each found, the trim itself among them until its row stands here', planted);
+    const planted = census({ ...texts, 'src/server/history-second.js': "const { cutHead } = require('./history-floor.js');\nfunction trim(session, q) { return cutHead(session, q); }\n", 'src/elsewhere.js': 'mm._headCut = 40;\nmm._leftRows = null;\nsession._historyFloor = { at: 40 };\nsession._residentStart = { byte: 9 };\n' });
+    ok(J(planted) === J({ 'a call of the step': ['src/server/history-second.js'], 'a load of the step\'s file': ['src/server/history-second.js'], 'a write of the count of cards cut': ['src/elsewhere.js'], 'a write of the rows of the cards that left': ['src/elsewhere.js'], 'a write of the floor': ['src/elsewhere.js'], 'a write of where the list begins': ['src/elsewhere.js'] }), 'the control: a second caller and a writer planted are each found', planted);
     ok(/require\('\.\/src\/server\/history-floor\.js'\)/.test(texts['server.js']), 'the hub loads it at its start, never at a person\'s attach', null);
   });
 
@@ -578,8 +578,8 @@ try {
     const handed = async (make) => {
       const w = await make(), bare = w.list().filter((m) => Number.isInteger(m.srcLine)).length; let asks = 0; for (let r = { more: true }; r.more && asks < 20; asks++) r = await LINES.linesLeft(w.session);
       const cards = w.list().filter((m) => Number.isInteger(m.srcLine)), wrong = [];
-      for (const m of cards) { const got = await LINES.recordAt(w.session, m.id), { id, ...want } = askFor(w, m.srcLine); if (J(got) !== J(want)) wrong.push([m.id, got, want]); }
-      const floor = cards.find((m) => m.srcLine === 60), r = floor ? FL.cutHead(w.session, { id: floor.id, ...await LINES.recordAt(w.session, floor.id) }) : null;
+      const got = await LINES.recordsAt(w.session, cards.map((m) => m.id)); cards.forEach((m, i) => { const { id, ...want } = askFor(w, m.srcLine); if (J(got[i]) !== J(want)) wrong.push([m.id, got[i], want]); });
+      const floor = cards.find((m) => m.srcLine === 60), r = floor ? FL.cutHead(w.session, { id: floor.id, ...(await LINES.recordsAt(w.session, [floor.id]))[0] }) : null;
       return [bare < cards.length, cards.length > 100, wrong.slice(0, 3), !!(r && r.ok), w.list()[0]?.srcLine];
     };
     const LISTS = { 'told live, from its first message': () => born(chat(LONG), { lines: false }), 'loaded from the middle of its file': () => loaded(chat(LONG), { from: 20, lines: false }), 'loaded whole': () => loaded(chat(LONG), { lines: false }) };
@@ -734,7 +734,7 @@ try {
       43: (t) => ({ type: 'jump_notice', text: 'come quick', jump: { level: 'now', sender: 'Ada', cliName: 'Ada', back: [] }, ...stampOf(t) }),
     };
     // two facts both sides hold: the file's own record of the hook of minute 26, and a record no table knows
-    const recs = chat(LONG, { 27: (t) => ({ type: 'attachment', attachment: { type: 'hook_success', hookName: HOOK.hook_name, hookEvent: HOOK.hook_event, stdout: 'the tide is out', stderr: '', exitCode: 0 }, uuid: uid(), timestamp: new Date(when(26) + 21000).toISOString(), fileOnly: true, was: t }),
+    const recs = chat(LONG, { 27: () => Object.defineProperty({ type: 'attachment', attachment: { type: 'hook_success', hookName: HOOK.hook_name, hookEvent: HOOK.hook_event, stdout: 'the tide is out', stderr: '', exitCode: 0 }, uuid: uid(), timestamp: new Date(when(26) + 21000).toISOString() }, 'fileOnly', { value: true }),   // …which no word of the stream says, and the file's line does not say that
       34: (t) => ({ type: 'zz_lantern', oil: 'on both sides', uuid: uid(), ...stampOf(t) }) });
     const tell = (i, w) => {
       if (TOLD[i]) w.mm().processLive(TOLD[i](when(i) + 20000));
@@ -745,8 +745,11 @@ try {
     /** a card of no record as a person reads it: its words, its moment, its mark (which of two names it has is no matter) */
     const plain = (w, cards) => cards.map((m) => (kindOf(m) || lineOf(w, m) >= 0 ? null : J([m.noticeKind || m.role, m.queueState || null, m.content[0].hookData ? m.content[0].hookData.output : (m.content[0].text || m.content[0].name || m.content[0].record || ''), m.noticeKind === 'unknown-record' ? 0 : m.ts, m.rewound || null]))).filter(Boolean);
     const upTo = async (w, at, on, hub = HUB) => { const up = []; for (let end = at; end > 0; end -= 10) up.unshift(...((await ask(w, { endLine: String(end), count: '10' }, on, hub)).messages || [])); return up; };
-    const W = await born(recs, { at: tell }), w = await born(recs, { at: tell }), KINDS_HERE = ['model-line', 'hook/other', 'hook/other', 'result-line', 'auto-allow', 'unknown-record', 'unknown-record', 'copy-stands', 'message/never-ran', 'jump'];
-    ok(J(kindsOf(W.list()).sort()) === J(KINDS_HERE.slice().sort()) && J(kindsOf(w.list())) === J(kindsOf(W.list())), 'a premise: the stream told a card of each of these kinds, and no file nor store gives one back', kindsOf(W.list()));
+    // …and three of the stream's records have a field more than the program's own (a moment): each says so once, on a card no record gives back
+    const live = await born(recs, { at: tell }), w = await born(recs, { at: tell }), KINDS_HERE = ['model-line', 'hook/other', 'hook/other', 'result-line', 'auto-allow', 'unknown-record', 'unknown-record', 'copy-stands', 'message/never-ran', 'jump', 'unknown-fields', 'unknown-fields', 'unknown-fields'];
+    /** the list that is never cut, as the pages say it: the hook of minute 26 by the file's own record of it */
+    const tide = (m) => !kindOf(m) && m.content?.[0]?.hookData?.output === 'the tide is out' && !(lineOf(live, m) >= 0), W = { ...live, list: () => live.list().map((m) => (tide(m) ? { ...m, uuid: recs[27].uuid } : m)) };
+    ok(live.list().filter(tide).length === 1 && J(kindsOf(W.list()).sort()) === J(KINDS_HERE.slice().sort()) && J(kindsOf(w.list())) === J(kindsOf(W.list())), 'a premise: the stream told a card of each of these kinds, and no file nor store gives one back', kindsOf(W.list()));
     // …and a group's message past its store's bound, a service, a deliverable with no moment: the store was not shown to give them back
     const past = (x) => { const s = x.session, own = (k) => x.list().find((m) => kindOf(m) === k && m.ts > when(30)), g = own(NAMES[0]), d = own(NAMES[5]); s._groupCards = s._groupCards.filter((e) => e.card.text !== g.content[0].text); Object.values(s._artifacts).find((r) => r.key === d.content[0].key).firstAt = 0; };
     past(W); past(w);
@@ -754,7 +757,7 @@ try {
     ok(r.ok === true && again.ok === true && kindsOf(w.list()).length === 0 && kept.length === KINDS_HERE.length + 2 && w.list().length === n0 - r.gone - again.gone && kept.every((d) => Number.isInteger(d.pos) && d.pos <= AT), 'each leaves the list with the rest, and stands beside it with the line it stands before', { r, again, kept: kept.map((d) => [d.id, d.pos]), n0 });
     const whole = plain(W, W.list()), bad = again.ok ? await seam(w, W, AGAIN) : ['no cut'], got = [];
     for (const on of ROADS) got.push(plain(w, [...await upTo(w, AGAIN, on), ...w.list()]));
-    ok(bad.length === 0 && got.every((x) => J(x) === J(whole)) && whole.length === KINDS_HERE.length, 'the pages above the floor and then the list are the list that was never cut: each card once, in its place, with its words; a hook and a record that the file holds too stand once', { bad, want: whole, got });
+    ok(bad.length === 0 && got.every((x) => J(x) === J(whole)) && whole.length === KINDS_HERE.length - 2, 'the pages above the floor and then the list are the list that was never cut: each card once, in its place, with its words; a hook and a record that the file holds too stand once', { bad, want: whole, got });
     // the search of the older part finds one by its words, under the line above it, and a rewind to a message above the floor marks what stands behind that message
     const hits = LINES.findOwn(w.mm(), { hits: [], covered: [0, AGAIN], notSearched: [] }, 'the lamp went out', { end: AGAIN, first: true, session: w.session }).hits;
     ok(hits.length === 1 && hits[0].hubOnly === true && hits[0].line === 29 && !('index' in hits[0]), 'the search finds one by its words, at the line above it', hits);
@@ -774,37 +777,38 @@ try {
     ok(!!d1 && d1.pos === at1 && d1.c.card.content[0].title === 'a new name' && (await upTo(w, AGAIN, true)).filter((m) => m.id === d1.id && m.content[0].title === 'a new name').length === 1, 'a deliverable kept as it is, changed later: its page says so', d1 && d1.c.card.content[0]);
 
     // RED COPIES
-    const fresh = async (F, hub = HUB) => { const x = await born(recs, { at: tell }), one = cut(x, AT, F), all = one.ok ? plain(x, [...await upTo(x, AT, true, hub), ...x.list()]) : [one]; return { one, all }; };
+    const fresh = async (F, hub = HUB) => { const x = await born(recs, { at: tell }), one = cut(x, AT, F), cards = one.ok ? [...await upTo(x, AT, true, hub), ...x.list()] : [], all = one.ok ? plain(x, cards) : [one]; return { one, all, at34: cards.filter((m) => lineOf(x, m) === 34).length }; };
     const floorWith = (tag, edits) => MUT.load('src/server/history-floor.js', changed('src/server/history-floor.js', edits, tag), tag);
     const lost = await fresh(floorWith('own-lost', [["  for (const m of above) if (beside.has(m)) older.set(", "  for (const m of above) if (false) older.set("]]));
     ok(lost.one.ok === true && lost.all.length < whole.length - 6, 'RED (they leave and nothing keeps them): they stand nowhere', lost.all);
     const twice = await fresh(FL, pagesBy('fact-twice', [["!(saysCut(d.card) || (rowOf(d.card).laid === false && page.some((c) => sameFact(c, d.card))))", '!saysCut(d.card)']]));
-    ok(twice.one.ok === true && twice.all.length === whole.length + 2, 'RED (what the page draws itself not asked): the hook and the record stand twice', twice.all.length);
-    const heaped = await (async () => { const x = await born(recs, { at: tell }), one = cut(x, AT, floorWith('own-heaped', [['pos: stands.get(m), told: true', 'pos: line, told: true']])); return one.ok ? seam(x, await born(recs, { at: tell }), AT, { roads: [true] }) : [one]; })();
-    ok(heaped.length > 0 && heaped.every((b) => b.n && b.n[0] === b.n[1] && !b.twice), 'RED (each laid right above the floor): they stand there all, far from what they were said beside', heaped);
+    ok(twice.one.ok === true && twice.all.length === whole.length + 1 && twice.at34 === 2 && lost.at34 === 1, 'RED (what the page draws itself not asked): the hook and the record stand twice', [twice.all.length, twice.at34, lost.at34]);
+    const live0 = await born(recs, { at: tell }), W0 = { ...live0, list: () => live0.list().map((m) => (tide(m) ? { ...m, uuid: recs[27].uuid } : m)) };
+    const heaped = await (async () => { const x = await born(recs, { at: tell }), one = cut(x, AT, floorWith('own-heaped', [['pos: stands.get(m), told: true', 'pos: line, told: true']])); return one.ok ? seam(x, W0, AT, { roads: [true] }) : [one]; })(), one0 = heaped.find((b) => b.road === 'by id');
+    ok(!!one0 && one0.n[0] === one0.n[1] && !one0.twice && J([one0.missing, one0.more]) === '[[],[]]', 'RED (each laid right above the floor): they stand there all, far from what they were said beside', heaped);
   });
 
   console.log('§14 THE NAMES OF WHAT LEFT');
   await section(async () => {
     // a message in three parts, two texts of one name among them; and one typed message whose card had another name before
-    const recs = chat(LONG, { 34: (t) => agent(t, 'msg_many', [{ type: 'text', text: 'the first part' }, { type: 'tool_use', id: 'toolu_many', name: 'Bash', input: { command: 'count' } }, { type: 'text', text: 'the last part' }]) });
+    const recs = chat(LONG, { 32: (t) => agent(t, 'msg_many', [{ type: 'text', text: 'the first part' }, { type: 'tool_use', id: 'toolu_many', name: 'Bash', input: { command: 'count' } }, { type: 'text', text: 'the last part' }]), 33: (t) => result(t, 'toolu_many') });
     const M = mod('src/search-model.js'), own = (w, id) => String(id).slice(w.sid.length + 1), renamed = (w) => { const m = cardAt(w, 40), from = m.id; return LINES.rekeyCard(w.mm(), from, `${from}00`, w.session) ? [own(w, from), own(w, m.id)] : null; };
     const W = await loaded(recs, { from: 20 }), w = await loaded(recs, { from: 20 }), names = [renamed(W), renamed(w)];
     const keys = [...W.mm()._rkCounts.keys()], next = (x) => J(keys.map((k) => x.mm()._rkCounts.get(k) ?? x.mm()._countLeft(k)));
     const cur = { from: w.mm().posOf(w.list().length), sent: new Set(w.list().map((m) => m.id)), walked: new Set(w.list().map((m) => m.id)) }, twice = keys.filter((k) => W.mm()._rkCounts.get(k) > 1), typedW = [...W.mm()._cliUserUuids.keys()];
     const a = cut(w, AT), b = a.ok ? cut(w, AGAIN) : a, mm = w.mm(), kept = [...mm._rkCounts.keys()], leftKeys = new Set(mm._leftRows ? Array.from({ length: mm._leftRows.n }, (_, i) => own(w, mm._leftRows.idOf(i)).replace(/\.\d+$/, '')) : []);
     ok(a.ok === true && b.ok === true && names[0] && J(names[0]) === J(names[1]) && twice.length > 0 && twice.some((k) => leftKeys.has(k)), 'a premise: two cuts, one record of two cards of one name above them, one card renamed', { a, b, names, twice });
-    ok(kept.length < keys.length / 2 && J(kept.filter((k) => leftKeys.has(k))) === '[]' && kept.includes(names[1][0]), 'the counts of the keys whose cards all left are gone; that of the name a card had before stays, for no row says it', { had: keys.length, kept: kept.length });
+    ok(kept.length <= keys.length - 30 && J(kept.filter((k) => leftKeys.has(k))) === '[]' && kept.includes(names[1][0]), 'the counts of the keys whose cards all left are gone; that of the name a card had before stays, for no row says it', { had: keys.length, kept: kept.length });
     ok(next(w) === next(W), `the number the next card of a key takes is the one of the list that was never cut, for each of its ${keys.length} keys`);
     const typedLeft = [...mm._cliUserUuids.values()].filter((id) => !mm.messageIndex.has(id)), drawn = (x) => J(typedW.map((u) => own(x, x.mm()._drawnFor(u))));
     ok(typedLeft.length === 0 && typedW.length > 20 && drawn(w) === drawn(W) && mm._drawnFor(recs[41].uuid) === null && mm._drawnFor(uid()) === null, 'the uuid of every message of a person says the card it said, also of one that left; an answer\'s, or one of nobody, says none', { left: typedLeft.length, typed: typedW.length });
 
     // a record of a card that left is told once more, and a late copy of a message that left comes from the wrapper: as over the list that was never cut
-    const lines = [30, 31, 34, 60, 150, 151], again = (x) => { const had = new Set(x.list().map((m) => m.id)); for (const l of lines) x.mm().processLive(JSON.parse(J(recs[l]))); return x.list().filter((m) => !had.has(m.id)).map((m) => own(x, m.id)); };
+    const lines = [30, 31, 60, 150, 151], again = (x) => { const had = new Set(x.list().map((m) => m.id)); for (const l of lines) x.mm().processLive(JSON.parse(J(recs[l]))); return x.list().filter((m) => !had.has(m.id)).map((m) => own(x, m.id)); };
     const more = again(w), want = again(W), held = (x, ids) => ids.filter((id) => x.mm()._leftRows && x.mm()._leftRows.findId(`${x.sid}:${id}`) >= 0);
     ok(more.length > 3 && J(more) === J(want) && held(w, more).length === 0 && more.some((id) => /\.\d+$/.test(id)), 'records of cards that left, told once more: each new card has the name it would have had, and none the name of a card that left', { more, want });
     const copy = (x, l) => { const n = x.list().length; x.mm().processLive({ type: 'user', webui_copy: true, _fromWebui: true, msgId: `late-${l}`, cliUuid: recs[l].uuid, message: { role: 'user', content: `question ${l}` }, timestamp: recs[l].timestamp }); return x.list().length - n; };
-    ok(J([30, 45, 150].map((l) => copy(w, l))) === '[0,0,0]' && J([30, 45, 150].map((l) => copy(W, l))) === '[0,0,0]' && mm.userMessageIds.get('late-30') === `${w.sid}:u:${recs[30].uuid}`, 'a late copy of a message whose own record was drawn draws no second bubble, also where its card left');
+    ok(J([30, 45, 150].map((l) => copy(w, l))) === '[0,0,0]' && J([30, 45, 150].map((l) => copy(W, l))) === '[0,0,0]' && [30, 45, 150].every((l) => own(w, mm.userMessageIds.get(`late-${l}`)) === own(W, W.mm().userMessageIds.get(`late-${l}`))) && own(w, mm.userMessageIds.get('late-45')) === `u:${recs[45].uuid}`, 'a late copy of a message whose own record was drawn draws no second bubble, also where its card left');
 
     // the search index's cursor, by the names the list had
     const gone = b.at, n = M.forgetLeft(cur, mm._headCut, (id) => mm.messageIndex.has(id)), then = [cur.sent.size, cur.walked.size], walk = M.liveWalk(mm.messages, mm.idxOf(cur.from), cur.sent, 0, cur.walked);

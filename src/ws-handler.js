@@ -458,6 +458,7 @@ function registerWsHandler(wss, ctx) {
   // C3 OF STAGE C (主开发 r8894): THE RELEASE of loaded histories over their budget (src/server/history-release.js — its act is stage B's
   // hidden-attach road): it needs this hub's sessions, the ring reader, the harness registry and the rebuild — handed once, here
   require('./server/history-release.js').wire({ activeSessions, createSessionMessages, harnessOf, rebuildHistory, serverSetting, hosts });   // r8975: the Settings row read live (serverSetting), a paired machine's link (hosts.linkState)
+  require('./server/history-trim.js').wire({ activeSessions, serverSetting });   // E8 cut (ii), unit 14: the oldest cards of a long conversation go (history.trimWindow, held, off), asked at the memory census's minute
   // B-574d (主开发 r15562 line 7): a view of a paired machine's conversation whose copy did not come and that shows nothing — the machine's
   // own reason is asked once and said on the reader (src/transcript-service.js sayThere); no reason: the view answers as before
   let _there = null;

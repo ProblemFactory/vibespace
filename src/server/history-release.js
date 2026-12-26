@@ -279,5 +279,5 @@ function freeAt(s, at, { ringOk: rk = false, readable: rd = true, weight = 0, ri
   return SHOWN.letGoBar(v, at, { floorMs: 0, ringOk: rk, readable: rd !== false, weight, ringKeepsQueue: kq, cardsOnlyHere: oh }) === null;
 }
 const freeOf = (s) => { try { return freeAt(s, now(), { ringOk: ringOk(s), readable: readable(s), weight: weightOf(s), ringKeepsQueue: queueKept(s), cardsOnlyHere: onlyHere(s) }); } catch { return false; } };
-module.exports = { wire, tick, pass, stop, releaseHistory, offPart, census, newsTargets, attachStamps, budgetNow, isOn, stats, setBudget, setFloor, setNow, setJournal, resetStop, barOf, envHolds, freeAt, freeOf,
+module.exports = { wire, tick, pass, stop, loadBusy, releaseHistory, offPart, census, newsTargets, attachStamps, budgetNow, isOn, stats, setBudget, setFloor, setNow, setJournal, resetStop, barOf, envHolds, freeAt, freeOf,
   reading, factsOf, homeOf };   // E8 cut (ii) unit 1: the reading over the cards

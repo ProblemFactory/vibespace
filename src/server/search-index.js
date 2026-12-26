@@ -684,6 +684,7 @@ const get = () => wired;
 const use = (ix) => { wired = ix; return ix; }; // a suite points the live / artifact doors at its own index
 // the live gate + the artifact registry call these; both are no-ops before wire()
 const noteLive = (session) => { if (wired) wired.noteLive(session); };
+const sentTo = (session) => (wired && typeof wired.sentTo === 'function' ? wired.sentTo(session) : Infinity);
 const noteArtifact = (a) => { if (wired) wired.noteArtifact(a); };
 const noteRekeys = (session, rekeys) => { if (wired && typeof wired.noteRekeys === 'function') wired.noteRekeys(session, rekeys); };   // E7 step four unit A (S1): the hub's re-key
 // B-b291: the channels wiring sets the source (the groups engine's clearedCopies) and tells every clear

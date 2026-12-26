@@ -1137,7 +1137,7 @@ function turnEnded(session) {
 }
 const placingOver = (session) => { inFlight.delete(session); if (endedMeanwhile.delete(session)) turnEnded(session); };
 
-// ── WHAT A CUT OF THE LIST ASKS OF THE FILE (E8 cut (ii), before unit 14; 主开发 r17699, r17826). Nothing of the hub calls the two yet: the trim to come does ──
+// ── WHAT A CUT OF THE LIST ASKS OF THE FILE (E8 cut (ii); 主开发 r17699, r17826): src/server/history-trim.js asks both ──
 /** THE LINES STILL MISSING, the oldest cards first: every card above a cut has to know its line, and a turn's end begins at the other end. After a hub's start, and behind a
  *  turn longer than one turn's end asks for, cards stand without one, and no later turn need ever come. → place's answer (`more`: ask again, at your own pace), or { said: 'busy' }: a placing is out, and it asks some of
  *  these very cards. One the file does not hold is counted as at a turn's end, and is asked no more after its last count: it stands without a line then */
@@ -1146,26 +1146,35 @@ async function linesLeft(session) {
   inFlight.add(session);
   try { return await place(session, { background: true, left: true }); } finally { placingOver(session); }
 }
-/** WHERE ONE CARD's RECORD BEGINS: its line and its BYTE, and the file both are of — what the step that sets a floor is handed (src/server/history-floor.js cutHead) and no card holds. READ BACK NOW, by the
- *  card's own key, from the line it knows to the file's end: a record that stands there twice, one that moved, a file that another took the place of, each is a word and no place. A look nobody waits on, as at a turn's end.
- *  → { line, byte, ino, dev } or { said } */
-async function recordAt(session, id) {
+/** WHERE THE RECORDS OF SOME CARDS BEGIN (KEYS_MAX at most, in ONE walk): each its line and its BYTE, and the file both are of — what the step that sets a floor is handed (src/server/history-floor.js cutHead) and
+ *  no card holds. READ BACK NOW, by the card's own key, from the lowest line they know to the file's end: a record that stands there twice, one that moved, a file that another took the place of, each is a word and no
+ *  place. A look nobody waits on, as at a turn's end. → one answer a name, in the order asked: { line, byte, ino, dev } or { said }; { said } alone: none of them could be asked for */
+async function recordsAt(session, ids) {
   const seat = seatOf(session);
   if (seat.said) return { said: seat.said };
-  const card = seat.mm.messageIndex && seat.mm.messageIndex.get(id), key = recordOf(card);
-  if (!key) return { said: card ? 'no-record' : 'not-held' };
-  if (!Number.isInteger(card.srcLine)) return { said: 'no-line' };
-  const { k, v, b } = key, q = { kind: 'keysAt', ino: seat.stamp.ino, from: card.srcLine, keys: [b ? { k, v, b } : { k, v }] };
+  const held = (id) => (seat.mm.messageIndex ? seat.mm.messageIndex.get(id) : undefined), keys = [], from = [];
+  const asks = ids.slice(0, KEYS_MAX).map((id) => {
+    const card = held(id), key = recordOf(card);
+    if (!key) return { said: card ? 'no-record' : 'not-held' };
+    if (!Number.isInteger(card.srcLine)) return { said: 'no-line' };
+    from.push(card.srcLine);
+    return { id, card, n: keys.push(key.b ? { k: key.k, v: key.v, b: key.b } : { k: key.k, v: key.v }) - 1 };
+  });
+  if (!keys.length) return asks;
   let ans = null;
-  try { ans = await require('../adapters/codex.js').transcriptFoldsAsync(seat.fp, 'claude', q, null, { background: true }); } catch { ans = null; }
+  try { ans = await require('../adapters/codex.js').transcriptFoldsAsync(seat.fp, 'claude', { kind: 'keysAt', ino: seat.stamp.ino, from: Math.min(...from), keys }, null, { background: true }); } catch { ans = null; }
   if (!ans) return { said: 'not-read' };
   if (ans.moved) return { said: 'file-moved' };
-  if (!seatHolds(session, seat) || seat.mm.messageIndex.get(id) !== card) return { said: 'not-held' };
+  if (!seatHolds(session, seat)) return { said: 'not-held' };
   if (seat.born) bornStamp(session, ans.fid);
-  const line = (ans.lines || {})[0];
-  if (line === undefined) return { said: (ans.twice || []).length ? 'twice' : 'not-in-file' };
-  return line === card.srcLine ? { line, byte: ans.bytes[0], ino: ans.fid.ino, dev: ans.fid.dev } : { said: 'other-line' };
+  return asks.map(({ said, id, card, n }) => {
+    if (said) return { said };
+    if (held(id) !== card) return { said: 'not-held' };
+    const line = (ans.lines || {})[n];
+    if (line === undefined) return { said: (ans.twice || []).includes(n) ? 'twice' : 'not-in-file' };
+    return line === card.srcLine ? { line, byte: ans.bytes[n], ino: ans.fid.ino, dev: ans.fid.dev } : { said: 'other-line' };
+  });
 }
 
-module.exports = { place, turnEnded, linesLeft, recordAt, startLine, rekeyMay, nowNamed, NAMES_KEPT, asHeld, hitsApart, takenBack, countAgain, dueLines, ownCards, findOwn, CUTS_WAIT_MS, askOf, kindOf, keyPartOf, blockOf, rekeyCard, owedIds, REKEY_HOLDERS, SESSION_NO_CARD, KEYS_MAX, HEAD };
+module.exports = { place, turnEnded, linesLeft, recordsAt, startLine, rekeyMay, nowNamed, NAMES_KEPT, asHeld, hitsApart, takenBack, countAgain, dueLines, ownCards, findOwn, CUTS_WAIT_MS, askOf, kindOf, keyPartOf, blockOf, rekeyCard, owedIds, REKEY_HOLDERS, SESSION_NO_CARD, KEYS_MAX, HEAD };
 module.exports.bornHere = bornHere;   // the step that sets a floor stamps such a list itself (src/server/history-floor.js)

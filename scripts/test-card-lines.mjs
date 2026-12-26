@@ -33,7 +33,7 @@
 //   §10 A LONG TURN (主开发 r15264 (2), B-54e3): every card of a turn of 400 learns its line, in portions, one a turn of the loop, bounded a
 //      turn's end, the newest first (r15294: the turn after a hub's start); a card missed above placed ones is reached, the second card of
 //      one record too; one that never landed is asked three times, a typed one 32; the walk's start (PURE)
-//      …and what a cut of the list asks of the file (E8 cut (ii), 主开发 r17699 / r17826): the lines still missing, the oldest first (linesLeft); one card's line and byte, read back now (recordAt)
+//      …and what a cut of the list asks of the file (E8 cut (ii), 主开发 r17699 / r17826): the lines still missing, the oldest first (linesLeft); a card's line and byte, read back now, many in one walk (recordsAt)
 //   r10970 B3/B4 inside §1 and §2: one cursor a question (RED: one a file); the owed set taken once after the wait; the re-key removed,
 //      the owed card placed (REDs)
 import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
@@ -1246,17 +1246,21 @@ try {
     // (h) WHERE ONE CARD's RECORD BEGINS: the line it knows, the byte, the file; at that byte stands its own record
     const at10 = (k) => FILE10.slice(0, k).reduce((n, r) => n + Buffer.byteLength(J(r)) + 1, 0), raw10 = fs.readFileSync(fp10);
     const rh = hub10(), rc = [0, 1, 2, 3].map((i) => rh.tool(i)); await CL.place(rh.session);
-    const found = await Promise.all(rc.map((c) => CL.recordAt(rh.session, c.id))), its = found.map((r) => JSON.parse(raw10.subarray(r.byte, raw10.indexOf(10, r.byte)).toString()).message.id);
+    const recordAt = async (session, id) => { const r = await CL.recordsAt(session, [id]); return Array.isArray(r) && r.length === 1 ? r[0] : r; };
+    const looks = await walks10(async () => { rh.all = await CL.recordsAt(rh.session, [rc[2], rc[0], rc[3], rc[1]].map((c) => c.id)); }), found = [1, 3, 0, 2].map((i) => rh.all[i]), its = found.map((r) => JSON.parse(raw10.subarray(r.byte, raw10.indexOf(10, r.byte)).toString()).message.id);
     ok(J(found) === J(rc.map((_, i) => ({ line: line10(i), byte: at10(line10(i)), ino: st10.ino, dev: st10.dev }))) && J(its) === J(rc.map((_, i) => `msg_e${i}`)), `a card's record: its line, the byte that line begins at, and the file (line ${found[3].line} at byte ${found[3].byte}); what stands there is its own record`, { found, its });
+    ok(looks.length === 1 && looks[0].keys.length === 4, 'four cards asked in any order: one walk over the file, and each answer stands where its card was asked', looks);
     // …and every «no» by its word: no place is ever made up
     const noLine = rh.tool(9), own = (rh.mm._leaveRecord(), rh.mm._create({ role: 'system', content: [{ type: 'text', text: 'a line of the hub\'s own' }] })), was2 = rc[2].srcLine;
-    const nos = { 'no-line': await CL.recordAt(rh.session, noLine.id), 'no-record': await CL.recordAt(rh.session, own.id), 'not-held': await CL.recordAt(rh.session, `${P10}:t:toolu_nowhere`), 'no-cards': await CL.recordAt(null, 'x'), 'paired-machine': await CL.recordAt({ ...rh.session, host: 'machine-b' }, rc[0].id), 'no-stamp': await CL.recordAt({ ...rh.session, _residentStart: null }, rc[0].id) };
-    rc[2].srcLine = was2 - 1; nos['other-line'] = await CL.recordAt(rh.session, rc[2].id); rc[2].srcLine = was2 + 1; nos['not-in-file'] = await CL.recordAt(rh.session, rc[2].id); rc[2].srcLine = was2;
-    const unreadAt = async (then) => { const was = CX.transcriptFoldsAsync; CX.transcriptFoldsAsync = async (...a) => { if (then === null) return null; const r = await was(...a); then(); return r; }; try { return await CL.recordAt(rh.session, rc[0].id); } finally { CX.transcriptFoldsAsync = was; } };
+    const nos = { 'no-line': await recordAt(rh.session, noLine.id), 'no-record': await recordAt(rh.session, own.id), 'not-held': await recordAt(rh.session, `${P10}:t:toolu_nowhere`), 'no-cards': await recordAt(null, 'x'), 'paired-machine': await recordAt({ ...rh.session, host: 'machine-b' }, rc[0].id), 'no-stamp': await recordAt({ ...rh.session, _residentStart: null }, rc[0].id) };
+    rc[2].srcLine = was2 - 1; nos['other-line'] = await recordAt(rh.session, rc[2].id); rc[2].srcLine = was2 + 1; nos['not-in-file'] = await recordAt(rh.session, rc[2].id); rc[2].srcLine = was2;
+    const unreadAt = async (then) => { const was = CX.transcriptFoldsAsync; CX.transcriptFoldsAsync = async (...a) => { if (then === null) return null; const r = await was(...a); then(); return r; }; try { return await recordAt(rh.session, rc[0].id); } finally { CX.transcriptFoldsAsync = was; } };
     nos['not-read'] = await unreadAt(null);
     const swapped = rh.session._normalizer; nos['not-held '] = await unreadAt(() => { rh.session._normalizer = hub10().mm; }); rh.session._normalizer = swapped;   // the list made anew while the file was read
-    fs.appendFileSync(fp10, J(FILE10[line10(1)]) + '\n'); nos.twice = await CL.recordAt(rh.session, rc[1].id);
-    fs.writeFileSync(`${fp10}.new`, raw10); fs.renameSync(`${fp10}.new`, fp10); nos['file-moved'] = await CL.recordAt(rh.session, rc[0].id);
+    const mixed = await CL.recordsAt(rh.session, [noLine.id, rc[3].id, own.id, rc[0].id]);   // one that cannot be asked for says so in its own place, and the others are answered
+    ok(J(mixed) === J([{ said: 'no-line' }, found[3], { said: 'no-record' }, found[0]]), 'a card that cannot be asked for says why in its own place, and the ones beside it are answered', mixed);
+    fs.appendFileSync(fp10, J(FILE10[line10(1)]) + '\n'); nos.twice = await recordAt(rh.session, rc[1].id);
+    fs.writeFileSync(`${fp10}.new`, raw10); fs.renameSync(`${fp10}.new`, fp10); nos['file-moved'] = await recordAt(rh.session, rc[0].id);
     ok(Object.entries(nos).every(([k, r]) => J(r) === J({ said: k.trim() })), `each «no» of it by its word, and nothing beside it: ${Object.keys(nos).map((k) => k.trim()).join(', ')}`, nos);
   }
 

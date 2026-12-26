@@ -12,6 +12,7 @@
 const ss = require('../session-store.js');
 const { shownNow } = require('../shown-clock.js');
 const historyRelease = require('./history-release.js');
+const historyTrim = require('./history-trim.js');
 
 /** the conversation ids held by the live sessions: a turn running, or — C3 ON — SHOWN on a page (the shown clock) / — C3 OFF, and a
  *  terminal-mode conversation in both states (it is never noted shown: r8975 (3)) — a client attached (the base's rule, whole) */
@@ -58,6 +59,7 @@ function tick({ activeSessions = null, usageEstimator = null, now = Date.now() }
   let lines = null;
   try { lines = usageEstimator && typeof usageEstimator.lineCacheTrim === 'function' ? usageEstimator.lineCacheTrim(now) : null; } catch { lines = null; }
   try { historyRelease.tick(); } catch { }   // C3: a pass of its own (single-flight, its own turns); what it did is its stats, not this tick's
+  try { historyTrim.tick(); } catch { }   // …and the trim's, behind its own switch
   return { tails, lines };
 }
 

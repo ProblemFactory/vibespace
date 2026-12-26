@@ -521,6 +521,14 @@ const SETTINGS_SCHEMA = {
     when: { setting: 'chat.showHookCards', is: true },
     category: t('Chat'), liveApply: true,
   },
+  'history.trimWindow': {   // E8 cut (ii), unit 14 (主开发 r17547 / r17699): read by src/server/history-trim.js alone, live at each pass
+    held: 'the hub lets the oldest cards of a long conversation go only once 主开发 switches it on, by the figures a running instance shows: no row is drawn until then (主开发 r17699) ⇒ docs/kb-file-structure.md «A FLOOR»',
+    type: 'boolean', default: false,
+    label: t('Keep only the newest part of a long conversation in memory'),
+    description: t('Once a conversation holds more than about 8 million characters, VibeSpace keeps the newest 4 million in memory and reads older messages from its file as you scroll up to them. Off keeps all of it in memory.'),
+    details: [t('Only for a Claude conversation on this machine.')],
+    category: t('Chat'),   // its tier is chosen when it is lifted (a held row is never drawn)
+  },
   'chat.enterSends': {
     type: 'boolean', default: true,
     label: t('Enter sends the message'),
