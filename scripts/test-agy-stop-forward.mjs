@@ -98,7 +98,7 @@ try {
   };
   const AGY = read('data/bin/agy-wrapper.js');
   const FWD = "      if (fwd) { markCancelled(fwd, 'stop'); restartChild('stop', true); }\n";   // r10015: the mark through its one setter
-  const NOTICE = "        notice('info', 'Stopped — Antigravity has no cancel in its stream, so its process was restarted on the same conversation; what the turn already did stays.', 'stop-restart');\n";
+  const NOTICE = "        notice('info', 'Stopped — Antigravity has no cancel in its stream, so its process was restarted on the same conversation; what the turn already did stays.', 'stop-restart', { says: { code: 'agy-stopped' } });\n";
   const CLOSE_NOW = "  try { if (now) old.stdin.destroy(); else old.stdin.end(); } catch { }\n";
   // RED 1 — today's order (the release's): the turn's end, the notice and ITS log line first, the restart (by end()) last
   const today = editAnchor(editAnchor(AGY, FWD, "      if (fwd) fwd.cancelled = true;   // RED: the release's order — no forward here\n", 'data/bin/agy-wrapper.js'),

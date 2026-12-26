@@ -426,7 +426,7 @@ async function tell(k, v) {
       applyConfigOptions(r?.configOptions, `set:${opt.id}`, { k, v });
     } else { agentModeIs(v); sayStands('set_mode'); }
     got = has[k] || v;
-    notice('info', `${LABELS[k]} → ${got}`, 'command_applied');
+    notice('info', `${LABELS[k]} → ${got}`, 'command_applied', { says: { code: 'acp-pick', what: k, value: got } });
     out = null;
   };
   try {
@@ -478,7 +478,7 @@ async function pick(k, v) {
 async function applyModel(model) { const m = String(model || ''); return m ? pick('model', m) : false; }
 async function applyEffort(effort) {
   const v = String(effort || '');
-  if (!v && effortOption()) { notice('info', 'Effort unchanged (the agent keeps its current thought level; ACP has no "default" value to reset to).', 'command_applied'); return false; }
+  if (!v && effortOption()) { notice('info', 'Effort unchanged (the agent keeps its current thought level; ACP has no "default" value to reset to).', 'command_applied', { says: { code: 'acp-effort-kept' } }); return false; }
   return pick('effort', v || '(default)');
 }
 async function applyMode(mode) { const v = String(mode || ''); if (!v) return false; startMode = ''; return pick('mode', v); }

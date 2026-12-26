@@ -156,12 +156,38 @@ export function modeFromWords(from, t) {
   if (from === 'narrower-now') return t('A narrower mode goes to the agent at once; the turn that runs may still keep the one it began with. Any other mode holds from your next message on. A message that already waits runs in the one it was sent in.');
   return '';
 }
+/** what was picked, and its value in its menu's words; null = something this page does not know */
+function pickedWords(backend, s, t, tc) {
+  const v = String(s.value || ''), what = s.what === 'mode' ? t('Mode') : s.what === 'model' ? t('Model') : s.what === 'effort' ? t('Effort') : null;
+  return what && t('{what}: {value}.', { what, value: s.what === 'mode' ? permissionModeWords(backend, v, t) || v : !v ? t('Default') : s.what === 'model' || !tc ? v : effortFace(v, tc) });
+}
+/** THE OTHER SENTENCES OF ANTIGRAVITY's WRAPPER AND THE ACP ONE's that a person meets (`says` of a notice: src/acp-message-manager.js `SAID`). In English each is the record's own text, word for word, but for a value in its
+ *  menu's words and for the sign-in of an account, which has a button here (scripts/test-wrapper-words.mjs, which also names the notices that stand in English). null = a code this page does not know */
+function wrapperFactWords(s, t, tc, backend) {
+  const x = (k) => String(s[k] || ''), later = s.later ? t('It begins once what runs or waits now is done.') : '';
+  const tool = (say) => (x('tool') ? say(x('tool')) : say(t('a tool')).replace(/([\u3040-\u9fff]) (?=[\u3040-\u9fff])/g, '$1'));   // a name stands between spaces, words of the page's own do not
+  switch (s.code) {
+    case 'agy-stopped': return t('Stopped — Antigravity has no cancel in its stream, so its process was restarted on the same conversation; what the turn already did stays.');
+    case 'agy-steered': return t('Steered — Antigravity takes no new message mid-turn, so the running turn was stopped (what it already did stays) and the steered message runs now on the same conversation.');
+    case 'agy-slash': return t('{word} was not sent: Antigravity answers its slash commands itself and would end this conversation if one arrived in its stream. Use the model / effort / mode menus here, or run {word} in an Antigravity terminal session.', { word: x('word') });
+    case 'agy-own-mode': return t("Resumed in this conversation's own mode: {mode} (no mode was asked for this start).", { mode: permissionModeWords('antigravity', x('mode'), t) || x('mode') });
+    case 'agy-rule': return joinSentences([tool((name) => t('Allowed {rule} for this Google account (its own Antigravity settings) — Antigravity restarts on this conversation and retries {tool}.', { rule: x('rule'), tool: name })), later]);
+    case 'agy-once': return joinSentences([tool((name) => t('Allowed once — Antigravity restarts on this conversation with every tool approved for one turn and retries {tool}.', { tool: name })), later]);
+    case 'agy-signed-out': return s.of === 'account' ? t('This Google account (Antigravity) is not signed in — it asked for a Google sign-in, which a chat cannot answer. Sign in to it again in Manage agents, then resume this conversation.')
+      : t('Antigravity is not signed in for this login — it asked for a Google sign-in, which a chat cannot answer. Sign in once in a terminal (an Antigravity terminal session, or `agy` in any terminal on this machine), then resume this conversation.');
+    case 'agy-ended': return t('Antigravity exited (exit code {exit}) — see agy-wrapper.log. Resume the conversation to continue.', { exit: x('exit') });
+    case 'agy-refused-a-line': return t('Antigravity ended this session (exit 2): its stream refused a message it does not take in a running session (a slash command or a control message). Resume the conversation to continue.');
+    case 'agy-says': return t('Antigravity says: «{words}»', { words: x('words') });
+    case 'acp-pick': return pickedWords(backend, s, t, tc);
+    case 'acp-effort-kept': return t('Effort unchanged (the agent keeps its current thought level; ACP has no "default" value to reset to).');
+    default: return null;
+  }
+}
 /** WHAT WAS PICKED IN A CHAT OF ANTIGRAVITY (data/bin/agy-wrapper.js applySetting): the value in its menu's words, from when on it holds, and what the running turn and a message that waits run under. When the process starts anew is not said: for a pick behind messages that wait it is after them, for a narrower mode before, and one picked back needs none */
 function agyPickWords(s, t, tc) {
-  const v = String(s.value || ''), mode = s.what === 'mode', model = s.what === 'model';
-  if (!mode && !model && s.what !== 'effort') return null;
-  return joinSentences([
-    t('{what}: {value}.', { what: mode ? t('Mode') : model ? t('Model') : t('Effort'), value: mode ? permissionModeWords('antigravity', v, t) || v : !v ? t('Default') : model || !tc ? v : effortFace(v, tc) }),
+  const mode = s.what === 'mode', model = s.what === 'model', picked = pickedWords('antigravity', s, t, tc);
+  return picked && joinSentences([
+    picked,
     t('It holds from your next message on.'),
     s.running ? t('The turn that runs keeps what it began with.') : '',
     !s.waits ? '' : mode ? t('A message that already waits runs in the mode it was sent in, or a narrower one.')
@@ -170,11 +196,13 @@ function agyPickWords(s, t, tc) {
     t('Antigravity restarts for it if it has to, and this conversation goes on.'),
   ]);
 }
-/** A SENTENCE OF THE CODEX WRAPPER's (three of the ACP wrapper's and Antigravity's of a pick, src/acp-message-manager.js `saysOfNotice`), sent as a code (row B-a134), in the reader's language:
- *  `says` = the facts src/codex-message-manager.js `wrapperSays` kept; its English is the record's own text (a pick's is the page's own: agyPickWords). null = a code this page does not know (the caller shows the text). `tc` (i18n.js): an effort in its menu's word. PURE */
-export function wrapperWords(says, t, tc = null) {
+/** A SENTENCE OF THE CODEX WRAPPER's (or of the ACP wrapper's or Antigravity's, src/acp-message-manager.js `saysOfNotice`), sent as a code (row B-a134), in the reader's language:
+ *  `says` = the facts src/codex-message-manager.js `wrapperSays` kept; its English is the record's own text (a pick's is the page's own: agyPickWords). null = a code this page does not know (the caller shows the text). `tc` (i18n.js): an effort in its menu's word; `backend`: whose menu names a mode. PURE */
+export function wrapperWords(says, t, tc = null, backend = '') {
   const s = says || {};
   if (s.code === 'agy-pick') return agyPickWords(s, t, tc);
+  const own = wrapperFactWords(s, t, tc, backend);
+  if (own) return own;
   if (s.code === 'queued-alone') return t('Queued — runs when its turn comes');   // these two: the hub's own, of a message that waits and has no bubble to say so
   if (s.code === 'queued-behind') return t('Queued — runs after the current turn');
   if (s.code === 'runs-as-sent') return t('This message runs in the permission mode it was sent in, which is wider than the one picked since. Stop ends it.');

@@ -1539,6 +1539,17 @@ class ChatRenderers {
     return el;
   }
 
+  /** a sentence that names Manage agents has its door beside it: opened at the machine this conversation runs on. null = this page has none */
+  _manageAgentsDoor() {
+    const app = this.app;
+    if (!app || typeof app._showAgentsFor !== 'function') return null;
+    let hostId = null; try { const ctx = this._getSessionCtx ? this._getSessionCtx() : null; hostId = ctx && ctx.host ? String(ctx.host) : null; } catch { hostId = null; }
+    const door = document.createElement('button');
+    door.type = 'button'; door.className = 'chat-resume-cancel chat-resume-update'; door.textContent = t('Open Manage agents');
+    door.onclick = () => { try { app._showAgentsFor(hostId); } catch { /* the dialog says its own failure */ } };
+    return door;
+  }
+
   /** A VibeSpace NOTE to the assistant (lane S3): one grey line naming what
    *  VibeSpace told the assistant, the payload behind the expander. It keeps
    *  `chat-msg-hook` (chat.showHookCards still hides it, as it hid the old
@@ -2526,14 +2537,8 @@ class ChatRenderers {
       const el = this.appendSystem(mine || resumeEndedWords(c));
       el.classList.add('chat-resume-ended');
       // r12916 R3: «updating Codex on that machine» has its door — Manage agents AT THAT MACHINE (where its CLI's own Update is)
-      const app = this.app;
-      if (c.why === 'too-large' && c.asked === false && c.fork !== true && app && typeof app._showAgentsFor === 'function') {   // r13153: no update door for a fork
-        let hostId = null; try { const ctx = this._getSessionCtx ? this._getSessionCtx() : null; hostId = ctx && ctx.host ? String(ctx.host) : null; } catch { hostId = null; }
-        const door = document.createElement('button');
-        door.type = 'button'; door.className = 'chat-resume-cancel chat-resume-update'; door.textContent = t('Open Manage agents');
-        door.onclick = () => { try { app._showAgentsFor(hostId); } catch { /* the dialog says its own failure */ } };
-        el.querySelector('.chat-system')?.append(' ', door);
-      }
+      const door = c.why === 'too-large' && c.asked === false && c.fork !== true ? this._manageAgentsDoor() : null;   // r13153: no update door for a fork
+      if (door) el.querySelector('.chat-system')?.append(' ', door);
       return { el, sideEffect: null };
     }
     if (msg.noticeKind === 'away-summary' && typeof msg.content?.[0]?.text === 'string') {
@@ -2611,11 +2616,13 @@ class ChatRenderers {
       el.innerHTML = `<span class="chat-system-text">${UI_ICONS.info || ''} ${escHtml(jumpNoticeWords(msg.content[0].jump, t))}</span>`;
       return { el, sideEffect: null };
     }
-    // B-a134: a sentence a wrapper sent as a code (Codex's, the ACP agents', Antigravity's of a pick)
+    // B-a134: a sentence a wrapper sent as a code (Codex's, the ACP agents', Antigravity's)
     if (msg.content?.[0]?.says) {
-      const el = document.createElement('div');
-      el.className = 'chat-msg chat-msg-system chat-system-notification chat-harness-notice';
-      el.innerHTML = `<span class="chat-system-text">${UI_ICONS.info || ''} ${escHtml(wrapperWords(msg.content[0].says, t, tc) || msg.content[0].text || '')}</span>`;
+      const el = document.createElement('div'), says = msg.content[0].says, bad = msg.status === 'error', words = wrapperWords(says, t, tc, this.backend);
+      el.className = `chat-msg chat-msg-system chat-system-notification chat-harness-notice${bad ? ' chat-harness-notice-high' : ''}`;
+      el.innerHTML = `<span class="chat-system-text">${(bad ? UI_ICONS.alert : UI_ICONS.info) || ''} ${escHtml(words || msg.content[0].text || '')}</span>`;
+      const door = words && says.code === 'agy-signed-out' && says.of === 'account' ? this._manageAgentsDoor() : null;   // the sentence names Manage agents: here it opens
+      if (door) el.querySelector('.chat-system-text').append(' ', door);
       return { el, sideEffect: null };
     }
     // THE BACKSTOP SPOKE (lane claude-steer-inject r5): a window the CLI owed a turn never answered — the held messages go now

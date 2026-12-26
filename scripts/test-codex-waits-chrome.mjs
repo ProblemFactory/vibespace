@@ -13,6 +13,7 @@
 //   ⑥ the two harnesses whose messages wait with their own wrapper, OpenCode (over the Agent Client Protocol) and Antigravity, each over the stand-in of its quick suite
 //      (scripts/lib/acp-waits-world.mjs, agy-waits-world.mjs): the mode's menu says what holds there, a message that waits under another mode than stands says on both
 //      pages that it runs as sent, and in which mode, and each runs in the mode it was sent in
+//   ⑦ what Antigravity's wrapper says of a typed command, of a Stop and of an account that is not signed in (主开发 r17960): on each page in its language, the last with a button that opens Manage agents
 // PNGs only into $VS_UI_SHOTS_DIR (the kit's `--shots`), one a scene, language and width.
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -39,7 +40,7 @@ const ZH = (await import('../src/lib/i18n-zh.js')).default, SHOTS = process.env.
 const TMP = scratchDir('stmp-codex-waits-chrome'); fs.chmodSync(TMP, 0o700);
 const VNC_ENV = await vncEnv(), [PORT, CDP_PORT] = await freePorts(2);
 const root = mintRoot('codex-waits-wt'), wt = path.join(root, 't'), home = path.join(root, 'home'), bin = path.join(root, 'stub'), chromeHome = path.join(root, 'chrome-home');
-const PLACES = ['shop', 'stays', 'killed', 'closed', 'open', 'anti'].map((n) => path.join(home, 'work', n)), [SHOP, STAYS, KILLED, CLOSED, OPEN, ANTI] = PLACES, THREAD = '019b0000-0000-7000-8000-00000000d0b';
+const PLACES = ['shop', 'stays', 'killed', 'closed', 'open', 'anti', 'out'].map((n) => path.join(home, 'work', n)), [SHOP, STAYS, KILLED, CLOSED, OPEN, ANTI, OUT] = PLACES, THREAD = '019b0000-0000-7000-8000-00000000d0b';
 for (const d of [bin, chromeHome, ...PLACES, ...PLACES.map((p) => p + '-cap'), path.join(home, '.claude', 'projects'), path.join(home, '.claude', 'sessions'), path.join(home, '.config'), path.join(home, '.vibespace')]) fs.mkdirSync(d, { recursive: true });
 
 // ── the stand-in codex: the version it is asked for, or the stand-in app-server; what it is asked goes into <its folder>-cap, and <its folder>-end ends its turn ──
@@ -49,9 +50,9 @@ const at = process.cwd();
 Object.assign(process.env, { STAND_IN_TIMED_TURNS: '1', STAND_IN_TURN_MS: '80', STAND_IN_CAPTURE_DIR: at + '-cap', STAND_IN_END_FILE: at + '-end', STAND_IN_THREAD: ${JSON.stringify(THREAD)} + ${JSON.stringify(PLACES)}.indexOf(at) });
 require(${JSON.stringify(path.join(repo, 'scripts/fixtures/codex-stand-in-app-server.cjs'))});
 `, { mode: 0o755 });
-// …the stand-ins of the two others: each notes in <its folder>-cap what a message ran under, and the file `end` there ends its turn. Asked for anything but a conversation they answer nothing
+// …the stand-ins of the two others: each notes in <its folder>-cap what a message ran under, and the file `end` there ends its turn (Antigravity's says the file `says` on its stderr). Asked for anything but a conversation they answer nothing
 const AGENTS = { opencode: `if (process.argv[2] !== 'acp') process.exit(1); process.argv[2] = process.cwd() + '-cap'; require(${JSON.stringify(acpWorld('waits-chrome-acp').program)});`,
-  antigravity: `if (!process.argv.includes('--input-format')) process.exit(1); process.env.STAND_IN_DIR = process.cwd() + '-cap'; require(${JSON.stringify(agyWorld('waits-chrome-agy', '').program)});` };
+  antigravity: `if (!process.argv.includes('--input-format')) process.exit(1); const fs = require('fs'), D = process.env.STAND_IN_DIR = process.cwd() + '-cap'; setInterval(() => { try { const l = fs.readFileSync(D + '/says', 'utf8'); fs.unlinkSync(D + '/says'); process.stderr.write(l); } catch { } }, 50); require(${JSON.stringify(agyWorld('waits-chrome-agy', '').program)});` };
 for (const [name, text] of Object.entries(AGENTS)) fs.writeFileSync(path.join(bin, name), `#!${process.execPath}\n${text}\n`, { mode: 0o755 });
 /** every request that conversation's app-server got */
 const asked = (cwd, method) => fs.readdirSync(cwd + '-cap').flatMap((f) => fs.readFileSync(path.join(cwd + '-cap', f), 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return {}; } })).filter((m) => m.method === method).map((m) => m.params);
@@ -186,6 +187,9 @@ try {
   ok(C.stood && !!saidC && boxC, 'the page says the same, and they stand in the box of its next session', { C, saidC, box: await desk.ev(`${BOX}?.value`), toasts: await desk.toasts() });
   ok(starts(CLOSED).length === 1 && asked(CLOSED, 'thread/queue/add').length === 0, 'and it never ran', starts(CLOSED));
   console.log('⑥ OpenCode and Antigravity: a message that waits with the wrapper itself');
+  /** what a wrapper says as a code with its facts: the line in the conversation, on each page in its language */
+  const LINE = (line) => `[...${VIEW}._container.querySelectorAll('.chat-harness-notice')].find((e) => e.getClientRects().length > 0 && e.textContent.trim().startsWith(${JSON.stringify(line)}))`;
+  const sentence = async (facts) => { const said = []; for (const p of both) { const line = wrapperWords(facts, p.t, null, 'antigravity'); said.push({ line, there: !!(await until(() => p.ev(`!!${LINE(line)}`), 10000)) }); } return { said, fine: said.every((x) => x.there) && said[0].line !== said[1].line }; };
   const CAPS = require(path.join(repo, 'src/backend-caps.js')).BACKEND_CAPS, { WAITS } = require(path.join(repo, 'src/waits-as-typed.js'));
   for (const [backend, rule, cwd, name, wide, first, next] of [['opencode', WAITS.acp, OPEN, 'Open road', 'build', 'plan m-a low', 'build m-a low'], ['antigravity', WAITS.agy, ANTI, 'Far moon', 'bypassPermissions', 'plan - -', 'all - -']]) {
     // (a word of the hub's own may stand in front of the first message: each line is read by its end)
@@ -199,15 +203,23 @@ try {
     ok(!!zh.note && shut, `${backend}: a second press on the chip, on its words, closes the menu`, { zh, shut });
     const marked = []; for (const p of both) marked.push(await until(async () => { const s = await p.strip(); return s.length === 1 && s[0].says === p.t('runs as sent, in {mode}', { mode: 'plan' }) ? s[0] : null; }, 10000));
     ok(!!before && before[0].says === '' && marked.every((r) => !!r && r.words === SIGN && r.offers === [...row].filter((v) => v !== 'reorder').sort().join('|')), `${backend}: it waits in the strip of both pages, and once a wider mode is picked it says there that it runs as sent, and in which mode`, { before, marked, now: await Promise.all(both.map((p) => p.strip())) });
-    if (backend === 'antigravity') {   // …and the line in the conversation, which the wrapper sends as facts beside its English
-      const said = []; for (const p of both) { const line = wrapperWords({ code: 'agy-pick', what: 'mode', value: wide, running: true, waits: true }, p.t); said.push({ line, there: !!(await until(() => p.ev(`[...document.querySelectorAll('.chat-harness-notice')].some((e) => e.getClientRects().length > 0 && e.textContent.trim() === ${JSON.stringify(line)})`), 10000)) }); }
-      ok(said.every((x) => x.there) && said[0].line !== said[1].line, 'what the pick does is said on each page in that page\'s language', said);
-    }
+    if (backend === 'antigravity') { const { said, fine } = await sentence({ code: 'agy-pick', what: 'mode', value: wide, running: true, waits: true }); ok(fine, 'what the pick does is said on each page in that page\'s language', said); }
     await desk.shot(`strip-${backend}`); await phone.shot(`strip-${backend}`); await desk.send(LIST); await desk.shows([SIGN, LIST]);
     for (const n of [2, 3]) { fs.writeFileSync(path.join(cwd + '-cap', 'end'), 'x'); await until(() => ranAt().length >= n, 20000); }
     ok(ranAt().length === 3 && ranAt().every((l, i) => l.endsWith(want[i])), `${backend}: each runs in the mode it was sent in: ${ranAt().map((l) => l.slice(-60)).join(' · ')}`, { want, ran: ranAt(), started: fs.existsSync(path.join(cwd + '-cap', 'started')) ? fs.readFileSync(path.join(cwd + '-cap', 'started'), 'utf8') : null });
     const none = []; for (const p of both) none.push(await p.shows([])); ok(none.every(Boolean), `${backend}: then nothing waits on either page`, none);
   }
+  console.log('⑦ what Antigravity\'s wrapper says, on each page in its language');
+  await desk.send('/usage'); const slash = await sentence({ code: 'agy-slash', word: '/usage' });
+  await desk.send(BLUE); await until(() => fs.readFileSync(path.join(ANTI + '-cap', 'ran'), 'utf8').includes(BLUE), 15000); await phone.runs(); const stopped = await phone.press(`(${VIEW}._container.querySelector('.chat-interrupt-btn'))`), stop = await sentence({ code: 'agy-stopped' }); await desk.shot('says-antigravity'); await phone.shot('says-antigravity');
+  ok(slash.fine && stopped === true && stop.fine, 'a command that is typed and a Stop', { slash, stopped, miss: phone.press.lastMiss, stop });
+  // …an account's sign-in: the sentence names Manage agents, and its button opens it (the hub's home is an account's here: the mark is what the wrapper looks for)
+  fs.writeFileSync(path.join(home, '.vibespace-agy-account'), ''); const outId = await begin(OUT, { backend: 'antigravity' }), outThere = !!outId && !!(await desk.open(outId, 'Night train', OUT, 'antigravity')) && !!(await phone.open(outId, 'Night train', OUT, 'antigravity'));
+  await until(() => fs.existsSync(path.join(OUT + '-cap', 'started')), 15000); fs.writeFileSync(path.join(OUT + '-cap', 'says.new'), 'https://accounts.google.com/o/oauth2/auth?x=1\n'); fs.renameSync(path.join(OUT + '-cap', 'says.new'), path.join(OUT + '-cap', 'says'));
+  const OUT_SAYS = { code: 'agy-signed-out', of: 'account' }, signIn = await sentence(OUT_SAYS); await desk.shot('sign-in-antigravity'); await phone.shot('sign-in-antigravity');
+  const doors = []; for (const p of both) { await p.front(); const line = wrapperWords(OUT_SAYS, p.t, null, 'antigravity'), shown = `[...document.querySelectorAll('.agents-dialog-body')].some((e) => e.getClientRects().length > 0)`, was = await p.ev(shown), at = await p.press(`(${LINE(line)}?.querySelector('button'))`); doors.push({ was, at, miss: p.press.lastMiss, label: await p.ev(`${LINE(line)}?.querySelector('button')?.textContent`), open: !!(await until(() => p.ev(shown), 10000)) }); }
+  await desk.shot('sign-in-door'); await phone.shot('sign-in-door');
+  ok(outThere && signIn.fine && doors.every((d, i) => !d.was && d.at === true && d.open && d.label === both[i].t('Open Manage agents')), 'an account that is not signed in, and the button beside the sentence opens Manage agents', { outThere, signIn, doors, frames: frames.slice(-3).map((f) => JSON.stringify(f).slice(0, 300)) });
   ok(pageErrors.length === 0, 'no page exception in the whole run', pageErrors.slice(0, 3));
 } catch (e) { ok(false, 'the suite threw: ' + ((e && e.stack) || e)); }
 if (SHOTS) console.log(`  PNGs (${shots.length}) in ${SHOTS}: ${shots.join(' ')}`);

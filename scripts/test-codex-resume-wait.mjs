@@ -387,7 +387,7 @@ console.log('⑧ THE HUB AND THE PAGE, by their text — the record kept and sai
   const keys = [...cr.slice(cr.indexOf('export function resumeLoadingWords'), cr.indexOf('export function ctxFullCardsToResolve')).matchAll(/t\('([^']+)'/g)].map((m) => m[1]);
   const missing = keys.filter((k) => !ZH.includes(JSON.stringify(k) + ':') || !JA.includes(JSON.stringify(k) + ':'));
   ok(keys.length === 12 && missing.length === 0 && keys.every((k) => !/timed out|120000|thread\//.test(k)), `the twelve sentences each have their zh and ja, and none is the bare English of a timed-out call (${keys.length})`, missing);
-  ok(gateOf(cr.includes("if (c.why === 'too-large' && c.asked === false && c.fork !== true && app && typeof app._showAgentsFor === 'function') {")) && verdictOf(cr.includes('app._showAgentsFor(hostId)')),
+  ok(gateOf(cr.includes("const door = c.why === 'too-large' && c.asked === false && c.fork !== true ? this._manageAgentsDoor() : null;")) && verdictOf(/\n  _manageAgentsDoor\(\) \{(?:(?!\n  \}\n)[^])*app\._showAgentsFor\(hostId\)/.test(cr)),
     'r12916 R3: where excludeTurns was not asked, the too-large notice carries its door — Manage agents at that machine; 主开发 r13153: never for a fork (an update does not help it)');
   // 主开发 r13153 (the owed follow): A FORK's TOO-LARGE SENTENCE — a fork copies the whole history in one answer and is never asked for it
   // without its turns (r12958 (2)), so its notice names no update; the page's REAL words (resumeEndedWords), in English

@@ -209,6 +209,7 @@ function writeRecord(rec) {
   schedulePersist();
 }
 function record(kind, fields = {}) { writeRecord({ ts: now(), type: 'acp', kind, ...fields }); }
+/** `extra.says`: the same as a code with its facts, for a page in another language (src/acp-message-manager.js SAID, src/lib/notice-words.js); `text` stays the English sentence, for a page that does not know the code */
 function notice(level, text, noticeKind = null, extra = null) { record('notice', { level, text, noticeKind, ...(extra || {}) }); log(`${level}: ${text}`); }
 /** THE SERVED MODEL of the running process (lane agy-wall-signal r3): the slug agy's own `init` named — a set-model restarts
  *  the process (after a running turn), so this is what the CURRENT turn runs on; the hub files a usage wall under its group. */
@@ -368,7 +369,7 @@ function modeUnavailable(line, from) {
   const id = meta.sessionId || resumeId || '', mark = id ? modeWarnMark(id) : null;
   if (mark) { try { if (fs.existsSync(mark)) return true; } catch { } keepModeWarnMark(id); }
   else modeWarnMarkOwed = true;   // a NEW conversation: its id comes with the CLI's init, after this line
-  notice('info', `Antigravity says: «${clip(m[0], MODE_WARNING_MAX)}»`, 'mode-unavailable', { mode: m[1] });
+  notice('info', `Antigravity says: «${clip(m[0], MODE_WARNING_MAX)}»`, 'mode-unavailable', { mode: m[1], says: { code: 'agy-says', words: clip(m[0], MODE_WARNING_MAX) } });
   return true;
 }
 
@@ -475,8 +476,8 @@ function startChild() {
       meta.endedAfterError = { error: said, code, at: Date.now() };
       notice('error', `Antigravity stopped after the vendor's error («${said}»). Resume it to continue.`, 'agent-exited-after-error', { afterError: { error: said, code } });
     } else if (!shuttingDown && !authFailed) {
-      if (code === 2) notice('error', 'Antigravity ended this session (exit 2): its stream refused a message it does not take in a running session (a slash command or a control message). Resume the conversation to continue.', 'agent-exited');
-      else if (!markReadyDone || code) notice('error', `Antigravity exited (${signal ? 'signal ' + signal : 'exit code ' + code}) — see agy-wrapper.log. Resume the conversation to continue.`, 'agent-exited');
+      if (code === 2) notice('error', 'Antigravity ended this session (exit 2): its stream refused a message it does not take in a running session (a slash command or a control message). Resume the conversation to continue.', 'agent-exited', { says: { code: 'agy-refused-a-line' } });
+      else if (!markReadyDone || code) notice('error', `Antigravity exited (${signal ? 'signal ' + signal : 'exit code ' + code}) — see agy-wrapper.log. Resume the conversation to continue.`, 'agent-exited', signal ? {} : { says: { code: 'agy-ended', exit: String(code) } });
     }
     finalizeExit(authFailed ? 1 : (ownSignal ? 0 : (code ?? 0)), shuttingDown ? null : { code, signal });   // r11724: on this wrapper's OWN signal road its exit code stays nought (the CLI's own end is in cliEnd)   // 主开发 r9208 (1): an end AFTER this wrapper's own signal (the handler below closed agy's input) is no end by itself — no pair (finalizeExit records the signal)
   };
@@ -1085,7 +1086,7 @@ function handleStderr(line, from = null, { ending: endingIn = false } = {}) {
     // agy now WAITS 60 s reading a pasted code on its stdin — never feed it our next turn; end it now, say why
     notice('error', accountRoot
       ? 'This Google account (Antigravity) is not signed in — it asked for a Google sign-in, which a chat cannot answer. Sign it in: Agents → Antigravity CLI → the account\'s ⋯ → Sign in again; then resume this conversation.'
-      : 'Antigravity is not signed in for this login — it asked for a Google sign-in, which a chat cannot answer. Sign in once in a terminal (an Antigravity terminal session, or `agy` in any terminal on this machine), then resume this conversation.', 'auth-required');
+      : 'Antigravity is not signed in for this login — it asked for a Google sign-in, which a chat cannot answer. Sign in once in a terminal (an Antigravity terminal session, or `agy` in any terminal on this machine), then resume this conversation.', 'auth-required', { says: { code: 'agy-signed-out', of: accountRoot ? 'account' : 'login' } });
     // which measured shape: a pipe start refuses at once; a character-device start prints the link and waits for a code.
     // The link itself (client id, PKCE challenge, state) is never journaled.
     record('auth_required', { how: (authUrl || /visit the URL|authorization code/i.test(line)) ? 'link-wait' : 'refusal' });
@@ -1194,16 +1195,17 @@ function resolveSoftDeny(msg) {
   record('permission_resolved', { requestId: key, outcome: 'selected', optionId: pick, optionKind: pick === 'rule' ? 'allow_always' : pick === 'retry' ? 'allow_once' : 'reject_once' });
   scheduleMeta();
   if (pick === 'skip') return;
+  const later = !!(activePrompt || promptQueue.length), then = later ? ' It begins once what runs or waits now is done.' : '', tool = d.tool === 'a tool' ? '' : d.tool;   // (it goes behind what waits)
   if (pick === 'rule') {
     const w = addAllowRule(d.rule);
     if (!w.ok) { notice('error', `${d.rule} was NOT added: ${w.why}. Nothing was retried — send the turn again, or switch this conversation to “Never ask”.`, 'soft-deny-rule-failed'); return; }
-    notice('info', `Allowed ${d.rule} for this Google account (its own Antigravity settings) — Antigravity restarts on this conversation and retries ${d.tool}${activePrompt ? ' (after the running turn)' : ''}.`, 'soft-deny-rule');
+    notice('info', `Allowed ${d.rule} for this Google account (its own Antigravity settings) — Antigravity restarts on this conversation and retries ${d.tool}.${then}`, 'soft-deny-rule', { says: { code: 'agy-rule', rule: d.rule, tool, later } });
     // agy reads its settings when it starts: the retry runs on a restarted process (queued behind the restart)
     if (activePrompt) pendingRestart = pendingRestart || `rule ${d.rule}`; else restartChild(`rule ${d.rule}`);
     runPrompt(`The user allowed ${d.tool} (the rule ${d.rule} is now in your settings), which you skipped because it needed approval — retry the step that needed it.`, { silentQueue: true }).catch((e) => log('retry failed: ' + e.message));
     return;
   }
-  notice('info', `Allowed once — Antigravity restarts on this conversation with every tool approved for one turn and retries ${d.tool}${activePrompt ? ' (after the running turn)' : ''}.`, 'soft-deny-retry');
+  notice('info', `Allowed once — Antigravity restarts on this conversation with every tool approved for one turn and retries ${d.tool}.${then}`, 'soft-deny-retry', { says: { code: 'agy-once', tool, later } });
   runPrompt(`The user allowed ${d.tool}, which you skipped because it needed approval — retry the step that needed it.`, { retry: true, silentQueue: true }).catch((e) => log('retry failed: ' + e.message));
 }
 
@@ -1742,7 +1744,7 @@ function loadFrameFile(msg) {
 function slashRefused(text) {
   const word = agySlashCommand(text);
   if (!word) return false;
-  notice('error', `${word} was not sent: Antigravity answers its slash commands itself and would end this conversation if one arrived in its stream. Use the model / effort / mode menus here, or run ${word} in an Antigravity terminal session.`, 'slash-refused');
+  notice('error', `${word} was not sent: Antigravity answers its slash commands itself and would end this conversation if one arrived in its stream. Use the model / effort / mode menus here, or run ${word} in an Antigravity terminal session.`, 'slash-refused', { says: { code: 'agy-slash', word } });
   return true;
 }
 function applySetting(key, value, label, byHand = false) {
@@ -1805,7 +1807,7 @@ async function handleInput(msg) {
         // no cancel in agy's stream: the process is restarted on the same conversation (what it already did is kept) — that
         // restart was started above, FIRST; `restarting` holds endPrompt's own drain, so nothing is written to the old process
         endPrompt(fwd, 'cancelled', null, fwd.opts || {});
-        notice('info', 'Stopped — Antigravity has no cancel in its stream, so its process was restarted on the same conversation; what the turn already did stays.', 'stop-restart');
+        notice('info', 'Stopped — Antigravity has no cancel in its stream, so its process was restarted on the same conversation; what the turn already did stays.', 'stop-restart', { says: { code: 'agy-stopped' } });
         return;
       }
       if (activePrompt) writeMetaNow();   // not yet dispatched (a Stop inside its context-prefix / sign-in await): runPrompt ends it
@@ -1864,7 +1866,7 @@ function handleQueueOp(msg) {
     record('queue_op_result', { op, id, ok: true, msg_id: moved.opts?.msgId || '' }); publishQueue(true);   // no write before the stop: the same messages wait
     // its words (B-f3d9's last piece, 主开发 r10886): what a steer does on this harness, true for whoever reads it — an older page
     // could still steer a peer's frame, so the message is «the steered message», never «your message»
-    if (stopRunningTurn('steer', moved.id)) notice('info', 'Steered — Antigravity takes no new message mid-turn, so the running turn was stopped (what it already did stays) and the steered message runs now on the same conversation.', 'steer-restart');
+    if (stopRunningTurn('steer', moved.id)) notice('info', 'Steered — Antigravity takes no new message mid-turn, so the running turn was stopped (what it already did stays) and the steered message runs now on the same conversation.', 'steer-restart', { says: { code: 'agy-steered' } });
     return;
   }
   if (op === 'reorder') {
@@ -1986,7 +1988,7 @@ function boot() {
   // a RESUMED conversation is known before agy says anything; a new one is adopted from agy's first event
   if (resumeId) adoptConversation(resumeId, 'load');
   else record('config', { ...configSnapshot(), source: 'spawn' });
-  if (own) notice('info', `Resumed in this conversation's own mode: ${own} (no mode was asked for this start).`, 'mode-resumed');
+  if (own) notice('info', `Resumed in this conversation's own mode: ${own} (no mode was asked for this start).`, 'mode-resumed', { says: { code: 'agy-own-mode', mode: own } });
   markReadyDone = true;
   markReady?.();
 }
