@@ -202,7 +202,7 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
     resolveWakeWaiting: function resolveWakeWaiting(cid, closed = null) {   // `closed`: what goes on once an item was closed (its notices moved: they wait on under another id)
       // B-44f3's law here too: For you held unread — the close runs AT THE READ, if nothing is owed a wake then
       if (userTodos.isHeldUnread?.()) { userTodos.whenRead(() => { if (!(jm.wakeOwed(cid) || []).length) resolveWakeWaiting(cid, closed); }, 'the «notices wait» item\'s close'); return 0; }
-      const done = (key) => { const ids = userTodos.idsWhere((i) => i.itemKey === `${key}:${cid}` && i.status === 'open'); for (const id of ids) { try { userTodos.setStatus(id, 'done', 'agent'); } catch (e) { log('[jobs] For-you resolve failed:', e.message); } } return ids.length; };
+      const done = (key) => { const ids = userTodos.idsWhere((i) => i.itemKey === `${key}:${cid}` && i.status === 'open'); for (const id of ids) { try { userTodos.setStatus(id, 'done', 'agent'); } catch (e) { log('[jobs] For-you resolve failed:', (e && e.code) || 'refused'); } } return ids.length; };
       const waited = done('jobs-wake-waiting'), n = waited + done('jobs-wake-unsaved');
       if (waited && closed) closed();   // (the other one speaks of a conversation that ran: it is said again at the next refusal, by the hand-over's own mark)
       return n;
