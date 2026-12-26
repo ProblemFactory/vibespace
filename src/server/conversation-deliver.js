@@ -1988,12 +1988,12 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   const startStillHeld = (cid, w) => { if (w.outside) return !localSessionFor(cid); if (w.away) return awayStill(cid, w.on || null); if (!w.inId) return w.out ? require('./window-standing.js').current().owesYet(cid) : true; const now = runsAt(w.inId); return !activeSessions || (now !== null && (now === w.ids || now.split(',').includes(cid))); };
   /** row B-de11 (主开发 r18011): ITS START MET A PROGRAM THAT VIBESPACE DOES NOT KNOW, one that somebody started by hand, or could not look whether there is one. A start that nobody pressed ends none, so what was sent waits:
    *  that program has no way to it (our hook answers only a conversation that VibeSpace started). It is asked again at the pace above, and at the next minute where a person brought the conversation back meanwhile.
-   *  `outside`, on the wake itself and so on disk with it: 'still_runs_there' | 'look_unread'. The conversation's row says it for as long as the wake is owed (outsideOf) */
+   *  `outside`, on the wake itself and so on disk with it: 'still_runs_there' | 'look_unheard'. The conversation's row says it for as long as the wake is owed (outsideOf) */
   function outsideSaid(e, r) { e.outside = String(r.outside); delete e.agains; tellOutside(e); }
   const outsideOf = (cid) => { const e = (retry[cid] || []).find((x) => isEnded(x) && x.outside); return e ? { outcome: 'waits', code: e.outside, why: (e.waitsHeld && e.waitsHeld.why) || null, until: null, at: Number(e.waitsHeld && e.waitsHeld.since) || 0 } : null; };
   /** …and the agents whose message it is hear where it waits, each once a cause (`outsideTold`: who was told which), in their own stash, read on their next turn (free): one who joins later at once, one who does not run at a later refusal */
   function tellOutside(e) {
-    const all = withRiders(e), unread = e.outside === 'look_unread', name = metasOf(all).map((m) => m && m.memberName).find(Boolean), told = e.outsideTold || (e.outsideTold = {});
+    const all = withRiders(e), unread = e.outside === 'look_unheard', name = metasOf(all).map((m) => m && m.memberName).find(Boolean), told = e.outsideTold || (e.outsideTold = {});
     const text = `The conversation your message was to wake${name ? ` (${name})` : ''} was not started: ${unread ? 'whether another program runs it could not be looked at just now' : 'a program that VibeSpace does not know runs it, or may, and a wake ends no program'}. Your message is kept for its next turn. VibeSpace looks again by itself from time to time.`;
     for (const to of sayToSenders(all, text, clock.now(), {}, (x) => !(told[x] || []).includes(e.outside))) told[to] = [...(told[to] || []), e.outside];
   }

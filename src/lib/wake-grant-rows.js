@@ -127,7 +127,7 @@ export function refusalWords(code, x = null) {   // `x` = the answer's own facts
                       : code === 'held-lost' ? t('its program still runs on its machine, where nobody can read or answer it — the words wait until somebody ends it')
                       : code === 'held-running' ? t('it still runs on its machine — the words wait until somebody goes back into it')   // B-fb3d (主开发 r16737), B-a69b: a wake never ends the program that holds it on another machine, a terminal's or a chat's: one code, words true of both
                       : code === 'still_runs_there' ? t('a program that VibeSpace does not know runs it, or may — VibeSpace looks again by itself')   // row B-de11: a wake ends no program
-                      : code === 'look_unread' ? t('whether another program runs it could not be looked at — VibeSpace looks again by itself')
+                      : code === 'look_unheard' ? t('whether another program runs it could not be looked at — VibeSpace looks again by itself')
                       : code === 'no_mid_session' ? t('its agent takes no message mid-session — the words wait for its next turn')
                       : code === 'inbox_gone' ? t('it ended again before its agent opened its inbox')
                       : code === 'inbox_not_open' ? t('its agent did not open its inbox in time — the words wait for its next turn')   // place-8: resumed, its CLI never answered to its inbox
