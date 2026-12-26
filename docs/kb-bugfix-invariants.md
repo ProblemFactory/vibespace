@@ -1251,6 +1251,7 @@
 - (2026-12-24) A READER WAS THROWN TO THE END WHEN THEIR WINDOW WAS DRAWN AGAIN (主开发 r16897, row B-54e3): a hub begun again, a list made anew, a file replaced. 不变量 = who draws a window again writes the reader's own card first and lands on it, or says once that it could not ⇒ «KEEPS THEIR PLACE»
 - (2026-12-24) THE NEWEST MESSAGES CAME WHILE THE PAGE A PERSON READ WAS STILL TO BE HAD (主开发 r16897 / r16940, row B-54e3). 不变量 = a window drawn anew under a reader shows its old cards until their page is home; both are laid in one task ⇒ «THE OLD CARDS STAY»
 - (2026-12-24) A CHAT AT ITS END LOST ITS LAST LINES WHILE THE PERSON TYPED (B-7b3d) — 不变量 = who stands at the end stands there when the list's box shrinks or a line of the page's own comes, in the same frame; who reads or scrolls is not moved (kb-bugfix-invariants)
+- (2026-12-26) A TICK THAT NEVER CAME (row B-604a, the hosted run of 2.369.460): a list drawn anew between a press and its release puts another box there, and no click comes. 不变量 = rows drawn anew whole wait for the press in them ⇒ «A TICK THAT NEVER CAME»
 - (2026-12-25) A FORM LEFT OPEN SAVED WHAT IT HAD READ (row B-acf4, by reading): a key's form saves the whole value, so what was changed on another device meanwhile was undone unseen. 不变量 = a list saved whole says which list it was read from; else it may only take away ⇒ «WHAT IT HAD READ»
 - (2026-12-25) …AND SO DID «WHO MAY USE IT» (row B-708a, by reading): a list of who may use a thing, saved from an older page, gave back what was taken away. 不变量 = no stamp takes away only; what gives is asked of the grant model, never read off the lists ⇒ «WHAT IT HAD READ»
 - (2026-12-25) A LIST OF WHO IS LEFT OUT GREW BY ONE WITH EACH CLEAR IN A TERMINAL, UNTIL IT TOOK NO MORE (row B-2484, by reading). 不变量 = what the hub adds by itself carries a mark, and goes again once its conversation is gone for good; what a person wrote, never ⇒ «A LIST OF WHO IS LEFT OUT GREW»
@@ -14336,6 +14337,23 @@ CURE: the hub judges where the file would really land (src/server/channel-downlo
 - WITH THE KEPT PLACE OF A READER IN ONE VIEW («A READER KEEPS THEIR PLACE OVER A REDRAW») THE PIN SAYS WHO HAS THE WORD: off, their place, whatever the box does, over a redraw and a hide; on, the end, and there too go those who stand up to 49 px above it when the window is drawn anew, as with every new card. A landing takes the pin off before it writes; its second hold, 1.6 s later, asks the pin again, for it may have come back by no act of anybody, and then puts the card right once and holds nothing. A reader whom a taller box brought to the end has the pin by the view's own scroll handler: they get their lines back as the box is small again, but drawn anew in between they go with the end.
 - NOT PROMISED: a window drawn by its corner (width and height at once: the text wraps anew). A phone's keyboard is answered where the browser makes the page smaller for it; no phone was measured.
 - Gate: test-chat-end, test-chat-end-chrome (the page as it was is its red); what the view hands to it: test-chat-trim-guard, test-codex-resume-wait, test-connection-notice.
+
+## A TICK THAT NEVER CAME: THE LIST WAS DRAWN ANEW BETWEEN THE PRESS AND ITS RELEASE (row B-604a, 主开发 r17910, lane lg-providers, 2026-12-26; one hosted first try of 2.369.460, green at its second)
+
+**What was seen.** In the browser suite of the New Session form a key's box was pressed with the vault locked, Create was pressed, and the new conversation had no grant. The hub was not late: a grant needs no open vault, and where the hub does have to wait (a list it cannot read, a record that does not land) Session Properties says so.
+
+**What it was, by the code.** The form's right column is drawn anew whole. The answer that lists the channel accounts, the one that lists the keys, and a change on the left each draw it. A browser makes a click of a press and a release on ONE element. With another box in its place at the release no click comes: the box stays empty, and nothing says why. The live re-read of an open form waited for a press (B-a858); an answer that was already on its way did not. That the hosted try met exactly this is read from its times (it waited out the 3 s for the tick and then the 30 s for the grant) and from the click helper, which says nothing where the pressed element left the page; the leg itself had not looked whether the tick was there.
+
+**Who meets it.** A person who presses a box in the moment one of those answers lands: the form just opened, «Read again» just pressed, a grant or a Task Group changed elsewhere. Session Properties had the same in «What it may use» and in the window as a whole.
+
+**What stands now.** One hold, `pressHold` (src/lib/may-use-rows.js), for the form's column, the section and the properties window. A drawing asked for during a press is kept, the newest one, and runs a moment after the release, since a touch's click comes in an event of its own behind it. A drawing the click itself makes takes its place. The press ends at its release anywhere; where a list that opened, or a menu, kept the release for itself, at a click or a change in the rows or at a move with no button down. The focus a press moves is no end of it: it was, and a press on a box with «Read again» still focused was not waited for.
+
+不变量:
+- Rows that are drawn anew whole are not drawn under a person's press in them. Every drawing asks, not only the one that made the fault known.
+- What is held is drawn once, after it. It is never dropped, and a release the page never hears does not hold it for good.
+- A test that presses a box looks whether it is ticked before it goes on: else the next step is judged for it.
+
+GATE: test-new-session-form ⑪ (the hold over a made page, with its red copies; the three surfaces ask it) and its B-a858 leg; the heavy test-new-session-dialog ⓛ (the real form, the real answer between a real press and its release, with the red control; «Give it» in Session Properties the same way); test-window-drag §5 (its listeners, named).
 
 ## ONE ORDER FOR ONE ACT: THE NEW SESSION FORM SORTED THE BOARD FOR EVERY LETTER (row B-8ff7, 主开发 r17854, lane bl-tests-chrome, 2026-12-25; a person's report: the page is extremely slow while a new conversation is made)
 

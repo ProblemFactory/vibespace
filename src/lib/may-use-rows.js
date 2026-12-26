@@ -10,9 +10,35 @@
 //   tickAccountHtml(r, {ticked, words: [on, off]}) — a channel account the person ticks (the form: at create; Properties: now)
 //   keyRowHtml(r, {ticked, words, groupNameOf, exceptName, quoted, busy}) — an automation key (r5746 unit two): reached ⇒ ticked
 //                                  and locked with its source and its 「除了」; else the person's tick (the form: at create; Properties: now)
+//   pressHold(box, {onEnd, signal}) — the rows are not drawn anew under a person's press (both surfaces)
 import { escHtml } from './utils.js';
 import { t } from './i18n.js';
 import { SCOPES } from '../automation-keys.js'; // PURE: the closed table of verbs — a key's verbs in their own words
+
+/** A PRESS IN THE ROWS IS NOT LOST TO A REDRAW (row B-604a). Both surfaces draw their rows anew, whole: a box that goes between a person's press and
+ *  its release takes the click with it, so the tick never comes and nothing says so (the app launcher's Running rows met the same). `wait(draw)`
+ *  answers true while a press stands in `box` and keeps the newest `draw`: it runs a moment after the release (a touch's click comes in an event of
+ *  its own behind it), unless `wait` was asked since with no press (the asker draws it all then) or a new press stands by then. A press ends at its
+ *  release anywhere; where a list that opened, or a menu, kept the release for itself, at a click or a change in the rows or at a move with no
+ *  button down. The focus it moves does not end it. `drop()` forgets both (a form opened anew); `document` and `later` are a test's to hand in. */
+export function pressHold(box, { onEnd = null, signal, document = globalThis.document, later = setTimeout } = {}) {
+  let down = false, owed = null, nth = 0;
+  const end = () => {
+    if (!down) return;
+    down = false;
+    const mine = ++nth;
+    if (owed) later(() => { if (mine !== nth || down || !owed || signal?.aborted) return; const draw = owed; owed = null; draw(); }, 150);
+    if (onEnd) onEnd();
+  };
+  const how = { capture: true, signal };
+  box.addEventListener('pointerdown', (e) => { if (!e.button) down = true; }, how);
+  box.addEventListener('click', end, how);
+  box.addEventListener('change', end, how);
+  document.addEventListener('pointerup', end, how);
+  document.addEventListener('pointercancel', end, how);
+  document.addEventListener('pointermove', (e) => { if (down && !e.buttons) end(); }, how);
+  return { held: () => down, wait: (draw) => { owed = down ? draw : null; return down; }, drop: () => { down = false; owed = null; nth++; } };
+}
 
 export const doorBtn = (door, label, extra = '') => `<button type="button" class="ns-link" data-door="${door}" ${extra}>${escHtml(label)} ›</button>`;
 // one resource = { key, cls, icon, name, what, end (the desktop's door / mark), sub (its rows), sum + badge (the phone's line), body (the phone's rows) }

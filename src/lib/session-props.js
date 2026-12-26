@@ -23,6 +23,7 @@ import { savedMode } from '../saved-mode.js'; // PURE CJS (row B-4e07): the mode
 import { btn as textBtn, icon as uiIcon } from './channel-chrome.js'; // the house text button (`mounts-btn`) and the tree's own icons
 import { cpuPriorityWords } from './cpu-priority-words.js'; // B-460d (PURE): the CPU priority the conversation started at
 import { mountMayUse } from './may-use-section.js'; // unit what-it-may-use: «What it may use» — every door, by what (GET /api/may-use)
+import { pressHold } from './may-use-rows.js'; // row B-604a: the window is not drawn anew under a person's press
 import { switchModel as filesSwitchModel, restartDoorWords } from './file-checkpoints-words.js'; // PURE (row B-437e U1): «Rewinding files», the switch's words
 import { keptAccountOf } from './stopped-why.js'; // r11158: the account a bound conversation's row names (its holder)
 import { heldAccountNote, modelStaysNote } from './resume-account-bar.js'; // r11177 K1: THE note of a conversation that lives under one account · row B-206b: …of a model that does not go along
@@ -426,7 +427,9 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
           : t('Couldn’t load the steps — {reason}', { reason: e?.message || t('server unreachable') }))}</div>`;
       });
   };
+  const press = pressHold(root, { signal: winInfo._listenerCtl?.signal });
   const render = () => {
+    if (press.wait(render)) return;   // row B-604a: the row or the button pressed stands until its release
     const s = findSession();
     if (!s) { body.innerHTML = `<div class="empty-hint">${escHtml(t('Session no longer known (transcript gone from discovery).'))}</div>`; return; }
     // Don't clobber an open native select the user is interacting with — but the STATUS the window shows is a record's

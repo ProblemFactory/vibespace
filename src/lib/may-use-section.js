@@ -15,7 +15,7 @@ import { escHtml, fetchJson, showToast, getStateSync } from './utils.js';
 import { t, resolveLang } from './i18n.js';
 import { UI_ICONS } from './icons.js';
 import { sessionDisplayName } from '../session-name.js';
-import { provRow, accLine, doorBtn, grantedAccountHtml, tickAccountHtml, authWords, keyRowHtml, leftOutWords } from './may-use-rows.js';
+import { provRow, accLine, doorBtn, grantedAccountHtml, tickAccountHtml, authWords, keyRowHtml, leftOutWords, pressHold } from './may-use-rows.js';
 import { archivedNamed } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
 import { groupReach, keyRowsOfView } from './new-session-model.js';
 import { openVaultWindow } from './vault-window.js';
@@ -44,6 +44,7 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
   el.className = 'mu-section';
   el.innerHTML = `<div class="ns-pv-via dim">${escHtml(t('Reading what it may use…'))}</div>`;
   const st = { data: null, ticked: null, tickBusy: new Set(), error: null, open: {}, seq: 0, narrow: null, timer: null, alive: true, keys: null, keyRows: [], keyBusy: new Set() };
+  const ctl = new AbortController(), press = pressHold(el, { signal: ctl.signal });   // row B-604a: nothing here is drawn anew under a person's press; what came meanwhile is read again after it
 
   async function refresh() {
     const ref = getRef(); if (!ref || !ref.sessionKey) return;
@@ -51,7 +52,7 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
     const q = new URLSearchParams({ key: ref.sessionKey, ...(ref.webuiId ? { webuiId: ref.webuiId } : {}) });
     // r5746 unit two: the store's own list beside the hub's verdict — the keys row draws EVERY key as the form's tick
     const [r, kl] = await Promise.all([fetchJson(`/api/may-use?${q}`), fetchJson('/api/automation/keys')]);
-    if (!st.alive || seq !== st.seq) return;
+    if (!st.alive || seq !== st.seq || press.wait(refresh)) return;
     st.ticked = (r && r.ok && r.ticked) || null;
     if (r && r.ok && r.view) { st.data = r.view; st.error = null; } else st.error = r && r.code === 'window_nobody' ? t('This terminal runs another conversation than its own: nothing is granted to it now. The terminal itself says how to go on.') : (r && (r.error || r.code)) || t('server unreachable');   // row B-0848
     st.keys = kl && kl.ok && !kl.held ? { ok: true, state: String(kl.state || ''), list: Array.isArray(kl.keys) ? kl.keys : [] }
@@ -87,6 +88,7 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
   const none = (words) => `<div class="ns-pv-via dim mu-none">${escHtml(words)}</div>`;
 
   function paint() {
+    if (press.held() && press.wait(refresh)) return;   // (drawn from the answer it has: one that came during the press is still read after it)
     const w = el.getBoundingClientRect().width || el.parentElement?.getBoundingClientRect().width || 440;
     st.narrow = w < MAY_USE_NARROW_PX;
     if (st.error) { el.innerHTML = `<div class="ns-pv-via dim">${escHtml(t('Could not read what it may use: {why}', { why: st.error }))}</div>`; return; }
@@ -308,6 +310,6 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
   return {
     el, refresh, paint,
     painted: () => !!(st.data || st.error),   // an answer (or its refusal) is drawn — the rows stand where a scroll can reach them
-    destroy() { st.alive = false; clearTimeout(st.timer); try { sync?.off('grants', '*', onGrant); } catch { } app.ws?.offGlobal?.(onMsg); ro?.disconnect(); },
+    destroy() { st.alive = false; ctl.abort(); clearTimeout(st.timer); try { sync?.off('grants', '*', onGrant); } catch { } app.ws?.offGlobal?.(onMsg); ro?.disconnect(); },
   };
 }

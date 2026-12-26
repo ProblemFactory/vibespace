@@ -292,6 +292,13 @@ console.log('— ⑧ THE FORM\'S ROWS, BYTE FOR BYTE: the shared renderers draw 
   ok(['words: rowWords.account', 'words: rowWords.key', 'escHtml(rowWords.locked)'].every((x) => form.split(x).length === 2) && !/t\('Written into the channel assignment at create/.test(form.slice(0, from) + form.slice(from + rowWordsText.length)), '⑧ (all three places draw with them, and nowhere else is it said)');
   const blind = drawn(anchored(rowWordsText, "if (gives === 'back')", 'if (false)', 'the words without the answer'), 'back');
   ok(NOW.test(blind.account[0]) && NOW.test(blind.key[0]) && NOW.test(blind.locked), '⑧ RED, the words without what the form knows: a row under «not given by itself» says it is given at create', blind);
+  // …AND THE FOOT SAYS THE SAME (主开发 r17917): one sentence a state, the word «written» only where a tick is
+  const at = form.indexOf('  App.prototype._nsFootSay = function () {'), footText = form.slice(at, form.indexOf('\n  };', at) + 5);
+  const footOf = (text, gives) => { const App = function () { }; new Function('App', 't', text)(App, tt); return App.prototype._nsFootSay.call({ _nsBeforeTick: () => ({ gives, next: false }) }); }, STATES = ['yes', 'back', 'there', 'no-id'], WRITTEN = /what you tick here is written into the same permission record/;
+  const says = Object.fromEntries(STATES.map((g) => [g, footOf(footText, g)])), OFFERED = /what you tick here is offered after it, not given by itself$/;
+  ok(at > 0 && new Set(Object.values(says)).size === 4 && WRITTEN.test(says.yes) && !/once it is known/.test(says.yes) && OFFERED.test(says.back) && !WRITTEN.test(says.back) && WRITTEN.test(says.there) && /once it is known that the conversation began there$/.test(says.there) && !/tick/.test(says['no-id']), '⑧ the foot: a tick is written for a new conversation here; only offered to one an argument brings back; written once it is known on another machine; where nothing can be ticked it speaks of none', says);
+  ok(form.split('escHtml(this._nsFootSay())').length === 2 && !WRITTEN.test(form.slice(0, at) + form.slice(at + footText.length)), '⑧ (the form draws that sentence, and says it nowhere else)');
+  ok(WRITTEN.test(footOf(anchored(footText, '[this._nsBeforeTick().gives]', '.yes', 'the foot without the answer'), 'back')), '⑧ RED, the foot as the release had it: under «not given by itself» it says that a tick is written');
 }
 
 console.log('— ⑨ CURE r1 MUST 1 — THE DOOR\'S RULE, entry by entry: an account shared with every agent EXCEPT a Task Group, the conversation in that group, ticked for it by the owner');

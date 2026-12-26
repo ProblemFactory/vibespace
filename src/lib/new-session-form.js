@@ -38,7 +38,7 @@ import { UI_ICONS } from './icons.js';
 import { terminalOnly, billingRow, toolAllowlistFor, toolAllowlistArgs, worktreeCapsFor } from './agent-meta.js';
 import { grainState } from './channel-filter-editor.js';
 import * as CF from '../channel-filter.js';   // THE channel door's verdict (rowNames) — the account model asks it (unit what-it-may-use)
-import { provRow, accLine, doorBtn, grantedAccountHtml, tickAccountHtml, keyRowHtml } from './may-use-rows.js';
+import { provRow, accLine, doorBtn, grantedAccountHtml, tickAccountHtml, keyRowHtml, pressHold } from './may-use-rows.js';
 import { listedUseRow } from '../automation-keys.js'; // r5746 unit two: a listed grant's row, for THE model's verdict
 import { archivedNamed } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
 import * as GM from '../grant-model.js'; // THE grant model (admits) — the key ticks never judge membership by themselves
@@ -75,11 +75,12 @@ export function installNewSessionForm(App) {
     // B-a858: THE RIGHT COLUMN IS LIVE while the form is open — a grant landed anywhere (the grants store's StateSync mirror, every
     // landed write), a Task Group's update that moves its META (metaChanged — never a log line; session-props' rule) or a channel
     // account connected / removed (channels-updated) re-reads what it may use, coalesced; the profiles' admission is asked again
-    // with ITS key (the old answer stands until the new one lands). The repaint waits while the person types in the column or
-    // presses in it, and runs at the release / the blur
+    // with ITS key (the old answer stands until the new one lands). The re-read waits while the person types in the column or
+    // presses in it, and runs at the release / the blur. Row B-604a: a press holds every other paint of the column too (_nsPaintRight), the
+    // answer of a read asked before it among them
     { const shown = () => !!this._ns && !$('dialog-new-session')?.classList.contains('hidden');
       const typing = () => { const r = $('ns-right'), a = document.activeElement; return !!(r && a && r.contains(a) && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && /^(text|search|)$/i.test(String(a.type || ''))))); };
-      const busy = () => this._nsPressing === true || typing();
+      const busy = () => !!this._nsHold?.held() || typing();
       const reread = () => { if (!shown()) return; clearTimeout(this._nsLiveT); this._nsLiveT = setTimeout(() => {
         if (!shown()) return; if (busy()) { this._nsLiveOwed = true; return; } this._nsLiveOwed = false;
         const adm = this._nsAdmits; if (adm && typeof this._loadNsAdmits === 'function') { this._nsAdmitsAsk = null; this._loadNsAdmits(adm.key ? String(adm.key).split(',') : [], adm.sig); }
@@ -92,9 +93,9 @@ export function installNewSessionForm(App) {
       const accountLevel = (m) => !m.partial && !(Array.isArray(m.changedKeys) && m.changedKeys.length);
       this.ws?.onGlobal?.((msg) => { if (msg && ((msg.type === 'tasks-updated' && metaChanged(msg)) || (msg.type === 'channels-updated' && accountLevel(msg)))) reread(); });
       const right = $('ns-right');
-      if (right) right.addEventListener('pointerdown', () => { this._nsPressing = true; });
-      const settle = () => { if (this._nsPressing !== true && !this._nsLiveOwed) return; this._nsPressing = false; if (this._nsLiveOwed) setTimeout(() => { if (!busy() && this._nsLiveOwed) reread(); }, 0); };
-      document.addEventListener('pointerup', settle, true); document.addEventListener('pointercancel', settle, true); right?.addEventListener('focusout', settle);
+      const settle = () => { if (this._nsLiveOwed) setTimeout(() => { if (!busy() && this._nsLiveOwed) reread(); }, 0); };
+      this._nsHold = right ? pressHold(right, { onEnd: settle }) : null;
+      right?.addEventListener('focusout', settle);
     }
 
     this._ns = { taskIds: [], ticks: {}, keyTicks: {}, keys: null, tools: {}, fence: null, adapters: null, grains: {}, excepts: {}, open: {}, harness: null, isGit: false, gitFor: '', cwd: null, folder: null };
@@ -156,7 +157,7 @@ export function installNewSessionForm(App) {
     const known = new Set((this.sidebar?._tasks || []).map((g) => g.id));
     this._ns = { ...this._ns, taskIds: (Array.isArray(taskIds) ? taskIds : []).filter((id) => known.has(id)), ticks: {}, keyTicks: {}, keys: null, tools: {}, fence: null, adapters: null, grains: {}, excepts: {}, open: {}, harness: null, isGit: false, gitFor: '', cwd: null, folder: null };
     this._nsAdmits = null; this._nsAdmitsAsk = null; // the profiles' admission is asked again on every open (their lists may have changed since)
-    this._nsLiveOwed = false; this._nsPressing = false; // B-a858: nothing owed or held from an earlier open
+    this._nsLiveOwed = false; this._nsHold?.drop(); // B-a858: nothing owed or held from an earlier open
     const more = $('ns-more-toggle');
     let open = false; try { open = localStorage.getItem(FOLD_KEY) === '1'; } catch { }
     more?.setAttribute('aria-expanded', String(open));
@@ -240,6 +241,15 @@ export function installNewSessionForm(App) {
     if (gives === 'back') return { account: [t('Offered after the start, not given by itself · draft only'), offer], key: [t('Offered after the start, not given by itself'), offer], locked: later };
     if (gives === 'there') return { account: [t('Given once it is known that the conversation began there · draft only'), off[0]], key: [t('Given once it is known that the conversation began there'), off[1]], locked: later };
     return { account: [t('Written into the channel assignment at create: this conversation · draft only'), off[0]], key: [t('Given to this conversation at create'), off[1]], locked: t('The vault is locked: a key ticked here is granted now and works once you unlock the vault') };
+  };
+  /** …and at the foot of them, in the same states: what the conversation gets with no tick, and what becomes of one. */
+  App.prototype._nsFootSay = function () {
+    return {
+      'no-id': t('A new conversation gets only what its Task Groups already grant'),
+      back: t('This start gives only what the Task Groups already grant; what you tick here is offered after it, not given by itself'),
+      there: t('A new conversation gets only what its Task Groups already grant; what you tick here is written into the same permission record once it is known that the conversation began there'),
+      yes: t('A new conversation gets only what its Task Groups already grant; what you tick here is written into the same permission record'),
+    }[this._nsBeforeTick().gives];
   };
   /** …said above the rows. */
   App.prototype._nsTickSay = function () {
@@ -740,6 +750,7 @@ export function installNewSessionForm(App) {
   };
   App.prototype._nsPaintRight = function () {
     const box = $('ns-right'); if (!box || !this._ns) return;
+    if (this._nsHold?.wait(() => this._nsPaintRight())) return;   // row B-604a: a person presses in the column; it is drawn once the press is over
     const be = $('input-backend')?.value || 'claude';
     const shell = terminalOnly(be);
     const phone = narrow();
@@ -830,7 +841,7 @@ export function installNewSessionForm(App) {
     const keys = { key: 'keys', data: 'data-row="keys"', icon: ic('link'), name: t('Automation keys'), what: t('An outside party uses a key on its behalf — one tick per key; its value is never shown'), end: keyDoor,
       sub: keySay + keyGone + keyLines, body: keySay + keyGone + keyLines + `<div class="ns-res-door">${keyDoor}</div>`,
       sum: !ks ? t('Reading the automation keys…') : !ks.ok ? t('could not be read') : t('{n} of {m} ticked', { n: kReached + kTicked, m: kRows.length }) };
-    const foot = `<div class="ns-reach-foot">${ic('info')} <span>${escHtml(t('A new conversation gets only what its Task Groups already grant; what you tick here is written into the same permission record'))}</span></div>`;
+    const foot = `<div class="ns-reach-foot">${ic('info')} <span>${escHtml(this._nsFootSay())}</span></div>`;
     const res = [sessions, chan, browser, vault, keys].filter(Boolean);
     if (phone) {
       const builtin = { key: 'builtin', cls: 'locked', icon: ic('lock'), name: t('{n} built-ins', { n: BUILTIN.length }), sum: t('Artifacts · Feedback · Page publishing — always on'), badge: on, body: `<div class="ns-card ns-builtin">${builtinRows}</div>` };

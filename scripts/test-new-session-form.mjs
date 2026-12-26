@@ -20,6 +20,7 @@
 //      (groupReach), the phone's accordion lines (resourceSummary), a group grant's 「除了」 on its account row
 //   ⑩ row B-8ff7 — ONE ORDER FOR ONE ACT: the board's order of the Task Groups, asked many times by the folder's field for one letter
 //      in the name, one effort, one press on a folder's line, is reckoned once, one walk for each group; nobody reads an old one
+//   ⑪ row B-604a — A PRESS IS NOT LOST TO A REDRAW: the column of the form, and Session Properties, wait for its end
 // Run: node scripts/test-new-session-form.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -347,6 +348,7 @@ console.log('⑥ what Create sends — the v3 choices give the v2 form\'s bytes 
 // channel account connected / removed too; typing or a press in the column defers it to the release (anywhere on the page) / the
 // blur, a picked select does not; the profiles' admission is asked again with its own key (the old answer kept meanwhile); a
 // closed form re-reads nothing
+const HOLD = (() => { const rows = rd('src/lib/may-use-rows.js'), at = rows.indexOf('export function pressHold('); return rows.slice(at + 'export '.length, rows.indexOf('\n}\n', at) + 3); })(), holdOf = (text) => new Function(`return ${text}`)();
 {
   const src = fs.readFileSync(path.join(REPO, 'src/lib/new-session-form.js'), 'utf8');
   const at = src.indexOf('    { const shown = () =>'), end = at > 0 ? src.indexOf('\n    }\n', at) : -1;
@@ -361,7 +363,8 @@ console.log('⑥ what Create sends — the v3 choices give the v2 form\'s bytes 
     const document = { activeElement: OUT, addEventListener: (k, fn) => { doc[k] = fn; } };
     const self = { _ns: {}, ws: { onGlobal: (fn) => ws.push(fn) }, _nsLoadAccounts() { loads.push(1); }, _nsLoadKeys() { keyLoads.push(1); }, _nsAdmits: { key: 'tg-1,tg-2', sig: 'p1:"only"', profiles: [{ id: 'p1', ok: true }] }, _nsAdmitsAsk: 'tg-1,tg-2\u0000p1:"only"', _loadNsAdmits(ids, sig) { asks.push([ids.join(','), sig, this._nsAdmitsAsk]); } };
     const sync = { init() {}, on: (n, k, fn) => { if (n === 'grants') h.sync = fn; } };
-    try { new Function('$', 'document', 'getStateSync', 'metaChanged', 'setTimeout', 'clearTimeout', code).call(self, (id) => els[id], document, () => sync, TD.metaChanged, (fn) => { timers.push(fn); return timers.length; }, (id) => { if (id) timers[id - 1] = null; }); } catch (e) { return { err: String(e && e.message) }; }
+    const later = (fn) => { timers.push(fn); return timers.length; };
+    try { new Function('$', 'document', 'getStateSync', 'metaChanged', 'pressHold', 'setTimeout', 'clearTimeout', code).call(self, (id) => els[id], document, () => sync, TD.metaChanged, (box, o) => holdOf(HOLD)(box, { ...o, document, later }), later, (id) => { if (id) timers[id - 1] = null; }); } catch (e) { return { err: String(e && e.message) }; }
     const flush = () => { while (timers.some(Boolean)) { const i = timers.findIndex(Boolean); const fn = timers[i]; timers[i] = null; fn(); } };
     const fire = (k, ...x) => { if (typeof h[k] === 'function') h[k](...x); };
     const out = {};
@@ -374,7 +377,8 @@ console.log('⑥ what Create sends — the v3 choices give the v2 form\'s bytes 
     document.activeElement = SEL; fire('sync'); flush(); out.afterSelect = loads.length;
     document.activeElement = TEXT; fire('sync'); flush(); out.whileTyping = loads.length;
     document.activeElement = OUT; fire('right:focusout'); flush(); out.afterBlur = loads.length;
-    fire('right:pointerdown'); fire('sync'); flush(); out.whilePressed = loads.length;
+    fire('right:pointerdown', { button: 0 }); fire('sync'); flush(); out.whilePressed = loads.length;
+    fire('right:focusout'); flush(); out.focusMoved = loads.length;   // (the focus the press itself moves is no end of it)
     if (doc.pointerup) doc.pointerup(); flush(); out.afterRelease = loads.length;
     hidden = true; fire('sync'); flush(); out.closed = loads.length;
     out.keysAlong = keyLoads.length === loads.length;   // r5746 unit two: the automation keys are read again with the accounts, every time
@@ -384,7 +388,7 @@ console.log('⑥ what Create sends — the v3 choices give the v2 form\'s bytes 
   const metaMoves = TD.metaChanged({ type: 'tasks-updated', changed: [{ id: 'tg-1', patch: { name: 'renamed' } }] }) && !TD.metaChanged({ type: 'tasks-updated', changed: [{ id: 'tg-1', patch: { progress: [] } }] });
   ok(!!blk && R.coalesced === 1 && gateOf(R.keptAnswer) && gateOf(R.asked) && R.asked[0] === 'tg-1,tg-2' && R.asked[1] === 'p1:"only"' && R.asked[2] === null
     && gateOf(metaMoves) && R.logOnly === 1 && R.meta === 2 && R.messagePass === R.meta && R.channels === R.meta + 1 && R.afterSelect === R.channels + 1 && R.whileTyping === R.afterSelect && R.afterBlur === R.whileTyping + 1
-    && R.whilePressed === R.afterBlur && R.afterRelease === R.whilePressed + 1 && R.closed === R.afterRelease && verdictOf(R.keysAlong),
+    && R.whilePressed === R.afterBlur && R.focusMoved === R.whilePressed && R.afterRelease === R.whilePressed + 1 && R.closed === R.afterRelease && verdictOf(R.keysAlong),
     'B-a858: three grant landings ⇒ ONE re-read; the admission asked again with its own key (the old answer kept); a log-only Task Group delta re-reads nothing, a meta one does; a channel MESSAGE pass (named conversations — partial or past the bound) re-reads nothing, an ACCOUNT-level channel change does; a picked select does not hold it, typing does until the blur, a press does until its release anywhere; a closed form re-reads nothing — and every re-read reads the automation keys with the accounts (r5746 unit two)', { R, metaMoves });
   const noSync = blk.replace("sync.on('grants', '*', reread);", '');
   ok(gateOf(blk.includes("sync.on('grants', '*', reread);")) && run(noSync).coalesced === 0, 'CONTROL (B-a858): without the grants subscription a landed grant re-reads nothing — the base\'s stale words (RED)', run(noSync));
@@ -626,6 +630,37 @@ console.log('⑥ what Create sends — the v3 choices give the v2 form\'s bytes 
     const sb = board(Board); globalThis.window = { app: { sidebar: sb } }; sb._tasks[4].archived = true; tally.asks = 0; const picked = Field.appGroups(['T-3', 'T-12', 'T-gone']), asked = tally.asks, all = Field.appGroups([]);
     ok(asked === 0 && eq(picked.map((g) => [g.id, g.selected, g.folders]), [['T-3', true, [`${HOME}/w/g3`]], ['T-12', true, [`${HOME}/w/g12`]]]) && tally.asks === 1 && all.length === N - 1 && all[0].id === 'T-19' && all.every((g) => !g.selected && g.id !== 'T-4'), '⑩ the groups picked come in the order picked, with no order asked; none picked: every group that is not archived, in the board\'s order', { asked, picked, all: all.map((g) => g.id) });
   } finally { Date.now = clock; for (const [k, d] of Object.entries(was)) { if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; } }
+}
+
+// ⑪ A PRESS IS NOT LOST TO A REDRAW (row B-604a; the hosted run of 2.369.460: a key's box pressed in the form, the tick never there). Both surfaces draw their rows anew, whole, so the box that is
+// released is another one than the box that was pressed, and no click comes. The hold itself (src/lib/may-use-rows.js), over a page of one box where each drawing puts another in its place
+{
+  const page = (text = HOLD, more = {}) => {
+    const on = { box: {}, doc: {} }, timers = [], ear = (o) => ({ addEventListener: (k, fn) => { (o[k] ||= []).push(fn); } }), fire = (o, k, e = {}) => { for (const fn of on[o][k] || []) fn(e); };
+    const hold = holdOf(text)(ear(on.box), { document: ear(on.doc), later: (fn) => { timers.push(fn); }, ...more });
+    const p = { draws: 0, clicks: 0 }, draw = () => { if (hold.wait(draw)) return; p.draws++; };
+    let pressed = null;
+    return Object.assign(p, { answer: draw, drop: hold.drop, down: (button = 0) => { pressed = p.draws; fire('box', 'pointerdown', { button }); }, up: () => fire('doc', 'pointerup'), move: (buttons) => fire('doc', 'pointermove', { buttons }),
+      fold: (asks) => { if ((asks || hold.held()) && hold.wait(draw)) return; p.folds = 1; }, picked: () => { fire('box', 'change'); draw(); }, click: ({ draws = true } = {}) => { if (pressed !== p.draws) return; p.clicks++; fire('box', 'click'); if (draws) draw(); }, rest: () => { while (timers.length) timers.shift()(); return [p.clicks, p.draws]; } });
+  };
+  const scene = (acts, text, more) => { const p = page(text, more); acts(p); return p.rest(); };
+  const between = (p) => { p.down(); p.answer(); p.up(); p.click(); }, door = (p) => { p.down(); p.answer(); p.answer(); p.up(); p.click({ draws: false }); };
+  ok(eq(scene(between), [1, 1]) && eq(scene(door), [1, 1]), '⑪ an answer that lands between a press and its release: the click comes, and the rows are drawn once after it, by the click itself or a moment later', [scene(between), scene(door)]);
+  ok(eq(scene((p) => p.answer()), [0, 1]) && eq(scene((p) => { p.down(2); p.answer(); }), [0, 1]), '⑪ with nobody pressing, or with another button than the first, they are drawn at once');
+  const twice = page(); twice.down(); twice.answer(); twice.up(); twice.down(); const second = twice.rest(); twice.up(); twice.click({ draws: false });
+  ok(eq(second, [0, 0]) && eq(twice.rest(), [1, 1]), '⑪ pressed again before they were drawn: that press is waited for too', second);
+  const kept = page(); kept.down(); kept.answer(); kept.move(1); const still = kept.rest(); kept.move(0);
+  const list = page(); list.down(); list.answer(); list.picked();
+  ok(eq(still, [0, 0]) && eq(kept.rest(), [0, 1]) && eq(list.rest(), [0, 1]), '⑪ a release the page never hears (a list that opened, a menu): a move with no button down ends the press, and so does what was picked', [still, list.draws]);
+  const fold = (asks) => (p) => { p.down(); p.answer(); p.up(); p.click({ draws: false }); p.fold(asks); };
+  ok(eq(scene(fold(false)), [1, 1]) && eq(scene(fold(true)), [1, 0]), '⑪ a row folded by that very press is drawn from the answer the section has, and the one that came is still read after it; RED (the fold asks as a reading does): the newer answer is never drawn', [scene(fold(false)), scene(fold(true))]);
+  const over = new AbortController();
+  ok(eq(scene((p) => { p.down(); p.answer(); p.drop(); p.up(); p.answer(); }), [0, 1]) && eq(scene((p) => { p.down(); p.answer(); p.up(); over.abort(); }, HOLD, { signal: over.signal }), [0, 0]), '⑪ a form opened anew owes nothing of the one before; a window that is closed draws nothing more');
+  const none = anchored(HOLD, 'owed = down ? draw : null; return down;', 'owed = null; return false;', 'nothing waits'), once = anchored(HOLD, 'if (owed) later(', 'if (owed) ((now) => now())(', 'drawn at the release');
+  ok(eq(scene(between, none), [0, 1]) && eq(scene(between, once), [0, 1]), '⑪ RED (nothing waits, as it was; the rows drawn at the release itself, before a touch\'s click): no click comes', [scene(between, none), scene(between, once)]);
+  const form = rd('src/lib/new-session-form.js'), sec = rd('src/lib/may-use-section.js'), props = rd('src/lib/session-props.js');
+  ok(props.includes('\n  const render = () => {\n    if (press.wait(render)) return;') && form.includes("    const box = $('ns-right'); if (!box || !this._ns) return;\n    if (this._nsHold?.wait(() => this._nsPaintRight())) return;") && sec.includes('  function paint() {\n    if (press.held() && press.wait(refresh)) return;') && sec.includes('if (!st.alive || seq !== st.seq || press.wait(refresh)) return;\n    st.ticked = '),
+    '⑪ the form\'s column, the section and the window around it ask it before they draw; the section before it takes an answer in, so its rows and what a press on them reads are of one answer');
 }
 
 console.log(`\n${fail ? `${fail} FAILED (${pass} passed)` : `ALL PASS (${pass})`}`);

@@ -1752,6 +1752,19 @@ try {
     const keysNow = async () => (((await papi('GET', '/api/automation/keys')).json || {}).keys || []);
     const KEYROWS = `[...document.querySelectorAll('#ns-right [data-key-row]')].filter((r) => r.getClientRects().length).map((r) => { const i = r.querySelector('input'); return { id: r.dataset.keyRow, name: (r.querySelector('.ns-acc-n') || {}).textContent || '', ticked: !!(i && i.checked), locked: !!(i && i.disabled), text: r.textContent }; })`;
     const SAY = `(() => { const s = document.querySelector('#ns-right [data-key-say]'); return s ? { kind: s.dataset.keySay, text: s.textContent } : null; })()`;
+    // a key's box pressed and SEEN ticked: what the legs below lean on
+    const boxOf = (id) => `#ns-right input[data-key-tick="${id}"]`, tickKey = async (id) => await realClick(boxOf(id)) && !!(await waitFor(`!!document.querySelector('${boxOf(id)}:checked')`, 3000));
+    // A PRESS THAT AN ANSWER MEETS: what the hub answers to `read` is held in the page until the press lets it go (at its mousedown), so all that hangs on that answer runs before the release.
+    // Pressed through the one door as every other press. → { pressed, stood }: was the pressed element still in the page at the release
+    const pressOver = async (sel, read) => {
+      await evalJs(`(async () => { const real = window.fetch, W = window.__nsOver = { stood: null, met: false }; let out = 0; const gate = new Promise((r) => { W.go = r; });
+        window.fetch = async (...a) => { out++; const r = await real(...a), body = await r.json(); out--; await gate; return { ok: r.ok, status: r.status, headers: r.headers, json: async () => body }; };
+        try { W.read = ${read}; } finally { window.fetch = real; }
+        for (let i = 0; i < 400 && out; i++) await new Promise((r) => setTimeout(r, 20));
+        document.addEventListener('mousedown', () => { W.met = !out; W.go(); }, { once: true }); document.addEventListener('mouseup', () => { W.stood = window.__vsRealClickEl.isConnected; }, { once: true, capture: true }); return true; })()`);
+      const pressed = await realClick(sel); await evalJs('(() => { window.__nsOver.go(); return window.__nsOver.read.then(() => true); })()');
+      const { stood, met } = await evalJs('({ stood: window.__nsOver.stood, met: window.__nsOver.met })'); return { pressed: pressed && met, stood };
+    };
     const su = await papi('POST', '/api/vault/setup', { password: 'ⓛ lane second password' });
     const gOps = (await (await fetch(`http://127.0.0.1:${PORT}/api/tasks`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'Ops lane', folders: [] }) })).json())?.task?.id;
     const mint = async (name) => ((await papi('POST', '/api/automation/keys', { name, scopes: ['conversations.rename'] })).json || {}).key || null;
@@ -1767,8 +1780,7 @@ try {
       && verdictOf([kDeploy.id, kNightly.id].every((id) => by0[id] && !by0[id].ticked && !by0[id].locked)), r0);
     check('ⓛ no value is drawn: the row shows names and verbs only (no vsak_ anywhere in the dialog)', !(await evalJs(`document.getElementById('dialog-new-session').innerHTML.includes('vsak_')`)));
     // the person ticks «Deploy bot»; a door keeps the form; the kept reopen reads the store again (a key minted meanwhile shows) and keeps the tick
-    await realClick(`#ns-right input[data-key-tick="${kDeploy.id}"]`);
-    await waitFor(`!!document.querySelector('#ns-right input[data-key-tick="${kDeploy.id}"]:checked')`, 3000);
+    await tickKey(kDeploy.id);
     await evalJs(`(() => { const d = [...document.querySelectorAll('#ns-right [data-door="keys"]')].find((x) => x.getClientRects().length); d && d.click(); return !!d; })()`);
     await waitFor(`!(${dialogVisible})`, 4000);
     for (const w of await evalJs(`[...app.wm.windows.values()].filter((w) => w.type === 'vault').map((w) => w.id)`)) await evalJs(`app.wm.closeWindow(${JSON.stringify(w)}); true`);
@@ -1805,8 +1817,7 @@ try {
     // RED CONTROL: the release's Create (it sent no keys — its call witnessed by its own count): the ticked key gets NO grant
     { await evalJs(`(() => { window.__releaseKeys = 0; app._nsKeyTicks = function () { window.__releaseKeys++; return []; }; return true; })()`);
       await openNs({ taskIds: [gOps] }); await waitFor(`${KEYROWS}.length === 4`, 8000);
-      await realClick(`#ns-right input[data-key-tick="${kLate.id}"]`);
-      await waitFor(`!!document.querySelector('#ns-right input[data-key-tick="${kLate.id}"]:checked')`, 3000);
+      const ticked = await tickKey(kLate.id);
       await evalJs(`document.getElementById('input-cwd').value = ${JSON.stringify(CWD)}; document.getElementById('input-session-name').value = 'ⓛ release create'; true`);
       const ids0 = await evalJs(`(app.sidebar?._webuiSessions || []).map((s) => s.id)`);
       await realClick('#dialog-new-session .btn-create');
@@ -1815,7 +1826,7 @@ try {
       await sleep(1500);
       const ran = await evalJs('window.__releaseKeys'), late = gOfNow(await keysNow(), kLate.id);
       await evalJs('(() => { delete app._nsKeyTicks; return true; })()');
-      check('ⓛ RED CONTROL — the release\'s Create (no keys sent, its call witnessed): the conversation is made and the ticked key has NO grant — the leg above would be red', ran === 1 && gateOf(made) && late.length === 0, { ran, made, late }); }
+      check('ⓛ RED CONTROL — the release\'s Create (no keys sent, its call witnessed): the conversation is made and the ticked key has NO grant — the leg above would be red', ticked && ran === 1 && gateOf(made) && late.length === 0, { ticked, ran, made, late }); }
     // THE VAULT LOCKED: said by name, the ticks still offered (a ticked key is granted now, works after the unlock)
     await papi('POST', '/api/vault/lock');
     await openNs({ taskIds: [gOps] });
@@ -1823,14 +1834,22 @@ try {
     const locked = await evalJs(SAY), r2 = await evalJs(KEYROWS);
     check('ⓛ the vault locked: the row says so BY NAME — a key ticked here is granted now and works once the vault is unlocked; the ticks are still offered', !!locked && gateOf(/vault is locked/.test(locked.text)) && verdictOf(r2.some((r) => !r.locked)), { locked, n: r2.length });
     { // …and Create REALLY pressed while it is locked (r5943 (5)): the ticked key's grant is written through the page's own door
-      await realClick(`#ns-right input[data-key-tick="${kLate.id}"]`);
-      await waitFor(`!!document.querySelector('#ns-right input[data-key-tick="${kLate.id}"]:checked')`, 3000);
+      const ticked = await tickKey(kLate.id);
       await evalJs(`document.getElementById('input-cwd').value = ${JSON.stringify(CWD)}; document.getElementById('input-session-name').value = 'ⓛ locked create'; true`);
       await realClick('#dialog-new-session .btn-create');
       let late = []; const t1 = Date.now();
       while (Date.now() - t1 < 30000) { late = gOfNow(await keysNow(), kLate.id).filter((g) => /^session:/.test(g.subject)); if (late.length) break; await sleep(250); }
-      check('ⓛ the vault locked, Create pressed: the ticked key\'s ONE grant is written to the new conversation (it works once the vault opens)', late.length === 1 && late[0].reach === 'opened', late);
+      check('ⓛ the vault locked, Create pressed: the ticked key\'s ONE grant is written to the new conversation (it works once the vault opens)', ticked && late.length === 1 && late[0].reach === 'opened', { ticked, late });
       const kept = () => { try { return JSON.parse(fs.readFileSync(STORE, 'utf8')).grants.some((g) => g.id === late[0].id); } catch { return false; } }; for (const t2 = Date.now(); late.length && !kept() && Date.now() - t2 < 15000;) await sleep(100);   // (the page hears of it from memory; the scene below takes the file's bytes and writes over them, so what is owed lands first: B-574d)
+      await openNs({ taskIds: [gOps] });
+    }
+    { // A PRESS THAT AN ANSWER MEETS: the form's own read of the keys is answered between the press and its release. The column drawn at that answer puts another box there, and no click comes
+      const meets = async () => { await openNs({ taskIds: [gOps] }); await waitFor(`!!document.querySelector('${boxOf(kLate.id)}')`, 8000); await evalJs('Promise.all([app._nsLoadAccounts(), app._nsLoadKeys()]).then(() => true)');
+        const by = await pressOver(boxOf(kLate.id), 'app._nsLoadKeys()'), ticked = !!(await waitFor(`!!document.querySelector('${boxOf(kLate.id)}:checked')`, 2000)); return { ...by, ticked, sends: await evalJs('app._nsKeyTicks().map((k) => k.id)'), drawn: !(await evalJs('window.__vsRealClickEl.isConnected')) }; };
+      const now = await meets();
+      check('ⓛ an answer that lands between a press and its release: the pressed box stands until the release, the key is ticked and goes with Create, and the column is drawn after it', now.pressed && now.stood === true && now.ticked && JSON.stringify(now.sends) === JSON.stringify([kLate.id]) && now.drawn, now);
+      await evalJs('(() => { window.__nsHold = app._nsHold; app._nsHold = null; return true; })()'); const was = await meets(); await evalJs('(() => { app._nsHold = window.__nsHold; delete window.__nsHold; return true; })()');
+      check('ⓛ RED CONTROL (nothing waits, as in 2.369.460): the same press over the same answer ticks nothing, and nothing says so', was.pressed && was.stood === false && !was.ticked && was.sends.length === 0, was);
       await openNs({ taskIds: [gOps] });
     }
     // THE STORE UNREADABLE (主开发 r6284). Since the key store's law (d04adfd38) the file is read ONCE, at the hub's START, and from
@@ -1918,8 +1937,7 @@ try {
     await papi('POST', '/api/vault/unlock', { password: 'ⓛ lane second password' });
     await openNs({ taskIds: [gOps] });
     await waitFor(`${KEYROWS}.length === 4`, 8000);
-    await realClick(`#ns-right input[data-key-tick="${kNightly.id}"]`);
-    await waitFor(`!!document.querySelector('#ns-right input[data-key-tick="${kNightly.id}"]:checked')`, 3000);
+    check('ⓛ the vault open again: a key\'s box pressed is ticked (what the next scene stands on)', await tickKey(kNightly.id));
     const rv = await papi('POST', `/api/automation/keys/${kNightly.id}/revoke`);
     await sleep(400);
     const formed = rv.status === 200 && await evalJs(`!!document.querySelector('#ns-right input[data-key-tick="${kNightly.id}"]:checked')`);
@@ -1945,15 +1963,23 @@ try {
       check('ⓛ «Do not give» pressed on it: the row leaves the properties and the line leaves the list; still nothing is written', gateOf(shown) && gateOf(rowGone) && verdictOf(lineGone) && gOfNow(await keysNow(), kNightly.id).length === 0, { rowGone, lineGone, left: await evalJs(TOLD) });
       await PROPS_SHUT();
       // WHAT THE FORM SAYS BEFORE A TICK, and one «Give it» really pressed: an argument that brings an older conversation back turns the sentence above the rows and the ticked row's own words
-      const LATE = `#ns-right input[data-key-tick="${kLate.id}"]`, ABOVE = `[...document.querySelectorAll('#ns-right [data-tick-say]')].filter((x) => x.getClientRects().length).map((x) => x.dataset.tickSay + ': ' + x.textContent)`;
-      const ITS = `((${KEYROWS}.find((r) => r.id === ${JSON.stringify(kLate.id)}) || {}).text || '')`, args = async (v, is) => { await evalJs(`(() => { const x = document.getElementById('input-extra-args'); x.value = ${JSON.stringify(v)}; x.dispatchEvent(new Event('input')); return true; })()`); await waitFor(is, 5000); return { above: await evalJs(ABOVE), row: await evalJs(ITS) }; };
-      await openNs({ taskIds: [gOps] }); await waitFor(`!!document.querySelector('${LATE}')`, 8000); await realClick(LATE); await waitFor(`!!document.querySelector('${LATE}:checked')`, 3000);
-      const said = { plain: { above: await evalJs(ABOVE), row: await evalJs(ITS) } };
-      await evalJs(`document.getElementById('input-tui').click(); true`); await waitFor(`${ABOVE}.length === 1`, 5000); said.terminal = { above: await evalJs(ABOVE), row: await evalJs(ITS) }; await evalJs(`document.getElementById('input-tui').click(); true`); await waitFor(`${ABOVE}.length === 0`, 5000);
+      const LATE = boxOf(kLate.id), ABOVE = `[...document.querySelectorAll('#ns-right [data-tick-say]')].filter((x) => x.getClientRects().length).map((x) => x.dataset.tickSay + ': ' + x.textContent)`;
+      const ITS = `((${KEYROWS}.find((r) => r.id === ${JSON.stringify(kLate.id)}) || {}).text || '')`, FOOT = `(document.querySelector('#ns-right .ns-reach-foot') || {}).textContent || ''`, args = async (v, is) => { await evalJs(`(() => { const x = document.getElementById('input-extra-args'); x.value = ${JSON.stringify(v)}; x.dispatchEvent(new Event('input')); return true; })()`); await waitFor(is, 5000); return { above: await evalJs(ABOVE), row: await evalJs(ITS), foot: await evalJs(FOOT) }; };
+      await openNs({ taskIds: [gOps] }); await waitFor(`!!document.querySelector('${LATE}')`, 8000); await tickKey(kLate.id);
+      const said = { plain: { above: await evalJs(ABOVE), row: await evalJs(ITS), foot: await evalJs(FOOT) } };
+      await evalJs(`document.getElementById('input-tui').click(); true`); await waitFor(`${ABOVE}.length === 1`, 5000); said.terminal = { above: await evalJs(ABOVE), row: await evalJs(ITS), foot: await evalJs(FOOT) }; await evalJs(`document.getElementById('input-tui').click(); true`); await waitFor(`${ABOVE}.length === 0`, 5000);
       said.back = await args('--continue', `${ABOVE}.length === 1`); said.cleared = await args('', `${ABOVE}.length === 0`); said.again = await args('--continue', `${ABOVE}.length === 1`);
       const NOW = /Given to this conversation at create/;
       check('ⓛ above the rows nothing is said for a new chat; in the program\'s own terminal that the later conversations have it too; with --continue that the older conversation is only offered it, and the ticked row says the same, not «at create»; the argument taken out, the words are as before', said.plain.above.length === 0 && NOW.test(said.plain.row)
         && said.terminal.above.length === 1 && /^next: .*each conversation that begins later in this terminal/.test(said.terminal.above[0]) && said.back.above.length === 1 && /^back: .*bring an older conversation back/.test(said.back.above[0]) && /Offered after the start/.test(said.back.row) && !NOW.test(said.back.row) && said.cleared.above.length === 0 && NOW.test(said.cleared.row) && said.again.above.length === 1, said);
+      // THE FOOT BESIDE THE ROW (主开发 r17917), in each state the form knows. The two the scene has no session for are set in the form's own fields and drawn anew, then taken back: nothing is asked of any machine
+      const drawnWith = async (set, back) => { await evalJs(`(() => { const h = document.getElementById('input-host'), b = document.getElementById('input-backend'), m = document.getElementById('input-mode'), a = document.getElementById('input-extra-args'); window.__foot = [h.value, b.value, m.value, a.value]; a.value = ''; ${set}; app._nsPaintRight(); return true; })()`);
+        const out = { row: await evalJs(ITS), foot: await evalJs(FOOT) }; await evalJs(`(() => { const [h, b, m, a] = window.__foot; document.getElementById('input-host').value = h; document.getElementById('input-backend').value = b; document.getElementById('input-mode').value = m; document.getElementById('input-extra-args').value = a; ${back}; app._nsPaintRight(); return true; })()`); return out; };
+      said.there = await drawnWith(`h.add(new Option('another machine', 'host-foot')); h.value = 'host-foot'`, `document.querySelector('#input-host option[value="host-foot"]').remove()`);
+      said.noId = await drawnWith(`if (![...b.options].some((o) => o.value === 'antigravity')) { const o = new Option('Antigravity', 'antigravity'); o.dataset.foot = '1'; b.add(o); } b.value = 'antigravity'; m.value = 'terminal'`, `document.querySelector('#input-backend option[data-foot]')?.remove()`);
+      const WRITTEN = /what you tick here is written into the same permission record/, KNOWN = /once it is known that the conversation began there/, OFFER = /what you tick here is offered after it, not given by itself/;
+      check('ⓛ the foot of the rows says what the ticked row says: written where the row says «at create»; offered after the start with --continue; once it is known on another machine; and where no conversation can be told, no row to tick and no word of a tick', [said.plain, said.terminal, said.cleared].every((x) => NOW.test(x.row) && WRITTEN.test(x.foot) && !KNOWN.test(x.foot)) && [said.back, said.again].every((x) => /Offered after the start/.test(x.row) && OFFER.test(x.foot) && !WRITTEN.test(x.foot))
+        && /Given once it is known/.test(said.there.row) && WRITTEN.test(said.there.foot) && KNOWN.test(said.there.foot) && said.noId.row === '' && /its Task Groups already grant/.test(said.noId.foot) && !/tick/.test(said.noId.foot), said);
       await evalJs(`document.getElementById('input-cwd').value = ${JSON.stringify(CWD)}; document.getElementById('input-session-name').value = 'ⓛ an older one brought back'; true`);
       idsR.splice(0, idsR.length, ...await evalJs(`(app.sidebar?._webuiSessions || []).map((s) => s.id)`));
       const NEW2 = `(app.sidebar?._webuiSessions || []).find((s) => !${JSON.stringify(idsR)}.includes(s.id) && (s.backendSessionId || s.claudeSessionId))`, LINE2 = `(() => { const s = ${NEW2}; const c = s && [...document.querySelectorAll('.session-item-card')].find((x) => x._webuiId === s.id); return c ? c.querySelector('[data-start="offered"]') : null; })()`;
@@ -1962,16 +1988,16 @@ try {
       const made2 = await waitFor(`!!${NEW2}`, 20000), told2 = await waitFor(`!!${LINE2}`, 15000), cid2 = await evalJs(`(${NEW2} || {}).backendSessionId || (${NEW2} || {}).claudeSessionId || null`), before = gOfNow(await keysNow(), kLate.id).map((g) => g.subject);
       await evalJs(`(() => { const b = (${LINE2} || document.createElement('i')).querySelector('button'); if (b) b.click(); return !!b; })()`);
       const shown2 = await waitFor(`${TOLD}.length > 0`, 15000), rows2 = await evalJs(TOLD);
-      if (shown2) await realClick('.session-props-may-use .mu-tick [data-tick-act="give"]');
+      // (pressed while the section's own read is answered: its rows wait for the release as the form's do)
+      const { stood: stood2 = null } = shown2 ? await pressOver('.session-props-may-use .mu-tick [data-tick-act="give"]', '[...app.wm.windows.values()].find((w) => w._mayUse)._mayUse.refresh()') : {};
       const gone2 = await waitFor(`${TOLD}.length === 0 && !${LINE2}`, 15000), after = gOfNow(await keysNow(), kLate.id).map((g) => g.subject);
-      check('ⓛ a start with --continue: the ticked key is not given to the conversation it brings back; it is offered in that one\'s properties, and «Give it» pressed there writes the ONE grant and takes the row and the line away', gateOf(made2) && gateOf(told2) && JSON.stringify(before) === JSON.stringify(had) && gateOf(shown2) && rows2.length === 1 && rows2[0].why === 'older' && JSON.stringify(rows2[0].acts) === '["give","no"]' && verdictOf(gone2) && after.length === had.length + 1 && after.includes(`session:${cid2}`), { made2, told2, had, before, after, rows2, gone2, cid2 });
+      check('ⓛ a start with --continue: the ticked key is not given to the conversation it brings back; it is offered in that one\'s properties, and «Give it» pressed there, the section read again before the release, writes the ONE grant and takes the row and the line away', gateOf(made2) && gateOf(told2) && JSON.stringify(before) === JSON.stringify(had) && gateOf(shown2) && rows2.length === 1 && rows2[0].why === 'older' && JSON.stringify(rows2[0].acts) === '["give","no"]' && stood2 === true && verdictOf(gone2) && after.length === had.length + 1 && after.includes(`session:${cid2}`), { made2, told2, had, before, after, rows2, stood2, gone2, cid2 });
       await PROPS_SHUT();
     }
     // r5943 (2): A CREATE IN A MODE THAT SHOWS NO KEYS ROW SENDS NO TICKS — a tick made under Agent, the header switched to Terminal:
     // no keys row and nothing for Create to send; back to Agent, the tick is there again
     { await openNs({ taskIds: [gOps] }); await waitFor(`${KEYROWS}.length >= 1`, 8000);
-      await realClick(`#ns-right input[data-key-tick="${kDeploy.id}"]`);
-      await waitFor(`!!document.querySelector('#ns-right input[data-key-tick="${kDeploy.id}"]:checked')`, 3000);
+      await tickKey(kDeploy.id);
       const agentSends = await evalJs('app._nsKeyTicks().map((k) => k.id)');
       await realClick('#ns-kind-seg [data-kind="terminal"]'); await sleep(400);
       const termRows = await evalJs(`${KEYROWS}.length`), termSends = await evalJs('app._nsKeyTicks().map((k) => k.id)');
@@ -1981,8 +2007,7 @@ try {
     // r5943 (3): A TICK THAT VANISHED IS SAID — a key ticked, the form kept by a door, the key revoked meanwhile: the kept reopen names it
     { const kV = await mint('Vanishing key');
       await openNs({ taskIds: [gOps] }); await waitFor(`!!document.querySelector('#ns-right input[data-key-tick="${kV && kV.id}"]')`, 8000);
-      await realClick(`#ns-right input[data-key-tick="${kV.id}"]`);
-      await waitFor(`!!document.querySelector('#ns-right input[data-key-tick="${kV.id}"]:checked')`, 3000);
+      await tickKey(kV.id);
       await evalJs(`(() => { const d = [...document.querySelectorAll('#ns-right [data-door="keys"]')].find((x) => x.getClientRects().length); d && d.click(); return !!d; })()`);
       await waitFor(`!(${dialogVisible})`, 4000);
       for (const w of await evalJs(`[...app.wm.windows.values()].filter((w) => w.type === 'vault').map((w) => w.id)`)) await evalJs(`app.wm.closeWindow(${JSON.stringify(w)}); true`);
