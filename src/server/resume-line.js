@@ -171,23 +171,25 @@ function factsReaderOver({ buffersDir, road, readJson }) {
 function startThrough(road) {
   return async (e) => {
     const first = e.payload || {}; let p = null, no = null;   // `yet`: what allowed it when it was asked, asked again now that its turn has come; of several askers the first that still may starts it, by its own judgement
-    for (const x of [first, ...(first.also || [])]) { const r = typeof x.yet === 'function' ? await x.yet() : null; if (!r) { p = x; break; } no = no && !L.restsNow(r) ? no : r; }
+    for (const x of [first, ...(first.also || [])]) { const r = typeof x.yet === 'function' ? await x.yet() : null; if (!r) { p = x; break; } if (r.ok === true) return r; no = no && !L.restsNow(r) ? no : r; }
+    // (`ok: true`: what they wait for is so already, the conversation runs: that is the end of it, and no refusal)
     if (!p) return { ok: false, code: no.code, why: no.why, ...(L.restsNow(no) ? { rests: true } : {}) };   // (one of them cannot be answered now: it is asked again, no refusal yet)
     if (!road || typeof road.reopen !== 'function') return Promise.resolve({ ok: false, why: 'this server cannot resume conversations yet (still booting) — try again in a moment' });
     return road.reopen({ sessionKey: e.target, cwd: p.cwd || '', hostId: p.hostId || undefined }, { by: p.actBy || null, judged: p.judged || null, byKey: p.byKey === true, still: p.still || null });   // (`still`: its asker's last word, asked by the reopen itself)   // `judged` {permission}: a KEY's resume starts in the mode its limits judged
   };
 }
 
-/** ONE LINE TO WHOEVER WAS TOLD «QUEUED», WHERE THE RESUME ENDED WITHOUT A START (主开发 r16921 (2)). It waits for the asker's next turn (the stash): no turn of its own, nothing billed. `caller` =
- *  the asker as the engine was handed it, by the name it has now (`again`); `e` = { key, name, code, why }. The name is another conversation's words, and `why` may quote a program's: both
- *  pass the one belt, as a line. A line that could not be kept is said in the journal */
+/** ONE LINE TO WHOEVER WAS TOLD «QUEUED», WHERE THE RESUME ENDED WITHOUT A START (主开发 r16921 (2)). It waits for the asker's next turn (the stash): no turn of its own, nothing billed. `asker` = { id, at }: what the
+ *  conversation that asked was called then. IT IS TOLD, AND NOBODY ELSE (r17863): by what it is called now (src/server/stored-by.js doersNow, leftFor), never by what its window shows by then; one that has gone from its
+ *  window hears it when it is back. `e` = { key, code, why }: the other conversation by its id alone (its name is for the person: B-119d). `why` may quote a program's words, so it passes the one belt, as a
+ *  line. A line that could not be kept is said in the journal */
 const TOLD_FROM = 'VibeSpace resumes';   // src/notification-senders.js lists it
-const unstartedWords = ({ key, name = null, code = null, why = null }) => { const line = (s, max) => require('../peer-text.js').toAgentText(String(s), { kind: 'line', max });
-  return `The resume of ${name ? `«${line(name, 120)}» ` : ''}(vibespace://conversation/${line(key, 200)}) that was waiting its turn did not start${code ? ` (${line(code, 60)})` : ''}${why ? `: ${line(why, 400)}` : ''}. It is not in the line any more: ask again if it is still wanted.`; };
-const tellAskerOver = ({ deliver = () => null, log = console.log } = {}) => (caller, e) => {
-  const who = caller && typeof caller.again === 'function' ? caller.again() : caller, cid = (who && who.conversationId) || (caller && caller.conversationId) || null, d = deliver();
-  if (!cid || !d || typeof d.stashFor !== 'function') return;
-  const st = d.stashFor(cid, { source: 'agent', kind: 'notification', fromName: TOLD_FROM, text: unstartedWords(e) }); if (st && st.stored === false) log(`[resume-line] ${e.key}: that it did not start is kept for its asker in memory only (${st.why || 'not on disk'})`);
+const unstartedWords = ({ key, code = null, why = null }) => { const line = (s, max) => require('../peer-text.js').toAgentText(String(s), { kind: 'line', max });
+  return `The resume of vibespace://conversation/${line(key, 200)} that was waiting its turn did not start${code ? ` (${line(code, 60)})` : ''}${why ? `: ${line(why, 400)}` : ''}. It is not in the line any more: ask again if it is still wanted.`; };
+const tellAskerOver = ({ deliver = () => null, namesNow = null, now = Date.now, log = console.log } = {}) => (asker, e) => {
+  const d = deliver(); if (!asker || !asker.id || !d || typeof d.stashFor !== 'function') return;
+  const SB = require('./stored-by.js'), filed = { id: String(asker.id), at: Number(asker.at) || 0 }, to = SB.leftFor(SB.doersNow(namesNow, [filed])[0], filed, now());
+  const st = d.stashFor(to.conv, { ...to.stands, source: 'agent', kind: 'notification', fromName: TOLD_FROM, text: unstartedWords(e) }); if (st && st.stored === false) log(`[resume-line] ${e.key}: that it did not start is kept for its asker in memory only (${st.why || 'not on disk'})`);
 };
 
 module.exports = { tellAskerOver, createResumeLine, startThrough, keptFacts, sidecarNameOf, statedGoal, statedQueue, factsReaderOver };

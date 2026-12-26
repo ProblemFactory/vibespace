@@ -240,9 +240,9 @@ console.log('⑦ the form after a refusal');
 
 console.log('⑧ who may write a key\'s lists');
 {
-  const WRITES = /\b(?:engine|automation|ctx\.engine)\??\.(edit|save|setReach|setOnly|setExcept|grant|mint|answer)\(/;
+  const WRITES = /\b(?:engine|automation|ctx\.engine)\??\.(edit|save|setReach|setOnly|setExcept|grant|grantLanded|mint|answer)\(/;
   const census = (read = text) => {
-    const files = trackedFiles(REPO, 'src', 'data/bin').filter((f) => !/\.(css|svg|json|md)$/.test(f)), holds = files.filter((f) => f !== EF && /automation-engine\.js'\)|\bautomation\.(?:edit|save|setReach|setOnly|setExcept|grant|mint|answer)\(/.test(read(f))), out = [];
+    const files = trackedFiles(REPO, 'src', 'data/bin').filter((f) => !/\.(css|svg|json|md)$/.test(f)), holds = files.filter((f) => f !== EF && /automation-engine\.js'\)|\bautomation\.(?:edit|save|setReach|setOnly|setExcept|grant|grantLanded|mint|answer)\(/.test(read(f))), out = [];
     for (const f of [...new Set([...holds, RF, TRF, 'src/server/team-act.js', 'src/server/conversation-ops.js', 'src/agent-routes.js', 'src/server/delivery-wake.js'])]) for (const [i, l] of read(f).split('\n').entries()) if (WRITES.test(l) && !/^\s*(?:\/\/|\*)/.test(l)) out.push({ f, line: i + 1, act: WRITES.exec(l)[1], person: /, person\(/.test(l) });
     return out;
   };
@@ -251,7 +251,7 @@ console.log('⑧ who may write a key\'s lists');
   ok(rows.filter((r) => r.f === RF).length >= 6 && !stray.length && doors.length === 2 && doors.every((l) => /, person\(/.test(l)) && human.test(text(RF)) && human.test(text(TRF)), `the lists of a key are written behind the person's own page alone (${rows.length} calls: the key's own doors, and a team's key by a person's confirm); an agent's token has no door to one`, { stray, doors });
   const hands = [...text(RF).matchAll(/engine\.(save|setReach|setOnly)\([^\n]*\bbase: body\(req\)\.base \}/g)].map((m) => m[1]);
   ok(same([...new Set(hands)].sort(), ['save', 'setOnly', 'setReach']), 'each of its doors that writes a whole value hands on what the page read', hands);
-  const planted = census((f) => (f === 'src/server/conversation-ops.js' ? `${text(f)}\nconst widen = (id) => automation.setReach(id, 'instance');\n` : text(f))).filter((r) => r.f === 'src/server/conversation-ops.js');
-  ok(planted.length === 1, 'CONTROL: such a call from a verb of an agent is found', planted);
+  const planted = census((f) => (f === 'src/server/conversation-ops.js' ? `${text(f)}\nconst widen = (id) => automation.setReach(id, 'instance');\nconst give = (id, who) => automation.grantLanded(id, [who]);\n` : text(f))).filter((r) => r.f === 'src/server/conversation-ops.js');
+  ok(same(planted.map((r) => r.act), ['setReach', 'grantLanded']), 'CONTROL: such a call from a verb of an agent is found, a grant that waits for the disk too', planted);
 }
 report('test-key-save-over');

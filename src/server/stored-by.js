@@ -58,6 +58,16 @@ function ownOf(namesNow, me, at, list, of) {
 /** WHERE A WORD FOR SUCH A DOER IS LEFT for its next turn, `who` = doersNow's answer for { id, at } (row B-0b2c): under the id it has now. Not known just now, or not shown: under the one it was filed under, with both
  *  times, when that was and now (src/server/waiting-follow.js byItsWords): it goes on with that conversation once the list can say */
 const leftFor = (who, { id, at }, now) => (who.id ? { conv: who.id, stands: {} } : { conv: String(id || ''), stands: Number(at) > 0 ? { stands: { filedAt: Number(at), orAt: now } } : {} });
+/** WHOEVER ASKED, AS IT IS BY NOW, for what is judged long after the call (a resume that rested in the line: row B-5418, 主开发 r17863). `asked` = { id, at, key, name } as it called; `shown()` = the facts of the window it
+ *  called from, as they are now; `factsOf(id)` = { groups, inherited, groupsUnreadable? } of the conversation that is called `id`, whether it runs or not. The window may show another conversation since (a /clear, a /branch,
+ *  a program begun anew in it): that one never asked, so nothing is judged by it. The asker goes by what it is called now, with its own Task Groups; where the list cannot say what that is, by the id it had, and unless its
+ *  window still shows it, its groups are not known */
+function askerNow(namesNow, asked, shown, factsOf) {
+  const who = asked.id ? doersNow(namesNow, [asked])[0] : {}, id = who.id || asked.id, here = shown();
+  if (!asked.id || here.conversationId === id) return here;
+  let f = null; try { f = who.unread ? null : factsOf(id); } catch { f = null; }
+  return { conversationId: id, sessionKey: `${String(asked.key || 'claude').split(':')[0]}:${id}`, name: asked.name || null, groups: f && Array.isArray(f.groups) ? f.groups : [], inherited: (f && f.inherited) || [], groupsUnreadable: !f || !f.inherited || f.groupsUnreadable === true };
+}
 /** …of one such thing (or none, where nothing stands under an id: then only «not known» is said, for that is told to whoever asks) → 'own' | 'unread' | 'unshown' | '' */
 const doneByOne = (w) => (w.unread ? 'unread' : w.own.length ? 'own' : w.unshown.length ? 'unshown' : '');
 const DONE_UNREAD = 'whose a proposal is cannot be told just now: VibeSpace is still reading its Task Group list, which keeps the earlier ids of a conversation; it is read again within a few minutes';
@@ -105,4 +115,4 @@ function create({ namesNow = null } = {}) {
   return { reader, calledNow, opensTo, keptSince };
 }
 
-module.exports = { create, whoseNow, doersNow, doneBy, ownOf, leftFor, doneByOne, notShownOwn, DONE_UNREAD, DONE_UNSHOWN, REFUSED };
+module.exports = { create, whoseNow, askerNow, doersNow, doneBy, ownOf, leftFor, doneByOne, notShownOwn, DONE_UNREAD, DONE_UNSHOWN, REFUSED };

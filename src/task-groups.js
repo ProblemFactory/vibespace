@@ -3451,6 +3451,7 @@ class TaskGroupManager {
   /** `team`: the team's own door (src/server/team-act.js), for a team nobody leads, without a key, and marked as not whole */
   remove(id, { answer = null, team = false, by = {} } = {}) {   // `by` = {who, ip} of the person's request (row B-96a4: the vault's own audit line names it)
     this._refuseUnread('deleting a Task Group'); // THE STORE HELD UNREAD: refused BY NAME before anything moves
+    if (team) by = { ...by, team };
     { const t = this.get(id); if (!team || !this._endsNow(id)) { if (t.team) throw this._teamNo('team_part', id); if (this.leadPlaceOf(id)) throw this._teamNo('team_stands', id); } } // throws if missing; row B-5418: a team goes by its own door
     // B-574d family (4), S-groups (主开发 r12116 / r12362): an append of its archive ON ITS WAY lands FIRST — awaited, never the loop's
     // (_whenArchiveSettled); the removal (below, _removeNow) runs at that landing. The same removal pressed again while it waits JOINS it
@@ -3493,7 +3494,7 @@ class TaskGroupManager {
       if (!this._state.tasks[id]) return undefined;
       const now = held();   // what it was given while that was on its way goes too, before its record
       return waited && now.ok && (now.to.length || now.codes.length) ? this._removeNow(id, by) : this._dropRecord(id, now);
-    });
+    }, { own: by.team === true });   // (`own`: a team's end waits for the rows it takes away itself, and for no other: src/server/team-act.js takeBack)
     if (!r || typeof r.then !== 'function') return r;
     waited = true; return r.then((x) => { if (x && x.half) throw rightsError('TASK_RIGHTS_UNSAVED', 'the storage is slow or failing', x.why); });
   }

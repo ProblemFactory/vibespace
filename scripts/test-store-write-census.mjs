@@ -1610,7 +1610,7 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
           jobOwner: 'a jobs caller: its groups judge a job\'s group VIEW (only narrows) and become a new job\'s groupsSnapshot — made while held it stays EMPTY for good, only its owner sees it: the STATED remainder of the hold (a refusal blocked every `vibespace-job run`)',
         };
         const BROWS = [
-          ["src/server/automation-engine.js", "{ sessionKey: caller.sessionKey || null, group: v0", 1, "narrows"],   // row B-5418: the team's facts (src/server/team-facts.js says «not read» itself); the groups only let a member read its team's name
+          ["src/server/automation-engine.js", "{ sessionKey: who.sessionKey || null, group: v0.ar", 1, "narrows"],   // row B-5418: the team's facts (src/server/team-facts.js says «not read» itself); the groups only let a member read its team's name
           ["src/agent-routes.js", "{ name: ep.t.name ? agentText(ep.t.name, { kind: '", 1, "answer"],
           ["src/agent-routes.js", "{ success: true, groups: tasks.list().map(brief) }", 1, "answer"],
           ["src/agent-routes.js", "{ conversationId: own.cid, borrowed: own.cid ? nul", 1, "jobOwner"],

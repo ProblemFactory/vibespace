@@ -68,7 +68,9 @@ function handedTo(word) {
   return `{ ${got} }`;
 }
 /** the hub's readers over THIS group store and THESE conversations */
-const hubOver = (tasks, activeSessions, routes = ROUTES) => new Function('tasks', 'activeSessions', 'require', 'sameToken', `
+const CALLS = { names: (list) => list.map((q) => ({ id: q.id })), live: () => null, ended: () => null };   // (what the caller of a key is asked by long after its call: what a conversation is called now, and its groups, whether it runs or not)
+const hubOver = (tasks, activeSessions, routes = ROUTES, wiring = WIRING) => new Function('tasks', 'activeSessions', 'require', 'sameToken', 'CALLS', `
+  const openedNamesNow = { owners: (list) => CALLS.names(list) }, liveFactsOf = (cid) => CALLS.live(cid), endedKeyOf = (cid, at) => CALLS.ended(cid, at);
   const getTasks = () => tasks, grantBindings = null, { windowNames, windowKeys, goneOn } = require('../window-standing.js');
   ${cut(SERVER, 'function sessionStatusKey(session, id) {\n', '\n}\n', 'the key a conversation has in the group store')}
   ${cut(WIRING, 'const grantMemberIds = (tasks, a, reader) =>', '\n', 'the one membership reader of the wiring')}
@@ -76,7 +78,7 @@ const hubOver = (tasks, activeSessions, routes = ROUTES) => new Function('tasks'
   ${cut(WIRING, 'const vaultUseFacts = (caller) => {\n', '\n};\n', 'what the vault is told of a caller')}
   ${cut(WIRING, 'const automationGroupsRead = (s, id) =>', '\n', 'the groups an automation key\'s door reads')}
   ${cut(WIRING, 'const automationGroupsStrict = (s, id) =>', '\n', 'the same, for the conversation acted on')}
-  ${cut(WIRING, 'const sessionCallerOf = (token) =>', '} return null; };', 'the caller of an automation key')}
+  ${cut(wiring, 'const sessionCallerOf = (token) =>', '} return null; };', 'the caller of an automation key')}
   ${cut(WIRING, '    const taskIdsFor = (s, id) => {\n', '\n    };\n', 'the groups the browser routes read')}
   const reach = { ${cut(WIRING, 'groupsOf: automationGroupsStrict, lineageOf:', '.inherited; }', 'what the automation verbs are handed')} };
   const keeper = { ${cut(WIRING, '      groupLineageOf: (ids) =>', '\n', 'the groups above, for the browser keeper')}
@@ -90,7 +92,7 @@ const hubOver = (tasks, activeSessions, routes = ROUTES) => new Function('tasks'
   ${cut(routes, 'function jobFactsOf(token, { mint = true } = {}) {\n', '\n}\n', '…and of a job of one')}
   const loginFacts = (f) => { ${cut(ROUTES, '    const facts = { conversationKeys: Array.isArray(f.conversationKeys)', '\n', 'what a saved login\'s fill is judged by')} return facts; };
   return { sessionStatusKey, automationGroupsRead, vaultUseFacts, sessionCallerOf, reach, keeper, ctx, jobFactsOf, loginFacts: (id) => loginFacts(sessionFacts(id)),
-    exit: ${handedTo('exit')}, window: ${handedTo('window')}, connection: ${handedTo('connection')} };`)(tasks, activeSessions, createRequire(path.join(REPO, 'src/server/mounts-plugins-wiring.js')), src('pairing-token.js').sameToken);
+    exit: ${handedTo('exit')}, window: ${handedTo('window')}, connection: ${handedTo('connection')} };`)(tasks, activeSessions, createRequire(path.join(REPO, 'src/server/mounts-plugins-wiring.js')), src('pairing-token.js').sameToken, CALLS);
 
 // ── THE SCENE ────────────────────────────────────────────────────────────────
 // P above C. ME is of C and of an open group that nobody archives; OTHER of the open group alone; MATE of C alone; ASKER of none.
@@ -1105,6 +1107,20 @@ await section('⑪', async () => {
 {
   archive([]); const c = hub.sessionCallerOf(activeSessions.get(PEOPLE.mate).agentToken), was = c.again().groups.includes(C); tasks.unbind(C, 'claude:conv-mate'); const by = c.again(); tasks.bind(C, 'claude:conv-mate');
   ok(was && by.conversationId === 'conv-mate' && !by.groups.includes(C) && !by.groupsUnreadable && c.groups.includes(C), 'the caller of a key can be asked again: it is in the groups it is in by then, where what was taken at the call still names the one it has left', { by: by.groups, call: c.groups });
+  // …and it is the conversation that asked: its window may show the next one by then, after a «/clear» (主开发 r17863). By what it is called at that time and where it worked at the call, whether it runs elsewhere or not
+  const later = (h) => { const s = activeSessions.get(PEOPLE.mate), had = [s.claudeSessionId, s.cwd], asks = [], q = h.sessionCallerOf(s.agentToken), short = (a) => [a.conversationId, a.sessionKey, a.name, a.groups.join(), a.groupsUnreadable === true]; s.claudeSessionId = s.backendSessionId = 'conv-next'; s.cwd = '/elsewhere';
+    try { CALLS.names = (list) => { asks.push(...list.map((x) => `${x.id} ${x.at === q.askedAt && x.at > 0}`)); return list.map((x) => ({ id: x.id })); }; CALLS.ended = (cid, at) => { asks.push(`${cid} in ${at.cwd === had[1] ? 'its folder' : at.cwd}`); return { groups: [C], inherited: [P] }; }; const stopped = short(q.again());
+      CALLS.live = (cid) => (cid === 'conv-copy' ? { groups: [P], inherited: [] } : null); CALLS.names = (list) => list.map(() => ({ id: 'conv-copy' })); const copy = short(q.again()); CALLS.names = () => null; const unsaid = short(q.again()); return { asks, stopped, copy, unsaid }; }
+    finally { s.claudeSessionId = s.backendSessionId = had[0]; s.cwd = had[1]; Object.assign(CALLS, { names: (list) => list.map((x) => ({ id: x.id })), live: () => null, ended: () => null }); } };
+  const lt = later(hub), NEXT_ONE = 'conv-next', red = later(hubOver(tasks, activeSessions, ROUTES, anchored(WIRING, "again: () => require('./stored-by.js').askerNow((list) => openedNamesNow.owners(list), asked, facts, (now) => liveFactsOf(now) || endedKeyOf(now, place)) };", 'again: facts };', 'whatever-its-window-shows')));
+  ok(JSON.stringify(lt.asks) === JSON.stringify(['conv-mate true', 'conv-mate in its folder']) && JSON.stringify(lt.stopped) === JSON.stringify(['conv-mate', 'claude:conv-mate', 'Conversation mate', C, false]) && JSON.stringify(lt.copy.slice(0, 2).concat(lt.copy.slice(3))) === JSON.stringify(['conv-copy', 'claude:conv-copy', P, false]) && lt.unsaid[0] === 'conv-mate' && lt.unsaid[4] === true, 'its window shows another conversation by then: it is still the one that asked, with its own groups, or the copy a person resumed it as; where nobody can say what it is called now, its groups are not known', lt);
+  ok([red.stopped, red.copy, red.unsaid].every((x) => x[0] === NEXT_ONE), 'RED (whatever its window shows): the next conversation, which asked for nothing, stands for it', red);
+  // …once it has ended, the groups its window was started in count for it only where that start began it: one brought back there is of none of them by that
+  const began = (h, older) => { const s = activeSessions.get(PEOPLE.mate), had = [s.claudeSessionId, s._initialGroupIds, s._begunNot]; let got = null; s._initialGroupIds = [C]; if (older) s._begunNot = { id: 'conv-mate', is: 'older', why: '', groups: [C] };
+    try { const q = h.sessionCallerOf(s.agentToken); s.claudeSessionId = s.backendSessionId = NEXT_ONE; CALLS.ended = (cid, at) => { got = at.initialGroupIds; return { groups: [], inherited: [] }; }; q.again(); return [...(got || ['never asked'])].join(); }
+    finally { s.claudeSessionId = s.backendSessionId = had[0]; s._initialGroupIds = had[1]; s._begunNot = had[2]; CALLS.ended = () => null; } };
+  const bare = hubOver(tasks, activeSessions, ROUTES, anchored(WIRING, "initialGroupIds: require('../claude-lock-capture.js').startGroupsCounted(s), madeAt: asked.at }", 'initialGroupIds: s._initialGroupIds, madeAt: asked.at }', 'its-start-whoever-it-is'));
+  ok(began(hub, false) === C && began(hub, true) === '' && began(bare, true) === C, 'one that has ended by then is judged with the groups of its start where that start began it, and an older one that was brought back there without them; RED (the start as it was asked for): the older one is counted in', [began(hub, false), began(hub, true), began(bare, true)]);
 }
 
 for (const end of ends) { try { await end(); } catch (e) { ok(false, 'each engine ends', String(e && e.message)); } }

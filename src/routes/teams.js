@@ -16,7 +16,7 @@ const { personVerdict } = require('./vault.js');
 const { STATUS: OF_KEYS } = require('./automation.js');
 const { TEAM_REFUSALS } = require('../task-groups.js');
 
-const STATUS = Object.freeze({ ...OF_KEYS, ...Object.fromEntries(Object.keys(TEAM_REFUSALS).map((c) => [c, OF_KEYS[c] || 409])), team_none: 404, not_found: 404, cannot_lead: 409, plan_unseen: 409, team_unfinished: 409, not_on_disk: 503 });
+const STATUS = Object.freeze({ ...OF_KEYS, ...Object.fromEntries(Object.keys(TEAM_REFUSALS).map((c) => [c, OF_KEYS[c] || 409])), team_none: 404, not_found: 404, cannot_lead: 409, plan_unseen: 409, team_unfinished: 409, not_on_disk: 503, not_written: 503 });
 
 function registerTeamRoutes(app, { teams, who = () => null }) {
   const byOf = (req) => { try { const h = who(req); return h ? `user:${String(h).slice(0, 24)}` : 'user'; } catch { return 'user'; } };

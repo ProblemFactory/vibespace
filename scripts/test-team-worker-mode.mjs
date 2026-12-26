@@ -48,6 +48,7 @@ async function hub({ O = OPS, E = ENG, create } = {}) {
   const n = ++made, w = await mkWorld(`w${n}`), tg = new TaskGroupManager({ dataDir: w.dir, homeDir: path.join(w.dir, 'home') }), T = tg.create({ title: 'Harbour works' }).id, LEADS = tg.makeLeadPlace(T).id; tg.setLead(LEADS, 'claude:conv-1');
   const active = new Map(), kept = new Map(), starts = [], line = { mode: WIDER }, R = store(scratchDir(`tmode-state-${n}`)), H = W.creator(active, create), stub = () => { };
   const saved = (cid) => ({ ...((R.readUserStatePending().sessionConfigs || {})[`claude:${cid}`] || {}) }), liveOf = (cid) => [...active].find(([, s]) => s.claudeSessionId === cid) || [];
+  const keptNow = (key) => (liveOf(key.slice(7)).length ? null : kept.get(key) || null);   // THE RECORD OF AN END GOES ONCE ITS CONVERSATION RUNS AGAIN: the hub's next look at the list deletes it (src/server/boot-restore.js stoppedSessions)
   let engine = null;
   const deps = { activeSessions: active, WS_OPEN: 1, tasks: tg, getSessionKey: (s) => { const id = s.claudeSessionId || s.backendSessionId; return id ? `${s.backend || 'claude'}:${id}` : null; }, spendGuard: { authorize: () => ({ ok: true, hold: 'h' }), note: stub, release: stub },
     handleCreate: async (ws, frame, attached) => { const sp = await H.handle(ws, frame, attached); if (sp) starts.push(sp.args); },
@@ -56,8 +57,8 @@ async function hub({ O = OPS, E = ENG, create } = {}) {
     savePicks: (rows) => R.savePicks(rows), picksLanded: () => R.picksLanded(), keepPicks: stub, onSessionList: () => engine.openedLive(active) };
   OPS.provide(deps); const ops = O.opsOver(() => deps);
   const road = IR.create({ getOpenConversation: () => ops.openConversation, activeSessions: active, discover: async (key) => ({ cwd: ROOT, sessionKey: key, name: 'a job' }), readUserState: () => R.readUserStatePending(), defaultsFor: () => ({ permission: NONE, extraArgs: SKIP }), log: stub,
-    teamStart: (id, facts) => engine.teamStart(id, facts), keptOf: async (key) => kept.get(key) || null });
-  const verbs = O.automationVerbs({ activeSessions: active, ops, waitMs: 0, resumeLine: RL.createResumeLine({ start: RL.startThrough(road), log: stub }), resumeFactsOf: RL.factsReaderOver({ buffersDir: w.dir, road: { kept: async (key) => kept.get(key) || null }, readJson: async () => null }),
+    teamStart: (id, facts) => engine.teamStart(id, facts), keptOf: async (key) => keptNow(key) });
+  const verbs = O.automationVerbs({ activeSessions: active, ops, waitMs: 0, resumeLine: RL.createResumeLine({ start: RL.startThrough(road), log: stub }), resumeFactsOf: RL.factsReaderOver({ buffersDir: w.dir, road: { kept: async (key) => keptNow(key) }, readJson: async () => null }),
     resumeRowOf: () => harnessRowOf(capsOf('claude')), listedRow: async () => ({ answered: true, row: { cwd: ROOT } }), isArchived: () => false, savedModeOf: (key) => saved(key.slice(7)).permission || null, deadOf: (t) => ({ conversationId: t, sessionKey: `claude:${t}`, name: 'a job', groups: [T] }) });
   engine = E.create({ dataDir: w.dir, vault: w.vault, userTodos: w.userTodos, now: w.now, log: stub, verbs, teams: TF.over(() => tg), liveSessions: () => active, openFacts: { teamLine: async (rows, agent, folder) => TL.planVerdict(rows, { ...rule(line.mode), agent, folder }) } });
   const key = need(engine.mint({ name: 'The team\'s', scopes: TK.TEAM_VERBS.slice(), limits: { cwdRoots: [ROOT], accounts: 'any', models: 'any', modes: ['chat'], running: 5 }, plan: [rule(WIDER)], team: T }), 'the team\'s key').key.id;

@@ -1386,7 +1386,8 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     const groupsUnreadable = !!caller.groupsUnreadable;
     // row B-5418: WHAT IS A TEAM'S MATTER RIDES THE TEAM'S KEY, and that key nothing else: said before the pick, for the pick knows grants and ages alone
     const nm = want != null && want !== '' ? A.keyNamed(keysSeen(), want) : null;
-    const factsNow = () => (teams ? teams.at({ sessionKey: caller.sessionKey || null, group: v0.args.task || null, groups }) : null), teamsNow = factsNow();
+    // (`asker`: whoever asked, by the name and the groups it has by then: src/server/mounts-plugins-wiring.js sessionCallerOf)
+    const asker = () => (typeof caller.again === 'function' ? caller.again() : caller), teamsOf = (who) => (teams ? teams.at({ sessionKey: who.sessionKey || null, group: v0.args.task || null, groups: Array.isArray(who.groups) ? who.groups : [] }) : null), factsNow = () => teamsOf(asker()), teamsNow = teamsOf(caller);
     const seen = keysSeen(), run = !teams || (want != null && want !== '' && !nm) ? { ok: true, keys: seen, args: v0.args } : TK.runningFor({ keys: seen, named: nm, verb, args: v0.args, teams: teamsNow, workerTeam: (t) => workerNamed(t, String(caller.conversationId)), maybeWorker: (t) => !!workerNamed(t, String(caller.conversationId), openedByTeam),
       others: () => { const p = A.pickKey({ keys: seen.filter((k) => !k.team), grants: liveGrants(), subject, subjectGroups: groups, subjectGroupsUnreadable: groupsUnreadable, subjectInherited: inherited, verb }); return p.ok && !p.ask ? [p.key] : p.works ? [p.works] : p.code === 'groups_unreadable' ? null : []; } });
     if (!run.ok) return done({ ...named(run.code, run.why, run.names ? { names: run.names } : {}), args: v0.args }, nm ? nm.id : null);
@@ -1496,28 +1497,29 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
       if (room && !room.ok) return by.id === key.id || by.team ? room : named(room.code, `it was opened with another key, whose own limit holds for it: ${room.why}`, { field: 'running' });
       place = room; return ran0; };
     /** ONE THAT HAS RESTED IS JUDGED AS IF IT WERE ASKED FOR NOW (主开发 r16921): minutes or hours later the person may have taken this conversation's grant back, left it out, taken it out of
-     *  the group the grant names, or narrowed what the grant reaches, and the key lives on. The asker goes by the name it has by now and is in the groups it is in by now (`again`, src/server/
-     *  mounts-plugins-wiring.js sessionCallerOf); `target` is the ended one with its groups as they are by now. An «allow once» this use has spent is its own; any other stays for the next call.
+     *  the group the grant names, or narrowed what the grant reaches, and the key lives on. The rows are the store's as they stand (one whose write failed is taken back there, and this record would not
+     *  know). The asker goes by the name it has by now and is in the groups it is in by now (`asker`), never by what its window shows; `target` is the ended one with its groups as they are by now. An «allow once» this use has spent is its own; any other stays for the next call.
      *  Not asked: whether the asker still runs. → null | the refusal; one that says that groups could not be read rests on, but for what no later read will tell (A.reachUnread names no «again» there): that ends it */
     const admitsNow = (target) => {
-      const who = typeof caller.again === 'function' ? caller.again() : caller, me = String(who.conversationId || caller.conversationId), at = GM.groupsAsNow(groupsNow, Array.isArray(who.groups) ? who.groups : [], lineageIn(who.inherited), me);
+      db = read(); if (db.bad) return named('store_unread', unreadWords());
+      const who = asker(), me = String(who.conversationId || caller.conversationId), at = GM.groupsAsNow(groupsNow, Array.isArray(who.groups) ? who.groups : [], lineageIn(who.inherited), me);
       const own = (g) => !!held && held.locks === locks && g.id === held.id && g.spentAt === held.at, v = A.useVerdict({ key: keyById(key.id), grants: liveGrants().map((g) => (g.mode === 'once' ? { ...g, spentAt: own(g) ? null : g.spentAt || g.at || 1 } : g)),
         subject: `session:${me}`, subjectGroups: at.ids, subjectGroupsUnreadable: !!who.groupsUnreadable || at.unreadable, subjectInherited: at.inherited, verb, vaultState: vaultState() });
       const said = (r, why) => named(r.code, why || r.why, r.code === 'groups_unreadable' && !(r.unread && !r.unread.again) ? { rests: true } : {}), lost = v.code === 'not_granted' || v.code === 'once_spent';
       if (v.code === 'vault_locked') { try { vault.blocked(VB.actorOf(who.name || caller.name), VB.wait('api')); } catch { } return said(v, VB.agentWords('no key works until a person unlocks it on this instance\'s page')); }   // (as any use that meets a locked vault: the owner is told who waits)
-      if (!v.ok) return lost && key.team ? named('team_key', 'the conversation that asked for it does not hold the key of the team any more') : said(v, lost ? 'the grant that let it use the key was taken back while it waited' : verdictWords(key, v));
+      if (!v.ok) return said(v, lost ? 'the grant that let it use the key was taken back while it waited' : verdictWords(key, v));
       const r = ofTeam(target) || A.reachVerdict({ keyId: key.id, caller: me, target, opened: openedOwed.reduce((rows, act) => act(rows), db.opened), reach: v.reach, reachRows: v.reachRows, nameOf: groupNameOf }); return r.ok ? null : said(r);
     };
-    const still = async (now = {}) => {   // `now`: what its record and the person's settings say by then, and once it has rested, its `target`
+    const itsTeam = () => { if (!key.team) return null; const run = TK.runningFor({ keys: keysSeen(), named: key, verb, args: v0.args, teams: factsNow() }); if (!run.ok) return named(run.code, run.why);
+      const at = ofTeam({ conversationId: (asked0 || {}).conversationId || null }); return at && !at.ok ? named(at.code, at.why) : null; };   // (who leads, whether the team stands, and whether a person took the ended one out of it)
+    const still = async (now = {}) => {   // `now`: what its record and the person's settings say by then, and once it has rested, who reads its `target`
       const gone = goneMeanwhile(key.id); if (gone) return db.bad ? named('store_unread', unreadWords()) : gone;
       if (place) { place.over(); const by = placedBy(asked0.conversationId), room = by ? placeFor(by, { conversationId: asked0.conversationId }) : place; if (!room.ok) return gaveBack ? { ...room, rests: true } : room; place = room; }   // (its place is taken anew: the owner may have lowered the number. One that rested had given it back; where another has it by now, it rests on)
-      if (key.team) {
-        const run = TK.runningFor({ keys: keysSeen(), named: key, verb, args: v0.args, teams: factsNow() }); if (!run.ok) return named(run.code, run.why);
-        const at = ofTeam({ conversationId: (asked0 || {}).conversationId || null }); if (at && !at.ok) return named(at.code, at.why);   // (a person took it out of the team)
-      } else if (!hasRested) return null;   // (any other key's mode was judged when it was asked for; one that has rested may have waited for hours since)
+      const no = itsTeam(); if (no) return no; if (!key.team && !hasRested) return null;   // (any other key's mode was judged when it was asked for; one that has rested may have waited for hours since)
       const m = await reopenRuns(keyById(key.id) || key, { ...(asked0 || {}), ...now }); if (!m.ok) return db.bad ? named('store_unread', unreadWords()) : m;
-      const moved = m.mode === ran0.mode ? null : key.team ? named('plan_moved', 'what it may do without asking was confirmed anew while it waited: ask again') : named(A.LIMIT_CODES.permissionModes, 'it would come back in another permission mode than when this was asked for: ask again', { field: 'permissionModes' });
-      return moved || (hasRested ? admitsNow(now.target || { conversationId: (asked0 || {}).conversationId || null }) : null);   // (asked last: nothing is read between it and the start)
+      const moved = m.mode === ran0.mode ? null : key.team ? named('plan_moved', m.byHand || ran0.byHand ? 'a person picked another permission mode for it by hand while it waited: ask again' : 'what it may do without asking was confirmed anew while it waited: ask again') : named(A.LIMIT_CODES.permissionModes, 'it would come back in another permission mode than when this was asked for: ask again', { field: 'permissionModes' });
+      if (moved) return moved; const target = !hasRested ? null : typeof now.target === 'function' ? await now.target() : { conversationId: (asked0 || {}).conversationId || null };
+      return itsTeam() || (hasRested ? admitsNow(target) : null);   // (asked last, over what was read before: a person may have changed who leads, or taken the grant back, while those files were read)
     };
     try { result = await impl(runArgs, { caller, keyId: key.id, scopes: Array.isArray(key.scopes) ? key.scopes.slice() : [], identity: A.identityOf(key.id), grant: verdict.grant, reach, opened, modeNamed: v0.args.permission != null, team: key.team || null, reopenMode: comesBack, still, keeps: () => { keeps = true; }, over: () => { hasRested = true; if (place) { place.over(); gaveBack = true; } } }); }   // `keeps`: its start may go on after this answer, and `over` says when it has ended   // scopes: lane login-request-card (a refusal teaches only a verb the key holds)
     catch (e) { return done({ ...named('failed', String((e && e.message) || e).slice(0, 200)), args: v0.args }, key.id, asked ? { ask: asked } : {}); }

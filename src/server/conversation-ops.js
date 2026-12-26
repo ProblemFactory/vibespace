@@ -1324,9 +1324,9 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
   // `savedModeOf(key)` = the permission mode a person saved for its next start, or null
   resumeLine = null, resumeFactsOf = () => null, listedRow = async () => ({ answered: true, row: null }), savedModeOf = () => null, isArchived = () => false, unarchiveOwed = () => false, resumeRowOf = () => ({ resumeContinues: 'unread', headless: false }), rowDesktopOf = () => null, proposals = null, browsers = null,
   askAway = null, wentOn = null,   // row B-0b2c: (conversation id, key, its kept facts) → null: an ended conversation is still called so | the answer that starts nothing (src/server/delivery-wake.js wentOnOver, the wakes' and the pool's own question)
-  // tellAsker(caller, { key, name, code, why }): one line to the conversation whose resume was told «queued» and ended without a start (src/server/mounts-plugins-wiring.js)
+  // tellAsker({ id, at }, { key, code, why }): one line to the conversation that asked for a resume (`id` as it was called then, `at`), was told «queued», and saw it end without a start (src/server/mounts-plugins-wiring.js)
   tellAsker = () => { } } = {}) {
-  const O = () => ops || sharedOps;
+  const O = () => ops || sharedOps, tells = new Map();   // `tells`: an asker and the ended one it wants back → the one of its asks that says how that ended
   const idOf = (s) => (s && !liveForkPending(s) && (s.backendSessionId || s.claudeSessionId)) || null;   // row B-34bd: a fork that waits for its first message shows its source's id: it has none, and by that id the source is meant
   const keyOf = (s) => { const cid = idOf(s); return cid ? `${(s && s.backend) || 'claude'}:${cid}` : null; };
   /** A target as the caller names it: a conversation id, a session key (`<backend>:<id>`) or a webui id. */
@@ -1681,32 +1681,34 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       let waits = false, rested = false, owed = false;   // (one that starts at once was judged just now) · it has rested in the line, so a minute or many have passed · its asker was told «queued»
       // (the Task Groups it is in by then: the reach is judged over them, 主开发 r16921. Looked up as at the first asking: by its kept record's place, and by the list's row where only that names its folder)
       const targetNow = async () => { let now = null; try { now = await endedOf(d.sessionKey); const row = inList && inList.row; if (now && now.folderUnknown === true && row) now = deadOf(d.sessionKey, { cwd: row.cwd || null, hostId: row.hostId || row.host || null }) || now; } catch { now = null; } return asTarget({ ...(now || { groups: [], inherited: null, groupsUnreadable: true }), conversationId: d.conversationId }); };
+      // IT RUNS (主开发 r17863): the person brought it back while this waited. The hub deletes the record of its end then, so whatever is read of that says «nobody knows how it ended», or «its queue is not known»: asked first, and once more before any refusal
+      const asker = { id: String((ctx.caller && ctx.caller.conversationId) || ''), at: Number(ctx.caller && ctx.caller.askedAt) || Date.now() }, runs = () => { const live = findSession(d.sessionKey); return live ? { ok: true, already: true, sessionId: live[1] } : null; };
       // (whether it goes on under another id by now is asked before all else: what is asked of the one it was finds that one in no team, or ended by a person, which is not why. Where the list of the changed ids cannot be read just now, one that waits rests, as with any other store)
       const goneOn = (at = null) => { const no = called(at); return no && waits && no.code === 'names_unread' ? { ...no, rests: true } : no; };
-      const yet = async () => {   // (a person may have opened and ended it meanwhile, archived it, or saved another mode for it)
-        if (!waits) return null;
-        let went = goneOn(); if (went && went.away && typeof askAway === 'function') { await hearsOf(d.conversationId, (facts && facts.kept ? facts.hostId : where) || null); went = goneOn(); }   // (row B-7c5e: that machine is asked at its turn too, and may say that it has ended there)
-        if (went) return went;
+      // (row B-7c5e: a machine that may run it still is asked at its turn too, as it was at the first asking, and may say that it has ended there)
+      const goneNow = async () => { const no = goneOn(); if (!no || !no.away || typeof askAway !== 'function') return no; await hearsOf(d.conversationId, (facts && facts.kept ? facts.hostId : where) || null); return goneOn(); };
+      const yet = async () => { if (!waits) return null; const went = await goneNow(), said = (went && !went.away && went) || runs() || went; if (said) return said; const no = await stillMay(); return no && (runs() || no); };   // (`runs` again: the person's start may have come while those were read)
+      const stillMay = async () => {   // (a person may have opened and ended it meanwhile, archived it, or saved another mode for it)
         if (typeof ctx.still !== 'function') return null;
-        const since = { ok: false, code: 'not_ended', why: 'it runs, or has run, since this resume was asked for: who wants it back asks again' };   // (what was asked for is over: nobody asked for a start after that run's end)
-        if (rested && findSession(d.sessionKey)) return since;
         let f = null, unread = false; try { f = (await resumeFactsOf(d.sessionKey)) || null; unread = !!(f && f.unread); } catch { unread = true; }
         const no = stays(f); if (no) return unread && no.code !== 'archived' ? { ok: false, code: 'store_unread', why: 'its kept record could not be read' } : no;   // (what an unread record does not say ends nothing)
-        if (rested && f && f.run && facts && !facts.unread && f.run.id !== (facts.run || {}).id) return since;
-        const s = savedNow(); return s.no || ctx.still({ ranIn: ranIn(f), saved: s.saved, ...(rested ? { target: await targetNow() } : {}) });
+        if (rested && f && f.run && facts && !facts.unread && f.run.id !== (facts.run || {}).id) return { ok: false, code: 'not_ended', why: 'it has run since this resume was asked for, and ended again: who wants it back asks again' };   // (what was asked for is over: nobody asked for a start after that run's end)
+        const s = savedNow(); return s.no || ctx.still({ ranIn: ranIn(f), saved: s.saved, ...(rested ? { target: targetNow } : {}) });
       };
-      // WHO WAS TOLD «QUEUED» IS TOLD ONCE THAT IT DID NOT START (主开发 r16921 (2)): it asked `status` for nothing until now, and only the journal knew. At its next turn, at no cost; a start says nothing, for `status` answers it
+      // WHO WAS TOLD «QUEUED» IS TOLD ONCE THAT IT DID NOT START (主开发 r16921 (2)): it asked `status` for nothing until now, and only the journal knew. At its next turn, at no cost; a start says nothing, for `status` answers it.
+      // ONCE AN ASKER, however often it asked while that waited (r17863; «asking again keeps its place» invites it): the last ask says it (`tells`), and one that has joined the start itself says it in its answer
       let mine = null; const asked = async () => { mine = await yet(); return mine; };   // (of several who asked for the same one, each hears its own reason)
-      const ended = (r) => { if (!owed || r.ok !== false) return; owed = false; const no = mine || r; try { tellAsker(ctx.caller, { key: d.sessionKey, name: d.name || null, code: no.code || null, why: (no.away || RENAMED[no.code] ? renamedWords(no) : no.why) || null }); } catch { /* the journal has the end, with its reason */ } };
+      const slot = `${asker.id} ${d.sessionKey}`, before = tells.get(slot) || null;
+      const ended = (r) => { if (tells.get(slot) !== asked) return; tells.delete(slot); if (!owed || r.ok !== false) return; const no = mine || r; try { tellAsker(asker, { key: d.sessionKey, code: no.code || null, why: (no.away || RENAMED[no.code] ? renamedWords(no) : no.why) || null }); } catch { /* the journal has the end, with its reason */ } };
       const q = resumeLine.submit({ target: d.sessionKey, by: ctx.keyId, payload: { cwd: (facts && facts.cwd) || '', hostId: (facts && facts.hostId) || null, actBy: SPEC.actByOf({ kind: 'automation', key: ctx.keyId }), judged: { permission: mode.mode || null, ...(ctx.team ? { here: true } : {}) }, byKey: true, yet: asked, over: (r) => { rested = true; if (typeof ctx.over === 'function') ctx.over(); if (r) ended(r); else mine = null; }, still: (at) => { const n = goneOn(at); if (n && n.away && typeof askAway === 'function') void hearsOf(d.conversationId, at ? at.hostId : null); return n; } } });   // (row B-7c5e: …on the machine this start will be on; the one that may run it is asked meanwhile, for the next time)
       waits = !!(q.ok && q.position > 0);
       if (!q.ok) return { ok: false, code: q.code, why: `${q.count} of this key's resumes wait their turn — ask again once one of them has started (conversations status names it live)`, count: q.count, noticeName: label };
       if (typeof ctx.keeps === 'function') ctx.keeps();   // the line says when its start has ended (`over`), also past the bound of this answer
       const base = { target: d.conversationId, sessionKey: d.sessionKey, link: `vibespace://conversation/${d.sessionKey}`, desktop: (() => { try { return rowDesktopOf(d.sessionKey) || null; } catch { return null; } })(), note };
       const ran = q.joined ? { joined: true } : mode.mode ? { permission: mode.mode } : {};   // (joined to a start another asker put in the line: that one's mode, not told here — and said so)
-      owed = q.position > 0;
+      owed = q.position > 0; if (owed || before) tells.set(slot, asked);
       if (q.position > 0) return { ok: true, queued: true, position: q.position, next: `conversations status ${d.sessionKey} answers once it runs; asking again keeps its place`, ...ran, ...base };
-      const r = await q.result;
+      const r = await q.result; if (before && r && r.rests && tells.get(slot) === asked) tells.set(slot, before);   // (it rests on: whoever was to tell its end still is)
       if (r && !r.ok && (r.away || RENAMED[r.code])) return { ok: false, code: r.code, why: renamedWords(r), noticeName: label };
       if (r && r.rests) return { ok: false, code: r.code, why: `${r.why}. The resume that was asked for before this one waits in the line and is looked at again each minute`, noticeName: label };   // (joined to one whose turn had just come)
       if (!r || !r.ok) return { ok: false, code: r && ['permission_not_allowed', ...require('../window-standing.js').WAITS_FOR_WINDOW, require('../resume-line.js').STILL_RUNS, 'key_revoked', 'not_ended', ...require('../team-key.js').TEAM_CODES, ...Object.values(require('../automation-keys.js').LIMIT_CODES)].includes(r.code) ? r.code : 'resume_failed', why: `${(r && r.why) || 'the create gave no reason'} — a person can resume it from its window`, noticeName: label };

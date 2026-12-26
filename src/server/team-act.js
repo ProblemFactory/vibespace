@@ -3,10 +3,10 @@
  * A READY-MADE TEAM, MADE AND UNMADE (row B-5418; the ORCH half of src/team-plan.js; design bl-design 04 §10, 主开发 r16006 / r16113 / r16127, lane bl-design).
  *
  * A team is four things in three stores: its Task Group T and the lead's place M (src/task-groups.js), its key K (src/server/automation-engine.js, value in the vault), and
- * the grant of K to M. They do not land alike: a group is handed to the store's writer and lands a moment later, a key and a grant are on disk before their call answers. So
+ * the grant of K to M. They do not land alike: a group and a grant are handed to their stores' writers and land a moment later, a key is on disk before its call answers. So
  * THE ORDER IS THE DISK'S, AND THE RIGHT COMES LAST: (1) T and M, M marked as being made, awaited on disk · (2) K, whose record names T · (3) M names K, and the lead is in M,
- * awaited · (4) the grant · (5) the mark goes, awaited, and only then the press is answered.
- * A step that fails takes back what stands (`takeBack`, which the delete is too). A team that is not whole, in its making or in its end, carries the mark: no door but the delete
+ * awaited · (4) the grant, awaited · (5) the mark goes, awaited, and only then the press is answered.
+ * A step that fails takes back what stands (`takeBack`, which the delete is too); a team's end waits for the grants' rows it takes away itself and for no other, so a grant that could not be written holds nothing of it up. A team that is not whole, in its making or in its end, carries the mark: no door but the delete
  * takes it, its key does nothing, and the next start's `look` takes the whole of it away. So a press nobody was told of made nothing, and the second one makes one team with one
  * key. The look revokes a team's key too that was never given whole (a renewal cut short): its team is not there, does not name it, or never got it. Nothing is guessed while a
  * store is held unread: the look is asked again until both have been read (src/server/team-wiring.js).

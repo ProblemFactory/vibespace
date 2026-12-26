@@ -158,7 +158,7 @@ for (const k of Object.keys(after['w-started'])) ok(after['w-started'][k] === fa
 // Each row says HOW MANY PLACES of its file it speaks for (主开发 r16098 (h): counted by the file, a new reader beside an old one passed).
 const HANDS_ON = {
   'src/ws-create.js': [6, 'the start itself: the groups the person picked'],
-  'src/server/mounts-plugins-wiring.js': [11, 'hand-ons of a caller\'s facts (the keeper\'s create, «what may it use») and of the start groups a job\'s record keeps (④; for the doors that judge an ended conversation too: endedGroupsOf)'],
+  'src/server/mounts-plugins-wiring.js': [12, 'hand-ons of a caller\'s facts (the keeper\'s create, «what may it use») and of the start groups a job\'s record keeps (④; for the doors that judge an ended conversation too: endedGroupsOf), and of those that count for whoever asked for a resume, for when it has ended by the resume\'s turn'],
 };
 // …and the lines that name the field outside such a hand-on
 const NAMES_IT = {
