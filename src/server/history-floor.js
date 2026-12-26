@@ -14,7 +14,7 @@
  * A cut can let go only a card that something else gives back: the conversation's file (a card that knows its own line), or the store of a card of the hub's own. The
  * file gives back what its record says: a word the list alone held of such a card goes with it (the handbook, «WHAT THE LIST ALONE HOLDS»). THE LOOP: one turn, and it grows with the
  * list, the cards that stay among it. CUT_MAX cards leave at a time, at most (`too-many`): who has more to let go does it in portions, a turn of the loop each. WHAT NOTHING HERE CAN CHECK is the byte: the offsets live with the reader of the file (and, for a list born here that no load
- * stamped, which file that is). Unit 14 takes both from the answer that says the line.
+ * stamped, which file that is). Unit 14 takes both from src/server/card-lines.js recordAt.
  */
 const { HISTORY_FLOOR, anchorable } = require('../history-at.js');
 const HOMES = require('../card-homes.js');

@@ -656,7 +656,7 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
    *  walk answers and forgets — nothing kept with the file's size), and each candidate line is PARSED and kept only when its record
    *  carries that very key: u → its own top-level uuid; t → a tool_use block of its message with that id; m → its message's id AND a
    *  content block of the same type, length and head (no order of records is assumed: a message whose blocks two records could hold
-   *  is found twice). → { lines: {i: line} for a key ONE line holds, twice: [i], long: [i] (a candidate past the long bound under a
+   *  is found twice). → { lines: {i: line} for a key ONE line holds, bytes: {i: the byte that line begins at}, twice: [i], long: [i] (a candidate past the long bound under a
    *  page: not parsed here, no line), unjudged: [i] (past the line bound), total, fid } — or FOLD_MORE under a page (its cursor kept by
    *  the ask's own signature until the ask ends) */
   function keysAt(fp, { from = 0, fromByte = null, ino = null, keys = [] } = {}) {
@@ -705,7 +705,7 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
         for (let i = 0; i < needles.length; i++) for (let q = v.indexOf(needles[i]); q !== -1; q = v.indexOf(needles[i], q + 1)) note(i, upper(offs, a + q, P.to, j) - 1);
         P.to = j;
       }
-      const out = { lines: {}, twice: [], long: [], unjudged: [], total, fid: { dev: s.dev, ino: s.ino } };
+      const out = { lines: {}, bytes: {}, twice: [], long: [], unjudged: [], total, fid: { dev: s.dev, ino: s.ino } };
       const recs = new Map();   // each candidate line parsed ONCE for every key it may carry (this ask's own, dropped with it)
       const recOf = (k) => {
         if (recs.has(k)) return recs.get(k);
@@ -726,7 +726,7 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
           if (rec === LONG) { long = true; continue; }
           if (carriesKey(rec, x)) held.push(k);
         }
-        if (held.length === 1 && !long && !unj) out.lines[i] = held[0];
+        if (held.length === 1 && !long && !unj) { out.lines[i] = held[0]; out.bytes[i] = offs[held[0]]; }
         else if (held.length > 1) out.twice.push(i);
         else if (long) out.long.push(i);
         else if (unj) out.unjudged.push(i);

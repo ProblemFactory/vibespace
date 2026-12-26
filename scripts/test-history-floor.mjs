@@ -15,6 +15,7 @@
 //   §9 RED COPIES: one line of the step taken out, its section's cell turns
 //   §10 AN ASK BY POSITION, at every position of a list that begins at a floor: what it holds is answered as before the cut; below it the page that says
 //      the word is told where the floor is, every other is refused whole; a fork's preview never is; with its red copies
+//   §11 WHAT THE STEP IS HANDED, FROM THE FILE (the cards' lines still missing, a card's line and byte: src/server/card-lines.js linesLeft and recordAt): for every card of a list told live, and of one loaded
 import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
 import os from 'node:os';
@@ -553,6 +554,20 @@ try {
       const b = await byPosition(routes(tag, edits, door), 9), turned = Object.keys(b).filter((k) => b[k].length);
       ok(J(turned) === J(kinds), `RED (${tag}): ${what}`, turned);
     }
+  });
+
+  console.log('§11 WHAT THE STEP IS HANDED, FROM THE FILE');
+  await section(async () => {
+    /** a list whose cards know no line yet: asked for till none is missing, then each card's place against the file's own bytes, then a cut by one of those answers */
+    const handed = async (make) => {
+      const w = await make(), bare = w.list().filter((m) => Number.isInteger(m.srcLine)).length; let asks = 0; for (let r = { more: true }; r.more && asks < 20; asks++) r = await LINES.linesLeft(w.session);
+      const cards = w.list().filter((m) => Number.isInteger(m.srcLine)), wrong = [];
+      for (const m of cards) { const got = await LINES.recordAt(w.session, m.id), { id, ...want } = askFor(w, m.srcLine); if (J(got) !== J(want)) wrong.push([m.id, got, want]); }
+      const floor = cards.find((m) => m.srcLine === 60), r = floor ? FL.cutHead(w.session, { id: floor.id, ...await LINES.recordAt(w.session, floor.id) }) : null;
+      return [bare < cards.length, cards.length > 100, wrong.slice(0, 3), !!(r && r.ok), w.list()[0]?.srcLine];
+    };
+    const LISTS = { 'told live, from its first message': () => born(chat(LONG), { lines: false }), 'loaded from the middle of its file': () => loaded(chat(LONG), { from: 20, lines: false }), 'loaded whole': () => loaded(chat(LONG), { lines: false }) };
+    for (const [what, make] of Object.entries(LISTS)) { const got = await handed(make); ok(J(got) === '[true,true,[],true,60]', `a list ${what}: every card of a record learns its line, its line and byte are the file's own, and the step takes that answer and cuts there`, got); }
   });
 } catch (e) { ok(false, `the suite threw: ${e && e.stack}`); } finally { try { pool.close(); } catch { } }
 report();

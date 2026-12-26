@@ -125,15 +125,16 @@ export const loaded = async (recs, { from = 0, stores = () => { }, session = {},
   return w;
 };
 /** BORN HERE: every record as the live stream says it, a typed message through the page's send and the wrapper's stamp; `at(i, w)`: what is told after record i; `runs`: its last turn has not ended;
- *  `from`: its program went on with a saved conversation by a flag of its own (`--continue`), and what stands before that line was said by nobody here: the list says no start, and no card gets a line */
-export const born = async (recs, { at = () => { }, live = true, by = N, runs = false, from = 0 } = {}) => {
+ *  `from`: its program went on with a saved conversation by a flag of its own (`--continue`), and what stands before that line was said by nobody here: the list says no start, and no card gets a line;
+ *  `lines: false`: no card is asked for its line */
+export const born = async (recs, { at = () => { }, live = true, by = N, runs = false, from = 0, lines = !from } = {}) => {
   const w = file(recs); w.from = from; w.session = sessionOf(w, by, { _bornHere: !from, _historyLoaded: true, _normEpoch: 1000 });
   w.session._normalizer.recordsFromStart = true;
   listening(w);
   recs.forEach((r, i) => { if (i < from) return; say(w, r); at(i, w); });
   if (!runs) w.mm().processLive(ended(w));
   if (live) LIVE.set(w.sid, w.session);
-  if (!from) await lineAll(w);
+  if (lines) await lineAll(w);
   return w;
 };
 export const TURN_END = { type: 'result', subtype: 'success', is_error: false, duration_ms: 1, num_turns: 1, result: 'ok' };

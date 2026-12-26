@@ -33,6 +33,7 @@
 //   §10 A LONG TURN (主开发 r15264 (2), B-54e3): every card of a turn of 400 learns its line, in portions, one a turn of the loop, bounded a
 //      turn's end, the newest first (r15294: the turn after a hub's start); a card missed above placed ones is reached, the second card of
 //      one record too; one that never landed is asked three times, a typed one 32; the walk's start (PURE)
+//      …and what a cut of the list asks of the file (E8 cut (ii), 主开发 r17699 / r17826): the lines still missing, the oldest first (linesLeft); one card's line and byte, read back now (recordAt)
 //   r10970 B3/B4 inside §1 and §2: one cursor a question (RED: one a file); the owed set taken once after the wait; the re-key removed,
 //      the owed card placed (REDs)
 import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
@@ -1142,7 +1143,7 @@ try {
       const turn = Array.from({ length: 40 }, (_, k) => h.tool(1100 + k)), walks = await walks10(() => M.place(h.session));
       return { turn: turn.filter((c, k) => c.srcLine === line10(1100 + k)).length, all: h.mm.messages.filter((m) => Number.isFinite(m.srcLine)).length, asked: walks.map((w) => w.keys.length), firstKey: walks[0].keys[0] };
     };
-    const OLDEST = copy10([['const newest = !!run && run.asked.size === 0;', 'const newest = false;', 'the oldest first from the first portion on']], 'oldest-first');
+    const OLDEST = copy10([['const newest = !!run && !run.left && run.asked.size === 0;', 'const newest = false;', 'the oldest first from the first portion on']], 'oldest-first');
     const as = await afterStart(CL), asRed = await afterStart(OLDEST);
     ok(as.turn === 40 && as.all === 1024 && as.firstKey === 'toolu_e884' && J(as.asked) === J([256, 256, 256, 256]) && asRed.turn === 0 && asRed.all === 1024,
       `1 100 loaded cards with no line and a new turn of 40: ${as.turn} of the turn's cards have their line at its end (${as.all} cards placed, the newest portion asked in the order it is drawn); RED (oldest first): ${asRed.turn}`, { as, asRed });
@@ -1177,7 +1178,7 @@ try {
       const walks = await walks10(async () => { await missedOnce('toolu_p2', () => M.place(h.session)); await M.place(h.session); });
       return { x: x.srcLine, y: Number.isFinite(y.srcLine) ? y.srcLine : null, from: walks[1] && walks[1].from };
     };
-    const pr = await pairOf(CL), prRed = await pairOf(copy10([['  return at;\n}\n\n/** ONE LANDING', '  return at === null ? null : at + 1;\n}\n\n/** ONE LANDING', 'one past the line above']], 'one-past'));
+    const pr = await pairOf(CL), prRed = await pairOf(copy10([['  return at;\n}\n\n/** WHICH FILE', '  return at === null ? null : at + 1;\n}\n\n/** WHICH FILE', 'one past the line above']], 'one-past'));
     ok(J(pr) === J({ x: line10(N10), y: line10(N10), from: line10(N10) }) && prRed.y === null && prRed.from === line10(N10) + 1, `the second card of a record whose first is placed: the walk begins at that record's line (${pr.from}) and both hold it; RED (one past it): from ${prRed.from}, never placed`, { pr, prRed });
     // (d) a card whose record never lands is asked at three turns' ends, a typed message whose record waits for its queue at 32
     const ghosts = async (M, typed, ends = 5) => {
@@ -1225,6 +1226,38 @@ try {
     const starts = (M) => [M.startLine(QUEUED, 2), M.startLine(CROSSED, 2), M.startLine([A(null), A(9)], 0)];
     const TYPEDCOUNTS = copy10([["c && c.role !== 'user' ? c.srcLine : null", 'c ? c.srcLine : null', 'a person\'s message counted']], 'typed-counts'), NOBELT = copy10([['else if (line < under && (at === null', 'else if ((at === null', 'the later lines not read']], 'no-belt');
     ok(J(starts(CL)) === J([5, 5, null]) && starts(TYPEDCOUNTS)[0] === 50 && starts(NOBELT)[1] === 40, `the walk's start: at the last card above that says something of the file's order (${J(starts(CL))}); REDs: a queued message counted (${starts(TYPEDCOUNTS)[0]}), a line over a later card's (${starts(NOBELT)[1]})`);
+    // (g) THE LINES STILL MISSING: after a hub's start 1 140 cards hold no line and no turn runs: each ask places the oldest it may, and says whether more wait. RED (as at a turn's end): the newest first
+    const leftOf = async (M) => { const h = hub10(), cards = Array.from({ length: 1140 }, (_, i) => h.tool(i)), has = (a, b) => cards.slice(a, b).every((c, i) => c.srcLine === line10(a + i)), r1 = await M.linesLeft(h.session), first = has(0, 1024), r2 = await M.linesLeft(h.session), r3 = await M.linesLeft(h.session); return [r1.placed, r1.more, first, r2.placed, r2.more, has(0, 1140), r3.said]; };
+    const lf = await leftOf(CL), lfRed = await leftOf(copy10([['!!run && !run.left && run.asked.size === 0', '!!run && run.asked.size === 0', 'the newest first here too']], 'left-newest'));
+    ok(J(lf) === '[1024,true,true,116,false,true,"nothing-to-place"]' && lfRed[2] === false, `1 140 cards without a line and no turn: the oldest ${lf[0]} at the first ask, which says that more wait, the other ${lf[3]} at the second; RED (the newest first, as at a turn's end): the oldest are not all placed at the first`, { lf, lfRed });
+    // …one that is out: another ask is told so, and a turn that ends meanwhile is asked behind it. RED (that turn's end dropped, as before): its card learns no line till another turn ends
+    const beside = async (M) => {
+      const h = hub10(); for (let i = 0; i < 300; i++) h.tool(i);
+      const one = M.linesLeft(h.session), two = await M.linesLeft(h.session), late = h.tool(700); M.turnEnded(h.session); await one;
+      for (let k = 0; k < 50 && !Number.isFinite(late.srcLine); k++) await new Promise((r) => setImmediate(r));
+      return [two.said, late.srcLine === line10(700)];
+    };
+    const bs = await beside(CL), bsRed = await beside(copy10([['if (inFlight.has(session)) { endedMeanwhile.add(session); return; }', 'if (inFlight.has(session)) return;', 'a turn that ends meanwhile dropped']], 'end-dropped'));
+    ok(J(bs) === '["busy",true]' && bsRed[1] === false, 'while one placing is out another ask of the same conversation is told so, and the turn that ends meanwhile is asked behind it; RED (its end dropped): its card stands without a line', { bs, bsRed });
+    // …a card whose record is nowhere is asked three times, and then stands without a line: nothing waits for it
+    const gl = hub10(); gl.tool(0); gl.mm.processLive({ type: 'assistant', uuid: PH, message: { id: 'msg_ghost2', role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_ghost2', name: 'Bash', input: { command: 'ls cellar' } }] } }); gl.tool(1);
+    const glSaid = [], glWalks = await walks10(async () => { for (let i = 0; i < 5; i++) { const r = await CL.linesLeft(gl.session); glSaid.push([r.placed, r.more, r.said]); } });
+    ok(glWalks.length === 3 && glWalks.every((w) => w.keys.includes('toolu_ghost2')) && J(glSaid.at(-1)) === '[0,false,"nothing-to-place"]', `a card whose record is nowhere: ${glWalks.length} asks, then none, and none is said to wait`, { glSaid, glWalks });
+    // (h) WHERE ONE CARD's RECORD BEGINS: the line it knows, the byte, the file; at that byte stands its own record
+    const at10 = (k) => FILE10.slice(0, k).reduce((n, r) => n + Buffer.byteLength(J(r)) + 1, 0), raw10 = fs.readFileSync(fp10);
+    const rh = hub10(), rc = [0, 1, 2, 3].map((i) => rh.tool(i)); await CL.place(rh.session);
+    const found = await Promise.all(rc.map((c) => CL.recordAt(rh.session, c.id))), its = found.map((r) => JSON.parse(raw10.subarray(r.byte, raw10.indexOf(10, r.byte)).toString()).message.id);
+    ok(J(found) === J(rc.map((_, i) => ({ line: line10(i), byte: at10(line10(i)), ino: st10.ino, dev: st10.dev }))) && J(its) === J(rc.map((_, i) => `msg_e${i}`)), `a card's record: its line, the byte that line begins at, and the file (line ${found[3].line} at byte ${found[3].byte}); what stands there is its own record`, { found, its });
+    // …and every «no» by its word: no place is ever made up
+    const noLine = rh.tool(9), own = (rh.mm._leaveRecord(), rh.mm._create({ role: 'system', content: [{ type: 'text', text: 'a line of the hub\'s own' }] })), was2 = rc[2].srcLine;
+    const nos = { 'no-line': await CL.recordAt(rh.session, noLine.id), 'no-record': await CL.recordAt(rh.session, own.id), 'not-held': await CL.recordAt(rh.session, `${P10}:t:toolu_nowhere`), 'no-cards': await CL.recordAt(null, 'x'), 'paired-machine': await CL.recordAt({ ...rh.session, host: 'machine-b' }, rc[0].id), 'no-stamp': await CL.recordAt({ ...rh.session, _residentStart: null }, rc[0].id) };
+    rc[2].srcLine = was2 - 1; nos['other-line'] = await CL.recordAt(rh.session, rc[2].id); rc[2].srcLine = was2 + 1; nos['not-in-file'] = await CL.recordAt(rh.session, rc[2].id); rc[2].srcLine = was2;
+    const unreadAt = async (then) => { const was = CX.transcriptFoldsAsync; CX.transcriptFoldsAsync = async (...a) => { if (then === null) return null; const r = await was(...a); then(); return r; }; try { return await CL.recordAt(rh.session, rc[0].id); } finally { CX.transcriptFoldsAsync = was; } };
+    nos['not-read'] = await unreadAt(null);
+    const swapped = rh.session._normalizer; nos['not-held '] = await unreadAt(() => { rh.session._normalizer = hub10().mm; }); rh.session._normalizer = swapped;   // the list made anew while the file was read
+    fs.appendFileSync(fp10, J(FILE10[line10(1)]) + '\n'); nos.twice = await CL.recordAt(rh.session, rc[1].id);
+    fs.writeFileSync(`${fp10}.new`, raw10); fs.renameSync(`${fp10}.new`, fp10); nos['file-moved'] = await CL.recordAt(rh.session, rc[0].id);
+    ok(Object.entries(nos).every(([k, r]) => J(r) === J({ said: k.trim() })), `each «no» of it by its word, and nothing beside it: ${Object.keys(nos).map((k) => k.trim()).join(', ')}`, nos);
   }
 
 } finally { CX.transcriptFoldsAsync = realFolds; }
