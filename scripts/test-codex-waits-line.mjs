@@ -96,7 +96,7 @@ ok(is(agR.ran, [`the goal: ${RO}`, `the goal: ${RO}`]), 'RED (once a turn): the 
 ok(is(st.goals, ['active', 'paused']) && is(st.said, ['goal-waits', 'goal-left-paused']) && st.ran.length === 2, 'it is said that the goal waits; a Stop while the goal is being given back leaves it paused, and says so', show(st));
 ok(is(stR.goals, ['active', 'paused', 'active']) && stR.ran.length === 3, 'RED (not asked again): it runs on behind the Stop', show(stR));
 ok(is(up.said, ['goal-not-paused']) && is(up.rows, ['two (waits with us)']) && up.ran.length === 4 && (upR.said || []).length === 2, 'a program that does not pause it: its turns go on, the message waits, and after the third time that is said, once; RED (not counted): each time from there on', show([up, upR]));
-ok(is(ur.said, ['goal-waits', 'goal-not-resumed']) && is(ur.goals, ['active', 'paused', 'active']) && is(ur.ran, [`the goal: ${RO}`, `two: ${WIDE}`]) && is(urR.said, ['goal-waits']), 'a program that does not set it active again: it stays paused, and that is said; RED: nobody says so', show([ur, urR]));
+ok(is(ur.said, ['goal-waits', 'goal-not-resumed']) && is(ur.goals, ['active', 'paused', 'active']) && is(ur.ran, [`the goal: ${RO}`, `two: ${WIDE}`]) && is(urR.said, ['goal-waits', 'goal-left-paused']), 'a program that does not set it active again: it stays paused, and that is said; RED: it is told as one that somebody left paused', show([ur, urR]));
 
 console.log('④ a notice');
 ok(is(wa.ran, ['one: workspaceWrite m-a low', `two: ${RO}`, 'steered into turn-2: a job ended']) && is(wa.said, ['queued']) && is(wa.left, []), 'one that waits behind a narrower pick goes into the first turn that may do no more than it, and out of the list; its sender, told «queued», hears no second word', show(wa));

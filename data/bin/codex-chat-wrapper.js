@@ -1383,6 +1383,7 @@ function handleNotification(method, params) {
   if (method === 'thread/queue/changed') { dueByGoal = false; refreshQueue(); return; }
   if (method === 'thread/goal/updated') {
     const goal = params?.goal;
+    if (goalOlder(params)) return;
     goalIs({ goal: goal?.objective || null, goalStatus: goal?.status || null, ...goalTimes(goal) });
     goalOver();
     scheduleMeta();
@@ -2068,20 +2069,25 @@ const rowTaken = () => [...queueMeta.values()].some((k) => k.over === null || Da
 /** WHAT IS KNOWN OF THE GOAL HAS ONE WRITER, and what is told to the hub of it goes out beside it (row B-0f81): the program's word is taken at its own line, and what it answers about the goal at that
  *  answer's own line (`over`, request), so both stand in the order the program said them. What an answer's promise begins runs behind every line that came in the same piece: written there, an older
  *  «active» stood over the word «paused» behind it, and what was typed waited for a turn that does not come; or a goal that was cleared came back. LEANED ON: an answer is no older than a word before it */
-const goalIs = (now, refused = false) => { if ('goal' in now) meta.goal = now.goal; if ('goalStatus' in now) meta.goalStatus = now.goalStatus; if ('goalElapsed' in now) meta.goalElapsed = now.goalElapsed; if ('goalTokensUsed' in now) meta.goalTokensUsed = now.goalTokensUsed; if (refused) return; const goal = 'goal' in now ? now.goal : theirGoal; if (meta.goalStatus !== 'paused' || goal !== theirGoal) pausesOver++; theirGoal = goal; };
-const goalTimes = (g) => ({ goalElapsed: (g?.timeUsedSeconds || g?.time_used_seconds || 0) * 1000, goalTokensUsed: g?.tokensUsed || g?.tokens_used || 0 });
-/** A PAUSE OF OURS (for what waits, goalWaits; a kill's) IS OURS UNTIL THE GOAL IS SAID TO BE ANYTHING BUT PAUSED, or another one (row B-8262): somebody else set it going then, and a pause that comes
- *  behind that is theirs. So ours is let go at that word: it is not given back over a pause of the person's (its turns are paid), it is not said to stand, and what still waits has the goal paused anew.
- *  `pausesOver` counts those words, whoever's they are; a pause notes the count at the program's yes to it (`at`). A goal that the program refuses with a code is no word of it (`refused`): it has the one it had (`theirGoal`). NOT TOLD APART: a pause that a person asks for while ours stands changes nothing the program says */
-let pausesOver = 0, theirGoal = null;
+const goalIs = (now, refused = false) => { if ('goal' in now) meta.goal = now.goal; if ('goalStatus' in now) meta.goalStatus = now.goalStatus; if ('goalElapsed' in now) meta.goalElapsed = now.goalElapsed; if ('goalTokensUsed' in now) meta.goalTokensUsed = now.goalTokensUsed; if (refused) return; const goal = 'goal' in now ? now.goal : theirGoal; if (meta.goalStatus !== 'paused' || goal !== theirGoal || now.goalAt > goalAt) pausesOver++; theirGoal = goal; if (now.goalAt > goalAt) goalAt = now.goalAt; };
+const goalTimes = (g) => ({ goalElapsed: (g?.timeUsedSeconds || g?.time_used_seconds || 0) * 1000, goalTokensUsed: g?.tokensUsed || g?.tokens_used || 0, goalAt: g?.updatedAt || g?.updated_at || 0 });
+/** A PAUSE OF OURS (for what waits, goalWaits; a kill's) IS OURS UNTIL THE GOAL IS SAID TO BE ANYTHING BUT PAUSED, or another one, or PAUSED ANEW (row B-8262): somebody else set it going then, or paused it
+ *  over ours, and that pause is theirs. The program names with each word and answer when its goal was set last (`updatedAt`, whole seconds), and nothing but a set moves that while it stands paused. So ours is let go at that word: it is not given back over a pause of the person's (its turns are paid), and what still waits has a goal that goes on paused anew.
+ *  `pausesOver` counts those words, whoever's they are; a pause notes the count at the program's yes to it (`at`). A goal that the program refuses with a code is no word of it (`refused`): it has the one it had (`theirGoal`). NOT TOLD APART: a pause that somebody else sets in the same second as ours, or while ours is on its way */
+let pausesOver = 0, theirGoal = null, goalAt = 0;   // `goalAt`: when the program says that its goal was set last
+/** A WORD MAY BE OLDER THAN THE ANSWER BEFORE IT, one way: the program books what the running turn used before it takes a set, and that word («active», with the turn's name) goes another way than the yes. A set's
+ *  own word names no turn, and comes first where somebody sets the goal going. So behind «paused» such a word is no news: taken as one, our pause was let go for nothing, and the goal stood still for good. LEANED ON
+ *  (the program's source, 0.177.3); left is the same booking between two turns of the goal, which names none: our pause is let go then, and what waits is told how the goal stands (goalEnds) */
+const goalOlder = (word) => !!word?.turnId && word.goal?.status === 'active' && meta.goalStatus === 'paused' && !(goalTimes(word.goal).goalAt > goalAt);
 const stillOurs = (p) => !!p && p.at === pausesOver;
+let killPause = null; const killHolds = () => stillOurs(killPause) && !killPause.over;   // the pause of the last kill, until its act has given it back or said it
 /** what hears the answer to a question that decides something (a pause, its giving back, what a new process holds): taken like the program's word, and told to the hub where it is news, for no word came with it. The
  *  decision itself is made in the step that sends, by what is known then: a word may stand behind the answer in the same piece */
 function goalHeard(err, got) {
   if (err) return;
-  const g = got?.goal || null, had = `${meta.goal} ${meta.goalStatus}`;
+  const g = got?.goal || null, stood = () => `${meta.goal || null} ${meta.goalStatus || null}`, had = stood();   // (nothing read yet is no goal)
   goalIs({ goal: g?.objective || null, goalStatus: g?.status || null, ...goalTimes(g) });
-  if (`${meta.goal} ${meta.goalStatus}` === had) return;
+  if (stood() === had) return;
   scheduleMeta();
   record('event_msg', g ? { type: 'goal_updated', goal: g } : { type: 'goal_cleared', threadId: meta.threadId });
 }
@@ -2171,7 +2177,7 @@ async function ownStart(frame, row, id, as) {
 function itBegins(row) { row.begins = true; row.begun = turnsBegunCount; writeMetaNow(); sayRow(row); }
 /** the pause for what waits with us, the same act as a kill's (jumpGoalPause / jumpGoalBack: read first, a goal the person changed is not touched): given back once the last of them has begun or
  *  was taken out. A Stop and the program's end leave it paused, and say so: nothing is to run on by itself behind a Stop */
-let goalPaused = null, goalTried = -1, goalAnew = -1, goalRefused = 0, goalReturns = null;   // `goalRefused`: how often in a row it could not be paused; `goalReturns`: the giving back that is out; `goalAnew`: the turn in which it was paused anew
+let goalPaused = null, goalTried = -1, goalAnew = -1, goalRefused = 0, goalReturns = null, goalTold = 0;   // `goalRefused`: how often in a row it could not be paused; `goalReturns`: the giving back that is out; `goalAnew`: the turn in which it was paused anew; `goalTold`: 1 while a wait has it paused, 2 once the person was told that it goes on by itself after that
 async function goalWaits(row) {
   while (goalReturns) await goalReturns.promise;
   if (goalPaused && !stillOurs(goalPaused)) {   // another client set it going: paused anew at once, or its next turn goes first. Once a turn, so a client that does so by itself each time is not fought over
@@ -2180,25 +2186,27 @@ async function goalWaits(row) {
   }
   if (!heldRows.includes(row) || goalPaused || !meta.goal || meta.goalStatus !== 'active' || goalTried === turnsBegunCount) return;
   goalTried = turnsBegunCount;
-  try { goalPaused = await jumpGoalPause('for what waits'); goalRefused = 0; if (stillOurs(goalPaused)) { writeMetaNow(); says('goal-waits'); } } catch (e) { log(`the goal could not be paused for what waits: ${codeOf(e)}`); if (heldRows.includes(row) && ++goalRefused === 3) says('goal-not-paused'); }
+  try { goalPaused = await jumpGoalPause('for what waits'); goalRefused = 0; if (goalPaused && !goalTold) goalTold = 1; if (stillOurs(goalPaused)) { writeMetaNow(); if (goalTold < 2 && apartRows().length) { goalTold = 2; says('goal-waits'); } } } catch (e) { log(`the goal could not be paused for what waits: ${codeOf(e)}`); if (heldRows.includes(row) && ++goalRefused === 3) says('goal-not-paused'); }
   if (goalPaused && !apartRows().length) { if (row.stopped) goalKept(); else goalGoesOn(); }   // it went back meanwhile
 }
 function goalGoesOn() {
   if (apartRows().length) return;
   goalRefused = 0;   // nothing waits any more: what waits next is counted anew
-  if (!stillOurs(goalPaused)) { if (goalPaused) goalTried = -1; goalPaused = null; return; }   // …and so does what waits after one that was let go
+  if (!stillOurs(goalPaused)) { if (goalPaused) goalTried = -1; goalPaused = null; if (!goalReturns) goalEnds(); return; }   // …and so does what waits after one that was let go
   const entry = goalReturns = { paused: goalPaused, ...gate() }; goalPaused = null; goalTried = -1;   // …and what waits after it pauses it again, in the same turn too
   jumpGoalBack(entry).then((active) => {
-    if (!active && entry.goalStuck) goalSaid('goal-not-resumed');
+    if (!active && entry.goalStuck) goalSaid('goal-not-resumed'); else if (!active) goalEnds();
+    goalTold = 0;
   }).finally(() => { goalReturns = null; writeMetaNow(); entry.open(); });
 }
 function goalKept() {
-  goalRefused = 0;
-  const back = goalReturns && !goalReturns.went && !goalReturns.kept;   // it is being given back and that is not asked yet: it is not asked any more
-  if (back) goalReturns.kept = true;
-  const stays = stillOurs(goalPaused) || (back && stillOurs(goalReturns.paused));
-  goalPaused = null; if (stays) goalSaid('goal-left-paused');
+  goalRefused = 0; goalPaused = null;
+  if (goalReturns && goalReturns.went) return;   // …its answer says how it stands
+  if (goalReturns) goalReturns.kept = true;   // it is being given back and that is not asked yet: it is not asked any more
+  goalEnds();
 }
+/** the wait is over and we do not set the goal going: where it was paused for that wait and stands so, by us or by somebody else over ours, that is said (a kill gives its own pause back, or says it) */
+function goalEnds() { if (goalTold && meta.goalStatus === 'paused' && !killHolds()) goalSaid('goal-left-paused'); goalTold = 0; }
 function goalSaid(code) { if (!theirGoal) return; says(code); record('event_msg', { type: 'goal_updated', goal: { objective: theirGoal, status: 'paused', timeUsedSeconds: Math.round((meta.goalElapsed || 0) / 1000) }, unchanged: true }); }
 /** what was picked while rows waited in the program's queue is told once none is there, for the turns the program begins by itself */
 function tellOwed() { if (owed && meta.threadId && !rowsWait()) { owed = false; tellSince({ ...threadUnder(), effort: null, styles: -1 }); } }
@@ -3726,9 +3734,10 @@ async function jumpGoalPause(by = '') {   // `by`: not the kill's (goalWaits), f
   catch (e) { if (noGoalDoor(e)) { log(`${by || 'jump kill'}: this app-server has no goal door (${codeOf(e)}) — nothing to pause, ${by ? 'what waits' : 'the kill'} goes on`); return null; } throw e; }
   if (!meta.goal || meta.goalStatus !== 'active') return null;
   let at = -1;
-  await request('thread/goal/set', { threadId: meta.threadId, status: 'paused' }, 15000, (e, now) => { if (!e) { at = pausesOver; goalIs({ goalStatus: now?.goal?.status || 'paused' }); } });
+  await request('thread/goal/set', { threadId: meta.threadId, status: 'paused' }, 15000, (e, now) => { if (!e) { goalAt = goalTimes(now?.goal).goalAt || goalAt; goalIs({ goalStatus: now?.goal?.status || 'paused' }); if (meta.goalStatus === 'paused') at = pausesOver; } });
   log(by ? `the running goal is paused ${by}` : 'jump kill: the running goal is paused for the message (a resume would continue it first)');
-  return { at, back: false };
+  const p = { at, back: false, over: false }; if (!by) killPause = p;
+  return p;
 }
 /** R5 (b): THE PAUSE THIS ACT MADE, GIVEN BACK — read first: only a goal that has stood paused since, of the same objective, is set active again (on a
  *  busy thread that starts nothing; the goal goes on at the next idle). A failure is the notice's goal fact. */
@@ -3762,6 +3771,7 @@ async function jumpKillSettle(entry, { ended = true, noProcess = false, keepPaus
     else if (keepPause) { entry.paused.back = true; entry.goalKept = true; }   // r14241 M-B: a person's Stop or removal — the pause STAYS (a goal set active on the idle thread would start a goal turn), said
     else await jumpGoalBack(entry);
   }
+  if (entry.paused) entry.paused.over = true;
   if (entry.told) return;
   const goalWord = !!(entry.goalStuck || entry.goalKept);
   if (entry.left) { if (goalWord) { entry.held = true; sayJump(entry); } return; }   // r14241 (4): left meanwhile — a pause that stays is still said, alone

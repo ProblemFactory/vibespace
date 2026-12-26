@@ -122,13 +122,14 @@ section('KILL — the process ended, ONE new one through the ordinary start, the
   await KR.w.end();
 });
 section('KILL — the goal\'s roads: a pause refused ends nothing; a give-back refused is the notice\'s goal fact; a goal changed meanwhile is never set again; no Active goal is not touched', async (ok) => {
-  const { GA, GAR, GB, GC, GCR, GD } = await scenes({
+  const { GA, GAR, GB, GC, GCR, GD, GDR } = await scenes({
     GA: killScene('goal-pause-refused', { person: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_GOAL_REFUSE: 'paused' } }),
     GAR: killScene('goal-pause-refused-red', { person: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_GOAL_REFUSE: 'paused' }, script: mut("    catch (e) { refuse(`its running goal could not be paused before its process was ended (${(e && e.message) || 'error'}) — nothing was ended`); return; }", '    catch (e) { }', 'pause-unread') }),
     GB: killScene('goal-back-refused', { person: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_GOAL_REFUSE: 'active' } }),
     GC: killScene('goal-changed', { person: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_GOAL_CHANGE_AT_RESUME: 'another objective' } }),
     GCR: killScene('goal-changed-red', { person: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_GOAL_CHANGE_AT_RESUME: 'another objective' }, script: mut("      if (!stillOurs(p)) { log('jump kill: the goal changed since the pause this act made — it is not set again'); return false; }\n", '', 'restore-unread') }),
-    GD: killScene('goal-none', { person: false })});
+    GD: killScene('goal-none', { person: false, env: { STAND_IN_REFUSE_ONCE: 'thread/goal/get' } }),
+    GDR: killScene('goal-none-red', { person: false, env: { STAND_IN_REFUSE_ONCE: 'thread/goal/get' }, script: mut('stood = () => `${meta.goal || null} ${meta.goalStatus || null}`', 'stood = () => `${meta.goal} ${meta.goalStatus}`', 'none-is-news') })});
   const ra = GA.w.events('peer_message_result').find((x) => x.mode === 'undelivered');
   okw(ok, GA.w, !!ra && /could not be paused/.test(ra.reason) && /nothing was ended/.test(ra.reason) && ra.text === TEXT && GA.w.starts().length === 1 && !methods(GA.w, 'thread/queue/add').some((r) => String(r.params.clientUserMessageId).startsWith('jump-')), 'a pause REFUSED: the kill does not go on — refused by name, its words back, nothing queued, nothing ended (one process)', ra);
   await GA.w.end();
@@ -145,7 +146,8 @@ section('KILL — the goal\'s roads: a pause refused ends nothing; a give-back r
   await GCR.w.end();
   const all = [...GD.w.rpc(GD.w.starts()[0] && GD.w.starts()[0].pid), ...(GD.w.starts()[1] ? GD.w.rpc(GD.w.starts()[1].pid) : [])];
   okw(ok, GD.w, GD.w.starts().length === 2 && !all.some((r) => r.method === 'thread/goal/set'), 'no Active goal: the goal is not touched (no set on either process)');
-  await GD.w.end();
+  okw(ok, [GD.w, GDR.w], !GD.w.events('goal_cleared').length && GDR.w.events('goal_cleared').length === 1, 'a conversation that never had a goal, and whose first question about one was not answered: the question before the kill draws no «Goal cleared»; RED CONTROL (nothing read yet taken for news, in a copy): it does', [GD.w.events('goal_cleared').length, GDR.w.events('goal_cleared').length]);
+  await GD.w.end(); await GDR.w.end();
 });
 section('KILL — the window: what arrives while the process is replaced waits for the new one (one start, one child); the record\'s last line torn (R4: the notice promises nothing of it)', async (ok) => {
   // r14561 / r14570: THE SHARED PART WRITES ONLY TO A WRAPPER STILL TO READ IT, BY CONSTRUCTION — after the kill's answer it waits for the
@@ -330,7 +332,10 @@ section('F1 — the pause a kill made is given back or SAID at every end of the 
   // never behind another scene's wait (r14324); the order is read from its witness: the wrapper's own start said before the Stop is red by name NOT FORMED
   const OWN_START = (w) => w.log().includes("the wrapper starts the message's row");
   const stopAtRestart = (D) => until(() => D.w.starts().length === 2 && D.w.events('jump_restart').length >= 1, HUNG_MS).then(() => { D.formed = !OWN_START(D.w); D.w.send({ type: 'interrupt' }); return D; });
-  const { A0, AR, B0, BR, C0, CR, D0, DR, DW, E0, ER } = await scenes({
+  // …a goal that another client gave other words while the process was replaced is told first (the wrapper reads it on the new process), and then comes the Stop
+  const stopAtTheirs = (D) => until(() => D.w.events('goal_updated').some((x) => x.goal && x.goal.objective === 'another objective'), HUNG_MS).then(() => { D.formed = !OWN_START(D.w); D.w.send({ type: 'interrupt' }); return D; });
+  const THEIRS = { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_RESUME_NO_DRAIN: '1', CODEX_WEBUI_JUMP_RUN_MS: '20000', STAND_IN_GOAL_CHANGE_AT_RESUME: 'another objective' };
+  const { A0, AR, B0, BR, C0, CR, D0, DR, DW, DT, DTR, E0, ER } = await scenes({
     A0: killScene('f1-noexit', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, CODEX_WEBUI_JUMP_EXIT_MS: '500' }, script: noExitScript('f1-noexit') }),
     AR: killScene('f1-noexit-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, CODEX_WEBUI_JUMP_EXIT_MS: '500' }, script: noExitScript('f1-noexit-red', [[SAY_A, '    if (!entry.told && !entry.left) sayJump(entry);']]) }),
     B0: killScene('f1-add', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_ADD_FAIL: 'jump-', STAND_IN_GOAL_REFUSE: 'active' } }),
@@ -340,6 +345,8 @@ section('F1 — the pause a kill made is given back or SAID at every end of the 
     D0: killScene('f1-stop', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_RESUME_NO_DRAIN: '1', CODEX_WEBUI_JUMP_RUN_MS: '20000' }, during: async (w) => { } }).then(stopAtRestart),
     DR: killScene('f1-stop-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_RESUME_NO_DRAIN: '1', CODEX_WEBUI_JUMP_RUN_MS: '20000' }, during: async (w) => { }, script: mut("keepPause: code === 'stop' || code === 'removed' })", 'keepPause: false })', 'stop-gives-back') }).then(stopAtRestart),
     DW: killScene('f1-stop-whole-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_RESUME_NO_DRAIN: '1', CODEX_WEBUI_JUMP_RUN_MS: '20000' }, during: async (w) => { }, script: mut('unrun: true, ', '', 'stop-whole-sentence') }).then(stopAtRestart),   // r14243 red
+    DT: killScene('f1-stop-theirs', { person: false, settle: false, env: THEIRS, during: async (w) => { } }).then(stopAtTheirs),
+    DTR: killScene('f1-stop-theirs-red', { person: false, settle: false, env: THEIRS, during: async (w) => { }, script: mut('if (stillOurs(entry.paused) && !entry.paused.back) {', 'if (entry.paused && !entry.paused.back) {', 'settles-theirs') }).then(stopAtTheirs),
     E0: killScene('f1-kept', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_RESUME_NO_DRAIN: '1' }, during: async (w) => { w.send({ type: 'chat-input', text: 'HOLD-K2 a person\'s message typed while the process was replaced', msgId: 'm-k2' }); await until(() => w.log().includes('held until the kill'), HUNG_MS); } }),
     ER: killScene('f1-kept-red', { person: false, settle: false, env: { STAND_IN_GOAL_ACTIVE: OBJ, STAND_IN_RESUME_NO_DRAIN: '1' }, during: async (w) => { w.send({ type: 'chat-input', text: 'HOLD-K2 a person\'s message typed while the process was replaced', msgId: 'm-k2' }); await until(() => w.log().includes('held until the kill'), HUNG_MS); }, script: mut("did: 'kept', why: 'another turn began before its own after the stop — it waits at the head of the queue', at: Date.now() });", "did: 'kept', why: 'another turn began before its own after the stop — it waits at the head of the queue', at: Date.now() }); if (entry.level === 'kill') await jumpKillSettle(entry);", 'kept-settles') })});
   await until(() => A0.w.gone() && AR.w.gone(), HUNG_MS);
@@ -359,12 +366,17 @@ section('F1 — the pause a kill made is given back or SAID at every end of the 
   await until(() => !!answer(CR.w), HUNG_MS);   // r14630 (c): a POSITIVE fact — the answer is written after jumpKillSettle, where the product says the notice: read at the answer, no window
   okw(ok, CR.w, !notices(CR.w).length, 'RED CONTROL c (the give-back alone, in a copy): nothing said');
   await C0.w.end(); await CR.w.end();
-  for (const D of [D0, DR, DW]) if (D.formed) await until(() => D.w.events('jump_result').some((x) => x.did === 'lost') || D.w.events('peer_message_result').some((x) => /dropped by Stop/.test(x.reason || '')), HUNG_MS);
+  for (const D of [D0, DR, DW, DT, DTR]) if (D.formed) await until(() => D.w.events('jump_result').some((x) => x.did === 'lost') || D.w.events('peer_message_result').some((x) => /dropped by Stop/.test(x.reason || '')), HUNG_MS);
   const formedD = (D, name) => { if (!D.formed) okw(ok, D.w, false, `${name} — NOT FORMED: the wrapper's own start of the message's row came before the person's Stop (the scene's order, not a verdict on the product)`, { ownStart: OWN_START(D.w) }); return !!D.formed; };
   if (formedD(D0, 'd (r14241 M-B)')) {
     await until(() => notices(D0.w).length >= 2, HUNG_MS);   // r14323 (2): the notices d reads, by FACT
     const r2d = D0.w.starts()[1] ? D0.w.rpc(D0.w.starts()[1].pid) : [], nd = notices(D0.w);
     okw(ok, D0.w, nd.length === 2 && nd[0].jump.level === 'kill' && !nd[0].jump.lost && nd[0].jump.stayed === 'unrun' && nd[0].text.startsWith(`Jumped — ${FROM} ended the Codex process (the last resort): what it already did stays. `) && !nd[0].text.includes('runs now') && /did not run: a Stop dropped it\./.test(nd[1].text) && JSON.stringify(nd[0].jump.back) === JSON.stringify(['goal-kept']) && nd[0].text.includes('The running goal was paused for the message and stays paused — resume it to go on with it.') && nd[1].jump.lost === 'stop' && !r2d.some((r) => r.method === 'thread/goal/set' && r.params.status === 'active') && !D0.w.evs().some((e) => e.ev === 'begin' && /^GOAL-TURN/.test(e.text)), 'd (r14241 M-B): a person\'s Stop while the kill\'s message waits — the pause STAYS (no give-back: the thread is idle, a goal set going would start a goal turn) and is SAID, the ONE notice — its first sentence ends at «what it already did stays.» (r14243: the message does not run now) —, then the one more line', { nd, sets: r2d.filter((r) => r.method === 'thread/goal/set').map((r) => r.params.status) });
+  }
+  if (formedD(DT, 'd, another\'s') && formedD(DTR, 'RED CONTROL d, another\'s')) {
+    await until(() => notices(DT.w).length >= 2 && notices(DTR.w).length >= 2, HUNG_MS);
+    const [t, tr] = [DT, DTR].map((D) => notices(D.w)[0]);
+    okw(ok, [DT.w, DTR.w], !!t && t.jump.level === 'kill' && !t.jump.back && !t.text.includes('The running goal') && !!tr && JSON.stringify(tr.jump.back) === JSON.stringify(['goal-kept']), 'd: that Stop where another client changed the goal meanwhile: the notice says nothing of a pause of ours; RED CONTROL (it still counts as ours, in a copy): it says that the goal was paused for the message and stays so', [t, tr]);
   }
   if (formedD(DR, 'RED CONTROL d')) {
     await until(() => DR.w.evs().some((e) => e.ev === 'begin' && /^GOAL-TURN/.test(e.text)), HUNG_MS);   // r14323 (4): its fact first (the goal turn the copy starts), THEN its read
@@ -376,7 +388,7 @@ section('F1 — the pause a kill made is given back or SAID at every end of the 
     const ndw = notices(DW.w);
     okw(ok, DW.w, !!ndw[0] && !ndw[0].jump.stayed && ndw[0].text.includes('what it already did stays, and the message runs now on a new process of the same conversation.') && ndw.some((x) => x.jump.lost === 'stop'), 'RED CONTROL d2 (r14243: the settle not told the row left, in a copy): the WHOLE sentence at the Stop — «the message runs now on a new process» — then the line that it did not run', ndw);
   }
-  await D0.w.end(); await DR.w.end(); await DW.w.end();
+  await D0.w.end(); await DR.w.end(); await DW.w.end(); await DT.w.end(); await DTR.w.end();
   // r14323 (3): e's scene needs an ORDER — the held person's message begins its turn before the wrapper's own start of the message's row.
   // The product's default bound stands (no window of the leg's own); the order is formed by construction (the held message released as the
   // new process takes the conversation, the bound armed after it) and READ from its witness: the wrapper's own start said in its log means
