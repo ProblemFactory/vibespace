@@ -9,7 +9,7 @@
  *  · HOW (主开发's law 1): a transcript worker reads the keys of the lines past the resident's stamp (src/transcript-folds.js keysAt) and a
  *    line is placed ONLY when the record at it carries that very key, READ BACK by a parse — u: its top-level uuid; t: a tool_use
  *    block with that id; m: its message's id AND the card's own block (type, length, head). No order of the vendor's records is
- *    assumed: a key two lines carry, or none, places nothing.
+ *    assumed: a key two records carry, or none, places nothing. One record on several lines is one (src/read-once.js): the first of them, where the list draws it.
  *  · NOTHING ON THE LOOP (主开发's law 2): the walk and the parse run in a transcript worker (the turn's end in the look's own lane, a press in
  *    the file's fold lane: src/adapters/codex.js backgroundRead / poolRead); the hub keeps a line on a card it already holds
  *    and no more (no column, no number of its own: a walk begins at the line held by the cards above the oldest one asked, else at the
@@ -968,10 +968,10 @@ function ownCards(mm, cards, { from = 0, to = 0, end = 0, backend = 'claude', go
   if (loading(session) && Array.isArray(cards) && cardUuidOf(backend)) return { messages: cards, ownCards: 'unread' };
   if (!mm) return { messages: cards, ...(wentAway(gone) ? { ownCards: 'unread' } : {}) };   // whatever the page's lines: the load's own start went with it
   if (!Array.isArray(cards) || !mm.constructor.CARD_UUID) return { messages: cards };
-  // …and those that stood across one of its ends: the page beside it lays them, and what the file says of the same fact may stand on this one. Behind its last line, or before its first: a rewind's notice is drawn when the
-  // record behind its row is read, so a page that begins at that record has it, under the row's own line
-  const lays = (pos) => pos <= to && (pos > from || (pos === 0 && from === 0)), low = cards.reduce((n, c) => (Number.isFinite(c.srcLine) && c.srcLine < n ? c.srcLine : n), from);
-  const due = duesAt(mm, end, (pos, d) => lays(pos) || (pos > to ? d.after < to - 1 : pos > low && d.told === true));
+  // …and those that stood across one of its ends: the page beside it lays them, and what the file says of the same fact may stand on this one. Behind its last line alone: a rewind's notice stands on
+  // the page that holds its row, whoever draws that page (src/history-pass.js settleRow)
+  const lays = (pos) => pos <= to && (pos > from || (pos === 0 && from === 0));
+  const due = duesAt(mm, end, (pos, d) => lays(pos) || (pos > to && d.after < to - 1));
   const { cards: page, dues } = HOMES.ownOn(cards, byRow(mm, require('../normalizers.js').drawDues(mm, due, backend)), { lays, knows: listed(mm) });
   const pairs = [...HOMES.layIn(page, dues, { presses: mm._rewindPresses || [], person: ({ rewound, ...m }) => isPersonPrompt(m), summary: isSummary }), ...(to > end ? HOMES.layHeld(page, mm.messages, { head: from <= end }) : [])];
   return { messages: HOMES.putIn(page, pairs), ...(duesUnread(mm, end) && from < end ? { ownCards: 'unread' } : {}) };
@@ -1097,7 +1097,7 @@ async function landing(session, { ids = null, prefix = null, background = false,
   if (ans.moved) return { placed: 0, rekeyed: 0, said: 'file-moved' };
   if (!seatHolds(session, seat)) return { placed: 0, rekeyed: 0, said: 'none-held' };   // replaced while the file was read: these cards are no list's any more
   if (born) bornStamp(session, ans.fid);
-  if (run) for (let i = 0; i < asks.length; i++) {   // the walk went to the file's end: a card it gave no line is counted (no record from its start on, one on two lines, one too long to judge)
+  if (run) for (let i = 0; i < asks.length; i++) {   // the walk went to the file's end: a card it gave no line is counted (no record from its start on, two of one key, one too long to judge)
     const card = (ans.lines || {})[i] === undefined && mm.messageIndex ? mm.messageIndex.get(asks[i].id) : null;
     if (card) missed.set(card, (missed.get(card) || 0) + 1);
   }
@@ -1177,7 +1177,7 @@ async function linesLeft(session) {
   try { return await place(session, { background: true, left: true }); } finally { placingOver(session); }
 }
 /** WHERE THE RECORDS OF SOME CARDS BEGIN (KEYS_MAX at most, in ONE walk): each its line and its BYTE, and the file both are of — what the step that sets a floor is handed (src/server/history-floor.js cutHead) and
- *  no card holds. READ BACK NOW, by the card's own key, from the lowest line they know to the file's end: a record that stands there twice, one that moved, a file that another took the place of, each is a word and no
+ *  no card holds. READ BACK NOW, by the card's own key, from the lowest line they know to the file's end (a record written again below is found at the line the card knows): two records of one key, one that moved, a file that another took the place of, each is a word and no
  *  place. A look nobody waits on, as at a turn's end. → one answer a name, in the order asked: { line, byte, ino, dev } or { said }; { said } alone: none of them could be asked for */
 async function recordsAt(session, ids) {
   const seat = seatOf(session);

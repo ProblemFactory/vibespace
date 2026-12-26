@@ -201,13 +201,13 @@ function setup(ctx) {
     const ringOf = () => (req.query.whole ? null : (seamOf().stamp || {}).ring || null);   // …but for what that list has from the output ring alone, where it stands beside the page (no jump's): such a record's place is up there, and its card is the list's
     // A RECORD IS READ ONCE (row B-54e3, unit B commit (b), 主开发 r16307; src/server/read-once-file.js): of a record its file holds twice, each page, the map and the search show the one
     // place it has for this window (`once`). null: nothing in the file is known to be written twice, and every line is shown, as ever. Which rule: `alone` for a jump's pages; for the pages above the
-    // window's list, and its search, that list's own (`now`: from the line it begins at now, where its pages are the range's cards; `list`: from the line it was read from). `want` = the line a jump is for (a row of the map, or a hit, that may have been told
+    // window's list, and its search, that list's own (`list`), whoever draws them. `want` = the line a jump is for (a row of the map, or a hit, that may have been told
     // before the file's repeats were, or that names the list's place): its record's own page is answered, and says so (`landed`)
     // E4 stage 1 (主开发 r8154), r18016: THE LINES ARE THE RANGE's CARDS, as the whole conversion draws them, wherever they can be, whatever the list below them was read with; else E1's slab, and the answer says why
     // in `cards`. The two may stand one above the other: `meets` (the page's word for who drew the page this one joins, `range` or `hub`) says which of them draws what completes a card over the edge. ONE decision (r9835 (g))
     const road = createTranscriptService.rangeRoad({ backend: ref.backend, host: ref.host || null, told: req.query.mark === '1', ceilLine: gap ? gap.tailStartLine : null });
     const places = FILE.placesOf({ fp, gap, backend: ref.backend, host: ref.host || null });
-    const above = places && (road.ranges ? places.now : places.list), once = req.query.whole ? places && places.alone : above, want = parseInt(req.query.want), landed = places && want >= 0 && !places.alone.own(want) ? places.alone.at(want) : null;
+    const above = places && places.list, once = req.query.whole ? places && places.alone : above, want = parseInt(req.query.want), landed = places && want >= 0 && !places.alone.own(want) ? places.alone.at(want) : null;
     // 主开发 r10702 (c), law 1 at the search bar: a page ask that carries the road's mark (`file`) of ANOTHER file — an adopted fork, a
     // replaced file — is refused BY NAME before any read, with the present mark (the bar searches again in the present file, said). Every
     // page ask reads its file's mark, a file the hub holds whole `always` (its own machine only: a paired machine's road gets no mark),

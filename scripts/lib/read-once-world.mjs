@@ -101,11 +101,11 @@ const twinOf = (recs, place, upTo = Infinity) => {
 };
 /** what the pages above a line show where they go by the records' first lines */
 const firstsAbove = (recs, upTo) => twinOf(recs, placesOf(recs), upTo);
-/** the older pages, read upward as a person scrolls; the first one ends where the list begins */
-const upward = async (w, count, { on = false, door = DOOR } = {}) => {
+/** the older pages, read upward as a person scrolls; the first one ends where the list begins. `more`: what each ask says beside that */
+const upward = async (w, count, { on = false, door = DOOR, more = {} } = {}) => {
   const pages = []; let end = w.begin;
   for (let i = 0; end > 0 && i < 400; i++) {
-    const r = await ask(w, { endLine: String(end), count: String(count) }, { on, door });
+    const r = await ask(w, { endLine: String(end), count: String(count), ...more }, { on, door });
     if (!Array.isArray(r.messages)) throw new Error(`no page: ${J(r).slice(0, 300)}`);
     pages.unshift(r); if (r.toLine !== end || !(r.fromLine < end)) { pages.gap = [end, r.fromLine, r.toLine]; break; } end = r.fromLine;
   }

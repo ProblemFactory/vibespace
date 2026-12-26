@@ -657,7 +657,8 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
    *  walk answers and forgets — nothing kept with the file's size), and each candidate line is PARSED and kept only when its record
    *  carries that very key: u → its own top-level uuid; t → a tool_use block of its message with that id; m → its message's id AND a
    *  content block of the same type, length and head (no order of records is assumed: a message whose blocks two records could hold
-   *  is found twice). → { lines: {i: line} for a key ONE line holds, bytes: {i: the byte that line begins at}, twice: [i], long: [i] (a candidate past the long bound under a
+   *  is found twice). ONE RECORD WRITTEN AGAIN (src/read-once.js sameRecord: a program that goes on with a conversation writes a stretch of it once more) is one record: its first line from the walk's start on, which is
+   *  where a list that begins there draws it. → { lines: {i: line} for a key ONE record holds, bytes: {i: the byte that line begins at}, twice: [i], long: [i] (a candidate past the long bound under a
    *  page: not parsed here, no line), unjudged: [i] (past the line bound), total, fid } — or FOLD_MORE under a page (its cursor kept by
    *  the ask's own signature until the ask ends) */
   function keysAt(fp, { from = 0, fromByte = null, ino = null, keys = [] } = {}) {
@@ -727,8 +728,9 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
           if (rec === LONG) { long = true; continue; }
           if (carriesKey(rec, x)) held.push(k);
         }
-        // a change's pointer (l) is written again with each of its steps: its card is drawn at the first
-        if ((held.length === 1 || (held.length && x.k === 'l')) && !long && !unj) { out.lines[i] = held[0]; out.bytes[i] = offs[held[0]]; }
+        // a change's pointer (l) is written again with each of its steps: its card is drawn at the first. So is a record that stands on several of these lines
+        const again = held.length > 1 && held.every((k) => sameRecord(recOf(held[0]), recOf(k)));
+        if ((held.length === 1 || again || (held.length && x.k === 'l')) && !long && !unj) { out.lines[i] = held[0]; out.bytes[i] = offs[held[0]]; }
         else if (held.length > 1) out.twice.push(i);
         else if (long) out.long.push(i);
         else if (unj) out.unjudged.push(i);

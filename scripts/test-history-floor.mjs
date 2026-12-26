@@ -735,12 +735,10 @@ try {
     };
     for (const row of [false, true]) {
       const b = await behind(row);
-      ok(b.r === true && b.left === 0 && b.struck > 100 && b.had.length === 1 && /\d/.test(b.had[0]) && J(b.pages) === J([b.had, b.had]) && b.bad.length === 0, `a cut behind a rewind${row ? ', the program\'s own row of it in the file' : ''}: what was taken back leaves with its marks, and its notice stands above the floor once, in the words it had`, b);
+      ok(b.r === true && b.left === 0 && b.struck > 100 && b.had.length === 1 && /\d/.test(b.had[0]) && J(b.pages) === J([b.had, b.had]) && b.bad.length === 0 && (!row || b.where.every(([from, till]) => from <= LONG && LONG < till)), `a cut behind a rewind${row ? ', the program\'s own row of it in the file' : ''}: what was taken back leaves with its marks, and its notice stands above the floor once, in the words it had${row ? ', on the page that holds that row' : ''}`, b);
     }
     const twoNotes = await behind(true, pagesBy('notice-beside', [["    if (c) gone.add(c);\n", '']]));
     ok(twoNotes.r === true && twoNotes.pages.every((p) => p.length === 2), 'RED (the page\'s own notice not looked for): one rewind is told twice', twoNotes.pages);
-    const ABOVE1 = MUT.write('src/server/card-lines.js', changed('src/server/card-lines.js', [['const CUTS_WAIT_MS = 2000,', 'const CUTS_WAIT_MS = 60000,'], [' : pos > low && d.told === true));', ' : false));']], 'its-own-line'), 'its-own-line', { esm: false }), late2 = await behind(true, routes('its-own-line', null, [[`const HELD = require(${J(patient)});`, `const HELD = require(${J(ABOVE1)});`]]));
-    ok(late2.r === true && late2.pages[0].length === 2 && late2.pages[1].length === 1, 'RED (a page that begins behind the rewind\'s row, which draws the notice of that row, not asked): the range\'s pages tell it twice', { where: late2.where });
 
     // RED COPIES
     const bare = MUT.load('src/server/history-floor.js', changed('src/server/history-floor.js', [['  left.commit();\n', '']], 'no-rows'), 'no-rows'), x = cutTwice(able(await loaded(recs, { from: 20 })), bare), y = press(x, 35, recs[195].uuid), f = await files(x), p = (await older(x, 30, 40, true)).messages;
@@ -848,7 +846,7 @@ try {
     ok(oc.ok === true && gotO.every((x) => J(x) === J(wantO)), 'those kept as they are stand in the order the list had them, whatever their clocks say', { oc, unlike: gotO.map((x) => unlike(x, wantO)) });
     const byClock = plain(o, [...await upTo(o, AT, true, pagesBy('by-clock', [['const seated = (d) => Number.isInteger(d.seat);', 'const seated = () => false;']])), ...o.list()]);
     ok(J(byClock) !== J(wantO) && byClock.length === wantO.length && J(byClock.map((s) => JSON.parse(s)[2]).sort()) === J(wantO.map((s) => JSON.parse(s)[2]).sort()), 'RED (their place in the list not asked): the same cards in another order', byClock);
-    const CLOSE = MUT.write('src/server/card-lines.js', changed('src/server/card-lines.js', [['const CUTS_WAIT_MS = 2000,', 'const CUTS_WAIT_MS = 60000,'], ['(pos > to ? d.after < to - 1 : ', '(pos > to ? false : ']], 'its-page-alone'), 'its-page-alone', { esm: false }), edge = [await halves(HUB), await halves(routes('its-page-alone', null, [[`const HELD = require(${J(patient)});`, `const HELD = require(${J(CLOSE)});`]]))];
+    const CLOSE = MUT.write('src/server/card-lines.js', changed('src/server/card-lines.js', [['const CUTS_WAIT_MS = 2000,', 'const CUTS_WAIT_MS = 60000,'], [' || (pos > to && d.after < to - 1));', ');']], 'its-page-alone'), 'its-page-alone', { esm: false }), edge = [await halves(HUB), await halves(routes('its-page-alone', null, [[`const HELD = require(${J(patient)});`, `const HELD = require(${J(CLOSE)});`]]))];
     ok(J(edge) === J([[1, 1], [2, 1]]), 'a fact both sides tell, a page\'s end between the two (the old slab\'s page begins at line 30, so both stand on one there): one card; RED (only the page that lays it asked): two', { edge, sides, stands: [...o.mm().olderDues.values()].filter((d) => d.told && tide(d.c.card || {})).map((d) => [d.after, d.pos]) });
     // THE SEARCH: the file's own hit of that fact is the hub's, between the same two lines alone
     const seek = (hits) => LINES.findOwn(o.mm(), { hits, covered: [0, AT], notSearched: [] }, 'sessionstart', { end: AT, first: true, session: o.session }).hits.map((h) => [h.line, h.hubOnly === true]), first = LINES.findOwn(o.mm(), { hits: [], covered: [0, AT], notSearched: [] }, 'sessionstart', { end: AT, first: true, session: o.session }).hits[0];

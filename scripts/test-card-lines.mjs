@@ -1259,7 +1259,12 @@ try {
     const swapped = rh.session._normalizer; nos['not-held '] = await unreadAt(() => { rh.session._normalizer = hub10().mm; }); rh.session._normalizer = swapped;   // the list made anew while the file was read
     const mixed = await CL.recordsAt(rh.session, [noLine.id, rc[3].id, own.id, rc[0].id]);   // one that cannot be asked for says so in its own place, and the others are answered
     ok(J(mixed) === J([{ said: 'no-line' }, found[3], { said: 'no-record' }, found[0]]), 'a card that cannot be asked for says why in its own place, and the ones beside it are answered', mixed);
-    fs.appendFileSync(fp10, J(FILE10[line10(1)]) + '\n'); nos.twice = await recordAt(rh.session, rc[1].id);
+    // A RECORD WRITTEN AGAIN BELOW (src/read-once.js: a program that goes on with a conversation writes a stretch of it once more) is one record, at the line the list draws it; two records of one key are none
+    const placedOver = async (M = CL) => { const h = hub10(), c = h.tool(1); await M.place(h.session); return c.srcLine ?? null; }, copied = FILE10[line10(1)];
+    fs.appendFileSync(fp10, J(copied) + '\n'); const againAt = await recordAt(rh.session, rc[1].id), again1 = await placedOver();
+    const FOLDS0 = read('src/transcript-folds.js'), one10 = MUT.load('src/transcript-folds.js', anchored(FOLDS0, '(held.length === 1 || again || ', '(held.length === 1 || ', 'one-line'), 'one-line').create().keysAt(fp10, { ino: st10.ino, keys: [{ k: 't', v: 'toolu_e1' }] });
+    ok(J(againAt) === J(found[1]) && again1 === line10(1) && J([one10.lines, one10.twice]) === '[{},[0]]', `a record the file holds once more below: its card has the first of its lines (${again1}), and the byte of it; RED (one line alone taken for a record): it has none, and no cut of the list ever goes past it`, { againAt, again1, one10 });
+    fs.appendFileSync(fp10, J({ ...copied, message: { ...copied.message, content: copied.message.content.map((b) => ({ ...b, input: { command: 'another word' } })) } }) + '\n'); nos.twice = await recordAt(rh.session, rc[1].id);
     fs.writeFileSync(`${fp10}.new`, raw10); fs.renameSync(`${fp10}.new`, fp10); nos['file-moved'] = await recordAt(rh.session, rc[0].id);
     ok(Object.entries(nos).every(([k, r]) => J(r) === J({ said: k.trim() })), `each «no» of it by its word, and nothing beside it: ${Object.keys(nos).map((k) => k.trim()).join(', ')}`, nos);
   }
@@ -1285,7 +1290,7 @@ try {
     const KEYS = [{ k: 'p', v: 'pm-11' }, { k: 'p', v: 'pm-12' }, w(POSTED, WORDS), { k: 'l', v: PULL }], NONE = [{ k: 'p', v: 'pm-13' }, w(POSTED.replace('own line)', 'own bell)'), WORDS), w(POSTED + ' at once', WORDS), { k: 'l', v: `${PULL}1` }, { k: 'x', v: 'pm-11' }];
     ok(J(seek(KEYS)) === J([{ 0: 1, 1: 7, 2: 3, 3: 5 }, []]) && J(seek(NONE)) === J([{}, []]), 'another agent\'s message by the program\'s id of it or by its very words, also one a running turn took in, and a published change by its address at its first pointer; a record that only names them, words that end otherwise, a key of no kind: no line', { got: seek(KEYS), none: seek(NONE) });
     const FOLDS = read('src/transcript-folds.js'), folds = (from, to, tag) => MUT.load('src/transcript-folds.js', anchored(FOLDS, from, to, tag), tag);
-    ok(J(seek(KEYS, folds("(held.length === 1 || (held.length && x.k === 'l'))", '(held.length === 1)', 'one-pointer'))) === J([{ 0: 1, 1: 7, 2: 3 }, [3]]), 'RED (a change\'s pointers taken as one record twice): its card has no line');
+    ok(J(seek(KEYS, folds("(held.length === 1 || again || (held.length && x.k === 'l'))", '(held.length === 1 || again)', 'one-pointer'))) === J([{ 0: 1, 1: 7, 2: 3 }, [3]]), 'RED (a change\'s pointers taken as one record twice): its card has no line');
     // THE KEY OF A POSTED TEXT (src/group-card.js): the stretch begins where the card's words do, and never between the two halves of one character
     const lampAt = GC.recordedKeyOf(POSTED, WORDS), half = GC.recordedKeyOf(`${'x'.repeat(119)}\u{1f3ee}${'y'.repeat(200)}`, 'x'), short = GC.recordedKeyOf('  lit  ', 'lit');
     ok(lampAt.b.at === POSTED.indexOf(WORDS) && lampAt.v === WORDS.slice(0, 120) && lampAt.b.len === POSTED.length && half.v === 'x'.repeat(119) && J([short.v, short.b.at, short.b.len]) === '["lit",0,3]' && GC.recordedKeyOf('   ') === null && GC.recordedKeyOf(null) === null,

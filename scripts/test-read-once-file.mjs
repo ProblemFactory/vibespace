@@ -53,6 +53,16 @@ try {
         for (const l of lines) { asked++; const mine = lines.filter((x) => first(x) === first(l)), due = mine.find((x) => x >= begin && x < end) ?? mine[0]; if (place.at(l) !== due || place.own(l) !== (due === l) || place.above(l) !== (due < begin) || alone.at(l) !== mine[0] || !alone.above(l)) wrong.push([begin, end, l, place.at(l), due]); }
       }
     }
+    // …AND FOR A LIST THAT LET ITS HEAD GO SINCE, `now` the line it begins at: a record whose place was let go is held no more, though it stands again below
+    const lost = []; let held = 0, gone = 0;
+    for (const recs of Object.values(ALL)) {
+      const later = laterOf(recs), told = ONCE.runsOf([...later].sort((a, b) => a[0] - b[0]).flat()), lines = recs.map((_, i) => i), first = (l) => later.get(l) ?? l, mineOf = lines.map((l) => lines.filter((x) => first(x) === first(l)));
+      for (let begin = 0; begin <= recs.length; begin += 3) for (const end of [begin + 12, recs.length]) for (let now = begin; now <= recs.length + 1; now += 4) {
+        const place = ONCE.placesFor(told, { begin, end, now });
+        for (const l of lines) { const mine = mineOf[l], was = mine.find((x) => x >= begin && x < end) ?? mine[0], due = was >= now ? was : mine[0]; if (due !== was) gone++; if (was >= now && was !== mine[0]) held++; if (place.at(l) !== due || place.own(l) !== (due === l) || place.above(l) !== (due < now)) lost.push([begin, end, now, l, place.at(l), due]); }
+      }
+    }
+    ok(lost.length === 0 && held > 1000 && gone > 1000, `…and for a list that let its head go since: the place its load gave the record where the list has it still (${held} times), else the first line (${gone} times it was another)`, lost.slice(0, 4));
     ok(wrong.length === 0 && asked > 5000, `a record's one place for a window, ${asked} times: the least of its lines the window's list was loaded from, else its first; a second place written after the load is not in that list. With no list: the first, all of them above`, wrong.slice(0, 4));
   }
 

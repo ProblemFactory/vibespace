@@ -10,6 +10,7 @@
 //      words; the lines about a page past their bound
 //      What the list has from the output ring alone (the ring kept from before, the conversation since grown elsewhere) stands once
 //   §4 THE ANCHOR that stands on two lines
+//   §5 A LIST THAT LET ITS HEAD GO (a floor): what stood in it, and is written again below
 import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import fs from 'node:fs';
 import { again, call, stretch, near, file, FILES } from './lib/twice-written.mjs';
@@ -28,7 +29,7 @@ await section('§1 the pages above a list', async () => {
   ok(premises.length === 0, `a premise: ${at.windows} windows, the fact of each file home, and each stamp says which bytes its list was read from`, premises.slice(0, 2));
   ok(bad.length === 0 && at.passed > 100 && at.range > 20 && at.pages > at.walks, `${Object.keys(ALL).length} files, ${at.windows} lists, ${at.walks} walks up in ${at.pages} pages (${at.range} of the range's cards): the pages and the list are the twin, card by card, whoever draws the pages; ${at.passed} lines above the lists have their place in them`, bad.slice(0, 3));
   // WHAT THE LIST HOLDS IS THE LIST's, ON BOTH ROADS (主开发 r18016): it was read with nothing of what stands above it, so it draws such a record itself, and the page above leaves it out though it has its first line
-  const plain = await windowNear(FILES['three places'], { from: 25 }), firsts1 = doorWith('first-lines', { route: [['(road.ranges ? places.now : places.list)', 'places.alone']] }); await known(plain); await known(plain, firsts1);
+  const plain = await windowNear(FILES['three places'], { from: 25 }), firsts1 = doorWith('first-lines', { route: [['above = places && places.list,', 'above = places && places.alone,']] }); await known(plain); await known(plain, firsts1);
   const line1 = async (door, on) => { const p = await upward(plain, 2000, { door, on }); return [p.map((x) => x.cards || null), differs(plain, p)]; }, [mine1, own1, set1] = [await line1(DOOR, true), await line1(DOOR, false), await line1(firsts1, true)];
   ok(mine1[0].length > 0 && mine1[0].every((c) => c === 'range') && mine1[1] === null && own1[0].every((c) => c === 'lane') && own1[1] === null, 'what the list holds is on no page, drawn by the walk or by the hub itself, and each page says which', [mine1, own1]);
   ok(!!set1[1] && set1[1].twiceN > 0 && set1[1].lostN === 0, 'RED (a page of the walk by the first lines, whatever the list holds): the pages repeat the list', set1);
@@ -182,5 +183,29 @@ await section('§4 the anchor that stands on two lines', async () => {
   const id = mute.recs[mute.begin].uuid, last = mute.recs.map((r) => r.uuid).lastIndexOf(id); const both = []; for (const door of [DOOR, guess]) { const r = await ask(mute, { before: id, count: '6' }, { on: true, door }); both.push([r.anchor || null, r.cause || null, r.toLine ?? null]); }
   ok(last === mute.begin && J(both[0]) === J([null, null, mute.begin]), 'the same card of a list that does not say which bytes it was read from: the page goes up to its last place, where that list begins', { both, last, begin: mute.begin });
   ok(both[1][0] === null && both[1][2] === placesOf(mute.recs)(mute.begin) + 1 && both[1][2] < mute.begin - 5, 'RED (its first line taken for the list\'s): the page ends there, and what lies between is asked by nobody', both);
+});
+
+await section('§5 a list that let its head go', async () => {
+  // A LIST THAT LET ITS HEAD GO (a floor, src/server/history-floor.js; 主开发 r18016, r18081 (6)) has none of what stood in it, though its load did. A file of three hundred lines, a word, the three hundred again and
+  // more behind. BETWEEN: the list begins between the two places, and nothing says that the second was written again (a card known to be of the part above the begin never leaves: src/history-rows.js), so it lets
+  // go of fifty lines of the second place: they are shown at their first line, whoever draws the page (the walk draws a record there and at no other). INSIDE: the list begins inside the first place and lets go
+  // of a part of that. They stand once more below the floor, which the load passed over: no list shows them there, so they are not the list's. A page of an older release says no `mark` and is answered alike
+  const FLOOR = mod('src/server/history-floor.js'), S = Array.from({ length: 30 }, (_, i) => stretch(`floor${i}`)).flat(), F = file(S, near('f1'), () => again(S), Array.from({ length: 16 }, (_, i) => stretch(`rest${i}`)).flat()), first0 = placesOf(F);
+  const HELD = '{ begin: at.held[0], end: at.held[1], now: Math.max(at.held[0], from), to: m.line }', asLoaded = doorWith('as-loaded', { keep: [[HELD, '{ begin: at.held[0], end: at.held[1], to: m.line }']] }), fromNow = doorWith('from-now', { keep: [[HELD, '{ begin: Math.max(at.held[0], from), end: at.held[1], to: m.line }']] });   // stale-pins: kept — the red copy's own text
+  const cutOf = async (from, AT) => {
+    const z = await windowNear(F, { from }), load = z.begin; for (let i = 0; i < 6 && (await LINES.place(z.session)).said !== 'nothing-to-place'; i++);
+    const card = z.list().find((m) => m.srcLine === AT), were = z.list().length, took = FLOOR.cutHead(z.session, { id: card && card.id, line: AT, byte: startsOf(F)[AT], ino: z.stamp.ino, dev: z.stamp.dev });
+    z.begin = AT; for (const door of [DOOR, asLoaded, fromNow]) await known(z, door);
+    const byLoad = placesOf(F, load, F.length), byNow = (l) => (byLoad(l) >= AT ? byLoad(l) : first0(l));
+    const due = twinOf(F, byNow), up = async (on, count, door = DOOR, more = {}) => { const g = await upward(z, count, { on, door, more }); return [differs(z, g, due), [...new Set(g.map((x) => x.cards || null))].join()]; };
+    return { load, took, went: were - z.list().length, byLoad, byNow, up, shown: [await up(true, 2000), await up(true, 37), await up(false, 2000), await up(false, 37), await up(true, 2000, DOOR, { mark: '' })] };
+  };
+  const between = await cutOf(S.length, S.length + 52), inside = await cutOf(100, 200), said = ({ load, took, went }) => ({ load, took, went });
+  ok(between.took.ok === true && between.load >= S.length && between.load <= S.length + 2 && between.went >= 40 && between.byLoad(5) === S.length + 7 && between.byNow(5) === 5 && between.byNow(60) === S.length + 62, 'a premise: a list begun between the two places of a stretch lets go of the first fifty lines of the second', said(between));
+  ok(inside.took.ok === true && inside.load > 90 && inside.load < 120 && inside.went > 50 && inside.byLoad(150) === 150 && inside.byNow(150) === 150 && inside.byNow(20) === S.length + 22, 'a premise: a list begun inside the first place lets go of a part of that, which stands once more below', said(inside));
+  for (const [k, x] of Object.entries({ between, inside })) ok(x.shown.every(([d]) => d === null) && x.shown[0][1] === 'range' && x.shown[1][1] === 'range' && x.shown[2][1] === 'lane' && x.shown[4][1] === '', `the pages above it (begun ${k}): each record once, on the walk's pages and on the hub's own, whole and 37 lines at a time, and for a page of an older release`, x.shown);
+  const [gone1, gone2] = [(await between.up(true, 2000, asLoaded))[0], (await inside.up(true, 2000, fromNow))[0]];
+  ok(!!gone1 && gone1.lostN === 10 && gone1.missing.every((x) => x.startsWith('tool ')) && gone1.twiceN === 0, 'RED (by the places the load gave): the ten calls of what was let go are nowhere', gone1);
+  ok(!!gone2 && gone2.lostN > 50 && gone2.twiceN === 0, 'RED (the places counted anew from the floor): what the load drew at its first place, and is written again below the floor, is nowhere', gone2);
 });
 report();

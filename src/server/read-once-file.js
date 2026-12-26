@@ -8,9 +8,9 @@
 //     anew under its own number is another file: every ask has the fact judged by the line it was told to (`toldOf`: does it begin where it did; src/adapters/codex.js jsonlGapInfo), and
 //     one that does not hold is none until the next look.
 //   · TWO RULES ON A FILE. `list`: a record the asking window's list holds has its place there, and the pages above leave it out. `alone`: each record at its first line. By the second go a
-//     jump's pages: the list is not on the screen, and the first lines are the order things were said in. `now` is the first rule for a list that let go of its beginning (a floor: 主开发 r18016):
-//     counted from the line it begins at now, for a record that stood in what it let go has no place in it any more. The range's cards go by it: the whole file's conversion draws a record at
-//     its first line and at no other, so one written twice above the list stands there, and one the list holds is the list's.
+//     jump's pages: the list is not on the screen, and the first lines are the order things were said in. A LIST THAT LET GO OF ITS BEGINNING (a floor: 主开发 r18016) holds what it holds now:
+//     a record that stood in what it let go has no place in it any more, written again below or not (the list drew it at the one place its load gave it). Whoever draws the page goes by it: the whole
+//     file's conversion draws a record at its first line and at no other, so one written twice above the list stands there, and one the list holds is the list's.
 //   · WHO HAS NONE: a harness whose cards carry no record's id, a paired machine's file (its pages show every place, as ever), a conversation in several files.
 const ONCE = require('../read-once.js');
 
@@ -36,7 +36,7 @@ function look(fp, backend, row) {
 /** What is known of a file, for its facts to be judged with (transcript-service gapInfo `told`): null, nothing */
 const toldOf = (fp) => (KEPT.get(fp) || {}).mark || null;
 /** The places of the file `gap` was read from (transcript-service gapInfo: `gap.read` = its numbers, the lines the asking window's list was read from, and what of the fact holds in it) →
- *  { list, now, alone, known }, each src/read-once.js placesFor, `known` = is the list's own place told (without it `list` is `alone`); null: nothing in it is known to be written twice */
+ *  { list, alone, known }, each src/read-once.js placesFor, `known` = is the list's own place told (without it `list` is `alone`); null: nothing in it is known to be written twice */
 function placesOf({ fp, gap, backend, host = null } = {}) {
   const at = gap && gap.read;
   if (!fp || !at || !at.fid || gap.parts || host || !cardUuid(backend)) return null;
@@ -45,9 +45,8 @@ function placesOf({ fp, gap, backend, host = null } = {}) {
   while (KEPT.size > KEEP) KEPT.delete(KEPT.keys().next().value);
   if (!row.out && !(same && m.line >= gap.totalLines) && steady() - row.at >= AGAIN_MS) look(fp, backend, row);
   if (!same || !m.runs.length) return null;
-  const alone = ONCE.placesFor(m.runs, { to: m.line });
-  const list = at.held ? ONCE.placesFor(m.runs, { begin: at.held[0], end: at.held[1], to: m.line }) : alone, from = gap.ceiling === 'stamp' ? gap.tailStartLine : 0;
-  return { list, now: at.held && from > at.held[0] ? ONCE.placesFor(m.runs, { begin: from, end: Math.max(from, at.held[1]), to: m.line }) : list, alone, known: !!at.held };
+  const alone = ONCE.placesFor(m.runs, { to: m.line }), from = gap.ceiling === 'stamp' ? gap.tailStartLine : 0;   // from: the line the list begins at now, past the one it was loaded from where a floor stands
+  return { list: at.held ? ONCE.placesFor(m.runs, { begin: at.held[0], end: at.held[1], now: Math.max(at.held[0], from), to: m.line }) : alone, alone, known: !!at.held };
 }
 
 const PAGES = 4;
