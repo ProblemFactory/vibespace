@@ -1486,7 +1486,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const r = norm(ref);
     if (isDeviceHandle(fp) || r.host) return { notHere: 'device' };   // the hub's own copy of such a file too (主开发 r16782, row 8): its list has no stamp, so nobody could say where these cards end and the list begins
     if (!(waitMs > 0)) return { notHere: 'late' };   // an earlier page of the same ask waited it out
-    const q = { kind: 'range', a: fromLine, b: toLine, ...(down ? { down: true } : {}), ...(Number.isFinite(ceil) ? { ceil } : {}), ...(apart ? { apart: true } : {}), maxBytes: RANGE_BYTES, prefix, threadId: r.sessionId, sent: require('./sent-provenance.js').rowsOf(r.sessionId) || [], hideEmptyHooks: hideEmptyHooksNow() };
+    const q = { kind: 'range', a: fromLine, b: toLine, ...(down ? { down: true } : {}), ...(Number.isFinite(ceil) ? { ceil, ...(stamp && Number.isFinite(stamp.began) ? { began: stamp.began } : {}) } : {}), ...(apart ? { apart: true } : {}), maxBytes: RANGE_BYTES, prefix, threadId: r.sessionId, sent: require('./sent-provenance.js').rowsOf(r.sessionId) || [], hideEmptyHooks: hideEmptyHooksNow() };
     // E4 law (b), 主开发 r9600: ONE WALK A CONVERSATION — a walk of this pass in flight (an attach's, a first turn's) is JOINED within this
     // page's own wait (a person waits here: the walk's pages go first from now, law c), then the range is asked; past the wait: «late»
     const key = walkKey(fp, prefix, r.sessionId);

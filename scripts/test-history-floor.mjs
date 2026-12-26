@@ -125,7 +125,7 @@ try {
     // one that no landing stamped: the step stamps it itself, from the file its caller read
     const u = await born(recs, { at: tellAt }); u.session._residentStart = null;
     const r = cut(u, AT), bad = await seam(u, W, AT);
-    ok(r.ok === true && J(u.session._residentStart) === J({ ino: u.st.ino, dev: u.st.dev, byte: bytesTo(recs, AT), runCut: null, skipped: 0, held: false }) && bad.length === 0, 'born here and stamped by nobody: the step gives it the stamp its older pages are read by', { r, stamp: u.session._residentStart, bad });
+    ok(r.ok === true && J(u.session._residentStart) === J({ ino: u.st.ino, dev: u.st.dev, byte: bytesTo(recs, AT), runCut: null, began: 0, skipped: 0, held: false }) && bad.length === 0, 'born here and stamped by nobody: the step gives it the stamp its older pages are read by', { r, stamp: u.session._residentStart, bad });
     // the counted line of the notices, which wears no id of its store's
     const line = (s) => counted(s, when(31) + 10000), C = await loaded(recs, { stores: line, live: false, lines: false }), c = await loaded(recs, { from: 20, stores: line });
     const had = c.list().filter((m) => kindOf(m) === COUNTED).length, rc = cut(c, AT), badc = await seam(c, C, AT);
@@ -137,7 +137,7 @@ try {
     const recs = chat(LONG), w = await loaded(recs, { from: 20, stores: fill }), mm = w.mm(), pos = new Map(w.list().map((m, i) => [m.id, mm.posOf(i)])), total = mm.total, n = w.ops.length;
     w.session._residentStart = { ...w.session._residentStart, kept: { marks: 3 }, load: { from: bytesTo(recs, 20), to: w.st.size }, ahead: true, skipped: 2, held: true };   // the reader's other words: two of them speak of the first record, three of the load
     const was = w.session._residentStart, r = cut(w, AT), ops = w.ops.slice(n), floor = w.session._historyFloor;
-    ok(J(w.session._residentStart) === J({ ...was, byte: bytesTo(recs, AT), skipped: 0, runCut: null, held: false }), 'the stamp: the floor\'s byte, nothing skipped and nothing held over at a record\'s own start; the rest as the load said it, the bytes it was read from too (row B-54e3: src/read-once.js placesFor asks them)', { was, now: w.session._residentStart });
+    ok(J(w.session._residentStart) === J({ ...was, byte: bytesTo(recs, AT), skipped: 0, runCut: null, held: false, began: was.byte }), 'the stamp: the floor\'s byte, the one it was loaded from beside it, nothing skipped and nothing held over at a record\'s own start; the rest as the load said it, the bytes it was read from too (row B-54e3: src/read-once.js placesFor asks them)', { was, now: w.session._residentStart });
     ok(J(floor) === J({ at: r.at, line: AT, file: mod('src/transcript-service.js').fileMark(w.conv, w.st.dev, w.st.ino), epoch: Number(w.session._normEpoch) || 0 }) && Object.isFrozen(floor), 'the floor: its position, its line, its file\'s mark, the epoch its position counts in', floor);
     ok(ops.length === 1 && J(ops[0]) === J({ op: 'historyFloor', historyFloor: floor }), 'one op to every page that holds it, and nothing about the questions that wait', ops.map((o) => [o.op, o.subtype || null]));
     ok(mm._leftRows.n === r.at && [...pos].every(([id, p]) => p >= r.at || mm._leftRows.idOf(p) === id) && mm._leftRows.struck === 0, 'a row of each card that left, at the place it had (§12 reads them)', { n: mm._leftRows.n, at: r.at });
@@ -193,6 +193,17 @@ try {
     const r = cut(w, AT), drawn = [];
     for (const on of ROADS) { const p = (await older(w, 20, AT, on)).messages.find((m) => m.toolCallId === c.toolCallId); drawn.push([!!p, p && p.permission ? 'its ask' : 'no ask', J((p && p.content) || null).includes('four')]); }
     ok(r.ok === true && Number.isInteger(line) && J(drawn) === J([[true, 'no ask', true], [true, 'no ask', true]]), 'a call whose ask was settled leaves with the others; the older page draws it with its result, and without the word that it was denied (a limit, named)', { r, drawn });
+  });
+  // WHAT A LATER RECORD ADDS TO A CARD THAT LEFT (主开发 r17826): a hook's two records are one card, and a person's message between them is a place where a list may begin. The list kept the card's key and draws
+  // nothing for the second; the older page takes it, by the byte the list was loaded from (`began`). A list loaded between the two has the second in a card of its own till that leaves too
+  await section(async () => {
+    const hook = (t, words) => ({ type: 'attachment', uuid: uid(), ...stampOf(t), attachment: { type: 'hook_success', hookName: 'Stop:floor', hookEvent: 'Stop', content: words } });
+    const recs = chat(LONG, { 49: () => hook(when(50) - 1000, 'the hook said it'), 51: () => hook(when(50) + 2000, 'the hook said it again, and longer') }), W = await loaded(recs), hooks = (list) => list.filter((m) => J(m.content).includes('the hook said it')).length;
+    const cutTo = async (from, floors, F) => { const w = await loaded(recs, { from }); const cuts = floors.map((at) => cut(w, at, F).ok); return [cuts.every(Boolean), (await seam(w, W, floors.at(-1), { roads: [true] })).length, w.session._residentStart.began === bytesTo(recs, from)]; };
+    const LISTS = { 'loaded whole': [0, [AT]], 'loaded from line 20': [20, [AT]], 'cut twice': [20, [40, AT]], 'loaded between the two': [50, [AGAIN]] }, got = {}, red = {}, floorWith = (tag, edits) => MUT.load('src/server/history-floor.js', changed('src/server/history-floor.js', edits, tag), tag), blind = floorWith('no-began', [[' began: Number.isFinite(stamp.began) ? stamp.began : stamp.byte,', '']]);
+    for (const [name, [from, floors]] of Object.entries(LISTS)) { got[name] = await cutTo(from, floors, FL); red[name] = (await cutTo(from, floors, blind))[1]; }
+    ok(hooks(W.list()) === 1 && Object.values(got).every((x) => J(x) === '[true,0,true]'), 'a hook\'s second record behind the floor stands in the card of the first, on the older page, and nowhere twice: ' + Object.keys(LISTS).join(', '), got);
+    ok(J(Object.values(red).map((n) => n > 0)) === '[true,true,true,false]', 'RED (the stamp says nothing of where the list was loaded from): its words are on no page', red);
   });
   // THE SEARCH INDEX, a batch of it refused behind a cut: a card kept for the older pages is sent again with them, and is none of those that left the list. By the CARD's id: a notice's
   // due goes by its store's

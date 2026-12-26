@@ -1241,7 +1241,8 @@ function transcriptConvert(fp, backend, q = {}, page = null) {
       // is still paired (the resident draws no card for a result whose call it never saw)
       const ceil = Number.isFinite(Number(q.ceil)) && Number(q.ceil) > 0 ? Math.min(whole, Number(q.ceil)) : null;
       if (q.down) { while (b - a > 1 && endOf(b) - endOf(a) > lim) b--; } else { while (b - a > 1 && endOf(b) - endOf(a) > lim) a++; }
-      const r = HP.rangeAt(e.pass, lineAt, a, b, { ceil, apartBelow: q.apart === true && !q.down, apartAbove: q.apart === true && !!q.down, anew: true });   // `apart`: the page it joins was drawn by itself
+      const lineFrom = (byte) => { let lo = 0, hi = ent.totalLines; while (lo < hi) { const m = (lo + hi) >>> 1; if (ent.offsets[m] < byte) lo = m + 1; else hi = m; } return lo; };   // the first line that begins at that byte or behind it
+      const r = HP.rangeAt(e.pass, lineAt, a, b, { ceil, own: ceil !== null && Number.isFinite(q.began) ? lineFrom(q.began) : null, apartBelow: q.apart === true && !q.down, apartAbove: q.apart === true && !!q.down, anew: true });   // `apart`: the page it joins was drawn by itself
       return { messages: r.messages, from: r.from, to: r.to, cp: r.cp };
     }
     return { at: e.pos, lines: whole, done: e.pos >= whole && whole === ent.totalLines, checkpoints: e.pass.checkpoints.length, bytes: passBytes(e) };

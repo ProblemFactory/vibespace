@@ -35,10 +35,9 @@ const CUT_MAX = 10000;
 
 /** WHO HOLDS A CARD's ID, AND WHAT THE CUT DOES THERE. A card above a list's start is a case the tree has a table for already: CARRIED (src/history-pass.js), the maps
  *  by which a later record reaches an earlier card. Its two words are the cut's: «fold» = the key STAYS (a later record of a card that left is that card's own words: it draws
- *  nothing here) · «window» = the leaving id goes. OWED BEFORE THE FIRST CALLER (no product code cuts a list today): the older page that has the card takes such words only from above the list's
- *  first line (src/history-pass.js rangeIn), so of a hook's or a safety stop's two records with a floor between them the later one would be on no page: a page has to be told which line the list was
- *  LOADED from. A third is the cut's own, «row»: the key goes, for the card's row answers for it (ROWED, below). Here the holders that table does not name, each with its word; the suite holds every
- *  holder of the re-key's census (src/server/card-lines.js REKEY_HOLDERS) to one of the two lists */
+ *  nothing here, and the older page that has the card takes it from the list's own lines: src/history-pass.js rangeIn, `own`, told by the byte the list was loaded from, `began` of its
+ *  stamp) · «window» = the leaving id goes. A third is the cut's own, «row»: the key goes, for the card's row answers for it (ROWED, below). Here the holders that table does not name, each
+ *  with its word; the suite holds every holder of the re-key's census (src/server/card-lines.js REKEY_HOLDERS) to one of the two lists */
 const BESIDE = Object.freeze([
   ['messageIndex', 'window', 'the cards by id'],
   ['_floatFacts', 'window', 'the facts of messages not read yet, and the card each rides before'],
@@ -197,7 +196,7 @@ function cutHead(session, { id, line, byte, ino, dev } = {}) {
   const holders = LEAVES.filter((name) => name !== 'messageIndex' && mm[name] != null).map((name) => [name, without(mm[name], gone)]).filter(([name, v]) => v !== mm[name]).map(([name, v]) => [name, name === '_askIds' && v && !v.size ? null : v]);   // an empty set of asks reads «nothing waits» while a helper's may stand with no card
   // …and those as long as the whole conversation: the cards by id, and what a row answers for (ROWED). No second one is made of them: what leaves goes out of them, below
   const rowed = Object.entries(ROWED).map(([name, goes]) => { const v = mm[name]; return v instanceof Map && v.size ? [v, goes(v, above, (x) => gone.has(x) || left.findId(x) >= 0, `${mm.sessionId}:`)] : null; }).filter(Boolean);
-  const start = { ...stamp, byte, skipped: 0, runCut: null, held: false };   // the rest as it was: `load` and `records` (which bytes the records were read from, and how many, do not move with a floor), `ahead` (nothing here proves it may go), `ring` (names)
+  const start = { ...stamp, byte, began: Number.isFinite(stamp.began) ? stamp.began : stamp.byte, skipped: 0, runCut: null, held: false };   // `began`: the byte the list was loaded from, whatever its floor: which cards that left are its own (the older pages ask it). The rest as it was: `load` and `records` (which bytes the records were read from, and how many, do not move with a floor), `ahead` (nothing here proves it may go), `ring` (names)
   const floor = Object.freeze({ at, line, file: require('../transcript-service.js').fileMark(conv, start.dev, start.ino), epoch: epochOf(session) });   // the epoch its position counts in: the op, the attach and a page's answer all carry this object, and a window holds the number against the one it is drawn from
 
   left.commit();

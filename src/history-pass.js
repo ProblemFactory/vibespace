@@ -392,8 +392,10 @@ function rangeAt(pass, entryAt, a, b, opts) { return withInputs(pass.inputs, () 
  *  below was drawn by itself (none past b), else to `ceil`; and under a page drawn by itself (`apartAbove`) it draws them itself, for that one has not got them.
  *  TOLD OF A HOOK, A SAFETY STOP AND A DOCUMENT's PAGE PICTURES. NAMED: what a later record adds to a code change's card or to a card of a grown shape is not fitted so: under a page drawn by itself no page
  *  shows it, and the page above the list shows it in its card though the list has it in one of its own.
+ *  `own` = the line the list was LOADED from, where a floor has let its oldest cards go (主开发 r17826): what stands beside the page is that list with its head cut off. A card of its own that left keeps its key there
+ *  (src/server/history-floor.js), so the list draws nothing for a later record that completes it, and this page takes such a record wherever it stands; for a card from above `own` the list draws one of its own, as ever.
  *  `anew`: `entryAt` makes a line's record at each ask (the worker parses it from the file), so it is fed as it is; else a copy of it, for a record fed twice must not carry the first feed's marks */
-function rangeIn(pass, entryAt, a, b, { ceil = null, apartBelow = false, apartAbove = false, anew = false } = {}) {
+function rangeIn(pass, entryAt, a, b, { ceil = null, own = null, apartBelow = false, apartAbove = false, anew = false } = {}) {
   let cp = null;
   for (const c of pass.checkpoints) { if (c.line <= a) cp = c; else break; }
   if (!cp) throw new Error(`no checkpoint at or below line ${a}`);
@@ -470,11 +472,13 @@ function rangeIn(pass, entryAt, a, b, { ceil = null, apartBelow = false, apartAb
   // 主开发 r9612 (must two), r18016: A SEAM LOSES NO WORDS. A card of a fold kind drawn here takes the later records that complete it, as the whole does: a hook's, a safety stop's and a document's page
   // pictures (主开发 r16782: records of pictures alone, one behind another, are ONE card) — the lines that folded into it in the pass (pass.folds), fed once (they only fold); a code-change card's and a drift
   // card's — the pass's own copy (this page's card with its content as the whole leaves it: those maps name it, so the pass keeps it whole). ONLY THOSE BELOW WHICH THE PASS DRAWS (`till`, the head): there
-  // the page they stand on draws nothing for them; from there on they stand in a card of their own, so this page's copy is never the pass's, which holds them. At most
+  // the page they stand on draws nothing for them; from there on they stand in a card of their own, so this page's copy is never the pass's, which holds them; and those in the list that a card of the list's own
+  // waits for, though it left (`own`, the head). At most
   // FOLD_LINES_MAX lines a card: a sixty-fifth completing line is not drawn (a named limit)
   const till = edge ?? Infinity;
-  const folded = (m) => (pass.folds && pass.folds.get((cutOff.get(m.id) || m).id)) || [], taken = (m) => folded(m).filter((l) => l >= k && l < till);
-  for (const m of minted) if (folded(m).some((l) => l >= till) || (edge !== null && m.imageAttachment === true && folded(m).length >= FOLD_LINES_MAX)) atSeam.add(m.id);   // (past the bound no line is noted: where the rest stand is not known)
+  const listsOwn = (m) => useCeil && own !== null && Number.isInteger(m.srcLine) && m.srcLine >= own, ours = (m) => (l) => l < till || (l >= ceil && listsOwn(m));
+  const folded = (m) => (pass.folds && pass.folds.get((cutOff.get(m.id) || m).id)) || [], taken = (m) => folded(m).filter((l) => l >= k).filter(ours(m));
+  for (const m of minted) if (!folded(m).every(ours(m)) || (edge !== null && m.imageAttachment === true && folded(m).length >= FOLD_LINES_MAX)) atSeam.add(m.id);   // (past the bound no line is noted: where the rest stand is not known)
   {
     const fl = [...new Set(minted.flatMap(taken).filter((l) => !far.includes(l)))].sort((x, y) => x - y);
     for (const l of fl) { const r = fresh(entryAt(l)); if (r) feedS(mm, r); }
