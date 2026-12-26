@@ -76,7 +76,7 @@ export function standsText(b, t = (s) => s) {
   if (by && by.what === 'unread') return t('VibeSpace could not read what runs on this machine, so it is not known whether something still runs on this profile — press Stop again, and VibeSpace looks once more');
   if (!pid) return by && Array.isArray(by.procs) && !by.procs.length ? t('This browser is not marked as stopped yet — press Stop again, and VibeSpace checks whether anything still runs on this profile') : '';
   if (by.what === 'elsewhere' && by.folder) return t('Something still runs on this profile (process {pid}) and was not ended, because it seems to have been started from another VibeSpace folder ({folder}) — stop it in that VibeSpace, or end it by hand if that one is gone, then press Stop again', { pid, folder: String(by.folder) });
-  return by.what === 'unproven' ? t('Something still runs on this profile (process {pid}) and was not ended, because VibeSpace cannot prove that it started it — end it on the machine VibeSpace runs on, then press Stop again', { pid }) : '';
+  return by.what === 'unproven' ? t('Something still runs on this profile (process {pid}) and was not ended, because VibeSpace cannot prove that it started it — end it on the machine VibeSpace runs on (a VibeSpace terminal window there will do), then press Stop again', { pid }) : '';
 }
 
 /** The state's sentences by priority: stuck (warn) > unavailable (warn) > leave-page dialogs accepted (warn) >
