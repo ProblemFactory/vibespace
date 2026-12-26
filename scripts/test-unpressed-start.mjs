@@ -3,6 +3,7 @@
 // a person's press ends that program. An automation's own start (a key's `conversations.resume`) looks instead, on this machine, on a paired one and on one by ssh: whoever writes it lives on, and the start is
 // refused by name, by the word `still_runs_there`. Where that look was not answered to its end, a person's start goes on with its warning, and an automation's asks for another moment.
 // The REAL create, its three starts, the sweep's own runner and the hub's reopen; the machine is a stand-in with one program on it, which does what the text it is handed does. Nothing is spawned.
+// So is a start for what was sent to an ended conversation (a wake): it stays owed, and whoever sent it hears where it waits (⑤ ⑥).
 // (the text itself, over living programs: scripts/test-writer-sweep.mjs; the words the agent hears of it: scripts/test-conversation-resume.mjs)
 // Run: node scripts/test-unpressed-start.mjs
 import { anchored, scratchDir, scratchHome } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
@@ -10,6 +11,7 @@ import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { REPO, J } from './layout-dup-world.mjs';
 import { runWorld, quiet } from './live-run-world.mjs';
+import { sweepLanding, spellWatch } from './lib/park-landing.mjs';   // the park's landing after each fired timer, one text for every suite of the deliverer
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -108,5 +110,57 @@ say('— ④ A PERSON WHO ASKS FOR IT IN THE SAME MOMENT, a machine that lets no
   ok(!!denied && denied.code !== 'store_unread' && !/in a moment/.test(denied.message) && denied.hostId === HOST.id && !!gone && gone.code === 'store_unread', 'a machine whose own list lets nobody look is told by that name, and never as one to ask again in a moment', { denied, gone });
   const bare = ['claude', 'opencode'].map((backend) => [backend, load('src/resume-store.js').hasWriterSweep(backend), LN.lookUnheard(MARK, { backend }, HOST, new Error('no')) !== null]);
   ok(same(bare, [['claude', true, true], ['opencode', false, false]]) && LN.lookUnheard({}, { backend: 'claude' }, HOST, new Error('no')) === null, '…and an agent program that brings no sweep has nothing to look with: it is started as ever, and so is a person\'s', bare);
+}
+
+say('— ⑤ A START FOR WHAT WAS SENT TO AN ENDED CONVERSATION (a wake): it ends nobody either');
+{
+  const WAKE = { by: 'system:deliveries', endsNone: true, still: () => null }, wake = await each(WAKE), cut = await each(WAKE, { on: { cut: true, says: '' } });
+  ok(every(wake, (x, n) => !x.ok && x.code === 'still_runs_there' && x.why.includes(`on ${n} (process ${PID})`) && x.lives && x.starts === 0 && x.looks === 1 && x.sweeps === 0) && every(cut, (x) => !x.ok && x.code === 'store_unread' && x.starts === 0), 'a program that VibeSpace does not know runs it: on each of the three it lives on and nothing starts; nor where the look was cut before its end', { wake, cut });
+  const UNSAID = M.load(IRF, anchored(read(IRF), '...(endsNone ? { _endsNone: true } : {}), frames,', 'frames,', 'the reopen does not say it'), 'wake-unsaid'), red = await each(WAKE, { reopen: UNSAID });
+  ok(every(red, (x) => x.ok && !x.lives && x.starts === 1), 'RED, the reopen does not hand that on: on each of the three that program is ended for a message', red);
+  const REPLY = { by: 'human:me' }, met = await bring('the laptop', [WAKE, REPLY]);
+  ok(met.says[0].code === 'still_runs_there' && met.says[1].ok && met.starts === 1 && !met.m.lives, '…a person\'s reply that met it on its way asks for itself, and is a person\'s press', met.says);
+  // the wakes' own road: it asks for such a start, gives its claim on the words back, and stays owed
+  const DWF = 'src/server/delivery-wake.js', road = async (by, no) => {
+    const claims = [], asked = [], o = by.create({ resumeLine: load('src/server/resume-line.js').createResumeLine({ start: (e) => e.payload.run(e), log() { } }), getStashHandover: () => ({ heldWhyOfWake: () => null, claimForWake: () => { claims.push('claimed'); return { ok: true }; }, releaseWake: () => { claims.push('given back'); } }), log() { },
+      seams: { keyOf: (c) => ({ sessionKey: 'claude:' + c }), factsOf: async () => ({ goal: 'none', timerMark: null, queue: 0, mode: 'chat', cwd: '/w', hostId: null, kept: true, stopReason: 'dead-socket-at-boot', stoppedAt: 5 }), isArchived: () => false, rowOf: () => ({ headless: true, resumeContinues: 'goal' }), reopen: async (_i, how) => { asked.push(how.endsNone); return { ok: false, ...no }; } },
+      spendGuard: { authorize: () => ({ ok: true }) }, identityOf: () => ({ key: 'slot-1', name: 'Personal' }), quotaVerdictFor: () => ({ usable: true }), usageCacheKeyFor: () => 'k-1' });
+    const r = await o.onEndedWake(CID(), { id: 'e-1', producer: 'jobs', spendReason: 'job-notification', meta: { jobId: 'jb-1', jobName: 'nightly' } });
+    return [r.outcome, r.code || null, r.outside === true, claims.join(), asked.join()].join(' · ');
+  };
+  const NO = [{ code: 'still_runs_there', why: 'it runs there' }, { code: 'store_unread', why: 'nobody could look' }], says = [], ENDED = M.load(DWF, anchored(read(DWF), 'if (r && r.ok === false && [STILL_RUNS, LOOK_UNREAD].includes(r.code)) {', 'if (false) {', 'that wake is over'), 'wake-over');
+  for (const by of [load(DWF), ENDED]) for (const no of NO) says.push(await road(by, no));
+  ok(same(says, ['held · still_runs_there · true · claimed,given back · true', 'held · store_unread · true · claimed,given back · true', 'failed ·  · false · claimed,given back · true', 'failed ·  · false · claimed,given back · true'].map((x) => x.replace('·  ·', '· null ·'))), 'the wake that meets either stays owed, and its claim on the words is given back (RED: it is over, and nothing asks again)', says);
+}
+
+say('— ⑥ …AND WHAT WAS SENT WAITS: asked again at a slowing pace, told on its row and to the agent whose message it is');
+{
+  const DV = 'src/server/conversation-deliver.js', WHY = `a program that VibeSpace does not know runs this conversation on the laptop (process ${PID}), so nothing was ended and nothing started`;
+  /** a message of one agent to an ended conversation, for an hour and more by the clock of the park, whose start is refused so each time · `then`: what comes after that hour: a person brings it back (`back`), or that program ends (`ends`) */
+  const owed = async (tag, by, { then = 'ends', code = 'still_runs_there', turnsTo = null } = {}) => {
+    const k = { now: 1_800_000_000_000, timers: [] }, at = [], logs = [], spells = spellWatch(logs), dir = scratchDir(`unpressed-${tag}`), OLD = CID(), FROM = CID(), live = new Map([['sess-1', { backend: 'claude', mode: 'chat', claudeSessionId: FROM, backendSessionId: FROM, name: 'Pier' }]]); let stands = true;
+    const E = by.create({ dataDir: dir, activeSessions: live, serverSetting: () => undefined, log: (...a) => { logs.push(a.join(' ')); }, renderBatch: load('src/agent-routes.js').renderMsgStash, getHosts: () => null, getConvIndex: () => null, emitPeerCard: () => true, authorizeSpend: () => ({ ok: true, identity: { key: 'slot-1', name: 'Personal' }, hold: { id: 'h1' } }), noteSpend() { }, releaseSpend() { },
+      peerMsg: { findPeer: () => null, postToPeer: async () => ({ ok: true }), postChannelEvent: async () => ({ ok: false }) },
+      retryClock: { now: () => k.now, setTimeout: (fn, ms) => { const t = { at: k.now + Math.max(0, ms), fn }; k.timers.push(t); return t; }, clearTimeout: (t) => { const i = k.timers.indexOf(t); if (i >= 0) k.timers.splice(i, 1); } } });
+    const t0 = k.now, turns = async (n) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
+    const pass = async (min) => { const end = k.now + min * 60000; for (;;) { const t = k.timers.filter((x) => x.at <= end).sort((a, b) => a.at - b.at)[0]; if (!t) break; k.timers.splice(k.timers.indexOf(t), 1); k.now = Math.max(k.now, t.at); t.fn(); await sweepLanding(E, path.join(dir, 'msg-retry.json'), spells, { what: 'the paces of ⑥' }); await turns(6); } k.now = end; };
+    E.registerEndedWake(async () => { at.push(Math.round((k.now - t0) / 60000)); const c = turnsTo && at.length > 1 ? turnsTo : code; return stands ? { ok: false, outcome: 'held', code: c, outside: true, why: WHY } : { ok: true, outcome: 'delivered', sessionId: 'sess-8' }; });
+    E.stashFor(OLD, { source: 'agent', kind: 'notification', fromName: 'Pier', text: 'the message' });
+    E.parkEndedWake(OLD, { producer: 'groups', spendReason: 'peer-message', kind: 'peer', fromName: 'Pier · crew', sender: FROM, reason: 'a message with a wake', meta: { gid: 'g-1', at: t0, why: 'wake', memberName: 'Old' } });
+    await pass(60); const hour = at.length, row = E.endedAnswerOf(OLD) || {}, told = E.stashPeek(FROM).map((x) => x.text);
+    if (then === 'back') live.set('sess-9', { backend: 'claude', mode: 'chat', claudeSessionId: OLD, backendSessionId: OLD, name: 'Old' }); else stands = false;
+    await pass(then === 'back' ? 2 : 31);
+    return { hour, gaps: at.slice(1, hour).map((m, i) => m - at[i]), row: `${row.outcome} · ${row.code}`, told, more: at.length - hour, owed: E.endedEntries(OLD).length };
+  };
+  const real = load(DV), ends = await owed('ends', real), back = await owed('back', real, { then: 'back' }), TOLD = 'The conversation your message was to wake (Old) was not started: a program that VibeSpace did not start runs it, and a wake ends no program. Your message is kept for its next turn. VibeSpace asks again by itself, in five minutes and then less often, and starts it once that program has ended.';
+  ok(ends.hour === 4 && ends.gaps[0] >= 5 && ends.gaps[1] >= 15 && ends.gaps[2] >= 30 && ends.more === 1 && ends.owed === 0, 'asked again after five minutes, fifteen, then thirty; that program has ended: the next of them starts it', ends);
+  ok(same(ends.told, [TOLD]) && ends.row === 'waits · still_runs_there', 'the agent whose message it is hears once where it waits, on its own next turn, and the conversation\'s row has the reason', { told: ends.told, row: ends.row });
+  ok(back.more === 0 && back.owed === 0, 'a person brought it back meanwhile: its next turn carries the words within the minute, and nothing more is asked', back);
+  const cut = (from, to, why) => M.load(DV, anchored(read(DV), from, to, why), why.replace(/[^a-z]+/gi, '-'));
+  const rush = await owed('rush', cut('{ terminal: true } : r.outside ? tookByStart(e, r) :', '{ terminal: true } : r.outside ? {} :', 'a whole start each minute')), stays = await owed('stays', cut('if (w.outside) return !localSessionFor(cid); if (w.away)', 'if (w.outside) return true; if (w.away)', 'its return is not seen'), { then: 'back' }), dumb = await owed('dumb', cut('if (r.outside) outsideSaid(e, r); handRetry();', 'handRetry();', 'nobody is told')), chatty = await owed('chatty', cut('if (e.outsideTold === r.code) return;', '', 'told at each refusal'));
+  ok(rush.hour > 4 * ends.hour && stays.owed === 1, 'RED twice: a whole start each minute; the words wait on for up to half an hour though the conversation is back', { rush: rush.hour, stays });
+  ok(dumb.told.length === 0 && dumb.row === 'undefined · undefined' && chatty.told.length === chatty.hour, 'RED twice: nobody is told; and the same word again at each refusal', { dumb, chatty });
+  const mute = await owed('mute', real, { code: 'store_unread', turnsTo: 'still_runs_there' });
+  ok(mute.told.length === 2 && mute.told[0].includes('whether another program runs it could not be looked at just now. Your message') && !mute.told[0].includes('has ended') && mute.told[1] === TOLD, '…first nobody could look, then that program was seen: each is told once, in its own words', mute.told);
 }
 report();

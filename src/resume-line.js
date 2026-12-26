@@ -168,7 +168,7 @@ const attachRefusal = (creator, machine) => (creator && creator._byKey === true
  *  person's own, started by hand outside VibeSpace, in the middle of a turn: nobody is behind an automation's start who could say that it may go. So that start's sweep is a look, which signals nobody
  *  (src/writer-sweep.js `look`; src/ws-create.js), and whoever the sweep would have ended refuses it, by the word above. `block` = sweepBlock's answer to a person, `r` = the look's own (`stands`: the ones
  *  it is sure of; the others may write it, and could not be judged) → that answer as it is for a person's start, or the agent's */
-const endsNone = (creator) => !!creator && creator._byKey === true;
+const endsNone = (creator) => !!creator && (creator._byKey === true || creator._endsNone === true);   // `_endsNone`: a wake, by which VibeSpace starts an ended conversation for what was sent to it (src/server/delivery-wake.js)
 function strangerRefusal(creator, block, r) {
   if (!block || !endsNone(creator)) return block;
   const { pid, machine } = block.i18n.params, sure = ((r && r.stands) || []).includes(pid);

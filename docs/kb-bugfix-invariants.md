@@ -14771,6 +14771,8 @@ GATE: scripts/test-decision-journal.mjs ④ (the real pass and the real engine o
 
 Found by reading; nobody has reported it. Somebody sits in a terminal of their own, on this machine or on a paired one, and went on with a conversation there by hand. An agent with an automation key asks for that same conversation. The look for a run knows the runs that VibeSpace started, and answered «none». The sweep before the start then found that program, by the history file it holds open or by its lock, and ended it, in the middle of a turn too. The automation's chat stood in its place.
 
+A message or a job's result that wakes an ended conversation went the same way: that program was ended for a message. It is a look there too, and the message waits; its sender hears that it does.
+
 Beside it stood a second one, for every start: over a machine's own agent the sweep's answer had no end. A slow machine that was cut at twenty seconds, or a shell that did not start, read as «nobody writes there», and the start went on without the warning that is meant for just that.
 
 不变量:
@@ -14778,4 +14780,4 @@ Beside it stood a second one, for every start: over a machine's own agent the sw
 - An answer has an end, or it is no answer. What it said before it was cut counts for a refusal, never for a yes.
 - The mark of who starts it is made on this side, never read from a message.
 
-GATE: scripts/test-unpressed-start.mjs (the real create at its three starts, over a machine with one program on it; a red copy for each), test-writer-sweep (the same text over living programs), test-conversation-resume ④ (what the agent hears).
+GATE: scripts/test-unpressed-start.mjs (the real create at its three starts, over a machine with one program on it, for a key and for a wake, and what becomes of the message; a red copy for each), test-writer-sweep (the same text over living programs), test-conversation-resume ④ (what the agent hears).

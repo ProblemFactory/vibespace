@@ -31,7 +31,7 @@
 const D = require('../delivery-wake.js');
 const { agentSpendWords } = require('../spend-words.js');   // B-ef83 unit 2 (r4696): THE ONE DOOR for a verdict's words to a caller that is not a person
 const { isHeldWhy, liftCovers } = require('../spend-authorizer.js');
-const { STILL_RUNS } = require('../resume-line.js');
+const { STILL_RUNS, LOOK_UNREAD } = require('../resume-line.js');
 const SG = require('./spend-guard.js');   // the ledger's landing (B-574d)
 const BY = 'system:deliveries';   // the resume's actor in the activity log: «VibeSpace, by itself» (device-acts-dialog whoText) — never a person
 
@@ -205,13 +205,15 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     // 主开发 r16359: …named as what it is, a restart of the run that ended: it comes back with what that run had, never wider (the page's own restarts, src/ws-create.js).
     // Its id and its start are read from the very record the create reads again: that check proves here only that the record did not change in between
     const ran = facts && facts.run && facts.run.id ? { restartOf: facts.run.id, restartAt: facts.run.at || 0, accountJudged: true } : {};
-    try { r = await seams.reopen({ sessionKey: key, cwd: (facts && facts.cwd) || '', hostId: (facts && facts.hostId) || undefined, ...ran, ...(left ? { ranGone: was._accountId } : {}) }, { by: BY, accountId: payer._accountId || null, still: (at) => { went = wentOn(cid, key, at && facts ? { ...facts, hostId: at.hostId } : facts); if (went && went.away && typeof seams.askAway === 'function') Promise.resolve(seams.askAway(cid, { hostId: at ? at.hostId : null })).catch(() => { }); return went; } }); }   // VibeSpace by itself — never a person's press; on the judged account. `still` (row B-8893): asked once more by the reopen, with nothing left to wait for before the create (the start's mark, the conversation list, the record: seconds, in which a person may resume it)
+    try { r = await seams.reopen({ sessionKey: key, cwd: (facts && facts.cwd) || '', hostId: (facts && facts.hostId) || undefined, ...ran, ...(left ? { ranGone: was._accountId } : {}) }, { by: BY, accountId: payer._accountId || null, endsNone: true, still: (at) => { went = wentOn(cid, key, at && facts ? { ...facts, hostId: at.hostId } : facts); if (went && went.away && typeof seams.askAway === 'function') Promise.resolve(seams.askAway(cid, { hostId: at ? at.hostId : null })).catch(() => { }); return went; } }); }   // VibeSpace by itself — never a person's press; on the judged account. `still` (row B-8893): asked once more by the reopen, with nothing left to wait for before the create (the start's mark, the conversation list, the record: seconds, in which a person may resume it)
     catch (e) { r = { ok: false, why: (e && e.message) || String(e) }; }
     if (went) { await unmark(r); sh.releaseWake(cid, claim); return went; }   // …its id changed meanwhile: no create was asked, the mark is taken back, the claim given back
     // the stores chain's two roads (主开发 02:59Z): a wake refused ONLY because the re-adoption of the machines' left-running conversations
     // has not settled STAYS OWED (outcome 'waits'): the park keeps it and runs it once the re-adoption settles — never ended, never on a timer
     // row B-0848: an open terminal runs it, or may: nothing started, and the wake STAYS OWED, set aside by the park's own hold (src/server/conversation-deliver.js heldWhy) until that terminal ends or goes on
     if (r && r.ok === false && require('../window-standing.js').WAITS_FOR_WINDOW.includes(r.code)) { await unmark(r); sh.releaseWake(cid, claim); return { ok: false, outcome: 'held', code: 'in-terminal', why: r.why || 'an open terminal may be running it', ...(r.inId ? { inId: r.inId } : {}), ...(r.code === 'resume-left-out' ? { out: true } : {}) }; }
+    // row B-de11 (主开发 r18011): …or a program that VibeSpace does not know runs it, or whether one does could not be looked at: a start that nobody pressed ends no program (`endsNone`), so nothing started, and the wake STAYS OWED (`outside`)
+    if (r && r.ok === false && [STILL_RUNS, LOOK_UNREAD].includes(r.code)) { await unmark(r); sh.releaseWake(cid, claim); return { ok: false, outcome: 'held', code: r.code, outside: true, why: r.why || 'another program may run it' }; }
     if (r && r.ok === false && r.code === 'readopt-pending') { await unmark(r); sh.releaseWake(cid, claim); return { ok: false, outcome: 'waits', code: 'readopt-pending', why: 'it runs on a paired machine and waits for VibeSpace to re-adopt the conversations left running there (its record of the paired machines could not be read until now) — it goes by itself then' }; }
     // row B-5418: whether it is a worker of a team, whose line holds for this start too, is not known now: the wake stays owed
     if (r && r.ok === false && r.code === 'not_ready') { await unmark(r); sh.releaseWake(cid, claim); return { ok: false, outcome: 'held', code: 'held', why: r.why }; }

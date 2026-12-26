@@ -215,7 +215,9 @@ the wake line says `held (not billed yet) — <name>: the conversation was ended
 nothing is started for this: write to the one that goes on; if a restart ended it, it is resumed and gets this as a turn; if it was
 ended on purpose, this waits for its next turn` (the one that goes on is in `vibespace-msg list` while it runs and you may reach it). Only a conversation a RESTART ended is resumed by a
 peer (one turn, through the hub's line, after the account's limit and the spend ceiling are asked); one ended on purpose — by a
-person or an agent — is never resumed by your message. A wake to several members (a whole group's `--wake`, «always», an
+person or an agent — is never resumed by your message. Nor is one that a program VibeSpace did not start runs just now (somebody
+went on with it by hand): a wake ends no program. You are told so once, on your next turn; the message is kept, and VibeSpace asks
+again by itself. A wake to several members (a whole group's `--wake`, «always», an
 invite) never resumes anyone: you are told `k member(s) are ended; this rides their next turn`.
 
 ## Hand over what you made (--artifact)

@@ -30,10 +30,10 @@ const TEAM_SAYS = {
 const teamSays = (code) => TEAM_SAYS[code === 'plan_unread' ? 'unread' : code === 'not_ready' || code === 'store_unread' ? 'soon' : 'moved'];   // (a store that could not be read says nothing of the line: «try again in a moment», never «no longer what you confirmed»)
 
 /** A creator socket nobody holds: the create's frames land in `frames`; `open` false once it answered. */
-function headlessCreator(by = null, byKey = false, ranGone = '', reply = false, lineHere = false) {
+function headlessCreator(by = null, byKey = false, ranGone = '', reply = false, lineHere = false, endsNone = false) {
   const frames = [];
   const sock = {
-    readyState: WS_OPEN, _actBy: by, _headless: true, ...(byKey ? { _byKey: true } : {}), ...(lineHere ? { _lineHere: true } : {}), ...(ranGone ? { _ranGone: String(ranGone) } : {}), ...(reply ? { _forReply: true } : {}), frames,   // `_byKey`: an automation key's resume (主开发 r16359: ws-create) · `_lineHere`: a worker of a team, on this machine alone (src/team-line.js elsewhere) · `_ranGone`: a wake was judged on another account than the conversation's last, which was removed (row B-a2bc: ws-create says it)
+    readyState: WS_OPEN, _actBy: by, _headless: true, ...(byKey ? { _byKey: true } : {}), ...(lineHere ? { _lineHere: true } : {}), ...(ranGone ? { _ranGone: String(ranGone) } : {}), ...(reply ? { _forReply: true } : {}), ...(endsNone ? { _endsNone: true } : {}), frames,   // `_byKey`: an automation key's resume (主开发 r16359: ws-create) · `_lineHere`: a worker of a team, on this machine alone (src/team-line.js elsewhere) · `_ranGone`: a wake was judged on another account than the conversation's last, which was removed (row B-a2bc: ws-create says it)
     send(s) { try { frames.push(typeof s === 'string' ? JSON.parse(s) : s); } catch { } },
     on() { }, once() { }, ping() { }, terminate() { }, close() { },
   };
@@ -52,7 +52,7 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
   taskFor = () => null, log = console.log, teamStart = null, keptOf = (key) => require('./boot-restore.js').keptRecordOf(key) } = {}) {
   const inflight = new Map(); // conversation key → the reopen in flight
 
-  async function run(item, by, accountId = null, judged = null, byKey = false, still = null) {
+  async function run(item, by, accountId = null, judged = null, byKey = false, still = null, endsNone = false) {
     const key = String(item.sessionKey || '');
     if (!conversationOfKey(key)) return reopenCreate({ key }); // the PURE refusal by name
     const open = typeof getOpenConversation === 'function' ? getOpenConversation() : null;
@@ -127,7 +127,7 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
       if (team) { spec.data.permissionMode = team.mode || undefined; spec.data.extraArgs = undefined; if (spec.data.restartOf) spec.data.restartOf.states = [...spec.data.restartOf.states, 'permission']; }
     }
     { const no = typeof still === 'function' ? still({ hostId: spec.data.hostId || null }) : null; if (no) return { ...no, ofAsker: true }; }   // row B-8893: its asker's last word, with nothing left to wait for before the create (what was waited for above took seconds). It is told on which machine this start will be, by the conversation's own row: the record it judged by may name another (row B-7c5e). That asker's alone: whoever joined asks for itself (`reopen` below)
-    const sock = headlessCreator(by, byKey || !!team, item && item.ranGone, typeof still !== 'function', !!team || !!(judged && judged.here));   // (…and a later restart of a team's worker adds no arguments either: it goes on as a key's run)   // row B-7c5e: a person's reply has no such last word of its own, so the create has it: a conversation that may run still on another machine is not started beside that run, and the person reads why
+    const sock = headlessCreator(by, byKey || !!team, item && item.ranGone, typeof still !== 'function', !!team || !!(judged && judged.here), endsNone);   // (…and a later restart of a team's worker adds no arguments either: it goes on as a key's run)   // row B-7c5e: a person's reply has no such last word of its own, so the create has it: a conversation that may run still on another machine is not started beside that run, and the person reads why
     // THE SEAM (src/server/conversation-ops.js openConversation): with a socket it runs the ws create case itself,
     // byte-identical — a person's reopen, so no spend gate and no spec judging (those are an automation's)
     try { await open(spec.data, { kind: 'human', actBy: typeof by === 'string' ? by : null }, { ws: sock, attachedSessions: new Set() }); }
@@ -147,20 +147,20 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
     const why = err ? String(err.unnamed || err.message || err.code || 'the create was refused') : 'the conversation did not start (no answer from the create)';
     if (err && (err.code === HELD_RUNS || err.code === HELD_LOST)) { log(`[inbox-reopen] ${key}: not resumed — it still runs${err.heldIn ? ` in a ${err.heldIn}` : ''} on its machine${err.code === HELD_LOST ? ', and no window can reach it' : ''}`); return { ok: false, code: err.code, why, i18n: err.i18n }; }   // B-fb3d (主开发 r16737): its code goes along, so that the asker says it in its own words
     log(`[inbox-reopen] ${key}: the resume failed — ${why.slice(0, 300)}`);
-    if (err && [require('../resume-line.js').STILL_RUNS, ...(byKey ? [require('../resume-line.js').LOOK_UNREAD] : [])].includes(err.code)) return { ok: false, code: err.code, why };   // (an automation's own start: a person's goes on with that program, or ends it, and goes on where nobody could look)
+    if (err && [require('../resume-line.js').STILL_RUNS, ...(byKey || endsNone ? [require('../resume-line.js').LOOK_UNREAD] : [])].includes(err.code)) return { ok: false, code: err.code, why };   // (an automation's own start, or a wake's (`endsNone`, row B-de11): a person's goes on with that program, or ends it, and goes on where nobody could look)
     if (err && err.code === 'plan_unread') return { ok: false, code: err.code, why, i18n: { key: teamSays(err.code) } };   // (a worker of a team that was last seen on another machine)
     return { ok: false, why, ...(err && require('../window-standing.js').WAITS_FOR_WINDOW.includes(err.code) ? { code: err.code, ...(err.inId ? { inId: err.inId } : {}) } : {}), ...(err && err.i18n && err.i18n.key ? { i18n: err.i18n } : {}) };   // B-a5a4 follow-up r2: a sentence with a name keeps its key + params
   }
 
   /** `accountId` (the manager design's piece 7): the account a DELIVERY's gate judged — the reopen spawns on exactly that one
    *  (never the pool's or the default's other pick: a limit on the paying account means wait, never a turn elsewhere). */
-  function reopen(item, { by = null, accountId = null, judged = null, byKey = false, still = null } = {}) {
+  function reopen(item, { by = null, accountId = null, judged = null, byKey = false, still = null, endsNone = false } = {}) {
     const key = String((item && item.sessionKey) || '');
     // …and an asker that is no automation goes on with a program that still runs: where the start it met was refused beside one, it asks for itself (row B-8893: as it does where a delivery took its own start back: a person who opens the earlier conversation opens it)
-    if (inflight.has(key) && byKey !== true) return inflight.get(key).then((r) => (r && (r.ofAsker || [require('../resume-line.js').STILL_RUNS, require('../resume-line.js').LOOK_UNREAD].includes(r.code)) ? reopen(item, { by, accountId, judged, still }) : r));
+    if (inflight.has(key) && byKey !== true) return inflight.get(key).then((r) => (r && (r.ofAsker || [require('../resume-line.js').STILL_RUNS, require('../resume-line.js').LOOK_UNREAD].includes(r.code)) ? reopen(item, { by, accountId, judged, still, endsNone }) : r));
     // (only a caller with the mark comes this far: one that hands a judged mode WITHOUT it is answered in the line above, and would have to say `already` there)
     if (inflight.has(key)) return judged ? inflight.get(key).then((r) => (r && r.ofAsker ? reopen(item, { by, accountId, judged, byKey, still }) : r && r.ok ? { ...r, already: true } : r)) : inflight.get(key);   // a key's resume that meets another's start did not start it: `already`, and no mode told
-    const p = run(item || {}, by, accountId, judged, byKey === true, still).finally(() => inflight.delete(key));
+    const p = run(item || {}, by, accountId, judged, byKey === true, still, endsNone === true).finally(() => inflight.delete(key));
     inflight.set(key, p);
     return p;
   }
