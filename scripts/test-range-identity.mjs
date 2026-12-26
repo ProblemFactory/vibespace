@@ -1580,6 +1580,7 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
       CX.transcriptConvertAsync = (fp, b, q, o) => {
         asks.push(q.person ? `${q.kind} for a person` : q.kind);
         if (q.kind === 'status') return status ? Promise.resolve(status) : new Promise(() => { });
+        if (status && status.noPass) return Promise.resolve(status);
         if (q.kind === 'range') return status && !status.held ? new Promise(() => { }) : Promise.resolve({ messages: [card4], from: q.a, to: q.b });   // a range first walks what is left of the file: here it never ends
         if (walkedTo && o && typeof o.onPage === 'function') o.onPage({ pos: walkedTo, size: PS, ...more });
         return new Promise(() => { });
@@ -1592,12 +1593,15 @@ console.log('§26 THE WALK AND THE SEED AT THE ATTACH (主开发 r9600, (c) line
     };
     const NONE = { held: false, at: 0, byte: 0 }, ALL = { held: true, at: 9, byte: PS }, LONGER = copyOf([RATE]), WAITS = copyOf([RATE, ['    if (bytes > reachOf(waitMs)) {', '    if (false) {']]);
     const pg = { none: await olderPage(LONGER, NONE), all: await olderPage(LONGER, ALL), unknown: await olderPage(LONGER, null), going: await olderPage(LONGER, NONE, Math.floor(PS / 4)), small: await olderPage(TSM, ALL), red: await olderPage(WAITS, NONE),
-      index: await olderPage(LONGER, null, Math.floor(PS * 0.9), { walked: 0 }), indexRed: await olderPage(copyOf([RATE, ['w.pos = m.walked ?? m.pos;', 'w.pos = m.pos;']]), null, Math.floor(PS * 0.9), { walked: 0 }), nobody: await olderPage(copyOf([RATE, ["...(why === 'page' ? { person: true } : {}), ", '']]), NONE) };
-    ok(pg.none.cards === 'late' && pg.none.n > 0 && pg.none.asks === 'status,pass for a person' && pg.all.cards === 'range' && pg.all.asks === 'status,range' && pg.unknown.cards === 'range' && pg.unknown.asks === 'status,range'
+      index: await olderPage(LONGER, null, Math.floor(PS * 0.9), { walked: 0 }), indexRed: await olderPage(copyOf([RATE, ['w.pos = m.walked ?? m.pos;', 'w.pos = m.pos;']]), null, Math.floor(PS * 0.9), { walked: 0 }), nobody: await olderPage(copyOf([RATE, ["...(why === 'page' ? { person: true } : {}), ", '']]), NONE), noPass: await olderPage(LONGER, { noPass: 'harness' }),
+      unknownRed: await olderPage(copyOf([RATE, ['  if (r === undefined) return r;\n', '']]), null) };
+    ok(pg.none.cards === 'late' && pg.none.n > 0 && pg.none.asks === 'status,pass for a person' && pg.all.cards === 'range' && pg.all.asks === 'status,range' && pg.noPass.cards === 'harness' && pg.noPass.asks === 'status,range'
       && pg.going.cards === 'late' && pg.going.asks === 'pass' && pg.going.drives === 1 && pg.small.cards === 'range' && pg.small.asks === 'range' && pg.red.cards === 'late' && pg.red.asks === 'range' && pg.red.ms >= WAIT - 20,
-      `(iv) NOBODY WAITS LONGER THAN BEFORE (主开发 r17893): a file whose rest is more than a walk covers in the page's wait — the hub's own page («${pg.none.cards}», ${pg.none.n} cards, ${pg.none.ms} ms) and the walk begun (asks ${pg.none.asks}); a walk on its way with too much left: the same, no second walk (${pg.going.asks}); held to its end: «${pg.all.cards}» (${pg.all.asks}); nobody can say: asked and waited for (${pg.unknown.asks}); a file in reach: nothing asked beside the range (${pg.small.asks}) — RED (not weighed): ${pg.red.ms} ms of a wait of ${WAIT}, asks ${pg.red.asks}`, pg);
+      `(iv) NOBODY WAITS LONGER THAN BEFORE (主开发 r17893): a file whose rest is more than a walk covers in the page's wait — the hub's own page («${pg.none.cards}», ${pg.none.n} cards, ${pg.none.ms} ms) and the walk begun (asks ${pg.none.asks}); a walk on its way with too much left: the same, no second walk (${pg.going.asks}); held to its end: «${pg.all.cards}» (${pg.all.asks}); a harness with no pass: its range is asked for and says so («${pg.noPass.cards}», ${pg.noPass.asks}); a file in reach: nothing asked beside the range (${pg.small.asks}) — RED (not weighed): ${pg.red.ms} ms of a wait of ${WAIT}, asks ${pg.red.asks}`, pg);
     ok(pg.index.cards === 'late' && pg.index.asks === 'pass' && pg.index.ms < WAIT - 20 && pg.indexRed.cards === 'late' && pg.indexRed.ms >= WAIT - 20 && pg.nobody.asks === 'status,pass',
       `(iv) …and a walk that still builds the line index is judged by its own place, not the index's: the index at nine tenths, the walk at the first byte: answered after ${pg.index.ms} ms — RED (the index's place taken for the walk's): ${pg.indexRed.ms} ms of a wait of ${WAIT}; the walk a page begins is a person's (${pg.none.asks}) — RED (not said): ${pg.nobody.asks}`, { index: pg.index, indexRed: pg.indexRed, nobody: pg.nobody });
+    ok(pg.unknown.cards === 'late' && pg.unknown.asks === 'status,pass for a person' && pg.unknownRed.asks === 'status,range',
+      `(iv) …and a worker that does not say in time (busy, or begun just now, the pass let go with the one before it) is taken to hold nothing: the hub's own page after ${pg.unknown.ms} ms of a wait of ${WAIT}, the walk begun (asks ${pg.unknown.asks}) — RED (taken for a harness with no pass): the range is asked and its wait spent (${pg.unknownRed.asks})`, { unknown: pg.unknown, red: pg.unknownRed });
     const keptIs = await olderPage(LONGER, { ...ALL, kept: true }), keptRed = await olderPage(copyOf([RATE, ['r.held && (kept || !r.kept) && ', 'r.held && ']]), { ...ALL, kept: true });
     ok(keptIs.cards === 'late' && keptIs.asks === 'status,pass for a person' && keptIs.ms < WAIT - 20 && keptRed.asks === 'status,range',
       `(iv) …and a kept state that is held says nothing of the walk (主开发 r17937): the range is walked from the first byte, so the hub's own page answers at once, after ${keptIs.ms} ms of a wait of ${WAIT} (asks ${keptIs.asks}) — RED (taken for walked): the range is asked and waited for (${keptRed.asks})`, { keptIs, keptRed });
@@ -1942,6 +1946,25 @@ console.log('§27 THE KEPT SEED (主开发 r9606 laws a–g, r10160 (a)–(h)): 
     const go = await wholeRoad(TSK), goRed = await wholeRoad(tsCopy("  const none = await noOlderPart(fp, stamp); if (none) return { walk: false, why: none };\n", '', '§27 a walk of a list held whole'));
     ok(go.asks === 0 && !fs.existsSync(KD3) && goRed.keep >= 1,
       `(g) A LIST HELD WHOLE: the attach's walk and seed asked the lane ${go.asks} time(s), no folder made (${!fs.existsSync(KD3)}) — RED (walked all the same): ${goRed.keep} ask(s) naming the kept folder`);
+
+    // (h) NOTHING IS KEPT FOR NOW (主开发 r17893: what is kept on disk must be of use): the module as the hub has it, no folder handed to it. An open of a conversation with an older part walks it and asks for
+    // its seed, no ask names a folder, no index is read, and a walk that is told of no folder makes no state. RED: a copy that keeps
+    const KSP = path.join(REPO, 'src/kept-seed.js'), KD4 = path.join(HOME, 'kept-27-none'), HERE = ["path.join(__dirname, '..', 'data', 'kept-seeds')", JSON.stringify(KD4)];
+    const shipped = (...more) => copyOfSrc('src/kept-seed.js', [HERE, ...more].reduce((t, [a, b]) => anchored(t, a, b, '§27 (h) the store as the hub has it'), read('src/kept-seed.js')));
+    const keptNow = async (M) => {
+      const asks = [], was = require.cache[require.resolve(KSP)].exports, EF = entriesOf(A.L), stamp = { byte: EF[runStarts(A.L).pop()].start, ino: fs.statSync(fA).ino };
+      require.cache[require.resolve(KSP)].exports = M; CXk.transcriptConvertAsync = (fp, b, q) => { asks.push(q); return new Promise(() => { }); };
+      try {
+        TSK._walksForTest.reset();
+        await TSK.attachWalk({ conv: SID, fp: fA, prefix: PREFIX, seen: true, stamp });
+        await TSK.attachSeed({ conv: SID, fp: fA, prefix: PREFIX, seen: true, stamp, boundMs: 80 });
+      } finally { CXk.transcriptConvertAsync = realAsync; require.cache[require.resolve(KSP)].exports = was; TSK._walksForTest.reset(); }
+      return { asks: asks.map((q) => q.kind).join(), named: asks.filter((q) => q.keep).length, active: M.isActive() };   // `active`: the folder named, or the index asked for
+    };
+    const none = await keptNow(shipped()), noneRed = await keptNow(shipped(['let keeps = false;', 'let keeps = true;']));
+    reset(CXk); const bare = askM(CXk, fA, { kind: 'pass', keep: null });
+    ok(/pass/.test(none.asks) && none.named === 0 && !none.active && !!bare && !bare.__kept && noneRed.named >= 1 && noneRed.active,
+      `(h) NOTHING IS KEPT FOR NOW: an open's walk and its seed (asks ${none.asks}) name no folder (${none.named}), its index is not asked for (${!none.active}) and a walk told of none makes no state (${!bare.__kept}) — RED (a copy that keeps): ${noneRed.named} ask(s) name it`, { none, noneRed });
 
     // (h) NO NEW WORD: a kept seed not yet confirmed reads on the page as today's «unseeded» (E1's slab and its sentence); the ask said
     // the resident's kept marks. RED: a copy that hands the lane's own word through

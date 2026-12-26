@@ -389,6 +389,7 @@ const STATUS_MS = 40;        // 主开发 r9835 MUST TWO: reach is judged from w
 const INFLIGHT = new Map();  // the pass's key → convert asks in flight (law b's own count: never two)
 const WALK_COUNT = { drives: 0, joined: 0, twoAtOnce: 0, why: {}, seed: { asked: 0, beyond: 0, seeded: 0, late: 0 } };
 const SEED_BOUND_MS = 250;   // 主开发 r9600 (2): the ceiling of the attach's wait for its seed
+const PAGE_STATUS_MS = 250;  // …and an older page's, for the same word of the worker (rangeCardsOf): part of the page's own wait
 const WALK_RATE = 400e6;     // bytes a second, the judgement's unit: the pass's rate on test machine 1 in probe v4 (2026-12-05: 396–436 MB/s on its files). THE RATE FALLS AS THE RECORDS A MiB RISE: E8's measure of 2026-12-15 (scripts/measure-first-load-seed.mjs, run 76d5942df-20261215033302-box) read the walk at about 50–130 MB/s with 1 360 records a MiB, 70–210 at 805, 110–280 at 443 and 150–430 at 233 — this rate only at the thinnest. Whether the reach rule takes another rate is the coordinator's word (r12347)
 const WARM_BYTES = 8 * 1024 * 1024;   // a seed's warm-up from the checkpoint below its stamp (one spacing)
 const reachOf = (boundMs) => Math.floor((boundMs / 1000) * WALK_RATE);   // what a walk covers inside the bound (250 ms: 100 MB, derived)
@@ -402,7 +403,7 @@ const keptSeed = () => require(KEPT_SEED);
 // E8 (b), THE ROOT (主开发 r12328 D4): THE KEEP FLOOR FOLLOWS THE FIRST LOAD's BOUND — under the held setting (src/adapters/codex.js
 // smallFirstLoadOn) a pass keeps a state for any file past the small bound's whole rule (SMALL_WHOLE_BYTES, 6 MiB), so a conversation
 // walked once opens seeded at a later open after a restart; off, today's floor (the wait's reach). The same store, ceiling, age and drops
-const keepOpt = () => ({ dir: keptSeed().dir(), floor: require('./adapters/codex.js').smallFirstLoadOn() ? require('./adapters/codex.js').SMALL_WHOLE_BYTES : reachOf(SEED_BOUND_MS), reach: reachOf(SEED_BOUND_MS) - WARM_BYTES });   // `reach`: a state farther than this from its file's end seeds nobody (src/adapters/codex.js keptPush)
+const keepOpt = () => { const dir = keptSeed().dir(); return dir && { dir, floor: require('./adapters/codex.js').smallFirstLoadOn() ? require('./adapters/codex.js').SMALL_WHOLE_BYTES : reachOf(SEED_BOUND_MS), reach: reachOf(SEED_BOUND_MS) - WARM_BYTES }; };   // null: nothing is kept for now (src/kept-seed.js). `reach`: a state farther than this from its file's end seeds nobody (src/adapters/codex.js keptPush)
 function wantsWalk({ seen, host, backend }) { return seen === true && !host && require('./history-pass.js').passable(backend || 'claude'); }
 /** HAS THIS CONVERSATION AN OLDER PART, OR WILL IT HAVE ONE (主开发 r17789: a list held whole asks for no reading of its file)? `stamp`: a loaded list's own word; without one
  *  its first load decides, by the size (src/adapters/codex.js wholeAtLoad, the bound every load reads by). ONE LOOK AT THE FILE, IN THIS PROCESS (主开发 r17893): the storage memory is asked first, so none is sent to a storage
@@ -471,11 +472,12 @@ const within = (p, ms) => { let t = null; return Promise.race([p, new Promise((r
  *  place (the next line's start; it creates and touches nothing), asked inside `ms` (STATUS_MS at most); a pass not held, or no
  *  answer inside the bound: 0 (nothing credited) */
 async function heldAt(fp, backend, prefix, threadId, ms = STATUS_MS) { return (await heldNow(fp, backend, prefix, threadId, { ms, kept: true })) || 0; }
-/** …and null where that is not known: no answer inside the bound (a busy lane), a file or a harness with no pass. `kept`: does a resumed kept state count as walked to its place? For a seed it does; a page's
+/** …null where nobody can say (a harness with no pass, a lane that refused), and undefined where the worker did not say inside the bound (it is busy, or was begun just now). `kept`: does a resumed kept state count as walked to its place? For a seed it does; a page's
  *  range is walked from the file's first byte whatever state is held, so there it is nothing */
 async function heldNow(fp, backend, prefix, threadId, { ms = STATUS_MS, kept = false } = {}) {
   let r;
   try { r = await within(require('./adapters/codex.js').transcriptConvertAsync(fp, backend || 'claude', { kind: 'status', prefix, threadId }).catch(() => null), ms); } catch { r = null; }
+  if (r === undefined) return r;
   return !r || typeof r.held !== 'boolean' ? null : r.held && (kept || !r.kept) && Number.isFinite(r.byte) ? r.byte : 0;   // bytes, as the file's size it is held against (never `at`: a line)
 }
 /** r9990 (a), r10056 (ii) (v): THE ATTACH's PLACE — asked of the HARNESS's store, never of its name, and READING NOTHING: its own
@@ -1582,11 +1584,12 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     // E4 law (b), 主开发 r9600: ONE WALK A CONVERSATION — a walk of this pass in flight (an attach's, a first turn's) is JOINED within this
     // page's own wait (a person waits here: the walk's pages go first from now, law c), then the range is asked; past the wait: «late»
     const key = walkKey(fp, prefix, r.sessionId);
-    if (bytes > reachOf(waitMs)) {   // (a file a walk covers in the wait is asked for as it is: nothing is asked beside it)
-      const w = WALKING.get(key), held = w && (w.pos > 0 || w.size > 0) ? w.pos : await heldNow(fp, r.backend, prefix, r.sessionId);
-      if (held !== null && bytes - held > reachOf(waitMs)) { walkPass(fp, r.backend || 'claude', { prefix, threadId: r.sessionId, why: 'page', keptFrom }).then((t) => t.done && t.done.catch(() => { })); return { notHere: 'late' }; }
-    }
     const t0 = Date.now();
+    if (bytes > reachOf(waitMs)) {   // (a file a walk covers in the wait is asked for as it is: nothing is asked beside it)
+      const w = WALKING.get(key), held = w && (w.pos > 0 || w.size > 0) ? w.pos : await heldNow(fp, r.backend, prefix, r.sessionId, { ms: PAGE_STATUS_MS });
+      // A WORKER THAT DOES NOT SAY HOLDS NOTHING HERE (undefined): begun just now, its pass let go with the one before it, or deep in a walk. Waited for all the same, the first older page of 1 GB came after 2.3 s
+      if (held !== null && bytes - (held || 0) > reachOf(waitMs)) { walkPass(fp, r.backend || 'claude', { prefix, threadId: r.sessionId, why: 'page', keptFrom }).then((t) => t.done && t.done.catch(() => { })); return { notHere: 'late' }; }
+    }
     const turn = await walkTurn(key, 'page', () => convertAsk(key, fp, r.backend || 'claude', q), { attended: true, deadline: t0 + waitMs });
     if (!turn.done) return { notHere: 'late' };   // the walk in flight goes on; E1's slab answers this page
     const ask = turn.done;

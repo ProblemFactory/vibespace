@@ -23,7 +23,7 @@ const REAL = Object.fromEntries(RELS.map((rel, i) => [KEYS[i], mod(rel)]));
 const warmBy = (S) => { CLAUDE.store.warmTranscript = S.warmSessionJsonlAsync; CLAUDE.store.warmTaskState = S.warmSessionJsonlAsync; CLAUDE.store.letTailGo = S.letTailGo; };   // the harness warms the store the hub under test reads
 const HOME = os.homedir(), CWD = path.join(HOME, 'work', 'lighthouse'), BUF = path.join(HOME, 'buffers');
 fs.mkdirSync(path.join(BUF, HANDED.DIRNAME), { recursive: true });
-{ const kept = path.join(HOME, 'kept-seeds'); fs.mkdirSync(kept, { recursive: true }); mod('src/kept-seed.js')._setDirForTest(kept); }   // a walk of a big file keeps its state: in this run's own folder
+{ const kept = path.join(HOME, 'kept-seeds'); fs.mkdirSync(kept, { recursive: true }); mod('src/kept-seed.js')._setDirForTest(kept, { keep: false }); }   // nothing is kept for now, as in the hub; were it, in this run's own folder
 
 /** what a scene sets, and what it reads back: `asked` = the ops sent to the worker; `standIn` = (op, payload) → an answer in its place; `small` = the bound of a file's end; the cards of the browser in hand
  *  (`told`), its record still being read (`owedNow`), a helper's files (`helped`) */

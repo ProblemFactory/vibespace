@@ -2,7 +2,10 @@
 /**
  * THE KEPT SEED's MAIN-THREAD HALF (主开发 r9606 laws a–g, the ten lines of 12-08 03:40Z, r10160, r10299): a long conversation's pass
  * state, kept on disk so a later shown open resumes from it instead of walking the whole file. The transcript worker MAKES a state and
- * RESUMES from one (src/adapters/codex.js); this module only names, writes, records and drops them:
+ * RESUMES from one (src/adapters/codex.js); this module only names, writes, records and drops them.
+ * NOTHING IS KEPT FOR NOW (主开发 r17893: what is kept on disk must be of use). Read on made-up conversations of 400 MB and 1 GB on a test machine: the worker takes 190 to 600 ms for the seed of a kept
+ * state (it feeds the list's own records once more), an attach waits 250, so the first open after a start came up unseeded as before, and later by that wait. Until that seed is made beside the reading of
+ * the list (`keeps` below) no folder is named, nothing is written and nothing is looked for. The laws of the store, as it is built and tested:
  *  - (d) at rest like the hub's private stores: data/kept-seeds/, 0700 / 0600, written through the store writer (whole or not at all,
  *    off the main loop); a file's name is opaque (src/history-pass.js keptName: a hash of the file's identity, prefix and thread);
  *  - the main thread copies no byte of a state itself: the worker's buffer arrives transferred and is handed to the store writer by
@@ -42,6 +45,7 @@ const INDEX = 'index.json';
 const NAME = /^[0-9a-f]{64}$/;
 const LAST_DROP_MAX = 4096;    // r10389 (5): the drop marks kept a life, the oldest let go past it (an archived one stays out of reach by the user state)
 
+let keeps = false;         // NOTHING IS KEPT FOR NOW (the head says why): the hub's roads ask dir() and lookupAsync alone, and get none; a suite that names a folder of its own opens them
 let active = false;        // (g) a walk or a seed named the folder in this life: only then does any of it run
 let index = null;          // name → { conv, prefix, bytes, byte, size, hash, usedAt, writtenAt } — the hub's own record of use
 let loading = null;
@@ -80,8 +84,8 @@ function parseIndex(t) {
   for (const [k, v] of Object.entries(o && typeof o === 'object' ? o : {})) if (NAME.test(k) && v && typeof v === 'object' && Number.isFinite(v.bytes) && Number.isFinite(v.usedAt)) out[k] = v;
   return out;
 }
-/** the folder (the worker reads a state there by its name) — asked by a walk or a seed: from here on it runs (g) */
-const dir = () => { active = true; return DIR; };
+/** the folder (the worker reads a state there by its name) — asked by a walk or a seed: from here on it runs (g). null while nothing is kept */
+const dir = () => { if (!keeps) return null; active = true; return DIR; };
 /** whether a walk or a seed has named the folder in this life (the archive's drop asks this first: if none has, nothing runs) */
 const isActive = () => active;
 /** the user state's reach (routes/persistence.js): conv → true when out of a person's reach (archived, or the list unknown) */
@@ -131,7 +135,7 @@ function lookup(name) {
   return { byte: v.byte, size: v.size, hash: v.hash };
 }
 /** the same once the index is read (the first attach after a start is seeded too) */
-const lookupAsync = (name) => load().then(() => lookup(name));
+const lookupAsync = (name) => (keeps ? load().then(() => lookup(name)) : Promise.resolve(null));
 /** the index's write, handed (debounced unless `now`). r10683 R2: the writer keeps ONE slot a file — a later hand replaces its producer
  *  and its landing's callback, and a write already in flight lands with the NEWEST callback — so the text is made when the write
  *  starts (the index as it stands then) and the write records the number of the last change it carries (`wrote`): its landing lets go
@@ -291,7 +295,7 @@ async function dropIfSame(name, marks, why) {
   await dropName(name, why);
 }
 module.exports = { dir, isActive, reachBy, load, lookup, lookupAsync, use, keep, drop, dropArchived, savedOver, LAST_DROP_MAX, dropName, dropIfSame, nameOf, CEILING, AGE_MS,
-  _setDirForTest: (d) => { DIR = d; index = null; loading = null; broken = null; active = false; swept = false; bornAgain.clear(); said.clear(); lastDrop.clear(); for (const w of writing.values()) w.release(); writing.clear(); removing.clear(); afterIndex.clear(); },
+  _setDirForTest: (d, { keep = true } = {}) => { keeps = keep; DIR = d; index = null; loading = null; broken = null; active = false; swept = false; bornAgain.clear(); said.clear(); lastDrop.clear(); for (const w of writing.values()) w.release(); writing.clear(); removing.clear(); afterIndex.clear(); },
   _setLifeForTest: (x) => { LIFE = x == null ? LIFE0 : String(x); },   // r10619 (3): another life of the hub, the same process
   _setWriterForTest: (w) => { writerForTest = w || null; }, _setCeilingForTest: (n) => { ceilingBytes = n == null ? CEILING : n; },
   _stateForTest: () => ({ index, broken, said: [...said], active, lastDrop: new Map(lastDrop), writing: [...writing.keys()], removing: [...removing.keys()], afterIndex: [...afterIndex.keys()] }) };
