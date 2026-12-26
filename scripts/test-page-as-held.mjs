@@ -9,7 +9,7 @@
 //      (c) the old slab over cards the list does not hold — its marks are the range's, shape by shape, window by window, for no more names
 //      than the page can meet; (d) a card drawn before the rewind
 //   §4 A CONVERSATION BORN HERE: its typed messages under the list's own ids; its cards learn their lines from the first turn's end on, and
-//      its pages keep the range's cards, whether its stamp says «seeded» or not: it begins at the file's first line
+//      its pages keep the range's cards, whatever its stamp says: it begins at the file's first line
 //   §5 THE WAITING ROW says where its card lies: the line of its call, or the nearest one before it; one op when it learns it
 //   §6 A PAGE THAT COULD NOT BE CHECKED (the look failed, was late, or met a line no road can judge) says so by its word, in three languages
 //   §7 A MESSAGE THE LOADED PART KEEPS (a call of it waits), over several pages above: its name is told to each of them (主开发 r16099)
@@ -106,7 +106,7 @@ const turnEnd = { type: 'result', subtype: 'success', is_error: false, duration_
 // ── one conversation: its file, its live normalizer, its session in the hub's set ──
 const bytesTo = (recs, k) => recs.slice(0, k).reduce((n, r) => n + Buffer.byteLength(J(r)) + 1, 0);
 const write = (w, recs) => { fs.mkdirSync(path.dirname(w.fp), { recursive: true }); fs.writeFileSync(w.fp, recs.map((r) => J(r)).join('\n') + '\n'); w.recs = recs; };
-/** `from`: the line the resident begins at (its stamp, seeded as a loaded conversation's is); null = born here, no stamp */
+/** `from`: the line the resident begins at (its stamp); null = born here, no stamp */
 const UNTOLD = require(path.join(REPO, 'src/server/read-once-file.js'))._keptForTest;
 const world = (recs, { from = null, session = {}, live = true } = {}) => {
   const w = { sid: sess(), conv: sess() };
@@ -117,7 +117,7 @@ const world = (recs, { from = null, session = {}, live = true } = {}) => {
   w.mm = mm; w.n = 0;
   const st = fs.statSync(w.fp);
   w.session = { _normalizer: mm, backend: 'claude', claudeSessionId: w.conv, backendSessionId: w.conv, cwd: CWD, clients: new Map(), _normEpoch: 1000, _historyLoaded: true,
-    ...(from === null ? {} : { _residentStart: { ino: st.ino, dev: st.dev, byte: bytesTo(recs, from), skipped: 0, runCut: null, held: false, seeded: true } }), ...session };
+    ...(from === null ? {} : { _residentStart: { ino: st.ino, dev: st.dev, byte: bytesTo(recs, from), skipped: 0, runCut: null, held: false } }), ...session };
   if (live) LIVE.set(w.sid, w.session);
   return w;
 };
@@ -509,7 +509,7 @@ try {
     const done = await Promise.race([settle(w).then(() => true), new Promise((r) => { timer = setTimeout(() => r(false), 4000); })]).finally(() => { clearTimeout(timer); fs.promises.stat = stat0; });
     const lines = w.mm.messages.filter((m) => m.role !== 'system').map((m) => m.srcLine), st = fs.statSync(w.fp), has = w.session._residentStart || {};
     ok(done && looks === 0 && J(lines) === J([0, 1, 2, 4]), `after its first turn's end its cards know their lines (${J(lines)}), the hub's own process asking the disk for nothing (${looks} looks)`, { done, looks, cards: w.mm.messages.map((m) => [m.id, m.srcLine]) });
-    ok(has.ino === st.ino && has.dev === st.dev && has.byte === 0 && has.seeded === true, 'its stamp names the file the reader read, from its first byte', has);
+    ok(has.ino === st.ino && has.dev === st.dev && has.byte === 0, 'its stamp names the file the reader read, from its first byte', has);
     const r = await ROADS['jump, range'](w, 0, 5);
     ok(r.cards === 'range', `…and its pages are still the range's cards («${r.cards}»)`, { cards: r.cards, stamp: w.session._residentStart || null });
   }
@@ -654,7 +654,7 @@ try {
     // lines 0-3 a talk, 4 a person's words, 5-7 part 1 with its call, 8-10 part 2 with its call, 11-13 part 3, a call that waits, part 4; the loaded part begins at line 11
     const K = `msg_held_${nS}`, C1 = `toolu_k1_${nS}`, C2 = `toolu_k2_${nS}`, C3 = `toolu_k3_${nS}`;
     const recs = [...older(2, 'kept'), typed('lower the boat'), said(K, 'Part 1.'), call(K, C1, 'Bash', { command: 'lower fore' }), result(C1, 'lowered'), said(K, 'Part 2.'), call(K, C2, 'Bash', { command: 'lower aft' }), result(C2, 'lowered'), said(K, 'Part 3.'), call(K, C3, 'Bash', { command: 'cast off' }), said(K, 'Part 4.')];
-    const begun = (x = {}) => { const w = world(recs, { from: 11 }); Object.assign(w.session._residentStart, { runCut: `m:${K}`, held: true, seeded: false, ...x }); for (const r of recs.slice(11)) feed(w, r); return w; };
+    const begun = (x = {}) => { const w = world(recs, { from: 11 }); Object.assign(w.session._residentStart, { runCut: `m:${K}`, held: true, ...x }); for (const r of recs.slice(11)) feed(w, r); return w; };
     const w = begun(), list = w.mm.messages, own = new Set(list.map((m) => m.id)), wordsOf = (cards) => cards.filter((m) => m.role === 'assistant').map((m) => m.content[0].text), FOUR = J(['Part 1.', 'Part 2.', 'Part 3.', 'Part 4.']);
     ok(own.has(`${w.sid}:m:${K}`) && own.has(`${w.sid}:m:${K}.1`) && J(wordsOf(list)) === J(['Part 3.', 'Part 4.']), 'a premise: the list numbers the message from the part it begins at', [...own]);
     /** the older pages of three lines, from the loaded part up, each laid as the window lays it: by the old slab, this list's own road, and by the range's cards */
@@ -760,7 +760,7 @@ try {
     // A VIEW OF A CONVERSATION: its list is not the hub's to name by, so the answer says the line it begins at, and the page judges its cards by it
     // (the window's own list, read from its own first byte: the mark its bar hands names it, 主开发 r16307)
     const NOFROM = copyOf('a-view-not-asked-its-line', { route: [service('a-view-not-asked-its-line', "const begins = typeof listFrom === 'function' ? listFrom() : gap && gap.ceiling === 'stamp' ? lo : null,", 'const begins = null,')] });
-    const vid = `view-${sess()}`, stampA = { ...wA.session._residentStart, seeded: false }, listA = await require(path.join(REPO, 'src/transcript-service.js')).ownListOf({ id: vid, conv: wA.conv, cwd: CWD, stamp: stampA });
+    const vid = `view-${sess()}`, stampA = { ...wA.session._residentStart }, listA = await require(path.join(REPO, 'src/transcript-service.js')).ownListOf({ id: vid, conv: wA.conv, cwd: CWD, stamp: stampA });
     const rs = SS.noteViewStamp(vid, wA.conv, stampA, listA), V = { ...wA, sid: vid, rs }; let view = null, viewR = null; LIVE.delete(wA.sid);
     try { view = await hitsOf(V, text); viewR = await hitsOf(V, text, NOFROM.door); } finally { LIVE.set(wA.sid, wA.session); }
     ok(view.from === fromA && J(view.hits.map((h) => [h.line, h.held])) === J([[at2, true], [at1, false]]), `a view's search says the line its loaded part begins at (${view.from}), and its older hit names no place in the list`, view);

@@ -2455,9 +2455,6 @@ export default {
   "Hook events (context injections, plugin hooks, stop nudges) render as collapsible ✓/✗ cards. Turn off to hide them all — applies to open chats instantly.": "Hook 事件（上下文注入、插件 hook、停止提醒）渲染为可折叠的 ✓/✗ 卡片。关闭则全部隐藏——对已打开的聊天即时生效。",
   "Hide hooks with no output": "隐藏无输出的 hook",
   "Hooks like PostToolUse fire on every tool call with nothing to show — by default those render no card at all. Turn off to see every hook event. Applies to newly loaded history (reopen the window for existing views).": "PostToolUse 这类 hook 每次工具调用都触发但没有可展示内容——默认完全不渲染卡片。关闭此项可看到每个 hook 事件。对新加载的历史生效（已打开的视图需重开窗口）。",
-  "Open a long conversation from its newest part": "从最新部分打开长会话",   // E8 (b): the held smallFirstLoad row
-  "A long conversation opens from its newest 4 MiB instead of its newest 32 MiB, and its older messages come as you scroll. Off opens from the newest 32 MiB.": "长会话从最新的 4 MiB 打开，而不是最新的 32 MiB，较早的消息随滚动加载。关闭时从最新的 32 MiB 打开。",
-  "Only for a Claude conversation on this machine.": "仅适用于本机上的 Claude 会话。",
   "This history was read again while this window was open, so the window is drawn again from it.": "此窗口打开期间，这段历史被重新读取，因此窗口按新的读取重新绘制。",   // B-1309 step A: a copy of a paired machine's file that moved
   "This window lost its place in the history, so it is drawn again from the newest messages.": "这个窗口找不到自己在历史中的位置了，将从最新的消息重新显示。",   // E8 (b) (主开发 r12487 (b), r16307): a View History drawn anew
   "This history could not be read as this window shows it.": "无法按此窗口所显示的内容读取这段历史。",   // E8 (b) (主开发 r12651 b1): one mark refused twice — said, with a way to try again

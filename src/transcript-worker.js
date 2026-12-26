@@ -156,12 +156,12 @@ function runOp(op, payload = {}) {
           // entry's other facts (the span, the probes, partial, incr) — the main thread yields between pages (measured: ONE clone of a
           // 100 MB conversation's entry held the hub's loop ~1 s at its deserialize)
           const t = payload.part ? _codex().readJsonlPart(payload.fp, { ...payload.part, dropSubagent: !!payload.dropSubagent })   // E8 unit 11: a part by its bytes, in the same pages
-            : _codex().readJsonlTail(payload.fp, null, { dropSubagent: !!payload.dropSubagent, tail: payload.tail, tailIno: payload.tailIno });   // E8 (b): the bound the hub handed (none: today's)
+            : _codex().readJsonlTail(payload.fp, null, { dropSubagent: !!payload.dropSubagent });
           snap = { token, fp: payload.fp, slot, entry: t.entry, mode: t.mode, bytes: t.bytes, lines: null, timer: null };
         } else {
           if (payload.whole) snap = { token, fp: payload.fp, slot, whole: wholeOpen(payload.fp), timer: null };   // B-12e0: the sub-agent viewer's read, the file entire, in byte pages (below)
           else {
-            const content = _codex().readJsonlBounded(payload.fp, { tailOnly: payload.tailOnly !== false, tail: payload.tail, tailIno: payload.tailIno, cut: payload.cut });   // cut: an earlier file of a codex history ends there (B-437e unit 1 B1)
+            const content = _codex().readJsonlBounded(payload.fp, { tailOnly: payload.tailOnly !== false, cut: payload.cut });   // cut: an earlier file of a codex history ends there (B-437e unit 1 B1)
             snap = { token, fp: payload.fp, slot, lines: content.split('\n'), timer: null };
           }
         }
@@ -286,7 +286,7 @@ function runOp(op, payload = {}) {
     }
     case 'gapInfo': {
       // Builds/extends the worker-side line index as a side effect.
-      return { result: _codex().jsonlGapInfo(payload.fp, payload.ceil || null, { always: payload.always === true, tail: payload.tail, tailIno: payload.tailIno, pieces: payload.pieces, runs: payload.runs !== false, told: payload.told }) };   // pieces: a codex conversation's earlier files (B-437e unit 1 B2) · E1 (主开发 r7081): the load's stamp, the ceiling of older reads
+      return { result: _codex().jsonlGapInfo(payload.fp, payload.ceil || null, { always: payload.always === true, pieces: payload.pieces, runs: payload.runs !== false, told: payload.told }) };   // pieces: a codex conversation's earlier files (B-437e unit 1 B2) · E1 (主开发 r7081): the load's stamp, the ceiling of older reads
     }
     case 'lineRange': {
       return { result: _codex().readJsonlLineRange(payload.fp, payload.startLine, payload.endLine, payload.about || null) };
@@ -303,7 +303,7 @@ function runOp(op, payload = {}) {
       const { readJsonlBounded } = _codex();
       // B-12e0: a WHOLE read is never one string (that road ended the process) — only boundedParsedPage reads it, in byte pages
       if (payload.whole) throw Object.assign(new Error('a whole transcript is read only in pages (boundedParsedPage), never as one string'), { code: 'whole_in_pages' });
-      const content = readJsonlBounded(payload.fp, { tailOnly: payload.tailOnly !== false, tail: payload.tail, tailIno: payload.tailIno, cut: payload.cut });
+      const content = readJsonlBounded(payload.fp, { tailOnly: payload.tailOnly !== false, cut: payload.cut });
       const records = [];
       const dropSub = !!payload.dropSubagent;
       for (const line of content.split('\n')) { const msg = parseTailLine(line, dropSub); if (msg !== undefined) records.push(msg); }
@@ -327,7 +327,7 @@ function runOp(op, payload = {}) {
       // entry that crosses back carries its byte span and the next change to
       // the file is folded in as an append on the main thread. Same function
       // as the sync reader — zero duplication.
-      return { result: _codex().readJsonlTail(payload.fp, null, { dropSubagent: !!payload.dropSubagent, tail: payload.tail, tailIno: payload.tailIno }) };   // E8 (b): the bound the hub handed
+      return { result: _codex().readJsonlTail(payload.fp, null, { dropSubagent: !!payload.dropSubagent }) };
     }
     case 'tailFacts': {
       // B-54e3 unit 7 (主开发 r15241): a loaded conversation's status asks what its transcript gained. THE SAME reader as every other tail
@@ -338,7 +338,7 @@ function runOp(op, payload = {}) {
       const TF = require('./tail-facts.js'), stat = require('fs').statSync(payload.fp);
       if (stat.size - payload.prev.spanEnd > TF.APPEND_MAX) return { result: null };
       const n = payload.starts.length, prev = { ...payload.prev, starts: Array.from(payload.starts), messages: new Array(n + (payload.prev.partial ? 1 : 0)).fill(null) };
-      const r = _codex().readJsonlTail(payload.fp, prev, { dropSubagent: true, tail: null, appendOnly: true, stat });   // tail null: today's bound, whatever a first load was decided to take
+      const r = _codex().readJsonlTail(payload.fp, prev, { dropSubagent: true, appendOnly: true, stat });
       if (!r) return { result: null };
       if (r.mode === 'hit') return { result: { mode: 'hit' } };
       const { messages, starts, ...facts } = r.entry;
@@ -420,7 +420,7 @@ function runOp(op, payload = {}) {
       if (isMainThread && SHIPPED()) return { result: null };
       return { result: require('./session-store').taskLinesSince(payload.fp, payload.offset || 0) };
     }
-    case 'folds': { // E3 (主开发 r7106): the transcript's folds — a range's seed (turnsIn), its cut rows (cutsIn), what this worker holds (status)
+    case 'folds': { // E3 (主开发 r7106): the transcript's folds — the turns before a range (turnsIn), its cut rows (cutsIn), what this worker holds (status)
       return { result: _codex().transcriptFolds(payload.fp, payload.backend, payload.q || {}, payload.sent || null) };
     }
     case 'convert': { // E4 stage 1 (主开发 r8154): the converter's own pass, resident in the lane 'convert' — a page of it, a range, its status
@@ -454,7 +454,7 @@ if (!isMainThread && parentPort) {
     try {
       const out = runOp(op, payload);
       if (out && typeof out.then === 'function') out.then(({ result }) => parentPort.postMessage({ id, ok: true, result }), fail);   // an async op (picture)
-      else { const tr = out.result && out.result.__transfer; if (tr) delete out.result.__transfer; parentPort.postMessage({ id, ok: true, result: out.result }, Array.isArray(tr) ? tr : []); }   // the kept seed's states (r10160): transferred, never copied
+      else parentPort.postMessage({ id, ok: true, result: out.result });
     } catch (e) { fail(e); }
   });
 }

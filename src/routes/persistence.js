@@ -1929,36 +1929,6 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     try { onUserStateWrite(st); } catch (e) { console.warn('[user-state] write hook failed:', e && e.message); }
   }
 
-  // THE KEPT SEED (主开发 r10160, line 5 ruled; r10299 (3); r10553): a conversation newly archived is taken out of a person's reach —
-  // its kept states' drop is STARTED here and waited for by nothing (a cache: a person's answer never stands behind its cleanup — the
-  // door answers as on the release). The feature's own read never serves them after (src/kept-seed.js lookup) and its next load's
-  // sweep removes what a drop left. Nothing of the feature is touched unless a conversation was NEWLY archived, and then nothing
-  // runs unless a switch road ran in this life
-  // r11114 THE ROAD's ONE PASS IS THE ONLY PASS (a train's hosted run, test-user-state-bounds-work: the release's road is one pass over
-  // what a write carries and a constant): whether the feature is active is asked FIRST — where no switch road ran in this life nothing of
-  // it runs, not one insert — and what was NEWLY archived is read from the road's own change of that list (`moves`: the ops moveFacts
-  // made of the keys this write changed, one an item), never from a second walk of the stored list. A key an import decides WHOLE makes
-  // no per-item change: no drop is started for it — the feature's own reach serves none of them (keptOutOfReach) and its next load's
-  // sweep takes what stays
-  function keptDropArchived(moves) {
-    let KS = null; try { KS = require('../kept-seed.js'); } catch { return; }
-    if (!KS.isActive()) return;   // r10299 (5) / r11114 (1): the switch never on in this life — nothing of it runs
-    for (const op of moves || []) {
-      if (op.key !== 'archivedSessions' || op.value !== true) continue;
-      const key = String(op.item);
-      try { KS.dropArchived(key.includes(':') ? key.slice(key.indexOf(':') + 1) : key); } catch { }
-    }
-  }
-  /** r10299 (3): the kept seed's reach — a conversation archived on the pending OR the landed list (or the list unknown) is out of a
-   *  person's reach: nothing is kept or used for it; lifted when both lists let it go */
-  function keptOutOfReach(conv) {
-    let pending, landed;
-    try { pending = readUserState(); landed = userStateOut(); } catch { return true; }
-    const bareOf = (x) => { const t = String(x); return t.includes(':') ? t.slice(t.indexOf(':') + 1) : t; };
-    const on = (st) => Array.isArray(st && st.archivedSessions) && st.archivedSessions.some((x) => bareOf(x) === conv);
-    return on(pending) || on(landed);
-  }
-  try { require('../kept-seed.js').reachBy(keptOutOfReach); } catch { }
   /** row B-560b: A WINDOW WHOSE PROGRAM WENT ON IN ANOTHER CONVERSATION (a /clear in a chat) keeps the id it had, and every road saves under that one → [[the key it holds, the key it runs]…]. One that another window holds has
    *  its own settings and is not here (a fork that waits for its first message shows its source's id and holds nothing) */
   function wentPairs() {
@@ -2046,9 +2016,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     if (writers) { decided = new Set(decided || []); for (const [slot, act] of writers) { UO.decideBy(draft, slot, act); decided.add(slot); } }   // (row B-f2a0: what the hub carries, each by the act it was said by, also where that act left the place empty)
     if (turned.length) UO.moveFolderFacts(draft, turned);   // (G8: before the diff — the turned keys are no act of «now»)
     // (round 10, MUST 3: `omits` = an old page's whole key — what it lacks is its ignorance; every other writer is an act at its time)
-    const seen = {};
-    UO.moveFacts(draft, prevT, after, now, decided || new Set(), writer, undefined, omits, whole ? UO.KEYS : null, maxMoves, seen, (op) => op.key === 'sessionConfigs' && LAYER.includes(op.field));   // (an import decides every key whole, at its time)
-    keptDropArchived(seen.moves);   // r11114: the kept seed's drop from the road's own change (asked first whether it is active)
+    UO.moveFacts(draft, prevT, after, now, decided || new Set(), writer, undefined, omits, whole ? UO.KEYS : null, maxMoves, (op) => op.key === 'sessionConfigs' && LAYER.includes(op.field));   // (an import decides every key whole, at its time)
     _userStateFacts.sweep(draft, now);   // a fact older than a week is dropped HERE, at most hourly (no op old enough to need it is applied)
     writeUserStateFile(next, draft);   // a refusal by name throws here, nothing moved; else the cache (THE PENDING STATE) and the facts
     // move in its `accepted` — and every page is told the state, and the write hook runs, at the LANDING (userStateLanded)

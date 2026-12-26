@@ -135,7 +135,7 @@ const AXES = axesOf(CODE);
 const TDOORS = ['UP', 'JUP', 'LATER', 'INFO', 'MAP', 'SEARCH', 'PRESS'], TLANDS = ['ADOPT', 'REDRAW', 'JUMP2', 'NONE'];
 const DOOR_OF = { UP: 'up', JUP: 'up', LATER: 'later', INFO: 'info', MAP: 'tele', SEARCH: 'tele', PRESS: 'probe' };
 const RCODE = { 'file-moved': 'FM', 'resident-moved': 'RM' };   // a reply name → its column (a name with none is RED)
-// …and `history-at-off` is the answer to a word that only a page of before 2.369.461 sends (`at=1`): no ask of this page carries it, so no cell has it (the answer itself: test-history-at §5)
+// …and `history-at-off` is the answer to a word that only a page of before 2.369.462 sends (`at=1`): no ask of this page carries it, so no cell has it (the answer itself: test-history-at §5)
 const OLD_WORD = 'history-at-off', sendsOldWord = (code) => /[?&]at=1\b/.test(code.seek + code.view);
 const TREPLY = [['UP', 'FM'], ['JUP', 'FM'], ['LATER', 'FM'], ['MAP', 'FM'], ['SEARCH', 'FM']];
 const TORDER = ['MAP', 'SEARCH'];   // (c) the doors two of whose asks can be in flight at once (the minimap drag, two quick search presses)

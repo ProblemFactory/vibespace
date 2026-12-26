@@ -46,7 +46,7 @@ const sceneHeld = async (SWmod, tag, { noCopy = false } = {}) => {
   at.bound = bound; at.boundWhy = W.whyNotDurable(Y);
   S.unhold('x.json');
   let later = null;
-  if (noCopy) { await W.durable(X, { timeoutMs: 3000 }); await sleep(60); later = W.whyNotDurable(Y); }   // nothing writes that version again: no waiter is asked of it (kept-seed's state has none)
+  if (noCopy) { await W.durable(X, { timeoutMs: 3000 }); await sleep(60); later = W.whyNotDurable(Y); }   // nothing writes that version again: no waiter is asked of it
   else later = await W.durable(Y, { timeoutMs: 3000 });
   const earlyEnd = await earlyP;   // the waiter asked BEFORE the drop: its end
   await sleep(20);

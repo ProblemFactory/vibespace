@@ -3,7 +3,7 @@
  * history-at.js: THE TWO WORDS A PAGE SAYS ABOUT THE OLDER HISTORY, and how a card is found again in the file by its record's id.
  * PURE: no require, no I/O.
  *
- * ONE ROAD (2.369.461; 主开发 r17700 / r17789). Until 2.369.459 a page could page older messages by «record, then file line» (an ask with
+ * ONE ROAD (2.369.462; 主开发 r17700 / r17789). Until 2.369.459 a page could page older messages by «record, then file line» (an ask with
  * `at=1`), while the setting history.rangeCards was on. Both are gone. What the hub's list holds is read from the list, by place; what lies
  * above it (the older part of a file loaded in part, what stands above a floor) is read by the file's lines, as the hub's range draws it
  * (src/routes/sessions.js, src/transcript-service.js). Nobody chooses.

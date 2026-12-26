@@ -767,7 +767,7 @@ else {
 }
 
 // ④f THE SECOND LANDING PLACE (主开发 r9599, E4 stage 1): the same gestures on an open drawn from one read of the whole conversation, the
-// road every seen open takes since .461 (主开发 r17789). The range's older pages answer FEWER lines than E1's 2,000-line slab (its 4 MiB byte bound moves the start up), so the view
+// road every seen open takes since .462 (主开发 r17789). The range's older pages answer FEWER lines than E1's 2,000-line slab (its 4 MiB byte bound moves the start up), so the view
 // lands elsewhere — read 405 cards against E1's 576 on the second page, beside a tool card whose error result is drawn open (121
 // non-ignored nodes, its neighbours 11). ④c's promise and ④d's pin hold at that landing too; the landing place is not budgeted
 // THE PAGE's ASKS, RECORDED (主开发 r14343 (2)): every ask of the history route the page makes, by ITS KIND read from its own query —

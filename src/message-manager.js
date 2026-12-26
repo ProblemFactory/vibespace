@@ -538,35 +538,11 @@ class MessageManager extends MessageWindow {
   // Does any recent user message already carry this text? (fallback dedup for
   // peer records without msg_id — the JSONL user record wraps the body in the
   // harness envelope, so containment, not equality)
-  /** THE 12-CARD LOOK's cards, newest first: this list's own, then — a resident seeded at its stamp — the look back the seed carried
-   *  (the cards just before the stamp), while this list holds fewer than n (E4 stage 1). Unseeded: this list's last n, as always */
+  /** THE 12-CARD LOOK's cards, newest first */
   _recentCards(n) {
     const out = [];
     for (let i = this.messages.length - 1; i >= 0 && out.length < n; i--) out.push(this.messages[i]);
-    if (this._lookBack) for (let i = this._lookBack.length - 1; i >= 0 && out.length < n; i--) out.push(this._lookBack[i]);
     return out;
-  }
-  /** E4 stage 1 (主开发 r8154 line 1; r8937 / r8938): A RESIDENT SEEDED at its stamp, before its first record — the whole's numbers there
-   *  (src/history-pass.js seedAt): its turn count, its keys' counts, the peer ids already drawn, the look back (the cards before the
-   *  stamp the 12-card look reads: role, text, the peer mark), and whether the card just above the stamp still streams text (the
-   *  whole writes a following text record into it). → this */
-  applySeed(seed) {
-    if (!seed || !Number.isInteger(seed.turnIndex) || !Array.isArray(seed.counts)) return this;
-    this.turnIndex = seed.turnIndex;
-    for (const [k, n] of seed.counts) if (typeof k === 'string' && Number.isInteger(n) && n > 0) this._rkCounts.set(k, n);
-    if (Array.isArray(seed.peers)) for (const id of seed.peers) if (typeof id === 'string') this._peerMsgIds.add(id);
-    if (seed.streamAbove === true) this._streamAbove = true;   // the last card placed before the stamp is a streaming text card
-    if (Array.isArray(seed.look) && seed.look.length) this._lookBack = seed.look.map((c) => { const m = { role: c.role, content: [{ type: 'text', text: String(c.text || '') }] }; if (c.peer !== undefined) m[PEER_RECORDED] = c.peer; return m; });
-    // E4 seed unit (主开发 r9555): the merge-by-key maps the seed carries (src/history-pass.js CARRIED, the «seed» rows): a later record of a
-    // card drawn above the stamp merges into that card — not held here — and draws no second card at the seam
-    const mg = seed.merge && typeof seed.merge === 'object' ? seed.merge : {};
-    if (Array.isArray(mg._codeChangeCards)) this._codeChangeCards = new Map(mg._codeChangeCards.filter((e) => Array.isArray(e) && typeof e[0] === 'string'));
-    const hk = mg._lastHookCard, ss = mg._openSafetyStop;
-    if (hk && typeof hk === 'object' && typeof hk.name === 'string' && Number.isFinite(hk.ts)) this._lastHookCard = { name: hk.name, ts: hk.ts, msgId: typeof hk.msgId === 'string' ? hk.msgId : null, ...(typeof hk.outHead === 'string' ? { outHead: hk.outHead } : {}) };
-    if (ss && typeof ss === 'object' && typeof ss.id === 'string' && Number.isFinite(ss.turn) && (ss.half === 'notice' || ss.half === 'nudge')) this._openSafetyStop = { id: ss.id, turn: ss.turn, half: ss.half };
-    if (Array.isArray(mg._notifKeys)) this._notifKeys = new Map(mg._notifKeys.filter((e) => Array.isArray(e) && typeof e[0] === 'string' && Number.isFinite(e[1])));
-    if (Array.isArray(mg._shapeDrift)) this._shapeDrift = new Map(mg._shapeDrift.filter((e) => Array.isArray(e) && typeof e[0] === 'string' && e[1]).map(([k, e]) => [k, { msgId: e.msgId, fields: new Set(e.fields || []), enums: new Set(e.enums || []) }]));
-    return this;
   }
   _recentUserTextIncludes(body) {
     for (const m of this._recentCards(12)) {
@@ -1062,7 +1038,6 @@ class MessageManager extends MessageWindow {
   }
 
   _finalizeStreaming(emit) {
-    if (this._streamAbove) this._streamAbove = false;   // E4: the card above a seeded resident's stamp is closed by this step too
     const close = (m) => {
       if (m.status !== 'streaming') return;
       m.status = 'complete';
@@ -1945,8 +1920,7 @@ class MessageManager extends MessageWindow {
       if (emit) this._emit({ op: 'edit', id: open.id, fields: { content: open.content } });
       return;
     }
-    // E4 seed unit (主开发 r9555 / r9612): an open stop whose card is NOT HELD here (a resident seeded from a stamp between its two records,
-    // a page restored from a checkpoint below the card): the other half is drawn by the page that holds the card (it takes this record:
+    // 主开发 r9555 / r9612: an open stop whose card is NOT HELD here (a page restored from a checkpoint below the card): the other half is drawn by the page that holds the card (it takes this record:
     // history-pass rangeIn, pass.folds) — here nothing, so the seam neither loses the words nor draws them twice
     const sd = this._openSafetyStop;
     if (!open && sd && (sd.half === 'notice' || sd.half === 'nudge') && sd.turn === this.turnIndex && sd.half !== (half.notice ? 'notice' : 'nudge')) { this._openSafetyStop = null; return; }
@@ -2787,9 +2761,6 @@ class MessageManager extends MessageWindow {
           last.content = [{ type: 'text', text: block.text || '' }];
           last.meta = recMeta; // later records of the same message carry the final usage
           if (emit) this._emit({ op: 'edit', id: last.id, fields: { content: last.content, meta: recMeta } });
-        } else if (!last && this._streamAbove) {
-          // E4 stage 1: a SEEDED resident's text record before it placed any card, while the card just above its stamp streams — the
-          // whole writes this text INTO that card (above: an older page's), so nothing is drawn here
         } else {
           this._finalizeStreaming(emit);
           const msg = this._openText = this._create({ role: 'assistant', status: 'streaming', content: [{ type: 'text', text: block.text || '' }], meta: recMeta });

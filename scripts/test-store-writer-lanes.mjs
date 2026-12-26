@@ -314,7 +314,6 @@ parentPort.on('message', (m) => {
     const BYREF_PRODUCERS = [   // [file, why]
       ['src/channel-store.js', 'B-360d found holder 1 (lane bl-loop-b): produceIndex hands the index\'s parts — the layout\'s chunk buffers, with the top and the separators assemble() makes fresh each write — and none is written into after the hand-over: serializeChunk is the ONE place a chunk\'s buffer is made, and it REPLACES it (c.buf = Buffer.from(…)), never writes into it; no Buffer-writing call touches a part (test-channel-index-burst ① censuses the store\'s text for it, a planted writer its red)'],
       ['src/hosts.js', 'B-0248 unit 4 (lane bl-loop-b): _landCacheWhole hands a remote transcript\'s fetched buffer — the fetch\'s own, never written into after the hand-over (its copy goes to disk, the buffer is dropped)'],
-      ['src/kept-seed.js', '主开发 r9606 / r10160 (lane lg-rewind): keep hands a kept state\'s buffer — the transcript worker\'s own, transferred to this thread; nothing writes into it after the hand-over (keep holds only the view it hands on)'],
     ];
     const { trackedFiles } = await import('./tracked-files.mjs');
     // a call ON THE WRITER (a member call `….byRef(`), never a bare name anywhere: src/lib's own byRef functions are not the writer's
@@ -325,7 +324,7 @@ parentPort.on('message', (m) => {
     ok(JSON.stringify(callers) === JSON.stringify(BYREF_PRODUCERS.map((r) => r[0]).sort()), `⑫ (i) every producer handing a list by reference is a row with its promise (${callers.length ? callers.join(', ') : 'none yet'})`, { callers, rows: BYREF_PRODUCERS });
     // 主开发 r11404 E4 — A WRITE FED IN PIECES CANNOT BE SIDELINED (a thread mid-pieces is never moved aside: sideline refuses l.feed), so no
     // store that hands its bytes BY REFERENCE may answer at once — each producer's store by name, none in ANSWERING nor declared answers
-    const BYREF_STORES = { 'src/channel-store.js': 'channels-index.write', 'src/hosts.js': 'remote-jsonl.write', 'src/kept-seed.js': 'kept-seed.write' };
+    const BYREF_STORES = { 'src/channel-store.js': 'channels-index.write', 'src/hosts.js': 'remote-jsonl.write' };
     const answeringOf = (wsrc) => { const m = /const ANSWERING = new Set\(\[([\s\S]*?)\]\)/.exec(wsrc); return m ? [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]) : null; };
     const piecesAnswer = (wsrc, texts) => { const A = answeringOf(wsrc) || []; return Object.entries(BYREF_STORES).filter(([f, n]) => A.includes(n) || new RegExp(`name: '${n.replace(/\./g, '\\.')}'[^\\n]*answers: true`).test(texts[f] || '')).map(([, n]) => n); };
     const byrefTexts = Object.fromEntries(Object.keys(BYREF_STORES).map((f) => [f, fs.readFileSync(path.join(REPO, f), 'utf8')]));

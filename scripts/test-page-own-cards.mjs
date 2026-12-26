@@ -113,7 +113,6 @@ const world = async (recs, { from = 0, stores = () => { }, session = {}, presses
   const all = records(recs.slice(from).map((r) => JSON.parse(J(r))));
   const taken = stamped ? SS.SessionMessages.prototype.raw.call({ _whole() { }, _residentStart: { ino: st.ino, dev: st.dev, byte: bytesTo(recs, from), skipped: 0, runCut: null, held: false }, _all: all }) : all;
   await by.rebuildHistory(w.session, w.sid, taken, { fromStart: from === 0 });
-  if (w.session._residentStart) w.session._residentStart = { ...w.session._residentStart, seeded: true };   // as a loaded conversation's is: its pages take the range's cards
   if (live) LIVE.set(w.sid, w.session);
   w.list = () => w.session._normalizer.messages;
   return w;
@@ -139,7 +138,6 @@ const clearedMeanwhile = async (by) => {
   const again = SS.SessionMessages.prototype.raw.call({ _whole() { }, _residentStart: v.session._residentStart, _all: recs.slice(8).map((r) => JSON.parse(J(r))) }); let cleared = 0;
   Object.defineProperty(v.session, '_noticeCards', { configurable: true, get() { if (v.session._rebuildQueue && !cleared++) by.redactGroupCards(v.session, [key], 'cleared'); return null; } });
   await by.rebuildHistory(v.session, v.sid, again, { fromStart: false });
-  v.session._residentStart = { ...v.session._residentStart, seeded: true };
   if (cleared !== 1) return `cleared ${cleared} times`;
   return (await ROADS.older(v, 0, 8, true)).messages.filter((m) => m.peerGroup).map((m) => [m.content[0].text, m.peerCleared || false]);
 };

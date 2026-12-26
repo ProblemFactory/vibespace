@@ -14297,7 +14297,7 @@ CURE: the hub judges where the file would really land (src/server/channel-downlo
 - THE FIX: `>>> 0` behind the mask. `KEPT_V` 2: a state kept on disk with the older counts is dropped, and its file is walked anew once.
 - 不变量: what a table keeps and what it is asked by go through ONE form; a typed column is asked by the number it holds, never by the one that was put in.
 - 不变量: a leg over hashed names takes names from both halves of the hash, and says how many of each it had.
-- GATE: test-range-identity §6b (24 such messages, 14 with the top bit: the walk, the range, the seed; red with the mask alone).
+- GATE: test-range-identity §6b (24 such messages, 14 with the top bit: the walk, the range; red with the mask alone).
 
 ## A REMOVED ACCOUNT COULD STAY IN TWO PLACES (主开发 r17097, lane bl-tests-a, 2026-12-24 — read from the code and formed by legs; no case of it was looked for on an instance)
 

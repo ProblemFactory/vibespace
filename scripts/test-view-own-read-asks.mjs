@@ -219,9 +219,8 @@ console.log('§6 the list by itself');
   const VL = REAL.VL, hash = (s) => createHash('sha256').update(s).digest('base64url').slice(0, 16), start = { ino: 7, dev: 1, byte: 500, runCut: null };
   const make = (x = {}) => VL.viewList({ id: 'view-c', conv: 'c', start, size: 900, head: { head: 'h', len: 400 }, ...x }), mark = (x, y) => VL.markOf(Object.assign(make(x), y || {}), hash);
   const base = mark();
-  ok(base === mark() && new Set([base, mark({ start: { ...start, byte: 501 } }), mark({ start: { ...start, ino: 8 } }), mark({ start: { ...start, dev: 2 } }), mark({ start: { ...start, runCut: 'm:1' } }), mark({ start: { ...start, seeded: true } }), mark({ head: { head: 'i', len: 400 } }), mark({ head: { head: 'h', len: 399 } }), mark({ id: 'view-d' }),
-    mark({ recs: [{ j: 1, rec: { a: 1 } }] }), mark({ recs: [{ j: 1, rec: { a: 2 } }] }), mark({ recs: [{ j: 2, rec: { a: 1 } }] }), mark({ hide: true }), mark({ owed: true }), mark({}, { laid: [{ j: 3, key: 'x', c: {} }] }), mark({}, { laid: [{ j: 4, key: 'x', c: {} }] }), mark({}, { laid: [{ j: 3, key: 'y', c: {} }] })]).size === 17, 'every part of what makes a list another one makes its mark another');
-  ok(mark({ start: { ...start, byte: 0 } }) === mark({ start: { ...start, byte: 0, seeded: true } }), 'a seed of a list from the file\'s first byte says nothing');
+  ok(base === mark() && new Set([base, mark({ start: { ...start, byte: 501 } }), mark({ start: { ...start, ino: 8 } }), mark({ start: { ...start, dev: 2 } }), mark({ start: { ...start, runCut: 'm:1' } }), mark({ head: { head: 'i', len: 400 } }), mark({ head: { head: 'h', len: 399 } }), mark({ id: 'view-d' }),
+    mark({ recs: [{ j: 1, rec: { a: 1 } }] }), mark({ recs: [{ j: 1, rec: { a: 2 } }] }), mark({ recs: [{ j: 2, rec: { a: 1 } }] }), mark({ hide: true }), mark({ owed: true }), mark({}, { laid: [{ j: 3, key: 'x', c: {} }] }), mark({}, { laid: [{ j: 4, key: 'x', c: {} }] }), mark({}, { laid: [{ j: 3, key: 'y', c: {} }] })]).size === 16, 'every part of what makes a list another one makes its mark another');
   ok(same(VL.placeIn(base), { byte: 500, len: 400 }) && ['', null, undefined, 5, 'none', base.slice(1), `${base}97`, `${base}.1`, base.replace('.500.', '.0500.'), base.replace('.500.', '.-5.'), base.replace('.500.', '.1e3.'), base.replace('.400', '.4097'), `${base}\n`, base.replace('.500.', `.${'9'.repeat(16)}.`)].every((m) => VL.placeIn(m) === null), 'a place is read from a mark of its exact form alone', ['', 'none', `${base}\n`].map((m) => VL.placeIn(m)));
   const recs = [1, 2, 3], x = { j: 0, rec: 'x' }, y = { j: 2, rec: 'y' }, z = { j: 5, rec: 'z' };
   ok(same(VL.withRecs(recs, [x, y, z]), ['x', 1, 'y', 2, 3, 'z']) && same(VL.withRecs([...recs, 4], [x, y, z]), ['x', 1, 'y', 2, 3, 'z', 4]) && VL.withRecs(recs, []) === recs && same(VL.recsOf(['x', 1, 'y', 2, 3, 'z'], new Set(['x', 'y', 'z'])), [x, y, z]), 'the undelivered ones go back to their own indexes, and one that stood at the end stands before what came since');
@@ -331,5 +330,4 @@ console.log('§8 the list is the hub\'s alone (主开发 r17084): a machine\'s a
   const sent = [await sentTo(OLD), await sentTo(NEW), await sentTo(NEW, tells)];
   ok(sent[0] === '3 asked, 0 named' && sent[1] === sent[0] && sent[2] === '3 asked, 1 named', `an old agent and one of today are asked the page, the map and the search, and none is told of a window's list (${sent[0]}; ${sent[1]}); RED (sent on): ${sent[2]}`, sent);
 }
-CX.wireFirstLoad({});
 report();

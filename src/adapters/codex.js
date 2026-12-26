@@ -12,7 +12,6 @@ const fs = require('fs');
 const { readExactSync, readExact, readWholeSync, readWhole } = require('../read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const SP = require('../sent-provenance.js'); // B-9a2e (PURE): a scan's own conversation rows, handed as data
 const os = require('os');
-const crypto = require('crypto');
 const { isMainThread } = require('worker_threads');   // B-a60e: the finder walks only off the hub's thread (a worker's own)
 // S3: the codex naming rule + zstd rollout readers live in discovery-facts
 // (the tiny module the daemon bundle and every discovery collector share)
@@ -642,68 +641,9 @@ function findCodexSessionJsonlPathWalking(threadId) {
 // MB of JSON synchronously blocks the event loop for the whole server.
 const JSONL_HEAD_BYTES = 2 * 1024 * 1024;
 const JSONL_TAIL_BYTES = 32 * 1024 * 1024;
-// E8 (b) (主开发 r12233 / r12261): THE FIRST LOAD's BOUND, ONE FUNCTION. Every read of a transcript's resident tail — readJsonlBounded
-// tail-only, readJsonlTail's full and append reads, the sliced reads, the gap info's whole rule and its unstamped tail start — reads
-// its bound through `tailOf`, so they never disagree on where the resident starts. THE SETTING (history.smallFirstLoad, HELD: no row
-// is drawn until the owner's word on the window's numbers) makes it SMALL_TAIL_BYTES for a claude transcript on this machine (its file
-// under ~/.claude/projects; a paired machine's copy lives under data/remote-jsonl). Off — the default — every read is today's bytes. A codex rollout, a paired machine's copy, the sub-agent
-// viewer (whole), the artifact registry's helper reads (the head+tail road: readJsonlBounded with tailOnly false — not a first load)
-// and lastCodexTurnContextAsync (not a first load) keep JSONL_TAIL_BYTES.
-// THE WORKER HAS NO SETTINGS: this thread reads the bound (firstLoadTailOf) and hands it as data in every op that reads the tail
-// (`tailWord`: nothing at today's bound, so the op's words are today's); a worker's op with none reads JSONL_TAIL_BYTES.
-// A SPAN CARRIES ITS BOUND: readJsonlTail's entry records it (`tail`, only where it is not today's), a hit and an append are taken only
-// under the same bound — a flip of the setting is one full read, never a span of two bounds.
-const SMALL_TAIL_BYTES = 4 * 1024 * 1024;
-const SMALL_WHOLE_BYTES = JSONL_HEAD_BYTES + SMALL_TAIL_BYTES;   // the small bound's whole rule (6 MiB): the root's keep floor under the setting
-const tailOf = (t) => (Number.isInteger(t) && t > 0 ? t : JSONL_TAIL_BYTES);
-let _firstLoadSetting = () => undefined;
-/** the hub's settings reader, handed once (src/ws-handler.js) — unwired (a worker, a suite): today's bound */
-function wireFirstLoad({ serverSetting } = {}) { _firstLoadSetting = typeof serverSetting === 'function' ? serverSetting : () => undefined; }
-const _claudeProjectsDir = () => path.join(os.homedir(), '.claude', 'projects') + path.sep;
-/** the setting, on (a hub that wired its reader) — no file asked */
-function smallFirstLoadOn() {
-  try { return _firstLoadSetting('history.smallFirstLoad') === true; } catch { return false; }
-}
-/** WILL A FIRST LOAD TAKE A CONVERSATION OF THIS SIZE WHOLE (the whole rule of jsonlGapInfo below, by the bound the loads may read under)? Then nothing of it stands
+/** WILL A FIRST LOAD TAKE A CONVERSATION OF THIS SIZE WHOLE (the whole rule of jsonlGapInfo below)? Then nothing of it stands
  *  above the hub's list (主开发 r17789, src/transcript-service.js noOlderPart) */
-const wholeAtLoad = (size) => size <= (smallFirstLoadOn() ? SMALL_WHOLE_BYTES : JSONL_HEAD_BYTES + JSONL_TAIL_BYTES);
-// E8 (b), THE ROOT (主开发 r12326 (1) way (i), r12328 D1–D5): THE SMALL BOUND ONLY WHERE A SEED IS AT HAND. The decision is the warm's
-// (src/session-store.js decideFirstLoad, the async road every open takes before its parse, handed the opener's prefix): the small bound
-// only when EVERY prefix that read this conversation in this life has a seed at hand for the file (a pass the convert worker holds, or a
-// kept state whose rest fits the attach's wait — src/transcript-service.js seedAtHand, the judgement attachSeed makes). It is kept here
-// by the file's path and inode; a sync read only READS it (never asks). No decision, another inode, a bulk warm: today's bound — a
-// conversation never walked opens as today, once, while its walk goes on and keeps its state.
-const _firstLoadAt = new Map();   // fp → { ino, small } (bounded: FIRST_LOAD_MAX, the oldest let go — a let-go one reads today's bound)
-const FIRST_LOAD_MAX = 4096;
-/** the warm's decision for a file (src/session-store.js): `small` only with a seed at hand for every prefix that reads it. `late`
- *  (主开发 r12347): an open read under the small bound whose seed did not come — the file takes the small bound no more in this life,
- *  whatever a later forecast says (sticky: a later decision keeps it) */
-function noteFirstLoad(fp, { ino = null, small = false, late = false } = {}) {
-  if (typeof fp !== 'string' || !fp) return;
-  const was = _firstLoadAt.get(fp), isLate = late === true || !!(was && was.late);
-  _firstLoadAt.delete(fp); _firstLoadAt.set(fp, { ino: ino == null ? (was && was.ino) || null : String(ino), small: small === true && !isLate, late: isLate });
-  while (_firstLoadAt.size > FIRST_LOAD_MAX) _firstLoadAt.delete(_firstLoadAt.keys().next().value);
-}
-/** has an open of this file been answered late under the small bound in this life (src/session-store.js decideFirstLoad reads it) */
-const firstLoadWasLate = (fp) => !!((_firstLoadAt.get(fp) || {}).late);
-/** THE ONE READING: the first load's bound for this transcript's file → SMALL_TAIL_BYTES | JSONL_TAIL_BYTES. `st` (a stat in hand):
- *  a decision made for another inode is no decision */
-function firstLoadTailOf(fp, st = null) {
-  if (!smallFirstLoadOn() || typeof fp !== 'string' || !fp.startsWith(_claudeProjectsDir())) return JSONL_TAIL_BYTES;
-  const d = _firstLoadAt.get(fp);
-  return d && d.small && (!st || d.ino == null || d.ino === String(st.ino)) ? SMALL_TAIL_BYTES : JSONL_TAIL_BYTES;
-}
-/** an op's word for the worker: the bound, only where it is not today's — WITH the inode it was decided for (主开发 r12347: this
- *  thread has no stat in hand here; the worker compares it with its own, and another inode reads today's bound) */
-const tailWord = (fp) => { const t = firstLoadTailOf(fp); if (t === JSONL_TAIL_BYTES) return {}; const d = _firstLoadAt.get(fp); return { tail: t, ...(d && d.ino != null ? { tailIno: d.ino } : {}) }; };
-/** a kept span read under the bound this file's reads take now (the caller's hit checks) */
-const spanBoundOk = (entry, fp) => !!entry && tailOf(entry.tail) === firstLoadTailOf(fp, entry);   // the entry's own inode (r12347)
-/** the bound a read takes: the caller's (`opts.tail`, a worker's op hands it), else this thread's reading for the file */
-const boundFor = (fp, opts, st = null) => {
-  if (!(opts && opts.tail !== undefined)) return tailOf(firstLoadTailOf(fp, st));
-  // an op's bound decided for another inode than the file read now (主开发 r12347): today's bound
-  return opts.tailIno != null && st && String(st.ino) !== String(opts.tailIno) ? JSONL_TAIL_BYTES : tailOf(opts.tail);
-};
+const wholeAtLoad = (size) => size <= JSONL_HEAD_BYTES + JSONL_TAIL_BYTES;
 /** B-437e unit 1 B1 — CUT BEFORE TAIL: where an EARLIER file ends for a history that went on from inside it. `cut` = { untilOrdinal,
  *  endOffset } — the first ordinal that is no longer part of it, and (Codex 0.177.3) that record's byte place. The place is taken where
  *  it fits: a line begins there and carries that ordinal (or a later one). Anything else — the file's end, no place given (an older
@@ -827,10 +767,9 @@ function codexRecordTime(fp, cut = null) {
   } finally { fs.closeSync(fd); }
 }
 function readJsonlBounded(fp, opts = {}) {
-  const fp0 = fp;   // E8 (b): the bound is the transcript's own (its path), read before the zstd twin's
   fp = plainJsonlPath(fp); // zstd rollouts read through their materialized twin (S3)
   const stat = fs.statSync(fp);
-  let T = opts.tailOnly ? boundFor(fp0, opts, stat) : JSONL_TAIL_BYTES;   // the tail-only road is the first load's; the head+tail road (the artifact registry's helper reads) keeps today's window
+  let T = JSONL_TAIL_BYTES;
   // B-12e0 (主开发 r7937): no `whole` here any more — the sub-agent viewer's whole read was ONE string of the file, and a transcript of
   // about 385 MiB with one character past U+00FF ended the hub there; it is read in byte pages now (transcript-worker.js wholePage)
   const cut = opts.tailOnly ? cutOf(opts.cut) : null;   // B-437e unit 1 B1: an earlier file of a history — its end is found first, the tail is read before it
@@ -869,7 +808,7 @@ function readJsonlBounded(fp, opts = {}) {
 // the cut-off line up to and including the first '\n' at or after that byte —
 // a line starting exactly there is dropped too). `jsonlTailLower(size)` is that
 // bound (−1 = keep everything).
-function jsonlTailLower(size, tail) { const T = tailOf(tail); return size <= JSONL_HEAD_BYTES + T ? -1 : size - T; }   // E8 (b): `tail` — the bound the read takes (tailOf: today's when none)
+function jsonlTailLower(size) { return size <= JSONL_HEAD_BYTES + JSONL_TAIL_BYTES ? -1 : size - JSONL_TAIL_BYTES; }
 
 /** Read [from, to) of an open fd fully (readSync may return short). */
 function _preadAll(fd, from, to) {
@@ -944,21 +883,19 @@ const _PROBE = 4096;
 function readJsonlTail(fp, prev, opts = {}) {
   const dropSubagent = !!opts.dropSubagent;
   const stat0 = opts.stat || fs.statSync(fp);
-  const T = boundFor(fp, opts, stat0);   // E8 (b): the bound this read takes; a kept span read under another is never a hit nor appended to
-  const sameBound = !!prev && tailOf(prev.tail) === T;
   // the hit is decided on a stat alone — before the zstd magic read, so an
   // unchanged transcript costs one stat and no read at all
-  const isHit = (st) => sameBound && prev.mtimeMs === st.mtimeMs && prev.size === st.size && prev.ino === st.ino;
+  const isHit = (st) => prev && prev.mtimeMs === st.mtimeMs && prev.size === st.size && prev.ino === st.ino;
   if (isHit(stat0)) return { entry: prev, mode: 'hit', bytes: 0 };
   const plain = plainJsonlPath(fp);           // a zstd rollout reads through its materialized twin (S3)
   const stat = plain === fp ? stat0 : fs.statSync(plain);
   if (plain !== fp && isHit(stat)) return { entry: prev, mode: 'hit', bytes: 0 };
   fp = plain;
   const size = stat.size;
-  const lower = jsonlTailLower(size, T);
+  const lower = jsonlTailLower(size);
   const fd = fs.openSync(fp, 'r');
   try {
-    if (sameBound && prev.incr && prev.ino === stat.ino && prev.dev === stat.dev && size > prev.size
+    if (prev && prev.incr && prev.ino === stat.ino && prev.dev === stat.dev && size > prev.size
       && prev.spanEnd <= prev.size && lower < prev.spanEnd) {
       const hp = prev.headProbe, tp = prev.tailProbe;
       const headOk = _preadAll(fd, prev.spanStart, prev.spanStart + hp.length).toString('latin1') === hp;
@@ -985,7 +922,7 @@ function readJsonlTail(fp, prev, opts = {}) {
           ? buf.toString('latin1', tailFrom - prev.spanEnd, end - prev.spanEnd)
           : _preadAll(fd, tailFrom, end).toString('latin1');
         const readEnd = prev.spanEnd + buf.length;
-        const entry = { mtimeMs: readEnd === size ? stat.mtimeMs : -1, size: readEnd, ino: stat.ino, dev: stat.dev, spanStart, spanEnd: end, messages, starts, partial: got.partial !== undefined ? 1 : 0, headProbe, tailProbe, incr: true, ...(T !== JSONL_TAIL_BYTES ? { tail: T } : {}) };
+        const entry = { mtimeMs: readEnd === size ? stat.mtimeMs : -1, size: readEnd, ino: stat.ino, dev: stat.dev, spanStart, spanEnd: end, messages, starts, partial: got.partial !== undefined ? 1 : 0, headProbe, tailProbe, incr: true };
         return { entry, mode: 'append', bytes: buf.length };
       }
     }
@@ -998,7 +935,7 @@ function readJsonlTail(fp, prev, opts = {}) {
       const nl = raw.indexOf(10);
       if (nl === -1) incr = false;              // one line longer than the tail: the string path keeps the fragment — never extended
       else { buf = raw.subarray(nl + 1); start = from + nl + 1; }
-      if (opts.warnLarge !== false) console.warn(`[jsonl] large session file ${fp} (${Math.round(size / 1048576)}MB): tail-only display (last ${T / 1048576}MB), earlier history seek-loaded on scroll`);
+      if (opts.warnLarge !== false) console.warn(`[jsonl] large session file ${fp} (${Math.round(size / 1048576)}MB): tail-only display (last ${JSONL_TAIL_BYTES / 1048576}MB), earlier history seek-loaded on scroll`);
     }
     const got = _parseJsonlLines(buf, start, dropSubagent);
     const messages = got.records;
@@ -1012,7 +949,6 @@ function readJsonlTail(fp, prev, opts = {}) {
       headProbe: buf.toString('latin1', 0, Math.min(end - start, _PROBE)),
       tailProbe: buf.toString('latin1', Math.max(0, end - start - _PROBE), end - start),
       incr,
-      ...(T !== JSONL_TAIL_BYTES ? { tail: T } : {}),   // E8 (b): the bound the span was read under (only where it is not today's)
     };
     return { entry, mode: 'full', bytes: raw.length };
   } finally { fs.closeSync(fd); }
@@ -1190,7 +1126,6 @@ let _foldCalls = 0;   // r7846 (a): each driver call's stamp — the folds ask a
 // it the least recently asked pass goes (one asked within its minute and not ended stays: two pages in turn never undo each other).
 const PASSES = new Map();
 const HISTORY_PASS = path.join(__dirname, '..', 'history-pass.js');   // the HUB's lane only: a computed path is never an input of the device bundle (§107)
-const KEPT_SEED = path.join(__dirname, '..', 'kept-seed.js');   // the kept seed's main-thread half: the hub's only, by a computed path (§107)
 const PASS_BUDGET = 64 * 1024 * 1024, PASS_HELD_MS = 60000, CARD_BYTES = 512;
 let passBudget = PASS_BUDGET, passEvery = null;   // tests only: the budget, a checkpoint spacing
 // 主开发 r8943 (A): THE BOUND STANDS, 64 MiB a lane, whatever the file. A pass that alone passes it with a single checkpoint left (its
@@ -1210,13 +1145,10 @@ const HW_WEIGHT = (m) => require('../history-weight.js').recordWeight(m);
 const passBytes = (e) => e.pass.mints.bytes() + (e.pass.ledger ? e.pass.ledger.bytes() : 0) + e.pass.checkpoints.reduce((x, c) => x + c.blob.length, 0) + cardsBytes(e.pass.mm.messages) + (e.pass.marks ? e.pass.marks.size * 48 + (e.pass.marks.exactBytes || 0) : 0) + (typeof e.pass.foldBytes === 'function' ? e.pass.foldBytes() : 0);   // stage 2a: the marks by ord, about 48 bytes an entry; r9612: the fold lines too
 function passTrim(keep, personAsk = false) {
   let all = 0; for (const e of PASSES.values()) all += passBytes(e);
-  for (const h of KEPT_HELD.values()) all += h.bytes;
-  for (const [k, h] of [...KEPT_HELD].sort((x, y) => x[1].at - y[1].at)) { if (all <= passBudget) break; all -= h.bytes; KEPT_HELD.delete(k); }   // a held kept state goes first: its file is still on disk
   for (const [k, e] of [...PASSES].sort((x, y) => x[1].at - y[1].at)) {
     if (all <= passBudget) break;
     if (e === keep || (!e.atEnd && Date.now() - e.at < PASS_HELD_MS)) continue;   // a pass short of its file's end, asked in its minute, stays
-    if (!personAsk && e.person && Date.now() - e.person < PASS_HELD_MS) continue;   // r9990 MUST B: judged by the ASK that trims — any ask but a person's (a range, a seed) never pushes out a pass a person asked in its last minute; an older mark is no mark (the bound holds)
-    if (e.pass.hash) keptPush(e, 'drop');   // r10160 (a): a pass dropped keeps its state (new bytes since the last, the gap)
+    if (!personAsk && e.person && Date.now() - e.person < PASS_HELD_MS) continue;   // r9990 MUST B: judged by the ASK that trims — any ask but a person's (a range) never pushes out a pass a person asked in its last minute; an older mark is no mark (the bound holds)
     all -= passBytes(e); PASSES.delete(k);
   }
   // THE SECOND STEP (the ten lines §6: «past it the oldest checkpoints go first»; the probe: one pass of 1 GiB counted 106.8 MiB, 82.3 of
@@ -1231,92 +1163,6 @@ function passTrim(keep, personAsk = false) {
   // the asked pass ALONE past the budget, nothing left to thin: stopped (r8943 (A)) — the caller answers «over-budget»
   if (keep && passBytes(keep) > passBudget && keep.pass.checkpoints.length < 2) { for (const [k, e] of PASSES) if (e === keep) { PASSES.delete(k); noteOver(k, e); } keep.over = true; }
 }
-// ── THE KEPT SEED (主开发 r9606, the ten lines of 12-08 03:40Z, r10160) — the worker's half: it MAKES a pass's kept state (the main
-// writes it through the store writer: this worker writes nothing) and RESUMES from one, read, parsed and checked here, never on the loop
-const KEEP_GAP_MS = 10 * 60 * 1000;   // r10160 (a): a file's kept state is written again at most once in ten minutes
-const KEPT_AT = new Map();   // r10299: a state's name → { at, byte } of its last making — the bound is a FILE's, never a pass's (bounded)
-const KEPT_OUT = [];   // states made since the last answer: they ride the next FINAL answer, their buffers transferred (r10160: copied nowhere)
-const KEPT_HELD = new Map();   // key → a kept state resumed here and HELD (r10160 d): a seed whose wait ran out is not lost
-/** a pass's kept state, made now — r10160 (a), r10299: when its walk FIRST reaches the end, then at a later walk's end or when the pass
- *  is dropped — each only with new bytes since the file's last state and never within KEEP_GAP_MS of it (a FILE's bound: a new pass
- *  of the file too) → whether one was made. Each carries its pass's start (`since`): a state made from bytes read before its
- *  conversation's drop is never written after it (kept-seed.js keep, r10299 (3)) */
-function keptPush(e, why) {
-  const HP = require(HISTORY_PASS), now = Date.now();
-  if (!e || !e.pass || !e.pass.hash || !e.keptDir || !e.keptKey || !e.atEnd) return false;
-  if (why !== 'first' && !((e.byte || 0) > (e.keptByte || 0))) return false;   // nothing new since this pass's last
-  const k = e.keptKey, name = HP.keptName(k.dev, k.ino, k.prefix, k.threadId), last = KEPT_AT.get(name);
-  if (last && (now - last.at < KEEP_GAP_MS || !((e.byte || 0) > last.byte))) return false;   // the file's last state: inside the gap, or nothing new
-  const head = crypto.createHash('sha1').update(e.head).digest('hex');
-  // WHAT IS KEPT ON DISK MUST BE OF USE (主开发 r17893): the checkpoint that is kept lies before the place where an open of the file as it is now begins its list (its last JSONL_TAIL_BYTES), for a list that begins above
-  // a checkpoint is not numbered from it: the last one of all lay behind that border till the file had grown by a whole tail. One too far from the file's end to be reached in an attach's wait is not written
-  const cp = HP.keptCheckpoint(e.pass, (e.byte || 0) - JSONL_TAIL_BYTES), reach = Number(e.keptReach);
-  if (cp && reach > 0 && (e.byte || 0) - cp.start > reach) return false;
-  const buf = HP.keptOf(e.pass, { dev: k.dev, ino: k.ino, born: k.born || 0, head, size: e.size, byte: e.byte || 0 }, cp);
-  if (!buf) return false;
-  const ab = buf.byteOffset === 0 && buf.byteLength === buf.buffer.byteLength ? buf.buffer : buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
-  KEPT_OUT.push({ name, conv: k.threadId, prefix: k.prefix, size: e.size, byte: cp.start, hash: cp.hashAt, why, since: e.madeAt, born: k.born || 0, bytes: ab.byteLength, ab });
-  e.keptAt = now; e.keptByte = e.byte || 0;
-  KEPT_AT.delete(name); KEPT_AT.set(name, { at: now, byte: e.byte || 0 }); if (KEPT_AT.size > 4096) KEPT_AT.delete(KEPT_AT.keys().next().value);
-  return true;
-}
-/** THE RESUME (law f; r10160 c, d): no pass of this file held — the kept state the main named is read, parsed and checked HERE, the seed
- *  taken from it over the lines since its checkpoint, and the state HELD. → the seed answer with its kept marks | { keptBad: why } (the
- *  main drops that state and says it once; nothing of it reaches a card) | { notThisFile } | { notALine } | { keptBelow } */
-function keptSeedOf({ q, keep, st, key, head, prefix, threadId, inputs, fp }) {
-  const HP = require(HISTORY_PASS), name = q.kept.name;
-  if (!/^[0-9a-f]{64}$/.test(name) || name !== HP.keptName(st.dev, st.ino, prefix, threadId)) return { keptBad: 'not-this-file' };
-  let held = KEPT_HELD.get(key);
-  if (held && held.born > 0 && held.born !== st.birthtimeMs) held = null;   // r10619 (3): another file under the same numbers
-  if (!held || held.dev !== st.dev || held.ino !== st.ino || st.size < held.size) {
-    KEPT_HELD.delete(key);
-    let buf, fdk;
-    try { fdk = fs.openSync(path.join(keep.dir, name), 'r'); } catch { return { keptBad: 'gone' }; }
-    try {   // its size first: a file past the bound is refused unread (r10299)
-      const sz = fs.fstatSync(fdk).size;
-      if (sz > passBudget) return { keptBad: 'too-large' };
-      buf = Buffer.allocUnsafe(sz);
-      if (readExactSync(fdk, buf, 0, sz, 0) < sz) return { keptBad: 'unreadable' };
-    } catch { return { keptBad: 'gone' }; } finally { fs.closeSync(fdk); }
-    const k = HP.keptParse(buf, { maxBytes: passBudget, sig: HP.inputsSig(inputs) });
-    if (!k.state) return { keptBad: k.bad };
-    const f = k.state.file, h = crypto.createHash('sha1').update(head).digest('hex');
-    if (String(f.dev) !== String(st.dev) || String(f.ino) !== String(st.ino) || f.head !== h || st.size < f.size) return { keptBad: 'not-this-file' };
-    // r10619 (3): THE VERY CONTENT IT WAS BUILT FROM — a file rewritten (a new file: its birth) that took the old numbers again, its
-    // head the same and no shorter, is another file; a state made where the file system gives no birth lives one life (kept-seed.js)
-    if (Number(f.born) > 0 && f.born !== st.birthtimeMs) return { keptBad: 'not-this-file' };
-    k.pass.inputs = inputs;
-    held = { dev: st.dev, ino: st.ino, born: Number(f.born) > 0 ? f.born : 0, size: f.size, line: k.state.cp.line, byte: k.state.cp.start, hash: k.state.cp.hashAt, pass: k.pass, bytes: buf.length, at: Date.now() };
-    KEPT_HELD.set(key, held);
-  }
-  held.at = Date.now();
-  if (q.ino != null && String(q.ino) !== String(st.ino)) return { notThisFile: true };
-  const byte = Math.max(0, Number(q.byte) || 0);
-  if (byte < held.byte) return { keptBelow: true };   // a stamp below the kept checkpoint: this state cannot seed it (said; the state stays)
-  if (Number.isFinite(q.reachBytes) && st.size - held.byte > q.reachBytes) return { keptBeyond: true };   // r10299: the main judged another state (one landing meanwhile): never a tail past the reach
-  // THE LINES SINCE THE KEPT CHECKPOINT, read here in one read from its byte to the file's end (never the whole file's index): split at
-  // their line ends; a last line with no line end is not whole and is not fed, as the walk never feeds it
-  const n = st.size - held.byte, buf = Buffer.allocUnsafe(n), fd = fs.openSync(fp, 'r');
-  let got = 0;
-  try { got = readExactSync(fd, buf, 0, n, held.byte); } finally { fs.closeSync(fd); }
-  if (got < n) throw Object.assign(new Error(`a short read of the transcript (the kept seed's tail: ${got} of ${n} bytes at ${held.byte}) — not read`), { code: FOLDS.SHORT });
-  const starts = [0];
-  for (let i = buf.indexOf(0x0a, 0); i !== -1 && i + 1 < got; i = buf.indexOf(0x0a, i + 1)) starts.push(i + 1);
-  const wholeN = got > 0 && buf[got - 1] === 0x0a ? starts.length : starts.length - 1, end = held.line + wholeN;
-  const entryAt = (k) => {
-    const i = k - held.line; if (i < 0 || i >= wholeN) return null;
-    const a = starts[i], b = i + 1 < starts.length ? starts[i + 1] : got, start = held.byte + a;
-    if (b - a > lineBound) return { line: k, start, rec: notReadRecord(k, b - a) };
-    const t = buf.toString('utf8', a, b).trim(); if (!t) return null;
-    try { return { line: k, start, rec: parseCounted(t) }; } catch { return null; }
-  };
-  let lo = 0, hi = wholeN; const off = byte - held.byte;
-  while (lo < hi) { const m = (lo + hi) >>> 1; if (starts[m] < off) lo = m + 1; else hi = m; }
-  if (lo >= wholeN || starts[lo] !== off) return { notALine: true, byte };
-  let seed;
-  try { seed = HP.seedAt(held.pass, entryAt, held.line + lo, end); } catch { KEPT_HELD.delete(key); return { keptBad: 'unreadable' }; }
-  return { seed, kept: { byte: held.byte, hash: held.hash } };
-}
 /** the file's first n bytes; a head not read whole is shorter than the pass's own, so the file is judged another one (the pass starts again) */
 function headOf(fd, n) { const b = Buffer.alloc(n); const got = readExactSync(fd, b, 0, n, 0); return b.subarray(0, got); }
 /** was the file written INTO since the walk last looked at it (an editor's save in place keeps the inode)? The line index's own two signs (src/transcript-folds.js index): the
@@ -1329,52 +1175,31 @@ function writtenInto(fd, e, st) {
 }
 /** the convert op (in the lane's worker). q.kind: 'pass' (advance to the file's end), 'range' {a, b} (advance to b, then its cards),
  *  'status'. `page` {bytes, ms}: the page this ask may spend (FOLDS.paged runs it; «more» ends it) */
-/** the convert op, its answer carrying the kept states made since the last FINAL answer (a page's «more» is thrown: they wait) */
 function transcriptConvert(fp, backend, q = {}, page = null) {
-  const r = transcriptConvertOne(fp, backend, q, page);
-  if (KEPT_OUT.length && r && typeof r === 'object' && !Array.isArray(r)) { const items = KEPT_OUT.splice(0); r.__kept = items; r.__transfer = items.map((x) => x.ab); }
-  return r;
-}
-function transcriptConvertOne(fp, backend, q = {}, page = null) {
   const HP = require(HISTORY_PASS);
   if (!HP.passable(backend || 'claude')) return { noPass: 'harness' };   // this harness's converter has no pass (its hooks): E1's slab, by name
   fp = plainJsonlPath(fp);
   const kind = q && q.kind, st = fs.statSync(fp);
   const inputs = { sent: Array.isArray(q && q.sent) ? q.sent : [], hideEmptyHooks: !(q && q.hideEmptyHooks === false) }, prefix = (q && q.prefix) || 'gap', threadId = (q && q.threadId) || null;
   const key = `${fp}\n${prefix}\n${threadId || ''}`;   // (r9089 (2)) ONE WALK a file, prefix and thread: a live window and a history view of one file never restart each other's, and a send never starts a walk again
-  const keep = q && q.keep && typeof q.keep.dir === 'string' ? q.keep : null;   // THE KEPT SEED (r9606)
-  let keptRoad = false;
-  const keptFrom = q && q.keptFrom && typeof q.keptFrom === 'object' && Number.isInteger(q.keptFrom.byte) && typeof q.keptFrom.hash === 'string' ? q.keptFrom : null;   // r10299 (1): the resident's OWN kept marks
   const over = OVER.get(key);
   if (over) { if (over.dev === st.dev && over.ino === st.ino) return { overBudget: true }; if (kind !== 'status') OVER.delete(key); }   // the same file: at once, nothing walked; a replaced one walks again
-  let e = PASSES.get(key), head0 = null;
+  let e = PASSES.get(key);
   const fd0 = fs.openSync(fp, 'r');
   try {
-    const head = headOf(fd0, Math.min(4096, st.size)); head0 = head;
+    const head = headOf(fd0, Math.min(4096, st.size));
     if (e && (e.dev !== st.dev || e.ino !== st.ino || st.size < e.size || !head.subarray(0, e.head.length).equals(e.head) || writtenInto(fd0, e, st))) { if (kind === 'status') return { held: false, at: 0, byte: 0 }; PASSES.delete(key); e = null; }   // r9990: a status of a replaced file drops nothing
     else if (e && kind !== 'status' && e.pass.inputs && e.pass.inputs.hideEmptyHooks !== inputs.hideEmptyHooks) { PASSES.delete(key); e = null; }   // the setting flipped: every record draws otherwise — the walk starts again
     if (e && kind !== 'status' && e.pass.inputs) { e.pass.inputs.sent = inputs.sent; e.pass.sig = HP.inputsSig(e.pass.inputs); }   // new sent rows HANDED to the walk: a row matches only records after its send
-    if (!e && kind === 'status') { const kh = KEPT_HELD.get(key); return kh && kh.dev === st.dev && kh.ino === st.ino && st.size >= kh.size ? { held: true, at: kh.line, byte: kh.byte, kept: true } : { held: false, at: 0, byte: 0 }; }   // 主开发 r9835 MUST TWO: a status creates nothing — what is held (a resumed kept state too, r10160 d), or nothing
-    keptRoad = kind === 'seed' && !!keep && !!(q.kept && typeof q.kept.name === 'string') && (!e || (!e.atEnd && (e.byte || 0) <= Number(q.kept.byte)));   // the KEPT SEED's resume: a kept state named, and no pass held, or one still on its way to that state's place (its walk goes on beside it)
-    if (!e && !keptRoad) { WALKS.n++; e = { pass: HP.createPass({ backend: backend || 'claude', prefix, threadId, inputs, ...(passEvery ? { every: passEvery } : {}), hashed: !!(keep && (keptFrom || st.size >= (Number(keep.floor) || 0))) }), dev: st.dev, ino: st.ino, head, size: st.size, mtimeMs: st.mtimeMs, pos: 0, byte: 0, at: Date.now(), madeAt: Date.now() }; PASSES.set(key, e); }
-    if (e && e.pass.hash && e.keptDir === undefined && keep) {   // a new hashed pass: the resumed state it replaces is let go, its checkpoint WANTED (its digest taken as the walk passes it)
-      e.keptDir = keep.dir; e.keptReach = keep.reach; e.keptKey = { dev: st.dev, ino: st.ino, born: Number(st.birthtimeMs) > 0 ? st.birthtimeMs : 0, prefix, threadId };   // born: r10619 (3)
-      const kh = KEPT_HELD.get(key); if (kh && kh.dev === st.dev && kh.ino === st.ino) e.pass.want(kh.byte); KEPT_HELD.delete(key);
-    }
-    if (e && e.pass.hash && keptFrom && (e.byte || 0) <= keptFrom.byte) e.pass.want(keptFrom.byte);
+    if (!e && kind === 'status') return { held: false, at: 0, byte: 0 };   // 主开发 r9835 MUST TWO: a status creates nothing
+    if (!e) { WALKS.n++; e = { pass: HP.createPass({ backend: backend || 'claude', prefix, threadId, inputs, ...(passEvery ? { every: passEvery } : {}) }), dev: st.dev, ino: st.ino, head, size: st.size, mtimeMs: st.mtimeMs, pos: 0, byte: 0, at: Date.now() }; PASSES.set(key, e); }
   } finally { fs.closeSync(fd0); }
-  if (kind !== 'status' && e) e.at = Date.now();   // a status is no use of the pass (r9835)
-  if (kind !== 'status' && e) e.size = Math.max(e.size, st.size);   // r9990: a status grows no size either — it touches nothing
-  if (kind !== 'status' && e) e.mtimeMs = st.mtimeMs;
+  if (kind !== 'status') e.at = Date.now();   // a status is no use of the pass (r9835)
+  if (kind !== 'status') e.size = Math.max(e.size, st.size);   // r9990: a status grows no size either — it touches nothing
+  if (kind !== 'status') e.mtimeMs = st.mtimeMs;
   if (kind === 'status') return { held: true, at: e.pos, byte: e.byte || 0, checkpoints: e.pass.checkpoints.length, cpBytes: e.pass.checkpoints.reduce((x, c) => x + c.blob.length, 0), bytes: passBytes(e), passes: PASSES.size };
-  const personAsk = kind === 'range' || kind === 'seed' || !!(q && q.person === true);   // r9835 (e), r9990 MUST B: a person's ask (an older page, a shown open's seed) — ITS OWN nature judges the trim it makes
-  if (personAsk && e) e.person = Date.now();   // its pass is a person's for the minute after (PASS_HELD_MS: the person paging it now), never for good
-  if (keptRoad) {   // the resume never builds the whole file's index
-    if (e && e.pass.hash) e.pass.want(Number(q.kept.byte));   // the walk on its way confirms it when it passes there: the pages of this list ask for that
-    const r = keptSeedOf({ q, keep, st, key, head: head0, prefix, threadId, inputs, fp });
-    if (e) KEPT_HELD.delete(key);   // the pass is what is held of this file
-    return r;
-  }
+  const personAsk = kind === 'range' || !!(q && q.person === true);   // r9835 (e), r9990 MUST B: a person's ask (an older page) — ITS OWN nature judges the trim it makes
+  if (personAsk) e.person = Date.now();   // its pass is a person's for the minute after (PASS_HELD_MS: the person paging it now), never for good
   let ent;   // the folds' line index (paged: «more» while it is built, and that page's place is the index's: where the WALK has come goes with it, `walked`)
   try { ent = _folds.index(fp); } catch (err) { if (err && err.code === FOLDS.MORE) err.walked = e.byte || 0; throw err; }
   const bytesCap = page && page.bytes > 0 ? page.bytes : Infinity, msCap = page && page.ms > 0 ? page.ms : Infinity, t0 = Date.now();
@@ -1384,60 +1209,40 @@ function transcriptConvertOne(fp, backend, q = {}, page = null) {
   let whole;
   try { whole = ent.size > 0 && (() => { const b1 = Buffer.alloc(1); return readExactSync(fd, b1, 0, 1, ent.size - 1) === 1 && b1[0] !== 0x0a; })() ? ent.totalLines - 1 : ent.totalLines; }
   catch (err) { fs.closeSync(fd); throw err; }
-  const target = whole;   // a range, a seed: the pass walks the file's whole lines to their end first (the records after b, a far result's line)
-  const hashing = !!(e && e.pass && e.pass.hash);
-  const lineAt = (k, walking = false) => {
+  const target = whole;   // a range: the pass walks the file's whole lines to their end first (the records after b, a far result's line)
+  const lineAt = (k) => {
     if (k < 0 || k >= whole) return null;
     const a = ent.offsets[k], b = k + 1 < ent.totalLines ? ent.offsets[k + 1] : ent.size;
-    if (b - a > lineBound) return { line: k, start: a, rec: notReadRecord(k, b - a), len: b - a };   // r9142: past the line bound — never read, never parsed; its card in its place
+    if (b - a > lineBound) return { line: k, start: a, rec: notReadRecord(k, b - a) };   // r9142: past the line bound — never read, never parsed; its card in its place
     const buf = Buffer.allocUnsafe(b - a), got = readExactSync(fd, buf, 0, b - a, a);
     if (got < b - a) throw Object.assign(new Error(`a short read of the transcript (line ${k}: ${got} of ${b - a} bytes at ${a}) — not read`), { code: FOLDS.SHORT });   // the driver asks once more, then refuses by name
-    const own = walking && hashing ? { raw: buf } : null;   // the kept seed's hash reads the walk's own bytes
-    const t = buf.toString('utf8', 0, got).trim(); if (!t) return own ? { line: k, start: a, rec: null, ...own } : null;
-    try { return { line: k, start: a, rec: parseCounted(t), ...(own || {}) }; } catch { return own ? { line: k, start: a, rec: null, ...own } : null; }
+    const t = buf.toString('utf8', 0, got).trim(); if (!t) return null;
+    try { return { line: k, start: a, rec: parseCounted(t) }; } catch { return null; }
   };
   try {
     let spent = 0;
     while (e.pos < target) {
       if (spent >= bytesCap || Date.now() - t0 >= msCap) { passTrim(e, personAsk); if (e.over) return { overBudget: true }; throw FOLDS.more(ent.offsets[e.pos], ent.size); }   // the budget checked at each page's end (the ten lines §7)
       const batch = []; let k = e.pos;
-      while (k < target && batch.length < 64 && spent < bytesCap) { const x = lineAt(k, true); if (x) batch.push(x); spent += (k + 1 < ent.totalLines ? ent.offsets[k + 1] : ent.size) - ent.offsets[k]; k++; }
+      while (k < target && batch.length < 64 && spent < bytesCap) { const x = lineAt(k); if (x) batch.push(x); spent += (k + 1 < ent.totalLines ? ent.offsets[k + 1] : ent.size) - ent.offsets[k]; k++; }
       e.pass.feed(batch); e.pos = k;   // never a line twice: the pass's position is the next line to feed
       e.byte = k < ent.totalLines ? ent.offsets[k] : ent.size;   // r9990 MUST A: the same place in BYTES (the next line's start) — the unit reach is judged in
     }
     e.atEnd = e.pos >= whole;
-    if (e.atEnd && e.pass.hash) keptPush(e, e.keptAt === undefined ? 'first' : 'quiet');   // r10160 (a), r10299: a walk's FIRST end; a later end past the file's gap with new bytes
     passTrim(e, personAsk);
     if (e.over) return { overBudget: true };
     if (kind === 'range') {
-      // r9606 (b), r10299 (1): a resident seeded from a kept state takes the range only once this walk found, at THAT state's checkpoint
-      // (the resident's own marks, asked by the range — never the state on disk now), the digest it carries (the walk has passed it: a
-      // range walks the whole lines first); else «unconfirmed» — the route draws E1 (r10160 h). Different: the state is named to drop
-      if (keptFrom) {
-        const got = keptFrom ? e.pass.digestAt(keptFrom.byte) : undefined, differs = got !== undefined && got !== keptFrom.hash;
-        if (got === undefined || differs) {
-          const kn = HP.keptName(st.dev, st.ino, prefix, threadId); if (differs) KEPT_AT.delete(kn);   // its file's next walk end keeps a new one
-          return { notHere: 'unconfirmed', ...(differs ? { keptDiffers: true, keptName: kn } : {}) };
-        }
-      }
       let a = Math.max(0, Math.min(whole, Number(q.a) || 0)), b = Math.max(a, Math.min(whole, Number(q.b) || 0));
       // THE PAGE's BYTE BOUND (the ten lines §7): a range carries at most q.maxBytes of records (one line at least) — an upward read keeps
       // its end and moves its start down the file, a downward read (q.down) keeps its start; the answer says the lines it covers
       const lim = Number(q.maxBytes) > 0 ? Number(q.maxBytes) : Infinity, endOf = (k) => (k < ent.totalLines ? ent.offsets[k] : ent.size);
       // (主开发 r9089 (4)) NO WORDS TWICE AT THE SEAM: the records at and past the resident's start (q.ceil: its stamp's line) are the
-      // resident's — a range never feeds them to close its own card (an unseeded resident draws them in its own); a call's far result
+      // resident's — a range never feeds them to close its own card (the resident draws them in its own); a call's far result
       // is still paired (the resident draws no card for a result whose call it never saw)
       const ceil = Number.isFinite(Number(q.ceil)) && Number(q.ceil) > 0 ? Math.min(whole, Number(q.ceil)) : null;
       if (q.down) { while (b - a > 1 && endOf(b) - endOf(a) > lim) b--; } else { while (b - a > 1 && endOf(b) - endOf(a) > lim) a++; }
       const r = HP.rangeAt(e.pass, lineAt, a, b, { ceil, apartBelow: q.apart === true && !q.down, apartAbove: q.apart === true && !!q.down, anew: true });   // `apart`: the page it joins was drawn by itself
       return { messages: r.messages, from: r.from, to: r.to, cp: r.cp };
-    }
-    if (kind === 'seed') {   // the resident's numbers at its stamp (q.byte: the stamp's byte, at a line's start; q.ino: the stamp's file)
-      if (q.ino != null && String(q.ino) !== String(st.ino)) return { notThisFile: true };   // a stamp of a file since replaced: no seed
-      const byte = Math.max(0, Number(q.byte) || 0); let L = 0, hi = whole;
-      while (L < hi) { const m = (L + hi) >>> 1; if (ent.offsets[m] < byte) L = m + 1; else hi = m; }
-      if (L >= whole || ent.offsets[L] !== byte) return { notALine: true, byte };   // a stamp that is no line's start: no seed (said)
-      return { seed: HP.seedAt(e.pass, lineAt, L, whole) };
     }
     return { at: e.pos, lines: whole, done: e.pos >= whole && whole === ent.totalLines, checkpoints: e.pass.checkpoints.length, bytes: passBytes(e) };
   } finally { fs.closeSync(fd); }
@@ -1452,11 +1257,7 @@ function convertCounted() {
 async function transcriptConvertAsync(fp, backend, q = {}, opts) {
   const pool = _transcriptPoolGet();
   if (!pool) throw readerRefusedAs('the transcript reader is not available', 'unavailable', 'no-pool');
-  const r = await foldedCall(pool, 'convert', { fp, backend, q }, opts);
-  // THE KEPT SEED (r9606): the states the worker made ride its answer, their buffers transferred — handed on, never copied here
-  if (r && typeof r === 'object' && r.__kept) { const items = r.__kept; delete r.__kept; delete r.__transfer; try { require(KEPT_SEED).keep(items); } catch { } }
-  else if (r && typeof r === 'object' && r.__transfer) delete r.__transfer;
-  return r;
+  return foldedCall(pool, 'convert', { fp, backend, q }, opts);
 }
 // ── E5 UNIT 1 (lane bl-chat-c; 主开发 r9257 / r9267): THE SEARCH OP — the route's page ask asks it (src/routes/sessions.js
 // `search=<q>&page=1`, src/transcript-service.js searchPage: commit 2) for every file of the hub's own conversations. The loop's
@@ -1567,7 +1368,7 @@ async function foldedCall(pool, op, payload, opts) {
       if (r && Array.isArray(r.__turns)) { const t = r.__turns; t.unjudged = r.unjudged; return t; }   // the map's code word rides the list, in-process
       const more = r && r.__foldMore;
       if (!more) return r;
-      if (opts && typeof opts.onPage === 'function') { try { opts.onPage(more); } catch { } }   // E4 law (d): the walk's place (its byte, the file's size), read by the attach's seed judgement
+      if (opts && typeof opts.onPage === 'function') { try { opts.onPage(more); } catch { } }   // E4 law (d): the walk's place (its byte, the file's size), read by an older page's own judgement (src/transcript-service.js rangeCardsOf)
       if (opts && opts.signal && opts.signal.aborted) throw Object.assign(new Error('the request was closed before its turn'), { status: 499, code: 'request_gone' });
       // r7410 (3): the long lines are judged INSIDE the driver — a short read there is asked once more like any other fold call's
       if (Array.isArray(more.long) && more.long.length) put = await judgeLongLines(pool, payload, more.long);
@@ -1809,7 +1610,7 @@ async function poolRead(op, payload, opts) {
   poolAnswered(fp, op);
   return out;
 }
-async function jsonlGapInfoAsync(fp, ceil = null, { always = false, pieces = null, runs = true, told = null } = {}) { return poolRead('gapInfo', { fp, ...(told ? { told } : {}), ...(runs ? {} : { runs: false }), ...(ceil ? { ceil } : {}), ...(always ? { always: true } : {}), ...(pieces ? { pieces } : {}), ...tailWord(fp) }); }   // E1: the stamp rides the op; E8 (b): the bound too (the worker has no settings)
+async function jsonlGapInfoAsync(fp, ceil = null, { always = false, pieces = null, runs = true, told = null } = {}) { return poolRead('gapInfo', { fp, ...(told ? { told } : {}), ...(runs ? {} : { runs: false }), ...(ceil ? { ceil } : {}), ...(always ? { always: true } : {}), ...(pieces ? { pieces } : {}) }); }   // E1: the stamp rides the op
 async function readJsonlLineRangeAsync(fp, startLine, endLine, about = null) { return poolRead('lineRange', { fp, startLine, endLine, ...(about ? { about } : {}) }); }
 async function scanJsonlUserTurnsAsync(fp, backend, sent = null) { return poolRead('userTurns', { fp, backend, sent }); }
 /** readJsonlTail's FULL read in the worker (the async warm's cold path, chunk
@@ -1819,7 +1620,7 @@ async function scanJsonlUserTurnsAsync(fp, backend, sent = null) { return poolRe
  *  says «not loaded yet» — never parses inline on the loop); null = an answer
  *  with no entry. */
 async function readJsonlTailAsync(fp, { dropSubagent = false } = {}) {
-  return poolRead('jsonlTail', { fp, dropSubagent, ...tailWord(fp) });   // E8 (b): the bound rides the op
+  return poolRead('jsonlTail', { fp, dropSubagent });
 }
 /** jsonlHeadAt in the worker: a stat and at most a few KiB of the file */
 async function jsonlHeadAtAsync(fp, byte, len, end = null) { return poolRead('viewHead', { fp, byte, len, end }); }
@@ -1882,7 +1683,7 @@ async function probeTranscriptAsync(fp) {
 }
 async function readJsonlBoundedParsedAsync(fp, { tailOnly = true, dropSubagent = false } = {}) {
   const pool = _transcriptPoolGet();
-  if (pool) { try { return await pool.call('boundedParsed', { fp, tailOnly, dropSubagent, ...(tailOnly ? tailWord(fp) : {}) }); } catch {} }
+  if (pool) { try { return await pool.call('boundedParsed', { fp, tailOnly, dropSubagent }); } catch {} }
   return null; // caller falls back to its own sync parse
 }
 // B-12e0 (主开发 r7937): THE VIEWER's WHOLE READ, BOUNDED TWICE. The worker reads the file in byte pages from its end (transcript-worker.js
@@ -1985,7 +1786,7 @@ async function readJsonlBoundedParsedPagedAsync(fp, { tailOnly = true, page = PA
       const out = [], startsOut = [];
       let total = Infinity, start = 0, gone = false, head = null;
       while (start < total) {
-        const r = await pool.call('boundedParsedPage', { fp, tailOnly, ...(whole ? { whole: true } : {}), ...(token || whole || !tailOnly ? {} : tailWord(fp)), ...(!token && cutOf(cut) ? { cut: cutOf(cut) } : {}), start, count: page, maxBytes: PAGE_BYTES, capMb: HISTORY_SOFT_CHECK && !pool.inPlace ? HISTORY_HEAP_MB : 0, ...(token ? { token } : {}), ...(slot ? { slot } : {}), ...(entry ? { entry: true } : {}), ...(dropSubagent ? { dropSubagent: true } : {}) }, sent);   // B-80cb cure: every page in the lane that read page 0
+        const r = await pool.call('boundedParsedPage', { fp, tailOnly, ...(whole ? { whole: true } : {}), ...(!token && cutOf(cut) ? { cut: cutOf(cut) } : {}), start, count: page, maxBytes: PAGE_BYTES, capMb: HISTORY_SOFT_CHECK && !pool.inPlace ? HISTORY_HEAP_MB : 0, ...(token ? { token } : {}), ...(slot ? { slot } : {}), ...(entry ? { entry: true } : {}), ...(dropSubagent ? { dropSubagent: true } : {}) }, sent);   // B-80cb cure: every page in the lane that read page 0
         if (!r || r.gone) { gone = true; _pagedStats.gone++; why = 'its snapshot was gone twice (another read replaced it)'; break; }
         _pagedStats.pages++;
         token = r.token; total = r.total;
@@ -2014,7 +1815,7 @@ async function readJsonlBoundedParsedPagedAsync(fp, { tailOnly = true, page = PA
   // refuses BY NAME, thrown: the warm notes it), the records through the pool's own op (its failure seen: the refusal by name)
   if (entry) { const e1 = await readJsonlTailAsync(fp, { dropSubagent }); return e1 == null ? said(`${why}; then the one-shot read answered nothing`) : e1; }
   let r = null;
-  try { r = await pool.call('boundedParsed', { fp, tailOnly, dropSubagent: !!dropSubagent, ...(whole ? { whole: true } : {}), ...(tailOnly && !whole ? tailWord(fp) : {}), ...(cutOf(cut) ? { cut: cutOf(cut) } : {}) }, door ? undefined : { door: false }); } catch (e) { if (!door && e && e.needs) return { needs: e.needs }; seen(e, false); why = `${why}; then the one-shot read failed too (${(e && e.message) || e})`; return said(why); }
+  try { r = await pool.call('boundedParsed', { fp, tailOnly, dropSubagent: !!dropSubagent, ...(whole ? { whole: true } : {}), ...(cutOf(cut) ? { cut: cutOf(cut) } : {}) }, door ? undefined : { door: false }); } catch (e) { if (!door && e && e.needs) return { needs: e.needs }; seen(e, false); why = `${why}; then the one-shot read failed too (${(e && e.message) || e})`; return said(why); }
   if (r == null) return said(`${why}; then the one-shot read answered nothing`);
   poolAnswered(fp, 'boundedParsed');
   return r;
@@ -2202,7 +2003,7 @@ function _readTailBytesAsync(fp, { storageRetry = false, cut = null } = {}) {
       const head = Buffer.alloc(4);
       const h = await readExact(fh, head, 0, 4, 0);   // r7700: the counted reader — four bytes or the file's end
       if (h === 4 && head.readUInt32LE(0) === ZSTD_MAGIC) throw Object.assign(new Error('a compressed rollout — only the worker decompresses it'), { code: 'sliced_zst' });
-      let T = firstLoadTailOf(fp, stat);   // E8 (b): this thread's reading for the file, its inode in hand (a codex rollout: today's bound)
+      let T = JSONL_TAIL_BYTES;
       let size = stat.size;
       if (cutOf(cut)) {   // B-437e unit 1 B1: an earlier file of a history ends at its cut — the same rule as readJsonlBounded's, its bytes read through this handle
         const g = cutPlace(stat.size, cutOf(cut));
@@ -2211,10 +2012,10 @@ function _readTailBytesAsync(fp, { storageRetry = false, cut = null } = {}) {
         size = r.value;
         if (cut.max > 0) T = cut.max;   // its share of the conversation's one bound
       }
-      const lower = cut && cut.max > 0 ? (size <= T ? -1 : size - T) : jsonlTailLower(size, T), from = Math.max(lower, 0);
+      const lower = cut && cut.max > 0 ? (size <= T ? -1 : size - T) : jsonlTailLower(size), from = Math.max(lower, 0);
       const raw = Buffer.allocUnsafe(Math.max(0, size - from));
       const off = await readExact(fh, raw, 0, raw.length, from, 4 << 20);   // r7700: the hub's one counted reader, its 4 MB pieces kept
-      return { stat, size, lower, from, raw: off === raw.length ? raw : raw.subarray(0, off), tail: T };
+      return { stat, size, lower, from, raw: off === raw.length ? raw : raw.subarray(0, off) };
     } finally { await fh.close().catch((e) => console.warn(`[transcript] the main-process read of ${fp}: its file handle did not close (${e.message})`)); }
   })();
   // a late reply that is the FILE's answer — its bytes, or the file's own error (a FIFO's ESPIPE, a gone file, a folder) — is the storage
@@ -2270,7 +2071,7 @@ function _slicedTurn(kind, fp, read, { storageRetry = false } = {}) {
 function readJsonlTailSliced(fp, { dropSubagent = false, storageRetry = false } = {}) {
   return _slicedTurn('tail' + (dropSubagent ? '-d' : ''), fp, async () => {
     if (isZstPath(fp)) throw Object.assign(new Error('a compressed rollout — only the worker decompresses it'), { code: 'sliced_zst' });
-    const { stat, size, lower, from, raw, tail: T } = await _readTailBytesAsync(fp, { storageRetry });
+    const { stat, size, lower, from, raw } = await _readTailBytesAsync(fp, { storageRetry });
     let start = from, buf = raw, incr = true;
     if (lower >= 0) { const nl = raw.indexOf(10); if (nl === -1) incr = false; else { buf = raw.subarray(nl + 1); start = from + nl + 1; } }
     const got = await _stepSliced(_jsonlLineStepper(buf, start, !!dropSubagent));
@@ -2283,7 +2084,6 @@ function readJsonlTailSliced(fp, { dropSubagent = false, storageRetry = false } 
       headProbe: buf.toString('latin1', 0, Math.min(end - start, _PROBE)),
       tailProbe: buf.toString('latin1', Math.max(0, end - start - _PROBE), end - start),
       incr,
-      ...(T !== JSONL_TAIL_BYTES ? { tail: T } : {}),   // E8 (b): readJsonlTail's own entry, its bound with it
     };
     return { entry, mode: 'full', bytes: raw.length };
   }, { storageRetry });
@@ -2397,17 +2197,15 @@ function piecedGapInfo(fp, { files = [], before = null, refused = null }, opts) 
   return { headEndLine: 0, tailStartLine: start, totalLines, gapRecords: start, ceiling: 'current', ...(start === 0 ? { whole: true } : {}), fid, parts: said };
 }
 
-function jsonlGapInfo(fp, ceil = null, { always = false, tail, tailIno, pieces = null, runs = true, told = null } = {}) {   // E7 step one (主开发 r9141): `always`: an answer for EVERY file
-  if (pieces) return piecedGapInfo(fp, pieces, { always, tail, tailIno, runs });
-  const fp0 = fp;
+function jsonlGapInfo(fp, ceil = null, { always = false, pieces = null, runs = true, told = null } = {}) {   // E7 step one (主开发 r9141): `always`: an answer for EVERY file
+  if (pieces) return piecedGapInfo(fp, pieces, { always, runs });
   fp = plainJsonlPath(fp);
   const stat = fs.statSync(fp);
-  const T = boundFor(fp0, { tail, tailIno }, stat);   // E8 (b): the bound the resident was read under — its whole rule and its unstamped tail start
   // E1 (主开发 r7068 / r7081): THE STAMP — the resident start the load stamped (the file's identity + the byte of its first kept
   // line) is the ceiling of every older read, so a conversation that grew while open is never offered a line the hub holds. A file
   // that is not the stamp's (an adopted fork, a replaced file) gets the release's ceiling at the CURRENT size, and says so.
   const stamped = !!(ceil && Number.isFinite(ceil.byte) && ceil.byte >= 0 && ceil.ino === stat.ino && ceil.byte <= stat.size);
-  const whole = stat.size <= JSONL_HEAD_BYTES + T && !(stamped && ceil.byte > 0);   // the file is wholly resident: no gap
+  const whole = stat.size <= JSONL_HEAD_BYTES + JSONL_TAIL_BYTES && !(stamped && ceil.byte > 0);   // the file is wholly resident: no gap
   if (whole && !always) return null;
   const { offsets, totalLines, size } = getJsonlLineIndex(fp);
   const fid = { dev: stat.dev, ino: stat.ino, size: stat.size };   // E7 step two (主开发 r9479 (1)): the file read — the hub's service makes its MARK of it and never passes these on (`size`: how long a walk of it takes, src/transcript-service.js rangeCardsOf)
@@ -2416,7 +2214,7 @@ function jsonlGapInfo(fp, ceil = null, { always = false, tail, tailIno, pieces =
   // `still`? A file only grows; one written anew under its own number does not begin its lines where they were. The service keeps both to itself
   const linesOf = ({ from, to }) => [lineAt(from), lineAt(to)], held = { ...(stamped && ceil.load ? { held: linesOf(ceil.load) } : {}), ...(told ? { still: (told.line < totalLines ? offsets[told.line] : told.line === totalLines ? size : -1) === told.byte } : {}) };
   if (whole) return { headEndLine: 0, tailStartLine: 0, totalLines, gapRecords: 0, ceiling: stamped ? 'stamp' : 'current', whole: true, fid, ...held };   // E7: the resident is the whole file — its first line is line 0
-  const tailStartByte = stat.size - T;
+  const tailStartByte = stat.size - JSONL_TAIL_BYTES;
   // first line whose start is within the head budget is excluded once offset > head
   let headEndLine = 0;
   while (headEndLine < totalLines && offsets[headEndLine] < JSONL_HEAD_BYTES) headEndLine++;
@@ -3200,7 +2998,7 @@ module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet, kno
   _partTurnForTest: () => _partTurn,   // what the part reads' queue holds: nothing
   _lookForTest: ({ ms } = {}) => { if (ms !== undefined) lookMs = ms || LOOK_MS; return { held: _lookHeld, bound: lookMs }; },   // B-54e3 unit 4: the look's bound handed small (null restores), the files held
   transcriptConvert, transcriptConvertAsync, convertCounted, transcriptSearch, transcriptSearchAsync, // E5 unit 1 (lane bl-chat-c): the search op, inert
-  _passesForTest: (budget, every) => { if (budget !== undefined) passBudget = budget === null ? PASS_BUDGET : budget; if (every !== undefined) passEvery = every || null; return PASSES; }, _overForTest: () => OVER, _keptForTest: () => ({ KEPT_OUT, KEPT_HELD, KEPT_AT, KEEP_GAP_MS }), _walksForTest: () => WALKS.n, LINE_BOUND, _setLineBoundForTest: (n) => { lineBound = n == null ? LINE_BOUND : n; }, _parsesForTest: () => PARSES,
+  _passesForTest: (budget, every) => { if (budget !== undefined) passBudget = budget === null ? PASS_BUDGET : budget; if (every !== undefined) passEvery = every || null; return PASSES; }, _overForTest: () => OVER, _walksForTest: () => WALKS.n, LINE_BOUND, _setLineBoundForTest: (n) => { lineBound = n == null ? LINE_BOUND : n; }, _parsesForTest: () => PARSES,
   transcriptFolds, transcriptFoldsAsync, foldLineJudged, pagedOp, _foldsForTest: () => _folds, _setPageForTest, // E3 (lane lg-store-writes, 主开发 r7106): the folds
   readJsonlTailSliced, readCodexRolloutSliced, slicedRoadFor, readerRefusedAnswer, readerCauseOf, readerCauseFor, fileStorageHung, fileRefused, poolRefusing, poolGone, storageRetryDue, storageRetryClaim, nextReadAt, slicedState, _setSlicedForTest, // row B-422c unit 2: the histories' sliced road
   jsonlGapInfoAsync, readJsonlLineRangeAsync, scanJsonlUserTurnsAsync, readJsonlBoundedParsedAsync, readJsonlBoundedParsedPagedAsync, readJsonlTailAsync, tailFactsAsync, probeTranscriptAsync, transcriptWorkerCall, transcriptReadsInPlace, codexRolloutPlaces, noteCodexPlace,
@@ -3218,7 +3016,7 @@ module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet, kno
   readJsonlPart,
   jsonlHeadAtAsync,
   readJsonlPartAsync,
-  SMALL_TAIL_BYTES, SMALL_WHOLE_BYTES, wireFirstLoad, firstLoadTailOf, spanBoundOk, smallFirstLoadOn, wholeAtLoad, noteFirstLoad, firstLoadWasLate,   // E8 (b): the first load's bound, ONE reading; the root: the warm's decision
+  wholeAtLoad,
   jsonlGapInfo,
   readJsonlLineRange,
   scanJsonlUserTurns,

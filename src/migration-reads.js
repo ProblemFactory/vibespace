@@ -61,9 +61,11 @@ function jsonOf(t, what) { if (t === null) return null; try { return JSON.parse(
 const readJson = (file, what = file) => jsonOf(readText(file, what), what);
 /** a folder's names, or null when it is not there */
 const list = (dir, what = dir, opts) => orNone(() => (opts ? fs.readdirSync(dir, opts) : fs.readdirSync(dir)), what);
+/** …the same answer off the loop, as readTextOff's */
+const listOff = async (dir, what = dir) => { try { return await fs.promises.readdir(dir); } catch (e) { if (absent(e)) return null; throw unread(what, e); } };
 const lstat = (file, what = file) => orNone(() => fs.lstatSync(file), what);
 const stat = (file, what = file) => orNone(() => fs.statSync(file), what);
 /** existsSync answers false for ANY stat error: this one says false only for «not there» */
 const exists = (file, what = file) => lstat(file, what) !== null;
 
-module.exports = { CODE, during, inMigration, unread, absentOr, readText, readTextOff, jsonOf, readJson, list, lstat, stat, exists };
+module.exports = { CODE, during, inMigration, unread, absentOr, readText, readTextOff, jsonOf, readJson, list, listOff, lstat, stat, exists };

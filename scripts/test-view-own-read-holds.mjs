@@ -91,12 +91,12 @@ const C = require(path.join(REPO, 'src/adapters/codex.js'));
 const { createMessageManager } = require(path.join(REPO, 'src/normalizers.js'));
 const pool = C.transcriptPool();
 ok(!!pool && !pool.inPlace, 'premise: the real transcript worker answers, off this loop');
-/** the part of a file as the warm takes it (readJsonlBoundedParsedPagedAsync's own loop), its bound handed */
-async function readPart(fp, tail) {
+/** the part of a file as a window's own list takes it (src/adapters/codex.js _partPaged's loop), from its first byte to its last */
+async function readPart(fp) {
   const st = fs.statSync(fp), records = [];
   let token = null, start = 0, total = Infinity, facts = null;
   while (start < total) {
-    const r = await pool.call('boundedParsedPage', { fp, tailOnly: true, start, count: 8192, maxBytes: 4 * MIB, capMb: 768, slot: 'warm', entry: true, dropSubagent: true, ...(token ? { token } : { tail, tailIno: st.ino }) });
+    const r = await pool.call('boundedParsedPage', { fp, start, count: 8192, maxBytes: 4 * MIB, capMb: 768, slot: 'view', entry: true, dropSubagent: true, ...(token ? { token } : { part: { from: 0, to: st.size } }) });
     if (!r || r.gone) throw new Error('the worker\'s snapshot was gone');
     token = r.token; total = r.total; if (r.facts) facts = r.facts;
     for (const x of r.records) records.push(x);
@@ -109,7 +109,7 @@ const stands = (r) => r.longest < piece / 2, by = (r) => `(the longest hold ${r.
 for (const [shape, mib] of [['work', 64], ['work', 32], ...['talk', 'long'].flatMap((s) => [[s, 32], [s, 64]])]) {   // the measure's own file first
   const f = build(shape, mib * MIB);
   console.log(`① «${shape}», ${mib} MiB: ${f.lines} lines, ${f.bytes} bytes`);
-  const A = await step('the part taken from the worker, in pages', () => readPart(f.fp, (mib + 1) * MIB));
+  const A = await step('the part taken from the worker, in pages', () => readPart(f.fp));
   ok(A.out.records.length === f.lines, `① ${shape} ${mib} MiB, premise: the part read is the file whole`, { got: A.out.records.length, of: f.lines });
   const mm = createMessageManager('claude', 'view-own', { threadId: SID });
   const V = await step('the conversion, in its slices', () => mm.convertHistoryAsync(A.out.records));

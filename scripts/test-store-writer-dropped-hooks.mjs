@@ -4,7 +4,7 @@
 // another store's write HELD on the lane, the module's write asked, a synchronous flush makes it and gives up at its bound (NOT POSTED),
 // the writer's own journal line its witness; the lane freed, the writer makes the bytes again and they land, read in the FILE.
 //   B1 the status map · B2 the For-you list (no failure counted, no gauge line) · B3 store-hold (its producer answers the value NOW at the
-//   next ask; no owed rung — r12596 (1)) · B4 kept-seed (the state «not kept» by its conversation, the index never broken) · B5 the decision
+//   next ask; no owed rung — r12596 (1)) · B5 the decision
 //   journal (a line never posted owed again, the offsets KNOWN) · B6 the jobs spill's trim dropped AFTER it landed (posted): let go, not
 //   known trimmed, never «could not be trimmed» (r12716 (3)). RED each: the module with its EDROPPED line taken away (anchored).
 // The writer's roads and the census: test-store-writer-dropped; the server doors: test-store-writer-dropped-doors.
@@ -87,46 +87,6 @@ const sceneHold = async (Hmod, tag) => { const ctx = writerOf(SWm, tag); const {
   const RED = cutLine('src/store-hold.js', "    if (err && err.code === 'EDROPPED') return;   // r12547 F1 (主开发 r12594 (B)): a write the WRITER DROPPED (EDROPPED: not posted, or its thread lost) is written again by itself — no owed rung, no notice\n", 'b3-red');
   const q = await sceneHold(RED, 'b3r');
   ok(q.at.dropped === true && !!q.at.owed && q.at.owed.code === 'EDROPPED' && q.at.warns.length === 1, 'B3 RED — without its EDROPPED line the drop begins the OWED ladder and says «could not be written (EDROPPED)»', q.at); }
-
-console.log('B4 kept-seed (src/kept-seed.js): a kept state that keeps no copy is «not kept» by its conversation; the index owed again — never broken');
-const KSm = require(path.join(REPO, 'src/kept-seed.js'));
-const NAMEOF = (c) => c.repeat(64);
-const stateOf = (name, conv) => { const ab = new ArrayBuffer(32); new Uint8Array(ab).fill(7); return { name, conv, ab, byte: 1, size: 32, hash: 'h', since: Date.now() - 1000, born: 1 }; };
-const sceneKept = async (KS, tag) => { const ctx = writerOf(SWm, tag); const { W, dir } = ctx;
-  const kd = path.join(dir, 'kept-seeds'); fs.mkdirSync(kd, { recursive: true });
-  KS._setDirForTest(kd); KS._setWriterForTest(W);
-  const warns = []; const cw = console.warn; console.warn = (m) => warns.push(String(m));
-  try {
-    const A = NAMEOF('a'), B = NAMEOF('b'), C = NAMEOF('c'), fa = path.join(kd, A), fb = path.join(kd, B), fc = path.join(kd, C), fi = path.join(kd, 'index.json');
-    let L = await heldLane(ctx);
-    KS.keep([stateOf(A, 'conv-b4-a')]);
-    await waitFor(() => W.pending(fa), 3000, 'the state A owed');
-    L.drop(fa);   // (1) the STATE's write dropped: its buffer was given up at the making
-    await L.release();
-    KS.keep([stateOf(B, 'conv-b4-b')]);
-    const bLanded = await waitFor(() => onDisk(fb) !== null || warns.some((w) => /not written/.test(w)), 3000, 'state B written or refused').then(() => onDisk(fb) !== null, () => false);
-    if (!bLanded) return { a: onDisk(fa) !== null, bLanded, cLanded: null, rows: null, warns: warns.slice() };   // broken at (1): no index follows
-    L = await heldLane(ctx);
-    await waitFor(() => W.pending(fi), 3000, 'the index owed after B landed');
-    L.drop(fi);   // (2) the INDEX's write dropped
-    await L.release();
-    KS.keep([stateOf(C, 'conv-b4-c')]);
-    const cLanded = await waitFor(() => onDisk(fc) !== null || warns.filter((w) => /not written/.test(w)).length > (bLanded ? 0 : 1), 3000, 'state C written or refused').then(() => onDisk(fc) !== null, () => false);
-    await W.durable(fi, { timeoutMs: 3000 });
-    let idx = {}; try { idx = JSON.parse(onDisk(fi)); } catch { }
-    return { droppedState: droppedSaid(ctx, 'kept-seed.write'), droppedIndex: droppedSaid(ctx, 'kept-seed-index.write'), a: onDisk(fa) !== null, bLanded, cLanded, rows: Object.keys(idx.states || idx).filter((k) => /^[0-9a-f]{64}$/.test(k)).map((k) => k[0]).sort().join(''), warns: warns.slice() };
-  } finally { console.warn = cw; KS._setWriterForTest(null); }
-};
-{ const r = await sceneKept(KSm, 'b4');
-  const notKept = r.warns.filter((w) => /the kept state of conv-b4-a was not kept \(its lane was held\)/.test(w));
-  ok(r.droppedState === true && r.droppedIndex === true && r.a === false && notKept.length === 1 && !notKept[0].includes('/') && !r.warns.some((w) => /could not be written|after a failed write/.test(w)) && r.bLanded === true && r.cLanded === true && r.rows === 'bc',
-    'B4 the STATE dropped: «not kept» ONCE by its conversation\'s code id, no path (its next open walks its transcript once), no index row; the INDEX dropped: owed again — NEVER broken: B and C written after, the index holds b and c', r); }
-{ const RED = cutLine('src/kept-seed.js', "        if (!ok && err && err.code === 'EDROPPED') { sayOnce('dropped:' + name, `the kept state of ${meta.conv || 'a conversation'} was not kept (${err.road || 'its write was dropped'}) — its next open walks its whole transcript once, as with no kept state`); return; }\n", 'b4-red-state');
-  const r = await sceneKept(RED, 'b4r');
-  ok(r.bLanded === false && r.warns.some((w) => /could not be written \(EDROPPED\)/.test(w)), 'B4 RED (the state\'s line taken away) — the drop BREAKS kept-seed: «could not be written», no state written again until a restart', r); }
-{ const RED = MUT.load('src/kept-seed.js', anchored(srcOf('src/kept-seed.js'), "onWritten: (ok, err) => { if (!ok && err && err.code === 'EDROPPED') return; if (!ok) { fail(", "onWritten: (ok, err) => { if (!ok) { fail(", 'b4-red-index'), 'b4-red-index');
-  const r = await sceneKept(RED, 'b4ri');
-  ok(r.bLanded === true && r.cLanded === false && r.warns.some((w) => /could not be written \(EDROPPED\)/.test(w)), 'B4 RED (the index\'s line taken away) — the index\'s drop BREAKS kept-seed: C is never written', r); }
 
 console.log('B5 the decision journal (src/server/decision-engine.js): a line never POSTED is owed again with the offsets KNOWN');
 const DEm = require(path.join(REPO, 'src/server/decision-engine.js'));

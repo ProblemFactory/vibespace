@@ -5289,6 +5289,27 @@ console.log('RESULT ' + JSON.stringify({ status: me && me.status, report: me && 
     ok(JSON.stringify(h4r.atCall) === JSON.stringify(['host-s::/x']), 'RED (a copy writing the late turn at the call): the file is rewritten ON THE LOOP inside the call — the leg above goes red', h4r);
   } catch (e) { ok(false, `U1 2026-12-folder-set-keys: the legs could not run (${(e && e.stack) || e})`); }
 }
+// ── 2026-12-kept-seeds-gone (主开发 r17980): what 2.369.460 kept of long conversations goes once, at a start, off the loop ──
+{
+  const ID = '2026-12-kept-seeds-gone', S = (c) => c.repeat(64), MIG = fs.readFileSync(path.join(REPO_ROOT, 'src/server/migrations.js'), 'utf8'), MU = mutantCopies('migrations-kept-gone', REPO_ROOT);
+  const go = async (tag, fill, { create: make = create, shut = false } = {}) => {
+    const r = path.join(tmp, 'kept-gone-' + tag), dir = path.join(r, 'data', 'kept-seeds'), said = [], was = console.log; fs.mkdirSync(path.join(r, 'data'), { recursive: true });
+    if (fill) { fs.mkdirSync(dir); for (const [n, size] of Object.entries(fill)) fs.writeFileSync(path.join(dir, n), Buffer.alloc(size)); }
+    const real = fs.promises.unlink; if (shut) fs.promises.unlink = async (f) => { if (String(f).endsWith(S('b'))) throw Object.assign(new Error('EPERM'), { code: 'EPERM' }); return real(f); };
+    console.log = (...x) => said.push(x.join(' '));
+    let p = null, rep = null, threw = null, stood = null;
+    try { p = make({ rootDir: r, homeDir: scratchHomeDir, serverNotice: () => { } }).MIGRATIONS.find((m) => m.id === ID).run(); stood = fs.existsSync(dir) ? fs.readdirSync(dir).length : null; rep = await p; } catch (e) { threw = e.message; } finally { console.log = was; fs.promises.unlink = real; }
+    return { stood, rep, threw, said: said.filter((l) => l.includes('kept-seeds-gone')), names: fs.existsSync(dir) ? fs.readdirSync(dir).sort() : null };
+  };
+  const ALL = { [S('a')]: 3 * 1048576, [S('b')]: 1048576, [S('c') + '.tmp-41-w']: 10, 'index.json': 200, 'index.json.tmp-41': 5 };
+  const all = await go('all', ALL), none = await go('none', null), other = await go('other', { ...ALL, 'a note.txt': 7 }), shut = await go('shut', ALL, { shut: true });
+  const wide = MU.load('src/server/migrations.js', anchored(MIG, 'const ours = names.filter((n) => OURS.test(n)),', 'const ours = names.filter(() => true),', 'every name taken for the store\'s'), 'kept-gone-wide'), otherRed = await go('other-red', { ...ALL, 'a note.txt': 7 }, { create: wide.create });
+  ok(verdictOf(all.stood === 5 && all.names === null && all.rep.files === 5 && all.rep.bytes === 4 * 1048576 + 215 && all.said.length === 1 && /5 file\(s\) of data\/kept-seeds let go, 4\.0 MiB$/.test(all.said[0])),
+    'the kept seeds of .460 go once: two states, a dead write\'s temp, the index and its temp, then the folder; nothing gone yet when the run answers (off the loop), one line with their size', all);
+  ok(verdictOf(none.names === null && none.rep.files === 0 && none.said.length === 0), '…no folder: one look, nothing said, nothing made', none);
+  ok(verdictOf(other.names.join() === 'a note.txt' && other.rep.left === 1 && other.said.length === 1 && /1 of another name left there$/.test(other.said[0])) && gateOf(otherRed.names === null), '…a file of another name stays, and the folder with it — RED (every name taken for the store\'s): it goes too', { other, otherRed });
+  ok(verdictOf(/could not be let go whole \(EPERM\)/.test(shut.threw || '') && shut.names.join() === S('b')), '…one that would not go: the others go, the run fails by name, so it is not recorded and the next start tries again', shut);
+}
 console.log(fail ? `FAIL (${fail})` : `ALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
 /** B-a09e: a STEPPED migration's ledger row — polled on the scratch folder's own migrations.json (bounded: 10 s) until the runner

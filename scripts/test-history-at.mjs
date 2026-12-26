@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // WHERE AN OLDER PAGE BEGINS: BY PLACE IN THE HUB's LIST, AND BY THE FILE's LINES ABOVE IT (memo 3 §E7 «one position on the wire»; 主开发 r9119 / r9141 / r9254; ONE ROAD
-// since 2.369.461: 主开发 r17700 / r17789; lanes bl-chat-a, lg-vault-file). In-process, over MADE-UP claude transcripts written at run time; the id column and the converter run in
+// since 2.369.462: 主开发 r17700 / r17789; lanes bl-chat-a, lg-vault-file). In-process, over MADE-UP claude transcripts written at run time; the id column and the converter run in
 // this process (src/adapters/codex.js transcriptFolds / transcriptConvert — the very functions the transcript pool's workers run), the
 // transcript service and the route are the real ones.
 //   §1 PURE (src/history-at.js): the anchor (never a hub-made card, never the stdout placeholder); the id's place (none / twice / unjudged — never a guessed line)
@@ -131,9 +131,9 @@ try {
     // window may make of such a list is answered with no read. The page's half (it asks none of them, and lands a hit and a row of its map by place): test-history-at-chrome
     const st = fs.statSync(fp0), hub = 'e7a70000-0000-4000-8000-0000000b0a00', born = 'e7a70000-0000-4000-8000-0000000b0a01', part = 'e7a70000-0000-4000-8000-0000000b0a02';
     const live = (o) => ({ backend: 'claude', mode: 'chat', claudeSessionId: S0, cwd: CWD, clients: new Map(), _historyLoaded: true, ...o });
-    LIVE.set(hub, live({ _residentStart: { byte: 0, ino: st.ino, dev: st.dev, seeded: true } }));
+    LIVE.set(hub, live({ _residentStart: { byte: 0, ino: st.ino, dev: st.dev } }));
     LIVE.set(born, live({ backendSessionId: S0, _residentStart: null, _bornHere: true, _normalizer: { recordsFromStart: true, messages: [] } }));
-    LIVE.set(part, live({ _residentStart: { byte: Buffer.byteLength(recs.slice(0, 90).map((r) => JSON.stringify(r)).join('\n') + '\n'), ino: st.ino, dev: st.dev, seeded: true } }));
+    LIVE.set(part, live({ _residentStart: { byte: Buffer.byteLength(recs.slice(0, 90).map((r) => JSON.stringify(r)).join('\n') + '\n'), ino: st.ino, dev: st.dev } }));
     const ASKS = { start: { info: '1' }, map: { fullturnmap: '1' }, walk: { walk: '1' }, older: { endLine: '60', count: '30' }, marked: { endLine: '60', count: '30', file: 'x'.repeat(16) }, moved: { before: recs[60].uuid, count: '30' } };
     const all = async (a, sid) => { const out = {}; for (const [k, x] of Object.entries(ASKS)) { const r = await a({ backendSessionId: S0, sid, ...x }); out[k] = { said: 'walk' in r ? `walk ${r.walk}` : 'gap' in r ? (r.gap ? 'its facts' : 'no gap') : r.fullTurns ? 'a map' : r.refused || `${(r.messages || []).length} cards`, reads: r.reads.length }; } return out; };
     const held = await all(ask, hub), bornSaid = CL.bornHere(LIVE.get(born)) ? await all(ask, born) : null, partly = await all(ask, part);

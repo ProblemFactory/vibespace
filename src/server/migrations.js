@@ -1233,7 +1233,26 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
         }).finally(() => { if (live && typeof tm.repairEnds === 'function') tm.repairEnds(); });
       },
     },
+    {
+      id: '2026-12-kept-seeds-gone',
+      note: "WHAT 2.369.460 KEPT OF LONG CONVERSATIONS GOES (主开发 r17980). Where the setting history.rangeCards was on, data/kept-seeds holds what the hub's reading of each long conversation had learned, of archived ones too. Since .462 nothing is kept, and nobody reads that folder, sweeps it or drops from it. NOT SET ASIDE, for it is a cache and never the only copy of anything: every state in it is made from the conversation's own file. ONE STEPPED pass, off the loop: the files that store wrote, by its own names (a state, the index, a temp of either), then the folder, if nothing else stands in it. A file of another name stays, and the folder with it. One that would not go is not recorded: the next start tries again. No folder: one look",
+      run() { return keptSeedsGone(path.join(dataDir, 'kept-seeds')); },
+    },
   ];
+  /** 2026-12-kept-seeds-gone, its pass: sixteen files at a time, said in one line with their size (no folder: nothing is said) */
+  async function keptSeedsGone(dir) {
+    const OURS = /^(?:[0-9a-f]{64}|index\.json)(?:\.tmp-\d+(?:-w)?)?$/, names = await MR.listOff(dir, 'data/kept-seeds');
+    if (!names) return { files: 0, bytes: 0 };
+    const ours = names.filter((n) => OURS.test(n)), left = names.length - ours.length; let files = 0, bytes = 0, stuck = null;
+    for (let i = 0; i < ours.length; i += 16) await Promise.all(ours.slice(i, i + 16).map(async (n) => {
+      const f = path.join(dir, n);
+      try { const { size } = await fs.promises.lstat(f); await fs.promises.unlink(f); files++; bytes += size; } catch (e) { if (!(e && e.code === 'ENOENT')) stuck = (e && e.code) || 'an error'; }
+    }));
+    if (!left && !stuck) await fs.promises.rmdir(dir).catch((e) => { if (!(e && e.code === 'ENOENT')) stuck = (e && e.code) || 'an error'; });
+    console.log(`[migrate] kept-seeds-gone: ${files} file(s) of data/kept-seeds let go, ${(bytes / 1048576).toFixed(1)} MiB${left ? `; ${left} of another name left there` : ''}`);
+    if (stuck) throw new Error(`data/kept-seeds could not be let go whole (${stuck}): the next start tries again`);
+    return { files, bytes, ...(left ? { left } : {}) };
+  }
   /** THE NAMES A MIGRATION TAKES OFF THE GROUPS' LISTS, SET ASIDE FIRST (2026-10-task-group-archived-members, 2026-12-task-group-member-names):
    *  `gone` = { group id: [names] }, added to what an earlier run set aside in `out` (a file of <dataDir>/archive) */
   function membersAside(out, gone) {

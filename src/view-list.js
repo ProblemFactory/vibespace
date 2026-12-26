@@ -2,7 +2,6 @@
 // A VIEW HISTORY COUNTS ITS OWN READ, FROM ITS OWN FIRST BYTE (E8 unit 11, 主开发 r16307; lane lg-vault-file, row B-54e3). PURE: values in, values out; whoever makes a mark hands the hash (src/session-store.js).
 // A page asks for a position. The list it was drawn from, the live conversation's list and the store's entry of the file may begin at three places, so a position means a
 // card only in the list its window drew. HERE IS THAT LIST, as the hub keeps it beside the window's stamp: the byte it begins at, and everything in it that the file does not hold:
-//   · `seed`   the state its converter was handed for the part above (none: null), a copy of it for each conversion;
 //   · `recs`   the messages never delivered that the reader put among the records at the attach: { j, rec }, j = the record's index in the joined list;
 //   · `laid`   every card the hub itself put in, in the order it stands: { j, key, c }, laid right before the record `j` (j = the number of records: at the end), its block with it;
 //   · `n`      the records the answers went through, those of the window of it that went farthest. Up to there the kept cards are laid, exactly so, and nothing else: a place that was once counted never moves, and a list
@@ -19,8 +18,8 @@ const HEAD_BYTES = 4096;               // what is compared at the list's first b
 const PART_MAX = 64 * 1048576;         // from there to the file's end: past it the window draws itself anew (twice the store's own bound of a tail)
 
 /** a list as an attach begins it: `start` = the window's stamp, `head` = { head, len } of the file there (codex.js jsonlHeadAt), `owed` = its browser cards were not in hand */
-function viewList({ id, conv, cwd = '', start, size = 0, head, end = null, recs = [], seed = null, hide = false, owed = false }) {
-  return { id, conv, cwd, start: { ...start }, size, head: { head: head.head, len: head.len }, end, recs, seed, hide, owed, n: 0, laid: [], state: null, flushAt: new Set(), firsts: null, mark: null, rev: 0, ends: [] };
+function viewList({ id, conv, cwd = '', start, size = 0, head, end = null, recs = [], hide = false, owed = false }) {
+  return { id, conv, cwd, start: { ...start }, size, head: { head: head.head, len: head.len }, end, recs, hide, owed, n: 0, laid: [], state: null, flushAt: new Set(), firsts: null, mark: null, rev: 0, ends: [] };
 }
 
 /** the undelivered messages among `records`, by their index: those of `extras` (a Set of record objects) */
@@ -68,10 +67,10 @@ function heldBy(L, count) {
   return e ? { end: { at: e[1] } } : null;
 }
 
-/** THE MARK. `hash` = a string → its sixteen characters of [A-Za-z0-9_-]. `salt`: two lists may be laid alike and then grow apart (a helper's file read late): the later one says a number of its own too */
+/** THE MARK. `hash` = a string → its sixteen characters of [A-Za-z0-9_-]. `salt`: two lists may be laid alike and then grow apart (a helper's file read late): the later one says a number of its own too. (The `false` was a word of every list; it stays, or a window open over an update would hold a mark no hub makes) */
 function markOf(L, hash, salt = null) {
-  const s = L.start, seeded = !!s.seeded && s.byte > 0;   // a seed of a list from the file's first byte says nothing
-  return `${hash(JSON.stringify([String(s.dev), String(s.ino), s.byte, s.runCut || null, L.head.head, L.id, seeded, L.recs.map(({ j, rec }) => [j, hash(JSON.stringify(rec))]), L.laid.map(({ j, key }) => [j, key]), !!L.owed, !!L.hide, salt]))}.${s.byte}.${L.head.len}`;
+  const s = L.start;
+  return `${hash(JSON.stringify([String(s.dev), String(s.ino), s.byte, s.runCut || null, L.head.head, L.id, false, L.recs.map(({ j, rec }) => [j, hash(JSON.stringify(rec))]), L.laid.map(({ j, key }) => [j, key]), !!L.owed, !!L.hide, salt]))}.${s.byte}.${L.head.len}`;
 }
 /** the place a mark carries, or null: a page hands it, so its form is the whole of what is believed of it */
 function placeIn(mark) {

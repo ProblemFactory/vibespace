@@ -90,7 +90,7 @@ try {
     ok(W.list().length === 160 + NAMES.length * MINUTES.length && NAMES.every((k) => W.list().filter((m) => kindOf(m) === k).length === MINUTES.length), 'a premise: the whole load draws every record\'s card and each kind a store gives back, at its five moments', { n: W.list().length, kinds: NAMES.map((k) => W.list().filter((m) => kindOf(m) === k).length) });
     const lists = {
       'loaded from its file\'s tail': async () => loaded(recs, { from: 20, stores: fill }),
-      'loaded from its file\'s first byte': async () => loaded(recs, { stores: fill, seeded: false }),
+      'loaded from its file\'s first byte': async () => loaded(recs, { stores: fill }),
       'born here, its lines placed': async () => born(recs, { at: tellAt }),
     };
     for (const [name, make] of Object.entries(lists)) {
@@ -108,7 +108,7 @@ try {
     // one that no landing stamped: the step stamps it itself, from the file its caller read
     const u = await born(recs, { at: tellAt }); u.session._residentStart = null;
     const r = cut(u, AT), bad = await seam(u, W, AT);
-    ok(r.ok === true && J(u.session._residentStart) === J({ ino: u.st.ino, dev: u.st.dev, byte: bytesTo(recs, AT), runCut: null, seeded: true, skipped: 0, held: false }) && bad.length === 0, 'born here and stamped by nobody: the step gives it the stamp its older pages are read by', { r, stamp: u.session._residentStart, bad });
+    ok(r.ok === true && J(u.session._residentStart) === J({ ino: u.st.ino, dev: u.st.dev, byte: bytesTo(recs, AT), runCut: null, skipped: 0, held: false }) && bad.length === 0, 'born here and stamped by nobody: the step gives it the stamp its older pages are read by', { r, stamp: u.session._residentStart, bad });
     // the counted line of the notices, which wears no id of its store's
     const line = (s) => counted(s, when(31) + 10000), C = await loaded(recs, { stores: line, live: false, lines: false }), c = await loaded(recs, { from: 20, stores: line });
     const had = c.list().filter((m) => kindOf(m) === COUNTED).length, rc = cut(c, AT), badc = await seam(c, C, AT);
@@ -359,14 +359,14 @@ try {
     const ITSELF = { messages: 'the list itself', _rkCounts: 'a count by record key: a later record of a card that left mints the next number, never its id again' };
     const beside = new Map(FL.BESIDE.map((b) => [b[0], b[1]])), carried = new Map(HP.CARRIED.map((c) => [c.name, c.word]));
     const held = LINES.REKEY_HOLDERS.filter((r) => r.at === 'mm' && r.word === 'moved').map((r) => r.name), none = held.filter((n) => !beside.has(n) && !carried.has(n) && !(n in ITSELF)), both = [...beside.keys()].filter((n) => carried.has(n));
-    ok(held.length > 10 && none.length === 0 && both.length === 0 && [...beside.values()].every((x) => ['seed', 'window'].includes(x)), 'every holder of the re-key\'s census has its word for a cut, in one of the two lists', { none, both });
+    ok(held.length > 10 && none.length === 0 && both.length === 0 && [...beside.values()].every((x) => ['fold', 'window'].includes(x)), 'every holder of the re-key\'s census has its word for a cut, in one of the two lists', { none, both });
     const rows = new Set(LINES.REKEY_HOLDERS.filter((r) => r.at === 'mm').map((r) => r.name)), strange = [...beside.keys()].filter((n) => !rows.has(n));
     ok(strange.length === 0 && J([...FL.LEAVES].sort()) === J([...new Set([...carried, ...beside])].filter(([, x]) => x === 'window').map(([n]) => n).sort()), 'the two lists name fields the converter has, and what the step clears is exactly their «window»', { strange });
 
     // …AND EVERY OTHER FIELD OF THE LIST IS NAMED HERE AS ONE THAT HOLDS NO CARD OF IT: a field added tomorrow is in none of these places till a person has asked what a cut does to it
-    const NO_CARD = ('_lookBack _outcomeDriftStash _asksSig _unknownCarded _initFrame _lastInitPrint _currentRk _currentUuid _tipUuid _tipTurnUuid _currentLine _currentTs _stampTs _peerMsgIds _queuedMsgIds _cliPlaced _acts _queue _putbackToasted _askedAt _askStash '
+    const NO_CARD = ('_outcomeDriftStash _asksSig _unknownCarded _initFrame _lastInitPrint _currentRk _currentUuid _tipUuid _tipTurnUuid _currentLine _currentTs _stampTs _peerMsgIds _queuedMsgIds _cliPlaced _acts _queue _putbackToasted _askedAt _askStash '
       + '_helperOrphans _rewindAnswers _rewindPresses _rewindMoments _writesLostSeen _fedUuids _turnUuids _pendingRowCut _harnessTasks _pendingTaskCreates _addedKinds _bgTasks _ledger _noteFold _place recordsFromStart derivedArtifacts artifactSlab olderDues _goalState _cost _costSeek '
-      + '_settling _queueVerbs _queueModeFrom _lastServedModel _listFacts listeners recordTable _refusalOf sessionId harnessLabel _placeTx seq turnIndex fedChars _floatSeqN _handOrder _asksVer _asksLetGo _replayAt _permOps _headCut _live _subView _farResults _queuePublished _turnLive _turnStartPending _streamAbove').split(' ');
+      + '_settling _queueVerbs _queueModeFrom _lastServedModel _listFacts listeners recordTable _refusalOf sessionId harnessLabel _placeTx seq turnIndex fedChars _floatSeqN _handOrder _asksVer _asksLetGo _replayAt _permOps _headCut _live _subView _farResults _queuePublished _turnLive _turnStartPending').split(' ');
     const placed = new Set([...beside.keys(), ...carried.keys(), ...Object.keys(ITSELF), ...NO_CARD]), wordless = [...rows].filter((n) => !placed.has(n)), stale = NO_CARD.filter((n) => !rows.has(n) || beside.has(n) || carried.has(n));
     ok(wordless.length === 0 && stale.length === 0, 'every field of the list the re-key\'s census knows has its word here: in one of the two lists, the list itself, or among those that hold no card of it', { wordless, stale });
 
@@ -390,9 +390,9 @@ try {
       return Object.keys(out).sort();
     };
     const holders = async (F) => { const w = await loaded(chat(LONG), { from: 20, stores: fill }), p = plant(w), had = left(w, p.gone), r = cut(w, AT, F); return { r, w, had, now: left(w, p.gone), ...p }; };
-    const x = await holders(FL), mm = x.w.mm(), seeds = [...carried, ...beside].filter(([, y]) => y === 'seed').map(([n]) => n);
-    ok(x.r.ok === true && x.had.length >= 20 && x.now.every((n) => seeds.includes(n) || n === 'olderDues'), 'after a cut no holder names a card that left, but those whose word is to keep it, and what the older pages lay', { r: x.r, had: x.had.length, now: x.now });
-    ok(['_codeChangeCards', '_cliUserUuids', '_shapeDrift', '_lastHookCard', '_openSafetyStop'].every((n) => x.now.includes(n)), '…and those are kept, as a list loaded from inside a file is handed them', x.now);
+    const x = await holders(FL), mm = x.w.mm(), folds = [...carried, ...beside].filter(([, y]) => y === 'fold').map(([n]) => n);
+    ok(x.r.ok === true && x.had.length >= 20 && x.now.every((n) => folds.includes(n) || n === 'olderDues'), 'after a cut no holder names a card that left, but those whose word is to keep it, and what the older pages lay', { r: x.r, had: x.had.length, now: x.now });
+    ok(['_codeChangeCards', '_cliUserUuids', '_shapeDrift', '_lastHookCard', '_openSafetyStop'].every((n) => x.now.includes(n)), '…and those are kept, for the converter numbers and merges by them', x.now);
     ok(mm.userMessageIds.get('w-here') === x.stays && !mm.userMessageIds.has('w-gone') && J([...mm._floatFacts]) === J([[x.stays, { rideBefore: null, more: 1 }]]) && J([...mm._floatSeq]) === J([[x.stays, 2]]) && J([...mm._landedFloats]) === J([x.stays]) && mm._openedBy.id === x.stays && mm._openedBy.landed.length === 1 && mm._rewindPressed.lastId === null && mm._rewindPressed.rid === 'r1'
       && mm._rcOffers.length === 1 && J([...mm._webuiCopies]) === J([['w-2', { id: x.stays }]]) && mm._askIds === null && J([...mm._lateWaiting]) === J([x.stays]) && mm._initMsgId === null && mm._openText === null && J([...mm.taskMsgByToolUse]) === J([['toolu_r', x.stays]]), 'what names a card that stays is as it was; an emptied set of asks reads «none»', { facts: [...mm._floatFacts], opened: mm._openedBy && mm._openedBy.id, asks: mm._askIds });
     // the pile's own count (主开发 r16333: by it the search index knows what it has been sent) goes on over the cut
@@ -465,11 +465,11 @@ try {
     ok(J(slab) === J([true, 1, ['create']]), 'RED (the border of the pages\' cards left where the load began): a proposal that left is drawn a second time, in the list', slab);
     const quiet = await scene(floorWith('no-op', [["  try { mm._emit({ op: 'historyFloor', historyFloor: floor }); } catch (e) { untold = String((e && (e.code || e.name)) || 'error'); }\n", '']]));
     ok(quiet.r.ok === true && quiet.ops.length === 0 && quiet.bad.length === 0, 'RED (the op left out): the cut is whole and no page hears of it', quiet.ops);
-    const zero = await scene(FL, { from: 0, seeded: false }), roads = await Promise.all([true, false].map(async (on) => (await ask(zero.w, { endLine: String(AT), count: '10' }, on)).cards));
+    const zero = await scene(FL, { from: 0 }), roads = await Promise.all([true, false].map(async (on) => (await ask(zero.w, { endLine: String(AT), count: '10' }, on)).cards));
     ok(zero.bad.length === 0 && J(roads) === J(['range', 'lane']), 'a list loaded from its file\'s first byte, and cut: the pages above its floor are whole, the range\'s cards or the hub\'s own', { bad: zero.bad, roads });
     // the load's own word that it holds cards from above its stamp: nothing in a cut proves that it no longer does
     const aheadOf = async (F) => { const w = await loaded(recs, { from: 20 }); w.session._residentStart = { ...w.session._residentStart, ahead: true }; const r = cut(w, AT, F); return [r.ok, w.session._residentStart.ahead || false]; };
-    const cleared = await aheadOf(floorWith('ahead-cleared', [['held: false, ...(stamp.byte', 'held: false, ahead: false, ...(stamp.byte']]));
+    const cleared = await aheadOf(floorWith('ahead-cleared', [['runCut: null, held: false };', 'runCut: null, held: false, ahead: false };']]));
     ok(J([await aheadOf(FL), cleared]) === J([[true, true], [true, false]]), 'RED (the word «ahead» cleared): the list says it holds nothing from above, which no one looked at', cleared);
     const stands = await again(MUT.load('src/normalizers.js', changed('src/normalizers.js', [['  session._historyFloor = null;   // …and a floor ends where its list does (src/server/history-floor.js)\n', '']], 'floor-stands'), 'floor-stands'), 'loaded');
     ok(stands.cut && !!stands.after && stands.headCut === 0, 'RED (the floor left standing after a load anew): a page is told of a floor in a list that has none', stands.after);

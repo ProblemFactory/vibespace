@@ -16,7 +16,7 @@ import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { ok, report, J, CX, HANDED, MM, CWD, BUF, X, T0, uid, sess, typed, said, wrote, answered, talk, sizeOf, world, grow, lineAt, faces, bare, same, listOf, of, LIVE, red, HUB, BIG, MORE, sources, card, SHORT } from './lib/view-own-read-world.mjs';
+import { ok, report, J, HANDED, MM, CWD, BUF, X, T0, uid, sess, typed, said, wrote, answered, talk, sizeOf, world, grow, lineAt, faces, bare, same, listOf, of, LIVE, red, HUB, BIG, MORE, sources, card, SHORT } from './lib/view-own-read-world.mjs';
 
 const require = createRequire(import.meta.url);
 
@@ -312,7 +312,7 @@ const marks = async (H) => {
   const g = await marks(HUB);
   ok(g.again && g.reload && g.grown, 'a reload that laid what the attach had laid gets the mark it had, and the list as it has grown since', g);
   ok(g.apart && g.b === 1 && g.first && g.third, 'two windows of one start, laid different cards: two marks, each with its own places', g);
-  const place = await red('the-place-alone', { 'src/view-list.js': [['s.byte, s.runCut || null, L.head.head, L.id, seeded, L.recs.map(({ j, rec }) => [j, hash(JSON.stringify(rec))]), L.laid.map(({ j, key }) => [j, key]), !!L.owed, !!L.hide, salt]', 's.byte]']] }, marks);
+  const place = await red('the-place-alone', { 'src/view-list.js': [['s.byte, s.runCut || null, L.head.head, L.id, false, L.recs.map(({ j, rec }) => [j, hash(JSON.stringify(rec))]), L.laid.map(({ j, key }) => [j, key]), !!L.owed, !!L.hide, salt]', 's.byte]']] }, marks);
   ok(!place.threw && !place.apart, 'RED (the mark of the place alone): two lists under one mark', place);
 }
 
@@ -430,5 +430,4 @@ const older = async (H) => {
   const other = await red('its-ids-newest', { 'src/session-store.js': [['(mark && conv ? _viewStamps.get(_listKey(conv, mark)) : viewId && _viewStamps.get(viewId)) || null;', '(mark && conv && _viewStamps.get(_listKey(conv, mark))) || (viewId && _viewStamps.get(viewId)) || null;']] }, older);   // stale-pins: kept — the red copy's own text
   ok(!other.threw && !!other.stamp && other.stamp.byte > 0, 'RED (its id\'s newest in its place): the second window\'s first line is taken for the first one\'s', { stamp: other.stamp, threw: other.threw });
 }
-CX.wireFirstLoad({});
 report();

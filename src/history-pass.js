@@ -17,7 +17,6 @@
 // Its bound is the next step: the cumulative tables GLOBAL with their lines, read «as of» a checkpoint (the design note's
 // «THE CHECKPOINT FORM»), the card list a tail window plus the ledger — with the identity suite unchanged as the judge.
 const v8 = require('v8');
-const crypto = require('crypto');
 const { createMessageManager } = require('./normalizers');
 const { PEER_RECORDED, MessageManager } = require('./message-manager');
 const SP = require('./sent-provenance.js');
@@ -52,8 +51,8 @@ const GLOBAL = new Set(['_rkCounts', '_ledger']);
 // only for the few keys minted twice or more. A manager restored at line L counts a key «as of» L (its mints before L) plus its own.
 // A COLLISION (two keys of one 64-bit hash; about 2 in 100 million at 800 000 keys): the later key's cards count one higher than a
 // full load counts them (a full load mints `B`, `B.1`; the collided count `B.1`, `B.2` — so its FIRST card carries the full load's
-// SECOND card's id). The pass, the seeded resident and every range count alike, so they agree with each other at every seam. Only
-// beside a card minted by an exact count (the off road's slab, a resident not seeded by the pass, a live edit naming the full load's
+// SECOND card's id). The pass and every range count alike, so they agree with each other at every seam. Only
+// beside a card minted by an exact count (the off road's slab, the resident, a live edit naming the full load's
 // id) can one of that key's cards meet a neighbour's id: drawn twice, or dropped by the page as already held, until the next load.
 let HASH_MASK = 0xffffffff;   // tests only (_setHashBitsForTest): a narrow hash plants collisions
 const fnv = (s, h) => { for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h >>> 0; };
@@ -182,31 +181,29 @@ function ledgerView(ledger, L, liveLine, marks = null) {
     hasId: (id) => ledger._ids.countBefore(id, L) > 0,
   };
 }
-/** E4 seed unit (主开发 r9555): THE CONVERTER's CARRIED MAPS, ONE TABLE — every map by which a later record reaches an earlier card, each with
- *  its word: «seed» (a resident converted from a stamp below such a card gets the map's keys in its seed, so it draws nothing for a later
- *  record of that card — and the page above takes that record: a seam loses no words and draws nothing twice, 主开发 r9612) or
- *  «window» (window only, by design: its reason said). The
+/** 主开发 r9555, r18016: THE CONVERTER's CARRIED MAPS, ONE TABLE — every map by which a later record reaches an earlier card, each with
+ *  its word: «fold» (the later record is a card's own words: the page that draws the card takes it wherever pages of the pass stand below, 主开发 r9612; a list, or a page
+ *  drawn by itself, that begins between the two draws it in a card of its own, and the page above leaves it there) or «window» (window only, by design: its reason said). The
  *  pass keeps the cards these maps name FULL whatever their age (namedIds reads exactly this table); a map in neither word is red
  *  (test-range-identity §10b) */
 const vals = (m) => [...(m || new Map()).values()];
-const CODE_CHANGE_SEED_MAX = 256;   // 主开发 r9612: the code-change keys a seed carries (the most recent): past it a later record of an older change draws as before
 const FOLD_LINES_MAX = 64;          // the lines a pass keeps a card for its later folds (a hook's, a safety stop's: one or two in practice; a document's page pictures: a record a read)
 const CARRIED = [
   { name: 'pendingToolCalls', ids: (mm) => vals(mm.pendingToolCalls).map((v) => v && v.msgId), word: 'window', why: 'a result whose call lies above the stamp is the older page\'s: the range pairs it (stage 1\'s far feed); the resident drops a result with no call of its own' },
   { name: 'taskMsgByToolUse', ids: (mm) => vals(mm.taskMsgByToolUse), word: 'window', why: 'a task card above the stamp closes on its older page through the range\'s live copy (stage 2a); the resident has no card to close and draws none' },
   { name: 'taskMsgByTaskId', ids: (mm) => vals(mm.taskMsgByTaskId), word: 'window', why: 'the same card by its task id: a close or a progress for a card above the stamp reaches no card here and draws none' },
   { name: 'userMessageIds', ids: (mm) => vals(mm.userMessageIds), word: 'window', why: 'a person\'s message drawn above the stamp: its queue chips and frame stamps edit that card only; an edit draws no card' },
-  { name: '_shapeDrift', ids: (mm) => vals(mm._shapeDrift).map((v) => v && v.msgId), word: 'seed', why: 'a record shape that grew, carded once a conversation: the resident, seeded, draws no second drift card for a later record of that shape, and every page draws the drift card as the whole leaves it (the pass\'s own copy, kept whole: this map names it)', take: (mm) => [...(mm._shapeDrift || new Map())].map(([k, e]) => [k, { msgId: e && e.msgId, fields: [...((e && e.fields) || [])], enums: [...((e && e.enums) || [])] }]) },
-  { name: '_codeChangeCards', ids: (mm) => vals(mm._codeChangeCards), word: 'seed', why: 'a code change or a pull request, carded once by its url: the resident, seeded, draws nothing for a later record of it, and every page draws the card as the whole leaves it (the pass\'s own copy, kept whole: this map names it); the seed carries the last CODE_CHANGE_SEED_MAX keys', take: (mm) => [...(mm._codeChangeCards || new Map())].slice(-CODE_CHANGE_SEED_MAX) },
-  { name: '_notifKeys', ids: () => [], word: 'seed', why: 'a harness notice named again in one turn is dropped (its key seen in that turn): the resident, seeded with this turn\'s keys, drops it too — the whole draws it once, and so does the seam', take: (mm) => [...(mm._notifKeys || new Map())].filter(([, t]) => t === mm.turnIndex) },
+  { name: '_shapeDrift', ids: (mm) => vals(mm._shapeDrift).map((v) => v && v.msgId), word: 'fold', why: 'a record shape that grew, carded once a conversation: every page draws the drift card as the whole leaves it (the pass\'s own copy, kept whole: this map names it)' },
+  { name: '_codeChangeCards', ids: (mm) => vals(mm._codeChangeCards), word: 'fold', why: 'a code change or a pull request, carded once by its url: every page draws the card as the whole leaves it (the pass\'s own copy, kept whole: this map names it)' },
+  { name: '_notifKeys', ids: () => [], word: 'fold', why: 'a harness notice named again in one turn is dropped (its key seen in that turn): in one page, and across pages of the pass (a checkpoint carries the map); a list that begins between the two draws the second' },
   { name: '_autoAllowLines', ids: (mm) => vals(mm._autoAllowLines), word: 'window', why: 'the hub\'s auto-allow line edits its ask\'s card; the ask and its line come in one stretch of records, and an edit draws no card' },
-  { name: '_webuiCopies', ids: (mm) => vals(mm._webuiCopies).map((v) => v && v.id), word: 'window', why: 'the hub\'s own live copy of a person\'s mid-turn send (raw._fromWebui), never a transcript record: the pass holds none, so no seed can carry one; it is claimed by its CLI record\'s uuid inside one load, and NO dedupe catches a copy above a stamp whose CLI record lies below it — a named limit (the copies are the running turn\'s, at the tail\'s end)' },
+  { name: '_webuiCopies', ids: (mm) => vals(mm._webuiCopies).map((v) => v && v.id), word: 'window', why: 'the hub\'s own live copy of a person\'s mid-turn send (raw._fromWebui), never a transcript record: the pass holds none; it is claimed by its CLI record\'s uuid inside one load, and NO dedupe catches a copy above a stamp whose CLI record lies below it — a named limit (the copies are the running turn\'s, at the tail\'s end)' },
   { name: '_askIds', ids: (mm) => [...(mm._askIds || [])], word: 'window', why: 'a permission ask answered after the stamp settles its card above; a settle draws no card' },
   { name: '_lateWaiting', ids: (mm) => [...(mm._lateWaiting || [])], word: 'window', why: 'a late allow\'s wait ends on its card above; the end draws no card' },
   { name: '_initMsgId', ids: (mm) => [mm._initMsgId], word: 'window', why: 'the init card is the session\'s first frame (a stream record); its command list edits that card, never a second one' },
-  { name: '_lastHookCard', ids: (mm) => [mm._lastHookCard && mm._lastHookCard.msgId], word: 'seed', why: 'a hook\'s second record within five seconds (the same hook again, or its payload twice) folds into the card before it: the resident, seeded, draws nothing for it, and the page above takes that record (pass.folds), so the longer output stands once', take: (mm) => { const h = mm._lastHookCard; return h && typeof h.name === 'string' && Number.isFinite(h.ts) ? { name: h.name, ts: h.ts, msgId: typeof h.msgId === 'string' ? h.msgId : null, outHead: typeof h.outHead === 'string' ? h.outHead : null } : null; } },
-  { name: '_openSafetyStop', ids: (mm) => [mm._openSafetyStop && mm._openSafetyStop.id], word: 'seed', why: 'a safety stop is ONE card for its notice and its nudge: the resident, seeded with the open stop and the half its card holds, draws nothing for the other half, and the page above takes that record (pass.folds)', take: (mm) => { const s = mm._openSafetyStop; return s && typeof s.id === 'string' && Number.isFinite(s.turn) && (s.half === 'notice' || s.half === 'nudge') ? { id: s.id, turn: s.turn, half: s.half } : null; } },
-  { name: '_farCuts', ids: () => [], word: 'window', why: 'a far cut struck in a view not proven whole joins its twin record inside that view (record 3326, on the train); the pass, proven whole, strikes none — nothing for a seed to carry' },
+  { name: '_lastHookCard', ids: (mm) => [mm._lastHookCard && mm._lastHookCard.msgId], word: 'fold', why: 'a hook\'s second record within five seconds (the same hook again, or its payload twice) folds into the card before it: the page that draws the card takes that record (pass.folds), so the longer output stands once' },
+  { name: '_openSafetyStop', ids: (mm) => [mm._openSafetyStop && mm._openSafetyStop.id], word: 'fold', why: 'a safety stop is ONE card for its notice and its nudge: the page that draws the card takes the other half (pass.folds)' },
+  { name: '_farCuts', ids: () => [], word: 'window', why: 'a far cut struck in a view not proven whole joins its twin record inside that view (record 3326, on the train); the pass, proven whole, strikes none' },
   { name: '_rewindAsked', ids: (mm) => [mm._rewindAsked && mm._rewindAsked.lastId], word: 'window', why: 'a rewind request is the hub\'s own live record, never in a transcript conversion' },
   { name: '_afloat', ids: (mm) => (mm._afloat || []).map((m) => m && m.id), word: 'window', why: 'an afloat message lands in the same stretch of records; a resident beginning below it holds none' },
 ];
@@ -216,7 +213,7 @@ const CARRIED = [
 const NOT_A_MERGE = [
   { name: '_cmdOpen', why: 'the running turn\'s command calls with no output yet (B-60a0 U4 words, r14303): call ids for the Stop row\'s one fact, cleared at each turn start — never a key a later record folds by' },
   { name: 'messageIndex', why: 'the cards themselves, by id: the window\'s own index, never a key a later record folds by' },
-  { name: '_peerMsgIds', why: 'the peer notes already drawn: the seed\'s own field (peers), carried by the seed as such' },
+  { name: '_peerMsgIds', why: 'the peer notes already drawn, each by its own id: a checkpoint carries them, and a note is dropped, never folded' },
   { name: '_acts', why: 'a count of the acts on a person\'s own message (its chip): a number on a card, never a second card' },
   { name: '_askStash', why: 'control requests held until their tool card: stream records, never in a transcript, so no stamp falls between them' },
   { name: '_helperOrphans', why: 'helper asks held until their task card: control requests (stream records), never in a transcript' },
@@ -231,7 +228,7 @@ const NOT_A_MERGE = [
   { name: '_floatFacts', why: 'an afloat message\'s placement facts: the afloat row\'s own (window, above), never a key a later record folds by' },
   { name: '_floatSeq', why: 'the order afloat messages went afloat: the afloat row\'s own (window, above), never a fold' },
   { name: '_landedFloats', why: 'the afloat messages that took their place: the afloat row\'s own (window, above), never a fold' },
-  ...['_agentMsgSeen', '_collabByCall', '_collabSeen', '_lastRidKeys', 'pendingApprovals', 'streamingAgentMessages', 'streamingReasoningMessages', 'toolCallMessageIds', '_turns', '_inTurn', '_turnSaid'].map((name) => ({ name, why: 'the codex converter\'s: its harness has no pass (passable), so no seed and no stamp ever meet its maps' })),
+  ...['_agentMsgSeen', '_collabByCall', '_collabSeen', '_lastRidKeys', 'pendingApprovals', 'streamingAgentMessages', 'streamingReasoningMessages', 'toolCallMessageIds', '_turns', '_inTurn', '_turnSaid'].map((name) => ({ name, why: 'the codex converter\'s: its harness has no pass (passable), so no page and no stamp ever meet its maps' })),
 ];
 /** 主开发 r9668 (the must): THE NAMED LOCALS — every other site in the converter's three files where a Map or a Set is MADE, by the name
  *  its statement gives it (a module's constant table, a function's local, an entry's own field sets, a class's process-wide set, an
@@ -323,7 +320,7 @@ function feedOne(mm, rec) {
 
 /** THE PASS. `entries`: the file's records in order, each { line, start, rec } (start: its byte offset). → the pass:
  *  { feed(entries), finish(), checkpoints: [{ line, start, blob, peers }], results: Map(toolUseId → its first result line), fed } */
-function createPass({ backend = 'claude', prefix = 'gap', threadId = null, every = CHECKPOINT_EVERY, window: windowSize = WINDOW, inputs = null, hashed = false } = {}) {
+function createPass({ backend = 'claude', prefix = 'gap', threadId = null, every = CHECKPOINT_EVERY, window: windowSize = WINDOW, inputs = null } = {}) {
   const mm = createMessageManager(backend, prefix, threadId ? { threadId } : undefined);
   mm._live = false;
   const mints = new MintTable(), ledger = windowSize > 0 ? new Ledger() : null, st = { ord: 0 };
@@ -334,19 +331,12 @@ function createPass({ backend = 'claude', prefix = 'gap', threadId = null, every
   if (ledger) mm._ledger = ledgerView(ledger, Infinity, () => liveLine, marks);
   const checkpoints = [], results = new Map();
   // 主开发 r9612 (must two): THE LINES THAT FOLDED INTO A CARD (a hook's longer output, a safety stop's other half, a document's next page pictures): a page that draws the
-  // card takes them past its end, as the whole does — the page below (or the seeded resident) draws nothing for them
+  // card takes them past its end, as the whole does — a page of the pass below draws nothing for them
   const folds = new Map();
   mm._noteFold = (card) => { if (!card || typeof card.id !== 'string') return; let a = folds.get(card.id); if (!a) folds.set(card.id, (a = [])); if (a.length < FOLD_LINES_MAX && a[a.length - 1] !== liveLine) a.push(liveLine); };
   let lastCp = -Infinity, prevKey, fed = 0, done = false, lastLine = -1;
   const pass = {
     backend, prefix, threadId, every, checkpoints, results, mm, mints, ledger, inputs, sig: inputsSig(inputs), marks, folds,
-    // THE KEPT SEED (主开发 r9606 law b): a pass that may be kept hashes the file's own bytes as it walks them (every line, read or not:
-    // a line past the line bound by its length), each checkpoint noting the digest of the bytes before it. r10299 (1): THE CHECK IS OF
-    // THE SEED ITSELF — `digests` holds the digest at every checkpoint's start (kept when a thinning lets the checkpoint go) and at
-    // every WANTED start (want(byte): a resident's own kept checkpoint, asked before the walk passes it); digestAt(byte) answers it
-    hash: hashed ? crypto.createHash('sha1') : null, digests: hashed ? new Map() : null, wants: hashed ? new Set() : null,
-    want(byte) { if (pass.wants && Number.isInteger(byte) && byte >= 0 && !pass.digests.has(byte)) pass.wants.add(byte); },
-    digestAt(byte) { return pass.digests ? pass.digests.get(byte) : undefined; },
     /** the fold lines' bytes, counted in the pass's bound (codex.js passBytes) */
     foldBytes() { let n = 0; for (const a of folds.values()) n += 64 + 8 * a.length; return n; },
     get fed() { return fed; },
@@ -370,21 +360,15 @@ function createPass({ backend = 'claude', prefix = 'gap', threadId = null, every
       return freed;
     },
   };
-  const hashOf = (e) => { if (!pass.hash || !pass.wants.has(e.start)) return; pass.wants.delete(e.start); pass.digests.set(e.start, pass.hash.copy().digest('hex')); };
-  const hashIn = (e) => { if (pass.hash) pass.hash.update(e.raw ? e.raw : Buffer.from(`\u0000${e.len | 0}\n`)); };
   function feedAll(entries) {
     for (const e of entries) {
       const rec = e.rec;
-      hashOf(e);
-      if (!rec || typeof rec !== 'object' || isSub(rec)) { hashIn(e); continue; }
+      if (!rec || typeof rec !== 'object' || isSub(rec)) continue;
       const key = SEAM.runKeyOf(rec), runStart = key === null || key !== prevKey;
       if (runStart && !mm._pendingRowCut && (checkpoints.length === 0 || e.start - lastCp >= pass.every)) {
-        const hashAt = pass.hash ? pass.hash.copy().digest('hex') : null;   // the kept seed: the digest of the bytes before it
-        checkpoints.push({ line: e.line, start: e.start, ...snapshot(mm), ord: st.ord, ...(hashAt ? { hashAt } : {}) });   // stage 2a: the mint order's counter, so a range stamps as the pass did
-        if (hashAt) pass.digests.set(e.start, hashAt);
+        checkpoints.push({ line: e.line, start: e.start, ...snapshot(mm), ord: st.ord });   // stage 2a: the mint order's counter, so a range stamps as the pass did
         lastCp = e.start;
       }
-      hashIn(e);
       for (const id of resultIdsOf(rec)) if (!results.has(id)) results.set(id, e.line);
       liveLine = e.line;
       feedOne(mm, withLine(rec, e.line));
@@ -402,7 +386,7 @@ function createPass({ backend = 'claude', prefix = 'gap', threadId = null, every
 function rangeAt(pass, entryAt, a, b, opts) { return withInputs(pass.inputs, () => rangeIn(pass, entryAt, a, b, opts)); }
 /** opts.ceil: the resident's first line — the records at and past it are the resident's; the range never feeds them to close its own
  *  card (r9089 (4): no words twice at the seam); its last card is closed as the whole would close it there.
- *  WHAT STANDS BESIDE A PAGE (主开发 r18016). The resident is numbered from its own first line and knows nothing above it (no seed since 2.369.462), and a page the hub drew by itself knows its own lines
+ *  WHAT STANDS BESIDE A PAGE (主开发 r18016). The resident is numbered from its own first line and knows nothing above it, and a page the hub drew by itself knows its own lines
  *  alone: each draws a record that completes a card of another page in a card of its own. So a range takes such records only as far as pages of the pass stand below it: `apartBelow` = the page right
  *  below was drawn by itself (none past b), else to `ceil`; and under a page drawn by itself (`apartAbove`) it draws them itself, for that one has not got them.
  *  TOLD OF A HOOK, A SAFETY STOP AND A DOCUMENT's PAGE PICTURES. NAMED: what a later record adds to a code change's card or to a card of a grown shape is not fitted so: under a page drawn by itself no page
@@ -514,104 +498,14 @@ function structuredCloneRec(rec) { return v8.deserialize(v8.serialize(rec)); }
 const freshOf = (e) => (e && e.rec && typeof e.rec === 'object' && !isSub(e.rec) ? withLine(structuredCloneRec(e.rec), e.line) : null);
 const asRead = (e) => (e && e.rec && typeof e.rec === 'object' && !isSub(e.rec) ? withLine(e.rec, e.line) : null);
 
-/** THE RESIDENT's SEED at line L, its stamp's line (the ten lines §1, finds 7 / 16 / 27): what a resident converted from L needs to mint
- *  the whole's ids and turn numbers — the turn count at L, and for every key the records [L, end) mint, its cards before L. → { line,
- *  turnIndex, counts: [[key, n], …] } (n > 0 only). A key's count is read at its FIRST touch from L on, before any mint of its own
- *  there. `entryAt` as rangeAt's; the pass must have passed `end` (its mint table is read «as of» the checkpoint, plus the warm-up) */
-function seedAt(pass, entryAt, L, end) { return withInputs(pass.inputs, () => seedIn(pass, entryAt, L, end)); }
-function seedIn(pass, entryAt, L, end) {
-  let cp = null;
-  for (const c of pass.checkpoints) { if (c.line <= L) cp = c; else break; }
-  if (!cp) throw new Error(`no checkpoint at or below line ${L}`);
-  const mm = restore(cp, pass);
-  for (let k = cp.line; k < L; k++) { const r = freshOf(entryAt(k)); if (r) feedOne(mm, r); }
-  const turnIndex = mm.turnIndex, base = mm._rkCounts, first = new Map();
-  // what the converter looks back at across the stamp: the 12-card look (a queued command, a peer note without its id) and the peer
-  // ids already drawn (its FIFO of 500) — as they stand at L
-  const look = mm.messages.slice(-12).map((m) => ({ role: m.role, text: m.role === 'user' ? (m.content || []).map((b) => (b && b.text) || '').join('') : '', ...(m.role === 'user' && m[PEER_RECORDED] !== undefined ? { peer: m[PEER_RECORDED] } : {}) }));
-  const peers = [...(mm._peerMsgIds || [])];
-  const lp = typeof mm._lastPlaced === 'function' ? mm._lastPlaced() : null;
-  const streamAbove = !!(lp && lp.role === 'assistant' && lp.status === 'streaming' && lp.content && lp.content[0] && lp.content[0].type === 'text');   // the converter writes the next text record into it
-  // E4 seed unit (r9555): the merge-by-key maps as they stand at L (the table's «seed» rows)
-  const merge = {}; for (const c of CARRIED) if (c.word === 'seed') merge[c.name] = c.take(mm);
-  const touch = (k) => { if (!first.has(k)) first.set(k, base.get(k) || 0); };
-  mm._rkCounts = { get: (k) => { touch(k); return base.get(k); }, set(k, n) { touch(k); base.set(k, n); return this; }, has: (k) => { touch(k); return base.has(k); } };
-  for (let k = L; k < end; k++) { const r = freshOf(entryAt(k)); if (r) feedOne(mm, r); }
-  return { line: L, turnIndex, counts: [...first].filter(([, n]) => n > 0), look, peers, merge, ...(streamAbove ? { streamAbove: true } : {}) };
-}
-/** a fresh manager seeded before its first record (the manager's own applySeed: the device bundle carries the manager, never this file) */
-function applySeed(mm, seed) { return mm && typeof mm.applySeed === 'function' ? mm.applySeed(seed) : mm; }
 /** does this harness's converter carry the pass's hooks (src/message-manager.js _cutCards / _cardById, the per-record step)? */
 const PASSABLE = new Map();
 function passable(backend) {
-  if (!PASSABLE.has(backend)) { let yes = false; try { const mm = createMessageManager(backend, 'probe'); yes = typeof mm._cutCards === 'function' && typeof mm._cardById === 'function' && typeof mm._processMessage === 'function' && typeof mm.applySeed === 'function'; } catch { yes = false; } PASSABLE.set(backend, yes); }
+  if (!PASSABLE.has(backend)) { let yes = false; try { const mm = createMessageManager(backend, 'probe'); yes = typeof mm._cutCards === 'function' && typeof mm._cardById === 'function' && typeof mm._processMessage === 'function'; } catch { yes = false; } PASSABLE.set(backend, yes); }
   return PASSABLE.get(backend);
-}
-
-// ── THE KEPT SEED (主开发 r9606, the ten lines of 12-08 03:40Z, r10160): a pass's state kept on disk so a later open of a long
-// conversation resumes from it instead of walking the whole file. ONE v8 blob: its FORMAT VERSION beside the pass's INPUTS MARK (a state
-// another hub wrote is dropped, never restored into another shape — r10160 (b)); the file it names; one checkpoint of the pass (keptCheckpoint; a run
-// start: a checkpoint is never taken mid-run) with the digest of the file's bytes before it; the mint table's columns (read as of the
-// checkpoint's line, as a range reads them). No ledger: the leg compares a kept seed with the whole's (test-range-identity §27).
-const KEPT_V = 2;   // 2: a table written before counted one name in two as minted once at most (hashPair)
-const KEPT_CP = ['line', 'start', 'blob', 'peers', 'stamps', 'ord', 'hashAt'], KEPT_MINTS = ['cap', 'n', 'hi', 'lo', 'line', 'multi'];
-/** 主开发 r10299 (2): THE SHAPE MARK — what a kept state's blob depends on, COMPUTED, never kept by hand: the format version, the
- *  converter's field tables (each carried field with its word, every other map by name, the named locals, the run state, wiring,
- *  let-go, global), the fields a fresh manager of the backend owns (name and kind) and the fields a state writes of its checkpoint and
- *  mint table. A state another converter wrote carries another mark: dropped («version»), never restored into this shape */
-const kindOf = (v) => (v === null ? 'null' : Array.isArray(v) ? 'array' : v instanceof Map ? 'map' : v instanceof Set ? 'set' : typeof v);
-function shapeOf(backend) {
-  const mm = createMessageManager(backend, 'gap');
-  const own = Object.keys(mm).filter((k) => !WIRING.has(k) && !LET_GO.has(k) && !GLOBAL.has(k) && typeof mm[k] !== 'function').sort().map((k) => [k, kindOf(mm[k])]);
-  return { v: KEPT_V, carried: CARRIED.map((c) => [c.name, c.word]), notAMerge: NOT_A_MERGE.map((c) => c.name), locals: CONVERTER_LOCALS.map((c) => c.name),
-    run: RUN_STATE.map((c) => c.name), wiring: [...WIRING], letGo: [...LET_GO], global: [...GLOBAL], own, cp: KEPT_CP, mints: KEPT_MINTS };
-}
-const markOf = (shape) => crypto.createHash('sha256').update(JSON.stringify(shape)).digest('hex').slice(0, 32);
-const MARKS = new Map();   // backend → its mark (made once a process: one fresh manager)
-function keptMark(backend = 'claude') { let m = MARKS.get(backend); if (!m) { m = markOf(shapeOf(backend)); MARKS.set(backend, m); } return m; }
-/** the kept state's file name (law d): opaque — a hash of the file's identity, the prefix and the thread, never a path, a title or words */
-const keptName = (dev, ino, prefix, threadId) => crypto.createHash('sha256').update(`${dev}:${ino}:${prefix}:${threadId || ''}`).digest('hex');
-/** the checkpoint a kept state carries: the newest that begins at or before the byte `below` (a list opened later begins behind it), else the last one */
-function keptCheckpoint(pass, below = Infinity) {
-  const all = (pass && pass.checkpoints) || [];
-  return all.findLast((c) => c.start <= below) || all[all.length - 1] || null;
-}
-/** → the kept state's bytes (a Buffer), or null when the pass cannot be kept (not hashed, no checkpoint) */
-function keptOf(pass, file, cp = keptCheckpoint(pass)) {
-  if (!pass || !pass.hash || !cp || typeof cp.hashAt !== 'string') return null;
-  const t = pass.mints;
-  return v8.serialize({ v: KEPT_V, mark: keptMark(pass.backend), sig: pass.sig, backend: pass.backend, prefix: pass.prefix, threadId: pass.threadId, file,
-    cp: Object.fromEntries(KEPT_CP.map((k) => [k, k === 'stamps' ? cp.stamps || [] : cp[k]])),
-    mints: Object.fromEntries(KEPT_MINTS.map((k) => [k, k === 'multi' ? [...t.multi] : t[k]])) });
-}
-const isInt = (x) => Number.isInteger(x) && x >= 0;
-/** a kept state's bytes → { state, pass } (a pass-like object a seed reads: one checkpoint, the mint table) | { bad } — NEVER throws:
- *  bytes past `maxBytes`, a blob that does not parse (cut short, noise), another version, or any field of another shape is `bad` */
-function keptParse(buf, { maxBytes = Infinity, sig = null } = {}) {
-  if (!buf || typeof buf.length !== 'number') return { bad: 'none' };
-  if (buf.length > maxBytes) return { bad: 'too-large' };
-  let s;
-  try { s = v8.deserialize(buf); } catch { return { bad: 'unreadable' }; }
-  if (!s || typeof s !== 'object') return { bad: 'unreadable' };
-  if (s.v !== KEPT_V) return { bad: 'version' };
-  let mark = null; try { mark = typeof s.backend === 'string' ? keptMark(s.backend) : null; } catch { mark = null; }
-  if (!mark || s.mark !== mark) return { bad: 'version' };   // r10299 (2): another converter's shape
-  if (sig !== null && s.sig !== sig) return { bad: 'inputs' };
-  const f = s.file, cp = s.cp, m = s.mints;
-  const shaped = f && typeof f === 'object' && isInt(f.size) && isInt(f.byte) && typeof f.head === 'string' && f.ino != null && f.dev != null
-    && cp && isInt(cp.line) && isInt(cp.start) && cp.blob instanceof Uint8Array && Array.isArray(cp.peers) && Array.isArray(cp.stamps) && typeof cp.hashAt === 'string'
-    && m && isInt(m.cap) && m.cap > 0 && (m.cap & (m.cap - 1)) === 0 && isInt(m.n) && m.n <= m.cap
-    && m.hi instanceof Uint32Array && m.lo instanceof Uint32Array && m.line instanceof Int32Array && m.hi.length === m.cap && m.lo.length === m.cap && m.line.length === m.cap
-    && Array.isArray(m.multi) && m.multi.every((x) => Array.isArray(x) && typeof x[0] === 'string' && Array.isArray(x[1]) && x[1].every(Number.isInteger))
-    && typeof s.backend === 'string' && typeof s.prefix === 'string' && cp.start <= f.byte && f.byte <= f.size;
-  if (!shaped) return { bad: 'shape' };
-  const mints = new MintTable();
-  mints.cap = m.cap; mints.n = m.n; mints.hi = m.hi; mints.lo = m.lo; mints.line = m.line; mints.multi = new Map(m.multi);
-  const kcp = { line: cp.line, start: cp.start, blob: Buffer.from(cp.blob.buffer, cp.blob.byteOffset, cp.blob.byteLength), peers: cp.peers, stamps: cp.stamps, ord: cp.ord, hashAt: cp.hashAt };
-  return { state: s, pass: { backend: s.backend, prefix: s.prefix, threadId: s.threadId || null, checkpoints: [kcp], mints, ledger: null, inputs: null } };
 }
 
 /** tests only: a narrow hash (4 bits plants collisions by count); null restores the 64-bit pair */
 function _setHashBitsForTest(bits) { HASH_MASK = bits == null ? 0xffffffff : ((1 << bits) - 1) >>> 0; }
 
-module.exports = { createPass, rangeAt, seedAt, applySeed, passable, CARRIED, NOT_A_MERGE, CONVERTER_LOCALS, RUN_STATE, WIRING, LET_GO, GLOBAL, CODE_CHANGE_SEED_MAX, FOLD_LINES_MAX, withInputs, inputsSig, withLine, CHECKPOINT_EVERY, WINDOW, MintTable, Ledger, KEPT_V, keptName, keptCheckpoint, keptOf, keptParse, keptMark, _shapeOfForTest: shapeOf, _markOfForTest: markOf, _setHashBitsForTest };
+module.exports = { createPass, rangeAt, passable, CARRIED, NOT_A_MERGE, CONVERTER_LOCALS, RUN_STATE, WIRING, LET_GO, GLOBAL, FOLD_LINES_MAX, withInputs, inputsSig, withLine, CHECKPOINT_EVERY, WINDOW, MintTable, Ledger, _setHashBitsForTest };

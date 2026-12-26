@@ -30,9 +30,11 @@ const STAY_MIN = 100;
 /** THE CARDS THAT LEAVE AT ONE CUT, AT MOST: each is asked for its home, its ties and its debts in one turn of the loop (what that takes: scripts/test-history-floor.mjs prints it) */
 const CUT_MAX = 10000;
 
-/** WHO HOLDS A CARD's ID, AND WHAT THE CUT DOES THERE. A card above a list's start is a case the tree has a table for already: CARRIED (src/history-pass.js), what a
- *  list that begins inside a file is handed. Its two words are the cut's: «seed» = the key STAYS, as a seeded list has it (a later record of a card that left draws
- *  nothing: the older page has that card) · «window» = the leaving id goes. Here the holders that table does not name, each with its word; the suite holds every
+/** WHO HOLDS A CARD's ID, AND WHAT THE CUT DOES THERE. A card above a list's start is a case the tree has a table for already: CARRIED (src/history-pass.js), the maps
+ *  by which a later record reaches an earlier card. Its two words are the cut's: «fold» = the key STAYS (a later record of a card that left is that card's own words: it draws
+ *  nothing here) · «window» = the leaving id goes. OWED BEFORE THE FIRST CALLER (no product code cuts a list today): the older page that has the card takes such words only from above the list's
+ *  first line (src/history-pass.js rangeIn), so of a hook's or a safety stop's two records with a floor between them the later one would be on no page: a page has to be told which line the list was
+ *  LOADED from. Here the holders that table does not name, each with its word; the suite holds every
  *  holder of the re-key's census (src/server/card-lines.js REKEY_HOLDERS) to one of the two lists */
 const BESIDE = Object.freeze([
   ['messageIndex', 'window', 'the cards by id'],
@@ -43,7 +45,7 @@ const BESIDE = Object.freeze([
   ['_rewindPressed', 'window', 'a rewind pressed: the last card of its cut'],
   ['_rcOffers', 'window', 'the offers of a credit (one still open never leaves)'],
   ['_openText', 'window', 'the text of an answer still being written, the card itself (while it is open it never leaves)'],
-  ['_cliUserUuids', 'seed', 'a record\'s uuid → its card: the wrapper\'s late copy of a message whose own record was drawn draws no second bubble'],
+  ['_cliUserUuids', 'fold', 'a record\'s uuid → its card: the wrapper\'s late copy of a message whose own record was drawn draws no second bubble'],
 ]);
 /** …AND WHO HOLDS ONE OUTSIDE THE LIST: the rows of that census at the session and in the stores whose word is «moved» or «not-moved», each with what a cut means there. The
  *  step writes none of them. A row that says «cannot» holds a call's own id, a store's own card or a helper's list of its own: no card of this list by its id, so a cut changes nothing there; a row that
@@ -114,7 +116,7 @@ function cutHead(session, { id, line, byte, ino, dev } = {}) {
   if (rewindOut(session)) return no('rewind-out');   // its answer strikes the cards of this list, from the message it names on: with that one gone it would strike none
   if (mm.constructor.CARD_UUID !== true) return no('no-record-ids');
   const born = bornHere(session), was = session._residentStart;
-  const stamp = born ? { ino, dev, byte: 0, runCut: null, seeded: true } : was && Number.isFinite(was.byte) && was.ino != null ? was : null;
+  const stamp = born ? { ino, dev, byte: 0, runCut: null } : was && Number.isFinite(was.byte) && was.ino != null ? was : null;
   if (!stamp) return no('no-stamp');
   if (ino == null || text(ino) !== text(stamp.ino) || text(dev) !== text(stamp.dev)) return no('other-file');
   if (!(Number.isInteger(byte) && byte >= stamp.byte)) return no('below-load');   // a card the output ring put in front of the load's first record has its true record there
@@ -155,7 +157,7 @@ function cutHead(session, { id, line, byte, ino, dev } = {}) {
   const border = mm.artifactSlab || {};   // of what the pages lay: a store's card that just left is below it, whatever its clock said, and it never moves down (a clock set back), or what the pages hold already would be drawn in the list too
   const slab = { slabFirstAt: Math.max(Number(border.slabFirstAt) || 0, Number(card.ts) || 0, ...[...dues.values()].map((d) => d.at)), slabLastAt: border.slabLastAt || 0 };
   const holders = LEAVES.filter((name) => mm[name] != null).map((name) => [name, without(mm[name], gone)]).filter(([name, v]) => v !== mm[name]).map(([name, v]) => [name, name === '_askIds' && v && !v.size ? null : v]);   // an empty set of asks reads «nothing waits» while a helper's may stand with no card
-  const start = { ...stamp, byte, skipped: 0, runCut: null, held: false, ...(stamp.byte === 0 ? { seeded: true } : {}) };   // the rest as it was: `kept`, `load` and `records` (which bytes the records were read from, and how many, do not move with a floor), `ahead` (nothing here proves it may go), `ring` (names)
+  const start = { ...stamp, byte, skipped: 0, runCut: null, held: false };   // the rest as it was: `load` and `records` (which bytes the records were read from, and how many, do not move with a floor), `ahead` (nothing here proves it may go), `ring` (names)
   const floor = Object.freeze({ at, line, file: require('../transcript-service.js').fileMark(conv, start.dev, start.ino), epoch: epochOf(session) });   // the epoch its position counts in: the op, the attach and a page's answer all carry this object, and a window holds the number against the one it is drawn from
 
   mm.messages = stay;

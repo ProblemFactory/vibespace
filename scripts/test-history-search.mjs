@@ -532,7 +532,7 @@ BG.person('bye');
 const BGF = written(path.join(PROJ_REL, CSID2 + '.jsonl'), BG.recs);
 const BMM = liveOf(BG.recs.slice(kTail), SIDKEY2);
 const kst = fs.statSync(KF.fp), ACTIVE = new Map([
-  [SIDKEY, { backend: 'claude', claudeSessionId: CSID, backendSessionId: CSID, host: null, cwd: CWD, _normalizer: KMM, _historyLoaded: true, _residentStart: { ino: kst.ino, dev: kst.dev, byte: 0, seeded: true } }],   // loaded whole: its load's stamp says the file's first byte
+  [SIDKEY, { backend: 'claude', claudeSessionId: CSID, backendSessionId: CSID, host: null, cwd: CWD, _normalizer: KMM, _historyLoaded: true, _residentStart: { ino: kst.ino, dev: kst.dev, byte: 0 } }],   // loaded whole: its load's stamp says the file's first byte
   [SIDKEY2, { backend: 'claude', claudeSessionId: CSID2, backendSessionId: CSID2, host: null, cwd: CWD, _normalizer: BMM, _historyLoaded: true }],
 ]);
 const ROUTE_CTX = { activeSessions: ACTIVE, webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages: (sh) => new SS.SessionMessages(sh, undefined, {}), BUFFERS_DIR: path.join(HOME, 'buffers'), PERMISSION_MODES: [], hosts: null, serverSetting: () => undefined };

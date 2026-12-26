@@ -2455,9 +2455,6 @@ export default {
   "Hook events (context injections, plugin hooks, stop nudges) render as collapsible ✓/✗ cards. Turn off to hide them all — applies to open chats instantly.": "フックイベント（コンテキスト注入、プラグインフック、停止リマインダー）は折りたたみ可能な ✓/✗ カードとして表示されます。オフにするとすべて非表示 — 開いているチャットに即時適用されます。",
   "Hide hooks with no output": "出力のないフックを隠す",
   "Hooks like PostToolUse fire on every tool call with nothing to show — by default those render no card at all. Turn off to see every hook event. Applies to newly loaded history (reopen the window for existing views).": "PostToolUse などのフックはツール呼び出しごとに発火しますが表示する内容がありません — デフォルトではカード自体を表示しません。オフにするとすべてのフックイベントが見えます。新しく読み込む履歴に適用されます（既存ビューはウィンドウを開き直してください）。",
-  "Open a long conversation from its newest part": "長い会話を最新の部分から開く",   // E8 (b): the held smallFirstLoad row
-  "A long conversation opens from its newest 4 MiB instead of its newest 32 MiB, and its older messages come as you scroll. Off opens from the newest 32 MiB.": "長い会話を最新の 32 MiB ではなく最新の 4 MiB から開き、古いメッセージはスクロールに合わせて読み込みます。オフでは最新の 32 MiB から開きます。",
-  "Only for a Claude conversation on this machine.": "このマシン上の Claude の会話だけに効きます。",
   "This history was read again while this window was open, so the window is drawn again from it.": "このウィンドウを開いている間に履歴が読み直されたため、ウィンドウを読み直した内容で描き直します。",   // B-1309 step A: a copy of a paired machine's file that moved
   "This window lost its place in the history, so it is drawn again from the newest messages.": "このウィンドウは履歴の中での位置を見失ったため、最新のメッセージから表示し直します。",   // E8 (b) (主开发 r12487 (b), r16307): a View History drawn anew
   "This history could not be read as this window shows it.": "この履歴を、このウィンドウが表示しているとおりには読み込めませんでした。",   // E8 (b) (主开发 r12651 b1): one mark refused twice — said, with a way to try again

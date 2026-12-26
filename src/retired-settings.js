@@ -23,7 +23,8 @@ const RETIRED_SETTING_KEYS = Object.freeze([
   'agents.opencodeServeAutostart',     // removed 2026-09-07 (docs/settings.md «Removed»): the OpenCode service is the plugin's
   'browser.fenceScriptsWhileDriven',   // the owner's ruling 2026-09-27: a takeover interrupts every script — the keeper reads a
                                        // stored value ONCE to say it is retired (test-architecture 44d's one exception by name)
-  'history.rangeCards',                // 2.369.461 (主开发 r17700 / r17789): older messages have ONE road, nobody chooses — a stored value is ignored, in silence
+  'history.rangeCards',                // 2.369.462 (主开发 r17700 / r17789): older messages have ONE road, nobody chooses — a stored value is ignored, in silence
+  'history.smallFirstLoad',            // 2.369.462 (主开发 r18016): a held row, off, never drawn (.436 on): every open begins at one bound — a stored value is ignored, in silence
 ]);
 /** The keys 2026-10-settings-rows-retired shipped with — that migration strips exactly these, ever (a ledger lost on an
  *  instance re-runs it, and it must not strip a key a LATER retirement's own migration still has to carry). */

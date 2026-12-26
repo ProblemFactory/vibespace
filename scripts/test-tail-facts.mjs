@@ -512,18 +512,6 @@ try {
     const plain = await looks(24, false), loadedNone = await looks(25, true);
     ok(plain.length > 0 && J(plain) === J(loadedNone), `no transcript yet: a loaded conversation's status looks for one ${loadedNone.length} time(s) on this thread, as any other's`, { plain, loadedNone });
 
-    // read under a first load's small bound: its facts follow nothing, and answer only while the file cannot be read
-    const z = sidOf(26); await readyWith(z); A.born(z, { _historyLoaded: true });
-    let zWent, zKept;
-    CX.wireFirstLoad({ serverSetting: (k) => (k === 'history.smallFirstLoad' ? true : undefined) });
-    try { CX.noteFirstLoad(fileOf(z), { ino: fs.statSync(fileOf(z)).ino, small: true }); await SS.warmSessionJsonlAsync(z, CWD); zWent = await SS.letTailGo(z); zKept = SS._tailFacts.of(z); } finally { CX.wireFirstLoad({}); }
-    const tz = await truth(z); let z1;
-    standIn = refuses; try { z1 = await A.properties(z); } finally { standIn = null; }
-    await until(() => !CX.poolRefusing(), 3000); asked = [];
-    const z2 = await A.properties(z), nz = tails();
-    ok(zWent && zKept.tail === CX.SMALL_TAIL_BYTES && word(z1) === word(tz) && nz === 1 && word(z2) === word(tz) && await until(() => !SS.jsonlHas(z), 3000) && SS._tailFacts.of(z).tail === undefined,
-      'a tail read under a first load\'s small bound goes too: its facts answer while the reader refuses, and are read anew under the full bound at the first ask it answers', { zWent, tail: zKept && zKept.tail, nz, z1: word(z1), z2: word(z2), truth: word(tz) });
-
     // the journal: facts that cannot be followed and a transcript the parse cannot read are two lines, each told once
     const hears = async (fn) => { const lines = [], was = console.warn; console.warn = (...x) => { lines.push(x.join(' ')); }; try { await fn(); } finally { console.warn = was; } return lines; };
     const drawn = async (HB, sid) => { await readyWith(sid); HB.born(sid); await HB.attach(sid); return until(() => !HB.S.jsonlHas(sid), 3000); };

@@ -964,62 +964,9 @@ const promoteWarm = (job) => { if (!job || !job.bulk) return; const i = _warmQ.b
 // (B-cd4b unit 2's _warmInFlight joins ONE warm A FILE inside warmOnce; this joins one a SESSION around it.) A person's ask never
 // waits behind a BULK one of the same session: it goes on into warmOnce, whose per-file join promotes that read (r935), no second read
 const _warmOfSession = new Map();   // session key → { p, bulk }
-// E8 (b), THE ROOT (主开发 r12326 (1) way (i), r12328 D1–D3): THE FIRST LOAD's BOUND, DECIDED AT THE WARM. A seed is a file's, a prefix's and
-// a thread's (the ids a pass mints carry its prefix); a conversation opens under its live window's prefix (the hub's session id) and a
-// history view's («gap»), and ONE entry here serves them both. So, with the held setting on, the warm of an open that names its prefix
-// first asks, off the loop, whether a seed is at hand (src/transcript-service.js seedAtHand) for EVERY prefix that read this
-// conversation in this life, and hands the answer to the reader (src/adapters/codex.js noteFirstLoad): the small bound only when all
-// have one. A later prefix with none turns it back to today's bound — one more read, never a worse open. A bulk warm, an open naming no
-// prefix, a file the storage holds: no new decision (what stands, else today's bound).
-const _readersOf = new Map();   // conversation id → the prefixes that opened it in this life (bounded as the others)
-async function decideFirstLoad(claudeSessionId, cwd, { prefix = null, seen = false, today = false } = {}) {
-  const Cx = C();
-  if (!claudeSessionId || (!prefix && !today) || !Cx.smallFirstLoadOn()) return;
-  const set = _readersOf.get(claudeSessionId) || new Set();
-  if (prefix) set.add(prefix);
-  _readersOf.delete(claudeSessionId); _readersOf.set(claudeSessionId, set);
-  while (_readersOf.size > FP_OF_MAX) _readersOf.delete(_readersOf.keys().next().value);
-  const look = await lookAt(claudeSessionId, cwd);   // r12651 c2: the file a find would take, looked at off the loop
-  if (!look) return;
-  const fp = look.fp, st = look.st;
-  // 主开发 r12356 (1) (2): an open that will ask NO seed (unseen), or a reader whose readings follow its resident's start (a re-attach's
-  // status facts), takes today's bound — read once, no forecast, no late mark
-  if (today || seen !== true) { Cx.noteFirstLoad(fp, { ino: st.ino, small: false }); return true; }
-  if (Cx.firstLoadWasLate(fp)) { Cx.noteFirstLoad(fp, { ino: st.ino, small: false }); return true; }   // r12347: answered late once in this life — no forecast takes it back
-  let small = true;
-  try { const TS = require('./transcript-service.js'); for (const p of set) if (!(await TS.seedAtHand({ fp, st, conv: claudeSessionId, prefix: p }))) { small = false; break; } } catch { small = false; }
-  Cx.noteFirstLoad(fp, { ino: st.ino, small });
-  return true;
-}
-/** E8 (b) (c), 主开发 r12487 / r12651 c3: the calls the held setting ADDED are off the loop — a fresh look at a file, taken off the loop */
-const lookOf = async (fp) => { const at = performance.now(); try { return { fp, st: await fs.promises.stat(fp), at }; } catch { return null; } };
-/** r12651 c2: THE FILE A FIND WOULD TAKE, looked at off the loop — the conversation's own folder's path first (the find's first rung), else
- *  the path memory knows (a find's earlier answer, standing for its walk of the folders); never a file the memory calls the storage's.
- *  → { fp, st, at } | null. NAMED: a conversation whose own folder holds no file and whose file moved to another folder while the old one
- *  still exists: the find takes the first in the folders' order, the look memory's (the path the storage's guard reads too) */
-const lookAt = async (id, cwd) => {
-  const own = cwd ? transcriptPathOf(id, cwd) : null, mem = _fpOf.get(id) || null;
-  for (const fp of own && mem && own !== mem ? [own, mem] : [own || mem]) { if (!fp || C().fileStorageHung(fp)) continue; const lk = await lookOf(fp); if (lk) return lk; }
-  return null;
-};
 function warmSessionJsonlAsync(claudeSessionId, cwd, opts = null) {
   if (opts && opts.standing === true) return standingAsync(claudeSessionId, cwd, { bulk: opts.bulk === true }).then((e) => !!e);   // B-54e3 unit 7: a loaded conversation's status — its kept facts, never its tail again
-  const bulk = !!(opts && opts.bulk === true), today = !bulk && !!(opts && opts.today === true);
-  const prefix = !bulk && opts && typeof opts.prefix === 'string' && opts.prefix ? opts.prefix : null;
-  if ((!prefix && !today) || !C().smallFirstLoadOn()) return warmSessionJsonlJoined(claudeSessionId, cwd, opts);
-  // (c), 主开发 r12487: the warm a decision starts takes a look at the file taken off the loop (its path and its stat) — no find and no stat
-  // of this loop for it, the turn back's warm included. r12651 c2: the look is taken AFTER the decision's forecasts (they wait up to
-  // STATUS_MS a prefix), right before the warm — never the decision's own, which they aged: a file replaced or cut in between is seen
-  return decideFirstLoad(claudeSessionId, cwd, { prefix, seen: !!(opts && opts.seen === true), today }).catch(() => null).then(async (decided) => {
-    const look = decided ? await lookAt(claudeSessionId, cwd) : null;
-    const ok = await warmSessionJsonlJoined(claudeSessionId, cwd, look ? { ...(opts || {}), look } : opts);
-    // a warm this one joined may have read under the bound that stood before this decision: read again, off the loop (the span's bound),
-    // with a look of its own (the file may have moved on meanwhile)
-    const fp = knownPathOf(claudeSessionId, cwd), c = _jsonlCache.get(claudeSessionId) || _handoffGet(claudeSessionId);
-    if (!(ok && c && fp && !C().spanBoundOk(c, fp))) return ok;
-    const again = await lookAt(claudeSessionId, cwd);
-    return warmSessionJsonlJoined(claudeSessionId, cwd, again ? { ...(opts || {}), look: again } : opts);
-  });
+  return warmSessionJsonlJoined(claudeSessionId, cwd, opts);
 }
 function warmSessionJsonlJoined(claudeSessionId, cwd, opts = null) {
   const k = claudeSessionId + '\u0000' + (cwd || ''), bulk = !!(opts && opts.bulk === true);
@@ -1075,18 +1022,15 @@ async function warmOnce(claudeSessionId, cwd, opts = null) {
   }
   let tasks = null;
   try {
-    // E8 (b) (c), 主开发 r12487 / r12651 c2: a warm a decision started holds a look taken off the loop right before it (the file a find
-    // would take: lookAt) — no find and no stat here; every other warm finds and looks as before
-    const given = opts && opts.look && opts.look.st && opts.look.fp ? opts.look : null;   // r12651 c2: looked at as a find takes it (lookAt)
-    const fp = given ? given.fp : findSessionJsonlPath(claudeSessionId, cwd);
+    const fp = findSessionJsonlPath(claudeSessionId, cwd);
     if (!fp) return false;
     knowFp(claudeSessionId, fp);
     if (C().fileStorageHung(fp)) return false;   // found now, and the memory calls it the storage's: no stat (the next warm: the pool alone)
-    const look = given ? given.at : performance.now();   // r2506: this thread's look at the file (its stat)
-    const stat = given ? given.st : fs.statSync(fp);
+    const look = performance.now();   // r2506: this thread's look at the file (its stat)
+    const stat = fs.statSync(fp);
     tasks = warmTaskEvents(claudeSessionId, fp, stat); // B-299b A2: the task-tool scan, in the transcript worker, beside the tail's warm
     const cached = _jsonlCache.get(claudeSessionId) || _handoffGet(claudeSessionId);   // B-80cb cure: or the read the cache did not admit
-    if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size && cached.ino === stat.ino && C().spanBoundOk(cached, fp)) { _warmPut(claudeSessionId, cached); return true; } // already warm (touched: the working set); E8 (b): read under the bound this file takes now
+    if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size && cached.ino === stat.ino) { _warmPut(claudeSessionId, cached); return true; } // already warm (touched: the working set)
     const { readJsonlTail } = C();
     if (cached && cached.incr && stat.size > cached.size && stat.size - cached.spanEnd <= WARM_INLINE_APPEND_MAX) {
       const t0 = performance.now();
@@ -1101,7 +1045,7 @@ async function warmOnce(claudeSessionId, cwd, opts = null) {
     let w = _warmInFlight.get(fp);   // one warm in flight a file: a second asker joins it (above)
     if (w) { if (!bulk) promoteWarm(w.job); }   // r935: a person's ask for a file a bulk warm waits for moves it into the person's line
     else {
-      const fresh = () => { const c = _jsonlCache.get(claudeSessionId) || _handoffGet(claudeSessionId); return !!c && c.mtimeMs === stat.mtimeMs && c.size === stat.size && c.ino === stat.ino && C().spanBoundOk(c, fp); };
+      const fresh = () => { const c = _jsonlCache.get(claudeSessionId) || _handoffGet(claudeSessionId); return !!c && c.mtimeMs === stat.mtimeMs && c.size === stat.size && c.ino === stat.ino; };
       w = { job: null, p: null };
       w.p = (async () => {
         const q = warmPaged(fp, { fresh, bulk }); w.job = q.job;   // B-cd4b unit 2: the entry in pages (above)
@@ -1186,22 +1130,6 @@ function parseSessionJsonl(claudeSessionId, cwd, host = '') {
     const held = _jsonlCache.get(claudeSessionId) ? null : _handoffGet(claudeSessionId);   // B-80cb cure: the warm's read the cache did not admit
     const cached = held || _jsonlCache.get(claudeSessionId);
     if (held) _handoffStats.served++;   // r2195 (round wll8bb3rr's MUST): SERVED TO EVERY READER of its warm (a view and its live attach, two devices' re-attaches) — never deleted at a take: it goes at its time (the census tick's sweep), at a newer read, or when the cache admits it
-    // E8 (b) (c), 主开发 r12487 / r12651 c3: A SPAN OF ANOTHER BOUND IS NEVER READ WHOLE ON THE LOOP — a span read under another bound
-    // than the file's decision (the decision turned between a warm's read and this parse, the setting flipped, the decision let go) is not
-    // read again here: the warm reads it off the loop (asked at most once a gap, as the refusing road above asks; that warm is the base's,
-    // its own find and stat on the loop as today) and this parse answers the copy it holds, TAGGED behind its file (the page says «not
-    // loaded yet» and asks again). This parse's own find and stat above are every open's, today's. With the setting never on no span
-    // carries another bound: today's road
-    if (cached && !C().spanBoundOk(cached, fp)) {
-      const now = Date.now();
-      if (now >= (_reWarmAt.get(claudeSessionId) || 0)) {
-        _reWarmAt.delete(claudeSessionId); _reWarmAt.set(claudeSessionId, now + RETRY_WARM_MS);
-        while (_reWarmAt.size > FP_OF_MAX) _reWarmAt.delete(_reWarmAt.keys().next().value);
-        warmSessionJsonlAsync(claudeSessionId, cwd).catch(() => false);
-      }
-      noteAwaiting(claudeSessionId);
-      return taggedKeptOf(cached.messages, { readerCause: 'busy' });
-    }
     // Bounded read: a full readFileSync('utf-8') THROWS past Node's ~512MB
     // string limit (and blocks the event loop for hundreds of MB below it).
     // Tail-only: the client seek-loads the earlier history as a continuous
@@ -1297,7 +1225,7 @@ function letTailGo(claudeSessionId) {
       const twin = TAIL_FACTS.thinner(whole.messages, { partial: whole.partial === 1 });
       for (let t = performance.now(); !twin.step(16);) if (performance.now() - t >= THIN_SLICE_MS) { await turn(); t = performance.now(); }
       if (wholeOf(id) !== whole || warmsOf(id).length || viewedNow(id)) continue;   // it moved on, or somebody came for it meanwhile: asked again
-      const { _posFrom, ...facts } = whole, entry = { ...facts, messages: twin.list, thin: true };   // `tail` with them: facts of a first load's small bound follow nothing (a status is read under today's, r12356 — the worker's append refuses another bound), they answer only where the file cannot be read
+      const { _posFrom, ...facts } = whole, entry = { ...facts, messages: twin.list, thin: true };
       const pos = _jsonlPosMemo.get(whole.messages);
       if (pos) { _jsonlPosMemo.delete(whole.messages); _jsonlPosMemo.set(entry.messages, pos); }   // the merge's index names records by their place: it is the twin's as it stands
       factsPut(id, entry, twin.bytes);
@@ -1325,7 +1253,7 @@ async function standingOnce(id, cwd, bulk) {
   if (_going.has(id)) await _going.get(id);
   const f = _facts.get(id);
   if (f && !wholeOf(id)) { const e = await factsNow(id, cwd, f); if (e !== undefined) return e; }
-  const ok = await warmSessionJsonlAsync(id, cwd, bulk ? { bulk: true } : { today: true }), whole = wholeOf(id);
+  const ok = await warmSessionJsonlAsync(id, cwd, bulk ? { bulk: true } : null), whole = wholeOf(id);
   if (ok && whole) { _factsStats.wholeReads++; letTailGo(id); return whole; }
   return whole ? null : (_facts.get(id) || {}).entry || null;   // refused: a tail still here answers by the parse's own rule (tagged behind its file)
 }
@@ -1879,14 +1807,12 @@ class SessionMessages {
     if (this._all) return;
     const session = this._session;
     const historySessionId = this._ringOnly ? null : getHistorySessionId(session);   // STAGE B: a ring-only reader names no transcript
-    // E8 (b) (c), 主开发 r12487: a turned-back reader takes the entry its own warm just put (turnBack: the file as it stands, looked at off
-    // the loop) — no find and no stat on the loop; every other parse as before
+    // a reader handed its entry (rawAsync's kept facts, readOwn's own list) takes that one; every other parse finds its own
     const jsonl = historySessionId ? (this._takenEntry ? this._takenEntry.messages : parseSessionJsonl(historySessionId, session.cwd, session.host || '')) : [];
     // B-437e files tier (r1247): whether these records reach back to the transcript's FIRST byte — a transcript past the tail
     // bound is read from its tail only (src/adapters/codex.js readJsonlTail: the span's start); no transcript read: not known
     // r2195 (e): a tail handed to its reader (not admitted by the cache), read from the file's first byte, says so too
     this._fromStart = spanFromStart(historySessionId ? (_jsonlCache.get(historySessionId) || _handoffGet(historySessionId)) : null, jsonl);
-    { const e0 = historySessionId ? _jsonlCache.get(historySessionId) || _handoffGet(historySessionId) : null; this._smallFirstLoad = !!(e0 && e0.messages === jsonl && e0.tail === C().SMALL_TAIL_BYTES); }   // E8 (b) root (r12347): this resident was read under the small first load
     this.notLoaded = (jsonl && jsonl.notLoaded) || null;   // row B-422c: the page says the history waits on the reader
     this.notLoadedStorage = !!(jsonl && jsonl.notLoaded && jsonl.storageHung);   // r1243 item 1: which door refused (the storage's: its own words)
     this.notLoadedRetryAt = (jsonl && jsonl.notLoaded && jsonl.retryAt) || null;   // r1243 item 2: when the page asks again by itself
@@ -2054,7 +1980,7 @@ class SessionMessages {
    *  conversation since grown elsewhere). A page that meets one there meets this list's own card (src/server/card-lines.js asHeld).
    *  `load` = the bytes the records were read from: of a record written twice the list holds the least line in them (src/read-once.js placesFor), whatever is cut off its
    *  beginning later (src/server/history-floor.js: the stamp's byte moves with a floor, this does not; 主开发 r16307). `records` = how many were read from them: how close they stand
-   *  says how long a seed of this list takes (src/transcript-service.js seedMsOf; 主开发 r17988). */
+   *  says how long a walk of this file takes (src/transcript-service.js walkMsOf; 主开发 r17988). */
   _seamCut(jsonl, historySessionId, lead = this._leadOf(jsonl, historySessionId)) {
     this._residentStart = null; this._listEnd = null;
     if (this._ownList) { this._residentStart = { ...this._ownList.start }; this._listEnd = listEndOf(this._takenEntry); return; }   // E8 unit 11: its byte is the place after this cut already
@@ -2140,7 +2066,7 @@ class SessionMessages {
    *  it starts — and is asked AGAIN after the warm (r2195: a caller that left meanwhile takes no parse). `bulk` (r2195 (a)): the
    *  first attach of a paced «Resume all»'s conversation — carried to the warm, so this door's own warm never counts as a person's
    *  (it would lift a waiting bulk warm into the person's line). → the records (null when dropped) */
-  async rawAsync({ wanted = null, bulk = false, prefix = null, seen = false, today = false, statusOnly = false } = {}) {
+  async rawAsync({ wanted = null, bulk = false, today = false, statusOnly = false } = {}) {
     // B-54e3 unit 7 (主开发 r15241): asked for a status alone (a re-attach's `today`, a service's `statusOnly`) of a conversation whose history
     // is loaded — its cards are its normalizer's — this reader reads the conversation's kept facts, never its tail again
     const standing = (today || statusOnly) && !this._ringOnly && !!this._session && this._session._historyLoaded === true;
@@ -2156,7 +2082,7 @@ class SessionMessages {
       this._thin = !!e && e.thin === true;
       return this._handed || this._all;
     }
-    if (id) { try { await warmSessionJsonlAsync(id, this._session.cwd, bulk === true ? { bulk: true } : today ? { today: true } : prefix ? { prefix, seen: seen === true } : null); } catch { } }   // E8 (b) root: the opener's prefix (and whether it is shown) rides the warm
+    if (id) { try { await warmSessionJsonlAsync(id, this._session.cwd, bulk === true ? { bulk: true } : null); } catch { } }
     if (typeof wanted === 'function' && !wanted()) return null;
     this._whole();   // whole records: a status asked of this same reader while this one waited may have answered from the facts
     return this._handed || this._all;
@@ -2192,41 +2118,6 @@ class SessionMessages {
     if (tip && !(records[tip.i] && records[tip.i].uuid === tip.id)) return false;
     if (records.length >= list.n) return true;
     return list.n > n && this.readOwn(list);   // fewer than were counted: no longer the list; but where a later window counted farther since this read began, it is read to there
-  }
-  /** E8 (b), THE ROOT's LAW WHERE THE OPEN IS ANSWERED (主开发 r12347): was this reader's resident read under the small first load */
-  firstLoadSmall() { this._ensureParsed(); return this._smallFirstLoad === true; }
-  /** …and its seed did not come: TURN IT BACK — its entry read ONCE more under today's bound, off the loop, and this same reader's
-   *  records parsed anew from it: the open then answers as today's would. `mark` (主开发 r12356 (1)): only where a seed was ASKED and did
-   *  not come — the file marked late for this life (src/adapters/codex.js noteFirstLoad: no forecast takes it back); an open that asked
-   *  none is turned back with no mark. THE READER's MEMOS OF ITS RESIDENT, all of them (the class's fields set from its records):
-   *  _all, _handed, _again, _display, _pendingPerms, _helperResults, _fromStart, notLoaded and its four facts, _residentStart, _smallFirstLoad — every
-   *  one set again by _ensureParsed — and _taskState, cleared here; _wrapperMeta is the side file's, never the resident's. → true */
-  async turnBack({ mark = false } = {}) {
-    const hid = this._ringOnly ? null : getHistorySessionId(this._session);
-    if (!hid || !this.firstLoadSmall()) return false;
-    const fp = knownPathOf(hid, this._session.cwd);
-    if (fp) C().noteFirstLoad(fp, { small: false, ...(mark ? { late: true } : {}) });
-    try { await warmSessionJsonlAsync(hid, this._session.cwd, { today: true }); } catch { }
-    // (c), 主开发 r12487 / r12651 c3: THE TURN BACK's RE-PARSE MAKES NO FIND AND NO STAT ON THE LOOP — the records are parsed anew from the
-    // entry this warm put, once a look taken off the loop says it is the file as it stands; a file that moved on meanwhile is warmed once
-    // more (off the loop; a grown file's inline append inside that warm reads up to WARM_INLINE_APPEND_MAX on the loop, as every warm's)
-    // and its entry looked at again. Only with no entry of today's bound at all (the pool refused the warm) does the parse take its road
-    const entryNow = () => { const e = _jsonlCache.get(hid) || _handoffGet(hid); return e && fp && C().spanBoundOk(e, fp) ? e : null; };
-    const asItStands = (lk, e) => !!(lk && e && lk.st.ino === e.ino && lk.st.size === e.size && lk.st.mtimeMs === e.mtimeMs);
-    let taken = entryNow(), behind = false;
-    if (taken && !asItStands(await lookOf(fp), taken)) {
-      try { await warmSessionJsonlAsync(hid, this._session.cwd, { today: true }); } catch { }   // the file moved on: warmed once more, off the loop
-      taken = entryNow();
-      // r12651 c1: and looked at AGAIN — an entry the look shows behind its file (the second warm put nothing: a refusal, a short read not
-      // put) is NEVER handed untagged as the whole history: it is handed TAGGED behind its file (the page says «not loaded yet», asks again)
-      behind = !!taken && !asItStands(await lookOf(fp), taken);
-    }
-    if (taken && !behind) { const held = !_jsonlCache.get(hid) && _handoffGet(hid) === taken; if (held) _handoffStats.served++; _jsonlCachePut(hid, taken); if (held && _jsonlCache.get(hid) === taken) _warmHandoff.delete(hid); }   // as the parse's hit admits it (r12651 c5: its served count too)
-    if (behind) noteAwaiting(hid);
-    this._all = null; this._handed = null; this._display = null; this._residentStart = null; this._smallFirstLoad = false; this._taskState = undefined;
-    this._takenEntry = taken ? (behind ? { messages: taggedKeptOf(taken.messages, { readerCause: 'busy' }) } : taken) : null;
-    try { this._ensureParsed(); } finally { this._takenEntry = null; }
-    return true;
   }
   /** THE HELPERS' TOOL_RESULTS (lane S1 verify r3): every sidechain `user` record's
    *  tool_result blocks, as `{toolUseId, text, isError, parentToolUseId}` — the

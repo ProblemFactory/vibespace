@@ -255,9 +255,10 @@ console.log('— ⑦ cut before tail: where an earlier file ends, whatever was w
   const warn = console.warn; console.warn = () => { };
   let green, red;
   try {
-    green = ['endOffset', 'untilOrdinal'].map((k) => C.readJsonlBounded(fp, { tailOnly: true, tail: 65536, cut: { [k]: cut[k], untilOrdinal: cut.untilOrdinal } }));
-    const Late = copyOf(ADAPTER, 'const cut = opts.tailOnly ? cutOf(opts.cut) : null;', 'const cut = null;', 'tail before cut');
-    red = Late.readJsonlBounded(fp, { tailOnly: true, tail: 65536, cut });
+    const LOW = [['const JSONL_HEAD_BYTES = 2 * 1024 * 1024;', 'const JSONL_HEAD_BYTES = 16384;'], ['const JSONL_TAIL_BYTES = 32 * 1024 * 1024;', 'const JSONL_TAIL_BYTES = 65536;']];
+    const Low = copyOf(ADAPTER, LOW, null, 'a bound of 64 KB'), Late = copyOf(ADAPTER, [...LOW, ['const cut = opts.tailOnly ? cutOf(opts.cut) : null;', 'const cut = null;']], null, 'tail before cut');
+    green = ['endOffset', 'untilOrdinal'].map((k) => Low.readJsonlBounded(fp, { tailOnly: true, cut: { [k]: cut[k], untilOrdinal: cut.untilOrdinal } }));
+    red = Late.readJsonlBounded(fp, { tailOnly: true, cut });
   } finally { console.warn = warn; }
   const below = (t) => t.split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((r) => r.ordinal < cut.untilOrdinal).length;
   ok(green.every((t) => t === kept) && below(red) === 0, `${Math.round(long.length / 1e6)} MB written after the point: the ${below(green[0])} records before it are read, by the place and by the ordinal; RED (the tail first, then the cut): ${below(red)} of them`);

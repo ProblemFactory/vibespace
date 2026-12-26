@@ -22,7 +22,7 @@
  *    first landing after it settles (r10702 (b): no alias, never two ids for one card) — but a CALL's card, whose id never moves, learns its
  *    line while its question waits (主开发 r15902: isCall), and the waiting row says it (src/helper-ask.js pendingAsksOf). AN ID THAT
  *    MOVES IS A STORE MOVE (主开发 r10970 B1): the re-key walks ONE closed census of every holder (REKEY_HOLDERS below; the page's twin
- *    REKEY_PAGE). It runs for everyone since 2.369.461 (before, only with the setting history.rangeCards on); it waits while an older
+ *    REKEY_PAGE). It runs for everyone since 2.369.462 (before, only with the setting history.rangeCards on); it waits while an older
  *    page holds the conversation (rekeyMay), and a page's press that still says the OLD id is answered by it (nowNamed: 主开发 r17789 (7)).
  *  · ONE OP A LANDING (主开发's law 4): `{op: 'lines', lines: {id: line}, rekeys: [{from, to}]}` through the conversation's normalizer —
  *    every page of the conversation gets it (the op ring); kb-api.md.
@@ -130,7 +130,6 @@ const REKEY_HOLDERS = [
   row('mm', '_openText', 'cannot', 'the text card of an answer still open, the card itself: never a typed message\'s'),
   row('mm', '_initMsgId', 'cannot', 'the INIT card\'s id'),
   row('mm', '_rcOffers', 'cannot', 'the open reset-credit offers: the hub\'s own cards'),
-  row('mm', '_lookBack', 'cannot', 'a seed\'s look-back cards: file records above the stamp, keyed by their own records'),
   row('mm', '_outcomeDriftStash', 'cannot', 'a rebuild\'s pending drift notes (no live card)'),
   row('mm', '_asksSig', 'cannot', 'the open asks\' signature (tool cards\' asks)'),
   row('mm', '_unknownCarded', 'cannot', 'the last unknown record carded whole: a raw record'),
@@ -187,7 +186,7 @@ const REKEY_HOLDERS = [
   row('mm', 'harnessLabel', 'cannot', 'the harness\'s words'),
   row('mm', '_placeTx', 'cannot', 'the conversation\'s thread id'),
   ...['seq', 'turnIndex', 'fedChars', '_floatSeqN', '_handOrder', '_asksVer', '_asksLetGo', '_replayAt', '_permOps', '_headCut'].map((n) => row('mm', n, 'cannot', NUM)),   // _headCut: E8 cut (i), the cards trimmed from the head (a count)
-  ...['_live', '_subView', '_farResults', '_queuePublished', '_turnLive', '_turnStartPending', '_streamAbove'].map((n) => row('mm', n, 'cannot', BOOL)),
+  ...['_live', '_subView', '_farResults', '_queuePublished', '_turnLive', '_turnStartPending'].map((n) => row('mm', n, 'cannot', BOOL)),
   // ── the hub's session ──
   row('session', '_searchIx', 'moved', 'the search index\'s live cursor (src/server/search-index.js): the ids it sent and walked move, so the re-keyed card is never sent as a second row', (x, from, to) => { if (x && typeof x === 'object') { MAPSET(x.sent, from, to); MAPSET(x.walked, from, to); } }),
   row('session', '_opRing', 'stable', 'the ops by their seq: the `lines` op rides the ring after the card\'s create, so a page that replays it re-keys in order'),
@@ -1070,9 +1069,9 @@ async function landing(session, { ids = null, prefix = null, background = false,
  *  hub's list was read; one this hub started was read from none, so its cards never learned a line and a page read by line met its typed
  *  messages as strangers. It saw every record from the first on (`recordsFromStart`), so its list begins at byte 0 of its file — said here, once
  *  that file was read for its first placing: the worker names the file it read (`fid`), so the hub's own process never looks at the disk for it,
- *  and a storage that does not answer is the worker's bound. `seeded: true`: its cards are numbered from the file's own first line. NEVER for a resume, a fork, an adopted session (`_bornHere` false), a paired machine's, a list whose head was cut */
+ *  and a storage that does not answer is the worker's bound. NEVER for a resume, a fork, an adopted session (`_bornHere` false), a paired machine's, a list whose head was cut */
 const bornHere = (s) => !!s && !s._residentStart && s._bornHere === true && !s.host && s._historyLoaded === true && !!s._normalizer && s._normalizer.recordsFromStart === true && !(s._normalizer._headCut > 0) && !!(s.backendSessionId || s.claudeSessionId) && cardUuidOf(s.backend);
-const bornStamp = (session, fid) => { if (fid && fid.ino != null && bornHere(session)) session._residentStart = { ino: fid.ino, dev: fid.dev, byte: 0, skipped: 0, runCut: null, held: false, seeded: true }; };
+const bornStamp = (session, fid) => { if (fid && fid.ino != null && bornHere(session)) session._residentStart = { ino: fid.ino, dev: fid.dev, byte: 0, skipped: 0, runCut: null, held: false }; };
 
 /** ONE PLACING of a live conversation's cards → { placed, rekeyed, said, lines, rekeys }. NAMED cards (`ids`): one landing. A TURN's END
  *  (主开发 r15264 (2)): the cards of a long turn are asked in PORTIONS, KEYS_MAX a landing, PORTIONS_MAX at most, each its own walk, its own

@@ -464,7 +464,6 @@ function registerWsHandler(wss, ctx) {
   const compressedSaid = (sm, data, failed) => (_there ||= require('./transcript-service').createTranscriptService({ activeSessions, createSessionMessages, hosts }))
     .sayThere(sm, { backend: data.backend || 'claude', sessionId: data.backendSessionId || data.claudeSessionId, host: data.host }, failed)
     .catch((e) => { console.warn(`[view] why ${data.host} shows nothing of it was not learned (${(e && (e.code || e.name)) || 'error'})`); return false; });
-  require('./adapters/codex.js').wireFirstLoad({ serverSetting });   // E8 (b) (主开发 r12261): the first load's bound (history.smallFirstLoad, held), read live — the worker is handed it per op
 
   // Monotonic sequence for layout-sync rebroadcasts (shared across all
   // connections; resets on server restart — clients reset their counter on WS
@@ -2555,7 +2554,7 @@ function registerWsHandler(wss, ctx) {
                   // lane resume-all-paced (L2): a store that can read its records OFF the loop does so first (codex: the parse in the
                   // transcript worker, the merge in slices — measured 380–880 ms of one sync hold per 120 MB rollout); raw() then reads it.
                   // L3: its turn in the hub's line — a person's window first, the first attach of a bulk resume's conversation after them
-                  await readOffLoop(sm, { bulk: bulkRead, label: data.sessionId, prefix: data.sessionId, seen: data.seen === true, wanted: () => ws.readyState === WS_OPEN && activeSessions.get(data.sessionId) === session });   // r6974 belt: a socket gone (or a session replaced) while its read waited reads nothing
+                  await readOffLoop(sm, { bulk: bulkRead, label: data.sessionId, wanted: () => ws.readyState === WS_OPEN && activeSessions.get(data.sessionId) === session });   // r6974 belt: a socket gone (or a session replaced) while its read waited reads nothing
                   if (ws.readyState !== WS_OPEN) break;   // r6974 belt: no rebuild started for a socket that is gone (nor its records parsed on the loop by raw())
                   if (activeSessions.get(data.sessionId) !== session) { ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'ended-during-attach', message: `Session ${data.sessionId} ended while its history was loading` })); break; }   // r7039 (1): stopped or replaced while its read waited — no read ON THE LOOP (raw()), no rebuild of a dead history; the release's own answer
                   // STAGE B, THE LAW (r7927 (2)): a SHOWN attach is never answered by a RING rebuild — one another page's hidden attach began
@@ -2590,7 +2589,7 @@ function registerWsHandler(wss, ctx) {
               // history is loaded, but this reader is a fresh one and its chat status below would parse the whole rollout ON THE LOOP
               // (master's storm frame, one open conversation after another). It reads off the loop first, acked while it waits; a reader
               // that has read already (the first attach above) answers at once.
-              if (sm !== reSm) await readOffLoop(sm, { label: data.sessionId, ack: () => { try { ws.send(JSON.stringify({ type: 'attach-ack', sessionId: data.sessionId, progress: null, queued: true, ...(attachId != null ? { attachId } : {}) })); } catch { } }, today: true });   // r12356 (2): a re-attach whose history is loaded — its status facts read under today's bound
+              if (sm !== reSm) await readOffLoop(sm, { label: data.sessionId, ack: () => { try { ws.send(JSON.stringify({ type: 'attach-ack', sessionId: data.sessionId, progress: null, queued: true, ...(attachId != null ? { attachId } : {}) })); } catch { } }, today: true });   // a re-attach whose history is loaded: its status facts
               // STAGE B, THE LAW (主开发 r8028 (1)): THE ANSWER IS BUILT FROM A SETTLED HISTORY AT THE MOMENT IT IS BUILT. Every await of this
               // road above (the kept load, the remote fetch, the reader's door, a rebuild, the read off the loop just above) let another
               // page's full rebuild swap its new history and epoch in at once and convert later; here, after the LAST await and before the
@@ -2918,7 +2917,7 @@ function registerWsHandler(wss, ctx) {
             // "View History" said "No messages in this session's transcript
             // yet." while the serve had them. A reader that is not prepared is
             // EMPTY, never wrong, which is exactly why it was silent.
-            await readOffLoop(sm, { label: `view ${backendSessionId}`, wanted: () => ws.readyState === WS_OPEN, prefix: require('./history-seam').VIEW_PREFIX, seen: data.seen === true });   // lane resume-all-paced (L2/L3): codex's records off the loop — in the hub's line, a person's read; a closed socket's read is dropped before it starts
+            await readOffLoop(sm, { label: `view ${backendSessionId}`, wanted: () => ws.readyState === WS_OPEN });   // lane resume-all-paced (L2/L3): codex's records off the loop — in the hub's line, a person's read; a closed socket's read is dropped before it starts
             if (ws.readyState !== WS_OPEN) break;   // …and its view goes no further: nothing to send, and no read of the reader on the loop for it
             if (typeof sm.prepare === 'function') { try { await sm.prepare(); } catch (e) { console.warn(`[view] ${data.backend || 'claude'} reader prepare failed for ${backendSessionId}: ${e.message}`); } }
             if (copyFailed) await compressedSaid(sm, data, copyFailed);   // B-574d (主开发 r15562 line 7): a paired machine's compressed record that neither machine shows is SAID, never an empty view

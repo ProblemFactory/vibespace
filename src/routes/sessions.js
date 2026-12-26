@@ -129,7 +129,7 @@ function setup(ctx) {
     const resolvedSessionId = backendSessionId || claudeSessionId;
     if (!resolvedSessionId) return res.status(400).json({ error: 'backendSessionId or claudeSessionId required' });
     const ref = { backend: backend || 'claude', sessionId: resolvedSessionId, cwd, byAgent: req.query.by === 'agent', rs: req.query.rs, host: req.query.host, by: pressOfReq(req), memo: {} };   // one request, one read of its history (lane resume-all-paced L3)
-    // A PAGE OF BEFORE 2.369.461 that had the older pages' own road (`at=1`: src/history-at.js) is told by the name it knows that the road is over, before any read: it asks again without
+    // A PAGE OF BEFORE 2.369.462 that had the older pages' own road (`at=1`: src/history-at.js) is told by the name it knows that the road is over, before any read: it asks again without
     // the word, or goes on by the hub's list (主开发 r17789: such a page goes on as it does)
     if (req.query.at === '1') return res.json({ refused: 'history-at-off', why: 'one-road' });
     // 主开发 r9835 (f): a paired machine's conversation has no pass here: its first turn's walk ask is refused before any read (no seam, no gap facts, no judging whose copy it is: it asks for no line)
@@ -165,7 +165,7 @@ function setup(ctx) {
     /** whose ask this is, for what is missing (主开发 r16333): the session, while it holds this conversation; `gone` = the id of one that ended, or that took another conversation since */
     const whose = () => (seamOf().by === 'live' ? { session: activeSessions.get(req.query.sid), gone: '' } : { session: null, gone: req.query.sid });
     // E7 STEP TWO (主开发 r9479, law 1 — A POSITION NAMES ITS FILE): a line ask carries back the MARK of the file its line belongs to (`file`,
-    // the hub's own short hash, src/transcript-service.js fileMark). It is told to a page that says it reads it (`mark=1`: one of before .461 goes on as it did), and only where a page that is
+    // the hub's own short hash, src/transcript-service.js fileMark). It is told to a page that says it reads it (`mark=1`: one of before .462 goes on as it did), and only where a page that is
     // refused can go on by a record: a harness whose cards name theirs, in a file of this machine. (Codex's are read through copies and over several files, whose marks change where no line did)
     const fileQ = typeof req.query.file === 'string' && req.query.file ? req.query.file : '';
     const ONCE = require('../read-once.js'), FILE = require('../server/read-once-file.js');
@@ -238,7 +238,7 @@ function setup(ctx) {
     if (fileQ && gap.file && fileQ !== gap.file) return res.json({ refused: 'file-moved', file: gap.file, tailStartLine: gap.tailStartLine, totalLines: gap.totalLines });
     // E4 line 6 (主开发 r9600): A PERSON's FIRST TURN TOWARD OLDER HISTORY (the page's `walk=1`, once a load: the view within two viewports
     // of its first card) walks the conversation's pass — a walk in flight is joined, never a second (law b); no history answers it
-    if (req.query.walk) { const w = await createTranscriptService.firstTurnWalk({ fp, backend: ref.backend, prefix: seam.prefix, threadId: resolvedSessionId, stamp: seam.stamp }); return res.json({ walk: !!w.walk, joined: !!w.joined }); }
+    if (req.query.walk) { const w = await createTranscriptService.firstTurnWalk({ fp, backend: ref.backend, prefix: seam.prefix, threadId: resolvedSessionId }); return res.json({ walk: !!w.walk, joined: !!w.joined }); }
 
     if (req.query.fullturnmap) {
       let turns;

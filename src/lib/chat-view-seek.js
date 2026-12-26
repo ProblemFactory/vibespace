@@ -845,7 +845,7 @@ export function installChatSeek(ChatView) {
     /** 主开发 r10016 (a), THE ASK's OWN RECORD — the check moves into the act: taken when an ask is SENT — `door` (up · later · tele ·
      *  info · probe), the file it carried and the counts that tell a redraw (_gapRedraws), a jump (_gapJumps) and a forget (_gapForgets);
      *  its reply is judged against this record alone (_atJudge), never against the view's file marks of the moment. Every window's asks have one
-     *  since 2.369.461 (before, only where a setting asked for it) */
+     *  since 2.369.462 (before, only where a setting asked for it) */
     _askRecord(door, file = null) { const sent = this._askSent || (this._askSent = {}); sent[door] = (sent[door] || 0) + 1;   // 主开发 r10339 LAW (1): its door's SEND count
       return { door, seq: sent[door], file: file || null, redraws: this._gapRedraws || 0, jumps: this._gapJumps || 0, teleLands: this._gapTeleLands || 0, forgets: this._gapForgets || 0, copies: this._copyRedraws || 0 }; },
     /** the record still current: nothing redrew, forgot — or, unless `jumps` is false (the map's probe: its facts are the file's, not the
