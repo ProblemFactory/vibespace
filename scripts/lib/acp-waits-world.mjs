@@ -13,7 +13,7 @@ export const acpWorld = (name) => {
   const dir = scratch(name); fs.mkdirSync(dir, { recursive: true });
 
   // the agent: `ran` gets a line a prompt, `asked` one for each thing it is asked to set. The prompt that runs ends when the file `end` is there. HAS: the mode it begins in; MODES_ONLY: it lists
-  // its modes and no option; REFUSE: the value it will not take; ONCE: the value it takes the first time alone; SILENT: the values it never answers for (`a,b`; it takes them all the same); LATE: so long it takes over each answer to such an ask; HOLD: …until the file `answers` is there, one a file; BEHIND: the mode it goes to by itself right behind its answer for another one, in the same piece of output; CALLS (`a=b`): asked for mode a it says yes, and that it has b;
+  // its modes and no option; REFUSE: the value it will not take; ONCE: the value it takes the first time alone; SILENT: the values it never answers for (`a,b`; it takes them all the same); HOLD: it answers such an ask once the file `answers` is there, one a file, or each from the file `answersAll` on; BEHIND: the mode it goes to by itself right behind its answer for another one, in the same piece of output; CALLS (`a=b`): asked for mode a it says yes, and that it has b;
   // the file `moves`: what it changes by itself, and says; WAITS: it opens the session when the file `opens` is there; NO_SESSION: …and then refuses to; the file `dies`: it ends by itself
   const AGENT = path.join(dir, 'agent.cjs');
   fs.writeFileSync(AGENT, `const fs = require('fs'), D = process.argv[2], E = process.env; let b = '', runs = null, open = null; const held = [];
@@ -27,7 +27,7 @@ export const acpWorld = (name) => {
   setInterval(() => {
     if (fs.existsSync(D + '/dies')) process.exit(0);
     if (runs !== null && gone('end')) { const id = runs; runs = null; put({ id, result: { stopReason: 'end_turn' } }); }
-    if (held.length && gone('answers')) held.shift()();
+    if (held.length && (fs.existsSync(D + '/answersAll') || gone('answers'))) held.shift()();
     if (open && gone('opens')) { const f = open; open = null; f(); }
     const mv = gone('moves'); if (mv) { const o = JSON.parse(mv); for (const k of Object.keys(o)) set(k, o[k]); put(news(o.mode && Object.keys(o).length === 1 && E.MODES_ONLY ? { sessionUpdate: 'current_mode_update', modeId: o.mode } : { sessionUpdate: 'config_option_update', configOptions: options() })); note('moved', 'x'); }
   }, 4);
@@ -39,7 +39,7 @@ export const acpWorld = (name) => {
     else if (m.method === 'session/set_config_option' || m.method === 'session/set_mode') {
       const k = m.method === 'session/set_mode' ? 'mode' : p.configId, v = m.method === 'session/set_mode' ? p.modeId : p.value; note('asked', k + ' ' + v);
       const f = () => { if (v === E.REFUSE || (v === E.ONCE && took.includes(v))) return no('not that one'); took.push(v); if (k === 'effort' && !EFFORTS[st.model].includes(v)) return no('no such effort'); set(k, E.CALLS && v === E.CALLS.split('=')[0] ? E.CALLS.split('=')[1] : v); if ((E.SILENT || '').split(',').includes(v)) return; const all = [{ id: m.id, result: m.method === 'session/set_mode' ? {} : { configOptions: options() } }]; if (k === 'mode' && E.BEHIND && v !== E.BEHIND) { set('mode', E.BEHIND); all.push(news({ sessionUpdate: 'config_option_update', configOptions: options() })); } put(...all); };
-      if (E.HOLD) held.push(f); else if (E.LATE) setTimeout(f, +E.LATE); else f();
+      if (E.HOLD) held.push(f); else f();
     } else if (m.method === 'session/prompt') { runs = m.id; note('ran', p.prompt.map((q) => q.text || q.type).join(' ').split('\\n').pop() + ': ' + st.mode + ' ' + st.model + ' ' + st.effort); }
     else if (m.method === 'session/cancel') { if (runs !== null) { const id = runs; runs = null; put({ id, result: { stopReason: 'cancelled' } }); } }
   } });
@@ -69,7 +69,7 @@ export const acpWorld = (name) => {
       ends: async () => { const n = s.of('prompt_end').length; file1('end'); await s.until(() => s.of('prompt_end').length > n, 'the end of a turn'); }, begins: async (n) => s.until(() => s.ran().length >= n, `turn ${n}`),
       /** the turn that runs ends, and one more begins */
       on: async () => { const n = s.ran().length; await s.ends(); await s.begins(n + 1); }, moves: async (o) => { const n = lines('moved').length, c = s.of('config').length; file1('moves', JSON.stringify(o)); await s.until(() => lines('moved').length > n && s.of('config').length > c, 'its own move'); },
-      opens: () => file1('opens'), answers: () => file1('answers'), dies: async () => { file1('dies'); await ended('the agent ended'); }, killed: async () => { w.kill('SIGKILL'); await ended('killed'); }, gone: () => ended('by itself'),
+      opens: () => file1('opens'), answers: () => file1('answers'), answersAll: () => file1('answersAll'), dies: async () => { file1('dies'); await ended('the agent ended'); }, killed: async () => { w.kill('SIGKILL'); await ended('killed'); }, gone: () => ended('by itself'),
       meta: () => { try { return JSON.parse(text('w.json')); } catch { return {}; } }, written: () => lines('w.json.all').filter((x, i, all) => x !== all[i - 1]).join(' '), said: (kind) => s.of('notice').filter((n) => n.noticeKind === kind),
     };
     try { if (!env.WAITS) await s.until(() => s.of('queue_changed').length > 0, 'the start'); return { ...await play(s), ran: s.ran(), asked: s.asked() }; } catch (e) { return { threw: e.message, ran: s.ran(), asked: s.asked() }; } finally { w.kill('SIGKILL'); await gone; if (line.length) line.shift()(); else free++; }

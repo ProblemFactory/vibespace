@@ -11,7 +11,7 @@ import { checker } from './lib/check.mjs';
 import { waitsWorld } from './lib/codex-waits-world.mjs';
 
 const { ok, report } = checker();
-const { redOf, REAL, scene, msg, m1, m2, m3, mode, op, peer, notice, RO, WIDE, show, is, typed, NO_WAIT, over } = await waitsWorld('codex-waits-its-mode');
+const { redOf, REAL, DUE, dueOf, scene, msg, m1, m2, m3, mode, op, peer, notice, RO, WIDE, show, is, typed, NO_WAIT, over } = await waitsWorld('codex-waits-its-mode');
 
 const plain = () => typed(REAL, 'read-only', [m2], 1);
 const wider = (file) => typed(file, 'read-only', [m2, mode('yolo'), m3], 2);
@@ -41,16 +41,18 @@ const named = (file) => scene(file, { mode: 'read-only', env: { NO_ANSWER: 'two'
 /** the strip's verbs on a row that waits with us */
 const verbs = (file) => scene(file, { mode: 'read-only' }, async (s) => { await s.piece(m1); await s.begins(1); await s.piece(mode('yolo'), m2, m3); await s.until(() => s.rows().length === 2); const [a, b] = s.list().map((r) => r.id); await s.piece(op('steer', a), op('run-now', a), op('reorder', b, { afterId: null }), op('reorder', a, { afterId: b }), op('steer-all', ''), op('edit', a, { text: ' ' }), op('edit', a, { text: 'two, changed' }), op('remove', b)); await s.until(() => s.events('queue_op_result').length >= 8); await s.orNever(() => s.rows().length === 1); const said = s.events('queue_op_result').map((r) => `${r.op} ${r.ok ? 'done' : r.reason}`), rows = s.rows(); await s.on(); await s.piece(op('edit', a, { text: 'late' })); await s.until(() => s.events('queue_op_result').length >= 9); await s.turnEnds(); await s.orNever(() => s.ran().length > 2, 600); return { said, rows, late: s.events('queue_op_result').at(-1).reason, lateDone: s.events('queue_op_result').at(-1).ok, sameId: !!a && a !== b }; });
 
-/** what is typed once the goal's next turn may have been begun and is not said yet (LATE), in a narrower mode than that turn has: it waits for its begin, and has a turn of its own */
-const LATE = { LATE: '1500' }, wide = (play, env = {}) => (file) => scene(file, { mode: 'yolo', env }, async (s) => { await s.piece({ type: 'set-goal', goal: 'g' }); await s.begins(1); return (await play(s)) || {}; });
-const behindIt = async (s, pauses = false) => {   // `pauses`: the goal is active, so it is paused for the message that waits; ended before that, the turn is followed by one more of the goal
-  const into = () => s.ran().some((l) => l.startsWith('INTO')); await s.piece(mode('read-only'), m2); await s.orNever(() => into() || (s.events('task_started').length > 1 && s.rows().length === 1), 6000);
-  if (!into()) { if (pauses) await s.until(() => s.asked('thread/goal/set').some((p) => p.status === 'paused'), 'the goal\'s pause'); await s.turnEnds(); await s.until(() => s.ran().length === 3); }
+/** a goal's turn runs in the widest mode; `does`: what this copy is to do with a narrower message typed behind its end: it 'waits', it 'runs', or it goes 'into' the next turn, begun and not said yet */
+const wide = (play, env = {}) => (file, does) => scene(file, { mode: 'yolo', env }, async (s) => { await s.piece({ type: 'set-goal', goal: 'g' }); await s.begins(1); return (await play(s, does)) || {}; });
+/** the program says that the goal's next turn began (`unsaid`) once that message is held, and never where it has gone into it: which of the two is heard first is the scene's, not the machine's */
+const behindIt = async (s, does, pauses = false) => {   // `pauses`: the goal is active, so it is paused for the message that waits; ended before that, the turn is followed by one more of the goal
+  const into = () => s.ran().some((l) => l.startsWith('INTO')), held = () => { try { return s.meta().left.items.some((i) => i.text === 'two'); } catch { return false; } };
+  await s.piece(mode('read-only'), m2); await s.until(() => into() || (does === 'waits' && held()), `two, which ${does}`); if (does === 'waits') await s.orNever(into, 300);   // (held for that turn, not for a moment)
+  if (!into()) { s.unsaid(false); await s.until(() => s.events('task_started').length > 1 && s.rows().length === 1, 'two, listed'); if (pauses) await s.until(() => s.events('wrapper_says').some((r) => r.code === 'goal-waits'), 'the goal\'s pause, answered and read'); await s.turnEnds(); await s.until(() => s.ran().length === 3); }
 };
 /** a goal's turn that failed, and the program's word on the goal behind it, `before` the two and `behind` them */
-const failed = (before = async () => { }, env = {}, behind = () => { }) => wide(async (s) => { await before(s); await s.its('fails'); await s.its('word'); behind(s); await s.piece(mode('read-only'), m2); await s.orNever(() => s.ran().length > 1, 2500); }, env);
-const stop = async (s) => { await s.piece({ type: 'interrupt' }); await s.until(() => s.ran().length === 2); }, othersWord = (it) => wide(async (s) => { await stop(s); if (it) await s.its(it); await behindIt(s, !it); }, LATE);
-const theirRow = wide(async (s) => { await s.its('row'); await s.until(() => s.rows().length === 1); await s.its('fails'); await s.until(() => s.ran().length === 2 && !s.rows().length); await s.its('word'); await behindIt(s); }, LATE);
+const failed = (before = async () => { }, env = {}, behind = () => { }) => wide(async (s, does) => { await before(s); await s.its('fails'); await s.its('word'); behind(s); await s.piece(mode('read-only'), m2); const ran = () => s.ran().length > 1; if (does === 'runs') await s.until(ran, 'two'); else await s.orNever(ran, 2500); }, env);
+const stop = async (s) => { s.unsaid(true); await s.piece({ type: 'interrupt' }); await s.until(() => s.ran().length === 2); }, othersWord = (it) => wide(async (s, does) => { await stop(s); if (it) await s.its(it); await behindIt(s, does, !it); });
+const theirRow = wide(async (s, does) => { s.unsaid(true); await s.its('row'); await s.until(() => s.rows().length === 1); await s.its('fails'); await s.until(() => s.ran().length === 2 && !s.rows().length); await s.its('word'); await behindIt(s, does); });
 /** the program answers the question for its queue no more: nobody knows whether a row waits there */
 const notRead = async (s) => { const n = s.asked('thread/queue/list').length; s.unread(true); await s.its('row'); await s.until(() => s.asked('thread/queue/list').length > n); };
 /** the answer to a question for that queue comes behind the word */
@@ -58,7 +60,7 @@ const listLate = failed(async (s) => { const n = s.asked('thread/queue/list').le
 /** …and one asked for long before was refused, once */
 const listOnce = failed(async (s) => { const n = s.asked('thread/queue/list').length; s.unread(true); await s.its('changes'); await s.until(() => s.asked('thread/queue/list').length > n); await s.readOn(); s.unread(false); });
 /** a command of ours was sent while that turn ran, and has not run yet */
-const command = failed(async (s) => { await s.piece(msg('c1', '/compact')); await s.until(() => s.asked('thread/compact/start').length > 0); });
+const command = failed(async (s) => { await s.piece(msg('c1', '/compact')); await s.until(() => s.events('context_compacted').length > 0, 'its answer, read'); });
 
 /** …a start of the row before it that the program does not answer (here a tenth of a second is waited for that) is no refusal */
 const MUTE = ['queuedSubmissionId: programRows[0].id }, 15000)', 'queuedSubmissionId: programRows[0].id }, 100)'];
@@ -73,13 +75,13 @@ const [pl, wi, wiR, be, beR, na, naR, mo, moR, bh, bhR, nq, nqR, re, go, goR, gs
   into(REAL, 'read-only', ''), into(REAL, 'yolo', 'read-only'), into(redOf('steers-all', [' && noWider(turnPolicy || widestTold(), as.permission) : null;', ' : null;']), 'yolo', 'read-only'), jump(REAL), jump(redOf('jumps-all', ["[startPolicy, theirWide])].some((p) => p && !noWider(p, c.as.permission))) {", '[startPolicy, theirWide])].some(() => false)) {'])),
   verbs(REAL), verbs(redOf('late-edit', ['heldRows.find((r) => r.id === id && !r.begins)', 'heldRows.find((r) => r.id === id)'], ['const row = heldRows.find((r) => r.id === id)', "const row = heldRows.find((r) => r.id === id) || (op === 'edit' ? { text: '', files: [] } : null)"])),
   style(REAL), style(redOf('style-at-once', ['    const later = rowsWait();\n', '    const later = false;\n'])), named(REAL), named(redOf('says-it-late', ['writeMetaNow(); sayRow(row); }\n/** the pause', 'writeMetaNow(); }\n/** the pause'])),
-  failed()(REAL), failed()(redOf('goal-unheard', ['    goalOver();\n    scheduleMeta();', '    scheduleMeta();'])), listLate(REAL), listLate(redOf('word-once', ['tellOwed(); goalOver(); }', 'tellOwed(); }'])),
-  listOnce(REAL), listOnce(redOf('not-asked-again', ['if (dueByGoal && listRead < listsAsked) refreshQueue();', ''])), command(REAL), command(redOf('command-uncounted', [" && ![...commandOut.values()].some((c) => !c.counted);", ';'])),
-  failed(notRead, { NO_DRAIN: '1' })(REAL), failed(notRead, { NO_DRAIN: '1' })(redOf('unread-is-empty', [' || (listRead < listsAsked && !listRefused)) return;', ') return;'])),
-  othersWord('')(REAL), othersWord('')(redOf('none-behind-a-stop', ['    if (nextTurnDue()) beginDue();', "    if (status !== 'interrupted' && nextTurnDue()) beginDue();"])),
-  othersWord('pauses')(REAL), othersWord('pauses')(redOf('paused-is-over', ["(status === 'failed' || status === 'error') && goalAlone();", 'goalAlone();'], ["!['blocked', 'usageLimited', 'budgetLimited'].includes(meta.goalStatus)", "meta.goalStatus === 'active'"])), othersWord('blocks')(REAL), othersWord('blocks')(redOf('any-end', ["(status === 'failed' || status === 'error') && goalAlone();", 'goalAlone();'])),
+  failed()(DUE, 'runs'), failed()(dueOf('goal-unheard', ['    goalOver();\n    scheduleMeta();', '    scheduleMeta();']), 'waits'), listLate(DUE, 'runs'), listLate(dueOf('word-once', ['tellOwed(); goalOver(); }', 'tellOwed(); }']), 'waits'),
+  listOnce(DUE, 'runs'), listOnce(dueOf('not-asked-again', ['if (dueByGoal && listRead < listsAsked) refreshQueue();', '']), 'waits'), command(DUE, 'waits'), command(dueOf('command-uncounted', [" && ![...commandOut.values()].some((c) => !c.counted);", ';']), 'runs'),
+  failed(notRead, { NO_DRAIN: '1' })(DUE, 'waits'), failed(notRead, { NO_DRAIN: '1' })(dueOf('unread-is-empty', [' || (listRead < listsAsked && !listRefused)) return;', ') return;']), 'runs'),
+  othersWord('')(DUE, 'waits'), othersWord('')(dueOf('none-behind-a-stop', ['    if (nextTurnDue()) beginDue();', "    if (status !== 'interrupted' && nextTurnDue()) beginDue();"]), 'into'),
+  othersWord('pauses')(DUE, 'waits'), othersWord('pauses')(dueOf('paused-is-over', ["(status === 'failed' || status === 'error') && goalAlone();", 'goalAlone();'], ["!['blocked', 'usageLimited', 'budgetLimited'].includes(meta.goalStatus)", "meta.goalStatus === 'active'"]), 'into'), othersWord('blocks')(DUE, 'waits'), othersWord('blocks')(dueOf('any-end', ["(status === 'failed' || status === 'error') && goalAlone();", 'goalAlone();']), 'into'),
   muted(redOf('mute', SOON, MUTE)), muted(redOf('mute-refuses', SOON, MUTE, ['if (e.rpcCode === undefined && ++unheard === 3)', 'if (false)'], ['if (e.rpcCode !== undefined && ++refused === 3)', 'if (++refused === 3)'])),
-  theirRow(REAL), theirRow(redOf('queue-unheard', ['{ dueByGoal = false; refreshQueue(); return; }', '{ refreshQueue(); return; }'])),
+  theirRow(DUE, 'waits'), theirRow(dueOf('queue-unheard', ['{ dueByGoal = false; refreshQueue(); return; }', '{ refreshQueue(); return; }']), 'into'),
 ]);
 over(ok);
 
@@ -126,7 +128,7 @@ ok(is([nam.from, nam.caps], [['next-message'], 'next-message']), 'the wrapper sa
 
 console.log('⑥ a turn that is due and does not come');
 const GOAL = `the goal: ${WIDE}`, WAITED = [GOAL, GOAL, `two: ${RO}`], INTO = (r) => !r.threw && (r.ran || []).includes('INTO turn-2: two');
-ok(is(fa.ran, [GOAL, `two: ${RO}`]) && is(faR.ran, [GOAL]) && !faR.threw, 'a goal\'s turn fails, and behind its end the program says that the goal is blocked: nothing is due any more, what is typed then begins at once; RED (that word not heard): it waits five seconds for nothing', show([fa, faR]));
+ok(is(fa.ran, [GOAL, `two: ${RO}`]) && is(faR.ran, [GOAL]) && !faR.threw, 'a goal\'s turn fails, and behind its end the program says that the goal is blocked: nothing is due any more, what is typed then begins at once; RED (that word not heard): it waits for nothing', show([fa, faR]));
 ok(is(ll.ran, [GOAL, `two: ${RO}`]) && is(llR.ran, [GOAL]) && !llR.threw, 'the same where that word comes while a question for the program\'s queue is out: it ends as the queue was read; RED (not looked at again): it waits for nothing', show([ll, llR]));
 ok(is(lo.ran, [GOAL, `two: ${RO}`]) && is(loR.ran, [GOAL]) && !loR.threw, 'the same where a question asked before was refused: it is asked again as the turn fails; RED (not asked): it waits for nothing', show([lo, loR]));
 ok(is(cm.ran, [GOAL]) && !cm.threw && is(cmR.ran, [GOAL, `two: ${RO}`]), 'a command of ours that has not run yet may begin a turn, whatever the goal does: the wait stands; RED (not looked for): it ends', show([cm, cmR]));
