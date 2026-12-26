@@ -55,7 +55,9 @@
  *     exists — `system/permission_denied` is its witness); the served-call
  *     outcome table `DHe` (ask_expired, denied_by_session, …) is Remote
  *     Control's wire, not this transport; `mme` "Operation stopped by hook"
- *     is a hook stop, not an ask's outcome.
+ *     is a hook stop, not an ask's outcome; "[Tool call refused by user]"
+ *     (2.1.335) is no result at all: a compacted conversation's note writes it
+ *     before a person's own words on a refusal, and no tool_result begins so.
  *   · `since`: the sentence's first build among the three on this box
  *     (2.1.274 · 2.1.280 · 2.1.281; "≤2.1.274" = already in the oldest).
  *
@@ -106,7 +108,11 @@ const PERMISSION_OUTCOMES = Object.freeze(['allowed', 'denied', 'cancelled', 'st
  *  not run, nobody decided — true when written), and rHn on the is_error set, `stopped` (ww + a correction: files may have reached a connector).
  *  2.1.328 → 2.1.332 (主开发 r5510, lane cli-update-needs-nothing — the hub's machine's build, its dump taken by the integrator's box row
  *  r5513): the 2.1.332 dump's `sentences` — the SAME 21 texts on the same lists, every name renamed (pBe is G6e …), no `until`.
- *  2.1.332 → 2.1.335 (row B-6455): the 2.1.335 dump's `sentences` — the SAME 21 texts on the same lists, every name renamed, no `until`. */
+ *  2.1.332 → 2.1.335 (row B-6455): the 2.1.335 dump's `sentences` — the SAME 21 texts on the same lists, every name renamed, no `until`.
+ *  THE LISTS ARE NOT ALL OF IT (the same row): createSyntheticErrorMessage, the method that writes a stopped call's result, also names three texts
+ *  that stand on NEITHER list, so no dump shows them: ett, FWn, jLe. §4d reads that method itself now, and a text there that is on no row fails by
+ *  name. Two more stand elsewhere in that source (message_first, script_over). 2.1.358 carries no source text: five more are known by their
+ *  WORDS alone (its strings), no place and no condition. */
 const PERMISSION_OUTCOME_CLI_VERSION = '2.1.335';
 
 const row = (id, outcome, match, text, since, binary, evidence) => Object.freeze({ id, outcome, match, text, since, binary, evidence });
@@ -174,6 +180,28 @@ const PERMISSION_OUTCOME_ROWS = Object.freeze([
   // part or in full»), which is all a reader takes from it: no reader tells rHn from nHn, or reads more than the sentence says.
   row('rHn', 'stopped', 'prefix', "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed. Correction to the text above: this call was stopped while running, not refused before it ran. It may have run in part or in full, and files it sends may have reached the connector. Tell the user before sending any of them again. The instruction to stop and wait still stands.", '2.1.328', 'IS',
     "the 2.1.328 dump's sentences (name rHn, on the exact is_error set IS) — the hosted runner's build, read through its dump alone: its call site not read (the binary is on no machine of ours): ww + a correction like m9t but for a call whose FILES may have reached a connector — stopped while running, never refused (the LONGEST row wins: ww alone would read it denied)"),
+  // ── on NEITHER of the program's lists (row B-6455) ── THE RULE for these: the word is what the sentence itself says of the RUN. It did not run ⇒
+  // `cancelled` (the card says «Not run»); stopped while running ⇒ `stopped`; anything less plain ⇒ `unknown`, never a guess and never `denied`.
+  row('ett', 'unknown', 'prefix', "[Tool call went to the user's app and no result came, so it is not known whether it ran. If the call makes a change, do not repeat the call or make the change another way until you have checked whether the change was made, unless the user asks you to try again.]", '2.1.335', 'literal',
+    'the first choice of createSyntheticErrorMessage for a stopped call (2.1.335: the call has gotNoResult), there with the plain instruction to stop behind it, and the same words with a declined second sending behind them: judged by how it begins. Not in 2.1.332. Whether it ran is not known, by its own words'),
+  row('FWn', 'unknown', 'prefix', '[Tool call did not complete: the plugin that made it cancelled it. Nothing refused it.]', '≤2.1.332', 'literal',
+    'createSyntheticErrorMessage, a turn cut off by the plugin that made the call (2.1.335; the same words stand in 2.1.332): nothing refused it, and how far it had come is not said'),
+  row('jLe', 'unknown', 'prefix', 'A safety monitor blocked this turn, so this tool call was cancelled. If it had already started, some of its effects may have happened.', '≤2.1.332', 'literal',
+    'createSyntheticErrorMessage, a turn a safety monitor blocked (2.1.335; the same words stand in 2.1.332): whether it had started is not said, so never «Not run»'),
+  row('system_ended_open', 'cancelled', 'prefix', "[Tool call not completed: the turn was ended by the system, not by the user, while an approval request was open, so the action awaiting approval did not run. Nobody refused it, so this is not the user's decision; ask again if it is still needed.]", '2.1.358', 'literal',
+    'by its words alone, from the strings of 2.1.358 (its source is not in the file): did not run, nobody refused it'),
+  row('system_ended_before', 'cancelled', 'prefix', '[Tool call skipped: the turn was ended by the system, not by the user, before this call ran. Nothing refused it and it had no effects; re-run it if still needed.]', '2.1.358', 'literal',
+    'by its words alone, from the strings of 2.1.358 (its source is not in the file): ended before it ran, no effects'),
+  row('system_ended_running', 'stopped', 'prefix', '[Tool call stopped while running: the turn was ended by the system, not by the user. Nothing refused it. It may have run in part or in full, so check whether it took effect before running it again.]', '2.1.358', 'literal',
+    'by its words alone, from the strings of 2.1.358 (its source is not in the file): stopped while running, never refused'),
+  row('task_stopped_before', 'cancelled', 'prefix', '[Tool call skipped: your task was stopped before this call ran. Run it only if a later message tells you to continue.]', '2.1.358', 'literal',
+    'by its words alone, from the strings of 2.1.358 (its source is not in the file): the task was stopped before this call ran'),
+  row('task_stopped', 'unknown', 'prefix', '[Tool call not completed: your task was stopped. The call may have run in part or in full. Run it again only if a later message tells you to continue.]', '2.1.358', 'literal',
+    'by its words alone, from the strings of 2.1.358 (its source is not in the file): it MAY have run, so neither «Not run» nor «stopped while it ran»'),
+  row('message_first', 'cancelled', 'contains', '[Tool call not run: a message from the user arrived first, so the user was not asked about this call. The call had no effects.]', '≤2.1.335', 'literal',
+    'the program itself denies a call while its question is still being made ready, for a message came first (2.1.335: behavior deny, this message): nobody was asked and nothing ran. Contains, not prefix: a denial no person was asked for can ride inside <tool_use_error>'),
+  row('script_over', 'cancelled', 'prefix', '[Tool call not made: the script that started this code has returned and none of its calls is still running, and after that the code it left behind can make no more calls. Nobody stopped or declined this call. To run these steps, await them inside one script.]', '≤2.1.335', 'literal',
+    'the script tool (2.1.335, the reason repl-script-over): code a script left behind made a call after the script had returned: the call was never made'),
   // ── the CLI itself says UNKNOWN ──
   row('kH', 'unknown', 'prefix', "[Tool call interrupted: the session ended before this call's result was recorded, so its outcome is unknown. Check whether it took effect before relying on it or running it again.]", '2.1.281', 'Gd',
     'the resume of a turn whose session ended mid-call (fHt @203295373 under wNo()) — the CLI\'s own word is unknown'),

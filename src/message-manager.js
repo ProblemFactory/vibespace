@@ -2962,10 +2962,11 @@ class MessageManager extends MessageWindow {
    *  request may replay AFTER its result and our control_response record after both (the buffer's
    *  end-appended control records), so the head is STASHED and raised by sealPendingAsks() only
    *  when a card or a helper's ask still reads unknown with it — a tool's own failure after an
-   *  allow never raises a card. */
+   *  allow never raises a card. A sentence that IS a row and says itself that the outcome is not
+   *  known (row B-6455) is no news about the program: nothing is noted for it. */
   _noteOutcomeDrift(text, emit) {
     const head = outcomeHead(text);
-    if (!head) return;
+    if (!head || permissionOutcome(text, true).row) return;
     if (!emit) { (this._outcomeDriftStash || (this._outcomeDriftStash = new Set())).add(head); return; }
     this._raiseOutcomeDrift(head, true);
   }

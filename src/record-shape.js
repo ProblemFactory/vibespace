@@ -629,6 +629,29 @@ SHAPES['claude:stream:system/status'].enums.compact_result = asSet(['success', '
 SHAPES['claude:stream:user'].blocks = CONTENT_BLOCK_TYPES;
 SHAPES['claude:stream:assistant'].blocks = CONTENT_BLOCK_TYPES;
 
+// WHAT CLAUDE CODE WRITES BESIDE A STOPPED CALL'S RESULT (row B-6455), read in the source of 2.1.335: createSyntheticErrorMessage and the method it
+// hands on to. Known by name; no run showed them. Nothing in src/ server.js data/bin reads one: the card is made from the result's text
+// (src/permission-outcome.js). A user row is judged by its content blocks alone, so none of them ever made a notice; test-record-shape §4d holds
+// the installed program's own method against this list, and a field or a kind that is not on it is red by its name.
+const STOP_335 = (what) => 'ignored — (2.1.335, from its source) ' + what;
+const STOP_FIELDS = Object.freeze({
+  toolDenialKind: STOP_335('why the call has no result of its own, one word (TOOL_DENIAL_KINDS)'),
+  toolDenialBeforeRun: STOP_335('true = the person\'s stop met a call that had not started, or that was refused before it could; else absent'),
+  interruptedByShutdown: STOP_335('on the person\'s stop: whether the stop was the program\'s own shutdown'),
+  toolLeftForMove: STOP_335('true = the turn paused before the call ran (left_for_move)'),
+  executedInput: STOP_335('the input the call was started with, where the program noted one'),
+});
+/** …and four more the same source reads beside them on a row whose call a person refused, by their names and by who asks for them (a compacted
+ *  conversation's note tells such a refusal again only where the person decided it and the call had not run). That method writes none of them. */
+const REFUSAL_FIELDS = Object.freeze({
+  toolDenialAfterRun: STOP_335('true = by its name the refusal came after the call had run'),
+  toolDenialFromHost: STOP_335('true = by its name the host decided it and not the person'),
+  permissionDecision: STOP_335('{source, …}: who decided; `user_reject` is the person'),
+  userFeedback: STOP_335('A PERSON\'S WORDS on the refusal; the card shows them from the result\'s own text'),
+});
+/** …and the words of toolDenialKind: the first three are that method's; the last is written where a permission rule refused a call. */
+const TOOL_DENIAL_KINDS = Object.freeze(['interrupted', 'cancelled', 'user-rejected', 'permission-rule']);
+
 // ── claude TRANSCRIPT twins (camelCase rows inside the JSONL envelope) ──
 Object.assign(SHAPES, {
   'claude:transcript:system/api_error': sh(['error', 'retryInMs', 'retryAttempt', 'maxRetries', 'source'], { nested: { error: API_ERROR_ERROR } }),
@@ -648,7 +671,7 @@ Object.assign(SHAPES, {
   'claude:transcript:system/scheduled_task_fire': sh(['content']),
   'claude:transcript:system/bridge_status': sh(['content', 'url']),
   'claude:transcript:system/session_title_changed': sh(['title']), // 2.1.288 (lane session-title-record) — discovery's title rung (discovery-facts titleFromRecord)
-  'claude:transcript:user': sh([], { blocks: CONTENT_BLOCK_TYPES }),
+  'claude:transcript:user': sh([], { blocks: CONTENT_BLOCK_TYPES, ignored: { ...STOP_FIELDS, ...REFUSAL_FIELDS }, enums: { toolDenialKind: TOOL_DENIAL_KINDS } }),
   'claude:transcript:assistant': sh([], { blocks: CONTENT_BLOCK_TYPES }),
   'claude:transcript:pr-link': sh(['sessionId', 'prNumber', 'prUrl', 'prRepository', 'timestamp']), // the same fact as code_change_published, persisted last-wins
 });
@@ -1106,4 +1129,4 @@ const RUN_CLI_VERSIONS = Object.freeze({
   '2.1.358': Object.freeze(['limit', 'refusal', 'paired']),
 });
 
-module.exports = { SCHEMA_CLI_VERSION, SCHEMA_CLI_VERSIONS, FIELDS_288, FIELDS_296, FIELDS_306, FIELDS_307, FIELDS_312, FIELDS_319, FIELDS_319_ELSEWHERE, FIELDS_321, FIELDS_321_ELSEWHERE, FIELDS_328, FIELDS_328_ELSEWHERE, FIELDS_332, FIELDS_332_ELSEWHERE, FIELDS_335, FIELDS_335_ELSEWHERE, ATTACHMENT_PAYLOADS, WORKFLOW_PROGRESS_ITEMS, ZOD_NON_RECORDS, TRANSCRIPT_KINDS, RUN_KINDS, FIELDS_RUN_358, RUN_CLI_VERSIONS, NOT_PLAYED, SHAPE_SINCE, SHAPES, ENVELOPES, OURS, isOurs, CONTENT_BLOCK_TYPES, CORPUS_KNOWN, INIT_UUIDS_MEASURED, DECLARED_UPSTREAM_UNSEEN, CORPUS_ONLY_SUBTYPES, carrierOf, shapeKeyOf, unknownFields, redactRecord, unknownFieldsSample, isSecretKey, keySegments };
+module.exports = { SCHEMA_CLI_VERSION, SCHEMA_CLI_VERSIONS, FIELDS_288, FIELDS_296, FIELDS_306, FIELDS_307, FIELDS_312, FIELDS_319, FIELDS_319_ELSEWHERE, FIELDS_321, FIELDS_321_ELSEWHERE, FIELDS_328, FIELDS_328_ELSEWHERE, FIELDS_332, FIELDS_332_ELSEWHERE, FIELDS_335, FIELDS_335_ELSEWHERE, ATTACHMENT_PAYLOADS, WORKFLOW_PROGRESS_ITEMS, ZOD_NON_RECORDS, TRANSCRIPT_KINDS, RUN_KINDS, FIELDS_RUN_358, RUN_CLI_VERSIONS, NOT_PLAYED, STOP_FIELDS, REFUSAL_FIELDS, TOOL_DENIAL_KINDS, SHAPE_SINCE, SHAPES, ENVELOPES, OURS, isOurs, CONTENT_BLOCK_TYPES, CORPUS_KNOWN, INIT_UUIDS_MEASURED, DECLARED_UPSTREAM_UNSEEN, CORPUS_ONLY_SUBTYPES, carrierOf, shapeKeyOf, unknownFields, redactRecord, unknownFieldsSample, isSecretKey, keySegments };

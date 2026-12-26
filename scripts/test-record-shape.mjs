@@ -150,13 +150,98 @@ function contentChainOf(body, names) {
   }
   return null;
 }
+/** PURE: a method's body from its opening brace on, that brace closed (strings kept whole), at most SITE_WINDOW characters */
+function bodyFrom(text, open) {
+  let d = 0, q = null;
+  for (let i = open; i < Math.min(text.length, open + SITE_WINDOW); i++) {
+    const ch = text[i];
+    if (q) { if (ch === '\\') i++; else if (ch === q) q = null; continue; }
+    if (ch === '"' || ch === "'" || ch === '`') q = ch;
+    else if ('([{'.includes(ch)) d++;
+    else if (')]}'.includes(ch) && --d === 0) return text.slice(open, i + 1);
+  }
+  return '';
+}
+/** 2.1.335 (the hosted run 52009429851): the method HANDS ITS ARGUMENTS ON, whole, `createSyntheticErrorMessage(...e){…{...this.syntheticErrorRow(...e),…}}`:
+ *  the one method of its own it hands them to holds the text → { to, body: its own }, or null (it takes its arguments one by one, or hands them to none or two) */
+function handedOn(text) {
+  const m = new RegExp(`createSyntheticErrorMessage\\(\\.\\.\\.(${CS_ID})\\)\\{`).exec(text);
+  if (!m) return null;
+  const body = bodyFrom(text, m.index + m[0].length - 1), to = new Set([...body.matchAll(new RegExp(`this\\.(${CS_ID})\\(\\.\\.\\.${csE(m[1])}\\)`, 'g'))].map((x) => x[1]));
+  return to.size === 1 ? { to: [...to][0], body } : null;
+}
+// EVERY SENTENCE THE METHOD WRITES, not the corrections alone (row B-6455): 2.1.335 names three that stand on neither of the program's lists, so
+// no dump shows them. Each `content:` of its body that is no list is read to its last choice, and each name to the text the bundle declares under it.
+const foldText = (t) => String(t).replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\[nrt]/g, ' ').replace(/\\(.)/g, '$1').replace(/\s+/g, ' ').trim();
+/** PURE: the expression that begins at `i`, up to the comma, semicolon or bracket that ends it (strings and brackets kept whole) */
+function exprAt(s, i) {
+  let d = 0, q = null, j = i;
+  for (; j < s.length; j++) {
+    const ch = s[j];
+    if (q) { if (ch === '\\') j++; else if (ch === q) q = null; continue; }
+    if (ch === '"' || ch === "'" || ch === '`') q = ch;
+    else if ('([{'.includes(ch)) d++;
+    else if (')]}'.includes(ch)) { if (--d < 0) break; } else if (d === 0 && (ch === ',' || ch === ';')) break;
+  }
+  return s.slice(i, j);
+}
+/** PURE: the texts a bundle declares under a name, `name="…"` or a template (each `${other}` filled in), twenty characters or more: a minifier uses a name again elsewhere */
+function textsOf(text, name, depth = 0) {
+  const out = [];
+  for (const q of ['"', '`']) for (let i = text.indexOf(`${name}=${q}`); i >= 0; i = text.indexOf(`${name}=${q}`, i + 1)) {
+    if (/[\w$.]/.test(text[i - 1] || '')) continue;
+    const at = i + name.length + 2;
+    let j = at;
+    while (j < text.length && j < at + SITE_WINDOW && text[j] !== q) j += text[j] === '\\' ? 2 : 1;
+    if (text[j] !== q) continue;
+    let said = [text.slice(at, j)];
+    if (q === '`') for (const [whole, other] of said[0].matchAll(/\$\{([\w$]+)\}/g)) { const o = depth < 2 ? textsOf(text, other, depth + 1) : []; if (o.length) said = said.flatMap((x) => o.map((y) => x.split(whole).join(y))); }
+    for (const x of said.map(foldText)) if (x.length >= 20) out.push(x);
+  }
+  return out;
+}
+/** PURE: what a method's body writes as a call's result → [{ leaf, texts }]; a call round the text is taken off (`dae(…)` lays a note BEHIND it), a name
+ *  declared in the body is followed to its own choice; texts [] = the bundle declares no text under that name, or the leaf is no name at all */
+function sentencesOf(text, body) {
+  const out = new Map();
+  const read = (expr, before, depth) => {
+    for (const { leaf } of chainLeaves(expr)) {
+      const call = new RegExp(`^${CS_ID}\\(([^]*)\\)$`).exec(leaf);
+      if (call && depth < 4 && balancedText(call[1])) { read(call[1], before, depth + 1); continue; }
+      if (/^"(?:[^"\\]|\\.)*"$/.test(leaf)) { out.set(leaf, [foldText(leaf.slice(1, -1))]); continue; }
+      if (!new RegExp(`^${CS_ID}$`).test(leaf)) { out.set(leaf, []); continue; }
+      let own = -1;
+      for (const m of before.matchAll(new RegExp(`(?<![\\w$.])${csE(leaf)}=(?![=>])`, 'g'))) own = m.index;
+      if (own >= 0 && depth < 4) read(exprAt(before, own + leaf.length + 1), before.slice(0, own), depth + 1);
+      else out.set(leaf, textsOf(text, leaf));
+    }
+  };
+  for (const m of body.matchAll(/(?<![\w$.])content:(?!\[)/g)) { const at = m.index + m[0].length; read(exprAt(body, at), body.slice(0, at), 0); }
+  return [...out].map(([leaf, texts]) => ({ leaf, texts }));
+}
+// a row's text with nothing behind it but the plain instruction to stop says no more of the call than the row does ($Wn is ett and this)
+const STOP_BEHIND = ' STOP what you are doing and wait for the user to tell you how to proceed.';
+/** PURE: the table's row of a sentence: its own text, or its text and STOP_BEHIND. Any other word behind it (a correction) needs a row of its own. */
+const rowSaying = (said, rows) => rows.find((r) => foldText(r.text) === said) || rows.find((r) => foldText(r.text) + STOP_BEHIND === said) || null;
+/** PURE: the sentences no row of the table knows, each `name = its text` */
+const strangersOf = (told, rows) => told.filter((x) => !x.texts.some((t) => rowSaying(t, rows))).map((x) => `${x.leaf} = ${x.texts.length ? x.texts.map((t) => JSON.stringify(t.slice(0, 700))).join(' | ') : 'no text declared under that name'}`);
+/** PURE: the fields a method's body writes into the row, and the words of toolDenialKind, that src/record-shape.js does not name → { fields, kinds, strange } */
+const NOT_OF_THE_ROW = new Set(['type', 'content', 'is_error', 'tool_use_id', 'now']); // the content block's own four, and the clock handed to the row's maker
+function stopFieldsOf(body, env, spec) {
+  const bare = body.replace(/"(?:[^"\\]|\\.)*"/g, '""');
+  const fields = [...new Set([...bare.matchAll(/[{,]([A-Za-z_$][\w$]*):/g)].map((m) => m[1]))].filter((f) => !NOT_OF_THE_ROW.has(f)).sort();
+  const kinds = [...new Set([...body.matchAll(/toolDenialKind:"([^"]+)"/g)].map((m) => m[1]))].sort();
+  return { fields, kinds, strange: [...fields.filter((f) => !env.has(f) && !spec.known.has(f) && !spec.ignored.has(f)), ...kinds.filter((k) => !(spec.enums.toolDenialKind || new Set()).has(k)).map((k) => 'toolDenialKind=' + k)] };
+}
 function correctionSiteOf(text, wwName, corrs) {
   const cs = corrs.map((c) => (typeof c === 'string' ? { name: c, row: null } : c));
-  const out = { sig: null, site: null, chain: null, leaves: [], judged: [], wwDefault: false, caller: null, callerArg: null, callerArgs: [], ran: false, misses: [] };
+  const out = { sig: null, on: null, body: '', site: null, chain: null, leaves: [], judged: [], wwDefault: false, caller: null, callerArg: null, callerArgs: [], ran: false, misses: [] };
   // (1) the signature: FOUR parameters or more (a later one may carry a default), the second compared to "user_interrupted" first thing
-  const sm = new RegExp(`createSyntheticErrorMessage\\((${CS_ID}),(${CS_ID}),(${CS_ID}),(${CS_ID})((?:,${CS_ID}(?:=[^,(){}]{1,16})?){0,4})\\)\\{if\\((?:\\2==="user_interrupted"|"user_interrupted"===\\2)\\)`).exec(text);
+  const hand = handedOn(text), method = (out.on = hand ? hand.to : null) || 'createSyntheticErrorMessage';
+  const sm = new RegExp(`${csE(method)}\\((${CS_ID}),(${CS_ID}),(${CS_ID}),(${CS_ID})((?:,${CS_ID}(?:=[^,(){}]{1,16})?){0,4})\\)\\{if\\((?:\\2==="user_interrupted"|"user_interrupted"===\\2)\\)`).exec(text);
+  if (sm) out.body = bodyFrom(text, sm.index + sm[0].indexOf('){') + 1);
   if (sm) out.sig = { at: sm.index, params: [...sm.slice(1, 5), ...(sm[5] ? sm[5].slice(1).split(',').map((p) => p.split('=')[0]) : [])], text: sm[0] };
-  else out.misses.push('the signature createSyntheticErrorMessage(a,b,c,d[,…]){if(b==="user_interrupted")');
+  else out.misses.push(`the signature ${method}(a,b,c,d[,…]){if(b==="user_interrupted")`);
   // (2) THE CONTENT CHAIN inside that body: every correction a LEAF judged by ITS OWN condition; ww the default (every condition false)
   if (sm && wwName) {
     const body = text.slice(sm.index, sm.index + SITE_WINDOW);
@@ -238,6 +323,8 @@ function correctionEvidence(text, corrNames, cap = 300) {
     }
     if (!k) lines.push(`a use of ${n}: NONE in the bundle (only its declaration)`);
   }
+  const on = (handedOn(text) || {}).to, body = on ? text.indexOf('{', text.search(new RegExp(`(?<![\\w$.])${csE(on)}\\([^(){}]{0,200}(?:\\{\\}[^(){}]{0,40})?\\)\\{`))) : -1;
+  if (on) lines.push(`the method it hands its arguments on to, ${on} @${body}: ${body < 0 ? '"declared nowhere"' : JSON.stringify(text.slice(Math.max(0, body - 100), body + 1500))}`);
   for (const [needle, max] of [['createSyntheticErrorMessage(', 3], ['callRunning===', 2]]) {
     let i = -1, k = 0;
     while (k < max && (i = text.indexOf(needle, i + 1)) >= 0) { at(needle, i); k++; }
@@ -640,6 +727,39 @@ console.log('§4 the BINARY ORACLE — the installed claude\'s zod union vs the 
     ok('§4d …the chain parser keeps strings, brackets, `?.` and `??` whole: a ternary inside a call and a string holding «?» and «:» stay one leaf\'s condition', JSON.stringify(chainLeaves('a?.b??c?f(x?1:2):"q?:r"').map((l) => [l.leaf, l.path.map((p) => p.cond + (p.truth ? '+' : '-'))])) === JSON.stringify([['f(x?1:2)', ['a?.b??c+']], ['"q?:r"', ['a?.b??c-']]]));
     const ev = correctionEvidence(B328, C2.map((c) => c.name)), none = correctionEvidence('var nHn=`x`;', ['nHn']);
     ok('§4d …a red carries THE BUNDLE\'S OWN TEXT: one excerpt per USE of each correction (never its declaration), createSyntheticErrorMessage( and callRunning===, each at most 300 characters; a correction never used says NONE', ev.filter((l) => /^a use of nHn @/.test(l)).length === 1 && ev.filter((l) => /^a use of rHn @/.test(l)).length === 1 && ev.filter((l) => /^createSyntheticErrorMessage\( @/.test(l)).length === 2 && ev.some((l) => /^callRunning=== @/.test(l)) && ev.every((l) => JSON.parse(l.slice(l.indexOf(': ') + 2)).length <= 300) && /^a use of nHn: NONE/.test(none[0]), ev);
+    // 2.1.335 AS THE HOSTED RUN MET IT (52009429851; its source read by the coordinator): the method hands its arguments on, whole, and the one it hands
+    // them to names seven texts beside the refusal and its two corrections. The bundle is made up in that shape; its sentences are the table's own rows.
+    const ROWS = require(path.join(REPO, 'src/permission-outcome.js')).PERMISSION_OUTCOME_ROWS, rowText = (id) => ROWS.find((r) => r.id === id).text, q = JSON.stringify;
+    const tail = (id) => rowText(id).slice(rowText('ww').length);
+    const row335 = (content, kind, more) => 'je({content:[{type:"tool_result",content:' + content + ',is_error:!0,tool_use_id:e}],toolUseResult:M1e,' + (kind ? 'toolDenialKind:"' + kind + '",' : '') + more + 'sourceToolAssistantUUID:r.uuid,now:this.now})';
+    const B335 = 'var Yq=' + q(rowText('ok')) + ',FWn=' + q(rowText('FWn')) + ',jLe=' + q(rowText('jLe')) + ',n0=' + q(rowText('pb')) + ',XCe=' + q(rowText('pBe')) + ',$Wn=`' + rowText('ett') + '\n\n' + STOP_BEHIND.trim() + '`;'
+      + 'var Tp=' + q(rowText('ww')) + ',Kxt=`${Tp}' + tail('m9t') + '`,qBn=`${Tp}' + tail('rHn') + '`;function iu(e,o){return e.callRunning===!0&&o!==null}'
+      + 'class Qx{createSyntheticErrorMessage(...e){let{executedInput:n}=this.tools.find((r)=>r.id===e[0])?.startedHere??{};return{...this.syntheticErrorRow(...e),...n&&{executedInput:n}}}'
+      + 'syntheticErrorRow(e,n,r,g,y=!1,h=!1){if(n==="user_interrupted"){let E=Ci(this.signal().reason),A=lx(this.signal()),x=X();if(E==="turn-abort"||A||x){let F=x?jLe:A?FWn:Yq;return ' + row335('F', 'interrupted', '') + '}'
+      + 'if(E==="background")return ' + row335('dae(n0)', 'cancelled', '') + ';let R=this.tools.find((F)=>F.id===e),P=R!==void 0&&R.callStarted!==!0;'
+      + 'return ' + row335('dae(R?.gotNoResult?$Wn:y?qBn:g&&(E==="remote-cancel"||h&&dXn(this.signal()))?Kxt:Tp)', 'user-rejected', 'toolDenialBeforeRun:P?!0:void 0,interruptedByShutdown:QP(this.signal()),') + '}'
+      + 'if(n==="left_for_move")return{...' + row335('XCe', 'cancelled', '') + ',toolLeftForMove:!0};return ' + row335(q(rowText('streaming_fallback')), '', '') + '}getAbortReason(e){return null}}'
+      + 'x.createSyntheticErrorMessage(e.id,"user_interrupted",e.assistantMessage,iu(e),e.keepsOwnErrorAfterEsc,e.answered);';
+    const C5 = [{ name: 'Kxt', row: 'm9t' }, { name: 'qBn', row: 'rHn' }];
+    const put335 = (from, to) => { if (B335.split(from).length !== 2) throw new Error('§4d control: the made-up 2.1.335 does not hold once ' + from); return B335.split(from).join(to); };
+    const r335 = correctionSiteOf(B335, 'Tp', C5), told335 = sentencesOf(B335, r335.body);
+    ok('§4d 2.1.335 HANDS ITS ARGUMENTS ON, and the reader follows: syntheticErrorRow by its name, its six parameters, the chain with a new first choice, Kxt under g, qBn under y, Tp the default, the caller\'s six arguments', r335.ok && r335.on === 'syntheticErrorRow' && r335.sig.params.join() === 'e,n,r,g,y,h' && r335.judged.map((j) => `${j.name}:${j.param}:${j.held}`).join() === 'Kxt:g:true,qBn:y:true' && r335.callerArg === 'iu' && r335.misses.length === 0, r335);
+    ok('§4d …RED CONTROL: the reader before it (the four-parameter forms, and any that spells the method\'s own signature) finds none there (the hosted run 52009429851 red, in its shape)', !fourOnly(B335) && !new RegExp(`createSyntheticErrorMessage\\(${CS_ID},${CS_ID},${CS_ID},${CS_ID}`).test(B335) && handedOn(B328) === null);
+    const two335 = correctionSiteOf(put335('return{...this.syntheticErrorRow(...e),', 'return{...this.syntheticErrorRow(...e),...this.other(...e),'), 'Tp', C5), none335 = correctionSiteOf(put335('...this.syntheticErrorRow(...e),', '...this.syntheticErrorRow(e[0]),'), 'Tp', C5);
+    ok('§4d …RED: a method that hands its arguments on to TWO, or to none, is followed nowhere: the signature is missed by its name', [two335, none335].every((r) => !r.ok && r.on === null && r.misses.some((m) => /^the signature createSyntheticErrorMessage\(/.test(m))), { two335, none335 });
+    ok('§4d EVERY SENTENCE that method writes is read, each choice to its last leaf and a local name to its own declaration: the refusal, its two corrections, and the seven others, the three on neither of the program\'s lists among them', told335.map((x) => x.leaf.slice(0, 18)).sort().join() === ['$Wn', 'FWn', 'Kxt', 'Tp', 'XCe', 'Yq', 'jLe', 'n0', 'qBn', q(rowText('streaming_fallback')).slice(0, 18)].sort().join() && told335.every((x) => x.texts.length === 1), told335.map((x) => [x.leaf.slice(0, 18), x.texts.length]));
+    ok('§4d …and each is a row of src/permission-outcome.js, by its own text; $Wn is the row ett with the plain instruction to stop behind it', strangersOf(told335, ROWS).length === 0 && rowSaying(told335.find((x) => x.leaf === '$Wn').texts[0], ROWS).id === 'ett' && rowSaying(told335.find((x) => x.leaf === 'qBn').texts[0], ROWS).id === 'rHn', strangersOf(told335, ROWS));
+    const strange335 = (t, rows = ROWS) => strangersOf(sentencesOf(t, correctionSiteOf(t, 'Tp', C5).body), rows);
+    const newWords = strange335(put335(q(rowText('FWn')), '"[Tool call did not complete: words a later build may say.]"')), gone335 = strange335(put335(',jLe=' + q(rowText('jLe')), '')), third335 = strange335(put335(STOP_BEHIND.trim() + '`', 'Correction to the text above: the call did run.`')), noRow = strange335(B335, ROWS.filter((r) => !['ett', 'FWn', 'jLe'].includes(r.id)));
+    ok('§4d …RED, each by its NAME and with its WORDS: a sentence the table does not know, a name the bundle declares no text under, a known text with a correction behind it, and the table without the three rows (the tree before this one)', newWords.length === 1 && /^FWn = "\[Tool call did not complete: words a later build may say\.\]"$/.test(newWords[0]) && gone335.join() === 'jLe = no text declared under that name' && third335.length === 1 && /^\$Wn = .*Correction to the text above/.test(third335[0]) && noRow.map((x) => x.split(' ')[0]).sort().join() === '$Wn,FWn,jLe', { newWords, gone335, third335, noRow });
+    ok('§4d …a name used again elsewhere in the bundle for another text does not hide the row, and a text in pieces over two lines is one text', strange335('var FWn="another chunk\'s text of some length";' + B335).length === 0 && strange335(B335.split('\n\n').join('\n')).length === 0);
+    const ENV = R.ENVELOPES['claude:transcript'], USER = R.SHAPES['claude:transcript:user'], fieldsOf335 = (t) => stopFieldsOf((handedOn(t) || { body: '' }).body + correctionSiteOf(t, 'Tp', C5).body, ENV, USER);
+    const f335 = fieldsOf335(B335), fNew = fieldsOf335(put335('toolLeftForMove:!0', 'toolLeftForMove:!0,toolHalted:!0')), kNew = fieldsOf335(put335('"left_for_move")return{...je({content:[{type:"tool_result",content:XCe,is_error:!0,tool_use_id:e}],toolUseResult:M1e,toolDenialKind:"cancelled"', '"left_for_move")return{...je({content:[{type:"tool_result",content:XCe,is_error:!0,tool_use_id:e}],toolUseResult:M1e,toolDenialKind:"paused"'));
+    ok('§4d THE FIELDS beside a stopped call\'s result are named in src/record-shape.js: STOP_FIELDS is exactly what the method writes over the envelope, each with its reason, and the three kinds are of TOOL_DENIAL_KINDS', f335.strange.length === 0 && f335.fields.filter((f) => !ENV.has(f)).join() === Object.keys(R.STOP_FIELDS).sort().join() && Object.keys(R.STOP_FIELDS).every((f) => /\(2\.1\.335, from its source\)/.test(USER.ignored.get(f) || '')) && f335.kinds.join() === 'cancelled,interrupted,user-rejected' && f335.kinds.every((k) => R.TOOL_DENIAL_KINDS.includes(k)), f335);
+    ok('§4d …and the four the source reads beside them on a person\'s refusal are named too, none of them written by that method', Object.keys(R.REFUSAL_FIELDS).sort().join() === 'permissionDecision,toolDenialAfterRun,toolDenialFromHost,userFeedback' && Object.keys(R.REFUSAL_FIELDS).every((f) => /\(2\.1\.335, from its source\)/.test(USER.ignored.get(f) || '') && !f335.fields.includes(f)));
+    ok('§4d …RED: a field and a kind a later build adds are named', fNew.strange.join() === 'toolHalted' && kNew.strange.join() === 'toolDenialKind=paused', { fNew, kNew });
+    const ev335 = correctionEvidence(B335, C5.map((c) => c.name));
+    ok('§4d …and the evidence of a red shows the method it hands on to, from its own signature to the content chain and past it', ev335.some((l) => /^the method it hands its arguments on to, syntheticErrorRow @\d+: /.test(l) && l.includes('syntheticErrorRow(e,n,r,g,y=!1,h=!1){') && l.includes('gotNoResult?$Wn')), ev335);
     const me = read('scripts/test-record-shape.mjs'); // the needles in two pieces: this pin's own line never matches itself
     ok('§4d …the live leg reads the installed bundle through this reader with each correction\'s ROW, prints the WHOLE chain, and on a red the evidence to STDERR (the runner shows a red suite\'s stderr whole)', me.includes('const cs = correction' + 'SiteOf(text, sw ? sw.name : null, corrRows);') && me.includes('if (!good) for (const [k, l] of correction' + 'Evidence(text, corr.map((x) => x.name)).entries()) console.error(') && me.includes('the content chain, as the bundle ' + 'has it'));
   }
@@ -752,13 +872,20 @@ console.log('§4 the BINARY ORACLE — the installed claude\'s zod union vs the 
             // r2934: each correction judged by the ROW of its own text (CORRECTION_CONDITION), never one condition for all
             const corrRows = corr.map((x) => ({ name: x.name, row: (PO.PERMISSION_OUTCOME_ROWS.find((y) => y.text === x.text) || {}).id || null }));
             const cs = correctionSiteOf(text, sw ? sw.name : null, corrRows);
-            const said = cs.sig ? `createSyntheticErrorMessage(${cs.sig.params.join(',')})` : 'createSyntheticErrorMessage(?)';
+            const said = `${cs.on ? `createSyntheticErrorMessage(…), which hands on to ${cs.on}` : 'createSyntheticErrorMessage'}(${cs.sig ? cs.sig.params.join(',') : '?'})`;
             console.log(`    §4d the content chain, as the bundle has it: ${cs.site ? JSON.stringify(cs.site.text.slice(0, 600)) : 'NOT FOUND'} · ${said} · caller ${cs.caller ? JSON.stringify(cs.caller.slice(0, 200)) : 'NOT FOUND'} · ${cs.judged.map((j) => `${j.name} (row ${j.row}) under ${j.param || '?'}: ${j.held ? 'held' : 'NOT held'}`).join(' · ')} · rows ${rowsOf.map(([n, r]) => n + ' → ' + r).join(', ')}`);
             if (cs.site) console.error(`    §4d the content chain, as the bundle has it (not a leg; whole, up to 600 characters): ${JSON.stringify(cs.site.text.slice(0, 600))}`);
             const good = !!sw && cs.ok && rowsOf.every(([, r]) => / stopped$/.test(r));
             const conds = corrRows.map((c) => `${c.name} (row ${c.row}) under ${(CORRECTION_CONDITION[c.row] || {}).words || 'NO CONDITION ROW'}`).join('; ');
             oracleOk(`§4d the ${corr.length} correction(s) ${corr.map((x) => x.name).join(', ')} are written ONLY in the user_interrupted branch of ${said} (a person's Stop), each under ITS OWN condition — ${conds} — ${sw ? sw.name : 'ww'} the default; the caller hands ${cs.callerArgs.length ? cs.callerArgs.join(', ') : '?'}; and each is the table's row of ITS OWN text, outcome stopped (never denied); every local name read, none spelled`,
               good, { misses: cs.misses, chain: cs.chain ? cs.chain.slice(0, 300) : null, judged: cs.judged.map((j) => ({ name: j.name, row: j.row, param: j.param, held: j.held })), wwDefault: cs.wwDefault, rowsOf, sig: cs.sig ? cs.sig.params : null, caller: !!cs.caller, ran: cs.ran, evidence: 'the bundle\'s own text: on stderr, «§4d evidence» lines and the whole content chain' });
+            // …and EVERY sentence that method writes, the ones on neither of the program's lists too, with the fields it writes beside them (row B-6455)
+            const told = sentencesOf(text, cs.body), strangers = strangersOf(told, PO.PERMISSION_OUTCOME_ROWS), readWhole = !!sw && [sw.name, ...corr.map((x) => x.name)].every((n) => told.some((x) => x.leaf === n));
+            oracleOk(`§4d every sentence ${said} writes as a call's result is a row of src/permission-outcome.js, those on neither of the program's lists too: ${told.map((x) => { const r = x.texts.map((t) => rowSaying(t, PO.PERMISSION_OUTCOME_ROWS)).find(Boolean); return x.leaf.slice(0, 40) + ' → ' + (r ? r.id + ' ' + r.outcome : 'NO ROW'); }).join(', ') || '(none read)'}`,
+              readWhole && strangers.length === 0, { readWhole, strangers });
+            if (!readWhole || strangers.length) for (const x of strangers.length ? strangers : ['the method\'s body, as far as it was read: ' + JSON.stringify(cs.body.slice(0, 3000))]) console.error(`    §4d a sentence no row knows (not a leg; its whole text, for the table) — ${x}`);
+            const hand = handedOn(text), f = stopFieldsOf((hand ? hand.body : '') + cs.body, R.ENVELOPES['claude:transcript'], R.SHAPES['claude:transcript:user']);
+            oracleOk(`§4d every field it writes beside the result, and every word of toolDenialKind, is named in src/record-shape.js: ${f.fields.join(', ')} · ${f.kinds.join(', ')}`, f.fields.includes('toolDenialKind') && f.kinds.length > 0 && f.strange.length === 0, f.strange);
             if (!good) for (const [k, l] of correctionEvidence(text, corr.map((x) => x.name)).entries()) console.error(`    §4d evidence ${k + 1} (not a leg; the bundle's own text where the reader looked) — ${l}`);
           }
         }
