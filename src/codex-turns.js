@@ -71,6 +71,20 @@ function opensTurn(item) {
   return item.role === 'user' ? !programsOwn(item) || saysGoalOn(item) : saysGoalOn(item);
 }
 
+/** WHAT THE AGENT SAID IN A RECORD (r17797). Two writers tell one message: the program, in its own file, and the wrapper, in the stream it keeps.
+ *  Their records never had the same fields, and the program's gains some with a version (`status` beside the message, `annotations` and
+ *  `logprobs` in each block of it). So a message is known by what a reader gets of it, NAMED here, and nothing a record holds beside that makes
+ *  a stranger of it. → { kind, text, phase }, or null: no message or thought of the agent's, or one without a word */
+function saidOf(item) {
+  const kind = item && item.type === 'reasoning' ? 'reasoning' : item && item.type === 'message' && item.role === 'assistant' ? 'message' : '';
+  if (!kind) return null;
+  const words = (parts, only) => (Array.isArray(parts) ? parts : []).map((p) => (p && (!only || p.type === only) && typeof p.text === 'string' ? p.text : '')).join('');
+  const text = kind === 'message' ? words(item.content, 'output_text') : words(item.summary) || words(item.content);
+  return text ? { kind, text, phase: kind === 'message' && typeof item.phase === 'string' ? item.phase : '' } : null;
+}
+/** the lines both write of one thing that happened, which no id of theirs joins: a turn stopped, a compaction, a review begun and ended */
+const TOLD_TWICE = new Set(['turn_aborted', 'context_compacted', 'entered_review_mode', 'exited_review_mode']);
+
 const V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-/i;
 /** did turn `a` begin after turn `b`? By the order their begins were read in (`placeOf`: a turn → its number, undefined = not read);
  *  else by the ids: a v7 id's first 48 bits are its time (measured at 0.177.3). Not known: no */
@@ -91,4 +105,4 @@ function takenBack({ before = '', after, through = '', since = [], at = 0 }, pla
   return (turn) => !stands(turn) && (after === null || (typeof after === 'string' && beganAfter(turn, after, placeOf)));
 }
 
-module.exports = { turnOfItem, programsNote, programsOwn, opensTurn, beganAfter, takenBack };
+module.exports = { turnOfItem, saidOf, TOLD_TWICE, programsNote, programsOwn, opensTurn, beganAfter, takenBack };

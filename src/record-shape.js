@@ -635,12 +635,12 @@ Object.assign(SHAPES, {
   'codex:rollout:item/UserMessage': sh(['type', 'id', 'content', 'client_id']),
   'codex:rollout:item/CollabAgentToolCall': sh(['type', 'id', 'tool', 'status', 'sender_thread_id', 'receiver_thread_ids', 'receiver_agents', 'agents_states']),
   'codex:rollout:item/ContextCompaction': sh(['type', 'id']),
-  'codex:rollout:response_item/function_call': sh(['type', 'id', 'name', 'namespace', 'arguments', 'call_id', 'internal_chat_message_metadata_passthrough']),
+  'codex:rollout:response_item/function_call': sh(['type', 'id', 'status', 'name', 'namespace', 'arguments', 'call_id', 'internal_chat_message_metadata_passthrough']),
   'codex:rollout:response_item/function_call_output': sh(['type', 'id', 'call_id', 'output', 'is_error', 'internal_chat_message_metadata_passthrough']),
   'codex:rollout:response_item/custom_tool_call': sh(['type', 'id', 'status', 'call_id', 'name', 'input', 'internal_chat_message_metadata_passthrough']),
   'codex:rollout:response_item/custom_tool_call_output': sh(['type', 'id', 'call_id', 'output', 'internal_chat_message_metadata_passthrough']),
   'codex:rollout:response_item/reasoning': sh(['type', 'id', 'summary', 'encrypted_content', 'content', 'internal_chat_message_metadata_passthrough']),
-  'codex:rollout:response_item/message': sh(['type', 'id', 'role', 'content', 'phase', 'internal_chat_message_metadata_passthrough']),
+  'codex:rollout:response_item/message': sh(['type', 'id', 'role', 'status', 'content', 'phase', 'internal_chat_message_metadata_passthrough']),   // `status`: in each assistant message since October, and in each call (r17797; the bytes of 0.177.3: scripts/fixtures/codex-taken-back-0.177.3.json)
   'codex:rollout:response_item/agent_message': sh(['type', 'id', 'author', 'recipient', 'content', 'phase', 'delivery', 'msg_type', 'internal_chat_message_metadata_passthrough']),
 });
 

@@ -55,7 +55,7 @@ function ringOf(n, { userTurn = true } = {}) {
       out.push(bubble(later(r.timestamp, -30), words, id), bubble(later(r.timestamp, -25), words, id), event(r.timestamp, 'task_started', { turn_id: r.payload.turn_id }));
       if (userTurn) out.push(event(later(r.timestamp, 3), 'user_turn', { msg_id: id, turn_id: r.payload.turn_id, began: true }));
     } else if (t === 'task_complete') out.push(event(r.timestamp, t, { turn_id: r.payload.turn_id }));
-    else if (p && p.role === 'assistant') { const { id, internal_chat_message_metadata_passthrough: md, ...rest } = p; out.push({ timestamp: r.timestamp, type: 'response_item', payload: { ...rest, item_id: id, thread_id: ONE, turn_id: md.turn_id } }); }
+    else if (p && p.role === 'assistant') { const { id, internal_chat_message_metadata_passthrough: md } = p; out.push({ timestamp: r.timestamp, type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: p.content.map((b) => b.text).join('') }], phase: null, item_id: id, thread_id: ONE, turn_id: md.turn_id } }); }
   }
   return out;
 }
@@ -271,7 +271,7 @@ console.log('— ⑦ a take-back somebody else made');
   const back = (fields) => { const mm = with3(), ops = live(mm, [event(DONE_AT, 'thread_reverted', { thread_id: ONE, ...fields })]); return { mm, ops }; };
   const one = back({ after_turn_id: TURN[15] }), all = back({ after_turn_id: null }), none = back({});
   ok(page(one.mm.messages) === '15 (15) ~16~ ~(16)~ [back 2/1]' && !one.ops.some((o) => o.subtype === 'rewind-answer') && one.ops.some((o) => o.subtype === 'rewound' && !('requestId' in o.data)), 'struck from the first turn after the last one that stands, one notice; it answers nobody\'s press, and says so', page(one.mm.messages));
-  ok(page(all.mm.messages) === '~15~ ~(15)~ ~16~ ~(16)~ [back 5/2]', 'no turn stands: every card of a turn is struck (the fifth: the notice of a field this release has no row for)', page(all.mm.messages));
+  ok(page(all.mm.messages) === '~15~ ~(15)~ ~16~ ~(16)~ [back 4/2]', 'no turn stands: every card of a turn is struck', page(all.mm.messages));
   ok(page(none.mm.messages) === '15 (15) 16 (16) [back unread]', 'the program could not say which turns stand: nothing is struck, the notice says that it could not be read', page(none.mm.messages));
   const Whose = red(MANAGER, 'this._takeBack({ after, through', 'this._takeBack({ after: undefined, through', 'which').CodexMessageManager, w = managed([], Whose); live(w, [...R3, event(DONE_AT, 'thread_reverted', { thread_id: ONE, after_turn_id: TURN[15] })]);
   ok(page(w.messages) === '15 (15) 16 (16) [back ?]', 'RED (the last standing turn not read): what went still stands on the page', page(w.messages));
@@ -340,7 +340,7 @@ console.log('— ⑨ the press: «Rewind to here»');
   ok(press(a, 15).reason === 'pending' && a.wrote.length === 1, 'one at a time: a second press waits for the answer');
   live(a.mm, [event(ASKED_AT, 'rewind_out', { request_id: id, before_turn_id: TURN[16], at: Date.parse(ASKED_AT) }), event(DONE_AT, 'rewind_answer', { request_id: id, before_turn_id: TURN[16], result: { path: null } })]);
   const next = press(a, 15, { seen: 15, dryRun: true });
-  ok(page(a.mm.messages) === '15 (15) ~16~ ~(16)~ [back 2/1]' && next.ok && next.taken === 3 && next.turns === 1, 'answered: the next press is free, and counts only what still stands', [page(a.mm.messages), next]);
+  ok(page(a.mm.messages) === '15 (15) ~16~ ~(16)~ [back 2/1]' && next.ok && next.taken === 2 && next.turns === 1, 'answered: the next press is free, and counts only what still stands', [page(a.mm.messages), next]);
   const b = sitting([kind('paginated'), ...R3]), refusals = [['a page that has not shown the newest message', { seen: 15 }, 'page-behind'], ['a running turn', { over: { _isStreaming: true } }, 'turn-running'], ['no process', { over: { _isStreaming: false, pty: null } }, 'stopped']];
   const got = refusals.map(([, o]) => press(b, 16, o).reason);
   b.s.pty = { write: (l) => b.wrote.push(l) }; b.mm._queue = [{ id: 'q', msgId: 'm-9' }]; got.push(press(b, 16).reason);
@@ -357,7 +357,7 @@ console.log('— ⑨ the press: «Rewind to here»');
   const upAbove = (door) => { const up = sitting([kind('paginated'), ...R3]), last = up.mm.messages.at(-1).id, high = (more) => press(up, 15, { seen: 15, shownTo: last, door, ...more }), was = high({ dryRun: true }); live(up.mm, goalTurn);
     const now = high({ dryRun: true }), late = high({ expectTaken: was.taken, expectTurns: was.turns }); return [`${was.taken}/${was.turns}`, `${now.taken}/${now.turns}`, late.reason || 'taken', up.wrote.length, high({ expectTaken: now.taken, expectTurns: now.turns }).reason || 'taken'].join(); };
   const above = upAbove(), aboveR = upAbove(red(DOOR, ' || (Number.isFinite(expectTurns) && expectTurns !== plan.turns)', '', 'turns-uncompared').requestRewind);
-  ok(above === '5/2,5/3,changed-since,0,taken' && aboveR === '5/2,5/3,taken,1,pending', 'scrolled up, the confirm counts a goal\'s next turn too, and one that began while it stood is refused as changed; RED (the messages compared alone): it goes, with a turn nobody was told of', [above, aboveR]);
+  ok(above === '4/2,4/3,changed-since,0,taken' && aboveR === '4/2,4/3,taken,1,pending', 'scrolled up, the confirm counts a goal\'s next turn too, and one that began while it stood is refused as changed; RED (the messages compared alone): it goes, with a turn nobody was told of', [above, aboveR]);
   // TWO PAGES PRESS AT ONCE, through the hub's own door for a page's frames, each under an id of its own; and one whose confirm said another number of turns
   const WS = 'src/ws-handler.js', twoPages = async (WSH) => {
     const at = sitting([kind('paginated'), ...R3]), on = {}, wss = { _heartbeatTimer: true, clients: new Set(), on: (ev, fn) => { on[ev] = fn; } }, none = () => { };

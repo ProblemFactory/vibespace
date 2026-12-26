@@ -115,7 +115,7 @@ const sidecarBirthOf = (f) => (f ? (birthOfSidecar(f) || { noBirth: true }) : nu
 // PURE — WHICH THREAD IS THE CONVERSATION'S: ownThreadOf (B-7e2d r14696: MOVED to src/discovery-facts.js — the hub's witness here and
 // the device's op codex-own-thread judge with that ONE function)
 const { ownThreadOf } = require('./discovery-facts');
-const { turnOfItem, opensTurn } = require('./codex-turns.js');   // PURE (B-437e unit 3a): the turn a record names
+const { turnOfItem, opensTurn, saidOf, TOLD_TWICE } = require('./codex-turns.js');   // PURE (B-437e unit 3a): the turn a record names; what the agent said in it (r17797)
 /** A live LOCAL codex conversation the hub started that has no id yet and whose wrapper is known — the ones a witness serves. */
 const waitsForWitness = (s) => !!s && !s.host && s.mode !== 'chat' && !s.backendSessionId && !s.claudeSessionId && !!s._ownWrapper;   // _ownWrapper: set by the codex capture alone
 /** The threads held open by the OWN process of a live hub conversation not yet adopted: threadId → { id, session } — no listing row
@@ -799,7 +799,6 @@ function settingsSignature(record) {
 // be the difference between two copies of one message. Retire it when no
 // buffer written by a round-3 wrapper can still be replayed.
 const WEBUI_USER_MARKERS = ['webui_msg_id', 'webuiMsgId', 'client_msg_id', 'clientMsgId', 'webui_queue_id', 'webuiQueueId', 'webui_queue_via', 'webui_after_commit', 'webuiAfterCommit', 'webui_no_commit', 'webuiNoCommit', 'webui_origin', 'webui_peer'];
-const TWIN_VOLATILE_FIELDS = ['id', 'item_id', 'itemId', 'internal_chat_message_metadata_passthrough', 'thread_id', 'turn_id'];
 // The event the wrapper writes when it learns that a user record it ALREADY
 // wrote will never reach the app-server — see USER_RETRACTION_EVENT below.
 const USER_RETRACTION_EVENT = 'webui_user_retracted';
@@ -815,11 +814,12 @@ function userRecordIsOurs(payload) {
  *  persists (34 of the 40 image blocks in the local rollout corpus carry it,
  *  including 2026-08 files; every `input_text` block is exactly {type,text}),
  *  and a field only ONE producer writes must never be the difference between
- *  two copies of one message — the record-level rule of TWIN_VOLATILE_FIELDS,
+ *  two copies of one message — the rule userContentKey follows for the record,
  *  applied inside the content array. */
 function normalizeUserContentBlock(block) {
   if (!block || typeof block !== 'object') return block;
   if (block.type === 'input_image') return { type: 'input_image', image_url: block.image_url };
+  if (typeof block.text === 'string') return { type: block.type, text: block.text };   // r17797: by the fields known, so that one the program adds tomorrow makes no stranger
   return block;
 }
 
@@ -828,8 +828,7 @@ function normalizeUserContentBlock(block) {
  *  fallback and the twin claim, so the two can never disagree about what "the
  *  same text" is. Null when the payload cannot be serialized. */
 function userContentKey(payload) {
-  const bare = { ...payload };
-  for (const k of [...WEBUI_USER_MARKERS, ...TWIN_VOLATILE_FIELDS]) delete bare[k];
+  const bare = { type: payload.type, role: payload.role, content: payload.content };
   if (Array.isArray(bare.content)) bare.content = bare.content.map(normalizeUserContentBlock);
   try { return 'user:' + JSON.stringify(bare); } catch { return null; }
 }
@@ -901,6 +900,105 @@ function retractionIdOf(record) {
   return String(payload.msg_id || payload.msgId || '');
 }
 
+/** BOTH COPIES OF WHAT THE AGENT SAID, AND OF A LINE TOLD TWICE (r17797, the owner's word: each of the agent's messages stood twice). The program
+ *  writes its record, the wrapper its own; the merge keeps ONE of them, in the place of the first, bearing both ids. They find each other within
+ *  one turn (the one a record names, or the one it stands in),
+ *  · by an id both bear, first: the words are then the wrapper's where the two differ (the program takes a citation out of what it shows);
+ *  · else by the words, a copy of one with the NEAREST copy of the other: n and n give n. TWO IDS OF THE PROGRAM's OWN THAT DIFFER ARE TWO
+ *    MESSAGES, the same words or not, and so are two items of one wrapper's stream. An id the app-server made up for an item that has none (a
+ *    uuid, `item-3`) says nothing against a pair.
+ *  Two copies of ONE side with nothing to tell them apart stay one, as ever (a fork's file repeats its parent's); two thoughts under one
+ *  heading are told apart by what the program sealed with each. An id that stood for two texts on one side joins no two texts */
+const MADE_UP_ID = /^(?:item-\d+|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i;
+const NEAR_MS = 5000;   // two lines of one thing, written by two processes
+const DELTAS = new Set(['agent_message_delta', 'agent_reasoning_delta', 'agent_reasoning_section_break']);
+function agentsCopies() {
+  // WHERE A COPY IS LOOKED FOR (r17805: an agent in a night's loop says one sentence some thousand times). `said`: text → what is kept with it, by
+  // kind and PLACE (a turn): `ids`, by each id it bears; `sorts`, in the order of time, by its SORT: what it has of a side, an id of the
+  // program's, an item of a stream, a seal, a phase, a turn. The rule of the words says the same of all of one sort, so a find looks at the
+  // last of each, the nearest, and never along a list (mergeCounts().looked counts)
+  const said = new Map(), byId = new Map(), bySeal = new Map(), notices = new Map(), under = new Map();   // under: side + id → the text it stood for (null: two)
+  let kept = 0;
+  const named = (p) => p.item_id || p.itemId || '', idsOf = (p) => [named(p), p.id].filter((x) => typeof x === 'string' && x);
+  const ownOf = (p) => idsOf({ item_id: MADE_UP_ID.test(named(p)) ? '' : named(p), id: p.id });   // the program's own: what its file bears, and what is not made up
+  const live = (p) => (p.thread_id ? named(p) : '');   // an item of a wrapper's stream
+  const sides = (p) => { const ours = !!(named(p) || p.thread_id || p.turn_id); return { ours, theirs: !ours || !!p.id || !!p.internal_chat_message_metadata_passthrough }; };
+  const others = (e, s) => (s.ours && !e.ours) || (s.theirs && !e.theirs);
+  const at = (map, key) => map.get(key) || (map.set(key, []), map.get(key));
+  const placesOf = (turn, pos) => (turn && turn !== pos ? [turn, pos] : [pos]);
+  const oneText = (id) => under.get('ours ' + id) !== null && under.get('theirs ' + id) !== null;
+  const find = (list, test) => { for (let i = (list || []).length - 1; i >= 0; i--) { _mergeCounts.looked++; if (test(list[i])) return list[i]; } return null; };   // the nearest first
+  const justNow = (list, ts, test) => find((list || []).slice(-8), (e) => ts - e.ts <= NEAR_MS && test(e));
+  const lastOf = ({ sort, all }) => { while (all.length && all[all.length - 1].sort !== sort) { all.pop(); _mergeCounts.looked++; } _mergeCounts.looked++; return all[all.length - 1]; };   // what is of another sort by now stands in that one's list
+  /** `e` under all it can be asked by; again after each change */
+  const file = (e) => {
+    let here = said.get(e.text); if (!here) said.set(e.text, here = { ids: new Map(), sorts: new Map() });
+    e.sort = [e.ours, e.theirs, !!e.live, e.own.length > 0, !!e.seal, e.phase, e.turn].join();
+    const once = (mark, put) => { if (!e.marks.has(mark)) { e.marks.add(mark); put(); } };
+    for (const x of placesOf(e.turn, e.pos)) {
+      const place = `${e.kind} ${x}`;
+      for (const id of e.ids) once(`${place} ${id}`, () => { at(byId, `${place} ${id}`).push(e); at(here.ids, `${place} ${id}`).push(e); });
+      once(`${place} ${e.sort}`, () => { const all = at(here.sorts, place), l = all.find((y) => y.sort === e.sort); if (l) l.all.push(e); else all.push({ sort: e.sort, all: [e] }); });
+    }
+    if (e.seal) once('seal', () => at(bySeal, e.seal).push(e));
+  };
+  /** the kept record becomes the two copies' one (`record` is sortRecords' own shallow copy, its payload is not: a new one) */
+  const fold = (e, p, s) => {
+    const mine = e.ours ? e.record.payload : p, its = e.ours ? p : e.record.payload;
+    if (others(e, s)) e.record.payload = { ...mine, ...(mine.phase || its.phase ? { phase: mine.phase || its.phase } : {}), ...(its.id ? { id: its.id } : {}),
+      ...(its.internal_chat_message_metadata_passthrough ? { internal_chat_message_metadata_passthrough: its.internal_chat_message_metadata_passthrough } : {}) };
+    e.ours = e.ours || s.ours; e.theirs = e.theirs || s.theirs; e.live = e.live || live(p); e.seal = e.seal || p.encrypted_content; e.turn = e.turn || turnOfItem(p); e.phase = e.phase || p.phase || '';
+    e.ids = [...new Set([...e.ids, ...idsOf(p)])]; e.own = [...new Set([...e.own, ...ownOf(p)])];
+    file(e);
+  };
+  return {
+    /** before the walk: which ids stand for one text */
+    note(record) {
+      const p = record && record.type === 'response_item' ? record.payload : null, s = p && saidOf(p);
+      if (s) for (const id of idsOf(p)) { const key = (named(p) ? 'ours ' : 'theirs ') + id, was = under.get(key); under.set(key, was === undefined || was === s.text ? s.text : null); }
+    },
+    /** null: not such a record; true: its other copy is kept; false: it stands, the first of its copies; { before }: a piece whose place is before that record */
+    holds(record, pos) {
+      const p = record.payload || {}, ts = record.__ts;
+      if (record.type === 'event_msg' && DELTAS.has(p.type)) {
+        // two processes, two clocks. A piece that comes after the program's whole, the stream's still to come, would begin a second card. (Behind
+        // the stream's own whole it is the next message's: one clock wrote both)
+        const id = named(p), place = `${p.type === 'agent_message_delta' ? 'message' : 'reasoning'} ${pos}`, here = said.get(under.get('ours ' + id)), ends = (e) => !e.ours && e.text.includes(p.delta || '');
+        if (justNow(byId.get(`${place} ${id}`), ts, ends) || (here && (here.sorts.get(place) || []).some((l) => justNow(l.all, ts, ends)))) return true;   // the second: a file without ids
+        const stop = justNow(notices.get(`turn_aborted at ${pos}`), ts, () => true);   // …and one behind the stop of its turn is of what that stop closes
+        return stop ? { before: stop.record } : false;   // two pieces alike are two
+      }
+      if (record.type === 'event_msg' && TOLD_TWICE.has(p.type)) {
+        const id = named(p), turn = p.turn_id || '', ours = !!(id || p.source), stop = p.type === 'turn_aborted', near = (x) => Math.abs(x.ts - ts) <= NEAR_MS;
+        const all = at(notices, p.type), here = at(notices, `${p.type} at ${stop && turn ? turn : pos}`), lacks = (x) => x.ours !== ours && !x.paired;
+        const e = stop ? find(here, (x) => x.turn === turn)
+          : (id && (justNow(all, ts, (x) => x.id === id) || find(here, (x) => x.id === id))) || justNow(all, ts, lacks) || find(here, lacks)
+          || find(here, (x) => !id && x.ours === ours && (near(x) || recordThreadOf(x.record) !== recordThreadOf(record)));   // a fork's file repeats its parent's
+        if (!e) { const x = { record, id, turn, ours, ts, paired: false }; all.push(x); here.push(x); return false; }
+        if (e.ours !== ours) { e.paired = true; e.id = e.id || id; }
+        e.record.payload = { ...p, ...e.record.payload };   // each says something of its own: whether a jump stopped the turn, why it ended
+        return true;
+      }
+      const words = record.type === 'response_item' ? saidOf(p) : null;
+      if (!words) return null;
+      const { kind, text, phase } = words, s = sides(p), ids = idsOf(p), own = ownOf(p), item = live(p), seal = p.encrypted_content, turn = turnOfItem(p), places = placesOf(turn, pos).map((x) => `${kind} ${x}`), here = said.get(text);
+      const byIds = (map, of) => places.flatMap((x) => of.flatMap((i) => map.get(`${x} ${i}`) || []));
+      const sameTurn = (e) => !(e.turn && turn && e.turn !== turn);   // …of two that share a place
+      const two = (e) => (e.own.length > 0 && own.length > 0 && !e.own.some((i) => own.includes(i))) || !!(e.live && item && e.live !== item) || !!(e.seal && seal && e.seal !== seal);   // told apart by what each bears
+      const sameWords = (e) => sameTurn(e) && !two(e) && (!e.phase || !phase || e.phase === phase);   // an id a service gives to every item joins none of what differs in these
+      let e = here && (find(byIds(here.ids, ids), sameWords) || (seal && find(bySeal.get(seal), (x) => x.text === text && x.kind === kind && placesOf(x.turn, x.pos).some((y) => places.includes(`${kind} ${y}`)) && sameWords(x))));
+      if (here && !e) {
+        const fit = places.flatMap((x) => here.sorts.get(x) || []).map(lastOf).filter((x) => x && sameWords(x)).sort((a, b) => b.n - a.n);
+        e = fit.find((x) => others(x, s)) || fit[0];
+      }
+      e = e || find(byIds(byId, ids.filter(oneText)), sameWords);   // one id, and the program's text may differ from the wrapper's
+      if (e) { fold(e, p, s); return true; }
+      file({ record, n: ++kept, kind, text, phase, turn, pos, ts, ids, own, live: item, seal, marks: new Set(), ...s });
+      return false;
+    },
+  };
+}
+
 /** THE MERGE, STEPPED (lane resume-all-paced, L2 — measured on a 120 MB rollout: one merge of a 32 MB tail is 163–343 ms of the
  *  hub's loop, and an attach ran two): mergeCodexRecords' ONE body as a generator that yields every 1 024 records — the sync
  *  mergeCodexRecords drives it to the end at once, mergeCodexRecordsAsync in slices with the loop free between them. The same
@@ -908,7 +1006,7 @@ function retractionIdOf(record) {
 // B-f3f9: how many merges ran on the MAIN thread (the attach's proof counts them; a worker's copy of this module counts its own,
 // never read from here)
 const ON_MAIN_THREAD = (() => { try { return require('worker_threads').isMainThread; } catch { return true; } })();
-const _mergeCounts = { main: 0 };
+const _mergeCounts = { main: 0, looked: 0 };   // looked: how many kept records the finds of agentsCopies looked at (r17805)
 function mergeCounts() { return { ..._mergeCounts }; }
 function mergeCodexRecords(historyRecords, liveRecords) {
   if (ON_MAIN_THREAD) _mergeCounts.main++;
@@ -961,12 +1059,14 @@ function* mergeCodexRecordsSteps(historyRecords, liveRecords) {
   };
   const codexUserOut = new Map(); // `<turn>\u0000<content key>` → codex copies emitted in THIS turn no late twin of ours has consumed
   const oursByIdentity = new Map(); // submission id → the content key the copy of OURS carrying that id claimed under (what a retraction names)
+  const agents = agentsCopies();   // r17797
   let currentTurnId = 'prelude', step = 0;
   // sortRecords, stepped: the decoration yields every 1 024 records, the numeric sort runs whole (the same order)
   const all = [...(historyRecords || []), ...(liveRecords || [])], sorted = new Array(all.length);
   for (let idx = 0; idx < all.length; idx++) {
     sorted[idx] = decorateForSort(all[idx], idx);
     const p = all[idx] && all[idx].type === 'event_msg' ? all[idx].payload : null;
+    agents.note(all[idx]);
     if (p && p.type === 'user_turn' && p.msg_id && p.turn_id) said.set(String(p.msg_id), { turnId: String(p.turn_id), began: typeof p.began === 'boolean' ? p.began : null });
     if ((idx & 1023) === 1023) yield;
   }
@@ -991,7 +1091,10 @@ function* mergeCodexRecordsSteps(historyRecords, liveRecords) {
         continue;
       }
     }
-    const fp = recordFingerprint(record, currentTurnId);
+    const twice = agents.holds(record, currentTurnId);
+    if (twice && twice.before) { delete record.__idx; delete record.__ts; merged.splice(merged.lastIndexOf(twice.before), 0, record); continue; }   // the stop closes the thought it is a piece of
+    if (twice) continue;   // what the agent said, a stop, a compaction, a review: the other copy is kept
+    const fp = twice === false ? null : recordFingerprint(record, currentTurnId);   // false: judged there
     // The SAME record from two sources — already decided (emitted, or dropped
     // as a twin, which also marks the fingerprint). It must not touch the claim
     // ledgers a second time… UNLESS its identity was INFERRED FROM CONTENT: a
