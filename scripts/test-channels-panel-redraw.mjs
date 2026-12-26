@@ -32,6 +32,8 @@
 //     slower, and the same trusted click across a broadcast LOST
 // Two rules of its own scene (主开发 r18055, r18056), each with its red formed at will: the first read waits for the hub's word that its
 // index is read (listStands), and what a leg leaves of the folds is laid back whole, and waited for, before the next one (layBack).
+// Three more (主开发 r18083, r18085): a press that missed ends its leg there, by name, and what it opened is closed; a page is left with no window in the
+// hub's record; the panel is shown by a click only where it is not in sight (a click on the tab shown folds the side bar away).
 // Run: node scripts/test-channels-panel-redraw.mjs   (SKIPs without chrome)
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -141,10 +143,11 @@ const opened = await api('PATCH', '/api/user-state', { channelsPanelFolds: SCENE
 ok(opened.status === 200, 'the account section is opened by the person (user state)', J(opened));
 const WebSocket = require(path.join(repo, 'node_modules/ws'));
 for (let i = 0; i < 120; i++) { try { await (await fetch(`http://127.0.0.1:${CDP_PORT}/json`)).json(); break; } catch { await sleep(250); } }
-/** What the page's saves of user state do: `out` = not answered yet, `opens` = the hub's echoes that came and say the account open, `laid` = the last scene
+/** What a press fell on (`hit`: 'the button' where it was `want`'s element, else the name of the row or thing there), and what the page's saves of user state do:
+ *  `out` = not answered yet, `opens` = the hub's echoes that came and say the account open, `laid` = the last scene
  *  laid (layBack). `hold` keeps the next save's answer back (the red formed at will). It hears before the panel does: the panel draws in the same turn */
 const SAVES = `(() => {
-  const S = window.__saves = { out: 0, opens: 0, laid: 0, hold: null }, of = window.fetch;
+  const S = window.__saves = { out: 0, opens: 0, laid: 0, hold: null, want: null, hit: null }, of = window.fetch;
   window.fetch = (u, o) => {
     const r = of(u, o);
     if (String(u) !== '/api/user-state' || !o || o.method !== 'PATCH') return r;
@@ -153,6 +156,7 @@ const SAVES = `(() => {
     return answer;
   };
   window.app.ws.onGlobal((m) => { if (m.type !== 'user-state-updated' || !m.state) return; if ((m.state.channelsPanelFolds || {})['acct:lark'] === false) S.opens++; S.laid = Number(m.state.redrawSceneLaid) || S.laid; });
+  document.addEventListener('mousedown', (e) => { const r = e.target.closest('[data-grow], [data-conv]'); S.hit = !S.want || e.target.closest(S.want) ? 'the button' : r ? r.dataset.grow || r.dataset.conv : String(e.target.className || e.target.tagName); }, true);
   return 1;
 })()`;
 async function newPage() {
@@ -179,6 +183,27 @@ async function newPage() {
   };
   return { cdp, evaljs, load, close: () => { try { ws.close(); } catch {} } };
 }
+const closeWindows = (p) => p.evaljs('(() => { const wm = window.app.wm, ids = [...wm.windows.keys()]; for (const id of ids) wm.closeWindow(id); return ids.length; })()');
+/** A PAGE IS LEFT WITH NO WINDOW (主开发 r18085): the hub keeps the desktop of the page that is left, and only where that record holds a window does the next
+ *  page come up with the side bar open. One press that missed, and four later pages stood folded away (the lone run of 12-26, 17 red lines) */
+async function leave(p) {
+  const closed = await closeWindows(p), kept = await recordHolds(0);
+  if (closed || kept) ok(kept === 0, `a page is left with no window in the hub's record (${closed} closed here)`, J({ closed, kept }));
+  p.close();
+}
+/** How many windows the hub's record of the desktops holds, waited for until it is `n` (a page saves half a second behind the act), 15 s at most */
+async function recordHolds(n) {
+  for (const t0 = Date.now(); ; await sleep(100)) {
+    const d = (await api('GET', '/api/layouts')).json, held = Object.values(d.desktops || {}).reduce((k, x) => k + ((x && x.autoSave && x.autoSave.windows) || []).length, 0);
+    if (held === n || Date.now() - t0 > 15000) return held;
+  }
+}
+/** THE PANEL IN SIGHT: a page comes up on the tab this browser showed last, and a click on the tab shown folds the side bar away, as it is meant to. So it is
+ *  clicked only where the panel is not shown, and a panel with no box ends the run by its name: nothing behind it could be read */
+const SHOW = `const sb = window.app.sidebar, tab = document.querySelector('[data-rail="channels"], [data-tab="channels"]');
+  if (tab && !(sb.isOpen && sb._activeTab === 'channels')) tab.click();
+  for (let i = 0; i < 100 && !document.querySelector('.chan-row, .chan-grow'); i++) await new Promise((r) => setTimeout(r, 100));
+  { const g = document.querySelector('.chan-groups'); if (!g || !(g.getBoundingClientRect().width > 0)) throw new Error('the Channels panel has no box: side bar open ' + sb.isOpen + ', tab ' + sb._activeTab); }`;
 
 // design 008 (B-3cf8): GET /api/channels is the FIRST READ (the attention rows + each account's newest 30) and every
 // other row is paged from /api/channels/rows. The vehicle here is a PARTIAL digest naming EVERY row (a superset of
@@ -199,9 +224,7 @@ for (let before = null, k = 0; k < 20; k++) {
 const digest = { ...first, partial: true, conversations: every };
 ok(first.scope === 'first' && !!first.counts && first.counts.all === N && first.conversations.length < 100 && every.length === N, `FIXTURE: the first read holds ${first.conversations && first.conversations.length} rows of ${first.counts && first.counts.all}; the pages hold all ${every.length}`);
 const OPEN = `(async () => {
-  const btn = document.querySelector('[data-rail="channels"], [data-tab="channels"]');
-  if (btn) btn.click();
-  for (let i = 0; i < 100 && !document.querySelector('.chan-row, .chan-grow'); i++) await new Promise((r) => setTimeout(r, 100));
+  ${SHOW}
   // the ALL view (the attention list is short by construction) + every list read to its END by scrolling the end into
   // view (design 008: 60 a page in All, 200 in an account; owner 2026-10-03: seamless — no button), and THE ROWS
   // ALREADY DRAWN ARE KEPT across a page append (the same elements)
@@ -363,7 +386,7 @@ async function clickHeadAcross(p, d, sel, bc, { hideMs = 0, waitBox = true, hubW
   // 2 s); `waited` / `frames` say how long. Never laid out: the leg names the box and its display chain (a product find if the
   // panel's own redraw is what hides it). `hideMs` (the red formed at will): the button hidden that long at the press;
   // `waitBox: false`: the read as it was (once, at once) — its press point is then only judged, never pressed
-  const pt = await p.evaljs(`(async () => { const sel = ${J(sel)}; const e0 = document.querySelector(sel); if (!e0) return null; e0.scrollIntoView({ block: 'center' }); const had = Math.round(e0.getBoundingClientRect().width); if (${J(hideMs)} > 0) { e0.style.display = 'none'; setTimeout(() => { e0.style.display = ''; }, ${J(hideMs)}); } const frame = () => new Promise((res) => requestAnimationFrame(() => res())); const t0 = performance.now(); let frames = 0, e = e0, r = e0.getBoundingClientRect(); const laid = () => { e = document.querySelector(sel); if (!e) return false; r = e.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0)) return false; const u = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!u && !!u.closest(sel); }; if (${J(waitBox)}) { while (!laid() && performance.now() - t0 < 2000) { await frame(); frames++; } } const isLaid = r.width > 0 && r.height > 0; const chain = []; for (let n = e; n && n.nodeType === 1; n = n.parentElement) { const cs = getComputedStyle(n); if (cs.display === 'none' || cs.visibility === 'hidden') chain.push(String(n.className || n.tagName) + ':' + cs.display + '/' + cs.visibility); } window.__m0 = document.querySelectorAll('.context-menu').length; window.__c0 = document.querySelector('.chan-sec.chan-account').classList.contains('chan-collapsed'); window.__h0 = document.querySelector('.chan-sec.chan-account .chan-sec-head'); window.__box0 = [Math.round(r.left), Math.round(r.top), Math.round(r.width)]; window.__t0 = (document.querySelector('.chan-sec.chan-account .chan-sec-count') || {}).title || ''; const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2); const u0 = document.elementFromPoint(x, y); return { x, y, had, laid: isLaid, waited: Math.round(performance.now() - t0), frames, chain, box: window.__box0, underPress: u0 ? (u0.closest(sel) ? 'the button' : String(u0.className || u0.tagName)) : null }; })()`);
+  const pt = await p.evaljs(`(async () => { const sel = ${J(sel)}; const e0 = document.querySelector(sel); if (!e0) return null; e0.scrollIntoView({ block: 'center' }); const had = Math.round(e0.getBoundingClientRect().width); if (${J(hideMs)} > 0) { e0.style.display = 'none'; setTimeout(() => { e0.style.display = ''; }, ${J(hideMs)}); } const frame = () => new Promise((res) => requestAnimationFrame(() => res())); const t0 = performance.now(); let frames = 0, e = e0, r = e0.getBoundingClientRect(); const laid = () => { e = document.querySelector(sel); if (!e) return false; r = e.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0)) return false; const u = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!u && !!u.closest(sel); }; if (${J(waitBox)}) { while (!laid() && performance.now() - t0 < 2000) { await frame(); frames++; } } const isLaid = r.width > 0 && r.height > 0; const chain = []; for (let n = e; n && n.nodeType === 1; n = n.parentElement) { const cs = getComputedStyle(n); if (cs.display === 'none' || cs.visibility === 'hidden') chain.push(String(n.className || n.tagName) + ':' + cs.display + '/' + cs.visibility); } window.__saves.want = sel; window.__saves.hit = null; window.__m0 = document.querySelectorAll('.context-menu').length; window.__c0 = document.querySelector('.chan-sec.chan-account').classList.contains('chan-collapsed'); window.__h0 = document.querySelector('.chan-sec.chan-account .chan-sec-head'); window.__box0 = [Math.round(r.left), Math.round(r.top), Math.round(r.width)]; window.__t0 = (document.querySelector('.chan-sec.chan-account .chan-sec-count') || {}).title || ''; const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2); const u0 = document.elementFromPoint(x, y); return { x, y, had, laid: isLaid, waited: Math.round(performance.now() - t0), frames, chain, box: window.__box0, underPress: u0 ? (u0.closest(sel) ? 'the button' : String(u0.className || u0.tagName)) : null }; })()`);
   if (!pt) return { found: false };
   if (!waitBox) { await sleep(hideMs + 100); return { found: true, judgedOnly: true, had: pt.had, laid: pt.laid, chain: pt.chain, pressAt: [pt.x, pt.y], underPress: pt.underPress, box0: pt.box }; }   // the read as it was: its press point judged, never pressed
   if (!pt.laid) return { found: true, laid: false, waited: pt.waited, frames: pt.frames, chain: pt.chain, box0: pt.box };   // never laid out within the bound: named
@@ -378,15 +401,23 @@ async function clickHeadAcross(p, d, sel, bc, { hideMs = 0, waitBox = true, hubW
     await p.evaljs(`(async () => { const want = ${J(bc === 'unread')}, asItWas = ${J(asItWas)}, from = asItWas ? window.__t0 : window.__t1; const t0 = Date.now(); const frame = () => new Promise((r) => requestAnimationFrame(() => r())); for (;;) { await frame(); if (!want || (!asItWas && window.__t2 !== window.__t1) || ${TITLE} !== from) { window.__landed = true; break; } if (Date.now() - t0 > 2000) { window.__landed = false; break; } } await frame(); const u = document.elementFromPoint(${pt.x}, ${pt.y}); window.__under = u ? (u.closest(${J(sel)}) ? 'the button' : String(u.className || u.tagName)) : null; return 1; })()`); }
   await p.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pt.x, y: pt.y, button: 'left', clickCount: 1 });
   await sleep(300);
-  const back = await p.evaljs(`(() => { const menus = document.querySelectorAll('.context-menu').length - window.__m0; const mm = document.querySelector('.context-menu'); const at = mm ? [Math.round(mm.getBoundingClientRect().left), Math.round(mm.getBoundingClientRect().top)] : null; const sec = document.querySelector('.chan-sec.chan-account'); const toggled = sec.classList.contains('chan-collapsed') !== window.__c0; const sameHead = sec.querySelector('.chan-sec-head') === window.__h0; const b = document.querySelector(${J(sel)}); const r1 = b ? b.getBoundingClientRect() : null; const box1 = r1 ? [Math.round(r1.left), Math.round(r1.top), Math.round(r1.width)] : null; const moved = !!box1 && JSON.stringify(box1) !== JSON.stringify(window.__box0); const landed = window.__landed !== false, count = [window.__t1 || null, window.__t2 || null], stands = ${TITLE}; for (const m of document.querySelectorAll('.context-menu')) m.remove(); return { found: true, menus, at, toggled, sameHead, landed, count, stands, moved, under: window.__under || null, box0: window.__box0, box1 }; })()`);
+  const back = await p.evaljs(`(() => { const menus = document.querySelectorAll('.context-menu').length - window.__m0; const mm = document.querySelector('.context-menu'); const at = mm ? [Math.round(mm.getBoundingClientRect().left), Math.round(mm.getBoundingClientRect().top)] : null; const sec = document.querySelector('.chan-sec.chan-account'); const toggled = sec.classList.contains('chan-collapsed') !== window.__c0; const sameHead = sec.querySelector('.chan-sec-head') === window.__h0; const b = document.querySelector(${J(sel)}); const r1 = b ? b.getBoundingClientRect() : null; const box1 = r1 ? [Math.round(r1.left), Math.round(r1.top), Math.round(r1.width)] : null; const moved = !!box1 && JSON.stringify(box1) !== JSON.stringify(window.__box0); const landed = window.__landed !== false, count = [window.__t1 || null, window.__t2 || null], stands = ${TITLE}; for (const m of document.querySelectorAll('.context-menu')) m.remove(); return { found: true, hit: window.__saves.hit, menus, at, toggled, sameHead, landed, count, stands, moved, under: window.__under || null, box0: window.__box0, box1 }; })()`);
+  if (back.hit !== 'the button') { back.missed = `the press fell on ${back.hit}`; back.closed = await closeWindows(p); }   // …and what it opened there is closed
   return { ...back, laid: pt.laid, waited: pt.waited, frames: pt.frames };
 }
+/** A LEG WHOSE PRESS DID NOT LAND ENDS THERE, BY NAME: one red line. `at`: the leg compares with the place of the plain click (H0); had that one none, it is not read */
+const pressed = (H, leg, { at = false } = {}) => {
+  if (at && !(H0.menus === 1 && H0.at)) { console.log(`  · NOT READ: ${leg} — the plain click gave no place to compare with`); return false; }
+  const why = H.missed || (!H.found ? `nothing was pressed${H.scene ? ', the scene was not whole' : ''}` : H.laid === false ? 'the button had no box' : null);
+  if (why) ok(false, `${leg}: THE LEG ENDS HERE, ${why}`, J(H));
+  return !why;
+};
 const H0 = await clickHeadAcross(p1, digest, '.chan-sec.chan-account .chan-sec-more', false);
 const H1 = await clickHeadAcross(p1, digest, '.chan-sec.chan-account .chan-sec-more', true);
 const H2 = await clickHeadAcross(p1, digest, '.chan-sec.chan-account .chan-sec-name', true);
-ok(gateOf(H0.found) && H0.menus === 1, 'FIXTURE (⑤c): a plain trusted click on the account head\'s ⋯ opens its menu', J(H0));
-ok(gateOf(H1.found) && H1.menus === 1 && gateOf(H1.sameHead) && J(H1.at) === J(H0.at) && gateOf(H0.at) && H0.at[1] > 20, `⑤c the ⋯ click ACROSS a broadcast opens the menu — the head rebuilt the same is the same element (reconcile keeps an equal node, handlers refreshed), and the menu opens UNDER the button (${J(H1.at)} = the plain click's ${J(H0.at)}; an adopted handler anchored on its fresh, detached button would open it at the corner)`, J([H0, H1]));
-ok(gateOf(H2.found) && gateOf(H2.toggled) && verdictOf(H2.sameHead), '⑤c the head click ACROSS a broadcast toggles the fold', J(H2));
+if (pressed(H0, '⑤c the plain click')) ok(gateOf(H0.found) && H0.menus === 1, 'FIXTURE (⑤c): a plain trusted click on the account head\'s ⋯ opens its menu', J(H0));
+if (pressed(H1, '⑤c the ⋯ click across a broadcast', { at: true })) ok(gateOf(H1.found) && H1.menus === 1 && gateOf(H1.sameHead) && J(H1.at) === J(H0.at) && gateOf(H0.at) && H0.at[1] > 20, `⑤c the ⋯ click ACROSS a broadcast opens the menu — the head rebuilt the same is the same element (reconcile keeps an equal node, handlers refreshed), and the menu opens UNDER the button (${J(H1.at)} = the plain click's ${J(H0.at)}; an adopted handler anchored on its fresh, detached button would open it at the corner)`, J([H0, H1]));
+if (pressed(H2, '⑤c the head click across a broadcast')) ok(gateOf(H2.found) && gateOf(H2.toggled) && verdictOf(H2.sameHead), '⑤c the head click ACROSS a broadcast toggles the fold', J(H2));
 // ⑤d THE HEAD IS A KEPT NODE, PATCHED IN PLACE (verify round 6, 2026-09-27): a broadcast that CHANGES the count's title
 // (a conversation's unread +1 — every message a pass brings on a busy account) made round 5's rebuilt head UNEQUAL, so it
 // was replaced and a trusted 300 ms press on ⋯ across it was lost (3/3 reproduced; 10 % of presses at a message every
@@ -398,7 +429,7 @@ ok(gateOf(H2.found) && gateOf(H2.toggled) && verdictOf(H2.sameHead), '⑤c the h
 // the release and whether the button moved — a red names its cause
 console.log('⑤d a trusted click on ⋯ across a broadcast that CHANGES the head\'s count lands, the title patched in place');
 const H4 = await clickHeadAcross(p1, digest, '.chan-sec.chan-account .chan-sec-more', 'unread');
-ok(gateOf(H4.found) && gateOf(H4.landed) && H4.menus === 1 && gateOf(H4.sameHead) && J(H4.at) === J(H0.at) && verdictOf(/未读|unread/.test(H4.count?.[1] || '')), `⑤d the ⋯ click across an unread-changing broadcast opens the menu under the button — the SAME head element, its count title now "${H4.count?.[1]}"`, J(H4));
+if (pressed(H4, '⑤d the ⋯ click across an unread-changing broadcast', { at: true })) ok(gateOf(H4.found) && gateOf(H4.landed) && H4.menus === 1 && gateOf(H4.sameHead) && J(H4.at) === J(H0.at) && verdictOf(/未读|unread/.test(H4.count?.[1] || '')), `⑤d the ⋯ click across an unread-changing broadcast opens the menu under the button — the SAME head element, its count title now "${H4.count?.[1]}"`, J(H4));
 console.log(`  · ⑤d MEASURE (主开发 r13542): the ⋯ had its box ${H4.waited} ms after the scroll (${H4.frames} frame(s)) before the press`);
 // 主开发 r13542: THE RED FORMED AT WILL — the ⋯ with NO BOX at the press (hidden 300 ms: the 12-16 run's box0 [0,0,0]). The read as it
 // was takes the empty box at once — its press point is judged, never pressed (a real press there could hit another control); the
@@ -406,17 +437,17 @@ console.log(`  · ⑤d MEASURE (主开发 r13542): the ⋯ had its box ${H4.wait
 const HW = await clickHeadAcross(p1, digest, '.chan-sec.chan-account .chan-sec-more', 'unread', { hideMs: 300, waitBox: false });
 ok(gateOf(HW.judgedOnly) && HW.had > 0 && HW.laid === false && J(HW.box0) === J([0, 0, 0]) && HW.chain.length === 1 && gateOf(/chan-sec-more/.test(HW.chain[0])) && verdictOf(HW.underPress !== 'the button'), 'RED FORMED AT WILL (主开发 r13542, the 447 first try): the ⋯ with no box at the press (hidden itself, nothing round it folded), read at once as the leg was — box [0,0,0], its press point not the button: no click would land', J(HW));
 const HN = await clickHeadAcross(p1, digest, '.chan-sec.chan-account .chan-sec-more', 'unread', { hideMs: 300 });
-ok(gateOf(HN.found) && gateOf(HN.laid) && gateOf(HN.landed) && HN.menus === 1 && J(HN.at) === J(H0.at) && verdictOf(HN.waited >= 250), `⑤d THE SAME BOX-LESS ⋯, the press as it is now: it waited for the box (${HN.waited} ms) and the click across the broadcast opened the menu under the button`, J(HN));
+if (pressed(HN, '⑤d the box-less ⋯', { at: true })) ok(gateOf(HN.found) && gateOf(HN.laid) && gateOf(HN.landed) && HN.menus === 1 && J(HN.at) === J(H0.at) && verdictOf(HN.waited >= 250), `⑤d THE SAME BOX-LESS ⋯, the press as it is now: it waited for the box (${HN.waited} ms) and the click across the broadcast opened the menu under the button`, J(HN));
 const H5 = await clickHeadAcross(p1, digest, '.chan-sec.chan-account .chan-sec-name', 'unread');
-ok(gateOf(H5.found) && gateOf(H5.landed) && gateOf(H5.toggled) && verdictOf(H5.sameHead), '⑤d the head click across an unread-changing broadcast toggles the fold', J(H5));
+if (pressed(H5, '⑤d the head click across an unread-changing broadcast')) ok(gateOf(H5.found) && gateOf(H5.landed) && gateOf(H5.toggled) && verdictOf(H5.sameHead), '⑤d the head click across an unread-changing broadcast toggles the fold', J(H5));
 // 主开发 r17472: THE RED FORMED AT WILL — the hub's own word right behind the test's broadcast, before a frame is drawn. The read as it was (by frames) sees the
 // hub's count before and after and says «not landed», with the menu open under the button; the read as it is sees the count go up in the broadcast's own turn.
 // Either way the head shows in the end what the hub said last. Each of the two is judged by its own counts and by the number the hub holds, never by another leg's
 const HUB_UNREAD = first.adapters.find((a) => a.id === 'lark').scheduler.unread, unreadOf = (title) => Number((/(\d+)\D*$/.exec(String(title || '')) || [])[1]);
 const HW1 = await clickHeadAcross(p1, digest, '.chan-sec.chan-account .chan-sec-more', 'unread', { hubWord: true, asItWas: true });
-ok(gateOf(HW1.found) && HW1.landed === false && HW1.menus === 1 && gateOf(HW1.sameHead) && J(HW1.at) === J(H0.at) && unreadOf(HW1.count?.[0]) === HUB_UNREAD && unreadOf(HW1.count?.[1]) > HUB_UNREAD && verdictOf(HW1.stands === HW1.count?.[0]), `RED FORMED AT WILL (主开发 r17472, the hosted run of 12-24): the hub's own word behind the test's broadcast, the title read by frames as the leg was — "${HW1.stands}" at every one of them, «not landed», though the count had gone up ("${HW1.count?.[1]}") and the menu stands under the button`, J(HW1));
+if (pressed(HW1, '⑤d the hub\'s word, read by frames', { at: true })) ok(gateOf(HW1.found) && HW1.landed === false && HW1.menus === 1 && gateOf(HW1.sameHead) && J(HW1.at) === J(H0.at) && unreadOf(HW1.count?.[0]) === HUB_UNREAD && unreadOf(HW1.count?.[1]) > HUB_UNREAD && verdictOf(HW1.stands === HW1.count?.[0]), `RED FORMED AT WILL (主开发 r17472, the hosted run of 12-24): the hub's own word behind the test's broadcast, the title read by frames as the leg was — "${HW1.stands}" at every one of them, «not landed», though the count had gone up ("${HW1.count?.[1]}") and the menu stands under the button`, J(HW1));
 const HW2 = await clickHeadAcross(p1, digest, '.chan-sec.chan-account .chan-sec-more', 'unread', { hubWord: true });
-ok(gateOf(HW2.found) && gateOf(HW2.landed) && HW2.menus === 1 && gateOf(HW2.sameHead) && J(HW2.at) === J(H0.at) && unreadOf(HW2.count?.[0]) === HUB_UNREAD && unreadOf(HW2.count?.[1]) > HUB_UNREAD && verdictOf(HW2.stands === HW2.count?.[0]), `⑤d THE SAME WORD OF THE HUB, the title read in the broadcast's own turn: the count went up ("${HW2.count?.[1]}"), the menu opened under the button, and the head shows what the hub said last ("${HW2.stands}")`, J(HW2));
+if (pressed(HW2, '⑤d the hub\'s word, read in its turn', { at: true })) ok(gateOf(HW2.found) && gateOf(HW2.landed) && HW2.menus === 1 && gateOf(HW2.sameHead) && J(HW2.at) === J(H0.at) && unreadOf(HW2.count?.[0]) === HUB_UNREAD && unreadOf(HW2.count?.[1]) > HUB_UNREAD && verdictOf(HW2.stands === HW2.count?.[0]), `⑤d THE SAME WORD OF THE HUB, the title read in the broadcast's own turn: the count went up ("${HW2.count?.[1]}"), the menu opened under the button, and the head shows what the hub said last ("${HW2.stands}")`, J(HW2));
 // 主开发 r18055, r18056: WHAT A LEG LEFT, FORMED AT WILL by each of its two roads alone. The section is folded by its head and opened again by its head, as the legs
 // did; between the two comes ONE draw: the hub's word, or the hub's echo of the first save, handed on after that save was answered. The second save's answer
 // is kept back until its echo has come (passed over: a save is out), and the hub's own words wait outside: nothing else may draw. As it was, the
@@ -449,11 +480,29 @@ for (const [road, words] of [['word', 'a word of the hub between the two presses
   ok(from.whole && R.from.partOpen && R.from.box[2] > 0 && !R.folded.secOpen && R.folded.partOpen && !R.drawn.partOpen && (road === 'word' || (R.answered && R.said === true)), `FIXTURE (⑤d, ${road}): the press folds the section and draws nothing; ${road === 'word' ? 'the hub\'s word' : 'the echo behind its save\'s answer'} folds the part Accounts`, J({ from, R }));
   ok(R.quiet1 && leftFolded(R.opened) && R.echoed && R.passedOver && leftFolded(R.stays) && R.quiet && leftFolded(R.left), `RED FORMED AT WILL (主开发 r18055, r18056, the hosted run of 2.369.461's candidate): ${words} — the section opened again as the leg did leaves the part folded, the ⋯ with no box`, J(R));
   const H = await clickHeadAcross(p1, digest, '.chan-sec.chan-account .chan-sec-more', 'unread');
-  ok(gateOf(H.found) && gateOf(H.landed) && H.menus === 1 && gateOf(H.sameHead) && verdictOf(J(H.at) === J(H0.at)), `⑤d THE SAME LEFT-OVER, laid back whole before the next leg: its ⋯ click opens the menu under the button`, J(H));
+  if (pressed(H, `⑤d the left-over (${road})`, { at: true })) ok(gateOf(H.found) && gateOf(H.landed) && H.menus === 1 && gateOf(H.sameHead) && verdictOf(J(H.at) === J(H0.at)), `⑤d THE SAME LEFT-OVER, laid back whole before the next leg: its ⋯ click opens the menu under the button`, J(H));
 }
+const scrollerOf = `(() => { for (let n = document.querySelector('.chan-groups').parentElement; n; n = n.parentElement) { const oy = getComputedStyle(n).overflowY; if ((oy === 'auto' || oy === 'scroll') && n.scrollHeight > n.clientHeight) return n; } return document.scrollingElement; })()`;
+/** THE CAUSE OF THE LONE RUNS' TWO REDS, FORMED AT WILL (主开发 r18083, row B-0add): the hub's echo of a saved state makes the side bar render, though nothing in it
+ *  changes; the head is scrolled into sight in that very turn, before the render's next frame. Where it stands then, and two frames later */
+async function lookInTheEcho(p) {
+  const n = ++scenes;
+  await p.evaljs(`(async () => {
+    const frames = async () => { for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(() => r())); };
+    const head = () => document.querySelector('.chan-sec.chan-account .chan-sec-head'), y = () => Math.round(head().getBoundingClientRect().top), place = () => Math.round(${scrollerOf}.scrollTop);
+    document.querySelectorAll('.chan-grow')[30].scrollIntoView({ block: 'center' }); await frames();   // well below the top: at the very top a render has no place to write back
+    window.__look = new Promise((res) => { const off = window.app.ws.onGlobal((m) => { if (m.type !== 'user-state-updated' || Number((m.state || {}).redrawSceneLaid) !== ${n}) return; if (typeof off === 'function') off();
+      queueMicrotask(async () => { const from = place(), before = y(); head().scrollIntoView({ block: 'center' }); const looked = place(), seen = y(), x = Math.round(head().getBoundingClientRect().left + 60); await frames(); res({ from, before, looked, seen, x, at: place(), stands: y() }); }); }); });
+    return 1;
+  })()`);
+  await api('PATCH', '/api/user-state', { channelsPanelFolds: SCENE, redrawSceneLaid: n });
+  return p.evaljs(`Promise.race([window.__look, new Promise((r) => setTimeout(() => r({ late: true }), ${SCENE_MS}))])`);
+}
+const E1 = await lookInTheEcho(p1);
+ok(E1.from > 500 && E1.looked - E1.from > 1000 && E1.at === E1.looked && E1.stands === E1.seen, `⑤d the head scrolled into sight in the turn of the hub's echo stands there two frames later (the list's place ${E1.from} → ${E1.looked}, then ${E1.at}; the head at y ${E1.seen}, then ${E1.stands}): a press lands on what was looked at`, J(E1));
 const last = await layBack(p1);
 ok(verdictOf(last.whole), 'the scene is whole again when the page is left: the later pages read the same folds from the hub', J(last));
-p1.close();
+await leave(p1);
 
 // ═══ ⑤d SEAMLESS LISTS (owner 2026-10-03: no "Show more" — the list's end loads itself) ═══
 console.log('⑤d the lists load as their end comes near: a skeleton row while a page is read, nothing at the end, focus reads on, the range kept across a whole broadcast, a tall screen filled within a bound');
@@ -461,8 +510,7 @@ const SEAMLESS = `(async () => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const of = window.fetch; window.__rowsReads = 0;
   window.fetch = async (u, o) => { if (String(u).includes('/api/channels/rows')) { window.__rowsReads++; if (!/[?&]adapter=/.test(String(u))) window.__allReads = (window.__allReads || 0) + 1; await sleep(Number(window.__hold || 0)); } return of(u, o); };
-  const btn = document.querySelector('[data-rail="channels"], [data-tab="channels"]'); if (btn) btn.click();
-  for (let i = 0; i < 100 && !document.querySelector('.chan-row, .chan-grow'); i++) await sleep(100);
+  ${SHOW}
   const seg = [...document.querySelectorAll('.chan-view-btn')].find((x) => x.getAttribute('aria-pressed') === 'false'); if (seg) seg.click();
   for (let i = 0; i < 80 && document.querySelectorAll('.chan-groups .chan-grow').length < 60; i++) await sleep(100);
   for (let i = 0; i < 150 && (window.__allReads || 0) < (window.__fills || 0); i++) await sleep(100);   // a screen that fills itself: its reads are waited for, then counted once they rest
@@ -471,7 +519,6 @@ const SEAMLESS = `(async () => {
 })()`;
 const grows = `document.querySelectorAll('.chan-groups .chan-grow').length`;
 const endOf = `document.querySelector('.chan-groups .chan-list-end')`;
-const scrollerOf = `(() => { for (let n = document.querySelector('.chan-groups').parentElement; n; n = n.parentElement) { const oy = getComputedStyle(n).overflowY; if ((oy === 'auto' || oy === 'scroll') && n.scrollHeight > n.clientHeight) return n; } return document.scrollingElement; })()`;
 {
   const p5 = await newPage();
   await p5.cdp('Emulation.setFocusEmulationEnabled', { enabled: true });   // a background headless page defers focus events
@@ -515,7 +562,7 @@ const scrollerOf = `(() => { for (let n = document.querySelector('.chan-groups')
   ok(S.g2 > S.g2a && S.focusTop < 50, `⑤d keyboard / a screen reader: focus reaching the end reads on with no scroll at all (${S.g2a} → ${S.g2} rows, scrollTop ${S.focusTop})`, J(S));
   ok(S.g3 > 200 && S.g4mid >= S.g3 && S.g4 >= S.g3 && Math.abs(S.top4 - S.top3) <= 2, `⑤d a WHOLE broadcast keeps the range read (${S.g3} rows → ${S.g4mid} at once → ${S.g4} after the re-read, past one 200-row page) and the scroll (${S.top3} → ${S.top4} px) — never back to the top`, J(S));
   ok(S.gEnd >= N && !S.endAtEnd && !S.skelAtEnd, `⑤d at the end nothing is drawn after the last row (${S.gEnd} rows)`, J(S));
-  p5.close();
+  await leave(p5);
   // a TALL screen the first page does not fill reads on by itself — within a bound; a resize storm does not chain reads
   const p6 = await newPage();
   await p6.cdp('Emulation.setDeviceMetricsOverride', { width: 1400, height: 3200, deviceScaleFactor: 1, mobile: false });
@@ -527,7 +574,7 @@ const scrollerOf = `(() => { for (let n = document.querySelector('.chan-groups')
   const T7 = await p6.evaljs(`(() => ({ grows: ${grows}, reads: window.__rowsReads, allReads: window.__allReads || 0 }))()`);
   ok(T6.grows > 60 && T6.allReads >= 2 && T6.allReads <= 6 && T6.grows < N, `⑤d a 3200 px screen the first page does not fill reads on by itself, within the bound (All: ${T6.allReads} reads ≤ 1 + 5, ${T6.grows} rows of ${N}; every list: ${T6.reads})`, J(T6));
   ok(T7.reads - T6.reads <= 3 && T7.grows < N, `⑤d twelve resizes (maximize / restore) do not chain reads: ${T7.reads - T6.reads} more, ${T7.grows} rows of ${N}`, J([T6, T7]));
-  p6.close();
+  await leave(p6);
 }
 
 // ═══ ⑥ CONTROL: the round-3 draw (replaceChildren) — the same measurements ═══
@@ -549,7 +596,7 @@ console.log('⑥ CONTROL: the scratch bundle rebuilt with reconcile = replaceChi
   ok(O2.rows >= N && worst2 >= 4 * Math.max(1, best), `CONTROL: with replaceChildren the partial redraw is ≥ 4× slower (${worst2} ms vs ${best} ms) — ② would redden`, J([M.partial, M2.partial]));
   const C2 = await clickAcrossBroadcast(p2, digest);
   ok(C2.chanWindows === 0, `CONTROL: with replaceChildren the same trusted click across a broadcast is LOST (${C2.chanWindows} window opened) — ④ would redden`, J(C2));
-  p2.close();
+  await leave(p2);
 }
 // ═══ ⑦ CONTROL (round 5): the ROUND-4 panel — reconcile without the equal-node keep, the signature without access ═══
 console.log('⑦ CONTROL: the scratch bundle rebuilt as round 4 left it (no equal-node keep; `access` off the signature)');
@@ -577,8 +624,8 @@ console.log('⑦ CONTROL: the scratch bundle rebuilt as round 4 left it (no equa
   })()`);
   ok(gateOf(/Alpha/.test(ACC3.one || '')) && !/Beta/.test(ACC3.two || ''), `CONTROL (round 5): with round 4's signature the row still says "${ACC3.two}" after [Alpha, Beta] was saved — ⑤b would redden`, J(ACC3));
   const H3 = await clickHeadAcross(p3, digest, '.chan-sec.chan-account .chan-sec-more', true);
-  ok(gateOf(H3.found) && H3.menus === 0 && !H3.sameHead, 'CONTROL (round 5): without the equal-node keep the ⋯ click across a broadcast opens NO menu (the head was detached) — ⑤c would redden', J(H3));
-  p3.close();
+  if (pressed(H3, 'CONTROL (round 5) the ⋯ click')) ok(gateOf(H3.found) && H3.menus === 0 && !H3.sameHead, 'CONTROL (round 5): without the equal-node keep the ⋯ click across a broadcast opens NO menu (the head was detached) — ⑤c would redden', J(H3));
+  await leave(p3);
 }
 // ═══ ⑧ CONTROL (round 6): the ROUND-5 panel — the equal-node keep present, the head built fresh per draw ═══
 console.log('⑧ CONTROL: the scratch bundle rebuilt as round 5 left it (the head fresh per draw, kept only while equal)');
@@ -594,9 +641,9 @@ console.log('⑧ CONTROL: the scratch bundle rebuilt as round 5 left it (the hea
   await p4.evaljs(OPEN);
   const H6 = await clickHeadAcross(p4, digest, '.chan-sec.chan-account .chan-sec-more', true);
   const H7 = await clickHeadAcross(p4, digest, '.chan-sec.chan-account .chan-sec-more', 'unread');
-  ok(gateOf(H6.found) && H6.menus === 1 && verdictOf(H6.sameHead), 'CONTROL (round 6) setup: round 5\'s own leg still holds on its copy — a same-row broadcast keeps the equal head', J(H6));
-  ok(gateOf(H7.found) && H7.menus === 0 && !H7.sameHead, 'CONTROL (round 6): with the head built fresh per draw an unread-changing broadcast REPLACES it and the ⋯ click across it opens NO menu — ⑤d would redden', J(H7));
-  p4.close();
+  if (pressed(H6, 'CONTROL (round 6) setup')) ok(gateOf(H6.found) && H6.menus === 1 && verdictOf(H6.sameHead), 'CONTROL (round 6) setup: round 5\'s own leg still holds on its copy — a same-row broadcast keeps the equal head', J(H6));
+  if (pressed(H7, 'CONTROL (round 6) the ⋯ click')) ok(gateOf(H7.found) && H7.menus === 0 && !H7.sameHead, 'CONTROL (round 6): with the head built fresh per draw an unread-changing broadcast REPLACES it and the ⋯ click across it opens NO menu — ⑤d would redden', J(H7));
+  await leave(p4);
 }
 
 // ═══ ⑨ CONTROL (verify r1): the panel WITHOUT the list's end (no sentinel) — row 61 never appears ═══
@@ -618,7 +665,29 @@ console.log('⑨ CONTROL: the scratch bundle rebuilt with endOfList answering nu
     return { grows: ${grows}, reads: window.__rowsReads };
   })()`);
   ok(c0.grows >= 60 && C9.grows === c0.grows, `CONTROL: without the sentinel the list never reads on — row 61 never appears (${c0.grows} → ${C9.grows} rows after 8 scrolls to the bottom) — ⑤d would redden`, J([c0, C9]));
-  p9.close();
+  await leave(p9);
+}
+
+// ═══ ⑩ CONTROL (主开发 r18083): the side bar as it was — its late write of the list's place asks nobody ═══
+console.log('⑩ CONTROL: the scratch bundle rebuilt with the side bar\'s late write as it was (the panel the checkout\'s)');
+{
+  const rel = 'src/lib/sidebar.js', src = fs.readFileSync(path.join(repo, rel), 'utf-8');
+  const late = 'if (Math.abs(left - keep) > 2) frame(() => { if (el.scrollTop === left) el.scrollTop = keep; });', stood = 'if (!panel || this.listEl.firstElementChild !== panel) keepPlaces(hosts, keeps);';
+  ok(src.split(late).length === 2 && src.split(stood).length === 2, 'CONTROL setup: the late write and the look at a panel that stood are spelled once');
+  fs.copyFileSync(path.join(repo, 'src/lib/channels-panel.js'), path.join(wt, 'src/lib/channels-panel.js'));
+  fs.writeFileSync(path.join(wt, rel), src.replace(late, 'frame(() => { if (Math.abs(el.scrollTop - keep) > 2) el.scrollTop = keep; });').replace(stood, 'keepPlaces(hosts, keeps);'));   // the SCRATCH copy only
+  bundle();
+  const p10 = await newPage();
+  ok(verdictOf(await p10.load()), 'the control page loaded');
+  await p10.evaljs(SEAMLESS);
+  await p10.evaljs('window.__hold = 30000; 1');   // the head in sight brings the list's end near: its next page is kept back, it would lay rows above the head
+  const E2 = await lookInTheEcho(p10);
+  ok(E2.from > 500 && E2.looked - E2.from > 1000 && E2.at === E2.from && E2.stands > E2.seen + 1000, `RED FORMED AT WILL (主开发 r18083, two of three lone runs of 12-26): with the late write as it was the same look is taken back (the list's place ${E2.from} → ${E2.looked}, then ${E2.at} again; the head at y ${E2.seen}, then ${E2.stands}): the press would fall on another row`, J(E2));
+  // …and what came of it in that run: where the head was seen stands a row now; clicked there, its window goes into the hub's record. The page is left without it
+  const fellOn = await p10.evaljs(`(() => { const e = document.elementFromPoint(${E2.x}, ${E2.seen + 8}), r = e && e.closest('[data-grow], [data-conv]'); if (e) e.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window })); return r ? r.dataset.grow || r.dataset.conv : String(e && (e.className || e.tagName)); })()`);
+  const held = await recordHolds(1);
+  ok(/^lark\/oc_/.test(fellOn || '') && held === 1, `RED FORMED AT WILL: a press where the head was seen falls on a row (${fellOn}) and opens its window, which the hub's record keeps (${held})`, J({ fellOn, held }));
+  await leave(p10);
 }
 
 console.log(`\n(${Math.round((Date.now() - T0) / 1000)} s)`);
