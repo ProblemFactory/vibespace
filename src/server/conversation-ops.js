@@ -541,8 +541,8 @@ function opsOver(getDeps) {
     const was = inClock(note, s), goes = !!was.id && was.id !== own, led = goes ? s.leads(was.id) : true, { is, at, file } = s, knew = (was.at || {}).permission, t = at.permission;
     if (led === false || (led === null && !Object.keys(is).some((k) => is[k] || at[k] !== null))) return was;   // (null: the list of the changes cannot be read, or lets older ones go)
     const { told: had = null, ...next } = was, yes = next.yes, since = t > (knew || 0), other = is.permission !== was.permission;
-    const came = !!s.yes && s.yes.asWas === true && s.yes.mode === is.permission;   // (row B-4e07: a yes to a plan that lay over another one brought that mode along, as its run was: nobody picked it, however long ago this run began)
-    const as = t === null ? (had && had.mode === is.permission ? had.as : !other ? '' : yes && yes.mode === is.permission ? 'since' : knew > s.from || came ? 'before' : '') : yes && since && t > yes.at && (other || !file.permission) ? 'after' : other ? (!since ? 'before' : yes ? 'since' : '') : since && is.permission && knew !== undefined && !file.permission ? 'again' : '';
+    const came = other && !!s.yes && s.yes.asWas === true && s.yes.mode === is.permission;   // (row B-4e07: a yes to a plan that lay over another one brought that mode along, as its run was: nobody picked it, however long ago this run began, and whatever somebody had named before. As long as that yes stands there nobody has named one since: src/saved-mode.js takes it away then)
+    const as = came ? 'before' : t === null ? (had && had.mode === is.permission ? had.as : !other ? '' : yes && yes.mode === is.permission ? 'since' : knew > s.from ? 'before' : '') : yes && since && t > yes.at && (other || !file.permission) ? 'after' : other ? (!since ? 'before' : yes ? 'since' : '') : since && is.permission && knew !== undefined && !file.permission ? 'again' : '';
     const waits = (left = null) => !!is.account && is.account !== pays && typeof s.came === 'function' && s.came(null, left);   // (row B-4e07: the account that stands there came along as one that waits for its next start, whoever that run pays by; from `left`, where the note is still that id's: what it says of a pick is said of that one)
     if (goes) { next.id = own; delete next.since; delete next.off; if (waits(was.id)) Object.assign(next, was.off === is.account ? { off: was.off } : was.since ? { since: true } : {}); next.account = is.account === pays ? pays : is.account ? '' : at.account > ((was.at || {}).account || 0) ? was.account : ''; }
     else if (!was.since) {
@@ -657,7 +657,8 @@ function opsOver(getDeps) {
   function planAtStart(data, { ended = null, birth = false, from = null, at = Date.now() } = {}) {
     if (data.permissionMode !== PLAN) return null; const b = ended && ended.permission === PLAN ? ended.beforePlan : null; if (!b && planOf(from)) return { mode: null, at: planOf(from).at, laid: true };   // (`from`: the settings of the one before it, which it is to have: row B-ea64)
     const s = data.resume && data.resumeId && !data.fork ? savedNoteOf(data.backend || 'claude', String(data.resumeId)) : undefined;
-    if (b) return s && s.plan ? { mode: b.mode, at: Math.max(s.plan.at, !b.laid ? 0 : b.wall ? D().savedClock(b.at) : b.at), laid: true } : b;
+    const value = !!s && !s.plan && s.is.permission === PLAN;   // (a page's own «plan» by now: what the run before was in is no word any more, and a plan that is left by itself lands on that one, as in a run that began in it)
+    if (b && !value) return s && s.plan ? { mode: b.mode, at: Math.max(s.plan.at, !b.laid ? 0 : b.wall ? D().savedClock(b.at) : b.at), laid: true } : b;
     return { mode: null, ...(s && s.plan ? { at: s.plan.at } : stamp(at)), laid: s === null ? typeof D().savedNote === 'function' : s ? !!s.plan : birth };
   }
   function carriesNow() {

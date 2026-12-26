@@ -74,6 +74,7 @@ function modeAct(row, at, act, stricter) {
     if (yes && act.at < yes.at) {   // (heard behind the yes: rule 2. The mark is as it would be in their order: that of the pick, where it named the very mode of the yes; where it named another one that did not stand, none)
       ends(act.at, true); const { permissionByHand: _was, ...bare } = next;
       const stands = yes.asWas ? !!mode || act.at >= yes.since : outlasts(mode, act.at, yes, stricter);   // (behind a yes that brought the run's mode along: a mode that was there for it to touch nothing, or «Default» picked since the plan beneath began, which ended that one)
+      if (stands && yes.asWas) delete next.yes;   // (…and such a yes brought nothing along, as it would be in their order: a yes into a mode that is heard later still is held against the mode that was named, not against that one)
       return { row: mode === yes.mode || stands ? named(next, mode, act.hand) : named(bare, yes.mode, ''), at: act.at };
     }
     next = named(next, mode, act.hand); delete next.yes; ends(act.at, true);
