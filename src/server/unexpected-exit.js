@@ -245,4 +245,7 @@ function onExit(session, id, facts, { midTurn = false } = {}) {
   return v;
 }
 
-module.exports = { install, onExit, endedByHand, tick, markAskedByPid, healResumed, TEXTS, HEALS };
+/** a page was asked to bring this conversation back, and has not yet: a start that nobody pressed, so it ends no program (row B-de11: src/ws-create.js) */
+const asked = (cid) => { const e = pending.get(String(cid || '')); return !!(e && e.askedAt); };
+
+module.exports = { asked, install, onExit, endedByHand, tick, markAskedByPid, healResumed, TEXTS, HEALS };

@@ -18,6 +18,7 @@
  */
 const { reopenCreate, conversationOfKey } = require('../inbox-reopen.js');
 const { HELD_RUNS, HELD_LOST } = require('../spawn/dial-hold.js');
+const MUTE = 'keeper-probe-failed';   // the look for a run of VibeSpace's own there was not answered (src/spawn/dial-hold.js heldMute)
 
 const WS_OPEN = 1;
 const i18nKey = (s) => s;   // the extraction marker (scripts/i18n-extract.mjs): the page words it with t()
@@ -147,7 +148,10 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
     const why = err ? String(err.unnamed || err.message || err.code || 'the create was refused') : 'the conversation did not start (no answer from the create)';
     if (err && (err.code === HELD_RUNS || err.code === HELD_LOST)) { log(`[inbox-reopen] ${key}: not resumed — it still runs${err.heldIn ? ` in a ${err.heldIn}` : ''} on its machine${err.code === HELD_LOST ? ', and no window can reach it' : ''}`); return { ok: false, code: err.code, why, i18n: err.i18n }; }   // B-fb3d (主开发 r16737): its code goes along, so that the asker says it in its own words
     log(`[inbox-reopen] ${key}: the resume failed — ${why.slice(0, 300)}`);
-    if (err && [require('../resume-line.js').STILL_RUNS, ...(byKey || endsNone ? [require('../resume-line.js').LOOK_UNREAD] : [])].includes(err.code)) return { ok: false, code: err.code, why };   // (an automation's own start, or a wake's (`endsNone`, row B-de11): a person's goes on with that program, or ends it, and goes on where nobody could look)
+    // an automation's own start, or a wake's (`endsNone`, row B-de11). A person's goes on with that program, or ends it, and goes on where nobody could look: it meets none of these three
+    if (err && err.code === require('../resume-line.js').STILL_RUNS) return { ok: false, code: err.code, why };
+    if (err && (byKey || endsNone) && (err.look === true || err.code === MUTE)) return { ok: false, code: require('../resume-line.js').LOOK_UNREAD, look: true, why };   // …nobody could look: the sweep's look, or the look for a run of VibeSpace's own before it (`MUTE`)
+    if (err && byKey && err.code === require('../resume-line.js').LOOK_UNREAD) return { ok: false, code: err.code, why };   // what is saved for it could not be read
     if (err && err.code === 'plan_unread') return { ok: false, code: err.code, why, i18n: { key: teamSays(err.code) } };   // (a worker of a team that was last seen on another machine)
     return { ok: false, why, ...(err && require('../window-standing.js').WAITS_FOR_WINDOW.includes(err.code) ? { code: err.code, ...(err.inId ? { inId: err.inId } : {}) } : {}), ...(err && err.i18n && err.i18n.key ? { i18n: err.i18n } : {}) };   // B-a5a4 follow-up r2: a sentence with a name keeps its key + params
   }

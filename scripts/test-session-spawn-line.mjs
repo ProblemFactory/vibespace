@@ -635,7 +635,7 @@ async function looksFirst(road, drive, copyOf) {
  *  machine is swept by its link, which answers that nobody writes there (what each start does where somebody does: scripts/test-unpressed-start.mjs) */
 async function goesOnWithNone(road, run, copyOf, { named = false } = {}) {
   const NO_ATTACH = ['creator: ws', 'creator: null'], ALIVE = { sid: 'k-live-9', kind: 'agentd' }, KEY = { _byKey: true };
-  const one = async (answer, creator, data, mod) => { const there = sweptThere(), x = await run({ findKeeperFor: async () => answer, deviceBounded: async () => there }, { resume: true, resumeId: 'r9-abc', ...data }, creator, mod), err = x.sent.map((m) => (typeof m === 'string' ? JSON.parse(m) : m)).find((m) => m.type === 'error');
+  const one = async (answer, creator, data, mod) => { const there = sweptThere(), x = await run({ findKeeperFor: async () => answer, deviceBounded: async () => there, invalidateDiscovery() { } }, { resume: true, resumeId: 'r9-abc', ...data }, creator, mod), err = x.sent.map((m) => (typeof m === 'string' ? JSON.parse(m) : m)).find((m) => m.type === 'error');
     return `${x.session && x.session.keeperSid === 'k-live-9' && x.cfg && !x.cfg.spawn ? 'attached' : x.cfg && x.cfg.spawn ? 'started' : 'nothing'}${named && there.asked ? ' after the sweep' : ''}${err ? ` ${err.code}: ${err.message}` : ''}`; };
   const table = async (mod) => ({ key: await one(ALIVE, KEY, {}, mod), person: await one(ALIVE, {}, {}, mod), claimed: await one(ALIVE, {}, { _byKey: true }, mod), none: await one(null, KEY, {}, mod) });
   const STARTS = named ? 'started after the sweep' : 'started', got = await table(), red = await table(copyOf(anchored(read(road), ...NO_ATTACH, `${road}: nobody asks who starts it`), 'attaches-for-anybody'));

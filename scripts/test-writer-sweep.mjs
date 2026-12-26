@@ -60,7 +60,7 @@ const fakeDevice = (name, { swept = [], fail: shouldFail = false, cut = false } 
   async runCmd(cmd, args) {
     this.calls.push({ cmd, script: args[1] });
     if (shouldFail) throw new Error('device link lost');
-    return { stdout: `${swept.map((p) => `SWEPT:${p}\n`).join('')}${cut ? '' : '__VS_SWEEP_END__\n'}`, code: 0 };   // (`cut`: its answer stops before the end)
+    return { stdout: `${swept.map((p) => `SWEPT:${p}\n`).join('')}${cut ? '' : '__VS_SWEEP_END__\n'}`, code: 0, ...(cut ? { timedOut: true } : {}) };   // (`cut`: it was stopped at its bound, and its answer stops before the end)
   },
 });
 
@@ -985,6 +985,12 @@ if (fs.existsSync('/proc/self')) {
     const argvLine = (text.match(/^ {2}case "\$args" in \*codex\*resume\*.*$/m) || [''])[0];
     const argvLeg = (rid) => execFileSync('sh', ['-c', `RID=${shq(rid)}\nvs_codex_kill() { echo "WOULD:$1"; }\npid=7; args='codex resume ${other}'\n${argvLine}`], { encoding: 'utf8', timeout: 30000 }).trim();
     ok(argvLine.length > 0 && argvLeg(tid) === '' && argvLeg('') === 'WOULD:7', 'RED CONTROL (an EMPTY id handed to the argv leg\'s own line): it names ANY `codex resume` of the machine — why no id is no sweep', JSON.stringify([argvLeg(tid), argvLeg('')]));
+    // row B-de11: A SHELL THAT ONLY HOLDS SUCH A LINE writes nothing: an agent's own tool shell, which asks VibeSpace for this very resume, was taken for a program that runs it. A codex has an argv of its own, and the wrapper's own mark counts in any line
+    const legs = (text.match(/^ {2}case "\$args" in \*"CODEX_WEBUI_RESUME_ID=[\s\S]*?^ {2}case "\$args" in \*codex\*resume\*.*$/m) || [''])[0], SKIPS = (legs.match(/^ {2}case "\$\{args%% \*\}" in .*$/m) || [''])[0];
+    const named = (args, body = legs) => execFileSync('sh', ['-c', `RID=${shq(tid)}\nvs_codex_kill() { echo "WOULD:$1"; }\nfor pid in 7; do args=${shq(args)}\n${body}\ndone`], { encoding: 'utf8', timeout: 30000 }).trim() === 'WOULD:7';
+    const ONLY = [`/bin/bash -c vibespace-automation call resume codex:${tid}`, `sh -c codex resume ${tid}`, `-zsh -c echo codex resume ${tid}`], RUNS = [`codex resume ${tid}`, `node /usr/lib/node_modules/codex/bin/codex.js resume ${tid}`, `dtach -c /s codex resume ${tid}`, `sh -lc 'CODEX_WEBUI_RESUME_ID=${tid}' 'codex-chat-wrapper'`].map((x) => x.replace(/'/g, ''));
+    ok(SKIPS.length > 0 && ONLY.every((x) => !named(x.replace('resume codex:', 'codex resume '))) && RUNS.every((x) => named(x)), 'a shell whose line only names a codex resume is no writer; a codex, what holds one, and the wrapper\'s own mark are', JSON.stringify({ only: ONLY.map((x) => named(x)), runs: RUNS.map((x) => named(x)) }));
+    ok(ONLY.every((x) => named(x.replace('resume codex:', 'codex resume '), anchored(legs, SKIPS, '', 'the shells are not skipped'))), 'RED CONTROL (the shells are not skipped): each of those shells is ended by a sweep, and refuses an automation\'s start for as long as it runs');
     for (const f of [took, tookZ, second]) fs.rmSync(f, { force: true });
   }
 

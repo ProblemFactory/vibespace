@@ -174,8 +174,8 @@ function strangerRefusal(creator, block, r) {
   const { pid, machine } = block.i18n.params, sure = ((r && r.stands) || []).includes(pid);
   return { code: STILL_RUNS, message: `${sure ? `a program that VibeSpace does not know runs this conversation on ${machine} (process ${pid})` : `process ${pid} on ${machine} may still write this conversation, and VibeSpace cannot tell`}, so nothing was ended and nothing started` };
 }
-/** …and where that look did not answer, nothing is started either: a person's start goes on with a word in its window, and nobody reads this one's */
+/** …and where that look did not answer, nothing is started either: a person's start goes on with a word in its window, and nobody reads this one's. `look`: said of the look, for that code is also said of VibeSpace's own lists that could not be read */
 const LOOK_UNREAD = 'store_unread';
-const lookUnread = (machine) => ({ code: LOOK_UNREAD, message: `whether another program runs this conversation on ${machine || 'that machine'} could not be looked at just now, so nothing was ended and nothing started: ask again in a moment` });
+const lookUnread = (machine) => ({ code: LOOK_UNREAD, look: true, message: `whether another program runs this conversation on ${machine || 'that machine'} could not be looked at just now, so nothing was ended and nothing started: ask again in a moment` });
 
 module.exports = { STILL_RUNS, attachRefusal, endsNone, strangerRefusal, LOOK_UNREAD, lookUnread, MAX_STARTS, PER_ASKER_MAX, START_BOUND_MS, AGAIN_MS, unreadNow, restsNow, emptyLine, enqueue, takeStartable, finished, putBack, rested, positionOf, resumeVerdict, harnessRowOf, rowDesktopOf, openedAs, openedSaid, openedIn };

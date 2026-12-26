@@ -1897,10 +1897,14 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   }
   /** the words of a kept owed wake to the agents that asked for it: their own stash, read on their next turn (free) */
   function tellSenders(e, why, at) {
-    for (const to of e.senders.filter((x) => x && localSessionFor(x))) {
-      const name = (e.meta && (e.meta.name || e.meta.memberName)) || e.fromName || null;
-      try { stashFor(to, { source: 'agent', kind: 'notification', fromName: FROM_NAME, text: `${name ? `Your wake of ${name}` : 'A wake you asked for'} is not sent yet: ${String(why) === 'payer-unknown' ? 'which account its conversation would be billed to cannot be told just now (payer-unknown).' : `the spend gate could not judge just now (${why} — its record of turns nobody typed is ${why === 'ledger-unwritten' ? 'not on disk yet' : 'held, a restart\'s seconds or another VibeSpace process'}).`} It is asked again once, by itself, when that hold lifts. The message is in the group and reaches them on their next turn (free).`, ts: at, held: { kind: 'spend-cap', why: String(why), lift: true } }); } catch (err) { log(`[deliver] the held notice could not reach ${String(to).slice(0, 8)}: ${err && err.message}`); }
-    }
+    const name = (e.meta && (e.meta.name || e.meta.memberName)) || e.fromName || null;
+    sayToSenders(e, `${name ? `Your wake of ${name}` : 'A wake you asked for'} is not sent yet: ${String(why) === 'payer-unknown' ? 'which account its conversation would be billed to cannot be told just now (payer-unknown).' : `the spend gate could not judge just now (${why} — its record of turns nobody typed is ${why === 'ledger-unwritten' ? 'not on disk yet' : 'held, a restart\'s seconds or another VibeSpace process'}).`} It is asked again once, by itself, when that hold lifts. The message is in the group and reaches them on their next turn (free).`, at, { held: { kind: 'spend-cap', why: String(why), lift: true } });
+  }
+  /** …each of them that is at work (`owes`: and is not left out), in its own stash → who took it */
+  function sayToSenders(e, text, at, more = {}, owes = () => true) {
+    const took = [];
+    for (const to of (e.senders || []).filter((x) => x && localSessionFor(x) && owes(x))) { try { stashFor(to, { source: 'agent', kind: 'notification', fromName: FROM_NAME, text, ts: at, ...more }); took.push(to); } catch (err) { log(`[deliver] the held notice could not reach ${String(to).slice(0, 8)}: ${err && err.message}`); } }
+    return took;
   }
   /** B-574d (主开发 r16329): the ledger's write FAILED, or hangs, after a wake was marked for its landing — the senders nothing was said to
    *  while it was a matter of milliseconds are told now, each wake once */
@@ -1982,16 +1986,16 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   const runsAt = (id) => { const s = activeSessions && activeSessions.get(String(id)); return s ? require('../window-standing.js').mayRunIds(s).join() : null; };
   const awayStill = (cid, on = null) => { if (localSessionFor(cid)) return false; try { return typeof endedHook?.awayYet !== 'function' || endedHook.awayYet(cid, on) === true; } catch { return true; } };
   const startStillHeld = (cid, w) => { if (w.outside) return !localSessionFor(cid); if (w.away) return awayStill(cid, w.on || null); if (!w.inId) return w.out ? require('./window-standing.js').current().owesYet(cid) : true; const now = runsAt(w.inId); return !activeSessions || (now !== null && (now === w.ids || now.split(',').includes(cid))); };
-  /** row B-de11 (主开发 r18011): ITS START MET A PROGRAM THAT VIBESPACE DOES NOT KNOW, one that somebody started by hand, or could not look whether there is one (`outside`). A start that nobody pressed ends none, so what was sent waits:
-   *  that program has no way to it (our hook answers only a conversation that VibeSpace started). It is asked again at the pace above, and at the next minute where a person brought the conversation back meanwhile. The row says why, and the
-   *  agents whose message it is hear where it waits, once a cause, in their own stash, read on their next turn (free) */
-  function outsideSaid(e, r) {
-    endedAnswers.set(e.cid, { outcome: 'waits', code: r.code, why: r.why || null, until: null, at: clock.now() });
-    if (e.outsideTold === r.code) return;
-    e.outsideTold = r.code;
-    const unread = r.code === require('../resume-line.js').LOOK_UNREAD, name = (e.meta && e.meta.memberName) || null;
-    const text = `The conversation your message was to wake${name ? ` (${name})` : ''} was not started: ${unread ? 'whether another program runs it could not be looked at just now' : 'a program that VibeSpace did not start runs it, and a wake ends no program'}. Your message is kept for its next turn. VibeSpace asks again by itself, in five minutes and then less often${unread ? '' : ', and starts it once that program has ended'}.`;
-    for (const to of new Set((e.senders || []).filter((x) => x && x !== e.cid && localSessionFor(x)))) { try { stashFor(to, { source: 'agent', kind: 'notification', fromName: FROM_NAME, text, ts: clock.now() }); } catch (err) { log(`[deliver] the word on a wake that waits could not reach ${String(to).slice(0, 8)} (${(err && err.code) || 'error'})`); } }
+  /** row B-de11 (主开发 r18011): ITS START MET A PROGRAM THAT VIBESPACE DOES NOT KNOW, one that somebody started by hand, or could not look whether there is one. A start that nobody pressed ends none, so what was sent waits:
+   *  that program has no way to it (our hook answers only a conversation that VibeSpace started). It is asked again at the pace above, and at the next minute where a person brought the conversation back meanwhile.
+   *  `outside`, on the wake itself and so on disk with it: 'still_runs_there' | 'look_unread'. The conversation's row says it for as long as the wake is owed (outsideOf) */
+  function outsideSaid(e, r) { e.outside = String(r.outside); delete e.agains; tellOutside(e); }
+  const outsideOf = (cid) => { const e = (retry[cid] || []).find((x) => isEnded(x) && x.outside); return e ? { outcome: 'waits', code: e.outside, why: (e.waitsHeld && e.waitsHeld.why) || null, until: null, at: Number(e.waitsHeld && e.waitsHeld.since) || 0 } : null; };
+  /** …and the agents whose message it is hear where it waits, each once a cause (`outsideTold`: who was told which), in their own stash, read on their next turn (free): one who joins later at once, one who does not run at a later refusal */
+  function tellOutside(e) {
+    const all = withRiders(e), unread = e.outside === 'look_unread', name = metasOf(all).map((m) => m && m.memberName).find(Boolean), told = e.outsideTold || (e.outsideTold = {});
+    const text = `The conversation your message was to wake${name ? ` (${name})` : ''} was not started: ${unread ? 'whether another program runs it could not be looked at just now' : 'a program that VibeSpace does not know runs it, or may, and a wake ends no program'}. Your message is kept for its next turn. VibeSpace looks again by itself from time to time.`;
+    for (const to of sayToSenders(all, text, clock.now(), {}, (x) => !(told[x] || []).includes(e.outside))) told[to] = [...(told[to] || []), e.outside];
   }
   /** the deliverer's answer for one wake, asked by the resume line's start just before its claim (src/server/delivery-wake.js) */
   function heldWhyOf(e) { const h = e && typeof e === 'object' ? heldWhy(e) : null; return h ? h.why : null; }
@@ -2090,6 +2094,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       if (!same.cardText && cardText) { same.cardText = String(cardText).slice(0, 2000); same.fromName = fromName || same.fromName; }
       same.deliveries = (Number(same.deliveries) || 1) + 1; holds(same);
       if (same.waitsHeld && same.waitsHeld.kept) { liftHeld(same); scheduleRetry(); }   // B-f276 1a: new words — the kept-only wait ends
+      if (same.outside) tellOutside(same);   // row B-de11: …and whoever joins one that waits for a program to end hears so
       handRetry();
       log(`[deliver] ${cid}: another delivery for the ended conversation rides the wake it is already owed (${same.id}${same.inflight ? ', in the resume line' : ''})`);
       return { parked: true, id: same.id, merged: true, inLine: !!same.inflight };
@@ -2210,7 +2215,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     let own = ends.find((x) => x.resumedAs && x.resumedAs.sessionId) || null;
     const other = own ? otherHandOf(cid, own.resumedAs, why) : null;
     if (own && other) { log(`[deliver] ${cid}: the conversation its wake resumed as ${own.resumedAs.sessionId} runs by another hand (${other}) — the words ride that hand's turns`); for (const x of ends) delete x.resumedAs; own = null; handRetry(); }
-    if (!own && liveForWake(cid)) {
+    // row B-de11: …not one that waits for a program which VibeSpace does not know: only a session here runs it again. That its machine said «it ended here» is good for ten minutes, and then a paired machine reads as «it may run»: the wake would end as «its next turn carries the words», with nobody to carry them
+    if (!own && (ends.some((x) => x.outside) ? !!localSessionFor(cid) : liveForWake(cid))) {
       // row B-8893: that is said of the one it is owed to. One nobody can place is refused, as its start would refuse it (its words in the list are kept, a message group's stand in its log); one that goes on from here waits for its move, and while the names are not known any that is older than what runs waits for them
       const kept = keepsFor(cid), NOT_SHOWN = 'it may be owed to a conversation that was resumed under another id since, and what VibeSpace keeps of its earlier ids does not show it: what waits is kept';
       for (const e of [...ends, ...waiting]) { if (!kept(e)) endEnded(e, { outcome: 'running', why: 'it runs again — its next turn carries the words' }); else if (follows.notShown(e)) endEnded(e, { outcome: 'refused', code: 'id_not_shown', why: NOT_SHOWN }); else e.nextAt = clock.now() + 30e3; }
@@ -2234,6 +2240,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     try { p = Promise.resolve(endedHook(cid, e)); } catch (err) { p = Promise.resolve({ outcome: 'failed', why: (err && err.message) || String(err) }); }
     const done = p.then((r) => r || { outcome: 'failed', why: 'the line gave no answer' }, (err) => ({ outcome: 'failed', why: (err && err.message) || String(err) }))
       .then((r) => {
+        if (e.outside && !(r && (r.outside || r.outcome === 'again'))) delete e.outside;   // row B-de11: this start met no such program
         delete e.inflight;
         if (r && r.code === 'start_bound') noteLate(cid, e);   // B-0ec4: its start may still answer — a take-back finds it here, and so does a delivery that asks meanwhile
         if (e.withdrawn) { removeRetry(e); handRetry(); stashChanged(cid); return; }   // B-0ec4: its message was taken back while it stood in the line, and nobody took the start over
@@ -2271,7 +2278,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   /** the LAST answer an owed wake got, per conversation, while it stays unresumed (the row's «— not resumed: {why}»; in memory:
    *  a boot forgets it, the next delivery asks again). A delivery or a running conversation clears it. */
   const endedAnswers = new Map();   // cid → {outcome, code, why, until, pool?, at}
-  function endedAnswerOf(cid) { return endedAnswers.get(cid) || null; }
+  function endedAnswerOf(cid) { return endedAnswers.get(cid) || outsideOf(cid); }
   /** THE POSTING MARK (主开发 14:26Z): the start is about to post the wake's hand-over — the entry is stamped durably, NOW, so a hard kill
    *  before its end leaves «maybe delivered» at the next boot, never a second resume. → true when the entry was marked. */
   async function markEndedPosting(cid) {
@@ -2319,6 +2326,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  that id again the sentence is history, also where that one ends without a turn: somebody has opened the one they meant */
   function refusedAloneCids() {
     const out = []; for (const [cid, a] of endedAnswers) if (SAID_ALONE.has(a.code)) { if (localSessionFor(cid)) clearEndedAnswer(cid); else out.push(cid); }
+    for (const cid of Object.keys(retry)) if (outsideOf(cid) && !out.includes(cid) && !localSessionFor(cid)) out.push(cid);   // (row B-de11)
     return out;
   }
   /** the conversations a stash entry waits for (the ladder's own stash) — the row's count reads these few, never every row */

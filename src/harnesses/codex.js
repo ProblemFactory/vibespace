@@ -135,7 +135,10 @@ ${holderLegs('vs_codex_kill')}
 # pattern below matches.
 ps -eo pid=,args= 2>/dev/null | while read -r pid args; do
   case "$args" in *VS_WRITER_SWEEP*|*CODEX_WEBUI_FORK=1*) continue;; esac   # a fork's start line names its parent: no writer of it
-  case "$args" in *codex*resume*"$RID"*|*"CODEX_WEBUI_RESUME_ID=$RID"*) vs_codex_kill "$pid";; esac
+  case "$args" in *"CODEX_WEBUI_RESUME_ID=$RID"*) vs_codex_kill "$pid"; continue;; esac
+  # a shell that only holds that line names it and writes nothing (an agent's own, which asks for this very resume: row B-de11); a codex it runs has an argv of its own
+  case "\${args%% *}" in sh|dash|bash|zsh|ksh|fish|-*sh|*/sh|*/dash|*/bash|*/zsh|*/ksh|*/fish) continue;; esac
+  case "$args" in *codex*resume*"$RID"*) vs_codex_kill "$pid";; esac
 done
 ${sweepSharedRun()}`;
 }

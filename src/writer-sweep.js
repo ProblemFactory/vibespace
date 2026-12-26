@@ -327,11 +327,11 @@ node() { vs_kf="$HOME/.vibespace/run/$3.json"; vs_kp=$(sed -n 's/.*"childPid":\\
 /** how a run of that script is written and heard: a sweep, or a look, whose «swept» live on */
 const wayOf = (look, hostId) => ({ said: (text) => (look ? `${LOOK_ONLY}\n${text}` : text), heard: (out, via) => { const swept = parseSwept(out), r = sayRefused(out, hostId); return look ? { swept: [], ...r, unproven: [...r.unproven, ...swept], stands: swept, look, via } : { swept, ...r, via }; } });
 /** HEARD TO ITS END, on either road (row B-de11): the end mark stands behind it. Without one it was cut at its bound, or its shell did not start, and that is never «nobody writes there»: it throws, with whom it had ended by then (`swept`),
- *  unless what came names a program that refuses the start by itself */
-const wholeOf = (heard, out, via) => {
+ *  unless what came names a program that refuses the start by itself. `cut`: it ran, and was stopped at its bound or by a signal; else its shell did not start */
+const wholeOf = (heard, out, via, cut = false) => {
   const r = heard(out, via);
   if (new RegExp(`^${SWEEP_END}$`, 'm').test(String(out || '')) || sweepBlock(r) || r.refused.some((x) => x.why === 'in-terminal')) return r;
-  throw Object.assign(new Error('the writer sweep did not run to its end on that machine (its end mark is missing)'), { cut: true, swept: r.swept });
+  throw Object.assign(new Error('the writer sweep did not run to its end on that machine (its end mark is missing)'), { cut, swept: r.swept });
 };
 /** `look` = nobody is ended: a start whose sender did not ask for a Resume in so many words (a flag typed among the extra arguments), or that nobody pressed at all (an automation's, row B-de11). What the sweep would have ended comes back as `unproven`, by which sweepBlock refuses that start and names it; `stands` = those of them it is sure of */
 async function sweepWriters(hosts, hostId, rid, { shq, timeoutMs = 20000, connectMs = 15000, execFileAsync, sweep, protectSids = [], protectPids = [], onOther = null, rc = null, press = false, by = '', look = false } = {}) {
@@ -340,8 +340,8 @@ async function sweepWriters(hosts, hostId, rid, { shq, timeoutMs = 20000, connec
   const { said, heard } = wayOf(look, hostId), script = said(sweep(rid, shq, lists));
   try {
     const dm = await hosts.deviceBounded(hostId, connectMs);
-    const r = await dm.runCmd('sh', ['-c', `${script}\necho ${SWEEP_END}\n`], { timeoutMs, by: /^human:/.test(by || '') ? by : 'system:writer-sweep', ...(press === true ? { consent: true } : {}) }); // lane device-act-audit: the resume's double-writer sweep
-    return wholeOf(heard, r?.stdout, 'device');
+    const r = await dm.runCmd('sh', ['-c', `${script}\necho ${SWEEP_END}\n`], { timeoutMs, waitMs: timeoutMs + 5000, by: /^human:/.test(by || '') ? by : 'system:writer-sweep', ...(press === true ? { consent: true } : {}) }); // lane device-act-audit: the resume's double-writer sweep · `waitMs`: past that machine's own bound, or the answer that was cut there, with whom it names, comes to nobody
+    return wholeOf(heard, r?.stdout, 'device', !!(r && (r.timedOut || r.signal)));
   } catch (e) {
     // ssh hosts keep the legacy per-op channel as the fallback the data plane
     // has always had; local and dial have no second channel by design.

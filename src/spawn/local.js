@@ -17,6 +17,9 @@ const { inTerminalRefusal } = require('../window-standing.js');   // row B-0848
 const { capsOf } = require('../backend-caps.js');
 const { hasWriterSweep } = require('../resume-store');
 const { strangerRefusal } = require('../resume-line.js'), { lookUnheard, sweptByThen } = require('./line.js');   // PURE (row B-de11): an automation's own start ends nobody
+/** …and WHO LOOKS on this machine where its own device daemon did not come up at the boot (a start goes on by its pty then): a plain shell. It only reads; a person's sweep is left out there, as ever */
+const lookBy = (hosts, look, run) => (look && typeof run === 'function' && typeof hosts.connectedDevice === 'function' && hosts.connectedDevice(null) === null
+  ? { deviceBounded: async () => ({ runCmd: async (cmd, args, { timeoutMs }) => ({ stdout: await run(cmd, args, { timeout: timeoutMs, encoding: 'utf-8', env: require('../agent-env.js').serviceEnv(process.env) }) }) }) } : hosts);
 
 async function prepare(c) {
   const { ctx, data, backend, SP, sessionMode, session, spawnAccount, sweepOpts, usageEnvPairs } = c;
@@ -92,7 +95,7 @@ async function prepare(c) {
               // shq is not defined"). Inline the same quoting.
               const shqL = (v) => `'${String(v).replace(/'/g, `'\''`)}'`;
               const known = !capsOf(backend).terminalGoesOn || await require('../server/window-standing.js').current().askPrograms();   // row B-0848: which programs the open terminals run; where that could not be read the sweep ends none, and one that runs this conversation refuses the start (sweepBlock)
-              const r = await sweepWriters(hosts, null, data.resumeId, { shq: shqL, connectMs: 8000, ...sweepOpts(null), ...(known ? {} : { protectPids: null }) });
+              const r = await sweepWriters(lookBy(hosts, sweepOpts(null).look, c.execFileAsync), null, data.resumeId, { shq: shqL, connectMs: 8000, ...sweepOpts(null), ...(known ? {} : { protectPids: null }) });
               if (r.swept.length) session._resumeSwept = { host: 'this machine', pids: r.swept };
               // row B-0848: an open terminal's program runs it: left running, and the start is refused by the words of that terminal
               const inside = (r.refused || []).find((x) => x.why === 'in-terminal'), w = inside && (sweepOpts(null).protectPids || []).find((p) => String(p.pid) === inside.pid), own = w && activeSessions && activeSessions.get(w.id);

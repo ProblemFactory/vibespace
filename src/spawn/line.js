@@ -182,7 +182,7 @@ const saidThere = (x) => !!(x.account || x.own);
  *  pick itself. → an account's id, 'subscription' = that machine's own login, '' = not known, or not asked: no run, one whose machine said it, or another conversation's (`part`). Asked of that ONE run: beside it, another whose machine does not say it stays not known, so a start on its account is refused by name, and nothing ends */
 const paysThere = async (k, data, runPays) => (k && k.sid && !saidThere(runFor(k, data)) && !k.part && typeof runPays === 'function' ? (await runPays(runFor(k, data).sid)) || '' : '');
 /** an ask that was not answered (`k` = the fault): refused by its own name where it has one, else not answered just now */
-const unheard = (h, k) => require('../server/dial-holds.js').lookRefused(h, k) || heldMute(h);
+const refusedThere = (h, k) => require('../server/dial-holds.js').lookRefused(h, k), unheard = (h, k) => refusedThere(h, k) || heldMute(h);
 /** …and where a login WAS chosen: is that run on the very one (`x` = one run of hosts.findKeeperFor's, 主开发 r16850)? Its own record names that account, or names none, that machine's own
  *  login, and that is what was asked for by its own word ('subscription'). An account that is just that login there is never taken for it: whoever signs in there since pays (主开发 r17014) */
 const onThatLogin = (data, x) => !!data.accountId && (x.account ? x.account === String(data.accountId) : x.own === true && data.accountId === 'subscription');
@@ -227,7 +227,7 @@ const endUnheard = (data, h, e) => (data && data._endsRun === true ? { ...unhear
 /** …and AN AUTOMATION'S OWN START goes on beside no such silence (row B-de11): its sweep only looks (src/resume-line.js endsNone), and that look was not answered → the refusal: by its cause where that is one for
  *  good, as the look before it (`h`: that machine; none: this one); else ask again. A program that declares no sweep has nothing to look with, and is started as ever: null */
 const lookUnheard = (creator, data, h, e) => (endsNone(creator) && require('../resume-store.js').hasWriterSweep(data.backend || 'claude')
-  ? { ...((h && require('../server/dial-holds.js').lookRefused(h, lookBroke(e))) || lookUnread(h ? h.name : 'this machine')), ...(h ? { hostId: h.id } : {}) } : null);
+  ? { ...((h && refusedThere(h, lookBroke(e))) || lookUnread(h ? h.name : 'this machine')), ...(h ? { hostId: h.id } : {}) } : null);
 /** …and whom a sweep had ended before it was cut is told as ever (src/writer-sweep.js wholeOf) */
 const sweptByThen = (session, machine, e) => { if (e && e.swept && e.swept.length) session._resumeSwept = { host: machine, pids: e.swept }; };
 /** …AND WHAT THE WINDOW SAYS of a sweep that did not run, where the start goes on. One that the machine's Hub automation list did not let through (row B-0577) is no slow link: the reason is

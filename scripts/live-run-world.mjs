@@ -51,7 +51,7 @@ function creator(active, mod = require(path.join(REPO, 'src/ws-create.js')), ove
   }, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' && /^[a-z]/.test(k) ? noop : undefined)) });
   const noConvo = { map: new Map() };
   const handler = mod.createWsCreateHandler({ ctx, agentEnv: () => ({ PATH: '/usr/bin:/bin', HOME: process.env.HOME }), crashLoopRef: { map: new Map() }, noConvoRef: noConvo,
-    execFileAsync: async () => ({ stdout: '', stderr: '' }), managedClaudeDir: MANAGED, pickCodexThreadCandidate: () => null, getSessionKey: (s) => `${s.backend}:${s.claudeSessionId || s.backendSessionId}`, normalizeComparablePath: (p) => p });
+    execFileAsync: over.execFileAsync || (async () => ({ stdout: '', stderr: '' })), managedClaudeDir: MANAGED, pickCodexThreadCandidate: () => null, getSessionKey: (s) => `${s.backend}:${s.claudeSessionId || s.backendSessionId}`, normalizeComparablePath: (p) => p });
   const handle = async (ws, frame, attached = new Set()) => { spawned = null; await handler(ws, frame, attached); return spawned; };
   return { handle, noConvo, async create(frame) {
     const sent = [], before = new Set(active.keys());
