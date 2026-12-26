@@ -80,7 +80,7 @@ const hiddenLeg = (def) => leg('⑧', async () => {
   let boot = null;
   if (wanted) {
     const pm2 = manager(def, { mode: 'kernel', rec: { ...recOf(pm), enabled: true } });
-    pm2.bootReplay(); await until(() => journal.some((l) => l.includes('tailscale already runs')) || daemons().length > 1);
+    await pm2._verb('tailscale', 'bootReplay')(); if (!journal.some((l) => l.includes('tailscale already runs'))) await until(() => daemons().length > 1);   // its own run is awaited (⑤ too); a second program only where it did not say that one runs
     const start = await said(() => pm2.start('tailscale')), up = recOf(pm2).desiredUp, n = notInForce().length;
     if (daemons().length === 1) { change(pm2, 'userspace'); await until(() => notInForce().length > n); await running(pm2); }
     boot = { start, up, said: journal.some((l) => l.includes('already runs') && l.includes('socket answers')), starts: daemons().length, file: pidNow() === (s.sudo && s.sudo.pid), record: JSON.stringify(recOf(pm2).run) === JSON.stringify(recOf(pm).run), told: notInForce().slice(n), row: (pm2.status('tailscale') || {}).notEnded || null };
@@ -107,12 +107,12 @@ const behindLeg = (def) => leg('⑩', async () => {
   return { stop, over: !runs(s.daemon), other: runs(other) };
 });
 
-/** its file is lost, and the listing shows it only after the boot's own look: it is the Start that finds it */
+/** its file is lost, and the listing shows it only after the boot's own look: it is the Start that finds it. The boot's own run is awaited, as long as this machine
+ *  needs for it: its line is said before it is over (five seconds for that line were too few once, at load 60: r18113) */
 const lateLeg = (def) => leg('⑤', async () => {
   onPath(true); const s = await started(manager(def)); fs.rmSync(PIDFILE); flag('which-holds', true); flag('which.log', false);
-  const pm = manager(def, { rec: { enabled: true, desiredUp: true, mode: 'userspace' } }); pm.bootReplay(); await until(() => linesOf('which.log').includes('tailscaled'));
-  fs.writeFileSync(path.join(LOG, 'pgrep.out'), s.daemon.pid + '\n'); flag('which-holds', false);
-  await until(() => journal.some((l) => l.includes('boot replay')));
+  const pm = manager(def, { rec: { enabled: true, desiredUp: true, mode: 'userspace' } }), boot = pm._verb('tailscale', 'bootReplay')(); await until(() => linesOf('which.log').includes('tailscaled'), 20000);
+  fs.writeFileSync(path.join(LOG, 'pgrep.out'), s.daemon.pid + '\n'); flag('which-holds', false); await boot;
   return { lines: journal.filter((l) => l.includes('boot replay')), starts: daemons().length, found: pidNow() === s.daemon.pid };
 });
 

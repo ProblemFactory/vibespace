@@ -97,7 +97,7 @@ echo '{"hello":true}'
 while IFS= read -r q; do
   printf '%s\\n' "$q" >> "$D/h-in"
   case "$q" in
-    *'"sweep"'*) i=0; while [ -f "$D/slow-sweep" ] && [ $i -lt 200 ]; do sleep 0.02; i=$((i + 1)); done; echo sweep >> "$D/order"; [ -f "$D/dead-sweep" ] && exec sleep 30; break ;;
+    *'"sweep"'*) while [ -f "$D/slow-sweep" ] && kill -0 "$PPID" 2> /dev/null; do sleep 0.02; done; echo sweep >> "$D/order"; [ -f "$D/dead-sweep" ] && exec sleep 30; break ;;
     *'"end"'*) echo end >> "$D/order"; cat "$D/ended"; [ -f "$D/dies-after" ] && { rm "$D/dies-after"; exit 9; }; continue ;;
     *'"next"'*) echo next >> "$D/order" ;;
     *) echo text >> "$D/order" ;;
@@ -118,7 +118,7 @@ echo '{"bye":true}'
     runs: () => text(at('x-argv')).split('==\n').slice(0, -1).map((r) => r.split('\n').slice(0, -1)),
     maps: () => fs.readdirSync(D).filter((f) => /^map\.\d+$/.test(f)).sort((a, b) => a.slice(4) - b.slice(4)).map((f) => readX(at(f)).map),
     ask: () => ({ bins: { xdotool: at('xdotool'), locale: null }, xenv, python: at('helper') }),
-    slow: () => fs.writeFileSync(at('slow-sweep'), ''), go: () => fs.rmSync(at('slow-sweep'), { force: true }),   // its sweep waits for go()
+    slow: () => fs.writeFileSync(at('slow-sweep'), ''), go: () => fs.rmSync(at('slow-sweep'), { force: true }),   // its sweep waits for go() and for no number of steps (r18113: red once at load 67); a suite that is gone holds nothing
   };
 }
 const up = (n) => ({ ok: true, upto: n });
@@ -387,8 +387,8 @@ console.log('④ ONE HELPER A DISPLAY — used again, one text at a time, swept 
     await (await M.open(o)).end(); const swept = await until(() => / end born$/.test(s.order()));
     let j = null; const p = M.open({ ...o, signal: ac.signal }).then((v) => { j = v; return v; });
     await (how === 'red' ? p : sleep(60)); const held = !j;
-    if (how === 'cancel') ac.abort('the lease went'); else s.go();
-    await p; const then = s.order(); if (j.end) await j.end(); s.go();
+    if (how === 'cancel') ac.abort('the lease went'); else if (how !== 'red') s.go();
+    await p; const then = s.order(); s.go(); if (j.end) await j.end();   // the copy's answer came beside the sweep: it is read first, and the sweep let go after
     return { swept, held, ok: j.ok, cancelled: j.cancelled, then };
   };
   const id = await idle('idle', TY), ic = await idle('idle-cancel', TY, 'cancel');
