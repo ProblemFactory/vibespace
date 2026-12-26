@@ -30,6 +30,8 @@
 //   ⑥ CONTROL: the scratch copy's bundle rebuilt with `reconcile` replaced by
 //     `replaceChildren` (the round-3 draw) — the same partial digest ≥ 4×
 //     slower, and the same trusted click across a broadcast LOST
+// Two rules of its own scene (主开发 r18055, r18056), each with its red formed at will: the first read waits for the hub's word that its
+// index is read (listStands), and what a leg leaves of the folds is laid back whole, and waited for, before the next one (layBack).
 // Run: node scripts/test-channels-panel-redraw.mjs   (SKIPs without chrome)
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -94,7 +96,19 @@ const names = new Map([['ou_ada', 'Ada']]);
 }
 
 
-const hub = startHub({ root, tree: wt, port: PORT, env: { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' } });
+// 主开发 r18055 (lane bl-tests-a): THE FIRST READ IS ASKED OF A LIST THAT STANDS. The hub reads its index in steps after its port opened (r12339); until that
+// has landed GET /api/channels answers `paused.reading`, no counts and no row: a true answer to a question asked too early. On a slow runner this suite's first
+// read fell into it and threw on counts that were not there (2.369.461's candidate, the second try). FORMED AT WILL at every run: this preload keeps the
+// read of the index's journal back, the last one before the landing, until the suite has met the reading (listStands) and lets it go
+const INDEX_HELD = path.join(root, 'index-held'), HOLD_INDEX = path.join(root, 'hold-index.cjs');
+fs.writeFileSync(INDEX_HELD, '');
+fs.writeFileSync(HOLD_INDEX, `const fs = require('node:fs'), read = fs.promises.readFile;
+fs.promises.readFile = async function (p, ...rest) {
+  if (String(p).endsWith('/index-acts.ndjson')) while (fs.existsSync(${J(INDEX_HELD)})) await new Promise((r) => setTimeout(r, 20));
+  return read.call(this, p, ...rest);
+};
+`);
+const hub = startHub({ root, tree: wt, port: PORT, nodeArgs: ['--require', HOLD_INDEX], env: { ...strippedEnv(), ...VNC_ENV, HOME: fakeHome, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' } });
 // B-1279 slice 2 (主开发 r11064, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder
 const chrome = spawn(CHROME, [...CHROME_QUIET, ...CHROME_STORE, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1400,1000', '--disable-background-timer-throttling', `--user-data-dir=${chromeDir}`, 'about:blank'], { stdio: 'ignore', env: { ...driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP }), HOME: chromeHome } });
 const cleanup = () => {
@@ -105,10 +119,40 @@ process.on('exit', cleanup);
 const waitServer = () => hub.ready();
 ok(verdictOf(await waitServer()), 'the worktree server booted on the seeded store');
 const api = async (method, p, body) => { const r = await fetch(`http://127.0.0.1:${PORT}${p}`, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }); let j = {}; try { j = await r.json(); } catch {} return { status: r.status, json: j }; };
-// lane channels-fold-default: the account card starts folded (nothing in it needs the person) — the person opened it
-await api('PATCH', '/api/user-state', { channelsPanelFolds: { 'acct:lark': false } });
+/** The list stands: the hub's own word that its index is read (no `paused`, the counts there). While it says `paused.reading` it is asked again, `ms` at most;
+ *  a list paused for another reason, or a start that failed, is no wait: it ends at once, its reason kept. `met` = the first answer given while reading. */
+async function listStands({ ms = 60000, onReading = () => {} } = {}) {
+  const t0 = Date.now(); let met = null, asked = 0;
+  for (;;) {
+    const r = await api('GET', '/api/channels'), d = r.json, p = d.paused || null, reading = (p && p.reading) || null; asked++;
+    const said = { asked, after: Date.now() - t0, status: r.status, met, paused: p };
+    if (r.status === 200 && !p && d.counts) return { stands: true, first: d, ...said };
+    if ((p && !reading) || (reading && reading.failed) || said.after > ms) return { stands: false, first: d, ...said };
+    if (reading && !met) { met = { done: reading.done, of: reading.of, counts: d.counts, rows: (d.conversations || []).length }; onReading(); }
+    await sleep(100);
+  }
+}
+/** THE SCENE every press on the account's head stands on: its section open by the person's choice, the part Accounts with no choice (it folds by itself while
+ *  every section in it is folded: lane channels-fold-default; nothing in this account needs the person, so it starts folded) */
+const SCENE = { 'acct:lark': false }, SCENE_MS = 15000;
+const opened = await api('PATCH', '/api/user-state', { channelsPanelFolds: SCENE });
+ok(opened.status === 200, 'the account section is opened by the person (user state)', J(opened));
 const WebSocket = require(path.join(repo, 'node_modules/ws'));
 for (let i = 0; i < 120; i++) { try { await (await fetch(`http://127.0.0.1:${CDP_PORT}/json`)).json(); break; } catch { await sleep(250); } }
+/** What the page's saves of user state do: `out` = not answered yet, `opens` = the hub's echoes that came and say the account open, `laid` = the last scene
+ *  laid (layBack). `hold` keeps the next save's answer back (the red formed at will). It hears before the panel does: the panel draws in the same turn */
+const SAVES = `(() => {
+  const S = window.__saves = { out: 0, opens: 0, laid: 0, hold: null }, of = window.fetch;
+  window.fetch = (u, o) => {
+    const r = of(u, o);
+    if (String(u) !== '/api/user-state' || !o || o.method !== 'PATCH') return r;
+    const answer = S.hold ? S.hold.then(() => r) : r, end = () => { S.out--; };
+    S.out++; S.hold = null; answer.then(end, end);
+    return answer;
+  };
+  window.app.ws.onGlobal((m) => { if (m.type !== 'user-state-updated' || !m.state) return; if ((m.state.channelsPanelFolds || {})['acct:lark'] === false) S.opens++; S.laid = Number(m.state.redrawSceneLaid) || S.laid; });
+  return 1;
+})()`;
 async function newPage() {
   const r = await fetch(`http://127.0.0.1:${CDP_PORT}/json/new?about:blank`, { method: 'PUT' });
   const tg = await r.json();
@@ -128,7 +172,7 @@ async function newPage() {
     await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
     await cdp('Page.addScriptToEvaluateOnNewDocument', { source: "try { localStorage.setItem('vibespace.lang', 'zh'); } catch {}" });
     await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/` });
-    for (let i = 0; i < 160; i++) { try { if (await evaljs("!!(window.app && window.app.wm && window.app.sidebar && window.app.openChannel) && !document.getElementById('loading-screen')")) return true; } catch {} await sleep(250); }
+    for (let i = 0; i < 160; i++) { try { if (await evaljs("!!(window.app && window.app.wm && window.app.sidebar && window.app.openChannel) && !document.getElementById('loading-screen')")) { await evaljs(SAVES); return true; } } catch {} await sleep(250); }
     return false;
   };
   return { cdp, evaljs, load, close: () => { try { ws.close(); } catch {} } };
@@ -137,7 +181,11 @@ async function newPage() {
 // design 008 (B-3cf8): GET /api/channels is the FIRST READ (the attention rows + each account's newest 30) and every
 // other row is paged from /api/channels/rows. The vehicle here is a PARTIAL digest naming EVERY row (a superset of
 // the largest real broadcast, PARTIAL_MAX = 200): the panel patches it in place, by key.
-const first = (await api('GET', '/api/channels')).json;
+const L = await listStands({ onReading: () => fs.rmSync(INDEX_HELD, { force: true }) });
+ok(!!L.met && L.met.counts === null && L.met.rows === 0, 'RED FORMED AT WILL (主开发 r18055, the hosted run of 2.369.461\'s candidate): asked while the hub still reads its index, the first read has no counts and no row — the read as it was threw here', J(L.met));
+console.log(`    (the hub's list: ${L.met ? `still being read at the first ask (${L.met.done} of ${L.met.of} bytes)` : 'read before the first ask'}; it stands after ${L.after} ms, ${L.asked} ask(s))`);
+ok(L.stands, 'the first read waits for the hub\'s own word that the list is read (no pause, the counts there)', J({ asked: L.asked, after: L.after, status: L.status, paused: L.paused }));
+const first = L.first;
 const every = [];
 for (let before = null, k = 0; k < 20; k++) {
   const page = (await api('GET', `/api/channels/rows?limit=200${before ? `&beforeAt=${before.lastAt}&beforeKey=${encodeURIComponent(before.key)}` : ''}`)).json;
@@ -146,7 +194,7 @@ for (let before = null, k = 0; k < 20; k++) {
   before = page.next;
 }
 const digest = { ...first, partial: true, conversations: every };
-ok(first.scope === 'first' && first.counts.all === N && first.conversations.length < 100 && every.length === N, `FIXTURE: the first read holds ${first.conversations && first.conversations.length} rows of ${first.counts && first.counts.all}; the pages hold all ${every.length}`);
+ok(first.scope === 'first' && !!first.counts && first.counts.all === N && first.conversations.length < 100 && every.length === N, `FIXTURE: the first read holds ${first.conversations && first.conversations.length} rows of ${first.counts && first.counts.all}; the pages hold all ${every.length}`);
 const OPEN = `(async () => {
   const btn = document.querySelector('[data-rail="channels"], [data-tab="channels"]');
   if (btn) btn.click();
@@ -271,8 +319,30 @@ ok(gateOf(ACC.rebuilt) && gateOf(ACC.kept) && ACC.after === null, '⑤b …the r
 // the rows were memoised in round 4, but the section HEAD (the fold, ⋯), the grain lines and "Show all" were rebuilt
 // per draw — a trusted click on ⋯ across a broadcast opened no menu, a click on the head toggled no fold (reproduced)
 console.log('⑤c a trusted click on the account head\'s ⋯ (and on the head itself) across a broadcast lands');
-/** A trusted click on `sel` with a partial broadcast between the press and the release: what happened? */
+/** The hub's own word, by its form (channels-engine notify([], { full: false })), handed to `list` (the page's handlers) */
+const hubWordOf = (d, list) => `{ const said = ${J({ ...d, partial: true, conversations: [] })}; ${relayBroadcastJs("{ type: 'channels-updated', changed: [], changedKeys: [], partial: true, digest: said }", list)} }`;
+/** WHAT A LEG LEAVES IS LAID BACK WHOLE before the next one begins, and waited for (主开发 r18055, r18056, lane bl-tests-a). A press on the head folds the
+ *  section and draws nothing; the part Accounts then folds at the NEXT draw, since every section in it is folded, and there are two roads to one: a word of
+ *  the hub (`channels-updated`), and the hub's echo of the page's own save where the save's answer came first. The leg opened its section again by a second
+ *  press, which draws nothing either: the part stayed folded, as long as no word came and the second echo met the second save still out (it is passed over
+ *  then), and the ⋯ of three legs in a row had no box (2.369.461's candidate, the first try). So: the page's own saves are answered first; then the
+ *  HUB is told the scene, as another page of the same person would, and its echo draws it, behind every older echo (`redrawSceneLaid` numbers it); and the
+ *  section open, the part open, the ⋯ with a box and no menu are read off the page, frame by frame, SCENE_MS at most. */
+let scenes = 0;
+const atHead = `(() => { const sec = document.querySelector('.chan-sec.chan-account'), part = document.querySelector('.chan-part[data-part="accounts"]'), more = sec && sec.querySelector('.chan-sec-more'), r = more ? more.getBoundingClientRect() : null; return { secOpen: !!sec && !sec.classList.contains('chan-collapsed'), partOpen: !!part && !part.classList.contains('chan-part-collapsed'), box: r ? [Math.round(r.left), Math.round(r.top), Math.round(r.width)] : null, menus: document.querySelectorAll('.context-menu').length }; })()`;
+async function layBack(p) {
+  const n = ++scenes, t0 = Date.now();
+  const frames = (cond) => p.evaljs(`(async () => { const S = window.__saves, t0 = performance.now(); for (;;) { const at = ${atHead}; const there = !!(${cond}); if (there || performance.now() - t0 > ${SCENE_MS}) return { there, out: S.out, laid: S.laid, ...at }; await new Promise((r) => requestAnimationFrame(() => r())); } })()`);
+  const quiet = await frames('S.out === 0');
+  if (!quiet.there) return { whole: false, why: 'a save of the page was never answered', ...quiet };
+  const said = await api('PATCH', '/api/user-state', { channelsPanelFolds: SCENE, redrawSceneLaid: n });
+  const s = await frames(`S.laid === ${n} && at.secOpen && at.partOpen && at.box && at.box[2] > 0 && at.menus === 0`);
+  return { whole: s.there, n, status: said.status, ms: Date.now() - t0, ...s };
+}
+/** A trusted click on `sel` with a partial broadcast between the press and the release: what happened? It begins on the whole scene and leaves what it did */
 async function clickHeadAcross(p, d, sel, bc, { hideMs = 0, waitBox = true, hubWord = false, asItWas = false } = {}) {
+  const scene = await layBack(p);
+  if (!scene.whole) return { found: false, scene };   // named: the scene was never whole, nothing pressed
   // 主开发 r17472 (lane bl-tests-a): THE HUB SPEAKS TOO. Its own `channels-updated` carries the count that the HUB holds, and the hub knows nothing of this
   // suite's +1: coming behind the test's broadcast and before the next frame, it puts the count back, as it must (a message that really came is in the hub's
   // count). One such word is due within 5 s of the window that ④ opens (channels-engine clockCensus: a broadcast that soon behind the last count of
@@ -281,7 +351,7 @@ async function clickHeadAcross(p, d, sel, bc, { hideMs = 0, waitBox = true, hubW
   // it (`count`); a draw that comes later is still waited for, frame by frame. `hubWord` (the red formed at will): the hub's word said right behind the
   // test's, and once before the press; `asItWas`: the read by frames alone
   const TITLE = "((document.querySelector('.chan-sec.chan-account .chan-sec-count') || {}).title || '')";
-  const hubSays = `{ const said = ${J({ ...d, partial: true, conversations: [] })}; ${relayBroadcastJs("{ type: 'channels-updated', changed: [], changedKeys: [], partial: true, digest: said }")} }`;   // its form: channels-engine notify([], { full: false })
+  const hubSays = hubWordOf(d);
   if (hubWord) await p.evaljs(`(() => { ${hubSays} return 1; })()`);
   // 主开发 r13542 (lane bl-tests-a): THE PRESS WAITS FOR A LAID-OUT BUTTON (placed, never timed). The 2.369.447 release run's first
   // try (heavy 1/7) and the hosted run of 12-16 (job 153109457797: box0 [0,0,0], under DIV, menus 0, sameHead and landed true): the
@@ -290,9 +360,9 @@ async function clickHeadAcross(p, d, sel, bc, { hideMs = 0, waitBox = true, hubW
   // 2 s); `waited` / `frames` say how long. Never laid out: the leg names the box and its display chain (a product find if the
   // panel's own redraw is what hides it). `hideMs` (the red formed at will): the button hidden that long at the press;
   // `waitBox: false`: the read as it was (once, at once) — its press point is then only judged, never pressed
-  const pt = await p.evaljs(`(async () => { const sel = ${J(sel)}; const e0 = document.querySelector(sel); if (!e0) return null; e0.scrollIntoView({ block: 'center' }); if (${J(hideMs)} > 0) { e0.style.display = 'none'; setTimeout(() => { e0.style.display = ''; }, ${J(hideMs)}); } const frame = () => new Promise((res) => requestAnimationFrame(() => res())); const t0 = performance.now(); let frames = 0, e = e0, r = e0.getBoundingClientRect(); const laid = () => { e = document.querySelector(sel); if (!e) return false; r = e.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0)) return false; const u = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!u && !!u.closest(sel); }; if (${J(waitBox)}) { while (!laid() && performance.now() - t0 < 2000) { await frame(); frames++; } } const isLaid = r.width > 0 && r.height > 0; const chain = []; for (let n = e; n && n.nodeType === 1; n = n.parentElement) { const cs = getComputedStyle(n); if (cs.display === 'none' || cs.visibility === 'hidden') chain.push(String(n.className || n.tagName) + ':' + cs.display + '/' + cs.visibility); } window.__m0 = document.querySelectorAll('.context-menu').length; window.__c0 = document.querySelector('.chan-sec.chan-account').classList.contains('chan-collapsed'); window.__h0 = document.querySelector('.chan-sec.chan-account .chan-sec-head'); window.__box0 = [Math.round(r.left), Math.round(r.top), Math.round(r.width)]; window.__t0 = (document.querySelector('.chan-sec.chan-account .chan-sec-count') || {}).title || ''; const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2); const u0 = document.elementFromPoint(x, y); return { x, y, laid: isLaid, waited: Math.round(performance.now() - t0), frames, chain, box: window.__box0, underPress: u0 ? (u0.closest(sel) ? 'the button' : String(u0.className || u0.tagName)) : null }; })()`);
+  const pt = await p.evaljs(`(async () => { const sel = ${J(sel)}; const e0 = document.querySelector(sel); if (!e0) return null; e0.scrollIntoView({ block: 'center' }); const had = Math.round(e0.getBoundingClientRect().width); if (${J(hideMs)} > 0) { e0.style.display = 'none'; setTimeout(() => { e0.style.display = ''; }, ${J(hideMs)}); } const frame = () => new Promise((res) => requestAnimationFrame(() => res())); const t0 = performance.now(); let frames = 0, e = e0, r = e0.getBoundingClientRect(); const laid = () => { e = document.querySelector(sel); if (!e) return false; r = e.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0)) return false; const u = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!u && !!u.closest(sel); }; if (${J(waitBox)}) { while (!laid() && performance.now() - t0 < 2000) { await frame(); frames++; } } const isLaid = r.width > 0 && r.height > 0; const chain = []; for (let n = e; n && n.nodeType === 1; n = n.parentElement) { const cs = getComputedStyle(n); if (cs.display === 'none' || cs.visibility === 'hidden') chain.push(String(n.className || n.tagName) + ':' + cs.display + '/' + cs.visibility); } window.__m0 = document.querySelectorAll('.context-menu').length; window.__c0 = document.querySelector('.chan-sec.chan-account').classList.contains('chan-collapsed'); window.__h0 = document.querySelector('.chan-sec.chan-account .chan-sec-head'); window.__box0 = [Math.round(r.left), Math.round(r.top), Math.round(r.width)]; window.__t0 = (document.querySelector('.chan-sec.chan-account .chan-sec-count') || {}).title || ''; const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2); const u0 = document.elementFromPoint(x, y); return { x, y, had, laid: isLaid, waited: Math.round(performance.now() - t0), frames, chain, box: window.__box0, underPress: u0 ? (u0.closest(sel) ? 'the button' : String(u0.className || u0.tagName)) : null }; })()`);
   if (!pt) return { found: false };
-  if (!waitBox) { await sleep(hideMs + 100); return { found: true, judgedOnly: true, laid: pt.laid, pressAt: [pt.x, pt.y], underPress: pt.underPress, box0: pt.box }; }   // the read as it was: its press point judged, never pressed
+  if (!waitBox) { await sleep(hideMs + 100); return { found: true, judgedOnly: true, had: pt.had, laid: pt.laid, chain: pt.chain, pressAt: [pt.x, pt.y], underPress: pt.underPress, box0: pt.box }; }   // the read as it was: its press point judged, never pressed
   if (!pt.laid) return { found: true, laid: false, waited: pt.waited, frames: pt.frames, chain: pt.chain, box0: pt.box };   // never laid out within the bound: named
   await p.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pt.x, y: pt.y });
   await p.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: pt.x, y: pt.y, button: 'left', clickCount: 1 });
@@ -305,7 +375,7 @@ async function clickHeadAcross(p, d, sel, bc, { hideMs = 0, waitBox = true, hubW
     await p.evaljs(`(async () => { const want = ${J(bc === 'unread')}, asItWas = ${J(asItWas)}, from = asItWas ? window.__t0 : window.__t1; const t0 = Date.now(); const frame = () => new Promise((r) => requestAnimationFrame(() => r())); for (;;) { await frame(); if (!want || (!asItWas && window.__t2 !== window.__t1) || ${TITLE} !== from) { window.__landed = true; break; } if (Date.now() - t0 > 2000) { window.__landed = false; break; } } await frame(); const u = document.elementFromPoint(${pt.x}, ${pt.y}); window.__under = u ? (u.closest(${J(sel)}) ? 'the button' : String(u.className || u.tagName)) : null; return 1; })()`); }
   await p.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pt.x, y: pt.y, button: 'left', clickCount: 1 });
   await sleep(300);
-  const back = await p.evaljs(`(() => { const menus = document.querySelectorAll('.context-menu').length - window.__m0; const mm = document.querySelector('.context-menu'); const at = mm ? [Math.round(mm.getBoundingClientRect().left), Math.round(mm.getBoundingClientRect().top)] : null; const sec = document.querySelector('.chan-sec.chan-account'); const toggled = sec.classList.contains('chan-collapsed') !== window.__c0; const sameHead = sec.querySelector('.chan-sec-head') === window.__h0; const b = document.querySelector(${J(sel)}); const r1 = b ? b.getBoundingClientRect() : null; const box1 = r1 ? [Math.round(r1.left), Math.round(r1.top), Math.round(r1.width)] : null; const moved = !!box1 && JSON.stringify(box1) !== JSON.stringify(window.__box0); const landed = window.__landed !== false, count = [window.__t1 || null, window.__t2 || null], stands = ${TITLE}; for (const m of document.querySelectorAll('.context-menu')) m.remove(); if (sec.classList.contains('chan-collapsed')) sec.querySelector('.chan-sec-head').click(); return { found: true, menus, at, toggled, sameHead, landed, count, stands, moved, under: window.__under || null, box0: window.__box0, box1 }; })()`);
+  const back = await p.evaljs(`(() => { const menus = document.querySelectorAll('.context-menu').length - window.__m0; const mm = document.querySelector('.context-menu'); const at = mm ? [Math.round(mm.getBoundingClientRect().left), Math.round(mm.getBoundingClientRect().top)] : null; const sec = document.querySelector('.chan-sec.chan-account'); const toggled = sec.classList.contains('chan-collapsed') !== window.__c0; const sameHead = sec.querySelector('.chan-sec-head') === window.__h0; const b = document.querySelector(${J(sel)}); const r1 = b ? b.getBoundingClientRect() : null; const box1 = r1 ? [Math.round(r1.left), Math.round(r1.top), Math.round(r1.width)] : null; const moved = !!box1 && JSON.stringify(box1) !== JSON.stringify(window.__box0); const landed = window.__landed !== false, count = [window.__t1 || null, window.__t2 || null], stands = ${TITLE}; for (const m of document.querySelectorAll('.context-menu')) m.remove(); return { found: true, menus, at, toggled, sameHead, landed, count, stands, moved, under: window.__under || null, box0: window.__box0, box1 }; })()`);
   return { ...back, laid: pt.laid, waited: pt.waited, frames: pt.frames };
 }
 const H0 = await clickHeadAcross(p1, digest, '.chan-sec.chan-account .chan-sec-more', false);
@@ -331,18 +401,54 @@ console.log(`  · ⑤d MEASURE (主开发 r13542): the ⋯ had its box ${H4.wait
 // was takes the empty box at once — its press point is judged, never pressed (a real press there could hit another control); the
 // read as it is waits for the box, and the same click across the same broadcast opens the menu under the button
 const HW = await clickHeadAcross(p1, digest, '.chan-sec.chan-account .chan-sec-more', 'unread', { hideMs: 300, waitBox: false });
-ok(gateOf(HW.judgedOnly) && HW.laid === false && J(HW.box0) === J([0, 0, 0]) && verdictOf(HW.underPress !== 'the button'), 'RED FORMED AT WILL (主开发 r13542, the 447 first try): the ⋯ with no box at the press, read at once as the leg was — box [0,0,0], its press point not the button: no click would land', J(HW));
+ok(gateOf(HW.judgedOnly) && HW.had > 0 && HW.laid === false && J(HW.box0) === J([0, 0, 0]) && HW.chain.length === 1 && gateOf(/chan-sec-more/.test(HW.chain[0])) && verdictOf(HW.underPress !== 'the button'), 'RED FORMED AT WILL (主开发 r13542, the 447 first try): the ⋯ with no box at the press (hidden itself, nothing round it folded), read at once as the leg was — box [0,0,0], its press point not the button: no click would land', J(HW));
 const HN = await clickHeadAcross(p1, digest, '.chan-sec.chan-account .chan-sec-more', 'unread', { hideMs: 300 });
 ok(gateOf(HN.found) && gateOf(HN.laid) && gateOf(HN.landed) && HN.menus === 1 && J(HN.at) === J(H0.at) && verdictOf(HN.waited >= 250), `⑤d THE SAME BOX-LESS ⋯, the press as it is now: it waited for the box (${HN.waited} ms) and the click across the broadcast opened the menu under the button`, J(HN));
 const H5 = await clickHeadAcross(p1, digest, '.chan-sec.chan-account .chan-sec-name', 'unread');
 ok(gateOf(H5.found) && gateOf(H5.landed) && gateOf(H5.toggled) && verdictOf(H5.sameHead), '⑤d the head click across an unread-changing broadcast toggles the fold', J(H5));
 // 主开发 r17472: THE RED FORMED AT WILL — the hub's own word right behind the test's broadcast, before a frame is drawn. The read as it was (by frames) sees the
 // hub's count before and after and says «not landed», with the menu open under the button; the read as it is sees the count go up in the broadcast's own turn.
-// Either way the head shows in the end what the hub said last
+// Either way the head shows in the end what the hub said last. Each of the two is judged by its own counts and by the number the hub holds, never by another leg's
+const HUB_UNREAD = first.adapters.find((a) => a.id === 'lark').scheduler.unread, unreadOf = (title) => Number((/(\d+)\D*$/.exec(String(title || '')) || [])[1]);
 const HW1 = await clickHeadAcross(p1, digest, '.chan-sec.chan-account .chan-sec-more', 'unread', { hubWord: true, asItWas: true });
-ok(gateOf(HW1.found) && HW1.landed === false && HW1.menus === 1 && gateOf(HW1.sameHead) && J(HW1.at) === J(H0.at) && HW1.count?.[0] === H4.count?.[0] && HW1.count?.[1] !== H4.count?.[0] && verdictOf(HW1.stands === H4.count?.[0]), `RED FORMED AT WILL (主开发 r17472, the hosted run of 12-24): the hub's own word behind the test's broadcast, the title read by frames as the leg was — "${HW1.stands}" at every one of them, «not landed», though the count had gone up ("${HW1.count?.[1]}") and the menu stands under the button`, J(HW1));
+ok(gateOf(HW1.found) && HW1.landed === false && HW1.menus === 1 && gateOf(HW1.sameHead) && J(HW1.at) === J(H0.at) && unreadOf(HW1.count?.[0]) === HUB_UNREAD && unreadOf(HW1.count?.[1]) > HUB_UNREAD && verdictOf(HW1.stands === HW1.count?.[0]), `RED FORMED AT WILL (主开发 r17472, the hosted run of 12-24): the hub's own word behind the test's broadcast, the title read by frames as the leg was — "${HW1.stands}" at every one of them, «not landed», though the count had gone up ("${HW1.count?.[1]}") and the menu stands under the button`, J(HW1));
 const HW2 = await clickHeadAcross(p1, digest, '.chan-sec.chan-account .chan-sec-more', 'unread', { hubWord: true });
-ok(gateOf(HW2.found) && gateOf(HW2.landed) && HW2.menus === 1 && gateOf(HW2.sameHead) && J(HW2.at) === J(H0.at) && HW2.count?.[0] === H4.count?.[0] && HW2.count?.[1] !== H4.count?.[0] && verdictOf(HW2.stands === H4.count?.[0]), `⑤d THE SAME WORD OF THE HUB, the title read in the broadcast's own turn: the count went up ("${HW2.count?.[1]}"), the menu opened under the button, and the head shows what the hub said last ("${HW2.stands}")`, J(HW2));
+ok(gateOf(HW2.found) && gateOf(HW2.landed) && HW2.menus === 1 && gateOf(HW2.sameHead) && J(HW2.at) === J(H0.at) && unreadOf(HW2.count?.[0]) === HUB_UNREAD && unreadOf(HW2.count?.[1]) > HUB_UNREAD && verdictOf(HW2.stands === HW2.count?.[0]), `⑤d THE SAME WORD OF THE HUB, the title read in the broadcast's own turn: the count went up ("${HW2.count?.[1]}"), the menu opened under the button, and the head shows what the hub said last ("${HW2.stands}")`, J(HW2));
+// 主开发 r18055, r18056: WHAT A LEG LEFT, FORMED AT WILL by each of its two roads alone. The section is folded by its head and opened again by its head, as the legs
+// did; between the two comes ONE draw: the hub's word, or the hub's echo of the first save, handed on after that save was answered. The second save's answer
+// is kept back until its echo has come (passed over: a save is out), and the hub's own words wait outside: nothing else may draw. As it was, the
+// next leg began there: the section open, the part folded, the ⋯ with no box. The scene is then laid back, and the next press lands
+const foldedAndOpened = (road) => `(async () => {
+  const S = window.__saves, ws = window.app.ws, all = ws.globalHandlers, waits = [];
+  const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+  const until = async (f) => { const t0 = performance.now(); while (!f()) { if (performance.now() - t0 > ${SCENE_MS}) return false; await frame(); } return true; };
+  const at = () => ${atHead}, hear = (m) => { for (const h of [...all]) { try { h(m); } catch {} } };
+  ws.globalHandlers = [(m) => { if (m.type === 'channels-updated') waits.push(m); else hear(m); }];
+  let letGo = () => {};
+  try {
+    const head = document.querySelector('.chan-sec.chan-account .chan-sec-head'), out = { from: at() };
+    head.click(); out.folded = at();
+    if (${J(road)} === 'word') ${hubWordOf(digest, 'all')}
+    else { out.answered = await until(() => S.out === 0); const state = await (await fetch('/api/user-state')).json(); out.said = (state.channelsPanelFolds || {})['acct:lark']; out.before = at(); hear({ type: 'user-state-updated', state }); }
+    out.drawn = at();
+    const opens = S.opens; S.hold = new Promise((r) => { letGo = r; });
+    head.click(); out.opened = at();
+    out.echoed = await until(() => S.opens > opens); out.passedOver = S.out > 0; out.stays = at();
+    letGo(); out.quiet = await until(() => S.out === 0); await frame(); out.left = at();
+    return out;
+  } finally { letGo(); ws.globalHandlers = all; for (const m of waits) hear(m); }
+})()`;
+const leftFolded = (x) => !!x && x.secOpen && !x.partOpen && x.box[2] === 0;
+for (const [road, words] of [['word', 'a word of the hub between the two presses'], ['echo', 'the first save answered before its echo came, the second echo while the second save was out']]) {
+  const from = await layBack(p1);
+  const R = await p1.evaljs(foldedAndOpened(road));
+  ok(from.whole && R.from.partOpen && R.from.box[2] > 0 && !R.folded.secOpen && R.folded.partOpen && !R.drawn.partOpen && (road === 'word' || (R.answered && R.said === true)), `FIXTURE (⑤d, ${road}): the press folds the section and draws nothing; ${road === 'word' ? 'the hub\'s word' : 'the echo behind its save\'s answer'} folds the part Accounts`, J({ from, R }));
+  ok(leftFolded(R.opened) && R.echoed && R.passedOver && leftFolded(R.stays) && R.quiet && leftFolded(R.left), `RED FORMED AT WILL (主开发 r18055, r18056, the hosted run of 2.369.461's candidate): ${words} — the section opened again as the leg did leaves the part folded, the ⋯ with no box`, J(R));
+  const H = await clickHeadAcross(p1, digest, '.chan-sec.chan-account .chan-sec-more', 'unread');
+  ok(gateOf(H.found) && gateOf(H.landed) && H.menus === 1 && gateOf(H.sameHead) && verdictOf(J(H.at) === J(H0.at)), `⑤d THE SAME LEFT-OVER, laid back whole before the next leg: its ⋯ click opens the menu under the button`, J(H));
+}
+const last = await layBack(p1);
+ok(verdictOf(last.whole), 'the scene is whole again when the page is left: the later pages read the same folds from the hub', J(last));
 p1.close();
 
 // ═══ ⑤d SEAMLESS LISTS (owner 2026-10-03: no "Show more" — the list's end loads itself) ═══
@@ -355,6 +461,7 @@ const SEAMLESS = `(async () => {
   for (let i = 0; i < 100 && !document.querySelector('.chan-row, .chan-grow'); i++) await sleep(100);
   const seg = [...document.querySelectorAll('.chan-view-btn')].find((x) => x.getAttribute('aria-pressed') === 'false'); if (seg) seg.click();
   for (let i = 0; i < 80 && document.querySelectorAll('.chan-groups .chan-grow').length < 60; i++) await sleep(100);
+  for (let i = 0; i < 150 && (window.__allReads || 0) < (window.__fills || 0); i++) await sleep(100);   // a screen that fills itself: its reads are waited for, then counted once they rest
   await sleep(window.__settle || 300);
   return { grows: document.querySelectorAll('.chan-groups .chan-grow').length, reads: window.__rowsReads, allReads: window.__allReads || 0 };
 })()`;
@@ -372,8 +479,8 @@ const scrollerOf = `(() => { for (let n = document.querySelector('.chan-groups')
     const G = () => ${grows}, E = () => ${endOf};
     const out = { g0: G(), buttons: [...document.querySelectorAll('button')].filter((x) => /显示更多|Show more|显示全部/.test(x.textContent)).length };
     E().scrollIntoView({ block: 'end' });
-    await sleep(200);
-    const sk = document.querySelector('.chan-groups .chan-list-end.chan-row-skeleton');
+    let sk = null;   // waited for by its own sight (the page is held 600 ms by the scene), never at a fixed time after the scroll
+    for (let i = 0; i < 250 && !sk; i++) { sk = document.querySelector('.chan-groups .chan-list-end.chan-row-skeleton'); if (!sk) await sleep(20); }
     out.skel = sk ? { role: sk.getAttribute('role'), busy: sk.getAttribute('aria-busy'), label: sk.getAttribute('aria-label'), h: Math.round(sk.getBoundingClientRect().height), button: sk.tagName === 'BUTTON' || !!sk.querySelector('button') } : null;
     for (let i = 0; i < 80 && G() <= out.g0; i++) await sleep(50);
     out.g1 = G();
@@ -409,7 +516,7 @@ const scrollerOf = `(() => { for (let n = document.querySelector('.chan-groups')
   const p6 = await newPage();
   await p6.cdp('Emulation.setDeviceMetricsOverride', { width: 1400, height: 3200, deviceScaleFactor: 1, mobile: false });
   ok(verdictOf(await p6.load()), 'the tall page loaded');
-  await p6.evaljs(`window.__settle = 3000; 1`);
+  await p6.evaljs(`window.__settle = 3000; window.__fills = 2; 1`);
   const T6 = await p6.evaljs(SEAMLESS);
   for (let k = 0; k < 12; k++) { await p6.cdp('Emulation.setDeviceMetricsOverride', { width: 1400, height: k % 2 ? 3200 : 500, deviceScaleFactor: 1, mobile: false }); await sleep(120); }
   await sleep(2500);
