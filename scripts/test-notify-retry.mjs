@@ -28,7 +28,7 @@ import { createRequire } from 'node:module';
 import { scratchDir, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { rig, ownerRig, NOTIFY, OK_R4, eng, parkCharged, parkPosts, serveSock, parkLanding, parkSettled, stampsHanded, landingStats } from './lib/notify-retry-rigs.mjs';   // 主开发 r10713: the rigs, one module of the suite's own (its fast sibling test-notify-retry-landing imports them too)
+import { rig, ownerRig, NOTIFY, OK_R4, eng, parkCharged, parkPosts, serveSock, parkLanding, parkSettled, stampsHanded, landingStats, settle } from './lib/notify-retry-rigs.mjs';   // 主开发 r10713: the rigs, one module of the suite's own (its fast sibling test-notify-retry-landing imports them too)
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0, skipped = 0;
@@ -43,7 +43,8 @@ function editAnchor(text, from, to, file, mode = 'one') {
   return mode === 'join' ? t.split(from).join(to) : mode === 'all' ? t.replaceAll(from, to) : t.replace(from, to);
 }
 const skip = (n) => { skipped++; console.log('  - SKIP ' + n); };   // B-7f97 cure: a skip is NEVER a pass — named, and counted apart in the summary
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+const sleep = settle;   // a leg's short wait ends on the store writer's own word (lib/notify-retry-rigs.mjs)
 /** B-574d (主开发 r15177): a stamp is waited for off the loop — «on the wire» is the frame handed after its landing, never a few milliseconds after the turn end */
 const onWire = (R) => stampsHanded(R.deliver, path.join(R.dir, 'msg-retry.json'), R.writer || null);
 // 主开发 r10713: THE SECTION CLOCK — each section's own milliseconds, said at the end beside the landing waits' tally: where the seconds go
@@ -51,11 +52,11 @@ const CLOCK = { name: null, t0: 0, rows: [] };
 const section = (title) => { const now = Date.now(); if (CLOCK.name) CLOCK.rows.push(`${CLOCK.name} ${now - CLOCK.t0} ms`); CLOCK.name = String(title).trim().split(' ').slice(0, 2).join(' '); CLOCK.t0 = now; if (title) console.log(title); };
 // B-3dbd (r4868/r4965, lane bl-chat-b): THE SHORT SETTLES (sleep 0 to 30 ms after a notify, a broadcast, a turn end or an advance) STAY:
 // each follows a call whose async work the product hands back no promise of (_notifyOwner, the rig's broadcast, a turn end the leg holds
-// by its own release). On the two roads read to the post — a turn end (attemptRetry writes the in-flight stamp synchronously, then
+// by its own release). They end on the store writer's own word now (sleep, above): a hand-over's post stands behind a write. On the two roads read to the post — a turn end (attemptRetry writes the in-flight stamp synchronously, then
 // deliverToConversation reaches postToPeer with no await before it; the hand-over's turn-end listener awaits only an ARMED hand-over)
 // and a notify (_notifyOwner → _deliverTo → the same ladder) — the post is asked within microtasks, so the settle only yields turns.
 // The waits (e3)'s verdicts read are on their facts (factWithin; a whole turn into the hold), each expiry a named line
-const factWithin = async (fn, what, ms = 20000) => { const t0 = Date.now(); while (!fn() && Date.now() - t0 < ms) await sleep(5); const v = fn(); if (!v) ok(false, `the leg waited ${ms} ms for ${what} — it never came (a harness line, never the leg's verdict)`); return v; };
+const factWithin = async (fn, what, ms = 20000) => { const t0 = Date.now(); while (!fn() && Date.now() - t0 < ms) await pause(5); const v = fn(); if (!v) ok(false, `the leg waited ${ms} ms for ${what} — it never came (a harness line, never the leg's verdict)`); return v; };
 // round wf_49d3acaa's should (lane bl-chat-b): a wait on a HELD scene is BOUNDED — a promise that never settles (a product hang) is a named
 // red at its expiry instead of a runner timeout with the loop kept up; a rejection still throws, as the await did
 const settledWithin = async (p, what, ms = 20000) => { let t = null, settled = false; try { settled = await Promise.race([Promise.resolve(p).then(() => true), new Promise((res) => { t = setTimeout(() => res(false), ms); })]); } finally { clearTimeout(t); } if (!settled) ok(false, `the leg waited ${ms} ms for ${what} — it never settled (a harness line, never the leg's verdict)`); return settled; };
@@ -2117,7 +2118,7 @@ section('\n§B-6721 a notice stashed while its conversation was not running: For
     const job = { id: 'jb-bbbb2222', kind: 'task', name: 'ticket-window-watch', state: 'done', owner: { conversation: { id: R.cid } }, access: { view: 'all', control: 'session' }, runs: [] };
     jm.jobs.set(job.id, job);
     const mk = (mod) => { view = mod.create({ activeSessions: R.sessions, getDeliver: () => R.deliver, getJobs: () => jm, broadcastSessions: () => { }, renderMsgStash, renderNotifStash: JM_MODEL.renderNotifStash, debounceMs: 5, log: { log: (...a) => R.logs.push(a.join(' ')), warn() { } }, now: () => R.now(), schedule: (fn, ms) => { scheduled.push({ fn, ms }); return null; }, wakeBootGraceMs: 0 }); return view; };
-    const run = async () => { const xs = scheduled.splice(0); for (const x of xs) await x.fn(); await sleep(20); };
+    const run = async () => { const xs = scheduled.splice(0); for (const x of xs) await x.fn(); await sleep(10); };
     const comeBack = () => {   // the conversation resumed: a live session of it, a LIVE registration, its CLI idle and taking frames
       R.sessions.set('w1', R.session);
       fs.writeFileSync(path.join(R.reg, `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: R.cid, messagingSocketPath: path.join(R.dir, 'inbox.sock'), name: 'Owner', version: '2.1.281' }));
@@ -2126,7 +2127,7 @@ section('\n§B-6721 a notice stashed while its conversation was not running: For
     const broadcast = () => { if (view) view.summaryFor(R.session); };   // the hub's payload, built for every live session
     return { ...R, jm, job, filed, resolved, scheduled, run, comeBack, mk, broadcast, view: () => view };
   };
-  const fire = async (W, what) => { W.jm._notifyOwner(W.job, { what }); await sleep(20); };
+  const fire = async (W, what) => { W.jm._notifyOwner(W.job, { what }); await sleep(10); };
   // (a) THE INCIDENT
   {
     const W = wakeRig('b6721-incident'); W.mk(SH);
@@ -2136,7 +2137,7 @@ section('\n§B-6721 a notice stashed while its conversation was not running: For
     await W.run();
     ok(W.filed.length === 1 && W.filed[0].cid === W.cid && W.posts.length === 0 && W.scheduled.length === 0,
       '(a) …the conversation AWAY (no live session): For you says the notices wait (once), nothing posted, and the chain ENDS — nothing polls a stopped conversation', JSON.stringify({ filed: W.filed, posts: W.posts.length, s: W.scheduled.map((x) => x.ms) }));
-    W.broadcast(); await sleep(20);
+    W.broadcast(); await sleep(10);
     ok(W.scheduled.length === 0, '(a) …a payload built while it is still away arms nothing');
     W.comeBack(); W.broadcast(); await sleep(5);
     ok(W.scheduled.length === 1 && W.scheduled[0].ms === 5000, '(a) …a LIVE session of it (the resume) arms its chain at once', JSON.stringify(W.scheduled.map((x) => x.ms)));
@@ -2206,16 +2207,16 @@ section('\n§B-6721 a notice stashed while its conversation was not running: For
   {
     const W = wakeRig('b6721-spend'); W.mk(SH);
     W.jm._stashNotif(W.cid, W.job, { what: 'held by the ceiling' }, 'spend', { held: { kind: 'spend-cap' } });
-    await sleep(20);
+    await sleep(10);
     ok(W.scheduled.length === 0 && W.filed.length === 0, '(c) a notice the spend ceiling held, alone, arms no wake (the person\'s word stands)', JSON.stringify(W.scheduled.length));
   }
   // (d) AT BOOT: the engine reads its notices after listen — its announce arms each owed conversation (the view was built before)
   {
     const W = wakeRig('b6721-boot'); W.mk(SH);   // the view built at module load, over an engine that has read nothing yet
     W.jm._notifsAnswer({ state: 'data', value: { [W.cid]: [{ jobId: W.job.id, jobName: W.job.name, text: 'fired while the hub was down', ts: Date.now() - 60000, urgency: 'low', held: { kind: 'not-running' } }] } });   // the boot's read (_loadNotifs' answer): no hook
-    await sleep(20);
+    await sleep(10);
     ok(W.jm.wakeOwed(W.cid).length === 1 && W.scheduled.length === 0, '(d) the notices read at boot arm nothing by themselves (the view\'s own boot walk saw an empty store — the read\'s must)', JSON.stringify({ owed: W.jm.wakeOwed(W.cid).length, s: W.scheduled.length }));
-    const n = W.jm.announceOwedWakes(); await sleep(20);
+    const n = W.jm.announceOwedWakes(); await sleep(10);
     ok(n === 1 && W.scheduled.length === 1, '(d) the engine\'s boot announce (after its notices are read) arms the owed conversation\'s chain', JSON.stringify({ n, s: W.scheduled.length }));
     const JSRC = fs.readFileSync(path.join(REPO, 'src/jobs.js'), 'utf8');
     ok(verdictOf(/this\._loadNotifs\(got\);\n\s+this\.announceOwedWakes\(\);/.test(JSRC)), '(d) …and the start announces right after it reads the notices (the writable engine\'s road)');
@@ -2238,7 +2239,7 @@ section('\n§B-6721 a notice stashed while its conversation was not running: For
     W.comeBack(); W.setRefuse('hour-cap'); W.broadcast(); await sleep(5);
     await W.run(); await sleep(30);
     const afterRefusal = W.scheduled.length;
-    W.broadcast(); await sleep(20);
+    W.broadcast(); await sleep(10);
     return { W, afterRefusal, afterBroadcast: W.scheduled.length };
   };
   {
@@ -2291,7 +2292,7 @@ section('\n§B-6721 a notice stashed while its conversation was not running: For
     // …and a NEWER owed notice while the fork is in the map: the chain's own look finds no session of the parent (AWAY) — never
     // the fork's window, never a post into what answers under the parent's id
     W.jm._stashNotif(W.cid, W.job, { what: 'a newer one, the fork still pending' }, 'not running', { held: { kind: 'not-running' } });
-    await sleep(20);
+    await sleep(10);
     for (let i = 0; i < 3 && W.scheduled.length; i++) await W.run();
     return { fact: fact === null, armed, posts1, posts: W.posts.length, billed: W.ledger.length, owed: W.jm.wakeOwed(W.cid).length, hand: (await W.view().handOver('wf')).code };
   };
@@ -2314,7 +2315,7 @@ section('\n§B-6721 a notice stashed while its conversation was not running: For
     const W = wakeRig('b6721-bootwave-' + rnd(), JMc); W.mk(SH);
     const old = Date.now() - 31 * 86400e3;
     W.jm._notifsAnswer({ state: 'data', value: { [W.cid]: [{ jobId: W.job.id, jobName: W.job.name, text: 'fired a month ago', ts: old, urgency: 'low', held: { kind: 'not-running' } }] } });
-    await sleep(20); W.jm.announceOwedWakes(); await sleep(20); await W.run();
+    await sleep(10); W.jm.announceOwedWakes(); await sleep(10); await W.run();
     const atBoot = W.filed.length, armedAfter = W.scheduled.length;
     await fire(W, 'fired while the hub runs'); await W.run();
     const filed = W.filed.length, since = filed ? W.filed[filed - 1].since : null;
@@ -2336,7 +2337,7 @@ section('\n§B-6721 a notice stashed while its conversation was not running: For
     const other = { id: 'jb-cccc3333', kind: 'task', name: 'another-watch', state: 'done', owner: { conversation: { id: 'c0ffee00-0000-4000-8000-0000000099aa' } }, access: { view: 'all', control: 'session' }, runs: [] };
     W.jm.jobs.set(other.id, other);
     W.jm._stashNotif(W.cid, other, { what: 'a subscriber line' }, 'not running', { held: { kind: 'not-running' }, mark: true });
-    await sleep(20); await W.run();
+    await sleep(10); await W.run();
     const filed = W.filed.length;
     W.jm.jobs.delete(other.id);
     W.jm.peekNotifs(W.cid);   // a drain's read: the judge drops it
@@ -2381,7 +2382,7 @@ section('\n§B-6721 a notice stashed while its conversation was not running: For
     const rel = W.jm.claimNotifs(W.cid, W.jm.peekNotifs(W.cid), 'ho-resume-1');   // the resume claims them first
     await W.run();                                         // the chain looks: nothing owed (all claimed)
     const closedWhileClaimed = W.resolved.includes(W.cid);
-    rel(); W.view().changed(); await sleep(20); await W.run();   // the resume failed: its claim comes back (the hand-over's finally says changed)
+    rel(); W.view().changed(); await sleep(10); await W.run();   // the resume failed: its claim comes back (the hand-over's finally says changed)
     return { armed, closedWhileClaimed, filed: W.filed.length, owed: W.jm.wakeOwed(W.cid).length };
   };
   {
@@ -2405,7 +2406,7 @@ section('\n§B-6721 a notice stashed while its conversation was not running: For
     const claimed = left.filter((n) => n && /^ho-/.test(String(n.ho || ''))).length;
     const N = wakeRig('b6721-killed-next-' + rnd(), JMc); N.mk(SH);
     N.jm._notifsAnswer({ state: 'data', value: { [N.cid]: left } });
-    N.comeBack(); N.jm.announceOwedWakes(); N.broadcast(); await sleep(20); await N.run();
+    N.comeBack(); N.jm.announceOwedWakes(); N.broadcast(); await sleep(10); await N.run();
     const out = { written, claimed, released: (N.jm.releasedAtBoot || []).length, again: N.posts.length, billed: N.ledger.length, armed: N.scheduled.length, waits: N.jm.peekNotifs(N.cid).length };
     out.prompt = AR.drainNotifsUnderCap(N.jm, N.deliver, N.cid, 0, () => { });
     return out;

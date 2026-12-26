@@ -27,6 +27,19 @@ export const serveSock = (p) => { if (fs.existsSync(p)) return; const s = net.cr
 // imported here and handed on (this module's suites import them from here, as before)
 import { PARK_LANDING_MS, SWG, landingStats, parkLanding, parkSettled, stampsHanded, HOLD_MS, heldParkWriter, SPELL_OPENS, SPELL_ENDS, spellWatch, spellLanding, spellStats } from './park-landing.mjs';
 export { PARK_LANDING_MS, SWG, landingStats, parkLanding, parkSettled, stampsHanded, HOLD_MS, heldParkWriter, SPELL_OPENS, SPELL_ENDS, spellWatch, spellLanding, spellStats };
+/** THE SHORT SETTLE OF A LEG (behind a notice, a broadcast, a turn's end, a look of the chain). A hand-over writes its claim, posts behind that landing, and says it is done behind the next one, all on the store writer's thread, so a
+ *  number of milliseconds is no fact: on a loaded machine the write came later than the look. It ends once the writer owes nothing AND has landed nothing for a whole wait AND no read of a file is on its way: what is owed then is waited for,
+ *  and a wait begins anew behind it, 6 ms, for the view gathers its news for 5. A file that cannot be written is waited for once */
+const SW1 = require(path.join(REPO, 'src/store-writer.js')).storeWriter(), givenUp = new Set(), landedSoFar = () => SW1.stats().reduce((n, s) => n + s.writes, 0), reading = () => process.getActiveResourcesInfo().some((k) => k.startsWith('FSReq'));
+export const settle = async (ms) => {
+  for (let wait = ms, was = landedSoFar(), i = 0; i < 200; i++, wait = Math.min(ms, 6)) {
+    await sleep(wait);
+    const owes = SW1.stats().filter((s) => (s.dirty || s.inflight) && !givenUp.has(s.file)).map((s) => s.file), now = landedSoFar();
+    if (!owes.length && now === was && !reading()) return;
+    was = now;
+    if (owes.length && !(await SW1.whenDurable(owes, { timeoutMs: 5000 }))) for (const f of owes) if (SW1.pending(f)) givenUp.add(f);
+  }
+};
 /** a rig: a stub registry dir (the REAL findPeer over it), a scripted post, a live-session map, a recording guard,
  *  a manual clock for the park's timers (`Deliver`: a patched copy of the deliverer, a red control's) */
 export function rig(name, { dataDir = null, pid = process.pid, now0 = 1_700_000_000_000, writer = null, Deliver = CD } = {}) {
@@ -96,8 +109,8 @@ export function ownerRig(name, { dataDir = null, pid = process.pid, mode = 'chat
   R.job = { id: 'jb-aaaa1111', kind: 'task', name: 'dc-discussion-watch', state: 'done', terminalAt: Date.now() - 1000, owner: { conversation: { id: cid } }, access: { view: 'all', control: 'session' }, runs: [] };
   R.mk();
   /** a job notification through the REAL engine (the jobs floor cleared between fires unless told otherwise — a floored one is its own scenario) */
-  R.notify = async (what, { keepFloor = false, job = null } = {}) => { R.jm._notifyOwner(job || R.job, { what, at: Date.now() }); await sleep(8); if (!keepFloor) R.jm._notifyRate.delete(cid); };
-  R.turnEnd = async () => { R.session._isStreaming = false; await R.deliver.noteTurnEnd(R.session); await sleep(8); };
+  R.notify = async (what, { keepFloor = false, job = null } = {}) => { R.jm._notifyOwner(job || R.job, { what, at: Date.now() }); await settle(8); if (!keepFloor) R.jm._notifyRate.delete(cid); };
+  R.turnEnd = async () => { R.session._isStreaming = false; await R.deliver.noteTurnEnd(R.session); await settle(8); };
   R.reboot = () => { try { R.deliver.closeRetries(); } catch { } for (const t of timers) t.dead = true; now += 5000; R.mk(); };   // a restart takes seconds (RestartSec=5)
   R.parkId = () => (R.deliver.retryPeek(cid)[0] || {}).id;
   R.file = () => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'msg-retry.json'), 'utf-8')); } catch { return {}; } };
