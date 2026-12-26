@@ -508,8 +508,10 @@ console.log('— ⑭ GIVEN MEANS ON THE DISK');
     const S = STAND.make(path.join(ROOT, tag + '-stand')), W = SW.create({ log: quiet, workerPath: S.path, durableMs: 6000 }), h = await hub(tag, { ...o, writer: W }), F = path.join(ROOT, tag, FILE); ends.push(() => W.stop());
     const k = h.key('Night report'), s = h.open('sess-1', { channels: [FEED], keys: [k], backend: 'claude' }), c = h.shows(s, untimed()), got = () => { const x = h.has(c, k); return [x.account, x.key]; };
     const refuse = (on) => { S.clearApplied(FILE); S.failOn(FILE, on); }, refused = async () => { await until(() => S.applied(FILE).includes('fail') && (W.whyNotDurable(F) || {}).code === 'EIO', 'a write that the disk refuses'); await h.rest(); };
+    /** the first write waits at that thread, whatever the disk will say to it, till `see` holds */
+    const heldTill = async (act, see, what) => { S.holdUntil(FILE); try { const r = await act(); await until(see, what); return r; } finally { S.unhold(FILE); } };
     const lands = async () => { refuse(false); if (!h.grants.landNow('test-start-ticks')) throw new Error('NOT FORMED: what is owed lands'); await h.rest(); }, disk = () => { try { return JSON.parse(fs.readFileSync(F, 'utf8')).rows.filter((r) => J(r.to).includes(c)).map((r) => r.door).sort(); } catch { return []; } };
-    return { h, k, s, c, got, refuse, refused, lands, disk, stop: () => W.stop() };
+    return { h, k, s, c, got, refuse, refused, heldTill, lands, disk, stop: () => W.stop() };
   };
   // the start gives, and the disk refuses it
   const starts = async (tag, o) => {
@@ -519,8 +521,10 @@ console.log('— ⑭ GIVEN MEANS ON THE DISK');
   };
   // a person gives it by hand before the start does, and the disk refuses that
   const byHand = async (tag, o) => {
-    const x = await onFile(tag, o), { h, s } = x; x.refuse(true); const g = await h.channels.giveAccount(FEED, x.c, { by: 'user', over: true }), g2 = h.automation.grant(x.k, [`session:${x.c}`], { by: 'user', reach: 'opened' }); if (!g.ok || !g2.ok) throw new Error('NOT FORMED: a person gives both by hand');
-    await new Promise((r) => setImmediate(r)); await x.refused(); await until(() => same(x.got(), [false, false]) || !T.owes(s), 'what stands after it'); await h.rest(); const owes = s._ticked ? s._ticked.rows.map((r) => r.kind).sort() : [], here = s._ticksHere ? s._ticksHere.rows.length : 0; await x.lands(); x.stop(); return [owes, here];
+    // (the hub hears of a key's grant a turn of the loop behind its row. A disk that says no within that turn has taken the row back before anybody looked, and the copy that asks memory alone finds nothing there either: so the no waits for that look, 主开发 r18059)
+    const x = await onFile(tag, o), { h, s } = x, looked = h.readings.length; x.refuse(true);
+    const [g, g2] = await x.heldTill(async () => [await h.channels.giveAccount(FEED, x.c, { by: 'user', over: true }), h.automation.grant(x.k, [`session:${x.c}`], { by: 'user', reach: 'opened' })], () => h.readings.length > looked, 'a look at the key that a person gave'); if (!g.ok || !g2.ok) throw new Error('NOT FORMED: a person gives both by hand');
+    await x.refused(); await until(() => same(x.got(), [false, false]) || !T.owes(s), 'what stands after it'); await h.rest(); const owes = s._ticked ? s._ticked.rows.map((r) => r.kind).sort() : [], here = s._ticksHere ? s._ticksHere.rows.length : 0; await x.lands(); x.stop(); return [owes, here];
   };
   // the tools are a setting of the conversation: its list is written behind the act as well
   const behind = async (tag, WIRE = PAY) => { const x = await hub(tag, { WIRE, PAYER: PAY }); x.land(false); const s = x.open('sess-1', { tools: TOOLS, shows: here() }); await x.settle(); const then = [T.owes(s), !!x.records.get('cw-sess-1')]; x.land(true); await x.tick(); return [...then, T.owes(s), !!x.has(s.backendSessionId).tools]; };
