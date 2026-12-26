@@ -120,7 +120,7 @@ say('— ③ A LOOK THAT WAS NOT ANSWERED TO ITS END is never «nobody writes th
   const half = { cut: true, says: `SWEPT:${PID}\n` }, named = await each(KEY, { on: half }), ended = await each(PRESS, { on: { cut: true } }, AFAR);
   ok(every(named, (x) => x.code === 'still_runs_there' && x.why.includes(PID) && x.starts === 0) && every(ended, (x, n) => WARNED(x, n) && !x.lives && same(x.ended, [PID])), '…a program that was named before the cut refuses the automation by its name, and one that a person\'s press had ended by then is told beside the warning', { named, ended });
   const HASTY = createBy(WSF, "require('../writer-sweep')", ' waitMs: timeoutMs + 5000,', '', 'it gives up with that machine'), hasty = await each(KEY, { on: half, create: HASTY }), hastyPress = await each(PRESS, { on: { cut: true }, create: HASTY }, AFAR);
-  ok(every(hasty, (x) => x.code === 'store_unread') && every(hastyPress, (x) => x.ok && !x.lives && x.ended === undefined), 'RED, the hub waits no longer than that machine may take: what it named by then reaches nobody, and a program that was ended is told to nobody', { hasty, hastyPress });
+  ok(every(hasty, (x) => x.code === 'store_unread') && every(hastyPress, (x) => x.ok && !x.lives && x.ended === null), 'RED, the hub waits no longer than that machine may take: what it named by then reaches nobody, and a program that was ended is told to nobody', { hasty, hastyPress });
 }
 
 say('— ④ A PERSON WHO ASKS FOR IT IN THE SAME MOMENT, a machine that lets nobody look, a program without a sweep');
