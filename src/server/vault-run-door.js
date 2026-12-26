@@ -1568,11 +1568,13 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
   /** …and the card's record alone, behind a landing (B-574d): its item ends as `by`, with the fact that ended it. One that is no longer open stays as it is */
   function endItem(todoId, by, fact = null) {
     if (!todoId || !userTodos) return;
-    try { const it = userTodos.get?.(todoId); if (it && it.status === 'open') { if (fact && typeof userTodos.resolveAnswered === 'function') userTodos.resolveAnswered([todoId], by, fact); else userTodos.setStatus(todoId, 'done', by); } } catch { }
+    try { const it = userTodos.get?.(todoId); if (it && it.status === 'open') { if (fact && typeof userTodos.resolveAnswered === 'function') userTodos.resolveAnswered([todoId], by, fact); else userTodos.setStatus(todoId, 'done', by); } } catch (e) { notEnded(todoId, by, e); }
   }
+  /** a card that For you did not let end stays there: the journal names it */
+  const notEnded = (todoId, by, e) => log(`the card ${todoId} could not end as ${by} (${(e && e.code) || 'refused'}): it stays in For you`);
   function settle(q, outcome, why = outcome, fact = null) {
     if (!letGo(q, outcome)) return false;
-    if (q.todoId && userTodos) { try { const it = userTodos.get?.(q.todoId); const by = outcome === 'expired' ? 'ask-expired' : why === 'gone' ? 'ask-over' : outcome === 'changed' ? 'ask-changed' : outcome; if (it && it.status === 'open') { if (fact && typeof userTodos.resolveAnswered === 'function') userTodos.resolveAnswered([q.todoId], by, fact); else userTodos.setStatus(q.todoId, 'done', by); } } catch { } }
+    if (q.todoId && userTodos) { try { const it = userTodos.get?.(q.todoId); const by = outcome === 'expired' ? 'ask-expired' : why === 'gone' ? 'ask-over' : outcome === 'changed' ? 'ask-changed' : outcome; if (it && it.status === 'open') { if (fact && typeof userTodos.resolveAnswered === 'function') userTodos.resolveAnswered([q.todoId], by, fact); else userTodos.setStatus(q.todoId, 'done', by); } } catch (e) { notEnded(q.todoId, outcome, e); } }
     log(`${convWord(q)}: the run card for \`${q.head}\` ${outcome === 'expired' ? 'got no answer in 60 s' : outcome}`);
     try { q.resolve({ outcome, askId: q.askId, ...(fact && fact.windowFor ? { window: true } : {}) }); } catch { }   // r7: an «Allow for 1 hour» press (its record is an «always» one, `windowFor`)
     return true;
@@ -1588,7 +1590,8 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
    *  | { ok: false, code } (a write failed — everything restored).
    *  B-574d (主开发 r17816): the rows are handed to the disk and the switch is on it at once. Where the rows are on their way the answer has `landed`, a promise of what became of them: 'kept' | 'lost' (the
    *  grants store took them back, and the switch goes back here) | 'closed' (`still()` said no by then: the card was closed by somebody else, so both are taken back). What the cap switched off is told once they are kept.
-   *  `claim`: what this press gives, as a card's record names it (saysNow reads the rows by it) */
+   *  `claim`: what this press gives, as a card's record names it (saysNow reads the rows by it) · `stays()`: every entry of it is switched on yet, by the toggle this press found or made.
+   *  Where the disk refuses the switches' own file in the press itself, and nothing of the press stands after it is put back, the answer is that of one whose rows were refused: `landed` says 'lost' (主开发 r17957) */
   function standOpen(ids, principal, grant, by, still = () => true) {
     for (const id of ids) { const ref = VI.parseRef(id), row = ref && rowOf(ref), c = ref && classOf(ref, row); if (!row || !c || !c.runnable) return { ok: false, why: 'entry_unknown', judged: c && !c.runnable ? named('entry_has_its_own_door', { door: c.door }) : named('entry_unknown') }; }
     const o = ownerLoad(); if (o.held) return o.held;   // 主开发 r3147 (1): THE ONE DOOR — the press's own load may SET the hold (torn bytes met again after a lift): loaded, THEN asked, before any snapshot or write
@@ -1603,33 +1606,37 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     const rowSnap = new Map();
     for (const id of ids) { let s = null; try { s = useGrants.snapshotRow(id); } catch { s = null; } if (!s || !s.ok) return { ok: false, code: (s && s.code) || 'failed' }; rowSnap.set(id, s); }
     const claim = claimOf(ids, GM.principalKey(GM.bareOf(principal)), grant), note = noteOf(ids, claim, prior, by); if (note) { pressing.set(note.id, note); d0.pressing = [...(d0.pressing || []), note]; }   // B-574d: in the file with the first thing it changes there
-    const touched = [], made = [], changes = []; let failCode = null;   // (what the cap dropped is in the press's note, told only if the press holds: B-be21)
+    const touched = [], made = [], changes = [], rowed = []; let failCode = null, noDisk = false;   // (`rowed`: whose row this press wrote or tried to; what the cap dropped is in the press's note, told only if the press holds: B-be21)
     const writes = GS.answering(useGrants, () => { for (const id of ids) {
       touched.push(id);
       // r5 (the r4 acceptance's press probe C3: a write that THREW — not {ok:false} — left E1 written, no restore, no line): a throw
       // anywhere in an entry's write is a failed write like any, restored below by the same road
       try {
         const sr = setRunnable({ id, on: true, reauthed: true, by: String(by).slice(0, 40), keepPaused: true, quietEvict: true, stamped: (at) => { const e = note && note.entries.find((x) => x.id === id); if (e) e.stamp = at; } });
-        if (!sr.ok) { failCode = sr.code; break; }
+        if (!sr.ok) { failCode = sr.code; noDisk = sr.code === 'failed'; break; }
         if (sr.evicted && note) note.evicted.push(...sr.evicted.map((k) => ({ id: k, touched: prior.touched[k], opened: prior.opened[k] || null })));
+        rowed.push(id);
         const w = useGrants.addMember(id, principal, grant, { by: String(by).slice(0, 40) });
         if (!w.ok) { failCode = w.code; break; }
         made.push(w.grant); changes.push({ id, ...(w.changes || {}) });
-        resumeMember(id, w.grant);   // round 7 (MAJOR item 2): resume ONLY this member — the owner's OTHER paused grants on this entry stay paused
+        const rm = resumeMember(id, w.grant);   // round 7 (MAJOR item 2): resume ONLY this member — the owner's OTHER paused grants on this entry stay paused
+        if (!rm.ok) { failCode = rm.code; noDisk = rm.code === 'failed'; break; }   // (a member that stays paused is not «always allowed»)
       } catch (e) { failCode = 'not_written'; log(`[vault-run] a press's write for ${id} threw (${String(e && e.message || e).slice(0, 160)}) — what it wrote is put back`); break; }
     } });
     if (failCode) noteGone(note && note.id);
     if (failCode === 'store_held' && touched.length === 1 && !made.length) return named('store_held', { why: storeHeld ? storeHeld.why : 'held' });   // 主开发 r3147 (2) / r3267 (2): the ONE early return — nothing was written, nothing to put back   // 主开发 r3147 (2): nothing was written — nothing to put back
     if (failCode) {
       const failed = [];
-      for (const id of touched) { let r = null; try { r = useGrants.restoreRow(id, rowSnap.get(id), { by: String(by).slice(0, 40) }); } catch (e) { r = { ok: false, code: 'not_written', error: e.message }; } if (!r || !r.ok) failed.push({ entry: id, code: (r && r.code) || 'not_written' }); }   // every row back to what it WAS, raw (never resumes a member)
+      for (const id of rowed) { let r = null; try { r = GS.unasked(() => useGrants.restoreRow(id, rowSnap.get(id), { by: String(by).slice(0, 40) })); } catch (e) { r = { ok: false, code: 'not_written', error: e.message }; } if (!r || !r.ok) failed.push({ entry: id, code: (r && r.code) || 'not_written' }); }   // every row back to what it WAS, raw (never resumes a member)
       let sw = null; try { sw = save({ runnable: prior.runnable, suspended: prior.suspended, always: (load() || {}).always || [], opened: prior.opened, touched: prior.touched }); } catch (e) { sw = { ok: false, code: 'not_written' }; }   // B-be21: the stamps back too (an evicted entry put back keeps its place in the order); no eviction notice was filed   // every switch + every press marker back to its prior state
-      if (!sw || !sw.ok) failed.push({ entry: 'switches', code: (sw && sw.code) || 'not_written' });
+      if ((!sw || !sw.ok) && !asItWas(ids, prior, note)) failed.push({ entry: 'switches', code: (sw && sw.code) || 'not_written' });   // (a disk that takes nothing refused the switch as well, and memory never had it: nothing is left to put back)
       if (!sw || !sw.ok) { const dd = load(); const off = (note ? note.evicted : []).map((e) => e.id).filter((k) => !(dd && dd.runnable.has(k))); if (off.length) noteEvicted(off); }   // B-be21 (the adversarial read): the switches could not be put back — what the cap turned off STAYS off, so the owner is told
       try { vault.contentsChanged && vault.contentsChanged('switch'); } catch { }   // PUSH the restore like the flip was pushed — open Vault windows show the switch as it is on disk
       if (failed.length) { log(`[vault-run] a press failed (${failCode}) and ${failed.length} of what it wrote could not be put back: ${failed.map((f) => `${f.entry}: ${f.code}`).join(', ')}`); audit('vault-restore-failed', { by: String(by).slice(0, 40), cause: failCode, failed }); return { ok: false, code: 'restore_failed', cause: failCode, failed }; }
+      if (noDisk) { log(`[vault-run] the disk did not take data/${STORE_FILE}: nothing of the press is kept`); return { ok: true, grants: [], changes: [], claim, stays: () => false, landed: Promise.resolve('lost') }; }
       return { ok: false, code: failCode };
     }
+    const stamps = new Map(ids.map((id) => [id, ((load() || {}).touched || {})[id]])), stays = () => { const d = load(); return !!d && !d.refused && ids.every((id) => d.runnable.has(id) && (d.touched || {})[id] === stamps.get(id)); };
     const press = { note, flips: flippedBy(ids, prior, note) }, revs = new Map(ids.map((id) => [id, revOf(id)])), mine = { ids, pk: claim.principal, taken: new Set() };
     if (writes.none) { pressKept(press); return { ok: true, grants: made, changes, claim }; }
     onWay.add(mine);
@@ -1639,7 +1646,12 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       if (r.ok) rowsBack(ids.filter((id) => !mine.taken.has(id)), rowSnap, revs, claim.principal, by);
       pressBack(press); return r.ok && !open ? 'closed' : 'lost';
     });
-    return { ok: true, grants: made, changes, claim, landed };
+    return { ok: true, grants: made, changes, claim, stays, landed };
+  }
+  /** is the switch of each entry of a press in memory as it was before it, and is what the cap would have turned off for it on? */
+  function asItWas(ids, prior, note) {
+    const d = load(); if (!d) return false;
+    return ids.every((id) => d.runnable.has(id) === prior.runnable.has(id) && d.suspended.has(id) === prior.suspended.has(id) && (d.opened || {})[id] === prior.opened[id] && (d.touched || {})[id] === prior.touched[id]) && (note ? note.evicted : []).every((e) => d.runnable.has(e.id));
   }
   // ── A PRESS WHOSE ROWS DID NOT REACH THE DISK (B-574d, 主开发 r17816) ──
   // `pressing`: the notes of this life's presses, in the switches' own file from the first thing a press changes there till its rows are on the disk; a hub that ends in between is followed by one that judges them (pressesOfBefore)
@@ -1715,7 +1727,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     { const dd = load(), off = n.evicted.map((e) => e.id).filter((k) => !(dd && dd.runnable.has(k))); if (off.length) noteEvicted(off); }   // (where the entry stays on for somebody else there is no room for them)
     try { vault.contentsChanged && vault.contentsChanged('switch'); } catch { }
   }
-  if (typeof vault.onUnlock === 'function') vault.onUnlock(() => { for (const end of owed.splice(0)) end(); });
+  if (typeof vault.onUnlock === 'function') vault.onUnlock(() => GS.unasked(() => { for (const end of owed.splice(0)) end(); }));   // (they are the ends of presses made before: the unlock's own answer waits for none of them)
   /** …and the rows, where they did land and the card was closed meanwhile: as they were, or, where somebody wrote one since, without what this conversation has there. Another press of it that is on its way there (`onWay`) goes with
    *  that, and hears that it was not kept; a card of before that gave a right there says that it was taken back (takeBack). Locked by then: at the next unlock */
   function rowsBack(ids, snaps, revs, pk, by) {
@@ -1758,13 +1770,13 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
   /** B-574d (主开发 r17816): THE RUN GOES AT THE PRESS, and no agent waits for a slow storage. What waits for the disk is the standing half alone, and the card's end with it. Not saved: the card ends as allowed this time and says so in
    *  one sentence; it never opens a second time for a run that has gone. `stands` = what follows from a right that is kept (its audit line, the older cards it moves) → a promise of the press's answer */
   function goesNow(q, so, { fact, said, what, by, stands }) {
-    const lg = lockGen, kept = so.landed.then((r) => r === 'kept');
+    const lg = lockGen, kept = so.landed.then((r) => r === 'kept'), stillOn = () => lockGen === lg && so.stays() && saysNow(fact) === 'held';   // (an entry that was switched off meanwhile took back what its runs remember, and nothing of that comes again)
     savingOn(q, ACTION_TYPE, { as: 'always', fact });
     letGo(q, 'always');
     log(`${convWord(q)}: the run card for \`${q.head}\` always (its standing half is on its way to the disk)`);
-    try { q.resolve({ outcome: 'always', askId: q.askId, ...(fact.windowFor ? { window: true } : {}), kept: kept.then((ok) => ok && lockGen === lg && saysNow(fact) === 'held') }); } catch { }
+    try { q.resolve({ outcome: 'always', askId: q.askId, ...(fact.windowFor ? { window: true } : {}), kept: kept.then((ok) => ok && stillOn()) }); } catch { }
     return kept.then((ok) => {
-      if (ok) { stands(lockGen === lg && saysNow(fact) === 'held'); endKept(q.todoId, 'always', fact); return said; }
+      if (ok) { stands(stillOn()); endKept(q.todoId, 'always', fact); return said; }
       audit('vault-run-not-kept', { by: String(by).slice(0, 40), conv: q.conv, shapeId: shapeIdOf(q.key), asked: what });
       endItem(q.todoId, 'allowed', lostFact(fact, what));
       log(`${convWord(q)}: the standing half of the run card for \`${q.head}\` did not reach the disk: allowed this time`);
@@ -2157,7 +2169,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     try { const open = (userTodos.snapshot?.() || {}).open || [], given = open.filter(before).map((it) => it.action.saving); for (const it of open) if (it && it.action) {
       if (before(it)) {   // the rows this start reads say what became of it; one that cannot be read says nothing, and the card waits for the next start (the grants are read once a start)
         const { as, fact, at } = it.action.saving, kept = landedAs(fact, given.filter((s) => s !== it.action.saving && Number(s.at) >= Number(at)).map((s) => s.fact)); if (kept === null) continue;
-        if (kept) endKept(it.id, String(as), fact); else if (it.action.type === ACTION_TYPE) endItem(it.id, 'allowed', lostFact(fact, fact.windowFor ? 'window' : 'always')); else { try { userTodos.setStatus(it.id, 'done', 'vault_locked'); } catch { } }
+        if (kept) endKept(it.id, String(as), fact); else if (it.action.type === ACTION_TYPE) endItem(it.id, 'allowed', lostFact(fact, fact.windowFor ? 'window' : 'always')); else endItem(it.id, 'vault_locked');
         n++;
       }
       else if (it.action.type === ACTION_TYPE && !asks.has(it.action.askId)) { if (it.action.late) reregisterLate(it); else { try { userTodos.setStatus(it.id, 'done', 'ask-expired'); n++; } catch { } } }
@@ -2216,7 +2228,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     if (reqByPair.get(q.pair) === q.askId) reqByPair.delete(q.pair);
     settled.set(q.askId, 'settled');
     while (settled.size > SETTLED_MAX) settled.delete(settled.keys().next().value);
-    if (q.todoId && userTodos) { try { const it = userTodos.get?.(q.todoId); const by = outcome === 'vault_locked' ? 'vault_locked' : outcome === 'changed' ? 'ask-changed' : outcome; if (it && it.status === 'open') { if (fact && typeof userTodos.resolveAnswered === 'function') userTodos.resolveAnswered([q.todoId], by, fact); else userTodos.setStatus(q.todoId, 'done', by); } } catch { } }
+    if (q.todoId && userTodos) { try { const it = userTodos.get?.(q.todoId); const by = outcome === 'vault_locked' ? 'vault_locked' : outcome === 'changed' ? 'ask-changed' : outcome; if (it && it.status === 'open') { if (fact && typeof userTodos.resolveAnswered === 'function') userTodos.resolveAnswered([q.todoId], by, fact); else userTodos.setStatus(q.todoId, 'done', by); } } catch (e) { notEnded(q.todoId, outcome, e); } }
     if (outcome === 'denied') { reqQuiet.set(q.quietPair || q.pair, now() + REQUEST_QUIET_MS); for (const [p, u] of reqQuiet) if (!(u > now())) reqQuiet.delete(p); }   // r2 (MINOR 6): a standing ask's quiet is its (conversation, entry) pair — every kind, every scope
     log(`${convWord(q)}: the request for ${q.ref} ${outcome}${why !== outcome ? ` (${why})` : ''}`);
     askingLine();

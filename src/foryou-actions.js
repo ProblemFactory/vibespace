@@ -949,11 +949,15 @@ function producerRefusal(item, status, by) {
   if (Array.isArray(r.ends) && r.ends.includes(by)) return null;
   return { code: 'producer_row', error: `${item.id} stays while what it says is true — only VibeSpace closes it (the vault's locked item closes when the vault is unlocked); nothing changed` };
 }
+/** A CARD WHOSE ANSWER IS BEING SAVED (B-574d, `action.saving`): it was answered, and its door ends it by what comes of the write. A close by hand would refuse nothing any more, while the record said «dismissed»: no surface
+ *  draws a closer on it, and the store refuses a person's (the ✓ / ✕ an older page still draws) by name; «Mark all seen» and a typed reply pass it by (src/user-todos.js) → null (lawful) | {code, error} */
+function isSaving(item) { return !!(item && item.status === 'open' && item.action && typeof item.action === 'object' && item.action.saving); }
+function savingRefusal(item, status, by) { return isSaving(item) && status !== 'open' && (by === 'user' || by === 'reply') ? { code: 'ask_saving', error: `${item.id} was answered, and the answer is being saved: it closes by itself; nothing changed` } : null; }
 /** THE CLOSERS a surface draws for `item` (the tray row, the mini inbox and the chat card — one renderer — and the For-you
  *  window): ['done', 'dismiss'] while open / ['reopen'] once resolved; a POINTER ['hide'] / []; a decision row [] (its two
  *  verbs end it). `resolved` = the surface's view (a row resolved in place leads its item's status by a broadcast). */
 function closersOf(item, resolved = !!(item && item.status && item.status !== 'open')) {
-  if (isDecisionRow(item) || isProducerClosed(item)) return [];   // B-627b follow 4: a notice only its producer closes draws no closer
+  if (isDecisionRow(item) || isProducerClosed(item) || (!resolved && isSaving(item))) return [];   // B-627b follow 4: a notice only its producer closes draws no closer
   if (isPointer(item)) return resolved ? [] : ['hide'];
   return resolved ? ['reopen'] : ['done', 'dismiss'];
 }
@@ -1665,7 +1669,7 @@ function headWordOf(name, t) { return typeof name === 'string' && Object.prototy
 module.exports = {
   AGENT_UPDATE_PRESS_WORDS,   // device-update unit 3: «Try once more» refused, its sentence by code
   receiptWords,   // r5176 (4)
-  recordTail, savingWords,   // B-574d
+  recordTail, savingWords, isSaving, savingRefusal,   // B-574d
   arrivalWords,
   PAGE_TYPES, PAGE_CARDS, pageCardOf, vaultCardOf, PARKED_ASK_TYPES, isParkedAsk, FORYOU_HEADS, headWordOf, buttonsOf, buttonsNoteOf, OPENS, opensOf, endWordsOf, plainWordsOf, ROWS, ROW_OF, CHECK_AGAIN_TYPES, ANSWERS, CARDS, ACTION_IDENTITY, WAIT_ACTIONS, CARD_ACTION_TYPES, ANSWER_ACTION_TYPES, KINDS, KIND_WORDS: ONE, SURFACES, BY_TYPE, BY_ORIGIN, IDENTITY_FIELDS, SKEW_MS, FILED_WINDOW_MS, needOf, needsOf, recordsOf, placementOf, flowPlan, drawnAt, filingIndex, filingLine, turnSpan, dockWords, dockOf, newestFirst, announceWords, settledWords, surfaceOf, FILED, filedLine, PERSON_DECIDES, DECISION_ROWS, DECISION_ENDS, endsOf, STAMPS, isDecisionRow, offersClosers, CLOSERS, HIDDEN_BY, POINTER_ROWS, isPointer, isHidden, PRODUCER_ROWS, isProducerClosed, producerRefusal, closersOf, expiryWords, VIEWERS, VIEWER_ROLE, canDecide, clockWords, clockWordsPattern, decidedStamp, decisionCard, grantLifeOf, grantWords, verbsOf, runCardOf, standingCardOf, runStripOf, RUN_STRIP_MAX, factsDroppedWords, FACTS_DROPPED_WORDS, RUN_ALWAYS_WHY, RUN_WHY_AGAIN, RUN_HOSTS_WHY, RUN_MASKING, RUN_SHAPE, RUN_CMD_BODY_MAX, RUN_CMD_MAX, deadlineOf, DEADLINE_WORDS, DEADLINE_LIVE_MS, DEADLINE_WARN_MS, OUTCOME_ENDS, endOf, ruledOf, doorOf, STORED_WORDS_LEGACY
 };

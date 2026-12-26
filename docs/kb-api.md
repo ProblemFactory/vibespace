@@ -874,6 +874,10 @@ question about another machine is the failure the rule exists to stop.
     refused: `400 {error}` with the store's words (`producer_row`), nothing
     changed; resolve-many («Mark all seen») passes it by (`changed` leaves it
     out); only the unlock closes it.
+    **A CARD WHOSE ANSWER IS BEING SAVED (B-574d; `action.saving`):** closed by
+    a person (`POST /api/user-todos/:id`, an older page's ✓ / ✕) is refused:
+    `409 {error, code: 'ask_saving'}`, nothing changed; resolve-many and a
+    typed reply pass it by; its own door ends it once the disk has answered.
     **mirror-193 (2026-09-27): every `…/access` and `…/watchers` PUT (and a
     rule's `PUT …/patterns/:pid`) takes `base` = the STAMP of the two lists the
     writer drew them from (PURE `F.grainStamp` over `{access, watchers}` — each

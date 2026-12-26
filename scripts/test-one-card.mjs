@@ -1583,7 +1583,7 @@ console.log('④ the digest and the chips on the real routes (items 9, 10, 11)')
   store.setStatus(one.id, 'done', 'user', { shown: AS.askShownDigest(store.get(one.id)) });
   ok(!!threw && threw.code === 'changed_since_shown' && before === 'open' && store.get(one.id).status === 'done', 'the store\'s setStatus: a stale `shown` throws changed_since_shown and changes nothing; the fresh one marks it');
   const SRV = read('server.js');
-  ok(/userTodos\.setStatus\(req\.params\.id, req\.body\?\.status, 'user', \{ pressed: press, shown: req\.body\?\.shown \}\)/.test(SRV) && /e\.code === 'decision_final' \|\| e\.code === 'changed_since_shown'\)/.test(SRV), 'server.js\'s status route hands the press\'s `shown` down and answers the refusal 409 by its code (two lines edited, none added)');
+  ok(/userTodos\.setStatus\(req\.params\.id, req\.body\?\.status, 'user', \{ pressed: press, shown: req\.body\?\.shown \}\)/.test(SRV) && /e\.code === 'decision_final' \|\| e\.code === 'changed_since_shown' \|\| e\.code === 'ask_saving'\)/.test(SRV), 'server.js\'s status route hands the press\'s `shown` down and answers the refusal 409 by its code (two lines edited, none added)');
   const base = { id: 'ut-1', text: 't', detail: 'd', options: ['a'], status: 'open', createdAt: 1 };
   const moves = ['id', 'text', 'detail', 'options', 'status', 'createdAt'].filter((k) => AS.askShownDigest({ ...base, [k]: k === 'options' ? ['b'] : k === 'createdAt' ? 2 : 'z' }) === AS.askShownDigest(base));
   ok(!moves.length && AS.askShownDigest(base) === AS.askShownDigest({ ...base, urgency: 'high', reply: null }), 'askShownDigest moves with each shown field (id, text, detail, options, status, createdAt) and with nothing else', moves);

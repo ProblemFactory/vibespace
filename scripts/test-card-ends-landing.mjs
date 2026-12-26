@@ -5,7 +5,8 @@
 //   ① a run's «Always» and «Allow for 1 hour»: the run goes at the press; the card stands without buttons while the permission is being saved, and ends as pressed once it is, or as allowed this time ·
 //   ② a standing request's Allow has no run behind it: not saved, the card can be answered again, and the switch it turned on is off again · ③ a website login typed with the tick, and one already in the vault: the
 //   login is stored either way, and the receipt says what the conversation may do · ④ what happens in between: ended by another road, the vault locked, a second press, taken back · ⑤ a hub that ends in between ·
-//   ⑥ a value stored under a name whose deletion waits · ⑦ the census: who writes a right and ends a card
+//   ⑥ a value stored under a name whose deletion waits · ⑦ the disk refuses the switches' own file in the press itself; what is remembered of a run, the host a value may go to, and an entry that made room, each behind the landing ·
+//   ⑧ the census: who writes a right and ends a card
 // The card of an automation key: scripts/test-automation-key-writes.mjs ②. A write is held till it is lifted, or refused, by the file's name, never by a clock. Beside each rule the product without it, red.
 // Run: node scripts/test-card-ends-landing.mjs
 import { scratch, anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
@@ -19,7 +20,7 @@ import { heldGrants, asked, until } from './lib/held-grants.mjs';
 import { itemView } from '../src/lib/inbox-window-layout.js';
 
 const REPO = path.resolve(new URL('..', import.meta.url).pathname), require = createRequire(import.meta.url), R = (f) => require(path.join(REPO, f));
-const DF = 'src/server/vault-run-door.js', PF = 'src/server/vault-paste-door.js', VE = R('src/server/vault-engine.js'), DOOR = R(DF), PASTE = R(PF), UG = R('src/server/vault-use-grants.js'), BLS = R('src/server/browser-logins.js'), VC = R('src/server/vault-contents.js'), SW = R('src/store-writer.js'), FA = R('src/foryou-actions.js'), VI = R('src/vault-inventory.js'), { UserTodoManager } = R('src/user-todos.js');
+const DF = 'src/server/vault-run-door.js', PF = 'src/server/vault-paste-door.js', EF = 'src/server/automation-engine.js', JF = 'src/server/vault-job-door.js', SF = 'src/server/sign-in-notice.js', VE = R('src/server/vault-engine.js'), DOOR = R(DF), PASTE = R(PF), UG = R('src/server/vault-use-grants.js'), BLS = R('src/server/browser-logins.js'), VC = R('src/server/vault-contents.js'), SW = R('src/store-writer.js'), FA = R('src/foryou-actions.js'), VI = R('src/vault-inventory.js'), { UserTodoManager } = R('src/user-todos.js');
 const { ok, report } = checker(), HOLD = setInterval(() => { }, 1 << 30);   // (what the doors wait on holds no process open; the suite ends by its report)
 const ROOT = scratch('card-ends'); fs.rmSync(ROOT, { recursive: true, force: true });
 const BIN = path.join(ROOT, 'bin'); fs.mkdirSync(BIN, { recursive: true });
@@ -30,21 +31,21 @@ const M = mutantCopies('card-ends', REPO), srcOf = (f) => fs.readFileSync(path.j
 const H = heldGrants(ROOT), quiet = { log() { }, warn() { }, error() { } }, turn = () => new Promise((n) => setImmediate(n));
 const PW = 'the second password of this suite', VALUE = ['v', crypto.randomBytes(9).toString('hex')].join('-'), CID = 'cid-asker-1', OTHER = 'cid-other-2', SITE = 'https://shop.example.test', API = 'https://api.tts.example/v1/x', SID = 'secret:0123456789';
 
-/** One hub: `dir` = the folder of one before it (a start after an end), `D` / `P` / `V`: a changed copy of the run door, the paste door, the engine */
-async function world({ D = DOOR, P = PASTE, V = VE, dir } = {}) {
+/** One hub: `dir` = the folder of one before it (a start after an end), `D` / `P` / `V`: a changed copy of the run door, the paste door, the engine; `more`: what the run door is made with beside */
+async function world({ D = DOOR, P = PASTE, V = VE, dir, ...more } = {}) {
   const g = H.world(dir ? { dir } : {}), work = path.join(g.dir, 'work'), runRoot = path.join(g.dir, 'run'), logs = [], told = [], log = (m) => logs.push(String(m));
   for (const d of [work, runRoot]) fs.mkdirSync(d, { recursive: true });
   const vault = V.create({ dataDir: g.data, kdf: { N: 1024, r: 8, p: 1 }, log: quiet, idleTimer: false, register: false, bcast: () => { } });
   if (!dir) await vault.setup(PW);
   const userTodos = new UserTodoManager({ dataDir: g.data, expirySweepMs: 0 }), useGrants = UG.create({ grants: () => g.g, vault, dataDir: g.data, log });
-  const door = D.create({ dataDir: g.data, vault, userTodos, sources: { secrets: () => VC.secretSource({ vault }) }, instanceKind: () => 'cluster', runRoot: () => runRoot, home: g.dir, agentEnv: () => ({ ...process.env, PATH: `${BIN}:${process.env.PATH}` }), killGraceMs: 400, pipeGraceMs: 300, liveOf: () => true, log, useGrants, useFacts: (c) => ({ conversationKeys: [c.conversationId], groupIds: [] }), isRootOwned: (p) => p === BIN || String(p).startsWith(BIN + '/') });
+  const door = D.create({ dataDir: g.data, vault, userTodos, sources: { secrets: () => VC.secretSource({ vault }) }, instanceKind: () => 'cluster', runRoot: () => runRoot, home: g.dir, agentEnv: () => ({ ...process.env, PATH: `${BIN}:${process.env.PATH}` }), killGraceMs: 400, pipeGraceMs: 300, liveOf: () => true, log, useGrants, useFacts: (c) => ({ conversationKeys: [c.conversationId], groupIds: [] }), isRootOwned: (p) => p === BIN || String(p).startsWith(BIN + '/'), ...more });
   const logins = BLS.create({ vault, grants: () => g.g, log }), paste = P.create({ vault, userTodos, deliver: { stashFor: (cid, e) => { told.push({ cid, ...e }); return { stored: true }; } }, vaultRun: door, logins, useGrants, log });
   if (!dir) { const p = vault.secretPut(SID, VALUE, { prov: 'owner', label: 'TTS API key', kind: 'api-key', hosts: [] }); if (!p.ok) throw new Error(`the harness: ${p.code}`); }
   const id = `secrets:${SID}#secret`, ref = `vault://secrets/${SID}/secret`, caller = (cid = CID) => ({ conversationId: cid, sessionKey: `claude:${cid}`, name: cid, cwd: work, scope: cid });
   const open = (type, cid = CID) => (userTodos.snapshot().open || []).find((i) => i.action && i.action.type === type && i.sessionKey === `claude:${cid}`) || null, item = (i) => userTodos.get(i.id);
   const cards = new Set();   // (one conversation may have several up)
-  /** a run asked for: `r` once it ended, its card once it is up */
-  const run = async (argv, cid = CID) => { const b = { r: null }, up = () => (userTodos.snapshot().open || []).find((i) => i.action && i.action.type === 'vault-run-ask' && i.sessionKey === `claude:${cid}` && !cards.has(i.id)) || null; b.p = door.run({ caller: caller(cid), args: ['--env', `T=${ref}`, '--', ...argv], cwd: work }).then((r) => { b.r = r; return r; }); await until(() => b.r || up(), 'the run\'s card, or its end'); b.card = b.r ? null : { ...up() }; if (b.card) cards.add(b.card.id); return b; };
+  /** a run asked for: `r` once it ended, its card once it is up; `env`: which entries it uses, by the variable of each */
+  const run = async (argv, cid = CID, env = { T: ref }) => { const b = { r: null }, up = () => (userTodos.snapshot().open || []).find((i) => i.action && i.action.type === 'vault-run-ask' && i.sessionKey === `claude:${cid}` && !cards.has(i.id)) || null; b.p = door.run({ caller: caller(cid), args: [...Object.entries(env).flatMap(([k, v]) => ['--env', `${k}=${v}`]), '--', ...argv], cwd: work }).then((r) => { b.r = r; return r; }); await until(() => b.r || up(), 'the run\'s card, or its end'); b.card = b.r ? null : { ...up() }; if (b.card) cards.add(b.card.id); return b; };
   /** what the disk's own file holds of the entry, and whether its switch is on */
   const rowOnDisk = () => (g.row('vault-use', id) || { to: [] }).to.map((m) => m.key).join('+') || '-', isOn = () => (door.rowFacts({ id }).open ? 'on' : 'off');
   return { g, vault, userTodos, useGrants, door, logins, paste, logs, told, id, ref, caller, open, item, run, rowOnDisk, isOn, members: () => (g.g.rowsFor('vault-use', id)[0] || { to: [] }).to.map((m) => m.key).join('+') || '-' };
@@ -78,10 +79,12 @@ const CURL = ['curl', API], SHELL = ['sh', '-c', 'true'];
 console.log('① a run\'s card: the run goes at the press, and the card ends by what came of its standing half');
 {
   const ALWAYS = "if (so && so.landed) return goesNow(q, so, { fact, said, what: 'always'", HOUR = "if (so.landed) return goesNow(q, so, { fact, said, what: 'window'";
+  const SECOND = copy('src/user-todos.js', 'saving-said-second', ['const no = savingRefusal(item, status, by) || decisionRefusal(item, status, by)', 'const no = decisionRefusal(item, status, by) || savingRefusal(item, status, by)']).UserTodoManager;
   for (const [name, argv, answer, line, by, tail] of [['«Always»', CURL, 'always', ALWAYS, 'always', 'the standing permission could not be saved, so you will be asked again next time'], ['«Allow for 1 hour»', SHELL, 'window', HOUR, 'always', 'the 1-hour permission could not be saved, so you will be asked again next time']]) {
-    const lands = pressed(cardRun(argv), answerRun(answer)), fails = pressed(cardRun(argv), answerRun(answer), { lands: false }), RED = copy(DF, `${answer}-ends-at-once`, [line, line.replace(/^if \([^)]*\)/, 'if (false)')]);
+    const older = (w, x) => [w.userTodos.constructor, SECOND].map((T) => { try { return T.prototype.setStatus.call(w.userTodos, x.card.id, 'done').status; } catch (e) { return e.code; } }).join(' '), lands = pressed(cardRun(argv), answerRun(answer), { meanwhile: older }), fails = pressed(cardRun(argv), answerRun(answer), { lands: false }), RED = copy(DF, `${answer}-ends-at-once`, [line, line.replace(/^if \([^)]*\)/, 'if (false)')]);
     const [a, b, c] = await Promise.all([lands(), fails(), fails({ D: RED })]);
     ok(a.x.b.r.ok === true && a.then === 'waiting, open (no answers, being saved)', `${name}: the run has ended while the disk still holds the permission, and the card stands without buttons and says that it is being saved`, show(a));
+    ok(a.other === 'ask_saving decision_row', '…an older page\'s ✓ on it meanwhile is refused by that name (RED, the row\'s own law asked first: it is told that only its buttons end it, and it has none)', a.other);
     ok(a.says === (answer === 'window' ? 'window' : 'always') && a.end === by && a.mem === CID && a.disk === CID, '…it lands: the card ends as it was pressed, and the permission is on the disk', show(a));
     ok(b.x.b.r.ok === true && b.says === `allowed without ${answer}` && b.end === `allowed «${tail}»` && b.mem === '-' && b.disk === '-', '…it does not: the run ran, the card ends as allowed this time and says in one sentence what was not saved', show(b));
     ok(c.then === 'answered, always' && c.end === 'always' && c.mem === '-' && c.disk === '-', 'RED (the end in the turn of the press): the record says that it is always allowed, and nobody is', show(c));
@@ -117,6 +120,12 @@ console.log('③ a website login given with «Let it sign in»: stored either wa
     ok(b.says === 'stored and not allowed' && b.end === 'stored' && b.w.told.length === 1 && rows(b.w) === 0 && couldNot(b) && b.w.vault.secretNames().some((s) => /^web-login:/.test(s.name)), '…it does not: the login is in the vault, nobody may sign in with it, and the receipt says so', { ...show(b), text: b.w.told.map((e) => e.text) });
     ok(c.other === '1 receipts' && c.says === 'stored and allowed' && rows(c.w) === 0 && may(c), 'RED (the end in the turn of the press): the agent is told that it may sign in, and it may not', { ...show(c), text: c.w.told.map((e) => e.text) });
   }
+  // …and what happens while it is being saved: a second press and a no, a lock, and the card ended by another road
+  const lockIt = (w) => { w.vault.lock(); return w.vault.state(); }, shutIt = (w, x) => { w.userTodos.setStatus(x.card.id, 'done', 'ask-over'); return 'shut'; }, twice = async (w, x) => `${(await typed(w, x)).code} ${(await w.paste.answer(x.id, { answer: 'deny', person: true })).code}`;
+  const [tw, lk, lkRed, sh, shRed] = await Promise.all([pressed(ask, typed, { meanwhile: twice })(), pressed(ask, typed, { meanwhile: lockIt })(), pressed(ask, typed, { meanwhile: lockIt })({ P: copy(PF, 'a-lock-withdraws-it', ["for (const q of [...open.values()]) if (!q.saving) settle(q, 'withdrawn'", "for (const q of [...open.values()]) settle(q, 'withdrawn'"]) }), pressed(ask, typed, { meanwhile: shutIt })(), pressed(ask, typed, { meanwhile: shutIt })({ P: copy(PF, 'nobody-asks-whether-it-stands', ['if (open.get(id) === q) return end(r.ok);', 'return end(r.ok);']) })]);
+  ok(tw.other === 'ask_saving ask_saving' && tw.end === 'stored' && rows(tw.w) === 1, 'a login on its way: a second press and a no are told that it is being saved, and the first press stands', show(tw));
+  ok(lk.end === 'stored' && lk.says === 'stored and allowed' && lkRed.end === 'vault_locked', '…the vault is locked meanwhile: the press came first, so it ends as stored (RED: the lock withdraws it)', { lk: show(lk), lkRed: show(lkRed) });
+  ok(sh.says === 'stored and not allowed' && sh.end === 'ask-over' && rows(sh.w) === 0 && rows(shRed.w) === 1, '…its card is ended by another road meanwhile: the login is stored, and the permission is taken back although it landed (RED: a card that is over has let it sign in)', { sh: show(sh), shRed: show(shRed) });
 }
 
 console.log('④ what happens while it is being saved');
@@ -198,6 +207,8 @@ console.log('⑤ the hub ends while a permission is being saved: the next start 
   const got = {}; for (const [k, form, press] of [['always', cardRun(CURL), answerRun('always')], ['hour', cardRun(SHELL), answerRun('window')], ['standing', standing, answerStanding], ['login', login, typed]]) got[k] = await Promise.all([start(form, press, true)({}), start(form, press, false)({})]);
   ok(got.always.join(' | ') === 'always | allowed «the standing permission could not be saved, so you will be asked again next time»' && got.hour.join(' | ') === 'always | allowed «the 1-hour permission could not be saved, so you will be asked again next time»', 'a run\'s card: as it was pressed where the permission is on the disk, as allowed this time where it is not', got);
   ok(got.standing[0] === 'granted' && got.standing[1] === 'vault_locked' && got.login.join() === 'stored may sign in,stored may not sign in', 'a standing request: granted, or withdrawn as every open request is at a start; a login: stored, and the agent gets its one receipt, which says what the disk holds', got);
+  const stuck = await start(standing, answerStanding, false, { boot: (n) => { n.userTodos.setStatus = () => { throw Object.assign(new Error('held'), { code: 'todos-unread' }); }; boots(n); delete n.userTodos.setStatus; }, then: (n, x) => `${endOf(n, x.card)}, said ${n.logs.filter((l) => /could not end as vault_locked \(todos-unread\)/.test(l)).length}` })({});
+  ok(stuck === 'open (no answers, being saved), said 1', '…where For you does not let that card end at the start, the journal names it', stuck);
   const lazy = await start(login, typed, true, { boot: (n) => n.door.reconcile() })({}), WIRED = /vaultPaste\.reconcile\(\)/.test(srcOf('src/server/mounts-plugins-wiring.js'));
   ok(lazy === 'open (no answers, being saved) not told' && WIRED, 'the hub asks the door for it at its start. RED (nobody asks): the card stands as being saved, and the agent is told nothing until somebody asks for another value', { lazy, WIRED });
   // an earlier login of the same site names the conversation already: its row is not this press's
@@ -259,18 +270,81 @@ console.log('⑥ a value stored under a name whose deletion waits is not deleted
   ok(red === 'true | deleted | nothing | 0 rows', 'RED (dropped by its name alone): the value that was stored a moment ago is gone', red);
 }
 
-console.log('⑦ the census: a function that writes a right and ends a card, a receipt or a run does so behind the landing, or is named here');
+console.log('⑦ the disk refuses the switches\' own file in the press itself, and what a press may leave behind');
+{
+  // …that file is written on the hub's own thread, so a rename of it is what refuses here
+  const REFUSED = new Set(), rename = fs.renameSync, noSwitches = (w) => { const f = path.join(w.g.data, 'vault-run.json'); REFUSED.add(f); return () => REFUSED.delete(f); };
+  fs.renameSync = (a, b, ...more) => { if (REFUSED.has(String(b))) throw Object.assign(new Error('read-only'), { code: 'EROFS' }); return rename(a, b, ...more); };
+  const SID2 = 'secret:1111111111', id2 = `secrets:${SID2}#secret`, ref2 = `vault://secrets/${SID2}/secret`, on2 = (w) => (w.door.rowFacts({ id: id2 }).open ? 'on' : 'off');
+  const second = (w) => { const p = w.vault.secretPut(SID2, `${VALUE}-2`, { prov: 'owner', label: 'Billing key', kind: 'api-key', hosts: [] }); if (!p.ok) throw new Error(`the harness: ${p.code}`); };
+  /** a run that uses two entries: the first one is switched on, the second one is off and open to this conversation for 8 hours */
+  const twoEntries = (argv) => async (w) => {
+    second(w); w.door.setRunnable({ id: w.id, on: true, reauthed: true }); const q = await w.door.request({ caller: w.caller(), entry: ref2, purpose: 'to read the invoices', cwd: w.caller().cwd }), r = q.ok ? w.door.answerRequest(q.askId, { answer: '8h', reauthed: true, person: true }) : q; if (!r.ok) throw new Error(`the harness: ${r.code}`);
+    const b = await w.run(argv, CID, { T: w.ref, U: ref2 }); if (!b.card) throw new Error(`the harness: no card (${b.r.code || b.r.by})`); return { b, card: b.card };
+  };
+  const both = (form, press, again = null) => H.leg(async (mods = {}) => {
+    const w = await world(mods), x = await form(w); w.g.lands(); w.g.fails(true); const free = noSwitches(w);
+    const says = said(await asked(() => press(w, x))), ran = x.b ? (await x.b.p) : null, end = endOf(w, x.card), mem = w.members(), switches = `${w.isOn()} ${on2(w)}`; free(); w.g.lands();
+    return `${says} | ${ran ? (ran.ok ? 'ran' : ran.code) : 'no run'} | ${end} | ${mem} | ${switches}${again ? ` | ${await again(w, x)}` : ''}`;
+  });
+  const NOT_KEPT = copy(DF, 'refused-is-a-no', ['if (noDisk) {', 'if (false) {']), once = async (w, x) => `${said(await asked(() => answerStanding(w, x)))} ${endOf(w, x.card)}`;
+  const forms = [[standing, answerStanding, once], [twoEntries(CURL), answerRun('always')], [twoEntries(SHELL), answerRun('window')]], [now, red] = await Promise.all([{}, { D: NOT_KEPT }].map((m) => Promise.all(forms.map((f) => both(...f)(m)))));
+  ok(now[0] === 'not_written | no run | open (answers) | - | off off | granted granted', 'a standing request, its entry switched off, and the disk takes neither file: the card can be answered again, and is granted once the disk takes writes', now[0]);
+  ok(now[1] === 'allowed without always | ran | allowed «the standing permission could not be saved, so you will be asked again next time» | - | on off' && now[2] === 'allowed without window | ran | allowed «the 1-hour permission could not be saved, so you will be asked again next time» | - | on off', 'a run\'s «Always» and its hour, over an entry that is on and one that is off: the run goes this once, and nothing of the press stands', now.slice(1));
+  ok(red[0].startsWith('failed | no run | denied | ') && red.slice(1).every((r) => r.startsWith('failed | ask_denied | denied | ')), 'RED (such a disk is a no): the person pressed Allow, the card says denied, and the run does not go', red);
+  // the entry is on by another conversation's press, and this one has an older permission there that the owner had paused: the switches' file is what says that it is usable
+  const paused = async (w) => { holds(w); const y = await standingFor(OTHER)(w), r = said(await asked(() => answerStanding(w, y))); if (r !== 'granted') throw new Error(`the harness: ${r}`); w.g.lands(); const b = await w.run(CURL); if (!b.card) throw new Error('the harness: the older permission ran'); return { b, card: b.card }; };
+  const marker = H.leg(async (mods = {}) => { const w = await world(mods), x = await paused(w), free = noSwitches(w), says = said(await asked(() => answerRun('always')(w, x))), ran = await x.b.p; free(); w.g.lands(); const n = await w.run(CURL); return `${says} | ${ran.ok ? 'ran' : ran.code} | ${endOf(w, x.card)} | ${n.card ? 'asks' : 'ran'}`; });
+  const mk = await Promise.all([marker(), marker({ D: copy(DF, 'a-paused-one-is-given', ['if (!rm.ok) {', 'if (false) {']) })]);
+  ok(mk[0] === 'allowed without always | ran | allowed «the standing permission could not be saved, so you will be asked again next time» | asks' && mk[1] === 'always | ran | always | asks', '…and where only the word that it is usable is refused, the card says that it was not saved, and the next run asks (RED: «always», and the next run asks all the same)', mk);
+
+  // ON A MACHINE OF ONE'S OWN a run that was allowed is remembered, and goes without a card: behind the landing as well, and not where the entry was switched off meanwhile
+  const LOCAL = { instanceKind: () => 'local' }, goes = (n) => (n.card ? 'asks' : `ran by ${n.r.by || n.r.code}`), took = (w) => { const m = (w.useGrants.publicFor(w.id).to || [])[0]; if (m) w.door.takeBack({ id: w.id, principal: m.principal }); w.g.lands(); };
+  const own = (lands, { meanwhile = null, after = null } = {}) => H.leg(async (mods = {}) => {
+    const w = await world({ ...LOCAL, ...mods }), x = await cardRun(CURL)(w); w.g.lands(); w.g.hang(); const p = asked(() => answerRun('always')(w, x)); await w.g.hangs(); await x.b.p; if (meanwhile) meanwhile(w);
+    if (!lands) w.g.S.failOn('grants.json', true); w.g.lift(); const r = said(await p); w.g.lands(); if (after) after(w); return `${r} | ${goes(await w.run(CURL))}`;
+  });
+  const AT_PRESS = copy(DF, 'remembered-at-the-press', ["if (so && so.landed) return goesNow(q, so, { fact, said, what: 'always'", "seenNow(); if (so && so.landed) return goesNow(q, so, { fact, said, what: 'always'"]), OFF = copy(DF, 'remembered-though-it-is-off', ['lockGen === lg && so.stays() && saysNow(fact)', 'lockGen === lg && saysNow(fact)']);
+  const offAndOn = { meanwhile: (w) => w.door.setRunnable({ id: w.id, on: false }), after: (w) => { took(w); w.door.setRunnable({ id: w.id, on: true, reauthed: true }); } };
+  const ow = await Promise.all([own(true)(), own(false)(), own(false)({ D: AT_PRESS }), own(true, { after: took })(), own(true, offAndOn)(), own(true, offAndOn)({ D: OFF })]);
+  ok(ow[0] === 'always | ran by seen' && ow[1] === 'allowed without always | asks' && ow[2] === 'allowed without always | ran by seen', 'on a machine of one\'s own, not saved: the next run asks again there too (RED: the run is remembered at the press, and goes)', ow.slice(0, 3));
+  ok(ow[3] === 'always | ran by seen' && ow[4] === 'always | asks' && ow[5] === 'always | ran by seen', '…the entry switched off while it was being saved, and on again after the permission was taken back: the run asks (RED: what the switch had taken back is remembered again behind the landing)', ow.slice(3));
+
+  // a value that the agent made for one host, sent to another one beside the owner's entry: «Always» lets it go there from then on, once that is on the disk
+  const toHost = (lands) => H.leg(async (mods = {}) => {
+    const w = await world(mods), m = w.vault.agentMint(`agent:${CID}/deploy-key`, { length: 32, actor: CID, forHost: 'mint.example' }); if (!m.ok) throw new Error(`the harness: ${m.code}`);
+    w.door.setRunnable({ id: w.id, on: true, reauthed: true }); const b = await w.run(CURL, CID, { T: w.ref, U: m.ref }); if (!b.card) throw new Error('the harness: it went without a card');
+    w.g.lands(); w.g.fails(!lands); const r = said(await asked(() => answerRun('always')(w, b))); await b.p; w.g.lands(); took(w); return `${r} | ${goes(await w.run(CURL, CID, { U: m.ref }))}`;
+  });
+  const th = await Promise.all([toHost(true)(), toHost(false)(), toHost(false)({ D: copy(DF, 'the-host-at-the-press', ['if (a.kept) a.kept.then((ok) => { if (ok && !a.window) keepPasses(); }, () => { }); else if (!a.window) keepPasses();', 'if (!a.window) keepPasses();']) })]);
+  ok(/^always \| ran by /.test(th[0]) && th[1] === 'allowed without always | asks' && /^allowed without always \| ran by /.test(th[2]), 'a value made for one host and sent to another beside it: kept, it goes there without a card; not saved, the next run asks (RED: the host is let through at the press)', th);
+
+  // the most entries that can be on at once is one here: the press switches another one off for its own, and the disk refuses the permission afterwards
+  const cap = H.leg(async (mods = {}) => {
+    const w = await world({ entryMax: 1, ...mods }); second(w); w.door.setRunnable({ id: id2, on: true, reauthed: true }); const x = await standing(w); w.g.lands(); w.g.hang(); const p = asked(() => answerStanding(w, x)); await w.g.hangs(); const mid = `${w.isOn()} ${on2(w)}`; w.g.S.failOn('grants.json', true); w.g.lift(); const r = said(await p); w.g.lands();
+    return `${mid} | ${r} | ${w.isOn()} ${on2(w)} | ${(w.userTodos.snapshot().open || []).filter((i) => /switched off/.test(i.text || '')).length} told`;
+  }), cp = await Promise.all([cap(), cap({ D: copy(DF, 'the-other-stays-off', ['of n.evicted) if (!runnable.has(k)', 'of []) if (!runnable.has(k)']) })]);
+  ok(cp[0] === 'on off | not_written | off on | 0 told' && cp[1] === 'on off | not_written | off off | 1 told', 'a press that had to switch another entry off for its own, and is not saved: that one is on again, and nobody is told that it is off (RED: it stays off for a press that came to nothing)', cp);
+  fs.renameSync = rename;
+}
+
+console.log('⑧ the census: a function that writes a right and ends a card, a receipt or a run knows of the landing, or is named here (that the end itself waits is what the legs above show)');
 {
   // the writers of a right (each through the one grants store) and the ends, as they are spelled in the hub's modules
-  const WRITES = /\b(?:useGrants\.(?:addMember|setRow)|standOpen|logins\.grant|totp\.grant|gives\.(?:give|allow)|grantsOf\(\)[?.]*\.?set|grant\(q\.|setGrain|CG\.set)\s*\(?/, ENDS = /\b(?:settle|settleRequest|settleAsk|wsettle|resolveAnswered|tell|endItem|q\.resolve)\s*\(/, BEHIND = /\b(?:watchLanded|GS\.answering|answering|landing|givenWith|goesNow|whenLanded)\s*\(|\.landed\b/;
-  const NAMED = { 'vault-paste-door.js answerTotp': 'a two-step code\'s permission is a file of its own, written on the disk before it answers (src/server/vault-totp.js)' };
-  /** the functions of a module that stand at its own level or one level in, each with its text */
-  const functionsOf = (src) => { const out = []; for (const m of src.matchAll(/^ {0,2}(?:async )?function (\w+)\s*\(/gm)) { const pad = /^ */.exec(m[0])[0], end = src.indexOf(`\n${pad}}`, m.index); out.push({ name: m[1], text: src.slice(m.index, end < 0 ? undefined : end) }); } return out; };
+  const WRITES = /\b(?:useGrants\.(?:addMember|setRow)|standOpen|logins\.grant|totp\.grant|gives\.(?:give|allow)|grantsOf\(\)[?.]*\.?set|grant\(q\.|setGrain|CG\.set|writeRows|\w+\.setMany|g\.set|setHubPolicy)\s*\(?/, ENDS = /\b(?:settle|settleRequest|settleAsk|wsettle|resolveAnswered|tell|endItem|q\.resolve)\s*\(/, BEHIND = /\b(?:watchLanded|GS\.answering|answering|landing|givenWith|goesNow|whenLanded)\s*\(|\.landed\b/;
+  const NAMED = { 'vault-paste-door.js answerTotp': 'a two-step code\'s permission is a file of its own, written on the disk before it answers (src/server/vault-totp.js)',
+    'hub-act-ask.js answer': '«Always on this machine» of an act on the hub sets that machine\'s own switch, which its list has in memory and writes a moment later; nothing takes it back, and the act was allowed either way' };
+  /** the functions of a module that stand at its own level or one level in, each with its text; one that holds others (a module's maker) is read by them */
+  const functionsOf = (src) => {
+    const all = [...src.matchAll(/^( {0,2})(?:async )?function (\w+)\s*\(/gm)].map((m) => { const line = src.slice(m.index, src.indexOf('\n', m.index)), n = (c) => line.split(c).length, end = n('{') === n('}') && n('}') > 1 ? m.index + line.length : src.indexOf(`\n${m[1]}}`, m.index); return { name: m[2], from: m.index, to: end < 0 ? src.length : end }; });
+    return all.filter((f) => !all.some((x) => x !== f && x.from > f.from && x.to <= f.to)).map((f) => ({ name: f.name, text: src.slice(f.from, f.to) }));
+  };
   const judge = (list) => list.flatMap(([file, src]) => functionsOf(src).filter((f) => { const t = f.text.replace(/^\s*\/\/.*$|\s\/\/ .*$/gm, ''); return WRITES.test(t) && ENDS.test(t) && !BEHIND.test(t); }).map((f) => `${file} ${f.name}`));
   const hub = path.join(REPO, 'src/server'), files = fs.readdirSync(hub).filter((f) => f.endsWith('.js')).map((f) => [f, fs.readFileSync(path.join(hub, f), 'utf8')]), found = judge(files), strange = found.filter((f) => !NAMED[f]), idle = Object.keys(NAMED).filter((f) => !found.includes(f));
-  ok(strange.length === 0 && idle.length === 0, `read over ${files.length} modules of the hub: nobody ends a card in the turn in which it writes a right`, { strange, idle });
-  const RED = [['vault-run-door.js', anchored(srcOf(DF), STAND, 'return end();', 'census').replace(/\.landed\b/g, '.gone').replace(/goesNow\(/g, 'settle(')], ['vault-paste-door.js', srcOf(PF).replace(/givenWith\(/g, 'settle(')]], red = judge(RED);
-  ok(['vault-run-door.js answer', 'vault-run-door.js answerWindow', 'vault-run-door.js answerRequest', 'vault-paste-door.js answerLogin', 'vault-paste-door.js answerUseLogin'].every((f) => red.includes(f)), 'RED (the doors as they were): each of the five is found by name', red);
+  ok(strange.length === 0 && idle.length === 0, `read over ${files.length} modules of the hub: no function writes a right and ends a card without a word of the landing in it`, { strange, idle });
+  const RED = [['vault-run-door.js', anchored(srcOf(DF), STAND, 'return end();', 'census').replace(/\.landed\b/g, '.gone').replace(/goesNow\(/g, 'settle(')], ['vault-paste-door.js', srcOf(PF).replace(/givenWith\(/g, 'settle(')],
+    ['automation-engine.js', srcOf(EF).replace(/GS\.answering\(|\.landed\b/g, 'settle(')], ['vault-job-door.js', srcOf(JF).replace(/\blanding\(/g, 'settle(')], ['sign-in-notice.js', srcOf(SF).replace(/\blanding\(/g, 'settle(')]], red = judge(RED);
+  ok(['vault-run-door.js answer', 'vault-run-door.js answerWindow', 'vault-run-door.js answerRequest', 'vault-paste-door.js answerLogin', 'vault-paste-door.js answerUseLogin', 'automation-engine.js answer', 'automation-engine.js grant', 'vault-job-door.js answer', 'sign-in-notice.js answer'].every((f) => red.includes(f)), 'RED (the doors as they were): each of them is found by name', red);
 }
 clearInterval(HOLD); H.over();
 report();
