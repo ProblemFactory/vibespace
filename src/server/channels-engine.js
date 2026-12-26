@@ -12290,7 +12290,7 @@ function create(deps = {}) {
     const en = store.index.live()[`${rec.id}/${cid}`];
     const one = { convId: cid, known: !!en, title: en ? titleOf(registry.capsOf(rec.kind), en.title) || null : null };
     if (!en) await coldTitles(rec, registry.capsOf(rec.kind), [one]);   // B-f37d C4b: a hit in an older thread, read in context
-    return { ok: true, rec, records: r.records, known: one.known, title: one.title, vendorId: vid };
+    return { ok: true, rec, records: r.records, gaps: Stretch.foundSpots(r.gap), known: one.known, title: one.title, vendorId: vid };
   }
   /** B-f37d C4b (lane hub-loop-stalls, ten lines' line 8 — cut from C3): A FOUND MESSAGE IN AN OLDER THREAD — a hit (the full
    *  search, a read in context) whose conversation has no hot row but a LIVE copy in its account's archive (the store's memory: no
@@ -12313,7 +12313,7 @@ function create(deps = {}) {
     if (!r.ok) return r;
     const { records, places: said } = await windowPage(r.rec, String(convId), r.records, 'around');
     if (!accountOf(adapterId)) return { ok: false, code: 'not-found', error: 'No such account' };
-    return { ok: true, records, ...(said ? { places: said } : {}), known: r.known, title: r.title, vendorId: r.vendorId, stored: false };
+    return { ok: true, records, ...(r.gaps.length ? { gaps: r.gaps } : {}), ...(said ? { places: said } : {}), known: r.known, title: r.title, vendorId: r.vendorId, stored: false };
   }
 
   /** ONE convCaps LOOKUP PER CONVERSATION IN FLIGHT (verify r3, MONEY — r1's held LOW): every caller that found the

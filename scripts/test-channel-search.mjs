@@ -237,7 +237,7 @@ function counted(kind, { search = true, fetch = true } = {}) {
       if (inject.extra) r.hits = [inject.extra, ...r.hits].slice(0, 10);
       return r;
     };
-    impl.around = async (...a) => { calls.around++; return a0(...a); };
+    impl.around = async (...a) => { calls.around++; const r = await a0(...a); return inject.gap ? { ...r, gap: inject.gap(r.records) } : r; };
     return impl;
   } } };
 }
@@ -338,6 +338,27 @@ const logHash = (eng, a, c) => { try { return crypto.createHash('sha1').update(f
 }
 
 // ── §D A FILE ON A MESSAGE OUTSIDE THE SAVED COPY (lane channels-attachment-outside-archive, B-5f20) ──────
+{
+  // row B-d9d2: a page that left messages out between two of its own (Slack: the found reply of a long thread under its first message) says so at that spot, to the person's sheet and to an agent
+  const AGB = { kind: 'agent', id: 'agent-B', name: 'Between', groups: [] }, idOf = (x) => ({ id: x.vendorId });
+  const between = async (name, mod) => {
+    const { eng, S, tick } = await mkEngine(name, mod), o = {};
+    const r = await eng.searchVendor('srch', 'budget'), hit = r.hits.find((h) => h.convId === 'srch-ops'), ask = async (gap) => { S.inject.gap = gap; return eng.aroundOwner('srch', 'srch-ops', { vendorId: hit.vendorId, at: hit.at }); };
+    o.owner = await ask((recs) => ({ from: idOf(recs[0]), to: idOf(recs[1]) }));
+    o.none = await ask(null); o.strange = await ask((recs) => ({ from: idOf(recs[0]), to: { id: 'never-on-this-page' } })); o.backwards = await ask((recs) => ({ from: idOf(recs[1]), to: idOf(recs[0]) }));
+    await eng.setAccess('srch', { kind: 'conversation', convId: 'srch-ops' }, [{ principal: { kind: 'agent', id: 'agent-B', name: 'Between' } }]);
+    tick(31000); await eng.searchFor(AGB, 'budget', { full: true, adapterId: 'srch' }); S.inject.gap = (recs) => ({ from: idOf(recs[0]), to: idOf(recs[1]) });
+    o.agent = await eng.readAroundFor(AGB, 'srch', 'srch-ops', hit.vendorId);
+    eng.stop && eng.stop(); return o;
+  };
+  const b = await between('eng-between'), [r0, r1] = b.owner.records || [];
+  ok(JSON.stringify(b.owner.gaps) === JSON.stringify([{ before: r1.vendorId, at: r1.at, from: r0.at, to: r1.at, n: 0, state: 'ended', code: 'too-far' }]), 'the page of a found message says between which two of its messages others are missing, in the shape a window has for it', JSON.stringify(b.owner.gaps));
+  ok(!('gaps' in b.none) && gateOf(b.strange.ok) && !('gaps' in b.strange) && gateOf(b.backwards.ok) && !('gaps' in b.backwards), 'nothing left out, a message named that is not on the page, or two in the wrong order: nothing is said', JSON.stringify([b.none.gaps, b.strange.gaps, b.backwards.gaps]));
+  const marked = (b.agent.records || []).filter((x) => x.gapBefore);
+  ok(marked.length === 1 && marked[0].vendorId === r1.vendorId && verdictOf(/^\(messages from \S+ \S+ to \S+ \S+ are missing: the hub stopped asking for them \[too-far\]\)$/.test(marked[0].gapBefore)), 'an agent\'s --around carries it on the message it stands before, in the words of a read', JSON.stringify(marked.map((x) => [x.vendorId, x.gapBefore])));
+  const br = await between('eng-between-red', patched('src/server/channels-engine.js', 'gaps: Stretch.foundSpots(r.gap)', 'gaps: []', 'between-unsaid'));
+  ok(gateOf(br.owner.ok) && !('gaps' in br.owner) && !(br.agent.records || []).some((x) => x.gapBefore), 'CONTROL: an engine that drops what the adapter named shows the two messages as neighbours, to both');
+}
 console.log('§D a file the archive never held: --full finds it, --around shows it, attachment fetches it from the vendor');
 async function mkAttEngine(name, ENGmod = ENG) {
   const dataDir = path.join(ROOT, name);

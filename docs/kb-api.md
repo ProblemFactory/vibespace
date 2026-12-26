@@ -1672,7 +1672,7 @@ and restored at boot.
   pagesPerPress:2, perMin:10, cost:1, snippet:true, context:'around', match:'tokens', adds:'unsaved'}` — `GET
   /api/channels/search/full?adapter=<slack id>&q=` (a press: ≤ 2 `search.messages` pages; `page=<token>` = Slack's page
   number '2'…'100') and `GET /api/channels/:id/:convId/around?msg=<ts>&at=` (the channel at the hit, or a reply's thread;
-  nothing stored) answer for Slack (were `not-supported`). No search:read held = `{ok:false, code:'needs-scope'}` with zero
+  nothing stored; + `gaps`, a window page's shape, when that thread is long: its first message, then the hit, replies missing between — row B-d9d2) answer for Slack (were `not-supported`). No search:read held = `{ok:false, code:'needs-scope'}` with zero
   requests; Slack's 429 = `{ok:false, code:'backoff', retryAfterSec}` after ONE request (the method held for its Retry-After).
 
 ## Integrations & keys (P0b, docs/design-communication-panel.zh.md §14)

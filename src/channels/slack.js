@@ -1252,13 +1252,14 @@ function create(record = {}, deps = {}) {
      * apart): its thread is read instead — `conversations.replies` named by the reply's own ts (the vendor's documented
      * door), oldest first, root first; a thread longer than the page is read again from the hit (`oldest`, inclusive)
      * under its root. A thread Slack no longer finds (a deleted reply) leaves the channel page.
+     * What was said between that root and the hit is not on the page: `gap` names the two messages it is missing between (row B-d9d2).
      */
     async around(convId, { vendorId = null, at = null } = {}) {
       const cid = String(convId || '');
       const ts = TS_RE.test(String(vendorId || '')) ? String(vendorId) : msTs(at);
       if (!ID_RE.test(cid) || !ts || !TS_RE.test(ts)) throw new ChannelError('not-found', 'slack around: a hit is named by its conversation and its timestamp', { retryable: false });
       const half = Math.floor(SR.AROUND_MAX / 2);
-      let requests = 1;
+      let requests = 1, begun = null;   // `begun` = the first replies of a long thread, read and not shown: the hit is not among them
       const before = await page('conversations.history', cid, { latest: ts, inclusive: 'true', limit: half });
       let msgs = before.msgs.slice();
       if (msgs.some((m) => String(m.ts) === ts)) {
@@ -1279,6 +1280,7 @@ function create(record = {}, deps = {}) {
             requests++;
             const tail = await page('conversations.replies', cid, { ts, oldest: ts, inclusive: 'true', limit: half });
             msgs = [...(root ? [root] : []), ...tail.msgs];
+            if (root) begun = r.msgs;
           }
         }
       }
@@ -1287,7 +1289,8 @@ function create(record = {}, deps = {}) {
       const hit = msgs.findIndex((m) => String(m.ts) === ts);
       if (msgs.length > SR.AROUND_MAX) { const from = Math.max(0, Math.min(msgs.length - SR.AROUND_MAX, (hit < 0 ? msgs.length : hit) - half)); msgs = msgs.slice(from, from + SR.AROUND_MAX); }
       const ctx = await ctxFor(msgs);
-      return { records: msgs.map((m) => toRecord(adapterId, cid, m, ctx)), requests, facts: { before: msgs.filter((m) => Number(m.ts) < Number(ts)).length, after: msgs.filter((m) => Number(m.ts) > Number(ts)).length, target: hit >= 0 } };
+      const between = begun && msgs.length > 1 && begun.some((m) => Number(m.ts) > Number(msgs[0].ts) && Number(m.ts) < Number(msgs[1].ts)), placed = (m) => ({ at: tsMs(m.ts), id: String(m.ts) });
+      return { records: msgs.map((m) => toRecord(adapterId, cid, m, ctx)), requests, ...(between ? { gap: { from: placed(msgs[0]), to: placed(msgs[1]) } } : {}), facts: { before: msgs.filter((m) => Number(m.ts) < Number(ts)).length, after: msgs.filter((m) => Number(m.ts) > Number(ts)).length, target: hit >= 0 } };
     },
 
     /** ONE message's reactions: the last page's own `reactions[]` while fresh (no request), else `reactions.get`. */

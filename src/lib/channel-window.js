@@ -102,7 +102,7 @@ import { createMailFrames } from './channel-mail-frame.js';
 // lane channel-threads (2026-09-28): a reply shows WHAT it answers, a root its thread, every message its REACTIONS;
 // a thread opens as a side pane (desktop) / a pushed view (phone) — never inline (spec §4.1)
 import { quoteLine, threadChip, threadChipText, inThreadTag, createThreadPane } from './channel-thread-pane.js';
-import { createGapLines, seenGaps, gapsTold } from './channel-gaps.js';   // B-7169: what is missing between two messages, said at its spot
+import { createGapLines, gapLine, seenGaps, gapsTold } from './channel-gaps.js';   // B-7169: what is missing between two messages, said at its spot
 import { among } from '../channel-stretch.js';
 import { renderReactionStrip, patchReactionStrip, toggleReaction, loadEmojiSet, openReactionPicker, refaceStrips } from './reaction-picker.js';
 // lane reaction-hover (2026-10-01): ONE hover action bar per message — add a reaction · reply in thread · quote (an agent
@@ -783,16 +783,19 @@ function renderDraftSection(view) {
  *  vendor's records around a found message (never stored), each a `renderRecord` row (a run of one author folds like
  *  the window's), the found one marked. Everything textContent, like every row. lane around-sheet-fix: NEVER STORED ⇒
  *  `unsaved` (a file is a named chip — our attachment route serves only our records), a day separator where the day
- *  changes, and the caller puts the rows in a `.chanwin-list` (the gutter + padding the row lays out against). */
-export function renderAroundRows(records, { focus = null } = {}) {
+ *  changes, and the caller puts the rows in a `.chanwin-list` (the gutter + padding the row lays out against).
+ *  `gaps` (row B-d9d2) = what is missing between two of them, said where the window says it: right before the later one, above its day. */
+export function renderAroundRows(records, { focus = null, gaps = [] } = {}) {
   const out = [];
   let prev = null;
   const view = draftsOf(Array.isArray(records) ? records : []);   // lane gmail-draft-not-a-message: the drafts apart, after the last message
   for (const rec of view.messages) {
     if (!rec) continue;
     // the window's DAY SEPARATOR too (lane around-sheet-fix): the vendor's history reaches back years — a bare "10:12" says nothing
+    const gap = gaps.find((s) => s.before === rec.vendorId);
+    if (gap) out.push(gapLine(gap));
     if (!prev || dayKey(prev.at) !== dayKey(rec.at)) out.push(daySeparator(rec.at));
-    const cont = !!(prev && prev.author && rec.author && prev.author.id === rec.author.id && dayKey(prev.at) === dayKey(rec.at) && Number(rec.at) - Number(prev.at) < 5 * 60e3);
+    const cont = !!(!gap && prev && prev.author && rec.author && prev.author.id === rec.author.id && dayKey(prev.at) === dayKey(rec.at) && Number(rec.at) - Number(prev.at) < 5 * 60e3);
     const row = renderRecord(rec, { cont, unsaved: true });
     if (focus && rec.vendorId === focus) row.classList.add('chanmsg-found');
     out.push(row);

@@ -739,6 +739,14 @@ console.log('⑩ the vendor\'s own search');
   const bz2 = await m.a.around(busy, { vendorId: hitTs, at: 1699800000000 });
   ok(bz2.facts.after === 10 && bz2.records.length === 35 && bz2.records[bz2.records.length - 1].text === 'after 10', 'the same hit with 10 messages after it: all 10 drawn after it (they ARE its neighbours)', bz2.facts);
   delete SV.SX.archive[busy];
+  // row B-d9d2: the found reply of a long thread stands right under its first message: the page names the two messages that others were said between
+  const longTs = (i) => `${1699700000 + i * 60}.000100`, longMs = (i) => (1699700000 + i * 60) * 1000, longKey = `C0LAUNCH01|${longTs(0)}`;
+  SV.SX.replies[longKey] = { ok: true, messages: Array.from({ length: 90 }, (_, i) => ({ type: 'message', user: i ? 'U0BOB0001' : 'U0ALICE01', text: `long ${i}`, ts: longTs(i), thread_ts: longTs(0) })) };
+  const inLong = (a, i) => a.around('C0LAUNCH01', { vendorId: longTs(i), at: longMs(i) }), textsOf = (r) => `${r.records[0].text}, ${r.records[1].text} … ${r.records.at(-1).text}`;
+  const lg = await inLong(m.a, 70), lgNear = await inLong(m.a, 30);
+  ok(textsOf(lg) === 'long 0, long 70 … long 89' && lg.records.length === 21 && lg.requests === 3 && JSON.stringify(lg.gap) === JSON.stringify({ from: { at: longMs(0), id: longTs(0) }, to: { at: longMs(70), id: longTs(70) } }),
+    'the 71st message of a thread of 90: its first message, then the hit, and the page names these two as those that others were said between', { t: textsOf(lg), n: lg.records.length, r: lg.requests, gap: lg.gap });
+  ok(textsOf(lgNear) === 'long 0, long 1 … long 49' && !('gap' in lgNear) && !('gap' in tr) && !('gap' in ar), 'a hit on the thread\'s first page, a short thread, a message of the channel: nothing is missing between two of them, and nothing is named', { t: textsOf(lgNear), gap: lgNear.gap });
   const ea = await threw(() => m.a.around('C0GENERAL', { vendorId: 'nope', at: 0 }));
   ok(gateOf(ea) && ea.code === 'not-found', 'around without a ts or an instant is refused by name');
 
@@ -754,6 +762,11 @@ console.log('⑩ the vendor\'s own search');
   const b5 = await m5.a.around(busy, { vendorId: hitTs, at: 1699800000000 });
   delete SV.SX.archive[busy];
   ok(b5.facts.after === 25 && b5.records[1].text === 'after 16', `NEGATIVE CONTROL — a copy without the neighbours rule draws the window\'s NEWEST page right after the hit (a gap of ${b5.records[1] && b5.records[1].text})`, b5.records.slice(0, 3).map((r) => r.text));
+  const BEGUN = '            if (root) begun = r.msgs;\n';
+  ok(verdictOf(ssrc.includes(BEGUN)), 'the patch site of the long-thread control is in slack.js');
+  const lgr = await inLong(mkAdapter({ mod: require(MC.write('src/channels/slack.js', editAnchor(ssrc, BEGUN, '', "src/channels/slack.js"), 'nobegun')) }).a, 70);
+  delete SV.SX.replies[longKey];
+  ok(textsOf(lgr) === textsOf(lg) && !('gap' in lgr), `NEGATIVE CONTROL — a copy that forgets the page it read first draws the same rows (${textsOf(lgr)}) and names nothing`, lgr.gap);
   const LINK = '  const x = THREAD_IN_LINK_RE.exec(';
   ok(verdictOf(ssrc.includes(LINK)), 'the patch site of the permalink-thread control is in slack.js');
   const S6 = require(MC.write('src/channels/slack.js', editAnchor(ssrc, LINK, '  const x = null && THREAD_IN_LINK_RE.exec(', "src/channels/slack.js"), 'nolink'));

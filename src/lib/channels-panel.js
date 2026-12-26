@@ -705,7 +705,7 @@ function showSearchDialog(app, a, { q: initial = '', convId = null, convTitle = 
     }
     box.textContent = '';
     if (!x || !x.ok) { box.appendChild(chanLine('chan-search-cov', x && x.code ? routeErrorText(x) : t('Could not read the messages around it'))); return; }
-    for (const r of renderAroundRows(x.records || [], { focus: hit.vendorId })) box.appendChild(r);
+    for (const r of renderAroundRows(x.records || [], { focus: hit.vendorId, gaps: x.gaps })) box.appendChild(r);
     // the found row CENTRED IN THE LIST, vertically only (`scrollIntoView` also scrolls every ancestor, the page included)
     const f = box.querySelector('.chanmsg-found');
     if (f) { const br = box.getBoundingClientRect(), fr = f.getBoundingClientRect(); box.scrollTop += (fr.top - br.top - box.clientTop) - (box.clientHeight - fr.height) / 2; }

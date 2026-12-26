@@ -1281,7 +1281,7 @@ function create(engineCtx) {
     if (askerLeft(signal)) return askerLeft(signal);
     const dv = draftsOf(facts.records);   // lane gmail-draft-not-a-message: the vendor's drafts too — after the messages, the binned ones counted
     if (dv.messages.length || dv.drafts.length) stampAgentRead([en.key], ctx);   // r15483 (3): the messages around one handed = a part of the conversation read
-    return { ok: true, conversation: { key: agentId(en.key), adapterId, id: agentId(convId), title: agentTitle(en, convId), polledAt: laneOf(en).lastPollAt || null }, ...(dv.trashed ? { draftsTrashed: dv.trashed } : {}), records: withView(rec, [...dv.messages, ...dv.drafts], { convId, agent: true, ...facts }), ...unplaced(facts), note: '(the messages around it on the vendor — not saved here)' };
+    return { ok: true, conversation: { key: agentId(en.key), adapterId, id: agentId(convId), title: agentTitle(en, convId), polledAt: laneOf(en).lastPollAt || null }, ...(dv.trashed ? { draftsTrashed: dv.trashed } : {}), records: withView(rec, [...dv.messages, ...dv.drafts], { convId, agent: true, ...facts }).map((x) => { const s = r.gaps.find((g) => g.before === String(x.vendorId)); return s ? { ...x, gapBefore: Stretch.agentLine(s) } : x; }), ...unplaced(facts), note: '(the messages around it on the vendor — not saved here)' };
   }
 
   // ── policy + reach (§8) ───────────────────────────────────────────────────

@@ -1337,7 +1337,8 @@ function createChannelRegistry({ channelSettings } = {}) {
         const records = (Array.isArray(r.records) ? r.records : []).filter((x) => x && typeof x === 'object' && String(x.convId) === String(convId));
         if (records.length > SR.AROUND_MAX) throw new ChannelError('vendor-error', `${kind}.around returned ${records.length} records — the bound is ${SR.AROUND_MAX}`, { retryable: false, detail: { contract: 'around-size' } });
         const f = r.facts && typeof r.facts === 'object' ? r.facts : null;
-        return { records, requests: Math.max(1, Math.floor(Number(r.requests) || 1)), ...(f ? { facts: { before: Math.max(0, Math.floor(Number(f.before) || 0)), after: Math.max(0, Math.floor(Number(f.after) || 0)), target: f.target === true } } : {}) };
+        const held = (p) => (p && records.find((x) => String(x.vendorId) === String(p.id))) || null, from = held(r.gap && r.gap.from), to = held(r.gap && r.gap.to);   // row B-d9d2: missing between two messages of THIS page, or nothing is said
+        return { records, requests: Math.max(1, Math.floor(Number(r.requests) || 1)), ...(from && to && Number(from.at) < Number(to.at) ? { gap: { from: { at: Number(from.at), id: String(from.vendorId) }, to: { at: Number(to.at), id: String(to.vendorId) } } } : {}), ...(f ? { facts: { before: Math.max(0, Math.floor(Number(f.before) || 0)), after: Math.max(0, Math.floor(Number(f.after) || 0)), target: f.target === true } } : {}) };
       },
       /** A conversation the feed found, NAMED (`{title|null, kind|null, peers:[{id, name}]}`, every string bounded). */
       async describe(convId, opts = {}) {

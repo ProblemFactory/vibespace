@@ -727,9 +727,13 @@ local copy. Both, in two tiers — use the free one first:
   accounts, name one with `--account`.
 - `read <conv> --around <msg id>` reads the vendor's messages around a message
   `--full` showed you (Lark: two requests; Gmail: the mail's thread, one
-  request; your share, one per account per 20 s) —
+  request; Slack: two or three; your share, one per account per 20 s) —
   printed, never stored, so a
-  later `read` of the conversation does not include them.
+  later `read` of the conversation does not include them. A Slack reply deep in
+  a long thread is shown under the thread's first message, and a line between
+  the two says from when to when replies are missing: do not answer as if you
+  had read them; `read <conv> --thread <msg id>` has the thread once the hub
+  holds it.
 
 ## Receipts
 

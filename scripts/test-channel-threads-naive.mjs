@@ -499,6 +499,18 @@ console.log('⑦ the pane: an answer, the words of a box, a line it says of itse
   ok(N4.pressed === N4.offers, 'RED, the press brings nothing', J(N4));
   ok(N1.whole === '1-350' && N1.anew === 0, 'brought whole, and marked read in another window: this one lays the rest where the line stood', J(N1));
   ok(N3.whole !== '1-350', `RED, not asked where a line went: ${N3.whole}, and nothing says that thirty stand between`, J(N3));
+  // row B-d9d2: the sheet of a found message, drawn by the window's own text: a long thread's first message, then the found reply
+  const sheetOf = (src) => {
+    const day = () => { const d = new El('div'); d.className = 'chanmsg-day'; return d; }, drawRow = (rec, o) => { const r = new El('div'); r.dataset.vid = rec.vendorId; r.cont = o.cont; return r; };
+    const draw = new Function('draftsOf', 'dayKey', 'daySeparator', 'renderRecord', 'renderDraftSection', 'gapLine', `${cutOf(src, 'export function renderAroundRows(', '\nexport function openChannelWindow(').replace('export ', '')}\nreturn renderAroundRows;`)((r) => ({ messages: r }), (at) => Math.floor(at / 864e5), day, drawRow, () => null, GR.gapLine);
+    return (between, off = 0) => { const at = [1000, 61e3 + off, 121e3 + off], recs = ['m0', 'm70', 'm71'].map((vendorId, i) => ({ vendorId, at: at[i], author: { id: 'ada' } })), rows = draw(recs, { focus: 'm70', ...(between ? { gaps: STR.foundSpots({ from: { at: at[0], id: 'm0' }, to: { at: at[1], id: 'm70' } }) } : {}) });
+      return { says: rows.map((n) => (n.dataset.gap ? `[${n.dataset.gap}]` : n.dataset.vid ? n.dataset.vid + (n.cont ? '~' : '') : 'day')).join(' '), words: rows.filter((n) => n.dataset.gap).map((n) => n.textContent).join() }; };
+  };
+  const SH = sheetOf(WIN), sheet1 = SH(true), sheet2 = SH(true, 2 * 864e5), sheet3 = SH(false), sheetNoLine = sheetOf(anchored(WIN, '    if (gap) out.push(gapLine(gap));\n', '', 'the line of the sheet'))(true), sheetJoined = sheetOf(anchored(WIN, '!!(!gap && prev &&', '!!(prev &&', 'the author said again'))(true);
+  ok(sheet1.says === 'day m0 [ended] m70 m71~' && sheet2.says === 'day m0 [ended] day m70 m71~' && verdictOf(/^Messages from .+ to .+ are missing here: VibeSpace stopped asking for them$/.test(sheet1.words)), "a found reply of a long thread: between the thread's first message and it one line says from when to when messages are missing, above its day line", J([sheet1, sheet2]));
+  ok(sheet3.says === 'day m0 m70~ m71~' && sheet3.words === '', 'a page with nothing left out says nothing', J(sheet3));
+  ok(sheetNoLine.says === 'day m0 m70 m71~' && sheetJoined.says === 'day m0 [ended] m70~ m71~', "RED, no line: the two stand as neighbours. RED, the author not said again: the reply reads as the first message's next words", J([sheetNoLine, sheetJoined]));
+  ok(verdictOf(fs.readFileSync(path.join(REPO, 'src/lib/channels-panel.js'), 'utf-8').includes('renderAroundRows(x.records || [], { focus: hit.vendorId, gaps: x.gaps })')), "the search dialog's sheet hands the page's spots to those rows");
   const mr = async (src, eyes) => { const w = await listOf(src, 'gaps-mark'); w.eyes = eyes; w.markRead(); await tick(); await tick(); return `${w.posts.join()} · ${w.told || ''}`; };
   const mk = [await mr(WIN, ['m151']), await mr(WIN, [])];
   ok(mk[0] === '{"seen":["m151"]} · acct/room m151' && mk[1].startsWith('{} · '), 'a Mark read names the finished lines that this page has shown, and forgets them once the hub has it', J(mk));

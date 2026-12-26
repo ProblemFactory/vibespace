@@ -253,6 +253,9 @@ function threadSpots(cut, place, { refused = null, on = true } = {}) {
   if (cut && cut.low && cut.low.id && num(cut.stopTime) > 0) return [{ before: String(cut.low.id), at: num(cut.low.at), from: num(cut.stopTime), to: num(cut.low.at), n: 0, ...end(cut) }];
   return place && place.more ? [{ later: true, ...end(place) }] : [];
 }
+/** …and of A FOUND MESSAGE READ WHERE IT STANDS (row B-d9d2), again in that shape: a long thread's page there is its first message and then the found reply. `gap` = {from, to}, the two
+ *  messages of that page between which others were said (src/channels/slack.js `around`): the hub did not ask for them. Kept nowhere, as nothing of that page is. */
+const foundSpots = (gap) => (gap ? [{ before: String(gap.to.id), at: num(gap.to.at), from: num(gap.from.at), to: num(gap.to.at), n: 0, state: 'ended', code: 'too-far' }] : []);
 /**
  * WHERE A SPOT IS DRAWN among rows that stand (`rows` = [{at, id}], oldest first): before the first row that is not older than it. → { i, behind } or null (it
  * lies further up than what is drawn). `behind` = messages of it were brought since these rows were drawn: they are held and not shown.
@@ -275,7 +278,7 @@ const spotAfter = (list, last) => (last ? list.find((s) => !s.later && num(s.fro
 
 /** A time as the messages beside it are printed (data/bin/vibespace-channels `when`). */
 const stamp = (ms) => `${new Date(num(ms)).toISOString().replace('T', ' ').slice(0, 16)}Z`;
-/** THE HUB'S OWN WORD, not the service's: a topic whose listing it stopped going through (`settleThreadCut`). */
+/** THE HUB'S OWN WORD, not the service's: a topic whose listing it stopped going through (`settleThreadCut`), or a found message's thread (`foundSpots`). */
 const gaveUp = (spot) => spot.code === 'too-far';
 /** The spot's line for an agent (English; times only, no names). */
 function agentLine(spot) {
@@ -302,4 +305,4 @@ function oldNews(was, one) {
   return { olds, more, text: [...(more ? [`${more} more earlier messages were brought before these.`] : []), ...olds.map((x) => x.line)].join('\n') };
 }
 
-module.exports = { MAX, OLD_MAX, OLD_A_DAY, WALK_MAX, listed, traces, filedOld, PAGES_A_LANDING, TRIES_MS, LINE_MS, SLOW_A_DAY, cmp, placeOf, oldestOf, read, put, isOpen, bounded, filed, nextOf, restOf, callsLeft, judged, withdrawn, landed, failed, reopened, sightOf, markedRead, above, spots, threadSpots, spotIn, among, spotAfter, gaveUp, agentLine, newsLine, oldNews };
+module.exports = { MAX, OLD_MAX, OLD_A_DAY, WALK_MAX, listed, traces, filedOld, PAGES_A_LANDING, TRIES_MS, LINE_MS, SLOW_A_DAY, cmp, placeOf, oldestOf, read, put, isOpen, bounded, filed, nextOf, restOf, callsLeft, judged, withdrawn, landed, failed, reopened, sightOf, markedRead, above, spots, threadSpots, foundSpots, spotIn, among, spotAfter, gaveUp, agentLine, newsLine, oldNews };

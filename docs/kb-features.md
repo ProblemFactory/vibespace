@@ -4108,7 +4108,9 @@ a minute, newest first; scrolling asks the next page. Section two ("Not saved he
 hit with its conversation ("A conversation not yet synced" for a public channel never joined), author, time, the
 "Not saved here" chip and Slack's text as a snippet; the status says "may be related" (Slack matches words, so never
 "found"). A hit opens in context ("Around this message"): a channel message = the channel at it (the messages before it,
-and those after it when they are its direct neighbours); a thread reply = its thread, root first; "Open the
+and those after it when they are its direct neighbours); a thread reply = its thread, root first; a reply past the first
+50 messages of a long thread (15 where Slack answers no more) stands right under that root, and the line between the two
+says from when to when messages are missing (B-d9d2), to an agent's `--around` as well; "Open the
 conversation" when the conversation is synced. Nothing is saved. A sign-in without `search:read` asks Slack nothing
 and says "This account has no search permission — available after Re-authorize" (every workspace app already asks
 it); when Slack limits its search (429) the dialog says so and asks again after Slack's Retry-After. The status words
