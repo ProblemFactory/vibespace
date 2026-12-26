@@ -11,7 +11,7 @@ import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { REPO, J } from './layout-dup-world.mjs';
 import { runWorld, quiet } from './live-run-world.mjs';
-import { sweepLanding, spellWatch } from './lib/park-landing.mjs';   // the park's landing after each fired timer, one text for every suite of the deliverer
+import { sweepLanding, spellWatch, parkSettled } from './lib/park-landing.mjs';   // the park's landing after each fired timer, one text for every suite of the deliverer
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -174,7 +174,7 @@ say('— ⑥ …AND WHAT WAS SENT WAITS: asked again at a slowing pace, told on 
     E.registerEndedWake(async () => { at.push(Math.round((k.now - D.start) / 60000)); return D.stands ? { ok: false, outcome: 'held', code: 'the start\'s own', outside: word(at.length), why: WHY } : { ok: true, outcome: 'delivered', sessionId: 'sess-8' }; });
     D.send = (from, name = 'Pier') => E.parkEndedWake(OLD, { producer: 'groups', spendReason: 'peer-message', kind: 'peer', fromName: `${name} · crew`, sender: from, reason: 'a message with a wake', meta: { gid: 'g-1', at: k.now, why: 'wake', memberName: 'Old' } });
     D.told = (cid) => E.stashPeek(cid).map((x) => x.text); D.owed = () => E.endedEntries(OLD).length; D.row = () => { const w = view.waitingAll()[OLD]; return w ? waitingWords(w) : 'nothing'; };
-    D.stop = async () => { await E.settleRetries(3000); await E.whenRetryOnDisk({ timeoutMs: 30000 }); E.closeRetries(); return { dir, now: k.now }; };
+    D.stop = async () => { await parkSettled(E, path.join(dir, 'msg-retry.json')); await E.whenRetryOnDisk({ timeoutMs: 30000 }); E.closeRetries(); return { dir, now: k.now }; };
     return D;
   };
   const gapsOf = (D) => D.at.map((m, i) => m - (i ? D.at[i - 1] : 0)).slice(1), cut = (from, to, why) => M.load(DV, anchored(read(DV), from, to, why), why.replace(/[^a-z]+/gi, '-'));
