@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 // test-automation-key-writes — FAST (in-process: the automation engine over a REAL vault engine and For-you store, scripts/automation-keys-world.mjs).
-// WHEN THE LIST OF THE AUTOMATION KEYS IS WRITTEN (row B-574d, 主开发 r17761). Every call of every key wrote data/automation-keys.json whole, flushed, on the hub's loop, for
-// the one time a page shows as «last used». Now a use writes nothing: the time is in memory, where every reader has it, and the file gets it with the next write of the list,
-// at a slow beat, or at the hub's stop. What an act rests on (a once-grant spent) is on the file before the act, as it was.
-// Every law here has its red beside it, by a changed copy of the one line it stands on.
+// THE LIST OF THE AUTOMATION KEYS ON THE STORE WRITER (row B-574d, 主开发 r17761). Every call of every key wrote data/automation-keys.json whole, flushed, on the hub's loop, for the one time
+// a page shows as «last used», and its audit line beside it. Now the writer's thread writes both files: a use waits for nothing, a grant for one call is spent on the disk before anything runs, and
+// a person's act is answered behind the landing: what did not land is not given, a no is never lost.
+// The disk is the suite's: a write of the list is held till it is lifted, or refused, by its name, never by a clock. Every law here has its red beside it, by a changed copy of the one line it stands on.
 // Run: node scripts/test-automation-key-writes.mjs
 import { scratch, anchored as editAnchor } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
-import { keysWorld } from './automation-keys-world.mjs';
+import { keysWorld, onDisk, handed, until } from './automation-keys-world.mjs';
+import { asked } from './lib/held-grants.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -16,85 +17,249 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const R = (rel) => require(path.join(ROOT, rel));
-const EF = 'src/server/automation-engine.js', A = R('src/automation-keys.js'), ENG = R(EF);
-const { ok, report } = checker();
+const EF = 'src/server/automation-engine.js', KF = 'src/automation-keys.js', A = R(KF), ENG = R(EF), GS = R('src/server/grants-store.js'), SW = R('src/store-writer.js');
+const { ok, report } = checker(), alive = setInterval(() => { }, 1000);   // (what the engine and its writer wait on holds no process open)
 const M = mutantCopies('automation-key-writes', ROOT);
 const TMP = scratch('automation-key-writes');
 fs.rmSync(TMP, { recursive: true, force: true }); fs.mkdirSync(TMP, { recursive: true });
 process.on('exit', () => { try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { } });
-const NOW = Date.UTC(2026, 9, 19, 22, 0), { mkWorld, caller } = keysWorld({ dir: TMP, now: NOW });
-const srcOf = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
-const engWith = (a, b, tag) => M.load(EF, editAnchor(srcOf(EF), a, b, EF), tag);
+const NOW = Date.UTC(2026, 9, 19, 22, 0), at = (n) => NOW + n * 1000, { mkWorld, disk, caller } = keysWorld({ dir: TMP, now: NOW });   // `at(n)`: the time of a world's n-th use
+const srcOf = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8'), engWith = (a, b, tag) => M.load(EF, editAnchor(srcOf(EF), a, b, EF), tag);
+const RENAME = 'conversations.rename', STATUS = 'conversations.status', END = 'conversations.end', OPEN = 'conversations.open';
+/** a fact waited for WITHOUT a turn of the loop: what the writer does next comes behind whatever the scene does then */
+const inOneTurn = (fact, what) => { const cell = new Int32Array(new SharedArrayBuffer(4)); for (const t0 = Date.now(); !fact();) { if (Date.now() - t0 > 8000) throw new Error(`the harness waited 8 s for ${what}: it never came`); Atomics.wait(cell, 0, 0, 2); } };
 
-/** one key two conversations may use; its engine on timers the suite holds, every write of its file counted, the disk refusing it on demand */
-const usesWorld = async (tag, E = ENG) => {
-  const w = await mkWorld('uses-' + tag), F = path.join(w.dir, A.STORE_FILE), says = [], armed = [], atAct = [], disk = { writes: 0, tries: 0, refuses: false }, real = fs.renameSync;
-  const key = w.engine.mint({ name: 'k-' + tag, scopes: ['conversations.rename'] }).key.id; w.engine.grant(key, ['session:conv-1', 'session:conv-2']);
-  const file = () => JSON.parse(fs.readFileSync(F, 'utf8')), onFile = () => file().keys.find((k) => k.id === key).lastUsedAt;
-  const e = E.create({ dataDir: w.dir, vault: w.vault, userTodos: w.userTodos, now: w.now, log: (l) => says.push(String(l)),
-    timers: { set: (fn, ms) => { const h = { fn, ms, off: false }; armed.push(h); return h; }, clear: (h) => { if (h) h.off = true; } },
-    verbs: { 'conversations.rename': async (args) => { atAct.push(file()); return { ok: true, name: args.name }; } } });
-  fs.renameSync = function (a, b, ...x) { if (typeof b === 'string' && path.resolve(b) === path.resolve(F)) { disk.tries++; if (disk.refuses) throw Object.assign(new Error('a full disk'), { code: 'ENOSPC' }); disk.writes++; } return real.call(this, a, b, ...x); };
-  const use = async (by = 'conv-1') => { w.tick(1000); const r = await e.use({ caller: caller({ conversationId: by, sessionKey: `claude:${by}`, name: by }), verb: 'conversations.rename', args: { name: 'x' }, want: key }); return r.ok === true ? 'ran' : r.code; };
-  const shown = () => { const k = e.list().keys.find((x) => x.id === key); return k ? k.lastUsedAt : 'no key'; }, live = () => armed.filter((h) => !h.off);
-  const fire = () => { const h = live()[0]; if (h) { h.off = true; h.fn(); } return !!h; };
-  return { w, e, key, disk, says, atAct, file, onFile, use, shown, live, fire, end: () => { fs.renameSync = real; } };
+/** one key two conversations may use, its engine on a disk the suite holds; `bound`: how long whoever waits for that disk waits; `rows`: the grants' own file is on that disk as well; `more`: what the engine is made with beside */
+const world = async (tag, { E = ENG, key = true, bound, rows = false, ...more } = {}) => {
+  const D = disk(tag, bound ? { bound } : {}), dir = path.join(TMP, `w-${tag}`), F = path.join(dir, A.STORE_FILE), AU = path.join(dir, A.AUDIT_FILE), G = path.join(dir, 'grants.json'), hands = [], says = [], atAct = [], on = () => JSON.parse(fs.readFileSync(F, 'utf8'));
+  const w = await mkWorld(`w-${tag}`, { E, log: (l) => says.push(String(l)), writer: handed(F, (o) => hands.push(o.urgent ? 'now' : `within ${o.debounceMs / 1000} s`), D.W), ...(rows ? { grants: GS.create({ dataDir: dir, writer: D.W }) } : {}), verbs: { [RENAME]: async (args) => { atAct.push(on()); return { ok: true, name: args.name }; } }, ...more }), e = w.engine;
+  const id = key ? e.mint({ name: 'k', scopes: [RENAME, STATUS] }).key.id : null; if (id) e.grant(id, ['session:conv-1', 'session:conv-2']);
+  if (id) await Promise.all([[D.W, [F, AU, G]], [SW.storeWriter(), [G]]].map(([W, files]) => W.whenDurable(files, { timeoutMs: 20000 })));   // (awaited: a new writer's thread takes its time to start, and the others go on meanwhile)
+  const settle = () => { D.fails(false); D.lift(); D.S.failOn(A.AUDIT_FILE, false); D.S.unhold(A.AUDIT_FILE); for (const f of [F, AU, G]) onDisk(f, D.W); }; hands.length = 0;
+  const shown = (k = id) => e.list().keys.find((x) => x.id === k) || null, onFile = (k = id) => on().keys.find((x) => x.id === k) || null, lines = () => { onDisk(AU, D.W); return fs.readFileSync(AU, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); };
+  const use = async (by = 'conv-1', o = {}) => { w.tick(1000); const r = await e.use({ caller: caller({ conversationId: by, sessionKey: `claude:${by}`, name: by }), verb: RENAME, args: { name: 'x' }, want: id, ...o }); return r.ok === true ? 'ran' : r.code; };
+  /** a page's request while the disk holds the list: was it answered before the disk had it → [early, the answer] */
+  const heldAnswer = async (act) => { D.hang(); let r = null; const p = asked(act).then((x) => { r = x; }); await D.hangs(); onDisk(G); await new Promise((n) => setImmediate(n)); const early = r !== null; D.lift(); await p; onDisk(F, D.W); return [early, r]; };   // (landed also where nobody waited for it: the next hold is then the next write's)
+  const refusedAnswer = async (act) => { D.fails(true); return asked(act); }, said = (r) => (r.status === 200 ? 'saved' : `${r.status} ${r.body.code} ${r.body.grantHalf}`);
+  /** the card a call waits behind; `orCard`: what the call answers, or that it waits behind one (nobody presses it, and it stands for a minute) */
+  const card = () => (w.userTodos.snapshot().open || []).find((i) => i.action && i.action.type === 'automation-ask') || null, orCard = async (p) => { let r = null; p.then((v) => { r = v; }); await until(() => r || card(), 'the call to answer, or its card'); return r || 'a card'; };
+  return { D, w, e, id, F, AU, G, hands, says, atAct, on, onFile, shown, lines, settle, use, heldAnswer, refusedAnswer, said, card, orCard };
 };
-const at = (n) => NOW + n * 1000;   // the time of the world's n-th use
+const scene = (fn) => async (tag, o) => { const x = await world(tag, o); try { return await fn(x); } finally { x.D.S.unhold(A.AUDIT_FILE); x.D.S.failOn(A.AUDIT_FILE, false); x.D.end(); } };
+/** the thread is lost right behind the bytes of the next write, and the write made again reaches the next thread; `refuse`: that one is refused */
+const dies = async (x, send) => { x.D.S.dieAfter(A.STORE_FILE); x.D.S.holdSeq(A.STORE_FILE, [0, 'until']); const p = send(); await until(() => x.D.tried('hold') === 2, 'the write made again to reach the next thread'); return p; }, refuse = (x) => { x.D.S.failOn(A.STORE_FILE, true); x.D.lift(); };
+/** the parts run beside each other (each scene has a disk of its own, and most of its time is a wait for that disk), and are told in their order */
+const PARTS = [], part = (title, fn) => PARTS.push([title, fn]);
 
-console.log('① a use writes nothing, and every reader has its time at once');
-{
-  const many = async (tag, E) => { const x = await usesWorld(tag, E); try { const ran = []; for (let i = 0; i < 20; i++) ran.push(await x.use(i % 2 ? 'conv-1' : 'conv-2')); return { ran: ran.filter((r) => r === 'ran').length, writes: x.disk.writes, shown: x.shown(), file: x.onFile(), beats: x.live().map((h) => h.ms).join() }; } finally { x.end(); } };
-  const now = await many('many'), red = await many('many-red', engWith('    usedNow(key.id);\n', "    { const t = now(); write({ keys: db.keys.map((k) => (k.id === key.id ? { ...k, lastUsedAt: t } : k)), grants: db.grants }, { quiet: true }); }\n", 'a-write-a-call'));
-  ok(now.ran === 20 && now.writes === 0 && now.shown === at(20) && now.file === null, 'twenty calls of a key: the list is not written once, and it shows the time of the last one', now);
-  ok(red.ran === 20 && red.writes === 20 && red.file === at(20), 'RED (the release\'s own line back): twenty writes of the whole list', red);
-  ok(now.beats === '300000', '…and one beat is armed for all twenty, five minutes after the first that waits', now);
+part('① a use writes nothing of its own, and every reader has its time at once', async (ok) => {
+  const many = scene(async (x) => { const ran = []; for (let i = 0; i < 20; i++) ran.push(await x.use(i % 2 ? 'conv-1' : 'conv-2')); return `${ran.filter((r) => r === 'ran').length} ${[...new Set(x.hands)].join()} ${x.shown().lastUsedAt === at(20)}`; });
+  const quiet = scene(async (x) => { await x.use(); await new Promise((r) => setTimeout(r, 30)); return x.onFile().lastUsedAt; });
+  const [now, red] = await Promise.all([many('many'), many('many-red', { E: engWith('    hand({ beat: true });\n', '    hand();\n', 'a-write-a-call') })]);
+  ok(now === '20 within 300 s true' && await quiet('quiet') === null, 'twenty calls of a key: the list shows the time of the last one, and the writer may take five minutes to put it on the disk', now);
+  ok(red === '20 now true', 'RED (a use like any act): each of them has the whole list written', red);
+  const rides = scene(async (x) => { await x.use(); await x.use(); x.e.grant(x.id, ['session:conv-3']); const h = x.hands.join(); onDisk(x.F, x.D.W); const one = x.onFile().lastUsedAt === at(2) && x.on().grants.length === 3; await x.use(); return `${h} | ${one} | ${x.hands.slice(3).join()} ${x.shown().lastUsedAt === at(3)} ${x.onFile().lastUsedAt === at(2)}`; });
+  const [rd, rdRed] = await Promise.all([rides('rides'), rides('rides-red', { E: engWith('rec = { ...rec, keys: rec.keys.map(used) }; db = {', 'db = {', 'a-time-in-one-copy') })]);
+  ok(rd === 'within 300 s,within 300 s,now | true | within 300 s true true' && rdRed.endsWith('| within 300 s false true'), 'the next write of the list carries it, whichever comes, and the call after that waits anew (RED: a time that the document does not have is gone at the next look at the list)', { rd, rdRed });
+  const stop = scene(async (x) => { for (let i = 0; i < 3; i++) await x.use(); const was = x.onFile().lastUsedAt; x.D.W.exitFlush(); return `${was} ${x.onFile().lastUsedAt === at(3)}`; });
+  const [st, stRed] = await Promise.all([stop('stop'), stop('stop-red', { E: engWith('    hand({ beat: true });\n', '', 'a-use-the-writer-never-hears-of') })]);
+  ok(st === 'null true' && stRed === 'null false', 'the hub\'s stop writes what waits, by the writer\'s own last pass (RED: a use it never heard of is gone with the hub)', { st, stRed });
+  // the slow beat is for a time alone: a no that the disk refused is not put off by the next call
+  const owed = scene(async (x) => { x.D.fails(true); x.e.edit(x.id, { scopes: [RENAME] }); await x.D.failed(); x.hands.length = 0; await x.use(); return x.hands.join(); });
+  const [ow, owRed] = await Promise.all([owed('owed'), owed('owed-red', { E: engWith('debounceMs: beat && seq === landedSeq ? USE_BEAT_MS : 0', 'debounceMs: beat ? USE_BEAT_MS : 0', 'a-beat-over-an-act') })]);
+  ok(ow === 'within 0 s' && owRed === 'within 300 s', 'where an act is owed to the disk, a use beside it does not put that off (RED: the disk hears of what was taken away five minutes later)', { ow, owRed });
+});
+
+part('② a grant for one call is spent on the disk before anything runs', async (ok) => {
+  const once = (fn) => scene(async (x) => { x.e.grant(x.id, ['session:conv-9'], { mode: 'once' }); x.settle(); return fn(x, x.shown().grants.find((g) => g.mode === 'once').id); });
+  const spent = once(async (x) => { x.D.hang(); const p = x.use('conv-9'); await x.D.hangs(); await new Promise((n) => setImmediate(n)); const early = x.atAct.length; x.D.lift(); const ran = await p; return `${early} ${ran} ${x.atAct[0].grants.some((g) => g.mode === 'once' && g.spentAt)}`; });
+  const WAIT = 'const list = await notOnDisk(), why = list || await notOnDisk(grantsOf()?.file || FILE);', NO_WAIT = [WAIT, 'const list = null, why = null;'];
+  const [sp, spRed] = await Promise.all([spent('once'), spent('once-red', { E: engWith(...NO_WAIT, 'spent-in-memory-alone') })]);
+  ok(sp === '0 ran true' && spRed === '1 ran false', 'the call waits while the disk holds the list, and runs once the grant is spent there (RED: it runs at once, and a hub that ends then has the grant whole)', { sp, spRed });
+  const refused = once(async (x) => { x.D.fails(true); const r = await x.use('conv-9'), ran = x.atAct.length; x.settle(); return `${r} ${ran} | ${await x.orCard(x.use('conv-9'))} ${x.atAct.length}`; });
+  const [rf, rfRed] = await Promise.all([refused('once-refused'), refused('once-refused-red', { E: engWith(...NO_WAIT, 'spent-in-memory-refused') })]);
+  ok(rf === 'failed 0 | ran 1' && rfRed.startsWith('ran 1 |'), 'a disk that refuses it: nothing runs, and the grant is there for the next call (RED: it runs under a grant the disk still has whole)', { rf, rfRed });
+  const meanwhile = (act) => once(async (x, gid) => { x.D.hang(); const p = x.use('conv-9'); await x.D.hangs(); act(x, gid); x.D.lift(); return `${await p} ${x.atAct.length}`; });
+  const took = (x, gid) => x.e.ungrant(gid), [mwRed, ...mw] = await Promise.all([meanwhile(took)('once-taken-red', { E: engWith('— nothing ran`) : againstNow();', '— nothing ran`) : null;', 'not-asked-again') }), meanwhile(took)('once-taken'), meanwhile((x) => x.e.revoke(x.id))('once-revoked'), meanwhile((x) => x.w.vault.lock('door'))('once-locked')]);
+  ok(mw.join() === 'not_granted 0,key_revoked 0,vault_locked 0' && mwRed === 'ran 1', 'behind that wait everything is asked again: the grant taken back, the key revoked, the vault locked meanwhile, and nothing runs (RED: it runs under a grant that was taken back)', { mw, mwRed });
+  const gone = once(async (x) => { const c = new AbortController(); x.D.hang(); const p = x.use('conv-9', { signal: c.signal }); await x.D.hangs(); c.abort(); x.D.lift(); const r = await p; x.settle(); return `${r} ${x.atAct.length} ${x.on().grants.some((g) => g.mode === 'once' && !g.spentAt)}`; });
+  const [gn, gnRed] = await Promise.all([gone('once-gone'), gone('once-gone-red', { E: engWith('if (signal && signal.aborted) return named(', 'if (false) return named(', 'runs-for-nobody') })]);
+  ok(gn === 'caller_gone 0 true' && gnRed === 'ran 1 false', 'whoever called went away during that wait (a stopped turn): nothing runs, and the grant is there again (RED: the act is done for nobody)', { gn, gnRed });
+  // what the grant reaches, and what the key may open, are those of the moment it runs
+  const reach = async (tag, o) => { const saw = []; return once(async (x, gid) => { x.e.setReach(gid, 'instance', { base: x.shown().grants.find((g) => g.id === gid).stamp }); x.settle(); x.D.hang(); const p = x.use('conv-9'); await x.D.hangs(); const s = x.e.setReach(gid, 'opened'); x.D.lift(); return `${await p} ${s.ok} ${saw.join()}`; })(tag, { ...o, verbs: { [RENAME]: async (_a, ctx) => { saw.push(ctx.reach({ conversationId: 'conv-other' }).ok); return { ok: true }; } } }); };
+  const [rc, rcRed] = await Promise.all([reach('once-reach'), reach('once-reach-red', { E: engWith('      verdict = v; return null;\n', '      return null;\n', 'the-reach-of-before') })]);
+  ok(rc === 'ran true false' && rcRed === 'ran true true', 'the grant\'s reach is narrowed during that wait: the act reaches what it may reach now (RED: a conversation that was taken out of its reach)', { rc, rcRed });
+  const opens = async (tag, o) => { const ran = [], [one, two] = ['a', 'b'].map((n) => { const d = path.join(TMP, `folders-${tag}`, n); fs.mkdirSync(d, { recursive: true }); return d; }), limits = (cwdRoots) => ({ cwdRoots, accounts: 'any', permissionModes: ['default'], models: 'any', modes: ['chat'] });
+    return scene(async (x) => { const k = x.e.mint({ name: 'opener', scopes: [OPEN], limits: limits([one, two]) }).key.id; x.e.grant(k, ['session:conv-9'], { mode: 'once' }); x.settle(); x.D.hang(); const p = x.use('conv-9', { want: k, verb: OPEN, args: { cwd: two } }); await x.D.hangs(); const s = x.e.edit(k, { limits: limits([one]) }, { base: x.shown(k).stamp }); x.D.lift(); return `${await p} ${ran.length} ${s.ok}`; })(tag, { ...o, verbs: { [OPEN]: async () => { ran.push(1); return { ok: true }; } } }); };
+  const [op, opRed] = await Promise.all([opens('once-limits'), opens('once-limits-red', { E: engWith("if (!no && verb === 'conversations.open') {", 'if (false) {', 'the-limits-of-before') })]);
+  ok(op === 'cwd_outside_roots 0 true' && opRed === 'ran 1 true', 'a folder is taken off the key\'s limits during that wait: nothing opens there (RED: a conversation opens in a folder the person had just removed)', { op, opRed });
+
+  // a call that its card let go with «Always» waits for that very grant the same way
+  const carded = (then, answer = 'always') => scene(async (x) => { const p = x.use('conv-9'); await until(x.card, 'the card'); return then(x, p, () => x.e.answer(x.card().action.askId, { answer })); });
+  const ONCE_ALONE = ["if (held || asked === 'always') {", 'if (held) {'], pressed = carded(async (x, p, press) => { x.D.hang(); const says = asked(press); await x.D.hangs(); await new Promise((n) => setImmediate(n)); const early = x.atAct.length; x.D.lift(); return `${early} ${await p} ${x.atAct[0].grants.length} ${x.said(await says)}`; });
+  const [pr, prRed] = await Promise.all([pressed('pressed'), pressed('pressed-red', { E: engWith(...ONCE_ALONE, 'always-at-once') })]);
+  ok(pr === '0 ran 3 saved' && prRed === '1 ran 2 saved', '«Always» on a card: the call that waited for it runs once the grant is on the disk (RED: it runs at once, under a grant that no disk has)', { pr, prRed });
+  const pressedOver = (file) => carded(async (x, p, press) => { x.D.S.failOn(file, true); const says = x.said(await asked(press)), ran = `${await p} ${x.atAct.length}`; x.D.S.failOn(file, false); x.settle(); return `${says} ${ran} ${x.shown().grants.length}`; }), list = pressedOver(A.STORE_FILE);
+  const [li, liRed] = await Promise.all([list('pressed-list'), list('pressed-list-red', { E: engWith(...ONCE_ALONE, 'always-at-once-refused') })]);
+  ok(li === '503 not_written given failed 0 2' && liRed === '503 not_written given ran 1 2', '…a disk that refuses it: the person hears that all is as it was before, and nothing ran (RED: the call ran)', { li, liRed });
+  // …the grant's rows are a file of their own, and may be behind the list: here it waits out a refusal of before
+  // (the one call: let go by its card with «Always» or with «Allow once», or made while the window's own grant for one call is on its way)
+  const over = async (x, p, give) => { x.D.S.failOn('grants.json', true); x.e.grant(x.id, ['session:conv-7']); await until(() => (x.D.W.whyNotDurable(x.G) || {}).code === 'EIO', 'the rows to be refused'); const given = asked(give); await new Promise((n) => setImmediate(n)); const ran = p || x.use('conv-9'), says = x.said(await given), did = `${await ran} ${x.atAct.length}`; x.D.S.failOn('grants.json', false); x.settle(); return `${says} ${did} ${x.shown().grants.length}`; };
+  const LIST_ALONE = engWith(WAIT, 'const list = await notOnDisk(), why = list;', 'the-list-alone'), roads = { always: carded(over), 'allow-once': carded(over, 'once'), 'given-once': scene((x) => over(x, null, () => x.e.grant(x.id, ['session:conv-9'], { mode: 'once' }))) };
+  const [ro, roRed] = (await Promise.all([ENG, LIST_ALONE].map((E, i) => Promise.all(Object.entries(roads).map(([n, road]) => road(`rows-${n}${i ? '-red' : ''}`, { rows: true, E })))))).map((l) => [...new Set(l)].join('; '));
+  ok(ro === '503 not_written given failed 0 2' && roRed === '503 not_written given ran 1 2', '…and where the disk refuses the grant\'s rows alone, the same, for «Always», for «Allow once» and for a grant for one call out of the window (RED: the list is waited for, and not whom it says the key is given to)', { ro, roRed });
+});
+
+part('③ what a person gives is given once it is on the disk', async (ok) => {
+  const held = scene(async (x) => { const got = []; for (const act of [() => x.e.mint({ name: 'new', scopes: [RENAME] }), () => x.e.grant(x.id, ['session:conv-9']), () => x.e.edit(x.id, { scopes: [RENAME, STATUS, END] }, { base: x.shown().stamp })]) { const [early, r] = await x.heldAnswer(act); got.push(`${early} ${x.said(r)}`); } return got.join(', '); });
+  const [hd, hdRed] = await Promise.all([held('held'), held('held-red', { E: engWith('if (GS.note(act)) asked.add(act);', 'void act;', 'nobody-waits') })]);
+  ok(hd === 'false saved, false saved, false saved' && hdRed === 'true saved, true saved, true saved', 'a new key, a grant and a wider edit: none is answered while the disk holds the list (RED: each is «saved» before any disk has it)', { hd, hdRed });
+
+  const refused = scene(async (x) => {
+    const names = () => x.e.list().keys.map((k) => k.name).join('+'), inVault = () => x.w.vault.secretNames().filter((s) => /^apikey:/.test(s.name)).length;
+    const m = await x.refusedAnswer(() => x.e.mint({ name: 'new', scopes: [RENAME] })), key = `${x.said(m)} ${m.body.error === GS.NOT_SAVED.given} ${names()} ${inVault()}`;
+    x.settle();
+    const g = await x.refusedAnswer(() => x.e.grant(x.id, ['session:conv-9'])), id9 = (g.body.added || [{}])[0].id, grant = `${x.said(g)} ${x.shown().grants.map((r) => r.subject.slice(8)).join('+')} ${GS.forDir(x.w.dir).rowsFor('automation-key-use', id9).length} ${await x.use('conv-9', { signal: AbortSignal.abort() })}`;
+    x.settle();
+    const w = await x.refusedAnswer(() => x.e.edit(x.id, { scopes: [RENAME, STATUS, END] }, { base: x.shown().stamp })), wide = `${x.said(w)} ${x.shown().scopes.length}`;
+    x.settle(); const later = `${x.on().keys.length} ${x.on().grants.length} ${x.onFile().scopes.length} ${x.e.mint({ name: 'new', scopes: [RENAME] }).ok}`, undone = x.lines().filter((l) => l.verb === 'key.undone').map((l) => `${l.note} ${l.by} ${l.ok} ${l.code}`).join();
+    return { key, grant, wide, later, undone };
+  });
+  const kept = (t) => editAnchor(editAnchor(t, "      if (lost.some((a) => a.gives && !a.back)) takeBack();\n", '', EF), 'held, and read\n    takeBack();\n', 'held, and read\n', EF);
+  const KEPT = M.load(EF, kept(srcOf(EF)), 'nothing-taken-back'), [rf, rfRed] = await Promise.all([refused('refused'), refused('refused-red', { E: KEPT })]);
+  ok(rf.key === '503 not_written given true k 1' && rf.grant === '503 not_written given conv-1+conv-2 0 caller_gone' && rf.wide === '503 not_written given 2' && rf.later === '1 2 2 true', 'the disk refuses them: each is told «not saved» in the words that exist, and is not there: no key and no value in the vault, no grant and no row of it, the verbs as they were; the name is free again', rf);
+  ok(rf.undone === 'key.mint hub false not_landed,key.grant hub false not_landed,key.edit hub false not_landed', '…and the audit says of each that it was taken back, behind the line of the act', rf.undone);
+  ok(rfRed.key.endsWith(' k+new 2') && rfRed.grant.includes('+conv-9 1 ran') && rfRed.wide.endsWith(' 3') && rfRed.undone === '', 'RED (nothing is taken back): the person hears «not saved» of a key, a grant and a verb that work', rfRed);
+
+  // a record that this release cannot read stands in the list: what is given beside it is taken back all the same, and it stays
+  const odd = async (tag, o) => { const dir = path.join(TMP, `w-${tag}`); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, A.STORE_FILE), JSON.stringify({ keys: [null, { id: 'of-a-later-one' }], grants: [], opened: [] }), { mode: 0o600 });
+    return scene(async (x) => { let r = null; x.D.fails(true); asked(() => x.e.mint({ name: 'new', scopes: [RENAME] })).then((v) => { r = v; }); await until(() => (x.D.W.whyNotDurable(x.F) || {}).code === 'EIO', 'the list to be refused'); for (let i = 0; i < 3; i++) await new Promise((n) => setImmediate(n)); const told = r ? x.said(r) : 'no answer', left = x.e.list().keys.length; x.settle(); return `${told} ${left} ${JSON.stringify(x.on().keys.map((k) => (k ? k.id : k)))}`; })(tag, { key: false, ...o }); };
+  const [od, odRed] = await Promise.all([odd('odd'), odd('odd-red', { E: engWith('if (!A.keyOf(k)) { keys.push(k); continue; }', '', 'every-record-a-key') })]);
+  ok(od === '503 not_written given 0 [null,"of-a-later-one"]' && odRed.startsWith('no answer 1 '), 'beside a record that this version cannot read, a new key that the disk refuses is taken back like any other, and that record stays as it is (RED: the key works, and whoever made it hears nothing)', { od, odRed });
+  // an act that is there in memory and on no disk yet is not «there already» for whoever asks again
+  const twice = scene(async (x) => { x.D.hang(); x.e.grant(x.id, ['session:conv-9']); await x.D.hangs(); onDisk(x.G); let r = null; const p = asked(() => x.e.grant(x.id, ['session:conv-9'])).then((v) => { r = v; }); await new Promise((n) => setTimeout(n, 20)); onDisk(x.G); await new Promise((n) => setImmediate(n)); const early = r !== null; x.D.lift(); await p; return `${early} ${x.said(r)} ${r.body.already}`; });
+  const [tw, twRed] = await Promise.all([twice('twice'), twice('twice-red', { E: engWith("if (!filed('grants', there.id)) heard({ gives: true }); continue; }", 'continue; }', 'there-already') })]);
+  ok(tw === 'false saved true' && twRed === 'true saved true', 'a grant asked twice while the first is on its way: the second answer waits as well (RED: it is «there already», on no disk)', { tw, twRed });
+
+  // the thread is lost right after the bytes landed, and the next try is refused: the disk has what nobody was given, and is told otherwise by itself
+  const doubt = scene(async (x) => { let r = null; const p = dies(x, () => asked(() => x.e.mint({ name: 'new', scopes: [RENAME] }))).then((v) => { r = v; }); await until(() => x.D.tried('hold') === 2, 'the write made again'); const had = x.on().keys.length; refuse(x); await p; const listed = x.e.list().keys.length; x.settle(); return `${x.said(r)} ${had} ${listed} ${x.on().keys.length}`; });
+  const [db, dbRed] = await Promise.all([doubt('doubt'), doubt('doubt-red', { E: KEPT })]);
+  ok(db === '503 not_written given 2 1 1' && dbRed === '503 not_written given 2 2 2', 'a thread lost behind its write: the key is told «not saved», is not there, and leaves the file with the next write (RED, nothing taken back: it stays there, and works)', { db, dbRed });
+});
+
+part('③ two saves of one key, the second while the first is on its way', async (ok) => {
+  // each hears of its own. `ends`: what becomes of the two writes
+  const saves = (first, second, ends) => scene(async (x) => { const save = (scopes) => asked(() => x.e.edit(x.id, { scopes }, { base: x.shown().stamp })), got = await ends(x, () => save(first), () => save(second), first), now = x.shown().scopes.length, file = x.onFile().scopes.length; x.settle(); return `${got.map((r) => x.said(r).replace('503 not_written ', '')).join()} | ${now} ${file} | ${x.onFile().scopes.length}`; });
+  // …the first lands, the second is refused (the first one's bytes are waited for in one turn of the loop: the second write is posted behind that)
+  const refusedBehind = async (x, one, two, first) => { x.D.hang(); const p = one(); await x.D.hangs(); const q = two(); x.D.lift(); inOneTurn(() => x.onFile().scopes.length === first.length, 'the first save to land'); x.D.S.failOn(A.STORE_FILE, true); return Promise.all([p, q]); };
+  const AGAINST = ["gives: !was || A.keyGives(was, next).length > 0 || A.keyGives(k, next).length > 0, takes: A.keyGives(next, k).length > 0 || (!!was && A.keyGives(next, was).length > 0) }", 'gives: !was || A.keyGives(was, next).length > 0, takes: !!was && A.keyGives(next, was).length > 0 }', 'against-the-disk-alone'], ALONE = engWith(...AGAINST);
+  const back = saves([RENAME], [RENAME, STATUS], refusedBehind), [bk, bkRed] = await Promise.all([back('back'), back('back-red', { E: ALONE })]);
+  ok(bk === 'saved,given | 1 1 | 1' && bkRed === 'saved,saved | 1 1 | 1', 'a verb is taken off, and put on again before the disk has the first: the second is refused, and the person hears «not saved» of a verb that is not there (RED: «saved»)', { bk, bkRed });
+  const off = saves([RENAME, STATUS, END], [RENAME, STATUS], refusedBehind), [of, ofRed] = await Promise.all([off('off'), off('off-red', { E: ALONE })]);
+  ok(of === 'saved,taken | 2 3 | 2' && ofRed === 'saved,saved | 2 3 | 2', '…the other way round: a verb put on, and taken off again: it is off, and the person hears that the disk does not have that yet (RED: «saved», and a start now has the verb)', { of, ofRed });
+  // …the disk takes neither, one behind the other or both in one write: what the person was told is off stays off
+  const NO_CUTS = ['const less = [on, ...cuts.filter((c) => c.key.id === k.id).map((c) => c.key)].reduce(A.narrowerKey, k);', 'const less = A.narrowerKey(k, on);'], neither = [async (x, one, two) => { x.D.fails(true); return [await one(), await two()]; }, async (x, one, two) => { x.D.fails(true); return Promise.all([one(), two()]); }].map((ends) => saves([RENAME], [RENAME, STATUS], ends));
+  const off0 = engWith(...NO_CUTS, 'taken-off-forgotten'), [ne, neRed] = (await Promise.all([neither[0]('neither'), neither[1]('neither-at-once'), neither[0]('neither-red', { E: off0 }), neither[1]('neither-at-once-red', { E: off0 })])).reduce((two, got, i) => (two[i >> 1].push(got), two), [[], []]).map((got) => got.join('; '));
+  ok(ne === 'taken,given | 1 2 | 1; taken,given | 1 2 | 1' && neRed === 'taken,given | 2 2 | 2; taken,given | 2 2 | 2', 'a verb is taken off and put on again on a disk that takes neither: the person heard «done here» of the one and «not saved» of the other, and it is off (RED: the key has the verb)', { ne, neRed });
+  // …and once the disk has it back, a later save that is refused takes nothing of it away
+  const thrice = scene(async (x) => { const save = (scopes) => asked(() => x.e.edit(x.id, { scopes }, { base: x.shown().stamp })), got = []; x.D.fails(true); got.push(await save([RENAME])); x.D.fails(false); got.push(await save([RENAME, STATUS])); x.D.fails(true); got.push(await save([RENAME, STATUS, END])); return `${got.map((r) => x.said(r).replace('503 not_written ', '')).join()} | ${x.shown().scopes.length}`; });
+  const [th, thRed] = await Promise.all([thrice('thrice'), thrice('thrice-red', { E: engWith(' cuts = cuts.filter((c) => c.seq > landedSeq);', '', 'taken-off-for-good') })]);
+  ok(th === 'taken,saved,given | 2' && thRed === 'taken,saved,given | 1', 'a verb put on again, and saved: a third save that the disk refuses leaves it there (RED: the verb goes, although its save was answered «saved»)', { th, thRed });
+  // …a save made while an older one of ANOTHER key has waited its time out: what it gave is taken back with that one, what it took away lands
+  const older = scene(async (x) => { const W = x.D.W, real = W.durable; let n = 0; W.durable = (f, o = {}) => real(f, f === x.F && n++ === 0 ? { ...o, timeoutMs: 80 } : o); x.D.hang(); const a = asked(() => x.e.mint({ name: 'new', scopes: [RENAME] })), b = asked(() => x.e.edit(x.id, { scopes: [RENAME, END] }, { base: x.shown().stamp })), one = x.said(await a); await x.D.hangs(); x.D.lift(); const two = x.said(await b); x.settle(); return `${one}, ${two} ${x.shown().scopes.length} ${x.onFile().scopes.length}`; });
+  const [ol, olRed] = await Promise.all([older('older'), older('older-red', { E: engWith('takes = lost.some((a) => a.takes && (!ok || a.back));', 'takes = !ok && lost.some((a) => a.takes);', 'half-in-silence') })]);
+  ok(ol === '503 not_written given, 503 not_written both 1 1' && olRed === '503 not_written given, 503 not_written given 1 1', 'one verb off and another on, while an older save waits its time out: the new verb goes with that one, and the person hears that only the half that takes away holds (RED: «it is as it was before», of a key that lost a verb)', { ol, olRed });
+  // …the storage keeps the first past the time whoever saves waits for it: it may land yet, so nothing stands that it would not have
+  const pastBound = async (x, one, two) => { x.D.hang(); const p = one(); await x.D.hangs(); const q = two(), got = await Promise.all([p, q]); return got; };
+  const late = saves([RENAME], [RENAME, STATUS], pastBound), [lt, ltRed] = await Promise.all([late('late', { bound: 250 }), late('late-red', { bound: 250, E: engWith(...NO_CUTS, 'the-one-on-its-way-forgotten') })]);
+  ok(lt === 'taken,given | 1 2 | 1' && ltRed === 'taken,given | 2 2 | 2', 'the disk answers neither in time: both are told so, and the verb that the write on its way does not have is not there (RED: it is, although the person was told that it was not saved)', { lt, ltRed });
+  // …it lands after that, and what was taken back is asked for once more, in vain: no word of the person's makes it stand
+  const landsLate = async (x, one, two, first) => { x.D.hang(); const a = await one(); x.D.lift(); inOneTurn(() => x.onFile().scopes.length === first.length, 'the first save to land'); x.D.S.failOn(A.STORE_FILE, true); return [a, await two()]; };
+  const vain = saves([RENAME, STATUS, END], [RENAME, STATUS, END], landsLate), [va, vaRed] = await Promise.all([vain('vain', { bound: 250 }), vain('vain-red', { bound: 250, E: engWith(' for (const key of fewer) cuts.push({ seq, key });', '', 'taken-back-forgotten') })]);
+  ok(va === 'given,given | 2 3 | 2' && vaRed === 'given,given | 3 3 | 3', 'a verb is told «not saved», its write lands late, and a second try is refused: the verb is not there, and leaves the file with the next write (RED: it works, told «not saved» twice)', { va, vaRed });
+  // …the thread is lost behind the first one's bytes, and what is written then is refused
+  const lostBehind = async (x, one, two) => { const p = dies(x, one); await until(() => x.D.tried('hold') === 2, 'the write made again'); const q = two(); refuse(x); return Promise.all([p, q]); };
+  const lost = saves([RENAME], [RENAME, STATUS], lostBehind), [ls0, ls0Red] = await Promise.all([lost('lost'), lost('lost-red', { E: engWith(...NO_CUTS, 'no-doubt') })]);
+  ok(ls0 === 'taken,given | 1 1 | 1' && ls0Red === 'taken,given | 2 1 | 2', 'a write that may have landed, for its thread was lost behind it: what it would not have is not there either (RED: the verb works, told «not saved», and a start now does not have it)', { ls0, ls0Red });
+});
+
+part('④ what a person takes away stays taken away', async (ok) => {
+  const less = scene(async (x) => { const n = await x.refusedAnswer(() => x.e.edit(x.id, { scopes: [RENAME] })), narrow = `${x.said(n)} ${n.body.error === GS.NOT_SAVED.taken} ${x.shown().scopes.length}`; x.settle(); const landed = x.onFile().scopes.length;
+    const b = await x.refusedAnswer(() => x.e.edit(x.id, { scopes: [STATUS] }, { base: x.shown().stamp })), both = `${x.said(b)} ${x.shown().scopes.length}`; x.settle(); return `${narrow} ${landed} | ${both} ${x.onFile().scopes.length}`; });
+  const [ls, lsRed] = await Promise.all([less('less'), less('less-red', { E: engWith('const less = [on, ...cuts.filter((c) => c.key.id === k.id).map((c) => c.key)].reduce(A.narrowerKey, k); if', 'const less = { ...k, scopes: on.scopes, limits: on.limits }; if', 'as-it-was') })]);
+  ok(ls === '503 not_written taken true 1 1 | 503 not_written both 0 0', 'a verb taken off a key on a disk that refuses it: off at once, told so, and on the file as soon as the disk takes it; one put on in the same Save is not given', ls);
+  ok(lsRed.startsWith('503 not_written taken true 2 2 |'), 'RED (the key put back as the disk has it): the verb is back, and the person was told that it is off', lsRed);
+
+  // a revoke waits for the vault alone: the value has left it, so a start over the old list revokes the key by itself, and knows whose act it was
+  const revoked = (Next = ENG) => scene(async (x) => { x.D.hang(); const said = x.said(await asked(() => x.e.revoke(x.id))), was = x.onFile().revokedAt, notices = [], revokes = () => x.lines().filter((l) => l.verb === 'key.revoke').map((l) => l.by); onDisk(x.AU, x.D.W);
+    const next = Next.create({ dataDir: x.w.dir, vault: x.w.vault, userTodos: x.w.userTodos, now: x.w.now, log() { }, attention: { keysRevoked: (o) => notices.push(...o.names) }, verbs: {} }); await until(() => revokes().length === 2, 'the start to say whose act it was');
+    const k = next.list().keys[0]; return `${said} ${was} | ${k.revokedAt != null} ${k.grants.length} ${revokes().join()} ${notices.join() || 'no notice'}`; });
+  const [rv, rvRed] = await Promise.all([revoked()('revoked'), revoked(engWith("ids.has(j.key) && !['vault', 'unknown'].includes(j.by))", 'ids.has(j.key) && j.note === TAKE_NOTE)', 'takes-of-a-hold-alone'))('revoked-red')]);
+  ok(rv === 'saved null | true 0 user,user no notice', 'a revoke is answered once the value has left the vault, also while the disk holds the list; a start over the list as it was revokes the key, says that it was that person\'s act, and warns nobody of a lost value', rv);
+  ok(rvRed === 'saved null | true 0 user,vault k', 'RED (only a revoke taken while the list could not be read counts as a person\'s): the start warns of a value that was lost, and asks for a new key', rvRed);
+  const vaultWith = (E, over) => ({ create: (o) => E.create({ ...o, vault: Object.create(o.vault, Object.fromEntries(Object.entries(over).map(([k, value]) => [k, { value }]))) }) }), stuck = vaultWith(ENG, { secretDrop: () => ({ ok: false, code: 'EIO' }) });
+  const kept = scene(async (x) => { const r = await x.refusedAnswer(() => x.e.revoke(x.id)), now = x.shown().revokedAt != null; x.settle(); return `${x.said(r)} ${now} ${x.onFile().revokedAt != null}`; });
+  const kp = await kept('kept', { E: stuck }); ok(kp === '503 not_written taken true true', 'where the value could not leave the vault either, the person hears that the revoke is on no disk yet; it stands, and lands by itself', kp);
+  const again = scene(async (x) => { const one = x.said(await x.refusedAnswer(() => x.e.revoke(x.id))), two = x.said(await asked(() => x.e.revoke(x.id))); x.settle(); return `${one}, ${two}, ${x.said(await asked(() => x.e.revoke(x.id)))}`; });
+  const STUCK = { secretDrop: () => ({ ok: false, code: 'EIO' }) }, [ag, agRed] = await Promise.all([again('again', { E: stuck }), again('again-red', { E: vaultWith(engWith("if (!(filed('keys', k.id) || {}).revokedAt && !letGo(k.id)) heard({ takes: true }); return", 'return', 'revoked-already'), STUCK) })]);
+  ok(ag === '503 not_written taken, 503 not_written taken, saved' && agRed === '503 not_written taken, saved, saved', '…and so does whoever revokes it once more meanwhile (RED: «revoked already», of a key that a start now has whole)', { ag, agRed });
+  // a vault whose own file is not read says «not there» of every name: its word is no proof that the value is gone
+  const UNREAD = { secretDrop: () => ({ ok: true, already: true }), recordInHand: () => false }, blind = scene(async (x) => x.said(await x.refusedAnswer(() => x.e.revoke(x.id))));
+  const [bl, blRed] = await Promise.all([blind('blind', { E: vaultWith(ENG, UNREAD) }), blind('blind-red', { E: vaultWith(engWith('return !!d && d.ok === true && recordInHand();', 'return !!d && d.ok === true;', 'the-word-of-an-unread-vault'), UNREAD) })]);
+  ok(bl === '503 not_written taken' && blRed === 'saved', 'a vault that has not been read cannot say that a value is gone: the revoke waits for the list (RED: «saved», and nothing on any disk says so)', { bl, blRed });
+});
+
+part('⑤ a list that was not there at the start, and is now', async (ok) => {
+  const theirs = await scene(async (x) => x.on())('theirs');
+  const came = scene(async (x) => { fs.writeFileSync(x.F, JSON.stringify(theirs), { mode: 0o600 }); const r = await asked(() => x.e.mint({ name: 'mine', scopes: [RENAME] })), same = x.on().keys.map((k) => k.name).join('+'); const lifted = x.e._keysHold.held() ? await x.e._keysHold.again() : null; const l = x.e.list().keys.map((k) => k.name).join('+'), again = await asked(() => x.e.mint({ name: 'mine', scopes: [RENAME] })); x.settle(); return `${x.said(r)} ${same} | ${lifted} ${l} | ${x.said(again)} ${x.on().keys.map((k) => k.name).join('+')}`; });
+  const [cm, cmRed] = await Promise.all([came('came', { key: false }), came('came-red', { key: false, E: engWith('debounceMs: beat && seq === landedSeq ? USE_BEAT_MS : 0, ...keysHold.firstLanding(),', 'debounceMs: beat && seq === landedSeq ? USE_BEAT_MS : 0,', 'over-what-came') })]);
+  ok(cm === '503 not_written given k | true k | saved k+mine', 'a file that came after a start without one is never written over: the first key is told «not saved», the file is read, and the next key stands beside what it holds', cm);
+  ok(cmRed.startsWith('saved mine |'), 'RED (its first write like any other): every key of that file is gone', cmRed);
+});
+
+part('⑥ the audit: off the loop, its lines in the order of the acts', async (ok) => {
+  const CALLS = ['openSync', 'writeSync', 'appendFileSync', 'writeFileSync', 'renameSync', 'fsyncSync', 'mkdirSync', 'statSync'], onLoop = async (dir, fn) => { const real = {}, seen = []; for (const c of CALLS) { real[c] = fs[c]; fs[c] = function (p, ...a) { if (typeof p === 'string' && path.dirname(p) === dir && /^automation-/.test(path.basename(p))) seen.push(c); return real[c].call(this, p, ...a); }; } try { await fn(); } finally { Object.assign(fs, real); } return seen; };
+  const audited = scene(async (x) => { x.D.S.holdUntil(A.AUDIT_FILE); let ran = 0; const calls = await onLoop(x.w.dir, async () => { for (const by of ['conv-1', 'conv-2', 'conv-1']) if (await x.use(by) === 'ran') ran++; x.e.grant(x.id, ['session:conv-3']); if (await x.use('conv-3') === 'ran') ran++; x.e.revoke(x.id); if (await x.use() === 'key_revoked') ran++; });
+    x.D.S.unhold(A.AUDIT_FILE); return `${ran} ${calls.length ? 'on the loop' : 'none on the loop'} | ${x.lines().slice(3).map((l) => `${l.verb.split('.')[1]}${l.ok ? '' : `:${l.code}`}`).join()}`; });
+  const au = await audited('audit'), auRed = await audited('audit-red', { E: engWith("lines.append(JSON.stringify(A.auditLine({ at: now(), ...line })) + '\\n', { act });", "fs.appendFileSync(AUDIT, JSON.stringify(A.auditLine({ at: now(), ...line })) + '\\n');", 'a-line-on-the-loop') });
+  ok(au === '5 none on the loop | rename,rename,rename,grant,rename,revoke,rename:key_revoked', 'five calls and two acts of a person while the storage holds the audit: none waits for it, no file of the engine is touched on the hub\'s loop, and the lines go down in the order they came', au);
+  ok(auRed.startsWith('5 on the loop |'), 'RED (each line appended as it comes): the loop waits for every one', auRed);
+
+  // (主开发 r17773) A CALL THAT RAN LEAVES ITS LINE: one the disk refuses waits in memory, in its order, and is shown from there
+  const AF = A.AUDIT_FILE, calls = (list) => list.filter((l) => l.verb === RENAME).length, refuses = async (x, n = 2) => { x.D.S.failOn(AF, true); for (let i = 0; i < n; i++) if (await x.use() !== 'ran') throw new Error('the harness: a call did not run'); await until(() => x.D.S.applied(AF).includes('fail'), 'a line of the audit to be refused'); };
+  const waits = scene(async (x) => { await refuses(x); const win = await x.e.auditOfKey(x.id), own = await x.e.auditFor({ conversationId: 'conv-1' }), file = fs.readFileSync(x.AU, 'utf8').includes(RENAME);
+    x.D.S.failOn(AF, false); await x.use('conv-2'); return `${calls(win.lines)} ${calls(own)} ${file} | ${x.lines().filter((l) => l.verb === RENAME).map((l) => l.subject.slice(8)).join()}`; });
+  const QUEUED = 'const queued = lines.pending().map((l) => l.trimEnd());', [wt, wtRed] = await Promise.all([waits('waits'), waits('waits-red', { E: engWith(QUEUED, 'const queued = [];', 'the-file-alone') })]);
+  ok(wt === '2 2 false | conv-1,conv-1,conv-2', 'two calls whose lines the disk refuses: the key\'s audit window and the agent\'s own history show both, and the file has them before the line of the call that came after', wt);
+  ok(wtRed === '0 0 false | conv-1,conv-1,conv-2', 'RED (the file alone is read): two calls that ran are in no history', wtRed);
+  // (told by the order of what comes back, no clock: three readings of the same file that begin after it, one behind the other, are over)
+  const reads = scene(async (x) => { x.D.S.holdUntil(AF); await x.use(); await until(() => x.D.S.applied(AF).includes('hold'), 'the line to reach the thread'); let got = null; const p = x.e.auditOfKey(x.id).then((r) => { got = r; }); for (let i = 0; i < 3; i++) await fs.promises.readFile(x.AU, 'utf8'); await new Promise((n) => setImmediate(n)); const at = got ? `at once, ${calls(got.lines)}` : 'behind the disk'; x.D.S.unhold(AF); await p; return at; });
+  const [rs, rsRed] = await Promise.all([reads('reads'), reads('reads-red', { E: engWith(QUEUED, 'await lines.whenWritten(); ' + QUEUED, 'a-reader-that-waits') })]);
+  ok(rs === 'at once, 1' && rsRed === 'behind the disk', 'while the storage holds a line, whoever opens the window has the list at once, that line in it (RED: the window waits for the storage)', { rs, rsRed });
+  const between = scene(async (x) => { x.D.S.holdUntil(AF); await x.use(); const real = fs.promises.readFile; fs.promises.readFile = (f, ...a) => { if (f === x.AU) { x.D.S.unhold(AF); onDisk(x.AU, x.D.W); } return real(f, ...a); }; try { return calls((await x.e.auditOfKey(x.id)).lines); } finally { fs.promises.readFile = real; } });
+  const bt = await between('between'), btRed = await between('between-red', { E: engWith('...queued.filter((l) => !end.has(l))]', '...queued]', 'told-twice') });
+  ok(bt === 1 && btRed === 2, 'a line that lands between the look at memory and the look at the file is told once (RED: the call stands there twice)', { bt, btRed });
+  // what no disk took is told once, with how many: as the hub stops, and in the window where memory could not hold it
+  const ends = scene(async (x) => { await refuses(x); x.says.length = 0; x.e.stop(); const told = x.says.join(); x.settle(); x.says.length = 0; x.e.stop(); return `${told} | ${x.says.join() || 'nothing to tell'}`; });
+  const en = await ends('ends'); ok(/^the hub stops: 2 lines of data\/automation-audit\.jsonl reached no disk and are lost \| nothing to tell$/.test(en), 'the hub stops while two lines wait: its log says how many are lost; where the disk has them all it says nothing', en);
+  const over = scene(async (x) => { const J = R('src/device-audit.js').journal({ file: x.AU }); await refuses(x); for (let i = 0; i < 6; i++) J.append(`${JSON.stringify({ fill: 'x'.repeat(1 << 20) })}\n`); const win = await x.e.auditOfKey(x.id), n = J.lost().total; x.says.length = 0; x.e.stop(); return `${n > 0} ${(win.lost || {}).total === n} ${x.says.join().includes(`${J.pending().length} lines`)} ${x.says.join().includes(`; ${n} more since the start`)}`; });
+  const [ov, ovRed] = await Promise.all([over('over'), over('over-red', { E: engWith('...(lost.total ? { lost } : {}), lines:', 'lines:', 'lost-in-silence') })]);
+  ok(ov === 'true true true true' && ovRed === 'true false true true', 'over the bound of what waits in memory the oldest go first: the window says how many are missing, and so does the log at the stop (RED: the window shows a list with a hole, and no word of it)', { ov, ovRed });
+});
+
+for (const [title, rows, end] of await Promise.all(PARTS.map(async ([title, fn]) => { const rows = []; try { await fn((...a) => rows.push(a)); return [title, rows, null]; } catch (e) { return [title, rows, e]; } }))) {
+  console.log(title); for (const r of rows) ok(...r);
+  if (end) ok(false, 'the harness: this part did not come to its end', String(end.stack || end));
 }
 
-console.log('② the next write of the list carries it, whichever comes');
+console.log('⑦ what is left of a key where the disk has less, or more');
 {
-  const rides = async (tag, E) => { const x = await usesWorld(tag, E); try { await x.use(); await x.use(); x.shown(); x.e.grant(x.key, ['session:conv-3']); const one = `${x.disk.writes} ${x.onFile() === at(2)} ${x.shown() === at(2)} ${x.live().length}`; await x.use(); return `${one} | ${x.disk.writes} ${x.onFile() === at(2)} ${x.shown() === at(3)} ${x.live().length}`; } finally { x.end(); } };
-  const now = await rides('rides'), red = await rides('rides-red', engWith('const keys = withUses((raw && Array.isArray(raw.keys) ? raw.keys : []).map(A.keyOf).filter(Boolean));', 'const keys = (raw && Array.isArray(raw.keys) ? raw.keys : []).map(A.keyOf).filter(Boolean);', 'read-without-the-uses')), left = await rides('rides-left', engWith('    used.clear(); usesSaid = false; if (useTimer) { timers.clear(useTimer); useTimer = null; }', '    usesSaid = false;', 'a-landed-use-still-owed'));
-  ok(now === '1 true true 0 | 1 true true 1', 'two calls, a page that reads the list, then a grant: the grant\'s one write has the time of the second call, the beat is taken off, and the next call arms a new one', now);
-  ok(red.startsWith('1 false false 0'), 'RED (the record read again without them): the time is gone from the list and from the file', red);
-  ok(left === '1 true true 1 | 1 true true 1', 'RED (what has landed is still owed): the beat stays armed for a write nobody needs', left);
+  const opens = ['/a/x', '/a/b/y', '/c/z'].flatMap((cwd) => ['default', 'plan'].flatMap((permissionMode) => [undefined, 'acct-1'].flatMap((accountId) => [undefined, 'opus'].flatMap((model) => ['chat', 'terminal'].map((mode) => ({ cwd, permissionMode, accountId, model, mode, backend: 'claude' }))))));
+  let seed = 20261225; const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % n; }, some = (list) => list.filter(() => rnd(2));
+  const drawn = () => ({ id: 'ak-0000000000a1', name: 'k', digest: 'f'.repeat(64), createdAt: 1, scopes: some([RENAME, STATUS, END]), limits: { cwdRoots: rnd(5) ? some(['/a', '/a/b', '/c']) : ['/'], accounts: rnd(4) ? some(['subscription', 'acct-1']) : 'any', permissionModes: some(['default', 'plan']), models: rnd(4) ? some(['default', 'opus']) : 'any', modes: some(['chat', 'terminal']) } });
+  const pairs = Array.from({ length: 160 }, () => [drawn(), drawn()]), passes = (k) => opens.map((o) => A.openLimitsVerdict(k.limits, o, { realpath: (p) => p }).ok);
+  const more = (K) => pairs.filter(([a, b]) => { const n = K.narrowerKey(a, b), [pn, pa, pb] = [n, a, b].map(passes); return pn.some((y, i) => y && !(pa[i] && pb[i])) || n.scopes.some((v) => !(a.scopes.includes(v) && b.scopes.includes(v))); }).length;
+  const wide = pairs.filter(([a, b]) => { const pa = passes(a), pb = passes(b); return pa.some((y, i) => y !== pb[i]); }).length, red = more(M.load(KF, editAnchor(srcOf(KF), 'x.filter((v) => y.includes(v)));', 'x);', KF), 'as-the-first-one'));
+  ok(wide >= 80 && more(A) === 0 && red >= 40 && pairs.every(([a]) => A.narrowerKey(a, a) === a), `${pairs.length} pairs of keys, ${opens.length} openings: what is left of the two lets nothing through that one of them refuses, no verb and no opening (RED: the first as it is, ${red} pairs do)`, { wide, more: more(A), red });
 }
-
-console.log('③ the beat: one write for all that waits, and none where nothing does');
-{
-  const beat = async (tag, E) => { const x = await usesWorld(tag, E); try { await x.use(); await x.use('conv-2'); const fired = x.fire(), one = `${fired} ${x.disk.writes} ${x.onFile() === at(2)} ${x.live().length}`; const again = x.fire(); return `${one} | ${again} ${x.disk.writes} | ${x.file().grants.length} ${x.says.length}`; } finally { x.end(); } };
-  const now = await beat('beat'), red = await beat('beat-red', engWith("    db = { ...db, keys: withUses(db.keys) };\n    useBeat();\n", "    db = { ...db, keys: withUses(db.keys) };\n", 'no-beat'));
-  ok(now === 'true 1 true 0 | false 1 | 2 0', 'the beat writes the list once, with its grants as they were, and arms no other', now);
-  ok(red.startsWith('false 0 false 0'), 'RED (no beat): where nothing else writes the list, its file never hears of a use', red);
-}
-
-console.log('④ a disk that refuses: the call goes on, the time waits, and it is said once');
-{
-  const full = async (tag, E) => { const x = await usesWorld(tag, E); try { x.disk.refuses = true; const ran = await x.use(), tries0 = x.disk.tries; const beats = [x.fire(), x.fire(), x.fire()].map(String).join(), lines = x.says.filter((l) => /when the keys were last used could not be written \(ENOSPC\)/.test(l)).length, tries = x.disk.tries, shown = x.shown() === at(1); x.disk.refuses = false; x.fire();
-    return `${ran} ${tries0} | ${beats} ${tries} ${lines} ${shown} | ${x.disk.writes} ${x.onFile() === at(1)} ${x.live().length} ${x.file().grants.length}`; } finally { x.end(); } };
-  const now = await full('full'), gives = await full('full-red', engWith("      useBeat();\n      return false;\n", "      return false;\n", 'a-refused-beat-is-the-last')), each = await full('full-said', engWith('if (!usesSaid) { usesSaid = true; log(', 'if (true) { log(', 'said-at-every-beat'));
-  ok(now === 'ran 0 | true,true,true 3 1 true | 1 true 0 2', 'the disk refuses the list: the call runs, three beats try and one line says it, the list goes on showing the time, and the next beat lands it', now);
-  ok(gives === 'ran 0 | true,false,false 1 1 true | 0 false 0 2' && each === now.replace(' 3 1 ', ' 3 3 '), 'RED (a refused beat is the last): the file never has it; RED (said at every beat): a line for each', { gives, each });
-}
-
-console.log('⑤ the hub\'s stop writes what waits, by the wiring\'s own line');
-{
-  const line = (srcOf('src/server/mounts-plugins-wiring.js').match(/\nprocess\.once\('exit', \(\) => \{ try \{ automation\.stop\(\); \} catch \{ \} \}\);/) || [''])[0];
-  const stop = async (tag, uses, { E = ENG, full = false } = {}) => { const x = await usesWorld(tag, E); try { for (let i = 0; i < uses; i++) await x.use(); x.disk.refuses = full; const heard = []; new Function('process', 'automation', line)({ once: (what, fn) => { if (what === 'exit') heard.push(fn); } }, x.e); const before = x.disk.writes; for (const fn of heard) fn(); return `${heard.length} ${before} ${x.disk.writes} ${x.onFile() === (uses ? at(uses) : null)}${full ? ` ${x.says.filter((l) => /could not be written as the hub stopped \(ENOSPC\)/.test(l)).length}` : ''}`; } finally { x.end(); } };
-  const some = await stop('stop', 3), none = await stop('stop-none', 0), red = await stop('stop-red', 3, { E: engWith('stop: () => writeUses({ last: true })', 'stop: () => true', 'a-stop-that-writes-nothing') }), lost = await stop('stop-full', 3, { full: true });
-  ok(line !== '' && some === '1 0 1 true', 'at the hub\'s end the three calls that waited are on the file, in one write', { line: line.trim(), some });
-  ok(red === '1 0 0 false', 'RED (a stop that writes nothing): the three are gone with the hub', red);
-  ok(none === '1 0 0 true' && lost === '1 0 0 false 1', 'where nothing waits, the stop writes nothing; and where the disk refuses that last write, the journal says so', { none, lost });
-}
-
-console.log('⑥ what an act rests on is on the file before the act, as it was');
-{
-  const once = async (tag, E) => { const x = await usesWorld(tag, E); try { x.e.grant(x.key, ['session:conv-9'], { mode: 'once' }); const w0 = x.disk.writes, ran = await x.use('conv-9'), g = (x.atAct[0] || { grants: [] }).grants.find((y) => y.mode === 'once'); return `${ran} ${x.disk.writes - w0} ${!!(g && g.spentAt)}`; } finally { x.end(); } };
-  const spend = 'try { write({ keys: db.keys, grants: db.grants.map((g) => (g.id === verdict.grant.id ? { ...g, spentAt: t } : g)) }); held =', later = 'try { db = { ...db, grants: db.grants.map((g) => (g.id === verdict.grant.id ? { ...g, spentAt: t } : g)) }; held =';
-  const now = await once('once'), red = await once('once-red', engWith(spend, later, 'spent-in-memory-alone'));
-  ok(now === 'ran 1 true' && red === 'ran 0 false', 'a grant for one call is spent on the file when its act begins (RED: spent in memory alone, a hub that ends there has it whole)', { now, red });
-  const refused = async () => { const x = await usesWorld('once-refused'); try { x.e.grant(x.key, ['session:conv-9'], { mode: 'once' }); x.disk.refuses = true; return `${await x.use('conv-9')} ${x.atAct.length}`; } finally { x.end(); } };
-  const rf = await refused();
-  ok(rf === 'failed 0', '…and where the disk refuses that, nothing runs', rf);
-}
+clearInterval(alive);
 report();

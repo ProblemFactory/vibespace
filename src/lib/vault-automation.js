@@ -353,6 +353,9 @@ export async function showAuditDialog(key, data) {
   const r = await fetchJson(`/api/automation/keys/${encodeURIComponent(key.id)}/audit?limit=50`);
   wait.remove();
   if (!r || !r.ok) { list.append(el('div', 'vw-empty', failWords(r))); return; }
+  const lost = Math.floor(Number((r.lost || {}).total) || 0), at = lost ? when(Number(r.lost.lastAt) || 0, { seconds: true, words: true }) : '';   // row B-574d: what the disk did not take in time and memory could not hold
+  if (lost) list.append(el('div', 'vw-ak-hint vw-ak-lost', lost === 1 ? t('Since the hub started, the audit of all automation keys dropped 1 line, at {when}: the storage did not write it in time — this list may miss it', { when: at })
+    : t('Since the hub started, the audit of all automation keys dropped {n} lines, the last at {when}: the storage did not write them in time — this list may miss some', { n: lost, when: at })));
   if (!r.lines.length) { list.append(el('div', 'vw-empty', t('No audit line for this key yet'))); return; }
   for (const l of r.lines) {
     const row = el('div', 'vw-ak-audit-line' + (l.ok ? '' : ' vw-ak-refused'));
@@ -364,7 +367,7 @@ export async function showAuditDialog(key, data) {
     if (own) { if (l.subject && l.subject !== 'owner') row.append(el('span', 'vw-ak-arg', '→ ' + subjectName(l.subject, data))); }
     else row.append(el('span', 'vw-ak-outcome', l.ok ? t('Allowed') : l.code));
     if (l.args && l.args.cwd) row.append(el('span', 'vw-ak-arg', l.args.cwd));
-    if (own && l.note) row.append(el('span', 'vw-ak-arg', l.note));   // lane vault-key-row-compact: what an owner's act changed (key.scopes) or took back (key.prune)
+    if (own && l.note && l.verb !== 'key.undone') row.append(el('span', 'vw-ak-arg', l.note));   // lane vault-key-row-compact: what an owner's act changed (key.scopes) or took back (key.prune)
     list.append(row);
   }
 }

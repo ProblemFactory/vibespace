@@ -185,7 +185,7 @@ console.log('⑥ a machine where Codex\'s sandbox does not work');
 
   // A KEY REVOKED WHILE ITS CALL WAITED (主开发 r16554 C3): behind the wait it is read once more, at an opening and at a resume; an edit of the key meanwhile is no revoke
   const revoked = (e2, k2) => { e2.revoke(k2, { by: 'user' }); }, late = async (Engine) => [await asks(Engine, bare, ['default'], { permission: 'default', meanwhile: revoked }), await asks(Engine, bare, ['default'], { back: 'default', meanwhile: revoked })], kept = await asks(E, bare, ['default'], { permission: 'default', meanwhile: () => { } });
-  const lateNow = await late(E), lateRed = await late(MK.load(ENGINE, anchored(text(ENGINE), "    return taken.has(id) ? named('key_revoked', takenWhy(id)) : !k || k.revokedAt ? named('key_revoked') : null;", '    return null;', 'the key not read again'), 'not-read-again'));
+  const lateNow = await late(E), lateRed = await late(MK.load(ENGINE, anchored(text(ENGINE), "    return taken.has(id) ? named('key_revoked', TAKEN_WHY) : !k || k.revokedAt ? named('key_revoked') : null;", '    return null;', 'the key not read again'), 'not-read-again'));
   ok(lateNow.every((r) => r.startsWith('key_revoked: ')) && kept === 'opened default' && same(lateRed, ['opened default', 'opened default']), 'a key that is revoked while its opening, or its resume, waits starts nothing (RED, not read again behind the wait: both start)', { lateNow, kept, lateRed });
 
   // A PAIRED MACHINE (主开发 r16492 (c)): the check is of this machine and decides for no other. Its sandbox is assumed to work: the start is handed what was picked, which is the narrower side

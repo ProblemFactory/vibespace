@@ -9,7 +9,7 @@
 import { scratch, anchored as editAnchor } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import { checker, verdictOf } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
-import { keysWorld } from './automation-keys-world.mjs';
+import { keysWorld, onDisk } from './automation-keys-world.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -25,7 +25,7 @@ fs.rmSync(TMP, { recursive: true, force: true }); fs.mkdirSync(TMP, { recursive:
 process.on('exit', () => { try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { } });
 const { mkWorld, caller } = keysWorld({ dir: TMP, now: Date.UTC(2026, 9, 19, 22, 0) });
 const LROOT = path.join(TMP, 'lim-root');   // the one folder the key's limits allow
-const auditOf = (w) => { try { return fs.readFileSync(path.join(w.dir, A.AUDIT_FILE), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+const auditOf = (w) => { try { return fs.readFileSync(onDisk(path.join(w.dir, A.AUDIT_FILE)), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
 const RP = (p) => { try { return fs.realpathSync.native(p); } catch { return null; } };
 const LIM_OPEN = { cwdRoots: [LROOT], accounts: 'any', permissionModes: ['default'], models: 'any', modes: ['chat'] };
 const judgeEngine = (mod, w, rig, openFacts = {}, more = {}) => mod.create({ dataDir: w.dir, vault: w.vault, userTodos: w.userTodos, now: w.now, verbs: rig.verbs, openFacts, ...more });

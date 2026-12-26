@@ -632,7 +632,8 @@ console.log('⑧ THE MIGRATION TABLE — a production-shaped data dir, every r2 
     const AE = R('src/server/automation-engine.js').create({ dataDir: D, vault: v, verbs: { 'conversations.rename': () => ({ ok: true }) } });
     const mk = AE.mint({ name: 'plant key', scopes: ['conversations.rename'] });
     const akv = v.secretGet(`apikey:${mk.key.id}`).value.toString();
-    const store = fs.readFileSync(path.join(D, 'automation-keys.json'), 'utf8');
+    const KEYSF = path.join(D, 'automation-keys.json'); R('src/store-writer.js').storeWriter().flushSync([KEYSF, path.join(D, 'automation-audit.jsonl')]);   // (the store writer's thread writes both: on the disk before they are read)
+    const store = fs.readFileSync(KEYSF, 'utf8');
     ok(gateOf(mk.ok) && gateOf(/^vsak_/.test(akv)) && gateOf(store.includes(crypto.createHash('sha256').update(akv).digest('hex'))) && hitsIn(D, [akv], { skip: (f) => f === authLink }).length === 0,
       'an automation key: the vault entry apikey:<id> holds its value, data/automation-keys.json its sha256 only — the value is in NO file under data/ (raw / hex / base64)');
     AE.grant(mk.key.id, ['session:c-plant']);

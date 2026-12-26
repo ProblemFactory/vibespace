@@ -17111,6 +17111,7 @@ export default {
   "changed who may use it": "修改了谁能用它",
   "changed its exceptions": "修改了它的例外",
   "pruned its grants": "清理了它的授权",
+  "took back what you had just given: the disk did not save it": "收回了你刚给出的权限：磁盘没有保存成功",
   "it refused to sign in in this browser": "拒绝在这个浏览器里登录",
   "latest, 200k context": "最新，200k 上下文",
   "latest, 1M context": "最新，1M 上下文",
@@ -19517,6 +19518,8 @@ export default {
   "Its line in this account’s API log is not on disk yet (the storage did not write it); it is kept and written when the storage can — a restart before then loses that line.": "它在这个账号 API 日志里的那一行还没写入磁盘（存储没有写入它）；它被保留，存储可用时会写入——在此之前重启会丢失这一行。",   // B-574d family 2's follow (lane card-door-in-chat, 主开发 r11562)
   "Since the hub started, this account’s API log dropped 1 line, at {when}: the storage did not write it in time — this log may miss it": "自 hub 启动以来，这个账号的 API 日志丢弃了 1 行，时间 {when}：存储没能及时写入它——这个日志可能少了它",   // B-574d family 2's follow (lane card-door-in-chat, 主开发 r11562)
   "Since the hub started, this account’s API log dropped {n} lines, the last at {when}: the storage did not write them in time — this log may miss some": "自 hub 启动以来，这个账号的 API 日志丢弃了 {n} 行，最后一次在 {when}：存储没能及时写入它们——这个日志可能少了一些",   // B-574d family 2's follow (lane card-door-in-chat, 主开发 r11562)
+  "Since the hub started, the audit of all automation keys dropped 1 line, at {when}: the storage did not write it in time — this list may miss it": "自 hub 启动以来，所有自动化密钥共用的审计记录丢弃了 1 行，在 {when}：存储没能及时写入它——这个列表可能少了它",
+  "Since the hub started, the audit of all automation keys dropped {n} lines, the last at {when}: the storage did not write them in time — this list may miss some": "自 hub 启动以来，所有自动化密钥共用的审计记录丢弃了 {n} 行，最后一次在 {when}：存储没能及时写入它们——这个列表可能少了一些",
   "Its line in {account}'s API log is not on disk yet (the storage did not write it); it is kept and written when the storage can.": "它在 {account} 的 API 日志里的那一行还没写入磁盘（存储没有写入它）；它被保留，存储可用时会写入。",   // B-574d family 2's follow (lane card-door-in-chat, 主开发 r11562)
   "One more call under your hour: its line in {account}'s API log is not on disk yet (the storage did not write it); it is kept and written when the storage can.": "你的 1 小时许可内又有 1 个调用：它在 {account} 的 API 日志里的那一行还没写入磁盘（存储没有写入它）；它被保留，存储可用时会写入。",   // r11877 S3 (lane card-door-in-chat): the hour's owed notices folded, with their count
   "{n} more calls under your hour: their lines in {account}'s API log are not on disk yet (the storage did not write them); they are kept and written when the storage can.": "你的 1 小时许可内又有 {n} 个调用：它们在 {account} 的 API 日志里的行还没写入磁盘（存储没有写入它们）；它们被保留，存储可用时会写入。",   // r11877 S3 (lane card-door-in-chat): the hour's owed notices folded, with their count,

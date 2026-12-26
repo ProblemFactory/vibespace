@@ -241,7 +241,9 @@ try {
   check('the conversation IS renamed — the session list\'s broadcast says 自动改名', !!me && me.name === '自动改名', me && me.name);
 
   console.log('⑤ THE AUDIT');
-  const lines = fs.readFileSync(path.join(wt, 'data', 'automation-audit.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.subject === `session:${LIVE_SID}`);
+  // the store writer's thread appends the file (row B-574d) and nobody who asks for the audit waits for that: read again till `n` of the lines `pick` names are there (10 s at most; the check behind it judges them) → those lines
+  const auditLines = async (pick, n = 1) => { for (const t0 = Date.now(); ; await sleep(50)) { const got = fs.readFileSync(path.join(wt, 'data', 'automation-audit.jsonl'), 'utf8').split('\n').map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((l) => l && pick(l)); if (got.length >= n || Date.now() - t0 > 10000) return got; } };
+  const lines = await auditLines((l) => l.subject === `session:${LIVE_SID}`, 2);
   check('exactly two lines for that conversation: the grant (by the person) and the rename (ok, asked: always) — names only', lines.length === 2 && lines[0].verb === 'key.grant' && lines[1].verb === 'conversations.rename' && gateOf(lines[1].ok) && lines[1].ask === 'always' && lines[1].args.name === '自动改名' && !JSON.stringify(lines).includes('vsak_'), lines);
   const au = await cli(['audit'], { token });
   check('`vibespace-api audit` prints them (its own lines)', au.code === 0 && au.out.trim().split('\n').length === 2 && verdictOf(/conversations\.rename/.test(au.out)), au);
@@ -292,7 +294,6 @@ try {
   check('…a grant the picker adds reads 只有它开的会话 (the picker\'s default reach — lane key-instance-scope)', !!(await until(`(() => { const c = document.querySelector(${JSON.stringify(ROW + ' .vw-ak-g .vw-ak-reach')}); return c && c.dataset.reach === 'opened' && c.textContent === '只有它开的会话'; })()`, 10000)));
 
   console.log('⑥b 编辑… — the key\'s verbs after minting (lane key-folder-picker-all: a verb a later release added, given to a key already granted)');
-  const auditLines = () => fs.readFileSync(path.join(wt, 'data', 'automation-audit.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   await clickWait(ROW + ' .vw-ak-edit');
   const editBoxes = await until(`(() => { const d = document.querySelector('#vault-ak-edit'); if (!d) return null; const cbs = [...d.querySelectorAll('.vw-ak-verbs input[type=checkbox]')]; const l = d.querySelector('.vw-ak-limwrap'); const r = l && l.getBoundingClientRect(); return cbs.length ? { n: cbs.length, on: cbs.filter((c) => c.checked).map((c) => c.value).join(), hint: (d.querySelector('.vw-ak-grant-hint') || {}).textContent, title: (d.querySelector('h3') || {}).textContent, lim: !!(r && r.width && r.height) } : null; })()`, 8000);
   check('编辑… opens on the key\'s own verbs — the same checkboxes as 铸造…, one a verb of the closed table (B-2083 unit A: + conversations.pin, 15; lane conversation-facts: + conversations.list; piece 4: + conversations.resume; piece 7: + jobs.wakeGrant; lane login-request-card piece 3b: + conversations.propose; lane browsers-stop: + browsers.stop) (its own ticked, the others unticked), the grant hint, no limits (it does not open)',
@@ -305,9 +306,9 @@ try {
   check('保存 ⇒ the row says the new verbs (「3 个动作」; its popover lists them)', scopesNow === '给对话改名 · 把 agent 的反馈标为已处理 · 读 agent 未处理的反馈', scopesNow);
   await evalJs(`(() => { const p = document.querySelector('.vw-ak-verbs-pop'); if (p) p.remove(); return true; })()`);
   const fl = await cli(['call', 'feedback.list'], { token });
-  const flLines = auditLines().filter((l) => l.verb === 'feedback.list');
+  const flLines = await auditLines((l) => l.verb === 'feedback.list');
   check('a call with a verb ADDED runs at once on the existing grant: the real CLI prints ok — NO first-use card (its audit line was never asked)', fl.code === 0 && gateOf(/^ok — feedback\.list with key "Lane dispatch"/.test(fl.out)) && flLines.length === 1 && gateOf(flLines[0].ok) && !flLines[0].ask, { fl, flLines });
-  const scl = auditLines().filter((l) => l.verb === 'key.scopes');
+  const scl = await auditLines((l) => l.verb === 'key.scopes');
   check('the key\'s audit line says what changed: «scopes changed by the owner: +feedback.handled +feedback.list»', scl.length === 1 && scl[0].note === 'scopes changed by the owner: +feedback.handled +feedback.list' && scl[0].subject === 'owner', scl);
   await clickWait(ROW + ' .vw-ak-edit');
   check('编辑… again: the added verbs are ticked now', (await until(`(() => { const d = document.querySelector('#vault-ak-edit'); return d ? [...d.querySelectorAll('.vw-ak-verbs input')].filter((c) => c.checked).map((c) => c.value).join() : null; })()`, 8000)) === 'conversations.rename,feedback.handled,feedback.list');
@@ -421,7 +422,13 @@ try {
   const refusedLine = await until(`(() => { const l = document.querySelector('#vault-ak-audit .vw-ak-audit-line.vw-ak-refused[data-code="cwd_outside_roots"]'); return l ? { outcome: l.querySelector('.vw-ak-outcome').textContent, verb: l.querySelector('.vw-ak-verb').textContent, arg: (l.querySelector('.vw-ak-arg') || {}).textContent } : null; })()`, 8000);
   check('审计… lists the refused open: 开一个对话 · cwd_outside_roots · /etc', gateOf(refusedLine) && refusedLine.outcome === 'cwd_outside_roots' && refusedLine.verb === '开一个对话' && refusedLine.arg === '/etc', refusedLine);
   await shot('ak-9-audit.png');
-  await evalJs(`(() => { const b = document.querySelector('#vault-ak-audit .btn-cancel'); if (b) b.click(); return true; })()`);
+  const shutAudit = () => evalJs(`(() => { const b = document.querySelector('#vault-ak-audit .btn-cancel'); if (b) b.click(); return true; })()`), lostWord = () => evalJs(`(() => { const l = document.querySelector('#vault-ak-audit .vw-ak-lost'); return l ? l.textContent : null; })()`);
+  const wholeWord = await lostWord(); await shutAudit();
+  // row B-574d: lines that no disk took and that memory could not hold are counted in the hub's answer: the window says how many, above the lines it has (the answer's count is the page's here: no disk is filled)
+  await evalJs(`(() => { const real = window.fetch; window.__auditLost = real; window.fetch = async (u, ...a) => { const r = await real(u, ...a); if (!/\\/audit\\?/.test(String(u && u.url || u))) return r; const b = await r.json(); return new Response(JSON.stringify({ ...b, lost: { total: 3, lastAt: Date.now() } }), { status: 200, headers: { 'Content-Type': 'application/json' } }); }; const row = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => (x.querySelector('.vw-label') || {}).textContent === 'Opener'); row.querySelector('.vw-ak-audit').click(); return true; })()`);
+  const lostSaid = await until(`(() => { const l = document.querySelector('#vault-ak-audit .vw-ak-lost'); return l && document.querySelector('#vault-ak-audit .vw-ak-audit-line') ? l.textContent : null; })()`, 8000);
+  await evalJs(`(() => { window.fetch = window.__auditLost; return true; })()`); await shutAudit();
+  check('审计… says how many lines the storage did not take in time, above the ones it has; and nothing of it where none was lost', wholeWord === null && /^自 hub 启动以来，所有自动化密钥共用的审计记录丢弃了 3 行，最后一次在 .+：存储没能及时写入它们/.test(String(lostSaid)), { wholeWord, lostSaid });
 
   console.log('⑨c 「所有路径」 (lane key-folder-picker-all) — mint it, the record, the row, the first-use card, 编辑… round trip');
   await closeWindows(); await openWindow();
@@ -575,7 +582,7 @@ try {
     check('the filter narrows the list by name (岗位 03 ⇒ one Task Group), says when nothing matches, finds the ended ones by 已结束; cleared ⇒ all 12', fa.shown.join() === GROUP_NAMES[2] && fb.shown.length === 0 && fb.none === '没有匹配「zzz」的授权' && fc.shown.length === 3 && fd.shown.length === 12 && fd.none === null, { fa, fb, fc, fd });
     await evalJs(`${FROW}.querySelector('.vw-ak-prune').click()`);
     const after = await (async () => { for (let i = 0; i < 40; i++) { const k = (await keysNow()).find((x) => x.id === FLEET); if (k && k.grants.length === 9) return k; await sleep(250); } return null; })();
-    const pruned = auditLines().filter((l) => l.verb === 'key.prune' && l.key === FLEET);
+    const pruned = await auditLines((l) => l.verb === 'key.prune' && l.key === FLEET);
     check('清理已结束的授权 takes back EXACTLY the 3 ended grants — the 8 Task Groups and the live conversation stay; ONE audit line names what went', !!after && gateOf(after.grants.every((g) => !ENDED.some((c) => g.subject === `session:${c}`))) && gateOf(after.grants.some((g) => g.subject === `session:${LIVE_SID}`)) && after.grants.filter((g) => g.subject.startsWith('group:')).length === 8
       && pruned.length === 1 && gateOf(ENDED.every((c) => pruned[0].note.includes(c))) && verdictOf(/^took back 3 grants to ended conversations: /.test(pruned[0].note)), { after: after && after.grants.map((g) => g.subject), pruned });
     const g2 = await until(`(() => { const r = ${FROW}; const f = r && r.querySelector('.vw-ak-gfold'); const c = r && r.querySelector('.vw-ak-grants-chip'); return c && c.textContent === '授权给 9 个' ? { open: !f.hidden, expanded: c.getAttribute('aria-expanded'), prune: !!f.querySelector('.vw-ak-prune'), rows: f.querySelectorAll('.vw-ak-g').length, filter: !!f.querySelector('.vw-ak-gfilter') } : null; })()`, 10000);

@@ -285,7 +285,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     if (!next) { for (const m of laidFor.values()) m.delete(k); return; }
     for (const list of Object.keys(OFF)) { const on = OFF[list](next); for (const x of new Set([...OFF[list](was), ...on])) { const m = laidFor.get(x); if (!m) continue; const off = (m.get(k) || []).filter((l) => l !== list); if (!on.includes(x)) off.push(list); if (off.length) m.set(k, off); else m.delete(k); } }
   }
-  function noted(act) { const ctx = ACTS.getStore(); if (ctx && !ctx.over) { ctx.acts.push(act); asked.add(act); } }
+  function noted(act) { if (note(act)) asked.add(act); }
   /** a change that finds memory as it asks, of a row that is not on the disk like that: «nothing to change» is not «landed» (主开发 r17625), so whoever asks hears of that landing. `note`: the number its marker gives the row with this
    *  ask goes to the disk behind it, not before it → what the answer says of it */
   function sameInTheAir(k, note = null, taking = false) {
@@ -774,7 +774,10 @@ function followConversation({ session, oldId, newId, copy } = {}, { activeSessio
 /** the store's word, and its step's of this change: one that threw is passed for good */
 const followed = (r, went) => (went && went.failed ? { ok: false, code: went.failed, passed: true } : r.ok && !went && !Array.isArray(r.moved) ? { ok: false, code: 'not_followed', passed: true } : { ...went, ...r });
 
+/** AN ACT OF THE REQUEST THAT RUNS NOW, of this store or of another one whose answer waits for its own disk by the same law (src/server/automation-engine.js): `act.hear(acts, answer)` says what stands of them
+ *  → does anybody wait for it */
+function note(act) { const ctx = ACTS.getStore(); if (!ctx || ctx.over) return false; ctx.acts.push(act); return true; }
 /** What the hub writes beside a request, and nobody asked for in it (what a load carries behind an unlock): no act of that request, whose answer says nothing of it */
 const unasked = (fn) => ACTS.run(null, fn);
 
-module.exports = { create, install, installGeneration, store, forDir, followConversation, answerAfterLanding, landing, unasked, NOT_SAVED, STORE_REFUSALS, AUDIT_ROTATE_BYTES };
+module.exports = { create, install, installGeneration, store, forDir, followConversation, answerAfterLanding, landing, note, unasked, NOT_SAVED, STORE_REFUSALS, AUDIT_ROTATE_BYTES };

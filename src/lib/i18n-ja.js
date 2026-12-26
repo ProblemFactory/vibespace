@@ -17110,6 +17110,7 @@ export default {
   "changed who may use it": "使える人を変更",
   "changed its exceptions": "例外を変更",
   "pruned its grants": "付与を整理",
+  "took back what you had just given: the disk did not save it": "直前に与えた権限を取り消しました（ディスクに保存できませんでした）",
   "it refused to sign in in this browser": "このブラウザでのサインインを拒否しました",
   "latest, 200k context": "最新、200k コンテキスト",
   "latest, 1M context": "最新、1M コンテキスト",
@@ -19516,6 +19517,8 @@ export default {
   "Its line in this account’s API log is not on disk yet (the storage did not write it); it is kept and written when the storage can — a restart before then loses that line.": "このアカウントの API ログへの 1 行はまだディスクに書き込まれていません（ストレージが書き込みませんでした）。保持されており、ストレージが書き込めるときに書き込まれます――それまでに再起動するとその 1 行は失われます。",   // B-574d family 2's follow (lane card-door-in-chat, 主开发 r11562)
   "Since the hub started, this account’s API log dropped 1 line, at {when}: the storage did not write it in time — this log may miss it": "hub の起動以降、このアカウントの API ログから 1 行が破棄されました（{when}）。ストレージが時間内に書き込めませんでした――このログにはそれが欠けている可能性があります",   // B-574d family 2's follow (lane card-door-in-chat, 主开发 r11562)
   "Since the hub started, this account’s API log dropped {n} lines, the last at {when}: the storage did not write them in time — this log may miss some": "hub の起動以降、このアカウントの API ログから {n} 行が破棄されました（最後は {when}）。ストレージが時間内に書き込めませんでした――このログには一部が欠けている可能性があります",   // B-574d family 2's follow (lane card-door-in-chat, 主开发 r11562)
+  "Since the hub started, the audit of all automation keys dropped 1 line, at {when}: the storage did not write it in time — this list may miss it": "hub の起動以降、全自動化キー共通の監査記録から 1 行が破棄されました（{when}）。ストレージが時間内に書き込めませんでした――この一覧にはその行が欠けている可能性があります",
+  "Since the hub started, the audit of all automation keys dropped {n} lines, the last at {when}: the storage did not write them in time — this list may miss some": "hub の起動以降、全自動化キー共通の監査記録から {n} 行が破棄されました（最後は {when}）。ストレージが時間内に書き込めませんでした――この一覧には一部が欠けている可能性があります",
   "Its line in {account}'s API log is not on disk yet (the storage did not write it); it is kept and written when the storage can.": "{account} の API ログへの 1 行はまだディスクに書き込まれていません（ストレージが書き込みませんでした）。保持されており、ストレージが書き込めるときに書き込まれます。",   // B-574d family 2's follow (lane card-door-in-chat, 主开发 r11562)
   "One more call under your hour: its line in {account}'s API log is not on disk yet (the storage did not write it); it is kept and written when the storage can.": "1 時間の許可でさらに 1 件の呼び出し：{account} の API ログへのその 1 行はまだディスクに書き込まれていません（ストレージが書き込みませんでした）。保持されており、ストレージが書き込めるときに書き込まれます。",   // r11877 S3 (lane card-door-in-chat): the hour's owed notices folded, with their count
   "{n} more calls under your hour: their lines in {account}'s API log are not on disk yet (the storage did not write them); they are kept and written when the storage can.": "1 時間の許可でさらに {n} 件の呼び出し：{account} の API ログへのそれらの行はまだディスクに書き込まれていません（ストレージが書き込みませんでした）。保持されており、ストレージが書き込めるときに書き込まれます。",   // r11877 S3 (lane card-door-in-chat): the hour's owed notices folded, with their count,

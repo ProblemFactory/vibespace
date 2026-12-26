@@ -834,11 +834,11 @@ console.log('O  THE LOCK\'S FOUR CONSEQUENCES (lane vault-manual-and-lock — de
     const auto = AE.create({ dataDir: dir, vault: v, userTodos, verbs: { 'conversations.rename': () => { ran.push(1); return { ok: true }; } } });
     const key = auto.mint({ name: 'w', scopes: ['conversations.rename'], by: 'user' });
     auto.grant(key.key.id, ['session:conv-2'], { mode: 'once', by: 'user' });
-    fs.chmodSync(dir, 0o555);   // the store's directory read-only: the lock's write throws
-    v.lock('agent');
+    const F = path.join(dir, 'automation-keys.json'), lands = () => require(path.join(REPO, 'src/store-writer.js')).storeWriter().flushSync([F], { waitedBy: 'a suite that reads the file' }).left.length === 0, given = lands();
+    fs.chmodSync(dir, 0o555);   // the store's directory read-only: the lock's write is refused
+    v.lock('agent'); const refused = !lands(), still = given && refused && JSON.parse(fs.readFileSync(F, 'utf8')).grants.some((g) => g.mode === 'once' && !g.spentAt);   // (the disk has the grant whole)
     fs.chmodSync(dir, 0o755);
     await v.unlock(PW);
-    const still = auto.list().keys[0].grants.some((g) => g.mode === 'once' && !g.spentAt);
     const call = auto.use({ caller: { conversationId: 'conv-2', sessionKey: 'claude:conv-2', name: 'Two', live: true, groups: [] }, verb: 'conversations.rename', args: { name: 'x' } });
     let card = null; await until(() => (card = (userTodos.snapshot().open || []).find((i) => i.action && i.action.type === 'automation-ask')) != null, FACT_MS, 'the automation card after the unlock');
     if (card) auto.answer(card.action.askId, { answer: 'deny', answeredBy: 'user' });

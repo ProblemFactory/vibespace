@@ -33,6 +33,7 @@ import { scratchDir, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { engineSource } from './channels-engine-src.mjs';
 import { checker } from './lib/check.mjs';
+import { onDisk } from './automation-keys-world.mjs';
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -305,10 +306,11 @@ for (const [name, s] of Object.entries(SHAPES)) {
 }
 /** the sixth: a call of an automation key waits on its card while the group is archived (or taken out), and the person gives the key in the window */
 const cardOf = async (more, recorded, after, row) => {
-  const eng = automationOf(more), k = eng.mint({ name: 'Key', scopes: [STATUS], limits: LIMITS, by: 'user' }); if (!k.ok) throw new Error(`NOT FORMED: the key is made: ${k.code}`);
+  const eng = automationOf(more), list = path.join(ROOT, `keys${n}`, 'automation-keys.json'), k = eng.mint({ name: 'Key', scopes: [STATUS], limits: LIMITS, by: 'user' }); if (!k.ok) throw new Error(`NOT FORMED: the key is made: ${k.code}`);
   shelve(recorded); const at = taken(), stop = new AbortController(), call = eng.use({ caller: { conversationId: 'conv-me', sessionKey: 'claude:conv-me', name: 'Me', live: true, groups: at.ids, inherited: at.inherited }, verb: STATUS, args: { target: 'conv-me' }, want: k.key.id, signal: stop.signal });
   await new Promise((r) => setImmediate(r)); shelve(after);
   const a = eng.grant(k.key.id, row.to, { by: 'user', ...(row.except ? { except: row.except } : {}) }); if (!a.ok) throw new Error(`NOT FORMED: the key is given: ${a.code} ${a.why || a.error || ''}`);
+  onDisk(list);   // (a call let go by its card runs once the disk has that grant: here it has)
   await new Promise((r) => setImmediate(r)); stop.abort(); const v = await call; return v.ok ? 'ran' : v.code;
 };
 {

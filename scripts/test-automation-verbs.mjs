@@ -254,12 +254,14 @@ try {
   check('a second archive ⇒ exit 1 already_archived', ar2.code === 1 && verdictOf(/\(already_archived\)/.test(ar2.err)), ar2);
 
   console.log('④ the audit, the spend');
-  const audit = fs.readFileSync(path.join(wt, 'data', 'automation-audit.jsonl'), 'utf8').trim().split('\n').map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
-  const mine = audit.filter((l) => l.subject === `session:${C.sid}` && l.verb !== 'key.grant');
+  // the store writer's thread appends the file (row B-574d) and nobody who asks for the audit waits for that: read again till `n` of the lines `pick` names are there (10 s at most; the check behind it judges them) → those lines
+  const auditText = () => fs.readFileSync(path.join(wt, 'data', 'automation-audit.jsonl'), 'utf8');
+  const auditNow = async (pick, n = 1) => { for (const t0 = Date.now(); ; await sleep(50)) { const got = auditText().split('\n').map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((l) => l && pick(l)); if (got.length >= n || Date.now() - t0 > 10000) return got; } };
+  const mine = await auditNow((l) => l.subject === `session:${C.sid}` && l.verb !== 'key.grant', 13);
   const okMine = mine.filter((l) => l.ok);
   check(`the audit: one ok line per verb for the coordinator (${okMine.map((l) => l.verb).join(', ')}) + the refused second resume (not_ended) and second archive (already_archived), names and ids only`,
     JSON.stringify(okMine.map((l) => l.verb)) === JSON.stringify(['conversations.open', 'conversations.status', 'conversations.rename', 'conversations.bind', 'groups.invite', 'conversations.end', 'conversations.resume', 'conversations.end', 'conversations.resume', 'conversations.end', 'conversations.archive']) && gateOf(okMine.every((l) => l.key === KEY))
-    && JSON.stringify(mine.filter((l) => !l.ok).map((l) => l.code)) === JSON.stringify(['not_ended', 'already_archived']) && !audit.some((l) => /vsak_/.test(JSON.stringify(l))), mine);
+    && JSON.stringify(mine.filter((l) => !l.ok).map((l) => l.code)) === JSON.stringify(['not_ended', 'already_archived']) && !/vsak_/.test(auditText()), mine);
   const spend = await until(() => { try { const j = JSON.parse(fs.readFileSync(path.join(wt, 'data', 'spend-budget.json'), 'utf8')); return (j.budget && j.budget.identities && j.budget.identities[`automation:${KEY}`]) || null; } catch { return null; } }, 5000);
   check('the spend: ONE automation-open stamp charged to the key (automation:<keyId>)', gateOf(Array.isArray(spend)) && spend.length === 1 && spend[0].reason === 'automation-open', spend);
 
@@ -277,7 +279,7 @@ try {
   await sleep(500);
   check("open OUTSIDE it (a sibling, `..`, a link out) ⇒ exit 1 with cwd_outside_roots, the CLI printing the key's limits by name",
     verdictOf(outs.every((o) => o.code === 1 && /\(cwd_outside_roots\)/.test(o.err) && o.err.includes(`this key's limits: folders ${LANE} (with subfolders) · accounts any · permission modes default · models any · modes chat`))), outs.map((o) => [o.code, o.err.slice(0, 300)]));
-  const lAudit = fs.readFileSync(path.join(wt, 'data', 'automation-audit.jsonl'), 'utf8').trim().split('\n').map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((l) => l && l.key === LKEY && l.verb === 'conversations.open');
+  const lAudit = await auditNow((l) => l.key === LKEY && l.verb === 'conversations.open', 3);
   const lSpend = (() => { try { return JSON.parse(fs.readFileSync(path.join(wt, 'data', 'spend-budget.json'), 'utf8')).budget.identities[`automation:${LKEY}`] || null; } catch { return null; } })();
   check('…each audited with its code (three refused opens), NOTHING spawned (no new CLI), nothing charged to the key',
     lAudit.length === 3 && gateOf(lAudit.every((l) => !l.ok && l.code === 'cwd_outside_roots')) && stubs().length === spawnsBefore && !(Array.isArray(lSpend) && lSpend.length), { lAudit, spawns: [spawnsBefore, stubs().length], lSpend });
@@ -289,7 +291,7 @@ try {
   const REAL_LANE = fs.realpathSync(LANE);
   check("open INSIDE it while the folder's project settings say bypassPermissions ⇒ exit 1 permission_not_allowed naming «the CLI's own setting (project, <that file>) is bypassPermissions; this key allows default» — nothing spawned",
     bypassed.code === 1 && gateOf(/\(permission_not_allowed\)/.test(bypassed.err)) && gateOf(bypassed.err.includes(`the CLI's own setting (project, ${REAL_LANE}/.claude/settings.json) is bypassPermissions; this key allows default`)) && stubs().length === spawnsBefore, [bypassed.code, bypassed.err.slice(0, 400), stubs().length - spawnsBefore]);
-  const pAudit = fs.readFileSync(path.join(wt, 'data', 'automation-audit.jsonl'), 'utf8').trim().split('\n').map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((l) => l && l.key === LKEY && l.verb === 'conversations.open' && l.code === 'permission_not_allowed');
+  const pAudit = await auditNow((l) => l.key === LKEY && l.verb === 'conversations.open' && l.code === 'permission_not_allowed');
   check('…audited permission_not_allowed with the asked folder', pAudit.length === 1 && pAudit[0].args.cwd === LANE, pAudit);
   fs.rmSync(path.join(LANE, '.claude'), { recursive: true, force: true });
   const inside = await cli(['conversations', 'open', '--key', 'one-root', '--cwd', LANE, '--name', 'inside'], C.token);
@@ -324,7 +326,7 @@ try {
   const fRow = (owner.reports || []).find((r) => r.id === FB) || {};
   check(`call feedback.handled --id … --version 2.369.330 --note …: exit 0; the OWNER's list says handled in 2.369.330 by the coordinator («${cName}»), the note kept, open 0`,
     fh.code === 0 && gateOf(fhJ) && fhJ.status === 'handled' && fhJ.version === '2.369.330' && fRow.status === 'handled' && fRow.handledVersion === '2.369.330' && !!cName && fRow.handledBy === cName && fRow.handledNote === 'the parked item is stored now' && owner.open === 0, { fh, fRow, open: owner.open, cName });
-  const fAudit = fs.readFileSync(path.join(wt, 'data', 'automation-audit.jsonl'), 'utf8').trim().split('\n').map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((l) => l && l.subject === `session:${C.sid}` && l.verb.startsWith('feedback.'));
+  const fAudit = await auditNow((l) => l.subject === `session:${C.sid}` && l.verb.startsWith('feedback.'), 3);
   check('…audited for the coordinator: feedback.list ok (the key), feedback.handled refused bad_args (judged before a key is picked: no key), feedback.handled ok with the key, the id and the release — never the note',
     JSON.stringify(fAudit.map((l) => [l.verb, l.ok, l.code, l.key === FKEY])) === JSON.stringify([['feedback.list', true, null, true], ['feedback.handled', false, 'bad_args', false], ['feedback.handled', true, null, true]]) && fAudit[2].args.id === FB && fAudit[2].args.version === '2.369.330' && !JSON.stringify(fAudit).includes('parked item'), fAudit);
 
@@ -382,7 +384,7 @@ try {
   const goneE = await until(async () => !(await active()).some((s) => s.id === E.wid));
   const ust3 = (await req('GET', '/api/user-state')).json || {};
   check('with instance reach the SAME call archives the old road\'s worker: ended by the key, then claude:<id> in the archived list', yes.code === 0 && gateOf(yes.json) && yes.json.ended === true && yes.json.archived === true && !!goneE && gateOf(Array.isArray(ust3.archivedSessions)) && verdictOf(ust3.archivedSessions.includes(`claude:${E.sid}`)), { yes, goneE: !!goneE });
-  const rAudit = fs.readFileSync(path.join(wt, 'data', 'automation-audit.jsonl'), 'utf8').trim().split('\n').map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((l) => l && l.verb === 'key.reach');
+  const rAudit = await auditNow((l) => l.verb === 'key.reach');
   check('the widening is audited (key.reach · instance · the grant\'s subject)', rAudit.length === 1 && rAudit[0].args.reach === 'instance' && rAudit[0].subject === `session:${C.sid}`, rAudit);
 
   console.log('⑤d THE REFUSAL KEEPS HOLDING — a worker whose CLI is BELOW the measured floor');

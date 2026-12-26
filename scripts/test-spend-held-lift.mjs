@@ -322,9 +322,9 @@ async function autoWorld(Eng = ENG, bucket = HELD, answer = 'once', onRun = null
   await waitFor(() => cards().length > 0, 'the automation ask card filed', 5000);
   if (cards().length) engine.answer(cards()[0].action.askId, { answer });
   const r = await p;
-  if (onRun) { try { fs.chmodSync(dir, 0o700); } catch { } }   // the folder given back (the scratch sweep)
+  let filed = null; if (onRun) { try { filed = JSON.parse(fs.readFileSync(path.join(dir, 'automation-keys.json'), 'utf8')).grants; } catch { } try { fs.chmodSync(dir, 0o700); } catch { } }   // the grants as the disk has them; then the folder given back (the scratch sweep)
   const grants = ((engine.list().keys || [])[0] || {}).grants || [];
-  return { r, grants, ran };
+  return { r, grants, ran, filed };
 }
 const onceLeft = (W) => W.grants.some((g) => g.mode === 'once' && !g.spentAt);
 { const W = await autoWorld();
@@ -831,8 +831,11 @@ const capAtLift = async (Mod) => { const W = await dispatchHeld(Mod); W.setRefus
   ok(!!(!RED.err), 'RED CONTROL built: the refused-spend journal line saying the verdict\'s detail', RED.err);
   if (!RED.err) { const r = await capAtLift(RED); ok(!!(r.line.includes('Made-up account')), 'RED (c58d72871): the journal line names the account (the cap detail\'s head)', JSON.stringify(r.line)); } }
 if (typeof process.getuid === 'function' && process.getuid() === 0) console.log('  ⊘ SKIP (b) r4696 should: the once-grant that stays spent — this process runs as root, and a folder\'s mode refuses no write of root\'s (the leg would read a correct product red)');
-else { const W = await autoWorld(ENG, HELD, 'once', (dir) => fs.chmodSync(dir, 0o500));   // the grant's release write FAILS (its folder refuses): release() answers 'kept'
-  ok(!!(W.r.code === 'spend_refused' && !onceLeft(W) && !/grant is kept/.test(String(W.r.why)) && String(W.r.why).includes(HELD)), '(b) r4696 should: a once-grant that STAYS SPENT (its release could not be written) is never told «the grant is kept»', JSON.stringify({ why: W.r.why, grants: W.grants.map((g) => ({ mode: g.mode, spent: !!g.spentAt })) })); }
+else { const shut = (dir) => { const f = path.join(dir, 'grants.json'), w = require(path.join(REPO, 'src/store-writer.js')).storeWriter(); if (w.pending(f)) w.flushSync([f], { waitedBy: 'a suite: the grant is given, then the folder is shut' }); fs.chmodSync(dir, 0o500); }, told = (W) => ({ code: W.r.code, kept: /grant is kept/.test(String(W.r.why)), named: String(W.r.why).includes(HELD), usable: onceLeft(W), onDisk: (W.filed || []).map((g) => `${g.mode} ${g.spentAt ? 'spent' : 'unspent'}`).join() });   // the folder refuses the list as the grant is given back
+  const W = told(await autoWorld(ENG, HELD, 'once', shut)), RED = copyOf('src/server/automation-engine.js', "const kept = heldOnce.once === 'released' && !(await notOnDisk());", "const kept = heldOnce.once === 'released';", 'a grant told «kept» from memory');
+  ok(!!(W.code === 'spend_refused' && !W.kept && W.named && W.usable && W.onDisk === 'once spent'), '(b) r4696 should: a once-grant whose release the disk has not (it is usable again in memory, and spent for a hub that starts now) is never told «the grant is kept»', JSON.stringify(W));
+  ok(!!(!RED.err), 'RED CONTROL built: «the grant is kept» said from memory alone', RED.err);
+  if (!RED.err) { const r = told(await autoWorld(RED, HELD, 'once', shut)); ok(!!(r.kept && r.onDisk === 'once spent'), 'RED: the answer says «the grant is kept» of one the disk has as spent', JSON.stringify(r)); } }
 
 console.log('§13 (B-574d, 主开发 r15568 (1)) THE SPEND LEDGER\'S OWN WRITE: what it holds is asked again by that write\'s LANDING — no timer, no loop, nothing dropped');
 const UNWRITTEN = 'ledger-unwritten', ACCT = { key: 'acct', name: 'Work' };

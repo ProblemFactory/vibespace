@@ -11,7 +11,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
-import { keysWorld } from './automation-keys-world.mjs';
+import { keysWorld, onDisk } from './automation-keys-world.mjs';
 import { trackedFiles } from './tracked-files.mjs';
 const require = createRequire(import.meta.url), REPO = path.resolve(new URL('..', import.meta.url).pathname), text = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
 const LF = 'src/list-stamp.js', PURE = 'src/automation-keys.js', EF = 'src/server/automation-engine.js', RF = 'src/routes/automation.js', FORM = 'src/lib/vault-automation.js';
@@ -89,7 +89,7 @@ console.log('③ two devices');
 /** one hub with a key given to a conversation; `was`: the page that stays open */
 async function world(tag, { E = undefined, limits = {}, reach = 'opened', to = ['session:conv-1'], scopes = [...VERBS, 'conversations.end'] } = {}) {
   const w = await mkWorld(`w-${tag}`, E ? { E } : {}), e = w.engine, id = need(e.mint({ name: tag, scopes, limits: { ...LIMITS, permissionModes: ['default', 'bypassPermissions'], ...limits } }), tag).key.id; need(e.grant(id, to, { reach }), 'the grant');
-  const read = () => e.list().keys.find((k) => k.id === id), file = () => fs.readFileSync(path.join(w.dir, A.STORE_FILE), 'utf8');
+  const read = () => e.list().keys.find((k) => k.id === id), file = () => fs.readFileSync(onDisk(path.join(w.dir, A.STORE_FILE)), 'utf8');
   const gid = read().grants[0].id;   // its rows as the one store has them (never its file: when that is written is the store's own matter)
   return { w, e, id, read, file, grant: () => read().grants[0], rows: () => JSON.stringify(['automation-key-use', 'automation-key-reach'].map((door) => GS.forDir(w.dir).rowsFor(door, gid))) };
 }
@@ -136,7 +136,7 @@ const code = (r) => (r.ok ? 'saved' : r.code);
   const lo = await leftOut('left-out'), cut3 = "    db = read();   // …as in the two above: the rows it writes back beside the exceptions are the ones that stand\n", loRed = await leftOut('left-out-red', without(EF, cut3, '', 'exceptions-by-memory'));
   ok(same(lo, ['saved', 'group', 1]) && same(loRed, ['saved', 'everyone', 1]), 'who is left out of a reach that was narrowed elsewhere: written beside the narrower one; RED (the row as it was in memory): the wider reach is back with it', { lo, loRed });
   // the reach stands in the grants store alone: a keys' file that cannot be written does not make a reach that stands «not done»
-  const alone = async (tag, E) => { const x = await world(tag, { E }), was = x.grant(), f = path.join(x.w.dir, A.STORE_FILE), ino = fs.statSync(f).ino, r = x.e.setReach(was.id, 'instance', { base: was.stamp }); return [code(r), x.grant().reach, fs.statSync(f).ino === ino]; };
+  const alone = async (tag, E) => { const x = await world(tag, { E }), was = x.grant(), f = path.join(x.w.dir, A.STORE_FILE), ino = fs.statSync(onDisk(f)).ino, r = x.e.setReach(was.id, 'instance', { base: was.stamp }); return [code(r), x.grant().reach, fs.statSync(onDisk(f)).ino === ino]; };
   const al = await alone('reach-alone'), alRed = await alone('reach-alone-red', without(EF, "    db = { ...db, grants: db.grants.map((x) => (x.id === g.id ? next : x)) };   // the reach stands", "    write({ keys: db.keys, grants: db.grants.map((x) => (x.id === g.id ? next : x)) });   // the reach stands", 'the-reach-writes-the-keys'));
   ok(same(al, ['saved', 'instance', true]) && same(alRed, ['saved', 'instance', false]), 'a reach is written where it stands, and the keys\' own file is not written for it; RED: it is', { al, alRed });
   // two Saves of one moment, both over the same reading: the second does not undo the first
@@ -179,7 +179,7 @@ console.log('⑥ the open pages are told');
   const [m, a1] = since(() => e.mint({ name: 'k', scopes: ['conversations.rename', 'conversations.end'], limits: LIMITS })); told.mint = a1; const id = m.key.id, one = () => e.list().keys.find((k) => k.id === id);
   told.grant = since(() => e.grant(id, ['session:conv-1', 'group:g-1']))[1]; told.edit = since(() => e.edit(id, { scopes: ['conversations.rename'] }))[1];
   const g = one().grants.find((r) => r.subject === 'group:g-1'); told.reach = since(() => e.setReach(g.id, 'instance', { base: g.stamp }))[1]; told.only = since(() => e.setOnly(g.id, true))[1]; told.except = since(() => e.setExcept(g.id, { except: [{ kind: 'conversation', key: 'claude:conv-9' }] }))[1];
-  const before = n, used = await e.use({ caller: caller(), verb: 'conversations.rename', args: { name: 'x' }, want: id }), stamped = !!one().lastUsedAt && e.stop() === true && !!JSON.parse(fs.readFileSync(path.join(w.dir, 'automation-keys.json'), 'utf8')).keys.find((k) => k.id === id).lastUsedAt, quiet = n === before;
+  const before = n, used = await e.use({ caller: caller(), verb: 'conversations.rename', args: { name: 'x' }, want: id }), stamped = !!one().lastUsedAt && !!JSON.parse(fs.readFileSync(onDisk(path.join(w.dir, A.STORE_FILE)), 'utf8')).keys.find((k) => k.id === id).lastUsedAt, quiet = n === before;
   told.ungrant = since(() => e.ungrant(g.id))[1]; told.revoke = since(() => e.revoke(id))[1];
   ok(Object.keys(told).length === 8 && Object.values(told).every(Boolean), 'every write a page draws is told to the open ones: a key made, given, changed, its reach, «this group only», who is left out, a grant and a key taken back', told);
   ok(used.ok && stamped && quiet, 'when a key was last used is listed at once, written, and told to nobody: it changes with every call of an agent', { used: code(used), stamped, quiet });

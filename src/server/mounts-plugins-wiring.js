@@ -710,7 +710,7 @@ const automation = require('./automation-engine.js').create({ dataDir: path.join
     permissionReally: (backend, mode, o) => { const ad = adapterRegistry && adapterRegistry.get(backend); return ad && typeof ad.permissionReally === 'function' ? ad.permissionReally(mode, o) : null; },
     // 2.369.359 (userW): the folder judge's real paths come from the SafeFs worker, bounded — the loop never waits on a storage mount
     realpathAsync: async (p) => { const sf = app.locals && app.locals.safeFs; if (!sf) throw Object.assign(new Error('the SafeFs pool is not up'), { code: 'safefs_down' }); const r = await sf.call('realpath', { path: p }, { timeoutMs: 8000 }); return r && typeof r.path === 'string' ? r.path : null; } } });
-process.once('exit', () => { try { automation.stop(); } catch { } });   // when the keys were last used, where it still waits in memory for a write of their list
+process.once('exit', () => { try { automation.stop(); } catch { } });   // behind the store writer's last pass: the audit lines that reached no disk, told once
 openedNamesNow.first(() => automation.openedLive(activeSessions));   // the pass that hears it, also where no session list changes after that
 require('./groups-hold.js').setNames(openedNamesNow);   // row B-8e40: …for whose a draft in the Outbox is now (the channels engine is built after this)
 if (jobsWiring && typeof jobsWiring.setNames === 'function') jobsWiring.setNames(openedNamesNow);   // …and the background jobs' records: whose they are, who subscribed, whose notices wait

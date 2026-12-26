@@ -753,6 +753,16 @@ function keyGives(standing, next, { realpath = null } = {}) {
   for (const [f, says] of Object.entries(ASKED_AS)) for (const v of Array.isArray(N[f]) ? N[f] : [ONE_MORE]) if (passes(N, f, { [says]: v }) && !passes(L, f, { [says]: v })) out.push(`${f} ${v === ONE_MORE ? 'any' : v}`);
   return out;
 }
+/** WHAT BOTH OF TWO RECORDS OF ONE KEY LET THROUGH (row B-574d: what stands of an edit whose write did not land) → `key` itself where it lets nothing through that `than` does not, else a copy with the verbs and the
+ *  limits that stand in both. As the judge reads them: an empty list lets nothing through, «any» and all paths everything; a folder below another one is no less than it by its name alone (keyGives), so
+ *  it does not stand. What this release does not know of stays as it is */
+function narrowerKey(key, than) {
+  const a = keyOf(key), b = keyOf(than); if (!a || !b) return key;
+  const all = (l) => l === 'any' || l.includes(ALL_PATHS), both = (x, y) => (all(y) ? x : all(x) ? y : x.filter((v) => y.includes(v)));
+  const scopes = both(a.scopes, b.scopes), limits = Object.fromEntries(LIMIT_FIELDS.map((f) => [f, both(a.limits[f], b.limits[f])]));
+  if (scopes.length === a.scopes.length && LIMIT_FIELDS.every((f) => JSON.stringify(limits[f]) === JSON.stringify(a.limits[f]))) return key;
+  return { ...key, scopes: (Array.isArray(key.scopes) ? key.scopes : []).filter((v) => !VERBS.includes(v) || scopes.includes(v)), limits: { ...key.limits, ...limits } };
+}
 /** …and OF A GRANT: whom it is given to, whom it leaves out, and its reach with whom that leaves out: the rows as they stand, by the one reading of a row that is saved whole (src/grant-save.js, row B-708a). */
 function grantFacts(g) {
   const of = (tag, row) => rowFacts(row).map((f) => [tag, ...f]);
@@ -895,7 +905,7 @@ function grantOrder(rows) {
 }
 /** Did VibeSpace itself do what a line of the audit says, and nobody press for it (the grants of conversations that are gone for good, row B-2484; a key whose value had left the vault; an «allow once» that ended as the
  *  vault was locked; a take that could not be read back)? The page names it, never «You» */
-const byItself = (line) => /^(?:system|vault|lock|unknown)$/.test(str(line && line.by));
+const byItself = (line) => /^(?:system|hub|vault|lock|unknown)$/.test(str(line && line.by));
 /** The audit note of 清理已结束的授权: what went, by subject — within the audit's 300 characters («+N more» past them). */
 function pruneWords(subjects) {
   const list = (Array.isArray(subjects) ? subjects : []).map(str);
@@ -960,7 +970,7 @@ module.exports = {
   SCOPES, VERBS, scopeOf, CODES, pinMoneyVerdict, keyOf, publicKey, grantOf, reachOf, reachKind, widestReach, viaRank, isSubject, callerSubjects, openedOf, asideIds, reachVerdict, reachUnread,
   subjectOfRow, reachOfRow, useRowOf, reachRowOf, useRowForSubject, reachRowFor,   // lane grants-unify
   listedUseRow,   // r5746 unit two: the form's key ticks
-  keyFacts, keyStamp, keyGives, grantFacts, grantStamp, reachGives,   // row B-acf4
+  keyFacts, keyStamp, keyGives, narrowerKey, grantFacts, grantStamp, reachGives,   // row B-acf4
   useVerdict, pickKey, mintPlan, scopesPlan, editPlan, scopesChangeWords, entryOf, keyIdOfEntry, identityOf, argsSummary, auditLine,
   LIMIT_FIELDS, LIMIT_CODES, OPEN_MODES, HARNESS_DEFAULT, SUBSCRIPTION, DEFAULT_LIMITS, ALL_PATHS, allPaths, normPath, limitsOf, limitsPlan, limitIdOk, limitModelOk, limitsWords, openLimitsVerdict, permissionResolvedVerdict,
   NAMED_MAX, limitSetView, FAMILIES, familyOf, verbFamilies, grantEnded, grantOrder, pruneWords, byItself,   // lane vault-key-row-compact

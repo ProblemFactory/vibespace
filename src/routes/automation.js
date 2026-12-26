@@ -169,11 +169,11 @@ function registerAutomationRoutes(app, { engine, callerOf, subjects = () => ({ s
     if (h) answer(res, { ok: false, code: 'automation_unread', why: h.why });   // r3285 (9): by its code, 503
     else res.json({ ok: true, keys, verbs: A.SCOPES.map((s) => ({ verb: s.verb, billed: s.billed })) });
   });
-  app.get('/api/agent/automation/audit', (req, res) => {
+  app.get('/api/agent/automation/audit', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const caller = callerFrom(req, res);
     const q = req.query || {};
-    if (caller) res.json({ ok: true, lines: engine.auditFor(caller, { key: q.key ? String(q.key) : null, since: q.since ? String(q.since) : null, limit: q.limit }) });
+    if (caller) res.json({ ok: true, lines: await engine.auditFor(caller, { key: q.key ? String(q.key) : null, since: q.since ? String(q.since) : null, limit: q.limit }) });
   });
 }
 
