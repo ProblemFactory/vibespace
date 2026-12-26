@@ -57,7 +57,6 @@
   "scripts/test-browser-x-picture.mjs": 40,
   "scripts/test-browser-x-seat.mjs": 236,
   "scripts/test-channel-agent-watch.mjs": 1,
-  "scripts/test-channel-attach-send.mjs": 1,
   "scripts/test-channel-caps.mjs": 1,
   "scripts/test-channel-edit-autosize.mjs": 1,
   "scripts/test-channel-outbox-card.mjs": 2,
