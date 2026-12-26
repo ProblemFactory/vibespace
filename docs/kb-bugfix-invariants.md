@@ -1262,6 +1262,7 @@
 - (2026-12-26) A COMPACTION WAS SAID TO BE DONE AS IT WAS ASKED FOR, and once more when it was (row B-18d9, by reading). 不变量 = an answer to a request says that it was taken; that a thing is done is said by the thing's own end ⇒ «COMPACTED, SAID AS IT WAS ASKED FOR»
 - (2026-12-26) A SEARCH IN A CODEX CONVERSATION THAT RUNS FOUND EACH MESSAGE TWICE (row B-dec5, by reading), and the newest hit «could not be shown»: the file and the list name it differently. 不变量 = two readers of one thing by its name say what each names it by ⇒ «FOUND TWICE»
 - (2026-12-25) EACH MESSAGE OF A CODEX AGENT STOOD TWICE after a hub start (主开发 r17797, the owner's word): the file's copy and the stream's were compared by all that was left of them; the program had gained three fields. 不变量 = two copies are joined by the fields a reader needs, NAMED ⇒ «STOOD TWICE»
+- (2026-12-26) THE USAGE LEDGER WAS LOOKED AT IN ITS READER'S TURN (row B-9a2a): once a second a reader listed the folder and sized each month: a disk that did not answer held the hub. 不变量 = the hub's readers never ask the disk ⇒ «THE USAGE LEDGER WAS LOOKED AT IN ITS READER'S TURN»
 - (2026-12-26) THE CHANNELS' START WALKED THE INDEX TWICE FOR A HANDFUL OF ROWS (row B-9a2a): both passes over the open access requests read every conversation, in one turn. 不变量 = one walk finds the rows, in slices; who acts reads them live ⇒ «THE CHANNELS' START WALKED THE INDEX TWICE»
 - (2026-12-25) LISTING THE JOBS HELD THE LOOP (row B-9a2a): each time in words made its formatters anew, and the list told every ended job in one turn. 不变量 = a formatter is made once a zone; a list has a bound, says what it leaves out, and is built in slices ⇒ «LISTING THE JOBS HELD THE LOOP»
 - (2026-12-25) OLDER «WHO MAY USE IT» WINDOWS CLOSED BEFORE WHAT STANDS WAS READ (row B-3bb4, by reading): the reading failed, and the picks were gone; a machine's stayed over its old stamp. 不变量 = read first, close then; unread, it stays and its next Save reads first ⇒ «WHAT IT HAD READ»
@@ -1286,6 +1287,20 @@ WHAT TO KEEP:
 - What left in one turn had its order for nothing. Spread over several, whatever goes last (here the heal, which deletes by the names the cards wear NOW) must first send what came between (a card's new name): else it judges the old rows by the new names.
 
 GATE: scripts/test-search-live-portions.mjs (cards that count who looks at them, and in which turn; it asks no clock).
+
+## THE USAGE LEDGER WAS LOOKED AT IN ITS READER'S TURN (row B-9a2a, 主开发 r17908, lane hub-loop-stalls, 2026-12-26)
+
+**Symptom.** None that names itself: whatever asked for a usage figure when a second had passed since the last look (the pool's evaluation, an estimate, the Usage window) held the loop for as long as the data folder's disk took to answer. A folder on a network that stopped answering held the whole hub, and the next reader a second later.
+
+**Cause.** `_loadEvents` is the door of every reader of the ledger. The first load left the loop with ledger-boot-load and the parsing of new rows with usage-cpu U5, but each pass still began with one listing and one stat a month's file, then the append-only proof and the new bytes, all of it synchronous, in the turn of whoever asked. The boot's gauge (how many bytes are left) made the same listing.
+
+**Fix.** On the hub's ledger (`firstLoadInWorker`) one pass at a time looks ASIDE (`_lookAside`: the listing, a stat a file, the proof, the new bytes, one after the other through fs.promises) and lands what it found, a slice a turn, by the one load pass there was (`_loadSteps`, handed the look). A reader answers from what is loaded and at most starts a look. What the one turn had for nothing is now made: (1) NO HALF BATCH — a file with an append in flight or in a commit is read up to its size before it, and sizes an append began under are read again (`ShardLanes.standing` / `begunSince`); (2) NO HALF PASS — up to the takeover bound the bytes are in memory before the first row lands, so a reader between two slices lands the rest itself; more than that is «loading» until its end, as before; (3) THE HUB'S OWN ROWS ARE OWED (`rowsUnderWay`) from their append until a pass that began after it has landed: the pool's two writers wait for them at once (`wholeLedgerGate`), the async readers up to ROWS_LATE_MS, and past that the ledger says «loading». A folder that cannot be listed changes nothing (it used to read as «every month is gone») and is said once. Every other instance (the fold worker, a migration, a test) keeps the synchronous road: there the next reader wants the rows at once, and holds nobody.
+
+**不变量.** On the hub no reader of the ledger asks the disk: what a look has not brought in is not there yet, and whoever WRITES from the ledger asks whether rows are on their way. A synchronous look replaced by one aside owes what one turn gave for nothing: one instant for all the sizes, no half batch, no half pass. An error is never an empty folder.
+
+**What this does not do.** A row whose request id meets a cold row's hash is still compared by one short read in place (`_rowAt`): a copy sent again of a row older than the hot window.
+
+**Pins.** test-ledger-look-aside (every synchronous call on the folder counted: none, against the other road; a listing that does not come; an append half written, before and during the look; a commit; a reader between two slices; a rewritten month by both roads; slices of any size; six cut copies red), test-usage-trim §7, test-ledger-boot-load ①③⑤.
 
 ## THE CHANNELS' START WALKED THE INDEX TWICE FOR A HANDFUL OF ROWS (row B-9a2a, 主开发 r17908, lane hub-loop-stalls, 2026-12-26)
 

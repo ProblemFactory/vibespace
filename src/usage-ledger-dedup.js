@@ -465,7 +465,7 @@ async function shapeOfAsync(file, { samples = SAMPLES, sampleBytes = SAMPLE_BYTE
  * rename. A run that fails is its own asker's failure, never the next one's.
  */
 class ShardLanes {
-  constructor() { this._lanes = new Map(); this._before = new Map(); this._cut = new Map(); }
+  constructor() { this._lanes = new Map(); this._before = new Map(); this._cut = new Map(); this._begun = new Map(); }
   /** `fn` after everything the shard's lane already holds → its promise */
   run(shard, fn) {
     const k = path.basename(shard), l = this._lanes.get(k) || { n: 0, since: 0, tail: Promise.resolve() };
@@ -486,6 +486,10 @@ class ShardLanes {
   }
   /** a shard's size before the append in flight on it (a reader reads no further: half a batch is no batch), or undefined */
   before(shard) { return this._before.get(path.basename(shard)); }
+  /** what a look off the loop measures against: the appends in flight now (shard name → its size before one) and how many each shard has begun */
+  standing() { return { before: new Map(this._before), begun: new Map(this._begun) }; }
+  /** the shards an append BEGAN on since `was` (a standing()): a size read meanwhile may be half of a batch */
+  begunSince(was) { return [...this._begun].filter(([k, n]) => n !== was.begun.get(k)).map(([k]) => k); }
   /**
    * ONE APPEND, LANDED: written AND synced before it answers — called inside the shard's lane → {ino, size} of the shard after it.
    *  · bytes a FAILED append left (a full disk in the middle of a row) never take these rows into their last line: this append begins with
@@ -506,7 +510,7 @@ class ShardLanes {
     let failing = null;   // r611 (ONE OWNER, ONE CLOSE): a failed close rides the error already thrown, or is thrown itself — never swallowed
     try {
       const st = await fh.stat(), cut = this._cut.get(k);   // the mark of a FAILED append: the size before the FIRST one (round 429: a second failure never moves it past the half row) and `owed`, a sync
-      this._before.set(k, st.size); if (cut) cut.owed = true; else this._cut.set(k, { at: st.size, owed: true });
+      this._before.set(k, st.size); this._begun.set(k, (this._begun.get(k) || 0) + 1); if (cut) cut.owed = true; else this._cut.set(k, { at: st.size, owed: true });
       await fh.appendFile(cut && cut.at !== st.size && !text.startsWith('\n') ? '\n' + text : text);
       try { await fh.datasync(); } catch (e) { if (!syncUnsupportedLands(e, 'the usage ledger', (w) => console.warn(`[usage] ${w}`))) throw e; }
       this._cut.delete(k);

@@ -1885,13 +1885,13 @@ class UsageHoldRoad {
     this._hostCursorDigest.set(hostId, digest);
     return rec;
   }
-  /** The warm still loading past the takeover bound → {bytesLeft, at}, else null. A sync reader meanwhile answers from the
+  /** The warm (or the hub's pass over its new rows) still loading past the takeover bound, or rows of the hub's own not read back in time (_rowsLate) → {bytesLeft, at}, else null. A sync reader meanwhile answers from the
    *  rows loaded so far — so (lane ledger-dedup-law r2, NO MONEY DECISION FROM A PARTIAL LEDGER) costBetweenMulti says
    *  `partial` and memoizes nothing, the estimator learns and writes no rate and answers no estimate, and the pool engine's
    *  anchor sweep waits for the warm while its automatic decision is skipped (usage-estimator `wholeLedgerGate`). */
   ledgerLoading() { return this._warmLoading() || (this._primeHolds && this._primeHolds.size ? { priming: true, at: Math.min(...[...this._primeHolds].map((h) => h.at)), bytesLeft: 0 } : null); }
   /** The warm alone (the prime's own reads: it must not wait for itself). */
-  _warmLoading() { if (this._booting()) { this._loadEvents(); return this._booting() ? { ...this._evCache.loading } : null; } const left = this._pendingLeft(); return left > this._takeoverMax() ? { ...this._evCache.loading } : null; } // ledger-boot-load: the first load in the fold worker is loading for everyone
+  _warmLoading() { if (this._booting()) { this._loadEvents(); return this._booting() ? { ...this._evCache.loading } : null; } if (this.firstLoadInWorker) { const k = this._evCache.look; return k && k.big ? { bytesLeft: k.left, at: Date.now() } : this._rowsLate(); } const left = this._pendingLeft(); return left > this._takeoverMax() ? { ...this._evCache.loading } : null; } // ledger-boot-load: the first load in the fold worker is loading for everyone
   /** PRIMING IS LOADING — FOR EVERYONE (hotfix usage-ledger-walk A2): while the first learn of a cold cost memo runs
    *  stepped (usage-anchors primeCostsStepped), this ledger says it is loading — ONE signal: the estimator answers no
    *  estimate and persists no rate, costBetweenMulti says `partial` and memoizes nothing, the pool engine's
@@ -1915,9 +1915,9 @@ class UsageHoldRoad {
   warmSettled() { return this._warmP ? this._warmP.then(() => { }, () => { }) : Promise.resolve(); }
   /** THE WHOLE LEDGER (lane ledger-dedup-law r2): resolves at once when a reader may load what is left in its own tick, else
    *  when the stepped warm ends — a warm that a reload restarted is the same warm. Never rejects. */
-  whenWarm() { return (this._booting() ? (this._loadEvents(), this.bootLoadSettled()) : null) || this._waitBigWarm() || (this._primeHolds && this._primeHolds.size && this._primeAll ? this._primeAll.p : null) || Promise.resolve(); }
+  whenWarm() { return (this._booting() ? (this._loadEvents(), this.bootLoadSettled()) : null) || this._waitBigWarm() || (this._primeHolds && this._primeHolds.size && this._primeAll ? this._primeAll.p : null) || this._rowsIn() || Promise.resolve(); } // B-9a2a: rows of the hub's own on their way into the cache are waited for too
   /** An async reader's wait: the warm has more left than a takeover may parse ⇒ wait for it, else nothing. */
-  _waitBigWarm() { if (this._booting()) return this._bootWait(); return this._pendingLeft() > this._takeoverMax() ? ((this._evCache && this._evCache.absorbing) || this.warmSettled()) : null; } // usage-cpu U5: the hub's stepped absorb is the pass to wait for (the boot's warm ended long ago — a wait on it settled at once, and a reader that asks again looped in microtasks)
+  _waitBigWarm() { if (this._booting()) return this._bootWait(); if (this.firstLoadInWorker) { const c = this._evCache; return c.look && c.look.big ? c.absorbing : null; } return this._pendingLeft() > this._takeoverMax() ? ((this._evCache && this._evCache.absorbing) || this.warmSettled()) : null; } // usage-cpu U5: the hub's stepped absorb is the pass to wait for (the boot's warm ended long ago — a wait on it settled at once, and a reader that asks again looped in microtasks)
 }
 
 module.exports = { UsageHoldRoad, setRecordCut, setReadClass, readClassOf, SET_ASIDE_DIR, SET_ASIDE_MAX, SET_READ_PASSES, SET_READ_REFUSED };

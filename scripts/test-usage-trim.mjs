@@ -181,12 +181,12 @@ try {
     if (u._evCache.cells) u._evCache.cells.sizedTo(UsageCells.headroomOf(u._evCache.cells.n));
     const c = u._evCache, max = Math.floor(c.hotBytes * 1.05); u.ledgerHotMaxBytes = max; u.firstLoadInWorker = true; // the hub's ledger, its first load landed
     writeRowsTo(base, Array.from({ length: 400 }, () => mkRow(T - Math.floor(rnd() * DAY)))); c.checkedAt = 0;
-    const lt0 = c.lastTrim; u._loadEvents();
+    const lt0 = c.lastTrim; await u._absorbStepped(); // B-9a2a: the hub's pass, its look off the loop
     const asked = { trimmed: c.lastTrim !== lt0, owed: !!c.trimP, hot: c.hotBytes };
     await settled(c);
-    ok(!asked.trimmed && asked.owed && asked.hot > max && c.lastTrim.end === 'moved' && c.hotBytes <= max - Math.floor(max / 8) && c.cold.n === c.lastTrim.moved, `the pass past the ceiling OWES the trim (none in its tick: ${asked.hot} > ${max}); the trim then cuts to ${c.hotBytes} ≤ 7/8 of it`);
+    ok(!asked.trimmed && asked.owed && asked.hot > max && c.lastTrim.end === 'moved' && c.hotBytes <= max - Math.floor(max / 8) && c.cold.n === c.lastTrim.moved, `the pass past the ceiling OWES the trim (none by its end: ${asked.hot} > ${max}); the trim then cuts to ${c.hotBytes} ≤ 7/8 of it`);
     writeRowsTo(base, Array.from({ length: 30 }, () => mkRow(T - Math.floor(rnd() * DAY)))); c.checkedAt = 0;
-    const lt1 = c.lastTrim; u._loadEvents();
+    const lt1 = c.lastTrim; await u._absorbStepped();
     ok(!c.trimP && c.lastTrim === lt1 && c.hotBytes <= max, `the next small append (${c.hotBytes} ≤ ${max}) trims nothing — the headroom`);
     globalThis.__u4walk = { u, c, base }; // §4's real walk reads this ledger
   }
@@ -262,7 +262,7 @@ try {
     const c1 = u._evCache;
     u.ledgerHotMaxBytes = Math.floor(c1.hotBytes * 0.9); // A SCAN's bytes past the ceiling
     writeRowsTo(base, Array.from({ length: 300 }, () => mkRow(T - Math.floor(rnd() * DAY)))); c1.checkedAt = 0;
-    u._loadEvents(); await settled(c1);
+    await u._absorbStepped(); await settled(c1);
     const srcH = fs.readFileSync(path.join(REPO, 'src/usage-history.js'), 'utf8');
     ok(afterBoot.whole === 0 && afterBoot.rows === 3000 && afterBoot.cold > 0 && whole === 0 && c1.lastTrim && c1.lastTrim.end === 'moved' && (srcH.match(/this\._trimHot\(\)/g) || []).length === 2 && /_trimOwed\(c\) \{ if \(this\.firstLoadInWorker\) this\._trimLater\(c\); else this\._trimHot\(\); \}/.test(srcH) && /\(this\.passTrim \?\? !isMainThread\) && !stepped && !this\.firstLoadInWorker[^\n]*this\._trimHot\(\)/.test(srcH),
       `a boot (${afterBoot.rows} rows, ${afterBoot.cold} cold, the worker's own trims), a rebuild swap and a scan's pass past the ceiling: ${whole} whole trims on the hub's instance (the pass's trim ran through its steps: «${c1.lastTrim && c1.lastTrim.end}»); _trimHot's callers are _trimOwed, for an instance that is not the hub's, and the pass's own trim in a WORKER THREAD only (B-360d cut 3: never the hub's instance) — _trimOwed, for an instance that is not the hub's`);
@@ -372,30 +372,31 @@ try {
     await p1;
     const perSlice = Math.ceil((1 << 20) / minLine) + 1, maxStep = Math.max(...steps);
     const sigA = (u) => { const c = u._evCache; return JSON.stringify([c.events.length + c.cold.n, [...c.rids].sort().slice(0, 50), c.hotBytes]); };
-    ok(steps.length >= 3 && maxStep <= perSlice && firstTick <= perSlice && hub._evCache.events.length + hub._evCache.cold.n === 14000 && sigA(hub) === sigA(rel), `the hub took the 12 000 appended rows in ${steps.length} steps of ≤ ${maxStep} rows (one 1 MiB slice ≤ ${perSlice}), its cache = a synchronous load's`);
+    ok(steps.length >= 3 && maxStep <= perSlice && firstTick === 0 && hub._evCache.events.length + hub._evCache.cold.n === 14000 && sigA(hub) === sigA(rel), `the hub took the 12 000 appended rows in ${steps.length} steps of ≤ ${maxStep} rows (one 1 MiB slice ≤ ${perSlice}), none in the turn that asked, its cache = a synchronous load's`);
     ok(relN.n === 12000, `control (the release's road — the next sync reader): ${relN.n} rows taken in ONE call ⇒ RED`);
     writeRows(Array.from({ length: 12000 }, () => mkRow(T - Math.floor(rnd() * DAY)))); hub._evCache.checkedAt = 0;
-    const p2 = hub._absorbStepped(); const before = hubN.n; hub._loadEvents(); const tookOver = hubN.n - before;
+    const p2 = hub._absorbStepped(), begun = hubN.n; for (const end = performance.now() + 5000; !hub._evCache.pending && performance.now() < end;) await new Promise((r) => setImmediate(r)); // its first slice has landed, the rest waits in memory
+    const before = hubN.n; hub._loadEvents(); const tookOver = hubN.n - before;
     await p2;
-    ok(tookOver > 0 && tookOver * minLine <= 8 * (1 << 20) && hub._evCache.events.length + hub._evCache.cold.n === 26000 && !hub._evCache.pending, `a sync reader mid-way takes over ${tookOver} rows — within TAKEOVER_MAX_BYTES (8 slices), the rest of the pass with it`);
+    ok(before > begun && tookOver > 0 && tookOver * minLine <= 8 * (1 << 20) && hub._evCache.events.length + hub._evCache.cold.n === 26000 && !hub._evCache.pending, `a sync reader mid-way takes over ${tookOver} rows — within TAKEOVER_MAX_BYTES (8 slices), the rest of the pass with it`);
     // MORE THAN THE TAKEOVER BOUND LEFT (the adversarial read's must): an async reader WAITS for the absorb — never a promise
-    // already settled (the boot's warm), which a reader that asks again turned into a microtask loop; a stale small reading of
-    // what is left never lets a sync reader take it all; bytes that come mid-absorb are taken by the pass it chains
+    // already settled (the boot's warm), which a reader that asks again turned into a microtask loop; a sync reader takes
+    // nothing over and the ledger says «loading»; bytes that come mid-absorb are taken by the pass it chains
     const big = mkA(); big.firstLoadInWorker = true; big.takeoverMaxBytes = 64 * 1024;
     const nBig = big._evCache.events.length + big._evCache.cold.n;
     writeRows(Array.from({ length: 12000 }, () => mkRow(T - Math.floor(rnd() * DAY)))); big._evCache.checkedAt = 0;
-    big._evCache.loading = { bytesLeft: 1, at: T }; // a stale reading from before
-    const bigN = counted(big), pb = big._absorbStepped(), w = big._waitBigWarm(), before2 = bigN.n; big._loadEvents(); const tookBig = bigN.n - before2;
+    const bigN = counted(big), pb = big._absorbStepped(); for (const end = performance.now() + 5000; !big._evCache.pending && performance.now() < end;) await new Promise((r) => setImmediate(r));
+    const w = big._waitBigWarm(), named = big.ledgerLoading(), before2 = bigN.n; big._loadEvents(); const tookBig = bigN.n - before2;
     const raceOf = (p0) => Promise.race([p0.then(() => 'settled'), new Promise((r) => setImmediate(() => r('waiting')))]);
-    const firstLook = await raceOf(w);
-    const stillRunning = !!big._evCache.absorbing;
+    const firstLook = await raceOf(w || Promise.resolve());
+    const stillRunning = !!big._evCache.absorbing; big._evCache.loading = null;
     const rel5 = Object.create(big); rel5._waitBigWarm = function () { if (this._booting()) return this._bootWait(); return this._pendingLeft() > this._takeoverMax() ? this.warmSettled() : null; }; // the release's body
     const relLook = await raceOf(rel5._waitBigWarm() || Promise.resolve());
     writeRows(Array.from({ length: 500 }, () => mkRow(T - Math.floor(rnd() * DAY)))); const chained = big._absorbStepped(); // bytes that come mid-absorb
     const agg = await big.aggregateAsync({ from: T - 20 * DAY, to: T + DAY, rows: true }); await pb; await chained;   // the row road (B-360d unit 1)
-    ok(w === big._evCache.absorbing || firstLook === 'waiting', 'an async reader mid-absorb (more than the takeover bound left) gets the absorb to wait for');
+    ok(firstLook === 'waiting' && named && named.bytesLeft > 0, 'an async reader mid-absorb (more than the takeover bound left) gets the absorb to wait for, and the ledger says «loading»', { firstLook, named });
     ok(firstLook === 'waiting' && tookBig === 0 && agg && agg.totals && agg.totals.requests === nBig + 12500 && big._evCache.events.length + big._evCache.cold.n === nBig + 12500 && !big._evCache.absorbing,
-      `…it waits (${firstLook}), a sync reader takes over nothing past the bound (${tookBig} rows — a stale small reading reset), the bytes that came mid-absorb are taken by the pass it chains: ${agg && agg.totals && agg.totals.requests} rows answered`);
+      `…it waits (${firstLook}), a sync reader takes over nothing past the bound (${tookBig} rows), the bytes that came mid-absorb are taken by the pass it chains: ${agg && agg.totals && agg.totals.requests} rows answered`);
     ok(stillRunning && relLook === 'settled', `control (the release's _waitBigWarm — the boot's warm, ended): «${relLook}» before one loop turn while the absorb still ran (${stillRunning}) ⇒ RED (a reader that asks again loops in microtasks); a reverted cure hangs this suite, and the suite watchdog names it`);
     // a pass that ends inside its first step (nothing new) never leaves a settled promise behind: the next append is still taken stepped
     const none = big._absorbStepped(); await none;

@@ -115,7 +115,7 @@ console.log(`fixture: a real-shape ledger, ${fx.rows} rows, ${(fx.bytes / 1e6).t
 console.log('① the first second: every sync reader answers «loading», no line parsed or hashed on the loop');
 async function firstSecond(UH, flag) {
   const d = copyOf(), u = flag ? hub(UH, d) : base(UH, d), m0 = snap(), t0 = Date.now(), a = {};
-  a.loading = u.ledgerLoading();
+  a.loading = u.ledgerLoading(); const words = u._evCache && u._evCache.loading; // the words of THIS load: the count of its bytes comes in off the loop
   a.rows = rowsOf(u).length;
   a.count = u._evCountUpTo(Infinity);
   const has = (m) => typeof u[m] === 'function'; // an older tree (the RED on 5c77612ef) lacks some readers: each one it has is asked
@@ -127,11 +127,12 @@ async function firstSecond(UH, flag) {
   a.ms = Date.now() - t0; a.meter = since(m0);
   const { said } = await quiet(() => (typeof u.bootLoadSettled === 'function' ? u.bootLoadSettled() : Promise.resolve()));
   a.after = { count: u._evCountUpTo(Infinity), loading: u.ledgerLoading(), said };
+  if (flag) { await until(() => words.bytesLeft != null, 5000); a.counted = words.bytesLeft; }
   return a;
 }
 {
   const a = await firstSecond(UsageHistory, true), bytes = shards(fx.dir).reduce((t, f) => t + fs.statSync(path.join(ledgerDir(fx.dir), f)).size, 0);
-  ok(gateOf(a.loading) && a.loading.booting === true && a.loading.bytesLeft === bytes && gateOf(a.loadingAfter) && verdictOf(a.loadingAfter.booting), `① ledgerLoading() before any other ask: ${JSON.stringify(a.loading)} — the bytes left = the ledger's ${bytes}`);
+  ok(gateOf(a.loading) && a.loading.booting === true && a.loading.bytesLeft === null && a.counted === bytes && gateOf(a.loadingAfter) && verdictOf(a.loadingAfter.booting), `① ledgerLoading() before any other ask: ${JSON.stringify(a.loading)} — its files are counted off the loop (B-9a2a): ${a.counted} = the ledger's ${bytes}`);
   ok(a.rows === 0 && a.count === 0 && a.knows === false && a.wm === 0 && a.hosts === 0, `① the readers answer from the empty «loading» cache: rows ${a.rows}, count ${a.count}, knows ${a.knows}, watermarks ${a.wm}, host accounts ${a.hosts}`);
   ok(gateOf(a.cost) && a.cost.partial === true, `① a cost sum says partial (never a final 0): ${JSON.stringify(a.cost).slice(0, 160)}`);
   ok(a.meter.take === 0 && a.meter.hash === 0 && a.meter.firstLoads === 0, `① NO line parsed (${a.meter.take}) or hashed (${a.meter.hash}) on the loop, no load pass (${a.meter.firstLoads}), all asked in ${a.ms} ms`);
@@ -179,7 +180,7 @@ async function during(UH, tag) {
     let r = await u.ingestRemoteEvents('host-d', 'D', deviceRow(`req_dev_${tag}`) + '\n'); // a device's stream lands
     if (r && r.deferred) { await u.ingestIndexSettled?.(); r = await u.ingestRemoteEvents('host-d', 'D', deviceRow(`req_dev_${tag}`) + '\n'); }
     between.unshift({ rows: rowsOf(u).length, knows: ['req_before_read_', 'req_after_read_', 'h:host-d:req_dev_'].map((p) => u.ledgerKnowsId(p + tag)), loading: !!u.ledgerLoading(), first: r });
-    await u.bootLoadSettled();
+    await u.bootLoadSettled(); await u.whenWarm(); // B-9a2a: the rows appended meanwhile are read off the loop after the swap; the whole ledger is whenWarm's word
   });
   const rows = rowsOf(u), n = (rid) => rows.filter((e) => e.rid === rid).length;
   return { u, between, said, total: rows.length, n: { before: n(`req_before_read_${tag}`), after: n(`req_after_read_${tag}`), dev: n(`h:host-d:req_dev_${tag}`), rewritten: n(JSON.parse(allLines[allLines.length - 2]).rid) } };
@@ -260,7 +261,7 @@ async function pool(mutate) {
   await sleep(50);
   o.held = [gate.holds(), gate.holds()]; // a conversation hits a wall (+5 s), and another
   o.heldRows = u._evCountUpTo(Infinity);
-  await quiet(() => u.bootLoadSettled()); for (let i = 0; i < 5; i++) await turn();
+  await quiet(() => u.bootLoadSettled()); if (o.held[0]) await until(() => o.wholes, 5000); for (let i = 0; i < 5; i++) await turn();
   o.at = { whole: o.wholeAt != null ? o.wholeAt - t0 : null, swap: swapAt != null ? swapAt - t0 : null }; o.said = said;
   return o;
 }
@@ -268,7 +269,7 @@ async function pool(mutate) {
   const r = await pool();
   ok(r.run === 'waiting' && r.held[0] === true && r.held[1] === true && r.heldRows === 0, `⑤ while it loads the sweep waits (${r.run}) and the automatic decision is held at the wall (${r.held})`);
   ok(r.wholes === 1 && r.at.whole >= 400 && r.at.whole >= r.at.swap && r.wholeRows === fx.rows && r.wholeLoading === null, `⑤ the load lands at +${r.at.swap} ms ⇒ the pools are decided again ONCE (onWhole ×${r.wholes} at +${r.at.whole} ms), on the whole ledger (${r.wholeRows} rows)`);
-  ok(r.sweeps === 1 && r.sweptRows === fx.rows && r.said.length === 1 && verdictOf(/ledger still loading \(\d+ MiB left\)/.test(r.said[0])), `⑤ the queued sweep ran once on the whole ledger (${r.sweptRows} rows); said once: «${r.said[0]}»`);
+  ok(r.sweeps === 1 && r.sweptRows === fx.rows && r.said.length === 1 && verdictOf(/^ledger still loading( \(\d+ MiB left\))? — the anchor sweep/.test(r.said[0])), `⑤ the queued sweep ran once on the whole ledger (${r.sweptRows} rows); said once: «${r.said[0]}»`);
   const R = await pool((u) => { u._warmLoading = () => null; });
   ok(R.held[0] === false && R.heldRows === 0, `control (a ledger that does not say it is loading): the wall is decided on an empty ledger (held ${R.held[0]}, ${R.heldRows} rows) ⇒ RED`);
 }

@@ -293,6 +293,9 @@ const TAIL_STEP_BYTES = WARM_SLICE_BYTES;
 const PASS_TRIM_FACTOR = 1.5;
 const LINE_MAX_BYTES = TAIL_STEP_BYTES;
 const TAKEOVER_MAX_BYTES = 8 * WARM_SLICE_BYTES;
+// B-9a2a: the hub's look at its ledger's files, off the loop — at most one in LOOK_EVERY_MS; sizes an append of its own ran into are read again
+// after LOOK_PAUSE_MS, LOOK_TRIES times; rows it appended and could not read back for ROWS_LATE_MS are said («loading»), never left out in silence
+const LOOK_EVERY_MS = 1000, LOOK_TRIES = 5, LOOK_PAUSE_MS = 20, ROWS_LATE_MS = 5000;
 // r3: EVERY state a paused shard's remedy can be in — the notice (src/server/ledger-shape-notice.js D_NOW) and the Usage
 // window (src/lib/usage-ledger-note.js) each have a row for every one (test-ledger-whole-law ⑨ walks this list)
 const REMEDY_STATES = Object.freeze(['running', 'judging', 'failed', 'not-rewritten', 'insufficient', 'proven-over', 'ids', 'none']);
@@ -1125,6 +1128,7 @@ class UsageHistory {
       if (markGen != null) this._markCommittedGen = markGen;   // r10737 R4: the cursor write that holds this commit removes its mark when it LANDS
       this._writeCursors(deadFacts);
       this._liftCaps();   // the readers read on: every row of the pass is in its shard, the cursors handed to the writer
+      if (appendedNow) this._owe();
       if (markGen != null && this._cursorsJson === JSON.stringify(this._cursors)) await this._clearUnlandedIf(markGen);   // already on disk (nothing owed)
       if (appendedNow) await this._absorbStepped(); // usage-cpu U5: the rows it appended are in the cache, taken a slice a turn, before the scan settles
       this._lastScan = Date.now(); left = walk.unread || null;
@@ -1254,6 +1258,7 @@ class UsageHistory {
           for (const x of keep) batch.delete(x.rid);   // a repair renamed its rewrite in under these rows: judged again against the new file
           continue;
         } finally { ix.appending = false; if (this._evCache) this._evCache.checkedAt = 0; } // our own append ⇒ next _loadEvents re-checks (2.369.36 throttle)
+        this._owe();
         for (const e of keep) ix.rids.add(e.rid); ix.rows = (ix.rows || 0) + keep.length; // the index knows what it appended (and where the shard ends now)
         // r12634 h4 (lane lg-providers, 主开发 r12671): a stat that FAILED after the append cannot say where the shard ends now — the month's
         // index is DROPPED (read again whole at the next ingest, off the loop where large: each row counted once), never its old size kept
@@ -1277,38 +1282,143 @@ class UsageHistory {
     try { console.warn(`[usage] the usage ledger file of ${path.basename(shard).slice(7, 14)}: its size after an append could not be read (${(e && e.code) || 'ESTAT'}) — its ingest index is read again whole at the next ingest (each row counted once)`); } catch { }
   }
   /** usage-cpu U5 — THE BYTES THE HUB APPENDED ARE TAKEN STEPPED: a scan's (or a host batch's) new shard bytes were taken by the
-   *  NEXT sync reader's pass, every slice in its one turn (1.5 s held). The hub's ledger (`firstLoadInWorker`) now takes them in
-   *  a pass of WARM_SLICE_BYTES a loop turn — the boot warm's `pending` road: a reader that comes meanwhile takes over only
-   *  while ≤ TAKEOVER_MAX_BYTES are left (past it the async readers wait and a sync one answers from the rows loaded so far,
-   *  named), and the pass's trim is its own steps (_trimOwed). Elsewhere the next reader takes them, as before. → a promise
-   *  that resolves when they are in the cache. `c.absorbed` = the rows each step took (test-usage-trim §7). An async reader that must wait (more than the takeover bound
-   *  left) waits for THIS pass (_waitBigWarm), never for a boot warm that already ended. */
+   *  NEXT sync reader's pass, every slice in its one turn (1.5 s held). The hub's ledger (`firstLoadInWorker`) takes them in a pass of
+   *  WARM_SLICE_BYTES a loop turn. Elsewhere the next reader takes them, as before. → a promise that resolves when they are in the
+   *  cache. `c.absorbed` = the rows each step took (test-usage-trim §7).
+   *  B-9a2a — NOR IS THE DISK ASKED ON THE LOOP: the folder's listing, a stat a shard, the append-only proof and the new bytes were read
+   *  in the turn of whichever reader came first in a second: a disk that did not answer held the whole hub, a second look after
+   *  the first. Now ONE pass at a time (`c.absorbing`) looks ASIDE (_lookAside), then lands what it found; every reader answers from what is
+   *  loaded, as at the start. Up to TAKEOVER_MAX_BYTES the new bytes are read whole BEFORE the first row lands, so a sync reader that
+   *  comes between two steps lands the rest itself, from memory (_loadEvents): it never counts half a pass. More than that is read
+   *  a slice at a time and is «loading» until its end (ledgerLoading; the async readers wait for this pass). */
   _absorbStepped() {
     const c = this._evCache;
-    if (!this.firstLoadInWorker || !c || c.booting || this._pinDepth > 0) return Promise.resolve();
-    if (c.absorbing) { c.absorbAgain = true; c.loading = null; return c.absorbing; } // bytes that came after its shards were read: taken by the next pass, which this promise waits for (what is left read again)
-    c.checkedAt = 0; c.loading = null; // the reading of what is left belongs to THIS pass (a stale small one would let a reader take it all in one tick)
-    const gen = this._loadSteps(WARM_SLICE_BYTES, TRIM_BATCH_ROWS), steps = c.absorbed = [];
-    // THE PROMISE IS THE CACHE'S BEFORE THE FIRST STEP RUNS (the second read's must): a pass that ends inside its first step
-    // (no new bytes, a throw) clears it — never a settled promise left there that every later ask would return
-    let resolve; const p = c.absorbing = new Promise((r) => { resolve = r; });
-    {
-      const end = () => { if (c.pending === gen) c.pending = null; if (c.absorbing === p) c.absorbing = null; if (c.absorbAgain && this._evCache === c) { c.absorbAgain = false; this._absorbStepped().then(resolve); } else resolve(); };
-      const step = () => {
-        try {
-          if (this._evCache !== c) { try { gen.return(); } catch { } return end(); }
-          if (c.pending === gen) c.pending = null;
-          const n0 = c.events.length + c.cold.n, r = gen.next();
-          steps.push(c.events.length + c.cold.n - n0);
-          if (r.done) return end();
-          c.pending = gen; setImmediate(step);
-        } catch (e) { try { console.warn(`[usage] the ledger's new rows could not be taken stepped (${(e && e.message) || e}) — the next reader takes them`); } catch { } end(); }
-      };
-      if (c.pending) { // a warm already holds a pass: the rows come with it
-        const left = c.pending; const wait = () => { if (c.pending !== left || this._evCache !== c) return step(); setImmediate(wait); }; setImmediate(wait);
-      } else step();
+    if (!this.firstLoadInWorker || !c || c.booting) return Promise.resolve();
+    this._owe();
+    return this._absorb(c);
+  }
+  /** Rows of this hub's own are in a shard and not in the cache yet (rowsUnderWay): owed until a pass that BEGAN after them has landed. */
+  _owe() { const c = this._evCache; if (!this.firstLoadInWorker || !c || c.booting) return; c.owed = (c.owed || 0) + 1; c.owedAt ??= performance.now(); }
+  /** The one pass under way, or a new one → a promise that never rejects. */
+  _absorb(c) {
+    if (c.absorbing) return c.absorbing;
+    c.absorbed = [];
+    const p = this._absorbPasses(c).finally(() => { if (c.absorbing === p) c.absorbing = null; });
+    return (c.absorbing = p);
+  }
+  async _absorbPasses(c) {
+    for (;;) { // rows that came while a pass ran are taken by the next one, which the same promise waits for
+      const owed = c.owed || 0;
+      let ok = false;
+      try { ok = await this._absorbPass(c); } catch (e) {
+        if (!this._lookSaid) { this._lookSaid = true; console.warn(`[usage] the usage ledger's files could not be read (${(e && e.code) || (e && e.name) || 'error'}) — the usage figures stay as they were last read; they are looked at again at the next ask (said once until they are read)`); }
+      }
+      if (!ok || this._evCache !== c) return;
+      this._lookSaid = false;
+      if ((c.owed || 0) === owed) { c.owedAt = null; return; }
     }
-    return p;
+  }
+  /** ONE PASS: the look aside, then its rows a slice a turn → true when all it saw has landed. */
+  async _absorbPass(c) {
+    c.checkedAt = Date.now();
+    const look = await this._lookAside(c);
+    if (!look || this._evCache !== c) return false;
+    if (!c.whole) { // no whole cache to keep serving, and a shard is no longer the one it read: dropped; the next ask starts the first load again, off the loop
+      const gone = [...c.consumed.keys()].find((fn) => !look.shards.has(fn)), why = gone ? `a shard vanished (${gone})` : [...look.shards.values()].map((at) => at && at.why).find(Boolean);
+      if (why) { this._rebuildInWorker(why, c); return false; }
+    }
+    const gen = this._loadSteps(WARM_SLICE_BYTES, TRIM_BATCH_ROWS, look);
+    c.look = look;
+    try {
+      for (;;) {
+        if (c.pending === gen) c.pending = null;
+        const n0 = c.events.length + c.cold.n, r = gen.next();
+        c.absorbed.push(c.events.length + c.cold.n - n0);
+        if (r.done) return look.landed && look.whole;
+        c.pending = gen;
+        if (r.value) { const { fn, from, to } = r.value, at = look.shards.get(fn); at.buf = null; at.buf = await this._readAside(fn, at.st, from, to); at.from = from; if (!at.buf) return false; }
+        else await new Promise((res) => setImmediate(res));
+        if (this._evCache !== c) return false;
+      }
+    } finally {
+      if (c.pending === gen) c.pending = null;
+      c.look = null;
+      if (!look.landed) { try { gen.return(); } catch { } if (look.big) c.owedAt ??= performance.now(); } // part of a long pass stands in the cache: under way until one lands whole
+    }
+  }
+  /** THE SHARDS AS THEY ARE NOW, asked off the loop, one after the other (never four of the thread pool's four threads on a disk that
+   *  does not answer) → Map(file name → its stat, or null: not read). «No folder yet» is no shard; any other error is thrown. */
+  async _shardStats() {
+    let names = [];
+    try { names = await fs.promises.readdir(this.dir); } catch (e) { if (!e || e.code !== 'ENOENT') throw e; }
+    const out = new Map();
+    for (const f of names.filter((x) => /^events-\d{4}-\d{2}\.ndjson$/.test(x)).sort()) out.set(f, await fs.promises.stat(path.join(this.dir, f)).catch(() => null));
+    return out;
+  }
+  /** THE LOOK: what the shards hold past the cache's places, as ONE instant would show it → { shards: Map(name → { st, why | lim, from, buf }),
+   *  left, big, whole }, or null (looked at again at the next ask).
+   *  NO HALF BATCH (what a synchronous look had for nothing): a shard with an append in flight, or in a commit under way, is read up to its size
+   *  before it; an append that BEGAN while the sizes were being read makes them no one instant, so they are read again — only a commit's own
+   *  shards may grow meanwhile, since nothing past its caps is read. */
+  async _lookAside(c) {
+    let stats, was, caps;
+    for (let tries = 0; ; tries++) {
+      was = this._lanes.standing(); caps = this._commitCaps;
+      stats = await this._shardStats();
+      if (this._evCache !== c) return null;
+      if (!this._lanes.begunSince(was).some((fn) => !(caps && caps.has(fn)))) break;
+      if (tries >= LOOK_TRIES) return null;
+      await new Promise((res) => { setTimeout(res, LOOK_PAUSE_MS).unref?.(); });
+    }
+    const shards = new Map(), look = { shards, left: 0, big: false, whole: true, landed: false };
+    for (const [fn, st] of stats) {
+      shards.set(fn, null);
+      if (!st) { look.whole = false; continue; }
+      const consumed = c.consumed.get(fn) || 0, mark = c.marks.get(fn);
+      let holds = true;
+      if (consumed && mark && mark.ino === st.ino && st.size > consumed && mark.probe && mark.probe.length) {
+        const b = await this._readAside(fn, st, consumed - mark.probe.length, consumed);
+        if (!b || this._evCache !== c) return null; // another file by now: the next look sees it whole
+        holds = b.equals(mark.probe);
+      }
+      const says = this._shardSays(c, fn, st, was.before.get(fn), caps ? caps.get(fn) : undefined, () => holds);
+      shards.set(fn, { st, ...says, from: consumed, buf: null });
+      if (!says.why) look.left += says.lim - consumed;
+    }
+    look.big = look.left > this._takeoverMax();
+    if (!look.big) for (const [fn, at] of shards) if (at && !at.why && at.lim > at.from) {
+      at.buf = await this._readAside(fn, at.st, at.from, at.lim);
+      if (!at.buf || this._evCache !== c) return null;
+    }
+    return look;
+  }
+  /** [from, to) of a shard off the loop, out of the very file the look saw → a Buffer, or null (another file by now, or shorter). */
+  async _readAside(fn, st, from, to) {
+    const fh = await fs.promises.open(path.join(this.dir, fn), 'r');
+    try {
+      if ((await fh.stat()).ino !== st.ino) return null;
+      const b = Buffer.alloc(to - from);
+      return (await readExact(fh, b, 0, b.length, from)) === b.length ? b : null;
+    } finally { try { await fh.close(); } catch (e) { console.warn(`[usage] ${fn}: its read handle did not close (${(e && e.code) || e})`); } }
+  }
+  /** Rows this hub appended that its cache does not hold yet → { underWay, bytesLeft }, else null. They land in ms; past ROWS_LATE_MS (a disk that does
+   *  not answer) the whole ledger says «loading» (ledgerLoading). The pool engine's two money writers wait for them at once (wholeLedgerGate). */
+  rowsUnderWay() { const c = this._evCache; return c && !c.booting && c.owedAt != null ? { underWay: true, bytesLeft: c.look ? c.look.left : 0 } : null; }
+  _rowsLate() { const r = this.rowsUnderWay(); return r && performance.now() - this._evCache.owedAt >= (this.rowsLateMs || ROWS_LATE_MS) ? { ...r, late: true, at: Date.now() } : null; }
+  /** The end of the pass that takes them — or, when the last one failed, of a new one after a pause (a waiter that asks again never spins). */
+  _rowsIn() {
+    if (!this.rowsUnderWay()) return null;
+    const c = this._evCache;
+    return c.absorbing || new Promise((res) => { setTimeout(() => { if (this._evCache === c) this._absorb(c).then(res); else res(); }, LOOK_EVERY_MS).unref?.(); });
+  }
+  /** An ASYNC reader's wait: a pass past the takeover bound; else this hub's own rows under way, at most ROWS_LATE_MS after they were appended. */
+  _readerWait() {
+    const big = this._waitBigWarm();
+    if (big || !this.rowsUnderWay()) return big;
+    const left = this._evCache.owedAt + (this.rowsLateMs || ROWS_LATE_MS) - performance.now();
+    if (!(left > 0)) return null;
+    let t = null;
+    return Promise.race([this._rowsIn(), new Promise((res) => { t = setTimeout(res, left); t.unref?.(); })]).finally(() => clearTimeout(t));
   }
 
   // ── L0: the cursor store (design 011) ──────────────────────────────────────
@@ -1641,6 +1751,12 @@ class UsageHistory {
     // the hub's ledger (`firstLoadInWorker`) takes its FIRST load in the fold worker — the road a reload takes — and every reader
     // meanwhile answers from an empty cache that says «loading» (ledgerLoading ⇒ {booting}); no line is read on the loop.
     if (this._booting()) return this._bootLoad();
+    if (this.firstLoadInWorker) { // B-9a2a: the hub's readers never touch the disk — what a pass has in memory is landed here to its end, else what is loaded answers, a look started at most once in LOOK_EVERY_MS
+      const c = this._evCache, held = c.pending;
+      if (held && c.look && !c.look.big) { c.pending = null; for (let r = held.next(); !r.done; r = held.next()); }
+      else if (!c.absorbing && Date.now() - (c.checkedAt || 0) >= LOOK_EVERY_MS) this._absorb(c);
+      return this._evCache.events;
+    }
     // a reader during the stepped boot warm (B-1319, warmStepped): it takes the warm's pass over and finishes it HERE,
     // in its own tick — a money reader never answers from half a ledger. Lane ledger-dedup-law (the latent twin): only
     // while ≤ TAKEOVER_MAX_BYTES are left (≈ 8 steps, inside the boot law) — past it the warm keeps its pass, the async
@@ -1664,7 +1780,8 @@ class UsageHistory {
     if (!this._evCache) {
       this.ledgerGen = (this.ledgerGen || 0) + 1;
       this._evCache = this._newCache(); this._evCache.booting = true; this._evCache.checkedAt = Infinity;
-      this._evCache.loading = { booting: true, at: Date.now(), bytesLeft: this._unreadBytes() };
+      const L = this._evCache.loading = { booting: true, at: Date.now(), bytesLeft: null }; // the ledger's bytes, once counted (off the loop)
+      this._shardStats().then((m) => { L.bytesLeft = [...m.values()].reduce((n, st) => n + (st ? st.size : 0), 0); }, () => { });
     }
     const b = this._boot || (this._boot = { at: Date.now(), tries: 0, fails: 0, retryAt: 0, job: null, tryP: null, err: null, done: null, landed: null, awaited: false, timer: null });
     if (!b.done) b.done = new Promise((r) => { b.landed = r; });
@@ -1741,10 +1858,35 @@ class UsageHistory {
     const b = this._boot;
     return !b ? null : b.job ? this._withinTry(b.tryP, () => { throw this._bootRunErr(b); }, b) : Promise.reject(this._bootErr(b)); // follow-up: a hung try ⇒ LOADING at its deadline
   }
+  /** What a shard's stat says of the bytes the cache took from it (both roads: the pass's own turn, the hub's look aside) → { why } — it was
+   *  rewritten — or { lim }: how far it may be read now. `flying`: its size before an append of our own in flight; `commitCap`: before a
+   *  commit's slices; `holds()`: are the bytes before the cache's place the ones it read. */
+  _shardSays(c, fn, st, flying, commitCap, holds) {
+    const consumed = c.consumed.get(fn) || 0, mark = c.marks.get(fn);
+    // r3 (verify #10/#11): every (shard, offset) the cache holds is only good while the shard is the SAME
+    // file grown by appends — another inode, a same-size rewrite (mtime moved, size not), or bytes before
+    // the old end that changed (the append-only proof: the old last line's tail still at its old offset)
+    // ⇒ rebuild from scratch. A shrink is a rewrite too (the 2026-09 rule). (B-574d: an append in flight moves the mtime before the size:
+    // the same size with a new mtime says nothing until it ended.)
+    if (consumed && (st.size < consumed || (mark && (mark.ino !== st.ino || (flying === undefined && st.size === consumed && mark.mtimeMs !== st.mtimeMs) || (st.size > consumed && !holds())))))
+      return { why: `${fn} was rewritten (${st.size < consumed ? 'it shrank' : mark.ino !== st.ino ? 'another file' : st.size === consumed ? 'same size, a new mtime' : 'bytes before its old end changed'})` };
+    // r10634 (9): a commit's slices in flight — its rows appear at its cursor write (NO HALF LEDGER); B-574d: nor half of an append in flight
+    const capAt = commitCap === undefined ? flying : flying === undefined ? commitCap : Math.min(commitCap, flying);
+    const lim = capAt !== undefined && capAt < st.size ? Math.max(capAt, consumed) : st.size;
+    return { lim };
+  }
+  /** [from, to) of a shard for a pass with a look: what it holds in memory — else YIELDED FOR (the driver reads it aside and steps again). */
+  *_heldBytes(look, fn, from, to) {
+    const at = look.shards.get(fn), has = () => (at.buf && from >= at.from && to <= at.from + at.buf.length ? at.buf.subarray(from - at.from, to - at.from) : null);
+    let b = has(); if (!b) { yield { fn, from, to }; b = has(); }
+    return b;
+  }
   /** THE LOAD PASS (one implementation, two drivers): `_loadEvents` runs it to the end in one call; `warmStepped` hands
    *  the loop back at every `yield` — after each `chunkBytes` slice of a shard (each slice lands whole: its lines taken,
-   *  the shard's place + append-proof moved past them) and between the heavy settle / sort steps. */
-  *_loadSteps(chunkBytes = Infinity, trimBatch = TRIM_BATCH_ROWS) {
+   *  the shard's place + append-proof moved past them) and between the heavy settle / sort steps.
+   *  With a `look` (the hub's third driver, _absorbPass) it asks the disk nothing: the look says what each shard holds, and bytes it does
+   *  not hold yet are YIELDED FOR, { fn, from, to } (_heldBytes). */
+  *_loadSteps(chunkBytes = Infinity, trimBatch = TRIM_BATCH_ROWS, look = null) {
     const stepped = chunkBytes !== Infinity;
     if (!this._evCache) this.ledgerGen = (this.ledgerGen || 0) + 1; // a rebuilt cache = a new generation (cost memos keyed on it, r4)
     if (!this._evCache) this._evCache = this._newCache();
@@ -1753,30 +1895,28 @@ class UsageHistory {
     // call — and the estimator calls it once per anchor PAIR (thousands per
     // learn) → ~90 openat/s on the main thread. The ledger only grows through
     // scan() (which drops the cache), so a 1s re-check throttle loses nothing.
-    if (Date.now() - (c.checkedAt || 0) < 1000) return c.events;
-    c.checkedAt = Date.now();
-    let files = [];
-    try { files = fs.readdirSync(this.dir).filter(f => /^events-\d{4}-\d{2}\.ndjson$/.test(f)).sort(); } catch {}
+    if (!look && Date.now() - (c.checkedAt || 0) < 1000) return c.events;
+    if (!look) c.checkedAt = Date.now();
+    let files = look ? [...look.shards.keys()] : [];
+    if (!look) try { files = fs.readdirSync(this.dir).filter(f => /^events-\d{4}-\d{2}\.ndjson$/.test(f)).sort(); } catch {}
     const pass = { seen: null, grew: false, cooled: false, added: 0 };
     // r3 (verify #13): a shard the cache read that is GONE ⇒ rebuild (every place in it is stale)
     // B-748f: with a whole cache the WORKER rebuilds (this pass goes on over the other shards); none yet ⇒ the first load starts over
     if (c.consumed.size) { const have = new Set(files); for (const fn of c.consumed.keys()) if (!have.has(fn)) { if (this._rebuildInWorker(`a shard vanished (${fn})`, c)) break; yield* this._loadSteps(chunkBytes, trimBatch); return; } }
     for (const fn of files) {
       const fp = path.join(this.dir, fn);
-      let st; try { st = fs.statSync(fp); } catch { continue; }
-      const consumed = c.consumed.get(fn) || 0, mark = c.marks.get(fn), flying = this._lanes ? this._lanes.before(fn) : undefined;   // B-574d: an append of our own in flight — the shard's size before it
-      // r3 (verify #10/#11): every (shard, offset) the cache holds is only good while the shard is the SAME
-      // file grown by appends — another inode, a same-size rewrite (mtime moved, size not), or bytes before
-      // the old end that changed (the append-only proof: the old last line's tail still at its old offset)
-      // ⇒ rebuild from scratch. A shrink is a rewrite too (the 2026-09 rule). (B-574d: an append in flight moves the mtime before the size:
-      // the same size with a new mtime says nothing until it ended.)
-      if (consumed && (st.size < consumed || (mark && (mark.ino !== st.ino || (flying === undefined && st.size === consumed && mark.mtimeMs !== st.mtimeMs) || (st.size > consumed && !probeHolds(fp, consumed, mark.probe)))))) {
-        const why = `${fn} was rewritten (${st.size < consumed ? 'it shrank' : mark.ino !== st.ino ? 'another file' : st.size === consumed ? 'same size, a new mtime' : 'bytes before its old end changed'})`;
+      let at = look ? look.shards.get(fn) : null;
+      if (!look) {
+        let st; try { st = fs.statSync(fp); } catch { continue; }
+        const from = c.consumed.get(fn) || 0, mark = c.marks.get(fn), flying = this._lanes ? this._lanes.before(fn) : undefined;   // B-574d: an append of our own in flight — the shard's size before it
+        at = { st, ...this._shardSays(c, fn, st, flying, this._commitCaps ? this._commitCaps.get(fn) : undefined, () => probeHolds(fp, from, mark.probe)) };
+      }
+      if (!at) continue; // listed, its stat not read
+      if (at.why) {
+        const why = at.why;
         if (this._rebuildInWorker(why, c)) continue; yield* this._loadSteps(chunkBytes, trimBatch); return; // B-748f: the worker rebuilds, this pass keeps the old rows of it; no whole cache yet ⇒ the first load starts over
       }
-      const commitCap = this._commitCaps ? this._commitCaps.get(fn) : undefined;   // r10634 (9): a commit's slices in flight — its rows appear at its cursor write (NO HALF LEDGER)
-      const capAt = commitCap === undefined ? flying : flying === undefined ? commitCap : Math.min(commitCap, flying);   // B-574d: nor half of an append in flight
-      const lim = capAt !== undefined && capAt < st.size ? Math.max(capAt, consumed) : st.size;
+      const { st, lim } = at, consumed = c.consumed.get(fn) || 0;
       if (lim === consumed) continue;
       if (!pass.seen) { // the first new bytes of this pass: slide the window (hourly, never under a walk), order the id indexes
         pass.seen = new Set();
@@ -1790,13 +1930,15 @@ class UsageHistory {
       // (no newline within LINE_MAX_BYTES: skipped, said once per shard)
       for (let from = consumed, step = stepped ? chunkBytes : (this.tailStepBytes || TAIL_STEP_BYTES); from < lim;) {   // tailStepBytes: a suite's slice size (test-usage-trim §6)
         const to = Math.min(lim, from + step);
-        let end = this._consumeRange(c, fn, fp, st, from, to, consumed, pass);
+        let end = this._consumeRange(c, fn, fp, st, from, to, consumed, pass, look && (yield* this._heldBytes(look, fn, from, to)));
         if (end === from) {
-          const nl = this._nextNewline(fp, to, Math.min(lim, from + LINE_MAX_BYTES));
-          if (nl >= 0) end = this._consumeRange(c, fn, fp, st, from, nl + 1, consumed, pass);
-          else if (lim - from > LINE_MAX_BYTES) end = this._skipRange(c, fn, fp, st, from, from + LINE_MAX_BYTES, consumed);
+          const far = Math.min(lim, from + LINE_MAX_BYTES), wide = look && (yield* this._heldBytes(look, fn, from, far));
+          const nl = !look ? this._nextNewline(fp, to, far) : wide.indexOf(10) < 0 ? -1 : from + wide.indexOf(10);
+          if (nl >= 0) end = this._consumeRange(c, fn, fp, st, from, nl + 1, consumed, pass, wide && wide.subarray(0, nl + 1 - from));
+          else if (lim - from > LINE_MAX_BYTES) end = this._skipRange(c, fn, fp, st, from, from + LINE_MAX_BYTES, consumed, wide);
           if (end === from) break; // an unfinished last row (or bytes that moved under the read): the next pass reads on from here
         }
+        if (look) look.left -= end - from;
         from = end;
         if ((this.passTrim ?? !isMainThread) && !stepped && !this.firstLoadInWorker && !pass.trimOff && !c.walking && c.hotBytes > this._ledgerHotMaxBytes() * PASS_TRIM_FACTOR) { pass.trimmed = (pass.trimmed || 0) + 1; this._trimHot(); if (!c.lastTrim || c.lastTrim.end !== 'moved') pass.trimOff = true; }   // B-360d cut 3: the pass trims as it reads (a trim that moved nothing — rows below the cut not coldable — is not asked again this pass)
         if (stepped) yield;
@@ -1813,18 +1955,22 @@ class UsageHistory {
       console.warn(`[usage] the ledger's cold columns passed their ${Math.round(this._coldMaxBytes() / CB.MB)} MB ceiling (${Math.round(c.cold.bytes() / CB.MB)} MB, ${c.cold.n} rows) — kept: the money readers' numbers never drop a row`);
     }
     c.whole = true; // a pass ran to its end: from now on a rebuild keeps serving this cache (B-748f)
+    if (look) look.landed = true;
     if (c.cells) c.cells.fixed = true; // (B-360d cells small) from now on the cells never grow on this thread: full ⇒ they stand down (_cellsStandDown)
   }
   /** One slice [from, to) of a shard's new bytes: its complete lines taken, the shard's place + append-proof moved past
    *  them (the proof = the last PROBE_BYTES before the place, never reaching back before this pass's start — what one
-   *  whole-tail read would have kept). Returns the new place; `from` when the slice holds no complete line. */
-  _consumeRange(c, fn, fp, st, from, to, passFrom, pass) {
-    let buf;
-    const fd = fs.openSync(fp, 'r');
-    try {
-      buf = Buffer.alloc(to - from);
-      fs.readSync(fd, buf, 0, buf.length, from);
-    } finally { fs.closeSync(fd); }
+   *  whole-tail read would have kept). Returns the new place; `from` when the slice holds no complete line. `given`: the slice's
+   *  bytes, read aside already (then nothing here asks the disk). */
+  _consumeRange(c, fn, fp, st, from, to, passFrom, pass, given = null) {
+    let buf = given;
+    if (!given) {
+      const fd = fs.openSync(fp, 'r');
+      try {
+        buf = Buffer.alloc(to - from);
+        fs.readSync(fd, buf, 0, buf.length, from);
+      } finally { fs.closeSync(fd); }
+    }
     const lastNl = buf.lastIndexOf(10); // complete lines only — a concurrent append may be mid-write
     if (lastNl < 0) return from;
     let sh = c.shardIx.get(fn);
@@ -1840,16 +1986,17 @@ class UsageHistory {
       at = nl + 1;
     }
     const end = from + lastNl + 1, p0 = Math.max(passFrom, end - PROBE_BYTES);
+    const tail = () => { const was = c.marks.get(fn).probe; return Buffer.concat([was.subarray(was.length - (from - p0)), buf.subarray(0, lastNl + 1)]); }; // a slice shorter than the proof: its start is the end of the proof the slice before it left
     c.consumed.set(fn, end);
-    c.marks.set(fn, { ino: st.ino, mtimeMs: st.mtimeMs, probe: p0 >= from ? Buffer.from(buf.subarray(p0 - from, lastNl + 1)) : readBytesSync(fp, p0, end) });
+    c.marks.set(fn, { ino: st.ino, mtimeMs: st.mtimeMs, probe: p0 >= from ? Buffer.from(buf.subarray(p0 - from, lastNl + 1)) : given ? tail() : readBytesSync(fp, p0, end) });
     return end;
   }
   /** Bytes with no newline within LINE_MAX_BYTES (a sparse or zero-filled region — no ledger row is near a MiB): the shard's
    *  place + append-proof move past them unread, said once per shard. → the new place. */
-  _skipRange(c, fn, fp, st, from, end, passFrom) {
+  _skipRange(c, fn, fp, st, from, end, passFrom, given = null) {
     const p0 = Math.max(passFrom, end - PROBE_BYTES);
     c.consumed.set(fn, end);
-    c.marks.set(fn, { ino: st.ino, mtimeMs: st.mtimeMs, probe: readBytesSync(fp, p0, end) });
+    c.marks.set(fn, { ino: st.ino, mtimeMs: st.mtimeMs, probe: given ? Buffer.from(given.subarray(p0 - from, end - from)) : readBytesSync(fp, p0, end) });
     c.skipped = (c.skipped || 0) + (end - from);
     if (!c.skipSaid) c.skipSaid = new Set();
     if (!c.skipSaid.has(fn)) { c.skipSaid.add(fn); console.warn(`[usage] ${fn}: ${end - from} bytes at offset ${from} hold no ledger row (no line end within ${LINE_MAX_BYTES} bytes) — skipped; the rows around them are read`); }
@@ -2497,7 +2644,7 @@ class UsageHistory {
     if (!rid) return null;
     try { this.scan(); } catch { } // throttled incremental — freshens just-streamed messages
     await this._walkUntil(until); // the walk yields (perf ⑥): answer from the SETTLED ledger — past the bound from the last one (the popup's «not in the ledger yet»)
-    await this._waitBigWarm(); // lane ledger-dedup-law: a big warm in flight is waited for, never taken over
+    await this._readerWait(); // lane ledger-dedup-law: a big warm in flight is waited for, never taken over (B-9a2a: and this hub's own rows on their way in)
     const evs = this._loadEvents();
     for (let i = evs.length - 1; i >= 0; i--) if (evs[i].rid === rid) return evs[i];
     const old = await this._coldFind(rid, (ev) => ev.rid === rid); // B-9428: a row older than the window
@@ -2523,7 +2670,7 @@ class UsageHistory {
     if (!mid) return null;
     try { this.scan(); } catch { }
     await this._walkUntil(until);
-    await this._waitBigWarm();
+    await this._readerWait();
     const evs = this._loadEvents();
     const suf = ':' + mid;
     for (let i = evs.length - 1; i >= 0; i--) {
@@ -2639,7 +2786,7 @@ class UsageHistory {
    *  out-of-memory / the deadline ⇒ an error every waiter gets (verify #1/#2). The queue holds ≤ 4 distinct
    *  folds (a 5th is refused) and a request that went away leaves it (verify #14). */
   aggregateAsync(opts = {}, { signal = null } = {}) {
-    const big = this._waitBigWarm(); // lane ledger-dedup-law: never a half ledger, never a takeover past the bound — wait for the warm
+    const big = this._readerWait(); // lane ledger-dedup-law: never a half ledger, never a takeover past the bound — wait for the warm (B-9a2a: and for this hub's own rows on their way in)
     if (big) return big.then(() => this.aggregateAsync(opts, { signal }));
     this._loadEvents();
     const c = this._evCache;

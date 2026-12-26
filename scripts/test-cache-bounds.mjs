@@ -478,7 +478,8 @@ console.log('§L11f the fields of a freshly loaded ledger cache: each counted by
     sortedLen: 'a scalar', sortedOf: 'a reference to the window\'s own rows', hostAcctVer: 'a scalar', hostAcctFloor: 'a scalar', loading: 'the load\'s words', gen: 'a scalar', sorted: 'the window\'s rows in ts order (the same objects)', sortedSz: 'one number per hot row',
     trim: 'a flag (a stepped trim in flight)', trimAgain: 'a flag', trimOwed: 'a flag', trimP: 'the trim in flight (one promise)', lastTrim: 'the last trim\'s dozen counts', fullSorts: 'a count', stuck: 'two scalars (the cut a trim found nothing coldable below)',
     hostAcctNewest: 'a scalar', hostAcctRows: 'a count of the dark-host index\'s rows (the index is its own row)', hostAcctDown: 'when the dark-host index was dropped + its count', overWarned: 'a flag', skipped: 'a count of bytes', skipSaid: 'the shard names already said (one per shard)',
-    absorbing: 'the absorb pass in flight (one promise)', absorbAgain: 'a flag', absorbed: 'the absorb pass\'s step counts (one entry a step, the pass\'s own)',
+    absorbing: 'the absorb pass in flight (one promise)', absorbed: 'the absorb pass\'s step counts (one entry a step, the pass\'s own)', owed: 'a count of the hub\'s own appends', owedAt: 'when the first of them not yet in the cache came',
+    look: 'the pass\'s look at the shards (its bytes ≤ the takeover bound, dropped at the pass\'s end)',
   };
   const keys = Object.keys(c), unknown = keys.filter((k) => !(k in COUNTED) && !(k in DECLARED));
   const missingRows = [...new Set(Object.values(COUNTED))].filter((n) => !rows.has(n));

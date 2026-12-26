@@ -152,7 +152,7 @@ ok(gateOf(/const _costMemos = new WeakMap\(\);/.test(ua)) && gateOf(/const _rows
 ok(verdictOf(/Math\.floor\(Math\.random\(\) \* m\.keys\.length\)/.test(ua)), 'eviction picks a RANDOM victim (a cyclic scan defeats FIFO/LRU completely)');
 ok(verdictOf(/typeof usageHistory\?\.pricingToken === 'function'/.test(ua)), 'a ledger that cannot version its prices is NOT memoized at all');
 const uhs = fs.readFileSync(path.join(REPO, 'src/usage-history.js'), 'utf8');
-ok(gateOf(/_sortedEvents\(\) \{/.test(uhs)) && gateOf(/if \(Date\.now\(\) - \(c\.checkedAt \|\| 0\) < 1000\) return c\.events;/.test(uhs)) && verdictOf(/if \(to && ev\.ts > to\) break;/.test(uhs)), 'usage-history has the sorted view, the 1s throttle and the early break');
+ok(gateOf(/_sortedEvents\(\) \{/.test(uhs)) && gateOf(/if \(!look && Date\.now\(\) - \(c\.checkedAt \|\| 0\) < 1000\) return c\.events;/.test(uhs)) && gateOf(/else if \(!c\.absorbing && Date\.now\(\) - \(c\.checkedAt \|\| 0\) >= LOOK_EVERY_MS\) this\._absorb\(c\);/.test(uhs)) && verdictOf(/if \(to && ev\.ts > to\) break;/.test(uhs)), 'usage-history has the sorted view, the 1s throttle (B-9a2a: on both roads, a reader\'s own pass and the hub\'s look aside) and the early break');
 ok(gateOf(/pricingToken\(\) \{/.test(uhs)) && verdictOf(/this\._priceTokFor === this\._pricing/.test(uhs)), 'usage-history exposes the price-table token, recomputed only when the table object is REPLACED');
 // The client half of inc-mtox23xw is the post-attach short-view rescue. Its
 // FUNCTIONAL coverage (the corroborated two readings, the harm bound) lives in
