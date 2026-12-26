@@ -1727,12 +1727,14 @@ async function keptRecordOf(key) {
 /** …WHERE ITS LAST RUN WORKED, from MEMORY ALONE (row B-11fa: a judge that waits for nothing): the last end this hub saw since its own start (conversation-ops `endedPlaceOf`: every one, whatever machine it
  *  was on), `sure`: no later run of it on this hub's roads ended; else the record kept of it, which says nothing of a run after it (one that ends by itself on a paired machine keeps none).
  *  `stoppedAt`, `ranAt` = when that run ended, and the latest moment at which it surely was (lastRanOf).
- *  → { cwd, hostId, stoppedAt, ranAt, sure? } | null: none is kept | { unread: true }: the earlier boots' records are not in memory yet, and none is there under this key (the ask starts that read, nothing awaited) */
+ *  `closedAt` = when the end of another run was written on that record: the hub's list of conversations is asked to be as new as that.
+ *  → { cwd, hostId, stoppedAt, ranAt, closedAt?, sure? } | null: none is kept | { unread: true }: the earlier boots' records are not in memory yet, and none is there under this key (the ask starts that read, nothing awaited) */
 const SAME_END_MS = 60000;   // a record is written, and dated, within this of the end it is of
 function keptPlaceOf(key) {
   const e = keptStopped.get(String(key || '')), f = e ? require('./resume-line.js').keptFacts(e) : null, n = require('./conversation-ops.js').endedPlaceOf(activeSessions, key);
-  if (n && (!f || (f.stoppedAt || 0) <= n.at + SAME_END_MS)) return { cwd: n.cwd, hostId: n.hostId, stoppedAt: n.at, ranAt: n.at, sure: true };
-  if (f) return { cwd: f.cwd, hostId: f.hostId, ...lastRanOf(e) };
+  const shut = f && e.meta.lastRan ? f.closedAt || 0 : 0;
+  if (n && (!f || (f.stoppedAt || 0) <= n.at + SAME_END_MS)) return { cwd: n.cwd, hostId: n.hostId, stoppedAt: n.at, ranAt: n.at, ...(shut > n.at ? { closedAt: shut } : {}), sure: true };
+  if (f) return { cwd: f.cwd, hostId: f.hostId, ...lastRanOf(e), ...(shut ? { closedAt: shut } : {}) };
   if (keptWhole) return null;
   if (!keptLoaded) loadKept();
   return { unread: true };

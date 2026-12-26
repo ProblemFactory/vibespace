@@ -1633,13 +1633,18 @@ const chainAsked = (f, what) => { try { return f(); } catch (e) { console.warn(`
 // kept, for an end that was refused leaves the run · `nameGone`: a window that leaves that conversation has its name saved there already (savePicksLeft)
 const typedNames = new WeakMap();   // session → { id: the conversation it was typed for, name, said }
 const shows = (s, id) => !!id && (s.backendSessionId === id || s.claudeSessionId === id);
+// …AND HOW MUCH ITS PROGRAM HAS WRITTEN (`much`: once it was enough it stays so, for the window's output lets its oldest go). A chat's output holds lines that are not the program's: a person's message, as this hub writes it and as the wrapper does, and the wrapper's word of
+// its own queue. A long first message would prove an id that was mistyped, so they are left out: by the line, off the output as it stands
+const NOT_ITS = /"_fromWebui":true|^.{0,160}"kind":"user"|"(?:type|kind)":"queue(?:_changed|d_input)"/;
+const wroteOf = (s) => { const out = String(s.buffer || ''); return s.mode === 'chat' && out.length > FINDS_NONE ? out.split('\n').reduce((n, l) => n + (NOT_ITS.test(l) ? 0 : l.length + 1), 0) : out.length; };
+const muchOf = (s) => { const t = typedRuns.get(s); return !!t && (t.much || (t.much = wroteOf(s) > FINDS_NONE)); };
 const typedRun = { begins: (s, name = '') => { const id = s.backendSessionId || s.claudeSessionId; typedRuns.set(s, { id, undo: null }); if (name) typedNames.set(s, { id, name }); },
   nameDue: (s, as = s) => { const n = typedNames.get(s); return n && shows(as, n.id) && !typedRun.unproven(s) && typedNames.delete(s) ? n.name : ''; }, nameGone: (s, id) => { if ((typedNames.get(s) || {}).id === id) typedNames.delete(s); },
-  nameUnsaid: (s) => { const n = typedNames.get(s); return !!n && !n.said && (n.said = true); }, named: (s) => typedNames.has(s), echoed: (s, size) => { const t = typedRuns.get(s); if (t) t.echo = (t.echo || 0) + size(); }, wrote: (s) => String(s.buffer || '').length - ((typedRuns.get(s) || {}).echo || 0),   // (`echoed`: what this hub itself wrote there, a person's message: no word of the program)
+  nameUnsaid: (s) => { const n = typedNames.get(s); return !!n && !n.said && (n.said = true); }, named: (s) => typedNames.has(s),
   notes: (s, note) => { const t = typedRuns.get(s); if (t) t.undo = chainAsked(note, 'noted'); }, found: (s) => { typedRuns.delete(s); },
-  lost: (s) => { const t = typedRuns.get(s), it = !!t && typedRun.wrote(s) <= FINDS_NONE, undo = it && t.undo; if (it) t.none = true; if (undo) { t.undo = null; chainAsked(undo, 'taken back'); } return it; },   // → was it such a run, whatever id its window goes by now (the line that says so may carry one of its own, which the hub adopts)
+  lost: (s) => { const t = typedRuns.get(s), it = !!t && !muchOf(s), undo = it && t.undo; if (it) t.none = true; if (undo) { t.undo = null; chainAsked(undo, 'taken back'); } return it; },   // → was it such a run, whatever id its window goes by now (the line that says so may carry one of its own, which the hub adopts)
   none: (s) => (typedRuns.get(s) || {}).none === true,   // (…and it was said)
-  is: (s) => { const id = (typedRuns.get(s) || {}).id; return !!id && (s.backendSessionId === id || s.claudeSessionId === id); }, unproven: (s) => typedRun.is(s) && typedRun.wrote(s) <= FINDS_NONE };   // (a window that shows another conversation by now is that one's)
+  is: (s) => { const id = (typedRuns.get(s) || {}).id; return !!id && (s.backendSessionId === id || s.claudeSessionId === id); }, unproven: (s) => typedRun.is(s) && !muchOf(s) };   // (a window that shows another conversation by now is that one's)
 function noteEnd(activeSessions, id, session) {
   const unread = session ? session._metaUnread : null, own = session && activeSessions.get(id) === session ? (unread ? unread.conv : addressableId(session)) : null; if (!own) return;
   let ends = lastEnds.get(activeSessions);

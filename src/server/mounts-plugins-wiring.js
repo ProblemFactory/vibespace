@@ -124,7 +124,7 @@ const keptPlaceIn = (cid) => {
 function lastPlaceOf(cid, record = null) {
   let at = record || {}, kept = null, two = false; const M = require('../task-membership.js'), there = (h) => (M.onOtherMachine(h) ? String(h) : ''), init = ownerStartGroups(at), when = Number(at.madeAt || at.endedAt || at.sessionCreatedAt) || 0;
   try { kept = keptPlaceIn(cid); } catch { kept = { unread: true }; }
-  if (kept && !kept.unread && when <= (kept.stoppedAt || 0) && (kept.sure || !there(at.hostId) || there(kept.hostId) === there(at.hostId))) at = { cwd: kept.cwd || (there(at.hostId) === there(kept.hostId) ? at.cwd : null), hostId: kept.hostId, endedAt: kept.stoppedAt || at.endedAt, sure: kept.sure === true };
+  if (kept && !kept.unread && when <= (kept.stoppedAt || 0) && (kept.sure || !there(at.hostId) || there(kept.hostId) === there(at.hostId))) at = { cwd: kept.cwd || (there(at.hostId) === there(kept.hostId) ? at.cwd : null), hostId: kept.hostId, endedAt: kept.stoppedAt || at.endedAt, closedAt: kept.closedAt, sure: kept.sure === true };
   else if (kept && !kept.unread && when <= (kept.stoppedAt || 0)) two = true;
   return { at, kept, init, two };
 }
@@ -159,7 +159,7 @@ function endedGroupsOf(tasks, cid, record = null) {
       const { stillReading } = require('../grant-model.js'), own = { ...owner, cwd: at.cwd || row.cwd }, others = [stoppedOwnerTasks(tasks, cid, { ...owner, hostId: null }), ...(own.cwd ? [stoppedOwnerGroupIds(tasks, cid, own, M.ownerSince(owner))] : [])], first = groups, late = ids.unread || others.some((l) => l.unread) || [first, ...others].some((l) => stillReading(l));
       unread = unread || others.some((l) => l.unread);
       if (others.some((l) => l.length !== first.length || l.some((id) => !first.includes(id)))) { groups = first.filter((id) => !stillReading([id]) && others.every((l) => l.includes(id))); unread = true;
-        const read = late ? false : Number(at.endedAt) > 0 ? listHolds(at.endedAt) : true; folderUnknown = read === true ? 'machines' : read; askAnew = !late && read === false; }   // (a row older than the end it is judged for says nothing yet: endedAt = when the kept record says it ended; a job's record has none, and its wake asks ownerListed)
+        const read = late ? false : Number(at.endedAt) > 0 ? listHolds(at.closedAt || at.endedAt) : true; folderUnknown = read === true ? 'machines' : read; askAnew = !late && read === false; }   // (a row older than the end it is judged for says nothing yet: endedAt = when the kept record says it ended; a job's record has none, and its wake asks ownerListed)
     }
   } catch { groups = []; unread = true; folderUnknown = false; }   // whichever ask threw: the reading before it never stands as sure, and asking again may tell
   if (kept && kept.unread) { groups = []; unread = askAnew = true; if (folderUnknown !== 'paused') folderUnknown = false; }   // where it ended is not in memory yet: what was found by «here» is no more sure than what was not, and «its folder is not known» is not the last word either
@@ -582,7 +582,7 @@ async function ownerListed({ now }) {
   const row = keptOwnerRow(now, { madeAt: Number.MAX_SAFE_INTEGER });
   const there = (h) => (require('../task-membership.js').onOtherMachine(h) ? String(h) : ''), known = keptPlaceIn(now), last = known && !known.unread ? known : kept;   // (in memory by now; an end that kept no record is known there alone)
   if (!last || there(last.hostId) === there(row && row.host)) return true;
-  return require('../routes/sessions').listAnew(last.stoppedAt || 0);
+  return require('../routes/sessions').listAnew(last.closedAt || last.stoppedAt || 0);
 }
 const isArchivedKey = (key) => { if (!persistenceRouter || typeof persistenceRouter.isArchived !== 'function') return false; const a = persistenceRouter.isArchived(key); return a === null ? null : !!a; };   // null = UNKNOWN (B-225b R3: the list is held — its doors refuse by name)   // persistence's ONE reader (in memory; a bare-id entry answers too)
 const unarchiveOwedOf = (key) => !!(persistenceRouter && typeof persistenceRouter.unarchiveOwed === 'function' && persistenceRouter.unarchiveOwed(key));   // taken out of the list a moment ago, not on the disk yet: read by a delivery's start and by a key's archive

@@ -105,7 +105,7 @@ function create({ resumeLine, seams, getStashHandover, spendGuard = null, identi
     if (heldNow) return { ok: false, outcome: 'held', code: 'held', why: String(heldNow).slice(0, 200) };
     { const went = wentOn(cid, key, facts); if (went) return went; }   // row B-8893: at the line's turn, never at the park: its id may change while the wake waits
     // the kept record read ONCE, through piece 4's reader (src/server/resume-line.js keptFacts): how it ended, who ended it, the account
-    const meta = facts && facts.kept ? { stopReason: facts.stopReason || null, stoppedAt: facts.stoppedAt || null, endedBy: facts.endedBy || null, accountId: facts.accountId || null, host: facts.hostId || null, byItself: facts.byItself || null, afterError: facts.afterError || null, deadFacts: facts.deadFacts || null } : null;   // B-882d: afterError
+    const meta = facts && facts.kept ? { stopReason: facts.stopReason || null, stoppedAt: facts.closedAt || facts.stoppedAt || null, endedBy: facts.endedBy || null, accountId: facts.accountId || null, host: facts.hostId || null, byItself: facts.byItself || null, afterError: facts.afterError || null, deadFacts: facts.deadFacts || null } : null;   // B-882d: afterError
     const verdict0 = D.deliveryResumeVerdict({ ...(facts || {}), archived: seams.isArchived(key) }, seams.rowOf(backend));
     const verdict = verdict0 && verdict0.code === 'archived' ? { ...verdict0, why: archivedWhy(key, verdict0.why) } : verdict0;
     const how = D.endedHow(meta);

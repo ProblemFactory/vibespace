@@ -120,7 +120,7 @@ const endGoal = (at) => (at && at.goalStated === true ? statedGoal({ goalStatus:
  *  today); the mode the wrapper's 'chat' else the meta's (boot-restore's own rule, default 'terminal'). What the record cannot
  *  say is UNKNOWN, never «none». */
 function keptFacts(k, wm = null) {
-  if (!k || !k.meta) return { goal: 'unknown', queue: null, timerMark: null, mode: null, cwd: null, hostId: null, permission: null, openedIn: '', kept: false, run: null, stopReason: null, stoppedAt: null, endedBy: null, accountId: null, afterError: null, deadFacts: null, byItself: null };
+  if (!k || !k.meta) return { goal: 'unknown', queue: null, timerMark: null, mode: null, cwd: null, hostId: null, permission: null, openedIn: '', kept: false, run: null, stopReason: null, stoppedAt: null, closedAt: null, endedBy: null, accountId: null, afterError: null, deadFacts: null, byItself: null };
   const m = k.meta;
   const at = m.endFacts && typeof m.endFacts === 'object' ? m.endFacts : null;
   if (!wm || typeof wm !== 'object') wm = null;
@@ -133,8 +133,8 @@ function keptFacts(k, wm = null) {
     permission: typeof m.permissionMode === 'string' ? m.permissionMode : 'permissionMode' in m && !(m.openedMode && m.openedMode.unsaid) ? '' : null,
     run: typeof m.webuiSessionId === 'string' && m.webuiSessionId ? { id: m.webuiSessionId, at: Number(m.createdAt) || 0 } : { id: 'sess-' + String(k.sockFile || '').replace(/^cw-/, '').replace(/\.orphan$/, ''), at: 0 },   // 主开发 r16359: WHICH run ended, and its start: a delivery's start names it (a record that does not say: its socket's, which nothing knows, so that start takes the narrower road)
     // the manager design's piece 7 reads HOW it ended and WHO pays through this ONE reader (never a second parse): the record's
-    // reason (none = a restart's — boot-restore's own default), its instant (of the run it is of: `lastRan`, boot-restore lastRanOf), piece 3's endedBy {kind, actorId, name}, the account
-    stopReason: m.stopReason || null, stoppedAt: Number((m.lastRan || m).stoppedAt) || null, endedBy: m.endedBy && typeof m.endedBy === 'object' ? m.endedBy : null, accountId: m.accountId || null,
+    // reason (none = a restart's — boot-restore's own default), its instant (`stoppedAt`: of the run it is of; `closedAt`: of the end written on it, a later one where that was another run's: boot-restore lastRanOf), piece 3's endedBy {kind, actorId, name}, the account
+    stopReason: m.stopReason || null, stoppedAt: Number((m.lastRan || m).stoppedAt) || null, closedAt: Number(m.stoppedAt) || null, endedBy: m.endedBy && typeof m.endedBy === 'object' ? m.endedBy : null, accountId: m.accountId || null,
     afterError: m.afterError && typeof m.afterError === 'object' ? m.afterError : null,   // B-882d: an exit after the vendor's error — its words, its code, its count
     byItself: m.byItself && typeof m.byItself === 'object' ? m.byItself : null,   // B-882d's wider gap: HOW it ended by itself (its code, its signal, or «not known»; when)
     deadFacts: m.deadFacts === 'unread' ? 'unread' : null };   // B-882d r7847 (b): a dead run whose own facts could not be read — «not known» to the wake road
