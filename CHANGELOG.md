@@ -2,6 +2,35 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2.369.461 — 2026-12-26
+
+### Added
+- A reminder that comes more than five minutes late, for example because VibeSpace was off, now says when it was due.
+
+### Fixed
+- Chats: while a reply is being written, even a small scroll up now keeps you where you are; scroll back down to the end to follow it again.
+- Chats: in a window just shown again, a click on the scrollbar's track or Tab to a button out of view no longer jumps back to the end.
+- Codex chats that are running: a search no longer lists the agent's messages twice, and the result you press is the one that opens.
+- Codex chats opened or resumed after this update: /compact says "Context compacted" only once it is done, and a paused goal no longer shows as running.
+- Antigravity chats opened or resumed after this update: the notice after you pick a model, effort or mode is in your language and says from when it holds.
+- Chats: a window you show right after VibeSpace restarted no longer says for a moment that its history could not be read while it is still loading.
+- After VibeSpace restarts, a chat that may still run on another machine no longer starts twice unasked: Resume elsewhere asks first or offers to open it there.
+- If VibeSpace restarts a chat by itself or a resume gives it a new id, the account you picked last for it, "Default" included, is no longer lost.
+- Claude chats set to "Plan only" after this update: if VibeSpace restarts meanwhile, approving the plan no longer replaces a mode you picked for the next start.
+- Claude: a bare "--" in the extra arguments no longer switches off what VibeSpace adds to the start, such as the setting that bills the subscription you picked.
+- New Session: a name you type beside a full-ID resume flag in Additional Arguments is again saved as that conversation's own name, if it had none.
+- New Session and Session properties: a tick, or a press on "Give it", is no longer lost when the list is redrawn at that very moment.
+- Who may use a browser profile or a channel: if a Save fails and the list cannot be read again, the window now stays open and keeps your picks.
+- With very many background jobs, VibeSpace no longer stands still for a moment each time the page or an agent reads their list.
+- On a slow disk, VibeSpace no longer freezes each time an agent uses an automation key, or while it saves an agent's attachments, schedules or job notices.
+- On paired machines that keep chats on some kinds of network drive, a very long chat's history now loads here even while its agent is writing.
+- Channels: "Never judge this account" now also keeps what you marked ✓ / ✗ there from going to a model as examples, and stops a judgment not yet sent.
+
+### Security
+- Deny, when an agent asks for an automation key, now also takes back your tick for that key in New Session, so it is not given later; the card says so.
+- A conversation you leave out under "Except" is no longer let in without a word if it ends before you press Save, or if a Save is only half done.
+- Vault: a command the policy judge approved now starts only if the judge is still on, its policy unchanged and the approval not revoked at that moment.
+
 ## 2.369.460 — 2026-12-26
 
 ### Fixed
