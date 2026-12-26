@@ -558,7 +558,7 @@ const readDataJson = async (p) => JSON.parse(await fs.promises.readFile(p, 'utf8
 const resumeFactsOf = RL.factsReaderOver({ buffersDir: BUFFERS_DIR, road: resumeRoad, readJson: readDataJson });
 // an ENDED conversation's key and names from the stores that still name it — the sidebar's names, the Task Groups — else its row of the list, else its
 // kept record; none of them: claude:<id>, and `guessed` says so (the resume verb's deadOf; piece 7's deliveries read the SAME, never a copy)
-function endedKeyOf(target, record = null) {   // `target` = by the name it has today; `record` = where it worked (its kept record's folder and machine, or what a job recorded of it): endedGroupsOf says what of it is read
+function endedKeyOf(target, record = null, { asks = true } = {}) {   // `asks` false: its key alone is wanted, and nobody has that machine asked for it · `target` = by the name it has today; `record` = where it worked (its kept record's folder and machine, or what a job recorded of it): endedGroupsOf says what of it is read
   const t = String(target || '');
   if (!t || /^sess-/.test(t)) return null;   // a dead webui id names nothing durable
   const cid = t.includes(':') ? t.slice(t.indexOf(':') + 1) : t;
@@ -576,7 +576,7 @@ function endedKeyOf(target, record = null) {   // `target` = by the name it has 
   if (st.customNames && st.customNames[sessionKey]) name = String(st.customNames[sessionKey]);
   // row B-96a4: its groups by THE reader a stopped owner's job is judged by (every key spelling, the folder and the machine the sessions list still
   // keeps, the archived groups, their ancestors). By the key alone a member through its FOLDER was «in no group», and «everyone but that group» reached it
-  return { conversationId: cid, sessionKey, name, ...(backend ? {} : { guessed: true }), ...endedGroupsOf(tasks, cid, record, { asks: true }) };
+  return { conversationId: cid, sessionKey, name, ...(backend ? {} : { guessed: true }), ...endedGroupsOf(tasks, cid, record, { asks }) };
 }
 /** BEFORE «two machines» OR «not read yet» IS SAID of a stopped conversation (row B-96a4, 主开发 r16888; row B-11fa): its kept record is read, and where that names another machine than the list's row does, the
  *  row may be older than its end, and the list is asked anew, once. `now` = its name of today: not followed again, and asked under every harness (one that no name, setting, group, row of the list or record in memory knows is «claude:<id>» by a guess, and its record is not).
@@ -597,7 +597,7 @@ const resumeRowOf = (backend) => RL_PURE.harnessRowOf(require('../backend-caps.j
 const savedModeOf = (key) => { const read = persistenceRouter && (persistenceRouter.readUserStatePending || persistenceRouter.readUserState), m = (read && read().sessionConfigs) || {}, id = String(key).slice(String(key).indexOf(':') + 1);
   const c = Object.hasOwn(m, key) ? m[key] : Object.hasOwn(m, id) ? m[id] : null; return c && typeof c.permission === 'string' && c.permission ? c.permission : null; };
 // piece 7's seams: what a delivery's start reads of an ended conversation, through piece 4's own readers and road
-const deliveryWakeSeams = { namesNow: (list) => openedNamesNow.owners(list), /* row B-8893: what the conversation a wake is owed to is called now (asked at the line's turn, long after this start) */ keyOf: endedKeyOf, factsOf: (key) => resumeFactsOf(key), unarchiveOwed: unarchiveOwedOf,   // B-0248 (c) r1092: the refusal says an un-archive not saved yet   // which account the reopen will bill (主开发 12:46Z, the read): the conversation's STATED one (its saved settings — the
+const deliveryWakeSeams = { namesNow: (list) => openedNamesNow.owners(list), /* row B-8893: what the conversation a wake is owed to is called now (asked at the line's turn, long after this start) */ keyOf: (cid) => endedKeyOf(cid, null, { asks: false }), /* (row B-7c5e: each parked wake reads it, all of them behind a start in one moment; the line has the machine asked, at its own pace) */ factsOf: (key) => resumeFactsOf(key), unarchiveOwed: unarchiveOwedOf,   // B-0248 (c) r1092: the refusal says an un-archive not saved yet   // which account the reopen will bill (主开发 12:46Z, the read): the conversation's STATED one (its saved settings — the
   // reopen's own cfg, state key else the bare id); null ⇒ the account it is held on (the kept record's)
   configAccountOf: (key) => { const st = (persistenceRouter && (persistenceRouter.readUserStatePending || persistenceRouter.readUserState) && (persistenceRouter.readUserStatePending || persistenceRouter.readUserState)()) || {};   /* B-0248 (c) r1053 (1): the PENDING list — the account the reopen bills, the moment a person changed it */ const m = st.sessionConfigs || {}; const id = String(key).slice(String(key).indexOf(':') + 1); const c = Object.hasOwn(m, key) ? m[key] : Object.hasOwn(m, id) ? m[id] : null; return c && typeof c.account === 'string' && c.account ? c.account : null; },
   notedAccountOf: (key) => require('./conversation-ops.js').notedWith(key),   // row B-a2bc: …and where that one is the hub's own word (src/stated-picks.js ⑫), it by its id

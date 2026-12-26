@@ -62,11 +62,11 @@ const TYPED_COPY = i18nKey('Nothing was started. The extra arguments ask for a c
 const TYPED_TWO = i18nKey('Nothing was started. The extra arguments name more than one conversation to bring back: leave only the one you want.');
 const TYPED_TREE = i18nKey('Nothing was started. A conversation that is brought back keeps its own folder: untick “Run in a git worktree”, or take the resume flag out of the extra arguments.');
 // row B-7c5e: a conversation that may run still on another machine than the one its Resume would start it on. `says`: that alone, where nobody is asked (one of many, a resume nobody pressed, a Cancel). `asks`: what the person who pressed is asked. One that runs there for sure is
-// opened there, and no start here is offered beside it
+// opened there, and no start here is offered beside it. `reply`: behind a person's reply in For you, where nobody can be asked: the way to that question
 const RUNS_AWAY = {
-  silent: { says: i18nKey('This conversation may still be running on “{machine}”, which does not answer now.'), asks: i18nKey('This conversation may still be running on “{machine}”, which does not answer now. Resume it here anyway?') },
-  gone: { says: i18nKey('This conversation may still be running on a machine that was removed from VibeSpace.'), asks: i18nKey('This conversation may still be running on a machine that was removed from VibeSpace. Resume it here anyway?') },
-  runs: { says: i18nKey('This conversation is still running on “{machine}”.'), asks: i18nKey('This conversation is still running on “{machine}”. Open it there?') } };
+  silent: { says: i18nKey('This conversation may still be running on “{machine}”, which does not answer now.'), asks: i18nKey('This conversation may still be running on “{machine}”, which does not answer now. Resume it here anyway?'), reply: i18nKey('This conversation may still be running on “{machine}”, which does not answer now. Open it and press Resume to go on.') },
+  gone: { says: i18nKey('This conversation may still be running on a machine that was removed from VibeSpace.'), asks: i18nKey('This conversation may still be running on a machine that was removed from VibeSpace. Resume it here anyway?'), reply: i18nKey('This conversation may still be running on a machine that was removed from VibeSpace. Open it and press Resume to go on.') },
+  runs: { says: i18nKey('This conversation is still running on “{machine}”.'), asks: i18nKey('This conversation is still running on “{machine}”. Open it there?'), reply: i18nKey('This conversation is still running on “{machine}”. Open it and press Resume to go on.') } };
 const FORK_PAYS_ANOTHER = i18nKey('Nothing was started: the account this fork would run on now is not the one its dialog named. Open the fork again: it says who pays now.');
 const ACCT_GONE_NOW = i18nKey('Nothing was started: the account this fork was to run on was removed a moment ago. Fork the conversation again.');
 const ACCT_GONE_FORK = i18nKey('{name}: the account of the conversation it was forked from was removed, so the fork started on your default account, {account}.');
@@ -542,7 +542,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             if (asks()) { named = await endNamedSoon(); at = await runsElsewhere(String(data.resumeId), { ...start, ask: false }); }   // (seconds: that machine may have said meanwhile that it has ended)
             { const { existing } = standing((id) => !before.has(id)); if (existing) { opensThat(existing); return; } }   // …or its window has come back while that machine was asked, on whichever one: that window, never a second program beside it
             if (asks()) {
-              const { says, asks: q } = RUNS_AWAY[at.why] || RUNS_AWAY.silent, machine = at.why === 'gone' ? '' : machineNameOf(at.host), worded = (key) => ({ key, ...(machine ? { params: { machine } } : {}) });
+              const { says: said, asks: q, reply } = RUNS_AWAY[at.why] || RUNS_AWAY.silent, says = ws._forReply === true ? reply : said, machine = at.why === 'gone' ? '' : machineNameOf(at.host), worded = (key) => ({ key, ...(machine ? { params: { machine } } : {}) });
               ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'may-run-elsewhere', resumeId: data.resumeId, ...named, ...(at.why === 'runs' ? { there: { hostId: at.host, sid: at.run, cwd: at.cwd || '' } } : {}), i18n: worded(says), ask: worded(q), message: says.replace('{machine}', () => machine) })); return;
             }
           }
