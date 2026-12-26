@@ -32,7 +32,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { checker } from './lib/check.mjs';
 import {
-  REPO, require, CH, M, ENG, ENG_SRC, PL_SRC, ST_SRC, ENG_REL, PL_REL, read, F, J, MIN, T0, NOW, A, ROOM, sleep, until, seam, gate, counted, msg, talk, byLine, AGP, AG, rowKey, UNREAD, world, placeOf, look, overStore, overPlaces, engineWith,
+  REPO, require, CH, M, ENG, ENG_SRC, PL_SRC, ST_SRC, ENG_REL, PL_REL, read, F, J, MIN, T0, NOW, A, ROOM, sleep, until, seam, gate, readOver, counted, msg, talk, byLine, AGP, AG, rowKey, UNREAD, world, placeOf, look, overStore, overPlaces, engineWith,
 } from './channel-files-world.mjs';   // the one world of this suite, test-channel-count-reads and test-channel-send-reads
 
 const { ok, report } = checker();
@@ -46,14 +46,16 @@ function refuseOnce(w, re) {
   ix.update = (fn, ...more) => (o.no || !re.test(String(fn)) ? real.call(ix, fn, ...more) : (o.no++, Promise.reject(Object.assign(new Error('made up'), { code: 'EMADEUP' }))));
   return o;
 }
-/** an agent is woken for what `rule` takes, and nothing has woken it yet → was it all granted? */
-async function watch(w, rule) {
+/** an agent is woken for what `rule` takes, and nothing has woken it yet → was it all granted? THE FIRST BATCH OF A ROOM SINCE THE START IS OVER by then: its log is
+ *  counted once, a quarter of a second behind the message (flushPushBatch), and a scene that counts what opens the log would count that too where it is slow (`early`) */
+async function watch(w, rule, { early = false } = {}) {
   const fr = await w.eng.setFilter(A, ROOM, { rules: [rule] }), scope = { kind: 'conversation', convId: ROOM };
   const ac = await w.eng.setAccess(A, scope, [{ principal: AGP, authority: 'draft' }]);
-  await w.push(ROOM, msg(ROOM, 'warm', 19, 'ada', 'nothing to it'));   // the ids a writer judges by are kept — and no watcher yet, whose rule would have asked the index
+  const first = () => w.push(ROOM, msg(ROOM, 'warm', 19, 'ada', 'nothing to it'));   // the ids a writer judges by are kept — and no watcher yet, whose rule would have asked the index
+  const over = early ? !!(await first()) : await readOver(w, w.file[ROOM].log, first);
   const wt = await w.eng.setWatchers(A, scope, [{ principal: AGP, notify: 'wake', mode: 'filtered', filterId: fr.filter && fr.filter.id, dailyWakeCap: 100 }]);
   await w.eng.settleWakes(); w.woke.length = 0;
-  return !!(fr.ok && ac.ok && wt.ok);
+  return !!(over && fr.ok && ac.ok && wt.ok);
 }
 
 console.log('① nothing stands in memory: a page, an agent\'s read, a reply');
@@ -281,25 +283,27 @@ console.log('⑤ taken away meanwhile');
 
 console.log('⑥ a watcher\'s place rule');
 {
-  const run = async (E, tag, rule, rec) => {
+  const run = async (E, tag, rule, rec, { early = false } = {}) => {
     const w = await world(E, tag, ONE, { limits: { waitMs: 50, pageMs: 50 }, settings: { 'channels.pushCoalesceSeconds': 0 } });
-    const out = { set: await watch(w, rule) };
+    const out = { set: await watch(w, rule, { early }) };
     const h = gate(w.file[ROOM].log);
-    await w.push(ROOM, rec); await w.eng.settleWakes();
+    await w.push(ROOM, rec); await w.eng.settleWakes(); if (early) await until(() => seam.opens.get(w.file[ROOM].log) > 0);
     out.asked = seam.opens.get(w.file[ROOM].log) || 0; out.woke = w.woke.length; out.why = w.woke.some((x) => x.text.includes(F.WHY_UNPLACED));
     h.go(); await sleep(60); await w.eng.settleWakes(); out.after = w.woke.length;
     await w.end(); return out;
   };
   const answer = msg(ROOM, 'answer', 25, 'brook', 'an answer to something', { replyTo: `${ROOM}-m3` }), plain = msg(ROOM, 'plain', 25, 'brook', 'a word about the outage');
   const PLACE = { kind: 'reply-to-mine' }, WORD = { kind: 'keyword', value: 'outage' };
-  const [g, k, n, a] = await Promise.all([
+  const [g, k, n, a, s] = await Promise.all([
     run(ENG, 'watch', PLACE, answer), run(ENG, 'watch-word', WORD, plain),
     run(engineWith('unsaid', 'placesUnknown = !at.ix;', 'placesUnknown = false;'), 'watch-red', PLACE, answer), run(engineWith('always-asked', 'if (order.some(asksPlaces)) {', 'if (order.length) {'), 'watch-word-red', WORD, plain),
+    run(ENG, 'watch-word-early', WORD, plain, { early: true }),
   ]);
   ok(g.set && g.woke === 1 && g.why && g.after === 1, 'where the answer stands is not known at the bound: one turn, the line that says why in it, and none when the places come', g);
   ok(k.set && k.woke === 1 && !k.why && k.asked === 0, `a batch whose rules ask no place reads no index (${k.asked} opens)`, k);
   ok(n.set && n.woke === 0, 'RED, the rule judged as if the places were known: nobody is told', n);
   ok(a.set && a.asked > 0, `RED, asked for every batch: ${a.asked} opens`, a);
+  ok(s.set && s.woke === 1 && s.asked > 0, `CONTROL: the room's first batch not waited for, its count of the log is an open that no rule asked for (${s.asked} opens)`, s);
 }
 
 console.log('⑦ the census');
