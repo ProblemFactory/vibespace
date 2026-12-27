@@ -232,6 +232,9 @@ const sigEsc = (p) => p.replace(/%/g, '%25').replace(/\|/g, '%7C');
 const LATE_MARK = '?late:';
 const partKey = (j) => j.kind + ':' + j.abs;   // (a path that was a file and is a folder now has not answered as one)
 const sigEntries = (sig) => String(sig || '').split('|').filter(Boolean), pathOf = (e) => e.replace(/:[^:]*:[^:]*$/, '');
+/** one group's change lines as an update prints them → { own, lists }: the lists that were owed and are read now stand at the very end of the whole text, behind every group's other lines. What is cut off the end
+ *  comes again of them, and of nothing else (主开发 r18348) */
+const listsLast = (changes, lines = changes.lines) => { const { from, n } = changes.lists || { from: 0, n: 0 }; return { own: [...lines.slice(0, from), ...lines.slice(from + n)], lists: lines.slice(from, from + n) }; };
 /** two signatures that hold the same are one: `held`, in its own order */
 const sameSig = (held, sig) => { const a = new Set(sigEntries(held)), b = sigEntries(sig); return held != null && new Set(b).size === a.size && b.every((e) => a.has(e)) ? held : sig; };
 const lateIn = (sig) => new Set(sigEntries(sig).filter((e) => e.startsWith(LATE_MARK)).map((e) => e.slice(LATE_MARK.length).replace(/%7C/g, '|').replace(/%25/g, '%')));
@@ -1200,7 +1203,8 @@ class TaskGroupManager {
   /** row B-422c (line 834's round, 主开发 r3771): a folder's LAST GOOD listing and when it was read — written wherever the walk's cache
    *  is set from a read, never cleared by the facts' landing (src/storage-facts.js onLanded), so a refused read can say what was read
    *  last and how long ago. Bounded: KEPT_GOOD_MAX folders, the oldest dropped first; a NEWER read replaces its folder's (an older one,
-   *  adopted late from a signature hit, is dropped — line 834's follow). `at` is the read's own time (when it began). */
+   *  adopted late from a signature hit, is dropped — line 834's follow). `at` is the read's own time: when its answer came, for one that a turn's
+   *  signature made; when it began, for a storage's kept answer; the moment itself, for a walk on the main thread. */
   _keepGood(dir, w, at) {
     if (!this._lastGood) this._lastGood = new Map();
     const had = this._lastGood.get(dir);
@@ -1550,7 +1554,8 @@ class TaskGroupManager {
       for (const [dir, x] of h.walks || []) this._adoptWalk(dir, x.w, x.at);
       return { sig: h.sig, stale: false, answered: h.answered };
     };
-    if (after != null) return hit && (hit.gen || 0) > after ? take(hit) : { sig: hit ? hit.sig : '', stale: true };
+    const got = this._sigGot && this._sigGot.get(t.id);   // (a table that is back by now: its read of before the group's last but one is no answer any more, as in lateFact; 主开发 r18348)
+    if (after != null) return hit && (hit.gen || 0) > after && !(got && hit.read < got.read - 1) ? take(hit) : { sig: hit ? hit.sig : '', stale: true };
     if (hit && Date.now() - hit.at < 4000) return take(hit);
     if (!this._sigReader()) { const sg = this._syncSig(t, key); return sg == null ? { sig: hit ? hit.sig : '', stale: true } : { sig: sg, stale: false }; }   // B-422c: a fact not read now defers, as the off-thread road does
     return { sig: hit ? hit.sig : '', stale: true };
@@ -1572,12 +1577,12 @@ class TaskGroupManager {
    */
   lateFact(tOrId, { after = null, held = null, snap = null } = {}) {
     const t = this._groupOf(tOrId), jobs = this._sigJobs(t), had = sigEntries(held);
-    const got = this._sigReader() ? (this._sigGot && this._sigGot.get(t.id)) || { parts: new Map() } : null, rows = (keys) => new Map(keys.map((r) => [r.k, r.h])), answered = new Set();
+    const got = this._sigReader() ? (this._sigGot && this._sigGot.get(t.id)) || { parts: new Map() } : null, rows = (keys) => new Map(keys.map((r) => [r.k, r.h])), answered = new Set(), inner = [];
     const read = jobs.map((j) => {
       const p = got ? got.parts.get(partKey(j)) : this._syncPart(j);
       if (!p || (got && p.read !== got.read && !(after != null && p.gen > after))) return null;
       const { parts, w } = this._sigPartOf(j, p.fact);
-      if (!p.shut) answered.add(j.abs);
+      if (!p.shut) { answered.add(j.abs); if (!(w && w.over)) inner.push(sigEsc(j.abs)); }
       if (got && w) this._adoptWalk(j.abs, w, p.at);
       return parts;
     });
@@ -1587,7 +1592,7 @@ class TaskGroupManager {
       if (read[i]) { whole.push(...read[i]); told.push(...read[i]); return; }
       const at = sigEsc(j.abs), owed = LATE_MARK + at;
       late.add(j.abs); whole.push(owed);
-      const old = had.filter((e) => e === owed || (!e.startsWith(LATE_MARK) && (j.kind === 'file' ? pathOf(e) === at : e.startsWith(at + '/')))).map((e) => seen.get(pathOf(e)) || e);
+      const old = had.filter((e) => e === owed || (!e.startsWith(LATE_MARK) && (j.kind === 'file' ? pathOf(e) === at : e.startsWith(at + '/') && (seen.has(pathOf(e)) || !inner.some((p) => p.startsWith(at + '/') && (pathOf(e) === p || e.startsWith(p + '/'))))))).map((e) => seen.get(pathOf(e)) || e);   // (what a row inside it, read now, has no more is gone)
       told.push(...new Set([...(held == null || (was && was.get(j.k) !== now.get(j.k)) ? [owed] : []), ...old]));
     });
     return { sig: sameSig(held, told.join('|')), whole: whole.join('|'), late: late.size ? late : null, stale: false, answered };
@@ -1630,8 +1635,8 @@ class TaskGroupManager {
    *  missing / unreadable path reads as the sync walk reads it (nothing); a worker that does not answer (its deadline, a
    *  blocked mount at the pool's door) fails the read — never a fact. What each path answered to this read and
    *  to the one before it is kept as it lands (`_sigGot`, for lateFact), by the GROUP and the path: an answer read under an earlier table is
-   *  older like any other. The read waits for them all: one that fails takes no other along. A PATH THAT HUNG IN THE READ BEFORE (not one that only
-   *  waited behind it) IS SENT BEHIND ALL THE OTHERS, of every group of the turn (主开发 r18319: a reader's worker does one thing after the other,
+   *  older like any other. The read waits for them all: one that fails takes no other along. A PATH THAT HUNG IN THE READ BEFORE (its own call was
+   *  running when its worker was given up: not one that only waited behind it, nor one that a pool with no worker refused; and it stays one until it answers) IS SENT BEHIND ALL THE OTHERS, of every group of the turn (主开发 r18319: a reader's worker does one thing after the other,
    *  so what stood behind a folder that hangs was late with it, at every turn). */
   _readSig(t, sf) {
     const key = this._sigKey(t);
@@ -1648,7 +1653,7 @@ class TaskGroupManager {
     const one = (j) => {
       if (DOOR.blocked(j.abs)) return Promise.resolve({ fact: j.kind === 'dir' ? [] : null, shut: true });   // B-afc4: the walk's own answer for a blocked mount, and no reading of it
       const call = j.kind === 'dir' ? sf.call('contextFiles', { path: j.abs, cap: WALK_CAP + 1 }, { timeoutMs: SIG_READ_MS }) : sf.call('stat', { path: j.abs }, { timeoutMs: SIG_READ_MS });
-      return call.then((fact) => ({ fact }), (e) => { if (e && (e.safeFsTimeout || e.status === 503)) { if (!e.neverStarted || last(j)) got.hung.add(partKey(j)); throw e; } return { fact: j.kind === 'dir' ? [] : null }; });
+      return call.then((fact) => ({ fact }), (e) => { if (e && (e.safeFsTimeout || e.status === 503)) { if (last(j) || ((e.deadline || e.mayHaveRun) && !e.neverStarted)) got.hung.add(partKey(j)); throw e; } return { fact: j.kind === 'dir' ? [] : null }; });
     };
     const last = (j) => hung.has(partKey(j)), newer = (j) => { const h = got.parts.get(partKey(j)); return h && h.read > read ? h : null; };
     const keep = (j, a) => { const h = { ...a, at: Date.now(), read, gen: landed() }; if (!newer(j)) got.parts.set(partKey(j), h); return h; };
@@ -1656,7 +1661,7 @@ class TaskGroupManager {
       const bad = all.find((r) => r.status === 'rejected'); if (bad) throw bad.reason;
       const parts = [], walks = new Map(), answered = new Set();   // (what a later read of the group, under another table, answered since is newer than what this one did)
       jobs.forEach((j, i) => { const a = newer(j) || all[i].value, p1 = this._sigPartOf(j, a.fact); parts.push(...p1.parts); if (p1.w) walks.set(j.abs, { w: p1.w, at: a.at }); if (!a.shut) answered.add(j.abs); });
-      this._sigPut(key, { sig: parts.join('|'), at, gen: landed(), walks, answered });
+      this._sigPut(key, { sig: parts.join('|'), at, gen: landed(), read, walks, answered });
       if (!this._walkCache) this._walkCache = new Map();
       if (this._walkCache.size > 256) this._walkCache.clear();
       for (const [dir, x] of walks) { const h = this._walkCache.get(dir); if (!h || (h.read ?? h.at) <= x.at) { this._walkCache.set(dir, x); this._keepGood(dir, x.w, x.at); } }
@@ -2246,9 +2251,9 @@ class TaskGroupManager {
     }
     // ── the Context table (lane task-group-context): rows removed are named; rows added or changed are re-told at their
     // depths within a slice of the update's room (the same plan the full context prints)
-    const retold = new Set(), landed = [];
+    const retold = new Set(), landed = []; let lists = null;
     // 主开发 r18286: what was owed and is read now, by its path, and the lines that tell it (`landed`)
-    const owed = this.owedRead(oldSig, newSig), tells = (plan) => { for (const r of plan.rows) if (r.x && owed.includes(r.x.abs)) landed.push({ path: r.x.abs, text: r.lines.map((l) => '  ' + l).join('\n') }); };
+    const owed = this.owedRead(oldSig, newSig), tells = (plan) => { for (const r of plan.rows) if (r.x && owed.includes(r.x.abs) && TC.chosenTell(r.row, r.x.kind) !== 'note') landed.push({ path: r.x.abs, text: r.lines.map((l) => '  ' + l).join('\n') }); };
     if (rowsChanged) {
       const keys = this._ctxKeys(t);
       const was = new Map(snap.ctxRows.map((r) => [r.k, r]));
@@ -2305,12 +2310,13 @@ class TaskGroupManager {
       const note = (p, kind) => {
         const ap = abs(p);
         for (const it of itemsOf(ap)) {
+          if (kind === 'add' && landed.some(({ path: p }) => (ap === p || ap.startsWith(p + '/')) && p.startsWith(it.x.abs + '/'))) continue;   // (a list that this text tells names its files itself: they are not new again under a row ABOVE it. A row inside it hears of them as ever, 主开发 r18348)
           if (!changed.has(it)) changed.set(it, { upd: [], add: [], del: [] });
           changed.get(it)[kind].push(it.x.kind === 'file' ? '' : ap.slice(it.x.abs.length + 1));
         }
       };
       for (const k of b.keys()) if (a.has(k) && a.get(k) !== b.get(k)) note(k, 'upd');
-      for (const k of b.keys()) if (!a.has(k) && !owed.some((p) => k === p || k.startsWith(p + '/'))) note(k, 'add');   // (nor under a row above it, told by its words alone: the list itself names them)
+      for (const k of b.keys()) if (!a.has(k)) note(k, 'add');
       for (const k of a.keys()) if (!b.has(k)) note(k, 'del');
       for (const [it, c] of changed) {
         // a file told by its CONTENTS changed ⇒ the agent needs the new text: the full delivery re-tells it
@@ -2336,7 +2342,7 @@ class TaskGroupManager {
         if (c.del.length) fbits.push(`removed ${list(c.del)}`);
         if (fbits.length) { ch.push(isNotes ? `- Shared context folder files — ${fbits.join('; ')}` : `- Files under ${agentLine(shown)} — ${fbits.join('; ')}`); if (!bits.includes('shared files changed')) bits.push('shared files changed'); }
       }
-      if (read.length) { ch.push(...read); bits.push('context rows told in full'); }
+      if (read.length) { lists = { from: ch.length, n: read.length }; ch.push(...read); bits.push('context rows told in full'); }
     }
     const fresh = (t.progress || []).filter((p) => p.at > (snap.lastProgressAt || 0));
     let act = null;
@@ -2350,6 +2356,7 @@ class TaskGroupManager {
     // (renderDiffBlock / renderContextDiffMulti) — the result's shape stays { lines, bits }
     if (act) Object.defineProperty(out, 'act', { value: act });
     if (landed.length) Object.defineProperty(out, 'landed', { value: landed });   // …and the lists that were owed: a text cut before their end has not told them (the route asks)
+    if (lists) Object.defineProperty(out, 'lists', { value: lists });   // …and where they stand in `lines` (listsLast)
     return out;
   }
 
@@ -2444,7 +2451,8 @@ class TaskGroupManager {
     const t = this.get(id);
     const notesAbs = this.contextDirOf(t);
     const gid = multi ? `--group ${t.id} ` : '';
-    let ch = changes.lines.slice(); // cap loop mutates
+    const laid = (ls) => { const p = listsLast(changes, ls); return [...p.own, ...p.lists]; };
+    let ch = laid(changes.lines); // cap loop mutates
     const head = [
       '<vibespace-task-update>',
       // TASK.md pointer is LOCAL-only: the remote ctx rsync excludes
@@ -2460,7 +2468,7 @@ class TaskGroupManager {
     const over = () => Buffer.byteLength([...head, ...ch, '</vibespace-task-update>'].join('\n'), 'utf-8') - cap;
     for (let room = act ? act.room : 0; room > 0 && over() > 0;) {
       room = Math.max(0, room - Math.max(128, over()));
-      ch = [...changes.lines.slice(0, act.from), ...act.pick(room)];
+      ch = laid([...changes.lines.slice(0, act.from), ...act.pick(room)]);
     }
     let dropped = 0;
     let lines = [...head, ...ch, '</vibespace-task-update>'];
@@ -2479,19 +2487,19 @@ class TaskGroupManager {
   // group with a phrase summary, so truncation can only cost details, never
   // the existence of a group's update; per-group sections follow SMALLEST
   // FIRST (a big group's bulk truncates last, and the tail-drop hits it first),
-  // one with a list that was owed behind the others: what is cut of it comes again.
+  // the lists that were owed behind all of them, under their group's name again: what is cut of a list comes again.
   // items: [{ id, changes }] from diffChanges, each with non-empty lines.
   renderContextDiffMulti(items, { cap = 6500 } = {}) {
     const metas = items
       .map((it) => ({ ...it, t: this.get(it.id), size: Buffer.byteLength(it.changes.lines.join('\n'), 'utf-8') }))
-      .sort((a, b) => Number(!!a.changes.landed) - Number(!!b.changes.landed) || a.size - b.size);
+      .sort((a, b) => a.size - b.size);
     const enumStr = metas.map((m) => `"${agentLine(m.t.title)}" (${m.t.id}): ${m.changes.bits.join(' + ') || 'changed'}`).join(' · ');
     const head = [
       '<vibespace-task-update>',
       `${metas.length} of your Task Groups changed since your last update — DELTAS ONLY below; everything else you already know still stands. Changed: ${enumStr}. Full state per group: \`vibespace-task --group <id> show --full\`.`,
     ];
     let body = [];
-    const build = () => { body = []; for (const m of metas) body.push('', `## "${agentLine(m.t.title)}" (${m.t.id})`, ...(m.lines || m.changes.lines)); };
+    const build = () => { const at = metas.map((m) => listsLast(m.changes, m.lines)); body = []; for (const part of ['own', 'lists']) metas.forEach((m, i) => { if (at[i][part].length) body.push('', `## "${agentLine(m.t.title)}" (${m.t.id})`, ...at[i][part]); }); };
     build();
     // Cap ~6.5KB total (`cap`: less when the route fits the block into what is left). F1 (lane injection-relevance): the
     // biggest group's activity (it sits last) is RE-PICKED under a smaller room first, then the next group's — the
