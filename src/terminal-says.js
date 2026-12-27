@@ -37,15 +37,23 @@ function saysOf(rec, prog) {
   return w ? { is, kind: w.kind, at } : null;
 }
 
+/** …and as the agent of a paired machine hands it on (src/claude-lock-rule.js saysThere), whatever that one sent → the same, with `since`: when the word was written, by THIS computer's clock. `lead` = how far that machine's clock is ahead of it */
+function saysFrom(a, lead) {
+  if (!a || !Object.values(STATUS).includes(a.is)) return null;
+  const at = Number.isSafeInteger(a.at) && a.at > 0 ? a.at : null, kind = a.is === 'waiting' ? (typeof a.kind === 'string' && Object.hasOwn(KINDS, a.kind) ? a.kind : null) : null;
+  return a.is === 'waiting' && !kind ? null : { is: a.is, kind, at, ...(at ? { since: at - lead } : {}) };
+}
+
 /**
  * ONE WAIT, by the time its program wrote for it → { key, from, kind, at, last } or null: it does not wait, or since when is not written (such a wait is shown, and told
  * nobody). That time stands in the record, so a hub that starts anew finds the same wait under the same key, and nothing of it is kept. `was` = the wait that stood
  * before this reading: the same kind with another time (`at`, the last one read) is still that wait, unless a key was typed into the terminal since (`typedAt`, against `last`):
- * nobody answers without one. A time that lies ahead of the clock counts from now, one that was kept before this computer's clock was set back too: it neither files at once nor never.
+ * nobody answers without one. A time that lies ahead of the clock counts from now, one that was kept before this computer's clock was set back too: it neither files at once nor never. (Of a paired machine the key is the time as it was written
+ * there; the while is counted, and a key typed is held against it, by this computer's clock: `since`.)
  */
 function waitOf(was, says, now, typedAt = 0) {
   if (!says || says.is !== 'waiting') return null;
-  const at = says.at, last = Math.min(at || now, now);
+  const at = says.at, last = Math.min(says.since || at || now, now);
   if (was && was.kind === says.kind && (!at || at === was.at || !(typedAt > was.last))) {
     const kept = was.from > now || was.last > now ? { ...was, from: Math.min(was.from, now), last: Math.min(was.last, now) } : was;
     return !at || at === was.at ? kept : { ...kept, at, last };
@@ -99,4 +107,4 @@ function shownOf({ live = false, terminal = false, says = null, declared = null,
   return own(terminal ? 'running' : 'working');
 }
 
-module.exports = { STATUS, WAITS, saysOf, waitOf, dueAt, tells, ACTION, KEY, itemKeyOf, itemFor, toldAs, TEXT, DETAIL, blinkHolds, shownOf };
+module.exports = { STATUS, WAITS, saysOf, saysFrom, waitOf, dueAt, tells, ACTION, KEY, itemKeyOf, itemFor, toldAs, TEXT, DETAIL, blinkHolds, shownOf };

@@ -184,7 +184,7 @@ async function answersOf(asks, io = {}) {
   return Promise.all(asks.map(async ([pid, start, openedAt, dirs, told]) => {
     const v = ownLockOf({ pid, start }, openedAt, { whole: read.whole && told === true, rows: read.rows.filter((r) => dirs.includes(r.dir)) }); if (!v.row) return { pid, start, state: v.state };
     const [began, head] = await Promise.all([beganSince(v.row, openedAt, { ...io, walks }), headSince(v.row, io)]);
-    return { pid, start, state: v.state, cid: v.row.id, since: v.row.since, by: [v.row.pid, v.row.start], ...began, readAt, ...head };
+    return { pid, start, state: v.state, cid: v.row.id, since: v.row.since, by: [v.row.pid, v.row.start], dir: v.row.dir, ...began, readAt, ...head };   // (`by` and `dir` stay on that machine: answerOf)
   }));
 }
 /** …and what the agent reads of its child's line, whatever it printed → Map('pid start' → that answer) | null: not known */
@@ -262,7 +262,48 @@ async function answerFor(rec, { walk, mark = null, platform = process.platform, 
   const key = `${birth.pid} ${birth.start}`; let all = await walk(after); if (all && !all.has(key)) all = await walk(now());   // (a walk that was out, or kept, before anybody asked about this one says nothing of it: one more)
   const a = all && all.get(key);
   if (!a) return say({ state: 'unread' });
-  return say(a.state === 'own' && !(await still(a.by)) ? { state: 'none' } : a);
+  if (a.state !== 'own') return say(a);
+  if (!(await still(a.by))) return say({ state: 'none' });
+  const said = say(a); if (said.state === 'own' && typeof a.dir === 'string') rec.prog = { pid: a.by[0], start: a.by[1], dir: a.dir };   // (kept for saysThere: whose record is read there)
+  return said;
 }
 
-module.exports = { pickClaudeLock, wrapperDepthOf, lockWrittenByItsPid, lockRowsOf, ownLockOf, answersOf, answersRead, agentWalk, answerOf, answerFor, stillThere, headIn, markRoot, heldName, LOCKS_MAX, HOPS_MAX, HEAD_BYTES, BEGAN_MS };
+/**
+ * WHAT THE PROGRAM OF EACH OF THESE TERMINALS SAYS OF ITSELF: it works, waits for the person, or stands idle (row B-1c52; the words and their table are src/terminal-says.js, on both sides of the link). `sids` = names of terminals, `recOf(sid)` = the agent's record of one that a link of the asking hub
+ * opened → [{ sid, state, is?, kind?, at?, told? }], in the same order: `state` as in answerOf; `is`, `kind`, `at` = the word, for what it waits and when it was written, by this machine's clock (none of them: the program says nothing that is known); `told` = is that program's folder watched here, so that
+ * the hub hears of its next change («something changed», discovery-watch): false = it asks by itself now and then. No path, no number, no conversation's id.
+ *  · WHICH PROGRAM is a terminal's own is the walk's answer (answerFor), kept in its record for as long as that program lives: each question from then on reads that one small file and asks the kernel beside it whose it is, and no child is started. One that is not known is walked for by SEEK_MS.
+ *  · A STORAGE THAT HANGS holds one read of this process and no more: until that one is home every answer is «unread».
+ */
+const SAYS_MAX = 250, SEEK_MS = [5000, 5000, 10000, 30000, 60000], READ_MS = 3000;
+let out = null;   // the one read of a record that is under way
+async function readAlone(work, { later = setTimeout, drop = clearTimeout } = {}) {
+  let t = null; const over = new Promise((r) => { t = later(() => r('over'), READ_MS); });
+  try {
+    while (out) if ((await Promise.race([out, over])) === 'over') return undefined;
+    const mine = out = Promise.resolve().then(work).catch(() => undefined).finally(() => { if (out === mine) out = null; }), v = await Promise.race([mine, over]);
+    return v === 'over' ? undefined : v;
+  } finally { drop(t); }
+}
+async function recordAt({ dir, pid }, fsp) {
+  try { const fp = path.join(dir, `${pid}.json`), st = await fsp.stat(fp); return st.isFile() && st.size <= LOCK_BYTES ? JSON.parse(await fsp.readFile(fp, 'utf8')) : null; } catch { return null; }
+}
+async function saysThere(sids, { recOf, walk, mark = null, watched = () => false, platform = process.platform, still = stillThere, fsp = require('fs').promises, now = Date.now, later, drop } = {}) {
+  const { saysOf } = require('./terminal-says.js'), all = sids.filter((x) => typeof x === 'string').slice(0, SAYS_MAX), rows = [];
+  for (const sid of all) { const rec = recOf(sid); if (rec) rec.askedAt = now(); }   // (one walk for all that are asked about in one question)
+  for (const sid of all) {
+    const rec = recOf(sid), say = (state, more = {}) => rows.push({ sid, state, ...more }); if (!rec) { say('not-held'); continue; }
+    if (rec.prog && !(await still([rec.prog.pid, rec.prog.start]))) { rec.prog = null; rec.sought = null; }
+    if (!rec.prog) {
+      const n = rec.sought || (rec.sought = { n: 0, at: 0, state: 'none' });
+      if (!n.n || now() - n.at >= SEEK_MS[Math.min(n.n, SEEK_MS.length) - 1]) { n.n++; n.at = now(); n.state = (await answerFor(rec, { walk, mark, platform, still, now })).state; }
+      if (!rec.prog) { say(n.state === 'own' ? 'unread' : n.state); continue; }
+      rec.sought = null;
+    }
+    const p = rec.prog, told = !!watched(p.dir), l = await readAlone(() => recordAt(p, fsp), { later, drop });
+    if (!(await still([p.pid, p.start]))) say('none'); else if (l == null) say('unread', { told }); else say('own', { ...saysOf(l, { pid: p.pid, start: p.start.slice(1) }), told });   // (its file is gone, or half of it is there, and the program lives: not read, which is no end of a wait)
+  }
+  return rows;
+}
+
+module.exports = { pickClaudeLock, wrapperDepthOf, lockWrittenByItsPid, lockRowsOf, ownLockOf, answersOf, answersRead, agentWalk, answerOf, answerFor, saysThere, stillThere, headIn, markRoot, heldName, LOCKS_MAX, HOPS_MAX, HEAD_BYTES, BEGAN_MS, SAYS_MAX, SEEK_MS, READ_MS };

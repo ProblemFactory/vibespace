@@ -99,6 +99,7 @@ export const CONNECTS = {
   'src/server/dial-holds.js': { askStop: ['paired', 'dial'], lookAt: ['paired', 'dial'] },
   'src/server/left-behind-door.js': { ageOf: 'hub' },
   'src/server/machine-app.js': { track: ['door', 'POST /machine-app/track'] },
+  'src/server/terminal-says.js': { linkOf: ['linked', 'return deviceOf(host) || null;'] },
   'src/spawn/dial.js': { takeBack: ['paired', "id: 'dial'"], deviceHello: ['paired', "id: 'dial'"] },
   'src/writer-sweep.js': { sweepWriters: 'hub' },
   'src/ws-handler.js': { endSessionBody: ['paired', DIAL] },
