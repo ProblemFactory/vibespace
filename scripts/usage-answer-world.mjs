@@ -36,14 +36,14 @@ export const worldsOf = ({ name, ahead, stamp }) => {
   const sooner = (fn, ms, ...a) => { const due = Date.now() + ms; return realTimeout(() => { ahead(Math.max(0, due - Date.now())); fn(...a); }, ms / 10); };
   const quick = (on) => { globalThis.setTimeout = on ? (fn, ms, ...a) => (ms === STEP_MS ? sooner : realTimeout)(fn, ms, ...a) : realTimeout; };
   let worlds = 0;
-  return ({ engine = 'src/server/usage-pool-engine.js', routes = 'src/usage-routes.js', before = null, deps = {} } = {}) => {
+  return ({ engine = 'src/server/usage-pool-engine.js', routes = 'src/usage-routes.js', before = null, deps = {}, autoResume = null } = {}) => {
     const root = scratchDir(`${name}-${++worlds}`), dataDir = path.join(root, 'data'), cacheDir = path.join(dataDir, 'usage-cache'), home = path.join(root, 'home');
     fs.mkdirSync(cacheDir, { recursive: true }); fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
     process.env.HOME = home; delete process.env.CLAUDE_CONFIG_DIR;
     fs.writeFileSync(path.join(home, '.claude', '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 'tok', refreshToken: 'r', expiresAt: realNow() + 9 * H } }));
     const am = new AccountManager({ dataDir }), app = { routes: {}, get() { }, post(p, fn) { this.routes[p] = fn; }, put() { }, delete() { }, use() { }, locals: {} }, sessions = new Map();
     const eng = require(engine.startsWith('/') ? engine : path.join(REPO, engine)).create({ app, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: sessions, wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { }, serverNotice() { },
-      serverSetting() { return undefined; }, getAccounts() { return am; }, getHosts() { return null; }, getUsageHistory() { return null; }, recordUsageAttribution() { }, adapterRegistry: { get() { return null; } }, getAutoResume: () => null, getQuotaProbe: () => null });
+      serverSetting() { return undefined; }, getAccounts() { return am; }, getHosts() { return null; }, getUsageHistory() { return null; }, recordUsageAttribution() { }, adapterRegistry: { get() { return null; } }, getAutoResume: () => autoResume, getQuotaProbe: () => (autoResume ? w.usage.refreshViaCliPanel : null) });   // `autoResume` = a suite's stand-in: then the hub's own ladder of reads has its reader
     const w = { root, cacheDir, am, eng, app, sessions, chats: 0, asked: [], reply: null, waiting: [] };
     w.setStore = (s) => fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ oauthAccount: {}, ...(s ? { cachedUsageUtilization: { fetchedAtMs: s.at, utilization: s.utilization } } : {}) }));
     w.setStore(null);
@@ -51,7 +51,7 @@ export const worldsOf = ({ name, ahead, stamp }) => {
     w.noStore = () => fs.rmSync(path.join(home, '.claude.json'), { force: true });
     const bin = path.join(root, 'fake-claude'), runsF = path.join(root, 'runs');
     /** the stand-in panel prints these figures (no program of the vendor's) */
-    w.panel = (u5, u7) => fs.writeFileSync(bin, `#!/bin/sh\necho "run $CLAUDE_SECURESTORAGE_CONFIG_DIR" >> '${runsF}'\ncat <<'EOF'\nCurrent session: ${u5}% used · resets ${at(R5)}\nCurrent week (all models): ${u7}% used · resets ${at(R7)}\nEOF\n`, { mode: 0o755 });
+    w.panel = (u5, u7, r7 = R7) => fs.writeFileSync(bin, `#!/bin/sh\necho "run $CLAUDE_SECURESTORAGE_CONFIG_DIR" >> '${runsF}'\ncat <<'EOF'\nCurrent session: ${u5}% used · resets ${at(R5)}\nCurrent week (all models): ${u7}% used · resets ${at(r7)}\nEOF\n`, { mode: 0o755 });
     /** how often it was run: at all, or for one named row */
     w.panels = (id = null) => { try { return fs.readFileSync(runsF, 'utf8').split('\n').filter((l) => l && (!id || l === 'run ' + am.subDir(id))).length; } catch { return 0; } };
     w.panel(30, 40);
@@ -62,7 +62,7 @@ export const worldsOf = ({ name, ahead, stamp }) => {
     w.panelFails = () => fs.writeFileSync(bin, `#!/bin/sh\necho "run $CLAUDE_SECURESTORAGE_CONFIG_DIR" >> '${runsF}'\necho 'made: broken' >&2\nexit 3\n`, { mode: 0o755 });
     w.panelNoLogin = () => fs.writeFileSync(bin, `#!/bin/sh\necho "run $CLAUDE_SECURESTORAGE_CONFIG_DIR" >> '${runsF}'\ncat <<'EOF'\nTotal cost:            $0.0000\nTotal duration (API):  0s\nTotal duration (wall): 1s\nTotal code changes:    0 lines added, 0 lines removed\nUsage:                 0 input, 0 output, 0 cache read, 0 cache write\nEOF\n`, { mode: 0o755 });
     const goF = path.join(root, 'go'); w.go = () => fs.writeFileSync(goF, '');
-    w.panelHeld = () => { w.panel(30, 40); fs.writeFileSync(bin, fs.readFileSync(bin, 'utf8').replace('cat <<', `while [ ! -e '${goF}' ]; do sleep 0.02; done\ncat <<`), { mode: 0o755 }); };
+    w.panelHeld = (r7 = R7) => { w.panel(30, 40, r7); fs.writeFileSync(bin, fs.readFileSync(bin, 'utf8').replace('cat <<', `while [ ! -e '${goF}' ]; do sleep 0.02; done\ncat <<`), { mode: 0o755 }); };
     /** a named account whose folder holds a sign-in (made up), so that the panel may be asked for it; `who` = whose it says it is (two rows with
      *  the same one are one login to the hub, once its keeper has read both folders: `await w.am.signinFactsSettled(null, { withinMs: 0 })`) */
     w.named = (name, who = null) => { const id = am.createSubscription({ name }).id; if (who) fs.writeFileSync(path.join(am.subDir(id), '.claude.json'), JSON.stringify({ oauthAccount: who })); fs.writeFileSync(am.subCredsPath(id), JSON.stringify({ claudeAiOauth: { accessToken: 'tok2', refreshToken: 'r2', expiresAt: realNow() + 9 * H, subscriptionType: 'max', scopes: ['user:inference', 'user:profile'] } })); return id; };

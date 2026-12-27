@@ -2,12 +2,13 @@
 // WHERE A PRESS OF ⟳ BEGINS, AND WHEN NOBODY WAS ASKED (lane bl-accounts, 主开发 r18256, round 873), through the real refresh route, the real
 // engine and the real panel road (scripts/usage-answer-world.mjs):
 //   ① within a minute of another row's read the program hands on that row's figure, unasked: the machine's own sign-in, and a row its panel
-//     cannot read, are told when to press again, and no mark of an old answer is left
+//     cannot read, are told when to press again, and no mark of an old answer is left; where this row's own week has moved, its figure is no
+//     other row's
 //   ② while an old answer stands, a panel that failed, stated no figure or read another account's week is not the first at the next press: the
 //     chat is; one that finds no sign-in asked nobody, and hands the press to the chat; for want of a turn the panel is asked all the same
 //   ③ a panel without a figure ends the press where it came first, or behind a chat that only handed on a stored figure: one ask; where it had
 //     its turn before and no chat answers, the ladder goes on to the token road, as ever
-//   ④ a program that could not be started asked nobody either; a row turned off meanwhile ends the press; a chat's figure that was not written is said so
+//   ④ a program that could not be started asked nobody either; a figure that the row's file did not take is said so, and whether it is still to be written
 // Red controls: copies of the product files with anchored edits (scripts/mutant-copy.mjs).
 // Run: node scripts/test-usage-answer-roads.mjs
 import './scratch.mjs';   // FIRST (§113)
@@ -26,7 +27,7 @@ const ok = (c, msg, detail) => {
   if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean (${msg})`);
   if (c) { pass++; console.log('  ✓ ' + msg); } else { fail++; console.log('  ✗ ' + msg + (detail === undefined ? '' : ` — ${String(typeof detail === 'string' ? detail : JSON.stringify(detail)).slice(0, 700)}`)); }
 };
-const M = mutantCopies('usage-answer-roads', REPO), ROUTES = 'src/usage-routes.js', HERE = '__global__';
+const M = mutantCopies('usage-answer-roads', REPO), ROUTES = 'src/usage-routes.js', ENGINE = 'src/server/usage-pool-engine.js', HERE = '__global__';
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
 /** the refresh route with these edits, each anchored: [[from, to], …] */
 const routes = (edits, tag) => ({ routes: M.write(ROUTES, edits.reduce((s, [from, to], i) => anchored(s, from, to, `${tag} ${i + 1}`), read(ROUTES)), tag) });
@@ -55,10 +56,10 @@ const fresh = (o) => { skew = 0; road.sends = 0; road.answer = null; return worl
     w.setStore(store(T - 10 * MIN, 11, 12)); w.reply = body(...V); w.onAsk = (id) => { if (id === 'chat-1') w.setStore(store(Date.now(), ...V)); };
     const first = await w.press(a); skew = 20e3; const j = await w.press(HERE), left = Math.round(((j.retryAt || 0) - Date.now()) / 1000), panels = w.panels(), b = await w.press(bare), none = w.file(HERE) === null && w.file(bare) === null;
     skew = 75e3; w.setStore(store(Date.now() + 5e3, ...V)); const own = await w.press(HERE, { silent: true });
-    return { first: first.success === true && first.rung === 'control', code: j.code || null, rung: j.rung, left, panels, bare: b.code || null, none, own: own.success === true ? own.rung : own.reason || own.code || null, five: five(w, HERE), sends: road.sends };
+    return { first: first.success === true && first.rung === 'control', code: j.code || null, sole: j.sole, rung: j.rung, left, panels, bare: b.code || null, none, own: own.success === true ? own.rung : own.reason || own.code || null, five: five(w, HERE), sends: road.sends };
   };
   const m = await minute({}), p = await minute({}, { chat: false });
-  ok(m.first && m.code === 'store-young' && m.rung === 'control' && m.left > 20 && m.left <= 60 && m.panels === 0 && m.none && m.sends === 0, '① the machine’s own sign-in, 20 s after a named row: its chat hands on that row’s figure, nothing is written, no second program is started, and the answer says when to press again', m);
+  ok(m.first && m.code === 'store-young' && m.sole === false && m.rung === 'control' && m.left > 20 && m.left <= 60 && m.panels === 0 && m.none && m.sends === 0, '① the machine’s own sign-in, 20 s after a named row: its chat hands on that row’s figure, nothing is written, no second program is started, and the answer says when to press again', m);
   ok(m.own === 'control' && m.five === 30, '① …that is no old answer: when the minute is over the page may ask by itself, and the chat is asked first', m);
   ok(p.code === 'store-young' && p.rung === 'panel' && p.panels === 1 && p.none && p.own === 'panel' && p.five === 30, '① …with no chat on it, its panel hands on the same figure: the same answer, and no pause of a minute from there', p);
   ok(m.bare === 'store-young', '① …and a row its panel cannot read, whose chat handed that figure on: told the same, never that it has no sign-in', m.bare);
@@ -71,10 +72,19 @@ const fresh = (o) => { skew = 0; road.sends = 0; road.answer = null; return worl
   const EDGE = [[" && !told.ours && Date.now() - told.at < answerLaw.SNAPSHOT_MS) {", " && !told.ours) {"], ["if (Date.now() - youngAt < answerLaw.SNAPSHOT_MS) storeYoung(", "if (true) storeYoung("]];
   const e = [await edge({}), await edge({}, true), await edge(routes(EDGE, 'routes-edge')), await edge(routes(EDGE, 'routes-edge-chat'), true)];
   ok(e[0] === 'old-answer old-answer 0,1' && e[1] === 'old-answer old-answer 1,0' && /^store-young \S+ 0,2$/.test(e[2]) && /^store-young \S+ 2,0$/.test(e[3]), '① a store that passes its minute while the panel runs, or while the chat answers: an old answer, and the pause of a minute holds; RED: asked again five seconds later', e);
+  // the week of the machine's own sign-in has moved: the window guard keeps the chat's true figure out, and the panel asked behind it prints the same store,
+  // a moment old. It is this row's: refused by the panel's own check of the login, or written where that check has nothing against it
+  const moved = async (o, known = true) => { const w = fresh({ ...o, deps: known ? { apiDerivedWindow: () => ({ sevenDay: sec(R7), fiveHour: null, scoped: {} }) } : {} }), week = { r7: R7B }; w.week(HERE); w.chat(null); w.setStore(store(T - 10 * MIN, 11, 12)); w.reply = body(...V, week); w.panel(...V, R7B);
+    w.onAsk = () => w.setStore(store(Date.now(), ...V, week)); const j = await w.press(HERE); return `${j.code || 'ok'} ${j.rung} ${w.chats},${w.panels()},${road.sends} ${five(w, HERE)}`; };
+  const mv = [await moved({}), await moved({}, false), await moved({ engine: M.write(ENGINE, anchored(read(ENGINE), 'if (told.ours) usageAsks.note(ask, told);', 'if (wrote && wrote.ok) usageAsks.note(ask, told);', '① noted where it is written alone'), 'eng-unnoted') })];
+  ok(mv[0] === 'not-recorded panel 1,1,0 null' && mv[1] === 'ok panel 1,1,0 30' && mv[2] === 'store-young panel 1,1,0 null', '① a figure of this very ask that the window guard kept out, printed again by the panel behind the chat: the panel’s own check says of it what it says of any, one ask; RED: noted only where it is written, the person is told that it may be another account’s and to read it again', mv);
+  const al = fresh({}); al.chat(null); al.reply = body(...V); al.setStore(store(Date.now() - 20e3, ...V)); const alone = await al.press(HERE);
   const { refreshAnswerWords, broughtNothingNew, REFRESH_ANSWER_CODES, REFRESH_WORD_KEYS } = await import(path.join(REPO, 'src/lib/account-wall-words.js'));
-  const said = refreshAnswerWords({ error: 'x', code: 'store-young', retryAt: Date.now() + 40e3 }, { name: 'Work' }), key = REFRESH_WORD_KEYS.find((k) => /for a minute Claude Code answers/.test(k)) || '';
+  const said = refreshAnswerWords({ error: 'x', code: 'store-young', retryAt: Date.now() + 40e3 }, { name: 'Work' }), keys = REFRESH_WORD_KEYS.filter((k) => /for a minute Claude Code answers|is not written yet/.test(k));
   ok(/^Work was not read now: .*another account’s — read it again in (39|40) s\.$/.test(said.text) && said.type === null && broughtNothingNew({ code: 'store-young' }) && !broughtNothingNew({ code: 'read-failed' }) && REFRESH_ANSWER_CODES.includes('store-young'), '① the page says it in a sentence of its own, with the seconds, and not as an error', said);
-  ok(!!key && ['zh', 'ja'].every((l) => read(`src/lib/i18n-${l}.js`).includes(JSON.stringify(key) + ': ')), '① …in Chinese and Japanese too', key);
+  const lone = refreshAnswerWords({ ...alone, retryAt: Date.now() + 300e3 }, { name: 'Here' });
+  ok(alone.code === 'store-young' && alone.sole === true && lone.text === 'Here was not read now: for a minute Claude Code answers with the last figure it read — read it again in 60 s.', '① …where no other account is known here it speaks of none; on a device whose clock is minutes behind it says a minute at most', { alone, said: lone.text });
+  ok(keys.length === 3 && ['zh', 'ja'].every((l) => { const d = read(`src/lib/i18n-${l}.js`); return keys.every((k) => d.includes(JSON.stringify(k) + ': ')); }), '① …in Chinese and Japanese too', keys);
 }
 
 // ── ② the chat and the panel take turns ─────────────────────────────────────
@@ -152,16 +162,14 @@ const did = async (w, id) => { const c = w.chats, p = w.panels(id), s = road.sen
   const hl = await healthy({}), hlr = await healthy(routes([['waited: behind && noTurn,', 'waited: behind,']], 'routes-out-of-turn'));
   ok(hl === 'control,control' && hlr === 'old-answer,old-answer', '④ …beside a healthy neighbour that chat waits for its turn, and both rows get their figure; RED: out of turn, neither does', { product: hl, red: hlr });
   ok(g === 'true control 1 0 30' && gr === 'old-answer panel 0 0 null', '④ a program that is not there (it is being replaced) asked nobody: beside a silent neighbour the chat is asked after all; RED: taken for a panel that failed, the press ends', { product: g, red: gr });
-  const shut = async (o) => { const w = fresh(o), id = w.named('Shut'); w.chat(id); w.reply = null; let off = false; w.setting = (k) => (off && k === 'accounts.onDemandQuotaRefresh' ? 'off' : undefined); w.onAsk = () => { off = true; }; const j = await w.press(id); return `${j.code} ${j.http || 200} ${w.panels()} ${road.sends}`; };
-  const s = await shut({}), sr = await shut(routes([['  if (!cliOk && pv && pv.at >= t0 && DOOR_CODES.includes(pv.code)) return', '  if (false) return']], 'routes-door'));
-  // …and while it waits for the chat behind a program that is not there
-  const shutLate = async (o) => { const w = fresh(o), id = w.named('Shut'); let off = false; w.setting = (k) => (off && k === 'accounts.onDemandQuotaRefresh' ? 'off' : undefined); w.chat(id); w.setStore(store(T - 10 * MIN, ...V)); w.reply = body(36, 42, { own: true }); await did(w, id); w.panelGone(); w.reply = null; w.onAsk = () => { off = true; }; const j = await w.press(id); return `${j.code} ${j.http || 200} ${w.chats} ${road.sends}`; };
-  const sl = await shutLate({}), slr = await shutLate(routes([[' if (no) return doorShut(no.code);   // that chat', '   // that chat']], 'routes-door-late'));
-  ok(sl === 'refresh-off 403 2 0' && slr === 'read-failed 200 2 1', '④ …turned off while the chat behind a missing program is waited for: the same word; RED: the token road again', { product: sl, red: slr });
-  ok(s === 'refresh-off 403 0 0' && sr === 'read-failed 200 0 1', '④ the reading of usage turned off while a press waits for its chat: the press ends with that word; RED: the token road asks the vendor all the same', { product: s, red: sr });
-  const kept = async (o) => { const w = fresh(o), id = w.named('Kept'); w.chat(id); w.reply = body(...V); w.setStore(store(Date.now() + 30e3, ...V)); fs.mkdirSync(path.join(w.cacheDir, id + '.json')); const j = await w.press(id); return `${j.code || j.success} ${j.rung} ${w.chats},${w.panels(id)},${road.sends}`; };
-  const k = await kept({}), kr = await kept(routes([['if (viaSession.wrote === false && viaSession.target === key) {', 'if (false) {']], 'routes-unwritten'));
-  ok(k === 'not-recorded control 1,0,0' && kr === 'true control 1,0,0', '④ a chat’s figure that the row’s file did not take is «not kept», and the vendor is not asked again; RED: told as a success', { product: k, red: kr });
+  const uw = require(path.join(REPO, 'src/usage-cache-write.js')), write0 = uw.writeCacheObject;
+  /** the row's file does not take the figure: it cannot be read (the writer keeps the figure and files it later), or the write itself fails */
+  const kept = async (o, { chat = true, fails = false } = {}) => { const w = fresh(o), id = w.named('Kept'); if (chat) w.chat(id); w.reply = body(...V); w.setStore(store(Date.now() + 30e3, ...V)); if (fails) uw.writeCacheObject = () => ({ ok: false, why: 'made', writeFailed: true, code: 'EMADE' }); else fs.mkdirSync(path.join(w.cacheDir, id + '.json'));
+    try { const j = await w.press(id); return `${j.code || j.success}${j.owed ? ' yet' : ''} ${j.rung} ${w.chats},${w.panels(id)},${road.sends}`; } finally { uw.writeCacheObject = write0; } };
+  const k = [await kept({}), await kept({}, { chat: false }), await kept({}, { fails: true }), await kept(routes([['if (viaSession.wrote && !viaSession.wrote.ok) {', 'if (false) {']], 'routes-unwritten'))];
+  ok(k[0] === 'not-recorded yet control 1,0,0' && k[1] === 'not-recorded yet panel 0,1,0' && k[2] === 'not-recorded control 1,0,0' && k[3] === 'true control 1,0,0', '④ a true figure that the row’s file did not take, a chat’s or a panel’s: «not written yet» while the writer keeps it, «not kept» where the write failed, and the vendor is not asked again; RED: told as a success', k);
+  const { refreshAnswerWords } = await import(path.join(REPO, 'src/lib/account-wall-words.js')), says = (owed) => refreshAnswerWords({ error: 'x', code: 'not-recorded', owed }, { name: 'Work' }).text;
+  ok(says(true) === 'Work answered, but its reading is not written yet — VibeSpace files it as soon as it can.' && says(false) === 'Work answered, but its reading was not kept.', '④ …each by a sentence of its own', [says(true), says(false)]);
 }
 
 https.request = request0; Date.now = realNow;

@@ -202,6 +202,7 @@ const REFRESH_WORDS = Object.freeze({
   'refused-window': '{name} answered, but the reading was refused as another account’s window — the pool keeps skipping it.',   // r8280 (c): closes like the others
   lapsed: '{name} still does not answer — the pool keeps skipping it.',
   'not-recorded': '{name} answered, but its reading was not kept.',
+  'not-recorded:owed': '{name} answered, but its reading is not written yet — VibeSpace files it as soon as it can.',
   'account-removed': '{name} was removed while its usage was being read.',
   'long-lived': '{name} cannot be read on demand: its folder holds a long-lived token, which is never used to read usage — its usage refreshes when a conversation uses it.',
   'no-token': '{name} was not read: it has no valid sign-in here — run a conversation on it, then read it again.',
@@ -212,6 +213,7 @@ const REFRESH_WORDS = Object.freeze({
   'old-answer:unknown': '{name}: it is not known when the figure shown was read; it may be old.',
   // for a minute the program hands on the last figure it read, whoever it was read for: nobody was asked, and `retryAt` says when it asks again
   'store-young': '{name} was not read now: for a minute Claude Code answers with the last figure it read, which may be another account’s — read it again in {s} s.',
+  'store-young:sole': '{name} was not read now: for a minute Claude Code answers with the last figure it read — read it again in {s} s.',
   unknown: '{name} was not read now.',
 });
 export const REFRESH_WORD_KEYS = Object.freeze(Object.values(REFRESH_WORDS));
@@ -232,8 +234,9 @@ export function refreshAnswerWords(r, { t = id, name = null, doorWords = null } 
     return { text: t(REFRESH_WORDS['old-answer:' + kind], { name: who, time: at ? stampAt(at, { words: true }) : '' }), type: null, door: null };
   }
   const key = code === 'not-probed' ? (el === 'unprobeable:oat-folder-no-panel' ? 'not-probed:folder-token' : el === 'unprobeable:cli-unmeasured' ? 'not-probed:cli' : 'not-probed')
+    : code === 'not-recorded' && r.owed === true ? 'not-recorded:owed' : code === 'store-young' && r.sole === true ? 'store-young:sole'
     : Object.prototype.hasOwnProperty.call(REFRESH_WORDS, code) ? code : 'unknown';
-  const s = code === 'store-young' ? { s: r.retryAt ? Math.max(1, Math.ceil((Number(r.retryAt) - Date.now()) / 1000)) : 60 } : {};
+  const s = code === 'store-young' ? { s: r.retryAt ? Math.min(60, Math.max(1, Math.ceil((Number(r.retryAt) - Date.now()) / 1000))) : 60 } : {};   // never more than that minute, whatever this device's clock says
   return { text: t(REFRESH_WORDS[key], { name: who, ...s }), type: REFRESH_NOT_A_FAILURE.has(code) ? null : 'error', door: code === 'relogin' ? 'relogin' : null };
 }
 

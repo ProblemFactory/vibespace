@@ -7,8 +7,9 @@
 //   ② where there is no road of the row's own (the machine's sign-in), a figure nobody can place ends the press: nothing written, no second
 //     ask, and never «not recorded»; a row without a week of its own is not refused for another row's
 //   ③ what reaches the file: the store's own time on both roads, what the chat last heard, a row of another program left out
-//   ④ whoever asked, the hub too, leaves the marks of an old answer; a figure by the token road ends the row's old sentence
-//   ⑤ a limit banner over one login in two rows dates its own window alone; a refusal's one instant
+//   ④ whoever asked, the hub too, leaves the marks of an old answer; a figure by the token road ends the row's old sentence; the hub's own read
+//     within a neighbour's minute asks once more when that is over
+//   ⑤ a limit banner over one login in two rows dates its own window alone; a refusal is written and remembered at one instant
 // Red controls: copies of the product files with anchored edits (scripts/mutant-copy.mjs).
 // Run: node scripts/test-usage-answer-turns.mjs
 import './scratch.mjs';   // FIRST (§113)
@@ -17,7 +18,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
-import { worldsOf, MIN, H, T, sec, iso, R5, R7, body, store } from './usage-answer-world.mjs';
+import { worldsOf, MIN, H, T, sec, iso, R5, R7, R7B, body, store } from './usage-answer-world.mjs';
 
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const require = createRequire(import.meta.url);
@@ -29,7 +30,7 @@ const ok = (c, msg, detail) => {
 };
 const M = mutantCopies('usage-answer-turns', REPO);
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
-const quotaModel = require(path.join(REPO, 'src/quota-model.js'));
+const quotaModel = require(path.join(REPO, 'src/quota-model.js')), turnState = require(path.join(REPO, 'src/turn-state.js'));
 const ENGINE = 'src/server/usage-pool-engine.js', ROUTES = 'src/usage-routes.js';
 /** a copy of a product file with these edits, each anchored: [[from, to], …] */
 const copyOf = (file, edits, tag) => M.write(file, edits.reduce((s, [from, to], i) => anchored(s, from, to, `${tag} ${i + 1}`), read(file)), tag);
@@ -75,17 +76,16 @@ const fresh = (o) => { skew = 0; road.sends = 0; road.answer = null; return worl
   const s = await beside({}, (w) => w.panelSilent());
   ok(s.code === 'old-answer' && s.chats === 0 && s.panels === 1 && s.sends === 0, '① …a panel that brings no figure ends such a press: the vendor is not asked by the token road behind it', brief(s));
   const free = async (r) => { skew += 80e3; r.w.freed(); const j = await r.w.press(r.id); return `${j.success === true} ${r.w.chats},${r.w.panels(r.id)}`; };
-  const STAYS = copyOf(ROUTES, [["!!standing && standing.last !== 'panel' &&", '!!standing &&']], 'routes-panel-stays-first');
-  const sNext = await free(s), sRed = await free(await beside({ routes: STAYS }, (w) => w.panelSilent()));
-  ok(sNext === 'true 1,1' && sRed === 'false 0,2', '① …and the press after it, the neighbour’s minute over, asks the chat: that silence costs a row whose panel prints no figure one press, not two; RED: the panel once more', { product: sNext, red: sRed });
+  const sNext = await free(s);
+  ok(sNext === 'true 1,1', '① …and the press after it, the neighbour’s minute over, asks the chat: that silence costs a row whose panel prints no figure one press, not two (its red: test-usage-answer-roads ②)', sNext);
   const bare = async () => { const w = fresh({}), id = w.am.createSubscription({ name: 'No sign-in' }).id; w.reply = body(...V); w.setStore(store(Date.now() + 30e3, ...V)); w.chat(id, { id: 'chat-9' }); w.week(id); w.lostAsk(); const j = await w.press(id); return { ok: j.success === true, rung: j.rung, five: five(w, id), panels: w.panels(id), why: (j.skipped || []).length }; };
   const un = await bare();
   ok(un.ok && un.rung === 'control' && un.five === 30 && un.panels === 0 && un.why === 0, '① a row its panel cannot read has no road of its own: its chat is asked beside the open ask, and its week places the answer', un);
   const ends = await beside({}, (w) => w.panelNoLogin()), LATE = '    if (await askChat(true)) return;\n', endsRed = await beside({ routes: copyOf(ROUTES, [[LATE, '']], 'routes-no-late-chat') }, (w) => w.panelNoLogin());
   ok(ends.ok && ends.rung === 'control' && ends.chats === 1 && ends.panels === 1 && ends.sends === 0 && ends.five === 30, '① a panel that finds the sign-in ended has asked nobody: the chat is asked after all, one ask', brief(ends));
   ok(!endsRed.ok && endsRed.chats === 0 && endsRed.five === null, '① RED: without that the row gets no figure, beside a chat that has it', brief(endsRed));
-  const broke = await beside({}, (w) => w.panelFails()), brokeNext = await free(broke), brokeRed = await free(await beside({ routes: STAYS }, (w) => w.panelFails()));
-  ok(broke.code === 'old-answer' && /broken/.test(broke.j.why) && broke.chats === 0 && broke.panels === 1 && brokeNext === 'true 1,1' && brokeRed === 'false 0,2', '① a panel that failed ends that press with its own reason, and the next one, the neighbour’s minute over, asks the chat; RED: the panel once more', { first: brief(broke), next: brokeNext, red: brokeRed });
+  const broke = await beside({}, (w) => w.panelFails()), brokeNext = await free(broke);
+  ok(broke.code === 'old-answer' && /broken/.test(broke.j.why) && broke.chats === 0 && broke.panels === 1 && brokeNext === 'true 1,1', '① a panel that failed ends that press with its own reason, and the next one, the neighbour’s minute over, asks the chat', { first: brief(broke), next: brokeNext });
   // every chat answers: the first one asks the vendor, the others hand on what it left in the program's one store
   const plain = async (o) => { const w = fresh(o), ids = ['One', 'Two', 'Three'].map((n) => w.named(n)); ids.forEach((id, i) => w.chat(id, { id: 'chat-' + (i + 1) })); w.setStore(store(T - 10 * MIN, 11, 12)); w.reply = body(...V); w.onAsk = (c) => { if (c === 'chat-1') w.setStore(store(Date.now(), ...V)); };
     const js = await w.all(ids); return { rows: ids.map((id, i) => ({ code: js[i].code || null, rung: js[i].rung || null, ok: js[i].success === true, panels: w.panels(id), five: five(w, id), why: (js[i].skipped || []).map((x) => x.why).join(' · ') })), chats: w.chats, sends: road.sends }; };
@@ -152,6 +152,13 @@ const fresh = (o) => { skew = 0; road.sends = 0; road.answer = null; return worl
   ok(m.read1 === false && m.soon === 'old-answer' && m.own && m.rung === 'control' && m.chats === 1 && m.panels === 1, '④ the hub’s own read brought an old answer: a person’s press right behind it is told so, the page’s own ask is held, and the next press begins at the chat, as the panel had its turn', m);
   const mr = await hub({ routes: copyOf(ROUTES, [["    noteOld(key, { kind: old.kind, rung: 'panel', why });", ""]], 'routes-unmarked') });
   ok(mr.soon === 'paced' && !mr.own, '④ RED: without those marks the person is told that it was read less than a minute ago, and the page is not held for half an hour', mr);
+  // the ladder of a conversation on the machine's own sign-in, stopped at a limit: its read falls 15 s after a neighbour's, whose figure the program hands on, unasked
+  const ladder = async (o) => { const armed = [], w = fresh({ ...o, autoResume: { enabledFor: () => true, askUnpressedRead: () => ({ ok: true }), armIfEnabled: (id, x, until, why) => { armed.push(why); } } }), HERE = '__global__', s = w.chat(null); w.setStore(store(Date.now() - 15e3, ...V));
+    w.eng._scheduleWallProbe(s, HERE, null, 1); const L = w.eng._ladderOf(HERE); clearTimeout(L.timer); L.timer = null; const real = globalThis.setTimeout; let waited = 0;
+    globalThis.setTimeout = (fn, ms, ...a) => (ms > 2e3 && ms <= 45e3 ? real(() => { waited++; skew += ms; w.setStore(store(Date.now() + 30e3, ...V)); fn(...a); }, 1) : real(fn, ms, ...a));   // that minute is over at once, and the program asks the vendor again
+    try { await w.eng._ladderRung(HERE); } finally { globalThis.setTimeout = real; } return { panels: w.panels(), waited, five: five(w, HERE), armed, rung: (w.eng._ladderOf(HERE) || {}).rung ?? null, reads: (w.eng._ladderOf(HERE) || {}).reads ?? null }; };
+  const ld = await ladder({}), ldr = await ladder({ engine: copyOf(ENGINE, [['probeQuotaForKey(target, { session, again: true })', 'probeQuotaForKey(target, { session })']], 'eng-next-rung') });
+  ok(ld.panels === 2 && ld.waited === 1 && ld.five === 30 && ldr.panels === 1 && ldr.waited === 0 && ldr.five === null, '④ the hub’s own read within a neighbour’s minute asks once more when that is over, and files the figure; RED: nobody was asked, and the next read is half an hour away', { product: ld, red: ldr });
   // a true figure by the token road: the row's «no new figure» is over
   const token = async (o) => { const w = fresh(o), id = w.am.createSubscription({ name: 'Token' }).id; w.am.usageToken = () => 'made'; w.am.noteProbe(id, { at: realNow() - 5 * MIN, ok: false, old: 'known', oldAt: realNow() - 5 * MIN, why: 'made' });   // no sign-in in its folder: the panel is not run, and books nothing
     road.answer = { five_hour: { utilization: 33, resets_at: iso(R5) }, seven_day: { utilization: 41, resets_at: iso(R7) } }; const j = await w.press(id); return { ok: j.success === true, sends: road.sends, five: five(w, id), old: (w.am.probeOf(id) || {}).old || null }; };
@@ -168,8 +175,11 @@ const fresh = (o) => { skew = 0; road.sends = 0; road.answer = null; return worl
   const b = await banner({}), br = await banner({ engine: copyOf(ENGINE, [["    const spreadFrom = base && baseId !== key ? structuredClone(base) : null;", "    const spreadFrom = null;"]], 'eng-banner-blind') });
   ok(b.five.pct === 100 && b.five.at >= 40e3 && b.week.pct === 44 && b.week.at === -H, '⑤ a banner dates the window it names; the week it takes over from the login’s other row keeps that row’s time', b);
   ok(br.week.pct === 44 && br.week.at === br.five.at, '⑤ RED: without it an hour-old week is dated now', br);
-  const src = read(ENGINE);
-  ok(src.includes('const tW = Date.now(), tR = tW - (session.host') && src.includes('ev, now: tR, hint: capHint') && src.includes('noteWallWrite(session, writeKey, tW, wo);'), '⑤ a refusal is written and remembered at one reading of the clock (its own writes are found again by that very instant)');
+  /** a limit refused on a row, and in the same request a reading of another row's week: the wall is taken back. No two readings of the clock are the same instant here, as on a slow machine */
+  const back = async (o) => { const w = fresh(o), a = w.named('Walled'), b = w.named('Other week'); w.passive(a, T - H, 10, 30); w.week(a); w.week(b, R7B); const s = Object.assign(w.chat(a), { _isStreaming: true, _turnState: 'running' }), now = Date.now, rec = (info) => w.eng.recordRateLimitEvent(s, { type: 'rate_limit_event', rate_limit_info: info }); let n = 0;
+    Date.now = () => now() + ++n; try { turnState.noteRequestSent(s, Date.now()); rec({ status: 'rejected', rateLimitType: 'five_hour', resetsAt: sec(R5) }); const walled = five(w, a); rec({ status: 'allowed', rateLimitType: 'seven_day', utilization: 0.4, resetsAt: sec(R7B) }); return `${walled} ${five(w, a)}`; } finally { Date.now = now; } };
+  const bk = await back({}), bkr = await back({ engine: copyOf(ENGINE, [['noteWallWrite(session, writeKey, tW, wo);', 'noteWallWrite(session, writeKey, Date.now(), wo);']], 'eng-two-clocks') });
+  ok(bk === '100 10' && bkr === '100 100', '⑤ a refusal is written and remembered at one reading of the clock: a wall that is taken back finds its window again; RED: read twice, the row stays used up', { product: bk, red: bkr });
 }
 
 https.request = request0; Date.now = realNow;

@@ -1017,6 +1017,7 @@ async function refreshViaCliPanel(key) {
     try { ingestPassiveUsage(); } catch { }
     return false;
   }
+  usageAsks().note(ask, told);   // this row's, whatever the check below says of its login
   if (told.at) cliPanel.fetchedAt = told.at;
   // (b) IDENTITY VERIFICATION BEFORE ANY WRITE (B-855a). The vendor made the
   // fetch; whether the answer is THIS account's is decided here, against
@@ -1187,12 +1188,12 @@ async function refreshViaCliPanel(key) {
       absentWindows: idv && idv.verified ? quotaModel.absentWindowsOf(cliPanel) : null,
       authoritativeScopes: authoritativeScopesOf(cliPanel) });
     wroteOk = !!wrote.ok;
-    if (wrote.ok) { Object.assign(merged, wrote.object); usageAsks().note(ask, told); }
+    if (wrote.ok) Object.assign(merged, wrote.object);
     try {
       const { windowOf } = require('./reading-lag.js');
       logProbe(wrote.ok ? 'written' : 'write-refused', { why: wrote.ok ? null : (wrote.error || wrote.why || (Array.isArray(wrote.errors) ? wrote.errors.join('; ') : null) || 'refused'), window: windowOf(merged) });
     } catch { logProbe(wrote.ok ? 'written' : 'write-refused'); }
-    panelSays(key, { at: Date.now(), outcome: wrote.ok ? 'written' : 'write-refused', code: wrote.ok ? null : 'write', identityVerified: !!(wrote.ok && idv && idv.verified), why: wrote.ok ? (idv ? idv.why : null) : (wrote.why || wrote.error || 'refused'), rung: 'panel' });
+    panelSays(key, { at: Date.now(), outcome: wrote.ok ? 'written' : 'write-refused', code: wrote.ok ? null : 'write', owed: !!wrote.unread, identityVerified: !!(wrote.ok && idv && idv.verified), why: wrote.ok ? (idv ? idv.why : null) : (wrote.why || wrote.error || 'refused'), rung: 'panel' });
     if (isGlobal) { _rateLimitCache = merged; writeUsageCache(); }
     else _accountUsage[key] = { ...merged, name: acctMeta.name, email: acctMeta.email };
     // a VERIFIED panel answer for a lapsed member IS the evidence that re-admits it (verify r1 ②)
@@ -1478,16 +1479,21 @@ app.post('/api/usage/refresh', async (req, res) => {
   // program keeps in its own memory — a second program would ask straight into it. A panel that brought none either
   // gives the turn on (`last`) to the chat, which keeps that wait and asks nobody in it
   const standing = standingOf(key);
+  const oldReply = (kind, rung, why) => res.json({ error: `no new figure — ${why}`, code: 'old-answer', old: oldTold(key, kind), rung, identityVerified: false, why, skipped });
   const oldAnswer = (kind, rung, why) => {
     const at = noteOld(key, { kind, rung, why });
     // the row's record says what the read brought (the panel's own: panelSays), and the automatic read waits from it as from a true one. The
     // door's refusal stands over it: a chat's answer ends nothing of that
     if (rung === 'control' && key !== '__global__') { try { if (!accounts.probeOf?.(key)?.door) accounts.noteProbe?.(key, { at, ok: false, old: kind, oldAt: at, why }); } catch { } }
-    return res.json({ error: `no new figure — ${why}`, code: 'old-answer', old: oldTold(key, kind), rung, identityVerified: false, why, skipped });
+    return oldReply(kind, rung, why);
   };
   // …where NOBODY WAS ASKED, because the program still answers out of its store, and that figure is another row's or may be: when to press again, and no mark of an old answer
   let youngAt = 0;   // the time of such a store, as a chat handed it on
-  const storeYoung = (at, rung) => res.json({ error: 'not read — for a minute the program answers with the last figure it read, which may be another account\'s', code: 'store-young', retryAt: at + answerLaw.SNAPSHOT_MS, rung, identityVerified: false, skipped });
+  // (`sole`: no other account is known here, so the page does not speak of one)
+  const sole = () => { try { return key === '__global__' && !(typeof accounts.held === 'function' && accounts.held()) && !(accounts.list().accounts || []).some((x) => oauthUsageAccount(x)); } catch { return false; } };
+  const storeYoung = (at, rung) => res.json({ error: 'not read — for a minute the program answers with the last figure it read, which may be another account\'s', code: 'store-young', retryAt: at + answerLaw.SNAPSHOT_MS, sole: sole(), rung, identityVerified: false, skipped });
+  /** the row's file did not take a figure that is its own; `owed` = the writer keeps it, and files it when that file answers again */
+  const notRecorded = (rung, why, owed) => res.json({ error: `${owed ? 'not recorded yet' : 'not recorded'} — ${why}`, code: 'not-recorded', owed: !!owed, rung, identityVerified: false, why, skipped });
   // a named row's panel runs in a folder of its own, written new. Its sign-in is read now, as the panel's door reads it: one not known is no road
   const ownPanel = async () => { try { const { since } = await accounts.signinFactsNow([key]); return probeEligibility(accounts.decisionRowOf(key, { since })) === PROBEABLE; } catch { return false; } };
   let panelFirst = !!standing && standing.last !== 'panel' && (key === '__global__' || await ownPanel()), noTurn = false;
@@ -1511,8 +1517,8 @@ app.post('/api/usage/refresh', async (req, res) => {
       if (viaWritten) {
         _onDemandUsageAt[key] = Date.now(); _onDemandUsageBy[key] = 'control';
         // the vendor answered, and the row's file did not take it: said as the panel's refused write is (below), and the vendor is not asked again
-        if (viaSession.wrote === false && viaSession.target === key) { res.json({ error: 'not recorded — the reading could not be written', code: 'not-recorded', rung: 'control', identityVerified: false, why: 'the reading could not be written', skipped }); return true; }
-        if (viaSession.wrote !== false) endOldWord(key);
+        if (viaSession.wrote && !viaSession.wrote.ok) { notRecorded('control', viaSession.wrote.why || 'the reading could not be written', viaSession.wrote.unread); return true; }
+        endOldWord(key);
         wakePool(key, 'manual refresh (session)');
         res.json({ success: true, via: 'session', rung: 'control', identityVerified: !!viaSession.identityVerified, why: viaSession.why || null, sessionId: viaSession.sessionId || null, skipped });
         return true;
@@ -1552,8 +1558,8 @@ app.post('/api/usage/refresh', async (req, res) => {
   // the row turned off (or the settings became held) while this press was under way: its door's refusal, and no road below calls the vendor
   const doorShut = (no) => res.status(no === PANEL_OFF ? 403 : 503).json({ error: no, code: no });
   if (!cliOk && pv && pv.at >= t0 && DOOR_CODES.includes(pv.code)) return doorShut(pv.code);
-  const said = !cliOk && pv && pv.at >= t0 ? pv.code : null, stale = said === 'old-answer', none = NO_FIGURE.includes(said);
-  if (stale) return oldAnswer(pv.old.kind, 'panel', pv.why);
+  const said = !cliOk && pv && pv.at >= t0 ? pv.code : null, none = NO_FIGURE.includes(said);
+  if (said === 'old-answer') return oldReply(pv.old.kind, 'panel', pv.why);   // noted by the panel's own road
   const refusedByName = !cliOk && pv && pv.at >= t0 && (pv.code === 'login' || pv.code === 'unprobeable' || pv.code === 'sign-in-unknown') ? pv : null;
   const notAsked = !!refusedByName || !!(!cliOk && pv && pv.at >= t0 && (pv.code === 'folder-token' || pv.code === 'spawn'));   // nobody was asked by it
   // A PANEL PUT FIRST THAT COULD ASK NOBODY (no sign-in in the folder, a program or a folder that is not ready): the chat is asked after all, as
@@ -1594,9 +1600,7 @@ app.post('/api/usage/refresh', async (req, res) => {
   // …and so does a panel that ANSWERED but whose write was refused (quota r3:
   // refreshViaCliPanel now says false for it) — the vendor already answered
   // once; the user is told why it was not recorded, never a second request.
-  if (pv && pv.at >= t0 && pv.code === 'write') {
-    return res.json({ error: `not recorded — ${pv.why}`, code: 'not-recorded', rung: 'panel', identityVerified: false, why: pv.why, skipped });
-  }
+  if (pv && pv.at >= t0 && pv.code === 'write') return notRecorded('panel', pv.why, pv.owed);
   // A record REMOVED while its panel was being read (the r3 belt refuses to
   // write for it) must not fall through to the token ladder: that costs one
   // real vendor request on a SIBLING's token and can re-create the phantom
@@ -2183,6 +2187,8 @@ function usageAnswer(req, res) {
   // B-5279: the read's callers (the pool engine's probe) learn the door's refusal from the READ'S OWN VERDICT — the one this read
   // recorded at or after `since` (r4932: one fact, never a second read of the row)
   refreshViaCliPanel.refusal = (key, since = 0) => { const v = _panelVerdict[key]; return v && v.outcome === 'not-probed' && DOOR_CODES.includes(v.code) && (Number(v.at) || 0) >= since ? { code: v.code, message: String(v.why || '') } : null; };
+  /** …and until when the program hands on another row's figure, where that is all this read got (0 = it was another thing) */
+  refreshViaCliPanel.youngUntil = (key, since = 0) => { const v = _panelVerdict[key]; return v && v.code === 'store-young' && v.at >= since ? v.storeAt + answerLaw.SNAPSHOT_MS : 0; };
   return { refreshViaCliPanel, panelVerdictFor, getOAuthToken, usagePollingEnabled, refreshRateLimit, reloadRateLimitCache, ingestPassiveUsage, summarizeCodexRateLimit, summarizeCodexRateLimits };
 }
 

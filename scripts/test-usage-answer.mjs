@@ -7,7 +7,7 @@
 //     time, window by window, and a window that fell
 //   ④ the refresh route over the REAL engine and the REAL panel road (a stand-in program; scripts/usage-answer-world.mjs): the press says it,
 //     the next one begins at the panel and never asks the vendor twice, the pause of a minute, the page's own ask waits as after a true answer,
-//     the account's record. (Several rows at once, and the times and memories that reach the file: test-usage-answer-turns; where a press begins, and when nobody
+//     the account's record; turned off meanwhile, it ends. (Several rows at once, and the times and memories that reach the file: test-usage-answer-turns; where a press begins, and when nobody
 //     was asked: test-usage-answer-roads)
 //   ⑤ the sentences, three languages, and what the popup draws   ⑥ a window at 1 % is 1 %   ⑦ one login in two rows; a paired machine's late
 //     report
@@ -378,9 +378,18 @@ const clockNow = () => realNow() + skew;
   ok(p0.chats === 1 && p0.panels === 1 && p0.sends === 0 && p1.chats === 2 && p1.panels === 0 && p2.sends === 1, '④ RED: without the panel first the same chat is asked again; without the end of that press the vendor is asked a second time', { product: p0, chatAgain: p1, ladder: p2 });
   const s0 = await two({}, { turn: true }), s1 = await two({ routes: routesWith('silentTo = (_oldSeen.get(key) || 0) + SILENT_AFTER_OLD_MS', 'silentTo = ((standingOf(key) || {}).at || 0) + SILENT_AFTER_OLD_MS', 'silent-by-standing') }, { turn: true });
   ok(s0.throttled && s0.chats === 1 && !s1.throttled && s1.chats === 2, '④ RED: paced by the press’s rule alone, the page asks by itself right after the next turn', { product: s0, byRule: s1 });
-  const failing = async (o, blank = false) => { skew = 0; const r = world(o), rid = r.named('Stuck'); r.chat(rid); r.setStore(store(T - 10 * MIN, ...V)); r.reply = body(36, 42, { own: true }); if (blank) r.panelSilent(); else r.panelFails(); for (let i = 0; i < 4; i++) { await r.press(rid); wait(); } return [r.chats, r.panels()]; };
-  const stays = { routes: routesWith("!!standing && standing.last !== 'panel' &&", '!!standing &&', 'panel-stays-first') }, f = [await failing({}), await failing({}, true), await failing(stays), await failing(stays, true)].map((x) => x.join());
-  ok(f[0] === '2,2' && f[1] === '2,2' && f[2] === '1,3' && f[3] === '1,3', '④ a panel that failed, or printed no figure, is not first at the next press: the chat and the panel take turns while the old answer stands; RED: the panel at every press, and the chat never', f);
+  /** the reading of usage turned off while a press waits for its chat, or for the chat behind a program that is not there */
+  const shut = async (o, late = false) => { skew = 0; sends = 0; const r = world(o), rid = r.named('Shut'); let off = false; r.setting = (k) => (off && k === 'accounts.onDemandQuotaRefresh' ? 'off' : undefined); r.chat(rid);
+    if (late) { r.setStore(store(T - 10 * MIN, ...V)); r.reply = body(36, 42, { own: true }); await r.press(rid); wait(); r.panelGone(); }
+    r.reply = null; r.onAsk = () => { off = true; }; const j = await r.press(rid); return `${j.code} ${j.http || 200} ${r.chats},${r.panels()},${sends}`; };
+  const door = [await shut({}), await shut({}, true), await shut({ routes: routesWith('  if (!cliOk && pv && pv.at >= t0 && DOOR_CODES.includes(pv.code)) return', '  if (false) return', 'door-unheard') }), await shut({ routes: routesWith(' if (no) return doorShut(no.code);   // that chat', '   // that chat', 'door-late') }, true)];
+  ok(door[0] === 'refresh-off 403 1,0,0' && door[1] === 'refresh-off 403 2,0,0', '④ turned off in Settings while a press waits for its chat, or for the chat behind a missing program: the press ends with that word', door);
+  ok(door[2] === 'read-failed 200 1,0,1' && door[3] === 'read-failed 200 2,0,1', '④ RED: unheard, the token road asks the vendor all the same', door);
+  /** the machine's own panel asks the vendor, and its figure is refused as another week's; the hub reads the row again, five seconds later */
+  const again = async (o) => { skew = 0; const r = world({ ...o, deps: { apiDerivedWindow: () => ({ sevenDay: sec(R7), fiveHour: null, scoped: {} }) } }); r.week('__global__'); r.setStore(store(T - 10 * MIN, 11, 12)); r.panelHeld(R7B); const p = r.press('__global__'); for (let i = 0; i < 4000 && !r.panels(); i++) await new Promise((f) => setTimeout(f, 5));
+    r.setStore(store(Date.now(), ...V, { r7: R7B })); r.go(); const j = await p; skew += 5e3; await r.usage.refreshViaCliPanel('__global__'); return `${j.code} ${r.usage.panelVerdictFor('__global__').code} ${r.panels()}`; };
+  const ag = await again({}), agr = await again({ routes: routesWith('  usageAsks().note(ask, told);   // this row', '  // this row', 'panel-unnoted') });
+  ok(ag === 'not-recorded identity 2' && agr === 'not-recorded store-young 2', '④ a figure its panel’s check refused is this row’s all the same when the program prints it again; RED: taken for another account’s', { product: ag, red: agr });
   const loose = await turns({ engine: M.write('src/server/usage-pool-engine.js', anchored(read('src/server/usage-pool-engine.js'), 'const wait = opts && opts.waited ? null : usageAsks.turn(key);', 'const wait = null;', '④ the chat’s ask out of turn'), 'eng-out-of-turn'), routes: routesWith('if (!probeConfigDir) await usageAsks().turn(key);', '', 'panel-out-of-turn') }, 4000);
   ok(loose.early === 1 && loose.soon === 1, '④ RED: out of turn, both rows ask over the one store at once', loose);
   const inTurn = await turns({}, Math.min(2000, loose.ms * 3 + 50));   // looked at three times as long as the road out of turn took here, on this machine

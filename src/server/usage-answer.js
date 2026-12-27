@@ -194,7 +194,7 @@ function createUsageAsks({ look, windows = () => ({}), ownIds = (k) => [k], now 
     const own = !panel && ownMemoryShape(raw.rate_limits), when = own ? heardAt(reading, heard, rows) : 0, at = read && when ? when : 0;
     return { kind: at ? 'old' : 'unknown', at, ours: when > 0 || (when !== null && weekSays(ask.key, reading) === 'ours'), store: 0 };   // heard here, on this row; else the week alone can say it (after a restart nobody knows what the conversation heard)
   }
-  /** the row's reading was written: the store's time is this row's from now on */
+  /** a vendor's figure that is this row's (`told.ours`), written or not: the store's time is this row's from now on */
   function note(ask, told) {
     if (ask.dir || !told.store || notes.has(told.store)) return;
     notes.set(told.store, ask.key);

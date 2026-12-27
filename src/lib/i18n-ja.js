@@ -20197,6 +20197,8 @@ export default {
   "{name}: no figure that is certainly new came back; the one shown is from {time}.": "{name}：確実に新しいと言える使用量は得られませんでした。表示は {time} 時点のものです。",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
   "{name}: no figure that is certainly new came back.": "{name}：確実に新しいと言える使用量は得られませんでした。",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
   "{name} was not read now: for a minute Claude Code answers with the last figure it read, which may be another account’s — read it again in {s} s.": "{name} は今は読み取られませんでした：Claude Code は1分間、最後に読み取った使用量を返します。それは別のアカウントのものかもしれません — {s} 秒後にもう一度読み取ってください。",   // lane bl-accounts, a refresh for which nobody was asked (主开发 r18256)
+  "{name} was not read now: for a minute Claude Code answers with the last figure it read — read it again in {s} s.": "{name} は今は読み取られませんでした：Claude Code は1分間、最後に読み取った使用量を返します — {s} 秒後にもう一度読み取ってください。",   // …where no other account is known here (主开发 r18316)
+  "{name} answered, but its reading is not written yet — VibeSpace files it as soon as it can.": "{name} は応答しましたが、その読み取りはまだ書き込まれていません — 書き込めるようになり次第、VibeSpace が記録します。",   // …a reading its file did not take yet (主开发 r18316)
   "{name}: it is not known when the figure shown was read; it may be old.": "{name}：表示の数字がいつの時点のものか分かりません。古い可能性があります。",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
   "It is not known when this figure was read; it may be old.": "この数字がいつの時点のものか分かりません。古い可能性があります。",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
   "Not known since when": "いつの時点か不明",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)

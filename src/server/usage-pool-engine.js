@@ -1716,6 +1716,7 @@ function resolveUsageKey(session) {
   // B-a69b: a run whose login nobody has read (it stood there before this window went into it) is filed nowhere, never on that machine's own
   return acct || (session?._valuesNotKnown === true ? null : globalUsageKey(session?.backend));
 }
+/** → the writer's own answer (usage-cache-write.js writeCacheObject) */
 function writeUsageCacheForKey(key, parsed, { producer = null } = {}) {
   try {
     const f = path.join(USAGE_CACHE_DIR, key.replace(/[^\w.-]/g, '_') + '.json');
@@ -1751,8 +1752,8 @@ function writeUsageCacheForKey(key, parsed, { producer = null } = {}) {
     // at or after it or the week moved; one that began before it is a session that never saw the lift (kept out, silent)
     return usageWrite.writeCacheObject({ cacheDir: USAGE_CACHE_DIR, key, obj: merged, source: parsed.source || null, familyOf: familyOfScopedBucket, backend: 'claude', stated: parsed,   // the get_usage rung states what it read (r4)
       authoritativeScopes: quotaModel.authoritativeScopesOf(parsed),
-      passiveAnswer: { producer, weekSig: quotaModel.planWeekSigOf(parsed.sevenDay), fiveHour: parsed.fiveHour ? { resetsAt: Number(parsed.fiveHour.resetsAt) || 0 } : null, absent5h: !parsed.fiveHour && !!parsed.sevenDay } }).ok;
-  } catch { return false; }
+      passiveAnswer: { producer, weekSig: quotaModel.planWeekSigOf(parsed.sevenDay), fiveHour: parsed.fiveHour ? { resetsAt: Number(parsed.fiveHour.resetsAt) || 0 } : null, absent5h: !parsed.fiveHour && !!parsed.sevenDay } });
+  } catch { return { ok: false }; }
 }
 // Ask a LIVE LOCAL claude chat session's CLI for usage over its control
 // channel. Returns parsed cache shape or null. Caller is the human-gated ⟳. `onSilent` () = no reply came in time.
@@ -1809,7 +1810,7 @@ function usageIdentityAccountIds(key) {
 // skipped}` for the route; the bare call keeps its parsed|null shape.
 // `opts.ownRoad` () → (a promise of) can this row be read by a road that is its own (its panel): then, where the turn over the program's one
 // store cannot be had, its chat is not asked (`noTurn`): the answer could not be placed, and the figure would cost a second ask (主开发 r18256
-// (1)). `wrote` = was the figure filed on this very row.
+// (1)). `wrote` = the writer's answer, null where the window guard kept the figure out.
 function probeUsageForAccountKey(key, opts = {}) {
   const ids = new Set(usageIdentityAccountIds(key));
   const skipped = [];
@@ -1839,7 +1840,8 @@ function probeUsageForAccountKey(key, opts = {}) {
         return detail(null, { sessionId: s._webuiId || null, target: null, old, identityVerified: false, why: usageAnswer.OLD_ANSWER_WHY[old.kind] });
       }
       if (told.at) { parsed.fetchedAt = told.at; if (parsed.scopedFetchedAt) parsed.scopedFetchedAt = told.at; }   // out of the program's store, true to the minute: dated as stored
-      const wrote = !!target && writeUsageCacheForKey(target, parsed, { producer: s._webuiId ? 'ev:' + s._webuiId : null }) && target === key; if (wrote) usageAsks.note(ask, told); // the same process as its stream records (no-5h-window r5)
+      const wrote = target ? writeUsageCacheForKey(target, parsed, { producer: s._webuiId ? 'ev:' + s._webuiId : null }) : null; // the same process as its stream records (no-5h-window r5)
+      if (told.ours) usageAsks.note(ask, told);   // kept out by the window guard or not: the machine's own panel, asked next, prints that same store, and is judged by its own identity check
       if (!told.ours) logControlProbe(s, key, parsed, raw, 'another-row', { target: null, window: win, told });
       else logControlProbe(s, key, parsed, _vsuRawOf.get(parsed) || null, target ? 'written' : 'refused-by-window-guard', { target: target || null, window: win, told });
       // verified = the answer's weekly window agrees with the account's own
@@ -5640,15 +5642,18 @@ function pickLiveProbeSession(target, session) {
 function liveReadSource(backend) { if (!harnesses.has(backend || 'claude')) return null; const q = quotaSourceFor(backend); return typeof q.readLive === 'function' ? q : null; }
 function liveRead(session, timeoutMs, opts) { return liveReadSource(session.backend).readLive(session, timeoutMs, opts); }
 function settleLive(session, result) { const q = session && liveReadSource(session.backend); if (q && typeof q.settleLive === 'function') q.settleLive(session, result); }
-async function probeQuotaForKey(target, { session = null, timeoutMs = 20000, fresh = false } = {}) {
+async function probeQuotaForKey(target, { session = null, timeoutMs = 20000, fresh = false, again = false } = {}) {
   const backend = quotaBackendFor(target, session);
   const rung = quotaSourceFor(backend).probe;
   global.__vsEvent?.('quota-probe', `${backend}:${rung || 'none'}`);
   if (rung === 'cli-usage') {
     const probe = getQuotaProbe?.();
     if (!probe) return { ok: false, rung, backend, reason: 'cli-usage probe not wired' };
-    const t0 = Date.now();
-    const ok = await Promise.resolve(probe(target)).catch(() => false);
+    const t0 = Date.now(), ask = () => Promise.resolve(probe(target)).catch(() => false);
+    let ok = await ask();
+    // `again`, a ladder's read: NOBODY WAS ASKED while the program hands on another row's figure (usage-routes «store-young»); once more when that minute is over, inside the read's bound, in place of a rung half an hour on
+    const young = !ok && again && typeof probe.youngUntil === 'function' ? probe.youngUntil(target, t0) - Date.now() : 0;
+    if (young > 0) { await new Promise((r) => setTimeout(r, young)); ok = await ask(); }
     // B-5279: a read the door refused (the row off, the settings held) is NO answer and NO failure — said by its code, read from
     // the READ'S OWN verdict for this ask (usage-routes refreshViaCliPanel.refusal): its callers stop asking and book nothing
     if (!ok) { let no = null; try { no = typeof probe.refusal === 'function' ? probe.refusal(target, t0) : null; } catch { no = null; } if (no) return { ok: false, rung, backend, reason: no.message, refused: no.code }; }
@@ -5842,7 +5847,7 @@ async function ladderRung(target) {
   const door = unpressedReadDoor(target, { session });
   if (!door.ok) { L.reads = reads0; L.readAt = readAt0; L.after = null; ladderSaved(target); }   // no read: the count and the mark as they were (the page's V6: reads, never rungs)
   let pr = null;
-  try { if (door.ok) { let bt = null; pr = await Promise.race([probeQuotaForKey(target, { session }).catch(() => null), new Promise((res) => { bt = setTimeout(() => res({ ok: false, reason: 'the read did not answer in time' }), ladderReadBoundMs); if (bt.unref) bt.unref(); })]).finally(() => clearTimeout(bt)); } } finally { L.reading = false; L.after = null; } // caps-routed: never a claude spawn for a codex identity
+  try { if (door.ok) { let bt = null; pr = await Promise.race([probeQuotaForKey(target, { session, again: true }).catch(() => null), new Promise((res) => { bt = setTimeout(() => res({ ok: false, reason: 'the read did not answer in time' }), ladderReadBoundMs); if (bt.unref) bt.unref(); })]).finally(() => clearTimeout(bt)); } } finally { L.reading = false; L.after = null; } // caps-routed: never a claude spawn for a codex identity
   // B-5279: the door refused by the row — this ladder asks NO MORE (a known reset still arms the continue below, as ever);
   // with none, the conversation waits for a person and is TOLD, once, in its own view (readsOffStop)
   const readsOff = !!(pr && pr.refused);

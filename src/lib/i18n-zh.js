@@ -20198,6 +20198,8 @@ export default {
   "{name}: no figure that is certainly new came back; the one shown is from {time}.": "{name}：这次没有拿到能确定是新的用量，显示的是 {time} 的数字。",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
   "{name}: no figure that is certainly new came back.": "{name}：这次没有拿到能确定是新的用量。",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
   "{name} was not read now: for a minute Claude Code answers with the last figure it read, which may be another account’s — read it again in {s} s.": "{name}：这次没有读取：一分钟内 Claude Code 只会重复上一次读到的用量，那可能是另一个账号的 — {s} 秒后再读。",   // lane bl-accounts, a refresh for which nobody was asked (主开发 r18256)
+  "{name} was not read now: for a minute Claude Code answers with the last figure it read — read it again in {s} s.": "{name}：这次没有读取：一分钟内 Claude Code 只会重复上一次读到的用量 — {s} 秒后再读。",   // …where no other account is known here (主开发 r18316)
+  "{name} answered, but its reading is not written yet — VibeSpace files it as soon as it can.": "{name} 有回应，但这次读数还没有写入 — VibeSpace 会在能写入时立即补上。",   // …a reading its file did not take yet (主开发 r18316)
   "{name}: it is not known when the figure shown was read; it may be old.": "{name}：显示的数字不确定是什么时候的，可能是旧的。",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
   "It is not known when this figure was read; it may be old.": "这个数字不确定是什么时候的，可能是旧的。",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
   "Not known since when": "不确定是什么时候的",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
