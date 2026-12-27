@@ -458,7 +458,10 @@ function create({
   const answers = ANSWERS.create({ groups: all, append: (g, line) => appendIn(g, line), changed: (gids, recs) => announce(gids, recs), textMax: TEXT_MAX, now, warn: (m) => (log.warn || log.log || (() => {})).call(log, m),
     held: (run) => groupsPaused() && !!store.whenRead && (store.whenRead(GROUP_FAMILIES, run), true),
     update: async (fn) => { let out = null; await store.groups.update(async (gr) => { out = await fn(gr); return out.groups.length ? out : store.groups.unchanged; }); return out; } });
-  const chatOf = (cid) => { const s = sessionOf(cid); return s && s.webuiId ? sessionAt(s.webuiId) : null; }, forAgent = (rows) => rows.map((r) => ({ id: r.id, name: agentText(r.group.name, { kind: 'line', max: G.NAME_MAX * 4 }) }));
+  const chatOf = (cid) => { const s = sessionOf(cid); return s && s.webuiId ? sessionAt(s.webuiId) : null; };
+  /** its agent took lines in there, and that is written: was the turn that carried them over before? */
+  const tookLate = (gid, member) => { if (!G.ofOneTeam(getGroup(gid))) return; answers.takenLate(member, chatOf(member)).catch((e) => (log.warn || log.log || (() => {})).call(log, `[groups] a turn that had ended before was not read for the room ${gid} (${(e && (e.code || e.name)) || 'an error'})`)); };
+  const forAgent = (rows) => rows.map((r) => ({ id: r.id, name: agentText(r.group.name, { kind: 'line', max: G.NAME_MAX * 4 }) }));
   /** what its agent is told of that beside the lines a turn is about to carry (`upTo`: { group id: up to where }), '' where none of them asks it anything. `typed`: is it a turn that the person began in its own chat (not given: did the person write there since the turn before) */
   function tellIn(cid, upTo, typed = null) {
     const rows = ROOM_OWED.rowsOf(all(), cid, now()), fresh = (r, x) => !x.aside && !Number.isFinite(x.took) && x.at <= (upTo[r.id] || 0), has = (r, is) => ROOM_OWED.askedOf(r.m).some((x) => is(r, x)); if (!rows.some((r) => has(r, fresh))) return '';
@@ -685,6 +688,7 @@ function create({
     else pendingChanged();   // what waits for that member may still have moved (a marker already past it)
     member = nowOf(gid, member, upTo);   // B-3a0a: it went out under the id it had
     settleOwed(gid, member);   // lane paced-wake-retry: a parked wake this report carried is cancelled, never a second post
+    tookLate(gid, member);
   }
 
   /** THE QUEUED WAKE (lane queued-is-not-woke, law 1): a wake the addressee's wrapper QUEUED behind its running turn. The
@@ -693,27 +697,28 @@ function create({
    *  (markCarried: «read by», the hand-over clock = that turn) or it is handed back (markRestashed: «next turn»). */
   // THE EARLY ANSWER (round 2, the panel's S3): the ladder may carry — or hand back — a frame before this engine's own
   // markQueued has landed; that answer is kept here (bounded) and applied when the entry is written, never lost
-  const earlyQueued = new Map();   // `${gid}|${member}|${upTo}` -> 'carried' | 'restashed'
+  const earlyQueued = new Map();   // `${gid}|${member}|${upTo}` -> { what: 'carried' | 'restashed', at: when it was heard of }
   const earlyKey = (gid, member, upTo) => `${gid}|${member}|${Number(upTo)}`;
-  const noteEarly = (gid, member, upTo, what) => { earlyQueued.set(earlyKey(gid, member, upTo), what); if (earlyQueued.size > 500) earlyQueued.delete(earlyQueued.keys().next().value); };
+  const noteEarly = (gid, member, upTo, what) => { earlyQueued.set(earlyKey(gid, member, upTo), { what, at: now() }); if (earlyQueued.size > 500) earlyQueued.delete(earlyQueued.keys().next().value); };
   async function markQueued(gid, member, upTo, { since = null, jump = false, held = null, own = null } = {}) {   // `own` (r18753): the place of a jump's one message, where its frame holds others too
     if (!Number.isFinite(upTo)) return;
     await store.groups.update((gr) => {
       const g = gr.groups[gid];
       const m = rowAt(g, member, upTo);
       if (!m) return;
-      const early = idsOf(g, m.member).map((id) => earlyQueued.get(earlyKey(gid, id, upTo))).find(Boolean) || null;   // read INSIDE the update: the store runs them in order
+      const heard = idsOf(g, m.member).map((id) => earlyQueued.get(earlyKey(gid, id, upTo))).find(Boolean) || null, early = heard && heard.what;   // read INSIDE the update: the store runs them in order
       for (const id of idsOf(g, m.member)) earlyQueued.delete(earlyKey(gid, id, upTo));
-      if (early === 'carried') { if (!(Number(m.reportedUpTo) >= upTo)) m.reportedUpTo = upTo; m.reportedAt = now(); G.readBeside(m, held, upTo); ROOM_OWED.tookIn(m, upTo, now()); return; }   // a turn already carried it
+      if (early === 'carried') { if (!(Number(m.reportedUpTo) >= upTo)) m.reportedUpTo = upTo; m.reportedAt = now(); G.readBeside(m, held, upTo); ROOM_OWED.tookIn(m, upTo, heard.at); return; }   // a turn already carried it
       const from = Number.isFinite(m.reportedUpTo) ? m.reportedUpTo : null;   // the records after it went out in this wake
       if (!(Number(m.reportedUpTo) >= upTo)) m.reportedUpTo = upTo;
       m.queued = (Array.isArray(m.queued) ? m.queued : []).filter((q) => q && Number(q.upTo) !== upTo).concat([{ from, upTo, at: now(), since: Number.isFinite(since) ? since : null, state: early === 'restashed' ? 'restashed' : 'queued', ...(jump ? { jump: true } : {}), ...(Number.isFinite(own) ? { own } : {}), ...(m.notify === 'mention' ? { reach: 'mention' } : {}), ...(Number.isFinite(held) && Number.isFinite(from) && held < from ? { held } : {}) }]);   // `held` (B-0ec4): another wake's answer moved the marker while this one was posted — its words begin before `from`. Never trimmed: the ladder bounds at the send (round 2)
     });
     announce([gid]);
     settleOwed(gid, nowOf(gid, member, upTo));   // B-3a0a: it went out under the id it had
+    tookLate(gid, nowOf(gid, member, upTo));
   }
   async function markCarried(gid, member, upTo) {
-    let moved = false;
+    let moved = false; const took = now();
     await store.groups.update((gr) => {
       const g = gr.groups[gid];
       const m = rowAt(g, member, upTo);
@@ -722,9 +727,9 @@ function create({
       m.queued = rest.length ? rest : undefined;
       G.readBeside(m, Number.isFinite(run.held) ? run.held : run.from, Number(upTo));   // B-0ec4: read now, also what another frame holds
       m.reportedAt = now(); moved = true;   // the hand-over clock = the turn that carried it
-      ROOM_OWED.tookIn(m, upTo, now());
+      ROOM_OWED.tookIn(m, upTo, took);
     });
-    if (moved) announce([gid]);
+    if (moved) { announce([gid]); tookLate(gid, nowOf(gid, member, upTo)); }
   }
   /** AN ENTRY THAT LEFT (round 4): the stash evicted its words, or it aged out — the row says «not delivered» (send it again), never «waiting» for good */
   async function markDropped(gid, member, upTo, { maybe = false } = {}) {   // `maybe` (r18712): a jump of which nobody can say whether it ran; the ladder tells its sender. What else rode in its frame goes to the next report (r18753)
