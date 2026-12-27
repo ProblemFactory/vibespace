@@ -1944,7 +1944,7 @@ export function installManageAgents(App, ctx = {}) {
         } else if (fin?.outcome === 'refused') {
           // the sign-in could not be set aside to ask about it (r2915 (c)): said, and the watch ends
           clearInterval(iv);
-          showToast(t('The new sign-in could not be set aside to ask about it, so this row was not asked — sign in again.'), { type: 'error', duration: 10000 });
+          showToast(fin.code === 'relogin_not_moved' ? t('The login belongs to “{other}” and could not be moved there — sign in again.', { other: fin.movedTo?.name || '' }) : t('The new sign-in could not be set aside to ask about it, so this row was not asked — sign in again.'), { type: 'error', duration: 10000 });
           refresh?.();
         } else if (fin?.outcome === 'ask') {
           // the facts could not prove whose sign-in it is: HELD, the row asks (row B-87fd identity unit 3)

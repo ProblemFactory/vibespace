@@ -347,6 +347,7 @@ function createAutoCliLoop(d) {
       for (const a of (d.accounts.decisionList({ since: factsSince }).accounts || [])) {
         if (probeEligibility(a) === SIGNIN_UNKNOWN) continue;   // no attempt, no failure, nothing said (a skipped probe costs nothing)
         if (a.type !== 'subscription' || a.pooled || capsOf(a.backend).quotaProbe !== 'cli-usage' || unprobeable(a, now) || !d.autoCliReady(a.id)) continue; // auto-cli spawns `claude -p /usage` — claude accounts only, an account the probe cannot PROVE is never sent (oat-only / no login — unprobeable, lane auto-cli-oat-unprobeable), and NOT READY IS NOT FAILED (autoCliReady, 2026-09-08)
+        if (typeof d.accounts.leavingOf === 'function' && d.accounts.leavingOf(a.id)) continue;   // r18363: nor anything for a row on its way: it goes, or its folder's sign-in is not known to be its own
         let raw = null, mem = [a.id];
         // r3136 (主开发 r3146 (5)): a reading file whose READ FAILS NOW asks NO probe — its answer could not be written (the write is
         // refused): fewer vendor calls, never more. The loop asks the file itself, not the reading door: once the file reads again

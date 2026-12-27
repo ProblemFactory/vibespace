@@ -768,8 +768,8 @@ console.log('\n§6 every producer of a fresh reading takes the SAME edge');
     const mutR = mutantRoutes([
       ["    if (fin?.loggedIn && !dupOf) wakeOnLoginSuccess(req.params.id, fin, 'subscription login');",
         "    if (fin?.loggedIn) wakeOnLoginSuccess(req.params.id, fin, 'subscription login'); // PRE-FIX: ungated"],
-      ["        if (fin?.loggedIn) wakeOnLoginSuccess(req.params.id, fin, 'subscription login');\n        if (me.code !== 'merge-account-live') throw me;",
-        "        if (me.code !== 'merge-account-live') throw me; // PRE-FIX: no catch-side wake"],
+      ["        if (fin?.loggedIn) wakeOnLoginSuccess(req.params.id, fin, 'subscription login');\n        if (me.code === 'merge-account-leaving')",
+        "        if (me.code === 'merge-account-leaving')"],   // PRE-FIX: no catch-side wake
     ]);
     ok('control setup: the PRE-FIX routes copy applied both replacements', mutR.hits === 2, JSON.stringify(mutR));
     const { w: w2, call: call2 } = mkRoutes({ routesModule: mutR.mod });

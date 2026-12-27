@@ -66,7 +66,7 @@ function create({ app, rootDir, HOST, CLAUDE_CMD, cliCmds = null, NODE_CMD,
   const accounts = mk(getAccounts);
   // B-574d (主开发 r18248): A SIGN-IN ACT WAITS FOR ITS LANDING BESIDE THE LOOP. The whole body of such a door is an act of the accounts store (accounts.landed): it runs at its turn, goes on behind each landing it
   // waits for (`yield* accounts.adding(…)`), and its reply is made in that landing's own step, so it goes out inside the hub's exit flush too (r3763 required 3)
-  const asAct = (res, body) => { accounts.landed(body(), (e) => { if (e) failAcct(res, e); }); };
+  const asAct = (res, body, off = null) => { accounts.landed(body(), (e) => { if (off) off(); if (e) failAcct(res, e); }); };   // `off`: what the press marked (`accounts.going`), taken off at the act's end
   // the B-f276 family (lane bl-windows, 主开发 r3104 (a)) — registered FIRST, before every /api/accounts route of this module: while the accounts are HELD every road that looks an account up — by id, a
   // pool, a sign-in, a key, a tail — answers the hold's words (503 accounts_unread), never «unknown account» / «not found» from the
   // EMPTY list; the list itself (GET /api/accounts) answers with `held`
@@ -383,7 +383,7 @@ app.get('/api/hosts/:id/accounts-status', async (req, res) => {
           const em = String(email).trim().toLowerCase();
           const all = accounts.decisionList({ since }).accounts || [];
           const rec = all.find((x) => x.id === dirId);
-          if (!rec) continue;
+          if (!rec || accounts.leavingOf?.(rec.id)) continue;   // r18363: a row on its way (being removed, or its folder holds a sign-in not known to be its own) is one with nobody, whatever that folder names
           // B-9f45: ONLY ROWS THAT ARE ONE ACCOUNT. A folder there that holds ANOTHER account's sign-in than its row's own is no second record
           // of one account: folding it merged two people's accounts into one row, on the first look at that machine (evaluateOnHost names
           // it, held-identity-mismatch). A row SIGNED IN HERE is the account its sign-in names, and that alone: one that names nobody is
@@ -398,7 +398,7 @@ app.get('/api/hosts/:id/accounts-status', async (req, res) => {
           if (!rec.email && !rec.loggedIn) { try { accounts.setEmail(dirId, email); } catch { } }   // a row signed in HERE whose login names nobody takes no address from there: that would be somebody else's word, and the next start there would read it as this account's own (B-a69b)
           if (rec.loggedIn && !isIt(rec)) continue;
           const isOne = (x) => { const v = IDENT.sameAccount(whoIs(rec), whoIs(x)); return rec.loggedIn && x.loggedIn ? v === 'same' : v !== 'different'; };
-          const dup = all.find((x) => x.id !== dirId && oauthUsageAccount(x) && readNow(x) && isIt(x) && isOne(x));
+          const dup = all.find((x) => x.id !== dirId && !accounts.leavingOf?.(x.id) && oauthUsageAccount(x) && readNow(x) && isIt(x) && isOne(x));
           if (dup) {
             // A Darwin VibeSpace marks these records local-only even when this
             // particular copy lives on a Linux host. Be conservative: check
@@ -526,7 +526,7 @@ app.delete('/api/accounts/:id', (req, res) => asAct(res, function* () {
     }
     if (unlanded) return notDurable(res, unlanded, unlanded.keptFolder ? { keptFolder: unlanded.keptFolder } : {});   // B-e381: a kept folder is said beside an unlanded removal
     res.json({ success: true, ...(removed && removed.keptFolder ? { keptFolder: removed.keptFolder } : {}) });   // B-e381: a pool that could not be moved off the member keeps its folder — said to the person
-}));
+}, accounts.going?.(req.params.id)));   // r18363: pressed is pressed, also while it waits for its turn
 
 // ── Multi-subscription: hold several Claude Max/Pro logins at once, each in
 // its own securestorage creds dir (CLAUDE_SECURESTORAGE_CONFIG_DIR). Create
@@ -967,7 +967,7 @@ app.delete('/api/accounts/:id/oat', (req, res) => asAct(res, function* () {
     sweepHostTokenCopies(req.params.id);   // r3977 (2): the act finishes on the machines too, then says its landing
     if (unlanded) return notDurable(res, unlanded);
     res.json({ success: true });
-}));
+}, accounts.going?.(req.params.id, 'token')));
 // THE GUIDED DOOR'S WAY ② (lane oat-add-door, 2.369.399): GET/POST /api/accounts/:id/oat-shape — src/server/oat-shape-routes.js
 require('./oat-shape-routes.js').registerOatShapeRoutes(app, { accounts, isAgentBearer });
 // 改绑 — RE-BIND (lane oat-identity-postcheck, B-3102 (b)): the identity post-check found a row's long-lived token to
@@ -1181,7 +1181,7 @@ app.post('/api/accounts/subscription/:id/finalize', async (req, res) => {
     let dupOf = null, foldUnjudged = null;
     if (fin?.loggedIn && fin?.email && !fin.localOnly && accounts) {
       const em = String(fin.email).trim().toLowerCase();
-      const compared = (accounts.list().accounts || []).filter((x) => x.id !== req.params.id && oauthUsageAccount(x)).map((x) => x.id);
+      const compared = (accounts.list().accounts || []).filter((x) => x.id !== req.params.id && oauthUsageAccount(x) && !accounts.leavingOf?.(x.id)).map((x) => x.id);   // r18363: a row on its way is one with nobody: the address it shows is its folder's
       const { since } = await accounts.signinFactsNow(compared);   // the folders it compares, read now, bounded
       if (!accounts.get(req.params.id)) return res.json({ success: true, ...fin, merged: true, account: null, foldedElsewhere: true });
       const rowsNow = (accounts.decisionList({ since }).accounts || []).filter((x) => compared.includes(x.id));
@@ -1239,6 +1239,7 @@ app.post('/api/accounts/subscription/:id/finalize', async (req, res) => {
         // failed for any other reason leaves the same record in place, and
         // the fingerprint latch makes the later polls idempotent.
         if (fin?.loggedIn) wakeOnLoginSuccess(req.params.id, fin, 'subscription login');
+        if (me.code === 'merge-account-leaving') return res.json({ success: true, ...fin, merged: false, mergeBlocked: me.message });   // (marked while this one waited for its turn)
         if (me.code !== 'merge-account-live') throw me;
         // logged in, but a running session blocks the auto-fold — keep both, tell the user
         return res.json({ success: true, ...fin, merged: false, mergeBlocked: 'a session using one of these accounts is running — stop it to auto-merge the duplicate' });

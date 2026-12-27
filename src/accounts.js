@@ -18,14 +18,17 @@ const fs = require('fs');
 const SR = require('./store-read.js');           // the B-f276 family (lane bl-windows, 主开发 r2947 / r3043): accounts.json under THE STORE READ
 const HOLD = require('./store-read-hold.js');    // …on the family's helper (bl-jobs, r3019): the hold, its read again, the torn bytes' copy
 const i18nKey = (k) => k;   // the extraction marker (scripts/i18n-extract.mjs): the client words a For-you item with t(key)
-// NOTHING STARTS ON AN ACCOUNT THAT IS ON ITS WAY (row B-574d, 主开发 r18304: `_leaving`): its removal waits for the disk, or its folder holds the sign-in of another account, whose own row does. Said by this name, never «signed out»
+// NOTHING STARTS ON AN ACCOUNT THAT IS ON ITS WAY (row B-574d, 主开发 r18304: `_leaving`): its removal waits for the disk, or its folder holds the sign-in of another account, whose own row does, or one that nobody could be asked about (r18361). Said by this name, never «signed out»
 const LEAVING = Object.freeze({
   removed: i18nKey('Nothing was started: this account is being removed. Pick another one.'),
   elsewhere: i18nKey('Nothing was started: the sign-in just made on this account belongs to another account, which gets a row of its own. Try again in a moment; if that does not help, sign in again on this one in Manage Agents.'),
-  pool: i18nKey('Nothing was started: the account this pool has left is being removed, or was just signed in to another account. Try again in a moment, or sign in another account of the pool.'),
+  unproven: i18nKey('Nothing was started: the newest sign-in on this account could not be matched to it, and the question whose it is could not be asked. Sign in again on this account in Manage Agents.'),
+  pool: i18nKey('Nothing was started: the account this pool would use is being removed, or its newest sign-in is not known to be its own. Try again in a moment, or sign in again on an account of the pool.'),
 });
 const leavingRefusal = (how) => Object.assign(new Error(LEAVING[how]), { code: 'account_leaving', how });
-const leavingHow = (am, id) => { const v = am._leaving && am._leaving.get(id); return v ? v.how : null; };
+const pressed = (am, id, what) => !!(am._going && am._going.has(`${what} ${id}`));   // (`going`, below)
+const leavingHow = (am, id) => { if (pressed(am, id, 'row')) return 'removed'; const v = am._leaving && am._leaving.get(id); return v ? v.how : null; };
+const holdsToken = (am, a) => !!(a && a.oatEnc) && !pressed(am, a.id, 'token');   // its long-lived token, till somebody presses to take it away
 const ACCOUNTS_TORN_TEXT = 'The accounts file is damaged — its bytes are kept beside it. Nothing is changed and no conversation starts on another login until it is mended or removed and VibeSpace restarted.';   // r3129 (5): torn bytes never mend by themselves — their own words
 const ACCOUNTS_HELD_TEXT = 'The accounts could not be read — none is shown as gone. Nothing is changed and no conversation starts on another login until they read; VibeSpace reads them again by itself.';   // r3046: ONE notice while the list is unread
 const { tokenTieOf } = require('./login-tie.js'); // the refresh token's fingerprint, kept in MEMORY only (row B-87fd identity unit 3, r2779)
@@ -596,7 +599,7 @@ class AccountManager {
   // THE LAW, as it was: A SAVE THAT CARRIES A SIGN-IN IS IN THE FILE BEFORE THE PERSON HEARS THAT IT IS SAVED; a landing that fails is said as a refusal, and memory never keeps what the file does not hold: nobody
   // is handed a sign-in out of memory, the member's own file is written after the list, and a kill loses nothing that was said to be saved. What changed is who waits: the act alone. Before, the loop stood
   // for the whole landing, and with it everybody (up to 30 s under systemd, 10 s in a pod). An act now waits up to the writer's own bound (60 s), the removal of a member that holds a token for two landings, and the acts behind it
-  // wait for their turn: one that waits has not begun.
+  // wait for their turn: one that waits has not begun, but what a removal takes away is refused from its press on (`going`).
   // SO AN ACT IS WRITTEN IN STEPS (a generator: `*adding`, `*settingOat`, `*removing`, …): it yields each save it waits for and goes on behind it.
   //   { why, change(list) }  what the act does to a list. The file's bytes have it at once; the list in memory takes it in the very step in which its landing is heard. A landing that fails is thrown into the
   //                          act where it stands, and there is nothing to take back: memory never had it, and the file is written again without it.
@@ -618,11 +621,18 @@ class AccountManager {
     }
     return miss && step.goesOn ? doneHere(step.why, miss) : miss;
   }
-  /** THE ACCOUNTS ON THEIR WAY, in memory alone: id → { how, before }: 'removed' (off the file first; the row stands whole till then) | 'elsewhere' (its folder holds another account's fresh sign-in, till that one has its row;
-   *  `before`: what this row was at the press that brought it). The pool's list and a start both refuse it by name (`_placeable`, `resolveForSpawn`); what runs on it already runs on. (Rows of the Claude form alone: no other one
-   *  holds a key or a token here, or has a sign-in judged) */
+  /** THE ACCOUNTS ON THEIR WAY, in memory alone: id → { how, before }: 'elsewhere' (its folder holds another account's fresh sign-in, till that one has its row)
+   *  | 'unproven' (its folder holds a sign-in nobody proved, and the question about it could not be saved or set aside: r18361); `before`: what this row was at the press that brought that sign-in (null: not known). (Rows of the Claude form alone: no other one has a sign-in judged.)
+   *  A third way is 'removed' (`going`: off the file first; the row stands whole till then). The pool's list, a start, a fold and a usage read all leave such a row alone (`leavingOf`); what runs on it already runs on */
   _leaves(id, how, before = null) { (this._leaving ||= new Map()).set(id, { how, before }); }
   _stays(id) { if (this._leaving) this._leaving.delete(id); }
+  leavingOf(id) { return leavingHow(this, id); }
+  /** WHAT IS PRESSED AND NOT DONE (主开发 r18363): a removal ('row'), or the taking away of a long-lived token ('token'), counts from its press: its door calls this before the act, which may stand behind another one's
+   *  landing. → the way back, for the act's end, whatever that is (one that was refused leaves the row as it was) */
+  going(id, what = 'row') {
+    const g = this._going ||= new Map(), k = `${what} ${id}`; g.set(k, (g.get(k) || 0) + 1);
+    return () => { const n = (g.get(k) || 1) - 1; if (n > 0) g.set(k, n); else g.delete(k); };
+  }
   /** THE HUB'S ROAD of an act: `accounts.landed(accounts.settingOat(id, token))`. The act waits for its landing (within the writer's bound) and the loop turns. One act after the other: the second judges the list
    *  that the first one left (the same key pressed twice is one row). `answer(error, value)`: the reply's road, in the landing's own step, so that it goes out inside the hub's exit flush too (r3763 required 3);
    *  without it the promise says both → a promise of the act's value */
@@ -1002,12 +1012,13 @@ class AccountManager {
   /** _placeable's display twin (the member a pool's dialog offers): the same rule over the kept facts; a member not read yet is
    *  offered, its row saying so — never dropped as «signed out» */
   _placeableShown(x) {
+    if (leavingHow(this, x.id)) return false;
     const d = this._displayOf(x);
     if (d.state !== 'read') return true;
     const info = d.auth || {};
     if (!info.loggedIn) return false;
     if (!info.oatFile) return true;
-    if (this.oatCheckOf(x.id)?.state === 'mismatch') return false;
+    if (this.oatCheckOf(x.id)?.state === 'mismatch' || !holdsToken(this, x)) return false;
     const c = this.oatFileCaps();
     return !c.known || c.ok;   // the same rule as _placeable's, its own spelling (that line is a mutant anchor of test-oat-materialize)
   }
@@ -1257,10 +1268,13 @@ class AccountManager {
     }
     const be = this._acctBackend(a), creds = this._credsOf(be), dir = this.subDir(id), word = reloginWordOf(a);
     try { this._lookAgain(id); } catch { }
+    // r18304 / r18361: a sign-in that is another account's, or that nobody proved, is still in this folder: it is no BEFORE of this row, whose own one stands for this press too, however late it comes. Where that
+    // one is not known (`unknown`), the sign-in this press brings is asked about as one whose BEFORE is lost. Nor does such a sign-in ever tie the row
+    const mark = this._leaving && this._leaving.get(id), own = mark ? mark.before || { record: null, unknown: true } : null;
     // A ROW WITH NO TIE ON RECORD (signed in before the tie existed, or a merge's survivor before r2915) takes its tie from the
     // credentials in its folder NOW — its own folder trusted as the release trusted it (主开发 r2915): a wrong seed names the config's
     // older seat, and the fresh sign-in of any other account then reads DIFFERENT (a move or a new row) — never a silent adoption
-    if (!this._hasTie(id)) this._noteLoginTie(id, { seeded: true });
+    if (!own && !this._hasTie(id)) this._noteLoginTie(id, { seeded: true });
     let live = null, last = null;
     const tied = this._tiedFn(id);   // a config untied to the credentials beside it names no seat (r2779: a /login inside one of the row's sessions)
     try { live = typeof creds.folderIdentityOf === 'function' ? creds.folderIdentityOf(dir, RR, { tied }) : null; } catch { live = null; }
@@ -1269,9 +1283,7 @@ class AccountManager {
     const record = live || last ? accountIdentity.identityRecordOf({ harness: be, declared: word, auth: live || last }) : null;
     const attempt = 'rl-' + crypto.randomBytes(8).toString('hex');
     if (!this._reloginBefore) this._reloginBefore = new Map();
-    // r18304: another account's sign-in whose new row could not land is still in this folder: it is no BEFORE of this row, whose own one stands for this press too, however late it comes
-    const own = leavingHow(this, id) === 'elsewhere' ? this._leaving.get(id).before : null;
-    this._reloginBefore.set(id, { record: own ? own.record : record, word, attempt, at: Date.now() });
+    this._reloginBefore.set(id, { record: own ? own.record : record, ...(own && own.unknown ? { unknown: true } : {}), word, attempt, at: Date.now() });
     return { attempt };
   }
   /** MOVE A SIGN-IN between folders: its credentials first — none to move ⇒ 0 and NOTHING at the destination is touched; then its
@@ -1321,7 +1333,8 @@ class AccountManager {
     const fresh = this._lookAgain(id);   // B-403e: look again before the login is moved
     if (!fresh.loggedIn || fresh.oatFile) return { outcome: 'pending' }; // our long-lived-token file is not the login being completed
     const kept = this._reloginBefore ? this._reloginBefore.get(id) : null;
-    const lost = !kept || Date.now() - kept.at > RELOGIN_BEFORE_TTL_MS;
+    // (what the row was before does not grow old while its mark stands: the sign-in in question is still the one in this folder, and judged by the row's word alone it could read as the row's own)
+    const lost = !kept || (Date.now() - kept.at > RELOGIN_BEFORE_TTL_MS && ((this._leaving && this._leaving.get(id)) || {}).before !== kept);
     // THE RESOLVE JUDGES ONLY A SIGN-IN NEW SINCE THE PRESS (主开发 r2734 MUST 1): the helper says «success» for THIS press's attempt —
     // written after the vendor's program wrote BOTH files — else «pending», BEFORE kept and the page still watching (an expired
     // sign-in reads as signed in, so the first poll would judge the untouched folder). A lost before: pending while a helper run
@@ -1338,7 +1351,8 @@ class AccountManager {
     const vouched = !lost ? true : kept ? !!(st && st.state === 'success' && st.attempt === kept.attempt) : !(st && st.attempt);
     try { afterAuth = typeof creds.folderIdentityOf === 'function' ? creds.folderIdentityOf(src, RR, { tied: vouched ? () => true : this._tiedFn(id) }) : null; } catch { afterAuth = null; }
     const after = accountIdentity.identityRecordOf({ harness: be, declared: null, auth: afterAuth });
-    const verdict = accountIdentity.beforeAfterVerdict({ before: lost ? null : kept.record, after, word: lost ? reloginWordOf(a) : kept.word, lost });
+    const unsaid = lost || !!kept.unknown;   // what the row was before is not known: past its time, or never told to this press
+    const verdict = accountIdentity.beforeAfterVerdict({ before: lost ? null : kept.record, after, word: lost ? reloginWordOf(a) : kept.word, lost: unsaid });
     // r2972 1: an unvouched sign-in ties nothing AND unties the row — the next press seeds from its folder. Never on an ASK: its sign-in
     // is held out of the folder and the answer ties it, and a hold that FAILS leaves an unproven sign-in live that must never be a seed
     if (!vouched && verdict !== 'ask') this._dropLoginTie(id);
@@ -1348,26 +1362,30 @@ class AccountManager {
       // HELD, not adopted: the row stays signed out until the person answers on it (reloginAnswer). The MARK goes on disk BEFORE the
       // move (a crash between leaves a question that can be answered — r2734 (c)); a sign-in that could not be moved is never left
       // live in a row that asks: the mark comes off and the resolve refuses by name (r2734 (a))
-      a.reloginAsk = { at: Date.now(), ...(lost ? { lost: true } : {}) };
+      a.reloginAsk = { at: Date.now(), ...(unsaid ? { lost: true } : {}) };
+      // 主开发 r18361: THE QUESTION THAT COULD NOT BE ASKED (not saved, or its sign-in not set aside) leaves that sign-in in this row's folder, proved by nobody: marked before the question comes off, so that no start falls
+      // between. The mark leaves as the other one does (`_stays`); what the row was before stays with it, and for the next press, which judges this same sign-in first and asks again
+      const unasked = () => { const m = this._leaving && this._leaving.get(id); this._leaves(id, 'unproven', kept || (m && m.before) || null); if (kept) (this._reloginBefore ||= new Map()).set(id, kept); };
       // B-574d (line 832 on the 2.369.418 train, r2734 (c)): THE MARK IS ON DISK BEFORE THE MOVE. It stands in memory from here on: the row asks, so nothing starts on the sign-in while the act waits.
       // A mark that cannot land moves nothing: it comes off (queued behind the write that carries it — never a second wait of the writer's bound), and the resolve refuses as when the move fails (the
       // page's own sentence), its cause by name
       try { yield { why: 'the question about the new sign-in' }; }
-      catch (e) { if (!e || e.code !== 'not-durable') throw e; delete a.reloginAsk; this._save(); return { outcome: 'refused', code: 'not-durable', notOnDisk: true, error: `${e.forPerson || e.message}, so the new sign-in was not set aside and this row was not asked — sign in again` }; }   // r14809 (4) / r14810: the field, else the code
+      catch (e) { if (!e || e.code !== 'not-durable') throw e; unasked(); delete a.reloginAsk; this._save(); return { outcome: 'refused', code: 'not-durable', notOnDisk: true, error: `${e.forPerson || e.message}, so the new sign-in was not set aside and this row was not asked — sign in again` }; }   // r14809 (4) / r14810: the field, else the code
       let moved = 0;
       try { moved = this._moveLogin(src, path.join(src, RELOGIN_HELD)); } catch { moved = 0; }
       // r2915 (c): the refusal REACHES THE PERSON — an answer the page shows (and stops on), never a throw it polls into every 3 s;
       // r4048: the question comes off ON DISK before the call returns — a kill after it never leaves a row that asks while the sign-in
       // that could not be moved is live in its folder (r2734 (a)); a landing that fails stays owed (written again)
+      if (!moved) unasked();
       if (!moved) { delete a.reloginAsk; yield { why: 'the question taken back', goesOn: true }; return { outcome: 'refused', code: 'relogin_hold_failed', error: 'the new sign-in could not be set aside to ask about it, so this row was not asked — sign in again' }; }
       this._stays(id);
       this._displaySeed(a);   // B-360d: this folder just changed — its facts set in this step
       this._notify();
-      return { outcome: 'ask', keptName: a.name, ...(lost ? { lost: true } : {}) };
+      return { outcome: 'ask', keptName: a.name, ...(unsaid ? { lost: true } : {}) };
     }
     // ── different: the row whose record is «same» as the sign-in, else a NEW row ──
     const other = this._state.accounts.find((x) => {
-      if (x.id === id || !capsOf(this._acctBackend(x)).oauthUsage || this._acctType(x) !== 'subscription') return false;
+      if (x.id === id || leavingHow(this, x.id) || !capsOf(this._acctBackend(x)).oauthUsage || this._acctType(x) !== 'subscription') return false;
       let rec = this.identityRecordOf(x.id, { withinMs: RELOGIN_BEFORE_TTL_MS });
       if (!this._hasTie(x.id)) {   // r2915: another account's row with NO tie on record is seeded from its own credentials and read now (it takes the move)
         this._noteLoginTie(x.id, { seeded: true });
@@ -1378,7 +1396,9 @@ class AccountManager {
       return accountIdentity.sameAccount(rec, after) === 'same';
     });
     if (other) {
-      if (this._moveLogin(src, this.subDir(other.id))) this._stays(id);
+      // a move that moved nothing leaves the other account's sign-in here: marked, said, and judged again by the next press
+      if (!this._moveLogin(src, this.subDir(other.id))) { this._leaves(id, 'elsewhere', kept); if (kept) (this._reloginBefore ||= new Map()).set(id, kept); return { outcome: 'refused', code: 'relogin_not_moved', error: `the new sign-in is another account's and could not be moved to it — sign in again`, movedTo: { id: other.id, name: other.name }, keptName: a.name }; }
+      this._stays(id);
       if (vouched) this._noteLoginTie(other.id, { fresh: true });   // the moved sign-in is the product's own: its tie goes with it (a stale success ties nothing)
       this._displaySeed(this.get(other.id)); this._displaySeed(a);   // B-360d: both folders just changed — their facts set in this step
       this._notify();
@@ -1682,6 +1702,8 @@ class AccountManager {
     const from = this._state.accounts.find((x) => x.id === fromId);
     const into = this._state.accounts.find((x) => x.id === intoId);
     if (!from || !into || fromId === intoId) throw new Error('bad merge pair');
+    // r18363: a row on its way is one with nobody, asked at the act's own turn: a marked folder's sign-in is not known to be that row's, and a fold would take it for its own (or put it into the other row)
+    if (leavingHow(this, fromId) || leavingHow(this, intoId)) throw Object.assign(new Error('one of these accounts is being removed, or its newest sign-in is not known to be its own: they stay two'), { code: 'merge-account-leaving' });
     // B-3f8a: NEVER rewrite creds while a session of EITHER side is running.
     // The CLI re-reads .credentials.json per HTTP request (verified vs 2.1.222,
     // SharedContext/devices-and-access.md) — so copying over intoDir/.credentials.json
@@ -1793,7 +1815,6 @@ class AccountManager {
     this._oatFileFacts.delete(fromId);
     this._noteLoginTie(intoId, { fresh: true });   // the MERGE carries the tie onto the survivor: its folder now holds the folded sign-in (r2915)
     if (this._loginTies) this._loginTies.delete(fromId);   // …and the folded row's own fingerprint leaves with it (r2972 5)
-    this._stays(fromId); this._stays(intoId);   // the survivor's folder holds its own sign-in again
     this._displayForget(from); this._displaySeed(into);   // B-360d: the folded folder is gone; the survivor's facts are what the fold just wrote
     this._notify();
     // r3782: the survivor's token in the file before the person hears of the merge — only when a sign-in field is there (r3977 (5)); r3977 (2): the merge's file moves ran before it (no undo), so memory has the
@@ -2077,7 +2098,7 @@ class AccountManager {
     // the row stands whole, in memory too: nothing reads a pool's link to a member that is gone. The act still finishes (it has no undo) and a landing that fails is said at its end (r3977 (2))
     let unlanded0 = null;
     // …and nothing new starts on it (r18304): its folder goes behind that landing
-    if (hadSignIn) { this._leaves(id, 'removed'); unlanded0 = yield { why: 'the removal of the account', change: goes, goesOn: true }; } else { goes(this._state); this._save(); }
+    if (hadSignIn) { const off = this.going(id); unlanded0 = yield { why: 'the removal of the account', change: goes, goesOn: true }; off(); } else { goes(this._state); this._save(); }
     this._stays(id);
     (this._gone || (this._gone = new Map())).set(id, { provider: goneProvider, name: a.name || null });
     // POOL HYGIENE (2.335.0, real report: deleting the account a pool was
@@ -3119,14 +3140,14 @@ class AccountManager {
    *  unmeasured CLI the sessions already linked to it keep running (the file stays — the running
    *  processes are the measured binary) and nothing new is placed there. */
   _placeable(be, id) {
-    if (leavingHow(this, id)) return false;   // on its way out, or its folder holds another account's sign-in
+    if (leavingHow(this, id)) return false;   // on its way out, or its folder holds another account's sign-in, or one nobody proved
     const info = this._readAuthFor(be, id);
     if (!info.loggedIn) return false;
     if (!info.oatFile) return true;
     // the post-check found this token to be ANOTHER account's (lane oat-identity-postcheck): the sessions already
     // linked keep running on it (the F5 ruling), nothing new is placed where the pool would spend it
     if (this.oatCheckOf(id)?.state === 'mismatch') return false;
-    if (!(this.get(id) || {}).oatEnc) return false;   // r18304: our file on a row whose token was taken away or moved: it goes in a moment, and the check that spoke against it is gone already
+    if (!holdsToken(this, this.get(id))) return false;   // r18304: our file on a row whose token was taken away or moved: it goes in a moment, and the check that spoke against it is gone already
     const c = this.oatFileCaps();
     return !(c.known && !c.ok);
   }
@@ -3243,7 +3264,7 @@ class AccountManager {
    *                       'pending' before this process's first sweep)
    *    oat-expired        no login, and the long-lived token has ended
    *    oat-mismatch       the post-check read the token as ANOTHER account's
-   *    leaving            how 'removed': it is being removed; how 'elsewhere': its folder holds another account's fresh sign-in (`_leaving`)
+   *    leaving            how 'removed': it is being removed; how 'elsewhere': its folder holds another account's fresh sign-in; how 'unproven': one nobody could be asked about (`_leaving`)
    *    logged-out | expired | no-file | no-login   the login itself (wiped / ended / no file / nothing readable) */
   /** THE POOL'S OWN WALL FOR ONE ACCOUNT (lane account-reset-door): what keeps a NEW placement off it that is not a quota —
    *  the roster's `why` (a CLI not measured, the vault, the login, a token), null when the pool may place on it. ⟳'s refusal,
@@ -3271,7 +3292,7 @@ class AccountManager {
     if (info.loggedIn && !info.oatFile) return null;
     if (info.loggedIn) {
       if (this.oatCheckOf(id)?.state === 'mismatch') return { code: 'oat-mismatch' };
-      if (!(this.get(id) || {}).oatEnc) return { code: 'no-login' };   // (our file alone, and the row holds no token any more)
+      if (!holdsToken(this, this.get(id))) return { code: 'no-login' };   // (our file alone, and the row holds no token any more)
       return unmeasured ? { code: 'cli-unmeasured', cli: caps.cli, file: true, ...localFacetOf(caps) } : null;
     }
     const fact = this._oatFact(this.get(id));
@@ -4080,7 +4101,7 @@ class AccountManager {
       if (!cur || !this.readSubCreds(id).loggedIn || !liveTarget(cur)) {
         const alive = this.poolMembers(id).map((m) => m.id);
         if (!alive.length) {
-          if (this._leaving && this._leaving.size && this.poolMembership(id).some((m) => leavingHow(this, m))) throw leavingRefusal('pool');
+          if (this.poolMembership(id).some((m) => leavingHow(this, m))) throw leavingRefusal('pool');
           // every member left holds only our long-lived-token file and the hub's CLI is a known UNMEASURED one:
           // the conversations already on them keep running; a new one waits for a measured CLI (or a sign-in)
           const held = this._poolLoginCandidates(id).filter((m) => this.readSubCreds(m.id).oatFile).length;
@@ -4107,7 +4128,9 @@ class AccountManager {
         const ud = this.unplacedOf(id, null);
         const udKey = ud ? this._providerKeyOf(ud.provider) : null;
         const healable = udKey ? alive.filter((x) => this._providerKeyOf(this.memberProviderOf(x)) === udKey) : alive;
-        if (!healable.length) {
+        // r18363: a default that is only on its way out is its removal's to re-point (the engine's word, onto its own provider). A conversation with a link of its own takes a member for itself meanwhile
+        const goesOut = !!cur && leavingHow(this, cur) === 'removed'; if (goesOut && !opts.sessionKey) throw leavingRefusal('pool');
+        if (goesOut) { startOff = alive[0]; cur = null; } else if (!healable.length) {
           if (!opts.sessionKey) throw Object.assign(new Error(`pool "${a.name}" sat on "${ud.name || ud.member}" (${(ud.provider && ud.provider.label) || 'its provider'}), which was deleted, and no other member of that provider is left — its conversations wait in For you; add or sign in one`), { code: 'default_unplaced' });
           startOff = alive[0];
         } else {
@@ -4207,7 +4230,7 @@ class AccountManager {
       // Locally the dir login stays authoritative when present (hot-swap +
       // full capabilities); with NO local login the env token IS the spawn.
       const oatExpired = a.oatEnc && (a.oatMintedAt || 0) + this.OAT_TTL_MS < Date.now();
-      const oat = oatExpired ? null : this.getOat(id);
+      const oat = oatExpired || !holdsToken(this, a) ? null : this.getOat(id);
       const oatSecret = oat ? { var: 'CLAUDE_CODE_OAUTH_TOKEN', value: oat } : null;
       // THE MATERIALIZED TOKEN (lane pool-oat-materialize): OUR file in the dir,
       // holding this row's token, on a measured CLI IS the spawn — the CLI reads
@@ -4264,6 +4287,7 @@ class AccountManager {
     if (!id) return null;
     const a = this.get(id);
     if (!a) throw new Error('unknown account: ' + id);
+    if (leavingHow(this, id)) throw leavingRefusal(leavingHow(this, id));
     // a localOnly row (antigravity — the login is a secret file we never read, so never ship) runs on THIS machine
     if (opts.remote && this._credsOf(backend).localOnly) throw new Error(`${harnessOf(backend).label} accounts run on this machine only — "${a.name}" cannot start on another machine; pick that machine's own login`);
     // codex POOL (P2, cold-switch v1): CODEX_HOME = the pool's symlink among
@@ -4291,6 +4315,7 @@ class AccountManager {
       let pinned = null;
       try { const m = opts.pinned && opts.chooseMember ? opts.chooseMember(id) : null; if (m && m !== cur && this.poolMembers(id).some((x) => x.id === m) && this._readAuthFor(backend, m).loggedIn) pinned = m; } catch { pinned = null; }
       if (pinned) return { id: a.id, name: a.name, kind: backend + '-pooled', pinnedMember: pinned, localEnv: this._homeSpawnEnv(backend, this._acctDir(backend, pinned)), secret: null, remoteCreds: null };
+      if (leavingHow(this, cur)) throw leavingRefusal('pool');   // r18363: this one reads the pool's own link, and the removal re-points it
       return { id: a.id, name: a.name, kind: backend + '-pooled', ...this._hubChose(told, cur), localEnv: this._homeSpawnEnv(backend, this._acctDir(backend, id)), secret: null, remoteCreds: null };
     }
     if (this._acctBackend(a) !== backend) throw new Error('not a ' + harnessOf(backend).label + ' account: ' + a.name);

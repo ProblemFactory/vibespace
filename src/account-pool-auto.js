@@ -1634,7 +1634,7 @@ function unplaceableText(why) {
     case 'expired': return 'its login has expired — re-login';
     case 'no-file': return 'no credential file in its folder — re-login';
     case 'unreadable': return 'its login could not be read';
-    case 'leaving': return w.how === 'elsewhere' ? 'signed in to another account a moment ago — if this stays, sign in again' : 'being removed just now';
+    case 'leaving': return w.how === 'elsewhere' ? 'signed in to another account a moment ago — if this stays, sign in again' : w.how === 'unproven' ? 'newest sign-in could not be matched to the account — sign in again' : 'being removed just now';
     default: return 'not signed in — re-login';
   }
 }
@@ -1648,7 +1648,7 @@ function wallDoor(why) {
     case 'vault-locked': return 'unlock';
     case 'oat-not-in-folder': return w.reason === 'pending' ? null : w.reason === 'no-scopes' ? 'oat-shape' : 'relogin';   // 'oat-shape' = the guided door (lane oat-add-door): never a re-login's
     case 'cli-unmeasured': return w.local && typeof w.local === 'object' && w.local.state === 'checking' ? null : 'relogin';   // its own sentence: «re-login it to use it now» unless the check is running (r3)
-    case 'leaving': return w.how === 'elsewhere' ? 'relogin' : null;   // a removal ends by itself; another account's sign-in is moved out by the page's next poll, else by a sign-in here
+    case 'leaving': return w.how === 'elsewhere' || w.how === 'unproven' ? 'relogin' : null;   // a removal ends by itself; another account's sign-in is moved out by the page's next poll, else by a sign-in here; one nobody proved by a sign-in here
     case 'auth-failed': case 'lapsed': case 'held-out': case 'unreadable': return null;
     default: return 'relogin';
   }
@@ -1807,6 +1807,7 @@ const UNPLACEABLE_KEYS = Object.freeze({
   unreadable: 'its login could not be read',
   leavingOut: 'being removed just now',
   leavingElsewhere: 'signed in to another account a moment ago — if this stays, sign in again',
+  leavingUnproven: 'newest sign-in could not be matched to the account — sign in again',
   notSignedIn: 'not signed in — re-login',
 });
 function unplaceableSaid(why) {
@@ -1834,7 +1835,7 @@ function unplaceableSaid(why) {
     case 'expired': return said(K.expired);
     case 'no-file': return said(K.noFile);
     case 'unreadable': return said(K.unreadable);
-    case 'leaving': return said(w.how === 'elsewhere' ? K.leavingElsewhere : K.leavingOut);
+    case 'leaving': return said(w.how === 'elsewhere' ? K.leavingElsewhere : w.how === 'unproven' ? K.leavingUnproven : K.leavingOut);
     default: return said(K.notSignedIn);
   }
 }

@@ -701,7 +701,7 @@ parentPort.on('message', (m) => {
   const NO_PROFILE_LOOP = mutant('no-profile', "    if (!(Array.isArray(row.oatScopes) && row.oatScopes.includes(PROFILE_SCOPE))) return OAT_NO_PROFILE;\n", PREMISE);
   const NO_MEASURE_LOOP = mutant('no-measure', "    if (!(row.oatCli && row.oatCli.measured === true)) return CLI_UNMEASURED;\n", PREMISE);
   const T0 = 1_800_000_000_000, H = 3600e3;
-  const world = ({ loopFile = REAL_LOOP, stateFile = null, readAgainMs = undefined, refresh = 'auto-cli' } = {}) => {
+  const world = ({ loopFile = REAL_LOOP, stateFile = null, readAgainMs = undefined, refresh = 'auto-cli', leaving = null } = {}) => {
     let setting = refresh;   // r5213: the usage-refresh setting, switched by a leg as server.js's settings write would
     const { createAutoCliLoop } = require(loopFile);
     const dir = fs.mkdtempSync(path.join(scratch, 'w-')), cacheDir = path.join(dir, 'usage-cache'), dataDir = path.join(dir, 'data');
@@ -721,7 +721,7 @@ parentPort.on('message', (m) => {
       storeWriter: { pending: new Map(), dirty(f, o) { this.pending.set(f, o); }, durable(f) { const o = this.pending.get(f); this.pending.delete(f); if (o) fs.writeFileSync(f, o.produce()); return Promise.resolve(true); } },   // B-574d: each save lands at once (the release's timing)
       now: () => T, rand, dataDir, USAGE_CACHE_DIR: cacheDir, metric: () => {}, readAgainMs,
       serverSetting: (k) => (k === 'accounts.onDemandQuotaRefresh' ? setting : undefined),
-      accounts: { list: () => ({ accounts: rows }), decisionList: () => ({ accounts: rows }), signinFactsSettled: async () => ({ since: 0, facts: new Map() }) }, autoCliReady: () => true, usageIdentityGroupsCached: () => [],
+      accounts: { list: () => ({ accounts: rows }), decisionList: () => ({ accounts: rows }), signinFactsSettled: async () => ({ since: 0, facts: new Map() }), ...(leaving ? { leavingOf: leaving } : {}) }, autoCliReady: () => true, usageIdentityGroupsCached: () => [],
       usageEstimator: { estimateFor: () => null }, projectionRereadFor: () => null, lastMemberReadAt: () => 0,
       usage: {
         // the probe door, stubbed AS IT ANSWERS: an unprobeable oat-only row refused by name with no spawn (code login),
@@ -755,6 +755,14 @@ parentPort.on('message', (m) => {
   const linesOf = (w, key, re) => w.logs.filter((l) => l.startsWith(`[auto-cli] quota refresh ${key}: `) && re.test(l));
   const NP_LINE = '[auto-cli] quota refresh sub-np: not probed — long-lived token only, without the user:profile scope the usage panel reads; refreshes when a session uses it';
   const UM_LINE = '[auto-cli] quota refresh sub-um: not probed — long-lived token only, and Claude Code 2.1.308 isn\'t cleared for it on this machine yet (the hub checks a new build itself when its switch is on); refreshes when a session uses it';
+  {
+    // 主开发 r18363: a row on its way (being removed, or its folder's sign-in not known to be its own) is asked nothing: no attempt, no failure, no line; the rows beside it are read as ever
+    const NOT_ASKED = path.join(scratch, 'leaving-loop.js'), ASK = "if (typeof d.accounts.leavingOf === 'function' && d.accounts.leavingOf(a.id)) continue;"; if (!loopTxt.includes(ASK)) throw new Error('mutant anchor missing: the loop asks the mark'); fs.writeFileSync(NOT_ASKED, loopTxt.replace(ASK, ''));
+    const run = async (loopFile, marked) => { const w = world({ loopFile, leaving: (id) => (marked && id === 'sub-ok' ? 'elsewhere' : null) }); await w.run(90); const st = w.state() || {}; return { ok: of(w, 'sub-ok').length, beside: of(w, 'sub-bad').length, booked: 'sub-ok' in (st.attempts || {}) || 'sub-ok' in (st.fails || {}), lines: linesOf(w, 'sub-ok', /./).length }; };
+    const m = await run(REAL_LOOP, true), free = await run(REAL_LOOP, false), rx = await run(NOT_ASKED, true);
+    ok(m.ok === 0 && m.beside >= 1 && !m.booked && m.lines === 0 && free.ok >= 1, '§10b a row on its way: the loop starts nothing for it and books nothing against it, the rows beside it are read, and it is read again once it stays', { m, free });
+    ok(rx.ok >= 1, '§10b RED CONTROL (the loop does not ask): it reads the other account\'s sign-in as this row\'s', rx);
+  }
   {
     // the owner's state file: booked failures (36) and an attempt stamp an hour old on the profile-less row
     const w = world({ stateFile: { v: 1, attempts: { 'sub-np': T0 - H, 'sub-ok': T0 - 2 * H }, fails: { 'sub-np': 36 }, projReads: {} } });

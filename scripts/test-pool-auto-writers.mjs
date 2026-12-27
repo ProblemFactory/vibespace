@@ -90,7 +90,7 @@ console.log('— the pool\'s notices in the page\'s language (r8373)');
   // the reasons' twin: every store code says the same words through the tree as unplaceableText says them
   const WHYS = [{ code: 'cli-unmeasured', cli: '2.1.4', local: { state: 'checking', typicalMin: 5, elapsedMin: 2, late: true } }, { code: 'cli-unmeasured', cli: '2.1.4', local: { state: 'cannot-run' } }, { code: 'cli-unmeasured', cli: '2.1.4', file: false },
     { code: 'cli-unmeasured', cli: '2.1.4' }, { code: 'vault-locked' }, { code: 'oat-not-in-folder', reason: 'no-scopes', choose: true }, { code: 'oat-not-in-folder', reason: 'no-scopes' }, { code: 'oat-not-in-folder', reason: 'pending' },
-    { code: 'oat-not-in-folder', reason: 'gone-dir' }, { code: 'auth-failed', agoMin: 7 }, { code: 'auth-failed' }, { code: 'lapsed' }, { code: 'held-out' }, { code: 'oat-expired' }, { code: 'oat-mismatch' }, { code: 'leaving', how: 'removed' }, { code: 'leaving', how: 'elsewhere' }, { code: 'logged-out' },
+    { code: 'oat-not-in-folder', reason: 'gone-dir' }, { code: 'auth-failed', agoMin: 7 }, { code: 'auth-failed' }, { code: 'lapsed' }, { code: 'held-out' }, { code: 'oat-expired' }, { code: 'oat-mismatch' }, { code: 'leaving', how: 'removed' }, { code: 'leaving', how: 'elsewhere' }, { code: 'leaving', how: 'unproven' }, { code: 'logged-out' },
     { code: 'expired' }, { code: 'no-file' }, { code: 'unreadable' }, { code: '??' }];
   const twin = WHYS.filter((w) => APA.enOfSaid(APA.unplaceableSaid(w)) !== APA.unplaceableText(w));
   ck(`r8373 the store's reasons: each of ${WHYS.length} codes says the same words through the tree as unplaceableText${twin.length ? ' — differ: ' + JSON.stringify(twin[0]) : ''}`, twin.length === 0);

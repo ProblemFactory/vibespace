@@ -161,7 +161,7 @@ try {
     return relogin(s, 'a40@example.invalid', undefined, M).outcome;
   };
   ok(preCure(am2, 1) === 'same' && preCure(am2, 2) === 'same', 'r2915 MUST: a row with NO tie on record (signed in before the update) — scene 1 and scene 2 with the same person back ⇒ SAME, in place, no question (the press seeds the tie from its own folder)');
-  { const NoSeed = copyAMs([["    if (!this._hasTie(id)) this._noteLoginTie(id, { seeded: true });\n", ''], ["      if (seed) { try { this._seedTieAt(id, o); } catch { } }   // a row's own landing seeds a row with no tie (r3022 (2))\n", '']], 'neither the press nor the landing seeds a missing tie (RED)'); // stale-pins: kept — the RED takes both seeds out (unit 4: the landing seeds too)
+  { const NoSeed = copyAMs([["    if (!own && !this._hasTie(id)) this._noteLoginTie(id, { seeded: true });\n", ''], ["      if (seed) { try { this._seedTieAt(id, o); } catch { } }   // a row's own landing seeds a row with no tie (r3022 (2))\n", '']], 'neither the press nor the landing seeds a missing tie (RED)'); // stale-pins: kept — the RED takes both seeds out (unit 4: the landing seeds too)
     ok(!NoSeed.err, 'RED CONTROL built: the press without the seed', NoSeed.err || '');
     if (!NoSeed.err) { const M = new NoSeed({ dataDir: path.join(tmp, 'red-seed') }); ok(preCure(M, 1) === 'ask', 'RED: in that copy the same person back on a pre-update row is ASKED (the commonest scene)'); } }
   const untiedMove = async (M) => {
@@ -246,8 +246,8 @@ try {
   };
   { const f = refusedLost(AccountManager);
     ok(f.r === 'refused' && gateOf(f.kept) && f.next === 'ask', 'r2972 1: after a restart a RENAMED row (no word) whose other-account sign-in could not be held is REFUSED and KEEPS its old tie — so the next press, that same other account again, is ASKED (never seeded from the unproven sign-in and silently adopted)', JSON.stringify(f));
-    const Unguarded = copyAM("    if (!vouched && verdict !== 'ask') this._dropLoginTie(id);", "    if (!vouched) this._dropLoginTie(id);", 'the drop also on a refused hold (RED)'); // stale-pins: kept
-    if (!Unguarded.err) { const r = refusedLost(Unguarded); ok(r.r === 'refused' && !r.kept && r.next === 'same', 'RED: in a copy that drops the tie on the refusal too, the next press seeds from the unproven sign-in and adopts the other account SILENTLY', JSON.stringify(r)); } else ok(false, 'RED CONTROL built: the drop on a refused hold', Unguarded.err); }
+    const Unguarded = copyAMs([["    if (!vouched && verdict !== 'ask') this._dropLoginTie(id);", "    if (!vouched) this._dropLoginTie(id);"], ['      if (!moved) unasked();\n', '']], 'the drop also on a refused hold (RED)'); // stale-pins: kept — the mark of r18361 (gone with a restart, where the tie alone guards) is out too
+    if (!Unguarded.err) { const r = refusedLost(Unguarded); ok(r.r === 'refused' && !r.kept && r.next === 'same', 'RED: in a copy that drops the tie on the refusal too, and marks nothing, the next press seeds from the unproven sign-in and adopts the other account SILENTLY', JSON.stringify(r)); } else ok(false, 'RED CONTROL built: the drop on a refused hold', Unguarded.err); }
   // r2915 (d): the two refusals reach the page in the person's language
   { const MAsrc = fs.readFileSync(path.join(REPO, 'src/lib/manage-agents.js'), 'utf8'), zh = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), ja = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8');
     const words = ['Answer the question on this row first — its two presses are right there.', 'The new sign-in could not be set aside to ask about it, so this row was not asked — sign in again.'];

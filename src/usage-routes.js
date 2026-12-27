@@ -864,6 +864,9 @@ async function refreshViaCliPanel(key) {
     const { since } = await accounts.signinFactsNow([key]);   // THIS account's folder only, bounded (a person's act)
     acctMeta = accounts.decisionRowOf(key, { since });
     if (!acctMeta || acctMeta.type !== 'subscription') return false;
+    // r18363: NOTHING IS ASKED FOR A ROW ON ITS WAY: its folder's sign-in is another account's, or nobody knows whose, and the answer would be filed as this row's (or the row is being removed)
+    const how = typeof accounts.leavingOf === 'function' ? accounts.leavingOf(key) : null;
+    if (how) { const wallWhy = { code: 'leaving', how }; panelSays(key, { at: Date.now(), outcome: 'not-probed', code: 'unprobeable', wallWhy, identityVerified: false, why: `not probed (${unplaceableText(wallWhy)})`, rung: 'panel' }); return false; }
     if (probeEligibility(acctMeta) === SIGNIN_UNKNOWN) {
       const fr = (acctMeta.facts && acctMeta.facts.reason) || null;
       panelSays(key, { at: Date.now(), outcome: 'not-probed', code: 'sign-in-unknown', el: SIGNIN_UNKNOWN, identityVerified: false, why: `the account's sign-in could not be read${fr ? ` (${fr})` : ''}; nothing was asked`, rung: 'panel' });
@@ -1448,6 +1451,7 @@ app.post('/api/usage/refresh', async (req, res) => {
     : (r.wallWhy ? wallDoor(r.wallWhy) !== 'relogin' : (r.el === OAT_FOLDER_NO_PANEL || r.wall === 'vault-locked'))
     ? { error: 'not refreshed — ' + r.why, code: 'not-probed', el: r.el || null, rung: 'panel', identityVerified: false, why: r.why, skipped, ...(r.wallWhy ? { wall: r.wallWhy } : {}) }
     : { error: 'needs re-login to refresh usage — ' + r.why, code: 'relogin', el: r.el || null, loginNeeded: true, rung: 'panel', identityVerified: false, why: r.why, skipped, ...(r.wallWhy ? { wall: r.wallWhy } : {}) });
+  if (refusedByName && refusedByName.wallWhy && refusedByName.wallWhy.code === 'leaving') return res.json(refusalAnswer(refusedByName));   // r18363: nor with another login's token below, which is chosen by the address in that same folder
   // A LAPSED SUBSCRIPTION (2026-10-08) is re-admitted only by the panel's own answer: when the panel did not answer,
   // the token ladder below is NOT tried for it — a reading that is not the CLI serving must never count as the renewal
   // …and the answer SAYS which (verify r1 ③): the CLI answered but its reading was refused as another account's window, or it did not answer

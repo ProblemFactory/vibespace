@@ -296,7 +296,7 @@ console.log('G. 主开发 r3977 — the follow: every sign-in call on the synchr
   const r = await run({ AccountManager });
   ok(r.had && r.code === 'not-durable' && r.owed && r.wiped && !r.inMemory, 'G2 a removal whose landing FAILS finishes the act (its folder wiped, the row gone from memory) and only then says it by name (not-durable, kept: written again)', r);
   const ASRC2 = fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8');
-  const AMhalf = MUT.load('src/accounts.js', anchored(ASRC2, "yield { why: 'the removal of the account', change: goes, goesOn: true }; } else", "yield { why: 'the removal of the account', change: goes }; } else", 'remove stops in the middle'), 'remove-half');
+  const AMhalf = MUT.load('src/accounts.js', anchored(ASRC2, "yield { why: 'the removal of the account', change: goes, goesOn: true }; off(); } else", "yield { why: 'the removal of the account', change: goes }; off(); } else", 'remove stops in the middle'), 'remove-half');
   const rx = await run(AMhalf);
   ok(rx.code === 'not-durable' && !rx.wiped, 'RED CONTROL (the first cure\'s form: the synchronous save BEFORE the heal and the wipe): the removal throws in the middle — its folder stays', rx);
 }
@@ -320,7 +320,7 @@ console.log('G. 主开发 r3977 — the follow: every sign-in call on the synchr
   const g5 = await wipeOf({ AccountManager });
   ok(g5.atWipe === false && g5.wiped && !g5.onDisk && !g5.err, 'G5 with the writer\'s thread HELD, a member holding a long-lived token is removed: when its folder is wiped the file no longer lists it (a kill past the wipe never brings it back)', g5);
   const ASRC5 = fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8');
-  const AMw = MUT.load('src/accounts.js', anchored(ASRC5, "    if (hadSignIn) { this._leaves(id, 'removed'); unlanded0 = yield { why: 'the removal of the account', change: goes, goesOn: true }; } else { goes(this._state); this._save(); }", '    goes(this._state); this._save();', 'remove first save off the loop'), 'remove-first-off-loop');
+  const AMw = MUT.load('src/accounts.js', anchored(ASRC5, "    if (hadSignIn) { const off = this.going(id); unlanded0 = yield { why: 'the removal of the account', change: goes, goesOn: true }; off(); } else { goes(this._state); this._save(); }", '    goes(this._state); this._save();', 'remove first save off the loop'), 'remove-first-off-loop');
   const g5x = await wipeOf(AMw);
   ok(g5x.atWipe === true, 'RED CONTROL (the first save off the loop, the follow\'s first form): the folder is wiped while the file still lists the row — red', g5x);
 }
@@ -473,7 +473,7 @@ console.log('H. the relogin\'s question (r2734, on the 2.369.418 train; 主开�
   ok(h5.built && h5.fin && h5.fin.status === 200 && h5.fin.success === true && h5.fin.outcome === 'refused' && h5.fin.code === 'not-durable', 'H5 the finalize door: a question that cannot land comes back as an ANSWER the page stops on (200, outcome refused, code not-durable) — never a throw it polls into', h5);
   ok(h5.ans && h5.ans.status === 503 && h5.ans.code === 'not-durable' && h5.ans.notKept === true, 'H5 the answer door: a reply whose new row cannot land answers 503 not-durable (notKept: undone in memory), as every other door', h5.ans);
   const AURSRC5 = fs.readFileSync(path.join(REPO, 'src/server/account-usage-routes.js'), 'utf8');
-  const AURx5 = MUT.load('src/server/account-usage-routes.js', anchored(AURSRC5, 'accounts.landed(body(), (e) => { if (e) failAcct(res, e); });', 'accounts.landed(body(), (e) => { if (e) res.status(400).json({ error: e.message }); });', 'answer door bare 400'), 'answer-door-400');
+  const AURx5 = MUT.load('src/server/account-usage-routes.js', anchored(AURSRC5, 'accounts.landed(body(), (e) => { if (off) off(); if (e) failAcct(res, e); });', 'accounts.landed(body(), (e) => { if (off) off(); if (e) res.status(400).json({ error: e.message }); });', 'answer door bare 400'), 'answer-door-400');
   const h5x = await doors(AURx5);
   ok(h5x.ans && h5x.ans.status === 400, 'RED CONTROL (the answer door\'s bare 400): the failed landing is not said as not-durable — red', h5x.ans);
 }

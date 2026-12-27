@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // THE LONG-LIVED TOKEN MINT (lane oat-mint-flow, owner 2026-10-13): the hub
 // runs `claude setup-token` in its own PTY and the token goes from the PTY
-// straight into accounts.setOat. §1 the PURE screen reader over the REAL CLI
+// straight into the accounts store (settingOat). §1 the PURE screen reader over the REAL CLI
 // 2.1.296 captures (URL step only, scratch config — never a sign-in) and
 // synthetic success / error / garbage streams; §2 the ORCH over a FAKE claude
 // (scripts/fixtures/oat-mint/fake-claude) through the REAL AccountManager:
@@ -242,7 +242,7 @@ console.log('§2 the ORCH over the fake claude, through the REAL AccountManager'
   const r = await saveFlow(O, sub);
   const m = r.mint.get(r.id);
   ok(m.phase === 'saved' && m.mintedAt > 0, 'start → url → waiting-code → code → saved', m);
-  ok(am.getOat(sub) === TOKEN, 'the token landed in the REAL store (accounts.setOat — the POST /oat save path, its checks run)');
+  ok(am.getOat(sub) === TOKEN, 'the token landed in the REAL store (accounts.settingOat — the POST /oat save path, its checks run)');
   const phases = r.out.casts.map((c) => JSON.parse(c).mint.phase);
   ok(gateOf(['starting', 'waiting-code', 'minting', 'saved'].every((p) => phases.includes(p))) && verdictOf(r.out.casts.every((c) => JSON.parse(c).type === 'oat-mint')), 'every phase is broadcast as a WS `oat-mint` message', phases);
   const cast = JSON.parse(r.out.casts.find((c) => JSON.parse(c).mint.phase === 'waiting-code')).mint;
