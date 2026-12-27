@@ -1283,6 +1283,7 @@
 - (2026-12-24) AN END WENT TO A BROWSER THAT WAS NOT PROVEN VIBESPACE'S (row B-3f56, 主开发 r16825). 不变量 = an attach browser's socket folder carries the VibeSpace's own id; the driver a record keeps is asked whose it is before an end; one with no launch file is left and named (kb-bugfix-invariants)
 - (2026-12-26) AN IDLE TERMINAL'S REPAINT PUT AN OLD PERCENT OVER A NEWER READING of its account (row B-168d): every render was filed as measured now. 不变量 = a reading carries the time it was HEARD and is stored only over an older one, window by window ⇒ «A STATUS LINE PAINTED AGAIN»
 - (2026-12-26) AN AUTOMATION'S RESUME ENDED A PROGRAM THAT SOMEBODY HAD STARTED BY HAND (row B-de11; by reading): it swept the machine as a press does. 不变量 = a start nobody pressed only looks, and half an answer is never «nobody there» ⇒ «A START THAT NOBODY PRESSED ENDS NO PROGRAM»
+- (2026-12-26) A WAKE WHOSE START WAS HELD FOR LONGER THAN TEN MINUTES WAS OVER WITHOUT A WORD (row B-48e8; by reading): «it ended there» had grown old and read as «it runs». 不变量 = an old word is no opposite word: ask again ⇒ «A WAKE WHOSE START WAS HELD»
 
 ## THE FIRST SEARCH FLUSH BEHIND A START WALKED A WHOLE CONVERSATION IN ONE TURN (row B-de10, 主开发 r18051, lane lg-vault-file, 2026-12-26)
 
@@ -14766,6 +14767,19 @@ GATE: scripts/test-start-ticks.mjs, a red copy beside each rule; test-orphan-run
 - What a person can take back is handed on as a question. An answer handed on is old by the time it is used.
 
 GATE: scripts/test-decision-journal.mjs ④ (the real pass and the real engine over a storage that holds the line; a red copy for each), the heavy test-channel-agent-watch ⑪ (both rule roads hand the question).
+
+## A WAKE WHOSE START WAS HELD FOR LONGER THAN TEN MINUTES WAS OVER WITHOUT A WORD (row B-48e8, 主开发 r18148, lane bl-design, 2026-12-26)
+
+Found by a reader of row B-de11; nobody has reported it. A message, or a job's result, comes to a conversation that ended on a paired machine. That machine says that it ended there, a wake is owed, and its start is held: the spend gate cannot read the day's turns, or something may run it there still. VibeSpace keeps «it ended there» for ten minutes. At the next look behind them nothing said so any more, the list of conversations still named that machine as the one that has it, and that read as «it runs again». The wake was over as delivered by the conversation's own next turn. No turn came, nothing was started, and neither the sender nor the row said a word.
+
+不变量:
+- A word that has grown old is no opposite word. Where «it ended» is no longer known, it is not known, and the one who can say is asked again.
+- A wake is over by what somebody says of the conversation, a session here or its machine, never by a list that names where it was last.
+- Who does not answer has said nothing: the wake is held for that machine, on the wake itself, so a restart of VibeSpace forgets it no more than the message. Before it is given up, that machine is asked once more.
+- What the one who can say has said is the answer, whatever a list says beside it.
+- Every end of a wait has an answer that somebody can read: over by whose word, or by which bound and why.
+
+GATE: scripts/test-peer-state.mjs ⑪b (held by what may run there still, by a spend gate that cannot judge, and over a start of VibeSpace; the machine says that it ended, that it runs, nothing, or is away; a second machine in the list meanwhile; a link the list does not know; an older agent; red copies: nobody is asked, asked for ever, its word not heard, no last ask), test-spend-ledger-producers ⑨ (a first try that the gate held, found an hour later).
 
 ## A START THAT NOBODY PRESSED ENDS NO PROGRAM (row B-de11, 主开发 r16793, r18011, lane bl-design, 2026-12-26)
 

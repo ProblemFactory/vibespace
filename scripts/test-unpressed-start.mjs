@@ -264,7 +264,7 @@ say('— ⑥ …AND WHAT WAS SENT WAITS: asked again at a slowing pace, told on 
 
   // a paired machine's word that it ended is fresh for ten minutes; behind them it may run, for all that anybody knows
   const farOff = async (tag, by) => { const D = desk(tag, by); D.send(FROM); await D.pass(1); D.far = true; await D.pass(59); const r = { asked: D.at.length, owed: D.owed(), row: D.row() }; D.stands = false; await D.pass(31); return { ...r, then: D.at.length }; };
-  const far = await farOff('far'), farRed = await farOff('far-red', cut('(ends.some((x) => x.outside) ? !!localSessionFor(cid) : liveForWake(cid))', 'liveForWake(cid)', 'it may run there'));
+  const far = await farOff('far'), farRed = await farOff('far-red', cut('(ends.some((x) => x.outside) ? !!localSessionFor(cid) : runs || liveForWake(cid))', 'liveForWake(cid)', 'it may run there'));
   ok(same(far, { asked: 4, owed: 1, row: ROW, then: 5 }) && farRed.asked === 1 && farRed.owed === 0, 'on a paired machine it stays owed behind those ten minutes too (RED: it is over as «it runs», in silence, and nobody carries the words)', { far, farRed });
 
   // the next run of the hub

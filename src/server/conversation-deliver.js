@@ -2196,7 +2196,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   }
   /** The attempt's first rung: a conversation that runs again leaves its owed wake (the next turn carries the words); else the
    *  oldest owed entry goes to the line (twins merge into it — ONE wake per conversation), marked in flight while there. */
-  function attemptEnded(cid, why = null) {
+  function attemptEnded(cid, why = null, { runs = false } = {}) {
     // B-574d: a wake refused at its hand-over's own door waits for the lift ASIDE, its own session on it: a turn that ends on that session
     // meanwhile is another hand's all the same (otherHandOf) — the mark leaves now, and the lift finds a conversation that runs again
     if (why === 'turn-end') { const used = (retry[cid] || []).filter((x) => isEnded(x) && !x.inflight && x.waitsLift && x.resumedAs); if (used.length) { for (const x of used) delete x.resumedAs; log(`[deliver] ${cid}: ${otherHandOf(cid, {}, why)} while that wake waited for the spend gate — the words ride that hand's turns`); handRetry(); } }
@@ -2215,8 +2215,11 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     let own = ends.find((x) => x.resumedAs && x.resumedAs.sessionId) || null;
     const other = own ? otherHandOf(cid, own.resumedAs, why) : null;
     if (own && other) { log(`[deliver] ${cid}: the conversation its wake resumed as ${own.resumedAs.sessionId} runs by another hand (${other}) — the words ride that hand's turns`); for (const x of ends) delete x.resumedAs; own = null; handRetry(); }
+    // row B-48e8: …and where nothing says that it runs but that a paired machine may carry it, that machine is asked first (`runs`: it has just said so). A start can be held for longer than its word «it ended there» is good, and then it would end here as «its next turn carries the words», with nobody to carry them and nobody told
+    const may = runs || own || ends.some((x) => x.outside) ? null : claimAlone(cid);
+    if (may) { judgeAway(cid, may, [...ends, ...waiting]); return; }
     // row B-de11: …not one that waits for a program which VibeSpace does not know: only a session here runs it again. That its machine said «it ended here» is good for ten minutes, and then a paired machine reads as «it may run»: the wake would end as «its next turn carries the words», with nobody to carry them
-    if (!own && (ends.some((x) => x.outside) ? !!localSessionFor(cid) : liveForWake(cid))) {
+    if (!own && (ends.some((x) => x.outside) ? !!localSessionFor(cid) : runs || liveForWake(cid))) {
       // row B-8893: that is said of the one it is owed to. One nobody can place is refused, as its start would refuse it (its words in the list are kept, a message group's stand in its log); one that goes on from here waits for its move, and while the names are not known any that is older than what runs waits for them
       const kept = keepsFor(cid), NOT_SHOWN = 'it may be owed to a conversation that was resumed under another id since, and what VibeSpace keeps of its earlier ids does not show it: what waits is kept';
       for (const e of [...ends, ...waiting]) { if (!kept(e)) endEnded(e, { outcome: 'running', why: 'it runs again — its next turn carries the words' }); else if (follows.notShown(e)) endEnded(e, { outcome: 'refused', code: 'id_not_shown', why: NOT_SHOWN }); else e.nextAt = clock.now() + 30e3; }
@@ -2610,7 +2613,16 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     repairClock();   // a future stamp never holds the bound off (verify r2)
     // r16886: …but the hour is a RETRY's. A first try the gate held and nobody made (its hold outlasted the hour, then a start), for a conversation this hub
     // sees ENDED, is no late frame: its fall is the first answer, and its owner is owed the wake, as every wake owed to an ended conversation outlives a downtime
-    const untried = (retry[cid] || []).filter((x) => x && !x.inflight && !x.ho && !aside(x) && neverTried(x) && clock.now() - Number(x.firstAt || 0) > RETRY_MAX_MS);   // whether it runs, and where, is looked up for these alone
+    const firsts = () => (retry[cid] || []).filter((x) => x && !x.inflight && !x.ho && !aside(x) && neverTried(x) && clock.now() - Number(x.firstAt || 0) > RETRY_MAX_MS);   // whether it runs, and where, is looked up for these alone
+    // row B-48e8: …and a paired machine's claim alone is no «it runs» here either: it is asked first. While nothing is known (the machines list cannot be read, or it gives no answer), the message is no late one
+    const far = firsts().length ? claimAlone(cid) : null;
+    if (far && linkOf(far) === 'offline') markUnreachable(far);
+    else if (far) {
+      const said = hostsHeld() ? undefined : await askThere(cid, far, []);
+      if (retryClosed) return;
+      if (said === undefined && (hostsHeld() || linkOf(far) === 'online')) { rescheduleMany(firsts(), clock.now() + AWAY_HOLD_MS, 'floor'); return; }
+    }
+    const untried = firsts();
     if (untried.length && !liveForWake(cid)) { const away = unreachableOf(cid); for (const e of untried) fellRetry(e, 'not-running', away ? 'its machine cannot be reached' : 'the conversation is no longer running', away ? { unreachable: true, hostId: away.hostId, since: away.since } : {}); }
     for (const e of (retry[cid] || []).filter((x) => x && !x.inflight && !x.ho && !aside(x) && !isOwed(x) && !x.waitsReadopt && clock.now() - Number(x.firstAt || 0) > RETRY_MAX_MS)) fellRetry(e, 'not-reachable', `the retry schedule's ${RETRY_MAX_MS / 60000} min bound passed ${Math.round((clock.now() - Number(e.firstAt || 0)) / 60000)} min after the first miss (${e.attempts.length} attempt${e.attempts.length === 1 ? '' : 's'})`, { expired: true });
     // the second judge: the attempts themselves (a turn end attempts regardless of the backoff; a clock that lies cannot run them for ever)
@@ -3146,8 +3158,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   }
   /** a wake's `away` is over: the machine gave its word about this conversation (a delivery landed; its answer) — written (durable) */
   function clearAway(cid) { wordlessSince.delete(cid); let n = 0; for (const e of retry[cid] || []) if (e && e.away) { delete e.away; n++; } if (n) handRetry(); return n; }
+  /** row B-48e8: …and it begins, on each of these that waits still: durable, so every bound of the hold counts for it */
+  function holdFor(hid, all) { const at = clock.now(), since = (hostUnreachable(hid) || {}).since || at; let n = 0; for (const e of all) if (!e.away && !e.inflight && inPark(e)) { e.away = { hostId: hid, since, at }; n++; } if (!n) return; handRetry(); log(`[deliver] ${all[0].cid}: its machine gave no word of it just now — ${n} wake${n === 1 ? ' is' : 's are'} held until it does`); }
   const AWAY_HOLD_MS = 60e3;
-  const awayAsking = new Set();
+  const awayAsking = new Map();   // cid → the ask on its way
   /** THE HOLD and THE ASK (r1277). Away (the link not online): held — its next look in a minute, moved in memory only (r1277 (1): the
    *  park's file is written when something durable changes, never once a minute for a machine in a drawer). The link back: the
    *  machine is ASKED about this conversation (peer-state, one ask at a time); its answer ends the hold — it runs ⇒ «running», it
@@ -3159,28 +3173,41 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     scheduleRetry();
     if (hostsHeld()) return;   // r1730 (2): a HELD list ends NOTHING, on every road (an owner no one machine can be named for reaches here past attemptEnded's held return)
     const link = linkOf(hid);
-    // THE LAW, COMPLETED (r1397 (1)): where a machine CANNOT say — no device link to ask ('unknown': an ssh-only machine), or an agent
+    // row B-48e8: nobody was held for this machine yet, its own «it ended there» has only grown old. It is asked at once, also where the list has no word of its link; one that is away, or that does not answer, holds the wake from here on (`holdFor`, on the wake itself)
+    if (!all.some((e) => e.away)) { if (link === 'offline') { markUnreachable(hid); holdFor(hid, all); } else askThere(cid, hid, all); return; }
+    // THE LAW, COMPLETED (r1397 (1)): where a machine CANNOT say — no device link to ask ('unknown': an ssh-only machine; asked once more at that bound all the same, row B-48e8), or an agent
     // with no such op (older) — the release's road stands for it: the link's word, once it has stood a bound; the row says why
-    if (link === 'unknown') { const from = Math.max(...all.map((e) => Number(e.away && (e.away.at || e.away.since)) || Number(e.firstAt) || 0)); if (from && clock.now() - from >= REMOTE_ENDED_MS) releaseWordless(cid, all, 'no_link'); return; }
+    if (link === 'unknown') { const from = Math.max(...all.map((e) => Number(e.away && (e.away.at || e.away.since)) || Number(e.firstAt) || 0)); if (from && clock.now() - from >= REMOTE_ENDED_MS) askThere(cid, hid, all, 'no_link'); return; }
     if (link !== 'online') { wordlessSince.delete(cid); return; }
     const older = wordlessSince.get(cid);
     if (older != null) { if (clock.now() - older >= REMOTE_ENDED_MS) releaseWordless(cid, all, 'agent_older'); return; }
-    if (awayAsking.has(cid)) return;
-    awayAsking.add(cid);
+    askThere(cid, hid, all);
+  }
+  /** …THE ONE ASK of that machine about this conversation, one at a time. `last`: the bound has passed, so where nothing is said now either, the release's road, with that code → what it said ({live}; null = an older agent; undefined = nothing) */
+  function askThere(cid, hid, all, last = null) {
+    if (awayAsking.has(cid)) return awayAsking.get(cid);
+    awayAsking.set(cid, null); const anew = !all.some((e) => e.away);
     const p = (async () => {
       let st;
       try { const dm = await getHosts().deviceBounded(hid, 6000); st = await remoteStateOf(dm, cid, hid); }
       catch { st = undefined; markUnreachable(hid); }
       finally { awayAsking.delete(cid); }
       if (retryClosed) return;   // r1397 (4): an answer landing during a stop hands nothing to the resume line
-      if (st === null) { if (!wordlessSince.has(cid)) { wordlessSince.set(cid, clock.now()); if (wordlessSince.size > 500) wordlessSince.delete(wordlessSince.keys().next().value); } return; }   // an older agent: it cannot say — the bound starts
-      if (!st) return;   // no answer: still held — its next look in a minute
+      const left = all.filter((e) => !e.inflight && inPark(e)); if (!st && last) { if (left.length) releaseWordless(cid, left, st === null ? 'agent_older' : last); return st; }
+      if (!st) holdFor(hid, all);   // (row B-48e8: nothing was said, so nothing is known: held as for one that is away)
+      if (st === null) { if (!wordlessSince.has(cid)) { wordlessSince.set(cid, clock.now()); if (wordlessSince.size > 500) wordlessSince.delete(wordlessSince.keys().next().value); } return st; }   // an older agent: it cannot say — the bound starts
+      if (!st) return st;   // no answer: still held — its next look in a minute
       if (st.live === false) { remoteEnded.delete(cid); remoteEnded.set(cid, { at: clock.now(), hostId: hid }); if (remoteEnded.size > 500) remoteEnded.delete(remoteEnded.keys().next().value); }
-      log(`[deliver] ${cid}: its machine answered for it after being away — ${st.live === false ? 'it ended there: the resume line' : 'it runs there: its next turn and the hand-over carry the words'}`);
+      else remoteEnded.delete(cid);
+      unreachable.delete(hid);   // (it answered)
+      log(`[deliver] ${cid}: its machine ${anew ? 'was asked for it again' : 'answered for it after being away'} — ${st.live === false ? 'it ended there: the resume line' : 'it runs there: its next turn and the hand-over carry the words'}`);
       clearAway(cid);
-      attemptEnded(cid);
+      attemptEnded(cid, null, { runs: st.live !== false });
+      return st;
     })();
+    if (awayAsking.has(cid)) awayAsking.set(cid, p);   // (not one that was over at once: no machines list)
     retryInFlight.add(p); p.finally(() => retryInFlight.delete(p));
+    return p;
   }
   /** the conversations whose machine is online but whose OLDER agent cannot say (cid → since when) — the bound before the release's road */
   const wordlessSince = new Map();
@@ -3222,6 +3249,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   /** the park's «live» for an owed wake: a session here, or a machine that may carry it — unless that machine said it ended there,
    *  or cannot be reached (B-2566's remainder: the rung found no handle and the machines list calls it offline) */
   const liveForWake = (cid) => !!localSessionFor(cid) || (peerReachable(cid) && !isRemoteEnded(cid) && !unreachableOf(cid));   // B-2566: nor one its machine cannot be reached
+  /** row B-48e8: the machine by whose claim ALONE it reads so: no session here, no inbox of this machine, and nothing that machine said of it lately. null = something here says that it runs, or nothing does */
+  function claimAlone(cid) { if (localSessionFor(cid) || !liveForWake(cid) || findRpcPeer(cid)) return null; try { if (peerMsg.findPeer(cid)) return null; } catch { } return ownerHostOf(cid); }
 
   // rung 2 helper: which registered machine owns this conversation? null =
   // local/unknown (the local rung already ran by the time this is asked).

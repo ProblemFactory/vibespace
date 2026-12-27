@@ -103,7 +103,7 @@ function rig(name, { state = { live: false, inbox: false }, held = () => false, 
   return R;
 }
 const DSRC = fs.readFileSync(path.join(REPO, 'src/server/conversation-deliver.js'), 'utf8');
-const { HostManager } = require(path.join(REPO, 'src/hosts.js'));
+const { HostManager } = require(path.join(REPO, 'src/hosts.js')), SG = require(path.join(REPO, 'src/server/spend-guard.js'));
 /** THE REAL machines list on a scratch folder (r1645): `records` written as its hosts.json; `'held'` = a hosts.json that cannot be read
  *  (a folder in its place: the read fails ⇒ the store HOLDS, by its own law); the store reads it as it boots */
 function realStore(tag, records) {
@@ -177,7 +177,7 @@ console.log('⑤ a HELD machines list: nothing parked, nothing ended');
   const g = await run(DELIVER);
   ok(g.owed === 1 && g.parkedHeld.parked === false && g.parkedHeld.held === true && g.after === 1 && g.running === 0,
     'while the machines list is HELD: a new wake is not parked (unknown), and the owed one is NOT ended — it waits for the read', g);
-  const NOHOLD = mutantCopies('peer-state-held-ends', REPO).load('src/server/conversation-deliver.js', anchored(DSRC, "    if (hostsHeld() && !localSessionFor(cid) && ownerHostOf(cid)) { for (const e of [...ends, ...waiting]) e.nextAt = clock.now() + 30e3;", "    if (false) { for (const e of [...ends, ...waiting]) e.nextAt = clock.now() + 30e3;", 'held-ends'), 'held-ends');
+  const NOHOLD = mutantCopies('peer-state-held-ends', REPO).load('src/server/conversation-deliver.js', anchored(anchored(DSRC, '    if (may) { judgeAway(cid, may, [...ends, ...waiting]); return; }\n', '', 'nobody is asked (row B-48e8)'), "    if (hostsHeld() && !localSessionFor(cid) && ownerHostOf(cid)) { for (const e of [...ends, ...waiting]) e.nextAt = clock.now() + 30e3;", "    if (false) { for (const e of [...ends, ...waiting]) e.nextAt = clock.now() + 30e3;", 'held-ends'), 'held-ends');
   const gr = await run(NOHOLD);
   ok(gr.after === 0 && gr.running === 1, '⑤ RED CONTROL: a held list taken for «reachable» — the owed wake ENDS «running» with nobody to carry the words (bl-jobs\' sentence)', gr);
   // round w00h341sv MUST 1: the hold makes only a REMOTE owner unknown — a conversation THIS machine's index calls local is parked as
@@ -386,6 +386,51 @@ console.log('⑪ the ten-minute memory of «ended there»: a post that lands cle
   ok(gr.afterPost.live !== true, '⑪ RED CONTROL: a landed post that does not clear the memory — a conversation running again there still reads «ended»', gr.afterPost);
 }
 
+console.log('⑪b A START THAT IS HELD FOR LONGER THAN THAT MEMORY (row B-48e8): the wake ends as «it runs again» on that machine\'s own word alone');
+{
+  // Its machine said that the conversation ended there, a wake is owed, and the start is held: something may run it there still (asked again after five minutes, then fifteen), or the spend gate cannot judge. Behind ten minutes nothing says any more that it ended
+  const X = CID(45), MIN = 60e3, KEPT = { outcome: 'held', code: 'still_runs_there', why: 'it may run there still', on: 'h-1' }, UNJUDGED = { outcome: 'refused', code: 'spend', spendWhy: 'ledger-unreadable', why: 'the day\'s turns could not be read' };
+  /** `line`: what each start is answered, the last of them again and again · `says`: what that machine answers when it is asked, from the first ask behind the hold on ('none' = nothing) · `box`: its link and whether it is reached */
+  const held = async (tag, { mod = DELIVER, line, says = { live: false, inbox: false }, box = {}, hello = null, again = false } = {}) => {
+    const b = { link: 'online', up: true, two: false, ...box }, n = { asked: 0, starts: 0, now: false }, tell = async () => { if (!n.now) return { live: false, inbox: false }; n.asked++; const s = typeof says === 'function' ? says(n.asked, b) : says; if (s === 'none') throw new Error('the request ran out'); return s; };
+    const make = () => { const R = rig(`held-${tag}`, { mod, state: tell, hello, owner: () => (b.two ? null : 'h-1'), link: () => b.link, connect: async () => { if (n.now && !b.up) throw Object.assign(new Error('no answer within its bound'), { code: 'connect_timeout' }); return R.dm; } });
+      const start = async () => { n.starts++; return line[Math.min(n.starts, line.length) - 1]; }; start.awayYet = () => true; R.deliver.registerEndedWake(start); return R; };
+    let R = make(); const at0 = R.c.now, wakes = []; await R.result(X, 'nightly report finished'); await R.fire(); await settle();
+    if (n.starts !== 1 || R.deliver.endedEntries(X).length !== 1) throw new Error(`NOT FORMED: one start, held, and the wake owed: ${J(n)}`);
+    const until = async (min) => { for (let i = 0; i < 200 && R.c.now - at0 < min * MIN && R.c.timers.length; i++) { await R.fire(); await settle(); } if (R.c.now - at0 < min * MIN) R.c.now = at0 + min * MIN; };
+    const lifts = async () => { SG.noteGateFree(['ledger-unreadable'], R.c.now); await settle(); await R.fire(); await settle(); await R.fire(); await settle(); };
+    if (line[0] === UNJUDGED) { R.c.now = at0 + 12 * MIN; n.now = true; if (again) { wakes.push(...R.wakes); const t = R.c.now; R = make(); R.c.now = t; } await lifts(); } else { await until(6); n.now = true; await until(22); }
+    const row = () => { const e = R.deliver.endedEntries(X)[0], a = R.deliver.endedAnswerOf(X); return { owed: R.deliver.endedEntries(X).length, away: e && e.away ? e.away.hostId : null, starts: n.starts, asked: n.asked, ended: [...wakes, ...R.wakes].filter((w) => w.cid === X).map((w) => w.outcome + (w.code ? ` ${w.code}` : '')).join(), said: a ? a.code || a.outcome : null }; };
+    return { row, later: async (min) => { const t = R.c.now; for (let i = 0; i < 200 && R.c.now - t < min * MIN && R.c.timers.length; i++) { await R.fire(); await settle(); } return row(); }, b, noted: () => R.logs.filter((l) => /gave no word of it just now/.test(l)).length };
+  };
+  const J = JSON.stringify, DONE = { outcome: 'delivered' }, LOST = mutantCopies('peer-state-lost-wake', REPO).load('src/server/conversation-deliver.js', anchored(DSRC, "    if (may) { judgeAway(cid, may, [...ends, ...waiting]); return; }\n", '', 'nobody is asked'), 'nobody-is-asked');
+  const ended = [(await held('runs', { line: [KEPT, KEPT, DONE] })).row(), (await held('spend', { line: [UNJUDGED, DONE] })).row(), (await held('restart', { line: [UNJUDGED, DONE], again: true })).row()];
+  const lost = [(await held('runs-red', { mod: LOST, line: [KEPT, KEPT, DONE] })).row(), (await held('spend-red', { mod: LOST, line: [UNJUDGED, DONE] })).row()];
+  ok(ended.every((r) => r.owed === 0 && r.asked === 1 && r.ended === 'delivered') && ended.map((r) => r.starts).join() === '3,2,2', 'its start is held for longer than ten minutes, by what may run there still or by a spend gate that cannot judge, also over a start of VibeSpace: the machine is asked once more, says that it ended, and the start is made', ended);
+  ok(lost.every((r) => r.owed === 0 && r.asked === 0 && r.ended === 'running') && lost.map((r) => r.starts).join() === '2,1', 'RED, both holds: nobody asks; the wake ends as «it runs again», nothing runs, no start is made, and nobody hears of it', lost);
+
+  // …that machine says that it runs: over, by its own word, and asked once
+  const RUNS = { live: true, inbox: true }, on = (await held('on', { line: [UNJUDGED, DONE], says: RUNS })).row(), ONCE = mutantCopies('peer-state-asks-for-ever', REPO).load('src/server/conversation-deliver.js', anchored(DSRC, "attemptEnded(cid, null, { runs: st.live !== false });", 'attemptEnded(cid);', 'asked for ever'), 'asked-for-ever');
+  const ever = (await held('on-red', { mod: ONCE, line: [UNJUDGED, DONE], says: (k) => (k > 6 ? { live: false, inbox: false } : RUNS) })).row();
+  ok(on.owed === 0 && on.starts === 1 && on.asked === 1 && on.ended === 'running' && on.said === null && ever.asked > 1, 'the machine says that it runs there: the wake is over by that word, and its next turn carries the words (RED: an answer that is not handed on is asked for again and again)', { on, ever });
+
+  // …it says so, and while it was asked a second machine came to be listed with the same conversation (a home folder that both have), so the list names nobody any more: its word stands, and nothing is started over a program that runs
+  const both = (k, b) => { b.two = true; return RUNS; }, two = (await held('two', { line: [UNJUDGED, DONE], says: both })).row(), BY_LIST = mutantCopies('peer-state-word-by-list', REPO).load('src/server/conversation-deliver.js', anchored(DSRC, ': runs || liveForWake(cid))) {', ': liveForWake(cid))) {', 'its word is not heard'), 'its-word-is-not-heard');
+  const twoRed = (await held('two-red', { mod: BY_LIST, line: [UNJUDGED, DONE], says: both })).row();
+  ok(two.owed === 0 && two.starts === 1 && two.asked === 1 && two.ended === 'running' && twoRed.starts === 2, 'it says that it runs there, and the list names two machines by then: over by its word, no start (RED: the list is asked again behind that word, and a start is made for a conversation that runs)', { two, twoRed });
+
+  // …it does not answer, or it is away: held for it, on the wake itself, and at its word the start is made. Its link not known, and still no answer: asked once more behind that bound, then ended, and the row says why
+  const silent = await held('silent', { line: [UNJUDGED, DONE], says: (k) => (k < 3 ? 'none' : { live: false, inbox: false }) }), s0 = silent.row(), s1 = await silent.later(4);
+  const shut = await held('shut', { line: [UNJUDGED, DONE], box: { link: 'offline', up: false } }), a0 = shut.row(); shut.b.link = 'online'; shut.b.up = true; const a1 = await shut.later(3);
+  ok(s0.owed === 1 && s0.away === 'h-1' && s0.ended === '' && s0.starts === 1 && s1.owed === 0 && s1.asked === 3 && s1.ended === 'delivered' && a0.owed === 1 && a0.away === 'h-1' && a0.starts === 1 && a1.owed === 0 && a1.ended === 'delivered', 'it does not answer, or its link is down: the wake is held for it, and at its word the start is made', { s0, s1, a0, a1 });
+  const bare = await held('bare', { line: [UNJUDGED, DONE], box: { link: 'unknown', up: false } }), b0 = bare.row(), b1 = await bare.later(12), older = await held('older', { line: [UNJUDGED, DONE], says: null }), o0 = older.row(), o1 = await older.later(12), known = (await held('ssh', { line: [UNJUDGED, DONE], box: { link: 'unknown' } })).row();
+  const LATE = (k) => (k < 2 ? 'none' : { live: false, inbox: false }), AT_ONCE = mutantCopies('peer-state-no-last-ask', REPO).load('src/server/conversation-deliver.js', anchored(DSRC, "askThere(cid, hid, all, 'no_link'); return; }", "releaseWordless(cid, all, 'no_link'); return; }", 'no last ask'), 'no-last-ask');
+  const slow = await held('slow', { line: [UNJUDGED, DONE], box: { link: 'unknown' }, says: LATE }), l0 = slow.row(), l1 = await slow.later(12), slowRed = await (await held('slow-red', { mod: AT_ONCE, line: [UNJUDGED, DONE], box: { link: 'unknown' }, says: LATE })).later(12);
+  ok(l0.owed === 1 && l0.asked === 1 && l1.ended === 'delivered' && l1.asked === 2 && slowRed.ended === 'running no_link' && slowRed.asked === 1, 'a machine whose link the list cannot tell gave no answer once: it is asked once more before the wake is given up, and the start is made (RED: over as «cannot be asked» with nobody asked)', { l0, l1, slowRed });
+  ok(silent.noted() === 1 && shut.noted() === 1 && slow.noted() === 1, 'each hold is said once in the journal', [silent.noted(), shut.noted(), slow.noted()]);
+  ok(known.ended === 'delivered' && known.asked === 1 && b0.owed === 1 && b0.ended === '' && b1.ended === 'running no_link' && b1.said === 'no_link' && o0.owed === 1 && o1.ended === 'running agent_older' && o1.said === 'agent_older', 'a machine whose link the list cannot tell is asked all the same; one that nobody can ask, or whose agent is too old to say, holds it for ten minutes, and then the conversation\'s row says why nothing was started', { known, b0, b1, o0, o1 });
+}
+
 console.log('⑫ an agent with peer-state but NOT peer-post-wait counts as older (its hand-over could not wait); updated, its word leaves');
 {
   const X = CID(45);
@@ -462,7 +507,7 @@ console.log('⑭ B-2566\'s remainder: a paired machine that CANNOT BE REACHED �
   const OLD_HOLD = "    if (!localSessionFor(cid) && hostUnreachable(ownerHostOf(cid))) { for (const e of [...ends, ...waiting]) e.nextAt = clock.now() + 60e3; handRetry(); scheduleRetry(); return; }";   // de4ba0831's hold: the mark in memory, the link's word (B-574d U4: the park's writes are handRetry's — the red copy fails for its own reason, never a removed name)
   const LAW = "    if (held.length && !localSessionFor(cid)) { judgeAway(cid, held[0].away.hostId, [...ends, ...waiting]); return; }";
   const DURABLE = "    return h && linkOf(h.away.hostId) !== 'online' ? { hostId: h.away.hostId, since: Number(h.away.since) || null } : null;";
-  const LINKS_WORD = mutantCopies('peer-state-links-word', REPO).load('src/server/conversation-deliver.js', anchored(anchored(DSRC, LAW, OLD_HOLD, 'the-links-word'), DURABLE, '    return null;', 'no-durable-hold'), 'the-links-word');
+  const LINKS_WORD = mutantCopies('peer-state-links-word', REPO).load('src/server/conversation-deliver.js', anchored(anchored(anchored(DSRC, '    if (may) { judgeAway(cid, may, [...ends, ...waiting]); return; }\n', '', 'nobody is asked (row B-48e8)'), LAW, OLD_HOLD, 'the-links-word'), DURABLE, '    return null;', 'no-durable-hold'), 'the-links-word');
   /** one rig over `dir`: the machine shut (no handle, the list offline) unless `box` says otherwise; its answer = `state` */
   const machine = (name, mod, box, state) => {
     const R = rig(name, { mod, state, hello: box.hello || null, owner: () => (box.owner === undefined ? 'h-1' : box.owner), link: () => box.link, store: realStore(name, [MACHINE_H1()]), connect: async () => { if (box.gate) await box.gate; if (box.up) return R.dm; throw Object.assign(new Error('the machine did not answer within 6000 ms'), { code: 'connect_timeout' }); } });
@@ -553,15 +598,15 @@ console.log('⑭ B-2566\'s remainder: a paired machine that CANNOT BE REACHED �
     M.c.now += 11 * 60e3; await M.fire(); await settle(); await M.fire(); await settle();
     return { early, late: facts(M), answer: M.deliver.endedAnswerOf ? M.deliver.endedAnswerOf(X) : null, asked: M.asked };
   };
-  const WORDLESS_OLDER = mutantCopies('peer-state-older-forever', REPO).load('src/server/conversation-deliver.js', anchored(DSRC, "      if (st === null) { if (!wordlessSince.has(cid)) { wordlessSince.set(cid, clock.now()); if (wordlessSince.size > 500) wordlessSince.delete(wordlessSince.keys().next().value); } return; }   // an older agent: it cannot say — the bound starts", "      if (st === null) return;", 'older-held-for-ever'), 'older-held-for-ever');
-  const WORDLESS_LINK = mutantCopies('peer-state-nolink-forever', REPO).load('src/server/conversation-deliver.js', anchored(DSRC, "    if (link === 'unknown') { const from = Math.max(...all.map((e) => Number(e.away && (e.away.at || e.away.since)) || Number(e.firstAt) || 0)); if (from && clock.now() - from >= REMOTE_ENDED_MS) releaseWordless(cid, all, 'no_link'); return; }", "    if (link === 'unknown') return;", 'nolink-held-for-ever'), 'nolink-held-for-ever');
+  const WORDLESS_OLDER = mutantCopies('peer-state-older-forever', REPO).load('src/server/conversation-deliver.js', anchored(DSRC, "      if (st === null) { if (!wordlessSince.has(cid)) { wordlessSince.set(cid, clock.now()); if (wordlessSince.size > 500) wordlessSince.delete(wordlessSince.keys().next().value); } return st; }   // an older agent: it cannot say — the bound starts", "      if (st === null) return st;", 'older-held-for-ever'), 'older-held-for-ever');
+  const WORDLESS_LINK = mutantCopies('peer-state-nolink-forever', REPO).load('src/server/conversation-deliver.js', anchored(DSRC, "    if (link === 'unknown') { const from = Math.max(...all.map((e) => Number(e.away && (e.away.at || e.away.since)) || Number(e.firstAt) || 0)); if (from && clock.now() - from >= REMOTE_ENDED_MS) askThere(cid, hid, all, 'no_link'); return; }", "    if (link === 'unknown') return;", 'nolink-held-for-ever'), 'nolink-held-for-ever');
   const o = await release(DELIVER, 'g', 'older'), or = await release(WORDLESS_OLDER, 'r', 'older');
   ok(o.early.owed === 1 && o.early.running === 0 && o.late.owed === 0 && o.late.running === 1 && o.late.hooked === 0 && o.answer && o.answer.code === 'agent_older',
     'an OLDER agent (no such op: never asked) with its link back: held a bound, then the release\'s road — «running», and the row says why (agent_older: update it)', { early: o.early, late: o.late, answer: o.answer });
   ok(or.late.owed === 1 && or.late.running === 0, '(1) RED: the tip before this cure (a copy) ⇒ an older agent\'s wake is held FOR EVER while its machine is online', or.late);
   const n = await release(DELIVER, 'g', 'nolink'), nr = await release(WORDLESS_LINK, 'r', 'nolink');
   ok(n.early.owed === 1 && n.late.owed === 0 && n.late.running === 1 && n.answer && n.answer.code === 'no_link' && n.asked === 0,
-    'a machine with NO device link (its link «unknown»: never asked): the bound from the hold\'s start, then the release\'s road — the row says why (no_link)', { late: n.late, answer: n.answer });
+    'a machine with NO device link (its link «unknown», and nothing connects to it): the bound from the hold\'s start, then the release\'s road — the row says why (no_link)', { late: n.late, answer: n.answer });
   ok(nr.late.owed === 1 && nr.late.running === 0, '(1) RED: the tip before this cure (a copy) ⇒ an ssh-only machine\'s wake is held FOR EVER', nr.late);
 
   // (2) «THE LIST CANNOT SAY» IS NOT «UNPAIRED»: a read of the machines list that THROWS keeps the wake — RED: the cure's first check
