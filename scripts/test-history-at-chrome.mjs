@@ -54,7 +54,7 @@ const { fixtureLitter } = require(path.join(repo, 'src/fixture-guard.js'));
 const REAL_PROJECTS = path.join(os.homedir(), '.claude', 'projects');
 const realBefore = (() => { try { return new Set(fs.readdirSync(REAL_PROJECTS)); } catch { return new Set(); } })();
 // each conversation: its session, its title, how many messages and how long they are, its uuids' own hex block. «e» is short enough to be held whole; the others are loaded in part
-const TALKS = { e: ['e7e001', 'Echo held whole', 160, 0, 'e'], lp: ['e7e002', 'Lima loaded in part', 2400, 1, 'f'], ko: ['e7d00b', 'Kilo goes on in a copy', 700, 1, '8'], jo: ['e7d00d', 'Juliet, its marks', 700, 1, '0'], jr: ['e7d00e', 'Juliet, a file replaced', 700, 1, '0'],
+const TALKS = { e: ['e7e001', 'Echo held whole', 160, 0, 'e'], lp: ['e7e002', 'Lima loaded in part', 2400, 1, 'f'], lr: ['e7e003', 'Lima as a Resume leaves it', 2400, 1, 'd'], ko: ['e7d00b', 'Kilo goes on in a copy', 700, 1, '8'], jo: ['e7d00d', 'Juliet, its marks', 700, 1, '0'], jr: ['e7d00e', 'Juliet, a file replaced', 700, 1, '0'],
   ma: ['e7d010', 'Mike goes on in another file', 700, 1, '1'], mb: ['e7d011', 'Mike, an ask with no mark', 700, 1, '1'], mc: ['e7d012', 'Mike drawn again', 700, 1, '2'], md: ['e7d013', 'Mike drawn again, nothing forgotten', 700, 1, '2'],
   me: ['e7d014', 'Mike opened again', 700, 1, '3'], mf: ['e7d015', 'Mike opened again, nothing forgotten', 700, 1, '3'], mt: ['e7d016', 'Tango on an old map', 700, 1, '4'], mv: ['e7d01d', 'Tango on an old map, no check', 700, 1, '4'], mw: ['e7d031', 'Tango on a map that stays old', 700, 1, '4'], mu: ['e7d017', 'Delta, a jumped view', 700, 1, '4'],
   r: ['e7d009', 'Romeo jumps meanwhile', 700, 1, '6'], rr: ['e7d00a', 'Romeo, no check', 700, 1, '7'], mn: ['e7d01a', 'November has no start', 700, 1, '6'], sa: ['e7d01e', 'Sierra searches a moved file', 700, 1, '4'], sb: ['e7d01f', 'Sierra searches it, no check', 700, 1, '4'],
@@ -204,12 +204,12 @@ process.on('exit', () => { try { client && client.kill('SIGKILL'); } catch { } t
 
 // THE PAGE's WITNESSES (a script the page runs before its own): every attach frame the socket sends (its caps as SENT — while
 // window.__stripLetGo is on, the caps word «history-let-go» is LEFT OUT: the older page of C), every «history-let-go» it hears,
-// the creates and their answers (the resume road's), what the hub answered of the file's lines (__gapSaid); a page it answers may be held back (__slow: { re, ms })
+// the creates and their answers (the resume road's), what the hub answered of the file's lines, whether it vouched for the line the list begins at («stamp») or not («current»), and in what time (__gapSaid); a page it answers may be held back (__slow: { re, ms })
 const SPY = `(() => { window.__letGo = []; window.__attachOut = []; window.__stripLetGo = false; window.__creates = []; window.__answers = []; window.__fetches = []; window.__attached = [];
   window.__gapSaid = []; window.__slow = null;
   const f0 = window.fetch; window.fetch = function (u, o) { let s = ''; try { s = String(u && u.url || u); if (s.includes('/api/session-messages') || s.includes('/api/session-history-gap')) window.__fetches.push({ url: s, at: Date.now() }); } catch { }
     const p = f0.apply(this, arguments), at = Date.now(), slow = window.__slow && window.__slow.re.test(s) ? window.__slow.ms : 0, int = (x) => (Number.isInteger(x) ? x : null);
-    if (s.includes('/api/session-history-gap')) p.then((r) => r.clone().json()).then((j) => window.__gapSaid.push({ url: s, at, none: j.gap === null, walk: j.walk === undefined ? null : j.walk, refused: j.refused || null, anchor: j.anchor || null, cause: j.cause || null, n: Array.isArray(j.messages) ? j.messages.length : null, start: int(j.gap && j.gap.tailStartLine) }), () => { });
+    if (s.includes('/api/session-history-gap')) p.then((r) => r.clone().json()).then((j) => window.__gapSaid.push({ url: s, at, none: j.gap === null, walk: j.walk === undefined ? null : j.walk, refused: j.refused || null, anchor: j.anchor || null, cause: j.cause || null, n: Array.isArray(j.messages) ? j.messages.length : null, start: int(j.gap && j.gap.tailStartLine), ceiling: j.ceiling || (j.gap && j.gap.ceiling) || null, ms: Date.now() - at }), () => { });
     return slow ? p.then((r) => new Promise((res) => setTimeout(() => res(r), slow))) : p; };
   const s0 = WebSocket.prototype.send;
   WebSocket.prototype.send = function (d) {
@@ -427,7 +427,7 @@ try {
 
   // ── P: a conversation loaded in part ──
   await closeOpened();
-  const L = await open('lp'), pStart = L.S0 ? await askFor(L.S0, 'info=1') : null, pFrom = pStart && pStart.gap ? pStart.gap.tailStartLine : null, pMark = pStart && pStart.gap ? pStart.gap.file : null;
+  const tP0 = await P.ev('Date.now()'), L = await open('lp'), pStart = L.S0 ? await askFor(L.S0, 'info=1') : null, pFrom = pStart && pStart.gap ? pStart.gap.tailStartLine : null, pMark = pStart && pStart.gap ? pStart.gap.file : null;
   check(`P: a conversation of ${RECS.lp.length} messages (${sizeOf('lp')} bytes) is loaded in part: the hub says that its list begins at line ${pFrom} of its file, and names the file`, Number.isInteger(L.drawn) && L.drawn > 0 && sizeOf('lp') > WHOLE_AT && pFrom > 2000 && pFrom < RECS.lp.length && typeof pMark === 'string', { L, pStart });
   await waitFor('the map of lp', () => P.ev(`${VIEW(L.S0)}._gapMinimapActive && !${VIEW(L.S0)}._gapMinimapLoading ? true : null`), 30000, 100);
   const tPj = await P.ev('Date.now()');
@@ -436,15 +436,40 @@ try {
   check(`P: a jump on its map to a message above the list lands on it (${pJump ? 'on the pane' : 'NOT there'}) by one read of the file's lines round it, with the session and the file it is of`, pJump === true && pJumpAsks.length >= 1 && /[?&]startLine=0&count=600&whole=1/.test(pJumpAsks[0]) && /[?&]sid=/.test(pJumpAsks[0]) && pJumpAsks[0].includes('file=' + encodeURIComponent(pMark)), pJumpAsks);
   await toNewest(L.S0); const tP = await P.ev('Date.now()');
   await P.ev(`(async () => { await ${VIEW(L.S0)}.jumpToIndex(0); return true; })()`); await sleep(1200);   // the list's own first message
-  const pWait = await waited(L.S0, '/[?&]endLine=/');
+  // THE PAGE's TWO ROADS TO ITS FIRST OLDER PAGE (主开发 r18440): by the line its list begins at, where the hub vouched for that line; else by the records of its topmost cards. Both are held
+  // back, both are counted, and the line says which one it was: a scene that held and counted the first alone was red once where the page had gone the second
+  const ROADS = '/[?&](?:endLine|before)=/', FIRST_OF = (u, from) => (new RegExp(`[?&]endLine=${from}(&|$)`).test(u || '') ? 'line' : /[?&]before=e7/.test(u || '') ? 'records' : null);
+  /** what the page holds of its list's start, and all that led there: the hub's word on each ask for the map, the attach's answers, and when the page forgot a start */
+  const startOf = (S0, since) => P.ev(`(() => { const v = ${VIEW(S0)}, b = v._gapBounds || {}; return { stamped: b.stamped === undefined ? null : b.stamped, line: b.tailStartLine === undefined ? null : b.tailStartLine,
+    maps: window.__gapSaid.filter((x) => x.at >= ${since} && /[?&]fullturnmap=1/.test(x.url) && x.url.includes(encodeURIComponent(${JSON.stringify(S0)}))).map((x) => ({ at: x.at - ${since}, ms: x.ms, ceiling: x.ceiling })),
+    attached: window.__attached.filter((x) => x.sid === ${JSON.stringify(S0)}).map((x) => x.at - ${since}), acts: (v._traceRing || []).filter((e) => /^(gap:forget|probe:stale|loadHistory|reset)/.test(e.tag || '')).slice(-24).map(({ t: _, seq, ...x }) => JSON.stringify(x)) }; })()`);
+  const firstMs = async (since) => { const x = ((await saidOf(since)) || []).find((r) => /[?&](?:endLine|before)=/.test(r.url)); return x ? x.ms : null; };
+  const pSaid = await startOf(L.S0, tP0), pWait = await waited(L.S0, ROADS);
   check(`P: a page of the file's lines that waits longer than a second shows that it is being read («${pWait && pWait.said}»), and goes; as it lands no card moves (${pWait && pWait.moved} px)`, waitedWell(pWait), pWait); if (!waitedWell(pWait)) console.log(`    ${JSON.stringify(pWait)}`);
-  const pSeam = await numbersOf(L.S0, 'lp'), pRounds = await pageUp(L.S0, 'Question 1 of lp:'), pAsks = ((await asksOf(tP)) || []).filter((u) => !/walk=1|fullturnmap=1/.test(u)), pLines = pAsks.filter(BY_LINE), pNums = await numbersOf(L.S0, 'lp');
-  check(`P: real wheel gestures bring it to its FIRST message (${pRounds} rounds): the pages above the list are ${pLines.length} asks of the file's lines, the first from the line its list begins at, each with its session and its file's mark`,
-    Number.isInteger(pRounds) && pLines.length >= 2 && new RegExp(`[?&]endLine=${pFrom}(&|$)`).test(pLines[0]) && pLines.every((u) => /[?&]endLine=\d+/.test(u) && /[?&]sid=/.test(u) && u.includes('file=' + encodeURIComponent(pMark)) && !/[?&]at=/.test(u)), { rounds: pRounds, pLines });
+  const pSeam = await numbersOf(L.S0, 'lp'), pRounds = await pageUp(L.S0, 'Question 1 of lp:'), pAsks = ((await asksOf(tP)) || []).filter((u) => !/walk=1|fullturnmap=1/.test(u)), pLines = pAsks.filter(BY_LINE), pNums = await numbersOf(L.S0, 'lp'), pRoad = FIRST_OF(pLines[0], pFrom), pMs = await firstMs(tP);
+  if (pRoad !== 'line') console.log(`    · P went by ${pRoad} behind an attach; what led there: ${JSON.stringify(pSaid)}`);
+  check(`P: real wheel gestures bring it to its FIRST message (${pRounds} rounds): the pages above the list are ${pLines.length} asks of the file's lines, the first ${pRoad === 'records' ? 'by the records of its topmost cards, for the hub had not vouched for its first line' : 'from the line its list begins at'}, each with its session and its file's mark`,
+    Number.isInteger(pRounds) && pLines.length >= 2 && !!pSaid && pRoad === (pSaid.stamped === false ? 'records' : 'line') && pLines.slice(1).every((u) => /[?&]endLine=\d+/.test(u)) && pLines.every((u) => /[?&]sid=/.test(u) && u.includes('file=' + encodeURIComponent(pMark)) && !/[?&]at=/.test(u)), { rounds: pRounds, pLines, pRoad, pSaid });
   check(`P: across the place where the list begins every message stands once and none is missing (${pSeam && pSeam.from} to ${pSeam && pSeam.to}), and so it is at the first message (${pNums && pNums.from} to ${pNums && pNums.to})`,
     !!pSeam && pSeam.from <= pFrom && pSeam.to > pFrom + 1 && pSeam.torn === null && !!pNums && pNums.from === 1 && pNums.torn === null, { pSeam, pNums });
   await P.ev(`(() => { ${VIEW(L.S0)}._messageList.scrollTop = 0; return 1; })()`); await sleep(400);
   await shotOf(P, 'history-at-first-message.en.png', L.S0);
+  // …AND THE OTHER ROAD, ON PURPOSE: the window as a RESUME leaves it. The page draws it from the saved messages (session-lifecycle.js) and attaches at the next broken connection alone; till then the
+  // hub has not loaded the list, vouches for no line of its file, and says «current» to the map's ask. Its first older page goes by the records of its topmost cards, the ones above that by lines
+  await closeOpened();
+  const tR0 = await P.ev('Date.now()'), rS0 = await living(P, SIDS.lr, TITLES.lr); if (rS0) opened.push({ S0: rS0, key: 'lr' });
+  const rDrawn = rS0 && await waitFor('the window of lr drawn past its first message, and its map', () => P.ev(`(() => { const v = ${VIEW(rS0)}; return v && v._windowStart > 0 && (v._messages || []).length > 5 && v._gapMinimapActive && !v._gapMinimapLoading ? v._windowStart : null; })()`), 30000, 100);
+  const rSaid = rDrawn ? await startOf(rS0, tR0) : null, rFormed = !!rSaid && rSaid.attached.length === 0 && rSaid.maps.length > 0 && rSaid.maps.every((m) => m.ceiling === 'current') && rSaid.stamped === false && rSaid.line > 2000;
+  check(`P: a window as a Resume leaves it, not attached again: the hub vouches for no first line (${rSaid && rSaid.maps.map((m) => m.ceiling).join(', ')})`, rFormed, rSaid);
+  if (rFormed) {
+    const tR = await P.ev('Date.now()'); await P.ev(`(async () => { await ${VIEW(rS0)}.jumpToIndex(0); return true; })()`); await sleep(1200);
+    const rWait = await waited(rS0, ROADS);
+    check(`P: …its first older page, asked by records, shows that it is being read as well («${rWait && rWait.said}»), and goes; as it lands no card moves (${rWait && rWait.moved} px)`, waitedWell(rWait), rWait); if (!waitedWell(rWait)) console.log(`    ${JSON.stringify(rWait)}`);
+    const rSeam = await numbersOf(rS0, 'lr'), rRounds = await pageUp(rS0, 'Question 1 of lr:'), rLines = ((await asksOf(tR)) || []).filter((u) => !/walk=1|fullturnmap=1/.test(u)).filter(BY_LINE), rNums = await numbersOf(rS0, 'lr'), rMs = await firstMs(tR);
+    check(`P: …and so to its FIRST message (${rRounds} rounds, ${rLines.length} asks: the first by records, the others by lines), every message once and none missing (${rSeam && rSeam.from} to ${rSeam && rSeam.to}, then ${rNums && rNums.from} to ${rNums && rNums.to})`,
+      Number.isInteger(rRounds) && rLines.length >= 2 && FIRST_OF(rLines[0], rSaid.line) === 'records' && rLines.slice(1).every((u) => /[?&]endLine=\d+/.test(u)) && rLines.every((u) => /[?&]sid=/.test(u)) && !!rSeam && rSeam.from <= rSaid.line && rSeam.torn === null && !!rNums && rNums.from === 1 && rNums.torn === null, { rounds: rRounds, rLines, rSeam, rNums });
+    console.log(`    · the hub's answer to the first older page of ${RECS.lp.length} messages: by ${pRoad} ${pMs} ms, by records ${rMs} ms (printed, never judged)`);
+  }
 
   // ── the scenes that wheel up into the older part, something planted ──
   // `answer` (page source): the hub's answer PLANTED for an ask (null = the hub answers); `{ __delay, __data }` answers late. `onInfo` (page source) runs once, when the first info ask has gone
