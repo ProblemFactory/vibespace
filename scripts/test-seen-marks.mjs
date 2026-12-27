@@ -1318,26 +1318,27 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
 // `context_compacted`, written as the program's own item ends), a terminal by its start hook; neither was heard for this, and the groups counted as told for good.
 console.log('§6d a Codex conversation that compacted: what it was told counts as not told, and the next turn tells it, once');
 {
-  const TC = require('../src/turn-carry.js'), { itemToRecords } = require('../src/codex-thread-read.js'), { createMessageManager } = require('../src/normalizers.js');
+  const TC = require('../src/turn-carry.js'), { itemToRecords } = require('../src/codex-thread-read.js'), { createMessageManager } = require('../src/normalizers.js'), { chatHarnessIds } = require('../src/harnesses');
   const READER = 'src/server/stdout/codex-events.js', ROUTE = 'src/agent-routes.js', HEARD = 'SEEN.compacted(session, payload.item_id, msg.timestamp)';
   // boot-restore's REAL reading of a wrapper's buffer into the session it brings back (its two sources evaluated, as sessionFromMeta's above)
-  const srcOf = (name) => (brSrc.match(new RegExp(`\\nfunction ${name}\\([\\s\\S]*?\\n\\}\\n`)) || [''])[0], lastCompactionOf = new Function(`${srcOf('lastCompactionOf')}\nreturn lastCompactionOf;`)(), awrSrc = srcOf('applyWrapperRead'), TAKES = 'if (c) compacted(session, c.id, c.at);';
-  const readsAs = (src) => new Function('require', 'BUFFERS_DIR', 'createMessageManager', 'costSeedOf', 'broadcastToSession', 'compacted', 'lastCompactionOf', `${src}\nreturn applyWrapperRead;`)((m) => require(path.join(REPO, 'src/server', m)), tmp, createMessageManager, () => null, () => { }, SEEN.compacted, lastCompactionOf);
-  const applyRead = readsAs(awrSrc), applyDeaf = readsAs(awrSrc.replace(TAKES, ''));
+  const srcOf = (name) => (brSrc.match(new RegExp(`\\nfunction ${name}\\([\\s\\S]*?\\n\\}\\n`)) || [''])[0], lastCompactionOf = new Function(`${srcOf('lastCompactionOf')}\nreturn lastCompactionOf;`)(), awrSrc = srcOf('applyWrapperRead'), TAKES = 'if (c && compacted(session, c.id, c.at))', KEEPS = 'patchSessionMeta?.(session.sockName, kept, { owner: id })?.catch?.(() => { });';
+  let store = null; const patch = (sock, o) => { store.writeSessionMeta(sock, { ...(store.readSessionMeta(sock) || {}), ...o }); return Promise.resolve(true); };   // the session record of the talk at hand
+  const readsAs = (src) => new Function('require', 'BUFFERS_DIR', 'createMessageManager', 'costSeedOf', 'broadcastToSession', 'compacted', 'lastCompactionOf', 'marksOf', 'patchSessionMeta', 'capsOf', `${src}\nreturn applyWrapperRead;`)((m) => require(path.join(REPO, 'src/server', m)), tmp, createMessageManager, () => null, () => { }, SEEN.compacted, lastCompactionOf, SEEN.marksOf, patch, require('../src/backend-caps.js').capsOf);
+  const applyRead = readsAs(awrSrc), applyDeaf = readsAs(awrSrc.replace(TAKES, 'if (false)')), applyOnce = readsAs(awrSrc.replace(KEEPS, ''));
   const { root, cwd, tasks, late, held, land, ask, join, whole, none, START, PROMPT, close } = await lateWorld('f6d');
   const gA = tasks.create({ title: 'Codex notes', objective: 'the first rule of a Codex conversation', ctx: [{ path: cwd, tags: ['discover'], tell: 'note' }] }).id;
   const gB = tasks.create({ title: 'Codex handbook', objective: 'the second rule of a Codex conversation', ctx: [{ path: cwd, tags: ['discover'], tell: 'note' }] }).id;
   const counts = (...maps) => maps.reduce((n, m) => n + Object.keys(m || {}).length, 0), AT = '2026-12-27T09:00:00.000Z', LATER = '2026-12-27T10:00:00.000Z';
   /** a Codex conversation and its hub: prompt() = what its wrapper (a chat) or its prompt hook (a terminal) is answered, start(source) = its start hook, says(type, …) = a record of its stream,
    *  compacts(id, at) = the record of a compaction's end, carried(id) = the confirm of a delivery, again() = the hub started again under it, its buffer not readable; again(applyRead) = and read,
-   *  unheard(record) = one that its wrapper wrote while no hub ran */
+   *  unheard(record) = one that its wrapper wrote while no hub ran, cut() = all it wrote so far is out of its file, a ring that the rest of a long turn fills */
   const talk = (mode, { routesMod = ROUTES, reader = require('../' + READER), at = cwd, host = null, ...given } = {}) => {
     const meta = mkMeta(), make = () => mkRig({ ...given, tasks, meta, routesMod }), as = { backend: 'codex', mode, buffer: '', host };
-    let rig = make(), feed = null; const wrote = [];
-    const listen = (s) => reader.create({ engine: {}, deliverRef: null, permissionRulesRef: null }).attach(s, 'D', { onData: (cb) => { feed = cb; } }, { feedLive() { }, broadcastToSession() { }, broadcastActiveSessions() { }, updateSessionTodos() { }, readSessionMeta: meta.readSessionMeta, writeSessionMeta: (k, v) => meta.writeSessionMeta(k, v) });
+    let rig = make(), feed = null; const wrote = [], hand = { patch: {} };   // hand: what the start's late road holds of the record, and writes over it
+    const listen = (s) => reader.create({ engine: {}, deliverRef: null, permissionRulesRef: null }).attach(s, 'D', { onData: (cb) => { feed = cb; } }, { feedLive() { }, broadcastToSession() { }, broadcastActiveSessions() { }, updateSessionTodos() { }, readSessionMeta: meta.readSessionMeta, writeSessionMeta: (k, v) => meta.writeSessionMeta(k, v), patchSessionMeta: (...a) => { store = meta; return patch(...a); } });
     listen(Object.assign(join(rig, meta, 'D', at), as));
     const k = {
-      meta, s: () => rig.activeSessions.get('D'),
+      meta, hand, s: () => rig.activeSessions.get('D'), cut: () => { wrote.length = 0; },
       marked: () => counts(k.s()._groupSeenAt, k.s()._ctxSig, k.s()._groupSnap), kept: () => { const m = meta.readSessionMeta('sock-D').seenMarks || {}; return counts(m.groupSeenAt, m.ctxSig, m.snap); },
       prompt: async (o) => (await ask(rig, PROMPT, 'D', o)).context, asked: (o) => ask(rig, PROMPT, 'D', { confirm: true, ...o }), start: async (source) => (await ask(rig, START, 'D', { source })).context,
       feeds: (r) => { k.unheard(r); hush(() => feed(JSON.stringify(r) + '\n')); }, unheard: (r) => { wrote.push(JSON.stringify(r)); }, says: (type, more = {}, when = AT) => k.feeds({ timestamp: when, type: 'event_msg', payload: { type, ...more } }),
@@ -1345,7 +1346,7 @@ console.log('§6d a Codex conversation that compacted: what it was told counts a
       carried: (delivery) => hush(() => rig.routes[`POST ${TC.CONFIRM_ROUTE}`]({ headers: { authorization: 'Bearer vsst_D' }, query: {}, body: { delivery } }, { json: () => { }, status() { return this; } })),
       again: (reads = null) => {
         rig = make(); const was = meta.readSessionMeta('sock-D') || {}, s = Object.assign(sessionFromMeta(was, { sockName: 'sock-D', backend: 'codex' }), as); rig.activeSessions.set('D', s);
-        if (reads) reads(s, 'D', was, { sessionMode: mode, savedBuffer: wrote.join('\n') + '\n', wrapperObs: null, wrapperHeld: null, restoreBuf: null }); listen(s);
+        store = meta; if (reads) reads(s, 'D', was, { sessionMode: mode, savedBuffer: wrote.join('\n') + '\n', wrapperObs: null, wrapperHeld: null, restoreBuf: null }, hand); listen(s);
       },
     };
     return k;
@@ -1382,14 +1383,15 @@ console.log('§6d a Codex conversation that compacted: what it was told counts a
   ok(wR.t === 'whole whole whole whole -', 'CONTROL (compared with the last one alone, by its name): the older of the two counts as new, and then so does the other', { ...wR, x: short(wR.x) });
 
   // ── the hub started again: behind a compaction nobody was asked about yet, and a record of before that comes once more ──
-  const restarted = async (reads, { heardBefore = false, forgets = false } = {}) => {
-    const k = talk('chat'), x = [await k.prompt()]; k.compacts(); if (heardBefore) x.push(await k.prompt());
+  const restarted = async (reads, { heardBefore = false, forgets = false, cut = false, reader } = {}) => {
+    const k = talk('chat', reader ? { reader } : {}), x = [await k.prompt()]; k.compacts(); if (cut) k.cut(); if (heardBefore) x.push(await k.prompt());
     k.again(reads); if (forgets) delete k.s()._compactionHeard; if (heardBefore) k.compacts();
     x.push(await k.prompt(), await k.prompt()); return { t: told(x), same: x.some((y) => y.includes('<vibespace-task-unchanged>')), x };
   };
-  const r1 = await restarted(applyRead), r1R = await restarted(applyDeaf), r2 = await restarted(applyRead, { heardBefore: true }), r2R = await restarted(null, { heardBefore: true, forgets: true });
-  ok(r1.t === 'whole whole -' && !r1.same, 'a compaction, and the hub started again before the next turn: that turn tells both whole', { ...r1, x: short(r1.x) });
-  ok(r1R.t === 'whole part -' && r1R.same, 'CONTROL (its wrapper\'s file not asked): the hub that starts again calls both unchanged', { ...r1R, x: short(r1R.x) });
+  const SAVES = 'Promise.resolve(patchSessionMeta(session.sockName, { seenMarks: SEEN.marksOf(session) }, { owner: id })).catch(() => { });', NoSave = loadPatched(READER, [[SAVES, ';']]);
+  const r1 = await restarted(applyRead, { cut: true }), r1R = await restarted(applyRead, { cut: true, reader: NoSave }), r2 = await restarted(applyRead, { heardBefore: true }), r2R = await restarted(null, { heardBefore: true, forgets: true });
+  ok(r1.t === 'whole whole -' && !r1.same, 'a compaction that the hub heard, its record pushed out of the wrapper\'s file by the rest of the turn, and the hub started again before the next one: that turn tells both whole', { ...r1, x: short(r1.x) });
+  ok(r1R.t === 'whole part -' && r1R.same, 'CONTROL (not saved where it is heard): the hub that starts again calls both unchanged', { ...r1R, x: short(r1R.x) });
   ok(r2.t === 'whole whole part -' && r2.same, 'the hub started again behind a compaction that was told of since: no new one, though its record comes once more', { ...r2, x: short(r2.x) });
   ok(r2R.t === 'whole whole whole -', 'CONTROL (which one it was is not saved): the record that comes once more takes both back', { ...r2R, x: short(r2R.x) });
 
@@ -1402,9 +1404,15 @@ console.log('§6d a Codex conversation that compacted: what it was told counts a
   const g1 = await away1(applyRead), gR = await away1(applyDeaf);
   ok(g1.t === 'whole whole - part -', 'a compaction that ends while the hub is not running: the hub that starts again finds it in the wrapper\'s own file and tells both whole; the next start finds the same record, and calls both unchanged', { ...g1, x: short(g1.x) });
   ok(gateOf(awrSrc.includes(TAKES)) && gR.t === 'whole part - part -', 'CONTROL (the file not asked): both are called unchanged, and nothing tells them again', { ...gR, x: short(gR.x) });
+  const twice = async (reads) => { const k = talk('chat'), x = [await k.prompt()]; k.unheard(record({ type: 'context_compacted', item_id: 'cmp_1', source: 'item' })); k.again(reads); k.cut(); k.again(applyRead); x.push(await k.prompt(), await k.prompt()); return { t: told(x), hand: counts(k.hand.patch.seenMarks && k.hand.patch.seenMarks.groupSeenAt), held: !!k.hand.patch.seenMarks, x }; };
+  const g2 = await twice(applyRead), g2R = await twice(applyOnce);
+  ok(g2.t === 'whole whole -' && g2.held && g2.hand === 0, '…and is saved as it is found: the hub started once more before a turn, the record out of that file meanwhile, and the next turn tells both whole; the record that the start holds in its hand has it too', { ...g2, x: short(g2.x) });
+  ok(gateOf(awrSrc.includes(KEEPS)) && g2R.t === 'whole part -', 'CONTROL (not saved there): the second start calls both unchanged', { ...g2R, x: short(g2R.x) });
   const item = (id, at) => JSON.stringify(record({ type: 'context_compacted', item_id: id, source: 'item' }, at)), noise = [JSON.stringify(record({ type: 'context_compacted', source: 'rpc' }, LATER)), '{"type":"event_msg","payload":{"type":"context_compacted"', '"context_compacted"'];
-  const found = [[item('a', AT), item('b', LATER), ...noise].join('\n'), item('a', AT) + '\n', noise.join('\n'), '', null].map((t) => [lastCompactionOf(t), lastCompactionOf(t === null ? null : Buffer.from(t))].map((c) => (c ? `${c.id} ${c.at}` : '-')).join(' | '));
-  ok(JSON.stringify(found) === JSON.stringify([`b ${LATER} | b ${LATER}`, `a ${AT} | a ${AT}`, '- | -', '- | -', '- | -']), 'which one that is: the last that the program itself said, never a line that is cut or one that only asks for it', found);
+  const found = [[item('a', AT), item('b', LATER), ...noise].join('\n'), item('a', AT) + '\n', noise.join('\n'), ''].map((t) => lastCompactionOf(t)).map((c) => (c ? `${c.id} ${c.at}` : '-'));
+  ok(JSON.stringify(found) === JSON.stringify([`b ${LATER}`, `a ${AT}`, '-', '-']), 'which one that is: the last that the program itself said, never a line that is cut or one that only asks for it', found);
+  const streams = chatHarnessIds().map((backend) => { const s = { backend, sockName: `sock-${backend}` }; store = mkMeta(); applyRead(s, 'S', {}, { sessionMode: 'chat', savedBuffer: item('a', AT) + '\n', wrapperObs: null, wrapperHeld: null, restoreBuf: null }); return `${backend} ${s._compactionHeard ? 1 : 0}${store.writes()}`; });
+  ok(gateOf(streams.length > 3) && streams.filter((x) => !x.endsWith(' 00')).join() === 'codex 11', '…and Codex\'s stream alone is asked for it: another program\'s file takes back nothing and writes nothing', streams);
 
   // ── what is no compaction of now: a history read again, a conversation resumed, an older wrapper's word as it asks for one ──
   const past = itemToRecords({ type: 'contextCompaction', id: 'cmp_old' }, AT);
@@ -1434,6 +1442,15 @@ console.log('§6d a Codex conversation that compacted: what it was told counts a
   ok(l1.t === 'whole whole -' && l1.left === 0, 'texts asked for before the compaction and confirmed behind it: that confirm marks no group as told, and the next turn tells both', { ...l1, x: short(l1.x) });
   ok(l1.news === '100' && l1.jobsAt === 77, '…and what was news in that same answer (a job that ended) was read, and is not said again', { news: l1.news, jobsAt: l1.jobsAt });
   ok(lR.t === 'whole - -' && lR.left > 0, 'CONTROL (the confirm marks all it carried): both count as told, and nothing tells them', { ...lR, x: short(lR.x) });
+
+  const changeLate = async (o) => {
+    const k = talk('chat', o), a = await k.asked(); k.carried(a.delivery); tasks.addProgress(gA, { note: 'a peer moved it on', session: 'claude:P1' });
+    const b = await k.asked(); k.compacts(); k.carried(b.delivery); const left = k.marked(), c = await k.asked(); k.carried(c.delivery); const d = await k.asked();
+    return { t: told([a.context, b.context, c.context, d.context]), left, change: b.context.includes('<vibespace-task-update>'), x: [a.context, b.context, c.context, d.context] };
+  };
+  const u1 = await changeLate(), uR = await changeLate({ reader: loadPatched(READER, [['untell(session);', "for (const p of Object.values(session._carry || {})) p.staged = p.staged.filter((y) => y.kind === 'task-delta');"]]) });
+  ok(gateOf(u1.change) && u1.t === 'whole part whole -' && u1.left === 0, 'a group\'s news asked for before the compaction and confirmed behind it: that confirm marks nothing, and the next turn tells both whole', { ...u1, x: short(u1.x) });
+  ok(gateOf(uR.change) && uR.left > 0 && uR.t !== 'whole part whole -', 'CONTROL (the news counts as told by that confirm): that group is not told again', { ...uR, x: short(uR.x) });
 
   // ── a prompt that waits in the hub for a folder's read as the record comes ──
   const slow = path.join(root, 'slow'), files = path.join(root, 'slow-files'); for (const d of [slow, files]) fs.mkdirSync(d, { recursive: true });
@@ -1470,7 +1487,9 @@ console.log('§6d a Codex conversation that compacted: what it was told counts a
   const Before = loadPatched(ROUTE, [[HOOKED, '(gone || !src) && honoursSessionStart(s)']]), away = { host: 'machine-of-the-suite', at: '/work/of/another/machine' };
   const m1 = await terminal(), m2 = await terminal({}, { again: true }), m3 = await terminal(away), m4 = await chat(away), mR = await terminal({ routesMod: Before });
   ok(m1.t === 'whole - whole -' && m1.begin === '' && m1.back === '' && m1.left === 0 && m1.kept === 0, 'a terminal: the start behind a compaction is answered with nothing, as Codex reads nothing there, and its prompt tells both whole, once', { ...m1, x: short(m1.x) });
+  const m2R = await terminal({ routesMod: loadPatched(ROUTE, [['{ taught: gone })) persistSeenMarks(s, sessionStatusKey(s, id));', '{ taught: gone })) { }']]) }, { again: true });
   ok(m2.t === 'whole - whole -', '…with the hub started again between the two', { ...m2, x: short(m2.x) });
+  ok(m2R.t === 'whole - part -', 'CONTROL (not saved at that start): the hub that starts again calls both unchanged', { ...m2R, x: short(m2R.x) });
   ok([m3, m4].every((y) => y.t === 'whole - whole -' && y.left === 0), '…and nothing on either road asks which machine the conversation runs on: a paired machine\'s terminal by its hook, its chat by its records', [m3, m4].map((y) => ({ ...y, x: short(y.x) })));
   ok(mR.t === 'whole - - -' && mR.left > 0, 'CONTROL (the start of a program that throws its answer away says nothing, as before): never told again', { ...mR, x: short(mR.x) });
   const n1 = await confirmedLate({}, { mode: 'terminal' }), nR = await confirmedLate({ routesMod: loadPatched(ROUTE, [['if (gone && own && hookOutputHonoured(s)) TC.untell(s);', '']]) }, { mode: 'terminal' });
@@ -1484,7 +1503,7 @@ console.log('§6d a Codex conversation that compacted: what it was told counts a
     a.compacts(); a.says('permission_rules', { ok: true, source: 'config/read' });
     for (const type of ['session_meta', 'wrapper_meta']) { const b = talk('chat', { reader }); b.feeds({ timestamp: AT, type, payload: { source: { subagent: 'review' } } }); own[type] = b.s().agentKind; } return { a: kindOf(a.s()), own };
   };
-  const GATE = "(msg.type === 'session_meta' || msg.type === 'wrapper_meta') && payload.source ?", d1 = await kinds(), dR = await kinds(loadPatched(READER, [[GATE, 'payload.source ?']])), dN = await kinds(loadPatched(READER, [[GATE, "msg.type === 'wrapper_meta' && payload.source ?"]]));
+  const GATE = "threadsOwn && payload.source ?", d1 = await kinds(), dR = await kinds(loadPatched(READER, [[GATE, 'payload.source ?']])), dN = await kinds(loadPatched(READER, [[GATE, "msg.type === 'wrapper_meta' && payload.source ?"]]));
   ok(JSON.stringify(d1.a) === JSON.stringify(KIND) && d1.own.session_meta === 'review' && d1.own.wrapper_meta === 'review', 'a review that compacts, or whose rules are shown, stays a review with its name and its parent; and either of the thread\'s own records still says what it is', d1);
   ok(dN.own.session_meta !== 'review', 'CONTROL (its first record not read for it): a review is not known as one', dN);
   ok(dR.a.agentKind === 'primary' && dR.a.parentThreadId === null, 'CONTROL (any record\'s `source` read as the thread\'s): it becomes a plain conversation without a parent', dR);
@@ -1553,6 +1572,9 @@ console.log('§7 confirm, then mark (lane report-mark-on-ack): the census, the d
   const rows = Object.keys(TC.RIDERS);
   ok(gateOf(rows.every((k) => c.kinds.includes(k))) && gateOf(c.kinds.every((k) => rows.includes(k))) && verdictOf(rows.every((k) => TC.RIDERS[k].mark && TC.RIDERS[k].lost)),
     `…every census row (${rows.length}: ${rows.join(', ')}) is staged somewhere and every staged kind has a row — what it marks and what a dropped injection lost`, { rows, staged: c.kinds });
+  const unsorted = (R) => Object.keys(R).filter((k) => typeof R[k].stands !== 'boolean'), standing = rows.filter((k) => TC.RIDERS[k].stands);
+  ok(unsorted(TC.RIDERS).length === 0 && standing.join(' ') === 'task-full task-delta tools-intro manager-intro preamble', '…and every row says whether what it carries STANDS in a conversation once told, and so goes with its compaction (主开发 r18315: untell), or is news, told once', { standing, unsorted: unsorted(TC.RIDERS) });
+  ok(unsorted({ ...TC.RIDERS, 'new-rider': { mark: 'x', lost: 'y' } }).join() === 'new-rider', 'CONTROL a new kind that does not say which: named');
   // CONTROLS: a new rider written the old way, and a staged kind with no row, are both caught
   const planted = { ...regions, 'prompt-context': regions['prompt-context'].replace('const parts = [];', 'const parts = []; s._newRiderSeen = true;') };
   const cp = census(planted);

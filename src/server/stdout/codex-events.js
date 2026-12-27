@@ -29,7 +29,7 @@ function sayHandBackNotOnDisk(deliverRef, id, cid, n) {
 }
 function create({ engine, deliverRef, permissionRulesRef }) {
   const { noteTurnEnd, recordCodexQuotaSignal, catchUpResetCreditFromBuffer, noteTurnRunning, noteTurnStart, noteTurnError, recordIsLate } = engine;
-  function attach(session, id, ptyProcess, { feedLive, broadcastToSession, broadcastActiveSessions, readSessionMeta, writeSessionMeta, updateSessionTodos }) {
+  function attach(session, id, ptyProcess, { feedLive, broadcastToSession, broadcastActiveSessions, readSessionMeta, writeSessionMeta, patchSessionMeta, updateSessionTodos }) {
     // THE WORD A RESTART LOSES (lane reset-path verify r10): before this bridge's first live byte, the keyed reset-credit
     // records the wrapper wrote to its own buffer file while no server was attached (a press that straddled the restart:
     // its read pushed, its `skipped`, its consume sent / answered) are read back for THIS session's open attempts — dtach
@@ -99,11 +99,11 @@ function create({ engine, deliverRef, permissionRulesRef }) {
           // renamed the session + 2 sync meta writes + 2 broadcasts, forever
           // (audit round-2, high). Real thread names arrive via
           // session_meta/wrapper_meta only.
-          const nextThreadName = (msg.type === 'session_meta' || msg.type === 'wrapper_meta')
+          const threadsOwn = msg.type === 'session_meta' || msg.type === 'wrapper_meta', nextThreadName = threadsOwn
             ? (payload.session_name || payload.sessionName || payload.threadName || payload.name || payload.thread?.name || null)
             : null;
           // the thread's own records name its source; the `source` of any other says who wrote that record (a compaction's «item», the rules' «config/read»), and read here it made a review a plain conversation
-          const sourceMeta = (msg.type === 'session_meta' || msg.type === 'wrapper_meta') && payload.source ? normalizeCodexSource(payload.source) : null;
+          const sourceMeta = threadsOwn && payload.source ? normalizeCodexSource(payload.source) : null;
           let changed = false;
           // THE SESSION'S EFFORT, from the process that owns it (2.369.62):
           // `session._effort` used to move only when a CLIENT clicked the
@@ -272,7 +272,11 @@ function create({ engine, deliverRef, permissionRulesRef }) {
               // 主开发 r18315: A COMPACTION TOOK THE TASK GROUPS' TEXTS OUT OF THE THREAD (Codex keeps the person's messages and a summary; ours are a developer's), so nothing counts as told from here on and the next turn tells it
               // again, as behind one of Claude's (src/agent-routes.js startCameIn). The program's own word at its END, once a compaction; an older wrapper's `rpc` was said as it was asked for. Not judged by its age: a record out of a stream
               // that stood still tells of a compaction all the same, and the hub was asked meanwhile. IN THE MIDDLE of a turn: the rest of that turn goes without them
-              else if (evType === 'context_compacted' && payload.source === 'item' && payload.item_id && SEEN.compacted(session, payload.item_id, msg.timestamp)) untell(session);   // (kept with the marks of the turn that tells them; a hub that starts again before it reads this record in what the wrapper wrote: src/server/boot-restore.js lastCompactionOf)
+              else if (evType === 'context_compacted' && payload.source === 'item' && payload.item_id && SEEN.compacted(session, payload.item_id, msg.timestamp)) {
+                untell(session);
+                // saved HERE, one write a compaction, by a patch (the record is not read on the loop): the wrapper's file is a ring, and the rest of a long turn, or a goal's turns, push this record out of it before the next prompt saves anything
+                if (session.sockName && typeof patchSessionMeta === 'function') Promise.resolve(patchSessionMeta(session.sockName, { seenMarks: SEEN.marksOf(session) }, { owner: id })).catch(() => { });
+              }
               else if (evType === 'rewind_answer') { if (!session.host && payload.result && payload.result.path) noteCodexTakenBack([payload.result.path]); }   // B-437e unit 3a: the file the conversation goes on in, known at once (a paired machine's comes with its fetch)
               else if (evType === 'goal_updated' && payload.goal) {
                 session._goal = payload.goal.objective || null;
