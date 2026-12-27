@@ -502,6 +502,19 @@ console.log('§3 MUTANTS — each kind taken out of a copy (in memory) reddens e
   const folds = judged.filter((j) => !PERSON.has(j.want) && j.want !== 'attachment');   // (page images have no text — no turn)
   const stampRed = noStamp ? folds.filter((j) => !noStamp.turnPreviewOf(j.rec)?.other).map((j) => j.name) : [];
   ok(`mutant «turnPreviewOf without the stamp»: every folded kind's row goes red (${stampRed.length}/${folds.length})`, stampRed.length === folds.length && folds.length > 0);
+  // A PREVIEW GOES THROUGH NO MORE OF A MESSAGE THAN IT SHOWS (row B-88e9): a window's answer previews every message of a person's in the list, and each was gone through whole, twice. The very previews as when it was
+  {
+    const wholeWay = (t) => { const s = t.trim().replace(/\s+/g, ' '), cut = s.lastIndexOf(' ', 60); return s.length <= 60 ? s : (cut > 30 ? s.slice(0, cut) : s.slice(0, 60)) + '…'; };
+    const gap = (n) => ' \n\t'.repeat(n), texts = [`far${gap(4000)}apart`, `far${gap(4000)}apart ${'and more '.repeat(20)}`, `${'word '.repeat(12)}${gap(200)}${'word '.repeat(9)}`];
+    for (let n = 1; n < 130; n++) texts.push('w'.repeat(n), `a word${' and'.repeat(n)}`, `one${gap(n * 4)}two ${'x'.repeat(n)}`, `${'x'.repeat(59)}${gap(n * 3)}end`, `${'y '.repeat(n)}${gap(160)}z`);
+    const typedOf = (text) => ({ role: 'user', content: [{ type: 'text', text }] }), offIn = (X) => texts.filter((t) => X.turnPreviewOf(typedOf(t)).preview !== wholeWay(t)).length;
+    const HEAD = 'if (n >= text.length || s.length > max + 1) return s;', ALL = 'const s = headLine(said || raw, max);', oneLook = src.includes(HEAD) ? loadPatched(src.replace(HEAD, 'return s;')) : null, whole = src.includes(ALL) ? loadPatched(src.replace(ALL, "const s = (said || raw).replace(/\\s+/g, ' ');")) : null;   // stale-pins: kept — the red copy's own text
+    ok(`${texts.length} messages, some with thousands of blanks in them: each previewed as when it was gone through whole; RED (one look at its beginning): ${oneLook && offIn(oneLook)} are not`, offIn(AN) === 0 && !!oneLook && offIn(oneLook) > 0, { off: offIn(AN), oneLook: !!oneLook });
+    const RT_PATH = path.join(REPO, 'src/inbox-reply-text.js'), rtSrc = fs.readFileSync(RT_PATH, 'utf8'), FIRST = " || !text.startsWith('[For you reply #ut-')", eager = rtSrc.includes(FIRST) ? loadPatchedAt(RT_PATH, rtSrc.replace(FIRST, '')) : null;
+    const longest = (f) => { const real = String.prototype.replace; let most = 0; String.prototype.replace = function (...a) { most = Math.max(most, this.length); return real.apply(this, a); }; try { f(); } finally { String.prototype.replace = real; } return most; };
+    const long = 'a long message of many words, '.repeat(7000), most = [longest(() => AN.turnPreviewOf(typedOf(long))), longest(() => whole && whole.turnPreviewOf(typedOf(long))), longest(() => eager && eager.parseReply(long))];
+    ok(`of a message of ${long.length} characters no more than ${most[0]} are rewritten for its preview; RED (its line as before; an answer's marker looked for behind its first line's end): ${most[1]} and ${most[2]}`, most[0] > 0 && most[0] <= 480 && most[1] >= long.trim().length && most[2] === long.length, most);
+  }
   // r2: the typed guard — the compaction rule read for a TYPED record again (r1's place) ⇒ the typed paste goes red, by name
   const GUARD = "    if (isCompactSummaryText(s)) return other('compact');\n  }\n";
   const unguarded = src.includes(GUARD) ? loadPatched(src.replace(GUARD, "  }\n  if (isCompactSummaryText(s)) return other('compact');\n")) : null;

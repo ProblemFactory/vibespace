@@ -4,6 +4,7 @@
 - (2026-12-27) A PROGRAM THAT ENDED WAS NEVER TOLD AS ENDED, over ssh (B-4f35, its second unit): its keeper stood in a write into a pipe it held open itself. 不变量 = who writes into a program's pipe holds no reading end of it: the write must fail as the program goes ⇒ «HELD THE PIPE IT WROTE INTO»
 - (2026-12-27) A MESSAGE ON A LINK THAT DIED WAS DRAWN AS SENT AND WAS NOWHERE (row B-4816): the link says what went, not what came. 不变量 = what went is no arrival: the far machine is asked, by the link's name; to ask closes it; «not known» is no «did not arrive» ⇒ «WHAT ARRIVED OF IT»
 - (2026-12-27) A STOP GAVE BACK A MESSAGE THAT RAN ALL THE SAME (row B-fd49): its write into a link that dropped had failed, and it was there. 不变量 = a write that failed says nothing of what went; the words come back once the link has said so, or after a bound ⇒ «RAN ALL THE SAME»
+- (2026-12-27) WHILE A LONG CONVERSATION OPENED, EVERYTHING ELSE WAITED FOR ITS ANSWER (row B-88e9): the last stretch of its reading, three walks over every record and the answer were one turn of the loop. 不变量 = what follows a sliced reading takes turns of its own ⇒ «IN THE TURN OF ITS READING»
 - (2026-12-26) THE FIRST SEARCH FLUSH BEHIND A START WALKED A WHOLE CONVERSATION IN ONE TURN (row B-de10): several long ones held the hub in turn. 不变量 = what follows a list takes a turn's share of it: cards, time and text each bounded; a cursor passes only what was taken ⇒ «IN ONE TURN»
 - (2026-12-26) AN OLDER PAGE TOOK THE READER BACK TO THE TOP IT WAS ASKED AT, and a hint that went slid the list under a hand (row B-9506). 不变量 = where the reader is is asked in the moment the rows change, never before a wait ⇒ «THE LIST MOVED UNDER THE READER»
 - (2026-12-26) A SIDEBAR RENDER TOOK A SCROLL BACK ONE FRAME LATER (row B-0add): the late write of the list's place asked nobody. 不变量 = a place is written back late only where it still stands as the first write left it; what was not drawn has none to keep ⇒ «A PLACE WRITTEN BACK LATE»
@@ -1295,6 +1296,23 @@
 - (2026-12-26) A CONVERSATION'S START WROTE ITS BROWSER FILES ON THE LOOP (row B-f36a): one write on a slow disk held the hub 3.4 s. 不变量 = a start awaits its files off the loop, by a bound; past it NO browser is named, never the shared one; what waits asks again ⇒ «THE BROWSER FILES OF A START»
 - (2026-12-27) A WAIT OF 400 TURNS OF THE LOOP WAS OVER BEFORE THE DISK HAD ANSWERED ONE READ (主开发 r18391, a hosted run): test-known-picture red twice over a right product. 不变量 = a suite waits for the answer, by scripts/lib/disk-answers.mjs ⇒ «TWO SCENES THAT DID NOT FORM»
 - (2026-12-27) A PICKED PROFILE WAS LOST WHERE A START'S DISK DID NOT ANSWER (row B-d63b; by reading): the pick stood in the record alone, and an end took the record. 不变量 = what a start decided is written for its CONVERSATION at the start ⇒ «THE PICK THAT WENT WITH THE RECORD»
+
+## A WINDOW'S ANSWER WAS MADE IN THE TURN OF ITS READING (row B-88e9, 主开发 r18380, lane lg-vault-file, 2026-12-27)
+
+**What a person met.** While a long conversation opened, everything else in VibeSpace stood still for 50 to 110 ms at the moment its window was answered: a key typed in another window, a line of another conversation.
+
+**Why.** The history is read in stretches of 25 ms with a turn of the loop between them (src/message-window.js `convertHistoryAsync`), and the answer was made right behind the last one, with no turn between. Measured by its parts over a made-up conversation of long texts (36 MiB, one window alone): the last stretch a quarter, the turn map a fifth, the status and the tasks (each a walk over every record) another fifth, the answer's own text and its sending the rest. The turn map previews every message of a person's: each was gone through whole, more than once, for the sixty characters it shows.
+
+**The cure.** (1) src/ws-handler.js: behind the reading the attach gives the loop back, asks its reader ahead what the answer wants of every record (src/session-store.js `askAhead`: the newest usage and model, the tasks; kept with that very list of records), and gives it back again; the answer then has a turn to itself. Both waits stand ABOVE the join of a rebuild in flight and above the look at who still lives, so that from the join to the send nothing awaits, as before. (2) src/assistant-note.js `headLine`: a preview goes through a message's beginning alone, and more of it only where blanks fill it; src/inbox-reply-text.js `parseReply` looks at a text's first characters before anything else. (3) Where nobody was asked for a permission no record is walked to say so.
+
+**The bound.** A reader of another program's records has no `askAhead`: its answer has a turn to itself, with its own walks in it. The answer's text grows with the turns of its list, each said in the turn map: that part is as it was. What the attach begins behind its answer (the lines of the load's cards) still begins in the same turn.
+
+不变量:
+- What follows a reading done in slices is no part of its last slice.
+- What an answer asks of every record is asked once, and in a turn before the answer's.
+- What is shown of a text bounds what is read of it.
+
+GATE: scripts/test-attach-rebuild.mjs (the turns told apart, through the real attach; a conversation that ends in one of them; red copies: no turn between, and one behind the look at who lives), scripts/test-tail-facts.mjs §1 (asked ahead, the same answers and no second walk), scripts/test-message-origin.mjs §3 (the very previews as before, and how much of a message is gone through).
 
 ## THE FIRST SEARCH FLUSH BEHIND A START WALKED A WHOLE CONVERSATION IN ONE TURN (row B-de10, 主开发 r18051, lane lg-vault-file, 2026-12-26)
 

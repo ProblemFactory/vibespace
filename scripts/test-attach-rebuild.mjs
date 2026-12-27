@@ -855,13 +855,13 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
     H.store.warmTranscript = async () => { warms.n++; return true; };
     H.store.warmTaskState = async () => { warms.n++; return true; };
     const SHOW_CAPS = ['op-seq', 'history-on-show'];
-    const rigB = (WSHx, n, tag, { backend = 'claude', host = null, ring = null, full = null, onRing = null } = {}) => {   // C3: `full` = a loaded history's records, `onRing` = a fact planted while the ring is read
+    const rigB = (WSHx, n, tag, { backend = 'claude', host = null, ring = null, full = null, onRing = null, ahead = null } = {}) => {   // C3: `full` = a loaded history's records, `onRing` = a fact planted while the ring is read; `ahead` = what the reader does when it is asked ahead of an answer
       const sessions = new Map(), cnt = { ring: 0, full: 0, reads: 0, ringRaws: 0, fullRaws: 0, fetches: 0 };
       const reader = (s0, id, opts) => {
         const ringOnly = !!(opts && opts.ringOnly === true);
         if (ringOnly) cnt.ring++; else cnt.full++;
         return { _read: false, raw() { if (ringOnly) cnt.ringRaws++; else cnt.fullRaws++; return ringOnly && ring ? ring : (!ringOnly && full ? full : []); }, async rawAsync() { if (ringOnly) { if (onRing) await onRing(); return []; } if (this._read) return []; cnt.reads++; this._read = true; return []; },
-          chatStatus: () => ({}), wrapperMeta: () => ({}), activePendingPermissions: () => ({}), taskState: () => null, isStreaming: false, notLoaded: null, fromStart: true };
+          chatStatus: () => ({}), wrapperMeta: () => ({}), activePendingPermissions: () => ({}), taskState: () => null, isStreaming: false, notLoaded: null, fromStart: true, ...(ahead ? { askAhead: ahead } : {}) };
       };
       const hosts = { fetchTranscript: async () => { cnt.fetches++; } };
       const ctx = new Proxy({ activeSessions: sessions, WS_OPEN: 1, BUFFERS_DIR: scratchDir, SOCKETS_DIR: scratchDir, fs, path, os, telemetry: { record() { } }, serverNotice() { }, activeSessionsPayload: () => [], resizeSessionToMin() { },
@@ -3410,6 +3410,24 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
         };
         const LAIDFIRST = MC.load('src/ws-handler.js', anchored(anchored(WSsrc, `${LAID}\n`, '', 'the load\'s lines behind the answer'), SEND, `${LAID}\n${SEND}`, 'the live answer'), 'lines-first'), l = [await laidAt(WSH, 'lines-behind'), await laidAt(LAIDFIRST, 'lines-first')];
         ok(l[0] === '1,2' && l[1] === '0,1', `the lines of a load's cards are asked for with the answer gone, each time: «${l[0]}» — RED (above it): «${l[1]}»`, JSON.stringify(l));
+        // THE ANSWER IS MADE IN A TURN OF ITS OWN (主开发 r18380, row B-88e9): the last stretch of a long reading, what the answer asks of every record, and the answer each hold the loop a while; in one turn everybody else waited for all three.
+        // Told in turns of the loop: how many lie between the history standing and the records being asked, and between that and the answer. Whoever ends in one of them gets no answer. RED: a copy without the turns; one that waits behind its look at who still lives
+        const APART = WSsrc.split('\n').find((x) => x.includes('await nextTurn(); if (typeof sm.askAhead')), LIVES = '                // A kill / CLI exit can land during the (now non-blocking)\n', DRAWN = '                // B-54e3 unit 7 (主开发 r15241): DRAWN';
+        const inTurns = async (WSHx, tag, { ahead = true, ends = false } = {}) => {
+          LLQ.resetLoadLine(); LLQ.setLoadLineBound(2);
+          let turn = 0, on = true, stood = null, asked = null, sent = null; const tick = () => { turn++; if (on) setImmediate(tick); };
+          const R = rigB(WSHx, 1, tag, { full: makeRecords(40), ahead: ahead ? () => { asked = turn; if (ends) R.sessions.delete(sid); } : null }), sid = R.sids[0], s = R.sessions.get(sid), A = R.connect(), send = A.sock.send;
+          let loaded = false; Object.defineProperty(s, '_historyLoaded', { configurable: true, get: () => loaded, set: (v) => { if (v && stood === null) stood = turn; loaded = v; } });
+          A.sock.send = (t) => { const f = JSON.parse(t); if (f.type === 'attached' || f.code === 'ended-during-attach') sent = sent || { f, turn }; send(t); };
+          setImmediate(tick);
+          try { A.h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: 1, caps: SHOW_CAPS, seen: true })); await until(() => sent !== null, 4000); } finally { on = false; }
+          if (!sent || stood === null) return 'no answer';
+          return `${sent.f.type === 'attached' ? `${(sent.f.messages || []).length > 0 ? 'its cards' : 'no card'}` : sent.f.code}, ${asked === null ? 'not asked' : asked - stood > 0 ? 'asked apart' : 'asked at once'}, ${sent.turn - (asked === null ? stood : asked) > 0 ? 'answered apart' : 'answered at once'}`;
+        };
+        const JOINED = MC.load('src/ws-handler.js', anchored(WSsrc, `${APART}\n`, '', 'the answer behind the reading'), 'answer-joined'), LATE = MC.load('src/ws-handler.js', anchored(anchored(WSsrc, `${APART}\n${LIVES}`, LIVES, 'its turns'), DRAWN, `${APART}\n${DRAWN}`, 'behind the look'), 'answer-late');
+        const at = [await inTurns(WSH, 'own-turn'), await inTurns(WSH, 'own-turn-plain', { ahead: false }), await inTurns(WSH, 'own-turn-ended', { ends: true }), await inTurns(JOINED, 'joined'), await inTurns(LATE, 'late-ended', { ends: true })];
+        ok(at[0] === 'its cards, asked apart, answered apart' && at[1] === 'its cards, not asked, answered apart' && at[2] === 'ended-during-attach, asked apart, answered apart' && at[3] === 'its cards, not asked, answered at once' && at[4].startsWith('its cards, asked apart'),
+          `a window's answer has a turn of the loop to itself, and what it asks of every record another («${at[0]}»); a reader that cannot be asked ahead: «${at[1]}»; a conversation that ends in one of them: «${at[2]}» — RED (no turn between): «${at[3]}»; (behind the look at who lives) «${at[4]}», of one that ended`, JSON.stringify(at));
       }
     } finally { H.store.warmTranscript = realWarm.t; H.store.warmTaskState = realWarm.s; }
   }

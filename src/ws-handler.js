@@ -231,6 +231,7 @@ const { armResume, clientCaps, resumeFor, attachedFrameText, takenAnswerOf, send
 // any other, said ONCE a conversation a run in the journal (by its id only, bounded)
 // perf r1: the slab an attach asked for (`slab:'floor'|'text'`) → the text window's opts
 const { attachWindowOpts } = require('./text-window.js');
+const nextTurn = () => new Promise((r) => setImmediate(r));   // the loop is everybody's in between
 /** The clients-map entry's op-seq state (caps / armed / lagged) survives an
  *  entry rewrite that is not an attach (a resize, a subagent viewer's entry on
  *  the parent) — only a new attach starts it over. */
@@ -2573,6 +2574,9 @@ function registerWsHandler(wss, ctx) {
                   if (draws && session.host) copyDrawn(session, data.sessionId, sm.raw(), copyAt);
                 }
                 finally { clearInterval(progressTimer); if (loadTicket) loadTicket.leave(); }   // r6974: the slot leaves at «rebuild settled» (or at a throw in it)
+                // THE ANSWER IS MADE IN A TURN OF ITS OWN (主开发 r18380, row B-88e9): it was made behind the last stretch of the reading, in the same turn of the loop, and everything else waited for the two together.
+                // What it asks of every record is asked in a turn between them (`askAhead`; a reader without it answers as before). Both waits stand above the join below: from there to the send nothing awaits
+                if (session._historyLoaded) { await nextTurn(); if (typeof sm.askAhead === 'function') { try { sm.askAhead(); } catch { } await nextTurn(); } }
                 // A kill / CLI exit can land during the (now non-blocking)
                 // rebuild — never hand the client a live ChatView on a dead
                 // session (review-caught).

@@ -166,12 +166,16 @@ function personRow(m) {
   return { person: true, why: 'typed' };
 }
 
+/** A text's beginning on one line: more than `max + 1` characters of it, or all of it. A preview goes through no more of a long message than it shows (row B-88e9: a window's answer previews every message
+ *  of a person's in the list) */
+function headLine(text, max) { for (let n = max * 8; ; n *= 8) { const s = text.slice(0, n).replace(/\s+/g, ' '); if (n >= text.length || s.length > max + 1) return s; } }
+
 function turnPreviewOf(m, max = 60) {
   const raw = textOf(m).trim();
   if (!raw) return null;
   const who = personRow(m);
   const other = who.person ? {} : { other: who.why }; // the minimap's list folds it (lane minimap-person-rows)
-  const note = userNoteOf(m);
+  const note = who.why === 'note' ? userNoteOf(m) : null;
   if (note) return { preview: '', note: note.what, ...other };
   if (!who.person && isCompactSummaryText(raw)) return { preview: COMPACT_PREVIEW, isCompact: true, ...other }; // never on the person's row: a typed paste of the head is their words (r2)
   const out = who.why === 'notification' ? shellSaid(raw)?.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, '').trim() : null; // what a line in the terminal's shell said, without its tags and its colours
@@ -180,7 +184,7 @@ function turnPreviewOf(m, max = 60) {
     : who.why === 'command' ? commandWords(raw) // the command as the person typed it, never its tags
     : out || '';
   if (who.why === 'tray-answer' && !said) return null;   // a picture alone answered the card: no words, as a message that is a picture alone
-  const s = (said || raw).replace(/\s+/g, ' ');
+  const s = headLine(said || raw, max);
   if (s.length <= max) return { preview: s, ...other };
   const cut = s.lastIndexOf(' ', max);
   return { preview: (cut > max / 2 ? s.slice(0, cut) : s.slice(0, max)) + '…', ...other };

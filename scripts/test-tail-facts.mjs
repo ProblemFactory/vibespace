@@ -191,8 +191,8 @@ const handsOf = (sid) => fs.writeFileSync(path.join(BUF, HANDED.DIRNAME, `${sid}
 /** one reader over these very records, as the product's rebuild hands it a kept entry */
 const CID = sidOf(1);
 const sessionOf = (sid, buffer = '', x = {}) => ({ backend: 'claude', mode: 'chat', claudeSessionId: sid, backendSessionId: sid, cwd: CWD, buffer, clients: new Map(), ...x });
-const readerOver = (messages, buffer = '', { spanStart = 0 } = {}) => {
-  const sm = new SS.SessionMessages(sessionOf(CID, buffer), 'sess-tf', { buffersDir: BUF, permissionModes: ['default'] });
+const readerOver = (messages, buffer = '', { spanStart = 0, S = SS } = {}) => {
+  const sm = new S.SessionMessages(sessionOf(CID, buffer), 'sess-tf', { buffersDir: BUF, permissionModes: ['default'] });
   sm._takenEntry = { messages, starts: messages.map((_, i) => spanStart + i * 100), spanStart, spanEnd: spanStart + messages.length * 100, ino: 1, dev: 1 };
   try { sm._ensureParsed(); } finally { sm._takenEntry = null; }
   return sm;
@@ -241,6 +241,22 @@ try {
       `one thin record a record, each an object of its own (the merge's index knows them by identity): ${J(thin.list).length} characters of JSON for ${J(CONV).length}, no word of an answer among them`);
     const slow = TF.thinner(CONV); let turns = 0; while (!slow.step(5)) turns++;
     ok(J(slow.list) === J(thin.list) && slow.bytes === thin.bytes && turns >= Math.floor(LONG / 5) - 1, `made five at a time (${turns + 1} portions) it is the same list`);
+  }
+
+  // WHAT A WINDOW'S ANSWER ASKS OF EVERY RECORD IS GONE THROUGH ONCE, AHEAD OF IT (主开发 r18380, row B-88e9; src/ws-handler.js asks it in a turn of its own)
+  {
+    const ONCE = require(path.join(REPO, 'src/read-once.js')), real = ONCE.newestBy, FORGETS = MC.load('src/session-store.js', anchored(SSRC, '    _newestMemo.set(all, { again, at });\n', '', 'what was found is not kept'), 'newest-forgotten');
+    let looks = 0; ONCE.newestBy = (...a) => { looks++; return real(...a); };
+    try {
+      const asks = (S, ahead) => { const sm = readerOver(CONV.slice(), RINGS.asks, { S }); looks = 0; if (ahead) sm.askAhead(); const n = [looks, sm._taskState !== undefined], said = J(answers(sm)); sm.chatStatus(); return { said, n: [...n, looks] }; };
+      const plain = asks(SS, false), ahead = asks(SS, true), red = asks(FORGETS, true);
+      ok(ahead.said === plain.said && J(ahead.n) === '[1,true,1]' && J(plain.n) === '[0,false,1]' && red.said === plain.said && J(red.n) === '[1,true,3]', 'asked ahead, the answers are the same and no record is gone through for them again; RED (what was found is not kept): once more for each', { plain: plain.n, ahead: ahead.n, red: red.n });
+      const sm = readerOver(CONV.slice(), RINGS.asks); sm.chatStatus(); looks = 0; sm.chatStatus(); const kept = looks; sm._again = !sm._again; sm.chatStatus();
+      ok(kept === 0 && looks === 1, 'the same records known to hold one twice are asked anew: which one is the newest is another question then', { kept, looks });
+      const none = readerOver(CONV.slice(), RINGS.none), walked = { n: 0 }; none.chatStatus(); none._pendingPerms = {}; none._all = new Proxy(none._all, { get: (t, k) => { if (k === Symbol.iterator) walked.n++; return t[k]; } });
+      const free = J(none.activePendingPermissions()), of0 = walked.n; none._pendingPerms = { x: { request_id: 'r-x' } }; const one = Object.keys(none.activePendingPermissions());
+      ok(free === '{}' && of0 === 0 && J(one) === '["x"]' && walked.n === 1, 'nobody was asked for a permission: no record is gone through to say so; one was: all of them', { free, of0, one, walked: walked.n });
+    } finally { ONCE.newestBy = real; }
   }
 
   console.log('§2 the kept facts and what the worker read since, joined at every record');

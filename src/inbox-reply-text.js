@@ -69,7 +69,7 @@ function uncut(s, cutAt = -1, opts = {}) {   // opts = cutRuns' (B-3f50: a reade
  *  `cutAt` = where in `quote` the detail the cap cut ends (its cut line follows —
  *  the quote's last line, or the one before `options:`), else -1. */
 function parseReply(text) {
-  if (typeof text !== 'string') return null;
+  if (typeof text !== 'string' || !text.startsWith('[For you reply #ut-')) return null;   // no other text is gone through: every message of a person's is asked at each window's answer (row B-88e9)
   const src = lf(text);
   const nl = src.indexOf('\n');
   const head = nl < 0 ? src : src.slice(0, nl);

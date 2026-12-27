@@ -1460,6 +1460,7 @@ const _taskWarming = new Map();
 // phantom rule reads it) are the ones it was built from. A WeakMap by the records array: it dies with them (the transcript
 // tails' census row counts it). Every caller gets its own copy.
 const _taskStateMemo = new WeakMap();   // the reader's merged records array → { keptRef (a WeakRef of the task-event entry), seq, n, wStart, answer }
+const _newestMemo = new WeakMap();   // …and → { again, at }: the newest usage and the newest model in it (row B-88e9)
 const _taskScanCounts = { scans: 0, kept: 0, records: 0 };   // what taskState walked / answered from the kept answer (test-task-scan-loop ⑧ counts them)
 const TASK_ROW_BYTES = 160;   // a kept answer's entry ≈ a small object of a few short strings (an estimate, stated)
 /** row B-54e3: a task-state answer carries the kept scan's not-read records (past the line bound) — only when there are any */
@@ -2231,6 +2232,17 @@ class SessionMessages {
     return out;
   }
 
+  /** The newest usage and the newest model of the records (chatStatus says how), gone through once for one list, whose reader ever asks */
+  _newest() {
+    const all = this._all, again = !!this._again, was = _newestMemo.get(all);
+    if (was && was.again === again) return was.at;
+    const at = ONCE.newestBy(all, { usage: TAIL_FACTS.saysUsage, model: TAIL_FACTS.saysModel }, { again });
+    _newestMemo.set(all, { again, at });
+    return at;
+  }
+  /** WHAT A WINDOW'S ANSWER ASKS OF ALL THE RECORDS, asked in a turn of the loop before the answer's own (主开发 r18380, row B-88e9; src/ws-handler.js): it stands on this reader, whose records are read once */
+  askAhead() { this._ensureParsed(); this._newest(); this.taskState(); }
+
   chatStatus() {
     this._ensureParsed();
     const msgs = this._all;
@@ -2238,7 +2250,7 @@ class SessionMessages {
     // THE NEWEST BY ITS OWN TIME where something was written again (主开发 r16307; src/read-once.js newestBy): a compaction writes older records behind the newest
     // answer, and the last line's figure was theirs until the next answer. The two kinds are the kept facts' own (src/tail-facts.js), looked for in the
     // whole list: a bound of records missed the reading behind hundreds of the output's own records, and would miss it behind a long stretch.
-    const newest = ONCE.newestBy(msgs, { usage: TAIL_FACTS.saysUsage, model: TAIL_FACTS.saysModel }, { again: this._again }), iAsst = newest.model;
+    const newest = this._newest(), iAsst = newest.model;
     const lastUsage = newest.usage < 0 ? null : msgs[newest.usage].message.usage, assistantModel = iAsst < 0 ? null : msgs[iAsst].message.model;
     const servedId = this._again && iAsst >= 0 ? msgs[iAsst].uuid : null, iServed = servedId ? msgs.findIndex((m) => m.uuid === servedId) : iAsst;   // its first line: the one `recent` holds, in its own turn
     // result/init records are stream-json stdout-only — they NEVER appear in
@@ -2343,6 +2355,7 @@ class SessionMessages {
 
   activePendingPermissions() {
     this._ensureParsed();
+    if (!Object.keys(this._pendingPerms).length) return {};   // nobody was asked: no record is gone through for an answer (row B-88e9)
     const resolved = new Set();
     // Scan ALL records for tool_results, not a tail window — a session that
     // kept running after answering pushes the tool_result out of any fixed
