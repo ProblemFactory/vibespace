@@ -362,6 +362,7 @@ const takenWord = (d, gid) => (d.state === 'taken-back' ? `taken back from ${d.n
     else if (wk.delivered === 'queued') console.log(`  waiting (not billed yet) for ${worker}'s current turn${Number.isFinite(wk.since) ? ` (running since ${new Date(wk.since).toISOString().slice(11, 16)}Z)` : ''} — the brief is in its queue; read and billed when a turn carries it`);   // lane queued-is-not-woke
     else if (wk.delivered === 'riding') console.log(`  on its way already with another message to ${worker} (a turn for this one starts only if that one does not arrive)`);
     else if (wk.delivered === 'paced') console.log(`  held, not billed yet — ${wk.reason || 'paced'}${wk.late ? ': the wake goes once they can be read' : wk.retryInMs ? ': the wake goes when the window ends' : ''} (sooner, free, only if the worker starts a turn first)`);
+    else if (wk.delivered === 'never') console.log(`  not woken (not billed)${wk.reason ? ' — ' + wk.reason : ''} — the brief does not reach it: no turn of its own brings it either`);
     else console.log(`  not woken (not billed)${wk.reason ? ' — ' + wk.reason : ''} — the brief reaches it on its next turn`);
     if (rec.reply && rec.reply.notify) console.log(`  the worker's reply ${rec.reply.words}${r.group ? ` — change it with: vibespace-msg group notify ${r.group.id} <next-turn|mention|always|mute>` : ''}`);
     if (r.attempt) console.log(`  attempt ${r.attempt} — if this answer is lost, retry THIS exact attempt with: vibespace-msg dispatch ${to} --again=${r.attempt} …`);

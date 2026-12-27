@@ -1234,6 +1234,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // A frame that cannot land (a conversation gone, a CLI that never accepts) falls at the bound, said (`paced-out`).
   const isOwed = (e) => !!(e && e.held && e.held.why === 'paced');
   const keptOther = (e) => isOwed(e) && !!e.meta && !!e.meta.keptFor;   // kept for another cause than its pace (groups-engine KEPT_FOR, whatever the word): nothing here says that the pace held it
+  // WHAT AN OWED WAKE'S INSTANT IS THE END OF: a wait its producer named (a turn nobody confirmed yet, a log that came late), or the pace, the steps, the floor. In memory alone: after a start of the hub each keeps its instant
+  const waitNamed = new WeakSet();
+  const stoodFor = (e, wait) => { if (wait) waitNamed.add(e); else waitNamed.delete(e); };
   // THE WAKE OWED TO AN ENDED CONVERSATION (the manager design's piece 7, lane paced-wake-retry, 2026-11-17 — the owner: deliveries
   // resume an ended conversation by default). A job's result / a schedule's reminder to its owner, or a wake an agent sent to ONE
   // addressee, found the conversation ENDED: its words are stashed exactly as before (the producer's own store, durable) and the
@@ -1832,18 +1835,20 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const blocked = wakeBlock(cid);
     if (blocked) { log(`[deliver] ${cid}: a ${meta && meta.keptFor ? 'kept' : 'paced'} wake is not parked, it could not fire (${blocked.cause}): ${blocked.why}`); return { parked: false, blocked }; }
     const now = clock.now();
-    const at = now + Math.max(OWED_MIN_WAIT_MS, Number(retryInMs) || 0);
+    const at = now + Math.max(OWED_MIN_WAIT_MS, Number(retryInMs) || 0), waits = !lift && !!(meta && meta.keptFor);
     const same = (retry[cid] || []).find((x) => isOwed(x) && x.producer === producer && x.key === key && !x.inflight && !x.ho && !x.maybeDelivered);   // one on the wire already carries the older words: this wake is its own
     if (same) {
       same.meta = typeof merge === 'function' ? merge(same.meta, meta) : meta;
       if (sender && !same.senders.includes(sender)) same.senders.push(sender);
-      if (!lift) same.nextAt = Math.min(Number(same.nextAt) || at, at);   // …one that waits already keeps its own instant, or its lift
+      // The sooner instant stands. One its ACCOUNT refused brings it forward too, for the clock of the other cause may be minutes off and that lift looks at marked entries alone: asked in a second, it
+      // meets its account by its own road, is marked there and goes at the lift (主开发 r18217). One marked already waits for its lift, and no clock moves it
+      if (!lift || !same.waitsLift) { if (!(Number(same.nextAt) <= at)) { same.nextAt = at; stoodFor(same, waits); } }
       writeRetryNow();
       scheduleRetry();
-      return { parked: true, id: same.id, ...(same.waitsLift ? { waitsLift: true, why: String(same.waitsLift.why) } : { retryAt: same.nextAt, retryInMs: Math.max(0, same.nextAt - now) }), merged: true };   // by what THAT entry waits for: a wake its account refused, joined to one the pace holds, goes at that one's instant (主开发 r18187)
+      return { parked: true, id: same.id, ...(same.waitsLift || lift ? { waitsLift: true, why: String((same.waitsLift || lift).why) } : { retryAt: same.nextAt, retryInMs: Math.max(0, same.nextAt - now) }), merged: true };   // by what THAT entry waits for (主开发 r18187)
     }
     const e = { id: `rt-${now.toString(36)}-${retryRun}-${++retrySeq}`, cid, text, fromName, cardText: null, kind, spendReason, producer, key, meta, senders: sender ? [sender] : [], held: { why: 'paced', reason: String(reason).slice(0, 200) }, charged: null, filedAt: follows.stamp(cid, now), firstAt: now, attempts: [{ at: now, reason: String(reason).slice(0, 200), phase: 'pace', busy: null, late: 0, why: 'first' }], nextAt: at, retries: 0, ...(lift ? { waitsLift: { why: String(lift.why), since: now, ...(lift.places ? { places: lift.places } : {}) } } : {}) };
-    retryQueue(cid).push(e);
+    retryQueue(cid).push(e); stoodFor(e, waits);
     writeRetryNow();
     scheduleRetry();
     stashChanged(cid);
@@ -2412,6 +2417,12 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   }
   /** the owed entries of a producer for a conversation (the SAME objects — `retryTake` takes them) */
   function owedEntries(cid, producer) { return (retry[cid] || []).filter((e) => isOwed(e) && e.producer === producer && !e.inflight); }
+  /** …AND THAT WAIT WAS OVER BEFORE ITS TIME (a report that was given back): those of `producer` it held are looked at now. One the pace holds keeps the pace's instant, one set aside its lift */
+  function waitOver(cid, producer, which) {
+    const over = owedEntries(cid, producer).filter((e) => waitNamed.has(e) && !aside(e) && which(e));
+    if (over.length) rescheduleMany(over, clock.now(), 'over');
+    return over.length;
+  }
   /** THE HARD BOUND (the owner's rule): this entry's wake is due NOW, whatever the pace says */
   // …AND A BACKLOG THAT WAITED THROUGH DOWNTIME IS PACED OUT FROM THE BOOT (acceptance r2, P2, measured: a two-hour downtime made 11 owed wakes overdue at once, all forced in 5 ms, 11 stamps in a minute against the sender's 8; r3, P11, measured: rebasing only an hour that had ENDED left a cliff, a 59.5-min downtime still forced 3 within the minute): the hour counts from this boot, so after a restart the bound is never nearer than the pace needs
   const boundStart = (e) => Math.max(Number(e.firstAt || 0), parkBootAt, Number(e.boundFrom || 0));   // line 494's follow (r2695 (3)): an entry adopted at a held file's lift counts from the lift
@@ -2618,10 +2629,12 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   }
   /** What an owed wake's producer reads before it can say the words: `hooks.ready(cid, entry)` (optional; the groups engine's log, row B-574d) → null where it has them, else a promise
    *  that settles, bounded by the producer. The attempt waits for it, so the words are never a refusal that only a cold memory made. WHERE ONE IS DUE, THE DUE ONES ALONE ARE WAITED FOR: one
-   *  that rides along early (`later`) and is not read yet stays for its own time, its read begun. A turn's end that finds none due waits for them all. → {reads: a promise | null, later} */
+   *  that rides along early (`later`) and is not read yet stays for its own time, its read begun. So does one that is set aside, whatever its old instant says: nothing here can use it, and at its lift
+   *  its log is there (主开发 r18217). A turn's end that finds none due waits for all the others. → {reads: a promise | null, later} */
   function owedReads(cid) {
-    const q = (retry[cid] || []).filter((e) => e && !e.inflight && !e.ho), owed = q.filter(isOwed), due = (e) => Number(e.nextAt) <= clock.now(), some = q.some((e) => !e.waitsReadopt && !e.waitsLift && !waitsStart(e) && due(e)), reads = [], later = new Set();
-    for (const e of owed) { let r = null; try { const p = owedProducers.get(e.producer); r = p && typeof p.ready === 'function' ? p.ready(cid, e) : null; } catch { } if (r && some && !due(e)) later.add(e); else if (r) reads.push(r); }
+    const q = (retry[cid] || []).filter((e) => e && !e.inflight && !e.ho), owed = q.filter(isOwed); if (q.some((e) => e.waitsHeld)) asideHeld(cid);   // (the door first: one that it lifts here is due, its log waited for as any)
+    const due = (e) => !aside(e) && Number(e.nextAt) <= clock.now(), some = q.some((e) => !e.waitsReadopt && due(e)), reads = [], later = new Set();
+    for (const e of owed) { let r = null; try { const p = owedProducers.get(e.producer); r = p && typeof p.ready === 'function' ? p.ready(cid, e) : null; } catch { } if (r && (aside(e) || (some && !due(e)))) later.add(e); else if (r) reads.push(r); }
     return { reads: reads.length ? Promise.allSettled(reads) : null, later };
   }
   /** ONE attempt for a conversation: every parked entry of it (unclaimed, not in flight) in ONE frame. The pid first
@@ -2695,11 +2708,13 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     try {
       for (const e of all.filter(isOwed)) {
         let w = null, threw = null;
-        try { w = owedProducers.get(e.producer).render(cid, e); } catch (err) { threw = err; log(`[deliver] ${cid}: ${e.id}: the words of an owed wake could not be read (${err && err.message}) — on the backoff, to its bound`); }
+        try { w = owedProducers.get(e.producer).render(cid, e, { hour: clock.now() >= owedEnd(e) }); } catch (err) { threw = err; log(`[deliver] ${cid}: ${e.id}: the words of an owed wake could not be read (${err && err.message}) — on the backoff, to its bound`); }
         if (threw) { owedMiss([e], { reason: `its words could not be read: ${threw.message || threw}`, phase: 'render', why }); continue; }
         if (!w) retryTake(cid, [e], { via: 'prompt' });
         else if (w.fall) fellRetry(e, 'not-reachable', w.fall, w.fallDetail || {});
-        else if (w.wait && w.forMs > 0 && clock.now() < owedEnd(e)) rescheduleMany([e], Math.min(clock.now() + Math.max(OWED_MIN_WAIT_MS, w.forMs), owedEnd(e)), 'waits');   // B-574d (r18100): a wait that names its end is asked again then, and is no try: the steps do not grow over it. The wake's own bound holds
+        // B-574d (r18100): a wait that names its end is asked again then, and is no try: the steps do not grow over it. AT ITS HOUR A WAKE GOES (the owner's rule; 主开发 r18217): no such wait passes it, and the
+        // producer, told that it has come (`hour`), names only what is over in moments, a frame that is going out right now
+        else if (w.wait && w.forMs > 0) { const at = clock.now(), hour = owedEnd(e), next = at + Math.max(OWED_MIN_WAIT_MS, w.forMs); rescheduleMany([e], at < hour ? Math.min(next, hour) : next, 'waits'); }
         else if (w.wait) owedMiss([e], { reason: w.wait, phase: 'wait', why });   // B-f276 1a: a producer's HOLD is said by its held() hook alone (the door above), never by a render's answer
         else words.set(e, w);
       }
@@ -2965,7 +2980,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (back.length) { handRetry(); scheduleRetry(); }
   }
   function rescheduleMany(entries, at, why) {
-    for (const e of entries) e.nextAt = at;
+    for (const e of entries) { e.nextAt = at; stoodFor(e, why === 'waits'); }
     handRetry();
     scheduleRetry();
     if (entries.length) stashChanged(entries[0].cid);
@@ -4170,7 +4185,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     noteProcessGone, noteAttached, sweepQueued, handOutUnlisted,   // round 2: the wrapper gone ⇒ the HUB hands back; a (re)attach ⇒ the hub ASKS for the queue
     // row B-8893: the move itself (src/server/waiting-follow.js) with what else stands under a conversation's id (`followWith`: the hand-over's marks), and what an id is called now
     setNames: (n) => follows.setNames(n), followNames: (o) => follows.follow(o), followSoon: () => follows.followSoon(), followWith: (k) => follows.add(k), nameNow: (cid, at) => follows.nameNow(cid, at), stamp: (cid, now) => follows.stamp(cid, now),
-    parkOwedWake, registerOwedWake, registerWakePacer, owedEntries, wakeBlock, fellOwed, fellOwedPart,
+    parkOwedWake, registerOwedWake, registerWakePacer, owedEntries, waitOver, wakeBlock, fellOwed, fellOwedPart,
     parkEndedWake, registerEndedWake, readoptSettled, noteLateWake, forgetLateStart, endedEntries, endedAnswerOf, refusedAloneCids, stashCids, retryWaitingCount, markEndedPosting, markEndedResumed,   // piece 7: a wake owed to an ENDED conversation — a rung of the park, handed to the hub's resume line
       // lane paced-wake-retry: a wake the pace refused is owed — parked for the window's end
     onRetry, onTurnEnd, noteTurnEnd, retryPeek, retryEntries, noteRetryUnanswered, retryTake, registerRetryJudge, holdRetryProducer, claimRetry, retryCount, RETRY_STEPS_MS, RETRY_MAX_MS, RETRY_MAX_ATTEMPTS, RETRY_FLOOR_MS, RETRY_CAP, closeRetries, releaseParkedHolds, settleRetries, retryInFlightCount, armStashHandover, handoverArmed, takeArmedHandover, sincePost,   // R3: the hand-over a turn end runs for what the prompt could not carry   // THE RETRY PARK (lane notify-retry): a transient local miss on a live pid, retried at the turn end + on the backoff, ONE authorization

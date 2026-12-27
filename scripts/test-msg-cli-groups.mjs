@@ -112,10 +112,13 @@ const srv = http.createServer((req, res) => {
 await new Promise((r) => srv.listen(0, '127.0.0.1', r));
 const API = `http://127.0.0.1:${srv.address().port}`;
 // ASYNC: the stub lives in THIS process — a spawnSync would block the loop that answers it
-const run = (args, env = { VIBESPACE_SESSION_TOKEN: 'vsst_cli' }, api = API) => new Promise((resolve) => {
-  execFile(process.execPath, [CLI, ...args], { encoding: 'utf-8', env: { PATH: process.env.PATH, VIBESPACE_API: api, ...env }, timeout: 15000 },
+const run = (args, env = { VIBESPACE_SESSION_TOKEN: 'vsst_cli' }, api = API, cli = CLI) => new Promise((resolve) => {
+  execFile(process.execPath, [cli, ...args], { encoding: 'utf-8', env: { PATH: process.env.PATH, VIBESPACE_API: api, ...env }, timeout: 15000 },
     (err, stdout, stderr) => resolve({ code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, out: stdout || '', err: stderr || '' }));
 });
+/** a red copy of the tool as a host has it: its two helpers beside it */
+let copies = 0;
+const redCli = (from, to) => { const dir = path.join(ROOT, `red-${++copies}`), f = path.join(dir, 'vibespace-msg'); fs.mkdirSync(dir, { recursive: true }); for (const m of ['cli-call.js', 'agent-cli-text.js']) fs.copyFileSync(path.join(REPO, 'src', m), path.join(dir, m)); fs.writeFileSync(f, editAnchor(fs.readFileSync(CLI, 'utf8'), from, to, 'data/bin/vibespace-msg')); return f; };
 const last = () => seen[seen.length - 1];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 {
@@ -222,12 +225,18 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const LEFT = { name: 'delta', reason: 'it is no longer in that group', never: true }, SPEND = { name: 'gamma', reason: 'spend budget: hour cap' }, spy = path.join(ROOT, 'budget-spy.cjs'); fs.writeFileSync(spy, "const was = globalThis.setTimeout; globalThis.setTimeout = (f, ms, ...a) => { if (ms >= 15000) process.stderr.write('BUDGET ' + ms + '\\n'); return was(f, ms, ...a); };\n");
   const timed = { VIBESPACE_SESSION_TOKEN: 'vsst_cli', NODE_OPTIONS: `--require=${spy}` };
   override = (key) => (key === 'POST /api/agent/msg/send' ? { status: 200, body: { posted: true, group: { id: 'g-00000001', name: 'api', pair: false }, pairCreated: false, woke: [], refused: [LEFT, SPEND], nextTurn: [], chars: 5 } } : null);
+  const leftSaid = (x) => x.code === 0 && /1 wake refused \(not billed\) — gamma: spend budget: hour cap — they get it on their next turn instead/.test(x.out) && /1 wake refused \(not billed\) — delta: it is no longer in that group(?! — they)/.test(x.out) && !/delta[^·\n]*next turn/.test(x.out), long = (x) => x.err.includes('BUDGET 60000') && !x.err.includes('BUDGET 30000');
   r = await run(['send', 'api', 'hello'], timed);
-  ok(r.code === 0 && gateOf(/1 wake refused \(not billed\) — gamma: spend budget: hour cap — they get it on their next turn instead/.test(r.out)) && gateOf(/1 wake refused \(not billed\) — delta: it is no longer in that group(?! — they)/.test(r.out)) && !/delta[^·\n]*next turn/.test(r.out), 'a member that left: the cause, and no word of a next turn; the other one keeps its own line', r.out);
-  ok(gateOf(r.err.includes('BUDGET 60000')) && !r.err.includes('BUDGET 30000'), 'a send without --wake may wake too: it waits as long as a wake', r.err);
+  let rx = await run(['send', 'api', 'hello'], timed, API, redCli("lost = ((r0 && r0.refused) || []).filter((x) => x && x.never);", 'lost = [];'));
+  ok(leftSaid(r) && rx.code === 0 && !leftSaid(rx) && /delta: it is no longer in that group[^·\n]* — they get it on their next turn instead/.test(rx.out), 'a member that left: the cause, and no word of a next turn; the other one keeps its own line — RED CONTROL (not told apart, a copy): a next turn is promised to it', [r.out, rx.out].join('\n'));
+  rx = await run(['send', 'api', 'hello'], timed, API, redCli("call('POST', '/api/agent/msg/send', body, { cls: 'wake' })", "call('POST', '/api/agent/msg/send', body, body.wake ? { cls: 'wake' } : {})"));
+  ok(long(r) && rx.code === 0 && !long(rx) && rx.err.includes('BUDGET 30000'), 'a send without --wake may wake too: it waits as long as a wake — RED CONTROL (as a write, a copy): it gives up at 30 s', [r.err, rx.err].join('\n'));
   override = (key) => (key === 'POST /api/agent/msg/group' ? { status: 200, body: { ok: true, op: 'invite', group: { id: 'g-00000001', name: 'api', archived: false, members: [] }, added: ['delta'], already: [], woke: [], refused: [LEFT], quiet: false } } : null);
   r = await run(['group', 'invite', 'api', 'delta'], timed);
-  ok(r.code === 0 && gateOf(/1 wake refused \(not billed\) — delta: it is no longer in that group\n/.test(r.out)) && !/next turn/.test(r.out) && r.err.includes('BUDGET 60000'), 'an invite says and waits the same', r.out + r.err);
+  const inviteSaid = (x) => x.code === 0 && /1 wake refused \(not billed\) — delta: it is no longer in that group\n/.test(x.out) && !/next turn/.test(x.out);
+  rx = await run(['group', 'invite', 'api', 'delta'], timed, API, redCli("const lost = (r.refused || []).filter((x) => x && x.never); if (lost.length)", 'const lost = []; if (lost.length)'));
+  const ri = await run(['group', 'invite', 'api', 'delta'], timed, API, redCli("op === 'create' || op === 'invite' ? { cls: 'wake' } : {}", '{}'));
+  ok(inviteSaid(r) && long(r) && rx.code === 0 && !inviteSaid(rx) && /they see it on their next turn/.test(rx.out) && inviteSaid(ri) && !long(ri), 'an invite says and waits the same — RED CONTROLS (a copy each): «they see it on their next turn»; 30 s', [r.out, rx.out, ri.err].join('\n'));
   // B-574d: a wake that rides with another message started no turn; one that waits for the group's messages is not the pace's
   override = (key) => (key === 'POST /api/agent/msg/send' ? { status: 200, body: { posted: true, group: { id: 'g-00000001', name: 'api', pair: false }, pairCreated: false, woke: [], riding: ['beta'], refused: [], nextTurn: [], chars: 5 } } : null);
   r = await run(['send', 'api', 'hello', '--wake']);
@@ -239,6 +248,11 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   override = (key) => (key === 'POST /api/agent/msg/dispatch' ? DISPATCHED({ billed: false, identity: null, delivered: 'paced', retryInMs: 5000, late: true, reason: 'the group\'s messages could not be read yet' }) : null);
   r = await run(['dispatch', 'beta', 'the brief']);
   ok(r.code === 0 && gateOf(/the wake goes once they can be read \(sooner, free/.test(r.out)) && !/when the window ends/.test(r.out), 'dispatch says a late log as a late log: «once they can be read», never «when the window ends»', r.out);
+  // …and one whose worker is handed nothing from the pair (it left it, muted it): no next turn there either
+  override = (key) => (key === 'POST /api/agent/msg/dispatch' ? DISPATCHED({ billed: false, identity: null, delivered: 'never', reason: 'the worker muted it' }) : null);
+  const reachesNobody = (x) => x.code === 0 && /not woken \(not billed\) — the worker muted it — the brief does not reach it/.test(x.out) && !/next turn/.test(x.out);
+  r = await run(['dispatch', 'beta', 'the brief']); rx = await run(['dispatch', 'beta', 'the brief'], undefined, API, redCli("else if (wk.delivered === 'never')", 'else if (false)'));
+  ok(reachesNobody(r) && rx.code === 0 && !reachesNobody(rx) && /the brief reaches it on its next turn/.test(rx.out), 'dispatch to a worker that left or muted the pair: the brief does not reach it, no next turn named — RED CONTROL (a copy without that line): «on its next turn»', [r.out, rx.out].join('\n'));
   override = (key) => (key === 'POST /api/agent/msg/send' ? { status: 429, body: { error: 'rate floor: one --wake per target per 30s' } } : null);
   r = await run(['send', 'api', 'again', '--wake']);
   ok(r.code === 1 && verdictOf(/refused \[rate-floor\] — rate floor/.test(r.err)), 'a code-less 429 is still a typed refusal ([rate-floor]), exit 1', r.err);

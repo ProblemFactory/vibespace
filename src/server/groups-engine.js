@@ -619,12 +619,13 @@ function create({
    *  when they are read, or `ms` later: a log still not there is then refused by name to whoever asks for it. They stay in memory for the step behind the wait.
    *  ONE READ IS WAITED FOR ONCE: past `logWaitMs` of its own time nobody waits for it any more (ten members woken one behind the other would each wait the whole bound). One that
    *  failed a moment ago is not begun again for who has no time (a turn's start); where it is being read anew already (the group changed), that read is waited for. A wake has the
-   *  time (`anew`): a disk that failed once is asked again for it, off the loop */
-  function logsReady(of, ms = logWaitMs, anew = false) {
+   *  time: a disk that failed before its post began (`since`, an instant of `tails.now`) is asked again for it, off the loop, ONCE A POST: what failed since then stands for the other members
+   *  this post wakes, or twenty of them on a disk that fails after five seconds would keep it for a hundred (主开发 r18217) */
+  function logsReady(of, ms = logWaitMs, since = undefined) {
     if (groupsPaused()) return null;
     const waits = (g) => { const m = G.memberOf(g, of); return !!m && m.notify !== 'mute' && (Number(g.lastAt) || 0) > memberSince(m); };
     const asked = (Array.isArray(of) ? of.map(getGroup).filter(Boolean) : Object.values(all()).filter(waits)).map((g) => g.id);
-    const cold = asked.filter((gid) => !keptLog(gid) && (anew || tails.reading(gid) || !tails.failed(gid)) && tails.age(gid) < logWaitMs); if (!cold.length) return null;
+    const cold = asked.filter((gid) => !keptLog(gid) && (tails.reading(gid) || !tails.failed(gid, since)) && tails.age(gid) < logWaitMs); if (!cold.length) return null;
     const done = tails.hold(asked), left = Math.max(...cold.map((gid) => logWaitMs - tails.age(gid)));
     return new Promise((resolve) => {
       const t = setTimeout(resolve, Math.min(ms, left)); if (t && t.unref) t.unref();
@@ -845,13 +846,13 @@ function create({
     const v = G.wakeVerdict(g, member, rec), awaited = why === 'await' || why === 'both';
     return v.why === 'mute' || (asked && !awaited && !v.wake && v.why !== 'taken-back') ? { reason: modeFall(m), refused: 'mode-changed', code: v.why } : null;
   }
-  async function wake(gid, member, rec, why, awaitAt = null, { pressed = null, jump = null, vid = null } = {}) {
+  async function wake(gid, member, rec, why, awaitAt = null, { pressed = null, jump = null, vid = null, since = tails.now() } = {}) {   // `since`: when its post began (logsReady)
     const g = getGroup(gid);
     if (!g) return { ok: false, reason: 'group gone', ...(jump ? { jump: { level: jump, outcome: 'refused', code: 'group-gone' } } : {}) };   // r12158 S7
     [rec] = G.recordsNow(g, [rec]); member = G.memberNow(g, member, rec.at);   // B-3a0a: the id changed between the post and its wake
     const flight = takeFlight(g, member);
     try {
-      const r = await wakeOnce(g, gid, member, rec, why, awaitAt, { pressed, jump, flight });
+      const r = await wakeOnce(g, gid, member, rec, why, awaitAt, { pressed, jump, since, flight });
       if (r.late && !jump) return owedLate(gid, nowOf(gid, member, rec.at), rec, why, r, { awaitAt, vid, pressed });
       // what nobody confirmed is no turn that read it: the wake is kept behind it, and ends unsent with that confirm (settleOwed). Never a person's own press: what it asked for is on its way, and a
       // turn minutes later is not what was pressed. (A reply the member asked to be woken by is the member's own request, whoever wrote it)
@@ -992,17 +993,22 @@ function create({
    *  is what that report holds. What did not fit it, or found no room at all, waits again */
   function reportStarts(cid) {
     const xs = Object.values(all()).filter((g) => { const m = G.memberOf(g, cid); return !!m && m.notify !== 'mute' && !g.closed && Number(g.lastAt) > memberSince(m); }).map((g) => Object.assign(noteOnItsWay(g.id, cid, Number(g.lastAt), now()), { start: true }));
-    return (r) => { if (!(r && r.ok) && !mayHaveLanded(r)) for (const x of xs) noMoreOnItsWay(x); };
+    return (r) => { if (!(r && r.ok) && !mayHaveLanded(r)) givenBack(xs); };
+  }
+  /** a report that did not go gives its place back: the wakes kept behind it are looked at now, not at the end of the wait it had named (keepBehind; 主开发 r18217) */
+  function givenBack(xs) {
+    for (const x of xs) noMoreOnItsWay(x);
+    if (deliver && typeof deliver.waitOver === 'function') for (const x of xs) for (const id of idsOf(getGroup(x.gid), x.member)) deliver.waitOver(id, OWED, (e) => !!e.meta && e.meta.gid === x.gid);
   }
   function turnBegan(cid) { for (const gid of Object.keys(all())) for (const x of onWay.get(gid + '|' + cid) || []) if (x.start) noMoreOnItsWay(x); }
   /** a post that failed AFTER its words may have left the hub: the machine never answered, or the socket took part of the frame */
   const mayHaveLanded = (r) => !!r && !r.ok && (r.unanswered === true || r.phase === 'write');
   /** what the unread memo and the strip's memo must also key on: the awaited replies that reach a `mention` member (they change with no new record) */
   const reachSig = (g, who) => Object.values(g.awaits || {}).filter((e) => e && e.by === who && Number.isFinite(e.answeredAt) && !Number.isFinite(e.wokeAt)).map((e) => `${e.at}:${e.answeredAt}`).concat([...answering].filter((a) => a.gid === g.id && a.by === who).map((a) => `${a.from}:${a.to}`)).filter((x, i, xs) => xs.indexOf(x) === i).join(',');
-  async function wakeOnce(g, gid, member, rec, why, awaitAt = null, { pressed = null, jump = null, flight }) {
+  async function wakeOnce(g, gid, member, rec, why, awaitAt = null, { pressed = null, jump = null, since, flight }) {
     const lead = `${why === 'await' || why === 'both' ? G.awaitLead(awaitAt, why) : WAKE_LEAD[why] || 'You were woken'} — group messages (vibespace-msg):`;
     const early = (code) => (jump ? { jump: { level: jump, outcome: 'refused', code } } : {});   // r12158 S7: a wake that ends before the ladder still answers the jump
-    const asked = G.wakeVerdict(g, member, rec).wake, ahead = flight.ahead, reads = logsReady([gid], logWaitMs, true);
+    const asked = G.wakeVerdict(g, member, rec).wake, ahead = flight.ahead, reads = logsReady([gid], logWaitMs, since);
     if (reads || ahead.length) {
       if (reads) await reads;   // the log first: the one before it has its whole time for its own post, however long the read took
       if (ahead.length) { await behind(ahead); const again = logsReady([gid]); if (again) await again; }
@@ -1191,11 +1197,11 @@ function create({
     return owed && { ...owed, reason: `${r.reason}; this wake is kept, and sent once that is known` };
   }
   /** …and one the spend gate refused for a moment (B-54e3 c3a, M4: the turn before it on its account, or what the hub knows of who pays), the same way: asked at that
-   *  lift, once (`lift`: no clock, so no instant is named), and its turn of the pace is asked for then → {reason} | null. Joined to a wake the PACE holds already, it goes
-   *  with that one: its instant is the sender's word (`retryAt`, 主开发 r18187) */
+   *  lift, once (`lift`: no clock, so no instant is named), and its turn of the pace is asked for then → {reason} | null. Joined to a wake that waits by a clock already (the
+   *  pace's, or one kept behind something else), it brings that one's instant forward: asked in a second, the two wait for that lift together (主开发 r18217) */
   function parkLift(gid, member, rec, why, r, more) {
     const reason = r && r.lift ? G.liftReason(r.lift.why) : null, owed = reason ? parkPaced(gid, member, rec, why, { retryInMs: 1, rule: reason, lift: r.lift }, { ...more, keptFor: 'account' }) : null;
-    return owed && (owed.waitsLift ? { reason: G.liftReason(owed.why) } : { reason: G.pacedReason(owed.retryInMs), refused: 'rate-floor', retryInMs: owed.retryInMs, retryAt: owed.retryAt });
+    return owed && { reason: G.liftReason(owed.why) };
   }
   /** …and for a caller outside this engine, which keeps no wake itself (a dispatch's owed compaction) → wake's own answer, `parked` when it waits for that lift.
    *  `pace`: the sender's own pace refused it already → nothing is asked, it is kept for the end of that wait, as wakeAll keeps one */
@@ -1206,7 +1212,7 @@ function create({
       return held ? { ok: false, parked: true, ...(held.waitsLift ? {} : { retryAt: held.retryAt }) } : { ok: false, reason: G.unparkedReason(pace.rule || 'floor') };
     }
     const r = await wake(gid, member, rec, why, awaitAt, more);
-    const line = parkLift(gid, member, rec, why, r); return line ? { ...r, parked: true, ...(line.retryAt ? { retryAt: line.retryAt } : {}) } : r;
+    return parkLift(gid, member, rec, why, r) ? { ...r, parked: true } : r;
   }
   /** an awaited reply's row follows its parked wake (`vids` = the awaits it carries) */
   async function patchAwaits(gid, vids, patch) {
@@ -1253,7 +1259,8 @@ function create({
     return { span, handed, unread, carried, heard };
   }
 
-  function owedWords(cid, e) {
+  /** `hour`: its hour has come, and a wake goes at its hour (the owner's rule): what may still be confirmed holds it no longer */
+  function owedWords(cid, e, { hour = false } = {}) {
     if (groupsPaused()) return { wait: groupsPausedWords(), held: true };   // B-f276: waits (no attempt, no fall) — never «no longer in that group» over a list nobody read
     const { gid, at, why, awaitAt } = e.meta || {};
     const g = getGroup(gid);
@@ -1266,7 +1273,7 @@ function create({
     if (cid !== parkedAs) return { fall: 'it goes on under another id since', fallDetail: { why: 'id-changed' } };   // B-3a0a: NEVER TO THE ID IT HAD — whoever answers there now is another conversation. The fall asks for this wake again under the one it has (askedUnder)
     // a wait that knows its end says it (`forMs`): it is asked again then, and counts as no try
     const out = Math.max(0, ...flightsOf(g, cid).map(waitFor)); if (out > 0) return { wait: 'another wake of it is on its way', forMs: out };   // what it hands is not known yet
-    const held = unanswered(g, cid, Number(at)); if (held) return { wait: 'it was handed these messages, and nothing confirmed it yet', forMs: held.forMs };   // the confirm ends this wake (settleOwed); one that never comes, and the wake goes
+    const held = hour ? null : unanswered(g, cid, Number(at)); if (held) return { wait: 'it was handed these messages, and nothing confirmed it yet', forMs: held.forMs };   // the confirm ends this wake (settleOwed); one that never comes, and the wake goes
     let records; try { records = readLog(gid); } catch (err) { sayUnreadable(gid, err); return { wait: 'its group\'s messages could not be read just now — it waits and is asked again', held: true }; }   // r7157: held, never a fall over a log not read
     // THE VERDICT IS ASKED AGAIN AT THE FRAME (acceptance r2, P3, measured: a member who switched to next-turn after the park was woken and billed, under a lead that said «always»): the member's CURRENT mode decides whether an owed wake still fires, and the lead tells the truth. Any record still owed that wakes it is enough (an @ stands whatever the mode); an awaited reply is the asker's own request, until it mutes the group; so is a dispatch's brief (B-54e3 c3a: posted with no wake of its own, its worker compacted for it)
     const awaited = why === 'await' || why === 'both';
@@ -1479,7 +1486,7 @@ function create({
    *  A floored wake is not billed, is journaled, and is PARKED for the window's
    *  end (lane paced-wake-retry, `parkPaced`); only a refusal that names no wait
    *  leaves the message to that member's next report. */
-  async function wakeAll(gid, rec, candidates, mayWake = null, { pressed = null, jump = null, jumpFor = null } = {}) {
+  async function wakeAll(gid, rec, candidates, mayWake = null, { pressed = null, jump = null, jumpFor = null, since = tails.now() } = {}) {
     const woke = [], refused = [], later = [], queued = [];
     let jumped = null;   // B-60a0: the ONE target's jump outcome (a jump names one agent: sendToAgent's own `to`)
     const waitsWhy = new Map();   // a refused stopped member → why its wake only waits (piece 7)
@@ -1511,7 +1518,7 @@ function create({
         refused.push({ member: m, name, why: v.why, reason, refused: lifts ? 'spend' : 'rate-floor', ...(lifts ? { parked: true } : owed ? { parked: true, retryInMs: owed.retryInMs, retryAt: owed.retryAt } : {}) });
         continue;
       }
-      const r = await wake(gid, m, rec, v.why, null, { pressed, ...(jump && m === jumpFor ? { jump } : {}) });
+      const r = await wake(gid, m, rec, v.why, null, { pressed, since, ...(jump && m === jumpFor ? { jump } : {}) });
       if (r.jump) jumped = r.jump;
       if (r.ok && r.rides && typeof mayWake === 'function' && typeof mayWake.refund === 'function') { try { mayWake.refund(m); } catch { } }   // it started nothing: the slot goes back
       if (r.ok && r.queued && !r.rides) queued.push({ member: m, name, why: v.why, lane: r.lane, since: r.since });   // law 1: behind its running turn
@@ -1528,7 +1535,7 @@ function create({
         if (typeof mayWake === 'function' && typeof mayWake.refund === 'function') { try { mayWake.refund(m); } catch { } }
         if (kept) { refused.push({ member: m, name, why: v.why, reason: kept.reason, refused: 'asking', parked: true, retryInMs: kept.retryInMs, retryAt: kept.retryAt }); continue; }
         const line = parkLift(gid, m, rec, v.why, r);   // B-54e3 c3a (M4)
-        if (line) { refused.push({ member: m, name, why: v.why, refused: 'spend', parked: true, ...line }); continue; }
+        if (line) { refused.push({ member: m, name, why: v.why, reason: line.reason, refused: 'spend', parked: true }); continue; }
         const x = { member: m, name, why: v.why, reason: r.reason, refused: r.refused || null, ...(r.parked || stillGets(gid, m, rec) ? {} : { never: true }), ...(r.parked ? { parked: true, ...(Number(r.retryInMs) > 0 ? { retryInMs: r.retryInMs, retryAt: r.retryAt } : {}) } : {}) };
         if (owe && owe.code) waitsWhy.set(x, owe.code);
         refused.push(x);
@@ -1575,8 +1582,8 @@ function create({
     if (!res.ok) return res;
     announce([res.group.id], recs);
     const invites = recs.filter((x) => x.raw.kind === 'invite');
-    let woke = [], refused = [], queued = [];
-    for (const rec of invites) { const w = await wakeAll(res.group.id, rec, [rec.raw.member], mayWake, { pressed }); woke = woke.concat(w.woke); refused = refused.concat(w.refused); queued = queued.concat(w.queued); }
+    let woke = [], refused = [], queued = []; const since = tails.now();
+    for (const rec of invites) { const w = await wakeAll(res.group.id, rec, [rec.raw.member], mayWake, { pressed, since }); woke = woke.concat(w.woke); refused = refused.concat(w.refused); queued = queued.concat(w.queued); }
     return { ok: true, group: view(getGroup(res.group.id)), woke, refused, queued, quiet: !!quiet };
   }
   function inviteText(g, by, cid, ctx) {
@@ -1617,8 +1624,8 @@ function create({
     });
     if (!res.ok) return res;
     if (recs.length) announce([res.group.id], recs);
-    let woke = [], refused = [], queued = [];
-    for (const rec of recs) { const w = await wakeAll(res.group.id, rec, [rec.raw.member], mayWake, { pressed }); woke = woke.concat(w.woke); refused = refused.concat(w.refused); queued = queued.concat(w.queued); }
+    let woke = [], refused = [], queued = []; const since = tails.now();
+    for (const rec of recs) { const w = await wakeAll(res.group.id, rec, [rec.raw.member], mayWake, { pressed, since }); woke = woke.concat(w.woke); refused = refused.concat(w.refused); queued = queued.concat(w.queued); }
     return { ok: true, group: view(getGroup(res.group.id)), added: recs.map((r) => displayName(res.group, r.raw.member)), already, woke, refused, queued, quiet: !!quiet };
   }
 
@@ -1710,6 +1717,7 @@ function create({
    *  owner's @-picker chose by id; `wake:true` (`--wake`) @mentions every OTHER
    *  member — an explicit act, each one a billed turn through the ladder. */
   async function post({ group: ref, from, text, wake: wakeEveryone = false, mayWake = null, consent = null, at: atRefs = [], mentions: picked = [], awaitReply: awaits = false, pressed = null, jump = null, jumpFor = null } = {}) {
+    const since = tails.now();   // (its wakes ask a log anew that failed before this: logsReady)
     const given = String(text == null ? '' : text);
     if (!given.trim()) return { ok: false, code: 'bad-request', error: 'an empty message' };
     if (Buffer.byteLength(given, 'utf-8') > TEXT_MAX) return { ok: false, code: 'bad-request', error: 'message too large (16KB cap) — write a file and send its path instead' };
@@ -1779,8 +1787,8 @@ function create({
       if (reads) await reads;
       announce([res.group.id], [rec]);
       const others = res.group.members.map((m) => m.member).filter((m) => m !== from);
-      w = await wakeAll(res.group.id, rec, others, mayWake, { pressed, ...(jump ? { jump, jumpFor } : {}) });
-      aw = await awaitWakes(res.group.id, rec, w, mayWake, !!wakeEveryone, { pressed });
+      w = await wakeAll(res.group.id, rec, others, mayWake, { pressed, since, ...(jump ? { jump, jumpFor } : {}) });
+      aw = await awaitWakes(res.group.id, rec, w, mayWake, !!wakeEveryone, { pressed, since });
     } finally { for (const a of answers) answering.delete(a); }
     return { ok: true, group: view(getGroup(res.group.id)), message: rec, masked, scrubbed, woke: w.woke, refused: w.refused, later: w.later, queued: w.queued, awaited: aw, ...(w.jump ? { jump: w.jump } : {}) };
   }
@@ -1806,7 +1814,7 @@ function create({
    *  wakeAll — a mention / always / --wake — CONSUMES it: never a second billed turn), `heldAt` when the ladder or the
    *  pace refused (a ladder refusal waits for next-turn; a paced one is PARKED, `held: 'paced'` (`'asked'`: parkAsking, `'account'`: parkLift), and its landing stamps
    *  `wokeAt` — lane paced-wake-retry — both said on the record's line). */
-  async function awaitWakes(gid, rec, w, mayWake, replyWake, { pressed = null } = {}) {
+  async function awaitWakes(gid, rec, w, mayWake, replyWake, { pressed = null, since = tails.now() } = {}) {
     const g0 = getGroup(gid);
     const from = rec.author && rec.author.id && nowOf(gid, rec.author.id, rec.at);   // B-3a0a: its id may have changed while this was posted
     if (!g0 || !g0.awaits || !from) return [];
@@ -1825,7 +1833,7 @@ function create({
         else {
           const pace = typeof mayWake === 'function' ? mayWake(asker) : true;
           const owed = pace === true ? null : parkPaced(gid, asker, rec, v.why, pace, { awaitAt: e.at, vid });
-          const r = pace === true ? await wake(gid, asker, rec, v.why, e.at, { pressed, vid }) : { ok: false, reason: (pace && pace.reason) || 'rate floor', refused: owed ? (owed.waitsLift ? 'account' : 'paced') : 'rate-floor' };
+          const r = pace === true ? await wake(gid, asker, rec, v.why, e.at, { pressed, vid, since }) : { ok: false, reason: (pace && pace.reason) || 'rate floor', refused: owed ? (owed.waitsLift ? 'account' : 'paced') : 'rate-floor' };
           if (r.ok) Object.assign(patch, r.rides === 'turn' || r.unsure ? {} : { wokeAt: now(), why: v.why });
           if (!r.ok || r.rides) {
             if (pace === true && typeof mayWake === 'function' && typeof mayWake.refund === 'function') { try { mayWake.refund(asker); } catch { } }
@@ -1833,7 +1841,7 @@ function create({
           if (!r.ok) {
             const kept = parkAsking(gid, asker, rec, v.why, r, { awaitAt: e.at, vid }), line = kept ? null : parkLift(gid, asker, rec, v.why, r, { awaitAt: e.at, vid });
             const stoppedNow = r.parked || kept || line || owed ? null : blockedBy(asker);
-            Object.assign(patch, { heldAt: now(), held: kept ? 'asked' : line ? (line.retryAt ? 'paced' : 'account') : r.parked && r.refused === 'spend' ? 'account' : stoppedNow ? stoppedNow.cause : r.refused || r.reason || 'refused' });
+            Object.assign(patch, { heldAt: now(), held: kept ? 'asked' : line || (r.parked && r.refused === 'spend') ? 'account' : stoppedNow ? stoppedNow.cause : r.refused || r.reason || 'refused' });
           }
         }
       }
@@ -2750,7 +2758,7 @@ function create({
     return out;
   }
   /** B-0ec4: THE REPORT DID NOT GO (it did not fit the answer, the hand-over was refused before its frame) — its messages wait again */
-  function reportsNotSent(cid, marks) { for (const mk of marks || []) if (mk && mk.words) turnsEnd(mk.groupId, cid, mk.upTo); }
+  function reportsNotSent(cid, marks) { givenBack((marks || []).filter((mk) => mk && mk.words).map((mk) => turnsOnItsWay(mk.groupId, cid, mk.upTo)).filter(Boolean)); }
   const turnsEnd = (gid, cid, upTo) => { const x = turnsOnItsWay(gid, cid, upTo); if (x) noMoreOnItsWay(x); };
   /** THE CARDS a shown report carries (lane group-report-card): one per group MESSAGE the member was shown, oldest
    *  first — the sender, the words it was shown (whole, or cut as its line was), the group — and the count of the

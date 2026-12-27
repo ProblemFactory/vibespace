@@ -588,7 +588,7 @@ function readMembership(req, res, route, s, id, { boundMs } = {}) {   // `boundM
   const p = tasks.membershipRead({ sessionKey: sessionStatusKey(s, id), cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds }, { boundMs });
   if (!p) return false;
   memberRead.add(req);
-  p.then(() => route(req, res), () => route(req, res));
+  within(p, waitLeft(req), null).then(() => route(req, res), () => route(req, res));
   return true;
 }
 const turnGroups = new WeakMap();   // whose signatures an entry asked for (claimOwedFirst asks them again behind its wait)
@@ -600,7 +600,7 @@ const groupLogs = new WeakMap();   // request → the read, null once it was wai
 function askGroupLogs(req, s) {
   if (groupLogs.has(req)) return;
   const ge = groupsEngine(), cid = ownConversationIdOf(s).cid;
-  groupLogs.set(req, ge && cid && typeof ge.logsReady === 'function' ? ge.logsReady(cid, GROUP_LOGS_MS) : null);
+  groupLogs.set(req, ge && cid && typeof ge.logsReady === 'function' ? ge.logsReady(cid, Math.min(GROUP_LOGS_MS, waitLeft(req))) : null);
 }
 function readGroupLogs(req, res, route) {
   const p = groupLogs.get(req);
@@ -615,7 +615,7 @@ function readTurnSigs(req, res, route, s, groups, { boundMs } = {}) {
   const p = tasks.readSignatures(groups, { stale: s._sigStale || null, boundMs });
   if (!p) return false;
   turnRead.add(req);
-  p.then(() => route(req, res), () => route(req, res));
+  within(p, waitLeft(req), null).then(() => route(req, res), () => route(req, res));
   return true;
 }
 /** B-574d (主开发 r17823): THE LAST OF THE THREE, for the job notices that are owed a WAKE: their claim is on disk before the answer tells them (src/jobs.js claimOwed), waited for off the loop, a second at
@@ -624,8 +624,9 @@ function readTurnSigs(req, res, route, s, groups, { boundMs } = {}) {
  *  asked again while the claims still stand, IN WHAT IS LEFT OF THAT SECOND (主开发 r17856: the hook gives up at 3 s, and then the turn goes without any context), and that entry, told that they are answered,
  *  waits for nothing more. A read that throws is one that was not made: the prompt is answered all the same, once, and gives the claims back */
 const OWED_CLAIM_MS = 1000;
-/** …AND NO MORE THAN WHAT THE WAITS BEFORE IT LEFT: who is a member, the Context read and the groups' logs each have a bound of their own, and one behind the other they and this one come to more than the
- *  hook's 3 s. So the call has one clock from its first entry on, and the last wait takes what is left of it (none: the claims are made and not waited for) */
+/** …AND NO MORE THAN WHAT THE WAITS BEFORE IT LEFT: whose call it is (src/window-standing.js CALL_MS, where it names another conversation than the window's), who is a member, the Context read and the groups'
+ *  logs each have a bound of their own, and one behind the other they and this one come to more than the hook's 3 s. So the call has one clock from its first entry on, before the first of them, and each takes
+ *  no more than what is left of it (none for the claims: they are made and not waited for) */
 const TURN_WAITS_MS = OWED_CLAIM_MS + 1800;
 const turnWaits = new WeakMap();   // request → when its waits are over
 function waitLeft(req) { if (!turnWaits.has(req)) turnWaits.set(req, performance.now() + TURN_WAITS_MS); return Math.max(0, turnWaits.get(req) - performance.now()); }
@@ -868,8 +869,9 @@ function startCameIn(req, s, id) {
 // token can never read another task's context. Records the task version the
 // session has now "seen" so UserPromptSubmit only RE-injects on later changes.
 app.get('/api/agent/task-context', function taskContextRoute(req, res) {
-  const hit = agentSession(req, res);
-  if (!hit || standing().heard(req, res, taskContextRoute, ...hit)) return;   // row B-0848: heard first, this call says which conversation the program runs
+  const hit = agentSession(req, res); if (!hit) return;
+  waitLeft(req);   // the one clock of this call: it begins before the first of its waits, the next line's
+  if (standing().heard(req, res, taskContextRoute, ...hit)) return;   // row B-0848: heard first, this call says which conversation the program runs
   // Integration master switch: empty delivery — covers sessions spawned BEFORE
   // the switch flipped off (their hook is still armed and keeps calling).
   try {
@@ -888,7 +890,6 @@ app.get('/api/agent/task-context', function taskContextRoute(req, res) {
     const who = standing().answers(req, s), start = who === 'start' || (who === 'own' && s._nextWaits === true);
     if (who === 'other' && !s._nobody) return res.json({ success: true, context: capInline(sessionToolsIntro(enabledTools(), { browserVariant: rungOf(s), browserSet: browserSetFacts(s), browserDisplay: browserDisplayFacts(s), fileTools: fileToolsOf(s) }) || '') });
     if (who !== 'own' && !start) { const w = WS.standsAt(s); standing().saysOnce(s, w); return res.json({ success: true, context: standingWords(w) }); }
-    waitLeft(req);
     if (readMembership(req, res, taskContextRoute, s, id)) return;   // B-55dc: the deciding door's first reads, then again
     const key = sessionStatusKey(s, id);
     const groups = tasks.groupsForSession({ sessionKey: key, cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds, asStart: start });
@@ -1022,8 +1023,9 @@ app.get('/api/agent/task-context', function taskContextRoute(req, res) {
 //     updatedAt > _groupSeenAt[id] → no per-turn noise when nothing changed.
 //  3. Any pending status-override notice (consumed once).
 app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
-  const hit = agentSession(req, res);
-  if (!hit || standing().heard(req, res, promptContextRoute, ...hit)) return;   // row B-0848
+  const hit = agentSession(req, res); if (!hit) return;
+  waitLeft(req);   // …as at a session's start
+  if (standing().heard(req, res, promptContextRoute, ...hit)) return;   // row B-0848
   // A HOOK'S CALL ON A SESSION THE WRAPPER DELIVERS TO IS DEAD (channel-jump verify r7, reproduced on the real route):
   // the codex app-server runs the UserPromptSubmit hook at turn/start and ignores its answer, ~100 ms after the
   // wrapper's own honoured call (thread/inject_items) — whatever arrived in that window (a peer line, the takeover's
@@ -1053,7 +1055,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
     if (who === 'other') return res.json({ success: true, context: '' });
     if (who !== 'own') { const w = WS.standsAt(s); return res.json({ success: true, context: w && standing().saysOnce(s, w) ? standingWords(w) : '' }); }
     if (s._nextWaits && !waitingOnly) { firstOfNext.add(req); require('./server/conversation-ops.js').firstPrompt(id, s); }
-    waitLeft(req); askGroupLogs(req, s);
+    askGroupLogs(req, s);
     if (readMembership(req, res, promptContextRoute, s, id)) return;   // B-55dc: who is a member FIRST (the deciding door), then again
     // lane task-group-fanout: the Context read FIRST (off the loop, bounded) — the route is entered again once it settled,
     // and nothing above this line consumed anything

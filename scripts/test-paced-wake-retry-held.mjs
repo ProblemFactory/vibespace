@@ -415,7 +415,7 @@ await leg(149, async () => {
 
 console.log('\n§B-54e3 c3a (M4, 主开发 r16118): A GROUP WAKE WHOSE ACCOUNT HAS ANOTHER TURN OUT — kept for that turn\'s end, asked once at that lift');
 await leg(150, async () => {
-  const GSRC = fs.readFileSync(path.join(REPO, 'src/server/groups-engine.js'), 'utf8'), MG = mutantCopies('paced-line', REPO), PLACE = ['look:made-up'];
+  const GSRC = fs.readFileSync(path.join(REPO, 'src/server/groups-engine.js'), 'utf8'), DSRC = fs.readFileSync(path.join(REPO, 'src/server/conversation-deliver.js'), 'utf8'), MG = mutantCopies('paced-line', REPO), PLACE = ['look:made-up'];
   /** `reply`: beta answers what alpha waits for (the asker's wake is refused); else alpha names beta. The gate says «another turn is out» until its lift is said, for that conversation alone */
   const run = async (tag, { GE = GE0, reply = false, outside = false } = {}) => {   // `outside`: a caller of the engine's own door wakes beta for a brief it posted (a dispatch, its compaction made)
     const at = { busy: !reply, asks: 0 }, no = () => Object.defineProperty({ ok: false, why: 'picture-next', detail: 'another turn is out' }, 'places', { value: PLACE });
@@ -450,15 +450,16 @@ await leg(150, async () => {
   const j = await joins('kept'), jx = await joins('cut', MG.load('src/server/groups-engine.js', anchored(GSRC, 'const lifts = !!owed && owed.waitsLift === true;', 'const lifts = false;', 'said as the pace says it'), 'said-as-paced'));
   ok(JSON.stringify([j.said, j.owed]) === JSON.stringify([['spend', true, false], ['several']]) && verdictOf(/go one at a time on one account.*sent by itself once that is over/.test(j.reason)) && !/sent in/.test(j.reason), 'M4: one that the pace refuses while another waits for its account joins it, and its sender is told what that one waits for, with no instant', JSON.stringify(j));
   ok(verdictOf(/sent in 1 s/.test(jx.reason)), 'M4 CONTROL (said as the pace says it, in a copy): «sent in 1 s», of a wake that no clock asks for — red', JSON.stringify(jx));
-  // …AND THE OTHER WAY ROUND (主开发 r18187): one its account refuses, joined to one the PACE holds, goes at that one's instant, and that is what its sender is told
-  const joined = async (tag, GE = GE0) => {
-    const R = rig(`joined-${tag}`, { GE, guard: { authorize: () => Object.defineProperty({ ok: false, why: 'picture-next', detail: 'another turn is out' }, 'places', { value: PLACE }), note() { }, release() { } } });
+  // …AND THE OTHER WAY ROUND (主开发 r18187, r18217): one its account refuses, joined to one the PACE holds, brings that one's instant forward: asked in a second, the two wait for that lift together, as its sender is told
+  const joined = async (tag, DELIVER = DELIVER0) => {
+    const at = { busy: true }, R = rig(`joined-${tag}`, { DELIVER, guard: { authorize: () => (at.busy ? Object.defineProperty({ ok: false, why: 'picture-next', detail: 'another turn is out' }, 'places', { value: PLACE }) : { ok: true, identity: { key: 'slot-1', name: 'Personal' }, hold: 'h' }), note() { }, release() { } } });
     const g = await R.group('line', A, [B]); await R.at(100); await R.eng.post({ group: g, from: A, text: '@beta one', mayWake: () => ({ reason: 'rate floor', rule: 'rate floor', retryInMs: 25000 }) }); const r = await R.eng.post({ group: g, from: A, text: '@beta two', mayWake: () => true }); await R.settle();
-    const x = (r.refused || [])[0] || {}, o = { said: [x.refused, x.parked === true, Number(x.retryInMs) > 0], reason: String(x.reason), owed: R.owed(B).length }; R.close(); return o;
+    const x = (r.refused || [])[0] || {}, o = { said: [x.refused, x.parked === true, 'retryInMs' in x], reason: String(x.reason), owed: R.owed(B).length }; await R.at(5000); o.before = R.posts.length;
+    at.busy = false; SPEND_GUARD.noteGateFree(['picture-old', 'picture-next'], Date.now(), PLACE); await sleep(3); await R.settle(); await R.at(10e3); o.lift = R.posts.length; await R.at(60e3); o.later = R.posts.length; R.close(); return o;
   };
-  const jp = await joined('kept'), jpx = await joined('cut', MG.load('src/server/groups-engine.js', anchored(GSRC, 'return owed && (owed.waitsLift ? {', 'return owed && (true ? {', 'said as its account says it'), 'said-as-its-account'));
-  ok(JSON.stringify([jp.said, jp.owed]) === JSON.stringify([['rate-floor', true, true], 1]) && verdictOf(/sent in \d+ s/.test(jp.reason)), 'M4: one that its account refuses while the pace holds another for that member goes with that one, and its sender is told when', JSON.stringify(jp));
-  ok(!/sent in/.test(jpx.reason), 'M4 CONTROL (said as its account says it, in a copy): a cause that does not hold it, and no instant — red', JSON.stringify(jpx));
+  const jp = await joined('kept'), jpx = await joined('cut', MG.load('src/server/conversation-deliver.js', anchored(DSRC, 'if (!lift || !same.waitsLift) {', 'if (!lift) {', 'its clock stands'), 'its-clock-stands'));
+  ok(JSON.stringify([jp.said, jp.owed]) === JSON.stringify([['spend', true, false], 1]) && verdictOf(/go one at a time on one account.*sent by itself once that is over/.test(jp.reason)) && [jp.before, jp.lift, jp.later].join() === '0,1,1', 'M4: one that its account refuses while the pace holds another for that member: its sender is told of the lift, and the two go at that lift, in one frame', JSON.stringify(jp));
+  ok([jpx.before, jpx.lift, jpx.later].join() === '0,0,1', 'M4 CONTROL (the pace\'s instant stands, in a copy): the lift passes them by — red', JSON.stringify(jpx));
   // …AN AWAITED REPLY THE PACE REFUSES WHILE THAT ASKER'S WAKE WAITS FOR ITS ACCOUNT joins that one, and its row says so
   const replies = async (tag, GE = GE0) => {
     const R = rig(`replies-${tag}`, { GE, guard: { authorize: () => Object.defineProperty({ ok: false, why: 'picture-next', detail: 'another turn is out' }, 'places', { value: PLACE }), note() { }, release() { } } });
@@ -479,7 +480,7 @@ await leg(150, async () => {
   const b = await briefed('kept'), bx = await briefed('cut', MG.load('src/server/groups-engine.js', anchored(GSRC, '!asked(b) && asked(a) ? a : b;', 'b;', 'the newest leads'), 'the-newest-leads'));
   ok(b.owed === 'dispatch' && b.posts === 1, 'M4: the brief of a dispatch, kept together with a line its worker\'s mode woke it for: at the lift it goes, whatever that mode is by then', JSON.stringify(b));
   ok(bx.posts === 0, 'M4 CONTROL (the newest one leads, in a copy): the mode is asked, and the worker never hears its brief — red', JSON.stringify(bx));
-  const d = await run('outside', { outside: true }), dx = await run('outside-cut', { outside: true, GE: MG.load('src/server/groups-engine.js', anchored(GSRC, 'const line = parkLift(gid, member, rec, why, r); return line ?', 'const line = null; return line ?', 'an outside wake not kept'), 'outside-not-kept') });
+  const d = await run('outside', { outside: true }), dx = await run('outside-cut', { outside: true, GE: MG.load('src/server/groups-engine.js', anchored(GSRC, 'return parkLift(gid, member, rec, why, r) ? { ...r, parked: true } : r;', 'return r;', 'an outside wake not kept'), 'outside-not-kept') });
   ok(d.said === 'spend true true' && d.owed === 1 && d.waits === '0 1 0' && d.end === '1 0' && d.later === 1, 'M4: the same for a wake asked from outside (the brief of a dispatch whose worker was compacted first): kept, said so, and posted once at the lift', JSON.stringify(d));
   ok(dx.owed === 0 && dx.end === '0 0', 'M4 CONTROL (a wake from outside not kept, in a copy): the worker is compacted and never hears its brief — red', JSON.stringify(dx));
   const dm = await run('outside-mode', { outside: true, GE: MG.load('src/server/groups-engine.js', anchored(GSRC, "if (!(awaited || why === 'dispatch') || m.notify === 'mute') {", "if (!awaited || m.notify === 'mute') {", 'an outside wake asked by the mode'), 'outside-by-mode') });

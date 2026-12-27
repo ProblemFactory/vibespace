@@ -101,6 +101,13 @@ console.log('§1 the verdict table');
   ok(M.COMPACT_WAIT_MS === 180000, 'COMPACT_WAIT_MS = 180 s');
 }
 
+/** what the record of `Mm` says of a brief that reaches nobody, over four ways to it (compacted, not started, no end seen, the pace's refusal), and of one that woke all the same */
+const NEVER_SAID = (Mm) => {
+  const facts = { callerKind: 'session', senderReach: 'messageable', targetKind: 'chat', targetState: 'idle', compactFirst: true, compactObserved: true, sharedGroup: true }, wake = { woke: false, never: true, reason: 'the worker muted it' };
+  const said = (rec) => (rec.wake.billed || /the brief (?:rides|is queued|was delivered)|next turn/.test([rec.why, rec.wake.reason, Mm.journalLine({ from: 'a', record: rec })].join('|')) || !rec.why ? `says ${rec.why || 'nothing'}` : rec.wake.delivered);
+  const one = (more) => Mm.dispatchRecord({ target: { cid: 'c1', name: 'w' }, verdict: Mm.dispatchVerdict(facts), wake, ...more });
+  return [said(one({ compaction: { ended: true, result: 'success' } })), said(one({ compaction: { sent: false, error: 'no live session' } })), said(one({ compaction: { ended: false, timedOut: true } })), said(one({ verdict: Mm.dispatchVerdict({ ...facts, pacer: { reason: 'rate floor' } }) })), one({ compaction: { ended: true, result: 'success' }, wake: { ...wake, woke: true } }).wake.delivered];
+};
 console.log('§2 the record, the facts, the journal line');
 {
   const verdict = M.dispatchVerdict({ callerKind: 'session', senderReach: 'messageable', targetKind: 'chat', targetState: 'idle', compactFirst: true, compactObserved: true, sharedGroup: true });
@@ -132,6 +139,8 @@ console.log('§2 the record, the facts, the journal line');
   const late = rec(null, { woke: false, reason: 'unread', paced: { retryInMs: 5000, retryAt: 1790000005000, late: true } });
   const plainPaced = rec(null, { woke: false, reason: 'paced', paced: { retryInMs: 5000, retryAt: 1790000005000 } });
   ok(late.wake.delivered === 'paced' && late.wake.late === true && late.wake.billed === false && plainPaced.wake.delivered === 'paced' && !('late' in plainPaced.wake), 'a wake late for the group\'s messages carries «late» beside its retry; one the pace holds does not', [late.wake, plainPaced.wake]);
+  // B-574d (主开发 r18217): a worker that muted the pair, or left it: no turn of its own brings the brief, and nothing in the record or the journal says of that brief that it rides, waits or was delivered
+  ok(NEVER_SAID(M).join() === 'never,never,never,never,woken', 'a brief that reaches nobody ⇒ delivered «never», not billed, and «the brief rides / was delivered» is said of it nowhere; a wake that went stays «woken»', NEVER_SAID(M));
   const F = M.targetFacts;
   ok(F({}).targetKind === 'gone' && F({ live: true, mode: 'terminal' }).targetKind === 'terminal' && F({ live: true, mode: 'chat' }).targetKind === 'gone', 'facts: not live ⇒ gone · terminal mode ⇒ terminal · a chat without a pty ⇒ gone');
   ok(F({ live: true, mode: 'chat', hasPty: true }).targetState === 'idle' && F({ live: true, mode: 'chat', hasPty: true, streaming: true }).targetState === 'busy' && F({ live: true, mode: 'chat', hasPty: true, turnState: 'requires_action' }).targetState === 'busy'
@@ -238,7 +247,7 @@ process.on('exit', () => { try { fs.rmSync(tmp, { recursive: true, force: true }
   const ge = GE.create({ store, deliver, roster, groupSetting: () => 'none', log: quiet });
   const sendUserInput = createUserInputSender({ activeSessions, adapterRegistry: createAdapterRegistry({}), BUFFERS_DIR, broadcastToSession: (s, id, m) => broadcasts.push({ id, ...m }), feedLive: (s, m) => fed.push({ sid: s.claudeSessionId, msg: m }), autoResume: { noteRecovered: () => { throw new Error('a dispatch is not the owner'); } }, reattachLocalPty: () => { }, ptyQuietSince: () => false, log: () => { } }).send;
   const journal = [];
-  const mkDispatcher = (waitMs = 5000, extra = {}) => WD.create({ activeSessions, getGroups: () => ge, getSendUserInput: () => sendUserInput, authorizeSpend: (q) => { probes.push({ reason: q.reason, held: q.hold !== false, cid: q.cid }); return spendRefuse ? { ok: false, why: 'hour-cap', detail: 'hour cap reached' } : { ok: true, identity: { key: 'slot-1', name: 'Personal' }, hold: 'hD' + probes.length }; }, noteSpend: (c) => notes.push({ reason: c.reason, hold: c.hold }), releaseSpend: (c) => notes.push({ released: c.hold }), log: (l) => journal.push(l), waitMs, ...extra });
+  const dispatcherDeps = (waitMs = 5000, extra = {}) => ({ activeSessions, getGroups: () => ge, getSendUserInput: () => sendUserInput, authorizeSpend: (q) => { probes.push({ reason: q.reason, held: q.hold !== false, cid: q.cid }); return spendRefuse ? { ok: false, why: 'hour-cap', detail: 'hour cap reached' } : { ok: true, identity: { key: 'slot-1', name: 'Personal' }, hold: 'hD' + probes.length }; }, noteSpend: (c) => notes.push({ reason: c.reason, hold: c.hold }), releaseSpend: (c) => notes.push({ released: c.hold }), log: (l) => journal.push(l), waitMs, ...extra }), mkDispatcher = (...a) => WD.create(dispatcherDeps(...a));
   const D = mkDispatcher();
   const BRIEF = 'Lane brief: build the thing, then report.';
   const run = (wid, cid, opts = {}, d = D) => { const from = opts.from || SENDER; return d.dispatch({ from, fromKind: 'session', target: { cid, name: 'worker-' + wid }, text: opts.text || BRIEF, compactFirst: opts.compactFirst !== false, mayWake: ge.pacerFor(from), consent: () => true }); };
@@ -332,6 +341,15 @@ process.on('exit', () => { try { fs.rmSync(tmp, { recursive: true, force: true }
     ok(verdictOf(Object.values(onDisk.entries || {}).some((e) => e.to === cidN(11) && e.compactAt && !e.deliveredAt)), '②: the ledger holds the ask (compactAt) once its flush returns — handed to the store writer before the frame, a restart remembers it', onDisk);
     const rN = await run(wN, cidN(11));
     ok(gateOf(rN.ok) && of(wN).filter((x) => /\/compact/.test(x.text)).length === 1 && of(wN).filter((x) => x.kind === 'inbox').length === 1 && rN.record.compacted === 'skipped' && gateOf(/earlier attempt of this same brief already asked/.test(rN.record.why)) && rN.record.wake.billed === true, '②: the retry after a restart mid-wait compacts NOTHING (ONE /compact per brief) and posts the brief once, said', rN.record);
+    // (o) B-574d (主开发 r18217): THE WORKER MUTED THE PAIR: its brief lies in that group and no turn of its own brings it; the dispatcher is told that, not «its next turn»; heard again, the next brief wakes it
+    const mutedLeg = async (n, d) => {
+      const wO = `w-muted-${n}`, cid = cidN(n); mkWorker(wO, cid); store.pace.set({ v: 1, pairs: {}, senders: {} }); const first = await run(wO, cid, { compactFirst: false, text: 'the first brief' }, d), mode = async (notify) => { const m = await ge.setNotify({ by: cid, group: first.post.group.id, notify }); if (!m.ok) throw new Error('NOT FORMED: ' + JSON.stringify(m)); store.pace.set({ v: 1, pairs: {}, senders: {} }); };
+      await mode('mute'); const was = posts.length, two = await run(wO, cid, { compactFirst: false, text: 'the second brief' }, d), kept = posts.length - was; await mode('next-turn'); const three = await run(wO, cid, { compactFirst: false, text: 'the third brief' }, d);
+      return { first: first.record.wake.delivered, two: two.record.wake.delivered, kept, words: /next turn/.test([two.record.why, two.record.wake.reason].join('|')), three: three.record.wake.delivered };
+    };
+    const WDN = 'src/server/worker-dispatch.js', dm = await mutedLeg(21, D), WDx = mutantCopies('wdisp-never', REPO).load(WDN, editAnchor(read(WDN), 'const never = !hit && !queuedW && (ref ?', 'const never = false && (ref ?', WDN), 'a-muted-worker-not-told-apart');
+    const dmx = await mutedLeg(22, WDx.create(dispatcherDeps()));
+    ok(JSON.stringify(dm) === JSON.stringify({ first: 'woken', two: 'never', kept: 0, words: false, three: 'woken' }) && dmx.two === 'next-turn' && dmx.words, 'a brief for a worker that muted the pair: not woken, no unit, and the record says that no turn brings it — RED CONTROL (not told apart, a copy): «its next turn»', { dm, dmx });
     ok(require(path.join(REPO, 'src/server/compaction-watch.js')).pendingWaiters() === 0, 'no waiter left behind after every leg (the dead attempt waited on its own never-resolving stand-in, as a dead process would)');
   } finally { try { deliver.flush(); } catch { } try { store.close(); } catch { } console.error = origErr; }
 }
@@ -365,7 +383,12 @@ console.log('§5 controls');
     const fd = Md.targetFacts({ live: true, mode: 'chat', hasPty: true, draftEditAt: 1000, now: 1000 + 60000 });
     ok(fd.targetState === 'idle' && M.targetFacts({ live: true, mode: 'chat', hasPty: true, draftEditAt: 1000, now: 1000 + 60000 }).targetState === 'user-active', 'CONTROL r2 ①: a model that ignores the draft reads a mid-draft worker as IDLE (compactable); the real one reads user-active');
   }
-  for (const c of copiesCensus(Mut.files, Mut.dir, REPO, { minCopies: 9, label: 'CONTROLS: ' })) ok(verdictOf(c.pass), c.name, c.detail);
+  // B-574d: a brief that reaches nobody
+  for (const [name, from, to, of] of [['calls it the next turn', "never ? 'never' : 'next-turn';", "'next-turn';", 'next-turn'], ['lets the sentence say that the brief went', "  if (never) why = why.replace(BRIEF_GOES, '');\n", '', 'says ']]) {
+    const said = NEVER_SAID(Mut.load('src/dispatch-model.js', editAnchor(src, from, to, 'src/dispatch-model.js'), name.replace(/\W+/g, '-')));
+    ok(said.slice(0, 4).every((x) => x.startsWith(of)) && said[4] === 'woken', `CONTROL: a model that ${name} of a brief that reaches nobody is RED`, said);
+  }
+  for (const c of copiesCensus(Mut.files, Mut.dir, REPO, { minCopies: 11, label: 'CONTROLS: ' })) ok(verdictOf(c.pass), c.name, c.detail);
 }
 
 // ── §6 PINS ─────────────────────────────────────────────────────────────────────────────────────────────────────────

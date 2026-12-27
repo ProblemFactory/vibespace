@@ -354,8 +354,9 @@ vibespace-msg send <agent> --wake --compact-first "text"   # the same thing
   not start; the brief was delivered anyway), `compaction outcome UNKNOWN`
   (no end record within the wait), `no compaction` (skipped, with the reason)
   or `ALREADY delivered` (a replay); whether the compaction was counted; then
-  whether the worker was woken (billed, on which account) or gets it on its
-  next turn.
+  whether the worker was woken (billed, on which account), gets it on its
+  next turn, or is not reached at all (it muted your direct group, or hears
+  only its name there).
 - To an AGENT only (a group has no one conversation to compact); from a
   conversation only — a Background Work job never dispatches.
 

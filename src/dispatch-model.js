@@ -181,13 +181,15 @@ function dispatchVerdict({ callerKind = null, senderReach = 'none', targetKind =
   return { ok: true, steps: STEPS.compactFirst, compact: 'first', why: 'the worker is idle — compacted first, then woken with the brief' };
 }
 
+/** what a sentence of the verdict, or of the compaction, says of the brief behind it: not said of one that reaches nobody */
+const BRIEF_GOES = /(?: — |; |, then )the brief (?:rides|is queued|was delivered).*$/;
 /**
  * What the sender is told.
  *   verdict     dispatchVerdict's answer (ok)
  *   compaction  null (not attempted) | {sent:false, error} | {ended:true, result, error?, waitedMs}
  *               | {ended:false, timedOut:true, waitedMs}
  *   charge      null | {counted:boolean, identity} — the compaction's own count against the unattended ceiling
- *   wake        {woke:boolean, nextTurn?:boolean, reason?:string, refused?:string|null, paced?:{retryInMs, retryAt}}
+ *   wake        {woke:boolean, never?:boolean (no turn of its own brings it), reason?:string, refused?:string|null, paced?:{retryInMs, retryAt}}
  *   identity    the slot the wake was authorized on ({key, name}) — named only when the wake billed
  */
 function dispatchRecord({ target = null, verdict = null, compaction = null, charge = null, wake = null, identity = null, waitMs = COMPACT_WAIT_MS, reply = null } = {}) {
@@ -218,13 +220,15 @@ function dispatchRecord({ target = null, verdict = null, compaction = null, char
   const riding = !replay && !woke && !!(wake && wake.riding);   // B-574d: on its way to the worker with another frame, no turn started for it
   const queuedW = !replay && !woke && !riding && wake && wake.queued ? wake.queued : null;   // lane queued-is-not-woke: in the worker's queue, its unit reserved
   const paced = !replay && !woke && !riding && !queuedW && wake && wake.paced && (Number(wake.paced.retryInMs) > 0 || wake.paced.waitsLift === true) ? wake.paced : null;   // `waitsLift` (B-54e3 c3a): it waits for its account, with no instant to name
-  const delivered = replay ? 'already' : woke ? 'woken' : riding ? 'riding' : queuedW ? 'queued' : paced ? 'paced' : 'next-turn';
+  const never = !replay && !woke && !riding && !queuedW && !paced && !!(wake && wake.never === true);   // no turn of its own brings it either (it left the group, muted it)
+  const delivered = replay ? 'already' : woke ? 'woken' : riding ? 'riding' : queuedW ? 'queued' : paced ? 'paced' : never ? 'never' : 'next-turn';
   const w = { billed: woke, ...(queuedW ? { reserved: true, since: Number.isFinite(Number(queuedW.since)) ? Number(queuedW.since) : null } : {}), identity: woke && identity && identity.key ? { key: String(identity.key), name: String(identity.name || identity.key) } : null, delivered };
   if (paced && Number(paced.retryInMs) > 0) { w.retryInMs = Number(paced.retryInMs); if (Number.isFinite(Number(paced.retryAt))) w.retryAt = Number(paced.retryAt); }
   if (paced && paced.late === true) w.late = true;
   if (!woke && wake && wake.reason) w.reason = String(wake.reason);
   // the verdict promised a parked wake and nothing parked it: the sentence says what happened, never «sent in N s»
   if (steps.includes('park') && !paced && !woke && !riding) why = `${w.reason || 'the wake pace said no'} — not compacted`;
+  if (never) why = why.replace(BRIEF_GOES, '');
   const replyMode = NOTIFY_SET.has(reply) ? reply : null;
   const out = { target: t, compacted, compactionCounted: !!(charge && charge.counted), why, wake: w };
   if (replyMode) out.reply = { notify: replyMode, words: replyWords(replyMode) };   // verify r2: how the worker's reply reaches the dispatcher

@@ -136,15 +136,15 @@ function create({ read, needOf, running = () => new Set(), bytes = TAILS_BYTES, 
   const late = (gid) => loads.has(gid) && age(gid) >= lateMs;
   /** is a read of it under way, or in line? */
   const reading = (gid) => loads.has(gid);
-  /** why its last read failed, a moment ago → the error | null */
-  const failed = (gid) => { const f = failures.get(gid); if (f && clock() - f.at < FAILED_MS) return f.e; failures.delete(gid); return null; };
+  /** why its last read failed, a moment ago → the error | null. `since` (an instant of `now`): one that failed before it counts as none */
+  const failed = (gid, since = -Infinity) => { const f = failures.get(gid); if (f && clock() - f.at < FAILED_MS) return f.at > since ? f.e : null; failures.delete(gid); return null; };
   /** nobody of `gids` is let go until the answered function is called */
   function hold(gids) {
     for (const gid of gids) held.set(gid, (held.get(gid) || 0) + 1);
     let done = false;
     return () => { if (done) return; done = true; for (const gid of gids) { const n = held.get(gid) - 1; if (n) held.set(gid, n); else held.delete(gid); } fit(); };
   }
-  return { get, land, tell, forget, load, age, late, reading, failed, hold, stats: () => ({ groups: kept.size, bytes: total, reading: loads.size }) };
+  return { get, land, tell, forget, load, age, late, reading, failed, hold, now: clock, stats: () => ({ groups: kept.size, bytes: total, reading: loads.size }) };
 }
 
 module.exports = { create, TAILS_BYTES, LATE_MS, weightOf };

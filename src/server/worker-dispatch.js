@@ -224,11 +224,13 @@ function create({ activeSessions, getGroups = () => null, getSendUserInput = () 
     const hit = (post.woke || []).find((w) => w.member === cid), riding = !!(hit && hit.rides), woke = !!hit && !riding;   // `riding` (B-574d): the brief is on its way with another frame, no turn started for it
     const queuedW = (post.queued || []).find((w) => w.member === cid) || null;   // lane queued-is-not-woke: behind its running turn (reserved, billed by that unit)
     const ref = (post.refused || []).find((w) => w.member === cid) || null;
+    // NO TURN OF ITS OWN BRINGS IT EITHER (主开发 r18217): it left that group, muted it, or hears only its name there — «its next turn» would not be true. A refused wake says so itself; one that was not made is in `later` where its next turn has it
+    const never = !hit && !queuedW && (ref ? ref.never === true : Array.isArray(post.later) && !post.later.some((w) => w.member === cid));
     const reply = post.group && post.group.id ? await armReplyWake(ge, from, post.group.id) : null;   // verify r2 T2 FIRST: the worker's reply wakes the coordinator
     const record = M.dispatchRecord({
       target: { cid, name }, verdict, compaction, charge, waitMs, reply,
       identity: charge && charge.identity ? charge.identity : null,   // the slot the compaction's authorization resolved for this worker — the ladder's wake lands on the same identityOf(session); unknown when nothing was compacted
-      wake: { woke, riding, queued: queuedW ? { since: Number.isFinite(queuedW.since) ? queuedW.since : null } : null, paced: ref && ref.parked ? { retryInMs: ref.retryInMs, retryAt: ref.retryAt, ...(ref.refused === 'spend' ? { waitsLift: true } : {}), ...(ref.refused === 'log-late' ? { late: true } : {}) } : null, reason: woke || riding ? null : queuedW ? 'the worker is in a turn — the brief waits in its queue behind it' : (ref ? ref.reason : (wakeNow ? 'the worker gets it on its next turn' : verdict.why)) },
+      wake: { woke, riding, queued: queuedW ? { since: Number.isFinite(queuedW.since) ? queuedW.since : null } : null, paced: ref && ref.parked ? { retryInMs: ref.retryInMs, retryAt: ref.retryAt, ...(ref.refused === 'spend' ? { waitsLift: true } : {}), ...(ref.refused === 'log-late' ? { late: true } : {}) } : null, ...(never ? { never: true } : {}), reason: woke || riding ? null : queuedW ? 'the worker is in a turn — the brief waits in its queue behind it' : (ref ? ref.reason : never ? 'the worker is handed nothing from your direct group now: it muted it, or hears only its name there' : (wakeNow ? 'the worker gets it on its next turn' : verdict.why)) },
     });
     log(M.journalLine({ from, record, charge }));
     return { ok: true, record, post, attempt: nonce || null };
