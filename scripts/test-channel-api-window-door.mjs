@@ -176,7 +176,7 @@ const endsRun = (CGMod = CGM) => {
   ok(!red.removed && !red.lowered && !red.pruneSave, 'RED ⑦ a tier save that keeps every window: the tier removed or lowered keeps its hour, and an ended one stays', red);
   // 主开发 r13977 K1 (a): RED — the release's removal (its hour windows end, its TIERS stay), a placed change of the tip's line in a copy
   const KeepsTier = M7.load('src/server/channels-grants.js', anchored(fs.readFileSync(path.join(ROOT, 'src/server/channels-grants.js'), 'utf8'),
-    "    { const [api] = s.rowsFor(DOORS.api, String(adapterId)); if (api) list.push({ door: DOORS.api, resource: String(adapterId), to: [], except: [], removeExcept: storedExcept(s, DOORS.api, String(adapterId)) }); }",
+    "    { const [api] = s.rowsFor(DOORS.api, String(adapterId)); if (api) list.push({ door: DOORS.api, resource: String(adapterId), to: [], except: [], removePlaces: true, removeExcept: storedExcept(s, DOORS.api, String(adapterId)) }); }",
     "    { const [api] = s.rowsFor(DOORS.api, String(adapterId)); if (api && Array.isArray(api.to) && api.to.some((e) => e && Array.isArray(e.windows) && e.windows.length)) list.push({ door: DOORS.api, resource: String(adapterId), to: api.to.map((e) => { if (!Array.isArray(e.windows)) return e; const { windows, ...rest } = e; return rest; }).filter((e) => e.tier), except: Array.isArray(api.except) ? api.except : [], removeExcept: [] }); }",
     'the removal keeps the tiers (the release)'), 'keeps-tier');
   const redK1 = endsRun(KeepsTier);

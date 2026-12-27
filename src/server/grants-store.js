@@ -27,7 +27,7 @@
  *    exception away (a row whose resource is gone, a config import that replaces it, a member the owner picked itself)
  *    names it; `remove` (the resource is gone) names the whole row by its call.
  *  · SO DOES A PLACE IN A TEAM (row B-5418, GM.placesCarried): whoever leads it, and a share between two members. A write that names none of those the row holds keeps them, `removePlaces` (principal keys) takes one away,
- *    and a list that is emptied keeps them too. Every Save inherits it: a page that draws them beside its list, and a door that maps a row into its own words.
+ *    and a list that is emptied keeps them too; `removePlaces: true`: the thing itself is gone, and its row goes whole (as `remove` says by its call). Every Save inherits it: a page that draws them beside its list, and a door that maps a row into its own words.
  *  · A PAGE'S SAVE IS OVER THE ROW IT READ (row B-708a, PURE src/grant-save.js): a door that hands on what a page sent says `base`, the stamp that page was given with the row (`stampOf`);
  *    null: the page says none, and such a save may only take away. Judged against the row as it stands, in the same turn as the write. A writer of the hub's own says no `base` at all.
  *  · FAIL CLOSED: an unreadable grants.json (not missing — unparsable / unreadable) makes every `rowsFor` answer ONE
@@ -372,7 +372,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     // standing request, an agent's ask never write one. r5931 M5: a write that only ENDS windows (leaves them out) is any writer's
     if (door === 'channel-api' && !windowDoor && addsWindow(was, v.row)) return { ok: false, code: 'window_one_door', error: 'an hour window is written by its own door only (a card\'s «Allow for 1 hour», its revoke) — nothing was written' };
     // lane lg-group-parents: «仅本组» leaves by name only (GM.onlyCarried) — a write silent on the flag keeps it; a marked entry ⇒ only_unnamed
-    const co = GM.onlyCarried(was, GM.placesCarried(was, to, removePlaces));   // (and row B-5418: a place in a team leaves it by its name only, too)
+    const co = GM.onlyCarried(was, GM.placesCarried(was, to, removePlaces, door));   // (and row B-5418: a place in a team leaves it by its name only, too)
     if (co.refused) return { ok: false, code: 'only_unnamed', error: GM.ONLY_UNNAMED_WORDS, principal: co.refused };
     if (co.to !== to) { v = GM.validateWrite(door, resource, { to: co.to, except, rule, blocks, cleared }, { at, by, standingLinks }); if (!v.ok) return v; }
     if (base !== undefined) { const { ok, ...no } = GS.saveVerdict({ base, was, next: v.row, judge }); if (!ok) return { ok, ...no, error: OVER_WORDS[no.code] }; }   // row B-708a
@@ -451,7 +451,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
    *  along, as at a changed id (moveAll): a write that fails takes back what somebody gave there a moment before, and nothing else. Both names are owed. Over a name that has a row, or had one a moment ago, it is a change like any other */
   api.goesOn = (door, from, to, by = 'user') => {
     const a = keyOf(door, String(from)), b = keyOf(door, String(to)), r = rows.get(a), free = !owed && !unreadable && a !== b && ![rows, open, doubt].some((m) => m.has(b)); if (!r) return { ok: true, changed: [] };
-    const list = [{ door, resource: String(to), to: r.to, except: r.except || [] }, { door, resource: String(from), to: [], except: [], removeExcept: r.except || [] }], p = free ? plan(door, list[0].resource, list[0], String(by), now()) : null, goes = !!(p && p.ok && p.change);
+    const list = [{ door, resource: String(to), to: r.to, except: r.except || [] }, { door, resource: String(from), to: [], except: [], removePlaces: true, removeExcept: r.except || [] }], p = free ? plan(door, list[0].resource, list[0], String(by), now()) : null, goes = !!(p && p.ok && p.change);
     if (goes) {
       const as = (x) => { for (const f of ['was', 'had']) if (x[f]) x[f] = { ...x[f], resource: String(to) }; };
       for (const m of [open, doubt, ...(flying ? [flying.rows] : []), ...[...asked].map((x) => x.keys)]) { const x = m.get(a); if (!x) continue; [x].flat().forEach(as); m.delete(a); m.set(b, x); }
@@ -480,7 +480,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     if (owed) return owedRefusal();   // r12339
     if (unreadable) return { ok: false, code: 'store_unreadable', error: `${unreadable} — repair or move it aside first; nothing was written` };
     if (!GM.DOORS.includes(door)) return { ok: false, code: 'unknown_door', error: `no door "${String(door).slice(0, 40)}"` };
-    const p = plan(door, resource, { to: [], except: [] }, String(by || 'user'), now(), { named: false });   // the resource is gone: the call names the whole row
+    const p = plan(door, resource, { to: [], except: [], removePlaces: true }, String(by || 'user'), now(), { named: false });   // the resource is gone: the call names the whole row
     if (!p.ok) return p;
     if (!p.change) return { ok: true, changed: false, was: null, ...sameInTheAir(p.k, note) };
     land([{ ...p.change, note }]);

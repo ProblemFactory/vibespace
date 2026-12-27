@@ -632,12 +632,14 @@ function exceptUnnamed(was, except, removeExcept) {
 }
 const EXCEPT_UNNAMED_WORDS = 'this Save leaves out a conversation or Task Group you excluded (除了) without naming it — nothing was written; open the dialog again to see who is left out';
 /** A PLACE IN A TEAM LEAVES A ROW BY ITS NAME ONLY (row B-5418): whoever writes a list that names none of those the stored row has (a page that does not draw them, a door that maps the row into its own words) keeps them. `named` = the
- *  principal keys this write takes away. SO DOES A LIST THAT IS EMPTIED: who has the thing through a team stands beside it with a press of its own (src/lib/team-places.js); a page whose word is «Nobody» names them. → the list to
- *  store, the very same where nothing is carried */
-function placesCarried(was, to, named = []) {
-  const held = was && Array.isArray(was.to) && Array.isArray(to) ? was.to.filter(ofTeam) : []; if (!held.length) return to;
-  const said = new Set([...to.filter((e) => e && typeof e === 'object').map(principalKey), ...(Array.isArray(named) ? named.map(String) : [])]), kept = held.filter((e) => !said.has(principalKey(e)));
-  return kept.length ? [...to, ...kept] : to;
+ *  principal keys this write takes away. SO DOES A LIST THAT IS EMPTIED: who has the thing through a team stands beside it with a press of its own (src/lib/team-places.js); a page whose word is «Nobody» names them.
+ *  `named: true`: THE THING ITSELF IS GONE (a machine, an account, a rule, a key's grant, an entry): its row goes with everybody in it, for whatever has that name next starts with nobody. A row of a KEY is its receiver's: where
+ *  only shares are left in it whoever passed it on has it no more, and they go too. → the list to store, the very same where nothing is carried */
+function placesCarried(was, to, named = [], door = '') {
+  if (named === true || !Array.isArray(to)) return to;
+  const held = was && Array.isArray(was.to) && Array.isArray(to) ? was.to.filter(ofTeam) : [], said = new Set([...to.filter((e) => e && typeof e === 'object').map(principalKey), ...(Array.isArray(named) ? named.map(String) : [])]), kept = held.filter((e) => !said.has(principalKey(e)));
+  const all = kept.length ? [...to, ...kept] : to;
+  return door === 'automation-key-use' && all.length && all.every((e) => e && e.kind === 'member') ? [] : all;
 }
 /**
  * «仅本组» LEAVES BY NAME ONLY (lane lg-group-parents — the U1 read, MAJOR 2: a dialog or a verb that never knew the flag would

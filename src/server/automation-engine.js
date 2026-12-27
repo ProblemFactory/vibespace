@@ -559,7 +559,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
   }
   // lane held-except-doors: a grant taken back takes its exceptions with it — named (the ONE writer refuses an unnamed drop)
   const heldExcept = (door, id) => { const st = grantsOf(); const [r] = st ? st.rowsFor(door, id) : []; return (r && Array.isArray(r.except) && r.except) || []; };
-  const dropRows = (gs, by) => writeRows(gs.flatMap((g) => [{ door: 'automation-key-use', resource: g.id, to: [], except: [], removeExcept: heldExcept('automation-key-use', g.id) }, { door: 'automation-key-reach', resource: g.id, to: [], except: [], removeExcept: heldExcept('automation-key-reach', g.id) }]), by);
+  const dropRows = (gs, by) => writeRows(gs.flatMap((g) => [{ door: 'automation-key-use', resource: g.id, to: [], except: [], removePlaces: true, removeExcept: heldExcept('automation-key-use', g.id) }, { door: 'automation-key-reach', resource: g.id, to: [], except: [], removePlaces: true, removeExcept: heldExcept('automation-key-reach', g.id) }]), by);
   const OPENED_MAX = 2000;   // rows kept, newest last (a dispatcher's workers over months — a few hundred)
   /** THE BOUND over the opened rows: past it the rows of conversations SET ASIDE go, the oldest first, and no other: a row cut is a conversation its opener can no
    *  longer end, rename or put away (the release cut the oldest, whatever it was). Where all of them stand, and where the list of those set aside

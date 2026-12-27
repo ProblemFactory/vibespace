@@ -312,7 +312,7 @@ class ExitProxyManager {
       const named = (id) => { try { return !!(this.hosts && typeof this.hosts.namedByCopy === 'function' && this.hosts.namedByCopy(id)); } catch { return true; } };   // B-f276 family unit 2 (r3115 (2)): a machine a kept copy of torn hosts.json names keeps its lists
       const gone = g.rowsOfDoor('exit').filter((r) => { const id = String(r.resource).replace(/:(use|run)$/, ''); return !ids.has(id) && !named(id); });
       if (!gone.length) return 0;
-      const w = g.setMany(gone.map((r) => ({ door: 'exit', resource: r.resource, to: [], except: [], removeExcept: r.except || [] })), 'machine-removed');   // lane held-except-doors: the machine is gone — its exceptions go by name
+      const w = g.setMany(gone.map((r) => ({ door: 'exit', resource: r.resource, to: [], except: [], removePlaces: true, removeExcept: r.except || [] })), 'machine-removed');   // lane held-except-doors: the machine is gone — its exceptions go by name
       return w.ok ? gone.length : 0;
     } catch (e) { this.log(`the lists of a removed machine were not pruned: ${e && e.message}`); return 0; }
   }
@@ -336,15 +336,15 @@ class ExitProxyManager {
     const recs = Array.isArray(bundle && bundle.hosts) ? bundle.hosts.filter((h) => h && typeof h.id === 'string' && h.id) : [];
     const rows = Array.isArray(bundle && bundle.grants) ? bundle.grants.filter((r) => r && r.door === 'exit') : GM.rowsOfHosts(recs).rows;
     const list = [];
-    // lane held-except-doors: the import REPLACES each list — every exception the stored row holds is named as replaced
+    // lane held-except-doors: the import REPLACES each list — every exception the stored row holds is named as replaced (and every place in a team, row B-5418)
     const heldOf = (res) => { const [cur] = g.rowsFor('exit', res); return cur && Array.isArray(cur.except) ? cur.except : []; };
     for (const h of recs) for (const grant of E.GRANTS) {
       const r = rows.find((x) => x.resource === `${h.id}:${grant}`);
-      list.push({ door: 'exit', resource: `${h.id}:${grant}`, to: r && Array.isArray(r.to) ? r.to : [], except: r && Array.isArray(r.except) ? r.except : [], removeExcept: heldOf(`${h.id}:${grant}`) });
+      list.push({ door: 'exit', resource: `${h.id}:${grant}`, to: r && Array.isArray(r.to) ? r.to : [], except: r && Array.isArray(r.except) ? r.except : [], removePlaces: true, removeExcept: heldOf(`${h.id}:${grant}`) });
     }
     // the import REPLACES the machines: a machine it does not carry has no list any more
     const kept = new Set(list.map((x) => x.resource));
-    for (const r of g.rowsOfDoor('exit')) if (!kept.has(r.resource) && !recs.some((h) => String(r.resource).startsWith(`${h.id}:`))) list.push({ door: 'exit', resource: r.resource, to: [], except: [], removeExcept: r.except || [] });
+    for (const r of g.rowsOfDoor('exit')) if (!kept.has(r.resource) && !recs.some((h) => String(r.resource).startsWith(`${h.id}:`))) list.push({ door: 'exit', resource: r.resource, to: [], except: [], removePlaces: true, removeExcept: r.except || [] });
     return g.setMany(list, by);
   }
   _online(h) { return h.transport === 'dial' ? !!h.online : true; } // ssh probed at use time

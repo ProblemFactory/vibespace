@@ -186,7 +186,9 @@ console.log('⑤ WHAT THE LOGIN HOLDS — its two-step code bound or unbound by 
   //   stubbed i18n.js and PURE may-use-model.js alone, so the stubbed bundles carry it
   const WORDS = fs.readFileSync(path.join(REPO, 'src/lib/task-delete-words.js'), 'utf8').split('\n').filter((l) => /^import /.test(l)).map((l) => (/from '([^']+)'/.exec(l) || [])[1]).sort();
   ok(WORDS.join() === '../may-use-model.js,./i18n.js', 'the words of a gone group import i18n.js and the PURE model alone', WORDS);
-  ok(JSON.stringify(imports) === JSON.stringify(['./i18n.js', './person-input.js', './task-delete-words.js', './use-login-words.js', './utils.js', './vault-otp-field.js', './vault-totp-row.js']) && !/agoText/.test(ROW.split('\n').filter((l) => /^import /.test(l)).join('\n'))
+  // + ./team-words.js (row B-5418: somebody has the login through a team, `teamChip`): words, no dialog — it imports i18n.js and the names of the agent programs alone, so the stubbed bundles carry it
+  const TEAM = fs.readFileSync(path.join(REPO, 'src/lib/team-words.js'), 'utf8').split('\n').filter((l) => /^import /.test(l)).map((l) => (/from '([^']+)'/.exec(l) || [])[1]).sort(); ok(TEAM.join() === './agent-meta.js,./i18n.js', 'the words of a team import i18n.js and the names of the agent programs alone', TEAM);
+  ok(JSON.stringify(imports) === JSON.stringify(['./i18n.js', './person-input.js', './task-delete-words.js', './team-words.js', './use-login-words.js', './utils.js', './vault-otp-field.js', './vault-totp-row.js']) && !/agoText/.test(ROW.split('\n').filter((l) => /^import /.test(l)).join('\n'))
     && !/^import /m.test(fs.readFileSync(path.join(REPO, 'src/lib/use-login-words.js'), 'utf8')),
     'the row module imports no dialog and nothing new (the paste box and the login card bundle it with a stubbed utils.js) — the window hands it `held` and the openers', imports);
 }

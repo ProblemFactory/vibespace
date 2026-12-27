@@ -109,8 +109,8 @@ for (const [type, D] of Object.entries(DOORS)) {
   ok(same(shared, is(IN, IN, NO)) && moved.two === IN && moved.lead === NO, `② ${type}: …the lead lets a member use it, and whoever leads next has it instead`, { shared, moved });
   await D.clear(); const b = await press('lead', { place: SAID.lead, alone: true }); D.add(share('one', 'lead')); const only = await D.all();
   ok(b.r.ok === true && same(b.row, [`${POST} alone`]) && same(only, is(IN, NO, NO)), `② ${type}: «Only the lead» is the same place, and a share of it holds for nobody`, { b, only });
-  await D.clear(); const c = await press('one', { place: SAID.one }); D.add(share('two', 'one')); const its = await D.all();
-  ok(c.r.ok === true && same(c.row, [`conversation:${WHO.one}`]) && same(its, is(NO, IN, IN)), `② ${type}: a member asked: it is given by its name, and it may let another one use it`, { c, its });
+  await D.clear(); const c = await press('one', { place: SAID.one }); D.add(share('two', 'one')); const its = await D.all(), key1 = type === 'automation-ask';   // (主开发 r18473: a key is passed on by whoever leads, and by nobody else)
+  ok(c.r.ok === true && same(c.row, [`conversation:${WHO.one}`]) && same(its, is(NO, IN, key1 ? NO : IN)), `② ${type}: a member asked: it is given by its name, and it may ${key1 ? 'use it, and pass a key on to nobody' : 'let another one use it'}`, { its, row: c.row, r: c.r });
   await D.clear(); const d = await press('one', { place: SAID.one, alone: true }); D.add(share('two', 'one')); const alone = await D.all();
   ok(d.r.ok === true && same(d.row, [`conversation:${WHO.one} alone`]) && same(alone, is(NO, IN, NO)), `② ${type}: «Only this one» keeps it there`, { d, alone });
   await D.clear(); const e = await press('out', { alone: true }), other = await D.all(); await D.clear(); const f = await press('lead', {});
@@ -121,9 +121,10 @@ for (const [type, D] of Object.entries(DOORS)) {
 
 console.log('③ the place is another by then');
 for (const [type, D] of Object.entries(DOORS)) {
-  lead('lead'); await D.clear(); const a = await D.ask('one'), wrong = await a.press({ place: `${T}:lead` }), none = listed(D.row()), stands = a.item();
+  lead('lead'); await D.clear(); const a = await D.ask('one'), wrong = await a.press({ place: `${T}:lead` }), none = listed(D.row()), stands = { ...a.item() };   // (as it is now: the tray writes in the very item)
+ 
   flags.unread = true; const dark = await a.press({ place: `${T}:member` }); flags.unread = false; const still = listed(D.row()), then = await a.press({ place: `${T}:member` });
-  ok(wrong.ok === false && wrong.code === 'place_moved' && dark.code === 'place_unread' && same([none, still], [[], []]) && !!stands && stands.status === 'open' && then.ok === true && same(listed(D.row()), [`conversation:${WHO.one}`]), `③ ${type}: refused by name while the card says another place, or nobody can say; nothing is written, and the same ask is answered afterwards`, { wrong, dark, none, still, then });
+  ok(wrong.ok === false && wrong.code === 'place_moved' && dark.code === 'place_unread' && same([none, still], [[], []]) && stands.status === 'open' && then.ok === true && same(listed(D.row()), [`conversation:${WHO.one}`]), `③ ${type}: refused by name while the card says another place, or nobody can say; nothing is written, and the same ask is answered afterwards`, { stands: stands.status, row: listed(D.row()), none, still, wrong, dark, then: then.code || then.ok });
   await D.clear();
 }
 {
@@ -142,7 +143,7 @@ for (const type of ['browser-grant', 'vault-grant-ask']) {
 for (const [type, D] of Object.entries(DOORS)) {
   if (type === 'automation-ask' || type === 'secret-request') continue;   // (each ask there is a key or a login of its own)
   lead('lead'); await D.clear(); const a = await D.ask('one'); await a.press({ place: `${T}:member`, alone: true }); D.add(share('two', 'one')); const g = toOf({ place: `${T}:member` })(WHO.one, 'One').to;
-  if (type === 'browser-grant') keeper.letAsker(PROFILE, bk('one'), () => ({ ok: true, to: g, for: WHO.one })); else if (type === 'vault-grant-ask') D.add(g); else src('server/channels-grants.js').setLevel(D.res[1], { kind: 'agent', id: WHO.one }, 'visible', { whom: g });
+  if (type === 'browser-grant') keeper.letAsker(PROFILE, bk('one'), () => ({ ok: true, to: g, for: WHO.one })); else if (type === 'vault-grant-ask') D.add(g); else { const w = src('server/channels-grants.js').create({ grants: () => grants }).setLevel(D.res[1], { kind: 'agent', id: WHO.one }, 'visible', { whom: g }); if (!w.ok) throw new Error(`the chat is given once more: ${w.code}`); }
   const now = await D.all(); ok(now.one === IN && now.two === NO, `④ ${type}: what was given to one alone stays so when it is given once more without that word`, { now, row: listed(D.row()) });
   await D.clear();
 }

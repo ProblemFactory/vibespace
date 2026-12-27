@@ -2,7 +2,7 @@
 // test-team-rights-doors — A SHARE IN A TEAM, AT THE REAL DOORS (row B-5418, 主开发 r18278 (4), lane bl-design): the Task Group store, the live conversations, the one store of the grants, and each door's own engine with its own judge.
 // The reading itself, and its laws, are test-grant-held's; here is that a door asks it, at every verdict, and that its own Save loses nothing.
 //   ① the table names every door whose rows may name a place in a team (grant-model TEAM_DOORS), each asked by its own verdict
-//   ② whoever leads now, and whom it shares with; another leads, one leaves, the team is put away: the same row, no write of it
+//   ② whoever leads now, and whom it shares with; another leads, the team is put away and brought back: the same row, no write of it. A member that leaves leaves its shares: it comes back without them
 //   ③ RED, every door: over a store that answers the row as stored instead, nobody of the team is let in: a place is no name, and a share that nobody worked out is «not known»
 //   ④ a Save by the door's own road, silent on the team, loses none of it, and neither does one that leaves nobody on the list: who has the thing through a team goes by its name. Where the page has a word for it, a machine's
 //     «Nobody», it means these too; a key's grant that is taken goes whole
@@ -13,6 +13,7 @@
 //   ⑩ an automation key: a share stands in the row of whoever shares it, with that grant's mode and reach, and goes with it
 //   ⑪ a vault entry: the seal is looked at before anything is worked out; hosts and ends only get narrower; an hour's leave is one conversation's; a use is counted for the place
 //   ⑫ NOT FOR THIS ONE, at every door: the team has the thing by its group's own entry and by a share, and the member it is kept from has neither, until the word is taken back; RED: a door whose list of that member does not say it
+//   ⑭ a thing that is gone (a machine, an account, a key, an entry) takes its row with everybody in it: what has its name next starts with nobody
 //   ⑨ the chats: one of them shared by whoever has the whole account, by a rule too; what is said of one chat is what holds there; sending with nobody asked, and a watch, go the same way
 // Run: node scripts/test-team-rights-doors.mjs
 import { anchored } from './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
@@ -20,7 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
-import { REPO, src, flags, finish, GM, key, WHO, IDS, real, tasks, T, post, share, conv, TEAM, keeps, lets, IN, NO, WAIT, said, ends, PROFILE, bk, keeperOf, keeper, SITE, login, logins, loginAsk, FEED, OPS, NEWS, channels, asker, reads, automation, minted, given, caller, uses, SECRET, API, MORE, U, sealed, facts, runs, seals, saves, DOORS, asked, is, lays, put, places, clears, BOTH } from './team-doors-world.mjs';
+import { REPO, src, flags, finish, GM, key, WHO, IDS, real, grants, tasks, T, post, share, conv, TEAM, keeps, lets, IN, NO, WAIT, said, ends, exit, PROFILE, bk, keeperOf, keeper, SITE, login, logins, loginAsk, FEED, OPS, NEWS, channels, asker, reads, automation, minted, given, caller, uses, SECRET, API, MORE, U, sealed, facts, runs, seals, saves, DOORS, asked, is, lays, put, places, clears, BOTH } from './team-doors-world.mjs';
 const { ok, report } = checker(), J = JSON.stringify, same = (a, b) => J(a) === J(b);
 
 console.log('① the table');
@@ -38,9 +39,10 @@ for (const [name, d] of Object.entries(DOORS)) {
   const step = async (words, w) => { got.push([words, await asked(d)]); want.push([words, w]); };
   await step('as it is given', is(IN, IN, NO));
   tasks.setTeamLead(T, key(WHO.two)); await step('another leads', is(NO, NO, IN));
-  tasks.setTeamLead(T, key(WHO.lead)); tasks.unbind(T, key(WHO.one), { by: 'person' }); await step('the member left', is(IN, NO, NO)); tasks.bind(T, key(WHO.one), { by: 'person' });
-  tasks.update(T, { archived: true }); await step('the team is put away', is(NO, NO, NO)); tasks.update(T, { archived: false }); await step('and brought back', is(IN, IN, NO));
-  ok(same(got, want) && J(real.rowsFor(d.row[0], d.row[1])) === stored, `② ${name}: whoever leads now and the one it shares with, five times over one row that nobody wrote again`, got.filter((g, i) => !same(g, want[i])));
+  tasks.setTeamLead(T, key(WHO.lead)); tasks.update(T, { archived: true }); await step('the team is put away', is(NO, NO, NO)); tasks.update(T, { archived: false }); await step('and brought back', is(IN, IN, NO));
+  ok(same(got, want) && J(real.rowsFor(d.row[0], d.row[1])) === stored, `② ${name}: whoever leads now and the one it shares with, four times over one row that nobody wrote again`, got.filter((g, i) => !same(g, want[i])));
+  tasks.unbind(T, key(WHO.one), { by: 'person' }); const out = await asked(d); tasks.bind(T, key(WHO.one), { by: 'person' }); const again = await asked(d), left = places(d); ok(same([out, again], [is(IN, NO, NO), is(IN, NO, NO)]) && same(left, [BOTH[0]]), `② ${name}: the member leaves, and comes back: it has nothing of the team's until somebody shares it anew, and the lead keeps its own`, { out, again, left });
+  put(d, [post, share('one', 'lead')]);
   flags.blind = true; const dark = await asked(d); flags.blind = false; ok(same(dark, is(NO, d.hides ? NO : WAIT, NO)), `③ RED, ${name} (it judges the row as it is stored): the lead is let in by nothing, and of the member it cannot say`, dark);
   if (d.also) ok(d.also(), `${name}: its page reads the row as stored, and no line of it is a person of the team`);
   const s = await d.save(), after = places(d); ok((!s || s.ok !== false) && same(after.sort(), [...BOTH].sort()) && same(await asked(d), is(IN, IN, NO, IN)), `④ ${name}: a Save that adds one and says nothing of the team keeps both, and all three are let in`, { s, after, now: await asked(d) });
@@ -142,6 +144,22 @@ console.log('⑬ a machine\'s page that stands open');
   ok(bare === led && none === 'empty_list' && other === 'done' && same(places(E), [BOTH[0]]), '⑬ its form is not told that the list was changed when a lead gets it, and saves with nobody picked; where nobody has it by a team that is asked for', { bare, led, none, other, row: places(E) });
   const X = src('exit-reach.js'), RX = mutantCopies('team-doors-stamp', REPO).load('src/exit-reach.js', anchored(fs.readFileSync(path.join(REPO, 'src/exit-reach.js'), 'utf8'), "g.places && g.mode === 'only' && !g.who.length ? 'nobody' : g.mode", 'g.mode', 'the form of a lead'), 'stamped'), a = exit.view('host-1').access;
   ok(X.exitStamp(a) === bare && RX.exitStamp(a) !== bare, '⑬ RED (the word «only» of a list with nobody picked is a line of it): the open form is told that somebody changed it', { now: X.exitStamp(a), red: RX.exitStamp(a) }); await clears(E);
+}
+console.log('⑭ a thing that is gone');
+{
+  const CF = 'src/server/channels-grants.js', CG = src('server/channels-grants.js'), names = (door, res) => (real.rowsFor(door, res)[0] || { to: [] }).to.map(GM.principalKey), pair = (door, res, more = {}) => { lays(door, res, [post, share('one', 'lead')].map((e) => ({ ...e, ...more }))); return () => names(door, res); }, two = { level: 'visible', authority: 'draft' };
+  /** each road by which a thing goes, over a row that only the team has → who is in it afterwards */
+  const goes = {
+    'a machine that is removed': () => { const now = [pair('exit', 'host-1:run'), pair('exit', 'host-1:use')], was = exit.hosts; exit.hosts = { ...was, list: () => [] }; try { exit.pruneLists(); } finally { exit.hosts = was; } return now; },
+    'an account of the channels': (Mod = CG) => { const now = [pair('channel-reach', `account:${FEED}`, two), pair('channel-reach', `conversation:${FEED}/${OPS}`, two), pair('channel-api', FEED, { tier: 'read' })]; Mod.create({ grants: () => grants }).removeAccount(FEED); return now; },
+    'a rule over many chats': (Mod = CG) => { const now = [pair('channel-reach', Mod.RES.rule('gp-0123456789ab'), two)]; Mod.create({ grants: () => grants }).removeRule('gp-0123456789ab'); return now; },
+    'an automation key': async () => { const k = minted('Gone runs'), g = given(k, 'post'), now = [pair('automation-key-use', g)]; const r = await automation.revoke(k); if (!r.ok) throw new Error(`the key is revoked: ${r.code}`); return now; },
+    'an entry of the vault': () => { put(DOORS['vault-use'], [post, share('one', 'lead')]); sealed.drop(SECRET); return [() => names('vault-use', SECRET)]; },
+    'its last place by its name': () => { put(DOORS['vault-use'], [post]); sealed.revoke(SECRET, BOTH[0]); return [() => names('vault-use', SECRET)]; },
+  }, stays = {}; for (const [what, go] of Object.entries(goes)) { const left = (await go()).flatMap((f) => f()); if (left.length) stays[what] = left; }
+  ok(same(stays, {}), `⑭ ${Object.keys(goes).join(' · ')}: nobody is left in the row, whoever has it through a team neither`, stays);
+  const mute = mutantCopies('team-doors-gone', REPO).load(CF, fs.readFileSync(path.join(REPO, CF), 'utf8').split('removePlaces: true, ').join(''), 'a-row-stays'), red = ['an account of the channels', 'a rule over many chats'].map((w) => goes[w](mute).flatMap((f) => f()).length); ok(same(red, [6, 2]), '⑭ RED (the removal says nothing of the team): both stand in each of its rows, and the next account by that name is theirs', red);
+  for (const w of ['an account of the channels', 'a rule over many chats']) goes[w]();
 }
 await finish();
 report();

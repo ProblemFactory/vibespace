@@ -606,9 +606,9 @@ function create({ grants = null, dataDir = null, now = () => Date.now() } = {}) 
     // 主开发 r13977 K1 (round 316): A REMOVED ACCOUNT KEEPS NO GRANT OF ANY KIND — its raw-API tier row goes WHOLE (its tiers, its hour
     // windows, its exceptions), as its reach and watch rows do: that row is keyed by the account's id, and the next record to carry the
     // same id (a take-back, or the bare kind reused by another mailbox) must never inherit a tier the person never gave it
-    { const [api] = s.rowsFor(DOORS.api, String(adapterId)); if (api) list.push({ door: DOORS.api, resource: String(adapterId), to: [], except: [], removeExcept: storedExcept(s, DOORS.api, String(adapterId)) }); }
+    { const [api] = s.rowsFor(DOORS.api, String(adapterId)); if (api) list.push({ door: DOORS.api, resource: String(adapterId), to: [], except: [], removePlaces: true, removeExcept: storedExcept(s, DOORS.api, String(adapterId)) }); }
     for (const door of [DOORS.reach, DOORS.watch]) {
-      for (const res of [RES.account(adapterId), RES.accountUser(adapterId), ...patternIds.map(RES.rule), ...resourcesOf(door, `conversation:${adapterId}/`)]) if (doorIndex(door).rows.has(res)) list.push({ door, resource: res, to: [], except: [], removeExcept: storedExcept(s, door, res) });   // lane held-except-doors: the account is gone — its exceptions go by name
+      for (const res of [RES.account(adapterId), RES.accountUser(adapterId), ...patternIds.map(RES.rule), ...resourcesOf(door, `conversation:${adapterId}/`)]) if (doorIndex(door).rows.has(res)) list.push({ door, resource: res, to: [], except: [], removePlaces: true, removeExcept: storedExcept(s, door, res) });   // lane held-except-doors: the account is gone — its exceptions go by name
     }
     return list.length ? s.setMany(list, by) : { ok: true, changed: [] };
   }
@@ -617,7 +617,7 @@ function create({ grants = null, dataDir = null, now = () => Date.now() } = {}) 
     const s = S();
     if (!s) return { ok: false, code: 'store_unreadable', error: 'the grants store is not available — nothing was written' };
     const res = RES.rule(patternId);
-    const list = [DOORS.reach, DOORS.watch].filter((d) => doorIndex(d).rows.has(res)).map((door) => ({ door, resource: res, to: [], except: [], removeExcept: storedExcept(s, door, res) }));   // lane held-except-doors: the rule is gone — by name
+    const list = [DOORS.reach, DOORS.watch].filter((d) => doorIndex(d).rows.has(res)).map((door) => ({ door, resource: res, to: [], except: [], removePlaces: true, removeExcept: storedExcept(s, door, res) }));   // lane held-except-doors: the rule is gone — by name
     return list.length ? s.setMany(list, by) : { ok: true, changed: [] };
   }
 
