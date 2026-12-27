@@ -2371,7 +2371,7 @@ function serveSocks(mux, msg) {
         const cmd = buf[1], atyp = buf[3];
         let host, portOff;
         if (atyp === 0x01) { if (buf.length < 10) return; host = `${buf[4]}.${buf[5]}.${buf[6]}.${buf[7]}`; portOff = 8; }
-        else if (atyp === 0x03) { const l = buf[4]; if (buf.length < 7 + l) return; host = buf.subarray(5, 5 + l).toString('utf8'); portOff = 5 + l; }
+        else if (atyp === 0x03) { if (buf.length < 5) return; const l = buf[4]; if (buf.length < 7 + l) return; host = buf.subarray(5, 5 + l).toString('utf8'); portOff = 5 + l; }
         else if (atyp === 0x04) { if (buf.length < 22) return; const p = []; for (let i = 0; i < 16; i += 2) p.push(buf.readUInt16BE(4 + i).toString(16)); host = p.join(':'); portOff = 20; }
         else { try { c.write(REPLY(0x08)); c.destroy(); } catch { } return; } // atyp not supported
         const port = buf.readUInt16BE(portOff);

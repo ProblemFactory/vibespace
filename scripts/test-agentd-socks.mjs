@@ -114,6 +114,27 @@ try {
   try { await socksHttpGet('127.0.0.1', deadPort, '/x', false); } catch (e) { refused = e.message; }
   check('CONNECT to a dead port returns a SOCKS failure (no hang)', verdictOf(/reply code/.test(refused)), refused);
 
+  // 4b) an ask that comes in pieces is waited for, wherever it is cut, and the agent goes on (主开发 r18565)
+  const piecesOf = (host, byName) => { const n = Buffer.from(host); return Buffer.concat([Buffer.from([5, 1, 0, byName ? 3 : 1]), byName ? Buffer.concat([Buffer.from([n.length]), n]) : Buffer.from(host.split('.').map(Number)), Buffer.from([ORIGIN_PORT >> 8, ORIGIN_PORT & 255])]); };
+  /** one ask over `link` ({ write, close, onData, onClose }), its first `cut` bytes first → the code it is answered with, or why none */
+  const askedIn = (link, ask, cut) => new Promise((yes) => {
+    let acc = Buffer.alloc(0), step = 0; const end = (c) => { clearTimeout(t); try { link.close(); } catch { } yes(c); }, t = setTimeout(() => end('no answer'), 4000);
+    link.onClose = () => end('closed'); link.onData = (b) => { acc = Buffer.concat([acc, b]); if (step === 0 && acc.length >= 2) { acc = acc.subarray(2); step = 1; link.write(ask.subarray(0, cut)); setTimeout(() => { try { link.write(ask.subarray(cut)); } catch { } }, 40); } if (step === 1 && acc.length >= 2) end(acc[1]); };
+    link.write(Buffer.from([5, 1, 0]));
+  });
+  const got = {}; for (const [host, byName] of [['127.0.0.1', false], ['localhost', true]]) { const ask = piecesOf(host, byName); got[host] = []; for (let cut = 1; cut < ask.length; cut++) got[host].push(await dm.tcpForward(devSocksPort).then((h) => askedIn(h, ask, cut), (e) => `no link: ${e.message}`)); }
+  check('an ask that comes in two pieces is waited for, by address and by name, wherever it is cut', got['127.0.0.1'].length === 9 && got.localhost.length === 15 && [...got['127.0.0.1'], ...got.localhost].every((c) => c === 0), JSON.stringify(got));
+  const still = await socksHttpGet('127.0.0.1', ORIGIN_PORT, '/still', false).catch((e) => e.message); check('…and the same door of the same agent answers behind them', still.includes('EGRESS_OK:/still'), JSON.stringify(still.slice(0, 80)));
+  {
+    // the RED: this very door by its text, without the wait, in this process
+    const src = fs.readFileSync(path.join(repo, 'src/agentd/agentd.js'), 'utf8'), at = src.indexOf('function serveSocks(mux, msg) {'), text = src.slice(at, src.indexOf('\n}\n', at) + 2), WAIT = 'if (buf.length < 5) return; ';
+    check('ANCHOR: the door\'s text is found, and its wait stands in it once', at > 0 && text.split(WAIT).length === 2);
+    const falls = async (t) => { const held = new Map(), port = await new Promise((yes) => new Function('require', 'socksServers', 'log', `${t}\nreturn serveSocks;`)(require, held, () => { })({ control: (m) => yes(m.port) }, { id: 1 })), ask = piecesOf('localhost', true), out = [];
+      for (let cut = 1; cut < 6; cut++) { let fell = false; const hear = () => { fell = true; }; process.on('uncaughtException', hear); const s = net.connect(port, '127.0.0.1'), link = { write: (b) => s.write(b), close: () => s.destroy() }; s.setNoDelay(true); s.on('data', (b) => link.onData(b)); s.on('close', () => link.onClose()); s.on('error', () => { }); await Promise.race([askedIn(link, ask, cut), new Promise((r) => setTimeout(r, 600))]); link.close(); process.removeListener('uncaughtException', hear); out.push(fell); }
+      held.get(port).server.close(); return out; };
+    const as = await falls(text), red = await falls(text.replace(WAIT, '')); check('RED (the piece is not waited for): the process that holds the door falls; as shipped it never does', as.every((x) => x === false) && red.some((x) => x === true), JSON.stringify({ as, red }));
+  }
+
   // 5) unserve-socks stops the device server
   const un = await dm.unserveSocks(devSocksPort);
   check('unserve-socks closes the device SOCKS server', gateOf(un) && un.closed === true, JSON.stringify(un));
