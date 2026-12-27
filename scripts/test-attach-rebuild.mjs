@@ -3413,21 +3413,27 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
         // THE ANSWER IS MADE IN A TURN OF ITS OWN (主开发 r18380, row B-88e9): the last stretch of a long reading, what the answer asks of every record, and the answer each hold the loop a while; in one turn everybody else waited for all three.
         // Told in turns of the loop: how many lie between the history standing and the records being asked, and between that and the answer. Whoever ends in one of them gets no answer. RED: a copy without the turns; one that waits behind its look at who still lives
         const APART = WSsrc.split('\n').find((x) => x.includes('await nextTurn(); if (typeof sm.askAhead')), LIVES = '                // A kill / CLI exit can land during the (now non-blocking)\n', DRAWN = '                // B-54e3 unit 7 (主开发 r15241): DRAWN';
-        const inTurns = async (WSHx, tag, { ahead = true, ends = false } = {}) => {
+        const inTurns = async (WSHx, tag, { ahead = true, act = null, when = 'second' } = {}) => {   // `act`: what comes in one of the two waits, the first or the second
           LLQ.resetLoadLine(); LLQ.setLoadLineBound(2);
           let turn = 0, on = true, stood = null, asked = null, sent = null; const tick = () => { turn++; if (on) setImmediate(tick); };
-          const R = rigB(WSHx, 1, tag, { full: makeRecords(40), ahead: ahead ? () => { asked = turn; if (ends) R.sessions.delete(sid); } : null }), sid = R.sids[0], s = R.sessions.get(sid), A = R.connect(), send = A.sock.send;
-          let loaded = false; Object.defineProperty(s, '_historyLoaded', { configurable: true, get: () => loaded, set: (v) => { if (v && stood === null) stood = turn; loaded = v; } });
+          const R = rigB(WSHx, 1, tag, { full: makeRecords(40), ahead: ahead ? () => { asked = turn; if (act && when === 'second') act(R, A); } : null }), sid = R.sids[0], s = R.sessions.get(sid), A = R.connect(), send = A.sock.send;
+          let loaded = false; Object.defineProperty(s, '_historyLoaded', { configurable: true, get: () => loaded, set: (v) => { if (v && stood === null) { stood = turn; if (act && when === 'first') setImmediate(() => act(R, A)); } loaded = v; } });
           A.sock.send = (t) => { const f = JSON.parse(t); if (f.type === 'attached' || f.code === 'ended-during-attach') sent = sent || { f, turn }; send(t); };
           setImmediate(tick);
-          try { A.h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: 1, caps: SHOW_CAPS, seen: true })); await until(() => sent !== null, 4000); } finally { on = false; }
-          if (!sent || stood === null) return 'no answer';
-          return `${sent.f.type === 'attached' ? `${(sent.f.messages || []).length > 0 ? 'its cards' : 'no card'}` : sent.f.code}, ${asked === null ? 'not asked' : asked - stood > 0 ? 'asked apart' : 'asked at once'}, ${sent.turn - (asked === null ? stood : asked) > 0 ? 'answered apart' : 'answered at once'}`;
+          try { await A.h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: 1, caps: SHOW_CAPS, seen: true })); await until(() => sent !== null, act ? 50 : 4000); } finally { on = false; }
+          const ask = asked === null ? 'not asked' : asked - stood > 0 ? 'asked apart' : 'asked at once', left = `${R.sessions.has(sid) ? `${s.clients.size} window(s), ` : ''}${LLQ.stats().slots} slots`;
+          if (!sent || stood === null) return `no answer, ${ask}, ${left}`;
+          return `${sent.f.type === 'attached' ? ((sent.f.messages || []).length > 0 ? 'its cards' : 'no card') : sent.f.code}, ${ask}, ${sent.turn - (asked === null ? stood : asked) > 0 ? 'answered apart' : 'answered at once'}${act ? `, ${left}` : ''}`;
         };
+        const ends = (R) => R.sessions.delete(R.sids[0]), closes = (R, A) => { A.sock.readyState = 3; A.h.close(); }, GONE = '              if (ws.readyState !== WS_OPEN) break;   // r6974 belt: a socket gone meanwhile gets no answer text built\n';
         const JOINED = MC.load('src/ws-handler.js', anchored(WSsrc, `${APART}\n`, '', 'the answer behind the reading'), 'answer-joined'), LATE = MC.load('src/ws-handler.js', anchored(anchored(WSsrc, `${APART}\n${LIVES}`, LIVES, 'its turns'), DRAWN, `${APART}\n${DRAWN}`, 'behind the look'), 'answer-late');
-        const at = [await inTurns(WSH, 'own-turn'), await inTurns(WSH, 'own-turn-plain', { ahead: false }), await inTurns(WSH, 'own-turn-ended', { ends: true }), await inTurns(JOINED, 'joined'), await inTurns(LATE, 'late-ended', { ends: true })];
-        ok(at[0] === 'its cards, asked apart, answered apart' && at[1] === 'its cards, not asked, answered apart' && at[2] === 'ended-during-attach, asked apart, answered apart' && at[3] === 'its cards, not asked, answered at once' && at[4].startsWith('its cards, asked apart'),
-          `a window's answer has a turn of the loop to itself, and what it asks of every record another («${at[0]}»); a reader that cannot be asked ahead: «${at[1]}»; a conversation that ends in one of them: «${at[2]}» — RED (no turn between): «${at[3]}»; (behind the look at who lives) «${at[4]}», of one that ended`, JSON.stringify(at));
+        const at = [await inTurns(WSH, 'own-turn'), await inTurns(WSH, 'own-turn-plain', { ahead: false }), await inTurns(JOINED, 'joined'), await inTurns(LATE, 'late-ended', { act: ends })];
+        ok(at[0] === 'its cards, asked apart, answered apart' && at[1] === 'its cards, not asked, answered apart' && at[2] === 'its cards, not asked, answered at once' && at[3].startsWith('its cards, asked apart'),
+          `a window's answer has a turn of the loop to itself, and what it asks of every record another («${at[0]}»); a reader that cannot be asked ahead: «${at[1]}» — RED (no turn between): «${at[2]}»; (its turns behind the look at who lives) «${at[3]}», of a conversation that ended in one of them`, JSON.stringify(at));
+        const UNLOOKED = MC.load('src/ws-handler.js', anchored(WSsrc, GONE, '', 'the look at the window before its answer'), 'window-unlooked'), away = [];
+        for (const when of ['first', 'second']) away.push(await inTurns(WSH, `ended-${when}`, { act: ends, when }), await inTurns(WSH, `closed-${when}`, { act: closes, when }), await inTurns(UNLOOKED, `unlooked-${when}`, { act: closes, when }));
+        ok([0, 3].every((k) => away[k] === 'ended-during-attach, asked apart, answered apart, 0 slots') && [1, 4].every((k) => away[k] === 'no answer, asked apart, 0 window(s), 0 slots') && [2, 5].every((k) => away[k].startsWith('its cards')),
+          `in either of the two waits: a conversation that ends gets its word and no answer, a window that is closed gets none and stands nowhere, and no load is held («${away[0]}», «${away[1]}») — RED (the window not looked at before its answer): «${away[2]}»`, JSON.stringify(away));
       }
     } finally { H.store.warmTranscript = realWarm.t; H.store.warmTaskState = realWarm.s; }
   }
