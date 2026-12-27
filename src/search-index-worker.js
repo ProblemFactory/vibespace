@@ -163,6 +163,7 @@ function open() {
     msgsOf: db.prepare('SELECT id, body FROM msg WHERE sid = ? AND host = ?'),
     delMsgs: db.prepare('DELETE FROM msg WHERE sid = ? AND host = ?'),
     msgsBetween: db.prepare('SELECT id, mid, ts, body FROM msg WHERE sid = ? AND host = ? AND ts > ? AND ts < ?'),   // B-437e unit 1 B2
+    hasMsg: db.prepare('SELECT 1 FROM msg WHERE sid = ? AND host = ? AND mid = ?'),   // row B-07ae: the table's own key answers it, no words read
     oneMsg: db.prepare('SELECT id, body FROM msg WHERE sid = ? AND host = ? AND mid = ?'),   // E7 step four unit A (S1): a row by its card's record key
     setMid: db.prepare('UPDATE msg SET mid = ? WHERE id = ?'),
     delMsg: db.prepare('DELETE FROM msg WHERE id = ?'),
@@ -344,6 +345,13 @@ function insertMessages(sid, host, backend, msgs) {
 function appendMessages({ sid, host = '', backend = null, msgs = [] } = {}) {
   if (!sid || !Array.isArray(msgs)) return { rows: 0 };
   return { rows: tx(() => insertMessages(String(sid), host, backend, msgs)) };
+}
+
+/** WHICH OF THESE CARDS HAVE NO ROW (row B-07ae): asked by their names alone, before their words are made (src/server/search-index.js). insertMessages passes over the others → their places in `mids` */
+function missingOf({ sid, host = '', mids = [] } = {}) {
+  const missing = [];
+  mids.forEach((id, i) => { if (!S.hasMsg.get(String(sid), host || '', coreMid(id))) missing.push(i); });
+  return { missing };
 }
 
 /** E7 STEP FOUR UNIT A (主开发 r11038 S1 / r11060 (a)): A RE-KEY MOVES THE KEPT ROW — each move's `from` row takes `to` (a card id's
@@ -650,7 +658,7 @@ if (!disabled) {
   try { const { rebuilt, migrated } = open(); state('ready', { rebuilt, migrated, ...status() }); } catch (e) { failed(e); }
 }
 
-const OPS = { appendMessages, rekeyMessages, dropMessages, healTypedRows, healTypedAll, clearConversation, indexConversation, indexArtifact, removeArtifact, sweepArtifacts, search, status, drop, setCleared, addCleared,
+const OPS = { appendMessages, missingOf, rekeyMessages, dropMessages, healTypedRows, healTypedAll, clearConversation, indexConversation, indexArtifact, removeArtifact, sweepArtifacts, search, status, drop, setCleared, addCleared,
   noteBuild: ({ at } = {}) => { S.putMeta.run('lastBuild', String(Number(at) || Date.now())); return { ok: true }; } };
 
 // ONE FIFO: an async op (a parse) holds the queue until it is done.

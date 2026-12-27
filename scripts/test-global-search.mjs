@@ -319,7 +319,7 @@ console.log('§6b E7 step four unit A (主开发 r11038 S1 / r11060 (a)): a re-k
     const T = typedScene(`0f5e1a00-0000-4000-8000-0000000017c${tag}`);
     try {
       x.noteLive(T.s);
-      await until(() => !!T.s._searchIx && T.s._searchIx.sent.has(T.from), 3000);
+      await until(() => !!T.s._searchIx && T.s._searchIx.sent.has(T.from) && x.stats().appended > 0, 3000);   // its row stands (row B-07ae: a first walk asks before it sends)
       CL.rekeyCard(T.s._normalizer, T.from, T.to, T.s);
       x.noteRekeys(T.s, [{ from: T.from, to: T.to }]);
       const reached = await until(() => fact(x, T), 4000);
@@ -384,7 +384,7 @@ console.log('§6b E7 step four unit A (主开发 r11038 S1 / r11060 (a)): a re-k
     const count = async () => { const out = []; for (const i of [0, 255, N8 - 1]) { const r = ((await x.search({ q: `${BIGWORD} number ${i}` })).hits || []).filter((z) => z.sid === sid); out.push(r.map((z) => String(z.uuid).slice(0, 2)).join('')); } return out; };
     try {
       x.noteLive(s);
-      await until(() => !!s._searchIx && typed.every((m) => s._searchIx.sent.has(m.id)), 6000);
+      await until(() => !!s._searchIx && typed.every((m) => s._searchIx.sent.has(m.id)) && x.stats().appended >= N8, 6000);
       const before = await count();
       const moves = typed.map((m) => { const from = m.id, to = `w-big:u:${m.uuid}`; CL.rekeyCard(s._normalizer, from, to, s); s._normalizer.messageIndex.delete(to); return { from, to }; });
       x.noteRekeys(s, moves);
@@ -410,7 +410,7 @@ console.log('§6b E7 step four unit A (主开发 r11038 S1 / r11060 (a)): a re-k
     const owedNow = (k) => (ix().redo || []).some((m) => m.from === k) || (ix().moves || []).some((m) => m.from === k);
     try {
       x.noteLive(T.s);
-      await until(() => !!ix() && ix().sent.has(T.from), 3000);
+      await until(() => !!ix() && ix().sent.has(T.from) && x.stats().appended > 0, 3000);
       CL.rekeyCard(T.s._normalizer, T.from, T.to, T.s);
       x.noteRekeys(T.s, [{ from: T.from, to: T.to }]);
       await until(() => (ix().redo || []).length === 1 && (ix().tries || 0) === 1, 3000);   // the first move refused: owed, one try
@@ -443,7 +443,7 @@ console.log('§6b E7 step four unit A (主开发 r11038 S1 / r11060 (a)): a re-k
     T.sid = `0f5e1a00-0000-4000-8000-0000000017b${tag}`;
     try {
       x.noteLive(T.s);
-      const caught = await until(() => T.s._searchIx && T.s._searchIx.sent.has(T.from));
+      const caught = await until(() => T.s._searchIx && T.s._searchIx.sent.has(T.from) && x.stats().liveQueued > 0);   // the batch is out (row B-07ae: the walk asked first)
       CL.rekeyCard(T.s._normalizer, T.from, T.to, T.s);   // the census moves «sent» to the new key while the batch is in flight
       const answered = await until(() => !T.s._searchIx.sent.has(T.from), 3000);   // the refused batch's answer reached the hub (its captured key out)
       const newSentAtRefusal = T.s._searchIx.sent.has(T.to);
@@ -492,7 +492,7 @@ console.log('§6b E7 step four unit A (主开发 r11038 S1 / r11060 (a)): a re-k
   // hands the kept cards back to the live door: FOUND. RED, a real cut (REDS only, as leg (3)'s): the tip's line, any parsed read lets the
   // mark go — the next walk reads it as live, nothing handed back, never found while it lives
   const HOLDS = MUT.write('src/search-index-worker.js', editAnchor(editAnchor(W1, "parentPort.on('message', (msg) => {\n",
-    "parentPort.on('message', (msg) => {\n  { const m = msg || {}; if (m.op === 'appendMessages' && require('fs').existsSync(require('path').join(dbDir, 'f2-refuse'))) { post({ id: m.id, ok: false, error: { message: 'planted refusal' } }); return; } }\n", 'src/search-index-worker.js'),
+    "parentPort.on('message', (msg) => {\n  { const m = msg || {}; if ((m.op === 'appendMessages' || m.op === 'missingOf') && require('fs').existsSync(require('path').join(dbDir, 'f2-refuse'))) { post({ id: m.id, ok: false, error: { message: 'planted refusal' } }); return; } }\n", 'src/search-index-worker.js'),
     "async function indexConversation({ sid, host = '', backend, cwd = '', live = false, maxBytes = 512 * 1024 * 1024, sent = null, keepTyped = null, present = null } = {}) {\n",
     "async function indexConversation({ sid, host = '', backend, cwd = '', live = false, maxBytes = 512 * 1024 * 1024, sent = null, keepTyped = null, present = null } = {}) {\n  if (require('fs').existsSync(require('path').join(dbDir, 'f2-hold'))) require('fs').writeFileSync(require('path').join(dbDir, 'f2-reading'), '1');\n  while (require('fs').existsSync(require('path').join(dbDir, 'f2-hold'))) await new Promise((r) => setTimeout(r, 10));\n", 'src/search-index-worker.js'), 'f2-holds-read');
   const heldRead = async (Mod, tag, green = true) => {
@@ -1181,7 +1181,7 @@ console.log('§10 a cleared group message is not found (B-b291): judged at every
   const wmut = (from, to, tag) => MUT.write('src/search-index-worker.js', editAnchor(W2, pin(W2, from), to, "src/search-index-worker.js"), tag);
   if (!REDS) console.log('  §10 CONTROLS (fourteen, each a whole scene over a patched copy: no judge, no sweep, no group gate, no whole digest, a 4-unit floor, the bytes only, the set not grown, a boot on the loop, no wait for the whole set, the schema step, every user row, no card key, the live door\'s group, every row of no group): run by the heavy twin test-global-search-reds (B-7e49)');
   if (REDS) {
-  const oj = await scene(wmut('const body = judgeRow(mid, M.textOf(m), grp);', 'const body = M.textOf(m);', 'nojudge'));
+  const oj = await scene(wmut('const body = judgeRow(mid, M.textOf(m), grp);', 'const body = M.textOf(m);', 'nojudge'));   // stale-pins: kept — the red copy's own text
   ok(oj.lateRows >= 1 && oj.rebuilt >= 2, `CONTROL (no judge at the write): a conversation indexed after the clear and a rebuild find the words again (${oj.lateRows}, ${oj.rebuilt})`, oj);
   const os2 = await scene(wmut('  for (const [gid, f] of Object.entries(fresh)) {\n    if (!CL.has(gid)) continue;', '  for (const [gid, f] of []) {\n    if (!CL.has(gid)) continue;', 'nosweep'));
   ok(os2.after >= 4 && os2.p6after === 1, `CONTROL (no sweep): the rows written before the clear still find the words (${os2.after}, ${os2.p6after})`, os2);

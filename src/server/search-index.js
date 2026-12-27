@@ -9,7 +9,8 @@
 //   (2) LIVE — session-stdout's feedLive (the ONE gate every stdout consumer —
 //       stream-json, codex-events, acp-events — feeds the normalizer through)
 //       calls noteLive(session); the session's new complete cards are appended
-//       in PORTIONS, one a loop turn and one at the worker, for all conversations;
+//       in PORTIONS, one a loop turn and one at the worker, for all conversations
+//       (a conversation's first walk asks first which of them stand there);
 //   (3) ARTIFACTS — the artifact registry's one writer (noteOp) and noteEdit
 //       call noteArtifact(); the file is (re)read in the worker.
 // A CLEARED GROUP MESSAGE IS NOT FOUND (B-b291): the groups engine's clear
@@ -223,7 +224,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     } catch { }
   }
   /** how far down its list a live conversation's cards were handed to the index: a position (every one before it went, or is owed by its own road). Infinity: no index runs, and nothing waits for it. Asked by whoever
-   *  lets the oldest cards of a list go (src/server/history-trim.js): one that leaves before it was handed over is met by no later walk. 0 while a walk of several portions runs (`strayed`): the list is looked through at its end for a card no portion met, and none leaves before that */
+   *  lets the oldest cards of a list go (src/server/history-trim.js): one that leaves before it was handed over is met by no later walk. 0 while a walk of several portions runs, or one that asks what the index has (`strayed`): the list is looked through at its end for a card no portion met, and none leaves before that */
   function sentTo(session) {
     if (st === 'disabled' || st === 'closed') return Infinity;
     const cur = session && session._searchIx;
@@ -233,7 +234,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
   // past the queue's bound its batch was refused and walked again, five times. Now a walk goes in PORTIONS (PORTION's three bounds), one a turn, and ONE PORTION AT THE WORKER for all
   // conversations together: they stand in line, and go to its end for their next one. ONE WALK A CONVERSATION, on its cursor (session._searchIx). A walk that is broken off leaves a
   // cursor that passes no card nobody took: `from` never goes past the lowest open card met, nor past the place the walk has reached
-  const walks = new Map();   // session → its walk { noted (something came meanwhile), cur, on, at (a position), low, lowId (the lowest open card's place and name), open (their ids), aside, asideWas, owedAside, took (what this portion hands over), over, broken }
+  const walks = new Map();   // session → its walk { noted (something came meanwhile), cur, on, at (a position), low, lowId (the lowest open card's place and name), open (their ids), aside, asideWas, owedAside, took (what this portion hands over: `out`, `outCards`, and `rest`, the cards it asks for while no answer came), over, broken }
   let portionOut = false;
   const posOf = (mm, i) => (typeof mm.posOf === 'function' ? mm.posOf(i) : i), idxOf = (mm, p) => (typeof mm.idxOf === 'function' ? mm.idxOf(p) : p);
   /** the history was laid anew (another normalizer, another epoch): the cursor is of the one before */
@@ -254,14 +255,14 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
       if (walks.delete(session)) walks.set(session, w);   // behind the others for its next one
       setImmediate(() => { portionOut = false; nextPortion(); });
     };
-    if (rows) rows.then(behind, () => { w.over = w.broken = true; behind(); }); else behind();
+    if (rows) rows.then(behind, () => { threw(session, w); behind(); }); else behind();
   }
   /** a portion that threw: its walk is broken off, and what it had taken was handed to nobody: owed, as a refused one's is */
   function threw(session, w) {
     w.over = w.broken = true; counts.liveQueued = 0;
-    const { out = [], outCards = [] } = w.took || {};
-    if (!out.length) return;
-    counts.liveRefused = (counts.liveRefused || 0) + out.length;
+    const { out = [], outCards = [], rest = [] } = w.took || {};
+    if (!out.length && !rest.length) return;
+    counts.liveRefused = (counts.liveRefused || 0) + out.length + rest.length;
     try { oweLive(session, w.cur, out, outCards); } catch { }
   }
   /** ONE PORTION: what one turn takes. → the worker's answer to its rows, or null where it had none; `w.over`: the list and what is kept beside it are at their end */
@@ -284,7 +285,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
       const left = ((cur && cur.again) || []).map((c) => c.id).filter((id) => !(mm.messageIndex && mm.messageIndex.has(id)));   // their rows are dropped already, and the new list does not hold them: the backfill's
       if (left.length) { keepFor(host + '|' + sid, left); counts.liveKept = (counts.liveKept || 0) + left.length; }
       if (cur && cur.walking) { keepFor(host + '|' + sid, []); counts.walksCut = (counts.walksCut || 0) + 1; }   // its walk was not over: what it had not reached may be on no list any more (one laid anew shorter), and a live conversation's file is read again only where it is kept for that (主开发 r18074)
-      cur = session._searchIx = { epoch: session._normEpoch || 0, mm, from: 0, sent: new Set(), walked: new Set(), heal: true, ...(owed && (owed.moves.length || owed.redo.length) ? owed : {}) };
+      cur = session._searchIx = { epoch: session._normEpoch || 0, mm, from: 0, asks: true, sent: new Set(), walked: new Set(), heal: true, ...(owed && (owed.moves.length || owed.redo.length) ? owed : {}) };
     }
     if (w.cur !== cur) {   // the walk begins: the conversation's, or, between two portions, that of a history laid anew
       Object.assign(w, { cur, on: false, at: cur.from, low: Infinity, open: new Set(), aside: cur.aside || 0, owedAside: Infinity });
@@ -297,11 +298,11 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     }
     if (mm.messageIndex) M.forgetLeft(cur, mm._headCut || 0, (id) => mm.messageIndex.has(id));   // the oldest cards left the list (a floor)
     if (cur.moves && cur.moves.length) moveRows(session, cur, sid);   // …and each portion's moves go to the worker before its new rows (one FIFO: a move lands before a later append)
-    const out = [], outCards = [], own = [], t0 = turnClock();
+    const out = [], outCards = [], asks = [], own = [], t0 = turnClock();
     let chars = 0, looked = 0;
     const full = () => looked >= livePortion.cards || chars >= livePortion.chars || turnClock() - t0 >= livePortion.ms;
-    w.took = { out, outCards }; w.asideWas = w.aside;
-    const put = (m) => { let row = null; try { const body = M.textOf(m); row = body ? rowOf(m, body) : null; if (row) chars += body.length; } catch { unmade(); } if (!row) return false; outCards.push(m); out.push(row); return true; };   // B-b291: the group a card is of (a peer card that names none: peerCard); B-19bd: who wrote it, judged on the whole card
+    w.took = { out, outCards, rest: asks }; w.asideWas = w.aside;
+    const put = (m) => { const n = putRow(m, out, outCards); chars += n; return n > 0; };
     while (cur.again && cur.again.length && !(looked && full())) {   // S1: a card whose row's move failed, sent again under its present id (once, whatever the walk says)
       const m = cur.again.shift(); looked++;
       if (mm.messageIndex && !mm.messageIndex.has(m.id)) { keepFor(host + '|' + sid, [m.id]); counts.liveKept = (counts.liveKept || 0) + 1; continue; }   // it left the list while it waited: no card the list does not hold is sent, and its words are the backfill's
@@ -314,7 +315,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
       // E8 cut (i) (主开发 r14499): the cursor is a POSITION in the epoch (the cards trimmed from the head count), read here as a list index
       const msgs = mm.messages || [], before = looked;
       const walk = M.liveWalk(msgs, Math.max(0, Math.min(idxOf(mm, w.at), msgs.length)), cur.sent, Array.isArray(mm._afloat) ? mm._afloat.length : 0, cur.walked,
-        { on: w.on, full: (n) => { looked = before + n; return full(); }, take: (m) => { put(m); cur.sent.add(m.id); } });
+        { on: w.on, full: (n) => { looked = before + n; return full(); }, take: (m) => { if (cur.asks && mayStand(m)) asks.push(m); else put(m); cur.sent.add(m.id); } });
       for (const id of walk.passed) cur.walked.add(id);   // r4 m13: what a walk passed, sent or not (what becomes of a refused portion's: oweLive)
       for (const i of walk.open) { w.open.add(msgs[i].id); if (posOf(mm, i) < w.low) { w.low = posOf(mm, i); w.lowId = msgs[i].id; } }
       looked = before + walk.passed.length + walk.open.length;
@@ -334,16 +335,58 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     }
     cur.aside = Math.min(w.aside, w.owedAside);
     w.over = ended;
-    if (!ended) cur.strayed = true;
+    if (!ended || asks.length) cur.strayed = true;   // (a card that is asked for is not handed over yet)
     counts.portions = (counts.portions || 0) + 1;
-    if (!out.length) return null;
+    if (!out.length && !asks.length) return null;
     const mids = own.filter((id) => !M.bareMid(nameOf(id)));
     if (mids.length) call('dropMessages', { sid, host, mids }).catch(() => owedAside(w, cur));
+    const rows = out.length ? sendRows(session, cur, sid, host, out, outCards, asks.length > 0) : null;   // …and written again in this one turn: nothing stands between the two in the worker's line, a question neither
+    return asks.length ? sendLacking(session, w, cur, sid, host, rows) : rows;
+  }
+  /** a card made ready for the worker, laid behind the others → its characters; 0: it has no words, or none could be made of it. B-b291: the group a card is of (a peer card that names none: peerCard); B-19bd: who wrote it, judged on the whole card */
+  function putRow(m, out, outCards) {
+    let body = '', row = null;
+    try { body = M.textOf(m); row = body ? rowOf(m, body) : null; } catch { unmade(); }
+    if (!row) return 0;
+    outCards.push(m); out.push(row);
+    return body.length;
+  }
+  /** rows to the worker → its answer; refused, they are owed. `beside` a question: that they were taken says nothing of the cards asked for, so the refusals in a row are counted on till those had their answer (sendLacking) */
+  function sendRows(session, cur, sid, host, out, outCards, beside = false) {
     counts.liveQueued = out.length;
     return call('appendMessages', { sid, host, backend: session.backend || null, msgs: out })
-      .then((r) => { counts.appended += (r && r.rows) || 0; liveCur(session, cur).liveRefusals = 0; }, () => { counts.liveRefused = (counts.liveRefused || 0) + out.length; oweLive(session, cur, out, outCards); })
+      .then((r) => { counts.appended += (r && r.rows) || 0; if (!beside) liveCur(session, cur).liveRefusals = 0; }, () => { counts.liveRefused = (counts.liveRefused || 0) + out.length; oweLive(session, cur, out, outCards); })
       .finally(() => { counts.liveQueued = 0; });
   }
+  // WHAT THE INDEX HAS ALREADY IS NOT HANDED OVER AGAIN (row B-07ae, 主开发 r18074). A cursor is new behind each start of the hub, and its first walk handed the words of every card of every open conversation to the worker, which
+  // passes over a card whose row it has. Now that walk asks first, a portion at a time, by the names alone (the worker's `missingOf`), and makes the words of the missing ones. A row that stands stays as it is, as it always did.
+  /** may a row that stands under this card's name be this card's? Not where the list made the name (it counts anew with each list), nor for a notice of the hub's own: its row is told so each time (`alone`). A card of
+   *  another role than these two never has a row (M.textOf), and is not worth the question */
+  const mayStand = (m) => m.ownNotice !== true && (m.role === 'user' || m.role === 'assistant') && !M.bareMid(nameOf(m.id));
+  /** A PORTION THAT ASKS (`w.took.rest`: the cards asked for; `rows`: the answer to what goes in any case, or null): the missing ones' words, ONE TURN'S SHARE of them. What is over is taken out of the cursor's books
+   *  and the walk goes back to the first of it, so the next portion, behind the other conversations', asks for it again by its names. No answer: all of them are missing. Rows refused, and the walk broken off: they are owed
+   *  with the cards asked for (oweLive) */
+  async function sendLacking(session, w, cur, sid, host, rows) {
+    const asks = w.took.rest, mm = cur.mm, out = [], outCards = [];
+    let left = await call('missingOf', { sid, host, mids: asks.map((m) => m.id) }).then((r) => (r && Array.isArray(r.missing) ? r.missing.map((k) => asks[k]).filter(Boolean) : asks), () => asks);
+    if (rows) await rows;
+    if (w.broken) return;
+    w.took = { out, outCards, rest: left }; w.asideWas = w.aside;   // the older pages' cards of this portion were taken: a refusal behind them is not theirs
+    counts.stood = (counts.stood || 0) + asks.length - left.length;
+    const gone = mm.messageIndex ? left.filter((m) => !mm.messageIndex.has(m.id)).map((m) => m.id) : [];   // they left the list while they were asked for: as with a card that is sent again (portionOf)
+    if (gone.length) { keepFor(host + '|' + sid, gone); counts.liveKept = (counts.liveKept || 0) + gone.length; left = left.filter((m) => mm.messageIndex.has(m.id)); }
+    const t0 = turnClock();
+    let chars = 0, made = 0;
+    while (made < left.length && !(made && (chars >= livePortion.chars || turnClock() - t0 >= livePortion.ms))) chars += putRow(left[made++], out, outCards);
+    const over = new Set(left.slice(made).map((m) => m.id));
+    for (const id of over) { cur.sent.delete(id); cur.walked.delete(id); }
+    if (over.size) { w.at = firstOf(mm, over, w.at); cur.from = Math.min(cur.from, w.at); w.over = false; }
+    w.took = { out, outCards };
+    if (out.length) await sendRows(session, cur, sid, host, out, outCards);
+    else if (rows) liveCur(session, cur).liveRefusals = 0;   // nothing was missing: what went beside the question was the whole of it
+  }
+  /** the place of the first card of these names that a list holds below a place; none: that place */
+  const firstOf = (mm, ids, below) => { const list = mm.messages || []; for (let i = 0; i < list.length && posOf(mm, i) < below; i++) if (list[i] && ids.has(list[i].id)) return posOf(mm, i); return below; };
   /** A CARD THE INDEX COULD MAKE NO WORDS OF (its drawing threw, or its text): passed, so that it holds back no card behind it, and said in one line a minute, by the count alone */
   function unmade() {
     counts.unmade = (counts.unmade || 0) + 1;
@@ -360,7 +403,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
         if (stale(session, cur)) { w.over = false; return; }
         const at = cur.strayed ? M.unmetAt(mm.messages || [], cur.walked, w.open) : -1;
         if (at >= 0) { w.at = posOf(mm, at); w.over = false; return; }
-        cur.strayed = cur.walking = false;
+        cur.strayed = cur.walking = cur.asks = false;
         if (cur.heal === true) {
           // a card that took its record's name while the last portion was at the worker: its row moves BEFORE the heal, in this one turn. The held names say the new one alone, and the row under the old one, its
           // words said before in the same conversation, would go for a double; the move behind it would find none, and answer well (主开发 r18074)
@@ -432,13 +475,12 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
    *  their ids (keepFor), and the walk goes on behind them. t2: a refused card the list no longer holds (it left the list; a cursor replaced since by a rebuilt list without
    *  it) is met by no walk — kept for the backfill too. Said in ONE journal line at most a minute (counts only) */
   function oweLive(session, cur, out, outCards) {
-    const w = walks.get(session);
+    const w = walks.get(session), rest = (w && w.cur === cur && w.took && w.took.rest) || [];   // …with the cards its portion asks for beside it, unless the walk goes on with them
     for (const m of out) cur.sent.delete(m.mid);
     if (w && w.cur === cur) owedAside(w, cur);   // the older pages' own cards may have been among them
     for (const c of outCards) cur.sent.delete(c.id);   // S1: the card's id AS IT IS NOW (a re-key may have moved `sent` since the capture)
     againIfRekeyed(session, cur, out, outCards);
     const key = (session.host || '') + '|' + sidOf(session);
-    const now_ = (session._normalizer && session._normalizer.messages) || [];
     const index = session._normalizer && session._normalizer.messageIndex;   // r12758 (a): the list's OWN index of ids (MessageWindow keeps it with the list) — never a set of the whole list built at every refusal
     const dues = session._normalizer && session._normalizer.olderDues;   // a card kept for the older pages is in no list, and is sent again by `aside`: not one that left. By the CARD's id: a notice's due goes by its store's
     const aside = new Set(dues && dues.size ? [...dues.values()].map((d) => d.id) : []);
@@ -447,14 +489,16 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     cur.liveRefusals = (cur.liveRefusals || 0) + 1;
     if (cur.liveRefusals > LIVE_TRIES) {
       cur.liveRefusals = 0;
-      keepFor(key, outCards.map((c) => c.id));
-      counts.liveKept = (counts.liveKept || 0) + out.length;
+      const kept = w && w.broken ? [...outCards, ...rest] : outCards;
+      keepFor(key, kept.map((c) => c.id));
+      counts.liveKept = (counts.liveKept || 0) + kept.length;
     } else {
       if (w) w.over = w.broken = true;
       const ids = new Set(outCards.map((c) => c.id));
       for (const m of out) { ids.add(m.mid); cur.walked.delete(m.mid); }
       for (const c of outCards) cur.walked.delete(c.id);
-      { const mmN = session._normalizer, P = (i) => (mmN && typeof mmN.posOf === 'function' ? mmN.posOf(i) : i); for (let i = 0; i < now_.length && P(i) < cur.from; i++) if (now_[i] && ids.has(now_[i].id)) { cur.from = P(i); break; } }   // E8 cut (i): a position
+      for (const c of rest) { ids.add(c.id); cur.sent.delete(c.id); cur.walked.delete(c.id); if (index && !index.has(c.id)) gone.push(c.id); }
+      cur.from = firstOf(session._normalizer, ids, cur.from);   // E8 cut (i): a position
       if (gone.length) keepFor(key, gone);
       noteLive(session);
     }
