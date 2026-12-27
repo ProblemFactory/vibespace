@@ -874,7 +874,7 @@ console.log('⑩ B-3767 — the upload\'s temp folder is THIS hub\'s own (src/se
       {
         const FSRC1 = fs.readFileSync(path.join(REPO, 'src/routes/files.js'), 'utf8');
         const RUN = "last = await starter.run('xclip', ['-selection', 'clipboard', '-t', 'TARGETS', '-o'], { timeoutMs: 1000, capture: true, wholeEnv: true, env: clipEnv });";
-        const SYNC = "last = (() => { try { return { code: 0, stdout: execFileSync('xclip', ['-selection', 'clipboard', '-t', 'TARGETS', '-o'], { env: clipEnv, encoding: 'utf-8', timeout: 1000 }) }; } catch (e) { return { code: 1, stdout: '', error: e && e.code }; } })();   /* MUTANT: today's synchronous call */";
+        const SYNC = "last = (() => { try { return { code: 0, stdout: require('child_process').execFileSync('xclip', ['-selection', 'clipboard', '-t', 'TARGETS', '-o'], { env: clipEnv, encoding: 'utf-8', timeout: 1000 }) }; } catch (e) { return { code: 1, stdout: '', error: e && e.code }; } })();   /* MUTANT: today's synchronous call */";
         const SR = await serve(M.load('src/routes/files.js', anchored(FSRC1, RUN, SYNC, 'r1066-sync-poll'), 'r1066-sync'), null, { json: true, locals: POLL_LOCALS });
         try {
           const L0 = await loopScene(SR.base);

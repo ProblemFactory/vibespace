@@ -7,7 +7,7 @@ const express = require('express');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-const { execFileSync, spawn } = require('child_process');
+const { spawn } = require('child_process');
 const { serviceEnv } = require('../agent-env.js');
 const { SYNC_FILE, SYNC_TREE } = require('../install-slot.js');   // B-bcb8 slice 1 (主开发 r5680): a copy's bytes synced on the machine it lands on — THAT file's data (a tree: its file system), never the machine
 const { childStarter } = require('../server/child-starter');   // the paste's clipboard reads start in the small process, never the hub (r1066)
@@ -1205,49 +1205,55 @@ router.get('/api/file/csv', async (req, res) => {
   } catch (err) { res.status(err.status || 400).json({ error: err.message }); }
 });
 
-// Format code via server-side CLI tools (for languages not supported by Prettier)
-router.post('/api/format', (req, res) => {
-  const { code, language, filePath } = req.body;
+// Format code via server-side CLI tools (for languages not supported by Prettier). 主开发 r18183 (1): THE FORMATTER RUNS BESIDE THE
+// LOOP — it was a synchronous start (the hub stood still for its whole run, 10 s at the most, 20 s where Python's second program is
+// tried after the first). It rides the hub's starter, the text on its stdin; the program, its arguments and its 10 s are as before, and
+// so are the words of a failure. What is new: a text over FORMAT_MAX is refused, in or out, and a run that was cut (its bound of time or
+// of size, a signal) is a failure — part of a file is never handed back as the file formatted (it was, from the 1 MiB default on).
+const FORMAT_MS = 10000, FORMAT_MAX = 4 * 1024 * 1024;
+const FORMAT_ENV = ['PATH', 'CARGO_HOME', 'RUSTUP_HOME', 'RUSTUP_TOOLCHAIN', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'PYTHONPATH'];   // where the programs and their own settings are (rustfmt is rustup's shim)
+const FORMATTERS = {   // tried in this order: the next one when the one before it gave no text
+  python: [['ruff', ['format', '-']], ['black', ['-', '-q', '--fast']]],
+  shell: [['shfmt', ['-']]],
+  go: [['gofmt', []]],
+  rust: [['rustfmt', ['--edition', '2021']]],
+};
+async function runFormatter(cmd, args, code) {
+  const envAdd = {}; for (const k of FORMAT_ENV) if (process.env[k]) envAdd[k] = process.env[k];
+  const r = await childStarter().run(cmd, args, { timeoutMs: FORMAT_MS, maxBuffer: FORMAT_MAX, capture: true, input: code, envAdd });
+  const no = (words, missing = false) => Object.assign(new Error(words), { missing });
+  if (!r || r.unknown) throw no(`${cmd} gave no answer`);
+  if (r.started === false) throw no(`spawnSync ${cmd} ${r.error || 'failed'}`, r.error === 'ENOENT');
+  if (r.overflow) throw no('the formatted text is over 4 MB: nothing changed');
+  if (r.timedOut) throw no(`spawnSync ${cmd} ETIMEDOUT`);
+  if (r.code === 0 || (r.code != null && r.stdout)) return r.stdout;   // some formatters return non-zero but still output
+  throw no(r.stderr || `Command failed: ${[cmd, ...args].join(' ')}`);
+}
+// ONE AT A TIME FOR A FILE: a second press (another window, another person) waits for the one before it; whoever has gone meanwhile (the
+// editor closed) starts nothing. Two files are formatted side by side. The file → the end of its last press, dropped at that end
+const formatsOut = new Map();
+router.post('/api/format', async (req, res) => {
+  const { code, language, filePath, host } = req.body || {};
   if (!code || !language) return res.status(400).json({ error: 'code and language required' });
-
-  // Map language → CLI formatter command
-  const formatters = {
-    python: { cmd: 'black', args: ['-', '-q', '--fast'], stdin: true },
-    shell: { cmd: 'shfmt', args: ['-'], stdin: true },
-    go: { cmd: 'gofmt', args: [], stdin: true },
-    rust: { cmd: 'rustfmt', args: ['--edition', '2021'], stdin: true },
-  };
-
-  // Try ruff first for Python (faster), fall back to black
-  const fmt = formatters[language];
-  if (!fmt) return res.status(400).json({ error: `No server-side formatter for ${language}` });
-
-  const tryFormat = (cmd, args) => {
-    try {
-      const result = execFileSync(cmd === 'ruff' ? 'ruff' : cmd,
-        cmd === 'ruff' ? ['format', '-'] : args,
-        { input: code, encoding: 'utf-8', timeout: 10000, stdio: ['pipe', 'pipe', 'pipe'] });
-      return result;
-    } catch (err) {
-      if (err.stdout) return err.stdout; // some formatters return non-zero but still output
-      throw err;
-    }
-  };
-
+  const tries = Object.hasOwn(FORMATTERS, language) ? FORMATTERS[language] : null;
+  if (!tries) return res.status(400).json({ error: `No server-side formatter for ${language}` });
+  if (typeof code !== 'string' || Buffer.byteLength(code) > FORMAT_MAX) return res.status(422).json({ error: 'the text is over 4 MB: too large to format here' });
+  let gone = false; res.on('close', () => { gone = true; });
+  const key = typeof filePath === 'string' && filePath ? JSON.stringify([String(host || ''), filePath]) : null, before = key && formatsOut.get(key);
+  let done; const mine = new Promise((r) => { done = r; });
+  if (key) formatsOut.set(key, mine);
   try {
-    let formatted;
-    if (language === 'python') {
-      // Try ruff format first (fast), fall back to black
-      try { formatted = tryFormat('ruff', ['format', '-']); }
-      catch { formatted = tryFormat('black', ['-', '-q', '--fast']); }
-    } else {
-      formatted = tryFormat(fmt.cmd, fmt.args);
+    if (before) await before;
+    let formatted = null, said = null;
+    for (const [cmd, args] of tries) {
+      if (gone) return;
+      try { formatted = await runFormatter(cmd, args, code); break; }
+      catch (e) { if (!said || !e.missing || said.missing) said = e; }   // the last one's words — a program that is not there never speaks over one that answered
     }
-    res.json({ formatted });
-  } catch (err) {
-    const stderr = err.stderr?.toString() || err.message;
-    res.status(422).json({ error: stderr.split('\n')[0]?.substring(0, 200) || 'Format failed' });
-  }
+    if (gone) return;
+    if (formatted !== null) return res.json({ formatted });
+    res.status(422).json({ error: said.message.split('\n')[0].substring(0, 200) || 'Format failed' });
+  } finally { done(); if (key && formatsOut.get(key) === mine) formatsOut.delete(key); }
 });
 
 

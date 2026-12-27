@@ -70,7 +70,7 @@ try {
 router.get('/api/fonts', (req, res) => {
   if (_cachedMonoFonts) return res.json({ fonts: _cachedMonoFonts });
   try {
-    const out = execFileSync('fc-list', [':spacing=mono', 'family'], { encoding: 'utf-8', timeout: 3000 });
+    const out = require('child_process').execFileSync('fc-list', [':spacing=mono', 'family'], { encoding: 'utf-8', timeout: 3000 });
     const fonts = [...new Set(
       out.trim().split('\\n')
         .map(line => line.split(',')[0].trim())

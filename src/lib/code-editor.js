@@ -694,8 +694,13 @@ class CodeEditor {
     try { this.app.ws?.send({ type: 'artifact-touch', sessionId: cv.sessionId, host: this._host || '', path: this.filePath, summary: lineDelta(before ?? '', content).text }); } catch { }
   }
 
+  /** 主开发 r18183 (1) — ONE at a time: pressed again while one is out, it says so and asks nothing more. The window closed meanwhile: the
+   *  ask is let go and nothing is written (a format never saves). The text changed meanwhile (typed, reloaded): the answer is of the text
+   *  as it was, so it is not laid over what is there now, and the words say to press again. No answer in 45 s: said, and the button is
+   *  free again (the hub's own bound is 10 s a program) */
   async format() {
     if (!this.editorView || this._isReadOnly) return;
+    if (this._formatting) { this._formatStatus(t('Formatting…'), 'var(--text-dim)'); return; }
     const currentLang = this.langSelect.value === 'auto' ? detectLang(this.filePath) : this.langSelect.value;
     const ext = this.filePath.split('.').pop().toLowerCase();
     const parser = PRETTIER_PARSERS[currentLang] ?? EXT_TO_PARSER[ext] ?? null;
@@ -706,9 +711,12 @@ class CodeEditor {
       return;
     }
 
-    const source = this.editorView.state.doc.toString();
+    const doc = this.editorView.state.doc, source = doc.toString(), closed = this.winInfo._listenerCtl?.signal;
     this._formatStatus(t('Formatting…'), 'var(--text-dim)');
 
+    const ctl = new AbortController(), letGo = () => ctl.abort(), end = setTimeout(letGo, 45000);
+    closed?.addEventListener('abort', letGo);
+    this._formatting = true;
     try {
       let formatted;
       if (parser) {
@@ -721,12 +729,14 @@ class CodeEditor {
         // Server-side: CLI formatter (ruff/black, shfmt, gofmt, rustfmt)
         const res = await fetch('/api/format', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code: source, language: serverLang, filePath: this.filePath }),
+          body: JSON.stringify({ code: source, language: serverLang, filePath: this.filePath, host: this._host || undefined }), signal: ctl.signal,
         });
         const data = await res.json();
         if (data.error) throw new Error(data.error);
         formatted = data.formatted;
       }
+      if (closed?.aborted) return;
+      if (!this.editorView.state.doc.eq(doc)) { this._formatStatus(t('The text changed while it was being formatted, so it stays as it is — press Format again'), 'var(--yellow)', 6000); return; }
       if (formatted && formatted !== source) {
         const cursor = this.editorView.state.selection.main.head;
         const ratio = source.length > 0 ? cursor / source.length : 0;
@@ -738,14 +748,18 @@ class CodeEditor {
       }
       this._formatStatus('\u2713 ' + t('Formatted'), 'var(--green)', 2000);
     } catch (err) {
-      this._formatStatus(t('Format error: {error}', { error: err.message?.split('\n')[0]?.substring(0, 80) || t('unknown') }), 'var(--red)', 4000);
-    }
+      if (closed?.aborted) return;
+      this._formatStatus(t('Format error: {error}', { error: ctl.signal.aborted ? t('no answer in {s} s', { s: 45 }) : err.message?.split('\n')[0]?.substring(0, 80) || t('unknown') }), 'var(--red)', 4000);
+    } finally { clearTimeout(end); closed?.removeEventListener('abort', letGo); this._formatting = false; }
   }
 
   _formatStatus(text, color, clearAfter) {
     this.saveIndicator.textContent = text;
     this.saveIndicator.style.color = color;
-    if (clearAfter) setTimeout(() => { if (this.saveIndicator.textContent === text) this.saveIndicator.textContent = ''; }, clearAfter);
+    if (clearAfter) setTimeout(() => {   // these words go, and the mark they stood over comes back: the text may still be unsaved
+      if (this.saveIndicator.textContent !== text) return;
+      this.saveIndicator.textContent = this.modified ? '● ' + t('Unsaved') : ''; if (this.modified) this.saveIndicator.style.color = 'var(--yellow)';
+    }, clearAfter);
   }
 }
 

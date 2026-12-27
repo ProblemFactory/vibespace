@@ -17183,6 +17183,7 @@ export default {
   "No formatter for this language": "这种语言没有格式化工具",
   "Formatting…": "正在格式化…",
   "Format error: {error}": "格式化出错：{error}",
+  "The text changed while it was being formatted, so it stays as it is — press Format again": "格式化期间文本有改动，因此保持现在的内容不变 —— 请再按一次格式化",
   "[CMD] ←↑↓→ snap · m max · w close · Tab cycle · v split · {} move tab · f free · g grid · n new · s sidebar": "命令模式 ←↑↓→ 贴边 · m 最大化 · w 关闭 · Tab 切换 · v 并排 · {} 移动标签 · f 自由 · g 网格 · n 新建 · s 侧栏",
   "(no subject)": "（无主题）",
   "eml::Date": "日期",

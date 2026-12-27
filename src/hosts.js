@@ -2508,8 +2508,10 @@ class HostManager {
     const h = this.get(id);
     const present = HostManager.agentTools().filter((n) => { try { return fs.statSync(path.join(toolDir, n)).isFile(); } catch { return false; } });
     if (!present.length) throw new Error('no agent tools found locally');
-    const { execFileSync } = require('child_process');
-    const tar = execFileSync('tar', ['-c', '-C', toolDir, ...present], { timeout: 15000, maxBuffer: 8 * 1024 * 1024 });
+    // 主开发 r18183 (1): packed BESIDE the loop (a synchronous start until then: the hub stood still for the whole run, 15 s at the most);
+    // its bound and its 8 MiB as before. A press's own start, as the ssh right behind it
+    const tar = await new Promise((resolve, reject) => execFile('tar', ['-c', '-C', toolDir, ...present], { env: serviceEnv(process.env), encoding: 'buffer', timeout: 15000, maxBuffer: 8 * 1024 * 1024 },
+      (e, out) => (e ? reject(e.killed && !e.code ? new Error('the agent tools could not be packed: tar gave no answer in 15 s') : e) : resolve(out))));
     return new Promise((resolve, reject) => {
       const child = execFile('ssh', [...this.sshArgs(h, { multiplex: true }), '--',
         'umask 077; mkdir -p "$HOME/.vibespace/bin"; tar -x -C "$HOME/.vibespace/bin"; chmod +x "$HOME/.vibespace/bin"/vibespace-* "$HOME/.vibespace/bin/agent-browser" 2>/dev/null || true; '

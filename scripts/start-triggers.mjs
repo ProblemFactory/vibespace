@@ -59,6 +59,7 @@ export const ROWS = Object.freeze([
   ['src/hosts.js', "'ssh'", 'timer', 2, '_ssh from ctx-sync / goal-sync, the usage harvest — ' + LINK],
   ['src/hosts.js', "'ssh-keygen'", 'press', 3, 'a machine added with a key, the public key shown, the hub\'s key made'],
   ['src/hosts.js', "'head'", 'press', 1, 'the public key shown'],
+  ['src/hosts.js', "'tar'", 'press', 1, 'an agent tools install: the tools packed, then the ssh that brings them'],
   ['src/incident.js', 'cmd', 'press', 1, 'the panic button, a page\'s freeze capture (a worker of the hub)'],
   ['src/installed-apps.js', 'argv[0]', 'not-hub', 1, 'the device agent'],
   ['src/jobs.js', 'argv[0]', 'long', 1, 'a job\'s wrapper (a run; a cron\'s 30 s tick)'],
@@ -141,7 +142,7 @@ export const SYNC_ROWS = Object.freeze([
   ['src/claude-oat-probe.js', "'ip'", 'not-hub', 2, 'the release script\'s netns rung'],
   ['src/discovery-facts.js', "'lsof'", 'timer', 1, 'the codex open-threads walk off Linux, while the sessions list polls — KEPT: a start a Linux hub never makes (r1363 (B))', "process.platform === 'linux'",
     'macOS / BSD only: ≤1 per 10 s while a page lists the sessions (codex-session-store\'s 10 s cache), up to 45 s (LSOF_BUDGET_MS) — in the transcript WORKER thread: the main loop runs on, the fork still copies the hub\'s page tables'],
-  ['src/hosts.js', "'tar'", 'press', 1, 'an agent tools install'],
+  // an agent tools install's tar: beside the loop since 主开发 r18183 (1) — its row stands with the async ones
   ['src/job-logs-sweep-worker.js', "'ps'", 'not-hub', 1, 'the job-log remover\'s own one-batch child (lane bl-jobs, line 140: started through the starter, it throws without --once): its parent check on a machine with no /proc — it holds that child, never the hub'],
   ['src/mark-carriers.js', 'process.execPath', 'start', 1, 'once a hub\'s life, at its EXIT with a vault run still open (row B-6bb9): the loop has ended, so the child that looks for what the run left is waited for, ended at 2 s'],
   ['src/node-runtime.js', 'n', 'start', 1, 'the boot, a newer verified node only'],
@@ -149,7 +150,7 @@ export const SYNC_ROWS = Object.freeze([
     'a hub without /proc only: one `ps` (≤3 s) per recorded pid checked, ON THE MAIN LOOP, from four sweeps (the writer sweep, jobs, mounts, the browser keeper) and the start tokens of a spawn; the jobs engine\'s acts read ONE whole listing a loop turn through the same site (psSync: actListing, 主开发 r13946 — a new call of it on a timer, named: the time limit, the until-marker and the late look reach it at their doors, paced once a minute for the whole hub after a listing that did not answer)'],
   // the paste's osascript / xclip: through the starter since line 74 (B-323e's family) — rows struck; the fonts list's fc-list and
   // the version's git (src/server/ops-routes.js) too since B-360d part 1 (主开发 r2303) — rows struck
-  ['src/routes/files.js', "cmd === 'ruff' ? 'ruff' : cmd", 'press', 1, 'Format in the code editor'],
+  // Format in the code editor: through the hub's starter since 主开发 r18183 (1) — its row struck
   ['src/server/cli-cmd.js', "'/usr/bin/which'", 'start', 1, 'the boot\'s CLI lookups'],
   // the boot's display probe (xset / xauth, and a paste's retry): through the hub's starter since 主开发 r7303 (src/x-env.js) — rows struck
   ['src/server/cli-env.js', 'CLAUDE_CMD', 'start', 1, 'the boot\'s claude --help'],

@@ -17182,6 +17182,7 @@ export default {
   "No formatter for this language": "この言語の整形ツールはありません",
   "Formatting…": "整形中…",
   "Format error: {error}": "整形エラー：{error}",
+  "The text changed while it was being formatted, so it stays as it is — press Format again": "整形中にテキストが変わったため、今の内容のままにしました — もう一度整形してください",
   "[CMD] ←↑↓→ snap · m max · w close · Tab cycle · v split · {} move tab · f free · g grid · n new · s sidebar": "コマンドモード ←↑↓→ スナップ · m 最大化 · w 閉じる · Tab 切替 · v 分割 · {} タブ移動 · f フリー · g グリッド · n 新規 · s サイドバー",
   "(no subject)": "（件名なし）",
   "eml::Date": "日付",
