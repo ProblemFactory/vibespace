@@ -123,7 +123,7 @@ const mkRig = () => {
   return { activeSessions, prompt };
 };
 const mkSession = (id) => ({ agentToken: `vsst_${id}`, backend: 'claude', cwd: work, name: id, sockName: `sock-${id}`, clients: new Map() });
-const fresh = () => { for (const c of [tasks._sigCache, tasks._walkCache]) if (c) c.clear(); };
+const fresh = () => { for (const c of [tasks._sigCache, tasks._walkCache, tasks._resCache, tasks._keptFile]) if (c) c.clear(); };
 
 // ════════ ② RED CONTROL: the old synchronous signature ════════
 console.log('② RED CONTROL — the old synchronous signature (no off-thread reader), the main thread\'s fs slowed');
@@ -140,7 +140,9 @@ console.log('③ the off-thread road — the SafeFs workers\' fs slowed the same
 const pool = new SafeFs({ poolSize: 2, name: 'hookhold', workerPath: workerOf(SLOW_MS) });
 const rigN = mkRig(); rigN.activeSessions.set('A', mkSession('A'));
 road = pool; fresh();
+const restoreN = slowMain();   // 主开发 r18331: the main thread's own calls on that root as slow as in ② (that it makes none of them is test-seen-marks §6e's to say)
 const now = await measure('now', () => rigN.prompt('A'));
+restoreN();
 console.log(`    now: the same prompt answered in ${now.ms} ms; the loop's worst gap ${gapWords(now.j.top)}`);
 ok(gateOf(now.j.ok) && now.j.maxHeld < LAW_MS, `the same prompt holds the loop ${now.j.maxHeld} ms at most (< ${LAW_MS} ms) — the walk ran in a worker`, now.j.over);
 ok(now.r === base.r && !rigN.activeSessions.get('A')._sigStale, 'it answered once the read landed (inside the bound) and told byte for byte what the old road told', { base: base.r.slice(0, 160), now: now.r.slice(0, 160) });

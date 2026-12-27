@@ -655,14 +655,18 @@ function claimOwedFirst(req, res, route, s, id) {
 function turnSig(s, g) {
   const mark = s._sigStale && Object.prototype.hasOwnProperty.call(s._sigStale, g.id) ? s._sigStale[g.id] : null;
   const f = typeof tasks.signatureFact === 'function' ? tasks.signatureFact(g, { after: mark }) : { sig: tasks.contextSignature(g), stale: false };
-  const held = (s._ctxSig || {})[g.id], owes = (x, by) => (typeof tasks.keepOwed === 'function' ? tasks.keepOwed(g, held, x, by.answered) : x);   // (what is owed of a path that was not read stays owed)
+  const held = (s._ctxSig || {})[g.id], owes = (x, by) => (typeof tasks.keepOwed === 'function' ? tasks.keepOwed(g, held, x, by.answered) : x), all = (x) => (typeof tasks.oweShut === 'function' ? tasks.oweShut(g, x) : x);   // (what is owed of a path that was not read stays owed; one that gives no answer as its group is told whole owes too)
   if (f.stale && mark != null) {
     const l = { ...tasks.lateFact(g, { after: mark, held, snap: (s._groupSnap || {})[g.id] }), waited: true };
-    return l.late && SEEN.isSigDigest(held) ? { ...l, sig: held } : { ...l, sig: owes(l.sig, l), whole: owes(l.whole, l) };   // (a mark a restart gave back says nothing folder by folder: it stands until the whole read lands)
+    return l.late && SEEN.isSigDigest(held) ? { ...l, sig: held, whole: all(l.whole) } : { ...l, sig: owes(l.sig, l), whole: all(owes(l.whole, l)) };   // (a mark a restart gave back says nothing folder by folder: it stands until the whole read lands)
   }
   if (f.stale) { s._sigStale = s._sigStale || {}; s._sigStale[g.id] = typeof tasks.sigGen === 'function' ? tasks.sigGen() : 0; }
   else if (mark != null) { delete s._sigStale[g.id]; if (!Object.keys(s._sigStale).length) s._sigStale = null; }
-  const sig = owes(f.sig, f); return { ...f, sig, whole: sig, waited: mark != null };
+  const sig = owes(f.sig, f), fact = { ...f, sig, whole: all(sig), waited: mark != null };
+  // a mark that a restart gave back, and a row told 只说明 of which nothing is known since: that it may not be read is in the mark, and this read cannot say so yet. Once, the mark stands as beside any late row (one that never answers holds nothing back for good)
+  const open = !f.stale && mark == null && SEEN.isSigDigest(SEEN.liveSig(held, sig)) && typeof tasks.unknownRows === 'function' ? tasks.unknownRows(g) : null;
+  if (!open) return fact;
+  s._sigStale = { ...s._sigStale, [g.id]: typeof tasks.sigGen === 'function' ? tasks.sigGen() : 0 }; return { ...fact, sig: held, late: open };
 }
 /** 主开发 r18286: A LIST THAT WAS OWED AND IS NOT WHOLE IN THE TEXT THAT GOES OUT (`lists`: { mark, path, text }) stays owed, and the next turn has it: the lists of several groups can come at once, and
  *  what comes once (new standing instructions, a report of a group) can take the room of one. At the third answer in a row that has room for none of them the mark moves: the text's end says what prints the rest. An answer that tells no such list begins the count anew */
@@ -675,7 +679,7 @@ function keepCut(s, lists, text) {
 }
 /** the journal's line for the groups a turn went without (`then` = until when), or told without what was late */
 const sayLate = (key, facts, then) => {
-  const waits = facts.filter(([, f]) => f.stale).map(([gid]) => gid), without = facts.filter(([, f]) => f.late).map(([gid]) => gid);
+  const waits = facts.filter(([, f]) => f.stale).map(([gid]) => gid), without = facts.filter(([, f]) => f.late && f.waited).map(([gid]) => gid);
   if (waits.length) console.log(`[inject] ${key}: the Context read of ${waits.join(', ')} did not land in time — the group${waits.length > 1 ? 's wait' : ' waits'} for the ${then}`);
   if (without.length) console.log(`[inject] ${key}: the Context read of ${without.join(', ')} did not land in time again — told without what is late`);
 };
@@ -1260,7 +1264,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
       const fullBlocks = [], fullFits = [];
       const UPDATED_HEAD = 'The Task Group below was UPDATED since you last saw it — this is the current state (supersedes any earlier copy).\n\n';
       for (const g of updatedFulls) {
-        const of = owedFulls.get(g.id), onRows = of ? (rows) => { of.lists = rows.filter((r) => r.x && of.owed.includes(r.x.abs)).map((r) => ({ mark: of.mark, path: r.x.abs, text: r.lines.join('\n') })); } : null;
+        const of = owedFulls.get(g.id), onRows = of ? (rows) => { of.lists = rows.filter((r) => r.x && r.x.abs && [r.x.abs, r.row.path].some((p) => of.owed.includes(p))).map((r) => ({ mark: of.mark, path: r.x.abs, text: r.lines.join('\n') })); } : null;
         const fit = (cap) => tasks.renderContext(g.id, { multi, onRows, late: turnFacts.get(g.id).late, ctxBase: ctxBaseFor ? ctxBaseFor(g.id) : null, sessionKey: key, tools: toolFlags, isLiveClaim: liveClaimPredicate(), fileTools: fileToolsOf(s), ...(cap ? { cap: Math.max(1, cap - B(UPDATED_HEAD)) } : {}) });
         const ctx = fit(0);
         if (ctx) { fullBlocks.push(UPDATED_HEAD + ctx); fullFits.push((cap) => UPDATED_HEAD + fit(cap)); fullCovered.add(g.id); }

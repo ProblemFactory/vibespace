@@ -44,7 +44,7 @@ const CLIMB_LOOK_MS = 1500;   // (b): the no-follow look's own deadline — and 
 const HUNG_MS = 30000, HUNG_KEEP = 256, HUNG_CAP_X = 16;   // r275: a path that ends a worker AGAIN is kept twice as long each time, at most 16 × (8 min)
 // an op that reads a folder's CHILDREN (a listing, a walk, a recursive copy / move / remove) can hang on ONE dead child: a listing's path is
 // remembered EXACTLY (the same call is not asked again) — never everything under it; an op on one target is remembered AT OR UNDER
-const WIDE_OPS = new Set(['listDir', 'readdirNames', 'folderCensus', 'contextFiles', 'remove', 'unlink', 'copy', 'move']);
+const WIDE_OPS = new Set(['listDir', 'readdirNames', 'folderCensus', 'contextFiles', 'contextRow', 'remove', 'unlink', 'copy', 'move']);
 // never remembered AT OR UNDER, never named by two dead children: the root, the home and every folder above it — each spelling the
 // process knows ($HOME, os.homedir(); a trailing slash cut — never the passwd home, test-architecture §68). One dead child there never
 // refuses the person's whole tree. (A home reached by another spelling — a symlinked home's real path — is not known here: such a path
@@ -93,7 +93,7 @@ const mountRowsOf = (text) => {
 };
 // an op whose deadline end can come from SIZE on a healthy storage (a long copy, a big tree removed, a deep walk) proves no dead path:
 // never noted (it still asks the memory before it runs)
-const SIZE_OPS = new Set(['copy', 'move', 'remove', 'unlink', 'contextFiles', 'folderCensus', 'landStage', 'removeStage', 'earlierFiles']);   // B-437e: `earlierFiles` reads the heads of several files and may walk every folder for one of them: run out, which of them hung is not known and none is blamed (the present file's own next read says whether it is that one) · B-e0df round 3 (fresh read 3, M2): a landing's merge and its stage's removal end by SIZE too
+const SIZE_OPS = new Set(['copy', 'move', 'remove', 'unlink', 'contextFiles', 'contextRow', 'folderCensus', 'landStage', 'removeStage', 'earlierFiles']);   // B-437e: `earlierFiles` reads the heads of several files and may walk every folder for one of them: run out, which of them hung is not known and none is blamed (the present file's own next read says whether it is that one) · B-e0df round 3 (fresh read 3, M2): a landing's merge and its stage's removal end by SIZE too
 // an exact entry refuses the same op again — a stat with entryCount (Properties) is its own op, never a plain stat
 const opKeyOf = (op, payload) => (op === 'stat' && payload && payload.entryCount ? 'stat+entryCount' : String(op || ''));
 /** an exact entry's ops → whether it refuses this call: the same op within its own bound; a listing within the largest listing's bound */
