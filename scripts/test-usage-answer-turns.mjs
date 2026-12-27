@@ -37,7 +37,7 @@ const copyOf = (file, edits, tag) => M.write(file, edits.reduce((s, [from, to], 
 // the clock: `skew` ahead, and ten times as fast while a press is under way
 const realNow = Date.now; let skew = 0, quickFrom = 0;
 Date.now = () => realNow() + skew + (quickFrom ? (realNow() - quickFrom) * 9 : 0);
-const world = worldsOf({ name: 'usage-answer-turns', quick: (on) => { quickFrom = on ? realNow() : 0; } });
+const world = worldsOf({ name: 'usage-answer-turns', quick: (on) => { quickFrom = on ? realNow() : 0; }, stamp: require(path.join(REPO, 'src/window-stamp.js')).writeWindowStamp });
 // the token road's request is counted and never sent; `road.answer` = the vendor's body it brings (null = it fails)
 const https = require('node:https'), request0 = https.request, road = { sends: 0, answer: null };
 https.request = (url, opts, cb) => {

@@ -29,8 +29,9 @@ const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct
 const at = (ms) => { const d = new Date(ms); return `${MON[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCHours() % 12 || 12}:${String(d.getUTCMinutes()).padStart(2, '0')}${d.getUTCHours() < 12 ? 'am' : 'pm'} (UTC)`; };
 const realTimeout = globalThis.setTimeout, STEP_MS = 150;   // usage-answer.js LOOK_STEP_MS
 /** the maker of a suite's worlds, each with a folder of its own. `name` = that folder's; `quick(on)` = the suite's clock goes ten times as fast
- *  while a press is under way (the look at the store waits up to a second, a turn up to five), and the steps of those two waits with it */
-export const worldsOf = ({ name, quick: clock }) => {
+ *  while a press is under way (the look at the store waits up to a second, a turn up to five), and the steps of those two waits with it;
+ *  `stamp` = the ONE writer of a row's week, named by the suite (test-oat-identity counts its callers outside the suites) */
+export const worldsOf = ({ name, quick: clock, stamp }) => {
   const quick = (on) => { globalThis.setTimeout = on ? (fn, ms, ...a) => realTimeout(fn, ms === STEP_MS ? ms / 10 : ms, ...a) : realTimeout; clock(on); };
   let worlds = 0;
   return ({ engine = 'src/server/usage-pool-engine.js', routes = 'src/usage-routes.js', before = null } = {}) => {
@@ -67,7 +68,7 @@ export const worldsOf = ({ name, quick: clock }) => {
     w.passive = (key, at, u5, u7, more = {}) => usageWrite.writeCacheObject({ cacheDir, key, measuredAt: at, source: 'statusline', familyOf: familyOfScopedBucket, backend: 'claude',
       obj: { fetchedAt: at, source: 'statusline', fiveHour: { utilization: u5 / 100, resetsAt: sec(R5), status: 'allowed' }, sevenDay: { utilization: u7 / 100, resetsAt: sec(R7), status: 'allowed' }, scopedWeekly: [], ...more } });
     /** the row's established week (what a signed-in panel read leaves): a stored figure on it is this row's */
-    w.week = (key, reset = R7) => require(path.join(REPO, 'src/window-stamp.js')).writeWindowStamp(cacheDir, key, { sevenDay: sec(reset) }, null);
+    w.week = (key, reset = R7) => stamp(cacheDir, key, { sevenDay: sec(reset) }, null);
     if (before) before(w);
     w.usage = require(routes.startsWith('/') ? routes : path.join(REPO, routes)).setupUsage({ app, accounts: am, hosts: null, usageHistory: null, activeSessions: sessions, serverSetting: (k) => (w.setting ? w.setting(k) : undefined), ensureDir: (d) => fs.mkdirSync(d, { recursive: true }),
       USAGE_CACHE_FILE: path.join(dataDir, 'usage-cache.json'), USAGE_CACHE_DIR: cacheDir, CODEX_SESSIONS_DIR: path.join(root, 'codex-sessions'), META_DIR: path.join(dataDir, 'session-meta'), AVAILABLE_MODELS: [], BUFFERS_DIR: path.join(dataDir, 'session-buffers'),

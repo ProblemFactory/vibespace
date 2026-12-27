@@ -98,10 +98,10 @@ const heardOf = (b, key, at) => A.heardAfter(null, parsed(b), key, at);
   const busyHome = async (mod, mine) => { let cur = store(T - MIN, 1, 2), reads = 0; const other = setInterval(() => { cur = store(T - MIN, 1, 2); }, 7);
     const asks = mod.createUsageAsks({ look: async (dir, was, glance) => (was === cur ? was : glance ? { moved: true } : (reads++, cur)), windows: () => ({}), lookMs: 200, stepMs: 20 }), q = asks.begin('a'); await q.before; await new Promise((r) => setTimeout(r, 15)); reads = 0;
     const writes = mine ? setTimeout(() => { clearInterval(other); cur = store(Date.now(), ...V, { list: false }); }, 120) : null;
-    const told = await asks.tell(q, { reading: parsed(body(...V, { list: false })), raw: { rate_limits: body(...V, { list: false }) } }); clearInterval(other); clearTimeout(writes); const spent = reads; reads = 0; const q2 = asks.begin('a'); await q2.before; return { kind: told.kind, spent, before: reads }; };
+    const told = await asks.tell(q, { reading: parsed(body(...V, { list: false })), raw: { rate_limits: body(...V, { list: false }) } }); clearInterval(other); clearTimeout(writes); const looks = reads; reads = 0; const q2 = asks.begin('a'); await q2.before; return { kind: told.kind, looks, before: reads }; };
   const b1 = await busyHome(A, false), b2 = await busyHome(A, true), eager = await busyHome(M.load('src/server/usage-answer.js', anchored(src, '(again && now() < until)', 'false', '① read at every move'), 'answer-eager'), false);
-  ok(b1.kind === 'unknown' && b1.spent > 1 && b1.spent <= 3 && b2.kind === 'vendor' && b2.spent <= 3 && b2.before === 0, '① a settings file that others keep writing is read three times at most for one reply, a store written late among them is still found, and the next ask does not read an unchanged file again', { b1, b2 });
-  ok(eager.spent > 3, '① RED: without that bound it is read at every move', eager);
+  ok(b1.kind === 'unknown' && b1.looks > 1 && b1.looks <= 3 && b2.kind === 'vendor' && b2.looks <= 3 && b2.before === 0, '① a settings file that others keep writing is read three times at most for one reply, a store written late among them is still found, and the next ask does not read an unchanged file again', { b1, b2 });
+  ok(eager.looks > 3, '① RED: without that bound it is read at every move', eager);
   // a home that does not answer (a hung mount): no press waits for it, and nothing false is said
   const hung = A.createUsageAsks({ look: () => new Promise(() => { }), oneLookMs: 20 });
   const say = async (b) => { const h = hung.begin('a'); return hung.tell(h, { reading: parsed(b), raw: { rate_limits: b } }); };
@@ -177,8 +177,8 @@ const heardOf = (b, key, at) => A.heardAfter(null, parsed(b), key, at);
   z.asks.lost(z.asks.begin('b')); const slow = A.createUsageAsks({ look: async () => null, turnMs: 10 }); slow.begin('b');
   const none = z.asks.turn('a'); let at0 = null; if (none) none.then((h) => { at0 = h; }); await Promise.resolve(); await Promise.resolve();
   // …one that is over holds up nobody, nor does one of the same account; one that got no reply beside one still open: not waited for either
-  const done = world(); done.asks.ended(done.asks.begin('b')); const over = done.asks.turn('a'), hold = A.createUsageAsks({ look: async () => null, ownIds: (k) => (k === 'a' || k === 'a2' ? ['a', 'a2'] : [k]) }); hold.lost(hold.begin('a2')); const twin = hold.turn('a'), twinAlone = hold.begin('a').alone, beside = hold.begin('c').alone, t1 = Date.now(), had2 = await hold.turn('c'), spent = Date.now() - t1;
-  ok(over === null && twin === null && twinAlone === true && beside === false && had2 === false && spent < 1000, '② …one that is over, or is of the same account, holds up nobody; beside one that got no reply nothing is waited for', { over, twin, alone: [twinAlone, beside], had2, spent });
+  const done = world(); done.asks.ended(done.asks.begin('b')); const over = done.asks.turn('a'), hold = A.createUsageAsks({ look: async () => null, ownIds: (k) => (k === 'a' || k === 'a2' ? ['a', 'a2'] : [k]) }); hold.lost(hold.begin('a2')); const twin = hold.turn('a'), twinAlone = hold.begin('a').alone, beside = hold.begin('c').alone; let had2 = 'waits'; hold.turn('c').then((h) => { had2 = h; }); await new Promise((r) => setImmediate(r));
+  ok(over === null && twin === null && twinAlone === true && beside === false && had2 === false, '② …one that is over, or is of the same account, holds up nobody; beside one that got no reply nothing is waited for', { over, twin, alone: [twinAlone, beside], had2 });
   const same = world(); same.asks = A.createUsageAsks({ look: async () => same.store, windows: () => ({}), ownIds: (k) => (k === 'a' || k === 'a2' ? ['a', 'a2'] : [k]), now: () => same.clock, lookMs: 0 }); same.asks.lost(same.asks.begin('a2')); const sa = await same.ask('a', b, store(T + 100, ...V));
   ok(sa.kind === 'vendor' && sa.ours === true, '② …and what this ask left in the store is its own beside a lost one of the same account: the same figures', sa);
   ok(at0 === false && await slow.turn('a') === false, '② …an ask that got no reply is not waited for, one that hangs no longer than its bound; and the turn is not had: the program may still write the store', { at0 });
@@ -279,7 +279,7 @@ const heardOf = (b, key, at) => A.heardAfter(null, parsed(b), key, at);
 const realNow = Date.now; let skew = 0, quickFrom = 0;
 const clockNow = () => realNow() + skew + (quickFrom ? (realNow() - quickFrom) * 9 : 0);
 {
-  const world = worldsOf({ name: 'usage-answer-world', quick: (on) => { quickFrom = on ? realNow() : 0; } });
+  const world = worldsOf({ name: 'usage-answer-world', quick: (on) => { quickFrom = on ? realNow() : 0; }, stamp: require(path.join(REPO, 'src/window-stamp.js')).writeWindowStamp });
   Date.now = clockNow;
   // the token road's request is counted and never sent
   const https = require('node:https'), request0 = https.request; let sends = 0;
@@ -374,7 +374,7 @@ const clockNow = () => realNow() + skew + (quickFrom ? (realNow() - quickFrom) *
   /** two presses of a named row, 80 s apart, both refused by the vendor; between them, where `turn`, the figures of a turn; then the page's own ask */
   const two = async (o, { turn = false } = {}) => { skew = 0; sends = 0; const r = world(o), rid = r.named('Red'); r.chat(rid); r.setStore(store(T - 10 * MIN, ...V)); r.reply = body(36, 42, { own: true }); r.panelSilent(); await r.press(rid); skew = 80e3;
     if (turn) r.passive(rid, Date.now() - 5e3, 37, 42); const j = await r.press(rid, turn ? { silent: true } : {}); return { code: j.code || null, throttled: j.throttled === true, chats: r.chats, panels: r.panels(), sends }; };
-  const p0 = await two({}), p1 = await two({ routes: routesWith('  let panelFirst = !!standing &&', '  let panelFirst = false && !!standing &&', 'no-panel-first') }), p2 = await two({ routes: routesWith("  if ((panelFirst && !notAsked) || ((standing || youngAt) && none)) return", "  if (false) return", 'ladder-goes-on') });
+  const p0 = await two({}), p1 = await two({ routes: routesWith('  let panelFirst = !!standing &&', '  let panelFirst = false && !!standing &&', 'no-panel-first') }), p2 = await two({ routes: routesWith("  if ((panelFirst && !notAsked) || (youngAt && none)) return", "  if (false) return", 'ladder-goes-on') });
   ok(p0.chats === 1 && p0.panels === 1 && p0.sends === 0 && p1.chats === 2 && p1.panels === 0 && p2.sends === 1, '④ RED: without the panel first the same chat is asked again; without the end of that press the vendor is asked a second time', { product: p0, chatAgain: p1, ladder: p2 });
   const s0 = await two({}, { turn: true }), s1 = await two({ routes: routesWith('silentTo = (_oldSeen.get(key) || 0) + SILENT_AFTER_OLD_MS', 'silentTo = ((standingOf(key) || {}).at || 0) + SILENT_AFTER_OLD_MS', 'silent-by-standing') }, { turn: true });
   ok(s0.throttled && s0.chats === 1 && !s1.throttled && s1.chats === 2, '④ RED: paced by the press’s rule alone, the page asks by itself right after the next turn', { product: s0, byRule: s1 });
