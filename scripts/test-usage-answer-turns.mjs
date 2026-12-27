@@ -81,7 +81,7 @@ const fresh = (o) => { skew = 0; road.sends = 0; road.answer = null; return worl
   const bare = async () => { const w = fresh({}), id = w.am.createSubscription({ name: 'No sign-in' }).id; w.reply = body(...V); w.setStore(store(Date.now() + 30e3, ...V)); w.chat(id, { id: 'chat-9' }); w.week(id); w.lostAsk(); const j = await w.press(id); return { ok: j.success === true, rung: j.rung, five: five(w, id), panels: w.panels(id), why: (j.skipped || []).length }; };
   const un = await bare();
   ok(un.ok && un.rung === 'control' && un.five === 30 && un.panels === 0 && un.why === 0, '① a row its panel cannot read has no road of its own: its chat is asked beside the open ask, and its week places the answer', un);
-  const ends = await beside({}, (w) => w.panelNoLogin()), LATE = '  if (notAsked && panelFirst && await askChat(true)) return;\n', endsRed = await beside({ routes: copyOf(ROUTES, [[LATE, '']], 'routes-no-late-chat') }, (w) => w.panelNoLogin());
+  const ends = await beside({}, (w) => w.panelNoLogin()), LATE = '    if (await askChat(true)) return;\n', endsRed = await beside({ routes: copyOf(ROUTES, [[LATE, '']], 'routes-no-late-chat') }, (w) => w.panelNoLogin());
   ok(ends.ok && ends.rung === 'control' && ends.chats === 1 && ends.panels === 1 && ends.sends === 0 && ends.five === 30, '① a panel that finds the sign-in ended has asked nobody: the chat is asked after all, one ask', brief(ends));
   ok(!endsRed.ok && endsRed.chats === 0 && endsRed.five === null, '① RED: without that the row gets no figure, beside a chat that has it', brief(endsRed));
   const broke = await beside({}, (w) => w.panelFails()), brokeNext = await free(broke), brokeRed = await free(await beside({ routes: STAYS }, (w) => w.panelFails()));

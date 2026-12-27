@@ -1550,7 +1550,8 @@ app.post('/api/usage/refresh', async (req, res) => {
   // for both — is tried first, and the refusal is said by name only when it has no token either (below the ladder)
   if (!cliOk && pv && pv.at >= t0 && pv.code === 'store-young') return storeYoung(pv.storeAt, 'panel');
   // the row turned off (or the settings became held) while this press was under way: its door's refusal, and no road below calls the vendor
-  if (!cliOk && pv && pv.at >= t0 && DOOR_CODES.includes(pv.code)) return res.status(pv.code === PANEL_OFF ? 403 : 503).json({ error: pv.code, code: pv.code });
+  const doorShut = (code) => res.status(code === PANEL_OFF ? 403 : 503).json({ error: code, code });
+  if (!cliOk && pv && pv.at >= t0 && DOOR_CODES.includes(pv.code)) return doorShut(pv.code);
   const said = !cliOk && pv && pv.at >= t0 ? pv.code : null, stale = said === 'old-answer', none = NO_FIGURE.includes(said);
   if (stale) return oldAnswer(pv.old.kind, 'panel', pv.why);
   const refusedByName = !cliOk && pv && pv.at >= t0 && (pv.code === 'login' || pv.code === 'unprobeable' || pv.code === 'sign-in-unknown') ? pv : null;
@@ -1558,7 +1559,11 @@ app.post('/api/usage/refresh', async (req, res) => {
   // A PANEL PUT FIRST THAT COULD ASK NOBODY (no sign-in in the folder, a program or a folder that is not ready): the chat is asked after all, as
   // where nothing had put the panel first. It knows the vendor's wait; the token road, which may send another row's sign-in, would ask straight
   // into it, and a refusal there shuts every row of that login
-  if (notAsked && panelFirst && await askChat(true)) return;
+  if (notAsked && panelFirst) {
+    skipped.push({ sessionId: null, why: pv.why || pv.code });   // a sign-in that has ended is said beside the chat's answer too
+    if (await askChat(true)) return;
+    const no = panelDoorRefusal(serverSetting); if (no) return doorShut(no.code);   // that chat may have taken its time: asked once more
+  }
   // the refusal BY NAME: what was refused and its remedy — the row's own state (a folder token, a locked vault: no re-login)
   // …and the answer carries the cause as a CODE (`wall`: the pool's verdict) — the client says it in the person's language,
   // ONE sentence with its count and its door; the English `error` stays for the journal and an older bundle
