@@ -3658,9 +3658,11 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     return dflt = { want, to, there, major: row && !row.code ? ENG.majorOfVersion(row.measuredVersion || row.version) : null };
   }
   function ownNext(p, b, k, { want, to, there, major }) {
-    const moved = !!p.engineWas && !(b && Number(b.startedAt) >= p.engineWas.at), wish = p.engineNext ? ENG.choiceOfDefault(p.engineNext.engine) : p.browser;
-    const is = BB.ownNextVerdict({ asked: !!p.engineNext || moved, back: !!p.engineBack && want === p.engineOf, differs: there && !BB.sameChoice(to, p.browser), chosen: want === (p.engineOf || engineValue(p.browser)), holds: !!k && (k.kind === 'full' || k.kind === 'checking' || p.folderUsed === true || Number.isInteger(p.lastChromiumMajor)) /* (a start that went without its folder leaves it on the disk) */, wrote: p.lastChromiumMajor || null, major });
-    return !is ? null : { is, engine: want, name: is === 'asked' ? engineNameFor(p, wish) : is === 'back' ? p.engineBack.name : engineNameFor(p, to), version: is === 'older' ? String(major) : null };
+    const w = p.engineWas, moved = !!w && !w.failed && !(Number(p.lastUsedAt) > Number(w.at)), wish = BB.normalizeBrowserChoice(p.engineNext ? ENG.choiceOfDefault(p.engineNext.engine) : p.browser);
+    const can = !wish || wish.kind !== 'plugin' || engineTable().some((x) => x.id === wish.id), back = p.engineBack && want === p.engineOf ? p.engineBack : null;   // (one that is off just now: it is not said to come)
+    if (back && back.older && back.engine !== want && !p.engineNext && !moved) return { is: 'older', engine: back.engine, name: back.name, version: String(back.older) };
+    const is = BB.ownNextVerdict({ asked: can && (!!p.engineNext || moved), back: !!back && !back.older, differs: there && !BB.sameChoice(to, p.browser), chosen: !back && want === (p.engineOf || engineValue(p.browser)), holds: !!k && (k.kind === 'full' || k.kind === 'checking' || p.folderUsed === true || Number.isInteger(p.lastChromiumMajor)) /* (a start that went without its folder leaves it on the disk) */, wrote: p.lastChromiumMajor || null, major });
+    return !is ? null : { is, engine: want, name: is === 'asked' ? engineNameFor(p, wish) : is === 'back' ? back.name : engineNameFor(p, to), version: is === 'older' ? String(major) : null };
   }
   const ownNextOf = (p) => ownNext(p, reg.browsers[p.id] || null, B.isBrowserKey(p.owner.id) && keptStore() ? keptStore().brief(p.owner.id) : null, defaultNow());
   /** the person's default for new browsers is another one: what the rows say of it is told at once, in every open page */
@@ -6996,6 +6998,14 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     starting.set(profileId, p0);
     return p0.finally(() => { if (starting.get(profileId) === p0) starting.delete(profileId); dropPlaceHold(profileId); }); // r2 (N3): the start settled — its kernel hold ends
   }
+  /** row B-e523: A START OF A CONVERSATION's OWN BROWSER FROM ITS FIRST LOOK TO ITS END. Meanwhile it runs already, to a press; a failure that is its engine's own is noted against the move it had */
+  const ensuring = new Map();   // browser key → how many commands are at it
+  async function ensureOwn(o = {}) {
+    const browserKey = String(o.browserKey || ''); ensuring.set(browserKey, (ensuring.get(browserKey) || 0) + 1);
+    try { return await ensureEphemeral(o); }
+    catch (e) { installs.api.noteOwnFailed(browserKey, e && e.code); throw e; }
+    finally { const n = ensuring.get(browserKey) - 1; if (n > 0) ensuring.set(browserKey, n); else ensuring.delete(browserKey); }
+  }
   /**
    * takeover C3 (§5.1): THE ENTRY — a conversation's first page verb with no
    * attachment. Reuses the record this browser key owns (a resume carries the
@@ -7027,8 +7037,8 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     // lane browser-resume (§3.9): rung D's generated config names the conversation's OWN kept directory — accepted only
     // when it is the one named by this key (a child's config names none, D6)
     const ownDir = B.ephemeralDirOf(v.pairs, { configProfile: ownKeptDirOf(bk, v.pairs) });
-    // row B-e523: nothing of it runs, so its engine is looked at before this start: a press that waited for it, the default that is another one now (never a refusal, never in the middle of a turn)
-    if (p && !B.isLiveBrowser(reg.browsers[p.id]) && !starting.has(p.id)) { await installs.api.ownEngineAtStart(p, ownDir || null); p = find(); }
+    // row B-e523: one that idled out between two ticks is judged here already, as the start judges it. Nothing of it runs, so its engine is looked at before this start: a press that waited for it, the default that is another one now (never a refusal, never in the middle of a turn)
+    if (p && !starting.has(p.id)) { const r = reg.browsers[p.id]; if (B.isLiveBrowser(r) && daemonGone(r)) markEphemeralGone(r, 'a start'); if (!B.isLiveBrowser(r)) { await installs.api.ownEngineAtStart(p, ownDir || null); p = find(); } }
     if (!p) {
       p = B.newProfileRecord({ id: mintId(), label: B.ephemeralLabel(sessionName), dir: ownDir, ephemeral: true, owner: { kind: 'conversation', id: bk }, now: now() });
       { const pc = policyChoice(); if (pc) p.browser = pc; p.engineOf = defaultEngineNow().value; } // lane engine-plugin: the default policy, read at this browser's first start and WRITTEN here
@@ -7244,7 +7254,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       return { ok: true, already: true, kept: { kind: 'restored', why: entry0.waiting.stoppedWhy || null, opened: res.opened.length, tabs: res.opened.map((x) => ({ url: x.url, title: x.title })), skipped: res.skipped.map((x) => ({ url: x.url, why: x.why })), current: res.current } };
     }
     if (!Array.isArray(envPairs) || !envPairs.length) throw namedError('not_managed', 'this session has no spawn pairs recorded for its own browser — resume the conversation (Terminate → Resume), then its browser');
-    const r = await ensureEphemeral({ browserKey: bk, sessionId, envPairs, sessionName, variant, resume: actor });
+    const r = await ensureOwn({ browserKey: bk, sessionId, envPairs, sessionName, variant, resume: actor });
     log.log?.(`[browser] ${bk}${sessionId ? ' (' + sessionId + ')' : ''}: its own browser RESUMED by the ${actor}${r.kept && r.kept.kind === 'restored' ? ` — ${r.kept.opened} tab(s) reopened` : ''}`);
     return { ok: true, already: false, browser: r.browser, profile: r.profile, kept: r.kept || null, ...(waited >= WAIT_SAID_MS ? { waited } : {}) };
   }
@@ -12260,7 +12270,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   // rv-browser F7 (lane dc-browser-installs): the slot is src/server/browser-installs.js and each installable is a row its
   // own file declares (browser-cli-install.js, browser-builds-keeper.js — one INSTALLERS line
   // each); this keeper hands them what they read (its later consts and its reassigned lets at call time) and names no kind.
-  const installs = BI.create({ refuseIfHeld /* the B-f276 remainder: a build's removal reads the registry's choices */, dataDir, installDir, installTimeoutMs, egressResolve, env, hereTag, log, namedError, notify, now, usableExe, whichOnPath, writeJsonAtomic, writeRecord, writeRecordSynced, forgetRecord, recordOf, bf, bfPath, cliFolderOf, cliPin, installedCliOf, runningClis, browsing, buildsFor, buildsHere, boundedRead, defaultEngineNow, engineFactFor, engineFactOf, engineNameFor, engineValue, ownNextOf, engineRowsView, chromeBuildsResolve, commit, ensureLoaded, healing, homeDir, humans, isEph, isLocalRec, isMediated, keptDirFor, keptStore, mediator, missingOver, named, profile, pview, readDirMajor, reopenLeaseTabs, start, starting, stop, stopping, switching, userTodos,
+  const installs = BI.create({ refuseIfHeld /* the B-f276 remainder: a build's removal reads the registry's choices */, dataDir, installDir, installTimeoutMs, egressResolve, env, hereTag, log, namedError, notify, now, usableExe, whichOnPath, writeJsonAtomic, writeRecord, writeRecordSynced, forgetRecord, recordOf, bf, bfPath, cliFolderOf, cliPin, installedCliOf, runningClis, browsing, buildsFor, buildsHere, boundedRead, defaultEngineNow, engineFactFor, engineFactOf, engineNameFor, engineValue, ownNextOf, engineRowsView, ensuring, chromeBuildsResolve, commit, ensureLoaded, healing, homeDir, humans, isEph, isLocalRec, isMediated, keptDirFor, keptStore, mediator, missingOver, named, profile, pview, readDirMajor, reopenLeaseTabs, start, starting, stop, stopping, switching, userTodos,
     get cliPrefix() { return cliPrefix; }, get cliWitnessOf() { return cliWitnessOf; }, get isMusl() { return isMusl; }, get inputsView() { return inputsView; },
     get reg() { return reg; }, get dirty() { return dirty; }, set dirty(v) { dirty = v; }, get inFlightReader() { return inFlightReader; },
     get cliGen() { return cliGen; }, set cliGen(v) { cliGen = v; }, get cliMemo() { return cliMemo; }, set cliMemo(v) { cliMemo = v; } });
@@ -14060,7 +14070,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     usageOf: (id) => { const l = live.get(id); return l ? { ...l } : null; }, // 2026-09-25: the Browser panel's memory cell (memBytes + memMetric, over)
     // takeover C3 (design-browser-takeover §5): the managed ephemeral browser + the ceiling's count seam
     noteRunning, noteSettingsWrite, noteEngines, takeEngineNote,   // row B-e523
-    ensureEphemeral, closeBegins, earlyExitMet, startsAgain: (id) => { asksAgain.add(id); } /* row B-a756: told before a Restart's stop */, retireEphemeral, ephemerals, ephemeralFor, isEphemeral: (id) => isEph(profile(id)), nsOf,
+    ensureEphemeral: ensureOwn, closeBegins, earlyExitMet, startsAgain: (id) => { asksAgain.add(id); } /* row B-a756: told before a Restart's stop */, retireEphemeral, ephemerals, ephemeralFor, isEphemeral: (id) => isEph(profile(id)), nsOf,
     restoreRebound: keepRebound, // verify r3 (F4): the route puts a note back when the answer that carried it could not be delivered (the client gone)
     liveHoldingFor, // lane H: the session card / status chip's `browserLive` fact
     factView, factFor, pinnedBy, clearPin, removeVerdict, removeOnMachine, onChange, creditUserInput, // lane S2: THE browser fact, the delete's refuse-or-warn, the re-publish hook, the input receipt's credit

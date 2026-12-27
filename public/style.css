@@ -9014,12 +9014,12 @@ label.chan-cap-row { cursor: default; }
 .bprof-row { display: grid; grid-template-columns: minmax(160px, 1.4fr) minmax(120px, 1fr) 90px minmax(120px, 1fr) minmax(120px, 1fr) auto; gap: 8px; align-items: center; padding: 5px 4px; border-bottom: 1px solid var(--border); border-radius: var(--radius-sm); }
 .bprof-row.bprof-orphan { grid-template-columns: minmax(200px, 2fr) 90px minmax(120px, 1fr) auto auto; }
 .bprof-row.bprof-forgotten { grid-template-columns: minmax(200px, 2fr) 90px minmax(120px, 1fr) auto; }
-.bprof-row.bprof-ephemeral-browser { grid-template-columns: minmax(180px, 1.6fr) minmax(120px, 1fr) minmax(90px, .8fr) minmax(100px, .8fr) auto; } /* takeover C3: the managed ephemeral browsers */
+.bprof-row.bprof-ephemeral-browser { grid-template-columns: minmax(160px, 1.3fr) minmax(170px, 1.7fr) minmax(90px, .7fr) minmax(100px, .7fr) auto; } /* takeover C3: the managed ephemeral browsers */
 .bprof-own-acts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .bprof-own-next, .bprof-own-cannot { white-space: normal; font-size: 11px; color: var(--text-dim); }   /* row B-e523: where it stands to the default; why its engine cannot run here */
 .bprof-own-cannot { color: var(--warn-text); }
 .bprof-ephemeral-browser > .bprof-conv { white-space: normal; overflow-wrap: anywhere; }
-.file-tool-btn.bprof-btn.bprof-own-engine { white-space: normal; height: auto; min-height: 24px; flex-shrink: 1; overflow-wrap: anywhere; }   /* an engine's name can be long */
+.file-tool-btn.bprof-btn.bprof-own-engine { white-space: normal; height: auto; min-height: 24px; flex-shrink: 1; overflow-wrap: anywhere; margin-top: 4px; border-color: var(--border); color: var(--accent); }   /* an engine's name can be long */
 .bprof-row.bprof-kept { grid-template-columns: minmax(180px, 1.6fr) minmax(70px, .5fr) 90px minmax(140px, 1.2fr) auto auto; } /* lane browser-resume (§3.9): the kept conversation browsers (B: Resume | its hint, then Forget) */
 .bprof-kept-live { font-size: 11px; }
 .bprof-kept-resume-hint { font-size: 11px; } /* lane browser-resume B: a stopped conversation's kept row says how to reopen it (no dead Resume) */

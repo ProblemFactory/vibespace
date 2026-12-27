@@ -51,7 +51,7 @@ if (a === 'stream' && b === 'status') say({ connected: true, enabled: true, port
 if (a === 'get' && b === 'cdp-url') say({ cdpUrl: 'ws://127.0.0.1:${SAYS_PORT}/devtools/browser/' + process.env.AGENT_BROWSER_NAMESPACE });
 require(${J(fake.bin)});
 `, { mode: 0o755 });
-const launches = (key) => fake.launches().filter((x) => x.ns === 'vs-' + key), runs = (key) => { const l = launches(key).at(-1); return !l ? null : l.config && l.config.executablePath ? 'the engine' : 'Chrome'; };
+const launches = (key) => fake.launches().filter((x) => x.ns === 'vs-' + key), runs = (key) => { const l = launches(key).at(-1); return !l ? null : (l.config && l.config.executablePath) || l.exe ? 'the engine' : 'Chrome'; };
 /** the socket of a running browser: it says which one it is, by what the driver launched there last */
 const says = new WebSocketServer({ port: SAYS_PORT, host: '127.0.0.1' });
 says.on('connection', (ws, req) => ws.on('message', (d) => {
@@ -118,14 +118,14 @@ const tab = async (lang, width, height, mobile) => {
       return { name: r.querySelector('.bprof-label').textContent, engine: [...c.childNodes].filter((x) => x !== under && x.nodeName !== 'BUTTON').map((x) => x.textContent).join('').trim(), says: under && seen(under) ? under.textContent : '', acts: [...r.querySelectorAll('button.bprof-own-engine')].filter((b) => seen(b) && !b.disabled).map((b) => b.textContent), inside: [r, ...r.querySelectorAll('button, div, span')].every((x) => !seen(x) || (x.getBoundingClientRect().right <= innerWidth + 1 && x.getBoundingClientRect().left >= -1)) }; })()`),
     /** …once it is so; else what it is */
     reads: async (id, engine, says, act = null) => { const is = (r) => !!r && r.engine === engine && r.says === says && r.inside && J(r.acts) === J(act ? [act] : []), got = await until(async () => { const r = await p.row(id); return is(r) ? r : null; }, 12000); return got ? true : { want: { engine, says, act }, got: await p.row(id) }; },
-    act: (id, words) => until(() => press(`JS:[...(${ROW(id)}?.querySelectorAll('button') || [])].find((b) => b.textContent === ${J(words)})`), 8000),
-    asked: () => until(() => ev(`(() => { const d = [...document.querySelectorAll('.dialog-overlay')].at(-1); return d ? { text: d.textContent, ok: [...d.querySelectorAll('button')].map((b) => b.textContent) } : null; })()`), 8000),
-    say: (words) => until(() => press(`JS:[...document.querySelectorAll('.dialog-overlay button')].find((b) => b.textContent === ${J(words)})`), 8000),
+    act: (id, words) => until(() => press(`([...(${ROW(id)}?.querySelectorAll('button') || [])].find((b) => b.textContent === ${J(words)}))`), 8000),
+    asked: () => until(() => ev(`(() => { const d = [...document.querySelectorAll('.dialog-overlay')].filter((x) => x.getClientRects().length > 0).at(-1); return d ? { text: d.textContent, ok: [...d.querySelectorAll('button')].map((b) => b.textContent) } : null; })()`), 8000),
+    say: (words) => until(() => press(`([...document.querySelectorAll('.dialog-overlay button')].find((b) => b.getClientRects().length > 0 && b.textContent === ${J(words)}))`), 8000),
     live: async (sid) => { await p.only(`app.openBrowserLive({ sessionId: ${J(sid)} })`); await p.reveal(); return !!(await until(() => ev(`(() => { const w = ${LIVE}; return !!w && w._browserLive.state().frames >= 1; })()`), 20000)); },
     /** the name in the live view's bar, or behind its «⋯» where the bar is too narrow, and its hover */
     bar: () => ev(`(() => { const w = ${LIVE}, l = w && w._browserLive.el().querySelector('.browser-live-backend-label'); return l ? { name: l.textContent, seen: l.getClientRects().length > 0, tip: l.title } : null; })()`),
     named: async (name, tip) => { const is = (b) => !!b && b.name === name && (!tip || b.tip === tip), got = await until(async () => { const b = await p.bar(); return is(b) ? b : null; }, 12000); return got ? true : { want: { name, tip }, got: await p.bar() }; },
-    more: async () => { const open = await until(() => press(`JS:${LIVE}._browserLive.el().querySelector('.browser-live-more')`), 5000); return open ? ev(`[...document.querySelectorAll('.browser-live-more-menu .context-menu-caption')].map((x) => x.textContent)`) : null; },
+    more: async () => { const open = await until(() => press(`((${LIVE})._browserLive.el().querySelector('.browser-live-more'))`), 5000); return open ? ev(`[...document.querySelectorAll('.browser-live-more-menu .context-menu-caption')].map((x) => x.textContent)`) : null; },
     shot: async (name) => { if (!SHOTS) return; await p.front(); await sleep(400); const r = await cdp('Page.captureScreenshot', { format: 'png' }); fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, `${name}-${lang}-${width}.png`), Buffer.from(r.data, 'base64')); shots.push(`${name}-${lang}-${width}.png`); },
   };
   return p;
@@ -150,7 +150,7 @@ try {
   const bank = await conversation('Check the bank'); fs.mkdirSync(path.join(bank.dir, 'Default'), { recursive: true }); fs.writeFileSync(path.join(bank.dir, 'Last Version'), CHROME_IS);
   await setting('browser.keepConversationBrowser', false); const look = await conversation('Look something up'); await setting('browser.keepConversationBrowser', true);
   const signIn = () => fs.existsSync(path.join(flights.dir, 'Default', 'Cookies')), counts = () => [flights, look].map((c) => launches(c.key).length);
-  ok(on.status === 200 && pages.every((p) => p.up) && flights.first.code === 0 && look.first.code === 0 && J([runs(flights.key), runs(look.key)]) === J(['Chrome', 'Chrome']), 'the world stands: two conversations, each with its own browser on Chrome, an engine plugin that is on, and two pages', { on, up: pages.map((p) => p.up), flights: flights.first, look: look.first });
+  ok(on.status === 200 && pages.every((p) => p.up) && flights.first.code === 0 && look.first.code === 0 && J([runs(flights.key), runs(look.key)]) === J(['Chrome', 'Chrome']), 'the world stands: three conversations, each with its own browser on Chrome, an engine plugin that is on, and two pages', { on, up: pages.map((p) => p.up), flights: flights.first, look: look.first });
 
   console.log('① Chrome is the default');
   const tipOf = (p, engine, version, more) => p.t('Running: {engine} {version}', { engine, version }) + ' · ' + more;
@@ -176,8 +176,8 @@ try {
 
   const left = (p) => p.t('Older conversations that keep the engine they have: {n}. They may hold sign-ins.', { n: 1 }), forAll = (p) => p.t('Use {engine} for them too…', { engine: NAME }), older = (p) => p.ev(`(() => { const b = document.querySelector('.settings-engine-older'); if (!b || !b.getClientRects().length) return null; b.scrollIntoView({ block: 'center' }); const g = b.querySelector('button'), box = g && g.getBoundingClientRect(); return { words: b.querySelector('.settings-engine-older-words')?.textContent, press: g?.textContent, inside: b.getBoundingClientRect().right <= innerWidth + 1 && !!box && box.right <= innerWidth + 1 && g.scrollWidth <= g.clientWidth + 1 && g.scrollHeight <= g.clientHeight + 1 }; })()`);
   await each((p) => p.only(`app._settingsUI.open({ search: ${J(p.t('Default browser engine'))} })`)); const s3 = await each((p) => until(async () => { const o = await older(p); return o && J(o) === J({ words: left(p), press: forAll(p), inside: true }) ? o : null; }, 12000)); await each((p) => p.shot('the-setting'));
-  const for3 = await phone.press(`JS:document.querySelector('.settings-engine-older-go')`), q3 = await phone.asked(); await phone.shot('the-question-for-all'); const all3 = q3 ? await phone.say(phone.t('Use {engine}', { engine: NAME })) : null, over3 = await each((p) => until(async () => (await older(p)) === null, 12000)), bankRow = await rowOf(bank.key);
-  ok(s3.every((x) => !!x) && for3 === true && !!q3 && all3 === true && over3.every((x) => x === true) && bankRow.next && bankRow.next.is === 'asked' && bankRow.live === true, 'the line under the setting counts the one that is left, in both pages; its press moves it too, and the line is gone', { s3, miss: phone.press.lastMiss, q3, over3, next: bankRow.next });
+  const for3 = await until(() => phone.press('.settings-engine-older-go'), 8000), q3 = await phone.asked(); await phone.shot('the-question-for-all'); const all3 = q3 ? await phone.say(phone.t('Use {engine}', { engine: NAME })) : null, over3 = await each((p) => until(async () => (await older(p)) === null, 12000)), bankRow = await rowOf(bank.key);
+  ok(s3.every((x) => !!x) && for3 === true && !!q3 && all3 === true && over3.every((x) => x === true) && !!bankRow && !!bankRow.next && bankRow.next.is === 'asked' && bankRow.live === true, 'the line under the setting counts the one that is left, in both pages; its press moves it too, and the line is gone', { s3, miss: phone.press.lastMiss, q3, over3, next: bankRow.next });
 
   console.log('④ their next commands');
   const still = [await stopped(flights), await stopped(look)], a4 = await flights.open(), b4 = await look.open(), c4 = await flights.open(), told = [`note: your browser runs ${NAME} 154 from now on, no longer Chrome 153 [browser_engine]`];
@@ -192,7 +192,7 @@ try {
   const r5 = await each((p) => until(async () => { const r = await p.row(flights.id); return r && r.says.includes(NAME) && r.acts.includes(chromeUse(p)) && r.inside ? r : null; }, 12000)); await each((p) => p.shot('panel-cannot-start'));
   ok(off.code !== 0 && /browser_engine_missing/.test(off.err + off.out) && r5.every((r) => !!r), 'its next command is refused by name; the row says why, with the engine\'s own name, and has the press', { off, r5: r5.map((r) => r && r.says), row: await desk.row(flights.id) });
   const back = await desk.act(flights.id, chromeUse(desk)), q5 = await desk.asked(); await desk.shot('the-question-older');
-  ok(back === true && !!q5 && q5.ok.includes('Remove and use Chrome'), 'the press asks first: this computer\'s Chrome is older than what wrote its folder last, so its sign-ins would go', { back, q5 });
+  ok(back === true && !!q5 && (q5.ok || []).includes('Remove and use Chrome'), 'the press asks first: this computer\'s Chrome is older than what wrote its folder last, so its sign-ins would go', { back, q5 });
   ok(pageErrors.length === 0, 'no page exception in the whole run', pageErrors.slice(0, 3));
 } catch (e) { ok(false, 'the suite threw: ' + ((e && e.stack) || e)); }
 if (SHOTS) console.log(`  PNGs (${shots.length}) in ${SHOTS}: ${shots.join(' ')}`);

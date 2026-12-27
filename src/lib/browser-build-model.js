@@ -510,7 +510,7 @@ export function ownEnginesQuestion(v, t) {
   const engine = String((v && v.name) || ''), go = (v && v.go) || [], stay = (v && v.stay) || [];
   const items = stay.map((s) => { const name = temporaryBrowserWords(s.label, t); return s.why === 'older' ? t(i18nKey('{name}: {engine} {version} is older than what opened it last'), { name, engine, version: s.version }) : s.why === 'unknown' ? t(i18nKey('{name}: which version opened it last is not known'), { name }) : t(i18nKey('{name}: its folder did not answer'), { name }); });
   const left = stay.length ? t(i18nKey('These stay as they are ({n}):'), { n: stay.length }) : null;
-  if (!go.length) return { title: t(i18nKey('No older conversation can use {engine} now'), { engine }), message: [left].filter(Boolean), items, confirmText: t('OK'), send: null };
+  if (!go.length) return { title: t(i18nKey('No older conversation can use {engine} now'), { engine }), message: [left].filter(Boolean), items, confirmText: t('Close'), send: null };
   return { title: t(i18nKey('Use {engine} for older conversations too ({n})?'), { engine, n: go.length }), message: [t(i18nKey('From the next start of each browser. Their sign-ins and tabs stay; a site may ask you to sign in once more.')), v.oneWay ? t(i18nKey('An older engine cannot open them again after that.')) : null, left].filter(Boolean), items, confirmText: t(i18nKey('Use {engine}'), { engine }), send: { engine: v.engine } };
 }
 /** The question before the press, by what the hub read (src/browser-builds.js ownMoveVerdict): the words of the confirm, and what a yes sends. An older engine cannot open what is there: it goes only emptied. */

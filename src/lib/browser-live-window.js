@@ -2040,7 +2040,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
   const renderStrip = () => {
     if (H) { strip.style.display = 'none'; return; } // BROWSE YOURSELF: his window shows his tab — no strip of a conversation's browsers
     st.rows = computeRows();
-    renderDisplay(); // lane headless-fallback: the shown browser may have changed (a strip switch, a new row)
+    renderBackend(); // lane headless-fallback: the shown browser may have changed (a strip switch, a new row): its display, and its name (row B-e523: the list comes behind the view's first word, and no other change may follow for a long time)
     renderTabRow(); // lane browser-resume C: the row's "Close all…" reads the same rows (stoppable, driven, shared)
     const chip = chipNow();
     // ≥2 browsers ⇒ the strip (one browser keeps the single-browser look) — and a conversation AT its cap

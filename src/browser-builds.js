@@ -308,6 +308,9 @@ const versionIn = (text) => (/(\d{2,4}(?:\.\d{1,6}){1,3})/.exec(String(text || '
 const engineSaid = (e) => [e && e.name, e && e.version ? String(e.version).split('.')[0] : ''].filter(Boolean).join(' ');
 /** WHAT THE AGENT HEARS of a move, once, in the answer to its first command behind it */
 const ownMovedText = ({ from, to, emptied = false } = {}) => `your browser runs ${engineSaid(to)} from now on, no longer ${engineSaid(from)}${emptied ? ', and starts empty' : ''}`;
+/** IS A FAILED START THE ENGINE's OWN? By its code: the engine refused or did not answer, or the browser did not come up. A ceiling, a lock on its folder, a record that is not on the disk, a driver that is held: none of its doing,
+ *  so the move stands and its next start tries it */
+const ownStartFailed = (code) => /^browser_engine_|^launch_failed$/.test(String(code || ''));
 /** WHERE IT STANDS TO THE DEFAULT, for its row, from what the hub has at hand (no folder is read for a row: the press and the start ask it) → null (nothing to say) |
  *  { is: 'asked' }  a person's press, or a move, waits for its next start
  *  { is: 'back' }   the engine it was moved to did not start, so it has the one before again
@@ -316,9 +319,9 @@ const ownMovedText = ({ from, to, emptied = false } = {}) => `your browser runs 
  *  { is: 'older' }  …and that engine is older than what last wrote there: only an emptied folder can go */
 function ownNextVerdict({ asked = false, back = false, differs = false, chosen = false, holds = false, wrote = null, major = null } = {}) {
   if (asked) return 'asked';
-  if (!back && (!differs || chosen)) return null;
-  const older = holds && Number.isInteger(wrote) && Number.isInteger(major) && major < wrote;   // (said first: too old by now is why it has the one before again)
-  return older ? 'older' : back ? 'back' : holds ? 'stays' : 'moves';
+  if (back) return 'back';
+  if (!differs || chosen) return null;
+  return !holds ? 'moves' : Number.isInteger(wrote) && Number.isInteger(major) && major < wrote ? 'older' : 'stays';
 }
 /** The listing as an agent / a remote answer carries it (no `fs` handles, plain JSON). */
 function buildsView(l) {
@@ -489,7 +492,7 @@ function versionSays(out, version) {
   return { ok: !!m && m[1] === String(version), says: m ? m[1] : null };
 }
 
-module.exports = { buildWords, missingNotice, OWN_NOTICE_WORDS, ownCannotOf, ownMissingNotice, ownMoveVerdict, versionIn, engineSaid, ownMovedText, ownNextVerdict, PROGRAM_NOTICE_WORDS, PROGRAM_WHY_WORDS, LIVE_KERNEL_WORDS, liveKernelNotice, BUILDS_REL, BUILD_DIR_RE, BUILDS_MAX, BUILD_CODES, parseBuildDir, compareVersions, buildExecutable, fileFact, listBuilds, normalizeBrowserChoice, sameChoice, browserChoiceVerdict, runningBuildOf, choiceView, agentChoiceView, agentMissingView, buildsView,
+module.exports = { buildWords, missingNotice, OWN_NOTICE_WORDS, ownCannotOf, ownMissingNotice, ownMoveVerdict, versionIn, engineSaid, ownMovedText, ownNextVerdict, ownStartFailed, PROGRAM_NOTICE_WORDS, PROGRAM_WHY_WORDS, LIVE_KERNEL_WORDS, liveKernelNotice, BUILDS_REL, BUILD_DIR_RE, BUILDS_MAX, BUILD_CODES, parseBuildDir, compareVersions, buildExecutable, fileFact, listBuilds, normalizeBrowserChoice, sameChoice, browserChoiceVerdict, runningBuildOf, choiceView, agentChoiceView, agentMissingView, buildsView,
   // lane chrome-builds-download (design 004)
   CFT_CHANNELS, DOWNLOAD_PLATFORM, DISK_FACTOR, WITNESS_FILE, VERSION_RE, downloadUrlVerdict, parseLastKnownGood, parseKnownGood, majorsOf, buildCompatVerdict, downloadPlan, removingVersionOf, parseZipListing, zipShapeVerdict, versionSays,
   downloadHardRows }; // lane engine-distribution: the two hard rows, shared with a browser engine's kernel download

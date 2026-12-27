@@ -23,9 +23,9 @@ export async function openOwnEngine(profileId, engine, { onDone = null } = {}) {
   const v = await fetchJson(`${url}?engine=${encodeURIComponent(engine)}`);
   if (!v || v.error) return refused(v);
   if (v.is === 'older' && v.live) return refused({ code: 'own_engine_running' });   // it goes only emptied, and only while it stands still: said before the question, not after its yes
-  const { send, ...ask } = ownEngineQuestion(v, t);
+  const ask = ownEngineQuestion(v, t);
   if (!(await showConfirmDialog({ ...ask, cancelDefault: ask.danger === true }))) return null;
-  const r = await fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ engine, ...send }) });
+  const r = await fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ engine, ...ask.send }) });
   if (!r || r.error) return refused(r);
   showToast(t('{name} runs {engine} from its next start.', { name: temporaryBrowserWords(r.label, t), engine: String((r.to && r.to.name) || '') }), { duration: 6000 });
   if (onDone) onDone();
@@ -40,9 +40,9 @@ export function drawOwnEngines(app, box) {
 async function openOwnEngines() {
   const url = '/api/browser/own-engines', refused = (r) => { showToast(t('{what} — {reason}', { what: t('Could not change the browser'), reason: ownEngineRefusal(r, t) || (r && r.error) || t('server unreachable') }), { type: 'error', duration: 9000 }); return null; };
   const v = await fetchJson(url); if (!v || v.error) return refused(v);
-  const { send, ...ask } = ownEnginesQuestion(v, t);
-  if (!(await showConfirmDialog(ask)) || !send) return null;
-  const r = await fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(send) });
+  const all = ownEnginesQuestion(v, t);
+  if (!(await showConfirmDialog({ ...all })) || !all.send) return null;
+  const r = await fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(all.send) });
   if (!r || r.error) return refused(r);
   showToast(t('Older conversations that run {engine} from their next start: {n}.', { engine: r.name, n: (r.go || []).length }), { duration: 6000 });
   return r;

@@ -49,11 +49,11 @@ const env = { PATH: `${path.join(ROOT, 'bin')}:${path.dirname(process.execPath)}
 // ── the engine table: one plugin, «Fixture Kernel»; `off` = its plugin is turned off, `gone` = its program is not there ──
 const EID = 'fixture.kernel', NAME = 'Fixture Kernel', KERNEL = path.join(ROOT, 'kernel', 'chrome');
 fs.mkdirSync(path.dirname(KERNEL), { recursive: true }); fs.writeFileSync(KERNEL, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
-const table = { off: false, gone: false, coming: false, version: 'Chromium 154.0.8012.20', asked: 0 };
+const table = { off: false, mute: false, gone: false, coming: false, version: 'Chromium 154.0.8012.20', asked: 0 };
 const engines = {
   rows: () => (table.off ? [] : [{ id: EID, label: NAME, family: 'manifest', version: '1.0.0' }]),
   probe: async (id) => (table.asked++, table.off || id !== EID ? ENG.missingOf({ id }) : (() => { const r = ENG.engineAnswerVerdict('probe', { status: 200, body: { installed: !table.gone, executable: !table.gone, binaryPath: KERNEL, version: table.gone ? null : table.version, protocol: 1, kinds: [], features: [] } }, { id: EID, label: NAME }); return r.ok ? { ok: true, fact: { ...r.fact, label: NAME, source: 'download' } } : r; })()),
-  launchOptions: async (id, input) => ENG.engineAnswerVerdict('launchOptions', { status: 200, body: { executablePath: input.binaryPath, args: ['--fixture-kernel'], env: {} } }, { id, label: NAME }),
+  launchOptions: async (id, input) => (table.mute ? { ok: false, code: 'browser_engine_unanswered', error: 'the engine did not answer' } : ENG.engineAnswerVerdict('launchOptions', { status: 200, body: { executablePath: input.binaryPath, args: ['--fixture-kernel'], env: {} } }, { id, label: NAME })),
   statesEnvironment: () => true, statesTabWatch: () => false, held: () => null,
 };
 
@@ -63,7 +63,7 @@ function world(tag, KM = K, more = {}) {
   const dataDir = path.join(ROOT, `${tag}-${++n}`); fs.mkdirSync(dataDir, { recursive: true });
   const w = { dataDir, todos: [], done: [], told: [], live: new Set(), fleet: { browserEngine: { plugin: EID, default: true } } };
   const kept = KS.create({ dataDir, keeper: () => w.k, liveKeys: () => w.live, log: quiet, sweepEveryMs: 0 });
-  w.k = KM.create({ ...socketPlaces(), dataDir, homeDir: HOME, env: () => env, serverSetting: () => undefined, liveKeys: () => w.live, broadcast: (m) => { if (m.type === 'browser-profiles-updated') w.told.push(m); }, runtime: F.createBrowserRuntime({ env }), facts: F.createBrowserFacts({ env }), limits: { ...LIMITS, CONCURRENT_CAP: 12 }, log: quiet, tickMs: 3600e3, install: false, kept,
+  w.k = KM.create({ ...socketPlaces(), dataDir, homeDir: HOME, env: () => env, serverSetting: () => undefined, liveKeys: () => w.live, broadcast: (m) => { if (m.type === 'browser-profiles-updated') w.told.push(m); }, runtime: F.createBrowserRuntime({ env }), facts: F.createBrowserFacts({ env }), limits: { ...LIMITS, CONCURRENT_CAP: 60 }, log: quiet, tickMs: 3600e3, install: false, kept,
     engines: () => engines, engineDistribution: () => ({ kernelFact: () => ({ state: table.coming ? 'downloading' : table.gone ? 'absent' : 'installed', installedAt: table.landed || 1, measuredVersion: null }) }), fleetFacts: () => w.fleet,
     userTodos: { add: (src, it) => { w.todos.push(it); return { id: 'todo-' + w.todos.length }; }, get: (id) => ({ id, status: w.done.includes(id) ? 'done' : 'open' }), setStatus: (id, st) => { if (st === 'done') w.done.push(id); } }, ...more });
   w.kept = kept; w.be = BE.create({ dataDir, homeDir: HOME, log: quiet, socketDirBase: path.join(ROOT, 's' + n) });
@@ -149,7 +149,7 @@ console.log('③ WHAT IT REFUSES');
   const n1 = fake.launches().filter((l) => l.ns === 'vs-' + c.key).length, d1 = await during(w, c);
   const wt = world('no-turn', keeperWithInstalls(M, REPO, { [BUILDER]: anchored(read(BUILDER), 'if (before) await before; return act();', 'return act();', 'the press RED no-turn') }, 'no-turn')), ct = await conversation(wt, 'Fix the page'), dt = await during(wt, ct);
   ok(d1.said === null && d1.late === null && d1.starts === n1 + 1 && d1.runs === 'Chrome' && !c.signIn(), 'a command that comes while its folder is being emptied waits for the end of it: it starts once, on the engine it was moved to', d1);
-  ok(dt.runs === 'the engine', 'RED: the command does not wait: the old engine is started over a folder that is being emptied', dt);
+  ok(dt.runs === 'the engine' && dt.starts === 2, 'RED: the command does not wait: the old engine is started over a folder that is being emptied', dt);
 }
 
 console.log('④ THE NOTICE IS OVER WITH IT');
@@ -184,9 +184,24 @@ console.log('⑤ THE DEFAULT IS ANOTHER ONE NOW');
   // …and by then the engine is an older one
   const d = await older(w, 'Read the invoices'); await d.command(); await toEngine(w, d); await stop(w, d); table.version = 'Chromium 150.0.7871.186'; await d.command(); const no = d.row().next; table.version = 'Chromium 154.0.8012.20';
   ok(d.runs() === 'Chrome' && d.signIn() && J([no.is, no.version]) === J(['older', '150']), 'the ladder is asked again at that start: an engine that has become an older one is not let at them', { runs: d.runs(), no });
+  // the press that waits is taken back by one for the engine it has
+  const k = await older(w, 'Find the receipt'); await k.command(); await toEngine(w, k); const taken = await press(w, k), left = k.row().next.is, noop = await press(w, k); await stop(w, k); await k.command();
+  ok(taken === null && left === 'stays' && noop.code === 'build_noop' && k.runs() === 'Chrome', 'a press that waits is taken back by one for the engine it has', { taken, left, runs: k.runs() });
+  // …it waits on where the engine cannot be asked just now, and nobody says that it comes
+  const l = await older(w, 'Water the plants'); await l.command(); await toEngine(w, l); await stop(w, l); table.off = true; const quietly = l.row().next; await l.command(); const meanwhile = l.runs(); table.off = false; await stop(w, l); await l.command();
+  ok(quietly === null && meanwhile === 'Chrome' && l.runs() === 'the engine', '…it waits on while the engine is off, and its row does not say that it comes', { quietly, meanwhile, runs: l.runs() });
+  // a daemon that ended by itself since the last look at it: this start is looked at too
+  const m = await older(w, 'Call the plumber'); await m.command(); await toEngine(w, m); endKnown(startedIn(STATE).at(-1), 'a stand-in browser that idled out'); await new Promise((r) => setTimeout(r, 150)); await m.command();
+  ok(m.runs() === 'the engine', 'one that idled out since anybody looked: this start takes the press too', { runs: m.runs() });
   // the engine does not start
   const e = await older(w, 'Compare prices'); await toEngine(w, e); fs.writeFileSync(FAILS, '1'); const fell = await thrown(e.command); fs.rmSync(FAILS); await e.command();
   ok(!!fell && e.runs() === 'Chrome' && e.signIn() && J([e.row().next.is, e.row().next.name]) === J(['back', NAME]) && w.k.takeEngineNote(e.id) === null, 'it does not start there: the next command has the engine before it again, and the row says so', { fell: fell && fell.code, runs: e.runs(), next: e.row().next });
+  // …nor is a move undone by a start that failed for another reason, and one whose engine gives no answer is
+  const o = await older(w, 'Learn the song', { wrote: null }); const ou = await toEngine(w, o), oc = await toEngine(w, o, { confirmed: true }); table.mute = true; const om = await thrown(o.command); table.mute = false; await o.command();
+  ok(ou.code === 'downgrade_unknown' && oc === null && om.code === 'browser_engine_unanswered' && o.runs() === 'Chrome' && o.row().next.is === 'back', 'an engine that gives no answer at the start gives it back too, also where nobody knows which version wrote there', { ou: ou.code, om: om && om.code, runs: o.runs(), next: o.row().next });
+  // Chrome is asked for while the start on the engine is on its way: the engine has written there by then, and Chrome is older
+  const q = await older(w, 'Pack the bags'); await toEngine(w, q); const HOLD = path.join(STATE, 'hold-open-vs-' + q.key); fs.writeFileSync(HOLD, '1'); const going = thrown(q.command); await new Promise((r) => setTimeout(r, 400)); const qp = await press(w, q), qn = q.row().next; fs.rmSync(HOLD); await going; w.k.noteRunning(q.id, 'Chrome/154.0.8012.20'); await stop(w, q); await q.command();
+  ok(qp === null && qn.is === 'asked' && qn.name === 'Chrome' && q.runs() === 'the engine' && J(q.row().next) === J({ is: 'older', engine: 'default', name: 'Chrome', version: '153' }), 'asked back while the engine starts: it waits; by its next start Chrome is too old for the folder, and the row says that, not that it failed', { qp, qn, runs: q.runs(), next: q.row().next });
   // …nor is it let at them where no start followed the press at once, and the engine is an older one by then
   const g = await older(w, 'Plan the trip'); await toEngine(w, g); table.version = 'Chromium 150.0.7871.186'; await g.command(); const late = g.row().next; table.version = 'Chromium 154.0.8012.20';
   ok(g.runs() === 'Chrome' && g.signIn() && late.is === 'older' && w.k.takeEngineNote(g.id) === null, '…also where no start followed the press at once', { runs: g.runs(), late });
@@ -208,9 +223,9 @@ console.log('⑤ THE DEFAULT IS ANOTHER ONE NOW');
   // RED each
   const wa = world('moves-anyway', builder('moves-anyway', 'if ((await ownFoldersOf(p, dir)).written) {', 'if (false) {')), ra = await older(wa, 'Book the flights'); await ra.command();
   const wp = world('pick-undone', builder('pick-undone', "if (want === (p.engineOf || engineValue(p.browser)) || BB.sameChoice(", 'if (BB.sameChoice(')), rp = await conversation(wp, 'Check the bank', { folder: false }); table.off = true; await thrown(rp.command); await press(wp, rp); table.off = false; await rp.command(); await stop(wp, rp); await rp.command();
-  const wb = world('not-given-back', builder('not-given-back', 'if (!failed && !p.buildMissing) {', 'if (true) {')), rb = await older(wb, 'Compare prices'); await toEngine(wb, rb); fs.writeFileSync(FAILS, '1'); await thrown(rb.command); fs.rmSync(FAILS); await rb.command();
-  const wd = world('not-asked-again', builder('not-asked-again', 'if (v && goes(v, ask.confirmed)) moveOwn(', 'if (v) moveOwn(')), rd = await older(wd, 'Read the invoices'); await rd.command(); await toEngine(wd, rd); await stop(wd, rd); table.version = 'Chromium 150.0.7871.186'; await rd.command();
-  const wg = world('press-not-asked-again', builder('press-not-asked-again', 'if (goes(verdict, w.confirmed)) return;', 'return;')); table.version = 'Chromium 154.0.8012.20'; const rg = await older(wg, 'Plan the trip'); await toEngine(wg, rg); table.version = 'Chromium 150.0.7871.186'; await rg.command(); table.version = 'Chromium 154.0.8012.20';
+  const wb = world('not-given-back', builder('not-given-back', 'if (w.failed) { if (w.stuck) return; }', 'if (false) { }')), rb = await older(wb, 'Compare prices'); await toEngine(wb, rb); fs.writeFileSync(FAILS, '1'); await thrown(rb.command); fs.rmSync(FAILS); await rb.command();
+  const wd = world('not-asked-again', builder('not-asked-again', 'if (goes(v, ask.confirmed)) { moveOwn(', 'if (v) { moveOwn(')), rd = await older(wd, 'Read the invoices'); await rd.command(); await toEngine(wd, rd); await stop(wd, rd); table.version = 'Chromium 150.0.7871.186'; await rd.command();
+  const wg = world('press-not-asked-again', builder('press-not-asked-again', 'if (goes(verdict, w.confirmed)) return; if (', 'return; if (')); table.version = 'Chromium 154.0.8012.20'; const rg = await older(wg, 'Plan the trip'); await toEngine(wg, rg); table.version = 'Chromium 150.0.7871.186'; await rg.command(); table.version = 'Chromium 154.0.8012.20';
   const wh = world('kept-folder-not-seen', builder('kept-folder-not-seen', '[...new Set([dir, kept].filter(Boolean).map(String))]', '[dir].filter(Boolean)')), rh = await older(wh, 'Read the contract', { wrote: '155.0.8100.4' }); await bare(wh, rh);
   const reds = [ra, rp, rb, rd, rg, rh].map((x) => x.runs());
   ok(reds.every((x) => x === 'the engine'), 'RED each: moved over its sign-ins without a press; a person\'s pick undone; one that did not start not given back; an older engine let at the folder, by a press that waited, by one that no start followed, at a start without its folder', reds);
