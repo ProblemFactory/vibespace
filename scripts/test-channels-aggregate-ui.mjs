@@ -1989,6 +1989,7 @@ ok(!pd.fail && pd.before.mode === 'review' && !pd.before.radios.includes('send')
   ok(!oc.fail && oc.readFresh === 0 && oc.rows.length === 2 && !oc.rows.some((x) => /Zed/.test(x)), `CONTROL: the pre-fix dialog DRAWS THE STALE LIST (${JSON.stringify(oc.rows)}, no fresh read) — the runner's attempt-1 mechanism, reached by the construction; the fixed leg above would go red`, JSON.stringify(oc));
   const sc = await p1.evaljs(SAVE_OPEN);
   ok(gateOf(sc.toasts.some((x) => x.error && /在对话框打开期间被改动/.test(x.text))) && (await accessNames()) === 'Yu,Zed,工作', 'CONTROL: …and its stale Save is refused by the server\'s stamp check alone — Zed kept (the second half of the fix holds without the first)', JSON.stringify({ toasts: sc.toasts, wire: await accessNames() }));
+  await p1.evaljs(MENU('授权访问…'));   // (the refused Save above left none open)
   const dc = await p1.evaljs(`(async () => { const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), get = (id) => document.getElementById(id);
     for (let i = 0; i < 100 && !document.querySelector('#chan-access-dialog .chan-af-rm'); i++) await sleep(100);
     const d = get('chan-access-dialog'); if (!d) return { fail: 'Access… is not open' };

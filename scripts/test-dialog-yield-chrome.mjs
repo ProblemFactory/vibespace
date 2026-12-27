@@ -1025,7 +1025,7 @@ await step('㉝ b–h', async () => {
     const only = async (now) => { await open(); await push(`c.reach.entries = [__rp.group('visible')];`); await evalJs(`(() => { __rp.conv.reach.entries = ${now}; return true; })()`); await press(`${D}.chan-reach-only`); await waitFor('__rp.sent.length + __rp.toasts().length > 0', 5000); await sleep(250); return read(); };
     s.m = await only(`[__rp.group('requestable')]`); s.m2 = await only('[]'); s.m2Free = await evalJs(`document.querySelector('${D}.chan-reach-only')?.disabled === false`);
     // n (r18502): three rows more by a push: where Grant stands
-    const at = () => evalJs(`Math.round(document.querySelector('${D}.chan-reach-add .mounts-btn-primary').getBoundingClientRect().top)`);
+    const at = () => evalJs(`(() => { const top = (s) => document.querySelector('${D}' + s).getBoundingClientRect().top; return Math.round(top('.chan-reach-add .mounts-btn-primary') - top('.dialog')); })()`);   // in the dialog: a centred sheet moves as a whole when it grows
     await open(); s.n0 = await at(); await push(`c.reach.entries = ['Cy', 'Di', 'Ed'].map((x) => __rp.entry('dy-' + x, x));`); s.n1 = await at(); s.nRows = (await read()).rows.length;
     if (form === 'showReachDialog') await shot('33n-reach-grant-stands');
     console.log(`  ㉝ b–h ${form}: ` + J(s));
