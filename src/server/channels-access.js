@@ -55,6 +55,7 @@ function create(engineCtx) {
     wakeLook,        // row B-96a4: does a watcher that does not stand now wait for a Task Group's folder to be read
     readsHere,       // row B-96a4: which group lives, gives and leaves out here (the watchers' save says «not known yet» by it)
     walkRows,        // row B-9a2a: the engine's one budgeted walk over the index's rows (the start's look for open access requests)
+    wakeWaits,       // round 893: does a held wake still go by itself
   } = engineCtx;
   // created AFTER this family: read through the context at call time
   const sendIdentityFor = (...a) => engineCtx.sendIdentityFor(...a);
@@ -174,7 +175,7 @@ function create(engineCtx) {
       msgs7d: F.countSince(s.msgs, t, 7),
       wakes24h: okWakes.filter((w) => Number(w.at) > t - 86400e3).length,
       wakes7d: okWakes.filter((w) => Number(w.at) > t - 7 * 86400e3).length,
-      lastWake: last ? { at: last.at, n: last.n, ok: last.ok !== false || !!last.handedOverAt, ...(last.ok === false && !last.handedOverAt && typeof last.owed === 'string' ? { waits: true } : {}), lane: last.lane || null, why: last.why || null, cid: last.cid || null, refused: last.refused || null } : null,   // one handed over since is held no more; `waits`: it goes by itself (the engine's wakeHeld, wakeWaits)
+      lastWake: last ? { at: last.at, n: last.n, ok: last.ok !== false || !!last.handedOverAt, ...(wakeWaits(last) ? { waits: true } : {}), lane: last.handedOverAt ? 'message' : last.lane || null, why: last.why || null, ...(Array.isArray(last.whys) && last.whys.length ? { whys: last.whys } : {}), cid: last.cid || null, refused: last.refused || null } : null,   // one handed over since is held no more, and went as a message of its own; `waits`: it goes by itself (the engine's one wakeWaits); `whys`: the rules it matched, for the editor's «Last wake»
       pending: (Array.isArray(en && en.pending) ? en.pending.length : 0) + elidedTotal(en),
       lastRefusal: s.lastRefusal || null,
     };

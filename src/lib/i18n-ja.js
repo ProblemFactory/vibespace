@@ -5841,6 +5841,7 @@ export default {
   "Last wake was held or stashed: {why}": "前回の起動は保留または退避されました: {why}",
   "Last wake waits and goes by itself: {why}": "前回の起動は待機中で、その後自動で送られます: {why}",
   "Last wake: {n} message(s) delivered via {lane} — {why}": "前回の起動: {n} 件を {lane} 経由で配信 — {why}",
+  "Last wake: {n} message(s) delivered via {lane}": "前回の起動: {n} 件を {lane} 経由で配信",
   "Match": "一致",
   "No rules yet — add one below. With no rule nothing matches (a wake is money, so the filter fails closed).": "まだルールがありません — 下で追加してください。ルールがなければ何も一致しません(起動には費用がかかるため、フィルターは閉じた状態で失敗します)。",
   "No wake latency can be claimed: this scan lane has no source right now ({why})": "起動遅延を主張できません: このスキャンレーンには現在ソースがありません({why})",

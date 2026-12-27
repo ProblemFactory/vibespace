@@ -1329,7 +1329,9 @@ question about another machine is the failure the rule exists to stop.
   - The digest (`GET /api/channels` / `channels-updated`) carries per
     conversation `assignment` (as it reads), `filter`, `stats` `{hits7d,
     msgs7d, wakes24h, wakes7d, lastWake:{at, n, ok, lane, why, whys, cid, waits?}
-    (`waits`: refused for now, it goes by itself; the row's own `waits` beside `held`),
+    (`waits`: refused for now, it goes by itself; the row's own `waits` beside `held`. Said only while this
+    process still has the lift that sends it: after a restart, or a lift that ended without it, it is `held`.
+    `lane` of one that a lift sent: `message`),
     pending, lastRefusal}`, `authorityCaps` `{offersSend, sendWhy,
     policyRequiresReview}` and `wakeLatency` `{lane:'push'|'poll'|'scan'|
     'reconcile', seconds, coalesceSeconds, kick?, source?, why?}` — STRUCTURE;

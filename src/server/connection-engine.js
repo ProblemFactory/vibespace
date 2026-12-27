@@ -301,7 +301,8 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
         if (l.after.length === steps.length && l.after.every((a) => a.exitCode === 0)) {
           l.phase = 'signed-in'; l.why = null; l.whyCode = null; show(id);
           // U5 (r11266 (b)): THE SIGN-IN READ AS DONE after this press's own child closed — only now its set is woken
-          await wakeAfter(id, l, pressed, readers, (res) => {
+          await wakeAfter(id, l, pressed, readers, (res, later) => {
+            const it = later && userTodos && typeof userTodos.get === 'function' ? userTodos.get(openItemOf(id)) : null; if (it && it.action && it.action.phase !== 'woken') return;   // round 893: the second word comes up to 75 seconds behind the first: a card that another request opened meanwhile is that one's
             if (res && (res.nextTurn || res.stays || res.unwritten)) {   // r11354 F1: open only when a waiter was NOT woken now — a later one woken is in «woken»
               const r0 = store.get(id); if (r0) card(r0, 'woken', { woken: res.woken, next: res.nextTurn, stays: res.stays, later: res.later, unwritten: res.unwritten }); }
             else cardDone(id);
@@ -482,7 +483,7 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     for (const r of all) if (r) tally(res, r);
   }
   /** the press's own wake: its set (fixed at the press) as it stands now, attended; the rest of the waiters by the gated twin */
-  async function wakeAfter(id, l, pressed, readers = null, told = () => { }) {   // `told`: the card's own end, from the result as it stands
+  async function wakeAfter(id, l, pressed, readers = null, told = () => { }) {   // `told`: the card's own end, from the result as it stands (`later`: said once more, the later ones counted)
     const row = store.get(id);
     if (!row) { told(null); return null; }
     const res = freshResult(false), asNow = () => { l.wakeSet = [...new Set((l.wakeSet || []).map((c) => isNow(c, l.wakeMark)))]; l.wakeMark = markNow(); return l.wakeMark; }, m0 = asNow();   // row B-f271: the set is one of conversations, not of ids
@@ -494,7 +495,7 @@ function create({ store, userTodos = null, serverSetting = () => undefined, star
     const later = now0 ? now0.waiters.filter((c) => !(l.wakeSet || []).includes(c)) : [];
     const keep = () => { try { store.noteWake(id, res); } catch (e) { log.warn(`[connections] the wake's result could not be kept: ${(e && (e.code || e.name)) || 'error'}`); } };
     res.later = later.length; keep(); told(res);   // the person's own press has its result, and its card its end, before anybody waits for the later ones: each of those waits for its account, 75 seconds at most (主开发 r18241)
-    if (later.length) { await wakeBeside(now0, later, m1, readers, res); if (still(id, l)) { keep(); told(res); } }   // (another press meanwhile: the result and the card are that one's)
+    if (later.length) { await wakeBeside(now0, later, m1, readers, res); if (still(id, l)) { keep(); told(res, true); } }   // (another press meanwhile: the result and the card are that one's)
     return res;
   }
   /** a reading said signed in by another road (a Check now, an agent's read, a sign-in from the person's own terminal, the first read

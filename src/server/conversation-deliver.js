@@ -599,7 +599,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // A FIRST TRY IS ON ITS WAY FOR SECONDS, and what it did not deliver is filed when it has missed: by the park, by the wake an ended conversation is owed, by its caller's stash. It has waited
   // since the ladder was entered, and is dated by that: dated by its miss, words on their way while their conversation went on under another id stood under the earlier one for good. A miss is
   // kept in mind until this turn of the loop is over, for every caller files at once: no caller hands a time about
-  const liftOwedListeners = new Set();
+  const liftOwedListeners = new Set(); let liftKeeper = null;   // …and who has them in mind (src/server/stash-handover.js waitsForLift)
   const justMissed = new Map();   // cid → [{ text, at (the park's clock), wall, from (whose words: its card's name), ended (its answer: the conversation runs nowhere, so a wake may be owed), lift (B-54e3 c3a: { why, places } — refused only for now, by what the hub knows of who pays or for the turn before it: owed to that lift), by: who filed after it already }]
   function noteMiss(cid, text, at, wall, { from = null, ended = false, lift = null } = {}) {
     const m = { text: String(text == null ? '' : text), at, wall, from: String(from || ''), ended, lift, by: new Set() }, l = justMissed.get(cid) || []; l.push(m); justMissed.set(cid, l);
@@ -4175,6 +4175,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     // lane queued-is-not-woke (law 1): the wrapper's queue and turn edges, and a queued frame handed back — read off its records
     // fresh: the wrapper's own dated listing (round 4) — the only queue listing that can prove a frame did not run
     noteQueueItems: (cid, items, opts = {}) => { checkHolder(cid); queued.noteQueue(cid, items, holderOf(cid) || undefined, { fresh: !!(opts && opts.fresh), read: !!(opts && opts.read), keeps: !!(opts && opts.keeps), home: homeOf((opts && opts.session) || localSessionFor(cid)), stash: heldBackStash(cid) }); }, noteTurnStarted: (cid) => { checkHolder(cid); queued.noteTurnStarted(cid); clearEndedAnswer(cid); for (const fn of turnStartListeners) { try { fn(cid); } catch (e) { log('[deliver] a turn-start listener threw:', e.message); } } },
+    keepsLifts: (fn) => { liftKeeper = fn; }, waitsForLift: (sid) => { try { return !!(sid && liftKeeper && liftKeeper(sid)); } catch { return false; } },   // round 893: does this entry of the stash still wait for one? (its keeper's memory: nothing behind a restart)
     onLiftOwed: (fn) => { liftOwedListeners.add(fn); return () => liftOwedListeners.delete(fn); },   // B-54e3 c3a: a stored entry whose delivery was refused only for now → (cid, { why, places, sid })
     onTurnStarted: (fn) => { turnStartListeners.add(fn); return () => turnStartListeners.delete(fn); }, noteConversationEnded: (cid, why) => { lateStarts.delete(cid); return queued.dropConversation(cid, why); }, onQueuedDropped: (fn) => queued.onDropped(fn), noteTurnEnded: (cid) => queued.noteTurnEnded(cid),
     noteHandedBack: (cid, text, reason, maybe, first) => queued.noteHandedBack(cid, text, reason, heldBackStash(cid), maybe, first) || noticeCame(cid, text, maybe), onCarried: (fn) => queued.onCarried(fn), onHandedBack: (fn) => queued.onHandedBack(fn),

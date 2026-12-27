@@ -6,7 +6,7 @@
 //   ① another turn is out on a waiter's account: it stays on the list on disk until its own comes, and is woken once; a hub that is told to stop in that wait takes nobody off
 //   ② three waiters on two accounts: the one whose account is free waits behind nobody; two of one account go one after the other, each behind the turn before it
 //   ③ the bound of that wait: past it the wake goes to the ladder, which keeps its words for the lift
-//   ④ a person's own press: its result is written and its card closed before anybody waits for one who began to wait after it (主开发 r18241)
+//   ④ a person's own press: its result is written and its card closed before anybody waits for one who began to wait after it (主开发 r18241); a card that another request opened in that wait stays
 //   ⑤ the spend ledger's own write is waited for the same way (B-574d, 主开发 r16329): its waiter still on the list on disk, also where the hub is told to stop
 //   ⑥ never delivered twice (r11274 (g)): a leaving that cannot be written delivers nothing and is counted with that cause (⑧ of test-connection-wake until it stood at ten seconds; so is ⑦)
 //   ⑦ a leaving whose write is held past its bound: the conversation waits again, and the file holds it (B-8ab4 F6, 主开发 r12573 / r12712)
@@ -94,16 +94,20 @@ console.log('③ the bound');
 console.log('④ the person\'s own press beside one who began to wait after it (主开发 r18241)');
 {
   /** conv-a is what the button counted and its account is free; conv-b came later, another turn is out on its account → what the person sees while conv-b still waits, and after */
-  const pressed = async (mod) => {
+  const pressed = async (mod, asks = false) => {
     const items = [], tray = { items, add: (k, it) => { const r = { ...it, id: `ut${items.length + 1}`, status: 'open' }; items.push(r); return r; }, redrawItem: (is, f) => { const it = items.find(is); if (it) Object.assign(it, f); return { ok: !!it }; }, idsWhere: (is) => items.filter(is).map((i) => i.id), get: (i) => items.find((x) => x.id === i) || null, setStatus: (i, st) => { const it = items.find((x) => x.id === i); if (it) it.status = st; return { ok: !!it }; }, whenRead: (fn) => fn() };
     const was = J(store.get(id).lastWake || null), child = Object.assign(new EventEmitter(), { stdout: null, stderr: null, kill() { } });
     const s = await scene(mod, { cs: ['conv-a', 'conv-b'], on: (c) => (c === 'conv-a' ? 'y' : 'x'), shown: ['conv-a'], more: { child, userTodos: tray, childProcess: { spawn: () => child } } });
     const says = () => { const lw = store.get(id).lastWake || null; return `${J(lw) === was ? 'no result' : `woken ${lw.woken} later ${lw.later}`}, card ${items.map((i) => i.status).join()}`; }, o = { calls: s.calls.join(), waits: s.waiting(), now: says() };
-    await s.lift(); return { ...o, then: says(), all: s.calls.join() };
+    if (asks) tray.add('made-up', { ...items[0], action: { ...items[0].action, phase: 'needed' } });   // an agent asks for that connection while conv-b still waits
+    await s.lift(); return { ...o, then: says(), all: s.calls.join(), phases: items.map((i) => i.action.phase).join() };
   };
-  const g = await pressed(CE), x = await pressed(copyOf([['res.later = later.length; keep(); told(res);', 'res.later = later.length; if (!later.length) { keep(); told(res); }']], 'the-result-last'));
+  const g = await pressed(CE), x = await pressed(copyOf([['res.later = later.length; keep(); told(res);', 'res.later = later.length; if (!later.length) { keep(); told(res); }'], ['keep(); told(res, true);', 'keep(); told(res);']], 'the-result-last'));
   ok(g.calls === 'conv-a connection-approved' && g.waits === 'conv-b' && g.now === 'woken 1 later 1, card done', 'its result is written and its card is closed while the later one still waits for its account', g);
   ok(g.then === 'woken 2 later 1, card done' && g.all === 'conv-a connection-approved,conv-b connection-approved-auto', 'that one is woken at its own turn, by the gated twin, and is counted then', g);
+  const a = await pressed(CE, true), ax = await pressed(copyOf([["if (it && it.action && it.action.phase !== 'woken') return;", '']], 'closes-any'), true);
+  ok(a.then === 'woken 2 later 1, card done,open' && a.phases.endsWith(',needed'), 'a request that came in that wait has a card of its own: the last word of the press before it leaves it open', a);
+  ok(ax.then === 'woken 2 later 1, card done,done', 'RED (the last word closes any card): the new request is closed, and nobody saw it', ax);
   ok(x.now === 'no result, card open' && x.then === 'woken 2 later 1, card done', 'RED (the result comes last): somebody else\'s turn holds the person\'s card open, and nothing says what became of the press', x);
 }
 console.log('⑤ the spend ledger\'s own write (B-574d, 主开发 r16329): the gated twin waits for it before its waiter leaves the list on disk — a hub that ends in the wait loses no wake');

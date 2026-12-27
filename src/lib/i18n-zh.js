@@ -5842,6 +5842,7 @@ export default {
   "Last wake was held or stashed: {why}": "上一次唤醒被扣住或暂存了: {why}",
   "Last wake waits and goes by itself: {why}": "上一次唤醒在等待，之后会自己发出: {why}",
   "Last wake: {n} message(s) delivered via {lane} — {why}": "上一次唤醒: {n} 条消息经 {lane} 投递 — {why}",
+  "Last wake: {n} message(s) delivered via {lane}": "上一次唤醒: {n} 条消息经 {lane} 投递",
   "Match": "匹配",
   "No rules yet — add one below. With no rule nothing matches (a wake is money, so the filter fails closed).": "还没有规则 —— 在下面加一条。没有规则时什么都不匹配(唤醒要花钱, 所以过滤器默认关闭)。",
   "No wake latency can be claimed: this scan lane has no source right now ({why})": "无法声明唤醒延迟: 这条扫描通道此刻没有来源({why})",

@@ -5486,8 +5486,9 @@ function create(deps = {}) {
    *  not at the rule's next successful wake. The wake row itself stays what happened (no row is added: a hand-over is not
    *  a rule's wake, and the per-rule daily cap counts wake rows). */
   function wakeHeld(lw) { return !!(lw && lw.ok === false && !lw.handedOverAt); }
-  /** …and held for a lift that starts it (`owed` = its stash entry, settleOwed): a person is told that it goes by itself, never «held» */
-  function wakeWaits(lw) { return wakeHeld(lw) && typeof lw.owed === 'string'; }
+  /** …and held for a lift that starts it (`owed` = its stash entry, settleOwed): a person is told that it goes by itself, never «held» — while the hand-over still has that wait. It keeps it in memory alone
+   *  (stash-handover waitsForLift): behind a restart, or a lift that ended without it (noteLiftOver), nobody sends it before that conversation's next turn, and the row says «held» */
+  function wakeWaits(lw) { return wakeHeld(lw) && typeof lw.owed === 'string' && !!deliver && typeof deliver.waitsForLift === 'function' && deliver.waitsForLift(lw.owed); }
   /** WHAT BECAME OF A WAKE A LIFT OWED (主开发 r18187, F.wakeCounts): refused for the account it waited for, its block filed for that lift, its rows say `owed`
    *  (the stash entry's id) and count against the owner's caps. `sent`: a hand-over delivered it, a turn nobody typed: it counts for good. So does one whose hand-over went and was never answered.
    *  Else a prompt took it, whose turn is somebody's, or it left the stash unsent: it was no wake, and the mark goes. Its rows stand in the conversation's own history and in the
@@ -5529,6 +5530,8 @@ function create(deps = {}) {
     if (stamped.length) notify(stamped);
     return stamped;
   }
+  /** …and these wait for a lift no more, and still lie there: their rows are drawn again (wakeWaits) */
+  function noteLiftOver(entries) { const keys = [...new Set((Array.isArray(entries) ? entries : []).flatMap(owedKeys))]; if (keys.length && !stopped) notify(keys); }
   /** B-574d's read mark (主开发 r15483 (3)) — A WATCH'S DELIVERY HANDS CONTENT TOO. Who it reached, as a reader: its conversation, the name
    *  its live session carries (never its raw id for a name). */
   function readerOf(cid, name = null) {
@@ -13940,7 +13943,7 @@ function create(deps = {}) {
       if (targetGone) for (const h of held) holdFlush(h.key, pk, mind);
       notify(held.map((h) => h.key));
       if (stashed && !stashKept && await doorAtLanding(stashSt, `scope digest ${sKey}`, () => { for (const h of held) { const e2 = store.index.entry(rec.id, h.id, { create: false }); if (!e2) continue; healP2(e2); noteDoor(e2, h.carried.hits, target.cid, t, pk); clearKept(e2, take, h.id); clearForReceiver(e2, target.cid, h.carried.hits, pk); } })) notify(held.map((h) => h.key));
-      return { ok, stashed, ...(typeof wk.owed === 'string' ? { byItself: true } : {}), cid: target.cid, n, conversations: groups.length };
+      return { ok, stashed, ...(typeof wk.owed === 'string' ? { byItself: true } : {}), cid: target.cid, n, conversations: groups.length, why: ok ? null : ((r && r.reason) || 'refused'), refused: words.refused };
       } finally { giveBack(take); }   // B-1ca5: a digest that did not take gives its takes back, by name
     }
   }
@@ -14463,6 +14466,7 @@ function create(deps = {}) {
     wakeLook,        // row B-96a4: who a conversation's messages would wake, now and once a Task Group's folder is read (channels-access prunePending)
     autoKick,   // B-5ab4 unit 2 (r7503 (3)): the auth module's re-enable kicks the fetch by itself (the account's kept queue goes on at once)
     walkRows,        // row B-9a2a: the start's look for open access requests (channels-access openRequestRows)
+    wakeWaits,       // round 893: does a held wake still go by itself — asked at one place (channels-access statsView)
     coldStartOwed,   // 主开发 r14065 V2 (B-5ab4 round 316): the link road starts the cold store by this rule once a record holding a taken-back archive is made
     get stopped() { return stopped; },
     get timer() { return timer; },
@@ -15142,6 +15146,7 @@ function create(deps = {}) {
     markRead: ['refused', 'async', 'index.update readAt/unread durable channels-engine.js:7427; known false while held ⇒ false today'],
     messagesAsync: ['refused', 'async', 'row B-5ab4 unit 2b cure (主开发 r6814): the window route’s page — the store’s readTailSettled off the loop (pageBefore) through withView; while paused an empty answer would say «no such conversation» or «nothing» — refused by name'],
     noteHandedOver: ['paused', 'async', 'stash-handover.js:506 hook answer ignored, .catch stamps handedOverAt by an index write channels-engine.js:3811, 3820; no-op answer []'],
+    noteLiftOver: ['paused', 'sync', 'stash-handover.js liftOver, answer ignored: redraws the rows of wakes whose wait for a lift ended (notify); while paused nothing is drawn, the lift of the hold draws all'],
     retryConvCaps: ['refused', 'async', 'owner Retry → refreshConvCaps vendor ask channels-engine.js:7375, known gate first'],
     conversationView: ['refused', 'sync', 'a person’s / an agent’s read: while paused an empty answer would say «no such conversation» or «nothing» — refused by name (an index read channels-engine.js:3873; held ⇒ null ⇒ route 404)'],
     setRefresh: ['refused', 'async', 'owner override written by an index write channels-engine.js:4727, 4731; known answers not-found while held today'],
@@ -15405,6 +15410,7 @@ function create(deps = {}) {
     store, registry, digest, notify, pass, refreshConvCaps, markRead, messagesAsync,
     coldDoors,   // B-f37d C3: the promote doors (the person's needsRow, the agents' forAgent)
     noteHandedOver,   // lane owner-press-attended: a hand-over delivered a held wake's block — the row's «last wake held» clears
+    noteLiftOver,   // round 893: …or its wait for a lift ended without one — the row says «held» again
     retryConvCaps,   // lane gmail-reply-known: the owner's Retry on a refused send row
     // 2026-09-26: the aggregated IM — the reader surface, the scheduler's
     // override, the agent refresh, the three assignment grains, the migration

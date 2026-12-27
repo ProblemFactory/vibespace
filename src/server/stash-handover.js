@@ -269,6 +269,10 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   // may have made, asks nothing; it goes only while a notice as old as its refusal still waits (`upTo`; or one of its own, `sids`): what came later is no turn's reason.
   // It is asked under the id its conversation has by then (`owed.cid`, row B-8893: marksGo moves it with the other marks)
   async function runArmed(cid, why, deferred = false, owed = null) {
+    if (!owed || armedHeld.get(owed.cid) !== owed) return armedRun(cid, why, deferred, owed);
+    return whileLifting(owed, () => armedRun(cid, why, deferred, owed).catch((e) => { if (armedHeld.get(owed.cid) === owed) armedHeld.delete(owed.cid); throw e; }));
+  }
+  async function armedRun(cid, why, deferred, owed) {
     if (owed) cid = owed.cid;
     const over = () => { if (owed && armedHeld.get(owed.cid) === owed) armedHeld.delete(owed.cid); };
     const waits = () => { owed.asking = false; owed.due = true; };   // asked at the end of what is on its way (handOverEnded), or of the turn that runs
@@ -338,7 +342,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     m.timer = true;
     schedule(() => { m.timer = false; const a = d.takeArmedHandover(m.cid); if (a) runArmed(m.cid, a.why, true).catch(() => { }); }, WAKE_STEPS_MS[Math.min(m.n, WAKE_STEPS_MS.length - 1)]);
   }
-  { const d0 = getDeliver(); if (d0 && typeof d0.onTurnEnd === 'function') d0.onTurnEnd(async (cid) => { const a = typeof d0.takeArmedHandover === 'function' ? d0.takeArmedHandover(cid) : null, o = armedHeld.get(cid); if (a && o && o.due && !onItsWay(cid)) armedHeld.delete(cid); if (a) await runArmed(cid, a.why); else if (o && o.due && !onItsWay(cid)) await askArmed(o, false); }); }   // (r16946) the prompt's own arm hands over whatever waits, and is owed anew by itself where it is held: the owed one beside it would ask for the same notices twice. Under a press on its way it stays: that arm meets the press and asks nothing, and a press that is not made comes back for nothing
+  { const d0 = getDeliver(); if (d0 && typeof d0.onTurnEnd === 'function') d0.onTurnEnd(async (cid) => { const a = typeof d0.takeArmedHandover === 'function' ? d0.takeArmedHandover(cid) : null, o = armedHeld.get(cid); if (a && o && o.due && !onItsWay(cid)) armedHeld.delete(cid); if (a) await (o && armedHeld.get(cid) !== o ? whileLifting(o, () => runArmed(cid, a.why)) : runArmed(cid, a.why)); else if (o && o.due && !onItsWay(cid)) await askArmed(o, false); }); }   // (r16946) the prompt's own arm hands over whatever waits, and is owed anew by itself where it is held: the owed one beside it would ask for the same notices twice. Under a press on its way it stays: that arm meets the press and asks nothing, and a press that is not made comes back for nothing
 
   // ── B-6721: A STASHED WAKE WAKES ITS CONVERSATION ONCE IT RUNS AGAIN, OR FOR YOU SAYS IT WAITS ─────────────────────────────
   // (fb-708fa798a0, measured in the journal: a one-shot fired at 08:30 while its conversation was not running — «no live
@@ -480,6 +484,16 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   const tsOf = (e) => Number(e && e.ts) || 0, noticesOf = (cid) => { const w = allWaiting(cid); return [...w.msg, ...w.jobs, ...w.retry]; };   // one an answer holds too: its claim may end with nobody told
   const owes = (q, e) => tsOf(e) <= q.upTo || !!(q.sids && e && q.sids.has(e.sid));
   const heldBy = (cid, q) => noticesOf(cid).filter((e) => owes(q, e));   // of what waits, what stood at that refusal
+  /** ROUND 893 (主开发 r18356): «IT GOES BY ITSELF» IS SO FOR AS LONG AS THIS MEMORY HAS THE WAIT. A channel's row asks it of its stash entry (channels-engine wakeWaits): is it armed for a lift, or in the
+   *  hand-over that lift started? Behind a restart nothing is, and the row says «held» again. Where a wait ends and its entries still lie here, the engine is told once, and an open page draws their rows again */
+  const lifting = new Set();   // the waits of `armedHeld` whose run is on its way, and what a hand-over took until its row has that stamp
+  const stoodThen = (q, sid) => { const d = getDeliver(); return q.upTo >= 0 && !!d && typeof d.stashEntries === 'function' && d.stashEntries(q.cid, { filed: true }).some((e) => e.sid === sid && tsOf(e) <= q.upTo); };   // under an arm for all that waited at a refusal; `filed`: a row that is drawn judges no entry
+  const waitsForLift = (sid) => [...lifting, ...armedHeld.values()].some((q) => !!(q.sids && q.sids.has(sid)) || stoodThen(q, sid));
+  function liftOver(cid, q) {
+    const left = closed ? [] : noticesOf(cid).filter((e) => owes(q, e) && !waitsForLift(e.sid));
+    if (left.length) try { const ch = getChannels(); if (ch && typeof ch.noteLiftOver === 'function') ch.noteLiftOver(left); } catch (e) { log.warn?.(`[stash] ${cid}: the channels rows could not hear that their wait is over — ${(e && (e.code || e.name)) || 'error'}`); }
+  }
+  async function whileLifting(q, run) { const at = stampOf(q.cid); lifting.add(q); try { return await run(); } finally { lifting.delete(q); liftOver(nowOf(q.cid, at), q); } }
   const LIFTED = 'lifted', AWAY_LOOKS = 2, AWAY_LOOK_MS = 30 * 1000;
   /** B-54e3 c3a (主开发 r16118 (A), M5): A MESSAGE WHOSE DELIVERY WAITED ITS TEN SECONDS FOR THE TURN BEFORE IT ON ITS ACCOUNT, OR FOR WHAT THE HUB KNOWS OF WHO PAYS, and was filed
    *  here: the lift hands it over, once, with all that waits for that conversation; without it an idle conversation would hear nothing until somebody typed there. An older notice, which
@@ -491,7 +505,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     log.log?.(`[stash] ${cid}: a message to it was not sent yet (${why}) — it waits here, and is handed over once when that lifts, unless a prompt takes it first`);
     waitForLift(String(why), places);
   }
-  { const d0 = getDeliver(); if (d0 && typeof d0.onLiftOwed === 'function') d0.onLiftOwed(liftOwed); }
+  { const d0 = getDeliver(); if (d0 && typeof d0.onLiftOwed === 'function') d0.onLiftOwed(liftOwed); if (d0 && typeof d0.keepsLifts === 'function') d0.keepsLifts(waitsForLift); }
   let offGateLift = null;
   // …but a conversation its own WAKE resumed is owed its words by that wake until the wake ends (r10846: the park's entry, its session on
   // it): EVERY look of the chain leaves them to it and looks again in 30 s — not only the one at a lift: that wake's claim is given back while it
@@ -526,13 +540,14 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
    *  confirm may never come, and a press comes back for nothing.
    *  `cid`: what its conversation is called now, not the id it was claimed under (row B-8893) */
   function handOverEnded(cid, r, passed = [], since = 0) {   // `since`: when it was claimed
-    const q = armedHeld.get(cid);
+    const q = armedHeld.get(cid), was = { ...q };
     if (!q) return;
     const ends = !!r && (r.ok || r.cameBack || r.unanswered === true || r.threw), left = ends ? passed.filter((e) => owes(q, e)) : [];
     if (left.length) comeBack(cid, left);
     const later = ends && q.sids ? [...q.sids].filter(([sid, at]) => at > since && noticesOf(cid).some((e) => e.sid === sid)) : [];   // filed for a lift while that one was on its way: no part of it
     if (later.length) Object.assign(q, { why: LIFTED, upTo: -1, sids: new Map(later) });
     else if (ends) armedHeld.delete(cid);
+    if (ends) liftOver(cid, was);
     if ((!ends || later.length) && q.due && !closed) askArmed(q);
   }
   function stopLiftWait() { if (offGateLift) { offGateLift(); offGateLift = null; } }
@@ -1120,7 +1135,8 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   /** R4 (lane owner-press-attended): a channel block a refused wake left in the list reached the agent — its row's «last wake held» clears
    *  now (the channels engine stamps that wake `handedOverAt`), not at the rule's next successful wake */
   function noteChannelsHandedOver(cid, took) {
-    try { const ch = getChannels(); if (ch && typeof ch.noteHandedOver === 'function') ch.noteHandedOver(cid, took).catch((e) => log.warn?.(`[stash] ${cid}: the channels row could not take the hand-over — ${(e && e.message) || e}`)); } catch { }
+    const q = { cid, upTo: -1, sids: new Map((took || []).filter((e) => e && waitsForLift(e.sid)).map((e) => [e.sid, 0])) }, stamped = () => { lifting.delete(q); };   // one that a lift sent is said to go until its row has the stamp, never «held» for the length of a write
+    try { const ch = getChannels(); if (ch && typeof ch.noteHandedOver === 'function') { lifting.add(q); ch.noteHandedOver(cid, took).finally(stamped).catch((e) => log.warn?.(`[stash] ${cid}: the channels row could not take the hand-over — ${(e && e.message) || e}`)); } } catch { stamped(); }
   }
   /** B-574d (主开发 r15056): a hand-over's RECORD on disk before anything lets its originals go — waited for off the loop, at most the
    *  claim's own bound. Not landed by then (a slow storage, a failed write): said, and what it delivered is let go all the same (it WAS
