@@ -60,7 +60,7 @@ fillStore(jm, { jobs: JOBS, now: T0, make, owners: [ownerOf('A'), ownerOf('B')],
 {
   let n = 0; for (const j of jm.jobs.values()) if (j.kind === 'task' && j.state === 'failed' && ++n % 40 === 0) j.notifyLog = [];   // a few failures nobody has seen
   const some = [...jm.jobs.values()].filter((j) => j.kind === 'task' && j.state === 'done');
-  some[5].name = `deploy ${VALUES[3]}`; some[6].context = { payload: `use ${VALUES[4]} for it` }; some[7].clearedAt = T0; some[8].access = { view: 'session', control: 'session' };
+  some[5].name = `deploy ${VALUES[3]}`; some[6].context = { payload: `use ${VALUES[4]} for it` }; some[7].clearedAt = T0; some[7].reclearedAt = T0 + 1; some[8].access = { view: 'session', control: 'session' };
 }
 const rowsOf = (r) => JSON.parse(r.text).jobs, idsOf = (r) => rowsOf(r).map((j) => j.id), get = async (q) => JSON.parse((await ask(q)).text);
 
@@ -75,9 +75,9 @@ const was = await holdOf(() => before.ask()), now = await holdOf(() => ask()), h
 const WHOLE = JSON.parse(now.out.text), whole = new Map(WHOLE.jobs.map((j) => [j.id, j])), HEADS = JSON.parse(heads.out.text), ended = [...jm.jobs.values()].filter(M.isTerminalOneShot);
 ok(now.out.code === 200 && now.out.text === was.out.text && WHOLE.jobs.length === JOBS && same(WHOLE.jobs.map((j) => j.id), [...jm.jobs.keys()]), 'with no word: every job whole, in the store\'s order, the very bytes the one turn made — a page of before the update reads what it read', { n: WHOLE.jobs.length, apart: apart(WHOLE, JSON.parse(was.out.text)) });
 ok(was.out.json === 1 && was.out.sync && now.out.json === 0 && !now.out.sync && now.out.writes > 3 && now.beats > 3, `…now in pieces with turns between them (${now.out.writes} pieces, ${now.beats} turns); RED: in the copy one answer in its caller's own turn`);
-const HEAD = ['id', 'head', 'kind', 'name', 'state', 'desiredUp', 'createdAt', 'clearedAt', 'run', 'ack', 'ownerSession'], heads1 = HEADS.jobs.filter((j) => j.head);
+const HEAD = ['id', 'head', 'kind', 'name', 'state', 'desiredUp', 'createdAt', 'clearedAt', 'reclearedAt', 'run', 'ack', 'ownerSession'], heads1 = HEADS.jobs.filter((j) => j.head);
 ok(HEADS.jobs.length === JOBS && heads1.length === ended.length && ended.length > 2900 && HEADS.jobs.filter((j) => !j.head).every((j) => same(j, whole.get(j.id))), `?heads=1: the ${ended.length} ended tasks by their heads, the ${JOBS - ended.length} others whole, each in its place`, { heads: heads1.length, apart: HEADS.jobs.filter((j) => !j.head).map((j) => apart(j, whole.get(j.id), j.kind)).find(Boolean) });
-ok(heads1.every((h) => { const w = whole.get(h.id); return Object.keys(h).every((k) => HEAD.includes(k)) && HEAD.every((k) => k === 'head' || same(h[k], k === 'run' ? { startedAt: w.run.startedAt, endedAt: w.run.endedAt } : w[k])); }), 'a head says what the whole row says, by the same rules, and nothing of its brief, its command or its runs');
+ok(heads1.filter((h) => h.clearedAt === T0 && h.reclearedAt === T0 + 1).length === 1 && heads1.every((h) => { const w = whole.get(h.id); return Object.keys(h).every((k) => HEAD.includes(k)) && HEAD.every((k) => k === 'head' || same(h[k], k === 'run' ? { startedAt: w.run.startedAt, endedAt: w.run.endedAt } : w[k])); }), 'a head says what the whole row says, by the same rules (both stamps of a job cleared twice among them), and nothing of its brief, its command or its runs', heads1.filter((h) => h.reclearedAt).length);
 ok(same([WHOLE.archivedCount, WHOLE.held], [HEADS.archivedCount, HEADS.held]) && WHOLE.archivedCount === 0 && WHOLE.held.total === 0 && heads.out.text.length * 4 < now.out.text.length, `both say how many are archived and what is held; ${heads.out.text.length} characters instead of ${now.out.text.length}`);
 {
   const leak = (t) => VALUES.filter((v) => t.includes(v)).length, odd = heads1.find((j) => j.name.startsWith('deploy '));
