@@ -620,6 +620,7 @@ async function nextThread(tag, leg, { OPS, TG } = {}) {
 }
 
 // ── ⑬ a member by its folder, and the page ──────────────────────────────────────────────────────────────────────────────
+const { saysNeeds } = await import('../src/lib/terminal-says-view.js');   // (the badge counts a terminal that waits by its own word: row B-1c52)
 const pageSrc = text('src/lib/sidebar-tasks.js'), { liveForkPending } = require('../src/claude-lock-capture.js');
 /** what the hub tells a page of a live conversation that has no id of its own yet: the one word of both its lists (task-groups-wiring earlyIn) */
 const earlyOf = (s, id = '', w = null) => TGW.earlyIn(w ? w.tg : { outOfStart: () => false })(s, id);
@@ -633,7 +634,7 @@ function pageOf(src, sent = []) {
   const cut = (head) => { const i = src.indexOf(`proto.${head}`), j = i < 0 ? -1 : src.indexOf('{', i + `proto.${head}`.length); let d = 0; for (let k = j; k >= 0 && k < src.length; k++) { if (src[k] === '{') d++; else if (src[k] === '}' && --d === 0) return `${head.replace(' = ', ': ')} ${src.slice(j, k + 1)}`; } throw new Error('the page has no ' + head); };
   const i = src.indexOf('  const leftSets = new WeakMap()'), j = src.indexOf('  /** B-06de: a group\'s folder rows FOR MEMBERSHIP', i); if (i < 0 || j < 0) throw new Error('the page has no block of names');
   const heads = ['_memberFolderRecs = function(task)', '_getTaskSessionKeys = function(task, allSessions)', '_getSessionTasks = function(sessionOrKey)', '_getSessionTaskGroups = function(s)', '_lostByMachine = function(task, allSessions, withKeys = false)', '_taskBind = function(id, sessionOrKey)', '_taskUnbind = function(id, sessionOrKey)', '_statusKeyOf = function(s)', 'getSessionStatus = function(sessionOrKey)', '_taskAttention = function(task, allSessions)'];
-  const args = { ...PURE, stripCwdHostLabel: (c) => String(c || '').replace(/^[^:]+: (?=\/)/, ''), sent };
+  const args = { ...PURE, stripCwdHostLabel: (c) => String(c || '').replace(/^[^:]+: (?=\/)/, ''), sent, saysNeeds };
   return new Function(...Object.keys(args), `const proto = {};\n${src.slice(i, j)}\n${(/^  const rowOf = .*$/m.exec(src) || ['throw new Error("the page has no rowOf")'])[0]}\nreturn Object.assign(proto, { _folderRec: folderOf, ${heads.map(cut).join(',\n')}, _taskApi: (method, url, body) => { sent.push({ url, body }); }, _getSessionStateKey: (s) => (typeof s === 'string' ? s : s.sessionKey || (s.backend || 'claude') + ':' + (s.backendSessionId || s.claudeSessionId || s.id)), _getLegacySessionId: (s) => (typeof s === 'string' ? '' : s.sessionId || s.backendSessionId || null), _tasks: [] });`)(...Object.values(args));
 }
 {

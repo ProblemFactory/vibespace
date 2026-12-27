@@ -2787,7 +2787,7 @@ export const WALKS = Object.freeze({
   'test-task-injection': ['data/bin/', 'src/'],
   'test-taskbar-group': ['public/'],
   'test-temp-rename-census': ['data/bin/', 'src/'],
-  'test-terminal-waits': ['src/'],
+  'test-terminal-waits': ['data/bin/', 'src/'],
   'test-throwaway-boot': ['data/bin/', 'src/'],
   'test-tip-check': ['data/bin/', 'docs/', 'scripts/', 'src/'],
   'test-ui-fit': ['public/'],

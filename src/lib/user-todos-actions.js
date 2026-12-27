@@ -55,7 +55,7 @@ import { postSecretAnswer, answerJobSecrets } from './vault-paste-box.js'; // la
 import { refusalText as pictureRefusalText } from './image-attach.js'; // B-51dd: a picture the route refused — the picture door's own words
 import { dropSentPictures } from './reply-pictures.js'; // B-51dd: a sent reply removes exactly the pictures it carried, and every box showing the item redraws
 import { noteHubClock, settingCardOf, noteSettingPresent, untilClock, proposalTicksOf, PROPOSAL_TICKS, paintWorking } from './user-todos-row.js'; // lane wake-approve-card r8: THE hub clock a card's countdown counts by (every snapshot — the broadcast, the GETs — carries the server's `now`; setTodos notes it)
-import { isPointer, clockWords, headWordOf, doorOf, arrivalWords } from '../foryou-actions.js'; // PURE (lane wake-approve-card r3): a pointer hides — its ✕ is «Hide», no Undo; r4: an expired ask's end in words; lane ui-needs-a-button pick 6: the door a row declares
+import { isPointer, clockWords, headWordOf, doorOf, arrivalWords, onScreen } from '../foryou-actions.js'; // PURE (lane wake-approve-card r3): a pointer hides — its ✕ is «Hide», no Undo; r4: an expired ask's end in words; lane ui-needs-a-button pick 6: the door a row declares
 import { PROPOSABLE, isSettingChange } from '../ask-setting.js';
 import { clockOf } from './page-time.js'; // lane ui-language: THE one formatter of a time a person reads — the agent's reply says the owner's clock through it (lane setting-doors pick 2) // PURE (CJS, lane setting-doors pick 2): a held row's default (a hold's `before` null)
 import { askOptions } from '../ask-options.js'; // PURE (lane foryou-honest): an ask's chips — the explicit options, else its detail's «A …；B …» / «是 / 否» parsed
@@ -278,7 +278,7 @@ export function inboxModel(app) {
           if (++n < 20) setTimeout(tryJump, 250);
         };
         setTimeout(tryJump, 50);
-      } else if (item?.action?.type === 'terminal-waits') { /* row B-1c52: filed by no record of the conversation: its terminal is where it is answered */ } else landOnFiling(item); // lane needs-card-tail (R5): every other item lands at the record that filed it
+      } else if (item?.action && onScreen(item)) { /* row B-1c52: filed by no record of the conversation: its terminal is where it is answered */ } else landOnFiling(item); // lane needs-card-tail (R5): every other item lands at the record that filed it
     } else if (s.status === 'tmux') app.attachTmuxSession(s.tmuxTarget, displayName(s), s.cwd);
     else if (s.status === 'stopped') { app.resumeSession(s.sessionId, s.cwd, displayName(s), { backend: s.backend, hostId: s.hostId || s.host || undefined }); landOnFiling(item); }
     else showToast(t('This session is running outside VibeSpace'), { type: 'error' });
@@ -385,7 +385,7 @@ export function inboxModel(app) {
   /** ✓ / ✕ ON AN ITEM (lane foryou-honest, the stress evaluation's P3-2: one press decided it — no toast, the ↺ two screens
    *  away): the status POST, then ONE toast with Undo for 6 s — the ↺ road (status open) on the same item. */
   const resolveOne = async (id, status, { shown = null } = {}) => {   // r10866: `shown` = what the pressed row drew
-    const wait = byId(id)?.action?.type === 'terminal-waits'; // row B-1c52: one wait is told once, so this one does not come back
+    const wait = onScreen(byId(id)); // row B-1c52: one wait is told once, so this one does not come back
     const hide = isPointer(byId(id)); // lane wake-approve-card r3: A POINTER HIDES — said as such, no Undo (it comes back by itself while it is open)
     const ok = await setStatus(id, status, { shown });
     if (ok && wait) { showToast(t('Hidden: VibeSpace does not remind you of this wait again'), { duration: 6000 }); return ok; }

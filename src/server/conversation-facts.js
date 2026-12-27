@@ -17,6 +17,7 @@
  * fakes). A source that throws, or answers nothing, leaves its fact unknown with WHY.notCollected — never a guess.
  */
 const CF = require('../conversation-facts.js');
+const { onScreen } = require('../foryou-actions.js');   // row B-1c52: a reminder of VibeSpace's own is no question of the conversation
 const { WHY } = CF;
 // the output files' own times: lane hub-loop-stalls' age pass (src/server/loop-day-report.js outputTimes) — called, never copied
 const LDR = require('./loop-day-report.js');
@@ -269,7 +270,7 @@ function sourcesFrom({ hosts = null, getJobs = () => null, userTodos = null, per
       if (mm && typeof mm.queuePublished === 'function' && mm.queuePublished() && typeof mm.queueState === 'function') { const q = mm.queueState(); return Array.isArray(q) ? q.length : undefined; }
       return s && s._convFacts && Number.isInteger(s._convFacts.heldAtBoot) ? s._convFacts.heldAtBoot : undefined;   // the wrapper's sidecar queue, read at the adoption
     },
-    asksOf: (key) => { if (!userTodos) return undefined; if (typeof userTodos.isHeldUnread === 'function' && userTodos.isHeldUnread()) return undefined; /* B-44f3: For you held unread — its asks are UNKNOWN, never «none» */ const all = userTodos.forSession([key]); return Array.isArray(all) ? all.filter((i) => i && i.by === 'agent' && i.kind !== 'notice' && i.kind !== 'page' && !(i.action && i.action.type === 'terminal-waits')) /* row B-1c52: that one is VibeSpace's own reminder: the conversation asked nothing by it */ : undefined; },
+    asksOf: (key) => { if (!userTodos) return undefined; if (typeof userTodos.isHeldUnread === 'function' && userTodos.isHeldUnread()) return undefined; /* B-44f3: For you held unread — its asks are UNKNOWN, never «none» */ const all = userTodos.forSession([key]); return Array.isArray(all) ? all.filter((i) => i && i.by === 'agent' && i.kind !== 'notice' && i.kind !== 'page' && !onScreen(i)) /* row B-1c52: that one is VibeSpace's own reminder: the conversation asked nothing by it */ : undefined; },
     goalOf: (s) => { if (!s) return undefined; if (!s._goal) return 'none'; const st = String(s._goalStatus || '').toLowerCase(); return st === 'complete' ? 'none' : st ? 'active' : undefined; },
     continueOf: (s, id) => { const ar = autoResume(); if (!ar || typeof ar.statusFor !== 'function') return undefined; const st = ar.statusFor(id); return st ? { armed: !!st.armed, resetsAt: st.resetsAt || null } : undefined; },
     jobsOf: (key) => { const by = jobsIndex(); if (!by) return undefined; if (by.held) return { why: 'the job records cannot be read right now — which jobs are running is unknown' }; /* B-f276 (r3230's table): jobs.json held, never «0 jobs» */ if (by.ownerless) return { why: `${by.ownerless} job${by.ownerless === 1 ? '' : 's'} recovered from the store with no owner — whose they are is unknown` }; return by.get(cidOfKey(key)) || { running: 0, schedules: 0, nextFireAt: null, items: [] }; },

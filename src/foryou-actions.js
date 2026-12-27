@@ -42,6 +42,8 @@
  *   plainWords (B-1bdf, r7117) true ⇒ the item's words are drawn as PLAIN TEXT on every surface (the tray, the chat card, its band,
  *             the resolved rows, the For-you window) — no path or link in them is ever made pressable (a sign-in notice names a key
  *             file: no press may open it, a slip while a screen is shared is the mistake it guards)
+ *   onScreen  true ⇒ what it tells of stands on a terminal's own screen (row B-1c52): no record of its conversation filed it, so a press opens the terminal and lands
+ *             at no record; it is VibeSpace's own reminder, none of the questions that conversation's agent asked; and one that was hidden does not come back (onScreen)
  *   stamp     the decided stamp's words (STAMPS): 'approve' «approved by you · 09:41» (the default) · 'allow' «allowed by you» /
  *             «always allowed by you» (a held ask's Allow once / Always) · 'store' «stored · 09:41» (a paste request) ·
  *             'grant' «allowed once by you» / «allowed by you for 8 h» (an agent's request for a stored secret — r4)
@@ -300,7 +302,7 @@ const ROWS = Object.freeze([
     ]) },
   // row B-1c52 unit 2: A CLAUDE TERMINAL THAT WAITS FOR THE PERSON (a permission, an answer), by its program's own record. A parked ask as a chat's is: its door
   // opens the terminal, its one closer stops the reminding, and it ends by itself. What is asked is not known here: the item says the kind alone
-  { type: 'terminal-waits', identity: 'sessionId', producer: 'src/server/terminal-says.js', builtIn: 'src/terminal-says.js', waits: true, answer: 'buttons', card: 'row', handled: true, chat: false, owner: 'the terminal itself, where the program asks (src/lib/terminal.js): no chat draws it', on: 'the screen of this terminal', kind: 'check', scope: 'conversation', closer: 'hide',
+  { type: 'terminal-waits', identity: 'sessionId', producer: 'src/server/terminal-says.js', builtIn: 'src/terminal-says.js', waits: true, answer: 'buttons', card: 'row', handled: true, chat: false, owner: 'the terminal itself, where the program asks (src/lib/terminal.js): no chat draws it', on: 'the screen of this terminal', kind: 'check', scope: 'conversation', closer: 'hide', onScreen: true,
     buttons: Object.freeze([Object.freeze({ answer: 'open', label: i18nKey('Open the terminal'), title: i18nKey('Open the terminal and answer there'), door: 'jump' })]),
     endWords: Object.freeze({ 'went-on': i18nKey('it went on'), ended: i18nKey('its program ended') }) },
   // ── an app on the desktop ──
@@ -926,6 +928,8 @@ const DECISION_ENDS = Object.freeze(['allowed', 'denied', 'expired']);
 function endWordsOf(type) { const r = ROW_OF[type]; return r && r.endWords && typeof r.endWords === 'object' ? r.endWords : null; }
 /** B-1bdf (r7117): does a row draw its item's words as PLAIN TEXT (no pressable path or link on any surface)? */
 function plainWordsOf(type) { const r = ROW_OF[type]; return !!(r && r.plainWords === true); }
+/** row B-1c52: does what this item tells of stand on a terminal's own screen (the row's `onScreen`)? */
+function onScreen(item) { const r = item && item.action && ROW_OF[item.action.type]; return !!(r && r.onScreen === true); }
 function endsOf(item) { const r = item && item.action && ROW_OF[item.action.type]; return r && Array.isArray(r.ends) ? r.ends : DECISION_ENDS; }
 /** The `decide: 'person'` rows whose item DRAWS its two verbs (`card: 'row'`) — the wake request. open-channel is not one: its
  *  item is a door to the Reach dialog (where its Approve / Deny are), and the Outbox's pointer item shares its type (its
@@ -1679,5 +1683,5 @@ module.exports = {
   receiptWords,   // r5176 (4)
   recordTail, savingWords, isSaving, savingRefusal,   // B-574d
   arrivalWords,
-  PAGE_TYPES, PAGE_CARDS, pageCardOf, vaultCardOf, PARKED_ASK_TYPES, isParkedAsk, FORYOU_HEADS, headWordOf, buttonsOf, buttonsNoteOf, OPENS, opensOf, endWordsOf, plainWordsOf, ROWS, ROW_OF, CHECK_AGAIN_TYPES, ANSWERS, CARDS, ACTION_IDENTITY, WAIT_ACTIONS, CARD_ACTION_TYPES, ANSWER_ACTION_TYPES, KINDS, KIND_WORDS: ONE, SURFACES, BY_TYPE, BY_ORIGIN, IDENTITY_FIELDS, SKEW_MS, FILED_WINDOW_MS, needOf, needsOf, recordsOf, placementOf, flowPlan, drawnAt, filingIndex, filingLine, turnSpan, dockWords, dockOf, newestFirst, announceWords, settledWords, surfaceOf, FILED, filedLine, PERSON_DECIDES, DECISION_ROWS, DECISION_ENDS, endsOf, STAMPS, isDecisionRow, offersClosers, CLOSERS, HIDDEN_BY, POINTER_ROWS, isPointer, isHidden, PRODUCER_ROWS, isProducerClosed, producerRefusal, closersOf, expiryWords, VIEWERS, VIEWER_ROLE, canDecide, clockWords, clockWordsPattern, decidedStamp, decisionCard, grantLifeOf, grantWords, verbsOf, runCardOf, standingCardOf, runStripOf, RUN_STRIP_MAX, factsDroppedWords, FACTS_DROPPED_WORDS, RUN_ALWAYS_WHY, RUN_WHY_AGAIN, RUN_HOSTS_WHY, RUN_MASKING, RUN_SHAPE, RUN_CMD_BODY_MAX, RUN_CMD_MAX, deadlineOf, DEADLINE_WORDS, DEADLINE_LIVE_MS, DEADLINE_WARN_MS, OUTCOME_ENDS, endOf, ruledOf, doorOf, STORED_WORDS_LEGACY
+  PAGE_TYPES, PAGE_CARDS, pageCardOf, vaultCardOf, PARKED_ASK_TYPES, isParkedAsk, FORYOU_HEADS, headWordOf, buttonsOf, buttonsNoteOf, OPENS, opensOf, endWordsOf, plainWordsOf, onScreen, ROWS, ROW_OF, CHECK_AGAIN_TYPES, ANSWERS, CARDS, ACTION_IDENTITY, WAIT_ACTIONS, CARD_ACTION_TYPES, ANSWER_ACTION_TYPES, KINDS, KIND_WORDS: ONE, SURFACES, BY_TYPE, BY_ORIGIN, IDENTITY_FIELDS, SKEW_MS, FILED_WINDOW_MS, needOf, needsOf, recordsOf, placementOf, flowPlan, drawnAt, filingIndex, filingLine, turnSpan, dockWords, dockOf, newestFirst, announceWords, settledWords, surfaceOf, FILED, filedLine, PERSON_DECIDES, DECISION_ROWS, DECISION_ENDS, endsOf, STAMPS, isDecisionRow, offersClosers, CLOSERS, HIDDEN_BY, POINTER_ROWS, isPointer, isHidden, PRODUCER_ROWS, isProducerClosed, producerRefusal, closersOf, expiryWords, VIEWERS, VIEWER_ROLE, canDecide, clockWords, clockWordsPattern, decidedStamp, decisionCard, grantLifeOf, grantWords, verbsOf, runCardOf, standingCardOf, runStripOf, RUN_STRIP_MAX, factsDroppedWords, FACTS_DROPPED_WORDS, RUN_ALWAYS_WHY, RUN_WHY_AGAIN, RUN_HOSTS_WHY, RUN_MASKING, RUN_SHAPE, RUN_CMD_BODY_MAX, RUN_CMD_MAX, deadlineOf, DEADLINE_WORDS, DEADLINE_LIVE_MS, DEADLINE_WARN_MS, OUTCOME_ENDS, endOf, ruledOf, doorOf, STORED_WORDS_LEGACY
 };

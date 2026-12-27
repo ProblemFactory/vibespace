@@ -5,7 +5,6 @@
  * Installed on Sidebar.prototype via installSidebarState(Sidebar).
  * All methods use `this` (Sidebar instance context).
  */
-import { waitKeyOf } from './terminal-says-view.js'; // row B-1c52: the ONE name a row that needs the person is told by
 import { getSessionKey, backendFeatureCaps } from './agent-meta.js';
 import { showToast, showInputDialog } from './utils.js';
 import { t as tr } from './i18n.js';
@@ -372,8 +371,8 @@ export function installSidebarState(SidebarClass) {
     return w;
   };
 
-  /** the name a waiting window is told by (app getWaitingSessionKeys; the ONE rule: terminal-says-view.js): its live session's while the conversation has no id of its own (row B-34bd) */
-  proto._waitKeyOf = (s) => waitKeyOf(s);
+  /** the name a waiting window is told by (app getWaitingSessionKeys): its live session's while the conversation has no id of its own (row B-34bd), or the window shows none (row B-1c52). THE RULE is terminal-says-view.js waitKeyOf; its line stands here again, for this file is loaded without the views (test-terminal-waits holds the two together) */
+  proto._waitKeyOf = (s) => { const own = s.backendSessionId || s.claudeSessionId; return (s.early || !own) && s.webuiId ? `webui:${s.webuiId}` : `${s.backend || 'claude'}:${own || ''}`; };
 
   /** …and the name a row is marked by in Manage mode: a waiting fork shows its source's key, and a mark on the fork ended the source */
   proto._markKeyOf = function(s) { return s.early?.fork && s.webuiId ? `webui:${s.webuiId}` : this._getSessionStateKey(s) || s.sessionId; };
