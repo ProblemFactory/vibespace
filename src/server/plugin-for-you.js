@@ -24,12 +24,17 @@ function create({ getUserTodos, count = () => 0, log = () => { } }) {
       return !!(r && (r.id || (r.item && r.item.id)));
     } catch (e) { log(`[plugins] ${id}: its new version was not filed in For you: ${e.message}`); return false; }
   }
+  /** the item that still stands, brought to what is there now: its presses name that. Closed by the person: nothing */
+  function follow(id, what) {
+    const t = todos(); if (!t || (typeof t.isHeldUnread === 'function' && t.isHeldUnread())) return;
+    if (openOf(t, id).some((i) => i.action.key !== String(what.key || ''))) say(id, what);
+  }
   /** what it said is over: updated, skipped, removed */
   function end(id) {
     const t = todos(); if (!t) return;
     if (typeof t.isHeldUnread === 'function' && t.isHeldUnread()) { if (typeof t.whenRead === 'function') t.whenRead(() => end(id), `the new version of ${id}`); return; }
     for (const i of openOf(t, id)) { try { t.setStatus(i.id, 'done', 'plugins'); } catch (e) { log(`[plugins] ${id}: its For-you item ${i.id} was not resolved: ${e.message}`); } }
   }
-  return { say, end };
+  return { say, follow, end };
 }
 module.exports = { create, ITEM_KEY, TYPE };

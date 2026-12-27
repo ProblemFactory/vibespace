@@ -15,6 +15,9 @@ export function whyWords(code, stored = false) {
     case 'plugin_git_hostkey': return t('the host showed another key than the saved one');
     case 'plugin_git_timeout': return t('the host did not answer in time');
     case 'plugin_git_ref_missing': return t('what it was installed from is not there any more');
+    case 'plugin_gone': return t('this plugin is not installed any more');
+    case 'no_update_here': return t('there is no source to update it from');
+    case 'another_plugin': return t('its source holds another plugin now');
     case 'plugin_moved_on': return t('its source has changed since you looked');
     default: return '';
   }
@@ -43,7 +46,7 @@ export function newsHead(look) {
   const said = document.createElement('span');
   said.textContent = look.looking ? t('Looking for new versions…') : look.at ? t('Looked for new versions {ago}', { ago: ago(look.at) }) : t('Not looked for new versions yet');
   const press = document.createElement('button'); press.type = 'button'; press.className = 'plugin-news-check'; press.textContent = t('Look now'); press.disabled = !!look.looking;
-  press.onclick = async () => { press.disabled = true; const r = await askLook(); if (r?.error) { press.disabled = false; showToast(heldWordsOf(r) || r.error, { type: 'error' }); } };   // (its end comes with the list's push)
+  press.onclick = async () => { press.disabled = true; const r = await askLook(); if (!r || r.error) { press.disabled = false; showToast((r && (heldWordsOf(r) || r.error)) || t('VibeSpace did not answer. Try again in a moment.'), { type: 'error' }); } };   // (its end comes with the list's push)
   el.append(said, press); return el;
 }
 /** ask the hub to look; `open` = the list opened: only when its last look is over an hour old */

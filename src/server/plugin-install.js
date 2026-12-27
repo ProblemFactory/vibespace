@@ -62,9 +62,10 @@ const MAX_MANIFEST_BYTES = 1024 * 1024;
 const TITLES_DEPTH = 60;                      // the history read for a plugin that keeps no notes: its commits' titles
 const MAX_PACKAGE_DEPTH = 32;                 // a bounded walk (symlinks are refused, but depth is still capped)
 const GIT_TIMEOUT_MS = 60000;
-const GH_SPEC_RE = /^([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)(?:@([A-Za-z0-9._\/-]+))?$/;
-/** lane engine-distribution: a git ref — a tag, a branch or a full sha (no leading `-`, no `..`, no `@{`). */
-const GIT_REF_RE = /^(?!-)(?!.*\.\.)(?!.*@\{)[A-Za-z0-9._\/-]{1,100}$/;
+const MAX_VERSION_LENGTH = 100;
+const GH_SPEC_RE = /^([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)(?:@([A-Za-z0-9._\/+@-]{1,200}))?$/;   // (a tag may be «kit@0.2.0» or «v1.0.0+b1»: the record of an install names it)
+/** lane engine-distribution: a git ref — a tag, a branch or a full sha (no leading `-`, no `..`, no `@{`); the ONE grammar, src/plugin-news.js */
+const GIT_REF_RE = N.REF_OK;
 const GIT_SHA_RE = /^[0-9a-f]{40}$/;
 /** The ONE integration row a private repository's credential is kept in (src/integration-registry.js). */
 const GIT_CREDENTIAL_ROW = 'plugin-git';
@@ -331,6 +332,9 @@ async function stageFromZip(zipPath, stage) {
   let listing;
   try { listing = (await run('unzip', ['-Z1', zipPath], { timeout: 30000 })).stdout; }
   catch (e) { throw httpErr(400, `not a readable .vsp/.zip archive: ${e.message}`); }
+  // what it says it unpacks to is read before a byte is written (its archive is small, its files may not be)
+  const total = /, (\d+) bytes uncompressed/.exec((await run('unzip', ['-Zt', zipPath], { timeout: 30000 }).catch(() => ({ stdout: '' }))).stdout || '');
+  if (total && Number(total[1]) > MAX_PACKAGE_BYTES) throw httpErr(413, `zip: it unpacks to more than ${Math.round(MAX_PACKAGE_BYTES / 1048576)} MB`);
   const names = listing.split('\n').filter(Boolean);
   if (!names.length) throw httpErr(400, 'zip: archive is empty');
   if (names.length > MAX_PACKAGE_FILES) throw httpErr(413, `zip: more than ${MAX_PACKAGE_FILES} entries`);
@@ -447,6 +451,17 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
     return lsRemote(url, { cred, gitBin, scratch: stagingDir });
   }
 
+  // WHAT A STOP LEFT IN THE STAGING FOLDER (row B-44c1: looks run unattended every day): a clone, an archive, the credential a clone was made with, its bytes
+  // shredded. Only what is older than this start: a stage of this run is its own maker's to remove
+  const startedAt = Date.now();
+  const swept = (async () => {
+    for (const n of await fsp.readdir(stagingDir).catch(() => [])) {
+      const dir = path.join(stagingDir, n), st = await fsp.lstat(dir).catch(() => null); if (!st || st.mtimeMs > startedAt - 1000) continue;
+      for (const c of (await fsp.readdir(dir).catch(() => [])).filter((x) => x.startsWith('.cred-'))) { const d = path.join(dir, c); await shredCredentials({ dir: d, files: (await fsp.readdir(d).catch(() => [])).map((f) => path.join(d, f)) }); }
+      await fsp.rm(dir, { recursive: true, force: true }).catch((e) => log.warn?.(`[plugins] an old stage could not be removed: ${n} (${e.message})`));
+    }
+  })().catch((e) => log.warn?.(`[plugins] the staging folder could not be swept: ${e.message}`));
+
   // ONE MOVE A PLUGIN AT A TIME: a move across disks takes seconds with the loop free, and a second act on the same plugin in between would
   // meet a folder half gone (its removal's last step would take away what an install had just put there)
   const moving = new Set();
@@ -487,12 +502,17 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
     try { return { ...out, root: await findPackageRoot(pkgDir) }; } catch (e) { throw codedErr(400, 'plugin_tree_rejected', e.message); }
   }
   /** a package's manifest, judged (`host` null: a package that wants a newer VibeSpace is judged too, and says what it needs) → the verdict | throws */
-  const judge = (raw, host) => { const v = validateManifest(raw, { hostVersion: host, homeDir: os.homedir(), forbiddenRoots }); if (!v.ok) throw codedErr(400, 'plugin_tree_rejected', `invalid manifest: ${v.errors.join('; ')}`); return v; };
+  const judge = (raw, host) => { const v = validateManifest(raw, { hostVersion: host, homeDir: os.homedir(), forbiddenRoots }); if (!v.ok) throw codedErr(400, 'plugin_tree_rejected', `invalid manifest: ${v.errors.join('; ')}`); if (v.manifest.version.length > MAX_VERSION_LENGTH) throw codedErr(400, 'plugin_tree_rejected', `invalid manifest: its version is longer than ${MAX_VERSION_LENGTH} characters`); return v; };
   async function judged(root, host) {
     let raw;
-    try { raw = JSON.parse(await fsp.readFile(path.join(root, MANIFEST), 'utf-8')); }
-    catch (e) { throw codedErr(400, 'plugin_tree_rejected', `${MANIFEST}: ${e.message}`); }
-    return judge(raw, host);
+    try {
+      const file = path.join(root, MANIFEST), { size } = await fsp.stat(file); if (size > MAX_MANIFEST_BYTES) throw new Error(`it is larger than ${Math.round(MAX_MANIFEST_BYTES / 1024)} KB`);
+      raw = JSON.parse(await fsp.readFile(file, 'utf-8'));
+    } catch (e) { throw codedErr(400, 'plugin_tree_rejected', `${MANIFEST}: ${e.message}`); }
+    const v = judge(raw, host), m = v.manifest;
+    // the files it names: without one of them the loader calls the installed plugin invalid. Refused here, the installed version stays and the look says why
+    for (const [says, file] of [['server: true', m.server ? 'server.js' : null], ['client: module', m.client === 'module' ? m.clientEntry : null]]) if (file && !(await stands(path.join(root, file)))) throw codedErr(400, 'plugin_tree_rejected', `manifest says ${says} but the package has no ${file}`);
+    return v;
   }
   const printOf = async (root) => { try { return (await auditTree(root)).contentHash; } catch (e) { throw Object.assign(e, { code: 'plugin_tree_rejected', payload: { code: 'plugin_tree_rejected' } }); } };
 
@@ -526,7 +546,6 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
         const v = await judged(root, hostVersion);
         const id = v.manifest.id;
         if (expectId && id !== expectId) throw httpErr(409, `the package is "${id}" but this record is "${expectId}" — install it as a new plugin instead`);
-        if (v.manifest.server && !(await stands(path.join(root, 'server.js')))) throw codedErr(400, 'plugin_tree_rejected', 'manifest says server: true but the package has no server.js');
         const contentHash = await printOf(root); // the fingerprint of what actually lands on disk
         const target = path.join(pluginsDir, id);
         const { replaced, previous } = await holdFor(id, async () => {
@@ -575,6 +594,7 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
     },
   };
   const NOTES_READ = 256 * 1024;   // of each notes file at most
+  const tagOf = (value) => (/^[^@]+@(.+)$/.exec(String(value || '')) || [])[1] || null;   // of a release's record, `owner/repo@tag`
   /** the head of a text file of the staged package | '' (none, not a file) */
   const headOf = async (root, name) => {
     let fh = null;
@@ -587,7 +607,7 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
     await fsp.mkdir(stagingDir, { recursive: true });
     const stage = await fsp.mkdtemp(path.join(stagingDir, 'look-'));
     try {
-      const s = await stageOf({ ...inst, newest: true }, stage), v = await judged(s.root, null), to = v.manifest.version, had = String(inst.value || '').split('@')[1] || null, tag = String(s.value || '').split('@')[1] || null;
+      const s = await stageOf({ ...inst, newest: true }, stage), v = await judged(s.root, null), to = v.manifest.version, had = tagOf(inst.value), tag = tagOf(s.value);
       const own = lang === 'en' ? '' : await headOf(s.root, `CHANGELOG.${lang}.md`), files = [own, await headOf(s.root, 'CHANGELOG.md')];
       let notes = { kind: 'none', entries: [], more: 0 };
       for (const [i, text] of files.entries()) { const n = N.cutNotes(text, { from: from.version, to }); if (n.entries.length) { notes = { kind: 'changelog', lang: i ? 'en' : lang, ...n }; break; } }

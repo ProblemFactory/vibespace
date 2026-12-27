@@ -70,8 +70,8 @@ const rowFn = now.slice(now.indexOf('function pluginRow('), now.indexOf('\n}\n',
 // lane ui-phone-and-fit pick 1: the row is the RAIL ROW (src/lib/rail-row.js) — railRow draws lead · the name block · the controls in
 // the order given (a fourth control folds into «⋯», its order kept); the law read through it: dot · name+description · chip · switch · [install] · ⚙
 const RAIL = read('src/lib/rail-row.js');
-ok(gateOf(/railRow\(\{ className: 'plugin-row', lead: dot, name: label,[^}]*desc: description \|\| '',[^}]*main: \[fact\], controls: \[c, sw, install, gear\] \}\)/.test(rowFn))
-  && gateOf(/r\.replaceChildren\(\.\.\.\[lead, m, ctl\]\.filter\(Boolean\)\);/.test(RAIL)) && verdictOf(/const list = \(controls \|\| \[\]\)\.filter\(Boolean\);/.test(RAIL)), '② a row appends exactly dot · name+description · chip · [switch — none when it cannot be used, lane ui-controls-and-bugs: railRow drops it] · [install] · ⚙');
+ok(gateOf(/railRow\(\{ className: 'plugin-row', lead: dot, name: label,[^}]*desc: description \|\| '',[^}]*main: \[fact\], controls: \[open, c, sw, install, gear\], max: open \? 4 : 3 \}\)/.test(rowFn))
+  && gateOf(/r\.replaceChildren\(\.\.\.\[lead, m, ctl\]\.filter\(Boolean\)\);/.test(RAIL)) && verdictOf(/const list = \(controls \|\| \[\]\)\.filter\(Boolean\);/.test(RAIL)), '② a row appends exactly dot · name+description · [«Update…» while something is new, row B-44c1: the row then takes four, so that nothing else folds] · chip · [switch — none when it cannot be used, lane ui-controls-and-bugs: railRow drops it] · [install] · ⚙');
 ok((listSrc(now).match(/pluginRow\(\{/g) || []).length === 2, '② built-in AND manifest plugins draw through the same row');
 // lane decision-spend-readout: the ONE extra line a row may carry is a READOUT under the description (the LLM plugin's
 // money today) — a div inside the name+description block, painted from the PURE line, never a control
@@ -206,7 +206,7 @@ console.log('⑦ a plugin that can update has «Update…» in its row\'s «⋯�
   const { pathToFileURL } = await import('node:url');
   const { mutantCopies } = await import('./mutant-copy.mjs');
   const MUT = mutantCopies('plugins-grammar', repo);
-  const W = globalThis.__pu = { calls: [], posts: [], toasts: [], menus: [], confirms: [], modals: [], facts: null, updates: [] };
+  const W = globalThis.__pu = { calls: [], posts: [], toasts: [], menus: [], confirms: [], modals: [], facts: null, updates: [], holds: [], push: null, looks: 0 };
   const STUBS = {
     './utils.js': `const W = globalThis.__pu;
       export const createModalShell = (o) => W.modal(o); export const freshKey = (k) => k;
@@ -241,7 +241,7 @@ console.log('⑦ a plugin that can update has «Update…» in its row\'s «⋯�
     get isConnected() { return true; }
     click() { return this.onclick ? this.onclick({ currentTarget: this, stopPropagation() { }, preventDefault() { } }) : undefined; }
   }
-  globalThis.document = { createElement: (tag) => new El(tag) };
+  globalThis.document = { createElement: (tag) => new El(tag), querySelector: () => null, activeElement: null };
   const SHA = 'a'.repeat(40);
   const mrow = (id, install) => ({ id, label: id, version: '0.1.5', description: 'a plugin', valid: true, enabled: true, server: true, state: 'running', install, contributes: {} });
   const ROWS = [
@@ -253,13 +253,13 @@ console.log('⑦ a plugin that can update has «Update…» in its row\'s «⋯�
   ];
   // the server's answers: an update's from W.updates, what the dialog is told from W.facts (⑩)
   W.fetchJson = async (u, o) => {
-    W.calls.push([u, (o && o.method) || 'GET']);
+    W.calls.push([u, (o && o.method) || 'GET']); if (u === '/api/plugins/look') W.looks++;
     if (u === '/api/plugins') return { plugins: W.builtin || [] };
-    if (u === '/api/plugins/manifests') return { plugins: ROWS };
+    if (u === '/api/plugins/manifests') { const h = W.holds.shift(); if (h) await h; return { plugins: ROWS }; }
     const m = /^\/api\/plugins\/manifests\/([^/]+)\/update$/.exec(u);
     if (o && o.body) W.posts.push([u.split('/').pop(), JSON.parse(o.body)]);
     if (m) return W.updates.shift() || { plugin: { id: m[1], version: '0.1.6' } };
-    if (/\/whats-new$/.test(u)) return typeof W.facts === 'function' ? W.facts() : W.facts || { error: 'nothing in this leg' };
+    if (/\/whats-new$/.test(u)) return typeof W.facts === 'function' ? await W.facts() : W.facts || { error: 'nothing in this leg' };
     if (/\/skip$/.test(u)) return { ok: true };
     return {};
   };
@@ -277,7 +277,7 @@ console.log('⑦ a plugin that can update has «Update…» in its row\'s «⋯�
     const { installPluginsUI } = await import(pathToFileURL(f).href);
     function App() { }
     installPluginsUI(App);
-    const app = new App(); const root = new El('div');
+    const app = new App(); const root = new El('div'); app.ws = { onGlobal: (fn) => { W.push = fn; return () => { }; } };
     await app.openPluginsDialog({ container: root });
     const rowOf = (id) => root.all().find((e) => e.className.split(/\s+/).includes('plugin-row') && e.dataset.plugin === id) || null;   // the rail row: 'rail-row plugin-row'
     const buttons = (row) => (row ? row.all().filter((e) => e.tagName === 'BUTTON') : []);
@@ -306,7 +306,7 @@ console.log('⑦ a plugin that can update has «Update…» in its row\'s «⋯�
     const chip = rowOf('kit.git') && rowOf('kit.git').all().find((e) => /\bplugin-chip\b/.test(e.className));
     if (chip && chip.onclick) chip.onclick({ currentTarget: chip, stopPropagation() { } });
     const built = Object.fromEntries((W.builtin || []).map(({ id }) => { const row = rowOf(id), facts = row ? row.all().filter((e) => e.dataset.installRefused) : []; return [id, { drawn: !!row, buttons: buttons(row).map((e) => e.textContent), refused: facts.map((e) => [e.dataset.installRefused, e.textContent]) }]; }));
-    return { app, rows, built, pressed, puninstall, menu: (W.menus[0] || []).map((i) => i.label) };
+    return { app, root, rowOf, menuOf, rows, built, pressed, puninstall, menu: (W.menus[0] || []).map((i) => i.label) };
   };
   const ZIP_WORDS = 'Installed from an uploaded file — upload the new .vsp through Install plugin…';
   const HAND_WORDS = 'Placed by hand — reinstall it through Install plugin… to make it updatable';
@@ -360,10 +360,10 @@ console.log('⑦ a plugin that can update has «Update…» in its row\'s «⋯�
   W.builtin = [];
 
   console.log('⑨ row B-44c1: a plugin that has a new version says so on its own row, with «Update…» in the open; every other row as it was');
-  const news = async (o, src = now, tag = 'news') => { ROWS.forEach((r) => { r.news = o[r.id] || null; }); W.calls.length = 0; const x = await walk(src, tag); const looks = W.calls.filter(([u]) => u === '/api/plugins/look').length; ROWS.forEach((r) => { delete r.news; }); return { ...x.rows, looks }; };
+  const news = async (o, src = now, tag = 'news') => { ROWS.forEach((r) => { r.news = o[r.id] || null; }); W.looks = 0; const x = await walk(src, tag), looks = W.looks; ROWS.forEach((r) => { delete r.news; }); return { ...x.rows, looks }; };
   const N9 = { 'kit.git': { state: 'new', version: '0.1.6', at: 1 }, 'kit.path': { state: 'same', version: '0.1.5', at: 1 }, 'kit.release': { state: 'skipped', version: '0.2.0', at: 1 } };
   const n9 = await news(N9), open9 = (r) => r.buttons.includes('Update…') && J(r.menu) === J(['Uninstall…']), shut9 = (r) => !r.inline && J(r.menu) === J(['Update…', 'Uninstall…']);
-  ok(n9['kit.git'].fact === 'New version 0.1.6, you have 0.1.5' && open9(n9['kit.git']) && n9['kit.path'].fact === 'New content, still 0.1.5' && open9(n9['kit.path']), `⑨ something new: the row says it, «Update…» stands in the open and not in the «⋯» (${J([n9['kit.git'], n9['kit.path']])})`);
+  ok(n9['kit.git'].fact === 'New version 0.1.6, you have 0.1.5' && open9(n9['kit.git']) && n9['kit.path'].fact === 'New content, still 0.1.5' && open9(n9['kit.path']) && n9['kit.path'].buttons.includes('⚙'), `⑨ something new: the row says it, «Update…» stands in the open and not in the «⋯», and the ⚙ stays where it was (${J([n9['kit.git'], n9['kit.path']])})`);
   ok(n9['kit.release'].fact === '0.2.0 is skipped; you will hear of a higher one' && shut9(n9['kit.release']) && n9['kit.zip'].fact === ZIP_WORDS && n9['kit.hand'].fact === HAND_WORDS, `⑨ a skipped version is said quietly, «Update…» back in the «⋯»; an uploaded file and a hand-placed folder say what they said (${J(n9['kit.release'])})`);
   const f9 = await news({ 'kit.git': { state: null, code: 'vault-locked', at: 1 }, 'kit.path': { state: null, code: 'E_ODD', why: 'an odd answer', at: 1 }, 'kit.release': { state: 'needs', version: '2.0.0', needs: '9.0.0', at: 1 } }, now, 'news-fail');
   ok(/^Could not look for a new version: the vault is locked; VibeSpace looks again once it is open \(/.test(f9['kit.git'].fact) && /^Could not look for a new version: its source gave no usable answer \(/.test(f9['kit.path'].fact) && f9['kit.release'].fact === 'Version 2.0.0 needs VibeSpace 9.0.0 or later' && shut9(f9['kit.release']), `⑨ a look that failed says why, in the page's words; a version for a newer VibeSpace has no press (${J([f9['kit.git'].fact, f9['kit.path'].fact, f9['kit.release'].fact])})`);
@@ -381,13 +381,15 @@ console.log('⑦ a plugin that can update has «Update…» in its row\'s «⋯�
     await x.app.openPluginUpdate('kit.git'); const m = W.modals[0];
     const say = () => m.body.textContent, labels = () => m.body.all().filter((e) => e.tagName === 'BUTTON').map((e) => e.textContent);
     const press = async (re) => { const b = m.body.all().find((e) => e.tagName === 'BUTTON' && re.test(e.textContent)); if (!b || b.disabled) return false; await b.click(); await tick(); return true; };
-    return { m, say, labels, press };
+    return { x, m, say, labels, press };
   };
-  const KERNEL = { version: '0.1.6', bytes: 432 * 1048576, free: 86 * 1073741824, enough: true, first: false, inUse: true };
+  const KERNEL = { same: false, version: '0.1.6', bytes: 432 * 1048576, free: 86 * 1073741824, enough: true, first: false, inUse: true };
   const d1 = await dialog(F({ rights: [NEW_RIGHT], asks: [OLD_RIGHT, NEW_RIGHT], consent: true, runs: true, kernel: KERNEL, notes: { kind: 'changelog', lang: 'zh', more: 2, entries: [{ version: '0.1.6', head: '0.1.6 — 2026-12-27', body: '### Fixed\n- <img src=x onerror=boom()> **bold**' }] } }));
   const s1 = d1.say(), l1 = d1.labels(), html1 = d1.m.body.all().map((e) => e._html || '').join('');
   ok(['0.1.5 → 0.1.6', 'Update available', 'v0.1.6 — 2026-12-27', '<img src=x onerror=boom()> bold', 'The notes are longer', 'It asks for one more right', 'run other programs', 'the same power as VibeSpace itself', 'a download of 432 MB', '86.0 GB free', 'keeps the old kernel', 'stops for a few seconds'].every((x) => s1.includes(x)) && !s1.includes('/srv/kit') && !/onerror/.test(html1), `⑩ it says the two versions, the author's words as text, the ONE right that is new, the kernel and its size, what keeps running (${J(s1.slice(0, 400))})`);
   ok(J(l1) === J(['Skip this version', 'Cancel', 'Agree and update to 0.1.6']) && await d1.press(/^Agree/) && J(W.posts) === J([['whats-new', { lang: 'zh' }], ['update', { expect: 'h6', consent: true }]]) && d1.m.closed && W.toasts.some(([x]) => x === 'Updated kit.git to 0.1.6'), `⑩ «Agree and update» sends the print of what was shown, and the agreement; then it closes (${J(l1)}, ${J(W.posts)})`);
+  const dk = (await dialog(F({ kernel: { same: true, version: 'k' } }))).say();
+  ok(dk.includes('The browser kernel stays the same') && dk.includes('Nothing large is downloaded, and browsers that run now go on') && !dk.includes('new kernel'), `⑩ a new version with the same kernel: nothing large is downloaded, and browsers that run go on (${J(dk.slice(-420, -200))})`);
   const d2 = await dialog(F()); const s2 = d2.say(), l2 = d2.labels(); await d2.press(/^Update to/);
   ok(!/right|kernel|stops for/.test(s2) && s2.includes('gives no notes') && J(l2) === J(['Skip this version', 'Cancel', 'Update to 0.1.6']) && J(W.posts[1]) === J(['update', { expect: 'h6', consent: false }]), `⑩ nothing new asked for: no such line, «Update to 0.1.6», and no agreement is sent (${J(l2)}, ${J(W.posts[1])})`);
   let nth = 0; const moving = () => F(++nth === 1 ? {} : { version: '0.1.7', print: 'h7', key: 'k7' }), MOVED = { error: 'another package', code: 'plugin_moved_on', kept: true };
@@ -395,11 +397,27 @@ console.log('⑦ a plugin that can update has «Update…» in its row\'s «⋯�
   ok(open3 && s3.includes('Its source has changed since you looked') && s3.includes('0.1.5 → 0.1.7') && J(W.posts.map(([w, b]) => b.expect || w)) === J(['whats-new', 'h6', 'whats-new', 'h7']), `⑩ the source moved on: the dialog is drawn anew and says so; the next press names what it shows now (${J(W.posts)})`);
   const d4 = await dialog(F(), { updates: [{ error: 'raw words', code: 'plugin_git_timeout', kept: true }, { error: 'raw words', code: 'E_ODD' }] }); await d4.press(/^Update to/); const s4 = d4.say(); await d4.press(/^Update to/); const s4b = d4.say();
   ok(!d4.m.closed && s4.includes('Could not update: the host did not answer in time') && s4.includes('was not touched') && s4b.includes('Could not update: raw words') && !s4b.includes('was not touched'), `⑩ an update that failed: why, in the page's words; «not touched» only when the hub has seen it; and the press again (${J(s4.slice(-160))})`);
-  const other = {}; for (const [k, o] of Object.entries({ same: { state: 'same', version: '0.1.5' }, unchanged: { state: 'none', unchanged: true, version: '0.1.5' }, needs: { tooOld: true, needs: '9.0.0' }, lower: { state: 'lower', version: '0.1.4' }, dropped: { consent: true }, off: { enabled: false, rights: [NEW_RIGHT] } })) { const d = await dialog(F(o)); other[k] = [d.labels(), d.say()]; }
-  ok(J(other.same[0]) === J(['Cancel', 'Update']) && other.same[1].includes('New content, still 0.1.5') && J(other.unchanged[0]) === J(['Close']) && J(other.needs[0]) === J(['Close']) && other.needs[1].includes('needs VibeSpace 9.0.0') && J(other.lower[0]) === J(['Cancel', 'Install 0.1.4']), `⑩ the same number, nothing new, one for a newer VibeSpace, a lower number: each says so, by its own button (${J(Object.entries(other).map(([k, v]) => [k, v[0]]))})`);
+  const other = {}; for (const [k, o] of Object.entries({ same: { state: 'same', version: '0.1.5' }, unchanged: { state: 'none', unchanged: true, version: '0.1.5' }, rebased: { state: 'none', version: '0.1.5' }, needs: { tooOld: true, needs: '9.0.0' }, lower: { state: 'lower', version: '0.1.4' }, dropped: { consent: true }, off: { enabled: false, rights: [NEW_RIGHT] } })) { const d = await dialog(F(o)); other[k] = [d.labels(), d.say()]; }
+  ok(J(other.same[0]) === J(['Cancel', 'Update']) && other.same[1].includes('New content, still 0.1.5') && J(other.unchanged[0]) === J(['Close']) && J(other.rebased[0]) === J(['Close']) && other.rebased[1].includes('You already have what its source holds') && J(other.needs[0]) === J(['Close']) && other.needs[1].includes('needs VibeSpace 9.0.0') && J(other.lower[0]) === J(['Cancel', 'Install 0.1.4']), `⑩ the same number, nothing new, one for a newer VibeSpace, a lower number: each says so, by its own button (${J(Object.entries(other).map(([k, v]) => [k, v[0]]))})`);
   ok(other.dropped[1].includes('What it may do has changed') && other.dropped[1].includes('/srv/kit') && other.dropped[0].includes('Agree and update to 0.1.6') && other.off[1].includes('It is turned off now') && other.off[0].includes('Update to 0.1.6'), `⑩ a surface that changed without a new line is agreed to as a whole; a plugin that is off is not agreed to here (${J([other.dropped[0], other.off[0]])})`);
-  const d5 = await dialog(F()); await d5.press(/^Skip/); const p5 = J(W.posts[1]); let bad = 0; const d6 = await dialog(() => (bad++ ? F() : { error: 'x', code: 'vault-locked' })); const s6 = d6.say(); await d6.press(/^Try again/);
-  ok(p5 === J(['skip', { key: 'k6' }]) && d5.m.closed && s6.includes('Could not read what changed: the vault is locked') && d6.say().includes('0.1.5 → 0.1.6'), `⑩ «Skip this version» names it; a source that could not be read says why, with «Try again» (${p5})`);
+  const d5 = await dialog(F()); await d5.press(/^Skip/); const p5 = J(W.posts[1]); let bad = 0; const d6 = await dialog(() => (bad++ ? F() : { error: 'x', code: 'vault-locked' })); const s6 = d6.say(); await d6.press(/^Try again/); const gone = await dialog({ error: 'unknown plugin', code: 'plugin_gone' }), mute = await dialog(() => null), l6 = [gone.labels(), mute.labels(), gone.say().includes('not installed any more'), mute.say().includes('VibeSpace did not answer')];
+  ok(p5 === J(['skip', { key: 'k6' }]) && d5.m.closed && s6.includes('Could not read what changed: the vault is locked') && d6.say().includes('0.1.5 → 0.1.6') && J(l6) === J([['Close'], ['Close', 'Try again'], true, true]), `⑩ «Skip this version» names it; a source that could not be read says why, with «Try again»; a plugin that is gone offers no other try; a hub that does not answer is said as that (${p5}, ${J(l6)})`);
+  // AN UPDATE UNDER WAY, its dialog closed or not: the row's «Update…» is off and says why (B-db5d), whatever redraws the rows; then it is live again
+  const until = async (is) => { for (let i = 0; i < 160 && !is(); i++) await new Promise((r) => setTimeout(r, 25)); return is(); };
+  const under = async (opt) => {
+    let letGo; const d = await dialog(F(), { updates: [new Promise((r) => { letGo = r; })], ...opt }), first = () => (d.x.menuOf(d.x.rowOf('kit.git')) || [])[0] || {};
+    const pressing = d.press(/^Update to/), off = await until(() => !!first().off), said = first().off || null; letGo({ plugin: { id: 'kit.git', version: '0.1.6' } }); await pressing;
+    return { off, said, live: await until(() => first().label === 'Update…' && !first().off) };
+  };
+  const u7 = await under({}), u7r = await under({ red: anchored(dialogText, '      setGoing(id, true);\n', '', 'dialog-untold'), tag: 'dialog-untold' });
+  ok(u7.off && u7.said === 'Updating kit.git…' && u7.live && !u7r.off, `⑩ while an update runs, the «⋯»'s Update… is an OFF row that says why («${u7.said}»), and live again after it (RED CONTROL, the rows not told: ${u7r.off})`);
+  // TWO PUSHES CLOSE TOGETHER: the slower drawing of the first is not laid under the second
+  const twice = async (src, tag) => {
+    const x = await walk(src, tag), drawn = () => x.root.all().filter((e) => e.className.split(/\s+/).includes('plugin-manifests')).length; let open; W.holds = [new Promise((r) => { open = r; })];
+    W.push({ type: 'plugins-manifests-updated' }); await until(() => W.holds.length === 0 && drawn() === 0); W.push({ type: 'plugins-manifests-updated' }); await until(() => drawn() === 1); open(); await tick(); await tick(); return drawn();
+  };
+  const once = await twice(now, 'two-pushes'), both = await twice(anchored(now, "      const r = await fetchJson('/api/plugins/manifests');\n      if (mine !== turn) return;\n", "      const r = await fetchJson('/api/plugins/manifests');\n", 'two-lists'), 'two-lists');
+  ok(once === 1 && both === 2, `⑩ two pushes close together draw one list of installed plugins (${once}; RED CONTROL, each drawing laid down: ${both})`);
   const r1 = await dialog(F(), { red: anchored(dialogText, 'expect: f.print, ', '', 'dialog-unbound'), tag: 'dialog-unbound' }); await r1.press(/^Update to/); const unbound = J(W.posts[1]);
   const r2 = await dialog(F(), { updates: [MOVED], red: anchored(dialogText, "if (r?.code === 'plugin_moved_on' && !gone) { load(true); return; }", '', 'dialog-stays'), tag: 'dialog-stays' }); await r2.press(/^Update to/);
   ok(unbound === J(['update', { consent: false }]) && !r2.say().includes('Nothing was installed; this is what it holds now'), `⑩ RED CONTROLS: a press that names no package (${unbound}); a dialog that still shows the old one`);

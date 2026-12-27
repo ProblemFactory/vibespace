@@ -5,6 +5,7 @@
 //   C. when it looks: the drawn hour kept over restarts, a page that opens, the switch, a press during a look, a locked vault that opens
 //   D. a look that fails, «skip this version», another package meanwhile
 //   E. «For you»: a version is said once, and goes when it is over; the two presses; who may ask
+//   G. a source that holds something it should not: a package that lacks a file, another plugin, odd names, sizes; and a press in the middle of a look
 //   F. what changed, and the press: the notes cut to their bounds, the rights that are new, exactly the package that was shown, its one consent
 // FAST, in process: the real loader and installer over a scratch root; git is the machine's own over a repository of this suite, GitHub a table in this
 // process (src/safe-fetch.js, the one door the installer asks it through); the look's clock, its timers and its dice are the suite's.
@@ -41,7 +42,7 @@ console.log('A. what counts as new');
   ], (have, r) => N.refNews(have, refs(r)));
   table('what can be asked at all', [
     ['a branch', { source: 'git', ref: 'main' }, {}, { ask: 'git' }], ['a full commit', { source: 'git', ref: sha('a') }, {}, { none: 'commit' }],
-    ['the cluster\'s', { source: 'git', ref: 'main', by: 'fleet' }, {}, { none: 'cluster' }], ['one the cluster names', { source: 'path' }, { cluster: true }, { none: 'cluster' }],
+    ['one the cluster installed and names no more', { source: 'git', ref: 'a'.repeat(40), by: 'fleet' }, {}, { none: 'commit' }], ['one the cluster names', { source: 'path' }, { cluster: true }, { none: 'cluster' }],
     ['a release', { source: 'github-release' }, {}, { ask: 'release' }], ['a folder', { source: 'path' }, {}, { ask: 'path' }],
     ['an uploaded file', { source: 'zip' }, {}, { none: 'file' }], ['placed by hand', null, {}, { none: 'hand' }],
   ], (inst, more) => N.lookOf(inst, more));
@@ -68,7 +69,7 @@ const vsp = (id, version) => {
 };
 const gh = { list: [], asked: [], fail: null, held: null }, belt = require(path.join(REPO, 'src/safe-fetch.js'));
 belt.safeFetch = async (url) => {
-  const u = String(url), at = u.replace(/^https:\/\/api\.github\.com\/repos\/acme\/notes\/releases/, ''); gh.asked.push(u.startsWith('https://assets') ? 'asset' : at);
+  const u = String(url), at = decodeURIComponent(u.replace(/^https:\/\/api\.github\.com\/repos\/acme\/notes\/releases/, '')); gh.asked.push(u.startsWith('https://assets') ? 'asset' : at);
   if (gh.held) await gh.held;
   if (gh.fail) return { ok: false, status: gh.fail, json: async () => null };
   const answer = (body) => ({ ok: true, status: 200, json: async () => body, arrayBuffer: async () => body });
@@ -248,6 +249,13 @@ console.log('F. what changed, and the press');
   const rel = await w.L.news.open('acme.notes');
   ok(rel.notes.kind === 'release' && same(rel.notes.entries.map((e) => [e.head, e.body]), [['6.2.0 — 2026-12-27', 'Second words'], ['6.1.0', 'First words']]) && rel.rights.length === 0 && rel.consent === false && rel.source === 'acme/notes · v6.2.0', 'F a package without a CHANGELOG: the releases\' own texts, each version between', rel);
 
+  // THE REAL PACKAGE (r18572): the browser kernel's 0.2.5 and 0.2.6, its manifest and its notes in three languages as its author wrote them
+  const FIX = path.join(REPO, 'scripts/fixtures/plugin-news'), KID = 'vibespace.custom-browser', kernelDir = path.join(root, 'kernel-plugin'), manifest = JSON.parse(fs.readFileSync(path.join(FIX, 'vibespace-plugin-0.2.6.json'), 'utf8'));
+  const lay = (version, notes) => { pack(kernelDir, KID, version, { ...manifest, version }); for (const n of ['client.js', 'server.js']) fs.writeFileSync(path.join(kernelDir, n), ''); fs.copyFileSync(path.join(FIX, 'kernel-0.2.5.json'), path.join(kernelDir, 'kernel.json')); if (notes) for (const n of ['CHANGELOG.md', 'CHANGELOG.zh.md', 'CHANGELOG.ja.md']) fs.copyFileSync(path.join(FIX, n), path.join(kernelDir, n)); };
+  lay('0.2.5', false); const k = await world(create, { install: [{ source: 'path', value: kernelDir }] }); lay('0.2.6', true); await k.look();
+  const kz = await k.L.news.open(KID, { lang: 'zh' }), kj = await k.L.news.open(KID, { lang: 'ja' }), ke = await k.L.news.open(KID), bullets = (o) => o.notes.entries.map((e) => `${e.version} ${(e.body.match(/^- /gm) || []).length}`).join(' ');
+  ok(k.row(KID).state === 'new' && k.row(KID).version === '0.2.6' && [kz, kj, ke].every((o) => bullets(o) === '0.2.6 4' && o.notes.more === 0 && o.notes.entries[0].head === '0.2.6 — 2026-12-27' && o.rights.length === 0) && /^### 新增\n/.test(kz.notes.entries[0].body) && /^### 追加\n/.test(kj.notes.entries[0].body) && /^### Added\n/.test(ke.notes.entries[0].body), 'F the real package, 0.2.5 to 0.2.6: its row, its four new points in each of the three languages, whole, and no new right', { row: k.row(KID), zh: kz.notes, ja: bullets(kj), en: bullets(ke), rights: kz.rights.map((r) => r.id) });
+
   // THE PRESS: the package that was shown, and no other
   const trust = () => JSON.parse(fs.readFileSync(path.join(w.dir, 'data/plugin-registry.json'), 'utf8')).trust['acme.kit'] || null, at = () => w.L.list().find((p) => p.id === 'acme.kit');
   const tryIt = (L, o) => L.update('acme.kit', o).then((r) => r.plugin.version, (e) => e.payload || e.message);
@@ -256,7 +264,7 @@ console.log('F. what changed, and the press');
   const f = await w.L.news.open('acme.kit'), done = await tryIt(w.L, { expect: f.print, consent: true }), t = trust();
   ok(done === '6.3.0' && at().enabled === true && at().consentRequired === false && same(Object.keys(t).sort(), ['capabilitiesHash', 'trusted', 'trustedAt']) && t.capabilitiesHash === at().capabilitiesHash, 'F the press on what it shows now: installed, on, and agreed to by the record that the consent dialog writes', { done, t, enabled: at().enabled });
   push('6.4.0', { label: 'Kit' }); const f4 = await w.L.news.open('acme.kit'); const plain = await tryIt(w.L, { expect: f4.print });
-  push('6.5.0', { label: 'Kit', client: 'module', contributes: { windows: [{ id: 'one', title: 'One' }] }, server: true }); note('server.js', ''); git(work, 'add', '-A'); git(work, 'commit', '-q', '-m', 'its server'); git(work, 'push', '-q', bare, 'main');
+  push('6.5.0', { label: 'Kit', client: 'module', server: true }); note('server.js', ''); git(work, 'add', '-A'); git(work, 'commit', '-q', '-m', 'its server'); git(work, 'push', '-q', bare, 'main');
   const f5 = await w.L.news.open('acme.kit'), unsaid = await tryIt(w.L, { expect: f5.print }), off = at();
   ok(f4.rights.length === 0 && plain === '6.4.0' && f5.consent === true && unsaid === '6.5.0' && off.enabled === false && off.consentRequired === true, 'F no agreement sent for a surface that changed: installed and switched off until the person agrees, as ever', { plain, f4: [f4.rights, f4.consent], f5: [f5.rights.map((r) => r.id), f5.consent], unsaid, off: off.enabled });
   const UNBOUND = M.load('src/server/plugin-loader.js', anchored(LOAD, 'if (expect && pkg.contentHash !== expect) throw', 'if (false) throw', 'loader-unbound'), 'loader-unbound').create;
@@ -273,6 +281,58 @@ console.log('F. what changed, and the press');
   fs.writeFileSync(DOOR, 'fatal: could not read Username for https://git.example.test: terminal prompts disabled\n'); const shut = await ask(WHAT, PAGE), upShut = await ask(UP, PAGE, { expect: 'x' }); fs.rmSync(DOOR);
   ok(a1.status === 403 && a2.status === 403 && a2.body.code === 'human_only' && quietGit === '' && mine.status === 200 && mine.body.version === '6.8.0', 'F an agent may neither read it nor agree to it; a person\'s page may', { a1, a2, quietGit, mine: mine.status });
   ok(shut.body.code === 'plugin_git_auth' && upShut.body.code === 'plugin_git_auth' && upShut.body.kept === true && at().version === '6.5.0', 'F a source that lets nobody in: answered by its code; an update that failed says that the installed version stands', { shut, upShut });
+}
+
+console.log('G. a source that holds something it should not, and a press in the middle of a look');
+{
+  // PURE: names that could not be written down again, and names of any length
+  const tags = (l) => N.refNews({ ref: 'v0.2.0', sha: 'a'.repeat(40) }, new Map([['refs/tags/v0.2.0', 'a'.repeat(40)], ...l.map((t) => [`refs/tags/${t}`, 'b'.repeat(40)])])), rel = (tag) => ({ tag_name: tag, assets: [{ name: 'k.vsp' }] });
+  const t0 = process.cpuUsage().user, long = N.tagVersion('1'.repeat(65000)), ms = Math.round((process.cpuUsage().user - t0) / 1000);
+  ok(tags(['v0.3.0+b1', 'v0.2.5']).to.ref === 'v0.2.5' && tags(['v0.3.0+b1']).none === true && N.newerRelease([rel('kit@0.3.0'), rel('kit@0.2.0')], 'kit@0.2.0').tag_name === 'kit@0.3.0' && N.newerRelease([rel('kit@0.3.0 é'), rel('kit@0.2.0')], 'kit@0.2.0') === null && long === null && ms < 100, 'G a tag that git could not be asked for again is passed over for the next one; «kit@0.2.0» names a release; a name of 65 000 digits costs nothing', { ms });
+
+  for (const n of ['CHANGELOG.md', 'CHANGELOG.zh.md', 'client.js', 'server.js']) fs.rmSync(path.join(work, n), { force: true });
+  push('7.0.0', { label: 'Kit' }); gh.list = [vsp('acme.notes', '7.0.0')]; const u = { items: new Map(), said: 0 }, folder = pack(path.join(root, 'folder-g'), 'acme.folder', '7.0.0', { capabilities: { server: { fs: { read: ['/srv/a', '/srv/b'] } } } });
+  const items = { say: (id, w) => { u.items.set(id, w); u.said++; return true; }, follow: (id, w) => { if (u.items.has(id)) u.items.set(id, w); }, end: (id) => u.items.delete(id) };
+  const w = await world(create, { install: [KIT, NOTES, { source: 'path', value: folder }], items }), v = () => w.L.list().find((p) => p.id === 'acme.kit'), tryUp = () => w.L.update('acme.kit').then((r) => r.plugin.version, (e) => e.message);
+  w.L.setEnabled('acme.kit', true);
+
+  // A PACKAGE THAT LACKS A FILE ITS MANIFEST NAMES: never installed, so that the next one can still be
+  push('7.1.0', { label: 'Kit', client: 'module' }); await w.look(); const lacks = w.row('acme.kit'), refused = await tryUp(), still = [v().version, v().enabled];
+  push('7.2.0', { label: 'Kit' }); await w.look(); const next = w.row('acme.kit'), up = await tryUp();
+  ok(lacks.code === 'plugin_tree_rejected' && /has no client\.js/.test(lacks.why) && /has no client\.js/.test(refused) && same(still, ['7.0.0', true]) && next.state === 'new' && next.version === '7.2.0' && up === '7.2.0', 'G a new version without a file that its manifest names: not told as new and not installed, the row says why; the one after it is', { lacks, refused, still, next, up });
+  // …AND ONE THAT IS BROKEN ALREADY: its row, its look and its Update go on
+  const mf = path.join(w.dir, 'data/plugins/acme.kit/vibespace-plugin.json'); fs.writeFileSync(mf, '{ torn'); w.L.discover(); push('7.3.0', { label: 'Kit' }); await w.look();
+  const broken = [v().valid, w.row('acme.kit').state, w.row('acme.kit').version], facts = await w.L.news.open('acme.kit'), cured = await tryUp();
+  ok(same(broken, [false, 'new', '7.3.0']) && facts.have === '?' && facts.state === 'new' && cured === '7.3.0' && v().valid === true && v().enabled === true, 'G an installed plugin whose manifest does not read: its next version is looked for, shown and taken, and it is on again', { broken, have: facts.have, cured, on: v().enabled });
+  // ANOTHER PLUGIN at its source, and a manifest or a version of any size
+  push('9.0.0', { id: 'acme.other' }); await w.look(); const other = w.row('acme.kit'); push('9.1.0', { description: 'x'.repeat(1100000) }); await w.look(); const big = w.row('acme.kit'); push(`9.2.${'1'.repeat(300)}`); await w.look(); const wide = w.row('acme.kit');
+  ok(other.code === 'another_plugin' && other.state === null && big.code === 'plugin_tree_rejected' && /larger than 1024 KB/.test(big.why) && /longer than 100/.test(wide.why) && u.said === 2, 'G another plugin at its source, a manifest of a megabyte, a version of three hundred digits: a failed look that says so, told to nobody as a new version', { other, big: big.why, wide: wide.why, said: u.said });
+  // AN ARCHIVE THAT UNPACKS TO FAR MORE THAN IT WEIGHS: read off its own list, before a byte of it is written
+  gh.list = [vsp('acme.notes', '7.1.0'), ...gh.list]; execFileSync('python3', ['-I', '-c', 'import sys,zipfile\nz=zipfile.ZipFile(sys.argv[1],"w"); z.writestr("vibespace-plugin.json","{}"); z.filelist[0].file_size=300*1024*1024; z.close()', path.join(root, 'acme.notes-7.1.0.vsp')]); await w.look();
+  ok(/unpacks to more than 200 MB/.test(w.row('acme.notes').why || ''), 'G an archive that unpacks to more than 200 MB is refused by its own list', w.row('acme.notes'));
+
+  // «SKIP» WHILE THE SOURCE IS ASKED is kept (RED CONTROL: the answer written over it)
+  const midway = async (make) => {
+    gh.list = [vsp('acme.notes', '7.0.0')]; const x = await world(make, { install: [NOTES] }); gh.list = [vsp('acme.notes', '7.4.0'), ...gh.list]; await x.look();
+    let open; gh.held = new Promise((r) => { open = r; }); const l = x.look(); await new Promise((r) => setTimeout(r, 20)); const sk = x.L.news.skip('acme.notes', x.row('acme.notes').key); open(); gh.held = null; await l; return `${sk} ${x.row('acme.notes').state}`;
+  };
+  const kept = await midway(create), lost = await midway(copyOf('writes-over', ['    write(id, have, next); return next;', '    news().by[id] = { have: have.id, ...next }; settle(id); return next;']));
+  ok(kept === 'ok skipped' && lost === 'ok new', 'G «skip this version» pressed while the source is asked: it stays skipped (RED CONTROL: lost)', { kept, lost });
+  // A BRANCH THAT GOES ON UNDER THE SAME NEW NUMBER: the item that stands names what is there now, and is not said again
+  push('9.5.0'); await w.look(); const saidThen = u.said, k1 = u.items.get('acme.kit').key; const at = push('9.5.0', { description: 'one more commit' }); await w.look(); const k2 = u.items.get('acme.kit').key;
+  ok(k1 !== k2 && k2 === at && u.said === saidThen && w.L.news.skip('acme.kit', k2) === 'ok', 'G the branch goes on under the same number: the item stands, its «skip» names what is there now', { moved: k1 !== k2, said: u.said - saidThen });
+
+  // RIGHTS: fewer of them are no new right, though the surface changed; and an agreement is to what was shown
+  const F_ = 'acme.folder', hash = () => w.L.list().find((p) => p.id === F_).capabilitiesHash; let other_ = null; try { w.L.setEnabled(F_, true, { trusted: true, shown: 'another' }); } catch (e) { other_ = e; }
+  const before = w.L.list().find((p) => p.id === F_).enabled; w.L.setEnabled(F_, true, { trusted: true, shown: hash() });
+  ok(other_ !== null && other_.status === 409 && other_.payload.moved === true && other_.payload.capabilities.length === 1 && before === false && w.L.list().find((p) => p.id === F_).enabled === true, 'G «Enable (trusted)» for another surface than the plugin has by now: not agreed to, asked again with what it is', { status: other_ && other_.status, before });
+  pack(folder, F_, '7.1.0', { capabilities: { server: { fs: { read: ['/srv/a'] } } } }); const fewer = await w.L.news.open(F_); pack(folder, F_, '7.2.0', { capabilities: { server: { fs: { read: ['/srv/a', '/srv/c'] } } } }); const swapped = await w.L.news.open(F_);
+  ok(fewer.rights.length === 0 && fewer.consent === true && fewer.asks.length === 1 && same(swapped.rights.map((r) => r.id), ['fs-read']), 'G one folder fewer is no new right (the change is still agreed to, as a whole); another folder is one', { fewer: fewer.rights, consent: fewer.consent, swapped: swapped.rights });
+
+  // WHAT A STOP LEFT in the staging folder: gone at the next start, the credential first; a stage of this run stays
+  const dir = path.join(root, 'left'), old = path.join(dir, 'data/plugins-staging/look-old'), cred = path.join(old, '.cred-x'); fs.mkdirSync(cred, { recursive: true }); fs.writeFileSync(path.join(cred, 'token'), 'fixture'); fs.linkSync(path.join(cred, 'token'), path.join(root, 'same-bytes')); fs.utimesSync(old, 1e9, 1e9);
+  const young = path.join(dir, 'data/plugins-staging/st-young'); fs.mkdirSync(young); await world(create, { dir }); for (let i = 0; i < 400 && fs.existsSync(old); i++) await new Promise((r) => setTimeout(r, 10));
+  ok(!fs.existsSync(old) && fs.existsSync(young) && !/fixture/.test(fs.readFileSync(path.join(root, 'same-bytes'), 'utf8')), 'G a look that a stop cut short: its folder is taken away at the next start, the credential\'s bytes overwritten; a younger one is left to its maker', { old: fs.existsSync(old), young: fs.existsSync(young) });
 }
 
 for (const f of ends) { try { f(); } catch { } }

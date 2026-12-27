@@ -26,8 +26,12 @@ function releaseAsset(rel) {
   const l = Array.isArray(rel && rel.assets) ? rel.assets : [], zips = l.filter((a) => /\.zip$/i.test(a.name || ''));
   return l.find((a) => /\.vsp$/i.test(a.name || '')) || (zips.length === 1 ? zips[0] : null);
 }
+/** the names that can be asked for and written down again: a git ref (a tag, a branch or a full sha: no leading `-`, no `..`, no `@{`), a release's tag.
+ *  The installer refuses any other, so a source that names one is passed over */
+const REF_OK = /^(?!-)(?!.*\.\.)(?!.*@\{)[A-Za-z0-9._\/-]{1,100}$/, RELEASE_OK = /^[A-Za-z0-9._\/+@-]{1,200}$/;
 /** A tag as a name and a version: «v0.2.0», «0.2.0», «kit-v0.2», «kit-0.2.0-rc.1» → {name, version} | null (a tag that holds none) */
 function tagVersion(tag) {
+  if (String(tag || '').length > 200) return null;   // (its search tries each start: never over a name of any length)
   const m = /^(.*?)v?(\d+\.\d+)(\.\d+)?((?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)$/.exec(String(tag || ''));
   return m ? { name: m[1], version: m[2] + (m[3] || '.0') + m[4] } : null;
 }
@@ -45,7 +49,7 @@ function highestAbove(mine, tags, pre) {
 function newerRelease(list, have) {
   const l = Array.isArray(list) ? list : [], at = l.findIndex((r) => r && r.tag_name === have), mine = tagVersion(have);
   const pre = at >= 0 ? !!l[at].prerelease : !!mine && isPre(mine.version);
-  const usable = l.filter((r, i) => r && !r.draft && r.tag_name && r.tag_name !== have && (pre || !r.prerelease) && releaseAsset(r) && (mine || at < 0 || i < at));
+  const usable = l.filter((r, i) => r && !r.draft && RELEASE_OK.test(r.tag_name || '') && r.tag_name !== have && (pre || !r.prerelease) && releaseAsset(r) && (mine || at < 0 || i < at));
   if (!mine) return usable[0] || null;
   const tag = highestAbove(mine, usable.map((r) => r.tag_name), true);   // (which of them are pre-releases, the list has said)
   return tag ? usable.find((r) => r.tag_name === tag) : null;
@@ -54,7 +58,7 @@ function newerRelease(list, have) {
 /** What the source of an install record can be asked → {ask: 'git' | 'release' | 'path'} | {none: 'hand' | 'file' | 'commit' | 'cluster'} */
 function lookOf(inst, { cluster = false } = {}) {
   if (!inst) return { none: 'hand' };
-  if (cluster || inst.by === 'fleet') return { none: 'cluster' };
+  if (cluster) return { none: 'cluster' };   // named by it NOW: one that it has dropped since is a plugin at its commit, like any other
   if (inst.source === 'git') return SHA.test(inst.ref || '') ? { none: 'commit' } : { ask: 'git' };
   return inst.source === 'github-release' ? { ask: 'release' } : inst.source === 'path' ? { ask: 'path' } : { none: 'file' };
 }
@@ -81,7 +85,7 @@ function refNews({ ref = null, sha = null } = {}, refs) {
   if (!ref) return refs.has('HEAD') ? is(null, refs.get('HEAD')) : { gone: true };
   const tag = refs.get(`refs/tags/${ref}`), mine = tagVersion(ref);
   if (!tag && refs.has(`refs/heads/${ref}`)) return is(ref, refs.get(`refs/heads/${ref}`));
-  const above = mine ? highestAbove(mine, [...refs.keys()].filter((r) => r.startsWith('refs/tags/')).map((r) => r.slice(10)), isPre(mine.version)) : null;
+  const above = mine ? highestAbove(mine, [...refs.keys()].filter((r) => r.startsWith('refs/tags/')).map((r) => r.slice(10)).filter((r) => REF_OK.test(r)), isPre(mine.version)) : null;
   if (above) return is(above, refs.get(`refs/tags/${above}`));
   return tag ? is(ref, tag) : { gone: true };
 }
@@ -157,4 +161,4 @@ function titleNotes(titles, total = titles.length) {
   return { entries: shown.length ? [{ version: '', head: '', body: shown.map((s) => `- ${s.replace(/^[-*]\s+/, '')}`).join('\n') }] : [], more: Math.max(0, total - shown.length) };
 }
 
-module.exports = { NOTES_ENTRIES, NOTES_BYTES, plainText, cutNotes, releaseNotes, titleNotes, SHA, releaseAsset, tagVersion, newerRelease, lookOf, refPatterns, parseRefs, refNews, standing, silenced, nextLook, openDue };
+module.exports = { REF_OK, NOTES_ENTRIES, NOTES_BYTES, plainText, cutNotes, releaseNotes, titleNotes, SHA, releaseAsset, tagVersion, newerRelease, lookOf, refPatterns, parseRefs, refNews, standing, silenced, nextLook, openDue };

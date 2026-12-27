@@ -1009,15 +1009,17 @@ function create({ dataDir, engines = null, loader = null, fleetFacts = () => nul
     return { landed, release };
   }
   /** Row B-44c1: the kernel that a package which is NOT installed names (its kernel.json, read as text for the Update dialog — nothing is fetched, landed or run by
-   *  it), beside the one in its place → {version, bytes, free, enough, first, inUse} | null: the same one, none, one this computer cannot have (the download's
-   *  refusals say those). `enough` = the download's own disk rule; `first` = no kernel is in its place yet */
+   *  it), beside the one in its place → {same: true, version} (that one, or the one that is downloaded and waits: nothing large is fetched) | {same: false, version,
+   *  bytes, free, enough, first, inUse} | null: none, or one this computer cannot have (the download's refusals say those). `enough` = the download's own disk
+   *  rule; `first` = no kernel is in its place yet */
   async function kernelOf(id, doc) {
     await ready;
     const sid = String(id || ''), rec = record.engines[sid], have = rec && rec.kernel, plan = planOf(sid);
     const m = EK.kernelManifestVerdict(doc, { tag: plan.tag, fleet: fleetKernelFor(sid), id: sid, label: labelOf(sid) });
-    if (!m.ok || (have && have.sha256 === m.sha256)) return null;
+    if (!m.ok) return null;
+    if ([have, rec && rec.next].some((k) => k && k.sha256 === m.sha256)) return { same: true, version: m.version };
     const { free } = await freeOf(plan.root);
-    return { version: m.version, bytes: m.bytes, free: Number.isFinite(free) ? free : null, enough: !Number.isFinite(free) || !m.bytes || free >= m.bytes * BB.DISK_FACTOR, first: !have, inUse: !!have && await inUse(sid, plan) };
+    return { same: false, version: m.version, bytes: m.bytes, free: Number.isFinite(free) ? free : null, enough: !Number.isFinite(free) || !m.bytes || free >= m.bytes * BB.DISK_FACTOR, first: !have, inUse: !!have && await inUse(sid, plan) };
   }
   /** The kernel in its place is not the one planned NOW (the fleet named a new kernel, the plugin's kernel.json moved) ⇒
    *  `{due: true, current, sha256, version, bytes}` (the sha256s: the kernel in its place, the one planned); none installed, the planned one already waiting (`staged`), a plan that cannot

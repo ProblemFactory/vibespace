@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "vibespace.custom-browser",
+  "version": "150.0.7871.186-vs3",
+  "protocol": 1,
+  "layout": {
+    "archiveFormat": "tar.zst",
+    "stripComponents": 1,
+    "binaryRelPath": "chrome",
+    "requiredFiles": [
+      "chrome",
+      "icudtl.dat",
+      "resources.pak",
+      "v8_context_snapshot.bin",
+      "libEGL.so",
+      "libGLESv2.so",
+      "libvk_swiftshader.so"
+    ]
+  },
+  "platforms": {
+    "linux-x64": {
+      "url": "https://api.github.com/repos/example-org/vibespace-custom-browser/releases/assets/100000025",
+      "sha256": "30a889ab15aec228164fe10c0f2bee1f0ff8e60bf40a6e1d264bb9e3af3d06dd",
+      "bytes": 159919858,
+      "version": "150.0.7871.186-vs3",
+      "binaryRelPath": "chrome",
+      "layout": {
+        "archiveFormat": "tar.zst",
+        "stripComponents": 1,
+        "binaryRelPath": "chrome"
+      }
+    }
+  }
+}

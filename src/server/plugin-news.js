@@ -14,7 +14,7 @@
  *   «FOR YOU» hears of a new version ONCE (`told`; src/server/plugin-for-you.js), and of its end. Other content under the same number, a version
  *     that needs a newer VibeSpace, a look that failed: the row alone. A person who closed the item is not asked again about that version.
  *   THE RECORD is `news` of data/plugin-registry.json (the loader's store, its hold and its writer): {nextAt, at, by: {id: {at, code, why, have,
- *     found, skip, told}}}. It holds no word of the package but its version: the notes are read when the dialog opens. `have` is the package the
+ *     found, skip, told}}}. Of the package it holds the version, and in `why` what a refusal said of it: the notes are read when the dialog opens. `have` is the package the
  *     look compared with: once another one is installed, what was found is nothing.
  */
 const N = require('../plugin-news.js');
@@ -28,41 +28,48 @@ function create({ news, save, held = () => false, ids, installed, asks, on = () 
   setTimer = (fn, ms) => { const t = setTimeout(fn, ms); t.unref?.(); return t; }, clearTimer = clearTimeout } = {}) {
   let running = null, timer = null, vaultTimer = null, stopped = false;
   const entry = (id) => { const by = news().by; return Object.prototype.hasOwnProperty.call(by, id) ? by[id] : null; };
-  /** what stands there now: {inst, version, id} (`id` = its content, else its commit) | null */
+  /** what stands there now: {inst, version, id, broken} (`id` = its content, else its commit; `broken` = its manifest does not read: the next version may) | null */
   const haveOf = (id) => { const p = installed(id); return p ? { ...p, id: (p.inst && (p.inst.contentHash || p.inst.sha)) || p.version } : null; };
   const idOf = (pkg) => pkg.contentHash || pkg.sha || pkg.version;
+  const said = (have) => (have.broken ? '?' : have.version);
 
   /** ONE plugin's source asked → what is to be written down of it: {found} | {found: null} | throws the refusal, by its code */
-  async function ask(have, was) {
+  async function ask(id, have, was) {
+    const own = (pkg) => { if (pkg.id !== id) throw Object.assign(new Error(`the package at its source is "${pkg.id}" now, not "${id}"`), { code: 'another_plugin' }); return pkg; };
     const { inst } = have, plan = N.lookOf(inst, have); if (!plan.ask) return null;
     const known = (key) => (was && was.found && was.found.key === key && was.have === have.id ? was.found : null);   // the same answer as last time: nothing is read again
     const told = (key, pkg, more) => ({ key, id: idOf(pkg), version: pkg.version, needs: pkg.needs || null, ...more });
-    if (plan.ask === 'path') { const m = await asks.manifestAt(inst.value); return N.standing({ version: have.version, id: null }, { version: m.version, id: 'folder' }) === 'new' ? { key: m.version, id: 'folder ' + m.version, version: m.version, needs: m.needs || null } : null; }
+    if (plan.ask === 'path') { const m = own(await asks.manifestAt(inst.value)); return N.standing({ version: have.version, id: null }, { version: m.version, id: 'folder' }) === 'new' ? { key: m.version, id: 'folder ' + m.version, version: m.version, needs: m.needs || null } : null; }
     if (plan.ask === 'git') {
       const n = N.refNews(inst, N.parseRefs(await asks.refs(inst, N.refPatterns(inst.ref))));
       if (n.gone) throw Object.assign(new Error(`the repository has no ${inst.ref ? `ref ${inst.ref}` : 'default branch'} any more`), { code: 'plugin_git_ref_missing' });
       if (!n.to) return null;
       const old = known(n.to.sha); if (old) return old;
-      const pkg = await asks.read({ ...inst, ref: n.to.ref }); return told(pkg.sha || n.to.sha, pkg, { ref: n.to.ref });   // (its own commit: the branch may have moved on in between)
+      const pkg = own(await asks.read({ ...inst, ref: n.to.ref })); return told(pkg.sha || n.to.sha, pkg, { ref: n.to.ref });   // (its own commit: the branch may have moved on in between)
     }
     const m = /^([^@]+)@(.+)$/.exec(inst.value), r = m ? N.newerRelease(await asks.releases(m[1]), m[2]) : null;
-    return r ? known(r.tag_name) || told(r.tag_name, await asks.read({ ...inst, value: `${m[1]}@${r.tag_name}` }), { tag: r.tag_name }) : null;
+    return r ? known(r.tag_name) || told(r.tag_name, own(await asks.read({ ...inst, value: `${m[1]}@${r.tag_name}` })), { tag: r.tag_name }) : null;
   }
   async function lookAt(id) {
     const have = haveOf(id); if (!have || !N.lookOf(have.inst, have).ask) return null;
-    const was = entry(id), kept = was && was.have === have.id ? was.found || null : null, base = { have: have.id, ...(was && was.skip ? { skip: was.skip } : {}), ...(was && was.told ? { told: was.told } : {}) };
+    const was = entry(id), kept = was && was.have === have.id ? was.found || null : null;
     let next;
-    try { next = { ...base, at: now(), found: await ask(have, was) }; }
-    catch (e) { next = { ...base, at: now(), code: e && e.whyCode === LOCKED ? LOCKED : String((e && e.code) || 'failed').slice(0, 60), why: String((e && e.message) || e).slice(0, 300), found: kept }; }
+    try { next = { at: now(), found: await ask(id, have, was) }; }
+    catch (e) { next = { at: now(), code: e && e.whyCode === LOCKED ? LOCKED : String((e && e.code) || 'failed').slice(0, 60), why: String((e && e.message) || e).slice(0, 300), found: kept }; }
     const still = haveOf(id); if (stopped || held() || !still || still.id !== have.id) return null;   // installed anew or removed meanwhile: this answer is about another package
-    news().by[id] = next; settle(id); return next;
+    write(id, have, next); return next;
+  }
+  /** the answer about one plugin written down; «skip» and what was told are read NOW: a person may have pressed while the source was asked */
+  function write(id, have, next) {
+    const e = entry(id); news().by[id] = { have: have.id, ...(e && e.skip ? { skip: e.skip } : {}), ...(e && e.told ? { told: e.told } : {}), ...next }; settle(id);
   }
   /** «For you» beside the row: a version not told yet is said, once; where the row says no new version any more, its item goes */
   function settle(id) {
     if (!items) return;
     const e = entry(id), r = rowOf(id); if (!r || r.state !== 'new') { items.end(id); return; }
-    if (e.told && !(releaseOrder(r.version, e.told) > 0)) return;
-    const have = haveOf(id); if (items.say(id, { name: have.name, version: r.version, have: have.version, key: r.key })) e.told = r.version;
+    const have = haveOf(id), what = { name: have.name, version: r.version, have: said(have), key: r.key };
+    if (e.told && !(releaseOrder(r.version, e.told) > 0)) { items.follow(id, what); return; }   // told already; an item that still stands names what is there now (a branch that went on under the same number)
+    if (items.say(id, what)) e.told = r.version;
   }
   /** one look over `which`; one at a time. `daily` = it counts as the day's look */
   function look(which = null, { daily = true } = {}) {
@@ -123,13 +130,13 @@ function create({ news, save, held = () => false, ids, installed, asks, on = () 
    *  `state` = N.standing's word (new | same | lower | none), `unchanged` = the installed package itself.
    *  → {id, name, have, version, state, unchanged, key, print, needs, tooOld, notes, source, …the loader's `more`}; throws the refusal, by its code */
   async function open(id, { lang = 'en' } = {}) {
-    const have = haveOf(id); if (!have) throw Object.assign(new Error(`unknown plugin "${id}"`), { status: 404 });
+    const have = haveOf(id); if (!have) throw Object.assign(new Error(`unknown plugin "${id}"`), { status: 404, code: 'plugin_gone' });
     const none = N.lookOf(have.inst, have).none; if (none && none !== 'commit') throw Object.assign(new Error('this plugin takes no update from here'), { status: 409, code: 'no_update_here' });
     const { inst } = have, pkg = await asks.open(inst, { from: { version: have.version, ref: inst.ref, sha: inst.sha }, lang });
     if (pkg.id !== id) throw Object.assign(new Error(`the package is "${pkg.id}" now, not "${id}"`), { status: 409, code: 'another_plugin' });
     const key = pkg.sha || pkg.tag || pkg.version, found = { key, id: idOf(pkg), version: pkg.version, needs: pkg.needs || null }, state = N.standing(have, found), still = haveOf(id);
-    if (!none && !held() && still && still.id === have.id) { const was = entry(id); news().by[id] = { have: have.id, ...(was && was.skip ? { skip: was.skip } : {}), ...(was && was.told ? { told: was.told } : {}), at: now(), found: state === 'none' ? null : found }; settle(id); save(); changed(); }
-    return { id, name: have.name, have: have.version, version: pkg.version, state, unchanged: inst.source === 'git' ? !!pkg.sha && pkg.sha === inst.sha : !!pkg.contentHash && pkg.contentHash === inst.contentHash, key, print: pkg.contentHash, needs: pkg.needs, tooOld: !!pkg.needs && hostTooOld(pkg.needs), ...(await more(id, pkg)), notes: pkg.notes, source: [String(inst.source === 'github-release' ? inst.value.split('@')[0] : inst.value).replace(/^https?:\/\//, '').replace(/#.*$/, '').replace(/\.git$/, ''), pkg.ref || pkg.tag, pkg.sha && pkg.sha !== pkg.ref ? pkg.sha.slice(0, 12) : null].filter(Boolean).join(' · ') };
+    if (!none && !held() && still && still.id === have.id) { write(id, have, { at: now(), found: state === 'none' ? null : found }); save(); changed(); }
+    return { id, name: have.name, have: said(have), version: pkg.version, state, unchanged: inst.source === 'git' ? !!pkg.sha && pkg.sha === inst.sha : !!pkg.contentHash && pkg.contentHash === inst.contentHash, key, print: pkg.contentHash, needs: pkg.needs, tooOld: !!pkg.needs && hostTooOld(pkg.needs), skipped: (rowOf(id) || {}).state === 'skipped', ...(await more(id, pkg)), notes: pkg.notes, source: [String(inst.source === 'github-release' ? inst.value.split('@')[0] : inst.value).replace(/^https?:\/\//, '').replace(/#.*$/, '').replace(/\.git$/, ''), pkg.ref || pkg.tag, pkg.sha && pkg.sha !== pkg.ref ? pkg.sha.slice(0, 12) : null].filter(Boolean).join(' · ') };
   }
   const head = () => ({ at: Number(news().at) || null, looking: !!running, on: !!on() });
   /** «Skip this version» of exactly what the page showed; `key` null takes it back → 'ok' | 'gone': something else was found since | 'unsaved' */

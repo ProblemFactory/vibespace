@@ -206,19 +206,22 @@ function create({ rootDir, app, broadcast = () => {}, agentEnv = () => ({ ...pro
 
   // row B-44c1: which of them have a new version. Asked by itself once a day, by a page that opens the list, by a press; said on the row (`news`)
   const news = require('./plugin-news.js').create({ news: () => registry.news, save: () => saveRegistry(), held: () => !!hold.held(), asks: installer.asks, on: () => !!lookForUpdates(), changed: () => notify(), items: newsItems, hostTooOld: (v) => !!hostVersion && compareVersions(hostVersion, v) < 0, more: (id, pkg) => newsMore(id, pkg), log, ...newsClock,
-    ids: () => [...plugins.keys()], installed: (id) => { const r = plugins.get(id), f = fleetNamed(); return r && r.manifest ? { inst: registry.installs[id] || null, version: r.manifest.version, name: r.manifest.label || id, cluster: !!f && f.plugin === id } : null; } });
+    ids: () => [...plugins.keys()], installed: (id) => { const r = plugins.get(id), f = fleetNamed(); const inst = registry.installs[id] || null; if (!r || (!r.manifest && !inst)) return null;
+      return { inst, version: r.manifest ? r.manifest.version : '0.0.0', broken: !r.manifest, name: (r.manifest && r.manifest.label) || id, cluster: !!f && f.plugin === id }; } });   // (one whose manifest does not read is looked for too: its next version may be the cure)
 
   /** what the Update dialog says of a package beside the installed one: `rights` it asks for that the installed one did not (the consent dialog's words, by the
    *  one function), `asks` = all of them, `consent` = the press is an agreement (an enabled plugin whose agreed surface changes), the kernel it brings, whether
    *  the plugin's program runs now (it is ended for the move) */
   async function newsMore(id, pkg) {
-    const rec = plugins.get(id), had = new Set(capabilitySummary(rec && rec.manifest).map((i) => JSON.stringify([i.id, i.params])));
-    const asks = capabilitySummary(pkg.manifest), rights = asks.filter((i) => i.id !== 'none' && !had.has(JSON.stringify([i.id, i.params])));
+    const rec = plugins.get(id), on = !!registry.enabled[id], had = new Map(capabilitySummary(rec && rec.manifest).map((i) => [i.id, i.params]));
+    // a right is new when its row is, or when it names a path, a host, a tool that the row did not name: fewer of them are no new right
+    const names = (params) => Object.values(params || {}).flatMap((v) => String(v).split(', ')), more = (i) => !had.has(i.id) || names(i.params).some((n) => !names(had.get(i.id)).includes(n));
+    const asks = capabilitySummary(pkg.manifest), rights = asks.filter((i) => i.id !== 'none' && more(i));
     let kernel = null; try { kernel = pkg.kernel ? await kernelOf(id, pkg.kernel) : null; } catch (e) { log.warn?.(`[plugins] ${id}: what its new kernel weighs could not be told: ${e.message}`); }
-    return { rights, asks, enabled: !!(rec && rec.enabled), consent: !!(rec && rec.enabled) && asksConsent(rec, pkg.manifest), kernel, runs: !!(rec && rec.child) };
+    return { rights, asks, enabled: on, consent: on && asksConsent(id, pkg.manifest), kernel, runs: !!(rec && rec.child) };
   }
   /** is what this manifest asks for another surface than the one agreed to? (the drift check's own question) */
-  const asksConsent = (rec, m) => needsConsent(m) && capabilitiesHash(m) !== ((registry.trust[rec.id] || {}).capabilitiesHash || null);
+  const asksConsent = (id, m) => needsConsent(m) && capabilitiesHash(m) !== ((registry.trust[id] || {}).capabilitiesHash || null);
 
   // ── discovery ──
   function discover() {
@@ -436,7 +439,8 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
       };
     });
   }
-  function setEnabled(id, on, { trusted = false } = {}) {
+  /** `shown` = the hash of the surface the person was shown and agreed to: another one by now (an update landed meanwhile) is asked for again */
+  function setEnabled(id, on, { trusted = false, shown = null } = {}) {
     heldRefuse(on ? (trusted ? 'enabling (and trusting) a plugin' : 'enabling a plugin') : 'switching a plugin off');   // r3305 (b): no consent asked or recorded over it
     const rec = plugins.get(id);
     let trustedNow = false;
@@ -445,6 +449,7 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
     if (on && !rec.manifest) throw httpErr(400, `plugin "${id}" is invalid: ${rec.errors.join('; ')}`);
     if (on && needsConsent(rec.manifest)) {
       const hash = hashOf(rec);
+      if (trusted && shown && shown !== hash) throw httpErr(409, `"${id}" asks for something else than what was shown — review it again`, { consentRequired: true, capabilities: capabilitySummary(rec.manifest), capabilitiesHash: hash, changed: true, moved: true });
       if (trusted) { registry.trust[id] = { trusted: true, trustedAt: Date.now(), capabilitiesHash: hash }; trustedNow = true; }   // its telemetry after the write that keeps it (B-574d)
       else if (!isTrusted(rec)) {
         const had = registry.trust[id];
@@ -565,8 +570,8 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
     let r;
     try { r = await installer.install({ source: inst.source, value: inst.value, expectId: id, ref: inst.ref || null, credential: inst.credential || null, newest: true, onReady }); }
     catch (e) {
-      const now = plugins.get(id); if (stopped && now && now.enabled) { startChild(now); notify(); }
-      const m = manifestOf(id), kept = registry.installs[id] === inst && !!m && !!rec.manifest && m.version === rec.manifest.version;   // read, never assumed: the one before stands
+      const now = plugins.get(id); if (now && now.enabled && !now.child && (stopped || (now.state !== 'parked' && !now._restartTimer))) { startChild(now); notify(); }   // (…or switched on while its folder was held: that start waited for this)
+      const m = manifestOf(id), kept = !installer.moving(id) && registry.installs[id] === inst && !!m && !!rec.manifest && m.version === rec.manifest.version;   // read, never assumed: the one before stands, and nobody is moving it
       throw Object.assign(e, { payload: { ...(e.payload || {}), ...(codeOf(e) ? { code: codeOf(e) } : {}), kept } });
     }
     // lane plugin-update-button: NOTHING NEW at the source — a git ref still at the recorded commit, any other source the same
@@ -577,7 +582,7 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
     // surface still trips the discovery drift check). The new fingerprint must
     // be recorded, or a later reinstall would compare against a stale one.
     registry.installs[id] = { ...inst, value: r.value, contentHash: r.contentHash || null, updatedAt: Date.now(), ...(inst.source === 'git' ? { ref: r.ref || null, sha: r.sha || null } : {}) };
-    if (expect && consent && rec.enabled) { const m = manifestOf(id); if (m && asksConsent(rec, m)) { registry.trust[id] = { trusted: true, trustedAt: Date.now(), capabilitiesHash: capabilitiesHash(m) }; tele('plugin-trusted', id); } }
+    if (expect && consent && registry.enabled[id]) { const m = manifestOf(id); if (m && asksConsent(id, m)) { registry.trust[id] = { trusted: true, trustedAt: Date.now(), capabilitiesHash: capabilitiesHash(m) }; tele('plugin-trusted', id); } }
     saveRegistry();
     discover();
     const fresh = plugins.get(id);
@@ -594,7 +599,7 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
     app.get('/api/plugins/manifests', (req, res) => { let fleet = null; try { fleet = fleetStatus() || null; } catch { fleet = null; } res.json({ plugins: list(), hostVersion, ...(fleet ? { fleet } : {}), ...listMeta() }); });
     app.post('/api/plugins/manifests/reload', (req, res) => res.json({ plugins: reload() }));
     app.post('/api/plugins/manifests/:id/enabled', (req, res) => {
-      try { res.json({ plugin: setEnabled(String(req.params.id), !!req.body?.enabled, { trusted: req.body?.trusted === true }) }); }
+      try { res.json({ plugin: setEnabled(String(req.params.id), !!req.body?.enabled, { trusted: req.body?.trusted === true, shown: req.body?.capabilitiesHash ? String(req.body.capabilitiesHash) : null }) }); }
       catch (e) { sendErr(res, e); }
     });
     app.get('/api/plugins/manifests/:id/capabilities', (req, res) => {

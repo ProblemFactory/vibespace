@@ -6173,6 +6173,10 @@ html:is([data-vc="compact"], [data-vc="regular"]) .chat-attn-dock.cad-open { max
 /* the dot that leads there: the settings button (lower corner, the vault's mark has the upper one), Tools, Plugins… */
 #btn-global-settings.plugin-news, #mobile-nav-gear.plugin-news { position: relative; }
 :is(#btn-global-settings, #mobile-nav-gear).plugin-news::after { content: ''; position: absolute; right: 2px; bottom: 2px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg-toolbar, var(--bg-root)); pointer-events: none; }
+/* …and on the phone, while ⚙ is folded: the «⋯» that stands in for it, and ⚙'s row in its menu */
+body:has(#mobile-nav-gear.plugin-news.bar-folded) #mobile-nav-overflow { position: relative; }
+body:has(#mobile-nav-gear.plugin-news.bar-folded) #mobile-nav-overflow::after { content: ''; position: absolute; right: 6px; bottom: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); pointer-events: none; }
+body:has(#mobile-nav-gear.plugin-news) .mnav-more-menu .context-menu-item[data-key="gear"] .mnav-more-label::after { content: ''; display: inline-block; margin-left: 8px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); vertical-align: middle; }
 .plugin-news-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .plugin-row-fact.is-near-cap, .settings-row-fact.is-near-cap { color: var(--red, #e55); } /* ≥ 90 % of the day's cap */
 .plugin-row-notice { display: flex; align-items: flex-start; gap: 4px; color: var(--text); } /* r3334: a serve from before a damaged record may still run — one line until dismissed */
@@ -6225,19 +6229,20 @@ button.plugin-chip-primary { white-space: normal; overflow: visible; text-overfl
 button.plugin-chip.plugin-chip-primary { border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); border-radius: var(--radius-sm); padding: 3px 10px; font-size: 11px; }
 .settings-link-row .settings-row-control { display: flex; gap: 6px; align-items: center; }
 
-/* row B-44c1: the Update dialog of a plugin — its notes scroll in their own box, so that what the press means stays in view */
-.plugin-update-body .ucl-list { max-height: min(260px, calc(34vh / var(--ui-scale, 1))); }
+/* row B-44c1: the Update dialog of a plugin. Its notes scroll in their own box and give way first; the presses stay in view under a long text */
+.plugin-update-body > * { margin-top: 0; margin-bottom: 0; }
+.plugin-update-body > .ucl-list { flex: 0 1 auto; min-height: 96px; max-height: min(260px, calc(34vh / var(--ui-scale, 1))); }
 .plugin-update-body .plugin-cfg-warn { font-size: 12px; line-height: 1.45; color: var(--warn-text, #e5c07b); }
 .plugin-update-body .plugin-cfg-hint { font-size: 11px; line-height: 1.45; }
 .plugin-update-source { overflow-wrap: anywhere; }
-.plugin-update-before { margin: 4px 0 6px; font-size: 13px; font-weight: 600; color: var(--text); }
-.plugin-update-facts { margin: 0 0 10px; padding-left: 18px; font-size: 12px; line-height: 1.45; color: var(--text); }
+.plugin-update-before { font-size: 13px; font-weight: 600; color: var(--text); }
+.plugin-update-facts { padding-left: 18px; font-size: 12px; line-height: 1.45; color: var(--text); }
 .plugin-update-facts > li + li { margin-top: 8px; }
 .plugin-update-facts > li.is-warn > b { color: var(--warn-text, #e5c07b); }
 .plugin-update-facts .plugin-caps-list { margin: 2px 0; font-size: 12px; color: var(--text-secondary); }
 .plugin-update-fact { color: var(--text-secondary); }
 .plugin-update-said:empty { display: none; }
-.plugin-update-actions { flex-wrap: wrap; margin-top: 10px; }
+.plugin-update-body > .plugin-update-actions { position: sticky; bottom: -14px; flex-wrap: wrap; margin: 0 -14px -14px; padding: 10px 14px 14px; background: var(--bg-dialog); }
 .plugin-update-skip { margin-right: auto; }
 
 /* ── Plugin config rows (2.141.2: tailscale mode + up-flags) ── */

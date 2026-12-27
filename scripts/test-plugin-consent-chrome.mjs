@@ -19,10 +19,14 @@
 //     owner, 2026-11-18: «更新 卸载应该收进...里»): the planted plugin carries a GIT install record (ref main, the owner's shape)
 //     ⇒ its row draws neither «更新…» nor «卸载…»: chip · switch · the ⚙'s unseen place · ONE «⋯», all inside the row and the
 //     viewport at 1000 × 600 on one line, the name not squeezed; a REAL press on the «⋯» opens 更新… then 卸载…; the chip's menu
-//     has no 更新; a real press on a path-installed plugin's «⋯» → «更新…» with nothing new at its source says «… 已是最新（0.1.0）».
+//     has no 更新; a real press on a path-installed plugin's «⋯» → «更新…» opens the Update dialog (row B-44c1), which, with nothing new at
+//     its source, says so and offers «关闭» alone.
 //     PNG <prefix>-row.png = the planted plugin's row, <prefix>-more-menu.png = its «⋯» open. B-6944: the same Update by KEYBOARD
-//     ALONE — Enter on the focused «⋯» opens the menu with the focus on «更新…», the arrows move, Escape gives the focus back, Enter updates
+//     ALONE — Enter on the focused «⋯» opens the menu with the focus on «更新…», the arrows move, Escape gives the focus back, Enter opens the dialog
 //     (each key waits on the element it should focus, never a fixed pause).
+//   ⑪ row B-44c1, the Update dialog laid out: another version at the source, with long notes, one more right and no more room than 1000 × 600 and
+//     390 × 780: the dialog inside the viewport, its presses inside the dialog and in view, nothing wider than its box, the notes in a box of their
+//     own that scrolls. PNG <prefix>-update-wide.png, <prefix>-update-phone.png. «跳过这个版本» there, and «更新…» is back in the «⋯».
 //   ⑩ B-6944's round (the coordinator's smalls): an update HELD in flight (its request paused at the page's door) — the «⋯» opened by
 //     Enter puts the focus on its FIRST STOP, the OFF «更新…» with its why (never on «卸载…» behind it), Enter there presses nothing
 //     (the same menu, no second request, no dialog), ArrowDown reaches «卸载…»; a menu opened BY CODE a moment after a key while a
@@ -292,13 +296,16 @@ await step('⑨', async () => {
   const pm = await realClick(`${hrow} .rail-row-more`);
   const tagU = await waitFor(`(() => { const i = [...document.querySelectorAll('.context-menu > .context-menu-item')].find((x) => x.textContent.trim() === '更新…'); if (i) i.dataset.pc = 'upd'; return !!i; })()`, 8000);
   const pressed = tagU ? await realClick('[data-pc="upd"]') : false;
-  const said = await waitFor(`[...document.querySelectorAll('.global-toast')].some((x) => x.textContent.includes('${HID} 已是最新（0.1.0）'))`, 20000);
-  const toasts = await evalJs(`[...document.querySelectorAll('.global-toast')].map((x) => x.textContent.trim())`);
-  check(`⑨ a real press on the «⋯» then its «更新…», nothing new at the source, says «${HID} 已是最新（0.1.0）» (${J(toasts)})`, !!pm && !!pressed && verdictOf(said), { pm, pressed, miss: realClick.lastMiss, toasts });
+  const NOTHING = `(() => { const d = document.querySelector('#plugin-update-dialog'); return !!d && d.textContent.includes('你装的就是来源现在的这一份。'); })()`, SHUT = `!document.querySelector('#plugin-update-dialog')`;
+  const PRESSES = `[...document.querySelectorAll('#plugin-update-dialog .dialog-actions button')].map((x) => x.textContent.trim())`;
+  const said = await waitFor(NOTHING, 20000), presses = await evalJs(PRESSES);
+  check(`⑨ a real press on the «⋯» then its «更新…», nothing new at the source: the Update dialog says so and offers ${J(presses)}`, !!pm && !!pressed && verdictOf(said) && J(presses) === J(['关闭']), { pm, pressed, miss: realClick.lastMiss, presses });
+  const closed9 = await realClick('#plugin-update-dialog .dialog-actions button');
+  check('⑨ «关闭» closes it', !!closed9 && verdictOf(await waitFor(SHUT, 4000)), { closed9, miss: realClick.lastMiss });
   // B-6944 — THE KEYBOARD ALONE (the readers of B-db5d: Update… / Uninstall… were native buttons a Tab reached; in the «⋯» a
   // keyboard-only person reached no row): the path plugin's «⋯» focused (a script focus stands in for the Tabs), Enter opens the menu
   // WITH THE FOCUS ON «更新…», ArrowDown reaches «卸载…», ArrowUp comes back, Escape closes it and gives the focus back to the «⋯»;
-  // Enter again, then Enter on «更新…» updates — the toast says so. No pointer event in any of it.
+  // Enter again, then Enter on «更新…» opens the Update dialog; Escape closes it. No pointer event in any of it.
   const KC = { Enter: 13, Escape: 27, ArrowDown: 40, ArrowUp: 38, ArrowRight: 39, ArrowLeft: 37 };
   // each key WAITS ON THE ELEMENT IT SHOULD FOCUS (B-6944's round: never a fixed 150 ms) — `until` = a page expression; a key that
   // should change nothing is followed by one that must (the wait on that one proves the first left the menu standing)
@@ -317,14 +324,39 @@ await step('⑨', async () => {
   await key('Enter', ON('更新…')); const k5 = await focusNow();
   await evalJs(`(() => { const r = document.querySelector('${hrow}'); if (r) r.dataset.k10old = '1'; return !!r; })()`);   // ⑩ waits for the list this update redraws
   await key('Enter');
-  const saidK = await waitFor(`[...document.querySelectorAll('.global-toast')].some((x) => x.textContent.includes('${HID} 已是最新（0.1.0）'))`, 20000);
-  check(`⑨ B-6944: …and Enter on «更新…» updates — «${HID} 已是最新（0.1.0）» said, no pointer used (${J(k5)})`, !!k5 && k5.text === '更新…' && verdictOf(saidK), { k5, toasts: await evalJs(`[...document.querySelectorAll('.global-toast')].map((x) => x.textContent.trim())`) });
+  const saidK = await waitFor(NOTHING, 20000);
+  await key('Escape', SHUT); const gone9 = await evalJs(SHUT);
+  check(`⑨ B-6944: …and Enter on «更新…» opens the Update dialog, Escape closes it, no pointer used (${J(k5)})`, !!k5 && k5.text === '更新…' && verdictOf(saidK) && gone9 === true, { k5, gone9 });
 
-  // ⑩ B-6944's round ① — THE FIRST FOCUS IS THE FIRST STOP: an update HELD in flight (its POST paused at the page's door: Update…
+  // ⑪ row B-44c1 — THE UPDATE DIALOG LAID OUT, over another version at the source: long notes, one more right
+  const put = (version, more = {}) => fs.writeFileSync(path.join(hsrc, 'vibespace-plugin.json'), J({ id: HID, version, engines: { vibespace: '2.369.24' }, label: 'Update Hello', description: 'A plugin with something new at its source.', ...more }, null, 2));
+  put('0.2.0', { capabilities: { server: { childProcess: true } } });
+  fs.writeFileSync(path.join(hsrc, 'CHANGELOG.zh.md'), `# 更新日志\n\n## 0.2.0 — 2026-12-27\n\n### 新增\n${Array.from({ length: 14 }, (_, i) => `- 第 ${i + 1} 条：${'浏览器实况窗口顶部现在会显示当前内核与时区，并可就地调整。'.repeat(i === 0 ? 5 : 1)}\n`).join('')}- https://example.invalid/${'long-path-without-a-break/'.repeat(8)}\n`);
+  const on11 = await evalJs(`fetch('/api/plugins/manifests/${HID}/enabled', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: true }) }).then((r) => r.json()).then((r) => !r.error)`);
+  await evalJs(`(() => { app.openPluginUpdate('${HID}'); return true; })()`);
+  const drawn11 = await waitFor(`(() => { const d = document.querySelector('#plugin-update-dialog'); return !!d && !!d.querySelector('.plugin-update-go'); })()`, 20000);
+  const LAID = `(() => { const o = document.querySelector('#plugin-update-dialog'), d = o && (o.querySelector('.dialog') || o); if (!d || !d.querySelector('.plugin-update-go')) return null; const R = (e) => { const r = e.getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom) }; }; const list = d.querySelector('.ucl-list');
+    return { vw: innerWidth, vh: innerHeight, box: R(d), head: d.querySelector('.ucl-head').textContent, presses: [...d.querySelectorAll('.plugin-update-actions button')].map((b) => ({ text: b.textContent.trim(), ...R(b) })), list: { h: list.clientHeight, all: list.scrollHeight }, right: (d.querySelector('.plugin-update-facts li.is-warn') || {}).textContent || null,
+      wide: [...d.querySelectorAll('.dialog-body, .dialog-body *')].filter((e) => e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1).map((e) => (e.className || e.tagName) + ' ' + e.scrollWidth + '>' + e.clientWidth).slice(0, 5) }; })()`;
+  const laid = (m) => !!m && m.box.l >= 0 && m.box.t >= 0 && m.box.r <= m.vw && m.box.b <= m.vh && m.presses.every((b) => b.l >= m.box.l && b.r <= m.box.r && b.t >= m.box.t && b.b <= m.box.b) && m.wide.length === 0 && m.list.h >= 96 && m.list.all > m.list.h;
+  const w11 = await evalJs(LAID); await shot('update-wide');
+  check(`⑪ the Update dialog at 1000 × 600: inside the viewport, its presses in view, nothing wider than its box, the notes scroll in their own (${J(w11 && { box: w11.box, list: w11.list, wide: w11.wide })})`, on11 === true && drawn11 && laid(w11), w11);
+  check(`⑪ it says the two versions, the one right that is new, and that the press agrees to it (${J(w11 && [w11.head, w11.presses.map((b) => b.text)])})`, !!w11 && w11.head === '0.1.0 → 0.2.0有可用更新' && verdictOf(/它多要一项权限/.test(w11.right || '')) && verdictOf(/子进程/.test(w11.right || '')) && J(w11.presses.map((b) => b.text)) === J(['跳过这个版本', '取消', '同意并更新到 0.2.0']), w11);
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 780, deviceScaleFactor: 1, mobile: true });
+  await waitFor(`innerWidth === 390`, 4000); await sleep(400);
+  const p11 = await evalJs(LAID); await shot('update-phone');
+  check(`⑪ …at a phone's 390 × 780 the same (${J(p11 && { box: p11.box, presses: p11.presses, list: p11.list, wide: p11.wide })})`, laid(p11), p11);
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1000, height: 600, deviceScaleFactor: 1, mobile: false });
+  await waitFor(`innerWidth === 1000`, 4000); await sleep(400);
+  const sk11 = await realClick('#plugin-update-dialog .plugin-update-skip'), skipped11 = await waitFor(SHUT, 8000);
+  const back11 = await waitFor(`(() => { const r = document.querySelector('${hrow}'); return !!r && r.textContent.includes('0.2.0') && ![...r.querySelectorAll('button')].some((b) => b.textContent.trim() === '更新…' && b.getClientRects().length); })()`, 15000);
+  check('⑪ «跳过这个版本»: the dialog closes, the row says it quietly, and «更新…» stands in the «⋯» again', !!sk11 && verdictOf(skipped11) && verdictOf(back11), { sk11, skipped11, back11, miss: realClick.lastMiss, row: await evalJs(`(document.querySelector('${hrow}') || {}).textContent`) });
+
+  // ⑩ B-6944's round ① — THE FIRST FOCUS IS THE FIRST STOP: an update HELD in flight (its POST paused at the page's door, its dialog closed: Update…
   // is off while it runs and says why), the «⋯» opened by Enter — the focus on the OFF «更新…» (never on «卸载…» behind it)
-  // the update above redraws the plugin list (render(): two requests, the body cleared between them) — wait for the NEW row
+  // what the dialog reads redraws the plugin list (render(): two requests, the body cleared between them) — wait for the NEW row
   const NEWROW = `(() => { const r = document.querySelector('${hrow}'); return !!r && !r.dataset.k10old && !!r.querySelector('.rail-row-more'); })()`;
-  check('⑩ the plugin list redrawn after ⑨\'s update (a new row, not the one the update was pressed on)', verdictOf(await waitFor(NEWROW, 15000)));
+  check('⑩ the plugin list redrawn after ⑨\'s dialog (a new row, not the one it was pressed on)', verdictOf(await waitFor(NEWROW, 15000)));
   try {
   await evalJs(`(() => { document.querySelectorAll('.context-menu, #global-toasts > .global-toast').forEach((e) => e.remove()); const b = document.querySelector('${hrow} .rail-row-more'); if (b) b.focus(); return !!b && document.activeElement === b; })()`);
   heldReqs.length = 0;
@@ -332,9 +364,13 @@ await step('⑨', async () => {
   let held = null;
   try {
     await key('Enter', ON('更新…'));
-    await key('Enter');   // presses «更新…»: its POST is held
+    await key('Enter');   // opens the dialog; its press is held at the page's door, then the dialog is closed: the update goes on
+    await waitFor(`(() => { const b = document.querySelector('#plugin-update-dialog .plugin-update-go'); return !!b && !b.disabled; })()`, 20000);
+    await realClick('#plugin-update-dialog .plugin-update-go');
     for (let i = 0; i < 80 && !heldReqs.length; i++) await sleep(100);
     held = heldReqs[0] || null;
+    await key('Escape', SHUT);
+    await waitFor(`(() => { const b = document.querySelector('${hrow} .plugin-update'); return !!b && b.disabled; })()`, 8000);   // the row redrawn, its «更新…» off
     await evalJs(`(() => { document.querySelectorAll('.context-menu').forEach((e) => e.remove()); const b = document.querySelector('${hrow} .rail-row-more'); if (b) b.focus(); return document.activeElement === b; })()`);
     await key('Enter', `!!document.activeElement && !!document.activeElement.closest('.context-menu')`);
     const r1 = await evalJs(`(() => { const a = document.activeElement, m = a && a.closest('.context-menu'); if (m) m.dataset.k10 = '1'; window.__k10clicks = 0; if (a) a.addEventListener('click', () => { window.__k10clicks++; }); const w = a && a.getAttribute('aria-describedby') ? document.getElementById(a.getAttribute('aria-describedby')) : null; return a ? { text: (a.textContent || '').trim(), off: a.getAttribute('aria-disabled') === 'true', why: w ? w.textContent.trim() : null, rows: m ? [...m.querySelectorAll('[data-menu-stop]')].map((x) => (x.textContent || '').trim()) : null } : null; })()`);
@@ -347,13 +383,14 @@ await step('⑨', async () => {
     await key('Escape', BACK);
   } finally {
     // the row the held update will redraw is MARKED BEFORE the request is let go (the hosted red of checkpoint 1: stamped after the
-    // «已是最新» toast was seen, it landed on the NEW row on a fast runner — the product says the toast first and redraws after it)
+    // toast was seen, it landed on the NEW row on a fast runner — the product says the toast first and redraws after it)
     await evalJs(`(() => { const r = document.querySelector('${hrow}'); if (r) r.dataset.k10old = '1'; return true; })()`).catch(() => null);
     for (const h of heldReqs) await cdp('Fetch.continueRequest', { requestId: h.requestId }).catch(() => null);   // every request held, not only the first
     await cdp('Fetch.disable').catch(() => null);
   }
-  const saidH = await waitFor(`[...document.querySelectorAll('.global-toast')].some((x) => x.textContent.includes('${HID} 已是最新（0.1.0）'))`, 20000);
-  check('⑩ ①: …the held update let go, it ends as before («已是最新» said)', verdictOf(saidH));
+  const saidH = await waitFor(`[...document.querySelectorAll('.global-toast')].some((x) => x.textContent.includes('已将 Update Hello 更新到 0.2.0'))`, 20000);
+  const still11 = await evalJs(`fetch('/api/plugins/manifests').then((r) => r.json()).then((r) => { const p = r.plugins.find((x) => x.id === '${HID}'); return p ? [p.version, p.enabled, p.consentRequired] : null; })`);
+  check(`⑩ ①: …the held update let go, its dialog long closed: a toast says that it ended, and the plugin is on, agreed to (${J(still11)})`, verdictOf(saidH) && J(still11) === J(['0.2.0', true, false]), { saidH, still11 });
   check('⑩ the plugin list redrawn after the held update (a new row for ②: not the row marked before the request was let go)', verdictOf(await waitFor(NEWROW, 15000)));
   // ① THE REDRAW WHEN THE HELD UPDATE ENDS (主开发 09:53Z): Enter on the NEW row's «⋯» — the focus on its first stop, the live
   // «更新…» again, never «卸载…»

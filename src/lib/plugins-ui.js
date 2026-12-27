@@ -14,7 +14,7 @@ import { pluginCategoryOf } from './settings-schema.js';
 import { decisionLineOf, paintDecisionLine, liveDecisionLine } from './decision-readout.js'; // lane decision-spend-readout: the judge's money as the row's second line
 import { pluginGitCredOf } from '../plugin-cred-state.js'; // hotfix 2.369.368: the ONE reader of /api/integrations/plugin-git's answer shape ({ integration: view })
 import { newsLine, newsHead, updateInTheOpen, askLook } from './plugin-news-ui.js'; // row B-44c1: a plugin says that it has a new version
-import { openPluginUpdateDialog, capsListHtml, capsRisky, riskWords } from './plugin-update-dialog.js'; // …and what changed, before the decision
+import { openPluginUpdateDialog, capsListHtml, capsRisky, riskWords, updateGoing, onUpdateGoing } from './plugin-update-dialog.js'; // …and what changed, before the decision
 import { fleetPluginWords } from './browser-build-model.js'; // lane fleet-plugin-catalog: the cluster's plugin — its row fact + the panel's fleet line
 /** what ran before had been ended for a start that then failed, or was not made, and runs again (r16499, r16551) */
 const broughtBack = (x) => (x.back ? ' ' + t('Tailscale had been ended for this and was started again as it ran before: connections that were open dropped.') : '');
@@ -175,7 +175,7 @@ function pluginRow({ id, label, description, tone, chip, chipTitle, onChip, sw, 
   c.className = 'plugin-chip' + (tone ? ' plugin-chip-' + tone : ''); c.textContent = chip; c.title = chipTitle ? `${chip} · ${chipTitle}` : chip;
   if (onChip) { c.onclick = onChip; c.dataset.railPrimary = '1'; }
   const dot = Object.assign(document.createElement('span'), { className: 'plugin-dot' + (tone === 'ok' ? ' ok' : tone === 'warn' ? ' warn' : tone === 'err' ? ' err' : '') });
-  const row = railRow({ className: 'plugin-row', lead: dot, name: label, nameClass: 'plugin-row-name', desc: description || '', descClass: 'plugin-row-desc', mainClass: 'plugin-row-main', main: [fact], controls: [open, c, sw, install, gear] });
+  const row = railRow({ className: 'plugin-row', lead: dot, name: label, nameClass: 'plugin-row-name', desc: description || '', descClass: 'plugin-row-desc', mainClass: 'plugin-row-main', main: [fact], controls: [open, c, sw, install, gear], max: open ? 4 : 3 });   // row B-44c1: «Update…» in the open pushes nothing into the «⋯»: the ⚙ stays on the row (B-db5d)
   row.dataset.plugin = id;
   // B-db5d (the coordinator's law, 04:47Z): an INSTALLED row's name keeps its room — its label alone since the plain-words unit (the
   // id on hover), a label a plugin chooses and may make long — where the name and the controls do not fit on one line, the controls
@@ -221,9 +221,9 @@ export function installPluginsUI(App) {
     // the next socket frame lingered in app.ws.globalHandlers until one came) — `offWs` and the redraw timer are declared BEFORE
     // the shell, so a close reads them through these bindings (the set-up dialog's pattern, src/lib/sidebar-mounts.js
     // _showBootstrapDialog: a close can run before the handler registers)
-    let offWs = null, redraw = null;
+    let offWs = null, redraw = null, offGoing = null, turn = 0;
     // one subject: the one Plugins manager
-    const shell = container ? { body: container, close: () => {} } : createModalShell({ id: 'plugins-dialog', title: t('Plugins'), bodyClass: 'mounts-dialog-body', escapeToClose: true, kind: 'form', onClose: () => { clearTimeout(redraw); offWs?.(); } });
+    const shell = container ? { body: container, close: () => {} } : createModalShell({ id: 'plugins-dialog', title: t('Plugins'), bodyClass: 'mounts-dialog-body', escapeToClose: true, kind: 'form', onClose: () => { clearTimeout(redraw); offWs?.(); offGoing?.(); } });
     if (shell.raised) return;   // raised: the open manager, as it was
     // rail panel: same body class as the modal so one stylesheet serves both
     if (container) container.classList.add('mounts-dialog-body');
@@ -237,11 +237,28 @@ export function installPluginsUI(App) {
     offWs = this.ws?.onGlobal?.((msg) => {
       if (!body.isConnected) { offWs?.(); return; }
       // row B-44c1: a look for new versions ended (or began), here or on another page: the installed plugins' rows follow
-      if (msg && (msg.type === 'plugins-updated' || msg.type === 'plugins-manifests-updated')) { clearTimeout(redraw); redraw = setTimeout(() => { if (body.isConnected) render(); }, 150); }
+      if (msg && (msg.type === 'plugins-updated' || msg.type === 'plugins-manifests-updated')) follow();
     });
+    /** draw the rows again, where the person stands: never under an open «⋯» (its presses and its focus belong to the rows that are drawn now: once it is
+     *  shut), and with the keyboard's focus back on the same control of the same plugin */
+    const follow = () => {
+      clearTimeout(redraw);
+      redraw = setTimeout(async () => {
+        if (!body.isConnected) { offGoing?.(); return; }
+        if (document.querySelector('.context-menu')) { follow(); return; }
+        const a = document.activeElement, row = a && body.contains(a) ? a.closest('.plugin-row') : null, at = row ? { id: row.dataset.plugin, cls: a.className } : null;
+        await render();
+        if (!at || (document.activeElement && document.activeElement !== document.body)) return;
+        const again = [...body.querySelectorAll('.plugin-row')].find((x) => x.dataset.plugin === at.id);
+        [...(again ? again.querySelectorAll('button, input') : [])].find((x) => x.className === at.cls)?.focus({ preventScroll: true });
+      }, 150);
+    };
+    offGoing = onUpdateGoing(follow);   // an update begun or ended in the dialog: its «Update…» is off, or live again
 
     const render = async () => {
+      const mine = ++turn;   // two pushes close together: the later drawing alone is drawn, never one list under the other
       const r = await fetchJson('/api/plugins');
+      if (mine !== turn) return;
       if (!r?.plugins) {
         // dead end otherwise: the panel stays on this line until the user
         // navigates away and back (fetchJson can't throw, so nothing retries)
@@ -422,19 +439,21 @@ export function installPluginsUI(App) {
           sw: makeSwitch(swOn, { disabled: swDisabled, label: t('Turn {name} on or off', { name: t(p.label) }), onChange: (on, cb) => onSwitch(on, cb) }),
           install, fact, gear: this._pluginGear(p.id, t(p.label)) }));
       }
-      await renderManifestPlugins(body);
+      await renderManifestPlugins(body, mine);
     };
     // ── MANIFEST PLUGINS (Plugin Ph2 2.369.24; Ph4 2.369.30 consent / install / update / uninstall) ──
+    /** `trusted` = what the consent dialog resolved to: the hash of the surface it showed (else true) */
     const enablePlugin = async (p, { trusted = false } = {}) => {
-      const rr = await fetchJson(`/api/plugins/manifests/${encodeURIComponent(p.id)}/enabled`, { method: 'POST', headers: JSON_HDR, body: JSON.stringify({ enabled: true, trusted }) });
-      if (rr?.consentRequired && !trusted) { const okc = await this._pluginConsentDialog(p, rr.capabilities); if (okc) return enablePlugin(p, { trusted: true }); return; }
+      const rr = await fetchJson(`/api/plugins/manifests/${encodeURIComponent(p.id)}/enabled`, { method: 'POST', headers: JSON_HDR, body: JSON.stringify({ enabled: true, trusted: !!trusted, ...(typeof trusted === 'string' ? { capabilitiesHash: trusted } : {}) }) });
+      if (rr?.consentRequired && (!trusted || rr.moved)) { const okc = await this._pluginConsentDialog(p, rr.capabilities, { hash: rr.capabilitiesHash }); if (okc) return enablePlugin(p, { trusted: okc }); render(); return; }
       if (rr?.error) { showToast(heldWordsOf(rr) || (rr.code === 'write_failed' ? t('The plugin list could not be saved on the server — nothing changed. Try again in a minute.') : rr.error), { type: 'error' }); render(); return; }   // r3634: the switch drawn again as it is (a refused press changes nothing); B-574d: a write that failed, by name
       showToast(trusted ? t('Plugin enabled (trusted)') : t('Plugin enabled'));
       this.pluginClient?.refresh?.();
       render();
     };
-    const renderManifestPlugins = async (parent) => {
+    const renderManifestPlugins = async (parent, mine) => {
       const r = await fetchJson('/api/plugins/manifests');
+      if (mine !== turn) return;
       const list = r?.plugins || [];
       const sec = document.createElement('div');
       sec.className = 'plugin-manifests';
@@ -487,7 +506,7 @@ export function installPluginsUI(App) {
         };
         const sw = makeSwitch(p.enabled, { disabled: !p.valid, label: t('Turn {name} on or off', { name: p.label || p.id }), onChange: async (on, cb) => {
           if (on) {
-            if (p.consentRequired) { const okc = await this._pluginConsentDialog(p); if (!okc) { cb.checked = false; return; } return enablePlugin(p, { trusted: true }); }
+            if (p.consentRequired) { const okc = await this._pluginConsentDialog(p); if (!okc) { cb.checked = false; return; } return enablePlugin(p, { trusted: okc }); }
             return enablePlugin(p);
           }
           const rr = await fetchJson(`/api/plugins/manifests/${encodeURIComponent(p.id)}/enabled`, { method: 'POST', headers: JSON_HDR, body: JSON.stringify({ enabled: false }) });
@@ -519,7 +538,8 @@ export function installPluginsUI(App) {
         if (p.install && p.install.source !== 'zip' && !(p.news && p.news.state === 'cluster')) {   // (the cluster's plugin follows its pin: nothing to press)
           const upd = document.createElement('button');
           upd.className = 'mounts-btn plugin-install plugin-update'; upd.textContent = t('Update…');
-          upd.dataset.railLabel = t('Update…');
+          upd.dataset.railLabel = t('Update…');   // its «⋯» row keeps its words while the title says why it is off (rail-row labelOf reads data-rail-label first)
+          if (updateGoing(p.id)) { upd.disabled = true; upd.title = t('Updating {id}…', { id: p.label || p.id }); }   // B-db5d: an in-flight Update… is an OFF row of the «⋯» that says why
           upd.onclick = () => this.openPluginUpdate(p.id);   // row B-44c1: what changed first, then the decision
           if (updateInTheOpen(p)) { upd.classList.add('mounts-btn-primary'); inOpen = upd; } else actions.appendChild(upd);   // row B-44c1: in the open while something is new, else in the «⋯» where the owner wants it (B-db5d)
         }
@@ -600,15 +620,15 @@ export function installPluginsUI(App) {
 
   /** Consent dialog (Plugin Ph4): the plugin's declared capabilities in plain
    *  words — the SAME items the server computes (capabilitySummary) — with
-   *  "Enable (trusted)". Resolves true when the owner accepts. readOnly = the
+   *  "Enable (trusted)". Resolves the hash of what it showed (else true) when the owner accepts. readOnly = the
    *  "Show capabilities…" view. `summary` may come from a 409 payload; else fetched. */
-  async _pluginConsentDialog(p, summary = null, { readOnly = false } = {}) {
+  async _pluginConsentDialog(p, summary = null, { readOnly = false, hash = null } = {}) {
     let items = Array.isArray(summary) ? summary : null;
     let trust = null;
     if (!items) {
       const r = await fetchJson(`/api/plugins/manifests/${encodeURIComponent(p.id)}/capabilities`);
       if (r?.error) { showToast(r.error, { type: 'error' }); return false; }
-      items = r.summary || []; trust = r.trust || null;
+      items = r.summary || []; trust = r.trust || null; hash = r.capabilitiesHash || null;
     }
     return new Promise((resolve) => {
       let decided = false;
@@ -630,7 +650,7 @@ export function installPluginsUI(App) {
       if (!readOnly) {
         const okb = document.createElement('button');
         okb.className = 'mounts-btn mounts-btn-primary plugin-consent-accept'; okb.textContent = t('Enable (trusted)');
-        okb.onclick = () => { decided = true; close(); resolve(true); };
+        okb.onclick = () => { decided = true; close(); resolve(hash || true); };
         actions.appendChild(okb);
       }
     });
