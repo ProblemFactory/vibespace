@@ -364,7 +364,7 @@ US = {};
 
 console.log('§10 row B-9506: what goes above the rows by the hub\'s word moves none of them under a hand');
 // where a conversation of the open account stands now, what stands on top, and the list's place
-const STANDS = (id) => `(() => { const r = document.querySelector('.chan-rows [data-conv="lark:a/${id}"]').getBoundingClientRect(), h = document.querySelector('.chan-groups > .chan-groups-empty'); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), h: Math.round(r.height), hint: h ? Math.round(h.getBoundingClientRect().height) : 0, place: Math.round(document.getElementById('win').scrollTop) }; })()`;
+const STANDS = (id) => `(() => { const r = document.querySelector('.chan-rows [data-conv="${id.includes('/') ? id : 'lark:a/' + id}"]').getBoundingClientRect(), h = document.querySelector('.chan-groups > .chan-groups-empty'); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), h: Math.round(r.height), hint: h ? Math.round(h.getBoundingClientRect().height) : 0, place: Math.round(document.getElementById('win').scrollTop) }; })()`;
 /** The conversation a press at that point would open */
 const UNDER = (pt) => `(() => { const e = document.elementFromPoint(${pt.x}, ${pt.y}), r = e && e.closest('[data-conv]'); return r ? r.dataset.conv : String(e && e.className); })()`;
 const grp = (id, more = {}) => ({ id, name: 'Night shift ' + id, members: [], createdAt: NOW - H, lastAt: NOW - H, ...more });
@@ -444,19 +444,20 @@ const calm = async (b, box = '1', open = ['lark']) => { US = { channelsPanelFold
   };
   const w1 = await wheeled('after.js', '1'), w2 = await wheeled('after.js', 'safari');
   ok([w1, w2].every((x) => Math.abs(x.moved + 500) <= 2 && x.place >= 500 + x.h), `⑩ a wheel under way as the message comes, with the browser's own anchoring and without: all of its 500 px are there (${-w1.moved}, ${-w2.moved})`, J8({ w1, w2 }));
-  // near the list's end: what stood above the view goes, there is less room to scroll, and the browser has cut the place back before the list asks
+  // near the list's end: what stood above the view goes (27 px: a group's line for the hint), there is less room to scroll, and the browser has cut the place back by half of it before the
+  // list asks. Gmail and Slack stand open: every row of theirs is there from the start (Lark's end asks for its next page, and the list grows under the reader)
   const atEnd = async (b, box = 'safari') => {
-    GROUPS = ['g1', 'g2', 'g3'].map((id) => grp(id)); const p = await calm(b, box); GROUPS = [];
-    // the conversation nearest to the middle of the view, 20 px before the end
-    const id = await p.ev(`(() => { const w = document.getElementById('win'); w.scrollTop = w.scrollHeight - w.clientHeight - 20; const off = (r) => { const q = r.getBoundingClientRect(); return Math.abs(q.top + q.height / 2 - 300); }; return [...document.querySelectorAll('.chan-rows [data-conv^="lark:a/"]')].sort((x, y) => off(x) - off(y))[0].dataset.conv.slice(7); })()`);
-    const from = await p.ev(STANDS(id)); await p.ev(HUB({ type: 'channel-groups-updated', groups: [] })); const to = await p.ev(STANDS(id)); p.close();
-    return { id, moved: to.y - from.y, place: to.place - from.place, hint: [from.hint, to.hint], y: from.y };
+    GROUPS = [grp('g1')]; const p = await calm(b, box, ['gmail', 'slack']); GROUPS = [];
+    const id = await p.ev(`(() => { const w = document.getElementById('win'); w.scrollTop = w.scrollHeight - w.clientHeight - 13; const off = (r) => { const q = r.getBoundingClientRect(); return Math.abs(q.top + q.height / 2 - 300); }; return [...document.querySelectorAll('.chan-rows [data-conv]')].sort((x, y) => off(x) - off(y))[0].dataset.conv; })()`);   // the conversation nearest to the middle of the view
+    const left = () => p.ev(`(() => { const w = document.getElementById('win'); return Math.round(w.scrollHeight - w.clientHeight - w.scrollTop); })()`);
+    const from = await p.ev(STANDS(id)), left0 = await left(); await p.ev(HUB({ type: 'channel-groups-updated', groups: [] })); const to = await p.ev(STANDS(id)), left1 = await left(); p.close();
+    return { id, moved: to.y - from.y, place: to.place - from.place, hint: [from.hint, to.hint], y: from.y, left: [left0, left1] };
   };
   const e = await atEnd('after.js');
-  ok(e.y > 10 && e.y < 600 && e.hint[0] === 0 && e.hint[1] > 0 && Math.abs(e.moved) <= 1 && e.place < -40, `⑩ 20 px before the list's end three groups above it go: nothing in view moves (the place goes ${-e.place} px back)`, J8(e));
+  ok(e.y > 10 && e.y < 600 && e.hint[0] === 0 && e.hint[1] > 0 && Math.abs(e.left[0] - 13) <= 1 && Math.abs(e.moved) <= 1 && e.place <= -20, `⑩ 13 px before the list's end the last group above it goes: nothing in view moves (the place goes ${-e.place} px back)`, J8(e));
   const e1 = await atEnd('after.js', '1');
-  ok(e1.y > 10 && e1.y < 600 && e1.hint[1] > 0 && Math.abs(e1.moved) <= 1 && e1.place < -40, "⑩ …and with the browser's own anchoring on: none of it is taken twice", J8(e1));
-  if (fs.existsSync(path.join(dir, 'cutagain.js'))) { const r = await atEnd('cutagain.js'); ok(Math.abs(r.moved) >= 20, `RED (reckoned from the place before the browser cut it back): the rows in view move ${r.moved} px`, J8(r)); }
+  ok(e1.y > 10 && e1.y < 600 && e1.hint[1] > 0 && Math.abs(e1.left[0] - 13) <= 1 && Math.abs(e1.moved) <= 1 && e1.place <= -20, "⑩ …and with the browser's own anchoring on: none of it is taken twice", J8(e1));
+  if (fs.existsSync(path.join(dir, 'cutagain.js'))) { const r = await atEnd('cutagain.js'); ok(Math.abs(r.moved) >= 10, `RED (reckoned from the place before the browser cut it back): the rows in view move ${r.moved} px`, J8(r)); }
   // another page folds the account whose rows are in view: they stand nowhere now, and the list's place follows none of them
   const folded = async (b) => {
     const p = await calm(b, 'safari', ['lark', 'gmail', 'slack']); await p.ev(`document.getElementById('win').scrollTop = 300`);
