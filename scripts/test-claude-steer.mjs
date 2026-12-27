@@ -1045,7 +1045,7 @@ await guard('§8d', async () => {
   const CLEAR = "      if (holdRun) { log(`the Stop's hold: turn ${holdRun.n} ended with no result record — its word is not carried onto the next turn`); holdRun = null; }   // r5988 (c)\n";
   const LATEHELD = "          if (!late) { msg.webui_stop_hold = { by: 'held', ...stopWord() }; line = JSON.stringify(msg); }\n";
   const HUBGOAL = src.split('\n').find((l) => l.startsWith("          if (stopHold && hubGoal) { log(")) || '\u0000';
-  const ORIGIN = "  return typeof o.webui_msg_id === 'string' && !!o.webui_msg_id && !(typeof o.webui_origin === 'string' && o.webui_origin);\n";
+  const ORIGIN = '  return isPersons(o);\n';
   const PRESSED = "  if (o.webui_pressed === true) return true;   // r5988 (e): a press that sends a frame (a pressed continue) is the person's, whatever its origin\n";
   const anchors = { BRANCH, CLEAR, LATEHELD, HUBGOAL: HUBGOAL + '\n', ORIGIN, PRESSED };
   const badAnchors = Object.entries(anchors).filter(([, a]) => src.split(a).length !== 2).map(([k]) => k);

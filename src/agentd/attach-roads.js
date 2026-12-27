@@ -178,6 +178,7 @@ function inputFeed({ file, fs, idle = () => { }, say = () => { }, later = setTim
  *   open(sid, input, tell) — an attach opens: → { row, said }: its own row (null: it gave no name), and what is known of those it asked for. A name
  *                    nobody knows here (an agent started since) is left out: «not known», never «nothing arrived». Of the rows nobody asks for the oldest go
  *                    past INPUT_ROWS, never at once: the open of a link that died may be heard behind a newer one's, and would take that one's row away
+ *   took(row, n)   — the program's pipe has so much of it. Once it has all of one that is closed nobody is told of it any more: a row keeps nothing of a link
  *   lost(row, code) — the program will never take the rest of it. Said to the last two that asked for it (`tell`: whichever stands; the later one heard may be the dead one),
  *                    for the one that brought it is gone
  *   drop(sid)      — the conversation is over here, or its name is another program's now
@@ -186,6 +187,7 @@ const INPUT_ASKS = 4, INPUT_ROWS = 12;
 const INPUT_NAME = /^[\w-]{1,64}$/;
 function inputRows() {
   const by = new Map();   // sid → Map(name → row)
+  const owes = (r) => r.taken < r.arrived;
   const words = (r) => ({ name: r.name, arrived: r.arrived, taken: r.taken, ...(r.code ? { code: r.code } : {}) });
   return {
     open(sid, input, tell = () => { }) {
@@ -194,13 +196,14 @@ function inputRows() {
       const rows = by.get(sid) || new Map(), last = (r) => { rows.delete(r.name); rows.set(r.name, r); }, asked = new Set();
       for (const name of (Array.isArray(input.asks) ? input.asks : []).slice(0, INPUT_ASKS)) {
         const r = named(name) && name !== input.name ? rows.get(name) : null;
-        if (r && !asked.has(r)) { r.closed = true; r.tell = [tell, ...r.tell].slice(0, 2); asked.add(r); last(r); }
+        if (r && !asked.has(r)) { r.closed = true; r.tell = owes(r) ? [tell, ...r.tell].slice(0, 2) : []; asked.add(r); last(r); }
       }
       const row = { name: input.name, arrived: 0, taken: 0, code: null, closed: false, tell: [] };
       last(row); by.set(sid, rows);
       for (const name of rows.keys()) { if (rows.size <= INPUT_ROWS) break; rows.delete(name); }   // an asked one stands behind every other
       return { row, said: [...asked].map(words) };
     },
+    took(row, n) { row.taken = n; if (row.closed && !owes(row)) row.tell = []; },
     lost(row, code) { row.code = code; for (const tell of row.tell) tell(words(row)); },
     drop(sid) { by.delete(sid); },
   };

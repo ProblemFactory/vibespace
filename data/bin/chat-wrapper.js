@@ -657,13 +657,14 @@ let endOwed = null;   // B-4f35: a line that went whole but for its own end (say
 //   write failed, queued for the next attach (a write of several lines fails whole, the ones before that byte with it) · said: that byte, once said ·
 //   why: the cause its lines are said with · took: how many bytes of it went on the link, once the attach has said so · holds: it is given nothing yet (holdFeed) ·
 //   askedBound: the time that a Stop gives its last word (askLast) · id: what it is called on that machine · arrived: how much of it came as far as that
-//   machine, once asked (null) · asks: the names of the ones before it that it was to ask for and has no answer to yet (oldFeeds)
+//   machine, once asked (null) · asks: the names of the ones before it that it was to ask for and has no answer to yet (oldFeeds) · silent: what came later went first,
+//   for the attach that asked for it said nothing (countLate)
 // AT ITS END AN ATTACH SAYS HOW MUCH OF ITS INPUT WENT ON THE LINK (TOOK; none where it never opened): the lines wholly past that wait for the next one.
 // WHERE THE PROGRAM IS OVER, what it did not take is said by the wrapper's own end (finalize), its cause «exit», as a conversation of this machine has it.
 const FED_KEEP = 1024 * 1024;
 const INPUT_LOST = /^\[agentd-attach\] input lost after byte (\d+)(?: \((\S+)\))?$/m, TOOK = /^\[agentd-attach\] took (\d+) bytes of its input$/m;
 const INPUT_OF = require('crypto').randomBytes(6).toString('hex'); let feedSeq = 0;
-const freshFeed = () => ({ at: 0, wait: 0, lostAfter: null, code: '', said: null, why: 'unread', took: null, stood: false, holds: null, heard: false, rows: [], again: [], askedBound: null, id: `${INPUT_OF}-${++feedSeq}`, arrived: null, asks: new Set() });
+const freshFeed = () => ({ at: 0, wait: 0, lostAfter: null, code: '', said: null, why: 'unread', took: null, stood: false, holds: null, heard: false, rows: [], again: [], askedBound: null, id: `${INPUT_OF}-${++feedSeq}`, arrived: null, asks: new Set(), silent: false });
 let feed = freshFeed();
 function noteFed(f, line, end, size) {
   f.rows.push({ line, end, size });
@@ -708,7 +709,7 @@ function takeHeldBack(why) {
   if (!refusedFlush) refusedFlush = setImmediate(flushRefused);
 }
 /** of these lines the ones that went by that count, in their order: with one that lacks nothing but its own end. Whether they ARRIVED is asked with the next attach (oldFeeds) */
-const went = (rows, n) => rows.filter((r) => r.end - r.size < n && r.end - n <= 1).sort((a, b) => a.end - b.end);
+const went = (rows, n) => rows.filter((r) => r.end - r.size < n && r.end - n <= 1).sort((a, b) => a.end - b.end), pastOf = (rows, n) => rows.filter((r) => r.end - n > 1 || r.end - r.size >= n);
 /** …and what never went on the link is given to the next one, before what came later (what that program is known not to have taken is said, above).
  *  A line the link's end cut in two arrived nowhere whole: it is said, and what waited behind it goes on. One that went is not sent again where its write failed.
  *  One that lacks nothing but its own end went: said, it would come back AND run, since whatever comes next ends it. The next attach gives that end first */
@@ -716,12 +717,35 @@ function giveAgain(f, took) {
   f.took = took;
   if (f.lostAfter !== null || f.said !== null) return;
   const cut = (r) => r.end > took && r.end - r.size < took, whole = (r) => r.end - r.size >= took, failed = f.again.splice(0);
-  for (const r of failed) { const i = whole(r) ? -1 : inputQueue.indexOf(r.line); if (i >= 0) inputQueue.splice(i, 1); }
-  const rows = f.rows.filter(whole), torn = f.rows.concat(failed).filter(cut);
+  const rows = f.rows.concat(failed.filter(outOfLine)).filter(whole), torn = f.rows.concat(failed).filter(cut);
   f.rows = went(f.rows.concat(failed), took);
-  inputQueue.unshift(...rows.map((r) => r.line));
-  if (rows.length) log(`${took} bytes of that attach's input went on the link: ${rows.length} line(s) past them wait for the next one`);
+  const past = goAgain(f, rows);
+  if (past.goes) log(`${took} bytes of that attach's input went on the link: ${past.goes} line(s) past them wait for the next one`);
+  if (past.back.length) backAtStop(past.back);
   for (const r of torn) sayCut(r.line, r.end - took);
+}
+/** a line whose write failed waits in the line as well: taken out of it → was it there? */
+const outOfLine = (r) => { const i = inputQueue.indexOf(r.line); if (i >= 0) inputQueue.splice(i, 1); return i >= 0; };
+/** WHAT GOES AGAIN IS A MESSAGE, NOT EVERY LINE (主开发 r18329). `rows`: what that machine does not have, whole. The ones that go again stand first in the line then, in their order. The others:
+ *    a person's message, behind a Stop  back into the box: it was stopped, and given again it would run first. The Stop itself goes, all the same
+ *    an Allow, behind a Stop            taken off: the later word stands (src/server/press-road.js, law 2)
+ *    a rewind, of messages or of files  now or not at all (src/server/input-road.js closedNow): answered as failed, so the rewind door is free again
+ *    a line of VibeSpace's own          that nobody pressed waits nowhere (input-road.js takesNow): one journal line, and whoever asked for it tries anew. Only an attach that never stood
+ *                                       hands it to the next: that one is still at its start
+ *  Any other goes again: a mode, a command, an answer, an Allow with no Stop behind it. Where that program is over, every line waits for the wrapper's end, which says it by its kind (finalize)
+ *  → { goes: how many · back: the messages for the box · stopped } */
+function goAgain(f, rows) {
+  const goes = [], back = [], late = [], over = remoteExited !== null || !!remoteMayRun;
+  let stopped = !over && inputQueue.some(isStop);
+  for (const { line } of rows.slice().sort((a, b) => b.end - a.end)) {
+    const o = lineOf(line);
+    if (isStop(line)) stopped = !over;
+    if (stopped && isPersons(o)) back.unshift(line); else if (!over && ((stopped && isAllow(o)) || isRewind(o) || (f.stood && isNobodys(o)))) late.unshift(line); else goes.unshift(line);
+  }
+  inputQueue.unshift(...goes);
+  for (const line of late) refuseLine(line, 'unread');
+  if (back.length) log(`${back.length} message(s) behind a Stop go back into the input box`);
+  return { goes: goes.length, back, stopped };
 }
 /** …and an attach that ended with no byte and no word from there (an ssh that never reached that machine) took nothing of what it was given: asked as the next one starts,
  *  when all it had to say was read. Since holdFeed that is an attach from before this conversation's machine ever said that word, or one that lived in silence for SILENT_MS: it MAY
@@ -752,37 +776,43 @@ function askNext(f) {
   oldFeeds.push(f);
   if (oldFeeds.length > OLD_FEEDS) notKnown(oldFeeds[0], `more than ${OLD_FEEDS} links before this one still hold a line`);
 }
-/** a Stop's line, a person's or VibeSpace's own; a jump's «now» stops a turn to put another message in, and gives nothing back */
-const isStop = (line) => { if (line.length > 4096 || !line.includes('"interrupt"')) return false; try { const o = JSON.parse(line); return o.type === 'control_request' && o.request.subtype === 'interrupt' && !String(o.request_id).startsWith('vs-jump-'); } catch { return false; } };
-const isPersons = (line) => { try { const o = JSON.parse(line); return o.type === 'user' && !o.webui_origin && typeof o.webui_msg_id === 'string' && !!o.webui_msg_id; } catch { return false; } };
+/** the kinds a line is asked for (read once, `lineOf`): a person's own message, by its id and with no origin; a Stop, a person's or VibeSpace's own; an answer that says yes; a rewind; a line that nobody pressed */
+const lineOf = (line) => { try { return JSON.parse(line); } catch { return null; } };
+const isPersons = (o) => !!o && o.type === 'user' && typeof o.webui_msg_id === 'string' && !!o.webui_msg_id && !(typeof o.webui_origin === 'string' && o.webui_origin);
+const isStop = (line) => { if (line.length > 4096 || !line.includes('"interrupt"')) return false; const o = lineOf(line); return !!o && o.type === 'control_request' && !!o.request && o.request.subtype === 'interrupt'; };
+const isAllow = (o) => !!o && o.type === 'control_response' && !!o.response && !!o.response.response && o.response.response.behavior === 'allow';
+const isRewind = (o) => !!o && o.type === 'control_request' && !!o.request && /^rewind_/.test(String(o.request.subtype));
+const isNobodys = (o) => !!o && o.type === 'user' && !!o.webui_origin && o.webui_pressed !== true;
 /** the end alone of this line was to go first (sayCut), and now the line itself goes: again, or back */
 function dropEnd(line) { if (endOwed !== line) return; endOwed = null; const i = inputQueue.indexOf(''); if (i >= 0) inputQueue.splice(i, 1); }
-/** so much of that attach's input came to that machine: what did not is given again before what came later. BEHIND A STOP a person's message goes back into the box: it was
- *  stopped, and given again it would run first; the Stop itself goes, all the same */
+/** so much of that attach's input came to that machine: what did not is given again before what came later, by its kind (goAgain) */
 function countArrived(f, arrived) {
   f.arrived = arrived;
-  const rows = f.rows.concat(f.again.splice(0).filter((r) => { const i = inputQueue.indexOf(r.line); if (i >= 0) inputQueue.splice(i, 1); return i >= 0; })).sort((a, b) => a.end - b.end);
+  const rows = f.rows.concat(f.again.splice(0).filter(outOfLine)).sort((a, b) => a.end - b.end);
   f.took = arrived; f.rows = went(rows, arrived);
-  const past = rows.filter((r) => r.end - arrived > 1 || r.end - r.size >= arrived), goes = [], back = [], bare = rows.find((r) => r.end - arrived === 1 && r.size > 1);
-  let stopped = inputQueue.some(isStop), torn = null;
-  for (const r of past.reverse()) {
-    dropEnd(r.line);
-    if (isStop(r.line)) stopped = true;
-    if (stopped && isPersons(r.line)) back.unshift(r.line); else if (r.end - r.size < arrived) torn = r; else goes.unshift(r.line);
-  }
-  inputQueue.unshift(...goes);
-  if (past.length) log(`input ${f.id}: ${arrived} of ${f.at} bytes arrived on that machine: ${goes.length} line(s) go again${torn ? ', one was cut in two' : ''}${back.length ? `, ${back.length} message(s) behind a Stop go back into the input box` : ''}`);
-  if (torn) sayCut(torn.line, torn.end - arrived);
+  const past = pastOf(rows, arrived), bare = rows.find((r) => r.end - arrived === 1 && r.size > 1), whole = (r) => r.end - r.size >= arrived;
+  for (const r of past) dropEnd(r.line);
+  const { goes, back, stopped } = goAgain(f, past.filter(whole)), torn = past.find((r) => !whole(r));
+  if (past.length) log(`input ${f.id}: ${arrived} of ${f.at} bytes arrived on that machine: ${goes} line(s) go again${torn ? ', one was cut in two' : ''}`);
+  if (torn && stopped && isPersons(lineOf(torn.line))) back.unshift(torn.line); else if (torn) sayCut(torn.line, torn.end - arrived);
   if (bare && endOwed !== bare.line) sayCut(bare.line, 1);
   if (back.length) backAtStop(back);
   lastWord(f, arrived);   // B-fd49: where a Stop still asks for that attach's last word, this is a better one
+}
+/** …and that count behind the silence for which this attach was given what waits (openFeed): what did not arrive cannot go in its place any more. It is said by its kind, a person's message is back in the box */
+function countLate(f, arrived) {
+  const past = pastOf(f.rows, arrived);
+  f.arrived = f.took = arrived; f.rows = went(f.rows, arrived);
+  log(`input ${f.id}: that machine answers late: ${arrived} of ${f.at} bytes arrived there, ${past.length} line(s) did not`);
+  for (const r of past) refuseLine(r.line, 'unread');
+  if (past.length) goOn();
 }
 /** that machine's answer about one of them, and its later word (`code`) that what waited there will never be taken */
 function arrivedThere(name, arrived, taken, code) {
   const f = oldFeeds.find((x) => x.id === name);
   if (!f) return;
   feed.asks.delete(name);
-  if (f.arrived === null) countArrived(f, arrived);
+  if (f.arrived === null) (f.silent ? countLate : countArrived)(f, arrived);
   f.rows = f.rows.filter((r) => Math.min(r.end, arrived) > taken);
   if (code) { f.lostAfter = taken; f.code = code; for (const r of f.rows) dropEnd(r.line); }
   if (code === 'over') return;
@@ -838,7 +868,7 @@ function takeWaitingBack() {
   let opened = false;
   for (const line of inputQueue.splice(0, inputQueue.length)) {
     let o = null; try { o = JSON.parse(line); } catch { }
-    if (!(o && o.type === 'user' && !o.webui_origin && typeof o.webui_msg_id === 'string' && o.webui_msg_id)) { stays.push(line); continue; }
+    if (!isPersons(o)) { if (isAllow(o) && remoteExited === null && !feed.again.some((r) => r.line === line)) refuseLine(line, 'unread'); else stays.push(line); continue; }   // (an Allow that has not gone is taken off, as in goAgain; of one whose write failed that is not known yet)
     const at = feed.again.findIndex((r) => r.line === line), failed = at < 0 ? null : feed.again.splice(at, 1)[0];   // in the box now: what the attach still says of its bytes is not for this one
     const known = feed.lostAfter !== null ? feed.lostAfter : feed.took;
     if (failed && known === null && !feed.heard) { askLast(feed, { ...failed, id: o.webui_msg_id }); continue; }   // B-fd49: whether it went is not known yet
@@ -913,7 +943,7 @@ function refuseLine(line, why) {
       log(`input refused (${cause}): a jump's message — its words back to its sender`);
       return;
     }
-  } else if (kind === 'user' && !origin && typeof o.webui_msg_id === 'string' && o.webui_msg_id) {
+  } else if (isPersons(o)) {
     const mid = o.webui_msg_id;
     refusedRows[why === 'held' || why === 'unread' ? why : 'exit'].push(neverReached(o, why));
     if (!refusedFlush) refusedFlush = setImmediate(flushRefused);
@@ -1273,7 +1303,7 @@ function forwardUser(line, o, buffered) {
 function personSpoke(o) {
   if (!opensTurn(o)) return false;
   if (o.webui_pressed === true) return true;   // r5988 (e): a press that sends a frame (a pressed continue) is the person's, whatever its origin
-  return typeof o.webui_msg_id === 'string' && !!o.webui_msg_id && !(typeof o.webui_origin === 'string' && o.webui_origin);
+  return isPersons(o);
 }
 /** The hold starts (or stands) at a Stop: `stop` says who stopped the turn — 'person' (the page's Stop, the person's own CLI), or
  *  'fallback' (the pool's own stop on a model fallback). A person's Stop over a product's one makes it the person's. */
@@ -1397,7 +1427,7 @@ function sayStamp(msgId, uuid) {
 /** A frame the PERSON sent (B-437e): a turn-opening frame with a message id, not somebody else's (no origin), not a slash
  *  command — the frames whose CLI record uuid «Rewind to here» names. */
 function isPersonFrame(o) {
-  return !!o && typeof o.webui_msg_id === 'string' && !!o.webui_msg_id && !(typeof o.webui_origin === 'string' && o.webui_origin) && !isCommandFrame(o);
+  return isPersons(o) && !isCommandFrame(o);
 }
 /** An EDITED held frame: its copy says the latest words (one record of the message, never the original beside it). */
 function rewriteCopy(msgId, o) {
@@ -2490,7 +2520,7 @@ function holdFeed() {
 function openFeed(silent = false) {
   if (!feed.holds || !(feed.stood || silent) || childDead || feed.took !== null || feed.lostAfter !== null || remoteExited !== null || remoteMayRun) return;
   clearTimeout(feed.holds); feed.holds = null;
-  for (const f of oldFeeds.filter((x) => feed.asks.has(x.id))) notKnown(f, 'that machine does not know it');   // B-4816: no answer before this one is given anything
+  for (const f of oldFeeds.filter((x) => feed.asks.has(x.id))) { if (!silent) { notKnown(f, 'that machine does not know it'); continue; } f.silent = true; log(`input ${f.id}: no reply about it: what waits goes, and what did not arrive is said once that is known`); }   // B-4816: no answer before this one is given anything
   feed.asks.clear();
   flushQueue();
 }

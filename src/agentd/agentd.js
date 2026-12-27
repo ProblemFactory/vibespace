@@ -1944,7 +1944,7 @@ const pipeSessions = {
       t.waits--;
       if (!t.lost) {
         t.taken = (t.taken || 0) + (code ? n : buf.length);
-        if (row) row.taken = t.taken;
+        if (row) this._inputs.took(row, t.taken);
         if (code === 'input-full') { t.full = true; if (row) row.arrived -= buf.length; }   // refused where it stood: it never arrived
         else if (code) { const m = this._meta(sid); say(code, !!m && (m.exited !== undefined || ['gone', 'zombie', 'pid-recycled'].includes(this._birthVerdict(m)))); }   // judged once a channel: a Mac runs one `ps` for it
         if (t.full && !t.lost && !t.waits) say('input-full', false);

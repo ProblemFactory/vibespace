@@ -10,9 +10,9 @@
 //     ① the program reads nothing · ② it has ended, one large frame · ③ it lives and has closed its input · ④ it ends while a program it
 //     left behind holds its pipe open · ⑤ the same, the program one an EARLIER agent started, opened again or gone back into (no start asked) ·
 //     ⑥ more than the agent's bound waits · ⑦ the same, and the program ends · ⑧ it has ended and nobody collects it (its agent stands still) ·
-//     ⑨ a link goes in the middle of a line, and another comes.
+//     ⑨ a link goes in the middle of a line, and another comes · ⑩ (row B-4816) ⑥ by an attach that has a name: what was refused is not counted as arrived.
 //     RED: the release's write in a second bundle (①②③); the end at the exit cut (④⑤); nobody watching the one gone back into (⑤); the word said
-//     before what waited has gone (⑥); what was refused never given back (⑦); its pid taken for its life (⑧); the lines joined (⑨).
+//     before what waited has gone (⑥); what was refused never given back (⑦); its pid taken for its life (⑧); the lines joined (⑨); what was refused counted (⑩).
 //  §3 THE HUB'S OWN ROAD, whole: the real client (src/agentd/client.js), the real bridge, the real attach as a child of its own, that agent: the
 //     word reaches the attach, which says after which byte and comes back. RED: the client without its branch, the reader of an OLDER hub: the
 //     word is passed by, the conversation goes on. And an input given BEFORE the attach has opened arrives (RED: the release's attach, which reads
@@ -160,7 +160,7 @@ const [SRC, SRC_RELEASE, SRC_WATCH, SRC_WATCH_NOEND, SRC_SMALL, SRC_SMALL_ATONCE
   bundleOf('agent-watch', WATCH), bundleOf('agent-watch-noend', anchored(WATCH, '      this._feeds.get(sid)?.end();   // B-4f35: as at the end of a child of its own, below\n', '', "the end at an adopted program's end")),
   bundleOf('agent-small', agentSrc, SMALL), bundleOf('agent-small-atonce', anchored(agentSrc, 'if (t.full && !t.lost && !t.waits) say(', 'if (t.full && !t.lost) say(', 'the word before what waited has gone'), SMALL),
   bundleOf('agent-noend', anchored(agentSrc, '      this._feeds.get(sid)?.end();   // B-4f35: nothing waits for a program that is over', '      // ', 'the end at the exit')),
-  bundleOf('agent-watch-back', anchored(WATCH, 'if (m && m.childPid && m.exited === undefined) this._adopt(sid, m);', '', 'the watch over a program gone back into')), bundleOf('agent-small-keeps', anchored(agentSrc, '      if (over) { back(t.owed); t.owed = 0; }\n', '', 'what was refused given back at the end'), SMALL),
+  bundleOf('agent-watch-back', anchored(WATCH, 'if (m && m.childPid && m.exited === undefined) this._adopt(sid, m);', '', 'the watch over a program gone back into')), bundleOf('agent-small-keeps', anchored(anchored(agentSrc, '      if (over) { back(t.owed); t.owed = 0; }\n', '', 'what was refused given back at the end'), 't.full = true; if (row) row.arrived -= buf.length; }', 't.full = true; }', 'what was refused never arrived'), SMALL),   // the REDs of ⑦ and of ⑩: only ⑩ has a name
   bundleOf('agent-watch-zombie', anchored(WATCH, " && seen.v !== 'zombie'", '', 'one that has ended and is not collected')), bundleOf('agent-joins', anchored(agentSrc, '      if (code) keep(buf.length); else back(buf.length);\n    }, t);', '      if (code) keep(buf.length); else back(buf.length);\n    });', 'whose frame it is'))]);
 const VERSION = (/\bVERSION\s*:\s*"(\d+\.\d+\.\d+)"/.exec(SRC) || [])[1];
 const HOMEN = path.join(T, 'home'); fs.mkdirSync(HOMEN, { recursive: true });   // never the person's HOME
@@ -188,7 +188,12 @@ const agent = async (name, src = SRC) => {
     const heard = (pred, ms = 10000) => until(() => said.find(pred), ms);
     mux.control({ op: 'hello', protoVersion: PROTO_VERSION, hostToken: word });
     const ack = await heard((m) => m.op === 'hello-ack');
-    const sent = new Map();
+    const sent = new Map(), opens = async (ch, sid, input, script, ...args) => {
+      mux.control({ op: 'open-pipe-session', chan: ch, sid, cmd: '/bin/sh', args: ['-c', script, 'sh', ...args], cwd: HOMEN, env: {}, offset: 0, ...(input ? { input } : {}) });
+      const m = await heard((x) => (x.op === 'pipe-session-open' || x.op === 'session-error') && x.chan === ch);
+      if (m && m.pid) { const id = idOf(m.pid); if (id) started.push(id); }
+      return m;
+    };
     return {
       ack, said, lostSaid: () => said.filter((m) => m.op === 'input-lost'), text: (ch) => (got.get(ch) || Buffer.alloc(0)).toString('latin1'),
       send: (ch, b) => { sent.set(ch, (sent.get(ch) || 0) + b.length); return mux.data(ch, b); },
@@ -196,12 +201,7 @@ const agent = async (name, src = SRC) => {
       credited: (ch) => (mux._sendWin.get(ch) ?? INITIAL_WINDOW) - INITIAL_WINDOW + (sent.get(ch) || 0) - mux.queued(ch),
       ping: (ms) => mux.ping(ms), leave: () => s.destroy(), allRead: async () => { askings.push([name, await allRead(s, mux, LONG)]); },
       back: async (ch, sid) => { mux.control({ op: 'attach-pipe-session', chan: ch, sid, offset: 0 }); return heard((x) => (x.op === 'pipe-session-open' || x.op === 'session-error') && x.chan === ch); },   // a way back: no start is asked for
-      open: async (ch, sid, script, ...args) => {
-        mux.control({ op: 'open-pipe-session', chan: ch, sid, cmd: '/bin/sh', args: ['-c', script, 'sh', ...args], cwd: HOMEN, env: {}, offset: 0 });
-        const m = await heard((x) => (x.op === 'pipe-session-open' || x.op === 'session-error') && x.chan === ch);
-        if (m && m.pid) { const id = idOf(m.pid); if (id) started.push(id); }
-        return m;
-      },
+      open: (ch, sid, script, ...args) => opens(ch, sid, null, script, ...args), named: (...of) => opens(...of),   // `named`: an attach that has a name, and asks for the ones before it
     };
   };
   return { name, state, link, again, get at() { return at; }, word };
@@ -290,6 +290,13 @@ const s9 = async (d) => {   // one link goes in the middle of a line; another co
   const M = await d.link(), b = await M.back(6, 'torn'); M.send(6, Buffer.from('whole\n')); await until(() => M.text(6).includes('whole\n'), 10000); await M.allRead();
   return { back: b?.existing === true, text: M.text(6), given: M.credited(6) };
 };
+const s10 = async (d) => {   // the frames of ⑥ by an attach that has a name; its link goes before the word is said, and the next one asks for it
+  const L = await d.link(), flag = path.join(T, d.name + '-10.go'); await L.named(7, 'full-named', { name: 'n1' }, SLOW, flag); await until(() => L.text(7).includes('up'), 10000);
+  for (const f of frames(WINDOW, FRAME, 'n')) L.send(7, f);
+  await until(() => L.credited(7) >= FRAME, 10000); await L.allRead(); const took = L.credited(7), early = L.lostSaid().filter((m) => m.chan === 7).length; L.leave();
+  const M = await d.link(), m = await M.named(8, 'full-named', { name: 'n2', asks: ['n1'] }, SLOW, flag);
+  return { took, early, said: (m && m.inputs) || null };
+};
 
 const s6 = async (d) => {   // as many frames as a link's window holds: `took` = what the pipe took at once, by its size; BOUND of them wait at the agent, the next one is past its bound
   const L = await d.link(), flag = path.join(T, d.name + '.go'), F = frames(WINDOW, FRAME, 'q');
@@ -317,8 +324,8 @@ const s6 = async (d) => {   // as many frames as a link's window holds: `took` =
 console.log("§2 the agent's own bundle: a second conversation and the agent's ping beside each scene");
 const [A, B, C, D, E, F6, A0, B0, C0, D0, E0, F0, E1, F1, Z, Z0, J0] = await Promise.all([['reads-nothing'], ['has-ended'], ['shuts-input'], ['leaves-one'], ['taken-over', SRC_WATCH], ['past-bound', SRC_SMALL],
   ['red-1', SRC_RELEASE], ['red-2', SRC_RELEASE], ['red-3', SRC_RELEASE], ['red-4', SRC_NOEND], ['red-5', SRC_WATCH_NOEND], ['red-6', SRC_SMALL_ATONCE], ['red-5b', SRC_WATCH_BACK], ['red-7', SRC_SMALL_KEEPS], ['uncollected', SRC_WATCH], ['red-8', SRC_WATCH_ZOMBIE], ['red-9', SRC_JOINS]].map(([n, src]) => agent(n, src || SRC)));
-const [m1, m2, m3, m4, m5, m6, r1, r2, r3, r4, r5, r6, r5b, m7, r7, m8, r8, m9, r9] = await Promise.all([s1(A), s2(B), s3(C), s4(D), s4(E, LONG, true), s6(F6), s1(A0, HOLD), s2(B0, HOLD), s3(C0, HOLD), s4(D0, HOLD), s4(E0, HOLD, true), s6(F0), s4(E1, LONG, true, HOLD), s7(F6), s7(F1, HOLD), s8(Z), s8(Z0, HOLD), s9(D), s9(J0)]);
-ok(askings.length === 13 && askings.every(([, v]) => v), `(the scenes of ④ to ⑦ and ⑨: each figure was read behind the agent's answer to all that was sent: ${askings.length} askings)`, askings);
+const [m1, m2, m3, m4, m5, m6, r1, r2, r3, r4, r5, r6, r5b, m7, r7, m8, r8, m9, r9, m10, r10] = await Promise.all([s1(A), s2(B), s3(C), s4(D), s4(E, LONG, true), s6(F6), s1(A0, HOLD), s2(B0, HOLD), s3(C0, HOLD), s4(D0, HOLD), s4(E0, HOLD, true), s6(F0), s4(E1, LONG, true, HOLD), s7(F6), s7(F1, HOLD), s8(Z), s8(Z0, HOLD), s9(D), s9(J0), s10(F6), s10(F1)]);
+ok(askings.length === 15 && askings.every(([, v]) => v), `(the scenes of ④ to ⑦, ⑨ and ⑩: each figure was read behind the agent's answer to all that was sent: ${askings.length} askings)`, askings);
 const quick = (x) => x.echo !== null && x.pong !== null, mute = (x) => x.echo === null && x.pong === null;
 ok(quick(m1.before) && quick(r1.before), `(the scene of ①: the second conversation answers before the frames: ${m1.before.echo} ms, the RED's ${r1.before.echo} ms)`, [m1.before, r1.before]);
 ok(quick(m1.during), `① a program that reads nothing holds nobody else: the second conversation answers (${m1.during.echo} ms), the agent's ping too (${m1.during.pong} ms)`, m1);
@@ -347,6 +354,9 @@ ok(m8.back && m8.left && m8.over, '⑧ a program that has ended and that nobody 
 ok(r8.back && r8.left && r8.still && !r8.over, `RED ⑧ (its pid still answers, so it is taken as alive): in ${HOLD} ms no last line`, r8);
 ok(m9.back && m9.text === 'up\nhalf a li\nwhole\n' && m9.given === 6, "⑨ a link that went in the middle of a line: the next link's first line is a line of its own, and its count is its own", m9);
 ok(r9.back && r9.text === 'up\nhalf a liwhole\n', "RED ⑨ (whose frame it is not said): the next link's line joins the half one, and neither is one", r9);
+const first = (x) => (x.said || []).length === 1 && x.said[0].name === 'n1' && x.early === 0 && x.said[0].taken === x.took ? x.said[0].arrived - x.took : null;
+ok(first(m10) === BOUND, `⑩ an attach that has a name, past the agent's bound, its link gone before the word: the next one is told what the pipe took and what waits (${m10.took} and ${BOUND}), so all behind it goes again`, m10);
+ok(first(r10) === BOUND + FRAME, 'RED ⑩ (what was refused counted, a copy): the frame that was turned away is said to have arrived, and nobody gives it again', r10);
 { const L = await A.link(); ok((L.ack.capabilities || []).includes('input-lost'), "the agent says in its hello that it can say the word: 'input-lost'", L.ack.capabilities); }
 
 // ── §3 THE HUB'S OWN ROAD ──
