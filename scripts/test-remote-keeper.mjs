@@ -178,6 +178,47 @@ f1.out = Buffer.alloc(0); f1.stdout.on('data', (x) => { f1.out = Buffer.concat([
 await new Promise((r) => f1.on('exit', r));
 check('recycled pids not trusted (cmdline mismatch → not alive, not our child)', !f1.out.toString().includes('echo:'), JSON.stringify(f1.out.toString().slice(0, 120)));
 
+console.log('— a program that ends with its input unread: its end is heard —');
+{
+  // The program reads nothing and ends at this suite's word (a file). It is given sixteen times what its pipe holds, so its keeper waits in a write as it ends.
+  const { mutantCopies } = await import('./mutant-copy.mjs'), { anchored } = await import('./scratch.mjs'), net = await import('node:net');
+  const MM = mutantCopies('keeper-reading-end', path.join(dir, '..')), SRC = fs.readFileSync(KEEPER, 'utf8');
+  const redOf = (tag, from, to) => MM.write('data/bin/vibespace-remote-keeper', anchored(SRC, from, to, tag), tag, { selfPath: true });
+  const RED_OWN = redOf('own-reading-end', 'try { return fs.openSync(file, fs.constants.O_WRONLY); } finally { fs.closeSync(both); }', 'return both;');
+  const RED_CHILDS = redOf('childs-end-kept', '    if (childIn !== null) fs.closeSync(childIn);', '    void childIn;');
+  const DEAF = (go) => `process.stdout.write("up\\n");const t=setInterval(()=>{if(require("fs").existsSync(${JSON.stringify(go)})){clearInterval(t);process.exit(5);}},50);`;
+  const until = async (fact, ms = 15000) => { const t0 = Date.now(); for (;;) { if (await fact()) return true; if (Date.now() - t0 > ms) return false; await sleep(100); } };
+  /** does that keeper's loop turn? A client that ends at once is let go by a loop that turns; one that waits in a write lets nobody go */
+  const turns = (sid) => new Promise((r) => { const c = net.connect(path.join(tmp, sid + '.sock'), () => c.end()), t = setTimeout(() => { r(false); c.destroy(); }, 1500); c.on('error', () => { }); c.on('close', () => { clearTimeout(t); r(true); }); });
+  const unread = async (file, sid, { over = false } = {}) => {
+    const go = path.join(tmp, sid + '.go'), rec = () => { try { return JSON.parse(fs.readFileSync(path.join(tmp, sid + '.json'), 'utf8')); } catch { return {}; } };
+    const run = (args) => { const p = spawn(process.execPath, [file, 'run', sid, ...args], { env, stdio: ['pipe', 'pipe', 'pipe'] }); p.out = ''; p.err = ''; p.stdout.on('data', (x) => { p.out += x; }); p.stderr.on('data', (x) => { p.err += x; }); p.stdin.on('error', () => { }); return p; };
+    const stands = (p) => /^\[keeper\] attached offset=/m.test(p.err), end = (p) => /"_remote_exit","code":(\d+)/.exec(p.out);
+    let a = run(['0', '--', process.execPath, '-e', DEAF(go)]);
+    const res = { up: await until(() => a.out.includes('up')) }; let m = await recordOf(sid);
+    heldOf(m, 'child', `the stand-in of ${sid}`);
+    if (over) { endHeldOf(m, 'keeper', `the first keeper of ${sid}`); a.kill('SIGKILL'); a = run(['0']); res.over = await until(() => !!rec().takenOverAt, 20000); m = rec(); }
+    const keeper = heldOf(m, 'keeper', `the keeper of ${sid}`);
+    res.stands = await until(() => stands(a)); a.stdin.write(Buffer.alloc(1024 * 1024, 'x'));
+    res.waits = await until(async () => !(await turns(sid)));
+    fs.writeFileSync(go, '');
+    res.ended = await until(() => PI.tokenVerdict(m.childPid, String(m.childStart || ''), String(m.bootId || '')) !== 'same');
+    // now an attach that comes back: the keeper tells it the end, or it is told that the conversation stands, by one that still turns for nobody
+    const b = run(['0']);
+    await until(async () => { if (end(b)) return true; if (!stands(b) || await turns(sid)) return false; res.stuck = true; return true; }, 20000);
+    if (!res.stuck) await until(() => !!end(a), 5000);
+    res.told = [end(a), end(b)].map((e) => e && Number(e[1])); res.record = rec().exited;
+    if (keeper) endKnown(keeper, `the keeper of ${sid}`); a.kill('SIGKILL'); b.kill('SIGKILL');
+    return res;
+  };
+  const [good, goodOver, own, ownOver, childs] = await Promise.all([unread(KEEPER, 'unread-1'), unread(KEEPER, 'unread-2', { over: true }), unread(RED_OWN, 'unread-3'), unread(RED_OWN, 'unread-4', { over: true }), unread(RED_CHILDS, 'unread-5')]);
+  const formed = (r) => r.up && r.stands && r.waits && r.ended && r.over !== false, told = (r, code) => formed(r) && !r.stuck && r.told.every((c) => c === code) && r.record === code, never = (r) => formed(r) && r.stuck === true && r.told.every((c) => c === null) && r.record === undefined;
+  check('a program that ends while its keeper waits to hand it more: the attach that stands and one that comes back are told the end, with its code', told(good, 5), JSON.stringify(good));
+  check('…the same for a keeper that took over from a dead one (its code is not known then: 143)', told(goodOver, 143), JSON.stringify(goodOver));
+  check('RED: a keeper that holds the reading end itself waits for good; the record says nothing of an end, and who comes back is told that the conversation stands', never(own) && never(ownOver), JSON.stringify([own, ownOver]));
+  check('RED: so does one that kept the end it gave to its program', never(childs), JSON.stringify(childs));
+}
+
 // ── B-a2b0 (主开发 r7811 / r7820): THE AGE SWEEP's LAW, on real files whose times are set back eight days, the sweep run by ANOTHER
 //    conversation's run (it runs at every run). A LIVE conversation at its eighth day keeps its socket, record, pipe and buffer, and its
 //    next attach finds it as it was: the same daemon and agent, its input echoed. An ENDED conversation goes seven days after its end;

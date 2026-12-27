@@ -291,7 +291,7 @@ const isAlive = (pid) => { try { process.kill(pid, 0); } catch { return false; }
   // (no FIFO) is read as missing — the premise whose absence left the takeover daemon at «takeover: fifo gone» on every host
   const procsSrcT = fs.readFileSync(path.join(REPO, 'scripts/test-pid-identity-procs.mjs'), 'utf8');
   const tkT = keeperSrc.slice(keeperSrc.indexOf('  if (takeover) {\n    const m = readMeta();'));
-  const fifoFirst = tkT.indexOf("inFd = fs.openSync(P.in, 'r+')") > 0 && tkT.indexOf("inFd = fs.openSync(P.in, 'r+')") < tkT.indexOf('writeMeta({ ...m, keeperPid: process.pid');
+  const fifoFirst = tkT.indexOf('inFd = writingEnd(P.in)') > 0 && tkT.indexOf('inFd = writingEnd(P.in)') < tkT.indexOf('writeMeta({ ...m, keeperPid: process.pid');
   const PLANT = "spawnSync('mkfifo', ['-m', '600', path.join(dir, sid + '.in')]";
   const plantsFifo = (src) => { const b = src.indexOf('const fifoOrphan = async'); const e = src.indexOf('return { dir, sid, S, fifo', b); return b > 0 && e > b && src.slice(b, e).includes(PLANT); };
   ok(fifoFirst && plantsFifo(procsSrcT), 'FAST TWIN (r7806): the takeover daemon opens the record\'s FIFO before its record, and test-pid-identity-procs plants that FIFO beside its fifo record');

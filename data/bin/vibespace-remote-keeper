@@ -374,6 +374,15 @@ function sniffSessionId() {
   } catch { }
 }
 
+/** THE PIPE's WRITING END, AND NO OTHER, for the daemon. Its write WAITS while the pipe is full. As long as the daemon held a reading end too, a program that
+ *  ended with more unread than the pipe holds (64 KiB) left it in that write for good: it never heard the end, the conversation stood as running, and every
+ *  attach was told that it stands. With no reading end but the program's, that write fails as the program goes, and the end is heard. (Opened beside a
+ *  reading end, which is closed at once: the open of a writing end alone waits for a reader, and an adopted program may be gone by now) */
+function writingEnd(file) {
+  const both = fs.openSync(file, 'r+');
+  try { return fs.openSync(file, fs.constants.O_WRONLY); } finally { fs.closeSync(both); }
+}
+
 function startDaemon(extraArgs, onReady, onFail) {
   const errFd = fs.openSync(P.err, 'a');
   const child = spawn(process.execPath, [__filename, 'daemon', sid, ...extraArgs], {
@@ -495,7 +504,7 @@ if (mode === 'run') {
     if (cv === 'not') { log('takeover: nothing to adopt'); process.exit(2); }
     childPid = m.childPid; childStart = m.childStart || ''; bootId = m.bootId || bootToken();
     fifoMode = true;
-    try { inFd = fs.openSync(P.in, 'r+'); } catch (e) { log('takeover: fifo gone: ' + e.message); process.exit(2); }
+    try { inFd = writingEnd(P.in); } catch (e) { log('takeover: fifo gone: ' + e.message); process.exit(2); }
     writeMeta({ ...m, keeperPid: process.pid, keeperStart: startToken(process.pid), childStart, bootId, takenOverAt: Date.now(), ...(outputOnly ? { outputOnly: true } : {}) });
     log('takeover: adopted claude pid ' + childPid + (outputOnly ? ' FOR ITS OUTPUT ONLY (its birth is not proven: never signalled)' : ''));
   } else {
@@ -506,15 +515,17 @@ if (mode === 'run') {
       try { fs.unlinkSync(P.in); } catch { }
       const mk = spawnSync('mkfifo', ['-m', '600', P.in]);
       if (mk.status !== 0) throw new Error('mkfifo unavailable');
-      inFd = fs.openSync(P.in, 'r+');
+      inFd = writingEnd(P.in);
       fifoMode = true;
     } catch (e) {
       log('fifo unavailable (' + e.message + ') — pipe mode (legacy semantics)');
     }
+    const childIn = fifoMode ? fs.openSync(P.in, 'r+') : null;
     const stdio = fifoMode
-      ? [fs.openSync(P.in, 'r+'), outFd, fs.openSync(P.err, 'a')]
+      ? [childIn, outFd, fs.openSync(P.err, 'a')]
       : ['pipe', 'pipe', 'pipe'];
     const child = spawn(cmd[0], cmd.slice(1), { stdio, env: process.env, cwd: process.cwd(), detached: fifoMode });
+    if (childIn !== null) fs.closeSync(childIn);   // the program's alone from here on (writingEnd)
     childPid = child.pid;
     childStart = childPid ? startToken(childPid) : ''; bootId = bootToken();
     writeMeta({
