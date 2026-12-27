@@ -20293,6 +20293,8 @@ export default {
   "That is too long: at most {n} letters go in at once.": "内容太长：一次最多输入 {n} 个字。",
   "It is not known whether this went in. Look at the screen before you press again.": "不能确定这次输入有没有生效。再按之前请先看一下界面。",
   "This conversation has no screen to show.": "这个对话没有可以显示的界面。",
+  "This conversation is still being read after a restart. Try again in a moment.": "重启后这个对话仍在读取，请稍后再试。",
+  "“{name}” takes no keys from this window: nothing was typed. Reload the page.": "“{name}”不接受这个窗口的按键：什么都没有输入。请刷新页面。",
   "Not pressed: {keys}": "没有按下：{keys}",
   "Not connected. The screen may be old, and no key is pressed.": "连接已断开。界面可能不是最新的，按键不会生效。",
   "The program did not take it.": "程序没有接受。",

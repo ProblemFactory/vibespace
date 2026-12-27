@@ -29,7 +29,7 @@ const whoOf = (f) => (f && f.pid ? [f.pid, f.birth, f.boot].join('/') : '');
 function create({ sessionId, write, journal, told = () => { }, log = () => { }, read = (file) => fs.promises.readFile(file), heard = 0, who = '', keysMs = KEYS_MS, slowMs = SLOW_MS, diskMs = DISK_MS, helloMs = HELLO_MS }) {
   const pages = new Map(), waits = new Map();   // page → the number of the screen it has; null = it waits for a whole one · id → who waits for its answer
   let slowTimer = null, helloTimer = null, asked = 0, rest = '', tooLong = false, last = heard, lost = 0, queue = Promise.resolve(), over = false, now = null, filing = null, files = [];
-  let here = false, joins = 0, again = '', met = !who, shown = 0;   // its terminal stands · how many stood so far · the question for lines that is under way · it is known to be the wrapper that was heard · the number of the last screen passed on
+  let here = false, joins = 0, again = '', met = !who, shown = 0, catching = 0, skipped = false;   // its terminal stands · how many stood so far · the question for lines that is under way · it is known to be the wrapper that was heard · the number of the last screen passed on · lines are being looked for · a screen was let go meanwhile
   const newId = () => 'p' + crypto.randomBytes(9).toString('base64url'), breathe = () => new Promise((r) => setImmediate(r));
 
   // ── to the wrapper ──
@@ -105,7 +105,10 @@ function create({ sessionId, write, journal, told = () => { }, log = () => { }, 
   /** everything up to number `n` is told, or named as missing: first from the journal, then from the wrapper, which says so much at a time. While its
    *  terminal is gone, or where another one stands by now, nothing is given up: the wrapper is asked again behind its next «now» */
   async function catchUp(n, { alive = true } = {}) {
-    if (n <= last || (alive && !here)) return; const life = joins, stands = () => !alive || (here && life === joins);
+    if (n <= last || (alive && !here)) return; catching++; try { await reach(n, alive); } finally { if (!--catching && skipped) { skipped = false; if (pages.size && alive && here && !over) { astray(); wholeOne(); } } }
+  }
+  async function reach(n, alive) {
+    const life = joins, stands = () => !alive || (here && life === joins);
     let got = await fromJournal(last, n), k = 0, at = last + 1; for (let m = 2; !alive && !got && m <= 4; m *= 2) got = await fromJournal(last, n, m * diskMs);   // the wrapper is no more: they stand nowhere else, and a slow disk gets its time
     const have = new Map((got || []).map((o) => [o.n, o]));
     while (alive && stands()) {
@@ -121,11 +124,11 @@ function create({ sessionId, write, journal, told = () => { }, log = () => { }, 
     const life = joins, same = () => here && life === joins;           // is the terminal it came over still the one that stands
     if (l[0] === '\x1b') l = l.replace(DTACH, '');
     if (l[0] !== '{') return;                                          // what the terminal itself says between our lines
-    const s = SCREEN.exec(l.slice(0, 100)); if (s) { if (l.length - s[0].length !== Number(s[4])) { log('a screen of the wrapper came torn'); astray(); return; } if (!met) return; inOrder(async () => { await catchUp(Number(s[2])); if (same()) toPages(l, s[1] === 'snapshot', Number(s[3])); }); return; }   // behind the kept lines that came before it
+    const s = SCREEN.exec(l.slice(0, 100)); if (s) { if (l.length - s[0].length !== Number(s[4])) { log('a screen of the wrapper came torn'); astray(); return; } if (!met) return; if (catching) { skipped = true; return; } inOrder(async () => { await catchUp(Number(s[2])); if (same()) toPages(l, s[1] === 'snapshot', Number(s[3])); }); return; }   // behind the kept lines that came before it. While lines are looked for the screens are let go: the one behind them all is asked for
     let o; try { o = JSON.parse(l); } catch { log('a line of the wrapper is no frame'); return; }
     if (o.type === 'again') { settle(o.id, o); return; }               // somebody in the queue waits for it
     if (!Number.isInteger(o.n) || !Object.prototype.hasOwnProperty.call(W.TOLD, o.type)) { log(`the wrapper says something nobody knows: ${String(o.type).slice(0, 40)}`); return; }
-    if (o.type === 'now') { clearTimeout(helloTimer); helloTimer = null; met = true; inOrder(async () => { const is = whoOf(o.facts); if (o.n < last || (who && is && is !== who)) { log(`another wrapper than the one that was heard up to ${last}`); last = 0; } who = is || who; await catchUp(o.n); now = o; tell(o); }); return; }
+    if (o.type === 'now') { clearTimeout(helloTimer); helloTimer = null; met = true; inOrder(async () => { const is = whoOf(o.facts); if (o.n < last || (who && is && is !== who)) { log(`another wrapper than the one that was heard up to ${last}`); last = 0; } who = is || who; await catchUp(o.n); now = { n: o.n, facts: o.facts, playing: o.playing, held: (o.held || []).map(({ body, ...more }) => more) }; tell(o); }); return; }
     if (!W.TOLD[o.type].kept && o.type !== 'upto') { log(`a line of the wrapper has a head nobody knows: ${o.type}`); return; }
     if (!met) return;                                                  // whose lines these are is not known yet: they stand in the journal, and its answer to «hello» says up to where
     if (o.type === 'upto') { inOrder(async () => { await catchUp(o.n); if (Number.isInteger(o.rev) && o.rev !== shown && pages.size) astray(); }); return; }

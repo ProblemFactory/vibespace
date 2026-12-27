@@ -39,7 +39,7 @@ export function bytesOf(e, mac = false) {
   const k = e.key;
   if (Object.prototype.hasOwnProperty.call(NAMED, k)) {
     if (k === 'Tab') return e.ctrlKey || e.altKey ? null : e.shiftKey ? '\x1b[Z' : '\t';
-    if (k === 'Enter') return e.shiftKey || e.altKey ? '\x1b\r' : '\r';   // a new line in the box
+    if (k === 'Enter') return e.shiftKey || e.altKey ? '\n' : '\r';   // a line feed is the new line in the box that was measured; what a program makes of Esc and Enter in one write was not
     if (k === 'Backspace') return e.altKey ? '\x1b\x7f' : '\x7f';
     const mod = 1 + (e.shiftKey ? 1 : 0) + (e.altKey ? 2 : 0) + (e.ctrlKey ? 4 : 0), last = /^\x1b\[([A-H])$/.exec(NAMED[k]);
     return mod > 1 && last ? `\x1b[1;${mod}${last[1]}` : NAMED[k];
@@ -60,7 +60,7 @@ const endsOf = (s) => { const out = [0]; for (const x of SIGNS ? SIGNS.segment(s
 /** what the text box held, and what it holds now → [how many signs ⌫ takes back (a program takes a whole one each time), the letters behind them] */
 export function changed(had, now) { let n = 0; while (n < had.length && had[n] === now[n]) n++; const ends = endsOf(had); let at = ends.length - 1; while (ends[at] > n) at--; return [ends.length - 1 - at, now.slice(ends[at])]; }
 const SAID_MAX = 300, SAID_END = 60;   // of a lost text so many letters are said, and so many of its end: the keys pressed behind it stand there
-const FACES = { '\r': 'Enter', '\x1b\r': 'Shift+Enter', '\x1b': 'Esc', '\t': 'Tab', '\x1b[Z': 'Shift+Tab', '\x7f': '⌫', '\x1b\x7f': 'Alt+⌫', '\x1b[3~': 'Delete', '\x1b[A': '↑', '\x1b[B': '↓', '\x1b[C': '→', '\x1b[D': '←', '\x1b[H': 'Home', '\x1b[F': 'End' };
+const FACES = { '\r': 'Enter', '\n': 'Shift+Enter', '\x1b': 'Esc', '\t': 'Tab', '\x1b[Z': 'Shift+Tab', '\x7f': '⌫', '\x1b\x7f': 'Alt+⌫', '\x1b[3~': 'Delete', '\x1b[A': '↑', '\x1b[B': '↓', '\x1b[C': '→', '\x1b[D': '←', '\x1b[H': 'Home', '\x1b[F': 'End' };
 /** one key's name; '' = these bytes are letters */
 function faceOf(b) {
   if (FACES[b]) return FACES[b]; if (/^[\x01-\x1a]$/.test(b)) return `Ctrl+${String.fromCharCode(b.charCodeAt(0) + 64)}`; if (/^\x1b[\x21-\x7e]$/.test(b)) return `Alt+${b[1].toUpperCase()}`;
@@ -84,7 +84,7 @@ const ROW = () => [['1', '1'], ['2', '2'], ['3', '3'], ['y', 'y'], ['n', 'n'], [
   ['←', NAMED.ArrowLeft, t('Arrow left'), true], ['↑', NAMED.ArrowUp, t('Arrow up'), true], ['↓', NAMED.ArrowDown, t('Arrow down'), true], ['→', NAMED.ArrowRight, t('Arrow right'), true]];
 /** why nothing was pressed or shown, by the hub's word for it (src/server/interactive-door.js) */
 const WHY = { playing: () => t('VibeSpace is typing right now. Try again in a moment.'), ended: () => t('The program has ended.'), 'not-a-person': () => t('This page may only look: its connection does not carry your sign-in. Reload the page to press keys here.'),
-  'too-long': () => t('That is too long: at most {n} letters go in at once.', { n: KEYS_MAX }), 'no-answer': () => t('It is not known whether this went in. Look at the screen before you press again.'), 'no-screen': () => t('This conversation has no screen to show.'),
+  'too-long': () => t('That is too long: at most {n} letters go in at once.', { n: KEYS_MAX }), 'no-answer': () => t('It is not known whether this went in. Look at the screen before you press again.'), 'no-screen': () => t('This conversation has no screen to show.'), unread: () => t('This conversation is still being read after a restart. Try again in a moment.'),
   'old-screen': () => t('The screen had changed before your key arrived. Look at it before you press again.'), 'no-wrapper': () => t('VibeSpace is connecting to this program again. Try again in a moment.'),
   moving: () => t('It is being moved to another account — this was not sent to it. Send it again once it runs there.') };
 const OFF = () => t('Not connected. The screen may be old, and no key is pressed.'), FETCHING = () => t('The screen is being fetched. Press again when it is there.');

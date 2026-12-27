@@ -5,8 +5,9 @@
 //   ① a page looks: a whole screen, then what changes; it looks away or closes: nothing more; two views of one page
 //   ② keys: a person's page alone, by their own frame; while a plan plays, after the end, too many of them, on a screen that is gone: refused
 //     by name, and what was typed behind a refused key with it; keys go in one behind the other
-//   ③ the old terminal input, and a conversation without a screen: neither reaches the program
+//   ③ the old terminal input, and a conversation without a screen: neither reaches the program; who sent the old input is told, once
 //   ④ a page that reads too slowly gets no queue, but one whole screen when it has read; a wrapper that says nothing is said to be silent
+//     a conversation that ends, whose record is still being read, or which is gone: what its door says, and that who looks away has looked away
 //   ⑤ a row is passed on unread; no row of a screen, no key, in any line of the hub's log or of the wrapper's
 //   ⑥ RED: the door without its question for the person, and without its rule of order; the half that sends to a page that does not read
 import fs from 'node:fs';
@@ -46,7 +47,7 @@ function hubOf(wsh = WSH) {
     return page;
   };
   const session = (id, more) => { sessions.set(id, { backend: 'claude', mode: 'terminal', name: id, cwd: '/srv/made', buffer: '', clients: new Map(), pty: { write: (s) => typed.push(s), resize() { } }, ...more }); return sessions.get(id); };
-  return { connect, session, typed };
+  return { connect, session, sessions, typed };
 }
 async function world(name, scene, drive, how = {}) {
   const root = path.join(ROOT, name); fs.mkdirSync(root, { recursive: true });
@@ -69,6 +70,7 @@ const looks = await world('looks', ASK, async (a) => {
   const no = await other.keys('go N'); ok(no && no.ok === false && no.code === 'not-a-person', 'keys of a page that proved no person are refused by name', no);
   page.say({ type: 'input', sessionId: SID, data: 'go O' }); page.say({ type: 'input', sessionId: 'formed', data: 'go O' }); page.say({ type: 'interactive-keys', sessionId: SID, reqId: 'x', bytes: { a: 1 } }); await a.until(() => page.of('interactive-keys-result').some((f) => f.reqId === 'x'), 'its answer'); await a.rest();
   ok(!a.has(/go [NO]/) && H.typed.length === 0 && page.of('interactive-keys-result').filter((f) => f.code === 'old-keys').map((f) => f.sessionId).join() === `${SID},formed` && page.of('interactive-keys-result').some((f) => f.reqId === 'x' && f.code === 'no-keys'), 'and no letter of theirs, nor of the old input, stands in the program; both are said', [a.screen(), H.typed, page.of('interactive-keys-result')]);
+  page.say({ type: 'input', sessionId: SID, data: 'go O' }); await a.rest(); const notes = page.of('server-notice'); ok(notes.map((o) => o.key).join() === `interactive-old-keys:${SID},interactive-old-keys:formed` && notes.every((o) => o.text === o.i18n.key.replace('{name}', o.i18n.params.name) && o.text.includes('nothing was typed')) && !page.of('error').length && !a.has(/go O/), 'who types into such a conversation from an older window is told so, once and not for each letter; never by an «error», which a terminal window reads as the end', [notes, page.of('error')]);
   const none = await page.keys('x', { sessionId: 'plain' }), nowhere = await page.keys('x', { sessionId: 'nobody' }); ok(none.code === 'no-screen' && nowhere.code === 'no-screen' && H.typed.join('').indexOf('x') < 0, 'a conversation without a screen takes no such keys, and its terminal hears nothing', [none, nowhere, H.typed]);
   page.watch(true, 'plain'); await a.until(() => page.of('interactive-watch-result').length, 'a word'); ok(page.of('interactive-watch-result')[0].code === 'no-screen' && page.of('interactive-watch-result')[0].view === 'v1', 'and says so to who looks');
   const long = await page.keys('z'.repeat(W.KEYS_MAX + 1)); ok(long.code === 'too-long', 'too many letters are refused whole', long);
@@ -103,6 +105,10 @@ const s = await slow(HUB.create); ok(s.first === '1,2' && s.queued === 0 && s.ea
 { const { h } = half(HUB.create, { keysMs: 60000 }), got = [], page = { bufferedAmount: 0, send: (t) => got.push(JSON.parse(t).frame.type) }; h.look(page); h.feed(whole(1)); await h.settled(); h.parted(); const p = h.keys('1'); await h.gone(); const r = await p; ok(got.join() === 'snapshot,away,ended' && r.type === 'exit' && h.state().over, 'a terminal that breaks, a wrapper that is no more: the pages hear of both, who waits of the end', [got, r]); h.leave(page); }
 { const H = hubOf(), page = H.connect(); H.session(SID, { interactive: { look() { }, leave() { }, state: () => ({}), keys: () => { throw new Error('made'); } } }); const r = await page.keys('1'); ok(!!r && r.code === 'no-answer', 'a half that breaks at a key: the page hears that nobody knows', r); }
 { const H = hubOf(), page = H.connect(), went = [], own = H.session(SID, { _moveHold: true, interactive: { look() { }, leave() { }, state: () => ({}), keys: async (b) => { went.push(b); return { type: 'pressed' }; } } }), r = await page.keys('1'); own._moveHold = false; const q = await page.keys('2'); ok(r.code === 'moving' && q.ok === true && went.join('') === '2', 'while the conversation is being moved to another account no key goes in, and that is said by its name', [r, q, went]); }
+{ const H = hubOf(), page = H.connect(), did = [], made = (n) => ({ look() { did.push(`look ${n}`); }, leave() { did.push(`leave ${n}`); }, state: () => ({}), keys: async (b) => { did.push(b); return { type: 'pressed' }; } }), own = H.session(SID, { interactive: made(1) }), took = () => did.splice(0).join();
+  page.watch(); page.watch(true, SID, 'v2'); took(); own.interactive = made(2); page.watch(false); const one = took(); page.watch(false, SID, 'v2'); const both = took(); page.watch(); H.sessions.delete(SID); page.watch(false); ok(one === '' && both === 'leave 1' && took() === 'look 2,leave 2' && !page.of('interactive-watch-result').length, 'who looks away has looked away, also where another half stands by now, or the conversation is gone', [one, both]);
+  H.sessions.set(SID, own); own._metaUnread = { sock: 'made', why: 'record' }; page.watch(); const [no, behind] = await Promise.all([page.keys('1'), page.keys('2')]); own._metaUnread = null; const yes = await page.keys('3'); ok(took() === 'look 2,3' && no.code === 'unread' && behind.code === 'behind' && yes.ok === true && !page.of('error').length && !page.of('server-notice').length, 'its record is still being read after a restart: a look passes without a word, a key is refused by name in its order, and goes in once it is read', [no, behind, yes, page.frames]);
+  own._ending = true; const a = await page.keys('4'); own._ending = false; own._endState = 'unproven'; const b = await page.keys('5'); own._endState = null; const c = await page.keys('6'); ok(a.code === 'ended' && b.code === 'ended' && c.ok === true && took() === '6', 'a conversation a person has ended takes no key, while its end runs and where it is not proven', [a, b, c]); }
 /** keys one behind the other, over a half that takes its time → what went in, and what was answered */
 async function inOrder(door) {
   const went = [], ws = { _personPage: true }, session = { interactive: { look() { }, keys: async (b) => { await wait(b === '1' ? 30 : 0); went.push(b); return b === '3' ? { type: 'refused', code: 'playing' } : { type: 'pressed' }; } } }, press = (bytes, reqId, after = 0) => door.keys(ws, session, { bytes, seen: 1, reqId, after, view: 'v1' });

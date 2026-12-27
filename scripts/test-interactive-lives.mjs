@@ -5,7 +5,7 @@
 //   ① in the middle of a long reply: the new hub has the screen of a conversation nobody left, letter for letter
 //   ② in the middle of a plan: it plays on to its end, and the new hub hears how it ended
 //   ③ a question that came while nobody was there: heard, and answered
-//   ④ the window that attaches has another size: the program's stays
+//   ④ the window that attaches has another size, and changes it: the program's own terminal stays as it is, asked of the program itself
 //   ⑤ the program ends: the wrapper, dtach and its socket are gone
 //   ⑥ RED: a hub that does not know dtach's first letters does not hear the wrapper's answer to its hello, and shows no screen
 import fs from 'node:fs';
@@ -51,6 +51,13 @@ await world('left', async (a) => {
   ok(fs.existsSync(a.t.sock), 'dtach’s socket stands'); a.write('/exit'); await a.rest(); a.write('\r'); const ended = await a.gone(8000), exit = a.t.told.find((o) => o.type === 'exit'); for (const end = Date.now() + 3000; Date.now() < end && fs.existsSync(a.t.sock);) await a.sleep(20);
   ok(ended && !!exit && exit.code === 0 && !fs.existsSync(a.t.sock), 'the program ends: its code is told, and dtach and its socket are gone', [ended, exit, fs.existsSync(a.t.sock)]);
 });
+
+console.log('④ its size, asked of the program');
+const sized = path.join(ROOT, 'sized.mjs'); fs.writeFileSync(sized, "const say = (w) => console.log(`${w} ${process.stdout.columns}x${process.stdout.rows}`); say('begins'); process.stdout.on('resize', () => say('resized')); process.stdin.setRawMode(true); process.stdin.on('data', (d) => say(`got ${String(d)}`));\n");
+await world('sized', async (a) => {
+  await a.until(() => a.has(/^begins /), 'its first row'); a.t.resize(60, 10); await a.sleep(200); a.write('x'); await a.until(() => a.has(/^got x /), 'a letter'); const heard = a.t.cut(); await a.t.back(heard); await a.until(() => a.has(/^got x /), 'its screen again'); a.t.resize(70, 20); await a.sleep(200); a.write('y'); await a.until(() => a.has(/^got y /), 'another'); const own = `${W.COLS}x${W.ROWS}`;
+  ok(a.screen().join('|') === `begins ${own}|got x ${own}|got y ${own}`, 'behind dtach too the program has our size, whoever attaches with what window, and is told of no other', a.screen());
+}, { program: sized });
 
 console.log('⑥ red');
 const src = fs.readFileSync(path.join(REPO, 'src/server/interactive-session.js'), 'utf8'), red = mutantCopies('interactive-lives', REPO).load('src/server/interactive-session.js', anchored(src, "    if (l[0] === '\\x1b') l = l.replace(DTACH, '');", '', 'dtach’s letters are not known'), 'glued');

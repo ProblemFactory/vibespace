@@ -7,7 +7,7 @@
 //     cannot be read, from the wrapper itself
 //   ③ a plan: typed and sent while the answer still comes; stopped where one letter differs, nothing pressed to clean up; halted
 //   ④ the size is ours; keys only when no plan plays; a frame nobody knows is refused by its name; no row and no key in its log
-//   ⑤ the end of the program, and of the wrapper
+//   ⑤ the end of the program, in the middle of a plan too, and of the wrapper, which takes its program with it
 //   ⑥ RED: a hub that does not fetch the lines it missed
 // The door for the calls and the journal are test-interactive-calls' part.
 import fs from 'node:fs';
@@ -110,16 +110,24 @@ await Promise.all([
 ]);
 
 console.log('⑤ the end');
+/** does this process still run? One that nobody has asked for its end yet does not */
+const runs = (pid) => { try { return !/^[ZX]/.test(fs.readFileSync(`/proc/${pid}/stat`, 'latin1').replace(/^.*\) /s, '')); } catch { return false; } };
+const breaks = path.join(ROOT, 'breaks.mjs'); fs.writeFileSync(breaks, "console.log('begins'); process.stdin.setRawMode(true); process.stdin.on('data', () => process.exit(3));\n");
 const ending = path.join(ROOT, 'ending.mjs'); fs.writeFileSync(ending, 'console.log("last words"); setTimeout(() => process.exit(7), 100);\n');
 await Promise.all([
   world('ends', ASK, async (a) => {
     a.onCall('PermissionRequest', () => a.HOLD); await a.ready(); await a.ask('go E'); await a.until(a.dialog, 'the dialog'); await a.rest(); const p = a.t.session.play([{ stands: [], write: [], then: [{ calls: 0 }, { row: { up: 0 }, is: 'never' }], ms: 60000 }]);
     await a.until(() => a.t.told.some((o) => o.type === 'play'), 'it plays'); const { pid } = a.t.facts(); ok(pid > 1, 'the program’s number is told'); a.t.kill('SIGTERM'); const r = await Promise.race([p, a.sleep(8000)]), gone = await a.gone(); ok(gone && !!r && r.type === 'exit' && a.t.session.state().over, 'a wrapper that is ended: who waits for its plan hears that it is over', JSON.stringify([gone, r]));
+    for (const end = Date.now() + 5000; Date.now() < end && runs(pid);) await a.sleep(10); ok(gone && !runs(pid), 'and its program is gone with it');
     const meta = JSON.parse(fs.readFileSync(a.t.meta, 'utf8')); ok(meta.wrapperSignal === 'SIGTERM' && meta.childPid === pid && meta.caps.interactive === W.PROTOCOL, 'its record says who ended it and whom it had started', JSON.stringify(meta));
   }),
   world('swept', ASK, async (a) => {   // whoever ends a conversation takes its files away, and the hangup comes a moment later
     await a.ready(); const files = () => fs.readdirSync(path.dirname(a.t.meta)).filter((f) => /^wrapper\./.test(f)); ok(files().length === 2, 'its record and its journal stand', files().join()); for (const f of files()) fs.unlinkSync(path.join(path.dirname(a.t.meta), f)); a.t.kill('SIGHUP'); const gone = await a.gone(); ok(gone && files().length === 0, 'files taken away before the hangup are not made again', files().join());
   }),
+  world('breaks', { events: ['SessionStart'] }, async (a) => {
+    await a.until(() => a.has(/^begins$/), 'its first row'); const r = await a.t.session.play([{ stands: [{ row: { end: 1 }, is: 'begins' }], write: ['q'], then: [{ row: { end: 1 }, is: 'never' }], ms: 60000 }]), gone = await a.gone(); await a.t.session.settled(); const at = (f) => a.t.told.findIndex(f), exit = at((o) => o.type === 'exit');
+    ok(r.state === 'stopped' && r.why === 'ended' && r.step === 1 && r.wrote === 1 && gone && exit > at((o) => o.type === 'play' && o.state === 'stopped') && a.t.told[exit].code === 3, 'the program ends in the middle of a plan: the plan stops for that, at its step, and then the end is told', JSON.stringify([r, gone, a.t.told.slice(-3)]));
+  }, { program: breaks }),
   world('exit', { events: ['SessionStart'] }, async (a) => { const gone = await a.gone(); await a.t.session.settled(); const exit = a.t.told.find((o) => o.type === 'exit'); ok(gone && !!exit && exit.code === 7 && a.has(/^last words$/), 'the program ends: its code is told behind its last row', JSON.stringify([gone, exit, a.screen()])); }, { program: ending }),
 ]);
 part('④ ⑤');

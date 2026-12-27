@@ -35,8 +35,9 @@ const now = () => performance.now();   // a clock nobody sets, and which stands 
 const whereOf = (e) => `${(e && (e.code || e.name)) || 'an error'} ${String((e && e.stack) || '').split('\n').filter((l) => /^\s+at /.test(l)).slice(0, 3).map((l) => l.trim()).join(' ')}`;
 
 // ── its record: who it is, whom it started ──
-const birthOf = (pid) => { try { const r = PI && pid ? PI.startTokenOf(pid) : null; return r && r.token ? { start: r.token, boot: PI.bootToken() } : { start: '', boot: '' }; } catch { return { start: '', boot: '' }; } };
-const mine = birthOf(process.pid), meta = { pid: process.pid, startedAt: Date.now(), pidStart: mine.start, pidBoot: mine.boot, caps: { interactive: W.PROTOCOL } };
+const birthOf = (pid) => { try { const r = PI && pid ? PI.startTokenOf(pid) : null; return r && r.token ? { start: r.token, boot: PI.bootToken() } : (r && r.unread ? { start: '', boot: '', unread: true } : null); } catch { return null; } };   // B-0bd4 U1: a birth the kernel could not give NOW is said (unread), never guessed
+const meta = { pid: process.pid, startedAt: Date.now(), caps: { interactive: W.PROTOCOL } };
+{ const b = birthOf(process.pid); if (b) { meta.pidStart = b.start; meta.pidBoot = b.boot; if (b.unread) meta.pidBirth = 'unread'; } }   // its own birth, in its first record
 function writeMeta() { try { renameSynced(`${metaFile}.${process.pid}.tmp`, metaFile, JSON.stringify(meta), { where: 'the record', say: log }); } catch (e) { log(`the record could not be written: ${e.code || e.name}`); } }
 try { fs.mkdirSync(path.dirname(metaFile), { recursive: true }); } catch { }
 writeMeta();
@@ -258,7 +259,9 @@ door.listen(0, '127.0.0.1', () => {
   try {
     child = pty.spawn(command, args.map((a) => a.split('__VIBESPACE_DOOR__').join(at)), { name: 'xterm-256color', cols: W.COLS, rows: W.ROWS, cwd: process.cwd(), env: { ...process.env, VIBESPACE_INTERACTIVE_DOOR: at, VIBESPACE_INTERACTIVE_TOKEN: TOKEN }, encoding: null });
   } catch (e) { log(`the program could not be started: ${e.code || e.name}`); ended = true; tell({ type: 'exit', code: 127, signal: null, why: 'the program could not be started' }); flush(); leave(127, { childExitCode: 127 }, 1000); return; }
-  const b = birthOf(child.pid); Object.assign(meta, { childPid: child.pid, childStart: b.start, childBoot: b.boot }); writeMeta();
+  meta.childPid = child.pid;
+  { const b = birthOf(child.pid); meta.childStart = b ? b.start : ''; meta.childBoot = b ? b.boot : ''; if (b && b.unread) meta.childBirth = 'unread'; else delete meta.childBirth; }   // its child's birth, with the pid
+  writeMeta();
   child.onData((d) => onBytes(Buffer.isBuffer(d) ? d : Buffer.from(d))); child.onExit(onChildEnd);
   tell({ type: 'facts', ...facts() });
   const { StringDecoder } = require('string_decoder'), decoder = new StringDecoder('utf8');

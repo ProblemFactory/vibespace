@@ -20292,6 +20292,8 @@ export default {
   "That is too long: at most {n} letters go in at once.": "長すぎます。一度に送れるのは最大 {n} 文字です。",
   "It is not known whether this went in. Look at the screen before you press again.": "届いたかどうか分かりません。もう一度押す前に画面を確認してください。",
   "This conversation has no screen to show.": "この会話には表示できる画面がありません。",
+  "This conversation is still being read after a restart. Try again in a moment.": "再起動後、この会話はまだ読み込み中です。少し待ってからもう一度お試しください。",
+  "“{name}” takes no keys from this window: nothing was typed. Reload the page.": "“{name}”はこのウィンドウのキー入力を受け付けません。何も入力されていません。ページを再読み込みしてください。",
   "Not pressed: {keys}": "送られていません: {keys}",
   "Not connected. The screen may be old, and no key is pressed.": "接続が切れています。画面は最新でない可能性があり、キーは送られません。",
   "The program did not take it.": "プログラムが受け付けませんでした。",

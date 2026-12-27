@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // EVERY WRAPPER KEEPS ITS OWN BIRTH AND ITS CHILD'S; THE RETIRE SIGNALS ONLY WHAT IT KNOWS IS ITS OWN AT THE SIGNAL (fast — row B-b2d3's
 // births follow, lane nl-starts, 主开发 r5032 / r5367; the step-2 round's smalls, r5149, page shoulds-wbb65bc71-b2d3-s2).
-//   ① THE FOUR WRAPPERS' BIRTHS — data/bin/pty-wrapper.js, acp-wrapper.js, agy-wrapper.js, codex-chat-wrapper.js, each started over a
+//   ① THE FIVE WRAPPERS' BIRTHS — data/bin/pty-wrapper.js, acp-wrapper.js, agy-wrapper.js, codex-chat-wrapper.js, interactive-wrapper.js, each started over a
 //      stand-in CLI of ours: its first record carries pidStart + pidBoot, its child's record childStart + childBoot, and proc-identity's
 //      tokenVerdict reads both `same` for THOSE very processes. REDs: a copy of each with no birth (the release's record) reads
 //      `unknown-identity` — never signalled by the hub.
-//   ② LAW 6 FOR agy-wrapper (r5238; the one of the four whose Stop starts a child): its Stop's restart ends the old child first and the
+//   ② LAW 6 FOR agy-wrapper (r5238; the one of the five whose Stop starts a child): its Stop's restart ends the old child first and the
 //      new child — and its two reads — come only after the old child's EXIT, placed by a STALL in that window (the fake agy's
 //      $AGY_STUB_EXIT_DELAY_MS: stdin EOF, then exit after that long once its turn ended, SIGTERM ignored). RED: a copy whose restart starts the new child at
 //      once — its record names a new child inside the window.
@@ -67,12 +67,13 @@ const kidsOf = (pid) => { try { return fs.readFileSync(`/proc/${pid}/task/${pid}
 const holdGrandkid = (holder, pid) => { if (holder && kidsOf(holder.pid).includes(Number(pid))) grandkids.push([Number(pid), PIt.startToken(Number(pid)), PIt.bootToken()]); };
 
 try {
-  console.log('① THE FOUR WRAPPERS KEEP THEIR OWN BIRTH AND THEIR CHILD\'S, beside each pid, in the write that already carries it');
+  console.log('① THE FIVE WRAPPERS KEEP THEIR OWN BIRTH AND THEIR CHILD\'S, beside each pid, in the write that already carries it');
   const WRAPPERS = [
     { file: 'data/bin/pty-wrapper.js', env: {}, cli: STANDIN },
     { file: 'data/bin/acp-wrapper.js', env: { ACP_WEBUI_BACKEND: 'opencode' }, cli: STANDIN },
     { file: 'data/bin/agy-wrapper.js', env: { AGY_WEBUI_BACKEND: 'antigravity', AGY_WEBUI_AUTH_GRACE_MS: '400' }, cli: [path.join(REPO, 'scripts/fixtures/antigravity-agy'), []] },
     { file: 'data/bin/codex-chat-wrapper.js', env: {}, cli: STANDIN },
+    { file: 'data/bin/interactive-wrapper.js', env: {}, cli: STANDIN },   // row B-1c52
   ];
   const run = (script, w, tag) => {
     const d = path.join(ROOT, tag); fs.mkdirSync(d, { recursive: true });
@@ -153,6 +154,7 @@ try {
   {
     const CENSUS = {
       'data/bin/pty-wrapper.js': { fns: ['spawnChild'], sites: { 'spawnChild();': 'the wrapper\'s start', 'try { spawnChild(); } catch (err) {': 'a remote terminal\'s retry, after its child ENDED (onChildExit)' } },
+      'data/bin/interactive-wrapper.js': { fns: ['pty.spawn'], sites: { "child = pty.spawn(command, args.map((a) => a.split('__VIBESPACE_DOOR__').join(at)), { name: 'xterm-256color', cols: W.COLS, rows: W.ROWS, cwd: process.cwd(), env: { ...process.env, VIBESPACE_INTERACTIVE_DOOR: at, VIBESPACE_INTERACTIVE_TOKEN: TOKEN }, encoding: null });": 'the wrapper\'s start: ONE program for its whole life, no second one on any road' } },
       'data/bin/acp-wrapper.js': { fns: ['startChild'], sites: { 'startChild();': 'the wrapper\'s start (boot)' } },
       'data/bin/codex-chat-wrapper.js': { fns: ['startChild'], sites: { 'reconnectTimer = setTimeout(startChild, delay);': 'the REMOTE road\'s reconnect, after its ssh transport ENDED', 'startChild();': 'the wrapper\'s start (boot)', 'startChild(); persistMeta();': 'a jump\'s kill (B-60a0 U4): the ONE new process, on the ended one\'s exit and the end of its pipes — never beside it' } },
       'data/bin/agy-wrapper.js': { fns: ['startChild', 'restartChild'], sites: {
@@ -196,12 +198,12 @@ try {
       'agy-wrapper.js restartChild: the old child\'s stdin closed (the forward; a Stop\'s at once — test-agy-stop-forward), its spawn only on that child\'s exit — or at once when there is no child to end');
     const planted = read('data/bin/acp-wrapper.js').replace("    case 'interrupt': {", "    case 'interrupt': { startChild();");
     ok(sitesOf(blockAt(planted, "    case 'interrupt': {") || '', ['startChild']).length === 1 && sitesOf(planted, ['startChild']).length === 2, 'RED: a spawn planted in acp-wrapper\'s Stop handler is seen there, and as a census site with no road');
-    ok(['pty-wrapper.js', 'acp-wrapper.js', 'agy-wrapper.js', 'codex-chat-wrapper.js'].every((f) => { const s = read('data/bin/' + f); return s.includes(BIRTH_LINE) && s.split('birthOf(child.pid)').length === 2 && s.split('birthOf(process.pid)').length === 2 && s.includes("meta.childStart = b ? b.start : ''; meta.childBoot = b ? b.boot : '';"); }),
-      'each of the four: ONE guarded birth helper, its own birth read ONCE (its first record), its child\'s ONCE (with the pid, \'\' when unread — never left from an older child)');
-    ok(Object.values(shapes).every((k) => ['pid', 'pidStart', 'pidBoot', 'childPid', 'childStart', 'childBoot'].every((x) => k.includes(x))), 'the four real records carry the six fields ④\'s records are shaped by', shapes);
+    ok(['pty-wrapper.js', 'acp-wrapper.js', 'agy-wrapper.js', 'codex-chat-wrapper.js', 'interactive-wrapper.js'].every((f) => { const s = read('data/bin/' + f); return s.includes(BIRTH_LINE) && s.split('birthOf(child.pid)').length === 2 && s.split('birthOf(process.pid)').length === 2 && s.includes("meta.childStart = b ? b.start : ''; meta.childBoot = b ? b.boot : '';"); }),
+      'each of the five: ONE guarded birth helper, its own birth read ONCE (its first record), its child\'s ONCE (with the pid, \'\' when unread — never left from an older child)');
+    ok(Object.values(shapes).every((k) => ['pid', 'pidStart', 'pidBoot', 'childPid', 'childStart', 'childBoot'].every((x) => k.includes(x))), 'the five real records carry the six fields ④\'s records are shaped by', shapes);
     const pidSites = (f) => { const ls = read('data/bin/' + f).split('\n'); return ls.map((l, i) => [l.replace(/\/\/.*$/, ''), i]).filter(([l]) => /\bmeta\.childPid\s*=/.test(l)).map(([, i]) => ({ i, next: ls[i + 1] || '' })); };
-    ok(['pty-wrapper.js', 'acp-wrapper.js', 'agy-wrapper.js', 'codex-chat-wrapper.js'].every((f) => { const at = pidSites(f); return at.length === 1 && at[0].next.includes('birthOf(child.pid)'); }),
-      'each of the four writes `meta.childPid` at ONE site with its child\'s birth on the very next line (its reader\'s find: a respawn that skipped it would leave an older child\'s birth beside a new pid — read «ended»)');
+    ok(['pty-wrapper.js', 'acp-wrapper.js', 'agy-wrapper.js', 'codex-chat-wrapper.js', 'interactive-wrapper.js'].every((f) => { const at = pidSites(f); return at.length === 1 && at[0].next.includes('birthOf(child.pid)'); }),
+      'each of the five writes `meta.childPid` at ONE site with its child\'s birth on the very next line (its reader\'s find: a respawn that skipped it would leave an older child\'s birth beside a new pid — read «ended»)');
   }
 
   console.log('④ THE RETIRE over these records: births decide, a number with no birth is waited for and never signalled, every refusal leaves');
