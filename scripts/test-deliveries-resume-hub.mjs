@@ -61,6 +61,15 @@ fs.writeFileSync(${JSON.stringify(stubDir)} + '/env-' + process.pid + '.json', J
 process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init', session_id: sid, model: 'claude-fable-5', cwd: process.cwd(), tools: [], permissionMode: 'default', claude_code_version: '2.1.274' }) + '\\n');
 // its transcript, where the CLI keeps one (~/.claude/projects/<the folder, encoded>/<id>.jsonl): an ENDED conversation is found by it
 if (!args.includes('--resume')) { const proj = require('path').join(require('os').homedir(), '.claude', 'projects', process.cwd().replace(/[/._]/g, '-')); fs.mkdirSync(proj, { recursive: true }); const at = new Date().toISOString(); fs.writeFileSync(proj + '/' + sid + '.jsonl', JSON.stringify({ type: 'user', message: { role: 'user', content: 'hello' }, uuid: 'u-' + sid, timestamp: at, cwd: process.cwd(), sessionId: sid }) + '\\n' + JSON.stringify({ type: 'assistant', message: { id: 'msg_' + sid, role: 'assistant', model: 'claude-fable-5', content: [{ type: 'text', text: 'hi' }], usage: { input_tokens: 1, output_tokens: 1 } }, uuid: 'a-' + sid, parentUuid: 'u-' + sid, timestamp: at, cwd: process.cwd(), sessionId: sid }) + '\\n'); }
+// A FRAME IT TAKES is written down with its moment and ANSWERED, as the CLI answers: the turn's end on stdout. The next turn nobody typed on this
+// account waits for that first word (60 s at the most: src/server/spend-guard.js nextFact), so behind a stub that says nothing the last of three
+// reminders of one moment went after more than two minutes
+function took(line) {
+  const file = ${JSON.stringify(stubDir)} + '/stdin-' + sid + '.ndjson'; let m = null; try { m = JSON.parse(line); } catch { }
+  fs.appendFileSync(file, line + '\\n'); if (!m || m.type !== 'user') return;
+  fs.appendFileSync(file, JSON.stringify({ type: 'took', at: Date.now() }) + '\\n');
+  process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, session_id: sid, result: 'ok' }) + '\\n');
+}
 // THE CLI'S INBOX, STOOD IN (place-8, 主开发 2026-11-20 03:44Z): a real claude registers ~/.claude/sessions/<pid>.json once it has
 // STARTED — its conversation id, pid, /proc start time and a SERVED socket — with a key file beside it; a post is an auth line then a
 // user line. A frame it takes is logged as the CLI takes it: a user frame of this conversation (the hand-over's one road here)
@@ -68,11 +77,11 @@ if (!args.includes('--resume')) { const proj = require('path').join(require('os'
   const net = require('net'), crypto = require('crypto');
   const reg = ${JSON.stringify(path.join(fakeHome, '.claude', 'sessions'))}, sock = ${JSON.stringify(stubDir)} + '/in-' + process.pid + '.sock';
   const key = crypto.randomBytes(16).toString('hex'), st = fs.readFileSync('/proc/self/stat', 'utf8'), procStart = st.slice(st.lastIndexOf(')') + 2).split(' ')[19];
-  const inbox = net.createServer((c) => { let b = '', authed = false; c.on('data', (d) => { b += d; let i; while ((i = b.indexOf('\\n')) >= 0) { const line = b.slice(0, i); b = b.slice(i + 1); let m = null; try { m = JSON.parse(line); } catch { } if (m && m.type === 'auth') authed = m.token === key; else if (m && m.type === 'user' && authed) fs.appendFileSync(${JSON.stringify(stubDir)} + '/stdin-' + sid + '.ndjson', line + '\\n'); } }); });
+  const inbox = net.createServer((c) => { let b = '', authed = false; c.on('data', (d) => { b += d; let i; while ((i = b.indexOf('\\n')) >= 0) { const line = b.slice(0, i); b = b.slice(i + 1); let m = null; try { m = JSON.parse(line); } catch { } if (m && m.type === 'auth') authed = m.token === key; else if (m && m.type === 'user' && authed) took(line); } }); });
   inbox.listen(sock, () => { fs.mkdirSync(reg, { recursive: true }); fs.writeFileSync(reg + '/' + process.pid + '.' + crypto.createHash('sha256').update(key).digest('hex').slice(0, 16) + '.key', key, { mode: 0o600 }); fs.writeFileSync(reg + '/' + process.pid + '.json', JSON.stringify({ pid: process.pid, sessionId: sid, messagingSocketPath: sock, procStart, startedAt: Date.now() })); });
 }
 let inBuf = '';
-process.stdin.on('data', (d) => { inBuf += d; let i; while ((i = inBuf.indexOf('\\n')) >= 0) { const line = inBuf.slice(0, i); inBuf = inBuf.slice(i + 1); if (line.trim()) fs.appendFileSync(${JSON.stringify(stubDir)} + '/stdin-' + sid + '.ndjson', line + '\\n'); } });
+process.stdin.on('data', (d) => { inBuf += d; let i; while ((i = inBuf.indexOf('\\n')) >= 0) { const line = inBuf.slice(0, i); inBuf = inBuf.slice(i + 1); if (line.trim()) took(line); } });
 process.stdin.on('end', () => process.exit(0));
 `, { mode: 0o755 });
 let hub = null;
@@ -128,6 +137,8 @@ async function liveConversation(reqId, extra = {}) {
 
 const stdinOf = (sid) => { try { return fs.readFileSync(path.join(stubDir, `stdin-${sid}.ndjson`), 'utf8').trim().split('\n').map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { return []; } };
 const userFrames = (sid) => stdinOf(sid).filter((m) => m.type === 'user');
+/** when it took its frame, in seconds after `t` (an ISO moment); «-»: it took none */
+const tookAfter = (sid, t) => { const m = stdinOf(sid).find((x) => x.type === 'took'); return m ? `${((m.at - Date.parse(t)) / 1000).toFixed(1)} s` : '-'; };
 const frameText = (m) => { const c = m && m.message && m.message.content; return typeof c === 'string' ? c : Array.isArray(c) ? c.map((x) => (x && x.text) || '').join('') : JSON.stringify(m); };
 const ledgerRows = () => { try { const b = JSON.parse(fs.readFileSync(path.join(wt, 'data', 'spend-budget.json'), 'utf8')).budget || {}; return (b.instance || []).length; } catch { return 0; } };
 const resumedRun = (sid) => stubs().filter((x) => x.args.includes('--resume') && x.args[x.args.indexOf('--resume') + 1] === sid);
@@ -250,6 +261,7 @@ try {
   ok(pressP.status === 200 && pressP.json.wakesEndedOwner === true, 'the person grants P\'s second reminder between the two fires', pressP);
   const ledger1 = ledgerRows();
   const pBack = await until(() => (userFrames(P.sid).length && userFrames(A.sid).length && userFrames(K.sid).length && ledgerRows() >= ledger1 + 3 ? true : null), 150000);   // waits on the ledger's rows
+  console.log(`    their frames, after the reminders' moments: R ${tookAfter(R.sid, T1)} · P ${tookAfter(P.sid, T2)}, A ${tookAfter(A.sid, T2)}, K ${tookAfter(K.sid, T2)}`);   // one after another on one account
   const rowOf = resumedRowOf;   // the page's own door (the ws frame), never GET /api/active
   const pRow = await rowOf(P.sid), kRow = await rowOf(K.sid), aRow = await rowOf(A.sid);
   ok(!!pBack && resumedRun(P.sid).length === 1 && userFrames(P.sid).length === 1 && /the P second reminder/.test(frameText(userFrames(P.sid)[0])) && /the P reminder/.test(frameText(userFrames(P.sid)[0])) && !!pRow && !!pRow.resumedBy && /you allowed it/.test(pRow.resumedBy.key),
@@ -261,6 +273,7 @@ try {
 } catch (e) {
   counts.fail++; console.error('  ✗ threw: ' + ((e && e.stack) || e));
 } finally {
+  if (counts.fail) { let l = []; try { l = fs.readFileSync(path.join(root, 'hub.log'), 'utf8').split('\n').filter((x) => /\[(?:deliver|delivery-wake|spend|jobs)\]/.test(x)); } catch { } console.log(`    what the hub said of its deliveries (the last ${Math.min(30, l.length)} of ${l.length}):\n` + l.slice(-30).map((x) => '      ' + x.slice(0, 300)).join('\n')); }
   try { ws.close(); } catch { }
   cleanup();
 }
