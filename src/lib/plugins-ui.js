@@ -235,7 +235,7 @@ export function installPluginsUI(App) {
     // close to hook (its shell's close is a no-op and the next render replaces the body), so there it ends at the first frame
     // after its body left the page
     offWs = this.ws?.onGlobal?.((msg) => {
-      if (!body.isConnected) { offWs?.(); return; }
+      if (!body.isConnected) { offWs?.(); offGoing?.(); return; }
       // row B-44c1: a look for new versions ended (or began), here or on another page: the installed plugins' rows follow
       if (msg && (msg.type === 'plugins-updated' || msg.type === 'plugins-manifests-updated')) follow();
     });

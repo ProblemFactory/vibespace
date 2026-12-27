@@ -45,9 +45,10 @@ export function newsHead(look) {
   if (!look) return el;
   const said = document.createElement('span');
   said.textContent = look.looking ? t('Looking for new versions…') : look.at ? t('Looked for new versions {ago}', { ago: ago(look.at) }) : t('Not looked for new versions yet');
-  const press = document.createElement('button'); press.type = 'button'; press.className = 'plugin-news-check'; press.textContent = t('Look now'); press.disabled = !!look.looking;
+  const press = document.createElement('button'); press.type = 'button'; press.className = 'plugin-news-check'; press.textContent = t('Look now');
   press.onclick = async () => { press.disabled = true; const r = await askLook(); if (!r || r.error) { press.disabled = false; showToast((r && (heldWordsOf(r) || r.error)) || t('VibeSpace did not answer. Try again in a moment.'), { type: 'error' }); } };   // (its end comes with the list's push)
-  el.append(said, press); return el;
+  el.append(said); if (!look.looking) el.append(press);   // (nothing to press while it looks)
+  return el;
 }
 /** ask the hub to look; `open` = the list opened: only when its last look is over an hour old */
 export const askLook = (why = null) => fetchJson('/api/plugins/look', { method: 'POST', headers: JSON_HDR, body: JSON.stringify(why ? { why } : {}) });

@@ -201,8 +201,8 @@ const ROWS = Object.freeze([
   // Update dialog (the item stays until the plugin is updated), «Skip this version» ends it; its producer ends it too, once there is nothing new
   { type: 'plugin-news', identity: 'pluginId', producer: 'src/server/plugin-for-you.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'check', scope: 'group',
     buttons: Object.freeze([
-      Object.freeze({ answer: 'see', label: i18nKey('See what changed…'), title: i18nKey('What changed, and what the new version asks for: you decide there'), door: 'plugin-news' }),
-      Object.freeze({ answer: 'skip', label: i18nKey('Skip this version'), title: i18nKey('Say nothing more of this version; a higher one is said again'), door: 'plugin-news' }),
+      Object.freeze({ answer: 'see', label: i18nKey('See what changed…'), title: i18nKey('What changed, and what the new version asks for: you decide there'), door: 'new-version' }),
+      Object.freeze({ answer: 'skip', label: i18nKey('Skip this version'), title: i18nKey('Say nothing more of this version; a higher one is said again'), door: 'new-version' }),
     ]) },
   // ── the account pool ──
   { type: 'pool-cross-provider', identity: 'askId', producer: 'src/server/usage-pool-engine.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', scope: 'conversation' },

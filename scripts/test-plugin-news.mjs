@@ -127,10 +127,10 @@ console.log('B. the look over real plugins');
   ok(sameNumber === 'same 0.2.0' && needs.state === 'needs' && needs.version === '0.3.0' && needs.needs === '9.0.0' && lower === null, 'B other content under the same number, one that needs a newer VibeSpace, and a lower number (never new) are told apart', { sameNumber, needs, lower });
   // A PLUGIN AT A TAG: its row and its Update speak of the same one
   push('1.0.0'); git(work, 'tag', 'v1.0.0'); git(work, 'push', '-q', bare, 'v1.0.0');
-  const t = await world(create, { install: [{ ...KIT, ref: 'v1.0.0' }] }); push('1.1.0'); git(work, 'tag', '-a', 'v1.1.0', '-m', 'with words'); git(work, 'push', '-q', bare, 'v1.1.0'); push('1.2.0-rc.1'); git(work, 'tag', 'v1.2.0-rc.1'); git(work, 'push', '-q', bare, 'v1.2.0-rc.1');
+  const t = await world(create, { install: [{ ...KIT, ref: 'v1.0.0' }] }); const pinned = push('1.1.0'); git(work, 'tag', '-a', 'v1.1.0', '-m', 'with words'); git(work, 'push', '-q', bare, 'v1.1.0'); push('1.2.0-rc.1'); git(work, 'tag', 'v1.2.0-rc.1'); git(work, 'push', '-q', bare, 'v1.2.0-rc.1');
   await t.look(); const tRow = t.row('acme.kit'), tUp = await t.L.update('acme.kit'), rec = t.L.installRecord('acme.kit'); await t.look();
   ok(tRow.state === 'new' && tRow.version === '1.1.0' && tUp.plugin.version === '1.1.0' && rec.ref === 'v1.1.0' && t.row('acme.kit').state === null, 'B at a version tag: the next version tag is told, Update takes that one and writes it down, and then there is nothing new', { tRow, rec, after: t.row('acme.kit') });
-  const c = await world(create, { install: [{ ...KIT, ref: git(work, 'rev-parse', 'HEAD~1') }] }); asked(); const cs = await c.look();
+  const c = await world(create, { install: [{ ...KIT, ref: pinned }] }); asked(); const cs = await c.look();
   ok(cs.asked === 0 && asked() === '' && c.row('acme.kit').none === 'commit', 'B at a full commit: nothing is asked, the person chose it', c.row('acme.kit'));
 }
 
@@ -209,8 +209,8 @@ console.log('E. what «For you» hears, and who may ask');
   await w.L.install({ source: 'git', value: URL_, ref: 'main' }); push('4.4.0', { description: 'only words' }); await w.look(); const quiet_ = open(u).length; push('5.0.0', { engines: { vibespace: '9.0.0' } }); await w.look(); const needs = open(u).length; fs.writeFileSync(DOOR, 'fatal: unable to access\n'); await w.look(); fs.rmSync(DOOR);
   ok(quiet_ === 0 && needs === 0 && open(u).length === 0 && w.row('acme.kit').code === 'plugin_git_failed', 'E other content under the same number, one for a newer VibeSpace, a look that failed: the row alone says it', { quiet_, needs, row: w.row('acme.kit') });
   const heldU = { isHeldUnread: () => heldU.on, on: true, whenRead: (fn) => { heldU.then = fn; }, forSession: () => [], add: () => ({ id: 'x' }) }, H = FY.create({ getUserTodos: () => heldU });
-  const v = { name: 'Kit', version: '1.0.1', have: '1.0.0', key: 'k' }, refused = H.say('acme.kit', v); heldU.on = false;
-  ok(refused === false && H.say('acme.kit', v) === true && FY.create({ getUserTodos: () => { throw new Error('none'); } }).say('acme.kit', v) === false, 'E a tray that cannot be read: not counted as said, so the next look says it', { refused });
+  const v = { name: 'Kit', version: '1.0.1', have: '1.0.0', key: 'k' }, refused = H.tell('acme.kit', v); heldU.on = false;
+  ok(refused === false && H.tell('acme.kit', v) === true && FY.create({ getUserTodos: () => { throw new Error('none'); } }).tell('acme.kit', v) === false, 'E a tray that cannot be read: not counted as said, so the next look says it', { refused });
   ok(same(FA.buttonsOf('plugin-news').map((b) => b.answer), ['see', 'skip']) && it.action.pluginId === 'acme.kit' && !!it.i18n, 'E its two presses are declared, and its words are the page\'s to translate', it);
 
   // WHO MAY ASK
@@ -292,7 +292,7 @@ console.log('G. a source that holds something it should not, and a press in the 
 
   for (const n of ['CHANGELOG.md', 'CHANGELOG.zh.md', 'client.js', 'server.js']) fs.rmSync(path.join(work, n), { force: true });
   push('7.0.0', { label: 'Kit' }); gh.list = [vsp('acme.notes', '7.0.0')]; const u = { items: new Map(), said: 0 }, folder = pack(path.join(root, 'folder-g'), 'acme.folder', '7.0.0', { capabilities: { server: { fs: { read: ['/srv/a', '/srv/b'] } } } });
-  const items = { say: (id, w) => { u.items.set(id, w); u.said++; return true; }, follow: (id, w) => { if (u.items.has(id)) u.items.set(id, w); }, end: (id) => u.items.delete(id) };
+  const items = { tell: (id, w) => { u.items.set(id, w); u.said++; return true; }, retell: (id, w) => { if (u.items.has(id)) u.items.set(id, w); }, end: (id) => u.items.delete(id) };
   const w = await world(create, { install: [KIT, NOTES, { source: 'path', value: folder }], items }), v = () => w.L.list().find((p) => p.id === 'acme.kit'), tryUp = () => w.L.update('acme.kit').then((r) => r.plugin.version, (e) => e.message);
   w.L.setEnabled('acme.kit', true);
 
@@ -304,9 +304,12 @@ console.log('G. a source that holds something it should not, and a press in the 
   const mf = path.join(w.dir, 'data/plugins/acme.kit/vibespace-plugin.json'); fs.writeFileSync(mf, '{ torn'); w.L.discover(); push('7.3.0', { label: 'Kit' }); await w.look();
   const broken = [v().valid, w.row('acme.kit').state, w.row('acme.kit').version], facts = await w.L.news.open('acme.kit'), cured = await tryUp();
   ok(same(broken, [false, 'new', '7.3.0']) && facts.have === '?' && facts.state === 'new' && cured === '7.3.0' && v().valid === true && v().enabled === true, 'G an installed plugin whose manifest does not read: its next version is looked for, shown and taken, and it is on again', { broken, have: facts.have, cured, on: v().enabled });
+  w.L.setEnabled('acme.folder', true, { trusted: true }); fs.writeFileSync(path.join(w.dir, 'data/plugins/acme.folder/vibespace-plugin.json'), '{ torn'); w.L.discover(); pack(folder, 'acme.folder', '7.0.1', { capabilities: { server: { fs: { read: ['/srv/a', '/srv/b'] } } } });
+  const agreed = await w.L.news.open('acme.folder'); pack(folder, 'acme.folder', '7.0.0', { capabilities: { server: { fs: { read: ['/srv/a', '/srv/b'] } } } }); await w.L.install({ source: 'path', value: folder }); w.L.setEnabled('acme.folder', false);
+  ok(agreed.state === 'new' && agreed.rights.length === 0 && agreed.consent === false && agreed.enabled === true, 'G …and what was agreed to before is shown as no new right', { rights: agreed.rights, consent: agreed.consent });
   // ANOTHER PLUGIN at its source, and a manifest or a version of any size
-  push('9.0.0', { id: 'acme.other' }); await w.look(); const other = w.row('acme.kit'); push('9.1.0', { description: 'x'.repeat(1100000) }); await w.look(); const big = w.row('acme.kit'); push(`9.2.${'1'.repeat(300)}`); await w.look(); const wide = w.row('acme.kit');
-  ok(other.code === 'another_plugin' && other.state === null && big.code === 'plugin_tree_rejected' && /larger than 1024 KB/.test(big.why) && /longer than 100/.test(wide.why) && u.said === 2, 'G another plugin at its source, a manifest of a megabyte, a version of three hundred digits: a failed look that says so, told to nobody as a new version', { other, big: big.why, wide: wide.why, said: u.said });
+  const told0 = u.said; push('9.0.0', { id: 'acme.other' }); await w.look(); const other = w.row('acme.kit'); push('9.1.0', { description: 'x'.repeat(1100000) }); await w.look(); const big = w.row('acme.kit'); push(`9.2.${'1'.repeat(300)}`); await w.look(); const wide = w.row('acme.kit');
+  ok(other.code === 'another_plugin' && other.state === null && big.code === 'plugin_tree_rejected' && /larger than 1024 KB/.test(big.why) && /longer than 100/.test(wide.why) && u.said === told0, 'G another plugin at its source, a manifest of a megabyte, a version of three hundred digits: a failed look that says so, told to nobody as a new version', { other, big: big.why, wide: wide.why, said: u.said - told0 });
   // AN ARCHIVE THAT UNPACKS TO FAR MORE THAN IT WEIGHS: read off its own list, before a byte of it is written
   gh.list = [vsp('acme.notes', '7.1.0'), ...gh.list]; execFileSync('python3', ['-I', '-c', 'import sys,zipfile\nz=zipfile.ZipFile(sys.argv[1],"w"); z.writestr("vibespace-plugin.json","{}"); z.filelist[0].file_size=300*1024*1024; z.close()', path.join(root, 'acme.notes-7.1.0.vsp')]); await w.look();
   ok(/unpacks to more than 200 MB/.test(w.row('acme.notes').why || ''), 'G an archive that unpacks to more than 200 MB is refused by its own list', w.row('acme.notes'));

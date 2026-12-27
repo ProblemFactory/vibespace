@@ -105,15 +105,15 @@ export async function openPluginUpdateDialog(app, id) {
     const said = el('div', 'plugin-update-said'); said.setAttribute('role', 'status');
     const cancel = button('mounts-btn', w.go ? t('Cancel') : t('Close'), () => close()), bs = [cancel];
     if (w.skip) bs.unshift(button('mounts-btn plugin-update-skip', t('Skip this version'), async () => {
-      busy(true); const r = await post('skip', { key: w.skip });
+      busy(); const r = await post('skip', { key: w.skip });
       if (r?.ok) { close(); return; }
-      busy(false); say(heldWordsOf(r) || (r?.code === 'news_moved_on' ? t('Something else was found since. Look at the plugin’s row.') : r ? r.error || t('Failed') : SILENT), true);
+      free(); say(heldWordsOf(r) || (r?.code === 'news_moved_on' ? t('Something else was found since. Look at the plugin’s row.') : r ? r.error || t('Failed') : SILENT), true);
     }));
     if (w.go) bs.push(button('mounts-btn mounts-btn-primary plugin-update-go', w.go.label, () => go(f, w)));
-    const busy = (on) => { for (const b of bs) if (b !== cancel) b.disabled = on; };
+    const acts = () => bs.filter((b) => b !== cancel), busy = () => { for (const b of acts()) b.disabled = true; }, free = () => { for (const b of acts()) b.disabled = false; };   // while a press is on its way
     const say = (text, bad = false) => { said.className = `plugin-update-said${bad ? ' plugin-cfg-warn' : ' plugin-cfg-hint'}`; said.textContent = text; };
     const go = async () => {
-      busy(true); say(t('Updating {id}…', { id: name })); cancel.textContent = t('Close');   // closed: the update goes on, its end is a toast
+      busy(); say(t('Updating {id}…', { id: name })); cancel.textContent = t('Close');   // closed: the update goes on, its end is a toast
       setGoing(id, true);
       const r = await post('update', { expect: f.print, consent: w.go.consent });
       setGoing(id, false);
@@ -122,7 +122,7 @@ export async function openPluginUpdateDialog(app, id) {
       if (r?.code === 'plugin_moved_on' && !gone) { load(true); return; }
       const text = !r ? t('VibeSpace did not say how the update ended. Look at the plugin’s row.') : `${t('Could not update: {why}', { why: why(r) })}${r?.kept ? ` ${t('The version you have was not touched and goes on.')}` : ''}`;
       if (gone) { showToast(text, { type: 'error' }); return; }
-      busy(false); cancel.textContent = t('Cancel'); say(text, true);
+      free(); cancel.textContent = t('Cancel'); say(text, true);
     };
     body.replaceChildren(...parts, said, actions(...bs));
   };

@@ -49,6 +49,7 @@ const { validateManifest } = require('../plugin-manifest');
 const { SafeFs } = require('../safe-fs.js');   // a folder moved across disks is copied by the file pool's worker (moveDir)
 const { serviceEnv } = require('../agent-env.js');
 const { shredFile } = require('../secret-file.js');
+const { readExact } = require('../read-exact.js');   // THE counted reader (test-positional-read-census)
 const IR = require('../integration-registry.js'); // PURE: the credential's `why` in words (a locked vault, none set)
 const EK = require('../engine-kernel.js'); // PURE: THE ONE git-source grammar (gitSourceVerdict / gitRepoOf) — the kernel's credential verdict reads the same
 const N = require('../plugin-news.js'); // PURE: which release or tag an Update takes, which file of a release
@@ -598,7 +599,7 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
   /** the head of a text file of the staged package | '' (none, not a file) */
   const headOf = async (root, name) => {
     let fh = null;
-    try { fh = await fsp.open(path.join(root, name), 'r'); const b = Buffer.alloc(NOTES_READ), { bytesRead } = await fh.read(b, 0, NOTES_READ, 0); return b.subarray(0, bytesRead).toString('utf8'); }
+    try { fh = await fsp.open(path.join(root, name), 'r'); const b = Buffer.alloc(NOTES_READ); return b.subarray(0, await readExact(fh, b, 0, NOTES_READ, 0)).toString('utf8'); }
     catch (e) { if (e.code !== 'ENOENT' && e.code !== 'EISDIR') throw e; return ''; } finally { await fh?.close(); }
   };
   /** THE PACKAGE AN UPDATE WOULD TAKE NOW, read for the dialog and thrown away (row B-44c1): its manifest judged, its fingerprint, its kernel.json, and what

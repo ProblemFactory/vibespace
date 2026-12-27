@@ -68,8 +68,8 @@ function create({ news, save, held = () => false, ids, installed, asks, on = () 
     if (!items) return;
     const e = entry(id), r = rowOf(id); if (!r || r.state !== 'new') { items.end(id); return; }
     const have = haveOf(id), what = { name: have.name, version: r.version, have: said(have), key: r.key };
-    if (e.told && !(releaseOrder(r.version, e.told) > 0)) { items.follow(id, what); return; }   // told already; an item that still stands names what is there now (a branch that went on under the same number)
-    if (items.say(id, what)) e.told = r.version;
+    if (e.told && !(releaseOrder(r.version, e.told) > 0)) { items.retell(id, what); return; }   // told already; an item that still stands names what is there now (a branch that went on under the same number)
+    if (items.tell(id, what)) e.told = r.version;
   }
   /** one look over `which`; one at a time. `daily` = it counts as the day's look */
   function look(which = null, { daily = true } = {}) {

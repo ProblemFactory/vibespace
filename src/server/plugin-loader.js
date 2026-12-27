@@ -216,7 +216,8 @@ function create({ rootDir, app, broadcast = () => {}, agentEnv = () => ({ ...pro
     const rec = plugins.get(id), on = !!registry.enabled[id], had = new Map(capabilitySummary(rec && rec.manifest).map((i) => [i.id, i.params]));
     // a right is new when its row is, or when it names a path, a host, a tool that the row did not name: fewer of them are no new right
     const names = (params) => Object.values(params || {}).flatMap((v) => String(v).split(', ')), more = (i) => !had.has(i.id) || names(i.params).some((n) => !names(had.get(i.id)).includes(n));
-    const asks = capabilitySummary(pkg.manifest), rights = asks.filter((i) => i.id !== 'none' && more(i));
+    const agreed = capabilitiesHash(pkg.manifest) === ((registry.trust[id] || {}).capabilitiesHash || null);   // (a manifest that does not read names no rights: what was agreed to is no new one)
+    const asks = capabilitySummary(pkg.manifest), rights = agreed ? [] : asks.filter((i) => i.id !== 'none' && more(i));
     let kernel = null; try { kernel = pkg.kernel ? await kernelOf(id, pkg.kernel) : null; } catch (e) { log.warn?.(`[plugins] ${id}: what its new kernel weighs could not be told: ${e.message}`); }
     return { rights, asks, enabled: on, consent: on && asksConsent(id, pkg.manifest), kernel, runs: !!(rec && rec.child) };
   }

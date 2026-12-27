@@ -686,7 +686,7 @@ export function inboxModel(app) {
         if (r && r.ok) { if (pressSaid.delete(rec.id)) emit('todos', todos); return true; }   // the try runs: its end re-words the item, or it goes
         pressSaid.set(rec.id, { code: (r && typeof r.code === 'string' && r.code) || 'failed', sig: wordsSig(byId(rec.id) || rec) }); emit('todos', todos); return false;
       }
-      if (btn && btn.door === 'plugin-news') return answerPluginNews(app, rec.action, answer);   // row B-44c1: See what changed… / Skip this version
+      if (btn && btn.door === 'new-version') return answerPluginNews(app, rec.action, answer);   // row B-44c1: See what changed… / Skip this version
       if (btn && btn.door === 'terminal-move') return (await openTerminalMoveDialog(app, rec)) === 'moved';   // B-ca30 unit 2: Move now… (the confirm says first; the pressing page restarts it)
       if (btn && btn.door === 'connect') return !!(await app.openChannelConnect(String(rec.action.kind || ''), { flowId: typeof rec.action.flowId === 'string' ? rec.action.flowId : null }));   // B-8edd: the Connect dialog on the item's type, showing ITS sign-in
     }

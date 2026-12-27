@@ -15,7 +15,7 @@ function create({ getUserTodos, count = () => 0, log = () => { } }) {
   const todos = () => { try { return getUserTodos() || null; } catch { return null; } };
   const openOf = (t, id) => (t.forSession([ITEM_KEY]) || []).filter((i) => i && i.status === 'open' && i.action && i.action.type === TYPE && i.action.pluginId === id);
   /** file it, or the open one again with the newer version → true when it stands there (false: the tray cannot be read or is full, the next look says it) */
-  function say(id, { name, version, have, key }) {
+  function tell(id, { name, version, have, key }) {
     const t = todos(); if (!t || (typeof t.isHeldUnread === 'function' && t.isHeldUnread())) return false;
     const params = { name: String(name || id).slice(0, 60), version: String(version) }, was = { have: String(have || '') };
     try {
@@ -25,9 +25,9 @@ function create({ getUserTodos, count = () => 0, log = () => { } }) {
     } catch (e) { log(`[plugins] ${id}: its new version was not filed in For you: ${e.message}`); return false; }
   }
   /** the item that still stands, brought to what is there now: its presses name that. Closed by the person: nothing */
-  function follow(id, what) {
+  function retell(id, what) {
     const t = todos(); if (!t || (typeof t.isHeldUnread === 'function' && t.isHeldUnread())) return;
-    if (openOf(t, id).some((i) => i.action.key !== String(what.key || ''))) say(id, what);
+    if (openOf(t, id).some((i) => i.action.key !== String(what.key || ''))) tell(id, what);
   }
   /** what it said is over: updated, skipped, removed */
   function end(id) {
@@ -35,6 +35,6 @@ function create({ getUserTodos, count = () => 0, log = () => { } }) {
     if (typeof t.isHeldUnread === 'function' && t.isHeldUnread()) { if (typeof t.whenRead === 'function') t.whenRead(() => end(id), `the new version of ${id}`); return; }
     for (const i of openOf(t, id)) { try { t.setStatus(i.id, 'done', 'plugins'); } catch (e) { log(`[plugins] ${id}: its For-you item ${i.id} was not resolved: ${e.message}`); } }
   }
-  return { say, follow, end };
+  return { tell, retell, end };
 }
 module.exports = { create, ITEM_KEY, TYPE };
