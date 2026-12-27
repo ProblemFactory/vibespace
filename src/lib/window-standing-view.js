@@ -158,19 +158,20 @@ export function installWindowStanding(App) {
     },
     /** …AND UNDER IT WHAT STILL WAITS FOR THE CONVERSATIONS BEFORE (waitsLine), in a chat and in a terminal alike */
     _paintWaits(term, s, box, foot) {
-      const waits = s ? this._waitsUnseen(s) : null; if (!waits && !term._waitsEl) return;
+      const waits = s ? this._waitsUnseen(s, term) : null; if (!waits && !term._waitsEl) return;
       const nameOf = (id) => this._knownOf(id, s.webuiId).name, line = waits && waitsLine(waits, { chat: isChat(s), nameOf }), sig = line ? JSON.stringify(line) : '';
       if (sig === (term._waitsSig || '')) return;
       term._waitsSig = sig; term._waitsEl?.remove(); term._waitsEl = null;
       if (line) box.insertBefore(term._waitsEl = waitsEl(line, (id, at) => this._openBefore(s.webuiId, id, at)), foot || (term._standingEl ? term._standingEl.nextSibling : box.firstChild));
     },
-    /** what waits there and was not seen on this page: once that conversation stands open in a window of its own, its own bar says what waits for it, so this line is gone, closed again too, until more comes → the rows of `waitsBefore` it says, or null */
-    _waitsUnseen(s) {
-      const seen = this._waitsSeen ||= new Map(), open = new Set(), on = s.backend || 'claude', waits = Array.isArray(s.waitsBefore) ? s.waitsBefore : [];
-      for (const k of [...seen.keys()]) if (k.startsWith(`${s.webuiId} `) && !waits.some((w) => k === `${s.webuiId} ${w.id}`)) seen.delete(k);   // (nothing waits there any more: what comes from here on is new)
+    /** what waits there and was not seen on this page: once that conversation stands open in a window of its own, its own bar says what waits for it, so this line is gone, closed again too, until more comes → the rows of `waitsBefore` it says, or null.
+     *  What was seen is kept with the window (`term`), and goes with it */
+    _waitsUnseen(s, term) {
+      const seen = term._waitsSeen ||= new Map(), open = new Set(), on = s.backend || 'claude', waits = Array.isArray(s.waitsBefore) ? s.waitsBefore : [];
+      for (const id of [...seen.keys()]) if (!waits.some((w) => w.id === id)) seen.delete(id);   // (nothing waits there any more: what comes from here on is new)
       if (!waits.length) return null;
       for (const [winId, w] of this.wm?.windows || []) { const spec = w && w._openSpec; if (spec && (spec.backend || 'claude') === on && this.sessions?.get(winId)?.sessionId !== s.webuiId) open.add(spec.backendSessionId); }
-      const list = waits.filter((w) => { const k = `${s.webuiId} ${w.id}`, had = seen.get(k) || 0; if (open.has(w.id) || w.n < had) seen.set(k, w.n); return w.n > (seen.get(k) || 0); });
+      const list = waits.filter((w) => { const had = seen.get(w.id) || 0; if (open.has(w.id) || w.n < had) seen.set(w.id, w.n); return w.n > (seen.get(w.id) || 0); });
       return list.length ? list : null;
     },
     /** a press on its name: that conversation, to be read, as from the line «Cleared» of a chat */

@@ -17979,6 +17979,8 @@ export default {
   "{n} notices are waiting — not resumed: {why}": "{n} 件の通知が待っています — 再開しませんでした：{why}",
   "1 notice is waiting — not resumed: {why}": "1 件の通知が待っています — 再開しませんでした：{why}", // r7934 (4): one notice (lane nl-mounts)
   "it was ended on purpose, and none of them may resume it": "意図的に終了されており、どれも再開を許可されていません",
+  "a person cleared this conversation; what waits for it is there when somebody opens it": "この会話はクリアされました。待っている内容は残っており、会話を開けば見られます",
+  "its terminal went on with another conversation; what waits for it is there when somebody opens it": "この会話のターミナルは別の会話に移りました。待っている内容は残っており、会話を開けば見られます",
   "how it ended is not known": "どのように終了したか分かりません",
   "Antigravity stopped after the vendor's error: «{error}». Resume it to continue.": "Antigravity はベンダーのエラーのあと停止しました：「{error}」。再開すれば続けられます。", // B-882d (lane nl-mounts, r7552 / r7701 (3))
   "Stopped after the vendor's error: «{error}». A message waiting for it may start it once.": "ベンダーのエラーのあと停止しました：「{error}」。待っているメッセージで一度だけ起動することがあります。", // B-882d (lane nl-mounts, r7552 / r7701 (3))

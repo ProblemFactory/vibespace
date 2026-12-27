@@ -13,6 +13,7 @@ const SR = require('../store-read.js');
 const HOLD = require('../store-read-hold.js');
 const { costBegins } = require('../cost-segments.js');
 const STANDS = require('../window-standing.js');
+const { addressableId } = require('../claude-lock-capture.js');
 
 const MAX = 2000, NAME_MAX = 300;   // (a line is some 150 bytes; the ones noted first go)
 const CHAIN = 100;   // …so many clears are gone back over, one behind the other, for what still waits before them
@@ -68,7 +69,7 @@ function create({ dataDir, writer = null, log = (l) => console.warn(l), now = ()
       const out = []; for (let r = rows.get(idIn(session)); r && out.length < CHAIN && !out.some((x) => x.id === r.before); r = rows.get(r.before)) out.push({ id: r.before, name: r.name });
       return out;
     },
-    /** was conversation `id` left by a clear → when, or null */
+    /** was conversation `id` left by a clear → when it last was, or null */
     leftAt(id) { let at = null; for (const r of rows.values()) if (r.before === id) at = r.at; return at; },
     stop() { hold.stop(); },
     file: FILE,
@@ -97,28 +98,26 @@ function told(session, id, { id: was, name = '', spoken = true, late = false }) 
 }
 
 const begunAtClear = (session) => (store ? store.begun(session) : null);
-/** THE CONVERSATIONS THAT STOOD BEFORE THE ONE THIS WINDOW RUNS, the newest first → [{ id, name, chat }]. By the lines kept here (`chat`: it was cleared in a chat; a window that was started again since, or opened on that conversation later, says the same), and by what
- *  the window itself let go: a terminal's have no line, and neither has a clear whose line was lost with the hub */
+/** THE CONVERSATIONS THAT STOOD BEFORE THE ONE THIS WINDOW RUNS, the newest first → [{ id, name }]. By the lines kept here (a window that was started again since, or opened on that conversation later, says the same), and by what
+ *  the window itself let go: a terminal's have no line, and neither has a clear whose line was lost with the hub. A fork that waits for its first message shows the id of the one it came from: that is no conversation of its own, and
+ *  what stood before that one is not said there (the rule of src/server/stash-handover.js summaryFor) */
 function beforeOf(session) {
-  const lines = new Map((store ? store.chain(session) : []).map((x) => [x.id, x.name])), ids = new Set([...STANDS.leftOf(session), ...lines.keys()]), chat = STANDS.saysFor(session); ids.delete(idIn(session));
-  return [...ids].map((id) => ({ id, name: lines.get(id) || '', chat: chat || lines.has(id) }));
+  if (STANDS.heldIdOf(session) && !addressableId(session)) return [];
+  const lines = new Map((store ? store.chain(session) : []).map((x) => [x.id, x.name])), ids = new Set([...STANDS.leftOf(session), ...lines.keys()]); ids.delete(idIn(session));
+  return [...ids].map((id) => ({ id, name: lines.get(id) || '' }));
 }
-/** HOW THE CONVERSATION OF `key` WAS LEFT, WHERE ITS WINDOW WENT ON WITHOUT IT (主开发 r18488). No record of an end is kept of it, for that window lives on; but whoever cleared it ended it by hand, so it is woken as
- *  one that was ended on purpose is: by a job or a schedule that has the person's permission, and by nothing else. Where it worked is that window's, while one stands; else the start finds it by its own file
- *  → the facts of an end as src/server/resume-line.js keptFacts has them, or null: nothing here says so */
-function leftFacts(key, sessions = []) {
+/** WAS THE CONVERSATION OF `key` LEFT BEHIND THE END THAT IS ON RECORD OF IT (主开发 r18506; the owner's word of 2026-12-27: no turn begins by itself)? A wake asks it (src/server/delivery-wake.js). Nothing that waits for the conversation before a
+ *  clear starts it, no message, no job and no schedule with the person's permission either: it is there when somebody opens it. Its window lives on, so no end is on record of it, or one from before, where it was opened again and cleared
+ *  before a turn of it ended well. `ended`: when that end was. Of the two times one that is not known counts as left since → 'cleared' (in a chat) | 'went_on' (in a terminal) | null: nothing here says so, or it runs again in a window */
+function leftSince(key, ended = 0, sessions = []) {
   const k = String(key || ''), i = k.indexOf(':'), backend = k.slice(0, i), id = i > 0 ? k.slice(i + 1) : ''; if (!idOk(id)) return null;
-  let on = null, chat = false; for (const s of sessions) { const x = s && (s.backend || 'claude') === backend ? beforeOf(s).find((b) => b.id === id) : null; if (x) { on = s; chat = x.chat; break; } }
-  const at = store && STANDS.saysFor({ mode: 'chat', backend }) ? store.leftAt(id) : null; if (!on && at === null) return null;
-  return { goal: 'unknown', queue: null, timerMark: null, mode: on && !chat ? 'terminal' : 'chat', cwd: on ? on.cwd || null : null, ...(on ? { hostId: on.host || null } : {}), permission: null, openedIn: '', kept: true, ended: true, run: null, stopReason: 'ended',
-    stoppedAt: at || (on && STANDS.leftOf(on)[0] === id && Number(on._letGoAt)) || null, closedAt: null, endedBy: { kind: 'person', wentOn: true }, accountId: on ? on._accountId || null : null, afterError: null, deadFacts: null, byItself: null };
+  const on = [...sessions].filter((s) => s && (s.backend || 'claude') === backend); if (on.some((s) => addressableId(s) === id)) return null;
+  const since = (at) => !(ended > 0) || !(at > 0) || at > ended, at = store && STANDS.saysFor({ mode: 'chat', backend }) ? store.leftAt(id) : null; if (at !== null && since(at)) return 'cleared';
+  for (const s of on) {
+    const gone = STANDS.leftOf(s), chat = STANDS.saysFor(s); if (!gone.includes(id) || (chat && at !== null)) continue;   // (a chat's line above has the time)
+    if (since(gone[0] === id ? Number(s._letGoAt) : 0)) return chat ? 'cleared' : 'went_on';   // (the window keeps the time of the newest alone)
+  }
+  return null;
 }
 
-/** …and the reader a wake asks (src/server/delivery-wake.js `factsOf`): one that could not be read (`read`) stays that. A record of an earlier end is there still where the conversation was opened again and cleared before a turn of it ended
- *  well: of the two the later one tells how it ended, and the rest of the record stands */
-const leftFactsOver = ({ read, activeSessions }) => async (key) => {
-  const f = await read(key), left = f && f.unread ? null : leftFacts(key, activeSessions ? activeSessions.values() : []); if (!left || !(f && f.kept)) return left || f;
-  return (left.stoppedAt || 0) > (f.closedAt || f.stoppedAt || 0) ? { ...f, stopReason: left.stopReason, stoppedAt: left.stoppedAt, closedAt: null, endedBy: left.endedBy, afterError: null, deadFacts: null, byItself: null } : f;
-};
-
-module.exports = { create, install, told, begunAtClear, beforeOf, leftFactsOver, recordOf, MAX, NAME_MAX };
+module.exports = { create, install, told, begunAtClear, beforeOf, leftSince, recordOf, MAX, NAME_MAX };

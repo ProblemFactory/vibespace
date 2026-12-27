@@ -231,12 +231,20 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     const d = getDeliver(), jm = jobsReady();
     try { return ((d && typeof d.stashCount === 'function') ? d.stashCount(cid) : 0) + ((jm && typeof jm.notifCount === 'function') ? jm.notifCount(cid) : 0) + ((d && typeof d.retryWaitingCount === 'function') ? d.retryWaitingCount(cid) : 0); } catch { return 0; }
   }
+  /** …is the whole of it read now? One of the three may be held (its file cannot be read, or a hub that has just started has not read it yet), and then the sum is too small (主开发 r18506). Each lift sends the list of live windows again:
+   *  the two of the ladder by themselves, the jobs' by this ask, once */
+  let atRead = false;
+  function countsAll() {
+    const d = getDeliver(), jm = jobsReady(); if (d && ((typeof d.stashHeld === 'function' && d.stashHeld()) || (typeof d.retryHeldState === 'function' && d.retryHeldState()))) return false;
+    if (atRead || !jm || typeof jm.afterRead !== 'function') return !atRead;
+    let now = true; atRead = true; jm.afterRead(() => { atRead = false; if (!now) changed(); }, { notices: true }); now = false; return !atRead;
+  }
   const runningCids = () => { const live = new Set(); for (const s of activeSessions.values()) { const c = cidOf(s); if (c) live.add(c); } return live; };
   /** WHAT WAITS FOR THE CONVERSATIONS THIS WINDOW WENT ON FROM (row B-8656, 主开发 r18488): what was started before a clear stays with the conversation that started it, the new one is told nothing, and the window
-   *  says so in one line (src/lib/window-standing-view.js waitsLine). By the one count, of each that runs nowhere here, the newest first → [{ id, n, name? }] | null: nothing waits */
+   *  says so in one line (src/lib/window-standing-view.js waitsLine). By the one count, of each that runs nowhere here, the newest first → [{ id, n, name? }] | null: nothing waits, or a number could be too small now */
   function waitsBefore(s) {
-    const out = []; let live = null;
-    for (const { id, name } of beforeOf(s)) {
+    const out = [], before = beforeOf(s); let live = null; if (!before.length || !countsAll()) return null;
+    for (const { id, name } of before) {
       const n = countOf(id); if (!n || (live ||= runningCids()).has(id)) continue;
       out.push({ id, n, ...(name ? { name } : {}) });
     }

@@ -44,6 +44,9 @@ Three independent audiences:
      ONLY by a job or schedule carrying the person's GRANT («may resume its conversation
      after that conversation was ended on purpose»); without it the result WAITS for the
      next time it runs, and the job's journal says why and who ended it;
+   - **a person cleared it** (`/clear`: its window went on with a new conversation) ⇒ it is
+     resumed by nothing, grant or not: what you started stays with the conversation before
+     the clear, and its results are there when somebody opens it;
    - **no record of how it ended** ⇒ it waits.
    Before it resumes, the account's limit and the spend ceiling are asked for that one
    turn; at most two conversations start at a time. The turn ends with «This conversation

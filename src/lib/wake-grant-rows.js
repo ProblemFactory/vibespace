@@ -105,6 +105,8 @@ export function waitingWords(w, fmt) {
 /** a refusal's code in the person's words (the ended row's «— not resumed: {why}», the resumed window's «— but …») */
 export function refusalWords(code, x = null) {   // `x` = the answer's own facts (its pool)
   return code === 'ended_on_purpose' ? t('it was ended on purpose, and none of them may resume it')
+    : code === 'cleared' ? t('a person cleared this conversation; what waits for it is there when somebody opens it')   // row B-8656 (src/delivery-wake.js LEFT_WHY): no word of a permission here, for none starts it
+    : code === 'went_on' ? t('its terminal went on with another conversation; what waits for it is there when somebody opens it')
     : code === 'ended_unknown' ? t('how it ended is not known')
       : code === 'ended_by_itself' ? t('it ended by itself — resume it yourself')   // B-882d's wider gap: the row's own sentence says how and when
       : code === 'stopped_again' ? t('it stopped again before any turn of it ended well, after the vendor\'s error had stopped it — resume it yourself')   // B-882d

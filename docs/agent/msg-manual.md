@@ -214,9 +214,9 @@ A message to a conversation that was archived (or is gone) is never "waiting": `
 A `--wake` that names ONE stopped conversation (`send <agent> --wake`, `dispatch`, an @name of one member) is OWED a resume:
 the wake line says `held (not billed yet) — <name>: the conversation was ended — if it was resumed under another id since,
 nothing is started for this: write to the one that goes on; if a restart ended it, it is resumed and gets this as a turn; if it was
-ended on purpose, this waits for its next turn` (the one that goes on is in `vibespace-msg list` while it runs and you may reach it). Only a conversation a RESTART ended is resumed by a
+ended on purpose, this waits for its next turn; if a person cleared it, nothing starts it, and this is there when somebody opens it` (the one that goes on is in `vibespace-msg list` while it runs and you may reach it). Only a conversation a RESTART ended is resumed by a
 peer (one turn, through the hub's line, after the account's limit and the spend ceiling are asked); one ended on purpose — by a
-person or an agent — is never resumed by your message. Nor is one that a program VibeSpace does not know runs just now, or
+person or an agent — is never resumed by your message, nor is one that a person cleared. Nor is one that a program VibeSpace does not know runs just now, or
 may run (somebody went on with it by hand), nor one where nobody could look for such a program: a wake ends no program. You are told
 of each of the two once, on your next turn; the message is kept, and VibeSpace looks again by itself. A wake to several members (a whole group's `--wake`, «always», an
 invite) never resumes anyone: you are told `k member(s) are ended; this rides their next turn`.

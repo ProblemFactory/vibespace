@@ -17980,6 +17980,8 @@ export default {
   "{n} notices are waiting — not resumed: {why}": "有 {n} 条通知在等它——未恢复：{why}",
   "1 notice is waiting — not resumed: {why}": "有 1 条通知在等它——未恢复：{why}", // r7934 (4): one notice (lane nl-mounts)
   "it was ended on purpose, and none of them may resume it": "它是被有意结束的，这些内容都无权恢复它",
+  "a person cleared this conversation; what waits for it is there when somebody opens it": "有人清空了这个对话；等它的内容都留着，打开它就能看到",
+  "its terminal went on with another conversation; what waits for it is there when somebody opens it": "它的终端已转到另一个对话；等它的内容都留着，打开它就能看到",
   "how it ended is not known": "不知道它是怎么结束的",
   "Antigravity stopped after the vendor's error: «{error}». Resume it to continue.": "Antigravity 在服务方报错后停止了：「{error}」。恢复它即可继续。", // B-882d (lane nl-mounts, r7552 / r7701 (3))
   "Stopped after the vendor's error: «{error}». A message waiting for it may start it once.": "在服务方报错后停止：「{error}」。等着它的消息可能会让它启动一次。", // B-882d (lane nl-mounts, r7552 / r7701 (3))

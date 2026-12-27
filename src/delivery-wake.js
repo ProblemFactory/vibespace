@@ -128,14 +128,14 @@ function endedHow(m = null) {
   if (reason === BY_ITSELF_REASON) return { kind: 'by_itself', at, by: null, name: null, why: byItselfWhy(m.byItself, at) };
   if (reason === MAY_RUN_REASON) { const k = m.mayRun && typeof m.mayRun === 'object' ? m.mayRun : {}; return { kind: 'may-run', at, by: null, name: null, pid: Number.isSafeInteger(k.pid) && k.pid > 0 ? k.pid : null, machine: k.machine ? String(k.machine) : (m.host ? String(m.host) : null) }; }   // B-0bd4 U2
   const e = m.endedBy && typeof m.endedBy === 'object' ? m.endedBy : null;
-  if (reason === ENDED_REASON) return { kind: e && e.kind === 'agent' ? 'agent' : e && e.kind === 'person' ? 'person' : 'on_purpose', at, by: e && (e.actorId || e.by) ? String(e.actorId || e.by) : null, name: e && e.name ? String(e.name) : null, ...(e && e.wentOn === true ? { wentOn: true } : {}) };   // piece 3's endedBy {kind, actorId, name} · `wentOn` (row B-8656): its window went on without it, src/server/cleared-line.js leftFacts
+  if (reason === ENDED_REASON) return { kind: e && e.kind === 'agent' ? 'agent' : e && e.kind === 'person' ? 'person' : 'on_purpose', at, by: e && (e.actorId || e.by) ? String(e.actorId || e.by) : null, name: e && e.name ? String(e.name) : null };   // piece 3's endedBy {kind, actorId, name}
   return { kind: 'unknown', at, by: null, name: null, why: `its record says «${reason}», not a restart` };
 }
 
 /** who ended it, in the words the journal and the sender read (agent-facing English; the page renders its own) */
 function whoEnded(how) {
   if (!how) return 'someone';
-  if (how.kind === 'person') return how.wentOn ? 'a person (its window went on with another conversation)' : 'a person (Terminate)';
+  if (how.kind === 'person') return 'a person (Terminate)';
   if (how.kind === 'agent') return how.name ? `the agent «${how.name}»` : 'an agent';
   if (how.kind === 'on_purpose') return 'a person or an agent (the record does not say which)';
   return 'an unknown cause';
@@ -173,6 +173,10 @@ function endedRule(how, deliveries = []) {
   if (h.kind === 'may-run') return { ok: false, code: 'may_run', why: `it was not stopped: ${h.pid ? `pid ${h.pid}` : 'its agent CLI'} on ${h.machine || 'its machine'} may still be running it — it waits until a Resume there is admitted (that pid read gone; a look first: only this conversation\'s agent CLI is ever ended)` };
   return { ok: false, code: 'ended_unknown', why: `${h.why || 'how it ended is not known'} — it waits until it is resumed` };
 }
+
+/** row B-8656 (主开发 r18506; the owner, 2026-12-27: what was started before a clear stays with the conversation before it, and no turn begins by itself): ITS WINDOW WENT ON WITHOUT IT. Nothing that waits for it starts it, no
+ *  job and no schedule with the person's grant either, whatever an earlier end left on record. The code (src/server/cleared-line.js leftSince) → the words toward an agent and the journal */
+const LEFT_WHY = Object.freeze({ cleared: 'a person cleared this conversation; what waits for it is there when somebody opens it', went_on: 'its terminal went on with another conversation; what waits for it is there when somebody opens it' });
 
 /**
  * THE ROWS THE PERSON'S DOORS LIST (the Terminate confirm, the proposal card — 主开发 05:02Z): `facts` = one per registered job or
@@ -220,7 +224,7 @@ const FRAME_TAIL = 'This conversation had been ended and was resumed to hand you
 function senderWords(outcome, { why = '', count = 0 } = {}) {
   switch (outcome) {
     case 'resuming': return 'the conversation was ended — it is being resumed and gets this as a turn';
-    case 'owed': return 'the conversation was ended — if it was resumed under another id since, nothing is started for this: write to the one that goes on; if a restart ended it, it is resumed and gets this as a turn; if it was ended on purpose, this waits for its next turn';
+    case 'owed': return 'the conversation was ended — if it was resumed under another id since, nothing is started for this: write to the one that goes on; if a restart ended it, it is resumed and gets this as a turn; if it was ended on purpose, this waits for its next turn; if a person cleared it, nothing starts it, and this is there when somebody opens it';
     case 'unreachable': return 'the machine this conversation runs on cannot be reached — this is kept and goes out when it replies';   // B-2566's remainder
     case 'refused': return `the conversation was ended — it was not resumed (${why || 'refused'}); this waits for its next turn`;
     case 'failed': return `the conversation was ended — the resume failed (${why || 'unknown'}); this waits for its next turn`;
@@ -293,4 +297,4 @@ function repeatMark(held) { return !held || held.maybeDelivered !== true ? '' : 
  *  old id nothing waits that could be counted — and a person looking at the earlier row still has to learn why nothing started it (主开发 r16961 (c)). */
 const SAID_ALONE = new Set(['id_changed', 'id_not_shown', 'still_runs_there', 'look_unheard']);   // (the last two, row B-de11: a program that VibeSpace does not know runs it, or nobody could look)
 
-module.exports = { SAID_ALONE, sentUnanswered, mayHaveRead, readMark, repeatMark, WAKE_REASONS, peerLead, resumedRefusedLine, JOB_KINDS, RESTART_REASON, ENDED_REASON, AFTER_ERROR_REASON, BY_ITSELF_REASON, GRANT_FIELD, GRANT_REFUSAL, GRANT_REFUSAL_CREATE, owesWake, endedHow, endedRule, whoEnded, wakeChoiceRows, deliveryResumeVerdict, gate, FRAME_TAIL, senderWords, journalWords, waitingRow, resumedLine };
+module.exports = { LEFT_WHY, SAID_ALONE, sentUnanswered, mayHaveRead, readMark, repeatMark, WAKE_REASONS, peerLead, resumedRefusedLine, JOB_KINDS, RESTART_REASON, ENDED_REASON, AFTER_ERROR_REASON, BY_ITSELF_REASON, GRANT_FIELD, GRANT_REFUSAL, GRANT_REFUSAL_CREATE, owesWake, endedHow, endedRule, whoEnded, wakeChoiceRows, deliveryResumeVerdict, gate, FRAME_TAIL, senderWords, journalWords, waitingRow, resumedLine };

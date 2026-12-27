@@ -1522,6 +1522,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     handRetry();
     scheduleRetry();
     follows.followSoon();   // row B-8893: an id may have changed before this file read
+    stashChanged(null);   // row B-8656: a window says how much waits for the conversation before a clear only while all of it can be read (stash-handover.js waitsBefore)
   }
   function onRetry(fn) { if (typeof fn !== 'function') return () => { }; retryListeners.add(fn); return () => retryListeners.delete(fn); }
   /** `fn(ev, cid, entry, extra)` — parked | attempt | delivered | fell; for `fell` a listener answering `true` TOOK
