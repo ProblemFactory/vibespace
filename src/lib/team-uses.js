@@ -31,7 +31,7 @@ const CUT = { cut: () => t('Take back'), keep: () => t('Not for this one'), prop
 
 /**
  * The part of one team's page. `drawn()`: something here is to be drawn anew; `props(key)`: that conversation's Properties, at what it may use; `press`: a button as that page draws it.
- * → { button(m), html(m), act(name, el), heard(), only(keys), drop() }
+ * → { button(m), html(m), show(key, on): opened or closed without a press, act(name, el), heard(), only(keys), drop() }
  */
 export function usesOf(teamId, { drawn, props, press, leadOf }) {
   const url = `/api/teams/${encodeURIComponent(teamId)}/uses`, open = new Map(); let timer = null, closed = false;
@@ -56,8 +56,9 @@ export function usesOf(teamId, { drawn, props, press, leadOf }) {
   }
 
   const ACTS = { cut: 'cut', keep: 'keep', let: 'let' };
+  const show = (key, on) => { if (!on) open.delete(key); else if (!open.has(key)) { open.set(key, { data: null, no: null, turn: 0, busy: false }); read(key); } };
   async function act(name, el) {
-    if (name === 'uses') { const key = el.closest('[data-key]').dataset.key; if (open.has(key)) open.delete(key); else { open.set(key, { data: null, no: null, turn: 0, busy: false }); read(key); } return drawn(); }
+    if (name === 'uses') { const key = el.closest('[data-key]').dataset.key; show(key, !open.has(key)); return drawn(); }
     const key = el.closest('.team-w-use').dataset.of, st = open.get(key), what = el.closest('[data-what]')?.dataset.what; if (!st) return undefined;
     if (name === 'use-again') return read(key); if (name === 'use-props') return props(key); if (st.busy) return drawn(true); st.busy = true;
     const body = name === 'use-shares' ? { member: key, act: el.checked ? 'shares' : 'shares_nothing' } : { member: key, act: ACTS[name.slice(4)], what };
@@ -70,5 +71,5 @@ export function usesOf(teamId, { drawn, props, press, leadOf }) {
   }
   /** the members there are now: what stood open for one that is gone goes with it */
   const only = (keys) => { for (const key of open.keys()) if (!keys.includes(key)) open.delete(key); };
-  return { button, html, act, heard, only, drop() { closed = true; clearTimeout(timer); try { sync?.off('grants', '*', onGrant); } catch { /* none */ } } };
+  return { button, html, show, act, heard, only, drop() { closed = true; clearTimeout(timer); try { sync?.off('grants', '*', onGrant); } catch { /* none */ } } };
 }

@@ -24,10 +24,14 @@ export const rightName = (act) => (Object.hasOwn(RIGHT, act) ? RIGHT[act][0]() :
 /** over whom a row says it is, in words */
 const reach = (over, nameOf) => (over === 'team' ? t('the whole team') : and(list(over).map((k) => (k === OWN ? t('those it opens') : nameOf(k)))));
 
+/** WHAT ONE MAY DO TO THE OTHERS → [{ name, over: whom, in words ('': a right that is over nobody), pass: it may pass it on, by: the member that gave it | null: it has it from the lead's place }] */
+export function rightsList(m, nameOf) {
+  const r = m.rights || {}, one = (x, by) => ({ name: rightName(x.act), over: free(x.act) ? '' : reach(x.over, nameOf), pass: !!x.pass, by });
+  return [...list(r.rows).map((x) => one(x, null)), ...list(r.by).map((x) => one(x, nameOf(x.by)))];
+}
 /** THE CHIPS of one member: a right each, with whom it is over, whose it is where another member gave it, and whether it may be passed on; none is said too */
 export function rightChips(m, nameOf) {
-  const r = m.rights || {}, chip = (x, by) => `<span class="team-w-chip">${escHtml([rightName(x.act), free(x.act) ? '' : reach(x.over, nameOf), by ? t('from “{name}”', { name: nameOf(by) }) : '', x.pass ? t('may pass it on') : ''].filter(Boolean).join(' · '))}</span>`;
-  const all = [...list(r.rows).map((x) => chip(x, null)), ...list(r.by).map((x) => chip(x, x.by))];
+  const chip = (x) => `<span class="team-w-chip">${escHtml([x.name, x.over, x.by ? t('from “{name}”', { name: x.by }) : '', x.pass ? t('may pass it on') : ''].filter(Boolean).join(' · '))}</span>`, all = rightsList(m, nameOf).map(chip);
   return `<div class="team-w-chips">${all.join('') || `<span class="team-w-none">${escHtml(t('Manages nobody'))}</span>`}</div>`;
 }
 /** may it open, direct or end others by a right of its own? `acts`: one of these */

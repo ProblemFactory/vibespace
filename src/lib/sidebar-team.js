@@ -3,7 +3,7 @@
 // The cards are the list's own cards: what a conversation shows and does there, it shows and does here. A member that waits for the person is said on the lead's card while the team is folded. A turn that begins or a question
 // that is left redraws no list: what the lead's card says of its members is written anew by itself (_teamsNow).
 // A PRESS ON SUCH A CARD OPENS THE TEAM'S TALK (./team-talk.js): the lead's in the room of all, a member's in its own, where its chat is a press away. How much is new there stands on the lead's card.
-import { t as tr } from './i18n.js';
+import { t as tr, tc } from './i18n.js';
 import { showConfirmDialog, showToast } from './utils.js';
 import { track } from './telemetry-client.js';
 import { sameConversation, liveIdOf } from '../task-membership.js';
@@ -65,7 +65,7 @@ export function installSidebarTeam(Sidebar) {
       const line = this._teamLine([...members, ...hidden]), of = !line.n ? tr('No members yet') : line.busy ? tr('Members: {n}, at work: {m}', { n: line.n, m: line.busy }) : tr('Members: {n}', { n: line.n }), words = hidden.length ? `${of} · ${tr('hidden by the filter: {n}', { n: hidden.length })}` : of, told = newsOf(roomsOf(this._teamTalks() || {}, team));
       if (fold.textContent !== words) fold.textContent = words; mark('badge-team-waits', !open && line.waits ? tr('waits for you') : '', tr('Members that wait for you: {n}', { n: line.waits })); mark('badge-team-news', told ? String(told) : '', tr('New lines in the team’s talk: {n}', { n: told }), toNews);
     };
-    fold.setAttribute('aria-expanded', String(open)); row.append(fold, button('team-go', tr('Open the team'), () => this.app.openTeam?.(team.id))); lines?.appendChild(row); el._teamNow();
+    fold.setAttribute('aria-expanded', String(open)); row.append(fold, button('team-go', tc('team', 'Chart'), () => this.app.openTeam?.(team.id, { tab: 'chart' }))); lines?.appendChild(row); el._teamNow();
     if (lead) this._cardTalks(card, lead, team.id, 'all'); row.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); this._showTaskContextMenu(e.clientX, e.clientY, team.id); });
     el.appendChild(card); if (open) el.appendChild(this._teamMembers(faces)); if (drop) drop(el, team.id, card); return el;
   };

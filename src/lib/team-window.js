@@ -1,5 +1,5 @@
-// A TEAM'S OWN PAGE (row B-5418; 主开发 r18278 / r18281 / r18288 after the owner's picture, lane bl-design): a window beside the chats, one a team. Two tabs: its members, and its settings, which hold from the moment
-// they are changed. What the group is (its name, where it belongs, what it is about) is read from the page's own list and written by the group's own door; who is in it, the limits and what the person allowed is asked of
+// A TEAM'S OWN PAGE (row B-5418; 主开发 r18278 / r18281 / r18288 after the owner's picture, lane bl-design): a window beside the chats, one a team. Three tabs: its chart (./team-chart-view.js), its members, and its settings,
+// which hold from the moment they are changed. What the group is (its name, where it belongs, what it is about) is read from the page's own list and written by the group's own door; who is in it, the limits and what the person allowed is asked of
 // GET /api/teams/:id, at the opening and whenever the group or one of its conversations moved.
 // WHAT THE PERSON DOES WITH A MEMBER is what a conversation's card does, by the same doors (./session-card.js): open, stop, resume, archive. WHO LEADS is changed here alone, over the one this page showed.
 import { escHtml, fetchJson, showConfirmDialog, showToast } from './utils.js';
@@ -16,8 +16,10 @@ import { limitsEditor, mostWords } from './team-limits.js';
 import { cannotLead, teamNo, uiName } from './team-words.js';
 import { usesOf } from './team-uses.js';
 import { askRights, managesSome, rightChips, speaksFirst } from './team-managing.js';
+import { chartOf } from './team-chart-view.js';
+import { teamFeed } from './team-feed.js';
 
-const TABS = ['members', 'settings'];
+const TABS = ['chart', 'members', 'settings'];   // (the first is where a page opens that nobody asked a tab of)
 const LIST_MS = 300;   // a burst of lists is one look
 const url = (id, tail = '') => `/api/teams/${encodeURIComponent(id)}${tail}`;
 const ask = (id, tail, body, method = 'POST') => fetchJson(url(id, tail), { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -71,12 +73,12 @@ export function openTeam(app, id, { syncId, tab } = {}) {
   if (had) { app.wm.revealWindow(had.id, { replay: !!syncId }); if (TABS.includes(tab)) had._teamTab(tab); return had; }
   const task = () => { const g = sidebar._taskById(id); return g && isTeam(g) ? g : null; };
 
-  const openSpec = { action: 'openTeam', teamId: id }; let at = TABS.includes(tab) ? tab : 'members'; if (at !== 'members') openSpec.tab = at;
+  const openSpec = { action: 'openTeam', teamId: id }; let at = TABS.includes(tab) ? tab : TABS[0]; if (at !== TABS[0]) openSpec.tab = at;
   const win = app.wm.createWindow({ title: task()?.title || t('Team'), type: 'team', syncId, openSpec, width: 760, height: 620 }); win._teamId = id;
   const root = document.createElement('div'); root.className = 'team-w';
   root.innerHTML = '<div class="team-w-head"></div><div class="sidebar-subtabs team-w-tabs" role="tablist"></div><div class="team-w-body"></div>'; win.content.appendChild(root);
   const head = root.querySelector('.team-w-head'), tabs = root.querySelector('.team-w-tabs'), body = root.querySelector('.team-w-body');
-  let facts = null, no = null, known = false, turn = 0, closed = false, timer = null, sheet = null;   // `facts`: the hub's answer; `no`: why there is none; `known`: it stood on this page's list, which hears of a new one a moment after the hub's answer; `sheet`: the settings as they are drawn, kept while something else stands there, with what was typed in them
+  let facts = null, no = null, known = false, turn = 0, closed = false, timer = null, sheet = null, chart = null;   // `facts`: the hub's answer; `no`: why there is none; `known`: it stood on this page's list, which hears of a new one a moment after the hub's answer; `sheet`: the settings as they are drawn, kept while something else stands there, with what was typed in them; `chart`: the picture, kept likewise
 
   // what each may use (./team-uses.js), under its line where it was asked for; where it was given by name is that conversation's Properties
   const uses = usesOf(id, { press, leadOf: () => facts && facts.lead, drawn: (anew) => { if (anew && at === 'members') body._html = null; draw(); }, props: (key) => { const s = rowOf(sidebar, key); if (s) return app.openSessionProps(s, { section: 'may-use' }); return openChatOf(app, key, nameOf(app, facts.members.find((m) => m.key === key) || { key })); } });
@@ -85,7 +87,7 @@ export function openTeam(app, id, { syncId, tab } = {}) {
   async function read() {
     const mine = ++turn, r = await fetchJson(url(id)); if (closed || mine !== turn) return;
     if (r && r.code === 'no_team' && !task()) { if (!known && !syncId) showToast(teamNo(r), { type: 'error' }); app.wm.closeWindow(win.id); return; }
-    if (r && r.ok) { facts = r.team; no = null; uses.only(facts.members.map((m) => m.key)); uses.heard(); } else no = teamNo(r); draw();
+    if (r && r.ok) { facts = r.team; no = null; uses.only(facts.members.map((m) => m.key)); uses.heard(); chart?.heard(); } else no = teamNo(r); draw();
   }
   const agents = () => app._nsAgents?.() || [], models = (a) => app.getSessionOptions(a).models || [];
   const live = () => new Map((sidebar._webuiSessions || []).map((s) => [s.id, s]));
@@ -106,13 +108,15 @@ export function openTeam(app, id, { syncId, tab } = {}) {
   /** one of this team by its key, as the page calls it */
   const called = (key) => nameOf(app, facts.members.find((m) => sameConversation(m.key, key)) || { key });
   const byName = (m) => `<button type="button" class="team-w-name" data-act="open">${escHtml(nameOf(app, m))}</button>`;
+  /** the presses of one that does not lead: what its card does, and what is done to it here alone */
+  const doesTo = (m) => { const s = rowOf(sidebar, m.key), away = !!s && sidebar.isArchived(s); return `${s && !away ? (m.runs ? press('stop', t('Stop')) : press('resume', t('Resume'))) : ''}${s || !m.runs ? press('archive', away ? t('Unarchive') : t('Archive')) : ''}${m.runs && !away ? press('lead', facts.lead ? t('Let it lead…') : t('Let it lead')) : ''}${away ? '' : press('rights', t('Change its rights…'))}`; };
   function memberHtml(m, on) {
     const s = rowOf(sidebar, m.key), does = doing(m, on), away = !!s && sidebar.isArchived(s), says = [];
     if (m.more) says.push(`<div class="team-w-says">${m.more === 'unknown' ? escHtml(t('In which permission mode it runs is not known here, so it may do more without asking you than its lead.')) : `${escHtml(t('It may do more without asking you than its lead, until its next start.'))} ${press('restart', t('Restart now'))}`}</div>`);
     if (m.picked) says.push(`<div class="team-w-says">${escHtml(t('You picked its permission mode by hand, and that stands, whatever its lead may do.'))}</div>`);
     if (m.asks) says.push(`<div class="team-w-says">${escHtml(t('It asks you before each step: the mode of its lead is not one its agent has. A mode you pick for it in its chat stands.'))}</div>`);
     if (m.goneOn) says.push(`<div class="team-w-says">${escHtml(t('Its window was cleared and goes on as another conversation of this team.'))}</div>`);
-    const acts = `${s && !away ? (m.runs ? press('stop', t('Stop')) : press('resume', t('Resume'))) : ''}${s || !m.runs ? press('archive', away ? t('Unarchive') : t('Archive')) : ''}${m.runs && !away ? press('lead', facts.lead ? t('Let it lead…') : t('Let it lead')) : ''}${away ? '' : press('rights', t('Change its rights…'))}${uses.button(m)}`;
+    const acts = `${doesTo(m)}${uses.button(m)}`;
     return `<li class="team-w-m" data-key="${escHtml(m.key)}"><span class="team-dot" data-does="${(!away && does) || 'off'}" aria-hidden="true"></span><div class="team-w-who">${byName(m)}${inWord(does, away, m.runs)}${m.for ? `<div class="team-w-for">${escHtml(m.for)}</div>` : ''}${rightChips(m, called)}${says.join('')}</div><div class="team-w-acts">${acts}</div>${uses.html(m)}</li>`;
   }
   /** what holds while the lead is stopped: a right that a member was given does not hang on whether the lead runs */
@@ -125,6 +129,14 @@ export function openTeam(app, id, { syncId, tab } = {}) {
       : `<div class="team-w-led team-w-nobody" role="note"><span>${escHtml(t('Nobody leads this team. Its members stay as they are, and nobody opens, directs or ends them until somebody leads.'))}</span>${press('swap', t('Choose a lead…'))}</div>`;
     return `${top}${rest.length ? `<ul class="team-w-list">${rest.map((m) => memberHtml(m, on)).join('')}</ul>` : `<div class="empty-hint">${escHtml(t('No members yet'))}</div>`}<p class="team-w-hint">${escHtml(t('The lead sees to them, and you can do it yourself any time. At most {n} members; archived ones do not count.', { n: facts.limits.most }))}</p>`;
   }
+
+  /** the chart: made at its first showing. Beside a card stand its presses: the talk with it, where it is no terminal; its own chat; and what the members' tab does */
+  const picture = () => {
+    const stateOf = (m) => { const s = rowOf(sidebar, m.key), does = doing(m, live()), away = !!s && sidebar.isArchived(s); return { does: away ? null : does, words: away ? t('archived') : [m.runs ? null : t('stopped'), does ? DOES[does]() : null].filter(Boolean).join(' · ') || t('Running') }; };
+    const whereOf = (key) => { const s = rowOf(sidebar, key); return s ? [uiName(s.backend || 'claude'), s.cwd].filter(Boolean) : []; }, talks = (m) => app.openTeamTalk && !m.key.startsWith('webui:') && stands(app, m.key).at !== 'terminal';
+    const actsOf = (m) => `${talks(m) ? press('talk', t('Private talk')) : ''}${press('open', t('Its own chat'))}${m.lead ? `${!m.runs && rowOf(sidebar, m.key) ? press('resume', t('Resume')) : ''}${press('swap', t('Change the lead…'))}` : doesTo(m)}`;
+    const c = chartOf({ teamId: id, facts: () => facts, nameOf: called, stateOf, whereOf, actsOf, uses, press, put }); teamFeed(app).on(c.heard, win._listenerCtl.signal); return c;
+  };
 
   /** the settings: built once, and then each part follows what is known, never under a hand that writes there */
   function settings() {
@@ -177,21 +189,23 @@ export function openTeam(app, id, { syncId, tab } = {}) {
       put(head, `<span class="team-w-of">${escHtml(up.length ? t('belongs to “{groups}”', { groups: up.join(t(', ')) }) : t('a Task Group by itself'))}</span>${g.archived ? `<span class="team-w-nobody" role="note">${escHtml(t('This team is archived.'))} ${press('unarchive', t('Unarchive'))}</span>` : ''}${facts && no ? `<span class="team-w-nobody" role="status">${escHtml(t('It could not be read again just now: this is how it stood before.'))} ${press('again', t('Try again'))}</span>` : ''}`);
     }
     const n = facts ? facts.members.filter((m) => !m.lead).length : 0; was = seen();
-    put(tabs, TABS.map((k) => `<button type="button" class="sidebar-subtab${k === at ? ' active' : ''}" role="tab" aria-selected="${k === at}" data-act="tab-${k}">${escHtml(k === 'members' ? tc('team', 'Members') : t('Settings'))}${k === 'members' && facts ? ` <span class="task-log-count">(${n})</span>` : ''}</button>`).join(''));
+    put(tabs, TABS.map((k) => `<button type="button" class="sidebar-subtab${k === at ? ' active' : ''}" role="tab" aria-selected="${k === at}" data-act="tab-${k}">${escHtml(k === 'chart' ? tc('team', 'Chart') : k === 'members' ? tc('team', 'Members') : t('Settings'))}${k === 'members' && facts ? ` <span class="task-log-count">(${n})</span>` : ''}</button>`).join(''));
+    const pic = !wait && at === 'chart'; body.classList.toggle('team-w-pic', pic); if (!pic) chart?.shown(false);
     if (wait) { put(body, `<div class="empty-hint" role="status">${escHtml(wait)}${no && v === 'show' ? ` ${press('again', t('Try again'))}` : ''}</div>`); return; }
     if (at === 'members') { put(body, `<div class="team-w-members">${membersHtml()}</div>`); return; }
+    if (pic) { chart = chart || picture(); if (chart.el.parentNode !== body) { body._html = null; body.replaceChildren(chart.el); } chart.follow(); chart.shown(true); return; }
     sheet = sheet || settings(); if (sheet.el.parentNode !== body) { body._html = null; body.replaceChildren(sheet.el); } sheet.follow();
   }
 
   // ── what a press does ──
-  const setTab = (k) => { at = k; if (k === 'members') delete openSpec.tab; else openSpec.tab = k; draw(); };
+  const setTab = (k) => { at = k; if (k === TABS[0]) delete openSpec.tab; else openSpec.tab = k; draw(); };
   let asks = false; const once = async (fn) => { if (asks) return; asks = true; try { if (await fn()) read(); } finally { asks = false; } };   // (who leads: one question at a time, the hub is asked before it opens)
   const COMMAND = { stop: 'session.terminate', archive: 'session.toggleArchive', restart: 'session.restart' };
   async function act(name, el) {
     if (name.startsWith('tab-')) return setTab(name.slice(4)); if (name === 'again') return read(); if (name === 'unarchive') return void sidebar._taskUpdate(id, { archived: false }).then(() => read()); if (!facts) return undefined;
     const holds = el.closest('[data-key]'), key = holds && holds.dataset.key;
     if (name === 'back') { const r = await ask(id, '/folders', { folder: holds.dataset.folder, ...(holds.dataset.agent ? { agent: holds.dataset.agent } : {}) }, 'DELETE'); if (!r || !r.ok) showToast(teamNo(r), { type: 'error' }); return read(); }
-    if (name === 'uses' || name.startsWith('use-')) return uses.act(name, el);
+    if (name.startsWith('c-')) return chart.act(name, el); if (name === 'uses' || name.startsWith('use-')) return uses.act(name, el); if (name === 'talk') return app.openTeamTalk(id, { room: key.slice(key.indexOf(':') + 1) });
     if (['swap', 'lead', 'rights'].includes(name) && task()?.archived) return void showToast(teamNo({ code: 'team_away' }), { type: 'error' });
     if (name === 'rights') { const m = facts.members.find((x) => x.key === key); return m && !m.lead ? askRights({ teamId: id, member: m, name: nameOf(app, m), others: facts.members.filter((x) => !x.lead && x !== m).map((x) => ({ key: x.key, name: nameOf(app, x) })), nameOf: called, moved: read }) : undefined; }
     if (name === 'resend') return sheet?.resend(el.closest('[data-of]').dataset.of);
@@ -208,7 +222,7 @@ export function openTeam(app, id, { syncId, tab } = {}) {
   const look = () => { if (!timer) timer = setTimeout(() => { timer = null; if (closed) return; if (stale || seen() !== was) { stale = false; read(); } draw(); }, LIST_MS); };
   const heard = (msg) => { if (msg.type === 'tasks-updated') { if (touches(msg, id)) read(); else if (metaChanged(msg)) draw(); } else if (msg.type === 'accounts-updated') { stale = true; look(); } else if (['active-sessions', 'user-todos-updated', 'session-status-updated', 'user-state-updated'].includes(msg.type)) look(); };
   app.ws.onGlobal(heard); win._teamTab = setTab; const unhear = sidebar.hearList(look);   // (whoever stops leaves the running ones at once, and comes back as a stopped one with a later list)
-  const before = win.onClose; win.onClose = () => { closed = true; clearTimeout(timer); uses.drop(); app.ws.offGlobal(heard); unhear(); before?.(); };
+  const before = win.onClose; win.onClose = () => { closed = true; clearTimeout(timer); chart?.drop(); uses.drop(); app.ws.offGlobal(heard); unhear(); before?.(); };
   draw(); read(); return win;
 }
 
