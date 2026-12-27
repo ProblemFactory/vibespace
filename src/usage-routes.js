@@ -1550,7 +1550,7 @@ app.post('/api/usage/refresh', async (req, res) => {
   // for both — is tried first, and the refusal is said by name only when it has no token either (below the ladder)
   if (!cliOk && pv && pv.at >= t0 && pv.code === 'store-young') return storeYoung(pv.storeAt, 'panel');
   // the row turned off (or the settings became held) while this press was under way: its door's refusal, and no road below calls the vendor
-  const doorShut = (code) => res.status(code === PANEL_OFF ? 403 : 503).json({ error: code, code });
+  const doorShut = (no) => res.status(no === PANEL_OFF ? 403 : 503).json({ error: no, code: no });
   if (!cliOk && pv && pv.at >= t0 && DOOR_CODES.includes(pv.code)) return doorShut(pv.code);
   const said = !cliOk && pv && pv.at >= t0 ? pv.code : null, stale = said === 'old-answer', none = NO_FIGURE.includes(said);
   if (stale) return oldAnswer(pv.old.kind, 'panel', pv.why);
