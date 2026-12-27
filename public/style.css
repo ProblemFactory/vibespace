@@ -5436,6 +5436,21 @@ label.mounts-conf-row { display: flex; flex-direction: row; align-items: center;
 .team-w-says { color: var(--yellow, #e5c07b); }
 .team-w-led > .team-w-says, .team-w-led > .team-w-use { flex-basis: 100%; margin-top: 0; }
 .team-w-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+/* what one may do to the others (src/lib/team-managing.js): the chips under its line, and the form behind «Change its rights…» */
+.team-w-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; min-width: 0; }
+.team-w-chip { max-width: 100%; box-sizing: border-box; padding: 1px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-input); color: var(--text-secondary); font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; }
+.team-w-none { color: var(--text-dim); font-size: 11px; }
+.team-w-f > .team-w-chips, .team-w-f > .team-w-hint { margin-top: 0; }
+.team-r-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: center; padding: 9px 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); font-size: 12px; }
+.team-r-what { min-width: 0; overflow-wrap: anywhere; }
+.team-r-sub { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 5px 14px; min-width: 0; }
+.team-r-tick { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; color: var(--text); cursor: pointer; overflow-wrap: anywhere; }
+.team-r-tick:last-child { margin-left: auto; }
+.team-r-tick input { accent-color: var(--accent); width: 14px; height: 14px; margin: 0; flex: none; }
+.team-r-none { color: var(--yellow, #e5c07b); }
+.team-r-by { margin-top: 12px; font-size: 12px; }
+.team-r-by > span { font-size: 11px; font-weight: 500; color: var(--text-secondary); }
+.team-r-by > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; padding: 4px 0; overflow-wrap: anywhere; }
 .team-w-use { grid-column: 1 / -1; flex-basis: 100%; min-width: 0; margin: 4px 0 2px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--text) 3%, transparent); }
 .team-w-things { list-style: none; margin: 0; padding: 0; }
 .team-w-things li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; min-height: 26px; padding: 3px 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
@@ -5473,6 +5488,9 @@ label.mounts-conf-row { display: flex; flex-direction: row; align-items: center;
   .team-fold, .team-go { min-height: 44px; padding: 0 6px; font-size: 13px; }
   .team-row .badge-team-news::after { content: ''; position: absolute; inset: -15px -4px; }
   .team-w-share { min-height: 44px; font-size: 14px; }
+  .team-r-row { grid-template-columns: minmax(0, 1fr); font-size: 14px; }
+  .team-r-row .ns-seg { justify-self: start; }
+  .team-r-row .ns-seg button, .team-r-tick, .team-r-by .agent-btn { min-height: 44px; font-size: 14px; }
   .team-w .agent-btn, .team-places .agent-btn, .team-w-name, .team-w-ask select, .team-w input[type="text"], .team-w input[type="number"], .team-w select, .team-lim-chip, .team-lim .ns-seg button, .team-lim-on, #ns-what button, .ns-team-led .agent-btn { min-height: 44px; font-size: 14px; }
 }
 /* A team's talk window (src/lib/team-talk.js): the rooms at the left, the open one at the right; in a narrow window one of the two at a time. A room that is not open keeps its place and its size, out of sight and out of reach */

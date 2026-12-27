@@ -172,6 +172,7 @@ export const OPENERS = {
     // …and with every press it can have: which of them stand there is what this server knows of its exit
     also: [{ label: 'every-press', open: `M['server-exit-dialog'].openServerExitDialog(app); await new Promise((r) => setTimeout(r, 600)); const all = [...document.querySelectorAll('[id="server-exit-dialog"] .dialog-footer button')]; if (all.length !== 6) throw new Error('six presses, not ' + all.length); for (const b of all) b.style.display = '';` }] },
   'dialog:connections-dialog': { open: `M['connections-dialog'].openConnectionsDialog()`, mods: ['src/lib/connections-dialog.js'] },   // row B-2565 U4: «Connections…», the Settings row connections.cliLogins's door (no connection is needed to open it)
+  'dialog:team-rights': { open: `M['team-managing'].askRights({ teamId: 'T-1', member: { key: 'claude:a', rights: { rows: [], by: [] } }, name: 'Web page', others: [{ key: 'claude:b', name: 'Tests' }], nameOf: (k) => k, moved: () => {} })`, mods: ['src/lib/team-managing.js'] },   // row B-5418: what one member may do to the others, from its row on the team's page
   'dialog:browser-new-profile:openNewProfileDialog': { open: `M['browser-new-profile'].openNewProfileDialog(app, {})`, mods: ['src/lib/browser-new-profile.js'] },
   'dialog:resume-stopped-dialog': { open: `M['bulk-resume'].openResumeStoppedDialog(app, {})`, mods: ['src/lib/bulk-resume.js'] },
   'dialog:chan-group-new-dialog': { open: `M['channel-group-dialogs'].showGroupMembersDialog(app, {})`, mods: ['src/lib/channel-group-dialogs.js'] },

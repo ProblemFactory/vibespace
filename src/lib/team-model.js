@@ -1,9 +1,9 @@
 // A TEAM ON THE PAGE, WITHOUT THE PAGE (row B-5418; 主开发 r18278 / r18288, lane bl-design). PURE: no element, no word of a language. What a team is and what its limits mean is the hub's own table
 // (../team-record.js, the same module on both sides); here is where a team stands in the list, what a form of its limits holds, and what still misses before one can be made.
-import { MOST, ALONE, EFFORTS, ACCOUNTS, MODELS_BY, isTeam, agentRow, agentLimits, limitsOf } from '../team-record.js';
+import { MOST, ALONE, EFFORTS, ACCOUNTS, MODELS_BY, OWN, TO_GIVE, TO_NOBODY, isTeam, agentRow, agentLimits, limitsOf } from '../team-record.js';
 import { familyOfModel } from '../model-family.js';
 
-export { MOST, ALONE, EFFORTS, ACCOUNTS, MODELS_BY, isTeam, agentLimits, limitsOf };
+export { MOST, ALONE, EFFORTS, ACCOUNTS, MODELS_BY, OWN, TO_GIVE, TO_NOBODY, isTeam, agentLimits, limitsOf };
 
 /** one that is still being made has no lead and nothing to show: no list draws it */
 export const isMaking = (g) => isTeam(g) && !!g.led.making;
