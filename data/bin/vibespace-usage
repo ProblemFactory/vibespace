@@ -632,6 +632,16 @@ function rememberFiveHour(mem, r5, key, now, marked = false) {
   mem.owners = owners.slice(-FIVE_HOUR_OWNERS_MAX);
 }
 // ── end of the five-hour owner law ──
+/** THE LAW ASKED FOR ONE PAINT, and the conversation's memory kept → its verdict. B-d67f: A PAINT IS A STATEMENT OF THIS MEMBER ONLY WHERE THE
+ *  FIGURES ARE ITS OWN. A conversation begun by /clear shows the last one's percents at once, and the link may have moved in between: taught as
+ *  this member's window, the other's own refusal was «carried» there, and never written. So figures heard on another member, or nobody's
+ *  (`lent`, hear), teach the memory nothing, but for a window begun after the link was pointed here (`pointed`, ms), which can be no other's */
+function placeFiveHour(fh, r5, key, movedAt, lent, pointed) {
+  const now = Date.now(), v = judgeFiveHour(fh, { key, r5, movedAt, offAt: 0, now });
+  const own = !lent || (pointed > 0 && r5 * 1000 - FIVE_HOUR_MS > pointed + FIVE_HOUR_RESET_SNAP_MS);
+  if (own && (v.remember || v.mark)) rememberFiveHour(fh, r5, key, now, !!v.mark);
+  return v;
+}
 function writeSlotState(f, st, fresh, prev = null) {
   try {
     fs.mkdirSync(CACHE_DIR, { recursive: true });
@@ -748,7 +758,8 @@ function aheadOf([u, reset], s, now, refused) {
   return Math.abs(reset - s.reset) <= SAME_WEEK_SEC ? u > s.u + ROUNDED : reset > s.reset && (refused || s.reset * 1000 <= now);
 }
 /** ONE RENDER HEARD, and the conversation's memory of it kept → { key: the account its figures were heard on, at: { window: ms, 0 = not known },
- *  answer: an answer brought them, each window it stated still there }; `stored` answers the account's reading, asked only where it decides;
+ *  answer: an answer brought them, each window it stated still there, lent: they were heard on another account, or are nobody's (not so at the
+ *  first sight of a program that does not say) }; `stored` answers the account's reading, asked only where it decides;
  *  `since` = when the conversation's link was pointed at that account (ms; 0 = no link, or not known) */
 function hear(p, key, stored, since = 0) {
   const now = Date.now(), sf = slotStateFile(p), f = sf && path.join(CACHE_DIR, '.heard-' + path.basename(sf).slice('.slot-'.length));
@@ -793,7 +804,7 @@ function hear(p, key, stored, since = 0) {
     list.push(e);
   }
   if (f && (fresh || now - seen >= THROTTLE_MS)) keepHeard(f, { seen: now, list: list.slice(-HEARD_MAX) }, !had);
-  return { key: e.key, at: Object.fromEntries(ids.map((id) => [id, e.w[id][2]])), answer: !!e.ans && Object.keys(e.w).length === ids.length };
+  return { key: e.key, lent: e.key !== key && !(first && here && asked === null), at: Object.fromEntries(ids.map((id) => [id, e.w[id][2]])), answer: !!e.ans && Object.keys(e.w).length === ids.length };
 }
 function keepHeard(f, heard, first) {
   try {
@@ -815,6 +826,7 @@ function writeUsage(p) {
   let key = accountKey().replace(/[^\w.-]/g, '_');
   let moveOnto = null;   // 主开发 r8606 / r8615: this conversation's last move onto `key` (the slot state's own memory of it)
   let fhVerdict = null;   // 主开发 r8681: the law's verdict on this render's five-hour window
+  let ear = null; const minted = process.env.VIBESPACE_ACCOUNT_LINK ? repointedAt() : null, pointed = minted <= Date.now() ? minted || 0 : 0;   // when the link was pointed at this account (ms; 0 = no link, or not known)
   if (process.env.VIBESPACE_ACCOUNT_LINK) {
     const sf = slotStateFile(p);
     if (sf) {
@@ -842,8 +854,8 @@ function writeUsage(p) {
         });
         if (d.shadowed) {
           // these numbers are the PREVIOUS member's (the shadow's own verdict): a window first stated here is that member's
-          if (r5Now > 0) { const v = judgeFiveHour(fh, { key: st.key, r5: r5Now, movedAt: null, offAt: 0, now: Date.now() }); if (v.remember || v.mark) rememberFiveHour(fh, r5Now, st.key, Date.now(), !!v.mark); }
-          hear(p, st.key, () => storedOf(st.key));
+          const was = hear(p, st.key, () => storedOf(st.key));
+          if (r5Now > 0) placeFiveHour(fh, r5Now, st.key, null, was.lent, 0);
           writeSlotState(sf, { key: st.key, fp, win, at: Number(st.at) || Date.now(), fh }, false, st);
           return; // these numbers are the PREVIOUS slot's — leave them there
         }
@@ -852,12 +864,12 @@ function writeUsage(p) {
       // the link's own re-point instant (repointAgeMs: the pool re-mints the link) — kept until the conversation moves again
       const moved = st && st.key && st.key !== key ? { movedAt: (() => { const a = repointAgeMs(); return a != null ? Date.now() - a : Date.now(); })(), from: st.key }
         : (st && st.key === key && Number(st.movedAt) > 0 ? { movedAt: Number(st.movedAt), from: st.from || null } : {});
+      ear = hear(p, key, () => storedOf(key), pointed);   // before the law: whose these figures are decides what it may learn from them
       if (r5Now > 0) {
         // 主开发 r8681: THE LAW decides. Knowing nothing of its own past, the move it cannot see is the link's last re-point
         const age = moved.movedAt || fh.complete ? null : repointAgeMs();
         const movedAt = moved.movedAt ? Number(moved.movedAt) : fh.complete ? null : (age != null ? Date.now() - age : Date.now());
-        fhVerdict = judgeFiveHour(fh, { key, r5: r5Now, movedAt, offAt: 0, now: Date.now() });
-        if (fhVerdict.remember || fhVerdict.mark) rememberFiveHour(fh, r5Now, key, Date.now(), !!fhVerdict.mark);
+        fhVerdict = placeFiveHour(fh, r5Now, key, movedAt, ear.lent, pointed);
       }
       writeSlotState(sf, { key, fp, win, at: Date.now(), ...moved, fh }, !st, st);
       if (moved.movedAt) moveOnto = moved;
@@ -865,7 +877,7 @@ function writeUsage(p) {
   }
   // B-168d: NO READING — no window whose hearing is known, or heard on ANOTHER account: no window, no witness, no stamp. The slot state above and
   // the printed line stand as ever
-  const pointed = process.env.VIBESPACE_ACCOUNT_LINK ? repointedAt() : null, ear = hear(p, key, () => storedOf(key), pointed <= Date.now() ? pointed || 0 : 0);
+  if (!ear) ear = hear(p, key, () => storedOf(key), pointed);
   const heardAt = (id) => (ear.key === key && ear.at[id] > 0 ? ear.at[id] : 0);
   if (!Object.keys(ear.at).some(heardAt)) return;
   // ② THE WINDOW IDENTITY GUARD — the same rule the server applies to every
