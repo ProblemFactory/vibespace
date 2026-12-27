@@ -937,7 +937,15 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   // cards where they were laid. Never from a loaded live conversation's list, never from the store's entry as it begins now: the same position is another card there. Where the list cannot be
   // had again the ask is refused as moved, by name, and the window draws itself anew. ONE FLIGHT A LIST: its conversions run one after another, each going on from the last one's end
   const MOVED = Object.freeze({ moved: true });
+  /** THE CARDS OF A LIVE TERMINAL (row B-1c52): their list stands in the hub and goes on with its file (src/server/terminal-cards.js). The mark its pages say begins with `follow:`, on every machine's
+   *  conversation alike → that list as the answers below take one · MOVED: it was drawn anew, or is kept no more: the page asks for it again · null: another kind of mark */
+  function followed({ rs, sid } = {}) {
+    if (typeof rs !== 'string' || !rs.startsWith('follow:')) return null;
+    const TC = require('./hub-pool').hubOnly('server/terminal-cards.js'), mm = TC ? TC.listUnder(sid, rs) : null;
+    return mm ? { mm, session: null, goesOn: true } : MOVED;
+  }
   async function ownView(ref, rs, sid) {
+    const on = followed({ rs, sid }); if (on) return on;
     const r = norm(ref), VL = require('./hub-pool').hubOnly('view-list.js');   // null: this is a machine's agent, which keeps no window's list
     if (!VL || r.host || typeof sid !== 'string' || !sid || !VL.placeIn(rs)) return MOVED;
     const key = `own:${r.sessionId}\n${rs}\n${sid}`;
@@ -1025,6 +1033,8 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   const belowFloor = () => Object.assign(new Error('this part of the history is no longer in the list this window counts by'), { code: 'history-floor', status: 409 });
 
   async function page(ref, { offset, limit, untilUuid, rs, sid } = {}) {
+    const on = followed({ rs, sid });   // …its places are that list's own: no machine is asked, no copy judged
+    if (on) return on.moved ? { messages: [], total: 0, refused: 'resident-moved' } : { messages: offset === undefined && limit === undefined ? on.mm.tailWindow() : on.mm.slice(parseInt(offset) || 0, parseInt(limit) || 50), total: on.mm.total };
     const r0 = norm(ref), held = (offset !== undefined || limit !== undefined) && !untilUuid ? heldUnder(r0) : null;
     if (held) refreshRemote(r0, { throttled: true });   // (the look goes on beside it, at most every ten seconds)
     else if (r0.host && await copyMoved(ref)) return { messages: [], total: 0, refused: COPY_MOVED };
@@ -1064,8 +1074,10 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
 
   /** Was this list read and drawn for the ask (a window's own list, a conversation nobody has loaded)? Then nobody writes into it, and it may hold a whole file: its map and its search go in slices.
    *  A loaded conversation's goes on meanwhile: the answer is of one moment */
-  const readHere = (v) => v.read === true || !v.session;
+  const readHere = (v) => v.read === true || (!v.session && !v.goesOn);
   async function turnmap(ref, { rs, sid } = {}) {
+    const on = followed({ rs, sid });
+    if (on) return on.moved ? { turns: [], total: 0, refused: 'resident-moved' } : { turns: on.mm.turnMap(), total: on.mm.total };
     const r = norm(ref), held = heldUnder(r);
     if (held) { refreshRemote(r, { throttled: true }); return { turns: held.turnMap(), total: held.total, ...floorSaid(r, { mm: held, session: liveSession(r) }) }; }   // (…its look beside it, as a page's)
     if (r.host && await copyMoved(ref)) return { turns: [], total: 0, refused: COPY_MOVED };
@@ -1077,6 +1089,8 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
   }
 
   async function searchIndexed(ref, q, { rs, sid } = {}) {
+    const on = followed({ rs, sid });
+    if (on) return on.moved ? { matches: [], total: 0, refused: 'resident-moved' } : { matches: on.mm.search(q), total: on.mm.total };
     const r = norm(ref), viaDev = await tryDevice(r, 'searchIndexed', { q });
     if (viaDev) return viaDev;
     const v = await listFor(ref, r, { rs, sid }), { mm } = v;
@@ -1616,7 +1630,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
    *  (never counted twice; a later page's copy the page keeps once, by its id). The streaming reply, whose record is not a whole line yet,
    *  is found so.
    *  A VIEW HISTORY's HITS ARE PLACED IN ITS OWN LIST (E8 unit 11, 主开发 r16307): the one its bar's mark names; never by another list's count */
-  const ownsItsList = (ref, { rs, sid }) => !ref.host && ((typeof rs === 'string' && !!rs) || (/^view-/.test(String(sid || '')) && !activeSessions.get(sid) && (() => { try { return harnessOf(ref.backend || 'claude').Normalizer?.CARD_UUID === true; } catch { return false; } })()));   // (a paired machine's window has none here, and its mark is of another kind: `listFor`)
+  const ownsItsList = (ref, { rs, sid }) => !!followed({ rs, sid }) || !ref.host && ((typeof rs === 'string' && !!rs) || (/^view-/.test(String(sid || '')) && !activeSessions.get(sid) && (() => { try { return harnessOf(ref.backend || 'claude').Normalizer?.CARD_UUID === true; } catch { return false; } })()));   // (a paired machine's window has none here, and its mark is of another kind: `listFor`)
   const CLOCKS_MS = 1000, SAID_WITHIN_MS = 30 * 60000;   // two processes' clocks; the longest from a message's first piece to its line in the program's file
   async function joinResident(ref, page, q, { gap = null, first = true, listFrom = null, rs = null, sid = null } = {}) {
     const lo = gap && Number.isFinite(gap.tailStartLine) ? gap.tailStartLine : 0;   // the resident's first line (the whole file: no gap)

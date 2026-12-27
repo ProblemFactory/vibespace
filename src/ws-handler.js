@@ -460,6 +460,7 @@ function registerWsHandler(wss, ctx) {
   // hidden-attach road): it needs this hub's sessions, the ring reader, the harness registry and the rebuild — handed once, here
   require('./server/history-release.js').wire({ activeSessions, createSessionMessages, harnessOf, rebuildHistory, serverSetting, hosts });   // r8975: the Settings row read live (serverSetting), a paired machine's link (hosts.linkState)
   require('./server/history-trim.js').wire({ activeSessions, serverSetting });   // E8 cut (ii), unit 14: the oldest cards of a long conversation go (history.trimWindow, held, off), asked at the memory census's minute
+  const TERMINAL_CARDS = require('./server/terminal-cards.js').install(require('./server/terminal-cards.js').create({ activeSessions, broadcastToSession, createSessionMessages, hosts }));   // row B-1c52
   // B-574d (主开发 r15562 line 7): a view of a paired machine's conversation whose copy did not come and that shows nothing — the machine's
   // own reason is asked once and said on the reader (src/transcript-service.js sayThere); no reason: the view answers as before
   let _there = null;
@@ -2244,6 +2245,7 @@ function registerWsHandler(wss, ctx) {
           if (s && s.mode === 'chat' && s.clients && s.clients.has(ws)) SHOWN.noteShown(s, ws, data.shown === true, Date.now());
           break;
         }
+        case 'terminal-cards': void TERMINAL_CARDS.look(ws, data, { by: pressedBy(ws, data) }); break;   // row B-1c52: a page shows the Cards of a live terminal's conversation (`on`), or no longer; answered on the same type, its cards by `attached`
         case 'view-close': { try { require('./session-store').dropJsonlView(ws, data.sessionId); } catch { } dropLateCards(ws, data.sessionId); break; } // B-360d (A) r1374: a history window closed — its tail's hold goes with it
         // ROW B-422c (主开发 r1461 (3)): THE PAGE'S RE-ASK OF A HISTORY ANSWERED «NOT LOADED», CHEAP. The reader reads again — the warm,
         // then the read (off the loop; a refused file answered from memory) — and NOTHING is rebuilt: still «not loaded» ⇒ the door and
@@ -3192,6 +3194,7 @@ function registerWsHandler(wss, ctx) {
       try { require('./server/claude-signin.js').socketClosed(ws); } catch { }   // lane door-signin-fixes: the sign-in runs this page held
       try { require('./session-store').dropJsonlViews(ws); } catch { }   // B-360d (A): its history windows hold their tails no more
       _copyViews.delete(ws);
+      try { TERMINAL_CARDS.gone(ws); } catch { }   // …and what it looked at of a live terminal is followed no more for it
       for (const sid of [...(ws._lateCards || new Map()).keys()]) dropLateCards(ws, sid);   // …nor their histories, while the browser record is still read
       try { LOAD_LINE.dropSocket(ws); } catch { }   // r6974 THE LOAD LINE: its waiters leave in this turn, unread
       try { require('./server/interactive-door.js').socketClosed(ws); } catch { }   // B-1c52: its looks at a program's screen end with it

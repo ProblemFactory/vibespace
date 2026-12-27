@@ -14,9 +14,10 @@ const { readExact } = require('../read-exact.js');   // r7700: the hub's one cou
 const TAIL_BYTES = 64;   // r2874 (1): the bytes just before the offset, kept to know the file is still the one read
 
 /** `line(text)` = one whole line, trimmed, never empty (what it throws is its own: the next line is told all the same) · `cut(replaced)` = the file is read again from its start; replaced: another file stands
- *  under the name · `end()` = a read that told a line is over · `fault(e)` = a read that failed (the next one tries again) · `armed` false: nothing is read before arm().
+ *  under the name · `end()` = a read that told a line is over · `fault(e)` = a read that failed (the next one tries again) · `armed` false: nothing is read before arm() · `most`: more bytes than that at once are not read here,
+ *  `far()` says so instead (null: whatever there is).
  *  → { read, arm, startAt, startAtSize, place } */
-function tailOf(file, { line, cut = null, end = null, fault = null, armed = true }) {
+function tailOf(file, { line, cut = null, end = null, fault = null, armed = true, most = null, far = null }) {
   let offset = 0, held = [], heldLen = 0;   // held: the bytes of a line still being written — read ONCE and kept until its newline
   let atSize = false;   // a start whose look failed: at the size the first read finds, never from the file's start
   let ino = null, tail = Buffer.alloc(0), reading = null, again = false;
@@ -43,6 +44,7 @@ function tailOf(file, { line, cut = null, end = null, fault = null, armed = true
       if (atSize) { atSize = false; offset = stat.size; held = []; heldLen = 0; return; }
       const from = offset + heldLen;
       if (stat.size <= from) return;
+      if (most !== null && stat.size - from > most) { if (far) far(); return; }
       const buf = Buffer.allocUnsafe(stat.size - from);
       const got = await readExact(fh, buf, 0, buf.length, from);   // r7700: the offset moves by the count: short ⇒ read again from it
       tail = Buffer.from(got >= TAIL_BYTES ? buf.subarray(got - TAIL_BYTES, got) : Buffer.concat([tail, buf.subarray(0, got)]).subarray(-TAIL_BYTES));

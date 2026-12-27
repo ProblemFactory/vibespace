@@ -1,0 +1,305 @@
+'use strict';
+/**
+ * THE CARDS OF A LIVE TERMINAL (row B-1c52, 主开发 r18332 / r18337) ⇒ kb-file-structure «THE CARDS OF A LIVE TERMINAL».
+ * A window of Claude's own terminal has two faces. The Cards are read off the conversation's file, as View History reads it, and go on with it: every new line of the file is told to the list the pages were drawn
+ * from, and what that changes goes out as the edits a chat gets (src/message-manager.js followRow). Nothing is started, nothing is written, and the session stays what it is, a terminal: this file only looks.
+ *   · WHO LOOKS (`look` / `unlook` / `gone`): a page says so while its Cards face is on show. The first one begins the follow, the last one ends it; what was drawn is kept a minute for one that comes back.
+ *   · WHICH CONVERSATION (`convOf`): what the hub knows of the window (src/window-standing.js), never what a file says. Judged at each ask and at each word of the session list (`recheck`). While it is being
+ *     asked, nothing more is told; the same one again goes on where it was, another one is another list under another id. Every frame bears its list's id, so the words of one never stand among those of the other.
+ *   · ONE LIST A CONVERSATION (`f`), however many pages look: its clients and its numbered edits are a session's own (src/server/session-broadcast.js), so a slow page is cut and told, and asks again.
+ *   · DRAWN ANEW: where no edit can say what the file says now (a stretch written twice by a compaction, a file cut or replaced, a line or a gap too large for this road), the list is read again, one time in
+ *     ANEW_MS at most, and every page is given it.
+ *   · A MACHINE: a paired one's file is copied here by the road that exists (hosts.fetchTranscript: what it grew by), looked at every FAR_MS while it grows and FAR_QUIET_MS when it is quiet, under that machine's
+ *     list of allowed looks. One reached by SSH alone is read at the opening and at a press.
+ */
+const fs = require('fs');
+const path = require('path');
+const { nobodyOf, heldIdOf } = require('../window-standing.js');
+const { capsOf } = require('../backend-caps.js');
+const { armResume, clientCaps, opRingOf, WS_OPEN } = require('./session-broadcast.js');
+const { attachWindowOpts } = require('../text-window.js');
+const TAIL = require('./transcript-tail.js');
+const WD = require('../watch-door.js');
+
+const KEEP_MS = 60 * 1000;             // a list nobody looks at
+const ANEW_MS = 5000;                  // one list is not drawn anew oftener
+const SLICE_MS = 8;                    // how long the rows are told in one turn of the loop
+const GAP_BYTES = 4 * 1024 * 1024;     // more than this at once is read by the history's own reader, off the loop
+const FAR_MS = 5000, FAR_QUIET_MS = 15000;
+const FIND_MS = 2000, FIND_MOST_MS = 15000;             // a file that is not there yet
+const AGAIN_MS = Object.freeze([1000, 5000, 15000]);    // a read that failed is tried again so often, then it is said
+const REARM_MS = 500;
+const MARK = 'follow:';
+
+const kindOf = (s) => (!s.host ? 'here' : s._agentdSession === true ? 'paired' : 'ssh');
+/** a terminal whose program keeps its conversation in a file this can follow */
+const hasCards = (s) => !!s && s.mode === 'terminal' && capsOf(s.backend).terminalGoesOn === true && !s.isTmuxView;
+/** WHICH CONVERSATION ITS PROGRAM RUNS NOW → { conv } · { wait: true }: it is being asked · { none: why }: 'unknown' (nobody can say), 'not-yet' (its first id is not known), 'ssh' (…and never will be: such a machine is not asked) */
+function convOf(s) {
+  const n = nobodyOf(s);
+  if (n) return n.named && n.left ? { conv: n.named } : !n.why ? { wait: true } : { none: n.first ? 'not-yet' : 'unknown' };
+  const held = heldIdOf(s);
+  if (!held) return { none: kindOf(s) === 'ssh' ? 'ssh' : 'not-yet' };
+  return require('../claude-lock-capture.js').liveForkPending(s) ? { none: 'not-yet' } : { conv: held };   // (a copy that waits for its first message shows the id it was made of)
+}
+const markOf = (f) => `${MARK}${f.born}.${f._normEpoch}`;
+
+/** THE NEWEST PART OF A CONVERSATION, read and drawn as a View History window's is (src/ws-handler.js attach, `viewOnly`), in a list that is told more rows later → null: nobody waits for it any more; else
+ *  { mm, file, at: { ino, offset } | null = where its rows end, empty, stamp, facts = what the frame says beside the cards } */
+async function openList({ id, conv, cwd, host, held = false }, { createSessionMessages, wanted }) {
+  const N = require('../normalizers.js'), SS = require('../session-store.js'), TS = require('../transcript-service.js');
+  try { const warm = require('../harnesses').get('claude').store?.warmTranscript; if (warm) await warm(conv, cwd, { remote: !!host }); } catch { }
+  const sm = createSessionMessages({ backend: 'claude', backendSessionId: conv, claudeSessionId: conv, agentKind: 'primary', cwd, host: host || '', buffer: '' });
+  await require('../attach-read.js').readOffLoop(sm, { label: `cards ${conv}`, wanted });
+  if (!wanted()) return null;
+  if (held) TS.markNotLooked(sm);
+  const home = N.browserCardsReady(); if (home) { await home; if (!wanted()) return null; }
+  const mm = N.createMessageManager('claude', id, { threadId: conv }), rows = sm.raw();
+  mm.recordsFromStart = rows.length ? sm.fromStart === true : true;
+  mm.followFile();
+  await TS.gatedRead({ host: host || null, conv }, () => N.convertWithCards(mm, rows, N.browserCardsFor({ conversationId: conv }), { artifacts: N.artifactDeriveOpts({ backend: 'claude', cwd }) }));
+  const end = sm.notLoaded ? null : sm.listEnd(), stamp = sm._residentStart || null;
+  return { mm, file: SS.knownPathOf(conv, cwd), at: end && stamp ? { ino: Number(stamp.ino), offset: end.at } : null, empty: !rows.length, stamp,
+    facts: { chatStatus: sm.chatStatus(), ...(sm.notFound || !rows.length ? { historyNotFound: true } : {}), historyNotLoaded: sm.notLoaded || null, historyNotLoadedInfo: sm.notLoaded ? { storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, notKnownYet: sm.notLoadedNotKnown || false } : null, ...(require('../copy-stands.js').lineIn(rows) ? { copyStands: true } : {}) } };
+}
+/** the file of a conversation of this computer, off the loop → its path or null. `wide`: every project folder is looked through, else the two names its own folder may have */
+async function findFile({ conv, cwd }, { wide = false } = {}) {
+  const SS = require('../session-store.js'), own = cwd ? SS.transcriptPathOf(conv, cwd) : null;
+  const other = own ? path.join(path.dirname(path.dirname(own)), cwd.replace(/[^A-Za-z0-9]/g, '-'), path.basename(own)) : null;
+  if (wide) return SS.findSessionJsonlPathAsync(conv, cwd, { known: other });
+  for (const fp of new Set([own, other])) if (fp && await fs.promises.access(fp).then(() => true, () => false)) return fp;
+  return null;
+}
+const hungAt = (fp) => { try { return require('../adapters/codex.js').fileStorageHung(fp); } catch { return false; } };
+
+function create({ activeSessions, broadcastToSession, createSessionMessages = null, hosts = null, open = openList, find = findFile, noteStamp = (...a) => require('../session-store.js').noteViewStamp(...a), watch = WD.watch, hung = hungAt, tailOf = TAIL.tailOf,
+  now = Date.now, later = (fn, ms) => { const t = setTimeout(fn, ms); if (t.unref) t.unref(); return t; }, drop = clearTimeout, log = console } = {}) {
+  const terms = new Map();     // a terminal's id → { id, lookers: Map(socket → what it asked), key: what it was told last, f: its list }
+  const lists = new Map();     // a list's id → the list
+  let born = 0;
+
+  const send = (ws, m) => { if (ws.readyState === WS_OPEN) { try { ws.send(JSON.stringify(m)); } catch { } } };
+  const say = (t, l, m) => send(l.ws, { type: 'terminal-cards', terminal: t.id, ...(l.askId != null ? { askId: l.askId } : {}), ...m });
+  const sayAll = (t, m) => { for (const l of t.lookers.values()) say(t, l, m); };
+
+  // ── a list ──
+  function begin(t, s, conv) {
+    const f = { id: `cards-${t.id}-${conv}`, t, conv, cwd: s.cwd || '', host: s.host || null, kind: kindOf(s), born: `${now().toString(36)}${(++born).toString(36)}`, clients: new Map(), _normEpoch: 0, _opRing: null, mm: null, facts: null, file: null, tail: null, rows: [], drawn: 0, drawnAt: 0, over: false, paused: false, pumping: false, anewWhy: null, faults: 0, bad: null, state: null, timers: new Map(), watcher: null };
+    lists.set(f.id, f);
+    return f;
+  }
+  const timer = (f, name, fn, ms) => { drop(f.timers.get(name)); f.timers.set(name, later(() => { f.timers.delete(name); fn(); }, ms)); };
+  const noTimer = (f, name) => { drop(f.timers.get(name)); f.timers.delete(name); };
+  /** nothing more is read of its file */
+  function still(f) {
+    for (const k of ['watch', 'read', 'far', 'find']) noTimer(f, k);
+    if (f.watcher) { try { f.watcher.close(); } catch { } f.watcher = null; }
+  }
+  function end(f) {
+    f.over = true; still(f); for (const k of [...f.timers.keys()]) noTimer(f, k);
+    if (lists.get(f.id) === f) lists.delete(f.id);
+    if (f.t.f === f) f.t.f = null;
+    f.clients.clear(); f.mm = null; f.tail = null; f.rows = []; f._opRing = null;
+  }
+
+  /** READ AND DRAWN, the first time and anew → is it the one the pages are to be given */
+  async function draw(f, { by = undefined } = {}) {
+    const turn = ++f.drawn, wanted = () => !f.over && f.drawn === turn && f.t.lookers.size > 0;
+    still(f); noTimer(f, 'anew'); f.tail = null; f.rows = []; f.anewWhy = null; f.faults = 0; f.drawnAt = now();
+    let copy = null, got = null;
+    if (f.host) { copy = await fetch(f, by); if (!wanted()) return false; }
+    try { got = await open({ id: f.id, conv: f.conv, cwd: f.cwd, host: f.host, held: !!(copy && copy.held) }, { createSessionMessages, wanted }); } catch (e) { log.warn(`[terminal-cards] ${f.id}: its history could not be drawn (${(e && (e.code || e.name)) || 'an error'})`); }
+    if (!wanted()) return false;
+    f.drawnAt = now(); f._normEpoch++; f._opRing = null;
+    if (!got) { f.mm = null; f.facts = null; f.state = { now: 'fault' }; return true; }
+    const mm = f.mm = got.mm; f.facts = got.facts; f.file = (copy && copy.file) || got.file; f.state = stateOf(f, copy);
+    mm.onOp((op) => { if (f.mm === mm && (op.op !== 'meta' || op.subtype === 'rewound')) broadcastToSession(f, f.id, { type: 'msg', sessionId: f.id, ...op }); });   // (of what a chat is told beside its cards, that a message was taken back alone is a card's)
+    if (!f.host) { try { noteStamp(f.id, f.conv, got.stamp, null, null); } catch { } }   // its older lines end where this list begins, as a View History window's
+    if (got.facts.historyNotLoaded) return true;   // refused by name: its press asks again
+    if (got.empty) { f.waits = !f.host; follow(f, { ino: null, offset: 0 }); } else if (got.at) { f.waits = false; follow(f, got.at); } else { f.state = { now: 'fault' }; log.warn(`[terminal-cards] ${f.id}: where its list ends in the file is not known, so it is not followed`); }
+    return true;
+  }
+  /** …and followed from there */
+  function follow(f, at) {
+    const tail = f.tail = tailOf(f.file, {
+      line: (text) => { if (f.tail !== tail) return; if (text.length > GAP_BYTES) anew(f, 'long'); else f.rows.push(text); },
+      cut: () => { if (f.tail === tail) anew(f, 'file'); },
+      far: () => { if (f.tail === tail) anew(f, 'gap'); }, most: GAP_BYTES,
+      end: () => { if (f.tail === tail) pump(f); },
+      fault: (e) => { f.bad = e; },
+    });
+    tail.startAt(at);
+    hear(f);
+  }
+  /** its file is heard from now on, by the way its machine has; not where nobody looks */
+  function hear(f) {
+    if (f.over || !f.tail || !f.clients.size || f.kind === 'ssh') return;
+    if (f.kind === 'paired') farOn(f, FAR_MS); else if (f.waits) seek(f, FIND_MS, 0); else { arm(f); read(f); }
+  }
+  function arm(f) {
+    if (f.watcher) { try { f.watcher.close(); } catch { } }
+    f.watcher = watch(f.file, {}, (event) => { if (event === 'rename') timer(f, 'watch', () => { if (f.tail) { arm(f); read(f); } }, REARM_MS); read(f); });   // (a file put in another's place has a watch of its own to be set)
+  }
+  /** a file that is not there yet: a conversation nobody has spoken in */
+  function seek(f, ms, n) {
+    timer(f, 'find', async () => {
+      const tail = f.tail, fp = await find(f, { wide: n % 8 === 7 }).catch(() => null);
+      if (f.over || f.tail !== tail || !tail) return;
+      if (!fp) { seek(f, Math.min(FIND_MOST_MS, Math.round(ms * 1.5)), n + 1); return; }
+      f.waits = false;
+      if (fp === f.file) hear(f); else { f.file = fp; follow(f, { ino: null, offset: 0 }); }
+    }, n ? ms : 0);
+  }
+  async function read(f) {
+    const tail = f.tail; if (!tail || f.over) return false;
+    const was = tail.place.offset;
+    if (hung(f.file)) f.bad = { code: 'storage' }; else await tail.read();
+    if (f.over || f.tail !== tail) return false;
+    const bad = f.bad; f.bad = null;
+    if (!bad) { f.faults = 0; return tail.place.offset !== was; }
+    if (f.faults >= AGAIN_MS.length) {
+      log.warn(`[terminal-cards] ${f.id}: its file cannot be read (${bad.code || bad.name || 'an error'})`);
+      still(f); f.tail = null; f.state = { now: 'fault' }; if (!f.paused) sayAll(f.t, f.state); return false;
+    }
+    timer(f, 'read', () => read(f), AGAIN_MS[f.faults++]);
+    return false;
+  }
+  /** THE ROWS ARE TOLD, a few ms in a turn; at their end the list says what a history says at its end */
+  async function pump(f) {
+    if (f.pumping) return;
+    f.pumping = true;
+    try {
+      while (f.rows.length && !f.paused && !f.over) {
+        const rows = f.rows, till = now() + SLICE_MS; let i = 0;
+        while (i < rows.length && (i === 0 || now() < till)) {
+          let raw = null; try { raw = JSON.parse(rows[i++]); } catch { }
+          if (!raw || typeof raw !== 'object' || raw.isSidechain || raw.parent_tool_use_id) continue;
+          const why = f.mm.followRow(raw);
+          if (why) { anew(f, why); return; }
+        }
+        f.rows = rows.slice(i);
+        if (f.rows.length) await new Promise((r) => setImmediate(r)); else f.mm.restFile(true);
+      }
+    } finally { f.pumping = false; }
+  }
+  /** no edit can say it: read again, once in ANEW_MS */
+  function anew(f, why) {
+    if (f.over || f.anewWhy) return;
+    f.anewWhy = why; still(f); f.tail = null; f.rows = [];
+    timer(f, 'anew', async () => { await drawn(f); giveAll(f); }, Math.max(0, f.drawnAt + ANEW_MS - now()));
+  }
+
+  // ── another machine's file ──
+  /** its copy here, brought up to date → { file, held: a refusal's name, failed } */
+  async function fetch(f, by) {
+    const look = {};
+    try { return { file: await hosts.fetchTranscript(f.host, 'claude', f.conv, { by, look }), held: look.held || null }; }
+    catch (e) { return { file: null, held: look.held || null, failed: (e && (e.code || e.name)) || 'an error' }; }
+  }
+  /** what a page is told of the machine: { now: 'live' } its cards go on · 'held': that machine's list of allowed looks held it back · 'away': it does not answer · 'read': read once, at a press (SSH alone) */
+  function stateOf(f, copy) {
+    if (!copy) return { now: 'live' };
+    if (copy.held) return { now: 'held' };
+    let link = null; try { link = hosts.linkState ? hosts.linkState(f.host) : null; } catch { }
+    if (copy.failed || link === 'offline') return { now: 'away' };
+    return { now: f.kind === 'ssh' ? 'read' : 'live' };
+  }
+  function settled(f, state) { if (f.state && f.state.now === state.now) return; f.state = state; if (!f.paused) sayAll(f.t, { ...state, at: now() }); }
+  function farOn(f, ms) {
+    timer(f, 'far', async () => {
+      const tail = f.tail, copy = await fetch(f, undefined);
+      if (f.over || !tail || f.tail !== tail) return;
+      settled(f, stateOf(f, copy));
+      if (copy.file && copy.file !== f.file) { anew(f, 'file'); return; }
+      const grew = copy.file ? await read(f) : false;
+      if (f.tail === tail && !f.over) farOn(f, grew ? FAR_MS : FAR_QUIET_MS);
+    }, ms);
+  }
+
+  // ── the pages ──
+  function give(f, l) {
+    l.given = markOf(f);
+    f.clients.set(l.ws, { caps: l.caps, resumeArmed: false, lagged: null });
+    const mm = f.mm;
+    send(l.ws, { type: 'attached', sessionId: f.id, terminal: f.t.id, ...(l.askId != null ? { askId: l.askId } : {}), conv: f.conv, mode: 'chat', viewOnly: true, isStreaming: false, messages: mm ? mm.tailWindow(attachWindowOpts(l.slab)) : [], totalCount: mm ? mm.total : 0,
+      opSeq: opRingOf(f).seq, normEpoch: f._normEpoch, residentMark: markOf(f), ...(f.facts || {}), host: f.host, kind: f.kind, state: { ...f.state, at: f.drawnAt } });
+    armResume(f, l.ws);
+  }
+  function giveAll(f) { if (f.t.f === f && !f.over && !f.paused) for (const l of f.t.lookers.values()) give(f, l); }
+
+  /** WHAT THE TERMINAL RUNS IS JUDGED ANEW. `only` = one looker who asks: told in any case; the others hear what changed */
+  async function judge(t, only = null) {
+    const s = activeSessions.get(t.id), c = !s ? { none: 'gone' } : hasCards(s) ? convOf(s) : { none: 'not-here' }, key = c.conv ? `conv ${c.conv}` : c.wait ? 'wait' : `none ${c.none}`, moved = key !== t.key;
+    t.key = key;
+    if (!c.conv) {
+      const m = c.wait ? { now: 'changing' } : { now: 'none', why: c.none, ...(s && s.host ? { host: s.host } : {}) };
+      const f = t.f;   // while it is asked, its file is heard and nothing is told; one that ended is read to its end
+      if (f && moved) { if (c.none === 'gone') { still(f); f.paused = false; timer(f, 'read', () => read(f), AGAIN_MS[0]); } else { f.paused = true; if (!c.wait) still(f); } }
+      if (moved) sayAll(t, m); else if (only) say(t, only, m);
+      return;
+    }
+    if (t.f && t.f.conv === c.conv && t.f.over === false) {
+      const f = t.f, woke = f.paused, stands = () => t.f === f && !f.over; f.paused = false;
+      if (f.ready) await f.ready;
+      if (!stands()) return;
+      if (woke) {   // it is the same one again: who holds its list hears so, who came meanwhile is given it, and what was said meanwhile follows
+        if (!f.state) { await drawn(f); if (!stands()) return; }
+        for (const l of t.lookers.values()) if (l.given === markOf(f)) say(t, l, { ...f.state, at: f.drawnAt }); else give(f, l);
+        if (!f.watcher) hear(f); if (f.mm) pump(f);
+      }
+      if (!only || only.given === markOf(f)) return;
+      if (only.again || !f.mm || (f.facts && f.facts.historyNotLoaded) || (!f.tail && f.kind !== 'ssh' && !f.anewWhy)) { await drawn(f, only.by); if (stands()) { giveAll(f); hear(f); } return; }
+      await rouse(f);
+      if (stands() && t.lookers.get(only.ws) === only) { give(f, only); if (f.clients.size === 1) hear(f); }
+      return;
+    }
+    if (t.f) end(t.f);
+    const f = t.f = begin(t, s, c.conv);
+    if (moved && !only) sayAll(t, { now: 'changing' });
+    await drawn(f, only ? only.by : undefined);
+    if (t.f === f && !f.over) { giveAll(f); hear(f); }
+  }
+  /** one drawing at a time, joined by whoever asks meanwhile */
+  function drawn(f, by) { if (!f.ready) f.ready = draw(f, { by }).finally(() => { f.ready = null; }); return f.ready; }
+  /** a list nobody looked at for a while: what its file gained since, before it is given */
+  async function rouse(f) {
+    noTimer(f, 'keep');
+    if (f.clients.size || !f.tail || f.kind === 'ssh') return;
+    if (f.kind === 'paired') return;   // (its next look brings it)
+    if (!f.waits) await read(f);
+    while (f.pumping && !f.over) await new Promise((r) => setImmediate(r));
+  }
+
+  // ── the doors ──
+  /** a page's word, `on`: its Cards face is on show · off: it is no more */
+  async function look(ws, data, { by = undefined } = {}) {
+    const id = typeof data.terminal === 'string' ? data.terminal : '';
+    if (!id) return;
+    if (data.on !== true) { unlook(ws, id); return; }
+    let t = terms.get(id); if (!t) terms.set(id, t = { id, lookers: new Map(), key: null, f: null });
+    const l = { ws, askId: Number.isSafeInteger(data.askId) ? data.askId : null, caps: clientCaps(data), slab: data.slab, again: data.again === true, by };
+    t.lookers.set(ws, l);
+    if (t.f) noTimer(t.f, 'keep');
+    await judge(t, l).catch((e) => { log.warn(`[terminal-cards] ${id}: a page's ask broke (${(e && (e.code || e.name)) || 'an error'})`); say(t, l, { now: 'fault' }); });
+  }
+  function unlook(ws, id) {
+    const t = terms.get(id); if (!t || !t.lookers.delete(ws)) return;
+    const f = t.f; if (f) f.clients.delete(ws);
+    if (t.lookers.size) return;
+    if (!f) { terms.delete(id); return; }
+    still(f); timer(f, 'keep', () => { end(f); if (!t.lookers.size && terms.get(id) === t) terms.delete(id); }, KEEP_MS);
+  }
+  const gone = (ws) => { for (const t of [...terms.values()]) unlook(ws, t.id); };
+  /** the session list says something new (server.js broadcastActiveSessions): costs what the terminals looked at now cost */
+  function recheck() {
+    for (const t of [...terms.values()]) if (t.lookers.size) judge(t).catch((e) => log.warn(`[terminal-cards] ${t.id}: which conversation it runs was not judged (${(e && (e.code || e.name)) || 'an error'})`));
+  }
+  /** the list a page's later asks count in, by its id and its mark, or null (src/transcript-service.js followed) */
+  const listUnder = (id, mark) => { const f = lists.get(id); return f && f.mm && markOf(f) === mark ? f.mm : null; };
+  return { look, unlook, gone, recheck, listUnder, counts: () => ({ terminals: terms.size, lists: lists.size, watches: [...lists.values()].filter((f) => f.watcher).length }) };
+}
+
+/** ONE a hub: made where the sockets are served (src/ws-handler.js); its readers ask by these */
+let installed = null;
+const install = (one) => { installed = one; return one; };
+module.exports = { create, install, openList, findFile, convOf, hasCards, MARK, KEEP_MS, ANEW_MS, GAP_BYTES, FAR_MS, FAR_QUIET_MS, recheck: () => { if (installed) installed.recheck(); }, listUnder: (id, mark) => (installed ? installed.listUnder(id, mark) : null), counts: () => (installed ? installed.counts() : null) };

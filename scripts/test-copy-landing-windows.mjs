@@ -51,7 +51,7 @@ console.log('— ⑧ the landing: another file comes over the copy, and the wind
     const a = await svc.page(ref, { offset: 0, limit: 50, ...by }), t = await svc.turnmap(ref, by), s = await svc.searchPage(ref, fp, 'VS-A2 ', { gap: { tailStartLine: 0, totalLines: 6 }, ...by });
     return `${a.refused || drawn(a.messages)} · ${t.refused || `${t.turns.length} turns`} · ${s.hits.map((h) => (h.index === undefined ? 'no place' : a.messages[h.index] ? drawn([a.messages[h.index]]) : 'at its place')).join()}${s.listMoved ? ', moved' : ''}`;
   };
-  const apart = await kinds(), asList = await kinds(copyOf(SERVICE, '    if (r.host) rs = null;', '    ', 'one kind read as the other, a page and the map')), found = await kinds(copyOf(SERVICE, '=> !ref.host && ((typeof rs', '=> ((typeof rs', 'one kind read as the other, a search'));
+  const apart = await kinds(), asList = await kinds(copyOf(SERVICE, '    if (r.host) rs = null;', '    ', 'one kind read as the other, a page and the map')), found = await kinds(copyOf(SERVICE, '|| !ref.host && ((typeof rs', '|| ((typeof rs', 'one kind read as the other, a search'));
   ok(apart === `${run(1, 3)} · 3 turns · (2)` && asList === `${MOVED} · ${MOVED} · at its place` && found === `${run(1, 3)} · 3 turns · no place, moved`, `a paired machine's mark is never read as a list's: ${apart}; RED (read as one by a page and the map): both refused though no file landed: ${asList}; RED (by a search): its hit without a place: ${found}`, { apart, asList, found });
   // the ask's own look lands it: nothing of the new file goes out under the old mark
   const itself = async ({ TS, R } = {}) => {

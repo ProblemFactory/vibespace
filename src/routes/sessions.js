@@ -150,7 +150,7 @@ function setup(ctx) {
     // anything else is never an error: the release's ids and ceiling are answered (no conversation's cards for another's sid; the
     // route's own sign-in check is unchanged). Its stamp (the load's resident start) is the ceiling of every older read.
     const rs = typeof req.query.rs === 'string' && req.query.rs ? req.query.rs : null;   // E8 unit 11: a View History's mark: its own stamp, of the several its conversation may have
-    const viewOf = () => { const sid = typeof req.query.sid === 'string' ? req.query.sid : ''; return sid ? require('../session-store').viewStampOf(sid, resolvedSessionId, rs) : null; };
+    const viewOf = () => { const sid = typeof req.query.sid === 'string' ? req.query.sid : ''; return sid ? require('../session-store').viewStampOf(sid, resolvedSessionId, rs && rs.startsWith('follow:') ? null : rs) : null; };   // (a live terminal's cards: their list's stamp is kept by its id alone, src/server/terminal-cards.js)
     const seamOf = () => { const sid = typeof req.query.sid === 'string' ? req.query.sid : '';   // r8097: the decision is src/history-seam.js seamOfAsk (a fast leg drives every arm)
       const active = sid && activeSessions && typeof activeSessions.get === 'function' ? activeSessions.get(sid) || null : null;
       const view = sid && !active ? viewOf() : null;

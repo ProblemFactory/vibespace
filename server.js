@@ -1501,6 +1501,7 @@ function activeSessionsPayload() {
 
 function broadcastActiveSessions() { try { channelsWiring.rosterChanged(); } catch {} try { channelsWiring.groups.noteRoster(); } catch {} try { convOps.settleBirthGroups(); } catch { } // r3: the session list's ONE notify point — a renamed/ended member re-announces its groups (their views' names are live-roster derived; nothing moved ⇒ nothing sent); lane open-task-binds: a conversation opened INTO a Task Group joins its sessions[] once its own id is adopted (every adoption broadcasts; before convOps exists a caught TDZ)
   try { exitProxy.rejudgeAll('sessions'); } catch { } try { require('./src/server/local-index.js').note('sessions'); } catch { } try { require('./src/server/terminal-says.js').note(); } catch { } // lane human-cli: the person's session index (src/server/local-index.js, the ONE writer) rides this ONE notify point · verify-r3 census: a session's own reach facts moved (a fork adopting its id, a codex / ACP thread change, its cwd under the folder rule) — every such writer broadcasts, so the exit re-judge rides this ONE notify point (a boot-time call before exitProxy exists is a caught TDZ)
+  try { require('./src/server/terminal-cards.js').recheck(); } catch { } // row B-1c52: which conversation a terminal runs now, for whoever looks at its Cards
   const msg = JSON.stringify({ type: 'active-sessions', sessions: activeSessionsPayload() });
   wss.clients.forEach(client => {
     if (client.readyState === WS_OPEN) {

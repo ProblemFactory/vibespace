@@ -26,7 +26,7 @@ fs.mkdirSync(path.join(BUF, HANDED.DIRNAME), { recursive: true });
 
 /** what a scene sets, and what it reads back: `asked` = the ops sent to the worker; `standIn` = (op, payload) → an answer in its place; `small` = the bound of a file's end; the cards of the browser in hand
  *  (`told`), its record still being read (`owedNow`), a helper's files (`helped`) */
-const X = { asked: [], standIn: null, small: false, told: [], owedNow: null, helped: null };
+const X = { asked: [], standIn: null, small: false, told: [], owedNow: null, helped: null, broadcast: null };   // `broadcast` = what the hub sends a list's pages by (none: nothing goes out)
 // ── the bound: `small` = the last 4 MiB of a file past 6. A second worker answers there, over copies of the adapter and of the worker's script: the adapter's own pool, one number and the script's place changed ──
 const MUT = mutantCopies('view-own-read', REPO);
 const LOW = { cx: MUT.pathFor('low-codex'), worker: MUT.pathFor('low-worker') };
@@ -78,7 +78,7 @@ const LIVE = new Map();
 const hub = (M = REAL) => {
   const made = [], seen = [], createSessionMessages = (s, id, o = {}) => { made.push(id || null); const r = s.backend === 'codex' ? new CXS.CodexSessionMessages(s, id, { buffersDir: BUF }) : new M.SS.SessionMessages(s, id, { buffersDir: BUF, permissionModes: ['default'], ...o }); seen.push(new WeakRef(r)); return r; };   // `seen`: is a reader of this hub still held by anybody
   const ctx = new Proxy({ activeSessions: LIVE, WS_OPEN: 1, BUFFERS_DIR: BUF, SOCKETS_DIR: BUF, fs, path, os, telemetry: { record() { } }, serverNotice() { }, activeSessionsPayload: () => [], resizeSessionToMin() { }, serverSetting: () => undefined,
-    broadcastActiveSessions() { }, broadcastToSession() { }, refreshWebuiPids() { }, readSessionMeta: () => null, writeSessionMeta() { }, readLayouts: () => ({}), writeLayouts() { }, createSessionMessages }, { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) });
+    broadcastActiveSessions() { }, broadcastToSession: (...a) => (X.broadcast ? X.broadcast(...a) : undefined), refreshWebuiPids() { }, readSessionMeta: () => null, writeSessionMeta() { }, readLayouts: () => ({}), writeLayouts() { }, createSessionMessages }, { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) });
   const on = {}, wss = { _heartbeatTimer: true, clients: new Set(), on: (ev, fn) => { on[ev] = fn; } };
   M.WSH.registerWsHandler(wss, ctx);
   M.RT.setup({ activeSessions: LIVE, webuiPids: new Set(), refreshWebuiPids: () => { }, createSessionMessages, BUFFERS_DIR: BUF, PERMISSION_MODES: [], hosts: null, serverSetting: () => undefined });
