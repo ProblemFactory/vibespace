@@ -3356,7 +3356,7 @@ class HostManager {
     // r11050: a whole copy of the new file that LANDED (`said.landed`) ends what this fetch saw — the bytes here are the file's now,
     // whatever failed after them; and (Q1) a return that hands back the OLD copy after this fetch saw another file says so, answered
     // (the second rung's «gone there») or not
-    catch (e) { if (require('./device-acts.js').refusedByName(e)) return this._heldLook(e, look, { id, backend, sessionId, maxBytes, by }); const cause = fetchFailCause(e); noteUn(cause !== 'replaced' ? cause : STANDS.conversation(id, h.id, sessionId) ? null : 'unreadable'); throw e; }   // no copy of it here: nothing is drawn, and its history could not be read
+    catch (e) { if (require('./device-acts.js').refusedByName(e)) return this._heldLook(e, look, { id, backend, sessionId, maxBytes, by }); const cause = fetchFailCause(e); noteUn(cause !== 'replaced' ? cause : STANDS.conversation(id, h.id, sessionId) ? null : 'unreadable'); throw e; }   // nothing was brought: whoever draws takes the copy that is kept here, if one stands (copySlotOf), and else says that its history could not be read
     const said = (flight && flight.said) || {};
     if (said.held && said.unanswered && !said.landed) { if (require('./device-acts.js').kindOf(by) === 'human' && !(look && look.again)) return this._heldLook(null, look, { id, backend, sessionId, maxBytes, by }); if (look) look.held = said.held; }
     if (!said.unanswered || said.landed || said.replaced) noteUn(null);   // a copy that landed is the machine's own answer, whatever rung handed it back; and one that saw another file was answered
@@ -3365,6 +3365,11 @@ class HostManager {
     if (names && r) await this._fetchFilesBefore(id, rf, names, r, fetchOf, noteCopy);
     if (h.spawn?.isLocalConversation) { try { this.convIndex.note(sessionId, id, { src: 'fetch' }); } catch { } } // conversation-location index (R3 tail)
     return r;
+  }
+  /** where the copy of that machine's conversation stands here, if one does (row B-1c52): a name, no look at a disk; null: no such conversation. A fetch can fail over a copy that is kept */
+  copySlotOf(id, backend, sessionId) {
+    const rf = /^[\w-]+$/.test(String(sessionId || '')) ? require('./harnesses').get(backend || 'claude').store?.remoteFind?.(sessionId) : null;
+    return rf ? path.join(this.dataDir, 'remote-jsonl', id, rf.cacheRel) : null;
   }
   /** row B-0577: A LOOK THE MACHINE'S LIST HELD BACK says nothing of the machine nor of its file: no note of it. The asker is told its name
    *  (`look.held`); a PERSON's own look is never held — theirs met the hub's own on its way, refused already: it looks once itself */

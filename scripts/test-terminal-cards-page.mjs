@@ -375,6 +375,8 @@ console.log('§6 THE TREE AROUND IT');
   const tracks = read('src/lib/chat-view.js').split('\n').filter((l) => l.includes('this._statusBar.trackWorkflow('));
   ok(folds.length === 1 && tracks.length >= 2 && tracks.every((l) => l.includes('if (runId && !this._cards)')), 'a fold setting changed on the page reaches these cards too; a workflow in them is not asked for in a clock of its own (nobody here waits for it)', { folds, tracks: tracks.length });
   const { runSummaryLabel } = await import('../src/lib/chat-run-summary.js'), en = (s, p = {}) => s.replace(/\{(\w+)\}/g, (_, k) => p[k]), of = (o) => runSummaryLabel({ byKind: { Bash: 2 }, ...o }, en);
+  const { ChatRenderers } = await import('../src/lib/chat-renderers.js'), cardOf = (more, status = 'pending') => new ChatRenderers({ ws: null, sessionId: 'cards', app: null, messageList: { addEventListener() { } }, getSessionCtx: () => ({ cwd: '/w', host: null }), ...more }).renderToolMsg({ role: 'tool', status, toolCallId: 'toolu_c', content: [{ type: 'tool_call', toolName: 'Bash', input: { command: 'ls' } }] }).innerHTML;
+  const says = [cardOf({ fromFile: true }), cardOf({})].map((h) => [h.includes('no result yet'), h.includes('chat-spinner'), h.includes('running...')]); ok(J(says) === '[[true,false,false],[false,true,true]]', '…and on the card itself: «no result yet», and nothing spins; a chat\'s, whose program tells what runs, says that it runs', says);
   ok(of({ noResult: true }) === `${of({})} · no result yet` && of({ running: true }) === `${of({})} · running…`, 'a call without a result, folded: the file does not say that it runs, so its head does not either', [of({ noResult: true }), of({ running: true })]);
 }
 report();

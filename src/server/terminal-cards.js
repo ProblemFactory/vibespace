@@ -13,8 +13,8 @@
  *   · ONE FILE: what is read is what is followed (主开发 r18471). A conversation can have several files under its id: this computer's own, and each machine's copy. The finder names one before anything is read, and the
  *     reader is handed that path. Where the first look finds another file under it twice in a row, nothing is followed any more, and it is said: no clock draws that list again and again.
  *   · A MACHINE: a paired one's file is copied here by the road that exists (hosts.fetchTranscript: what it grew by), looked at every FAR_MS while it grows and FAR_QUIET_MS when it is quiet, at the place where the
- *     first look found it: that is a read, and leaves no line in that machine's record. Only where it is there no more the hub searches, and that machine's list may ask a person first: the pages hear that it waits.
- *     What was held or refused is not asked again by a clock (`onceLet`). One reached by SSH alone is read at the opening and at a press.
+ *     first look found it: that is a read, and leaves no line in that machine's record. A look without a person's name goes only where that machine's list lets the hub go (`roadOf`, 主开发 r18527), the first one too:
+ *     at Never it is not sent, where the list asks first it is asked once. What was held or refused is not asked again by a clock (`onceLet`). One reached by SSH alone is read at the opening and at a press.
  *   · A TERMINAL THAT ENDED: what its program still wrote is read once, and nothing is heard any more. Its pages are given the cards of the conversation it ran last (`past`, noted at every word of the session
  *     list, looked at or not), and are told that they go to its end only where that was read: not from a machine that did not answer, nor where it was changing its conversation just then.
  *   · A HUB THAT BEGINS ANEW brings its terminals back one by one: one that is still on its way is waited for, and is not called ended.
@@ -63,8 +63,16 @@ function blindTo(s, hosts) {
   let dm = null; try { dm = hosts && typeof hosts.connectedDevice === 'function' ? hosts.connectedDevice(s.host) : null; } catch { }
   return !!dm && typeof dm.helloInfo === 'function' && !!require('./claude-there.js').cannotOf(dm.helloInfo());
 }
-/** would the hub's own search of that machine go now: its list allows it, or a person let the next one go? · does one wait for a person's yes now? Both of this hub's memory: nobody is asked by it */
-const goesNow = (hosts, host) => require('./hub-act-ask.js').actGoes(hosts, host, SEARCH) || !!hosts?.hubActs?.standingList?.().some((x) => x.hostId === host && x.by === SEARCH.by && x.state === 'once');
+/** MAY A LOOK WITHOUT A PERSON'S NAME GO TO THAT MACHINE NOW (主开发 r18527), a stat and a read of a known path too? Of this hub's memory: nobody is asked by it. 'path': its list allows it · 'once': a person let the
+ *  next one go, and it goes as the search, the act that uses that up · 'ask': the list asks a person first, and no notice of it stands in For you yet · null: no. One reached by SSH is read whatever its list says (row B-0577); while the machines themselves are not read, the fetch refuses by its own word, before anything is sent */
+function roadOf(hosts, host) {
+  const { actGoes, machinesUnread } = require('./hub-act-ask.js'); let h = null; try { h = hosts.get(host); } catch { }
+  if (machinesUnread(hosts) || (h && h.transport !== 'dial') || actGoes(hosts, host, SEARCH)) return 'path';
+  const its = (hosts.hubActs.standingList?.() || []).find((x) => x.hostId === host && x.by === SEARCH.by); if (its && its.state === 'once') return 'once';
+  let v = null; try { v = hosts.hubActs.verdict(host, SEARCH); } catch { }
+  return v && v.verdict === 'ask' && (v.join || !its) ? 'ask' : null;
+}
+/** does one wait for a person's yes now */
 const waitsForYes = (hosts, host) => !!hosts?.hubActs?.list?.().some((x) => x.hostId === host && x.by === SEARCH.by);
 const markOf = (f) => `${MARK}${f._normEpoch}`;   // (one of its own for each drawing of each list)
 
@@ -86,18 +94,25 @@ async function openList({ id, conv, cwd, host, file, held = false }, { createSes
   return { mm, at: end && stamp ? { ino: Number(stamp.ino), offset: end.at } : null, empty: !rows.length, stamp,
     facts: { chatStatus: sm.chatStatus(), ...(sm.notFound || !rows.length ? { historyNotFound: true } : {}), historyNotLoaded: sm.notLoaded || null, historyNotLoadedInfo: sm.notLoaded ? { storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, notKnownYet: sm.notLoadedNotKnown || false } : null, ...(require('../copy-stands.js').lineIn(rows) ? { copyStands: true } : {}) } };
 }
+const walks = new Map();   // a conversation's id → its walk that is out, or whose answer waits to be taken
+function walkOf(conv, begin) {
+  const had = walks.get(conv); if (had) return had;
+  const walk = begin().catch(() => null), over = () => { if (walks.get(conv) === walk) walks.delete(conv); };
+  walks.set(conv, walk); walk.taken = over; walk.then(() => { const t = setTimeout(over, KEEP_MS); if (t.unref) t.unref(); });
+  return walk;
+}
 /** the file of a conversation of this computer, off the loop → its path or null (a machine's copy is none of it). `wide`: every project folder is looked through, else the two names its own folder may have. A disk
  *  that hangs is asked nothing here: the name its file should have is the answer, and whoever reads it is refused by the disk's name. So it is where its own folder gives no answer in time. A walk through the others
- *  that gives none is undefined, not null: nobody knows yet. It goes on by itself, one a list (`of.walk`), and the next wide look takes its answer: a folder that never answers holds one of the hub's file threads, not all */
-async function findFile(of, { wide = false, slowMs = SLOW_MS, find = (...a) => require('../session-store.js').findSessionJsonlPathAsync(...a), fsp = fs.promises } = {}) {
-  const { conv, cwd } = of, own = cwd ? require('../session-store.js').transcriptPathOf(conv, cwd) : null;
+ *  that gives none is undefined, not null: nobody knows yet. It goes on by itself, ONE A CONVERSATION for the whole hub (`walks`), and whoever looks next takes its answer: a folder that never answers holds one of the hub's file threads, however many windows look and however often. An answer nobody took is no more one after a minute */
+async function findFile({ conv, cwd }, { wide = false, slowMs = SLOW_MS, find = (...a) => require('../session-store.js').findSessionJsonlPathAsync(...a), fsp = fs.promises } = {}) {
+  const own = cwd ? require('../session-store.js').transcriptPathOf(conv, cwd) : null;
   const other = own ? path.join(path.dirname(path.dirname(own)), cwd.replace(/[^A-Za-z0-9]/g, '-'), path.basename(own)) : null, names = [...new Set([own, other])].filter(Boolean);
   for (const fp of names) if (hungAt(fp)) return fp;
   const within = (looks, late) => { let t = null; return Promise.race([looks(), new Promise((r) => { t = setTimeout(r, slowMs, late); })]).finally(() => clearTimeout(t)); };
   const fp = await within(async () => { for (const n of names) if (await fsp.access(n).then(() => true, () => false)) return n; return null; }, own);
   if (fp || !wide) return fp;
-  const walk = of.walk || (of.walk = find(conv, cwd, { known: other, fsp }).catch(() => null)), at = await within(() => walk, undefined);
-  if (at !== undefined && of.walk === walk) of.walk = null;
+  const walk = walkOf(conv, () => find(conv, cwd, { known: other, fsp })), at = await within(() => walk, undefined);
+  if (at !== undefined) walk.taken();
   return at && require('../copy-stands.js').isCopy(at) ? null : at;
 }
 /** when a machine's copy here was written last (0: not known) */
@@ -109,6 +124,7 @@ function create({ activeSessions, broadcastToSession, createSessionMessages = nu
   const terms = new Map();     // a terminal's id → { id, lookers: Map(socket → what it asked), key: what it was told last, f: its list, tries: how often it was waited for }
   const lists = new Map();     // a list's id → the list
   const past = new Map();      // a terminal's id → { conv, cwd, host, _agentdSession, sure } of the conversation it ran last, the newest last (`sure`: nothing was asked about it since)
+  const asked = new Set();     // the lists (their ids) for which a clock's look asked a person once: never a second time, also when a list is made anew
   let drawings = 0;            // the newest drawing's own number: never one twice, not of two lists and not over a start of the hub
 
   const send = (ws, m) => { if (ws.readyState === WS_OPEN) { try { ws.send(JSON.stringify(m)); } catch { } } };
@@ -117,7 +133,7 @@ function create({ activeSessions, broadcastToSession, createSessionMessages = nu
 
   // ── a list ──
   function begin(t, s, conv, done = false) {
-    const f = { id: `cards-${t.id}-${conv}`, t, conv, cwd: s.cwd || '', host: s.host || null, kind: kindOf(s), clients: new Map(), _normEpoch: 0, _opRing: null, mm: null, facts: null, file: null, tail: null, rows: [], drawn: 0, drawnAt: 0, asOf: 0, over: false, done, sure: true, by: null, wide: null, paused: false, pumping: false, reading: false, anewWhy: null, faults: 0, fresh: false, apart: 0, far: 0, bad: null, state: null, timers: new Map(), watcher: null };
+    const f = { id: `cards-${t.id}-${conv}`, t, conv, cwd: s.cwd || '', host: s.host || null, kind: kindOf(s), clients: new Map(), _normEpoch: 0, _opRing: null, mm: null, facts: null, file: null, tail: null, rows: [], drawn: 0, drawnAt: 0, asOf: 0, saidAt: 0, over: false, done, sure: true, by: null, wide: null, paused: false, pumping: false, reading: false, anewWhy: null, faults: 0, fresh: false, apart: 0, far: 0, bad: null, state: null, timers: new Map(), watcher: null };
     lists.set(f.id, f);
     return f;
   }
@@ -158,7 +174,7 @@ function create({ activeSessions, broadcastToSession, createSessionMessages = nu
     try { got = await open({ id: f.id, conv: f.conv, cwd: f.cwd, host: f.host, file, held: !!(copy && copy.held) }, { createSessionMessages, wanted }); } catch (e) { log.warn(`[terminal-cards] ${f.id}: its history could not be drawn (${(e && (e.code || e.name)) || 'an error'})`); }
     f.reading = false; noTimer(f, 'long'); if (!wanted()) return false;
     const asOf = copy && !answered(f, copy) ? await copiedAt(file).catch(() => 0) : 0; if (!wanted()) return false;   // (cards of a copy that could not be brought up to date are from when it was)
-    f.drawnAt = now(); if (got) f.asOf = asOf || f.drawnAt; f._normEpoch = drawings = Math.max(now(), drawings + 1); f._opRing = null;
+    f.drawnAt = now(); if (got) f.saidAt = f.asOf = asOf || f.drawnAt; f._normEpoch = drawings = Math.max(now(), drawings + 1); f._opRing = null;
     if (!got) { f.mm = null; f.facts = null; f.state = { now: 'fault' }; return true; }
     const mm = f.mm = got.mm; f.facts = got.facts; f.file = file; f.state = stateOf(f, copy);
     mm.onOp((op) => { if (f.mm === mm && (op.op !== 'meta' || op.subtype === 'rewound')) broadcastToSession(f, f.id, { type: 'msg', sessionId: f.id, ...op }); });   // (of what a chat is told beside its cards, that a message was taken back alone is a card's)
@@ -198,7 +214,7 @@ function create({ activeSessions, broadcastToSession, createSessionMessages = nu
       const tail = f.tail; if (!looked(f) || !tail) return;
       const wide = n < 8 ? n % 2 === 1 : n % 4 === 1, fp = await find(f, { wide }).catch(() => undefined);   // (one in a linked folder or a worktree stands under another name)
       if (!looked(f) || f.tail !== tail) return;
-      if (fp || (wide && fp === null)) settled(f, stateOf(f));   // (every folder answered, where one had not)
+      if (wide && fp === null) settled(f, stateOf(f));   // (every folder answered, where one had not. A file that is found is read first: `read`)
       if (!fp) { seek(f, Math.min(FIND_MOST_MS, Math.round(ms * 1.5)), n + 1); return; }
       comes(f, fp);
     }, n ? ms : 0);
@@ -214,7 +230,7 @@ function create({ activeSessions, broadcastToSession, createSessionMessages = nu
     if (late && late === f.drawn && !f.tail && looked(f)) anew(f, 'late');   // (it answers after all, and nobody else reads it)
     if (f.over || f.tail !== tail) return false;
     const bad = f.bad; f.bad = null; if (!bad) { f.fresh = false; f.apart = 0; if (f.kind === 'here') f.asOf = now(); }
-    if (f.done && f.state && (bad || f.kind === 'here')) settled(f, overOf(f, !bad));
+    if (f.done && f.state && (bad || f.kind === 'here')) settled(f, overOf(f, !bad)); else if (!bad && f.state && f.kind === 'here') settled(f, stateOf(f));
     if (!bad) { f.faults = 0; return tail.place.offset !== was; }
     if (f.faults >= AGAIN_MS.length) { lost(f, `its file cannot be read (${bad.code || 'an error'})`); return false; }
     timer(f, 'read', () => { if (looked(f)) read(f); }, AGAIN_MS[f.faults++]);
@@ -271,32 +287,42 @@ function create({ activeSessions, broadcastToSession, createSessionMessages = nu
   }
 
   // ── another machine's file ──
-  /** its copy here, brought up to date → { file, held: a refusal's name, searched: that machine was searched for it, unread: its file was not read and this is the copy that was kept, failed }. `by`: the person who looks, for whom it is searched there. Without one the look is the hub's own: at the place where the file was found
-   *  (`near`), and where it has to search all the same and that machine's list asks a person first, the pages hear that it waits */
+  /** may the hub's own look for this list go now (roadOf)? A list asks a person once; the last look at one that ended asks nobody */
+  const roadFor = (f) => { const road = roadOf(hosts, f.host); return road === 'ask' && (f.done || asked.has(f.id)) ? null : road; };
+  /** the copy of its file that is kept here, or null */
+  async function keptOf(f) { let fp = null; try { fp = hosts.copySlotOf(f.host, 'claude', f.conv); } catch { } return fp && await copiedAt(fp).catch(() => 0) ? fp : null; }
+  /** its copy here, brought up to date → { file, held: a refusal's name, searched: that machine was searched for it, unread: its file was not read and this is the copy that was kept, failed }. `by`: the person who looks, for whom it is searched there. Without one the look is the hub's own: it goes only by the road
+   *  that machine's list leaves it (roadFor), or not at all; at the place where the file was found (`near`), and where it asks a person first, the pages hear that it waits. One that failed, or was not sent, hands back the kept copy too */
   async function bringUp(f, by) {
-    const look = {}, searches = () => !!(look.said && look.said.searched), asks = () => timer(f, 'yes', () => { if (f.done) return; if (searches() && waitsForYes(hosts, f.host)) settled(f, { now: 'awaiting' }); else asks(); }, YES_MS);
-    const said = () => ({ held: look.held || null, searched: searches(), unread: !!look.unanswered });
-    if (!by && !f.done) asks();
-    try { return { file: await hosts.fetchTranscript(f.host, 'claude', f.conv, { by, look, ...(by ? {} : { near: true }) }), ...said() }; }
-    catch (e) { return { file: null, ...said(), failed: (e && (e.code || e.name)) || 'an error' }; }
-    finally { if (!by) noTimer(f, 'yes'); }
+    const road = by ? 'person' : roadFor(f); if (!road) return { file: await keptOf(f), held: 'hub_act_denied', searched: false, unread: true };
+    if (road === 'ask') { asked.add(f.id); if (asked.size > PAST_MOST) asked.delete(asked.values().next().value); }
+    const look = {}, asks = () => timer(f, 'yes', () => { if (f.done) return; if (waitsForYes(hosts, f.host)) settled(f, { now: 'awaiting' }); else asks(); }, YES_MS);
+    const said = () => ({ held: look.held || null, searched: !!(look.said && look.said.searched), unread: !!look.unanswered });
+    if (road === 'ask') asks();
+    try { return { file: await hosts.fetchTranscript(f.host, 'claude', f.conv, { by, look, ...(road === 'path' ? { near: true } : {}) }), ...said() }; }
+    catch (e) { return { file: await keptOf(f), ...said(), failed: (e && (e.code || e.name)) || 'an error' }; }
+    finally { if (road === 'ask') noTimer(f, 'yes'); }
   }
   /** does that machine give no answer (its link may count as up still, and the kept copy be handed back: hosts.saidNothing) · was its file read at this look: it answered, and could read it */
   const silent = (f) => { try { return (!!hosts.linkState && hosts.linkState(f.host) === 'offline') || (!!hosts.saidNothing && hosts.saidNothing(f.host)); } catch { return false; } };
   const answered = (f, copy) => !copy.held && !copy.failed && !copy.unread && !silent(f);
-  /** what a page is told of the machine: { now: 'live' } its cards go on (`blind`: a /clear there is not seen) · 'awaiting': the hub's look waits for a person's yes (bringUp) · 'held': that machine's list of allowed looks held it back · 'away': it does not answer · 'fault': it does, and its file could not be read · 'read': read once, at a press (SSH alone) · its program is over (overOf) */
+  /** what a page is told of the machine: { now: 'live' } its cards go on (`blind`: a /clear there is not seen) · 'awaiting': the hub's look waits for a person's yes (bringUp) · 'held': that machine's list lets no look of the hub's own go, the next one neither · 'away': it does not answer · 'fault': it does, and its file could not be read · 'read': read once, at a press (SSH alone) · its program is over (overOf) */
   function stateOf(f, copy) {
     if (f.done) return overOf(f, !copy || answered(f, copy));
     if (copy && copy.held) return { now: 'held' };
     if (copy && !answered(f, copy)) return { now: silent(f) ? 'away' : 'fault' };
     if (f.kind === 'ssh') return { now: 'read' };
+    if (f.kind === 'paired' && !roadFor(f)) return { now: 'held' };   // (a person's own look brought these cards, and none will follow)
     const s = activeSessions.get(f.t.id);
     return { now: 'live', ...(s && blind(s, hosts) ? { blind: true } : {}) };
   }
   /** ITS PROGRAM IS OVER: do the cards go to its end? `known`: its file was read since. Else they are from when they were read, and a press looks again. One that ended while it changed its conversation: nobody knows what it ran last */
   const overOf = (f, known) => (known && f.sure ? GONE : { ...GONE, unread: true, ...(known ? {} : { look: true }) });
   const SAID = ['now', 'why', 'blind', 'unread', 'look'];
-  function settled(f, state) { if (f.state && SAID.every((k) => (f.state[k] || null) === (state[k] || null))) return; f.state = state; if (!f.paused) tellAll(f.t, told(f)); }
+  function settled(f, state) {
+    if (f.state && SAID.every((k) => (f.state[k] || null) === (state[k] || null)) && (state.now !== 'held' || f.saidAt === f.asOf)) return;   // (a person's look at a machine the hub does not look at: the same word, of another time)
+    f.state = state; if (!f.paused) { f.saidAt = f.asOf; tellAll(f.t, told(f)); }
+  }
   /** the word of a list, with the conversation it speaks of: a page may still hold the cards of the one before it */
   const told = (f) => ({ ...f.state, at: f.asOf, conv: f.conv });
   function farOn(f, ms, by) {
@@ -309,18 +335,16 @@ function create({ activeSessions, broadcastToSession, createSessionMessages = nu
       if (copy.held) { onceLet(f); return; }
       if (copy.file && !f.file) { comes(f, copy.file); read(f); return; }
       const grew = copy.file ? await read(f) : false; f.far = f.file && !copy.searched ? 0 : Math.min(FAR_MOST_MS, f.far ? Math.round(f.far * 1.5) : FAR_QUIET_MS);   // (no file there, nobody has spoken in it yet: that machine is searched at each look, and each is a line in its record. A page that comes back begins anew: whoever writes the first message does it on the other face)
-      if (f.tail === tail && looked(f)) farOn(f, f.far || (grew ? FAR_MS : FAR_QUIET_MS));
+      if (f.tail === tail && looked(f)) { if (f.state.now === 'held') onceLet(f); else farOn(f, f.far || (grew ? FAR_MS : FAR_QUIET_MS)); }
     }, ms);
   }
-  /** A LOOK THAT WAS HELD OR REFUSED: no clock asks that machine's list again, for each ask is a line there and counts on a notice in For you. Whether it would go now is read in this hub's memory, and then it is made:
+  /** A LOOK THAT WAS HELD OR REFUSED, OR NOT SENT: no clock asks that machine's list again, for each ask is a line there and counts on a notice in For you. Whether it would go now is read in this hub's memory, and then it is made:
    *  the list says so meanwhile, or a person let the next one go. (One held at the opening, with nothing to show: drawn then) */
   function onceLet(f) {
     timer(f, 'far', async () => {
       if (!looked(f) || f.done) return;
-      if (!goesNow(hosts, f.host)) { onceLet(f); return; }
-      if (f.tail) { farOn(f, 0); return; }
-      const copy = await bringUp(f, undefined); if (f.over || f.done || f.tail || f.anewWhy) return;
-      if (copy.held) { settled(f, stateOf(f, copy)); if (looked(f)) onceLet(f); } else anew(f, 'look');
+      if (!roadFor(f)) { onceLet(f); return; }
+      if (f.tail) farOn(f, 0); else anew(f, 'look');
     }, FAR_QUIET_MS);
   }
 

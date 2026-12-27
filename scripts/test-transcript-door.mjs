@@ -70,6 +70,10 @@ console.log('A) the claude reader\'s door: a re-attach reads its transcript off 
   const r = await opensDuring(async () => { const took = await readOffLoop(sm, { label: 'door' }); const perms = sm.activePendingPermissions(); return { took, rows: sm.raw().length, perms: !!perms }; });
   ok(typeof sm.rawAsync === 'function' && r.v.took === true && r.v.rows > 0 && r.n === 0,
     `a claude reader taken through readOffLoop, then read (activePendingPermissions, raw): ${r.v.rows} records, ${r.n} open(s) of its transcript on this thread`, r);
+  // …and one handed the very file it is to read (rawOf, row B-1c52)
+  SS.jsonlCacheClear();
+  const one = new SS.SessionMessages(session(), 'w-door-one', {}), o = await opensDuring(async () => { const rows = await one.rawOf(FP); return { rows: rows.length, again: one.raw().length }; });
+  ok(o.v.rows === r.v.rows && o.v.again === o.v.rows && o.n === 0, `the same file by its path (rawOf): ${o.v.rows} records, ${o.n} open(s) of it on this thread`, o);
   let SSx = null, why = null;
   try { SSx = mutantCopies('transcript-door-none', REPO).load(SS_REL, anchored(SS_SRC, '  async rawAsync({ wanted = null, bulk = false, today = false, statusOnly = false } = {}) {', '  async rawAsyncGone({ wanted = null, bulk = false, today = false, statusOnly = false } = {}) {', 'the claude reader has no door'), 'nodoor'); } catch (e) { why = e.message; }
   let x = null;
@@ -138,7 +142,7 @@ function census(files, fnOf = fnOfDefault) {   // {rel: text} → { sync, unname
         // door may stand just before its maker (its task warm, five code lines)
         const win = L.slice(i, (j >= 0 ? j : i) + 1).filter(isCode).join('\n');
         const before = L.slice(Math.max(0, i - 5), i).filter(isCode).join('\n');
-        const door = new RegExp(`readOffLoop\\(${name}\\b|\\b${name}\\.rawAsync\\(|\\b${name}\\.readOwn\\(`).test(win) || (/taskState/.test(kind) && /taskWarmOf\(/.test(before + '\n' + win));
+        const door = new RegExp(`readOffLoop\\(${name}\\b|\\b${name}\\.rawAsync\\(|\\b${name}\\.readOwn\\(|\\b${name}\\.rawOf\\(`).test(win) || (/taskState/.test(kind) && /taskWarmOf\(/.test(before + '\n' + win));
         if (!door) doorless.push(`${rel}:${i + 1} ${name} → ${kind || 'no read in sight'}`);
       }
     });
@@ -147,7 +151,7 @@ function census(files, fnOf = fnOfDefault) {   // {rel: text} → { sync, unname
 }
 const files = Object.fromEntries(srcFiles.map((rel) => [rel, fs.readFileSync(path.join(REPO, rel), 'utf8')]));
 const c = census(files);
-ok(c.unnamedSync.length === 0 && c.sync.length === 7 && c.doorless.length === 0 && c.sites.length === 12,   // row B-1c52: the cards of a live terminal, src/server/terminal-cards.js openList, through the door (readOffLoop) — the twelfth; row B-8656: a list drawn anew behind a clear that was heard late, src/server/history-release.js drawAnew's read of the ring — the eleventh · C3 (主开发 r8894): src/server/history-release.js's ring read, through the door (rawAsync) — the ninth site; E8 unit 11 (主开发 r16307): a window's own list, src/transcript-service.js readOwnView, by a door of its own (readOwn: the same warm, the part above it read in the worker) — the tenth
+ok(c.unnamedSync.length === 0 && c.sync.length === 7 && c.doorless.length === 0 && c.sites.length === 12,   // row B-1c52: the cards of a live terminal, src/server/terminal-cards.js openList, by a door of its own (rawOf: the same warm, of the very file it is handed; measured in A) — the twelfth; row B-8656: a list drawn anew behind a clear that was heard late, src/server/history-release.js drawAnew's read of the ring — the eleventh · C3 (主开发 r8894): src/server/history-release.js's ring read, through the door (rawAsync) — the ninth site; E8 unit 11 (主开发 r16307): a window's own list, src/transcript-service.js readOwnView, by a door of its own (readOwn: the same warm, the part above it read in the worker) — the tenth
      // on 2.369.417 the train's code adds one caller of the sync parse (the parse's own inline fold, parseSessionJsonl) and two read sites; every site goes through the door (none doorless); seven since the codex reader's sync road has ONE call for the files before, a fork's parents and the conversation itself (its syncRead, B-574d row 12 and B-437e), it had two
   `every product read of a transcript reader goes through the door (${c.sites.length} sites: ${c.sites.join(', ')}); the synchronous parse has exactly its named callers (${[...new Set(c.sync)].join(', ')})`, c);
 const planted = { ...files,

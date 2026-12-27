@@ -30,6 +30,8 @@ console.log('— ④ wiring pins (a pure composer with an unstaged call site is 
     (cv.match(/setInterval\(\(\) => this\._tickCollab\(\), 1000\)/g) || []).length === 1
     && /pressSignal\.addEventListener\('abort', this\._endWithWindow = \(\) => this\._stopCollabTick\(\), \{ once: true \}\)/.test(cv)
     && /this\._stopCollabTick\(\);/.test(cv.slice(cv.indexOf('  dispose() {'))));
+  check('…and a view that goes before its window does takes that listener with it, or the window keeps every replaced view until it closes (row B-1c52)',
+    cv.slice(cv.indexOf('  dispose() {')).includes("if (this._endWithWindow) { this.winInfo?._listenerCtl?.signal.removeEventListener('abort', this._endWithWindow); this._endWithWindow = null; }"));
   check('a hidden window is a NO-OP and resume repaints immediately (setSuspended)',
     /_tickCollab\(\) \{\s*\n\s*if \(this\._disposed\) return;\s*\n\s*if \(this\._suspended\) return;/.test(cv)
     && /this\._tickCollab\(\); \/\/ the ages went stale while hidden/.test(cv));

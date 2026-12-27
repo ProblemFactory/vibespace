@@ -10,7 +10,7 @@
 //      and it is the conversation it ran last, looked at or not; one a new hub has not brought back yet has not ended
 //   §4 a conversation nobody has spoken in: its file comes later, also under another folder's name
 //   §5 a file that cannot be read is tried again three times, then it is said; a press reads it again; a disk that gives no answer is said too, at the opening as well, and keeps no page waiting; one that answers later is read then
-//   §6 ANOTHER MACHINE: its copy every five seconds while it grows and every fifteen when it is quiet, where the file was found; held back, away or silent is said, with the time its cards are from, and that it cannot see
+//   §6 ANOTHER MACHINE: its copy every five seconds while it grows and every fifteen when it is quiet, where the file was found; none without a person's name where its list lets the hub not go, and one ask where it asks first; that, away or silent is said, with the time its cards are from, and that it cannot see
 //      a /clear; a look that was held is made again by no clock; one that waits for a person's yes says so; a file that is not there is searched for ever more seldom; one reached by SSH alone is read at the opening and at a
 //      press; an end there is an end of the cards only where it was read
 //   §7 a slow page is cut and told, and asks again; a page's later asks name the list by its mark
@@ -114,18 +114,27 @@ const returns = async (T) => {
     for (let i = 0; i < 3; i++) out.push(await how(walk, at)); free('/srv/a-worktree/x.jsonl'); out.push(await how(walk, at));
     return [own.endsWith(`-srv-nobody/${C}.jsonl`), out.join(), n, await how({ fsp: NONE, find: async () => null })];
   };
-  const NONE = { access: async () => { throw new Error('ENOENT'); } }, OWN_WALK = ['each look its own walk', 'const walk = of.walk || (of.walk = find(conv, cwd, { known: other, fsp }).catch(() => null))', 'const walk = (of.walk = find(conv, cwd, { known: other, fsp }).catch(() => null))'], SLOW_NONE = ['a slow walk found none', 'await within(() => walk, undefined);', 'await within(() => walk, null);'];
+  const NONE = { access: async () => { throw new Error('ENOENT'); } }, OWN_WALK = ['each look its own walk', 'const walk = walkOf(conv, () => find(conv, cwd, { known: other, fsp }))', 'const walk = Object.assign(find(conv, cwd, { known: other, fsp }).catch(() => null), { taken() { } })'], SLOW_NONE = ['a slow walk found none', 'await within(() => walk, undefined);', 'await within(() => walk, null);'];
   const fd = await finds(REAL), fdRed = await finds(red(...OWN_WALK)), noRed = await finds(red(...SLOW_NONE));
   ok(J(fd) === '[true,"nobody knows,nobody knows,nobody knows,/srv/a-worktree/x.jsonl",1,null]', 'its own folder gives no answer: the name its file should have; a walk through the others that gives none: nobody knows yet, and the next look waits for the same walk and takes its answer', fd);
   ok(fdRed[2] === 4, 'RED (each look its own walk): each holds one of the hub\'s file threads for good', fdRed); ok(noRed[1].startsWith(',,'), 'RED (a slow walk found none): a file that stands there is said not to be', noRed);
-  /** …in a list: a folder of conversations stands on a disk that gives no answer, and then it does (`what`: with the file · with none · its terminal ended meanwhile) */
+  /** …in a list: a folder of conversations stands on a disk that gives no answer, and then it does (`what`: with the file · with none · its terminal ended meanwhile · another window looks for it too, and the first one comes back after its list is gone) */
   const walks = async (T, what) => {
     let n = 0, free = null; const real = (_w, track) => ({ find: (f, o) => track(T.findFile(f, { ...o, slowMs: 5, fsp: NONE, find: () => { n++; return new Promise((r) => { free = r; }); } })) }), w = world(T, { real }), C = conv(), a = page(), fp = w.elsewhere(C); w.term('t1', { conv: C });
     await w.look(a, 't1'); const word = a.said().join(); if (what === 'ended') { w.live.delete('t1'); w.one.recheck(); await w.c.go(3000); return [word, a.now.why, a.now.look === true]; }
+    if (what === 'many') { const b = page('b'); w.term('t2', { conv: C }); await w.look(b, 't2'); await w.look(a, 't1', { on: false }); await w.c.go(61000); await w.look(a, 't1'); await w.c.go(61000); return [word, n, b.said().join(), a.said().join()]; }
     await w.c.go(600000); const all = n; if (what === 'file') fs.writeFileSync(fp, lines([talk().user('In a linked folder.')])); free(what === 'file' ? fp : null); await w.c.go(75000); return [word, all, a.said().join(), what === 'file' ? w.odd(a, C, fp) : a.cards.length];
   };
+  const mw = await walks(REAL, 'many'), mwRed = await walks(red(...OWN_WALK), 'many'); ok(J(mw) === '["fault",1,"fault","fault"]', 'two windows, and one that comes back after its list was let go: one walk for that conversation in the whole hub', mw); ok(mwRed[1] > 4, 'RED (each look its own walk): one more thread held by each of them', mwRed);
   const wk = [await walks(REAL, 'file'), await walks(REAL, 'none'), await walks(REAL, 'ended')], wkRed = await walks(red('nobody knows is nobody spoke', 'if (f.waits && found === undefined) f.state = badOf(f); ', ''), 'file'), wmRed = await walks(red(...OWN_WALK), 'none');
   ok(J(wk) === '[["fault",1,"live",null],["fault",1,"live",0],["fault","gone",true]]', 'that disk gives no answer at the opening: the window says that it cannot read the conversation, never that nobody has spoken; in ten minutes one walk, not dozens; and once it answers the cards come, or it says that there are none yet', wk);
+  /** …and then the disk with the conversation's own folder gives none either: the name its file should have is no file that was read */
+  const own = async (T) => {
+    let hangs = false; const never = () => new Promise(() => { }), fsp = { access: () => (hangs ? never() : NONE.access()) }, w = world(T, { real: (_w, track) => ({ find: (f, o) => track(T.findFile(f, { ...o, slowMs: 5, fsp, find: never })) }) }), C = conv(), a = page(); w.term('t1', { conv: C });
+    await w.look(a, 't1'); const word = a.said().join(); hangs = true; w.stuck = true; await w.c.go(30000); return [word, a.said().join(), a.now.now];
+  };
+  const ow = await own(REAL), owRed = await own(red('a name is an answer', 'if (wide && fp === null) settled(', 'if (fp || (wide && fp === null)) settled('));
+  ok(J(ow) === '["fault","","fault"]', 'its own folder gives no answer either: nothing is called live before it was read', ow); ok(owRed[1] === 'live,fault', 'RED (a name is an answer): live for fifteen seconds, over a disk that says nothing', owRed);
   ok(wkRed[0] === 'live', 'RED (nobody knows is nobody spoke): «no messages yet» over a conversation that has its cards', wkRed); ok(wmRed[1] > 10, 'RED (each look its own walk), in ten minutes', wmRed);
 }
 
@@ -326,14 +335,14 @@ console.log('§6 ANOTHER MACHINE');
 {
   /** its file there, its copy here; what each look was asked in whose name */
   const BY = 'system:transcript-fetch', PAIRED = { host: 'h1', _agentdSession: true };
-  const there = (x) => (w, track) => ({ linkState: () => (x.link || 'online'), saidNothing: () => !!(x.mute || x.away), connectedDevice: () => ({ helloInfo: () => x.hello || null }),
-    // (its list: `held`: no look of the hub's own · `once`: a person let the next one go · `waits`: one waits for a yes)
-    hubActs: { verdict: () => ({ verdict: x.held ? 'deny' : 'allow' }), standingList: () => (x.once ? [{ hostId: 'h1', by: BY, state: 'once' }] : []), list: () => (x.waits ? [{ hostId: 'h1', by: BY }] : []) },
+  const there = (x) => (w, track) => ({ get: () => ({ transport: x.ssh ? 'ssh' : 'dial' }), copySlotOf: (_h, _b, id) => w.copy(id), linkState: () => (x.link || 'online'), saidNothing: () => !!(x.mute || x.away), connectedDevice: () => ({ helloInfo: () => x.hello || null }),
+    // (its list: `held`: no look of the hub's own · `once`: a person let the next one go · `waits`: it asks a person first, and one waits for a yes. `ssh`: reached by SSH, where the list is not asked)
+    hubActs: { verdict: () => ({ verdict: x.held ? 'deny' : x.waits ? 'ask' : 'allow', join: !!x.waits }), standingList: () => (x.once ? [{ hostId: 'h1', by: BY, state: 'once' }] : []), list: () => (x.waits ? [{ hostId: 'h1', by: BY }] : []) },
     fetchTranscript: (host, backend, id, { by, look, near = false }) => {
       const out = by ? null : x.out, got = (async () => {
         const own = w.there(id), copy = w.copy(id), have = () => (fs.existsSync(copy) ? copy : null);
         look.said = { searched: near && !(fs.existsSync(own) && fs.existsSync(copy)) }; look.unanswered = !!x.unread; x.asked.push(by || (near ? 'near' : 'hub')); if (x.during) x.during(); if (by && x.go) x.go(); if (out) await out;
-        if (x.held && !by && !x.once) { look.held = 'not-allowed-now'; if (have()) return copy; throw Object.assign(new Error('held back'), { code: 'hub_act_denied' }); }
+        if (x.held && !by && !x.once && !x.ssh) { look.held = 'not-allowed-now'; if (have()) return copy; throw Object.assign(new Error('held back'), { code: 'hub_act_denied' }); }
         x.once = false; if (x.away) throw Object.assign(new Error('no answer'), { code: 'ETIMEDOUT' });
         if (fs.existsSync(own) && !x.unread) fs.copyFileSync(own, copy); return have();
       })(); return out ? got : track(got);
@@ -356,16 +365,19 @@ console.log('§6 ANOTHER MACHINE');
 
   {   // held back at the opening
     const z = { asked: [], held: true }, k = world(REAL, { hosts: there(z) }), E = conv(), p = page(), o = talk(); k.term('t1', { conv: E, ...PAIRED }); fs.appendFileSync(k.there(E), lines([o.user('Behind a rule.')]));
-    await k.look(p, 't1', {}, null); const first = [p.said(), p.last.historyNotLoaded !== null]; await k.c.go(16000); const quiet = p.said().length; z.held = false; await k.c.go(21000);
-    ok(J(first) === '[["held"],true]' && quiet === 0 && J(p.said()) === '["live"]' && odd(p, k, E) === null, 'that machine\'s list holds the first look back: the page is told so, and once it may be looked at the cards come by themselves', { first, quiet, odd: odd(p, k, E) });
+    await k.look(p, 't1', {}, null); const first = [p.said(), p.last.historyNotLoaded !== null]; await k.c.go(16000); const quiet = [p.said().length, z.asked.length]; z.held = false; await k.c.go(21000);
+    ok(J(first) === '[["held"],true]' && J(quiet) === '[0,0]' && J(p.said()) === '["live"]' && odd(p, k, E) === null, 'that machine\'s list lets no look of the hub go: none is sent, the page is told so at once, and once it may be looked at the cards come by themselves', { first, quiet, odd: odd(p, k, E) });
+    const s = { asked: [], held: true, ssh: true }, v = world(REAL, { hosts: there(s) }), F = conv(), q = page(); v.term('t1', { conv: F, ...PAIRED }); fs.appendFileSync(v.there(F), lines([o.user('By SSH.')])); await v.look(q, 't1', {}, null); await v.c.go(60000);
+    ok(q.said().join() === 'live' && s.asked.length >= 4 && odd(q, v, F) === null, 'one with an agent that is reached by SSH is read whatever that list says, as it was', s.asked.length);
   }
+  const GOES_ON = ['the clock asks no list', "const roadFor = (f) => { const road = roadOf(hosts, f.host); return road === 'ask' && (f.done || asked.has(f.id)) ? null : road; };", "const roadFor = () => 'path';"];   // (as it was before 主开发 r18527)
   {   // held or refused: each ask is a line there, and counts on a notice in For you
     const again = async (T) => {
       const z = { asked: [] }, k = world(T, { hosts: there(z) }), E = conv(), p = page(), o = talk(); k.term('t1', { conv: E, ...PAIRED }); fs.appendFileSync(k.there(E), lines([o.user('Before the rule.')])); await k.look(p, 't1'); p.said();
-      z.held = true; await k.c.go(5000); const n = z.asked.length; fs.appendFileSync(k.there(E), lines([o.say('Behind it.')])); await k.c.go(600000); const more = z.asked.length - n; z.once = true; await k.c.go(16000); return [p.said().join(), more, z.asked.length - n - more, odd(p, k, E)];
+      const n = z.asked.length, at = p.now.at; z.held = true; await k.c.go(5000); fs.appendFileSync(k.there(E), lines([o.say('Behind it.')])); await k.c.go(600000); const more = z.asked.length - n, old = p.now.at === at; z.once = true; await k.c.go(16000); await k.c.go(600000); return [p.said().join(), more, z.asked.length - n - more, odd(p, k, E), old && p.now.at > at];
     };
-    const ag = await again(REAL), agRed = await again(red('asked again by the clock', '      if (copy.held) { onceLet(f); return; }\n', ''));
-    ok(J(ag) === '["held,live",0,1,null]', 'its list holds a look back: for ten minutes no clock asks it again; a person lets the next one go, and that one brings what was said', ag); ok(agRed[1] >= 39, 'RED (asked on by the clock): forty asks of a machine that said no', agRed);
+    const ag = await again(REAL), agRed = await again(red(...GOES_ON));
+    ok(J(ag) === '["held,held",0,1,null,true]', 'its list says no from now on: for ten minutes nothing is sent there; a person lets the next one go, and that one alone brings what was said, with its time', ag); ok(agRed[1] >= 39, 'RED (the clock asks no list): forty looks at a machine that says no', agRed);
   }
   {   // that machine's list asks a person first
     const yes = async (T) => {
@@ -374,9 +386,9 @@ console.log('§6 ANOTHER MACHINE');
       const s = page('s'); l.push(k.one.look(s.ws, { terminal: 't1', on: true, askId: 1 }, { by: null })); await k.c.settle(); const joined = s.said().join();
       l.push(k.one.look(q.ws, { terminal: 't1', on: true, askId: 1 }, { by: 'human:1' })); await k.c.settle(); const r = [soon, then, z.asked.join(), p.said().join(), odd(q, k, E), joined]; z.go(); await Promise.all(l); return r;
     };
-    const ye = await yes(REAL), yeRed = await yes(red('nobody says it', "if (searches() && waitsForYes(hosts, f.host)) settled(f, { now: 'awaiting' }); else asks();", 'asks();')), naRed = await yes(red('no name is lent', 'else if (by && f.host && !f.by) { f.by = by; bringUp(f, by); }', ''));
-    ok(J(ye) === '["","awaiting","near,human:1","live",null,"awaiting"]', 'the hub\'s own look waits for a yes in For you: after a second the page says so, once, and one that comes by itself hears it too; a person who opens the window meanwhile lends it their name, and it waits no more', ye);
-    ok(yeRed[1] === '', 'RED (nobody says it): a minute of an empty window', yeRed); ok(naRed[2] === 'near' && naRed[3] === '', 'RED (no name is lent): the person waits for a yes of their own', naRed);
+    const ye = await yes(REAL), yeRed = await yes(red('nobody says it', "if (waitsForYes(hosts, f.host)) settled(f, { now: 'awaiting' }); else asks();", 'asks();')), naRed = await yes(red('no name is lent', 'else if (by && f.host && !f.by) { f.by = by; bringUp(f, by); }', ''));
+    ok(J(ye) === '["","awaiting","hub,human:1","held",null,"awaiting"]', 'the hub\'s own look waits for a yes in For you: after a second the page says so, once, and one that comes by itself hears it too; a person who opens the window meanwhile lends it their name, and it waits no more', ye);
+    ok(yeRed[1] === '', 'RED (nobody says it): a minute of an empty window', yeRed); ok(naRed[2] === 'hub' && naRed[3] === '', 'RED (no name is lent): the person waits for a yes of their own', naRed);
   }
   {   // no file there: nobody has spoken in it yet, or it is there no more
     const none = async (T, had, beside = false) => {
@@ -389,25 +401,28 @@ console.log('§6 ANOTHER MACHINE');
 
   {   // a person turns to the cards of a machine that was not looked at, or whose yes is waited for
     const comesTo = async (T, waits) => {
-      const z = { asked: [], waits }, k = world(T, { hosts: there(z) }), E = conv(), p = page(), o = talk(), put = (text) => fs.appendFileSync(k.there(E), lines([o.user(text)])); k.term('t1', { conv: E, ...PAIRED }); if (!waits) put('One.'); await k.look(p, 't1', {}, null);
-      if (waits) z.out = new Promise((r) => { z.go = r; }); else z.held = true; await k.c.go(7000); const word = p.now.now; put('Two.'); await k.look(p, 't1', { on: false }); await k.look(p, 't1'); await k.c.go(100); return [word, z.asked.at(-1), k.odd(p, E, k.there(E)), p.now.now];
+      const z = { asked: [] }, k = world(T, { hosts: there(z) }), E = conv(), p = page(), o = talk(), put = (text) => fs.appendFileSync(k.there(E), lines([o.user(text)])); k.term('t1', { conv: E, ...PAIRED }); put('One.'); await k.look(p, 't1');
+      if (waits) { z.waits = true; z.out = new Promise((r) => { z.go = r; }); } else z.held = true; await k.c.go(7000); const word = p.now.now, at = p.now.at; put('Two.'); await k.look(p, 't1', { on: false }); await k.look(p, 't1'); await k.c.go(100); return [word, z.asked.at(-1), k.odd(p, E, k.there(E)), p.now.now, p.now.at > at];
     };
     const TO = ['the list alone', "asks = !!only && !!only.by && f.kind === 'paired' &&", 'asks = false &&'], to = [await comesTo(REAL, false), await comesTo(REAL, true)], toRed = [await comesTo(red(...TO), false), await comesTo(red(...TO), true)];
-    ok(J(to) === '[["held","human:1",null,"live"],["awaiting","human:1",null,"live"]]', 'a person turns to the cards of a machine that was not looked at, or whose yes is waited for: the list that stands at once, and that machine is looked at in their name', to); ok(toRed.every((r) => r[2] !== null), 'RED (the list alone): it says that nobody looks there, to a person who looks', toRed);
+    ok(J(to) === '[["held","human:1",null,"held",true],["awaiting","human:1",null,"held",true]]', 'a person turns to the cards of a machine that was not looked at, or whose yes is waited for: the list that stands at once, that machine is looked at in their name, and the page hears the new time', to); ok(toRed.every((r) => r[2] !== null), 'RED (the list alone): it says that nobody looks there, to a person who looks', toRed);
   }
-  {   // what another look waits for, and what an ended terminal says
-    const others = async (T, ends) => {
-      const z = { asked: [], waits: true }, k = world(T, { hosts: there(z) }), E = conv(), p = page(), o = talk(); k.term('t1', { conv: E, ...PAIRED }); if (!ends) fs.appendFileSync(k.there(E), lines([o.user('One.')])); await k.look(p, 't1'); p.said(); z.out = new Promise(() => { });
-      await k.c.go(5500); if (ends) { k.live.delete('t1'); k.one.recheck(); await k.c.settle(); } await k.c.go(ends ? 900 : 3000); return p.said().join();
+  {   // a list that asks first: the clock asks once, and an end asks nobody
+    const asksFirst = async (T, ends) => {
+      const z = { asked: [] }, k = world(T, { hosts: there(z) }), E = conv(), p = page(), o = talk(), out = () => { z.out = new Promise((r) => { z.go = r; }); }; k.term('t1', { conv: E, ...PAIRED }); fs.appendFileSync(k.there(E), lines([o.user('One.')])); await k.look(p, 't1'); p.said(); z.waits = true; out(); const n = z.asked.length;
+      if (ends === 'before') { k.live.delete('t1'); k.one.recheck(); await k.c.go(5000); return [p.said().join(), z.asked.length - n]; }
+      await k.c.go(5500); if (ends) { k.live.delete('t1'); k.one.recheck(); await k.c.settle(); await k.c.go(900); return p.said().join(); }
+      await k.c.go(1000); z.go(); await k.c.settle(); out(); await k.c.go(600000); await k.look(p, 't1', { on: false }); await k.c.go(61000); const l = k.one.look(p.ws, { terminal: 't1', on: true, askId: 1 }, { by: null }); await k.c.settle(); await k.c.go(60000); const r = [p.said().join(), z.asked.slice(n).join()]; z.go(); await l; return r;
     };
-    const ot = [await others(REAL, false), await others(REAL, true)], otRed = [await others(red('whoever waits there', "if (searches() && waitsForYes(", 'if (waitsForYes('), false), await others(red('said of an end too', "timer(f, 'yes', () => { if (f.done) return; ", "timer(f, 'yes', () => { "), true)];
-    ok(J(ot) === '["","none: gone"]', 'a yes that another terminal\'s search waits for is none of this one\'s, whose look goes to the file; and a terminal that ended has ended, whatever its last look waits for', ot); ok(J(otRed) === '["awaiting","none: gone,awaiting"]', 'RED (whoever waits there, and after the end too): the page says what is not so', otRed);
+    const af = [await asksFirst(REAL), await asksFirst(REAL, 'after'), await asksFirst(REAL, 'before')], afRed = [await asksFirst(red('asked each time', "road === 'ask' && (f.done || asked.has(f.id)) ? null : road", "road === 'ask' && f.done ? null : road")), await asksFirst(red('said of an end too', "timer(f, 'yes', () => { if (f.done) return; ", "timer(f, 'yes', () => { "), 'after'), await asksFirst(red('an end asks too', "road === 'ask' && (f.done || asked.has(f.id))", "road === 'ask' && asked.has(f.id)"), 'before')];
+    ok(J(af[0]) === '["awaiting,held,held","hub"]', 'that machine asks a person first: the clock\'s first look asks, once; a yes brings that look, and in ten minutes, and after the list was let go, nobody is asked again', af[0]); ok(afRed[0][1].split(',').length > 1, 'RED (asked each time)', afRed[0]);
+    ok(af[1] === 'none: gone' && J(af[2]) === '["none: gone",0]', 'a terminal that ended has ended, whatever its last look waits for, and its end asks nobody', af); ok(afRed[1] === 'none: gone,awaiting' && afRed[2][1] === 1, 'RED (said of an end too · an end asks too)', afRed.slice(1));
     const unheard = async (T) => {
-      const z = { asked: [] }, k = world(T, { hosts: there(z) }), E = conv(), p = page(), o = talk(); k.term('t1', { conv: E, ...PAIRED }); fs.appendFileSync(k.there(E), lines([o.user('One.')])); await k.look(p, 't1'); z.held = true; z.during = () => { z.during = null; k.one.unlook(p.ws, 't1'); };
+      const z = { asked: [] }, k = world(T, { hosts: there(z) }), E = conv(), p = page(), o = talk(); k.term('t1', { conv: E, ...PAIRED }); fs.appendFileSync(k.there(E), lines([o.user('One.')])); await k.look(p, 't1'); z.waits = true; z.during = () => { z.during = null; k.one.unlook(p.ws, 't1'); z.held = true; };
       await k.c.go(5000); const n = z.asked.length; await k.look(p, 't1', {}, null); const word = p.now.now; await k.c.go(60000); return [word, z.asked.length - n];
     };
     const uh = await unheard(REAL), uhRed = await unheard(red('a refusal nobody heard', 'settled(f, stateOf(f, copy)); if (!looked(f)) return;', 'if (!looked(f)) return; settled(f, stateOf(f, copy));'));
-    ok(J(uh) === '["held",0]', 'the last page leaves while a look is out, and it is refused: the next page hears so, and that list is not asked again', uh); ok(uhRed[1] > 0, 'RED (a refusal nobody heard): it is asked again', uhRed);
+    ok(J(uh) === '["held",0]', 'the last page leaves while a look is out, and it is refused: the next page hears so, and that list is not asked again', uh); ok(uhRed[0] === 'live', 'RED (a refusal nobody heard): that the cards go on', uhRed);
     const kept = async (T) => { const z = { asked: [] }, k = world(T, { hosts: there(z) }), E = conv(), p = page(), o = talk(), put = (text) => fs.appendFileSync(k.there(E), lines([o.user(text)])); k.term('t1', { conv: E, ...PAIRED }); put('One.'); await k.look(p, 't1'); p.said(); z.unread = true; put('Two.'); await k.c.go(16000); const word = p.said().join(); z.unread = false; await k.c.go(16000); return [word, p.said().join(), k.odd(p, E, k.there(E))]; };
     const ke = await kept(REAL), keRed = await kept(red('a copy is a copy', '!copy.held && !copy.failed && !copy.unread && !silent(f)', '!copy.held && !copy.failed && !silent(f)')), awRed = await kept(red('whatever it is, it does not answer', "{ now: silent(f) ? 'away' : 'fault' }", "{ now: 'away' }"));
     ok(J(ke) === '["fault","live",null]', 'that machine answers, and its file cannot be read: the page says that, not that the machine is silent, until it is read again', ke); ok(keRed[0] === '', 'RED (the kept copy as if it were read): old cards, called live', keRed); ok(awRed[0] === 'away', 'RED (whatever it is): «does not answer», of a machine in whose terminal the person types', awRed);
@@ -424,16 +439,16 @@ console.log('§6 ANOTHER MACHINE');
     ok(lfRed[0][2] === 'fault' && lfRed[1] === 'awaiting,fault', 'RED (its end is not noted): «cannot read this conversation» over the live cards of the new one, for good', lfRed);
     const joins = async (T) => {
       const z = { asked: [], held: true }, { k, E, put, asks } = begins(T, z), p = page(), q = page('q'); let free = null; fs.copyFileSync(k.there(E), k.copy(E)); put('Two.'); k.shut = new Promise((r) => { free = r; });
-      const l = [asks(p, null)]; await k.c.settle(); l.push(asks(q, 'human:1')); await k.c.settle(); k.shut = null; free(); await Promise.all(l); await k.c.go(100); return [z.asked[0], q.now.now, k.odd(q, E, k.there(E)), k.odd(p, E, k.there(E))];
+      const l = [asks(p, null)]; await k.c.settle(); l.push(asks(q, 'human:1')); await k.c.settle(); k.shut = null; const t = k.c.now(); free(); await Promise.all(l); await k.c.go(100); return [z.asked[0], q.now.now, q.now.at === t, k.odd(q, E, k.there(E)), k.odd(p, E, k.there(E))];
     };
     const jo = await joins(REAL), joRed = await joins(red('it has that drawing', 'if (!only || (has && !asks)) return;', 'if (!only || has) return;'));
-    ok(J(jo) === '["near","live",null,null]', 'the hub\'s own look was refused, and the kept copy is being read as a person comes: that machine is looked at in their name, and the cards are of now', jo); ok(joRed[1] === 'held', 'RED (it has that drawing): «does not look there by itself», to a person who looks', joRed);
+    ok(J(jo) === '["human:1","held",true,null,null]', 'the hub does not look there by itself, and the kept copy is being read as a person comes: that machine is looked at in their name, and the cards are of now', jo); ok(joRed[2] === false, 'RED (it has that drawing): to a person who looks, the time of the kept copy', joRed);
     const same = async (T) => {
       const z = { asked: [], waits: true }, { k, E, s, asks } = begins(T, z), p = page(); z.out = new Promise((r) => { z.go = r; }); const l = asks(p, null); await k.c.go(2000);
       s.claudeSessionId = s.backendSessionId = null; s._nobody = { was: E, named: null, left: false, why: null }; k.one.recheck(); await k.c.settle(); s._nobody = null; s.claudeSessionId = s.backendSessionId = E; k.one.recheck(); await k.c.settle(); const word = p.said().join(); z.go(); await l; await k.c.settle(); return [word, p.now.now, k.odd(p, E, k.there(E))];
     };
     const sa = await same(REAL), saRed = await same(red('who asks hears it', 'meets(f, woke ? t.lookers.values() : only ? [only] : [])', 'meets(f, only ? [only] : [])'));
-    ok(J(sa) === '["awaiting,changing,awaiting","live",null]', 'a yes is waited for, the terminal is asked which conversation it runs, and it is the same one: its page hears again that a yes is waited for', sa); ok(saRed[0] === 'awaiting,changing', 'RED (only who asks hears it): «changing» for the rest of the wait', saRed);
+    ok(J(sa) === '["awaiting,changing,awaiting","held",null]', 'a yes is waited for, the terminal is asked which conversation it runs, and it is the same one: its page hears again that a yes is waited for', sa); ok(saRed[0] === 'awaiting,changing', 'RED (only who asks hears it): «changing» for the rest of the wait', saRed);
   }
 
   {   // …and nobody can say meanwhile which conversation the terminal runs: the same one again is looked at again

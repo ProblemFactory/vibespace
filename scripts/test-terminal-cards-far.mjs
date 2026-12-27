@@ -3,9 +3,11 @@
 // its copies here (src/hosts.js), the real asker of its list (src/server/hub-act-ask.js) and the real routes, over a machine that is a folder (scripts/lib/copy-stands-world.mjs). The follow's clock is let go
 // by hand. Each rule by itself, over stand-ins: scripts/test-terminal-cards.mjs.
 //   §1 ONE FILE: this computer has a file of that conversation too, or another machine has a copy here: what is read is what is followed, nothing is drawn again and again, and that machine's new row is a card
+//      a file that was replaced there, too large to be brought: the copy that is kept, with its line and its time
 //   §2 A LOOK BEHIND THE FIRST ONE is made where the file was found: that machine is searched once in ten minutes, not forty times; a file that moved is found again; a
 //      storage that hangs and a file that may not be read are no «not there»
-//   §3 ITS LIST ASKS A PERSON FIRST: the page says that the hub waits, then that it does not look; nobody is asked again until a person let it go, or that list changed
+//   §3 ITS LIST ASKS A PERSON FIRST, OR SAYS NEVER (主开发 r18527): no look without a person's name reaches that machine, not a stat either. Where it asks, it asks once: the page says that the hub waits, then that it does
+//      not look there; nobody is asked again until a person let the next look go, which is one look, or that list changed
 //   §4 WHAT THE PAGE ASKS LATER, with the machine's name, is answered from the list that stands; that machine is asked nothing
 // REDS: each cure taken out of a copy by a string-exact edit.
 import './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
@@ -68,6 +70,15 @@ const two = async (T, { own = true, other = false } = {}) => {
   ok(J(c) === '["","here",""]', 'a machine\'s copy is no file of this computer: a terminal here, in which nobody has spoken yet, stays without cards', c); ok(cRed[0] === run(1, 2), 'RED (any file under that id): the words of a machine as those of a terminal here', cRed);
 }
 
+{   // the file there is another one now, past the fetch's bound: no whole copy can be brought, and the one that is kept stands
+  const replaced = async (T) => {
+    const C = newId(), m = paired(), w = hubOf(T, m, C), p = page(); claude(C, turns(C, 1, 3)); await m.look(C); m.cap = 500; claude(C, turns(C, 7, 14)); const why = await m.look(C), copy = path.join(COPIES, m.id, `${C}.jsonl`);
+    await w.look(p, 't1'); const r = [why, drawn(p.cards), p.last.copyStands === true, p.now.now, p.now.at === fs.statSync(copy).mtimeMs]; await w.c.go(60000); r.push(p.given, p.odd.length); w.one.gone(p.ws); return r;
+  };
+  const r = await replaced(REAL), rRed = await replaced(red('a fetch that failed brings nothing', ['return { file: await keptOf(f), ...said(), failed:', 'return { file: null, ...said(), failed:']));
+  ok(J(r) === J(['ECOPYREPLACED', `${run(1, 3)} |large`, true, 'fault', true, 1, 0]), 'its file was replaced there and is too large to be brought: the cards of the copy that is kept, the line that it stands still, and the time it is from', r); ok(rRed[1] === '', 'RED (a fetch that failed brings nothing): an empty window over a copy that stands here', rRed);
+}
+
 console.log('§2 A LOOK BEHIND THE FIRST ONE');
 const looks = async (T) => {
   const C = newId(), m = paired(), w = hubOf(T, m, C), p = page(), r = {}, file = path.join(farClaude, `${C}.jsonl`), moved = path.join(FAR, '.claude', 'projects', '-srv-moved'); claude(C, turns(C, 1, 2));
@@ -78,7 +89,7 @@ const looks = async (T) => {
 {
   const r = await looks(REAL); ok(r.first === 1 && J(r.quiet) === '[0,true]', 'ten minutes with one window open: forty looks at the file, and not one search of that machine', r);
   ok(J(r.moved) === J([1, run(1, 3), 'live']), 'the file stands in another folder there: one search finds it, and the cards go on', r.moved);
-  const bad = await looks(red('each look a search', [', ...(by ? {} : { near: true }) })', ' })'])); ok(bad.quiet[0] >= 39, 'RED (each look a search): forty lines in that machine\'s record, and in the hub\'s own', bad.quiet);
+  const bad = await looks(red('each look a search', [", ...(road === 'path' ? { near: true } : {}) })", ' })'])); ok(bad.quiet[0] >= 39, 'RED (each look a search): forty lines in that machine\'s record, and in the hub\'s own', bad.quiet);
   // its storage hangs for a while, and then its file may not be read: neither is «no file there»
   const shuts = async (HM) => {
     const C = newId(), m = paired({ HM }), w = hubOf(REAL, m, C), p = page(); claude(C, turns(C, 1, 2)); await w.look(p, 't1'); p.said(); const n = m.looks;
@@ -90,25 +101,38 @@ const looks = async (T) => {
   ok(any[0] > 0, 'RED (any fault is «no file there»): it is searched for a file that never moved', any); ok(mute[1] === '' && mute[4] === '', 'RED (the kept copy as if it were read): old cards, called live', mute);
 }
 
-console.log('§3 ITS LIST ASKS A PERSON FIRST');
+console.log('§3 ITS LIST ASKS A PERSON FIRST, OR SAYS NEVER');
 {
+  const GOES_ON = ['the clock asks no list', ["const roadFor = (f) => { const road = roadOf(hosts, f.host); return road === 'ask' && (f.done || asked.has(f.id)) ? null : road; };", "const roadFor = () => 'path';"]];
   const ASK = at('server/hub-act-ask.js'), REACH = at('exit-reach.js'), { UserTodoManager } = at('user-todos.js');
+  const askerOf = (m, w) => { const dir = path.join(HOME, 'asks', m.id); fs.mkdirSync(dir, { recursive: true }); return (m.hm.hubActs = ASK.create({ hosts: m.hm, userTodos: new UserTodoManager({ dataDir: dir, expirySweepMs: 3600e3, now: w.c.now }), now: w.c.now, instanceKind: 'cluster', settingOf: () => 'auto', timers: { set: (fn, ms) => w.c.later(fn, ms), clear: (x) => w.c.drop(x) } })); };
+  const listOf = (m, mode) => { m.hm.setExitAccess(m.id, REACH.storedExit(REACH.patchVerdict(REACH.exitAccessOf(m.hm.get(m.id)), { hub: { mode } }).access)); };
   /** that machine in a hub of a cluster: the hub's own acts are asked for in For you; the asker's clock is the follow's */
   const asks = async (T, then) => {
-    const C = newId(), m = paired({ gate: true }), w = hubOf(T, m, C, { free: true }), p = page(), dir = path.join(HOME, 'asks', m.id); fs.mkdirSync(dir, { recursive: true }); claude(C, turns(C, 1, 2));
-    const asker = m.hm.hubActs = ASK.create({ hosts: m.hm, userTodos: new UserTodoManager({ dataDir: dir, expirySweepMs: 3600e3, now: w.c.now }), now: w.c.now, instanceKind: 'cluster', settingOf: () => 'auto', timers: { set: (fn, ms) => w.c.later(fn, ms), clear: (x) => w.c.drop(x) } });
+    const C = newId(), m = paired({ gate: true }), w = hubOf(T, m, C, { free: true }), p = page(), q = page('q'), asker = askerOf(m, w); claude(C, turns(C, 1, 2));
     const look = w.one.look(p.ws, { type: 'terminal-cards', terminal: 't1', on: true, askId: 1, caps: ['op-seq'] }, { by: null }); await w.until(() => asker.list().length); const early = p.said().join(); await w.c.go(2000); const r = { early, waits: p.said().join(), up: asker.list().length };
     await w.c.go(60000); await w.until(() => p.given); await look; r.held = [p.said().join(), p.given, m.gated]; await w.c.go(600000); r.quiet = [p.said().join(), m.gated - r.held[2]];
-    await then(asker, m); await w.c.go(15000); await w.until(() => p.cards.length); await w.c.settle(); r.then = [drawn(p.cards), p.said().join(), m.gated - r.held[2]]; grows(C, 3); for (let i = 0; i < 8; i++) { await w.c.go(15000); await new Promise((x) => setTimeout(x, 20)); }
-    await w.until(() => drawn(p.cards) === run(1, 3)); r.after = [drawn(p.cards), m.gated - r.held[2]]; w.one.gone(p.ws); return r;
+    w.term('t2', { conv: newId(), host: m.id, _agentdSession: true, cwd: CWD }); await w.look(q, 't2', {}, null); r.other = [q.said().join(), m.gated - r.held[2], asker.list().length]; w.one.gone(q.ws);
+    await then(asker, m); await w.c.go(15000); await w.until(() => p.cards.length); await w.c.settle(); r.then = [drawn(p.cards), p.said().join(), m.gated - r.held[2]]; const s = m.stats; grows(C, 3); for (let i = 0; i < 8; i++) { await w.c.go(15000); await new Promise((x) => setTimeout(x, 20)); }
+    if (then === always) await w.until(() => drawn(p.cards) === run(1, 3)); r.after = [drawn(p.cards), m.gated - r.held[2], m.stats > s, p.said().join()]; w.one.gone(p.ws); return r;
   };
   const once = async (asker) => { await asker.answer(asker.standingList()[0].askId, { answer: 'once', by: 'user' }); };
-  const always = (asker, m) => { m.hm.setExitAccess(m.id, REACH.storedExit(REACH.patchVerdict(REACH.exitAccessOf(m.hm.get(m.id)), { hub: { mode: 'everyone' } }).access)); };
-  const o = await asks(REAL, once), a = await asks(REAL, always);
+  const always = (_asker, m) => listOf(m, 'everyone');
+  const o = await asks(REAL, once), a = await asks(REAL, always), onRed = await asks(red(...GOES_ON), once);
   ok([o, a].every((r) => r.early === '' && r.waits === 'awaiting' && r.up === 1), 'a window nobody opened yet: the hub\'s own look is asked for in For you, and the page says that it waits', { o, a });
   ok([o, a].every((r) => J(r.held) === '["held",1,1]' && J(r.quiet) === '["",0]'), 'nobody answers: the page says that it does not look there, and in ten minutes nothing more is asked', { o, a });
-  ok(J(o.then) === J([run(1, 2), 'live', 1]) && J(o.after) === J([run(1, 3), 1]), 'a person lets the next look go: it is made by itself, the cards come, and the looks behind it need no other yes', o);
-  ok(J(a.then) === J([run(1, 2), 'live', 1]) && J(a.after) === J([run(1, 3), 1]), 'or that machine\'s list is set to Always: the same', a);
+  ok([o, a].every((r) => J(r.other) === '["held",0,0]'), 'another window of that machine that nobody opened: the notice stands already, so nobody is asked a second time', { o, a });
+  ok(J(o.then) === J([run(1, 2), 'held', 1]) && J(o.after) === J([run(1, 2), 1, false, '']), 'a person lets the next look go: that one is made by itself and brings the cards, and no other one follows, not a stat either', o); ok(onRed.after[2] === true, 'RED (the clock asks no list): one yes, and that machine is read on and on', onRed);
+  ok(J(a.then) === J([run(1, 2), 'live', 1]) && J(a.after) === J([run(1, 3), 1, true, '']), 'or that machine\'s list is set to Always: the cards come and go on, at the place where the file was found', a);
+  // its list says Never
+  const never = async (T) => {
+    const C = newId(), m = paired({ gate: true }), w = hubOf(T, m, C), p = page(), q = page('q'), r = {}; askerOf(m, w); listOf(m, 'nobody'); claude(C, turns(C, 1, 2)); await w.look(p, 't1'); r.own = [drawn(p.cards), p.said().join()];
+    const s = m.stats, g = m.gated; grows(C, 3); await w.c.go(600000); r.quiet = [m.stats - s, m.gated - g, drawn(p.cards), p.said().join()]; w.one.gone(p.ws); await w.c.go(61000);
+    await w.look(q, 't1', {}, null); await w.c.go(60000); r.load = [m.stats - s, m.gated - g, drawn(q.cards), q.said().join()]; await w.look(q, 't1', { again: true }); r.press = [m.stats > s, drawn(q.cards), q.now.now, q.now.at === w.c.now()]; w.one.gone(q.ws); return r;
+  };
+  const ne = await never(REAL), neRed = await never(red(...GOES_ON));
+  ok(J(ne.own) === J([run(1, 2), 'held']) && J(ne.quiet) === J([0, 0, run(1, 2), '']), 'its list says Never: a person\'s own look goes, the page says that none follows, and in ten minutes that machine hears nothing', ne);
+  ok(J(ne.load) === J([0, 0, run(1, 2), 'held']) && J(ne.press) === J([true, run(1, 3), 'held', true]), 'the page is loaded again, and nobody opened that window: the copy that is kept here, and nothing is sent; a press brings what was said since', ne); ok(neRed.quiet[0] >= 39 && neRed.load[2] === run(1, 3), 'RED (the clock asks no list): a machine at Never, read every fifteen seconds', neRed);
 }
 
 console.log('§4 WHAT THE PAGE ASKS LATER');

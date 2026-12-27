@@ -188,6 +188,7 @@ export const HUB_NAMED = [
   ['src/server/remote-cli.js', 'system:cli-where', 1, 'no', 'a look where a program stands, a read, sent with consent whoever starts'],
   ['src/server/stdout/claude-stream-json.js', 'harvestUsage()', 1, 'no', 'after a turn there: nobody presses then'],
   ['src/server/task-groups-wiring.js', 'system:ctx-sync', 2, 'no', 'the shared folder\'s sync: a timer, and an agent\'s next turn'],
+  ['src/server/terminal-cards.js', 'system:transcript-fetch', 1, 'no', 'the name asked about in the hub\'s memory: may a look that nobody pressed go there; a page a person opened hands on its opener'],
   ['src/server/usage-pool-engine.js', 'system:usage-pool', 2, 'no', 'this computer\'s own agent, asked about nowhere'],
   ['src/spawn/dial.js', 'system:session-end', 1, 'no', 'a start that failed clears up after itself'],
   ['src/spawn/local.js', 'sweepWriters()', 1, 'no', 'this computer\'s own programs, asked about nowhere'],
