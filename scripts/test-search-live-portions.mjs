@@ -16,7 +16,8 @@
 //   §8 the real worker: a list of several portions is found by its first, middle and last words; a message typed twice, whose second card takes its record's name while the last portion is out, is found twice (red: the
 //      heal before its move)
 //   §9 WHAT THE INDEX HAS ALREADY is not handed over again (row B-07ae): the first walk asks by the names, and the words of the missing ones go, one turn's share a portion (reds: nobody asked; a card of no record asked for; what is over
-//      a share forgotten; what was asked for forgotten beside a refusal; the list said to be handed over while the question is out; a card that left meanwhile told to nobody; a count of refusals begun anew by what goes beside the question); over the real worker, a second start of the hub
+//      a share forgotten; what was asked for forgotten beside a refusal; the list said to be handed over while the question is out; a card that left meanwhile told to nobody; a count of refusals begun anew by what goes beside the question,
+//      or carried past a share that stands by now; a place named twice; what was missing dropped by a throw, or not kept at the sixth; a list that changed not looked through at the end; no line behind a share); over the real worker, a second start of the hub
 import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -34,7 +35,7 @@ const red = (tag, ...edits) => MUT.load(INDEX, edits.reduce((s, [from, to]) => a
 const STAND_IN = path.join(ROOT, 'stand-in-worker.cjs');
 fs.writeFileSync(STAND_IN, `'use strict';
 const { parentPort, workerData } = require('worker_threads');
-const ctl = new Int32Array(workerData.ctl), told = [], asked = []; let refused = {}, slow = 0, here = 0, most = 0, stands = new Set(), keeps = false, mute = false;
+const ctl = new Int32Array(workerData.ctl), told = [], asked = []; let refused = {}, slow = 0, here = 0, most = 0, stands = new Set(), keeps = false, mute = false, twice = false;
 const answer = (id, result) => parentPort.postMessage({ id, ok: true, result }), later = (f) => { if (slow) setTimeout(f, slow); else f(); };
 parentPort.postMessage({ ev: 'state', state: 'ready', rows: 0, artifacts: 0, bytes: 0 });
 parentPort.on('message', ({ id, op, payload }) => {
@@ -42,9 +43,9 @@ parentPort.on('message', ({ id, op, payload }) => {
   if (op === 'told') { answer(id, told); return; }
   if (op === 'most') { answer(id, most); return; }
   if (op === 'refuse') { refused = payload; answer(id, true); return; }
-  if (op === 'stands') { stands = new Set(payload.ids || []); keeps = payload.keeps === true; mute = payload.mute === true; answer(id, true); return; }
+  if (op === 'stands') { stands = new Set(payload.ids || []); keeps = payload.keeps === true; mute = payload.mute === true; twice = payload.twice === true; answer(id, true); return; }
   if (op === 'asked') { answer(id, asked); return; }
-  if (op === 'missingOf') { asked.push(payload.mids); told.push({ op, sid: payload.sid, mids: payload.mids }); later(() => (mute ? parentPort.postMessage({ id, ok: false, error: { message: 'no answer (a stand-in worker)' } }) : answer(id, { missing: payload.mids.flatMap((m, i) => (stands.has(m) ? [] : [i])) }))); return; }
+  if (op === 'missingOf') { asked.push(payload.mids); told.push({ op, sid: payload.sid, mids: payload.mids }); later(() => (mute ? parentPort.postMessage({ id, ok: false, error: { message: 'no answer (a stand-in worker)' } }) : answer(id, { missing: payload.mids.flatMap((m, i) => (stands.has(m) ? [] : twice ? [i, i] : [i])) }))); return; }
   if (op === 'slow') { slow = payload.ms; answer(id, true); return; }
   if (op === 'setCleared' || op === 'addCleared') { answer(id, {}); return; }
   const mids = op === 'appendMessages' ? payload.msgs.map((m) => m.mid) : op === 'rekeyMessages' ? payload.moves.map((x) => x.from + ' > ' + x.to) : payload.mids || payload.keep || [];
@@ -339,6 +340,11 @@ console.log('§9 what the index has already');
   ok(asks.over && J(asks.asked) === J([500, 500, 200]) && J(asks.sent) === J(lacks) && asks.stood === 1196 && J(asks.later) === J(['a:later']), 'the first walk behind a start asks for a portion\'s cards by their names, and hands over the four the index lacks; what comes later goes unasked', { ...asks, sent: asks.sent.length });
   ok(nobody.over && nobody.asked.length === 0 && nobody.sent.length === 1200 && nobody.chars > 100 * asks.chars, 'RED (nobody asked): every one of them again, at every start', { ...nobody, sent: nobody.sent.length });
   ok(mute.over && mute.asked.length === 3 && mute.sent.length === 1200 && mute.stood === 0, 'a question without an answer: all of them go', { ...mute, sent: mute.sent.length });
+  // a worker that names every place twice, and a share of one message: each goes once
+  const doubled = (Mod) => door({ cards: 100, chars: 1000 }, async (d) => { const c = chat('a', many(3, () => ({ text: 'y'.repeat(1000) }))); await d.x.call('stands', { twice: true }); d.x.noteLive(c.s); let over = false; while (!over && d.x.stats().appended < 5) over = await d.over([c], { turns: 1000 }); return { over, sent: sentOf(await d.told()) }; }, { Mod });
+  const single = await doubled(SI), round = await doubled(red('named-twice', ['asks.filter((m, k) => lacks.has(k))', 'named.map((k) => asks[k]).filter(Boolean)']));
+  ok(J(single) === J({ over: true, sent: ['a:c0', 'a:c1', 'a:c2'] }), 'a worker that names each place twice: every message goes once, and the walk ends', single);
+  ok(!round.over && round.sent.length > 3 && round.sent.every((id) => id === 'a:c0'), 'RED (the places taken as they come): the first message goes round for ever, and no other', { over: round.over, sent: round.sent.length });
   // a name the list made itself may be another card's, of a list before; and a notice of the hub's own is said to be one each time
   const bare = (Mod) => door({ cards: 100 }, async (d) => {
     await d.x.call('stands', { ids: ['a:s7', 'a:n:3', 'a:u:note', 'a:u:known'] }); const c = chat('a', [{ id: 's7', role: 'user' }, { id: 'n:3', role: 'user' }, { id: 'u:note', role: 'user' }, { id: 'u:known', role: 'user' }]);
@@ -373,17 +379,39 @@ console.log('§9 what the index has already');
   const inRow = await taken(SI), anew = await taken(red('taken-resets', ['if (!beside) liveCur(session, cur).liveRefusals = 0;', 'liveCur(session, cur).liveRefusals = 0;']));
   ok(J(inRow) === J({ over: true, refused: '10,10,10,10,10,10', kept: 10 }), 'a share that is refused each time, beside new cards that are taken: kept for the backfill at the sixth all the same', inRow);
   ok(anew.over && anew.kept === 0 && anew.refused === inRow.refused, 'RED (each card that is taken begins the count anew): refused six times just so, and none is kept: it is sent for as long as such cards come', anew);
+  // …and a share refused five times that stands by now (the backfill wrote it): one later refusal is the first of its own row
+  const stood = (Mod) => door({ cards: 100 }, async (d) => {
+    const c = chat('a', many(10)), ids = c.mm().messages.map((m) => m.id); let done = false; await d.refuse({ 'a:c5': 5, 'a:late': 1 }); d.x.noteLive(c.s);
+    const first = await d.over([c], { flushes: 6, each: (st) => { if (!done && st.liveRefused === 50) { done = true; d.x.call('stands', { ids }); } } });
+    c.add(10, { id: 'late' }); d.x.noteLive(c.s); let over = false; while (!over && !d.x.stats().liveKept) over = await d.over([c], { flushes: 8, turns: 1000 }); const refused = (await d.told('appendMessages')).filter((t) => t.refused).map((t) => t.mids.length).join();
+    return { first, over, refused, stood: d.x.stats().stood, late: sentOf(await d.told()).includes('a:late'), kept: d.x.stats().liveKept || 0 };
+  }, { Mod });
+  const fresh = await stood(SI), carried = await stood(red('count-carried', ['    else if (lacks || rows) liveCur(session, cur).liveRefusals = 0;', '    else if (rows) liveCur(session, cur).liveRefusals = 0;']));   // stale-pins: kept — the red copy's own text
+  ok(J(fresh) === J({ first: true, over: true, refused: '10,10,10,10,10,1', stood: 10, late: true, kept: 0 }), 'five refusals of a share that stands by now, and one of a later message: that one goes at the next flush', fresh);
+  ok(carried.first && !carried.over && carried.late === false && carried.kept === 1, 'RED (the count carried past it): one refusal is taken for the sixth, and the message waits for the backfill', carried);
   // a throw behind the question's answer: what was missing is owed
   let one_ = null, thrown = false;
-  const behindIt = await door({ cards: 100 }, async (d) => { one_ = d.x; const c = chat('a', many(10)); d.x.noteLive(c.s); const over = await d.over([c], { flushes: 2 }); return { over, thrown, all: once(sentOf(await d.told()), c.mm().messages), owed: d.x.stats().liveRefused || 0 }; }, { turnClock: () => { if (one_ && !thrown && one_.stats().portions === 1) { thrown = true; throw new Error('made up'); } return 0; } });
+  const throwing = (Mod, flushes) => { one_ = null; thrown = false; return door({ cards: 100 }, async (d) => { one_ = d.x; const c = chat('a', many(10)); d.x.noteLive(c.s); const over = await d.over([c], { flushes }); return { over, thrown, all: once(sentOf(await d.told()), c.mm().messages), owed: d.x.stats().liveRefused || 0 }; }, { Mod, turnClock: () => { if (one_ && !thrown && one_.stats().portions === 1) { thrown = true; throw new Error('made up'); } return 0; } }); };
+  const behindIt = await throwing(SI, 2), dropped = await throwing(red('throw-behind-dropped', ['rows.then(behind, () => { threw(session, w); behind(); })', 'rows.then(behind, () => { w.over = w.broken = true; behind(); })']), 1);   // stale-pins: kept — the red copy's own text
   ok(J(behindIt) === J({ over: true, thrown: true, all: true, owed: 10 }), 'a turn that throws as it makes a share: the ones that were missing are owed, and the next walk sends them', behindIt);
+  ok(dropped.over && dropped.thrown && !dropped.all && dropped.owed === 0, 'RED (the walk broken off, and nothing owed): marked as sent, and sent by nobody', dropped);
+  // …and one that throws six times: at the sixth the ones asked for are kept for the backfill, which reads the file once and hands them back
+  const sixth = (Mod) => { let c = null, x = null, last = 0; return door({ cards: 100 }, async (d) => {
+    x = d.x; c = chat('a', many(10)); x.noteLive(c.s); const over = await d.over([c], { flushes: 6 }), kept = x.stats().liveKept || 0, before = sentOf(await d.told()).length, reads = await d.reads();
+    const back = kept > 0 && await d.over([c], { flushes: 7 }); return { over, threw: last, before, kept, reads, back, all: once(sentOf(await d.told()), c.mm().messages) };
+  }, { Mod, ...running(() => c), turnClock: () => { const p = x ? x.stats().portions || 0 : 0; if (p > last && last < 6) { last = p; throw new Error('made up'); } return 0; } }); };
+  const keeps = await sixth(SI), loses = await sixth(red('sixth-without-the-asked', ['const kept = w && w.broken ? [...outCards, ...rest] : outCards;', 'const kept = outCards;']));
+  ok(J(keeps) === J({ over: true, threw: 6, before: 0, kept: 10, reads: ['read', 'passed over'], back: true, all: true }), 'six such turns in a row: the ten that were asked for are kept for the backfill, which hands them back, and they go', keeps);
+  ok(loses.over && loses.threw === 6 && loses.kept === 0 && !loses.all, 'RED (the ones asked for not kept): the backfill has no name to hand back, and nobody sends them', loses);
   // THE LIST CHANGES BETWEEN TWO SHARES: of what is over, one takes its record's name, one moves up above the walk's place, one leaves
-  const moved = await door({ cards: 100, chars: 10000 }, async (d) => {
+  const between = (Mod) => door({ cards: 100, chars: 10000 }, async (d) => {
     const c = chat('a', many(60, (i) => (i === 40 ? { id: 'h:late', role: 'user', text: 'y'.repeat(1000) } : { text: 'y'.repeat(1000) }))); let done = false; await d.slow(2); d.x.noteLive(c.s);
     const over = await d.over([c], { each: (st) => { if (done || st.portions !== 2 || !st.liveQueued) return; done = true; const mm = c.mm(); CL.rekeyCard(mm, 'a:h:late', 'a:u:late', c.s); d.x.noteRekeys(c.s, [{ from: 'a:h:late', to: 'a:u:late' }]); mm.messages.splice(3, 0, ...mm.messages.splice(50, 1)); mm.messages.splice(mm.messages.findIndex((m) => m.id === 'a:c55'), 1); mm.messageIndex.delete('a:c55'); } }), sent = sentOf(await d.told());
-    return { over, done, all: once(sent, c.mm().messages), late: sent.filter((id) => id.endsWith(':late')) };
-  });
-  ok(J(moved) === J({ over: true, done: true, all: true, late: ['a:u:late'] }), 'the list changed between two shares: every card it holds is sent, once, under the name it has then', moved);
+    return { over, done, all: once(sent, c.mm().messages), late: sent.filter((id) => id.endsWith(':late')), c50: sent.includes('a:c50') };
+  }, { Mod });
+  const moved = await between(SI), unseen = await between(red('no-look-behind-a-share', ['const at = cur.strayed ? M.unmetAt(mm.messages || [], cur.walked, w.open) : -1;', 'const at = -1;']));
+  ok(J(moved) === J({ over: true, done: true, all: true, late: ['a:u:late'], c50: true }), 'the list changed between two shares: every card it holds is sent, once, under the name it has then', moved);
+  ok(unseen.over && unseen.done && !unseen.all && !unseen.c50, 'RED (the list not looked through at the end): the card that moved up above the walk\'s place is sent by nobody', unseen);
   // a share ends by its milliseconds too: here a message's words take ten of them, its name none
   let words = 0;
   const slowly = await door({ ms: 50 }, async (d) => {
@@ -392,8 +420,9 @@ console.log('§9 what the index has already');
   }, { turnClock: () => words });
   ok(J(slowly) === J({ over: true, shares: '5,5,5,5', asked: '20,15,10,5' }), 'a share ends by its milliseconds as well', slowly);
   // …and another conversation waits for one share, not for all of them
-  const line = await door({ cards: 100, chars: 10000 }, async (d) => { const long = chat('a', many(60, () => ({ text: 'y'.repeat(1000) }))), one = chat('b', many(1)); d.x.noteLive(long.s); d.x.noteLive(one.s); const over = await d.over([long, one]); return { over, order: (await d.told('appendMessages')).map((t) => t.sid).join('') }; });
+  const lined = (Mod) => door({ cards: 100, chars: 10000 }, async (d) => { const long = chat('a', many(60, () => ({ text: 'y'.repeat(1000) }))), one = chat('b', many(1)); d.x.noteLive(long.s); d.x.noteLive(one.s); const over = await d.over([long, one]); return { over, order: (await d.told('appendMessages')).map((t) => t.sid).join('') }; }, { Mod }), line = await lined(SI), first_ = await lined(red('a-share-keeps-its-place', ['      if (walks.delete(session)) walks.set(session, w);   // behind the others for its next one\n', '']));
   ok(J(line) === J({ over: true, order: 'abaaaaa' }), 'a conversation whose sixty messages are all missing, and another with one: that one goes behind the first share', line);
+  ok(J(first_) === J({ over: true, order: 'aaaaaab' }), 'RED (it keeps its place in the line): the other waits for all of them', first_);
   // how far the list was handed over, said while the one portion's question is out; and a card that leaves meanwhile
   const during = (Mod, leave = false) => { let c = null; return door({ cards: 100 }, async (d) => {
     c = chat('a', many(40)); const said = new Set(); let done = false; await d.slow(4); d.x.noteLive(c.s);

@@ -368,9 +368,10 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
    *  with the cards asked for (oweLive) */
   async function sendLacking(session, w, cur, sid, host, rows) {
     const asks = w.took.rest, mm = cur.mm, out = [], outCards = [];
-    let left = await call('missingOf', { sid, host, mids: asks.map((m) => m.id) }).then((r) => (r && Array.isArray(r.missing) ? r.missing.map((k) => asks[k]).filter(Boolean) : asks), () => asks);
-    if (rows) await rows;
+    const [named] = await Promise.all([call('missingOf', { sid, host, mids: asks.map((m) => m.id) }).then((r) => (r && Array.isArray(r.missing) ? r.missing : null), () => null), rows]);
     if (w.broken) return;
+    const lacks = named && new Set(named);   // places among the cards asked for: one that is named twice is one card
+    let left = lacks ? asks.filter((m, k) => lacks.has(k)) : asks;
     w.took = { out, outCards, rest: left }; w.asideWas = w.aside;   // the older pages' cards of this portion were taken: a refusal behind them is not theirs
     counts.stood = (counts.stood || 0) + asks.length - left.length;
     const gone = mm.messageIndex ? left.filter((m) => !mm.messageIndex.has(m.id)).map((m) => m.id) : [];   // they left the list while they were asked for: as with a card that is sent again (portionOf)
@@ -383,7 +384,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     if (over.size) { w.at = firstOf(mm, over, w.at); cur.from = Math.min(cur.from, w.at); w.over = false; }
     w.took = { out, outCards };
     if (out.length) await sendRows(session, cur, sid, host, out, outCards);
-    else if (rows) liveCur(session, cur).liveRefusals = 0;   // nothing was missing: what went beside the question was the whole of it
+    else if (lacks || rows) liveCur(session, cur).liveRefusals = 0;   // nothing was missing: that share waits no more, and its refusals are no later one's
   }
   /** the place of the first card of these names that a list holds below a place; none: that place */
   const firstOf = (mm, ids, below) => { const list = mm.messages || []; for (let i = 0; i < list.length && posOf(mm, i) < below; i++) if (list[i] && ids.has(list[i].id)) return posOf(mm, i); return below; };
@@ -521,9 +522,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     const cur = session && session._searchIx;
     if (!cur || cur.mm !== session._normalizer || !ids || !ids.size) return;
     for (const id of ids) { cur.walked.delete(id); cur.sent.delete(id); }
-    const msgs = (session._normalizer && session._normalizer.messages) || [];
-    const P = (i) => (typeof session._normalizer.posOf === 'function' ? session._normalizer.posOf(i) : i);   // E8 cut (i): the cursor a position
-    for (let i = 0; i < msgs.length && P(i) < cur.from; i++) if (msgs[i] && ids.has(msgs[i].id)) { cur.from = P(i); break; }
+    cur.from = firstOf(cur.mm, ids, cur.from);   // E8 cut (i): the cursor a position
     counts.liveHandedBack = (counts.liveHandedBack || 0) + ids.size;
     noteLive(session);
   }
