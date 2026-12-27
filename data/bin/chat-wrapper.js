@@ -656,12 +656,12 @@ let endOwed = null;   // B-4f35: a line that went whole but for its own end (say
 //   between can hold; the newest line always stays) · wait: lines that have not left it · stood: it said that it attached · again: the lines whose
 //   write failed, queued for the next attach (a write of several lines fails whole, the ones before that byte with it) · said: that byte, once said ·
 //   why: the cause its lines are said with · took: how many bytes of it went on the link, once the attach has said so · holds: it is given nothing yet (holdFeed) ·
-//   asked: the lines a Stop asks its last word for (askLast)
+//   askedBound: the time that a Stop gives its last word (askLast)
 // AT ITS END AN ATTACH SAYS HOW MUCH OF ITS INPUT WENT ON THE LINK (TOOK; none where it never opened): the lines wholly past that wait for the next one.
 // WHERE THE PROGRAM IS OVER, what it did not take is said by the wrapper's own end (finalize), its cause «exit», as a conversation of this machine has it.
 const FED_KEEP = 1024 * 1024;
 const INPUT_LOST = /^\[agentd-attach\] input lost after byte (\d+)(?: \((\S+)\))?$/m, TOOK = /^\[agentd-attach\] took (\d+) bytes of its input$/m;
-const freshFeed = () => ({ at: 0, wait: 0, lostAfter: null, code: '', said: null, why: 'unread', took: null, stood: false, holds: null, heard: false, rows: [], again: [], asked: [], askedBound: null });
+const freshFeed = () => ({ at: 0, wait: 0, lostAfter: null, code: '', said: null, why: 'unread', took: null, stood: false, holds: null, heard: false, rows: [], again: [], askedBound: null });
 let feed = freshFeed();
 function noteFed(f, line, end, size) {
   f.rows.push({ line, end, size });
@@ -779,8 +779,9 @@ function takeWaitingBack() {
     let o = null; try { o = JSON.parse(line); } catch { }
     if (!(o && o.type === 'user' && !o.webui_origin && typeof o.webui_msg_id === 'string' && o.webui_msg_id)) { stays.push(line); continue; }
     const at = feed.again.findIndex((r) => r.line === line), failed = at < 0 ? null : feed.again.splice(at, 1)[0];   // in the box now: what the attach still says of its bytes is not for this one
-    if (failed && feed.lostAfter !== null && failed.end <= feed.lostAfter) continue;   // …but one that program took, by its own count, is there: neither given back nor sent again (sayUnread)
-    if (failed && feed.lostAfter === null && feed.took === null && !feed.heard) { askLast(feed, failed); continue; }   // B-fd49: whether it went is not known yet
+    const known = feed.lostAfter !== null ? feed.lostAfter : feed.took;
+    if (failed && known === null && !feed.heard) { askLast(feed, { ...failed, id: o.webui_msg_id }); continue; }   // B-fd49: whether it went is not known yet
+    if (failed && staysThere(feed, failed, known, feed.lostAfter !== null && feed.code !== 'input-full')) continue;   // …but one that program took, by its own count, is there: neither given back nor sent again (sayUnread)
     opened = takeOpeningBack(line) || opened;
     const copy = copies.get(o.webui_msg_id);
     rows.push({ ...neverReached(o, 'stop'), n: copy && copy.n || 0 });   // none: typed while nothing ran, before all that is held
@@ -792,27 +793,36 @@ function takeWaitingBack() {
 /** A STOP BEHIND A MESSAGE WHOSE WRITE FAILED (row B-fd49). A write of several lines fails whole, the ones that went on the link with it, and only that attach's last word says which went. Given back
  *  at once, such a message was in the box and ran there too. So it waits for that word, ASK_MS at most: neither in the box nor given to the next attach. The Stop itself goes at once. No word in that
  *  time, or that attach's end without one: it comes back, as ever. Counted from the first Stop: a second one finds it here already */
-const ASK_MS = DEAD_READ_MS + 500, asking = new Set();   // the attaches that are asked
+const ASK_MS = DEAD_READ_MS + 500, askedRows = [];   // the lines that are asked for, each with its attach (`of`), the oldest first
 function askLast(f, row) {
-  f.asked.push(row); asking.add(f);
+  askedRows.push({ ...row, of: f });
   if (!f.askedBound) f.askedBound = setTimeout(() => lastWord(f, null), ASK_MS);
   owedOnStop(() => log(`interrupt: a message whose write failed waits for that attach's last word, ${ASK_MS} ms at most`));
 }
-/** …that word: so many bytes went (`null`: it said none). What went stays there, the Stop's own to end. One that lacks nothing but its own end stays too, and that end goes first into the next
- *  attach (sayCut), unless another one has begun by now: what that one was given ended it as no message. `closed`: that program takes nothing more, so its end cannot follow */
+/** THE ONE JUDGE OF A LINE WHOSE WRITE FAILED, so many bytes of its attach gone (`null`: it said none): is it that program's? What went whole is. One that lacks nothing but its own end is too (giveAgain),
+ *  and that end goes first into the next attach where that one was given nothing yet; one that was given something has ended it: the agent there puts a line end before the first word of another
+ *  link (src/agentd/attach-roads.js; an older agent joins the two lines). `closed`: that program takes nothing more, so its end cannot follow */
+function staysThere(f, r, went, closed) {
+  if (went === null || r.end - went > 1 || (r.end > went && closed)) return false;
+  if (r.end > went && (f === feed || !feed.at)) { endOwed = r.line; inputQueue.unshift(''); if (f !== feed) flushQueue(); }
+  return true;
+}
+/** …that word. What went stays there, the Stop's own to end: one handed into the turn that ran is named among the kept ones now, and not before (dropHeldForStop), unless it was read meanwhile.
+ *  What did not go comes back */
 function lastWord(f, went, closed = false) {
-  if (!asking.delete(f)) return;
+  const mine = askedRows.filter((r) => r.of === f), back = [], keptIds = [];
+  if (!mine.length) return;
   clearTimeout(f.askedBound); f.askedBound = null;
-  const back = [];
-  for (const r of f.asked.splice(0)) {
-    if (went !== null && r.end <= went) { log('…that message went on the link: it stays with the Stop'); continue; }
-    if (went !== null && r.end - went === 1 && !closed && f === feed) { endOwed = r.line; inputQueue.unshift(''); continue; }
-    back.push(r.line);
+  for (const r of mine) {
+    askedRows.splice(askedRows.indexOf(r), 1);
+    if (!staysThere(f, r, went, closed)) { back.push(r.line); continue; }
+    log('…that message went on the link: it stays with the Stop');
+    if ([stopping && stopping.kept, stopping && stopping.riding, unreadKept].some((ids) => ids && ids.includes(r.id))) keptIds.push(r.id);
   }
-  if (!back.length) return;
-  log(`…${back.length} message(s) did not go${went === null ? ', as far as is known' : ''}: back into the input box`);
+  if (!back.length && !keptIds.length) return;
+  if (back.length) log(`…${back.length} message(s) did not go${went === null ? ', as far as is known' : ''}: back into the input box`);
   const opened = back.filter(takeOpeningBack).length > 0;
-  record('queue_dropped', droppedRecordFor(back.map((l) => neverReached(JSON.parse(l), 'stop')), { dropId: `${process.pid}-${++dropSeq}`, turnId: null }));
+  record('queue_dropped', { ...droppedRecordFor(back.map((l) => neverReached(JSON.parse(l), 'stop')), { dropId: `${process.pid}-${++dropSeq}`, turnId: null }), ...(keptIds.length ? { kept: keptIds.length, keptIds } : {}) });
   if (opened) endUnsent();
   goOn();
 }
@@ -1597,13 +1607,13 @@ function dropHeldForStop({ keep = false } = {}) {   // B-60a0 U3: `keep` = a jum
   // (landRiding). The window is the model's time to its first record after the tool result, plus the pipe's latency —
   // longer on an ssh keeper session.
   const waited = OFFSET_MODE && !keep ? takeWaitingBack() : { rows: [], opened: false };   // B-a134
-  const keptIds = handed.map((h) => h.msgId).filter(Boolean);
+  const handedIds = handed.map((h) => h.msgId).filter(Boolean), keptIds = handedIds.filter((id) => !askedRows.some((r) => r.id === id));   // B-fd49: one still asked for is named once it is known that it went (lastWord)
   const riding = handed.filter((h) => h.phase === 'riding').map((h) => h.msgId).filter(Boolean);
   const landedIds = landedThisTurn.slice();
   const held = handed.length + (stopping ? stopping.held : 0);
   const live = turnBusy || cliOwesTurn || !!stopping;
   handed.length = 0; landedThisTurn = []; cliOwesTurn = false;
-  if (live) { stopping = { held, follows: stopping ? stopping.follows : 0, riding: (stopping ? stopping.riding || [] : []).concat(riding), heldInterrupt: stopping ? stopping.heldInterrupt || null : null, named: stopping && stopping.named ? stopping.named : new Set(), namesSaid: !!(stopping && stopping.namesSaid), kept: (stopping ? stopping.kept || [] : []).concat(keptIds.filter((x) => !riding.includes(x))), followRun: stopping ? stopping.followRun || null : null }; armBound(); }   // B-28b1: a second Stop inside the follow-up keeps its mark — it is still judged at its result
+  if (live) { stopping = { held, follows: stopping ? stopping.follows : 0, riding: (stopping ? stopping.riding || [] : []).concat(riding), heldInterrupt: stopping ? stopping.heldInterrupt || null : null, named: stopping && stopping.named ? stopping.named : new Set(), namesSaid: !!(stopping && stopping.namesSaid), kept: (stopping ? stopping.kept || [] : []).concat(handedIds.filter((x) => !riding.includes(x))), followRun: stopping ? stopping.followRun || null : null }; armBound(); }   // B-28b1: a second Stop inside the follow-up keeps its mark — it is still judged at its result
   const dropped = keep ? [] : promptQueue.splice(0, promptQueue.length);
   endTakenBack(dropped.map((q) => q.msgId), 'stop');   // unit 3's cure: a held Send again put back — its record ends here
   settleCopies(dropped.map((q) => q.msgId)); // put back (or VibeSpace's own): never run — its kept files go
@@ -1620,7 +1630,7 @@ function dropHeldForStop({ keep = false } = {}) {   // B-60a0 U3: `keep` = a jum
     });
   }
   if (dropped.length) publishQueue();
-  const dropWords = `interrupt: dropped ${dropped.length} held frame(s) (put back=${putBack.length}); handed: ${keptIds.length} kept (${riding.length} of them riding a tool result), ${landedIds.length} landed${live ? ' — the Stop window is open' : ''}`;
+  const dropWords = `interrupt: dropped ${dropped.length} held frame(s) (put back=${putBack.length}); handed: ${handedIds.length} kept (${riding.length} of them riding a tool result), ${landedIds.length} landed${live ? ' — the Stop window is open' : ''}`;
   owedOnStop(() => log(dropWords));   // law 6: the drop's own log line (a stat and an append) is owed to the batch's end
   if (waited.opened) endUnsent();
   saySettle();
@@ -2584,7 +2594,7 @@ let shuttingDown = false;
 function finalize(exitCode, signal) {
   // B-4f35: what the program on that machine is known not to have taken, what waited here for the next attach, and every message held behind a turn: said by their kind, the person's words back in the box.
   // One that may still run there (endMayRun) is not said to have ended: its cause is «unread»
-  for (const f of asking) inputQueue.unshift(...f.asked.splice(0).map((r) => r.line));   // B-fd49: one that still waits for its attach's last word
+  inputQueue.unshift(...askedRows.splice(0).map((r) => r.line));   // B-fd49: those that still wait for their attach's last word
   if (OFFSET_MODE) { const why = remoteMayRun && remoteExited === null ? 'unread' : 'exit'; sayUnread(feed, why, true); for (const l of inputQueue.splice(0, inputQueue.length)) refuseLine(l, why); takeHeldBack(why); }
   else takeHeldBack('exit');   // …and on this machine: a message that waits behind a turn never ran
   if (jumpAwait) { const q = jumpAwait; jumpAwait = null; jumpBack(q, 'its CLI ended before it ran', 'ended'); }   // r13983 N6: drained, but the CLI never began its turn
