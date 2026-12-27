@@ -2380,6 +2380,8 @@ export default {
   "Transfer status lost (server restarted) — it may still have completed": "传输状态丢失（服务器已重启）——操作可能仍已完成",
   "Copy as JSON": "复制为 JSON",
   "Update VibeSpace…": "更新 VibeSpace…",
+  "Look for new versions of plugins": "检查插件有没有新版本",   // row B-44c1
+  "Once a day, and when you open the plugin list, VibeSpace asks where each plugin came from whether there is a new version. Nothing is installed by itself. OFF: it looks only when you press Check now.": "每天一次，以及你打开插件列表时，VibeSpace 会到每个插件的来源处问有没有新版本。不会自动安装任何东西。关闭后：只有你按“现在检查”时才检查。",
   "Update available": "有可用更新",
   "Connect": "连接",
   "Remove…": "删除…",

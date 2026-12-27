@@ -51,13 +51,14 @@ const { serviceEnv } = require('../agent-env.js');
 const { shredFile } = require('../secret-file.js');
 const IR = require('../integration-registry.js'); // PURE: the credential's `why` in words (a locked vault, none set)
 const EK = require('../engine-kernel.js'); // PURE: THE ONE git-source grammar (gitSourceVerdict / gitRepoOf) — the kernel's credential verdict reads the same
-const { releaseOrder } = require('../cli-copies.js');   // PURE: semver's order
+const N = require('../plugin-news.js'); // PURE: which release or tag an Update takes, which file of a release
 const SKF = require('../ssh-key-format.js'); // PURE: the known_hosts lines of the pin (lane lg-remote-hardening)
 
 const MANIFEST = 'vibespace-plugin.json';
 const MAX_ZIP_BYTES = 50 * 1024 * 1024;       // upload / release asset cap
 const MAX_PACKAGE_BYTES = 200 * 1024 * 1024;  // unpacked cap (path/git/zip)
 const MAX_PACKAGE_FILES = 20000;
+const MAX_MANIFEST_BYTES = 1024 * 1024;
 const MAX_PACKAGE_DEPTH = 32;                 // a bounded walk (symlinks are refused, but depth is still capped)
 const GIT_TIMEOUT_MS = 60000;
 const GH_SPEC_RE = /^([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)(?:@([A-Za-z0-9._\/-]+))?$/;
@@ -78,30 +79,6 @@ const run = (cmd, args, opts = {}) => new Promise((resolve, reject) => {
 });
 
 const httpErr = (status, msg) => Object.assign(new Error(msg), { status });
-
-/** The one file of a release a plugin is installed from: its *.vsp, else its only *.zip → the asset | null */
-function releaseAsset(rel) {
-  const l = Array.isArray(rel && rel.assets) ? rel.assets : [], zips = l.filter((a) => /\.zip$/i.test(a.name || ''));
-  return l.find((a) => /\.vsp$/i.test(a.name || '')) || (zips.length === 1 ? zips[0] : null);
-}
-/** A release's tag as a name and a version: «v0.2.0», «0.2.0», «kit-v0.2», «kit-0.2.0-rc.1» → {name, version} | null (a tag that holds none) */
-function tagVersion(tag) {
-  const m = /^(.*?)v?(\d+\.\d+)(\.\d+)?((?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)$/.exec(String(tag || ''));
-  return m ? { name: m[1], version: m[2] + (m[3] || '.0') + m[4] } : null;
-}
-/** PURE (row B-44c1) — THE RELEASE AN UPDATE TAKES. `list` = the repository's releases, the newest first; `have` = the tag the installed
- *  package came from. Only one a plugin can be installed from (no draft; a pre-release only for who runs one). Where `have` names a version:
- *  the highest version above it under the same name (a repository may release more than one thing). Where it names none: the newest one
- *  released after it. → the release | null: nothing newer, what is installed stays */
-function newerRelease(list, have) {
-  const l = Array.isArray(list) ? list : [], at = l.findIndex((r) => r && r.tag_name === have), mine = tagVersion(have);
-  const pre = at >= 0 ? !!l[at].prerelease : !!mine && /-/.test(mine.version);
-  const usable = l.filter((r, i) => r && !r.draft && r.tag_name && r.tag_name !== have && (pre || !r.prerelease) && releaseAsset(r) && (mine || at < 0 || i < at));
-  if (!mine) return usable[0] || null;
-  let best = null;
-  for (const r of usable) { const v = tagVersion(r.tag_name); if (v && v.name === mine.name && releaseOrder(v.version, best ? best.v : mine.version) > 0) best = { r, v: v.version }; }
-  return best ? best.r : null;
-}
 
 /** Walk a directory tree: refuse symlinks, count files/bytes, cap both, and
  *  (opt-in) fingerprint the CONTENT — sha256 over `relpath\0size\0filehash` in
@@ -328,17 +305,18 @@ async function stageFromGit(value, stage, { ref: refIn = null, cred = null, gitB
   try { await auditTree(dest, { hash: false }); } catch (e) { throw Object.assign(e, { code: 'plugin_tree_rejected', payload: { code: 'plugin_tree_rejected' } }); }
   return { dir: dest, ref: spec.ref, sha, url: spec.url };
 }
-/** THE REACHABILITY TEST of the credential row: `git ls-remote <url> HEAD` with it (the same files, the same shredding). */
-async function lsRemote(url, { cred = null, gitBin = 'git', scratch, timeout = 15000 } = {}) {
+/** ONE `git ls-remote <url> <patterns>` with the credential (the same files, the same shredding): the credential row's Test asks for HEAD, the
+ *  look for a new version (row B-44c1) for the recorded ref. Nothing is fetched. `text` = its answer as it came */
+async function lsRemote(url, { patterns = ['HEAD'], cred = null, gitBin = 'git', scratch, timeout = 15000 } = {}) {
   const spec = gitSpecOf(url);
   await fsp.mkdir(scratch, { recursive: true });
   const stage = await fsp.mkdtemp(path.join(scratch, 'ls-'));
   let c = null;
   try {
     if (cred) c = await credentialFiles(stage, cred);
-    const r = await gitRun(gitBin, ['-c', 'credential.helper=', 'ls-remote', '--', spec.url, 'HEAD'], { add: c ? c.add : {}, timeout });
+    const r = await gitRun(gitBin, ['-c', 'credential.helper=', 'ls-remote', '--', spec.url, ...patterns], { add: c ? c.add : {}, timeout });
     const head = (r.stdout.split('\n')[0] || '').split(/\s+/)[0];
-    return { ok: true, host: spec.host, head: GIT_SHA_RE.test(head) ? head : null };
+    return { ok: true, host: spec.host, head: GIT_SHA_RE.test(head) ? head : null, text: r.stdout };
   } catch (e) { throw e && e.code && GIT_CODES.includes(e.code) ? e : gitFailure(e, { url: spec.url, ref: null, cred }); }
   finally { await shredCredentials(c); await fsp.rm(stage, { recursive: true, force: true }).catch(() => {}); }
 }
@@ -375,28 +353,33 @@ async function fetchWithTimeout(url, opts = {}, ms = 20000) {
   finally { clearTimeout(timer); }
 }
 
+const GH_HEADERS = { accept: 'application/vnd.github+json', 'user-agent': 'vibespace-plugin-installer' };
+const LISTED = '?per_page=30';   // a repository's releases, the newest first
+function ghSpecOf(value) {
+  const m = GH_SPEC_RE.exec(String(value || '').trim());
+  if (!m) throw httpErr(400, 'github-release: use owner/repo or owner/repo@tag');
+  return { owner: m[1], repo: m[2], tag: m[3] };
+}
+/** one question to GitHub about a repository's releases (public, no token) → its JSON | throws, in words */
+async function askGithub(value, what) {
+  const { owner, repo } = ghSpecOf(value);
+  try {
+    const r = await fetchWithTimeout(`https://api.github.com/repos/${owner}/${repo}/releases${what}`, { headers: GH_HEADERS });
+    if (!r.ok) throw new Error(r.status === 404 ? 'release not found (public repositories only)' : `GitHub API answered ${r.status}`);
+    return await r.json();
+  } catch (e) { throw httpErr(400, `github-release: ${e.message}`); }
+}
 /** `newest` (row B-44c1, an Update): the install record names the release it took (`owner/repo@tag`), and that tag asked again answered with the
  *  same package for good — so an Update asks for the LIST and takes the newer release, or, when there is none, that same one again */
 async function stageFromGithubRelease(value, stage, { newest = false } = {}) {
-  const m = GH_SPEC_RE.exec(String(value || '').trim());
-  if (!m) throw httpErr(400, 'github-release: use owner/repo or owner/repo@tag');
-  const [, owner, repo, tag] = m;
-  const api = (what) => `https://api.github.com/repos/${owner}/${repo}/releases${what}`;
-  const headers = { accept: 'application/vnd.github+json', 'user-agent': 'vibespace-plugin-installer' };
-  const ask = async (what) => {
-    const r = await fetchWithTimeout(api(what), { headers });
-    if (!r.ok) throw new Error(r.status === 404 ? 'release not found (public repositories only)' : `GitHub API answered ${r.status}`);
-    return r.json();
-  };
-  let rel;
-  try { rel = (newest && tag ? newerRelease(await ask('?per_page=30'), tag) : null) || await ask(tag ? '/tags/' + encodeURIComponent(tag) : '/latest'); }
-  catch (e) { throw httpErr(400, `github-release: ${e.message}`); }
-  const assets = Array.isArray(rel.assets) ? rel.assets : [], asset = releaseAsset(rel);
+  const { owner, repo, tag } = ghSpecOf(value);
+  const rel = (newest && tag ? N.newerRelease(await askGithub(value, LISTED), tag) : null) || await askGithub(value, tag ? '/tags/' + encodeURIComponent(tag) : '/latest');
+  const assets = Array.isArray(rel.assets) ? rel.assets : [], asset = N.releaseAsset(rel);
   if (!asset) throw httpErr(400, `github-release: release ${rel.tag_name || ''} has no *.vsp asset (assets: ${assets.map((a) => a.name).join(', ') || 'none'})`);
   if (Number(asset.size) > MAX_ZIP_BYTES) throw httpErr(413, `github-release: asset ${asset.name} is larger than ${Math.round(MAX_ZIP_BYTES / 1048576)} MB`);
   const zipPath = path.join(stage, 'asset.vsp');
   try {
-    const r = await fetchWithTimeout(asset.browser_download_url, { headers: { 'user-agent': headers['user-agent'] } }, 120000);
+    const r = await fetchWithTimeout(asset.browser_download_url, { headers: { 'user-agent': GH_HEADERS['user-agent'] } }, 120000);
     if (!r.ok) throw new Error(`download answered ${r.status}`);
     const buf = Buffer.from(await r.arrayBuffer());
     if (buf.length > MAX_ZIP_BYTES) throw new Error('asset exceeds the size cap');
@@ -423,7 +406,7 @@ async function moveDir(from, to) {
   await fsp.rm(from, { recursive: true, force: true }); // only after the copy succeeded — a move, never a delete
 }
 
-function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = console, integrations = () => null, gitBin = 'git', gitTimeoutMs = GIT_TIMEOUT_MS } = {}) {
+function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = console, integrations = () => null, gitBin = 'git', gitTimeoutMs = GIT_TIMEOUT_MS, filePool = () => null } = {}) {
   const pluginsDir = path.join(rootDir, 'data', 'plugins');
   const stateDir = path.join(rootDir, 'data', 'plugins-state');
   const stagingDir = path.join(rootDir, 'data', 'plugins-staging');
@@ -444,7 +427,7 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
     try { r = store.resolveIntegration('plugin-git'); } catch (e) { return no(String(e && e.message).slice(0, 160)); }
     // a credential that EXISTS but cannot be read now (the vault locked, a rotated key) is refused even for 'auto' — an anonymous
     // clone in its place would only fail as «auth» and hide the reason
-    if (r && r.source === 'none' && (r.whyCode === 'vault-locked' || r.whyCode === 'undecryptable')) throw codedErr(400, 'plugin_git_credential', `git: the Plugin Git credential cannot be used — ${IR.credentialWhyText(r)}`);
+    if (r && r.source === 'none' && (r.whyCode === 'vault-locked' || r.whyCode === 'undecryptable')) throw Object.assign(codedErr(400, 'plugin_git_credential', `git: the Plugin Git credential cannot be used — ${IR.credentialWhyText(r)}`), { whyCode: r.whyCode });   // whyCode: a look for a new version waits for the vault (row B-44c1)
     if (!r || r.source === 'none') return no(`${IR.credentialWhyText(r || {}) || 'none is set'} (Integrations → Plugins → Plugin Git repository)`);
     const v = r.values || {};
     const host = String(v.host || '').trim().toLowerCase();
@@ -485,6 +468,33 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
     return dest;
   }
 
+  /** one source staged → {root: the folder that holds the manifest, value, ref, sha} */
+  async function stageOf({ source, value, file = null, ref = null, credential = null, newest = false }, stage) {
+    let pkgDir, out = { value, ref: null, sha: null };
+    if (source === 'path') pkgDir = await stageFromPath(value, stage);
+    else if (source === 'git') {
+      const spec = gitSpecOf(value, ref), cred = credentialFor(spec, credential);
+      // an Update of a plugin at a tag that names a version: the highest version tag above it, as its row says
+      const above = newest && spec.ref && N.tagVersion(spec.ref) ? N.refNews({ ref: spec.ref }, N.parseRefs((await lsRemote(value, { patterns: N.refPatterns(spec.ref), cred, gitBin, scratch: stagingDir })).text)).to : null;
+      const g = await stageFromGit(spec.url, stage, { ref: above ? above.ref : spec.ref, cred, gitBin, timeout: gitTimeoutMs });
+      pkgDir = g.dir; out = { value: g.url, ref: g.ref, sha: g.sha };
+    } else if (source === 'zip') {
+      if (!file) throw httpErr(400, 'zip: upload the .vsp file as the multipart field "file"');
+      pkgDir = await stageFromZip(file, stage);
+      out.value = path.basename(String(value || file));
+    } else { const r = await stageFromGithubRelease(value, stage, { newest }); pkgDir = r.dir; out.value = r.resolvedValue; }
+    try { return { ...out, root: await findPackageRoot(pkgDir) }; } catch (e) { throw codedErr(400, 'plugin_tree_rejected', e.message); }
+  }
+  /** a package's manifest, judged (`host` null: a package that wants a newer VibeSpace is judged too, and says what it needs) → the verdict | throws */
+  const judge = (raw, host) => { const v = validateManifest(raw, { hostVersion: host, homeDir: os.homedir(), forbiddenRoots }); if (!v.ok) throw codedErr(400, 'plugin_tree_rejected', `invalid manifest: ${v.errors.join('; ')}`); return v; };
+  async function judged(root, host) {
+    let raw;
+    try { raw = JSON.parse(await fsp.readFile(path.join(root, MANIFEST), 'utf-8')); }
+    catch (e) { throw codedErr(400, 'plugin_tree_rejected', `${MANIFEST}: ${e.message}`); }
+    return judge(raw, host);
+  }
+  const printOf = async (root) => { try { return (await auditTree(root)).contentHash; } catch (e) { throw Object.assign(e, { code: 'plugin_tree_rejected', payload: { code: 'plugin_tree_rejected' } }); } };
+
   /**
    * Install (or replace) from a source. `expectId` (update) refuses a package
    * whose id differs from the record being updated.
@@ -510,30 +520,13 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
       let resolvedValue = value, gitRef = null, gitSha = null, staged = true;
       const dropStage = async () => { staged = false; try { await fsp.rm(stage, { recursive: true, force: true }); } catch { } };   // the long removals: off the loop
       try {
-        let pkgDir;
-        if (source === 'path') pkgDir = await stageFromPath(value, stage);
-        else if (source === 'git') {
-          const spec = gitSpecOf(value, ref);
-          const g = await stageFromGit(value, stage, { ref, cred: credentialFor(spec, credential), gitBin, timeout: gitTimeoutMs });
-          pkgDir = g.dir; resolvedValue = g.url; gitRef = g.ref; gitSha = g.sha;
-        }
-        else if (source === 'zip') {
-          if (!file) throw httpErr(400, 'zip: upload the .vsp file as the multipart field "file"');
-          pkgDir = await stageFromZip(file, stage);
-          resolvedValue = path.basename(String(value || file));
-        } else { const r = await stageFromGithubRelease(value, stage, { newest }); pkgDir = r.dir; resolvedValue = r.resolvedValue; }
-        let root;
-        try { root = await findPackageRoot(pkgDir); } catch (e) { throw codedErr(400, 'plugin_tree_rejected', e.message); }
-        let raw;
-        try { raw = JSON.parse(await fsp.readFile(path.join(root, MANIFEST), 'utf-8')); }
-        catch (e) { throw codedErr(400, 'plugin_tree_rejected', `${MANIFEST}: ${e.message}`); }
-        const v = validateManifest(raw, { hostVersion, homeDir: os.homedir(), forbiddenRoots });
-        if (!v.ok) throw codedErr(400, 'plugin_tree_rejected', `invalid manifest: ${v.errors.join('; ')}`);
+        const s = await stageOf({ source, value, file, ref, credential, newest }, stage);
+        const { root } = s; resolvedValue = s.value; gitRef = s.ref; gitSha = s.sha;
+        const v = await judged(root, hostVersion);
         const id = v.manifest.id;
         if (expectId && id !== expectId) throw httpErr(409, `the package is "${id}" but this record is "${expectId}" — install it as a new plugin instead`);
         if (v.manifest.server && !(await stands(path.join(root, 'server.js')))) throw codedErr(400, 'plugin_tree_rejected', 'manifest says server: true but the package has no server.js');
-        let contentHash;
-        try { ({ contentHash } = await auditTree(root)); } catch (e) { throw Object.assign(e, { code: 'plugin_tree_rejected', payload: { code: 'plugin_tree_rejected' } }); } // the fingerprint of what actually lands on disk
+        const contentHash = await printOf(root); // the fingerprint of what actually lands on disk
         const target = path.join(pluginsDir, id);
         const { replaced, previous } = await holdFor(id, async () => {
           if (onReady) await onReady();
@@ -560,8 +553,30 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
     }
   }
 
-  return { install, trash, moving: (id) => moving.has(id), testCredential, pluginsDir, stateDir, trashDir, stagingDir };
+  // ── a look for a new version (row B-44c1; what counts as new: PURE src/plugin-news.js, when: src/server/plugin-news.js) ──
+  const asks = {
+    /** the refs a repository names, for these patterns: `ls-remote`'s own text. Nothing is fetched */
+    refs: async (inst, patterns) => { const spec = gitSpecOf(inst.value); return (await lsRemote(inst.value, { patterns, cred: credentialFor(spec, inst.credential || null), gitBin, scratch: stagingDir })).text; },
+    releases: (value) => askGithub(value, LISTED),
+    /** a folder's manifest, read by the hub's file pool (a person's folder may be a mount that does not answer), else by one of its own → {version, needs} */
+    manifestAt: async (value) => {
+      const file = path.join(path.resolve(expandTilde(String(value || '').trim())), MANIFEST), hub = filePool(), pool = hub || new SafeFs({ name: 'plugin-look', poolSize: 1 });
+      let text; try { text = (await pool.call('readText', { path: file, maxSize: MAX_MANIFEST_BYTES })).content; } finally { if (!hub) pool.close(); }
+      let raw; try { raw = JSON.parse(text); } catch (e) { throw codedErr(400, 'plugin_tree_rejected', `${MANIFEST}: ${e.message}`); }
+      return factsOf(judge(raw, null));
+    },
+    /** ONE package read, as an install reads it, and thrown away → {id, version, needs, contentHash, sha, ref} */
+    read: async (inst) => {
+      await fsp.mkdir(stagingDir, { recursive: true });
+      const stage = await fsp.mkdtemp(path.join(stagingDir, 'look-'));
+      try { const s = await stageOf(inst, stage), v = await judged(s.root, null); return { ...factsOf(v), contentHash: await printOf(s.root), sha: s.sha, ref: s.ref }; }
+      finally { await fsp.rm(stage, { recursive: true, force: true }).catch(() => { }); }
+    },
+  };
+  const factsOf = (v) => ({ id: v.manifest.id, version: v.manifest.version, needs: (v.manifest.engines && v.manifest.engines.vibespace) || null });
+
+  return { install, asks, trash, moving: (id) => moving.has(id), testCredential, pluginsDir, stateDir, trashDir, stagingDir };
 }
 
-module.exports = { create, newerRelease, auditTree, findPackageRoot, stageFromZip, GH_SPEC_RE, MAX_ZIP_BYTES, MANIFEST,
+module.exports = { create, auditTree, findPackageRoot, stageFromZip, GH_SPEC_RE, MAX_ZIP_BYTES, MANIFEST,
   GIT_REF_RE, GIT_SHA_RE, GIT_CODES, GIT_CREDENTIAL_ROW, gitHostOf, gitSpecOf, credentialFiles, shredCredentials, pinnedHostsText, gitFailure }; // lane engine-distribution

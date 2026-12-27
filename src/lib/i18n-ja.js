@@ -2380,6 +2380,8 @@ export default {
   "Click to copy": "クリックでコピー",
   "Copy as JSON": "JSON としてコピー",
   "Update VibeSpace…": "VibeSpace を更新…",
+  "Look for new versions of plugins": "プラグインの新しいバージョンを確認する",   // row B-44c1
+  "Once a day, and when you open the plugin list, VibeSpace asks where each plugin came from whether there is a new version. Nothing is installed by itself. OFF: it looks only when you press Check now.": "1 日に 1 回と、プラグインの一覧を開いたときに、VibeSpace が各プラグインの入手元に新しいバージョンがあるかを問い合わせます。自動でインストールされることはありません。オフ：「今すぐ確認」を押したときだけ確認します。",
   "Update available": "更新があります",
   "Connect": "接続",
   "Remove…": "削除…",

@@ -1,0 +1,125 @@
+'use strict';
+/**
+ * A PLUGIN SAYS BY ITSELF THAT IT HAS A NEW VERSION (row B-44c1, 主开发 r18549 / r18553) — ORCH: the look, its record, its hour.
+ * What counts as new is PURE src/plugin-news.js; the requests and the package are the installer's (src/server/plugin-install.js, the one place
+ * that asks a git host or GitHub, with the credential as the Plugin Git Test has it).
+ *   WHEN. Once a day at a wandering hour (20 to 28 hours after the last look, `nextAt` kept in the store: many restarts in a day make no more
+ *     looks); after a start never before the boot's own work (START_MS and a little more); when a person opens the plugin list and the last look is over an
+ *     hour old; on a press. ONE look at a time (a press during one waits for it), one plugin after another. The setting plugins.lookForUpdates
+ *     off, or settings that cannot be read: no look by itself, a press still looks.
+ *   WHAT IT COSTS. Git: one `ls-remote`, nothing fetched. A release: GitHub's list, once. A folder: its manifest. Only an answer that is new
+ *     here is followed by ONE read of that package (staged, judged, thrown away): the person is told a version, never a commit.
+ *   A LOOK THAT FAILS is written on that plugin and said on its row, nowhere else; what an earlier look found stays. For a LOCKED VAULT alone
+ *     (every start locks it) the look runs again when the vault opens: once, a few minutes later, those plugins one after another.
+ *   THE RECORD is `news` of data/plugin-registry.json (the loader's store, its hold and its writer): {nextAt, at, by: {id: {at, code, why, have,
+ *     found, skip}}}. It holds no word of the package but its version: the notes are read when the dialog opens. `have` is the package the
+ *     look compared with: once another one is installed, what was found is nothing.
+ */
+const N = require('../plugin-news.js');
+
+const START_MS = 12 * 60e3, START_SPAN = 8 * 60e3;   // the first look after a start
+const VAULT_MS = 2 * 60e3, VAULT_SPAN = 3 * 60e3;    // …and after the vault opened
+const LOCKED = 'vault-locked';
+
+function create({ news, save, held = () => false, ids, installed, asks, on = () => true, changed = () => { }, log = console, now = Date.now, rand = Math.random,
+  setTimer = (fn, ms) => { const t = setTimeout(fn, ms); t.unref?.(); return t; }, clearTimer = clearTimeout } = {}) {
+  let running = null, timer = null, vaultTimer = null, stopped = false;
+  const entry = (id) => { const by = news().by; return Object.prototype.hasOwnProperty.call(by, id) ? by[id] : null; };
+  /** what stands there now: {inst, version, id} (`id` = its content, else its commit) | null */
+  const haveOf = (id) => { const p = installed(id); return p ? { ...p, id: (p.inst && (p.inst.contentHash || p.inst.sha)) || p.version } : null; };
+  const idOf = (pkg) => pkg.contentHash || pkg.sha || pkg.version;
+
+  /** ONE plugin's source asked → what is to be written down of it: {found} | {found: null} | throws the refusal, by its code */
+  async function ask(have, was) {
+    const { inst } = have, plan = N.lookOf(inst, have); if (!plan.ask) return null;
+    const known = (key) => (was && was.found && was.found.key === key && was.have === have.id ? was.found : null);   // the same answer as last time: nothing is read again
+    const told = (key, pkg, more) => ({ key, id: idOf(pkg), version: pkg.version, needs: pkg.needs || null, ...more });
+    if (plan.ask === 'path') { const m = await asks.manifestAt(inst.value); return N.standing({ version: have.version, id: null }, { version: m.version, id: 'folder' }) === 'new' ? { key: m.version, id: 'folder ' + m.version, version: m.version, needs: m.needs || null } : null; }
+    if (plan.ask === 'git') {
+      const n = N.refNews(inst, N.parseRefs(await asks.refs(inst, N.refPatterns(inst.ref))));
+      if (n.gone) throw Object.assign(new Error(`the repository has no ${inst.ref ? `ref ${inst.ref}` : 'default branch'} any more`), { code: 'plugin_git_ref_missing' });
+      if (!n.to) return null;
+      const old = known(n.to.sha); if (old) return old;
+      const pkg = await asks.read({ ...inst, ref: n.to.ref }); return told(pkg.sha || n.to.sha, pkg, { ref: n.to.ref });   // (its own commit: the branch may have moved on in between)
+    }
+    const m = /^([^@]+)@(.+)$/.exec(inst.value), r = m ? N.newerRelease(await asks.releases(m[1]), m[2]) : null;
+    return r ? known(r.tag_name) || told(r.tag_name, await asks.read({ ...inst, value: `${m[1]}@${r.tag_name}` }), { tag: r.tag_name }) : null;
+  }
+  async function lookAt(id) {
+    const have = haveOf(id); if (!have || !N.lookOf(have.inst, have).ask) return null;
+    const was = entry(id), kept = was && was.have === have.id ? was.found || null : null, base = { have: have.id, ...(was && was.skip ? { skip: was.skip } : {}) };
+    let next;
+    try { next = { ...base, at: now(), found: await ask(have, was) }; }
+    catch (e) { next = { ...base, at: now(), code: e && e.whyCode === LOCKED ? LOCKED : String((e && e.code) || 'failed').slice(0, 60), why: String((e && e.message) || e).slice(0, 300), found: kept }; }
+    const still = haveOf(id); if (stopped || held() || !still || still.id !== have.id) return null;   // installed anew or removed meanwhile: this answer is about another package
+    news().by[id] = next; return next;
+  }
+  /** one look over `which`; one at a time. `daily` = it counts as the day's look */
+  function look(which = null, { daily = true } = {}) {
+    if (running) return running;
+    if (held()) return Promise.resolve({ held: true });
+    running = (async () => {
+      await null;   // (`running` stands before the pages are told that a look is under way)
+      const list = which || ids(), said = { asked: 0, found: 0, failed: 0 };
+      changed();
+      for (const id of list) { if (stopped || held()) break; const r = await lookAt(id); if (!r) continue; said.asked++; if (r.code) said.failed++; else if (r.found) said.found++; }
+      if (!stopped && !held()) {
+        if (daily) { news().at = now(); news().nextAt = N.nextLook(now(), rand); }
+        save();
+        if (said.asked) log.log?.(`[plugins] looked for new versions: ${said.asked} asked, ${said.found} with something new, ${said.failed} failed`);
+      }
+      return said;
+    })().finally(() => { running = null; changed(); arm(); });
+    return running;
+  }
+
+  // ── the hour ──
+  function arm(floor = 0) {
+    if (stopped) return;
+    if (timer) clearTimer(timer);
+    const at = Number(news().nextAt) || 0, wait = Math.max(floor, at > 0 ? at - now() : 0, 60e3);
+    timer = setTimer(() => { timer = null; tick(); }, Math.min(wait, 6 * 3600e3));   // (at most six hours asleep: a machine that slept, a clock that was set)
+  }
+  function tick() {
+    if (held() || !on()) return arm(30 * 60e3);
+    if ((Number(news().nextAt) || 0) > now()) return arm();
+    look().catch(() => { });
+  }
+  /** the boot: nothing is asked before its own work is done */
+  function start() { arm(START_MS + Math.floor(rand() * START_SPAN)); }
+  /** the vault opened: those a locked vault had kept from looking, once, a few minutes later */
+  function vaultOpened() {
+    if (vaultTimer || stopped) return;
+    vaultTimer = setTimer(async () => {
+      vaultTimer = null; if (running) await running.catch(() => { });
+      const l = on() && !held() ? ids().filter((id) => (entry(id) || {}).code === LOCKED) : [];
+      if (l.length) look(l, { daily: false }).catch(() => { });
+    }, VAULT_MS + Math.floor(rand() * VAULT_SPAN));
+  }
+  /** a person's page opens the list: a look when the last one is over an hour old → is one under way? (its end is told to every page) */
+  const opened = () => { if (!running && on() && !held() && N.openDue(news().at, now())) look().catch(() => { }); return !!running; };
+
+  // ── what a page is told ──
+  /** of one plugin: {state: 'new' | 'same' | 'needs' | 'skipped' | 'cluster' | null, version, needs, key, at, code, why} */
+  function rowOf(id, hostTooOld = () => false) {
+    const have = haveOf(id); if (!have) return null;
+    const none = N.lookOf(have.inst, have).none; if (none) return { state: none === 'cluster' ? 'cluster' : null, none };
+    const e = entry(id); if (!e || e.have !== have.id) return { state: null };
+    const f = e.found, kind = N.standing(have, f), fail = e.code ? { code: e.code, why: e.why } : {};
+    const state = kind !== 'new' && kind !== 'same' ? null : N.silenced(e.skip, kind, f) ? 'skipped' : f.needs && hostTooOld(f.needs) ? 'needs' : kind;
+    return { state, at: e.at, ...fail, ...(state ? { version: f.version, key: f.key, ...(f.needs ? { needs: f.needs } : {}) } : {}) };
+  }
+  const head = () => ({ at: Number(news().at) || null, looking: !!running, on: !!on() });
+  /** «Skip this version» of exactly what the page showed; `key` null takes it back → 'ok' | 'gone': something else was found since | 'unsaved' */
+  function skip(id, key) {
+    const e = entry(id), was = e && e.skip; if (!e || (key != null && !(e.found && e.found.key === key))) return 'gone';
+    if (key == null) delete e.skip; else e.skip = { version: e.found.version, id: e.found.id };
+    if (!save()) { if (was) e.skip = was; else delete e.skip; return 'unsaved'; }
+    changed(); return 'ok';
+  }
+  const forget = (id) => { delete news().by[id]; };
+  function stop() { stopped = true; if (timer) clearTimer(timer); if (vaultTimer) clearTimer(vaultTimer); timer = vaultTimer = null; }
+  return { look, opened, start, stop, vaultOpened, rowOf, head, skip, forget, LOCKED };
+}
+
+module.exports = { create, START_MS, VAULT_MS, LOCKED };

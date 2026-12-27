@@ -58,7 +58,7 @@ const real = require(path.join(REPO, LOAD)).create;
 const copyOf = (tag, { load = null, inst = null }) => {
   let text = TXT[LOAD];
   if (load) text = anchored(text, load[0], load[1], tag);
-  if (inst) { const f = M.write(INST, inst.reduce((t, [a, b]) => anchored(t, a, b, tag), TXT[INST]), tag + '-inst'); text = anchored(text, "require('./plugin-install.js')", `require(${JSON.stringify(f)})`, tag); }
+  if (inst) { const f = M.write(INST, inst.reduce((t, [a, b]) => anchored(t, a, b, tag), TXT[INST]), tag + '-inst'); text = anchored(text, "const installer = require('./plugin-install.js')", `const installer = require(${JSON.stringify(f)})`, tag); }
   return M.load(LOAD, text, tag).create;
 };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), RUNS = (v) => ({ state: 'running', answers: v, stands: v });
@@ -112,7 +112,7 @@ console.log('B. a plugin from a release finds the next release');
     return { name: `kit-${version}.vsp`, size: fs.statSync(out).size, browser_download_url: `https://assets.example.test/kit-${version}.vsp` };
   };
   const rel = (tag, version, more = {}) => ({ tag_name: tag, draft: false, prerelease: false, assets: [vsp(version)], ...more });
-  const one = rel('v0.1.0', '0.1.0'), two = rel('v0.2.0', '0.2.0'), SAME = copyOf('the-same-tag', { inst: [["newest && tag ? newerRelease(await ask('?per_page=30'), tag) : null", 'null']] });
+  const one = rel('v0.1.0', '0.1.0'), two = rel('v0.2.0', '0.2.0'), SAME = copyOf('the-same-tag', { inst: [['newest && tag ? N.newerRelease(await askGithub(value, LISTED), tag) : null', 'null']] });
   const go = async (create) => {
     gh.gone = false; gh.list = [one]; const w = await world(create, { source: 'github-release', value: 'acme/kit' }), first = w.record().value;
     const none = await w.press(); await w.up(); gh.list = [two, one]; const next = await w.press(); await w.up(); const has = await w.has(), record = w.record().value, trusted = w.L.list()[0].enabled;
@@ -138,7 +138,7 @@ console.log('B. a plugin from a release finds the next release');
     ok(x.stands === '0.2.0', `RED CONTROL (${name}; whoever fetched last wins): the update goes over it`, x);
   }
 
-  const { newerRelease } = require(path.join(REPO, INST)), A = [{ name: 'x.vsp' }], R = (tag_name, more = {}) => ({ tag_name, assets: A, ...more });
+  const { newerRelease } = require(path.join(REPO, 'src/plugin-news.js')), A = [{ name: 'x.vsp' }], R = (tag_name, more = {}) => ({ tag_name, assets: A, ...more });
   const pick = (list, have) => newerRelease(list, have)?.tag_name || null;
   const T = [
     ['the highest version, wherever it stands in the list', [R('v1.2.9'), R('v1.10.0'), R('v1.3.0'), R('v1.2.0')], 'v1.2.0', 'v1.10.0'],

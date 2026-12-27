@@ -67,7 +67,8 @@ const SR = require('../store-read.js');
 const { fileReader } = require('./file-reply.js');   // 主开发 r10528 (small): the file reply's helper loaded with this module — never read from disk on the hub's loop at a first request
 /** The code of every refusal while plugin-registry.json is held (the family's `…_unread`, the client's words by it). */
 const HELD_CODE = 'plugin_registry_unread';
-const { validateManifest, needsConsent, capabilitySummary, capabilitiesHash } = require('../plugin-manifest');
+const { validateManifest, compareVersions, needsConsent, capabilitySummary, capabilitiesHash } = require('../plugin-manifest');
+const { ownerPageWhy } = require('../write-origin.js');
 
 const SANDBOX_CSP = "sandbox allow-scripts allow-popups allow-downloads allow-modals allow-forms";
 const PROXY_CSP = "sandbox; default-src 'none'";   // proxied route replies are DATA on the app origin — never a live document
@@ -137,7 +138,7 @@ function classifyExit(tail, code, signal) {
 }
 
 function create({ rootDir, app, broadcast = () => {}, agentEnv = () => ({ ...process.env }), agentAuth = () => null, log = console, hostVersion = null, binDir = null, autoStart = true, instanceUrl = null, telemetry = null,
-  integrations = () => null, fleetEngine = () => null, fleetStatus = () => null, gitBin = 'git', gitTimeoutMs = undefined } = {}) { // lane engine-distribution: the git credential's store, the fleet's engine fact (D2), the boot job's outcome
+  integrations = () => null, fleetEngine = () => null, fleetStatus = () => null, gitBin = 'git', gitTimeoutMs = undefined, lookForUpdates = () => true, newsClock = {} } = {}) { // lane engine-distribution: the git credential's store, the fleet's engine fact (D2), the boot job's outcome
   const pluginsDir = path.join(rootDir, 'data', 'plugins');
   const stateDir = path.join(rootDir, 'data', 'plugins-state');
   const registryFile = path.join(rootDir, 'data', 'plugin-registry.json');
@@ -146,7 +147,7 @@ function create({ rootDir, app, broadcast = () => {}, agentEnv = () => ({ ...pro
   // implicit grants — plugin dir + data/plugins-state/<id> — are inside data/
   // but are added by us, never declared).
   const forbiddenRoots = [{ path: path.resolve(rootDir), label: 'the VibeSpace install dir' }, { path: path.join(path.resolve(rootDir), 'data'), label: 'the VibeSpace data dir' }];
-  const installer = require('./plugin-install.js').create({ rootDir, hostVersion, forbiddenRoots, log, integrations, gitBin, gitTimeoutMs });
+  const installer = require('./plugin-install.js').create({ rootDir, hostVersion, forbiddenRoots, log, integrations, gitBin, gitTimeoutMs, filePool: () => (app && app.locals && app.locals.safeFs) || null });
   const plugins = new Map(); // id → { id, dir, manifest, errors, warnings, enabled, child, state, crashes:[], pending:Map, nextId, themes:{}, notice, errTail }
   // B-f276 family (主开发 r3305; the store census's «37 more stores judged», item 3): THE STORE-READ LAW for data/plugin-registry.json
   // (src/store-read-hold.js). The release read ANY failure — a read that failed, bytes that do not parse — as EMPTY: every plugin read
@@ -156,8 +157,12 @@ function create({ rootDir, app, broadcast = () => {}, agentEnv = () => ({ ...pro
   // kernel fetched or run by the engines; «off» and «untrusted» are never told as facts (`held`); it is read again off the loop; torn
   // bytes are kept aside once, then it starts empty. LIFTED: what the start skipped runs — the folders rescanned, the enabled plugins
   // started, the shims synced, every client told
-  const emptyRegistry = () => ({ enabled: {}, trust: {}, installs: {} });
-  const normalize = (v) => { const r = { ...emptyRegistry(), ...(v && typeof v === 'object' ? v : {}) }; for (const k of ['enabled', 'trust', 'installs']) if (!r[k] || typeof r[k] !== 'object') r[k] = {}; return r; };
+  // `news` (row B-44c1): what the last look for new versions found, what the person skips, the hour of the next look (src/server/plugin-news.js)
+  const emptyRegistry = () => ({ enabled: {}, trust: {}, installs: {}, news: { by: {} } });
+  const normalize = (v) => {
+    const r = { ...emptyRegistry(), ...(v && typeof v === 'object' ? v : {}) }; for (const k of ['enabled', 'trust', 'installs', 'news']) if (!r[k] || typeof r[k] !== 'object') r[k] = {};
+    if (!r.news.by || typeof r.news.by !== 'object') r.news.by = {}; return r;
+  };
   const REGISTRY_SHAPE = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
   const hold = HOLD.create({
     file: registryFile, valid: REGISTRY_SHAPE, code: HELD_CODE, aside: (mark) => registryFile + '.corrupt-' + mark,
@@ -183,7 +188,7 @@ function create({ rootDir, app, broadcast = () => {}, agentEnv = () => ({ ...pro
   // r3634 (line 740's follow): THE HOLD AND A TORN START RIDE BESIDE THE LIST — a page keys its drops on them, never on a row's flag
   // alone (a Rescan while held whose plugins folder did not list either has no rows to carry `held`); `torn` = this run's registry
   // started empty from torn bytes (the helper's torn(): kept aside, then empty) — no drop it brings is a person's act
-  const listMeta = () => { const out = {}; try { if (hold.held()) Object.assign(out, { held: hold.words(), code: HELD_CODE }); const tl = hold.torn(); if (tl) out.torn = { since: tl.since || null, at: tl.at || null }; } catch { } return out; };
+  const listMeta = () => { const out = {}; try { if (hold.held()) Object.assign(out, { held: hold.words(), code: HELD_CODE }); const tl = hold.torn(); if (tl) out.torn = { since: tl.since || null, at: tl.at || null }; } catch { } if (news) out.look = news.head(); return out; };
   const notify = () => { try { broadcast({ type: 'plugins-manifests-updated', plugins: list(), ...listMeta() }); } catch { } };
   // B-3b8e (4b): a git install / update / uninstall moves what the Plugin Git credential's Test waits for (a repository known on
   // its host) — the store pushes that card again, so an open Integrations window follows without a reopen
@@ -198,6 +203,10 @@ function create({ rootDir, app, broadcast = () => {}, agentEnv = () => ({ ...pro
     return !!(f && f.plugin === id && /^[0-9a-f]{40}$/.test(f.ref) && inst && inst.source === 'git' && inst.sha === f.ref && t.sha === f.ref && !!t.contentHash && inst.contentHash === t.contentHash);
   };
   const isTrusted = (rec) => { if (hold.held()) return false; const t = registry.trust[rec.id]; return !!(t && t.trusted && rec.manifest && t.capabilitiesHash === hashOf(rec) && (t.by !== 'fleet' || fleetTrustHolds(rec.id, t))); };
+
+  // row B-44c1: which of them have a new version. Asked by itself once a day, by a page that opens the list, by a press; said on the row (`news`)
+  const news = require('./plugin-news.js').create({ news: () => registry.news, save: () => saveRegistry(), held: () => !!hold.held(), asks: installer.asks, on: () => !!lookForUpdates(), changed: () => notify(), log, ...newsClock,
+    ids: () => [...plugins.keys()], installed: (id) => { const r = plugins.get(id), f = fleetNamed(); return r && r.manifest ? { inst: registry.installs[id] || null, version: r.manifest.version, cluster: !!f && f.plugin === id } : null; } });
 
   // ── discovery ──
   function discover() {
@@ -411,7 +420,7 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
         trustedBy: isTrusted(r) ? (registry.trust[r.id].by === 'fleet' ? 'fleet' : 'user') : null, // lane engine-distribution (D2): «Installed and trusted by the cluster»
         install: inst ? { source: inst.source, value: inst.value, installedAt: inst.installedAt, updatedAt: inst.updatedAt || null, ref: inst.ref || null, sha: inst.sha || null, credential: inst.credential || null, by: inst.by || 'user', prevSha: inst.prevSha || null } : null, // lane fleet-plugin-catalog: prevSha = the cluster's previous pin
         enabled: hold.held() ? null : !!r.enabled, valid: !!m, errors: r.errors || [], warnings: r.warnings || [], notice: r.notice || null, ...(hold.held() ? { held: true } : {}), // r3305 (a): held ⇒ «on» / «trusted» are unknown, never «off»
-        state: m?.server ? r.state : (r.enabled ? 'running' : 'stopped'), lastError: r.lastError || null,
+        state: m?.server ? r.state : (r.enabled ? 'running' : 'stopped'), lastError: r.lastError || null, news: news.rowOf(r.id, (v) => !!hostVersion && compareVersions(hostVersion, v) < 0),
       };
     });
   }
@@ -447,7 +456,7 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
     return list().find((p) => p.id === id);
   }
   function reload() { discover(); for (const rec of plugins.values()) { if (rec.enabled) startChild(rec); else stopChild(rec); } syncShims(); notify(); return list(); }
-  function shutdown() { for (const rec of plugins.values()) stopChild(rec); try { hold.stop(); } catch { } }   // r3634: a lift after the stop writes nothing
+  function shutdown() { news.stop(); for (const rec of plugins.values()) stopChild(rec); try { hold.stop(); } catch { } }   // r3634: a lift after the stop writes nothing
   function get(id) { return plugins.get(id) || null; }
 
   async function install({ source, value, file, ref = null, credential = null, by = 'user' } = {}) {
@@ -508,7 +517,7 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
     stopChild(rec);
     const trashPath = await installer.trash(id, { reason: 'uninstall' });
     const wasGit = !!registry.installs[id] && registry.installs[id].source === 'git';
-    delete registry.enabled[id]; delete registry.trust[id]; delete registry.installs[id]; saveRegistry();
+    delete registry.enabled[id]; delete registry.trust[id]; delete registry.installs[id]; news.forget(id); saveRegistry();
     plugins.delete(id);
     discover(); syncShims(); notify();
     if (wasGit) gitTestWaitsMoved();
@@ -544,7 +553,7 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
     // the source they already chose; consent rides along (a changed capability
     // surface still trips the discovery drift check). The new fingerprint must
     // be recorded, or a later reinstall would compare against a stale one.
-    registry.installs[id] = { ...inst, value: r.value, contentHash: r.contentHash || null, updatedAt: Date.now(), ...(inst.source === 'git' ? { sha: r.sha || null } : {}) }; saveRegistry();
+    registry.installs[id] = { ...inst, value: r.value, contentHash: r.contentHash || null, updatedAt: Date.now(), ...(inst.source === 'git' ? { ref: r.ref || null, sha: r.sha || null } : {}) }; saveRegistry();
     discover();
     const fresh = plugins.get(id);
     if (fresh?.enabled) { fresh.crashes = []; startChild(fresh); }
@@ -587,6 +596,22 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
     app.post('/api/plugins/manifests/:id/update', async (req, res) => {
       try { res.json(await update(String(req.params.id))); }
       catch (e) { tele('plugin-update-failed', `${req.params.id} ${e.message}`); sendErr(res, e); }
+    });
+    // row B-44c1: a look for new versions — the list opens (`why: 'open'`: only when the last one is over an hour old) or a person presses «Check
+    // now». A person's own page alone: the look asks other people's hosts, with the saved credential
+    const personOnly = (req, res) => { const why = ownerPageWhy(req); if (why) res.status(403).json({ error: 'only a person on their own page may ask this', code: 'human_only' }); return !why; };
+    app.post('/api/plugins/look', (req, res) => {   // answered at once: what it finds is told to every page (plugins-manifests-updated)
+      if (!personOnly(req, res)) return;
+      try { heldRefuse('looking for new versions'); if (req.body?.why === 'open') news.opened(); else news.look().catch(() => { }); res.json(listMeta()); } catch (e) { sendErr(res, e); }
+    });
+    app.post('/api/plugins/manifests/:id/skip', (req, res) => {
+      if (!personOnly(req, res)) return;
+      try {
+        heldRefuse('skipping a version'); const key = req.body?.key == null ? null : String(req.body.key), r = news.skip(String(req.params.id), key);
+        if (r === 'gone') throw httpErr(409, 'something else was found since — look at the row again', { code: 'news_moved_on' });
+        if (r === 'unsaved') throw httpErr(500, 'the plugin list could not be saved on the server — nothing changed; try again in a minute', { code: 'write_failed' });
+        res.json({ ok: true, plugins: list(), ...listMeta() });
+      } catch (e) { sendErr(res, e); }
     });
     // plugin assets: declared theme files (any tier) → the trusted client
     // module (same-origin, consent-gated) → iframe-tier ui/ (opaque-origin sandbox)
@@ -668,7 +693,7 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
   }
 
   discover();
-  if (autoStart) { for (const rec of plugins.values()) if (rec.enabled) startChild(rec); }
+  if (autoStart) { for (const rec of plugins.values()) if (rec.enabled) startChild(rec); news.start(); }
   syncShims();
   // lane engine-distribution: the Plugin Git credential's Test — `git ls-remote` of a repository this instance knows on the
   // credential's host (the fleet's source, else a recorded git install) — a human's click through the integration store
@@ -695,7 +720,7 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
   } catch (e) { log.warn?.(`[plugins] the Plugin Git credential's Test is not registered (${e && e.message})`); }
   /** The install record of an id (the boot job compares it — source, value, ref — and never re-pulls the same). */
   const installRecord = (id) => (registry.installs[id] ? { ...registry.installs[id] } : null);
-  return { list, get, setEnabled, reload, shutdown, discover, syncShims, shimNames, install, uninstall, update, askRoute, installRecord, isTrusted: (id) => { if (hold.held()) return null; const r = plugins.get(id); return !!r && isTrusted(r); },
+  return { list, get, setEnabled, reload, shutdown, discover, syncShims, shimNames, install, uninstall, update, askRoute, installRecord, news, isTrusted: (id) => { if (hold.held()) return null; const r = plugins.get(id); return !!r && isTrusted(r); },
     held: () => hold.held(), heldWords: () => hold.words(), onLift: (fn) => { if (typeof fn === 'function' && hold.held()) liftWaiters.add(fn); }, SANDBOX_CSP, pluginsDir, shimDir, trashDir: installer.trashDir };
 }
 
