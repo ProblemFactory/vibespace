@@ -192,6 +192,7 @@ export function routeErrorText(r, { fallback = null, ruleLabel = (k) => k } = {}
     case 'watcher-needs-access': if (r.why === 'groups-reading') return t('Whether {who} has access here is not known yet: a Task Group it may be in is still being read, or its folder is on a storage that does not answer. Nothing was saved — save it again once that is read', { who: principalText(r.principal) });   // row B-96a4
       if (r.why === 'not-running') return t('{who} is not running, so whether a Task Group gives it access here is not known. Nothing was saved — save it again while it runs, or give it access of its own (Grant access…)', { who: principalText(r.principal) });   // row B-88d0
       return t('{who} has no access here — grant access first (Grant access…), then notify', { who: principalText(r.principal) });
+    case 'grants-unread': return t('Who may use what could not be read: nothing was saved.');   // row B-88b4 (a code of its own: connecting an account answers `store_unreadable`, and says that the sign-in is kept)
     case 'too-many-rows': return t('At most {n} rows per list', { n: Number(r.max) || 16 });
     case 'compose-not-available': return t('This account cannot start a new conversation — reply inside an existing one');
     case 'no-such-filter': return t('That filter no longer exists');
@@ -260,6 +261,8 @@ export function notifiedName(w) {
   const name = principalText(w && w.principal);
   return w && w.viaGone === true ? t('{name} (gets nothing now)', { name }) : name;
 }
+/** …and how each of these is told, in one line (how one is told that gets nothing now is left out: 主开发 r17513) */
+export const notifiedListText = (watchers) => watchers.map((w) => (w && w.viaGone === true ? notifiedName(w) : `${notifiedName(w)} ${watcherHowText(w)}`)).join(', ');
 /** An access row's authority in words. */
 export function accessAuthorityText(a) {
   return a === 'send' ? t('may send') : t('drafts');
@@ -371,10 +374,9 @@ export function grainSummaryText({ access: access0 = [], watchers: watchers0 = [
   const allFirst = (list) => [...list.filter((x) => x && x.principal && x.principal.kind === 'everyone'), ...list.filter((x) => !(x && x.principal && x.principal.kind === 'everyone'))];
   const access = allFirst(access0), watchers = allFirst(watchers0);
   const acc = access.map((a) => t('{name} ({authority})', { name: principalText(a.principal), authority: accessAuthorityText(a.authority) })).join(', ');
-  const wat = watchers.map((w) => (w && w.viaGone === true ? notifiedName(w) : `${notifiedName(w)} ${watcherHowText(w)}`)).join(', ');   // (how one is told that gets nothing now is left out: 主开发 r17513)
   const parts = [];
   if (access.length) parts.push(t('Access: {list}', { list: acc }));
-  parts.push(watchers.length ? t('Notify: {list}', { list: wat }) : t('Notify: nobody'));
+  parts.push(watchers.length ? t('Notify: {list}', { list: notifiedListText(watchers) }) : t('Notify: nobody'));
   return parts.join(' · ');
 }
 /** A number the dialog held to its bound, said where it was typed. */

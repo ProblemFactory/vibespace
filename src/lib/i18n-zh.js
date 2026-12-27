@@ -8221,6 +8221,7 @@ export default {
   "May reply directly": "可以直接回复",
   "(A digest cannot be capped at 0 — it is read as 1. Set at least 1 to save.)": "（摘要不能把上限设为 0 —— 会按 1 处理。至少设为 1 才能保存。）",
   "This notification's rule is missing from the store — nobody is woken by it until you pick the messages again.": "这条通知的规则已不在存储里 —— 在你重新选定消息之前，它不会唤醒任何人。",
+  "Not woken now — it is left out of the access here (Grant access…).": "现在不会被唤醒 —— 它被排除在这里的访问权限之外（授权访问…）。", // row B-88b4
   "Not woken now — it was added through a Task Group that no longer covers it.": "现在不会被唤醒 —— 它是经由一个任务组加入的，而这个任务组已不再涵盖它。", // row B-88d0
   "{name} (gets nothing now)": "{name}（现在收不到通知）", // row B-ea06
   // lane live-input (2026-09-27): paste + IME into the agent's browser, copy out, the fit chip and the recording chip in plain words

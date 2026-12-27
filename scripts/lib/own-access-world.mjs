@@ -1,4 +1,4 @@
-// scripts/lib/own-access-world.mjs — THE ONE WORLD of test-notified-by-own-access, test-asleep-wake-held (row B-88d0) and test-not-woken-names (row B-ea06; lane bl-fleet): one conversation the
+// scripts/lib/own-access-world.mjs — THE ONE WORLD of test-notified-by-own-access, test-asleep-wake-held (row B-88d0), test-not-woken-names (row B-ea06; lane bl-fleet) and test-notify-save-stands (row B-88b4): one conversation the
 // room, the account or a rule notifies, let in by its Task Group alone, over the channels' real engine (reading-wakes-world.mjs); the saves the hub takes, who has
 // been woken, and a patched copy of the judge, or of the hub with it, for each red control. In-process: no port, no program, no vendor.
 import { anchored } from '../scratch.mjs';

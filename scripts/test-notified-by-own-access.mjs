@@ -4,7 +4,7 @@
 // once it had left, it was not woken, while the list went on showing it as notified. Now the group is asked only where the group decides; one that stands by
 // a row of its own, or by All agents' while it runs and is not left out of them, is woken as if its notification had been saved today. THE CHANGE LETS NOBODY
 // IN WHOM THAT SAVE WOULD REFUSE. One nothing here covers any more is listed with that word.
-// (A write above that would wake such a one again asks the person first: test-asleep-wake-held.)
+// (A write above that would wake such a one again asks the person first: test-asleep-wake-held. A Save of a list that holds one: test-notify-save-stands.)
 // What the change bills: those it reaches get again what their notification says (a turn a message, a turn a digest, or the next turn's words).
 // FAST, in-process: the PURE judge over every case, then the channels' real engine over a room of two conversations (scripts/lib/own-access-world.mjs).
 // Run: node scripts/test-notified-by-own-access.mjs
@@ -38,8 +38,8 @@ await part('the judge, over every case', () => {
   };
   const now = CASES.map((c) => ({ c, ...judge(NOW, c) })), was = CASES.map((c) => ({ c, ...judge(WAS, c) }));
   // («woken» here = the judge's step alone; may it still read the conversation, asked right after, stands in the hub's own legs below)
-  const letIn = now.filter((x) => x.woken && !x.save), silent = (list) => list.filter((x) => x.listed && x.save && !x.woken), byThem = (x) => x.c.own.startsWith('all'), left = (x) => byThem(x) && (/but it$/.test(x.c.own) || (x.c.own === `all ${x.c.at}` && x.c.group === 'leaves it out')), rests = (x) => byThem(x) && (!x.c.of || left(x)), changed = now.filter((x, i) => x.woken !== was[i].woken);
-  ok(CASES.length === 525 && now.filter((x) => x.woken).length > 0 && letIn.length === 0, `NOBODY IS LET IN WHOM A SAVE OF TODAY WOULD REFUSE, over ${CASES.length} cases (${now.filter((x) => x.woken).length} of them pass)`, letIn.slice(0, 4));
+  const letIn = now.filter((x) => x.woken && x.reads && !x.save), stopped = now.filter((x) => x.woken && !x.reads && !x.save), silent = (list) => list.filter((x) => x.listed && x.save && !x.woken), byThem = (x) => x.c.own.startsWith('all'), left = (x) => byThem(x) && (/but it$/.test(x.c.own) || (x.c.own === `all ${x.c.at}` && x.c.group === 'leaves it out')), rests = (x) => byThem(x) && (!x.c.of || left(x)), changed = now.filter((x, i) => x.woken !== was[i].woken);
+  ok(CASES.length === 525 && now.filter((x) => x.woken).length > 0 && letIn.length === 0 && stopped.length > 0 && stopped.every((x) => / but it$/.test(x.c.own) && x.c.group === 'gone' && x.said), `NOBODY IS LET IN WHOM A SAVE OF TODAY WOULD REFUSE, over ${CASES.length} cases (${now.filter((x) => x.woken).length} of them pass this step; ${stopped.length} may not read there, asked right after: All agents leave it out, and it is still of the group whose row is gone)`, { letIn: letIn.slice(0, 4), stopped: stopped.filter((x) => !(/ but it$/.test(x.c.own) && x.c.group === 'gone' && x.said)).slice(0, 4) });
   ok(silent(now).length > 0 && silent(now).every(rests) && silent(was).some((x) => !rests(x)), 'one that is listed, and that a save of today would take, passes, but for one alone: All agents have access, and it does not run or is left out of them, which is not counted, as before; RED (the group is asked always): others did not pass', { silent: silent(now).filter((x) => !rests(x)).slice(0, 4), was: silent(was).filter((x) => !rests(x)).length });
   ok(changed.length > 0 && changed.every((x) => x.woken && x.c.own !== '' && !left(x)), 'what changed is one more that passes, each with access of its own, or by All agents who do not leave it out; nobody who passed is stopped', changed.filter((x) => !x.woken || !x.c.own || left(x)).slice(0, 4));
   // one still of the group it came by, whose row is gone, passes the judge by that alone; where nothing lets it read there it is refused right after (16, below), and that is what is said
@@ -48,6 +48,10 @@ await part('the judge, over every case', () => {
   // a Save that names one not running says so, for running may let it in; not of one the group's row leaves out by its name: it has no access, running or not
   const asks = (F, out) => F.validateWatchers([{ principal: ME, notify: 'wake', mode: 'all' }], may(g(CREW)), { members: [], except: out }).why || 'no access', DEAF = M8.load(JUDGE, anchored(text(JUDGE), 'return !byGroup.length || byGroup.some((r) => ', 'return true || byGroup.some((r) => ', 'whom the group leaves out is not asked'), 'left-out-unasked');
   ok(asks(NOW, []) === 'not-running' && asks(NOW, [g(OTHERS)]) === 'not-running' && asks(NOW, [NOT_ME]) === 'no access' && asks(DEAF, [NOT_ME]) === 'not-running', 'a Save of one that does not run is refused by that word where a group may let it in, and as one without access where the group leaves it out by its name; RED (not asked): told to come back when it runs, for nothing', [asks(NOW, []), asks(NOW, [NOT_ME]), asks(DEAF, [NOT_ME])]);
+  // row B-88b4: a NEW one whom All agents of the account leave out by its name, where a group has the room: whether it is of that group is not known while it does not run, and it is taken, as before; once it runs, of no group, it has no access
+  const joins = (F, members) => { const v = F.validateWatchers([{ principal: ME, notify: 'wake', mode: 'all' }], may(g(CREW)), { inherited: [{ principal: everyone, via: 'account', except: [NOT_ME] }], members }); return v.ok ? `taken ${v.watchers[0].via || 'by itself'}` : `${v.code} ${v.why || ''}`.trim(); }, SURE = M8.load(JUDGE, anchored(text(JUDGE), "watchTold(v.watcher, access, { inherited, members, except, lives }) === 'gone' && !(finer && finer(v.watcher))", "all.code === 'excepted'", 'left out is taken for no access'), 'left-out-is-no-access');
+  const three = (F) => [joins(F, []), joins(F, [{ cid: ME.id, groups: [CREW], inherited: [] }]), joins(F, [{ cid: ME.id, groups: [], inherited: [] }])];
+  ok(J(three(NOW)) === J(['taken by itself', `taken ${CREW}`, 'watcher-needs-access']) && three(SURE)[0] === 'watcher-needs-access', 'a new one whom All agents leave out, where a group may let it in: refused only where it is certain that nothing does; RED (left out is taken for no access): refused while it does not run', { now: three(NOW), RED: three(SURE) });
 });
 
 await part('who is woken, by the hub', async () => {
@@ -162,7 +166,7 @@ await part('the first start after the update', async () => {
 });
 
 await part('what the lists say', async () => {
-  const SILENT = hubWith("return (w) => stands(w) === 'gone' && !(", 'return (w) => false && !(', 'the lists say nothing');
+  const SILENT = hubWith("return (w) => (!!w.via || mayBeLeftOut(w)) && stands(w, F.watchTold) === 'gone' && !(", 'return (w) => false && !(', 'the lists say nothing');
   const drawn = (r) => { const rec = r.eng.adapterRecords().adapters.find((x) => x.id === FEED), v = r.eng.adapterView(rec), of = (list) => (list || []).map((w) => `${w.principal.id}${w.viaGone === true ? ' no wake reaches it' : ''}`).join(); return r.there.kind === 'conversation' ? of(r.eng.conversationView(FEED, ROOM).own.watchers) : r.there.kind === 'account' ? of((v.accountGrain || {}).watchers) : of(((v.patterns || []).find((p) => p.id === r.there.id) || {}).watchers); };
   for (const [name, at] of [['the room\'s', HERE], ['the account\'s', ACCOUNT], ['a rule\'s', RULE]]) {
     const go = (ENG) => came(async (r) => { const one = async (as) => { await r.landed('conv-far', as); return drawn(r); }, of = drawn(r), left = await one(FREE), reading = await one(HALF), away = await one(null); await r.put(r.there, OWN); return { of, left, reading, away, own: await one(FREE) }; }, { ENG, at });

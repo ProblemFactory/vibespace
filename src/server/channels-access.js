@@ -555,14 +555,16 @@ function create(engineCtx) {
       ...(w.delivery ? { delivery: F.deliveryModeOf(w) } : {}), ...(w.origin === 'agent' ? { origin: 'agent' } : {}),
     };
   }
+  /** row B-88b4: may a list have to say it of one that came by no group: an agent's own, while anybody is left out anywhere (F.watchTold decides; the gate for an agent's write asks F.watchStands) */
+  const mayBeLeftOut = (w) => !w.via && w.principal.kind === 'agent' && CG.hasAnyExcept();
   /** row B-88d0: how a notification of a grain stands now (F.watchStands). `g` = the grain as read, `site` = where it is ({kind, holder | rec}, as siteInheritedOf
    *  takes it). The roster and the rows above are read once a list, and only for one that came by a group; `roster` = the caller's, where it reads more than one list.
    *  `ask` F.watchVia: by which group */
-  const standsAt = (site, g, roster = membersNow) => { let facts = null; return (w, ask = F.watchStands) => ask(w, g.access, w.via ? facts || (facts = { inherited: siteInheritedOf(site), members: roster(), except: g.except || [], lives: readsHere.lives }) : {}); };
+  const standsAt = (site, g, roster = membersNow) => { let facts = null; return (w, ask = F.watchStands) => ask(w, g.access, w.via || ask === F.watchTold ? facts || (facts = { inherited: siteInheritedOf(site), members: roster(), except: g.except || [], lives: readsHere.lives }) : {}); };
   /** …so that no wake reaches it? An account's (a rule's) notification whose member is of its group may still be woken in a conversation below, and nothing is said of
    *  that one: a wake asks the FINEST row of a group, so where a grain below, or another rule, has a row of that group, does that one let its member in; and where no row
    *  here or above names that group it asks membership alone, so where any row below lets its member read. While its groups are still being read: may that read end so */
-  const goneFrom = (site, g, roster = membersNow, stands = standsAt(site, g, roster), below = {}) => { let finer = null; return (w) => stands(w) === 'gone' && !(site.kind !== 'conversation' && finerRowOf(site, g, w, roster, finer || (finer = finerRows(site, g, below)))); };
+  const goneFrom = (site, g, roster = membersNow, stands = standsAt(site, g, roster), below = {}) => { let finer = null; return (w) => (!!w.via || mayBeLeftOut(w)) && stands(w, F.watchTold) === 'gone' && !(site.kind !== 'conversation' && finerRowOf(site, g, w, roster, finer || (finer = finerRows(site, g, below)))); };
   /** …the same for an answer that is said as a fact (what a person's write did to a wake): of one its own grain leaves out the rooms alone decide, each as a wake asks it, never a rule's
    *  list taken by itself (the two may share no room, and which of them a room asks first is not told by the list). `every` = the rooms of the account that may differ (roomsToAsk), read once a pass (null: too many to look at). → true or
    *  false: woken now or not, however the read of its groups ends; 'away': its agent does not run, so nothing here wakes it now; null: not known (that read decides, or there are more rooms than are asked here) */
@@ -592,7 +594,7 @@ function create(engineCtx) {
    *  lists a wake reads (wakeEffOf: effectiveGrants, memberStill, repickRowsOf; then wakeAdmitOf's question, may it read there, by the union of every row), never by a likeness
    *  of them: which row a room asks first turns on its own rows, on every rule it falls under and on what a person wrote by hand. `rows` = every row that lets anybody read
    *  there; `stands(w, rule, x)` = how the notification `w` of that rule (null: of the account) stands there for a member `x`, in watchStands' words; 'gone' = no wake; `has(w, rule)` =
-   *  is it the one of its member that is asked there at all. `facts` = the account's own, read once for one synchronous pass (accountFactsOf) */
+   *  is it the one of its member that is asked there at all; `letsIn(x)` = do the rows of that room itself let the member read there (row B-88b4: for a notification not written yet). `facts` = the account's own, read once for one synchronous pass (accountFactsOf) */
   function roomAsRead(en, as = null, facts = null) {
     const aid = en.adapterId, A = factsFor(facts, aid), grants = grantsOfConversation(en, undefined, { skipAccount: !!as, pre: A }), g = readGrainHolder(aid, 'conversation', en), account = A ? A.account : accountGrainOf(aid);
     const own = grants.filter((x) => !x.derived && !(x.scope && x.scope.kind === 'adapter')), rows = !as ? visibleRowsOf(grants) : [...visibleRowsOf(own), ...as.rows.map((r) => ({ principal: r.principal, via: 'account', except: r.except || [] })), ...visibleRowsOf(grants.filter((x) => !own.includes(x)))];
@@ -603,7 +605,7 @@ function create(engineCtx) {
       if (!it || !F.memberStill(it.watcher, [x], { rows: [...access, ...rows], repickRows: F.repickRowsOf(it, access, rows) }) || !F.letsRead(rows, x)) return 'gone';
       return it.watcher.via ? 'covered' : 'own';
     };
-    return { rows, stands, has: (w, rule) => !!itemOf(w, rule) };
+    return { rows, stands, has: (w, rule) => !!itemOf(w, rule), letsIn: (x) => !!F.letsRead(visibleRowsOf(own), x) };
   }
   /** …its rooms for ONE synchronous pass: the account's own facts are read once in it, and each room as it stands once, whichever of its lists asks */
   function roomReader(aid) {
@@ -638,24 +640,26 @@ function create(engineCtx) {
     const keys = roomsWithRows(aid, rule && rule.pattern);
     return { rule: rule && rule.id, site: [...g.access.map((r) => ({ principal: r.principal, except: g.except || [] })), ...siteInheritedOf(site)], many: keys.length > ROOMS_ASKED_MAX, lists: rawPatternsOf(aid).map((pa) => CG.RES.rule(pa.id)).filter((res) => res !== g.grainRes).map((res) => CG.accessOf(res)).filter((rows) => rows.length), rooms: (keys.length > ROOMS_ASKED_MAX ? [] : keys).map((key) => live[key]).filter(Boolean).map((en) => rooms(en)) };
   }
-  function finerRowOf(site, g, w, roster, finer) {
-    const id = String(w.via), cid = String(w.principal.id), m = roster().find((x) => x.cid === cid);
+  function finerRowOf(site, g, w, roster, finer, fresh = false) {   // `fresh` (row B-88b4): `w` is not written yet, so no room has it: who may read there is asked
+    const id = w.via ? String(w.via) : null, cid = String(w.principal.id), running = roster(), m = id ? running.find((x) => x.cid === cid) : F.ofRoster(running, cid);
     if (!m) return false;
     if (finer.many) return true;
-    const all = [...finer.site, ...finer.lists.flat(), ...finer.rooms.flatMap((r) => r.rows)], ends = F.endsOf(m, [id, ...all.map(F.groupOfRow).filter(Boolean)], all.flatMap(F.outsOfRow), readsHere.lives);
+    const all = [...finer.site, ...finer.lists.flat(), ...finer.rooms.flatMap((r) => r.rows)], ends = F.endsOf(m, [id, ...all.map(F.groupOfRow)].filter(Boolean), all.flatMap(F.outsOfRow), readsHere.lives);
     // in a room both rules fall on, by the wake's own judge: the other rule's rows are taken to stand before this grain's (an older rule's do; of a newer one's too little is
     // said, never too much), and a re-pick is over this grain's (F.repickRowsOf)
     const byList = (rows, x) => F.memberStill(w, [x], { rows: [...rows, ...finer.site], repickRows: finer.site }) && !!F.letsRead([...rows, ...finer.site], x);
-    return !ends || ends.some((x) => finer.rooms.some((r) => r.stands(w, finer.rule, x) !== 'gone') || finer.lists.some((rows) => byList(rows, x)));
+    return !ends || ends.some((x) => (fresh ? finer.rooms.some((r) => r.letsIn(x)) : finer.rooms.some((r) => r.stands(w, finer.rule, x) !== 'gone')) || finer.lists.some((rows) => byList(rows, x)));
   }
   /** …in the words an agent reads about its own */
   const GONE = 'not delivered now — it was set through a Task Group that does not cover you here now — it fires again once that group covers you, or you have access of your own';
+  const LEFT_OUT = 'not delivered now — you are left out of the access All agents have here — it fires again once you have access of your own';   // row B-88b4
+  const goneWords = (w) => (w.via ? GONE : LEFT_OUT);
   /** row B-ea06: that word for one entry of a conversation's answer (`effectiveFor`), for the lists and the cards: asked at the grain the entry stands at. `kept` =
    *  one build's own: a grain (an account's is one for all its conversations), its answer about each one it notifies (`said`) and the roster are read once in it */
   const rosterIn = (kept) => () => { if (!kept.has('roster')) kept.set('roster', membersNow()); return kept.get('roster'); };
   function goneHere(en, x, kept = new Map()) {
     const w = x && x.watcher, conv = !!x && x.source === 'conversation';
-    if (!w || !w.via) return false;
+    if (!w || !(w.via || mayBeLeftOut(w))) return false;
     const res = conv ? CG.RES.conversation(en.key) : x.source === 'account' ? CG.RES.account(en.adapterId) : CG.RES.rule(x.patternId);
     if (!kept.has(res)) {
       const g = conv ? readGrainHolder(en.adapterId, 'conversation', en) : grainReadAt(en.adapterId, { kind: x.source, id: x.patternId });
@@ -681,18 +685,19 @@ function create(engineCtx) {
     if (unread !== goneUnread) { goneUnread = unread; if (unread) log.warn(`[channels] whom no wake reaches could not be read at ${unread} of the places that notify somebody (what was told of them last stands): ${(err && (err.code || err.name)) || 'an error'}`); }
     return { asked, gone };
   }
-  /** whom one place notifies and no wake reaches now, by name, in one order; null = nobody it notifies came by a group */
+  /** whom one place notifies and no wake reaches now, by name, in one order; null = nobody it notifies came by a group, or may be left out (mayBeLeftOut) */
   function goneAt(res, kept = new Map()) {
     const [, kind, id] = /^(account|rule|conversation):(.+)$/.exec(res) || [], h = kind === 'conversation' ? store.index.live()[id] : kind === 'rule' ? patternById(id) : kind === 'account' ? accountGrainOf(id) : null;
-    if (!h || !Array.isArray(h.watchers) || !h.watchers.some((w) => w && w.via)) return null;
+    if (!h || !Array.isArray(h.watchers) || !h.watchers.some((w) => w && w.principal && (w.via || mayBeLeftOut(w)))) return null;
     const adapterId = kind === 'account' ? id : h.adapterId, at = kind === 'rule' ? 'pattern' : kind, g = readGrainHolder(adapterId, at, h), gone = goneFrom({ kind: at, holder: h, rec: { id: adapterId } }, g, rosterIn(kept));
-    return g.watchers.filter((w) => w.via && gone(w)).map((w) => pkOf(w.principal)).sort();
+    return g.watchers.filter(gone).map((w) => pkOf(w.principal)).sort();
   }
   /** …and which rooms move the answer of others: one with access rows of its own may let in whom the account's row, or a rule's, leaves out (finerRows), and where it does turns on the
    *  rules it falls under. Those, as one word; null = it has no such row, and moves no answer but its own */
   const rulesOver = (en) => (CG.conversationGrants(en.key).length ? patternsOf(en.adapterId).filter((pa) => pa.pattern && F.matchConversation(pa.pattern, convFacts(en)).hit).map((pa) => pa.id).sort().join() : null);
-  /** a grain's notifications as a dialog draws them, that word on the ones it holds for */
-  const watcherViews = (site, g, t, below) => { const gone = goneFrom(site, g, undefined, undefined, below); return g.watchers.map((w) => ({ ...watcherView(w, t), ...(gone(w) ? { viaGone: true } : {}) })); };
+  /** a grain's notifications as a dialog draws them, that word on the ones it holds for (`leftOut`: by the access itself, no group in it). `via` = the group it came by, as kept (row B-88b4: the page's own
+   *  look at a Save asks what the hub asks; what a page sends of it back is not read) */
+  const watcherViews = (site, g, t, below) => { const gone = goneFrom(site, g, undefined, undefined, below); return g.watchers.map((w) => ({ ...watcherView(w, t), ...(w.via ? { via: w.via } : {}), ...(gone(w) ? { viaGone: true, ...(w.via ? {} : { leftOut: true }) } : {}) })); };
   /** lane channel-agent-watch W3: who may be notified on this conversation WITHOUT an access row of its own — access
    *  above it (the account, a matching rule) or a visible grant here (an approved request); one row per principal. */
   function eligibleAboveView(en) {
@@ -1570,7 +1575,7 @@ function create(engineCtx) {
     const mine = cur.watchers.find((w) => pkOf(w.principal) === pk);
     if (mine && F.watchOriginOf(mine) === 'user') {
       return { ok: true, already: true, setBy: 'user', delivery: F.deliveryModeOf(mine), notify: mine.notify, target: tg.key || tg.adapterId,
-        note: `the user already notifies you here (${F.deliveryModeOf(mine) === 'next-turn' ? 'on your next turn' : mine.notify === 'digest' ? 'a digest' : 'a wake'}) — that row is theirs; nothing was changed${goneFrom({ kind: tg.grain.kind, holder: tg.en, rec: { id: tg.adapterId } }, grainReadAt(tg.adapterId, tg.grain))(mine) ? `; it is ${GONE}` : ''}` };   // row B-ea06
+        note: `the user already notifies you here (${F.deliveryModeOf(mine) === 'next-turn' ? 'on your next turn' : mine.notify === 'digest' ? 'a digest' : 'a wake'}) — that row is theirs; nothing was changed${goneFrom({ kind: tg.grain.kind, holder: tg.en, rec: { id: tg.adapterId } }, grainReadAt(tg.adapterId, tg.grain))(mine) ? `; it is ${goneWords(mine)}` : ''}` };   // row B-ea06
     }
     // verify r1 F1: the USER removed this agent's own row here (Notify…'s whole-list save) — the removal STICKS: a direct
     // re-registration is refused by name; a `wake` ask may still be filed (the user decides; their Approve lifts the mark)
@@ -1586,8 +1591,8 @@ function create(engineCtx) {
     // B-5740: a near-everything keyword is said, and the rule's words ride every answer that FILED it (a wake request too)
     const withRoad = (r0) => { const filed = r0 && r0.ok !== false && !r0.already; const r = filed ? { ...r0, ...(Array.isArray(sp.warnings) && sp.warnings.length ? { warnings: sp.warnings } : {}), ...(r0.what ? {} : { what: WS.watchWhatWords(row) }) } : r0; return road && r && r.ok !== false ? { ...r, judged: road.line, road: road.state } : r; };
     if (d === 'wake') return withRoad(await fileWatchRequest(ctx, tg, row, S.why));
-    // the grain AS READ (the legacy lift + the access rule applied) minus this agent's row, plus the new one
-    const r = await setGrain(tg.adapterId, tg.grain, { watchers: [...cur.watchers.filter((w) => w && pkOf(w.principal) !== pk), row] }, { by: `agent:${ctx.id}` });
+    // its own row alone, in the place of the one it has (row B-88b4: it sent the whole list, and was refused for another agent's row, by that one's name)
+    const r = await setGrain(tg.adapterId, tg.grain, { one: row }, { by: `agent:${ctx.id}` });
     if (!r || !r.ok) return r;
     await store.audit({ kind: 'acl', op: 'agent-watch', principal, scope: tg.key ? { kind: 'conversation', id: tg.key } : { kind: 'adapter', id: tg.adapterId }, delivery: d, keywords: fl.keywords, rules: fl.filter ? fl.filter.rules.map((x) => x.kind) : [], at: now(), by: 'agent' });
     return withRoad({ ok: true, set: true, delivery: d, target: tg.key ? agentId(tg.key) : tg.adapterId, title: tg.key ? agentTitle(tg.en, tg.en.id) : tg.title, keywords: fl.keywords, what: WS.watchWhatWords(row), how: WS.watchHowWords(row), replaced: !!mine });
@@ -1612,7 +1617,7 @@ function create(engineCtx) {
       if (!g) return [];
       const stands = standsAt(site, g), gone = goneFrom(site, g, membersNow, stands);
       return g.stored.filter((w) => w && w.principal && F.rowNames(w, ctx)).map((w) => {
-        const on = g.watchers.includes(w), dead = !on ? INERT[site.kind] : gone(w) ? GONE : null;
+        const on = g.watchers.includes(w), dead = !on ? INERT[site.kind] : gone(w) ? goneWords(w) : null;
         return { ...view(on && w.via ? { ...w, via: stands(w, F.watchVia) } : w), ...(dead ? { inert: dead } : {}) };
       });
     };
@@ -1659,15 +1664,14 @@ function create(engineCtx) {
     const i = r0.indexOf('/');
     const en0 = tg.ok ? tg.en : (i > 0 ? convFor(r0.slice(0, i), r0.slice(i + 1)).en : null);
     const raw = tg.ok ? tg.raw() : (() => { if (!en0) return { access: [], watchers: [] }; const h = overlay({ watchers: en0.watchers }, 'conversation', en0.key); return { access: h.access, watchers: h.watchers }; })();
-    const cur = tg.ok ? tg.grainNow() : convGrainOf(en0);
     const pk = pkOf({ kind: 'agent', id: ctx.id });
     const own = raw.watchers.find((w) => w && pkOf(w.principal) === pk && F.watchOriginOf(w) === 'agent');
     if (!own) return { ok: false, code: 'not-watching', error: 'nothing of yours to remove here — `vibespace-channels status` lists what notifies you (a notification the user set is theirs to remove)' };
     const adapterId = tg.ok ? tg.adapterId : r0.slice(0, i);
     const grain = tg.ok ? tg.grain : { kind: 'conversation', convId: r0.slice(i + 1) };
     // r6: the removal NAMES the stored row (`drop` — its key), inert or not: the rows in effect alone never named an inert row,
-    // which the writer then kept (removed:true, the row still stored, its slot held, the wake live again at a re-grant)
-    const r = await setGrain(adapterId, grain, { watchers: cur.watchers.filter((w) => !(w && pkOf(w.principal) === pk && F.watchOriginOf(w) === 'agent')), drop: [pk] }, { by: `agent:${ctx.id}` });
+    // which the writer then kept (removed:true, the row still stored, its slot held, the wake live again at a re-grant). Row B-88b4: and nothing else (the rest of the list was judged anew, and could refuse it)
+    const r = await setGrain(adapterId, grain, { drop: [pk] }, { by: `agent:${ctx.id}` });
     if (!r || !r.ok) return r;
     await store.audit({ kind: 'acl', op: 'agent-unwatch', principal: { kind: 'agent', id: ctx.id }, scope: grain.kind === 'conversation' ? { kind: 'conversation', id: `${adapterId}/${grain.convId}` } : { kind: 'adapter', id: adapterId }, at: now(), by: 'agent' });
     return { ok: true, removed: true };
@@ -1793,11 +1797,12 @@ function create(engineCtx) {
       const en1 = req0.grain && req0.grain.kind === 'conversation' ? store.index.peek(`${req0.adapterId}/${req0.grain.convId}`) : null;
       if (req0.grain && req0.grain.kind === 'conversation' && !en1) return { ok: false, code: 'not-found', error: 'that conversation is gone' };
       const g = grainReadAt(req0.adapterId, req0.grain) || { watchers: [] };   // r5: the one reader
-      const others = g.watchers.filter((w) => w && pkOf(w.principal) !== pk);
-      const w = await setGrain(req0.adapterId, req0.grain, { watchers: [...others, { ...req0.watch }] }, { by });
+      const had = g.watchers.find((x) => x && pkOf(x.principal) === pk) || null, rule = had && had.mode === 'filtered' && inlineFilterId(had.filterId) ? filterFor(had.filterId) : null;   // …with a rule of its own, which the write below replaces or lets go
+      const mark = ownWatchBlockOf(req0.scope, CG.grainResource(req0.scope.kind === 'conversation' ? 'conversation' : 'account', req0.scope.id), pk);   // …and whether a person had taken its own away here, which that write lifts
+      const w = await setGrain(req0.adapterId, req0.grain, { one: { ...req0.watch } }, { by });   // row B-88b4: beside what stands, which can refuse neither it nor its taking back below
       if (!w || !w.ok) { deciding.delete(requestId); return w || { ok: false, code: 'error', error: 'the notification could not be written' }; }
       const there = await watchLanded(req0, pk); if (!there.ok) { deciding.delete(requestId); return there; }
-      undo = { pk, prev: g.watchers.find((x) => x && pkOf(x.principal) === pk) || null };
+      undo = had ? { one: { ...had, ...(rule ? { filter: filterBody(rule) } : {}) }, back: {} } : { drop: [pk], back: { mark } };
     }
     let applied = false;
     await store.index.update((ix) => { const r2 = (Array.isArray(ix.watchRequests) ? ix.watchRequests : []).find((r) => r && r.id === requestId); if (!r2 || r2.status !== 'open') return; applied = true; r2.status = approve ? 'approved' : 'denied'; r2.decidedAt = t; r2.decidedBy = person ? 'person' : by; }, { durable: true });
@@ -1806,7 +1811,7 @@ function create(engineCtx) {
       // the cure (主开发 09:24Z): the other order — the asker withdrew while this Allow wrote its watcher: the watch is taken back
       // (a live watch never stands on a request whose card says withdrawn, or denied in another window)
       const endedAs = ((store.index.table('watchRequests') || []).find((r) => r && r.id === requestId) || {}).status;
-      if (undo && endedAs !== 'approved') { try { const g2 = grainReadAt(req0.adapterId, req0.grain) || { watchers: [] }; const u = await setGrain(req0.adapterId, req0.grain, { watchers: [...g2.watchers.filter((x) => x && pkOf(x.principal) !== undo.pk), ...(undo.prev ? [undo.prev] : [])] }, { by }); if (!u || !u.ok) throw new Error((u && (u.error || u.code)) || 'refused'); } catch (e) { log.warn(`[channels] ${requestId}: the Allow's watch could not be taken back after the request ended ${endedAs} (${(e && e.message) || e}) — a live watch may stand on it`); } }   // the shoulds: a take-back that fails is said
+      if (undo && endedAs !== 'approved') { try { const u = await setGrain(req0.adapterId, req0.grain, undo, { by }); if (!u || !u.ok) throw new Error((u && (u.error || u.code)) || 'refused'); } catch (e) { log.warn(`[channels] ${requestId}: the Allow's watch could not be taken back after the request ended ${endedAs} (${(e && e.message) || e}) — a live watch may stand on it`); } }   // the shoulds: a take-back that fails is said
       return { ok: false, code: 'bad-state', error: 'request already decided (in another window, a moment ago)', ...(endedAs ? { state: endedAs } : {}) };
     }
     const told = store.audit({ kind: 'acl', op: approve ? 'watch-approve' : 'watch-deny', principal: req0.principal, scope: req0.scope, requestId, at: t, by });
@@ -3507,6 +3512,8 @@ function create(engineCtx) {
     const t = now();
     const site = grainSite(adapterId, grain, t);
     if (!site.ok) return site;
+    // row B-88b4: while the grants cannot be read, nothing here is known to stand: a list judged against that nothing would hear «no access», or «changed since». (The index unread is refused before this, at the door)
+    if (CG.unread()) return { ok: false, code: 'grants-unread', error: 'who may use this and who is notified cannot be read now; nothing was written' };
     const { rec, kind } = site;
     const reach0 = wakeRowsNow(adapterId);   // r6: the stored wake rows in effect BEFORE — the answer says what this write revived
     // lane grants-unify: the lists as the rows hold them (+ the two rows' left-out members — part of the stamp)
@@ -3554,8 +3561,11 @@ function create(engineCtx) {
     const prevW = new Map(cur.watchers.map((w) => [pkOf(w.principal), w]));
     let watchers;
     const filterWrites = [];   // [{id, filter, est}]
-    if (p.watchers !== undefined) {
-      const inList = Array.isArray(p.watchers) ? p.watchers : (p.watchers === null ? [] : p.watchers);
+    // row B-88b4: `one` = a single notification laid beside those that stand (an agent's own watch, an Approve, its taking back): that one alone is judged and written. What stands beside it is
+    // no part of the write, so it can refuse nothing, and no refusal names it to the agent that asked. It is itself a notification written now, asked for the access of today, whatever its agent had
+    // here before; `back` = what stood before an Approve whose asker had withdrawn it, laid again as it was (or, with `drop`, nothing did): nothing is asked of that one, and no person takes anything away by it (`back.mark`: where one had, before, that stands again with its date)
+    if (p.watchers !== undefined || p.one) {
+      const inList = p.one ? [p.one] : Array.isArray(p.watchers) ? p.watchers : (p.watchers === null ? [] : p.watchers);
       if (!Array.isArray(inList)) return { ok: false, code: 'bad-watcher', error: 'watchers must be a list', why: 'not-an-object' };
       // mint each inline filter's id first, then validate (hotfix order)
       const minted = inList.map((w0) => {
@@ -3567,7 +3577,8 @@ function create(engineCtx) {
       });
       // lane webhook-l1-server: a conversation with a per-path wake budget defaults an 'all' row to a digest
       const allNotify = site.kind === 'conversation' && site.holder && site.holder.options && Number(site.holder.options.wakesPerHour) > 0 ? 'digest' : null;
-      const vw = F.validateWatchers(minted, access, { inherited: siteInheritedOf(site), members: membersNow(), allNotify, except: Array.isArray(p.except) ? p.except : cur.except, lives: readsHere.lives });   // the chain's cure (D): + the access list's «除了»   // lane channel-agent-watch W3: access here OR above; notify-rules-r2: or a member of a group that holds it
+      const finerBelow = (w) => { const s = { kind, holder: site.holder, rec }, g = { ...rd, holder: { ...site.holder, pattern }, access, except: Array.isArray(p.except) ? p.except : cur.except }; return finerRowOf(s, g, w, membersNow, finerRows(s, g), true); };   // row B-88b4: may a room below, or another rule, let that one in (the lists' question, over the access as this write leaves it)
+      const vw = F.validateWatchers(minted, access, { inherited: siteInheritedOf(site), members: membersNow(), allNotify, except: Array.isArray(p.except) ? p.except : cur.except, lives: readsHere.lives, was: p.one ? (p.back ? [p.one] : []) : cur.watchers, finer: kind === 'conversation' ? null : finerBelow });   // the chain's cure (D): + the access list's «除了»; row B-88b4: + what stands   // lane channel-agent-watch W3: access here OR above; notify-rules-r2: or a member of a group that holds it
       if (!vw.ok) return { ok: false, code: vw.code, error: vw.error, ...(vw.why ? { why: vw.why } : {}), ...(vw.principal ? { principal: vw.principal } : {}), ...(vw.index !== undefined ? { index: vw.index } : {}), ...(vw.max ? { max: vw.max } : {}) };
       watchers = [];
       for (let i = 0; i < vw.watchers.length; i++) {
@@ -3579,11 +3590,12 @@ function create(engineCtx) {
             const fv = F.validateFilter(src.filter);
             if (!fv.ok) return { ok: false, code: 'bad-filter', error: fv.error, why: fv.code, rule: fv.kind || null, principal: w.principal };
             filterWrites.push({ id: w.filterId, filter: fv.filter, est: estimateOf(src.estimateAtSet, t) });
-          } else if (!filterFor(w.filterId)) return { ok: false, code: 'no-such-filter', error: `filter ${w.filterId} does not exist — save the filter first (or send it inline as \`filter\`)`, principal: w.principal };
+          } else if (!filterFor(w.filterId) && !p.back) return { ok: false, code: 'no-such-filter', error: `filter ${w.filterId} does not exist — save the filter first (or send it inline as \`filter\`)`, principal: w.principal };
         }
         const pw = prevW.get(pk);
         watchers.push({ ...w, createdAt: pw ? (pw.createdAt || t) : t, updatedAt: stamp, createdBy: pw ? (pw.createdBy || by) : by, estimateAtSet: estimateOf(src.estimateAtSet, t) || (pw ? pw.estimateAtSet || null : null), stats: pw && pw.stats ? pw.stats : { wakes: [], hits: [] } });
       }
+      if (p.one) { const beside = cur.watchers.filter((w) => !watchers.some((x) => pkOf(x.principal) === pkOf(w.principal))); if (beside.length >= F.MAX_WATCHER_ROWS) return { ok: false, code: 'too-many-rows', error: `a grain holds at most ${F.MAX_WATCHER_ROWS} watchers`, max: F.MAX_WATCHER_ROWS }; watchers = [...beside, ...watchers]; }
     } else {
       // access removed ⇒ its watcher goes too (notification needs access) — unless access ABOVE this grain still holds it (W3)
       const keep = F.eligibleKeys({ access, inherited: siteInheritedOf(site) });
@@ -3609,7 +3621,8 @@ function create(engineCtx) {
     // verify r1 F1: a user's whole-list write that DROPS an agent's own row leaves a mark that agent cannot write over
     // (its `watch` there is refused by name); a row the user writes or approves for that agent here lifts it
     const byUser = !/^agent:/.test(String(by));
-    const droppedAgent = byUser && p.watchers !== undefined ? cur.watchers.filter((w) => F.watchOriginOf(w) === 'agent' && !watchers.some((nw) => pkOf(nw.principal) === pkOf(w.principal))) : [];
+    const mark = p.back ? p.back.mark || null : { at: t, by };
+    const droppedAgent = byUser && mark && (p.watchers !== undefined || dropPk.size) ? cur.watchers.filter((w) => F.watchOriginOf(w) === 'agent' && !watchers.some((nw) => pkOf(nw.principal) === pkOf(w.principal))) : [];
     const liftBlocks = byUser ? watchers.map((w) => pkOf(w.principal)) : [];
     // lane grants-unify: THE ROWS FIRST — the grain's access row (who may see / act, with the members left out) and its
     // watch row (who its notification may wake) through the ONE writer, all or nothing; a refusal writes nothing
@@ -3622,7 +3635,7 @@ function create(engineCtx) {
     addCarriedBodies(bodies, stored);   // r2933: the ONE rule (inline ids only) — the start's heal goes through it too
     const blocksAfter = scopeBlocksOf(site.scope, res);   // r937 (a): the index's and the record's
     for (const pk of liftBlocks) blocksAfter.delete(pk);
-    for (const w of droppedAgent) blocksAfter.set(pkOf(w.principal), { at: t, by });
+    for (const w of droppedAgent) blocksAfter.set(pkOf(w.principal), { at: mark.at, by: mark.by });
     const ruleStamp = kind === 'pattern' ? stamp : t;   // r937 (b) / r1040: the rule record's stamp is the act's
     const carry = { clearedAt: stamp, bodies, blocks: [...blocksAfter].map(([key, v]) => ({ key, ...(v && Number(v.at) > 0 ? { at: Number(v.at) } : {}), ...(v && typeof v.by === 'string' && v.by ? { by: v.by } : {}) })), ...(kind === 'pattern' && pattern ? { rule: { adapterId, pattern, at: ruleStamp } } : {}) };
     // lane held-except-doors: + the exceptions the person's Save NAMES as taken away (one left out unnamed ⇒ except_unnamed);
@@ -3638,7 +3651,7 @@ function create(engineCtx) {
     if (!wr.ok && !byUser && wr.code === 'except_conflicts') return { ok: false, code: 'excepted', error: 'the user left you out of this grant here (an exception on the Task Group / All agents row) — only the user can lift it, in Channels (Grant access… / Notify…)' };
     if (!wr.ok) return { ok: false, code: wr.code, error: wr.error };
     const writeIndex = (ix) => {
-      if (droppedAgent.length || liftBlocks.length) { const b = ix.agentWatchBlocks && typeof ix.agentWatchBlocks === 'object' ? ix.agentWatchBlocks : (ix.agentWatchBlocks = {}); for (const w of droppedAgent) b[blockKey(site.scope, pkOf(w.principal))] = { at: t, by }; for (const pk of liftBlocks) delete b[blockKey(site.scope, pk)]; }
+      if (droppedAgent.length || liftBlocks.length) { const b = ix.agentWatchBlocks && typeof ix.agentWatchBlocks === 'object' ? ix.agentWatchBlocks : (ix.agentWatchBlocks = {}); for (const w of droppedAgent) b[blockKey(site.scope, pkOf(w.principal))] = { at: mark.at, by: mark.by }; for (const pk of liftBlocks) delete b[blockKey(site.scope, pk)]; }
       let holder;
       if (kind === 'conversation') {
         holder = store.index.entry(adapterId, site.convId, { create: false });

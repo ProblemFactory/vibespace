@@ -562,7 +562,7 @@ const GRAIN_400 = ['bad-assignment', 'bad-pattern', 'bad-filter', 'no-such-filte
 function scopeAnswer(res, r) {
   if (r && r.ok) return res.json(r);
   const code = (r && r.code) || 'error';
-  const status = code === 'not-found' ? 404 : code === 'authority-capped' || code === 'grain-changed' || code === 'base_needed' || code === 'policy-changed' || code === 'except_unnamed' || code === 'except_conflicts' ? 409 : GRAIN_400.includes(code) ? 400 : 500;   // lane held-except-doors r2: a member both given and left out is a conflict by name, never a 500
+  const status = code === 'not-found' ? 404 : code === 'authority-capped' || code === 'grain-changed' || code === 'base_needed' || code === 'policy-changed' || code === 'except_unnamed' || code === 'except_conflicts' ? 409 : GRAIN_400.includes(code) ? 400 : code === 'grants-unread' ? 503 : 500;   // lane held-except-doors r2: a member both given and left out is a conflict by name, never a 500
   return res.status(status).json({ error: (r && r.error) || 'refused', code, ...(r && r.why ? { why: r.why } : {}), ...(r && r.rule ? { rule: r.rule } : {}), ...(r && r.principal ? { principal: r.principal } : {}), ...(r && r.index !== undefined ? { index: r.index } : {}), ...(r && r.max ? { max: r.max } : {}), ...(r && r.gives ? { gives: r.gives } : {}), ...(r && r.grantHalf ? { grantHalf: r.grantHalf, ...(r.grantKept ? { grantKept: r.grantKept } : {}) } : {}) });   // B-574d: which half stands
 }
 // ── R4 (2026-09-27): TWO OPERATIONS PER GRAIN, ACCESS FIRST ─────────────
@@ -1378,7 +1378,7 @@ router.get('/api/channels/:adapterId/:convId/attachment/:id', async (req, res) =
 function answer(res, r) {
   if (r && r.ok) return res.json(r);
   const code = (r && r.code) || 'error';
-  const status = code === 'not-found' ? 404 : code === 'authority-capped' || code === 'grain-changed' || code === 'base_needed' || code === 'except_unnamed' || code === 'except_conflicts' ? 409 : code === 'filter-in-use' || GRAIN_400.includes(code) ? 400 : 500;   // lane held-except-doors r2: except_conflicts by name, never a 500
+  const status = code === 'not-found' ? 404 : code === 'authority-capped' || code === 'grain-changed' || code === 'base_needed' || code === 'except_unnamed' || code === 'except_conflicts' ? 409 : code === 'filter-in-use' || GRAIN_400.includes(code) ? 400 : code === 'grants-unread' ? 503 : 500;   // lane held-except-doors r2: except_conflicts by name, never a 500
   return res.status(status).json({ error: (r && r.error) || 'refused', code, ...(r && r.why ? { why: r.why } : {}), ...(r && r.rule ? { rule: r.rule } : {}), ...(r && r.principal ? { principal: r.principal } : {}), ...(r && r.index !== undefined ? { index: r.index } : {}), ...(r && r.gives ? { gives: r.gives } : {}) });
 }
 
@@ -1462,7 +1462,7 @@ function answer3Status(r) {
   return code === 'not-found' ? 404
     : code === 'send-not-available' || code === 'bad-state' || code === 'rest-not-sent' || code === 'rest-already' || code === 'rest-nothing-left' || code === 'rest-files-gone' || code === 'reconcile-not-available' || code === 'wake-count-mismatch' || code === 'changed-since-shown' || code === 'page-outdated' || code === 'mentions-changed' || code === 'topic-forbidden' || code === 'not-in-effect' || code === 'rule-gone' || code === 'except_conflicts' || code === 'except_unnamed' || code === 'expired' || code === 'placement-not-offered' ? 409   // r4: `expired` = a wake ask past its end (its `expiredAt` rides the answer); lane held-except-doors r2: an Approve's grant refused by the ONE writer — by name, never a 500 (r12: these two sit BEFORE `expired` — test-wake-approve-card pins the text from `expired` to the 409 as ONE literal, exactly once, and its RED control cuts it; test-channel-placement pins the last code)
     : code === 'rate-floor' ? 429
-    : code === 'saved-messages-unread' ? 503   // B-54e3: a send whose answered message could not be read — nothing was created or sent, the next press asks again
+    : code === 'saved-messages-unread' || code === 'grants-unread' ? 503   // row B-88b4: an Approve while who may use what cannot be read   // B-54e3: a send whose answered message could not be read — nothing was created or sent, the next press asks again
     : code === 'bad-proposal' || code === 'bad-policy' || code === 'bad-grant' || code === 'bad-request' ? 400
     : code === 'failed' || code === 'unknown' ? 502 : 500;
 }

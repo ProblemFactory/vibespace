@@ -41,7 +41,7 @@ import * as F from '../channel-filter.js';
 import * as P from '../channel-policy.js';
 import * as chanCaps from '../channel-caps.js';
 // a3 i18n: route failures by CODE; a principal's kind and a Task Group's title in words.
-import { routeErrorText, wakeWhyText, principalKindText, groupTitle, principalText, notifiedName, accessAuthorityText, watcherHowText, grainSummaryText, clampNoteText, notifySentence, notifyAnswers, watcherOfAnswers } from './channel-words.js';
+import { routeErrorText, wakeWhyText, principalKindText, groupTitle, principalText, notifiedName, notifiedListText, accessAuthorityText, grainSummaryText, clampNoteText, notifySentence, notifyAnswers, watcherOfAnswers } from './channel-words.js';
 // the ONE principal picker (search + list, keyed, recent picks) — never a <select> of the whole roster
 import { principalPicker, rosterFromApp } from './principal-picker.js';
 import { goneGroupWords, archivedNamed } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
@@ -782,7 +782,7 @@ function watcherRow(host, { w = null, f = null, st, principals, onAnyChange, onR
   let usedNow = new Set();
   // ALL AGENTS here is a principal that HOLDS ACCESS (a notification needs it): the roster carries its row — drawn first,
   // its hint the money sentence (every running conversation gets a billed turn on each hit)
-  // row B-88d0: the one a stored row names is drawn BY ITS NAME where it is no principal here now either (its Task Group covers it no more, or it does not run): a Save of it is refused by that name where nobody but a group has access
+  // row B-88d0: the one a stored row names is drawn BY ITS NAME where it is no principal here now either (its Task Group covers it no more, or it does not run); a Save keeps it as it came (row B-88b4)
   const itsOwn = w && w.principal && !principals.some((p) => p.value === key) ? { value: key, label: principalText(w.principal), kind: w.principal.kind, id: w.principal.id, name: w.principal.name || null, authority: null } : null;
   const whoOf = (k) => principals.find((x) => x.value === k) || (itsOwn && itsOwn.value === k ? itsOwn : undefined);
   const whoItems = () => [...principals, ...(itsOwn ? [itsOwn] : [])].filter((p) => !(usedNow.has(p.value) && p.value !== key)).map((p) => (p.kind === 'everyone'
@@ -796,8 +796,8 @@ function watcherRow(host, { w = null, f = null, st, principals, onAnyChange, onR
   rm.appendChild(icon('close', 12));
   rm.onclick = () => onRemove();
   head.append(whoPick.el, rm);
-  // row B-88d0: listed, and no wake reaches it — the Task Group it came by does not cover it now (the server's word, `viaGone`)
-  const goneNote = w && w.viaGone ? noteEl(t('Not woken now — it was added through a Task Group that no longer covers it.'), true) : null;
+  // row B-88d0: listed, and no wake reaches it — the Task Group it came by does not cover it now (the server's word, `viaGone`); row B-88b4: or the access itself leaves it out (`leftOut`)
+  const goneNote = w && w.viaGone ? noteEl(w.leftOut ? t('Not woken now — it is left out of the access here (Grant access…).') : t('Not woken now — it was added through a Task Group that no longer covers it.'), true) : null;
   box.append(q(t('Who gets woken?')), head, ...(goneNote ? [goneNote] : []));
   const authNote = noteEl('');
   const notWoken = () => !!goneNote && key === pkOf(w.principal);
@@ -1219,8 +1219,8 @@ export async function showNotifyDialog(app, target, { over = null, stands: fresh
   const sigs = () => rows.map((r) => r.sig()), drawn = () => JSON.stringify([sigs(), exceptPicks()]), readSig = new Map(st.watchers.map((w, i) => [pkOf(w.principal), rows[i].sig()]));
   let base = over ? JSON.stringify([sigs(), exPick.except]) : drawn();
   if (over) {
-    const mine = new Map(over.own.map((x) => [x.key, x.w])), stands = new Set(outNow.selected), out = outs.except.filter((k) => !exPick.except.includes(k)), nowSays = st.watchers.map((w) => `${principalText(w.principal)} ${watcherHowText(w)}`).join(', ') || t('Nobody');
-    const laid = [...st.watchers.filter((w) => ![...over.gone, ...out].includes(pkOf(w.principal))).map((w) => mine.get(pkOf(w.principal)) || w), ...over.own.filter((x) => !stands.has(x.key)).map((x) => x.w)];
+    const mine = new Map(over.own.map((x) => [x.key, x.w])), stands = new Set(outNow.selected), out = outs.except.filter((k) => !exPick.except.includes(k)), nowSays = notifiedListText(st.watchers) || t('Nobody');
+    const laid = [...st.watchers.filter((w) => ![...over.gone, ...out].includes(pkOf(w.principal))).map((w) => (mine.has(pkOf(w.principal)) ? { ...mine.get(pkOf(w.principal)), viaGone: w.viaGone, leftOut: w.leftOut } : w)), ...over.own.filter((x) => !stands.has(x.key)).map((x) => x.w)];   // (whether it is woken is the hub's word, whatever the person changed of it: row B-88b4)
     for (const r of rows.splice(0)) r.box.remove();   // (`out`: left out by the person; a notification another device gave one of them meanwhile is not laid over that)
     laying = false; for (const w of laid) addRow(w);
     if (!laid.length) syncAll();
@@ -1248,7 +1248,7 @@ export async function showNotifyDialog(app, target, { over = null, stands: fresh
     if (anew.owed()) return held(() => anew.look());   // row B-3bb4: the lists moved and could not be read: read first
     const members = principals.filter((p) => p.via).map((p) => ({ cid: p.id, groups: p.groupIds || [p.via], inherited: p.inherited || [] }));   // B-1e96: the server's membersNow shape (own groups + their ancestors)
     for (const s of rosterFromApp(app, { groups: false })) if (!members.some((m) => String(m.cid) === String(s.id))) members.push({ cid: s.id, groups: s.groupIds || [], inherited: [...new Set((s.groupIds || []).flatMap(ancestorsOfGroup))] });   // row B-88d0: those no group lets in run too («no access» is said of them, «is not running» of the others)
-    const vw = F.validateWatchers(watchers.map((w) => ({ ...w, ...(w.filter ? { filterId: 'inline' } : {}) })), st.access, { inherited: st.eligibleAbove || [], members, except: st.except || [] });   // the chain's cure (D): + the access list's «除了»
+    const vw = F.validateWatchers(watchers.map((w) => ({ ...w, ...(w.filter ? { filterId: 'inline' } : {}) })), st.access, { inherited: st.eligibleAbove || st.watchers, members, except: st.except || [], was: st.watchers });   // the chain's cure (D): + the access list's «除了»; row B-88b4: + what stood when it was read (of an account or a rule the page is not told the access above: whom the hub lists there is no question of the page's)
     if (!vw.ok) { showToast(routeErrorText({ code: vw.code, error: vw.error, why: vw.why, principal: vw.principal }), { type: 'error' }); return; }
     return held(async () => {
       if (!st.watchersUrl) { showToast(t('Save the rule\'s access first'), { type: 'error' }); return; }
@@ -1256,7 +1256,7 @@ export async function showNotifyDialog(app, target, { over = null, stands: fresh
       const removeExcept = exceptRemoved(exPick.except, exceptPicks()).map((k) => principalOfRow(exRowOf(k))).filter(Boolean).map(pkOfPrincipal);
       const r = await put(st.watchersUrl, { watchers, except, ...(removeExcept.length ? { removeExcept } : {}), base: st.stamp }, 'PUT', anew, asItIs());
       if (!r) return;
-      showToast(watchers.length ? t('Notifications saved: {list}', { list: watchers.map((w) => `${principalText(w.principal)} ${watcherHowText(w)}`).join(', ') }) + (clamped ? ' · ' + t('numbers past their bounds were kept at the bound') : '') : t('Nobody is notified here any more'));
+      showToast(watchers.length ? t('Notifications saved: {list}', { list: notifiedListText(Array.isArray(r.watchers) ? r.watchers : watchers) }) + (clamped ? ' · ' + t('numbers past their bounds were kept at the bound') : '') : t('Nobody is notified here any more'));
       base = drawn();
       close();
       return true;

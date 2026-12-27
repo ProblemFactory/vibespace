@@ -1026,9 +1026,9 @@ console.log('⑪ lane lg-group-parents: every wired door — a parent\'s grant a
     const MD = mutantCopies('cure-d-via', REPO);
     try {
       const fsrc = fs.readFileSync(path.join(REPO, 'src/channel-filter.js'), 'utf-8');
-      const CUTD = '    const via = !keys.has(k) && v.watcher.principal.kind === \'agent\' ? memberVia(keys, v.watcher.principal.id, members, { rows: accessRows, except }) : null;';
+      const CUTD = '    const via = asked ? memberVia(keys, v.watcher.principal.id, members, { rows: accessRows, except }) || (old && !all.ok && str(old.via)) || null : null;';
       ok(fsrc.split(CUTD).length === 2, 'CONTROL setup: the via line hands the access rows, exactly once');
-      const CFx = MD.load('src/channel-filter.js', anchored(fsrc, CUTD, '    const via = !keys.has(k) && v.watcher.principal.kind === \'agent\' ? memberVia(keys, v.watcher.principal.id, members) : null;', 'via-own-only'), 'via-own-only');   // stale-pins: kept (the mutant restores the release's own-only via line)
+      const CFx = MD.load('src/channel-filter.js', anchored(fsrc, CUTD, '    const via = asked ? memberVia(keys, v.watcher.principal.id, members) || (old && !all.ok && str(old.via)) || null : null;', 'via-own-only'), 'via-own-only');   // stale-pins: kept (the mutant restores the release's own-only via line)
       const cx = CFx.validateWatchers([wD('k1')], accP, { members: membersD });
       ok(!cx.ok && cx.code === 'watcher-needs-access', 'CONTROL: a via judge without the access rows (own groups only) refuses the child — the leg above would be red', cx);
     } finally { try { fs.rmSync(MD.dir, { recursive: true, force: true }); } catch { } }
