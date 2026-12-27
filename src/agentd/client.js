@@ -917,7 +917,7 @@ class DeviceManager {
               const prevControl = mux.onControl;
               mux.onControl = (m, bytes) => {
                 if (m.op === 'line-refused') { this._lineRefused(m); return; }   // lane lg-remote-hardening (D8): a push the agent refused by name
-                if (m.op === 'fs-result' || m.op === 'discovery-result' || m.op === 'codex-own-thread-result' /* B-7e2d r14696 */ || m.op === 'claude-own-conversation-result' /* row B-8656 */ || m.op === 'claude-terminals-say-result' /* row B-1c52 */ || m.op === 'discovery-watching' || m.op === 'usage-events-watching' || m.op === 'session-events-watching' || m.op === 'cmd-result' || m.op === 'probe-result' || m.op === 'secret-result' || m.op === 'quota-result' || m.op === 'sysinfo-result' || m.op === 'dir-collect-result' /* r1636 */ || m.op === 'dir-collect-end-result' /* r1633 */ || m.op === 'run-stream-end-result' /* r10878 (2) */ || m.op === 'desktop-apps-list-result' || m.op === 'design-fs-result' || m.op === 'dial-status-result' || m.op === 'proc-list-result' || m.op === 'left-behind-result' /* B-69a7 */ || m.op === 'settings-merge-result' /* B-e7c0 */ || m.op === 'left-behind-end-result' /* B-69a7 (b) */ || m.op === 'opencode-serve-result' || m.op === 'browser-serve-result' || m.op === 'desktop-serve-result' || m.op === 'window-track-result' || m.op === 'window-untrack-result' || m.op === 'window-pin-result' || m.op === 'display-facts-result' || m.op === 'remoteapp-facts-result' || m.op === 'stream-offer-result' || m.op === 'stream-answer-result' || m.op === 'stream-stop-result' || m.op === 'stream-stats-result' || m.op === 'input-events-result' || m.op === 'stream-facts-result' || m.op === 'stream-windows-result' || m.op === 'settings-open-result' || m.op === 'desktop-grab-result' || m.op === 'desktop-input-result' || m.op === 'stream-mic-result' || m.op === 'stream-audio-result' || m.op === 'peer-post-result' || m.op === 'peer-state-result' || m.op === 'pool-orders-ok' || m.op === 'tcp-open' || m.op === 'listen-open' || m.op === 'serve-folder-result' || m.op === 'kill-result' /* B-0bd4 U0 */ || m.op === 'serve-socks-result' || m.op === 'op-refused') {
+                if (m.op === 'fs-result' || m.op === 'discovery-result' || m.op === 'codex-own-thread-result' /* B-7e2d r14696 */ || m.op === 'claude-own-conversation-result' /* row B-8656 */ || m.op === 'claude-terminals-say-result' /* row B-1c52 */ || m.op === 'locale-facts-result' /* row B-1c15 */ || m.op === 'discovery-watching' || m.op === 'usage-events-watching' || m.op === 'session-events-watching' || m.op === 'cmd-result' || m.op === 'probe-result' || m.op === 'secret-result' || m.op === 'quota-result' || m.op === 'sysinfo-result' || m.op === 'dir-collect-result' /* r1636 */ || m.op === 'dir-collect-end-result' /* r1633 */ || m.op === 'run-stream-end-result' /* r10878 (2) */ || m.op === 'desktop-apps-list-result' || m.op === 'design-fs-result' || m.op === 'dial-status-result' || m.op === 'proc-list-result' || m.op === 'left-behind-result' /* B-69a7 */ || m.op === 'settings-merge-result' /* B-e7c0 */ || m.op === 'left-behind-end-result' /* B-69a7 (b) */ || m.op === 'opencode-serve-result' || m.op === 'browser-serve-result' || m.op === 'desktop-serve-result' || m.op === 'window-track-result' || m.op === 'window-untrack-result' || m.op === 'window-pin-result' || m.op === 'display-facts-result' || m.op === 'remoteapp-facts-result' || m.op === 'stream-offer-result' || m.op === 'stream-answer-result' || m.op === 'stream-stop-result' || m.op === 'stream-stats-result' || m.op === 'input-events-result' || m.op === 'stream-facts-result' || m.op === 'stream-windows-result' || m.op === 'settings-open-result' || m.op === 'desktop-grab-result' || m.op === 'desktop-input-result' || m.op === 'stream-mic-result' || m.op === 'stream-audio-result' || m.op === 'peer-post-result' || m.op === 'peer-state-result' || m.op === 'pool-orders-ok' || m.op === 'tcp-open' || m.op === 'listen-open' || m.op === 'serve-folder-result' || m.op === 'kill-result' /* B-0bd4 U0 */ || m.op === 'serve-socks-result' || m.op === 'op-refused') {
                   const r = pending.get(m.id); if (r) { pending.delete(m.id); r(m, bytes); }
                   if (m.op === 'tcp-open' && !m.error) return; // channel stays live
                   return;
@@ -1832,6 +1832,13 @@ class DeviceManager {
     if (!conn.info?.capabilities?.includes?.('claude-terminals-say')) throw Object.assign(new Error('this machine\'s agent does not know claude-terminals-say (capabilities gate)'), { code: 'host_needs_daemon' });
     return this._request({ op: 'claude-terminals-say', sids: sids.map(String), timeoutMs: 40000 });
   }
+  /** row B-1c15: THE TIME ZONE AND THE LANGUAGE OF THIS MACHINE as they are now, for a browser whose exit it is. Gated as the ones above. → { timezone, language }, each a string or null by its shape alone, not judged here (src/agentd/locale-facts.js) */
+  async localeFacts() {
+    const conn = await this.connect();
+    if (!conn.info?.capabilities?.includes?.('locale-facts')) throw Object.assign(new Error('this machine\'s agent does not know locale-facts (capabilities gate)'), { code: 'host_needs_daemon' });
+    const r = await this._request({ op: 'locale-facts', timeoutMs: 20000 }), said = (v) => (typeof v === 'string' && v && v.length <= 64 ? v : null);
+    return { timezone: said(r.timezone), language: said(r.language) };
+  }
 
   /** Subscribe the usage-events PUSH stream (R4 finale). onBatch({batch, seq})
    *  fires per chunk; when a chunk carries `seq`, call ackUsageEvents(seq)
@@ -2678,7 +2685,14 @@ class DeviceManager {
 
   // on-demand egress: the device serves a SOCKS5 proxy on its loopback, the
   // server reaches it via tcpForward (the exit-proxy shape). CONNECT only.
-  serveSocks({ by, consent = false } = {}) { return this._request({ op: 'serve-socks', by }, { consent }); }
+  /** `reach` (row B-1c15; src/agentd/socks-door.js REACHES): how far that proxy goes, 'public' or 'network'; none said: whatever the machine reaches. An agent that does not know the word would drop it and serve the open one, so it is
+   *  never told one, and one that does not say it back is closed again: no proxy wider than was asked for is ever handed on */
+  async serveSocks({ by, consent = false, reach = null } = {}) {
+    if (reach && !(await this.connect()).info?.capabilities?.includes?.('socks-reach')) throw Object.assign(new Error('this machine\'s agent cannot keep its network to the public addresses (capabilities gate)'), { code: 'host_needs_daemon' });
+    const r = await this._request({ op: 'serve-socks', by, ...(reach ? { reach } : {}) }, { consent });
+    if (reach && r.reach !== reach) { await this.unserveSocks(r.port).catch(() => { }); throw Object.assign(new Error('this machine\'s agent did not say how far its proxy goes, so it was closed'), { code: 'host_needs_daemon' }); }
+    return r;
+  }
   unserveSocks(port) { return this._request({ op: 'unserve-socks', port }); }
   _onTcpAccept(m) {
     const conn = this._conn;

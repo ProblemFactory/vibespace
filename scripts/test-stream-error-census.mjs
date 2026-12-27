@@ -92,6 +92,7 @@ const OTHER_PROCESS = [
   ['src/agentd/stream-screen.js', 'loaded only by the device agent (its screen stream: setup-mode, its own)'],
   ['src/agentd/stream-mac.js', 'loaded only by the device agent (its mac screen, through stream-screen)'],
   ['src/agentd/stream-window-source.js', 'loaded only by the device agent (a window\'s stream)'],
+  ['src/agentd/socks-door.js', 'loaded only by the device agent (its network door, row B-1c15: both sockets of its pipes hold their errors, as they did in the agent\'s own file)'],
 ];
 // ① a call that only HANDS createWriteStream on (its caller's stream is judged where it is made): [file, the line's text, why]
 const WRITE_ROWS = [

@@ -57,6 +57,7 @@ const TABLE = Object.freeze({
   'codex-own-thread': 'read',   // B-7e2d (主开发 r14696): a fact — the thread a terminal's own CLI holds
   'claude-own-conversation': 'read',   // row B-8656: the same of a Claude terminal — the conversation its own program runs
   'claude-terminals-say': 'read',   // row B-1c52: …and what that program says of itself: working, waiting, idle
+  'locale-facts': 'read',   // row B-1c15: the machine's time zone and language
   'usage-scan': 'read', 'usage-events-watch': 'read', 'usage-events-ack': 'read', 'pool-orders-log-ack': 'read',
   'stream-offer': 'read', 'stream-answer': 'read', 'stream-stop': 'read', 'stream-stats': 'read', 'stream-windows': 'read',
   'stream-audio': 'read', // lane speaker-passthrough-v1: the strip's 「声音」 on the person's OWN stream session (its sound captured for that session only, like its picture — stream-offer's class)
@@ -179,7 +180,7 @@ function summaryOf(p) {
       return `${ev.length} input event(s) · ${keys} key / text, ${ev.length - keys} pointer`; // never WHICH keys (a typed password)
     }
     case 'tcp-connect': return clean(`${x.host}:${Number(x.port) || 0}`);
-    case 'serve-socks': return 'a SOCKS5 proxy on its loopback';
+    case 'serve-socks': return `a SOCKS5 proxy on its loopback${x.reach === 'public' ? ', to public addresses alone' : x.reach === 'network' ? ', to its own network too, never to itself' : ''}`;   // (row B-1c15)
     case 'serve-folder': return clean(String(x.path || ''));
     case 'fs-op:write': return clean(`write ${x.path} · ${size(b64len(x.data64))}`);
     case 'fs-op:write-stream': return clean(`write ${x.path} · ${size(Number(x.size) || 0)}${x.overwrite ? ' (overwrite)' : ''}`);
