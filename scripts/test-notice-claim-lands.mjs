@@ -42,7 +42,7 @@ const rowsOf = (dir) => { try { return JSON.parse(fs.readFileSync(path.join(dir,
 const BOUND = 'const OWED_CLAIM_MS = 1000;', ROOMY = [BOUND, 'const OWED_CLAIM_MS = 20000;'];
 const ROUTES = copyOf(AP, [ROOMY], 'the answer\'s bound');
 // …and the legs that ask whether all of it stays inside ONE bound have one of a second and a half, and look 0.4 s behind it
-const WIDER = [BOUND, 'const OWED_CLAIM_MS = 1500;'], ROUTES_WIDER = copyOf(AP, [WIDER], 'a bound of a second and a half'), LATE_MS = 1900;
+const WIDER = [BOUND, 'const OWED_CLAIM_MS = 1500;'], ROUTES_WIDER = copyOf(AP, [WIDER], 'a bound of a second and a half'), LANDS_LATE_MS = 600;
 // …and those that ask what one call's waits leave each other have a short clock for the whole call: the machine's, or, where the call brings one, THE SCENE'S OWN
 const WHOLE_MS = 600, CLOCK = [['const TURN_WAITS_MS = OWED_CLAIM_MS + 1800;', 'const TURN_WAITS_MS = ' + WHOLE_MS + ';'], ['function waitLeft(req) { if', 'function waitLeft(req) { const performance = req.clock || globalThis.performance; if']];
 const ROUTES_SHORT = copyOf(AP, CLOCK, 'a short clock for the whole call');
@@ -122,7 +122,7 @@ const SCENES = {
   }),
   // the Context read was too old by the end of the wait, and is asked again: behind it the claim must still stand. Placed: once that read is over the disk takes nothing more
   sigs: (o = {}) => on(async (mk) => {
-    let asked = 0; const H = mk({ ...o, sigs: (h) => (++asked !== 2 ? null : (async () => { await until(() => !rowsOf(h.dir).some((n) => n.ho), 'no claim', 150).catch(() => { }); h.hold(); })()) });
+    let asked = 0; const H = mk({ ...o, sigs: (h) => (++asked !== 2 ? null : (async () => { await new Promise((r) => setImmediate(r)); await h.landed(); h.hold(); })()) });
     H.goLive(); await H.put('WORD-ONE', OWED); let file = null; const a = await H.answer().then((x) => { file = rowsOf(H.dir).map((n) => n.ho).join(); return x; }); return { asked, file, told: count(a.context, 'WORD-ONE') };
   }),
   // a second one comes while the first one's claim is held
@@ -176,16 +176,17 @@ const SCENES = {
   // the claim lands late, and a second notice has come by then, whose own claim is held
   oneBound: (o = {}) => on(async (mk) => {
     const H = mk({ A: ROUTES_WIDER, ...o }); H.goLive(); await H.put('WORD-ONE', OWED); const first = H.jm.landsFirst.bind(H.jm); let asks = 0; H.jm.landsFirst = (...a) => { if (++asks === 2) H.hold(); return first(...a); }; H.hold();
-    let late = false; const t = setTimeout(() => { late = true; }, LATE_MS), p = H.answer().then((x) => { clearTimeout(t); return x; }); await until(() => H.stand.applied(NOTES).includes('hold'), 'the claim met the hold'); await sleep(600);
+    const wait = H.jm.whenClaimOnDisk.bind(H.jm), given = []; H.jm.whenClaimOnDisk = (x) => { given.push(x.timeoutMs); return wait(x); };   // what each claim is given, by the product's own reckoning: never how long it took here (a machine that stood past the bound gives no second one, and rightly)
+    const p = H.answer(); await until(() => H.stand.applied(NOTES).includes('hold'), 'the claim met the hold'); await sleep(LANDS_LATE_MS);
     H.jm.pendingNotifs.get(CID).push({ jobId: 'jb-two', jobName: 'nightly', text: 'WORD-TWO', ts: H.c.now, urgency: 'low', ...OWED }); H.jm._saveNotifs(); H.let();
-    const a = await p; return { late, asks, told: [count(a.context, 'WORD-ONE'), count(a.context, 'WORD-TWO')] };
+    const a = await p; return { given, asks, told: [count(a.context, 'WORD-ONE'), count(a.context, 'WORD-TWO')] };
   }),
   // the claim lands late, and both reads asked again behind it meet a folder that does not answer (each waits for its bound, as theirs do)
   reads: (o = {}) => on(async (mk) => {
     const got = [], slow = (name, own) => { let n = 0; return (_h, { boundMs = own }) => { if (++n !== 2) return null; got.push(`${name} ${boundMs === own ? 'its own' : 'what is left'}`); return sleep(boundMs); }; };
     const H = mk({ A: ROUTES_WIDER, member: slow('members', 700), sigs: slow('context', 700), ...o }); H.goLive(); await H.put('WORD-ONE', OWED); H.hold();
-    let late = false; const t = setTimeout(() => { late = true; }, LATE_MS), p = H.answer().then((x) => { clearTimeout(t); return x; }); await until(() => H.stand.applied(NOTES).includes('hold'), 'the claim met the hold'); await sleep(600); H.let();
-    const a = await p; return { late, got: got.join(), told: count(a.context, 'WORD-ONE') };
+    const p = H.answer(); await until(() => H.stand.applied(NOTES).includes('hold'), 'the claim met the hold'); await sleep(LANDS_LATE_MS); H.let();
+    const a = await p; return { got: got.join(), told: count(a.context, 'WORD-ONE') };
   }),
   // the waits before the claim take most of what one call may wait for (WHOLE_MS), whose call it is a third, who is a member another: what is given, the claim and the groups' logs, is what they left, so each may
   // wait until the clock's end, not past it. THAT CLOCK STANDS STILL BUT FOR THOSE TWO WAITS: by the machine's own a loaded one's two thirds came to more than the whole, and the product's right answer (nothing is left) read as a fault
@@ -273,8 +274,8 @@ const ROWS = [
   ['unread', 'unread', '③ a file that could not be read holds no claim: the post goes', (r) => r.status === 200 && r.posts === 1],
   ['sigs', 'sigs', '⑤ the Context read asked again behind the wait: the claim stands until the answer goes, and is on the disk then', (r) => r.asked === 2 && r.file === 'carry' && r.told === 1],
   ['newcomer', 'newcomer', '⑤ one that comes during the wait is claimed and waited for as well: both are on the disk before the answer tells them', (r) => r.file === 'carry,carry' && r.told.join() === '1,1'],
-  ['one-bound', 'oneBound', '⑤ …all within the one bound: a newcomer that is claimed late gets what is left of it', (r) => !r.late && r.told.join() === '1,1'],
-  ['reads', 'reads', '⑤ …and so do the two reads that are asked again: folders that do not answer hold the prompt no longer', (r) => !r.late && r.got === 'members what is left,context what is left' && r.told === 1],
+  ['one-bound', 'oneBound', '⑤ …all within the one bound: a newcomer that is claimed late gets what is left of it', (r) => r.given.slice(1).every((ms) => ms <= r.given[0] - LANDS_LATE_MS / 2) && r.told.join() === '1,1'],
+  ['reads', 'reads', '⑤ …and so do the two reads that are asked again: folders that do not answer hold the prompt no longer', (r) => r.got === 'members what is left,context what is left' && r.told === 1],
   ['whole', 'whole', '⑤ …nor does all that a prompt waits for one behind the other, whose call it is first: the claim is given what the waits before it left, and the prompt has its context', (r) => r.waited === 2 * WHOLE_MS / 3 && r.claimTill === WHOLE_MS && r.told === 1],
   ['wholeStart', 'wholeStart', '…a session\'s start as well', (r) => r.waited === 2 * WHOLE_MS / 3 && r.claimTill === WHOLE_MS && r.told === 1],
   ['whole-logs', 'whole', '…and the groups\' logs are given what is left of it too', (r) => r.logsTill === WHOLE_MS],
