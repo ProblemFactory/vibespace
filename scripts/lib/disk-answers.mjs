@@ -15,7 +15,7 @@ export async function diskAnswered({ calm = 8, mostMs = MOST_MS } = {}) {
     await short(1);
   }
 }
-/** `fact()` holds → what it said. `what`: its name, for the wait that fails */
-export async function untilFact(fact, what, { mostMs = MOST_MS } = {}) {
-  for (const t0 = steady(); ;) { const is = fact(); if (is) return is; if (steady() - t0 > mostMs) throw new Error(`waited ${mostMs / 1000} s for ${what}: it never came`); await short(1); }
+/** `fact()` holds → what it said. `what`: its name, for the wait that fails; `step`: what the scene does between two looks (its own clock runs on) */
+export async function untilFact(fact, what, { mostMs = MOST_MS, step = () => short(1) } = {}) {
+  for (const t0 = steady(); ;) { const is = fact(); if (is) return is; if (steady() - t0 > mostMs) throw new Error(`waited ${mostMs / 1000} s for ${what}: it never came`); await step(); }
 }

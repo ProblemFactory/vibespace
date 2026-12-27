@@ -333,7 +333,7 @@ console.log('⑧ the wait of these suites (scripts/lib/disk-answers.mjs)');
   const pipe = path.join(ROOT, 'an-answer-that-is-late'); execFileSync('mkfifo', [pipe], { timeout: 10e3 });   // a read of it is a call to the disk that has no answer until somebody writes
   let had = null, over = false; const turn = () => new Promise((r) => setImmediate(r)), read1 = fs.promises.readFile(pipe, 'utf8').then((v) => { had = v; }), wait = diskAnswered().then(() => { over = true; });
   for (let i = 0; i < 1000; i++) await turn();
-  const then = { out: diskOut().length, over, had }; fs.writeFileSync(pipe, 'late'); await wait; const now = { over, had, out: diskOut().length }; await read1;
+  const then = { out: diskOut().length, over, had }; const wrote = fs.promises.writeFile(pipe, 'late'); await wait; const now = { over, had, out: diskOut().length }; await Promise.all([read1, wrote]);   // (written beside the loop, as it is read: an open of a pipe waits for its other end)
   ok(then.out > 0 && then.over === false && then.had === null && same(now, { over: true, had: 'late', out: 0 }), 'a read is out: a thousand turns of the loop end nothing, its answer does, and what follows it has run by then', { then, now });
   const never = await untilFact(() => false, 'a thing that never comes', { mostMs: 20 }).then(() => 'ends', (e) => e.message);
   ok(/for a thing that never comes: it never came$/.test(never), 'a fact that does not come ends the wait by its name', never);

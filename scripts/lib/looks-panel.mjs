@@ -2,6 +2,7 @@
 // test-held-deliver-press has the same one — the real channels engine over one made-up account, its deliverer, guard and hand-over the rig's (payer-world.mjs, looks-world.mjs), and a
 // second conversation with a turn out on the watcher's own account. Every account, room and message is made up. Each suite has its own check.
 import { scratch } from '../scratch.mjs';
+import { untilFact } from './disk-answers.mjs';
 import { REPO, sleep, until, GUARD, wakeRig } from './payer-world.mjs';
 import { talks } from './looks-world.mjs';
 import fs from 'node:fs';
@@ -55,6 +56,8 @@ async function panel(R, { ENGM = require(path.join(REPO, ENGF)), cap = 1, perHou
   return { eng, W, dataDir, recs, page, news, rows, written, pk, heldSince, request: (id) => (eng.store.index.table('watchRequests') || []).find((r) => r && r.id === id) || null, counts: () => rows().filter(F.wakeCounts).length, of: () => (((entry().stats || {}).wakes) || []).filter(F.wakeCounts).length, stop: async () => { try { await eng.stop(); } catch { } } };
 }
 /** `b` has a turn out on the account that `a`, the watcher, is billed to */
-async function busy({ Dl = null, Sh = null } = {}) { const t = await talks(2), [a, b] = t.all, at = { eng: null }, R = wakeRig(a, t.H, { live: true, channels: () => at.eng, ...(Dl ? { Dl } : {}), ...(Sh ? { Sh } : {}) }); t.yes(b); return { t, a, b, R, at, lift: async () => { await t.spoke(b); await t.again(); }, handed: async (n) => { for (let i = 0; i < 60 && R.posts.length < n; i++) { await R.run(50); await sleep(2); } await R.run(50); } }; }
+async function busy({ Dl = null, Sh = null } = {}) { const t = await talks(2), [a, b] = t.all, at = { eng: null }, R = wakeRig(a, t.H, { live: true, channels: () => at.eng, ...(Dl ? { Dl } : {}), ...(Sh ? { Sh } : {}) }); t.yes(b); return { t, a, b, R, at, lift: async () => { await t.spoke(b); await t.again(); }, handed: async (n) => { for (let i = 0; i < 60 && R.posts.length < n; i++) { await R.run(50); await sleep(2); }
+  if (R.posts.length >= n) await untilFact(() => !R.view.inFlight(R.cid), 'the end of a hand-over', { step: () => R.run(0) });   // behind the post its record lands on the disk, then what went is taken out of the list and the row has its stamp (主开发 r18391)
+  await R.run(50); } }; }
 
 export { soon, shortly, panel, busy, ENGF };

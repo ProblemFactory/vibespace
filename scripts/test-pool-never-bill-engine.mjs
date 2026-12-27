@@ -25,6 +25,7 @@
 import { scratchDir, anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
 import './lib/ledger-asked.mjs';   // B-574d (r16329): a start books no turn ahead — the guards of this suite were asked once already
 import { copiesCensus } from './mutant-copy.mjs';
+import { untilFact } from './lib/disk-answers.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -1099,25 +1100,26 @@ const asksOf = async (root, fn) => { await macrotask(); counting = { root, n: 0,
 // RED (no bound): no pool is judged while the walk stands. RED (every tick waits): three ticks, three passes behind one walk
 {
   const { UsageHistory } = require(path.join(REPO, 'src/usage-history.js'));
-  const standing = async (E, waitMs) => {
-    let scans = 0, judged = 0;
-    const uh = { _cost: () => 0, ingestRemoteEvents() { }, scan() { scans++; return { skipped: true }; }, _scanPromise: new Promise(() => { }), scanSettled: UsageHistory.prototype.scanSettled, passWalkMs: 800 };   // the three ticks' sweeps read their files off the loop, one after another: all three stand before the wait while the first one's bound runs
+  const standing = async (E, { waits = 0 } = {}) => {   // `waits`: how long nothing is to happen, once the three stand there; 0 = until the pools are judged
+    let scans = 0, judged = 0, back = 0;
+    const there = () => untilFact(() => scans + back >= 3, 'three ticks, each at the walk or gone home', { mostMs: 60e3 });   // …each one's sweep has its files by then, however long the disk took (主开发 r18391)
+    const uh = { _cost: () => 0, ingestRemoteEvents() { }, scan() { scans++; return { skipped: true }; }, _scanPromise: new Promise(() => { }), async scanSettled(...ms) { await there(); return UsageHistory.prototype.scanSettled.apply(this, ms); }, passWalkMs: 800 };   // the three ticks' sweeps read their files off the loop, one after another: the first one's bound begins once all three stand before the wait
     const w = world({ D: LIVE, Q: LIVE }, undefined, E, AccountManager, { getUsageHistory: () => uh }), alive = setInterval(() => { }, 1000);   // the bound's timer holds no process
     await quiet(async () => {
-      const ticks = [1, 2, 3].map(() => w.eng._poolPass()), get0 = w.am.get;
+      const ticks = [1, 2, 3].map(() => w.eng._poolPass().finally(() => { back++; })), get0 = w.am.get;
       w.am.get = function (id, ...a) { if (id === w.P && /maybePoolAutoSwitchForPool/.test(new Error().stack)) judged++; return get0.call(this, id, ...a); };   // from here on: what the wait holds back
-      for (const end = Date.now() + waitMs; !judged && Date.now() < end;) await new Promise((r) => setTimeout(r, 5));
+      await there(); if (waits) await new Promise((r) => setTimeout(r, waits)); else await untilFact(() => judged > 0, 'the pools judged behind a walk that stands');
       if (judged) await Promise.all(ticks);
       w.am.get = get0;
     });
     clearInterval(alive);
     return { scans, judged: judged > 0 };
   };
-  const g = await standing(engMod, 5000);
+  const g = await standing(engMod);
   ck(`B-54e3 three ticks behind a usage walk that never ends: ONE pass waited for it (${g.scans}), and past its bound the pools were judged`, g.scans === 1 && g.judged, g);
-  const all3 = await standing(M.load(ENG_REL, anchored(engText, '    if (passWaits) return;\n', '', 'every tick waits'), 'pass-every-tick'), 5000);
+  const all3 = await standing(M.load(ENG_REL, anchored(engText, '    if (passWaits) return;\n', '', 'every tick waits'), 'pass-every-tick'));
   ck(`B-54e3 RED (every tick waits): ${all3.scans} passes behind one walk`, all3.scans === 3 && all3.judged, all3);
-  const never = await standing(M.load(ENG_REL, anchored(engText, 'usageHistory.scanSettled(usageHistory.passWalkMs || POOL_PASS_WALK_MS)', 'usageHistory.scanSettled()', 'a wait with no bound'), 'pass-no-bound'), 950);
+  const never = await standing(M.load(ENG_REL, anchored(engText, 'usageHistory.scanSettled(usageHistory.passWalkMs || POOL_PASS_WALK_MS)', 'usageHistory.scanSettled()', 'a wait with no bound'), 'pass-no-bound'), { waits: 1200 });
   ck('B-54e3 RED (a wait with no bound): no pool judged while the walk stands', never.scans === 1 && !never.judged, never);
 }
 
