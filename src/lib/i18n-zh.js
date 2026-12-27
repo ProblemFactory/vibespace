@@ -5947,6 +5947,8 @@ export default {
   "Outbox…": "发件箱…",
   "Pick an agent or a group.": "先选一个 agent 或一个组。",
   "{name} is not in the list any more: nothing was granted. Pick again.": "{name} 已不在列表中：没有授予可见性。请重新选择。",
+  "“{name}” is no longer on offer: “{now}” is chosen now.": "「{name}」已不可选，现在选中的是「{now}」。",
+  "“{name}” is no longer on offer: “{now}” is chosen now. Nothing was created; press Create again to go on with it.": "「{name}」已不可选，现在选中的是「{now}」。没有创建任何内容；要按现在的选择继续，请再按一次「创建」。",
   "Policy saved": "策略已保存",
   "Policy: direct — your reply is sent at once unless a guard (link, attachment, off-hours) sends it to the outbox for approval.": "策略: 直接发送 —— 你的回复会立即发出, 除非某条护栏(链接、附件、非工作时间)把它送进发件箱等待审批。",
   "Policy: review — your reply waits in the outbox for your approval.": "策略: 审批 —— 你的回复会在发件箱里等你批准。",

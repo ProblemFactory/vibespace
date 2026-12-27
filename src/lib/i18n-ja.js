@@ -5946,6 +5946,8 @@ export default {
   "Outbox…": "送信箱…",
   "Pick an agent or a group.": "エージェントまたはグループを選んでください。",
   "{name} is not in the list any more: nothing was granted. Pick again.": "{name} はもう一覧にありません。何も付与していません。選び直してください。",
+  "“{name}” is no longer on offer: “{now}” is chosen now.": "「{name}」は選べなくなりました。今は「{now}」が選ばれています。",
+  "“{name}” is no longer on offer: “{now}” is chosen now. Nothing was created; press Create again to go on with it.": "「{name}」は選べなくなりました。今は「{now}」が選ばれています。何も作成していません。この選択で続けるには、もう一度「作成」を押してください。",
   "Policy saved": "ポリシーを保存しました",
   "Policy: direct — your reply is sent at once unless a guard (link, attachment, off-hours) sends it to the outbox for approval.": "ポリシー: 直接送信 — ガード(リンク、添付、時間外)が承認のため送信箱に回さない限り、返信はすぐに送られます。",
   "Policy: review — your reply waits in the outbox for your approval.": "ポリシー: 承認 — 返信は送信箱であなたの承認を待ちます。",

@@ -201,6 +201,22 @@ try {
   check('…and each kind says only what reaches you for THAT kind: a task its asks, a service its asks and a park, a scheduled run each run\'s asks and a caught-up missed time, a notify cron a caught-up missed time — an --at one with catch-up off a missed-time notice',
     fyTask.aw === 'Its asks reach you in For you' && fySvc.aw === 'Its asks and a park reach you in For you' && fyCron.aw === "Each run's asks reach you in For you · " + CAUGHT && fyNote.aw === CAUGHT && fyAt.aw === 'A missed time reaches you in For you', { fyCron, fyNote, fyTask, fySvc, fyAt });
 
+  // 主开发 r18451: a memory bound typed in a job's card while ANOTHER job's news comes over the real socket: the list is drawn anew, the box stays under the hand
+  const typedOver = await (async () => {
+    const box = `.rail-panel-jobs .jobs-card[data-job="${fx.ids.service}"] .jobs-memory-input`, heads = '.rail-panel-jobs .jobs-sec-head';
+    await p.evalJs(`document.querySelector('.rail-panel-jobs .jobs-card[data-job="${fx.ids.service}"]').click(); true`);
+    if (!(await until(() => p.evalJs(`!!document.querySelector(${JSON.stringify(box)}) || null`), 10000, 200))) return null;
+    await p.evalJs(`(() => { const b = document.querySelector(${JSON.stringify(box)}); b.focus(); b.select(); b.dataset.was = '1'; return true; })()`); await p.cdp('Input.insertText', { text: '3' });
+    await p.evalJs(`(() => { document.querySelectorAll('${heads}').forEach((h) => { h.dataset.was = '1'; }); window.__vsNews = 0; app.ws.onGlobal((m) => { if (m.type === 'jobs-updated') window.__vsNews++; }); return true; })()`);
+    const put = await fetch(`http://127.0.0.1:${PORT}/api/jobs/${fx.ids.cron}/access`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lock: true }) });
+    const drawn = await until(() => p.evalJs(`(window.__vsNews > 0 && !!document.querySelector('${heads}') && !document.querySelector('${heads}[data-was]')) || null`), 10000, 200);
+    await p.cdp('Input.insertText', { text: 'G' });
+    const at = await p.evalJs(`(() => { const b = document.querySelector(${JSON.stringify(box)}); return { value: b.value, same: b.dataset.was === '1', used: b === document.activeElement, cards: document.querySelectorAll('.rail-panel-jobs .jobs-card[data-job="${fx.ids.service}"]').length }; })()`);
+    await p.evalJs(`document.querySelector('.rail-panel-jobs .jobs-card[data-job="${fx.ids.service}"]').click(); true`);
+    return { put: put.status, drawn: drawn === true, ...at };
+  })();
+  check('r18451: a bound half typed in the rail stands while another job\'s news draws the list anew — the same box, still in use, its card there once', gateOf(typedOver) && typedOver.put === 200 && gateOf(typedOver.drawn) && typedOver.value === '3G' && gateOf(typedOver.same) && gateOf(typedOver.used) && typedOver.cards === 1, typedOver);
+
   // 主开发 r16091: A COUNT THE HUB DOES NOT KNOW (null: its archive not read yet, or held after a read that failed) — the page's own fetch hands the
   // panel the hub's answer with the count (and, for the second scene, the jobs) this leg says, from the page's first moment (every form of the
   // list: the panel asks its heads, then what it draws whole — row B-9a2a)

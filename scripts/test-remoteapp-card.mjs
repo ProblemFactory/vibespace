@@ -110,7 +110,11 @@ R.setup({ keeper, access: acc, vnc: {} });
 const cardSrc = fs.readFileSync(path.join(REPO, 'src/lib/remoteapp-card.js'), 'utf8');
 const anchor = '  const takeover = el(\'p\', \'ra-takeover\', consoleTakeoverWords());';
 ok(cardSrc.split(anchor).length === 2, 'the control\'s anchor is found once in the card');
-const mutCard = cardSrc.replace(anchor, "  const takeover = el('p', 'ra-takeover-gone', '');").replace('export function openRemoteappSettings(', 'export function openRemoteappSettingsMut(');
+// r18451: the same control card also writes an answer over what is typed, as the release did
+const OVER = [["    follow(fu, v.user || '');\n    follow(fd, v.domain || '');\n", "    if (document.activeElement !== fu.i) fu.i.value = v.user || '';\n    if (document.activeElement !== fd.i) fd.i.value = v.domain || '';\n    fp.i.value = '';\n"],
+  ["    save.disabled = false;\n    if (!r || r.error) {", "    save.disabled = false;\n    fp.i.value = '';\n    if (!r || r.error) {"]];
+ok(OVER.every(([from]) => cardSrc.split(from).length === 2), 'the control\'s two anchors of what is typed are found once in the card');
+const mutCard = OVER.reduce((src, [from, to]) => src.replace(from, () => to), cardSrc).replace(anchor, "  const takeover = el('p', 'ra-takeover-gone', '');").replace('export function openRemoteappSettings(', 'export function openRemoteappSettingsMut(');
 const entry = `import { showMachineDesktopDialog } from ${JSON.stringify(path.join(REPO, 'src/lib/machine-desktop.js'))};
 import { openRemoteappSettings } from ${JSON.stringify(path.join(REPO, 'src/lib/remoteapp-card.js'))};
 const wm = { windows: new Map(), revealWindow() {}, createWindow() { const el = document.createElement('div'); return { id: 'w', element: el, content: el }; }, setTitle() {}, closeWindow() {} };
@@ -119,7 +123,16 @@ window.__openDialog = (m) => { document.getElementById('machine-desktop-dialog')
 window.__openCard = (m) => openRemoteappSettings(app, m);`;
 await esbuild.build({ stdin: { contents: entry, resolveDir: REPO, loader: 'js' }, bundle: true, format: 'iife', platform: 'browser', target: 'es2020', outfile: path.join(root, 'page.js'), loader: { '.css': 'empty' }, logLevel: 'error' });
 await esbuild.build({ stdin: { contents: mutCard + '\nwindow.__openCardMut = (m) => openRemoteappSettingsMut({}, m);\n', resolveDir: path.join(REPO, 'src/lib'), loader: 'js' }, bundle: true, format: 'iife', platform: 'browser', target: 'es2020', outfile: path.join(root, 'mut.js'), loader: { '.css': 'empty' }, logLevel: 'error' });
-const app = express(); app.use(express.json()); app.use(R.router);
+const app = express(); app.use(express.json());
+// r18451: the scene's hand on two answers of the real routes — the saved sign-in's read held, one Save refused (a machine gone for a moment)
+let holdSetup = null, refuseSave = 0; const saves = [];
+app.use((q, s, n) => {
+  if (!q.path.endsWith('/remoteapp/setup')) return n();
+  if (q.method === 'GET') return holdSetup ? void holdSetup.push(n) : n();
+  saves.push(Object.keys(q.body || {}).sort());
+  return refuseSave-- > 0 ? void s.status(503).json({ error: 'gone for a moment', code: 'host_unavailable' }) : n();
+});
+app.use(R.router);
 const CSS = ['style', 'viewers', 'chat', 'fonts'].filter((n) => fs.existsSync(path.join(REPO, `public/${n}.css`)));
 for (const n of CSS) app.get(`/${n}.css`, (q, s) => s.type('text/css').send(fs.readFileSync(path.join(REPO, `public/${n}.css`))));
 for (const f of ['page.js', 'mut.js']) app.get(`/${f}`, (q, s) => s.type('text/javascript').send(fs.readFileSync(path.join(root, f))));
@@ -270,6 +283,39 @@ console.log('§6 the phone, en, the PNGs');
   ok(gateOf(enText.includes('After the Remote Desktop sign-in, that machine’s own screen shows its lock screen')) && gateOf(enText.includes('Windows opens only listed programs as RemoteApps')) && verdictOf(enText.includes('Trust again')), 'en: the takeover sentence, the allow-list sentence, «Trust again» (pinned)');
   await en.shot('remoteapp-card.en.1100.png');
   en.close();
+}
+
+// ── §7 (主开发 r18451) what a person typed before the saved sign-in was read stands, and a refused Save keeps it: by real typing ──
+const PW2 = ['Nw', crypto.randomBytes(6).toString('hex'), '-t#2'].join(''), PW3 = ['Th', crypto.randomBytes(6).toString('hex'), '-t#3'].join('');
+/** Type a name, a domain and a new password while the saved sign-in is still being read; let it land; Save (refused once); Save again. */
+async function typedFirst(pg, fn, { user, domain, pw }) {
+  const box = async (n) => pg.ev(`${CARD}.querySelector('input[name="${n}"]').value`), all = async () => ({ user: await box('user'), domain: await box('domain'), password: (await box('password')) === pw });
+  const type = async (n, text) => { await pg.ev(`${CARD}.querySelector('input[name="${n}"]').focus()`); await pg.cdp('Input.insertText', { text }); };
+  const save = async (done) => { const was = saves.length; await pg.ev(`${CARD}.querySelector('.ra-save').click()`); await until(() => saves.length > was || null); await pg.waitFor(`!${CARD}.querySelector('.ra-save').disabled${done ? ` && ${done}` : ''}`); return saves[saves.length - 1]; };
+  holdSetup = [];
+  await pg.ev(`window.${fn}(${JSON.stringify(ROW)})`); await until(() => holdSetup.length || null);
+  await type('user', user); await type('domain', domain); await type('password', pw); await pg.ev(`(() => { document.activeElement.blur(); return true; })()`);
+  const before = await all(); for (const n of holdSetup.splice(0)) n(); holdSetup = null;
+  await pg.waitFor(`${CARD}.querySelector('input[name="password"]').placeholder !== ''`); const after = await all();   // (the placeholder says the answer is drawn)
+  if (!after.password) await type('password', pw);   // (the control: gone with the answer, typed once more — the refused Save is a scene of its own)
+  refuseSave = 1; const sent1 = await save(); const refused = await all();
+  const sent2 = await save(toastHas(`/${z('Saved {machine}’s sign-in', { machine: 'Lab PC' })}/`));
+  return { before, after, sent1, refused, sent2, end: await all(), kept: store.resolveMachine('remoteapp', HOST).values };
+}
+console.log('§7 typed before the saved sign-in was read');
+{
+  const q = await page(1100, 1000, 'zh');
+  const r = await typedFirst(q, '__openCard', { user: 'other', domain: 'LAB', pw: PW2 });
+  const typed = { user: 'other', domain: 'LAB', password: true }, say = { ...r, kept: { user: r.kept.user, domain: r.kept.domain, password: r.kept.password === PW2 } };
+  ok(JSON.stringify(r.before) === JSON.stringify(typed) && JSON.stringify(r.after) === JSON.stringify(typed), 'the saved sign-in arrives over what is typed ⇒ the name, the domain and the password stand', say);
+  ok(gateOf(r.sent1.includes('password')) && JSON.stringify(r.refused) === JSON.stringify(typed) && verdictOf(r.sent2.includes('password')), 'a refused Save keeps all three, and the next press sends the password again', say);
+  ok(r.kept.user === 'other' && r.kept.domain === 'LAB' && r.kept.password === PW2 && r.end.user === 'other' && r.end.domain === 'LAB' && (await q.ev(`${CARD}.querySelector('input[name="password"]').value`)) === '', 'saved: the store holds what was typed, and the password has left the page', say);
+  q.close();
+  const o = await page(1100, 1000, 'zh', { mut: true });
+  const w = await typedFirst(o, '__openCardMut', { user: 'third', domain: 'ELSE', pw: PW3 });
+  ok(w.before.user === 'third' && w.before.password === true && w.after.user === 'other' && w.after.domain === 'LAB' && w.after.password === false && w.sent1.includes('password') && w.refused.password === false && !w.sent2.includes('password') && w.kept.password === PW2,
+    'RED, the release\'s form: the answer writes over all three; the password typed again is gone with the refused Save, the next press sends none and says «saved», the old one stays', { ...w, kept: { user: w.kept.user, password: w.kept.password === PW2 ? 'the old one' : 'another' } });
+  o.close();
 }
 
 console.log('CONTROL — the words census can fail');

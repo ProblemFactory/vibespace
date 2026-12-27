@@ -583,9 +583,9 @@ try {
   const PRE = "if (msg.type === 'jobs-updated' && msg.id === jobId) render();";
   check('CONTROL: the anchor (the window\'s cleared-aware listener) is present once', jsrc.split(FIXED).length === 2);
   // …and the Background Work window with the render's number taken out of its SECOND ask (row B-9a2a): the heads of an older render still fall, its rows are drawn
-  const ASKED = 'return listToDraw(r, { stands, folds:', DRAWN = "    if (seq !== renderSeq) return;\n    root.textContent = '';\n    if (!answered(r))";
+  const ASKED = 'return listToDraw(r, { stands, folds:', DRAWN = '    if (seq !== renderSeq) return;\n    if (!answered(r)) return relist(';
   check('CONTROL: the anchors (the render\'s number at the list\'s second ask and at its drawing) are present once', jsrc.split(ASKED).length === 2 && jsrc.split(DRAWN).length === 2);
-  const mutated = jsrc.replace(FIXED, PRE).replace(ASKED, 'return listToDraw(r, { folds:').replace(DRAWN, "    if (r === null) return;\n    root.textContent = '';\n    if (!answered(r))");
+  const mutated = jsrc.replace(FIXED, PRE).replace(ASKED, 'return listToDraw(r, { folds:').replace(DRAWN, '    if (r === null) return;\n    if (!answered(r)) return relist(');
   MUT.write(JP, mutated, 'interact-own-id-only', { esm: true });
   const SPP = 'src/lib/session-props.js';
   const ssrc = fs.readFileSync(path.join(repo, SPP), 'utf8');

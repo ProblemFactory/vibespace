@@ -128,10 +128,10 @@ ok(gateOf(/const ro = new ResizeObserver\(\(\) => layout\(\)\);/.test(fn)) && ga
   'the verdict runs on the row\'s WIDTH change (its ResizeObserver) and on the tier\'s signal (vs-viewport-class)');
 ok(gateOf(/^function foldRowByTier\(row, actions, isPhone, signal\) \{\n  if \(signal\.aborted\) return;/.test(fn)) && gateOf(/signal\.addEventListener\('abort', \(\) => ro\.disconnect\(\), \{ once: true \}\);/.test(fn)) && !/removeEventListener|\bstop\(|row\.isConnected/.test(fn),
   'A RENDER\'S LISTENERS DIE WITH IT (r3): the window listener is bound to the render\'s signal, the ResizeObserver is disconnected by its abort, a row drawn under a dead signal attaches nothing — and no teardown waits inside layout() for a callback a hidden row never gets');
-{ const iRen = MA.indexOf("      if (stale() || surface.signal.aborted) return;\n      renderCtl?.abort(); renderCtl = new AbortController();"), iDraw = MA.indexOf("body.innerHTML = '';", iRen);
+{ const iRen = MA.indexOf("      if (stale() || surface.signal.aborted) return;\n      renderCtl?.abort(); renderCtl = new AbortController();"), iDraw = MA.indexOf("for (const n of [...body.childNodes]) if (n !== stays) n.remove();", iRen);   // (r18451: what is typed in the instructions stays)
   const RAIL = read('src/lib/sidebar-rail.js');
   ok(gateOf(/const surface = new AbortController\(\);\n    const shell = container \?/.test(MA)) && gateOf(/escapeToClose: true, onClose: \(\) => \{ surface\.abort\(\); onClose\?\.\(\); \}, opener,/.test(MA))
-    && gateOf(/let renderCtl = null;\n    surface\.signal\.addEventListener\('abort', \(\) => renderCtl\?\.abort\(\), \{ once: true \}\);/.test(MA)) && iRen > 0 && iDraw > iRen && iDraw - iRen < 400
+    && gateOf(/let renderCtl = null;\n    surface\.signal\.addEventListener\('abort', \(\) => renderCtl\?\.abort\(\), \{ once: true \}\);/.test(MA)) && iRen > 0 && iDraw > iRen && iDraw - iRen < 1000
     && gateOf(/refresh\(\{ byItself \}\);\n    if \(container\) return \(\) => surface\.abort\(\);/.test(MA))
     && verdictOf(/else if \(this\._activeTab === 'agents'\) \{ const d = this\.app\._showAgentsDialog\?\.\(\{ container: c, byItself: this\._panelPress !== true \}\); this\._panelDispose = typeof d === 'function' \? d : null; \}/.test(RAIL)),
   'THE OWNER: one controller per drawn surface, aborted by its end (every door of the form runs onClose; the rail panel takes the returned dispose as its _panelDispose) — each render holds its own, aborted by the NEXT render right before it draws (a surface that ended draws nothing)', { iRen, iDraw }); }

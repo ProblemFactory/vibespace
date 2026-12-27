@@ -18,7 +18,7 @@ import { sanitizeHtml } from './safe-html.js';
 import { mountDiagrams } from './mermaid-render.js'; // lane chat-mermaid: a panel's ```mermaid fence draws
 import { registerWindowType } from './window-types.js';
 import { nameOrGone } from './plain-words.js'; // lane ui-plain-words M2a: a gone conversation / group is named in words, its id in the tooltip
-import { badgeCounts, foldTasks, pruneFolds, listToDraw, heldText, ackableIds, isFoldKey, publishBlockedNote, termOwedNote, memoryChip, hubBoundNote, memoryEndWords, memorySourceWords, memoryWords, memoryFieldValue, memorySetValue, memoryCapWords, memoryEffectiveWords, nodeHeapWords, budgetWords, budgetRefusalPersonWords, runLeftWords, runReachWords, deliveryReasonWords } from './jobs-layout.js';
+import { badgeCounts, foldTasks, pruneFolds, listToDraw, heldText, ackableIds, isFoldKey, familyKey, publishBlockedNote, termOwedNote, memoryChip, hubBoundNote, memoryEndWords, memorySourceWords, memoryWords, memoryFieldValue, memorySetValue, memoryCapWords, memoryEffectiveWords, nodeHeapWords, budgetWords, budgetRefusalPersonWords, runLeftWords, runReachWords, deliveryReasonWords } from './jobs-layout.js';
 import { attachDictation, voiceField } from './voice-input.js'; // lane voice-everywhere: the microphone on every message box
 
 const GLYPH = { 'awaiting-user': '⚑', failed: '✖', unverified: '?', missed: '✖', up: '●', starting: '◌', waiting: '◌', down: '○', scheduled: '◷', interrupted: '⚠', done: '✔' }; // text glyphs only — emoji ban
@@ -47,6 +47,38 @@ function saidJobNotKnown(box, a) {
 // sidebar unification — the rail panel is THE surface now, so it must not
 // collapse what the user opened every time the engine broadcasts)
 const EXPANDED = new Set();
+/** WHAT A PERSON TYPED IN A JOB'S CARD STANDS OVER A PUSH (r18451): every change of any job draws the list anew. The half filled answer (job id
+ *  → { version, set: block id → the words typed, a tick, the PLACE of a choice; asked: block id → a digest of its label }: the person's own, never the
+ *  job's words) and the typed memory bound are kept here until they are sent; the card a person is typing in is never taken off the page (`relist`). */
+const ANSWERS = new Map();
+const BOUNDS = new Map();
+const clearOf = (j) => String((j && j.clearedAt) || '');   // when the job's content was cleared last ('' = never): a clear is news once
+/** Draw a list anew round the card somebody types in. `make(into, held)` fills the new list; the card `held` opens no detail there: it keeps the one on
+ *  the page, under its new head (its log and facts wait until the box is left). `jobs` = the list as it is now, null: not read. A job CLEARED since its
+ *  card was drawn, or a list not read (it may be cleared), holds nothing: its words leave the screen with the clear. */
+function relist(root, jobs, make) {
+  for (const j of jobs || []) if (ANSWERS.has(j.id) && ANSWERS.get(j.id).cleared !== clearOf(j)) ANSWERS.delete(j.id);
+  const box = document.activeElement, own = box && root.contains(box) && box.matches('textarea, input:not([type=checkbox])') ? box.closest('.jobs-detail') : null;
+  const card = own && own.parentNode.parentNode === root ? own.parentNode : null, id = card && card.dataset.job;
+  const held = card && (jobs || []).some((j) => j.id === id && clearOf(j) === card.dataset.clear) ? id : null;
+  let head = card; while (held && head && !head.matches('.jobs-group, .jobs-sec-head')) head = head.previousElementSibling;
+  const under = head && head.dataset.group ? `.jobs-group[data-group="${CSS.escape(head.dataset.group)}"]` : '.jobs-sec-head[data-kind="task"]';
+  const into = document.createDocumentFragment();
+  make(into, held);
+  if (!held) { root.replaceChildren(into); return; }
+  for (const n of [...root.childNodes]) if (n !== card) n.remove();
+  const twin = [...into.children].find((x) => x.dataset.job === id);
+  if (!twin) {   // its group is folded now: the card stays while it is typed in, under the heading it stood under
+    const at = into.querySelector(under) || into.querySelector('.jobs-sec-head[data-kind="task"]');
+    while (into.firstChild) { const n = into.firstChild; root.insertBefore(n, card); if (n === at) break; }
+    root.appendChild(into); return;
+  }
+  while (into.firstChild !== twin) root.insertBefore(into.firstChild, card);
+  twin.remove(); root.appendChild(into);
+  for (const n of [...card.childNodes]) if (n !== own) n.remove();
+  card.className = twin.className + ' jobs-open'; card.oncontextmenu = twin.oncontextmenu;
+  card.prepend(...twin.childNodes);
+}
 // a unit name or a crontab line from outside the registry, at a narrow column (lane ui-phone-and-fit pick 1, test-ui-fit-chrome's
 // third claim: «snap.snapd-desktop-integration.…service» was cut inside «snapd» at the 200 px rail): it breaks at its OWN joints —
 // after . / _ @ : (a hyphen already is one) — and inside a run only when the run alone is wider than the line
@@ -253,14 +285,14 @@ function actionButtons(app, j, refresh, { compact } = {}) {
  *  taken for nought: the Archived row stands without a figure, and the list is not called empty */
 const archivedOf = (r) => (r.archivedCount === null ? null : r.archivedCount || 0);
 
-function renderList(app, root, jobs, { compact, refresh, archivedCount = 0 }) {
+function renderList(app, root, jobs, { compact, refresh, archivedCount = 0, held = null }) {
   const sections = [['service', t('Services'), KIND_ICON.service], ['task', t('Tasks'), KIND_ICON.task], ['cron', t('Cron'), KIND_ICON.cron]];
   for (const [kind, label, icon] of sections) {
     const list = jobs.filter((j) => j.kind === kind);
     const hasArchive = kind === 'task' && archivedCount !== 0;   // null: not known — its row stands
     if (compact && !list.length && !hasArchive) continue;
     const h = document.createElement('div');
-    h.className = 'jobs-sec-head';
+    h.className = 'jobs-sec-head'; h.dataset.kind = kind;
     h.innerHTML = icon; // static SVG constant, not user data
     const hl = document.createElement('span'); hl.textContent = ` ${label}`;
     const hc = document.createElement('span'); hc.className = 'jobs-sec-count';
@@ -269,8 +301,8 @@ function renderList(app, root, jobs, { compact, refresh, archivedCount = 0 }) {
     h.append(hl, hc);
     root.appendChild(h);
     if (!list.length && !hasArchive) { const e = document.createElement('div'); e.className = 'jobs-empty'; e.textContent = t('none'); root.appendChild(e); continue; }
-    if (kind === 'task') { renderTaskSection(app, root, list, { compact, refresh, archivedCount }); continue; }
-    for (const j of list) renderCard(app, root, j, { compact, refresh });
+    if (kind === 'task') { renderTaskSection(app, root, list, { compact, refresh, archivedCount, held }); continue; }
+    for (const j of list) renderCard(app, root, j, { compact, refresh, held });
   }
 }
 
@@ -279,7 +311,7 @@ function renderList(app, root, jobs, { compact, refresh, archivedCount = 0 }) {
  *  when it holds a running job, an awaiting-user job or an UNACKNOWLEDGED
  *  failure, else collapsed; the user's persisted folds apply AFTER that.
  *  Inside an expanded group the rows keep today's renderer (renderCard). */
-function renderTaskSection(app, root, list, { compact, refresh, archivedCount }) {
+function renderTaskSection(app, root, list, { compact, refresh, archivedCount, held = null }) {
   const layout = foldTasks(list, { expanded: FOLDS || {}, sessionNames: sessionNameMap(app) });
   for (const sess of layout.sessions) {
     // SESSION HEADER = a fold button (2.369.121, owner: 按会话折叠 + 批量已读):
@@ -327,7 +359,7 @@ function renderTaskSection(app, root, list, { compact, refresh, archivedCount })
       btn.append(sp, age);
       btn.onclick = () => { setFold(g, layout); refresh?.(); };
       root.appendChild(btn);
-      if (g.expanded) for (const j of g.jobs) renderCard(app, root, j, { compact, refresh });
+      if (g.expanded) for (const j of g.jobs) renderCard(app, root, j, { compact, refresh, held });
     }
   }
   if (archivedCount !== 0) renderArchivedRow(app, root, archivedCount, { compact, refresh });
@@ -366,7 +398,7 @@ function goneWords(sess) {
   return when ? t('Ended conversation · {when}', { when }) : t('Ended conversation');
 }
 
-function renderCard(app, root, j, { compact, refresh, archived = false }) {
+function renderCard(app, root, j, { compact, refresh, archived = false, held = null }) {
   const el = document.createElement('div');
   el.className = 'jobs-card jobs-sev-' + (SEV[j.state] || 'idle') + (archived ? ' jobs-card-archived' : '');
   const l1 = document.createElement('div'); l1.className = 'jobs-card-l1';
@@ -414,7 +446,7 @@ function renderCard(app, root, j, { compact, refresh, archived = false }) {
   // one interaction everywhere (owner verdict 2.357.0: a click that
   // spawned a WINDOW from the sidebar was jarring): expand inline, in
   // the rail panel and the fallback window alike
-  el.dataset.job = j.id;
+  el.dataset.job = j.id; el.dataset.clear = clearOf(j);
   // the row's menu (right-click / long-press): Clear content… — live AND archived rows (the registry and
   // the archive both hold the record); the one confirm dialog, then the jobs-updated broadcast repaints
   el.oncontextmenu = (ev) => {
@@ -423,11 +455,11 @@ function renderCard(app, root, j, { compact, refresh, archived = false }) {
     showContextMenu(ev.clientX, ev.clientY, rowMenuItems(app, j, refresh, { archived }));
   };
   el.onclick = () => {
-    if (el.classList.contains('jobs-open')) { EXPANDED.delete(j.id); el.classList.remove('jobs-open'); el.querySelector('.jobs-detail')?.remove(); }
+    if (el.classList.contains('jobs-open')) { EXPANDED.delete(j.id); BOUNDS.delete(j.id); el.classList.remove('jobs-open'); el.querySelector('.jobs-detail')?.remove(); }
     else { EXPANDED.add(j.id); expandDetail(app, el, j, refresh); }
   };
   root.appendChild(el);
-  if (EXPANDED.has(j.id)) expandDetail(app, el, j, refresh);
+  if (EXPANDED.has(j.id) && j.id !== held) expandDetail(app, el, j, refresh);
 }
 /** lane vault-job-approval (design-vault-service-secret L2): a job's vault values on its card — «Uses from the vault: <the
  *  entries' Vault names>» (the person's list carries them: `vaultUses`; never the reference alone) — and, while it WAITS, what
@@ -496,7 +528,7 @@ async function expandDetail(app, el, j, refresh) {
   if (job.interaction?.pending) {
     const fw = document.createElement('div'); fw.className = 'jobs-inline-panel';
     d.appendChild(fw);
-    renderPanelBlocks(app, fw, job.id, job.interaction.pending, { onAnswered: refresh });
+    renderPanelBlocks(app, fw, job.id, job.interaction.pending, { cleared: clearOf(job), onAnswered: refresh });
   }
   const meta = document.createElement('div'); meta.className = 'jobs-meta';
   meta.textContent = `${job.id} · ${t('created')} ${stampAt(job.createdAt)} · ${(job.owner?.groups || []).join(', ') || t('no group')}`;
@@ -528,16 +560,17 @@ async function expandDetail(app, el, j, refresh) {
   const memRow = document.createElement('div'); memRow.className = 'jobs-access jobs-memory';
   const memLbl = document.createElement('span'); memLbl.textContent = t('Memory bound') + ':';
   const memIn = document.createElement('input'); memIn.className = 'jobs-memory-input'; memIn.size = 8;
-  memIn.value = memoryFieldValue(job); // the STORED bound exactly — never a rounded one Set would write back, never the effective one
+  memIn.value = BOUNDS.has(job.id) ? BOUNDS.get(job.id) : memoryFieldValue(job); // the STORED bound exactly — never a rounded one Set would write back, never the effective one
+  memIn.oninput = () => { BOUNDS.set(job.id, memIn.value); };
   memIn.placeholder = (job.memoryAskedMb ?? job.memoryMb) ? memoryWords(job.memoryAskedMb ?? job.memoryMb) : t('unbounded'); // what an empty field asks: the ladder's
   const memSet = document.createElement('button'); memSet.className = 'jobs-btn'; memSet.textContent = t('Set');
   const memFact = document.createElement('span'); memFact.className = 'jobs-memory-fact';
   memFact.textContent = `${memorySourceWords(job, t)}${job.memoryBound ? ' · ' + (memoryChip(job, t) || '') : ''} · ${t('from its next run')}`;
   memSet.onclick = async () => {
     const value = memorySetValue(job, memIn.value);
-    if (value === null) { showToast(t('Memory bound: {size}', { size: job.memoryMb ? memoryWords(job.memoryMb) : t('unbounded') })); return; } // unchanged: nothing is written
+    if (value === null) { BOUNDS.delete(job.id); showToast(t('Memory bound: {size}', { size: job.memoryMb ? memoryWords(job.memoryMb) : t('unbounded') })); return; } // unchanged: nothing is written
     const r2 = await fetchJson(`/api/jobs/${j.id}/memory`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value }) });
-    if (r2?.error) showToast(r2.error, { type: 'error' }); else { showToast(t('Memory bound: {size}', { size: r2.memoryMb ? memoryWords(r2.memoryMb) : t('unbounded') }) + (r2.memoryCap?.limitMb ? ' · ' + memoryCapWords(r2.memoryCap, t) : '')); refresh?.(); } // the effective bound, and the limit that lowered the asked one
+    if (r2?.error) showToast(r2.error, { type: 'error' }); else { BOUNDS.delete(job.id); showToast(t('Memory bound: {size}', { size: r2.memoryMb ? memoryWords(r2.memoryMb) : t('unbounded') }) + (r2.memoryCap?.limitMb ? ' · ' + memoryCapWords(r2.memoryCap, t) : '')); refresh?.(); } // the effective bound, and the limit that lowered the asked one
   };
   // round 4: beside the stored value, read-only — the bound the next run gets and the limit that lowers it («effective 6 GB ·
   // the instance’s limit 8 GB»)
@@ -705,8 +738,7 @@ export function openJobsWindow(app, opts = {}) {
     const seq = ++renderSeq;
     const r = await askJobs(app, () => seq === renderSeq);
     if (seq !== renderSeq) return;
-    root.textContent = '';
-    if (!answered(r)) return sayRed(root, listErrorText(r));
+    if (!answered(r)) return relist(root, null, (into) => sayRed(into, listErrorText(r)));
     const jobs = r.jobs || [];
     const counts = badgeCounts(jobs);
     summary.textContent = summaryText(counts, r?.held);
@@ -715,7 +747,7 @@ export function openJobsWindow(app, opts = {}) {
     seenSlot.textContent = '';
     const seenAll = seenAllButton(ackableIds(jobs), render);
     if (seenAll) seenSlot.appendChild(seenAll);
-    renderList(app, root, jobs, { compact: false, refresh: render, archivedCount: archivedOf(r) });
+    relist(root, jobs, (into, held) => renderList(app, into, jobs, { compact: false, refresh: render, archivedCount: archivedOf(r), held }));
     const esc = await fetchJson('/api/jobs-escapes' + (fresh === true ? '?fresh=1' : ''));
     if (seq !== renderSeq) return;
     if (esc && (esc.systemd?.length || esc.crontab?.length)) {
@@ -745,45 +777,51 @@ openJobsWindow.renderRail = (app, c) => {
   bar.append(summary, btnNew, btnRefresh);
   const root = document.createElement('div'); root.className = 'jobs-rail-list';
   c.append(bar, root);
-  const focusId = app.sidebar?._jobsFocusId || null;
+  let focusId = app.sidebar?._jobsFocusId || null;
   if (app.sidebar) app.sidebar._jobsFocusId = null;
   let asked = !focusId;   // B-dffb: once a press
+  let renderSeq = 0;   // the LATEST render paints, as in the window: the panel stands over a push now
   async function render(fresh) {   // fresh === true: a person's Refresh (B-323e r1381 (3))
-    const r = await askJobs(app, () => c.isConnected);
-    if (!c.isConnected) return;
-    root.textContent = '';
-    if (!answered(r)) return sayRed(root, listErrorText(r));
+    const seq = ++renderSeq, stands = () => c.isConnected && seq === renderSeq;
+    const r = await askJobs(app, stands);
+    if (!stands()) return;
+    if (!answered(r)) { summary.textContent = summary.title = ''; return relist(root, null, (into) => sayRed(into, listErrorText(r))); }   // (no count above a list not read)
     const jobs = r.jobs || [];
     if (!asked) { asked = true; sayIfGone(focusId, jobs); }
     const counts = badgeCounts(jobs);
     summary.textContent = summaryText(counts, r?.held);
     summary.title = r?.held && r.held.total ? heldText(r.held, { t }) : '';
     summary.classList.toggle('jobs-summary-held', !!(r?.held && r.held.total));
-    if (!jobs.length && archivedOf(r) === 0) { const e = document.createElement('div'); e.className = 'jobs-empty'; e.textContent = t('No background jobs yet — agents register them with vibespace-job'); root.appendChild(e); return; }
-    renderList(app, root, jobs, { compact: true, refresh: render, archivedCount: archivedOf(r) });
+    if (!jobs.length && archivedOf(r) === 0) { const e = document.createElement('div'); e.className = 'jobs-empty'; e.textContent = t('No background jobs yet — agents register them with vibespace-job'); root.replaceChildren(e); return; }
+    relist(root, jobs, (into, held) => renderList(app, into, jobs, { compact: true, refresh: render, archivedCount: archivedOf(r), held }));
     const esc = await fetchJson('/api/jobs-escapes' + (fresh === true ? '?fresh=1' : ''));
-    if (!c.isConnected) return;
+    if (!stands()) return;
     if (esc && (esc.systemd?.length || esc.crontab?.length)) {
       const h = document.createElement('div'); h.className = 'jobs-sec-head jobs-sec-esc'; h.textContent = t('Outside the registry (read-only)');
       root.appendChild(h);
       for (const line of [...(esc.systemd || []), ...(esc.crontab || [])]) root.appendChild(escLine(line));
     }
     if (esc && esc.unread && esc.unread.length) { const u = document.createElement('div'); u.className = 'jobs-empty jobs-esc-unread'; u.textContent = t('Outside the registry: not read just now — ⟳ reads it again'); root.appendChild(u); }   // B-323e (r1381 (3)): a read that got no answer says so
-    if (focusId) { const el = root.querySelector(`[data-job="${CSS.escape(focusId)}"]`); el?.scrollIntoView({ block: 'center' }); el?.classList.add('jobs-focus'); }
+    if (focusId) { const el = root.querySelector(`[data-job="${CSS.escape(focusId)}"]`); el?.scrollIntoView({ block: 'center' }); el?.classList.add('jobs-focus'); focusId = null; }   // once a press
   }
   btnNew.onclick = () => openCreateDialog(app, render);
   btnRefresh.onclick = () => render(true);
+  c._jobsRedraw = () => render();   // a push draws the list anew in the panel that stands (sidebar-rail)
   render();
 };
 
 /** Shared interaction-panel form renderer (2.357.0 extraction): one
  *  implementation behind the inline card detail AND the fallback window.
  *  `pending` = job.interaction.pending; renders blocks + submits answers. */
-function renderPanelBlocks(app, root, jobId, pending, { onAnswered } = {}) {
+function renderPanelBlocks(app, root, jobId, pending, { cleared = '', onAnswered } = {}) {
   const version = pending.version;
   const p = pending.panel;
   const title = document.createElement('div'); title.style.cssText = 'font-weight:600;font-size:13px'; title.textContent = p.title || ''; if (title.textContent) root.appendChild(title);
   const values = {};
+  // what was answered so far in THIS panel stands; a new panel of the job (its version moved) takes only the words typed under the same label; a clear since then takes all
+  const kept = ANSWERS.get(jobId), was = kept && kept.cleared === cleared ? kept : null, same = !!was && was.version === version, set = same ? was.set : {}, asked = {};
+  const typed = (b) => { asked[b.id] = familyKey(String(b.label || '')); const w = same ? set[b.id] : was && was.asked[b.id] === asked[b.id] ? was.set[b.id] : null; return typeof w === 'string' ? w : null; };
+  ANSWERS.set(jobId, { version, set, asked, cleared });
   for (const b of p.blocks || []) {
       if (b.type === 'md') { const el = document.createElement('div'); el.className = 'markdown-preview'; el.innerHTML = sanitizeHtml(marked.parse(String(b.text || ''))); mountDiagrams(el); root.appendChild(el); }
       else if (b.type === 'image') { const img = document.createElement('img'); img.style.cssText = 'max-width:100%;border-radius:var(--radius-sm)'; img.src = '/api/file/raw?path=' + encodeURIComponent(b.path); root.appendChild(img); }
@@ -793,7 +831,8 @@ function renderPanelBlocks(app, root, jobId, pending, { onAnswered } = {}) {
         if (b.label) { const l = document.createElement('div'); l.textContent = b.label; l.style.cssText = 'font-size:11px;color:var(--text-dim);margin-bottom:2px'; w.appendChild(l); }
         const inp = document.createElement(b.type === 'input' ? 'input' : 'textarea');
         inp.placeholder = b.placeholder || ''; inp.style.cssText = 'width:100%;box-sizing:border-box';
-        inp.oninput = () => { values[b.id] = inp.value; };
+        const own = typed(b); if (own !== null) inp.value = values[b.id] = set[b.id] = own;
+        inp.oninput = () => { values[b.id] = set[b.id] = inp.value; };
         w.appendChild(b.type === 'textarea' ? voiceField(inp, attachDictation(inp)) : inp); root.appendChild(w);
       }
       else if (b.type === 'choice') {
@@ -801,13 +840,13 @@ function renderPanelBlocks(app, root, jobId, pending, { onAnswered } = {}) {
         if (b.label) { const l = document.createElement('div'); l.textContent = b.label; l.style.cssText = 'font-size:11px;color:var(--text-dim)'; w.appendChild(l); }
         const sel = document.createElement('select'); sel.className = 'toolbar-select';
         for (const o of b.options) { const op = document.createElement('option'); op.value = o; op.textContent = o; sel.appendChild(op); }
-        values[b.id] = b.default || b.options[0]; sel.value = values[b.id];
-        sel.onchange = () => { values[b.id] = sel.value; };
+        values[b.id] = (same && b.options[set[b.id]]) || b.default || b.options[0]; sel.value = values[b.id];
+        sel.onchange = () => { values[b.id] = sel.value; set[b.id] = sel.selectedIndex; };
         w.appendChild(sel); root.appendChild(w);
       }
       else if (b.type === 'checkbox') {
         const w = document.createElement('label'); w.style.cssText = 'display:flex;gap:6px;align-items:center';
-        const cb = document.createElement('input'); cb.type = 'checkbox'; cb.onchange = () => { values[b.id] = cb.checked; };
+        const cb = document.createElement('input'); cb.type = 'checkbox'; if (same && typeof set[b.id] === 'boolean') cb.checked = values[b.id] = set[b.id]; cb.onchange = () => { values[b.id] = set[b.id] = cb.checked; };
         const l = document.createElement('span'); l.textContent = b.label || b.id;
         w.append(cb, l); root.appendChild(w);
       }
@@ -822,6 +861,7 @@ function renderPanelBlocks(app, root, jobId, pending, { onAnswered } = {}) {
             // r6 D-F5: an answer names its panel (`version`, which only grows per job); a panel the job no longer waits on
             // is refused by name (stale-panel) — the toast says so and the form re-reads the panel the job DOES wait on
             if (r2?.error) { showToast(r2.error, { type: 'error' }); if (r2.code === 'stale-panel' || r2.code === 'no-pending-panel') onAnswered?.(); return; }
+            ANSWERS.delete(jobId);
             root.textContent = '';
             const okEl = document.createElement('div'); okEl.className = 'empty-hint'; okEl.textContent = t('Submitted — the job continues.');
             root.appendChild(okEl);
@@ -843,13 +883,15 @@ export function openInteractWindow(app, jobId, opts = {}) {
   root.style.cssText = 'height:100%;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px';
   winInfo.content.appendChild(root);
   let renderSeq = 0; // the LATEST render paints (a fetch answered before a clear must not land after the one answered after it)
+  let shown = null; // which panel is on the page (its version, the job's last clear): the same one is never drawn over what is typed in it (r18451)
   let notKnown = false; // r16091: the window says «cannot be read» / «did not answer» — any jobs-updated (the archive's landing, a hold's lift) asks again
   async function render() {
     const seq = ++renderSeq;
     const r = await fetchJson(`/api/jobs/${jobId}`);
     if (seq !== renderSeq) return;
-    root.textContent = '';
-    const job = r?.job;
+    const job = r?.job, pending = job?.interaction?.pending;
+    const is = pending ? `${pending.version}|${clearOf(job)}` : null, stays = !!is && is === shown;
+    if (!stays) { root.textContent = ''; shown = null; }
     notKnown = !job && saidJobNotKnown(root, r);
     if (!job) { app.wm.setTitle(winInfo.id, t('Job input')); if (!notKnown) root.textContent = t('Job not found'); return; }
     // `winInfo.setTitle?.(…)` was a permanent no-op (the literal has no such
@@ -858,9 +900,10 @@ export function openInteractWindow(app, jobId, opts = {}) {
     // A CLEARED job's title is the sentence in this device's words (lane-redact verify r5): the title is persisted in
     // data/layouts.json, replayed on every device and copied into an incident's scene snapshot
     app.wm.setTitle(winInfo.id, (isCleared(job) ? clearedText() : job.name) + ' — ' + t('needs your input'));
-    const pending = job.interaction?.pending;
+    if (stays) return;
     if (!pending) { const e = document.createElement('div'); e.className = 'empty-hint'; e.textContent = t('Nothing to answer — the job continues.'); root.appendChild(e); return; }
-    renderPanelBlocks(app, root, jobId, pending, { onAnswered: () => setTimeout(render, 2500) });
+    shown = is;
+    renderPanelBlocks(app, root, jobId, pending, { cleared: clearOf(job), onAnswered: () => { shown = null; setTimeout(render, 2500); } });
   }
   // THE CLEAR IS NEWS HERE (lane-redact verify r5, reproduced in chrome): "Clear content…" broadcasts `jobs-updated
   // {cleared: [ids]}` — no `id` — and a window listening to its own id only kept the job's name in its title (the window,

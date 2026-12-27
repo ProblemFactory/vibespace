@@ -114,12 +114,14 @@ export function openRemoteappSettings(app, m) {
     ready.dataset.ready = a.ready ? '1' : '0';
     factsBox.append(ready);
   }
+  // WHAT THE PERSON TYPED STANDS OVER AN ANSWER (r18451): a box takes the saved value only while it holds what the last answer (or a landed
+  // Save) left in it; the password is emptied by the Save that landed with it, by nothing else
+  const follow = (f, value) => { if (f.i.value === (f.was || '')) f.i.value = value; f.was = value; };
   function drawSetup() {
     const v = (setup && setup.values) || {};
     const set = (setup && setup.set) || {};
-    if (document.activeElement !== fu.i) fu.i.value = v.user || '';
-    if (document.activeElement !== fd.i) fd.i.value = v.domain || '';
-    fp.i.value = '';
+    follow(fu, v.user || '');
+    follow(fd, v.domain || '');
     fp.i.placeholder = set.password ? t('Saved — type to replace') : '';
     const pinned = !!v.certFp;
     if (setup && setup.refused) certLine.textContent = t('{machine} showed a different certificate at the last launch, so the launch was refused. If the machine was reinstalled, trust it again.', { machine });
@@ -149,8 +151,8 @@ export function openRemoteappSettings(app, m) {
     save.disabled = true;
     const r = await post('/api/desktop/machine-desktop/remoteapp/setup', { host: m.hostId, ...patch });
     save.disabled = false;
-    fp.i.value = '';
     if (!r || r.error) { showToast(remoteappCardRefusal(r, machine), { type: 'error' }); return; }
+    fu.was = patch.user; fd.was = patch.domain; if (fp.i.value === patch.password) fp.i.value = '';   // typed on meanwhile: it stands
     setup = { ...r.setup, refused: setup && setup.refused }; drawSetup();
     showToast(t('Saved {machine}’s sign-in', { machine }));
   }

@@ -514,14 +514,14 @@ export async function showAdoptDialog(row, { host = 'local', onDone = null } = {
   const clearErrs = () => { for (const f of ADOPT_FIELDS) sayErr(f, ''); };
   const labelIn = $('.desktop-adopt-label'), varEl = $('.desktop-adopt-variants'), goBtn = $('.desktop-adopt-go');
   let n = 0;
-  const addVariant = (v = {}) => {
+  const addVariant = (v = {}, before = null) => {
     const r = document.createElement('div'); r.className = 'desktop-adopt-variant'; r.dataset.vid = v.id ? String(v.id) : `v${Date.now().toString(36)}${n}`; n++;
     r.innerHTML = `<input type="text" class="desktop-adopt-vlabel" autocomplete="off" spellcheck="false" maxlength="60" aria-label="${escHtml(t('Variant name'))}" placeholder="${escHtml(t('Name'))}"><input type="text" class="desktop-adopt-vcmd desktop-adopt-cmd" autocomplete="off" spellcheck="false" aria-label="${escHtml(t('Command'))}" placeholder="${escHtml(t('Command'))}"><button type="button" class="file-tool-btn desktop-adopt-vdel" title="${escHtml(t('Remove this variant'))}" aria-label="${escHtml(t('Remove this variant'))}">${UI_ICONS.close}</button><div class="desktop-adopt-chips"></div>`;
     r.querySelector('.desktop-adopt-vlabel').value = String(v.label || (varEl.children.length ? '' : t('Open')));
     const cmd = r.querySelector('.desktop-adopt-vcmd'); cmd.value = v.exec ? recipeLine(v) : '';
     cmd.oninput = () => renderChips(r.querySelector('.desktop-adopt-chips'), cmd.value);
     r.querySelector('.desktop-adopt-vdel').onclick = () => { if (varEl.children.length > 1) { r.remove(); syncDel(); } };
-    varEl.appendChild(r); cmd.oninput(); syncDel();
+    varEl.insertBefore(r, before); cmd.oninput(); syncDel();
     return r;
   };
   const syncDel = () => { const many = varEl.children.length > 1; for (const b of varEl.querySelectorAll('.desktop-adopt-vdel')) b.disabled = !many; $('.desktop-adopt-add-variant').disabled = varEl.children.length >= 8; };
@@ -534,10 +534,12 @@ export async function showAdoptDialog(row, { host = 'local', onDone = null } = {
   if (!(await ready) || !live()) return null;   // r4: queued behind another app's open Add (its ask) — the prefill lands when this one opens (a detached body is no «closed»)
   if (!pre || pre.error || pre.ok === false) { wit.textContent = (pre && pre.error) || t('Could not read what this machine says about {app}', { app }); wit.classList.add('is-bad'); }
   else wit.textContent = adoptWitnessText(pre.witness, row);
-  labelIn.value = String((pre && pre.label) || app);
+  // what the person typed while the machine was read stands (r18451): the answer fills what is still empty, and its variants come before theirs
+  if (!labelIn.value) labelIn.value = String((pre && pre.label) || app);
   const launch = pre && Array.isArray(pre.launch) && pre.launch.length ? pre.launch : [{ id: 'open', label: t('Open'), exec: row.exec, args: row.args || [] }];
-  for (const v of launch.slice(0, 8)) addVariant(v);
-  for (const f of ['remove', 'reinstall']) { const i = $(`.desktop-adopt-${f}`); i.value = pre && pre[f] && pre[f].exec ? recipeLine(pre[f]) : ''; i.oninput(); }
+  const theirs = varEl.children.length, first = varEl.firstElementChild;
+  for (const v of launch.slice(0, 8 - theirs)) addVariant(v, first);
+  for (const f of ['remove', 'reinstall']) { const i = $(`.desktop-adopt-${f}`); if (!i.value) i.value = pre && pre[f] && pre[f].exec ? recipeLine(pre[f]) : ''; i.oninput(); }
   goBtn.disabled = false;
   goBtn.onclick = async () => {
     clearErrs();
@@ -570,7 +572,7 @@ export async function showAdoptDialog(row, { host = 'local', onDone = null } = {
     showToast(t('{app} is now in your Apps', { app: label })); // the name the person just confirmed
     onDone?.(r.row || null);
   };
-  setTimeout(() => { try { labelIn.focus({ preventScroll: true }); } catch {} }, 0);
+  setTimeout(() => { try { if (!body.contains(document.activeElement)) labelIn.focus({ preventScroll: true }); } catch {} }, 0);   // (somebody typing in a field already keeps it)
   return { close };
 }
 /** Remove… (the entry's recipe, run as the user, after ONE confirm that shows it verbatim) — or Forget (the entry leaves

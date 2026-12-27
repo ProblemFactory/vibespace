@@ -86,7 +86,7 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, onCr
   // lane chrome-builds-download: the picker opens in the build section (the rows step aside); a landed build comes back picked
   const buildPicker = el('div', 'bbuild-picker'); buildPicker.style.display = 'none'; buildWrap.appendChild(buildPicker);
   let buildPick = null;
-  const openBuildPicker = () => { buildList.style.display = 'none'; buildHint.style.display = 'none'; buildPicker.style.display = ''; buildPick = mountDownloadPicker(buildPicker, { onBack: () => closeBuildPicker(), onDownloaded: (v) => { closeBuildPicker(); st.buildKey = 'v:' + v; st.buildsFor = undefined; loadBuilds(); } }); };
+  const openBuildPicker = () => { buildList.style.display = 'none'; buildHint.style.display = 'none'; buildPicker.style.display = ''; buildPick = mountDownloadPicker(buildPicker, { onBack: () => closeBuildPicker(), onDownloaded: (v) => { closeBuildPicker(); st.buildKey = 'v:' + v; st.buildsFor = undefined; loadBuilds(); picked(); } }); };
   const closeBuildPicker = () => { buildPick?.stop(); buildPick = null; buildPicker.replaceChildren(); buildPicker.style.display = 'none'; buildList.style.display = ''; drawBuilds(); };
   let buildPath = null;
   // ── lane browser-profile-clone (B-9669): "Copy logins from" — every named profile on the chosen machine, its state in words;
@@ -182,7 +182,7 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, onCr
       if (!row) {
         row = el('label', 'bwho-answer bnew-provider'); row.dataset.provider = c.id;
         const input = document.createElement('input'); input.type = 'radio'; input.name = 'bnew-provider'; input.value = c.id; input.className = 'bwho-radio';
-        input.onchange = () => { st.provider = c.id; drawProviders(); drawMachines(); drawBuilds(); };
+        input.onchange = () => { st.provider = c.id; drawProviders(); drawMachines(); drawBuilds(); picked(); };
         const text = el('span', 'bwho-answer-text');
         text.append(el('span', 'bwho-answer-head'), el('span', 'bwho-answer-sub bnew-blurb'), el('span', 'bwho-answer-sub bnew-note'));
         row.append(input, text);
@@ -208,7 +208,7 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, onCr
     const list = machWrap.querySelector('.bnew-machines');
     const chosen = (st.hostRows || []).find((r) => r && r.id === st.provider);
     const choices = machineChoices({ machines: st.machines, providerOnHost: chosen ? (chosen.onHost || null) : null, ready: st.ready || null, t });
-    if (!choices.some((m) => m.hostId === st.host && m.pickable)) st.host = null;
+    if (!choices.some((m) => m.hostId === st.host && m.pickable)) { if (st.host) st.buildKey = 'default'; st.host = null; }
     const keep = new Map([...list.children].map((n) => [n.dataset.host, n]));
     const order = [];
     for (const m of choices) {
@@ -217,7 +217,7 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, onCr
       if (!row) {
         row = el('label', 'bwho-answer bnew-machine'); row.dataset.host = key;
         const input = document.createElement('input'); input.type = 'radio'; input.name = 'bnew-machine'; input.value = key; input.className = 'bwho-radio';
-        input.onchange = () => { st.host = m.hostId; drawProviders(); drawMachines(); loadBuilds(); loadClones(); };
+        input.onchange = () => { st.host = m.hostId; st.buildKey = 'default'; drawProviders(); drawMachines(); loadBuilds(); loadClones(); picked(); };
         const text = el('span', 'bwho-answer-text'); text.append(el('span', 'bwho-answer-head'), el('span', 'bwho-answer-sub bnew-note'));
         row.append(input, text);
       }
@@ -252,7 +252,7 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, onCr
     buildWrap.setAttribute('aria-busy', st.builds && st.builds.pending ? 'true' : 'false'); // the list is asked, not answered yet
     if (!show) return;
     const rows = buildRows(st.builds, { choice: null, local: !st.host, machine: st.host || '', t, download: st.buildDownload || null });
-    if (!rows.some((r) => r.key === st.buildKey && r.pickable)) st.buildKey = 'default';
+    if (!(st.builds && st.builds.pending) && !rows.some((r) => r.key === st.buildKey && r.pickable)) st.buildKey = 'default';   // (while the list is asked the pick stands: a build just downloaded among them)
     const keep = new Map([...buildList.children].map((n) => [n.dataset.key, n]));
     const order = [];
     for (const r of rows) {
@@ -262,9 +262,9 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, onCr
       if (!row) {
         row = el('label', 'bwho-answer bnew-build'); row.dataset.key = r.key;
         const input = document.createElement('input'); input.type = 'radio'; input.name = 'bnew-build'; input.value = r.key; input.className = 'bwho-radio';
-        input.onchange = () => { st.buildKey = r.key; if (r.kind === 'path' && buildPath) buildPath.focus(); };
+        input.onchange = () => { st.buildKey = r.key; if (r.kind === 'path' && buildPath) buildPath.focus(); picked(); };
         const text = el('span', 'bwho-answer-text'); text.append(el('span', 'bwho-answer-head'), el('span', 'bwho-answer-sub bnew-note'));
-        if (r.kind === 'path') { buildPath = document.createElement('input'); buildPath.type = 'text'; buildPath.className = 'bbuild-path'; buildPath.placeholder = '/opt/chrome/chrome'; buildPath.addEventListener('focus', () => { st.buildKey = 'path'; const i = row.querySelector('input[type=radio]'); if (i) i.checked = true; }); text.appendChild(buildPath); }
+        if (r.kind === 'path') { buildPath = document.createElement('input'); buildPath.type = 'text'; buildPath.className = 'bbuild-path'; buildPath.placeholder = '/opt/chrome/chrome'; buildPath.addEventListener('focus', () => { st.buildKey = 'path'; const i = row.querySelector('input[type=radio]'); if (i) i.checked = true; picked(); }); text.appendChild(buildPath); }
         row.append(input, text);
       }
       const input = row.querySelector('input[type=radio]');
@@ -294,7 +294,7 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, onCr
       if (!row) {
         row = el('label', 'bwho-answer bnew-clone'); row.dataset.key = r.key;
         const input = document.createElement('input'); input.type = 'radio'; input.name = 'bnew-clone'; input.value = r.key; input.className = 'bwho-radio';
-        input.onchange = () => { st.cloneKey = r.key; drawClones(); };
+        input.onchange = () => { st.cloneKey = r.key; drawClones(); picked(); };
         const text = el('span', 'bwho-answer-text'); text.append(el('span', 'bwho-answer-head'), el('span', 'bwho-answer-sub bnew-note'));
         row.append(input, text);
       }
@@ -321,12 +321,12 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, onCr
   }
   async function loadClones() {
     if (fromSession) return;
-    const h = st.host || null;
-    st.cloneFor = h; st.cloneSources = null; drawClones();
+    const h = st.host || null, again = st.cloneFor === h && st.cloneSources;   // the same machine's list read again: the rows stay while it is asked
+    st.cloneFor = h; if (!again) st.cloneSources = null; drawClones();
     const r = await fetchJson('/api/browser/clone-sources' + (h ? `?host=${encodeURIComponent(h)}` : ''));
     if (st.closed || st.cloneFor !== h) return;
-    st.cloneSources = r && Array.isArray(r.sources) ? r.sources : [];
-    drawClones();
+    st.cloneSources = r && Array.isArray(r.sources) ? r.sources : again || [];
+    drawClones(); settle();
   }
   /** the chosen machine's builds (asked again when the machine changes; a paired machine's through its agent) */
   async function loadBuilds({ byItself = false } = {}) {
@@ -341,7 +341,7 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, onCr
     st.builds = r && !r.error ? r.listing : (r && r.code ? { ok: false, code: r.code, error: r.error } : null);
     st.buildHint = r && !r.error ? r.installCommand : null;
     st.buildDownload = r && !r.error ? r.download || null : null;
-    drawBuilds();
+    drawBuilds(); settle();
     // row B-0577: the pick opened a machine whose own list had held it back: its row is read again
     if (h && (st.machines || []).some((m) => m && m.hostId === h && m.agentHeld)) { const mv = await fetchJson(`/api/desktop/machines?fresh=1&host=${encodeURIComponent(h)}`); if (st.closed || st.host !== h) return; if (mv && Array.isArray(mv.machines)) { st.machines = mv.machines; drawMachines(); } }
   }
@@ -351,8 +351,8 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, onCr
     st.roads = pv && pv.roads && typeof pv.roads === 'object' ? pv.roads : null;   // B-19a9 r2669 (3): …for each provider
     try { syncWho(); } catch { /* drawn before the picker */ }
     if (st.closed) return;
-    st.providers = pv && Array.isArray(pv.providers) ? pv.providers : [];
-    st.machines = mv && Array.isArray(mv.machines) ? mv.machines : [{ hostId: 'local' }];
+    st.providers = pv && Array.isArray(pv.providers) ? pv.providers : st.providers;   // a list not read keeps the one before it
+    st.machines = mv && Array.isArray(mv.machines) ? mv.machines : st.machines;
     // a paired machine's verdicts (the structural rules — a key that cannot leave this computer, a browser with no remote
     // transport — are the same on every paired machine): asked once, of the first machine that could run one
     const remote = st.machines.find((m) => m && m.hostId && m.hostId !== 'local');
@@ -362,13 +362,26 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, onCr
     if (serving.length) { const rs = await Promise.all(serving.map((m) => fetchJson(`/api/browser/builds?host=${encodeURIComponent(m.hostId)}`, { byItself: true }))); if (st.closed) return; st.ready = {};   /* row B-0577: nobody picked these machines yet: a look of the page's own opens none that its list holds */ serving.forEach((m, i) => { const r = rs[i]; if (r && !r.error && r.ready) st.ready[m.hostId] = r.ready; }); }
     if (!st.providers.length && !(pv && pv.error)) st.providers = [{ id: 'chromium', buildChoice: true, control: { ok: true } }];
     if (pv && pv.error) say(t('Could not read which browsers this VibeSpace offers — {reason}', { reason: String(pv.error) }));
-    drawProviders(); drawMachines(); loadBuilds({ byItself: true }); loadClones();
+    drawProviders(); drawMachines(); loadBuilds({ byItself: true }); loadClones(); settle();
+  }
+  // WHAT THE PERSON PICKED STANDS OVER A PUSH (r18451): every change of a profile reads these lists again. A pick that one of them no longer has
+  // falls to another row — by name, and the next Create sends nothing. `picks`: the rows as the person's last press left them.
+  const PICKS = [['provider', provWrap, () => st.provider], ['host', machWrap, () => st.host || 'local'], ['key', cloneWrap, () => st.cloneKey], ['key', buildWrap, () => st.buildKey]];
+  const picksNow = () => PICKS.map(([attr, wrap, keyOf]) => { const key = keyOf(), row = [...wrap.querySelectorAll('.bwho-answer')].find((n) => n.dataset[attr] === key); return { key, name: row ? row.querySelector('.bwho-answer-head').textContent : key }; });
+  let picks = null, lost = null, told = false;   // told: a refused Create names it already (it read the list again)
+  function picked() { picks = picksNow(); if (lost) { lost = null; say(''); } }
+  function settle() {
+    if (!picks || st.closed) return;
+    const now = picksNow(), i = now.findIndex((p, k) => p.key !== picks[k].key);   // the first one alone: another machine has other builds and profiles
+    if (i >= 0) { lost = { name: picks[i].name, now: now[i].name }; if (!told) say(t('“{name}” is no longer on offer: “{now}” is chosen now.', lost)); }
+    picks = now; told = false;
   }
   const onGlobal = (m) => { if (!st.closed && m && m.type === 'browser-profiles-updated') loadFacts(); };
   app.ws?.onGlobal?.(onGlobal);
 
   async function doCreate() {
     if (st.busy) return;
+    if (lost) { say(t('“{name}” is no longer on offer: “{now}” is chosen now. Nothing was created; press Create again to go on with it.', lost)); lost = null; return; }
     const sel = picker.selected();
     const who = whoMode() === 'only' ? draftWho(sel, model.wire) : [];
     // lane browser-admin 2a: the build chosen for a Chromium profile (a path row with no absolute path is said, nothing sent)
@@ -398,7 +411,7 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, onCr
     st.busy = false; create.disabled = false; cancel.disabled = false; picker.setBusy(false);
     if (cloneFrom) { cloneWrap.setAttribute('aria-busy', 'false'); create.textContent = t('Create'); drawClones(); }
     if (!r || r.error) {
-      if (cloneFrom && r && (r.code === 'source_leased' || r.code === 'source_not_found' || r.code === 'source_still_running')) loadClones(); // the rows say the state that refused
+      if (cloneFrom && r && (r.code === 'source_leased' || r.code === 'source_not_found' || r.code === 'source_still_running')) { told = true; loadClones(); } // the rows say the state that refused
       // verify r3 (Y4): the conversation's browser changed since this dialog drew its form (409 adopt_form_changed) — the
       // dialog is REOPENED on the form the server names now (`now`), the typed name kept, the same doors; never left on a
       // form every Create would refuse again (the user had to Cancel and find the row himself)

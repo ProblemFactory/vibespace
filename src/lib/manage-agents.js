@@ -3194,7 +3194,7 @@ export function installManageAgents(App, ctx = {}) {
     }
     // lane dialog-unsaved-guard: the Advanced fold's instructions / stop-nudge numbers typed and not saved ⇒ ✕ / Esc / the
     // backdrop asks (every other row here acts at once); the fold registers its own test and Save below
-    const adv = { dirty: () => false, save: () => true };
+    const adv = { dirty: () => false, save: () => true, form: null, follow: () => {} };   // form: made once for this surface — a push or a tab press never draws over what is typed in it (r18451)
     // THE SURFACE OWNS ITS ROWS' LISTENERS (lane phone-roster-fold r3): ONE controller per drawn surface, aborted by its end —
     // every door of the form runs onClose (✕, Esc, its window closed, a queued form dropped); the rail panel's dispose is the
     // function returned below. Each render holds its own controller under it (renderCtl), aborted by the next render
@@ -3797,12 +3797,13 @@ export function installManageAgents(App, ctx = {}) {
       if (stale() || surface.signal.aborted) return;
       renderCtl?.abort(); renderCtl = new AbortController(); // the rows this pass replaces let go of their listeners before it draws
       this._agentsHostsList = hostsList; // the refresh-all fan-out reads this
-      body.innerHTML = '';
       // ── 2.262.0 REDESIGN (user: 平铺缺分级看着累 + 指令环节孤立): three
       // tabs — Accounts (management home = the local roster), Machines (one
       // ACCORDION card per host, lazily probed on first expand), Instructions
       // (the agent-injection fields, no longer dangling at the bottom). ──
       const tab = ['accounts', 'machines', 'instructions'].includes(localStorage.getItem('vibespace.agentsTab')) ? localStorage.getItem('vibespace.agentsTab') : 'accounts';
+      const stays = tab === 'instructions' && adv.form && adv.form.parentNode === body ? adv.form : null;   // the instructions are on the page: they stay on it
+      for (const n of [...body.childNodes]) if (n !== stays) n.remove();
       const tabs = document.createElement('div');
       tabs.className = 'agents-tabs btn-bar'; // THE BUTTON-BAR RULE: in the 200 px rail every tab keeps its whole word and the strip wraps
       for (const [k, label] of [['accounts', t('Accounts')], ['machines', t('Machines') + (hostsList.length ? ` (${hostsList.length})` : '')], ['instructions', t('Instructions')]]) {
@@ -3812,7 +3813,7 @@ export function installManageAgents(App, ctx = {}) {
         b.onclick = () => { localStorage.setItem('vibespace.agentsTab', k); refresh(); };
         tabs.appendChild(b);
       }
-      body.appendChild(tabs);
+      body.prepend(tabs);
       // Header: ONE ⟳ Refresh-all (HUMAN-CLICK-initiated only, §ban-safety:
       // never wire this to any timer). Not shown on the Instructions tab.
       if (tab !== 'instructions') {
@@ -3994,7 +3995,8 @@ export function installManageAgents(App, ctx = {}) {
       // collapsed at the bottom of the machine stack). Layout: one labelled
       // field per injection surface; each nudge condition is a full sentence
       // with the number input embedded.
-      if (tab === 'instructions') {
+      if (tab === 'instructions' && adv.form) { adv.follow(); if (!stays) body.appendChild(adv.form); }
+      else if (tab === 'instructions') {
         const advEl = document.createElement('div'); // (lane dialog-yield r2: was `adv` — it SHADOWED the shell's unsaved guard `adv` above, so the guard's dirty test was set on this div and never asked)
         advEl.className = 'agents-adv agents-adv-tab';
         const body2 = document.createElement('div');
@@ -4076,6 +4078,7 @@ export function installManageAgents(App, ctx = {}) {
           // «Saved» only when the server has THIS press's words (the stale page's law): each key's answer is read from the store
           // (markLandedOnSave: true when its own words landed) — one «Not saved» when any did not; ONE answer per press: a later press
           // within the debounce speaks instead (one POST, one toast)
+          adv.follow();   // a box nobody touched never sends an older text over a newer one
           const press = adv.press = (adv.press || 0) + 1;
           const answers = [];
           for (const [key, ta] of tas) { const v = ta.value.trim(); this.settings.set(key, v); answers.push(markLandedOnSave(this.settings, key, ta, v)); }   // released only when the store's POST for the key LANDED with these words
@@ -4088,6 +4091,7 @@ export function installManageAgents(App, ctx = {}) {
             inp.value = v;
             this.settings.set(key, v); answers.push(markLandedOnSave(this.settings, key, inp, v));
           }
+          [...tas, ...numInputs].forEach(([, box], i) => { const sent = box.value; Promise.resolve(answers[i]).then((a) => { if ((a === 'landed' || a === null) && box.value === sent) drawn.set(box, sent); }); });   // saved: from now on it follows; a refused save leaves it the person's
           if (typeof this.settings.onSaveState !== 'function') { showToast(t('Saved — new/updated sessions receive it on their next turn')); return; }
           Promise.all(answers).then((got) => {
             if (adv.press !== press) return;
@@ -4096,10 +4100,20 @@ export function installManageAgents(App, ctx = {}) {
             // else 'other' — a box changed before the answer, or another door's words landed: no «Saved»; the box holds and closing asks
           });
         };
-        adv.dirty = () => tas.some(([key, ta]) => ta.isConnected && ta.value.trim() !== String(this.settings.get(key) || '').trim())
-          || tas.some(([key, ta]) => ta.isConnected && typeof this.settings.saveStateOf === 'function' && this.settings.saveStateOf(key) === 'failed')
-          || numInputs.some(([key, inp, schema]) => inp.isConnected && String(inp.value).trim() !== String(this.settings.get(key) ?? schema.default));
+        adv.dirty = () => { adv.follow(); return tas.some(([key, ta]) => ta.value.trim() !== String(this.settings.get(key) || '').trim())
+          || tas.some(([key, ta]) => typeof this.settings.saveStateOf === 'function' && this.settings.saveStateOf(key) === 'failed')
+          || numInputs.some(([key, inp, schema]) => String(inp.value).trim() !== String(this.settings.get(key) ?? schema.default)); };
         adv.save = () => { save.onclick(); return true; };
+        // drawn again: a box nobody touched since it was drawn (or saved) takes the words as they are saved now; a touched one stands
+        const drawn = new Map([...tas, ...numInputs].map(([, box]) => [box, box.value]));
+        const unsaved = (key) => typeof this.settings.saveStateOf === 'function' && !['idle', 'saved'].includes(this.settings.saveStateOf(key));   // on its way, or refused: still the person's
+        adv.follow = () => {
+          for (const [key, box, saved] of [...tas.map(([key, ta]) => [key, ta, this.settings.get(key) || '']), ...numInputs.map(([key, inp, schema]) => [key, inp, this.settings.get(key) ?? schema.default])]) {
+            if (box.value === drawn.get(box) && box.value !== String(saved)) box.value = saved;
+            if (box.value === String(saved) && !unsaved(key)) drawn.set(box, box.value);
+          }
+        };
+        adv.form = advEl;
         btnRow.appendChild(save);
         body2.appendChild(btnRow);
         advEl.appendChild(body2);
