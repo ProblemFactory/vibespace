@@ -219,7 +219,7 @@ await leg('③ a report on its way', async () => {
 });
 await leg('③ the prompt route fails after it composed the report', async () => {
   const src = read('src/agent-routes.js'), route = src.slice(src.indexOf("app.get('/api/agent/prompt-context'"), src.indexOf('// THE CONFIRM DOOR (lane report-mark-on-ack'));
-  ok(/reportUnsent = \(\) => ge\.reportsNotSent\?\.\(myCid, marks\); \}/.test(route) && /\} catch \(e\) \{ if \(reportUnsent && !res\.headersSent\) reportUnsent\(\); res\.json\(\{ success: true, context: '' \}\); \}\n\}\);\n$/.test(route), 'its answer goes out empty, so the engine hears that the report did not go (pinned in the route\'s own text)');
+  ok(/reportUnsent = \(\) => ge\.reportsNotSent\?\.\(myCid, marks\); \}/.test(route) && /\} catch \(e\) \{ if \(reportUnsent && !res\.headersSent\) reportUnsent\(\); res\.json\(\{ success: true, context: '' \}\); \}\n\}\); \}\);\n$/.test(route), 'its answer goes out empty, so the engine hears that the report did not go (pinned in the route\'s own text)');
 });
 await leg('③ a report that did not fit the answer of its turn', async () => {
   const scene = async (tag, ar) => {

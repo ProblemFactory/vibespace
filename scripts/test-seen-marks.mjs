@@ -509,7 +509,7 @@ console.log('§6 the Context read off the main thread (lane task-group-fanout): 
   for (const rig of [rigC, rigN]) rig.activeSessions.set('A', mkSession('A', work6));
   { const put0 = tasks._sigPut; tasks._sigPut = function (k, v) { return put0.call(this, k, { ...v, at: Date.now() }); }; }   // the age of an answer, from its landing
   await warmMembership(tasks, [work6]);   // B-55dc: membership's first reads landed before the synchronous CONTROL rig asks (road null = fs.promises)
-  const fresh = () => { for (const c of [tasks._sigCache, tasks._walkCache, tasks._resCache, tasks._keptFile]) if (c) c.clear(); };   // every turn reads (the 4 s TTL is not the subject)
+  const fresh = () => { for (const c of [tasks._sigCache, tasks._walkCache, tasks._resCache]) if (c) c.clear(); };   // every turn reads (the 4 s TTL is not the subject)
   // the new road's call, awaited (the route re-enters itself once the read settled); main-thread readdir under the fixture counted
   const callN = (route, id) => new Promise((resolve) => {
     const s = rigN.activeSessions.get(id);
@@ -639,7 +639,7 @@ const lateWorld = async (name, Manager = TaskGroupManager, worker = null) => {
   const fail = (...only) => settle((h) => h.no(Object.assign(new Error('timed out'), { safeFsTimeout: true, deadline: true })), only);
   const START = 'task-context', PROMPT = 'prompt-context';
   const ask = (rig, route, id, { source = '', confirm = false, keep = false } = {}) => new Promise((resolve) => {
-    if (!keep) for (const c of [tasks._sigCache, tasks._walkCache, tasks._resCache, tasks._keptFile]) if (c) c.clear();   // every call reads, but one that is asked with `keep`: within the four seconds of the read before
+    if (!keep) for (const c of [tasks._sigCache, tasks._walkCache, tasks._resCache]) if (c) c.clear();   // every call reads, but one that is asked with `keep`: within the four seconds of the read before
     const l = console.log, w = console.warn, log = (...a) => { routeLog.push(a.join(' ')); };
     console.log = log; console.warn = log;
     const headers = { authorization: 'Bearer ' + rig.activeSessions.get(id).agentToken, 'x-vibespace-conversation': `conversation-${id}`, ...(source ? { 'x-vibespace-source': source } : {}), ...(confirm ? { 'x-vibespace-confirm': '1', 'x-vibespace-hook-sent': String(Date.now()) } : {}) };
@@ -792,7 +792,7 @@ console.log('§6b a start that goes without its groups, or whose answer never ca
     const start = ask(rig, START, 'W', { source: 'compact', confirm: true });   // …and its answer goes to a hook that has given up
     while (!jobs.asked) await new Promise((r) => setImmediate(r));
     const prompt = (await ask(rig, PROMPT, 'W')).context;
-    if (slow) { late.add(dirA).add(dirB); for (const c of [tasks._sigCache, tasks._walkCache, tasks._resCache, tasks._keptFile]) if (c) c.clear(); }
+    if (slow) { late.add(dirA).add(dirB); for (const c of [tasks._sigCache, tasks._walkCache, tasks._resCache]) if (c) c.clear(); }
     free({ tell: (go) => go() });
     const back = (await start).context; await land();
     return { prompt, back, second: (await ask(rig, PROMPT, 'W')).context };
@@ -997,7 +997,7 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
     reword(V, g, S, 'read these first'); await V.land(); x.push(await k.prompt(), await k.prompt());
     return { x, S, g };
   };
-  const b1 = await both(W), b2 = await both(await world('f6c-both', [['it.x.abs && !owed.includes(it.x.abs) && (', 'it.x.abs && (']]));
+  const b1 = await both(W), b2 = await both(await world('f6c-both', [['it.x.abs && !late1.includes(it.x.abs) && (', 'it.x.abs && (']]));
   ok(whole(b1.x[1], b1.g) && row(b1.x[1], b1.S).includes(LATE) && isUpdate(b1.x[2]) && row(b1.x[2], b1.S).includes('read these first') && allOf(b1.x[2], NAMES) && none(b1.x[3]), 'a row that is edited in the turn its folder is read at last: its words and its list, once', short(b1.x.slice(1)));
   ok(isUpdate(b2.x[2]) && b2.x[2].split('leaf-00.md').length === 3, 'CONTROL (the list also compared file by file): the same files come twice, the second time as new', short(b2.x.slice(2, 3)));
 
@@ -1104,7 +1104,7 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
     for (const l of [V.asked, V.lists, V.sent]) l.length = 0; const open = closed(S); let seen = []; try { x.push(await n.start('startup', { keep: true }), await n.prompt(), await k.prompt()); seen = [...V.asked, ...V.lists, ...V.sent].filter((y) => y.includes(S)); } finally { open(); }
     x.push(await n.prompt(), await n.prompt(), await k.prompt()); return { x, S, g, seen };
   };
-  const AS_IT_WAS = [['!(h.on || []).some((p) => DOOR.blocked(p)) ? h : null; }', 'true ? h : null; }'], ["DOOR.blocked(x.abs); return res.some(shut)", 'false; return res.some(shut)']], NOT_ANSWERING = ' — its storage is not answering, not read';
+  const AS_IT_WAS = [['!(h.on || []).some((p) => DOOR.blocked(p)) && ', ''], ['out = (a, d = 0) => !!DOOR.blocked(a) || ', 'out = (a, d = 0) => ']], NOT_ANSWERING = ' — its storage is not answering, not read';
   const j1 = await justShut(W), j2 = await justShut(await world('f6c-shut-now', AS_IT_WAS)), NoShut = loadPatched('src/agent-routes.js', [['tasks.oweShut(g, x) : x);', 'x : x);']]), j3 = await justShut(await world('f6c-shut-owes'), NoShut), j4 = await justShut(await world('f6c-shut-known', [["(TC.chosenTell(it.row, it.x.kind) !== 'note' || no.has(it.x.abs))).map((it) => it.x.abs) : [];", 'false).map((it) => it.x.abs) : [];']]));
   ok(allOf(j1.x[0], NAMES) && whole(j1.x[1], j1.g) && row(j1.x[1], j1.S).endsWith(NOT_ANSWERING) && !j1.seen.length && none(j1.x[2]) && isUpdate(j1.x[4]) && allOf(j1.x[4], NAMES) && none(j1.x[5]), 'a mount that closes a moment after its folder was read, and a conversation that starts then: its row says that the storage does not answer, nothing is asked of it by anybody, and the whole list follows once it is open', { seen: j1.seen, x: short(j1.x.slice(1)) });
   ok(none(j1.x[3]) && none(j1.x[6]), '…and the conversation that had the list hears nothing of it, neither as it closes nor as it opens', short([j1.x[3], j1.x[6]]));
@@ -1213,15 +1213,15 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
     const cwd = await V.place('ages'), F = V.dir('ages-hung', 'f-one.md'), A = V.dir('ages-both', 'a-one.md'); V.group('Ages read', cwd, A); V.group('Ages late', cwd, F, A);
     const k = V.talk(cwd, ROUTES, { 'agents.contextUpdateDiffs': false }); V.late.add(F); const x = [await k.start()]; await tick(); fs.writeFileSync(path.join(A, 'a-two.md'), textOf(200, 3)); x.push(await k.prompt()); await V.fail(); await V.land(); return [x[0], x[1].slice(0, x[1].lastIndexOf('<vibespace-task-context>'))];   // (the group that was read comes first)
   };
-  const ag = await twoAges(W), agR = await twoAges(await world('f6c-ages', [['...(had > read ? {', '...(false ? {']]));
+  const ag = await twoAges(W), agR = await twoAges(await world('f6c-ages', [['if (!h || h.read <= read) this._turn.set(', 'if (true) this._turn.set(']]));
   ok(ag[0].includes('a-one.md') && !ag[0].includes('a-two.md') && ag[1].includes('a-one.md') && ag[1].includes('a-two.md'), 'one folder under two groups, whose reads are a turn apart: the table of the one that was read just now lists what that read saw', short(ag));
   ok(agR[1].includes('a-one.md') && !agR[1].includes('a-two.md'), 'CONTROL (the last one looked at wins): the group that was read is told the older list, and its mark says the newer', short(agR.slice(1)));
 
-  const queued = async (V) => {   // a folder's listing waits in the reader; another conversation's of the same folder is answered first, and a file comes in between
-    const c1 = await V.place('queue-one'), c2 = await V.place('queue-two'), A = V.dir('queue-both', 'a-one.md'), g = V.group('Queued', c1, A), k = V.talk(c1); V.group('Asked later', c2, A); const other = V.talk(c2);
+  const queued = async (V) => {   // a folder's listing waits in the reader; another conversation's of the same folder (told at another depth, so it is a question of its own) is answered first, and a file comes in between
+    const c1 = await V.place('queue-one'), c2 = await V.place('queue-two'), A = V.dir('queue-both', 'a-one.md'), g = V.group('Queued', c1, A), k = V.talk(c1); V.group('Asked later', c2, { path: A, tell: 'index' }); const other = V.talk(c2);
     V.late.add(A); const x = [await k.start()]; await tick(); V.late.delete(A); await other.prompt(); await tick(); fs.writeFileSync(path.join(A, 'a-two.md'), textOf(200, 3)); await V.land(); V.late.add(A); x.push(await k.prompt({ keep: true })); await V.fail(); await V.land(); x.push(await k.prompt()); return { x, told: V.whole(x[1], g) };
   };
-  const qu = await queued(W), quR = await queued(await world('f6c-queue', [['texts }, at: Date.now(), read, gen: landed(), full:', 'texts }, at, read, gen: landed(), full:']]));
+  const qu = await queued(W), quR = await queued(await world('f6c-queue', [['texts }, at: Date.now(), read, gen: landed(), full:', 'texts }, at, read, gen: landed(), full:'], ["const own = this._ofTurn('list', dir); if (own) return own;", '']]));
   ok(qu.told && qu.x[1].includes('a-two.md') && none(qu.x[2]), 'a listing that waited behind others is as new as its answer: what was listed before it does not stand in its place', short(qu.x));
   ok(quR.told && !quR.x.some((y) => y.includes('a-two.md')), 'CONTROL (as old as its question): the text has the older listing, the mark the newer, and the new file is never told', short(quR.x));
   const overtaken = async (V) => {   // the read of a table that was changed meanwhile ends when the table is as it was again
@@ -1263,11 +1263,11 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
     if (closes) { await other.prompt(); open = closed(mount); try { x.push(await k.prompt({ keep: true })); } finally { open(); } } else x.push(await k.prompt({ keep: true }));
     x.push(await k.prompt(), await k.prompt()); return x;
   };
-  const three3 = async (V, tag) => [await reopened(V, `${tag}-table`), await reopened(V, `${tag}-relative`, { relative: true }), await reopened(V, `${tag}-closes`, { closes: true })], keptOwed = (x) => x[1].includes(LATE) && none(x[2]) && none(x[3]) && isUpdate(x[4]) && allOf(x[4], NAMES) && none(x[5]), goneFor = (x) => x[1].includes(LATE) && !x.slice(2).some((y) => allOf(y, NAMES));
+  const three3 = async (V, tag) => [await reopened(V, `${tag}-table`), await reopened(V, `${tag}-relative`, { relative: true }), await reopened(V, `${tag}-closes`, { closes: true })], keptOwed = (x, i) => { const at = i === 2 ? 4 : 3; return x[1].includes(LATE) && isUpdate(x[at]) && allOf(x[at], NAMES) && x.slice(2).every((y, j) => j + 2 === at || none(y)); }, goneFor = (x) => x[1].includes(LATE) && !x.slice(2).some((y) => allOf(y, NAMES));
   const rp = await three3(W, 'reopen'), rpR = await three3(await world('f6c-reopen', [["return its.length ? its.some((it) => it.x.kind !== 'missing' && TC.chosenTell(it.row, it.x.kind) !== 'note') : lost;", 'return false;']]), 'reopen');
-  ok(rp.every(keptOwed), 'a list that is owed, and its mount closes: open again a moment later while what is kept says otherwise, or a relative row under it, or read in between and closed once more: quiet, and the whole list once it is read', rp.map(short));
+  ok(rp.every(keptOwed), 'a list that is owed, and its mount closes: open again a moment later while the read of a moment ago says otherwise, or a relative row under it, or read in between and closed once more: quiet, and the whole list in the first turn that finds it open', rp.map(short));
   ok(rpR.every(goneFor), 'CONTROLS (a debt ended by a row that gives no answer): the list is never told whole', rpR.map(short));
-  const rcR = await reopened(await world('f6c-recloses', [['!(h.on || []).some((p) => DOOR.blocked(p)) ? h : null; }', 'true ? h : null; }'], ['if (read((its[0] && its[0].x.abs) || p) && !its.some(out)) return false;', 'if (read((its[0] && its[0].x.abs) || p)) return false;']]), 'reclose', { closes: true });
+  const rcR = await reopened(await world('f6c-recloses', [['!(h.on || []).some((p) => DOOR.blocked(p)) && ', ''], ['if (read((its[0] && its[0].x.abs) || p) && !its.some(out)) return false;', 'if (read((its[0] && its[0].x.abs) || p)) return false;']]), 'reclose', { closes: true });
   ok(goneFor(rcR), 'CONTROL (a read of a moment ago is enough, closed or not): the same', short(rcR));
 
   // ── a relative row whose folder's mount closes; a storage whose answer is out; a row that a parent gives its child ──
@@ -1275,7 +1275,7 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
     const cwd = await V.place('rel'), base = V.dir('rel-base'), S = V.dir('rel-base/notes', ...NAMES), k = (V.group('Relative', cwd, { path: base, tell: 'note' }, 'notes'), V.talk(cwd)); V.late.add(S); const x = [await k.start(), await k.prompt()], open = closed(base);
     try { await V.land(); x.push(await k.prompt(), await k.prompt()); } finally { open(); } x.push(await k.prompt(), await k.prompt()); return { x, S };
   };
-  const re = await relative(W), reR = await relative(await world('f6c-row', [[").stood || 'blocked', none", ").never || 'blocked', none"], ['const owed = [...lateIn(held)], out', 'const owed = [...lateIn(held)].filter((p) => [...this._resCache.values()].some((r) => r.res.some((y) => y.abs === p))), out']]));
+  const re = await relative(W), reR = await relative(await world('f6c-row', [[").stood || 'blocked', none", ").never || 'blocked', none"], ['const owed = [...lateIn(held)], out', 'const owed = [...lateIn(held)].filter((p) => this._res(this._groupOf(tOrId)).some((y) => y.abs === p)), out']]));
   ok(row(re.x[1], re.S).includes(LATE) && none(re.x[2]) && none(re.x[3]) && isUpdate(re.x[4]) && allOf(re.x[4], NAMES) && none(re.x[5]), 'a relative row whose list is owed, and the mount above it closes: quiet meanwhile, and the whole list once it is read', short(re.x.slice(1)));
   const reA = await relative(await world('f6c-above', [["if (kind === 'add' && landed.some(", 'if (false && landed.some(']]));
   ok(isUpdate(reA.x[4]) && reA.x[4].split('leaf-00.md').length === 3, 'CONTROL (each row by itself): the row above it, told by its words alone, calls the same files new', short(reA.x.slice(4)));
@@ -1349,20 +1349,20 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
     fs.writeFileSync(path.join(I, 'README.md'), 'other words of the key file'); V.asked.length = 0; x.push(await k.prompt(), await k.prompt()); asks.push(...V.asked);
     const y = [await V.talk(cwd).start()], reader = V.tasks._mirrorFs; try { V.tasks._mirrorFs = () => null; y.push(await V.talk(cwd).start()); } finally { V.tasks._mirrorFs = reader; } return { x, y, g, asks: [...new Set(asks.map((l) => l.replace(V.root, '…')))], dirs: [R, N, X, P] };
   };
-  const E = await world('f6e'), kd = await kinds(E), SAID = ['the words of the key file', 'the words of the second', 'the words of the brief'], OLD_ROAD = { table: [['for (const r of reads) r.fill();', ''], ['answered: new Set(facts.keys()) }); fill();', 'answered: new Set(facts.keys()) });'], ['for (const t of [...list, ...fresh]) {', 'for (const t of []) {']], size: [['if (at4s(kept) && kept.st) return kept.st;', '']], words: [['if (at4s(kept) && kept.text && !DOOR.blocked(abs)) return kept.text;', '']] };
+  const E = await world('f6e'), kd = await kinds(E), SAID = ['the words of the key file', 'the words of the second', 'the words of the brief'], Off = await world('f6e-off', [['this._turnIs(this._sigReader() ? new Map() : null, fn)', 'this._turnIs(null, fn)']]);
   ok(E.whole(kd.x[0], kd.g) && ['r-one.md', 'n-one.md', 'i-two.md', 'x-one.md', 'p-one.md', 'size.md', ...SAID].every((w) => kd.x[0].includes(w)) && kd.x[0].includes('kinds-gone — (no note yet) — not there now') && none(kd.x[1]) && isUpdate(kd.x[2]) && kd.dirs.every((d) => kd.x[2].includes(`${d}/z-new.md`)) && E.whole(kd.x[3], kd.g) && kd.x[3].includes('other words of the key file') && none(kd.x[4]),
     'a table with every kind of row (relative, by names, with its key files, whole, one file, one that is gone, a shared one, a parent\'s): told, quiet, its new files as changes, its key file\'s new words', short(kd.x));
   ok(kd.asks.length === 0, '…and in none of those turns does the main thread ask a disk for anything under the folders of the rows', kd.asks);
   ok(kd.y[0].length > 0 && kd.y[0] === kd.y[1], '…and the text is the one that the main thread\'s own reading gives, byte for byte', kd.y.map((y) => B(y)));
-  for (const [what, cuts] of Object.entries(OLD_ROAD)) { const o = await kinds(await world(`f6e-${what}`, cuts)); ok(o.asks.length > 0 && o.x[0].includes('n-one.md'), `CONTROL (${what} as before): the main thread asks`, o.asks.slice(0, 3)); }
+  const kO = await kinds(Off); ok(kO.x[0].includes('n-one.md') && ['statSync', 'openSync'].every((f) => kO.asks.some((l) => l.startsWith(f))), 'CONTROL (a hook\'s call that is no turn): the main thread asks what the rows are, and for their words', kO.asks.slice(0, 3));
 
   const aged = async (V) => {   // a read of three and a half seconds ago, before a turn that may wait a second for another group's
-    const T = V.tasks, cwd = await V.place('aged'), g = V.group('Aged', cwd, V.dir('aged-notes', 'a-one.md')); await V.talk(cwd).start(); for (const c of [T._sigCache, T._resCache]) for (const h of c.values()) h.at -= 3500;
+    const T = V.tasks, cwd = await V.place('aged'), g = V.group('Aged', cwd, V.dir('aged-notes', 'a-one.md')); await V.talk(cwd).start(); for (const c of [T._sigCache, T._rowsWere]) for (const h of c.values()) h.at -= 3500;
     const now = T.readSignatures([g], { boundMs: 1 }), waits = T.readSignatures([g], { boundMs: 1000 }); await waits; return [now === null, waits !== null];
   };
   const ad = await aged(E), adR = await aged(await world('f6e-aged', [['Date.now() - h.at < 4000 - margin;', 'true;']]));
   ok(ad.join() === 'true,true', 'a read that will be too old behind the wait of its turn is made anew with the others; one that stays fresh until then is not', ad);
-  ok(adR.join() === 'true,false', 'CONTROL (fresh as it is asked): it is not, so its row would be asked for on the main thread', adR);
+  ok(adR.join() === 'true,false', 'CONTROL (fresh as it is asked): it is not, so the turn would find it too old and go without its group', adR);
 
   const unknown = async (V, by, routesMod = ROUTES) => {   // nobody ever read the row: `by` = the folder itself, or a relative row whose base it is
     const cwd = await V.place(`unknown-${by}`), base = V.dir(`unknown-${by}-base`), S = V.dir(`unknown-${by}-base/notes`, ...NAMES), O = V.dir(`unknown-${by}-read`, 'o-one.md'), F = by === 'base' ? base : S, g = V.group(`Unknown ${by}`, cwd, ...(by === 'base' ? [{ path: base, tell: 'note' }, { path: 'notes', tell: 'names', note: 'the minutes' }] : [{ path: S, tell: 'names', note: 'the minutes' }]), O), k = V.talk(cwd, routesMod);
@@ -1412,7 +1412,7 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
     for (const f of [at, at.replace('openSync', 'accessSync')]) V.faults.set(f, 'EACCES'); x.push(await k.prompt(), await k.prompt(), await V.talk(cwd).start()); V.faults.clear();   // (the file itself is as it was: a permission moves neither its size nor its time)
     return { x, g, S, part: ` — the machine "${HOST}" could not read a part of it (CLAUDE.md) — ` };
   };
-  const NoWord = await world('f6e-unopened', null, [["if (FORBIDDEN.has(e && e.code)) { t.no = true;", "if (false) { t.no = true;"]]), NoAsk = await world('f6e-unasked', null, [['try { fs.accessSync(p, fs.constants.R_OK); t = {', 'try { t = {']]);
+  const NoWord = await world('f6e-unopened', null, [['if (no || FAULTY.has(e && e.code)) {', 'if (false) {']]), NoAsk = await world('f6e-unasked', null, [['try { fs.accessSync(p, fs.constants.R_OK); t = {', 'try { t = {']]);
   for (const tell of ['index', 'contents']) {
     const u = await unopened(E, `unopened-${tell}`, tell), uR = await unopened(NoWord, `unopened-${tell}`, tell), uK = await unopened(NoAsk, `unopened-${tell}`, tell), said = (x) => x.includes('the words that may be read'), shutNow = (x, S) => row(x, S).includes(u.part) && said(x) && !x.includes('the words that may not');
     ok(E.whole(u.x[0], u.g) && row(u.x[0], u.S).includes(u.part) && said(u.x[0]) && /^\s*CLAUDE\.md — may not be read \(permission denied\)$/m.test(u.x[0]) && !u.x[0].includes('[over the injection budget') && none(u.x[1]) && !none(u.x[2]) && said(u.x[2]) && u.x[2].includes('the words that may not') && !u.x[2].includes(u.part) && none(u.x[3]), `a file whose words are told (${tell}) and that may not be opened: its row names it, the other's words stand, and it is told again once it opens`, masked(u.x));
@@ -1442,9 +1442,9 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
     const n = `crossed-${first}`, one = await V.place(n), two = await V.place(`${n}-else`), S = V.dir(`${n}-shut`, ...NAMES), F = V.dir(`${n}-hung`, 'f-one.md'), g = V.group(`Crossed ${first}`, one, { path: S, tell: first }, F), k = V.talk(one), o = (V.group(`Crossed else ${first}`, two, { path: S, tell: first === 'note' ? 'names' : 'note' }), V.talk(two)), at = `readdirSync ${S}`;
     V.faults.set(at, 'EACCES'); V.late.add(F); const x = [await k.start()]; await tick(); const y = await o.start(); await V.land(); V.late.add(F).add(S); V.asked.length = 0; x.push(await k.prompt({ keep: true })); const asks = V.asked.length; await V.land(); x.push(await k.prompt()); V.faults.delete(at); x.push(await k.prompt(), await k.prompt()); return { x, y, g, S, asks };
   };
-  const NO = 'may not read it (permission denied)', cn = await crossed(E, 'names'), cw = await crossed(E, 'note'), cnR = await crossed(await world('f6e-lesser', [['no: h.fact.no || (same && !!before.no && h.deep < REFUSED_AT[h.fact.kind]), deep:', 'no: h.fact.no, deep:']]), 'names'), cwR = await crossed(await world('f6e-deeper', [['(refuses(known(a), deep.get(a)) || noStat(a))', '(!!(known(a) || {}).no || noStat(a))']]), 'note');
+  const NO = 'may not read it (permission denied)', cn = await crossed(E, 'names'), cw = await crossed(E, 'note'), cnR = await crossed(await world('f6e-lesser', [["no: stands('no'),", 'no: h.fact.no,']]), 'names'), cwR = await crossed(await world('f6e-deeper', [['no = (a) => refuses(known(a), deep.get(a)) || noStat(a);', 'no = (a) => !!(known(a) || {}).no || noStat(a);']]), 'note');
   ok(none(cn.x[0]) && E.whole(cn.x[1], cn.g) && cn.x[1].includes(NO) && !cn.y.includes(NO) && !cn.asks && none(cn.x[2]) && isUpdate(cn.x[3]) && allOf(cn.x[3], NAMES) && quietOf(cn.x[3]) && none(cn.x[4]), 'a folder that may not be listed, by its files\' names in one group and by its words in another, which asks later and hears of no refusal: the first still says so, asks nothing on the main thread, and has the list once it opens', { asks: cn.asks, x: masked(cn.x), y: masked([cn.y]) });
-  ok(!cnR.x[1].includes(NO) && cnR.asks > 0, 'CONTROL (the newest answer, whatever it was asked for): it counts as readable, and the main thread lists it', { asks: cnR.asks, x: masked(cnR.x.slice(1, 2)) });
+  ok(!cnR.x[1].includes(NO) && row(cnR.x[1], cnR.S).includes('no listing read yet'), 'CONTROL (the newest answer, whatever it was asked for): it counts as readable, and as one whose list nobody read yet', masked(cnR.x.slice(1, 2)));
   ok(none(cw.x[0]) && E.whole(cw.x[1], cw.g) && !cw.x[1].includes(NO) && cw.y.includes(NO) && cw.x.slice(2).every(none), '…and the other way round: the row told by its words says nothing of a refusal it did not ask for, and hears nothing as the folder opens', { x: masked(cw.x), y: masked([cw.y]) });
   ok(cwR.x[1].includes(NO), 'CONTROL (any refusal of the path): it says one that its mark does not hold', masked(cwR.x.slice(1, 2)));
   const twoDepths = async (V) => {   // the same within one read: a file by its words, and by its name as a relative row, which asks later
@@ -1459,8 +1459,8 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
     const cwd = await V.place('shared-too'), far = await V.place('shared-too-far'), F = path.join(V.dir('shared-too-files', 'brief.md'), 'brief.md'), o = V.group('Shared too', far, { path: F, tell: 'names', share: 'ro' }), g = V.group('Shared to', cwd, { path: F, tell: 'contents' }, { ref: o }), k = V.talk(cwd), at = `openSync ${F}`;
     V.faults.set(at, 'EACCES'); V.tasks._resCache.clear(); V.asked.length = 0; const x = [await k.start(), await k.prompt()], asks = V.asked.length; V.faults.delete(at); x.push(await k.prompt()); return { x, g, asks };
   };
-  const so = await sharedToo(E), soR = await sharedToo(await world('f6e-shared-too', [["if (fact.kind === 'file') put(abs, { st:", "if (fact.kind === 'file' && !fact.no) put(abs, { st:"]]));
-  ok(E.whole(so.x[0], so.g) && so.x[0].includes(NO) && none(so.x[1]) && !none(so.x[2]) && so.asks === 0 && soR.asks > 0, 'a file that may not be opened, by its words here and by its name in a group that shares it: the one row says so, the other its size, and the main thread asks nothing; CONTROL (its size not kept): it asks', { asks: [so.asks, soR.asks], x: masked(so.x) });
+  const NO_SIZE = 'size not read now', so = await sharedToo(E), soR = await sharedToo(await world('f6e-shared-too', [["if (fact.kind === 'file') this._forTurn('size'", "if (fact.kind === 'file' && !fact.no) this._forTurn('size'"]]));
+  ok(E.whole(so.x[0], so.g) && so.x[0].includes(NO) && none(so.x[1]) && !none(so.x[2]) && so.asks === 0 && !so.x[0].includes(NO_SIZE) && soR.x[0].includes(NO_SIZE), 'a file that may not be opened, by its words here and by its name in a group that shares it: the one row says so, the other its size, and the main thread asks nothing; CONTROL (its size not kept): that row has none to tell', { asks: so.asks, x: masked([...so.x, soR.x[0]]) });
 
   // ── the change of a refusal is told by the row that sees it, and by no other ──
   const nested = async (V, name, rows, at) => {   // `at` opens and closes again
@@ -1468,7 +1468,7 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
     const x = [await k.start(), await k.prompt()]; V.faults.clear(); x.push(await k.prompt(), await k.prompt()); for (const y of f.flatMap((y) => [y, y.replace('openSync', 'accessSync')])) V.faults.set(y, 'EACCES'); x.push(await k.prompt(), await k.prompt()); V.faults.clear(); return { x, g, T, D };
   };
   const INNER = [(T, D) => [{ path: T, tell: 'names' }, { path: D, tell: 'names' }], (T, D) => `readdirSync ${D}`], WORDS = [(T, D) => [{ path: T, tell: 'names' }, { path: D, tell: 'note' }], INNER[1]], ONE = [(T) => [{ path: T, tell: 'names' }, { path: path.join(T, NAMES[0]), tell: 'contents' }], (T) => `openSync ${path.join(T, NAMES[0])}`];
-  const ni = await nested(E, 'inner', ...INNER), niR = await nested(await world('f6e-inner', [['if (!b.has(k) && !underTurned(abs(k)))', 'if (!b.has(k))']]), 'inner', ...INNER), nested1 = (y, at) => at.every((i) => isUpdate(y.x[i]) && quietOf(y.x[i])) && none(y.x[1]) && none(y.x[3]) && none(y.x[5]);
+  const ni = await nested(E, 'inner', ...INNER), niR = await nested(await world('f6e-inner', [["if (kind !== 'upd' && underTurned(ap, it.x.abs)) continue;", '']]), 'inner', ...INNER), nested1 = (y, at) => at.every((i) => isUpdate(y.x[i]) && quietOf(y.x[i])) && none(y.x[1]) && none(y.x[3]) && none(y.x[5]);
   ok(nested1(ni, [2, 4]) && ni.x[2].includes('deep-one.md') && row(ni.x[4], ni.D).includes(NO) && [2, 4].every((i) => !ni.x[i].includes('leaf-')), 'a folder and one inside it, both by names, and the inner one opens and closes: its own row says it, the outer one is not told again, and hears of no new or removed file', masked(ni.x));
   ok(/ — removed [^\n]*deep-one\.md/.test(niR.x[4]), 'CONTROL (what lies under it compared like any other file): the outer row says that they were removed', masked(niR.x.slice(4)));
   const nw = await nested(E, 'words', ...WORDS), nwR = await nested(await world('f6e-words-no', [['...at.filter((it) => it.x.no || opens || !sees.length)]', '...at]']]), 'words', ...WORDS);
@@ -1515,22 +1515,22 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
   const ts = await twoSteps(E), tsR = await twoSteps(await world('f6e-steps', TWO)), listed = (x) => x.split('\n').some((l) => /^\s*- leaf-00\.md/.test(l));
   ok(E.whole(ts.x[0], ts.g) && listed(ts.x[0]) && !ts.x[0].includes('0 files below') && none(ts.x[1]), 'a folder that stands in the table twice, by its words and as a relative row with its files: the row with its files has them', short(ts.x));
   ok(!listed(tsR.x[0]) && tsR.x[0].includes(' — 0 files below'), 'CONTROL (known once it is asked what stands there): the row says that it is empty', short(tsR.x));
-  const lastWord = async (V) => {   // a parent's table asks only what stands there, and that answer comes last
-    const cwd = await V.place('word'), far = await V.place('word-far'), base = V.dir('word-base'), S = V.dir('word-base/notes', ...NAMES), P = V.group('Word parent', far, S, { path: V.dir('word-given', 'w-one.md'), tell: 'names', children: true }), g = V.group('Word', cwd, { path: base, tell: 'note' }, 'notes'); V.tasks.update(g, { parents: [P] }); const k = V.talk(cwd);
+  const lastWord = async (V) => {   // a parent's own row, over which a relative one stands that the child is told: that table asks only what stands there, and its answer comes last
+    const cwd = await V.place('word'), far = await V.place('word-far'), base = V.dir('word-base'), S = V.dir('word-base/notes', ...NAMES), P = V.group('Word parent', far, S, { path: path.basename(V.dir('word-base/notes/kept', 'w-one.md')), tell: 'names', children: true }), g = V.group('Word', cwd, { path: base, tell: 'note' }, 'notes'); V.tasks.update(g, { parents: [P] }); const k = V.talk(cwd);
     V.late.add(base).add(S); const x = [await k.start()]; V.late.delete(S); await V.land(base); await tick(); await V.land(S); V.late.add(base).add(S); x.push(await k.prompt({ keep: true })); await V.land(); x.push(await k.prompt()); return { x, g };   // (told by that read: the next one does not answer in time)
   };
   const lw = await lastWord(E), lwR = await lastWord(await world('f6e-word', [['...(was && was.full ? (full ?', '...(was && was.full && full ? (full ?']]));
   ok(none(lw.x[0]) && E.whole(lw.x[1], lw.g) && allOf(lw.x[1], NAMES) && none(lw.x[2]), '…and an answer that says only what stands there takes no list away, however late it comes', short(lw.x));
   ok(!allOf(lwR.x[1], NAMES), 'CONTROL (the last answer counts whole): the list is gone from the text', short(lwR.x));
 
-  // ── a table that is older than what another read saw since ──
+  // ── a read that is out for long, and what another one saw since ──
   const newerTable = async (V) => {   // a child group's read hangs on another folder; its parent's row (the parent's own: the child tells nothing of it) was not there when that read began
     const cwd = await V.place('older'), X = V.at('older-row'), F = V.dir('older-hung', 'f-one.md'), P = V.group('Older parent', cwd, { path: X, tell: 'names' }, { path: V.dir('older-given', 'g-one.md'), tell: 'names', children: true }), c = V.group('Older child', cwd, F); V.tasks.update(c, { parents: [P] }); const k = V.talk(cwd);
     V.late.add(F); const x = [await k.start()]; await tick(); V.dir('older-row', 'x-new.md'); x.push(await k.prompt()); await V.fail(); await V.land(); x.push(await k.prompt(), await k.prompt()); return { x, P, X };
   };
-  const nt = await newerTable(E), ntR = await newerTable(await world('f6e-older', [['(h ? w.at > h.at && w.deep >= (h.deep || 0) :', '(h ? false :']])), news = (x) => x.some((y) => / — new [^\n]*x-new\.md/.test(y));
+  const nt = await newerTable(E), ntR = await newerTable(await world('f6e-older', [['were.delete(abs); were.set(abs, {', "if (before.kind === 'missing') return; were.delete(abs); were.set(abs, {"]])), news = (x) => x.some((y) => / — new [^\n]*x-new\.md/.test(y));
   ok(E.whole(nt.x[0], nt.P) && row(nt.x[0], nt.X).endsWith(' — not there now') && news(nt.x), 'a folder that comes while a child group\'s read is still out: the file in it is told as new', short(nt.x));
-  ok(!news(ntR.x), 'CONTROL (the table as that read knew it, laid last): nobody tells it, and the mark says told', short(ntR.x));
+  ok(!news(ntR.x), 'CONTROL (its first answer kept over a later one): nobody tells it, and the mark says told', short(ntR.x));
   const editedBack = async (V) => {   // a row is taken away while the read is out, that read ends, and the row is back
     const cwd = await V.place('edited'), F = V.dir('edited-slow', 'f-one.md'), A = V.dir('edited-row', 'a-one.md'), g = V.group('Edited', cwd, F, A), k = V.talk(cwd), ctx = V.tasks.get(g).ctx, x = [await k.start()];
     V.late.add(F); x.push(await k.prompt()); V.tasks.update(g, { ctx: ctx.filter((r) => r.path !== A) }); await V.land(); V.tasks.update(g, { ctx }); V.late.add(F); x.push(await k.prompt({ keep: true })); await V.land(); x.push(await k.prompt(), await k.prompt()); return { x, g };
@@ -1540,17 +1540,36 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
   ok(/ — removed [^\n]*a-one\.md/.test(ebR.x.join('\n')), 'CONTROL (the read kept as the first table\'s answer): the agent hears that its file was removed', short(ebR.x));
   const dropped = async (V) => {   // a storage's answer that lands while a turn waits drops every table that is kept
     const T = V.tasks, cwd = await V.place('dropped'), a = V.group('Dropped read', cwd, V.dir('dropped-one', 'a-one.md')), b = V.group('Dropped asked', cwd, V.dir('dropped-two', 'b-one.md')); await V.talk(cwd).start(); T._sigCache.delete(T._sigKey(T.get(b)));
-    const wait = T.readSignatures([a, b], { boundMs: 1 }); for (const c of [T._resCache, T._walkCache, T._sigCache]) c.clear(); await wait; V.asked.length = 0; T.keepOwed(a, null, ''); return V.asked.length;
+    const wait = T.readSignatures([a, b], { boundMs: 1 }); for (const c of [T._resCache, T._walkCache, T._sigCache]) c.clear(); await wait; V.asked.length = 0; const laid = T.inTurn(() => { T.keepOwed(a, null, ''); return T._res(T.get(a)).map((y) => y.kind).join(); }); return [V.asked.length, laid];
   };
-  const dr = [await dropped(E), await dropped(await world('f6e-dropped', [['for (const t of [...list, ...fresh]) {', 'for (const t of []) {']]))];
-  ok(dr[0] === 0 && dr[1] > 0, 'a storage\'s answer that lands while a turn waits: the tables of the groups that were fresh are laid again from what was read, and the main thread asks nothing; CONTROL (left to the next one who asks): it asks', dr);
+  const dr = [await dropped(E), await dropped(Off)];
+  ok(dr[0].join() === '0,dir,dir' && dr[1][0] > 0, 'a storage\'s answer that lands while a turn waits: the tables are laid over what was read, whatever was dropped, and the main thread asks nothing; CONTROL (no turn): it asks', dr);
 
   const added = async (V) => {   // a row is added while a turn waits: another group's shared one, which nobody asked of
     const T = V.tasks, cwd = await V.place('added'), far = await V.place('added-far'), a = V.group('Added to', cwd, V.dir('added-one', 'a-one.md')), b = V.group('Added', far, { path: V.dir('added-two', 'b-one.md'), tell: 'names', share: 'ro' });
-    const wait = T.readSignatures([a], { boundMs: 1 }); T.update(a, { ctx: [...T.get(a).ctx, { ref: b }] }); T._resCache.clear(); await wait; V.asked.length = 0; T.keepOwed(a, null, ''); return V.asked.length;
+    const wait = T.readSignatures([a], { boundMs: 1 }); T.update(a, { ctx: [...T.get(a).ctx, { ref: b }] }); T._resCache.clear(); await wait; V.asked.length = 0; T.inTurn(() => T.keepOwed(a, null, '')); return V.asked.length;
   };
-  const adds = [await added(E), await added(await world('f6e-added', [['for (const t of [...list, ...fresh]) {', 'for (const t of fresh) {']]))];
-  ok(adds[0] === 0 && adds[1] > 0, 'a table that is changed while its turn waits is laid from what is known, and the main thread asks nothing; CONTROL (laid as it was listed when the read began): it asks', adds);
+  const adds = [await added(E), await added(Off)];
+  ok(adds[0] === 0 && adds[1] > 0, 'a table that is changed while its turn waits is laid from what is known, and the main thread asks nothing; CONTROL (no turn): it asks', adds);
+  const joined = async (V) => {   // a conversation is put in a group while its turn waits for another's folder
+    const cwd = await V.place('joined'), F = V.dir('joined-slow', 'f-one.md'), k = (V.group('Joined first', cwd, F), V.talk(cwd)); V.late.add(F); const p = k.start(), g = V.group('Joined later', cwd, V.dir('joined-two', 'b-one.md')); V.tasks._resCache.clear(); V.asked.length = 0; const x = [await p], asks = V.asked.length; await V.land(); x.push(await k.prompt()); return { x, g, asks, in: V.whole };
+  };
+  const jo = await joined(E), joR = await joined(Off);
+  ok(jo.asks === 0 && waitsLine(jo.x[0]).length === 1 && waitsLine(jo.x[0])[0].includes(jo.g) && E.whole(jo.x[1], jo.g) && jo.x[1].includes('b-one.md'), 'a group that is given to a conversation while its turn waits: that turn asks nothing of its rows on the main thread and names it as still to come, and the next one tells it', { asks: jo.asks, x: short(jo.x) });
+  ok(joR.asks > 0, 'CONTROL (no turn): the main thread asks what its rows are', joR.asks);
+  const forOthers = async (V) => {   // a turn that knows nothing of the rows yet writes the store: a start's conversation joins its group there
+    const T = V.tasks, cwd = await V.place('others'), S = V.dir('others-notes', 'a-one.md'), g = V.group('Others', cwd, { path: S, tags: ['notes'], tell: 'names' }), queue = T._queueMirror, md = [], page = () => T.list().find((v) => v.id === g).ctxRes.map((y) => y.kind).join(), out = { S, before: page(), md };
+    T._queueMirror = (id, dir, text) => { if (id === g) md.push(text); }; try { T.inTurn(() => { out.own = T._res(T.get(g)).map((y) => y.kind).join(); out.page = page(); T.update(g, { objective: 'other words of the rule' }); out.still = T._res(T.get(g)).map((y) => y.kind).join(); }); } finally { T._queueMirror = queue; } return out;
+  };
+  const others = await forOthers(E), othersR = await forOthers(await world('f6e-others', [['    if (this._turn) return this._turnIs(null, () => this._syncTaskMd(t));\n', ''], ['    if (this._turn) return this._turnIs(null, () => this._view(t));\n', '']])), mdHas = (y) => y.md.length === 1 && y.md[0].includes('other words of the rule') && y.md[0].includes(`- ${y.S}/ — `);
+  ok(others.own === 'reading,reading' && others.still === others.own && others.before === 'dir,dir' && others.page === others.before && mdHas(others), 'what a turn did not read is not read for that turn alone: a page\'s list and a TASK.md that are made in the middle of it say what stands there', { own: others.own, page: others.page, md: others.md.length });
+  ok(othersR.page !== 'dir,dir' && !mdHas(othersR), 'CONTROL (made by what the turn knows): every page, and the file, have a table of rows nobody read', { page: othersR.page, md: othersR.md.length });
+  const sameWords = async (V) => {   // a parent gives a relative row with the words of one of the group's own, which leads nowhere: every place it could mean is a row of its own, and is known before the folder it stands behind
+    const cwd = await V.place('words-twice'), far = await V.place('words-twice-far'), A = V.dir('words-twice-own', 'o-one.md'), B0 = V.dir('words-twice-given', 'p-one.md'), P = V.group('Words given', far, { path: B0, tell: 'note' }, { path: 'pages', tell: 'names', children: true }), g = V.group('Words twice', cwd, ...[A, cwd, '~'].map((d) => `${d}/pages`), { path: A, tell: 'note' }, 'pages');
+    V.dir('words-twice-given/pages', 'g-one.md'); V.tasks.update(g, { parents: [P] }); return { x: [await V.talk(cwd).start()], g };
+  };
+  const wt = await sameWords(E), wtR = await sameWords(await world('f6e-same-words', [['(g === t || r.children === true || TC.SHARES.includes(r.share))', 'this._toldRows(t, { resOf }).some((it) => (it.from || t) === g && it.row.path === r.path)']]));
+  ok(E.whole(wt.x[0], wt.g) && wt.x[0].includes('g-one.md') && !wtR.x[0].includes('g-one.md'), 'a parent gives a row by the same words as one of the group\'s own that leads nowhere: its folder is read and told; CONTROL (asked for once it is told, and it is told once it was read): never', short([...wt.x, ...wtR.x]));
 
   // ── a mount that is closed: what stands under it, and what a text that takes the place of the earlier ones says of it ──
   const underShut = async (V) => {   // a relative row below a base that is told by its words: one conversation has the list, another begins meanwhile
@@ -1584,7 +1603,7 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
   const wo = await wordsWhole(E), woR = await wordsWhole(await world('f6e-words-whole', [['if (unsaid.size) sig =', 'if (false) sig =']]));
   ok(row(wo.x[0], wo.S).includes(NO) && E.whole(wo.x[1], wo.g) && row(wo.x[1], wo.S).endsWith(NOT_ANSWERING) && none(wo.x[2]) && isUpdate(wo.x[3]) && row(wo.x[3], wo.S).includes(NO) && none(wo.x[4]), 'the same, and the group is told whole while the mount is closed: once it is open and that row still may not be read, the row says so again', masked(wo.x));
   ok(woR.whole(woR.x[1], woR.g) && none(woR.x[3]) && none(woR.x[4]), 'CONTROL (held as said before): the newest text says that the storage does not answer, and nothing more ever comes', masked(woR.x.slice(1)));
-  const bo = await twoFaults(E), boR = await twoFaults(await world('f6e-both', [["kind: 'blocked', no: false, unread: false", "kind: 'blocked'"], ['no = (a) => !DOOR.blocked(a) && (', 'no = (a) => (']]));
+  const bo = await twoFaults(E), boR = await twoFaults(await world('f6e-both', [["x.abs && out(x.abs, deep.get(x.abs)) ? { ...x, kind: 'blocked' } : ", '']]));
   ok(bo.x[0].includes('may not read it (permission denied)') && row(bo.y, bo.S).endsWith(NOT_ANSWERING) && bo.x.slice(1).every(none), 'a folder that may not be read, and its mount closes: a conversation that begins then hears that the storage does not answer; the one that was told hears nothing', masked([bo.x[0], bo.y, ...bo.x.slice(1)]));
   ok(!row(boR.y, boR.S).endsWith(NOT_ANSWERING), 'CONTROL (the refusal of before kept): it hears of a permission', masked([boR.y]));
 
@@ -1594,9 +1613,96 @@ console.log('§6c a folder that is late twice in a row: its group is told withou
     try { SP.setRoots([{ root: S, kind: 'storage', name: 'placed' }]); T._facts = { ...facts, get: (op, q) => (op === 'stat' && q.path === S ? fact : { ok: true, result: [{ path: 'last-read.md', size: 1, mtime: 1 }] }), askedAt: () => 5 }; return { x: [await k.start(), await k.prompt()], S }; } finally { SP.setRoots([]); T._facts = facts; V.faults.clear(); }
   };
   const GONE = { ok: true, result: { isDirectory: true, isFile: false, size: 0, mtimeMs: 1 } }, DENIED = { ok: false, code: 'EACCES' }, sn = await stored(E, DENIED, 'stored-no'), sg = await stored(E, GONE, 'stored-gone');
-  const snR = await stored(await world('f6e-stored-no', [[' || noStat(a));', ');']]), DENIED, 'stored-no'), sgR = await stored(await world('f6e-stored-gone', [["none(f) ? (f.no ? stood(a) : 'missing') :", 'none(f) && f.no ? stood(a) :']]), GONE, 'stored-gone');
+  const snR = await stored(await world('f6e-stored-no', [[' || noStat(a);', ';']]), DENIED, 'stored-no'), sgR = await stored(await world('f6e-stored-gone', [["none(f) ? (f.no ? stood(a) : 'missing') :", 'none(f) && f.no ? stood(a) :']]), GONE, 'stored-gone');
   ok(sn.x[0].includes('may not read it (permission denied)') && none(sn.x[1]) && !snR.x[0].includes('permission denied'), 'a storage that this machine may not look at says so; CONTROL (its answer taken as none): it is «not answering»', masked([...sn.x, snR.x[0]]));
   ok(row(sg.x[0], sg.S).endsWith(' — not there now') && none(sg.x[1]) && !row(sgR.x[0], sgR.S).endsWith(' — not there now'), 'a storage folder that is gone, while the answer kept of it still has it: what the turn\'s own read saw counts; CONTROL (the kept answer): it is told as if it stood', short([...sg.x, sgR.x[0]]));
+
+  // ── a table is that of ONE group: how far it asks is a part of it ──
+  const samePaths = async (V, order, code = 'EACCES', says = NO) => {   // two groups of one conversation with the same rows, one by the files' names and one by its words, over a folder that may be looked at and not listed
+    const n = `same-${order[0]}-${code}`, cwd = await V.place(n), S = V.dir(`${n}-shut`, ...NAMES), g = order.map((tell) => V.group(`Same ${tell} ${n}`, cwd, { path: S, tell })), k = V.talk(cwd), at = `readdirSync ${S}`; V.faults.set(at, code); V.asked.length = 0;
+    const x = [await k.start(), await k.prompt()], asks = V.asked.length; V.faults.delete(at); x.push(await k.prompt(), await k.prompt()); return { x, g, asks, no: x[0].split(says).length - 1, plain: x[0].split('\n').filter((l) => l.trim() === `- ${S}/ — (no note yet)`).length };
+  };
+  const ByPaths = await world('f6e-by-paths', [['[r.path, deepOf(r.tell)]', 'r.path']]);
+  for (const order of [['names', 'note'], ['note', 'names']]) {
+    const s = await samePaths(E, order), sR = await samePaths(ByPaths, order);
+    ok(E.whole(s.x[0], ...s.g) && s.no === 1 && s.plain === 1 && !s.asks && none(s.x[1]) && isUpdate(s.x[2]) && allOf(s.x[2], NAMES) && quietOf(s.x[2]) && none(s.x[3]), `two groups with the same rows at two depths (made ${order.join(' first, then ')}): the one that asks for the names says that they may not be read, the other its words alone, and the list comes once it opens`, { asks: s.asks, no: s.no, plain: s.plain, x: masked(s.x) });
+    ok(sR.no !== 1, 'CONTROL (a table kept by its paths alone): the refusal is said by both or by none', { no: sR.no, plain: sR.plain });
+    const h = await samePaths(E, order, 'EIO', NOT_ANSWERING);
+    ok(E.whole(h.x[0], ...h.g) && h.no === 1 && h.plain === 1 && !h.asks && none(h.x[1]) && isUpdate(h.x[2]) && allOf(h.x[2], NAMES) && quietOf(h.x[2]) && none(h.x[3]), '…and the same where its disk answers the listing with a fault: the one that asks for the names says that its storage does not answer', { asks: h.asks, no: h.no, plain: h.plain, x: short(h.x) });
+  }
+  const lost1 = await samePaths(await world('f6e-down', [["down: stands('down'),", 'down: !!fact.down,']]), ['names', 'note'], 'EIO', NOT_ANSWERING), both1 = await samePaths(await world('f6e-down-deep', [['out(x.abs, deep.get(x.abs))', 'out(x.abs, 2)']]), ['names', 'note'], 'EIO', NOT_ANSWERING);
+  ok(lost1.no === 0 && both1.no === 2, 'CONTROL (the newest answer, whatever it was asked for): nobody says the fault; CONTROL (any fault of the path): both do', [lost1.no, both1.no]);
+
+  // ── a disk that answers at once, with a fault of its own ──
+  const faulty = async (V, code, fn = 'statSync') => {
+    const n = `faulty-${code}-${fn}`, cwd = await V.place(n), S = V.dir(`${n}-row`, ...NAMES), g = V.group(`Faulty ${code}`, cwd, S, V.dir(`${n}-read`, 'o-one.md')), k = V.talk(cwd), at = `${fn} ${S}`; V.faults.set(at, code); const x = [await k.start(), await k.prompt()];
+    V.faults.delete(at); x.push(await k.prompt(), await k.prompt()); V.faults.set(at, code); x.push(await k.prompt()); V.faults.delete(at); x.push(await k.prompt()); return { x, S, g };
+  };
+  for (const [code, fn] of [['ENOTCONN'], ['ESTALE'], ['EIO'], ['EIO', 'readdirSync']]) {
+    const f = await faulty(E, code, fn);
+    ok(E.whole(f.x[0], f.g) && f.x[0].includes('o-one.md') && row(f.x[0], f.S).endsWith(NOT_ANSWERING) && none(f.x[1]) && isUpdate(f.x[2]) && allOf(f.x[2], NAMES) && f.x.slice(3).every(none), `a folder whose disk answers at once with a fault (${code}${fn ? ', at its list' : ''}): the start tells its group, and says of that row that its storage does not answer; the list comes once it does, and a fault behind that takes nothing back`, short(f.x));
+  }
+  const fR = await faulty(await world('f6e-fault-late', null, [['else if (FAULTY.has(e && e.code)) r.down = true; ', '']]), 'EIO');
+  ok(none(fR.x[0]) && waitsLine(fR.x[0]).length === 1, 'CONTROL (a read that was not made): the start goes without the whole group', short(fR.x.slice(0, 1)));
+
+  const textFault = async (V) => {   // …and at the words of a file alone: a key file of a folder, and a file with a row of its own
+    const cwd = await V.place('faulty-text'), S = V.dir('faulty-text-top', 'README.md', 'a-one.md'), F = path.join(V.dir('faulty-text-file', 'brief.md'), 'brief.md'), g = V.group('Faulty text', cwd, { path: S, tell: 'index' }, { path: F, tell: 'contents' }), k = V.talk(cwd), said = ['the words that the key file has', 'the words that the brief has'];
+    [path.join(S, 'README.md'), F].forEach((f, i) => { fs.writeFileSync(f, said[i]); V.faults.set(`openSync ${f}`, 'EIO'); }); const x = [await k.start(), await k.prompt()]; V.faults.clear(); x.push(await k.prompt(), await k.prompt()); return { x, S, F, g, came: said.filter((w) => x[2].includes(w)).length };
+  };
+  const tf = await textFault(E), tfR = await textFault(await world('f6e-text-fault', null, [['if (no || FAULTY.has(e && e.code)) {', 'if (no) {']]));
+  ok(E.whole(tf.x[0], tf.g) && row(tf.x[0], tf.S).includes('could not read a part of it (README.md)') && row(tf.x[0], tf.F).endsWith(NOT_ANSWERING) && none(tf.x[1]) && tf.came === 2 && none(tf.x[3]), 'a file whose words the disk does not give (a fault as it is opened): its folder\'s row names it, a row of its own says that its storage does not answer, and the words come once it does', masked(tf.x));
+  ok(tfR.came === 0, 'CONTROL (a file with no words): they never come', masked(tfR.x.slice(2)));
+  const embedded = async (V) => {   // where nothing reads beside the main thread a table is kept for four seconds, and its mount closes within them
+    const cwd = await V.place('embedded'), S = V.dir('embedded-row', ...NAMES), k = (V.group('Embedded', cwd, S), V.talk(cwd)), n = V.talk(cwd), reader = V.tasks._mirrorFs, x = []; let open = () => { };
+    try { V.tasks._mirrorFs = () => null; x.push(await k.start()); open = closed(S); x.push(await n.start('startup', { keep: true })); } finally { open(); V.tasks._mirrorFs = reader; } return { x, S };
+  };
+  const em = await embedded(E), emR = await embedded(await world('f6e-embedded', [["return hit.res.map((x) => (x.abs && x.kind !== 'remote' && DOOR.blocked(x.abs) ? { ...x, kind: 'blocked' } : x));", 'return hit.res;']]));
+  ok(allOf(em.x[0], NAMES) && row(em.x[1], em.S).endsWith(NOT_ANSWERING) && !row(emR.x[1], emR.S).endsWith(NOT_ANSWERING), 'a store with no reader, and a mount that closes just after its table was laid: the row says that its storage does not answer; CONTROL (the kept table as it was): it is an empty folder', short([em.x[1], emR.x[1]]));
+
+  // ── beside a refusal that turned, what else changed below that row is told ──
+  const changedToo = async (V) => {
+    const cwd = await V.place('beside'), S = V.dir('beside-top', ...NAMES), D = V.dir('beside-top/sub', 'deep-one.md'), k = (V.group('Beside', cwd, S), V.talk(cwd)); V.faults.set(`readdirSync ${D}`, 'EACCES'); const x = [await k.start(), await k.prompt()];
+    fs.writeFileSync(path.join(S, NAMES[1]), 'other words'); fs.writeFileSync(path.join(S, 'plain.md'), 'a new page'); V.faults.clear(); x.push(await k.prompt(), await k.prompt()); return { x, S };
+  };
+  const bs = await changedToo(E), bsR = await changedToo(await world('f6e-beside', [['it.x.abs && !late1.includes(it.x.abs) && (', 'it.x.abs && !owed.includes(it.x.abs) && (']])), changes = (x) => x.split('\n').filter((l) => /— (?:updated|new|removed) /.test(l)).join('\n');
+  ok(isUpdate(bs.x[2]) && changes(bs.x[2]).includes(`updated ${bs.S}/${NAMES[1]}`) && changes(bs.x[2]).includes(`new ${bs.S}/plain.md`) && !changes(bs.x[2]).includes('deep-one.md') && row(bs.x[2], bs.S).includes(' files below') && bs.x[2].includes('- sub/deep-one.md (') && none(bs.x[3]), 'a part of a folder opens while other files of it change: its list comes anew, and the changed and the new file are named beside it, those of the part are not', short(bs.x.slice(2)));
+  ok(isUpdate(bsR.x[2]) && !changes(bsR.x[2]), 'CONTROL (the whole row left out): nobody hears that a file was changed', short(bsR.x.slice(2)));
+
+  const innerRows = async (V) => {   // rows of their own INSIDE the part that turns: a folder and a file, both changed in the same moment
+    const cwd = await V.place('inner-rows'), S = V.dir('inner-rows-top', ...NAMES), D = V.dir('inner-rows-top/sub', 'deep-one.md'), N = V.dir('inner-rows-top/sub/own', 'n-one.md'), F = path.join(D, 'deep-one.md'), k = (V.group('Inner rows', cwd, S, N, { path: F, tell: 'names' }), V.talk(cwd)), x = [await k.start(), await k.prompt()];
+    const change = (n) => { fs.writeFileSync(path.join(N, `n-new-${n}.md`), 'a new page'); fs.writeFileSync(F, 'other words'.repeat(n)); }; V.faults.set(`readdirSync ${D}`, 'EACCES'); change(1); x.push(await k.prompt(), await k.prompt()); V.faults.clear(); change(2); x.push(await k.prompt(), await k.prompt()); return { x, S, heard: [1, 2].map((n) => { const c = changes(x[2 * n]); return [/new [^\n]*n-new-/.test(c) && c.includes(`n-new-${n}.md`), /updated [^\n]*deep-one\.md/.test(c), !/removed/.test(c)].map(Number).join(''); }).join(' ') };
+  };
+  const ir = await innerRows(E), irR = await innerRows(await world('f6e-inner-rows', [["if (kind !== 'upd' && underTurned(ap, it.x.abs)) continue;", "if (underTurned(ap, '')) continue;"]]));
+  ok(ir.heard === '111 111' && row(ir.x[2], ir.S).includes('could not read a part of it (sub)') && none(ir.x[1]) && none(ir.x[3]) && none(ir.x[5]), 'a folder and a file with rows of their own inside the part that closes and opens: what changed in them in that moment is told by their own rows', { heard: ir.heard, x: masked(ir.x.slice(2)) });
+  ok(irR.heard === '001 001', 'CONTROL (everything under that part left out, whoever tells it): nobody hears of either', irR.heard);
+
+  // ── who is asked, and how often ──
+  const parents = async (V) => {   // one parent's own folder hangs; another's own folder is what the row it gives stands over
+    const cwd = await V.place('given'), far = await V.place('given-far'), H = V.dir('given-hung', 'h-one.md'), P = V.group('Given parent', far, H, { path: V.dir('given-row', 'c-one.md'), tell: 'names', children: true }), base = V.dir('given-base', 'b-own.md'), Q = V.group('Given base', far, base, { path: 'notes', tell: 'names', children: true }), g = V.group('Given child', cwd);
+    V.dir('given-base/notes', 'r-one.md'); V.tasks.update(g, { parents: [P, Q] }); V.late.add(H); const x = await V.talk(cwd).start(), held = V.held.filter((h) => h.path === H).length; await V.land(); return { x, g, held };
+  };
+  const pa = await parents(E), paR = await parents(await world('f6e-parents', [['if (last >= 0) rows.forEach((r, i) => { if (i < last || (', 'rows.forEach((r, i) => { if (true || (']]));
+  ok(E.whole(pa.x, pa.g) && ['c-one.md', 'r-one.md'].every((f) => pa.x.includes(f)) && !pa.x.includes('b-own.md') && pa.held === 0 && paR.held === 1, 'a folder of a parent\'s own that hangs is not asked for by its child, and one that a given row stands over is; CONTROL (every row of the table): it is, and every turn of the child waits for it', { held: [pa.held, paR.held], x: short([pa.x]) });
+  const oneCall = async (V) => { const cwd = await V.place('once'), S = V.dir('once-hung', 's-one.md'); for (const n of ['one', 'two', 'three']) V.group(`Once ${n}`, cwd, S, V.dir(`once-${n}`, 'o-one.md')); V.late.add(S); const k = V.talk(cwd); await k.start(); const n = V.held.filter((h) => h.path === S).length; await V.land(); return [n, (await k.prompt()).split('s-one.md').length - 1]; };
+  const on = await oneCall(E), onR = await oneCall(await world('f6e-once', [['let ask = this._rowAsks.get(id);', 'let ask = null;']]));
+  ok(on.join() === '1,3' && onR[0] === 3, 'a folder that hangs under three groups takes one call, and each of them has its answer; CONTROL (each group by itself): three', [on, onR]);
+  const oddNames = async (V) => { const cwd = await V.place('odd'), S = V.dir('odd-names'), F = ['__proto__', 'constructor', 'toString'], g = V.group('Odd names', cwd, { path: S, tell: 'contents' }), k = V.talk(cwd); for (const f of F) fs.writeFileSync(path.join(S, f), `the words of ${f} here`); V.asked.length = 0; const x = [await k.start(), await k.prompt()]; return { x, g, all: F.every((f) => x[0].includes(`the words of ${f} here`)), asks: V.asked.length }; };
+  const od = await oddNames(E), odR = await oddNames(await world('f6e-odd', null, [['if (r.texts.has(rel)) return r.texts.get(rel);', 'if (rel in {}) return ({})[rel];']]));
+  ok(E.whole(od.x[0], od.g) && od.all && !od.asks && none(od.x[1]) && !odR.all, 'files named like a word of the language itself are told with their words; CONTROL (looked up in a plain object): they are not', short([od.x[0], odR.x[0]]));
+  const room = (cuts) => { const { runOp } = cuts ? loadPatched('src/safe-fs-worker.js', cuts) : require('../src/safe-fs-worker.js'), S = E.dir('room-binary'); for (let i = 0; i < 40; i++) fs.writeFileSync(path.join(S, `b-${i}.bin`), Buffer.alloc(64)); return runOp('contextRow', { path: S, cap: 401, tells: [{ tell: 'contents', keys: [] }], room: 300, textCap: 65536 }).result.texts.size; };
+  const rm = [room(), room([['used += f.path.length + 8 + (', 'used += (']])];
+  ok(rm[0] > 0 && rm[0] < 40 && rm[1] === 40, 'files that have no words to tell count with their line: a folder of them is not read to its end; CONTROL (they count nothing): all forty are', rm);
+
+  // ── what a turn's text says is what its own mark was read with ──
+  const pageSaw = async (V) => {   // the group's page lists the folder on its own between the read and a conversation that begins
+    const cwd = await V.place('page'), S = V.dir('page-top', ...NAMES), D = V.dir('page-top/sub', 'deep-one.md'), g = V.group('Page', cwd, S); V.faults.set(`readdirSync ${D}`, 'EACCES'); await V.talk(cwd).start(); await tick(); V.tasks._walk(S, { fresh: true }); const x = await V.talk(cwd).start('startup', { keep: true }); V.faults.clear(); return { x, g, S };
+  };
+  const ps = await pageSaw(E), psR = await pageSaw(await world('f6e-page', [["const own = this._ofTurn('list', dir); if (own) return own;", '']]));
+  ok(E.whole(ps.x, ps.g) && row(ps.x, ps.S).includes('could not read a part of it (sub)') && !row(psR.x, psR.S).includes('could not read'), 'a conversation that begins just after the page listed that folder itself: its row says which part could not be read; CONTROL (the newest list, whoever made it): it does not, and the mark says that it did', masked([ps.x, psR.x]));
+  const opened = async (V) => { const cwd = await V.place('opened'), S = V.dir('opened-row', ...NAMES), k = (V.group('Opened', cwd, S), V.talk(cwd)), x = [await k.start()], open = closed(S); try { x.push(await k.prompt()); } finally { open(); } x.push(await k.prompt({ keep: true }), await k.prompt()); return x; };   // (its last read met the closed mount, and is still fresh)
+  const op = await opened(E), opR = await opened(await world('f6e-opened', [[' && !(h.off || []).some((p) => !this._isOut(p))', '']]));
+  ok(allOf(op[0], NAMES) && op.slice(1).every(none), 'a mount that closes and is open again a moment later: the conversation that has its list hears nothing', short(op));
+  ok(/ — removed [^\n]*leaf-00\.md/.test(opR[2]), 'CONTROL (the read of a moment ago handed out all the same): it hears that every file was removed', short(opR.slice(2)));
 
   // ── the hub itself always reads beside its main thread: the synchronous road is a suite's and an embedded store's ──
   const srcAt = (f) => fs.readFileSync(path.join(REPO, f), 'utf-8'), wiring = srcAt('src/server/task-groups-wiring.js'), hub = srcAt('server.js');

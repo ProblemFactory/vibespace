@@ -428,8 +428,8 @@ function moveOver(src, dest, tag, shown = null) {
 
 // B-32f1: the codes of a disk that makes no hard link (FAT / exFAT, some network and FUSE mounts, protected links): its rename is the test then rename(2)
 const NO_HARD_LINK = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EMLINK', 'EACCES', 'EXDEV']);
-// a path with nothing to read at it, and one this account may not read: both are answers (contextRow); every other code is a read that was not made
-const NOT_THERE = new Set(['ENOENT', 'ENOTDIR', 'ELOOP', 'ENAMETOOLONG', 'EINVAL']), FORBIDDEN = new Set(['EACCES', 'EPERM']);
+// a path with nothing to read at it, one this account may not read, and one whose disk is gone or faulty and says so at once: all are answers (contextRow); every other code is a read that was not made
+const NOT_THERE = new Set(['ENOENT', 'ENOTDIR', 'ELOOP', 'ENAMETOOLONG', 'EINVAL']), FORBIDDEN = new Set(['EACCES', 'EPERM']), FAULTY = new Set(['ENOTCONN', 'ESTALE', 'EIO']);
 const OPS = {
   // the folder field's three (dirSlice / pathStat / dirIndex): src/dir-ops.js — the device agent's fs worker runs the same three
   ...require('./dir-ops.js').OPS,
@@ -828,24 +828,24 @@ const OPS = {
     walk(dir, '', 0);
     return { result: out };
   },
-  /** ONE ROW OF A CONTEXT TABLE IN ONE CALL (主开发 r18331, src/task-groups.js _readSig) → { kind, no, size, mtimeMs, files, shut, texts }: what stands at the path, a folder's files, and the texts the row is told with, for each of
-   *  `tells` ({ tell, keys }; none, or 只说明 alone = what stands there and no more). Past `room` bytes of text no more is read: the table steps down there. `known` = { file: [size, mtime, is it text] }, what the hub holds
-   *  already and is not sent again. That nothing is there is an answer, and so is that it may not be read (`no`). `shut` = what lies below and could not be read: a folder, whatever the fault, or a file whose text the row is told
-   *  with and that may not be opened. What has no text for another reason (a link to a folder, a socket) steps its row down, as ever. Any other fault of the path itself is the call's own, and nothing was read */
-  contextRow({ path: at, cap = 100, tells = [], room = Infinity, textCap = 0, known = {} }) {
-    const r = { kind: 'missing', no: false, size: 0, mtimeMs: 0, files: null, shut: [], texts: {} }, want = tells.filter((t) => t.tell !== 'note');
-    const refusal = (e) => { if (NOT_THERE.has(e && e.code)) r.kind = 'missing'; else if (FORBIDDEN.has(e && e.code)) r.no = true; else throw e; return { result: r }; };
+  /** ONE ROW OF A CONTEXT TABLE IN ONE CALL (主开发 r18331, src/task-groups.js _readSig) → { kind, no, down, size, mtimeMs, files, shut, texts }: what stands at the path, a folder's files, and the texts the row is told with, for each of
+   *  `tells` ({ tell, keys }; none, or 只说明 alone = what stands there and no more). Past `room` bytes no more is read (a file counts with its line, a binary one with that alone): the table steps down there. `texts` = Map(file → its text), `known` = Map(file → [size, mtime, is it text]), what the hub holds
+   *  already and is not sent again. That nothing is there is an answer, and so is that it may not be read (`no`), or that its disk answers with a fault (`down`). `shut` = what lies below and could not be read: a folder, whatever the fault, or a file whose text the row is told
+   *  with and that may not be opened, or whose disk answers with a fault. What has no text for another reason (a link to a folder, a socket) steps its row down, as ever. Any other fault of the path itself is the call's own, and nothing was read */
+  contextRow({ path: at, cap = 100, tells = [], room = Infinity, textCap = 0, known = new Map() }) {
+    const r = { kind: 'missing', no: false, down: false, size: 0, mtimeMs: 0, files: null, shut: [], texts: new Map() }, want = tells.filter((t) => t.tell !== 'note');
+    const refusal = (e) => { if (NOT_THERE.has(e && e.code)) r.kind = 'missing'; else if (FORBIDDEN.has(e && e.code)) r.no = true; else if (FAULTY.has(e && e.code)) r.down = true; else throw e; return { result: r }; };
     try { const st = fs.statSync(at); r.kind = st.isDirectory() ? 'dir' : st.isFile() ? 'file' : 'missing'; r.size = st.size; r.mtimeMs = st.mtimeMs; } catch (e) { return refusal(e); }
     if (r.kind === 'missing' || !want.length) return { result: r };
     if (r.kind === 'dir') { try { r.files = OPS.contextFiles({ path: at, cap, shut: r.shut }).result; } catch (e) { return refusal(e); } }
     const text = (rel, size, mtime) => {
-      if (r.texts[rel]) return r.texts[rel];
-      const k = known[rel], p = rel ? path.join(at, rel) : at, none = { text: '', size: 0, binary: false, big: false, missing: true }; let t = null;
+      if (r.texts.has(rel)) return r.texts.get(rel);
+      const k = known.get(rel), p = rel ? path.join(at, rel) : at, none = { text: '', size: 0, binary: false, big: false, missing: true }; let t = null;
       if (k && k[0] === size && k[1] === mtime) try { fs.accessSync(p, fs.constants.R_OK); t = { same: true, size, binary: !k[2] }; } catch { /* a permission moves neither its size nor its time: asked for below, which says why */ }
-      if (!t) try { t = fs.statSync(p).isFile() ? OPS.textHead({ path: p, cap: textCap }).result : none; } catch (e) { t = none; if (FORBIDDEN.has(e && e.code)) { t.no = true; if (rel) r.shut.push(rel); else r.no = true; } }   // (a pipe is not opened: that waits for a writer)
-      t.mtime = mtime; return (r.texts[rel] = t);
+      if (!t) try { t = fs.statSync(p).isFile() ? OPS.textHead({ path: p, cap: textCap }).result : none; } catch (e) { t = none; const no = FORBIDDEN.has(e && e.code); if (no || FAULTY.has(e && e.code)) { t = { ...none, missing: no, reading: !no, no }; if (rel) r.shut.push(rel); else r[no ? 'no' : 'down'] = true; } }   // (a pipe is not opened: that waits for a writer)
+      t.mtime = mtime; r.texts.set(rel, t); return t;
     };
-    const read = (files) => { let used = 0; for (const f of files) { const t = text(f.path, f.size, f.mtime); if (t.big || (t.missing && !t.no) || t.reading) return; used += t.binary || t.no ? 0 : t.size; if (used > room) return; } };
+    const read = (files) => { let used = 0; for (const f of files) { const t = text(f.path, f.size, f.mtime); if (t.big || (t.missing && !t.no) || t.reading) return; used += f.path.length + 8 + (t.binary || t.no ? 0 : t.size); if (used > room) return; } };
     for (const { tell, keys = [] } of want) {
       if (tell === 'names' || (r.files && r.files.length >= cap)) continue;
       if (r.kind === 'file') { read([{ path: '', size: r.size, mtime: r.mtimeMs }]); continue; }

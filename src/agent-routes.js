@@ -583,6 +583,8 @@ const turnRead = new WeakSet();   // the requests whose Context read already ran
 // (tasks.membershipRead), and the route is entered AGAIN once it settled — the same seam as readTurnSigs, placed before
 // anything is consumed; with everything already read it stays synchronous.
 const memberRead = new WeakSet();
+/** 主开发 r18331 / r18386: a hook's route runs as a TURN, each time it is entered: nothing of a Context table is asked of a disk on the main thread in it (src/task-groups.js inTurn) */
+const inTurn = (fn) => (typeof tasks.inTurn === 'function' ? tasks.inTurn(fn) : fn());
 function readMembership(req, res, route, s, id, { boundMs } = {}) {   // `boundMs`: what is left of a wait this read is a part of (claimOwedFirst); without it, its own
   if (memberRead.has(req) || typeof tasks.membershipRead !== 'function') return false;
   const p = tasks.membershipRead({ sessionKey: sessionStatusKey(s, id), cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds }, { boundMs });
@@ -895,7 +897,7 @@ function startCameIn(req, s, id) {
 // SCOPED to the session's OWN context task — the ?taskId= query is ignored so a
 // token can never read another task's context. Records the task version the
 // session has now "seen" so UserPromptSubmit only RE-injects on later changes.
-app.get('/api/agent/task-context', function taskContextRoute(req, res) {
+app.get('/api/agent/task-context', function taskContextRoute(req, res) { inTurn(() => {
   const hit = agentSession(req, res); if (!hit) return;
   waitLeft(req);   // the one clock of this call: it begins before the first of its waits, the next line's
   if (standing().heard(req, res, taskContextRoute, ...hit)) return;   // row B-0848: heard first, this call says which conversation the program runs
@@ -1041,7 +1043,7 @@ app.get('/api/agent/task-context', function taskContextRoute(req, res) {
     const delivery = carry.close(ctx, () => persistSeenMarks(s, key));   // B-86d3 + lane report-mark-on-ack: the marks persisted once they MOVED (at the confirm; at once for a legacy caller)
     res.json({ success: true, context: ctx, ...(delivery ? { delivery } : {}) });
   } catch (e) { res.status(404).json({ error: e.message }); }
-});
+}); });
 // UserPromptSubmit hook payload — delivered through the harness's own prompt
 // hook, NEVER by rewriting the user's message. Three things ride here:
 //  1. Group context on the FIRST prompt when SessionStart didn't deliver it
@@ -1052,7 +1054,7 @@ app.get('/api/agent/task-context', function taskContextRoute(req, res) {
 //     group) reaches the agent on its next turn. Gated per group on
 //     updatedAt > _groupSeenAt[id] → no per-turn noise when nothing changed.
 //  3. Any pending status-override notice (consumed once).
-app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
+app.get('/api/agent/prompt-context', function promptContextRoute(req, res) { inTurn(() => {
   const hit = agentSession(req, res); if (!hit) return;
   waitLeft(req);   // …as at a session's start
   if (standing().heard(req, res, promptContextRoute, ...hit)) return;   // row B-0848
@@ -1517,7 +1519,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
     const delivery = carry.close(ctx, () => persistSeenMarks(s, key));   // B-86d3 + lane report-mark-on-ack: the marks persisted once they MOVED (at the confirm; at once for a legacy caller)
     res.json({ success: true, context: ctx, ...(delivery ? { delivery } : {}) });
   } catch (e) { if (reportUnsent && !res.headersSent) reportUnsent(); res.json({ success: true, context: '' }); }
-});
+}); });
 // THE CONFIRM DOOR (lane report-mark-on-ack, addition b): the caller that handed a hook route's answer to the turn returns its
 // delivery id — the session's OWN bearer, an unguessable single-use id staged on THAT session (another conversation's id is
 // refused by name); it moves the marks staged for that exact delivery and nothing else (src/turn-carry.js confirm).

@@ -123,7 +123,7 @@ const mkRig = () => {
   return { activeSessions, prompt };
 };
 const mkSession = (id) => ({ agentToken: `vsst_${id}`, backend: 'claude', cwd: work, name: id, sockName: `sock-${id}`, clients: new Map() });
-const fresh = () => { for (const c of [tasks._sigCache, tasks._walkCache, tasks._resCache, tasks._keptFile]) if (c) c.clear(); };
+const fresh = () => { for (const c of [tasks._sigCache, tasks._walkCache, tasks._resCache]) if (c) c.clear(); };
 
 // ════════ ② RED CONTROL: the old synchronous signature ════════
 console.log('② RED CONTROL — the old synchronous signature (no off-thread reader), the main thread\'s fs slowed');
