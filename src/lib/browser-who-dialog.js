@@ -22,6 +22,7 @@ import { btn, el, noteLine, noteText } from './channel-chrome.js';
 import { principalPicker } from './principal-picker.js';
 import { folderTail, exceptRemoved, seenAgain } from './principal-picker-model.js';
 import { nowLine, whoNow, rowsAtRest, madeAnew, oneSave, onePress } from './save-over.js';   // B-574d: a Save of which a half stands
+import { teamPlaces } from './team-places.js';   // row B-5418: who has it through a team, under the list
 import { pickerRows, draftWho, draftUse, loseCount, saveWords, refusalWords, EVERYONE_KEY, draftExcept, keysDrawn, pickNow, sameWho, allAgentsSentence, peerChoicesOf, peerAgain, peerRowsOf, withPeerChoices, peerExceptRemoved, peerHandOverSentence, mintRefusalWords } from './browser-who-model.js';
 
 const DIALOG_ID = 'browser-who-dialog';
@@ -120,6 +121,7 @@ export async function openWhoDialog(app, profileId, { onSaved = null, label = ''
   const remoteLine = el('div', 'bwho-remote chat-status-dim', t('Conversations on other machines are not listed — the Agent browser runs on this machine only.'));
   pickWrap.appendChild(remoteLine);
   body.appendChild(pickWrap);
+  body.appendChild(teamPlaces([{ door: 'browser-profile', resource: id }], { live: () => !closed }).node);
   // row B-98ea unit 1, lane A (主开发 r6995; lane hub-loop-stalls): A LINKED VIBESPACE — its own section under the picker: each link
   // ONE row «All conversations of ‹B›» (its name is its own words, drawn as text only), the hand-over sentence while one is ticked
   // (the download said, never capped), and «Link another VibeSpace…» (the mint: a code to give once, 10 minutes)

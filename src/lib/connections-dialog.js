@@ -29,6 +29,7 @@ import { rowStamp } from '../grant-save.js';   // PURE
 import { LIST_CHANGED } from '../list-stamp.js';   // PURE
 import { enterSubmits } from './chat-enter-keys.js';
 import { recordState, rowRecord, whoState, grantRefusalKind, lastWakeWords } from './connections-dialog-model.js';   // r10989: the reads' three states, the grant's own refusal words   // Enter that an input method does not own (test-enter-census)
+import { teamPlaces } from './team-places.js';   // row B-5418: who has it through a team, under the list
 
 const call = (method, url, body) => fetchJson(url, { method, headers: { 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
 const at = (ms) => (Number.isFinite(ms) ? stampAt(ms, { words: true }) : '');
@@ -127,7 +128,7 @@ function whoDialog(app, row, stored, done) {
   draw();
   const note = el('div', 'bnew-hint connection-who-note', t('A plain command also works here; this choice does not decide it.'));
   const refusal = el('div', 'bwho-refusal connection-who-refusal', ''); refusal.hidden = true;
-  shell.body.append(changed.node, who, note, refusal);
+  shell.body.append(changed.node, who, teamPlaces([{ door: 'connection', resource: row.id }], { live: shell.live }).node, note, refusal);
   const foot = el('div', 'dialog-footer');
   const cancel = el('button', 'btn-cancel', t('Cancel')), save = el('button', 'btn-create connection-who-save', t('Save'));
   cancel.type = save.type = 'button';

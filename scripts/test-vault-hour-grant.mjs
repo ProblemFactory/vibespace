@@ -255,7 +255,7 @@ async function dialogModule() {
   if (DLG) return DLG;
   const STUB = {
     'i18n.js': 'export const t = (s, p) => globalThis.__vurPage.t(s, p);',
-    'utils.js': 'export const fetchJson = (u, o) => globalThis.__vurPage.fetchJson(u, o); export const showToast = (m, o) => globalThis.__vurPage.toast(m, o); export const createModalShell = (o) => globalThis.__vurPage.modal(o);',
+    'utils.js': 'export const fetchJson = (u, o) => globalThis.__vurPage.fetchJson(u, o); export const showToast = (m, o) => globalThis.__vurPage.toast(m, o); export const createModalShell = (o) => globalThis.__vurPage.modal(o); export const getStateSync = () => null;',
     'principal-picker.js': 'export const principalPicker = (o) => globalThis.__vurPage.picker(o); export const rosterFromApp = () => globalThis.__vurPage.roster();',
     'vault-reveal.js': 'export const revealLeftMs = () => (globalThis.__vurPage.reveal ? 300000 : 0); export const revealHeaders = () => ({ "X-Vault-Page": "this-page" }); export const forgetReveal = () => { globalThis.__vurPage.reveal = false; }; export const askRevealPassword = () => globalThis.__vurPage.ask(); export const revealWords = (r) => String((r && (r.error || r.code)) || ""); export const heldRowWords = (run) => { const c = run && run.heldCause; return c ? revealWords({ code: "store_held", cause: c }) : globalThis.__vurPage.t("The vault\'s run settings cannot be read right now, so every entry is closed for runs. VibeSpace reads them again by itself"); };',   // lane lg-vault-file (主开发 r3384): line 709 made vault-use-row import heldRowWords — the stand-in carries it, shaped as the product's
   };

@@ -44,6 +44,7 @@ import { principalPicker } from './principal-picker.js'; // lane grants-unify: �
 import { goneGroupWords, subjectsNamed } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
 import { rowToPick, principalOfRow, exceptRemoved, seenAgain } from './principal-picker-model.js'; // lane grants-unify: a stored exception drawn, a pick written
 import { REACH_CHOICES, reachWord, reachTitle, kindOf, groupsOf } from './automation-reach.js'; // lane key-instance-scope: ONE spelling of the reach's words
+import { teamPlaces } from './team-places.js';   // row B-5418: who has it through a team, under the list
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const verbWord = (verb) => { const s = SCOPES.find((x) => x.verb === verb); return s ? t(s.label) : verb; };
@@ -677,7 +678,7 @@ export function showGrantPicker(key, data, { refresh } = {}) {
   // lane dialog-unsaved-guard: a pick or the new grants' reach changed and not saved ⇒ ✕ / Esc / the backdrop asks
   let picker = null;
   // not the subject: data — the vault's catalog (the subjects and choices it offers), the same for every key
-  const { body, close, raised } = createModalShell({ id: 'vault-ak-grant', key: key.id, title: t('Grant "{name}" to', { name: key.name }), dialogClass: 'vault-dialog-box vw-ak-dialog', escapeToClose: true,
+  const { body, close, raised, live: stands } = createModalShell({ id: 'vault-ak-grant', key: key.id, title: t('Grant "{name}" to', { name: key.name }), dialogClass: 'vault-dialog-box vw-ak-dialog', escapeToClose: true,
     unsaved: { isDirty: () => drawn() !== base, save: () => doSave() }, onClose: () => { if (picker) picker.close(); }, kind: 'form' });
   if (raised) return null;   // raised: the same subject's form, as it was
   const subjects = (data && data.subjects) || { sessions: [], groups: [] };
@@ -717,7 +718,7 @@ export function showGrantPicker(key, data, { refresh } = {}) {
   // lane held-except-doors r4 (主开发's acceptance of r3, MINOR 3): an exception is its GRANT's — the «除了» row draws them
   // together, so one that only some of the picked group grants carry is SAID per grant («Cee is left out of Team only»)
   const exceptOf = el('div', 'vw-ak-hint vw-ak-except-of');
-  body.append(exceptOf);
+  body.append(exceptOf, teamPlaces([{ door: 'automation-key-use', resource: key.id }], { live: stands, hint: 'each' }).node);
   const groupish = (g) => String(g.subject).startsWith('group:') || g.subject === EVERYONE_SUBJECT;
   const xKeyOf = (x) => (x && x.kind === 'group' ? `group:${x.id}` : x && x.kind === 'conversation' ? `conversation:${x.key}` : null);
   // lane held-except-doors r5 (主开发's acceptance of r4, MAJOR) — WHAT THE PERSON SEES IS WHAT IS SAVED: ONE plan of every picked

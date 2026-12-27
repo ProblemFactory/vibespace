@@ -34,6 +34,7 @@ import { principalPicker, rosterFromApp } from './principal-picker.js';
 import * as P from '../channel-policy.js';
 import { wordsOf as teamWordsOf, saidWith, SAYS as PLACE_SAYS } from '../team-answer.js';   // PURE (CJS, row B-5418): one of a team asks — whom «Allow» lets see it, «Only the lead» / «Only this one» beside it
 import { grainState, grantAccessBody, showNotifyDialog } from './channel-filter-editor.js';
+import { teamPlaces } from './team-places.js';   // row B-5418: who has it through a team, under the list
 
 const JSON_HDR = { 'Content-Type': 'application/json' };
 async function api(pathname, body, method = 'PUT') {
@@ -215,6 +216,7 @@ export async function showReachDialog(app, conv0) {
   // has open survives a broadcast); its rows are the live roster, re-read on its broadcasts
   who = principalPicker({ items: () => rosterFromApp(app), app, compact: true, placeholder: t('Grant reach to…'), label: t('Grant reach to…'), everyone: { key: 'everyone:*' } });
   who.el.classList.add('chan-reach-who-pick');
+  const teams = teamPlaces([{ door: 'channel-reach', resource: `conversation:${conv0.adapterId}/${conv0.id}` }, { door: 'channel-reach', resource: `account:${conv0.adapterId}`, part: t('the whole account') }], { live, hint: 'each' });
 
   // WHAT THE PERSON SET STANDS OVER A PUSH: whom to grant, and the level, are made ONCE for the dialog's life and stay where they are. The
   // broadcast draws anew only the parts beside them, and of those only one that says something else now: a button under a press, an open
@@ -329,6 +331,7 @@ export async function showReachDialog(app, conv0) {
         if (moot.length) into.appendChild(el('div', 'chan-flow-note chan-reach-moot', t('All agents is visible here, so a requestable row beside it changes nothing: {names} can already see it (remove the All agents row to narrow).', { names: moot.join(', ') })));
       }
     });
+    body.appendChild(teams.node);
 
     // ── REQUESTS ──
     const reqs = ((current.reach && current.reach.requests) || []).filter((r) => r.status === 'open');

@@ -4,7 +4,8 @@
 //   ① the table names every door whose rows may name a place in a team (grant-model TEAM_DOORS), each asked by its own verdict
 //   ② whoever leads now, and whom it shares with; another leads, one leaves, the team is put away: the same row, no write of it
 //   ③ RED, every door: over a store that answers the row as stored instead, nobody of the team is let in: a place is no name, and a share that nobody worked out is «not known»
-//   ④ a Save by the door's own road, silent on the team, loses none of it; «nobody» takes it all; one goes by its name
+//   ④ a Save by the door's own road, silent on the team, loses none of it, and neither does one that leaves nobody on the list: who has the thing through a team goes by its name. Where the page has a word for it, a machine's
+//     «Nobody», it means these too; a key's grant that is taken goes whole
 //   ⑤ a list as it holds today, handed to a door's own Save, is refused by the writer
 //   ⑥ while who is in what cannot be read, a door says so, and does not say «no»
 //   ⑦ a browser that somebody HOLDS by its place in the team goes when another leads, and a browser shared in a team is nobody's own
@@ -19,7 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
-import { REPO, src, flags, finish, GM, key, WHO, IDS, real, tasks, T, post, share, conv, TEAM, keeps, lets, IN, NO, WAIT, said, ends, PROFILE, bk, keeperOf, keeper, SITE, login, logins, loginAsk, FEED, OPS, NEWS, channels, asker, reads, automation, minted, given, caller, uses, SECRET, API, MORE, U, sealed, facts, runs, seals, saves, DOORS, asked, is, lays, put, places, BOTH } from './team-doors-world.mjs';
+import { REPO, src, flags, finish, GM, key, WHO, IDS, real, tasks, T, post, share, conv, TEAM, keeps, lets, IN, NO, WAIT, said, ends, PROFILE, bk, keeperOf, keeper, SITE, login, logins, loginAsk, FEED, OPS, NEWS, channels, asker, reads, automation, minted, given, caller, uses, SECRET, API, MORE, U, sealed, facts, runs, seals, saves, DOORS, asked, is, lays, put, places, clears, BOTH } from './team-doors-world.mjs';
 const { ok, report } = checker(), J = JSON.stringify, same = (a, b) => J(a) === J(b);
 
 console.log('① the table');
@@ -46,7 +47,8 @@ for (const [name, d] of Object.entries(DOORS)) {
   const h = await d.held(); ok(h && h.ok === false && h.code === 'worked_out', `⑤ ${name}: today's list handed to its own Save is refused by the writer`, h);
   flags.unread = true; const wait = [await d.ask('lead'), await d.ask('one'), await d.ask('out')]; flags.unread = false; ok(same(wait, d.hides ? [NO, NO, IN] : [WAIT, WAIT, IN]), `⑥ ${name}: while nobody can read who is in what: ${d.hides ? 'no such chat, as for everybody it is hidden from' : '«not known»'}, and whoever is named by the person goes on`, wait);
   if (d.takes) d.takes([conv('out')], BOTH[0]); else real.set(d.row[0], d.row[1], { to: [conv('out')].map((e) => ({ ...e, ...(d.row[2] || {}) })), except: [], removePlaces: [BOTH[0]] }); ok(same(places(d), [BOTH[1]]) && same(await asked(d), is(NO, NO, NO, IN)), `④ ${name}: the place of whoever leads goes by its name; the share stays, and gives nothing now`, places(d));
-  await d.none(); ok(!places(d).length && same(await asked(d), is(NO, NO, NO)), `④ ${name}: «nobody» is nobody, the team with it`, places(d));
+  put(d, [post, share('one', 'lead')]); await d.none(); const whole = ['exit', 'automation-key-use'].includes(name), kept = places(d); ok(same(kept.sort(), whole ? [] : [...BOTH].sort()) && same(await asked(d), whole ? is(NO, NO, NO) : is(IN, IN, NO)), whole ? `④ ${name}: «nobody» is nobody, the team with it` : `④ ${name}: a list that is saved with nobody on it keeps who has it through the team`, kept);
+  await clears(d); ok(!places(d).length && same(await asked(d), is(NO, NO, NO)), `④ ${name}: …and by their names they go`, places(d));
 }
 console.log('⑦ a browser that is held');
 {
@@ -90,7 +92,7 @@ console.log('⑨ one chat of an account');
   ok(same(byRule, ['in no', 'no no', 'in in']) && same(next, ['no no', 'in no']), '⑨ a rule that names whoever leads: the chats it matches, and the next lead has them at once', { byRule, next });
   // ⑫ the team has the account, and its lead keeps one chat of it, or the account, from one member
   at(RULE, []); at(ACCOUNT, [TEAM]); const ONE_CHAT = { door: 'channel-reach', resource: CHAT }, WHOLE = { door: 'channel-reach', resource: ACCOUNT }, RAW = DOORS['channel-api'], three = async () => [await both('lead'), await both('one'), await both('two'), await RAW.ask('one')], rooms = (w) => channels.listFor(asker(w)).conversations.map((c) => c.key);
-  put(RAW, [TEAM]); const free = await three(); keeps(ONE_CHAT); const less = await three(), list = rooms('one'), doors = [await sent('one'), (await channels.agentWatch(asker('one'), `${FEED}/${OPS}`, { delivery: 'next-turn', keywords: [] })).code]; lets(ONE_CHAT); keeps(WHOLE); const none = await three(), quiet0 = rooms('one'); lets(WHOLE); await RAW.none();
+  put(RAW, [TEAM]); const free = await three(); keeps(ONE_CHAT); const less = await three(), list = rooms('one'), doors = [await sent('one'), (await channels.agentWatch(asker('one'), `${FEED}/${OPS}`, { delivery: 'next-turn', keywords: [] })).code]; lets(ONE_CHAT); keeps(WHOLE); const none = await three(), quiet0 = rooms('one'); lets(WHOLE); await clears(RAW);
   ok(same(free, ['in in', 'in in', 'in in', IN]) && same(less, ['in in', 'no in', 'in in', IN]) && !list.includes(`${FEED}/${OPS}`) && list.includes(`${FEED}/${NEWS}`) && same(doors, ['? not-found', 'not-found']), '⑫ one chat of the account is kept from a member: that one is not there for it, to read, to list, to answer or to be told of, and the others are', { free, less, list, doors });
   ok(same(none, ['in in', 'no no', 'in in', NO]) && !quiet0.some((k) => k.startsWith(`${FEED}/`)), '⑫ the account is kept from it: none of its chats, and no raw road to them', { none, quiet0 });
   at(ACCOUNT, [conv('lead'), share('one', 'lead')]); const w = await channels.agentWatch(asker('one'), `${FEED}/${OPS}`, { delivery: 'next-turn', keywords: [] }), listed = () => J(channels.accessFor(asker('one'))).includes(FEED);
@@ -128,6 +130,15 @@ console.log('⑪ a vault entry');
   sealed.drop(SECRET); seals(conv('lead'), { source: 'card' }); seals(S1); const mine = (w, s) => sealed.heldBy(facts(w), { shared: () => s }).length; ok(mine('one', false) === 1 && mine('one', true) === 0 && mine('lead', true) === 0, '⑪ what a run\'s card allowed the lead opens no entry of another conversation, for the member no more than for the lead', [mine('one', false), mine('one', true), mine('lead', true)]);
   const r = sealed.revoke(SECRET, GM.principalKey(S1)); ok(r.ok && r.removed && !places(DOORS['vault-use']).length && same(all(API), { lead: IN, one: NO }), '⑪ a share is taken back by its name', { r, now: all(API) });
   seals(S1); sealed.revoke(SECRET, GM.principalKey(conv('lead'))); ok(same(all(API), { lead: NO, one: NO }), '⑪ the person takes it from the lead: whom it was shared with has it no more', all(API));
+}
+console.log('⑬ a machine\'s page that stands open');
+{
+  // whoever has the machine through a team is no line of its two lists: such a one comes and goes under nobody's form, and a Save of the other half does not ask for a name
+  const E = DOORS.exit, base = () => exit.view('host-1').base, set = async (body) => { try { await exit.setAccess('host-1', { ...body, base: base() }); return 'done'; } catch (e) { return e.code; } };
+  await clears(E); const bare = base(), none = await set({ run: { mode: 'only', who: [] } }); put(E, [post]); const led = base(), other = await set({ use: { mode: 'nobody' }, run: { mode: 'only', who: [] } });
+  ok(bare === led && none === 'empty_list' && other === 'done' && same(places(E), [BOTH[0]]), '⑬ its form is not told that the list was changed when a lead gets it, and saves with nobody picked; where nobody has it by a team that is asked for', { bare, led, none, other, row: places(E) });
+  const X = src('exit-reach.js'), RX = mutantCopies('team-doors-stamp', REPO).load('src/exit-reach.js', anchored(fs.readFileSync(path.join(REPO, 'src/exit-reach.js'), 'utf8'), "g.places && g.mode === 'only' && !g.who.length ? 'nobody' : g.mode", 'g.mode', 'the form of a lead'), 'stamped'), a = exit.view('host-1').access;
+  ok(X.exitStamp(a) === bare && RX.exitStamp(a) !== bare, '⑬ RED (the word «only» of a list with nobody picked is a line of it): the open form is told that somebody changed it', { now: X.exitStamp(a), red: RX.exitStamp(a) }); await clears(E);
 }
 await finish();
 report();

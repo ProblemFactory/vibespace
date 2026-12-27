@@ -23,6 +23,7 @@ import { principalPicker } from './principal-picker.js';
 import { goneGroupWords } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
 import { folderTail } from './principal-picker-model.js';
 import { attachDictation, voiceField } from './voice-input.js'; // lane voice-everywhere: the microphone on every message box
+import { teamPlaces } from './team-places.js';   // row B-5418: who has it through a team, under the list
 
 export const REACH_KEY = 'desktopAppReach';
 const JSON_HDR = { 'Content-Type': 'application/json' };
@@ -389,7 +390,7 @@ export async function openShareDialog(app, id, { label = '' } = {}) {
   const leaseEl = el('p', 'wshare-lease', '');
   const host = el('div', '');
   const noteEl = el('div', 'wshare-note', '');
-  body.append(leaseEl, host, noteEl);
+  body.append(leaseEl, host, teamPlaces([{ door: 'window', resource: id }], { live, hint: 'each' }).node, noteEl);
   const draw = () => {
     leaseEl.textContent = view.lease && view.lease.sessionId ? t('Held right now by {name}', { name: view.lease.sessionName || view.lease.sessionId }) : '';
     leaseEl.style.display = leaseEl.textContent ? '' : 'none';

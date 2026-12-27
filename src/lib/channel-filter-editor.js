@@ -51,6 +51,7 @@ import { rowToPick, principalOfRow, exceptRemoved, seenAgain } from './principal
 const pkOfPrincipal = (p) => (p.kind === 'group' ? `group:${p.id}` : p.kind === 'conversation' ? `conversation:${p.key}` : 'everyone');
 import { budgetText } from './webhook-view.js';   // lane webhook-l2-ui: a path's wake budget line
 import * as DM from '../decision-model.js';   // lane decision-rule: D1's plan ceilings, price and budget default (the cost line)
+import { teamPlaces } from './team-places.js';   // row B-5418: who has it through a team, under the list
 
 const RULE_LABELS = () => ({
   'mention': t('mentions'),
@@ -428,6 +429,8 @@ export function grantAccessBody(app, st, body, { close, leave, live, target, not
   // the Sending policy row above it (the row is there: no door); anywhere else the door that opens where it is set
   const capNote = el('div', 'chan-flow-note chan-cap-note');
   body.appendChild(capNote);
+  const itself = target.kind === 'conversation' ? `conversation:${target.conv.adapterId}/${target.conv.id}` : target.kind === 'account' ? `account:${target.adapter.id}` : target.id ? `rule:${target.id}` : null;
+  body.appendChild(teamPlaces([{ door: 'channel-reach', resource: itself }], { live }).node);
   const syncCap = () => {
     capNote.textContent = '';
     if (cap) {

@@ -28,6 +28,7 @@ import { rowToPick, exceptRemoved, seenAgain } from './principal-picker-model.js
 import { nowLine, whoNow, rowsAtRest, madeAnew, oneSave, onePress } from './save-over.js';   // B-574d: a Save of which a half stands
 import { AGENT_UPDATE_PRESS_WORDS } from '../foryou-actions.js';
 import { openExitRunsDialog, runWho } from './exit-runs-dialog.js'; // lane-exit-run-output E4: the machine's command list · B-36d1: whose run
+import { teamPlaces } from './team-places.js';   // row B-5418: who has it through a team, under the list
 
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 // TWO answers: Nobody / Agents you pick (the radio's value stays `only`; ALL AGENTS is the picker's first row and maps
@@ -205,6 +206,7 @@ export async function openExitAccessDialog(app, { hostId, name = '' } = {}) {
   if (!(await ready)) return null;   // r4: queued behind another machine's open form (its ask) — drawn when it opens; null: the person kept that one
   const machine = (data.machine && data.machine.name) || name || hostId;
   const hdr = dialog.querySelector('.dialog-header h3'); if (hdr) hdr.textContent = t('Who can use {machine}?', { machine });
+  const teams = Object.fromEntries(['use', 'run'].map((g) => [g, teamPlaces([{ door: 'exit', resource: `${hostId}:${g}` }], { live, hint: 'nobody' })]));
   draw(data);
 
   /** `over` (B-574d): this form before a Save of which a half stands, what was changed in it kept over `d`, which stands now: { use, run: a section as it was read, as that Save sent it and as it stood, hub: its pick or null, base: `d` drawn alone } */
@@ -280,6 +282,7 @@ export async function openExitAccessDialog(app, { hostId, name = '' } = {}) {
       // lane held-except-doors: each exception this Save takes away, said before Save (and named on the wire)
       const unexceptLine = el('p', 'agents-note exit-access-unexcept');
       sec.appendChild(unexceptLine);
+      sec.appendChild(teams[grant].node);
       body.appendChild(sec);
       const syncSec = () => {
         // lane held-except-doors r4 (主开发's acceptance of r3, MINOR 1): under «Nobody» the list KEEPS its 除了 — its picker shows
@@ -414,7 +417,7 @@ export async function openExitAccessDialog(app, { hostId, name = '' } = {}) {
         if (s.mode === 'only') {
           const all = s.picker.selected().includes(EVERYONE_KEY);
           const keys = s.picker.selected().filter((k) => k !== EVERYONE_KEY);
-          if (!all && !keys.length) { refuseLine.textContent = t('Pick All agents or at least one conversation or Task Group, or choose Nobody.'); return; }
+          const led = teams[grant].any(); if (!all && !keys.length && !(led === null ? (access[grant] || {}).places : led)) { refuseLine.textContent = t('Pick All agents or at least one conversation or Task Group, or choose Nobody.'); return; }
           // ALL AGENTS = the stored `everyone` mode; the rows picked beside it ride along (kept, restored when All goes)
           if (all) g.mode = 'everyone';
           g.who = keys.map(wire).filter(Boolean);

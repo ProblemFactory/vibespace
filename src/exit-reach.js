@@ -300,7 +300,7 @@ function exitStamp(access) {
   if (isUnknown(access)) return JSON.stringify(['unknown']);
   const lines = [];
   for (const [p, g] of [['u', access.use], ['r', access.run]]) {
-    lines.push(JSON.stringify([p, 'mode', g.mode]));
+    lines.push(JSON.stringify([p, 'mode', g.places && g.mode === 'only' && !g.who.length ? 'nobody' : g.mode]));   // (row B-5418: who has it through a team is no line of this list, so it is under nobody's form)
     if (p === 'r') lines.push(JSON.stringify([p, 'ask', g.ask ? 1 : 0]));
     for (const w of g.who) lines.push(JSON.stringify([p, GM.principalKey(w), ...(w.only === true ? ['only'] : [])]));   // the chain's cure (C): a «仅本组» flip is a change of the list (a row without it keeps its bytes)
     for (const w of g.except || []) lines.push(JSON.stringify([p, 'x', GM.principalKey(w)]));   // lane grants-unify: an exception is a fact of the list
@@ -354,7 +354,7 @@ function patchVerdict(current, body, { now = Date.now(), by = 'user' } = {}) {
   if (isUnknown(cur) && !('use' in body && 'run' in body)) return refuse('bad_grant', { error: 'the stored access is unreadable — send both use and run to replace it' });
   const next = {};
   const changed = { use: false, run: false };
-  const removeExcept = { use: [], run: [] };
+  const removeExcept = { use: [], run: [] }, removePlaces = { use: [], run: [] };
   for (const grant of GRANTS) {
     const was = isUnknown(cur) ? null : cur[grant];
     if (!(grant in body)) { next[grant] = was; continue; }
@@ -405,7 +405,8 @@ function patchVerdict(current, body, { now = Date.now(), by = 'user' } = {}) {
       }
       if (except.length > WHO_MAX) return refuse('too_many', { grant, error: `at most ${WHO_MAX} exceptions per list` });
     }
-    const out = { mode: g.mode, who, except, ...(was && was.places && g.mode !== 'nobody' ? { places: was.places } : {}) };   // row B-5418: whoever leads a team, and the shares in it, stay in a list that a Save is silent on; «nobody» is nobody
+    const out = { mode: g.mode, who, except, ...(was && was.places && g.mode !== 'nobody' ? { places: was.places } : {}) };   // row B-5418: whoever leads a team, and the shares in it, stay in a list that a Save is silent on; «nobody» is nobody, and names them
+    if (was && was.places && g.mode === 'nobody') removePlaces[grant] = was.places.map(GM.principalKey);
     if (grant === 'run') {
       if (g.ask !== undefined && typeof g.ask !== 'boolean') return refuse('bad_grant', { grant, error: 'run.ask must be true or false' });
       out.ask = g.ask !== undefined ? g.ask : !!(was && was.ask);
@@ -424,7 +425,7 @@ function patchVerdict(current, body, { now = Date.now(), by = 'user' } = {}) {
   }
   const access = { use: next.use, run: next.run, hub, updatedAt: Number(now) || Date.now(), updatedBy: by, lastRun: cur.lastRun || null };
   if (body.base === null) { const gives = accessGives(cur, access); if (gives.length) return refuse(BASE_NEEDED, { error: LS_WORDS[BASE_NEEDED], gives }); }
-  return { ok: true, access, changed, removeExcept };
+  return { ok: true, access, changed, removeExcept, removePlaces };
 }
 /** What the HOST RECORD keeps of an access now (lane grants-unify) — never a who-list: `ask`, the hub list (only when
  *  set), the stamp. hosts.js replaces `exit` with it, keeping only `lastRun` and the pre-unify `use` / `run` (unread). */
@@ -458,11 +459,11 @@ function rekeyForkExcept(g, keyOfSession) {
   return named.length ? { ...g, except, removeExcept: [...(Array.isArray(g.removeExcept) ? g.removeExcept : []), ...named] } : g;
 }
 
-function exitRows(access, hostId, removeExcept = null) {
+function exitRows(access, hostId, removeExcept = null, removePlaces = null) {
   return GRANTS.map((grant) => {
     const g = access[grant];
     const r = rowOfGrant(g);
-    return { door: 'exit', resource: `${hostId}:${grant}`, to: r.to, except: r.except, removeExcept: (removeExcept && removeExcept[grant]) || [] };
+    return { door: 'exit', resource: `${hostId}:${grant}`, to: r.to, except: r.except, removeExcept: (removeExcept && removeExcept[grant]) || [], ...(removePlaces && removePlaces[grant] && removePlaces[grant].length ? { removePlaces: removePlaces[grant] } : {}) };
   });
 }
 /** The access as a page sees it (GET /api/hosts' `exit`, the dialog's GET): the lists with the CURRENT names when a

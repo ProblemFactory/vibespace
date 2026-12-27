@@ -232,10 +232,12 @@ function create({ where, memberOf, called, belt = (t) => String(t), grants = () 
   const fromWords = (from) => from.map((s) => (s.by === 'user' ? 'the user gave it that by name' : s.by === 'lead' ? 'it has that as whoever leads' : s.by === 'everyone' ? 'everyone has it' : s.by === 'group' ? `it has that by the Task Group "${s.name}"` : `"${s.name}" lets it use it`)).join('; ');
 
   // ── THE PAGE OF A THING ──
+  /** the rows of that thing: a key has one for each of its grants; of a chat and of an account, what the person set one by one and what was asked for stand beside its list */
+  const rowsOf = (d, id) => (d === KEY ? keyRows(id) : d === REACH && !/#(?:user|request)$/.test(id) ? [id, `${id}#user`, `${id}#request`] : [id]);
   /** WHO HAS IT BY A PLACE IN A TEAM: what no page of a thing draws among its own lines. `resource`: a row of that door; of the keys, the key (each of its grants has a row) → { ok, places: [{ place, team, lead: true } | { place, team, to, from, holds }] } */
   const places = ({ door: d, resource } = {}) => guarded(() => {
     if (!GM.TEAM_DOORS.includes(d) || typeof resource !== 'string' || !resource || resource.length > 700) return no('bad_args', 'say which thing');
-    const x = { door: d, id: resource }, rows = (d === KEY ? keyRows(resource) : [resource]).flatMap((id) => grants().rowsFor(d, id)), out = [];
+    const x = { door: d, id: resource }, rows = rowsOf(d, resource).flatMap((id) => grants().rowsFor(d, id)), out = [];
     for (const e of rows.flatMap((r) => (Array.isArray(r.to) ? r.to : [])).filter(GM.ofTeam)) if (!out.some((o) => o.place === GM.principalKey(e))) out.push({ place: GM.principalKey(e), team: e.team, ...(e.kind === 'post' ? { lead: true, ...(e.keeps ? { alone: true } : {}) } : { to: e.key, from: e.from }) });
     if (!out.length) return { ok: true, places: [] };
     // a share holds while both are of the team and whoever gave it has the thing: null, nobody can say now
@@ -247,7 +249,7 @@ function create({ where, memberOf, called, belt = (t) => String(t), grants = () 
   /** …and one of them goes */
   const cutPlace = ({ door: d, resource, place } = {}) => guarded(() => {
     if (!GM.TEAM_DOORS.includes(d) || typeof resource !== 'string' || !resource || typeof place !== 'string' || !/^(?:post|member):/.test(place)) return no('bad_args', 'say which thing, and which of the places');
-    const rows = (d === KEY ? keyRows(resource) : [resource]).filter((id) => grants().rowsFor(d, id).some((r) => Array.isArray(r.to) && r.to.some((e) => GM.principalKey(e) === place))); if (!rows.length) return { ok: true, already: true };
+    const rows = rowsOf(d, resource).filter((id) => grants().rowsFor(d, id).some((r) => Array.isArray(r.to) && r.to.some((e) => GM.principalKey(e) === place))); if (!rows.length) return { ok: true, already: true };
     return landed(() => { let last = { ok: true }; for (const id of rows) { last = without(d, id, place); if (!last.ok) break; } return last; }, () => ({ ok: true }), 'it was not taken back');
   });
 

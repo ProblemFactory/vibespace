@@ -15,6 +15,7 @@ import { nowLine, whoNow, rowsAgain, oneSave, onePress, changedLine, savesOver }
 import { laidOver, sameField, LIST_CHANGED } from '../list-stamp.js';   // PURE
 import { placeApiGroups, onApiCards, sayLogOwed } from './channel-api-card-view.js';
 import * as G from '../channel-api-group.js';   // r5931 (d): a press refused whole, in the person's words by its code   // B-2198 part 2: the ONE card (chat · Outbox · For you · here)
+import { teamPlaces } from './team-places.js';   // row B-5418: who has it through a team, under the list
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const button = (label, onClick, cls = 'mounts-btn') => { const b = el('button', cls, label); b.type = 'button'; b.addEventListener('click', onClick); return b; };
@@ -151,6 +152,7 @@ export async function showApiAccessDialog(app, cred) {
     const exPick = rowToPick({ to: [], except: c.except || [] }, rosterFromApp(app), { everyoneKey: 'everyone:*', notRunning: t('not running now'), ...goneGroupWords(app) });
     return { rows: stands, selected: stands.map((r) => r.key), except: exPick.except, only: stands.filter((r) => r.onlyWas).map((r) => r.key), exPick };
   };
+  const teams = teamPlaces(() => [{ door: 'channel-api', resource: cur.id }], { live });
   const draw = (over = null) => {
     body.textContent = form.textContent = '';
     changed = changedLine(body, live); body.append(changed.node, form);
@@ -158,7 +160,7 @@ export async function showApiAccessDialog(app, cred) {
     const pick = el('select', 'chan-api-cred');
     pick.setAttribute('aria-label', t('Credential'));
     for (const c of creds) { const o = el('option', '', `${c.source === 'mount' ? t('Storage mount') : t('Channels')} · ${c.label}`); o.value = c.id; if (c.id === cur.id) o.selected = true; pick.appendChild(o); }
-    pick.addEventListener('change', () => { cur = creds.find((c) => c.id === pick.value) || cur; saves.forget(); draw(); });
+    pick.addEventListener('change', () => { cur = creds.find((c) => c.id === pick.value) || cur; saves.forget(); teams.again(); draw(); });
     form.append(el('div', 'dialog-label', t('Credential')), pick);
     // B-1e09 (主开发 r14128 §2): ON A STORAGE ONLY, one sentence — what a grant here lets an agent do (the said limits live in the agent manual)
     if (Array.isArray(cur.roads) && cur.roads.includes('rclone')) form.appendChild(el('div', 'chan-api-direct chat-status-dim', t('An agent you add here can run rclone on this storage directly, without the mounted folder; VibeSpace supplies the saved sign-in. It can reach whatever that sign-in can reach. A file it downloads is saved on the VibeSpace machine.')));
@@ -225,6 +227,7 @@ export async function showApiAccessDialog(app, cred) {
     });
     form.append(...(over && p.beside ? [nowLine(whoNow(read, nameOf))] : []), picker.el, unexcept, list);
     drawRows(); syncUnexcept();
+    body.appendChild(teams.node);
     // THE SENSITIVE LIST (read-only)
     // lane ui-plain-words (channels-accounts-18): the face says what happens in plain words; the vendor's raw patterns fold under «技术细节»
     const sens = el('div', 'chan-api-sensitive chat-status-dim', t('Deletes and a few sensitive calls always ask you first.'));

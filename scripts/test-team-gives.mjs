@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
-import { REPO, src, flags, finish, GM, TR, key, WHO, live, real, grants, tasks, store, teamsNow, T, statusKey, share, conv, TEAM, IN, NO, exit, windows, PROFILE, bk, keeper, SITE, logins, loginAsk, FEED, OPS, NEWS, channels, reads, automation, minted, given, uses as keyUse, SECRET, API, MORE, U, sealed, seals, runs, DOORS, asked, is, put } from './team-doors-world.mjs';
+import { REPO, src, flags, finish, GM, TR, key, WHO, live, real, grants, tasks, store, teamsNow, T, statusKey, share, conv, TEAM, IN, NO, exit, windows, PROFILE, bk, keeper, SITE, logins, loginAsk, FEED, OPS, NEWS, channels, reads, automation, minted, given, uses as keyUse, SECRET, API, MORE, U, sealed, seals, runs, DOORS, asked, is, lays, put, clears } from './team-doors-world.mjs';
 const { ok, report } = checker(), J = JSON.stringify, same = (a, b) => J(a) === J(b), GF = 'src/server/team-gives.js', text = fs.readFileSync(path.join(REPO, GF), 'utf8'), M = mutantCopies('team-gives', REPO);
 const RIGHTS = src('team-rights.js'), TA = src('server/team-acts.js'), called = Object.fromEntries(Object.keys(WHO).map((w) => [key(WHO[w]), `Conversation ${w}`]));
 
@@ -34,7 +34,7 @@ const by = (w) => ({ sessionKey: key(WHO[w]) }), name = (w) => called[key(WHO[w]
 const usesOf = (w, asker = w) => acts.uses(w === asker ? {} : { member: name(w) }, by(asker)), lineOf = (r, what) => (r.things || []).find((x) => x.what === what) || null, words = (from) => (from || []).map((s) => `${s.by}${s.name ? ` ${s.name}` : ''}`).join(', ');
 const must = (r, what) => { if (!r || !r.ok) throw new Error(`NOT FORMED: ${what}: ${r && r.code} ${r && r.why}`); return r; };
 const thingAt = (d) => d.thing || { door: d.row[0], resource: d.row[1] }, wordAt = (d) => `${thingAt(d).door}:${thingAt(d).resource}`, stored = (d) => real.rowsFor(d.row[0], d.row[1])[0] || { to: [] }, plain = (d) => J(stored(d).to.map(({ mac, ...e }) => e)), keysAt = (d) => stored(d).to.map(GM.principalKey).sort(), LEAD = GM.principalKey(conv('lead')), ONE = GM.principalKey(share('one', 'lead'));
-const none = async () => { for (const d of Object.values(DOORS)) await d.none(); tasks.writeLed(T, 'a trial', (l) => ({ ...l, notFor: [] })); };
+const none = async () => { for (const d of Object.values(DOORS)) await clears(d); tasks.writeLed(T, 'a trial', (l) => ({ ...l, notFor: [] })); };
 // (the last grant of the key was taken with «nobody»: one of its own for this suite)
 await none(); const KEY2 = minted('Day runs'), GRANT2 = given(KEY2, 'lead'); DOORS['automation-key-use'] = { row: ['automation-key-use', GRANT2], thing: { door: 'automation-key-use', resource: KEY2 }, ask: (w) => keyUse(w, KEY2), none: async () => { } };
 
@@ -48,7 +48,7 @@ for (const [door, d] of Object.entries(DOORS)) {
 }
 ok(same(Object.keys(DOORS).sort(), [...GM.TEAM_DOORS].sort()), 'every door that takes a place in a team was asked');
 
-const at = (res, to, more = { level: 'visible', authority: 'draft' }) => { const r = real.set('channel-reach', res, { to: to.map((e) => ({ ...more, ...e })), except: [] }); if (!r.ok) throw new Error(`${res}: ${r.code}`); }, ACCOUNT = `account:${FEED}`, CHAT = `conversation:${FEED}/${OPS}`, BROWSER = `browser-profile:${PROFILE}`, B = DOORS['browser-profile'];
+const at = (res, to, more = { level: 'visible', authority: 'draft' }) => lays('channel-reach', res, to.map((e) => ({ ...more, ...e }))), ACCOUNT = `account:${FEED}`, CHAT = `conversation:${FEED}/${OPS}`, BROWSER = `browser-profile:${PROFILE}`, B = DOORS['browser-profile'];
 console.log('② what a word means');
 {
   await none(); at(ACCOUNT, [conv('lead')]); put(B, [conv('lead')]);

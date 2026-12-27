@@ -553,7 +553,7 @@ class ExitProxyManager {
     const heldBefore = liveBefore ? [...new Set([...liveBefore.users, ...(liveBefore.bySession ? liveBefore.bySession.keys() : [])])] : [];
     const asksBefore = [...this._asks.values()].filter((k) => k.hostId === hostId).map((k) => k.askId);
     // THE ONE WRITER (lane grants-unify): both lists in one write, then the record's own fields (ask, hub, stamp)
-    const w = store.setMany(E.exitRows(v.access, hostId, v.removeExcept), by);
+    const w = store.setMany(E.exitRows(v.access, hostId, v.removeExcept, v.removePlaces), by);
     if (!w.ok) throw namedError(w.code, w.error || w.code);
     this.hosts.setExitAccess(hostId, E.storedExit(v.access));
     try { this.hosts.hubActs?.onPolicyChanged?.(hostId); } catch { } // lane hub-act-ask: the cards of this machine re-judged by its list

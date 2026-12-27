@@ -31,8 +31,8 @@ const logins = src('server/browser-logins.js').create({ vault, grants: () => gra
 const uses = src('server/vault-use-grants.js').create({ grants: () => grants, vault, dataDir: sub('uses'), log() { } }), SECRET = 'secret:0a1b2c3d4e', ENTRY = `secrets:${SECRET}#secret`, REF = `vault://secrets/${SECRET}/secret`, API = 'api.example.com', PW = ['value', 'of', 'this', 'suite'].join('-');
 { const v = vault.secretPut(SECRET, PW, { prov: 'owner', label: 'Harbour API', kind: 'api-key', hosts: [] }); if (!v.ok) throw new Error(`the entry is stored: ${v.code}`); }
 const run = src('server/vault-run-door.js').create({ dataDir: sub('runs'), vault, userTodos: tray, sources: { secrets: () => src('server/vault-contents.js').secretSource({ vault }) }, instanceKind: () => 'cluster', runRoot: () => sub('root'), home: sub('home'), agentEnv: () => ({ PATH: '/usr/bin:/bin' }), liveOf: () => true, log() { }, useGrants: uses, useFacts: (c) => facts(IDS.find((w) => WHO[w] === c.conversationId)), placeOf: place });
-const rowAt = (door, res) => (res && real.rowsFor(door, res)[0]) || { to: [], except: [] }, listed = (row) => row.to.map((e) => GM.principalKey(e) + (e.keeps ? ' alone' : '')).sort(), lay = (door, res, to, except = []) => { const r = real.set(door, res, { to, except }); if (!r.ok) throw new Error(`${door} ${res} is refused: ${r.code} ${r.error || ''}`); };
-const empty = (door, res) => { if (rowAt(door, res).to.length || (rowAt(door, res).except || []).length) real.set(door, res, { to: [], except: [], removeExcept: (rowAt(door, res).except || []).map(GM.principalKey) }); };
+const rowAt = (door, res) => (res && real.rowsFor(door, res)[0]) || { to: [], except: [] }, listed = (row) => row.to.map((e) => GM.principalKey(e) + (e.keeps ? ' alone' : '')).sort(), lay = (door, res, to, except = []) => { const r = real.set(door, res, { to, except, removePlaces: rowAt(door, res).to.map(GM.principalKey) }); if (!r.ok) throw new Error(`${door} ${res} is refused: ${r.code} ${r.error || ''}`); };
+const empty = (door, res) => { if (rowAt(door, res).to.length || (rowAt(door, res).except || []).length) real.set(door, res, { to: [], except: [], removeExcept: (rowAt(door, res).except || []).map(GM.principalKey), removePlaces: rowAt(door, res).to.map(GM.principalKey) }); };
 let nth = 0;
 /** EACH DOOR: `ask(w)` files one's ask and → { press(body): the person's answer that lasts, item(): its card } · `row()` who is on its list · `in(w)` the door's own verdict · `add(e)` one more on the list · `clear()` */
 const DOORS = {
@@ -151,7 +151,7 @@ for (const [type, D] of Object.entries(DOORS)) {
   const D = DOORS['vault-grant-ask']; await D.clear(); const a = await D.ask('one'); await a.press({ place: `${T}:member`, alone: true }); const row = rowAt('vault-use', ENTRY); lay('vault-use', ENTRY, row.to); const before = await D.in('one');
   lay('vault-use', ENTRY, row.to.map((m) => ({ ...m, keeps: false }))); const after = await D.in('one'), bared = (rowAt('vault-use', ENTRY).to[0] || {}).keeps === undefined;   // (as a hand on the disk would: the word is gone, the mark is the old one)
   ok(before === IN && after === NO && bared && spells(U), '④ the vault\'s mark covers «only this one»: with the word taken from the disk the entry is good for nobody', { before, after }); ok(!spells(bare), 'RED ④: a mark without it cannot tell the two apart');
-  real.set('vault-use', ENTRY, { to: [], except: [] }); await D.clear();
+  lay('vault-use', ENTRY, []); await D.clear();
 }
 
 console.log('⑤ For you');

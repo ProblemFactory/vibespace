@@ -20,6 +20,7 @@ import { showUnlock } from './vault-unlock.js';
 import { loadTotp } from './vault-totp-row.js';
 import { ownRowOf } from './use-login-words.js';   // lane login-request-card: one login, several sites — a login's OWN row per scope (its first site)
 import { SCOPES, EVERYONE_KEY, rosterFromSubjects, drawPlan, rowAt, savePlanOver, writtenOn, sitesOf, wideSummary, principalKeyOf, pickKeyOf, heldFacts } from './login-grant-model.js';
+import { teamPlaces } from './team-places.js';   // row B-5418: who has it through a team, under the list
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const post = (url, body = {}) => fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -65,7 +66,7 @@ function grantDialog({ id, scope, resource, name, title, head = null, consequenc
   const changed = changedLine(body, live), who = el('div', 'vw-login-who');
   body.append(changed.node);
   if (head) body.append(head);
-  body.append(el('div', 'vw-ak-hint vw-login-consequence', consequence), who);
+  body.append(el('div', 'vw-ak-hint vw-login-consequence', consequence), who, teamPlaces([{ door: 'browser-login', resource }], { live }).node);
   /** the row of `data`, and over it `mine` (what the person changed in the form that read `read`, its picker `before`) */
   const draw = (read = null, mine = null, before = null) => {
     const now = readOf(data), roster = now.roster, words = wordsOf(data);
