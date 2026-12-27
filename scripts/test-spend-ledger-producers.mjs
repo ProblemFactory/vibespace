@@ -11,6 +11,7 @@
 import { scratchDir, anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
 import { mutantCopies } from './mutant-copy.mjs';
 import { ledgerHold } from './lib/ledger-hold.mjs';
+import { diskAnswered } from './lib/disk-answers.mjs';
 import { rig } from './lib/notify-retry-rigs.mjs';   // the ladder's rig: a stub registry, a scripted post
 import fs from 'node:fs';
 import path from 'node:path';
@@ -29,7 +30,7 @@ const LOOK = 'picture-old', HERE = 'look:made-up', SGD = require(path.join(REPO,
 const unknownPayer = (H) => { const own = H.guard.authorize; let out = false; H.guard.authorize = (o) => { if (!out) return own(o); const v = SAU.authorizeUnattendedSpend({ reason: o.reason, identity: o.identity || null, state: SAU.emptyBudget(), pictureOld: { lacks: [{ what: 'signIn', why: 'old', age: 180e3 }], waits: SAU.payerWaits(o.reason, o.owed) }, ledger: null, now: Date.now() }); return Object.defineProperty(v, 'places', { value: HERE }); };
   return Object.assign(H, { useUp() { out = true; return SLOTS; }, land() { out = false; SGD.noteGateFree([LOOK], Date.now(), [HERE]); }, elsewhere() { SGD.noteGateFree([LOOK], Date.now(), ['look:another']); } }); };
 const heldForTheLook = async (fn) => { placed = true; try { return await fn(); } finally { placed = false; } };
-const turns = async (n = 10) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
+const turns = async (n = 10) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); await diskAnswered(); };   // …and what was asked of the disk by then has its answer (主开发 r18391)
 /** a guard's three verbs handed to the placed ledger's guard, each ask recorded */
 const wire = (G, H) => { const asked = []; G.authorize = (o) => { asked.push(o.reason); return H.guard.authorize(o); }; G.note = (o) => H.guard.note(o); G.release = (o) => H.guard.release(o); G.keepHoldsWhile = (fn) => H.guard.keepHoldsWhile(fn); return asked; };
 /** four minutes on (a hold is good for three), the gate asked by another account — its sweep retires what nobody keeps — and the ledger written

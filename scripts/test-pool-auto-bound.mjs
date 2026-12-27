@@ -6,6 +6,7 @@ import './lib/ledger-asked.mjs';   // B-574d (r16329): a start books no turn ahe
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { diskAnswered, untilFact } from './lib/disk-answers.mjs';
 import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152: a planted process number no process can hold
 import { require, waitEverySave, pass, fail, ck } from './pool-auto-world.mjs';   // THE ONE WORLD of the pool's suites (B-7e49, 主开发 r11308)
 
@@ -978,7 +979,7 @@ import { require, waitEverySave, pass, fail, ck } from './pool-auto-world.mjs'; 
         const GM = require(path.resolve('src/server/spend-guard.js')), PLACE = ['look:made-up'], inLine = async (E) => {
           const R = allowWorld(E), SG = R.wb.eng.spendGuard, asked = [], c = R.conv(), m0 = moves.length, was = GM.NEXT_WAIT_MS; let busy = true;
           SG.authorize = (o) => { asked.push(o.reason); return busy ? Object.defineProperty({ ok: false, why: 'picture-next', detail: 'another turn is out' }, 'places', { value: PLACE }) : { ok: true, identity: o.identity, hold: 'h-made-up' }; }; SG.note = SG.release = () => { };
-          fakeMover(); GM.NEXT_WAIT_MS = 10; const d = atEnd(R, c.s, R.wall); await new Promise((r) => setTimeout(r, 45));   // several of its waits are over
+          fakeMover(); GM.NEXT_WAIT_MS = 10; const d = atEnd(R, c.s, R.wall); await untilFact(() => asked.length > 0, 'the first ask of the guard'); await new Promise((r) => setTimeout(r, 45)); await diskAnswered();   // several of its waits are over
           const before = { asked: asked.length, moves: moves.length - m0, cards: R.todos.added.length }; busy = false; GM.noteGateFree(['picture-old', 'picture-next'], Date.now(), PLACE); await settle(d); GM.NEXT_WAIT_MS = was;
           const out = { before, asked: asked.length, moves: moves.length - m0, cards: R.todos.added.length }; endWorld(R.wb); return out;
         };

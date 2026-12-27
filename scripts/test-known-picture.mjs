@@ -10,13 +10,16 @@
 //   ⑤ how old: a read begun, a confirmation, a seed on a read ahead, this hub's own write, a clock stepped, a machine that slept
 //   ⑥ before a keeper's first read nothing is known; a file the disk refused is not known, by its code
 //   ⑦ a look writes nothing: a reading that waits, one that is torn, a removal's mark, a held login's stamp, a lapse that is over; the slot record's rows
-//   ⑧ one door of the product runs a look on it, the spend guard's (test-spend-looks), and each folder a look reads has its keeper
+//   ⑧ the wait of these suites: for the disk's answer, never for a count of turns (主开发 r18391); a fact that never comes ends it by name
+//   ⑨ one door of the product runs a look on it, the spend guard's (test-spend-looks), and each folder a look reads has its keeper
 // Every account, sign-in, link and reading is made up; the clocks are handed in.
 import { scratchDir, anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47): the suite runs on a temp home of its own
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
+import { untilFact, diskAnswered, diskOut } from './lib/disk-answers.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
@@ -227,7 +230,7 @@ console.log('⑥ before a keeper\'s first read nothing is known; what the disk r
 
 console.log('⑦ a look writes nothing');
 {
-  const UWF = 'src/usage-cache-write.js', STF = 'src/slot-transitions.js', ENG = 'src/server/usage-pool-engine.js', turn = () => new Promise((r) => setImmediate(() => setImmediate(r)));
+  const UWF = 'src/usage-cache-write.js', STF = 'src/slot-transitions.js', ENG = 'src/server/usage-pool-engine.js', bare = () => new Promise((r) => setImmediate(() => setImmediate(r))), turn = async () => { await bare(); await diskAnswered(); };
   const bucket = (at) => ({ fetchedAt: at, fiveHour: { utilization: 0.1, resetsAt: Math.floor(Date.now() / 1000) + 3600 } });
   // A READING. `W` = the writer (or a copy): the file cannot be read, a reading of the account waits, then the file reads again and the folder's keeper has it
   let nth = 0;
@@ -304,21 +307,39 @@ console.log('⑦ a look writes nothing');
   }
 
   // THE SLOT RECORD: its rows lie in memory. None kept (a start, a trim, an edit by another hand): missing, read off the loop, there for the next look
-  const record = async (ST, name, spoil = null) => {
+  const byCount = async () => { for (let i = 0; i < 400; i++) await bare(); };   // the form before (主开发 r18391): a RED's alone
+  const record = async (ST, name, spoil = null, wait = null) => {
     const dataDir = path.join(ROOT, name); fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(path.join(dataDir, 'slot-transitions.jsonl'), JSON.stringify({ sessionId: 'sess-1', poolId: 'pool-x', from: null, to: 'sub-a', at: 5 }) + '\n'); if (spoil) spoil(dataDir);
     const st = new ST.SlotTransitions({ dataDir }), ask = () => { const l = onTheLoop(() => KP.known(() => said(() => (st.slotAt('sess-1', 9, { poolId: 'pool-x' }) || {}).id))); return { got: l.value.value.val || l.value.value.err, missing: l.value.missing.map((x) => `${x.what} ${x.why}`), disk: l.asked.length }; };
-    const settled = async () => { for (let i = 0; i < 400 && !st._cache && !st.held(); i++) await turn(); }, o = { first: ask() }; await settled(); o.next = ask(); st._cache = null; o.dropped = ask(); await settled(); o.again = ask(); return o;
+    const settled = wait || (() => untilFact(() => st._cache || st.held(), 'the read of the slot record')), o = { first: ask() }; await settled(); o.next = ask(); st._cache = null; o.dropped = ask(); await settled(); o.again = ask(); return o;
   };
   const ST = require(path.join(REPO, STF)), r = await record(ST, 'slots'), none = { got: 'EUNKNOWN', missing: ['moves not-read'], disk: 0 }, there = { got: 'sub-a', missing: [], disk: 0 };
   ok(same(r.first, none) && same(r.next, there), 'the slot record before its first read: missing, no file asked on the loop; the next look has its rows', r);
   ok(same(r.dropped, none) && same(r.again, there), '…and the same where its rows were dropped', r);
+  // …HOWEVER LATE THE READ ANSWERS (hosted run 52115947592: the loop went round faster than the disk answered, and both legs above were red over a right product): it is held for more turns than that wait had counted
+  const late = async (wait) => { const own = fs.promises.readFile; fs.promises.readFile = async function (p, ...a) { if (path.basename(String(p)) === 'slot-transitions.jsonl') for (let i = 0; i < 1000; i++) await bare(); return own.call(this, p, ...a); };
+    try { return await record(ST, wait ? 'slots-counted' : 'slots-late', null, wait); } finally { fs.promises.readFile = own; } };
+  const lf = await late(null), lc = await late(byCount);
+  ok(same([lf.first, lf.dropped], [none, none]) && same([lf.next, lf.again], [there, there]), 'the same where the disk takes longer: each look behind the answer has its rows', lf);
+  ok(same([lc.next, lc.again], [none, none]), 'RED (a wait of 400 turns, as this suite had): the turns are over before the read is, and a right product is read as a wrong one', lc);
   const rr = await record(redOf(STF, "    if (KP.running()) { this._readAgain(); KP.miss('moves', null, 'not-read'); }", '', 'a-look-reads-the-record'), 'slots-red');
   ok(rr.first.disk > 0, `RED (read where it is asked): the look reads the whole record on the loop (${rr.first.disk} asks)`, rr);
   const bad = await (async () => { const was = console.warn; console.warn = () => { }; try { return await record(ST, 'slots-bad', (d) => fs.writeFileSync(path.join(d, 'archive'), 'no folder')); } finally { console.warn = was; } })();
   ok(same(bad.first, none) && bad.next.got === 'ELEDGERHELD' && !bad.next.missing.length, 'a read that fails holds the record, by its own word, as a read on the loop does', bad);
 }
 
-console.log('⑧ the wiring');
+console.log('⑧ the wait of these suites (scripts/lib/disk-answers.mjs)');
+{
+  const pipe = path.join(ROOT, 'an-answer-that-is-late'); execFileSync('mkfifo', [pipe], { timeout: 10e3 });   // a read of it is a call to the disk that has no answer until somebody writes
+  let had = null, over = false; const turn = () => new Promise((r) => setImmediate(r)), read1 = fs.promises.readFile(pipe, 'utf8').then((v) => { had = v; }), wait = diskAnswered().then(() => { over = true; });
+  for (let i = 0; i < 1000; i++) await turn();
+  const then = { out: diskOut().length, over, had }; fs.writeFileSync(pipe, 'late'); await wait; const now = { over, had, out: diskOut().length }; await read1;
+  ok(then.out > 0 && then.over === false && then.had === null && same(now, { over: true, had: 'late', out: 0 }), 'a read is out: a thousand turns of the loop end nothing, its answer does, and what follows it has run by then', { then, now });
+  const never = await untilFact(() => false, 'a thing that never comes', { mostMs: 20 }).then(() => 'ends', (e) => e.message);
+  ok(/for a thing that never comes: it never came$/.test(never), 'a fact that does not come ends the wait by its name', never);
+}
+
+console.log('⑨ the wiring');
 {
   const src = (d) => fs.readdirSync(path.join(REPO, d), { recursive: true }).map(String).filter((f) => f.endsWith('.js') && !f.startsWith('vendor')).map((f) => path.join(d, f));
   const files = [...src('src'), 'server.js'], who = (word) => files.filter((f) => read(f).includes(word));

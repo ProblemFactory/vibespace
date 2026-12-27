@@ -11,11 +11,12 @@ import { fileURLToPath } from 'node:url';
 import { scratchDir, anchored } from '../scratch.mjs';
 import { mutantCopies } from '../mutant-copy.mjs';
 import './ledger-asked.mjs';   // B-574d (r16329): a start books no turn ahead — the guards of these suites were asked once already
+import { diskAnswered } from './disk-answers.mjs';
 import { parkSettled } from './park-landing.mjs';   // 主开发 r10825: the park's landing, the one text
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const sleep = async (ms) => { await new Promise((r) => setTimeout(r, ms)); await diskAnswered(); };   // …and whatever was asked of the disk by then has its answer (主开发 r18391): a few milliseconds are no fact on a slow one
 const tick = () => sleep(3);   // the next run of the loop: run-reads asks a path once a run
 const until = async (f, n = 400) => { for (let i = 0; i < n; i++) { if (f()) return true; await sleep(5); } return !!f(); };   // waits for a FACT; the bound only ends a wait that fails
 const ROOT = scratchDir('payer-unknown');

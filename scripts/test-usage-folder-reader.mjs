@@ -17,12 +17,15 @@
 //  r2249: a skipped file that is GONE ends its episode (back and still unreadable, it is said again); two hub writes inside one
 //     read — a repair's replace, then an ordinary write — the later own write stands outright. REDS: the gone file's skip kept;
 //     the second write forgetting the replace.
+//  THE BOUND OF ONE READ (B-54e3 c3a; 主开发 r18391): those legs give a read 40 ms. What the folder answers lies in the leg's hand, so only the file the leg holds
+//     runs into that bound. RED: the first form, over the machine's own disk, read here by a disk that answers later than the bound.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
+import { untilFact } from './lib/disk-answers.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const ROOT = scratch('usage-folder-reader');
@@ -474,11 +477,14 @@ async function twoWritesLeg(mod) {
   ok(!!(t2.foreign === true), 'CONTROL (the second write forgets the replace — r2120\'s line): the foreign reading the repair replaced comes back for one refresh — red', t2);
 }
 // ONE FILE WHOSE READ DOES NOT COME BACK HOLDS NO OTHER (B-54e3 c3a, 主开发 r16118): the reply lands without it, its last reading stands and grows older
-async function stuckLeg(mod, { stuck = ['b.json'], files = ['a.json', 'b.json', 'c.json', 'd.json', 'e.json', 'f.json'], waitMs = 4000 } = {}) {
+/** what the folder answers, at once (a turn of promises later, as every read): the bound under test is met by the file a leg holds, never by the machine's disk */
+const AT_HAND = { readdir: async (d) => { await null; return fs.readdirSync(d); }, readFile: async (p, e) => { await null; return fs.readFileSync(p, e); } };
+const LATE_DISK = { ...AT_HAND, readFile: async (p, e) => { await new Promise((r) => setTimeout(r, 80)); return fs.readFileSync(p, e); } };
+async function stuckLeg(mod, { disk = AT_HAND, stuck = ['b.json'], files = ['a.json', 'b.json', 'c.json', 'd.json', 'e.json', 'f.json'], waitMs = 4000 } = {}) {
   const dir = fs.mkdtempSync(path.join(ROOT, 'stuck-')), text = (k) => JSON.stringify({ fetchedAt: k }), out = [], asked = [], said = [], clock = { t: 1e6 };
   for (const n of files) fs.writeFileSync(path.join(dir, n), text(1));
   let hangs = false, most = 0, now = 0;
-  const fsp = { ...fs.promises, readFile: async (p, e) => { const n = path.basename(p); asked.push(n); most = Math.max(most, ++now); try { if (hangs && stuck.includes(n)) await new Promise((r) => out.push(r)); return await fs.promises.readFile(p, e); } finally { now--; } } };
+  const fsp = { ...disk, readFile: async (p, e) => { const n = path.basename(p); asked.push(n); most = Math.max(most, ++now); try { if (hangs && stuck.includes(n)) await new Promise((r) => out.push(r)); return await disk.readFile(p, e); } finally { now--; } } };
   const clocks = { steady: () => clock.t, wall: () => clock.t }, r = mod.create(dir, { fsp, fillSync: false, clocks, callMs: 40, log: (m) => said.push(m) });
   const age = (n) => { const a = r.answer('text', path.join(dir, n)); return a.unknown || ('err' in a ? a.err.code : a.age); }, value = (n) => { try { return JSON.parse(r.via.readText(path.join(dir, n))).fetchedAt; } catch (e) { return e.code; } };
   const lands = (p) => Promise.race([p.then(() => true), new Promise((z) => setTimeout(() => z(false), waitMs))]);
@@ -488,7 +494,7 @@ async function stuckLeg(mod, { stuck = ['b.json'], files = ['a.json', 'b.json', 
   const one = { landed, a: [value('a.json'), age('a.json')], stuck: [value(stuck[0]), age(stuck[0])], held: r.state().held, asked: asked.length };
   if (landed) { clock.t += 30e3; asked.length = 0; await lands(r.refresh()); }
   const two = { again: asked.filter((n) => stuck.includes(n)).length, others: asked.length, a: age('a.json'), stuck: age(stuck[0]), said: said.filter((m) => /does not come back/.test(m)).length };
-  hangs = false; for (const z of out.splice(0)) z(); for (const end = Date.now() + 4000; now && Date.now() < end;) await new Promise((z) => setImmediate(z)); await new Promise((z) => setImmediate(z));
+  hangs = false; for (const z of out.splice(0)) z(); await untilFact(() => !now, 'the reads that were held'); await tick();
   if (landed) { clock.t += 30e3; await lands(r.refresh()); }
   return { first, one, two, three: { stuck: [value(stuck[0]), age(stuck[0])], reads: said.filter((m) => /reads again/.test(m)).length } };
 }
@@ -498,6 +504,8 @@ async function stuckLeg(mod, { stuck = ['b.json'], files = ['a.json', 'b.json', 
   ok(s.one.landed && s.one.a[0] === 2 && s.one.a[1] === 0 && s.one.stuck[0] === 1 && s.one.stuck[1] === 30e3 && s.one.held === false, 'one read does not come back: the reply lands with the others, new; that file\'s last reading stands, as old as its own last read', s.one);
   ok(s.two.again === 0 && s.two.others === 5 && s.two.a === 0 && s.two.stuck === 60e3 && s.two.said === 1, 'half a minute on: it is not asked again while its read is out, it grows older, and it was said once', s.two);
   ok(s.three.stuck[0] === 2 && s.three.stuck[1] === 0 && s.three.reads === 1, 'its read came back: the next look asks it again, and it is as new as the others', s.three);
+  const late = await stuckLeg(F, { disk: LATE_DISK });
+  ok(late.one.a[0] !== 2 && !late.first.order, 'RED (over a disk that answers later than the bound of the leg, 主开发 r18391): every file is told as one that does not come back, and a right reader is judged as a wrong one', late);
   const four = await stuckLeg(F, { stuck: ['a.json', 'b.json', 'c.json', 'd.json'], files: ['a.json', 'b.json', 'c.json', 'd.json', 'e.json'] });
   ok(four.one.landed && four.one.held === false && four.two.others === 0 && four.two.again === 0 && four.two.stuck === 60e3, 'four reads that stay out: no fifth thread is given to the folder; every reading stands and grows older, and past the bound a look spends nothing on it', four);
   const Whole = M.load('src/usage-cache-folder.js', anchored(F_SRC, 'mine.left = true; r(NO_ANSWER);', '', 'a read is waited for without an end'), 'no-bound'), w = await stuckLeg(Whole, { waitMs: 400 });
@@ -506,11 +514,11 @@ async function stuckLeg(mod, { stuck = ['b.json'], files = ['a.json', 'b.json', 
   ok(y.one.stuck[0] === 1 && y.one.stuck[1] === 0, 'RED (as old as the reply): a reading of half a minute ago passes for a new one', y.one);
   // …and one that was never read, its FIRST read out: not known, so a turn nobody typed waits for it; a file the disk refused is known by its code
   const never = async (mod) => {
-    const dir = fs.mkdtempSync(path.join(ROOT, 'never-')), out = [], clock = { t: 1e6 }, clocks = { steady: () => clock.t, wall: () => clock.t }; let hangs = true, now = 0; for (const n of ['a.json', 'b.json', 'c.json']) fs.writeFileSync(path.join(dir, n), JSON.stringify({ fetchedAt: 1 }));
-    const fsp = { ...fs.promises, readFile: async (p, e) => { const n = path.basename(p); now++; try { if (n === 'c.json') throw Object.assign(new Error('a placed refusal'), { code: 'EIO' }); if (hangs && n === 'b.json') await new Promise((r) => out.push(r)); return await fs.promises.readFile(p, e); } finally { now--; } } };
+    const dir = fs.mkdtempSync(path.join(ROOT, 'never-')), out = [], clock = { t: 1e6 }, clocks = { steady: () => clock.t, wall: () => clock.t }, alive = setTimeout(() => { }, 60e3); let hangs = true, now = 0; for (const n of ['a.json', 'b.json', 'c.json']) fs.writeFileSync(path.join(dir, n), JSON.stringify({ fetchedAt: 1 }));
+    const fsp = { ...AT_HAND, readFile: async (p, e) => { const n = path.basename(p); now++; try { if (n === 'c.json') throw Object.assign(new Error('a placed refusal'), { code: 'EIO' }); if (hangs && n === 'b.json') await new Promise((r) => out.push(r)); return await AT_HAND.readFile(p, e); } finally { now--; } } };
     const r = mod.create(dir, { fsp, fillSync: false, clocks, callMs: 40, log: () => { } }), says = (n) => { const a = r.answer('text', path.join(dir, n)); return a.unknown ? `not known: ${a.unknown}` : a.err ? `known: ${a.err.code}` : 'read'; };
-    await r.refresh(); const first = ['a.json', 'b.json', 'c.json'].map(says).join(); hangs = false; for (const z of out.splice(0)) z(); for (const end = Date.now() + 4000; now && Date.now() < end;) await new Promise((z) => setImmediate(z)); await new Promise((z) => setImmediate(z));
-    clock.t += 30e3; await r.refresh(); return { first, then: says('b.json') };
+    await r.refresh(); const first = ['a.json', 'b.json', 'c.json'].map(says).join(); hangs = false; for (const z of out.splice(0)) z(); await untilFact(() => !now, 'the reads that were held'); await tick();
+    clock.t += 30e3; await r.refresh(); clearTimeout(alive); return { first, then: says('b.json') };
   };
   const n = await never(F), nx = await never(M.load('src/usage-cache-folder.js', anchored(F_SRC, "    if (k.unread === NO_ANSWER.code) return { key, unknown: 'never', code: k.unread, age: null };", '', 'a read that is out, told as an answer'), 'never-read'));
   ok(n.first === 'read,not known: never,known: EIO' && n.then === 'read', 'a file that was never read, and its first read does not come back: not known (a refused one is known, by its code); it reads, and it is as the others', n);

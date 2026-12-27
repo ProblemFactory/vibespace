@@ -18,11 +18,12 @@ import { mutantCopies } from './mutant-copy.mjs';
 import { pacedRig } from './lib/paced-wake-rig.mjs';
 import { closingLog } from './lib/park-landing.mjs';   // r10947: a landing NOT FORMED is counted in the closing line
 import { checker, verdictOf } from './lib/check.mjs';
+import { diskAnswered } from './lib/disk-answers.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CK = checker({ log: closingLog });   // the one helper (scripts/lib/check.mjs); the moved calls keep their words: each condition passes verdictOf
 const ok = (c, n, e) => CK.ok(verdictOf(c), n, e);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const sleep = async (ms) => { await new Promise((r) => setTimeout(r, ms)); await diskAnswered(); };   // …and what was asked of the disk by then has its answer (主开发 r18391)
 const G = require(path.join(REPO, 'src/channel-groups.js'));
 const M = require(path.join(REPO, 'src/dispatch-model.js'));
 const GE0 = require(path.join(REPO, 'src/server/groups-engine.js'));
