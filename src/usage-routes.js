@@ -755,7 +755,7 @@ const _panelVerdict = {};            // key → the last probe's {at, outcome, i
 /** when the row's last old answer came, kept beside whatever its record says next (the automatic read waits from it: auto-cli-loop oldAt) */
 const oldMark = (key, v) => { if (v.code === 'old-answer') return { old: v.old.kind, oldAt: v.at }; let had = null; try { had = accounts.probeOf?.(key) || null; } catch { } return had && had.oldAt ? { oldAt: had.oldAt } : {}; };
 function panelSays(key, v) {
-  _panelVerdict[key] = v; if (v && (NO_FIGURE.includes(v.code) || v.code === 'login' || v.code === 'folder-token' || v.code === 'identity')) panelHadTurn(key);   // one that could not be started, or whose figure the file did not take, has its turn still
+  _panelVerdict[key] = v; if (v && (NO_FIGURE.includes(v.code) || v.code === 'identity')) panelHadTurn(key);   // one that asked nobody, or whose figure the file did not take, has its turn still
   if (key === '__global__' || !v || v.code === 'login' || v.code === 'unprobeable' || v.code === 'sign-in-unknown' || DOOR_CODES.includes(v.code)) return v;   // B-5279 (r4932 M1): + the door's refusals — nothing was asked // the door's refusal is no failed probe either (acceptance r2; B-360d: a sign-in not read asked nothing)
   try {
     if (v.outcome === 'written') accounts.noteProbe?.(key, null);
@@ -1475,7 +1475,7 @@ app.post('/api/usage/refresh', async (req, res) => {
   // shadow) is skipped and listed, and the ⟳ falls to the isolated panel.
   let skipped = [];
   // AN OLD ANSWER ENDS THE PRESS, AND THE NEXT ONE BEGINS AT THE PANEL (主开发 r18193 (4)): the likeliest cause is the vendor's wait, which the
-  // program keeps in its own memory — a second program would ask straight into it. One ask a press, as ever. A panel that brought none either
+  // program keeps in its own memory — a second program would ask straight into it. A panel that brought none either
   // gives the turn on (`last`) to the chat, which keeps that wait and asks nobody in it
   const standing = standingOf(key);
   const oldAnswer = (kind, rung, why) => {
@@ -1555,10 +1555,10 @@ app.post('/api/usage/refresh', async (req, res) => {
   if (stale) return oldAnswer(pv.old.kind, 'panel', pv.why);
   const refusedByName = !cliOk && pv && pv.at >= t0 && (pv.code === 'login' || pv.code === 'unprobeable' || pv.code === 'sign-in-unknown') ? pv : null;
   const notAsked = !!refusedByName || !!(!cliOk && pv && pv.at >= t0 && (pv.code === 'folder-token' || pv.code === 'spawn'));   // nobody was asked by it
-  // THE PANEL TAKEN FOR WANT OF A TURN COULD ASK NOBODY (a sign-in that has ended since, a program or a folder that is not ready): the chat is
-  // asked after all, as before there were turns. So it is where an old answer put the panel first and no program could be started, in its
-  // turn over the store: the chat knows the vendor's wait, and the token road would ask straight into it
-  if (notAsked && (noTurn || (panelFirst && !refusedByName)) && await askChat(true)) return;
+  // A PANEL PUT FIRST THAT COULD ASK NOBODY (no sign-in in the folder, a program or a folder that is not ready): the chat is asked after all, as
+  // where nothing had put the panel first. It knows the vendor's wait; the token road, which may send another row's sign-in, would ask straight
+  // into it, and a refusal there shuts every row of that login
+  if (notAsked && panelFirst && await askChat(true)) return;
   // the refusal BY NAME: what was refused and its remedy — the row's own state (a folder token, a locked vault: no re-login)
   // …and the answer carries the cause as a CODE (`wall`: the pool's verdict) — the client says it in the person's language,
   // ONE sentence with its count and its door; the English `error` stays for the journal and an older bundle
@@ -1600,8 +1600,8 @@ app.post('/api/usage/refresh', async (req, res) => {
   if (!isGlobal && !(accounts.list().accounts || []).some((x) => x.id === key)) return res.status(404).json({ error: 'that account was removed while its usage was being read', code: 'account-removed' });
   // A PANEL FIRST THAT BROUGHT NO FIGURE ENDS THE PRESS (主开发 r18193 (4)): a named row's folder is written new, so the program has none to
   // print when the vendor refuses, and the ladder below would ask the vendor a second time, into the same wait. So does one behind a chat that
-  // only handed on a stored figure. Where the panel could not ask at all (no sign-in, a folder token, a program or a folder that is not ready),
-  // the ladder goes on, and names it; and so it does, as ever, where the panel had its turn before and no chat answered
+  // only handed on a stored figure. Where the panel could ask nobody and no chat answered either, the ladder goes on, and names a missing
+  // sign-in; and so it does, as ever, where the panel had its turn before and no chat answered
   if ((panelFirst && !notAsked) || (youngAt && none)) return oldAnswer('unsure', 'panel', said !== 'parse' && pv && pv.at >= t0 && pv.why ? pv.why : answerLaw.OLD_ANSWER_WHY.unsure);
   // THE USAGE BEARER LAW (acceptance r3, login-expiry usageBearerOk — kb-design-lessons §9): every rung of this ladder hands
   // only the CLI's own login token, never a long-lived one (ours or planted without our mark) — a usage read is never made with one

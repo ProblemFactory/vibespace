@@ -3,11 +3,11 @@
 // engine and the real panel road (scripts/usage-answer-world.mjs):
 //   ① within a minute of another row's read the program hands on that row's figure, unasked: the machine's own sign-in, and a row its panel
 //     cannot read, are told when to press again, and no mark of an old answer is left
-//   ② while an old answer stands, a panel that brought no figure is not the first at the next press, whatever the cause: the chat is; for want of
-//     a turn the panel is asked all the same
+//   ② while an old answer stands, a panel that failed, stated no figure or read another account's week is not the first at the next press: the
+//     chat is; one that finds no sign-in asked nobody, and hands the press to the chat; for want of a turn the panel is asked all the same
 //   ③ a panel without a figure ends the press where it came first, or behind a chat that only handed on a stored figure: one ask; where it had
 //     its turn before and no chat answers, the ladder goes on to the token road, as ever
-//   ④ a program that could not be started asked nobody; a row turned off meanwhile ends the press; a chat's figure that was not written is said so
+//   ④ a program that could not be started asked nobody either; a row turned off meanwhile ends the press; a chat's figure that was not written is said so
 // Red controls: copies of the product files with anchored edits (scripts/mutant-copy.mjs).
 // Run: node scripts/test-usage-answer-roads.mjs
 import './scratch.mjs';   // FIRST (§113)
@@ -16,7 +16,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
-import { worldsOf, MIN, T, iso, R5, R7, body, store } from './usage-answer-world.mjs';
+import { worldsOf, MIN, T, sec, iso, R5, R7, R7B, body, store } from './usage-answer-world.mjs';
 
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const require = createRequire(import.meta.url);
@@ -31,10 +31,10 @@ const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
 /** the refresh route with these edits, each anchored: [[from, to], …] */
 const routes = (edits, tag) => ({ routes: M.write(ROUTES, edits.reduce((s, [from, to], i) => anchored(s, from, to, `${tag} ${i + 1}`), read(ROUTES)), tag) });
 
-// the clock: `skew` ahead, and ten times as fast while a press is under way
-const realNow = Date.now; let skew = 0, quickFrom = 0;
-Date.now = () => realNow() + skew + (quickFrom ? (realNow() - quickFrom) * 9 : 0);
-const world = worldsOf({ name: 'usage-answer-roads', quick: (on) => { quickFrom = on ? realNow() : 0; }, stamp: require(path.join(REPO, 'src/window-stamp.js')).writeWindowStamp });
+// the clock: `skew` ahead, and on by every wait of the product's that the world makes shorter
+const realNow = Date.now; let skew = 0;
+Date.now = () => realNow() + skew;
+const world = worldsOf({ name: 'usage-answer-roads', ahead: (ms) => { skew += ms; }, stamp: require(path.join(REPO, 'src/window-stamp.js')).writeWindowStamp });
 // the token road's request is counted and never sent; `road.answer` = the vendor's body it brings (null = it fails)
 const https = require('node:https'), request0 = https.request, road = { sends: 0, answer: null };
 https.request = (url, opts, cb) => {
@@ -88,13 +88,13 @@ const fresh = (o) => { skew = 0; road.sends = 0; road.answer = null; return worl
   const unseen = async (o) => { const w = fresh(o); w.chat(null); w.noStore(); w.reply = body(36, 42, { own: true }); return go(w, HERE, 4); };
   const t = [await waits({}), await unseen({}), await waits(STAYS), await unseen(STAYS)];
   ok(t[0] === '3,3,0' && t[1] === '2,2,0' && t[2] === '1,5,0' && t[3] === '1,3,0', '② the machine’s own sign-in, while the vendor refuses, and where the program’s store is not seen: the chat and the panel take turns; RED: a new program at every press, and the chat never', t);
-  // a panel that finds no sign-in answers with its remedy, leaves no old answer, and has had its turn too
-  const noSignIn = async (o) => { const w = fresh(o), id = w.named('Ended'); w.am.usageToken = () => null; w.chat(id); w.setStore(store(T - 10 * MIN, ...V)); w.reply = body(36, 42, { own: true }); w.panelNoLogin(); return go(w, id, 3); };
-  const n = await noSignIn({}), nr = await noSignIn(routes([[" || v.code === 'login' || v.code === 'folder-token'", " || v.code === 'folder-token'"]], 'routes-forgets'));
-  ok(n === '2,1,0' && nr === '1,2,0', '② …a panel that finds the sign-in ended: the next press asks the chat; RED: with that not counted, the panel is run at every press', { product: n, red: nr });
+  // a panel that finds no sign-in asked nobody: that very press asks the chat, which knows the vendor's wait; a sign-in that could be lent is not sent into it
+  const noSignIn = async (o, named = true) => { const w = fresh(o), id = named ? w.named('Ended') : HERE; w.chat(named ? id : null); w.setStore(store(T - 10 * MIN, ...V)); w.reply = body(36, 42, { own: true }); w.panelNoLogin(); return go(w, id, 3); };
+  const LENT = routes([['if (notAsked && panelFirst && await', 'if (notAsked && (noTurn || !refusedByName) && await']], 'routes-lent'), n = [await noSignIn({}), await noSignIn({}, false), await noSignIn(LENT), await noSignIn(LENT, false)];
+  ok(n[0] === '3,2,0' && n[1] === '3,2,0' && n[2] === '1,2,2' && n[3] === '1,2,2', '② …a panel that finds the sign-in ended, a row’s or the machine’s own: the chat is asked in the same press; RED: the token road sends a sign-in straight into the vendor’s wait', n);
   // …and one whose figure the row's file did not take has not: the vendor answered it
   const unkept = async (o) => { const w = fresh(o), id = w.named('Unkept'); w.chat(id); w.setStore(store(T - 10 * MIN, ...V)); w.reply = body(36, 42, { own: true }); fs.mkdirSync(path.join(w.cacheDir, id + '.json')); return go(w, id, 3); };
-  const u = await unkept({}), ur = await unkept(routes([[" || v.code === 'login' || v.code === 'folder-token'", " || v.code === 'write' || v.code === 'folder-token'"]], 'routes-unkept'));
+  const u = await unkept({}), ur = await unkept(routes([["|| v.code === 'identity')) panelHadTurn(key);", "|| v.code === 'write' || v.code === 'identity')) panelHadTurn(key);"]], 'routes-unkept'));
   ok(u === '1,2,0' && ur === '2,1,0', '② …one whose figure could not be written stays the first; RED: taken for one that brought none', { product: u, red: ur });
   // the hub's own read counts as well: a panel of its that stated none, and the press behind it asks the chat
   const own = async (o) => { const w = fresh(o), id = w.named('Read'); w.chat(id); w.setStore(store(T - 10 * MIN, ...V)); w.reply = body(36, 42, { own: true }); await go(w, id, 1); w.panelSilent(); await w.usage.refreshViaCliPanel(id); return go(w, id, 1); };
@@ -112,7 +112,14 @@ const did = async (w, id) => { const c = w.chats, p = w.panels(id), s = road.sen
   ok(b === 'panel old-answer, panel old-answer, panel ok: 30' && br === 'panel old-answer, chat old-answer, panel ok: 30', '② beside a chat that hangs for good a row’s own panel is asked at each press, and its figure is filed as soon as it has one; RED: the chat in between, whose true answer nobody can place', { product: b, red: br });
 }
 
-// ── ③ one ask a press ───────────────────────────────────────────────────────
+{
+  // the row's folder is signed in as somebody else: its panel's week is not the row's own
+  const foreign = async (o) => { const w = fresh({ ...o, deps: { apiDerivedWindow: () => ({ sevenDay: sec(R7B), fiveHour: null, scoped: {} }) } }), id = w.named('Foreign'), out = []; w.chat(id); w.setStore(store(T - 10 * MIN, ...V)); w.reply = body(36, 42, { own: true }); for (let i = 0; i < 3; i++) out.push(await did(w, id)); return `${out.join(', ')}: ${five(w, id)}`; };
+  const f = await foreign({}), fr = await foreign(routes([[" || v.code === 'identity')) panelHadTurn(key);", ')) panelHadTurn(key);']], 'routes-foreign'));
+  ok(f === 'chat old-answer, panel not-recorded, chat old-answer: null' && fr === 'chat old-answer, panel not-recorded, panel not-recorded: null', '② a panel that read another account’s week has had its turn: the next press asks the chat; RED: refused at every press, and the chat never asked', { product: f, red: fr });
+}
+
+// ── ③ where a press ends ────────────────────────────────────────────────────
 {
   /** a chat's old answer, a panel that brings none, then the chat is closed: there is nobody of its turn. → what the next press did, and the figure */
   const closed = async (o) => { const w = fresh(o), id = w.named('Closed'), out = []; w.chat(id); w.setStore(store(T - 10 * MIN, ...V)); w.reply = body(36, 42, { own: true }); w.panelSilent(); out.push(await did(w, id), await did(w, id)); w.sessions.delete('chat-1'); road.answer = BODY; out.push(await did(w, id)); return `${out.join(', ')}: ${five(w, id)}`; };
@@ -129,7 +136,7 @@ const did = async (w, id) => { const c = w.chats, p = w.panels(id), s = road.sen
   const gone = async (o) => { const w = fresh(o), id = w.named('Replaced'); w.chat(id); w.week(id); w.reply = body(...V); w.setStore(store(Date.now() + 200e3, ...V)); w.panelGone(); w.lostAsk(); const j = await w.press(id); return `${j.code || j.success} ${j.rung} ${w.chats} ${road.sends} ${five(w, id)}`; };
   const g = await gone({}), gr = await gone(routes([["unstarted = /^spawn/.test(String(err.syscall || ''));", ""]], 'routes-unstarted'));
   const later = async (o) => { const w = fresh(o), id = w.named('Replaced'); w.chat(id); w.setStore(store(T - 10 * MIN, ...V)); w.reply = body(36, 42, { own: true }); await w.press(id); skew = 80e3; w.panelGone(); const j = await w.press(id); w.panel(...V); skew = 160e3; const k = await w.press(id); return `${j.code} ${j.rung} ${w.chats} ${road.sends} then ${k.success === true} ${k.rung}`; };
-  const lt = await later({}), lr = await later(routes([['(noTurn || (panelFirst && !refusedByName))', 'noTurn']], 'routes-into-the-token-road'));
+  const lt = await later({}), lr = await later(routes([['if (notAsked && panelFirst && await', 'if (notAsked && noTurn && await']], 'routes-into-the-token-road'));
   ok(lt === 'old-answer control 2 0 then true panel' && /^read-failed \S+ 1 1 /.test(lr), '④ …and behind an old answer: the chat, which knows the vendor’s wait, and the panel again once the program is there; RED: the token road asks straight into that wait', { product: lt, red: lr });
   /** an old answer stands, the program is not there, and a healthy neighbour's chat is answering: whose figures are filed */
   const healthy = async (o) => { const w = fresh(o), id = w.named('Replaced'), nb = w.named('Neighbour'); w.chat(id); w.chat(nb, { id: 'chat-2' }); w.setStore(store(T - 10 * MIN, ...V)); w.reply = body(36, 42, { own: true }); await w.press(id); skew = 80e3; w.panelGone();

@@ -275,11 +275,11 @@ const heardOf = (b, key, at) => A.heardAfter(null, parsed(b), key, at);
 }
 
 // ── ④ the press: the route over the real engine and the real panel road ─────
-// The clock of these worlds: `skew` ahead, and ten times as fast while a press is under way (the look at the store waits up to a second).
-const realNow = Date.now; let skew = 0, quickFrom = 0;
-const clockNow = () => realNow() + skew + (quickFrom ? (realNow() - quickFrom) * 9 : 0);
+// The clock of these worlds: `skew` ahead, and on by every wait of the product's that the world makes shorter (the look at the store waits up to a second).
+const realNow = Date.now; let skew = 0;
+const clockNow = () => realNow() + skew;
 {
-  const world = worldsOf({ name: 'usage-answer-world', quick: (on) => { quickFrom = on ? realNow() : 0; }, stamp: require(path.join(REPO, 'src/window-stamp.js')).writeWindowStamp });
+  const world = worldsOf({ name: 'usage-answer-world', ahead: (ms) => { skew += ms; }, stamp: require(path.join(REPO, 'src/window-stamp.js')).writeWindowStamp });
   Date.now = clockNow;
   // the token road's request is counted and never sent
   const https = require('node:https'), request0 = https.request; let sends = 0;
@@ -296,7 +296,7 @@ const clockNow = () => realNow() + skew + (quickFrom ? (realNow() - quickFrom) *
   const j4 = await w.press('__global__');
   ok(j4.code === 'old-answer' && j4.rung === 'panel' && w.chats === 1 && w.panels() === 1 && w.file('__global__').fetchedAt === T - 3 * MIN, '④ the next press begins at the panel — which prints the stored figures too: still nothing dated now', { j4, chats: w.chats, panels: w.panels() });
   skew = 4 * MIN; w.setStore(store(Date.now() + 30e3, 52, 46)); w.reply = body(52, 46); const j5 = await w.press('__global__');
-  ok(j5.success === true && j5.rung === 'control' && w.chats === 2 && w.panels() === 1 && five(w, '__global__') === 52 && w.file('__global__').fetchedAt >= T + skew, '④ the press after that one begins at the running chat again; its true answer is written, now', { j5, at: w.file('__global__').fetchedAt - T });
+  ok(j5.success === true && j5.rung === 'control' && w.chats === 2 && w.panels() === 1 && five(w, '__global__') === 52 && w.file('__global__').fetchedAt >= T + 4 * MIN, '④ the press after that one begins at the running chat again; its true answer is written, now', { j5, at: w.file('__global__').fetchedAt - T });
   skew = 7 * MIN; w.reply = body(53, 46); w.setStore(store(Date.now() + 30e3, 53, 46)); const j6 = await w.press('__global__');
   ok(j6.success === true && j6.rung === 'control' && w.chats === 3 && w.panels() === 1, '④ …and from then on a press asks the running chat first', { j6, chats: w.chats });
 
@@ -329,8 +329,8 @@ const clockNow = () => realNow() + skew + (quickFrom ? (realNow() - quickFrom) *
   await x.press(xid); wait(); const x2 = await x.press(xid); wait(); const x3 = await x.press(xid);
   ok(x2.code === 'old-answer' && x2.rung === 'panel' && x.panels() === 1 && sends === 0 && x3.rung === 'control' && x.chats === 2, '④ a panel that fails after an old answer ends that press, and the next one asks the running chat again', { x2, x3, chats: x.chats, panels: x.panels(), sends });
   skew = 0; const y = world(), yid = y.named('Fourth'); y.chat(yid); y.setStore(store(T - 10 * MIN, ...V)); y.reply = body(36, 42, { own: true }); y.panelNoLogin(); y.am.usageToken = () => null;
-  await y.press(yid); wait(); const y2 = await y.press(yid); wait(); const y3 = await y.press(yid);
-  ok(y2.code === 'relogin' && y2.loginNeeded === true && sends === 0 && y3.rung === 'control' && y.chats === 2, '④ …one that finds no sign-in in the folder says so by name, as a first press does', { y2, y3, chats: y.chats, panels: y.panels(), sends });
+  await y.press(yid); wait(); const y2 = await y.press(yid); wait(); y.sessions.delete('chat-1'); const y3 = await y.press(yid);
+  ok(y2.code === 'old-answer' && y2.rung === 'control' && y.chats === 2 && y3.code === 'relogin' && y3.loginNeeded === true && y.panels() === 2 && sends === 0, '④ …one that finds no sign-in in the folder has asked nobody: that press asks the chat, and without a chat it names the missing sign-in, as a first press does', { y2, y3, chats: y.chats, panels: y.panels(), sends });
 
   // …and one whose folder cannot be prepared has asked nobody: the chat is asked again, which knows the vendor's wait; without a chat the press goes on
   // to the sign-in's own road, as a first press does

@@ -34,10 +34,10 @@ const ENGINE = 'src/server/usage-pool-engine.js', ROUTES = 'src/usage-routes.js'
 /** a copy of a product file with these edits, each anchored: [[from, to], …] */
 const copyOf = (file, edits, tag) => M.write(file, edits.reduce((s, [from, to], i) => anchored(s, from, to, `${tag} ${i + 1}`), read(file)), tag);
 
-// the clock: `skew` ahead, and ten times as fast while a press is under way
-const realNow = Date.now; let skew = 0, quickFrom = 0;
-Date.now = () => realNow() + skew + (quickFrom ? (realNow() - quickFrom) * 9 : 0);
-const world = worldsOf({ name: 'usage-answer-turns', quick: (on) => { quickFrom = on ? realNow() : 0; }, stamp: require(path.join(REPO, 'src/window-stamp.js')).writeWindowStamp });
+// the clock: `skew` ahead, and on by every wait of the product's that the world makes shorter
+const realNow = Date.now; let skew = 0;
+Date.now = () => realNow() + skew;
+const world = worldsOf({ name: 'usage-answer-turns', ahead: (ms) => { skew += ms; }, stamp: require(path.join(REPO, 'src/window-stamp.js')).writeWindowStamp });
 // the token road's request is counted and never sent; `road.answer` = the vendor's body it brings (null = it fails)
 const https = require('node:https'), request0 = https.request, road = { sends: 0, answer: null };
 https.request = (url, opts, cb) => {
@@ -66,7 +66,7 @@ const fresh = (o) => { skew = 0; road.sends = 0; road.answer = null; return worl
   ok(a.skipped.slice(1).every((x) => /another account's check is still open/.test(x)), '① …and the answer says why no chat was asked', a.skipped);
   const late = a.w.later; a.w.chat(late, { id: 'chat-4' }); const l = await a.w.press(late);
   ok(l.success === true && l.rung === 'panel' && !a.w.asked.includes('chat-4') && a.w.panels(late) === 1, '① a row pressed after the silent ask was given up, while the program may still write the store: its panel too, at once', l);
-  const ended = async (o) => { const w = fresh(o), a1 = w.named('Silent'), b1 = w.named('Behind'); w.chat(a1, { id: 'chat-1', silent: 40 }); w.chat(b1, { id: 'chat-2' }); w.reply = body(...V); w.setStore(store(Date.now() + 200e3, ...V)); await w.press(a1); await w.press(b1); return w.asked.join(); };
+  const ended = async (o) => { const w = fresh(o), a1 = w.named('Silent'), b1 = w.named('Behind'); w.chat(a1, { id: 'chat-1', silent: 400 }); w.chat(b1, { id: 'chat-2' }); w.reply = body(...V); w.setStore(store(Date.now() + 200e3, ...V)); await w.press(a1); await w.press(b1); return w.asked.join(); };
   ok(await ended({ engine: copyOf(ENGINE, [['if (silent) usageAsks.lost(ask); else usageAsks.ended(ask);', 'usageAsks.ended(ask);']], 'eng-silent-ended') }) === 'chat-1,chat-2' && await ended({}) === 'chat-1', '① RED: a chat that ran out of time taken for one that is over, the next row’s chat is asked beside a program that may still write the store');
   // one row beside such an ask: what its panel does, and what the next press begins at
   const beside = async (o, prep) => { const w = fresh(o), id = w.named('Beside'); w.chat(id); w.week(id); w.reply = body(...V); w.setStore(store(Date.now() + 200e3, ...V)); if (prep) await prep(w, id); w.lostAsk();
@@ -81,7 +81,7 @@ const fresh = (o) => { skew = 0; road.sends = 0; road.answer = null; return worl
   const bare = async () => { const w = fresh({}), id = w.am.createSubscription({ name: 'No sign-in' }).id; w.reply = body(...V); w.setStore(store(Date.now() + 30e3, ...V)); w.chat(id, { id: 'chat-9' }); w.week(id); w.lostAsk(); const j = await w.press(id); return { ok: j.success === true, rung: j.rung, five: five(w, id), panels: w.panels(id), why: (j.skipped || []).length }; };
   const un = await bare();
   ok(un.ok && un.rung === 'control' && un.five === 30 && un.panels === 0 && un.why === 0, '① a row its panel cannot read has no road of its own: its chat is asked beside the open ask, and its week places the answer', un);
-  const ends = await beside({}, (w) => w.panelNoLogin()), LATE = '  if (notAsked && (noTurn || (panelFirst && !refusedByName)) && await askChat(true)) return;\n', endsRed = await beside({ routes: copyOf(ROUTES, [[LATE, '']], 'routes-no-late-chat') }, (w) => w.panelNoLogin());
+  const ends = await beside({}, (w) => w.panelNoLogin()), LATE = '  if (notAsked && panelFirst && await askChat(true)) return;\n', endsRed = await beside({ routes: copyOf(ROUTES, [[LATE, '']], 'routes-no-late-chat') }, (w) => w.panelNoLogin());
   ok(ends.ok && ends.rung === 'control' && ends.chats === 1 && ends.panels === 1 && ends.sends === 0 && ends.five === 30, '① a panel that finds the sign-in ended has asked nobody: the chat is asked after all, one ask', brief(ends));
   ok(!endsRed.ok && endsRed.chats === 0 && endsRed.five === null, '① RED: without that the row gets no figure, beside a chat that has it', brief(endsRed));
   const broke = await beside({}, (w) => w.panelFails()), brokeNext = await free(broke), brokeRed = await free(await beside({ routes: STAYS }, (w) => w.panelFails()));

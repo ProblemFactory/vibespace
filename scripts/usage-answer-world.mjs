@@ -28,13 +28,15 @@ const realNow = Date.now;
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const at = (ms) => { const d = new Date(ms); return `${MON[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCHours() % 12 || 12}:${String(d.getUTCMinutes()).padStart(2, '0')}${d.getUTCHours() < 12 ? 'am' : 'pm'} (UTC)`; };
 const realTimeout = globalThis.setTimeout, STEP_MS = 150;   // usage-answer.js LOOK_STEP_MS
-/** the maker of a suite's worlds, each with a folder of its own. `name` = that folder's; `quick(on)` = the suite's clock goes ten times as fast
- *  while a press is under way (the look at the store waits up to a second, a turn up to five), and the steps of those two waits with it;
- *  `stamp` = the ONE writer of a row's week, named by the suite (test-oat-identity counts its callers outside the suites) */
-export const worldsOf = ({ name, quick: clock, stamp }) => {
-  const quick = (on) => { globalThis.setTimeout = on ? (fn, ms, ...a) => realTimeout(fn, ms === STEP_MS ? ms / 10 : ms, ...a) : realTimeout; clock(on); };
+/** the maker of a suite's worlds, each with a folder of its own. `name` = that folder's; `ahead(ms)` = the suite's clock
+ *  goes on by so much. While a press is under way the look at the store (up to a second), a turn (up to five) and a silent chat (eight) are waited
+ *  for a tenth as long, and the clock goes on by the whole of it: by nothing else, so that a slow machine costs a leg its own time alone, and
+ *  never back. `stamp` = the ONE writer of a row's week, named by the suite (test-oat-identity counts its callers outside the suites) */
+export const worldsOf = ({ name, ahead, stamp }) => {
+  const sooner = (fn, ms, ...a) => { const due = Date.now() + ms; return realTimeout(() => { ahead(Math.max(0, due - Date.now())); fn(...a); }, ms / 10); };
+  const quick = (on) => { globalThis.setTimeout = on ? (fn, ms, ...a) => (ms === STEP_MS ? sooner : realTimeout)(fn, ms, ...a) : realTimeout; };
   let worlds = 0;
-  return ({ engine = 'src/server/usage-pool-engine.js', routes = 'src/usage-routes.js', before = null } = {}) => {
+  return ({ engine = 'src/server/usage-pool-engine.js', routes = 'src/usage-routes.js', before = null, deps = {} } = {}) => {
     const root = scratchDir(`${name}-${++worlds}`), dataDir = path.join(root, 'data'), cacheDir = path.join(dataDir, 'usage-cache'), home = path.join(root, 'home');
     fs.mkdirSync(cacheDir, { recursive: true }); fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
     process.env.HOME = home; delete process.env.CLAUDE_CONFIG_DIR;
@@ -72,12 +74,12 @@ export const worldsOf = ({ name, quick: clock, stamp }) => {
     if (before) before(w);
     w.usage = require(routes.startsWith('/') ? routes : path.join(REPO, routes)).setupUsage({ app, accounts: am, hosts: null, usageHistory: null, activeSessions: sessions, serverSetting: (k) => (w.setting ? w.setting(k) : undefined), ensureDir: (d) => fs.mkdirSync(d, { recursive: true }),
       USAGE_CACHE_FILE: path.join(dataDir, 'usage-cache.json'), USAGE_CACHE_DIR: cacheDir, CODEX_SESSIONS_DIR: path.join(root, 'codex-sessions'), META_DIR: path.join(dataDir, 'session-meta'), AVAILABLE_MODELS: [], BUFFERS_DIR: path.join(dataDir, 'session-buffers'),
-      probeUsageForAccountKey: eng.probeUsageForAccountKey, onMemberReadingFresh: () => ({}), CLAUDE_CMD: bin });
-    /** a running chat on `acct` (null = the machine's own sign-in) that answers `w.reply`; a `silent` one never answers: its ask ends after eight seconds, or after so many real ms */
+      probeUsageForAccountKey: eng.probeUsageForAccountKey, onMemberReadingFresh: () => ({}), CLAUDE_CMD: bin, ...deps });
+    /** a running chat on `acct` (null = the machine's own sign-in) that answers `w.reply`; a `silent` one never answers: its ask ends after eight seconds, or after so many ms */
     w.chat = (acct, { id = 'chat-1', silent = false } = {}) => { const s = { backend: 'claude', mode: 'chat', host: null, _webuiId: id, _accountId: acct || undefined, pty: { write(line) {
       let req = null; try { req = JSON.parse(line); } catch { } const pend = req && eng._vsuPending.get(req.request_id); if (!pend) return;
       w.chats++; w.asked.push(id); if (w.onAsk) w.onAsk(id); const over = () => { eng._vsuPending.delete(req.request_id); clearTimeout(pend.timer); };
-      if (silent) { setTimeout(() => { over(); pend.expire(); }, silent === true ? 800 : silent); return; }
+      if (silent) { sooner(() => { over(); pend.expire(); }, silent === true ? 8000 : silent); return; }
       const answer = () => { over(); pend.raw = { rate_limits: w.reply }; pend.resolve(ClaudeCodeAdapter.parseGetUsageResponse(pend.raw)); };
       if (w.hold) { w.held = answer; w.waiting.push(answer); } else answer(); } } }; sessions.set(id, s); return s; };
     /** every reply held back (`w.hold`) is given now */
@@ -85,7 +87,7 @@ export const worldsOf = ({ name, quick: clock, stamp }) => {
     const ask = (account, more = {}) => new Promise((resolve) => { let http = 200; app.routes['/api/usage/refresh']({ body: { account, ...more }, headers: {} }, { status(n) { http = n; return this; }, json: (b) => resolve(http === 200 ? b : { ...b, http }) }); });
     w.press = async (account, more = {}, fast = true) => { process.env.HOME = home; quick(fast); try { return await ask(account, more); } finally { quick(false); } };
     /** «refresh all»: the rows pressed one and a half seconds apart (the page's own pace), and all their answers */
-    w.all = async (keys) => { process.env.HOME = home; quick(true); try { return await Promise.all(keys.map(async (k, i) => { await new Promise((r) => realTimeout(r, i * 150)); return ask(k); })); } finally { quick(false); } };
+    w.all = async (keys) => { process.env.HOME = home; quick(true); try { return await Promise.all(keys.map(async (k, i) => { await new Promise((r) => sooner(r, i * 1500)); return ask(k); })); } finally { quick(false); } };
     w.file = (key) => usageWrite.readCacheObject(cacheDir, key);
     /** another row's chat got no reply a moment ago (the ledger's own word for it, without the eight seconds); `w.freed()` = its minute is over */
     w.lostAsk = () => { process.env.HOME = home; const l = app.locals.usageAsks, a = l.begin('a-neighbour'); l.lost(a); w.freed = () => l.ended(a); };
