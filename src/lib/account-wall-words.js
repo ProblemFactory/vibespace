@@ -179,8 +179,10 @@ export function claimAnsweredWords(r, { t = id, what = '', name = null, when = c
 // failure — a sign-in that has no reading on demand, a new Claude Code being checked, the setting turned off — is not drawn in the error
 // colour (`type: null`); an unknown code falls to ONE plain sentence. `doorWords`: the page's own usage-door sentences (utils
 // usageDoorWords: refresh-held, refresh-no-reader). → { text, type: 'error' | null, door } | null (no refusal)
-export const REFRESH_ANSWER_CODES = Object.freeze(['human_only', 'refresh-off', 'refresh-held', 'refresh-no-reader', 'unknown-account', 'unknown-host', 'hosts-unread', 'accounts_unread', 'host-no-login', 'read-failed', 'host-unreachable', 'host-failed', 'sign-in-unknown', 'not-probed', 'relogin', 'refused-window', 'lapsed', 'not-recorded', 'account-removed', 'long-lived', 'no-token', 'old-answer']);
-const REFRESH_NOT_A_FAILURE = new Set(['refresh-off', 'not-probed', 'long-lived', 'account-removed', 'old-answer']);
+export const REFRESH_ANSWER_CODES = Object.freeze(['human_only', 'refresh-off', 'refresh-held', 'refresh-no-reader', 'unknown-account', 'unknown-host', 'hosts-unread', 'accounts_unread', 'host-no-login', 'read-failed', 'host-unreachable', 'host-failed', 'sign-in-unknown', 'not-probed', 'relogin', 'refused-window', 'lapsed', 'not-recorded', 'account-removed', 'long-lived', 'no-token', 'old-answer', 'store-young']);
+const REFRESH_NOT_A_FAILURE = new Set(['refresh-off', 'not-probed', 'long-lived', 'account-removed', 'old-answer', 'store-young']);
+/** a press that got as far as Claude Code and brought no new figure: told as it is, under the row or beside the others, and the row is drawn anew */
+export const broughtNothingNew = (r) => !!r && (r.code === 'old-answer' || r.code === 'store-young');
 const REFRESH_WORDS = Object.freeze({
   human_only: '{name} was not read: only a person’s own click reads an account’s usage.',
   'refresh-off': '{name} was not read: reading usage on demand is off in Settings.',
@@ -208,6 +210,8 @@ const REFRESH_WORDS = Object.freeze({
   'old-answer:unsure': '{name}: no figure that is certainly new came back; the one shown is from {time}.',
   'old-answer:none': '{name}: no figure that is certainly new came back.',
   'old-answer:unknown': '{name}: it is not known when the figure shown was read; it may be old.',
+  // for a minute the program hands on the last figure it read, whoever it was read for: nobody was asked, and `retryAt` says when it asks again
+  'store-young': '{name} was not read now: for a minute Claude Code answers with the last figure it read, which may be another account’s — read it again in {s} s.',
   unknown: '{name} was not read now.',
 });
 export const REFRESH_WORD_KEYS = Object.freeze(Object.values(REFRESH_WORDS));
@@ -229,7 +233,8 @@ export function refreshAnswerWords(r, { t = id, name = null, doorWords = null } 
   }
   const key = code === 'not-probed' ? (el === 'unprobeable:oat-folder-no-panel' ? 'not-probed:folder-token' : el === 'unprobeable:cli-unmeasured' ? 'not-probed:cli' : 'not-probed')
     : Object.prototype.hasOwnProperty.call(REFRESH_WORDS, code) ? code : 'unknown';
-  return { text: t(REFRESH_WORDS[key], { name: who }), type: REFRESH_NOT_A_FAILURE.has(code) ? null : 'error', door: code === 'relogin' ? 'relogin' : null };
+  const s = code === 'store-young' ? { s: r.retryAt ? Math.max(1, Math.ceil((Number(r.retryAt) - Date.now()) / 1000)) : 60 } : {};
+  return { text: t(REFRESH_WORDS[key], { name: who, ...s }), type: REFRESH_NOT_A_FAILURE.has(code) ? null : 'error', door: code === 'relogin' ? 'relogin' : null };
 }
 
 /** A LANE OLDER THAN ITS SIBLINGS SAYS SO ON ITSELF (L3): its reading `readAt` is more than STALE_LANE_MS older than the

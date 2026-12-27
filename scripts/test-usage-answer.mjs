@@ -7,7 +7,8 @@
 //     time, window by window, and a window that fell
 //   ④ the refresh route over the REAL engine and the REAL panel road (a stand-in program; scripts/usage-answer-world.mjs): the press says it,
 //     the next one begins at the panel and never asks the vendor twice, the pause of a minute, the page's own ask waits as after a true answer,
-//     the account's record. (Several rows at once, and the times and memories that reach the file: test-usage-answer-turns)
+//     the account's record. (Several rows at once, and the times and memories that reach the file: test-usage-answer-turns; where a press begins, and when nobody
+//     was asked: test-usage-answer-roads)
 //   ⑤ the sentences, three languages, and what the popup draws   ⑥ a window at 1 % is 1 %   ⑦ one login in two rows; a paired machine's late
 //     report
 // Red controls: copies of the product files with one anchored edit each (scripts/mutant-copy.mjs).
@@ -176,7 +177,7 @@ const heardOf = (b, key, at) => A.heardAfter(null, parsed(b), key, at);
   z.asks.lost(z.asks.begin('b')); const slow = A.createUsageAsks({ look: async () => null, turnMs: 10 }); slow.begin('b');
   const none = z.asks.turn('a'); let at0 = null; if (none) none.then((h) => { at0 = h; }); await Promise.resolve(); await Promise.resolve();
   // …one that is over holds up nobody, nor does one of the same account; one that got no reply beside one still open: not waited for either
-  z.asks.ended(z.asks.begin('b')); const over = z.asks.turn('a'), hold = A.createUsageAsks({ look: async () => null, ownIds: (k) => (k === 'a' || k === 'a2' ? ['a', 'a2'] : [k]) }); hold.lost(hold.begin('a2')); const twin = hold.turn('a'), twinAlone = hold.begin('a').alone, beside = hold.begin('c').alone, t1 = Date.now(), had2 = await hold.turn('c'), spent = Date.now() - t1;
+  const done = world(); done.asks.ended(done.asks.begin('b')); const over = done.asks.turn('a'), hold = A.createUsageAsks({ look: async () => null, ownIds: (k) => (k === 'a' || k === 'a2' ? ['a', 'a2'] : [k]) }); hold.lost(hold.begin('a2')); const twin = hold.turn('a'), twinAlone = hold.begin('a').alone, beside = hold.begin('c').alone, t1 = Date.now(), had2 = await hold.turn('c'), spent = Date.now() - t1;
   ok(over === null && twin === null && twinAlone === true && beside === false && had2 === false && spent < 1000, '② …one that is over, or is of the same account, holds up nobody; beside one that got no reply nothing is waited for', { over, twin, alone: [twinAlone, beside], had2, spent });
   const same = world(); same.asks = A.createUsageAsks({ look: async () => same.store, windows: () => ({}), ownIds: (k) => (k === 'a' || k === 'a2' ? ['a', 'a2'] : [k]), now: () => same.clock, lookMs: 0 }); same.asks.lost(same.asks.begin('a2')); const sa = await same.ask('a', b, store(T + 100, ...V));
   ok(sa.kind === 'vendor' && sa.ours === true, '② …and what this ask left in the store is its own beside a lost one of the same account: the same figures', sa);
@@ -345,7 +346,7 @@ const clockNow = () => realNow() + skew + (quickFrom ? (realNow() - quickFrom) *
 
   // two rows pressed at once: the second waits for the first one's answer, on either road
   const turns = async (o, look) => {   // in real time: the wait for one's turn ends after five seconds
-    skew = 0; const a = world(o), aid = a.named('Fifth'), until = async (f, n = 400) => { for (let i = 0; i < n && !f(); i++) await new Promise((r) => setTimeout(r, 10)); }, now1 = () => store(Date.now() + 1000, ...V); a.chat(aid); a.setStore(now1()); a.reply = body(...V); a.hold = true;
+    skew = 0; const a = world(o), aid = a.named('Fifth'), until = async (f, ms1 = 4000) => { for (const end = performance.now() + ms1; !f() && performance.now() < end;) await new Promise((r) => setTimeout(r, 10)); }, now1 = () => store(Date.now() + 1000, ...V); a.chat(aid); a.setStore(now1()); a.reply = body(...V); a.hold = true;
     const p1 = a.press(aid, {}, false); await until(() => a.held); const p2 = a.press('__global__', {}, false); let ms = performance.now(); await until(() => a.panels(), look); const early = a.panels(), msA = performance.now() - ms; a.hold = false; a.held(); await Promise.all([p1, p2]);
     const b = world(o), bid = b.named('Sixth'); b.chat(bid); b.setStore(now1()); b.reply = body(...V); b.panelHeld(); const q1 = b.press('__global__', {}, false); await until(() => b.panels()); const q2 = b.press(bid, {}, false); ms = performance.now(); await until(() => b.chats, look); const soon = b.chats, msB = performance.now() - ms; b.go(); await Promise.all([q1, q2]);
     return { early, panels: a.panels(), soon, chats: b.chats, ms: Math.max(msA, msB) };
@@ -372,18 +373,18 @@ const clockNow = () => realNow() + skew + (quickFrom ? (realNow() - quickFrom) *
   /** two presses of a named row, 80 s apart, both refused by the vendor; between them, where `turn`, the figures of a turn; then the page's own ask */
   const two = async (o, { turn = false } = {}) => { skew = 0; sends = 0; const r = world(o), rid = r.named('Red'); r.chat(rid); r.setStore(store(T - 10 * MIN, ...V)); r.reply = body(36, 42, { own: true }); r.panelSilent(); await r.press(rid); skew = 80e3;
     if (turn) r.passive(rid, Date.now() - 5e3, 37, 42); const j = await r.press(rid, turn ? { silent: true } : {}); return { code: j.code || null, throttled: j.throttled === true, chats: r.chats, panels: r.panels(), sends }; };
-  const p0 = await two({}), p1 = await two({ routes: routesWith('  let panelFirst = !!standing &&', '  let panelFirst = false && !!standing &&', 'no-panel-first') }), p2 = await two({ routes: routesWith("  if (panelFirst && !notAsked) return", "  if (false) return", 'ladder-goes-on') });
+  const p0 = await two({}), p1 = await two({ routes: routesWith('  let panelFirst = !!standing &&', '  let panelFirst = false && !!standing &&', 'no-panel-first') }), p2 = await two({ routes: routesWith("  if ((panelFirst && !notAsked) || (standing && blank)) return", "  if (false) return", 'ladder-goes-on') });
   ok(p0.chats === 1 && p0.panels === 1 && p0.sends === 0 && p1.chats === 2 && p1.panels === 0 && p2.sends === 1, '④ RED: without the panel first the same chat is asked again; without the end of that press the vendor is asked a second time', { product: p0, chatAgain: p1, ladder: p2 });
   const s0 = await two({}, { turn: true }), s1 = await two({ routes: routesWith('silentTo = (_oldSeen.get(key) || 0) + SILENT_AFTER_OLD_MS', 'silentTo = ((standingOf(key) || {}).at || 0) + SILENT_AFTER_OLD_MS', 'silent-by-standing') }, { turn: true });
   ok(s0.throttled && s0.chats === 1 && !s1.throttled && s1.chats === 2, '④ RED: paced by the press’s rule alone, the page asks by itself right after the next turn', { product: s0, byRule: s1 });
   const failing = async (o, blank = false) => { skew = 0; const r = world(o), rid = r.named('Stuck'); r.chat(rid); r.setStore(store(T - 10 * MIN, ...V)); r.reply = body(36, 42, { own: true }); if (blank) r.panelSilent(); else r.panelFails(); for (let i = 0; i < 4; i++) { await r.press(rid); wait(); } return [r.chats, r.panels()]; };
-  const f0 = await failing({}), f1r = await failing({ routes: routesWith('  const noPanel = panelFirst &&', '  const noPanel = false && panelFirst &&', 'panel-stays-first') });
+  const f0 = await failing({}), f1r = await failing({ routes: routesWith('  if (panelFirst && !cliOk) _panelOut.set(', '  if (false) _panelOut.set(', 'panel-stays-first') });
   ok(f0.join() === '3,1' && f1r.join() === '1,3', '④ a panel that failed is not first again, however often the chat gives an old answer after it; RED: one that stays first is run again at every press, and the chat never', { product: f0, red: f1r });
-  const f2 = await failing({}, true), f2r = await failing({ routes: routesWith('(!blank || !!(standing && standing.blank))', '!blank', 'panel-blank-for-good') }, true);
+  const f2 = await failing({}, true), f2r = await failing({ routes: routesWith('once: blank && !noTurn && !panelNote(key) });', 'once: blank });', 'panel-blank-for-good') }, true);
   ok(f2.join() === '2,2' && f2r.join() === '1,3', '④ a panel that prints no figure twice running is not first again either: the press after it asks the chat; RED: the chat never again', { product: f2, red: f2r });
-  const loose = await turns({ engine: M.write('src/server/usage-pool-engine.js', anchored(read('src/server/usage-pool-engine.js'), 'const wait = opts && opts.waited ? null : usageAsks.turn(key);', 'const wait = null;', '④ the chat’s ask out of turn'), 'eng-out-of-turn'), routes: routesWith('if (!probeConfigDir) await usageAsks().turn(key);', '', 'panel-out-of-turn') }, 400);
+  const loose = await turns({ engine: M.write('src/server/usage-pool-engine.js', anchored(read('src/server/usage-pool-engine.js'), 'const wait = opts && opts.waited ? null : usageAsks.turn(key);', 'const wait = null;', '④ the chat’s ask out of turn'), 'eng-out-of-turn'), routes: routesWith('if (!probeConfigDir) await usageAsks().turn(key);', '', 'panel-out-of-turn') }, 4000);
   ok(loose.early === 1 && loose.soon === 1, '④ RED: out of turn, both rows ask over the one store at once', loose);
-  const inTurn = await turns({}, Math.min(200, Math.ceil(loose.ms * 3 / 10) + 5));   // looked at three times as long as the road out of turn took here, on this machine
+  const inTurn = await turns({}, Math.min(2000, loose.ms * 3 + 50));   // looked at three times as long as the road out of turn took here, on this machine
   ok(inTurn.early === 0 && inTurn.panels === 1 && inTurn.soon === 0 && inTurn.chats === 1, '④ two rows pressed at once: a panel waits for the chat’s answer, a chat’s ask for the panel’s — the store holds one row’s figures at a time', inTurn);
   https.request = request0; skew = 0;
 }

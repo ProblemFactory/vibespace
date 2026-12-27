@@ -46,7 +46,7 @@ import { openResetCreditDialog } from './reset-credit-dialog.js'; // THE one con
 // a rejected candidate is NAMED here rather than silently missing.
 import { oraclesFor, rejectedFor, blockingRejectionsFor } from '../local-oracles.js';
 import { overageChip, spendControlChip, creditsChipHtml, creditsState, bucketView, unconfirmedText, resetInstantText, guessText, capRing, readingCaps, NO5H_RINGS } from './usage-source.js';
-import { wallWords, groupWalls, staleLaneAge, markT, markTryRowWords, claimTestWords, refreshAnswerWords } from './account-wall-words.js'; // PURE (lane account-reset-door): the pool's cause in a person's words, one sentence per cause
+import { wallWords, groupWalls, staleLaneAge, markT, markTryRowWords, claimTestWords, refreshAnswerWords, broughtNothingNew } from './account-wall-words.js'; // PURE (lane account-reset-door): the pool's cause in a person's words, one sentence per cause
 import * as quotaModel from '../quota-model.js'; // PURE: the display verdict every bucket below is drawn by (windowDisplay — lane reset-unproven)
 import { ETA_MIN_MS, accountResetEta, bucketEta, bucketMayNameDeadline, bucketResetMs, fullEta } from './usage-eta.js'; // the ONE compact reset countdown (PURE, 2026-09-14) + the per-account full form (2026-09-15)
 import { THRESH } from '../account-pool-auto.js'; // the pool's own hard bars = what "spent" means for the per-account countdown (PURE)
@@ -2717,13 +2717,13 @@ export function installManageAgents(App, ctx = {}) {
         const row = rowOf(tg);
         if (!row || !row.isConnected) { // no row to write on — collect for the summary
           const m = msgOf();
-          if (m && r?.code === 'old-answer') oldTold.push(m);   // no failure: said as it is
+          if (m && broughtNothingNew(r)) oldTold.push(m);   // no failure: said as it is
           else if (m && !r?.wall) unreported.push(`${labelOf(tg)}: ${m}`);
           return;
         }
         row.querySelector('.acct-refresh-err')?.remove();
         row.querySelector('.acct-refresh-note')?.remove();
-        const msg = msgOf(), noNew = r?.code === 'old-answer';   // 主开发 r18193: Claude Code answered with a figure it already had — no failure, and the row may show more than before
+        const msg = msgOf(), noNew = broughtNothingNew(r);   // 主开发 r18193: Claude Code answered with a figure it already had — no failure, and the row may show more than before
         if (msg) {
           const err = document.createElement('span');
           err.className = 'acct-refresh-err usage-warn';

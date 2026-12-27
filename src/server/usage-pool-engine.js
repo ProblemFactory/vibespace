@@ -1762,7 +1762,8 @@ function probeUsageViaSession(session, timeoutMs = 8000, onSilent = null) {
       if (!session?.pty || !cliUsageRung(session.backend) || session.mode !== 'chat' || session.host) return resolve(null);
       const req = ClaudeCodeAdapter.buildGetUsage();
       const pend = { resolve: null, timer: null, raw: null };
-      pend.timer = setTimeout(() => { _vsuPending.delete(req.request_id); logControlProbe(session, resolveUsageKey(session), null, null, 'timeout', { timeoutMs }); if (onSilent) onSilent(); resolve(null); }, timeoutMs);
+      pend.expire = () => { _vsuPending.delete(req.request_id); logControlProbe(session, resolveUsageKey(session), null, null, 'timeout', { timeoutMs }); if (onSilent) onSilent(); resolve(null); };
+      pend.timer = setTimeout(pend.expire, timeoutMs);
       // the parse is what callers get; its verbatim reply is reachable through
       // _vsuRawOf so the ONE log line per probe can carry both (2.369.109)
       pend.resolve = (parsed) => { if (parsed && typeof parsed === 'object') _vsuRawOf.set(parsed, pend.raw); else logControlProbe(session, resolveUsageKey(session), null, pend.raw, 'unparsed'); resolve(parsed); };
@@ -1850,7 +1851,7 @@ function probeUsageForAccountKey(key, opts = {}) {
         : target !== key ? 'the window is not this account\'s — archived, never filed under another row (B, 主开发 r5534)'
         : cmp === 'agree' ? `answered by session ${s._webuiId || '?'}; weekly window matches ${nameOf(key)}'s established window`
         : `answered by session ${s._webuiId || '?'}; no established window to compare against`;
-      return detail(parsed, { sessionId: s._webuiId || null, target: target || null, wrote, identityVerified, why, ...(told.ours ? {} : { unplaced: true }) });
+      return detail(parsed, { sessionId: s._webuiId || null, target: target || null, wrote, identityVerified, why, ...(told.ours ? {} : { unplaced: true, storeAt: told.at }) });
     });
   }
   return Promise.resolve(detail(null, { sessionId: null, target: null, identityVerified: false, why: skipped.length ? 'every live session was skipped' : 'no live session bills this account' }));

@@ -1,4 +1,4 @@
-// THE WORLD OF THE USAGE PRESS (lane bl-accounts, 主开发 r18190 / r18256), for test-usage-answer and test-usage-answer-turns: the refresh route over
+// THE WORLD OF THE USAGE PRESS (lane bl-accounts, 主开发 r18190 / r18256), for test-usage-answer, -turns and -roads: the refresh route over
 // the REAL engine and the REAL panel road, with a stand-in program, made-up accounts and the vendor's body in made figures. No program of the
 // vendor's; the token road's request is each suite's own to stand in for.
 import './scratch.mjs';   // FIRST (§113): these worlds read a home's settings file
@@ -42,6 +42,8 @@ export const worldsOf = ({ name, quick }) => {
     const w = { root, cacheDir, am, eng, app, sessions, chats: 0, asked: [], reply: null };
     w.setStore = (s) => fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ oauthAccount: {}, ...(s ? { cachedUsageUtilization: { fetchedAtMs: s.at, utilization: s.utilization } } : {}) }));
     w.setStore(null);
+    /** there is no settings file where the hub looks (its program runs with another home) */
+    w.noStore = () => fs.rmSync(path.join(home, '.claude.json'), { force: true });
     const bin = path.join(root, 'fake-claude'), runsF = path.join(root, 'runs');
     /** the stand-in panel prints these figures (no program of the vendor's) */
     w.panel = (u5, u7) => fs.writeFileSync(bin, `#!/bin/sh\necho "run $CLAUDE_SECURESTORAGE_CONFIG_DIR" >> '${runsF}'\ncat <<'EOF'\nCurrent session: ${u5}% used · resets ${at(R5)}\nCurrent week (all models): ${u7}% used · resets ${at(R7)}\nEOF\n`, { mode: 0o755 });
@@ -50,7 +52,8 @@ export const worldsOf = ({ name, quick }) => {
     w.panel(30, 40);
     /** the stand-in panel prints no figure (what a program with an empty store does when the vendor refuses) */
     w.panelSilent = () => fs.writeFileSync(bin, `#!/bin/sh\necho "run $CLAUDE_SECURESTORAGE_CONFIG_DIR" >> '${runsF}'\necho 'Usage is not available right now'\n`, { mode: 0o755 });
-    /** …that fails; that answers as one with no sign-in; that prints when `w.go()` is called */
+    /** …that is not there (it is being replaced); that fails; that answers as one with no sign-in; that prints when `w.go()` is called */
+    w.panelGone = () => fs.rmSync(bin, { force: true });
     w.panelFails = () => fs.writeFileSync(bin, `#!/bin/sh\necho "run $CLAUDE_SECURESTORAGE_CONFIG_DIR" >> '${runsF}'\necho 'made: broken' >&2\nexit 3\n`, { mode: 0o755 });
     w.panelNoLogin = () => fs.writeFileSync(bin, `#!/bin/sh\necho "run $CLAUDE_SECURESTORAGE_CONFIG_DIR" >> '${runsF}'\ncat <<'EOF'\nTotal cost:            $0.0000\nTotal duration (API):  0s\nTotal duration (wall): 1s\nTotal code changes:    0 lines added, 0 lines removed\nUsage:                 0 input, 0 output, 0 cache read, 0 cache write\nEOF\n`, { mode: 0o755 });
     const goF = path.join(root, 'go'); w.go = () => fs.writeFileSync(goF, '');
@@ -64,14 +67,14 @@ export const worldsOf = ({ name, quick }) => {
     /** the row's established week (what a signed-in panel read leaves): a stored figure on it is this row's */
     w.week = (key, reset = R7) => require(path.join(REPO, 'src/window-stamp.js')).writeWindowStamp(cacheDir, key, { sevenDay: sec(reset) }, null);
     if (before) before(w);
-    w.usage = require(routes.startsWith('/') ? routes : path.join(REPO, routes)).setupUsage({ app, accounts: am, hosts: null, usageHistory: null, activeSessions: sessions, serverSetting: () => undefined, ensureDir: (d) => fs.mkdirSync(d, { recursive: true }),
+    w.usage = require(routes.startsWith('/') ? routes : path.join(REPO, routes)).setupUsage({ app, accounts: am, hosts: null, usageHistory: null, activeSessions: sessions, serverSetting: (k) => (w.setting ? w.setting(k) : undefined), ensureDir: (d) => fs.mkdirSync(d, { recursive: true }),
       USAGE_CACHE_FILE: path.join(dataDir, 'usage-cache.json'), USAGE_CACHE_DIR: cacheDir, CODEX_SESSIONS_DIR: path.join(root, 'codex-sessions'), META_DIR: path.join(dataDir, 'session-meta'), AVAILABLE_MODELS: [], BUFFERS_DIR: path.join(dataDir, 'session-buffers'),
       probeUsageForAccountKey: eng.probeUsageForAccountKey, onMemberReadingFresh: () => ({}), CLAUDE_CMD: bin });
-    /** a running chat on `acct` (null = the machine's own sign-in) that answers `w.reply`; a `silent` one never answers: its ask ends after eight seconds */
+    /** a running chat on `acct` (null = the machine's own sign-in) that answers `w.reply`; a `silent` one never answers: its ask ends after eight seconds, or after so many real ms */
     w.chat = (acct, { id = 'chat-1', silent = false } = {}) => { const s = { backend: 'claude', mode: 'chat', host: null, _webuiId: id, _accountId: acct || undefined, pty: { write(line) {
       let req = null; try { req = JSON.parse(line); } catch { } const pend = req && eng._vsuPending.get(req.request_id); if (!pend) return;
       w.chats++; w.asked.push(id); if (w.onAsk) w.onAsk(id); const over = () => { eng._vsuPending.delete(req.request_id); clearTimeout(pend.timer); };
-      if (silent) { setTimeout(() => { over(); pend.resolve(null); }, 800); return; }
+      if (silent) { setTimeout(() => { over(); pend.expire(); }, silent === true ? 800 : silent); return; }
       const answer = () => { over(); pend.raw = { rate_limits: w.reply }; pend.resolve(ClaudeCodeAdapter.parseGetUsageResponse(pend.raw)); };
       if (w.hold) w.held = answer; else answer(); } } }; sessions.set(id, s); return s; };
     const ask = (account, more = {}) => new Promise((resolve) => app.routes['/api/usage/refresh']({ body: { account, ...more }, headers: {} }, { status() { return this; }, json: resolve }));

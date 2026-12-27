@@ -51,7 +51,7 @@ const fresh = (o) => { skew = 0; road.sends = 0; road.answer = null; return worl
 
 // ── ① «refresh all», the first row's chat silent ────────────────────────────
 {
-  const NOT_ASKED = ["    if (wait) return wait.then((had) => (had || !(opts", "    if (wait) return wait.then((had) => (true || !(opts"];
+  const NOT_ASKED = ["      if (had || !(opts && opts.ownRoad", "      if (true || !(opts && opts.ownRoad"];
   const PLACED = ["      if (told.kind !== 'vendor' || (!told.ours && !told.at)) {", "      if (told.kind !== 'vendor') {"];
   /** three named rows, a running chat on each, the first one silent; each chat's true reply leaves the store as this very ask's */
   const all = async (o, prep = null) => {
@@ -66,22 +66,26 @@ const fresh = (o) => { skew = 0; road.sends = 0; road.answer = null; return worl
   ok(a.skipped.slice(1).every((x) => /another account's check is still open/.test(x)), '① …and the answer says why no chat was asked', a.skipped);
   const late = a.w.later; a.w.chat(late, { id: 'chat-4' }); const l = await a.w.press(late);
   ok(l.success === true && l.rung === 'panel' && !a.w.asked.includes('chat-4') && a.w.panels(late) === 1, '① a row pressed after the silent ask was given up, while the program may still write the store: its panel too, at once', l);
+  const ended = async (o) => { const w = fresh(o), a1 = w.named('Silent'), b1 = w.named('Behind'); w.chat(a1, { id: 'chat-1', silent: 40 }); w.chat(b1, { id: 'chat-2' }); w.reply = body(...V); w.setStore(store(Date.now() + 200e3, ...V)); await w.press(a1); await w.press(b1); return w.asked.join(); };
+  ok(await ended({ engine: copyOf(ENGINE, [['if (silent) usageAsks.lost(ask); else usageAsks.ended(ask);', 'usageAsks.ended(ask);']], 'eng-silent-ended') }) === 'chat-1,chat-2' && await ended({}) === 'chat-1', '① RED: a chat that ran out of time taken for one that is over, the next row’s chat is asked beside a program that may still write the store');
   // one row beside such an ask: what its panel does, and what the next press begins at
   const beside = async (o, prep) => { const w = fresh(o), id = w.named('Beside'); w.chat(id); w.week(id); w.reply = body(...V); w.setStore(store(Date.now() + 200e3, ...V)); if (prep) await prep(w, id); w.lostAsk();
     const j = await w.press(id); return { w, id, j, code: j.code || null, rung: j.rung || null, ok: j.success === true, chats: w.chats, panels: w.panels(id), sends: road.sends, five: five(w, id), why: (j.skipped || []).map((x) => x.why).join(' · ') }; };
   const brief = ({ w, id, j, ...r }) => r, again = async (r) => { skew += 80e3; r.w.lostAsk(); await r.w.press(r.id); return `${r.w.chats},${r.w.panels(r.id)}`; };
   const s = await beside({}, (w) => w.panelSilent());
   ok(s.code === 'old-answer' && s.chats === 0 && s.panels === 1 && s.sends === 0, '① …a panel that brings no figure ends such a press: the vendor is not asked by the token road behind it', brief(s));
+  const sNext = await again(s), sRed = await again(await beside({ routes: copyOf(ROUTES, [['once: blank && !noTurn && !panelNote(key) });', 'once: blank && !panelNote(key) });']], 'routes-blank-again') }, (w) => w.panelSilent()));
+  ok(sNext === '1,1' && sRed === '0,2', '① …and the press after it asks the chat: a neighbour’s silence costs a row whose panel prints no figure one press, not two; RED: the panel once more', { product: sNext, red: sRed });
   const bare = async () => { const w = fresh({}), id = w.am.createSubscription({ name: 'No sign-in' }).id; w.reply = body(...V); w.setStore(store(Date.now() + 30e3, ...V)); w.chat(id, { id: 'chat-9' }); w.week(id); w.lostAsk(); const j = await w.press(id); return { ok: j.success === true, rung: j.rung, five: five(w, id), panels: w.panels(id), why: (j.skipped || []).length }; };
   const un = await bare();
   ok(un.ok && un.rung === 'control' && un.five === 30 && un.panels === 0 && un.why === 0, '① a row its panel cannot read has no road of its own: its chat is asked beside the open ask, and its week places the answer', un);
   const ends = await beside({}, (w) => w.panelNoLogin()), LATE = '  if (noTurn && notAsked && await askChat(true)) return;\n', endsRed = await beside({ routes: copyOf(ROUTES, [[LATE, '']], 'routes-no-late-chat') }, (w) => w.panelNoLogin());
   ok(ends.ok && ends.rung === 'control' && ends.chats === 1 && ends.panels === 1 && ends.sends === 0 && ends.five === 30, '① a panel that finds the sign-in ended has asked nobody: the chat is asked after all, one ask', brief(ends));
   ok(!endsRed.ok && endsRed.chats === 0 && endsRed.five === null, '① RED: without that the row gets no figure, beside a chat that has it', brief(endsRed));
-  const broke = await beside({}, (w) => w.panelFails()), brokeNext = await again(broke), brokeRed = await again(await beside({ routes: copyOf(ROUTES, [['noPanel ? { noPanel: true } : { blank: true });', '{ blank: true });']], 'routes-panel-again') }, (w) => w.panelFails()));
+  const broke = await beside({}, (w) => w.panelFails()), brokeNext = await again(broke), brokeRed = await again(await beside({ routes: copyOf(ROUTES, [['once: blank && !noTurn && !panelNote(key) });', 'once: true });']], 'routes-panel-again') }, (w) => w.panelFails()));
   ok(broke.code === 'old-answer' && /broken/.test(broke.j.why) && broke.chats === 0 && broke.panels === 1 && brokeNext === '1,1' && brokeRed === '0,2', '① a panel that failed ends that press with its own reason, and the next one asks the chat, a neighbour silent or not; RED: with that not remembered it is run again at every press', { first: brief(broke), next: brokeNext, red: brokeRed });
   const known = async (o) => { const r = await beside(o, async (w, id) => { w.panelFails(); w.reply = body(36, 42, { own: true }); w.setStore(store(T - 10 * MIN, ...V)); await w.press(id); skew = 80e3; await w.press(id); skew = 160e3; }); return `${r.chats},${r.panels}`; };
-  const kn = await known({}), knr = await known({ routes: copyOf(ROUTES, [["!(standing && standing.noPanel) && await ownPanel() });", "await ownPanel() });"]], 'routes-failed-panel') });
+  const kn = await known({}), knr = await known({ routes: copyOf(ROUTES, [["!panelOut(key) && await ownPanel() });", "await ownPanel() });"]], 'routes-failed-panel') });
   ok(kn === '2,1' && knr === '1,2', '① a row whose panel has failed since its last old answer is not sent back to it for want of a turn; RED: it is', { product: kn, red: knr });
   // every chat answers: the first one asks the vendor, the others hand on what it left in the program's one store
   const plain = async (o) => { const w = fresh(o), ids = ['One', 'Two', 'Three'].map((n) => w.named(n)); ids.forEach((id, i) => w.chat(id, { id: 'chat-' + (i + 1) })); w.setStore(store(T - 10 * MIN, 11, 12)); w.reply = body(...V); w.onAsk = (c) => { if (c === 'chat-1') w.setStore(store(Date.now(), ...V)); };
