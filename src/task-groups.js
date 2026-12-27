@@ -1684,6 +1684,15 @@ class TaskGroupManager {
     return `<vibespace-task-unchanged>VibeSpace restarted; unchanged since you last saw ${ts.length > 1 ? 'them' : 'it'}, so not repeated: ${names} — \`vibespace-task ${multi ? '--group <id> ' : ''}show --full\` prints the current state.</vibespace-task-unchanged>`;
   }
 
+  /** …and ONE line where a start or a prompt goes without groups the agent was not told of yet: a folder their table names was not read in time (主开发 r18255). `multi` = the session is in more
+   *  than one, so the show names one; `show` = the task tool is on here (it reads no folder: it answers while this one is still slow). '' = none of them stands */
+  renderWaitsNote(groupIds, { multi = false, show = true } = {}) {
+    const ts = (groupIds || []).map((id) => this._state.tasks[id]).filter((t) => t && !t.archived);
+    if (!ts.length) return '';
+    const one = ts.length === 1, names = ts.slice(0, 5).map((t) => `"${agentLine(t.title)}" (${t.id})`).join(', ');
+    return `<vibespace-task-waits>Your Task Group${one ? '' : 's'} ${names}${ts.length > 5 ? ` and ${ts.length - 5} more` : ''} ${one ? 'is' : 'are'} not told here yet: a folder ${one ? 'it names' : 'they name'} could not be read in time. ${one ? 'It comes' : 'They come'} with a later message${show ? `; \`vibespace-task ${multi ? '--group <id> ' : ''}show\` prints ${one ? 'it' : 'one'} now` : ''}.</vibespace-task-waits>`;
+  }
+
   // The SessionStart injection payload (design §4a): rendered task state +
   // Class-B file INDEX (names only, agents read what they need) + the rules.
   // ctxBase: for REMOTE sessions the context folder is auto-synced to

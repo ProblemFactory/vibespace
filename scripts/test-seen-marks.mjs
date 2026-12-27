@@ -16,6 +16,8 @@
 //   §6 lane task-group-fanout (the owner's constraint: what the model is told must not change): the Context read OFF the
 //      main thread (a real SafeFs pool) vs the old synchronous walk — the same folder edits + turns, byte-identical
 //      deliveries; the stale path (a read past its bound tells nothing new and moves no mark; the next turn tells all)
+//   §6b 主开发 r18255: a start that goes without its groups (a compaction, a fork, one group late, the hub started again) or
+//      whose answer never came through — the first prompt tells them whole; the one line to the agent; what is taught once
 // Run: node scripts/test-seen-marks.mjs
 import './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp root, this suite runs on a temp home of its own before any of its code
 import { createRequire } from 'node:module';
@@ -568,9 +570,239 @@ console.log('§6 the Context read off the main thread (lane task-group-fanout): 
   road = slow; fresh(); const nS = (await callN('/api/agent/task-context', 'B')).context || '';
   await release();
   road = counted; fresh(); const nP = (await callN('/api/agent/prompt-context', 'B')).context || '';
-  ok(gateOf(cS.includes(g1)) && gateOf(cS.includes(g2)) && !nS.includes(g1) && !nS.includes(g2) && gateOf(nP.includes(g1)) && gateOf(nP.includes(g2)) && !rigN.activeSessions.get('B')._sigStale && !cP.includes(g1),
-    'SessionStart on a read that missed its bound tells no group (nothing marked seen) — the first prompt tells both whole', { start: nS.slice(0, 160), first: nP.slice(0, 160) });
+  const nBare = nS.replace(/<vibespace-task-waits>.*?<\/vibespace-task-waits>/, '');   // the one line that names them as waiting (主开发 r18255, §6b)
+  ok(gateOf(cS.includes(g1)) && gateOf(cS.includes(g2)) && nBare !== nS && !nBare.includes(g1) && !nBare.includes(g2) && gateOf(nP.includes(g1)) && gateOf(nP.includes(g2)) && !rigN.activeSessions.get('B')._sigStale && !cP.includes(g1),
+    'SessionStart on a read that missed its bound tells no group (nothing marked seen; one line names both as waiting) — the first prompt tells both whole', { start: nS.slice(0, 160), first: nP.slice(0, 160) });
   fs.readdirSync = realReaddir;
+  pool.close();
+}
+
+// ════════ §6b WHAT A START GIVES COUNTS AS NOT TOLD UNTIL ITS ANSWER WAS CARRIED (主开发 r18255) ════════
+// A compaction takes every injected text out of a conversation, and its start is the one call that gives the groups back whole. Where a
+// folder came too late for that start (or its answer never came through), the marks of before the compaction stood, and no later prompt
+// said the groups again: for good. The reads here are the suite's own: a folder in `late` is held until land(), any other answers in the
+// very step it is asked, so the 1 ms bound is missed by the held ones and by no other, whatever the machine does.
+console.log('§6b a start that goes without its groups, or whose answer never came through: the first prompt tells them whole');
+{
+  const TC = require('../src/turn-carry.js');
+  const { SafeFs } = require('../src/safe-fs.js');
+  const pool = new SafeFs({ poolSize: 1, name: 'seenmarks-late' });
+  const root = path.join(fs.realpathSync(tmp), 'f6b'), cwd = path.join(root, 'work'), dirA = path.join(root, 'notes'), dirB = path.join(root, 'handbook'), dataDir = path.join(root, 'data');
+  for (const d of [cwd, dirA, dirB, dataDir]) fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(dirA, 'one.md'), textOf(200, 1)); fs.writeFileSync(path.join(dirB, 'two.md'), textOf(300, 2));
+  const late = new Set(), heldReads = [];
+  const listed = (q) => tasks._listContextFiles(q.path, q.cap);
+  const reader = { call: (op, q, o) => (op !== 'contextFiles' ? pool.call(op, q, o) : late.has(q.path) ? new Promise((r) => heldReads.push(() => r(listed(q)))) : Promise.resolve(listed(q))) };
+  const tasks = new TaskGroupManager({ dataDir, onChange: () => {}, getSetting: () => undefined, mirrorFs: () => reader, sigBoundMs: 1 });
+  const gA = tasks.create({ title: 'Late notes', objective: 'the first standing rule', ctx: [{ path: cwd, tags: ['discover'], tell: 'note' }, { path: dirA, tell: 'names' }] }).id;
+  const gB = tasks.create({ title: 'Late handbook', objective: 'the second standing rule', ctx: [{ path: cwd, tags: ['discover'], tell: 'note' }, { path: dirB, tell: 'names' }] }).id;
+  await warmMembership(tasks, [cwd]);
+  const land = async () => { late.clear(); while (heldReads.length) heldReads.shift()(); await new Promise((r) => setImmediate(r)); };
+  const START = 'task-context', PROMPT = 'prompt-context';
+  const ask = (rig, route, id, { source = '', confirm = false } = {}) => new Promise((resolve) => {
+    for (const c of [tasks._sigCache, tasks._walkCache, tasks._resCache]) if (c) c.clear();   // every call reads (the 4 s TTL is not the subject)
+    const l = console.log, w = console.warn, log = (...a) => { routeLog.push(a.join(' ')); };
+    console.log = log; console.warn = log;
+    const headers = { authorization: 'Bearer ' + rig.activeSessions.get(id).agentToken, 'x-vibespace-conversation': `conversation-${id}`, ...(source ? { 'x-vibespace-source': source } : {}), ...(confirm ? { 'x-vibespace-confirm': '1', 'x-vibespace-hook-sent': String(Date.now()) } : {}) };
+    const res = { json: (o) => { console.log = l; console.warn = w; resolve({ context: (o && o.context) || '', delivery: o && o.delivery }); }, status: () => res };
+    rig.routes[`GET /api/agent/${route}`]({ headers, query: {}, body: {} }, res);
+  });
+  const join = (rig, meta, id, at = cwd) => { const s = mkSession(id, at); rig.activeSessions.set(id, s); seedMeta(meta, s); return s; };
+  const whole = (x, ...gs) => /<vibespace-task-context>/.test(x) && gs.every((g) => x.includes(g) && x.includes(tasks.get(g).objective));
+  const none = (x) => !/<vibespace-task-(?:context|update|unchanged)>/.test(x);
+  const waitsLine = (x) => (x.match(/<vibespace-task-waits>.*?<\/vibespace-task-waits>/g) || []);
+  const marked = (s) => Object.keys(s._groupSeenAt || {}).length + Object.keys(s._ctxSig || {}).length + Object.keys(s._groupSnap || {}).length;
+  const CAME = 'startCameIn(req, ...hit);', WRITE = 'taught: gone })) persistSeenMarks(s, sessionStatusKey(s, id));', HELD = 'if (SEEN.forget(s, ids.filter((gid) => stood[gid] !== undefined && now[gid] === stood[gid]))) persistSeenMarks(s, key);';
+  const NoForget = loadPatched('src/agent-routes.js', [[CAME, ''], [HELD, '']]);
+  const NoWrite = loadPatched('src/agent-routes.js', [[WRITE, 'taught: gone })) { }']]);
+
+  // ── a start behind a compaction whose read is late, then a prompt whose read lands; `again` = the hub started again between the two ──
+  const compacted = async (routesMod, { again = false } = {}) => {
+    const meta = mkMeta(), rig = mkRig({ tasks, meta, routesMod }), s = join(rig, meta, 'C');
+    const began = (await ask(rig, START, 'C', { source: 'startup' })).context, quiet0 = (await ask(rig, PROMPT, 'C')).context;
+    late.add(dirA).add(dirB);
+    const n0 = routeLog.length, back = (await ask(rig, START, 'C', { source: 'compact' })).context, said = routeLog.slice(n0);
+    const held = heldReads.length, show = rig.call('/api/agent/task', 'C', { group: gA }), left = marked(s), kept = Object.keys(meta.readSessionMeta('sock-C').seenMarks.groupSeenAt).length;
+    const rig2 = again ? restart(rig, meta, ['C'], { tasks, routesMod }) : rig;
+    await land();
+    const first = (await ask(rig2, PROMPT, 'C')).context, second = (await ask(rig2, PROMPT, 'C')).context;
+    return { began, quiet0, back, said, held, show, left, kept, first, second };
+  };
+  const c = await compacted(ROUTES);
+  ok(gateOf(whole(c.began, gA, gB)) && gateOf(none(c.quiet0)) && gateOf(c.held === 2) && none(c.back) && c.left === 0 && c.kept === 0 && whole(c.first, gA, gB) && none(c.second),
+    'a compaction whose start read its folders too late: told nothing of the groups, both forgotten (the three marks and their saved copy) — the first prompt tells both whole, the next one nothing', { back: c.back.slice(0, 200), left: c.left, kept: c.kept, first: c.first.slice(0, 200) });
+  ok(c.said.filter((l) => l.includes(gA) && l.includes(gB) && l.endsWith('did not land in time — the groups wait for the first prompt')).length === 1, 'the journal says it in one line, and the line is true', c.said);
+  const line = waitsLine(c.back);
+  ok(line.length === 1 && line[0] === `<vibespace-task-waits>Your Task Groups "Late notes" (${gA}), "Late handbook" (${gB}) are not told here yet: a folder they name could not be read in time. They come with a later message; \`vibespace-task --group <id> show\` prints one now.</vibespace-task-waits>` && !waitsLine(c.first + c.second + c.began + c.quiet0).length,
+    'the agent is told so in one line, there and at no other call', line);
+  ok(gateOf(c.held === 2) && !!c.show.task && c.show.task.id === gA && c.show.task.objective.includes('the first standing rule'), '…and what the line says is so: `vibespace-task show` answers in the same step while both folders are still being read', c.show);
+  const cR = await compacted(NoForget);
+  ok(gateOf(none(cR.back)) && cR.left > 0 && none(cR.first) && none(cR.second), 'CONTROL (the marks left as they were): the first prompt after that compaction finds them seen and unchanged, and says nothing — the groups are gone for good', { left: cR.left, first: cR.first.slice(0, 200) });
+  const a = await compacted(ROUTES, { again: true }), aR = await compacted(NoForget, { again: true });
+  ok(whole(a.first, gA, gB) && !a.first.includes('vibespace-task-unchanged') && none(a.second), 'the hub started again between the start and the prompt: the saved marks are gone too, the prompt tells both whole', a.first.slice(0, 200));
+  ok(aR.kept > 0 && !whole(aR.first, gA, gB) && aR.first.includes('<vibespace-task-unchanged>'), 'CONTROL (the marks left as they were): the hub that starts again calls both unchanged and does not repeat them', { kept: aR.kept, first: aR.first.slice(0, 200) });
+
+  // ── the answer that never came through (the hook gave up, a Stop took it): composed whole, never confirmed ──
+  const lost = async (routesMod, { carried = false, again = false, source = 'compact' } = {}) => {
+    const meta = mkMeta(), rig = mkRig({ tasks, meta, routesMod }); join(rig, meta, 'U');
+    await ask(rig, START, 'U', { source: 'startup' });
+    const back = await ask(rig, START, 'U', { source, confirm: true });
+    if (carried) hush(() => rig.routes[`POST ${TC.CONFIRM_ROUTE}`]({ headers: { authorization: 'Bearer vsst_U' }, query: {}, body: { delivery: back.delivery } }, { json: () => {}, status() { return this; } }));
+    const rig2 = again ? restart(rig, meta, ['U'], { tasks, routesMod }) : rig;
+    return { back: back.context, first: (await ask(rig2, PROMPT, 'U', { confirm: true })).context };
+  };
+  const u = await lost(ROUTES), uR = await lost(NoForget), uC = await lost(ROUTES, { carried: true }), uA = await lost(ROUTES, { again: true }), uW = await lost(NoWrite, { again: true });
+  ok(gateOf(whole(u.back, gA, gB)) && whole(u.first, gA, gB), 'a compaction\'s start read in time, its answer never carried: the first prompt tells both whole', u.first.slice(0, 200));
+  ok(gateOf(whole(uC.back, gA, gB)) && none(uC.first), '…and carried: told once, the first prompt is quiet', uC.first.slice(0, 200));
+  ok(gateOf(whole(uR.back, gA, gB)) && none(uR.first), 'CONTROL (the marks left as they were): the answer that was lost is never composed again', uR.first.slice(0, 200));
+  const uN = await lost(ROUTES, { source: '' }), uB = await lost(ROUTES, { source: 'resume' }), uE = await lost(ROUTES, { source: 'clear' });
+  ok(gateOf(whole(uE.back, gA, gB)) && whole(uE.first, gA, gB), '…and of a clear in a chat, whose window keeps its marks and whose program goes on with an empty conversation: the first prompt tells both whole', uE.first.slice(0, 200));
+  ok(gateOf(whole(uN.back, gA, gB)) && whole(uN.first, gA, gB), '…of a start whose hook names no source (a remote helper from before 2.369.459): it may be a compaction\'s, so the groups are told again there too', uN.first.slice(0, 200));
+  ok(gateOf(whole(uB.back, gA, gB)) && none(uB.first), '…and of a resume, whose conversation still holds what it was told: quiet', uB.first.slice(0, 200));
+  ok(gateOf(whole(uA.back, gA, gB)) && whole(uA.first, gA, gB) && !uA.first.includes('<vibespace-task-unchanged>'), '…and lost with the hub that made it: the next hub finds the saved marks gone, its first prompt tells both whole', uA.first.slice(0, 200));
+  ok(gateOf(whole(uW.back, gA, gB)) && !whole(uW.first, gA, gB) && uW.first.includes('<vibespace-task-unchanged>'), 'CONTROL (forgotten in memory alone): that next hub calls both unchanged and does not repeat them', uW.first.slice(0, 200));
+
+  // ── two groups, one late: at the start neither is told (one text states the whole membership); at a prompt each stands for itself ──
+  const oneLate = async (routesMod, settings = {}) => {
+    const meta = mkMeta(), rig = mkRig({ tasks, meta, routesMod, settings }), s = join(rig, meta, 'T');
+    late.add(dirA);
+    const begin = (await ask(rig, START, 'T', { source: 'startup' })).context, n0 = routeLog.length;
+    const first = (await ask(rig, PROMPT, 'T')).context, said = routeLog.slice(n0), again = (await ask(rig, PROMPT, 'T')).context;
+    await land();
+    const second = (await ask(rig, PROMPT, 'T')).context;
+    late.add(dirB);   // …and later, told of both: a read that is late again keeps back its news alone
+    const n1 = routeLog.length, third = (await ask(rig, PROMPT, 'T')).context, said3 = routeLog.slice(n1);
+    await land();
+    return { begin, first, said, again, second, third, said3, s };
+  };
+  const o = await oneLate(ROUTES, { 'agents.injectPreamble': textOf(4000, 5) });
+  ok(none(o.begin) && waitsLine(o.begin).length === 1 && o.begin.includes(gA) && o.begin.includes(gB), 'two groups, one late at the start: neither told, both named as waiting', o.begin.slice(-400));
+  ok(whole(o.first, gB) && !o.first.includes('the first standing rule') && !waitsLine(o.first).length && B(o.first) <= 9600,
+    `…at the first prompt, still late: the group that was read is told whole, under the cap (${B(o.first)} B), and that the other is to come is not said a second time`, o.first.slice(0, 400));
+  ok(none(o.again) && !waitsLine(o.again).length && o.again.includes('<vibespace-reminder>'), '…nor at the prompt after that, which has the short reminder of our tools as any quiet prompt has', o.again.slice(0, 300));
+  ok(o.said.filter((l) => l.includes(gA) && !l.includes(gB) && l.endsWith('did not land in time — the group waits for the next prompt')).length === 1, '…and the journal has the prompt\'s line as it has the start\'s', o.said);
+  ok(whole(o.second, gA) && !o.second.includes('the second standing rule') && !waitsLine(o.second).length, '…read at last: told whole with the next prompt, the other not again', o.second.slice(0, 300));
+  ok(none(o.third) && !waitsLine(o.third).length && o.said3.some((l) => l.includes(gB) && l.endsWith('the group waits for the next prompt')), 'a group the agent has, late at a prompt: the journal\'s line, and no word to the agent (only its news waits)', { third: o.third.slice(0, 200), said: o.said3 });
+  // …and a conversation whose first word of it is a prompt's: there the prompt says it, once
+  const unstarted = async (routesMod, settings = {}) => {
+    const meta = mkMeta(), rig = mkRig({ tasks, meta, routesMod, settings }); join(rig, meta, 'N');
+    late.add(dirA); const got = [];
+    for (let i = 0; i < 2; i++) got.push((await ask(rig, PROMPT, 'N')).context);
+    await land(); got.push((await ask(rig, PROMPT, 'N')).context);
+    return got;
+  };
+  const w = await unstarted(ROUTES), wR = await unstarted(loadPatched('src/agent-routes.js', [['=== undefined && !said.has(gid));', '=== undefined);']]));
+  ok(whole(w[0], gB) && waitsLine(w[0]).length === 1 && waitsLine(w[0])[0] === `<vibespace-task-waits>Your Task Group "Late notes" (${gA}) is not told here yet: a folder it names could not be read in time. It comes with a later message; \`vibespace-task --group <id> show\` prints it now.</vibespace-task-waits>` && none(w[1]) && !waitsLine(w[1]).length && whole(w[2], gA),
+    'a prompt that is the first to go without a group says so, once; it comes when its folder is read', w.map((x) => x.slice(0, 200)));
+  ok(gateOf(waitsLine(wR[0]).length === 1) && waitsLine(wR[1]).length === 1 && !wR[1].includes('<vibespace-reminder>'), 'CONTROL (said at every prompt): a folder that stays slow brings the line for good, and takes the place of the reminder of our tools', wR[1].slice(0, 300));
+  const Mute = loadPatched('src/agent-routes.js', [["if (waits && fitsHere(waits)) { context = context ? context + '\\n\\n' + waits : waits; carry.stage('task-waits', waitsTold(s, owed)); }", ''], ['if (lateGroups.length) {', 'if (false) {']]);
+  const m = await oneLate(Mute);
+  ok(!waitsLine(m.begin + m.first).length && !m.said.some((l) => l.includes('did not land in time')), 'CONTROL (neither line): the start and the prompt go without a group and nobody says so', { begin: m.begin.slice(0, 200), said: m.said });
+  const off = [(await oneLate(ROUTES, { 'agents.toolTask': false })).begin, (await unstarted(ROUTES, { 'agents.toolTask': false }))[0]].map(waitsLine);
+  ok(off.every((x) => x.length === 1 && x[0].endsWith(' with a later message.</vibespace-task-waits>')), 'the task tool off: neither line, a start\'s or a prompt\'s, names a command the agent does not have', off);
+
+  // …and the line counts as said once its answer was carried, and until the next start: a second look at the same folder, still slow
+  const unsaid = async (routesMod, { carried = false, before = false } = {}) => {
+    const meta = mkMeta(), rig = mkRig({ tasks, meta, routesMod }); join(rig, meta, 'V');
+    if (before) { late.add(dirA); await ask(rig, START, 'V', { source: 'startup' }); await land(); }   // (the line was said once before, long ago; the group came)
+    else late.add(dirA);
+    const start = await ask(rig, START, 'V', { source: before ? 'compact' : 'startup', confirm: true });
+    if (carried) hush(() => rig.routes[`POST ${TC.CONFIRM_ROUTE}`]({ headers: { authorization: 'Bearer vsst_V' }, query: {}, body: { delivery: start.delivery } }, { json: () => {}, status() { return this; } }));
+    late.add(dirA); const first = (await ask(rig, PROMPT, 'V')).context; await land();
+    return { start: start.context, first };
+  };
+  const AtOnce = loadPatched('src/agent-routes.js', [["carry.stage('task-waits', waitsTold(s, owed));", 'waitsTold(s, owed)();']]), Kept = loadPatched('src/agent-routes.js', [["  if (who !== 'other') waitsSaid.delete(s);\n", '']]);
+  const v1 = await unsaid(ROUTES), v2 = await unsaid(ROUTES, { carried: true }), v3 = await unsaid(ROUTES, { before: true }), v1R = await unsaid(AtOnce), v3R = await unsaid(Kept, { before: true });
+  ok(gateOf(waitsLine(v1.start).length === 1) && waitsLine(v1.first).length === 1 && v1.first.includes(gA), 'a start\'s line whose answer never came through: the next prompt, as late, says it', v1.first.slice(0, 300));
+  ok(gateOf(waitsLine(v2.start).length === 1) && !waitsLine(v2.first).length, '…and carried: not said again', v2.first.slice(0, 300));
+  ok(gateOf(whole(v3.start, gA, gB)) && waitsLine(v3.first).length === 1, '…and a line of long ago, from before a compaction, does not count: behind it a late prompt says it anew', v3.first.slice(0, 300));
+  ok(gateOf(waitsLine(v1R.start).length === 1) && !waitsLine(v1R.first).length && gateOf(whole(v3R.start, gA, gB)) && !waitsLine(v3R.first).length, 'CONTROLS (said as it is composed; kept over a start): in either the agent has neither the group nor a word of it', { atOnce: v1R.first.slice(0, 200), kept: v3R.first.slice(0, 200) });
+
+  // ── whose start it is: another program's, one of a window in doubt, one of a harness that throws a start's answer away ──
+  const standingMod = require('../src/server/window-standing.js'), stood0 = standingMod.current();
+  const whoseCall = async (routesMod, says, { was = null, backend = 'claude' } = {}) => {
+    const meta = mkMeta(), rig = mkRig({ tasks, meta, routesMod }), s = join(rig, meta, 'X');
+    await ask(rig, START, 'X', { source: 'startup' }); const before = marked(s);
+    s.backend = backend; if (was) s._nobody = { was, named: 'conversation-other', since: 1, left: false, why: null };
+    standingMod.install({ ...standingMod.NONE, answers: () => says, saysOnce: () => {} });
+    try { await ask(rig, START, 'X', { source: 'compact' }); } finally { standingMod.install(stood0); }
+    return [before > 0, marked(s)];
+  };
+  const own = await whoseCall(ROUTES, 'own'), other = await whoseCall(ROUTES, 'other'), doubt = await whoseCall(ROUTES, 'checking', { was: 'conversation-X' }), left = await whoseCall(ROUTES, 'checking', { was: 'conversation-before' }), deaf = await whoseCall(ROUTES, 'own', { backend: 'codex' });
+  ok(gateOf(own[0]) && other[1] > 0 && left[1] > 0 && deaf[1] > 0, 'a compaction of another program in the window, of a conversation the window did not come from, and of a harness whose start tells nothing: the marks stand', { own, other, left, deaf });
+  ok(gateOf(doubt[0]) && doubt[1] === 0, '…and of the very conversation a window in doubt was in: its marks go, though this start tells it nothing yet', doubt);
+  const Anyone = loadPatched('src/agent-routes.js', [["const own = who === 'own' || (gone && !!n && n.was === call.id);", 'const own = true;'], ['&& own && honoursSessionStart(s) && SEEN', '&& own && SEEN']]), Strict = loadPatched('src/agent-routes.js', [[" || (gone && !!n && n.was === call.id);", ';']]);
+  const rAll = [await whoseCall(Anyone, 'other'), await whoseCall(Anyone, 'checking', { was: 'conversation-before' }), await whoseCall(Anyone, 'own', { backend: 'codex' })], rDoubt = await whoseCall(Strict, 'checking', { was: 'conversation-X' });
+  ok(gateOf(rAll.every((x) => x[0])) && rAll.every((x) => x[1] === 0) && rDoubt[1] > 0, 'CONTROLS (nobody asked whose; the window in doubt always another\'s): the first forgets at all three, the second never', { rAll, rDoubt });
+
+  // ── a compaction takes the text of EVERY group, one whose context is switched off meanwhile too; and what a prompt tells while the start still waits stays told ──
+  const switched = async (routesMod, how) => {
+    const settings = {}, meta = mkMeta(), rig = mkRig({ tasks, meta, routesMod, settings }), s = join(rig, meta, 'O');
+    const flip = (on) => { if (how === 'group') for (const g of [gA, gB]) tasks.update(g, { injectContext: on }); else if (how === 'all') settings['agents.contextInjection'] = on; else settings['agents.vibespaceIntegration'] = on; };
+    const began = (await ask(rig, START, 'O', { source: 'startup' })).context;
+    flip(false); const back = (await ask(rig, START, 'O', { source: 'compact' })).context, left = marked(s);
+    flip(true); return { began, back, left, first: (await ask(rig, PROMPT, 'O')).context };
+  };
+  for (const [how, words] of [['group', 'the groups\' own switches'], ['all', 'the switch of all group context'], ['hub', 'the master switch']]) {
+    const x = await switched(ROUTES, how), xR = await switched(NoForget, how);
+    ok(gateOf(whole(x.began, gA, gB)) && none(x.back) && x.left === 0 && whole(x.first, gA, gB), `a compaction while ${words} ${how === 'group' ? 'are' : 'is'} off, on again behind it: the next prompt tells both whole`, { back: x.back.slice(0, 160), left: x.left, first: x.first.slice(0, 200) });
+    ok(gateOf(none(xR.back)) && !whole(xR.first, gA, gB), 'CONTROL (the marks left as they were): nothing tells them again', xR.first.slice(0, 200));
+  }
+  const between = async (routesMod, { slow = false } = {}) => {   // the start waits for a claim of the jobs engine (B-574d) while a prompt is answered
+    let free; const claim = new Promise((r) => { free = r; }), jobs = { ready: true, asked: 0, claimOwed: () => (jobs.asked++ ? null : claim), digestFor: () => '', updatesFor: () => ({ text: '', lastTs: 0 }) };
+    const meta = mkMeta(), rig = mkRig({ tasks, meta, routesMod, jobs }); join(rig, meta, 'W');
+    const plain = mkRig({ tasks, meta, routesMod }); plain.activeSessions.set('W', rig.activeSessions.get('W'));   // (the same conversation, and no claim due)
+    await ask(plain, START, 'W', { source: 'startup' });
+    const start = ask(rig, START, 'W', { source: 'compact', confirm: true });   // …and its answer goes to a hook that has given up
+    while (!jobs.asked) await new Promise((r) => setImmediate(r));
+    const prompt = (await ask(rig, PROMPT, 'W')).context;
+    if (slow) { late.add(dirA).add(dirB); for (const c of [tasks._sigCache, tasks._walkCache, tasks._resCache]) if (c) c.clear(); }
+    free({ tell: (go) => go() });
+    const back = (await start).context; await land();
+    return { prompt, back, second: (await ask(rig, PROMPT, 'W')).context };
+  };
+  const EachEntry = loadPatched('src/agent-routes.js', [["  if (startBegan.has(req)) return;\n", '']]);   // (the route is entered again behind each of its waits)
+  const b1 = await between(ROUTES), b2 = await between(ROUTES, { slow: true }), bR = await between(EachEntry), bN = await between(loadPatched('src/agent-routes.js', [['tasks.renderWaitsNote(owed, {', 'tasks.renderWaitsNote(ids, {']]), { slow: true });
+  ok(gateOf(whole(b1.prompt, gA, gB)) && gateOf(whole(b1.back, gA, gB)) && !whole(b1.second, gA) && !whole(b1.second, gB), 'a prompt that is answered while the start of a compaction still waits tells both whole, and they stay told, though that start\'s own answer comes to nobody', { back: b1.back.slice(0, 160), second: b1.second.slice(0, 200) });
+  ok(gateOf(whole(b2.prompt, gA, gB)) && gateOf(none(b2.back)) && !waitsLine(b2.back).length && !whole(b2.second, gA) && !whole(b2.second, gB), '…also where that start then finds its folders late, and it does not say of them that they are still to come', { back: b2.back.slice(0, 160), second: b2.second.slice(0, 200) });
+  ok(gateOf(whole(bN.prompt, gA, gB)) && waitsLine(bN.back).length === 1 && !whole(bN.second, gA), 'CONTROL (the line names every group of the start): it says of both that they come later, and they were told a moment ago', bN.back.slice(0, 300));
+  ok(gateOf(whole(bR.prompt, gA, gB)) && whole(bR.second, gA, gB), 'CONTROL (the start forgets at each entry, so behind its wait too): what the prompt told is forgotten with the rest, and told a second time', bR.second.slice(0, 200));
+
+  // ── a fork: a conversation of its own over a copy of the other's past ──
+  const forked = async (routesMod) => {
+    const meta = mkMeta(), rig = mkRig({ tasks, meta, routesMod }), P = join(rig, meta, 'P');
+    await ask(rig, START, 'P', { source: 'startup' });
+    const before = JSON.stringify([P._groupSeenAt, P._ctxSig, P._groupSnap, meta.readSessionMeta('sock-P').seenMarks]);
+    const F = join(rig, meta, 'F'), G = Object.assign(join(rig, meta, 'G'), SEEN.restoreMarks(SEEN.marksOf(P, VERSION, 'claude:P'), VERSION));   // F: no marks, as a fork is made; G: one that was handed its parent's
+    late.add(dirA).add(dirB);
+    const starts = [(await ask(rig, START, 'F', { source: 'resume' })).context, (await ask(rig, START, 'G', { source: 'resume' })).context];
+    await land();
+    const firsts = [(await ask(rig, PROMPT, 'F')).context, (await ask(rig, PROMPT, 'G')).context], parent = (await ask(rig, PROMPT, 'P')).context;
+    return { starts, firsts, parent, same: before === JSON.stringify([P._groupSeenAt, P._ctxSig, P._groupSnap, meta.readSessionMeta('sock-P').seenMarks]), marks: [marked(F), marked(G)] };
+  };
+  const f = await forked(ROUTES), fR = await forked(NoForget);
+  ok(gateOf(f.starts.every((x) => none(x) && waitsLine(x).length === 1)) && f.firsts.every((x) => whole(x, gA, gB)) && none(f.parent) && f.same, 'a fork whose start is late, with no marks of its own or with its parent\'s: its first prompt tells both whole, and the parent\'s marks stand', { firsts: f.firsts.map((x) => x.slice(0, 120)), same: f.same });
+  ok(whole(fR.firsts[0], gA, gB) && !whole(fR.firsts[1], gA, gB), 'CONTROL (the marks left as they were): the fork that has its parent\'s marks is never told', fR.firsts.map((x) => x.slice(0, 120)));
+
+  // ── what is taught ONCE a conversation goes with a compaction too: the baseline intro, the manager's verbs, the user's standing instructions ──
+  const alone = path.join(root, 'alone'); fs.mkdirSync(alone, { recursive: true }); await warmMembership(tasks, [alone]);
+  const taught = (x) => [/<vibespace-session-tools>/.test(x), /<\/vibespace-group-manager>/.test(x), /<vibespace-user-instructions>/.test(x)].map(Number).join('');
+  const once = async (routesMod, source, { carried = true } = {}) => {
+    const meta = mkMeta(), rig = mkRig({ tasks, meta, routesMod, settings: { 'agents.allowGroupManagement': true, 'agents.injectPreamble': 'the user\'s standing words' }, userState: { sessionConfigs: { 'claude:M': { groupManager: true } } } });
+    join(rig, meta, 'M', alone);
+    const begin = taught((await ask(rig, START, 'M', { source: 'startup' })).context), quiet1 = taught((await ask(rig, PROMPT, 'M')).context);
+    const back = taught((await ask(rig, START, 'M', { source, confirm: !carried })).context), next = taught((await ask(rig, PROMPT, 'M')).context);
+    return [begin, quiet1, back, next].join(' ');
+  };
+  const NoTaught = loadPatched('src/agent-routes.js', [['{ taught: gone }', '{ taught: false }']]);
+  const t0 = await once(ROUTES, '');
+  ok(t0 === '111 000 000 000', 'a start whose hook names no source teaches none of the three once more: it would at every resume', t0);
+  const t1 = await once(ROUTES, 'compact'), t2 = await once(ROUTES, 'compact', { carried: false }), t3 = await once(ROUTES, 'resume'), t4 = await once(NoTaught, 'compact'), t5 = await once(ROUTES, 'clear'), t6 = await once(NoTaught, 'clear');
+  ok(t1 === '111 000 111 000', 'a conversation in no group, its manager\'s verbs and the user\'s standing instructions: taught at its start, and once more by the start of a compaction', t1);
+  ok(t2 === '111 000 111 111', '…where that answer never came through, by the first prompt', t2);
+  ok(t3 === '111 000 000 000', '…and not again by a start that brings the whole conversation back (a resume)', t3);
+  ok(t5 === '111 000 111 000', '…and by the start behind a clear in a chat, which leaves an empty conversation', t5);
+  ok(t4 === '111 000 000 000' && t6 === t4, 'CONTROL (the start does not ask what it is the start of): a compaction and a clear take all three for good', [t4, t6]);
   pool.close();
 }
 

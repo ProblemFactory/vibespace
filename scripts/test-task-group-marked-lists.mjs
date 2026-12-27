@@ -54,7 +54,7 @@ const MAKERS = {
 const USES = {
   'src/agent-routes.js': {
     'groups.find': [1, 'living', 'the living groups as the store names them: which one a command means'],
-    'groups.length': [1, 'living', 'the same list: none'],
+    'groups.length': [3, 'living', 'the same list: none; and one or more, for the command that the line about a late folder names (a start, a prompt)'],
     'groups.filter': [3, 'living', 'the same list: the groups whose context is told; and, for a command that names none, those that are no lead\'s place of a team (row B-5418)'],
   },
   'src/automation-keys.js': {

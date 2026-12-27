@@ -812,6 +812,23 @@ function pendingPreambleBytes(sessionObj) {
   return sessionObj && sessionObj._preambleSeen === hash ? 0 : Buffer.byteLength(preambleBlock(text), 'utf-8') + 2;
 }
 
+/** 主开发 r18255: A COMPACTION TOOK EVERY INJECTED TEXT OUT OF THE CONVERSATION, and a clear in a chat (whose window keeps its name) too, so nothing counts as told from its start on: of any group (one whose
+ *  context is switched off meanwhile too), and what is taught once a conversation. ONCE A CALL, as it comes in: the start may wait, and what a prompt tells in between stays told. The hook names the source;
+ *  a remote helper from before 2.369.459 names none, and any start of its may be a compaction's: there the groups are forgotten and not what is taught once (that would be said again at every resume). A
+ *  window in doubt is another's but for the conversation it was in: its marks speak of that one. (A chat is not asked whose call it is: a program its agent runs may make it tell its groups once more.)
+ *  `stood`: the groups' marks as the call came in */
+const startBegan = new WeakMap();
+const waitsSaid = new WeakMap();   // the groups a conversation's agent was told are to come (renderWaitsNote): once a group, and a start says it anew
+const waitsTold = (s, ids) => () => waitsSaid.set(s, new Set([...(waitsSaid.get(s) || []), ...ids]));
+function startCameIn(req, s, id) {
+  if (startBegan.has(req)) return;
+  const call = WS.callOf(req.headers) || {}, src = call.source, gone = src === 'compact' || src === 'clear', who = standing().answers(req, s), n = WS.nobodyOf(s);
+  const own = who === 'own' || (gone && !!n && n.was === call.id);
+  if ((gone || !src) && own && honoursSessionStart(s) && SEEN.forget(s, null, { taught: gone })) persistSeenMarks(s, sessionStatusKey(s, id));
+  if (who !== 'other') waitsSaid.delete(s);
+  startBegan.set(req, { ...(s._groupSeenAt || {}) });
+}
+
 // `sessionToolsIntro` lives at MODULE scope (below `setupAgentRoutes`) since
 // P0 r5: it depends on nothing in this closure, and the gate drives it directly.
 
@@ -825,8 +842,9 @@ app.get('/api/agent/task-context', function taskContextRoute(req, res) {
   if (!hit || standing().heard(req, res, taskContextRoute, ...hit)) return;   // row B-0848: heard first, this call says which conversation the program runs
   // Integration master switch: empty delivery — covers sessions spawned BEFORE
   // the switch flipped off (their hook is still armed and keeps calling).
-  if (!integrationOnMaster()) return res.json({ success: true, context: '' });
   try {
+    startCameIn(req, ...hit);   // …and before that switch: a compaction behind it took the texts all the same
+    if (!integrationOnMaster()) return res.json({ success: true, context: '' });
     const [s, id] = hit;
     // A HARNESS THAT IGNORES SessionStart OUTPUT GETS NOTHING FROM IT (channel-jump verify r7, 2026-09-27, reproduced on
     // the real route): the codex app-server RUNS the hook (kb-features, measured 0.142.5) and throws its answer away —
@@ -866,8 +884,14 @@ app.get('/api/agent/task-context', function taskContextRoute(req, res) {
     // lane task-group-fanout: a group whose Context read did not land in time is not delivered at SessionStart — every
     // group waits whole for the first prompt (renderMultiContext states the WHOLE membership; nothing is marked seen)
     const turnFacts = new Map(injectGroups.map((g) => [g.id, turnSig(s, g)]));
-    if (injectGroups.length && [...turnFacts.values()].some((f) => f.stale)) console.log(`[inject] ${key}: the Context read of ${[...turnFacts].filter(([, f]) => f.stale).map(([gid]) => gid).join(', ')} did not land in time — the groups wait for the first prompt`);
-    else if (injectGroups.length) {
+    if (injectGroups.length && [...turnFacts.values()].some((f) => f.stale)) {
+      console.log(`[inject] ${key}: the Context read of ${[...turnFacts].filter(([, f]) => f.stale).map(([gid]) => gid).join(', ')} did not land in time — the groups wait for the first prompt`);
+      // 主开发 r18255: …and so they do: what this start would have given counts as not told, but for what a prompt has told since it came in
+      const stood = startBegan.get(req) || {}, ids = injectGroups.map((g) => g.id), now = s._groupSeenAt || {};
+      if (SEEN.forget(s, ids.filter((gid) => stood[gid] !== undefined && now[gid] === stood[gid]))) persistSeenMarks(s, key);
+      const owed = ids.filter((gid) => now[gid] === undefined), waits = tasks.renderWaitsNote(owed, { multi: groups.length > 1, show: enabledTools().task });   // the agent is told so, in one line
+      if (waits && fitsHere(waits)) { context = context ? context + '\n\n' + waits : waits; carry.stage('task-waits', waitsTold(s, owed)); }
+    } else if (injectGroups.length) {
       // Remote sessions read the auto-synced copy — translate file paths
       context = tasks.renderMultiContext(injectGroups.map((g) => g.id), { ctxBaseFor: remoteCtxBaseFor(s, id), sessionKey: key, tools: toolsFor(s, id, { fresh: true }), isLiveClaim: liveClaimPredicate(), fileTools: fileToolsOf(s), cap: Math.max(1, INLINE_CAP - INLINE_TAIL_MARGIN - pendingPreambleBytes(s) - carry.againBytes - dlRoom) });   // lane channels-teach: + the session's channel reach (asked fresh)
       // Only Claude injects the SessionStart output; codex runs the command but
@@ -1090,13 +1114,14 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
       const changedDiffs = [];  // updated groups delivering as a DELTA
       const updatedFulls = [];  // updated groups needing a FULL re-delivery
       const restoredSame = [];  // B-86d3: groups the restored seen marks say are unchanged — named once, not repeated
+      const lateGroups = [];    // lane task-group-fanout: not read in time this turn
       const turnFacts = new Map();   // lane task-group-fanout: each group's signature as read THIS turn
       for (const g of injectGroups) {
         const seenAt = s._groupSeenAt[g.id];
         // User-written files under the Context table's rows don't bump updatedAt — a signature diff
         // (path/size/mtime of every told row's files) is how we notice them.
         const fact = turnSig(s, g);
-        if (fact.stale) continue;   // lane task-group-fanout: not read in time — DEFERRED whole (nothing told, no mark moved; the next turn)
+        if (fact.stale) { lateGroups.push(g); continue; }   // lane task-group-fanout: not read in time — DEFERRED whole (nothing told, no mark moved; the next turn)
         const sig = fact.sig;
         turnFacts.set(g.id, fact);
         // B-86d3: RESTORED marks — a held folder digest becomes the live signature when the folder is unchanged; a restored
@@ -1146,6 +1171,12 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
         // Seen but no snapshot yet (session predates 2.113.0 in memory): leave
         // _groupSnap unset — the next change falls back to full delivery once,
         // which records the snapshot.
+      }
+      if (lateGroups.length) {   // 主开发 r18255: said as at a start: in the journal, and to the agent where it was told neither that group nor that it is to come (one it has is late with its news alone)
+        console.log(`[inject] ${key}: the Context read of ${lateGroups.map((g) => g.id).join(', ')} did not land in time — ${lateGroups.length > 1 ? 'the groups wait' : 'the group waits'} for the next prompt`);
+        const said = waitsSaid.get(s) || new Set(), ids = lateGroups.map((g) => g.id).filter((gid) => s._groupSeenAt[gid] === undefined && !said.has(gid));
+        const waits = tasks.renderWaitsNote(ids, { multi: groups.length > 1, show: toolFlags.task });
+        if (waits && fits(waits)) { parts.push(waits); carry.stage('task-waits', waitsTold(s, ids)); }
       }
       // ── Assemble the delivery: [manifest?] + ONE diff block + full blocks ──
       // N changed groups collapse into ONE combined <vibespace-task-update>

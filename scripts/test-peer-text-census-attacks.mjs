@@ -113,6 +113,8 @@ const DOORS = ['deliverToConversation(', 'stashFor(', 'stashSlot(', 'pushNotice(
   // lane hook-seen-marks (B-86d3): `show --full`'s WHOLE context-folder index (file names are any member's words) and the
   // first prompt after a restart's one line naming the unchanged groups (their titles)
   'contextIndexAnswer(', 'renderUnchangedNote(',
+  // 主开发 r18255: a start or a prompt that goes without its groups names them in one line (their titles)
+  'renderWaitsNote(',
   // lane-exit-run-output (2026-10-01): a command's OUTPUT on a paired machine — text a MACHINE wrote, toward the user
   // (the chat card, the machine's command list) and toward agents (`vibespace-exit runs` prints the stored heads)
   'outputHeads(',
@@ -185,6 +187,8 @@ const TABLE = {
   'src/agent-routes.js :: contextIndexAnswer(': { rules: BELT, pin: /contextIndex: contextIndexAnswer\(ix\)/, why: 'GET /api/agent/task?full=1 (`show --full`, lane hook-seen-marks): the shared folder path and every file path as a piece — a file name is any member\'s word' },
   'src/task-groups.js :: renderUnchangedNote(': { rules: BELT, pin: /const names = ts\.map\(\(t\) => `"\$\{agentLine\(t\.title\)\}" \(\$\{t\.id\}\)`\)\.join\(', '\);/, why: 'the first prompt after a restart (lane hook-seen-marks, B-86d3): the unchanged groups\' titles as pieces' },
   'src/agent-routes.js :: renderUnchangedNote(': { rules: ['declared:src/task-groups.js renders (its row)'], pin: null, why: 'the first prompt after a restart — the groups not repeated' },
+  'src/task-groups.js :: renderWaitsNote(': { rules: BELT, pin: /names = ts\.slice\(0, 5\)\.map\(\(t\) => `"\$\{agentLine\(t\.title\)\}" \(\$\{t\.id\}\)`\)\.join\(', '\);/, why: 'a start or a prompt whose folder read came too late (主开发 r18255): the titles of the groups that wait, as pieces' },
+  'src/agent-routes.js :: renderWaitsNote(': { rules: ['declared:src/task-groups.js renders (its row)'], pin: null, why: 'a start or a prompt whose folder read came too late: the groups that wait for the next message' },
   'src/agent-routes.js :: taskGroupBrief(': { rules: BELT, pin: /const brief = \(t\) => taskGroupBrief\(t\)/, why: 'POST /api/agent/group-admin (`group-list / -create / -update / -bind`): every group\'s title as a piece' },
   'src/task-groups.js :: renderTaskMd(': { rules: BELT, pin: /`# \$\{agentLine\(t\.title\)\}`,/, pin2: /agentBlock\(t\.objective\?\.trim\(\)\) \|\| '_\(not set yet\)_'/, why: 'the generated .vibespace/TASK.md (the injection tells the agent to read it) and the head of every full context: the title as a piece, the objective as a block, each open item\'s text as a piece + its detail as a block, each note as a piece + its detail as a block' },
   'src/task-groups.js :: renderContext(': { rules: BELT, pin: /Task Group "\$\{agentLine\(t\.title\)\}" \(\$\{t\.id\}\)\. The state below is shared/, pin2: /const note = agentLine\(raw, clipped \? PER_NOTE : 0\);/, why: 'the single-group injection: the title as a piece, renderTaskMd\'s head, the backlog note (each item\'s text cut to its budget THEN judged — the belt\'s max), a shared file\'s name as a piece, each activity line\'s note cut to 200 THEN judged (_pickLogLines)' },
