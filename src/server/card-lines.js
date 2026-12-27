@@ -5,8 +5,11 @@
  * A card the hub made from the live stream (or rebuilt from the transcript's tail) carries no file line: the slab's cards do (the
  * converter hands each record its line), the live ones never did. Here a live card LEARNS its line from the transcript itself:
  *  · WHEN (r10702 (a)): at the TURN's END (the parse's `result`, and the device feed's twin), for every conversation, whatever a page
- *    draws (主开发 r17700). Never on a timer, never for a page's ask: a jump to a card the list holds goes by its place in the list.
- *  · HOW (主开发's law 1): a transcript worker reads the keys of the lines past the resident's stamp (src/transcript-folds.js keysAt) and a
+ *    draws (主开发 r17700); and for a list just LOADED from the file, once, behind the answer of the attach that loaded it (主开发 r18268: loadLines
+ *    below). Never on a timer, never for a page's ask: a jump to a card the list holds goes by its place in the list.
+ *  · HOW A LOAD's CARDS: by the byte their record began at when the file was read. Its line index says which line begins there; no key is read back,
+ *    and a file that is not, to its end, what was read gives no line of any.
+ *  · HOW ANY OTHER CARD (主开发's law 1): a transcript worker reads the keys of the lines past the resident's stamp (src/transcript-folds.js keysAt) and a
  *    line is placed ONLY when the record at it carries that very key, READ BACK by a parse — u: its top-level uuid; t: a tool_use
  *    block with that id; m: its message's id AND the card's own block (type, length, head). No order of the vendor's records is
  *    assumed: a key two records carry, or none, places nothing. One record on several lines is one (src/read-once.js): the first of them, where the list draws it.
@@ -24,7 +27,7 @@
  *    MOVES IS A STORE MOVE (主开发 r10970 B1): the re-key walks ONE closed census of every holder (REKEY_HOLDERS below; the page's twin
  *    REKEY_PAGE). It runs for everyone since 2.369.462 (before, only with the setting history.rangeCards on); it waits while an older
  *    page holds the conversation (rekeyMay), and a page's press that still says the OLD id is answered by it (nowNamed: 主开发 r17789 (7)).
- *  · ONE OP A LANDING (主开发's law 4): `{op: 'lines', lines: {id: line}, rekeys: [{from, to}]}` through the conversation's normalizer —
+ *  · ONE OP A LANDING, and one for every LOAD_SLICE cards of a load (主开发's law 4): `{op: 'lines', lines: {id: line}, rekeys: [{from, to}]}` through the conversation's normalizer —
  *    every page of the conversation gets it (the op ring); kb-api.md.
  * LAW 4, THE CARD KINDS: `kindOf` classes every card's key — FILE-BACKED (m:, u:, t:, a frame-stamped h:) or HUB-ONLY (s<seq>, an h:
  * with no record uuid, the fixed ids of the hub's own makers) — and test-card-lines holds every minting site to a row.
@@ -1174,6 +1177,7 @@ async function place(session, { ids = null, prefix = null, background = false, l
     all = all ? { placed: all.placed + r.placed, rekeyed: all.rekeyed + r.rekeyed, said: all.placed + r.placed ? null : r.said, lines: { ...all.lines, ...r.lines }, rekeys: [...(all.rekeys || []), ...(r.rekeys || [])], ...(r.silent ? { silent: true } : {}), ...(all.read || r.read ? { read: true } : {}) } : r;
     if (!run.more || UNREAD.includes(r.said)) break;
   }
+  if (own && own.said === 'not-read' && all.read && !run.more) mm._load = null;   // its one question failed, and not by a storage that is slow: the landings found these cards, so the table goes, for a cut may let such a card go
   return { ...all, ...(own && own.placed ? { placed: all.placed + own.placed, said: null } : {}), ...(own && own.read ? { read: true } : {}), more: run.more };
 }
 
@@ -1192,7 +1196,7 @@ const placingOver = (session) => { inFlight.delete(session); if (endedMeanwhile.
 /** Behind its drawing, never in it. The load knows at which byte each record it read begins (`_load`, laid by the conversion: src/message-window.js _noteByte), and not how many lines stand above its part; ONE question to the
  *  file's line index says both (src/transcript-folds.js linesAt), in a transcript worker, where a landing walks the file once for every KEYS_MAX cards. WHICH cards: those a landing would ask for by their own record's key,
  *  under its own rules; one whose record stands elsewhere, or that is to be re-keyed, and one a person owes an answer, stay the landings'. A FILE CHANGED MEANWHILE (cut, written anew, another in its place) gives no line of
- *  any, never a wrong one, and all are the landings' again; one that grew gives them; one that was not READ keeps the table for the next asker. LAID IN SLICES, a turn of the loop between. TOLD ARE THE PAGES, by the landings'
+ *  any, never a wrong one, and all are the landings' again; one that grew gives them; a storage that did not answer, or is not asked again yet, keeps the table for the next asker, and so does a question that failed otherwise, till the landings are through (place). LAID IN SLICES, a turn of the loop between. TOLD ARE THE PAGES, by the landings'
  *  op, of the cards from the lowest on that one was handed (`_handedFrom`): one handed out from now on carries its line, and the ring of ops is not filled with cards no page holds. WHO ASKS: the attach behind its answer
  *  (src/ws-handler.js), and every placing first (place: a list no page was drawn of yet). The attach's own look holds the file for no turn's end where it runs out its bound (`holds` false): nobody waits for it, and a storage that was slow once
  *  would keep the later turns' cards without a line. `over`, `holds`: linesLeft's → { placed, said }, `silent` and `read` as landing's */
@@ -1225,7 +1229,7 @@ async function linesOfLoad(session, over = (p) => p, holds = true) {
   let placed = 0, waits = false;
   for (let at = 0; at < cards.length; at += LOAD_SLICE) {
     if (at) await turn();
-    if (!seatHolds(session, seat)) break;   // replaced meanwhile: these cards are no list's any more
+    if (!seatHolds(session, seat)) return { placed, said: placed ? null : 'none-held', read: true };   // replaced meanwhile: these cards are no list's any more, and the hour counts no such load
     const owed = owedIds(mm), handed = new Set(mm._handedFrom < Infinity ? mm.messages.slice(Math.max(0, mm.idxOf(mm._handedFrom))) : []), lines = {};
     for (let k = at; k < Math.min(cards.length, at + LOAD_SLICE); k++) {
       const card = cards[k];

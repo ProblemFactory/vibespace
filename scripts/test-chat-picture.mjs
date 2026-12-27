@@ -659,6 +659,14 @@ await leg('§6 an edit older than the page', async () => {
   const good = await edits(ChatView), red = await edits(await without('noedits', [['for (const [id, fields, to] of late.splice(0)) {', 'for (const [id, fields, to] of []) {']]));
   ok(good === 'answered on the phone' && red === null, 'the page was read before an edit of one of its cards came: the edit lies on that card when it is shown; RED (laid on the list alone, where that card is not): the card says what it said before', { good, red });
 });
+await leg('§6 the lines said while the old cards stand', async () => {
+  // 主开发 r18335: a load says its cards' lines once, right behind the attach's answer; the page around the reader's card was read before that, and is laid over the cards that heard it
+  const lines = async (Of) => { const w = await begun(Of); live(w, 11, { op: 'lines', lines: { 'win:u:rec-82': 1082, 'win:u:rec-204': 1204 } }); const waits = stands(w); pageOf(hub.asks[0], NEXT()); await pass(w, 100); return { waits, line: w.v._messages.find((m) => m.line === 82)?.srcLine ?? null, el: w.card(82)?.dataset.line ?? null, at: w.at(80), out: w.v._gapOut?.size ?? 0 }; };
+  const good = await lines(ChatView), red = await lines(await viewWithout('untold', [['      for (const met of this._gapOut || []) met(id, { srcLine: line });\n', '']])), half = await lines(await without('as-edits', [['else if (Number.isInteger(fields?.srcLine)) this._onLinesOp({ lines: { [id]: fields.srcLine } }); ', '']]));
+  ok(good.waits && good.line === 1082 && good.el === '1082' && near(good.at, -25) && good.out === 0, 'the word is held with the rest, and the page that is laid wears its line, on the card and on its element', good);
+  ok(red.waits && red.line === null && red.el === null, 'RED (the asks on their way are not told): it is spent on the newest cards, and nobody says it again', red);
+  ok(half.line === 1082 && half.el === null, 'RED (taken for an edit): the element says no line', half);
+});
 await leg('§6 the queue at its cap', async () => {
   const full = async (Of, home) => { const w = await begun(Of); if (home) { mark(w, 81, 5, 20); pageOf(hub.asks[0], NEXT()); await pass(w, 300); } for (let i = 0; i < 10000; i++) live(w, 11 + i, { op: 'edit', id: 'none', fields: {} }); const at = { stands: stands(w), asked: w.v.reattached }; live(w, 10011, { op: 'edit', id: 'none', fields: {} }); const now = { picture: !!w.v._picture, asked: w.v.reattached, poisoned: !!w.v._seqPoisoned }; await pass(w, 200); return { at, now, reader: w.at(80), lost: w.seen.said.includes(LOST), end: w.end() }; };
   const good = await full(ChatView, false), page = await full(ChatView, true), red = await full(await (async () => (await copyOf(VIEW_JS, 'nocap', [['if (this._picture) this._layPicture(\'full\'); return; }', 'return; }']])).ChatView)(), false);
@@ -718,18 +726,26 @@ console.log('§7 a window drawn while nobody saw it');
 const MAPS = { _probeTurns(meta) { this._chatMinimap._turnMap = meta?.turnMap || []; } }, count = (w) => w.seen.said.filter((x) => x === LOST).length;
 const unseen = async (Of, { desktop = false, conv = talk(200), next = NEXT(), line = 80, over = {} } = {}) => { const w = windowAt(Of, conv, { line, over: { ...MAPS, ...over } }); w.hide(desktop); await attach(w, answerOf(next, 2)); w.asked = hub.asks.length; w.unseen = w.v._owedPlace?.place.id ?? null; w.show(desktop); await pass(w, 48); w.fresh = [...w.list.children]; return w; };
 const same = (w) => w.fresh.every((el) => w.list.children.includes(el));   // the cards that stood at the show stand still
+await leg('§7 behind a lost link', async () => {
+  // the page that catches up lies up to 400 ms before it is drawn, so that many windows are not drawn at once: what is said in that while is said of its cards too
+  const back = async (Of) => { const w = windowAt(Of, talk(200)), rnd = Math.random; Math.random = () => 0.9; let early; try { w.v._reattachCatchUp({ total: 205 }); await flush(); pageOf(hub.asks[0], NEXT()); await pass(w, 100); early = !w.card(203); live(w, 6, { op: 'lines', lines: { 'win:u:rec-203': 1203 } }); live(w, 7, { op: 'edit', id: 'win:u:rec-204', fields: { note: 'answered on the phone' } }); await pass(w, 500); } finally { Math.random = rnd; }
+    const of = (n) => w.v._messages.find((m) => m.line === n) || {}; return { early, last: w.v._messages.at(-1).line, line: of(203).srcLine ?? null, note: of(204).note ?? null }; };
+  const good = await back(ChatView), red = await back(await viewWithout('lies-outside', [[', rest: Math.random() * 400 }).then(({ messages: msgs, at }) => {', ' }).then((page) => new Promise((res) => setTimeout(() => res(page), Math.random() * 400))).then(({ messages: msgs, at }) => {']]));
+  ok(good.early && good.last === 204 && good.line === 1203 && good.note === 'answered on the phone', 'a line and an edit of what was missed, said while the page lies: on its cards when they are drawn', good);
+  ok(red.early && red.last === 204 && red.line === null && red.note === null, 'RED (it lies outside its ask): both pass it by', red);
+});
 await leg('§7 shown again', async () => {
   const shows = async (Of, desktop) => { const w = await unseen(Of, { desktop }), at = { hidden: w.asked, owed: w.unseen, ask: hub.asks[0]?.at ?? null, end: w.end(), pinned: w.v._pinned, said: count(w), old: w.fresh.some((el) => w.old.has(el)) };
-    live(w, 11, { op: 'create', message: card(205) }); await pass(w, 32); at.alive = w.v._messages.at(-1).line === 205 && w.end(); live(w, 12, { op: 'edit', id: 'win:u:rec-85', fields: { late: 1 } }); if (hub.asks[0]) pageOf(hub.asks[0], NEXT()); await pass(w, 32);
-    return { ...at, at: w.at(80), then: (await pass(w, 3000)).at(80), total: w.v._total, last: w.v._windowEnd, late: w.v._messages.find((m) => m.line === 85)?.late ?? null, saidThen: count(w), asks: hub.asks.length, picture: !!w.v._picture, follows: w.v._pinned }; };
+    live(w, 11, { op: 'create', message: card(205) }); await pass(w, 32); at.alive = w.v._messages.at(-1).line === 205 && w.end(); live(w, 12, { op: 'edit', id: 'win:u:rec-85', fields: { late: 1 } }); live(w, 13, { op: 'lines', lines: { 'win:u:rec-86': 1086 } }); if (hub.asks[0]) pageOf(hub.asks[0], NEXT()); await pass(w, 32);
+    return { ...at, at: w.at(80), then: (await pass(w, 3000)).at(80), total: w.v._total, last: w.v._windowEnd, late: w.v._messages.find((m) => m.line === 85)?.late ?? null, line: w.card(86)?.dataset.line ?? null, saidThen: count(w), asks: hub.asks.length, picture: !!w.v._picture, follows: w.v._pinned }; };
   const good = [await shows(ChatView, false), await shows(ChatView, true)], rec = (x) => x.hidden === 0 && x.owed === 'win:u:rec-80';
   ok(good.every((x) => rec(x) && x.ask === 60 && x.end && x.pinned && x.said === 0 && !x.old), 'hidden by a tab or by a desktop, drawn anew out of sight: nothing is asked till its show; then it stands at its newest messages, says nothing, and the page around their card is asked for', good);
   ok(good.every((x) => x.alive), 'the window is alive meanwhile: a message that comes is drawn at its end', good);
   ok(good.every((x) => near(x.at, -25) && near(x.then, -25) && x.saidThen === 0 && x.asks === 1 && !x.picture && !x.follows && x.total === 206 && x.last === 110), 'the page is home: their own card where it stood, two seconds later too; one ask, no word of a lost place', good);
-  ok(good.every((x) => x.late === 1), 'an edit of a card on that page, told while it was on its way, is on the card', good.map((x) => x.late));
+  ok(good.every((x) => x.late === 1 && x.line === '1086'), 'an edit of a card on that page, told while it was on its way, is on the card, and so is a line', good.map((x) => [x.late, x.line]));
   const never = await shows(await placeWithout('nolive', [["      if (this._placeTry('sought', () => this._askForPlace?.(owed))) return;", '      if (false) return;']]), false), deaf = await shows(await without('nomet', [['      (this._gapOut || (this._gapOut = new Set())).add(P.met);\n', '']]), false);
   ok(never.asks === 0 && never.saidThen === 1 && never.then === null, 'RED (nobody asks at the show): the newest messages and the sentence', never);
-  ok(deaf.late === null && near(deaf.at, -25), 'RED (the edit not kept for the page): its card stands without it', deaf);
+  ok(deaf.late === null && deaf.line === null && near(deaf.at, -25), 'RED (neither kept for the page): its cards stand without them', deaf);
   // a long conversation, whose minimap shows the whole file: its rows name lines, and no places in the list
   const long = thin(STEPS(420)), far = async (Of) => { const w = await unseen(Of, { conv: STEPS(), next: long, line: 250,   // eighty messages came since: none of the cards it knew is among the newest fifty
       over: { _probeTurns(meta) { this._chatMinimap._turnMap = (meta?.turnMap || []).map(({ startIdx, ...row }) => ({ ...row, line: startIdx * 3 })); } } }), ask = hub.asks[0]; if (ask) pageOf(ask, long); await pass(w, 100); return { ask: ask?.at ?? null, at: w.at(250) }; };

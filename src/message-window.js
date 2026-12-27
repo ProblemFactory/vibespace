@@ -104,9 +104,10 @@ class MessageWindow {
   /** BEFORE A CARD DRAWN OUTSIDE ANY RECORD (a delivered message, VibeSpace's own notice, what a rebuild says at its end): it is no part of
    *  the record read before it, so it takes the s-fallback id (or `rk`, a key of its own), no record's uuid and no source line. The next
    *  record sets them anew ⇒ kb-file-structure «A CARD OF NO RECORD» */
-  _leaveRecord(rk = null) { this._currentRk = rk; this._currentUuid = null; this._currentLine = null; if (this._load) this._load.byte = null; }
-  /** WHILE A LOAD IS CONVERTED (主开发 r18268): the byte its record begins at is noted for the card just made, in the load's own table (src/normalizers.js rebuildHistory; src/server/card-lines.js loadLines takes it) */
-  _noteByte(msg) { if (this._load && this._load.byte !== null) this._load.cards.set(msg, this._load.byte); }
+  _leaveRecord(rk = null) { this._currentRk = rk; this._currentUuid = null; this._currentLine = null; }
+  /** WHILE A LOAD IS CONVERTED (主开发 r18268): the byte its record begins at is noted for the card just made, in the load's own table (src/normalizers.js rebuildHistory; src/server/card-lines.js loadLines takes it). A card
+   *  that wears no record's uuid (_leaveRecord) is of no record the reader stands at, and none is noted */
+  _noteByte(msg) { if (this._load && this._load.byte !== null && this._currentUuid) this._load.cards.set(msg, this._load.byte); }
   /** …and FROM WHICH POSITION ON a page was handed cards of this list: a card's line, learnt later, is told to pages of those alone */
   _handedOut(from) { if (from < this._handedFrom) this._handedFrom = from; }
 

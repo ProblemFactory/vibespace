@@ -226,10 +226,10 @@ try {
     };
     // the page's census and its walk (主开发 r10970 B1): REKEY_PAGE and pageMapSet as the module writes them, the walk with them free
     const PAGE = (() => { const a = CVS.indexOf('function pageMapSet('), b = CVS.indexOf('class ChatView {'); try { return new Function(`${CVS.slice(a, b)}\nreturn { pageMapSet, REKEY_PAGE };`)(); } catch { return null; } })();
-    const methodWith = (head, next, free) => {
+    const methodWith = (head, next, free, edits = []) => {
       const a = CVS.indexOf(head), b = a < 0 ? -1 : CVS.indexOf(next, a);
       if (a < 0 || b < 0 || !free) return null;
-      const src = CVS.slice(a, b).trim().replace(/^(_\w+)\(/, 'function $1(');
+      const src = edits.reduce((s, [from, to]) => { if (s.split(from).length !== 2) throw new Error(`no such text, or twice: ${from}`); return s.replace(from, to); }, CVS.slice(a, b).trim().replace(/^(_\w+)\(/, 'function $1('));
       try { return new Function('REKEY_PAGE', 'pageMapSet', `return (${src});`)(free.REKEY_PAGE, free.pageMapSet); } catch { return null; }
     };
     const onLines = methodFrom('  _onLinesOp(op) {', '  /** the re-key of one card (主开发 r10970 B1)'), rekey = methodWith('  _rekeyCard(from, to, rows = REKEY_PAGE) {', '  _onMoveMessage(op) {', PAGE);
@@ -244,10 +244,21 @@ try {
        && v._elements.get('P:m:msg_c1').dataset.line === '7',
       'the page: the re-key moves the card through every map of the view (the elements, the rendered ids, the live heads, the asks) and its element\'s id; the lines land on the cards it holds (an id it does not hold: nothing)');
     // a page of older cards that is on its way when the word comes (主开发 r18268): it was made before the lines were known, and nobody says them again
-    const asks = methodOf('_fetchMessages(offset, limit, { byItself'), blind = methodOf('_fetchMessages(offset, limit, { byItself', 'for (const { rekeys, lines } of said)', 'for (const { rekeys, lines } of [])');
-    const landed = async (f) => { let say; const w = { _messages: [], _elements: new Map(), _onLinesOp: onLines, _rekeyCard() { }, _fetchMessages: f, _fetchMessagePage: () => new Promise((r) => { say = () => r({ messages: [{ id: 'P:h:1' }, { id: 'P:m:msg_c1' }, { id: 'P:m:msg_c2', srcLine: 3 }], at: 0 }); }) }; const p = w._fetchMessages(0, 3); w._onLinesOp({ op: 'lines', lines: { 'P:u:U': 6, 'P:m:msg_c1': 7 }, rekeys: [{ from: 'P:h:1', to: 'P:u:U' }] }); say(); const { messages } = await p; w._onLinesOp({ op: 'lines', lines: { 'P:m:msg_c2': 9 } }); return `${messages.map((m) => `${m.id.slice(2)} ${m.srcLine}`).join(', ')} · ${w._pagesOut.size}`; };
-    const older = await landed(asks), passed = await landed(blind);
-    ok(older === 'u:U 6, m:msg_c1 7, m:msg_c2 3 · 0' && passed === 'h:1 undefined, m:msg_c1 undefined, m:msg_c2 3 · 0', 'a page of older cards on its way when the lines are said gets them, and the new names, at its landing; RED (they pass it by): its cards stand without a line', { older, passed });
+    // Every ask on its way stands in one list (`_gapOut`), and is told of a line and of a new id as it is of an edit (主开发 r18335)
+    const HEAD = '_fetchMessages(offset, limit, { byItself', asks = methodOf(HEAD), blind = methodOf(HEAD, '    out.add(met);\n', '');
+    const landed = async (f, { key = rekey, held = [], rest = 0 } = {}) => {
+      let say; const w = { _messages: held.map((id) => ({ id })), _elements: new Map(), _onLinesOp: onLines, _rekeyCard: key, _fetchMessages: f, _fetchMessagePage: () => new Promise((r) => { say = () => r({ messages: [{ id: 'P:h:1' }, { id: 'P:m:msg_c1' }, { id: 'P:m:msg_c2', srcLine: 3, status: 'pending' }], at: 0 }); }) };
+      const p = w._fetchMessages(0, 3, { rest }); if (rest) { say(); await new Promise((r) => setImmediate(r)); }
+      w._onLinesOp({ op: 'lines', lines: { 'P:u:U': 6, 'P:m:msg_c1': 7 }, rekeys: [{ from: 'P:h:1', to: 'P:u:U' }] }); for (const met of w._gapOut) met('P:m:msg_c2', { status: 'complete' });
+      say(); const { messages } = await p; w._onLinesOp({ op: 'lines', lines: { 'P:m:msg_c2': 9 } }); return `${messages.map((m) => `${m.id.slice(2)} ${m.srcLine}`).join(', ')} ${messages[2].status} · ${w._gapOut.size}`;
+    };
+    const older = await landed(asks), passed = await landed(blind), GOT = 'u:U 6, m:msg_c1 7, m:msg_c2 3 complete · 0';
+    ok(older === GOT && passed === 'h:1 undefined, m:msg_c1 undefined, m:msg_c2 3 pending · 0', 'a page of older cards on its way when the lines are said gets them at its landing, and the new names, and what became of a card meanwhile; RED (it is on no list of asks): its cards stand without', { older, passed });
+    const lies = await landed(asks, { rest: 20 });
+    ok(lies === GOT, 'one that lies a moment before it is drawn (behind a lost link) is told till then', { lies });
+    // the window was read after the re-key, the page on its way before it: the window has nothing to move, the page has
+    const deafKey = methodWith('  _rekeyCard(from, to, rows = REKEY_PAGE) {', '  _onMoveMessage(op) {', PAGE, [['if (i < 0) { for (const met of this._gapOut || []) met(from, null, to); return; }', 'if (i < 0) return;']]), after = await landed(asks, { held: ['P:u:U'] }), lost = await landed(asks, { held: ['P:u:U'], key: deafKey });
+    ok(after === GOT && lost === GOT.replace('u:U 6', 'h:1 undefined'), 'a window that has the card under its new name already: the page on its way is told the name all the same; RED (it is not): its card keeps the old one, and no line', { after, lost });
     ok(/      \} else if \(op\.op === 'lines'\) \{\n        this\._onLinesOp\(op\);\n      \}/.test(CVS), 'the page\'s op dispatch hands the `lines` op to its handler');
   }
 

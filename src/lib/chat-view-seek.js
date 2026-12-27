@@ -1052,6 +1052,7 @@ export function installChatSeek(ChatView) {
     _editsMeanwhile() {
       const kept = new Map(), keys = [], out = this._gapOut || (this._gapOut = new Set());
       const met = (id, fields, to = null) => {
+        if (Number.isInteger(fields?.srcLine)) return;   // a line: these cards were read by theirs
         const key = fields && fields.farResult ? `far:${fields.farResult.toolCallId}` : String(id), was = kept.get(key);
         if (to) { keys.push([id, to]); if (was) { kept.delete(key); kept.set(String(to), [to, was[1]]); } } else kept.set(key, [id, { ...(fields && fields.movedOn ? null : was && was[1]), ...fields }]);   // what was said before a move is of the copy that goes
       };

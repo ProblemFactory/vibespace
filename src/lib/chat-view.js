@@ -436,8 +436,7 @@ const REKEY_PAGE = [
   ['_chatMinimap', 'moved', 'the minimap\'s marks are by index, time and line; a live turn\'s row keeps its card\'s id (knowTurn): that id moves', (v, from, to) => { v._chatMinimap?.rekeyTurn?.(from, to); }],
   ['_needsCards', 'stable', 'the For-you cards: by their ITEM\'s id; the record an agent filed one at is a tool call\'s; its open ids are read again at every pass'],
   ['_traceRing', 'stable', 'the trace\'s text (diagnostics): never read back as an id'],
-  ['_gapOut', 'moved', 'the pages of older cards still being read: a card one brings under its old id takes the new one once it is drawn (src/lib/chat-view-seek.js _editsMeanwhile)', (v, from, to) => { for (const met of v._gapOut || []) met(from, null, to); }],
-  ['_pagesOut', 'stable', 'the pages of the list on their way: for each the `lines` ops that came meanwhile, a re-key among them, in order; its cards take them when it lands (_fetchMessages)'],
+  ['_gapOut', 'moved', 'the asks for cards still on their way, each told of what is said meanwhile (an edit, a strike, a line, a new id), and its cards take it: a page of the list (_fetchMessages), an older page of the file (src/lib/chat-view-seek.js _editsMeanwhile), a picture\'s (src/lib/chat-picture.js)', (v, from, to) => { for (const met of v._gapOut || []) met(from, null, to); }],
   ['_gapAnchor', 'cannot', 'the seek\'s anchor: an element and a record\'s uuid, never a card id'],
   ['_pendingSteers', 'stable', 'a webui msgId → its steer'],
   ['_chipsOwed', 'stable', 'a chip\'s name → its draw, owed while the view is suspended'],
@@ -3730,14 +3729,17 @@ class ChatView {
 
   // Fetch a range of messages from server (`byItself`: false at a person's press; else the window's own word — row B-0577)
   // → { messages, at, total }: THE ANSWER SAYS WHERE ITS FIRST CARD STANDS (`at`), and every asker lays it there, never where it was asked (主开发 r16897 (2b); row B-54e3)
-  // …WITH WHAT THE HUB SAID OF THEM MEANWHILE (`lines`, by the socket): the cards of a page on its way are in no list here yet, so the word would pass them by, and it is said once (主开发 r18268: a load's lines come right behind the attach, when older pages are asked for)
-  async _fetchMessages(offset, limit, { byItself, quietRefusal = false } = {}) {
-    const said = []; (this._pagesOut || (this._pagesOut = new Set())).add(said);
+  // …WITH WHAT THE HUB SAID OF THEM MEANWHILE, by the socket (`_gapOut`, the one list of asks on their way): its cards are in no list here yet, so an edit, a line or a new id would pass them by, and each is said once (主开发 r18268: a load's
+  // lines come right behind the attach, when older pages are asked for). `rest`: so long the page lies before it is drawn (_reattachCatchUp), and is told till then
+  async _fetchMessages(offset, limit, { byItself, quietRefusal = false, rest = 0 } = {}) {
+    const said = [], met = (id, fields, to = null) => { said.push([id, fields, to]); }, out = this._gapOut || (this._gapOut = new Set());
+    out.add(met);
     try {
       const page = await this._fetchMessagePage(offset, limit, { byItself, quietRefusal });
-      for (const { rekeys, lines } of said) for (const m of page.messages) { const r = (rekeys || []).find((k) => k && k.from === m.id); if (r) m.id = r.to; if (Number.isInteger(lines?.[m.id])) m.srcLine = lines[m.id]; }
+      if (rest) await new Promise((r) => setTimeout(r, rest));
+      for (const [id, fields, to] of said) { const m = page.messages.find((x) => x.id === id); if (!m) continue; if (to) m.id = to; else if (!fields.movedOn && !fields.farResult) Object.assign(m, fields); }   // (those two are of a card the list has not)
       return page;
-    } finally { this._pagesOut.delete(said); }
+    } finally { out.delete(met); }
   }
 
   async _fetchMessagePage(offset, limit, { withStatus = false, applyTotal = true, end = false, signal = null, quietRefusal = false, otherList = false, byItself = asksByItself(this.winInfo, this.app) } = {}) {   // `otherList`: asked for a list this window is not drawn from yet (src/lib/chat-picture.js)
@@ -6642,12 +6644,12 @@ class ChatView {
   /** E7 STEP THREE (主开发 r10702; src/server/card-lines.js): ONE op a landing — `lines` {id: line}: a card this view holds learns its
    *  file line (the slab's own `dataset.line`, so a jump by line finds it); `rekeys` [{from, to}]: a card keyed by its own bytes'
    *  hash takes its record's key (law 3) — every map of this view that holds the old id moves with it (never two ids for one card).
-   *  A card this view does not hold: nothing (its next load carries the new id and line), but for a page that is on its way (_fetchMessages). */
+   *  A card this view does not hold: nothing (its next load carries the new id and line), but every ask on its way is told (`_gapOut`), of a card that stands here too: a picture's page brings its own copy of it. */
   _onLinesOp(op) {
-    for (const said of this._pagesOut || []) said.push(op);
     for (const r of Array.isArray(op.rekeys) ? op.rekeys : []) this._rekeyCard(r && r.from, r && r.to);
     for (const [id, line] of Object.entries(op.lines && typeof op.lines === 'object' ? op.lines : {})) {
       if (!Number.isInteger(line) || line < 0) continue;
+      for (const met of this._gapOut || []) met(id, { srcLine: line });
       const msg = this._messages.find((m) => m.id === id);
       if (msg) msg.srcLine = line;
       const el = this._elements.get(id);
@@ -6662,7 +6664,7 @@ class ChatView {
     if (!from || !to || from === to) return;
     if (this._messages.some((m) => m.id === to)) {
       const i = this._messages.findIndex((m) => m.id === from);
-      if (i < 0) return;
+      if (i < 0) { for (const met of this._gapOut || []) met(from, null, to); return; }   // read after the re-key: a page still on its way may have been read before it
       if (!this._readOnly) { this._reorderStale('rekey-twin'); return; }   // a live view re-reads itself
       // 主开发 r11038 S3 / r11151 T6 / r11211 W5: a READ-ONLY view never re-attaches (its stale-order heal returns early) — it drops the old
       // card IN PLACE (the move's own helper), then every OTHER holder of the old id moves to the new one by the census below (the kept
@@ -9375,7 +9377,7 @@ class ChatView {
     if (hole || (!this._teleported && missedStart >= knownTotal)) this._missed = ask;
     // same stagger rationale as the epoch reset above — N windows × 200
     // messages rendered in one tick is the non-restart reconnect freeze
-    return this._fetchMessages(from, 200, press ? { byItself: false } : undefined).then(page => new Promise((res) => setTimeout(() => res(page), Math.random() * 400))).then(({ messages: msgs, at }) => {   // `at`: where the answer begins, by its own word
+    return this._fetchMessages(from, 200, { ...(press ? { byItself: false } : null), rest: Math.random() * 400 }).then(({ messages: msgs, at }) => {   // `at`: where the answer begins, by its own word
       if (this._disposed || (this._catchUp && this._catchUp !== ask)) return;   // a later ask answers for the page
       if (this._catchUp && !this._teleported) {   // (none: the window was drawn anew meanwhile, from the hub's list)
         const n = this._windowEnd - from, own = n > 0 ? this._messages.slice(this._messages.length - n) : [];

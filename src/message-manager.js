@@ -1348,11 +1348,10 @@ class MessageManager extends MessageWindow {
     const c = this._pendingRowCut;
     this._pendingRowCut = null;
     if (!c) return;
-    const rk = this._currentRk, uuid = this._currentUuid, line = this._currentLine, ts = this._currentTs, byte = this._load ? this._load.byte : null;
+    const rk = this._currentRk, uuid = this._currentUuid, line = this._currentLine, ts = this._currentTs;
     this._leaveRecord(c.rk); this._currentLine = c.line; this._currentTs = c.ts;
     this._processRewindCut(c, emit);
     this._currentRk = rk; this._currentUuid = uuid; this._currentLine = line; this._currentTs = ts;
-    if (this._load) this._load.byte = byte;
   }
 
   // B-437e: the cut — struck in place (rollback), ONE notice; a twin record cuts nothing; an unheld anchor is said ⇒ kb-file-structure «rewind-door.js»
@@ -2890,6 +2889,7 @@ class MessageManager extends MessageWindow {
         if (last && last.role === 'assistant' && last.status === 'streaming' && last.content[0]?.type === 'text') {
           last.content = [{ type: 'text', text: block.text || '' }];
           last.meta = recMeta; // later records of the same message carry the final usage
+          if (this._load && !`${last.id}.`.startsWith(`${this.sessionId}:${this._currentRk}.`)) this._load.cards.delete(last);   // another message's words now: the byte noted for the card is not where they stand (a landing finds none for it either)
           if (emit) this._emit({ op: 'edit', id: last.id, fields: { content: last.content, meta: recMeta } });
         } else {
           this._finalizeStreaming(emit);

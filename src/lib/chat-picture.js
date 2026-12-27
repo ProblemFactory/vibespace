@@ -266,14 +266,14 @@ export function installChatPicture(ChatView) {
       this._trace?.('picture:end', { why, page: page ? (page.start == null ? 'line' : 'place') : null, ms: Date.now() - P.since });
       return true;
     },
-    /** the page over the answer's own cards, in the same task: nobody sees those. Then the edits that were held, on this page's cards: it may be older than they */
+    /** the page over the answer's own cards, in the same task: nobody sees those. Then the edits and the lines that were held, on this page's cards: it may be older than they */
     _pageOverSlab() {
       const { page, late, ops } = this._laying || {};
       for (const op of (ops || []).splice(0)) try { this._onOp(op); } catch (e) { console.error('[chat] an op held for the list failed to apply', e); }   // a View History's, on the list they were counted in
       if (!page) return;
       const drawn = page.tele ? (this._telePageNext = page.tele, this._seekTeleport(page.tele.line)) : this.jumpToIndex(page.start, { page, land: () => { } });
       Promise.resolve(drawn).catch((e) => { this._loadingHistory = false; this._seqPoisoned = true; console.error('[chat] the reader\'s page could not be drawn', e); });
-      for (const [id, fields, to] of late.splice(0)) { if (to) this._rekeyCard(id, to); else if (fields && !fields.movedOn) this._onEditMessage(id, fields); }
+      for (const [id, fields, to] of late.splice(0)) { if (to) this._rekeyCard(id, to); else if (Number.isInteger(fields?.srcLine)) this._onLinesOp({ lines: { [id]: fields.srcLine } }); else if (fields && !fields.movedOn) this._onEditMessage(id, fields); }
     },
 
     /** A WINDOW DRAWN WHILE NOBODY SAW IT, or before its history came: the reader's cards are gone, the newest stand, and their own is not among them. The
