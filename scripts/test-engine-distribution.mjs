@@ -1445,6 +1445,15 @@ await leg('㉙ the refusal\'s words', async () => {
     'engine_kernel_landing worded on the client by code — humanRefusalText (Browse yourself) and buildRefusalWords (Change build…, New profile…) — in en / zh / ja', got);
 });
 
+await leg('㊱ the kernel a new version brings', async () => { // row B-44c1: the Update dialog of a plugin — kernel.json of a package that is NOT installed, read as text
+  const at = async (k, o = {}) => { const L = light(snapC, { EDM: require('../src/server/engine-distribution.js'), ...o }); await L.ED.ready; const was = treeOf(L.R), r = await L.ED.kernelOf(EID, typeof k === 'string' ? kernelJson(k) : k); return { r, still: treeOf(L.R) === was, lines: L.journal.length }; };
+  const bytes = kernelJson('k3').platforms['linux-x64'].bytes, want = { version: VER.k3, bytes, free: 1e12, enough: true, first: false, inUse: false };
+  const other = await at('k3'), used = await at('k3', { inUse: () => true }), own = await at('k2'), bad = await at({ schemaVersion: 9 }), full = await at('k3', { opts: { freeOf: async (d) => ({ free: bytes * 3 - 1, path: d }) } });
+  const none = await at('k3', { prep: ({ R, plan }) => { noNext({ R, plan }); const f = path.join(R, 'browser-engines.json'), j = JSON.parse(fs.readFileSync(f, 'utf8')); delete j.engines[EID].kernel; fs.writeFileSync(f, JSON.stringify(j)); fs.rmSync(plan.targetDir, { recursive: true, force: true }); } });
+  ok(JSON.stringify(other.r) === JSON.stringify(want) && used.r.inUse === true && own.r === null && bad.r === null, 'another kernel than the one in its place: its version, its size, the free space, whether a browser runs the old one; the same one, or a kernel.json of another shape: nothing to say', { other, used: used.r, own: own.r, bad: bad.r });
+  ok(full.r.enough === false && none.r.first === true && none.r.inUse === false && other.still && other.lines === 0, 'a disk too small by the download\'s own rule says so; no kernel yet is told apart; and nothing is fetched, written or journaled', { full: full.r, none: none.r, still: other.still, lines: other.lines });
+});
+
 // ── §T THE HEAVY TWIN HOLDS THE RED CONTROLS (B-7e49, lane bl-tests-a, 主开发 r6517: a red cannot fall between the two files) ──
 // The RED CONTROLS section (M1–M41, B-4d35 with its controls, B-574d 4/8 with its reds) moved VERBATIM to the heavy twin
 // scripts/test-engine-distribution-reds.mjs, which holds this file but its green legs: 6.0 of this file's 13.0 s in the never-lined

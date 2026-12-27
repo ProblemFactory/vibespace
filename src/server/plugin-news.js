@@ -24,7 +24,7 @@ const START_MS = 12 * 60e3, START_SPAN = 8 * 60e3;   // the first look after a s
 const VAULT_MS = 2 * 60e3, VAULT_SPAN = 3 * 60e3;    // …and after the vault opened
 const LOCKED = 'vault-locked';
 
-function create({ news, save, held = () => false, ids, installed, asks, on = () => true, changed = () => { }, items = null, hostTooOld = () => false, log = console, now = Date.now, rand = Math.random,
+function create({ news, save, held = () => false, ids, installed, asks, on = () => true, changed = () => { }, items = null, hostTooOld = () => false, more = async () => ({}), log = console, now = Date.now, rand = Math.random,
   setTimer = (fn, ms) => { const t = setTimeout(fn, ms); t.unref?.(); return t; }, clearTimer = clearTimeout } = {}) {
   let running = null, timer = null, vaultTimer = null, stopped = false;
   const entry = (id) => { const by = news().by; return Object.prototype.hasOwnProperty.call(by, id) ? by[id] : null; };
@@ -119,6 +119,18 @@ function create({ news, save, held = () => false, ids, installed, asks, on = () 
     const state = kind !== 'new' && kind !== 'same' ? null : N.silenced(e.skip, kind, f) ? 'skipped' : f.needs && hostTooOld(f.needs) ? 'needs' : kind;
     return { state, at: e.at, ...fail, ...(state ? { version: f.version, key: f.key, ...(f.needs ? { needs: f.needs } : {}) } : {}) };
   }
+  /** THE DIALOG'S FACTS: the package an Update would take now, beside the installed one. What it finds is written down as a look writes it.
+   *  `state` = N.standing's word (new | same | lower | none), `unchanged` = the installed package itself.
+   *  → {id, name, have, version, state, unchanged, key, print, needs, tooOld, notes, source, …the loader's `more`}; throws the refusal, by its code */
+  async function open(id, { lang = 'en' } = {}) {
+    const have = haveOf(id); if (!have) throw Object.assign(new Error(`unknown plugin "${id}"`), { status: 404 });
+    const none = N.lookOf(have.inst, have).none; if (none && none !== 'commit') throw Object.assign(new Error('this plugin takes no update from here'), { status: 409, code: 'no_update_here' });
+    const { inst } = have, pkg = await asks.open(inst, { from: { version: have.version, ref: inst.ref, sha: inst.sha }, lang });
+    if (pkg.id !== id) throw Object.assign(new Error(`the package is "${pkg.id}" now, not "${id}"`), { status: 409, code: 'another_plugin' });
+    const key = pkg.sha || pkg.tag || pkg.version, found = { key, id: idOf(pkg), version: pkg.version, needs: pkg.needs || null }, state = N.standing(have, found), still = haveOf(id);
+    if (!none && !held() && still && still.id === have.id) { const was = entry(id); news().by[id] = { have: have.id, ...(was && was.skip ? { skip: was.skip } : {}), ...(was && was.told ? { told: was.told } : {}), at: now(), found: state === 'none' ? null : found }; settle(id); save(); changed(); }
+    return { id, name: have.name, have: have.version, version: pkg.version, state, unchanged: inst.source === 'git' ? !!pkg.sha && pkg.sha === inst.sha : !!pkg.contentHash && pkg.contentHash === inst.contentHash, key, print: pkg.contentHash, needs: pkg.needs, tooOld: !!pkg.needs && hostTooOld(pkg.needs), ...(await more(id, pkg)), notes: pkg.notes, source: [String(inst.source === 'github-release' ? inst.value.split('@')[0] : inst.value).replace(/^https?:\/\//, '').replace(/#.*$/, '').replace(/\.git$/, ''), pkg.ref || pkg.tag, pkg.sha && pkg.sha !== pkg.ref ? pkg.sha.slice(0, 12) : null].filter(Boolean).join(' · ') };
+  }
   const head = () => ({ at: Number(news().at) || null, looking: !!running, on: !!on() });
   /** «Skip this version» of exactly what the page showed; `key` null takes it back → 'ok' | 'gone': something else was found since | 'unsaved' */
   function skip(id, key) {
@@ -129,7 +141,7 @@ function create({ news, save, held = () => false, ids, installed, asks, on = () 
   }
   const forget = (id) => { delete news().by[id]; items?.end(id); };
   function stop() { stopped = true; if (timer) clearTimer(timer); if (vaultTimer) clearTimer(vaultTimer); timer = vaultTimer = null; }
-  return { look, opened, start, stop, vaultOpened, rowOf, head, skip, settle, forget, LOCKED };
+  return { look, opened, open, start, stop, vaultOpened, rowOf, head, skip, settle, forget, LOCKED };
 }
 
 module.exports = { create, START_MS, VAULT_MS, LOCKED };

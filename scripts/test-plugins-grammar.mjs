@@ -12,8 +12,8 @@
 // ⑥ lane plugin-consent-layout: both consent bodies open with `.dialog-intro` and the list of powers has its own rule (RED: the
 // base 160045063's files).
 // ⑦ lane plugin-update-button: the REAL plugins-ui.js in a fake DOM — a plugin that can update has «Update…» (B-db5d: a row of
-// the row's «⋯» menu with Uninstall…, never inline), an uploaded / hand-placed one says how instead, the press posts /update and
-// says «already up to date»; the chip's menu has no Update (RED: the base 63f59d572's file; anchored copies of the checkpoint's row).
+// the row's «⋯» menu with Uninstall…, never inline), an uploaded / hand-placed one says how instead, the press opens the Update
+// dialog and sends nothing else; the chip's menu has no Update (RED: the base 63f59d572's file; anchored copies of the checkpoint's row).
 // ⑧ 主开发 r15678 (7): the same page's BUILT-IN rows — a program whose download was refused says so on its row, by the code, beside Install; one that is
 // installed says nothing of an old refusal (RED: a copy that draws it whatever is installed, and one that draws none).
 import fs from 'node:fs';
@@ -192,29 +192,29 @@ console.log('⑥ the consent dialogs open with their own body text (.dialog-intr
 // esbuild-bundled with its imports stubbed (utils: fetchJson / showToast / showContextMenu recorded; i18n: the English words),
 // renders the manifest list into a fake DOM: git / path / github-release installs ⇒ «Update…» with Uninstall… (B-db5d: the «⋯» rows);
 // a zip install ⇒ no Update button (never a greyed one) + «upload the new .vsp»; a hand-placed folder ⇒ «placed by hand»; a press
-// posts /update and toasts «already up to date» on `unchanged: true`, «Updated … to …» otherwise, the server's error on a
-// refusal (the button pressable again); the chip's menu lists no Update (ONE door). RED CONTROL = the base 63f59d572's file
+// opens the Update dialog (row B-44c1: what changed first — it asks /whats-new and updates nothing by itself; the dialog's own legs:
+// ⑩); the chip's menu lists no Update (ONE door). RED CONTROL = the base 63f59d572's file
 // through the same walk (SKIP by name when the object is absent). The row's layout at 1000 × 600 zh: test-plugin-consent-chrome ⑨.
 // B-db5d (the owner, 2026-11-18, on this row at a narrow width: «更新 卸载应该收进...里»): Update… and Uninstall… are ROWS OF THE
 // ROW'S «⋯» MENU at every width — the walk opens the «⋯» as a person does and presses its rows (Update… first; NO Update row for
 // an uploaded file or a hand-placed folder; Uninstall… asks its confirm); a plugin with settings keeps its ⚙ on the row. RED
-// CONTROLS 2–4 = anchored copies of this tree's file: the checkpoint's row (the two buttons inline, the ⚙ counted into the «⋯»), an
-// in-flight Update… with no why, a refusal that keeps the in-flight why.
+// CONTROLS 2–3 = anchored copies of this tree's file: the checkpoint's row (the two buttons inline, the ⚙ counted into the «⋯»), an
+// Update… that updates at once.
 console.log('⑦ a plugin that can update has «Update…» in its row\'s «⋯» (B-db5d: with «Uninstall…», never inline); one that cannot says how; the chip has no Update');
 {
   const esbuild = require(path.join(repo, 'node_modules/esbuild'));
   const { pathToFileURL } = await import('node:url');
   const { mutantCopies } = await import('./mutant-copy.mjs');
   const MUT = mutantCopies('plugins-grammar', repo);
-  const W = globalThis.__pu = { calls: [], toasts: [], menus: [], confirms: [] };
+  const W = globalThis.__pu = { calls: [], posts: [], toasts: [], menus: [], confirms: [], modals: [], facts: null, updates: [] };
   const STUBS = {
     './utils.js': `const W = globalThis.__pu;
-      export const createModalShell = () => { throw new Error('no modal in this leg'); }; export const freshKey = (k) => k;
+      export const createModalShell = (o) => W.modal(o); export const freshKey = (k) => k;
       export const fetchJson = (u, o) => W.fetchJson(u, o); export const showToast = (m, o) => { W.toasts.push([m, (o && o.type) || 'info']); };
       export const showConfirmDialog = async (o) => { W.confirms.push(o && o.title); return false; }; export const showContextMenu = (x, y, items) => { W.menus.push(items); };
       export const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); export const copyText = async () => {};
       export const heldWordsOf = (d) => (d && d.code === 'plugins_unread' ? 'plugins held' : null); export const pluginsHeldWords = () => 'plugins held';`,   // B-f276 family unit 1: the held store's words by code
-    './i18n.js': 'export const t = (s, p) => String(s).replace(/\\{(\\w+)\\}/g, (m, k) => (p && k in p ? String(p[k]) : m));',
+    './i18n.js': 'export const resolveLang = () => "zh"; export const t = (s, p) => String(s).replace(/\\{(\\w+)\\}/g, (m, k) => (p && k in p ? String(p[k]) : m));',
     './agent-meta.js': 'export const BACKEND_META = {};',
     './voice-plugin-card.js': 'export const renderVoiceSheet = () => {};',
     './settings-schema.js': "export const pluginCategoryOf = (id) => (id === 'kit.path' ? 'plugin.kit' : null); export const SETTINGS_SCHEMA = {};",   // kit.path has settings: its ⚙ is a real button (B-db5d: it stays inline)
@@ -251,22 +251,25 @@ console.log('⑦ a plugin that can update has «Update…» in its row\'s «⋯�
     mrow('kit.zip', { source: 'zip', value: 'kit.vsp' }),
     mrow('kit.hand', null),
   ];
-  // the server's answers: kit.git = nothing new at its ref; kit.path = a new package; kit.release = a refusal
+  // the server's answers: an update's from W.updates, what the dialog is told from W.facts (⑩)
   W.fetchJson = async (u, o) => {
     W.calls.push([u, (o && o.method) || 'GET']);
     if (u === '/api/plugins') return { plugins: W.builtin || [] };
     if (u === '/api/plugins/manifests') return { plugins: ROWS };
     const m = /^\/api\/plugins\/manifests\/([^/]+)\/update$/.exec(u);
-    if (m && m[1] === 'kit.release') return { error: 'the release has no .vsp asset' };
-    if (m) return { plugin: { ...ROWS.find((r) => r.id === decodeURIComponent(m[1])) }, previous: null, warnings: [], unchanged: m[1] === 'kit.git' };
+    if (o && o.body) W.posts.push([u.split('/').pop(), JSON.parse(o.body)]);
+    if (m) return W.updates.shift() || { plugin: { id: m[1], version: '0.1.6' } };
+    if (/\/whats-new$/.test(u)) return typeof W.facts === 'function' ? W.facts() : W.facts || { error: 'nothing in this leg' };
+    if (/\/skip$/.test(u)) return { ok: true };
     return {};
   };
+  W.modal = (o) => { const m = { id: o.id, title: o.title, body: new El('div'), closed: false }; Object.defineProperty(m.body, 'isConnected', { get: () => !m.closed }); W.modals.push(m); return { body: m.body, close: () => { m.closed = true; } }; };
   const tick = () => new Promise((r) => setTimeout(r, 15));
   const J = JSON.stringify;
   const walk = async (src, tag) => {
     const stub = { name: 'pu-stubs', setup(b) {
       b.onResolve({ filter: /^\.\.?\// }, (a) => (Object.hasOwn(STUBS, a.path) ? { path: a.path, namespace: 'pu-stub' } : null));
-      b.onLoad({ filter: /.*/, namespace: 'pu-stub' }, (a) => ({ contents: STUBS[a.path], loader: 'js' }));
+      b.onLoad({ filter: /.*/, namespace: 'pu-stub' }, (a) => ({ contents: STUBS[a.path], loader: 'js', resolveDir: path.join(repo, 'src/lib') }));
     } };
     const out = await esbuild.build({ stdin: { contents: src, resolveDir: path.join(repo, 'src/lib'), sourcefile: 'plugins-ui.js', loader: 'js' }, bundle: true, format: 'esm', write: false, plugins: [stub], logLevel: 'silent' });
     const f = path.join(MUT.dir, `plugins-ui-${tag}.mjs`);
@@ -288,14 +291,12 @@ console.log('⑦ a plugin that can update has «Update…» in its row\'s «⋯�
         fact: (row && row.all().find((e) => /\bplugin-row-fact\b/.test(e.className)) || {}).textContent || null };
     }
     const press = async (id) => {
-      W.calls.length = 0; W.toasts.length = 0;
+      W.calls.length = 0; W.modals.length = 0;
       const item = (menuOf(rowOf(id)) || []).find((i) => i.label === 'Update…' && typeof i.action === 'function');
-      let during = null;
-      if (item) { const going = item.action(); const d = (menuOf(rowOf(id)) || []).find((i) => i.label === 'Update…'); during = d ? (d.off || 'live') : 'absent'; await going; await tick(); }   // the «⋯» reopened mid-press
-      const again = (menuOf(rowOf(id)) || []).find((i) => i.label === 'Update…');
-      return { pressed: !!item, during, calls: W.calls.filter(([u]) => /\/update$/.test(u)), toasts: [...W.toasts], pressableAfter: !!(again && typeof again.action === 'function' && !again.off), titleAfter: again ? again.title : null };
+      if (item) { await item.action(); await tick(); }
+      return { asked: W.calls.filter(([, m]) => m === 'POST').map(([u]) => u.replace('/api/plugins/manifests/', '')), dialogs: W.modals.map((m) => m.id) };
     };
-    const pgit = await press('kit.git'), ppath = await press('kit.path'), prel = await press('kit.release');
+    const pressed = {}; for (const id of ['kit.git', 'kit.path', 'kit.release']) pressed[id] = await press(id);
     // the menu's Uninstall… asks its confirm (refused here: nothing is deleted)
     W.calls.length = 0; W.confirms.length = 0;
     const un = (menuOf(rowOf('kit.zip')) || []).find((i) => i.label === 'Uninstall…' && typeof i.action === 'function');
@@ -305,7 +306,7 @@ console.log('⑦ a plugin that can update has «Update…» in its row\'s «⋯�
     const chip = rowOf('kit.git') && rowOf('kit.git').all().find((e) => /\bplugin-chip\b/.test(e.className));
     if (chip && chip.onclick) chip.onclick({ currentTarget: chip, stopPropagation() { } });
     const built = Object.fromEntries((W.builtin || []).map(({ id }) => { const row = rowOf(id), facts = row ? row.all().filter((e) => e.dataset.installRefused) : []; return [id, { drawn: !!row, buttons: buttons(row).map((e) => e.textContent), refused: facts.map((e) => [e.dataset.installRefused, e.textContent]) }]; }));
-    return { rows, built, pgit, ppath, prel, puninstall, menu: (W.menus[0] || []).map((i) => i.label) };
+    return { app, rows, built, pressed, puninstall, menu: (W.menus[0] || []).map((i) => i.label) };
   };
   const ZIP_WORDS = 'Installed from an uploaded file — upload the new .vsp through Install plugin…';
   const HAND_WORDS = 'Placed by hand — reinstall it through Install plugin… to make it updatable';
@@ -316,10 +317,7 @@ console.log('⑦ a plugin that can update has «Update…» in its row\'s «⋯�
     hand: J(w.rows['kit.hand'].menu) === J(['Uninstall…']) && !w.rows['kit.hand'].inline && w.rows['kit.hand'].fact === HAND_WORDS,
     gearInline: w.rows['kit.path'].buttons.includes('⚙') && !(w.rows['kit.path'].menu || []).includes('Open settings'),
     uninstall: w.puninstall.pressed && J(w.puninstall.confirms) === J(['Uninstall plugin']) && w.puninstall.deletes === 0,
-    inFlight: w.pgit.during === 'Updating kit.git…',
-    unchanged: J(w.pgit.calls) === J([['/api/plugins/manifests/kit.git/update', 'POST']]) && w.pgit.toasts.some(([m, k]) => m === 'kit.git is already up to date (0.1.5)' && k === 'info') && !w.pgit.toasts.some(([m]) => /^Updated /.test(m)),
-    changed: w.ppath.toasts.some(([m]) => m === 'Updated kit.path to 0.1.5') && !w.ppath.toasts.some(([m]) => /up to date/.test(m)),
-    refused: w.prel.toasts.some(([m, k]) => m === 'the release has no .vsp asset' && k === 'error') && w.prel.pressableAfter === true && w.prel.titleAfter === '',   // the in-flight why is cleared with the refusal
+    opens: Object.entries(w.pressed).every(([id, p]) => J(p) === J({ asked: [`${id}/whats-new`], dialogs: ['plugin-update-dialog'] })),   // row B-44c1
     oneDoor: w.menu.includes('Show capabilities…') && !w.menu.some((l) => /^Update/.test(l)),
   });
   const w = await walk(now, 'now'), v = verdict(w);
@@ -328,22 +326,18 @@ console.log('⑦ a plugin that can update has «Update…» in its row\'s «⋯�
   ok(verdictOf(v.hand), `⑦ a hand-placed folder: the «⋯» has NO Update row (only ${J(w.rows['kit.hand'].menu)}), the row says «${w.rows['kit.hand'].fact}» (row ${J(w.rows['kit.hand'].buttons)})`);
   ok(verdictOf(v.gearInline), `⑦ B-db5d: a plugin with settings keeps its ⚙ ON the row, never in the «⋯» (kit.path: row ${J(w.rows['kit.path'].buttons)}, ⋯ ${J(w.rows['kit.path'].menu)})`);
   ok(verdictOf(v.uninstall), `⑦ B-db5d: the «⋯»'s «Uninstall…» asks its confirm (${J(w.puninstall.confirms)}) and, refused, deletes nothing (${w.puninstall.deletes} DELETE)`);
-  ok(verdictOf(v.inFlight), `⑦ B-db5d: while the update runs, the «⋯»'s Update… is an OFF row that says why — «${w.pgit.during}» (never «not available»)`);
-  ok(verdictOf(v.unchanged), `⑦ the press posts /api/plugins/manifests/kit.git/update and, the ref still at its commit (unchanged), toasts ${J(w.pgit.toasts.map(([m]) => m))}`);
-  ok(verdictOf(v.changed), `⑦ a new package toasts «Updated … to …» (${J(w.ppath.toasts.map(([m]) => m))})`);
-  ok(verdictOf(v.refused), `⑦ a refusal toasts the server's error and the «⋯»'s Update… is pressable again, its in-flight why cleared (${J(w.prel.toasts)}, pressable after: ${w.prel.pressableAfter}, title after: ${J(w.prel.titleAfter)})`);
+  ok(verdictOf(v.opens), `⑦ the press opens the Update dialog, which asks what changed; nothing is updated by it (${J(w.pressed)})`);
   ok(verdictOf(v.oneDoor), `⑦ ONE door: the chip's menu lists ${J(w.menu)} — no Update`);
   const b0 = (() => { try { return execFileSync('git', ['-C', repo, 'show', '63f59d572:src/lib/plugins-ui.js'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return null; } })();
   if (b0 === null) console.log('  SKIP ⑦ RED CONTROL — the base object 63f59d572 is not in this clone');
   else {
     const wb = await walk(b0, 'base'), vb = verdict(wb);
     const red = Object.entries(vb).filter(([, x]) => !x).map(([k]) => k);
-    ok(verdictOf(['updatable', 'zip', 'hand', 'unchanged', 'oneDoor'].every((k) => red.includes(k))), `⑦ RED CONTROL: the base 63f59d572 fails the same walk — ${red.join(', ')} (its kit.git row: ${J(wb.rows['kit.git'].buttons)}; its chip menu: ${J(wb.menu)})`);
+    ok(verdictOf(['updatable', 'zip', 'hand', 'opens', 'oneDoor'].every((k) => red.includes(k))), `⑦ RED CONTROL: the base 63f59d572 fails the same walk — ${red.join(', ')} (its kit.git row: ${J(wb.rows['kit.git'].buttons)}; its chip menu: ${J(wb.menu)})`);
   }
   // B-db5d RED CONTROLS — anchored copies of THIS tree's file (scratch.mjs anchored: a moved line throws by name; never a git object a
   // shallow clone lacks — a skip is no red): (1) THE CHECKPOINT'S ROW — the cluster not always-folded (Update… / Uninstall… inline,
-  // the ⚙ of a plugin with settings counted into the «⋯»); (2) an in-flight Update… whose title says nothing (its OFF row would read
-  // «not available»); (3) a refusal that leaves the in-flight why on the row
+  // the ⚙ of a plugin with settings counted into the «⋯»); (2) an Update… that updates at once, as it was before the dialog
   const { anchored } = await import('./scratch.mjs');
   const runRed = async (name, from, to, keys) => {
     const code = anchored(now, from, to, name);
@@ -351,9 +345,8 @@ console.log('⑦ a plugin that can update has «Update…» in its row\'s «⋯�
     const red = Object.entries(vc).filter(([, x]) => !x).map(([k]) => k);
     ok(verdictOf(keys.every((k) => red.includes(k))), `⑦ B-db5d RED CONTROL (${name}): the same walk goes red on ${keys.join(', ')} (red: ${red.join(', ')})`);
   };
-  await runRed('the checkpoint row', " actions.dataset.railFold = 'always';", '', ['updatable', 'zip', 'hand', 'gearInline', 'unchanged']);
-  await runRed('an in-flight Update with no why', "            upd.title = t('Updating {id}…', { id: p.id });", '', ['inFlight']);
-  await runRed('a refusal keeping the in-flight why', "if (rr?.error) { upd.disabled = false; upd.title = ''; showToast(heldWordsOf(rr) || rr.error, { type: 'error' }); return; }", "if (rr?.error) { upd.disabled = false; showToast(heldWordsOf(rr) || rr.error, { type: 'error' }); return; }", ['refused']);
+  await runRed('the checkpoint row', " actions.dataset.railFold = 'always';", '', ['updatable', 'zip', 'hand', 'gearInline', 'opens']);
+  await runRed('an Update that goes at once', 'upd.onclick = () => this.openPluginUpdate(p.id);', "upd.onclick = () => fetchJson(`/api/plugins/manifests/${p.id}/update`, { method: 'POST' });", ['opens']);
 
   console.log('⑧ a built-in program whose download was refused says so on its row');
   const refusedRow = (id, label, cap, installed, installRefused) => ({ id, label, provides: [cap], description: 'a program', installed, running: false, enabled: false, configured: true, installRefused });
@@ -376,6 +369,40 @@ console.log('⑦ a plugin that can update has «Update…» in its row\'s «⋯�
   ok(/^Could not look for a new version: the vault is locked; VibeSpace looks again once it is open \(/.test(f9['kit.git'].fact) && /^Could not look for a new version: its source gave no usable answer \(/.test(f9['kit.path'].fact) && f9['kit.release'].fact === 'Version 2.0.0 needs VibeSpace 9.0.0 or later' && shut9(f9['kit.release']), `⑨ a look that failed says why, in the page's words; a version for a newer VibeSpace has no press (${J([f9['kit.git'].fact, f9['kit.path'].fact, f9['kit.release'].fact])})`);
   const r9 = await news(N9, anchored(now, 'if (updateInTheOpen(p)) {', 'if (false) {', 'news-hidden'), 'news-hidden'), q9 = await news(N9, anchored(now, "    askLook('open');", '', 'news-unasked'), 'news-unasked');
   ok(!open9(r9['kit.git']) && n9.looks > 0 && q9.looks === 0, `⑨ RED CONTROLS: the press left in the «⋯», nobody sees it; the list that opens asks the hub to look (${n9.looks}, without the line ${q9.looks})`);
+
+  console.log('⑩ row B-44c1: the Update dialog — what changed, what the press means, and the press');
+  const DLG = './plugin-update-dialog.js', dialogText = read('src/lib/plugin-update-dialog.js');
+  const NEW_RIGHT = { id: 'child-process', text: 'Server: run other programs (child processes)', params: {} }, OLD_RIGHT = { id: 'fs-read', text: 'Server: read files under {paths}', params: { paths: '/srv/kit' } };
+  const F = (o = {}) => ({ id: 'kit.git', name: 'kit', have: '0.1.5', version: '0.1.6', state: 'new', unchanged: false, key: 'k6', print: 'h6', needs: null, tooOld: false, rights: [], asks: [OLD_RIGHT], enabled: true, consent: false, kernel: null, runs: false, source: 'example.invalid/userW/kit · main', notes: { kind: 'none', entries: [], more: 0 }, ...o });
+  /** the dialog over one answer of the hub → what it says, and its presses; `red` = another text of the dialog's file */
+  const dialog = async (facts, { updates = [], red = null, tag = 'dialog' } = {}) => {
+    if (red) STUBS[DLG] = red; const x = await walk(now, tag); delete STUBS[DLG];
+    W.facts = facts; W.updates = [...updates]; W.posts.length = 0; W.toasts.length = 0; W.modals.length = 0;
+    await x.app.openPluginUpdate('kit.git'); const m = W.modals[0];
+    const say = () => m.body.textContent, labels = () => m.body.all().filter((e) => e.tagName === 'BUTTON').map((e) => e.textContent);
+    const press = async (re) => { const b = m.body.all().find((e) => e.tagName === 'BUTTON' && re.test(e.textContent)); if (!b || b.disabled) return false; await b.click(); await tick(); return true; };
+    return { m, say, labels, press };
+  };
+  const KERNEL = { version: '0.1.6', bytes: 432 * 1048576, free: 86 * 1073741824, enough: true, first: false, inUse: true };
+  const d1 = await dialog(F({ rights: [NEW_RIGHT], asks: [OLD_RIGHT, NEW_RIGHT], consent: true, runs: true, kernel: KERNEL, notes: { kind: 'changelog', lang: 'zh', more: 2, entries: [{ version: '0.1.6', head: '0.1.6 — 2026-12-27', body: '### Fixed\n- <img src=x onerror=boom()> **bold**' }] } }));
+  const s1 = d1.say(), l1 = d1.labels(), html1 = d1.m.body.all().map((e) => e._html || '').join('');
+  ok(['0.1.5 → 0.1.6', 'Update available', 'v0.1.6 — 2026-12-27', '<img src=x onerror=boom()> bold', 'The notes are longer', 'It asks for one more right', 'run other programs', 'the same power as VibeSpace itself', 'a download of 432 MB', '86.0 GB free', 'keeps the old kernel', 'stops for a few seconds'].every((x) => s1.includes(x)) && !s1.includes('/srv/kit') && !/onerror/.test(html1), `⑩ it says the two versions, the author's words as text, the ONE right that is new, the kernel and its size, what keeps running (${J(s1.slice(0, 400))})`);
+  ok(J(l1) === J(['Skip this version', 'Cancel', 'Agree and update to 0.1.6']) && await d1.press(/^Agree/) && J(W.posts) === J([['whats-new', { lang: 'zh' }], ['update', { expect: 'h6', consent: true }]]) && d1.m.closed && W.toasts.some(([x]) => x === 'Updated kit.git to 0.1.6'), `⑩ «Agree and update» sends the print of what was shown, and the agreement; then it closes (${J(l1)}, ${J(W.posts)})`);
+  const d2 = await dialog(F()); const s2 = d2.say(), l2 = d2.labels(); await d2.press(/^Update to/);
+  ok(!/right|kernel|stops for/.test(s2) && s2.includes('gives no notes') && J(l2) === J(['Skip this version', 'Cancel', 'Update to 0.1.6']) && J(W.posts[1]) === J(['update', { expect: 'h6', consent: false }]), `⑩ nothing new asked for: no such line, «Update to 0.1.6», and no agreement is sent (${J(l2)}, ${J(W.posts[1])})`);
+  let nth = 0; const moving = () => F(++nth === 1 ? {} : { version: '0.1.7', print: 'h7', key: 'k7' }), MOVED = { error: 'another package', code: 'plugin_moved_on', kept: true };
+  const d3 = await dialog(moving, { updates: [MOVED] }); await d3.press(/^Update to/); const s3 = d3.say(), open3 = !d3.m.closed; await d3.press(/^Update to 0\.1\.7/);
+  ok(open3 && s3.includes('Its source has changed since you looked') && s3.includes('0.1.5 → 0.1.7') && J(W.posts.map(([w, b]) => b.expect || w)) === J(['whats-new', 'h6', 'whats-new', 'h7']), `⑩ the source moved on: the dialog is drawn anew and says so; the next press names what it shows now (${J(W.posts)})`);
+  const d4 = await dialog(F(), { updates: [{ error: 'raw words', code: 'plugin_git_timeout', kept: true }, { error: 'raw words', code: 'E_ODD' }] }); await d4.press(/^Update to/); const s4 = d4.say(); await d4.press(/^Update to/); const s4b = d4.say();
+  ok(!d4.m.closed && s4.includes('Could not update: the host did not answer in time') && s4.includes('was not touched') && s4b.includes('Could not update: raw words') && !s4b.includes('was not touched'), `⑩ an update that failed: why, in the page's words; «not touched» only when the hub has seen it; and the press again (${J(s4.slice(-160))})`);
+  const other = {}; for (const [k, o] of Object.entries({ same: { state: 'same', version: '0.1.5' }, unchanged: { state: 'none', unchanged: true, version: '0.1.5' }, needs: { tooOld: true, needs: '9.0.0' }, lower: { state: 'lower', version: '0.1.4' }, dropped: { consent: true }, off: { enabled: false, rights: [NEW_RIGHT] } })) { const d = await dialog(F(o)); other[k] = [d.labels(), d.say()]; }
+  ok(J(other.same[0]) === J(['Cancel', 'Update']) && other.same[1].includes('New content, still 0.1.5') && J(other.unchanged[0]) === J(['Close']) && J(other.needs[0]) === J(['Close']) && other.needs[1].includes('needs VibeSpace 9.0.0') && J(other.lower[0]) === J(['Cancel', 'Install 0.1.4']), `⑩ the same number, nothing new, one for a newer VibeSpace, a lower number: each says so, by its own button (${J(Object.entries(other).map(([k, v]) => [k, v[0]]))})`);
+  ok(other.dropped[1].includes('What it may do has changed') && other.dropped[1].includes('/srv/kit') && other.dropped[0].includes('Agree and update to 0.1.6') && other.off[1].includes('It is turned off now') && other.off[0].includes('Update to 0.1.6'), `⑩ a surface that changed without a new line is agreed to as a whole; a plugin that is off is not agreed to here (${J([other.dropped[0], other.off[0]])})`);
+  const d5 = await dialog(F()); await d5.press(/^Skip/); const p5 = J(W.posts[1]); let bad = 0; const d6 = await dialog(() => (bad++ ? F() : { error: 'x', code: 'vault-locked' })); const s6 = d6.say(); await d6.press(/^Try again/);
+  ok(p5 === J(['skip', { key: 'k6' }]) && d5.m.closed && s6.includes('Could not read what changed: the vault is locked') && d6.say().includes('0.1.5 → 0.1.6'), `⑩ «Skip this version» names it; a source that could not be read says why, with «Try again» (${p5})`);
+  const r1 = await dialog(F(), { red: anchored(dialogText, 'expect: f.print, ', '', 'dialog-unbound'), tag: 'dialog-unbound' }); await r1.press(/^Update to/); const unbound = J(W.posts[1]);
+  const r2 = await dialog(F(), { updates: [MOVED], red: anchored(dialogText, "if (r?.code === 'plugin_moved_on' && !gone) { load(true); return; }", '', 'dialog-stays'), tag: 'dialog-stays' }); await r2.press(/^Update to/);
+  ok(unbound === J(['update', { consent: false }]) && !r2.say().includes('Nothing was installed; this is what it holds now'), `⑩ RED CONTROLS: a press that names no package (${unbound}); a dialog that still shows the old one`);
 }
 
 console.log(`\n${fail ? fail + ' FAILED' : 'ALL PASS'} (${pass} passed)`);

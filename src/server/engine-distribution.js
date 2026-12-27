@@ -1008,6 +1008,17 @@ function create({ dataDir, engines = null, loader = null, fleetFacts = () => nul
     const release = await holdPlace(sid, { leaseMs, ask });
     return { landed, release };
   }
+  /** Row B-44c1: the kernel that a package which is NOT installed names (its kernel.json, read as text for the Update dialog — nothing is fetched, landed or run by
+   *  it), beside the one in its place → {version, bytes, free, enough, first, inUse} | null: the same one, none, one this computer cannot have (the download's
+   *  refusals say those). `enough` = the download's own disk rule; `first` = no kernel is in its place yet */
+  async function kernelOf(id, doc) {
+    await ready;
+    const sid = String(id || ''), rec = record.engines[sid], have = rec && rec.kernel, plan = planOf(sid);
+    const m = EK.kernelManifestVerdict(doc, { tag: plan.tag, fleet: fleetKernelFor(sid), id: sid, label: labelOf(sid) });
+    if (!m.ok || (have && have.sha256 === m.sha256)) return null;
+    const { free } = await freeOf(plan.root);
+    return { version: m.version, bytes: m.bytes, free: Number.isFinite(free) ? free : null, enough: !Number.isFinite(free) || !m.bytes || free >= m.bytes * BB.DISK_FACTOR, first: !have, inUse: !!have && await inUse(sid, plan) };
+  }
   /** The kernel in its place is not the one planned NOW (the fleet named a new kernel, the plugin's kernel.json moved) ⇒
    *  `{due: true, current, sha256, version, bytes}` (the sha256s: the kernel in its place, the one planned); none installed, the planned one already waiting (`staged`), a plan that cannot
    *  be read, an owner's program ⇒ due false (the first use / the refusal roads say those). Round 2: a package not trusted now ⇒
@@ -1500,7 +1511,7 @@ function create({ dataDir, engines = null, loader = null, fleetFacts = () => nul
   };
 
   return { installKernel, plannedKernel, measure, kernelFact, bootFleet, bootRestore, fleetView, ready, recordFile, _record: () => record, _save: () => save(),   // _save: a suite's write of the record (B-574d browser-stores)
-    syncFleet, fleetChanged, follow, landNext, kernelDue, holdPlace, fleetSettled, beforeStart, bootLine, // lane fleet-plugin-catalog (r2: holdPlace — a start's hold on the place; r3: beforeStart — a start's ONE ask)
+    syncFleet, fleetChanged, follow, landNext, kernelOf, kernelDue, holdPlace, fleetSettled, beforeStart, bootLine, // lane fleet-plugin-catalog (r2: holdPlace — a start's hold on the place; r3: beforeStart — a start's ONE ask)
     _inUse: (id) => inUse(String(id || ''), planOf(String(id || ''))) }; // a suite's read of the in-use check (round 2, N4)
 }
 

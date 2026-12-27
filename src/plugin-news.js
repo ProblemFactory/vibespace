@@ -11,6 +11,9 @@
  *                 number) | 'lower' | 'none'.
  *   silenced    — «skip this version»: it, and everything not above it, is not told again; other content under the same number is.
  *   nextLook / openDue — once a day at a wandering hour; a page that opens looks again when the last look is over an hour old.
+ *   cutNotes / releaseNotes / titleNotes — what changed, from the package's CHANGELOG, else the releases' own texts, else the commits' titles. It is
+ *                 ANOTHER PERSON'S TEXT: cleaned to plain words (no control sign, no sign that turns the reading direction, no link, no HTML
+ *                 comment), at most NOTES_ENTRIES entries and NOTES_BYTES bytes, and `more` says how many entries are not shown.
  * The look itself: src/server/plugin-news.js. The requests and the package: src/server/plugin-install.js.
  */
 const { releaseOrder } = require('./cli-copies.js');   // semver's order (PURE)
@@ -102,4 +105,56 @@ const nextLook = (now, rand = Math.random) => now + DAY_FROM + Math.floor(rand()
 /** the plugin list opens: is the last look over an hour old? (a time ahead of the clock counts as old) */
 const openDue = (at, now) => !(at > 0) || now - at > OPEN_MS || at > now;
 
-module.exports = { SHA, releaseAsset, tagVersion, newerRelease, lookOf, refPatterns, parseRefs, refNews, standing, silenced, nextLook, openDue };
+// ── what changed ──
+const NOTES_ENTRIES = 20, NOTES_BYTES = 64 * 1024, LINE_MAX = 1000, NOTES_RAW = 256 * 1024;
+// each step over this text is LINEAR in it: it is somebody else's, and it is read on the hub's loop
+const LINK = /!?\[([^[\]\n]{0,300})\]\([^()[\]\n]{0,2000}\)/g;
+function noComments(s) {
+  let out = '', i = 0;
+  for (;;) { const a = s.indexOf('<!--', i), b = a < 0 ? -1 : s.indexOf('-->', a + 4); if (b < 0) return out + s.slice(i); out += s.slice(i, a); i = b + 3; }
+}
+/** another person's text as plain words, line by line */
+function plainText(s) {
+  return noComments(String(s == null ? '' : s).slice(0, NOTES_RAW).replace(/\r\n?/g, '\n'))
+    .replace(/[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/g, ' ').replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '').replace(/[\u2028\u2029]/g, '\n')
+    .replace(LINK, '$1').replace(LINK, '$1')   // (twice: a picture inside a link)
+    .split('\n').map((l) => l.trimEnd().slice(0, LINE_MAX)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+/** entries [{version, head, body}] held to the bounds → {entries, more}: `more` = the entries left out, whole or in part */
+function bounded(all) {
+  const entries = []; let left = NOTES_BYTES, raw = NOTES_RAW, cut = 0;
+  for (const e of all.slice(0, NOTES_ENTRIES)) {
+    if (left <= 0 || raw <= 0) break;
+    const text = String(e.body || '').slice(0, raw); raw -= text.length; if (text.length < String(e.body || '').length) cut = 1;
+    let body = plainText(text); const n = Buffer.byteLength(body);
+    if (n > left) { body = Buffer.from(body).subarray(0, left).toString('utf8').replace(/\uFFFD{1,3}$/, '').replace(/\n[^\n]*$/, ''); cut = 1; }
+    left -= Math.max(1, n); entries.push({ ...e, head: plainText(e.head).slice(0, 200), body });
+  }
+  return { entries, more: all.length - entries.length + cut };
+}
+/** a CHANGELOG's entries above `from` and up to `to`: a heading of one or two signs that names a version («## 0.1.5», «## [0.1.5] - 2026-12-27», «# v0.1.5») */
+function cutNotes(text, { from, to }) {
+  const all = []; let e = null;
+  for (const line of String(text || '').replace(/\r\n?/g, '\n').split('\n')) {
+    const h = /^#{1,2}\s+\[?v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\]?(?![0-9.])/.exec(line);
+    if (h) { const day = /\b(\d{4}-\d{2}-\d{2})\b/.exec(line); e = { version: h[1], head: h[1] + (day ? ` — ${day[1]}` : ''), lines: [] }; all.push(e); }
+    else if (/^#{1,2}\s/.test(line)) e = null;   // a heading of the file itself («Unreleased», «About»)
+    else if (e) e.lines.push(line);
+  }
+  return bounded(all.filter((x) => releaseOrder(x.version, from) > 0 && !(releaseOrder(x.version, to) > 0)).map((x) => ({ version: x.version, head: x.head, body: x.lines.join('\n') })));
+}
+/** the texts of the releases above `from` and up to `to` (tags) of the same name, the highest first */
+function releaseNotes(list, from, to) {
+  const a = tagVersion(from), b = tagVersion(to), of = (r) => tagVersion(r.tag_name), day = (r) => (/^\d{4}-\d{2}-\d{2}/.exec(String(r.published_at || '')) || [])[0];
+  const l = (Array.isArray(list) ? list : []).filter((r) => r && !r.draft && r.tag_name && (r.tag_name === to || (a && b && of(r) && of(r).name === a.name && releaseOrder(of(r).version, a.version) > 0 && !(releaseOrder(of(r).version, b.version) > 0))));
+  if (a && b) l.sort((x, y) => releaseOrder(of(y).version, of(x).version) || 0);
+  const all = l.filter((r) => String(r.body || '').trim()).map((r) => { const v = of(r) ? of(r).version : plainText(r.tag_name); return { version: v, head: v + (day(r) ? ` — ${day(r)}` : ''), body: r.body }; });
+  return bounded(all);
+}
+/** commit titles, the newest first → one entry without a version */
+function titleNotes(titles, total = titles.length) {
+  const l = titles.map((s) => plainText(s).split('\n')[0]).filter(Boolean), shown = l.slice(0, NOTES_ENTRIES);
+  return { entries: shown.length ? [{ version: '', head: '', body: shown.map((s) => `- ${s.replace(/^[-*]\s+/, '')}`).join('\n') }] : [], more: Math.max(0, total - shown.length) };
+}
+
+module.exports = { NOTES_ENTRIES, NOTES_BYTES, plainText, cutNotes, releaseNotes, titleNotes, SHA, releaseAsset, tagVersion, newerRelease, lookOf, refPatterns, parseRefs, refNews, standing, silenced, nextLook, openDue };

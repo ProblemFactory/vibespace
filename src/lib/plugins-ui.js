@@ -14,6 +14,7 @@ import { pluginCategoryOf } from './settings-schema.js';
 import { decisionLineOf, paintDecisionLine, liveDecisionLine } from './decision-readout.js'; // lane decision-spend-readout: the judge's money as the row's second line
 import { pluginGitCredOf } from '../plugin-cred-state.js'; // hotfix 2.369.368: the ONE reader of /api/integrations/plugin-git's answer shape ({ integration: view })
 import { newsLine, newsHead, updateInTheOpen, askLook } from './plugin-news-ui.js'; // row B-44c1: a plugin says that it has a new version
+import { openPluginUpdateDialog, capsListHtml, capsRisky, riskWords } from './plugin-update-dialog.js'; // …and what changed, before the decision
 import { fleetPluginWords } from './browser-build-model.js'; // lane fleet-plugin-catalog: the cluster's plugin — its row fact + the panel's fleet line
 /** what ran before had been ended for a start that then failed, or was not made, and runs again (r16499, r16551) */
 const broughtBack = (x) => (x.back ? ' ' + t('Tailscale had been ended for this and was started again as it ran before: connections that were open dropped.') : '');
@@ -515,20 +516,11 @@ export function installPluginsUI(App) {
         // off one) — the row's fact line says how instead; then «Uninstall…» with its confirm. Each row presses its button.
         const actions = document.createElement('div'); actions.className = 'plugin-row-actions'; actions.dataset.railFold = 'always';
         let inOpen = null;
-        if (p.install && p.install.source !== 'zip') {
+        if (p.install && p.install.source !== 'zip' && !(p.news && p.news.state === 'cluster')) {   // (the cluster's plugin follows its pin: nothing to press)
           const upd = document.createElement('button');
           upd.className = 'mounts-btn plugin-install plugin-update'; upd.textContent = t('Update…');
-          upd.dataset.railLabel = t('Update…');   // its «⋯» row keeps its words while the title says why it is off (rail-row labelOf reads data-rail-label first)
-          upd.onclick = async () => {
-            upd.disabled = true;
-            upd.title = t('Updating {id}…', { id: p.id });   // B-db5d: an in-flight Update… is an OFF row of the «⋯» that says why (rail-row reads the title)
-            showToast(t('Updating {id}…', { id: p.id }));
-            const rr = await fetchJson(`/api/plugins/manifests/${encodeURIComponent(p.id)}/update`, { method: 'POST' });
-            if (rr?.error) { upd.disabled = false; upd.title = ''; showToast(heldWordsOf(rr) || rr.error, { type: 'error' }); return; }
-            const version = rr.plugin?.version || '';
-            showToast(rr.unchanged ? t('{id} is already up to date ({version})', { id: p.id, version }) : t('Updated {id} to {version}', { id: p.id, version }));
-            this.pluginClient?.refresh?.(); render();
-          };
+          upd.dataset.railLabel = t('Update…');
+          upd.onclick = () => this.openPluginUpdate(p.id);   // row B-44c1: what changed first, then the decision
           if (updateInTheOpen(p)) { upd.classList.add('mounts-btn-primary'); inOpen = upd; } else actions.appendChild(upd);   // row B-44c1: in the open while something is new, else in the «⋯» where the owner wants it (B-db5d)
         }
         actions.appendChild(uninstall);
@@ -547,8 +539,8 @@ export function installPluginsUI(App) {
     await render();
     askLook('open');   // row B-44c1: the list opened; the hub looks when its last look is over an hour old, and the rows follow by its push
   },
-  /** row B-44c1: a plugin's new version, from its For-you item: the list, where its row says it */
-  openPluginUpdate(id) { this.openPluginsDialog(); return id; },
+  /** row B-44c1: «Update…» of a plugin, from its row and from its For-you item: what changed, then the decision */
+  openPluginUpdate(id) { return openPluginUpdateDialog(this, id); },
 
   /** the row's ⚙: All Settings at the plugin's section (tree node selected; the phone shows that section alone).
    *  A plugin with no configuration has NO ⚙ (lane ui-controls-and-bugs, the walk's plugins-integrations-5 / usage-18: a
@@ -621,13 +613,13 @@ export function installPluginsUI(App) {
     return new Promise((resolve) => {
       let decided = false;
       const { body, close } = createModalShell({ id: 'plugin-consent-dialog', title: readOnly ? t('Capabilities of {name}', { name: p.label || p.id }) : t('Enable "{name}" (trusted)?', { name: p.label || p.id }), minWidth: '460px', escapeToClose: true, onClose: () => { if (!decided) resolve(false); }, kind: 'decision' }); // decision: a consent — enable this plugin's code or not; nothing to fill
-      const risky = items.some((it) => it.id === 'client-module' || it.id === 'child-process');
+      const risky = capsRisky(items);
       // the explanation is THIS dialog's body text (.dialog-intro), never the Usage window's 10 px dim note — the owner read it as
       // disabled text a band below the title (lane plugin-consent-layout); the list keeps its own rhythm (.plugin-caps-list)
       body.innerHTML = `
         <div class="dialog-intro">${escHtml(readOnly ? t('This plugin declares:') : t('This plugin asks for more than the sandbox gives. Enable it only if you trust its author:'))}</div>
-        <ul class="plugin-caps-list">${items.map((it) => `<li class="plugin-cap plugin-cap-${escHtml(it.id)}">${escHtml(t(it.text, it.params || {}))}</li>`).join('')}</ul>
-        ${risky && !readOnly ? `<div class="plugin-cfg-warn">${escHtml(t('Trusted code has the same power as VibeSpace itself. There is no undo beyond disabling it.'))}</div>` : ''}
+        ${capsListHtml(items)}
+        ${risky && !readOnly ? `<div class="plugin-cfg-warn">${escHtml(riskWords())}</div>` : ''}
         ${trust?.trusted ? `<div class="plugin-cfg-hint">${escHtml(t('Trusted since {when}', { when: when(trust.trustedAt, { words: true }) }))}</div>` : ''}
         <div class="dialog-actions plugin-consent-actions"></div>`;
       const actions = body.querySelector('.plugin-consent-actions');

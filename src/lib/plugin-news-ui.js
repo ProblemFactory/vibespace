@@ -6,19 +6,21 @@ import { t } from './i18n.js';
 import { ago, stampAt } from './page-time.js';
 
 const JSON_HDR = { 'Content-Type': 'application/json' };
-/** why a look failed, in the reader's words, by the hub's code; one it has no word for: the general one, the hub's own sentence on hover */
-function failWords(p) {
-  const n = p.news, stored = !!(p.install && p.install.credential);
-  switch (n.code) {
+/** why its source could not be read, in the reader's words, by the hub's code | '' (no word for it); `stored` = a saved credential goes with it */
+export function whyWords(code, stored = false) {
+  switch (code) {
     case 'vault-locked': return t('the vault is locked; VibeSpace looks again once it is open');
     case 'plugin_git_auth': return stored ? t('the host did not accept the saved credential') : t('the host lets nobody in without a credential');
     case 'plugin_git_credential': return t('the saved Plugin Git credential cannot be used');
     case 'plugin_git_hostkey': return t('the host showed another key than the saved one');
     case 'plugin_git_timeout': return t('the host did not answer in time');
     case 'plugin_git_ref_missing': return t('what it was installed from is not there any more');
-    default: return t('its source gave no usable answer');
+    case 'plugin_moved_on': return t('its source has changed since you looked');
+    default: return '';
   }
 }
+/** …of a look that failed; one without a word: the general one, the hub's own sentence on hover */
+const failWords = (p) => whyWords(p.news.code, !!(p.install && p.install.credential)) || t('its source gave no usable answer');
 /** the line under a plugin's name → {text, tone: 'new' | 'warn' | '', title} | null (nothing to say) */
 export function newsLine(p) {
   const n = p && p.news; if (!n) return null;

@@ -5,6 +5,7 @@
 //   C. when it looks: the drawn hour kept over restarts, a page that opens, the switch, a press during a look, a locked vault that opens
 //   D. a look that fails, «skip this version», another package meanwhile
 //   E. «For you»: a version is said once, and goes when it is over; the two presses; who may ask
+//   F. what changed, and the press: the notes cut to their bounds, the rights that are new, exactly the package that was shown, its one consent
 // FAST, in process: the real loader and installer over a scratch root; git is the machine's own over a repository of this suite, GitHub a table in this
 // process (src/safe-fetch.js, the one door the installer asks it through); the look's clock, its timers and its dice are the suite's.
 // Run: node scripts/test-plugin-news.mjs
@@ -218,6 +219,60 @@ console.log('E. what «For you» hears, and who may ask');
   const mine = press(LOOK, PAGE); await w.settled(); const did = asked(), old = press(SKIP, PAGE, { key: 'no such' }, { id: 'acme.kit' });
   ok([bearer, other, bare_].every((r) => r.status === 403 && r.body.code === 'human_only') && quietGit === '', 'E an agent\'s bearer, another site, a call from no page: refused, and nothing is asked', { bearer, other, bare_, quietGit });
   ok(mine.status === 200 && mine.body.look.looking === true && /ls-remote/.test(did) && old.status === 409 && old.body.code === 'news_moved_on', 'E a person\'s page: answered at once that it looks; a skip of something that is not there is refused by name', { mine: mine.body, did, old });
+}
+
+console.log('F. what changed, and the press');
+{
+  const LOG = ['# Kit', '', 'About this file.', '', '## Unreleased', '- not yet', '', '## [6.2.0] - 2026-12-27', '### Fixed', '- two', '', '## v6.1.0', '- one', '', '## 6.0.0', '- old'].join('\n');
+  const c = N.cutNotes(LOG, { from: '6.0.0', to: '6.2.0' }), upTo = N.cutNotes(LOG, { from: '6.0.0', to: '6.1.0' }).entries.map((e) => e.version);
+  ok(same(c, { entries: [{ version: '6.2.0', head: '6.2.0 — 2026-12-27', body: '### Fixed\n- two' }, { version: '6.1.0', head: '6.1.0', body: '- one' }], more: 0 }) && same(upTo, ['6.1.0']), 'F the notes: each version above the installed one and up to the new one, the newest first; no other heading of the file', { c, upTo });
+  const many = N.cutNotes(Array.from({ length: 25 }, (_, i) => `## 7.${25 - i}.0\n- n${i}`).join('\n'), { from: '6.0.0', to: '9.0.0' }), long = N.cutNotes(`## 7.0.0\n${('- ' + 'é'.repeat(400) + '\n').repeat(200)}## 6.9.0\n- last`, { from: '6.0.0', to: '9.0.0' });
+  ok(many.entries.length === 20 && many.more === 5 && Buffer.byteLength(long.entries[0].body) <= N.NOTES_BYTES && !/\uFFFD/.test(long.entries[0].body) && long.more === 2, 'F at most twenty entries and 64 KiB, cut between two lines; and the cut says that there is more', { many: many.more, long: [long.entries.length, Buffer.byteLength(long.entries[0].body), long.more] });
+  const E = String.fromCharCode, dirty = `a${E(0x202e)}b${E(0x200b)}c${E(27)}[31m [text](https://evil.example.test/x) ![pic](data:x) <!-- hidden\nlines --> <b>kept as text</b>\r\nnext`;
+  ok(N.plainText(dirty) === 'abc [31m text pic  <b>kept as text</b>\nnext' && N.plainText('z'.repeat(5000)).length === 1000, 'F another person\'s text: no control sign, no sign that turns the reading, no address behind a word, no hidden comment', N.plainText(dirty));
+
+  // hostile text costs no more than its length: 256 KB of openings that never close, each within a turn of the loop
+  const spent = ['<!--', '[](', '![', '[a](b', '\uFFFD', '# 1.0.0-a', '## '].map((s) => { const text = s.repeat(Math.ceil(256 * 1024 / s.length)), t0 = process.cpuUsage().user; N.plainText(text); N.cutNotes(`## 7.0.0\n${text}`, { from: '6.0.0', to: '9.0.0' }); return Math.round((process.cpuUsage().user - t0) / 1000); });
+  ok(Math.max(...spent) < 400, 'F 256 KB of openings that never close are read in one pass (ms of this process, each kind)', spent);
+
+  // THE DIALOG'S FACTS over real packages: git with a CHANGELOG in two languages, then without one; a release's own text
+  const note = (name, text) => (text === null ? fs.rmSync(path.join(work, name), { force: true }) : fs.writeFileSync(path.join(work, name), text));
+  const routes = {}, app = { locals: {}, get() { }, all() { }, delete() { }, post(p, ...h) { routes[p] = h[h.length - 1]; } };
+  push('6.0.0', { label: 'Kit' }); gh.list = [vsp('acme.notes', '6.0.0')]; const w = await world(create, { install: [KIT, NOTES], app }); w.L.setEnabled('acme.kit', true);
+  note('CHANGELOG.md', LOG); note('CHANGELOG.zh.md', '## 6.2.0\n- 中文说明'); note('client.js', 'export default 1;\n'); push('6.1.0', { label: 'Kit' }); const sha = push('6.2.0', { label: 'Kit', client: 'module' });
+  const en = await w.L.news.open('acme.kit'), zh = await w.L.news.open('acme.kit', { lang: 'zh' }), ja = await w.L.news.open('acme.kit', { lang: 'ja' }), left = fs.readdirSync(path.join(w.dir, 'data/plugins-staging'));
+  ok(en.have === '6.0.0' && en.version === '6.2.0' && en.state === 'new' && en.key === sha && en.notes.kind === 'changelog' && same(en.notes.entries.map((e) => e.version), ['6.2.0', '6.1.0']) && zh.notes.lang === 'zh' && zh.notes.entries[0].body === '- 中文说明' && ja.notes.lang === 'en' && ja.notes.entries.length === 2 && en.source === `git.example.test/acme/kit · main · ${sha.slice(0, 12)}`, 'F what changed: from which version to which, its notes in the reader\'s language where the package has them, where it comes from', { en, zh: zh.notes, ja: ja.notes.lang });
+  ok(left.length === 0 && w.row('acme.kit').state === 'new' && !/中文|two|one/.test(J(w.stored())), 'F the package is thrown away; what it found stands on the row; no word of the notes is kept', { left, row: w.row('acme.kit'), stored: w.stored() });
+  ok(same(en.rights.map((r) => r.id), ['client-module']) && en.consent === true && en.enabled === true && en.runs === false && same(Object.keys(en.rights[0]), ['id', 'text', 'params']), 'F the right that is new, in the consent dialog\'s own words, and that the press is an agreement', en.rights);
+  gh.list = [{ ...vsp('acme.notes', '6.2.0'), body: 'Second words', published_at: '2026-12-27T01:02:03Z' }, { ...vsp('acme.notes', '6.1.0'), body: 'First words' }, { ...vsp('acme.notes', '6.0.5'), body: ' ' }, ...gh.list];
+  const rel = await w.L.news.open('acme.notes');
+  ok(rel.notes.kind === 'release' && same(rel.notes.entries.map((e) => [e.head, e.body]), [['6.2.0 — 2026-12-27', 'Second words'], ['6.1.0', 'First words']]) && rel.rights.length === 0 && rel.consent === false && rel.source === 'acme/notes · v6.2.0', 'F a package without a CHANGELOG: the releases\' own texts, each version between', rel);
+
+  // THE PRESS: the package that was shown, and no other
+  const trust = () => JSON.parse(fs.readFileSync(path.join(w.dir, 'data/plugin-registry.json'), 'utf8')).trust['acme.kit'] || null, at = () => w.L.list().find((p) => p.id === 'acme.kit');
+  const tryIt = (L, o) => L.update('acme.kit', o).then((r) => r.plugin.version, (e) => e.payload || e.message);
+  push('6.3.0', { label: 'Kit', client: 'module' }); const moved = await tryIt(w.L, { expect: en.print, consent: true });
+  ok(moved.code === 'plugin_moved_on' && moved.kept === true && at().version === '6.0.0' && at().enabled === true && trust() === null, 'F its source moved on after the dialog was drawn: nothing is installed, nothing is agreed to, and the answer says so', { moved, now: at().version, trust: trust() });
+  const f = await w.L.news.open('acme.kit'), done = await tryIt(w.L, { expect: f.print, consent: true }), t = trust();
+  ok(done === '6.3.0' && at().enabled === true && at().consentRequired === false && same(Object.keys(t).sort(), ['capabilitiesHash', 'trusted', 'trustedAt']) && t.capabilitiesHash === at().capabilitiesHash, 'F the press on what it shows now: installed, on, and agreed to by the record that the consent dialog writes', { done, t, enabled: at().enabled });
+  push('6.4.0', { label: 'Kit' }); const f4 = await w.L.news.open('acme.kit'); const plain = await tryIt(w.L, { expect: f4.print });
+  push('6.5.0', { label: 'Kit', client: 'module', contributes: { windows: [{ id: 'one', title: 'One' }] }, server: true }); note('server.js', ''); git(work, 'add', '-A'); git(work, 'commit', '-q', '-m', 'its server'); git(work, 'push', '-q', bare, 'main');
+  const f5 = await w.L.news.open('acme.kit'), unsaid = await tryIt(w.L, { expect: f5.print }), off = at();
+  ok(f4.rights.length === 0 && plain === '6.4.0' && f5.consent === true && unsaid === '6.5.0' && off.enabled === false && off.consentRequired === true, 'F no agreement sent for a surface that changed: installed and switched off until the person agrees, as ever', { plain, f4: [f4.rights, f4.consent], f5: [f5.rights.map((r) => r.id), f5.consent], unsaid, off: off.enabled });
+  const UNBOUND = M.load('src/server/plugin-loader.js', anchored(LOAD, 'if (expect && pkg.contentHash !== expect) throw', 'if (false) throw', 'loader-unbound'), 'loader-unbound').create;
+  const x = await world(UNBOUND, { install: [KIT] }), fx = await x.L.news.open('acme.kit'); push('6.6.0', { label: 'Kit' }); const red = await tryIt(x.L, { expect: fx.print });
+  ok(fx.unchanged === true && fx.state === 'none' && red === '6.6.0', 'F nothing new is said as such; RED CONTROL (the print not compared): another package than the one shown is installed', { unchanged: fx.unchanged, state: fx.state, red });
+
+  // NO NOTES: the titles of the commits since the installed one, by a short history without its files
+  const y = await world(create, { install: [KIT] }); for (const n of ['CHANGELOG.md', 'CHANGELOG.zh.md']) note(n, null); push('6.7.0', { label: 'Kit' }); push('6.8.0', { label: 'Kit' }); const ti = await y.L.news.open('acme.kit');
+  ok(ti.notes.kind === 'commits' && same(ti.notes.entries, [{ version: '', head: '', body: '- version 6.8.0\n- version 6.7.0' }]) && ti.notes.more === 0, 'F no notes: the titles of the commits since the installed one, the newest first', ti.notes);
+  // WHO MAY: reading it is a person's, an agreement is a person's; and what the source refuses is answered by its code
+  const ask = async (p, headers, body = {}) => { const out = { status: 200 }, res = { status(s) { out.status = s; return res; }, json(b) { out.body = b; return res; } }; await routes[p]({ headers, body, params: { id: 'acme.kit' }, socket: {} }, res); return out; };
+  const PAGE = { host: 'hub.example.test', origin: 'http://hub.example.test', 'sec-fetch-site': 'same-origin' }, WHAT = '/api/plugins/manifests/:id/whats-new', UP = '/api/plugins/manifests/:id/update', agent = { ...PAGE, authorization: 'Bearer vsst_fixture' };
+  asked(); const a1 = await ask(WHAT, agent), a2 = await ask(UP, agent, { expect: 'x', consent: true }), quietGit = asked(), mine = await ask(WHAT, PAGE, { lang: 'zh' });
+  fs.writeFileSync(DOOR, 'fatal: could not read Username for https://git.example.test: terminal prompts disabled\n'); const shut = await ask(WHAT, PAGE), upShut = await ask(UP, PAGE, { expect: 'x' }); fs.rmSync(DOOR);
+  ok(a1.status === 403 && a2.status === 403 && a2.body.code === 'human_only' && quietGit === '' && mine.status === 200 && mine.body.version === '6.8.0', 'F an agent may neither read it nor agree to it; a person\'s page may', { a1, a2, quietGit, mine: mine.status });
+  ok(shut.body.code === 'plugin_git_auth' && upShut.body.code === 'plugin_git_auth' && upShut.body.kept === true && at().version === '6.5.0', 'F a source that lets nobody in: answered by its code; an update that failed says that the installed version stands', { shut, upShut });
 }
 
 for (const f of ends) { try { f(); } catch { } }

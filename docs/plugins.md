@@ -142,9 +142,19 @@ Each `contributes.agentTools[]` becomes an executable `data/bin/vibespace-tool-<
 | `.vsp` package | a zip of the plugin folder (a single top-level folder is unwrapped) |
 | GitHub release | `owner/repo[@tag]` — the release's `*.vsp` asset (public repos) |
 
-Packages are staged, validated (manifest, host version, capability paths, no symlinks, size caps, Zip-Slip), then moved into `data/plugins/<id>/`. A previous copy of the same id is moved to `data/plugins-trash/<id>-<time>/` — nothing is ever deleted. **Update…** (a row of the plugin row's **⋯** menu in ⚙ → Plugins) fetches from the recorded source again (for a GitHub release, and for a git tag that names a version such as `v1.2.0`: the next higher one, whichever was installed) and says when nothing was new there; the plugin runs on until the new package lies ready, and goes on as it was when the fetch fails or the package is refused; a zip install has no Update row — upload the new file through Install plugin…; a folder placed by hand — reinstall it through Install plugin… to make it updatable. **Uninstall…** (the same menu, after a confirm) moves the plugin folder and its state dir to the trash.
+Packages are staged, validated (manifest, host version, capability paths, no symlinks, size caps, Zip-Slip), then moved into `data/plugins/<id>/`. A previous copy of the same id is moved to `data/plugins-trash/<id>-<time>/` — nothing is ever deleted. **Update…** (a row of the plugin row's **⋯** menu in ⚙ → Plugins) reads the recorded source again (for a GitHub release, and for a git tag that names a version such as `v1.2.0`: the next higher one, whichever was installed) and shows what changed before anything is replaced; the plugin runs on until the new package lies ready, and goes on as it was when the fetch fails or the package is refused; a zip install has no Update row — upload the new file through Install plugin…; a folder placed by hand — reinstall it through Install plugin… to make it updatable. **Uninstall…** (the same menu, after a confirm) moves the plugin folder and its state dir to the trash.
 
 **New versions.** Once a day, and when the plugin list opens, VibeSpace asks each plugin's source whether there is a new version: a branch that moved, a higher version tag, a higher release, a higher version in a folder's manifest. It installs nothing by itself. A plugin installed at a full commit stays there. Raise `version` in the manifest with every release: a person is told the version, never the commit. The switch is ⚙ → Settings → Integration → Look for new versions of plugins.
+
+**What changed.** Before an update the person reads: the two versions, your notes, each right that the new version asks for and the installed one did not, and the size of a browser kernel it brings. Exactly that package is installed; if your source moves on in between, the person is shown the newer one first. Agreeing to a new right and updating are one press. To have your words shown, keep a `CHANGELOG.md` in the package, with a heading for each version, the newest first:
+
+```markdown
+## 0.1.5 - 2026-12-27
+### Fixed
+- Fonts on some sites
+```
+
+`CHANGELOG.zh.md` and `CHANGELOG.ja.md` beside it are shown to people who use VibeSpace in Chinese or Japanese. The headings between the installed version and the new one are taken, at most 20 of them and 64 KiB, as plain text: `###` headings and `-` lists are drawn, links show their words only. Without a CHANGELOG the text of each GitHub release is shown, else the titles of the git commits in between.
 
 ## Where things live
 `data/plugins/<id>/` (the plugin), `data/plugins-state/<id>/` (its data), `data/plugins-trash/` (previous copies), `data/plugin-registry.json` (enabled / trust / install records), `data/bin/vibespace-tool-*` (generated shims).

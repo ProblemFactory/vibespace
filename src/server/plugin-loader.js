@@ -138,7 +138,7 @@ function classifyExit(tail, code, signal) {
 }
 
 function create({ rootDir, app, broadcast = () => {}, agentEnv = () => ({ ...process.env }), agentAuth = () => null, log = console, hostVersion = null, binDir = null, autoStart = true, instanceUrl = null, telemetry = null,
-  integrations = () => null, fleetEngine = () => null, fleetStatus = () => null, gitBin = 'git', gitTimeoutMs = undefined, lookForUpdates = () => true, newsItems = null, newsClock = {} } = {}) { // lane engine-distribution: the git credential's store, the fleet's engine fact (D2), the boot job's outcome
+  integrations = () => null, fleetEngine = () => null, fleetStatus = () => null, gitBin = 'git', gitTimeoutMs = undefined, lookForUpdates = () => true, newsItems = null, kernelOf = async () => null, newsClock = {} } = {}) { // lane engine-distribution: the git credential's store, the fleet's engine fact (D2), the boot job's outcome
   const pluginsDir = path.join(rootDir, 'data', 'plugins');
   const stateDir = path.join(rootDir, 'data', 'plugins-state');
   const registryFile = path.join(rootDir, 'data', 'plugin-registry.json');
@@ -205,8 +205,20 @@ function create({ rootDir, app, broadcast = () => {}, agentEnv = () => ({ ...pro
   const isTrusted = (rec) => { if (hold.held()) return false; const t = registry.trust[rec.id]; return !!(t && t.trusted && rec.manifest && t.capabilitiesHash === hashOf(rec) && (t.by !== 'fleet' || fleetTrustHolds(rec.id, t))); };
 
   // row B-44c1: which of them have a new version. Asked by itself once a day, by a page that opens the list, by a press; said on the row (`news`)
-  const news = require('./plugin-news.js').create({ news: () => registry.news, save: () => saveRegistry(), held: () => !!hold.held(), asks: installer.asks, on: () => !!lookForUpdates(), changed: () => notify(), items: newsItems, hostTooOld: (v) => !!hostVersion && compareVersions(hostVersion, v) < 0, log, ...newsClock,
+  const news = require('./plugin-news.js').create({ news: () => registry.news, save: () => saveRegistry(), held: () => !!hold.held(), asks: installer.asks, on: () => !!lookForUpdates(), changed: () => notify(), items: newsItems, hostTooOld: (v) => !!hostVersion && compareVersions(hostVersion, v) < 0, more: (id, pkg) => newsMore(id, pkg), log, ...newsClock,
     ids: () => [...plugins.keys()], installed: (id) => { const r = plugins.get(id), f = fleetNamed(); return r && r.manifest ? { inst: registry.installs[id] || null, version: r.manifest.version, name: r.manifest.label || id, cluster: !!f && f.plugin === id } : null; } });
+
+  /** what the Update dialog says of a package beside the installed one: `rights` it asks for that the installed one did not (the consent dialog's words, by the
+   *  one function), `asks` = all of them, `consent` = the press is an agreement (an enabled plugin whose agreed surface changes), the kernel it brings, whether
+   *  the plugin's program runs now (it is ended for the move) */
+  async function newsMore(id, pkg) {
+    const rec = plugins.get(id), had = new Set(capabilitySummary(rec && rec.manifest).map((i) => JSON.stringify([i.id, i.params])));
+    const asks = capabilitySummary(pkg.manifest), rights = asks.filter((i) => i.id !== 'none' && !had.has(JSON.stringify([i.id, i.params])));
+    let kernel = null; try { kernel = pkg.kernel ? await kernelOf(id, pkg.kernel) : null; } catch (e) { log.warn?.(`[plugins] ${id}: what its new kernel weighs could not be told: ${e.message}`); }
+    return { rights, asks, enabled: !!(rec && rec.enabled), consent: !!(rec && rec.enabled) && asksConsent(rec, pkg.manifest), kernel, runs: !!(rec && rec.child) };
+  }
+  /** is what this manifest asks for another surface than the one agreed to? (the drift check's own question) */
+  const asksConsent = (rec, m) => needsConsent(m) && capabilitiesHash(m) !== ((registry.trust[rec.id] || {}).capabilitiesHash || null);
 
   // ── discovery ──
   function discover() {
@@ -459,6 +471,10 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
   function shutdown() { news.stop(); for (const rec of plugins.values()) stopChild(rec); try { hold.stop(); } catch { } }   // r3634: a lift after the stop writes nothing
   function get(id) { return plugins.get(id) || null; }
 
+  /** the code a refusal is answered by (its words on the page) */
+  const codeOf = (e) => (e.payload && e.payload.code) || (e.whyCode === 'vault-locked' ? 'vault-locked' : e.code) || null;
+  /** the manifest that stands on the disk now | null */
+  const manifestOf = (id) => { try { return validateManifest(JSON.parse(fs.readFileSync(path.join(pluginsDir, id, 'vibespace-plugin.json'), 'utf-8')), { hostVersion, folderName: id, homeDir: os.homedir(), forbiddenRoots }).manifest; } catch { return null; } };
   async function install({ source, value, file, ref = null, credential = null, by = 'user' } = {}) {
     try { heldRefuse('installing a plugin'); }   // before the installer writes a file
     catch (e) { if (file) fs.rm(String(file), { force: true }, () => { }); throw e; }   // r3634: the uploaded package goes with the refusal
@@ -494,7 +510,7 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
     const f = by === 'fleet' ? fleetNamed() : null;
     const fleetTrust = !!f && f.plugin === r.id && /^[0-9a-f]{40}$/.test(f.ref) && r.sha === f.ref && !!r.contentHash;
     if (fleetTrust) {
-      const m0 = (() => { try { return validateManifest(JSON.parse(fs.readFileSync(path.join(pluginsDir, r.id, 'vibespace-plugin.json'), 'utf-8')), { hostVersion, folderName: r.id, homeDir: os.homedir(), forbiddenRoots }).manifest; } catch { return null; } })();
+      const m0 = manifestOf(r.id);
       if (m0) { registry.trust[r.id] = { trusted: true, trustedAt: Date.now(), capabilitiesHash: capabilitiesHash(m0), by: 'fleet', sha: r.sha, contentHash: r.contentHash }; registry.enabled[r.id] = true; tele('plugin-trusted-by-fleet', r.id); }
     } else if (by === 'fleet') log.warn?.(`[plugins] ${r.id}: installed by the cluster but NOT pre-trusted — ${!f ? 'the fleet names no engine plugin' : f.plugin !== r.id ? `the fleet names ${f.plugin}` : !/^[0-9a-f]{40}$/.test(f.ref) ? 'the fleet pins no full commit sha (a tag is never the trust anchor)' : `the clone arrived at ${r.sha}, the fleet pins ${f.ref}`}; the owner enables it`);
     saveRegistry();
@@ -529,8 +545,10 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
   const childEnded = (child) => (!child || child.exitCode !== null || child.signalCode !== null ? Promise.resolve()
     : new Promise((done) => { const t = setTimeout(done, CHILD_END_MS); child.once('exit', () => { clearTimeout(t); done(); }); }));
   /** Row B-44c1: THE PROGRAM RUNS ON WHILE ITS UPDATE IS FETCHED. It is stopped when the new package lies ready, right before the folder is
-   *  moved (`onReady`); a source that is gone, a package that is refused, a move that fails leave the installed one, and it goes on. */
-  async function update(id) {
+   *  moved (`onReady`); a source that is gone, a package that is refused, a move that fails leave the installed one, and it goes on.
+   *  `expect` = the fingerprint of the package the dialog showed: another one is not installed (`plugin_moved_on`). `consent` = the press agreed to what that
+   *  package asks for: written down as the consent dialog writes it, for exactly this package. */
+  async function update(id, { expect = null, consent = false } = {}) {
     heldRefuse('updating a plugin');
     const rec = plugins.get(id);
     if (!rec) throw httpErr(404, `unknown plugin "${id}"`);
@@ -538,14 +556,19 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
     if (!inst) throw httpErr(400, `"${id}" has no recorded install source (it was placed by hand) — reinstall it through Install plugin… to make it updatable`);
     if (inst.source === 'zip') throw httpErr(400, `"${id}" was installed from an uploaded file — upload the new .vsp through Install plugin… (it replaces the installed copy)`);
     let stopped = false;
-    const onReady = async () => {
+    const onReady = async (pkg) => {
+      if (expect && pkg.contentHash !== expect) throw httpErr(409, `the source of "${id}" holds another package than the one that was shown — nothing was replaced; read what changed again`, { code: 'plugin_moved_on' });
       if (registry.installs[id] !== inst) throw httpErr(409, `"${id}" was installed anew or removed while its update was fetched — nothing was replaced`);
       const child = rec.child; stopped = !!child || !!rec._restartTimer;
       stopChild(rec); await childEnded(child);
     };
     let r;
     try { r = await installer.install({ source: inst.source, value: inst.value, expectId: id, ref: inst.ref || null, credential: inst.credential || null, newest: true, onReady }); }
-    catch (e) { const now = plugins.get(id); if (stopped && now && now.enabled) { startChild(now); notify(); } throw e; }
+    catch (e) {
+      const now = plugins.get(id); if (stopped && now && now.enabled) { startChild(now); notify(); }
+      const m = manifestOf(id), kept = registry.installs[id] === inst && !!m && !!rec.manifest && m.version === rec.manifest.version;   // read, never assumed: the one before stands
+      throw Object.assign(e, { payload: { ...(e.payload || {}), ...(codeOf(e) ? { code: codeOf(e) } : {}), kept } });
+    }
     // lane plugin-update-button: NOTHING NEW at the source — a git ref still at the recorded commit, any other source the same
     // package fingerprint — so the row's toast says «already up to date» instead of «Updated to» the version it already had
     const unchanged = inst.source === 'git' ? !!r.sha && r.sha === inst.sha : !!r.contentHash && r.contentHash === inst.contentHash;
@@ -553,7 +576,9 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
     // the source they already chose; consent rides along (a changed capability
     // surface still trips the discovery drift check). The new fingerprint must
     // be recorded, or a later reinstall would compare against a stale one.
-    registry.installs[id] = { ...inst, value: r.value, contentHash: r.contentHash || null, updatedAt: Date.now(), ...(inst.source === 'git' ? { ref: r.ref || null, sha: r.sha || null } : {}) }; saveRegistry();
+    registry.installs[id] = { ...inst, value: r.value, contentHash: r.contentHash || null, updatedAt: Date.now(), ...(inst.source === 'git' ? { ref: r.ref || null, sha: r.sha || null } : {}) };
+    if (expect && consent && rec.enabled) { const m = manifestOf(id); if (m && asksConsent(rec, m)) { registry.trust[id] = { trusted: true, trustedAt: Date.now(), capabilitiesHash: capabilitiesHash(m) }; tele('plugin-trusted', id); } }
+    saveRegistry();
     discover();
     const fresh = plugins.get(id);
     if (fresh?.enabled) { fresh.crashes = []; startChild(fresh); }
@@ -594,7 +619,8 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
     });
     app.delete('/api/plugins/manifests/:id', async (req, res) => { try { res.json(await uninstall(String(req.params.id))); } catch (e) { sendErr(res, e); } });
     app.post('/api/plugins/manifests/:id/update', async (req, res) => {
-      try { res.json(await update(String(req.params.id))); }
+      if (req.body?.consent && !personOnly(req, res)) return;   // an agreement to new rights is a person's, on their own page
+      try { res.json(await update(String(req.params.id), { expect: req.body?.expect ? String(req.body.expect) : null, consent: req.body?.consent === true })); }
       catch (e) { tele('plugin-update-failed', `${req.params.id} ${e.message}`); sendErr(res, e); }
     });
     // row B-44c1: a look for new versions — the list opens (`why: 'open'`: only when the last one is over an hour old) or a person presses «Look
@@ -603,6 +629,11 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
     app.post('/api/plugins/look', (req, res) => {   // answered at once: what it finds is told to every page (plugins-manifests-updated)
       if (!personOnly(req, res)) return;
       try { heldRefuse('looking for new versions'); if (req.body?.why === 'open') news.opened(); else news.look().catch(() => { }); res.json(listMeta()); } catch (e) { sendErr(res, e); }
+    });
+    app.post('/api/plugins/manifests/:id/whats-new', async (req, res) => {   // what the Update dialog shows: the package is read now
+      if (!personOnly(req, res)) return;
+      try { heldRefuse('reading what changed'); res.json(await news.open(String(req.params.id), { lang: ['zh', 'ja'].includes(req.body?.lang) ? req.body.lang : 'en' })); }
+      catch (e) { sendErr(res, Object.assign(e, { payload: { ...(e.payload || {}), code: codeOf(e) || undefined } })); }
     });
     app.post('/api/plugins/manifests/:id/skip', (req, res) => {
       if (!personOnly(req, res)) return;

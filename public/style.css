@@ -6225,6 +6225,21 @@ button.plugin-chip-primary { white-space: normal; overflow: visible; text-overfl
 button.plugin-chip.plugin-chip-primary { border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); border-radius: var(--radius-sm); padding: 3px 10px; font-size: 11px; }
 .settings-link-row .settings-row-control { display: flex; gap: 6px; align-items: center; }
 
+/* row B-44c1: the Update dialog of a plugin — its notes scroll in their own box, so that what the press means stays in view */
+.plugin-update-body .ucl-list { max-height: min(260px, calc(34vh / var(--ui-scale, 1))); }
+.plugin-update-body .plugin-cfg-warn { font-size: 12px; line-height: 1.45; color: var(--warn-text, #e5c07b); }
+.plugin-update-body .plugin-cfg-hint { font-size: 11px; line-height: 1.45; }
+.plugin-update-source { overflow-wrap: anywhere; }
+.plugin-update-before { margin: 4px 0 6px; font-size: 13px; font-weight: 600; color: var(--text); }
+.plugin-update-facts { margin: 0 0 10px; padding-left: 18px; font-size: 12px; line-height: 1.45; color: var(--text); }
+.plugin-update-facts > li + li { margin-top: 8px; }
+.plugin-update-facts > li.is-warn > b { color: var(--warn-text, #e5c07b); }
+.plugin-update-facts .plugin-caps-list { margin: 2px 0; font-size: 12px; color: var(--text-secondary); }
+.plugin-update-fact { color: var(--text-secondary); }
+.plugin-update-said:empty { display: none; }
+.plugin-update-actions { flex-wrap: wrap; margin-top: 10px; }
+.plugin-update-skip { margin-right: auto; }
+
 /* ── Plugin config rows (2.141.2: tailscale mode + up-flags) ── */
 .plugin-config { display: flex; flex-direction: column; gap: 6px; margin-top: 2px; }
 .plugin-config:empty { display: none; }

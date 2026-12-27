@@ -59,6 +59,7 @@ const MAX_ZIP_BYTES = 50 * 1024 * 1024;       // upload / release asset cap
 const MAX_PACKAGE_BYTES = 200 * 1024 * 1024;  // unpacked cap (path/git/zip)
 const MAX_PACKAGE_FILES = 20000;
 const MAX_MANIFEST_BYTES = 1024 * 1024;
+const TITLES_DEPTH = 60;                      // the history read for a plugin that keeps no notes: its commits' titles
 const MAX_PACKAGE_DEPTH = 32;                 // a bounded walk (symlinks are refused, but depth is still capped)
 const GIT_TIMEOUT_MS = 60000;
 const GH_SPEC_RE = /^([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)(?:@([A-Za-z0-9._\/-]+))?$/;
@@ -529,7 +530,7 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
         const contentHash = await printOf(root); // the fingerprint of what actually lands on disk
         const target = path.join(pluginsDir, id);
         const { replaced, previous } = await holdFor(id, async () => {
-          if (onReady) await onReady();
+          if (onReady) await onReady({ version: v.manifest.version, contentHash });
           const stood = await stands(target), prev = stood ? await trashNow(id, expectId ? 'update' : 'reinstall') : null;
           await fsp.mkdir(pluginsDir, { recursive: true });
           try { await moveDir(root, target); }
@@ -573,6 +574,42 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
       finally { await fsp.rm(stage, { recursive: true, force: true }).catch(() => { }); }
     },
   };
+  const NOTES_READ = 256 * 1024;   // of each notes file at most
+  /** the head of a text file of the staged package | '' (none, not a file) */
+  const headOf = async (root, name) => {
+    let fh = null;
+    try { fh = await fsp.open(path.join(root, name), 'r'); const b = Buffer.alloc(NOTES_READ), { bytesRead } = await fh.read(b, 0, NOTES_READ, 0); return b.subarray(0, bytesRead).toString('utf8'); }
+    catch (e) { if (e.code !== 'ENOENT' && e.code !== 'EISDIR') throw e; return ''; } finally { await fh?.close(); }
+  };
+  /** THE PACKAGE AN UPDATE WOULD TAKE NOW, read for the dialog and thrown away (row B-44c1): its manifest judged, its fingerprint, its kernel.json, and what
+   *  changed since `from` (the installed one: {version, ref, sha}) in `lang` where it has that file: its CHANGELOG, else the releases' texts, else the commits' titles */
+  asks.open = async (inst, { from, lang = 'en' }) => {
+    await fsp.mkdir(stagingDir, { recursive: true });
+    const stage = await fsp.mkdtemp(path.join(stagingDir, 'look-'));
+    try {
+      const s = await stageOf({ ...inst, newest: true }, stage), v = await judged(s.root, null), to = v.manifest.version, had = String(inst.value || '').split('@')[1] || null, tag = String(s.value || '').split('@')[1] || null;
+      const own = lang === 'en' ? '' : await headOf(s.root, `CHANGELOG.${lang}.md`), files = [own, await headOf(s.root, 'CHANGELOG.md')];
+      let notes = { kind: 'none', entries: [], more: 0 };
+      for (const [i, text] of files.entries()) { const n = N.cutNotes(text, { from: from.version, to }); if (n.entries.length) { notes = { kind: 'changelog', lang: i ? 'en' : lang, ...n }; break; } }
+      if (!notes.entries.length && inst.source === 'github-release' && had && tag && tag !== had) { const n = N.releaseNotes(await askGithub(inst.value, LISTED), had, tag); if (n.entries.length) notes = { kind: 'release', ...n }; }
+      if (!notes.entries.length && inst.source === 'git' && from.sha && s.sha && s.sha !== from.sha) { const n = await titlesOf(inst, s, from.sha, stage); if (n.entries.length) notes = { kind: 'commits', ...n }; }
+      let kernel = null; try { kernel = JSON.parse(await headOf(s.root, EK.KERNEL_FILE)); } catch { kernel = null; }
+      return { ...factsOf(v), manifest: v.manifest, contentHash: await printOf(s.root), sha: s.sha, ref: s.ref, tag: inst.source === 'github-release' ? tag : null, notes, kernel };
+    } finally { await fsp.rm(stage, { recursive: true, force: true }).catch(() => { }); }
+  };
+  /** the titles of the commits between two of them: a short history without its files. A host that does not give it, or a past that is further back: no titles, or the newest of them */
+  async function titlesOf(inst, s, since, stage) {
+    const spec = gitSpecOf(inst.value), dir = path.join(stage, 'titles'); let c = null;
+    try {
+      const cred = credentialFor(spec, inst.credential || null); if (cred) c = await credentialFiles(stage, cred);
+      const add = c ? c.add : {};
+      await gitRun(gitBin, ['init', '--quiet', '--bare', dir]);
+      await gitRun(gitBin, ['-C', dir, '-c', 'credential.helper=', 'fetch', '--depth', String(TITLES_DEPTH), '--filter=tree:0', '--quiet', '--no-tags', '--', spec.url, s.ref || 'HEAD'], { add, timeout: 20000 });
+      const l = (await gitRun(gitBin, ['-C', dir, 'log', '--format=%H %s', `--max-count=${TITLES_DEPTH}`, 'FETCH_HEAD'])).stdout.split('\n').filter(Boolean), at = l.findIndex((x) => x.startsWith(since));
+      return N.titleNotes((at >= 0 ? l.slice(0, at) : l).map((x) => x.slice(41)));
+    } catch (e) { log.log?.(`[plugins] the titles of ${spec.host}'s commits were not given (${String((e && e.message) || e).split('\n')[0].slice(0, 120)})`); return { entries: [], more: 0 }; }
+    finally { await shredCredentials(c); }
+  }
   const factsOf = (v) => ({ id: v.manifest.id, version: v.manifest.version, needs: (v.manifest.engines && v.manifest.engines.vibespace) || null });
 
   return { install, asks, trash, moving: (id) => moving.has(id), testCredential, pluginsDir, stateDir, trashDir, stagingDir };
