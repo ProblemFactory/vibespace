@@ -269,6 +269,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     // re-exec; probe showed the buffer ending in \e[H\e[J). Strip a LEADING
     // clear burst within 2s of attach — later clears are real program output.
     let attachPreambleUntil = Date.now() + 2000;
+    const ear = require('./terminal-says.js').ear(id, session);   // row B-1c52: whoever hears what its program tells the terminal of itself, or null
     ptyProcess.onData((output) => {
       if (attachPreambleUntil) {
         const inWindow = Date.now() < attachPreambleUntil;
@@ -281,6 +282,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       }
       session.buffer += output;
       if (session.buffer.length > 75000) session.buffer = session.buffer.slice(-50000);
+      if (ear) ear(output);
       broadcastToSession(session, id, { type: 'output', sessionId: id, data: output });
     });
   }

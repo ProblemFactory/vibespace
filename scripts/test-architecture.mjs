@@ -326,6 +326,8 @@ const PURE = new Set(['src/conversation-facts.js' /* row B-939e: a conversation'
   'src/window-standing.js',
   // WHAT A CLAUDE TERMINAL SAYS OF ITSELF (row B-1c52): the table of its program's words, the identity of one wait, what a row shows, the one item's words
   'src/terminal-says.js',
+  // WHAT A PROGRAM TELLS ITS TERMINAL OF ITSELF IN THE OUTPUT (row B-1c52, unit 3): the form of the one line, the words that stand, what follows from them
+  'src/terminal-word.js',
   // WHOSE NUMBERS ARE THESE (inc-mts8a8mr-ulmm): the lag shadow + the window
   // identity guard. PURE because the shipped statusline tool carries a VERBATIM
   // mirror of its core block (a checkout-less host cannot require src/), and a

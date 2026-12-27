@@ -79,6 +79,12 @@ async function readSidecarFacts(BUFFERS_DIR, id, sockPath, { boundMs = SIDECAR_F
   return r;
 }
 
+/** row B-1c52: WHAT A TERMINAL'S PROGRAM SAID OF ITSELF, as its wrapper keeps it (data/bin/pty-wrapper.js `told`, src/terminal-word.js) → { told }, or null: the record cannot be read now. `told` undefined: a wrapper
+ *  from before that, or no record at all. Off the loop; its caller bounds it (src/server/terminal-says.js) */
+async function toldOf(BUFFERS_DIR, id, { fsp = fs.promises } = {}) {
+  try { return { told: JSON.parse(await fsp.readFile(path.join(BUFFERS_DIR, id + '.json'), 'utf-8')).told }; } catch (e) { return e && e.code === 'ENOENT' ? {} : null; }
+}
+
 /** The wrapper's self-reported CAPABILITIES (2.364.1). The caps marker lives
  *  in the wrapper SIDECAR (<BUFFERS_DIR>/<id>.json — the file chat-wrapper.js
  *  itself writes at boot), looked up through the same collision-aware
@@ -388,3 +394,4 @@ function confirmedNow(confirmed, side, id = null) {
 }
 
 module.exports = { confirmedNow, resolveWrapperFiles, resolveWrapperFilesAsync, readSidecarFacts, SIDECAR_FACTS_MS, wrapperCaps, heldWrapperCaps, capsOfMeta, primeWrapperCaps, noteAdvertVerbs, dropWrapperCaps, capsGapReads: () => capsGap.reads, CAPS_PRIME_EVERY_MS, CAPS_PRIME_BOUND_MS, notificationSteerOf, sweepAgedWrapperFiles, sweepAgedFiles, LEGACY_QUEUE_VERBS, QUEUE_EDIT_MAX_CHARS, QUEUE_OP_MAX_BYTES, WRAPPER_FILE_KINDS, AGED_WRAPPER_FILE, removeWrapperFiles, removeOffLoop };
+module.exports.toldOf = toldOf;

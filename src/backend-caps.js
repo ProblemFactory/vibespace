@@ -646,6 +646,9 @@ const BACKEND_CAPS = {
     subagents: 'threads', // lane agy-subagent-cards: a collab card opens the child's own thread
     autoResume: NO_AUTO_RESUME, // placeholder — the registry derives it
     sidecarFacts: NO_SIDECAR_FACTS, // its wrapper keeps none of them yet (essay at NO_SIDECAR_FACTS)
+    // row B-1c52: in a terminal it tells of itself whether it works, waits or rests, in the output (src/terminal-word.js), and this is the name it says beside it. READ in its public source, not measured. Carried only where
+    // a row says so: a missing key = no word of a terminal's output counts for it
+    terminalWord: 'codex',
   },
   shell: {
     // RESUME CONTINUES (the manager design's piece 4, 主开发 2026-11-17): may a resume with NOTHING sent start a turn by itself?

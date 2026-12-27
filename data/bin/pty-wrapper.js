@@ -16,6 +16,9 @@ let PI = null; try { PI = require(path.join(__dirname, '..', '..', 'src', 'proc-
 const birthOf = (pid) => { try { const r = PI && pid ? PI.startTokenOf(pid) : null; return r && r.token ? { start: r.token, boot: PI.bootToken() } : (r && r.unread ? { start: '', boot: '', unread: true } : null); } catch { return null; } };   // B-0bd4 U1: a birth the kernel could not give NOW is said (unread), never guessed
 const closeWritten = FC ? FC.closeWritten : (fd, where, say) => { if (fd === null || fd === undefined) return null; try { fs.closeSync(fd); } catch (e) { try { say(`${where}: the file could not be closed (${(e && e.code) || 'error'}) — what was written may not be on disk`); } catch { } } return null; };
 const os = require('os');
+// WHAT ITS PROGRAM TELLS THE TERMINAL OF ITSELF (row B-1c52, unit 3: src/terminal-word.js) is kept in this record, `told`: this process hears every byte and outlives the hub, and the program says each state once. A record
+// without that field is of a wrapper from before it; null: nothing was said yet. A tree without the file: nothing is kept, as before
+let TW = null; try { TW = require(path.join(__dirname, '..', '..', 'src', 'terminal-word.js')); } catch { TW = null; }
 
 // Debug log to file (since stdout goes to dtach PTY, errors are invisible)
 const logFile = path.join(path.dirname(process.argv[2] || '/tmp/pty-wrapper'), 'pty-wrapper.log');
@@ -50,6 +53,7 @@ if (!bufferFile || !cmd) {
 // Write initial metadata
 try { fs.mkdirSync(path.dirname(metaFile), { recursive: true }); } catch {}
 const meta = { pid: process.pid, startedAt: Date.now() };
+if (TW) meta.told = null;
 { const b = birthOf(process.pid); if (b) { meta.pidStart = b.start; meta.pidBoot = b.boot; if (b.unread) meta.pidBirth = 'unread'; } }   // its own birth, in its first record
 try { fs.writeFileSync(metaFile, JSON.stringify(meta)); } catch (e) { log(`meta write failed: ${e.message}`); }
 
@@ -128,8 +132,34 @@ function persistBuffer() {
   try { fs.writeFileSync(bufferFile, buffer); } catch {}
 }
 
+// row B-1c52: a word that is said goes into the record BEFORE its bytes go out, so whoever hears it there finds it here. One write in TOLD_MS however
+// many are said (the hub waits for longer than that); one that failed is written again
+const TOLD_MS = 250, TOLD_AGAIN_MS = 5000;
+let ear = TW && TW.reader(), toldAt = 0, toldTimer = null;
+function keepTold() {
+  if (toldTimer) return;
+  const wait = toldAt + TOLD_MS - Date.now();
+  if (wait > 0 && wait <= TOLD_MS) { toldTimer = setTimeout(() => { toldTimer = null; keepTold(); }, wait); return; }
+  toldAt = Date.now();
+  try { overwriteIfPresent(metaFile, JSON.stringify(meta), { pad: true }); }
+  catch (e) { log(`what the program says of itself was not written (${(e && e.code) || 'error'})`); toldTimer = setTimeout(() => { toldTimer = null; keepTold(); }, TOLD_AGAIN_MS); }
+}
+function hear(data) {
+  const told = TW.takeAll(meta.told, ear.feed(data), Date.now());
+  if (told !== meta.told) { meta.told = told; keepTold(); }
+}
+/** The road to a program on another machine was cut. It lives there, and what it says from now on nobody hears: what it said last is not known to stand, until it says something again */
+function toldCut() {
+  if (!TW) return;
+  ear = TW.reader();
+  if (!meta.told || !meta.told.length) return;
+  meta.told = TW.cutOff(meta.told); keepTold();
+  try { process.stdout.write(TW.CLEAR); } catch {}
+}
+
 // Child output → stdout (dtach PTY) + buffer file
 function onChildData(data) {
+  if (TW) hear(data);
   // NOTE: deliberately no ladder reset here — the child is ssh, whose own
   // stderr diagnostics are pty data; the reset lives in onChildExit, gated on
   // the child having LIVED (uptime), which bytes can't fake.
@@ -178,6 +208,7 @@ function onChildExit({ exitCode, signal }) {
   const roadWait = REMOTE_RETRY && ATTACH_CHILD && !vaultWait && (attachKilled || (exitCode !== 0 && exitCode !== HUB_REFUSED_EXIT)) ? (!attachKilled && ATTACH_WAITS[exitCode]) || NO_ROAD_WORDS : '';
   if (ATTACH_CHILD && !nothingSent) startSent = true;
   if (REMOTE_RETRY && (exitCode !== 0 || attachKilled) && (vaultWait || roadWait || totalAttempts < 120)) {
+    toldCut();
     // a child that survived a while = the link genuinely worked — restart the
     // DELAY ladder (but never the monotonic attempt cap). An attach that never
     // reached its machine proves nothing by its age: the hub's own connect may take most of a minute
