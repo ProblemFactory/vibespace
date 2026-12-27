@@ -28,6 +28,7 @@ import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { scratch } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { endAndRemove } from './lib/folder-end.mjs';   // r18421: the folder goes once nothing is owed to it
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const D = require(path.join(REPO, 'src/day-one.js'));
@@ -271,5 +272,5 @@ console.log('⑩ wiring');
 }
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
-fs.rmSync(ROOT, { recursive: true, force: true });
+endAndRemove(ROOT);
 process.exit(fail ? 1 : 0);

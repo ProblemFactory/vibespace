@@ -40,6 +40,7 @@ import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { scratch, anchored, landedFile } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { endAndRemove } from './lib/folder-end.mjs';   // r18421: the folder goes once nothing is owed to it
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const express = require(path.join(REPO, 'node_modules/express'));
@@ -1013,6 +1014,6 @@ console.log('⑮ (lane vault-standing-request r11, MINOR 2) THE «谁可以用�
 }
 
 srv.close(); vault.close(); console.warn = warn0;
-fs.rmSync(ROOT, { recursive: true, force: true });
+endAndRemove(ROOT);
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

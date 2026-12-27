@@ -25,6 +25,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
+import { endAndRemove } from './lib/folder-end.mjs';   // r18421: the folder goes once nothing is owed to it
 import { mutantCopies } from './mutant-copy.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -296,5 +297,5 @@ console.log('⑩ 主开发 r7733 — the card names an entry by its NAME, never 
 
 try { store.stop(); } catch { }
 process.env.HOME = HOME0;
-fs.rmSync(DIR, { recursive: true, force: true });
+endAndRemove(DIR);
 report();

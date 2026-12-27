@@ -27,6 +27,7 @@ import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { scratch, anchored, landedFile } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { endAndRemove } from './lib/folder-end.mjs';   // r18421: the folder goes once nothing is owed to it
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const express = require(path.join(REPO, 'node_modules/express'));
@@ -796,6 +797,6 @@ console.log('T2 B-0830 U3a (b), 主开发 r6120: the standing list read fresh at
 }
 
 console.warn = warn0;
-fs.rmSync(ROOT, { recursive: true, force: true });
+endAndRemove(ROOT);
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

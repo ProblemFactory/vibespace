@@ -41,6 +41,7 @@ import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { scratch, anchored, landedFile } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { endAndRemove } from './lib/folder-end.mjs';   // r18421: the folder goes once nothing is owed to it
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const VE = require(path.join(REPO, 'src/server/vault-engine.js'));
@@ -1932,6 +1933,6 @@ console.log('THE AUDIT\'s LINES GO DOWN OFF THE LOOP (B-574d, 主开发 r17941),
   ok(m4.told.split(',').length > 1 && m4.told !== m.told, 'RED CONTROL (each waiting line judged alone): the lines before the tail\'s cut are told as if they were owed', J(m4));
 }
 
-fs.rmSync(ROOT, { recursive: true, force: true });
+endAndRemove(ROOT);
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

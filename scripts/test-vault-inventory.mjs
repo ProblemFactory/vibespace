@@ -31,6 +31,7 @@ import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { scratch, landedFile } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { endAndRemove } from './lib/folder-end.mjs';   // r18421: the folder goes once nothing is owed to it
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
@@ -595,6 +596,6 @@ console.log('⑳ A FILE ENTRY\'S ROW (lane lg-vault-file, B-0830): its name, its
 
 try { ce.stop(); ce.store.close(); } catch { }
 eng.close();
-fs.rmSync(ROOT, { recursive: true, force: true });
+endAndRemove(ROOT);
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

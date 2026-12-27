@@ -60,15 +60,9 @@ import { createRequire } from 'node:module';
 import { scratch, freePort, anchored, landedFile } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';   // lane browser-login: ⑫'s leaking watch / route copies (never src/)
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { endAndRemove, owedUnder } from './lib/folder-end.mjs';   // r18421: every section's folder goes once nothing is owed to it (its red control: ⑬'s end)
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
-// 主开发 r18421: A FOLDER OF THIS SUITE GOES ONCE NOTHING IS OWED TO IT ANY MORE. The audit's lines are written by the store writer's
-// own thread (B-574d), after the act that asked for them came back: a removal beside such a write met a folder that was filled again
-// (ENOTEMPTY, at ⑫'s end), and a line landing after the removal makes the folder anew. What is owed to a file under `root` is written
-// first (the writer's own synchronous flush, a stop's), then the folder goes, once: a removal that fails is a red, never tried again
-const storeWriter = () => require(path.join(REPO, 'src/store-writer.js')).storeWriter();
-const owedUnder = (root) => storeWriter().stats().map((s) => s.file).filter((f) => f.startsWith(root + path.sep) && storeWriter().pending(f));
-const endAndRemove = (root) => { for (let i = 0, owed; i < 64 && (owed = owedUnder(root)).length; i++) storeWriter().flushSync(owed); fs.rmSync(root, { recursive: true, force: true }); };
 const acorn = require('acorn');
 let pass = 0, fail = 0;
 const ok = (c, n, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (e ? '\n    ' + String(typeof e === 'string' ? e : JSON.stringify(e)).slice(0, 700) : '')); } };

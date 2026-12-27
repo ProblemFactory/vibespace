@@ -20,6 +20,7 @@ import { runR29LoginNails } from './fixtures/r29-login-nails.mjs';
 import { runR30LoginNails } from './fixtures/r30-login-nails.mjs';
 import { markTimedOut } from './lib/timed-out.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { endAndRemove } from './lib/folder-end.mjs';   // r18421: the folder goes once nothing is owed to it
 // B-21cc (the coordinator's r2491): a vault fill acts on the session's CURRENT tab, which the keeper reads from the session's own
 // `tab list` (the row marked active). These worlds have no driver session, so each watch made here gets a keeper whose
 // `currentTabOf` answers the tab that watch's scene made current (`noteActiveTab`, on the watch or through the route), and refuses
@@ -409,7 +410,7 @@ console.log('③ vault-engine: batchRecordWrite (afterCommit + PIN F renameCount
       }
       eng.close();
     } finally {
-      fs.rmSync(rootDir, { recursive: true, force: true });
+      endAndRemove(rootDir);
     }
   };
   await runPinFLeg(scratch('vl-r23-ve-tmpfs'), 'tmpfs');
@@ -1162,7 +1163,7 @@ console.log(JSON.stringify({ success: true, data: { ok: true } }));
     await fk.close();
     LF?.clearAllFilledSecrets?.();
     eng.close();
-    fs.rmSync(ROOT4, { recursive: true, force: true });
+    endAndRemove(ROOT4);
   }
 }
 
@@ -1461,7 +1462,7 @@ if (typeof LF?.resolveSnapshotRef === 'function' && Dm.SCAN_LIMITS) {
     LF?.clearAllFilledSecrets?.();
     engB.close();
     await fkStd.close();
-    fs.rmSync(ROOT4B, { recursive: true, force: true });
+    endAndRemove(ROOT4B);
   }
 }
 
@@ -1624,7 +1625,7 @@ if (typeof LF?.resolveSnapshotRef === 'function') {
     LF?.clearAllFilledSecrets?.();
     engC.close();
     await fkC.close();
-    fs.rmSync(ROOT4C, { recursive: true, force: true });
+    endAndRemove(ROOT4C);
   }
 }
 
@@ -2177,7 +2178,7 @@ if (typeof LF?.resolveSnapshotRef === 'function') {
     LF?.clearAllFilledSecrets?.();
     engD.close();
     await fkD.close();
-    fs.rmSync(ROOT4D, { recursive: true, force: true });
+    endAndRemove(ROOT4D);
   }
 }
 

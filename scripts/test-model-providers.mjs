@@ -46,6 +46,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';   // the page doors' controls: ESM copies beside the real files
 import { anchored } from './scratch.mjs';   // the tree's control helper (an anchor gone or not unique fails by name)
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { endAndRemove } from './lib/folder-end.mjs';   // r18421: the folder goes once nothing is owed to it
 import { heldEnds, birthsIn } from './lib/held-ends.mjs';
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -453,7 +454,7 @@ const storeMutant = (pairs) => { let t = fs.readFileSync(SSRC, 'utf-8'); for (co
     hs = (r) => setImmediate(() => { sst.setModels(sa.provider.id, { models: [{ id: 'kimi-between' }] }); r(false); });
     await sst.patch(sa.provider.id, { label: 'Renamed thrice' });
     ok(sst.get(sa.provider.id).label === 'Renamed thrice', 'CONTROL (C): an undo by the record\'s IDENTITY (the first cut) finds a record another write replaced and undoes nothing — the refused rename stays ⇒ the same-record leg goes RED');
-    vault.secretDrop(M.keyEntryOf(sa.provider.id)); fs.rmSync(sdir, { recursive: true, force: true });
+    vault.secretDrop(M.keyEntryOf(sa.provider.id)); endAndRemove(sdir);
   }
   // the vault LOCKED while the act waited: the old key cannot be sealed again — the record keeps the act's fields (it names the
   // key the vault holds) and its write stays owed; with NO key before, a failed new key is dropped (the vault as it was)
@@ -471,7 +472,7 @@ const storeMutant = (pairs) => { let t = fs.readFileSync(SSRC, 'utf-8'); for (co
   const ust = PSu.create({ dataDir: udir, catalogOf, vault: () => vault, writer: { dirty() { }, durable: async () => false }, log: () => {} });
   const ua = await ust.add({ preset: 'glm', key: KEY });
   ok(ua.code === 'write-failed' && ust.thirdParty().length === 1, 'CONTROL (C): a store that does not undo on the writer\'s «failed» keeps a record the disk never got (it would show, and be spent, until the next restart drops it) ⇒ the failed-save leg goes RED');
-  fs.rmSync(FDIR, { recursive: true, force: true }); fs.rmSync(udir, { recursive: true, force: true });
+  endAndRemove(FDIR); endAndRemove(udir);
 }
 // THE VAULT NOT SET UP: the add refuses by name, nothing written, nothing sealed; the Test's reader says the same
 {
@@ -482,7 +483,7 @@ const storeMutant = (pairs) => { let t = fs.readFileSync(SSRC, 'utf-8'); for (co
   const nn = PS.create({ dataDir: NDIR, catalogOf, vault: () => null, log: () => {} });
   const nb = await nn.add({ preset: 'deepseek', key: KEY });
   ok(nvault.state() === 'not_set_up' && na.code === 'vault_not_set_up' && nb.code === 'vault_not_set_up' && !fs.existsSync(nst.file) && nst.thirdParty().length === 0 && nvault.secretNames().length === 0, 'THE VAULT NOT SET UP (and no vault at all): the add ⇒ vault_not_set_up by name — no record, no file, no entry (the page asks the person to set the vault up)', { na, nb });
-  fs.rmSync(NDIR, { recursive: true, force: true });
+  endAndRemove(NDIR);
 }
 // a PRESET's address is VibeSpace's AT THE ADD as at the patch; «has a key» asks the VAULT's names
 {
@@ -494,7 +495,7 @@ const storeMutant = (pairs) => { let t = fs.readFileSync(SSRC, 'utf-8'); for (co
   const ax = await PSa.create({ dataDir: adir, catalogOf, vault: () => vault, log: () => {} }).add({ preset: 'deepseek', key: KEY, baseUrl: 'https://elsewhere.example.test/anthropic' });
   ok(gateOf(ax.ok) && ax.provider.baseUrl === 'https://elsewhere.example.test/anthropic', 'CONTROL: an add without the rule keeps DeepSeek\'s record pointed at another host (the key goes there) ⇒ the add leg goes RED');
   if (ax.ok) vault.secretDrop(M.keyEntryOf(ax.provider.id));
-  fs.rmSync(adir, { recursive: true, force: true });
+  endAndRemove(adir);
   const hid = fy.provider.id;
   const had = pstore.hasKey(hid);
   vault.secretDrop(M.keyEntryOf(hid));   // the entry gone (a vault reset, the Vault window's own Remove of the key)
@@ -522,7 +523,7 @@ const storeMutant = (pairs) => { let t = fs.readFileSync(SSRC, 'utf-8'); for (co
   await tst.noteTested(x0.id, 'claude', 'ok', 1792500000300);
   await tst.rekey(x0.id, 'sk-provider-retest-key-31337');
   ok(!!tst.get(x0.id).tested.claude, 'CONTROL: a new key that keeps the old «tested» lets the wizard say «Works» for a key nobody tested ⇒ the leg goes RED');
-  vault.secretDrop(M.keyEntryOf(x0.id)); fs.rmSync(tdir, { recursive: true, force: true });
+  vault.secretDrop(M.keyEntryOf(x0.id)); endAndRemove(tdir);
   const genBefore = pstore.generationOf(t0.id);
   await pstore.remove(t0.id);
   ok(genBefore >= 2 && pstore.generationOf(t0.id) === 0, 'the key GENERATION counts each new key / address (2 here) and leaves with the record (the map never grows past the live records — the chain cure\'s read)', { genBefore });
@@ -533,7 +534,7 @@ const storeMutant = (pairs) => { let t = fs.readFileSync(SSRC, 'utf-8'); for (co
   await gst.rekey(g0.id, 'sk-provider-generation-key-5150');
   await gst.remove(g0.id);
   ok(gst.generationOf(g0.id) === 1, 'CONTROL: a store that keeps a removed record\'s generation keeps it for the process\'s life ⇒ the leg goes RED');
-  fs.rmSync(gdir, { recursive: true, force: true });
+  endAndRemove(gdir);
 }
 const VIu = require(path.join(ROOT, 'src/vault-inventory.js'));
 // 主开发 r9057: the row never carries the sealed value — judged by runs of it that NO time, id or count can spell (letters: a clock's
@@ -635,7 +636,7 @@ vault.lock('door');
 const mstore = PSm.create({ dataDir: MDIR, catalogOf, vault: () => vault, log: () => {} });
 const ma1 = await mstore.add({ preset: 'glm', key: KEY });
 ok(gateOf(ma1.ok) && gateOf(fs.existsSync(mstore.file)) && mstore.keyOf(ma1.provider.id).code === 'vault_locked', 'CONTROL: a store that skips the seal WRITES a record while the vault is locked (a provider whose key was never kept) ⇒ RED (the real one refuses vault_locked with the file untouched)');
-fs.rmSync(PDIR, { recursive: true, force: true }); fs.rmSync(MDIR, { recursive: true, force: true });
+endAndRemove(PDIR); endAndRemove(MDIR);
 
 // ── ⑮ THE PROVIDER TEST (lane lg-providers, B-d578 U4 — the coordinator's five musts, 2026-11-17T23:24Z) ──────────────
 console.log('⑮ the provider test: a FAKE CLI, empty homes, a third party only, a key or nothing, a person\'s press');
@@ -904,7 +905,7 @@ console.log('⑮ the provider test: a FAKE CLI, empty homes, a third party only,
   // end what the control left — the fake's OWN child, by the number and start the fake wrote at its birth (B-a2fc)
   if (born2) endKnown(born2, 'the fake CLI\'s lingering child');
   ok(gateOf(xl.ok) && verdictOf(left), 'CONTROL (R6): a run that settles at the drain without ending the group leaves the CLI\'s child alive past the scratch folder ⇒ the drain leg goes RED', { gp2 });
-  fs.rmSync(TDIR, { recursive: true, force: true });
+  endAndRemove(TDIR);
 }
 
 // ── ⑯ THE WIZARD AND THE ROSTER (lane lg-providers, B-d578 U5) ───────────────────────────────────────────────────
@@ -922,7 +923,7 @@ console.log('⑯ the wizard and the roster: rows per harness beside the accounts
   am2.setProviderRows(() => rows);
   const L = am2.list();
   ok(gateOf(eq(L.providerRows, rows)) && L.accounts.length === 1 && verdictOf(L.accounts.every((a) => a.type !== 'provider')), 'accounts.list(): the provider rows ride BESIDE the accounts (providerRows) — list().accounts, which 43 hub readers walk, holds only accounts.json\'s records');
-  fs.rmSync(RDIR, { recursive: true, force: true });
+  endAndRemove(RDIR);
   const TECH = /https?:|ANTHROPIC_|OPENAI_|base[_ ]?url|\bapi\b|\benv\b|token|\bwire\b|responses|\bcli\b/i;
   const wizSrc = read('src/lib/provider-wizard.js');
   // the words screen ① DRAWS, read off the wizard's own pick block (every t('…') literal in it) + what its cards carry
@@ -1274,6 +1275,6 @@ console.log('㉑ a whole credential with no vault: the person\'s only');
   } finally { process.env.HOME = HOME1; }
 }
 
-fs.rmSync(dir, { recursive: true, force: true });
+endAndRemove(dir);
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

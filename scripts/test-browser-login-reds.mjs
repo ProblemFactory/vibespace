@@ -23,6 +23,7 @@ import { runR29LoginNails } from './fixtures/r29-login-nails.mjs';
 import { runR30LoginNails } from './fixtures/r30-login-nails.mjs';
 import { markTimedOut } from './lib/timed-out.mjs';
 import { checker } from './lib/check.mjs';
+import { endAndRemove } from './lib/folder-end.mjs';   // r18421: the folder goes once nothing is owed to it
 
 // B-21cc (the coordinator's r2491): a vault fill acts on the session's CURRENT tab, which the keeper reads from the session's own
 // `tab list` (the row marked active). These worlds have no driver session, so each watch made here gets a keeper whose
@@ -355,7 +356,7 @@ if (ok(typeof LF?.fillVaultElement === 'function', 'r22 browser-login-fill.js ex
         ok(false, 'MUTANT 5 RED (L2 secretNames-without-rev): anchor not found in vault-engine.js');
       }
     } finally {
-      fs.rmSync(dirM5, { recursive: true, force: true });
+      endAndRemove(dirM5);
     }
   }
 
@@ -452,7 +453,7 @@ if (ok(typeof LF?.fillVaultElement === 'function', 'r22 browser-login-fill.js ex
       LF.clearAllFilledSecrets?.();
       engM.close();
       await fkM.close();
-      fs.rmSync(dirM679, { recursive: true, force: true });
+      endAndRemove(dirM679);
     }
   }
 
@@ -2445,7 +2446,7 @@ if (ok(typeof LF?.fillVaultElement === 'function', 'r22 browser-login-fill.js ex
       LF_M15?.clearAllFilledSecrets?.();
       engR24.close();
       await fkR24.close();
-      fs.rmSync(dirM10, { recursive: true, force: true });
+      endAndRemove(dirM10);
     }
   }
 
