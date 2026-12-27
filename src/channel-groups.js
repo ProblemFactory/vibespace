@@ -262,7 +262,8 @@ function cleanText(text, max = CONTEXT_MAX) {
 }
 
 /** ROW B-5418, THE ROOM OF A TEAM (`team`: its Task Group; src/team-room.js): who is in it, its name and its end follow the team, and nothing here moves them → the refusal, or null */
-const ofTeam = (group, why) => (group && group.team ? err('team-room', `"${group.name}" is the room of a team: ${why}`) : null);
+const ofTeam = (group, why) => (group && group.team ? err('team-room', `"${group.name}" is the room of a team: ${why}`) : group && group.alone ? err('team-room', `"${group.name}" is where one member of a team reports to the user alone: ${ALONE_STANDS}`) : null);
+const ALONE_STANDS = 'nobody else is in it, it has its member\'s name, and it stands as long as that one is in the team';   // (`alone`: the team, src/team-room.js)
 const WHO_IS_IN = 'whoever is in the team is in it. Take somebody into the team, or out of it, and the room follows', ITS_NAME = 'it has the name of the team. Rename the team, and the room follows', ITS_END = 'it stands as long as the team does. Put the team away, and the room goes with it; what was said there stays to be read';
 const memberOf = (group, cid) => (group && Array.isArray(group.members) ? group.members.find((m) => m.member === cid) || null : null);
 const canAct = (group, by) => by === OWNER || !!memberOf(group, by);
@@ -364,6 +365,7 @@ function validateGroup(g) {
   if (!Number.isFinite(g.createdAt) || g.createdAt <= 0) return err('bad-request', 'createdAt is an epoch ms');
   if (!(g.team === undefined || g.team === null || (typeof g.team === 'string' && g.team && !g.pair))) return err('bad-request', 'team is the id of a Task Group, and no direct group has one');
   if (!(g.person === undefined || (typeof g.person === 'boolean' && !g.team))) return err('bad-request', 'person says whether the user is in a group that a team made among itself');
+  if (!(g.alone === undefined || (typeof g.alone === 'string' && g.alone && !g.team && !g.pair && g.person === undefined && Array.isArray(g.members) && g.members.length === 1))) return err('bad-request', 'alone is the id of a Task Group, and one member alone is in such a group');
   if (!Array.isArray(g.members) || (g.members.length > MEMBER_MAX && !g.team)) return err('too-many-members', `a group holds at most ${MEMBER_MAX} members`);
   const seen = new Set();
   for (const m of g.members) {
@@ -894,7 +896,7 @@ function lineFor(r, member = null, group = null) {
   return linePrefix(r, member, group) + piece(clipLine(r.text)) + filesNote(r) + awaitNote(r, member, group);
 }
 /** row B-5418: the files a report names, by their path */
-const filesNote = (r) => { const l = (r && r.raw && Array.isArray(r.raw.files) && r.raw.files) || []; return l.length ? ` [files: ${piece(clipLine(l.join(' · ')))}]` : ''; };
+const filesNote = (r) => { const l = (r && r.raw && Array.isArray(r.raw.filePaths) && r.raw.filePaths) || []; return l.length ? ` [files: ${piece(clipLine(l.join(' · ')))}]` : ''; };
 /** The words lineFor writes for a record's text (whitespace folded, cut at LINE_MAX, belted) — B-b291: the search index's
  *  witness of a cleared record is taken from these too, never only from the record's own bytes. */
 function reportWords(text) { return piece(clipLine(text)); }

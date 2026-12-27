@@ -6,6 +6,10 @@
 //   comes into the team: a row from that moment on, nothing older is handed to it · leaves: its row goes, and the log says so where nothing else did (deliveryOf reads the departures there)
 //   the team is put away or deleted: the room is archived, its log stays · it comes back: the room does, and whoever is in it still has its row as it was
 // A team gets its room with the first conversation that has an id, empty; nothing older is copied into it.
+//
+// …AND A SMALL ONE FOR EACH MEMBER (`alone`: the team), for what it reports to the person alone. It is not their talk: what the person says to a member alone is typed in its chat, and what the member answers there stands there (src/private-room.js
+// lays the two together). It is a group of one, so its log, its pages, how far the person has read it, a clear and a conversation that goes on under another id are what they are for every group. No agent sees it in its list of
+// groups, and its row there is mute, for nobody else writes in it: no turn looks there for news. The other members and the pages of before never hear of it.
 const { OWNER, isCid, memberOf, memberRow, cleanName, NAME_MAX } = require('./channel-groups.js');
 
 /** the room of a team among the groups, or null */
@@ -30,11 +34,25 @@ function settled(room, team, { at, make = () => null, nameOf = () => null } = {}
   return { group: { ...room, name, archivedAt: null, members: [...stays, ...entered.map((member) => memberRow(member, { at: from, invitedBy: null, name: called(member) }))] }, entered, left };
 }
 
-/** THE ROOMS THAT DO NOT STAND AS THEIR TEAMS HAVE THEM → [{ team: its id, room: the group's id | null, to: the team | null }]. `teams`: every team there is, also those that are put away */
+/** …and the small one of the member `cid`, by the same words. Out of the team, or the team put away: it is archived, and what was said there stays */
+function settledAlone(room, team, cid, { at, make = () => null, nameOf = () => null } = {}) {
+  const here = !!team && !team.away && isCid(cid) && (team.members || []).includes(cid), name = here ? cleanName(nameOf(cid) || '') || (room && room.name) || cid.slice(0, 8) : null;
+  if (!here) return room && !room.archivedAt ? { group: { ...room, archivedAt: at }, entered: [], left: [] } : null;
+  if (!room) return { group: { id: make(), name, alone: team.id, createdBy: OWNER, createdAt: at, pair: null, members: [memberRow(cid, { at, invitedBy: null, name, notify: 'mute' })], archivedAt: null, lastAt: at, lastText: '' }, entered: [], left: [] };
+  return room.archivedAt || room.name !== name ? { group: { ...room, name, archivedAt: null, members: [{ ...room.members[0], name }] }, entered: [], left: [] } : null;
+}
+/** where the member `cid` of that team reports to the person alone, or null */
+const aloneOf = (groups, team, cid) => Object.values(groups || {}).find((g) => g && team && g.alone === team && memberOf(g, cid)) || null;
+
+/** THE ROOMS THAT DO NOT STAND AS THEIR TEAMS HAVE THEM → [{ team: its id, room: the group's id | null, to: the team | null, alone?: the one member whose small room it is }]. `teams`: every team there is, also those that are put away */
 function due(groups, teams, { at, nameOf } = {}) {
   const rooms = new Map(Object.values(groups || {}).filter((g) => g && g.team).map((g) => [g.team, g])), there = new Set(teams.map((t) => t.id));
   const all = [...teams, ...[...rooms.keys()].filter((id) => !there.has(id)).map((id) => ({ id, gone: true }))];
-  return all.map((t) => ({ team: t.id, room: rooms.get(t.id) || null, to: t.gone ? null : t })).filter((x) => settled(x.room, x.to, { at, nameOf })).map((x) => ({ ...x, room: x.room ? x.room.id : null }));
+  const small = new Map(Object.values(groups || {}).filter((g) => g && g.alone && g.members.length).map((g) => [`${g.alone}|${g.members[0].member}`, g])), of = new Map(teams.map((t) => [t.id, t]));
+  const ones = [...teams.flatMap((t) => (t.away ? [] : [...new Set(t.members || [])].filter(isCid).map((cid) => ({ team: t.id, room: small.get(`${t.id}|${cid}`) || null, to: t, alone: cid })))),
+    ...[...small.values()].filter((g) => { const t = of.get(g.alone); return !t || t.away || !(t.members || []).includes(g.members[0].member); }).map((g) => ({ team: g.alone, room: g, to: of.get(g.alone) || null, alone: g.members[0].member }))];
+  return [...all.map((t) => ({ team: t.id, room: rooms.get(t.id) || null, to: t.gone ? null : t })).filter((x) => settled(x.room, x.to, { at, nameOf })), ...ones.filter((x) => settledAlone(x.room, x.to, x.alone, { at, nameOf }))]
+    .map((x) => ({ ...x, room: x.room ? x.room.id : null }));
 }
 
-module.exports = { roomOf, nameFor, settled, due };
+module.exports = { roomOf, aloneOf, nameFor, settled, settledAlone, due };

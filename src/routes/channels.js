@@ -1685,7 +1685,7 @@ function groupReply(res, r) {
   return res.status(status).json({ error: (r && r.error) || 'refused', code, ...(r && Number.isFinite(r.wakes) ? { wakes: r.wakes } : {}), ...(r && r.group && (code === 'wake-count-mismatch' || code === 'unknown-mention' || code === 'ambiguous-mention') ? { group: r.group } : {}), ...(r && (code === 'unknown-mention' || code === 'ambiguous-mention') ? { token: r.token || '', candidates: r.candidates || [] } : {}) });
 }
 router.get('/api/channel-groups', (req, res) => {
-  try { forHost(req); res.json({ groups: groupsEngine().list() }); } catch (e) { fail(res, e); }
+  try { forHost(req); const ge = groupsEngine(); res.json({ groups: ge.list(), alone: ge.aloneList() }); } catch (e) { fail(res, e); }   // `alone`: where each member of a team reports to the person alone (row B-5418)
 });
 /** The live agent sessions the owner may add to a group (New group /
  *  Invite…): `{sessions:[{cid, name, groups}]}` — structure, the dialog words it. */

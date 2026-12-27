@@ -314,7 +314,7 @@ function create({
     const nf = { ok: false, code: 'not-found', error: `no group "${r}" you belong to (vibespace-msg groups lists yours)` };
     if (!r) return nf;
     if (G.isGroupId(r)) { const g = getGroup(r); return g && mine(g) && (archived || !g.archivedAt) ? { ok: true, group: g } : nf; }
-    const hits = Object.values(all()).filter((g) => !g.archivedAt && mine(g) && g.name === r);
+    const hits = Object.values(all()).filter((g) => !g.archivedAt && !g.alone && mine(g) && g.name === r);
     if (!hits.length) return nf;
     if (hits.length > 1) return { ok: false, code: 'ambiguous', candidates: hits.map((g) => ({ name: g.name, groupId: g.id })), error: `ambiguous group name "${r}" — ${hits.length} of your groups are called that: ${hits.map((g) => g.id).join(', ')}; name one by its id` };
     return { ok: true, group: hits[0] };
@@ -365,7 +365,7 @@ function create({
     return {
       // verify r1 F3 (lane peer-census): the name leaves the store through the belt — a group named before the line
       // rule (or by any writer that skipped cleanName) is judged on its way out, like every member name (displayName)
-      id: g.id, name: agentText(g.name, { kind: 'line', max: G.NAME_MAX * 4 }), ...(g.team ? { team: g.team } : {}), ...(typeof g.person === 'boolean' ? { person: g.person } : {}), ...(G.ofOneTeam(g) ? { taker: takerIn(g) } : {}), pair: g.pair ? g.pair.slice() : null, createdBy: g.createdBy, createdAt: g.createdAt,
+      id: g.id, name: g.alone ? displayName(g, g.members[0].member) : agentText(g.name, { kind: 'line', max: G.NAME_MAX * 4 }), ...(g.team ? { team: g.team } : {}), ...(g.alone ? { alone: g.alone } : {}), ...(typeof g.person === 'boolean' ? { person: g.person } : {}), ...(G.ofOneTeam(g) ? { taker: takerIn(g) } : {}), pair: g.pair ? g.pair.slice() : null, createdBy: g.createdBy, createdAt: g.createdAt,
       archivedAt: g.archivedAt || null, lastAt: g.lastAt || g.createdAt, lastText: g.lastText || '', lastRaw: g.lastRaw || null, lastCleared: !!g.lastCleared, // lastCleared: the last line IS the cleared sentence (a client words it)
       // lane group-pending (2026-10-01): the member's report MARKER rides the view — the window's line under every
       // message ("waiting for beta's next turn" / "read by beta") and the CLI's trailing clause are judged off it
@@ -466,7 +466,8 @@ function create({
   }
   /** what stands of such a start, on the member's row: told while it is not running, or runs and was not told */
   const startOf = (g, cid) => { const s = roomStarts.of(g.id, cid); return s && (s.state === 'starting' || s.started || !sessionOf(cid)) ? { start: s } : {}; };
-  const list = () => inPass(() => Object.values(all()).map((g) => ({ ...view(g), unread: ownerUnread(g) })).sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0)));
+  const listed = (is) => inPass(() => Object.values(all()).filter((g) => !!g.alone === is).map((g) => ({ ...view(g), unread: ownerUnread(g) })).sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0)));
+  const list = () => listed(false), aloneList = () => listed(true);   // row B-5418: where a member of a team reports to the person alone is no group among the others (src/team-room.js); a page of before never hears of them
   const pendingChanged = () => { try { onPending(); } catch (e) { log.warn && log.warn('[groups] pending hook failed:', e && e.message); } };
   // the .197 integration (redact × group-report-card): ONE options shape carries both lanes' third parameters — the
   // cleared-record facts ("Clear content…") and the pending-strip flag (the roster call passes { pending: false })
@@ -476,10 +477,10 @@ function create({
   const takenDrawn = (gid, taken) => { const g = getGroup(gid); return g && g.takenBack ? G.takenBackOf(g, new Set([...Object.keys(g.takenBack).slice(-TAKEN_DRAWN), ...taken])) : null; };
   function announce(changed, messages, cleared = null, { pending = true, taken = [] } = {}) {
     try {
-      const groups = list();
-      for (const g of groups) { rosterSig.set(g.id, sigOfView(g)); const tb = changed.includes(g.id) ? takenDrawn(g.id, taken) : null; if (tb) g.takenBack = tb; }
+      const groups = list(), alone = aloneList();
+      for (const g of [...groups, ...alone]) { rosterSig.set(g.id, sigOfView(g)); const tb = changed.includes(g.id) ? takenDrawn(g.id, taken) : null; if (tb) g.takenBack = tb; }
       // `cleared` (2026-09-28): the records a clear replaced, AS CLEARED — a window patches its row in place
-      broadcast({ type: 'channel-groups-updated', changed, groups, ...(messages && messages.length ? { messages } : {}), ...(cleared && cleared.length ? { cleared } : {}) });
+      broadcast({ type: 'channel-groups-updated', changed, groups, alone, ...(messages && messages.length ? { messages } : {}), ...(cleared && cleared.length ? { cleared } : {}) });
     }
     catch (e) { log.warn && log.warn('[groups] broadcast failed:', e && e.message); }
     if (pending) pendingChanged();   // a post / a membership or notify change moves what waits for a member (never a roster rename — noteRoster)
@@ -1838,7 +1839,7 @@ function create({
       // names), so the panel repaints before its next click instead of
       // counting against the names it drew (a renamed member = 409 for ever)
       if (refusal) return { ...refusal, group: view(g) };
-      const cur = G.memberOf(g, from), unasked = from === G.OWNER ? null : tooSoon(g, cur, { named: mentions.length > 0, told: !!told }); if (unasked) return { ...unasked, group: view(g) };
+      const cur = G.memberOf(g, from), unasked = from === G.OWNER ? (g.alone ? { ok: false, code: 'in-its-chat', error: 'what the user says to this member alone is typed in its own chat: nothing was sent' } : null) : tooSoon(g, cur, { named: mentions.length > 0, told: !!told }); if (unasked) return { ...unasked, group: view(g) };
       if (told && !G.personIn(g)) { ownerSaw(gr, g); g.person = true; came = await appendIn(g, personLine(g, from, true)); }   // …and the person is brought in by it
       if (cur) cur.name = displayName(g, from);   // refresh the snapshot the report prints when the session is gone
       // B-eba8: an AGENT asks to be woken by the first reply (the owner is woken by nothing — never an await)
@@ -1868,19 +1869,21 @@ function create({
   /** ROW B-5418, the owner's word: A MEMBER SPEAKS FIRST TO THE PERSON ONLY WITH THE RIGHT, AND EVERYBODY MAY ANSWER. In the room of the whole team a line that names no member is for the person; in a group of its own a team talks as it likes, and only
    *  bringing the person in is speaking first. Asked in the very write, for a right may have gone meanwhile → a refusal | null: it may */
   function tooSoon(g, m, { named, told }) {
-    if (g.team ? named || (m && m.answers > 0) : !told || G.personIn(g)) return null;
-    const team = g.team || teamOf(m.member); let may = null, lead = null; try { may = speaksFirst(team, m.member); lead = leadNow(team); } catch { /* nobody can say */ } if (may) return null;
+    if (g.alone) { const at = Number((chatOf(m.member) || {})._userInputAt) || 0; if (at > (Number(m.answersFrom) || 0)) { m.answersFrom = at; m.answers = ROOM_OWED.ANSWERS_MAX; } }   // (whoever the person wrote to in its own chat may answer here too, as often as in a group)
+    if (g.team || g.alone ? (named && !g.alone) || (m && m.answers > 0) : !told || G.personIn(g)) return null;
+    const team = g.team || g.alone || teamOf(m.member); let may = null, lead = null; try { may = speaksFirst(team, m.member); lead = leadNow(team); } catch { /* nobody can say */ } if (may) return null;
     if (may === null) return { ok: false, code: 'not-ready', error: 'who may speak first to the user in this team cannot be told now: nothing was sent, ask again in a moment' };
-    return { ok: false, code: 'no-right', error: `${g.team ? 'in the room of the whole team a line that names no member is for the user, and the user wrote nothing to you there that waits for an answer' : 'the user is not in this group'}. To speak first to the user is a right in a team ("report"), and this conversation does not have it: nothing was sent. ${lead ? `Tell your lead: vibespace-msg send ${lead} "..."` : 'Nobody leads this team now'}${g.team ? ', or name the member it is for with @' : ''}` };
+    return { ok: false, code: 'no-right', error: `${g.team ? 'in the room of the whole team a line that names no member is for the user, and the user wrote nothing to you there that waits for an answer' : g.alone ? 'the user wrote nothing in your own chat that waits for an answer' : 'the user is not in this group'}. To speak first to the user is a right in a team ("report"), and this conversation does not have it: nothing was sent. ${lead ? `Tell your lead: vibespace-msg send ${lead} "..."` : 'Nobody leads this team now'}${g.team ? ', or name the member it is for with @' : ''}` };
   }
-  /** ROW B-5418: A REPORT TO THE PERSON, by an agent of a team (data/bin/vibespace-team report). `to`: "team" = the room of the whole team, or a group that the team's members made among themselves, by its id or name. It is a line of that group: it wakes
+  /** ROW B-5418: A REPORT TO THE PERSON, by an agent of a team (data/bin/vibespace-team report). `to`: "team" = the room of the whole team, "user" = the person alone (its own small group, src/team-room.js), or a group that the team's members made among themselves, by its id or name. It is a line of that group: it wakes
    *  nobody, an @ in it calls nobody, it names its files by their paths (nobody here reads them), and it brings the person in where the person is not */
   async function report({ from, to, text, files = [], host = null } = {}) {
     const team = teamOf(from) || null, ref = String(to || '').trim(); if (!team) return { ok: false, code: 'not-in-team', error: 'this conversation is in no team that is at work: nothing was sent' };
     let g = null; if (ref === 'team') { g = Object.values(all()).find((x) => x.team === team && !x.archivedAt && G.memberOf(x, from)) || null; if (!g) return { ok: false, code: 'not-ready', error: 'the room of the whole team is not there yet: nothing was sent, ask again in a moment' }; }
-    else { const rg = resolveGroup(ref, from); if (!rg.ok) return rg; g = rg.group; if (!G.ofOneTeam(g)) return { ok: false, code: 'not-of-team', error: `"${g.name}" is no group of your team alone, and the user is in it as in any other: vibespace-msg send ${g.id} "..." says it there. Nothing was sent` }; }
+    else if (ref === 'user') { g = ROOM.aloneOf(all(), team, from); if (!g || g.archivedAt) return { ok: false, code: 'not-ready', error: 'where you report to the user alone is not there yet: nothing was sent, ask again in a moment' }; }
+    else { const rg = resolveGroup(ref, from); if (!rg.ok) return rg; g = rg.group; if (!G.ofOneTeam(g) && !g.alone) return { ok: false, code: 'not-of-team', error: `"${g.name}" is no group of your team alone, and the user is in it as in any other: vibespace-msg send ${g.id} "..." says it there. Nothing was sent` }; }
     const paths = files.map((f) => belt.maskForSink(String(f), { dataDir, message: true }));
-    return post({ group: g.id, from, text, report: { ...(paths.length ? { files: paths, ...(host ? { host } : {}) } : {}) } });
+    return post({ group: g.id, from, text, report: { ...(paths.length ? { filePaths: paths, ...(host ? { host } : {}) } : {}) } });
   }
   /** row B-5418: one more of its kind between two of a team, in the group's own record and in this very write. A count that fails takes no message with it */
   function countTalk(g, rec, mentions, handed) {
@@ -1992,7 +1995,7 @@ function create({
       const atE = Number(entry.at) || when;
       for (const g of Object.values(gr.groups)) {
         const m = G.memberOf(g, cid);
-        if (!m || g.archivedAt) continue;
+        if (!m || g.archivedAt || g.alone) continue;
         if (!g.pair && prev && prev.why === why) continue;   // already said in this group
         const since = Number.isFinite(m.reportedUpTo) ? m.reportedUpTo : m.joinedAt - 1;
         const take = unreceivedFor(g, cid);   // the unread count's rule (r8, F3): a muted member's messages were not delivered either; its record filter too (r9, F3′)
@@ -2025,7 +2028,7 @@ function create({
     const rooms = [], recs = [];
     await store.groups.update(async (gr) => {
       for (const x of ROOM.due(gr.groups, teams, { at: now(), nameOf: calledNow })) {
-        const s = ROOM.settled(x.room ? gr.groups[x.room] : null, x.to, { at: now(), nameOf: calledNow, make: () => { let id; do { id = G.newGroupId(rand()); } while (gr.groups[id]); return id; } }), g = s.group, was = gr.groups[g.id];
+        const how = { at: now(), nameOf: calledNow, make: () => { let id; do { id = G.newGroupId(rand()); } while (gr.groups[id]); return id; } }, stood = x.room ? gr.groups[x.room] : null, s = x.alone ? ROOM.settledAlone(stood, x.to, x.alone, how) : ROOM.settled(stood, x.to, how), g = s.group, was = gr.groups[g.id];
         gr.groups[g.id] = g; rooms.push(g.id); if (!was) ownerSaw(gr, g);
         for (const cid of s.left) {
           if (endedOf(cid)) continue;
@@ -2081,7 +2084,7 @@ function create({
     if (groupsPaused()) { sayGroupsPaused(); followAtRead(); return { inGroups: 0, held: true, whenRead: (fn) => store.whenRead && store.whenRead(GROUP_FAMILIES, fn) }; }
     const due = ids ? ids.owes(store.groups.live()) : [], upTo = due.findLastIndex((c) => c.from === from && c.to === to) + 1;   // (two changes in one hold: its rows have the first id still; what changed after this one says nothing of it)
     const names = [...due.slice(0, upTo).reduceRight((of, c) => (of.has(c.to) ? of.add(c.from) : of), new Set([from]))];
-    const inGroups = Object.values(all()).filter((g) => names.some((id) => G.memberOf(g, id))).length;
+    const inGroups = Object.values(all()).filter((g) => !g.alone && names.some((id) => G.memberOf(g, id))).length;
     if (ids) followIds(); else askStep([{ from, to }], (gr) => (goesOn(gr, from, to) ? undefined : store.groups.unchanged));
     return { inGroups };
   }
@@ -2854,7 +2857,7 @@ function create({
     const out = [];
     for (const g of Object.values(all())) {
       const m = G.memberOf(g, cid);
-      if (!m) continue;
+      if (!m || g.alone) continue;
       const unread = unreadFor(g, cid, memberSince(m));
       out.push({ ...view(g), unread, notify: m.notify });
     }
@@ -3110,6 +3113,7 @@ function create({
     readWaiting: ['refused', 'async', 'what waits for a conversation — refused, so the wait-watch’s reading fails and it ends nothing (never an empty answer)'],
     waitingReads: ['refused', 'sync', 'refused while paused (no allow row): the reading counters only'],
     list: ['refused', 'sync', 'the owner’s / an agent’s group list — an empty list would read as «no groups»'],
+    aloneList: ['refused', 'sync', 'where the members of teams report to the person alone — an empty list would read as «nothing was said»'],
     listFor: ['refused', 'sync', 'an agent’s groups — an empty list would read as «you are in no group»'],
     markRead: ['refused', 'async', 'a read mark: a groups.json write'],
     liveRoster: ['allow', 'sync', 'the live sessions (not a held family): the same answer held or not'],
@@ -3158,7 +3162,7 @@ function create({
     pausedState: () => (groupsPaused() ? { code: 'store-blocked', error: groupsPausedWords(), held: store.heldOf(GROUP_FAMILIES) } : null),
     onConversationEnded, onConversationRevived, conversationMoved, standsAs, sweepEnded, settleRooms, endedOf, endedRefusal,
     readWaiting, waitingReads: () => waitReads,   // lane queued-is-not-woke laws 2 + 3, shape C: the reading (src/server/wait-watch.js)
-    list, listFor, markRead, liveRoster, pacerFor, noteRoster, get: (id) => { const g = getGroup(id); return g ? view(g, null) : null; }, resolveGroup, resolveMember, resolveTarget, reach,
+    list, aloneList, listFor, markRead, liveRoster, pacerFor, noteRoster, get: (id) => { const g = getGroup(id); return g ? view(g, null) : null; }, resolveGroup, resolveMember, resolveTarget, reach,
     sharesGroup, dispatchLedger,   // lane worker-dispatch verify r1 ④ / ②
     create: createGroup, invite, leave: (o) => remove({ ...o, kick: false }), kick: (o) => remove({ ...o, kick: true }),
     rename: renameGroup, archive: archiveGroup, setPerson, setNotify, post, report, sendToAgent, findPair, findOrCreatePair, wake: wakeOrPark, readPage, logsReady, takeBack, ownUnread, takenBackWhole, talkIn, clearMessages, clearedCopies, clearedCopiesAsync,

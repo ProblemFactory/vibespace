@@ -270,10 +270,10 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
   /** SOMETHING FOR THE PERSON, said in the room of the whole team or in a group of its members. The right to speak first is judged where the line is written; whom the person wrote to may answer without it */
   async function report({ to = null, text = '', files = [] } = {}, caller) {
     const w = where(caller); if (!w.ok) return w;
-    if (!String(to || '').trim()) return no('bad_args', 'say where: "team" is the room of the whole team, or a group of its members by its id or its name (vibespace-msg groups)');
+    if (!String(to || '').trim()) return no('bad_args', 'say where: "team" is the room of the whole team, "user" the user alone, or a group of its members by its id or its name (vibespace-msg groups)');
     if (!String(text).trim()) return no('bad_args', 'the report has no words in it: nothing was sent');
     const hit = liveOf(w.me), r = await say({ from: conversationOf(w.me), to, text, files, host: (hit && hit.s.hostId) || null }) || {};
-    return r.ok ? { ok: true, group: { id: r.group.id, name: belt(r.group.name, 200), ...(r.group.team ? { team: true } : {}) }, at: r.message.at, ...(r.brought ? { brought: true } : {}), ...(files.length ? { files: files.length } : {}), ...((r.masked || []).length ? { masked: r.masked.length } : {}) } : no(String(r.code || 'failed').replace(/-/g, '_'), belt(r.error || 'the message groups gave no reason', 700));
+    return r.ok ? { ok: true, group: { id: r.group.id, name: belt(r.group.name, 200), ...(r.group.team ? { team: true } : r.group.alone ? { alone: true } : {}) }, at: r.message.at, ...(r.brought ? { brought: true } : {}), ...(files.length ? { files: files.length } : {}), ...((r.masked || []).length ? { masked: r.masked.length } : {}) } : no(String(r.code || 'failed').replace(/-/g, '_'), belt(r.error || 'the message groups gave no reason', 700));
   }
 
   /** HOW MUCH THEY WROTE TO EACH OTHER in the last seven days (src/team-talk.js), for whoever may see the counts: the lead of everybody, another of the members its right is over, each with all whom that one wrote to → { talk: [{ a, b,

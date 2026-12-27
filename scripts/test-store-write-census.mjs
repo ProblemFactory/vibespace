@@ -1634,7 +1634,7 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
           ["src/routes/browser.js", "{ taskIds: String(req.query?.taskIds || '').split(", 1, "named"],
           ["src/routes/browser.js", "{ taskIds }", 1, "named"],
           ["src/routes/browser.js", "{ session: s, sessionId: h.sessionId, browserKey: ", 1, "user"],
-          ["src/routes/channels.js", "{ groups: groupsEngine().list() }", 1, "answer"],
+          ["src/routes/channels.js", "{ groups: ge.list(), alone: ge.aloneList() }", 1, "answer"],
           ["src/routes/persistence.js", "{ count: Object.keys(state?.customNames || {}).len", 1, "other"],
           ["src/routes/vault.js", "{ sessions: [], groups: [] }", 1, "answer"],
           ["src/routes/vault.js", "{ conversationId: caller.conversationId, groups: c", 1, "narrows"],
