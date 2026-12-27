@@ -85,8 +85,8 @@ console.log('— ③ THE READING');
   ok(w.looked() === 0 && w.says('t1') === null, 'before the list\'s first word nothing is read');
   await w.start(); const first = w.looked();
   ok(same(['t1', 't2', 'c1', 'f1', 'x1'].map(w.says), ['working', 'idle', null, null, null]) && !!a && !!b && !!chat && !!far && !!cx, 'after a start each Claude terminal of this computer is read; a chat, a terminal of a paired machine and a Codex one are not known', ['t1', 't2', 'c1', 'f1', 'x1'].map(w.says));
-  await w.writes('t2', 'busy'); const one = w.looked() - first;
-  ok(w.says('t2') === 'working' && one === 1 && w.watches() === 1, 'a record that changed is read, that one and no other, by one watch of the folder', { one, watches: w.watches() });
+  const n = w.pc.reads.length; await w.writes('t2', 'busy'); const mine = w.pc.reads.slice(n).filter((f) => f.includes('/sessions/'));
+  ok(w.says('t2') === 'working' && first > 0 && same([...new Set(mine)], [w.pc.lockFile(b.program)]) && w.watches() === 1, 'a record that changed is read, that one and no other, by one watch of the folder', { mine, watches: w.watches() });
   const still = w.looked(); for (let i = 0; i < 30; i++) { w.one.note(); await w.settle(20 * 1000); }
   const every = hubWith('if (door && door.polled) inTurn(slowLook);', 'inTurn(slowLook);', 'every-record'), r = world({ BY: every }); r.open('t1'); await r.writes('t1', 'busy', undefined, { silent: true }); await r.start(); const was = r.looked(); await r.settle(10 * MIN);
   ok(w.looked() === still && r.looked() - was > 20, 'ten minutes in which no program writes, with the list told anew thirty times: no record is read (RED: a clock that reads them all)', { read: w.looked() - still, red: r.looked() - was });
@@ -132,7 +132,7 @@ console.log('— ⑤ THE ITEM');
 }
 {
   const told = async (words, by = HUB) => { const w = world({ BY: by }); w.open('t1'); await w.writes('t1', ...words, { silent: true }); await w.start(); await w.settle(5 * MIN); return w.items().length; };
-  const now = [await told(['idle']), await told(['busy']), await told(['waiting', 'dialog open']), await told(['waiting', 'a new thing']), await told(['resting'])], red = await told(['waiting', 'dialog open'], hubOver("kind: 'dialog', tells: false", "kind: 'dialog', tells: true", 'menu-tells'));
+  const now = [await told(['idle']), await told(['busy']), await told(['waiting', 'dialog open']), await told(['waiting', 'a new thing']), await told(['resting'])], red = await told(['waiting', 'dialog open'], hubOver("kind: 'dialog', tells: false", "kind: 'input', tells: true", 'menu-tells'));
   ok(same(now, [0, 0, 0, 0, 0]) && red === 1, 'an idle prompt is no wait; nor is work, a menu that the person opened themselves, or a word nobody knows (RED: the menu told)', { now, red });
   // a helper in the background asks while the main turn is at rest: the program writes the wait over its idle word
   const w = world(); w.open('t1'); await w.writes('t1', 'idle', undefined, { silent: true }); await w.start(); await w.settle(3 * MIN); await w.writes('t1', 'waiting', 'permission prompt'); await w.settle(MIN); ok(w.says('t1') === 'waiting permission' && same(w.items(), ['open']), 'a helper in the background asks for a permission while the turn is at rest: it waits, and is told');

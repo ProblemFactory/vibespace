@@ -504,17 +504,17 @@ class Sidebar {
 
     this._sessionDigest = '';
     app.ws.onGlobal((msg) => {
-      if (msg.type === 'active-sessions') { this._webuiSessions = msg.sessions; this._mergeAndRender(); patchStashHints(this.listEl, msg.sessions); this._saysMoved(); try { this._followPins(msg.sessions); } catch { } try { this.app?._followResumed?.(msg.sessions); } catch { } }   // the "N waiting" hint: patched in place, never a re-render; the manager design's piece 4: an ENDED window turns live in its row when its conversation runs again (session-lifecycle _followResumed)
+      if (msg.type === 'active-sessions') { this._webuiSessions = msg.sessions; this._mergeAndRender(); patchStashHints(this.listEl, msg.sessions); try { this._followPins(msg.sessions); } catch { } try { this.app?._followResumed?.(msg.sessions); } catch { } }   // the "N waiting" hint: patched in place, never a re-render; the manager design's piece 4: an ENDED window turns live in its row when its conversation runs again (session-lifecycle _followResumed)
     });
     this._poll();
   }
 
-  /** row B-1c52: a terminal works or rests: its chip alone is drawn again; with a state filter on, the board is (the row may come or go) */
+  /** row B-1c52: a terminal works or rests, and nothing else of the list moved: its chip alone is drawn again; with a state filter on, the board is (the row may come or go) */
   _saysMoved() {
     const rows = this._allSessions || [], sig = rows.map((s) => (s.says && s.webuiId ? `${s.webuiId}:${s.says.is}` : '')).filter(Boolean).join();
     if (sig === this._saysSig) return;
-    const was = this._saysSig; this._saysSig = sig;
-    if (was !== undefined && this._activeTab === 'tasks' && this._boardView === 'tasks' && this._taskViewStatusFilter?.length) { this._render(); return; }
+    this._saysSig = sig;
+    if (this._activeTab === 'tasks' && this._boardView === 'tasks' && this._taskViewStatusFilter?.length) { this._render(); return; }
     patchSays(this.listEl, rows, (card, s) => paintStateChip(card, s, this));
   }
 
@@ -1466,7 +1466,7 @@ class Sidebar {
     // the render gate too — a new payload key must choose gate-or-carry there.
     // r11158 hunt: `moving` (a stopped row whose move is not finished — the card's «Move not finished» line) gates the render too
     const digest = JSON.stringify(this._allSessions.map(s => `${this._getSessionStateKey(s)}:${s.status}:${s.name || ''}:${s.webuiName || ''}:${s.webuiId || ''}:${s.runsIn || ''}:${s.agentKind || 'primary'}:${s.agentRole || ''}:${s.agentNickname || ''}:${s.moving === true ? 'moving' : ''}:${s.pidStart || ''}${liveFactsDigestPart(s)}`).sort());
-    if (digest === this._sessionDigest) return;
+    if (digest === this._sessionDigest) { this._saysMoved?.(); return; }   // row B-1c52: a terminal's word alone moved
     this._sessionDigest = digest;
     this._updateBackendFilterBtn(document.getElementById('backend-filter'));
     this._renderAgentKindQuickTabs();
