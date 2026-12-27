@@ -313,6 +313,7 @@ const SESSION_NO_CARD = [
   ["_idThere", "one word: 'waiting', or why nobody asks a paired machine for its conversation any more (row B-8656)"],
   ["_compactedAt", "a time in ms"],
   ["_compactedBy", "a record uuid of the stream"],
+  ["_compactionHeard", "a codex item id and a time"],
   ["_copyMark", "a time in ms"],
   ["_copyStood", "a yes or no"],
   ["_copyPaged", "a yes or no"],

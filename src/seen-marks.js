@@ -94,6 +94,7 @@ function marksOf(s, version, key) {
     toolsIntro: s && s._toolsIntroSeen ? String(version || '') : null,
     mgrIntro: s && s._mgrIntroSeen ? String(version || '') : null,
     jobsTs: finiteOrNull(s && s._jobsEventsSeenTs),
+    ...(s && shortStr(s._compactionHeard, 200) ? { compacted: s._compactionHeard } : {}),
   };
 }
 
@@ -122,6 +123,7 @@ function restoreMarks(raw, version) {
     _mgrIntroSeen: !!v && raw.mgrIntro === v,
     _jobsEventsSeenTs: finiteOrNull(raw.jobsTs) || undefined,
     _marksRestored: Object.keys(groupSeenAt).length > 0,
+    ...(shortStr(raw.compacted, 200) ? { _compactionHeard: raw.compacted } : {}),
   };
   return out;
 }
@@ -140,4 +142,13 @@ function forget(s, ids = null, { taught = false } = {}) {
   return n > 0;
 }
 
-module.exports = { MARKS_VERSION, MAX_GROUPS, SNAP_MAX_ITEMS, SNAP_MAX_BYTES, sigDigest, isSigDigest, liveSig, liteSnap, marksOf, restoreMarks, forget };
+/** …AND WHERE A CONVERSATION'S OWN RECORDS TELL OF ITS COMPACTION (主开发 r18315: a Codex chat, whose start call comes a turn late and is answered to nobody). `which`: the program's id of it and the moment
+ *  its record was written (some ids are numbers that begin anew); ONCE A COMPACTION: that is kept and saved with the marks, so the same record again, out of a stream that stood still or behind a restart of the hub, takes back nothing told since. → whether it was a new one (the caller writes the marks) */
+function compacted(s, which) {
+  if (!s || !shortStr(which, 200) || s._compactionHeard === which) return false;
+  s._compactionHeard = which;
+  forget(s, null, { taught: true });
+  return true;
+}
+
+module.exports = { MARKS_VERSION, MAX_GROUPS, SNAP_MAX_ITEMS, SNAP_MAX_BYTES, sigDigest, isSigDigest, liveSig, liteSnap, marksOf, restoreMarks, forget, compacted };

@@ -870,13 +870,16 @@ function pendingPreambleBytes(sessionObj) {
  *  context is switched off meanwhile too), and what is taught once a conversation. ONCE A CALL, as it comes in: the start may wait, and what a prompt tells in between stays told. The hook names the source;
  *  a remote helper from before 2.369.459 names none, and any start of its may be a compaction's: there the groups are forgotten and not what is taught once (that would be said again at every resume). A
  *  window in doubt is another's but for the conversation it was in: its marks speak of that one. (A chat is not asked whose call it is: a program its agent runs may make it tell its groups once more.)
+ *  A harness that throws a start's answer away (Codex) tells of its compaction by this call all the same in a terminal, before that turn's prompt hook. In a chat of its the call comes behind the wrapper's own ask of that
+ *  turn, one too late: there its record says it (src/server/stdout/codex-events.js), and this call says nothing.
  *  `stood`: the groups' marks as the call came in */
 const startBegan = new WeakMap();
 function startCameIn(req, s, id) {
   if (startBegan.has(req)) return;
   const call = WS.callOf(req.headers) || {}, src = call.source, gone = src === 'compact' || src === 'clear', who = standing().answers(req, s), n = WS.nobodyOf(s);
   const own = who === 'own' || (gone && !!n && n.was === call.id);
-  if ((gone || !src) && own && honoursSessionStart(s) && SEEN.forget(s, null, { taught: gone })) persistSeenMarks(s, sessionStatusKey(s, id));
+  if (gone && own && hookOutputHonoured(s)) TC.untell(s);   // …nor is what a confirm still to come would mark
+  if ((gone ? hookOutputHonoured(s) : !src && honoursSessionStart(s)) && own && SEEN.forget(s, null, { taught: gone })) persistSeenMarks(s, sessionStatusKey(s, id));
   startBegan.set(req, { ...(s._groupSeenAt || {}) });
 }
 

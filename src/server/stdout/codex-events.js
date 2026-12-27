@@ -16,6 +16,7 @@ const { codexErrorEnum } = require('../../harnesses/codex-quota.js'); // lane au
 const { acked, linkStateOf, withAge } = require('../../server/input-road.js'); // the wrapper's word that it read a line (主开发 r15374: a press counts from it)
 const { notSaved } = require('../../server/press-road.js');   // the words beside a mode's yes when its record is not on disk (主开发 r15762)
 const { activityCode } = require('../../turn-state.js');   // PURE: which sentence the line over the input box is (r18136)
+const SEEN = require('../../seen-marks.js'), { untell } = require('../../turn-carry.js');   // what the agent counts as told, and what of it a compaction takes (主开发 r18315)
 
 const protocol = 'codex-events';
 
@@ -267,6 +268,13 @@ function create({ engine, deliverRef, permissionRulesRef }) {
               if (evType === 'queue_changed') { try { const qc = session.backendSessionId || session.claudeSessionId; if (qc) deliverRef?.noteQueueItems?.(qc, payload.items, { fresh: payload.fresh === true, read: payload.read === true, keeps: true, session }); } catch (e) { console.warn(`[deliver] ${id}: queue note failed: ${e.message}`); } }
               // B-0ec4: the wrapper's own answer to a queue edit — a frame its sender takes back is taken, or had already started, by THIS word
               else if (evType === 'queue_op_result') { try { const qc = session.backendSessionId || session.claudeSessionId; if (qc) deliverRef?.noteQueueOp?.(qc, payload); } catch (e) { console.warn(`[deliver] ${id}: queue answer note failed: ${(e && (e.code || e.name)) || 'an error'}`); } }
+              // 主开发 r18315: A COMPACTION TOOK THE TASK GROUPS' TEXTS OUT OF THE THREAD (Codex keeps the person's messages and a summary; ours are a developer's), so nothing counts as told from here on and the next turn tells it
+              // again, as behind one of Claude's (src/agent-routes.js startCameIn). The program's own word at its END, once a compaction; an older wrapper's `rpc` was said as it was asked for. Not judged by its age: a record out of a stream
+              // that stood still tells of a compaction all the same, and the hub was asked meanwhile. IN THE MIDDLE of a turn: the rest of that turn goes without them
+              else if (evType === 'context_compacted' && payload.source === 'item' && payload.item_id && SEEN.compacted(session, `${payload.item_id} ${msg.timestamp || ''}`)) {
+                untell(session);
+                if (session.sockName) { try { writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), seenMarks: SEEN.marksOf(session) }); } catch (e) { console.warn(`[inject] ${id}: that a compaction took what was told is not saved (${(e && (e.code || e.name)) || 'an error'}): a restart of VibeSpace before the next turn takes it as told`); } }
+              }
               else if (evType === 'rewind_answer') { if (!session.host && payload.result && payload.result.path) noteCodexTakenBack([payload.result.path]); }   // B-437e unit 3a: the file the conversation goes on in, known at once (a paired machine's comes with its fetch)
               else if (evType === 'goal_updated' && payload.goal) {
                 session._goal = payload.goal.objective || null;

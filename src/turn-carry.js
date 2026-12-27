@@ -399,10 +399,14 @@ function leave(s, { log = console.log } = {}) {
   if (s) s._carry = null;
   return all.length;
 }
+/** A COMPACTION TOOK THE TEXTS OF A DELIVERY WHOSE CONFIRM MAY STILL COME (主开发 r18315): laid in before it, they are gone with the rest, so that confirm marks none of them as told. What is news and is told once (a message, a notice, the
+ *  end of a job) moves with its confirm as ever: it was read */
+const STANDING = new Set(['task-full', 'task-delta', 'tools-intro', 'manager-intro', 'preamble']);
+function untell(s) { for (const p of Object.values((s && s._carry) || {})) if (p) p.staged = p.staged.filter((x) => !STANDING.has(x.kind)); }
 /** TEST SEAM: what a NEW process starts with — no unconfirmed delivery in memory, no ledger (an in-process test stands for
  *  two processes on one data dir; production never calls it) */
 function _newProcess() { for (const b of [...liveBooks]) b.stop(); byConversation.clear(); ledger.clear(); }
 /** the session's delivery still waiting for its confirm (tests, the census) */
 const pendingOf = (s, route = 'UserPromptSubmit') => { const p = s && s._carry ? s._carry[route] : null; return p ? { id: p.id, kinds: p.kinds.slice(), route: p.route, turn: p.turn } : null; };
 
-module.exports = { RIDERS, LEGACY, CONFIRM_HEADER, SENT_HEADER, CONFIRM_ROUTE, HOOK_FETCH_MS, AGAIN_LINE, RESTART_LINE, OUTSTANDING_MAX_ROWS, OUTSTANDING_MAX_AGE_MS, OUTSTANDING_MAX_BYTES, LIMITS, CLAIM_TAG, createOutstanding, legacyCarry, confirmable, sentAt, open, confirm, leave, pendingOf, notCarriedLine, _fault: FAULT, _newProcess };
+module.exports = { RIDERS, LEGACY, CONFIRM_HEADER, SENT_HEADER, CONFIRM_ROUTE, HOOK_FETCH_MS, AGAIN_LINE, RESTART_LINE, OUTSTANDING_MAX_ROWS, OUTSTANDING_MAX_AGE_MS, OUTSTANDING_MAX_BYTES, LIMITS, CLAIM_TAG, createOutstanding, legacyCarry, confirmable, sentAt, open, confirm, leave, untell, pendingOf, notCarriedLine, _fault: FAULT, _newProcess };

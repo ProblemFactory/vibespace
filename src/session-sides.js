@@ -56,7 +56,7 @@ const FIELDS = {
   conversation: words(`
     _nameExplicit _msgReachability _autoResume _channelTouches _groupCards _artifacts _helperArtifacts _helperAskedAt _helperAskedAtKey _taskRecords _taskList
     _stoppedBy _stopContinuedAt _goOnKey _boundWall _wfRuns _wfToolIds _lastContext _convFacts _takenSends
-    _jobsEventsSeenTs _preambleSeen _toolsIntroSeen _mgrIntroSeen _groupSeenAt _ctxSig _groupSnap _sigStale _listCuts _marksRestored _seenMarksKey
+    _jobsEventsSeenTs _preambleSeen _toolsIntroSeen _mgrIntroSeen _groupSeenAt _ctxSig _groupSnap _sigStale _listCuts _compactionHeard _marksRestored _seenMarksKey
     _lastRequestAt _lastRequestMember _cacheFact _compactedAt _stampOnRecord _compactedBy _lastRequestOutAt _bornHere _forkSourceId _forkRequested _forkAdopted _cliSaidId _lockSaidId _wentOn _transcriptModel
     _goal _goalStatus _goalElapsed _goalTokensUsed _prevGoal _lastGoalStatusUuid _goalJsonlFetchAt _vcs _prLinks _cliTitle _todos _resumedBy _moveHold _draftEditAt _lastStopNudge _bookkeptAt
     _savedAtStart _openedMode _poolPin _poolMark _browserKeyOwed
@@ -141,7 +141,7 @@ const RECORD = {
 
 /** The record's names with no live field of their own: [side, what becomes of it, why]. */
 const RECORD_ONLY = {
-  seenMarks: ['conversation', 'empty', 'what it was told, eight live fields in one (src/seen-marks.js): the next one is told its own, whole, once'],
+  seenMarks: ['conversation', 'empty', 'what it was told, nine live fields in one (src/seen-marks.js): the next one is told its own, whole, once'],
   costKept: ['conversation', 'empty', "the sum it cost, a chat's alone"],
   mainAskedAt: ['conversation', 'empty', "since when its main program's questions wait (src/server/main-asks.js)"],
   browserKeyFor: ['conversation', 'stays', 'FOR WHICH conversation the browser key was decided: left as it is, it is the fence that keeps the next one from being bound to that browser (src/server/browser-bindings.js)'],
