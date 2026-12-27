@@ -27,6 +27,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { landingWriter } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { heldEnds, armEnds, shBirth, birthsIn } from './lib/held-ends.mjs';
@@ -384,7 +385,7 @@ console.log('④b lane tailnet-names r2 (N3): THE FIRST LAUNCH AFTER A RESTART K
       const PR = require(path.join(REPO, 'src/routes/persistence.js'));
       const DW = fs.mkdtempSync(path.join(tmp, `wire-${tag}-`));
       let pmW = null;
-      PR.setup({ dataDir: DW, wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null, onSettingsWrite: (next, prev) => { try { pmW.onSettingsWrite(next, prev); } catch { } } });
+      PR.setup({ writer: landingWriter(), dataDir: DW, wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null, onSettingsWrite: (next, prev) => { try { pmW.onSettingsWrite(next, prev); } catch { } } });
       pmW = new PluginManager({ dataDir: DW, plugins: [REAL], resolvConf: plant('k8s.conf', K8S), resolvBackup: NO_BACKUP, settings: { read: () => PR.router.readSettings(), patch: (p) => PR.router.patchSettings(p) } });
       await pmW.refreshStatus('tailscale'); // OUR daemon's read: the table
       if (!D || typeof D.follow !== 'function') return { out: { missing: 'tailnet-door.js follow(plugins) — the door hears the plugin broadcast only' } };

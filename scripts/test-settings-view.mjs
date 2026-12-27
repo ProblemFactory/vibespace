@@ -560,6 +560,25 @@ console.log('§13 a typed number is saved on Enter / blur only, its row says «N
       ok(a50 === 'Saved · in force now: 50' && a80 === 'Saved · in force now: 80' && a100 === 100 && a120 === 120,
         'r2 the in-force number has ONE source: tab A saved 50, tab B saved 80 ⇒ A\'s row REDRAWS to «in force now: 80» on the broadcast; a broadcast with no `spend` and a reconnect refetch drop A\'s own echo (100, 120)', JSON.stringify({ a50, a80, a100, a120 }));
     }
+    // row B-574d (主开发 r18248): A SAVE IS ANSWERED AT ITS LANDING, so other pages' changes come in between. The save NAMES its rows (the server lays them alone on what is on its way there), and what the server told meanwhile is taken at the answer
+    {
+      const page = async (SM, { said, ok: landed = true, late = null, then = null }) => {
+        const f0 = globalThis.fetch, hub = { [PATH]: 30, [HOT]: 9 }, A2 = new SM(); let post = null; A2.applyRemote({ ...hub });
+        globalThis.fetch = (url, o = {}) => (o.method === 'POST' ? new Promise((r) => { post = { names: (o.headers || {})['X-Settings-Rows'], body: JSON.parse(o.body), r }; }) : f0(url, o));
+        try {
+          A2.set(PATH, 50); await advance(600); for (const s of said) A2.applyRemote({ ...hub, ...s });
+          post.r(landed ? { ok: true, status: 200, json: async () => ({ success: true, spend: SA.budgetLimits((k) => post.body[k]) }) } : { ok: false, status: 503, json: async () => ({ error: 'no', code: 'settings_not_written' }) }); await flush();
+          if (late) A2.applyRemote({ ...hub, ...late }); if (then) then(A2); return `${post.names}: ${A2.get(PATH)} (${A2.serverValue(PATH)}), ${A2.get(HOT)}, ${A2.saveStateOf(PATH)}`;
+        } finally { globalThis.fetch = f0; }
+      };
+      const OTHER = { [HOT]: 5 }, OWN = { [PATH]: 50 }, run = (SM) => Promise.all([page(SM, { said: [OTHER, { ...OTHER, ...OWN }] })]);
+      const [told] = await run(SettingsManager), before = await page(SettingsManager, { said: [OTHER], late: { ...OTHER, ...OWN } }), first = await page(SettingsManager, { said: [OTHER] }), later = await page(SettingsManager, { said: [OWN, { [PATH]: 80 }] }), no = await page(SettingsManager, { said: [OTHER], ok: false });
+      ok(told === `${PATH}: 50 (50), 5, saved` && before === told && first === told, 'r18248 a page\'s save names the row it changes; another page\'s change that lands meanwhile is on this page at the answer, whether its own landing was told by then or not', JSON.stringify({ told, before, first }));
+      ok(later.startsWith(`${PATH}: 80 (80), 9, `) && no === `${PATH}: 50 (30), 5, failed`, '…another page\'s later word on the same row is the one shown; a save that was refused leaves what the person typed, marked, over the stored value', JSON.stringify({ later, no }));
+      const M8 = mutantCopies('settings-missed', REPO), src8 = read('src/lib/settings.js'), D8 = await import(pathToFileURL(M8.write('src/lib/settings.js', editAnchor(src8, '      this._takeHeard(data, landed ?', '      if (false) this._takeHeard(data, landed ?', 'src/lib/settings.js'), 'missed', { esm: true })).href);
+      const [deaf] = await run(D8.SettingsManager);
+      ok(deaf === `${PATH}: 50 (50), 9, saved`, 'r18248 CONTROL: what was told meanwhile is let go (as before): this page goes on showing the old value of a row that somebody else changed — RED', JSON.stringify(deaf));
+    }
     const sm5 = new SettingsManager();
     sm5._server = { [PATH]: 500 };   // a hand edit above the clamp (the server reads it, budgetLimits clamps it at CAP_MAX)
     const clamp = V.inForceOf(PATH, { live: null, server: (k) => sm5.serverValue(k), budgetLimits: SA.budgetLimits });
@@ -606,7 +625,7 @@ console.log('§13 a typed number is saved on Enter / blur only, its row says «N
   ok(gateOf(/bindNumberField\(input, \{/.test(ui)) && gateOf(/onTyping: \(typed\) => this\._markTyped\(path, typed\)/.test(ui)) && gateOf(/if \(\(schema\.type === 'number' && !schema\.slider && !schema\.store\) \|\| schema\.serverVerdict\) controlWrap\.appendChild\(this\._saveMark\(path\)\);/.test(ui)) && verdictOf(/saveMarkWords\(st, t, \{ inForce, refused: /.test(ui)),
     'R3 wiring: the Settings number field is bound by bindNumberField (its typing marks the row), and every number row carries the save mark (+ a row the server may refuse — the exit check, 主开发 17:04Z: its refusal is said there)');
   const per = read('src/routes/persistence.js');
-  ok(gateOf(/const out = \{\}, spend = writeSettings\(data, out\);\n\s+answerAtLanding\(res, \{ success: true, \.\.\.\(spend \? \{ spend \} : \{\}\)(?:, \.\.\.\(refused \? \{ refused \} : \{\}\))? \}, out\.landing\);/.test(per)) && gateOf(/broadcast\(\{ type: 'settings-updated', settings: data, \.\.\.\(spend \? \{ spend \} : \{\}\) \}\);/.test(per))
+  ok(gateOf(/writeSettings\(data, answerSettings\(res, \(spend\) => \(\{ success: true, \.\.\.\(spend \? \{ spend \} : \{\}\), \.\.\.\(refused \? \{ refused \} : \{\}\) \}\)\)\);/.test(per)) && gateOf(/broadcast\(\{ type: 'settings-updated', settings: data, \.\.\.\(spend \? \{ spend \} : \{\}\) \}\);/.test(per))
     && verdictOf(/this\.settings\.applyRemote\(msg\.settings, \{ spend: msg\.spend \|\| null \}\);/.test(read('src/lib/app.js'))),
     'r2 wiring: the ONE settings writer computes the in-force `spend` once — the POST echoes it AND the settings-updated broadcast carries it to every tab');
 }

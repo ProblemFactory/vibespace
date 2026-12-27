@@ -17,15 +17,6 @@ const { windowIds } = require('../lib/desktop-record.js'); // PURE (lane layout-
 const { namedTwinIn } = require('../lib/desktop-record.js'); // PURE (lane layout-stopped-window r3): the point that still names a nameless window's conversation
 const { noteDupsLeft } = require('../lib/desktop-record.js'); // PURE (r4 K, inc-mw1ogdno-5jny): a desktop's dedup trace never names a window its record lists
 const SH = require('../store-hold.js'); // B-225b (lane lg-store-writes): a store that could not be read has NO VALUE — its one read, hold and write
-// r5185 (lane hub-loop-stalls, row B-574d): A MACHINE CALLER's CONFIG CALL — a bearer (an agent's, a job's, an automation's sign-in) on
-// the plugins' old config door: its settings write keeps the release's write, UNSYNCED (the coordinator's ruling: a sync on the loop is
-// for a person's press, the start or a save the code bounds rare; nothing bounds how often a machine calls that door). The door runs
-// its call inside this scope (router.asMachineCall); every other settings write — a person's press, a timed raise's return, a
-// migration — is synced before its name moves (src/store-hold.js write)
-// (the round's should, wf_8f9d98c0: the scope is INHERITED by what the call starts — a timer or a child's callback armed inside a
-// plugin's config verb carries it for good, so a settings write from there is unsynced too; it began as the machine's call. A
-// person's press arrives on its own request chain and is never inside it)
-const MACHINE_CALL = new (require('async_hooks').AsyncLocalStorage)();
 const { wentOnIn } = require('../window-conversation.js'), { liveForkPending } = require('../claude-lock-capture.js'); // row B-560b: does a window's program run another conversation than it holds
 const UO = require('../user-state-ops.js'); // PURE (lane sidebar-echo-order, inc-mwbn2xp8-ks0b): user state by item, in the server's order (stateRev within a life, stateEpoch)
 const { MODE_FIELDS, LAYER, markOf, planOf, yesOf, savedMode, listAsValues, modeAct, planBeside } = require('../saved-mode.js');   // PURE (row B-4e07): the mode a conversation starts in, and the plan that stands beside it
@@ -2118,9 +2109,9 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
 
   // ── Settings ──
   const SETTINGS_FILE = path.join(dataDir, 'settings.json');
-  let _settingsCache = null;
-  // B-225b (cut 4 — R1, R2, R3, R11): THE SETTINGS' HOLD. settings.json stays synchronous (written at the call) and is read ONCE at
-  // the start through its hold. HELD (a read that failed, bytes that are not the settings) ⇒ NO VALUE: GET /api/settings and every
+  let _settingsCache = null;   // THE SETTINGS IN FORCE: what LANDED (row B-574d, «a change and its landing» below)
+  // B-225b (cut 4 — R1, R2, R3, R11): THE SETTINGS' HOLD. settings.json is read ONCE at the start through its hold, and written through
+  // it by the store writer (B-574d). HELD (a read that failed, bytes that are not the settings) ⇒ NO VALUE: GET /api/settings and every
   // save answer 503 store_unread by name, nothing is written over it (the release read it as {} and the next save of the Settings
   // page wrote its defaults over the person's — the spending caps included). Readers inside the hub get every row on its DEFAULT,
   // handed as a FROZEN object that is not the cache (R3), carrying the hold under SETTINGS_HELD: the owner's rows' readers (the spend
@@ -2130,6 +2121,8 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   const settingsHold = SH.create({
     file: SETTINGS_FILE,
     valid: (v) => !!v && typeof v === 'object' && !Array.isArray(v),
+    writer: storeW,
+    onLanded: (v) => settingsLanded(v),
     onLift: () => settingsAgain('its hold lifted'),
     onSaid: (h) => { console.warn(`[settings] ${h.file} still cannot be read (${h.kind}${h.code ? `, ${h.code}` : ''}) — the settings are HELD: every row runs on its default, nothing unattended spends, nothing is written over them`); storeWord('store-held', h); },
   });
@@ -2182,37 +2175,74 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   const SPEND_CAP_KEYS = new Set(require('../spend-authorizer.js').CAP_SETTING_KEYS);
   const blankCaps = (d) => { if (d && typeof d === 'object') for (const k of SPEND_CAP_KEYS) if (Object.prototype.hasOwnProperty.call(d, k) && d[k] === null) d[k] = ''; return d; };
   function spendOf(data) { try { return require('../spend-authorizer.js').budgetLimits((k) => (data || {})[k]); } catch { return null; } }
-  function writeSettings(data, out = null) {   // `out` (B-ddf3 unit 2, r1518): the caller's OWN object, handed the CLI-config landing
+  // ── A CHANGE OF THE SETTINGS AND ITS LANDING (row B-574d, 主开发 r18248) ──
+  // The bytes go to the store writer: the loop stands for no sync and no rename (two waits on the storage a change, and everybody with it).
+  // WHAT IS IN FORCE IS WHAT LANDED. `_settingsCache` takes a change in the very step in which its landing is heard, and with it, in the
+  // release's order, every page is told, the hub's own hook runs and the spend guard looks at the ceilings again. So a raised limit lets
+  // nothing go before it is on the disk, and a change that is refused was never in force (r5185: never served, never carried onto the disk
+  // by the next save of another row). There is nothing to take back.
+  // UNTIL THEN a change waits in `_settingsActs`, in order. The next one is laid on the last of them and judged against it (`nextSettings`: a
+  // change of another row loses nothing, and what somebody else changed is not this caller's); one write holds all that wait by then.
+  // A write that fails, or is not on the disk within the writer's bound, refuses EVERY change that waits, for the later ones were laid on it.
+  // The settings in force are handed to the writer again: the file says what the hub runs on, also where the refused bytes land late.
+  // At the call, on the loop, as ever: the first write of a hub that has no settings.json yet (the exclusive create, R6), once a file.
+  const _settingsActs = [];   // { data, end(error, { spend, landing }) }
+  const settingsBytes = (v) => JSON.stringify(v, null, 2);
+  const nextSettings = () => { const inForce = readSettings(); return _settingsActs.length ? _settingsActs[_settingsActs.length - 1].data : inForce; };
+  // a refused change may be on the disk yet, or land late: the file is not what the hub runs on till the settings in force are there again (`router.settingsOnDisk`)
+  let _fileOwes = false; const _onDiskWaits = [];
+  const inForceOnDisk = () => { _fileOwes = false; for (const w of _onDiskWaits.splice(0)) w(); };
+  function settingsLanded(data) {
+    const i = _settingsActs.findIndex((a) => a.data === data);
+    if (i < 0) { if (data === _settingsCache) inForceOnDisk(); return; }   // no change of anybody's: the settings in force, written again behind a refusal, or the refused bytes that landed late
+    const acts = _settingsActs.splice(0, i + 1), prev = _settingsCache || {}, spend = spendOf(data);
+    _settingsCache = data; inForceOnDisk();
+    broadcast({ type: 'settings-updated', settings: data, ...(spend ? { spend } : {}) });
+    // Server-side change hook (2.190.0): the ONLY settings key with a server
+    // side effect is the Integration master switch — everything else is read
+    // lazily via readSettings. Never let a callback failure break the write.
+    let landing = null;
+    try { landing = onSettingsWrite?.(data, prev) || null; } catch (e) { console.warn('[settings] change callback failed:', e.message); }
+    try { require('../server/spend-guard.js').noteLimitsWritten(spendOf(prev), spend); } catch { }   // B-0a33 (2): waiting frames re-judged at once
+    endActs(acts, null, { spend, landing });
+  }
+  const _settledWaits = [];
+  const endActs = (acts, error, facts) => { for (const w of _settledWaits.splice(0)) w(); for (const a of acts) { try { a.end?.(error, facts); } catch (e) { console.warn(`[settings] a change's answer failed: ${(e && (e.code || e.name)) || 'an error'}`); } } };
+  function settingsRefused(act) {
+    if (!_settingsActs.includes(act)) return;   // landed, or refused with an earlier one
+    const nd = settingsHold.notDurable() || {}, why = nd.forPerson || nd.code || (nd.why === 'queued' ? 'its write is still queued' : 'its write failed');
+    const acts = _settingsActs.splice(0); _fileOwes = true;
+    try { settingsHold.owe(_settingsCache, { name: 'settings.write', bytes: settingsBytes }); } catch (e) { console.warn(`[settings] the settings in force could not be handed to the writer again: ${(e && (e.code || e.name)) || 'an error'}`); }
+    console.warn(`[settings] ${acts.length} change${acts.length === 1 ? '' : 's'} not saved (${nd.code || nd.why || 'no code'}): the settings in force stay`);
+    endActs(acts, Object.assign(new Error(`the settings were not saved: settings.json could not be written (${why}) — nothing was changed`), { status: 503, code: 'settings_not_written', why }));
+  }
+  /** ONE change: `data` = the settings whole. `end(error, { spend, landing })` once: at its landing (`landing` = the change hook's own, B-ddf3 unit 2), or with the refusal.
+   *  Held, or a file that appeared where the start found none: refused by name at the call (a throw), and `end` is never called */
+  function writeSettings(data, end = null) {
     readSettings();
     settingsHold.refuseIfHeld('this settings change');   // B-225b R1: the settings HELD — nothing is written over them
-    const prev = readSettings(); // capture BEFORE the cache swap (for the change callback)
+    const prev = nextSettings();
     // settings-prune verify r1: a RETIRED key may leave the file (the boot migration archives it, then strips) but never
     // re-enter it — a tab loaded before the update POSTs its whole `_values` (refetch never deletes a key), which wrote
     // the stripped keys back for good (the migration never re-runs). Kept only while the file still holds it.
     const back = RETIRED_SETTING_KEYS.filter((k) => Object.hasOwn(data, k) && !(prev && Object.hasOwn(prev, k)));
     if (back.length) { data = { ...data }; for (const k of back) delete data[k]; }
-    _settingsCache = data;
-    try { settingsHold.write(data, undefined, { sync: MACHINE_CALL.getStore() !== true }); }   // the hold's ONE write: the pid temp, SYNCED (r5185: unless a machine caller's config call), then the rename (NOT THERE ⇒ created exclusively)
-    catch (e) {
-      // r5185 ALSO (lane hub-loop-stalls): a write that FAILED leaves the hub's settings as the file holds them — the refused change
-      // is never served as in force, nor carried onto the disk by the next save of another row (the person was told it failed)
-      _settingsCache = prev;
-      if (e && e.code === 'store_appeared') settingsAgain('a file appeared where the start found none');
-      throw e;
-    }
-    const spend = spendOf(data);
-    broadcast({ type: 'settings-updated', settings: data, ...(spend ? { spend } : {}) });
-    // Server-side change hook (2.190.0): the ONLY settings key with a server
-    // side effect is the Integration master switch — everything else is read
-    // lazily via readSettings. Never let a callback failure break the write.
-    try { const landing = onSettingsWrite?.(data, prev) || null; if (out) out.landing = landing; } catch (e) { console.warn('[settings] change callback failed:', e.message); }
-    try { require('../server/spend-guard.js').noteLimitsWritten(spendOf(prev), spend); } catch { }   // B-0a33 (2): waiting frames re-judged at once
-    return spend;
+    const act = { data, end };
+    try { settingsHold.owe(data, { name: 'settings.write', bytes: settingsBytes, accepted: () => { _settingsActs.push(act); } }); }
+    catch (e) { if (e && e.code === 'store_appeared') settingsAgain('a file appeared where the start found none'); throw e; }
+    settingsHold.after((ok) => { if (!ok) settingsRefused(act); });   // (a landing is heard by settingsLanded, before this)
+    return act;
   }
   // B-ddf3 unit 2 line 1 (the coordinator's r1407 (b)): the settings answer waits for the CLI config's LANDING on this machine, or
-  // says by name that it did not land (src/server/landing-answer.js). The landing rides the route's OWN call (writeSettings' `out`),
+  // says by name that it did not land (src/server/landing-answer.js). The landing rides the route's OWN call (writeSettings' `end`),
   // never a module-wide variable another writer could leave behind (r1518)
   const answerAtLanding = (res, body, landing) => require('../server/landing-answer.js').answerAtLanding(res, body, landing || null);
+  /** a door's `end` for writeSettings: its answer once the change is on the disk and in force, or 503 by name with nothing changed (B-574d) */
+  const answerSettings = (res, bodyOf) => (e, facts) => {
+    exitSafe(res);
+    if (e) { res.status(e.status || 503).json({ error: e.message, code: e.code || 'settings_not_written' }); return; }
+    answerAtLanding(res, bodyOf(facts.spend), facts.landing);
+  };
 
   // Server-side settings accessor: /api/settings persists HERE
   // (data/settings.json) — NOT in the 'settings' SyncStore (settings-sync.json,
@@ -2234,13 +2264,36 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   };
   router.settingsHeld = () => { if (!_settingsRead) { try { readSettings(); } catch { /* the hold says it */ } } return settingsHold.held(); };   // (asked before any read: the START read first — never «no hold» for settings never read, MUST 1)
   /** lane browser-propose: a SERVER act that writes a setting the user approved — the PATCH route's own merge through the ONE writer (atomic file, `settings-updated` broadcast to every client). */
-  /** r5185: run `fn` as a MACHINE CALLER's config call (its settings write unsynced, the ruling above) → fn's own answer */
-  router.asMachineCall = (fn) => MACHINE_CALL.run(true, fn);
-  router.patchSettings = (patch) => {
+  const patched = (patch) => {
     if (!patch || typeof patch !== 'object') throw new Error('patchSettings: expected an object');
-    const merged = { ...readSettings(), ...patch };
+    const merged = { ...nextSettings(), ...patch };
     for (const [k, v] of Object.entries(merged)) { if (v === null && (!SPEND_CAP_KEYS.has(k) || Object.prototype.hasOwnProperty.call(patch, k))) delete merged[k]; }   // the internal door: a null it CARRIES is the row's DEFAULT (setting-holds' return to an absent «before»); a cap's stored null it does not carry stays
-    writeSettings(merged);
+    return merged;
+  };
+  /** the settings as they stand once every change on its way has landed: what a change is judged against and laid on (`readSettings` = what is in force) */
+  router.nextSettings = nextSettings;
+  /** → once no change waits: the settings in force are the last word (a timed raise is judged by what the row HOLDS, src/server/setting-holds.js) */
+  router.settingsSettled = async () => { while (_settingsActs.length) await new Promise((r) => _settledWaits.push(r)); };
+  /** → once the file holds what is in force: at once, but behind a refused change whose bytes may land late (src/server/setting-holds.js: the way back of a raise that was refused) */
+  router.settingsOnDisk = () => (_fileOwes ? new Promise((r) => { _onDiskWaits.push(r); }) : Promise.resolve());
+  /** → a promise: true once the change is on the disk and in force, else refused (`settings_not_written`). Held: refused at the call. A caller that does not wait is safe: the refusal is in the journal */
+  router.patchSettings = (patch) => {
+    let end; const p = new Promise((resolve, reject) => { end = (e) => (e ? reject(e) : resolve(true)); });
+    p.catch(() => { });
+    const merged = patched(patch);
+    writeSettings(merged, end);
+    return p;
+  };
+  /** THE ONE CHANGE THAT IS IN FORCE BEFORE ITS LANDING (B-225b R11): the timed raises whose moment passed while the settings could not be read go back in the lift's own step,
+   *  before anything unattended is judged. The record of the holds has it on the disk already that they are over; the write goes the usual road right behind (src/server/setting-holds.js atLift) */
+  router.returnedNow = (patch) => { _settingsCache = patched(patch); };
+  /** THE SAME CHANGE WITH THE LOOP WAITED FOR, for a start's own moves, before the listen (a migration, a plugin's rows moved here): in force when the call is over. Not on the disk = thrown, by name */
+  router.patchSettingsNow = (patch) => {
+    let over = null; const merged = patched(patch);
+    const act = writeSettings(merged, (e) => { over = { e }; });
+    if (!over) { try { storeW().flushSync([SETTINGS_FILE], { waitedBy: 'settings.json: a start\'s own change' }); } catch { /* judged below */ } }
+    if (!over) settingsRefused(act);
+    if (over && over.e) throw over.e;
     return true;
   };
 
@@ -2253,7 +2306,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   const engineRowsTouched = (req, next) => {
     if (!require('../write-origin.js').pressBearer(req.headers)) return [];
     const RE = require('../browser-engines.js').ENGINE_OWNER_ROW_RE;
-    const cur = readSettings() || {}, nxt = next && typeof next === 'object' ? next : {};
+    const cur = nextSettings() || {}, nxt = next && typeof next === 'object' ? next : {};
     const keys = new Set([...Object.keys(cur), ...Object.keys(nxt)].filter((k) => RE.test(k)));
     return [...keys].filter((k) => Object.hasOwn(cur, k) !== Object.hasOwn(nxt, k) || JSON.stringify(cur[k]) !== JSON.stringify(nxt[k]));
   };
@@ -2264,7 +2317,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   // the rest of the save lands: one refused row never blocks another row's save. An agent's write is refused whole (below).
   const setAsideExitUrl = (req, next) => {
     if (!next || typeof next !== 'object' || require('../write-origin.js').pressBearer(req.headers)) return null;
-    const cur = readSettings() || {}, was = cur[EXIT.EXIT_URL_KEY], now = next[EXIT.EXIT_URL_KEY];
+    const cur = nextSettings() || {}, was = cur[EXIT.EXIT_URL_KEY], now = next[EXIT.EXIT_URL_KEY];
     if (JSON.stringify(was) === JSON.stringify(now)) return null;
     const v = EXIT.checkUrlVerdict(now);
     if (v.ok) return null;
@@ -2272,7 +2325,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     return { [EXIT.EXIT_URL_KEY]: { code: v.code, error: v.error } };
   };
   const refuseExitUrl = (req, res, next) => {
-    const cur = readSettings() || {}, nxt = next && typeof next === 'object' ? next : {};
+    const cur = nextSettings() || {}, nxt = next && typeof next === 'object' ? next : {};
     const was = cur[EXIT.EXIT_URL_KEY], now = nxt[EXIT.EXIT_URL_KEY];
     if (JSON.stringify(was) === JSON.stringify(now)) return false;
     if (require('../write-origin.js').pressBearer(req.headers)) { res.status(403).json({ error: `${EXIT.EXIT_URL_KEY}: the exit check address is set by a person — in «Check the exit…» on a browser profile, or in Settings › Agent browser; an agent's token cannot set, change or drop it — nothing was written`, code: 'exit_url_owner_only' }); return true; }
@@ -2299,7 +2352,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   const spendWriteWhy = (req) => require('../write-origin.js').ownerPageWhy(req);   // null = the owner's page
   const spendRowsTouched = (req, next) => {
     if (!spendWriteWhy(req)) return [];
-    const cur = readSettings() || {}, nxt = next && typeof next === 'object' ? next : {};
+    const cur = nextSettings() || {}, nxt = next && typeof next === 'object' ? next : {};
     // B-0a33 cure 2: a cap's stored null and blank are the SAME «nothing» — a credentialed write that re-sends an old null (now stored
     // blank) changed no row, and is never refused for it
     const nothing = (k, v) => SPEND_CAP_KEYS.has(k) && (v === null || v === '');
@@ -2316,24 +2369,36 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     return true;
   };
 
+  // A PAGE SENDS ITS WHOLE COPY, and that is what was in force when it last heard: a change that is on its way (another page's, a plugin's, the return of a raised limit) is not in it (row B-574d). So the page NAMES the rows
+  // it changed (`x-settings-rows`, src/lib/settings.js: each encoded, joined by commas), and those alone are laid on what is on its way. A copy without names (an older page, a program): a row in it that says what is in
+  // force was changed by nobody there, and what is on its way for it stays
+  const rowsNamed = (req) => { const h = (req.headers || {})['x-settings-rows']; if (typeof h !== 'string') return null; try { return h.split(',').filter(Boolean).map(decodeURIComponent).filter((k) => k !== '__proto__'); } catch { return null; } };
+  const laidOnNext = (req, sent) => {
+    const next = nextSettings(), names = rowsNamed(req), has = (o, k) => Object.prototype.hasOwnProperty.call(o, k), lay = (to, from, k) => { if (has(from, k)) to[k] = from[k]; else delete to[k]; };
+    if (names) { const data = { ...next }; for (const k of names) lay(data, sent, k); return data; }
+    if (!_settingsActs.length) return sent;
+    const inForce = readSettings(), data = { ...sent };
+    for (const k of new Set([...Object.keys(inForce), ...Object.keys(next)])) if (has(sent, k) === has(inForce, k) && JSON.stringify(sent[k]) === JSON.stringify(inForce[k])) lay(data, next, k);
+    return data;
+  };
   router.post('/api/settings', (req, res) => {
     readSettings(); settingsHold.refuseIfHeld('this settings change');   // B-225b R1/R2: held ⇒ 503 by name, before any row is judged
-    const data = req.body;
-    if (!data || typeof data !== 'object') return res.status(400).json({ error: 'Expected object' });
-    blankCaps(data);   // B-0a33 cure: the Settings page's cleared cap field (null) is stored BLANK — refused and said, never the default
+    const sent = req.body;
+    if (!sent || typeof sent !== 'object') return res.status(400).json({ error: 'Expected object' });
+    blankCaps(sent);   // B-0a33 cure: the Settings page's cleared cap field (null) is stored BLANK — refused and said, never the default
+    const data = laidOnNext(req, sent);
     const refused = setAsideExitUrl(req, data); // the exit check: a person's refused address set aside, said — the rest lands
     if (refuseEngineRows(req, res, data)) return; // lane engine-spi-egress L1b (V3) — r2: the whole file it would leave (an omitted row = dropped)
     if (refuseSpendRows(req, res, data)) return; // lane setting-doors pick 0: the spending rows are the owner's press
     // lane owner-press-attended: the save ECHOES what the server now USES for the spend ceiling — the spend guard reads
     // `budgetLimits(serverSetting)` over this very cache on its next check (a clamp at CAP_MAX included), so the Settings
     // row says the live number, not the typed one; r2: the broadcast carries the same `spend` (writeSettings)
-    const out = {}, spend = writeSettings(data, out);
-    answerAtLanding(res, { success: true, ...(spend ? { spend } : {}), ...(refused ? { refused } : {}) }, out.landing);
+    writeSettings(data, answerSettings(res, (spend) => ({ success: true, ...(spend ? { spend } : {}), ...(refused ? { refused } : {}) })));
   });
 
   router.patch('/api/settings', (req, res) => {
     readSettings(); settingsHold.refuseIfHeld('this settings change');   // B-225b R1/R2: held ⇒ 503 by name
-    const current = readSettings();
+    const current = nextSettings();
     const patch = req.body;
     if (!patch || typeof patch !== 'object') return res.status(400).json({ error: 'Expected object' });
     const merged = { ...current, ...blankCaps({ ...patch }) };   // B-0a33 (3): a cap the patch sets to nothing is stored blank (refused, said)
@@ -2341,8 +2406,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     const refused = setAsideExitUrl(req, merged); // the exit check: a person's refused address set aside, said — the rest lands
     if (refuseEngineRows(req, res, merged)) return; // lane engine-spi-egress L1b (V3) — r2: the file the patch would leave
     if (refuseSpendRows(req, res, merged)) return; // lane setting-doors pick 0: the spending rows are the owner's press
-    const out = {}; writeSettings(merged, out);
-    answerAtLanding(res, { success: true, ...(refused ? { refused } : {}) }, out.landing);
+    writeSettings(merged, answerSettings(res, () => ({ success: true, ...(refused ? { refused } : {}) })));
   });
 
   // ── Config export / import (whole-instance transfer) ──
@@ -2649,15 +2713,26 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
       // (+ B-0248 (a): the desktops — a person's import is an act: its layouts flushed now and landed, never «imported» on the debounce)
       const layoutsLanding = { file: LAYOUTS_FILE, after: (cb) => flushLayouts({ press: true }, cb) };
       // (+ B-574d unit 1: the accounts section — accounts.json is written by the store writer; the import answers after its landing)
+      let settingsUnlanded = null, settingsLanding = null;   // B-574d: the settings section's refused landing (nothing of it is in force, nothing of it is kept)
       let accountsUnlanded = null, mountsLanding = null, machinesLanding = null;   // r3977 (1): the accounts section's failed landing (nothing of it kept: the list never had it)
-      const movedOf = () => [['customThemes', themesHold], ['layouts', layoutsLanding], ['userState', userStateHold], ['bookmarks', bookmarksHold]].filter(([n]) => applied.includes(n)).map(([, h]) => h).concat(mountsLanding ? [mountsLanding] : [], machinesLanding ? [machinesLanding] : []);
+      const movedOf = () => [['customThemes', themesHold], ['layouts', layoutsLanding], ['userState', userStateHold], ['bookmarks', bookmarksHold]].filter(([n]) => applied.includes(n)).map(([, h]) => h).concat(settingsLanding ? [settingsLanding] : [], mountsLanding ? [mountsLanding] : [], machinesLanding ? [machinesLanding] : []);
       const apply = (name, fn) => {
         if (!sections.includes(name) || file.sections[name] === undefined) return;
         fn(file.sections[name]);
         applied.push(name); appliedHere.push(name); turn.applied = true;   // r13320: a section applied — at the exit's start this import answers what it applied
       };
       const did = (what) => { applied.push(what); appliedHere.push(what); turn.applied = true; };   // r13320 (3): a sensitive store applied — the same
-      apply('settings', (d) => { if (d && typeof d === 'object') writeSettings(d); });
+      apply('settings', (d) => {
+        if (!d || typeof d !== 'object') return;
+        const waits = []; let over = false;
+        settingsLanding = { file: SETTINGS_FILE, after: (cb) => { if (over) cb(true); else waits.push(cb); } };   // (true either way: a refusal has its own words, `settingsUnlanded`, never «kept and written again»)
+        writeSettings(d, (e) => {
+          over = true;
+          if (e) { settingsUnlanded = e; for (const l of [applied, appliedHere]) { const i = l.indexOf('settings'); if (i >= 0) l.splice(i, 1); } }
+          for (const cb of waits.splice(0)) cb(true);
+        });
+      });
+      if (settingsUnlanded) for (const l of [applied, appliedHere]) { const i = l.indexOf('settings'); if (i >= 0) l.splice(i, 1); }   // (refused at the call itself)
       // B-225b (round wyzvr7567's cure 4): an import that REPLACED damaged settings ended their hold — that IS the lift: the setting
       // holds' owed returns are judged against what was imported and land (or end), the waiting spend is judged again, every page told
       if (setAsideSaid.includes('settings.json')) settingsAgain('a person\'s import replaced the damaged settings', { afterWrite: true });
@@ -2784,6 +2859,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
           // kept and written again), never «imported»
           afterAllG(movedOf(), (bad) => {
             exitSafe(res);
+            if (settingsUnlanded) return res.status(503).json({ error: `the settings section was not imported: ${settingsUnlanded.message}${accountsUnlanded ? `; the accounts section was not imported: ${accountsUnlanded.message}` : ''}${bad.length ? `; not on disk yet: ${bad.join(', ')} — kept and written again` : ''}`, code: 'settings_not_written', applied, notOnDisk: ['settings.json', ...(accountsUnlanded ? ['accounts.json'] : []), ...bad], notImported: ['settings', ...(accountsUnlanded ? ['accounts'] : [])] });
             if (accountsUnlanded) return res.status(503).json({ error: `the accounts section was not imported: ${accountsUnlanded.message}${bad.length ? `; not on disk yet: ${bad.join(', ')} — kept and written again` : ''}`, code: 'not-durable', applied, notOnDisk: ['accounts.json', ...bad], notImported: ['accounts'] });   // r3977 (1): said by name, with every section that WAS applied
             if (bad.length) return res.status(503).json({ error: `not on disk yet: ${bad.join(', ')} could not be written — the import is kept and written again`, code: 'not-durable', applied, notOnDisk: bad });
             res.json({ success: true, applied, clientPrefs, ...(held.length ? { held } : {}), ...(setAsideSaid.length ? { setAside: setAsideSaid } : {}), ...(groupsLeft.length ? { groupsNotImported: groupsLeft.slice(0, 20), groupsNotImportedCount: groupsLeft.length } : {}) });   // held: the sections a held machines list refused; setAside: the damaged stores this import replaced (B-225b)

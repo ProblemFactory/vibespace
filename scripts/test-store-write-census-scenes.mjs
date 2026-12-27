@@ -464,14 +464,15 @@ await guarded('⑪', async () => {
         fs.writeFileSync(path.join(dir, 'setting-holds.json'), JSON.stringify({ v: 1, holds: { [ROW]: { key: ROW, value: 1600, before: 800, untilAt: T0 + 3600e3, at: T0 } } }));
         let heldNow = { kind: 'unreadable' }; const st = { [ROW]: 1600 }, owner = [], writes = [];
         const HS = SHM.create({ dataDir: dir, readSettings: () => (heldNow ? Object.freeze({}) : st), patchSettings: (p) => { if (heldNow) throw Object.assign(new Error('held'), { code: 'store_unread' }); writes.push(p); Object.assign(st, p); },
-          userTodos: { add: (k, x) => { owner.push({ k, ...x }); return { id: 'n1' }; } }, log: () => { }, now: () => T0, writer: { dirty: () => { }, durable: async () => true }, setTimer: () => ({}), clearTimer: () => { }, settingsHeld: () => heldNow });
+          userTodos: { add: (k, x) => { owner.push({ k, ...x }); return { id: 'n1' }; } }, log: () => { }, now: () => T0, writer: { dirty: () => { }, durable: async () => true }, setTimer: () => ({}), clearTimer: () => { }, settingsHeld: () => heldNow, returnedNow: (p) => Object.assign(st, p) });
         await HS.start();
         const keptAtStart = HS.list().some((h) => h.key === ROW);
         const rh = await HS.returnHold(ROW, 'moment'), pr = await HS.take({ key: ROW, value: 2000, untilRel: 3600e3, shown: 1600 });
         heldNow = null;
-        const landed = HS.atLift();
-        ok(keptAtStart && rh && rh.code === 'settings-unread' && rh.owed === true && pr && pr.code === 'store_unread' && owner.length === 0 && landed === 1 && writes.length === 1 && writes[0][ROW] === 800,
-          '⑪ (f) the setting holds while the settings are held: a hold is KEPT at the start (never judged against the defaults), its return is OWED (no retry, no notice), a press refused by name — at the LIFT the owed return lands (back to «before»)', { keptAtStart, rh, pr: pr && pr.code, owner: owner.length, landed, writes });
+        const landed = HS.atLift(), atOnce = st[ROW];   // (in force in the lift's own step; its write goes beside the loop, B-574d)
+        await new Promise((r) => setImmediate(r));
+        ok(keptAtStart && rh && rh.code === 'settings-unread' && rh.owed === true && pr && pr.code === 'store_unread' && owner.length === 0 && landed === 1 && atOnce === 800 && writes.length === 1 && writes[0][ROW] === 800 && HS.list().length === 0,
+          '⑪ (f) the setting holds while the settings are held: a hold is KEPT at the start (never judged against the defaults), its return is OWED (no retry, no notice), a press refused by name — at the LIFT the owed return is in force in that very step (back to «before»), is written, and the hold ends', { keptAtStart, rh, pr: pr && pr.code, owner: owner.length, landed, atOnce, writes });
       }
       // (a should, taken) a start that read the settings «missing», then a migration wrote the file and the hub read it again
       // (reloadSettings): the store is THERE now — the next change REPLACES it, never an exclusive create that meets the very file it

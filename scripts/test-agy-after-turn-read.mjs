@@ -23,7 +23,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
-import { scratch } from './scratch.mjs';
+import { scratch, landingWriter } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
 const Module = require('node:module');
@@ -581,7 +581,7 @@ console.log('⑭ ONE ROW PER VENDOR (the owner 2026-11-16: «fable是antigravity
   const MIGSRC = read('src/server/migrations.js'), SRV = read('server.js');
   ok('…it is a row of the instance\'s one-shot registry (run once under the ledger; its note and its report are the journal lines), handed the live settings store by server.js',
     MIG.AGY_READS_MIGRATION_ID === '2026-11-agy-reads-follow-claude-off' && gateOf(/id: AGY_READS_MIGRATION_ID,\s*\n\s*note: "ONE ROW PER VENDOR/.test(MIGSRC)) && gateOf(MIGSRC.includes("const rep = agyReadsFollowClaudeOff(st);")) && gateOf(MIGSRC.includes("if (!st && !peek('settings.json', (d) => d['accounts.onDemandQuotaRefresh'] === 'off' && d['antigravity.autoUsageReads'] === undefined))"))
-    && gateOf(/usageHistory = null, settings = null,/.test(MIGSRC)) && verdictOf(SRV.includes('settings: { read: () => persistenceRouter.readSettings(), patch: (p) => persistenceRouter.patchSettings(p) }')));
+    && gateOf(/usageHistory = null, settings = null,/.test(MIGSRC)) && verdictOf(SRV.includes('settings: { read: () => persistenceRouter.readSettings(), patch: (p) => persistenceRouter.patchSettingsNow(p) }')));
 }
 
 console.log('⑮ THE SPLIT\'S TWO LAWS (主开发\'s bounded check U1 + U2, 2026-11-16) — what a press reads is said; an Off the person chose survives a dropped key');
@@ -658,10 +658,10 @@ console.log('⑮ THE SPLIT\'S TWO LAWS (主开发\'s bounded check U1 + U2, 2026
   // (b) the import of a config exported before the split — the real settings store (src/routes/persistence.js) and its import route
   const PDIR = path.join(ROOT, 'persist'); fs.mkdirSync(PDIR, { recursive: true });
   const P = require(path.join(REPO, 'src/routes/persistence.js'));
-  P.setup({ dataDir: PDIR, wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null, getHosts: () => [], getMounts: () => [], getTasks: () => null, getAccounts: () => null, getUsageHistory: () => null, onSettingsWrite: () => { } });
+  P.setup({ writer: landingWriter(), dataDir: PDIR, wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null, getHosts: () => [], getMounts: () => [], getTasks: () => null, getAccounts: () => null, getUsageHistory: () => null, onSettingsWrite: () => { } });
   const route = (method, p) => P.router.stack.find((x) => x.route && x.route.path === p && x.route.methods[method]).route.stack[0].handle;
   P.router.patchSettings({ [CLAUDE]: 'off' });
-  const migr = MIG.agyReadsFollowClaudeOff({ read: () => P.router.readSettings(), patch: (q) => P.router.patchSettings(q) });
+  const migr = MIG.agyReadsFollowClaudeOff({ read: () => P.router.readSettings(), patch: (q) => P.router.patchSettingsNow(q) });
   const wasOff = P.router.readSettings()[KEY];
   let impCode = 200, impOut = null; const res = { headersSent: false, status(c) { impCode = c; return res; }, json(o) { impOut = o; return res; }, setHeader() { } };
   route('post', '/api/config/import')({ headers: {}, query: {}, body: { file: { app: 'vibespace-config', sections: { settings: { [CLAUDE]: 'off', 'chat.x': 2 } } }, sections: ['settings'] } }, res);

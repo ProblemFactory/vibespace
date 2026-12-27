@@ -39,8 +39,8 @@ module.exports = {
     const eng = h.opts.decisionEngine || null;
     // lane plugin-settings-p0: the switches, budget and threshold are SETTINGS rows (src/plugin-settings.js — All
     // Settings › Plugins › LLM), never data/plugins.json; the budget row is USD, the engine counts cents
-    const cfg = () => {
-      const v = h.settings();
+    const cfg = (o) => {
+      const v = h.settings(o);
       const usd = Number(v.dailyBudgetUsd);
       const th = Number(v.threshold);
       return { ...Object.fromEntries(M.FEATURES.map((f) => [f, v[f] === true])), dailyBudgetCents: Number.isFinite(usd) && usd >= 0 ? Math.round(usd * 100) : M.DAILY_BUDGET_CENTS_DEFAULT, threshold: Number.isFinite(th) ? th : M.THRESHOLD_DEFAULT,
@@ -48,7 +48,7 @@ module.exports = {
         learn: v.learn !== false,   // lane llm-plugin-rename: the drafter's own switch (ON by default — a draft is the owner's click)
         judgeModel: typeof v.judgeModel === 'string' ? v.judgeModel.trim() : '' };   // the judging model ('' = the cluster's / the provider's default)
     };
-    if (eng) eng.attachPlugin({ peek: h.peek, settings: cfg });
+    if (eng) eng.attachPlugin({ peek: h.peek, settings: () => cfg() });
     return {
       install: async () => ({ ok: true }),
       start: () => ({ ok: true }),
@@ -61,11 +61,14 @@ module.exports = {
       },
       // the old /config door (an agent or a script): validated, then written through the settings rows
       config: (patch = {}) => {
-        const next = configPatch(cfg(), patch || {});
-        h.writeSettings({ ...Object.fromEntries(M.FEATURES.map((f) => [f, next[f]])), learn: next.learn, judgeModel: next.judgeModel, dailyBudgetUsd: next.dailyBudgetCents / 100, threshold: next.threshold });
-        h.notify();
-        if (eng) eng.inboxSwitched(); // lane inbox-decision-group: the For-you tray redraws its sections now, not at the next tick
-        return { ok: true, config: cfg() };
+        const next = configPatch(cfg({ next: true }), patch || {});
+        const landing = h.writeSettings({ ...Object.fromEntries(M.FEATURES.map((f) => [f, next[f]])), learn: next.learn, judgeModel: next.judgeModel, dailyBudgetUsd: next.dailyBudgetCents / 100, threshold: next.threshold });
+        const answer = () => {
+          h.notify();
+          if (eng) eng.inboxSwitched(); // lane inbox-decision-group: the For-you tray redraws its sections now, not at the next tick
+          return { ok: true, config: cfg() };
+        };
+        return landing ? landing.then(answer) : answer();   // B-574d: what the rows hold once the change is on the disk
       },
     };
   },

@@ -72,7 +72,7 @@ const ANSWERING = new Set(['msg-stash.write', 'jobs-notifs.write', 'jobs.write',
   'port-forwards.write', 'auto-resume.write', 'task-groups.write', 'api-proposals.write', 'decision-examples.write', 'decision-memo.write', 'decision-usage.write',
   'decision-journal.write', 'browser-bindings.write', 'browser-profiles.write', 'browser-env-cwd.write', 'browser-keeper-records.write', 'browser-lineage-ledger.write',
   'window-targets.write', 'desktop-apps.write', 'desktop-apps-hosts.write', 'device-alerts.write', 'feedback-outbox.write', 'session-status.write', 'session-meta.write',
-  'turn-carry-outstanding.write', 'user-todos.write']);
+  'turn-carry-outstanding.write', 'user-todos.write', 'settings.write']);
 /** 主开发 r8104 (U3b's find): A HUNG WRITE OF ANOTHER STORE NEVER HOLDS AN ANSWERING DOOR — on the answer lane, a door that meets another
  *  store's job in flight for SIDELINE_AFTER_MS or more SIDELINES that thread (see sidelineFor), and the writer's own clock does it for an act
  *  nobody waits on that long (watchHung); at most SIDELINE_MAX a lane at once */

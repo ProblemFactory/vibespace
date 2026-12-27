@@ -32,12 +32,13 @@ module.exports = {
       bootReplay() { }, // nothing runs — the switch is read per dictation
       // the old /config door: the language is a SETTINGS row (All Settings › Plugins › Voice input · Dropline)
       config(patch = {}) {
+        let landing;
         if (patch.language !== undefined) {
           if (!VM.LANGUAGES.includes(patch.language)) throw new Error(`language must be one of ${VM.LANGUAGES.join(' | ')}`);
-          h.writeSettings({ language: patch.language });
+          landing = h.writeSettings({ language: patch.language });
         }
-        h.notify();
-        return { config: { language: h.setting('language') } };
+        const answer = () => { h.notify(); return { config: { language: h.setting('language') } }; };
+        return landing ? landing.then(answer) : answer();   // B-574d: once the change is on the disk
       },
       status() {
         const rec = h.peek();
@@ -53,7 +54,7 @@ module.exports = {
     };
     // P1: the teach engine's switches are SETTINGS rows (h.settings / h.writeSettings — lane plugin-settings-p0) and
     // its state (proposals, ignores, journal) stays in rec.teach
-    if (typeof h.opts.voiceBind === 'function') h.opts.voiceBind({ peek: () => h.peek(), status: () => verbs.status(), update: (fn) => { const rec = h.rec(); fn(rec); h.save(); }, settings: () => h.settings(), writeSettings: (patch) => { h.writeSettings(patch); h.notify(); } });
+    if (typeof h.opts.voiceBind === 'function') h.opts.voiceBind({ peek: () => h.peek(), status: () => verbs.status(), update: (fn) => { const rec = h.rec(); fn(rec); h.save(); }, settings: (o) => h.settings(o), writeSettings: (patch) => { const landing = h.writeSettings(patch); if (landing) return landing.then(() => { h.notify(); }); h.notify(); return undefined; } });
     return verbs;
   },
 };

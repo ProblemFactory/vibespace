@@ -27,7 +27,7 @@
 // writer keeps it and writes it again). onLanded(value): the value that LANDED, told once a write — what a store tells its pages and
 // hooks is never ahead of the disk, and is told before the answer. A store NOT THERE is born by the exclusive create AT THE CALL (R6:
 // the appeared refusal needs the link, which the writer's rename cannot give) — once a file. A store with no writer writes at the
-// call, as before (the settings, R11; the desktops are the writer's since B-0248 (a)).
+// call (the desktops are the writer's since B-0248 (a), the settings since B-574d).
 
 const fs = require('fs');
 const path = require('path');
@@ -151,9 +151,8 @@ function create({ file, valid = () => true, parse = JSON.parse, readWhole = null
   /** THE ONE WRITE (R1, R10): refuses a store with no value BY NAME; whole bytes, a pid temp name, then the rename — or, for a store
    *  that read `missing`, an EXCLUSIVE create (R6: a file found there is read and adopted, the change refused by name). `bytes`: the
    *  text, or its PARTS in order (a large store's text is never joined — the conversation list's state and its facts), else the
-   *  value's JSON. `sync` (r5185): the temp SYNCED before its name moves — the default; false ONLY for a machine caller's config call.
-   *  → true */
-  function write(next, bytes, { sync = true } = {}) {
+   *  value's JSON. The temp is SYNCED before its name moves (r5185). → true */
+  function write(next, bytes) {
     if (!started) throw unreadError(file, NOT_READ(), 'this change');
     if (held) throw unreadError(file, held, 'this change');
     const parts = Array.isArray(bytes) ? bytes : [typeof bytes === 'string' ? bytes : JSON.stringify(next, null, 2)];
@@ -163,16 +162,14 @@ function create({ file, valid = () => true, parse = JSON.parse, readWhole = null
     // moves (a person's press, the start, a rare road: a store's first create, the ladder's retry, a start read's own rewrite). A sync
     // that FAILS, or a close that fails after the writes (a network folder's deferred write error), is a FAILED WRITE: the temp
     // removed, thrown — the OLD file stands. A sync the file system does not do at all (src/fd-close.js SYNC_UNSUPPORTED) is said
-    // once and the name moves (the hub's one set). `sync: false` — ONLY a machine caller's config call (a bearer on the plugins' old
-    // config door, the coordinator's ruling r5185: a sync on the loop is for a person's press, the start or a rare save) — asks
-    // none; its writes and its close are still judged
+    // once and the name moves (the hub's one set).
     let fd = fs.openSync(tmp, 'w'), failed = null;
     try {
       for (const part of parts) {
         const b = Buffer.isBuffer(part) ? part : Buffer.from(String(part));
         for (let o = 0; o < b.length;) { const n = fs.writeSync(fd, b, o, b.length - o); if (!(n > 0)) throw Object.assign(new Error('a short write'), { code: 'ESHORT' }); o += n; }
       }
-      if (sync) { try { fs.fsyncSync(fd); } catch (e) { if (!FDC.SYNC_UNSUPPORTED.has(e && e.code)) throw e; if (!unsyncSaid) { unsyncSaid = true; log.warn?.(`[store-hold] ${FDC.syncUnsupportedWords(file, e.code)}`); } } }
+      try { fs.fsyncSync(fd); } catch (e) { if (!FDC.SYNC_UNSUPPORTED.has(e && e.code)) throw e; if (!unsyncSaid) { unsyncSaid = true; log.warn?.(`[store-hold] ${FDC.syncUnsupportedWords(file, e.code)}`); } }
     } catch (e) { failed = e; }
     try { fs.closeSync(fd); } catch (e) { if (!failed) failed = e; }   // a close that fails after the writes: its bytes may not be there
     fd = null;

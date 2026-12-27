@@ -125,9 +125,9 @@ const SECOND_TRUTH = (FX43.pluginCfg.match(/\.\.\.\(h\.peek\(\)\.config \|\| \{\
 const baseFile = path.join(tmp, 'base-plugin.js'); // the re-planted copy in the scratch dir
 try {
   const live = fs.readFileSync(path.join(repo, 'src/plugins/llm.js'), 'utf8');
-  const A_CFG = '      const v = h.settings();', A_REQ = "require('../decision-model.js')";   // the control's anchors — each fails BY NAME when gone (rule 06:25Z)
+  const A_CFG = '      const v = h.settings(o);', A_REQ = "require('../decision-model.js')";   // the control's anchors — each fails BY NAME when gone (rule 06:25Z)
   for (const a of [A_CFG, A_REQ]) ok(verdictOf(live.includes(a)), `④ the anchor of the RED CONTROL is in the source (src/plugins/llm.js): ${a.trim()}`);
-  const planted = editAnchor(editAnchor(live, A_CFG, `      const v = { ...h.settings(), ${SECOND_TRUTH} }; // the base's second truth (7b6fa3c7b, frozen)`, "src/plugins/llm.js"),
+  const planted = editAnchor(editAnchor(live, A_CFG, `      const v = { ...h.settings(o), ${SECOND_TRUTH} }; // the base's second truth (7b6fa3c7b, frozen)`, "src/plugins/llm.js"),
     A_REQ, `require(${JSON.stringify(path.join(repo, 'src/decision-model.js'))})`, "src/plugins/llm.js");
   ok(!!SECOND_TRUTH && planted !== live, `④ the base's cfg line (frozen) carries its second truth ${SECOND_TRUTH} — the expression re-planted below is that line's own`);
   fs.writeFileSync(baseFile, planted);

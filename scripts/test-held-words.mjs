@@ -124,6 +124,7 @@ const NOT_HELD = {
   engine_unwired: 'an engine not wired at this start',
   'count-failed': 'a usage count that failed — a retry',
   LOADING: 'the usage history still loading at the start — a wait',
+  settings_not_written: 'B-574d (lane lg-store-writes, 主开发 r18248): a settings change whose landing the storage refused, or that was not on the disk within the writer\'s bound (a write, not a read) — nothing was changed; the Settings page marks the row «Not saved», the other doors carry its own sentence (src/routes/persistence.js settingsRefused)',
   'not-on-disk': 'a person\'s start refused because its run could not be saved (a write, not a read)',
   api_not_recorded: 'B-574d (lane nl-journals): an Approve whose «running» mark could not reach the disk (a write, not a read) — nothing ran, the card stays pending; the channels page words it by its own code (src/lib/channel-words.js, zh / ja)',
   extract_journal_unwritten: 'B-574d (lane nl-journals): an extraction refused because the journal\'s mark could not reach the disk (a write, not a read) — the files page words it by its own code (src/lib/file-explorer-ops.js fsErrorText, zh / ja)',

@@ -115,7 +115,7 @@ class PluginManager {
         rec: () => this._rec(id), peek: () => this._state.plugins[id] || {},
         save: () => this._save(), notify: () => { this._notify(); this.refreshStatus(id).catch(() => { }); }, // the plugin's own event refreshes its kept status (rank 13)
         probeProto: (port, o) => this._probeProto(port, o),
-        settings: () => PS.valuesOf(id, this._readSettings()),
+        settings: ({ next = false } = {}) => PS.valuesOf(id, next && this._settings.next ? this._settings.next() || {} : this._readSettings()),   // `next`: with the changes still on their way to the disk — what a verb that reads its rows and writes them back starts from (B-574d)
         setting: (key) => PS.valuesOf(id, this._readSettings())[key],
         // B-50e7: are the settings HELD? (the held view the store hands while settings.json cannot be read carries its marker — no
         // plugin row is in it, so a row read now is its default, never the person's: a plugin whose default is not the safe side asks)
@@ -150,7 +150,8 @@ class PluginManager {
   }
   /** The vault LOCKED: every card re-reads its state (frp's sealed token, the voice sign-in say 「保险库已锁定」). */
   vaultChanged() { this._notify(); }
-  /** a plugin's own rows written through the ONE settings writer (a key outside its table is refused by name) */
+  /** a plugin's own rows written through the ONE settings writer (a key outside its table is refused by name) → its landing (a promise: on the
+   *  disk and in force, or refused by name), or nothing where the store has it already (row B-574d) */
   _writeSettings(id, patch = {}) {
     const tbl = PS.PLUGIN_SETTINGS[id];
     const out = {};
@@ -159,14 +160,18 @@ class PluginManager {
       if (!r) throw new Error(`plugin ${id} has no setting ${k}`);
       out[PS.rowPath(id, r)] = v === undefined || v === r.default ? null : v; // a default is dropped (sparse store)
     }
-    if (Object.keys(out).length) this._settings.patch(out);
+    if (!Object.keys(out).length) return undefined;
+    const landing = this._settings.patch(out);
+    return landing && typeof landing.then === 'function' ? landing : undefined;
   }
+  /** the one-time moves below: in force when the call is over (a start's, before the listen), for plugins.json loses the old values right behind */
+  _patchNow(patch) { if (this._settings.patchNow) this._settings.patchNow(patch); else this._settings.patch(patch); }
   /** THE ONE-TIME MOVE (migration 2026-10-plugin-config-to-settings, src/server/migrations.js): the table rows'
    *  old values leave data/plugins.json for settings.json — through this live manager (it holds plugins.json). */
   migrateConfigToSettings() {
     this._hold.refuse('moving the plugins\' settings');   // held: never «nothing to move» — a throw is run again at the next start
     const { patch, strip } = PS.migrationPlan(this._state, this._readSettings());
-    if (Object.keys(patch).length) this._settings.patch(patch);
+    if (Object.keys(patch).length) this._patchNow(patch);
     for (const [id, fields] of Object.entries(strip)) {
       const rec = this._state.plugins[id];
       for (const f of fields) { const [a, b] = f.split('.'); if (b === undefined) delete rec[a]; else if (rec[a]) delete rec[a][b]; }
@@ -203,7 +208,7 @@ class PluginManager {
       const now = p in patch ? patch[p] : cur[p];
       if ((now === undefined || now === null || now === '') && v !== undefined && v !== r.default) { patch[p] = v; seeded.push(p); }
     }
-    if (Object.keys(patch).length) this._settings.patch(patch);
+    if (Object.keys(patch).length) this._patchNow(patch);
     const P = this._state.plugins;
     let record = 'none';
     if (P[fromId]) {

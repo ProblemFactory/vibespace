@@ -393,7 +393,7 @@ console.log('⑦ THE CHECK\'S LAWS (主开发 2026-11-15 20:29Z) — A: a live h
   {
     const src = read('src/server/setting-holds.js');
     const calls = [...src.matchAll(/\bwrite\(\{ \[key\]: (v\.value|h\.before) \}\)/g)].map((m) => m[1]);
-    ok(!/Sync\(/.test(src) && (src.match(/\bpatchSettings\(/g) || []).length === 1 && JSON.stringify(calls) === JSON.stringify(['h.before', 'v.value', 'v.value']), 'the hold store has NO synchronous fs call; ONE patchSettings site (`write`, marked as the store\'s own) and exactly three writes: the return, the timed press, the lasting press', calls);
+    ok(!/Sync\(/.test(src) && (src.match(/\bpatchSettings\(/g) || []).length === 1 && JSON.stringify(calls) === JSON.stringify(['h.before', 'v.value', 'v.value']), 'the hold store has NO synchronous fs call; ONE settings write (`write`, beside the loop: B-574d) and exactly three calls of it: the return, the timed press, the lasting press', calls);
   }
 }
 

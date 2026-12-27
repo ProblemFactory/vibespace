@@ -49,7 +49,7 @@ function create({ client, plugin, userTodos = null, now = Date.now, log = consol
   let vocab = { at: 0, terms: [], who: null, stale: false };
   const learned = new Map();      // lane voice-teach-skips: lower case → {term, at} — words the vendor ADDED (known before a read shows them)
   const previews = new Map();     // preview id → {conv, title, source, text, hash} (the exact text the dialog showed)
-  const settings = () => model.settingsOf(typeof plugin.settings === 'function' ? plugin.settings() : {}); // the settings rows (src/plugin-settings.js voice-input), never rec.config
+  const settings = (o) => model.settingsOf(typeof plugin.settings === 'function' ? plugin.settings(o) : {}); // the settings rows (src/plugin-settings.js voice-input), never rec.config
   const state = () => model.prune((plugin.peek() || {}).teach, now());
   const save = (st) => plugin.update((rec) => { rec.teach = st; });
   const httpErr = (status, code, message) => Object.assign(new Error(message), { status, code });
@@ -390,11 +390,11 @@ function create({ client, plugin, userTodos = null, now = Date.now, log = consol
     if (patch.suggestionsMode === 'item' || patch.suggestionsMode === 'settings-only') w.suggestionsMode = patch.suggestionsMode; // voice.suggestions.mode
     const ap = patch.autoProject;
     if (ap && typeof ap.cwd === 'string' && ap.cwd.startsWith('/')) {
-      const cur = settings().autoProjects.filter((c) => c !== ap.cwd);
+      const cur = settings({ next: true }).autoProjects.filter((c) => c !== ap.cwd);
       w.autoProjects = ap.on ? [...cur, ap.cwd.slice(0, 4096)].slice(-model.TEACH_LIMITS.projectsMax) : cur;
     }
-    if (Object.keys(w).length) plugin.writeSettings(w); // through the ONE settings writer (settings-updated reaches every tab)
-    return view();
+    const landing = Object.keys(w).length ? plugin.writeSettings(w) : undefined; // through the ONE settings writer (settings-updated reaches every tab)
+    return landing && typeof landing.then === 'function' ? landing.then(view) : view();   // B-574d: the switches as they stand once the change is on the disk
   }
   // lane voice-teach-skips: a card's folder rule — the automatic folder covering its cwd (null = not covered: the card's
   // toggle names the folder it would cover, `cwd`, and offers its `parent`); the waiting words with their folder
@@ -415,7 +415,7 @@ function create({ client, plugin, userTodos = null, now = Date.now, log = consol
       const reply = it.reply && it.reply.text;
       const st = state();
       // lane voice-teach-skips: the skip streak's item — 停止发词 turns teaching off (the context switch stays); 知道了 / × change nothing
-      if (st.streak && st.streak.itemId === it.id) { if (reply && reply === model.teachWords(st.lang || 'en', 'streakOff')) { try { plugin.writeSettings({ teach: false }); } catch (e) { log.warn?.(`[voice] teaching was not turned off: ${e && e.message}`); } } return; }
+      if (st.streak && st.streak.itemId === it.id) { if (reply && reply === model.teachWords(st.lang || 'en', 'streakOff')) { const not = (e) => log.warn?.(`[voice] teaching was not turned off: ${e && e.message}`); try { Promise.resolve(plugin.writeSettings({ teach: false })).catch(not); } catch (e) { not(e); } } return; }
       const lang = st.item && st.item.id === it.id ? st.item.lang : (st.proposals.find((x) => x.itemId === it.id) || {}).lang || 'en';
       if (!(st.item && st.item.id === it.id) && !st.proposals.some((x) => x.itemId === it.id)) return;
       const byUser = ev.by === 'user';

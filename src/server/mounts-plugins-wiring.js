@@ -493,7 +493,7 @@ require('../routes/chat-attachments.js').registerChatAttachmentRoutes(app, { sto
 // lane setting-doors pick 2: THE HOLDS of a one-press setting change — the press's ONE act (the hold on disk before the value) and the
 // quiet return (src/server/setting-holds.js); the door asks the pick 0 verdict (src/routes/setting-holds.js)
 const settingHolds = require('./setting-holds.js').create({ dataDir: path.join(rootDir, 'data'),
-  readSettings: () => persistenceRouter.readSettings(), patchSettings: (p) => persistenceRouter.patchSettings(p),
+  readSettings: () => persistenceRouter.readSettings(), patchSettings: (p) => persistenceRouter.patchSettings(p), settingsSettled: () => persistenceRouter.settingsSettled(), settingsOnDisk: () => persistenceRouter.settingsOnDisk(), returnedNow: (p) => persistenceRouter.returnedNow(p),
   broadcast: (m) => bcastAll(m), log: (m) => console.log(m),
   userTodos, settingsHeld: () => (typeof persistenceRouter.settingsHeld === 'function' ? persistenceRouter.settingsHeld() : null) });
 if (typeof persistenceRouter.onSettingsLift === 'function') persistenceRouter.onSettingsLift(() => settingHolds.atLift());   // B-225b R11: the owed returns land first at the lift
@@ -791,7 +791,7 @@ if (userTodos) decisionEngine.attachInbox(userTodos, { board: inboxBoard }); // 
 const plugins = new PluginManager({
   dataDir: path.join(rootDir, 'data'), integrations: () => integrations,
   // lane plugin-settings-p0: THE settings store — every plugin configuration row is read / written here (one truth)
-  settings: { read: () => (persistenceRouter && persistenceRouter.readSettings ? persistenceRouter.readSettings() : {}), patch: (p) => persistenceRouter.patchSettings(p) },
+  settings: { read: () => (persistenceRouter && persistenceRouter.readSettings ? persistenceRouter.readSettings() : {}), next: () => persistenceRouter.nextSettings(), patch: (p) => persistenceRouter.patchSettings(p), patchNow: (p) => persistenceRouter.patchSettingsNow(p) /* a start's one-time moves */ },
   forYou: () => userTodos,   // lane relay-token-per-instance: frp files ONE For-you item per public name the relay refused (it declares 'reminders')
   voiceBind: (v) => { voicePlugin = v; }, droplineConnected: () => !!(dropline && dropline.connected()), droplineLocked: () => !!(dropline && dropline.locked && dropline.locked()), droplineSignin: () => { try { const a = dropline && dropline.account ? dropline.account() : null; return a && (a.state === 'unread' || a.state === 'damaged') ? a.state : null; } catch { return null; } }, decisionEngine,
   broadcast: (msg) => {
@@ -1289,22 +1289,20 @@ app.post('/api/plugins/:id/login', async (req, res) => {
 app.post('/api/plugins/:id/enabled', (req, res) => {
   try { plugins.setEnabled(req.params.id, !!req.body?.enabled); res.json({ ok: true }); } catch (e) { pluginRefusal(res, e); }
 });
-app.post('/api/plugins/:id/mode', (req, res) => {
-  try { res.json(plugins.setMode(req.params.id, String(req.body?.mode || 'auto'))); } catch (e) { pluginRefusal(res, e); }
+app.post('/api/plugins/:id/mode', async (req, res) => {
+  try { res.json(await plugins.setMode(req.params.id, String(req.body?.mode || 'auto'))); } catch (e) { pluginRefusal(res, e); }
 });
-app.post('/api/plugins/:id/config', (req, res) => {
+app.post('/api/plugins/:id/config', async (req, res) => {
   // lane setting-doors f4 (主开发 2026-11-15): the judge's daily dollar cap is a SPENDING row — this old door writes it through the
   // plugin's own settings, so it asks the one verdict too: a change of it that is not the owner's page is refused by name, nothing written
   const b = req.body || {}, why = req.params.id === 'llm' ? require('../write-origin.js').ownerPageWhy(req) : null;
   const asked = b.dailyBudgetCents !== undefined ? Number(b.dailyBudgetCents) / 100 : b.dailyBudgetUsd !== undefined ? Number(b.dailyBudgetUsd) : null;
-  const cur = (persistenceRouter.readSettings() || {})['plugin.llm.dailyBudgetUsd'];
+  const cur = (persistenceRouter.nextSettings() || {})['plugin.llm.dailyBudgetUsd'];
   if (why && asked !== null && asked !== (cur === undefined ? require('../plugin-settings.js').PLUGIN_SETTINGS.llm.rows.find((r) => r.key === 'dailyBudgetUsd').default : Number(cur))) {
     return res.status(403).json({ error: `plugin.llm.dailyBudgetUsd: the judge's daily dollar cap changes only by the owner's press on the owner's own page (Settings › Spending — vibespace://settings/plugin.llm.dailyBudgetUsd); ${why === 'bearer' ? 'a request carrying a bearer token' : 'a request with no mark of the owner\'s page'} cannot change it; nothing was written. Ask the owner with vibespace-ask and give that link`, code: 'spend_row_owner_only', why, rows: ['plugin.llm.dailyBudgetUsd'], door: 'vibespace://settings/plugin.llm.dailyBudgetUsd' });
   }
-  // r5185 (lane hub-loop-stalls): a MACHINE caller (a bearer — the tree's one verdict, src/write-origin.js pressBearer) keeps the
-  // release's unsynced settings write; a PERSON's press on a plugin's own page syncs it (src/routes/persistence.js asMachineCall)
-  const call = () => plugins.setConfig(req.params.id, b);
-  try { res.json(require('../write-origin.js').pressBearer(req.headers) && typeof persistenceRouter.asMachineCall === 'function' ? persistenceRouter.asMachineCall(call) : call()); } catch (e) { res.status(400).json({ error: e.message }); }
+  // the answer waits for the settings' landing (row B-574d: beside the loop, so a machine's call needs no unsynced write of its own any more)
+  try { res.json(await plugins.setConfig(req.params.id, b)); } catch (e) { res.status(e && e.code === 'settings_not_written' ? 503 : 400).json({ error: e.message, ...(e && e.code === 'settings_not_written' ? { code: e.code } : {}) }); }
 });
 // "we already offered this plugin" — the first-use dialog is asked ONCE per
 // instance (owner: "Not now" is remembered), so the flag is INSTANCE state

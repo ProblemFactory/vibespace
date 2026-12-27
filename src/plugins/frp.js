@@ -792,10 +792,9 @@ module.exports = {
         const w = {};
         for (const k of ['serverAddr', 'subDomainHost']) if (patch[k] !== undefined) w[k] = String(patch[k]).trim().slice(0, 200);
         if (patch.serverPort !== undefined) { const n = Number(patch.serverPort); w.serverPort = n > 0 && n < 65536 ? n : 0; }
-        if (Object.keys(w).length) h.writeSettings(w);
-        verbs.applySettings();
-        h.notify();
-        return verbs.status().config;
+        const landing = Object.keys(w).length ? h.writeSettings(w) : undefined;
+        const answer = () => { verbs.applySettings(); h.notify(); return verbs.status().config; };
+        return landing ? landing.then(answer) : answer();   // B-574d: once the address is on the disk
       },
       /** THE VAULT'S OPEN HOOK (lane vault-e2e-password-fix-r2 — after a setup and every unlock): a plaintext override in
        *  plugins.json moves into the vault entry; a relay the lock kept down replays now. → whether a token was sealed. */

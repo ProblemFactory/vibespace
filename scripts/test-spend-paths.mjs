@@ -52,7 +52,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
-import { anchored } from './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp root, this suite runs on a temp home of its own before any of its code
+import { anchored, landingWriter } from './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp root, this suite runs on a temp home of its own before any of its code
 import { gitEnvFrom } from './git-env.mjs';
 import { mutantCopies, copiesCensus, sweepLegacy } from './mutant-copy.mjs';
 import { askedCopy, landAtOnce, unasked } from './lib/ledger-asked.mjs';   // B-574d (r16329): every guard below was asked once already (its slots are booked) — a start books none; the start itself = test-spend-ledger-slots §14
@@ -4327,7 +4327,7 @@ console.log('\n§5g B-0a33\'s remainders: an empty cap is said as itself; a lowe
       const express = require(path.join(REPO, 'node_modules/express'));
       const http = require('node:http');
       const dir = tmpdir('vs-spend-5g-patch-');
-      const router = pmod.setup({ dataDir: dir, wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null, getHosts: () => null, getMounts: () => null, getTasks: () => null, getAccounts: () => null, getUsageHistory: () => null, onSettingsWrite: () => { } });
+      const router = pmod.setup({ writer: landingWriter(), dataDir: dir, wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null, getHosts: () => null, getMounts: () => null, getTasks: () => null, getAccounts: () => null, getUsageHistory: () => null, onSettingsWrite: () => { } });
       router.patchSettings({ 'spend.unattendedPerIdentityHour': 9, 'spend.unattendedPerIdentityDay': 90 });
       const app = express(); app.use(express.json()); app.use(router);
       const srv = await new Promise((res) => { const sv = app.listen(0, '127.0.0.1', () => res(sv)); });
@@ -4343,7 +4343,7 @@ console.log('\n§5g B-0a33\'s remainders: an empty cap is said as itself; a lowe
     const HOURK = 'spend.unattendedPerIdentityHour';
     const holdRun = async (pmod) => {
       const dirH = tmpdir('vs-spend-5g-hold-');
-      const rH = pmod.setup({ dataDir: dirH, wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null, getHosts: () => null, getMounts: () => null, getTasks: () => null, getAccounts: () => null, getUsageHistory: () => null, onSettingsWrite: () => { } });
+      const rH = pmod.setup({ writer: landingWriter(), dataDir: dirH, wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null, getHosts: () => null, getMounts: () => null, getTasks: () => null, getAccounts: () => null, getUsageHistory: () => null, onSettingsWrite: () => { } });
       const SHm = require(path.join(REPO, 'src/server/setting-holds.js'));
       const H = SHm.create({ dataDir: dirH, readSettings: () => rH.readSettings(), patchSettings: (p) => rH.patchSettings(p), now: () => 1_900_000_000_000, writer: { dirty: () => { }, durable: async () => true }, setTimer: () => ({}), clearTimer: () => { } });
       const took = await H.take({ key: HOURK, value: 50, untilRel: 3600e3, shown: 30 });
@@ -4380,7 +4380,7 @@ console.log('\n§5g B-0a33\'s remainders: an empty cap is said as itself; a lowe
         const dir = tmpdir('vs-spend-5g-page-');
         if (file) fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify(file));
         const notices = [], logs = [], late = { H: null };
-        const router = pmod.setup({ dataDir: dir, wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null, getHosts: () => null, getMounts: () => null, getTasks: () => null, getAccounts: () => null, getUsageHistory: () => null, onSettingsWrite: (data) => { if (wireNote && late.H) late.H.noteSettingsWrite(data); } });   // server.js: a write tells the holds
+        const router = pmod.setup({ writer: landingWriter(), dataDir: dir, wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null, getHosts: () => null, getMounts: () => null, getTasks: () => null, getAccounts: () => null, getUsageHistory: () => null, onSettingsWrite: (data) => { if (wireNote && late.H) late.H.noteSettingsWrite(data); } });   // server.js: a write tells the holds
         const app = express(); app.use(express.json()); app.use(router);
         const srv = await new Promise((res) => { const sv = app.listen(0, '127.0.0.1', () => res(sv)); });
         const send = (method, body, headers = { 'sec-fetch-site': 'same-origin' }, at = '/api/settings') => new Promise((res) => { const rq = http.request({ host: '127.0.0.1', port: srv.address().port, path: at, method, headers: { 'content-type': 'application/json', ...headers } }, (r) => { r.resume(); r.on('end', () => res(r.statusCode)); }); rq.end(JSON.stringify(body)); });
@@ -4422,7 +4422,7 @@ console.log('\n§5g B-0a33\'s remainders: an empty cap is said as itself; a lowe
       // RED COPIES (setup-checked anchors; a copy whose line is gone fails by name)
       {
         const PSRC = read('src/routes/persistence.js');
-        const POSTB = "    blankCaps(data);   // B-0a33 cure:", PATCHI = "if (v === null && (!SPEND_CAP_KEYS.has(k) || Object.prototype.hasOwnProperty.call(patch, k))) delete merged[k]; }", PATCHB = "    const merged = { ...current, ...blankCaps({ ...patch }) };";
+        const POSTB = "    blankCaps(sent);   // B-0a33 cure:", PATCHI = "if (v === null && (!SPEND_CAP_KEYS.has(k) || Object.prototype.hasOwnProperty.call(patch, k))) delete merged[k]; }", PATCHB = "    const merged = { ...current, ...blankCaps({ ...patch }) };";
         ok('§5g (3) setup: the POST\'s blank, the internal door\'s carried-null rule and the PATCH\'s own-blank are each in persistence.js once', PSRC.split(POSTB).length === 2 && PSRC.split(PATCHI).length === 2 && PSRC.split(PATCHB).length === 2);
         const m1 = mutantModule('src/routes/persistence.js', [[POSTB, '    // no blank:']]);
         if (!m1.err) { const pg = await pageRun(m1.mod); await pg.send('POST', { [HOURK]: null }); const d1 = pg.disk(); await pg.close(); ok('§5g (3) CONTROL: without the POST\'s blank the cleared cap is stored NULL — the leg above goes red', d1[HOURK] === null, JSON.stringify(d1)); } else ok('§5g (3) CONTROL: the POST copy loads', false, m1.err);
@@ -4451,9 +4451,9 @@ console.log('\n§5g B-0a33\'s remainders: an empty cap is said as itself; a lowe
           gateOf(a.took) && a.held === 0 && a.posted === 200 && a.d[HOURK] === '' && gateOf(refusedSaid(a.d)) && a.list.length === 0 && gateOf(a.logs.some((l) => /changed by hand \(none\)/.test(l))) && (verdictOf(a.r.none) || verdictOf(a.r.changedByHand)), JSON.stringify({ ...a, logs: a.logs.slice(-3) }));
         ok('§5g (3) …and with no write note at all, the return itself reads the RAW value: the blank is not the 0 it wrote — no write over it, the blank stays, refused and said',
           gateOf(b.took) && b.r.changedByHand === true && b.d[HOURK] === '' && verdictOf(refusedSaid(b.d)), JSON.stringify({ r: b.r, d: b.d }));
-        const SHSRC = read('src/server/setting-holds.js'), LIVE = "    if (!AS.holdIsLive(h, raw)) { endChangedByHand(key, said(raw)";
+        const SHSRC = read('src/server/setting-holds.js'), LIVE = "    if (!stands(key, raw)) { endChangedByHand(key, said(raw)";
         ok('§5g (3) setup: the return\'s raw liveness is in setting-holds once', SHSRC.split(LIVE).length === 2);
-        const mr2 = mutantModule('src/server/setting-holds.js', [[LIVE, "    if (!AS.holdIsLive(h, cur)) { endChangedByHand(key, said(raw)"]]);
+        const mr2 = mutantModule('src/server/setting-holds.js', [[LIVE, "    if (!stands(key, cur)) { endChangedByHand(key, said(raw)"]]);
         if (!mr2.err) { const c = await lawRun({ shmod: mr2.mod, wireNote: false }); ok('§5g (3) CONTROL: with liveness read through valueIn (a blank reads 0 = the hold\'s value), the return writes «before» back — the cap is absent, the default 30 runs again in silence — RED', !(HOURK in c.d) && A.budgetLimits((k) => c.d[k]).perIdentityHour === 30, JSON.stringify(c.d)); } else ok('§5g (3) CONTROL: the setting-holds copy loads', false, mr2.err);
       }
       // OWED (主开发 08:03Z, round w82yatchx — on the next line of these files): red copies for the two OTHER raw-liveness sites, and a
@@ -4467,9 +4467,9 @@ console.log('\n§5g B-0a33\'s remainders: an empty cap is said as itself; a lowe
         };
         const nr = await noteRun();
         ok('§5g (3) OWED: the settings-write note reads the RAW value — the cleared field ends the hold at 0 at once, «changed by hand (none)»', nr.listed === 0 && verdictOf(nr.logs.some((l) => /changed by hand \(none\)/.test(l))), JSON.stringify(nr));
-        const SH3 = read('src/server/setting-holds.js'), NOTE = 'const raw = rawOf(next || {}, key); if (!AS.holdIsLive(holds[key], raw))';
+        const SH3 = read('src/server/setting-holds.js'), NOTE = 'const raw = rawOf(next || {}, key); if (!stands(key, raw))';
         ok('§5g (3) setup: the write note\'s raw liveness is in setting-holds once', SH3.split(NOTE).length === 2);
-        const mn = mutantModule('src/server/setting-holds.js', [[NOTE, 'const raw = valueIn(next || {}, key); if (!AS.holdIsLive(holds[key], raw))']]);
+        const mn = mutantModule('src/server/setting-holds.js', [[NOTE, 'const raw = valueIn(next || {}, key); if (!stands(key, raw))']]);
         if (!mn.err) { const c = await noteRun(mn.mod); ok('§5g (3) CONTROL: the write note through valueIn reads the blank as 0 = the hold\'s value — the hold stays live under the person\'s «nothing» — RED', c.listed === 1, JSON.stringify(c)); } else ok('§5g (3) CONTROL: the note copy loads', false, mn.err);
         const bootRun = async (shmod = null) => {
           const pg = await pageRun(freshPR('page-boot'), { shmod, file: { [HOURK]: '' }, holds: { [HOURK]: { key: HOURK, value: 0, before: 30, untilAt: 1_900_000_000_000 + 3600e3, at: 1_900_000_000_000 - 60e3 } } });
@@ -4580,7 +4580,7 @@ console.log('\n§5g B-0a33\'s remainders: an empty cap is said as itself; a lowe
     const SSh = require(path.join(REPO, 'src/stash-summary.js'));
     ok('§5g (2) …its words are HELD in the stash and SAID as the spending ceiling\'s («the spending ceiling held them»), and a FULL stash (30) drops nothing for them — 31 entries, the oldest still there',
       held.length === 1 && gateOf(held[0].held) && held[0].held.kind === 'spend-cap' && held[0].held.capHeld === true && SSh.HELD_WHY[SSh.heldKeyOf(held[0].held)] === 'the spending ceiling held them' && w.q.length === 31 && verdictOf(w.q.some((e) => e && e.text === 'older 0')), JSON.stringify({ n: w.q.length, held: held.map((e) => e.held) }));
-    ok('§5g (2) WIRING: src/routes/persistence.js writeSettings sends the signal (budgetLimits before and after) on every write', verdictOf(/function writeSettings\(data, out = null\) \{[\s\S]{0,2200}noteLimitsWritten\(spendOf\(prev\), spend\)/.test(read('src/routes/persistence.js'))));
+    ok('§5g (2) WIRING: src/routes/persistence.js settingsLanded sends the signal (budgetLimits before and after) at every landing', verdictOf(/function settingsLanded\(data\) \{[\s\S]{0,2200}noteLimitsWritten\(spendOf\(prev\), spend\)/.test(read('src/routes/persistence.js'))));
     ok('§5g (2) WIRING: server.js wires the guard\'s waitingReservations into the ladder (its answer carries the verdict — server.js unchanged)', gateOf(/waitingReservations: \(\) => spendGuard\.waitingReservations\(\)/.test(read('server.js'))) && verdictOf(Array.isArray(w.guard.waitingReservations().overCap)));
     const mg = mutantModule('src/server/spend-guard.js', [["Object.defineProperty(rids, 'overCap', { get: () => overCapNow(Date.now()) }); ", '']]);
     ok('§5g (2) CONTROL: the verdict taken off the guard\'s waitingReservations answer in a copy (the patch hit)', !mg.err && mg.hits === 1, mg.err || '');

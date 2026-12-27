@@ -43,6 +43,8 @@ class SettingsManager {
     // state) this page's copy is not the server's (its localStorage, the defaults) — POSTed whole it would land over the real
     // file (a held one, at its lift). `held` = the hold the last refused read named (store_unread), else null.
     this._landed = false;
+    this._heard = null;     // { data, spend, own } — the server's last word while this page's own save was on its way (applyRemote); `own`: that save's own landing was told already, so the word is of after it
+    this._sent = null;       // { data, rows } — what the save that is on its way carries, and the rows it changes
     this.held = null;
     this.onHeld = null;      // (held, { refused: [paths] }?) → the page's ONE strip, and «not now» said for a refused save (app.js)
     this.onCliConfig = null; // B-ddf3 unit 2 (r1407 (b)): ({ landed: false, why }) → a save whose CLI-config change did not land on this machine, said (app.js)
@@ -99,7 +101,7 @@ class SettingsManager {
     const mine = [...this._dirty].map((p) => [p, p in this._values, this._values[p]]);
     this._values = { ...fresh };
     for (const [p, has, v] of mine) { if (has) this._values[p] = v; else delete this._values[p]; }
-    this._server = { ...fresh };
+    this._server = { ...fresh }; this._heard = null;
     this._live = spend && typeof spend === 'object' ? { spend } : null;
     const first = !this._landed;
     this._landed = true;
@@ -295,8 +297,11 @@ class SettingsManager {
     // real repro: set(false) then set(true) within the 500ms debounce came back
     // as false forever (rail smoke caught it). Our pending _save() will push
     // the authoritative state; skip the echo while dirty.
-    if (this._saveTimer) return;
-    const old = { ...this._values };
+    if (this._saveTimer) {   // (kept: what somebody else changed is taken once this page's own save is answered, _takeHeard)
+      const s = this._sent, own = !!s && s.rows.every((p) => JSON.stringify((data || {})[p]) === JSON.stringify(s.data[p]));
+      this._heard = { data: data || {}, spend, own: own || !!(this._heard && this._heard.own) }; return;
+    }
+    const old = { ...this._values }; this._heard = null;
     // the exit check (主开发 17:56Z): a refused row's mark drops once the STORED value changes from another page
     const stale = [...this._refused.keys()].filter((p) => JSON.stringify((data || {})[p]) !== JSON.stringify((this._server || {})[p]));
     this._values = data;
@@ -307,8 +312,7 @@ class SettingsManager {
     if (stale.length) this._emitSave(stale);
     this._live = spend && typeof spend === 'object' ? { spend } : null;
     this._emitAllMarks();
-    // localStorage backup
-    try { localStorage.setItem('webui-settings', JSON.stringify(this._values)); } catch {}
+    this._keepBackup();
     // Notify changed paths
     const allPaths = new Set([...Object.keys(old), ...Object.keys(data)]);
     for (const path of allPaths) {
@@ -320,6 +324,20 @@ class SettingsManager {
     }
     this._dropStoredFailed();
   }
+
+  /** What the server told while this page's own save was on its way, taken once that is answered (row B-574d: a save is answered at its landing, so the time between is as long as the disk needs). The server tells every page of
+   *  every landing, in their order, this page's own among them: told already (`own`), its word is the last one; not told yet, the rows this save stored stay as it stored them till it is. A row that is not saved keeps what the
+   *  person typed. `rows`: what this save stored, none where it did not land */
+  _takeHeard(sent, rows, landed) {
+    const m = this._heard; if (!m || this._saveTimer) return; this._heard = null;
+    const data = { ...m.data }, old = { ...this._values }; if (!m.own) for (const p of rows) { if (p in sent) data[p] = sent[p]; else delete data[p]; }
+    const values = { ...data }; for (const p of [...this._failed, ...this._dirty, ...this._inflight.keys()]) { if (p in old) values[p] = old[p]; else delete values[p]; }
+    this._server = data; this._values = values;
+    if (m.own || !landed) this._live = m.spend && typeof m.spend === 'object' ? { spend: m.spend } : null;
+    this._keepBackup(); this._dropStoredFailed(); this._emitAllMarks(); this._notifyMoved(old);
+  }
+  /** what is shown now, for a load that meets no server */
+  _keepBackup() { try { localStorage.setItem('webui-settings', JSON.stringify(this._values)); } catch { /* no backup */ } }
 
   /** Get all non-default values (for persistence). */
   toJSON() {
@@ -369,6 +387,7 @@ class SettingsManager {
       if (r && r.doc) { const old = { ...this._values }; this._landOn(r.doc); this._emitAllMarks(); this._notifyMoved(old); }
       else {
         if (this._saveTimer === myTimer) this._saveTimer = null;
+        this._heard = null;   // (nothing was sent: the next word of the server is taken as ever)
         if (r && r.held && r.held.rung === 'silent') { this._noteHeld(r.held); if (!this._saveTimer) this._saveTimer = setTimeout(() => this._save(), SILENT_RETRY_MS); return; }
         const carried = [...this._dirty];
         this._dirty.clear();
@@ -392,16 +411,18 @@ class SettingsManager {
     // a row still IN FLIGHT in an older POST rides this one at its shown value too — the LATEST POST that carries a row decides its
     // mark (an older POST that fails after this one landed never marks a stored value «Not saved»)
     const carried = [...new Set([...this._dirty, ...this._inflight.keys()])];
-    const mySeq = ++this._saveSeq;
+    const mySeq = ++this._saveSeq; this._sent = { data, rows: carried }; if (this._heard) this._heard.own = false;
     this._dirty.clear();
     for (const p of carried) this._inflight.set(p, mySeq);
     this._emitSave(carried);
     let landed = false, silent = false, heldNow = null;
+    // the rows this save changes, named (row B-574d): the server lays them alone on what is on its way there. Too many for a header: the whole copy, as ever
+    const names = carried.map(encodeURIComponent).join(','), named = names.length <= 6000 ? { 'X-Settings-Rows': names } : {};
     // Write to server
     try {
       const res = await fetch('/api/settings', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...named },
         body: JSON.stringify(data),
       });
       landed = !!(res && res.ok);
@@ -424,6 +445,7 @@ class SettingsManager {
       }
     } catch {} finally {
       if (this._saveTimer === myTimer) this._saveTimer = null;
+      if (this._saveSeq === mySeq) this._sent = null;
       // the LATEST POST carrying a path decides its state (r2): an older POST's outcome never overwrites a newer one's
       for (const p of carried) {
         if (this._inflight.get(p) !== mySeq) continue;
@@ -434,6 +456,7 @@ class SettingsManager {
       }
       if (heldNow) this._noteHeld(heldNow, silent ? null : carried.filter((p) => this._failHeld.has(p)));
       if (landed) this._dropStoredFailed();   // B-ee36's follow: an older failed row whose value this landing stored
+      this._takeHeard(data, landed ? carried.filter((p) => !this._refused.has(p)) : [], landed);
       if (silent && this._dirty.size && !this._saveTimer) this._saveTimer = setTimeout(() => this._save(), SILENT_RETRY_MS);
       this._emitSave(carried);
     }

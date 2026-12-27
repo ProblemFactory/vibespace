@@ -593,7 +593,7 @@ parentPort.on('message', (m) => {
     // misspelt one would leave its store on W silently). RED: a planted misspelt name is caught.
     {
       const names = [...((/const ANSWERING = new Set\(\[([\s\S]*?)\]\);/.exec(srcW) || [, ''])[1]).matchAll(/'([^']+)'/g)].map((m) => m[1]);
-      const texts = ['src', 'src/server'].flatMap((d) => fs.readdirSync(path.join(REPO, d)).filter((f) => f.endsWith('.js')).map((f) => fs.readFileSync(path.join(REPO, d, f), 'utf8'))).join('\n');
+      const texts = ['src', 'src/server', 'src/routes'].flatMap((d) => fs.readdirSync(path.join(REPO, d)).filter((f) => f.endsWith('.js')).map((f) => fs.readFileSync(path.join(REPO, d, f), 'utf8'))).join('\n');
       const unnamed = (list) => list.filter((n) => !texts.includes(`name: '${n}'`));
       ok(names.length >= 29 && unnamed(names).length === 0, `⑫ (q7) every one of the ${names.length} names of the answer lane is a store's own name in src (${JSON.stringify(unnamed(names))})`);
       ok(unnamed([...names, 'accounts.wirte']).join() === 'accounts.wirte', '⑫ (q7) RED: a planted misspelt name is caught');

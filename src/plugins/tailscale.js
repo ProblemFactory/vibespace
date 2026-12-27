@@ -602,9 +602,8 @@ module.exports = {
       // the settings write hook (applySettings) reconnects a running Tailscale into it
       mode(mode) {
         if (!['auto', 'kernel', 'userspace'].includes(mode)) throw new Error('mode must be auto|kernel|userspace');
-        h.writeSettings({ mode });
-        h.notify();
-        return { mode };
+        const landing = h.writeSettings({ mode }), answer = () => { h.notify(); return { mode }; };
+        return landing ? landing.then(answer) : answer();   // B-574d: once the change is on the disk
       },
       applySettings() {
         // if running, restart into the new mode (login persists in the statedir): the stop (it waits for the program's end), then the start.
@@ -616,9 +615,9 @@ module.exports = {
       },
 
       config(patch) {
-        if (patch.upFlags !== undefined) h.writeSettings({ upFlags: String(patch.upFlags || '').slice(0, 500) });
-        h.notify();
-        return { upFlags: h.setting('upFlags') || '' };
+        const landing = patch.upFlags !== undefined ? h.writeSettings({ upFlags: String(patch.upFlags || '').slice(0, 500) }) : undefined;
+        const answer = () => { h.notify(); return { upFlags: h.setting('upFlags') || '' }; };
+        return landing ? landing.then(answer) : answer();
       },
 
       // B-574d: ONE install a folder at a time; the archive's road to bin/ = program-land.js (both programs, or neither)

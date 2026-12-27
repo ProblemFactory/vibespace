@@ -19,7 +19,7 @@ import tls from 'node:tls';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { scratch } from './scratch.mjs';
+import { scratch, landingWriter } from './scratch.mjs';
 import { writeFakeAgentBrowser } from './fixtures/fake-agent-browser.mjs';
 import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url);
@@ -292,7 +292,7 @@ console.log('④ THE PERSON\'S DOORS — the setting\'s write, the routes, the a
 {
   const P = require('../src/routes/persistence.js');
   const PD = path.join(ROOT, 'persist'); fs.mkdirSync(PD, { recursive: true });
-  P.setup({ dataDir: PD, wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null, getHosts: () => [], getMounts: () => [], getTasks: () => null, getAccounts: () => null, getUsageHistory: () => null, onSettingsWrite: () => { } });
+  P.setup({ writer: landingWriter(), dataDir: PD, wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null, getHosts: () => [], getMounts: () => [], getTasks: () => null, getAccounts: () => null, getUsageHistory: () => null, onSettingsWrite: () => { } });
   const route = (m, p) => P.router.stack.find((x) => x.route && x.route.path === p && x.route.methods[m]).route.stack[0].handle;
   const call = (m, body, headers = {}) => { let code = 200, out = null; const res = { headersSent: false, status(c) { code = c; return res; }, json(o) { out = o; return res; } }; route(m, '/api/settings')({ headers, body, query: {} }, res); return { code, out }; };
   const ag = call('patch', { [X.EXIT_URL_KEY]: CHECK_URL }, { authorization: 'Bearer ' + 'vsst_standin' });
@@ -307,7 +307,7 @@ console.log('④ THE PERSON\'S DOORS — the setting\'s write, the routes, the a
   ok(!!(ws.code === 200 && after['browser.idleTimeoutMs'] === 123457 && after[X.EXIT_URL_KEY] === CHECK_URL && ws.out.refused && ws.out.refused[X.EXIT_URL_KEY].code === 'exit_url_invalid' && Object.keys(ws.out.refused).length === 1),
     'the WHOLE-FILE save with one refused row: every other row lands, the stored address is kept, and the answer names the refused row and its reason — one refused row never blocks another', { code: ws.code, refused: ws.out && ws.out.refused });
   const PR = mutant('src/routes/persistence.js', '    const refused = setAsideExitUrl(req, data); // the exit check: a person\'s refused address set aside, said — the rest lands\n', '    const refused = null;\n');
-  PR.setup({ dataDir: path.join(ROOT, 'persist-red'), wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null, getHosts: () => [], getMounts: () => [], getTasks: () => null, getAccounts: () => null, getUsageHistory: () => null, onSettingsWrite: () => { } });
+  PR.setup({ writer: landingWriter(), dataDir: path.join(ROOT, 'persist-red'), wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null, getHosts: () => [], getMounts: () => [], getTasks: () => null, getAccounts: () => null, getUsageHistory: () => null, onSettingsWrite: () => { } });
   fs.mkdirSync(path.join(ROOT, 'persist-red'), { recursive: true });
   const routeR = PR.router.stack.find((x) => x.route && x.route.path === '/api/settings' && x.route.methods.post).route.stack[0].handle;
   let codeR = 200; const resR = { headersSent: false, status(c) { codeR = c; return resR; }, json() { return resR; } };
