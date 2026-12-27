@@ -1197,7 +1197,7 @@ function shownUsageCache(id, { orUnread = false } = {}) {
   if (!_askedAnew.get(since).has(id)) {
     _askedAnew.get(since).add(id);
     const look = shownReads.ahead(() => {
-      if (readRawReading(id) !== usageWrite.UNREAD_READING && usageFolder.reply() && usageFolder.kept(name).unread) usageFolder.noteWritten(name, RR.readText(file));   // (no file any more: it throws, and the next refresh says so; before the folder's first reply only the hub's own writes are kept)
+      if (readRawReading(id) !== usageWrite.UNREAD_READING && usageFolder.reply() && usageFolder.kept(name).unread) usageFolder.found(name, RR.readText(file));   // (no file any more: it throws, and the next refresh says so; before the folder's first reply only the hub's own writes are kept)
     }, { texts: [file] }).catch(() => { });
     shownOut = Promise.all([shownOut, look]).then(() => { });
   }

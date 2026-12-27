@@ -195,7 +195,7 @@ console.log('⑤ how old');
   ok(age() === 40e3, 'a read that took 40 seconds lands 40 seconds old', age());
   clocks.w -= HOUR; ok(age() === 40e3, 'the wall clock stepped back: nothing becomes younger'); clocks.w += HOUR + 10 * HOUR;
   ok(age() === 10 * HOUR + 40e3, 'a machine that slept: the night counts'); clocks.w -= 10 * HOUR;
-  const R = redOf('src/usage-cache-folder.js', 'return land({ texts, older }, at, seen);', 'return land({ texts, older }, at, AGE.stamp(clocks));', 'age-at-landing').create(dir, { fillSync: false, clocks, fsp: slow });
+  const R = redOf('src/usage-cache-folder.js', 'const r = land({ texts, older }, at, seen);', 'const r = land({ texts, older }, at, AGE.stamp(clocks));', 'age-at-landing').create(dir, { fillSync: false, clocks, fsp: slow });
   hold = new Promise((r) => { open = r; }); const q = R.refresh(); clocks.go(40e3); open(); hold = null; await q;
   ok(R.answer('text', f).age === 0, 'RED (the age counted from the landing): a read 40 seconds long passes for a new one');
   // THE SIGN-INS: a read, a confirmation of the same stamps, a seed on answers read ahead

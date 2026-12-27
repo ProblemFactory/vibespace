@@ -215,7 +215,7 @@ async function overlayLeg(mod) {
 {
   const got = await overlayLeg(F);
   ok(!!(got === 2), `③ a write after a read in flight took the old bytes stands in the reply it brings (fetchedAt ${got})`);
-  const NoOverlay = M.load('src/usage-cache-folder.js', anchored(F_SRC, "      for (const [n, o] of mine) texts.set(n, o.replace ? o.text : laterOf(texts.get(n), o.text));   // the hub's own writes during the read stand over what it saw — unless the read saw a LATER reading (r1976 (g))\n", '', 'the reply without the writes during its read'), 'no-overlay');
+  const NoOverlay = M.load('src/usage-cache-folder.js', anchored(F_SRC, 'texts.set(n, o && (o.replace || laterOf(found, o.text) === o.text) ? textOf(n) : meet(n, found));', 'texts.set(n, found);', 'the reply without the writes during its read'), 'no-overlay');
   const got2 = await overlayLeg(NoOverlay);
   ok(!!(got2 === 1), `CONTROL (the reply without the writes made during its read): the older bytes come back over the hub's write (fetchedAt ${got2}) — red`);
 }
@@ -341,7 +341,7 @@ async function laterLeg(mod) {
 {
   const got = await laterLeg(F);
   ok(!!(got === 3), `⑤ the hub's write during a read keeps the LATER of the two readings: another process's newer reading stands (fetchedAt ${got})`);
-  const OwnWins = M.load('src/usage-cache-folder.js', anchored(F_SRC, 'texts.set(n, o.replace ? o.text : laterOf(texts.get(n), o.text));', 'texts.set(n, o.text);', 'the own write always wins'), 'own-wins');   // stale-pins: kept (the control's planted release form)
+  const OwnWins = M.load('src/usage-cache-folder.js', anchored(F_SRC, 'o && (o.replace || laterOf(found, o.text) === o.text) ?', 'o ?', 'the own write always wins'), 'own-wins');   // stale-pins: kept (the control's planted release form)
   ok(!!((await laterLeg(OwnWins)) === 2), 'CONTROL (the own write always wins): the hub\'s older text hides the newer reading for a refresh — red');
 }
 // ⑥ (r2120) THE NAMED ERROR · THE INGEST WHILE HELD · A REPAIR'S REPLACE · THE BOOT'S FILL SKIPS ONE FILE · A SKIP SAID ONCE
@@ -400,7 +400,7 @@ async function replaceLeg(mod) {
 {
   const got = await replaceLeg(F);
   ok(!!(got.own === true && got.fetchedAt === 3), `⑥ a repair's replace during a read stands over the foreign reading the read took (fetchedAt ${got.noHold || got.fetchedAt})`);
-  const NoReplace = M.load('src/usage-cache-folder.js', anchored(F_SRC, 'texts.set(n, o.replace ? o.text : laterOf(texts.get(n), o.text));', 'texts.set(n, laterOf(texts.get(n), o.text));', 'a replace judged as a reading'), 'no-replace');
+  const NoReplace = M.load('src/usage-cache-folder.js', anchored(F_SRC, 'texts.set(n, o && (o.replace || laterOf(found, o.text) === o.text) ? textOf(n) : meet(n, found));', 'texts.set(n, o ? laterOf(found, o.text) : found);', 'a replace judged as a reading'), 'no-replace');
   const r2 = await replaceLeg(NoReplace);
   ok(!!(r2.foreign === true), 'CONTROL (a replace judged as a reading): the foreign reading the repair replaced stands for one more refresh — red', r2);
 }

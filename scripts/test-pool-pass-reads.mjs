@@ -1138,7 +1138,7 @@ console.log('㉕ WHAT A PAGE SHOWS OF AN ACCOUNT\'S READING COMES FROM THE FOLDE
   const UW = require(path.join(REPO, 'src/usage-cache-write.js')), UF = require(path.join(REPO, 'src/usage-cache-folder.js'));
   const quietly = async (fn) => { const o = console.log, wa = console.warn; console.log = console.warn = () => { }; try { return await fn(); } finally { console.log = o; console.warn = wa; } };
   const w = world({ S: 4, M: 3 }), E = w.eng, folder = UF.forDir(w.cacheDir), [A, B] = w.ids, fileOf = (id) => path.join(w.cacheDir, id + '.json');
-  const at = (id) => { const r = E.shownUsageCache(id); return r && r.fetchedAt; }, put = (id, t) => fs.writeFileSync(fileOf(id), JSON.stringify({ fetchedAt: t, source: 'on-demand', fiveHour: { utilization: 0.5, resetsAt: Math.floor(Date.now() / 1000) + 3600 } }));
+  const at = (id) => { const r = E.shownUsageCache(id); return r && r.fetchedAt; }, shut = (id) => { fs.rmSync(fileOf(id), { recursive: true, force: true }); fs.mkdirSync(fileOf(id)); }, put = (id, t) => { fs.rmSync(fileOf(id), { recursive: true, force: true }); fs.writeFileSync(fileOf(id), JSON.stringify({ fetchedAt: t, source: 'on-demand', fiveHour: { utilization: 0.5, resetsAt: Math.floor(Date.now() / 1000) + 3600 } })); };
   await folder.fresh(); await turn();
   const show = (X, W0) => { for (const id of W0.ids) X.shownUsageCache(id); for (const s of W0.sessions.values()) X.shownCacheFactsOf(s); };
   const READINGS = /^data\/usage-cache(\/|$)/, shown = await overLoop(w.root, async () => show(E, w)), files = shown.under(READINGS);
@@ -1157,16 +1157,17 @@ console.log('㉕ WHAT A PAGE SHOWS OF AN ACCOUNT\'S READING COMES FROM THE FOLDE
   const before = at(B); await folder.fresh();
   ok(before === was && at(B) === t2, 'a reading another process writes is shown from the folder\'s next refresh on, never before');
   // AN ACCOUNT THAT DOES NOT READ: null, never an old reading; its file asked anew off the loop, once a reply, and what that read finds stands
-  fs.writeFileSync(fileOf(B), '{torn'); await folder.fresh();
+  // (torn bytes are no such file any more, B-574d U2a: the hub holds the text and puts it in their place — test-usage-held-text ⑤)
+  shut(B); await quietly(() => folder.fresh());
   const five = await overLoop(w.root, async () => { for (let i = 0; i < 5; i++) at(B); await E._shownReadsSettled(); });
-  ok(at(B) === null && five.under(READINGS).length === 0 && five.off === 1 && !!UW.readingUnread(B), `a file that does not parse: shown as no reading, looked at once off the loop however often it is shown (${five.under(READINGS).length} on / ${five.off} off), and the account is marked unread`, five.rows);
+  ok(at(B) === null && five.under(READINGS).length === 0 && five.off === 1 && !!UW.readingUnread(B), `a file that cannot be read: shown as no reading, looked at once off the loop however often it is shown (${five.under(READINGS).length} on / ${five.off} off), and the account is marked unread`, five.rows);
   ok(E.shownUsageCache(B, { orUnread: true }) === UW.UNREAD_READING && E.shownUsageCache('sub-nobody', { orUnread: true }) === null, '…and a caller that must tell «not read now» from «none» is told (`orUnread`)');
   // the file reads again. UNSHOWN UNTIL IT WAS LOOKED AT ANEW, and either look counts: the folder's own refresh where it began after the mark (its `endMarks`), else the account's own
   put(B, t2); const nobody = at(B), marked = UW.readingUnread(B).at;
   while (Date.now() <= marked) await turn();   // the refresh begins after the mark, whatever the machine's pace: in one and the same millisecond it ends none
   await quietly(() => folder.fresh());
   ok(nobody === null && !UW.readingUnread(B) && at(B) === t2, 'the file reads again: a marked account stays unshown until its file was looked at anew; the folder\'s next refresh reads it whole, its mark is lifted and it is shown at once', { nobody, unread: UW.readingUnread(B), at: at(B) });
-  fs.writeFileSync(fileOf(B), '{torn'); await quietly(() => folder.fresh());
+  shut(B); await quietly(() => folder.fresh());
   const real = Date.now; Date.now = () => real() + 60e3; try { at(B); await quietly(() => E._shownReadsSettled()); } finally { Date.now = real; }   // marked AFTER the next refresh began
   put(B, t2); await quietly(() => folder.fresh());
   let held; const own = await overLoop(w.root, async () => { held = at(B); await E._shownReadsSettled(); });
@@ -1181,7 +1182,7 @@ console.log('㉕ WHAT A PAGE SHOWS OF AN ACCOUNT\'S READING COMES FROM THE FOLDE
     const early = world({ S: 1, M: 3, mods: { AccountManager, engMod: require(copyOf('src/server/usage-pool-engine.js', ENG_SRC, ' && usageFolder.reply() && usageFolder.kept(name).unread)', ' && usageFolder.kept(name).unread)', 'look-before-the-folder')) } }); await turn();
     const b3 = await back(w, { answered: false }), b4 = await back(early, { answered: false });
     ok(b3.first === null && b3.then === false && b4.then === true, 'while the folder has never answered, a look hands on nothing (what is kept then is the hub\'s own writes alone); RED CONTROL: a copy without that condition lays the file\'s text among them', { b3, b4 });
-    const b1 = await back(w), keepsIt = world({ S: 1, M: 3, mods: { AccountManager, engMod: require(copyOf('src/server/usage-pool-engine.js', ENG_SRC, ' && usageFolder.kept(name).unread) usageFolder.noteWritten(name, RR.readText(file));', ') { }', 'look-kept-to-itself')) } }); await turn();
+    const b1 = await back(w), keepsIt = world({ S: 1, M: 3, mods: { AccountManager, engMod: require(copyOf('src/server/usage-pool-engine.js', ENG_SRC, ' && usageFolder.kept(name).unread) usageFolder.found(name, RR.readText(file));', ') { }', 'look-kept-to-itself')) } }); await turn();
     const b2 = await back(keepsIt);
     ok(b1.first === null && b1.then === true && b1.sameReply && b2.first === null && b2.then === false && b2.sameReply, 'a file that could not be read and reads again is shown as soon as it was looked at anew; RED CONTROL: a copy whose look keeps what it read to itself shows nothing until the next refresh', { b1, b2 });
   }
@@ -1196,7 +1197,7 @@ console.log('㉕ WHAT A PAGE SHOWS OF AN ACCOUNT\'S READING COMES FROM THE FOLDE
         const x = F.create(d2, { fsp, fillSync: false, log() { } }), at0 = x.kept('e.json'); x.noteWritten('e.json', '{"fetchedAt":2}'); const mine = x.kept('e.json'); await x.refresh(); const still = x.kept('e.json'); shut = false; await x.refresh();
         return [at0.unread, mine.text, still.text, x.kept('e.json').text, x.kept('f.json').none];
       };
-      const e1 = await early(UF), UFS = fs.readFileSync(path.join(REPO, 'src/usage-cache-folder.js'), 'utf8'), e2 = await early(require(copyOf('src/usage-cache-folder.js', UFS, ' else early.set(name, text);', '', 'no-early-writes')));
+      const e1 = await early(UF), UFS = fs.readFileSync(path.join(REPO, 'src/usage-cache-folder.js'), 'utf8'), e2 = await early(require(copyOf('src/usage-cache-folder.js', UFS, ' else early.set(n, text);', '', 'no-early-writes')));
       ok(e1.join('|') === 'not-replying|{"fetchedAt":2}|{"fetchedAt":2}|{"fetchedAt":3}|true' && e2[1] === undefined, 'a folder that has not answered yet: the hub\'s own write is shown, through a refresh that fails, until the first reply; RED CONTROL: a copy that drops it shows nothing (a wall\'s word would call its window unknown)', { e1, e2 });
     }
     const U = UW.UNREAD_READING;
