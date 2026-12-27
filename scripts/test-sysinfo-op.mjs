@@ -442,7 +442,7 @@ console.log(JSON.stringify({ procs: (r.procs || []).length, ok: (r.procs || []).
 // one road a paired machine's terminal takes (src/dial-session-bridge.js: the attach speaks to the bridge's loopback port, the bridge
 // opens the terminal on the agent under ITS OWN id). Each terminal a stand-in codex (this node under that name — never a real codex)
 // holding a planted rollout under the agent's own home. EVERY WAIT IS A FACT under one ceiling (CEIL_MS): the bridge's hello-ack and
-// session-open, the stand-in holding its rollout (its own /proc fd links), the terminal's session-exit — then ONE ask is judged. The two
+// session-open, the stand-in holding its rollout (its own /proc fd links), the terminal's session-exit — then its answer is judged («unread» is «not yet», and asked again: askRead). The two
 // conversations asked together: each its own thread by its id alone; an id with no terminal: not-held; after the end: not-held. RED (the
 // bridge without the id — the unit's first tip): its terminal is held by nothing the op can name. An agent whose hello lacks the word is
 // NEVER asked; RED (the client's gate taken out): the op goes out and hangs — caught by THIS LEG's OWN BOUND, RED_HANG_MS.
@@ -458,6 +458,11 @@ console.log(JSON.stringify({ procs: (r.procs || []).length, ok: (r.procs || []).
   const HOLD = "require('fs').openSync(process.argv[1], 'r'); setInterval(() => {}, 60000)";
   const CEIL_MS = 10000, RED_HANG_MS = 300;   // the ceiling of every wait for a fact; the red's own bound (an unknown op never answers)
   const factWithin = async (fn, ms = CEIL_MS) => { const end = Date.now() + ms; let v = fn(); while (!v && Date.now() < end) { await new Promise((res) => setTimeout(res, 20)); v = fn(); } return v; };
+  // AN «UNREAD» IS «NOT YET» (主开发 r18302): the product's own caller goes on asking after one (src/codex-session-store.js deviceOwnThreadAsk: at NOT_YET_ASKS in a row it starts the release's road beside its asks); this leg asks so many times, then judges. The agent's one walk goes over
+  // every process of this machine: ONE of that name, another suite's, whose open files are refused to its own user as it ends makes the whole walk «not known», never «none». That answer is kept (discovery-facts ownWalkKeeper, keepMs), so the
+  // next ask goes out once it is over. Any other state is judged at once
+  const NOT_YET7 = require(path.join(REPO, 'src/codex-session-store.js')).NOT_YET_ASKS, WALK_KEPT_MS = 50 + Number((/function ownWalkKeeper\(\{ [^}]*\bkeepMs = (\d+)/.exec(fs.readFileSync(path.join(REPO, 'src/discovery-facts.js'), 'utf-8')) || [])[1]);
+  const askRead = async (ask, restMs = WALK_KEPT_MS) => { for (let n = 1; ; n++) { const a = await ask(); if (n >= NOT_YET7 || !a.some((x) => x && x.state === 'unread')) return { a, asks: n }; await new Promise((res) => setTimeout(res, restMs)); } };
   const holdsFile = (pid, f) => { try { return fs.readdirSync(`/proc/${pid}/fd`).some((n) => { try { return fs.readlinkSync(`/proc/${pid}/fd/${n}`) === f; } catch { return false; } }); } catch { return false; } };
   const gone7 = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); const st = s.slice(s.lastIndexOf(')') + 2)[0]; return st === 'Z' || st === 'X'; } catch { return true; } };
   const TOK7 = `b7e2d-attach-${process.pid}`;
@@ -485,12 +490,15 @@ console.log(JSON.stringify({ procs: (r.procs || []).length, ok: (r.procs || []).
     const asked7 = Date.now(), sidA = `b7e2d-a-${process.pid}`, sidB = `b7e2d-b-${process.pid}`, bridge = bridgeOf(BR7);
     const tA = await termVia(bridge, sidA, 1), tB = await termVia(bridge, sidB, 2);
     const held = await factWithin(() => tA.pid > 1 && tB.pid > 1 && holdsFile(tA.pid, tA.file) && holdsFile(tB.pid, tB.file));
-    const [aA, aB] = await Promise.all([dm.codexOwnThread(sidA), dm.codexOwnThread(sidB)]);   // asked together: one walk on the agent
+    const { a: [aA, aB], asks: asks7 } = await askRead(() => Promise.all([dm.codexOwnThread(sidA), dm.codexOwnThread(sidB)]));   // asked together: one walk on the agent
     const aX = await dm.codexOwnThread(`b7e2d-none-${process.pid}`);
     ok(held && !!aA && aA.threadId === tid7(1) && aA.kind === 'primary' && !!aB && aB.threadId === tid7(2) && !!aX && aX.state === 'not-held'
        && JSON.stringify(Object.keys(bare(aA)).sort()) === JSON.stringify(['kind', 'openedAt', 'state', 'threadId']) && [aA, aB].every((a) => Number.isInteger(a.openedAt) && a.openedAt >= asked7 && a.openedAt <= Date.now()) && !JSON.stringify([aA, aB]).includes(home),
-      held ? `B-7e2d r14710 (MUST 1): END TO END THROUGH THE DIAL BRIDGE on the REAL agent — once each stand-in holds its rollout (a fact), the two asked together answer each its own thread by the conversation's id alone, the id, the kind and when that terminal's program was started, and nothing else; an id with no terminal: not-held (${JSON.stringify({ aA: bare(aA), aB: bare(aB), aX: bare(aX) })})`
+      held ? `B-7e2d r14710 (MUST 1): END TO END THROUGH THE DIAL BRIDGE on the REAL agent — once each stand-in holds its rollout (a fact), the two asked together answer each its own thread by the conversation's id alone, the id, the kind and when that terminal's program was started, and nothing else; an id with no terminal: not-held (${JSON.stringify({ aA: bare(aA), aB: bare(aB), aX: bare(aX), asks: asks7 })})`
         : `B-7e2d r14710 (MUST 1) NOT FORMED — the two terminals' stand-ins did not hold their rollouts inside CEIL_MS ${CEIL_MS} ms (${JSON.stringify({ pids: [tA.pid, tB.pid] })})`);
+    // …and what asking again may hide: nothing. A walk that is never known is asked NOT_YET_ASKS times and stays «unread», for the leg above to be red by; one not known twice is read at the third; a «none» is no «not yet»
+    const says = (states) => { let k = 0; return askRead(async () => [{ state: 'own' }, { state: states[Math.min(k++, states.length - 1)] }], 1); }, never7 = await says(['unread']), third7 = await says(['unread', 'unread', 'own']), none7 = await says(['none', 'own']);
+    ok(NOT_YET7 > 1 && WALK_KEPT_MS > 50 && never7.asks === NOT_YET7 && never7.a[1].state === 'unread' && third7.asks === 3 && third7.a[1].state === 'own' && none7.asks === 1 && none7.a[1].state === 'none', `r18302: the leg asks again on «unread» alone, as many times as the product counts before it starts the release's road too, each time once the kept walk is over (${WALK_KEPT_MS} ms): never known, ${never7.asks} asks and still «${never7.a[1].state}»; known at the third, ${third7.asks}; «none», ${none7.asks}`);
     // RED: the bridge without the id (the unit's first tip) — the terminal opened, held, and the op names nothing under its id
     const noIdSrc = editAnchor(fs.readFileSync(path.join(REPO, 'src/dial-session-bridge.js'), 'utf-8'), 'manualCredit: true, sid });', 'manualCredit: true });', 'src/dial-session-bridge.js');
     const NoId = mutantCopies('sysinfo-op-b7e2d-bridge', REPO).load('src/dial-session-bridge.js', noIdSrc, 'b7e2d-bridge-no-id');

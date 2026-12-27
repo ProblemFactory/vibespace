@@ -82,6 +82,7 @@ const BR = require(path.join(REPO, 'src/server/boot-restore.js'));
 const LT = require(path.join(REPO, 'src/server/loop-turns.js'));
 const brSrc = fs.readFileSync(path.join(REPO, 'src/server/boot-restore.js'), 'utf8');
 const ltSrc = fs.readFileSync(path.join(REPO, 'src/server/loop-turns.js'), 'utf8');
+const CEIL_MS = 15000;   // the ceiling of a wait for a fact (r18302): it ends a run that never gets there, and judges nothing
 const logged = async (fn) => { const lines = [], log = console.log, warn = console.warn; console.log = (...a) => lines.push(a.join(' ')); console.warn = (...a) => lines.push(a.join(' ')); try { return { r: await fn(), lines }; } finally { console.log = log; console.warn = warn; } };
 
 // ── a scratch data dir: sockets, metas (session-stdout's file shape), buffers + sidecars (as test-boot-probes) ──
@@ -119,7 +120,7 @@ try {
     LT.turn(() => { atStep = X.activeSessions.size; order.push('step'); });   // the listen step's rest, as server.js asks it (hub.turn)
     const lines = [];
     const log0 = console.log, warn0 = console.warn; console.log = console.warn = (...a) => lines.push(a.join(' '));
-    try { const tEnd = Date.now() + 8000; while (!(atStep !== null && lines.concat(t.lines).some((l) => RESTORED(N).test(l))) && Date.now() < tEnd) await new Promise((r) => setTimeout(r, 5)); }
+    try { const tEnd = Date.now() + CEIL_MS; while (!(atStep !== null && lines.concat(t.lines).some((l) => RESTORED(N).test(l))) && Date.now() < tEnd) await new Promise((r) => setTimeout(r, 5)); }
     finally { console.log = log0; console.warn = warn0; }
     const said = lines.concat(t.lines).map((l) => RESTORED(N).exec(l)).find(Boolean);
     return { atReturn: t.r, atStep, live: X.activeSessions.size, said: said ? said[0] : null, turnsSaid: said ? said[1] : null, firstAttachAfterStep: order.indexOf('step') >= 0 && order.indexOf('attach') > order.indexOf('step'), attached: X.attached.length };
@@ -181,7 +182,7 @@ try {
         const X = instance(BRm, dataDir(tag)); for (let i = 0; i < 40; i++) X.add(800 + i);
         const SOCK = path.join(ROOT, tag, 'sockets'), left = () => fs.readdirSync(SOCK).filter((f) => f.startsWith('cw-')).length;
         const t = await logged(async () => { await X.api.probeSockets(); X.api.restoreSessions(); return left(); });
-        await logged(async () => { const tEnd = Date.now() + 5000; while (left() > 0 && Date.now() < tEnd) await new Promise((r) => setTimeout(r, 5)); });   // the later batches' retire lines («✗ Dead socket») kept out of the suite's own output
+        await logged(async () => { const tEnd = Date.now() + CEIL_MS; while (left() > 0 && Date.now() < tEnd) await new Promise((r) => setTimeout(r, 5)); });   // the later batches' retire lines («✗ Dead socket») kept out of the suite's own output
         return { atReturn: t.r, after: left(), live: X.activeSessions.size };
       };
       const g6 = await deadRun(BR, 'dead-g');
@@ -199,8 +200,9 @@ try {
     // backfill's, so it fires first. RED: the backfill reading the buffer then (the shape before) ⇒ no source written
     const FEED = '{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"' + 'x'.repeat(2000) + '"}]}}\n';
     const chatRun = async (BRm, tag, withPatch = false) => {
-      const ex = withPatch ? { patchSessionMeta: async (x, patch) => { const f = path.join(ROOT, tag, 'meta', x + '.json'); const cur = JSON.parse(await fs.promises.readFile(f, 'utf8')); fs.writeFileSync(f, JSON.stringify({ ...cur, ...patch })); return true; } } : {};   // r10208: the store's patch (an async read, then the write)
-      const feeds = [];
+      const patch = async (x, more) => { const f = path.join(ROOT, tag, 'meta', x + '.json'); const cur = JSON.parse(await fs.promises.readFile(f, 'utf8')); fs.writeFileSync(f, JSON.stringify({ ...cur, ...more })); return true; };   // r10208: the store's patch (an async read, then the write)
+      const feeds = [], patches = []; let turned = null; const backfilled = new Promise((r) => { turned = r; });
+      const ex = { onBackfilled: () => turned(true), ...(withPatch ? { patchSessionMeta: (x, more) => { const p = patch(x, more); patches.push(p); return p; } } : {}) };
       const X = instance(BRm, dataDir(tag), { extra: ex, onAttach: (id, s) => { const t = setTimeout(() => { let b = s.buffer; while (b.length < 800000 + s.buffer.length) b += FEED; s.buffer = b.length > 750000 ? b.slice(-500000) : b; feeds.push(id); }, 3000); feeds.timers = (feeds.timers || []).concat(t); } });
       const d = path.join(ROOT, tag), ids = [];
       for (let i = 0; i < 5; i++) {
@@ -212,26 +214,27 @@ try {
         fs.writeFileSync(path.join(d, 'buffers', id + '.buf'), ring);
         ids.push({ id, sock });
       }
-      const t0 = Date.now();
       X.api.restoreSessions();
       const at0 = X.reads.n;   // r10208: the synchronous reads from here on are the finish's (the backfill)
       const billed = () => ids.filter((x) => { try { return JSON.parse(fs.readFileSync(path.join(d, 'meta', x.sock + '.json'), 'utf8')).apiKeySource === 'none'; } catch { return false; } }).length;
-      // until every buffer was fed AND either every source is written or the backfill's own 3 s turn has passed (+ 400 ms): a RED
-      // writes nothing, so its end is that turn — bounded at 6 s
-      { const tEnd = t0 + 6000; while ((feeds.length < ids.length || (billed() < ids.length && Date.now() - t0 < 3400)) && Date.now() < tEnd) await new Promise((r) => setTimeout(r, 20)); }
+      // THE END IS TWO FACTS, never a time after the start (r18302: at a load of 68 a clock 3.4 s after it closed before any patch had
+      // landed): the backfill's own turn has run (its witness, onBackfilled; a RED that writes nothing has that turn too), and every
+      // patch that turn asked for has answered. The buffers were fed before it: their timers are of the same 3 s and armed first
+      let bound = null; const ran = await Promise.race([backfilled, new Promise((r) => { bound = setTimeout(() => r(false), CEIL_MS); })]); clearTimeout(bound);
+      const fedBefore = feeds.length; await Promise.allSettled(patches);
       for (const t of feeds.timers || []) clearTimeout(t);
-      return { live: X.activeSessions.size, attached: X.attached.length, fed: feeds.length, billed: billed(), of: ids.length, syncAfter: X.reads.n - at0 };
+      return { turned: ran, live: X.activeSessions.size, attached: X.attached.length, fed: fedBefore, patched: patches.length, billed: billed(), of: ids.length, syncAfter: X.reads.n - at0 };
     };
     const before = anchored(brSrc, "      const src = billingRead.has(s) ? billingRead.get(s) : lastApiKeySource(typeof s.buffer === 'string' ? s.buffer : '');", "      const src = lastApiKeySource(typeof s.buffer === 'string' ? s.buffer : '');", 'r1487-backfill-reads-buffer');   // stale-pins: kept (the red plants the old shape)
     const BRr = require(M.write('src/server/boot-restore.js', before, 'r1487-backfill-reads-buffer'));
     const BFSYNC = "if (patchSessionMeta) patchSessionMeta(s.sockName, { apiKeySource: src }).catch(() => { }); else ";
     const BRs = require(M.write('src/server/boot-restore.js', anchored(brSrc, BFSYNC, '', 'r10208-backfill-reads-on-loop'), 'r10208-backfill-reads-on-loop'));
     const { r: [g7, r7, p7, s7] } = await logged(() => Promise.all([chatRun(BR, 'bill-g'), chatRun(BRr, 'bill-r'), chatRun(BR, 'bill-p', true), chatRun(BRs, 'bill-s', true)]));   // the base and its RED at once (each waits the backfill's 3 s turn), ONE capture of the restores' lines
-    ok(g7.live === 5 && g7.attached === 5 && g7.fed === 5 && g7.billed === 5, `5 chat survivors (the one-pass road): every billing source written back (${g7.billed} of ${g7.of}) although every buffer was fed 800 KB and cut before the backfill (${g7.fed} fed)`, g7);
-    ok(r7.fed === 5 && r7.billed === 0, `RED: the backfill reading the buffer after the attach (the shape before) ⇒ ${r7.billed} of ${r7.of} written (the feed came first: ${r7.fed})`, r7);
+    ok(g7.turned && g7.live === 5 && g7.attached === 5 && g7.fed === 5 && g7.billed === 5, `5 chat survivors (the one-pass road): every billing source written back (${g7.billed} of ${g7.of}) although every buffer was fed 800 KB and cut before the backfill (${g7.fed} fed)`, g7);
+    ok(r7.turned && r7.fed === 5 && r7.billed === 0, `RED: the backfill reading the buffer after the attach (the shape before) ⇒ ${r7.billed} of ${r7.of} written (the feed came first: ${r7.fed})`, r7);
     // r10208: THE BACKFILL READS NO RECORD ON THE LOOP — with the store's patch it is patched off the loop
-    ok(p7.billed === 5 && p7.syncAfter === 0, `r10208 the backfill with the store's patch: every source written back (${p7.billed} of ${p7.of}), ${p7.syncAfter} record(s) read on the loop after the registration`, p7);
-    ok(s7.billed === 5 && s7.syncAfter >= 5, `r10208 RED (the backfill's read back on the loop): ${s7.syncAfter} record(s) read on the loop after the registration`, s7);
+    ok(p7.turned && p7.patched === 5 && p7.billed === 5 && p7.syncAfter === 0, `r10208 the backfill with the store's patch: every source written back (${p7.billed} of ${p7.of}), ${p7.syncAfter} record(s) read on the loop after the registration`, p7);
+    ok(s7.turned && s7.patched === 0 && s7.billed === 5 && s7.syncAfter >= 5, `r10208 RED (the backfill's read back on the loop): ${s7.syncAfter} record(s) read on the loop after the registration`, s7);
   }
 
   console.log('⑧ r10118 the boot reads no record on the loop: the probe reads them off it, the restore takes them in hand (a slow disk planted)');
@@ -322,7 +325,7 @@ try {
           broadcastToSession: () => { }, broadcastActiveSessions: () => { }, refreshWebuiPids: () => { }, sbNoteServerOp: () => { },
           getHosts: () => ({ device: async () => ({ openPipeSession: async (o) => { opened.push(o.sid); return { pid: noProcessPid(1), sid: o.sid, ready: new Promise(() => { }), write() { }, resize() { }, kill() { } }; } }) }),
           getDialBridge: () => null, getExitProxy: () => ({ onSessionEnd: () => { } }), note: () => { }, pipeScanReads: reads, onPipeScanTurn: (n) => turns.push(n) });
-        const t0 = Date.now(); while (turns.reduce((a, b) => a + b, 0) < 40 && Date.now() - t0 < 4000) await new Promise((r) => setTimeout(r, 5));   // r10230: until every record is HANDLED (none is re-opened)
+        const t0 = Date.now(); while (turns.reduce((a, b) => a + b, 0) < 40 && Date.now() - t0 < CEIL_MS) await new Promise((r) => setTimeout(r, 5));   // r10230: until every record is HANDLED (none is re-opened)
         await new Promise((r) => setTimeout(r, 20));
       } finally { fs.readFileSync = rfs; }
       return { turns: turns.join(','), max: Math.max(0, ...turns), handled: turns.reduce((a, b) => a + b, 0), opened: opened.sort().join(' '), want: pipes.sort().join(' '), syncReads };
@@ -340,7 +343,7 @@ try {
   {
     // getHosts answers null DURING create (server.js declares `hosts` only later) and the object right after it; the device is set at
     // once after the create, so a road that re-opens what the scan reaches re-opens every pipe record (the RED below)
-    const order9b = async (BRm, tag) => {
+    const order9b = async (BRm, tag, comes = 0) => {   // `comes`: how many re-opens a RED waits for (a fact)
       const d = dataDir(tag), SOCK = path.join(d, 'sockets'), META = path.join(d, 'meta'), BUF = path.join(d, 'buffers');
       const pipes = [];
       for (let n = 0; n < 12; n++) {
@@ -361,8 +364,9 @@ try {
           broadcastToSession: () => { }, broadcastActiveSessions: () => { }, refreshWebuiPids: () => { }, sbNoteServerOp: () => { },
           getHosts: () => (declared ? hostsObj : null), getDialBridge: () => null, getExitProxy: () => ({ onSessionEnd: () => { } }), note: () => { }, onPipeScanTurn: () => { turns++; } });
         declared = true; deviceSet = true;   // server.js declares `hosts`; the device is set (at once: the tip's road re-opened all it reached)
-        const t0 = Date.now(); while (!said.some((l) => /daemon pipe session/.test(l)) && Date.now() - t0 < 3000) await new Promise((r) => setTimeout(r, 5));
-        await new Promise((r) => setTimeout(r, 60));
+        const t0 = Date.now(); while (!said.some((l) => /daemon pipe session/.test(l)) && Date.now() - t0 < CEIL_MS) await new Promise((r) => setTimeout(r, 5));
+        await new Promise((r) => setTimeout(r, 60));   // a re-open that must not come has this long to show itself
+        while (opened.length < comes && Date.now() - t0 < CEIL_MS) await new Promise((r) => setTimeout(r, 5));
       } finally { console.warn = warn0; console.log = log0; }
       const lines = said.filter((l) => /daemon pipe session/.test(l));
       return { opened: opened.length, pipes: pipes.length, lines: lines.length, line: lines.join(' | ').slice(0, 400) };
@@ -371,7 +375,7 @@ try {
     ok(g9b.opened === 0 && g9b.lines === 1 && /3 daemon pipe session\(s\) NOT re-opened at a start \(cw-951-1760480000001, cw-955-1760480000005, cw-959-1760480000009\)/.test(g9b.line.replace(/\((cw-[^)]*)\)/, (m, x) => '(' + x.split(', ').sort().join(', ') + ')')) && /1 record\(s\) could not be read \(cw-991-1\.json\)/.test(g9b.line) && /1 pipe record\(s\) could not be parsed \(cw-990-1\.json\)/.test(g9b.line),
       `in the server's own order, none of ${g9b.pipes} pipe sessions is re-opened at a start, and ONE line says them, with what could not be read or parsed: «${g9b.line}»`, g9b);
     const HALF = anchored(brSrc, '      if (meta && meta.agentdPipe) note(pipes, mf.slice(0, -5));', '      if (meta && meta.agentdPipe) { note(pipes, mf.slice(0, -5)); reopenPipeSession(mf.slice(0, -5), meta); }', 'r10230-half-alive');
-    const r9b = await order9b(require(M.write('src/server/boot-restore.js', HALF, 'r10230-half-alive')), 'pipe-order-red');
+    const r9b = await order9b(require(M.write('src/server/boot-restore.js', HALF, 'r10230-half-alive')), 'pipe-order-red', 3);
     // r10319: NO START CALLS THE RE-OPEN — server.js never names it, and boot-restore.js names it only where it is defined and exported
     const callsOf = (brText, srvText) => ({ server: (srvText.match(/reopenPipeSession/g) || []).length, restore: (brText.replace(/^\s*\/\/.*$/gm, '').match(/reopenPipeSession\(/g) || []).length });
     const SRV = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');

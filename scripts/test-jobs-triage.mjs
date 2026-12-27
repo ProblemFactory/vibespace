@@ -357,21 +357,24 @@ console.log('§6c the housekeeping chunk (row B-1ec1 slice A, 主开发 r14284 A
     const kid = (n, ago) => ({ id: `jb-c6k${n}`, kind: 'task', name: `c6 kid ${n}`, state: 'done', desiredUp: true, cronParent: 'jb-c6cron', owner: {}, access: ACC6, interaction: { pending: null, answers: [] }, runs: [{ startedAt: T0 - ago - 1e3, endedAt: T0 - ago, exit: 0, cause: 'ok', trigger: 'cron' }], createdAt: T0 - ago - 1e3 });
     fs.writeFileSync(path.join(d, 'jobs.json'), JSON.stringify([...rows, kid(1, 3 * H), kid(2, 2 * H), kid(3, H)]));
     const front = new Set(rows.slice(0, 32).map((r) => r.id));   // the front's records answer a FAILURE (EIO): judged (kept, unknown), asked again whenever a pass reaches them
-    let slowOnce = true;   // the oldest child's first read answers after its bound: its collapse is owed to the next pass
-    const recFs = { readFile: (f, enc) => {
+    let slowOnce = true, letGo = null;   // the oldest child's first read answers when the scene says so, once its pass has met the bound and is judged: its collapse is owed to the next pass
+    // the others have no file, nor has the archive: answered so without the disk (r18308), or the 300 ms this scene gives a read would be the machine's to keep
+    const none = () => Promise.reject(Object.assign(new Error('ENOENT: no such file'), { code: 'ENOENT' }));
+    const recFs = { readFile: (f) => {
       const id = path.basename(path.dirname(path.dirname(f)));
       if (front.has(id)) return Promise.reject(Object.assign(new Error('EIO: i/o error, read'), { code: 'EIO' }));
-      if (id === 'jb-c6k1' && slowOnce) { slowOnce = false; return new Promise((res, rej) => setTimeout(() => rej(Object.assign(new Error('ENOENT: no such file'), { code: 'ENOENT' })), 600)); }
-      return fs.promises.readFile(f, enc);
+      if (id === 'jb-c6k1' && slowOnce) { slowOnce = false; return new Promise((r) => { letGo = r; }).then(none); }
+      return none();
     } };
-    const logs = [], K = new JM({ dataDir: d, broadcast: () => { }, notifyUser: () => { }, log: (...a) => logs.push(a.join(' ')), archivePolicy: () => ({ doneAfterHours: 24, failedAfterDays: 7 }), recFs, recReadBoundMs: 300 });
+    const logs = [], K = new JM({ dataDir: d, archiveFs: { readFile: none }, broadcast: () => { }, notifyUser: () => { }, log: (...a) => logs.push(a.join(' ')), archivePolicy: () => ({ doneAfterHours: 24, failedAfterDays: 7 }), recFs, recReadBoundMs: 300 });
     K.init();
     const out = { qAt: [], archived: [], backLive: [] };
     { const r = K.jobs.get(rows[N - 1].id).runs[0]; (r._rec || (r._rec = {}))['pid.json'] = { state: 'missing', askedAt: T0 - D }; }   // C: an EARLIER answer of a record at the back
     try {
       // THE COLLAPSE (D): its first pass, then the next one after the slow read returned
-      const c1 = await (K._collapseReady() || null); out.c1 = { asked: c1 && c1.asked, owed: K._collapseOld(), left: KIDS.filter((id) => K.jobs.has(id)) };
-      await new Promise((r) => setTimeout(r, 700));
+      const HOLD = setInterval(() => { }, 1000);   // that pass waits on its bound alone, a timer the engine does not hold the process by
+      const c1 = await (K._collapseReady() || null); clearInterval(HOLD); out.c1 = { asked: c1 && c1.asked, owed: K._collapseOld(), left: KIDS.filter((id) => K.jobs.has(id)) };
+      if (letGo) letGo(); for (let i = 0; i < 1000 && K._recOut; i++) await new Promise((r) => setImmediate(r));   // that read has returned, to nobody: no record read is out
       const c2 = await (K._collapseReady() || null); out.c2 = { asked: c2 && c2.asked, owed: K._collapseOld(), left: KIDS.filter((id) => K.jobs.has(id)) };
       // THE ARCHIVE (A, C): three passes as the pass makes them — its pre-read (one chunk), then its sweep
       for (let p = 0; p < 3; p++) {
@@ -828,22 +831,24 @@ console.log('§16 B-c330: the job-logs clean-up\'s steady passes fold into ONE j
   const DAY1 = Date.UTC(2026, 10, 17, 10, 0, 0), DAY2 = Date.UTC(2026, 10, 18, 0, 5, 0);
   const scene = async (Mod, name) => {
     const d = mkDir(name), logs = [];
-    const J = new Mod.JobManager({ dataDir: d, broadcast() { }, notifyUser() { return { ok: true }; }, log: (...a) => logs.push(a.join(' ')), logsSweep: { bootDelayMs: 3600e3 } });
+    const J = new Mod.JobManager({ dataDir: d, broadcast() { }, notifyUser() { return { ok: true }; }, log: (...a) => logs.push(a.join(' ')), logsSweep: { bootDelayMs: 3600e3 }, archiveFs: { readFile: () => Promise.reject(Object.assign(new Error('ENOENT: no such file'), { code: 'ENOENT' })) } });   // (no archive: said so without the disk)
     J.init();
+    await firstRead(J);   // 主开发 r18308: a pass that meets the archive not read yet removes nothing and folds nothing (its own law, row B-1ec1): the scene's five passes begin once it is read. Without this the first four came before that read was asked for, and the fifth, at a load, while it was out
     J._logsAdopt({});
     const answers = [3, 3, 3, 60, 2].map((n) => ({ removed: n, entries: n * 2, more: false, ms: 1, state: {} }));
     let k = 0; J._logsRemover = () => ({ sweep: async () => answers[k++] });
-    for (const at of [DAY1, DAY1 + 3600e3, DAY1 + 7200e3, DAY1 + 9000e3]) await J._logsPass(at, 'tick');
+    const held = [], note = (a) => { if (a && (a.heldBy || a.skipped)) held.push(a.heldBy || a.skipped); };   // a pass that did not go, by its own word
+    for (const at of [DAY1, DAY1 + 3600e3, DAY1 + 7200e3, DAY1 + 9000e3]) note(await J._logsPass(at, 'tick'));
     const day1 = logs.filter((l) => /job-logs: /.test(l));
-    await J._logsPass(DAY2, 'tick');
+    note(await J._logsPass(DAY2, 'tick'));
     const all = logs.filter((l) => /job-logs: /.test(l));
     const kept = JSON.parse(JSON.stringify(J._logsState)); J._logsAdopt(kept);   // the record across a restart
-    const out = { day1, all, keptDay: J._logsState.day };
+    const out = { day1, all, keptDay: J._logsState.day, held };
     J.shutdown(); return out;
   };
   const r = await scene({ JobManager }, 'jobs-triage-logs-fold');
   ok(r.day1.length === 1 && verdictOf(/job-logs: 60 run dir\(s\) past the 14-day retention that no record lists removed \(120 entries\)/.test(r.day1[0])), 'B-c330: three small steady passes say NOTHING yet; a pass that removes fifty or more speaks at once', r.day1);
-  ok(r.all.length === 2 && verdictOf(/job-logs: on 2026-11-17 \(UTC\) 9 run dir\(s\) past the 14-day retention that no record lists were removed over 3 steady pass\(es\) \(18 entries\)/.test(r.all[1])), 'B-c330: the day\'s first pass after it says the day\'s ONE folded line — the counts summed', r.all);
+  ok(r.all.length === 2 && verdictOf(/job-logs: on 2026-11-17 \(UTC\) 9 run dir\(s\) past the 14-day retention that no record lists were removed over 3 steady pass\(es\) \(18 entries\)/.test(r.all[1])), 'B-c330: the day\'s first pass after it says the day\'s ONE folded line — the counts summed', { all: r.all, held: r.held });
   ok(gateOf(r.keptDay) && r.keptDay.day === '2026-11-18' && r.keptDay.removed === 2 && r.keptDay.passes === 1, 'B-c330: the day\'s folded counts are in the clean-up\'s record — a restart loses none', r.keptDay);
   const JSRC = fs.readFileSync(path.join(ROOT, 'src/jobs.js'), 'utf8'), FOLD = '    else if (ans.removed) { const d = st.day || (st.day = { day: today, removed: 0, entries: 0, passes: 0 }); d.removed += ans.removed; d.entries += ans.entries || 0; d.passes++; }';
   ok(JSRC.split(FOLD).length === 2, 'B-c330 control setup: the fold is one line in jobs.js (the plant the control swaps)');
