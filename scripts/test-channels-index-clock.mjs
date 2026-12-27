@@ -16,7 +16,7 @@
 //   THE STEPS BY COUNT: no step of the read takes more than 1 MiB of the file — a fact of the file's size and the steps, on any machine.
 //   RED CONTROLS: a patched copy that reads the whole file in ONE step is red by its count, and past the bound at the larger size; a patched
 //   copy with no yield between the pass and the loaded word starts the engine in the pass's own turn.
-//   THE CLOCK IS THE TEST MACHINE'S (主开发 r4850, the form of scripts/test-channel-walks-hold.mjs; r18439): the bounds were measured there. On
+//   THE CLOCK IS THE TEST MACHINE'S (主开发 r4850, r18439; scripts/lib/hosted-program.mjs clockJudge): the bounds were measured there. On
 //   the hosted runner (its own mark: GITHUB_ACTIONS=true — never a guess from speed) every read still runs, and a leg that judges a TIME prints
 //   its reading and says by name that it is not judged there. A candidate's hosted run read one step of 177 at 51.3 ms against the 50, the
 //   other three reads' longest steps at 9.4, 27.3 and 17.9 ms: that machine's milliseconds. What is no clock is judged everywhere.
@@ -26,19 +26,12 @@ import { spawnSync } from 'node:child_process';
 import { scratchDir, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
+import { clockJudge } from './lib/hosted-program.mjs';   // r18439: a clock is judged where it was measured
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const ROOT = scratchDir('channels-index-clock');   // MADE here: scratch() only names a path (the kit's first read threw ENOENT at child.mjs)
 const M = mutantCopies('channels-index-clock', REPO);
-const HOSTED = process.env.GITHUB_ACTIONS === 'true';
-const CLOCKS = { n: 0 };
-const { ok, report } = checker({ log: (l) => console.log(HOSTED && /^\n(?:ALL PASS|\d+ FAILED)/.test(l) ? `${l} · ${CLOCKS.n} leg(s) that judge a clock printed, not judged on the hosted runner (each said above)` : l) });
-/** a leg that judges a TIME: a leg on the box and the test machines; on the hosted runner its words (its reading in them) and the skip */
-function clock(cond, words, detail) {
-  if (!HOSTED) return ok(cond, words, detail);
-  CLOCKS.n++;
-  console.log(`  ⊘ SKIP: ${words} — NOT JUDGED on the hosted runner (GITHUB_ACTIONS=true): this clock is judged where its bound was measured (主开发 r4850, r18439); its reading is printed`);
-  return cond;
-}
+const { ok, report } = checker({ log: (l) => console.log(/^\n(?:ALL PASS|\d+ FAILED)/.test(l) ? l + tail() : l) });
+const { clock, tail } = clockJudge(ok);
 const BOUND_MS = 50, BOOT_MS = 250;
 const PIECE = 1024 * 1024;   // the most one step may read, said here on its own (the store's INDEX_STEP_BYTES is what is judged)
 const stepsOwed = (f) => Math.ceil(f.bytes / PIECE);

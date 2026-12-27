@@ -20,10 +20,12 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { mutantCopies } from './mutant-copy.mjs';
+import { clockJudge } from './lib/hosted-program.mjs';   // r18451: a clock is judged where it was measured
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
 const ok = (c, n) => { if (typeof c !== 'boolean') throw new TypeError(`ok(cond, name): the condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n); } };
+const { clock, tail } = clockJudge(ok);
 const MiB = 1048576, GiB = 1024 * MiB, SIZE = 400 * MiB;
 const ROOT = scratchDir('subagent-whole-heavy');
 const HOME = path.join(ROOT, 'home'); fs.mkdirSync(HOME, { recursive: true });   // the children's home: nothing of the runner's is read
@@ -140,8 +142,9 @@ try {
     const rate = (r) => (r && r.res && r.res.frameMs > 0 ? `${(r.res.frameBytes / MiB / (r.res.frameMs / 1000)).toFixed(0)} MiB/s` : '?');
     const said = (r) => (r && r.res ? `${r.res.n} records${r.res.part ? ` (in part: ${(r.res.part.shownBytes / MiB).toFixed(1)} of ${(r.res.part.totalBytes / MiB).toFixed(1)} MiB)` : ''} → a frame of ${(r.res.frameBytes / MiB).toFixed(1)} MiB in ${r.res.frameMs.toFixed(0)} ms (${rate(r)})` : `no answer${r && r.signal ? ' (' + r.signal + ')' : ''}: ${r && r.tail}`);
     console.log(`  THE READINGS (test machine 1, this child alone): plain records at 32 MiB — ${said(light)}; DENSE records at 32 MiB — ${said(dense)}; the first form's 256 MiB, plain — ${said(first)}`);
-    ok(!!light.res && light.res.frameMs <= LOOP_MS && !!light.res.part && !!dense.res && dense.res.frameMs <= LOOP_MS && !!dense.res.part,
-      `at the whole read's bounds (32 MiB, 80 000 records — r9020) the frame's ONE step stays within the loop's ${LOOP_MS} ms: plain ${light.res ? light.res.frameMs.toFixed(0) : '?'} ms, dense ${dense.res ? dense.res.frameMs.toFixed(0) : '?'} ms (each answered in part, said)`);
+    ok(!!light.res && !!light.res.part && !!dense.res && !!dense.res.part, 'at the whole read\'s bounds (32 MiB, 80 000 records — r9020) the plain and the dense read each answered in part, said');
+    clock(!!light.res && light.res.frameMs <= LOOP_MS && !!dense.res && dense.res.frameMs <= LOOP_MS,
+      `…and the frame's ONE step stays within the loop's ${LOOP_MS} ms: plain ${light.res ? light.res.frameMs.toFixed(0) : '?'} ms, dense ${dense.res ? dense.res.frameMs.toFixed(0) : '?'} ms`);
   }
   fs.rmSync(FD, { force: true });
   console.log('RED: the release\'s one-string read in the same capped lane, in a child');
@@ -154,5 +157,5 @@ try {
       `RED CONTROL: the release's one-string read ENDS THE CHILD (${r.signal || 'exit ' + r.code}${r.fatal ? ': «' + r.fatal + '»' : ''}${r.res ? ' — it answered: ' + JSON.stringify(r.res).slice(0, 160) : ''}) in ${(r.ms / 1000).toFixed(1)} s — the legs above would be RED`);
   }
 } finally { fs.rmSync(ROOT, { recursive: true, force: true }); }
-console.log(`\n${fail ? `${fail} FAILED` : 'ALL PASS'} (${pass} passed${fail ? `, ${fail} failed` : ''})`);
+console.log(`\n${fail ? `${fail} FAILED` : 'ALL PASS'} (${pass} passed${fail ? `, ${fail} failed` : ''})${tail()}`);
 process.exit(fail ? 1 : 0);

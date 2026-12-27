@@ -38,12 +38,14 @@ import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { spawnSync, spawn, execFileSync } from 'node:child_process';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { clockJudge } from './lib/hosted-program.mjs';   // r18451: a clock is judged where it was measured
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const require = createRequire(import.meta.url);
 const P = require(path.join(REPO, 'src/store-pace.js'));
 const SW = require(path.join(REPO, 'src/store-writer.js'));
 let pass = 0, fail = 0;
 const ok = (c, n, d) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (d !== undefined ? ' — ' + JSON.stringify(d).slice(0, 1500) : '')); } };
+const { clock, tail } = clockJudge(ok);   // ④ and ⑦: the loop's gap, a stat, a name lookup, an act's own time (the graces of ⑧ are the scene's own deadlines, whole seconds apart, and stay legs everywhere)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-store-writer-'));
 const MB = 1024 * 1024;
@@ -164,8 +166,8 @@ try {
     ok(r.wholeAtOnce === 1 && r.whole === 20 && r.done === 20, `20 dirty stores on a 300 ms-a-write storage: ONE whole write on the storage at a time (${r.wholeAtOnce} at the most, by each job's own storage time), all ${r.done} written one after another`, r);
     ok(r.appends === 0 && r.threads === 1 && r.allAtOnce === 1, `…every one of them on the whole lane's ONE thread — the append lane's thread wrote nothing (${r.appends} appends, ${r.threads} thread(s) used; at most two threads ever touch the storage at once: one whole, one append)`, r);
     ok(r.fenceMax >= 1 && r.fenceMax <= 2, `…and the fence (stats' «inflight»: a job on a thread or made and waiting) held ${r.fenceMax} at the most: the one in flight and at most ONE made early, parked behind it — never a pile of snapshots`, r);
-    ok(r.statMs < 50 && r.dnsMs < 200, `meanwhile an unrelated fs.promises.stat answered in ${r.statMs.toFixed(1)} ms and a dns lookup in ${r.dnsMs.toFixed(1)} ms — the writer takes no fs threadpool thread`);
-    ok(r.gap < 100, `…and the main loop's largest gap over the 6 s was ${r.gap} ms (each write held only the writer's thread)`);
+    clock(r.statMs < 50 && r.dnsMs < 200, `meanwhile an unrelated fs.promises.stat answered in ${r.statMs.toFixed(1)} ms and a dns lookup in ${r.dnsMs.toFixed(1)} ms — the writer takes no fs threadpool thread`);
+    clock(r.gap < 100, `…and the main loop's largest gap over the 6 s was ${r.gap} ms (each write held only the writer's thread)`);
     FOUR.scene = scene;   // its RED runs LAST (below): its mutant copy imports scratch.mjs, which may re-home a suite
     delete process.env.VS_SLOW_MS;
   }
@@ -194,7 +196,8 @@ try {
     await sleep(150);   // written once; its next write would wait its 1 s gap
     v = 2; w.dirty(f, { produce: prod });
     const stop = loopWatch(), t0 = performance.now(), ok1 = await w.durable(f), took = performance.now() - t0, gap = stop();
-    ok(ok1 === true && took < 400 && JSON.parse(fs.readFileSync(f, 'utf8')).v === 2 && gap < 100, `durable() resolved in ${took.toFixed(0)} ms (its 1 s gap set aside for the act), the file already holds it; the loop's largest gap ${gap} ms`);
+    ok(ok1 === true && JSON.parse(fs.readFileSync(f, 'utf8')).v === 2, 'durable() resolved, and the file already holds the act');
+    clock(took < 400 && gap < 100, `…in ${took.toFixed(0)} ms (its 1 s gap set aside for the act); the loop's largest gap ${gap} ms`);
     ok((await w.durable(f)) === true, 'nothing owed ⇒ durable() resolves at once');
     w.stop();
   }
@@ -603,5 +606,5 @@ if (mode === 'scene') {
 } finally {
   fs.rmSync(ROOT, { recursive: true, force: true });
 }
-console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
+console.log((fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`) + tail());
 process.exit(fail ? 1 : 0);

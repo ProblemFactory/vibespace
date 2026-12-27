@@ -835,6 +835,13 @@ console.log('— a program the hosted run owes a leg: handed what it needs and n
   const LIST = (new RegExp(`^ +${SANCT}: '([^']+)'$`, 'm').exec(fs.readFileSync(path.join(REPO, '.github/workflows/ci.yml'), 'utf8')) || [])[1] || '';
   const legs = LIST.split(';').map((x) => x.trim()).filter(Boolean), HEAVY = { ...HOSTED, VS_NO_REAL_CLI: '1', [SANCT]: LIST };
   const HEADS = ['const REAL_CLI_SANCTION = ', 'const REAL_CLI_SANCTIONED = ', 'const NO_REAL_CLI = ', 'const fenced = '];
+  { // r18439 / r18451: a clock is judged where it was measured, and the hosted runner says what it does not judge
+    const run = (env, cond) => { const oks = [], out = [], J = OP.clockJudge((...a) => { oks.push(a); return a[0]; }, { env, log: (l) => out.push(l) }); const back = J.clock(cond, 'a step held 51.3 ms', { f: 1 }); return { back, oks, out, tail: J.tail() }; };
+    const away = run(HOSTED, false), here = run({}, false), other = run({ GITHUB_ACTIONS: '1' }, true);
+    ok(away.oks.length === 0 && away.back === false && away.out.length === 1 && /^ {2}⊘ SKIP: a step held 51\.3 ms — NOT JUDGED on the hosted runner/.test(away.out[0]) && / · 1 leg\(s\) that judge a clock printed, not judged/.test(away.tail)
+      && [here, other].every((x) => x.oks.length === 1 && x.oks[0][1] === 'a step held 51.3 ms' && x.oks[0][2].f === 1 && x.out.length === 0 && x.tail === '') && here.oks[0][0] === false && other.oks[0][0] === true,
+    'a leg that judges a time: on the hosted runner its reading is printed and it is said that it is not judged there; on any other machine it is the suite\'s own leg, red where it is past its bound', { away, here, other });
+  }
   const fencedOf = (text, env, found = null) => new Function('process', 'fencedVerdict', 'owedVerdict', 'claudeNamed', 'claudeBin', HEADS.map((h) => lineOf(text, h)).join('\n') + '\nreturn fenced;')({ env }, SM.fencedVerdict, OP.owedVerdict, null, found);
   const said = legs.map((leg) => { const t = src(leg.split(' ')[0]), of = (env, found) => fencedOf(t, env, found).act;
     return { leg, hosted: of(HEAVY), found: of(HEAVY, '/x/claude'), unsanctioned: of({ ...HOSTED, VS_NO_REAL_CLI: '1' }), lane: of({ VS_NO_REAL_CLI: '1', [SANCT]: LIST }), person: of({}) }; });

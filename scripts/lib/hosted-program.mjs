@@ -16,3 +16,20 @@ export function owedVerdict(verdict, { env = {}, owed = '' } = {}) {
  *  before the first of them, and a failed install ends the job. So there the program is owed always; `found` = it is there. In that same run
  *  test-init-frame and test-stdout-registry lost 5 and 6 checks this way, in green jobs. */
 export const pinnedBuildVerdict = (found, why, env) => owedVerdict({ act: found ? 'run' : 'skip', why }, { env, owed: "the tree's pinned Claude build, which its job installs" });
+/** A CLOCK IS JUDGED WHERE IT WAS MEASURED (主开发 r4850, r18439, r18451; the form of test-boot-resume-shape and test-channel-walks-hold, in one
+ *  place). `clock(cond, words, detail)` is the suite's own `ok` on the box and the test machines. On the hosted runner, known by its own mark and never
+ *  by its speed, it prints the leg's words, the reading in them, and says by name that it is not judged there: a skip, never a green. What is no clock
+ *  goes through `ok` everywhere. `tail()` is what the closing line adds: how many legs were printed, not judged. */
+export function clockJudge(ok, { env = process.env, log = (l) => console.log(l) } = {}) {
+  const hosted = onHostedRunner(env);
+  let n = 0;
+  return {
+    clock(cond, words, detail) {
+      if (!hosted) return ok(cond, words, detail);
+      n++;
+      log(`  ⊘ SKIP: ${words} — NOT JUDGED on the hosted runner (GITHUB_ACTIONS=true): this clock is judged where its bound was measured (主开发 r4850); its reading is printed`);
+      return cond;
+    },
+    tail: () => (n ? ` · ${n} leg(s) that judge a clock printed, not judged on the hosted runner (each said above)` : ''),
+  };
+}
