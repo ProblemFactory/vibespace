@@ -6,10 +6,10 @@
 //   ② a call stands as «no result yet»; its result lands ON THAT CARD while the reader is scrolled up, and what they read stays where it was
 //   ③ keys on the Cards face go nowhere; the press under the cards gives the terminal its keys; no change of face sent it a byte or a size
 //   ④ /clear inside the terminal: the cards of the new conversation, and no word of the old one
-//   ⑤ the page loaded again: the window keeps its face
+//   ⑤ in a group of tabs its own switch is not drawn and its tab has the door; and the page loaded again: the window keeps its face
 //   ⑥ 390 px, a phone, in Chinese: the top bar has the door while the Terminal face is on show and the magnifier while the cards are; the line under the cards leads back; nothing runs off the screen
 //   ⑦ the program ends: the cards stay, and the window says that they are all
-//   --shots <dir> (or VS_UI_SHOTS_DIR): terminal-1280, cards-1280, no-result-1280, cleared-1280, terminal-390-zh, cards-390-zh, ended-390-zh
+//   --shots <dir> (or VS_UI_SHOTS_DIR): terminal-1280, cards-1280, no-result-1280, cleared-1280, group-1280, terminal-390-zh, cards-390-zh, ended-390-zh
 // Requires google-chrome + dtach (SKIP without). Run: node scripts/test-terminal-cards-chrome.mjs [--shots <dir>]
 import { freePorts, ONBOARDED_SOURCE, vncEnv, CHROME_QUIET, realClicker, scratchDir } from './scratch.mjs';   // FIRST (§113): the re-home before any of the tree's modules
 import { execSync } from 'node:child_process';
@@ -93,15 +93,15 @@ const TERM = `([...(window.app.sessions?.values?.() || [])].find((v) => v && v.c
 const seen = () => evalJs(`(() => { const t = ${TERM}; if (!t) return null; const c = t.cards, list = c.view && c.view._messageList, box = (e) => { const r = e.getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom) }; };
   return { face: c.face, line: c.words ? c.words.textContent : null, note: c.note ? c.note.textContent : null, now: c.state && c.state.now, text: list ? list.innerText : '', cards: list ? list.querySelectorAll('.chat-msg').length : 0, focus: list ? list.contains(document.activeElement) || document.activeElement === list : false, inTerminal: !!t.winInfo.content.querySelector('.xterm') && t.winInfo.content.querySelector('.xterm').contains(document.activeElement),
     pane: c.pane && !c.pane.hidden ? box(c.pane) : null, content: box(t.winInfo.content), wide: document.documentElement.scrollWidth, view: { w: innerWidth, h: innerHeight } }; })()`);
+await cdp('Runtime.enable'); await cdp('Page.enable'); await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
 const openPage = async () => {
   await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/` }); await sleep(300);
   await evalJs('new Promise((res, rej) => { const t0 = Date.now(); (function w() { if (window.app) return res(app.ready); if (Date.now() - t0 > 20000) return rej(new Error("no app after 20s")); setTimeout(w, 150); })(); })');
 };
 
 try {
-  await cdp('Runtime.enable'); await cdp('Page.enable'); await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
   await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
-  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
   const t = talk(), u = talk();
 
   console.log('① 1280 px: two faces');
@@ -117,9 +117,10 @@ try {
   ok(there && first.face === 'terminal' && first.pane === null && !!sw && sw.h === 24 && /Cards[\s\S]*Terminal/.test(sw.words) && sw.pressed === 'false,true', 'its window opens as Terminal, with the switch in its title bar', { first, sw });
   await shot('terminal-1280');
   const typed0 = said('typed').length, sizes0 = said('sizes').length;
-  const pressed = await press('.term-face-btn[data-face="cards"]', { scroll: null }), drawn = await waitFor(`${C}.view && /The lights are in the first/.test(${C}.view._messageList.innerText)`), one = await seen();
+  const pressed = await press('.term-face-btn[data-face="cards"]', { scroll: 'nearest' }), drawn = await waitFor(`${C}.view && /The lights are in the first/.test(${C}.view._messageList.innerText)`), one = await seen();
   ok(pressed === true && drawn && /Where does the harbour keep its lights/.test(one.text) && one.line === 'These cards follow the conversation. You write in the terminal.' && one.note === '' && one.focus, 'a press: the messages, the answers and the tool card, with the line that says where to write', { pressed, drawn, one });
-  ok(!!one.pane && one.pane.l === one.content.l && one.pane.r === one.content.r && one.pane.b === one.content.b && one.pane.t === one.content.t, 'the cards fill the window\'s room', { pane: one.pane, content: one.content });
+  const strip = await evalJs(`${C}.view._todoDisplay.parentElement.offsetHeight`);
+  ok(!!one.pane && one.pane.l === one.content.l && one.pane.r === one.content.r && one.pane.b === one.content.b && one.pane.t === one.content.t && strip === 0, 'the cards fill the window\'s room, and with no to-dos no empty strip stands above the line', { pane: one.pane, content: one.content, strip });
   await shot('cards-1280');
 
   console.log('② a result lands on its card');
@@ -140,18 +141,24 @@ try {
 
   console.log('③ the keys');
   await typeKeys('abc'); const quiet = said('typed').length - typed0;
-  const back = await press('.term-cards-line .term-standing-btn:not(.secondary)', { scroll: null }); await sleep(400); const term = await seen(); await typeKeys('xyz');
+  const back = await press('.term-cards-line .term-standing-btn:not(.secondary)', { scroll: 'nearest' }); await sleep(400); const term = await seen(); await typeKeys('xyz');
   ok(quiet === 0 && back === true && term.face === 'terminal' && term.inTerminal && said('typed').slice(typed0).map((x) => JSON.parse(x)).join('') === 'xyz', 'keys on the Cards face go nowhere; after the press under the cards they are the terminal\'s', { quiet, back, inTerminal: term.inTerminal, typed: said('typed').slice(typed0) });
   ok(said('sizes').length === sizes0, 'and no change of face gave the program another size', said('sizes'));
 
   console.log('④ /clear inside the terminal');
-  await press('.term-face-btn[data-face="cards"]', { scroll: null }); await waitFor(`${C}.view && ${C}.view._total > 40`);
+  await press('.term-face-btn[data-face="cards"]', { scroll: 'nearest' }); await waitFor(`${C}.view && ${C}.view._total > 40`);
   write(TWO, [u.user('A new subject: the lighthouse.'), u.say('The lighthouse has its own file.')]); tell(TWO);
   const cleared = await waitFor(`${C}.view && /The lighthouse has its own file/.test(${C}.view._messageList.innerText)`, 40000), two = await seen();
   ok(cleared && !/harbour keep its lights|Answer \d/.test(two.text) && two.now === 'live' && await evalJs(`${TERM}.winInfo.content.querySelectorAll('.chat-view').length`) === 1, 'the cards are the new conversation\'s, and no word of the old one stands among them', { cleared, two, told: said('told') });
   await shot('cleared-1280');
 
-  console.log('⑤ loaded again');
+  console.log('⑤ in a group, and loaded again');
+  await evalJs(`(() => { const wm = app.wm, a = ${TERM}.winInfo, b = wm.createWindow({ title: 'Beside', type: 'files', x: 40, y: 40, width: 500, height: 400 }); window.__beside = b.id; wm.createTabChain(a, b); wm.switchTab(a._tabChain, 0); return true; })()`); await sleep(500);
+  const DOORS = `(() => { const bar = ${TERM}.winInfo.titleBar, s = bar.querySelector('.term-face'), d = bar.querySelector('.tab-item.active > .term-face-door'), r = d && d.getBoundingClientRect(); return { own: s ? s.getClientRects().length : -1, tab: d ? d.title : null, w: r ? Math.round(r.width) : 0 }; })()`;
+  const inGroup = await evalJs(DOORS); await shot('group-1280'); const byTab = await press('.tab-item.active > .term-face-door', { scroll: 'nearest' }); await sleep(300); const faced = (await seen()).face, turned = (await evalJs(DOORS)).tab;
+  await evalJs(`(app.wm.closeWindow(window.__beside), 1)`); await sleep(500); const alone = await evalJs(DOORS);
+  ok(inGroup.own === 0 && inGroup.tab === 'Show the terminal' && inGroup.w > 0 && byTab === true && faced === 'terminal' && turned === 'Show the cards' && alone.own === 1 && alone.tab === null, 'in a group of tabs its tab has the door to the other face, and its own switch is not drawn beside another window\'s tab; alone again it has the switch', { inGroup, byTab, faced, turned, alone });
+  await press('.term-face-btn[data-face="cards"]', { scroll: 'nearest' }); await waitFor(`${C}.view && ${C}.state && ${C}.state.now === 'live'`);
   await sleep(3500); await openPage(); const again = await attach() && await waitFor(`${C}.face === 'cards' && ${C}.view && /The lighthouse has its own file/.test(${C}.view._messageList.innerText)`);
   ok(again, 'the window has the face it had', await seen());
 
@@ -164,17 +171,17 @@ try {
   const bar = () => evalJs(`(() => { const vis = (id) => { const e = document.getElementById(id), r = e && e.getBoundingClientRect(); return r && r.width > 0 ? { w: Math.round(r.width), h: Math.round(r.height), r: Math.round(r.right) } : null; }; const kids = [...document.getElementById('mobile-nav').children].filter((e) => e.getClientRects().length); return { face: vis('mobile-nav-face'), search: vis('mobile-nav-search'), title: vis('mobile-nav-title'), label: document.getElementById('mobile-nav-face').title, right: Math.round(Math.max(...kids.map((e) => e.getBoundingClientRect().right))) }; })()`);
   const b0 = await bar(); await shot('terminal-390-zh');
   ok(!!b0.face && b0.face.w >= 44 && b0.face.h >= 44 && b0.search === null && b0.label === '显示卡片' && b0.right <= 390, 'the top bar has the door to the cards, and every button of it is on the screen', b0);
-  const tapped = await press('#mobile-nav-face', { scroll: null }), zh = await waitFor(`${C}.view && /The lighthouse has its own file/.test(${C}.view._messageList.innerText)`), b1 = await bar(), three = await seen();
+  const tapped = await press('#mobile-nav-face', { scroll: 'nearest' }), zh = await waitFor(`${C}.view && /The lighthouse has its own file/.test(${C}.view._messageList.innerText)`), b1 = await bar(), three = await seen();
   const line = await evalJs(`(() => { const l = ${C}.line.getBoundingClientRect(), g = ${C}.goBtn.getBoundingClientRect(); return { bottom: Math.round(l.bottom), h: Math.round(g.height), right: Math.round(g.right), go: ${C}.goBtn.textContent }; })()`);
   ok(tapped === true && zh && b1.face === null && !!b1.search && !!b1.title && !!b0.title && b1.title.w >= b0.title.w - 2, 'a press: the cards, the magnifier in the door\'s place, and the title keeps its room', { tapped, b0, b1 });
   ok(three.line === '卡片会跟着对话更新。要写内容，请到终端里写。' && line.go === '回到终端' && line.h >= 44 && line.right <= 390 && line.bottom <= 844 && three.wide <= 390, 'the line under the cards stands on the screen, with a press as large as a finger', { line, words: three.line, wide: three.wide });
   await shot('cards-390-zh');
 
   console.log('⑦ the program ends');
-  tell('end'); const over = await waitFor(`${C}.words.textContent === '这个会话已经结束。卡片显示到它结束为止。'`, 30000), last = await seen();
+  tell('end'); const over = await waitFor(`${C}.words.textContent === '这个会话已经结束。卡片显示到这个对话的末尾。'`, 30000), last = await seen();
   ok(over && /The lighthouse has its own file/.test(last.text), 'the cards stay, and the window says that they are all', { line: last.line, cards: last.cards });
   await shot('ended-390-zh');
-  if (SHOTS) ok(shots.length === 7 && shots.every((f) => fs.statSync(f).size > 1000), `the pictures are written: ${SHOTS}`, shots);
+  if (SHOTS) ok(shots.length === 8 && shots.every((f) => fs.statSync(f).size > 1000), `the pictures are written: ${SHOTS}`, shots);
   ok(pageErrors.length === 0, 'no exception in the page', pageErrors.slice(0, 3));
 } catch (e) { ok(false, 'the suite ran to its end', String((e && e.stack) || e)); }
 try { const L = hub.log().split('\n').filter((l) => /terminal-cards|standing/i.test(l)); if (L.length) console.log(`the hub on the cards and the terminal's conversation (the last 20):\n${L.slice(-20).map((l) => `    ${l.slice(0, 260)}`).join('\n')}`); } catch { }

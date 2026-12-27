@@ -215,7 +215,8 @@ export class NeedsCards {
     if (!rows || typeof rows.keysForWin !== 'function') return null;
     let winId = this.view.winInfo && this.view.winInfo.id;
     for (const [id, v] of this.app.sessions || []) if (v === this.view) { winId = id; break; }
-    return winId ? rows.keysForWin(winId) : null;
+    const keys = winId ? rows.keysForWin(winId) : null, cards = this.view._cards && this.view._cards.ids().claudeId;   // the cards of a terminal's file: what THAT conversation asks, also where the window was opened for another (row B-1c52)
+    return cards && !(keys || []).includes(`claude:${cards}`) ? [`claude:${cards}`] : keys;
   }
 
   /** One pass. `hold` = the pass an open in place runs (openCard): it starts no bottom-follow — the open holds its row.

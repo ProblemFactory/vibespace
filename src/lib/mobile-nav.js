@@ -772,7 +772,9 @@ export class MobileNav {
   }
 
   /** Cards and Terminal of the terminal on show (src/lib/terminal-cards.js), or null */
-  _shownFaces() { return this.app.sessions?.get?.(this.app.wm?.activeWindowId)?.cards || null; }
+  _shownFaces() {
+    return this.app.sessions?.get?.(this.app.wm?.activeWindowId)?.cards || null;
+  }
 
   /** The conversation on show (its chat view; a Claude terminal's cards while they are its face), or null — the search's door asks it. */
   _shownChat() {

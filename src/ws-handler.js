@@ -394,6 +394,7 @@ function registerWsHandler(wss, ctx) {
   if (missing.length) throw new Error('[ws-handler] ctx contract violated — missing: ' + missing.join(', '));
   const {
     getDeliver = () => null,
+    sessionWordOf = null,   // row B-1c52: is a terminal that is not here still on its way back after a start of the hub (boot-restore)?
     roadOf = null,   // r11153 F6 (lane hub-loop-stalls): a conversation's road into the live set (boot-restore) — the layout's shrink keeps the window of one not back yet
     activeSessions, WS_OPEN, broadcastActiveSessions, broadcastToSession, resizeSessionToMin,
     setupSessionPty, reattachLocalPty, ptyQuietSince, refreshWebuiPids, deleteSessionMeta, writeSessionMeta, readSessionMeta, autoResume,
@@ -460,7 +461,7 @@ function registerWsHandler(wss, ctx) {
   // hidden-attach road): it needs this hub's sessions, the ring reader, the harness registry and the rebuild — handed once, here
   require('./server/history-release.js').wire({ activeSessions, createSessionMessages, harnessOf, rebuildHistory, serverSetting, hosts });   // r8975: the Settings row read live (serverSetting), a paired machine's link (hosts.linkState)
   require('./server/history-trim.js').wire({ activeSessions, serverSetting });   // E8 cut (ii), unit 14: the oldest cards of a long conversation go (history.trimWindow, held, off), asked at the memory census's minute
-  const TERMINAL_CARDS = require('./server/terminal-cards.js').install(require('./server/terminal-cards.js').create({ activeSessions, broadcastToSession, createSessionMessages, hosts }));   // row B-1c52
+  const TERMINAL_CARDS = require('./server/terminal-cards.js').install(require('./server/terminal-cards.js').create({ activeSessions, broadcastToSession, createSessionMessages, hosts, wordOf: (id) => (sessionWordOf ? sessionWordOf(id) : null) }));   // row B-1c52
   // B-574d (主开发 r15562 line 7): a view of a paired machine's conversation whose copy did not come and that shows nothing — the machine's
   // own reason is asked once and said on the reader (src/transcript-service.js sayThere); no reason: the view answers as before
   let _there = null;
@@ -3194,10 +3195,10 @@ function registerWsHandler(wss, ctx) {
       try { require('./server/claude-signin.js').socketClosed(ws); } catch { }   // lane door-signin-fixes: the sign-in runs this page held
       try { require('./session-store').dropJsonlViews(ws); } catch { }   // B-360d (A): its history windows hold their tails no more
       _copyViews.delete(ws);
-      try { TERMINAL_CARDS.gone(ws); } catch { }   // …and what it looked at of a live terminal is followed no more for it
       for (const sid of [...(ws._lateCards || new Map()).keys()]) dropLateCards(ws, sid);   // …nor their histories, while the browser record is still read
       try { LOAD_LINE.dropSocket(ws); } catch { }   // r6974 THE LOAD LINE: its waiters leave in this turn, unread
       try { require('./server/interactive-door.js').socketClosed(ws); } catch { }   // B-1c52: its looks at a program's screen end with it
+      try { TERMINAL_CARDS.gone(ws); } catch { }   // row B-1c52: what it looked at of a live terminal is followed no more for it
       for (const sid of attachedSessions) {
         const session = activeSessions.get(sid);
         if (session) {

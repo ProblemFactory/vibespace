@@ -1407,7 +1407,7 @@ class MessageManager extends MessageWindow {
    *  first row is drawn by then: `_backAt` says where it stands, so its line is laid there, and what was written since is not taken. What was taken back may lie above what was read (`above`; `belowStart`: a page of
    *  older lines, said by its reader): then all in view above the press goes, by the far cut's own words. A LIST WITH NO ROW OF ZEROS HAS NO CHAIN, but for one that goes on: at its
    *  end the first row written after a press may wait for them, and what is drawn below it is counted (`_backAt`) */
-  _listBegins(records, goesOn = false) { if (!this._chain && (goesOn || (records || []).some(saysNoLeaf))) this._chain = new Chain(); }
+  _listBegins(records, goesOn = false) { if (!this._chain && (goesOn || this._follow || (records || []).some(saysNoLeaf))) this._chain = new Chain(); }
   _readChain(raw, emit) {
     if (!this._chain || !raw || (raw.type !== 'last-prompt' && raw.parentUuid === undefined)) return;
     const chain = this._chain, waited = chain.wait, cut = chain.read(raw, { tail: this._isTail() }), back = this._backAt;

@@ -906,6 +906,7 @@ const STORAGE = {
   'src/lib/phone-split-view.js|sessionStorage|SPLIT_KEY': ['ids', 'the phone\'s side by side per desktop id — the two window ids, left and right (this tab — lane phone-six, beside SHOWN_KEY)'],
   'src/lib/sidebar.js|sessionStorage|LIST_HIDDEN_KEY': ['pref', 'lane desktop-switch-phone: the regular class\'s landscape list column hidden or not — \'1\' / \'0\', this tab only; no words of any record'],
   'src/lib/user-todos-panel.js|sessionStorage|HOME_ON_KEY': ['marker', 'was the phone\'s first-screen page on show when this tab last ran (\'1\' / \'0\'; this tab — a reload keeps the window on show, lane foryou-honest)'],
+  'src/lib/terminal-cards.js|localStorage|KEPT': ['ids', 'the terminals this browser shows as Cards, by their own ids (row B-1c52)'],
   'src/lib/telemetry-client.js|localStorage|PENDING_KEY': ['telemetry', 'unsent telemetry events: names / stacks / versions, never content (the module\'s privacy rule)'],
   'src/lib/channel-account-dialogs.js|localStorage|rememberKey(kind)': ['owner', 'the Slack app the owner made in step 1 of Connect (design 017): its id, its name and the workspace\'s name — never a token, never a record\'s words'],
   'src/lib/themes.js|localStorage|\'theme\'': ['pref', 'the theme'],

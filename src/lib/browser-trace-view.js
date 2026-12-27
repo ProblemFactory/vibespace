@@ -439,7 +439,7 @@ export function createCardTraceLoader(view) {
       // r2 L5: the recorder could not tap this browser — its actions in [at, until] were NOT recorded, and that is said
       else if (gap) sum.textContent = t('not recorded until {time}: {why}', { time: clockText(gap.until), why: gap.error });
       else if (untraced) sum.textContent = t('not traced — this browser was not started through VibeSpace (Agent browser)');
-      else sum.textContent = h.closest('.chat-msg')?.querySelector('.chat-tool-output-pending') ? t('waiting for actions…') : t('no recorded actions in this call');
+      else sum.textContent = h.closest('.chat-msg')?.querySelector('.chat-tool-output-pending') ? (view?._cards ? '' : t('waiting for actions…')) : t('no recorded actions in this call');
       sum.classList.toggle('empty', !s.n);
     }
     if (strip) { const n = renderTraceStrip(strip, entries, { expand: showFitsPref(), onOpen: (e, list) => openTraceEntryDialog(view.app, e, list) }); strip.style.display = n ? '' : 'none'; }

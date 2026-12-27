@@ -1376,6 +1376,7 @@ body.wm-dragging .window iframe, body.wm-dragging .window canvas, body.wm-draggi
 .term-face-btn:hover { background: var(--hover-overlay); color: var(--text); }
 .term-face-btn[aria-pressed="true"] { background: var(--accent-dim); color: var(--accent); }
 .term-face-btn svg { width: 13px; height: 13px; display: block; flex: none; }
+.window-titlebar:has(> .tab-bar-tabs) .term-face { display: none; }   /* a group's bar is its host's: each tab has its own door */
 .window-titlebar.titlebar-narrow .term-face-btn { padding: 0 6px; }
 .window-titlebar.titlebar-narrow .term-face-btn > span { display: none; }
 /* the cards' pane lies over the terminal, which keeps its size beneath it, and begins below the window's own line about its conversation (its `top` is that line's height) */
@@ -1386,6 +1387,7 @@ body.wm-dragging .window iframe, body.wm-dragging .window canvas, body.wm-draggi
 .term-cards-body { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .term-cards-none .term-cards-body > .chat-view { visibility: hidden; }
 .term-cards[data-now="changing"] .term-cards-body > .chat-view { opacity: 0.55; }
+.term-cards-body .chat-input-area:not(:has(> :not(.hidden))) { display: none; }   /* no to-dos to show: no empty strip above the line */
 .term-cards-note { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; padding: 16px; text-align: center; color: var(--text-secondary); font-size: calc(13px * var(--ui-font-scale, 1)); line-height: 1.5; overflow-wrap: anywhere; pointer-events: none; }
 .term-cards-note:empty { display: none; }
 .term-cards-line { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 10px; background: var(--bg-titlebar); border-top: 1px solid var(--border); font-size: calc(12px * var(--ui-font-scale, 1)); line-height: 1.45; color: var(--text-secondary); }

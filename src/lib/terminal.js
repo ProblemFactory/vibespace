@@ -1121,6 +1121,8 @@ class TerminalSession {
   focus() { if (!keyboardOwned()) (this.cards?.face === 'cards' ? this.cards : this.terminal).focus(); this._setBell(false); this._setWaiting(false, { seen: true }); } // lane J r2: a driven live view owns the keyboard — never steal it into a shell
   /** what hides the window (src/lib/view-visibility.js), told by the window manager: its Cards face is followed only while it can be seen */
   setHidden(reason, on) { this.cards?.setHidden(reason, on); }
+  /** a chat setting that changes how cards are folded (src/lib/app.js asks every session) */
+  _updateRuns() { this.cards?.view?._updateRuns?.(); }
   dispose() {
     this.cards?.dispose();
     if (this._fitTimer) { clearTimeout(this._fitTimer); this._fitTimer = null; }

@@ -269,7 +269,7 @@ console.log('⑧ the phone bar\'s search door comes with its method: the title p
   const SHOWN = sliceOf(MN, '_shownChat');
   const paint = (src, ids) => {
     const Probe = new Function('t', 'headName', 'nameFits', 'barFits', 'YIELD_LADDER', 'navTitleMinText', 'windowTypeIcon', 'document', 'getComputedStyle', 'windowWords', 'windowKindWords', 'stateForm',   // + the two window-types names the head reads (lane ui-plain-words closure F13)
-      `${MIN_OF}\nreturn class Probe {\n${sliceOf(src, 'updateTitle')}\n${sliceOf(src, '_paintHead')}\n${sliceOf(src, '_paintState') || ''}\n${sliceOf(src, '_titleWin')}\n${sliceOf(src, '_shownChat') || ''}\n};`);
+      `${MIN_OF}\nreturn class Probe {\n${sliceOf(src, 'updateTitle')}\n${sliceOf(src, '_paintHead')}\n${sliceOf(src, '_paintState') || ''}\n${sliceOf(src, '_titleWin')}\n${sliceOf(src, '_shownFaces') || ''}\n${sliceOf(src, '_shownChat') || ''}\n};`);
     const nav = { dataset: {}, style: {} };
     const doc = { getElementById: (id) => (ids.has(id) ? (id === 'mobile-nav' ? nav : { classList: { toggle() { } }, dataset: {} }) : null), createElement: () => ({ style: {}, getBoundingClientRect: () => ({ width: 10 }), remove() { } }) };
     const P = Probe((x) => x, H ? H.headName : (x) => x, () => true, H ? H.barFits : () => true, ['', 'x'], (x) => x, () => '', doc, () => ({ fontSize: '14px', flexDirection: 'row' }), (w) => String(w.title || ''), () => 'Window', H ? H.stateForm : () => 'none');

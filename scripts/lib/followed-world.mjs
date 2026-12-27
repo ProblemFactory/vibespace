@@ -47,7 +47,7 @@ function clock() {
 
 /** Hubs whose files stand in `DIR`. One hub: its terminals (`live`), its files, what was read (`opens`), watched, asked of a machine (`asked`) */
 export const worldIn = (DIR) => function world(T = HUB, { limitBytes = 1 << 20, hosts = null } = {}) {
-  const dir = path.join(DIR, `w${++nW}`), c = clock(), live = new Map(), pend = [], w = { c, live, dir, opens: [], watches: [], stamps: [], logs: [], hold: null, breaks: false, hungNow: false, here: null };
+  const dir = path.join(DIR, `w${++nW}`), c = clock(), live = new Map(), pend = [], w = { c, live, dir, opens: [], looks: [], watches: [], stamps: [], logs: [], hold: null, breaks: false, hungNow: false, here: null };
   fs.mkdirSync(dir, { recursive: true });
   const track = (p) => { pend.push(Promise.resolve(p).catch(() => { })); return p; };
   c.settle = async () => { for (let calm = 0; calm < 6;) { if (pend.length) { calm = 0; await Promise.all(pend.splice(0)); } else { calm++; await new Promise((r) => setImmediate(r)); } } };
@@ -60,11 +60,12 @@ export const worldIn = (DIR) => function world(T = HUB, { limitBytes = 1 << 20, 
     if (!wanted()) return null;
     if (w.breaks) throw Object.assign(new Error('made up'), { code: 'EIO' });
     const fp = w.here ? w.here(a) : w.file(a.conv), { rows, offset, ino } = rowsOf(fp);
-    return { mm: listOf(a.id, rows, true), file: fp, at: rows.length ? { ino, offset } : null, empty: !rows.length, stamp: { ino, byte: 0 }, facts: { chatStatus: null, historyNotLoaded: null } };
+    return { mm: listOf(a.id, rows, true), file: fp, at: rows.length ? { ino, offset } : null, empty: !rows.length, stamp: { ino, byte: 0 }, facts: { chatStatus: null, historyNotLoaded: a.held ? 'transcript_reader_restarting' : null } };
   })());
   const real = (file, o) => { const t = tailOf(file, o), p = Object.create(t); p.read = () => track(t.read()); return p; };
   const { broadcastToSession } = createSessionBroadcast({ limitBytes, event: () => { }, log: { warn: () => { } } });
-  w.one = T.create({ activeSessions: live, broadcastToSession, hosts: hosts ? hosts(w, track) : null, open, find: (f) => track((async () => (fs.existsSync(w.file(f.conv)) ? w.file(f.conv) : null))()), noteStamp: (...a) => w.stamps.push(a), tailOf: real,
+  w.one = T.create({ activeSessions: live, broadcastToSession, hosts: hosts ? hosts(w, track) : null, open, find: (f, { wide = false } = {}) => track((async () => (w.looks.push(wide), fs.existsSync(w.file(f.conv)) ? w.file(f.conv) : null))()), noteStamp: (...a) => w.stamps.push(a), wordOf: (id) => (w.word ? w.word(id) : null), tailOf: real,
+    copiedAt: (fp) => track(fp ? fs.promises.stat(fp).then((s) => s.mtimeMs, () => 0) : Promise.resolve(0)),   // (every look at a disk is waited for by `settle`: one that is not comes home late on a quick machine)
     watch: (file, _o, fn) => { const x = { file, fn, open: true, close() { x.open = false; } }; w.watches.push(x); return x; }, hung: () => w.hungNow, now: c.now, later: c.later, drop: c.drop, log: { warn: (l) => w.logs.push(l) } });
   w.watched = () => w.watches.filter((x) => x.open).map((x) => path.basename(x.file, '.jsonl'));
   /** the file changed: whoever watches it hears it */

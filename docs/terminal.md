@@ -34,7 +34,10 @@ The window of a terminal that runs Claude has two faces. **Terminal** is the pro
 - After a `/clear`, a branch or a `/resume` in the terminal the cards are those of the new conversation
 - A card that says **no result yet** either still runs or waits for your answer in the terminal
 - After you go back in the terminal (Esc twice), the part you took back stands on the cards until you send the next message
-- On a paired machine the cards come some seconds later. On a machine reached by SSH alone they are read when you open them and when you press **Look again**
+- On a paired machine the cards come some seconds later. On a machine reached by SSH alone they are read when you open them and when you press **Look again**, and only a session you resumed there has cards: VibeSpace cannot ask that machine which conversation a new terminal runs. Pair the machine to get them
+- On a paired Mac a new terminal has no cards either; a session you resumed there does
+- On a Mac, and with an older VibeSpace agent on a paired machine, VibeSpace cannot see a `/clear`. The line under the cards says so
+- When the session has ended, its cards stay to the end of the conversation
 
 ## WebSocket Auto-Reconnect
 

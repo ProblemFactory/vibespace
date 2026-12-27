@@ -1406,7 +1406,7 @@ const wsApi = registerWsHandler(wss, {
   poolChooser: poolChooserForModel, markProofStartBind,
   otelEnv: otelIngest.envFor,
   agentdRemote: { ensureAgentdOnHost, agentdHostToken, lockedWhy: (id) => hostTokens.lockedWhy(id), agentdDir: AGENTD_DIR, attachBundle: path.join(__dirname, 'data', 'bin', 'vibespace-agentd-attach.js') },
-  dialBridge, roadOf,   // r11153 F6: the layout's shrink on the roads
+  dialBridge, roadOf, sessionWordOf,   // r11153 F6: the layout's shrink on the roads; row B-1c52: is a terminal still on its way back
   activeSessions, WS_OPEN, broadcastActiveSessions, broadcastToSession, resizeSessionToMin,
   setupSessionPty, reattachLocalPty, ptyQuietSince, refreshWebuiPids, deleteSessionMeta, writeSessionMeta, readSessionMeta, patchSessionMeta, autoResume,
   readLayouts, writeLayouts, getSyncStore, serverSetting, integrationEnabled,

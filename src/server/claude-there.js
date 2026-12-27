@@ -32,6 +32,9 @@ const shownOf = (s) => (s && Object.hasOwn(ENDS, s._idThere || '') ? s._idThere 
 const whyNoId = (s) => (!s || !s._idThere || LC.addressableId(s) ? null : s._idThere === 'waiting' ? 'VibeSpace is asking the machine of this terminal which conversation runs in it: try again in a minute'
   : `VibeSpace cannot tell which conversation runs in this terminal: ${ENDS[s._idThere] || 'its machine does not say'}. A conversation started in chat mode names its id itself`);
 
+/** what an agent's hello says already: 'no-procfs' (no Linux: nobody can tell there) · 'agent-older' · null: it can be asked, or its hello is not here yet */
+const cannotOf = (info) => (!info ? null : info.platform && info.platform !== 'linux' ? 'no-procfs' : Array.isArray(info.capabilities) && !info.capabilities.includes(OP) ? 'agent-older' : null);
+
 const waitDelay = (n) => (n <= 0 ? FIRST_MS : n <= BRISK ? STEP_MS : n <= RESTS ? REST_MS : SLOW_MS);
 const there = (s) => LC.claudeRun(s) && s.mode !== 'chat' && !!s.host && s._agentdSession === true;
 /** does this window wait for its conversation, and may that machine's agent know it */
@@ -54,9 +57,8 @@ function create({ D, openedSince, begunTold, standing = () => require('./window-
   const machines = new Map(), unheld = new WeakMap(); let telling = false;   // host → { waits: Map(terminal id → { s, said, once? }), n, timer, air }; `once`: it has a conversation (looks), and is asked until one answer names what its program runs · unheld: window → { at, link }
   const live = (id, s) => { const all = D().activeSessions; return !!all && all.get(id) === s; }, stands = (id, s, once = false) => live(id, s) && (once ? looks(s) : wants(s));
   const linkOf = (host) => { try { return (typeof D().deviceOf === 'function' && D().deviceOf(host)) || null; } catch { return null; } };
-  /** what that machine's hello says already: 'no-procfs' (no Linux: nobody can tell there) · 'agent-older' · null: it can be asked, or its hello is not here yet. Nothing is sent */
   const helloOf = (dm) => (typeof dm.helloInfo === 'function' ? dm.helloInfo() : null);   // (one object for as long as that link stands: the next link has its own)
-  const cannot = (dm) => { const info = helloOf(dm); return !info ? null : info.platform && info.platform !== 'linux' ? 'no-procfs' : Array.isArray(info.capabilities) && !info.capabilities.includes(OP) ? 'agent-older' : null; };
+  const cannot = (dm) => cannotOf(helloOf(dm));   // (nothing is sent)
   /** THE LIST'S ONE NOTIFY POINT, handed here as `listChanged` (src/ws-handler.js): who may reach what is judged anew, the birth pass runs, the pages are told */
   const broadcastActiveSessions = () => { try { if (typeof D().listChanged === 'function') D().listChanged(); } catch (e) { log.warn(`[session] what a paired machine said of a terminal was not told to the pages (${(e && e.code) || 'an error'})`); } };
   function ends(id, w, why) {
@@ -152,4 +154,4 @@ function create({ D, openedSince, begunTold, standing = () => require('./window-
   return { arm, once, programOpened, programBack, waiting: () => [...machines].map(([host, m]) => [host, m.waits.size, m.n]) };
 }
 
-module.exports = { create, wants, looks, waitDelay, beganBy, shownOf, whyNoId, ENDS, UNHELD_MS };
+module.exports = { create, wants, looks, waitDelay, beganBy, shownOf, whyNoId, cannotOf, ENDS, UNHELD_MS };

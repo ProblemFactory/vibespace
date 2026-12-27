@@ -15,7 +15,7 @@ const TAIL_BYTES = 64;   // r2874 (1): the bytes just before the offset, kept to
 
 /** `line(text)` = one whole line, trimmed, never empty (what it throws is its own: the next line is told all the same) · `cut(replaced)` = the file is read again from its start; replaced: another file stands
  *  under the name · `end()` = a read that told a line is over · `fault(e)` = a read that failed (the next one tries again) · `armed` false: nothing is read before arm() · `most`: more bytes than that at once are not read here,
- *  `far()` says so instead (null: whatever there is).
+ *  `far(size)` says so instead, with the file's size (null: whatever there is).
  *  → { read, arm, startAt, startAtSize, place } */
 function tailOf(file, { line, cut = null, end = null, fault = null, armed = true, most = null, far = null }) {
   let offset = 0, held = [], heldLen = 0;   // held: the bytes of a line still being written — read ONCE and kept until its newline
@@ -44,7 +44,7 @@ function tailOf(file, { line, cut = null, end = null, fault = null, armed = true
       if (atSize) { atSize = false; offset = stat.size; held = []; heldLen = 0; return; }
       const from = offset + heldLen;
       if (stat.size <= from) return;
-      if (most !== null && stat.size - from > most) { if (far) far(); return; }
+      if (most !== null && stat.size - from > most) { if (far) far(stat.size); return; }
       const buf = Buffer.allocUnsafe(stat.size - from);
       const got = await readExact(fh, buf, 0, buf.length, from);   // r7700: the offset moves by the count: short ⇒ read again from it
       tail = Buffer.from(got >= TAIL_BYTES ? buf.subarray(got - TAIL_BYTES, got) : Buffer.concat([tail, buf.subarray(0, got)]).subarray(-TAIL_BYTES));

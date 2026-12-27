@@ -5302,8 +5302,8 @@ class ChatView {
    *  re-sends its view request and replaces its slab */
   _reloadHistory({ press = false } = {}) {
     if (this._disposed) return;
-    if (this._cards) { this._cards.again(); return; }
     if (!this._readOnly) { this._reattach(false, { press }); return; }
+    if (this._cards) { this._cards.again(); return; }
     const spec = this._viewSpecNow();
     if (!spec || !this.ws?.request) return;
     const sid = spec.sessionId, code = () => this._reask?.code, askId = this._nextAskId(), later = () => (code() === COPY_STANDS ? { retryIn: COPY_ASK_MS } : null);   // B-1309 step A: a copy that stands still is asked about at its own pace, also where the draw failed
@@ -6916,7 +6916,7 @@ class ChatView {
     if (msg.toolName === 'Workflow' && fields.content && !this._loadingHistory) {
       const out = msg.content?.[0]?.output || '';
       const runId = out.match(/Run ID:\s*(wf_[\w-]+)/)?.[1];
-      if (runId) { const nm = workflowNameFromAck(msg.content?.[0]?.input, out); this._statusBar.trackWorkflow(runId, nm ? shortWorkflowName(nm) : null, nm || null); }
+      if (runId && !this._cards) { const nm = workflowNameFromAck(msg.content?.[0]?.input, out); this._statusBar.trackWorkflow(runId, nm ? shortWorkflowName(nm) : null, nm || null); }
     }
     this._syncReviewAvailability();
 
@@ -8869,7 +8869,7 @@ class ChatView {
       if (m.toolName !== 'Workflow') continue;
       const out = m.content?.[0]?.output || '';
       const runId = out.match(/Run ID:\s*(wf_[\w-]+)/)?.[1];
-      if (runId) { const nm = workflowNameFromAck(m.content?.[0]?.input, out); this._statusBar.trackWorkflow(runId, nm ? shortWorkflowName(nm) : null, nm || null); }
+      if (runId && !this._cards) { const nm = workflowNameFromAck(m.content?.[0]?.input, out); this._statusBar.trackWorkflow(runId, nm ? shortWorkflowName(nm) : null, nm || null); }
     }
 
     const todos = Array.isArray(taskState?.todos) ? taskState.todos : [];
