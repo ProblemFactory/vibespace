@@ -1366,7 +1366,8 @@ function writeSessionMeta(sockName, meta, { durable = false, sync = false, prev 
   // NOT decided for (`browserKeyFor`, an implicit fork adopted by the
   // consumer) — that one is SAID once per (session, id), because the running
   // process keeps the browser it spawned with and nothing else would tell.
-  try { if (meta && meta.browserKey) { const b = browserBindings(); const sid = b.bindableIdOf(meta); if (sid) b.record(sid, meta.browserKey); else b.noteUnbound(meta, sockName); if (sid) keptNoteJoin(meta.browserKey, sid); } } catch (e) { console.warn('[browser] binding record failed: ' + (e && e.message)); }
+  // row B-d63b: …and the key a start owes its conversation (its disk did not answer) is bound the same; its folder's note goes with the browser it gets
+  try { const key = meta && (meta.browserKey || meta.browserKeyOwed); if (key) { const b = browserBindings(); const sid = b.bindableIdOf(meta); if (sid) b.record(sid, key); else b.noteUnbound(meta, sockName); if (sid && meta.browserKey) keptNoteJoin(key, sid); } } catch (e) { console.warn('[browser] binding record failed: ' + (e && e.message)); }
   return done;
 }
 function deleteSessionMeta(sockName) {

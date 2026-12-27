@@ -300,7 +300,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
   // runs once: asked before their fill's end it would remove nothing, for the hub's whole life). The live set is taken after that wait,
   // and again at each removal: the sweep goes in steps (row B-fc0d)
   setTimeout(async () => {
-    try { await browserEnvOf()?.recordsRead(); await browserEnvOf()?.sweep(() => new Set([...activeSessions.values()].map((s) => s && s._browserKey).filter(Boolean))); } catch { }
+    try { await browserEnvOf()?.recordsRead(); await browserEnvOf()?.sweep(() => new Set([...activeSessions.values()].map(browserKeyMod.keyOf).filter(Boolean))); } catch { }
   }, 20000).unref?.();
 
   // B-f698 verify r1: conversation → the promise its in-flight resume settles (see the resume guard)
@@ -2063,6 +2063,15 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
                 else if (keptOrder && keptOrder.code) { console.warn(`[browser] ${id}: ${keptOrder.code} — ${keptOrder.what || 'the kept browsers\' notes'} were not read to their end within their bound when this conversation resumed; its earlier browser, if it had one, was not found in time and ${bk.key} is a new one, NOT KEPT (no binding, no note: its own kept browser stays its own)`); spawnKeyNotKept = true; try { require('./server/browser-kept-note.js').markNotKept(bk.key, keptOrder.code); } catch { } try { liveKeptStore()?.noteStartCode?.(bk.key, keptOrder.code); } catch { } }   // r4145 (5): marked in the note module even with no live store
               }
             }
+            // row B-d63b: a start of this machine whose disk did not answer: its key, its pick and its group's cap are the conversation's from now on. (Not where that key is for this run alone: beside one in use, or not kept)
+            const notKept = bk.origin === 'resume-unknown' && !!keptOrder && !!keptOrder.code && !keptOrder.kept;
+            if (!be.variant && be.unanswered && !data.hostId && !priorHolder && !notKept) {
+              let kq = null; try { kq = require('./server/browser-keeper.js').keeper(); } catch { }
+              browserKeyMod.oweKey(session, { key: bk.key, pin, pinOwed, parentKey: data.fork ? forkParentKey : '', keeper: kq });
+              try { if (kq) kq.stampGroupCap(bk.key, { ...groupName, cwd, hostId: data.hostId || null, initialGroupId: spawnGroups[0] || null, initialGroupIds: spawnGroups }); } catch { }   // the group's cap, as above
+              if (bk.origin === 'resume-unknown' && keptOrder && keptOrder.code) { try { liveKeptStore()?.noteStartCode?.(bk.key, keptOrder.code); } catch { } }   // its first browser command finds a key, and asks nobody why there was none before
+              console.log(`[browser] ${id}: its disk did not answer: ${bk.key} is kept for its first browser command${pin.profileId ? `, with profile ${pin.profileId}` : ''}`);
+            }
             if (be.pairs.length) spawnEnvPairs.push(...be.pairs);
           }
           // A remote Add-subscription helper terminal needs this one transport
@@ -2639,7 +2648,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // guards the parent) and a new session states nothing (its first
             // announced id is the one). Spread forward by every later write.
             // …and a key minted beside one in another live session's use (主开发 r15104 (c)) is decided for NO conversation: nothing binds it, at the comeback on it too (r15162).
-            browserKeyFor: (session._browserKey && data.resume && data.resumeId && !data.fork) ? (spawnKeyBeside ? require('./server/browser-bindings.js').KEY_FOR_NONE : String(data.resumeId)) : undefined,
+            browserKeyFor: (browserKeyMod.keyOf(session) && data.resume && data.resumeId && !data.fork) ? (spawnKeyBeside ? require('./server/browser-bindings.js').KEY_FOR_NONE : String(data.resumeId)) : undefined,
             // B-f7ab verify r2: a keyless spawn's WITNESS of its pin ladder's pick (+ the group cap) at the start — the late
             // key restores exactly this, never the default the user has by then (browser-key.js; PURE lateDefaultPin)
             browserPinAtStart: (!session._browserKey && spawnPinWitness) ? spawnPinWitness : undefined,
@@ -2689,7 +2698,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // line, a properties row and the tools intro (r5: the Browsing
             // sentence is chosen by this rung) can say which rung this session
             // landed on without re-deriving it.
-            browserKey: session._browserKey || undefined,
+            browserKey: session._browserKey || undefined, browserKeyOwed: session._browserKeyOwed || undefined,   // (…Owed: row B-d63b)
             browserVariant: session._browserVariant || undefined,
             browserProfileId: session._browserProfileId || undefined, // P1 §3.2.5: the pin + its origin survive a restart
             browserPinOrigin: session._browserPinOrigin || undefined,

@@ -28,6 +28,7 @@ const { readPpid } = require('../cli-identity');
 const { restoreMarks } = require('../seen-marks.js'); // PURE (B-86d3, lane hook-seen-marks): the hook injection's seen marks come back with the session
 const { birthBindOwed, startBack } = require('../task-membership.js'); // PURE (主开发 r15104): the start's groups a session with no id of its own still owes
 const { standingBack } = require('../window-standing.js'), { startGaveOf } = require('../stated-picks.js'); // PURE (row B-0848): a window that was nobody comes back as nobody
+const { keyOf } = require('./browser-key.js'); // the browser key a live session stands for: its own, or the one its start owes it (row B-d63b)
 const BUILD_VERSION = (() => { try { return require('../../package.json').version; } catch { return ''; } })(); // the build an intro mark must name to count as seen
 
 const { mk } = require('./lazy.js');
@@ -467,7 +468,7 @@ function sessionFromMeta(meta, transportFacts) {
     // amendment 1) and a compaction's reset still standing survive a restart beside the stamp (the three paths' own lines)
     _cacheFact: meta.cacheFact && typeof meta.cacheFact === 'object' && !Array.isArray(meta.cacheFact) ? meta.cacheFact : null,
     _compactedAt: Number(meta.compactedAt) > 0 ? Number(meta.compactedAt) : null,
-    _browserKey: meta.browserKey || null, _browserVariant: meta.browserVariant || null, _browserProfileId: meta.browserProfileId || null, _browserPinOrigin: meta.browserPinOrigin || null, _browserPinOwed: meta.browserPinOwed && typeof meta.browserPinOwed === 'object' && !Array.isArray(meta.browserPinOwed) ? meta.browserPinOwed : null, _browserEnv: Array.isArray(meta.browserEnv) ? meta.browserEnv : null, _browserProfileActive: typeof meta.browserProfileActive === 'string' ? meta.browserProfileActive : null, _browserCap: Number.isInteger(meta.browserCap) ? meta.browserCap : null, _channelTouches: Array.isArray(meta.channelTouches) ? meta.channelTouches : null, _groupCards: Array.isArray(meta.groupCards) ? meta.groupCards : null,
+    _browserKey: meta.browserKey || null, _browserKeyOwed: (!meta.browserKey && meta.browserKeyOwed) || null, _browserVariant: meta.browserVariant || null, _browserProfileId: meta.browserProfileId || null, _browserPinOrigin: meta.browserPinOrigin || null, _browserPinOwed: meta.browserPinOwed && typeof meta.browserPinOwed === 'object' && !Array.isArray(meta.browserPinOwed) ? meta.browserPinOwed : null, _browserEnv: Array.isArray(meta.browserEnv) ? meta.browserEnv : null, _browserProfileActive: typeof meta.browserProfileActive === 'string' ? meta.browserProfileActive : null, _browserCap: Number.isInteger(meta.browserCap) ? meta.browserCap : null, _channelTouches: Array.isArray(meta.channelTouches) ? meta.channelTouches : null, _groupCards: Array.isArray(meta.groupCards) ? meta.groupCards : null,
     ...restoreMarks(meta.seenMarks, BUILD_VERSION), // B-86d3: the seen marks (groups' instants + folder digests + lite diff snapshots, the preamble hash, the intros' build) — a restart re-sends only what changed
     ...transportFacts,
   };
@@ -2331,7 +2332,7 @@ const wentOnTo = (m) => (m.wentOn && typeof m.wentOn.id === 'string' && m.wentOn
 const awaited = (m, why = null) => { const conv = m && !m.endedThere && !restoredForkPending(m) ? wentOnTo(m) || m.claudeSessionId || m.backendSessionId : null; return conv ? { conv: String(conv), host: String(m.host || ''), run: keptChat(m) ? String(m.keeperSid) : '', cwd: String(m.cwd || ''), backend: String(m.backend || 'claude'), since: Number(m.orphanedAt) || 0, why } : null; };   // (`run` of a chat alone: whether a terminal's program lives is asked by src/server/dial-holds.js, in its own way)
 /** …one that is awaited, met again, by the start's pass or by a listing that came late: what its machine has said since stands, and an ask on its way answers for it */
 const await1 = (id, a) => { const r = roads.convs.get(id), same = !!r && r.run === a.run && r.host === a.host; roads.convs.set(id, same ? Object.assign(r, a, { why: r.why === 'runs' && a.why !== 'gone' ? 'runs' : a.why || r.why }) : a); };
-const openRoad = (road, id, m) => { road.set(id, (m && typeof m.browserKey === 'string' && m.browserKey) || null); if (m && road === roads.orphans && !keptChat(m)) roads.unkept.add(id); const a = awaited(m); if (a) await1(id, a); roads.whose.set(id, whoseOf(m)); };
+const openRoad = (road, id, m) => { const key = m && (m.browserKey || m.browserKeyOwed); road.set(id, (typeof key === 'string' && key) || null); if (m && road === roads.orphans && !keptChat(m)) roads.unkept.add(id); const a = awaited(m); if (a) await1(id, a); roads.whose.set(id, whoseOf(m)); };
 /** the road of conversation `id` into the live set: null = closed (a remover may judge it) | 'restore' | 'files' | 'machine' */
 function roadOf(id) { return !roads.done ? 'restore' : roads.late.has(id) ? 'files' : roads.orphans.has(id) ? 'machine' : null; }
 /** → {done, ids, keys}: the conversations (and their browser keys) whose road is open; done false = not known yet (every road open) */
@@ -2398,7 +2399,7 @@ const tookPlace = (meta, s) => windowOn(meta, s) && (onThatRun(meta, s) || !requ
 /** …the windows `on` have taken the place of the one that record `of` is of: its road closes. Where they show the conversation from before a /clear, and not that run, they say nothing of the one it went on in: that is awaited on (row B-7c5e) */
 const heirsOf = (id, of, on) => { const r = roads.convs.get(id); closeRoad(id, r && r.conv !== of.claudeSessionId && !on.some((s) => onThatRun(of, s)) ? r : null); };
 /** row B-1137: road `id` closes where window `s` has taken the place of the one its record is of, and carries that one's browser key, if it had one */
-const closeIfHeir = (id, s) => { const of = roads.whose.get(id), key = roads.orphans.get(id); if (!roads.orphans.has(id)) roads.left.delete(id); else if (of && tookPlace(of, s) && (!key || s._browserKey === key)) { roads.left.delete(id); heirsOf(id, of, [s]); } };
+const closeIfHeir = (id, s) => { const of = roads.whose.get(id), key = roads.orphans.get(id); if (!roads.orphans.has(id)) roads.left.delete(id); else if (of && tookPlace(of, s) && (!key || keyOf(s) === key)) { roads.left.delete(id); heirsOf(id, of, [s]); } };
 /** …asked as a window enters the live set (src/ws-create.js, right behind that line and in its turn: never before, or nobody would hold what the old one held); of one that a typed flag began, again once it is proven (consumeKeptOf, stoppedSessions) */
 function windowStands(s) { for (const id of roads.left) closeIfHeir(id, s); }
 /** …and as the re-adoption is done with a record whose road is open still: a window may have come while its machine was asked */

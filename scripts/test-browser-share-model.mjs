@@ -661,7 +661,7 @@ console.log('— ③ the late key: a keyless live session\'s first browser use m
   const persist = (session, patch) => { // THE choke point, as session-stdout.writeSessionMeta runs it (source pinned below)
     const meta = { ...(metas.get(session.sockName) || {}), ...patch };
     metas.set(session.sockName, meta);
-    if (meta && meta.browserKey) { const sid = store.bindableIdOf(meta); if (sid) store.record(sid, meta.browserKey); else store.noteUnbound(meta, session.sockName); }
+    const key = meta && (meta.browserKey || meta.browserKeyOwed); if (key) { const sid = store.bindableIdOf(meta); if (sid) store.record(sid, key); else store.noteUnbound(meta, session.sockName); }
   };
   const logLines = [];
   const cap = { log: (m) => logLines.push(String(m)), warn: (m) => logLines.push(String(m)) };
@@ -818,7 +818,7 @@ console.log('— ③ the late key: a keyless live session\'s first browser use m
     const be2 = BE.create({ ...socketPlaces(), dataDir: DATA2, homeDir: HOME2, serverSetting: set2, serverNotice: null, telemetry: null, log: { warn() { }, log() { } }, env: { XDG_RUNTIME_DIR: XDG } });
     const metas2 = new Map();
     const store2 = BB.create({ dataDir: DATA2, log: { warn() { } } });
-    const persist2 = (session, patch) => { const meta = { ...(metas2.get(session.sockName) || {}), ...patch }; metas2.set(session.sockName, meta); if (meta && meta.browserKey) { const sid = store2.bindableIdOf(meta); if (sid) store2.record(sid, meta.browserKey); else store2.noteUnbound(meta, session.sockName); } };
+    const persist2 = (session, patch) => { const meta = { ...(metas2.get(session.sockName) || {}), ...patch }; metas2.set(session.sockName, meta); const key = meta && (meta.browserKey || meta.browserKeyOwed); if (key) { const sid = store2.bindableIdOf(meta); if (sid) store2.record(sid, key); else store2.noteUnbound(meta, session.sockName); } };
     const mkEngine2 = (mod) => mod.create({ browserEnv: () => be2, keeper: () => k2, activeSessions: active2, integrationEnabled: () => true, readMeta: (x) => metas2.get(x.sockName) || null, persistMeta: persist2, log: cap });
     const ctx2 = (engine) => ({ keeper: k2, activeSessions: active2, browserEnv: () => be2, adoptRoots: { homeDir: HOME2, dataDir: DATA2 }, notice: () => { }, persistPin: () => { }, tasksForSession: () => [], ensureBrowserKey: (x, o) => engine.ensureBrowserKey(x, o) });
     let n2 = 0;

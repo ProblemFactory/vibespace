@@ -141,12 +141,13 @@ try {
     const keeperKeys = fnOf(MPW, /\n      liveKeys: (\(\) => \{ const out = new Set\(\[\.\.\.activeSessions\.values\(\)\][^\n]*? return out; \}),\n/);
     const keptKeys = fnOf(MPW, /browserKept = require\('\.\/browser-kept'\)\.create\(\{[^\n]*?liveKeys: (\(\) => \{ const r = typeof openRoads[^\n]*? return out; \}) \/\*/);
     const mk = (text) => new Function('activeSessions', 'openRoads', `return (${text});`);
-    const live = new Map([['sess-live', { _browserKey: 'bk-live' }]]);
+    const live = new Map([['sess-live', { _browserKey: 'bk-live' }], ['sess-owed', { _browserKey: null, _browserKeyOwed: 'bk-owed' }]]);
     const known = () => ({ done: true, ids: new Set(['sess-far']), keys: new Set(['bk-far']) }), notYet = () => ({ done: false, ids: new Set(), keys: new Set() });
     const kk = keeperKeys ? [...mk(keeperKeys)(live, known)()] : null;
     ok(!!kk && kk.includes('bk-live') && kk.includes('bk-far'), `the keeper's live keys (its wiring's own line): the live set's AND the open roads' keys — ${JSON.stringify(kk)}`, kk);
     const kkR = [...mk('() => new Set([...activeSessions.values()].map((s) => s && s._browserKey).filter(Boolean))')(live, known)()];
     ok(!kkR.includes('bk-far'), 'RED (the release\'s live keys): an open road\'s key carried by nobody — its lease dropped at the boot\'s reconcile', kkR);
+    ok(!!kk && kk.includes('bk-owed') && !kkR.includes('bk-owed'), 'row B-d63b: …and the key a start owes its conversation (its disk did not answer) while that conversation lives; RED (the same copy): the leases of a resumed conversation\'s key are carried by nobody', { kk, kkR });
     let kt = null, ktThrew = null; try { kt = keptKeys ? [...mk(keptKeys)(live, known)()] : null; mk(keptKeys)(live, notYet)(); } catch (e2) { ktThrew = e2.message; }
     ok(!!kt && kt.includes('bk-far') && /not known yet/.test(String(ktThrew)), `the kept browsers' sweep (F6): the open roads' keys carried; the roads not known yet ⇒ its live keys THROW — its own rule: a pass lacking a fact removes nothing («${ktThrew}»)`, { kt, ktThrew });
     let ktR = null, ktRThrew = null; try { ktR = [...mk('() => new Set([...activeSessions.values()].map((s) => s && s._browserKey).filter(Boolean))')(live, notYet)()]; } catch (e2) { ktRThrew = e2.message; }
@@ -290,7 +291,7 @@ try {
     { pin: 'require(\'./src/server/local-index.js\').configure({', what: 'the person\'s CLI index (data/bin/vibespace)', answer: 'a derived view written from the live set: a survivor not live yet is a row that comes back as it joins; nothing of the conversation is removed' },
   ];
   const MODULE = [   // the removers inside modules, armed by their own create or boot (each read in its file)
-    { file: 'src/ws-create.js', pin: 'await browserEnvOf()?.sweep(() => new Set([...activeSessions.values()].map((s) => s && s._browserKey).filter(Boolean)));', what: 'the browser links\' sweep (20 s at the handler\'s registration)', answer: 'its own records\' half: every conversation record\'s browser key joins the live set, from the records\' one index (src/server/session-records.js: its fill after the start is waited for first); while they are not all read, or one does not read, it removes nothing (src/server/browser-env.js sweep) — a survivor\'s record stands all through the pass; a paired machine\'s conversation has no hub-side browser object (主开发 r10918 (1): not moved)' },
+    { file: 'src/ws-create.js', pin: 'await browserEnvOf()?.sweep(() => new Set([...activeSessions.values()].map(browserKeyMod.keyOf).filter(Boolean)));', what: 'the browser links\' sweep (20 s at the handler\'s registration)', answer: 'its own records\' half: every conversation record\'s browser key joins the live set, from the records\' one index (src/server/session-records.js: its fill after the start is waited for first); while they are not all read, or one does not read, it removes nothing (src/server/browser-env.js sweep) — a survivor\'s record stands all through the pass; a paired machine\'s conversation has no hub-side browser object (主开发 r10918 (1): not moved)' },
     { file: 'src/server/mounts-plugins-wiring.js', pin: 'for (const k of openRoads().keys) out.add(k);', what: 'the browser keeper\'s live keys (its lease reconcile at boot and at its tick, its children, its daemon census)', answer: 'roads' },
     { file: 'src/server/browser-keeper.js', pin: 'if (!holdersKnown()) {', what: 'the browser keeper while the roads are not known', answer: 'roads' },
     { file: 'src/server/window-targets-engine.js', pin: 'if (comes(l.sessionId)) continue;', what: 'the window leases\' reconcile (boot, tick)', answer: 'roads' },

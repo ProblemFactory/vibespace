@@ -101,7 +101,7 @@ async function mintKey(facts) {
   const sessions = f.activeSessions;
   const log = f.log || console;
   const keyNamed = async (k) => {
-    if (sessions) for (const [, es] of sessions) if (es && es._browserKey && B.parentKeyOf(String(es._browserKey)) === k) return true;
+    if (sessions) for (const [, es] of sessions) if (keyOf(es) && B.parentKeyOf(String(keyOf(es))) === k) return true;
     return !!((kp0 && typeof kp0.keyNamed === 'function' && kp0.keyNamed(k)) || (be0 && typeof be0.keyNamed === 'function' && await be0.keyNamed(k, { live: f.live === true })));
   };
   let r;
@@ -119,7 +119,7 @@ async function mintKey(facts) {
 /** THE session fields a browser key brings (session-schema rows `_browserKey` … `_browserEnv`), written in one place
  *  for the spawn and the late key alike. `env` = browser-env's `envFor` answer; `pin` = the keeper's `pinForCreate`. */
 function applyKey(session, { key, env, pin }) {
-  session._browserKey = key;
+  session._browserKey = key; session._browserKeyOwed = null;
   session._browserVariant = env.variant;
   session._browserProfileId = (pin && pin.profileId) || null;
   session._browserPinOrigin = (pin && pin.origin) || 'harness';
@@ -129,6 +129,23 @@ function applyKey(session, { key, env, pin }) {
   // row B-f36a: whether this run's files stand without the project's own browser rules (its folder did not answer): told where the browser is used
   try { mintFacts.keeper()?.keptStore?.()?.noteRules?.(key, !!(env.projectConfig && env.projectConfig.unread)); } catch { /* the journal said it */ }
   return session;
+}
+
+/** THE KEY A LIVE SESSION STANDS FOR: the one it browses with, or the one its start owes it (`oweKey`, below); null = none */
+const keyOf = (s) => (s && (s._browserKey || s._browserKeyOwed)) || null;
+/** row B-d63b (主开发 r18282): A START WHOSE DISK DID NOT ANSWER IS ITS CONVERSATION's START ALL THE SAME. Its program runs with no browser named (row B-f36a), and what the
+ *  start decided stood in the session's record alone, which a Terminate deletes: a profile picked for a new conversation was lost at its resume, without a word. So it is written AT THE START, where
+ *  an answered start writes it: the key (`_browserKeyOwed`, the record's `browserKeyOwed`: the one choke point binds it to the conversation), the pick or a fork's copy under that key (the group's cap: src/ws-create.js, beside the call).
+ *  The first browser command finds the key by its conversation and the pick by the conversation's own rung (`priorKeyFor`, `pinForCreate`), and so does a resume; and while the session lives,
+ *  the leases that key has are carried. NOTHING HERE WAITS FOR A DISK: this one has just not answered (`land: false`; the binding goes through the store writer) */
+function oweKey(session, { key, pin, pinOwed = null, parentKey = '', keeper = null, log = console }) {
+  session._browserKeyOwed = key;
+  if (!keeper) return;
+  try {
+    if (pinOwed) keeper.owePin(key, pinOwed);   // the profiles' list not read: judged at its read, whatever becomes of this session
+    else if (pin.profileId && pin.origin !== 'conversation') keeper.setPin(key, pin.profileId, { origin: pin.origin, land: false });
+    else if (pin.profileId && parentKey && parentKey !== key) keeper.copyPin(parentKey, key, { land: false });
+  } catch (e) { log.warn?.(`[browser] ${key}: what its start picked was not written under it (${(e && e.code) || 'an error'}) — the session's record alone has it`); }
 }
 
 /** The id this session's conversation is filed under (the bindings' rule: claude's, else the harness's own). */
@@ -143,7 +160,7 @@ function conversationIdOfSession(session, meta) {
  *  drove one browser. A holder that runs the SAME conversation is its own restart and does not count. → the holder's session id, or null */
 function heldByAnother(activeSessions, key, conversationId) {
   if (!activeSessions || !B.isBrowserKey(key)) return null;
-  for (const [id, s] of activeSessions) if (s && s._browserKey === key && conversationIdOfSession(s, null) !== String(conversationId || '')) return String(id);
+  for (const [id, s] of activeSessions) if (keyOf(s) === key && conversationIdOfSession(s, null) !== String(conversationId || '')) return String(id);
   return null;
 }
 
@@ -343,7 +360,7 @@ function create({ browserEnv = () => null, keeper = () => null, activeSessions =
     }
     // THE binding: the record extended through the ONE choke point, `browserKeyFor` = this session's own conversation
     const patch = {
-      browserKey: bk.key, browserVariant: env.variant, browserKeyFor: v.conversationId,
+      browserKey: bk.key, browserKeyOwed: undefined, browserVariant: env.variant, browserKeyFor: v.conversationId,
       browserProfileId: session._browserProfileId || undefined, browserPinOrigin: session._browserPinOrigin || undefined,
       browserEnv: session._browserEnv || undefined, browserCap: Number.isInteger(session._browserCap) ? session._browserCap : undefined,
     };
@@ -385,4 +402,4 @@ function create({ browserEnv = () => null, keeper = () => null, activeSessions =
   return { ensureBrowserKey, keylessFactOf };
 }
 
-module.exports = { create, ASK_AGAIN, channelBehind, mintKey, applyKey, conversationIdOfSession, heldByAnother, besideOf, noteBeside, owedWitness };
+module.exports = { create, ASK_AGAIN, channelBehind, mintKey, applyKey, oweKey, keyOf, conversationIdOfSession, heldByAnother, besideOf, noteBeside, owedWitness };

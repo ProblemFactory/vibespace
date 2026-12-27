@@ -43,7 +43,7 @@ console.log('②c a key in another live session\'s use (主开发 r15104 (c)): t
     ];
     const bad = rows.filter(([, o, want]) => held(o) !== want).map(([what, o]) => [what, held(o)]);
     ok(!bad.length && held(rows[0][1], '') === null, `heldByAnother: ${rows.length} rows — only a live session that runs another conversation, or none yet, holds the key against its owner; no key is held by nobody`, bad);
-    const NO_HOLDER = '  for (const [id, s] of activeSessions) if (s && s._browserKey === key && conversationIdOfSession(s, null) !== String(conversationId || \'\')) return String(id);\n';
+    const NO_HOLDER = '  for (const [id, s] of activeSessions) if (keyOf(s) === key && conversationIdOfSession(s, null) !== String(conversationId || \'\')) return String(id);\n';
     const keySrc = fs.readFileSync(path.join(REPO, 'src/server/browser-key.js'), 'utf8'), BKx = MUT.load('src/server/browser-key.js', anchored(keySrc, NO_HOLDER, '', 'nobody-holds'), 'nobody-holds');
     ok(rows.slice(0, 2).every(([, o]) => BKx.heldByAnother(new Map(Object.entries(o)), K, X) === null), 'RED (the held rule cut): nobody holds the key — the resume takes it back beside the session that uses it, two conversations on one browser');
     // THE KEY KEPT BESIDE (r15142 (2)): the run that got a key of its own is restarted while the other session still holds the conversation's
@@ -78,7 +78,7 @@ console.log('② U4 the schema\'s browser.maxRunning (source pin)');
 
 console.log('③b the binding\'s choke point (wiring pin)');
 {
-  ok(/const sid = b\.bindableIdOf\(meta\); if \(sid\) b\.record\(sid, meta\.browserKey\); else b\.noteUnbound\(meta, sockName\);/.test(fs.readFileSync(path.join(REPO, 'src/server/session-stdout.js'), 'utf8')),
+  ok(/const key = meta && \(meta\.browserKey \|\| meta\.browserKeyOwed\); if \(key\) \{[^\n]*const sid = b\.bindableIdOf\(meta\); if \(sid\) b\.record\(sid, key\); else b\.noteUnbound\(meta, sockName\);/.test(fs.readFileSync(path.join(REPO, 'src/server/session-stdout.js'), 'utf8')),
     '③b WIRING PIN: the choke point this leg mirrors is session-stdout.writeSessionMeta\'s own binding line, unchanged');
 }
 

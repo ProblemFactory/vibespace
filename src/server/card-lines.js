@@ -278,6 +278,7 @@ const SESSION_NO_CARD = [
   ["_browserEnv", "browser env names and values"],
   ["_browserHelpers", "tool_use ids and keeper browser handles"],
   ["_browserKey", "a browser key, bk and hex"],
+  ["_browserKeyOwed", "a browser key, bk and hex"],
   ["_browserPinOrigin", "a ladder rung word"],
   ["_browserPinOwed", "pin ladder facts owed to the keeper"],
   ["_browserProfileActive", "a browser profile id"],

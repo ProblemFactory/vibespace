@@ -559,7 +559,7 @@ console.log(`    facts (red): ${JSON.stringify(O18x)}`);
 ok(!O18x.bound && O18x.ended === 1 && !O18x.left, 'RED CONTROL (the choke point joins nothing: the start\'s note names no conversation while the bindings are held): after the restart nothing binds it — the browser ENDS, its sign-in gone — red', O18x);
 {
   const SS = fs.readFileSync(path.join(REPO, 'src/server/session-stdout.js'), 'utf8');
-  const J = 'if (sid) b.record(sid, meta.browserKey); else b.noteUnbound(meta, sockName); if (sid) keptNoteJoin(meta.browserKey, sid);';
+  const J = 'if (sid) b.record(sid, key); else b.noteUnbound(meta, sockName); if (sid && meta.browserKey) keptNoteJoin(key, sid);';   // (a key a start owes, row B-d63b, has no folder yet)
   ok(SS.includes(J) && SS.includes("require('./browser-kept-note.js').join(path.join(path.dirname(META_DIR), 'browser-profiles'), key, sid)"), 'WIRING: the choke point (writeSessionMeta) joins the conversation into the kept folder\'s note beside the binding\'s record, by the same rule (bindableIdOf)', null);
 }
 

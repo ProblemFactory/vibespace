@@ -4272,9 +4272,10 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
    * conversation is added when the list does not admit it (`added` on the answer); a default the spawn ladder applied
    * (`conversation`, `task-group`, `instance`) never adds; an AGENT's pin must itself be admitted (refused `not_owner`
    * with the button sentence otherwise). `taskIds` / `groupsUnreadable` = the caller's read of the conversation's Task
-   * Groups (else the keeper's own).
+   * Groups (else the keeper's own). `land: false` (row B-d63b; `copyPin` too): the start whose disk did not answer: its save goes in
+   * its turn, for a landing waited for on the loop would hold the whole hub for that same disk.
    */
-  function setPin(browserKey, profileId, { origin = 'chosen', by = 'user', taskIds = null, groupsUnreadable = false, remote = false } = {}) {
+  function setPin(browserKey, profileId, { origin = 'chosen', by = 'user', taskIds = null, groupsUnreadable = false, remote = false, land = true } = {}) {
     ensureLoaded();
     if (!B.isBrowserKey(browserKey)) throw namedError('bad-request', 'a pin needs a browser key');
     if (!profileId) { const had = !!reg.pins[browserKey]; delete reg.pins[browserKey]; pinFailures.delete(browserKey); if (had) commitSync(); return null; }
@@ -4285,7 +4286,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     const added = by !== 'agent' && origin === 'chosen' ? addConversation(p, browserKey, facts, { remote }) : null;
     reg.pins[browserKey] = { profileId: p.id, origin, at: now(), by: by === 'agent' ? 'agent' : 'user' };
     pinFailures.delete(browserKey);
-    commitSync();
+    if (land) commitSync(); else commit();
     const out = pinFor(browserKey);
     return added && out ? { ...out, added } : out;
   }
@@ -4318,7 +4319,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
    * pin as the default ATTACHMENT the keeper's record is the ONLY carrier, and a fork whose Session properties said
    * "Pinned: work" browsed in a temporary browser, silently — the study's path B in a new coat. → the copy, or null.
    */
-  function copyPin(fromKey, toKey) {
+  function copyPin(fromKey, toKey, { land = true } = {}) {
     ensureLoaded();
     if (!B.isBrowserKey(fromKey) || !B.isBrowserKey(toKey) || fromKey === toKey) return null;
     const v = reg.pins[fromKey];
@@ -4327,7 +4328,7 @@ function create({ refusedTellMs = 3000 /* row B-ae8c r12523 (a): a refusal's tel
     if (!p || isEph(p)) return null;
     reg.pins[toKey] = { profileId: p.id, origin: 'conversation', at: Number(v.at) || 0, by: v.by === 'agent' ? 'agent' : 'user' };
     pinFailures.delete(toKey);
-    commitSync();
+    if (land) commitSync(); else commit();
     log.log?.(`[browser] ${toKey}: inherits the pin of ${fromKey} (${p.id}, ${reg.pins[toKey].by}'s) — a fork's copy`);
     return pinFor(toKey);
   }

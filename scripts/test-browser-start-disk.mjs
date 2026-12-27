@@ -29,6 +29,8 @@
 //     the groups of a first command, a throw, a profile made of a browser on a silent disk, the boot's two passes, the login card of a conversation with no key, and the words it is refused in — RED each
 //   ⑭ THE START WHOSE DISK DID NOT ANSWER, AND ITS FIRST BROWSER COMMAND (r18236): the program runs with no browser named; the command is told «ask again in
 //     a moment» while the disk stands, and has the browser under the conversation's OWN key once it is back, with the profile a person picked — RED (the shared browser) · RED (two bounds) · RED (the pick not looked at)
+//   ⑮ WHAT THAT START DECIDED IS ITS CONVERSATION's (row B-d63b, r18282): its key, its pick, a fork's copy are written at the start, so an end before any browser command loses none; a resume's pick
+//     wins over the older pin; nothing of it waits on the loop; a key for one run alone is owed to nobody; every reader of a record knows it — RED each
 import { scratch, scratchHome, anchored } from './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -780,6 +782,63 @@ console.log('⑭ a start whose disk did not answer, and its first browser comman
   const pk = await first(BE, { bound: false, picked: true }), pkr = await first(BE, { bound: false, picked: true, keyMod: red(KEY_F, 'late = B.lateDefaultPin({ witness, ladder', 'late = B.lateDefaultPin({ witness: null, ladder', 'the-pick-not-looked-at') });
   ok(nameless(pk, 2) && pk.stands.why === 'disk_unanswered' && pk.pick.noted && pk.back.ok && pk.back.variant === 'D' && pk.pick.its && pk.pick.kept, 'a start with a PICKED profile there: with the disk back its first command has a browser of its own, pinned to the profile the person picked', pk);
   ok(pkr.back.ok && pkr.pick.noted && !pkr.pick.its && !pkr.pick.kept, 'RED (the start\'s note not looked at): the pick is gone, and nobody is told', { back: pkr.back, pick: pkr.pick });
+}
+console.log('⑮ what that start decided is its conversation\'s, whatever becomes of its record');
+{
+  const CID = 'aaaaaaaa-2222-4333-8444-555555555555', SRC = 'bbbbbbbb-2222-4333-8444-555555555555', OTHER = 'cccccccc-2222-4333-8444-555555555555', ENV_SLOT = require.cache[require.resolve(at(ENV))], SWR = require(at('src/store-writer.js')).storeWriter();
+  const KE = require(at('src/server/browser-keeper.js')), BB = require(at('src/server/browser-bindings.js')), REC = require(at('src/server/session-records.js')), DOOR = 'src/server/session-stdout.js', RECS = 'src/server/session-records.js', BINDS = 'src/server/browser-bindings.js', ROOM = { owner: { kind: 'instance', id: null } };
+  const through = async (over2) => { for (let i = 0; i < 9 && !over2(); i++) { await waitFact(() => over2() || placed.size > 0, 'an end, or a bound to end'); if (!over2()) { runOut(); await turns(20); } } };
+  /** The real create on a disk that does not answer, over the real record door; its program then says its conversation's id. `ends`: a person ends it before any browser command, and brings it back once the
+   *  disk answers; else its first browser command comes then. `older`: a resume with a pick, of a conversation that has a pin · `fork`: of one with a pin · `beside`: its key is in another session's use ·
+   *  `late`: its earlier browsers were not looked through in time */
+  const life = async ({ ws = WS, door, owe = BK.oweKey, keyMod = BK, ends = true, older = false, fork = false, beside = false, late = false } = {}) => {
+    const hub = hubOf(door), dir = hub.at('.'), K = key(), k = KE.create({ dataDir: dir, homeDir: process.env.HOME, env: () => ({ PATH: '/nonexistent', HOME: process.env.HOME }), log: quiet, tickMs: 3600e3 }), work = k.createProfile({ label: 'work' }, ROOM), other = k.createProfile({ label: 'other' }, ROOM), caps = [], stamp = k.stampGroupCap; k.stampGroupCap = (...a) => { caps.push(a[0]); return stamp.apply(k, a); };
+    const be = BE.create({ dataDir: dir, homeDir: process.env.HOME, serverSetting: () => undefined, log: quiet, env: { XDG_RUNTIME_DIR: '/run/vs-made-up' }, facts: { floor: async () => ({ state: 'ok' }) } }), binds = BB.create({ dataDir: dir, log: quiet });
+    let sock = ''; const wired = (m) => m.create({ browserEnv: () => be, keeper: () => k, activeSessions: hub.active, log: quiet, readMeta: () => hub.onDisk(), persistMeta: (s, patch) => hub.SS.patchSessionMeta(sock, patch) }), keys = wired(keyMod); wired(BK);
+    if (older || beside) { binds.record(CID, K); k.setPin(K, other.id, { origin: 'chosen' }); } if (fork) { binds.record(SRC, K); k.setPin(K, work.id, { origin: 'chosen' }); }
+    if (beside) hub.active.set('sess-another', { _browserKey: K, claudeSessionId: OTHER, backend: 'claude', name: 'made up', clients: new Set() });
+    await settled(); const pinned = (bk) => { const p = bk && k.pinFor(bk); return !p ? null : p.profileId === work.id ? 'work' : p.profileId === other.id ? 'other' : 'another'; }, mine = () => ([...hub.active.entries()].find(([id]) => id !== 'sess-another') || []);
+    const h = hold((c) => c.p.startsWith(hub.at('browser-')) && ['mkdir', 'lstat', 'open'].includes(c.name)), oweReal = BK.oweKey, flush = SWR.flushSync; let waits = 0;
+    ENDED.add(LINE.STEP_MS); BK.oweKey = owe; SWR.flushSync = function (...a) { waits++; return flush.apply(this, a); }; if (late) ENV_SLOT.exports = { ...BE, create: (o) => Object.assign(BE.create(o), { startKeyOrder: async () => ({ done: false, prior: '', code: 'made_up_late', what: 'made up' }) }) };
+    try {
+      let x = null; const p = create(hub, { ...(older || beside || late ? { resume: true, resumeId: CID, ignoreNoConvo: true } : fork ? { resume: true, resumeId: SRC, fork: true, ignoreNoConvo: true } : {}), ...(fork ? {} : { browserProfileId: work.id }) }, { ws }).then((v) => { x = v; });
+      await waitFact(() => h.hits > 0 || !!x, 'the disk asked'); await through(() => !!x); await p; const waited = waits; SWR.flushSync = flush; BK.oweKey = oweReal; ENV_SLOT.exports = BE;
+      const [id, s] = mine(), out = { starts: hub.starts.length, threw: x.threw, error: x.error, browses: (s && s._browserKey) || null, owed: (s && s._browserKeyOwed) || null, waited, capped: caps.join() }; if (!s || beside || late) return { ...out, pin: pinned(out.owed) };
+      sock = hub.names()[0].slice(0, -5); s.claudeSessionId = CID; await hub.SS.patchSessionMeta(sock, { claudeSessionId: CID }); await settled(); const rec = hub.onDisk() || {}; Object.assign(out, { bound: binds.lookup(CID) || null, noted: rec.browserKeyOwed || null, meta: hub.META });
+      if (ends) { hub.active.delete(id); hub.SS.deleteSessionMeta(sock); await settled(); }
+      h.release(); await waitFact(() => h.had.every((c) => c.home), 'the disk back'); await turns(20);
+      if (ends) { const y = await create(hub, { resume: true, resumeId: CID, ignoreNoConvo: true }, { ws }), t = y.session || {}; return { ...out, back: t._browserKey || null, says: t._browserProfileId === work.id ? 'work' : t._browserProfileId || null, pin: pinned(t._browserKey) }; }
+      const v = await keys.ensureBrowserKey(s, { sessionId: id }); await settled(); const now = hub.onDisk() || {};
+      return { ...out, ok: v.ok, back: v.key || null, says: s._browserProfileId === work.id ? 'work' : s._browserProfileId || null, pin: pinned(v.key), still: s._browserKeyOwed || null, record: [now.browserKey || null, now.browserKeyOwed || null] };
+    } finally { SWR.flushSync = flush; BK.oweKey = oweReal; ENV_SLOT.exports = BE; ENDED.delete(LINE.STEP_MS); h.release(); runOut(); await settled(); try { k.shutdown?.(); } catch { } }
+  };
+  const formed = (x) => x.starts === 1 && !x.threw && !x.error && x.browses === null, kept = (x) => formed(x) && B.isBrowserKey(x.owed) && x.bound === x.owed && x.back === x.owed;
+  const RECORD_ALONE = red(CREATE, "if (!be.variant && be.unanswered && !data.hostId && !priorHolder && !notKept) {", 'if (false) {', 'the-record-alone');
+  const g = await life(), r = await life({ ws: RECORD_ALONE }), rb = await life({ door: red(DOOR, 'const key = meta && (meta.browserKey || meta.browserKeyOwed);', 'const key = meta && meta.browserKey;', 'owed-not-bound') });
+  ok(kept(g) && g.says === 'work' && g.pin === 'work' && g.noted === g.owed && g.capped === g.owed, 'a NEW conversation with a picked profile, started on a disk that does not answer and ended before any browser command: brought back, it has the key its start gave it (its group\'s cap stamped on it) and is pinned to that profile', g);
+  ok(formed(r) && r.owed === null && r.capped === '' && B.isBrowserKey(r.back) && r.says === null && r.pin === null, 'RED (its record alone has it, and the end took the record): brought back it is on a temporary browser, and nobody says so', r);
+  ok(formed(rb) && rb.bound === null && rb.back !== rb.owed && rb.pin === null, 'RED (the key not bound to the conversation): the same, for the pick stands under a key that nobody finds', rb);
+  const w = await life({ owe: red(KEY_F, "{ origin: pin.origin, land: false }", '{ origin: pin.origin }', 'landed-on-the-loop').oweKey });
+  ok(g.waited === 0 && w.waited > 0 && w.pin === 'work', `that start waits for no landing on the hub's loop (${g.waited}); RED (the pick saved as an answered start saves it): ${w.waited}, each held for as long as that disk is silent`, { g: g.waited, w });
+  const o = await life({ older: true, ends: false }), ro = await life({ older: true, ends: false, ws: RECORD_ALONE });
+  ok(kept(o) && o.ok && o.says === 'work' && o.pin === 'work', 'a RESUME there with another profile picked than the conversation had: its first browser command has the one picked now', o);
+  ok(formed(ro) && ro.ok && ro.says !== 'work' && ro.pin === 'other', 'RED (its record alone has it): the conversation\'s older pin wins, and the pick is dropped in silence', ro);
+  const both = await life({ older: true, ends: false, keyMod: red(KEY_F, 'browserKeyOwed: undefined, ', '', 'owed-for-ever') });
+  ok(o.still === null && o.record.join() === `${o.back},` && both.record.join() === `${both.back},${both.back}`, 'given to the session, the key is owed no more: neither in the hub nor in the record; RED (the record\'s word stays): both stand there', { o: o.record, both: both.record });
+  const f = await life({ fork: true }), rf = await life({ fork: true, owe: red(KEY_F, 'keeper.copyPin(parentKey, key, { land: false });', '{ }', 'no-copy').oweKey });
+  ok(kept(f) && f.waited === 0 && f.says === 'work' && f.pin === 'work', 'a FORK there of a conversation with a profile, ended and brought back: the copy of its source\'s pin is its own, under a key of its own', f);
+  ok(kept(rf) && rf.pin === null, 'RED (nothing copied): the fork has lost its source\'s profile', rf);
+  const LOOSE = red(CREATE, '!data.hostId && !priorHolder && !notKept) {', '!data.hostId) {', 'any-key-owed'), b = await life({ beside: true }), rbs = await life({ beside: true, ws: LOOSE }), l = await life({ late: true }), rl = await life({ late: true, ws: LOOSE });
+  ok(formed(b) && b.owed === null && formed(l) && l.owed === null, 'a key that is for one run alone is owed to nobody: one beside a key in another session\'s use, one handed while the conversation\'s earlier browsers were not looked through yet', { b, l });
+  ok(formed(rbs) && !!rbs.owed && formed(rl) && !!rl.owed, 'RED (every key owed): the conversation would be held to it', { rbs, rl });
+  // the readers of that record, each over the record as it was written: a hub that starts again, the records' index, the bindings made anew from the records
+  const at2 = hubOf(), K = key(); fs.writeFileSync(path.join(at2.META, 'cw-1-1700000000000.json'), JSON.stringify({ webuiSessionId: 'sess-1-1700000000000', claudeSessionId: CID, browserKeyOwed: K }));
+  const BOOT = text('src/server/boot-restore.js'), again = (src) => { const m = /\nfunction sessionFromMeta\(meta, transportFacts\) \{[\s\S]*?\n\}\n/.exec(src); if (!m) throw new Error('NOT FORMED: how a record is read back'); return new Function('os', 'poolPinFromMeta', 'restoreMarks', 'BUILD_VERSION', 'restoredForkSource', `${m[0]}\nreturn sessionFromMeta;`)({ homedir: () => '/home/made-up' }, () => null, () => ({}), '', () => null)({ claudeSessionId: CID, browserKeyOwed: K }, {}); };
+  const listed = (src) => { const m = /\nconst META_SRC = (".*");\n/.exec(src); if (!m) throw new Error('NOT FORMED: the listing of the records'); let said = ''; new Function('require', 'process', JSON.parse(m[1]))(require, { argv: ['', at2.META], stdout: { write: (t) => { said += t; } }, stderr: { write() { } }, exit: (c) => { throw new Error(`NOT FORMED: it ended with ${c}`); } }); return (JSON.parse(said)[0] || []).slice(0, 2).join(); };
+  const FIELD = '_browserKeyOwed: (!meta.browserKey && meta.browserKeyOwed) || null, ', row = (m) => { const q = path.join(at2.at('.'), 'read-anew'); fs.cpSync(at2.META, q, { recursive: true }); return (m.recordsOf(q).read().rows[0] || {}).browserKey || null; };
+  const read3 = { again: BK.keyOf(again(BOOT)), row: row(REC), listed: listed(text(BINDS)) }, red3 = { again: BK.keyOf(again(anchored(BOOT, FIELD, '', 'owed-not-restored'))), row: row(red(RECS, 'browserKey: m.browserKey || m.browserKeyOwed || null,', 'browserKey: m.browserKey || null,', 'owed-not-in-the-index')), listed: listed(anchored(text(BINDS), 'const k=m&&(m.browserKey||m.browserKeyOwed);', 'const k=m&&m.browserKey;', 'owed-not-listed')) };
+  ok(read3.again === K && read3.row === K && read3.listed === `${K},${CID}`, 'a hub that starts again has the owed key with the session; the index of the records and the bindings made anew from them name it for its conversation', read3);
+  ok(red3.again === null && red3.row === null && red3.listed === '', 'RED (each of the three reads a browsed key alone): after a restart the conversation has no key', red3);
 }
 W.stop(); clearInterval(KEEP);
 report();

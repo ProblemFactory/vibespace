@@ -157,7 +157,7 @@ for (const k of Object.keys(after['w-started'])) ok(after['w-started'][k] === fa
 // hand-on of what a caller named here handed.
 // Each row says HOW MANY PLACES of its file it speaks for (主开发 r16098 (h): counted by the file, a new reader beside an old one passed).
 const HANDS_ON = {
-  'src/ws-create.js': [6, 'the start itself: the groups the person picked'],
+  'src/ws-create.js': [7, 'the start itself: the groups the person picked (one of them a start whose disk did not answer: B-d63b)'],
   'src/server/mounts-plugins-wiring.js': [12, 'hand-ons of a caller\'s facts (the keeper\'s create, «what may it use») and of the start groups a job\'s record keeps (④; for the doors that judge an ended conversation too: endedGroupsOf), and of those that count for whoever asked for a resume, for when it has ended by the resume\'s turn'],
 };
 // …and the lines that name the field outside such a hand-on
@@ -1071,8 +1071,8 @@ async function spellings(tag, opts = {}) {
   const w = world('defaults'), dir = path.join(ROOT, 'defaults-row'); fs.mkdirSync(dir, { recursive: true }); w.tg.update(w.gid, { ctx: [{ path: dir, tags: ['discover'] }] }); const s = w.conv('z1', 'Resumed here'); s.cwd = dir;
   for (let i = 0, p; i < 20 && (p = w.tg.membershipRead({ sessionKey: keyOf(s, 'z1'), cwd: dir, hostId: null })); i++) await p;
   const asked1 = (data) => w.tg.memberIds({ ...nameFor(data), cwd: dir, hostId: null, initialGroupId: null, initialGroupIds: [] }).includes(w.gid), was = asked1({ resume: true, resumeId: 'c-z1' }); w.tg.unbind(w.gid, keyOf(s, 'z1'));
-  ok(!!line && asks.length === 6 && asks.every((m) => m[1]) && was === true && asked1({ resume: true, resumeId: 'c-z1' }) === false && asked1({ resume: true, resumeId: 'c-z1', fork: true }) === true && asked1({}) === true,
-    '⑱ a conversation a person took out, resumed in a folder of the group, gets none of the group\'s defaults: each of the start\'s six asks names it (CONTROL: a fork of it and a new one in that folder are in)', { line, asks: asks.length, unnamed: asks.filter((m) => !m[1]).length, was });
+  ok(!!line && asks.length === 7 && asks.every((m) => m[1]) && was === true && asked1({ resume: true, resumeId: 'c-z1' }) === false && asked1({ resume: true, resumeId: 'c-z1', fork: true }) === true && asked1({}) === true,
+    '⑱ a conversation a person took out, resumed in a folder of the group, gets none of the group\'s defaults: each of the start\'s seven asks names it (CONTROL: a fork of it and a new one in that folder are in)', { line, asks: asks.length, unnamed: asks.filter((m) => !m[1]).length, was });
 }
 
 // ── ⑲ the lists written before this release (主开发 r15938): after the one-shot repair a list says what the board showed before it ──

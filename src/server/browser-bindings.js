@@ -138,7 +138,7 @@ function onLift(file, fn) {
 const liftHeard = (file) => { for (const fn of [...(LIFT_LISTENERS.get(file) || [])]) { try { fn(); } catch { } } };
 const META_TIMEOUT_MS = 30 * 1000;
 /** the child's script: every data/session-meta/*.json's binding facts → [[browserKey, claudeSessionId, backendSessionId, forkSourceId, browserKeyFor, mtimeMs]] */
-const META_SRC = "const fs=require('fs'),p=require('path');const d=process.argv[1];let n=[];try{n=fs.readdirSync(d)}catch(e){if(e&&e.code==='ENOENT'){process.stdout.write('[]');process.exit(0)}process.stderr.write(String((e&&e.code)||'unreadable'));process.exit(3)}const o=[];const s=(v)=>typeof v==='string'?v.slice(0,200):'';for(const x of n){if(!x.endsWith('.json'))continue;try{const f=p.join(d,x);const m=JSON.parse(fs.readFileSync(f,'utf8'));if(m&&typeof m.browserKey==='string')o.push([s(m.browserKey),s(m.claudeSessionId),s(m.backendSessionId),s(m.forkSourceId),s(m.browserKeyFor),fs.statSync(f).mtimeMs])}catch(e){}}process.stdout.write(JSON.stringify(o))";
+const META_SRC = "const fs=require('fs'),p=require('path');const d=process.argv[1];let n=[];try{n=fs.readdirSync(d)}catch(e){if(e&&e.code==='ENOENT'){process.stdout.write('[]');process.exit(0)}process.stderr.write(String((e&&e.code)||'unreadable'));process.exit(3)}const o=[];const s=(v)=>typeof v==='string'?v.slice(0,200):'';for(const x of n){if(!x.endsWith('.json'))continue;try{const f=p.join(d,x);const m=JSON.parse(fs.readFileSync(f,'utf8'));const k=m&&(m.browserKey||m.browserKeyOwed);if(typeof k==='string')o.push([s(k),s(m.claudeSessionId),s(m.backendSessionId),s(m.forkSourceId),s(m.browserKeyFor),fs.statSync(f).mtimeMs])}catch(e){}}process.stdout.write(JSON.stringify(o))";
 /** THE ONE WRITER of the file (every instance's record, and the rebuild): its folder 0700, the file 0600, tmp + rename */
 /** the document handed to the store writer (its bytes made AT the write: a burst of records is one write) → its landing (true / false).
  *  Never over a HELD file (EHELD: nothing is written over a file that could not be read). A failed landing keeps the document in
@@ -426,7 +426,7 @@ function create({ dataDir, log = console, listMetas = null, execFileImpl = null 
     const k = String(tag || '') + '\0' + sid;
     if (announced.has(k)) return false;
     announced.add(k);
-    try { log.warn?.(`[browser] ${tag || 'session'}: the harness announced conversation ${sid.slice(0, 8)} while its browser key ${String(meta.browserKey || '')} was decided for ${decided.slice(0, 8)} (an implicit fork — the resumed conversation was locked elsewhere, so the harness minted a new one). ${sid.slice(0, 8)} is NOT bound to that key: this process keeps the browser it spawned with, and the next resume of ${sid.slice(0, 8)} mints its own`); } catch { }
+    try { log.warn?.(`[browser] ${tag || 'session'}: the harness announced conversation ${sid.slice(0, 8)} while its browser key ${String(meta.browserKey || meta.browserKeyOwed || '')} was decided for ${decided.slice(0, 8)} (an implicit fork — the resumed conversation was locked elsewhere, so the harness minted a new one). ${sid.slice(0, 8)} is NOT bound to that key: this process keeps the browser it spawned with, and the next resume of ${sid.slice(0, 8)} mints its own`); } catch { }
     try { global.__vsMetric?.(IMPLICIT_FORK_METRIC, 1); } catch { }
     return true;
   }

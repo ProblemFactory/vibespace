@@ -47,7 +47,7 @@ const FIELDS = {
     _servedModelAt _servedViaFallback _codexResetTriedAt _resetCreditEvent _resetCreditOrigin _resetCreditUnwrittenFor _resetCreditKey _resetCreditStale _resetCreditAsked _resetCreditsSeen
     _turnWallSigs _turnReadingSlot _turnLaneDefer _turnBannerLane _turnWallRefuted _turnLedgerHeld _fiveHourSeen _turnWallRefile _lastReadingFp _readingShadowEndedAt _turnWorkAfterSig
     _wallProbeTimer _readsOffWall _gateDeferred _codexLastResetsAt _codexLastLane _codexLimitsWaiters _turnAsks _cliConfirmed _resumeLoad _undeliveredActs
-    _valuesNotKnown _browserEnv _browserVariant _toolPick _browserKey _browserProfileId _browserPinOrigin _browserPinOwed _browserHelpers _browserProfileActive _browserCap
+    _valuesNotKnown _browserEnv _browserVariant _toolPick _browserKey _browserKeyOwed _browserProfileId _browserPinOrigin _browserPinOwed _browserHelpers _browserProfileActive _browserCap
   `),
   turn: words(`
     _isStreaming _turnState _turnStateSeen _lastSendLocal _inProgressTools _turnLastError _turnPersonStop _turnJumpStop _turnOpenedAt _turnOpenSaidAt _promptStopReason _turnBy
@@ -126,7 +126,7 @@ const RECORD = {
   remotePort: '_remotePort', backend: 'backend', backendSessionId: 'backendSessionId', claudeSessionId: 'claudeSessionId', sourceKind: 'sourceKind', agentKind: 'agentKind', agentRole: 'agentRole',
   agentNickname: 'agentNickname', parentThreadId: 'parentThreadId', permissionMode: '_permissionMode', modeSaid: '_modeSaid', argsLeftOut: '_argsLeftOut', openedMode: '_openedMode', effort: '_effort', modelOrigin: '_modelOrigin',
   effortOrigin: '_effortOrigin', valuesNotKnown: '_valuesNotKnown', startedByKey: '_startedByKey', savedAtStart: '_savedAtStart', beforePlan: '_beforePlan', picks: '_picks', outputStyle: '_outputStyle', fileCheckpoints: '_fileCheckpointsFacts',
-  browserKey: '_browserKey', browserVariant: '_browserVariant', browserProfileId: '_browserProfileId', browserPinOrigin: '_browserPinOrigin', browserEnv: '_browserEnv', browserCap: '_browserCap',
+  browserKey: '_browserKey', browserKeyOwed: '_browserKeyOwed', browserVariant: '_browserVariant', browserProfileId: '_browserProfileId', browserPinOrigin: '_browserPinOrigin', browserEnv: '_browserEnv', browserCap: '_browserCap',
   browserProfileActive: '_browserProfileActive', worktree: '_worktree', worktreePath: '_worktreePath', modelLocked: '_modelLocked', lockedModel: '_lockedModel', lockedContext: '_lockedContext',
   spawnContext: '_spawnContext', settingsFileGoverns: '_settingsFileGoverns', agentToken: 'agentToken', taskId: '_initialGroupId', taskIds: '_initialGroupIds', startOwes: '_birthBind', ticked: '_ticked', ticksHere: '_ticksHere',
   begunNot: '_begunNot', begunId: '_begunId', openedThere: '_openedThere', copyOwn: '_copyOwn', toolPick: '_toolPick', accountId: '_accountId', billingHow: '_billingHow', oatRoad: '_oatRoad', oatGen: '_oatGen',

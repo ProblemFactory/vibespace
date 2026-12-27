@@ -1775,7 +1775,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       // 主开发 r10918 (lane hub-loop-stalls): a conversation whose road into the live set is still open carries its key too (judged by
       // nothing yet: a survivor listed under its socket's name, a paired machine's before its machine answered); not known at all ⇒ every
       // lease and handle the keeper holds is carried (`holdersKnown`) — nothing dropped on a live set that is not whole
-      liveKeys: () => { const out = new Set([...activeSessions.values()].map((s) => s && s._browserKey).filter(Boolean)); try { if (typeof openRoads === 'function') for (const k of openRoads().keys) out.add(k); } catch { } return out; },
+      liveKeys: () => { const out = new Set([...activeSessions.values()].map((s) => s && (s._browserKey || s._browserKeyOwed)).filter(Boolean)); try { if (typeof openRoads === 'function') for (const k of openRoads().keys) out.add(k); } catch { } return out; },
       holdersKnown: () => { try { return typeof openRoads !== 'function' || !!openRoads().done; } catch { return false; } },
       // 主开发 r14958 (B): the live conversation carrying a browser key — its session id (a resume keeps the key under a new id);
       // r14986 C3: the NEWEST entry carrying it (two can, for a moment), so this reader and the attach road agree

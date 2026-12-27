@@ -800,6 +800,11 @@
   "why": "tab-lost mark after the close"
  },
  {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > setPin · commit()",
+  "verdict": "none",
+  "why": "its start waits for no disk"
+ },
+ {
   "key": "browser-keeper · src/server/browser-keeper.js · create > setPin · commitSync()",
   "verdict": "sync-last",
   "why": "its act's last step: the release's own synchronous save"
@@ -808,6 +813,11 @@
   "key": "browser-keeper · src/server/browser-keeper.js · create > restorePin · commitSync()",
   "verdict": "sync-last",
   "why": "its act's last step: the release's own synchronous save"
+ },
+ {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > copyPin · commit()",
+  "verdict": "none",
+  "why": "its start waits for no disk"
  },
  {
   "key": "browser-keeper · src/server/browser-keeper.js · create > copyPin · commitSync()",
