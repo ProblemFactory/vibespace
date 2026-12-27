@@ -14,7 +14,7 @@
 //     (the row opened first, its words whole), and nothing is wider than the phone
 //   ⑤ it goes on: the item goes by itself
 //   ⑥ a menu that the person opened: the list says it, and no item comes. A key typed into a terminal that waits begins its minute anew
-//   ⑦ two terminals in one window: the tab of the one behind carries its dot
+//   ⑦ two terminals in one window: the tab of the one behind carries its dot; one is taken out again, and each title bar has its word
 //
 // Run: node scripts/test-terminal-waits-page.mjs — VS_UI_SHOTS_DIR=<dir> keeps the pictures. Without Chrome it is skipped; without dtach it is red.
 import { freePort, ONBOARDED_SOURCE, vncEnv, CHROME_QUIET, CHROME_STORE, realClicker, scratchDir } from './scratch.mjs';
@@ -187,7 +187,7 @@ else await (async () => {
     say('pier', 'busy'); const s4p = await shows(D, 'pier', 'working', 'working', 30000), s4 = await shows(D, 'harbor', 'waits for you', 'waiting', 30000); await sleep(4000);
     ok(s4p.ok && s4.ok, 'the new hub reads both records: a word that the one writes now, and the wait of the other', { pier: s4p.last, harbor: s4.last });
     ok(s4.last.row === 'win-auth-badge win-says' && s4p.last.row === s4.last.row, 'in both title bars the word stands behind the billing chip, whichever of the two came first', [s4.last.row, s4p.last.row]);
-    const after = (await items()).filter((i) => i.createdAt >= at3);   // (the wait of ② may have had its own by now, on a slow machine)
+    const after = (await items()).filter((i) => i.createdAt >= at3 + 60000);   // (at3 lies fifty seconds back. The wait of ② may have had its own on a slow machine: before this one began)
     ok(after.length === 1 && after[0].id === item.id && after[0].status === 'open' && after[0].createdAt === item.createdAt && !after[0].resolvedAt, '…it finds the same wait again: the one item stands as it was filed, and nothing is told twice', after.map((i) => [i.id, i.status, i.resolvedBy, i.createdAt - item.createdAt]));
 
     console.log('④ the item, and the press that opens its window');
@@ -206,6 +206,8 @@ else await (async () => {
       const words = home ? await M.ev(`(() => { const e = document.querySelector(${J(rowSel('#phone-home'))}), r = e.getBoundingClientRect(); return { text: e.textContent.trim(), l: r.left, r: r.right }; })()`) : null;
       ok(!!words && words.text === text && words.l >= 0 && words.r <= 390, `its first screen holds the item in the page's language, within the phone (${lang})`, words);
       await M.shot(`${lang}-390-home`);
+      const door = home ? await M.ev(`(() => { const r = document.querySelector(${J(inRow('#phone-home', ''))}), g = r.querySelector('.ut-go'), b = r.querySelector('.ut-row-buttons .ut-action-exit'); return [g && g.dataset.label, g && g.title, b && b.textContent.trim()]; })()`) : null;
+      ok(!!door && door.every((x) => x === (lang === 'zh' ? '打开终端' : 'ターミナルを開く')), `the door of the folded row has the name of the opened one's button (${lang})`, door);
       // a folded row is one line of its words: the one phone opens it first and presses its button, the other presses the door that the folded row has
       let go = home;
       if (home && lang === 'ja') {
@@ -245,6 +247,9 @@ else await (async () => {
     say('pier', 'busy'); const s8 = await until(async () => { const v = await D.ev(seen('pier')); return v.onTab && v.mark === 'working' ? v : null; }, 12000);
     ok(!!s8, 'the one goes on: its dot follows, on the tab', s8);
     await D.shot('en-1280-tabs');
+    await D.ev(`(() => { const b = ${winOf('pier')}; app.wm._detachFromChain(b._tabChain, b.id); return true; })()`);
+    const apart = await until(async () => { const v = [await D.ev(seen('pier')), await D.ev(seen('harbor'))]; return v.every((x) => !x.onTab && x.markAt && x.word) ? v : null; }, 5000);
+    ok(!!apart && J(apart.map((x) => [x.mark, x.word])) === J([['working', 'working'], ['waiting', 'waits for you']]) && apart.every((x) => inside(x.markAt, x.barAt)), 'one is taken out of the group: each title bar has its terminal\'s word again, at once, though neither terminal said a new one', apart || [await D.ev(seen('pier')), await D.ev(seen('harbor'))]);
     ok(!/\[says\].*(not read|not filed|not taken back)/.test(hub1.log() + hub.log()), 'and nothing of it failed in either hub', (hub1.log() + '\n' + hub.log()).split('\n').filter((l) => l.includes('[says]')).slice(-6));
   } catch (e) {
     ok(false, 'the suite threw', e && e.stack ? e.stack.split('\n').slice(0, 5).join(' | ') : String(e));

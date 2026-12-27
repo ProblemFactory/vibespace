@@ -20173,6 +20173,7 @@ export default {
   "its terminal asks for a permission": "ターミナルが許可を求めています",
   "its terminal needs an answer": "ターミナルが回答を求めています",
   "a menu stands open in its terminal": "ターミナルでメニューが開いたままです",
+  "VibeSpace does not know for what": "何を待っているかは VibeSpace には分かりません",
   "its turn is over": "今回のターンは終わっています",
   "its own program says so": "実行中のプログラム自身の表示",
   "Hidden: VibeSpace does not remind you of this wait again": "非表示にしました：今回の待ちについて、VibeSpace はもう知らせません",

@@ -2990,7 +2990,7 @@ class App {
       if (bsid) keys.add(`${backend}:${bsid}`);
     }
     // row B-1c52: a terminal whose own program says that it waits for the person, with a window here or without one (a menu that they opened themselves raises nothing)
-    for (const s of this.sidebar?._webuiSessions || []) if (s.says?.is === 'waiting' && s.says.kind !== 'dialog') { const own = s.backendSessionId || s.claudeSessionId; keys.add(s.early || !own ? `webui:${s.id}` : `${s.backend || 'claude'}:${own}`); }   // (the name its row is asked by: terminal-says-view.js waitKeyOf)
+    for (const s of this.sidebar?._webuiSessions || []) if (s.says?.is === 'waiting' && s.says.kind && s.says.kind !== 'dialog') { const own = s.backendSessionId || s.claudeSessionId; keys.add(s.early || !own ? `webui:${s.id}` : `${s.backend || 'claude'}:${own}`); }   // (the name its row is asked by: terminal-says-view.js waitKeyOf)
     return keys;
   }
 

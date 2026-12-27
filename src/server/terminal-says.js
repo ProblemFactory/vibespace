@@ -14,10 +14,10 @@
  * by nobody). After a start of the hub one look finds the programs of all terminals, and each is read once; those without one share a later look, and more of them where one could not be judged (LATER_MS), the last
  * step again and again for as long as the storage gives no answer at all. A terminal whose item stands has its one record read once a minute: a change that nobody told must not leave it there.
  *
- * NOT READ IS NO END. Half a file, a record that is gone while its program lives, a storage that does not answer (READ_MS, `ask`): not known, asked again, and what stood stands.
+ * NOT READ IS NO END. Half a file, a record that is gone while its program lives, one that another process wrote under its number, a storage that does not answer (READ_MS, `ask`): not known, asked again, and what stood stands.
  *
  * THE ITEM follows a chat's (src/server/main-asks.js): after WAIT_MS, one for a wait, taken back the moment the wait is over; one that the person hid stays hidden. The record is read once more before it is filed.
- * A window in front of the person files too (they may have walked away); a key typed into that terminal begins the minute anew. Its key names the window, the time that the program wrote and for what it waits, so a hub that starts anew
+ * A window in front of the person files too (they may have walked away); a key typed into that terminal begins the minute anew. The minute is this computer's clock's: set forward while a terminal waits, it is over at once, for that is what a computer that slept looks like too. Its key names the window, the time that the program wrote and for what it waits, so a hub that starts anew
  * finds what it filed, and nothing else is kept: a key typed before that start is forgotten, and an item that stands is taken as this wait's where the kind is the same (T.toldAs). At each reading whatever else stands
  * open for that window goes (one that a person opened again after its wait was over is such a one). A conversation that the window lets go
  * while it waits (a /clear) takes its item along, and the wait is not told again under the next one's name; while the hub finds out which one its program runs, nothing is filed and nothing goes.
@@ -46,7 +46,6 @@ const RECORD_RE = /^(\d{1,10})\.json$/;
 const OP = 'claude-terminals-say';      // the question a paired machine's agent answers (src/claude-lock-rule.js saysThere)
 const THERE_MS = 300, THERE_EVERY_MS = 2000;   // «something changed» there comes with every line of every conversation: one question for it, and no more than one in two seconds
 const THERE_AGAIN_MS = [2000, 6000, 15000, 60000];   // …and again without one, a few times, while a terminal there is not known (its program is starting, or is not back in its terminal); the last step for as long as one of them waits
-const LEAD_FALLS_MS = 60 * 1000;       // that machine's clock was set
 
 function create({ activeSessions, standing = () => require('./window-standing.js').current(), deviceOf = () => null, getUserTodos = () => null, sessionKeyOf = null, sessionsDir = path.join(os.homedir(), '.claude', 'sessions'),
   watch = require('../watch-door.js').watch, now = Date.now, later = setTimeout, drop = clearTimeout, log = console, waitMs = WAIT_MS } = {}) {
@@ -122,7 +121,7 @@ function create({ activeSessions, standing = () => require('./window-standing.js
     if (!stands(id, s) || !here(s)) return;
     const k = of(s), prog = await ask(id, () => standing().programNow(id, s)), rec = prog ? await ask(id, () => standing().recordOf(prog.pid)) : null; if (!stands(id, s) || stopped) return;
     k.says = T.saysOf(rec, prog);
-    if (prog === undefined || (prog && (!rec || rec.unreadable))) {   // not known now, and no end of a wait either: it is asked again
+    if (prog === undefined || (prog && (!rec || rec.unreadable || T.anothers(rec, prog)))) {   // not known now, and no end of a wait either: it is asked again
       drop(k.timer); k.timer = timer(() => again(id, s), TORN_MS[Math.min(k.torn, TORN_MS.length - 1)]); k.torn++; return;
     }
     k.torn = 0; judge(id, s, { fresh: true, why: prog ? 'wait-over' : 'ended' });
@@ -155,7 +154,7 @@ function create({ activeSessions, standing = () => require('./window-standing.js
     if (stopped || (door && !anew)) return;
     if (!slow) tick();
     try { door?.close(); } catch { }
-    door = null; if (standing().recordsHang()) return;   // (a watch is asked for on the loop. None stands now: the slow look goes on, and asks for it again)
+    door = null; if (hangs.size || standing().recordsHang()) return;   // (a watch is asked for on the loop, never while a question of the records is out unanswered. None stands now: the slow look goes on, and asks for it again)
     door = watch(sessionsDir, { persistent: false }, heard);
   }
   /** where a poll stands in for the watch: the terminals' own records, one by one; and the watch is tried again (the folder may have come since) */
@@ -187,7 +186,7 @@ function create({ activeSessions, standing = () => require('./window-standing.js
     if (!knows(hello)) return;
     const pushed = m.pushed, asked = now(); m.pushed = false; m.air = true; m.at = asked; let a = null; try { a = await dm.claudeTerminalsSay(all.map(([id]) => id)); } catch { a = null; } finally { m.air = false; }   // (a link that went meanwhile, a machine that did not answer in time: not known, and asked again)
     if (stopped) return;
-    if (a && Number.isSafeInteger(a.saidAt) && a.saidAt > 0) { const lead = a.saidAt - now(); if (m.lead === null || lead > m.lead || m.lead - lead > LEAD_FALLS_MS) m.lead = lead; }   // (an answer is some ms old: the largest lead seen is the nearest)
+    if (a && Number.isSafeInteger(a.saidAt) && a.saidAt > 0) { const lead = a.saidAt - now(); if (m.lead === null || lead > m.lead || m.lead > a.saidAt - asked) m.lead = lead; }   // (an answer is some ms old: the largest lead seen is the nearest. It can be no larger than what that machine said less the moment it was asked: then a clock was set, there or here)
     const by = new Map((a && Array.isArray(a.says) ? a.says : []).filter((v) => v && typeof v.sid === 'string').map((v) => [v.sid, v]));
     let owed = false, silent = false, blind = all.some(([id, s]) => stands(id, s));   // (every terminal of this question may be gone by now: then it says nothing of that machine)
     for (const [id, s] of all) {

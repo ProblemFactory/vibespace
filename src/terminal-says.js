@@ -6,7 +6,8 @@
  * words of the one For-you item. The reading is src/server/terminal-says.js.
  *
  * NOT KNOWN IS NEVER IDLE. A word that is not in the table, a missing one (an older build; the first moment after a start; the question of
- * trust, where the record has none), half a file, a record of another process than this terminal's own program: null, and no item.
+ * trust, where the record has none), half a file, a record of another process than this terminal's own program: null, and no item. Beside
+ * «waiting» alone a word that is not known, or none, hides nothing: it waits, for what is not known (`kind` null), and nobody is told.
  *
  * THIS WORD IS SHOWN AND NOTHING ACTS ON IT. `turnOf` and `turnKnown` (src/server/turn-facts.js) stay the chats' own: whoever starts a turn,
  * hands a message over, stops a browser or restarts a program asks those, and hears of a terminal what it heard before.
@@ -16,32 +17,36 @@ const i18nKey = (s) => s;   // marks a dictionary key (src/lib/i18n-zh.js, i18n-
 /** `status` in the record → our word */
 const STATUS = Object.freeze({ busy: 'working', idle: 'idle', waiting: 'waiting' });
 /** `waitingFor` in the record → the kind of thing it waits for; `tells`: a wait of that kind that lasts is told in For you. «dialog open» is a menu that
- *  the person opened with a command of their own (/model, /status …): the list says it, and nobody is reminded of it */
+ *  the person opened with a command of their own (/model, /status …): the list says it, and nobody is reminded of it. The last two are ASSUMED: they stand beside the three measured ones
+ *  in the program (2.1.358), and that they are written into this very field is read off those neighbours, not measured */
 const WAITS = Object.freeze({
   'permission prompt': Object.freeze({ kind: 'permission', tells: true }),
   'input needed': Object.freeze({ kind: 'input', tells: true }),
   'dialog open': Object.freeze({ kind: 'dialog', tells: false }),
+  'sandbox request': Object.freeze({ kind: 'permission', tells: true }),
+  'worker request': Object.freeze({ kind: 'permission', tells: true }),
 });
 const KINDS = Object.freeze(Object.fromEntries(Object.values(WAITS).map((w) => [w.kind, w])));
 const inTable = (table, word) => (typeof word === 'string' && Object.hasOwn(table, word) ? table[word] : null);
 
+/** a record under this program's number that another process wrote: the number was used again, or two machines share the folder. It says nothing of this terminal, and ends nothing */
+const anothers = (rec, prog) => Number(rec.pid) !== prog.pid || (rec.procStart != null && String(rec.procStart) !== String(prog.start));
 /** One record → { is: 'working' | 'waiting' | 'idle', kind, at } or null: not known. `prog` = { pid, start }, the terminal's own program as the kernel names it:
- *  a record that another process wrote (a number used again) says nothing here. `at` = when the word was written, by the program's clock, or null */
+ *  a record that another process wrote (`anothers`) says nothing here. `at` = when the word was written, by the program's clock, or null */
 function saysOf(rec, prog) {
   if (!rec || typeof rec !== 'object' || rec.unreadable || !prog) return null;
-  if (Number(rec.pid) !== prog.pid || rec.procStart == null || String(rec.procStart) !== String(prog.start)) return null;
+  if (rec.procStart == null || anothers(rec, prog)) return null;
   const is = inTable(STATUS, rec.status); if (!is) return null;
   const at = Number.isSafeInteger(rec.statusUpdatedAt) && rec.statusUpdatedAt > 0 ? rec.statusUpdatedAt : null;
-  if (is !== 'waiting') return { is, kind: null, at };
-  const w = inTable(WAITS, rec.waitingFor);
-  return w ? { is, kind: w.kind, at } : null;
+  const w = is === 'waiting' ? inTable(WAITS, rec.waitingFor) : null;
+  return { is, kind: w ? w.kind : null, at };
 }
 
 /** …and as the agent of a paired machine hands it on (src/claude-lock-rule.js saysThere), whatever that one sent → the same, with `since`: when the word was written, by THIS computer's clock. `lead` = how far that machine's clock is ahead of it */
 function saysFrom(a, lead) {
   if (!a || !Object.values(STATUS).includes(a.is)) return null;
   const at = Number.isSafeInteger(a.at) && a.at > 0 ? a.at : null, kind = a.is === 'waiting' ? (typeof a.kind === 'string' && Object.hasOwn(KINDS, a.kind) ? a.kind : null) : null;
-  return a.is === 'waiting' && !kind ? null : { is: a.is, kind, at, ...(at ? { since: at - lead } : {}) };
+  return { is: a.is, kind, at, ...(at ? { since: at - lead } : {}) };
 }
 
 /**
@@ -107,4 +112,4 @@ function shownOf({ live = false, terminal = false, says = null, declared = null,
   return own(terminal ? 'running' : 'working');
 }
 
-module.exports = { STATUS, WAITS, saysOf, saysFrom, waitOf, dueAt, tells, ACTION, KEY, itemKeyOf, itemFor, toldAs, TEXT, DETAIL, blinkHolds, shownOf };
+module.exports = { STATUS, WAITS, anothers, saysOf, saysFrom, waitOf, dueAt, tells, ACTION, KEY, itemKeyOf, itemFor, toldAs, TEXT, DETAIL, blinkHolds, shownOf };

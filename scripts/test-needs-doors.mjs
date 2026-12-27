@@ -1398,6 +1398,8 @@ if (CL) {
       'for-you-2 (reader #4): the tray row of a parked ask, DRAWN — its one closer says «Stop reminding (the conversation stays paused)»; another pointer\'s says «Hide»', { parked: attr(hp, 'ut-act ut-dismiss ut-hide', 'data-label'), pointer, other: attr(ho, 'ut-act ut-dismiss ut-hide', 'data-label') });
     ok(attr(hp, 'ut-go', 'data-label') === 'Open the conversation and answer' && attr(hp, 'ut-go', 'aria-label') === 'Open the conversation and answer' && /class="ut-go ut-go-answer"/.test(hp) && (!pointer || attr(ho, 'ut-go', 'data-label') === 'Chat'),
       'reader #10: the tray and the phone sheet draw the parked ask\'s door — the row\'s trailing door (its press is the jump to the conversation) says «Open the conversation and answer»; another row\'s says «Chat»', { parked: attr(hp, 'ut-go', 'data-label'), other: attr(ho, 'ut-go', 'data-label') });
+    const hw = html({ ...it, id: 't1', text: 'A terminal waits', action: { type: 'terminal-waits', sessionId: 's1' } });
+    ok(attr(hw, 'ut-go', 'data-label') === 'Open the terminal' && attr(hw, 'ut-go', 'aria-label') === 'Open the terminal' && /<button[^>]*data-answer="open"[^>]*>Open the terminal<\/button>/.test(hw), 'row B-1c52: one door, one name: a terminal that waits says «Open the terminal» on its folded row\'s door as on the button of the opened one', { folded: attr(hw, 'ut-go', 'data-label') });
     const CSS = fs.readFileSync(path.join(REPO, 'public/style.css'), 'utf8');
     ok(/\.ut-go\.ut-go-answer::after \{ white-space: normal;/.test(CSS) && /:has\(> \.ut-go-answer\) > :is\(\.ut-text, \.ut-meta\) \{ margin-right: 104px; \}/.test(CSS), 'reader #10: the longer door wraps inside itself on the phone (never cut), and the row\'s words keep clear of it');
   }

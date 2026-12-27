@@ -1250,7 +1250,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     if (s && s.host) askAccounts(s.host);   // r10732: the check the first draw starts is asked again at every settle (where the old draw asked it): its retry lives
     if (due.status && s) { const nv = root.querySelector('.sp-now-value'); if (nv) { const h = nowHtml(s); if (nv.innerHTML !== h) nv.innerHTML = h; } fetchHistory(); }
     if (due.jobs && s) { const conv = s.backendSessionId || s.claudeSessionId || ''; ownedJobs(conv, () => { if (root.isConnected && (ownedJobsMemo.get(conv)?.key ?? null) !== drawnJobsKey) render(); }); }
-    const word = JSON.stringify((s && s.says) || null); if (s && word !== nowWord) { nowWord = word; const nv = root.querySelector('.sp-now-value'); if (nv) nv.innerHTML = nowHtml(s); }   // row B-1c52: a terminal's own word moves with every turn: its line alone
+    const word = JSON.stringify((s && s.says) || null); if (s && word !== nowWord) { nowWord = word; const nv = root.querySelector('.sp-now-value'); if (nv) { const h = nowHtml(s); if (nv.innerHTML !== h) nv.innerHTML = h; } }   // row B-1c52: a terminal's own word moves with every turn: its line alone
     const draw = due.force || !s || (due.draw && viewSig() !== lastViewSig);
     due.draw = due.status = due.jobs = due.force = false;
     if (draw) render();

@@ -294,7 +294,7 @@ async function recordAt({ dir, pid }, fsp) {
   try { const fp = path.join(dir, `${pid}.json`), st = await fsp.stat(fp); return st.isFile() && st.size <= LOCK_BYTES ? JSON.parse(await fsp.readFile(fp, 'utf8')) : null; } catch { return null; }
 }
 async function saysThere(sids, { recOf, walk, mark = null, watched = () => false, platform = process.platform, still = stillThere, fsp = require('fs').promises, now = Date.now, later = setTimeout, drop = clearTimeout } = {}) {
-  const { saysOf } = require('./terminal-says.js'), all = [...new Set(sids.filter((x) => typeof x === 'string'))].slice(0, SAYS_MAX).map((sid) => ({ sid, rec: recOf(sid) })), mine = all.filter((x) => x.rec), rows = [];
+  const { saysOf, anothers } = require('./terminal-says.js'), all = [...new Set(sids.filter((x) => typeof x === 'string'))].slice(0, SAYS_MAX).map((sid) => ({ sid, rec: recOf(sid) })), mine = all.filter((x) => x.rec), rows = [];
   let hangs = false; const one = async (work) => { const v = hangs ? undefined : await readAlone(work, { later, drop }); if (v === undefined) hangs = true; return v; };
   const ended = (rec) => { rec.prog = null; rec.sought = { n: 0, at: 0, state: 'none', busy: false }; };
   for (const { rec } of mine) if (rec.prog && (await still([rec.prog.pid, rec.prog.start])) === false) ended(rec);
@@ -309,8 +309,8 @@ async function saysThere(sids, { recOf, walk, mark = null, watched = () => false
   for (const { sid, rec } of all) {
     const put = (state, more = {}) => rows.push({ sid, state, ...more }), p = rec && rec.prog; if (!rec) { put('not-held'); continue; }
     if (!p) { const state = !rec.sought || rec.sought.state === 'own' ? 'unread' : rec.sought.state; put(state, rec.folders && state !== 'no-procfs' ? { told: rec.folders.every((d) => !!watched(d)) } : {}); continue; }
-    const told = !!watched(p.dir), l = await one(() => recordAt(p, fsp)), up = await still([p.pid, p.start]);
-    if (up === false) { ended(rec); put('none'); } else if (!l || !up) put('unread', { told }); else { rec.sought = null; put('own', { ...saysOf(l, { pid: p.pid, start: p.start.slice(1) }), told }); }   // (its file is gone, or half of it is there, and the program lives: not read, which is no end of a wait)
+    const told = !!watched(p.dir), l = await one(() => recordAt(p, fsp)), up = await still([p.pid, p.start]), me = { pid: p.pid, start: p.start.slice(1) };
+    if (up === false) { ended(rec); put('none'); } else if (!l || !up || anothers(l, me)) put('unread', { told }); else { rec.sought = null; put('own', { ...saysOf(l, me), told }); }   // (its file is gone, half of it is there, or another process wrote it, and the program lives: not read, which is no end of a wait)
   }
   return rows;
 }

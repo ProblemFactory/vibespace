@@ -20174,6 +20174,7 @@ export default {
   "its terminal asks for a permission": "它的终端里有一个权限要你决定",
   "its terminal needs an answer": "它的终端里有一个问题要你回答",
   "a menu stands open in its terminal": "它的终端里开着一个菜单",
+  "VibeSpace does not know for what": "VibeSpace 不清楚它在等什么",
   "its turn is over": "它的这一轮已经结束",
   "its own program says so": "它自己的程序这么说",
   "Hidden: VibeSpace does not remind you of this wait again": "已隐藏：这一次等待，VibeSpace 不会再提醒你",

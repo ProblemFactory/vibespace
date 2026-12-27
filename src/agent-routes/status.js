@@ -49,7 +49,7 @@ app.post('/api/agent/user-todo', async (req, res) => {
   if (typeof userTodos.isHeldUnread === 'function' && userTodos.isHeldUnread()) return res.status(503).json({ error: userTodos.unreadRefusal(add ? 'filing this ask' : list ? 'listing your items' : resolve ? 'closing an item' : show ? 'showing an item' : clear ? 'clearing an item' : 'vibespace-ask'), code: 'todos-unread' });
   if (!key.startsWith('webui:')) { standing.current().early(id); userTodos.rekey(`webui:${id}`, key); } // migrate early items once the real id exists (row B-0848: …to whom they were made for)
   try {
-    if (list) return res.json({ success: true, sessionKey: key, items: userTodos.forSession([key, `webui:${id}`]) });
+    if (list) return res.json({ success: true, sessionKey: key, items: userTodos.forSession([key, `webui:${id}`]).filter((i) => !CN.onScreen(i)) });   // (row B-1c52: the reminder of a terminal that waits is VibeSpace's own, and no question of this agent)
     // `vibespace-ask clear <id>` ("Clear content…", 2026-09-28): an item THIS session filed itself —
     // its words become the one cleared sentence; the owner clears anything from the For-you window
     if (clear) return clearAsAgent(hit, { kind: 'todo', id: String(clear) }, res);

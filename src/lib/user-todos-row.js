@@ -783,7 +783,9 @@ function partsOf(entry, ctx) {
   // door says so on the tray and the phone sheet as it does in the For-you window
   // lane ui-needs-a-button pick 6 (the 390 px picture): a pointer's DECLARED door is its trailing door on a touch row too — its verb
   // («Open the Outbox») and the same jump; the conversation door stays for every other row
-  const parkedGo = isParkedAsk(i) ? t('Open the conversation and answer') : '';
+  // row B-1c52: one door, one name: where the row declares the button that goes there (a terminal's), the trailing door says that button's word
+  const jump = isParkedAsk(i) ? (buttonsOf(i.action.type) || []).find((b) => b.door === 'jump') : null;
+  const parkedGo = jump ? t(jump.label) : isParkedAsk(i) ? t('Open the conversation and answer') : '';
   const rowDoor = doorOf(i);
   // ui-words: the door's verb is an i18nKey its registry row declares (foryou-actions.js open-outbox `door`), never a stored value
   const go = (notice || entry.band) && rowDoor ? `<button type="button" class="ut-go ut-go-door" title="${escHtml(t(rowDoor.title || rowDoor.verb))}" aria-label="${escHtml(t(rowDoor.verb))}" data-label="${escHtml(t(rowDoor.verb))}">${UI_ICONS.external}</button>`

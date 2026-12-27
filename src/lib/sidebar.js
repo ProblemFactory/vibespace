@@ -514,7 +514,7 @@ class Sidebar {
     const rows = this._allSessions || [];
     if (this._activeTab === 'tasks' && this._boardView === 'tasks' && this._taskViewStatusFilter?.length) {
       const waiting = this._waitingSet(), on = rows.filter((s) => s.says && this._taskViewMatch(s, waiting)).map((s) => s.webuiId).join();
-      if (on !== this._saysOn) { this._saysOn = on; this._render(); return; }
+      if (on !== this._saysOn) { this._render(); this._saysOn = on; return; }
     }
     patchSays(this.listEl, rows, (card, s) => { paintStateChip(card, s, this); card._fitTags?.(); });
   }
@@ -1516,6 +1516,7 @@ class Sidebar {
   _viewKey() { return `${this._activeTab}:${this._boardView || ''}:${JSON.stringify(this._mobileDrilldown || null)}`; }
 
   _render() {
+    this._saysOn = null;   // row B-1c52: behind a whole draw the terminals that a state filter lets in are judged anew (_saysMoved)
     try { this._renderStoppedQuickTab(); } catch { }   // the pill's N follows every filter as it changes (typing, backend, host) — U1 cure 2
     // The ACTUAL scrolling element moved over time (.sidebar-section
     // classically; #all-sessions-list itself in the current layout — measured

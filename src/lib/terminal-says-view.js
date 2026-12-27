@@ -28,15 +28,15 @@ export function waitKeyOf(s) {
   const own = s.backendSessionId || s.claudeSessionId;
   return (s.early || !own) && s.webuiId ? `webui:${s.webuiId}` : `${s.backend || 'claude'}:${own || ''}`;
 }
-/** does a live row need the person by its program's own word? A menu that they opened themselves raises nothing */
-export const saysNeeds = (s) => !!(s && s.says && s.says.is === 'waiting' && s.says.kind !== 'dialog');
+/** does a live row need the person by its program's own word? A menu that they opened themselves raises nothing, nor does a wait for what is not known */
+export const saysNeeds = (s) => !!(s && s.says && s.says.is === 'waiting' && s.says.kind && s.says.kind !== 'dialog');
 /** a state filter that was saved names what a row shows, or what its agent declared under a wait. One box stands for whoever needs the person, and «working» for whatever runs and is not known to rest */
 export const filterHas = (picked, shown, declared = null) => picked.includes(shown === 'waits' ? 'needs-input' : shown) || (shown === 'running' && picked.includes('working')) || (shown === 'waits' && !!declared && picked.includes(declared));
 
 /** the second half of the mark's hover: what is seen of it. null = the sentences of before stand */
 export function activityOf(shown) {
   if (!shown || !shown.derived) return null;
-  if (shown.state === 'waits') return shown.kind === 'permission' ? t('its terminal asks for a permission') : shown.kind === 'dialog' ? t('a menu stands open in its terminal') : t('its terminal needs an answer');
+  if (shown.state === 'waits') return shown.kind === 'permission' ? t('its terminal asks for a permission') : shown.kind === 'dialog' ? t('a menu stands open in its terminal') : shown.kind ? t('its terminal needs an answer') : t('VibeSpace does not know for what');
   if (shown.state === 'idle') return t('its turn is over');
   if (shown.state === 'running') return t('VibeSpace cannot tell whether it works or waits');
   return null;
