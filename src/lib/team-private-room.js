@@ -3,12 +3,12 @@
 // it asks again when the member's turn begins or ends and when a report comes, and what is older stays as it stood (PURE ./team-rooms.js joined).
 // THE QUESTIONS ARE FOR YOU'S OWN ROWS (app.foryouRows: one record, one answer for every place), below the talk and not among it, so no page that is drawn anew touches a box somebody writes in.
 // Every word of an agent's reaches the page as text; its last words as Markdown, through the one cleaner.
-import { marked } from 'marked';
 import { fetchJson, showToast } from './utils.js';
 import { t } from './i18n.js';
-import { sanitizeHtml } from './safe-html.js';
 import { el, btn } from './channel-chrome.js';
 import { stamp, daySeparator } from './channel-window.js';
+import { lastWordsBody } from './last-words-view.js';
+import { needsOf } from '../foryou-actions.js';
 import { autosizeEditor } from './channel-editor-size.js';
 import { attachDictation, voiceField } from './voice-input.js';
 import { enterSubmits } from './chat-enter-keys.js';
@@ -63,7 +63,7 @@ export function openPrivateRoom(app, pane, id, { bar, list, foot }, { win, room,
     if (isCleared(r)) { e.classList.add('chanmsg-cleared'); e.appendChild(line('chanmsg-body rc-cleared', clearedText())); return e; }
     if (raw.quote) e.appendChild(line('team-t-quote', raw.quote));
     if (raw.behind && !shown.has(r.id)) { e.appendChild(btn(t('The last words of its turn'), () => { shown.add(r.id); draw(true); }, 'team-t-all')); return e; }
-    if (r.text) { const words = !me && raw.words, b = el('div', words ? 'chanmsg-body markdown-preview' : 'chanmsg-body', words ? null : r.text); if (words) b.innerHTML = sanitizeHtml(marked.parse(r.text)); e.appendChild(b); const all = foldLong(b, r.text, r.id, open); if (all) e.appendChild(all); }
+    if (r.text) { const b = !me && raw.words ? lastWordsBody(r.text) : el('div', 'chanmsg-body', r.text); e.appendChild(b); const all = foldLong(b, r.text, r.id, open); if (all) e.appendChild(all); }
     if (raw.pictures) e.appendChild(line('team-t-said', t('Pictures with it: {n}', { n: raw.pictures })));
     if (Array.isArray(raw.filePaths) && raw.filePaths.length) { const at = el('div', 'chanmsg-atts'); for (const f of raw.filePaths) { const b = el('button', 'chanmsg-att'); b.type = 'button'; b.title = f; b.appendChild(el('span', 'chanmsg-att-name', f.split('/').pop())); b.onclick = () => app.openFile(f, f.split('/').pop(), { host: raw.host || undefined, attended: true }); at.appendChild(b); } e.appendChild(at); }
     if (raw.cut) { const c = btn(t('It is cut short here. The rest is in its chat.'), openChat, 'team-t-all'); e.appendChild(c); }

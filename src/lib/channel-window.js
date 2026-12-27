@@ -2118,6 +2118,7 @@ export function openGroupWindow(app, winInfo, groupId, { bar, list, foot }, room
   /** A message body: words as TEXT, a mention as a chip named by id (the member's current name) that opens its
    *  session — chips only where the record's own mentions put them (groupBodyRuns); selectable and copyable. */
   const groupBody = (rec) => {
+    if (rec.raw && rec.raw.words) return lastWordsBody(rec.text);
     const body = el('div', 'chanmsg-body chan-group-body');
     for (const r of groupBodyRuns(rec)) {
       if (r.k !== 'at') { body.appendChild(document.createTextNode(r.text)); continue; }

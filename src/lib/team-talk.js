@@ -83,7 +83,8 @@ export function openTeamTalk(app, id, { syncId, room = null } = {}) {
   /** into the room `to`: 'all', a member's conversation or a group's id. `hand`: a press of the person's here */
   function go(to, { hand = false } = {}) {
     want = to; const r = roomBy(list, to); if (!r) return draw(); at = r.id; unfolded = unfolded || list.others.includes(r); openSpec.room = r.kind === 'all' ? 'all' : r.kind === 'one' ? r.cid : r.id; if (hand) root.classList.add('in-room');
-    const p = paneOf(r); for (const x of panes.values()) { x.element.inert = x !== p; x.element.classList.toggle('on', x === p); } drawRooms(); const write = hand && !isTouchDevice() ? p.element.querySelector('.chanwin-foot textarea') : null; if (write) write.focus({ preventScroll: true }); return undefined;
+    const stood = panes.has(r.id), p = paneOf(r); if (hand && stood && r.news && !r.out) post(r.id, 'read', {});   // (one that is opened for the first time says so itself)
+    for (const x of panes.values()) { x.element.inert = x !== p; x.element.classList.toggle('on', x === p); } drawRooms(); const write = hand && !isTouchDevice() ? p.element.querySelector('.chanwin-foot textarea') : null; if (write) write.focus({ preventScroll: true }); return undefined;
   }
 
   // ── somebody to talk to: one is the private talk, several are a group ──
