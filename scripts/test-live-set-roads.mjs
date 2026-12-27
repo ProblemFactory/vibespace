@@ -313,6 +313,7 @@ try {
     { file: 'src/server/browser-keeper.js', pin: "(!holdersKnown() || B.keyCarried(conversation, live) ? 'running' : 'gone')", what: 'the keeper\'s daemon census while the holders are not known (F6): its conversation counts as running', answer: 'roads' },
     { file: 'src/server/browser-keeper.js', pin: 'if (v && !holdersKnown()) v.error =', what: 'a browser start refused at the ceiling while this start carries every browser (F4 iii)', answer: 'no-remove' },
     { file: 'src/server/window-targets-engine.js', pin: 'if (sessionLive(cur.sessionId) || comes(cur.sessionId)) {', what: 'the window attach that takes a lease from a holder not live (F6)', answer: 'roads' },
+    { file: 'src/server/handed-sweep.js', pin: 'return liveNames(activeSessions).has(id) || verdict.keeps(id) || mayRun(id);', what: 'the pictures beside the handed records (30 s; row B-3a40): a conversation that may run keeps its own', answer: 'roads' },
     { file: 'src/ws-handler.js', pin: 'alive: (sid) => activeSessions.has(sid) || !!(roadOf && roadOf(sid))', what: 'the layout\'s shrink (a page\'s save, F6)', answer: 'roads' },
   ];
   // r11153 F7: THE CENSUS CLOSED BEYOND server.js's TIMERS — every read of the live set in the files the removers live in, counted by a
@@ -358,7 +359,7 @@ try {
   ok(!C.bare.length && !C.lost.length && !C.twice.length && !unanswered.length, `every timer line of server.js (${C.timerLines.length}) has a row with its answer; every row's pin is in the file once`, { bare: C.bare.map((n) => `${n}: ${SRV[n - 1].trim().slice(0, 90)}`), lost: C.lost, twice: C.twice, unanswered });
   const modLost = MODULE.filter((r) => { try { return !fs.readFileSync(path.join(REPO, r.file), 'utf8').includes(r.pin); } catch { return true; } }).map((r) => `${r.file}: ${r.what}`);
   ok(!modLost.length, `every remover inside a module (${MODULE.length}) is where its row says`, modLost);
-  ok([...ROWS, ...LISTEN, ...MODULE].filter((r) => r.answer === 'roads').length === 17, `seventeen rows wait on the roads (the unit's nine — the try recovery's timer and its judgement, the aged files, the keeper's and window leases' boot, the pool links, the keeper's live keys and its not-known rule, the window leases' reconcile, the agent browsers' end — and the follow's eight: the held tries' bound, F1, F2, F3, the kept browsers' sweep, the daemon census, the window attach, the layout's shrink)`);
+  ok([...ROWS, ...LISTEN, ...MODULE].filter((r) => r.answer === 'roads').length === 18, `eighteen rows wait on the roads (the unit's nine — the try recovery's timer and its judgement, the aged files, the keeper's and window leases' boot, the pool links, the keeper's live keys and its not-known rule, the window leases' reconcile, the agent browsers' end — and the follow's eight: the held tries' bound, F1, F2, F3, the kept browsers' sweep, the daemon census, the window attach, the layout's shrink; and the sweep of the pictures beside the handed records, B-3a40)`);
   {
     const found = Object.fromEntries(SEARCHED().map((f) => { let t = ''; try { t = fs.readFileSync(path.join(REPO, f), 'utf8'); } catch { } return [f, readsOf(t)]; }).filter(([, n]) => n > 0));
     const unnamed = Object.keys(found).filter((f) => !READS[f]), moved = Object.keys(READS).filter((f) => (found[f] || 0) !== READS[f][0]).map((f) => `${f}: ${found[f] || 0} (table ${READS[f][0]})`);

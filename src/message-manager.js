@@ -679,6 +679,8 @@ class MessageManager extends MessageWindow {
   // stream by id. Key preference: message.id (stable across the stdout and
   // JSONL copies of one API message — the 2.74.0 dedup lesson) > record uuid
   // (unique per JSONL record; the stdout placeholder uuid is excluded) >
+  // the message's own id, of one that never arrived (row B-3a40: the same card
+  // whether its photo was read or not, and no walk over the photo's bytes) >
   // record-content hash. One record can mint several messages (thinking /
   // text / tool_use blocks); a per-key counter suffixes the 2nd+ — block
   // order is the API's content order on BOTH transports, so the suffix is
@@ -689,6 +691,7 @@ class MessageManager extends MessageWindow {
     if (mid && mid !== '<synthetic>') return 'm:' + mid;
     const u = raw?.uuid;
     if (u && !/-0{11,}1?$/.test(u)) return 'u:' + u; // stdout placeholder …-000000000001 excluded
+    if (raw && raw.webui_copy && (raw.undelivered || raw.unconfirmed) && raw.msgId) return MessageWindow.hashKey('undelivered:' + raw.msgId);
     return MessageWindow.hashKey(JSON.stringify(raw?.behind ? rowOfChain({ row: raw.behind }) : raw ?? null)); // FNV-1a over the record's own serialization — deterministic for identical bytes (buffer replay); a rewind made in the terminal by the row behind it alone
   }
 

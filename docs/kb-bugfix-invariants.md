@@ -1507,6 +1507,7 @@ GATE: scripts/test-jobs-list-bound.mjs: the old functions kept beside the new ov
 - The wrapper takes a file away for what a record says (finished, and no other one names it), never because nobody names it yet: a second wrapper may be about to. One that nobody names after a day the hub's sweep takes. Two bounds stand beside it, 64 MiB a conversation and 512 MiB in all: the oldest go, and their cards say «no longer kept».
 - «Gone» and «not read just now» are two answers. The first is said when the file is not there; everything else is late, is read once more, and holds a «Send again» back instead of sending it without the photo.
 - A clear is not a move. The records of a conversation went along with every new id the program said, so old words stood in the window of the new conversation as soon as the hub drew its list anew, and «Send again» there would have put them into it.
+- A message that goes along stands in two files for a moment, and the wrapper may be killed there. First the file whose silence would be taken for a proof hears of the clear, then the new one gets the message, then it ends in the old one (主开发 r18455).
 
 GATE: scripts/test-record-pictures.mjs (each road with its red, two wrappers, the clear, what the hub opens, a disk that does not answer), scripts/test-handed-sweep.mjs ⑬; kb-file-structure «THE PICTURES OF THE RECORDS».
 

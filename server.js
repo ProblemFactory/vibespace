@@ -1668,7 +1668,7 @@ require('./src/adapters/codex.js').warmCodexRolloutIndex();   // B-a60e remainde
 // first loaded after this point at every start, or at a page's first connection, attach, create or GET /, is loaded here too: the
 // retired usage index's 30 s timer (account-usage-routes); the memory sampler's enforcement; the codex transcript pool's; the machines'
 // runtime facts (HostManager.list); the browser environment and its account material; the socket door's two (its connection listener);
-// an attach's two doors (left behind, kept rewinds); a create's effort verdict; the page's ground and launch image. The rows it found
+// an attach's three doors (left behind, kept rewinds, undelivered messages); a create's effort verdict; the page's ground and launch image. The rows it found
 // HELD stay at their first use: each one-shot migration's own module and the grants step (their runner's catch, tried again at the
 // next start), the body parser's charset tables (express answers that request, the next one loads them).
 // r13249 (round 287's class hunt, about 1600 lazy loads read by place): seven more, each doing no work at load — the stop's settle (its
@@ -1681,7 +1681,7 @@ require('./src/agentd/client.js'); require('./src/server/migrations.js'); requir
 require('./src/server/model-ask.js'); require('./src/server/agent-listener.js');
 require('./src/server/usage-index-retire.js'); require('./src/server/memory-enforce.js'); require('./src/hub-pool.js');
 require('./src/device-runtime.js'); require('./src/server/browser-env.js'); require('./src/server/rewind-requests.js');
-require('./src/server/live-socket.js'); require('./src/server/left-behind-door.js'); require('./src/server/rewind-kept-door.js');
+require('./src/server/live-socket.js'); require('./src/server/left-behind-door.js'); require('./src/server/rewind-kept-door.js'); require('./src/server/undelivered-door.js');
 require('./src/effort-verdict.js'); require('./src/launch-ground.js'); require('./src/launch-image.js');
 require('./src/server/exit-settle.js'); require('./src/settings-held-strict.js'); require('./src/proc-listen.js');
 require('./src/upload-plan.js'); require('./src/server/desktop-webrtc.js'); require('./src/server/machine-app.js');
@@ -1795,7 +1795,7 @@ probeSockets().finally(() => hubForm.then((d) => { hubPort = require('./src/serv
       if (swept) console.log(`  Swept ${swept} orphaned session-buffer/attach-cfg/chat-frame files (age-based)`);
     })().catch((e) => console.warn('[buffers] the age sweep failed:', (e && e.code) || 'an error with no code'));   // a code, never a message (it can carry a path)
     // B-5a4d root: the handed records (<buffers>/handed/) go by the same cutoff only when no transcript and no record names them — off the loop
-    require('./src/server/handed-sweep.js').sweep({ buffersDir: BUFFERS_DIR, metaDir: META_DIR, cutoff, activeSessions }).then(() => require('./src/server/handed-sweep.js').sweepPictures({ buffersDir: BUFFERS_DIR, activeSessions })).catch((e) => console.warn('[handed] the age sweep failed:', (e && e.code) || 'an error with no code'));   // a code, never a message (it can carry a path)
+    require('./src/server/handed-sweep.js').sweep({ buffersDir: BUFFERS_DIR, metaDir: META_DIR, cutoff, activeSessions }).then(() => require('./src/server/handed-sweep.js').sweepPictures({ buffersDir: BUFFERS_DIR, activeSessions, mayRun: (id) => !!roadOf(id) || require('./src/server/boot-restore.js').mayRunYet(id) })).catch((e) => console.warn('[handed] the age sweep failed:', (e && e.code) || 'an error with no code'));   // a code, never a message (it can carry a path)
   }, 30000);
 
   console.log(`  Ready.\n`);

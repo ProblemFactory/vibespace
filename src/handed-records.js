@@ -18,7 +18,7 @@
 //                   session's start: a frame in flight is never called unconfirmed).
 //   THE PICTURES (row B-3a40, 主开发 r18376). A record names each picture of its message by its file, which has a second name beside the record
 //                   (`<conversation id>.img/<sha>.<ext>`; the wrapper gives it, data/bin/chat-wrapper.js). They are read here, off the loop, behind the
-//                   records of one warm: the words never wait longer than they did. ONLY in the folder of the record file they stand in, ONLY by a
+//                   records of one warm: the words wait for them never longer than the two seconds the records had. ONLY in the folder of the record file they stand in, ONLY by a
 //                   name of the wrapper's own form, ONLY a plain file (a link is not followed) of the length the record names. Each has one of three
 //                   answers: its bytes · gone (no such file, another length: «no longer kept») · LATE (not read yet, or the look failed: «could not
 //                   be read just now»; the next warm looks again). At most PICTURES_MAX of them stay in memory; what goes for it is late, never gone.

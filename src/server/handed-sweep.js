@@ -172,12 +172,13 @@ async function dropPictures(dir, base, goes) {
   if (!stays.length) await fsp.rmdir(path.join(dir, base + '.img')).catch(() => { });   // (one that holds anything else is refused, and stays)
   return { went, stays };
 }
-/** THE PICTURES NOBODY CAME BACK FOR → { removed: n, bytes } */
-async function sweepPictures({ buffersDir, activeSessions = new Map(), now = Date.now(), allMax = PICTURES_ALL_MAX, log = (m) => console.log('[handed] ' + m) } = {}) {
+/** THE PICTURES NOBODY CAME BACK FOR → { removed: n, bytes }. A conversation that runs keeps its own, and so does one that may run and is not taken up yet, as the buffers' sweep
+ *  beside this one asks it: `mayRun` (its road into the live set is open, or it is awaited still; server.js) and the record verdict (one that could not be read may name any) */
+async function sweepPictures({ buffersDir, activeSessions = new Map(), mayRun = () => false, verdict = require('./session-meta-verdict.js'), now = Date.now(), allMax = PICTURES_ALL_MAX, log = (m) => console.log('[handed] ' + m) } = {}) {
   const out = { removed: 0, bytes: 0 }, dir = path.join(buffersDir || '', DIRNAME), kept = []; let names = [], unread = 0;   // (unread: the bytes beside a file that could not be read: counted, never taken)
   if (!buffersDir) return out;
   try { names = await fsp.readdir(dir); } catch { return out; }
-  const lives = (base) => liveNames(activeSessions).has(idOfName(base)), count = (rows) => { for (const p of rows) { out.removed++; out.bytes += p.size; } };
+  const lives = (base) => { const id = idOfName(base); return liveNames(activeSessions).has(id) || verdict.keeps(id) || mayRun(id); }, count = (rows) => { for (const p of rows) { out.removed++; out.bytes += p.size; } };
   for (const name of names) {
     const base = (PICTURES_RE.exec(name) || [])[1]; if (!base) continue;
     if (lives(base)) { kept.push(...await picturesOf(dir, base)); continue; }

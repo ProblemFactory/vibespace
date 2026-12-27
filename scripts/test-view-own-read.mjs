@@ -313,7 +313,7 @@ const marks = async (H) => {
   const g = await marks(HUB);
   ok(g.again && g.reload && g.grown, 'a reload that laid what the attach had laid gets the mark it had, and the list as it has grown since', g);
   ok(g.apart && g.b === 1 && g.first && g.third, 'two windows of one start, laid different cards: two marks, each with its own places', g);
-  const place = await red('the-place-alone', { 'src/view-list.js': [['s.byte, s.runCut || null, L.head.head, L.id, false, L.recs.map(({ j, rec }) => [j, hash(JSON.stringify(rec))]), L.laid.map(({ j, key }) => [j, key]), !!L.owed, !!L.hide, salt]', 's.byte]']] }, marks);
+  const place = await red('the-place-alone', { 'src/view-list.js': [['s.byte, s.runCut || null, L.head.head, L.id, false, L.recs.map(({ j, rec }) => [j, hash(drawn(rec))]), L.laid.map(({ j, key }) => [j, key]), !!L.owed, !!L.hide, salt]', 's.byte]']] }, marks);
   ok(!place.threw && !place.apart, 'RED (the mark of the place alone): two lists under one mark', place);
 }
 

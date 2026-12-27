@@ -68,10 +68,11 @@ function heldBy(L, count) {
   return e ? { end: { at: e[1] } } : null;
 }
 
+const drawn = (rec) => JSON.stringify(rec, (k, v) => (k === 'data' && typeof v === 'string' ? v.length : v));   // one never delivered, by its own id and all it says; of a picture's bytes their length alone: they may be tens of megabytes, and this is asked on the hub's loop (row B-3a40)
 /** THE MARK. `hash` = a string → its sixteen characters of [A-Za-z0-9_-]. `salt`: two lists may be laid alike and then grow apart (a helper's file read late): the later one says a number of its own too. (The `false` was a word of every list; it stays, or a window open over an update would hold a mark no hub makes) */
 function markOf(L, hash, salt = null) {
   const s = L.start;
-  return `${hash(JSON.stringify([String(s.dev), String(s.ino), s.byte, s.runCut || null, L.head.head, L.id, false, L.recs.map(({ j, rec }) => [j, hash(JSON.stringify(rec))]), L.laid.map(({ j, key }) => [j, key]), !!L.owed, !!L.hide, salt]))}.${s.byte}.${L.head.len}`;
+  return `${hash(JSON.stringify([String(s.dev), String(s.ino), s.byte, s.runCut || null, L.head.head, L.id, false, L.recs.map(({ j, rec }) => [j, hash(drawn(rec))]), L.laid.map(({ j, key }) => [j, key]), !!L.owed, !!L.hide, salt]))}.${s.byte}.${L.head.len}`;
 }
 /** the place a mark carries, or null: a page hands it, so its form is the whole of what is believed of it */
 function placeIn(mark) {

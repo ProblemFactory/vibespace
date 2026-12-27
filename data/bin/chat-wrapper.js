@@ -324,23 +324,24 @@ const homeOf = (id) => placeOf(id).home || recordsName(), openOf = (id) => (plac
 const asWritten = (r) => { const p = placeOf(r.msgId); return p.rev ? { ...r, crossed: p.crossed === true, rev: p.rev } : r; };
 /** the program gets that message NOW: the conversation it is in tells what becomes of it, whatever was cleared before */
 const reachesHere = (id) => { if (PLACES.has(id)) setPlace(id, { here: true, crossed: !!placeOf(id).home, rev: revOf(id) + 1 }); };
-/** Write this wrapper's records, each into the file of the conversation it stands with → has the running one's file taken them. A file a record still stands
- *  open in says `crossed` of it, whatever came since, and ends it only behind the write of its own: one that came before that write is written once more. */
-function writeRecords() {
+/** Write this wrapper's records, each into the file of the conversation it stands with → has the running one's file taken them. FIRST the files a record still
+ *  stands open in (at a clear the one just `left` before any other), and they say `crossed` of it, whatever came since; then its own; and it ends in the
+ *  others only behind that. So a wrapper killed anywhere between them leaves no file that takes its own transcript's silence for a proof («Not confirmed»
+ *  in each, never «Not delivered»). */
+function writeRecords(...left) {
   if (!HR.size) return false;
   const now = recordsName(), ids = [...HR.keys()], wrote = new Map();
-  const write = (name) => {
-    const mine = new Map(), ends = [];
+  const write = (name, ended = new Set()) => {
+    const mine = new Map();
     for (const [id, r] of HR) {
       if (homeOf(id) === name) mine.set(id, asWritten(r));
-      else if (openOf(id).includes(name)) { const over = wrote.get(homeOf(id)) === true; if (over) ends.push(id); mine.set(id, over ? { ...asWritten(r), state: 'dismissed', settledAt: Date.now(), via: 'clear' } : { ...asWritten(r), crossed: true }); }
+      else if (openOf(id).includes(name)) mine.set(id, ended.has(id) ? { ...asWritten(r), state: 'dismissed', settledAt: Date.now(), via: 'clear' } : { ...asWritten(r), crossed: true });
     }
-    if (!mine.size) return;
-    wrote.set(name, writeFileOf(name, mine));
-    if (wrote.get(name)) for (const id of ends) setPlace(id, { open: openOf(id).filter((n) => n !== name) });
+    return mine.size ? writeFileOf(name, mine) : null;
   };
-  for (const name of new Set([now, ...ids.map(homeOf), ...ids.flatMap(openOf)])) write(name);
-  for (const name of new Set(ids.filter((id) => wrote.get(homeOf(id))).flatMap(openOf))) write(name);
+  for (const name of new Set([...left, ...ids.flatMap(openOf), now, ...ids.map(homeOf)])) { const took = write(name); if (took !== null) wrote.set(name, took); }
+  const over = new Set(ids.filter((id) => wrote.get(homeOf(id)) && openOf(id).length));
+  for (const name of new Set([...over].flatMap(openOf))) if (write(name, over)) for (const id of over) setPlace(id, { open: openOf(id).filter((n) => n !== name) });
   for (const id of PLACES.keys()) {
     const p = placeOf(id), r = HR.get(id);
     if (r && !(p.home && wrote.get(p.home) && !openOf(id).length && (p.leave || FINISHED.has(r.state)))) continue;
@@ -396,12 +397,14 @@ function writeFileOf(name, mine) {
 const picturesDirOf = (name) => (HANDED_DIR && name ? KC.keptDirOf(HANDED_DIR, safeName(name)) : null);
 const refsOf = (r) => { if (!r || typeof r.copy !== 'string' || !r.copy.includes('"type":"kept"')) return []; try { return JSON.parse(r.copy).message.content.map((b) => (b && b.type === 'image' ? KC.refOfBlock(b) : null)).filter((x) => KC.refOk(x)); } catch { return []; } };
 const liesThere = (dir, ref) => { try { const st = fs.lstatSync(path.join(dir, KC.nameOf(ref))); return st.isFile() && st.size === ref.bytes; } catch { return false; } };
-/** the file of `ref` in `from` gets its name in `dir` too → does it lie there now, whole */
+/** the file of `ref` in `from` gets its name in `dir` too → does it lie there now, whole (no: `unnamedWhy` says why) */
+let unnamedWhy = '';
 function nameBeside(ref, from, dir) {
+  unnamedWhy = 'it did not stay there';
   const name = KC.nameOf(ref), to = path.join(dir, name), src = path.join(from, name);
   try {
     if (!liesThere(dir, ref)) {
-      if (!liesThere(from, ref)) return false;
+      if (!liesThere(from, ref)) { unnamedWhy = 'its kept file could not be found whole'; return false; }
       fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
       try { fs.unlinkSync(to); } catch { }   // another length under this name: none of ours
       try { fs.linkSync(src, to); syncPicture(to); }
@@ -413,7 +416,7 @@ function nameBeside(ref, from, dir) {
       }
     }
     const now = new Date(); fs.utimesSync(to, now, now);   // young from here on, for every wrapper's sweep
-  } catch (e) { sayOnce('picture:' + ((e && e.code) || 'error'), `a picture got no name beside the records (${(e && e.code) || (e && e.message)})`); }
+  } catch (e) { unnamedWhy = (e && e.code) || 'an error with no code'; sayOnce('picture:' + ((e && e.code) || 'error'), `a picture got no name beside the records (${(e && e.code) || (e && e.message)})`); }
   return liesThere(dir, ref);
 }
 /** its bytes on the disk before a record names it (B-bcb8 unit B's law, for a file that is written already); a sync that FAILS is no second name */
@@ -475,27 +478,29 @@ function leaveRecords(next) {
     setPlace(id, { crossed: true, here: false, leave: !goes, rev: revOf(id) + 1, ...(along ? { open: [...openOf(id), left] } : { home: p.home || left }) });
   }
   convId = next;
-  writeRecords();
+  writeRecords(left);
 }
 const cliNow = () => (!OFFSET_MODE && meta.childPid ? { pid: Number(meta.childPid), start: String(meta.childStart || ''), boot: String(meta.childBoot || '') } : null);
 /** The copy as the record keeps it: its kept long text RESOLVED inline (it goes with this wrapper's folder at the exit), each picture by the name of
- *  its file, which has its second name beside the records by then (nameBeside). One that got none: inline, and past RECORD_COPY_MAX a reference
- *  without its name (the words kept), said. → { copy, note } */
+ *  its file, which has its second name beside the records by then (nameBeside). One that got none: inline, and past RECORD_COPY_MAX, or where its file is
+ *  not there whole, a reference without its name (the words kept), said with the cause. → { copy, note } */
 function keptCopyOf(line, id = null) {
   let rec = null; try { rec = JSON.parse(line); } catch { return { copy: line, note: null }; }
   const content = rec && rec.message && Array.isArray(rec.message.content) ? rec.message.content : null;
   if (!content || !content.some((b) => KC.isKeptBlock(b))) return { copy: line, note: null };
-  const dir = picturesDirOf(homeOf(id)), beside = new Set(), refIn = (b) => { const ref = KC.refOfBlock(b); return ref && KC.refOk(ref) ? ref : null; };
-  for (const b of content) { const ref = b && b.type === 'image' && dir ? refIn(b) : null; if (ref && nameBeside(ref, KEPT_DIR, dir)) beside.add(KC.nameOf(ref)); }
+  const dir = picturesDirOf(homeOf(id)), beside = new Set(), why = new Map(), refIn = (b) => { const ref = KC.refOfBlock(b); return ref && KC.refOk(ref) ? ref : null; };
+  for (const b of content) { const ref = b && b.type === 'image' && dir ? refIn(b) : null; if (ref && nameBeside(ref, KEPT_DIR, dir)) beside.add(KC.nameOf(ref)); else if (ref) why.set(KC.nameOf(ref), unnamedWhy); }
   for (const n of beside) evictedPictures.delete(n);   // sent again: it is needed again
   const evicted = beside.size ? KC.capDir(dir) : [];
-  if (evicted.length) { for (const n of evicted) { beside.delete(n); evictedPictures.add(n); } log(`handed records: the pictures beside ${path.basename(dir, '.img')} passed ${KC.CAP_BYTES / 1048576} MB — the oldest ${evicted.length} went (their cards draw «no longer kept»)`); }
+  if (evicted.length) { for (const n of evicted) { if (beside.delete(n)) why.set(n, `past ${KC.CAP_BYTES / 1048576} MB of its conversation`); evictedPictures.add(n); } log(`handed records: the pictures beside ${path.basename(dir, '.img')} passed ${KC.CAP_BYTES / 1048576} MB — the oldest ${evicted.length} went (their cards draw «no longer kept»)`); }
   const named = (b) => { const ref = b && b.type === 'image' ? refIn(b) : null; return !!ref && beside.has(KC.nameOf(ref)); };
-  const read = (only) => { const m = new Map(); for (const b of content) { const ref = refIn(b); if (!ref || named(b) || (only && b.type !== only)) continue; try { m.set(KC.nameOf(ref), fs.readFileSync(path.join(KEPT_DIR, KC.nameOf(ref)))); } catch { } } return m; };
+  const unread = new Set(), lost = (b) => { const ref = b && b.type === 'image' && !named(b) ? refIn(b) : null; return !!ref && (unread.has(KC.nameOf(ref)) || !liesThere(KEPT_DIR, ref)); };   // neither named nor to be had
+  const read = (only) => { const m = new Map(); for (const b of content) { const ref = refIn(b); if (!ref || named(b) || lost(b) || (only && b.type !== only)) continue; try { m.set(KC.nameOf(ref), fs.readFileSync(path.join(KEPT_DIR, KC.nameOf(ref)))); } catch { unread.add(KC.nameOf(ref)); } } return m; };
   const kept = (map) => { const all = KC.resolveRecord(rec, map, log); return JSON.stringify({ ...all, message: { ...all.message, content: all.message.content.map((b, i) => (named(content[i]) ? content[i] : b)) } }); };
-  const inline = kept(read(null));
-  if (Buffer.byteLength(inline) <= RECORD_COPY_MAX || content.every((b) => !b || b.type !== 'image' || named(b))) return { copy: inline, note: null };
-  return { copy: kept(read('text')), note: 'its pictures pass the record\'s bound — the words are kept, the pictures not' };
+  const inline = kept(read(null)), fits = Buffer.byteLength(inline) <= RECORD_COPY_MAX, out = content.filter((b) => (fits ? lost(b) : b && b.type === 'image' && !named(b)));
+  if (!out.length) return { copy: inline, note: null };
+  const causes = [...new Set(out.map((b) => (refIn(b) && why.get(KC.nameOf(refIn(b)))) || 'not kept'))].join(', ');
+  return { copy: fits ? inline : kept(read('text')), note: `${out.length} picture(s) got no name beside the records (${causes})${fits ? '' : ' and cannot stand in one, for its bound'} — the words are kept, the picture(s) not` };
 }
 /** B-5a4d root unit 3 (r4664): the record of ONE message — this wrapper's own, else the conversation's file (a record a dead wrapper
  *  settled «not delivered» at its exit is in the file, never in this wrapper's memory) → { rec, why } (rec null: `why` names it). */
