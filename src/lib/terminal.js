@@ -1065,13 +1065,14 @@ class TerminalSession {
   /** row B-6cfa: THE HUB HAS NOT READ THIS CONVERSATION YET (`why`: 'files' = they are being read · else its record could not be read), null = it has, or it is over. The
    *  window stays and says so above the screen, hands on nothing that is typed, and asks for it again by itself */
   _notRead(why) {
-    const was = this._unread; if (!why) { if (was) { this._unread = null; was.off(); was.el.remove(); } return; }
+    const was = this._unread; was?.off(); if (!why) { if (was) { this._unread = null; was.el.remove(); } return; }
     if (!was) {
       const el = document.createElement('div'), box = this.winInfo.content; el.className = 'term-standing-bar'; el.dataset.standing = 'unread'; el.setAttribute('role', 'status'); box.insertBefore(el, box.firstChild);
-      this._unread = { el, off: whenRead(this.ws, this.sessionId, () => { this.ws.send({ type: 'attach', sessionId: this.sessionId, ...itselfWord(asksByItself(this.winInfo)) }); requestAnimationFrame(() => { try { this.fit(); } catch { } }); }) };   // …as a socket that came back asks (app.js)
+      this._unread = { el, off: null };
     }
+    this._unread.off = whenRead(this.ws, this.sessionId, () => { this.ws.send({ type: 'attach', sessionId: this.sessionId, ...itselfWord(asksByItself(this.winInfo)) }); requestAnimationFrame(() => { try { this.fit(); } catch { } }); });   // …as a socket that came back asks (app.js); each such answer brings one more ask
     const words = why === 'files' ? t('VibeSpace has started again and is still reading this conversation. Its program keeps running. What you type here is not sent; the window goes on by itself once the conversation is read.')
-      : t('VibeSpace has started again and could not read the record of this conversation. Its program keeps running. What you type here is not sent; the window goes on by itself after the next start that can read the record.');
+      : t('VibeSpace has started again and could not read what it keeps of this conversation. Its program keeps running. What you type here is not sent; the window goes on by itself after the next start that can read it.');
     if (this._unread.el.textContent !== words) this._unread.el.textContent = words;
   }
 

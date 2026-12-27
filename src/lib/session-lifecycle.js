@@ -1293,7 +1293,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     const pending = this._windowPending(winInfo, hostName
       ? t('Connecting to {host}…', { host: hostName })
       : t('Opening session…'));
-    let acked = false, waitsRead = null;   // waitsRead: the hub has not read it yet, and it is asked for again (row B-6cfa) → the end of that
+    let acked = false, notRead = false, waitsRead = null;   // row B-6cfa: the hub has not read it yet; it is asked for once more (waitsRead → the end of that)
     const unreadWords = (why) => (why === 'files'   // lane hub-loop-stalls unit 2 of (g), follow (主开发 r6695 (3)): one whose files are still being read opens BY ITSELF once they are read — no next start
       ? t('This conversation keeps running. VibeSpace is still reading its files from the data folder, so it is not opened here yet; it opens by itself once its files are read. Stop ends it.')
       : t('This conversation keeps running, but its record could not be read when VibeSpace started, so it is not opened here. It opens after the next start once its record reads. Stop ends it.'));
@@ -1317,7 +1317,6 @@ export function installSessionLifecycle(App, ctx = {}) {
       // connection. Name what it is waiting on and disarm the alarmist toast.
       if (msg.type === 'attach-ack' && msg.sessionId === serverId) {
         acked = true;
-        if (waitsRead) return false;   // …of an ask while it is not read: the words stand
         pending.set(isChat
           ? (hostName
             ? t('Loading history from {host}… (large conversations can take a while)', { host: hostName })
@@ -1326,8 +1325,8 @@ export function installSessionLifecycle(App, ctx = {}) {
         return false; // not the reply — keep waiting
       }
       if (msg.type === 'error' && msg.sessionId === serverId && msg.code === 'session-meta-unread' && /^sess-/.test(serverId)) {   // row B-6cfa: a window that the page's load opened, by its own id: it waits here and opens by itself
-        acked = true; pending.set(unreadWords(msg.why));
-        waitsRead ||= whenRead(this.ws, serverId, () => { if (!this._winIs(winInfo)) { waitsRead(); return; } this.ws.send({ type: 'attach', sessionId: serverId, ...itselfWord(asksByItself(winInfo, this)) }); });
+        acked = notRead = true; pending.set(unreadWords(msg.why)); waitsRead?.();
+        waitsRead = whenRead(this.ws, serverId, () => { if (this._winIs(winInfo)) this.ws.send({ type: 'attach', sessionId: serverId, slab: attachSlab({ inFlight: this.ws.attachesInFlight?.() ?? 0 }), ...(shown === false ? { shown: false } : {}), ...itselfWord(asksByItself(winInfo, this)) }); });
         return false;
       }
       if ((msg.type === 'error') && msg.sessionId === serverId && !isScopedRefusal(msg)) {   // 主开发 r11186 F4: a refusal of ONE action (another window's send) is not this opening's answer
@@ -1403,7 +1402,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       isAlive: () => this._winIs(winInfo), // the window INSTANCE (r3 N2): one re-made under the same id is another window
       timeoutMs: 12000,
       onTimeout: () => {
-        if (waitsRead) return;   // row B-6cfa: the window itself says what it waits for
+        if (notRead) return;   // row B-6cfa: the window itself says what it waits for
         try { track('event', 'ws-reply-timeout:attach', serverId); } catch { }
         // ACKED ⇒ the server IS alive and working (the 2.234.1 lesson: "check
         // the connection or reload the tab" on a legitimately slow remote pull

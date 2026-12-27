@@ -28,14 +28,15 @@ function isConversationGone(msg) {
   if (!msg || msg.type !== 'error' || isScopedRefusal(msg)) return false;
   return msg.code ? msg.code === 'session-unknown' || msg.code === 'ended-during-attach' : /^Session \S+ not found$/.test(msg.message || '');
 }
-const READ_AGAIN_MS = 10000, READ_PAUSE_MS = 2000;
-/** row B-6cfa: the hub has not read this conversation yet: `ask` is called again as soon as the list names it, and every ten seconds beside that (a Stop of
- *  it, or a list that was missed), over an open socket alone: a new one asks by itself → the end of it */
+const READ_AGAIN_MS = 10000;
+/** row B-6cfa: the hub answered that it has not read this conversation yet: `ask` is called ONCE more, as soon as the list names it (`ask(true)`), or ten seconds on (a Stop of
+ *  it, or a list that was missed). ONE ASK FOR ONE ANSWER: a second one sent while the first is still being answered (a long history) would take that answer's place, and so on
+ *  for ever; the next «not read yet» arms it anew. A socket that drops ends it: the new one asks by itself → the end of it */
 function whenRead(ws, sessionId, ask) {
-  let last = -READ_PAUSE_MS; const again = () => { if (!ws.connected) return; last = performance.now(); ask(); };
-  const onList = (m) => { if (m.type === 'active-sessions' && performance.now() - last >= READ_PAUSE_MS && Array.isArray(m.sessions) && m.sessions.some((s) => s && s.id === sessionId)) again(); };
-  const timer = setInterval(again, READ_AGAIN_MS); ws.onGlobal(onList);
-  return () => { clearInterval(timer); ws.offGlobal(onList); };
+  const off = () => { clearTimeout(timer); ws.offGlobal(onList); ws.offStateChange(onState); }, now = (named) => { off(); ask(named); };
+  const onList = (m) => { if (m.type === 'active-sessions' && Array.isArray(m.sessions) && m.sessions.some((s) => s && s.id === sessionId)) now(true); }, onState = (connected) => { if (!connected) off(); };
+  const timer = setTimeout(now, READ_AGAIN_MS, false); ws.onGlobal(onList); ws.onStateChange(onState);
+  return off;
 }
 
 /** The send id of a held wire frame (a chat-input), or null — 主开发 r11400 (a) */

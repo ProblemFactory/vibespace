@@ -651,6 +651,7 @@ function registerWsHandler(wss, ctx) {
     // The requester matches replies on the id IT sent (review-caught:
     // replying with the remapped id left every stale-id kill unanswered).
     const requestedKillId = data.sessionId;
+    if (!activeSessions.has(data.sessionId)) { const u = require('./server/session-meta-verdict.js').listedFor(activeSessions, data.sessionId); if (u) data.sessionId = u.sock; }   // row B-6cfa: the window of one that is not read yet is closed, or its Stop pressed: that listing ends, as by its own row
     if (!activeSessions.has(data.sessionId) && data.backendSessionId) {
       for (const [eid, es] of activeSessions) {
         if (addressableId(es) === data.backendSessionId) { ConversationOps.noteRun(activeSessions, requestedKillId, es); data.sessionId = eid; break; }   // r15131: the restart that follows names the id it holds — what this run has, noted under it too   // row B-34bd: never a fork that waits: it shows its source's id
@@ -3014,7 +3015,7 @@ function registerWsHandler(wss, ctx) {
             // failure (otherwise it waits forever on a blank window)
             // row B-6cfa: one that is not read yet stands under its socket's name: its window hears that, by its own id, never «not found», which is the word for one that is gone
             const waits = require('./server/session-meta-verdict.js').listedFor(activeSessions, data.sessionId);
-            ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, ...(waits ? { code: 'session-meta-unread', why: waits.why || null, message: `Session ${data.sessionId} ${waits.why === 'files' ? 'is still being read' : 'has a record that could not be read'}; it keeps running` } : { code: 'session-unknown', message: `Session ${data.sessionId} not found` }) }));
+            ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, ...(waits ? { code: 'session-meta-unread', why: (!waits.stays && waits.why) || null, message: `Session ${data.sessionId} ${waits.why === 'files' && !waits.stays ? 'is still being read' : 'could not be read'}; it keeps running` } : { code: 'session-unknown', message: `Session ${data.sessionId} not found` }) }));
           }
           } finally { copyViewAnswered(ws, copyView); if (loadTicket) loadTicket.leave(); }   // r6974 THE LOAD LINE: EVERY exit leaves — each break above, the ended-during-attach, a throw
           break;

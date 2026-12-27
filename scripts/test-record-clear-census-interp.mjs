@@ -597,6 +597,7 @@ const I_RECV = {
   'src/lib/open-with.js|fv': ['file', 'a viewer verdict\'s app label'], 'src/lib/open-with.js|OFFICE_MODULES[fv.module]': ['file', 'an office module label'],
   'src/lib/plugin-client.js|def': ['plugin', 'a plugin window\'s label'], 'src/lib/plugin-client.js|d': ['plugin', 'a plugin\'s own notify text'],
   'src/lib/plugins-ui.js|meta': ['plugin', 'a plugin label'], 'src/lib/plugins-ui.js|p': ['plugin', 'a plugin label'], 'src/lib/plugins-ui.js|st': ['plugin', 'a plugin\'s status reason'],
+  'src/lib/terminal.js|this.winInfo': ['session', 'row B-6cfa: the window\'s own name, before the words of a refused act'], 'src/lib/terminal.js|msg': ['words', 'row B-6cfa: an error frame\'s own sentence by its key and parameters: the refusal of one act, no text of a record'],
   'src/lib/session-lifecycle.js|a': ['account', 'an account'], 'src/lib/session-props.js|s0': ['session', 'the session\'s own name'],
   'src/lib/session-props.js|a': ['account', 'B-4373 unit C (r7362): the Billing «Pool» row\'s toast names the account the conversation stays on (the billing identity\'s name)'],
   'src/lib/task-detail.js|info': ['path', 'lane task-group-context: the path field\'s commit (src/lib/path-field.js `info.text`) — the path the person typed into a Context row; never a record\'s words'],

@@ -1668,7 +1668,7 @@ say('— §9 the page\'s door');
     const sides = (inf) => FR.map((f) => [f.code || 'gone', waiter(SLT)(f, 's-1', SR), inf(f)]);
     const g2 = sides(inflight(WSJ));
     const oneFn = (WSJ.match(/^function isScopedRefusal\(/gm) || []).length === 1 && /^export \{[^}\n]*\bisScopedRefusal\b[^}\n]*\};?$/m.test(WSJ) && !/function isScopedRefusal\(|SCOPED_REFUSAL_CODES/.test(CVT)
-      && /^import \{ isScopedRefusal \} from '\.\/ws\.js';/m.test(CVT) && /^import \{[^}\n]*\bisScopedRefusal\b[^}\n]*\} from '\.\/chat-view\.js';/m.test(SLT);
+      && /^import \{[^}\n]*\bisScopedRefusal\b[^}\n]*\} from '\.\/ws\.js';/m.test(CVT) && /^import \{[^}\n]*\bisScopedRefusal\b[^}\n]*\} from '\.\/chat-view\.js';/m.test(SLT);
     ok(oneFn && g2.every(([, a, b]) => a === b) && J(g2.map((x) => x[1])) === J([false, false, false, false, true, true]),
       '§9 r11325 G2: ONE test of a scoped refusal, both sides — src/lib/ws.js holds it, chat-view imports it (the opening\'s waiter through it); the waiter and the socket\'s count of attaches in flight judge every frame alike (a refused send, the three older coded refusals, a «gone» frame, an attach that ended)', J({ oneFn, g2 }));
     const g2r = sides(inflight(anchored(WSJ, "(d.type === 'error' && !isScopedRefusal(d))", "(d.type === 'error' && d.scope !== 'action')", "this tip's count")));

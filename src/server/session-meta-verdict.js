@@ -42,7 +42,12 @@ function rows() {
   }
   return Object.freeze(out);
 }
-/** row B-6cfa (主开发 r18531): A CONVERSATION THAT IS NOT READ YET IS LISTED UNDER ITS SOCKET's NAME (src/server/boot-restore.js), and a window that stood open on it before
- *  this start asks for it by its own id → that listing's mark, or null: nobody here is it. (A record that could not be read gives no id: the socket is named by its first window's) */
-const listedFor = (sessions, id) => { for (const s of sessions.values()) { const u = s && s._metaUnread; if (u && (u.id || `sess-${String(u.sock).slice(3)}`) === id) return u; } return null; };
-module.exports = { listedFor, UNREAD, unreadMeta, isUnread, mark, clear, isMarked, factsOf, anyUnreadable, namedByTorn, tornTexts, keeps, liftedId, rows };
+/** row B-6cfa (主开发 r18531): A CONVERSATION THAT IS NOT READ YET IS LISTED UNDER ITS SOCKET's NAME (src/server/boot-restore.js, `_metaUnread` = `u`), and a window that stood
+ *  open on it before this start knows it by its own id. → that id: the record's, where it was read; what a torn one still says; else by the socket, which is named by its first window's */
+function windowIdOf(u) {
+  const torn = u.id ? null : (factsOf(u.sock) || {}).text, m = typeof torn === 'string' ? /"webuiSessionId"\s*:\s*"(sess-[\w-]+)"/.exec(torn) : null;
+  return u.id || (m && m[1]) || `sess-${String(u.sock).slice(3)}`;
+}
+/** …and the listing of the window `id` → its mark, or null: nobody here is it */
+const listedFor = (sessions, id) => { for (const s of sessions.values()) if (s && s._metaUnread && windowIdOf(s._metaUnread) === id) return s._metaUnread; return null; };
+module.exports = { listedFor, windowIdOf, UNREAD, unreadMeta, isUnread, mark, clear, isMarked, factsOf, anyUnreadable, namedByTorn, tornTexts, keeps, liftedId, rows };

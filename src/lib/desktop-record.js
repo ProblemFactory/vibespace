@@ -290,6 +290,12 @@ const letItGo = (s, cid) => !!s && !blank(cid) && Array.isArray(s.letGo) && s.le
  *  serverId (a NAMELESS entry — lane layout-stale-record-sync). `live` = the sessions to match, in the server's order ({id, backend,
  *  backendSessionId | claudeSessionId, letGo}). Before all of it (主开发 r15104 (b)): a row whose OWN session let the conversation go
  *  (letItGo) is that terminal's window, never the one of a session that runs the old conversation now. → that session, or null. */
+/** row B-6cfa: …or the one that a start of the hub has not read yet. It stands in the list under its socket's name and says which window it is (`standsFor`): it runs, and
+ *  this row is its window. Its id is then the window's own: that is what the window asks by, waits by and is read under; what it does not know yet (its harness, its name) the row says */
+function unreadOf(w, spec, backend, find) {
+  const s = find((x) => x.standsFor && (x.standsFor === w.serverSessionId || (spec.action === 'attachSession' && x.standsFor === spec.serverId)));
+  return s ? { ...s, id: s.standsFor, backend, name: (s.name !== s.id && s.name) || spec.name || '', cwd: s.cwd || w.cwd || spec.cwd || '' } : null;
+}
 function liveSessionOf(w, live) {
   if (!isSession(w)) return null;
   const list = listOf(live), spec = w.openSpec && typeof w.openSpec === 'object' ? w.openSpec : {};
@@ -300,7 +306,7 @@ function liveSessionOf(w, live) {
   return (cid && cid !== w.serverSessionId && find((s) => !forked(s) && (s.backend || 'claude') === backend && (s.backendSessionId || s.claudeSessionId) === cid))
     || (w.serverSessionId && find((s) => s.id === w.serverSessionId))
     || (spec.action === 'attachSession' && spec.serverId && find((s) => s.id === spec.serverId))
-    || null;
+    || unreadOf(w, spec, backend, find);
 }
 /** THE SESSION A ROW'S OWN DOOR ATTACHES (r9 — every copy verdict reads it: desktop-manager copiesOf, _replayMissing,
  *  revealHeldSession, the ⧉ list): a row with a recipe is rebuilt by its replay, which attaches the recipe's session while it lives —

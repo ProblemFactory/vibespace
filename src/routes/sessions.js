@@ -1105,6 +1105,7 @@ function setup(ctx) {
         backendSessionId: s.backendSessionId || s.claudeSessionId || null,
         sessionKey: getSessionKey(s),
         claudeSessionId: s.claudeSessionId || null,
+        standsFor: s._metaUnread ? require('../server/session-meta-verdict.js').windowIdOf(s._metaUnread) : undefined,   // row B-6cfa: one that is not read yet stands under its socket's name: the window it is, for a page that lays its saved windows
         early: typeof ctx.earlyOf === 'function' ? ctx.earlyOf(s, id, { page }) : undefined,   // row B-34bd: as the live list's, by the one function both ask (task-groups-wiring earlyIn): a waiting fork shows its source's id
         start: typeof ctx.startOf === 'function' ? ctx.startOf(s, id, { page }) : undefined,   // row B-16eb: …and of one that has its id: whether its window's start began it (task-groups-wiring startIn)
         standing: typeof ctx.standingOf === 'function' ? ctx.standingOf(s, { page }) : undefined, wentOn: typeof ctx.wentOnOf === 'function' ? ctx.wentOnOf(s, { page }) : undefined,   // row B-0848: a terminal whose program went on (standing), and one that let a conversation go (wentOn), as the live list's

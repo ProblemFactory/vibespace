@@ -9085,7 +9085,7 @@ class ChatView {
     // Read-only windows (view-history, terminated, rescued) have nothing to
     // re-attach — a bare attach of a view-/dead id just errors (2.219.0 audit)
     if (this._readOnly) { this._copyHere?.(); return; }
-    if (this._attachHold) { try { this.app?._reconnectQueue?.cancel(this); } catch { } this._attachHold.cycleAt = Date.now(); this._attachHoldWords(); }   // r5118: the NEW ask — an acknowledgement before it is the dropped socket's, never this ask's · B-a26e: a new cycle (a reconnect) asks now; the hold's line — and its 15-minute clock, which runs from the hold's start (r4708: a flapping hub never re-arms it) — stays until an attach lands
+    if (this._attachHold) { try { this.app?._reconnectQueue?.cancel(this); } catch { } this._attachHold.again?.();   /* row B-6cfa: this ask is the one */ this._attachHold.cycleAt = Date.now(); this._attachHoldWords(); }   // r5118: the NEW ask — an acknowledgement before it is the dropped socket's, never this ask's · B-a26e: a new cycle (a reconnect) asks now; the hold's line — and its 15-minute clock, which runs from the hold's start (r4708: a flapping hub never re-arms it) — stays until an attach lands
     // Keep input disabled until server confirms re-attach — prevents
     // sending messages before the WS is registered in session.clients
     // 主开发 r11684 M3: 'reattach' = the socket UP, this attach in flight: a send waiting for the hub's word does not count its bound now —
@@ -9900,11 +9900,13 @@ class ChatView {
   }
 
   /** row B-6cfa (主开发 r18540): THE SAME HOLD, FOR A REASON THE HUB GAVE: it has not read this conversation yet (`why`: 'files' = they are being read · else its record could
-   *  not be read). The composer is held, the bar says why, and the attach goes out again as soon as the list names the conversation, and every ten seconds */
+   *  not be read). The composer is held, the bar says why, and the attach goes out ONCE more: as soon as the list names the conversation, or ten seconds on. A message in
+   *  doubt waits on, as in every hold: that attach's own answer says whether it arrived */
   _holdUnread(why) {
     this._holdAttach(null, this._reattachGen, null, Date.now()); const H = this._attachHold; if (!H) return;
-    H.unread = why === 'files' ? 'files' : 'record'; this._attachHoldWords();
-    H.again ||= whenRead(this.ws, this.sessionId, () => this._reattach(true));
+    try { this.app?._reconnectQueue?.landed?.(this); } catch { }   // its ask was answered: it is no attach in flight
+    H.unread = why === 'files' ? 'files' : 'record'; this._attachHoldWords(); H.again?.();
+    H.again = whenRead(this.ws, this.sessionId, (named) => { if (named) H.unread = null; this._reattach(true); });   // …named: it is read, and what is waited for now is its history, by the hold's own words
   }
 
   /** B-a26e (主开发 r4875): THE BAR's WORDS WHILE HELD follow the hub's last sign of life. An acknowledgement of the live attach
@@ -9917,7 +9919,7 @@ class ChatView {
     if (!H || this._disposed || this._readOnly) return;
     if (H.unread) {   // row B-6cfa: the hub said why; how long it has said nothing is no news
       clearTimeout(H.timer); H.timer = 0; const said = H.unread === 'files' ? t('VibeSpace has started again and is still reading this conversation. It keeps running. Your message waits here and can be sent once the conversation is read.')
-        : t('VibeSpace has started again and could not read the record of this conversation. It keeps running, and this window goes on by itself after the next start that can read the record. Your message waits here until then.');
+        : t('VibeSpace has started again and could not read what it keeps of this conversation. It keeps running, and this window goes on by itself after the next start that can read it. Your message waits here until then.');
       if (H.note && H.note.textContent !== said) H.note.textContent = said; return;
     }
     // TWO RULES, TWO CLOCKS (主开发 r5160): «still working» counts only an acknowledgement at or after the LATEST ask (a dropped
