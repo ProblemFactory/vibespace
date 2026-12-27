@@ -77,6 +77,7 @@ export const STORES = [
   ['src/turn-carry.js', 'ownerIds', 'released', "whose a staged delivery is: the live object's own number, the same after a going-on, so the staged ones go back first (the session's `_carry`)"],
   ['src/server/browser-goes-on.js', 'LET_AT', 'window', 'when its last conversation was let go, and what a person had picked for it by then: written anew at each clear, and read by the one step that follows it'],
   ['src/server/browser-goes-on.js', 'PARKED', 'window', 'the browser the window dropped as an older conversation came back in it, for the way back: compared with the conversation that is proven then, and gone with the answer'],
+  ['src/server/terminal-says.js', 'KEPT known', 'window', "the window's own program: its last word, the wait that stands and the conversation it was told of (another one in the window ends that by itself), the timer of the next look; and which windows this hub has seen"],
   ['src/server/window-standing.js', 'KEPT', 'window', 'the window itself: its program, when it was last heard, its chain of looks, and the start call told on two facts: kept across a going-on, for it is what judges one'],
   ['src/server/window-standing.js', 'OVER', 'window', 'what an ended window had let go, by its own id, for a minute', 'by hand'],
   ['src/ws-handler.js', 'endedConvs', 'window', 'an ended session, by its own id'],

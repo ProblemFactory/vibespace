@@ -837,6 +837,7 @@ const tabGroupMethods = {
     const titleBar = hostWin.titleBar;
     // the mini inbox badge rides each window's TAB while grouped — never a stray standalone one
     for (const tid of chain.tabs) this.windows.get(tid)?.titleBar.querySelector(':scope > .win-inbox-badge')?.remove();
+    for (const tid of chain.tabs) this.windows.get(tid)?.titleBar.querySelector(':scope > .win-says')?.remove();   // row B-1c52: …nor a terminal's word (its dot is on its tab)
     // r13466 (2): a hand's scroll survives a redraw — the strip's (and each half's) position, read before the old strip goes
     const keptScroll = this._stripScrollOf(titleBar.querySelector('.tab-bar-tabs'));
     const existing = titleBar.querySelector('.tab-bar-tabs');

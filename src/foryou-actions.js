@@ -300,7 +300,7 @@ const ROWS = Object.freeze([
     ]) },
   // row B-1c52 unit 2: A CLAUDE TERMINAL THAT WAITS FOR THE PERSON (a permission, an answer), by its program's own record. A parked ask as a chat's is: its door
   // opens the terminal, its one closer stops the reminding, and it ends by itself. What is asked is not known here: the item says the kind alone
-  { type: 'terminal-waits', identity: 'sessionId', producer: 'src/server/terminal-says.js', builtIn: 'src/terminal-says.js', waits: true, answer: 'buttons', card: 'row', handled: true, chat: false, owner: 'the terminal itself, where the program asks: no chat draws it', on: 'the screen of this terminal', kind: 'check', scope: 'conversation', closer: 'hide',
+  { type: 'terminal-waits', identity: 'sessionId', producer: 'src/server/terminal-says.js', builtIn: 'src/terminal-says.js', waits: true, answer: 'buttons', card: 'row', handled: true, chat: false, owner: 'the terminal itself, where the program asks (src/lib/terminal.js): no chat draws it', on: 'the screen of this terminal', kind: 'check', scope: 'conversation', closer: 'hide',
     buttons: Object.freeze([Object.freeze({ answer: 'open', label: i18nKey('Open the terminal'), title: i18nKey('Open the terminal and answer there'), door: 'jump' })]),
     endWords: Object.freeze({ 'went-on': i18nKey('it went on'), ended: i18nKey('its program ended') }) },
   // ── an app on the desktop ──

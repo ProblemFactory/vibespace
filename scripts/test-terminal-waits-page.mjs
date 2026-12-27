@@ -178,11 +178,12 @@ else await (async () => {
     ok(!!told && told.length === 1 && told[0].createdAt >= at3 + 60000 && told[0].createdAt < at3 + 85000, 'fifty seconds were over by the record: the item comes when the minute is, and there is one', told && told.map((i) => i.createdAt - at3));
     const item = (told || [])[0] || {};
     ok(item.text === 'Harbor notes is waiting for you: its terminal asks for a permission' && item.urgency === 'high' && item.action.sessionId === H.sid, 'it names the conversation and the kind of thing, nothing of the screen', { text: item.text, urgency: item.urgency, action: item.action });
-    hub.stop({ hubOnly: true }); hub = boot('hub-2');
+    hub.stop({ hubOnly: true }); const hub1 = hub; hub = boot('hub-2');
     ok(!!(await ready(hub)) && !!(await until(() => D.ev('app.ws.connected === true'), 30000, 250)), 'the hub alone starts anew, the terminals run on, and the page is back on it', hub.log().slice(-600));
-    const s4 = await shows(D, 'harbor', 'waits for you', 'waiting', 30000); await sleep(4000);
-    const after = await items();
-    ok(s4.ok && after.length === 1 && after[0].id === item.id && after[0].status === 'open', '…it finds the same wait again: the one item stands, and nothing is told twice', { shown: s4.last, items: after.map((i) => [i.id, i.status, i.resolvedBy]) });
+    say('pier', 'busy'); const s4p = await shows(D, 'pier', 'working', 'working', 30000), s4 = await shows(D, 'harbor', 'waits for you', 'waiting', 30000); await sleep(4000);
+    ok(s4p.ok && s4.ok, 'the new hub reads both records: a word that the one writes now, and the wait of the other', { pier: s4p.last, harbor: s4.last });
+    const after = (await items()).filter((i) => i.createdAt >= at3);   // (the wait of ② may have had its own by now, on a slow machine)
+    ok(after.length === 1 && after[0].id === item.id && after[0].status === 'open' && after[0].createdAt === item.createdAt && !after[0].resolvedAt, '…it finds the same wait again: the one item stands as it was filed, and nothing is told twice', after.map((i) => [i.id, i.status, i.resolvedBy, i.createdAt - item.createdAt]));
 
     console.log('④ the item, and the press that opens its window');
     const rowSel = (box) => `${box} .ut-item[data-id="${item.id}"] .ut-text`;
@@ -217,19 +218,20 @@ else await (async () => {
     say('harbor', 'waiting', { waitingFor: 'dialog open', ago: 300000 }); const s6 = await shows(D, 'harbor', 'waits for you', 'waiting');
     ok(s6.ok && s6.last.tip.includes('a menu stands open in its terminal'), 'a menu: the list says it', s6.last);
     await D.ev(`(() => { const w = ${winOf('pier')}; app.wm.focusWindow(w.id); app.sessions.get(w.id).terminal.focus(); return true; })()`);
-    say('pier', 'waiting', { waitingFor: 'input needed', ago: 50000 }); const s7 = await shows(D, 'pier', 'waits for you', 'waiting');
+    say('pier', 'waiting', { waitingFor: 'input needed', ago: 30000 }); const s7 = await shows(D, 'pier', 'waits for you', 'waiting');
     await D.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'j', code: 'KeyJ', text: 'j' }); await D.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'j', code: 'KeyJ' });
-    await sleep(15000);
-    ok(s7.ok && s7.last.tip.includes('its terminal needs an answer') && (await openItems()).length === 0, 'fifteen seconds on, neither has an item: a menu is never told, and the key began the minute of the other anew', { shown: s7.last, items: await openItems() });
+    await sleep(35000);
+    ok(s7.ok && s7.last.tip.includes('its terminal needs an answer') && (await openItems()).length === 0, 'thirty-five seconds on, past the minute of its record, neither has an item: a menu is never told, and the key began the minute of the other anew', { shown: s7.last, items: await openItems() });
 
     console.log('⑦ two terminals in one window');
     await D.ev(`(() => { const a = ${winOf('harbor')}, b = ${winOf('pier')}; app.wm.createTabChain(a, b); app.wm.focusWindow(a.id); return true; })()`);
     const tab = await until(async () => { const v = await D.ev(seen('pier')); return v.onTab && v.markAt ? v : null; }, 8000), other = await D.ev(seen('harbor'));
-    ok(!!tab && tab.mark === 'waiting' && tab.word === null && other.onTab && other.mark === 'waiting', 'each tab carries the dot of its own terminal, without the word', { tab, other });
+    const inBar = await D.ev(`[${winOf('harbor')}, ${winOf('pier')}].filter((w) => w.titleBar.querySelector(':scope > .win-says')).length`);
+    ok(!!tab && tab.mark === 'waiting' && tab.word === null && other.onTab && other.mark === 'waiting' && inBar === 0, 'each tab carries the dot of its own terminal, without the word, and none is left beside the tabs', { tab, other, inBar });
     say('pier', 'busy'); const s8 = await until(async () => { const v = await D.ev(seen('pier')); return v.onTab && v.mark === 'working' ? v : null; }, 12000);
     ok(!!s8, 'the one goes on: its dot follows, on the tab', s8);
     await D.shot('en-1280-tabs');
-    ok(!/\[says\].*(not read|not filed|not taken back)/.test(hub.log()), 'and nothing of it failed in the hub', hub.log().split('\n').filter((l) => l.includes('[says]')).slice(-6));
+    ok(!/\[says\].*(not read|not filed|not taken back)/.test(hub1.log() + hub.log()), 'and nothing of it failed in either hub', (hub1.log() + '\n' + hub.log()).split('\n').filter((l) => l.includes('[says]')).slice(-6));
   } catch (e) {
     ok(false, 'the suite threw', e && e.stack ? e.stack.split('\n').slice(0, 5).join(' | ') : String(e));
   }

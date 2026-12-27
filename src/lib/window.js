@@ -2154,7 +2154,8 @@ class WindowManager {
     if (chained) {
       own?.remove();
       const tab = this.windows.get(win._tabChain.tabs[0])?.titleBar.querySelector(`.tab-item[data-win-id="${win.id}"]`);
-      tab?.querySelector(':scope > .win-says')?.remove(); if (says) tab?.querySelector(':scope > .tab-label')?.insertAdjacentElement('afterend', saysMark(says));
+      const had = tab?.querySelector(':scope > .win-says'); had?.remove(); if (says) tab?.querySelector(':scope > .tab-label')?.insertAdjacentElement('afterend', saysMark(says));
+      if (!had !== !says) this._fitChipsSoon(win);   // (a dot more, or less, beside its label)
       return;
     }
     if (!says && !own) return;

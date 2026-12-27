@@ -509,13 +509,14 @@ class Sidebar {
     this._poll();
   }
 
-  /** row B-1c52: a terminal works or rests, and nothing else of the list moved: its chip alone is drawn again; with a state filter on, the board is (the row may come or go) */
+  /** row B-1c52: a terminal works or rests, and nothing else of the list moved: its chip alone is drawn again (each card holds the word it was drawn with); with a state filter on, the board is, where a row comes or goes by it */
   _saysMoved() {
-    const rows = this._allSessions || [], sig = rows.map((s) => (s.says && s.webuiId ? `${s.webuiId}:${s.says.is}` : '')).filter(Boolean).join();
-    if (sig === this._saysSig) return;
-    this._saysSig = sig;
-    if (this._activeTab === 'tasks' && this._boardView === 'tasks' && this._taskViewStatusFilter?.length) { this._render(); return; }
-    patchSays(this.listEl, rows, (card, s) => paintStateChip(card, s, this));
+    const rows = this._allSessions || [];
+    if (this._activeTab === 'tasks' && this._boardView === 'tasks' && this._taskViewStatusFilter?.length) {
+      const waiting = this._waitingSet(), on = rows.filter((s) => s.says && this._taskViewMatch(s, waiting)).map((s) => s.webuiId).join();
+      if (on !== this._saysOn) { this._saysOn = on; this._render(); return; }
+    }
+    patchSays(this.listEl, rows, (card, s) => { paintStateChip(card, s, this); card._fitTags?.(); });
   }
 
   // State methods (star/archive/rename/groups/migration) installed by sidebar-state.js mixin

@@ -2984,12 +2984,13 @@ class App {
       let backend = spec?.backend || 'claude';
       let bsid = spec?.backendSessionId || null;
       const live = spec?.serverId ? (this.sidebar?._webuiSessions || []).find(s => s.id === spec.serverId) : null;
+      if (live?.says?.is === 'working') continue;   // row B-1c52: its program works again: that blink is over (terminal-says.js blinkHolds)
       if (live?.early) { keys.add('webui:' + live.id); continue; }   // row B-34bd: no id of its own yet — a fork's window names its source's
       if (!bsid && live) { backend = live.backend || backend; bsid = live.backendSessionId || live.claudeSessionId || null; }
       if (bsid) keys.add(`${backend}:${bsid}`);
     }
     // row B-1c52: a terminal whose own program says that it waits for the person, with a window here or without one (a menu that they opened themselves raises nothing)
-    for (const s of this.sidebar?._webuiSessions || []) if (s.says?.is === 'waiting' && s.says.kind !== 'dialog') keys.add(s.early ? `webui:${s.id}` : `${s.backend || 'claude'}:${s.backendSessionId || s.claudeSessionId || ''}`);
+    for (const s of this.sidebar?._webuiSessions || []) if (s.says?.is === 'waiting' && s.says.kind !== 'dialog') { const own = s.backendSessionId || s.claudeSessionId; keys.add(s.early || !own ? `webui:${s.id}` : `${s.backend || 'claude'}:${own}`); }   // (the name its row is asked by: terminal-says-view.js waitKeyOf)
     return keys;
   }
 
@@ -3245,6 +3246,7 @@ class App {
     for (const [winId, session] of this.sessions) {
       const win = this.wm.windows.get(winId);
       if (!win) continue;
+      if (win._endedFork || win._forkHeld) this.wm.setSays?.(winId, null);   // row B-1c52: no program of its own runs in it
       if (win._endedFork || win._forkHeld) continue;   // 主开发 r13614 L2: a HELD window takes no identity from a row either · 主开发 r13459 / r13471: an ended fork's window is never retitled from the source's row its spec names
       const spec = win._openSpec || {};
       let match = landedAway(win) ? null : (byWebui.get(session.sessionId) || null);   // 主开发 r13622 P2: a fork landed while away is matched by its spec alone
@@ -3252,7 +3254,7 @@ class App {
         const specKey = spec.sessionKey || `${spec.backend || win.titleMeta?.backend || 'claude'}:${spec.backendSessionId || spec.sessionId || ''}`;
         match = byKey.get(specKey) || null;
       }
-      this.wm.setSays?.(winId, match && match.webuiMode === 'terminal' ? match.says || null : null);   // row B-1c52: a terminal's own word in its title bar; none once it runs no more
+      this.wm.setSays?.(winId, match && match.webuiMode === 'terminal' && match.webuiId === session.sessionId ? match.says || null : null);   // row B-1c52: a terminal's own word in its title bar; none once it runs no more, nor in another window of its conversation (its history)
       if (!match) continue;
       // What a start states for the conversation it begins (its name, a fork's title, the tools, what was ticked for it) is THE HUB's to
       // keep, once that conversation has an id of its own (rows B-4480, B-604a): this page keeps no list of its own and writes none of it

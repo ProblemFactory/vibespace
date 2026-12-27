@@ -760,16 +760,16 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
   // ── row B-1c52: what the same record says of its terminal beside the conversation's id (src/server/terminal-says.js, which reads it by these three) ──
   /** a window's own program, asked anew → { pid, start } · null: none that can be told by its record (an older build among them: no pass over the folder is made for it again) · undefined: that could not be read */
   async function programNow(id, s) { if (!isHere(s)) return null; const k = of(s); return (await alive(k.witness)) || ((await alive(k.mute)) ? null : witnessOf(id, s)); }
-  /** whose terminal a process stands under, by its parents alone → the window's id · null: nobody's · undefined: nobody's that is known (a terminal just started has not said its wrapper's number yet) */
+  /** whose terminal a process stands under, by its parents alone → the window's id · null: nobody's · undefined: nobody's that is known (a terminal just started has not said its wrapper's number yet; one that has not said it since is none that will) */
   async function windowOver(pid) {
-    const want = new Map(); let whole = true; for (const [id, s] of [...activeSessions]) { if (!isHere(s)) continue; const w = await wrapperOf(id, s); if (w) want.set(w, id); else whole = false; }
+    const want = new Map(); let whole = true; for (const [id, s] of [...activeSessions]) { if (!isHere(s)) continue; const w = await wrapperOf(id, s); if (w) want.set(w, id); else if (!(now() - (Number(s.createdAt) || 0) > LOOK_MS)) whole = false; }
     let up = want.size ? await statOf(pid) : null;
     for (let i = 0; up && up.ppid > 1 && i < W.PARENTS_MAX; i++) { if (want.has(up.ppid)) return want.get(up.ppid); up = await statOf(up.ppid); }
     return whole ? null : undefined;
   }
   /** has the agent of this window heard the sentence of this standing already → true once */
   const saysOnce = (s, word) => { const n = W.nobodyOf(s), k = of(s), key = n ? `${n.since}:${n.named}:${word}` : ''; if (k.said === key) return false; k.said = key; return true; };
-  return { heard, answers, word, toldStart, gate, scopeOf, early, goesYet, askNow, askPrograms, askAll, begins, rings, startHeld, paid, typedHeld, owesYet, payAll, grantsLanded, ended, wentPast, witnesses, programNow, windowOver, recordOf: lockOf, saysOnce, look, there, anew, inDoubt, said, stats: () => ({ ...counts }) };
+  return { heard, answers, word, toldStart, gate, scopeOf, early, goesYet, askNow, askPrograms, askAll, begins, rings, startHeld, paid, typedHeld, owesYet, payAll, grantsLanded, ended, wentPast, witnesses, programNow, windowOver, recordOf: lockOf, recordsHang: () => hung(sessionsDir), saysOnce, look, there, anew, inDoubt, said, stats: () => ({ ...counts }) };
 }
 
 /** NOTHING IS POSTED INTO A TERMINAL THAT IS NOBODY: the delivery's lookups of a program's inbox (src/server/conversation-deliver.js), all through this one. The registry names what a program runs NOW, so

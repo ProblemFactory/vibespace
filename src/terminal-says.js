@@ -38,16 +38,16 @@ function saysOf(rec, prog) {
 }
 
 /**
- * ONE WAIT, by the time its program wrote for it → { key, from, kind } or null: it does not wait. That time stands in the record, so a hub that starts anew finds
- * the same wait under the same key, and nothing of it is kept. `was` = the wait that stood before this reading:
- * the same kind with another time is still that wait, unless a key was typed into the terminal since it began (`typedAt`): nobody answers without one.
- * A time that lies ahead of the clock counts from now: it neither files at once nor never.
+ * ONE WAIT, by the time its program wrote for it → { key, from, kind, at, last } or null: it does not wait, or since when is not written (such a wait is shown, and told
+ * nobody). That time stands in the record, so a hub that starts anew finds the same wait under the same key, and nothing of it is kept. `was` = the wait that stood
+ * before this reading: the same kind with another time (`at`, the last one read) is still that wait, unless a key was typed into the terminal since (`typedAt`, against `last`):
+ * nobody answers without one. A time that lies ahead of the clock counts from now: it neither files at once nor never.
  */
 function waitOf(was, says, now, typedAt = 0) {
   if (!says || says.is !== 'waiting') return null;
-  const key = says.at || now;
-  if (was && was.kind === says.kind && (!says.at || key === was.key || !(typedAt > was.from))) return was;
-  return { key, from: Math.min(key, now), kind: says.kind };
+  const at = says.at, last = Math.min(at || now, now);
+  if (was && was.kind === says.kind && (!at || at === was.at || !(typedAt > was.last))) return !at || at === was.at ? was : { ...was, at, last };
+  return at ? { key: at, from: last, kind: says.kind, at, last } : null;
 }
 /** when a wait is told: a while after it began, and a key typed into that very terminal begins the while anew (somebody stands at it) */
 const dueAt = (wait, typedAt, ms) => Math.max(wait.from, Number(typedAt) || 0) + ms;
@@ -61,6 +61,12 @@ const TEXT = Object.freeze({
   permission: i18nKey('{name} is waiting for you: its terminal asks for a permission'),
   input: i18nKey('{name} is waiting for you: its terminal needs an answer'),
 });
+/** THE ITEM A HUB BEFORE THIS ONE LEFT OPEN for window `id` is this wait's, though the program wrote its time again while no hub ran: the same kind of thing → that wait, under the key it was told by. (One that the
+ *  person hid is found by its own key alone: a new time is a new question then, for a program writes the time of a wait once.) */
+function toldAs(wait, id, item) {
+  const kind = Object.keys(TEXT).find((k) => item && item.i18n && item.i18n.text && item.i18n.text.key === TEXT[k]), key = item ? Number(String(item.itemKey || '').slice(`${KEY}${id}:`.length)) : 0;
+  return wait && kind === wait.kind && Number.isSafeInteger(key) && key > 0 ? { ...wait, key, from: Math.min(wait.from, key) } : null;
+}
 const DETAIL = i18nKey('What it asks stands only in its window. Open it and answer there. This goes away by itself when it goes on.');
 const A_CONVERSATION = i18nKey('A conversation');
 /** the kind alone: what is asked is not in the record, and no word of the screen is ever here */
@@ -74,17 +80,20 @@ function itemFor(id, wait, { name = '', cid = null } = {}) {
   };
 }
 
-/** WHAT A ROW SHOWS, for every place of the page that shows a state (the card's chip, the board's order and filter, the title bar) → { state, kind, derived } or null: nothing.
- *  `declared` = the state its agent, or the person, set; `blinks` = its window on this page blinks for the person. `state` is a board state, or one of three that only a terminal has:
- *  'waits' (it stands over a declared word while it lasts), 'idle', and 'running': it runs, and nothing tells whether it works or waits */
+/** does a window that blinks for the person still do so? Its blink is set as a turn ends and goes as somebody looks; a program that works again is over it */
+const blinkHolds = (says) => !(says && says.is === 'working');
+/** WHAT A ROW SHOWS, for every place of the page that shows a state of the list (the card's chip, the board's order and filter, the phone's bar) → { state, kind, derived } or null: nothing.
+ *  `declared` = the state its agent, or the person, set; `blinks` = its window on this page blinks for the person: a turn that is over and that nobody has looked at yet needs them, as a chat's does, and is idle
+ *  once they have. `state` is a board state, or one of three that only a terminal has: 'waits' (it stands over a declared word while it lasts), 'idle', and 'running': it runs, and nothing tells whether it works
+ *  or waits. (A window's title bar and its tab show the program's own word and nothing else: src/lib/terminal-says-view.js saysMark.) */
 function shownOf({ live = false, terminal = false, says = null, declared = null, blinks = false } = {}) {
   const own = (state, kind = null) => ({ state, kind, derived: true });
   if (!live) return declared && declared !== 'working' && declared !== 'needs-input' ? { state: declared, kind: null, derived: false } : null;   // (those two tell of a process that runs no more)
   if (terminal && says && says.is === 'waiting') return own('waits', says.kind);
   if (declared) return { state: declared, kind: null, derived: false };
+  if (blinks && (!terminal || blinkHolds(says))) return own('needs-input');
   if (terminal && says) return own(says.is);
-  if (blinks) return own('needs-input');
   return own(terminal ? 'running' : 'working');
 }
 
-module.exports = { STATUS, WAITS, saysOf, waitOf, dueAt, tells, ACTION, KEY, itemKeyOf, itemFor, TEXT, DETAIL, shownOf };
+module.exports = { STATUS, WAITS, saysOf, waitOf, dueAt, tells, ACTION, KEY, itemKeyOf, itemFor, toldAs, TEXT, DETAIL, blinkHolds, shownOf };

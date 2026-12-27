@@ -612,7 +612,8 @@ const ROW_HELPERS = {   // a callee handed the row whole → [its file, the star
   'app.browserPinSummaryHtml': ['src/lib/browser-profile-picker.js', 'App.prototype.browserPinSummaryHtml = function (s) {', '\n  };\n'],
 };
 // a field of the row the window reads for a road of its OWN, never a whole draw: it must stay OUT of the signature (red if put in)
-const ROW_FIELD_ROWS = { todo: "the «Agent steps» list's own signal (r11438): the settle asks the steps again ALONE when it moves (a working conversation's step) — never a whole draw" };
+const ROW_FIELD_ROWS = { todo: "the «Agent steps» list's own signal (r11438): the settle asks the steps again ALONE when it moves (a working conversation's step) — never a whole draw",
+  says: "row B-1c52: a terminal's own word moves with every turn: the settle writes the «Now» line alone again when it does (nowWord) — never a whole draw" };
 const ROW_PASS_ROWS = { nowHtml: "the status record's own road (sidebar.getSessionStatus — a status of this conversation repaints the Now line in place)" };
 const ROW_READ_RE = /\bs\??\.([A-Za-z_$][\w$]*)/g;
 const rowCensus = (src, readFile = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8')) => {

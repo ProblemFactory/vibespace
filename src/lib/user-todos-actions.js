@@ -278,7 +278,7 @@ export function inboxModel(app) {
           if (++n < 20) setTimeout(tryJump, 250);
         };
         setTimeout(tryJump, 50);
-      } else landOnFiling(item); // lane needs-card-tail (R5): every other item lands at the record that filed it
+      } else if (item?.action?.type === 'terminal-waits') { /* row B-1c52: filed by no record of the conversation: its terminal is where it is answered */ } else landOnFiling(item); // lane needs-card-tail (R5): every other item lands at the record that filed it
     } else if (s.status === 'tmux') app.attachTmuxSession(s.tmuxTarget, displayName(s), s.cwd);
     else if (s.status === 'stopped') { app.resumeSession(s.sessionId, s.cwd, displayName(s), { backend: s.backend, hostId: s.hostId || s.host || undefined }); landOnFiling(item); }
     else showToast(t('This session is running outside VibeSpace'), { type: 'error' });
@@ -385,8 +385,10 @@ export function inboxModel(app) {
   /** ✓ / ✕ ON AN ITEM (lane foryou-honest, the stress evaluation's P3-2: one press decided it — no toast, the ↺ two screens
    *  away): the status POST, then ONE toast with Undo for 6 s — the ↺ road (status open) on the same item. */
   const resolveOne = async (id, status, { shown = null } = {}) => {   // r10866: `shown` = what the pressed row drew
+    const wait = byId(id)?.action?.type === 'terminal-waits'; // row B-1c52: one wait is told once, so this one does not come back
     const hide = isPointer(byId(id)); // lane wake-approve-card r3: A POINTER HIDES — said as such, no Undo (it comes back by itself while it is open)
     const ok = await setStatus(id, status, { shown });
+    if (ok && wait) { showToast(t('Hidden: VibeSpace does not remind you of this wait again'), { duration: 6000 }); return ok; }
     if (ok && hide) { showToast(t('Hidden — nothing was decided; it comes back while it is still open'), { duration: 6000 }); return ok; }
     // the Undo is a press too: it carries the item as THIS press left it — the item's own door read once at this press's answer, never
     // the list read at the Undo's own press

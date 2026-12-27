@@ -3,7 +3,7 @@ import { UI_ICONS } from './icons.js';
 import { track } from './telemetry-client.js';
 import { t as tr } from './i18n.js';
 import { valueWord } from './value-words.js'; // lane ui-language: the board's state / urgency words live in the ONE door
-import { shownStateOf } from './terminal-says-view.js'; // row B-1c52: what a row shows, a terminal's own word included
+import { shownStateOf, filterHas, saysNeeds } from './terminal-says-view.js'; // row B-1c52: what a row shows, a terminal's own word included
 import { deleteAsker, deleteRefusedText } from './task-delete-words.js'; // row B-96a4: what a delete says
 import { openMachinesTab } from './agent-update-door.js'; // B-06de: Manage agents › Machines (its tab key's one writer)
 import { folderOf, insideFolder, membershipCwds, memberFolders, folderOnHost, onOtherMachine, isRootRow, leftOutOf, askedAs, liveIdOf, isMemberOf, startAnswer } from '../task-membership.js'; // PURE (lane open-task-binds): THE folder rule, the server's groupsForSession asks the same one
@@ -721,6 +721,7 @@ export function installSidebarTasks(SidebarClass) {
     // reads it — a brand-new conversation's is under webui:<id>; a source that was taken out never raises the badge for its fork, nor the other way round
     for (const [name, m] of this._membersOf(task, allSessions || this._allSessions || [])) {
       if (waitingKeys.has(name)) waiting++;
+      if (saysNeeds(m.s)) continue;   // row B-1c52: a terminal that waits is counted once, whatever its agent declared before
       if ((m.s ? this.getSessionStatus(m.s) : statuses[name])?.state === 'blocked') blocked++; // agent/user-declared blocked feeds the task badge
     }
     return { waiting, blocked, declared: task.attention || null };
@@ -917,8 +918,7 @@ export function installSidebarTasks(SidebarClass) {
   proto._taskViewMatch = function(s, waiting) {
     const f = this._taskViewStatusFilter;
     if (!f || !f.length) return true;
-    const state = this._synthSessionState(s, waiting);
-    return f.includes(state === 'waits' ? 'needs-input' : state);   // (one box for whoever needs the person)
+    return filterHas(f, this._synthSessionState(s, waiting), this.getSessionStatus(s)?.state);
   };
 
   proto._taskViewRow = function(s, withGroups) {

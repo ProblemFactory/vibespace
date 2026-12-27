@@ -10,6 +10,7 @@ import { stampAt as when, stampAt as whenAt } from './page-time.js';
 import { valueWord } from './value-words.js'; // lane ui-language: an unknown board state is shown through the door too
 import { needLine, needDoorButton, settingsDoor } from './need-line.js'; // lane ui-needs-a-button (task-groups-15): a need + its door on one line
 import { techFold } from './plain-words.js'; // lane ui-plain-words: the mechanics under ONE fold
+import { sayingOf } from './terminal-says-view.js'; // row B-1c52: a terminal's own word on the «Now» line
 import { maskedNoteOf } from './foryou-links.js'; // lane mask-value-shape: a link a belt masked inside says so (THE note, one rule with For you)
 import { placementNote } from './pool-priority-model.js'; // 2026-09-28 (PURE)
 import { poolMarkRefusalWords, boundPickWords, poolSelectChange } from './account-wall-words.js'; // B-4373 unit C: the Pool row's refusals (PURE)
@@ -106,6 +107,13 @@ export function statusNowHtml(st) {
     : `<span style="color:var(--text-dim)">${escHtml(t('none declared'))}</span>`;
 }
 
+/** row B-1c52: a terminal's own word at the head of that line, before what its agent declared (every string escaped); '' where nothing is known */
+function saysNowHtml(says) {
+  if (!says) return '';
+  const { word, color, more } = sayingOf(says);
+  return `<span style="color:${color};font-weight:600">${escHtml(word)}</span> <span class="sp-dim-note">(${escHtml(more || t('its own program says so'))})</span> · `;
+}
+
 /** THIS conversation's open chat view's status bar — where its start facts (a tool that did not start, the record kinds
  *  its CLI added) are held; null when no view of it is open (lane mask-value-shape). */
 function startBarOf(app, s) {
@@ -166,7 +174,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
   const onMayUsePainted = () => { if (winInfo._mayUseFocus) scrollToMayUse(); };   // the section drew an answer: land the asked scroll on it
 
   /** The "Now" value — the CURRENT status record's state, reason (a cleared one in this device's words) and detail. */
-  const nowHtml = (s) => statusNowHtml(sidebar.getSessionStatus?.(s));   // lane mask-value-shape r4: the row's markup is module-level (a render leg draws the real one)
+  const nowHtml = (s) => saysNowHtml(s && s.says) + statusNowHtml(sidebar.getSessionStatus?.(s));   // lane mask-value-shape r4: the row's markup is module-level (a render leg draws the real one) · row B-1c52: behind a terminal's own word
   /** The status HISTORY timeline — 主开发 r10600 (lane card-door-in-chat; the law for lists a person acts in): ONE list element for
    *  the window's life, its rows PATCHED BY THEIR RECORD, never emptied (a whole draw moves the element into the new body: the rows
    *  stay the same elements); ONE fetch in flight (a burst of this conversation's status changes is one fetch after it settles); a
@@ -1225,7 +1233,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
   // Debounced (audit round-2, high): 'active-sessions' fires every 5s poll +
   // every broadcast — an open Properties window re-rendered its whole body
   // (plus a /api/session-todos fetch) each time. 300ms trailing-edge coalesce.
-  let renderTimer = null, burstAt = 0;
+  let renderTimer = null, burstAt = 0, nowWord = null;
   const statusNamesMe = (msg) => {
     const s = findSession();
     const mine = new Set([refKey, s && s.webuiId ? 'webui:' + s.webuiId : null].filter(Boolean));
@@ -1242,6 +1250,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
     if (s && s.host) askAccounts(s.host);   // r10732: the check the first draw starts is asked again at every settle (where the old draw asked it): its retry lives
     if (due.status && s) { const nv = root.querySelector('.sp-now-value'); if (nv) { const h = nowHtml(s); if (nv.innerHTML !== h) nv.innerHTML = h; } fetchHistory(); }
     if (due.jobs && s) { const conv = s.backendSessionId || s.claudeSessionId || ''; ownedJobs(conv, () => { if (root.isConnected && (ownedJobsMemo.get(conv)?.key ?? null) !== drawnJobsKey) render(); }); }
+    const word = JSON.stringify((s && s.says) || null); if (s && word !== nowWord) { nowWord = word; const nv = root.querySelector('.sp-now-value'); if (nv) nv.innerHTML = nowHtml(s); }   // row B-1c52: a terminal's own word moves with every turn: its line alone
     const draw = due.force || !s || (due.draw && viewSig() !== lastViewSig);
     due.draw = due.status = due.jobs = due.force = false;
     if (draw) render();

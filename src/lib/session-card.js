@@ -9,7 +9,7 @@ import { agoText as agoWords } from './user-todos-row.js'; // the model menus' o
 import { valueWord, modelOptions, rowsElsewhere } from './value-words.js'; // lane ui-language: the board status's stored values in words (the walk's task-groups-19 / -23)
 import { registerCommand, registerMenuItem, menuItems } from './contributions.js';
 import { SESSION_STATE_META, SESSION_URGENCY_META } from './sidebar-tasks.js';
-import { shownStateOf, activityOf, TERMINAL_STATE_META } from './terminal-says-view.js'; // row B-1c52: what a row shows, a terminal's own word included
+import { shownStateOf, activityOf, waitKeyOf, TERMINAL_STATE_META } from './terminal-says-view.js'; // row B-1c52: what a row shows, a terminal's own word included
 import { UI_ICONS } from './icons.js';
 import { shownText } from './record-clear-ui.js'; // "Clear content…": a cleared status reason is worded in this device's language
 import { sessionDisplayName } from '../session-name.js'; // lane session-title-record: THE name ladder
@@ -32,7 +32,7 @@ export function paintStateChip(card, s, state) {
   const stateChip = card.querySelector('.session-card-row .sess-state-chip');
   const st = state.getSessionStatus?.(s);
   const isLive = s.status === 'live' || s.status === 'tmux';
-  const waiting = isLive && !!(state._waitingSet?.().has(state._waitKeyOf ? state._waitKeyOf(s) : `${s.backend || 'claude'}:${s.backendSessionId || s.claudeSessionId || ''}`));
+  const waiting = isLive && !!(state._waitingSet?.().has(waitKeyOf(s)));
   // Synthesize a display state so EVERY live session shows one at a glance: agent-declared wins; else a window that blinks for the person ⇒ needs-input,
   // otherwise a live chat reads as "working". Row B-1c52: a terminal shows its program's own word, «waits for you» over a declared one while it stands, and
   // "running" where nothing is known. Non-live shows nothing here (the connection badge already says stopped/external).
