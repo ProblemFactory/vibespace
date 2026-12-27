@@ -238,7 +238,7 @@ const treeFs = (tree, { refuse = new Set(), unreadable = new Set() } = {}) => {
   const rr = WG.armWatch(ctxOf(FR, fakeTimers(), [], { platform: 'linux' }), lr, '/h/proj', () => { }, 'discovery-watch');
   const ar = lr.find((w) => w.dir === '/h/proj/a');
   FR.tree.h.proj = { b: {} }; FR.remake('/h/proj'); rr.cb('rename', 'proj');
-  ok(rr.closed && ar.closed && lr.map((w) => w.dir).sort().join() === '/h/proj,/h/proj/b' && !lr.includes(rr), 'THE ROOT made again (no parent watches it): its own event, a folder standing at its path again ⇒ the dead watches go, the new root armed with its subfolders', lr.map((w) => w.dir));
+  ok(rr.closed && ar.closed && lr.map((w) => w.dir).sort().join() === '/h/proj,/h/proj/b' && !lr.includes(rr) && lr.filter((w) => w.folder === '/h/proj').length === 1, 'THE ROOT made again (no parent watches it): its own event, a folder standing at its path again ⇒ the dead watches go, the new root armed with its subfolders, and who asks for the folder by its name finds the new one', lr.map((w) => [w.dir, w.folder]));
   const MR = modOf(anchored(GUARD_SRC, "      if (!dirGone && name === dir.slice(dir.lastIndexOf('/') + 1) && byDir.has(dir)) { drop(dir); add(dir, dir === top ? null : parentOf(dir)); }\n", '', 'own-event-ignored'));
   const FM = treeFs({ h: { proj: { a: {} } } }), lm = [];
   const rm = MR.armWatch(ctxOf(FM, fakeTimers(), [], { platform: 'linux' }), lm, '/h/proj', () => { }, 'discovery-watch');
@@ -417,6 +417,7 @@ console.log('§5 the wiring');
 ok(!watchSites(AD).length, 'agentd.js arms no watch of its own (no fs binding\'s watch among its tokens)');
 ok(/const \{ armWatches, endWatches \} = require\('\.\/watch-guard\.js'\);/.test(AD) && /const WATCH = \{ fs, log: \(m\) => log\(m\), said: new Set\(\) \};/.test(AD), 'the guard is required once, with the agent\'s own log and ONE said-set for the process');
 ok(AD.includes("armWatches(WATCH, watches, [path.join(home, '.claude', 'sessions'), path.join(home, '.claude', 'projects'),   // every root at once: one budget, one walk\n              path.join(process.env.CODEX_HOME || path.join(home, '.codex'), 'sessions')], kick, 'discovery-watch');") && AD.includes("armWatches(WATCH, st.watches, [path.join(home, '.claude', 'projects'),   // every root at once: one budget, one walk\n              path.join(process.env.CODEX_HOME || path.join(home, '.codex'), 'sessions')], kick, 'usage-events-watch');") && !/\barmWatch\(WATCH/.test(AD), 'both feeds arm every root at once through it (one budget, one walk), each with its own kick as the sweep: discovery-watch and usage-events-watch');
+ok(AD.includes('watches.sees = (dir) => watches.some((w) => w.folder === dir);'), 'row B-1c52: whether a change in a folder is told is asked of the watches that stand now, by the folder each one is of');
 ok(AD.includes('endWatches(WATCH, this._discoWatch);') && AD.includes('endWatches(WATCH, st.watches);'), 'the link\'s end ends both feeds through endWatches (their sweeps stop with the link)');
 
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);

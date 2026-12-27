@@ -189,7 +189,7 @@ function create({ activeSessions, standing = () => require('./window-standing.js
     if (stopped) return;
     if (a && Number.isSafeInteger(a.saidAt) && a.saidAt > 0) { const lead = a.saidAt - now(); if (m.lead === null || lead > m.lead || m.lead - lead > LEAD_FALLS_MS) m.lead = lead; }   // (an answer is some ms old: the largest lead seen is the nearest)
     const by = new Map((a && Array.isArray(a.says) ? a.says : []).filter((v) => v && typeof v.sid === 'string').map((v) => [v.sid, v]));
-    let owed = false, silent = false, blind = true;
+    let owed = false, silent = false, blind = all.some(([id, s]) => stands(id, s));   // (every terminal of this question may be gone by now: then it says nothing of that machine)
     for (const [id, s] of all) {
       if (!stands(id, s)) continue; const k = of(s), v = by.get(id), state = v && m.lead !== null ? v.state : 'unread'; k.link = hello;
       k.says = state === 'own' ? T.saysFrom(v, m.lead) : null; k.torn = state === 'own' || state === 'none' ? 0 : 1; blind = blind && state === 'no-procfs';
@@ -201,7 +201,7 @@ function create({ activeSessions, standing = () => require('./window-standing.js
     m.tries = !owed ? 0 : pushed && m.tries ? m.tries : m.tries + 1; m.blind = blind ? hello : null;   // (its changes come as they come: they use up none of the few looks that nobody asked for)
     if (m.more) { m.more = false; askThere(host); }
     if (owed && (pushed || m.tries <= THERE_AGAIN_MS.length || all.some(([, s]) => of(s).wait))) askThere(host, THERE_AGAIN_MS[Math.min(m.tries, THERE_AGAIN_MS.length) - 1]);   // (behind a change there is one more look at least: its agent looks for an unknown program by its own pauses. A wait that stands is asked about until it is known again)
-    if (silent) askThere(host, SLOW_MS);   // (its record stands in a folder that nobody watches there)
+    if (silent) askThere(host, SLOW_MS);   // (its record stands, or will, in a folder that nobody watches there)
   }
   const moved = (host) => { if (!host || !allOf(host).length) return; askThere(host, THERE_MS); const m = machines.get(host); if (m) m.pushed = true; };
 

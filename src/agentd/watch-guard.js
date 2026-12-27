@@ -122,7 +122,7 @@ function armTree(ctx, list, root, onChange, what, { defer = false } = {}) {
       return null;
     }
     w.on('error', (e) => { dropOne(dir, w); if (!gone(e)) lost(ctx, list, onChange, what, `the watch on ${dir} ended (${why(e)})`); });
-    byDir.set(dir, { w, ino }); list.push(w);
+    w.folder = dir; byDir.set(dir, { w, ino }); list.push(w);
     if (parent != null) { let s = kids.get(parent); if (!s) kids.set(parent, (s = new Set())); s.add(dir); }
     walk.queue.push(() => scan(dir)); if (pump) walk.pump();
     return w;
@@ -153,7 +153,7 @@ function armWatch(ctx, list, dir, onChange, what) {
     const i = list.indexOf(w); if (i >= 0) list.splice(i, 1);
     lost(ctx, list, onChange, what, `the watch on ${dir} ended (${why(e)})`);
   });
-  list.push(w);
+  w.folder = dir; list.push(w);
   return w;
 }
 /** every root of a feature at once (主开発 05:35Z): on the tree road the roots' own watches first, then ONE breadth-first walk over all

@@ -2878,9 +2878,9 @@ function serveConnection(sock, { dialed = false, onAuthed = null } = {}) {
             const watches = [];
             // .codex/sessions joined in R4: rollout growth drives BOTH codex
             // discovery freshness and the push-triggered usage harvest
-            const [recordsWatch] = armWatches(WATCH, watches, [path.join(home, '.claude', 'sessions'), path.join(home, '.claude', 'projects'),   // every root at once: one budget, one walk
+            armWatches(WATCH, watches, [path.join(home, '.claude', 'sessions'), path.join(home, '.claude', 'projects'),   // every root at once: one budget, one walk
               path.join(process.env.CODEX_HOME || path.join(home, '.codex'), 'sessions')], kick, 'discovery-watch');
-            watches.sees = (dir) => dir === path.join(home, '.claude', 'sessions') && watches.includes(recordsWatch);   // row B-1c52: is a change there told by this? (That folder may not have been there yet as the link came up, or its watch was lost: the hub asks by itself then)
+            watches.sees = (dir) => watches.some((w) => w.folder === dir);   // row B-1c52: is a change in that folder told by this? (It may not have been there yet as the link came up, its watch may be lost, or stand anew with the folder: the hub asks by itself where there is none)
             watches.clearKick = () => { if (timer) { clearTimeout(timer); timer = null; } }; // its pending kick dies with the link (U1)
             this._discoWatch = watches;
           }

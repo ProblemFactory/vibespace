@@ -221,9 +221,10 @@ const madeNow = async (f) => { const fs = require('fs'); return (await fs.promis
 async function markRoot(sid, { home, readFile = readNow, madeAt = madeNow } = {}) {
   if (!heldName(sid)) return { state: 'not-held' };
   const at = path.join(home, '.vibespace', 'hold', sid), of = (f) => readFile(f).then(String, (e) => (e && e.code === 'ENOENT' ? null : undefined));
-  const [bare, p, boot, made] = await Promise.all([of(path.join(at, 'bare')), of(path.join(at, 'p')), of('/proc/sys/kernel/random/boot_id'), madeAt(path.join(at, 'p')).catch(() => 0)]);
-  if (typeof bare === 'string') return { state: 'not-held' };
-  if (typeof p !== 'string') return { state: 'unread' };
+  // (one after another: on a storage that hangs one of them is out, and never three)
+  if (typeof await of(path.join(at, 'bare')) === 'string') return { state: 'not-held' };
+  const p = await of(path.join(at, 'p')); if (typeof p !== 'string') return { state: 'unread' };
+  const made = await madeAt(path.join(at, 'p')).catch(() => 0), boot = await of('/proc/sys/kernel/random/boot_id');
   const [pid, start, then] = p.split('\n'), n = Number(pid), now = (boot || '').trim(); if (/^u./.test(start || '')) return { state: 'no-procfs' };
   if (!Number.isInteger(n) || n <= 1 || !TOKEN_RE.test(start || '')) return { state: 'unread' };
   const up = await stillThere([n, start], { readFile }); if ((then && now && then !== now) || up === false) return { state: 'none' };
@@ -244,7 +245,8 @@ function agentWalk({ roots, keeper, readApart, home, envDir = '', loginDir, now 
   const homesOf = (rec) => rec.homes || (rec.homes = Promise.resolve().then(loginDir).catch(() => null).then((said) => {
     const named = [envDir, said].map((d) => String(d || '').trim()).filter(Boolean), told = said !== null && named.every((d) => path.isAbsolute(d));
     if (!told) rec.homes = null;
-    return [[...new Set([path.join(home, '.claude'), ...named.filter((d) => path.isAbsolute(d))].map((d) => path.join(path.normalize(d), 'sessions')))], told];
+    rec.folders = [...new Set([path.join(home, '.claude'), ...named.filter((d) => path.isAbsolute(d))].map((d) => path.join(path.normalize(d), 'sessions')))];   // (saysThere: where the record of a program that is not known yet will come)
+    return [rec.folders, told];
   }));
   const list = async () => {
     await gather(); const out = [];
@@ -271,8 +273,8 @@ async function answerFor(rec, { walk, mark = null, platform = process.platform, 
 
 /**
  * WHAT THE PROGRAM OF EACH OF THESE TERMINALS SAYS OF ITSELF: it works, waits for the person, or stands idle (row B-1c52; the words and their table are src/terminal-says.js, on both sides of the link). `sids` = names of terminals, `recOf(sid)` = the agent's record of one that a link of the asking hub
- * opened → [{ sid, state, is?, kind?, at?, told? }], in the same order: `state` as in answerOf; `is`, `kind`, `at` = the word, for what it waits and when it was written, by this machine's clock (none of them: the program says nothing that is known); `told` = is that program's folder watched here, so that
- * the hub hears of its next change («something changed», discovery-watch): false = it asks by itself now and then. No path, no number, no conversation's id.
+ * opened → [{ sid, state, is?, kind?, at?, told? }], in the same order: `state` as in answerOf; `is`, `kind`, `at` = the word, for what it waits and when it was written, by this machine's clock (none of them: the program says nothing that is known); `told` = is that program's folder watched here (of one that
+ * is not known yet: each folder where its record may come), so that the hub hears of its next change («something changed», discovery-watch): false = it asks by itself now and then. No path, no number, no conversation's id.
  *  · WHICH PROGRAM is a terminal's own is the walk's answer (answerFor), kept in its record for as long as that program lives: each question from then on reads that one small file and asks the kernel beside it whose it is, and no child is started. Those that are not known are walked for together, by
  *    SEEK_MS, and the question waits for that walk SEEK_WAIT_MS at most: the others' words do not wait for it, and what it finds is said at the next question. Nobody has looked yet = «unread», never «none».
  *  · A STORAGE THAT HANGS (the records' folder, or the marks of terminals that came back) holds one read of this process and no more: the question that waited for it READ_MS asks for no other, and until that read is home every answer is «unread».
@@ -306,7 +308,7 @@ async function saysThere(sids, { recOf, walk, mark = null, watched = () => false
   }
   for (const { sid, rec } of all) {
     const say = (state, more = {}) => rows.push({ sid, state, ...more }), p = rec && rec.prog; if (!rec) { say('not-held'); continue; }
-    if (!p) { say(!rec.sought || rec.sought.state === 'own' ? 'unread' : rec.sought.state); continue; }
+    if (!p) { const state = !rec.sought || rec.sought.state === 'own' ? 'unread' : rec.sought.state; say(state, rec.folders && state !== 'no-procfs' ? { told: rec.folders.every((d) => !!watched(d)) } : {}); continue; }
     const told = !!watched(p.dir), l = await one(() => recordAt(p, fsp)), up = await still([p.pid, p.start]);
     if (up === false) { ended(rec); say('none'); } else if (!l || !up) say('unread', { told }); else { rec.sought = null; say('own', { ...saysOf(l, { pid: p.pid, start: p.start.slice(1) }), told }); }   // (its file is gone, or half of it is there, and the program lives: not read, which is no end of a wait)
   }
