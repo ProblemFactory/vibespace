@@ -29,6 +29,7 @@
 const SHOWN = require('../shown-clock.js');
 const HW = require('../history-weight.js');
 const HC = require('../history-census.js');
+const { costBegins, costSince } = require('../cost-segments.js');
 const LL = require('./load-line.js');
 
 // THE BUDGET, READ LIVE AT EACH PASS (主开发 r8975 (7)): the Settings row «chat.historyRelease» (on by default, off = today's hub — the
@@ -109,16 +110,36 @@ async function releaseHistory(session, sid) {
   if (why) return { done: false, why };
   const kind = SHOWN.residentKind(session, weightOf(session)) || 'loaded';
   const first = kind === 'grown' && session._historyNotLoaded !== 'not_shown';   // r9049: a manager never drawn since the hub started
+  return { done: true, kind, first, after: await fromRing(session, sid, sm) };
+}
+/** …the act itself, in the turn it is called: the list anew from the ring that `sm` read (null: it could not be read; its file tells all at the next attach), and its pages told → its weight after */
+async function fromRing(session, sid, sm) {
   const stamps = attachStamps(session, sid);   // r9049 (2): each page's attach stamp, right before the act
   session._copyMark = null;   // the mark of the paired machine's copy it was drawn from goes with it (B-1309 step A3): what is drawn next has its own
   session._historyLoaded = false;   // in the SAME turn the rebuild swaps its new manager in (rebuildHistory's synchronous head)
   session._loadedAt = 0;
-  const done = deps.rebuildHistory(session, sid, sm.raw(), { helperResults: typeof sm.helperResults === 'function' ? sm.helperResults() : null, notLoaded: 'not_shown', notLoadedInfo: null });
+  if (!sm) session._normEpoch = Math.max(Date.now(), (Number(session._normEpoch) || 0) + 1);   // (no rebuild moves it: a page would take the word for one it has heard)
+  const done = sm && deps.rebuildHistory(session, sid, sm.raw(), { helperResults: typeof sm.helperResults === 'function' ? sm.helperResults() : null, notLoaded: 'not_shown', notLoadedInfo: null });
   try { await done; } catch (e) { journal(`[history-release] ${sid}: the ring rebuild failed (${e && e.message}) — its pages re-attach and load it`); }
   const after = weightOf(session);   // (the ring stamp is the rebuild's own: normalizers rebuildHistory's not_shown exit, r9049 (3))
   const frame = JSON.stringify({ type: 'history-let-go', sessionId: sid, epoch: session._normEpoch || null });
   for (const ws of newsTargets(stamps, session.clients, sid)) { try { if (ws.readyState === 1) ws.send(frame); } catch { } }
-  return { done: true, kind, first, after };
+  return after;
+}
+/** A LIST THAT IS IN PART ANOTHER CONVERSATION'S (row B-8656: a chat was cleared, and the hub takes that step some time after, behind words the new one has said: src/server/window-standing.js `drawnAnew`): the same act, whoever looks at it and
+ *  whatever runs. Nothing of the policy is asked, for what stands is not to be read as this one's. Its cost is counted anew from its own results (src/cost-segments.js) → that sum, to be kept, or null: not done */
+async function drawAnew(session, sid) {
+  const here = () => !!deps && !stopped && deps.activeSessions.get(sid) === session && !!session._normalizer; let sm = null, said = [];
+  for (let j = 0; j < 8 && here(); j++) {
+    if (session._rebuildPromise) { try { await session._rebuildPromise; } catch { } }   // (one in the making is of the list that goes)
+    const ring = ringOk(session) ? deps.createSessionMessages(session, sid, { ringOnly: true }) : null;
+    try { if (ring) await ring.rawAsync(); said = ring ? ring.raw() : []; sm = ring; } catch { sm = null; said = []; }
+    if (!session._rebuildPromise) break;
+  }
+  if (!here() || session._rebuildPromise) return null;
+  const was = session._normalizer, sum = typeof was.costState === 'function' ? costSince(said) || costBegins(was.costState()) : null;
+  if (sum) was.seedCost(sum);   // (the rebuild carries it on)
+  await fromRing(session, sid, sm); return sum && session._normalizer.costState();
 }
 
 /** THE PASS: the plan (releaseOrder, on RESIDENT characters), then one act at a time, the facts read again before each; the total
@@ -285,5 +306,5 @@ function freeAt(s, at, { ringOk: rk = false, readable: rd = true, weight = 0, ri
   return SHOWN.letGoBar(v, at, { floorMs: 0, ringOk: rk, readable: rd !== false, weight, ringKeepsQueue: kq, cardsOnlyHere: oh }) === null;
 }
 const freeOf = (s) => { try { return freeAt(s, now(), { ringOk: ringOk(s), readable: readable(s), weight: weightOf(s), ringKeepsQueue: queueKept(s), cardsOnlyHere: onlyHere(s) }); } catch { return false; } };
-module.exports = { wire, tick, pass, stop, loadBusy, releaseHistory, offPart, census, newsTargets, attachStamps, budgetNow, isOn, stats, setBudget, setFloor, setNow, setJournal, resetStop, barOf, envHolds, freeAt, freeOf,
+module.exports = { wire, tick, pass, stop, loadBusy, releaseHistory, drawAnew, offPart, census, newsTargets, attachStamps, budgetNow, isOn, stats, setBudget, setFloor, setNow, setJournal, resetStop, barOf, envHolds, freeAt, freeOf,
   reading, factsOf, homeOf };   // E8 cut (ii) unit 1: the reading over the cards

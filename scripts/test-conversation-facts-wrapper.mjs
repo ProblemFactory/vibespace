@@ -42,10 +42,10 @@ console.log('B · the REAL data/bin/chat-wrapper.js over the stand-in CLI');
 /** A preload that counts the wrapper's sidecar writes (each one is a rename onto the meta file) — test-only. */
 const COUNTER = path.join(ROOT, 'count-meta-writes.cjs');
 fs.writeFileSync(COUNTER, "'use strict';\nconst fs = require('fs');\nconst meta = process.argv[3], out = process.env.META_WRITES_FILE;\nconst real = fs.renameSync;\nfs.renameSync = function renameSync(a, b) { const r = real.apply(fs, arguments); if (out && b === meta) { try { fs.appendFileSync(out, Date.now() + '\\n'); } catch { } } return r; };\n");
-async function boot(label, { wrapper = WRAPPER, clock = 0 } = {}) {
+async function boot(label, { wrapper = WRAPPER, clock = 0, program = STAND_IN } = {}) {
   const dir = fs.mkdtempSync(path.join(ROOT, label + '-'));
   const writes = path.join(dir, 'writes.txt');
-  const argv = ['-r', COUNTER, ...(clock ? ['-r', CLOCK] : []), wrapper, path.join(dir, 's.buf'), path.join(dir, 's.json'), process.execPath, STAND_IN];
+  const argv = ['-r', COUNTER, ...(clock ? ['-r', CLOCK] : []), wrapper, path.join(dir, 's.buf'), path.join(dir, 's.json'), process.execPath, program];
   const w = spawn(process.execPath, argv, { stdio: ['pipe', 'pipe', 'pipe'], env: { PATH: process.env.PATH, HOME: dir, META_WRITES_FILE: writes, STAND_IN_LONG_MS: '200', ...(clock ? { CLOCK_SCALE: String(clock) } : {}) } });
   atExit.push(() => { try { w.kill('SIGKILL'); } catch { } });
   const recs = []; let lb = '';
@@ -64,6 +64,17 @@ async function boot(label, { wrapper = WRAPPER, clock = 0 } = {}) {
   };
   await until(() => h.meta() !== null, 5000);
   return h;
+}
+{
+  // A CHAT THAT IS CLEARED (row B-8656): with the clear's own line the goal and the steps of the conversation before go from the sidecar, and it says when; what is set behind that line stands
+  const A = 'c1ea0000-0000-4000-8000-00000000000a', B = 'c1ea0000-0000-4000-8000-00000000000b', program = path.join(ROOT, 'clears.cjs');
+  const out = (n) => { const id = n < 2 ? A : B, line = (o) => ({ session_id: id, uuid: `c1ea0000-0000-4000-9000-00000000000${n}`, ...o }), goal = (condition) => line({ type: 'attachment', attachment: { type: 'goal_status', met: false, condition } }), end = line({ type: 'result', subtype: 'success', is_error: false, num_turns: 1, result: '', total_cost_usd: n });
+    return n === 1 ? [goal('mend the pier'), line({ type: 'assistant', message: { id: 'm1', role: 'assistant', model: 'claude-opus-4-1', content: [{ type: 'tool_use', id: 't1', name: 'TodoWrite', input: { todos: [{ content: 'planks', status: 'in_progress', activeForm: 'planks' }] } }] } }), end] : n === 2 ? [{ ...line({}), type: 'conversation_reset', session_id: A, new_conversation_id: B, trigger: 'clear' }, end] : [goal('paint it'), end]; };
+  fs.writeFileSync(program, `const lines = ${JSON.stringify({ 1: out(1), 2: out(2), 3: out(3) })}; let n = 0, b = ''; const put = (o) => process.stdout.write(JSON.stringify(o) + '\\n'); process.stdin.on('data', (d) => { b += d; let i; while ((i = b.indexOf('\\n')) >= 0) { const l = b.slice(0, i); b = b.slice(i + 1); let r = null; try { r = JSON.parse(l); } catch { } if (r && r.type === 'user') for (const o of lines[++n] || []) put(o); } });`);
+  const c = await boot('clears', { program }), side = () => { const m = c.meta() || {}; return [m.goal || null, (m.todos || []).length, Number(m.clearedAt) > 0]; }, reads = async (want) => { await until(() => JSON.stringify(side()) === JSON.stringify(want), 5000); return side(); };
+  await c.turn('one'); const had = await reads(['mend the pier', 1, false]); await c.turn('two'); const gone = await reads([null, 0, true]); await c.turn('three'); const next = await reads(['paint it', 0, true]);
+  ok(JSON.stringify([had, gone, next]) === JSON.stringify([['mend the pier', 1, false], [null, 0, true], ['paint it', 0, true]]), 'a clear\'s line on its program\'s stream: the goal and the steps go from the sidecar, with the moment; a goal of the next conversation stands', { had, gone, next });
+  await c.stop();
 }
 {
   const h = await boot('facts');

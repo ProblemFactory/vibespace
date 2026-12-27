@@ -25,7 +25,7 @@ const { refOf: channelRefOf } = require('./channel-ref.js'); // PURE (B-c127): a
 const { groupOf: groupCardOf, readReport, cardOfReport, recordedKeyOf } = require('./group-card.js'); // PURE (lane group-report-card): a group message's card facts — `peerGroup`
 const { MessageWindow } = require('./message-window.js'); // the ordered card list + its window arithmetic (dc-twins M10)
 const { factsOf } = require('./read-once.js'); // PURE (主开发 r16307): what a list that passes a record's second place over says of itself
-const { COST_START, costFold, costKey, costShown, validCost } = require('./cost-segments.js'); // PURE (2.369.402): THE ONE fold of the CLI's running totals — the restore's too
+const { COST_START, costBegins, costFold, costKey, costShown, validCost } = require('./cost-segments.js'); // PURE (2.369.402): THE ONE fold of the CLI's running totals — the restore's too
 const { staleFromDenyMessage } = require('./browser-stale.js'); // PURE (lane J r2): a deny naming browser_paused = the takeover's stale answer
 const { unknownFields: shapeUnknownFields, carrierOf: shapeCarrierOf, unknownFieldsSample, SCHEMA_CLI_VERSIONS, TRANSCRIPT_KINDS, RUN_KINDS } = require('./record-shape.js'); // §3 schema drift (2026-09-21); B-f1a2: the record table
 const { helperAskOf, askRecordOf, askState, pendingAsksOf, asksSignature, askTransition, isWaiting, ASK_INITIAL, ASK_RECORD_EVENTS, RESULT_EVENT_OF, isUnknownOutcome, putAsk, capHeld, letByOf, noteLetRun } = require('./helper-ask.js'); // PURE (lane S1): a helper's permission ask — the parent's card, its view, the waiting chip
@@ -1140,7 +1140,7 @@ class MessageManager extends MessageWindow {
   // (values under token/secret/key/… keys masked).
   _noteShapeDrift(raw, emit) {
     if (this._unknownCarded === raw) { this._unknownCarded = null; return; } // the fall-back card owns it
-    if (raw && raw.type === 'system' && (raw.subtype === 'vs_record_not_read' || raw.subtype === 'vs_copy_stands')) return;   // the hub's own stand-in (r9142), never a CLI record that grew
+    if (raw && raw.type === 'system' && (raw.subtype === 'vs_record_not_read' || raw.subtype === 'vs_copy_stands' || raw.subtype === 'vs_cleared')) return;   // the hub's own stand-in (r9142), never a CLI record that grew
     let drift = null;
     try { drift = shapeUnknownFields('claude', shapeCarrierOf('claude', raw), raw); } catch { return; }
     if (!drift) return;
@@ -1486,6 +1486,15 @@ class MessageManager extends MessageWindow {
     if (emit) this._emit({ op: 'edit', id: card.id, fields: { content: card.content } });
   }
 
+  /** WHAT STANDS ABOVE THE LINE OF A CHAT THAT WAS CLEARED (row B-8656) stays to be read, and is another conversation's: each card says so (`beforeClear`), and no place in this one's file is asked for it (src/rewind-door.js, src/server/card-lines.js kindOf,
+   *  src/server/search-index.js, src/lib/chat-cleared.js read the mark). And this list has seen every record of the conversation that begins here, so it stands as one that began here: it has no older page, no task and no goal, and it has cost nothing yet */
+  _leaveBehind(line) {
+    for (const m of line ? this.messages.slice(0, this.messages.indexOf(line)) : this.messages.filter((x) => !this._afloat.includes(x))) { m.beforeClear = true; if (Number.isFinite(m.srcLine)) m.srcLine = null; }
+    this.recordsFromStart = true; this.olderDues = null; this.artifactSlab = null;
+    this._fedUuids = null; this._tipUuid = null; this._tipTurnUuid = null; this._goalState = null; this._harnessTasks = null; this._pendingTaskCreates = null;
+    this._cost = costBegins(this._cost); this._costSeek = null;
+  }
+
   _processSystem(raw, emit) {
     // (see the unhandled-subtype breadcrumb at the tail of this method)
     // 主开发 r9142 (2): NOT READ IS NEVER EMPTY — the HUB's own stand-in for a transcript record past the line bound
@@ -1493,6 +1502,13 @@ class MessageManager extends MessageWindow {
     if (raw.subtype === 'vs_record_not_read') {
       const msg = this._create({ role: 'system', status: 'complete', noticeKind: 'harness-informational', content: [notReadBlock(raw)] });
       if (emit) this._emit({ op: 'create', message: msg });
+      return;
+    }
+    if (raw.subtype === 'vs_cleared') {   // row B-8656: this chat went on with a new conversation here (src/server/cleared-line.js), and what it says is which one was there before: behind the old cards while they stand, first of all once the list is drawn anew
+      if (this.messageIndex.has(this.sessionId + ':u:' + raw.uuid)) return;   // (a rebuild laid it already)
+      const msg = raw.before ? this._create({ role: 'system', status: 'complete', noticeKind: 'harness-informational', content: [clearedBlock(raw)] }) : null;   // (`before` null: nobody had said a word in the one that was left)
+      if (msg && this._replayAt) msg.ts = this._replayAt;
+      if (emit) { this._leaveBehind(msg); if (msg) this._emit({ op: 'create', message: msg }); this._emit({ op: 'meta', subtype: 'todos', data: [] }); }
       return;
     }
     if (raw.subtype === 'vs_copy_stands') {   // B-1309 step A: this history is a copy that stands still
@@ -3437,6 +3453,12 @@ const COPY_STANDS = {
 function copyStandsBlock(raw) {
   const large = !!(raw && raw.large), part = !!(raw && raw.part), host = String((raw && raw.host) || '').slice(0, 80);
   return { type: 'harness_informational', text: COPY_STANDS[(large ? 'large' : 'waits') + (part ? 'Part' : '')].replace('{machine}', host || 'its machine'), level: 'notice', say: 'copy-stands', params: { large, part, host } };
+}
+/** row B-8656: the line between two conversations of one chat; `id`: the one before it, `name`: as it was called when it was left, `of`: the one that begins behind it, `begun`: farther up than this line stands (src/normalizers.js convertWithCards) */
+function clearedBlock(raw) {
+  const b = (raw && raw.before) || {}, id = String(b.id || '').slice(0, 128), name = String(b.name || '').slice(0, 300);
+  const begun = !!raw && raw.begun === true, of = String((raw && raw.of) || '').slice(0, 128);
+  return { type: 'harness_informational', text: `${begun ? 'This conversation began at a clear' : 'Cleared'}. Before it: ${name || id}`, level: 'info', say: 'cleared', params: { id, name, of, ...(begun ? { begun } : {}) } };
 }
 function noteFieldDrift({ conversation, harness, shape, fields, cli, raw, recordKey }) {
   const conv = String(conversation || '?').slice(0, 80);

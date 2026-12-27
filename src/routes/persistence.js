@@ -1920,7 +1920,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     try { onUserStateWrite(st); } catch (e) { console.warn('[user-state] write hook failed:', e && e.message); }
   }
 
-  /** row B-560b: A WINDOW WHOSE PROGRAM WENT ON IN ANOTHER CONVERSATION (a /clear in a chat) keeps the id it had, and every road saves under that one → [[the key it holds, the key it runs]…]. One that another window holds has
+  /** row B-560b: A WINDOW WHOSE PROGRAM WENT ON IN ANOTHER CONVERSATION and that keeps the id it had (row B-8656: only where no line of a clear said it): every road saves under that one → [[the key it holds, the key it runs]…]. One that another window holds has
    *  its own settings and is not here (a fork that waits for its first message shows its source's id and holds nothing) */
   function wentPairs() {
     const live = [...((activeSessions && activeSessions.values()) || [])], own = (s) => s && (s.claudeSessionId || s.backendSessionId), pairs = [];

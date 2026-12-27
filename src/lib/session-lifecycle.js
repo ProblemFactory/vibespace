@@ -1008,6 +1008,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     const press = Math.random().toString(36).slice(2, 12);   // r7511: no fixed fallback — an id the hub's pattern refuses takes the older page's road
     if (backendSessionId) this.ws.send({ type: 'kill', sessionId: webuiId, backendSessionId, press, ...tree });
     const msg = { type: 'kill', sessionId: webuiId, press, ...tree };
+    if (backendSessionId) msg.saw = backendSessionId;   // row B-8656: this frame alone is sent again where a socket died with both: which conversation the press was for goes with it (the hub ends none by that word)
     // B-318f (主开发 r8920 (2)): the press is TAKEN where it was pressed — the row says «Ending…» until the hub answers (the hub waits for the
     // conversation's processes before it does; a second press joins the first end there)
     const ending = this._endingIds || (this._endingIds = new Set());
@@ -1041,13 +1042,15 @@ export function installSessionLifecycle(App, ctx = {}) {
     const live = (sessLike.webuiId && all.find((x) => x.webuiId === sessLike.webuiId))   // row B-34bd: the session pressed on first: a waiting fork shows its source's id
       || all.find((x) => (sessLike.sessionId && x.sessionId === sessLike.sessionId)
         || (sessLike.backendSessionId && x.sessionId === sessLike.backendSessionId)) || sessLike;
-    if (live.standing) { this.restartAnew?.(live.webuiId); return; }   // row B-0848: this terminal runs a conversation that is not its own: Restart begins a new one there
-    const cid = (sessLike.asked && sessLike.sessionId) || live.sessionId || live.backendSessionId;
+    const chatWaits = !!live.standing && live.webuiMode === 'chat';   // row B-8656: a chat that was cleared, its new conversation not held yet: that one is started again, once it can be (_restartId asks, and says why not)
+    if (live.standing && !chatWaits) { this.restartAnew?.(live.webuiId); return; }   // row B-0848: this terminal runs a conversation that is not its own: Restart begins a new one there
+    const cid = (sessLike.asked && sessLike.sessionId) || (chatWaits && live.standing.named) || live.sessionId || live.backendSessionId;
     if (!cid || live.early?.fork) { showToast(t('Nothing to restart — this session has no conversation id yet'), { type: 'error' }); return; }
     if (this._forkHolds?.({ backend: live.backend, id: cid, hostId: live.host, except: live.webuiId || sessLike.webuiId, mode: live.webuiMode, go: (m) => this.restartConversationInPlace({ ...sessLike, webuiId: live.webuiId || sessLike.webuiId, at: m && m.openAt }) })) return;   // (`go`, row B-0848: an open terminal runs it too, and the person has it ended: then what was pressed is done, never the conversation just shown)
     if (!sessLike.asked && this._goesOnByItself?.(live)) {   // row B-0848: one look first: its program may have gone on, and this page not have heard
-      const at = this._openStartNow();
-      this._restartId(live, cid).then((id) => { if (id) this.restartConversationInPlace({ webuiId: live.webuiId, sessionId: id, asked: true, at }); });
+      const at = this._openStartNow(), chat = live.webuiMode === 'chat';
+      const on = !chat || chatWaits ? cid : [sessLike.sessionId, sessLike.backendSessionId].find((x) => x && x !== live.webuiId) || cid;   // row B-8656: a press on a chat is for the conversation the person saw there, as another mode and another account are: where it has gone on since, nothing ends, and the person presses again
+      this._restartId(live, on, { exact: chat }).then((id) => { if (id) this.restartConversationInPlace({ webuiId: live.webuiId, sessionId: id, asked: true, at }); });
       return;
     }
     const webuiId = live.webuiId || sessLike.webuiId || null;
@@ -1059,7 +1062,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     showToast(t('Restarting the session…'));
     let done = false;
     const go = () => { if (done) return; done = true; this.ws.offGlobal(onExit); finish(); };
-    const onExit = (msg) => { if (msg.type === 'exited' && msg.sessionId === webuiId) setTimeout(go, 400); }; // let the CLI flush its transcript
+    const onExit = (msg) => { if (msg.type === 'exited' && msg.sessionId === webuiId) setTimeout(go, 400); else if (msg.type === 'killed' && msg.reason === 'went-on' && msg.sessionId === webuiId) { done = true; this.ws.offGlobal(onExit); } }; // let the CLI flush its transcript · row B-8656: the hub ended nothing (its chat had gone on just then), so this press starts nothing either
     this.ws.onGlobal(onExit);
     this.killSession(webuiId, cid);
     setTimeout(go, 15000); // a lost exited must not strand the restart
@@ -2225,7 +2228,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     const onMachine = apartStorage && (live?.webuiId ? !live.accountId : heldAcct === 'subscription');
     const onNamed = apartStorage && (live?.webuiId ? !!live.accountId : !!heldAcct && heldAcct !== 'subscription');
     const doSwitch = async (acctVal, label) => {
-      if (live?.standing) { showToast(t('This terminal runs another conversation now, so it was not restarted. The terminal itself says how to go on.'), { type: 'warn', duration: 12000 }); return; }   // row B-0848
+      if (live?.standing) { await this._restartId(live, '', { exact: true }); return; }   // row B-0848: it runs another conversation than this one: said, and nothing ends (a chat, row B-8656, is looked at once more first)
       if (!backendSessionId || live?.early?.fork) {
         showToast(t('Nothing to resume yet — send a message first, or pick the account in the New Session dialog'), { type: 'error' });
         return;
@@ -2286,7 +2289,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         confirmText: t('Switch & restart'),
       });
       if (!ok || held()) return;
-      if (live && this._goesOnByItself?.(live) && !(await this._restartId(live, backendSessionId, { exact: true }))) return;   // row B-0848: one look before it is ended: its program may have gone on with another conversation
+      if (live?.webuiId && (await this._stillRuns?.(live, backendSessionId)) === false) return;   // rows B-0848, B-8656: one look before it is ended: its program may have gone on with another conversation
       const key = spec.sessionKey || `${backend}:${backendSessionId}`;
       const persistOnSuccess = this._persistAccountOnCreate(key, acctVal); // PERSIST-AFTER-VERIFY (B-77f3): written once the spawn is confirmed
       const name = this.sidebar?.getCustomName?.({ backend, backendSessionId }) || live?.name || spec.name || win?.title || t('Session');
@@ -2318,6 +2321,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         const go = () => { if (done) return; done = true; this.ws.offGlobal(onExit); finish(); };
         const onExit = (msg) => {
           if (msg.type === 'exited' && msg.sessionId === live.webuiId) setTimeout(go, 400); // let the CLI flush its transcript
+          else if (msg.type === 'killed' && msg.reason === 'went-on' && msg.sessionId === live.webuiId) { done = true; this.ws.offGlobal(onExit); }   // row B-8656: the hub ended nothing: nothing is started behind it
         };
         this.ws.onGlobal(onExit);
         setTimeout(go, 15000); // fallback: a lost exited must not strand the switch

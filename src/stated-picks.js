@@ -135,6 +135,9 @@ function lateName(s, name) { const { name: _was, over: _over, start: _start, ...
 /** …A NAME typed at the start of an OLDER conversation, beside the flag that brings it back (⑧; conversation-ops `typedRun`): owed beside what a hand change still owes there, into an empty field alone (`over` does not name it). A name given by hand since stands in its place → what is owed now */
 function nameAlong(s, name) { const p = owes(s) ? s._picks : { over: [] }; return !Array.isArray(p.over) || word(p.name) || p.over.includes('name') || !boundName(name) ? p : { ...p, name: boundName(name) }; }
 
+/** WHAT WAS PRESSED BY HAND IN A CHAT, of all that it owes → those picks, or null: nothing was. In one that was cleared and whose next conversation is not its own yet, that is a word to the next one (row B-8656; src/server/conversation-ops.js waitsYet) */
+function pressedOf(s) { const p = owes(s) && s.mode === 'chat' ? owedNow(s._picks) : null; return p && Array.isArray(p.over) && (p.over.length || (p.modes || []).length) ? p : null; }
+
 /** A HAND CHANGE WHILE SOMETHING IS OWED (③): it takes the owed pick's place; «automatic» (empty) takes the pick away, and a mode what was owed of a plan before it (⑭). → the owed picks as they stand now, or null (nothing is owed). */
 function handChange(s, change = {}, { reads = {}, at: when = 0, ran = '' } = {}) {
   if (!owes(s)) return null;
@@ -296,8 +299,13 @@ function asBegan(saved, before = null) {
   let text = null; try { text = JSON.stringify(out); } catch { return null; } return text.length <= BEGAN_CHARS ? JSON.parse(text) : null;
 }
 
-/** …with the moment it began, as a record holds it → { at, saved }, or null: not known */
-const stoodBack = (raw) => { const saved = raw && typeof raw === 'object' ? asBegan(raw.saved) : null; return saved ? { at: Number(raw.at) > 0 ? Number(raw.at) : 0, saved } : null; };
+/** …AND OF THESE A MODE AND AN EFFORT CAN WAIT FOR THE NEXT START (row B-8656): saved in Session Properties while the run goes on in others. `noted` = what the note of that run says was saved as it began, each only where another one is saved by now (null: none, by what somebody said since). It goes
+ *  along with them, into the note of the run under its next id, so the Restart of that one lands on them as the Restart of this one would have · `waitsOn`: …as far as the next one has the very same saved: what somebody said for that one itself is news by itself */
+const WAIT = Object.freeze(['permission', 'effort']), savedIn = (saved, k) => word((saved || {})[k]), isNoted = (v) => v === null || (typeof v === 'string' && v.length <= 128);
+const waitsIn = (saved, noted) => Object.fromEntries(WAIT.filter((k) => noted && typeof noted === 'object' && isNoted(noted[k]) && noted[k] !== savedIn(saved, k)).map((k) => [k, noted[k]]));
+const waitsOn = (stood, saved) => (stood && stood.noted ? Object.fromEntries(Object.entries(stood.noted).filter(([k]) => savedIn(stood.saved, k) === savedIn(saved, k))) : {});
+/** …with the moment it began, as a record holds it → { at, saved, noted: only where something waits }, or null: not known */
+const stoodBack = (raw) => { const saved = raw && typeof raw === 'object' ? asBegan(raw.saved) : null, noted = saved ? waitsIn(saved, raw.noted) : {}; return saved ? { at: Number(raw.at) > 0 ? Number(raw.at) : 0, saved, ...(Object.keys(noted).length ? { noted } : {}) } : null; };
 
 /** …A PINNED MEMBER is a word about the pool that pays: it goes where the account goes, and stays behind where that does (主开发 r17397) */
 const SAVED_PIN = 'poolPin';
@@ -425,4 +433,4 @@ const LEFT_HERE = '{name}: {picked} is a model of another account than the one t
 const LEFT_HERE_459 = '{name}: an account used earlier in this conversation was removed, so it was started without asking for that account’s model, {picked}. To use another one, pick it for this conversation.';
 const LEFT_GONE = '{name}: an account that the conversation it was forked from ran on was removed, so the fork was started without asking for that conversation’s model, {picked}.';
 
-module.exports = { waitsFor, ofKey, handMark, byHandOf, ranAccountOf, pickedAccountOf, wordNote, noteOf, thereModelOf, knobsIn, handsKept, placesKept, pressedMode, statedOf, birthPicks, startGaveOf, lateChange, modeOwed, owedNow, handConfig, lateName, nameAlong, handChange, paysOf, asksWhose, droppedOf, droppedLine, landingOf, picksInto, savedInto, savedAlong, startsBy, asBegan, stoodBack, SAVED_GOES, SAVED_POWERS, SAVED_BESIDE, SAVED_PIN, owes, typedModelOf, typedAtTurnEnd, echoNames, confirmsMode, refusedPress, MODE_ASK_MS, NOT_SERVED, LEFT_BY_FORK, LEFT_UNKNOWN, LEFT_GONE, LEFT_HERE, LEFT_HERE_459, SAVED };
+module.exports = { pressedOf, waitsFor, ofKey, handMark, byHandOf, ranAccountOf, pickedAccountOf, wordNote, noteOf, thereModelOf, knobsIn, handsKept, placesKept, pressedMode, statedOf, birthPicks, startGaveOf, lateChange, modeOwed, owedNow, handConfig, lateName, nameAlong, handChange, paysOf, asksWhose, droppedOf, droppedLine, landingOf, picksInto, savedInto, savedAlong, startsBy, asBegan, stoodBack, waitsOn, SAVED_GOES, SAVED_POWERS, SAVED_BESIDE, SAVED_PIN, owes, typedModelOf, typedAtTurnEnd, echoNames, confirmsMode, refusedPress, MODE_ASK_MS, NOT_SERVED, LEFT_BY_FORK, LEFT_UNKNOWN, LEFT_GONE, LEFT_HERE, LEFT_HERE_459, SAVED };

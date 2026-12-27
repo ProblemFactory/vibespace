@@ -569,6 +569,7 @@ const BACKEND_CAPS = {
     // file says which one it runs. src/window-standing.js asks it (standsFor), and the page's words with it. Carried only where a row says so: a missing key = the
     // window keeps the conversation it shows (Codex names its next thread by a road of its own; the others give a terminal none)
     terminalGoesOn: true,
+    chatGoesOn: true,   // …and in a chat it says so itself, by a line of its own on its stream (row B-8656: `conversation_reset`; window-reach saysFor). Another program's chat keeps the conversation it shows
     subagents: 'virtual', // lane agy-subagent-cards: a live virtual session per helper (essay at subagentView)
     autoResume: NO_AUTO_RESUME,
     sidecarFacts: Object.freeze({ background: true, timers: true, lastRecordAt: true }), // data/bin/chat-wrapper.js keeps all three (essay at NO_SIDECAR_FACTS)

@@ -10,11 +10,11 @@ export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 
 const acorn = require('acorn');
-/** the wiring of one text: what each module's create is handed, and its configure, what each class is made with, what is set on an object, what has a
+/** the wiring of one text: what each module's create is handed, its configure and its wire, what each class is made with, what is set on an object, what has a
  *  name, the functions of its own that stand at its top, the names it takes out of a module's create or of an object, each with the name it gives them, and
  *  at its top, by a plain require, out of another file of the hub: name → [the file, the name there (null: the whole of it)] */
 export function wiringOf(text) {
-  const out = { create: new Map(), configured: new Map(), made: new Map(), set: new Map(), named: new Map(), own: new Map(), taken: new Map(), required: new Map() };
+  const out = { create: new Map(), configured: new Map(), wired: new Map(), made: new Map(), set: new Map(), named: new Map(), own: new Map(), taken: new Map(), required: new Map() };
   const put = (m, k, n) => { if (!m.has(k)) m.set(k, text.slice(n.start, n.end)); };
   const handed = (n, verb) => (n && n.type === 'CallExpression' && n.callee.type === 'MemberExpression' && n.callee.property.name === verb && n.callee.object.type === 'CallExpression' && n.callee.object.callee.name === 'require' && n.callee.object.arguments[0] ? String(n.callee.object.arguments[0].value) : null);
   const plain = (n) => (n && n.type === 'CallExpression' && n.callee.name === 'require' && n.arguments[0] && /^\.{1,2}\//.test(String(n.arguments[0].value)) ? String(n.arguments[0].value) : null);
@@ -25,6 +25,7 @@ export function wiringOf(text) {
     if (typeof n.type !== 'string') return;
     if (creates(n) && n.arguments[0]) put(out.create, creates(n), n.arguments[0]);
     if (handed(n, 'configure') && n.arguments[0]) put(out.configured, handed(n, 'configure'), n.arguments[0]);
+    if (handed(n, 'wire') && n.arguments[0]) put(out.wired, handed(n, 'wire'), n.arguments[0]);
     if (n.type === 'NewExpression' && n.callee.type === 'Identifier' && n.arguments[0]) put(out.made, n.callee.name, n.arguments[0]);
     if (n.type === 'AssignmentExpression' && n.left.type === 'MemberExpression' && n.left.object.type === 'Identifier') put(out.set, `${n.left.object.name}.${n.left.property.name}`, n.right);
     if (n.type === 'VariableDeclarator' && n.id.type === 'Identifier' && n.init) put(out.named, n.id.name, n.init);

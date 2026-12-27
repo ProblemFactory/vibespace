@@ -50,10 +50,10 @@ export function targetOf(app, kind, ref) {
 }
 
 /** The page's facts for a press on `kind`/`ref` (pressPlan's input). */
-export function pressFacts(app, kind, ref) {
+export function pressFacts(app, kind, ref, opens = null) {   // `opens`: the line of a cleared chat, whose conversation lies on that chat's machine
   if (kind === 'desktop') return { has: (app?.desktopManager?.desktops || []).some((x) => x && x.id === ref) };
   if (kind !== 'conversation') return {};
-  const s = sessionRowOf(app, ref);
+  const listed = sessionRowOf(app, ref), s = listed && opens && (listed.host || null) !== (opens.host || null) ? null : listed;   // (a copy of the same id on another machine is not the one that was cleared)
   const win = builtWindowOf(app, ref, s);
   const dm = app?.desktopManager;
   const held = !win ? dm?.heldRowOf?.({ backend: backendOf(ref), backendSessionId: idOf(ref), hostId: s?.host || null }) : null;
@@ -68,12 +68,18 @@ const IO = { toast: showToast, menu: showContextMenu, copy: copyText, open: (hre
 /** Where a menu opens: the press's point — or, a keyboard Enter (a click with no point), under the link itself (`at.el`). */
 const pointOf = (at = {}) => { if (at.x || at.y) return { x: at.x || 0, y: at.y || 0 }; const r = at.el && typeof at.el.getBoundingClientRect === 'function' ? at.el.getBoundingClientRect() : null; return r ? { x: r.left, y: r.bottom } : { x: 0, y: 0 }; };   // the page's own toast / menu / clipboard (a suite passes its recorders)
 
-/** THE PRESS. `at` = {x, y} of the press (the ENDED-no-window menu opens there). → the plan's name (for the caller's log). */
+/** THE PRESS. `at` = {x, y} of the press (the ENDED-no-window menu opens there). → the plan's name (for the caller's log). `at.opens` = {name, cwd, host}: the line of a chat that was cleared
+ *  (row B-8656), whose press opens the conversation before: one that has ended is shown at once, an archived one too, and so is one this page's list does not have yet, for the hub said that it is there. */
 export function pressLink(app, kind, ref, at = {}, io = IO) {
-  const f = pressFacts(app, kind, ref);
+  const f = pressFacts(app, kind, ref, at.opens);
   const plan = pressPlan(kind, f);
   const dm = app?.desktopManager;
   const s = f.s;
+  if (at.opens && kind === 'conversation' && (plan === 'menu' || plan === 'archived' || plan === 'unknown')) {
+    if (s) app.viewSession(s.sessionId, s.cwd, nameOfRow(app, s), agentOptsOf(s));
+    else app.viewSession(idOf(ref), at.opens.cwd || '', at.opens.name || '', { backend: backendOf(ref), backendSessionId: idOf(ref), hostId: at.opens.host || undefined });
+    return 'view';
+  }
   if (plan === 'win') app.goToWinId(f.win);
   else if (plan === 'desk') { const at = startNow();   // B-c87d r945: the link's press hands its start (a composer left on the old desktop must not drop this go-to's focus)
     Promise.resolve(dm.switchTo(f.heldDesk)).then(() => { const w = f.held && app.wm?.windows?.get(f.held.id) ? f.held.id : builtWindowOf(app, ref, s); if (w) app.goToWinId(w, { since: at }); }); }

@@ -240,7 +240,7 @@ function helperFilesOf(session, record, state) {
   const h = harnessHooks(session);
   if (!h) return [];
   try {
-    const named = h.helperTranscriptsOf(record, { sessionId: session.claudeSessionId || session.backendSessionId || null, cwd: session.cwd || '', runs: state.runs, call: oneHelperCall, looked: state.looked, before: state.chain, kept: state.kept }) || [];
+    const named = h.helperTranscriptsOf(record, { sessionId: session.claudeSessionId || session.backendSessionId || null, began: (call) => ((session._taskRecords || {})[call] || {}).cid || null, cwd: session.cwd || '', runs: state.runs, call: oneHelperCall, looked: state.looked, before: state.chain, kept: state.kept }) || [];
     return typeof named.then === 'function' ? named.then((list) => list || [], () => []) : named;
   } catch { return []; }
 }

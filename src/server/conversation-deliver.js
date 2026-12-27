@@ -126,7 +126,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // ROW B-0848: every lookup of a program's inbox in this file passes over a terminal whose program has gone on (src/server/window-standing.js inboxes): the registry names what a program runs NOW, and nothing
   // is posted into a window that is nobody. `inTerminal`: an open terminal may be running it and no window holds it as its own (a terminal of a paired machine too, whose machine has an inbox for it); its words wait and its wake stays owed, asked again each minute, until that
   // terminal ends or goes on
-  peerMsg = require('./window-standing.js').inboxes(peerMsg, { sessions: activeSessions, holds: (cid) => !!localSessionFor(cid) });
+  peerMsg = require('./window-standing.js').inboxes(peerMsg, { sessions: activeSessions, holds: (cid) => !!localSessionFor(cid), now: () => clock.now() });
   // …nor into one of a paired machine that was called for by another conversation than the one it shows, until its machine has said which one it runs (row B-8656: `inDoubt`). That is seconds, a minute at the most while its link stands: such a window runs, so no wake of it is owed as of an
   // ended one; its words wait for its next turn, and a group's wake is kept in the park and goes once that is known (`asking`: groups-engine parkAsking)
   const inDoubt = (s) => !!s.host && require('./window-standing.js').current().inDoubt(s);

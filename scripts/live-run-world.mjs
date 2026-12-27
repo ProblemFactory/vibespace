@@ -72,9 +72,9 @@ function wsDoor(active, WSH = require(path.join(REPO, 'src/ws-handler.js')), ove
     serverNotice: () => 1, activeSessionsPayload: () => [], broadcastActiveSessions() { }, refreshWebuiPids() { }, deleteSessionMeta() { }, readSessionMeta: () => ({}), writeSessionMeta: () => Promise.resolve(true),
     broadcastToSession: (s, id, m) => { if (m && m.type === 'exited') { exited.push(id); for (const f of hears) f(m); } }, readLayouts: () => ({}), writeLayouts() { }, ...over }, { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) });
   const on = {}, wss = { _heartbeatTimer: true, clients: new Set(), on: (ev, fn) => { on[ev] = fn; } }, h = {};
-  const sock = { readyState: 1, bufferedAmount: 0, send() { }, on: (ev, fn) => { h[ev] = fn; }, ping() { }, terminate() { }, close() { } };
+  const said = [], sock = { readyState: 1, bufferedAmount: 0, send(text) { if (said.push(text) > 200) said.shift(); }, on: (ev, fn) => { h[ev] = fn; }, ping() { }, terminate() { }, close() { } };
   WSH.registerWsHandler(wss, ctx); wss.clients.add(sock); on.connection(sock);
-  return { exited, hears, sock, send: (m) => h.message(J(m)) };
+  return { exited, hears, sock, said, send: (m) => h.message(J(m)) };   // `said`: the last frames that page was sent
 }
 
 const PAGE_HUB = loadHandler();   // (the pages' own hub: its frames are kept, never answered)

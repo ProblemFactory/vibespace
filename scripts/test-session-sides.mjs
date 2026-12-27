@@ -66,6 +66,18 @@ const nexts = (T) => { const l = listed(T); return {
   ok(J(no.nobody) === '["_openedNowhere"]' && J(b.bare) === '["_openedThere"]' && J(o.older) === '["_openedThere"]', "RED: a row of a field that is in no list, one with no reason, and one of the window's among what an older conversation reads back by its id, are named", { no, b, o });
 }
 
+console.log('— ②b …AND A CHAT, WHERE IT ANSWERS OTHERWISE');
+{
+  const mine = new Set([...WORDS, 'running']), chats = (T) => { const l = listed(T), without = (f) => (Object.hasOwn(T.NEXT, f) ? T.NEXT[f][0] : T.CHAT_SIDE[T.sideOf(f)] || T.SIDE_NEXT[T.sideOf(f)]); return {
+    word: [...Object.values(T.CHAT_SIDE), ...Object.values(T.CHAT).map((r) => r[0]), ...Object.values(T.CHAT_RECORD)].filter((w) => !mine.has(w)), nobody: [...Object.keys(T.CHAT).filter((f) => !l.has(f)), ...Object.keys(T.CHAT_SIDE).filter((x) => !T.SIDES.includes(x)), ...Object.keys(T.CHAT_RECORD).filter((n) => !Object.hasOwn(T.RECORD_ONLY, n))],
+    idle: [...Object.keys(T.CHAT).filter((f) => l.has(f) && T.CHAT[f][0] === without(f)), ...Object.keys(T.CHAT_RECORD).filter((n) => Object.hasOwn(T.RECORD_ONLY, n) && T.CHAT_RECORD[n] === T.RECORD_ONLY[n][1])], bare: Object.keys(T.CHAT).filter((f) => !(String(T.CHAT[f][1] || '').length > 5)) }; };
+  const g = chats(S), chat = { chat: true }, row = "  _vcs: ['stays', 'the branch of the folder the program works in'],";
+  ok(Object.values(g).every(none) && S.nextOf('_turnState', chat) === 'stays' && S.nextOf('_taskRecords', chat) === 'running' && S.recordOf('taskRecords', chat).next === 'running' && S.recordOf('mainAskedAt', chat).next === 'stays' && S.nextOf('_artifacts', chat) === S.nextOf('_artifacts') && S.nextOf('_picks', chat) === S.nextOf('_picks'),
+    `the ${Object.keys(S.CHAT).length} fields that a chat answers for otherwise each say why, and none says what it would without its row; for all else a chat is a terminal`, g);
+  const [w, n, i, b] = [["['kept', 'the branch of the folder the program works in']", '_vcs', 'word'], ["['stays', 'the branch of the folder the program works in']", '_vcsNowhere', 'nobody'], [`['${S.nextOf('_vcs')}', 'the branch of the folder the program works in']`, '_vcs', 'idle'], ["['stays', '']", '_vcs', 'bare']].map(([to, f, tag]) => chats(copy(row, `  ${f}: ${to},`, 'chat-' + tag)));
+  ok(J([w.word, n.nobody, i.idle, b.bare]) === '[["kept"],["_vcsNowhere"],["_vcs"],["_vcs"]]', 'RED: a word that is none, a field in no list, a row that says nothing new, and one with no reason, are each named', { w, n, i, b });
+}
+
 console.log('— ③ THE RECORD: A NAME STANDS ON THE SIDE OF ITS LIVE FIELD');
 const code = recordNames(REPO);
 /** Written through a name this reading cannot follow, each with the record's names it carries. */

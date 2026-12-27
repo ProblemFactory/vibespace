@@ -363,6 +363,7 @@ function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, server
     const b = req.body || {}, bearer = !!require('../write-origin.js').pressBearer(req.headers), live = (id) => (typeof id === 'string' && id && activeSessions && typeof activeSessions.get === 'function' ? activeSessions.get(id) : null) || null;
     if (b.fork === true && !live(b.webuiId)) throw Object.assign(new Error('that fork has ended before it had a name of its own'), { code: 'row_ended' });
     const bare = typeof b.sessionKey === 'string' ? b.sessionKey.slice(b.sessionKey.indexOf(':') + 1) : '', id = live(b.webuiId) ? b.webuiId : bare, s = live(id), key = s ? memberNameOf(s, id, sessionStatusKey) : b.sessionKey;
+    if (s && s._nobody && s.mode === 'chat') throw Object.assign(new Error('this chat went on with a new conversation that is not taken as its own yet, so it is in no Task Group and none was changed; the chat itself says why'), { code: 'window_nobody', chat: true });   // row B-8656
     if (s && s._nobody) throw Object.assign(new Error('this terminal runs a conversation that is not its own, so it is in no Task Group and none was changed; the terminal itself says how to go on'), { code: 'window_nobody' });   // row B-0848
     if (s || !activeSessions || typeof activeSessions.entries !== 'function') return { key, bearer, press: b.press === true || bearer, s, id: s ? id : null };
     const by = typeof key === 'string' && key ? [...activeSessions.entries()].find(([i, x]) => x && memberNameOf(x, i, sessionStatusKey) === key) : null;
@@ -377,7 +378,7 @@ function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, server
     if (owed.length && s._forkSourceId) { tasks.get(g); convOps.startGains(s, id, g); return 'pending'; }
     return owed.length || older || (startGroupsOf(s).includes(g) && tasks.outOfStart(g, key)) ? 'older' : null;   // …or it was started there and somebody took it out since: a late add never brings it back
   };
-  const pressStatus = (e) => (e.message === 'task not found' ? 404 : ['taken_out', 'row_ended', 'page_older', 'window_nobody'].includes(e.code) ? 409 : 400), pressRefused = (res, e) => teamRefused(res, e) || res.status(pressStatus(e)).json({ error: e.message, ...(pressStatus(e) === 409 ? { code: e.code } : {}) });
+  const pressStatus = (e) => (e.message === 'task not found' ? 404 : ['taken_out', 'row_ended', 'page_older', 'window_nobody'].includes(e.code) ? 409 : 400), pressRefused = (res, e) => teamRefused(res, e) || res.status(pressStatus(e)).json({ error: e.message, ...(pressStatus(e) === 409 ? { code: e.code } : {}), ...(e.chat === true ? { chat: true } : {}) });
   app.post('/api/tasks/:id/bind', (req, res) => {
     try {
       const p = memberPress(req), said = p.press ? null : startAdd(p, req.params.id);

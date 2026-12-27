@@ -67,6 +67,7 @@ const RUNS_AWAY = {
   silent: { says: i18nKey('This conversation may still be running on “{machine}”, which does not answer now.'), asks: i18nKey('This conversation may still be running on “{machine}”, which does not answer now. Resume it here anyway?'), reply: i18nKey('This conversation may still be running on “{machine}”, which does not answer now. Open it and press Resume to go on.') },
   gone: { says: i18nKey('This conversation may still be running on a machine that was removed from VibeSpace.'), asks: i18nKey('This conversation may still be running on a machine that was removed from VibeSpace. Resume it here anyway?'), reply: i18nKey('This conversation may still be running on a machine that was removed from VibeSpace. Open it and press Resume to go on.') },
   runs: { says: i18nKey('This conversation is still running on “{machine}”.'), asks: i18nKey('This conversation is still running on “{machine}”. Open it there?'), reply: i18nKey('This conversation is still running on “{machine}”. Open it and press Resume to go on.') } };
+const WENT_ON_SINCE = i18nKey('Not started: before it ended, this window had gone on with a new conversation, which is in your list. To go on with this one instead, press Resume.');   // row B-8656
 const FORK_PAYS_ANOTHER = i18nKey('Nothing was started: the account this fork would run on now is not the one its dialog named. Open the fork again: it says who pays now.');
 const ACCT_GONE_NOW = i18nKey('Nothing was started: the account this fork was to run on was removed a moment ago. Fork the conversation again.');
 const ACCT_GONE_FORK = i18nKey('{name}: the account of the conversation it was forked from was removed, so the fork started on your default account, {account}.');
@@ -459,6 +460,10 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // ...and the guard below waves a request through only for a fork that something MINTS, never for the word alone
           if (capsOf(backend).streamProtocol && data.resume && data.resumeId && !forkMinter) {
             // row B-0848: a terminal that is nobody and may still run this conversation is asked once more, first of all (it may be that conversation's again, or proven to have left it); a Resume that named no machine meets it too, wherever the search above placed the conversation
+            // row B-8656: A RESTART NEVER GOES BACK TO WHAT ITS WINDOW HAS LET GO: pressed on a page that had not heard of it, it ended nothing (src/ws-handler.js pressedOnLeft), and that window lives on: it is shown. Where it has ended since, nothing is started, and that is said
+            { const run = data.restartOf && typeof data.restartOf.run === 'string' ? data.restartOf.run : '', past = run ? STANDING.current().wentPast(run, String(data.resumeId)) : '';
+              if (past === 'lives') { opensThat([run, activeSessions.get(run)]); break; }
+              if (past) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'went-on', resumeId: data.resumeId, i18n: { key: WENT_ON_SINCE }, message: WENT_ON_SINCE })); break; } }
             const mayRunIt = () => WINDOWS.windowMayRun(activeSessions, data.resumeId, nameless ? {} : { on: data.hostId || null });   // (row B-8656: a terminal of a paired machine goes on too: a start for a machine meets those that are there)
             { const may = mayRunIt(); if (may) { try { await STANDING.current().askNow(...may); } catch { } } }
             { try { const due = STANDING.current().paid(String(data.resumeId)); if (due) await due; } catch { } }   // B-574d: what is still owed to it is on disk before the guard below judges it (nothing owed: no turn goes by, for two Resumes of one moment are told apart by their order)

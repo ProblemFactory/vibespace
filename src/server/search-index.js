@@ -288,7 +288,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
       cur = session._searchIx = { epoch: session._normEpoch || 0, mm, from: 0, asks: true, sent: new Set(), walked: new Set(), heal: true, ...(owed && (owed.moves.length || owed.redo.length) ? owed : {}) };
     }
     if (w.cur !== cur) {   // the walk begins: the conversation's, or, between two portions, that of a history laid anew
-      Object.assign(w, { cur, on: false, at: cur.from, low: Infinity, open: new Set(), aside: cur.aside || 0, owedAside: Infinity });
+      Object.assign(w, { cur, on: false, at: cur.from, low: Infinity, open: new Set(), aside: mm.olderDues ? cur.aside || 0 : 0, owedAside: Infinity });   // (row B-8656: a chat that was cleared has none kept, and what it keeps later counts from one again)
       // the open card the cursor stood at has slipped from its place (cards above it went): the look at this walk's end finds it
       const first = (mm.messages || [])[idxOf(mm, cur.from)]; if (cur.heldBy && !(first && first.id === cur.heldBy)) cur.strayed = true;
       cur.walking = true;   // …till a walk of it comes to its end (endWalk)
@@ -302,7 +302,8 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     let chars = 0, looked = 0;
     const full = () => looked >= livePortion.cards || chars >= livePortion.chars || turnClock() - t0 >= livePortion.ms;
     w.took = { out, outCards, rest: asks }; w.asideWas = w.aside;
-    const put = (m) => { const n = putRow(m, out, outCards); chars += n; return n > 0; };
+    const put = (m) => { if (m.beforeClear === true) return false;   // (row B-8656: a word said before the clear is the conversation's before; its own file is read for it)
+      const n = putRow(m, out, outCards); chars += n; return n > 0; };
     while (cur.again && cur.again.length && !(looked && full())) {   // S1: a card whose row's move failed, sent again under its present id (once, whatever the walk says)
       const m = cur.again.shift(); looked++;
       if (mm.messageIndex && !mm.messageIndex.has(m.id)) { keepFor(host + '|' + sid, [m.id]); counts.liveKept = (counts.liveKept || 0) + 1; continue; }   // it left the list while it waited: no card the list does not hold is sent, and its words are the backfill's

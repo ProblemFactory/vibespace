@@ -704,9 +704,9 @@ console.log('⑥ B-54e3: WHERE a helper\'s transcript is, is looked up OFF the h
   const e1 = await spied(DIR6, () => ended(REG, s1, task6(0))), e2 = await spied(DIR6, () => ended(REG, s1, task6(1)));
   ok(looksOf(e1.sync).length === 0 && looksOf(e2.sync).length === 0 && lists(e1.prom) === 1 && has(s1, 0) && has(s1, 1), 'live, two helpers end: no call of this thread on their folder, their rows land', { first: facts(e1), second: facts(e2), rows: shape(s1._artifacts) });
   ok(sides(e1.prom, 'readFile') === N6 && sides(e2.prom, 'readFile') === 0 && sides(e2.prom, 'stat') === N6, `…the first end reads the ${N6} side files, the next asks each one stat and reads none`, { first: facts(e1), second: facts(e2) });
-  const LOOK = '  return look(ends, { ...ctx, sessionId: sid }).catch(() => []);\n';
+  const LOOK = '  return Promise.all(each(look)).then((all) => all.flat(), () => []);\n';
   const ONLOOP = M.load('src/harnesses/helper-transcripts.js', anchored(HSRC, LOOK,   // the disk half of the door as the base had it, for the conversation's own folder
-    "  const dir = path.join(require('os').homedir(), '.claude', 'projects', projDirOf(ctx.cwd), sid, 'subagents');\n  if (!fs.existsSync(dir)) return [];\n"
+    "  const dir = path.join(require('os').homedir(), '.claude', 'projects', projDirOf(ctx.cwd), under(ended[0]), 'subagents');\n  if (!fs.existsSync(dir)) return [];\n"
     + "  const agents = fs.readdirSync(dir).filter((n) => /^agent-[\\w-]+\\.jsonl$/.test(n)).map((n) => ({ file: path.join(dir, n), meta: JSON.parse(fs.readFileSync(path.join(dir, n.replace(/\\.jsonl$/, '.meta.json')), 'utf8')) }));\n"
     + "  return ends.flatMap(({ tuid }) => agents.filter((a) => a.meta.toolUseId === tuid).map((a) => ({ file: a.file, via: { kind: 'subagent', name: nameOf(a.meta) } })));\n", 'the look on the loop'), 'look-on-loop');
   let e3 = null, s3 = null;

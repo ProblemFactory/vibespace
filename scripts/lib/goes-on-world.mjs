@@ -20,9 +20,11 @@ export const outsOf = (grants, nameOf) => { const a = SW.alongIn(grants, nameOf)
 export const told = (text) => GROUPS.filter((g) => String(text).includes(objective(g)));
 export const NOT_CARRIED = 'That one was put in the Task Group "Quay"; this one is not in it. The user can add it there.', STATED_THERE = { name: 'The pier' };
 
+/** whose record a window's facts go to: its own world's. What a group's store says once it is on the disk can come as the next world stands already, and each world has a window of the same name */
+const RECORDS = new WeakMap();
 /** the hub starts anew: the window from its record alone (boot-restore's own two rules), and one that asks which has heard no call yet */
 export const hubAgain = (w, id) => { const s = w.active.get(id), m = JSON.parse(J(w.records.get(s.sockName))), t = { ...s, _nobody: null, _birthBind: null, _nextWaits: false, claudeSessionId: m.claudeSessionId || null, backendSessionId: m.backendSessionId || null, _begunId: m.begunId || null, _letGoThreads: m.letGoThreads || null, _letGoAt: m.letGoAt || null, name: m.name || s.name, _picks: m.picks || { saved: true }, _groupSeenAt: null, _groupSnap: null, _ctxSig: null, ...('savedAtStart' in m ? { _savedAtStart: m.savedAtStart } : {}) };
-  Object.assign(t, MEMBER.startBack(t, m), W.standingBack(t, m), { _startGave: STATED.startGaveOf(m.startGave) }); w.active.set(id, t); w.hubOn(); return t; };
+  Object.assign(t, MEMBER.startBack(t, m), W.standingBack(t, m), { _startGave: STATED.startGaveOf(m.startGave) }); RECORDS.set(t, RECORDS.get(s)); w.active.set(id, t); w.hubOn(); return t; };
 
 /** what is made in here takes its timers from the made-up clock (a paired machine's ladder takes its own as it is made) */
 const onClock = (clk, fn) => { const { setTimeout: st, clearTimeout: ct } = globalThis; globalThis.setTimeout = (f, ms) => ({ n: clk.later(f, ms), unref() { } }); globalThis.clearTimeout = (t) => { if (t) clk.drop(t.n); }; try { return fn(); } finally { globalThis.setTimeout = st; globalThis.clearTimeout = ct; } };
@@ -38,7 +40,7 @@ export function worldsIn(ROOT) {
     const tg = new TaskGroupManager({ dataDir, homeDir: path.join(ROOT, tag, 'home'), ...WIRE.memberNames(active, keyOf), onChange() { } });
     const mount = () => WIRE.mountRoutes({ app, tasks: tg, taskFanout: { mark: () => ({}) }, activeSessions: active, sameToken: (a, b) => a === b, serverSetting: () => undefined, sessionStatusKey: keyOf, spendGuard: null });
     const own = {}, { convOps: mounted } = mount(), convOps = far ? onClock(clk, () => (far.OPS || mounted).forDeps(own)) : O || mounted;   // (the hub's shared ops were made as their file was read, with the computer's own timers: a ladder of theirs would never step here)
-    const keepAt = (sock, facts) => { records.set(sock, { ...(records.get(sock) || {}), ...JSON.parse(J(facts)) }); }, keep = (s, facts) => keepAt(s.sockName, facts);
+    const keepAt = (sock, facts) => { records.set(sock, { ...(records.get(sock) || {}), ...JSON.parse(J(facts)) }); }, keep = (s, facts) => (RECORDS.get(s) || keepAt)(s.sockName, facts);
     let shut = false; const savePicks = (rows) => { if (shut) return null; let n = 0; for (const { key, ...row } of rows) { const next = STATED.picksInto(state, key, row); if (next) { state = { ...state, ...next }; n++; } } return n; };
     const carrySaved = (from, to, how) => { if (shut) return null; const r = STATED.savedInto(state, from, to, how); if (r) state = { ...state, ...r.state }; return r ? { n: r.n, config: r.config } : { n: null, config: {} }; };
     const parts = { carrySaved: carries ? carrySaved : null, tasks: tg, activeSessions: active, getSessionKey: (s) => (idOf(s) ? keyOf(s) : null), membersLanded() { }, listChanged() { if (far && outs.broadcast) outs.broadcast(); }, deviceOf: (h) => (far ? far.deviceOf(h) : null), keepBegun: (s) => keep(s, { begunId: s._begunId }), keepStart: keep, keepPicks: (s, picks) => keep(s, { picks }), savePicks, picksLanded: async () => true, userState: () => { if (shut) throw Object.assign(new Error('the list is held'), { code: 'store_unread' }); return state; } }; mounted.provide(parts); if (O) O.provide(parts); Object.assign(own, parts);
@@ -50,12 +52,12 @@ export function worldsIn(ROOT) {
       sessionStatus: { snapshot: () => ({}), get: () => null, consumeNotice: () => null, consumeNotices: () => [], pendingNotices: () => [], rekey() { }, clear: () => null, setByUser: () => null, setByAgent: () => ({ state: 'working' }), history: () => [] },
       SessionStatusManager: { renderNotice: () => '', renderNotices: () => '' }, userTodos: { rekey() { }, forSession: () => [], resolveByAgent: () => null, add: () => ({ id: 'x', text: 'q' }) } });
     const gid = Object.fromEntries(GROUPS.map((g) => [g, tg.create({ title: g, objective: objective(g) }).id]));
-    /** a terminal as its create leaves it, its first conversation known and begun there; `gave`: the name its form stated; `fresh`: its program has just started, and its lock alone names the first one */
-    const open = (id, { into = ['Harbour', 'Lighthouse'], gave = null, name = 'Session 1', account = null, saved = {}, fresh = false, host = null } = {}) => {
+    /** a terminal as its create leaves it, its first conversation known and begun there; `gave`: the name its form stated; `fresh`: its program has just started, and its lock alone names the first one · `mode: 'chat'` (scripts/test-cleared-chat.mjs): a chat */
+    const open = (id, { into = ['Harbour', 'Lighthouse'], gave = null, name = 'Session 1', account = null, saved = {}, fresh = false, host = null, mode = 'terminal' } = {}) => {
       const wrapper = ++pid, program = ++pid, w = pc.put(wrapper, 1), p = { ...pc.put(program, wrapper), file: 'c1' }, shell = { ...pc.put(++pid, program), file: 'b0' }, born = clk.now() - 60000, runs = cid(id), own = fresh ? null : runs, groups = into.map((g) => gid[g]), owes = groups.length ? { groupId: groups[0], groupIds: groups, by: null } : null;
-      const s = { backend: 'claude', mode: 'terminal', host, ...(host ? { _agentdSession: true } : {}), sockName: 'cw-' + id, name: gave && gave.name ? gave.name : name, _nameExplicit: name !== 'Session 1' || !!(gave && gave.name), createdAt: born, cwd, agentToken: 'vsst_' + id, claudeSessionId: own, backendSessionId: own, _begunId: own, _begunNot: null, _letGoThreads: null, _nobody: null,
+      const s = { backend: 'claude', mode, host, ...(host ? { _agentdSession: true } : {}), sockName: 'cw-' + id, name: gave && gave.name ? gave.name : name, _nameExplicit: name !== 'Session 1' || !!(gave && gave.name), createdAt: born, cwd, agentToken: 'vsst_' + id, claudeSessionId: own, backendSessionId: own, _begunId: own, _begunNot: null, _letGoThreads: null, _nobody: null,
         _initialGroupId: groups[0] || null, _initialGroupIds: groups, _birthBind: owes, _startGave: gave, _picks: gave ? { ...gave } : { saved: true }, _nextWaits: false, _accountId: account, clients: new Map(), wrapper, program, chain: [shell, p, { ...w, file: 'd0' }] };
-      pc.lock(program, runs, { startedAt: born + skew }); if (own) pc.talk(own, { at: born + skew + 2000, changed: born + skew + 9000 }); active.set(id, s); state = { ...state, ...saved };
+      pc.lock(program, runs, { startedAt: born + skew }); if (own) pc.talk(own, { at: born + skew + 2000, changed: born + skew + 9000 }); active.set(id, s); RECORDS.set(s, keepAt); state = { ...state, ...saved };
       keep(s, { webuiSessionId: id, backend: 'claude', createdAt: born, claudeSessionId: own, backendSessionId: own, begunId: own, taskIds: groups, startGave: gave, startOwes: owes }); convOps.settleBirthGroups(); return s;
     };
     const press = (route, req = {}) => new Promise((resolve, reject) => {

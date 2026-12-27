@@ -99,6 +99,7 @@ export function notesAfterBlocks(html) {
 import { mcpParts } from './chat-run-summary.js';
 import { chatLinkOf, settingLinkOf, vsLinkOf } from './card-doors.js'; // lane card-door-in-chat: THE boundary — the chat's own links only, never a card's door; lane setting-doors pick 1: a link to one setting opens it
 import { splitLinks, hrefTarget, markOf, targetOfMark, runRe as vsRunRe, runFloor as vsRunFloor, hasScheme as hasVsScheme, MARK_PREFIXES as VS_MARKS } from '../internal-link.js'; // PURE (CJS): THE scheme's ONE grammar — every target (settings, conversation, desktop), the marks, the runs
+import { clearedLineHtml, CLEARED_LINE_CLASS } from './chat-cleared.js'; // row B-8656: the line between two conversations of one chat
 import { vsLinkHtml, pressInternalLink, internalLinkMenu, pressOwnCard, ownCardHere } from './internal-link-door.js'; // lane login-request-card piece 1: THE drawing of a conversation / desktop link + the page's door (registered at boot)
 import { isSettingKey } from './settings-schema.js'; // lane setting-doors pick 1: THE client's schema test — a link only when the key IS a row
 import { assistantNoteOf, noteSentence, toolResultSentence } from './chat-run-summary.js'; // lane S3: text addressed to the ASSISTANT is a note, harness bookkeeping in a tool result is a sentence
@@ -2512,9 +2513,11 @@ class ChatRenderers {
         : b.say === 'per-turn-effort-off' ? escHtml(t('The API stopped taking the effort per turn — from now on, changing the effort rewrites the prompt cache (its next request pays the full cache write)'))
         : b.say === 'record-not-read' ? escHtml(t('A record of {mib} MiB is not shown here: it is too large to read. The messages before and after it are shown.', { mib: p.mib == null ? '?' : String(p.mib) }))
         : b.say === 'copy-stands' ? escHtml(copyStandsWords(p, this._machineName(p.host)))
+        : b.say === 'cleared' ? clearedLineHtml(p, this.backend || 'claude')
         : b.say === 'earlier-not-here' ? escHtml(earlierNotHereWords(p)) : null;   // B-8dcf ① · 主开发 r9142 (2): a record past the line bound
       const auto = b.say === 'bypass-auto-allow' ? bypassLineWords(p) : b.say === 'attachments-missing' ? attachmentsMissingWords(p) : b.say === 'writes-lost' ? writesLostWords(p) : b.say === 'mode-table-missing' ? modeTableMissingWords(p) : null; // lane bypass-no-prompts · lane record-oracle-2-1-296 · lane cli-2-1-319-records
-      el.innerHTML = `<span class="chat-system-text" title="${escHtml(auto ? auto.title : t('Harness message · {level}', { level: lv }))}">${lv === 'warning' ? UI_ICONS.alert : UI_ICONS.info || ''} ${ours ?? (auto ? escHtml(auto.text) : escHtml(b.text || ''))}</span>`;
+      if (b.say === 'cleared') el.classList.add(CLEARED_LINE_CLASS);
+      el.innerHTML = `<span class="chat-system-text"${b.say === 'cleared' ? '' : ` title="${escHtml(auto ? auto.title : t('Harness message · {level}', { level: lv }))}"`}>${lv === 'warning' ? UI_ICONS.alert : UI_ICONS.info || ''} ${ours ?? (auto ? escHtml(auto.text) : escHtml(b.text || ''))}</span>`;
       return { el, sideEffect: null };
     }
     // THE SAFETY STOP (lane classifier-stop-card): a classifier stopped the
@@ -3915,6 +3918,7 @@ class ChatRenderers {
   /** Set up delegated click handler on message list for links/paths */
   setupLinkHandler() {
     const isTouch = this.app?.isTouch || this.app?.isMobile;
+    const opensOf = (el) => (el.closest(`.${CLEARED_LINE_CLASS}`) ? { opens: { name: el.textContent, ...this._sessionCtx() } } : {});   // row B-8656: the line of a cleared chat, pressed or by the menu's «Go»
     this._messageList.addEventListener('click', (e) => {
       // Our .chat-link spans and the markdown's bare <a> tags (chatLinkOf). A card's door (a classed anchor: the Outbox
       // card's ⤓ / file name, a file card's link) does its own act (lane card-door-in-chat — the owner's ⤓ said
@@ -3922,7 +3926,7 @@ class ChatRenderers {
       const setting = settingLinkOf(e.target);   // lane setting-doors pick 1: a link to one setting OPENS it (a click, a tap) — no copy, no menu
       if (setting) { e.preventDefault(); e.stopPropagation(); this._openSettingLink(setting.dataset.setting); return; }
       const vs = vsLinkOf(e.target);   // lane login-request-card piece 1: a link to a conversation / desktop GOES (the page's door) — it only navigates
-      if (vs) { e.preventDefault(); e.stopPropagation(); const plan = pressInternalLink(vs.dataset.vsKind, vs.dataset.vsRef, { x: e.clientX, y: e.clientY, el: vs }); this._linkOp(vs.dataset.vsKind, plan ? `press:${plan}` : 'press', vs.dataset.vsRef); return; }
+      if (vs) { e.preventDefault(); e.stopPropagation(); const plan = pressInternalLink(vs.dataset.vsKind, vs.dataset.vsRef, { x: e.clientX, y: e.clientY, el: vs, ...opensOf(vs) }); this._linkOp(vs.dataset.vsKind, plan ? `press:${plan}` : 'press', vs.dataset.vsRef); return; }
       const link = chatLinkOf(e.target);
       if (!link) return;
       e.preventDefault();
@@ -3953,7 +3957,7 @@ class ChatRenderers {
       if (vsl || setl) {
         e.preventDefault(); e.stopPropagation();
         const el = vsl || setl, kind = vsl ? vsl.dataset.vsKind : 'setting', ref = vsl ? vsl.dataset.vsRef : setl.dataset.setting;
-        internalLinkMenu(kind, ref, { x: e.clientX, y: e.clientY }, (w) => this.flashLink(el, w));
+        internalLinkMenu(kind, ref, { x: e.clientX, y: e.clientY, ...opensOf(el) }, (w) => this.flashLink(el, w));
         return;
       }
       const link = chatLinkOf(e.target);   // a card's door keeps the browser's own menu (Save link as…)
@@ -4244,7 +4248,7 @@ class ChatRenderers {
   addForkBtn(el, msg) {
     if (!this._onFork) return;
     if (!backendFeatureCaps(this.backend).forkAtMessage) return;
-    if (msg.role !== 'assistant' || !msg.uuid) return;
+    if (msg.role !== 'assistant' || !msg.uuid || msg.beforeClear === true) return;
     if (typeof this.sessionId === 'string' && this.sessionId.startsWith('sub-')) return;
     const btn = document.createElement('button');
     btn.className = 'chat-open-editor-btn chat-fork-btn';

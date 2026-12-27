@@ -2464,6 +2464,10 @@ function processLine(line) {
     scheduleMeta();
   }
 
+  // A CLEAR (row B-8656; a plan accepted with a fresh start is one too): the next conversation has neither the goal nor the steps of the one before it. A goal
+  // the CLI carries on is written in the new transcript, and the hub reads it there
+  if (msg.type === 'conversation_reset') { Object.assign(meta, { goal: null, goalStatus: null, goalSetAt: null, goalElapsed: 0, goalTokensUsed: 0, todos: [], clearedAt: Date.now() }); scheduleMeta(); }
+
   // Track todos: TodoWrite tool_use in assistant messages
   if (msg.type === 'assistant' && msg.message?.content) {
     const blocks = Array.isArray(msg.message.content) ? msg.message.content : [];

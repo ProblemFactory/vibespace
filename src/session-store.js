@@ -15,7 +15,7 @@ const PI = require('./proc-identity.js');   // B-55ac: the start a running row c
 // process-tree facts this sweep used to buy with one child process per item.
 const { isCliProcess, hasProcfs, readPpid, readChildPids } = require('./cli-identity.js');
 const { readJsonlTail } = require('./adapters/codex');
-const { wentOnIn } = require('./window-conversation.js');   // row B-8c35: a window's program can run another conversation than the window holds
+const { wentOnIn, sinceCleared, sideSince } = require('./window-conversation.js');   // row B-8c35: a window's program can run another conversation than the window holds
 // A test suite's synthetic transcript is never a conversation (see the essay
 // in src/fixture-guard.js — one declaration, shared with the usage walk).
 const { isFixtureProjectDir, isFixtureSid } = require('./fixture-guard.js');
@@ -1875,6 +1875,7 @@ class SessionMessages {
     if (this._all) return;
     const session = this._session;
     const historySessionId = this._ringOnly ? null : getHistorySessionId(session);   // STAGE B: a ring-only reader names no transcript
+    this.readId = historySessionId;   // whose file these records are (readOfAnother, row B-8656)
     // a reader handed its entry (rawAsync's kept facts, readOwn's own list) takes that one; every other parse finds its own
     const jsonl = historySessionId ? (this._takenEntry ? this._takenEntry.messages : parseSessionJsonl(historySessionId, session.cwd, session.host || '')) : [];
     // B-437e files tier (r1247): whether these records reach back to the transcript's FIRST byte — a transcript past the tail
@@ -1939,7 +1940,7 @@ class SessionMessages {
       if (hitU !== undefined || !msg.message?.id) return hitU;
       return this._everyPlace ? jsonlPos.idx('m:' + msg.message.id) : jsonlPos.placeFrom('m:' + msg.message.id, begin, passed);
     };
-    const parsed = bufferRecordsOf(session, buffer, kept, (rec) => KC.resolveRecord(rec, kept, (m) => console.warn(`[kept] ${this._sessionId || 'a session'}: ${m}`)));
+    const parsed = sinceCleared(bufferRecordsOf(session, buffer, kept, (rec) => KC.resolveRecord(rec, kept, (m) => console.warn(`[kept] ${this._sessionId || 'a session'}: ${m}`))), session);   // (row B-8656: a chat that was cleared: from the clear on)
     // A ROTATED buffer can start with unmatched stdout-only records from mid-
     // history; anchor those just before the first matched record (not at the
     // very start) — much closer to their true position.
@@ -2122,6 +2123,11 @@ class SessionMessages {
    *  below) forgets them here and parses the transcript. The status readers (chatStatus, activePendingPermissions, taskState) take what it holds */
   _whole() { this._letFactsGo(); this._ensureParsed(); }
   _letFactsGo() { if (!this._thin) return; this._thin = false; this._all = null; this._handed = null; this._display = null; this._residentStart = null; this._startsIn = null; this._taskState = undefined; }
+  /** row B-8656: THE WINDOW HAS LET GO THE CONVERSATION THIS READER READ (a chat was cleared while its attach waited): these records are that one's file, never drawn as the next one's. → true: let go here too, and read anew at the next ask */
+  readOfAnother() {
+    const s = this._session; if (!this._all || !this.readId || !s || !Array.isArray(s._letGoThreads) || !s._letGoThreads.includes(this.readId) || getHistorySessionId(s) === this.readId) return false;
+    this._thin = true; this._letFactsGo(); this._wrapperMeta = undefined; return true;
+  }
   tail(n = 50) { this._whole(); return this._display.slice(-n); }
   slice(offset, limit) { this._whole(); return this._display.slice(offset, offset + limit); }
   all() { this._whole(); return this._display; }
@@ -2416,7 +2422,7 @@ class SessionMessages {
 
   taskState() {
     if (this._taskState !== undefined) return this._taskState;
-    const wMeta = this.wrapperMeta();
+    const wMeta = sideSince(this.wrapperMeta(), this._session && this._session._letGoAt);
     if (wMeta?.tasks || wMeta?.todos) {
       const base = { tasks: wMeta.tasks || {}, todos: wMeta.todos || [] };
       // An EMPTY todos array in wrapper meta must not short-circuit the scan —

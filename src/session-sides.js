@@ -20,7 +20,8 @@
 //   owed-again  what the window's start gave: owed to the next conversation as it was to the first
 //   carried     the next conversation keeps it, and it is saved under the new id
 //   released    given back to the conversation that was left, BEFORE the window goes on
-//   chat        a chat's row decides it; a terminal has nothing here
+//   chat        a chat's row decides it (CHAT_SIDE, CHAT below); a terminal has nothing here
+// A CHAT WHOSE PROGRAM GOES ON (a clear, a plan accepted with a fresh start) is asked with `{ chat: true }`: it answers as a terminal does, but where one of those two says otherwise.
 // An OLDER conversation brought back in the window is another matter (step two): the fields whose own value would have to be read back by its
 // id are listed in OLDER_READS, and nothing reads that list yet.
 //
@@ -118,6 +119,30 @@ const NEXT = {
   name: ['anew', "none was given to it: the window's plain name, unless one is among what the start still owes"],
 };
 
+/** A CHAT THAT GOES ON (row B-8656). Its program says it in the middle of its own stream, and what that stream holds is still so: the running turn goes on (a plan accepted with a fresh start is in the middle of one), and what is
+ *  drawn stays as it is until the window is drawn anew. What still runs, or waits for a person, is the program's and not the conversation's */
+const CHAT_SIDE = { turn: 'stays', history: 'stays' };
+/** …and the fields that differ in a chat from what the lists above say, each with its reason */
+const CHAT = {
+  _taskRecords: ['running', 'the helpers and tasks that still run stay with the window, for they run on and their cards go on changing; those that ended are the one\'s that was left'],
+  _noticeCards: ['running', "VibeSpace's own notices: one that still waits for a press stays, for the act is the person's; the others were said in the one that was left"],
+  _helperArtifacts: ['stays', 'the helpers\' runs by the call that started each: one that still runs ends in this window'],
+  _helperAskedAt: ['stays', 'a question that is open can still be answered, for the program waits for it'], _helperAskedAtKey: ['stays', 'the same map, as it was last written'],
+  _convFacts: ['stays', 'what the program keeps in the background: it goes on with it'],
+  _takenSends: ['stays', "the page's own sends that the window's door took: a page that asks after one asks this window"],
+  _draftEditAt: ['stays', "when a person last typed in the window's box"], _moveHold: ['stays', 'a press that holds the doors takes that off by itself, on every way it ends'],
+  _vcs: ['stays', 'the branch of the folder the program works in'],
+  // the places in the file of the one that was left
+  _residentStart: ['empty', 'where in the file of the one that was left the drawn list begins'], _historyFloor: ['empty', 'the same place, as a floor'], _floorWordless: ['empty', 'it was said of that floor'],
+  _rewindOut: ['ended', 'a rewind that was asked for goes back to a message of the one that was left'],
+  // the copy of a paired machine's file: the next one has a file of its own
+  _copyStood: ['empty', "it was said of the other one's copy"], _copyPaged: ['empty', "it was said of the other one's copy"], _copyLet: ['empty', "it was said of the other one's copy"], _copyMark: ['empty', "it was said of the other one's copy"],
+  _heldPeerCards: ['empty', 'cards that wait for the first drawing of the one that was left'],
+  _historyNotLoaded: ['empty', "why the older part of the other one's file is not drawn: the next one has none"], _historyNotLoadedInfo: ['empty', "the same cause, told in full"],
+};
+/** …and of the record's names with no live field (`costKept`: what the process had run up is taken off it, src/cost-segments.js costBegins) */
+const CHAT_RECORD = { mainAskedAt: 'stays', costKept: 'anew' };
+
 /** THE RECORD'S NAMES (data/session-meta), each with the live field it keeps. Its side and what becomes of it are THAT FIELD'S: one fact, one side. */
 const RECORD = {
   name: 'name', nameExplicit: '_nameExplicit', purpose: '_purpose', cwd: 'cwd', spawnModel: '_spawnModel', modelLeft: '_modelLeft', cpuNice: '_cpuNice', autoResume: '_autoResume', agentdPipe: 'agentdPipe', host: 'host',
@@ -165,13 +190,13 @@ for (const side of SIDES) for (const f of [...FIELDS[side], ...PLAIN[side]]) if 
 
 /** The side of a live field (or a plain name) → one of SIDES, or null: it is in no list. */
 const sideOf = (field) => SIDE_OF.get(field) || null;
-/** What becomes of a live field at an own next conversation → a word of the head, or null. */
-const nextOf = (field) => (Object.hasOwn(NEXT, field) ? NEXT[field][0] : SIDE_NEXT[sideOf(field)] || null);
+/** What becomes of a live field at an own next conversation → a word of the head, or null. `chat`: of a chat's window (…'running': what still runs stays, the rest is emptied). */
+const nextOf = (field, { chat = false } = {}) => (chat && Object.hasOwn(CHAT, field) ? CHAT[field][0] : Object.hasOwn(NEXT, field) ? NEXT[field][0] : (chat && CHAT_SIDE[sideOf(field)]) || SIDE_NEXT[sideOf(field)] || null);
 /** The record's name → {side, next, field}: its live field's own answer, or its row in RECORD_ONLY; null = in no list. */
-function recordOf(name) {
-  if (Object.hasOwn(RECORD, name)) { const field = RECORD[name]; return { side: sideOf(field), next: nextOf(field), field }; }
-  if (Object.hasOwn(RECORD_ONLY, name)) { const [side, next] = RECORD_ONLY[name]; return { side, next, field: null }; }
+function recordOf(name, { chat = false } = {}) {
+  if (Object.hasOwn(RECORD, name)) { const field = RECORD[name]; return { side: sideOf(field), next: nextOf(field, { chat }), field }; }
+  if (Object.hasOwn(RECORD_ONLY, name)) { const [side, next] = RECORD_ONLY[name]; return { side, next: (chat && Object.hasOwn(CHAT_RECORD, name) && CHAT_RECORD[name]) || next, field: null }; }
   return null;
 }
 
-module.exports = { SIDES, FIELDS, PLAIN, SIDE_NEXT, NEXT, RECORD, RECORD_ONLY, OLDER_READS, sideOf, nextOf, recordOf };
+module.exports = { SIDES, FIELDS, PLAIN, SIDE_NEXT, NEXT, CHAT_SIDE, CHAT, CHAT_RECORD, RECORD, RECORD_ONLY, OLDER_READS, sideOf, nextOf, recordOf };

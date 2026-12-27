@@ -349,7 +349,7 @@ function normalizeOpen(x, plugin) {
 const { ACTION_IDENTITY } = require('./foryou-actions.js');
 const { ROW_OF } = require('./foryou-actions.js'); // the registry's declared rows: the load's ask rung reads which file files an action (lane artifacts-by-intent r7)
 const { isDecisionRow, endsOf, OUTCOME_ENDS, RUN_CMD_BODY_MAX, RUN_CMD_MAX } = require('./foryou-actions.js');   // lane wake-approve-card r2: THE registry's decision rows (r3: each row's own ends; r8: a producer's outcome-in-the-fact settle, the run card's ONE bound)
-const { isPointer, isHidden, HIDDEN_BY, producerRefusal, savingRefusal } = require('./foryou-actions.js');   // lane wake-approve-card r3: THE registry's pointers
+const { isPointer, isHidden, isParkedAsk, HIDDEN_BY, producerRefusal, savingRefusal } = require('./foryou-actions.js');   // lane wake-approve-card r3: THE registry's pointers
 /** A DECISION ROW HAS TWO VERBS (lane wake-approve-card, acceptance round 2 — the registry's DECISION_ROWS: a `decide:
  *  'person'` row that draws its own verbs — the wake request; r3: the vault's run ask and paste request, the hub-act ask). Its item leaves 'open' only by
  *  its decision (`allowed` / `denied` / `always` / `stored`, the person door's engine) or its own end (`expired`, a held ask's
@@ -1650,6 +1650,15 @@ class UserTodoManager {
     }
     if (moved) { this._save(); this._notify(); }
     return moved;
+  }
+  /** AN APPROVAL OR A QUESTION THAT A WINDOW'S PROGRAM WAITS FOR (main-ask, helper-ask) is that window's, whichever conversation it holds: where it goes on with another one (a chat that is cleared while a helper asks, row B-8656) the item goes along to `toKey`, for there its card can be answered, and there it is
+   *  closed. One that a person hid goes too, or it would be filed once more; what is over stays where it was → how many went */
+  parkedAsksTo(sessionId, toKey) {
+    this._refuseUnread('moving items to another conversation');
+    const its = this._state.items.filter((i) => isParkedAsk(i) && i.action.sessionId === sessionId && i.sessionKey !== toKey && (i.status === 'open' || (isHidden(i) && !i.clearedAt)));
+    for (const i of its) i.sessionKey = toKey;
+    if (its.length) { this._save(); this._notify(); }
+    return its.length;
   }
   /** row B-f2a0 (主开发 r17366): THE ITEMS FOLLOW EVERY CHANGE OF A CONVERSATION'S ID that they have not followed yet (src/server/id-changes-store.js), no further than `upTo`; the number of the last
    *  one stands beside them (`followed`), in the same write. A job's items stand under `claude:<id>` whatever program its conversation runs (jobs-wiring notifyUser: a job's record names

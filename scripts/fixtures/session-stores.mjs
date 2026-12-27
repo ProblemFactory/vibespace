@@ -76,6 +76,7 @@ export const STORES = [
   ['src/session-store.js', '_bufRecsOf', 'chat', "a chat's ring, parsed"],
   ['src/turn-carry.js', 'ownerIds', 'released', "whose a staged delivery is: the live object's own number, the same after a going-on, so the staged ones go back first (the session's `_carry`)"],
   ['src/server/window-standing.js', 'KEPT', 'window', 'the window itself: its program, when it was last heard, its chain of looks, and the start call told on two facts: kept across a going-on, for it is what judges one'],
+  ['src/server/window-standing.js', 'OVER', 'window', 'what an ended window had let go, by its own id, for a minute', 'by hand'],
   ['src/ws-handler.js', 'endedConvs', 'window', 'an ended session, by its own id'],
   ['src/ws-handler.js', 'attachedSessions', 'window', 'what one page shows'],
   ['server.js', 'activeSessions', 'window', 'the list of the live sessions itself'],

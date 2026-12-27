@@ -6,6 +6,7 @@ import { copyText, escHtml, showToast, showConfirmDialog, collectDroppedFiles, s
 import { installChatSeek } from './chat-view-seek.js';
 import { installChatPicture } from './chat-picture.js';   // 主开发 r16897 (2a prime): the old cards stay while the reader's page is on its way
 import { installChatFloor } from './chat-floor.js';   // E8 cut (ii): the hub's list may begin later than the conversation
+import { installChatCleared, isClearedLine, beforeClearWords } from './chat-cleared.js';   // row B-8656: a chat that was cleared goes on with a new conversation
 import { installChatPlace } from './chat-place.js';   // 主开发 r16897 (2a): where a reader stands, kept over a redraw
 import { turnWaitStep, turnSeq } from '../desktop-switch.js'; // lane phone-take-photo r2/r3 (主开发 ①): the finished turn's mark, the same on every client, ended by the turn sequence (PURE)
 import { metric, track } from './telemetry-client.js';
@@ -1897,7 +1898,7 @@ class ChatView {
     if (this._canPaginate && !ringSlab) this._initGapMinimap();
   }
   loadHistory(messages, totalCount, isStreaming, meta) {
-    const _t0 = performance.now();
+    const _t0 = performance.now(); this._clearedAway?.(messages, meta);   // (row B-8656: before anything of `meta` reaches the bar)
     // RECONNECT NO-OP (inc-mtd2pg6x "刚刚又卡死了", 2.369.2): a ws reconnect
     // re-attaches EVERY session and each attach used to rebuild its window's
     // whole DOM — N windows × hundreds of messages synchronously = a multi-
@@ -3272,6 +3273,7 @@ class ChatView {
   _forkFromMessage(uuid, msg) {
     const { backend, backendSessionId, cwd, host } = this._getSessionIds();
     if (!backendFeatureCaps(backend).forkAtMessage) return;
+    if (msg?.beforeClear === true) { showToast(beforeClearWords(), { type: 'info', duration: 8000 }); return; }   // (a button drawn before the clear, pressed before the window is drawn anew)
     if (!backendSessionId || !uuid) { showToast(t('Session id not known yet — try again after the first reply'), { type: 'error' }); return; }
     const cut = forkCutOf(this._messages, msg);   // the program finds the message by its id in what it holds
     if (cut === 'taken') { showToast(t('A rewind took this message back: the agent no longer holds it, so no fork can start from it.'), { type: 'error', duration: 8000 }); return; }
@@ -3386,7 +3388,7 @@ class ChatView {
       if (msg.role !== 'tool') items.push({ label: t('Open in editor'), action: () => this._renderers.openInTempEditor(text) });
     }
     const backend = this.winInfo?.backend || this.winInfo?.titleMeta?.backend || 'claude';
-    const canFork = !this._readOnly && backendFeatureCaps(backend).forkAtMessage && msg.role === 'assistant' && !!msg.uuid
+    const canFork = !this._readOnly && backendFeatureCaps(backend).forkAtMessage && msg.role === 'assistant' && !!msg.uuid && msg.beforeClear !== true
       && !(typeof this.sessionId === 'string' && this.sessionId.startsWith('sub-'));
     if (canFork) items.push({ label: t('Fork from here'), action: () => this._forkFromMessage(msg.uuid, msg) });
     // «Rewind to here» (B-437e): the hover button's gate to the letter (chat-renderers addRewindBtn)
@@ -3683,7 +3685,7 @@ class ChatView {
     // bar's click silently no-ops (real user report).
     const spec = this.winInfo?._openSpec || {};
     const backend = match?.backend || spec.backend || 'claude';
-    const backendSessionId = match?.backendSessionId || match?.sessionId || spec.backendSessionId || null;
+    const backendSessionId = this._idSinceClear(match?.backendSessionId || match?.sessionId || spec.backendSessionId || null);
     return { backend, backendSessionId, claudeId: legacyIdFor(backend, backendSessionId), cwd: match?.cwd || spec.cwd || '', host: match?.host || specHost };
   }
 
@@ -5997,7 +5999,7 @@ class ChatView {
     this._trace('noEarlier', { st: Math.round(this._messageList?.scrollTop || 0), ws: this._windowStart, total: this._total, probeFailed: this._gapProbeFailed ? 1 : 0, lineStands: lineStands ? 1 : 0 });
     // 主开发 r8097 (L1): a window whose history is NOT LOADED says so in its line, and nothing else: there is no history above it for
     // «earlier» to mean anything — no retry row (one line, one press: the line's own, and the page's re-ask), no «No earlier messages»
-    if (lineStands) return;
+    if (lineStands || this._clearedAtTop()) return;
     // E1 (主开发 r7068 / r7081): «No earlier messages» only where the START IS KNOWN — a probe that failed knows nothing: the retry
     // row with its cause (a code word's own sentence), and Retry probes again
     if (this._gapProbeFailed && !this._atStart) { this._showHistoryStatus(this._probeFailedWords(this._gapProbeFailed.code), { kind: 'error', code: this._gapProbeFailed.code, about: 'start', retry: () => { this._gapProbeFailed = null; this._noEarlierSaid = false; this._initGapMinimap({ press: true }); if (this._startUnknown()) this._awaitStart(0); } }); return; }   // …and the press gets what it asked for, or its row again
@@ -6415,6 +6417,7 @@ class ChatView {
         this._noteEndedForkOf(op.message);   // r13471: the ended-fork notice, drawn or only counted
         this._onCreateMessage(op.message, op.before ? op : null);
         this._noteRecordKind(op.message);
+        if (!drawnBefore && isClearedLine(op.message)) this._clearedHere(op.message);
         if (op.message?.noticeKind === 'artifact') this._onArtifactCard(op.message, true); // lane artifacts-model: the LIVE birth (auto-open + the chip)
         // a harness with no server model facts: its LIVE init names the model (never a drawn record) — AFTER the dedup, as master's drawn
         // init did (round 11): a replayed copy of an init this view already drew never moves the chip back to an older model
@@ -7261,26 +7264,32 @@ class ChatView {
    *  flushes before --resume). */
   _restartWithPermission(mode) {
     if (this._endedFork || this._forkHold) return;   // 主开发 r13606 S4 / r13614 L2: an ended (or held) fork's window restart-resumes nothing (it would resume the source)
+    const row = this.app._rowOfWindow?.(this.sessionId); if (row?.standing) { this.app._restartId(row, '', { exact: true }); return; }   // row B-8656: cleared, and its new conversation is not held yet: why is said, and nothing ends
     const ids = this._getSessionIds();
     const backendSessionId = ids.backendSessionId || this.winInfo?._openSpec?.backendSessionId;
     const cwd = ids.cwd || this.winInfo?._openSpec?.cwd || '';
     if (!backendSessionId || !cwd || this.app._isWaitingFork?.(this.sessionId)) { showToast(t('Session id not known yet — try again after the first reply'), { type: 'error' }); return; }   // row B-34bd: a waiting fork shows its source's
     if (this.app._forkHolds?.({ backend: ids.backend, id: backendSessionId, hostId: ids.host, except: this.sessionId, mode: 'chat', go: () => { if (!this._disposed) this._restartWithPermission(mode); } })) return;
-    this._persistSessionConfig({ permission: mode, permissionByHand: mode }, { names: true });   // row B-4492: a person said yes to it
-    const backend = ids.backend || 'claude';
-    const name = this.app.sidebar?.getCustomName?.({ backend, backendSessionId }) || this.winInfo?.name || t('Session');
-    const winId = this.winInfo?.id, killed = this.sessionId;
-    const winBounds = winId ? this.app._snapshotWinBounds?.(this.app.wm.windows.get(winId)) : undefined;
     const at = this.app?._openStartNow?.();   // B-c87d r671: the restart's start is its press, read before the kill and the flush's wait
-    this.app.killSession(this.sessionId, backendSessionId);
-    setTimeout(() => {
-      if (!this._ownsWindow()) return; // its window went (or was re-made) during the flush — a disposed view never acts (r3 N4)
-      // the window is the row: resumeSession re-opens it as itself (r2 N1) — the killed session is the one it replaces
-      this.app.resumeSession(backendSessionId, cwd, name, {
-        mode: 'chat', backend, backendSessionId, fromWin: this.winInfo?.id || winId, excludeWebuiId: killed || undefined,   // the id read after the wait (r2355)
-        hostId: ids.host || undefined, winBounds, permission: mode, openAt: at,
-      });
-    }, 900); // let the CLI flush its transcript before --resume
+    const restart = () => {
+      this._persistSessionConfig({ permission: mode, permissionByHand: mode }, { names: true });   // row B-4492: a person said yes to it
+      const backend = ids.backend || 'claude';
+      const name = this.app.sidebar?.getCustomName?.({ backend, backendSessionId }) || this.winInfo?.name || t('Session');
+      const winId = this.winInfo?.id, killed = this.sessionId;
+      const winBounds = winId ? this.app._snapshotWinBounds?.(this.app.wm.windows.get(winId)) : undefined;
+      this.app.killSession(this.sessionId, backendSessionId);
+      setTimeout(() => {
+        if (!this._ownsWindow()) return; // its window went (or was re-made) during the flush — a disposed view never acts (r3 N4)
+        // the window is the row: resumeSession re-opens it as itself (r2 N1) — the killed session is the one it replaces
+        this.app.resumeSession(backendSessionId, cwd, name, {
+          mode: 'chat', backend, backendSessionId, fromWin: this.winInfo?.id || winId, excludeWebuiId: killed || undefined,   // the id read after the wait (r2355)
+          hostId: ids.host || undefined, winBounds, permission: mode, openAt: at,
+        });
+      }, 900); // let the CLI flush its transcript before --resume
+    };
+    if (!row || !this.app._goesOnByItself?.(row)) { restart(); return; }
+    // row B-8656: this page may not have heard of a clear yet: the hub says which conversation the window runs, before anything of it is saved or ended
+    this.app._restartId(row, backendSessionId, { exact: true }).then((id) => { if (id && !this._disposed && !this._endedFork && !this._forkHold) restart(); });
   }
 
   /** row B-4492: the default extra args may start it in another mode than the one a restart asks for: said with the question */
@@ -9238,7 +9247,7 @@ class ChatView {
       }
       // …and a cut this view missed (B-437e): the catch-up below fetches what came after, and strikes none of the cards that stand here. The slab shows it on a card of both, or the hub
       // says its number (`cutSeq`): a window far above the slab, or a page of the older part, shares no card with it (a rewind goes above the floor too)
-      const missedCut = Array.isArray(msg.messages) && ((msg.cutSeq > this._lastSeq && msg.normEpoch === this._seqEpoch) || msg.messages.some((m) => m && m.rewound && this._messages.some((x) => x && x.id === m.id && !x.rewound)));
+      const missedCut = Array.isArray(msg.messages) && ((msg.cutSeq > this._lastSeq && msg.normEpoch === this._seqEpoch) || msg.messages.some((m) => m && m.rewound && this._messages.some((x) => x && x.id === m.id && !x.rewound)) || this._clearedSince?.(msg) === true);   // (…nor a clear, row B-8656: what stands here is another conversation's)
       if ((this._seqPoisoned || missedCut) && Array.isArray(msg.messages)) {
         try { this._trace('reattach:heal', { n: msg.messages.length, total: msg.totalCount }); } catch { }
         if (!this._holdPicture?.(msg)) this._fullViewReset(msg);
@@ -9500,6 +9509,7 @@ class ChatView {
     if (this._ofAgent) this._residentGen = (this._residentGen || 0) + 1;   // B-1309 step A: a jump that is out was asked by the places of the slab before, another list's: it is dropped, and any other lands as ever
     this._ofAgent = false;   // …and this slab is the hub's
     this._resetGapAfterJump();
+    if (this._clearedAway?.(msg.messages, msg)) this._listOther = true;   // (row B-8656: cleared while this page was away)
     if (this._listOther) { this._listOther = false; this._forgetCopy?.(); } else if (this._reopened || !msg.normEpoch || msg.normEpoch !== this._drawnEpoch) { this._forgetResident?.(); this._search?.placesGone?.(); }   // B-1309 step A3: a paired machine's list read anew. E7 step two's follow (r9822 MUST TWO): a start belongs to the window it was learned for: A LIST MADE ANEW (主开发 r16897 (2a1)) may begin at another line, and the lines between the two starts would be on no page. What a search found goes with that list: it counts its places
     this._elements.clear();
     this._renderedMsgIds.clear();
@@ -11334,3 +11344,4 @@ installChatSeek(ChatView);
 installChatPlace(ChatView);
 installChatPicture(ChatView);
 installChatFloor(ChatView);
+installChatCleared(ChatView);

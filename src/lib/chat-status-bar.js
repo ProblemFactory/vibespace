@@ -750,6 +750,13 @@ export class ChatStatusBar {
     this.render();
   }
 
+  /** THE CHAT WAS CLEARED (row B-8656, chat-cleared.js): its goal, the context it filled and what it cost were the conversation's before. The model, the mode, the effort and the account are the running program's, and stay */
+  cleared() {
+    this._goal = null; this._goalElapsed = 0; this._goalStatus = null;
+    this._statusLastInputTokens = 0; this._statusLastCacheRead = 0; this._statusCost = 0;
+    this.render();
+  }
+
   setGoalStatus(status) {
     this._goalStatus = status;
     this.render();

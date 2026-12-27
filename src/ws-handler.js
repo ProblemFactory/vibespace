@@ -624,6 +624,8 @@ function registerWsHandler(wss, ctx) {
   // interrupt, a rewind, a goal, a review, raw keys, a permission answer, a continue) is refused BY NAME to the page that pressed
   // (refusedMoving below); a view, an attach, a resize, a rename and Stop pass. ws message types, not a signal's argv
   const MOVE_HELD = new Set(['chat-input', 'input', 'queue-op', 'set-model', 'set-effort', 'set-permission-mode', 'set-response-style', 'interrupt', 'rewind', 'rewind-files', 'rewind-files-put-back', 'set-goal', 'review-start', 'permission-response', 'auto-resume']);
+  const CHAT_WENT_ON = i18nKey('This chat has just begun a new conversation. Press again to act on that one.'), TERMINAL_WENT_ON = i18nKey('This terminal has just begun a new conversation. Press again to act on that one.');   // (a page's own words too: src/lib/window-standing-view.js)
+  const leftPresses = new Set();   // …the presses refused for it (pressedOnLeft), the last ones
   const PICKS = new Set(['set-permission-mode', 'set-model', 'set-effort', 'set-response-style']);   // row B-b79a: what a message runs in; one picked after it goes to the program after it
   const OVER_WORDS = i18nKey('The conversation ended before this reached the agent: nothing was changed.');   // zh / ja rows
   const MOVING_WORDS = i18nKey('It is being moved to another account — this was not sent to it. Send it again once it runs there.');   // zh / ja rows
@@ -1593,6 +1595,22 @@ function registerWsHandler(wss, ctx) {
       try { ws.send(JSON.stringify({ type: 'error', code: 'conversation-over', scope: 'action', sessionId: data.sessionId, reqId: data.reqId ?? null, of: data.type, error: OVER_WORDS, message: OVER_WORDS })); } catch { }
       return true;
     }
+    // row B-8656: A RESTART PRESSED ON A PAGE THAT HAS NOT HEARD YET that this window went on with another conversation (it slept through a clear, or is of the release before, which asks nobody first) names the one that was let go: nothing is
+    // ended, and it is told once. A page sends a press as two frames, and the second is sent again where its socket died: it says which conversation the press was for (`saw`); one of the release before says nothing there, and is known by its press.
+    // A plain Terminate names none in either, and ends what the window runs
+    function pressedOnLeft(data) {
+      const s = activeSessions.get(data.sessionId), press = typeof data.press === 'string' ? data.press.slice(0, 16) : '', heard = !!press && leftPresses.has(press);
+      const named = data.backendSessionId || data.saw, WS = require('./window-standing.js');
+      if (!s || !(heard || WS.hasLeft(s, named) || (named && named === WS.heldIdOf(s) && require('./server/window-standing.js').current().goesYet(data.sessionId, s)))) return false;   // (or the one it still holds, while the hub knows already that its program runs another)
+      if (!heard) {
+        if (press) { leftPresses.add(press); if (leftPresses.size > 64) leftPresses.delete(leftPresses.values().next().value); }
+        const words = s.mode === 'chat' ? CHAT_WENT_ON : TERMINAL_WENT_ON;
+        console.log(`[session] ${data.sessionId}: a restart that names a conversation this window has let go ended nothing`);
+        try { ws.send(JSON.stringify({ type: 'server-notice', key: `went-on-act:${data.sessionId}:${Date.now()}`, text: words, level: 2, i18n: { key: words, params: {} } })); } catch { }
+      }
+      try { ws.send(JSON.stringify({ type: 'killed', sessionId: data.sessionId, resolvedId: data.sessionId, ok: false, reason: 'went-on' })); } catch { }
+      return true;
+    }
     async function handleMessage(data, nth) {
       // B-cd4b: a restored survivor whose batched attach still waits (src/server/boot-restore.js) is attached at its first use —
       // every message below may read or write its pty (input, an interrupt, a resize, an attach)
@@ -2327,7 +2345,8 @@ function registerWsHandler(wss, ctx) {
                       let disk = null;
                       try {
                         const pdir = path.join(os.homedir(), '.claude', 'projects');
-                        const got = await require('./server/subagent-transcript').agentTranscript({ claudeSessionId: sess.backendSessionId || sess.claudeSessionId || '', agentId: rq.agentId, exactDir: path.join(pdir, cwdToProjectDir(sess.cwd || '')), first: [], root: pdir });
+                        const T = require('./server/subagent-transcript'), exactDir = path.join(pdir, cwdToProjectDir(sess.cwd || '')), under = await T.logUnder(sess, toolUseId, rq.agentId, exactDir);   // (row B-8656: one that ran on past a clear has its log under the conversation it began in)
+                        const got = await T.agentTranscript({ claudeSessionId: under || sess.backendSessionId || sess.claudeSessionId || '', agentId: rq.agentId, exactDir, first: [], root: pdir });
                         if (got && got.fp && !got.refused) { disk = (got.records || []).filter((m) => m && (m.type === 'user' || m.type === 'assistant' || m.type === 'result')); diskPart = got.part || null; }   // B-12e0 (主开发 r8284): a disk read answered IN PART is joined AS a part — never the whole
                       } catch { disk = null; }
                       if (disk) { const seen = new Set(disk.map((m) => m && m.uuid).filter(Boolean)); history = [...disk, ...history.filter((m) => !(m && m.uuid && seen.has(m.uuid)))]; joined = true; }
@@ -2361,8 +2380,9 @@ function registerWsHandler(wss, ctx) {
               // Find parent session to get claudeSessionId/cwd
               const parentId = data.parentSessionId;
               const parentSession = parentId ? activeSessions.get(parentId) : null;
-              const claudeId = parentSession?.backendSessionId || parentSession?.claudeSessionId || data.backendSessionId || data.claudeSessionId || '';
               const cwd = parentSession?.cwd || data.cwd || '';
+              const T = require('./server/subagent-transcript'), WS_ = require('./window-standing.js'), ran = WS_.saysFor(parentSession) ? WS_.helperRan(parentSession, liveTuid) : [];   // (row B-8656: a chat that was cleared shows the helpers of the one before too)
+              let claudeId = (ran.length && !(data.hostId || parentSession.host) && await T.ranIn(ran, diskAgentId, path.join(os.homedir(), '.claude', 'projects', cwdToProjectDir(cwd)))) || ran[0] || parentSession?.backendSessionId || parentSession?.claudeSessionId || data.backendSessionId || data.claudeSessionId || '';
               // lane lg-recovery (主开发 r2350 / r2374): found and read OFF THE LOOP through ONE helper (src/server/subagent-transcript.js —
               // the place kept, the exact folder first, the other folders walked asynchronously; the transcript pool's paged parse, the
               // file whole, ONE read at a time and asks of one file sharing its read: a reconnect's storm of agent windows queues, each
@@ -2393,8 +2413,7 @@ function registerWsHandler(wss, ctx) {
               const aimedSaid = !aimed ? null : !keepsAgentFiles ? { code: 'other-harness', vars: { harness: harnessLabel } } : !claudeId ? { code: 'no-conversation' } : aimedOf.said;
               if (!aimed && subHost && hosts && /^[\w-]+$/.test(agentId)) {
                 try {
-                  const p = await hosts.fetchAgentJsonl(String(subHost), agentId, { claudeSessionId: claudeId, by: pressedBy(ws, data) });
-                  if (p) pulled.push(p);
+                  for (const x of ran.length > 1 ? ran : [claudeId]) { const p = await hosts.fetchAgentJsonl(String(subHost), agentId, { claudeSessionId: x, by: pressedBy(ws, data) }); if (p) { pulled.push(p); claudeId = x; break; } }
                 } catch (e) {
                   // Remote pull failed (host lag/down): the viewer used to fall
                   // through and render an EMPTY log, indistinguishable from "the
@@ -2528,7 +2547,7 @@ function registerWsHandler(wss, ctx) {
                 if (activeSessions.get(data.sessionId) !== session) { ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'ended-during-attach', message: `Session ${data.sessionId} ended while its history was loading` })); break; }
               }
               if (session._normalizer && !session._historyLoaded && !hidden) {
-                const copyAt = session.host ? STANDS.tick() : null;   // B-1309 step A3: when this read of the copy began
+                let copyAt = session.host ? STANDS.tick() : null;   // B-1309 step A3: when this read of the copy began
                 // 2.235.0: warm the JSONL parse cache in the transcript worker
                 // FIRST — the sync rebuild below then reads a warm cache
                 // instead of blocking the loop ~0.5-1s per big-tail parse
@@ -2575,9 +2594,18 @@ function registerWsHandler(wss, ctx) {
                     if (ws.readyState !== WS_OPEN || activeSessions.get(data.sessionId) !== session) { if (ws.readyState === WS_OPEN) ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'ended-during-attach', message: `Session ${data.sessionId} ended while its history was loading` })); break; }
                     if (session._rebuildPromise) settleSaid = settleSpent(data.sessionId, 'the shown load');   // r8028: rounds spent — never the rebuild in flight as its own reply
                   }
+                  // row B-8656: the chat was cleared while this read waited: what was read is the file of the one it has let go. The one it holds now is read, and a rebuild that began meanwhile joined as above
+                  let over = false;
+                  for (let j = 0; j < 3 && !over && !session._historyLoaded && !settleSaid && sm.readOfAnother?.(); j++) {
+                    if (session.host && hosts) { Object.assign(look, { held: null, again: false }); try { await hosts.fetchTranscript(session.host, session.backend || 'claude', SSH.getHistorySessionId(session), { by: pressedBy(ws, data), look }); } catch (e) { console.error('remote jsonl fetch failed:', (e && e.code) || 'an error'); } copyAt = STANDS.tick(); }   // (another file, looked at anew: what the first look said is that one's)
+                    await readOffLoop(sm, { bulk: bulkRead, label: data.sessionId, wanted: () => ws.readyState === WS_OPEN && activeSessions.get(data.sessionId) === session });
+                    for (let k = 0; session._rebuildPromise && k < 8; k++) { try { await session._rebuildPromise; } catch { } }
+                    over = ws.readyState !== WS_OPEN || activeSessions.get(data.sessionId) !== session;
+                  }
+                  if (over) { if (ws.readyState === WS_OPEN) ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, code: 'ended-during-attach', message: `Session ${data.sessionId} ended while its history was loading` })); break; }
                   if (look.held && !session._historyLoaded && !settleSaid) require('./transcript-service').markNotLooked(sm);   // row B-0577: what the kept copy holds is drawn, and the history is NOT loaded by it — the next look that a person asks for loads it
                   const draws = !session._historyLoaded && !settleSaid;   // B-1309 step A: this attach's own read is what the history is drawn from (another page's may have loaded it meanwhile, and said so)
-                  if (!session._historyLoaded && !settleSaid) await rebuildHistory(session, data.sessionId, sm.raw(), { helperResults: typeof sm.helperResults === 'function' ? sm.helperResults() : null, fromStart: sm.fromStart === true && !session.host, notLoaded: sm.notLoaded || null, notLoadedInfo: sm.notLoaded ? { storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, ...(sm.notLoadedDetail ? { readerDetail: sm.notLoadedDetail } : {}), notKnownYet: sm.notLoadedNotKnown || false } : null }); // B-437e: a paired machine's copy may be a stale fetch: never whole on a rebuild // verify r3: the helpers' tool_results (skipped from the record list) settle an asked ask the table's result rows
+                  if (!session._historyLoaded && !settleSaid) await rebuildHistory(session, data.sessionId, sm.raw(), { of: sm.readId || null, helperResults: typeof sm.helperResults === 'function' ? sm.helperResults() : null, fromStart: sm.fromStart === true && !session.host, notLoaded: sm.notLoaded || null, notLoadedInfo: sm.notLoaded ? { storageHung: !!sm.notLoadedStorage, retryAt: sm.notLoadedRetryAt || null, readerGone: !!sm.notLoadedReaderGone, readerCause: sm.notLoadedReaderCause || null, ...(sm.notLoadedDetail ? { readerDetail: sm.notLoadedDetail } : {}), notKnownYet: sm.notLoadedNotKnown || false } : null }); // B-437e: a paired machine's copy may be a stale fetch: never whole on a rebuild // verify r3: the helpers' tool_results (skipped from the record list) settle an asked ask the table's result rows
                   if (draws && session.host) copyDrawn(session, data.sessionId, sm.raw(), copyAt);
                 }
                 finally { clearInterval(progressTimer); if (loadTicket) loadTicket.leave(); }   // r6974: the slot leaves at «rebuild settled» (or at a throw in it)
@@ -2602,7 +2630,8 @@ function registerWsHandler(wss, ctx) {
               // history is loaded, but this reader is a fresh one and its chat status below would parse the whole rollout ON THE LOOP
               // (master's storm frame, one open conversation after another). It reads off the loop first, acked while it waits; a reader
               // that has read already (the first attach above) answers at once.
-              if (sm !== reSm) await readOffLoop(sm, { label: data.sessionId, ack: () => { try { ws.send(JSON.stringify({ type: 'attach-ack', sessionId: data.sessionId, progress: null, queued: true, ...(attachId != null ? { attachId } : {}) })); } catch { } }, today: true });   // a re-attach whose history is loaded: its status facts
+              const another = sm.readOfAnother?.() === true;   // row B-8656: the chat was cleared while this attach waited, and another page has loaded its list meanwhile: the status below is read of the one it holds now
+              if (another || sm !== reSm) await readOffLoop(sm, { label: data.sessionId, ack: () => { try { ws.send(JSON.stringify({ type: 'attach-ack', sessionId: data.sessionId, progress: null, queued: true, ...(attachId != null ? { attachId } : {}) })); } catch { } }, today: true });   // a re-attach whose history is loaded: its status facts
               // STAGE B, THE LAW (主开发 r8028 (1)): THE ANSWER IS BUILT FROM A SETTLED HISTORY AT THE MOMENT IT IS BUILT. Every await of this
               // road above (the kept load, the remote fetch, the reader's door, a rebuild, the read off the loop just above) let another
               // page's full rebuild swap its new history and epoch in at once and convert later; here, after the LAST await and before the
@@ -2617,7 +2646,7 @@ function registerWsHandler(wss, ctx) {
               }
               // Recover goal state from wrapper meta (populated by thread/goal/get on startup)
               if (!session._goal) {
-                const wMeta = sm.wrapperMeta?.() || {};
+                const wMeta = require('./window-conversation.js').sideSince(sm.wrapperMeta?.(), session._letGoAt) || {};   // (row B-8656: of the conversation the window holds)
                 if (wMeta.goal) {
                   session._goal = wMeta.goal;
                   session._goalStatus = wMeta.goalStatus || null;
@@ -2807,6 +2836,7 @@ function registerWsHandler(wss, ctx) {
                 // lane door-healthy-chat: the kinds of record the harness added (never drawn in the chat — the bar's quiet chip)
                 recordKinds: (() => { try { return session._normalizer?.addedKinds?.() || []; } catch { return []; } })(),
                 normEpoch: settleSaid ? 0 : (session._normEpoch || 0),   // r8028: rounds spent — no epoch (the next attach takes a whole slab)
+                begunAtClear: require('./server/cleared-line.js').begunAtClear(session),   // row B-8656: { of, before } where this window's conversation began at a clear (null: it did not)
                 remoteState: session._vaultWait ? { state: 'vault-locked', at: session._vaultWait } : require('./server/input-road.js').linkTold(session) || (session._bareRemote ? { state: 'unprotected' } : null),   // lane vault-e2e-password-fix-r2: waiting for the vault
                 resumeLoad: session._resumeLoad || null,   // r12881: a Codex resume still loading — a page opened meanwhile draws the same line
                 goal: session._goal || null, goalElapsed: session._goalElapsed || 0, goalStatus: session._goalStatus || null,
@@ -2973,6 +3003,7 @@ function registerWsHandler(wss, ctx) {
         // pipeline is gone either way, but the remote claude may live on, so
         // never let the UI imply a clean kill (2.271.0 T1-3).
         case 'kill': {
+          if (pressedOnLeft(data)) break;
           await convOps.endConversation(data, byOfWs(ws), { reply: (m) => ws.send(JSON.stringify(m)) }); // lane automation-verbs: THE seam — the body is endSessionBody (above)
           break;
         }

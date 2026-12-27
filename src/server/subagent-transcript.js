@@ -357,8 +357,21 @@ async function agentTranscript(opts = {}) {
 /** the place kept for this conversation and agent (the one asked, judged again at each ask), or null */
 const keptPlace = (claudeSessionId, agentId) => _places.get(`${claudeSessionId}\0${agentId}`) || null;
 
+/** WHICH OF THE CONVERSATIONS THAT ONE WINDOW RAN (`ids`, the likeliest first; row B-8656) HAS THE LOG OF THIS AGENT: one look for each, at the place kept or in the folder of the window's cwd, and all of them within `ms` → that id; the first where none has it, or nothing answered: the finder looks for that one.
+ *  Through the looker, so a folder that hangs has one look out there, whoever asks next (the finder waits behind it, and marks the folder at its own bound) */
+async function ranIn(ids, agentId, exactDir, { ms = 1500 } = {}) {
+  if (ids.length < 2 || !/^[\w-]+$/.test(String(agentId || ''))) return ids[0] || '';
+  const ctx = looker(path.dirname(exactDir));
+  const has = async (sid) => { if (idsRefusalOf(sid, agentId)) return false; for (const p of [keptPlace(sid, agentId), path.join(exactDir, sid, 'subagents', `agent-${agentId}.jsonl`)]) { try { if (p) { await ctx.look(p, () => fsp.access(p)); return true; } } catch { } } return false; };
+  let t = null; const all = (async () => { for (const sid of ids) if (await has(sid)) return sid; return ids[0]; })();
+  return Promise.race([all, new Promise((r) => { t = setTimeout(() => r(ids[0]), ms); if (t.unref) t.unref(); })]).finally(() => { ctx.ended = true; clearTimeout(t); });
+}
+
+/** …for a helper of the live window `s` on this computer, by the call that started it → that id; '': not a chat whose window can have gone on */
+async function logUnder(s, call, agentId, exactDir) { const W = require('../window-standing.js'), ran = W.saysFor(s) ? W.helperRan(s, call) : []; return ran.length ? ranIn(ran, agentId, exactDir) : ''; }
+
 function _resetForTest() { _places.clear(); _judged.clear(); _convFolders.clear(); _unanswered.clear(); _tail.clear(); _walks.clear(); _missedPast.clear(); findBoundMs = FIND_BOUND_MS; _sharing.clear(); _chain = Promise.resolve(); _listing = null; listingMaxAgeMs = LISTING_MAX_AGE_MS; for (const k of Object.keys(_stats)) _stats[k] = 0; }
 const _setListingMaxAgeForTest = (ms) => { listingMaxAgeMs = ms; };
 const _setFindBoundForTest = (ms) => { findBoundMs = ms; };
 
-module.exports = { findAgentTranscript, readAgentTranscript, agentTranscript, idsRefusal, idsRefusalOf, noteConversationFolder, conversationFolderOf, CONV_INDEX_MAX, keptPlace, stats, PLACE_MAX, LISTING_MAX_AGE_MS, META_BOUND_MS, FIND_BOUND_MS, MISS_KEPT_MS, _resetForTest, _setListingMaxAgeForTest, _setFindBoundForTest };
+module.exports = { findAgentTranscript, readAgentTranscript, agentTranscript, ranIn, logUnder, idsRefusal, idsRefusalOf, noteConversationFolder, conversationFolderOf, CONV_INDEX_MAX, keptPlace, stats, PLACE_MAX, LISTING_MAX_AGE_MS, META_BOUND_MS, FIND_BOUND_MS, MISS_KEPT_MS, _resetForTest, _setListingMaxAgeForTest, _setFindBoundForTest };

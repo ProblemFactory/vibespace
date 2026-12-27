@@ -39,6 +39,7 @@ const path = require('path');
 const { unexpectedExitVerdict, RESPAWN_ONCE_MS } = require('../exit-facts.js');
 const { readPpid, readChildPids } = require('../cli-identity.js');
 const { addressableId, forkWaitingOn, liveForkPending, memberNameOf } = require('../claude-lock-capture.js');
+const { saysFor, nobodyOf } = require('../window-reach.js');
 
 const WS_OPEN = 1;
 const RESPAWNED_MAX = 500; // conversation ids remembered for the once-rule (oldest fall off)
@@ -224,18 +225,20 @@ function endedByHand(session, id) { const cid = deps && session && !liveForkPend
 function onExit(session, id, facts, { midTurn = false } = {}) {
   if (!deps || !session) return null;
   const t = deps.now();
-  const cid = liveForkPending(session) ? null : session.claudeSessionId || session.backendSessionId || null;   // row B-34bd: a fork that waits for its first message shows its SOURCE's id: a page was asked to restart that one
+  // row B-8656: a chat that was cleared a moment ago, and ended before what the one before it was left out of was saved for the new one, holds no id yet: it is the new one that is started again, and never the one that was cleared
+  const waits = !session.claudeSessionId && !session.backendSessionId && saysFor(session) ? nobodyOf(session) : null, next = (waits && waits.named) || null;
+  const cid = liveForkPending(session) ? null : session.claudeSessionId || session.backendSessionId || next;   // row B-34bd: a fork that waits for its first message shows its SOURCE's id: a page was asked to restart that one
   const v = unexpectedExitVerdict({ mode: session.mode, backend: session.backend || 'claude', midTurn, facts, remote: !!session.host, conversationId: cid,
     respawnedAt: cid ? lastRespawn(session, cid) : null, askedBy: facts && facts.askedBy, now: t });
   if (cid) startedAndEnded(session, id, cid, { told: v.unexpected, hand: !!(facts && facts.askedBy) });
   if (!v.unexpected) return v;
   let key = null;
-  try { key = deps.sessionKeyFor ? memberNameOf(session, id, deps.sessionKeyFor) : null; } catch { }   // a waiting fork's item is its own (`webui:<id>`), never its source's
-  const name = session.name || session.webuiName || cid || id;
+  try { key = next ? `${session.backend || 'claude'}:${next}` : deps.sessionKeyFor ? memberNameOf(session, id, deps.sessionKeyFor) : null; } catch { }   // a waiting fork's item is its own (`webui:<id>`), never its source's
+  const given = (next && waits.name) || session.name || null, name = given || session.webuiName || cid || id;   // (`waits.name`: one typed by hand goes along with it)
   const entry = { cid, deadId: id, exitedAt: t, key, name, askedAt: 0,
     record: `code=${facts && facts.code != null ? facts.code : '-'}${(facts && facts.suffix) || ''}`,
     preferred: session.clients && typeof session.clients.keys === 'function' ? [...session.clients.keys()] : [],
-    target: { serverId: id, backend: session.backend || 'claude', backendSessionId: cid, cwd: session.cwd || null, name: session.name || null, host: session.host || null, mode: session.mode } };
+    target: { serverId: id, backend: session.backend || 'claude', backendSessionId: cid, cwd: session.cwd || null, name: given, host: session.host || null, mode: session.mode } };
   deps.log?.log?.(`[unexpected-exit] ${id} "${name}" exited while working (${entry.record.trim()}) — ${v.action === 'respawn' ? 'restarting it once' : 'notify only (' + v.why + ')'}`);
   if (v.action === 'notify') { if (cid) pending.delete(cid); file(entry, v.why === 'again' ? 'again' : 'no-conversation'); return v; } // a respawn still pending is superseded: ONE item says it
   respawnedAt.delete(cid); respawnedAt.set(cid, t);

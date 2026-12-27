@@ -174,7 +174,7 @@ const [CR, DOOR] = await bundle(['src/lib/chat-renderers.js', 'src/lib/internal-
   ok(vsDoors(peer) === 0 && vsDoors(job) === 0 && vsDoors(tool) === 0 && ![peer, job, tool].some(pathy), 'a PEER\'s body, a JOB\'s record and a TOOL\'s words draw none (and no path)', { peer, job, tool });
   ok(vsDoors(own) === 2, 'the REAL assistant-text block draws them (the option on there)', own);
   // the press: the chat's delegation — a click GOES, a right-click offers the menu; neither copies
-  const span = { dataset: { vsKind: 'conversation', vsRef: KEY }, classList: { contains: (c) => c === 'chat-link' || c === 'chat-vs-link' } };
+  const span = { closest: () => null, dataset: { vsKind: 'conversation', vsRef: KEY }, classList: { contains: (c) => c === 'chat-link' || c === 'chat-vs-link' } };
   const tgt = { closest: (sel) => (/^\.chat-vs-link\[data-vs-ref\]$/.test(sel) || sel === '.chat-link' ? span : null) };
   r.setupLinkHandler();
   const list = r._messageList;

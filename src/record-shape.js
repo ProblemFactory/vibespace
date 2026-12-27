@@ -238,7 +238,7 @@ const SHAPES = {
   "claude:stream:prompt_suggestion": sh(['suggestion']),
   "claude:stream:attachment": sh(['attachment', 'timestamp']),
   "claude:stream:tombstone": sh(['message']),
-  "claude:stream:conversation_reset": sh(['new_conversation_id'], { ignored: { 'trigger': NEW_281('clear|plan_mode_exit|fresh_session|onboarding — what discarded the conversation; informational, a consumer resets on every frame whatever it says'), 'user_message_uuid': NEW_281('with trigger clear only: the uuid of the /clear message, to wipe once whichever of the two arrives first'), 'timestamp': NEW_281('when the reset happened (ISO, the performing process\'s clock) — for a "conversation cleared" row, never for ordering') } }),
+  "claude:stream:conversation_reset": sh(['new_conversation_id', 'trigger', 'timestamp'], { ignored: { 'user_message_uuid': NEW_281('with trigger clear only: the uuid of the /clear message, to wipe once whichever of the two arrives first') } }),   // `trigger` (clear, plan_mode_exit, fresh_session, onboarding): was the next one spoken to by it (src/server/window-standing.js said) · `timestamp`: is the line a late one (usage-pool-engine recordIsLate)
   "claude:stream:api_metrics": sh(['event']),
   "claude:stream:os_notification": sh(['message', 'notification_type']),
   "claude:stream:apply_flag_settings": sh(['settings']),

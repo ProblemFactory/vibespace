@@ -232,7 +232,7 @@ export function installNewSessionForm(App) {
   };
   /** What is known before the tick (row B-604a, PURE beforeTick): whether it is given, only offered, or there is nobody to give it to. */
   App.prototype._nsBeforeTick = function () {
-    const backend = $('input-backend')?.value || 'claude'; return beforeTick({ backend, terminal: $('input-mode')?.value === 'terminal', goesOn: capsOf(backend).terminalGoesOn === true, args: splitExtraArgs($('input-extra-args')?.value || ''), elsewhere: !!$('input-host')?.value });
+    const backend = $('input-backend')?.value || 'claude', terminal = $('input-mode')?.value === 'terminal', caps = capsOf(backend); return beforeTick({ backend, terminal, goesOn: (terminal ? caps.terminalGoesOn : caps.chatGoesOn) === true, args: splitExtraArgs($('input-extra-args')?.value || ''), elsewhere: !!$('input-host')?.value });
   };
   /** …in the words of a row itself → { account: [ticked, not ticked], key: [ticked, not ticked], locked }: a tick says what the hub does with it, no more. */
   App.prototype._nsRowWords = function () {
@@ -257,7 +257,8 @@ export function installNewSessionForm(App) {
     const say = gives === 'no-id' ? t('In this program’s own terminal VibeSpace cannot see which conversation runs, so no channel account and no automation key can be ticked. Start it as a chat to tick them.')
       : gives === 'back' ? t('The additional arguments bring an older conversation back. What is ticked here is not given to that one by itself: it is offered in its properties after the start.')
         : gives === 'there' ? t('On {host}, what is ticked here is given once VibeSpace knows that the conversation began there. Where that machine cannot tell, it is offered in the conversation’s properties instead.', { host: name }) : '';
-    const later = next ? t('What is ticked here is also given to each conversation that begins later in this terminal (after /clear, or a branch), until you take it back.') : '';
+    const later = !next ? '' : $('input-mode')?.value === 'terminal' ? t('What is ticked here is also given to each conversation that begins later in this terminal (after /clear, or a branch), until you take it back.')
+      : t('What is ticked here is also given to each conversation that begins later in this chat (after /clear), until you take it back.');
     return [[gives, say], ['next', later]].filter(([, words]) => words).map(([k, words]) => `<div class="ns-pv-via dim" data-tick-say="${k}">${escHtml(words)}</div>`).join('');
   };
   /** The accounts ticked for THIS conversation (rows a picked group already grants are not ticks). */

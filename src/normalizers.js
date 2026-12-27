@@ -349,7 +349,12 @@ function setProposalCardSource(fn) { proposalCardSource = typeof fn === 'functio
 let writesLostSource = null;
 function setWritesLostSource(fn) { writesLostSource = typeof fn === 'function' ? fn : null; }
 const isWritesLostCard = (c) => !!(c && c.type === 'writes_lost' && c.record && c.record.subtype === 'session_writes_lost');
-const placeWritesLostCard = (mm, c) => { if (typeof mm.replay === 'function') mm.replay(c.record, { at: Number(c.at) || 0 }); };
+// THE LINE BETWEEN TWO CONVERSATIONS OF ONE CHAT (row B-8656, src/server/cleared-line.js): the hub's own record too, by the same road, but not by its time: it stands first of all in the conversation that begins behind it
+let clearedSource = null;
+function setClearedSource(fn) { clearedSource = typeof fn === 'function' ? fn : null; }
+const isClearedCard = (c) => !!(c && c.type === 'cleared' && c.record && c.record.subtype === 'vs_cleared');
+const isOwnRecord = (c) => isWritesLostCard(c) || isClearedCard(c);
+const placeOwnRecord = (mm, c) => { if (typeof mm.replay === 'function') mm.replay(c.record, { at: Number(c.at) || 0 }); };
 function browserSessionCards(q) {
   if (browserCardSource) { try { const r = browserCardSource(q || {}); if (Array.isArray(r)) return r; } catch (e) { console.warn('[normalizer] browser session cards not read:', e && e.message); } }
   return [];
@@ -358,6 +363,7 @@ function browserSessionCards(q) {
 function browserCardsFor(q) {
   const out = browserSessionCards(q).slice();
   if (writesLostSource) { try { const r = writesLostSource(q || {}); if (Array.isArray(r)) out.push(...r.filter(isWritesLostCard)); } catch (e) { console.warn('[normalizer] lost-write warnings not read:', e && e.message); } }
+  if (clearedSource) { try { const r = clearedSource(q || {}); if (Array.isArray(r)) out.push(...r.filter(isClearedCard)); } catch (e) { console.warn('[normalizer] the line of a cleared chat not read:', (e && e.code) || 'an error'); } }
   if (proposalCardSource) { try { const r = proposalCardSource(q || {}); if (Array.isArray(r)) out.push(...r.filter(isProposalBlock)); } catch (e) { console.warn('[normalizer] browser proposal cards not read:', e && e.message); } }
   return out;
 }
@@ -573,7 +579,7 @@ function slabOf(records, inside = false) {
  *  the rest (after every stamped record) at the end. */
 // lane group-report-card: the list may also hold GROUP cards (the ring's report cards) — each placed at its own
 // instant (`GC.placeAt`: the injection + the slack, so the turn's user record comes first) through its own writer.
-const cardPlaceAt = (c) => (GC.isGroupCard(c) ? GC.placeAt(c) : isArtifactBlock(c) ? (Number(c.firstAt) || 0) + 1 : (Number(c && c.at) || 0));   // a deliverable stands behind the record of its very moment (AF.timeSlot)
+const cardPlaceAt = (c) => (GC.isGroupCard(c) ? GC.placeAt(c) : isClearedCard(c) ? 1 : isArtifactBlock(c) ? (Number(c.firstAt) || 0) + 1 : (Number(c && c.at) || 0));   // a deliverable stands behind the record of its very moment (AF.timeSlot)
 /** its own moment: a group's card is LAID a little later (GC.placeAt) */
 const cameAt = (c) => (GC.isGroupCard(c) ? Number(c.shownAt) || 0 : isArtifactBlock(c) ? Number(c.firstAt) || 0 : cardPlaceAt(c));
 // C1: the ring's notices and its one counted line ride the same seam (`vs-notice` / `vs-notices-dropped` markers, rebuildHistory)
@@ -645,7 +651,7 @@ class Dues extends Map {
 const KEPT_CARD = 'kept-card';   // a due of no store: the card itself (`card`), which nothing gives back. It left the list by a floor (src/server/history-floor.js), which knows between which lines it stood (`after`, `pos`, `told`) and its place in the list (`seat`)
 const dueWaits = (c) => (isProposalBlock(c) ? ['open', 'approved', 'failed'].includes(c.state) : c.type === 'vs-notice' && NR.isWaiting(c.entry));
 const dueId = (mm, c) => (GC.isGroupCard(c) ? GC.cardId(mm.sessionId, c.group) : isArtifactBlock(c) ? artifactCardId(mm, c.key)
-  : `${mm.sessionId}:${isProposalBlock(c) ? `bp:${c.id}` : isWritesLostCard(c) ? `u:${c.record.uuid}` : c.type === 'vs-notice' ? `n:${c.entry.seq}` : c.type === 'vs-notices-dropped' ? 'n:dropped' : `bs:${c.session}:${c.phase}`}`);
+  : `${mm.sessionId}:${isProposalBlock(c) ? `bp:${c.id}` : isOwnRecord(c) ? `u:${c.record.uuid}` : c.type === 'vs-notice' ? `n:${c.entry.seq}` : c.type === 'vs-notices-dropped' ? 'n:dropped' : `bs:${c.session}:${c.phase}`}`);
 /** is this card an older page's? Kept aside then (true). `live` = it is told now: one no page knows is born now and stands at the list's end, whatever
  *  a clock that was set back says of its time; a proposal a page may have drawn already is told there that it changed */
 function leftToPages(mm, c, { live = false } = {}) {
@@ -696,7 +702,7 @@ function duesFor(session, cards) {
   const rows = [...Object.values(session._artifacts || {}), ...Object.values(artifactServiceRows(session))].filter(AF.cardWorthy).map(AF.cardBlock);
   const held = (m) => (m && byId.get(m.id) === m ? m : null);   // a notice's entry may still point at its card of a list before this one, whose name (a count of that list's own) another card wears now
   for (const c of [...browserCardsFor({ session }), ...GC.ringCards(session._groupCards), ...noticeDues(session), ...rows]) {
-    if (!(GC.isGroupCard(c) || isNoticeDue(c) || isProposalBlock(c) || isWritesLostCard(c) || (isArtifactBlock(c) && Number(c.firstAt) > 0) || browserCardBlock(c))) continue;   // a deliverable with no moment has no page (placeArtifactCard)
+    if (!(GC.isGroupCard(c) || isNoticeDue(c) || isProposalBlock(c) || isOwnRecord(c) || (isArtifactBlock(c) && Number(c.firstAt) > 0) || browserCardBlock(c))) continue;   // a deliverable with no moment has no page (placeArtifactCard)
     const key = dueId(mm, c), card = c.type === 'vs-notice' ? held(c.entry.msg) : c.type === 'vs-notices-dropped' ? line : byId.get(key);
     if (card && !out.has(card)) out.set(card, { key, id: card.id, c, at: cardPlaceAt(c), came: cameAt(c) });
   }
@@ -704,17 +710,19 @@ function duesFor(session, cards) {
   for (const card of [...out.keys()]) if (!drawn.has(card.id)) out.delete(card);
   return out;
 }
-const placeAnyCard = (mm, c) => (leftToPages(mm, c) ? null : GC.isGroupCard(c) ? placeGroupCard(mm, c) : isNoticeDue(c) ? placeNoticeDue(mm, c) : isProposalBlock(c) ? placeProposalCard(mm, c) : isWritesLostCard(c) ? placeWritesLostCard(mm, c) : placeBrowserCard(mm, c));
+const placeAnyCard = (mm, c) => (leftToPages(mm, c) ? null : GC.isGroupCard(c) ? placeGroupCard(mm, c) : isNoticeDue(c) ? placeNoticeDue(mm, c) : isProposalBlock(c) ? placeProposalCard(mm, c) : isOwnRecord(c) ? placeOwnRecord(mm, c) : placeBrowserCard(mm, c));
 // lane artifacts-model: `opts.artifacts` = {artifactsOf, cwd, host} (src/server/artifact-registry.js deriveOpts) derives
 // the conversation's deliverable rows from the SAME records and places their cards; the rows land on `mm.derivedArtifacts`.
 // E8 unit 11 (主开发 r16307): `opts.view` = a window's own list as it is kept (src/view-list.js draft). Before its record `n` the kept cards are laid where they stood, and nothing is derived
 // there again; from `n` on as ever, and what is laid is said back (`view.out`), so the next answer lays it at the same place.
 async function convertWithCards(mm, records, cards, opts = {}) {
-  const { artifacts = null, view = null, ...rest } = opts || {};
+  const { artifacts = null, view = null, of = null, ...rest } = opts || {};   // `of`: whose records these are (rebuildHistory)
   let i = 0;   // the record about to be fed
   const laid = [], lay = (c) => { const n = mm.messages.length, m = isArtifactBlock(c) ? placeArtifactCard(mm, c) : placeAnyCard(mm, c); if (view && mm.messages.length > n) laid.push({ j: i, key: dueId(mm, c), c }); return m; };
   const derive = artifacts && typeof artifacts.artifactsOf === 'function' ? artifactDeriver(mm, artifacts, { from: view ? view.state : null, laid: lay }) : null;
-  const due = (cards || []).filter((c) => GC.isGroupCard(c) || isNoticeDue(c) || isProposalBlock(c) || isWritesLostCard(c) || browserCardBlock(c)).slice().sort((a, b) => cardPlaceAt(a) - cardPlaceAt(b));
+  const due = (cards || []).filter((c) => GC.isGroupCard(c) || isNoticeDue(c) || isProposalBlock(c) || (isOwnRecord(c) && !(of && isClearedCard(c) && c.record.of !== of)) || browserCardBlock(c)).slice().sort((a, b) => Number(isClearedCard(b)) - Number(isClearedCard(a)) || cardPlaceAt(a) - cardPlaceAt(b));
+  // the line of a chat that was cleared, in a list that begins farther down in its file and leaves no card to its older pages (a View History, a paired machine's chat): what those bring stands above it, so it says that the conversation began at a clear, and not that it does here
+  if (!mm.olderDues && (require('./session-store').residentStartOf(records) || {}).byte > 0) due.forEach((c, k) => { if (isClearedCard(c)) due[k] = { ...c, record: { ...c.record, begun: true } }; });
   const cuts = typeof mm.readPresses === 'function' ? mm.readPresses(records) : [];
   if (!due.length && !derive && !view) return mm.convertHistoryAsync(records, rest);
   const kept = view ? view.laid : [], firsts = view && view.owed ? new Map() : null;
@@ -722,7 +730,7 @@ async function convertWithCards(mm, records, cards, opts = {}) {
     const now = new Map(due.map((c) => [dueId(mm, c), c]));   // a kept card says what its store says of it now; one the store let go stands as it was laid
     for (const x of kept) if (now.has(x.key)) x.c = now.get(x.key);
     const stood = new Set(kept.map((x) => x.key));
-    for (let k = due.length - 1; k >= 0; k--) if (stood.has(dueId(mm, due[k])) || (view.owed && !isProposalBlock(due[k]) && !isWritesLostCard(due[k]))) due.splice(k, 1);   // owed: the browser's own are sent to the window when they are read (browserCardsLate)
+    for (let k = due.length - 1; k >= 0; k--) if (stood.has(dueId(mm, due[k])) || (view.owed && !isProposalBlock(due[k]) && !isOwnRecord(due[k]))) due.splice(k, 1);   // owed: the browser's own are sent to the window when they are read (browserCardsLate)
   }
   const freeCut = (raw) => { if (cuts.length && cuts[0].record === raw) cuts.shift(); };   // the press of this rewind's row has come
   let from = 0;   // the list's length once the cards before this record were laid: the record's own first card stands there
@@ -744,7 +752,7 @@ async function convertWithCards(mm, records, cards, opts = {}) {
     const press = typeof mm.rewindMoment === 'function' ? mm.rewindMoment(raw) : null, at = recordAt(raw);
     freeCut(raw);
     if (press) { for (const c of due.filter((x) => cameAt(x) <= press.at)) { due.splice(due.indexOf(c), 1); lay(c); } return; }
-    while (at && due.length && cardPlaceAt(due[0]) <= at && !(cuts.length && cameAt(due[0]) > cuts[0].at)) lay(due.shift());
+    while (due.length && (isClearedCard(due[0]) || (at && cardPlaceAt(due[0]) <= at && !(cuts.length && cameAt(due[0]) > cuts[0].at)))) lay(due.shift());   // (the line of a chat that was cleared, before any record: the program's first ones behind a clear say no time)
   };
   const fed = () => { from = mm.messages.length; i++; }, placed = (raw) => { placeDue(raw); fed(); };
   const beforeRecord = (raw) => { if (view && again(raw)) { fed(); return null; } let p = null; try { p = derive ? derive.before(raw) : null; } catch (e) { fed(); throw e; } if (p) return p.then(() => placed(raw), (e) => { placed(raw); throw e; }); placed(raw); return null; }; // a paced fold first, the due cards after it (a fold that failed too)
@@ -958,9 +966,9 @@ function artifactDeriveOpts({ backend, cwd, host, sessionId = null } = {}) {
   return typeof of === 'function' ? { artifactsOf: of, cwd: cwd || '', host: host || '', helper: { backend: backend || 'claude', sessionId } } : null;
 }
 const artifactsOptsOf = (session, sessionId) => { const o = artifactDeriveOpts({ backend: session.backend, cwd: session.cwd, host: session.host, sessionId: session.claudeSessionId || session.backendSessionId || null }); return o && artifactQuoteSource ? { ...o, quoted: artifactQuoteSource(session, sessionId || session.sockName) } : o; }; // r10: + whose item a tray answer quotes
-function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, replay = null, helperResults = null, fromStart = false, notLoaded = null, notLoadedInfo = null } = {}) {
+function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, replay = null, helperResults = null, fromStart = false, notLoaded = null, notLoadedInfo = null, of = null } = {}) {
   if (session._rebuildPromise) return session._rebuildPromise;
-  const opHandlers = [...(session._normalizer?.listeners || [])];
+  const opHandlers = [...(session._normalizer?.listeners || [])], conv = of || session.claudeSessionId || session.backendSessionId || (session._nobody && session._nobody.named) || null;   // whose records these are (`of`: the reader's own word, whose file it read): cleared before they are drawn, the line of the next one is not first here, it comes behind them (the queue)
   // 2.369.402: the conversation's cost fold rides the rebuild — the old normalizer's (the kept fact the boot resumed + every
   // result since) seeds the new one, whose replay passes over the results it already counted (src/cost-segments.js)
   const carriedCost = typeof session._normalizer?.costState === 'function' ? session._normalizer.costState() : null;
@@ -992,7 +1000,7 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
       const cardsOwed = browserCardsOwed();   // past the bound: drawn without them, given them when the record is home (below)
       // 2026-09-27: the browser-session cards, read from the trace markers NOW and placed by time between the records
       // lane group-report-card: + the group messages this conversation was handed with a turn (the ring's report cards)
-      await convertWithCards(mm, records, [...browserCardsFor({ session }), ...GC.ringCards(session._groupCards), ...noticeDues(session)], { artifacts: artifactsOptsOf(session, sessionId), ...(budgetMs ? { budgetMs } : {}), onSlice: (done) => { session._rebuildProgress = { done, total: records?.length || 0 }; try { onProgress?.(session._rebuildProgress); } catch { } } });
+      await convertWithCards(mm, records, [...browserCardsFor({ session }), ...GC.ringCards(session._groupCards), ...noticeDues(session)], { artifacts: artifactsOptsOf(session, sessionId), of: conv, ...(budgetMs ? { budgetMs } : {}), onSlice: (done) => { session._rebuildProgress = { done, total: records?.length || 0 }; try { onProgress?.(session._rebuildProgress); } catch { } } });
       // lane artifacts-model: the re-derived deliverable rows ∪ the persisted ones (the user's saves) — every card says the merge
       // lane artifacts-registries: ∪ the pages / designs rows from their own stores (a page published twice = one row)
       // lane artifacts-by-intent r6: ∪ the asks the For-you store keeps (the same store-rows seam); a stamp the merge gained is persisted
@@ -1048,7 +1056,7 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
 
 module.exports = { createMessageManager, NORMALIZERS, feedLive, feedPeerCard, rebuildHistory, taskReplayRecords, pendingPermissions, pendingHelperApprovals, notePermissionStale, redrawAsk, routeToHelperView, seedHelperView, setAsksObserver, addAsksObserver, noteHelperResults, HELD_PEER_CARDS_CAP,
   setBrowserCardSource, browserCardsReady, browserCardsOwed, browserCardsLate, browserCardsFor, placeBrowserCard, convertWithCards, feedBrowserCard,
-  setProposalCardSource, placeProposalCard, patchProposalCard, feedProposalCard, setWritesLostSource,
+  setProposalCardSource, placeProposalCard, patchProposalCard, feedProposalCard, setWritesLostSource, setClearedSource,
   drawDues, keptAside, placeArtifactCard, patchArtifactCard, feedArtifactCard, artifactCardId, artifactDeriveOpts, setArtifactStoreSource, setArtifactHelperSource, artifactStoreRows, setArtifactServiceSource, setArtifactPersistSink, setArtifactQuoteSource, // lane artifacts-model: the deliverable card // lane browser-propose: the proposal card
   setGroupCardPersist, feedGroupCard, placeGroupCard, upgradeWakeCards, redactGroupCards, resolveOffersOf };
 Object.assign(module.exports, { Dues, duesFor, dueWaits, noteAside, KEPT_CARD });   // the step that sets a floor (src/server/history-floor.js)

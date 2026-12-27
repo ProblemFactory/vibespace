@@ -395,7 +395,7 @@ say('— §5 red controls');
     ['…and of a turn\'s own cards that they were said after it', "...(target.saidAbove === true && ((left", "...(((left", 'plan:what-goes-is-drawn-above-it'],
     ['the plan takes a compaction\'s summary back', '(goes ? !goes.has(m.id) : isSummary(m))) continue;', '(goes && !goes.has(m.id))) continue;', 'plan:the-summary-stands'],   // stale-pins: kept — the red copy's own text
     ['the summary\'s rule goes before what the harness says a turn takes', '(goes ? !goes.has(m.id) : isSummary(m))) continue;', 'isSummary(m) || (goes && !goes.has(m.id))) continue;', 'plan:turn-own-cards-whatever-they-are'],
-    ['a compaction\'s summary may be rewound to', 'const isPoint = (msg) => isPersonPrompt(msg) && !isSummary(msg);', 'const isPoint = (msg) => isPersonPrompt(msg);', 'plan:the-summary-is-no-target'],
+    ['a compaction\'s summary may be rewound to', 'const isPoint = (msg) => isPersonPrompt(msg) && !isSummary(msg) && msg.beforeClear !== true;', 'const isPoint = (msg) => isPersonPrompt(msg) && msg.beforeClear !== true;', 'plan:the-summary-is-no-target'],
     ['the button stands on a compaction\'s summary', '  return hasDoor(checkpoints) && isPoint(msg) &&', '  return hasDoor(checkpoints) && isPersonPrompt(msg) &&', 'point-agrees:a compaction\'s summary, by its record\'s mark'],   // stale-pins: kept — the red copy's own text
     ['a compaction\'s summary is named as the newest message read', "if (wasRead(list[i], by) && !isSummary(list[i])) return", "if (wasRead(list[i], by)) return", 'plan:the-summary-is-no-last-seen', 'src/rewind-cut.js'],
     ['a summary the stream hands on is a message like any', 'personRow({ ...m, synthetic: false })', 'personRow(m)', 'plan:a-summary-by-the stream', 'src/rewind-cut.js'],

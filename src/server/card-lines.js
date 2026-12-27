@@ -62,7 +62,7 @@ function blockOf(m) {
 /** LAW 4 (PURE): the card's kind by its key → 'file' | 'hub' */
 function kindOf(m) {
   const rk = keyPartOf(m && m.id);
-  if (!rk || HUB_ONLY.test(rk)) return 'hub';
+  if (!rk || HUB_ONLY.test(rk) || m.beforeClear === true || rk.startsWith('u:vscleared-')) return 'hub';   // (row B-8656: a card above the line of a chat that was cleared is of another file, and the line itself of none)
   if (/^[mut]:/.test(rk)) return 'file';
   if (rk.startsWith('h:') && anchorable(m.uuid)) return 'file';   // a typed prompt the wrapper stamped with its record's uuid
   return 'hub';

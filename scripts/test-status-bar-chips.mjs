@@ -219,6 +219,13 @@ console.log('— ② chips appear at their place and leave again, neighbours unt
   bar.setGoal(null);
   ok(rowsOf(bar).goal.cls.includes('chat-status-goal-empty'), '② clearing it flips the row back to empty');
 
+  // row B-8656: the chat is cleared: what the bar said of the conversation before (its goal, its context, its cost) is not this one's; what the running program has (its model, its mode, its window's size) stays
+  {
+    const of = () => ({ ctx: byKey(bar).ctx ? 'read' : byKey(bar)['ctx-unknown'] ? 'none yet' : null, cost: bar._statusCost, goal: rowsOf(bar).goal.value !== 'Not set', runs: [bar._statusModel, bar._statusPermMode, bar._statusContextWindow] });
+    bar.applyStatus({ contextWindow: 200000, permissionMode: 'plan', lastUsage: { input_tokens: 21000, cache_read_input_tokens: 2500 }, total_cost_usd: 0.5 }); bar.setGoal('all tests pass', 65000); const was = of(); bar.cleared(); const now = of(); bar.updateUsage({ input_tokens: 900 }); const next = of();
+    ok(was.ctx === 'read' && was.cost === 0.5 && was.goal && now.ctx === 'none yet' && now.cost === 0 && !now.goal && JSON.stringify(now.runs) === JSON.stringify(was.runs) && now.runs[1] === 'plan' && next.ctx === 'read', '② a chat that is cleared: no goal, no context reading and no cost of the conversation before; the model, the mode and the size of its window stay; the first reply is read as ever', { was, now, next });
+  }
+
   // a running workflow opens the «后台» door (lane mask-value-shape: tasks + workflows behind ONE chip, the runs in its panel)
   bar.trackWorkflow('wf_abc', 'Build & verify');
   const wf = byKey(bar).tasks;

@@ -10,7 +10,7 @@
 //   · a task-notification user record naming that tool-use id, with a status (a background agent / a workflow run ended; with none it is news of one that goes on)
 //   · a tool_result saying "Run ID: wf_…" REMEMBERS the run under its tool-use id (ctx.runs) — its notification reads
 //     every agent of the run
-// `ctx` = {sessionId, cwd, home, runs: Map, call, looked, before, kept}; this machine's disk only (a remote conversation's sidechains are not
+// `ctx` = {sessionId, began, cwd, home, runs: Map, call, looked, before, kept}; this machine's disk only (a remote conversation's sidechains are not
 // fetched — none is read). A record that ends nothing ⇒ [] at once, no disk asked. Never throws. The transcripts are read by the artifact
 // registry OFF the hub's loop (B-299b: the transcript pool's pager — src/server/artifact-registry.js helperFileOps), never here.
 // THE LOOK FOR THEM IS OFF THE LOOP TOO (B-54e3, 主开发 r15710): which agent a tool-use id names stands in the side files of the whole
@@ -160,10 +160,11 @@ function claude(record, ctx = {}) {
     if (call && status) { ended.push(call); note = true; }
   }
   if (!ended.length) return [];
-  const sid = r.sessionId || r.session_id || ctx.sessionId;
+  const under = (tuid) => (ctx.began && ctx.began(tuid)) || r.sessionId || r.session_id || ctx.sessionId;   // (row B-8656: one that ran on past a clear has its file under the conversation it began in)
   const ends = ended.map((tuid) => { const wf = note && ctx.runs ? ctx.runs.get(tuid) : null; return { tuid, wf: wf && /^wf_[\w-]+$/.test(wf) ? wf : null }; });
-  if (ctx.kept) return keptLook(ends, { ...ctx, sessionId: sid });
-  return look(ends, { ...ctx, sessionId: sid }).catch(() => []);
+  const each = (fn) => [...new Set(ended.map(under))].map((sid) => fn(ends.filter((e) => under(e.tuid) === sid), { ...ctx, sessionId: sid }));
+  if (ctx.kept) return each(keptLook).flat();
+  return Promise.all(each(look)).then((all) => all.flat(), () => []);
 }
 /** tests only: what is kept → [{dir, sides, listed}], the folder asked last at the end */
 const _keptForTest = () => [...FOLDERS].map(([dir, F]) => ({ dir, sides: F.sides.size, listed: !!F.list }));

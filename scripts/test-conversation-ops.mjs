@@ -229,7 +229,7 @@ console.log('③ the wiring pins');
   const wh = read('src/ws-handler.js'), srv = read('server.js'), ar = read('src/agent-routes.js'), tgw = read('src/server/task-groups-wiring.js'); // tgw: the Task Groups' routes, «make room» 2026-11-17: moved whole out of server.js
   ok(gateOf(/case 'create': \{\n\s+await convOps\.openConversation\(data, byOfWs\(ws\), \{ ws, attachedSessions \}\);/.test(wh))
     && gateOf(/case 'rename-session': \{\n\s+convOps\.renameConversation\(data, data\.name, byOfWs\(ws\)\);/.test(wh))
-    && verdictOf(/case 'kill': \{\n\s+await convOps\.endConversation\(data, byOfWs\(ws\), \{ reply: \(m\) => ws\.send\(JSON\.stringify\(m\)\) \}\);/.test(wh)), 'the three ws cases call the seams (create / rename-session / kill)');
+    && verdictOf(/case 'kill': \{\n\s+if \(pressedOnLeft\(data\)\) break;\n\s+await convOps\.endConversation\(data, byOfWs\(ws\), \{ reply: \(m\) => ws\.send\(JSON\.stringify\(m\)\) \}\);/.test(wh)), 'the three ws cases call the seams (create / rename-session / kill)');
   const co = read('src/server/conversation-ops.js');
   const rb = co.slice(co.indexOf('function renameSession(deps, data) {'), co.indexOf('let shared = {};') > co.indexOf('function renameSession(') ? co.indexOf('let shared = {};') : co.indexOf('/** The harness registry'));
   const kb = wh.slice(wh.indexOf('  const endSessionBody = async (data, { reply, actBy, endTree = false, keepFiles = false } = {}) => {'), wh.indexOf('  const byOfWs = '));   // B-c134 cure: + endTree (an end that asks for its background tree); r11718 U2: + keepFiles (a move's end hands the wrapper's files to its judge)

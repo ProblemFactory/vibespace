@@ -1269,6 +1269,7 @@ const STORE_READS = [
   { file: 'src/server/design-engine.js', store: 'designs.json', state: 'answer', mark: /const a0 = SR\.storeAnswer\(read, \{ valid: DESIGNS_SHAPE \}\);\n    if \(hold\.start\(a0\) === 'data'\) store = a0\.value; \}/ },   // 主开发 r3005, lane card-door-in-chat
   { file: 'src/server/file-checkpoint-chains.js', store: 'file-checkpoint-chains.json', state: 'answer', mark: /const a = SR\.storeAnswer\(r, \{ valid: SHAPE \}\);\n    if \(a\.state === 'data' \|\| a\.state === 'missing'\) \{/ },   // row B-437e U1b (lane lg-rewind, 主开发 r6148): read ONCE off the loop at boot; did not read / torn ⇒ held: no chain and no write
   { file: 'src/server/channels-attention.js', store: 'decision-examples.json', state: 'answer', mark: /const a0 = SR\.storeAnswer\(read, \{ valid: EX_SHAPE \}\);\n    return hold\.start\(a0\) === 'data' \? fromDoc\(a0\.value\) : \[\];/ },   // 主开发 r3005, lane card-door-in-chat
+  { file: 'src/server/cleared-line.js', store: 'cleared-lines.json', state: 'answer', mark: /const a0 = SR\.storeAnswer\(read, \{ valid: SHAPE \}\);\n    return hold\.start\(a0\) === 'data' \? a0\.value : null;/ },   // row B-8656 (lane lg-providers): under the law from its birth
   { file: 'src/server/id-changes-store.js', store: 'id-changes.json', state: 'answer', mark: /const a0 = SR\.storeAnswer\(read, \{ valid: SHAPE \}\);\n    return hold\.start\(a0\) === 'data' \? a0\.value : null;/ },   // row B-f2a0 (lane bl-fleet): under the law from its birth
   { file: 'src/server/connections-store.js', store: 'connections.json', state: 'answer', mark: /const a0 = SR\.storeAnswer\(read, \{ valid: SHAPE \}\);\n    return hold\.start\(a0\) === 'data' \? a0\.value : null;/ },   // row B-2565 «Connections» U1 (lane bl-tests-chrome): under the law from its birth
   { file: 'src/server/frontends-store.js', store: 'frontends.json', state: 'answer', mark: /const a0 = SR\.storeAnswer\(read, \{ valid: SHAPE \}\);\n    return hold\.start\(a0\) === 'data' \? a0\.value : null;/ },   // row B-3dc8 P2 U2a (lane bl-tests-chrome): the paired frontends, under the law from its birth
@@ -1299,6 +1300,7 @@ SITES['src/server/otel-ingest.js'] = 1;   // B-f276 family unit 2: the sign-in v
 SITES['src/telemetry.js'] = 1;   // B-f276 (r4721): the instance id's torn bytes, kept aside once (the helper's copy, named here)
 SITES['src/server/host-tokens.js'] = 2;   // B-f276 (r4721): a link token's torn bytes, kept aside once (the helper's copy, named here); + r4721's round: that copy's name read back to SHRED it (an unpair, the vault's open sweep)
 SITES['src/server/draft-pictures.js'] = 1;   // row B-1e68 (lane card-door-in-chat): the prefix of its list's kept copies, for the question which picture they name
+SITES['src/server/cleared-line.js'] = 1;   // row B-8656 (lane lg-providers): cleared-lines.json's torn bytes kept aside once (the helper's copy, named here)
 SITES['src/server/id-changes-store.js'] = 1;   // row B-f2a0 (lane bl-fleet): id-changes.json's torn bytes kept aside once (the helper's copy, named here)
 SITES['src/server/connections-store.js'] = 1;   // row B-2565 «Connections» U1 (lane bl-tests-chrome): connections.json's torn bytes kept aside once (the helper's copy, named here)
 SITES['src/server/frontends-store.js'] = 1;   // row B-3dc8 P2 U2a (lane bl-tests-chrome): frontends.json's torn bytes kept aside once (the helper's copy, named here)
@@ -2739,6 +2741,7 @@ console.log('⑯ the urgent and rank-0 writers by class (主开发 r13209 / r132
   ["src/server/connections-store.js", "connections.write", "act", "a connection a person made"],
   ["src/server/grants-store.js", "grants.write", "act", "who may use what: a right given or taken away"],
   ["src/server/automation-engine.js", "automation-keys.write", "act", "what an automation key may do: a person's edit, or a grant for one call spent before it runs"],
+  ["src/server/cleared-line.js", "cleared-lines.write", "act", "which conversation a cleared chat was before: the line in its window opens it"],
   ["src/server/id-changes-store.js", "id-changes.write", "act", "a conversation's id that changed: a store held then follows by it at a later start"],
   ["src/server/conversation-deliver.js", "msg-stash.write", "act", "a message held for a conversation"],
   ["src/server/conversation-deliver.js", "msg-retry.write", "act", "a delivery owed again"],

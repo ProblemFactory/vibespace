@@ -93,6 +93,12 @@ function addNotice(ring, entry, { bytes = RING_BYTES, waiting = isWaiting, waiti
   return { ring: r, droppedNow, size };
 }
 
+/** A CHAT THAT WAS CLEARED (row B-8656) goes on with the notices that still wait for the person's act, and with none of the others: those were said in the conversation it has let go → a ring of its own, or null */
+function waitingOf(ring) {
+  const list = (ring && Array.isArray(ring.list) ? ring.list : []).filter(isWaiting);
+  return list.length ? { list, dropped: 0, bytes: list.reduce((n, e) => n + (Number(e.size) || entryBytes(e)), 0), droppedAt: 0, droppedSeq: 0, seq: Number(ring.seq) || list.length } : null;
+}
+
 /** The ring's cards in the order a rebuild places them (by their own time; equal times by their order of arrival). */
 const byTime = (ring) => (ring && Array.isArray(ring.list) ? ring.list.map((e, i) => ({ e, i })).sort((a, b) => ((Number(a.e.at) || 0) - (Number(b.e.at) || 0)) || ((Number(a.e.seq) || 0) - (Number(b.e.seq) || 0)) || (a.i - b.i)).map((x) => x.e) : []);
 
@@ -109,4 +115,4 @@ function lineIndex(ring, list = byTime(ring)) {
  *  language — the rewind notice's contract). */
 const droppedText = (n) => (Number(n) === 1 ? '1 earlier VibeSpace notice of this conversation was not kept' : `${Number(n) || 0} earlier VibeSpace notices of this conversation were not kept`);
 
-module.exports = { RING_BYTES, ENTRY_BYTES, WAITING_MAX, utf8Len, cardBytes, entryBytes, isOwnNotice, isWaiting, addNotice, byTime, lineIndex, droppedText };
+module.exports = { RING_BYTES, ENTRY_BYTES, WAITING_MAX, utf8Len, cardBytes, entryBytes, isOwnNotice, isWaiting, waitingOf, addNotice, byTime, lineIndex, droppedText };

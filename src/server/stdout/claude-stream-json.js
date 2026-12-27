@@ -487,13 +487,14 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
       const projectsDir = path.join(os.homedir(), '.claude', 'projects');
       const T = require('../subagent-transcript');
       let watchFile = found || null;
-      if (found === undefined && session.claudeSessionId) {
+      const began = ((session._taskRecords || {})[toolUseId] || {}).cid || session.claudeSessionId;   // (row B-8656: one that ran on past a clear has its file under the conversation it began in)
+      if (found === undefined && began) {
         // r2874 (2): NO existence check on the loop — the kept place, the cwd's folder and the rest all through the helper's one road
         // (fs.promises; the hub's ONE shared listing only when the first two miss; every place judged by its real path, r2865)
         const exactDir = path.join(projectsDir, cwdToProjectDir(session.cwd || ''));
         const looking = { watcher: null, retry: null, looking: true, lastActivity: Date.now() };
         session.subagentWatchers.set(toolUseId, looking);
-        T.findAgentTranscript({ claudeSessionId: session.claudeSessionId, agentId, exactDir, root: projectsDir, workflows: false, shared: true })
+        T.findAgentTranscript({ claudeSessionId: began, agentId, exactDir, root: projectsDir, workflows: false, shared: true })
           .then((r) => r.fp, () => null)
           .then((fp) => {
             try {
@@ -929,7 +930,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
           const ranOn = wentOnIn(session), ranBefore = runsNow(session).id; let idTaken = false;   // row B-8c35: compared once the adoption below has had its turn
           if (typeof msg.session_id === 'string' && msg.session_id && !(msg.session_id === leftBy.get(session) && !(msg.type === 'system' && msg.subtype === 'init'))) session._cliSaidId = msg.session_id;   // row B-437e U1b (r6228): the conversation the CLI speaks for NOW — a files chain holds only while it is the chain's own (src/file-checkpoints.js factsHeldOf)
           if (msg.type === 'conversation_reset' && typeof msg.new_conversation_id === 'string' && msg.new_conversation_id) { leftBy.set(session, msg.session_id && msg.session_id !== msg.new_conversation_id ? msg.session_id : ranBefore); session._cliSaidId = msg.new_conversation_id; }   // row B-8c35: a clear names the conversation that begins, before that one has a line of its own; the one it leaves is the one it speaks for, or, where it speaks for the new one already, the one that ran before it
-          const implicitFork = session._resumeSpawn && !session._sawFirstId
+          const implicitFork = session._resumeSpawn && !session._sawFirstId && !(msg.type === 'conversation_reset' && msg.session_id === msg.new_conversation_id)   // (row B-8656: a clear's own line that speaks for the new one already names no copy)
             && session.backendSessionId && msg.session_id !== session.backendSessionId;
           if (typeof msg.session_id === 'string' && msg.session_id && !session._sawFirstId) {
             session._sawFirstId = true;
@@ -939,7 +940,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
               try { writeSessionMeta(session.sockName, { ...(readSessionMeta(session.sockName) || {}), sawFirstId: true }, { durable: true }); } catch {}
             }
           }
-          if (typeof msg.session_id === 'string' && msg.session_id
+          if (typeof msg.session_id === 'string' && msg.session_id && !session._nobody   // (row B-8656: one that is nobody for a moment is no window before its first id)
               && (!session.backendSessionId || ((session._forkRequested || implicitFork) && session.backendSessionId !== msg.session_id))) {
             if (implicitFork) { try { require('../file-checkpoint-chains.js').forkTookRun(session); } catch { } }   // row B-437e U1b (r6294 (1)): this run was not the parent's — its note for this start is made «off» (the parent's files chain ends here)
             let idWas = null, idVerdict = null;   // row B-9bf6: the change's old id and noteIdChange's verdict, for the call after the adoption
@@ -985,6 +986,8 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
             }
             idTaken = true;
           }
+          // row B-8656: A CHAT GOES ON WITH ANOTHER CONVERSATION (a clear, a plan accepted with a fresh start): its window holds that one from this very line on (src/server/window-standing.js said). What only `wentOnIn` knows below is a program that never says the line
+          if (msg.type === 'conversation_reset' || (!msg.parent_tool_use_id && !msg.isSidechain && ((msg.type === 'system' && msg.subtype === 'init') || msg.type === 'assistant'))) { try { require('../window-standing.js').current().said(id, session, msg, { late: !!recordIsLate?.(session, msg) }); } catch (e) { console.warn(`[stream] ${id}: which conversation its chat goes on with was not taken up (${(e && e.code) || 'an error'})`); } }
           if (idTaken || wentOnIn(session) !== ranOn) {   // …or (row B-8c35) its program went on in another conversation (a /clear, say): the list tells it now
             broadcastActiveSessions();
           }

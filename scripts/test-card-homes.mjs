@@ -86,6 +86,7 @@ const PLACES = [
   [CLAUDE, '_processRewindCut', "noticeKind: 'rewound'", ['rewound']],
   [CLAUDE, '_processSystem', 'notReadBlock(raw)', ['record-not-read']],
   [CLAUDE, '_processSystem', 'copyStandsBlock(raw)', ['copy-stands']],
+  [CLAUDE, '_processSystem', 'clearedBlock(raw)', ['cleared']],
   [CLAUDE, '_initCard', 'initData: {', ['model-line']],
   [CLAUDE, '_processSystem', 'outcome: raw.outcome', ['hook/other']],
   [CLAUDE, '_processSystem', "noticeKind: 'model-refusal-fallback'", ['model-refusal-fallback']],
@@ -382,6 +383,7 @@ const quiet = { log() {}, warn() {}, error() {}, info() {} };
 const KA = 'bk-0000000a', P1 = 'bp-00000001';
 const GC = mod('src/group-card.js'), NR = mod('src/notice-ring.js'), AF = mod('src/artifacts.js'), HR = mod('src/handed-records.js');
 const WL = mod('src/server/writes-lost.js'), BT = mod('src/server/browser-trace.js'), K = mod('src/server/browser-keeper.js'), PRO = mod('src/server/browser-propose.js'), SW = mod('src/browser-switch.js');
+const CL = mod('src/server/cleared-line.js');   // row B-8656: the line of a chat that was cleared
 const BD = mod('src/server/browser-dialogs.js'), PF = mod('src/server/browser-passkey-file.js');
 const sessionOf = () => ({ backend: 'claude', _normalizer: N.createMessageManager('claude', 'S'), _historyLoaded: true, claudeSessionId: SID, backendSessionId: SID, _browserKey: KA, cwd: '/tmp' });
 const HISTORY = () => [F(0, user(OPEN, { promptSource: 'sdk' })), F(60, says('msg_end', [{ type: 'text', text: CLOSE }]))];
@@ -390,7 +392,7 @@ const lostRec = (n) => L(n, sys('session_writes_lost', { error_code: 'ENOSPC', l
 const DATA = path.join(ROOT, 'data'), HANDED = path.join(ROOT, 'buffers');
 for (const d of [DATA, path.join(ROOT, 'home'), path.join(ROOT, 'bin'), path.join(ROOT, 'sock'), path.join(HANDED, HR.DIRNAME)]) fs.mkdirSync(d, { recursive: true });
 let clock = T0 + 10000;
-const lost = WL.create({ dataDir: DATA, log: () => {}, now: () => clock });
+const lost = WL.create({ dataDir: DATA, log: () => {}, now: () => clock }), cleared = CL.create({ dataDir: DATA, log: () => {}, now: () => clock, writer: { dirty: (file, { produce }) => fs.writeFileSync(file, produce()) } });   // (its writes land at once: the store writer is another suite's)
 // the recorder over a stand-in keeper and bridge (scripts/test-browser-sessions.mjs has the whole of them): a lease granted, then given back
 const heard = new Set();
 const leaseKeeper = { profile: (id) => (id === P1 ? { id: P1, label: 'shed', provider: 'chromium', record: false, host: null } : null), browserOf: () => ({ state: 'ready', pid: 1 }), leasesOn: () => [], _reg: () => ({ profiles: [], leases: [], browsers: {} }), isEphemeral: () => false,
@@ -404,7 +406,7 @@ const keeperOf = () => K.create({ dataDir: DATA, homeDir: path.join(ROOT, 'home'
 const watchOf = () => BD.create({ passkeys: PF.passkeyFileStore({ dataDir: DATA }), log: quiet });   // the passkey watch over the production store's file: no browser, its asks alone
 const claims = keeperOf(), watch = watchOf(), proposalsOf = (kp, w) => PRO.cardSource({ proposals: { cardsFor: (key) => kp.proposalsFor(key).map(SW.proposalCardBlock).filter(Boolean) }, dialogs: w });
 const cardsOfTrace = (tr) => ({ session } = {}) => (session && session._browserKey ? tr.chatCardsFor(session._browserKey) : []);
-const sources = (o) => { N.setBrowserCardSource(o ? cardsOfTrace(o.trace) : null); N.setWritesLostSource(o ? o.lost.cards : null); N.setProposalCardSource(o ? proposalsOf(o.keeper, o.watch) : null); };
+const sources = (o) => { N.setBrowserCardSource(o ? cardsOfTrace(o.trace) : null); N.setWritesLostSource(o ? o.lost.cards : null); N.setClearedSource(o ? o.cleared.cards : null); N.setProposalCardSource(o ? proposalsOf(o.keeper, o.watch) : null); };
 const handedCopy = { type: 'user', webui_copy: true, _fromWebui: true, msgId: 'w-9', cliUuid: uid(9), timestamp: at(9), message: { role: 'user', content: [{ type: 'text', text: 'bring the ladder' }] } };
 const handedFile = (state) => fs.writeFileSync(path.join(HANDED, HR.DIRNAME, SID + '.json'), J({ v: 1, frames: [{ msgId: 'w-9', state, at: T0 + 9000, copy: J(handedCopy) }] }));
 /** the history as the hub reads it, with the handed records its folder holds (src/session-store.js, the one drawer) */
@@ -416,6 +418,7 @@ async function historyWithHanded(dir) {
 }
 const s = sessionOf();
 s._normalizer.onOp(() => {});
+N.feedLive(s, cleared.note(SID, { before: 'conv-before-0001', name: 'the old shed' }));   // the clear itself, told in the step: what the list holds from here on is the new conversation's
 await lease('attach'); clock += 60000; await lease('detach');
 N.feedGroupCard(s, groupMail(1));
 N.feedPeerCard(s, { fromName: 'VibeSpace', text: 'the account was changed', kind: 'notification' });
@@ -435,7 +438,7 @@ const byKind = (list) => { const m = new Map(); for (const c of list) { const k 
 const saidBy = (list) => list.map((c) => J(c.content)).sort();
 const LIVE_KEPT = KEPT.filter((r) => !r.unproved && r.kind !== 'notice/dropped');   // the counted line is only ever drawn from the ring: below
 const before = byKind(s._normalizer.messages), first = s._normalizer;
-sources({ trace, lost, keeper: claims, watch });
+sources({ trace, lost, cleared, keeper: claims, watch });
 await N.rebuildHistory(s, 'S', await historyWithHanded(HANDED), {});
 const after = byKind(s._normalizer.messages);
 ok(s._normalizer !== first, 'the rebuild let the whole list go: a new manager stands');
@@ -456,7 +459,7 @@ for (const r of LIVE_KEPT) {
 }
 {
   // THE BOUNDS: the numbers are the stores' own, and past them the card is not there
-  const own = { groups: GC.RING_MAX, notices: NR.RING_BYTES, artifacts: AF.MAX_ROWS, proposals: SW.BLOCKED_KEEP_MAX, lost: WL.MAX_PER_CONVERSATION, handed: Number((/^const HANDED_MAX = (\d+);/m.exec(src(H.STORES.handed.by)) || [])[1]), passkeys: Number((/if \(pkAsks\.size > (\d+)\)/.exec(src(H.STORES.passkeys.by)) || [])[1]) };
+  const own = { groups: GC.RING_MAX, notices: NR.RING_BYTES, artifacts: AF.MAX_ROWS, proposals: SW.BLOCKED_KEEP_MAX, lost: WL.MAX_PER_CONVERSATION, cleared: CL.MAX, handed: Number((/^const HANDED_MAX = (\d+);/m.exec(src(H.STORES.handed.by)) || [])[1]), passkeys: Number((/if \(pkAsks\.size > (\d+)\)/.exec(src(H.STORES.passkeys.by)) || [])[1]) };
   const off = Object.entries(H.STORES).filter(([k, v]) => (k in own ? v.keeps !== own[k] : v.keeps !== null)).map(([k, v]) => `${k}: ${v.keeps} ≠ ${own[k]}`);
   ok(off.length === 0, 'each store\'s bound is the store\'s own number (a store with none says null)', off);
   ok(/^const HANDED_FILE_MAX = 8 \* 1024 \* 1024;/m.test(src(H.STORES.handed.by)) && HR.FILE_MAX === 8 * 1024 * 1024 && /^const RECORD_COPY_MAX = 2 \* 1024 \* 1024;/m.test(src(H.STORES.handed.by)) && H.STORES.handed.unit.includes('8 MiB') && H.STORES.handed.unit.includes('2 MiB'), 'the handed records\' two other bounds are the wrapper\'s own (a file\'s bytes, a record\'s pictures)');
@@ -481,7 +484,7 @@ for (const r of LIVE_KEPT) {
 {
   // A HUB RESTART: a second instance reads the same folder; what a session keeps is in its meta or it is not
   ok(claims.landNow() === true, 'the claim is on disk before the second instance reads it');
-  const again = { trace: recorder(), lost: WL.create({ dataDir: DATA, log: () => {}, now: () => clock }), keeper: keeperOf(), watch: watchOf() };
+  const again = { trace: recorder(), lost: WL.create({ dataDir: DATA, log: () => {}, now: () => clock }), cleared: CL.create({ dataDir: DATA, log: () => {}, now: () => clock }), keeper: keeperOf(), watch: watchOf() };
   const f = sessionOf();
   f._groupCards = JSON.parse(J(s._groupCards)); f._artifacts = JSON.parse(J(s._artifacts));   // as the meta gives them back
   handedFile('undelivered');

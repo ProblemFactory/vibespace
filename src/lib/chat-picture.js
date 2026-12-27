@@ -83,6 +83,7 @@ export function installChatPicture(ChatView) {
       const msgs = answer.messages, list = this._messageList;
       if (this._disposed || this._suspended || !list || !list.clientHeight || this._canPaginate === false || !msgs || !msgs.length || answer.historyNotLoaded || this._historyNotShown || this._tailHold) return false;
       if (this._followsEnd() || (this._owedPlace && !this._owedPlace.held)) return false;   // …and where a place is owed, these are not the reader's cards
+      if (this._clearedAway?.(msgs, answer)) this._listOther = true;   // (row B-8656: cleared while this page was away: its cards name lines of the file before)
       const cards = this._placeCards(), mark = markerOf(cards.map((c) => c.m)), settled = Date.now() >= (this._resumeSettleUntil || 0);
       const place = this._markedPlace((settled && this._readPlace()) || this._placeNow(), cards, mark); if (!place || !place.roads) return false;
       const total = answer.totalCount || msgs.length;

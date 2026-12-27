@@ -237,7 +237,7 @@ console.log('— ⑥ THE CURE ROUND (主开发 23:16Z): every attach reads off t
     const wshSrc = read('src/ws-handler.js');
     const MCW = mutantCopies('codex-reattach', REPO);
     const PREAD = wshSrc.split('\n').find((l) => l.includes('if (s0._historyLoaded) { reSm = createSessionMessages(s0, data.sessionId); await readOffLoop(reSm,')) || '';
-    const POST = 'if (sm !== reSm) await readOffLoop(sm, ', WANTED = 'wanted: () => ws.readyState === WS_OPEN && activeSessions.get(data.sessionId) === s0, ';
+    const POST = 'if (another || sm !== reSm) await readOffLoop(sm, ', WANTED = 'wanted: () => ws.readyState === WS_OPEN && activeSessions.get(data.sessionId) === s0, ';
     const plantW = (tag, edits) => { let t = wshSrc; for (const [x, y] of edits) { if (!x || t.split(x).length !== 2) throw new Error(`(${tag}): an anchor is not ONE site: ${String(x).slice(0, 70)}`); t = t.replace(x, () => y); } return MCW.load('src/ws-handler.js', t, tag); };
     const queued = async () => { for (let k = 0; k < 400; k++) { const w = S.readsWaiting(); if (w.person >= 1) return true; await sleep(5); } return false; };
     const scene = async (WSH, n, { close = false, end = false, replace = false } = {}) => {

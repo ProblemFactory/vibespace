@@ -88,7 +88,7 @@ const CLAUDE = [
   { name: 'the program published a change', before: midTurn, line: (c) => C.sys(c, 'code_change_published', { url: 'https://example.com/pull/1', action: 'created', provider: 'github', repo: 'made/up', identifier: '1' }) },
   { name: 'the conversation has a new title', before: midTurn, line: (c) => C.sys(c, 'session_title_changed', { title: 'a made-up title' }) },
   { name: 'the program lost writes', before: midTurn, line: (c) => C.sys(c, 'session_writes_lost', { error_code: 'ENOSPC', lost: 3, transcript_session_ids: [c.cid] }) },
-  { name: 'the conversation is cleared, and another begins', before: atRest, line: (c) => C.rec(c, { type: 'conversation_reset', new_conversation_id: uu(), trigger: 'clear', user_message_uuid: uu(), timestamp: iso() }) },   // row B-8c35: the clear's own line
+  { name: 'the conversation is cleared, and another begins', before: atRest, line: (c) => C.rec(c, { type: 'conversation_reset', new_conversation_id: uu(), trigger: 'clear', user_message_uuid: uu(), timestamp: iso() }) },   // row B-8c35: the clear's own line, and row B-8656: the step the window takes at it (src/server/window-standing.js)
   { name: 'a goal is judged', before: (c) => { c.s._goal = 'a made-up goal'; return midTurn(c); }, line: (c) => C.rec(c, { type: 'attachment', attachment: { type: 'goal_status', condition: 'a made-up goal', met: false, reason: 'not yet' } }) },
   { name: 'a hook of the program starts', before: midTurn, line: (c) => C.sys(c, 'hook_started', { hook_id: 'h1', hook_name: 'PreCompact:auto', hook_event: 'PreCompact' }) },
   { name: 'a handed message starts its turn', before: midTurn, line: (c) => C.rec(c, { type: 'command_lifecycle', state: 'started', command_uuid: uu() }) },
@@ -202,6 +202,7 @@ console.log('① WHAT EACH RECORD ASKS OF A DISK ON THE LOOP');
 /** the kind a record is, as the parsers tell them apart (test-reads-askers holds the kinds fed here against the parsers' own text) */
 const kindOf = (l) => (l.type === 'system' ? `system ${l.subtype}` : l.type === 'acp' ? `acp ${l.kind}` : l.type === 'event_msg' || l.type === 'response_item' ? `${l.type} ${l.payload.type}` : l.type);
 const { got } = await runRows({ part: 'records', groups: GROUPS, check: ok, kindOf });
+{ const m = got.get('claude, a pool of three · the conversation is cleared, and another begins'); ok(!!m && m.stamps.includes('_letGoThreads') && m.run.calls === 0, 'and a clear is measured with the step it takes (the window lets the one before go in that line\'s own turn), which asks no disk on the loop', m && { stamps: m.stamps, run: m.run }); }
 
 console.log('\n② THE JUDGE, THE WATCH AND THE WORLD: RED CONTROLS');
 {

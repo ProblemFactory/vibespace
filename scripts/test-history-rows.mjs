@@ -165,7 +165,8 @@ const GETTERS = Object.getOwnPropertyNames(H.Row.prototype).filter((k) => k !== 
   ok(!!caps && caps.granularity === 'message', 'the row of the harness whose cards may leave asks by the record\'s uuid', caps);
   let plans = 0, points = 0; const off = [];
   for (let s = 101; s <= 130; s++) {
-    const list = history(random(s), 16), T = spied(copyOf(list));
+    const list = history(random(s), 16); if (s % 3 === 0) for (const m of list.slice(0, 5)) m.beforeClear = true;   // (row B-8656: some begin with cards of the conversation before a clear)
+    const T = spied(copyOf(list));
     for (const u of new Set(list.map((m) => m.uuid).filter(Boolean))) { RC.cutOf(T, { targetUuid: u, untilId: 'none' }); RC.cutOf(T, { leafUuid: u }); RO.rewoundByRecord(T, { uuid: u, messageId: 'm-1' }); }
     // the plan, over the cards and over rows + list: the same but for the words
     const t = trimmed(H, list, 10, (i) => i % 4 === 0), mixed = [];

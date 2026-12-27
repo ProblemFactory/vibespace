@@ -1,5 +1,5 @@
 // stated-picks-world.mjs — THE ONE WORLD of test-stated-picks's two suites (the ten-second rule of a fast row, 主开发 r14146 / r16791 S4 /
-// r16813; lane lg-providers, 2026-12-23): test-stated-picks (①–⑧, ⑩) and test-stated-picks-whose (⑨) import it (test-saved-follows too, row B-ea64; test-cleared-picks, row B-560b). Every line below is
+// r16813; lane lg-providers, 2026-12-23): test-stated-picks (①–⑧, ⑩) and test-stated-picks-whose (⑨) import it (test-saved-follows too, row B-ea64; test-cleared-picks, row B-560b; test-cleared-chat-picks, row B-8656). Every line below is
 // test-stated-picks's own setup, moved word for word: the real page's create and resume, the real create, ws handler, parser,
 // conversation-ops and hub reopen, the real persistence router over a scratch folder, and the instance's defaults, none of them a pick.
 // The rig under it is scripts/live-run-world.mjs. Each suite builds its own scratch folders and copies at its load, in its own process.

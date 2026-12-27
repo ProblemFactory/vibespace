@@ -83,7 +83,7 @@ function create({
       if (row && row.paused) return { ok: false, code: 'list_paused', error: 'the session list is paused (a storage mount does not answer) — what is stored for this conversation cannot be read now' };
     }
     if (!live && !row) return { ok: false, code: 'not_found', error: 'no conversation with that key is live or listed' };
-    if (live && live.s._nobody) return { ok: false, code: 'window_nobody', error: 'this terminal runs a conversation that is not its own: nothing is granted to it now' };   // row B-0848: never everybody's rows
+    if (live && live.s._nobody) return live.s.mode === 'chat' ? { ok: false, code: 'window_nobody', chat: true, error: 'this chat went on with a new conversation that is not taken as its own yet: nothing is granted to it now' } : { ok: false, code: 'window_nobody', error: 'this terminal runs a conversation that is not its own: nothing is granted to it now' };   // row B-0848: never everybody's rows
     const s = live ? live.s : row;
     const backend = str(s.backend) || str(key.split(':')[0]) || 'claude';
     const cid = live ? str(addressableId(s)) : str(row.backendSessionId || row.sessionId || key.slice(key.indexOf(':') + 1));

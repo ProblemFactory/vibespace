@@ -92,8 +92,9 @@ function targetIdOf(checkpoints, msg) {
 }
 
 /** A message one may rewind to: one of the person's own, never a compaction's summary: the program takes that one too, and holds nothing at all behind it
- *  (measured: rewind-cut.js isSummary), while the page would strike the summary and what stands behind it alone (主开发 r16607) */
-const isPoint = (msg) => isPersonPrompt(msg) && !isSummary(msg);
+ *  (measured: rewind-cut.js isSummary), while the page would strike the summary and what stands behind it alone (主开发 r16607); nor one that stands above
+ *  the line of a chat that was cleared (`beforeClear`, row B-8656): it is of the conversation before, which this window's program does not run any more */
+const isPoint = (msg) => isPersonPrompt(msg) && !isSummary(msg) && msg.beforeClear !== true;
 
 /** THE VERDICT — the first reason that holds, in this order (what the person can do nothing about first, then what
  *  they can: resume, wait). `state` = { live, turnRunning, queued, compacting } as the server (or the page's mirror)
@@ -113,7 +114,7 @@ function rewindVerdict(checkpoints, msg, state = {}) {
 
 /** The message fields a rewind POINT is judged on (isPoint + targetIdOf): an edit to any of them re-asks the
  *  page's button (test-checkpoints holds the list to the two readers). */
-const POINT_FIELDS = Object.freeze(['role', 'id', 'uuid', 'turnId', 'batchOf', 'noticeKind', 'rewound', 'originKind', 'synthetic', 'afloat', 'midTurn', 'startsTurn', 'typed', 'summary']);
+const POINT_FIELDS = Object.freeze(['role', 'id', 'uuid', 'turnId', 'batchOf', 'noticeKind', 'rewound', 'originKind', 'synthetic', 'afloat', 'midTurn', 'startsTurn', 'typed', 'summary', 'beforeClear']);
 
 /** Does the page draw the door on this message? The verdict's STATIC half: the harness has the door and the message is
  *  a point the harness knows — a button that is drawn may still be refused (stopped / busy), and says why. */

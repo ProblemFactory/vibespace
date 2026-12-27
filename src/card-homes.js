@@ -56,6 +56,7 @@ const STORES = Object.freeze({
   proposals: store({ at: "the browser registry's claims", by: 'src/server/browser-keeper.js', keeps: 50, unit: 'claims of the whole hub, and as many site resets; those nobody waits on dropped first', restart: true }),
   passkeys: store({ at: "the passkey watch's asks", by: 'src/server/browser-dialogs.js', keeps: 64, unit: 'asks of the whole hub, the closed ones dropped past it', restart: false }),
   lost: store({ at: 'data/writes-lost.json', by: 'src/server/writes-lost.js', keeps: 8, unit: 'records', restart: true }),
+  cleared: store({ at: 'data/cleared-lines.json', by: 'src/server/cleared-line.js', keeps: 2000, unit: 'lines of the whole hub, one a conversation; those noted first dropped past it', restart: true }),
   handed: store({ at: 'handed/<conversation>.json', by: 'data/bin/chat-wrapper.js', keeps: 50, unit: 'records, 8 MiB a file; one past 2 MiB keeps its words and loses its pictures', restart: true, ids: true }),
 });
 
@@ -77,6 +78,7 @@ const ROWS = Object.freeze([
   kept('notice/own', (m) => m.role === 'user' && m.ownNotice === true, 'notices'),
   kept('notice/dropped', notice('notices-dropped'), 'notices'),   // the counted line: the ring's own count
   kept('writes-lost', says('writes-lost'), 'lost'),
+  kept('cleared', says('cleared'), 'cleared'),   // the line between two conversations of one chat (row B-8656)
 
   // ── a message typed here: its chip (src/queue-chips.js) says whether the agent ever had it ──
   kept('message/undelivered', chip('undelivered', 'unconfirmed'), 'handed'),

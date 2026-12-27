@@ -228,6 +228,7 @@ export const HANDED = Object.freeze({
   exitProxy: 'the machines\' exits', deviceMgr: 'the local device agent: null, as a hub has it whose switches are off', getSyncStore: 'the stores the pages share: none',
   wsApi: 'the conversations\' own acts (an end, a start): null, so a restart is judged and not carried out', resumeLine: 'the line the starts wait in: null, as above', resumeRoad: 'the road of a reopened conversation',
   bridgeWatch: 'the watch over the attached bridges', daemonPtyShim: 'the device agent\'s own stream: none',
+  windowEngine: 'the app windows a conversation borrowed: none', rowName: 'what the thing of a grant\'s row is called: no name',   // which conversation a window runs asks these
   jobsWiring: 'the background jobs: none', designEngine: 'the design windows: none', portForwards: 'the port forwards: none', instanceUrl: 'the hub\'s own address: none',   // the deliverables\' registry asks these
 });
 /** an object that is not here: every method of it says that it was asked, and does nothing; `own` = what a row needs of it */
@@ -349,6 +350,7 @@ export async function makeHub({ backend = 'claude', pooled = true, hot = true, u
       fetchSessionJsonl: async () => { door('a transcript fetched from another machine'); return null; }, harvestUsage: async () => { door('another machine asked for its usage ledger'); return { added: 0 }; } }),
     telemetry: standIn('the counted events', { record: () => door('a telemetry event') }), permissionRules: standIn('the view of the permission rules'), publishedPages: standIn('the published pages'), exitProxy: standIn('the machines\' exits'),
     deviceMgr: null, getSyncStore: () => { door('a store the pages share asked for'); return null; }, wsApi: null, resumeLine: null, resumeRoad: standIn('the road of a reopened conversation'), bridgeWatch: standIn('the watch over the bridges'), daemonPtyShim: () => { door('the device agent\'s own stream asked for'); return null; },
+    windowEngine: standIn('the app windows'), rowName: () => { door('the name of a grant\'s row asked for'); return ''; },
     jobsWiring: standIn('the background jobs', { getJobs: () => null }), designEngine: standIn('the design windows', { heldWords: () => null }), portForwards: standIn('the port forwards', { list: () => [] }), instanceUrl: standIn('the hub\'s own address', { url: () => '' }),
   };
   const odd = [...Object.keys(stands).filter((k) => !(k in HANDED)), ...Object.keys(HANDED).filter((k) => !(k in stands))];
@@ -427,6 +429,10 @@ export async function makeHub({ backend = 'claude', pooled = true, hot = true, u
   const feedDevice = ev(wiring('set', 'hosts.onSessionEvents'));
   E.autoResume = require(path.join(REPO, 'src/server/auto-resume.js')).create(ev(wiring('create', './src/server/auto-resume.js')));
   E.autoResume.start();   // as the hub does in its next line (server.js): its own beat stands
+  // which conversation a window runs (row B-8656: a chat's own line says that it was cleared, and the step is taken in that line's own turn), over the hub's own grants and the lines it keeps, as server.js makes them
+  const GS = require(path.join(REPO, 'src/server/grants-store.js')); E.grants = GS.install(GS.create(ev(wiring('create', './src/server/grants-store.js'))));
+  require(path.join(REPO, 'src/server/cleared-line.js')).install({ dataDir });
+  require(path.join(REPO, 'src/server/window-standing.js')).wire(ev(wiring('wired', './src/server/window-standing.js')));
   // the modules that are handed their parts after their load, each by the text of the file that does it: server.js's in its names, the account routes' in theirs
   const door0 = { read: async () => { door('the harness\'s own usage read'); return { ok: false, status: 409, error: 'a stand-in' }; } };
   const ROUTES = 'src/server/account-usage-routes.js', R = { path, console, rootDir: root, accounts: am, activeSessions: E.activeSessions, usageDoor: door0, app: E.app, engine: eng, require: (p) => require(p.startsWith('.') ? path.join(REPO, 'src/server', p) : p) }, evR = evaluator(R, ROUTES);

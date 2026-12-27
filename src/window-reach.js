@@ -149,9 +149,11 @@ function sessionKeyOf(s, webuiId) {
 /** Row B-0848 (the rule and its words: src/window-standing.js, which hands these on). A terminal whose program can go on with another conversation by itself, and says which one by its own lock (its caps row: Claude): of this computer, or behind the agent of a paired
  *  machine, which reads that lock there (row B-8656; whether it can tell is asked where it is asked: src/server/window-standing.js)… */
 const standsFor = (s) => !!s && (!s.host || s._agentdSession === true) && s.mode === 'terminal' && capsOf(s.backend).terminalGoesOn === true && !s.isTmuxView;
+/** …AND A CHAT WHOSE PROGRAM CAN (its caps row: Claude), on whichever machine: it says so itself, by a line of its own on its stream (a clear, a plan accepted with a fresh start), so no lock of it is read and nobody is asked */
+const saysFor = (s) => !!s && s.mode === 'chat' && capsOf(s.backend).chatGoesOn === true;
 /** …the fact that such a window is nobody now, or null; whether its program has gone on, or may have; and the names it carries beside the conversation's own id: none from then on */
 const nobodyOf = (s) => (s && s._nobody && typeof s._nobody === 'object' ? s._nobody : null);
-const goneOn = (s) => standsFor(s) && (!!nobodyOf(s) || (Array.isArray(s._letGoThreads) && s._letGoThreads.length > 0));
+const goneOn = (s) => (standsFor(s) || saysFor(s)) && (!!nobodyOf(s) || (Array.isArray(s._letGoThreads) && s._letGoThreads.length > 0));
 const windowNames = (s, id, { browser = true } = {}) => (goneOn(s) ? [] : [`webui:${id}`, browser && s && s._browserKey ? String(s._browserKey) : null].filter(Boolean));
 /** …AND WHAT THE FIRST AND LAST BYTES OF A TRANSCRIPT SAY OF ITS CONVERSATION (rows B-0848, B-8656), for the hub and for the agent of a paired machine alike. A conversation's id, by its form */
 const idOk = (v) => typeof v === 'string' && /^[A-Za-z0-9][\w-]{5,79}$/.test(v);
@@ -694,7 +696,7 @@ module.exports = {
   pointOnDisplay,
   unshownFrames, windowOfNode, // lane window-dialog-member
   LEVELS, RANK, PRINCIPAL_KINDS, EVERYONE_ID, GRANT_ORIGINS, MODES, RESOLVED_MODES, REFUSALS, refuse, PIXELS_SENTENCE, NOT_EXPOSED_SENTENCE, REACH_UNREADABLE_SENTENCE, REACH_UNREAD_BOUND_SENTENCE, EXCEPTED_SENTENCE, NOTE_MAX, CONTAINER_ROLES, TREE_VERBS,
-  standsFor, nobodyOf, goneOn, windowNames, idOk, answeredIn, headOf, // row B-0848: src/window-standing.js hands them on
+  standsFor, saysFor, nobodyOf, goneOn, windowNames, idOk, answeredIn, headOf, // row B-0848: src/window-standing.js hands them on
   sessionKeyOf, callerKeys, normPrincipal, principalKey, sessionKeyNow,
   emptyRecord, normRecord, recordOfRows, rowOfRecord, setExcept, setOnly, grant, revoke, setMode, openerGrant, reachFor, lineageOfReach, isExposed,
   usableNodes, resolveMode, REASON_MAX, verbGate, launchModeVerdict,

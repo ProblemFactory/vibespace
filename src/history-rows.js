@@ -23,7 +23,7 @@ const { REWOUND_KINDS } = require('./rewind-ops.js');
 const { anchorable } = require('./history-at.js');
 
 const ROLES = Object.freeze([undefined, 'user', 'assistant', 'tool', 'system']);
-const LED = 1, UUID = 2, ODD = 4, BATCH = 8, CUT_NOTICE = 16, NOTICE = 32, ORIGIN = 64, SYNTHETIC = 128, MID_TURN = 256, NO_OPENER = 512, NEVER_RAN = 1024, OWED = 2048, SUMMARY = 4096, TYPED = 8192, SAID = 16384;
+const LED = 1, UUID = 2, ODD = 4, BATCH = 8, CUT_NOTICE = 16, NOTICE = 32, ORIGIN = 64, SYNTHETIC = 128, MID_TURN = 256, NO_OPENER = 512, NEVER_RAN = 1024, OWED = 2048, SUMMARY = 4096, TYPED = 8192, SAID = 16384, BEFORE = 32768;
 const NOT_THEIRS = CUT_NOTICE | NOTICE | ORIGIN | SYNTHETIC | NEVER_RAN;   // of a user row: no words of the person's that the agent has read
 const COLUMNS = Object.freeze([['idAt', Uint32Array], ['idLen', Uint16Array], ['idHash', Uint32Array], ['u0', Uint32Array], ['u1', Uint32Array], ['u2', Uint32Array], ['u3', Uint32Array],
   ['lines', Int32Array], ['ats', Float64Array], ['roles', Uint8Array], ['flags', Uint16Array], ['marks', Uint8Array]]);
@@ -72,6 +72,7 @@ class Row {
   get saidAbove() { return false; }   // nor is one of the part from above the list's begin: the rows are in the order things were said
   get summary() { return (this._f & SUMMARY) !== 0; }   // a compaction's summary (src/rewind-cut.js isSummary): asked while the card had its words
   get typed() { return (this._f & TYPED) !== 0; }
+  get beforeClear() { return (this._f & BEFORE) !== 0; }   // it stood above the line of a chat that was cleared (row B-8656): another conversation's, no point of this one
   get batchOf() { return this._f & BATCH ? this._r.side.get(this._r.idAt[this._i]).batchOf : null; }
   get startsTurn() { return this._f & NO_OPENER ? false : undefined; }   // read by those readers; written on a companion line, on a page's pictures and on what a line in the terminal's shell said (message-manager)
   get queueState() { return this._f & NEVER_RAN ? 'removed' : null; }
@@ -124,6 +125,7 @@ class HistoryRows {
     if (isSummary(card)) f |= SUMMARY;
     if (card.typed) f |= TYPED;
     if ((card.role === 'user' || card.role === 'assistant') && Array.isArray(card.content) && card.content.some((b) => b && b.type === 'text' && typeof b.text === 'string' && /\S/.test(b.text))) f |= SAID;
+    if (card.beforeClear === true) f |= BEFORE;
     if (owed) f |= OWED;
     this.flags[i] = f;
   }

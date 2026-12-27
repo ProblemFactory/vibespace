@@ -96,7 +96,7 @@ export function registerSessionCardMenu() {
   // one-click Terminate+Resume (owner UX 2.369.8 — the entry used to
   // support only terminate-then-hunt-then-resume); also 'Resume session' on a
   // dead window's title menu (dead sessions skip straight to resume)
-  registerCommand({ id: 'session.restart', title: (c) => (c?.s?.standing ? tr('Restart (begins a new conversation)') : tr('Restart (Terminate + Resume)')), run: (c) => c.app.restartConversationInPlace(c.s) });
+  registerCommand({ id: 'session.restart', title: (c) => (c?.s?.standing && c.s.webuiMode !== 'chat' ? tr('Restart (begins a new conversation)') : tr('Restart (Terminate + Resume)')), run: (c) => c.app.restartConversationInPlace(c.s) });
   registerCommand({ id: 'session.viewTmux', title: () => tr('View (tmux)'), run: (c) => c.app.attachTmuxSession(c.s.tmuxTarget, c.displayName, c.s.cwd) });
   registerCommand({ id: 'session.resumeChat', title: () => tr('Resume in Chat'), run: (c) => resumeWith(c, 'chat') });
   registerCommand({ id: 'session.resumeTerminal', title: () => tr('Resume in Terminal'), run: (c) => resumeWith(c, 'terminal') });

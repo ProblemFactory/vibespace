@@ -54,7 +54,7 @@ export function mountMayUse(app, getRef, { onPainted = null } = {}) {   // onPai
     const [r, kl] = await Promise.all([fetchJson(`/api/may-use?${q}`), fetchJson('/api/automation/keys')]);
     if (!st.alive || seq !== st.seq || press.wait(refresh)) return;
     st.ticked = (r && r.ok && r.ticked) || null;
-    if (r && r.ok && r.view) { st.data = r.view; st.error = null; } else st.error = r && r.code === 'window_nobody' ? t('This terminal runs another conversation than its own: nothing is granted to it now. The terminal itself says how to go on.') : (r && (r.error || r.code)) || t('server unreachable');   // row B-0848
+    if (r && r.ok && r.view) { st.data = r.view; st.error = null; } else st.error = r && r.code === 'window_nobody' ? (r.chat ? t('This chat went on with a new conversation, and nothing is granted to it yet. The chat itself says why.') : t('This terminal runs another conversation than its own: nothing is granted to it now. The terminal itself says how to go on.')) : (r && (r.error || r.code)) || t('server unreachable');   // row B-0848
     st.keys = kl && kl.ok && !kl.held ? { ok: true, state: String(kl.state || ''), list: Array.isArray(kl.keys) ? kl.keys : [] }
       : { ok: false, why: (kl && kl.held && kl.held.why) || (kl && (kl.error || kl.code)) || t('server unreachable') };
     paint();

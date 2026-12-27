@@ -700,14 +700,14 @@ const readingBeside = (res, { messages = false } = {}) => { try {
 // row B-0848: WHICH CONVERSATION A HOOK'S CALL SPEAKS FOR. Each of the hook's four calls is HEARD first (src/server/window-standing.js): it says which conversation the program runs, and where that is another
 // than the window's the program's own lock is looked at once, then the route is entered again (the seam of readMembership). `answers` says whose call it was.
 const standing = () => require('./server/window-standing.js').current();
-const standingWords = (at) => (WS.SENTENCE[at] ? `<vibespace-window-notice>\n${WS.SENTENCE[at].text}\n</vibespace-window-notice>` : '');
+const standingWords = (s, at) => { const say = WS.sentenceOf(s, at); return say ? `<vibespace-window-notice>\n${say.text}\n</vibespace-window-notice>` : ''; };
 const firstOfNext = new WeakSet();   // the requests that are the first prompt of a window's next conversation (a route may be entered again)
 /** …and what that conversation hears once, beside what the start gave: a group the one before it was put in is not its own. `groups` = the ones it is in; '' = there is none */
 function notCarriedWords(s, groups) {
   const before = Array.isArray(s._letGoThreads) ? s._letGoThreads[s._letGoThreads.length - 1] : null, mine = new Set(groups.map((g) => g.id));
   const left = before && typeof tasks.listing === 'function' ? tasks.listing(`claude:${before}`).filter((g) => !mine.has(g.id)) : []; if (!left.length) return '';
   const one = left.length === 1, said = left.slice(0, 5).map((g) => `"${g.title}"`).join(', ') + (left.length > 5 ? ` and ${left.length - 5} more` : '');
-  return `<vibespace-window-notice>\nThis conversation began in a terminal that ran another one before it. That one was put in the Task Group${one ? '' : 's'} ${said}; this one is not in ${one ? 'it' : 'them'}. The user can add it there.\n</vibespace-window-notice>`;
+  return `<vibespace-window-notice>\nThis conversation began in a ${WS.saysFor(s) ? 'chat' : 'terminal'} that ran another one before it. That one was put in the Task Group${one ? '' : 's'} ${said}; this one is not in ${one ? 'it' : 'them'}. The user can add it there.\n</vibespace-window-notice>`;
 }
 function agentSession(req, res) {
   const token = agentTokenOf(req);
@@ -918,7 +918,7 @@ app.get('/api/agent/task-context', function taskContextRoute(req, res) { inTurn(
     // is taught our tools and nothing of the window's · a window that is nobody hears why its tools are off, at every session start (a compaction drops it)
     const who = standing().answers(req, s), start = who === 'start' || (who === 'own' && s._nextWaits === true);
     if (who === 'other' && !s._nobody) return res.json({ success: true, context: capInline(sessionToolsIntro(enabledTools(), { browserVariant: rungOf(s), browserSet: browserSetFacts(s), browserDisplay: browserDisplayFacts(s), fileTools: fileToolsOf(s) }) || '') });
-    if (who !== 'own' && !start) { const w = WS.standsAt(s); standing().saysOnce(s, w); return res.json({ success: true, context: standingWords(w) }); }
+    if (who !== 'own' && !start) { const w = WS.standsAt(s); standing().saysOnce(s, w); return res.json({ success: true, context: standingWords(s, w) }); }
     if (readMembership(req, res, taskContextRoute, s, id)) return;   // B-55dc: the deciding door's first reads, then again
     const key = sessionStatusKey(s, id);
     const groups = tasks.groupsForSession({ sessionKey: key, cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds, asStart: start });
@@ -1085,7 +1085,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) { inT
     // row B-0848: nothing of the window's rides a prompt of a program inside it; a window that is nobody hears once why its tools are off; the next conversation of a window is paid here, before its groups are asked
     const who = standing().answers(req, s);
     if (who === 'other') return res.json({ success: true, context: '' });
-    if (who !== 'own') { const w = WS.standsAt(s); return res.json({ success: true, context: w && standing().saysOnce(s, w) ? standingWords(w) : '' }); }
+    if (who !== 'own') { const w = WS.standsAt(s); return res.json({ success: true, context: w && standing().saysOnce(s, w) ? standingWords(s, w) : '' }); }
     if (s._nextWaits && !waitingOnly) { firstOfNext.add(req); require('./server/conversation-ops.js').firstPrompt(id, s); }
     askGroupLogs(req, s);
     if (readMembership(req, res, promptContextRoute, s, id)) return;   // B-55dc: who is a member FIRST (the deciding door), then again

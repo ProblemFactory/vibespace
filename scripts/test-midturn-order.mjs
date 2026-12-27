@@ -381,7 +381,7 @@ await guard('§11 m7', () => {
   ok(S(order(mm)) === S(['A', 'tool', 'i1', 'I', 'i2', 'I', 'B[kept]', 'C', 'said:reply C']), 'm7 a message sent inside the Stop window is held — the kept message stays below BOTH interrupt pairs, the held one right below it (measured with the real wrapper: probe/shot.mjs window2)', order(mm));
 });
 await guard('§11 m8', () => {
-  // a history conversion emits no op — not even after a replay() inside it (normalizers.js placeWritesLostCard ← beforeRecord)
+  // a history conversion emits no op — not even after a replay() inside it (normalizers.js placeOwnRecord ← beforeRecord)
   const mm = createMessageManager('claude', 'mo-m8');
   const ops = []; mm.onOp((o) => ops.push(o.op));
   return mm.convertHistoryAsync([R.copy('B', 'm-b', '00000000-0000-4000-8000-0000000000b8'), R.hand('handed', ['m-b']), R.toolUse('toolu_1'), R.toolResult('toolu_1'), R.dropped({ kept: ['m-b'] }), R.marker(false), R.result(true), R.hand('landed', ['m-b'])], {

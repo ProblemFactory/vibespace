@@ -28,6 +28,7 @@ export const NOT_FIRED = Object.freeze({});
 /** a timer armed in these worlds that comes to its time in no row: name → why */
 export const UNFIRED = Object.freeze({
   'a beat of 60 s, _handToWriter [user-todos]': 'holds the process while a write of the list is owed at a stop, and does nothing',
+  'a timer of 1 s, enter [window-standing]': 'the bound of a wait, taken off by the answer it waits for: which conversation a window goes on with; one that is nobody\'s still by then is told to the pages, by the list that every change of it sends',
   'a timer of 1.3 s, startSubagentWatcher [claude-stream-json]': 'a later try of a chain whose first is brought: the same search for a helper\'s transcript, a second later',
   'a timer of 10 s, (a callback) [run-reads]': 'the bound of a wait, taken off by the answer it waits for: a round\'s reads off the loop; the round goes on without what did not answer',
   'a timer of 10 s, (a callback) [session-stdout]': 'the bound of a wait, taken off by the answer it waits for: the read before a patch of the conversation\'s record; the patch is dropped, and asked again by its own tries',

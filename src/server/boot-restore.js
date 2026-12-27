@@ -27,7 +27,7 @@ const { lockCaptureWanted, captureLockId, lookAtLocks, armLockCapture, adoptCapt
 const { readPpid } = require('../cli-identity');
 const { restoreMarks, compacted, marksOf } = require('../seen-marks.js'); // PURE (B-86d3, lane hook-seen-marks): the hook injection's seen marks come back with the session; and what a compaction took of them
 const { birthBindOwed, startBack } = require('../task-membership.js'); // PURE (主开发 r15104): the start's groups a session with no id of its own still owes
-const { standingBack } = require('../window-standing.js'), { startGaveOf } = require('../stated-picks.js'); // PURE (row B-0848): a window that was nobody comes back as nobody
+const { standingBack } = require('../window-standing.js'), { sideSince } = require('../window-conversation.js'), { startGaveOf } = require('../stated-picks.js'); // PURE (row B-0848): a window that was nobody comes back as nobody
 const { keyOf } = require('./browser-key.js'), { keyOfRecord } = require('./browser-bindings.js'); // the browser key a live session, or a record, stands for: its own, or the one its start owes it (row B-d63b)
 const BUILD_VERSION = (() => { try { return require('../../package.json').version; } catch { return ''; } })(); // the build an intro mark must name to count as seen
 
@@ -2233,7 +2233,7 @@ function wrapperReadFold(meta, wrapperFiles, sidecarText, raw, none = false) {
   let wrapperTodos = null;   // unit 3's follow (r1050): block-scoped — a sidecar with no todos shows none, never the PREVIOUS survivor's (a `var` carried it)
   let wrapperLoading = null;   // r12958's named cure (lane lg-providers): a Codex resume still loading when the hub went down
   try {
-    const wrapperMeta = JSON.parse(sidecarText);   // none read (null) throws here: the release's unreadable side file
+    const wrapperMeta = sideSince(JSON.parse(sidecarText), sessionMode === 'chat' ? meta.letGoAt : 0);   // none read (null) throws here: the release's unreadable side file
     if (wrapperMeta.mode === 'chat') sessionMode = 'chat';
     if (wrapperMeta.streaming != null) wrapperStreaming = !!wrapperMeta.streaming;
     wrapperObs = wrapperMeta;

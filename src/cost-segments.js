@@ -50,9 +50,20 @@ function costKey(raw) {
   return ['fp', raw.session_id, raw.result_index, raw.num_turns, raw.duration_ms, raw.total_cost_usd].join('|');
 }
 
-/** A fold state that can be resumed: {done ≥ 0, last null | ≥ 0, key}. */
+/** A fold state that can be resumed: {done ≥ 0, last null | ≥ 0, key}; `done` below nought only by what the open segment had run up when its conversation began (costBegins). */
 function validCost(st) {
-  return !!st && typeof st === 'object' && Number.isFinite(st.done) && st.done >= 0 && (st.last === null || (Number.isFinite(st.last) && st.last >= 0));
+  return !!st && typeof st === 'object' && Number.isFinite(st.done) && (st.last === null ? st.done >= 0 : Number.isFinite(st.last) && st.last >= 0 && st.done + st.last >= 0);
+}
+/** A CONVERSATION THAT BEGINS IN THE MIDDLE OF A PROCESS (row B-8656: a chat that is cleared, or whose plan is accepted with a fresh start): it has cost nothing yet. Whether the program's
+ *  total goes on over that or restarts, the next one says: what the process had run up before is taken off here, and a total that restarts closes this segment at nought. */
+function costBegins(state) { return validCost(state) && state.last !== null ? { done: -state.last, last: state.last, key: state.key || null } : { done: 0, last: null, key: null }; }
+
+/** …AND ONE THAT HAD BEGUN SOME TIME BEFORE THE STEP WAS TAKEN: `records` = its own so far. What the process had run up before the first of them is that one's total without its own share. → its fold; null: none to
+ *  count from, or a program too old to say a share: it is counted from the step on (costBegins) */
+function costSince(records) {
+  const rs = (records || []).filter((m) => m && m.type === 'result'), t = rs.length ? rs[0].total_cost_usd : null, since = rs.length ? sinceLastCost(rs[0]) : null;
+  if (since === null || typeof t !== 'number' || !Number.isFinite(t) || t < 0) return null;
+  const before = Math.max(0, t - since); return rs.reduce(costFold, { done: -before, last: before, key: null });
 }
 
 /** One RESULT RECORD folded in (both roads call this): its key is kept; the same record twice folds once; with no
@@ -96,4 +107,4 @@ function costShown(state) { return state && Number.isFinite(state.done) ? state.
 /** Every claude `result` record on record, in order, with no kept fact. */
 function costOfResults(records) { return costResume(null, records); }
 
-module.exports = { COST_START, sinceLastCost, costStep, costShown, costOfResults, costKey, validCost, costFold, costResume, resultsIn };
+module.exports = { COST_START, costBegins, costSince, sinceLastCost, costStep, costShown, costOfResults, costKey, validCost, costFold, costResume, resultsIn };
