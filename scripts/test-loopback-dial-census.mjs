@@ -49,6 +49,7 @@ const ROWS = {
   'data/bin/vibespace-remote-keeper': { not: 'it listens at a socket file and dials that file: no number of the machine' },
   'data/bin/vibespace-opencode-op': { not: 'one operation of an agent program\'s server on another machine, and it ends' },
   'data/bin/vibespace-hook.mjs': { not: 'a hook of an agent program: one ask of the hub, and it ends' },
+  'data/bin/interactive-wrapper.js': { not: 'it listens at a number of its own for its program\'s calls: it dials nothing' },
   'data/bin/interactive-call.mjs': { not: 'a hook of an agent program: one ask of its own wrapper, and it ends' },
   'data/bin/vibespace': { not: 'a person\'s command: it looks once whether the hub answers, and it ends' },
   'data/bin/vibespace-api': { not: TOOL }, 'data/bin/vibespace-app': { not: TOOL }, 'data/bin/vibespace-ask': { not: TOOL }, 'data/bin/vibespace-browser': { not: TOOL },

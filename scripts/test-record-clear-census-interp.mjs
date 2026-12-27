@@ -411,6 +411,7 @@ const I_RECV = {
   // 主开发 r13008 (2) (3) / r13010, lane bl-accounts: a thrown error on the usage-cache writer's roads — its CODE, else its class NAME, else «error»
   // (the house form); never its message, which quotes the reading file's path (the key's file spelling)
   'src/dial-session-bridge.js|e': ['error', 'B-fb3d (lane bl-paired-term): a caught Error in the journal (the word of a new program, a port taken, a window\'s going) by its CODE, else its class NAME — never its message'],
+  'data/bin/interactive-wrapper.js|e': ['error', 'row B-1c52 (lane bl-scratch, r18338): the log of an interactive conversation\'s wrapper — what could not be written, read or started, by the error\'s CODE, else its class NAME; never its message'],
   'src/server/dial-holds.js|e': ['error', 'B-fb3d (lane bl-paired-term): the held terminals\' journal — what could not be read, asked or recorded, by the error\'s CODE, else its class NAME; never its message'],
   'src/rate-limit-capture.js|e': ['error', 'r13008 (2): the capture\'s catch — its error field, which the engine\'s lane and demotion lines and the weekly-lanes unfold\'s report print'],
   'src/server/after-turn-read.js|e': ['error', 'r13008 (3): the after-turn read\'s «failed» journal line'],

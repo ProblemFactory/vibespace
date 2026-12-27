@@ -382,6 +382,8 @@ const OPT_INS = {
   'incident-recorder: report id': 'the incident id a person reads out (all)',
   'session-lifecycle: error panel': 'a failed window\'s error text',
   'sidebar-mounts: dav url': 'a WebDAV URL a person pastes elsewhere (all)',
+  '.ixs-row': 'a row of a program\'s own screen in the Screen view: an address, a command or an error a person copies out of it (row B-1c52)',
+  '.ixs-note': 'what a person typed in the Screen view and what did not go into the program: a lost text is copied from there (row B-1c52)',
   '.conn-signin-said': 'a connection\'s sign-in dialog: the tool\'s own words — where the declared reader took no link and no code they are the person\'s only road to the code, read and copied (row B-2565 «Connections», 主开发 r7388 F1)',
   '.conn-signin-code, .conn-signin-link': 'a connection\'s sign-in dialog: the code and the approval address a person copies into the vendor\'s page (row B-2565 «Connections» U2)',
   'doc-window-ui: raw block source': 'a document\'s raw block (HTML / front matter kept as source) — a selection inside it is a comment\'s quote (lane doc-comment-raw-block; classified at the 2.369.258 integration)',

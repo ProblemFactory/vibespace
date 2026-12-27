@@ -1,0 +1,106 @@
+#!/usr/bin/env node
+// THE WRAPPER OF AN INTERACTIVE CONVERSATION ON A BAD DAY (data/bin/interactive-wrapper.js with src/server/interactive-session.js; row
+// B-1c52: the third mode, Chat (interactive)). The program behind it is a small script of this suite that prints, waits and calls on a
+// key. No program of a vendor is started.
+//   ① a program that prints without a pause: its screen is seen, a plan ends in its own time, a person's key still goes in
+//   ② a hub that stands still while the program calls: nothing stops, nothing is lost below the bounds, and past them the lost lines are named
+//   ③ the screen a key was pressed on: replaced a moment ago it goes in, replaced long ago it does not; who looked away and looks again
+//   ④ the wrapper itself stands still (its machine slept): a plan whose words came meanwhile is done, a key on the old screen is not
+//     pressed, nor is a plan's because a call has ended meanwhile; a call and the end of the one before it keep their order
+//   ⑤ its journal taken away while it runs; a big frame whose file is not there
+//   ⑥ RED: a wrapper whose clock alone ends the time of a step
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { anchored, endScratchAtExit, scratchDir } from './scratch.mjs';
+import { checker } from './lib/check.mjs';
+import { openBench } from './lib/interactive-bench.mjs';
+import { WRAPPER, wrapped } from './lib/interactive-wrapped.mjs';
+const require = createRequire(import.meta.url), HUB = require('../src/server/interactive-session.js'), { ok, report } = checker({ whole: true }), ROOT = scratchDir('interactive-strain'); endScratchAtExit(ROOT); const T0 = Date.now(), J = JSON.stringify;
+
+const program = path.join(ROOT, 'program.mjs'); fs.writeFileSync(program, `import http from 'node:http';
+const door = process.argv[2], T = process.env.VIBESPACE_INTERACTIVE_TOKEN, say = (l) => process.stdout.write(l + '\\r\\n'); process.stdin.setRawMode(true); let made = 0, timer = null, flood = false;
+const call = (name, o, done = () => {}) => { const body = JSON.stringify(o), q = http.request(door + '/call/' + name, { method: 'POST', headers: { authorization: 'Bearer ' + T, 'content-length': Buffer.byteLength(body) } }, (s) => { s.resume(); s.on('end', done); }); q.on('error', () => {}); q.end(body); return q; };
+const noted = (o) => new Promise((r) => call('Note', o, r)), CHUNK = ('x'.repeat(100) + '\\r\\n').repeat(640);
+const DO = {
+  l: () => say('line ' + ++made), p: () => setTimeout(() => say('printed'), 1500), t: () => process.stdout.write('\\x1b]0;made title\\x07'), w: () => { const n = ++made; call('Short', {}); setTimeout(() => say('other ' + n), 2000); },
+  d: () => { timer = setInterval(() => say('dense ' + ++made), 1); }, f: () => { flood = true; const go = () => { if (!flood) return; process.stdout.write(CHUNK + 'flood ' + ++made + '\\r\\n'); setImmediate(go); }; go(); }, s: () => { clearInterval(timer); flood = false; say('stopped'); },
+  m: async () => { for (let i = 0; i < 30; i++) await noted({ i: ++made, text: 'x'.repeat(200 * 1024) }); say('made ' + made); },
+  c: async () => { await Promise.all([noted({}), noted({})]); const q = call('Ask', {}); setTimeout(() => { q.destroy(); call('Last', {}); }, 1500); },
+};
+process.stdin.on('data', (d) => { for (const c of String(d)) if (DO[c]) DO[c](); }); say('ready');
+`);
+const CALLS = { Note: { hold: 0 }, Last: { hold: 0 }, Ask: { hold: 60000 }, Short: { hold: 1500 } };
+async function world(name, drive, how = {}) {
+  const root = path.join(ROOT, name); fs.mkdirSync(root, { recursive: true });
+  const a = await openBench({ root, scene: { events: ['SessionStart'] }, knobs: {}, terminal: wrapped({ program, calls: CALLS, ...how }) }); a.t = a.terminal; for (const name of ['Ask', 'Short']) a.onCall(name, () => a.HOLD); a.lines = (type) => a.t.told.filter((o) => o.type === type);
+  /** a person's key on the screen \`seen\` */
+  a.key = (bytes, seen) => a.t.session.keys(bytes, { seen }); a.stop = (s) => a.t.kill(s);
+  try { await a.until(() => a.has(/^ready$/), 'the program is there'); await drive(a); } catch (e) { a.faults.push(`${name} broke: ${e.stack}`); } finally { await a.end(); }
+  ok(a.faults.length === 0, `${name}: nothing went wrong beside it`, a.faults); return a;
+}
+const waits = (is, write, ms) => [{ stands: write.length ? [{ row: { end: 1 }, is: 'ready' }] : [], write, then: [{ row: { end: 1 }, is }], ms }];
+const wrote = (file, last) => { try { return fs.readFileSync(file, 'latin1').includes(`{"i":${last},`); } catch { return false; } };
+/** a plan is under way, its words come while the wrapper stands still, longer than its step may take → how it ends */
+const slept = async (a) => { const p = a.t.session.play(waits('printed', ['p'], 1400)); await a.until(() => a.lines('play').length, 'it plays'); await a.sleep(100); a.stop('SIGSTOP'); await a.sleep(2400); a.stop('SIGCONT'); a.r = await p; };
+
+/** a hub that waits long for its wrapper: what ends a plan here is the wrapper */
+const patient = { hub: (o) => HUB.create({ ...o, keysMs: 20000 }) };
+const SRC = path.join(path.dirname(WRAPPER), '..', '..', 'src'), place = (w, name) => anchored(w, `require('${name}')`, `require(${J(require.resolve(name))})`, `where ${name} stands`), hasty = path.join(ROOT, 'hasty-wrapper.js'); let code = fs.readFileSync(WRAPPER, 'utf8');
+code = anchored(code, "const SRC = path.join(__dirname, '..', '..', 'src')", `const SRC = ${J(SRC)}`, 'its folder'); code = anchored(code, 'v = W.look(p, view(), held.size, now(), readTo);', 'v = W.look(p, view(), held.size, now());', 'the clock alone');
+code = anchored(code, '  playTimer = setTimeout(() => setImmediate(() => {', '  playTimer = setTimeout(() => ((f) => f())(() => {', 'nothing is read first'); fs.writeFileSync(hasty, place(place(code, 'node-pty'), '@xterm/headless'));
+
+console.log('① to ⑥ side by side');
+await Promise.all([
+  world('dense', async (a) => {
+    a.write('d'); await a.until(() => a.has(/^dense \d{2}$/), 'it prints'); const r = await a.t.session.play(waits('never', [], 300)), k = await a.key('s'); await a.until(() => a.has(/^stopped$/), 'it stops');
+    ok(r.state === 'stopped' && ['unread', 'then'].includes(r.why) && k.type === 'pressed', `a row every millisecond: a plan whose words never come ends in its time (${r.why}), and a key goes in`, [r.state, r.why, k]);
+  }, patient),
+  world('flood', async (a) => {
+    a.write('f'); await a.until(() => a.t.shown().rows.some((x) => /^flood \d/.test(x)), 'its first rows'); const was = a.t.shown().rev; await a.until(() => a.t.shown().rev > was + 3, 'more of them'); ok(a.t.shown().rev > was + 3, 'the screen of a flood is seen while it runs', [was, a.t.shown().rev]); const r = await a.t.session.play(waits('never', [], 300)), k = await a.key('s'); await a.until(() => a.has(/^stopped$/), 'it stops');
+    ok(r.state === 'stopped' && ['unread', 'then'].includes(r.why) && k.type === 'pressed', `megabytes without a pause: the plan ends (${r.why}), and a key goes in`, [r.state, r.why, k]); await a.until(() => a.t.session.keys('l').then((x) => x.type === 'pressed'), 'a key'); await a.until(() => a.has(/^line \d+$/), 'it goes on'); ok(a.has(/^line \d+$/), 'and behind it everything is as before');
+  }, patient),
+  world('still', async (a) => {
+    a.t.still(true); a.t.raw(`\n${J({ type: 'keys', id: 'm1', bytes: 'm' })}\n`); for (const end = Date.now() + 15000; Date.now() < end && !wrote(a.t.journal, 30);) await a.sleep(50); const none = a.came('Note').length, all = wrote(a.t.journal, 30); a.t.still(false);
+    await a.until(() => a.came('Note').length === 30, 'all of them'); ok(all && none < 30 && J(a.came('Note').map((c) => c.body.i)) === J(Array.from({ length: 30 }, (_, i) => i + 1)) && !a.lines('missing').length, 'six megabytes for a hub that stands still: the program goes on, and every call is there when it moves again', [all, none, a.came('Note').length]);
+    a.t.leaves(); await a.t.session.settled(); await a.sleep(200); a.t.still(true); for (const [k, to] of [['m2', 60], ['m3', 90]]) { a.t.raw(`\n${J({ type: 'keys', id: k, bytes: 'm' })}\n`); for (const end = Date.now() + 15000; Date.now() < end && !wrote(a.t.journal, to);) await a.sleep(50); }
+    ok(wrote(a.t.journal, 90), 'it goes on past every bound'); a.t.still(false);   // nobody looks, so no screen says up to which number it has come: the wrapper itself does
+    await a.until(() => a.came('Note').some((c) => c.body.i === 90), 'the last one'); await a.t.session.settled(); const is = a.came('Note').slice(30).map((c) => c.body.i), miss = a.lines('missing').reduce((n, o) => n + o.to - o.from + 1, 0);
+    ok(is.every((x, k) => !k || x > is[k - 1]) && is.length + miss >= 60, `twelve more: ${is.length} are there, once and in order, the last one too, the lost lines are named (${miss})`, [is, miss]); const k = await a.key('l'); ok(k.type === 'pressed', 'and a key goes in', k);
+  }, { loses: true }),
+  world('seen', async (a) => {
+    const first = a.t.shown().rev; a.write('l'); await a.until(() => a.has(/^line 1$/), 'another screen'); const soon = await a.key('l', first); await a.until(() => a.has(/^line 2$/), 'its row'); await a.sleep(3300);
+    const now = a.t.shown().rev, late = await a.key('l', first), right = await a.key('l', now); await a.until(() => a.has(/^line 3$/), 'its row'); await a.sleep(200); ok(soon.type === 'pressed' && now > first && late.code === 'old-screen' && right.type === 'pressed' && !a.has(/^line 4$/), 'a key on the screen of a moment ago goes in; on one that was replaced long ago it does not; on the one that stands it does, however long that stands', [soon, late, right]);
+  }),
+  world('title', async (a) => {
+    const old = a.t.shown().rev; a.write('t'); await a.until(() => a.lines('pressed').length === 1, 'it is pressed'); await a.sleep(3500); const one = await a.key('l', old); await a.until(() => a.has(/^line 1$/), 'its row'); const two = await a.key('l', old);
+    ok(a.t.shown().rev > old && one.type === 'pressed' && two.type === 'pressed', 'a program that says a word and changes no letter: the screen stands on, and two keys in one go are both pressed on it', [one, two]);
+  }),
+  world('away', async (a) => {
+    a.t.still(true); a.t.raw(`\n${J({ type: 'keys', id: 'm1', bytes: 'ml' })}\n`); for (const end = Date.now() + 15000; Date.now() < end && !wrote(a.t.journal, 30);) await a.sleep(50); ok(wrote(a.t.journal, 30), 'a hub that stands still stops nobody'); a.t.leaves(); await a.sleep(3300); a.t.still(false); await a.until(() => a.came('Note').length === 30, 'all of them'); a.t.looks(); await a.until(() => a.t.shown(), 'a whole screen');
+    const k = await a.key('l', a.t.shown().rev); ok(k.type === 'pressed', 'who looked away while a change of the screen waited for the hub, and looks again: a key on the new screen goes in', k);
+  }),
+  world('slept', async (a) => {
+    await slept(a); ok(a.r.state === 'done', 'its words came while the wrapper stood still, longer than the step may take: they are read before the time is over', a.r);
+  }),
+  world('slept-key', async (a) => {
+    const old = a.t.shown().rev; a.write('p'); await a.until(() => a.lines('pressed').length === 1, 'it is pressed'); a.stop('SIGSTOP'); await a.sleep(3600); const p = a.key('l', old); await a.sleep(50); a.stop('SIGCONT'); const k = await p; ok(k.code === 'old-screen', 'a key pressed on the screen of before is not pressed on the one that came meanwhile', k);
+  }),
+  world('order', async (a) => {
+    let looked = false, end = 0, last = 0; const at = (f) => a.t.told.findLastIndex(f);
+    for (let k = 0; k < 3 && !looked; k++) { a.write('c'); await a.until(() => a.came('Ask').length === k + 1, 'the held call'); a.stop('SIGSTOP'); await a.sleep(2200); looked = a.came('Last').length === k; a.stop('SIGCONT'); await a.until(() => a.came('Last').length === k + 1, 'the next call'); end = at((o) => o.type === 'call-end' && o.by === 'program'); last = at((o) => o.type === 'call' && o.name === 'Last'); }
+    ok(looked && end > 0 && last > end, 'a held call that was broken off, and the next one, found together: their order stays', [looked, end, last]);
+  }),
+  world('calls', async (a) => {
+    let looked = false, r = null; for (let k = 1; k < 4 && !looked; k++) { a.write('w'); await a.until(() => a.came('Short').length === k, 'the held call'); const n = a.lines('play').length, p = a.t.session.play([{ stands: [{ calls: 0 }, { nowhere: `other ${k}`, how: 'is' }], write: ['l'], then: [{ row: { end: 1 }, begins: 'line' }], ms: 3000 }]); await a.until(() => a.lines('play').length > n, 'it plays'); a.stop('SIGSTOP'); await a.sleep(2800); looked = a.lines('play').length === n + 1; a.stop('SIGCONT'); r = await p; }
+    ok(looked && r.state === 'stopped' && r.why === 'stands' && r.wrote === 0 && a.lines('call-end').every((o) => o.by === 'time') && !a.has(/^line/), 'a call whose time ended while the wrapper stood still: the plan that waited for it meets the screen that stands now', [looked, r, a.lines('call-end')]);
+  }),
+  world('taken', async (a) => {
+    fs.unlinkSync(a.t.journal); a.write('m'); await a.until(() => a.came('Note').length === 30, 'all of them'); await a.until(() => a.has(/^made 30$/), 'its row'); await a.sleep(100); const files = fs.readdirSync(path.dirname(a.t.journal)).filter((f) => f.startsWith(path.basename(a.t.journal)));
+    ok(!files.length && /taken away/.test(fs.readFileSync(path.join(a.ROOT, 'interactive-wrapper.log'), 'utf8')), 'a journal that was taken away is not made again, and what the program calls is still heard', files);
+    a.t.raw(`\n${J({ type: 'file', name: `${path.basename(a.t.journal)}.ask-none`, id: 'p9' })}\n${J({ type: 'file', name: `${path.basename(a.t.journal)}.ask-none`, call: 5 })}\n${J({ type: 'file', name: 'another.file', id: 'p8' })}\n`); await a.until(() => a.lines('refused').length === 3, 'three refusals'); ok(J(a.lines('refused').map((o) => [o.id ?? o.call, o.code])) === J([['p9', 'no-file'], [5, 'no-file'], ['p8', 'no-file']]), 'a big frame whose file is not there is refused, and it is said whose it was', a.lines('refused'));
+  }),
+  world('red', async (a) => { await slept(a); ok(a.r.state === 'stopped' && a.r.why === 'then', 'RED: a wrapper whose clock alone ends the time stops the plan whose words are there', a.r); }, { wrapper: hasty }),
+]);
+console.log(`  (${Date.now() - T0} ms)`);
+report();

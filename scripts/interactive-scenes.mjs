@@ -105,11 +105,11 @@ export function mayStart(program, sure, env = process.env, has = fs.existsSync) 
 }
 
 /** plays one recording's scene → { text, bytes, faults, differs, assumed, outside }. `enough` = the first fault ends it (who only asks
- *  whether there is one) */
-export async function playScene(name, { program = null, sure = false, build = null, pace = 1, faults = {}, enough = false, root, say = () => { } } = {}) {
+ *  whether there is one). `terminal` = the wrapper of the product in place of the bench's own terminal (lib/interactive-wrapped.mjs) */
+export async function playScene(name, { program = null, sure = false, build = null, pace = 1, faults = {}, enough = false, terminal = null, root, say = () => { } } = {}) {
   const why = program ? mayStart(program, sure) : null; if (why) throw new Error(why);
   const r = await sceneOf(name), tracer = program ? traced(program, path.join(root, 'trace.txt')) : null; let outside = null, a = null, watch = null;
-  a = await openBench({ root: path.join(root, 'world'), scene: r.scene, knobs: { build: build || r.build || '2.1.358', pace, faults }, launch: tracer && tracer.launch, sure, say });
+  a = await openBench({ root: path.join(root, 'world'), scene: r.scene, knobs: { build: build || r.build || '2.1.358', pace, faults }, launch: tracer && tracer.launch, sure, terminal, say });
   const stop = new Promise((done) => {
     const over = (why) => { if (!outside) { outside = why; say('!!', `${why}: the program is ended`); a.end().then(done); } };
     if (tracer) watch = setInterval(() => tracer.look(say, over), 50); else if (enough) watch = setInterval(() => { if (a.faults.length) done(); }, 10);

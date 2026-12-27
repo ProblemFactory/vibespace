@@ -1827,6 +1827,8 @@ function registerWsHandler(wss, ctx) {
           // KEYS ARE A TERMINAL'S (row B-437e unit 3b, 主开发 r15702 (ii)): a chat conversation's input takes our own frames, each made by the door that
           // checked it; a page's own bytes in there would be any verb its wrapper serves, asked by nobody (a rewind among them). No page sends them
           if (session.mode === 'chat') { try { ws.send(JSON.stringify({ type: 'error', code: 'not-a-terminal', scope: 'action', sessionId: data.sessionId, error: 'This conversation takes messages, not keys: nothing was sent.', message: 'This conversation takes messages, not keys: nothing was sent.' })); } catch { } break; }
+          // B-1c52: behind an interactive conversation's terminal stands its wrapper, which takes frames: the old keys could spell any of them. A person's keys have a frame of their own
+          if (require('./server/interactive-door.js').isInteractive(session)) { try { ws.send(JSON.stringify({ type: 'interactive-keys-result', sessionId: data.sessionId, reqId: null, ok: false, code: 'old-keys' })); } catch { } break; }
           // Terminal query-response arbitration: with dtach every attached
           // browser client is a full terminal emulator, so an app's query
           // (\e[6n cursor pos, \e]11;? bg color, DA…) is answered by EVERY
@@ -1964,6 +1966,19 @@ function registerWsHandler(wss, ctx) {
           const session = activeSessions.get(data.sessionId);
           require('./server/left-behind-door.js').endLeft(session, { by: ws._personPage === true ? byOfWs(ws) : null, at: data.at, hosts })
             .then((r) => { try { ws.send(JSON.stringify({ type: 'end-left-behind-result', sessionId: data.sessionId, reqId: data.reqId ?? null, ...r })); } catch { } }, () => { });
+          break;
+        }
+
+        case 'interactive-watch': {   // B-1c52 the third mode: this page looks at the program's own screen, or away (src/server/interactive-door.js)
+          const r = require('./server/interactive-door.js').watch(ws, activeSessions.get(data.sessionId), data);
+          if (!r.ok) try { ws.send(JSON.stringify({ type: 'interactive-watch-result', sessionId: data.sessionId, view: data.view ?? null, ...r })); } catch { }
+          break;
+        }
+
+        case 'interactive-keys': {   // …and a PERSON's keys for it (the page verdict proved at this socket's handshake): never the old `input`
+          require('./server/interactive-door.js').keys(ws, activeSessions.get(data.sessionId), data)
+            .catch((e) => { console.error('[interactive] the keys were not handled:', (e && (e.code || e.name)) || 'an error'); return { ok: false, code: 'no-answer' }; })
+            .then((r) => { try { ws.send(JSON.stringify({ type: 'interactive-keys-result', sessionId: data.sessionId, view: data.view ?? null, reqId: data.reqId ?? null, ...r })); } catch { } });
           break;
         }
 
@@ -3179,6 +3194,7 @@ function registerWsHandler(wss, ctx) {
       _copyViews.delete(ws);
       for (const sid of [...(ws._lateCards || new Map()).keys()]) dropLateCards(ws, sid);   // …nor their histories, while the browser record is still read
       try { LOAD_LINE.dropSocket(ws); } catch { }   // r6974 THE LOAD LINE: its waiters leave in this turn, unread
+      try { require('./server/interactive-door.js').socketClosed(ws); } catch { }   // B-1c52: its looks at a program's screen end with it
       for (const sid of attachedSessions) {
         const session = activeSessions.get(sid);
         if (session) {

@@ -525,7 +525,7 @@ const DELETION_CALLS = Object.freeze({
   // B-574d «browser-stores» 3/8 (lane nl-migrations): engine-distribution.js +1 — the record's temp removed when its write, sync or close failed (its own temp only)
   // B-574d follow 4 (lane nl-migrations, 主开发 r5221): home-rename.js +1 — the synced replace's own temp removed when its final rename fails
   'src/server/engine-distribution.js': 16, 'src/server/handed-sweep.js': 3, 'src/server/home-rename.js': 3, 'src/server/hook-root-watch.js': 1, 'src/server/host-tokens.js': 3,
-  'src/server/hub-tmp.js': 1, 'src/server/incident-wiring.js': 2, 'src/server/job-secrets-door.js': 2, 'src/server/jobs-wiring.js': 1,
+  'src/server/hub-tmp.js': 1, 'src/server/incident-wiring.js': 2, 'src/server/interactive-session.js': 1 /* row B-1c52 (主开发 r18338): the file of a big frame to the wrapper, by the exact path this half wrote, where nobody will read it — no store */, 'src/server/job-secrets-door.js': 2, 'src/server/jobs-wiring.js': 1,
   'src/server/journal-head.js': 1,   /* B-54e3 THE KEPT HEAD (lane hub-loop-stalls, 主开发 r14746 (d)): removeBoth — a head file and its rotated copy removed again when an append in flight lands after the end door (round 354 M3); no remover row: its keep list is no store */
   'src/server/local-index.js': 1, 'src/server/migrations.js': 7 /* 主开发 r17980 +2: 2026-12-kept-seeds-gone, the files a store of .460 wrote and their folder once it is empty: a cache nobody reads, no keep list */, 'src/server/oat-mint.js': 3, 'src/server/otel-ingest.js': 1, 'src/server/ops-routes.js': 1,
   'src/server/plugin-install.js': 6, 'src/server/plugin-loader.js': 2, 'src/server/provider-spawn.js': 2, 'src/server/provider-test.js': 1,

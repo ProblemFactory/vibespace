@@ -33,7 +33,8 @@ export const lastWords = (body) => { const m = [...((body && body.messages) || [
 
 /** `root` = an empty folder of the caller's own. `knobs` = the stand-in's (build, pace, faults). `launch(args, W, port)` → { file, args }
  *  starts another program. → the scene's hands; `await end()` ends the program and the door */
-export async function openBench({ root, scene, knobs = {}, launch = null, sure = false, say = () => { } }) {
+/** `terminal` = who holds the program's terminal and its calls in place of the bench (interactive-wrapped.mjs: the wrapper of the product) */
+export async function openBench({ root, scene, knobs = {}, launch = null, sure = false, terminal = null, say = () => { } }) {
   if (launch && process.env.VS_NO_REAL_CLI === '1') throw new Error('VS_NO_REAL_CLI=1: no other program than the stand-in is started here');
   if (launch && sure !== true) throw new Error('another program than the stand-in is started only by who says so (`sure`)');
   const real = !!launch, pace = real ? 1 : knobs.pace ?? 1, T0 = Date.now(), now = () => Date.now() - T0;
@@ -84,23 +85,29 @@ export async function openBench({ root, scene, knobs = {}, launch = null, sure =
 
   // ── the door for the program's calls ──
   const calls = [], open = new Set(), answers = new Map();
-  function call(ev, req, res, body) {
-    if (req.headers.authorization !== `Bearer ${TOKEN}`) { fault(`a call (${ev}) without this start's token`); res.writeHead(401); res.end(); return; }
+  /** one call of the program; `hands` = how it is answered: { answer(json or nothing), refuse(status), broken() } */
+  function called(ev, body, hands) {
     const c = { n: calls.length + 1, ev, t: now(), body: body || {}, open: true, by: null, seen: null };
     const shut = (by) => { if (!c.open) return false; c.open = false; c.by = by; open.delete(c); return true; };
-    c.reply = (j) => { if (!shut('answer')) return false; res.writeHead(200, { 'content-type': 'application/json' }); res.end(j === undefined ? '' : JSON.stringify(j)); return true; };
+    c.reply = (j) => { if (!shut('answer')) return false; hands.answer(j); return true; };
     c.letGo = () => c.reply(undefined);
-    c.refuse = (status = 401) => { if (shut('refused')) { res.writeHead(status); res.end(); } };
-    c.break = () => { if (shut('broken off')) req.socket.destroy(); };
-    const closed = () => { if (shut('program')) { say('CALL', `${c.n} ${ev} closed by the program`); put('end', { text: `${ev} by the program` }); } };
-    res.on('close', closed); c.look = () => { if (req.socket.readableEnded || req.socket.destroyed) closed(); };
-    for (const x of [...open]) x.look();   // «close» comes some turns of the loop behind the end of a connection: a call that came in the same turn would stand before it
+    c.refuse = (status = 401) => { if (shut('refused')) hands.refuse(status); };
+    c.break = () => { if (shut('broken off')) hands.broken(); };
+    c.closed = () => { if (shut('program')) { say('CALL', `${c.n} ${ev} closed by the program`); put('end', { text: `${ev} by the program` }); } };
     calls.push(c); open.add(c);
     const data = keptOf(ev, c.body), id = c.body.message_id, before = ev === 'MessageDisplay' && calls.find((x) => x !== c && x.ev === ev && x.body.message_id === id);
     if (before) before.seen.data.delta += data.delta || ''; c.seen = before ? before.seen : put('call', { ev, data });   // a message told in pieces is one call of the timeline
     say('CALL', `${c.n} ${ev} ${JSON.stringify(data).slice(0, 300)}`);
     const f = answers.get(ev); let v; try { v = f && f(c); } catch (e) { fault(`the scene's answer to ${ev}: ${e.stack}`); }
     if (v !== HOLD) c.reply(v);
+    return c;
+  }
+  function call(ev, req, res, body) {
+    if (req.headers.authorization !== `Bearer ${TOKEN}`) { fault(`a call (${ev}) without this start's token`); res.writeHead(401); res.end(); return; }
+    let c = null; res.on('close', () => { if (c) c.closed(); });
+    for (const x of [...open]) if (x.over && x.over()) x.closed();   // «close» comes some turns of the loop behind the end of a connection: a call that came in the same turn would stand before it
+    c = called(ev, body, { answer: (j) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(j === undefined ? '' : JSON.stringify(j)); }, refuse: (status) => { res.writeHead(status); res.end(); }, broken: () => req.socket.destroy() });
+    c.over = () => req.socket.readableEnded || req.socket.destroyed;
   }
 
   const server = http.createServer((req, res) => {
@@ -116,31 +123,35 @@ export async function openBench({ root, scene, knobs = {}, launch = null, sure =
   await new Promise((r) => server.listen(0, '127.0.0.1', r)); const port = server.address().port;
 
   // ── the settings and the environment of a start ──
+  const here = `http://127.0.0.1:${port}`;
   const command = (ev) => ({ type: 'command', command: `${process.execPath} ${CALLER} ${ev}`, timeout: 3600 });
-  const byHttp = (ev) => ({ type: 'http', url: `http://127.0.0.1:${port}/call/${ev}`, timeout: 3600, headers: { authorization: 'Bearer $VIBESPACE_INTERACTIVE_TOKEN' }, allowedEnvVars: ['VIBESPACE_INTERACTIVE_TOKEN'] });
+  const byHttp = (ev) => ({ type: 'http', url: `${terminal ? '__VIBESPACE_DOOR__' : here}/call/${ev}`, timeout: 3600, headers: { authorization: 'Bearer $VIBESPACE_INTERACTIVE_TOKEN' }, allowedEnvVars: ['VIBESPACE_INTERACTIVE_TOKEN'] });
   const settings = { hooks: Object.fromEntries((scene.events || EVENTS).map((ev) => [ev, [{ hooks: [ev === 'SessionStart' || scene.byCommand ? command(ev) : byHttp(ev)] }]])),
     ...(scene.plain ? {} : { prefersReducedMotion: false, syntaxHighlightingDisabled: true, spinnerTipsEnabled: false, promptSuggestionEnabled: false, spinnerVerbs: { mode: 'replace', verbs: ['Working'] } }), editorMode: 'normal', feedbackSurveyRate: 0, ...(scene.settings || {}) };
-  const here = `http://127.0.0.1:${port}`;
   const env = { PATH: W.BIN, HOME: W.HOME, TMPDIR: W.TMP, USER: 'u', LANG: 'C.UTF-8', TERM: 'xterm-256color', COLORTERM: 'truecolor', SHELL: '/bin/bash', CLAUDE_CONFIG_DIR: W.CFG, ANTHROPIC_BASE_URL: here, ANTHROPIC_AUTH_TOKEN: ['made', 'value', 'no', 'key'].join('-'), VIBESPACE_INTERACTIVE_DOOR: here, VIBESPACE_INTERACTIVE_TOKEN: TOKEN,
     HTTPS_PROXY: here, HTTP_PROXY: here, https_proxy: here, http_proxy: here, NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost', DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL: '1', CLAUDE_CODE_DISABLE_AGENT_VIEW: '1',
     GIT_SSH_COMMAND: '/bin/false', GIT_ALLOW_PROTOCOL: 'file', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', CLAUDE_AX_SCREEN_READER: '1', CLAUDE_AX_STARTUP_QUIET_MS: '0', CLAUDE_AX_ANNOUNCEMENT_HOLD_MS: '0', ...(real ? {} : { FAKE_INTERACTIVE: JSON.stringify({ ...knobs, side: SIDE }) }), ...(scene.env || {}) };
 
   // ── the terminal and its screen ──
-  const pty = require('node-pty'), { Terminal } = require('@xterm/headless');
-  const term = new Terminal({ cols: COLS, rows: ROWS, scrollback: 0, allowProposedApi: true });
-  let proc = null, sent = 0, got = 0, unread = 0, lastData = 0, exit = null; const raw = [];
-  const write = (s) => { if (!proc) return; const b = Buffer.from(s, 'utf8'); sent += b.length; lastData = Date.now(); proc.write(b); };
-  term.onData(write);   // what the emulator answers to the program's questions
-  for (const n of [133, 7501]) term.parser.registerOscHandler(n, (x) => { if (n === 7501 && x.trim() === '?') write('\x1b]7501;?\x1b\\'); else { put('word', { text: `${n} ${x}` }); say('WORD', `${n} ${x.slice(0, 200)}`); } return true; });
-  function start() {
-    const args = ['--settings', JSON.stringify(settings), '--model', 'claude-sonnet-5-6', ...(scene.args || ['--permission-mode', 'default'])];
+  let exit = null; const raw = [], args = ['--settings', JSON.stringify(settings), '--model', 'claude-sonnet-5-6', ...(scene.args || ['--permission-mode', 'default'])];
+  const word = (n, x) => { put('word', { text: `${n} ${x}` }); say('WORD', `${n} ${x.slice(0, 200)}`); }, ended = (e) => { exit = e; say('EXIT', e); put('exit', { text: JSON.stringify(e) }); };
+  /** the bench's own: → { write, screen, cursor, alive, unread, last: when something moved, agrees: did both sides count the same bytes, kill, close } */
+  function ownTerminal() {
+    const pty = require('node-pty'), { Terminal } = require('@xterm/headless');
+    const term = new Terminal({ cols: COLS, rows: ROWS, scrollback: 0, allowProposedApi: true });
+    let proc = null, sent = 0, got = 0, unread = 0, lastData = 0;
+    const write = (s) => { if (!proc) return; const b = Buffer.from(s, 'utf8'); sent += b.length; lastData = Date.now(); proc.write(b); };
+    term.onData(write);   // what the emulator answers to the program's questions
+    for (const n of [133, 7501]) term.parser.registerOscHandler(n, (x) => { if (n === 7501 && x.trim() === '?') write('\x1b]7501;?\x1b\\'); else word(n, x); return true; });
     const how = real ? launch(args, W, port) : { file: process.execPath, args: [FAKE, ...args] };
-    const p = proc = pty.spawn(how.file, how.args, { cols: COLS, rows: ROWS, cwd: W.PROJ, env, name: 'xterm-256color', encoding: null });
-    p.onData((d) => { const b = Buffer.isBuffer(d) ? d : Buffer.from(d); for (const x of b) if (x !== 13) got++; raw.push(b); lastData = Date.now(); unread++; term.write(b, () => { unread--; }); });
-    p.onExit((e) => { proc = null; exit = e; say('EXIT', e); put('exit', { text: JSON.stringify(e) }); });
+    proc = pty.spawn(how.file, how.args, { cols: COLS, rows: ROWS, cwd: W.PROJ, env, name: 'xterm-256color', encoding: null });
+    proc.onData((d) => { const b = Buffer.isBuffer(d) ? d : Buffer.from(d); for (const x of b) if (x !== 13) got++; raw.push(b); lastData = Date.now(); unread++; term.write(b, () => { unread--; }); });
+    proc.onExit((e) => { proc = null; ended(e); });
+    const screen = () => { const b = term.buffer.active, out = []; for (let y = 0; y < ROWS; y++) { const l = b.getLine(b.viewportY + y); out.push(l ? l.translateToString(true) : ''); } while (out.length && !out[out.length - 1].trim()) out.pop(); return out; };
+    return { write, screen, cursor: () => ({ x: term.buffer.active.cursorX, y: term.buffer.active.cursorY }), alive: () => !!proc, unread: () => unread, last: () => lastData, agrees: (s) => s.in === sent && s.out === got, kill: (s) => proc.kill(s), close: () => term.dispose() };
   }
-  const screen = () => { const b = term.buffer.active, out = []; for (let y = 0; y < ROWS; y++) { const l = b.getLine(b.viewportY + y); out.push(l ? l.translateToString(true) : ''); } while (out.length && !out[out.length - 1].trim()) out.pop(); return out; };
-  const cursor = () => ({ x: term.buffer.active.cursorX, y: term.buffer.active.cursorY });
+  const T = terminal ? terminal({ W, FAKE, args, env, events: scene.events || EVENTS, called, word, ended, say, fault }) : ownTerminal();
+  const { write, screen, cursor } = T;
 
   // ── its own record and the conversation's file ──
   const record = () => { try { for (const f of fs.readdirSync(path.join(W.CFG, 'sessions'))) { let j = null; try { j = JSON.parse(fs.readFileSync(path.join(W.CFG, 'sessions', f), 'utf8')); } catch { } if (j && j.pid) return j; } } catch { } return null; };
@@ -164,20 +175,20 @@ export async function openBench({ root, scene, knobs = {}, launch = null, sure =
   // ── at rest? ──
   const side = () => { try { return JSON.parse(fs.readFileSync(SIDE, 'utf8')); } catch { return null; } };
   function settled() {
-    if (unread || writing) return false; if (!proc) return true;
-    const s = side(); return !!s && s.in === sent && s.out === got && !s.timers && s.hooks === open.size && s.requests === replies.size && [...replies].every(([id, r]) => s.reading[id] === r.written);
+    if (T.unread() || writing) return false; if (!T.alive()) return true;
+    const s = side(); return !!s && T.agrees(s) && !s.timers && s.hooks === open.size && s.requests === replies.size && [...replies].every(([id, r]) => s.reading[id] === r.written);
   }
   async function rest(ms = 10000) {
     const end = Date.now() + ms;
-    if (real) { while (Date.now() - lastData < 300 || unread) { if (Date.now() > end) { fault('not at rest: it goes on printing'); return false; } await sleep(20); } return true; }
-    while (!settled()) { if (Date.now() > end) { fault(`not at rest: ${JSON.stringify({ sent, got, unread, writing, open: open.size, replies: [...replies], side: side(), last: screen().slice(-6) })}`); return false; } await sleep(2); }
+    if (real) { while (Date.now() - T.last() < 300 || T.unread()) { if (Date.now() > end) { fault('not at rest: it goes on printing'); return false; } await sleep(20); } return true; }
+    while (!settled()) { if (Date.now() > end) { fault(`not at rest: ${JSON.stringify({ unread: T.unread(), writing, open: open.size, replies: [...replies], side: side(), last: screen().slice(-6) })}`); return false; } await sleep(2); }
     lookAtRecord(); return true;
   }
   async function until(f, what = '', ms = 15000) {
     const end = Date.now() + ms; let quiet = 0;   // since when the stand-in has nothing left to do: what is not there then will not come (a note of its own clock goes after 3 s)
     for (;;) {
       const v = await f(); if (v) { lookAtRecord(); return v; } if (real || !settled()) quiet = 0; else quiet ||= Date.now();
-      if (Date.now() > end || (!proc && !unread) || (quiet && Date.now() - quiet > 500 + 4000 * pace)) { fault(`not seen: ${what || String(f).slice(0, 160)}; the last rows are ${JSON.stringify(screen().slice(-6))}`); return null; }
+      if (Date.now() > end || (!T.alive() && !T.unread()) || (quiet && Date.now() - quiet > 500 + 4000 * pace)) { fault(`not seen: ${what || String(f).slice(0, 160)}; the last rows are ${JSON.stringify(screen().slice(-6))}`); return null; }
       await sleep(real ? 15 : 2);
     }
   }
@@ -203,10 +214,10 @@ export async function openBench({ root, scene, knobs = {}, launch = null, sure =
     ready: async () => { await until(() => a.came('SessionStart').length, 'the first call'); await rest(); },
     /** one message typed and sent; back when the model is asked for it */
     ask: async (text) => { const n = a.asked().length; await a.type(text); a.key('enter'); await until(() => a.asked().length > n, `asked: ${text}`); },
-    gone: async (ms = 8000) => { const end = Date.now() + ms; while ((proc || unread) && Date.now() < end) await sleep(5); return !proc; },
+    gone: async (ms = 8000) => { const end = Date.now() + ms; while ((T.alive() || T.unread()) && Date.now() < end) await sleep(5); return !T.alive(); },
     /** a signal to the program itself: the child of our terminal is the stand-in, but the tracer of the real one */
-    signalProgram: (s) => { if (real) fault(`${s} goes to the stand-in alone: the child of this terminal is the tracer`); else if (proc) proc.kill(s); },
-    allow, deny,
+    signalProgram: (s) => { if (real) fault(`${s} goes to the stand-in alone: the child of this terminal is the tracer`); else if (T.alive()) T.kill(s); },
+    allow, deny, terminal: T,
     /** a fact the recording proved, asked again of whatever plays now */
     holds: (what, ok) => { if (ok) say('OK', what); else fault(`not so: ${what}; the last rows are ${JSON.stringify(screen().slice(-5))}`); return !!ok; },
     timeline: (name) => { look(); return writeTimeline(`${name} · Claude Code ${(/Claude Code v([0-9.]+)/.exec(Buffer.concat(raw).toString('utf8')) || [])[1] || '?'}, its plain form · ${COLS} x ${ROWS} · ${real ? `recorded ${new Date().toISOString().slice(0, 10)}` : 'the stand-in'}; made-up names and folders`, seen, cleaner(root)); },
@@ -214,7 +225,6 @@ export async function openBench({ root, scene, knobs = {}, launch = null, sure =
     end: () => (ending ||= over()),
   };
   let ending = null;
-  const over = async () => { if (proc) { proc.kill('SIGKILL'); await a.gone(3000); } for (const g of gates.values()) g.open(); server.closeAllConnections(); await new Promise((r) => server.close(r)); term.dispose(); };
-  start();
+  const over = async () => { if (T.alive()) { T.kill(terminal ? 'SIGTERM' : 'SIGKILL'); await a.gone(3000); } for (const g of gates.values()) g.open(); server.closeAllConnections(); await new Promise((r) => server.close(r)); T.close(); };
   return a;
 }

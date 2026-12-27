@@ -337,6 +337,7 @@ const BIN_ROWS = [
   ["data/bin/chat-wrapper.js", "move", "move", "the wrapper's log, rotated at 5 MB (appended, never written whole)", "log"],
   ["data/bin/codex-chat-wrapper.js", "synced", "self-synced", "the helper's one-line fallback (the same bytes as src/fd-close.js renameSynced, one spelling: test-fd-close-census ⑥), taken only when the helper cannot be loaded: synced, a failed sync a failed write", "<module>"],
   ["data/bin/codex-chat-wrapper.js", "move", "move", "the wrapper's log, rotated at 5 MB (appended, never written whole)", "log"],
+  ["data/bin/interactive-wrapper.js", "move", "move", "the wrapper's log, rotated at 5 MB (appended, never written whole)", "log"],
   ["data/bin/job-wrapper.js", "synced", "self-synced", "the helper's one-line fallback (the same bytes as src/fd-close.js renameSynced, one spelling: test-fd-close-census ⑥), taken only when the helper cannot be loaded: synced, a failed sync a failed write", "<module>"],
   ["data/bin/job-wrapper.js", "move", "move", "the job's log, rotated at its cap (one generation kept, its descriptor closed first)", "writeLog"],
   ["data/bin/job-wrapper.js", "unsynced", "sample", "pressure.json: the job's memory pressure, written again every sample while it is over half its bound", "startSampler"],

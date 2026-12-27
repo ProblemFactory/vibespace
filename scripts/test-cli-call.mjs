@@ -270,6 +270,7 @@ console.log('⑥ a tool that writes and exits at once loses nothing into a pipe;
     'chat-wrapper.js': 'a long-lived wrapper: the chat relay; its loop must keep serving while a reader is slow',
     'codex-chat-wrapper.js': 'a long-lived wrapper: the chat relay; its loop must keep serving while a reader is slow',
     'job-wrapper.js': 'a long-lived wrapper: a job\'s relay; its loop must keep serving while a reader is slow',
+    'interactive-wrapper.js': 'a long-lived wrapper: an interactive conversation\'s terminal, screen and calls; its loop must keep serving while a reader is slow',
     'pty-wrapper.js': 'a long-lived wrapper: the terminal relay; its loop must keep serving while a reader is slow',
     'vibespace-hook.mjs': 'the hook: the harness reads it at its own events; not made blocking by the coordinator\'s word (r8862)',
     'vibespace-hook-register.mjs': 'the hook\'s generated register: the same row as the hook',

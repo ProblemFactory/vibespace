@@ -66,6 +66,8 @@ export const CENSUS = [
   ['browser-build-dialog.js', 'tabindex', 'control', 'Download another build…: the row that opens the picker and every offered version row of the picker (role button, Enter / Space act — lane chrome-builds-download)'],
   ['browser-trace-view.js', 'tabindex', 'control', 'B-2449: a step\'s Before / After picture in the step dialog (role button, Enter / Space open it large) and its large picture (the window\'s own viewer, focused so ← / → reach the dialog; a press or Escape closes it) — no text box'],
   ['browser-build-dialog.js', 'input', 'text+control', 'Change build…: the build radios; a chrome file\'s path box (lane browser-admin 2a — classified at verify r2: the lane never ran this heavy census)'],
+  ['interactive-screen.js', 'tabindex', 'widget', 'row B-1c52: the Screen view of an interactive conversation (-1): a press puts the focus into its own text box, a mark in it is copied'],
+  ['interactive-screen.js', 'textarea', 'text', 'row B-1c52: the Screen view\'s text box (each letter goes to the program as it is typed), and the box to paste into where a browser hands over no clipboard'],
   ['browser-live-window.js', 'textarea', 'view', 'the live view\'s keyboard sink'],
   ['browser-live-window.js', 'input', 'text', 'BROWSE YOURSELF\'s address row (his own box: the H exemption — never a reclaim nor a yield); a page dialog\'s prompt answer (lane browser-stuck) — the .197 integration'],
   ['browser-live-window.js', 'tabindex', 'view+helper+widget', 'the view\'s root (0), its sink (-1); his Tabs pane rows (0, BROWSE YOURSELF: Enter goes to that tab)'],

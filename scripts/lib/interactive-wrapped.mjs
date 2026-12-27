@@ -1,0 +1,84 @@
+// THE WRAPPER OF THE PRODUCT IN THE TEST BENCH (row B-1c52: the third mode, Chat (interactive)): data/bin/interactive-wrapper.js holds the
+// program's terminal and its calls, and what the bench hears comes over src/server/interactive-session.js, as the hub hears it. So every
+// scene that plays on the bench's own terminal plays through the product too, and is held to the same recording.
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { endRootedProcesses } from '../scratch.mjs';
+const require = createRequire(import.meta.url), W = require('../../src/interactive-words.js'), HERE = path.dirname(fileURLToPath(import.meta.url));
+/** a screen, or a change of one, as the wrapper says it: its number and the length of the rest in its head */
+export const screenLine = (type, { n = 0, rev, ...more }) => { const rest = JSON.stringify(more).slice(1); return `{"type":"${type}","n":${n},"rev":${rev},"size":${rest.length},${rest}\r\n`; };
+export const WRAPPER = path.join(HERE, '..', '..', 'data', 'bin', 'interactive-wrapper.js');
+
+const same = (a, b) => a.rev === b.rev && a.paste === b.paste && a.cursor.x === b.cursor.x && a.cursor.y === b.cursor.y && a.rows.length === b.rows.length && a.rows.every((r, i) => r === b.rows[i]);
+const whole = (f) => ({ rev: f.rev, rows: f.rows, cursor: f.cursor, paste: !!f.paste });
+
+/** → a `terminal` for openBench. `hold` = which calls wait for an answer, and how long; `calls` = the start's data for them, whole, in its place; `program` = a small script of the test in place of the stand-in, given the address of the door. `hub` = the maker of the hub's half (a red one breaks a rule of it), `wrapper` = another wrapper file,
+ *  `kept` = the path of dtach: it keeps the wrapper as in the product, and the hub can go (`cut`) and come back (`back`); `loses` = calls may be refused */
+export function wrapped({ hub = require('../../src/server/interactive-session.js').create, wrapper = WRAPPER, program = null, hold = { PermissionRequest: 3600e3 }, calls = null, size = { cols: 100, rows: 30 }, kept = null, loses = false } = {}) {
+  return ({ W: world, FAKE, args, env, events, called, word, ended, say, fault }) => {
+    const pty = require('node-pty'), journal = path.join(world.ROOT, 'wrapper.journal'), meta = path.join(world.ROOT, 'wrapper.json');
+    const start = { calls: calls || Object.fromEntries(events.map((ev) => [ev, { hold: hold[ev] || 0 }])), words: [133, 7501], answers: [{ osc: 7501, ask: '?', say: '?' }] };
+    const argv = [process.execPath, wrapper, journal, meta, process.execPath, program || FAKE, ...(program ? ['__VIBESPACE_DOOR__'] : args)], sock = path.join(world.ROOT, 'data', 'sockets', 'one'); let proc = null, gone = false, first = null;
+    let shown = null, asked = false, counts = null, keysOut = 0, deaf = false, facts = null, last = Date.now(), lines = 0, half = 0; const open = new Map(), told = [], heard = [], wrote = [];
+    /** this hub's own end of it: the wrapper itself, or a client of dtach */
+    function join([file, ...rest], more = {}) {
+      const p = proc = pty.spawn(file, rest, { ...size, cwd: world.PROJ, env: { ...env, ...more }, name: 'xterm-256color' });
+      p.onData((d) => { if (p !== proc) return; last = Date.now(); lines++; if (first) first(); if (!deaf) session.feed(d); });
+      p.onExit((e) => { if (p !== proc) return; proc = null; gone = true; if (!told.some((o) => o.type === 'exit')) say('WRAP', e); session.gone(); });
+    }
+    const page = { send(text) {
+      const { frame } = JSON.parse(text); last = Date.now(); if (frame.type !== 'snapshot' && frame.type !== 'rows') return;
+      if (frame.type === 'snapshot') { asked = false; counts = frame; shown = whole(frame); if (follower.shown && follower.shown.rev === frame.rev && !same(follower.shown, shown)) fault(`who follows the changes has another screen ${frame.rev} than the whole one`); return; }
+      counts = null; const next = W.applyChange(shown, frame); if (next) shown = next; else ask();
+    } };
+    /** a second page: after its first whole screen it lives on the changes alone, and is held against every whole one the first page gets */
+    const follower = { shown: null, wholes: 0, send(text) {
+      const { frame } = JSON.parse(text); if (frame.type === 'snapshot') { this.shown = whole(frame); this.wholes++; }
+      else if (frame.type === 'rows') { const next = W.applyChange(this.shown, frame); if (next) this.shown = next; else { fault(`a change is missing: ${this.shown && this.shown.rev}, then from ${frame.from} to ${frame.rev}`); this.shown = null; } }
+    } };
+    const looks = () => { shown = null; follower.shown = null; asked = true; counts = null; session.look(page); session.look(follower); };
+    const T = {
+      write: (s) => { session.keys(s).then((r) => { if (r.type !== 'pressed') fault(`keys were not taken: ${JSON.stringify(r)}`); }); },
+      screen: () => { const rows = shown ? [...shown.rows] : []; while (rows.length && !rows[rows.length - 1].trim()) rows.pop(); return rows; },
+      cursor: () => (shown ? { ...shown.cursor } : { x: 0, y: 0 }), shown: () => shown, follower,
+      alive: () => !gone, unread: () => 0, last: () => last,
+      // the wrapper says with each whole screen how much it has read and pressed: when the stand-in counts the same, this is its last screen
+      agrees: (s) => { if (keysOut || deaf) return false; if (counts && counts.given === s.in && counts.read === s.out) return true; ask(); return false; },
+      kill: (s) => { if (kept) endRootedProcesses(world.ROOT); else proc.kill(s); }, close: () => { },
+      /** the hub goes, its client with it; what the wrapper says now is heard by nobody, and what the hub waited for is answered to nobody → up to which number it had heard */
+      cut: () => { const p = proc, n = session.state().heard; proc = null; half++; keysOut = 0; p.kill('SIGKILL'); return n; }, sock,
+      /** a new hub: it speaks when dtach has spoken (its terminal is raw from then on), never before */
+      back: async (n) => { const spoke = new Promise((r) => { first = r; }); T.next(n); session.joined(); join([kept, '-a', sock, '-E', '-r', 'winch']); await spoke; first = null; session.hello(); },
+      session: null, told, heard, wrote, journal, meta, open, facts: () => facts, lines: () => lines, calls: () => told.filter((o) => o.type === 'call'),
+      /** as dtach does when no hub is attached: what the wrapper says is dropped */
+      deaf: (on) => { deaf = on; },
+      /** a hub that stands still: nothing is read, and what the wrapper says waits in its terminal */
+      still: (on) => { if (on) proc.pause(); else proc.resume(); },
+      looks: () => looks(), leaves: () => { session.leave(page); session.leave(follower); },
+      resize: (cols, rows) => proc.resize(cols, rows), raw: (text) => proc.write(text), pid: () => proc.pid,
+      next: (n, who = session.state().who) => { half++; keysOut = 0; T.session = session = make(n, who); looks(); },
+      /** a new hub over the same wrapper; `n` = up to where the one before it had heard */
+      again: (n = session.state().heard) => { T.next(n); session.joined(); session.hello(); },
+    };
+    const ask = () => { if (!asked && T.session) { asked = true; counts = null; session.look(page); } };
+    // whoever presses, by the bench, a page's door or a plan: a screen from before it says nothing about what came after
+    const counted = (s) => { const mine = half; for (const k of ['keys', 'play']) { const own = s[k]; s[k] = (...x) => { counts = null; keysOut++; return own(...x).finally(() => { if (mine === half) { keysOut--; counts = null; } }); }; } return s; };
+    const make = (n, who = '') => { const mine = half; return counted(hub({ sessionId: 'made', journal, heard: n, who, write: (t) => { if (!proc || mine !== half) return false; wrote.push((/"type":"([\w-]+)"/.exec(t) || [])[1]); proc.write(t); return true; }, log: (l) => { heard.push(l); say('HUB', l); }, told: (o) => { if (mine === half) hear(o); } })); };
+    function hear(o) {
+      told.push(o); last = Date.now();
+      if (o.type === 'facts') { facts = o; if (!asked) { looks(); session.hello(); } }
+      else if (o.type === 'now') facts = o.facts;
+      else if (o.type === 'word') word(o.osc, o.text);
+      else if (o.type === 'call') { const c = called(o.name, o.body, { answer: (j) => { if (o.until) session.answer(o.id, j); }, refuse: () => fault('the wrapper refuses no call'), broken: () => fault('the wrapper breaks no call off') }); open.set(o.id, c); }
+      else if (o.type === 'call-end') { const c = open.get(o.id); open.delete(o.id); if (c && o.by === 'program') c.closed(); }
+      else if (o.type === 'call-lost') { if (!loses) fault(`a call is lost: ${o.name} ${o.code}`); }
+      else if (o.type === 'missing') { if (!loses) fault(`lines of the wrapper are lost: ${o.from} to ${o.to}`); }
+      else if (o.type === 'exit') ended({ exitCode: o.code, signal: o.signal ? 1 : 0 });
+    }
+    let session = T.session = make(0); session.joined();
+    if (kept) fs.mkdirSync(path.dirname(sock), { recursive: true }); join(kept ? [kept, '-c', sock, '-E', '-r', 'none', ...argv] : argv, { VIBESPACE_INTERACTIVE_START: JSON.stringify(start) });
+    return T;
+  };
+}

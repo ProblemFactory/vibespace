@@ -87,6 +87,7 @@ const ROWS = [
   ['data/bin/chat-wrapper.js', 1, 'asked upstream', 'the agent CLI the wrapper starts in the conversation\'s folder: the conversation\'s create asked the door (src/ws-create.js — ②)'],
   ['data/bin/codex-chat-wrapper.js', 1, 'asked upstream', 'the same for a Codex conversation: the conversation\'s create asked the door (src/ws-create.js — ②)'],
   ['data/bin/job-wrapper.js', 1, 'asked upstream', 'a job\'s run in its folder: its start asked the door (src/jobs.js _storageGate, before the wrapper is started — ②)'],
+  ['data/bin/interactive-wrapper.js', 1, 'asked upstream', 'an interactive conversation\'s program in its folder (row B-1c52): nothing starts it yet but its suites; its create will ask the door as every other'],
   ['data/bin/pty-wrapper.js', 1, 'asked upstream', 'a terminal\'s program in its folder: the create asked the door (src/ws-create.js, a shell included — ②)'],
   ['data/bin/vibespace-opencode-op', 1, 'exempt', 'the OpenCode serve in its own folder (opencode-serve-cwd under its base)'],
   ['src/agentd/agentd.js', 2, 'exempt', 'the device agent\'s starts on its own machine (r7317 (4): a paired machine\'s own storage stays outside)'],

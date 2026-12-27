@@ -40,6 +40,6 @@ const curl = path.join(ROOT, 'curl'); fs.symlinkSync('/bin/true', curl);
 const c = await run(['refused', `--program=${program('starter', `${outside} require('child_process').spawn(${JSON.stringify(curl)});`)}`, SURE]); ok(c.code === 3 && /the program curl is started/.test(c.out) && c.ran !== null && gone(c.ran), 'so does the start of a program that could take one', c.out);
 
 console.log('② RED');
-const noWord = await run(['refused', `--program=${harmless}`], { runner: copy('no-word', ['if (!sure) return', 'if (false) return'], ['tracer.launch, sure, say', 'tracer.launch, sure: true, say']) }); ok(noWord.ran !== null, 'without the rule about the word the program runs', noWord.out);
+const noWord = await run(['refused', `--program=${harmless}`], { runner: copy('no-word', ['if (!sure) return', 'if (false) return'], ['tracer.launch, sure,', 'tracer.launch, sure: true,']) }); ok(noWord.ran !== null, 'without the rule about the word the program runs', noWord.out);
 const blind = await run(['refused', `--program=${walker}`, SURE], { runner: copy('blind', ["if (v.outside) { outside(v.outside); return; }", 'if (v.outside) continue;']) }); ok(blind.code !== 3 && blind.ran !== null && gone(blind.ran), 'with the trace unread the step passes', `${blind.code} ${blind.out}`);
 report();
