@@ -82,8 +82,10 @@ async function world(tag, { cold = true, archive = [], hot = [], eng = null, bro
   if (cold) e.store.cold.start();
   if (archive.length) {
     await e.store.cold.ready(A, { owner: CD.ownerOf(rec()), linkedAt: T0 });
-    for (let i = 0; i < archive.length; i += 7) await e.store.cold.land(A, archive.slice(i, i + 7));
-    await e.store.cold.settled(A);
+    // every third landing waits for the reader's merges: past four landed segments the next landing is refused by name (OWED_MERGE_MAX), so a reader slower than this loop refused the fifth
+    const merged = async () => { if (!(await e.store.cold.settled(A))) throw new Error(`NOT FORMED (${tag}): a merge of the archive had not ended after its wait`); };
+    for (let i = 0, k = 0; i < archive.length; i += 7) { await e.store.cold.land(A, archive.slice(i, i + 7)); if (++k % 3 === 0) await merged(); }
+    await merged();
     await e.store.adapters.update(() => { rec().archive = { next: Math.ceil(archive.length / 7), rows: archive.length }; });
   }
   if (hot.length) await e.store.index.update(() => { for (const h of hot) Object.assign(e.store.index.entry(A, h.id), { title: h.title, named: true, listedAt: T0 - 1, lastAt: h.lastAt }); });
