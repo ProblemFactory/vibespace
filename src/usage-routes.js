@@ -1188,7 +1188,7 @@ async function refreshViaCliPanel(key) {
       absentWindows: idv && idv.verified ? quotaModel.absentWindowsOf(cliPanel) : null,
       authoritativeScopes: authoritativeScopesOf(cliPanel) });
     wroteOk = !!wrote.ok;
-    if (wrote.ok) Object.assign(merged, wrote.object);
+    if (wrote.ok) { Object.assign(merged, wrote.object); usageAsks().note(ask, told, true); }
     try {
       const { windowOf } = require('./reading-lag.js');
       logProbe(wrote.ok ? 'written' : 'write-refused', { why: wrote.ok ? null : (wrote.error || wrote.why || (Array.isArray(wrote.errors) ? wrote.errors.join('; ') : null) || 'refused'), window: windowOf(merged) });
@@ -1489,6 +1489,7 @@ app.post('/api/usage/refresh', async (req, res) => {
   };
   // …where NOBODY WAS ASKED, because the program still answers out of its store, and that figure is another row's or may be: when to press again, and no mark of an old answer
   let youngAt = 0;   // the time of such a store, as a chat handed it on
+  let keptOut = null;   // …and why the window guard kept out a true figure that the chat has given in this very press
   // (`sole`: no other account is known here, so the page does not speak of one)
   const sole = () => { try { return key === '__global__' && !(typeof accounts.held === 'function' && accounts.held()) && !(accounts.list().accounts || []).some((x) => oauthUsageAccount(x)); } catch { return false; } };
   const storeYoung = (at, rung) => res.json({ error: 'not read — for a minute the program answers with the last figure it read, which may be another account\'s', code: 'store-young', retryAt: at + answerLaw.SNAPSHOT_MS, sole: sole(), rung, identityVerified: false, skipped });
@@ -1524,6 +1525,7 @@ app.post('/api/usage/refresh', async (req, res) => {
         return true;
       }
       if (parsedVia) skipped.push({ sessionId: (viaSession && viaSession.sessionId) || null, why: `answered, but ${viaSession && viaSession.unplaced ? viaSession.why : `the window guard archived the reading (${(viaSession && viaSession.why) || 'window mismatch'})`} — falling to the isolated panel` });
+      if (parsedVia && !(viaSession && viaSession.unplaced)) keptOut = (viaSession && viaSession.why) || 'window mismatch';
       // out of the program's store, under a minute old and not this row's for certain: the machine's own panel reads that same store, and is not started for it
       if (parsedVia && viaSession.unplaced) {
         youngAt = viaSession.storeAt;
@@ -1554,7 +1556,12 @@ app.post('/api/usage/refresh', async (req, res) => {
   // a panel that answered «no login in the folder» (code 'login') or a door that refused the spawn (code 'unprobeable') ENDS
   // NOTHING here (acceptance r2): the token ladder below — the same-account and identity-group fallbacks 90c995a3 reached
   // for both — is tried first, and the refusal is said by name only when it has no token either (below the ladder)
-  if (!cliOk && pv && pv.at >= t0 && pv.code === 'store-young') return storeYoung(pv.storeAt, 'panel');
+  if (!cliOk && pv && pv.at >= t0 && pv.code === 'store-young') {
+    if (!keptOut) return storeYoung(pv.storeAt, 'panel');
+    // this press did ask the vendor, by the chat, and had its answer: the other row's figure that the panel handed on takes nothing from that
+    _onDemandUsageAt[key] = Date.now(); _onDemandUsageBy[key] = 'control';
+    return notRecorded('control', keptOut);
+  }
   // the row turned off (or the settings became held) while this press was under way: its door's refusal, and no road below calls the vendor
   const doorShut = (no) => res.status(no === PANEL_OFF ? 403 : 503).json({ error: no, code: no });
   if (!cliOk && pv && pv.at >= t0 && DOOR_CODES.includes(pv.code)) return doorShut(pv.code);
@@ -2187,8 +2194,6 @@ function usageAnswer(req, res) {
   // B-5279: the read's callers (the pool engine's probe) learn the door's refusal from the READ'S OWN VERDICT — the one this read
   // recorded at or after `since` (r4932: one fact, never a second read of the row)
   refreshViaCliPanel.refusal = (key, since = 0) => { const v = _panelVerdict[key]; return v && v.outcome === 'not-probed' && DOOR_CODES.includes(v.code) && (Number(v.at) || 0) >= since ? { code: v.code, message: String(v.why || '') } : null; };
-  /** …and until when the program hands on another row's figure, where that is all this read got (0 = it was another thing) */
-  refreshViaCliPanel.youngUntil = (key, since = 0) => { const v = _panelVerdict[key]; return v && v.code === 'store-young' && v.at >= since ? v.storeAt + answerLaw.SNAPSHOT_MS : 0; };
   return { refreshViaCliPanel, panelVerdictFor, getOAuthToken, usagePollingEnabled, refreshRateLimit, reloadRateLimitCache, ingestPassiveUsage, summarizeCodexRateLimit, summarizeCodexRateLimits };
 }
 

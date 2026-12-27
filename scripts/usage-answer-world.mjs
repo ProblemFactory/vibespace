@@ -36,14 +36,14 @@ export const worldsOf = ({ name, ahead, stamp }) => {
   const sooner = (fn, ms, ...a) => { const due = Date.now() + ms; return realTimeout(() => { ahead(Math.max(0, due - Date.now())); fn(...a); }, ms / 10); };
   const quick = (on) => { globalThis.setTimeout = on ? (fn, ms, ...a) => (ms === STEP_MS ? sooner : realTimeout)(fn, ms, ...a) : realTimeout; };
   let worlds = 0;
-  return ({ engine = 'src/server/usage-pool-engine.js', routes = 'src/usage-routes.js', before = null, deps = {}, autoResume = null } = {}) => {
+  return ({ engine = 'src/server/usage-pool-engine.js', routes = 'src/usage-routes.js', before = null, deps = {} } = {}) => {
     const root = scratchDir(`${name}-${++worlds}`), dataDir = path.join(root, 'data'), cacheDir = path.join(dataDir, 'usage-cache'), home = path.join(root, 'home');
     fs.mkdirSync(cacheDir, { recursive: true }); fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
     process.env.HOME = home; delete process.env.CLAUDE_CONFIG_DIR;
     fs.writeFileSync(path.join(home, '.claude', '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 'tok', refreshToken: 'r', expiresAt: realNow() + 9 * H } }));
     const am = new AccountManager({ dataDir }), app = { routes: {}, get() { }, post(p, fn) { this.routes[p] = fn; }, put() { }, delete() { }, use() { }, locals: {} }, sessions = new Map();
     const eng = require(engine.startsWith('/') ? engine : path.join(REPO, engine)).create({ app, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: sessions, wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { }, serverNotice() { },
-      serverSetting() { return undefined; }, getAccounts() { return am; }, getHosts() { return null; }, getUsageHistory() { return null; }, recordUsageAttribution() { }, adapterRegistry: { get() { return null; } }, getAutoResume: () => autoResume, getQuotaProbe: () => (autoResume ? w.usage.refreshViaCliPanel : null) });   // `autoResume` = a suite's stand-in: then the hub's own ladder of reads has its reader
+      serverSetting() { return undefined; }, getAccounts() { return am; }, getHosts() { return null; }, getUsageHistory() { return null; }, recordUsageAttribution() { }, adapterRegistry: { get() { return null; } }, getAutoResume: () => null, getQuotaProbe: () => null });
     const w = { root, cacheDir, am, eng, app, sessions, chats: 0, asked: [], reply: null, waiting: [] };
     w.setStore = (s) => fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ oauthAccount: {}, ...(s ? { cachedUsageUtilization: { fetchedAtMs: s.at, utilization: s.utilization } } : {}) }));
     w.setStore(null);

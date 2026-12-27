@@ -133,7 +133,7 @@ const heardOf = (b, key, at) => A.heardAfter(null, parsed(b), key, at);
     const w = { clock: T, store: NONE };
     w.asks = mod.createUsageAsks({ look: async () => w.store, windows: () => windows, ownIds: (k) => (k === 'a' || k === 'a2' ? ['a', 'a2'] : [k]), now: () => w.clock, lookMs: 0, stillOpenMs: 1 });
     /** an ask of `key` whose reply is `rl`; `then` = what the program leaves in the store */
-    w.ask = async (key, rl, then = null) => { const ask = w.asks.begin(key); await ask.before; if (then) w.store = then; w.clock += 300; const told = await w.asks.tell(ask, { reading: parsed(rl), raw: { rate_limits: rl }, rows: [key] }); if (told.kind === 'vendor' && told.ours) w.asks.note(ask, told); return told; };
+    w.ask = async (key, rl, then = null) => { const ask = w.asks.begin(key); await ask.before; if (then) w.store = then; w.clock += 300; const told = await w.asks.tell(ask, { reading: parsed(rl), raw: { rate_limits: rl }, rows: [key] }); if (told.kind === 'vendor' && told.ours) w.asks.note(ask, told, true); return told; };
     return w;
   };
   const w = world();
@@ -385,11 +385,12 @@ const clockNow = () => realNow() + skew;
   const door = [await shut({}), await shut({}, true), await shut({ routes: routesWith('  if (!cliOk && pv && pv.at >= t0 && DOOR_CODES.includes(pv.code)) return', '  if (false) return', 'door-unheard') }), await shut({ routes: routesWith(' if (no) return doorShut(no.code);   // that chat', '   // that chat', 'door-late') }, true)];
   ok(door[0] === 'refresh-off 403 1,0,0' && door[1] === 'refresh-off 403 2,0,0', '④ turned off in Settings while a press waits for its chat, or for the chat behind a missing program: the press ends with that word', door);
   ok(door[2] === 'read-failed 200 1,0,1' && door[3] === 'read-failed 200 2,0,1', '④ RED: unheard, the token road asks the vendor all the same', door);
-  /** the machine's own panel asks the vendor, and its figure is refused as another week's; the hub reads the row again, five seconds later */
+  /** the machine's own panel asks the vendor, and its figure is refused as another week's; the hub reads the row again, five seconds later; and a press when the minute is over, which the vendor refuses */
   const again = async (o) => { skew = 0; const r = world({ ...o, deps: { apiDerivedWindow: () => ({ sevenDay: sec(R7), fiveHour: null, scoped: {} }) } }); r.week('__global__'); r.setStore(store(T - 10 * MIN, 11, 12)); r.panelHeld(R7B); const p = r.press('__global__'); for (let i = 0; i < 4000 && !r.panels(); i++) await new Promise((f) => setTimeout(f, 5));
-    r.setStore(store(Date.now(), ...V, { r7: R7B })); r.go(); const j = await p; skew += 5e3; await r.usage.refreshViaCliPanel('__global__'); return `${j.code} ${r.usage.panelVerdictFor('__global__').code} ${r.panels()}`; };
-  const ag = await again({}), agr = await again({ routes: routesWith('  usageAsks().note(ask, told);   // this row', '  // this row', 'panel-unnoted') });
-  ok(ag === 'not-recorded identity 2' && agr === 'not-recorded store-young 2', '④ a figure its panel’s check refused is this row’s all the same when the program prints it again; RED: taken for another account’s', { product: ag, red: agr });
+    r.setStore(store(Date.now(), ...V, { r7: R7B })); r.go(); const j = await p; skew += 5e3; await r.usage.refreshViaCliPanel('__global__'); const soon = r.usage.panelVerdictFor('__global__').code; skew += 70e3; const k = await r.press('__global__'); return `${j.code} ${soon} ${k.code} ${r.panels()} ${five(r, '__global__')}`; };
+  const ag = await again({}), agr = await again({ routes: routesWith('  usageAsks().note(ask, told);   // this row', '  // this row', 'panel-unnoted') }), agk = await again({ routes: routesWith('  usageAsks().note(ask, told);   // this row', '  usageAsks().note(ask, told, true);   // this row', 'panel-noted-as-kept') });
+  ok(ag === 'not-recorded identity old-answer 3 null' && agr === 'not-recorded store-young old-answer 3 null', '④ a figure its panel’s check refused is this row’s all the same when the program prints it again a moment later; RED: taken for another account’s', { product: ag, red: agr });
+  ok(agk === 'not-recorded identity old-answer 3 30', '④ …and as an old answer, once the minute is over, it is not written past that check; RED: remembered as one that was written, the refused figure is filed', { product: ag, red: agk });
   const loose = await turns({ engine: M.write('src/server/usage-pool-engine.js', anchored(read('src/server/usage-pool-engine.js'), 'const wait = opts && opts.waited ? null : usageAsks.turn(key);', 'const wait = null;', '④ the chat’s ask out of turn'), 'eng-out-of-turn'), routes: routesWith('if (!probeConfigDir) await usageAsks().turn(key);', '', 'panel-out-of-turn') }, 4000);
   ok(loose.early === 1 && loose.soon === 1, '④ RED: out of turn, both rows ask over the one store at once', loose);
   const inTurn = await turns({}, Math.min(2000, loose.ms * 3 + 50));   // looked at three times as long as the road out of turn took here, on this machine

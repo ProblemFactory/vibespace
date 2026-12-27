@@ -107,7 +107,7 @@ function laterThan(reading, stored, nowMs) {
  * @param ownIds     (row) → the rows that are the same account
  */
 function createUsageAsks({ look, windows = () => ({}), ownIds = (k) => [k], now = Date.now, lookMs = LOOK_MS, stillOpenMs = STILL_OPEN_MS, turnMs = TURN_MS, oneLookMs = ONE_LOOK_MS, stepMs = LOOK_STEP_MS }) {
-  const notes = new Map();   // the time the shared store was left with → the row it was asked for
+  const notes = new Map();   // the time the shared store was left with → { key: the row it was asked for, kept: was that figure written }
   const open = new Set();
   let last = null;   // the shared settings file as it was last read: unchanged since, it is not read again before the next ask
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -167,7 +167,11 @@ function createUsageAsks({ look, windows = () => ({}), ownIds = (k) => [k], now 
    *  have asked in the same seconds: never against its week); else the week */
   function isOurs(ask, at, reading) {
     if (ask.dir) return true;   // the row's own folder, written new for this read
-    if (notes.has(at)) return ask.key === notes.get(at) || ownIds(ask.key).includes(notes.get(at));
+    const n = notes.get(at);
+    if (n && n.key !== ask.key && !ownIds(ask.key).includes(n.key)) return false;
+    // a figure that was refused when it was new (the row's week has moved, or the login is another) is this row's for as long as the program hands it
+    // on unasked, and is refused again there. As an OLD answer it would be laid down past those checks: then the week alone can say it
+    if (n && (n.kept || at > ask.t0 - SNAPSHOT_MS)) return true;
     const week = weekSays(ask.key, reading);
     return week === 'ours' || (week === null && at >= ask.t0 && ask.alone);
   }
@@ -194,10 +198,11 @@ function createUsageAsks({ look, windows = () => ({}), ownIds = (k) => [k], now 
     const own = !panel && ownMemoryShape(raw.rate_limits), when = own ? heardAt(reading, heard, rows) : 0, at = read && when ? when : 0;
     return { kind: at ? 'old' : 'unknown', at, ours: when > 0 || (when !== null && weekSays(ask.key, reading) === 'ours'), store: 0 };   // heard here, on this row; else the week alone can say it (after a restart nobody knows what the conversation heard)
   }
-  /** a vendor's figure that is this row's (`told.ours`), written or not: the store's time is this row's from now on */
-  function note(ask, told) {
-    if (ask.dir || !told.store || notes.has(told.store)) return;
-    notes.set(told.store, ask.key);
+  /** a vendor's figure that is this row's (`told.ours`): the store's time is this row's from now on. `kept` = it was written, too */
+  function note(ask, told, kept = false) {
+    const n = notes.get(told.store);
+    if (ask.dir || !told.store || (n && (n.kept || !kept))) return;
+    notes.set(told.store, { key: ask.key, kept });
     if (notes.size > NOTES_MAX) notes.delete(notes.keys().next().value);
   }
   return { turn, begin, lost, ended, tell, note };

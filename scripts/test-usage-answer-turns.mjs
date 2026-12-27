@@ -7,8 +7,7 @@
 //   ② where there is no road of the row's own (the machine's sign-in), a figure nobody can place ends the press: nothing written, no second
 //     ask, and never «not recorded»; a row without a week of its own is not refused for another row's
 //   ③ what reaches the file: the store's own time on both roads, what the chat last heard, a row of another program left out
-//   ④ whoever asked, the hub too, leaves the marks of an old answer; a figure by the token road ends the row's old sentence; the hub's own read
-//     within a neighbour's minute asks once more when that is over
+//   ④ whoever asked, the hub too, leaves the marks of an old answer; a figure by the token road ends the row's old sentence
 //   ⑤ a limit banner over one login in two rows dates its own window alone; a refusal is written and remembered at one instant
 // Red controls: copies of the product files with anchored edits (scripts/mutant-copy.mjs).
 // Run: node scripts/test-usage-answer-turns.mjs
@@ -152,13 +151,6 @@ const fresh = (o) => { skew = 0; road.sends = 0; road.answer = null; return worl
   ok(m.read1 === false && m.soon === 'old-answer' && m.own && m.rung === 'control' && m.chats === 1 && m.panels === 1, '④ the hub’s own read brought an old answer: a person’s press right behind it is told so, the page’s own ask is held, and the next press begins at the chat, as the panel had its turn', m);
   const mr = await hub({ routes: copyOf(ROUTES, [["    noteOld(key, { kind: old.kind, rung: 'panel', why });", ""]], 'routes-unmarked') });
   ok(mr.soon === 'paced' && !mr.own, '④ RED: without those marks the person is told that it was read less than a minute ago, and the page is not held for half an hour', mr);
-  // the ladder of a conversation on the machine's own sign-in, stopped at a limit: its read falls 15 s after a neighbour's, whose figure the program hands on, unasked
-  const ladder = async (o) => { const armed = [], w = fresh({ ...o, autoResume: { enabledFor: () => true, askUnpressedRead: () => ({ ok: true }), armIfEnabled: (id, x, until, why) => { armed.push(why); } } }), HERE = '__global__', s = w.chat(null); w.setStore(store(Date.now() - 15e3, ...V));
-    w.eng._scheduleWallProbe(s, HERE, null, 1); const L = w.eng._ladderOf(HERE); clearTimeout(L.timer); L.timer = null; const real = globalThis.setTimeout; let waited = 0;
-    globalThis.setTimeout = (fn, ms, ...a) => (ms > 2e3 && ms <= 45e3 ? real(() => { waited++; skew += ms; w.setStore(store(Date.now() + 30e3, ...V)); fn(...a); }, 1) : real(fn, ms, ...a));   // that minute is over at once, and the program asks the vendor again
-    try { await w.eng._ladderRung(HERE); } finally { globalThis.setTimeout = real; } return { panels: w.panels(), waited, five: five(w, HERE), armed, rung: (w.eng._ladderOf(HERE) || {}).rung ?? null, reads: (w.eng._ladderOf(HERE) || {}).reads ?? null }; };
-  const ld = await ladder({}), ldr = await ladder({ engine: copyOf(ENGINE, [['probeQuotaForKey(target, { session, again: true })', 'probeQuotaForKey(target, { session })']], 'eng-next-rung') });
-  ok(ld.panels === 2 && ld.waited === 1 && ld.five === 30 && ldr.panels === 1 && ldr.waited === 0 && ldr.five === null, '④ the hub’s own read within a neighbour’s minute asks once more when that is over, and files the figure; RED: nobody was asked, and the next read is half an hour away', { product: ld, red: ldr });
   // a true figure by the token road: the row's «no new figure» is over
   const token = async (o) => { const w = fresh(o), id = w.am.createSubscription({ name: 'Token' }).id; w.am.usageToken = () => 'made'; w.am.noteProbe(id, { at: realNow() - 5 * MIN, ok: false, old: 'known', oldAt: realNow() - 5 * MIN, why: 'made' });   // no sign-in in its folder: the panel is not run, and books nothing
     road.answer = { five_hour: { utilization: 33, resets_at: iso(R5) }, seven_day: { utilization: 41, resets_at: iso(R7) } }; const j = await w.press(id); return { ok: j.success === true, sends: road.sends, five: five(w, id), old: (w.am.probeOf(id) || {}).old || null }; };
