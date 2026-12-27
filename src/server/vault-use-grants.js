@@ -31,8 +31,8 @@
  *     — rides publicFor and every Save's answer; setRow judges it FIRST, before any write and with nothing awaited
  *     between: a Save over a stamp the row no longer has (another client's Save, a run card's «Always», a ✕, the hour's prune,
  *     a restore since the page read it) is refused `row_changed` 409 by name, nothing written, the row that holds answered (`use`,
- *     its stamp in it) for the page to land with the person's own edit kept. A Save with NO stamp (a page from before this release)
- *     is written as before for this one release. A write of ONE member (addMember, revoke, revokeWindow, pruneWindows, drop) is
+ *     its stamp in it) for the page to land with the person's own edit kept. A Save with NO stamp may take away, and one that
+ *     would give is refused by name (row B-708a, `BASE_NEEDED`). A write of ONE member (addMember, revoke, revokeWindow, pruneWindows, drop) is
  *     not a whole-row write and is never judged — it moves the stamp, so the next whole-row Save over the old one is refused;
  *   · `verdictFor(id, facts, run)` — the run door's question before it draws a card (src/server/vault-run-door.js);
  *   · `publicFor(id, counts)` — the row as the window draws it: each member's grant id (`grant` — r11: beside its principal's
@@ -301,8 +301,14 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
 
   /** The rows of one entry (the run door's facts), unverified members dropped. */
   const rowsOf = (id) => verifiedRows(store().rowsFor(U.DOOR, String(id)));
+  /** …AS IT HOLDS TODAY, for the questions below alone (row B-5418: whoever leads a team, a share in it, src/grant-held.js): the row is held against the vault's marks AS IT IS STORED, and only what is vouched for is worked out.
+   *  What is written, and what a page shows, starts from the stored row (`rowsOf`, `verifiedRow`) */
+  const heldOf = (row) => { const g = store(); return row && typeof g.heldFrom === 'function' ? g.heldFrom([row], { meet: U.meetShare }) : [row]; };
+  const judgedOf = (row) => heldOf(verifiedRow(row));
   /** THE QUESTION before a card: may THIS caller use entry `id` for this run with no card? (U.useVerdict) */
-  const verdictFor = (id, facts = {}, run = {}) => U.useVerdict(rowsOf(id), facts, { ...run, now: now() });
+  const verdictFor = (id, facts = {}, run = {}) => U.useVerdict(rowsOf(id).flatMap(heldOf), facts, { ...run, now: now() });
+  /** …and the places in a team that a write of row `id` leaves out, by their names: the ONE writer keeps what is not named, and here every write says the whole row as it is to be */
+  const goneFrom = (id, to) => { const stays = new Set((to || []).map((e) => GM.principalKey(e))); return (((rowOf(id) || {}).to) || []).filter(GM.ofTeam).map((e) => GM.principalKey(e)).filter((k) => !stays.has(k)); };
 
   /** THE ROW RULES — what makes a row one the owner could SAVE (lane vault-standing-request r2, MAJOR 1: an agent's standing
    *  `--host '*.github.io'` went through addMember with no tool, so the stored member covered that domain for EVERY program
@@ -334,7 +340,7 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
    *  `removeExcept` (principal keys) lists every one this Save takes away (a widening: 验证是你); one left out unnamed (a page
    *  that never showed it as removed) is refused `except_unnamed`, nothing written. A member sent with NO scope that the hub
    *  holds nothing live for (its 1-hour window ended, or the hour-end sweep already took it) is dropped — `swept` names it. */
-  function setRow(id, { to = [], except = [], removeExcept = [], rev } = {}, { by = 'user', reauthed = false } = {}) {
+  function setRow(id, { to = [], except = [], removeExcept = [], removePlaces = [], rev } = {}, { by = 'user', reauthed = false } = {}) {
     if (!okId(id)) return named('bad_resource');
     if (!unlocked()) return named('vault_locked');   // round 4 (item 4): a locked vault never writes mac:null — refuse by name
     { const refused = marksRefused(id, { decides: true }); if (refused) return refused; }   // r3002 (a): the marks held / this row undecided — refused before the grants store is touched
@@ -385,11 +391,12 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
     // stored row as it lies: a card's or a request's word only narrows there, so it is taken; the owner's is not, that one is this Save's own (主开发 r16736)
     const writersOf = (r) => new Map(((r && GM.publicRow(r).to) || []).map((e) => [GM.principalKey(e), new Map(U.scopesOf(e).map((s) => [`${s.kind}\n${s.key}`, s]))]));
     const before = writersOf(verifiedRow(was)), stored = agents ? writersOf(was) : new Map();
-    const rowTo = v.row.to.map((e) => {
+    const saved = v.row.to.map((e) => {
       const pk = GM.principalKey(e), o = before.get(pk) || new Map(), lies = stored.get(pk) || new Map(), narrow = (s) => (s && !U.sharedScope(s) ? s : undefined);
       const sc = U.scopesOf(e).map((s) => { const at0 = `${s.kind}\n${s.key}`, p = o.get(at0) || narrow(lies.get(at0)); return p && ((p.until === s.until && (p.tool || null) === (s.tool || null)) || (agents && !U.sharedScope(p))) ? { ...s, source: p.source, at: p.at } : { ...s, source: 'owner', at: now() }; });
       return U.scopedMember(e, sc);
     });
+    const rowTo = GM.placesCarried(wasW, saved, Array.isArray(removePlaces) ? removePlaces : []);   // row B-5418: a page's list says nothing of who leads a team or shares in it; what the vault vouches for of that stays, and is marked anew with the row
     const gives = undecided.has(String(id)) || widens(wasW, { to: rowTo, except: v.row.except });
     if (gives && rev === null) return named(BASE_NEEDED);   // row B-708a: it does not say which row it was read from, so it gives nothing
     if (gives && !reauthed) return named('reveal_needs_password');   // a Save compares with the members the vault vouches for (主开发 r16826); r3130 (d): a Save that DECIDES an undecided row vouches anew for members whose mark is lost — the second word, as the window says
@@ -399,7 +406,7 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
     const windowsGone = [...heldW].flatMap(([pk, ws]) => (keptW.has(pk) ? [] : ws.filter((h) => h.until > t0).map((h) => ({ principal: pk, until: h.until }))));
     const g = writing();
     const gen = nextGen();
-    const w = rowTo.length || v.row.except.length ? g.set(U.DOOR, String(id), { to: stamp(id, rowTo, v.row.except, gen), except: v.row.except, removeExcept: [...named0] }, by, { note: { gen } }) : g.remove(U.DOOR, String(id), by, { note: { gen } });   // lane held-except-doors: the ONE writer hears the names this Save gave (THE SEAM: it refuses an unnamed drop too)
+    const w = rowTo.length || v.row.except.length ? g.set(U.DOOR, String(id), { to: stamp(id, rowTo, v.row.except, gen), except: v.row.except, removeExcept: [...named0], removePlaces: goneFrom(id, rowTo) }, by, { note: { gen } }) : g.remove(U.DOOR, String(id), by, { note: { gen } });   // lane held-except-doors: the ONE writer hears the names this Save gave (THE SEAM: it refuses an unnamed drop too)
     const lost = undecided.has(String(id)); if (w && w.ok) { commitGen(id, gen, w); if (lost) g.payLeftOut?.(); }   // row B-0848: what was owed to a next conversation while this row handed nothing out is written in the act that decides it
     return landed(w, { id: String(id), members: v.row.to.length, ...(windowsGone.length ? { windowsGone } : {}), ...(swept.length ? { swept } : {}), ...(w && w.ok ? { use: landedUse(id) } : {}) });   // r11 (MINOR 3): the row as it landed
   }
@@ -416,7 +423,7 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
     if (!v.ok) return v;
     const g = writing();
     const gen = nextGen();
-    const w = g.set(U.DOOR, String(id), { to: stamp(id, plan.to, plan.except, gen), except: plan.except, removeExcept: [GM.principalKey(GM.bareOf(principal))] }, by, { note: { gen } });   // lane held-except-doors: a member added by name is no longer left out — named
+    const w = g.set(U.DOOR, String(id), { to: stamp(id, plan.to, plan.except, gen), except: plan.except, removeExcept: [GM.principalKey(GM.bareOf(principal))], removePlaces: goneFrom(id, plan.to) }, by, { note: { gen } });   // lane held-except-doors: a member added by name is no longer left out — named
     if (w && w.ok) commitGen(id, gen, w);
     return landed(w, { id: String(id), grant: U.grantIdOf(String(id), GM.principalKey(GM.bareOf(principal))), widened: plan.widened, added: plan.added, changes: plan.changes });
   }
@@ -452,7 +459,7 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
     const to = row && Array.isArray(row.to) ? row.to : [], except = row && Array.isArray(row.except) ? row.except : [];
     const g = writing();
     const gen = nextGen();
-    const w = to.length || except.length ? g.set(U.DOOR, String(id), { to: stamp(id, to, except, gen), except, removeExcept: ((rowOf(id) || {}).except || []) }, by, { note: { gen } }) : g.remove(U.DOOR, String(id), by, { note: { gen } });   // lane held-except-doors: the restore replaces the row whole — it names what it replaces
+    const w = to.length || except.length ? g.set(U.DOOR, String(id), { to: stamp(id, to, except, gen), except, removeExcept: ((rowOf(id) || {}).except || []), removePlaces: goneFrom(id, to) }, by, { note: { gen } }) : g.remove(U.DOOR, String(id), by, { note: { gen } });   // lane held-except-doors: the restore replaces the row whole — it names what it replaces
     if (w && w.ok) commitGen(id, gen, w);
     return landed(w, { restored: true });
   }
@@ -469,7 +476,7 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
     if (!plan.ok) return named(plan.code);
     const g = writing();
     const gen = nextGen();
-    const w = plan.to.length || plan.except.length ? g.set(U.DOOR, String(id), { to: stamp(id, plan.to, plan.except, gen), except: plan.except }, by, { note: { gen } }) : g.remove(U.DOOR, String(id), by, { note: { gen } });
+    const w = plan.to.length || plan.except.length ? g.set(U.DOOR, String(id), { to: stamp(id, plan.to, plan.except, gen), except: plan.except, removePlaces: goneFrom(id, plan.to) }, by, { note: { gen } }) : g.remove(U.DOOR, String(id), by, { note: { gen } });
     if (w && w.ok) commitGen(id, gen, w);
     return landed(w, { removed: plan.removed, window: plan.window });   // r8: the end of the live window it took (the door tells its record)
   }
@@ -487,7 +494,7 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
     if (!plan.removed) return goneHere(id, { until: null });
     const g = writing();
     const gen = nextGen();
-    const w = plan.to.length || plan.except.length ? g.set(U.DOOR, String(id), { to: stamp(id, plan.to, plan.except, gen), except: plan.except }, by, { note: { gen } }) : g.remove(U.DOOR, String(id), by, { note: { gen } });
+    const w = plan.to.length || plan.except.length ? g.set(U.DOOR, String(id), { to: stamp(id, plan.to, plan.except, gen), except: plan.except, removePlaces: goneFrom(id, plan.to) }, by, { note: { gen } }) : g.remove(U.DOOR, String(id), by, { note: { gen } });
     if (w && w.ok) commitGen(id, gen, w);
     return landed(w, { removed: true, until: plan.until, memberGone: plan.memberGone, grant: U.grantIdOf(String(id), String(principalKey || '')) });
   }
@@ -505,7 +512,7 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
     const except = was.except || [];   // r9 (MAJOR A): the 除了 list is never pruned with the last window — an except-only row is kept
     const g = writing();
     const gen = nextGen();
-    const w = sw.to.length || except.length ? g.set(U.DOOR, String(id), { to: stamp(id, sw.to, except, gen), except }, by, { note: { gen } }) : g.remove(U.DOOR, String(id), by, { note: { gen } });
+    const w = sw.to.length || except.length ? g.set(U.DOOR, String(id), { to: stamp(id, sw.to, except, gen), except, removePlaces: goneFrom(id, sw.to) }, by, { note: { gen } }) : g.remove(U.DOOR, String(id), by, { note: { gen } });
     if (w && w.ok) commitGen(id, gen, w);
     return landed(w, { swept: sw.swept.length });
   }
@@ -517,7 +524,7 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
     if (!unlocked()) return named('vault_locked');
     { const refused = marksRefused(id); if (refused) return refused; }
     const was = verifiedRow(rowOf(id)); if (!was) return { ok: true };
-    const g = writing(), gen = nextGen(), w = g.set(U.DOOR, String(id), { to: stamp(id, was.to || [], except, gen), except, removeExcept }, by, { note: { gen }, laid: true });
+    const g = writing(), gen = nextGen(), w = g.set(U.DOOR, String(id), { to: stamp(id, was.to || [], except, gen), except, removeExcept, removePlaces: goneFrom(id, was.to) }, by, { note: { gen }, laid: true });
     if (w && w.ok) commitGen(id, gen, w);
     return landed(w);
   }
@@ -576,7 +583,7 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
       if (!v.ok) { failed++; log(`[vault-use] a legacy wildcard could not be given its tool (${id}: ${v.code})`); continue; }
       const g = writing();
       const gen = nextGen();
-      const w = g.set(U.DOOR, String(id), { to: stamp(id, plan.to, plan.except, gen), except: plan.except }, by, { note: { gen } });
+      const w = g.set(U.DOOR, String(id), { to: stamp(id, plan.to, plan.except, gen), except: plan.except, removePlaces: goneFrom(id, plan.to) }, by, { note: { gen } });
       if (w && w.ok) { commitGen(id, gen, w); for (const h of plan.healed) healed.push({ resource: String(id), ...h }); } else { failed++; log(`[vault-use] a legacy wildcard could not be given its tool (${id}: ${(w && w.code) || 'not_written'})`); }
     }
     if (healed.length) said();
@@ -598,7 +605,7 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
   function heldBy(facts = {}, { shared = null } = {}) {   // `shared(id)` (row B-c902): is that entry another conversation's? Then what the owner wrote alone counts
     const out = [];
     for (const row of store().rowsOfDoor(U.DOOR)) {
-      const judge = (more) => U.useVerdict([verifiedRow(row)], facts, { destinationKnown: false, now: now(), ...more });
+      const judge = (more) => U.useVerdict(judgedOf(row), facts, { destinationKnown: false, now: now(), ...more });
       let v = judge({}); if (shared && U.holds(v) && shared(String(row.resource))) v = judge({ shared: true });
       if (U.holds(v) && v.member) out.push({ id: row.resource, grant: v.member.id, hosts: v.member.hosts, toolFor: v.member.toolFor || null, commands: v.member.commands, source: v.member.source, at: v.member.at, until: v.member.until, scopes: v.member.scopes.filter((s) => !s.expired) });   // lane vault-standing-request: the scope + who wrote it + since when; r4: the LIVE scopes, each its own end
     }
@@ -615,10 +622,10 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
     const nameOf = (id) => { const m = /^[^:]+:([^#]*)(?:#(.*))?$/.exec(String(id)); return m ? (m[2] && m[2] !== 'value' ? `${m[1]} · ${m[2]}` : m[1]) : String(id); };
     const out = [];
     for (const row of store().rowsOfDoor(U.DOOR)) {
-      const judge = (more) => U.useVerdict([verifiedRow(row)], facts, { destinationKnown: false, now: now(), ...more });
+      const judge = (more) => U.useVerdict(judgedOf(row), facts, { destinationKnown: false, now: now(), ...more });
       let v = judge({}); if (shared && U.holds(v) && shared(String(row.resource))) v = judge({ shared: true });
       const base = { door: U.DOOR, resource: String(row.resource), name: nameOf(row.resource) };
-      if (undecided.has(String(row.resource))) { let rv = null; try { rv = U.useVerdict([row], facts, { destinationKnown: false, now: now() }); } catch { rv = null; } if (rv && U.holds(rv)) out.push({ ...base, ok: false, code: 'marks_undecided' }); else if (rv && rv.code === 'excepted') { const p = bare(rv.except); out.push({ ...base, ok: false, code: 'excepted', ...(p ? { except: p } : {}) }); } continue; }   // r3275 (6): an undecided row's 除了 still says «left out»   // r3205 (2): an UNDECIDED row that names this caller as stored is listed as unknown — never skipped as «nothing held» (it fails closed: a run asks its card)
+      if (undecided.has(String(row.resource))) { let rv = null; try { rv = U.useVerdict(heldOf(row), facts, { destinationKnown: false, now: now() }); } catch { rv = null; } if (rv && U.holds(rv)) out.push({ ...base, ok: false, code: 'marks_undecided' }); else if (rv && rv.code === 'excepted') { const p = bare(rv.except); out.push({ ...base, ok: false, code: 'excepted', ...(p ? { except: p } : {}) }); } continue; }   // r3275 (6): an undecided row's 除了 still says «left out»   // r3205 (2): an UNDECIDED row that names this caller as stored is listed as unknown — never skipped as «nothing held» (it fails closed: a run asks its card)
       if (U.holds(v)) {
         const m = v.member || {}; const p = bare(m.principal || (v.entry ? GM.principalKey(v.entry) : ''));
         out.push({ ...base, ok: true, via: m.via || (v.entry && v.entry.kind), ...(p && p.kind === 'group' ? { groupId: p.id } : {}), detail: { hosts: Array.isArray(m.hosts) ? m.hosts.slice(0, 16) : [], until: m.until || null } });
@@ -635,7 +642,7 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
     const out = [];
     for (const row of store().rowsOfDoor(U.DOOR)) {
       if (!row || !undecided.has(String(row.resource))) continue;
-      let v = null; try { v = U.useVerdict([row], facts, { destinationKnown: false, now: now() }); } catch { v = null; }
+      let v = null; try { v = U.useVerdict(heldOf(row), facts, { destinationKnown: false, now: now() }); } catch { v = null; }
       if (v && U.holds(v)) out.push({ id: String(row.resource) });
     }
     return out;

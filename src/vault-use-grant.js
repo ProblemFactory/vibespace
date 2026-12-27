@@ -215,6 +215,8 @@ function meetMember(e, x) {
   const { mac, ...m } = scopedMember({ ...e, ...(x && x.only === true && e.kind === 'group' && x.kind === 'group' ? { only: true } : {}) }, out);
   return m;
 }
+/** …AND ALONG A SHARE IN A TEAM (row B-5418, src/grant-held.js `meet`): what the share says, no wider than whoever shares it has: each host and command that both name, by the same name. It is no member of a row: its mark is the stored entry's */
+const meetShare = (_door, e, x) => { const m = meetMember(e, x); return m && { ...m, worked: e.worked }; };
 /** what a member may do, as one text: its scopes with their ends and tools, and whether each opens another conversation's entry */
 const saysMember = (e) => JSON.stringify([GM.principalKey(GM.bareOf(e)), e.only === true, scopesOf(e).map((s) => JSON.stringify([s.kind, s.key, s.until, s.tool, sharedScope(s)])).sort()]);
 /** lane vault-standing-request: do these scopes hold the run's EXACT command token? (null token ⇒ never) */
@@ -223,11 +225,13 @@ const commandHeld = (e, command) => commandIn(scopesOf(e), command);
 /** The run hosts a list of host scopes does NOT cover — [] when it covers every one (r4: each scope's wildcard is scoped to ITS
  *  tool — round 4 item 3, per host; a concrete host to any tool). */
 const missingIn = (list, run, runTool, entryHosts) => runHostsOf(run).filter((h) => !list.some((s) => s.kind === 'host' && (s.host === ENTRY_HOSTS ? effectiveHosts([ENTRY_HOSTS], entryHosts) : [s.host]).some((g) => coversForTool(g, h, s.tool, runTool))));
+/** the grant's id of an entry that admitted: of whom the row names, so where that is a place in a team (row B-5418) a use is counted for the place, whoever held it then */
+const givenAs = (hit) => grantIdOf(hit.row.resource, GM.principalKey(GM.placeOf(hit.entry)));
 const memberOf = (hit, entryHosts, now = 0, counts = () => true) => {
   if (!hit) return null;
   const all = scopesOf(hit.entry).filter(counts), ls = all.filter((s) => liveScope(s, now)), shown = ls.length ? ls : all, last = latestOf(shown);
   const win = ls.find((s) => s.kind === 'window');   // r7: the live window (its end) — the CLI and the notice say it
-  return { id: grantIdOf(hit.row.resource, GM.principalKey(hit.entry)), via: hit.entry.kind, principal: GM.principalKey(hit.entry), hosts: effectiveHosts(hostsOfScopes(shown), entryHosts), declared: hostsOfScopes(shown), commands: commandsOfScopes(shown), scopes: all.map((s) => ({ ...s, expired: !liveScope(s, now) })), source: last ? last.source : null, at: last ? last.at : null, tool: null, toolFor: toolForOfScopes(shown), until: spanOf(shown), window: win ? win.until : null };
+  return { id: givenAs(hit), via: hit.entry.kind, principal: GM.principalKey(hit.entry), hosts: effectiveHosts(hostsOfScopes(shown), entryHosts), declared: hostsOfScopes(shown), commands: commandsOfScopes(shown), scopes: all.map((s) => ({ ...s, expired: !liveScope(s, now) })), source: last ? last.source : null, at: last ? last.at : null, tool: null, toolFor: toolForOfScopes(shown), until: spanOf(shown), window: win ? win.until : null };
 };
 
 /** THE VERDICT of one use of one entry (see the head). `run` = { hosts, destinationKnown, entryHosts, tool, command, now } —
@@ -249,8 +253,8 @@ function useVerdict(rows, facts = {}, { hosts = [], destinationKnown = false, en
     const ls = scopesOf(h.entry).filter((s) => counts(s) && liveScope(s, now));
     if (!win && ls.some((s) => s.kind === 'window')) win = h;   // r7: a live window — taken only when NO hosts / command scope of any admitting entry admits the run (the narrowest scope is named)
     const miss = missingIn(ls, run, tool, entryHosts);
-    if (destinationKnown === true && run.length && !miss.length) return { ok: true, id: grantIdOf(h.row.resource, GM.principalKey(h.entry)), via: h.entry.kind, entry: h.entry, hosts: effectiveHosts(hostsOfScopes(ls), entryHosts), scope: 'hosts' };
-    if (destinationKnown !== true && commandIn(ls, command)) return { ok: true, id: grantIdOf(h.row.resource, GM.principalKey(h.entry)), via: h.entry.kind, entry: h.entry, hosts: effectiveHosts(hostsOfScopes(ls), entryHosts), scope: 'command' };   // lane vault-standing-request: the EXACT command the owner trusted — only where the hub cannot read the destination (a known destination is judged by its hosts)
+    if (destinationKnown === true && run.length && !miss.length) return { ok: true, id: givenAs(h), via: h.entry.kind, entry: h.entry, hosts: effectiveHosts(hostsOfScopes(ls), entryHosts), scope: 'hosts' };
+    if (destinationKnown !== true && commandIn(ls, command)) return { ok: true, id: givenAs(h), via: h.entry.kind, entry: h.entry, hosts: effectiveHosts(hostsOfScopes(ls), entryHosts), scope: 'command' };   // lane vault-standing-request: the EXACT command the owner trusted — only where the hub cannot read the destination (a known destination is judged by its hosts)
     if (!best || miss.length < bestMissing.length) { best = h; bestMissing = miss; }
   }
   if (win) { const m = memberOf(win, entryHosts, now, counts); return { ok: true, id: m.id, via: win.entry.kind, entry: win.entry, hosts: m.hosts, scope: 'window', until: m.window, member: m }; }   // r7: THE WINDOW — any run, whatever the destination or the token, until its end
@@ -480,7 +484,7 @@ function publicGrants(row, { now = 0 } = {}) {
   if (!p) return { to: [], except: [] };
   if (p.unknown) return { unknown: true, why: p.why, to: [], except: [] };
   return {
-    to: (p.to || []).map((e) => {
+    to: (p.to || []).filter((e) => !GM.ofTeam(e)).map((e) => {   // (a place in a team, row B-5418, is no conversation of this list)
       const all = scopesOf(e), ls = all.filter((s) => liveScope(s, now)), last = latestOf(all);
       const { scopes: _s, hosts: _h, commands: _c, toolFor: _t, tool: _tl, until: _u, source: _src, at: _at, ...rest } = e;
       const win = ls.find((s) => s.kind === 'window');   // r7: its live window (the chip says «any destination · until HH:MM»)
@@ -516,4 +520,4 @@ function standingLines(verdicts, { always = false, nameOf = null } = {}) {
 const baseOf = (p) => String(p == null ? '' : p).replace(/\/+$/, '').split('/').pop();
 const commandWords = (c) => (c && c.program ? [baseOf(c.program), ...(Array.isArray(c.pre) ? c.pre : []), c.arg == null ? '' : String(c.arg)[0] === '/' ? baseOf(c.arg) : String(c.arg)].filter(Boolean).join(' ') : '');   // r2: + the options it pins before the script
 
-module.exports = { DOOR, ENTRY_HOSTS, ID_RE, CODES, SOURCES, WINDOW_MS, WINDOW_READ_MAX, commandWords, grantIdOf, hostCovers, sharedScope, toolOfHost, legacyWildOf, runHostsOf, effectiveHosts, useVerdict, holds, withMember, withoutMember, withoutWindow, withoutEndedWindows, withWildTools, alwaysCarry, publicGrants, standingLines, scopesOf, scopedMember, scopedRowOf, canonOf, spanOf, meetMember, saysMember };
+module.exports = { DOOR, ENTRY_HOSTS, ID_RE, CODES, SOURCES, WINDOW_MS, WINDOW_READ_MAX, commandWords, grantIdOf, hostCovers, sharedScope, toolOfHost, legacyWildOf, runHostsOf, effectiveHosts, useVerdict, holds, withMember, withoutMember, withoutWindow, withoutEndedWindows, withWildTools, alwaysCarry, publicGrants, standingLines, scopesOf, scopedMember, scopedRowOf, canonOf, spanOf, meetMember, meetShare, saysMember };

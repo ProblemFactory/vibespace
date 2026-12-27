@@ -685,7 +685,7 @@ function registerPasteRoutes(app, { paste, vault = null, jobAsks = null, content
  * (the whole vault-use row: each `to` member its `hosts` and optional `until`; a widening needs this page's 验证是你 window,
  * reveal_needs_password otherwise; B-f212's remainder: `rev` — the stamp of the row the page read; a Save over one the row no
  * longer has is refused 409 row_changed with the row that holds (`use`, its stamp in it), nothing written; a body with no `rev`
- * (a page from before this release) is written as before for this one release; r9: through the door's saveRow — a LIVE 1-hour window the Save leaves out tells its press's
+ * may take away, and is refused where it would give (row B-708a); r9: through the door's saveRow — a LIVE 1-hour window the Save leaves out tells its press's
  * record; r10: `removeExcept` names each exception the Save takes away — one left out unnamed is refused except_unnamed) · POST /api/vault/use-grants/revoke {id, principal, scope?} (one member out — a click; r8:
  * `scope: 'window'` takes back only its 1-hour window, and the press's record is told — the door's takeBack) · R4: POST
  * /api/vault/use-policy {id, text, page} (the entry's policy for the decision-API judge; a non-empty one needs the window) ·

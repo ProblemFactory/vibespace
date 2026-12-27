@@ -146,9 +146,11 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   };
   /** THE SAME TWO, AS THEY HOLD TODAY (row B-5418, 主开发 r18278 (4)): where a row names a place in a team, whoever that is now stands in it by name (src/grant-held.js). FOR THE JUDGES ALONE: whoever changes a list, and a page that shows
    *  one, reads it as stored, above, and a row that was worked out is refused by the write (`worked_out`). `wider`: the resources this one is part of, the nearest first, by which whoever shares it may have it too. While the Task Groups are not read the stored row is answered: it lets nobody in by such a place, and the judge says «not known now» */
-  let places = null; const today = (rs, wider) => { if (!places || !rs.some((r) => Array.isArray(r.to) && r.to.some(GM.ofTeam))) return rs; let teams; try { teams = places(); } catch { return rs; } return rs.flatMap((r) => HELD.heldRows(r, teams, { wider })); };
+  let places = null; const today = (rs, wider, meet) => { if (!places || !rs.some((r) => Array.isArray(r.to) && r.to.some(GM.ofTeam))) return rs; let teams; try { teams = places(); } catch { return rs; } return rs.flatMap((r) => HELD.heldRows(r, teams, { wider, meet })); };
   api.heldRows = (door, resource, wider = []) => today(api.rowsFor(door, resource), () => wider.flatMap((w, i) => api.heldRows(door, w, wider.slice(i + 1))));
   api.heldOfDoor = (door) => today(api.rowsOfDoor(door));
+  /** …OF ROWS THE JUDGE HAS IN HAND: a door that marks its entries (the vault's) holds the stored row against the marks first, and asks this of what is left. `meet`: how two settings of that door meet along a share */
+  api.heldFrom = (rs, { meet, wider = [] } = {}) => today(rs, wider, meet);
   /** …the reader of the teams (src/server/team-facts.js placesOver), handed once at the hub's start. None: a place in a team lets nobody in */
   api.setTeams = (fn) => { places = typeof fn === 'function' ? fn : null; };
   /** Every row that admits or excepts this principal — `facts` as `admits` takes them. */

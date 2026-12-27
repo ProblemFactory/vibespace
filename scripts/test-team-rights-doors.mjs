@@ -10,6 +10,7 @@
 //   ⑦ a browser that somebody HOLDS by its place in the team goes when another leads, and a browser shared in a team is nobody's own
 //   ⑧ one login shared by somebody who may use every login of its site: that login, and no other one
 //   ⑩ an automation key: a share stands in the row of whoever shares it, with that grant's mode and reach, and goes with it
+//   ⑪ a vault entry: the seal is looked at before anything is worked out; hosts and ends only get narrower; an hour's leave is one conversation's; a use is counted for the place
 //   ⑨ the chats: one of them shared by whoever has the whole account, by a rule too; what is said of one chat is what holds there; sending with nobody asked, and a watch, go the same way
 // Run: node scripts/test-team-rights-doors.mjs
 import { scratchDir, anchored } from './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
@@ -29,7 +30,7 @@ const cid = (n) => `${String(n).repeat(8)}-0000-4000-8000-000000000000`, key = (
 const live = new Map(IDS.map((w, i) => [`w-${w}`, { backend: 'claude', claudeSessionId: WHO[w], backendSessionId: WHO[w], name: `Conversation ${w}`, cwd: `/w/${w}`, mode: 'chat', _browserKey: `bk-0000b00${i}` }]));
 const real = GS.create({ memory: true }); let blind = false, unread = false;
 /** the one store, as every door has it; `blind`: one that answers the row as it is stored to whoever asks for today's (③) */
-const grants = new Proxy(real, { get: (o, k) => (blind && k === 'heldRows' ? o.rowsFor : blind && k === 'heldOfDoor' ? o.rowsOfDoor : o[k]) });
+const grants = new Proxy(real, { get: (o, k) => (blind && k === 'heldRows' ? o.rowsFor : blind && k === 'heldOfDoor' ? o.rowsOfDoor : blind && k === 'heldFrom' ? (rs) => rs : o[k]) });
 const tasks = new TaskGroupManager({ dataDir: sub('groups'), homeDir: sub('home'), grants }), T = tasks.createTeam({ title: 'Harbour works' }).id;
 for (const w of ['lead', 'one', 'two']) tasks.bind(T, key(WHO[w])); tasks.setTeamLead(T, key(WHO.lead));
 const statusKey = (s, id) => (s.claudeSessionId ? key(s.claudeSessionId) : `webui:${id}`), READ = new Error('not read');
@@ -70,6 +71,10 @@ const given = (key, w, more = {}) => { const a = automation.grant(key, [w === 'p
 const caller = (w) => { const p = person(w); return { conversationId: p.cid, sessionKey: key(p.cid), name: p.name, live: true, groups: p.groups, inherited: p.inherited, ...(p.groupsUnread ? { groupsUnreadable: true } : {}) }; };
 const uses = async (w, k) => { const r = await automation.use({ caller: caller(w), verb: STATUS, args: { target: WHO.out }, want: k, signal: NOW_GONE }); return r.ok ? IN : r.code === 'groups_unreadable' ? WAIT : /^(?:not_granted|caller_gone)$/.test(r.code) ? NO : `? ${r.code} ${r.why || ''}`; };
 const KEY = minted('Night runs'), HELD_BY = given(KEY, 'post'); let outs = null;
+// a vault entry: the real writer that marks each member of a row, and the verdict of a run
+const SECRET = 'secrets:secret:abc1234567#secret', API = 'api.example.com', MORE = 'files.example.com', U = src('vault-use-grant.js'), VUG = src('server/vault-use-grants.js'), sealed = VUG.create({ grants: () => grants, vault: keyVault, log() { } });
+const facts = (w) => { const p = person(w); return { conversationKeys: [p.cid], groupIds: p.groups, inheritedGroupIds: p.inherited, groupsUnreadable: p.groupsUnread === true }; }, runs = (w, host = API, S = sealed) => S.verdictFor(SECRET, facts(w), { hosts: [host], destinationKnown: true });
+const seals = (e, more = {}) => { const r = sealed.addMember(SECRET, e, { hosts: [API], source: 'owner', ...more }); if (!r.ok) throw new Error(`the vault's row is refused: ${r.code} ${r.error || ''}`); return r; }, saves = (to, more = {}) => sealed.setRow(SECRET, { to: to.map((e) => ({ ...e, hosts: [API] })), except: [], ...more }, { reauthed: true });
 const DOORS = {
   connection: {
     row: ['connection', LINK], ask: (w) => { const v = connections.judge(LINK, as(w)); return v.ok ? IN : /cannot be read right now/.test(v.error) ? WAIT : v.code === 'not_granted' ? NO : `? ${v.code}`; },
@@ -109,9 +114,13 @@ const DOORS = {
     row: ['automation-key-use', HELD_BY], ask: (w) => uses(w, KEY), save: () => { outs = given(KEY, 'out'); return automation.setExcept(HELD_BY, { except: [] }); }, none: async () => { await automation.ungrant(HELD_BY); if (outs) await automation.ungrant(outs); },
     held: () => real.set('automation-key-use', HELD_BY, { to: real.heldRows('automation-key-use', HELD_BY)[0].to, except: [] }), also: () => { const l = automation.list().keys.find((k) => k.id === KEY); return !!l && l.grants.length === 0 && !J(automation.list()).includes('worked'); },
   },
+  'vault-use': {
+    row: ['vault-use', SECRET], ask: (w) => said(runs(w)), put: (to) => { sealed.drop(SECRET); for (const e of to) seals(e); }, save: () => saves([conv('out')]), none: () => saves([]), takes: (to, k) => saves(to, { removePlaces: [k] }),
+    held: () => real.set('vault-use', SECRET, { to: real.heldFrom(sealed.rowsOf(SECRET), { meet: U.meetShare })[0].to, except: [] }), also: () => { const p = sealed.publicFor(SECRET); return p.to.length === 0 && !p.unverified && !J(p).includes('worked'); },
+  },
 };
 const asked = async (d) => { const out = {}; for (const w of IDS) out[w] = await d.ask(w); return out; }, is = (lead, one, two, out = NO) => ({ lead, one, two, out });
-const put = (d, to) => { const [door, res, more] = d.row, r = real.set(door, res, { to: to.map((e) => ({ ...e, ...(more || {}) })), except: [] }); if (!r.ok) throw new Error(`the row of ${door} is refused: ${r.code} ${r.error}`); };
+const put = (d, to) => { if (d.put) return d.put(to); const [door, res, more] = d.row, r = real.set(door, res, { to: to.map((e) => ({ ...e, ...(more || {}) })), except: [] }); if (!r.ok) throw new Error(`the row of ${door} is refused: ${r.code} ${r.error}`); };
 const places = (d) => (real.rowsFor(d.row[0], d.row[1])[0] || { to: [] }).to.filter(GM.ofTeam).map(GM.principalKey), BOTH = [post, share('one', 'lead')].map(GM.principalKey);
 
 console.log('① the table');
@@ -131,7 +140,7 @@ for (const [name, d] of Object.entries(DOORS)) {
   const s = await d.save(), after = places(d); ok((!s || s.ok !== false) && same(after.sort(), [...BOTH].sort()) && same(await asked(d), is(IN, IN, NO, IN)), `④ ${name}: a Save that adds one and says nothing of the team keeps both, and all three are let in`, { s, after, now: await asked(d) });
   const h = await d.held(); ok(h && h.ok === false && h.code === 'worked_out', `⑤ ${name}: today's list handed to its own Save is refused by the writer`, h);
   unread = true; const wait = [await d.ask('lead'), await d.ask('one'), await d.ask('out')]; unread = false; ok(same(wait, d.hides ? [NO, NO, IN] : [WAIT, WAIT, IN]), `⑥ ${name}: while nobody can read who is in what: ${d.hides ? 'no such chat, as for everybody it is hidden from' : '«not known»'}, and whoever is named by the person goes on`, wait);
-  real.set(d.row[0], d.row[1], { to: [conv('out')].map((e) => ({ ...e, ...(d.row[2] || {}) })), except: [], removePlaces: [BOTH[0]] }); ok(same(places(d), [BOTH[1]]) && same(await asked(d), is(NO, NO, NO, IN)), `④ ${name}: the place of whoever leads goes by its name; the share stays, and gives nothing now`, places(d));
+  if (d.takes) d.takes([conv('out')], BOTH[0]); else real.set(d.row[0], d.row[1], { to: [conv('out')].map((e) => ({ ...e, ...(d.row[2] || {}) })), except: [], removePlaces: [BOTH[0]] }); ok(same(places(d), [BOTH[1]]) && same(await asked(d), is(NO, NO, NO, IN)), `④ ${name}: the place of whoever leads goes by its name; the share stays, and gives nothing now`, places(d));
   await d.none(); ok(!places(d).length && same(await asked(d), is(NO, NO, NO)), `④ ${name}: «nobody» is nobody, the team with it`, places(d));
 }
 console.log('⑦ a browser that is held');
@@ -182,6 +191,26 @@ console.log('⑩ an automation key');
   tasks.setTeamLead(T, key(WHO.two)); const led = await four(); tasks.setTeamLead(T, key(WHO.lead)); ok(same(led, is(IN, IN, NO)), '⑩ another leads: whom the person gave it to by name keeps it, and so does whom that one shares it with', led);
   const u = await automation.ungrant(own), after = await four(); ok(u.ok && !row() && same(after, is(NO, NO, NO)), '⑩ the person takes the key from the lead: the share goes with it', { u, after });
   const cut = GM.withoutGroup({ door: 'automation-key-use', resource: own, to: [{ kind: 'group', id: 'G-1' }, share('one', 'lead')], except: [] }, 'G-1', 'to'); ok(cut.row === null && cut.gone === 1, '⑩ a Task Group that had the key is deleted: no row is left of a share alone', cut);
+}
+console.log('⑪ a vault entry');
+{
+  const all = (host) => ({ lead: said(runs('lead', host)), one: said(runs('one', host)) }), at = (r) => (r.ok ? IN : r.code), idOf = (e) => U.grantIdOf(SECRET, GM.principalKey(e)), S1 = share('one', 'lead'), LATE = Date.now() + 864e5;
+  sealed.drop(SECRET); seals(conv('lead'), { hosts: [API, MORE] }); seals(S1); ok(at(runs('one')) === IN && at(runs('one', MORE)) === 'outside_hosts' && at(runs('lead', MORE)) === IN, '⑪ the lead may use it for two hosts and shares one: that one and no other', [runs('one').code, runs('one', MORE).code]);
+  seals(S1, { hosts: [MORE] }); seals(conv('lead'), { hosts: [API], until: LATE }); const ends1 = Object.fromEntries(U.scopesOf(runs('one').entry).map((s) => [s.host, s.until])); ok(ends1[API] === LATE && ends1[MORE] === null, '⑪ the lead has one host until tomorrow, and shared it with no end: the share ends then too', ends1);
+  const ids = [runs('one').id, runs('lead').id]; ok(same(ids, [idOf(S1), idOf(conv('lead'))]), '⑪ a use is counted for the line of the row it went by', ids);
+  sealed.drop(SECRET); seals(post); const [a] = [runs('lead').id]; tasks.setTeamLead(T, key(WHO.two)); const b = runs('two').id; tasks.setTeamLead(T, key(WHO.lead)); ok(a === idOf(post) && a === b, '⑪ what is given to whoever leads is counted as one, whoever led then', [a, b]);
+  // an hour in which any run goes
+  sealed.drop(SECRET); sealed.addMember(SECRET, conv('lead'), { window: Date.now() + 18e5, source: 'card' }); seals(S1); const hour = [at(runs('lead', 'any.example.com')), at(runs('one')), sealed.addMember(SECRET, post, { window: Date.now() + 18e5, source: 'card' }).code, sealed.addMember(SECRET, share('two', 'lead'), { window: Date.now() + 18e5, source: 'card' }).code];
+  ok(hour[0] === IN && hour[1] === 'not_granted' && hour.slice(2).every((c) => c === 'bad_principal'), '⑪ an hour in which any run goes is that one conversation\'s: no share passes it on, and no place in a team can be given one', hour);
+  // the seal: a share that somebody wrote into the store by itself
+  sealed.drop(SECRET); seals(conv('lead')); const [row] = real.rowsFor('vault-use', SECRET), forged = { ...S1, scopes: [{ host: API, source: 'owner' }], mac: '0'.repeat(64) }, w = real.set('vault-use', SECRET, { to: [...row.to, forged], except: [] });
+  const RED = U.useVerdict(real.heldFrom(real.rowsFor('vault-use', SECRET), { meet: U.meetShare }), facts('one'), { hosts: [API], destinationKnown: true, now: Date.now() });
+  ok(w.ok && at(runs('lead')) === IN && at(runs('one')) === 'not_granted' && RED.ok, '⑪ a share with no mark of the vault gives nothing. RED (worked out before the marks are looked at): it lets the member in', { w: w.code, lead: at(runs('lead')), one: at(runs('one')), RED: at(RED) });
+  const kept = saves([conv('lead')]), left = real.rowsFor('vault-use', SECRET)[0].to.map(GM.principalKey); ok(kept.ok && same(left, [GM.principalKey(conv('lead'))]), '⑪ …and the next Save leaves it out: the vault marks nothing that it did not mark before', left);
+  // an entry that another conversation stored: what a card allowed opens it to nobody else, by a share neither
+  sealed.drop(SECRET); seals(conv('lead'), { source: 'card' }); seals(S1); const mine = (w, s) => sealed.heldBy(facts(w), { shared: () => s }).length; ok(mine('one', false) === 1 && mine('one', true) === 0 && mine('lead', true) === 0, '⑪ what a run\'s card allowed the lead opens no entry of another conversation, for the member no more than for the lead', [mine('one', false), mine('one', true), mine('lead', true)]);
+  const r = sealed.revoke(SECRET, GM.principalKey(S1)); ok(r.ok && r.removed && !places(DOORS['vault-use']).length && same(all(API), { lead: IN, one: NO }), '⑪ a share is taken back by its name', { r, now: all(API) });
+  seals(S1); sealed.revoke(SECRET, GM.principalKey(conv('lead'))); ok(same(all(API), { lead: NO, one: NO }), '⑪ the person takes it from the lead: whom it was shared with has it no more', all(API));
 }
 for (const e of ends) await e();
 report();

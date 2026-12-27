@@ -185,11 +185,11 @@ console.log('⑧ what happens to the row');
 console.log('⑨ who asks this reading');
 {
   // file → how often it asks. A file on this list judges with what it is handed; one that also writes rows (`set(`, `setMany(` of the grants store) has its reason here
-  const ASKS = { 'src/exit-proxy.js': 2, 'src/server/browser-keeper.js': 1, 'src/server/automation-engine.js': 1, 'src/server/browser-logins.js': 1, 'src/server/channels-grants.js': 1, 'src/server/connection-door.js': 1, 'src/server/window-targets-engine.js': 1 }, HOME = SF, files = trackedFiles(REPO, 'src', 'server.js').filter((f) => f.endsWith('.js') && f !== HOME);
-  const seen = (textOf = text) => Object.fromEntries(files.map((f) => [f, (textOf(f).match(/\.(?:heldRows|heldOfDoor)\(/g) || []).length]).filter(([f, n]) => n && f !== HF));
+  const ASKS = { 'src/exit-proxy.js': 2, 'src/server/browser-keeper.js': 1, 'src/server/automation-engine.js': 1, 'src/server/browser-logins.js': 1, 'src/server/channels-grants.js': 1, 'src/server/connection-door.js': 1, 'src/server/vault-use-grants.js': 1, 'src/server/window-targets-engine.js': 1 }, HOME = SF, files = trackedFiles(REPO, 'src', 'server.js').filter((f) => f.endsWith('.js') && f !== HOME);
+  const seen = (textOf = text) => Object.fromEntries(files.map((f) => [f, (textOf(f).match(/\.(?:heldRows|heldOfDoor|heldFrom)\(/g) || []).length]).filter(([f, n]) => n && f !== HF));
   ok(same(seen(), ASKS), 'the doors that judge, each counted, and nobody else', seen());
   const plus = seen((f) => (f === 'src/routes/connections.js' ? `${text(f)}\nconst [now] = grants.heldRows('connection', id);\n` : text(f))); ok(!same(plus, ASKS) && plus['src/routes/connections.js'] === 1, 'RED (the page that saves the list asks it): it stands here by name', plus);
-  ok(same([...GM.TEAM_DOORS], ['connection', 'exit', 'window', 'browser-profile', 'browser-login', 'channel-reach', 'channel-api', 'automation-key-use']), 'a door is on the list of those that may name a place only when its judge asks this reading: eight so far (each asked by its own verdict: test-team-rights-doors)');
+  ok(same([...GM.TEAM_DOORS], ['connection', 'exit', 'window', 'browser-profile', 'browser-login', 'channel-reach', 'channel-api', 'automation-key-use', 'vault-use']), 'a door is on the list of those that may name a place only when its judge asks this reading: nine so far (each asked by its own verdict: test-team-rights-doors)');
 }
 
 console.log('⑩ a place leaves a row by its name only');

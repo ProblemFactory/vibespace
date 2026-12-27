@@ -122,7 +122,7 @@ const PRINCIPAL_KINDS = Object.freeze(['everyone', 'group', 'conversation']);
  *  Nobody is let in by one of them as it stands here (`judgePrepared`). WHO THAT IS TODAY is worked out by src/grant-held.js, for the judges alone: a door on TEAM_DOORS is one whose judge asks that reading. On any other door
  *  a write of one is refused and a read drops it, and a release before this one drops both everywhere: it reads less, never more */
 const TEAM_KINDS = Object.freeze(['post', 'member']), ofTeam = (e) => !!e && TEAM_KINDS.includes(e.kind);
-const TEAM_DOORS = Object.freeze(['connection', 'exit', 'window', 'browser-profile', 'browser-login', 'channel-reach', 'channel-api', 'automation-key-use']);
+const TEAM_DOORS = Object.freeze(['connection', 'exit', 'window', 'browser-profile', 'browser-login', 'channel-reach', 'channel-api', 'automation-key-use', 'vault-use']);
 /** Every code `admits` answers a refusal with — CLOSED. */
 const REFUSALS = Object.freeze(['not_granted', 'excepted', 'groups_unreadable', 'unknown_shape', 'fork_pending']);
 /** Every code the write validator answers — CLOSED. */
@@ -385,6 +385,8 @@ function principalKey(p) {
   if (p.kind === 'member') return `member:${p.team} ${p.key} ${p.from}`;   // (no name of these holds a space)
   return null;
 }
+/** the place in a team that an entry of a row as it holds today stands for (row B-5418, src/grant-held.js `worked`), bare; the very same entry where it stands by its own name. For what is counted and told by who it was given to */
+function placeOf(e) { const w = e && e.worked; return w && w.team && e.kind === 'conversation' ? (w.post ? { kind: 'post', team: w.team } : { kind: 'member', team: w.team, key: e.key, from: w.from }) : e; }
 /** The bare principal (kind + id/key), or null when it is not one. */
 function bareOf(p) {
   if (!p || typeof p !== 'object') return null;
@@ -454,6 +456,7 @@ function normEntry(e, door) {
   }
   // lane vault-standing-request r4: a vault-use member is ONE shape — `scopes` (each its own end), or the one-end fields it
   // replaces. Both at once is refused at a write and dropped at a read (never one read as the other: narrowing, never wider)
+  if (ofTeam(b) && door === 'vault-use' && (out.scopes || []).some((s) => s.kind === 'window')) return null;   // (row B-5418: an hour in which any run goes is one conversation's, never a place's)
   if (door === 'vault-use' && out.scopes && ['hosts', 'commands', 'until', 'tool', 'toolFor', 'source'].some((f) => out[f] !== undefined)) return null;
   // stage L3's F1: a vault-job member's `since` names only the jobs it approves (a time of a job it no longer names is dropped)
   if (door === 'vault-job' && out.since) { for (const k of Object.keys(out.since)) if (!(out.jobs || []).includes(k)) delete out.since[k]; if (!Object.keys(out.since).length) delete out.since; }
@@ -1425,7 +1428,7 @@ module.exports = {
   LINEAGE_WORDS, lineageWords, archivedWords, unreadWhy, readingWords, READING_WORDS,   // the chain's cure (B)
   COPY_WORDS, copyWords,   // row B-f7b2
   markOut, markReading, holdsMark, splitGroups, livingOf, leaversOf, stillReading, settledOf, readEnds, groupsAsNow,   // B-96a4: an archived Task Group in a caller's lists
-  DOORS, PRINCIPAL_KINDS, TEAM_KINDS, TEAM_DOORS, ofTeam, WORKED_WORDS, meetEntry, saysOf, REFUSALS, WRITE_REFUSALS, LIST_MAX, ENTRY_FIELDS, GROUP_ID_RE, CONVERSATION_KEY_RE, PEER_LINK_RE, PEER_OF, RESOURCE_SHAPES, resourceShapeOk, HOST_TOKEN_RE, HOSTS_MAX, hostListOf, PUBLIC_SUFFIXES, COMMANDS_MAX, commandListOf, commandKeyOf, scopeListOf,
+  DOORS, PRINCIPAL_KINDS, TEAM_KINDS, TEAM_DOORS, ofTeam, placeOf, WORKED_WORDS, meetEntry, saysOf, REFUSALS, WRITE_REFUSALS, LIST_MAX, ENTRY_FIELDS, GROUP_ID_RE, CONVERSATION_KEY_RE, PEER_LINK_RE, PEER_OF, RESOURCE_SHAPES, resourceShapeOk, HOST_TOKEN_RE, HOSTS_MAX, hostListOf, PUBLIC_SUFFIXES, COMMANDS_MAX, commandListOf, commandKeyOf, scopeListOf,
   rowFieldsOf, blobOf, BLOB_MAX,   // lane lg-group-parents B-526c: what a channel row carries
   API_WINDOW_CLASSES, apiWindowsOf,   // r5730 / r5731: a conversation's hour windows on a channel-api entry
   principalKey, bareOf, normEntry, normExcept, normRow, validateWrite, exceptUnnamed, EXCEPT_UNNAMED_WORDS, placesCarried, onlyCarried, ONLY_UNNAMED_WORDS, factsOf, admits, prepareRow, prepareFacts, hitsOf, sharesGroup, names, namesNow, specificityOf,
