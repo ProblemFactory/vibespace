@@ -3280,8 +3280,10 @@ class HostManager {
     if (!/^[\w-]+$/.test(agentId)) throw new Error('bad agent id');
     const sidPath = claudeSessionId && /^[\w-]+$/.test(claudeSessionId)
       ? `-path ${JSON.stringify('*/' + claudeSessionId + '/subagents/*')}` : `-path '*/subagents/*'`;
-    return this._fetchRemoteByFind(id, `-maxdepth 6 -name ${JSON.stringify('agent-' + agentId + '.jsonl')} ${sidPath}`,
-      path.join(id, 'agents', 'agent-' + agentId + '.jsonl'), { maxBytes, by });
+    const rel = path.join(id, 'agents', 'agent-' + agentId + '.jsonl');
+    return this._fetchRemoteByFind(id, `-maxdepth 6 -name ${JSON.stringify('agent-' + agentId + '.jsonl')} ${sidPath}`, rel, { maxBytes, by })
+      // a log that was rewritten there and is too large to fetch whole (row B-1309): the copy kept here is shown, never an empty window. Its window has no line to say so; the journal does
+      .catch((e) => { if (!e || e.code !== COPY_REPLACED || !e.here) throw e; this._warnDegradeOnce(id, `[hosts] ${id}: a helper's log was replaced or rewritten there and is too large to fetch whole: it is shown as it was kept here`); return path.join(this.dataDir, 'remote-jsonl', rel); });
   }
   // Remote CODEX rollout (B-10ed): view-history/resume-load of a codex thread
   // that ran on the host. Cached under remote-jsonl/<host>/codex/ — the codex
@@ -4044,7 +4046,7 @@ class HostManager {
     // just destroys the last copy and fails identically).
     const cacheFault = (localSize, verified) => (!verified ? 'the cached copy could not be verified (bytes from another file, or spliced)'
       : (meta && localSize > 0 && !heldStampedBytes(localSize) ? `the cached copy holds ${localSize} bytes where the last fetch stamped ${stampedSize()} (it grew outside this cache's own writers, so it is no longer a prefix of the remote${healNote()})` : ''));
-    const tooLarge = (n, fault, replaced = false, here = fs.existsSync(cachePath)) => (replaced ? Object.assign(new Error(`the file of this conversation on that machine was replaced or rewritten, and it is too large to fetch whole (${(n / 1048576) | 0}MB, past the ${(maxBytes / 1048576) | 0}MB fetch cap)${here ? ' — the copy here is from before that, left as it stood' : ''}`), { code: COPY_REPLACED }) : new Error(`remote transcript too large (${(n / 1048576) | 0}MB)`
+    const tooLarge = (n, fault, replaced = false, here = fs.existsSync(cachePath)) => (replaced ? Object.assign(new Error(`the file of this conversation on that machine was replaced or rewritten, and it is too large to fetch whole (${(n / 1048576) | 0}MB, past the ${(maxBytes / 1048576) | 0}MB fetch cap)${here ? ' — the copy here is from before that, left as it stood' : ''}`), { code: COPY_REPLACED, here }) : new Error(`remote transcript too large (${(n / 1048576) | 0}MB)`
       + (fault && here ? ` — and ${fault}, so there is no prefix to grow from; the remote is past the ${(maxBytes / 1048576) | 0}MB fetch cap and cannot be re-fetched whole (deleting the cache would not help)` : '')));
     // CS data-plane: INCREMENTAL slab sync — transcripts are append-only, so
     // when the cache already holds a prefix we fetch ONLY what stands behind it
@@ -4092,25 +4094,25 @@ class HostManager {
     };
     // THE END ALONE (row B-1309 step B, 主开发 r18244 / r18294; the rule and the landing: src/copy-end.js). The file is this copy's but for its last rows: its program cut them out in place (Claude, after an
     // error of the stream and for messages taken back), so the copy's end is not the file's, or the file is shorter than the copy. Asked where today's refusal stands, past the cap alone: the first bytes, ONE ask for
-    // the last mebibyte of the copy's own range, and ONE for what stands behind the last whole row both share, up to the size this look was told: what the file grew by since is the next look's. → false: not so,
+    // the last mebibyte of the copy's own range (with a seam's bytes before it: so what stands before any place inside it is compared here), and ONE for what stands behind the last whole row both share, up to the size this look was told: what the file grew by since is the next look's. → false: not so,
     // and the refusal stands. true: the new copy landed — or the copy is handed back as it stands, asked again at the next look: another act of its own is younger than `endHoldMs`, or the file moved under the reads
-    // An act that was refused behind that mebibyte, or could not be landed (no room), holds the next one back as well; the line it left under the window stays, for a look that learned nothing takes none away
+    // An act that was refused behind that mebibyte, ended in zero bytes, or could not be landed (no room), holds the next one back as well; a line that stands under the window stays, for a look that learned nothing takes none away
     const endAnew = async ({ remotePath, size, mtime, localSize, copyNow, fid, readAt, under = async () => { }, more = {} }) => {
       if (!copyNow || headWord === false || !goesOnFrom(remotePath, size, localSize)) return false;
-      const asItStands = (why) => { if (why) this._warnDegradeOnce(id, `[hosts] ${id}: the end of a kept copy was not fetched alone (${why}) — the copy is handed back as it stands, asked again at the next look`); said.unanswered = true; return true; };
+      const asItStands = (why) => { if (why) this._warnDegradeOnce(id, `[hosts] ${id}: the end of a kept copy was not fetched alone (${why}) — the copy is handed back as it stands, asked again at a later look`); said.unanswered = true; return true; };
       const acts = (this._endActs ||= new Map()), act = acts.get(cachePath) || { heldAt: 0, inos: [] };
       const holdFrom = (at) => { act.heldAt = at; acts.delete(cachePath); acts.set(cachePath, act); while (acts.size > 512) acts.delete(acts.keys().next().value); };
       if (act.heldAt && Math.abs(Date.now() - act.heldAt) < this.endHoldMs) return asItStands('');   // (abs: a clock set back by a day does not hold it for a day)
-      const from = Math.max(0, localSize - END.TAIL_BYTES), len = Math.min(localSize, size) - from;
+      const from = Math.max(0, localSize - END.TAIL_BYTES - SEAM_BYTES), len = Math.min(localSize, size) - from;
       if (len < END.SAME_BYTES || !(await beginsAlike(localSize, readAt))) return false;
       const theirs = await readAt(from, len);
       if (theirs.length < len) return asItStands('the file moved under the reads');   // cut once more since its size was told
       const keep = END.partsAt(await END.pieceOf(cachePath, from, len), theirs, from);
-      if (keep === null || size - keep > maxBytes) { holdFrom(Date.now()); return false; }   // its beginning is the copy's, so every look would bring that mebibyte again
+      if (keep === null || (from > 0 && keep < localSize - END.TAIL_BYTES) || size - keep > maxBytes) { holdFrom(Date.now()); return false; }   // the last row both share ends before that mebibyte, or more stands behind it than a fetch may bring. The file's beginning is the copy's, so every look would bring that mebibyte again
       const seam = Math.min(SEAM_BYTES, keep), at = keep - seam, got = await readAt(at, size - at);
       if (got.length !== size - at || !this._sameAtSeam(await END.pieceOf(cachePath, at, seam), got)) return asItStands('the file moved under the reads');
       await under(got.length);
-      if (hollow(got.subarray(seam))) return asItStands('EHOLLOW');
+      if (hollow(got.subarray(seam))) { holdFrom(Date.now()); return asItStands('EHOLLOW'); }   // they may stay for good (that machine lost its power): not the whole end again at each look
       holdFrom(0);
       try {
         const ino = await END.landEnd(cachePath, { held: copyNow, keep, at, got }, {

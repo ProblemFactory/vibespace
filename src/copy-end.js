@@ -11,8 +11,8 @@
  *  · WHAT IT COSTS: where the disk can clone, the fetched end. Where it cannot, the kept part is read and written once more, a step at a
  *    time: the whole copy's size an act. A program that rewrites its last rows with each reply would have that at every look, so such an
  *    act is held back while the last one of that copy is younger than HOLD_MS (`hosts.js`): at most the copy's size in five minutes, one
- *    MB a second for a copy of 300 MB. The copy stands as it stood meanwhile. One that was refused behind that mebibyte, or could
- *    not be landed (no room), holds the next one back as well.
+ *    MB a second for a copy of 300 MB. The copy stands as it stood meanwhile. One that was refused behind that mebibyte, ended in
+ *    zero bytes, or could not be landed (no room), holds the next one back as well.
  *  · ITS NUMBER IS A NEW ONE: the transcripts' line index and the task list know a file by its number. A disk may give the number of the
  *    copy before last again, or of one before that: such a one is not taken (`shun`), or they would go on from lines that are gone.
  */
@@ -21,7 +21,7 @@ const FC = require('./fd-close.js');
 const { readWhole } = require('./read-exact.js');
 const fsp = fs.promises;
 
-const TAIL_BYTES = 1024 * 1024;   // the one ask: a program cuts inside the last 64 KiB of its file; several cuts between two looks add up
+const TAIL_BYTES = 1024 * 1024;   // the one ask (hosts.js: and a seam's bytes before it): a program cuts inside the last 64 KiB of its file; several cuts between two looks add up
 const SAME_BYTES = 4096;          // at least this many equal bytes stand before the first that differs, or it is another file
 const STEP = 4 * 1024 * 1024;     // the kept part is copied, and the end written, this much at a time
 const HOLD_MS = 5 * 60000;

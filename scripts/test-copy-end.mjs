@@ -6,10 +6,11 @@
 //   ⑴ WHERE THE TWO PART, as data: the place behind the last whole row both share, or none
 //   ⑵ THE ASKS, on both roads (the agent's and ssh): two rows less and six new ones; cut and not grown; a character cut in the middle:
 //      the copy is the file, byte for byte, for one mebibyte and the end, and never the whole
-//   ⑶ WHAT KEEPS TODAY's SENTENCE: another head, an end that parts before that mebibyte, more behind it than a fetch may bring
+//   ⑶ WHAT KEEPS TODAY's SENTENCE: another head, an end that parts before that mebibyte, more behind it than a fetch may bring; a
+//      helper's log is shown as it was kept
 //   ⑷ UNDER THE READS: the file grows, another one is put there, a read falls short, zero bytes: nothing of it lands, the next look asks
-//   ⑸ THE LANDING: proven before its name, or the old copy stands; a hub that stops in the middle; a disk with no room; the number is a
-//      new one; what a stopped hub left goes; the kept part moves a step at a time
+//   ⑸ THE LANDING: proven before its name, or the old copy stands; a hub that stops in the middle, a machine removed meanwhile; a disk
+//      with no room; the number is a new one; what a stopped hub left goes; the kept part moves a step at a time
 //   ⑹ WHERE THE DISK CANNOT CLONE an act writes the whole copy anew: one act, then none for five minutes
 // In process: a made-up machine in memory answers both roads. No child process, no wait on a clock.
 import { anchored } from './scratch.mjs';   // FIRST (B-ba47, §113): the re-home before any of the tree's modules
@@ -33,7 +34,7 @@ const hostsWith = (tag, from, to) => copies.load(HOSTS, edit(read(HOSTS), from, 
 const ruleWith = (tag, from, to) => copies.write(RULE, edit(read(RULE), from, to, RULE), tag, { esm: false });
 const hubBy = (tag, from, to) => copies.load(HOSTS, edit(read(HOSTS), "require('./copy-end.js')", `require(${JSON.stringify(ruleWith(tag, from, to))})`, HOSTS), tag).HostManager;
 
-const SEAM = Number(/^const SEAM_BYTES = (\d+);/m.exec(read(HOSTS))[1]), MB = END.TAIL_BYTES, SAME = END.SAME_BYTES;
+const SEAM = Number(/^const SEAM_BYTES = (\d+);/m.exec(read(HOSTS))[1]), MB = END.TAIL_BYTES, SAME = END.SAME_BYTES, TAIL = MB + SEAM;   // TAIL: the one ask for the copy's own range, that mebibyte and a seam's bytes before it
 const row = (tag, i, width = 60) => JSON.stringify({ type: 'user', uuid: `${tag}-${String(i).padStart(4, '0')}`, message: { role: 'user', content: `file ${tag}, line ${i} ${'.'.repeat(width)}` } }) + '\n';
 const rows = (tag, from, to, width) => Buffer.from(Array.from({ length: to - from }, (_, i) => row(tag, from + i, width)).join(''));
 const letter = (buf, words) => { const b = Buffer.from(buf), i = b.indexOf(words); if (i < 0) throw new Error(`the scene has no «${words}»`); b.write('Z', i + 5); return b; };   // one letter of one row is another
@@ -94,8 +95,8 @@ const scene = async (HM, slab, next, { old = L, cap = CAP, before = null, looks 
   return { c, hm, m, ino, looks: out, told: STANDS.movedSince('hk', 'claude', sid, since) };
 };
 const L = rows('A', 0, 60), P = rows('A', 0, 58).length, CUT = Buffer.concat([L.subarray(0, P), rows('N', 0, 6)]), HEAD = `0+${SEAM}`, seamOf = (n) => `${n - SEAM}+${SEAM}`;
-// what an act asks for, in its order: the seam (not of a file shorter than the copy), the first bytes, the last mebibyte of the copy's range, what stands behind P with the seam before it
-const asks = (held, size, keep, { seam = size >= held } = {}) => { const from = Math.max(0, held - MB); return [...(seam ? [seamOf(held)] : []), HEAD, `${from}+${Math.min(held, size) - from}`, `${keep - SEAM}+${size - keep + SEAM}`].join(' '); };
+// what an act asks for, in its order: the seam (not of a file shorter than the copy), the first bytes, the last mebibyte of the copy's range and a seam's bytes before it, what stands behind P with the seam before it
+const asks = (held, size, keep, { seam = size >= held } = {}) => { const from = Math.max(0, held - TAIL); return [...(seam ? [seamOf(held)] : []), HEAD, `${from}+${Math.min(held, size) - from}`, `${keep - SEAM}+${size - keep + SEAM}`].join(' '); };
 const LONG = rows('A', 0, 400, 4000), PL = rows('A', 0, 398, 4000).length, LONGCUT = Buffer.concat([LONG.subarray(0, PL), rows('N', 0, 6, 4000)]);   // longer than that mebibyte
 const LANDS = (asked) => `- · the file · ${asked} · - · -`, REFUSED = (asked) => `ECOPYREPLACED · as it stood · ${asked} · a line · -`, WAITS = (asked, line = '-') => `- · as it stood · ${asked} · ${line} · -`, NONE = LANDS('nothing');
 const ROADS = [['the agent\'s road', true], ['the ssh road', false]];
@@ -112,7 +113,7 @@ console.log('⑵ THE ASKS: what the copy and the file still share stays, and the
     ok(s.looks[2] === LANDS(`${seamOf(CUT.length)} ${CUT.length - SEAM}+${GROWN.length - CUT.length + SEAM}`) && s.looks[3] === NONE, `(${road}) …and from then on it grows by its new end, as any copy past the bound`, s.looks);
     ok(inoOf(s.c) !== s.ino && s.told === true && (fs.statSync(s.c).mode & 0o777) === 0o640 && STANDS.conversation('hk', 'claude', path.basename(s.c, '.jsonl')) === false, `(${road}) it is a file of its own, never the old one written over, and a window that was drawn from the old one is told; nothing says that it stands still`, { told: s.told });
     const big = await scene(HostManager, slab, LONGCUT, { old: LONG, cap: 100000 });
-    ok(LONG.length > 1.5 * MB && big.looks[0] === LANDS(asks(LONG.length, LONGCUT.length, PL)) && big.looks[0].includes(` ${LONG.length - MB}+${MB} `), `(${road}) a copy of ${LONG.length} bytes: one mebibyte is asked for and the end, never the whole`, big.looks);
+    ok(LONG.length > 1.5 * MB && big.looks[0] === LANDS(asks(LONG.length, LONGCUT.length, PL)) && big.looks[0].includes(` ${LONG.length - TAIL}+${TAIL} `), `(${road}) a copy of ${LONG.length} bytes: one mebibyte is asked for, with a seam's bytes before it, and the end, never the whole`, big.looks);
     const red = await scene(never, slab, CUT, { looks: [{}, {}] });
     ok(verdictOf(red.looks[0] === REFUSED(seamOf(L.length)) && red.looks[1] === red.looks[0]), `RED (${road}, the rule before this one): it stands still for good, under the line that the file was replaced`, red.looks);
     const short = await scene(HostManager, slab, L.subarray(0, P), { looks: [{}, {}] }), inside = await scene(HostManager, slab, L.subarray(0, L.length - 10)), shortR = await scene(slab ? notShort : notShortSsh, slab, L.subarray(0, P));
@@ -127,16 +128,24 @@ console.log('⑵ THE ASKS: what the copy and the file still share stays, and the
 
 console.log('⑶ WHAT KEEPS TODAY\'S SENTENCE: the copy untouched, under the line that the file was replaced');
 {
-  const from = LONG.length - MB, off = (n) => { const b = Buffer.from(LONG); b[from + n] ^= 1; b[LONG.length - 20] ^= 1; return Buffer.concat([b, rows('N', 0, 2)]); }, OTHER = Buffer.concat([LONG.subarray(0, 210000), rows('B', 50, 400, 4000)]);
-  const HEADLESS = { next: letter(LONGCUT, 'file A, line 0 '), o: { old: LONG, cap: 100000 } }, MUCH = Buffer.concat([L.subarray(0, P), rows('N', 0, 15)]), tail = `${seamOf(LONG.length)} ${HEAD} ${from}+${MB}`;
-  const headUnread = hostsWith('head-unread', 'if (len < END.SAME_BYTES || !(await beginsAlike(localSize, readAt))) return false;', 'if (len < END.SAME_BYTES) return false;'), anyMuch = hostsWith('any-much', 'if (keep === null || size - keep > maxBytes) { holdFrom(Date.now()); return false; }', 'if (keep === null) return false;'), dear = hostsWith('dear', 'if (keep === null || size - keep > maxBytes) { holdFrom(Date.now()); return false; }', 'if (keep === null || size - keep > maxBytes) return false;');
+  const from = LONG.length - TAIL, off = (n) => { const b = Buffer.from(LONG); b[from + n] ^= 1; b[LONG.length - 20] ^= 1; return Buffer.concat([b, rows('N', 0, 2)]); }, OTHER = Buffer.concat([LONG.subarray(0, 210000), rows('B', 50, 400, 4000)]);
+  const HEADLESS = { next: letter(LONGCUT, 'file A, line 0 '), o: { old: LONG, cap: 100000 } }, MUCH = Buffer.concat([L.subarray(0, P), rows('N', 0, 15)]), tail = `${seamOf(LONG.length)} ${HEAD} ${from}+${TAIL}`;
+  const headUnread = hostsWith('head-unread', 'if (len < END.SAME_BYTES || !(await beginsAlike(localSize, readAt))) return false;', 'if (len < END.SAME_BYTES) return false;'), anyMuch = hostsWith('any-much', ' || size - keep > maxBytes) { holdFrom(Date.now()); return false; }', ') { holdFrom(Date.now()); return false; }'), dear = hostsWith('dear', ' || size - keep > maxBytes) { holdFrom(Date.now()); return false; }', ' || size - keep > maxBytes) return false;');
   const mute = hostsWith('mute', 'if (localSize > size && goesOnFrom(remotePath, size, localSize)) otherAtSeam(size);', ''), muteSsh = hostsWith('mute-ssh', 'if (localSizeSsh > size && goesOnFrom(remotePath, size, localSizeSsh)) otherAtSeam(size);', ''), LESS = OTHER.subarray(0, LONG.length - 50000);
+  // ONE ROW LONGER THAN THAT MEBIBYTE behind the last row both share, whose end E stands `n` bytes into what is asked for: the seam before E begins further up
+  const giant = (n, off = 0) => { const E = LONG.length, w = TAIL - n - row('G', 0, 0).length, old = Buffer.concat([LONG, Buffer.from(row('G', 0, w))]), next = Buffer.concat([old.subarray(0, old.length - 100), rows('N', 0, 2)]); if (off) next[E - off] ^= 1; return { E, old, next, o: { old, cap: MB + 20000, looks: [{}, {}] } }; };
+  const narrow = hostsWith('narrow', 'localSize - END.TAIL_BYTES - SEAM_BYTES)', 'localSize - END.TAIL_BYTES)'), anyPlace = hostsWith('any-place', ' || (from > 0 && keep < localSize - END.TAIL_BYTES)', '');
+  const kept = async (HM, slab) => {   // a helper's log, and another one in its place that is shorter
+    const { m, hm } = world(HM, slab); m.path = '/home/u/.claude/projects/-w/s/subagents/agent-a1.jsonl'; m.data = L; const c = await hm.fetchAgentJsonl('hk', 'a1'); Object.assign(m, { data: rows('B', 0, 50), mtime: 2000 });
+    const n = journal.length, got = await hm.fetchAgentJsonl('hk', 'a1', { maxBytes: CAP }).catch((e) => (e && e.code) || 'threw'); return { said: got === c ? 'the kept copy' : got, whole: fs.readFileSync(c).equals(L), line: journal.slice(n).filter((l) => l.includes('replaced or rewritten') && !l.includes(home) && !l.includes('/home/u/')).length };
+  };
+  const bare = hostsWith('bare-log', "if (!e || e.code !== COPY_REPLACED || !e.here) throw e;", 'throw e;');
   for (const [road, slab] of ROADS) {
     const headless = await scene(HostManager, slab, HEADLESS.next, HEADLESS.o), headR = await scene(headUnread, slab, HEADLESS.next, HEADLESS.o);
     ok(headless.looks[0] === REFUSED(`${seamOf(LONG.length)} ${HEAD}`) && inoOf(headless.c) === headless.ino, `(${road}) its first bytes are not the copy's: another file, and nothing more is asked for`, headless.looks);
     ok(verdictOf(headR.looks[0].startsWith('- · neither · ')), `RED (${road}, its beginning not asked): another file's end is laid behind this one's rows`, headR.looks);
     const twice = { old: LONG, cap: 100000, looks: [{}, {}, { first: ({ hm }) => { hm.endHoldMs = 0; } }] }, early = await scene(HostManager, slab, OTHER, twice), earlyR = await scene(dear, slab, OTHER, twice), under = await scene(HostManager, slab, off(SAME - 1), { old: LONG, cap: MB }), over = await scene(HostManager, slab, off(SAME + 8000), { old: LONG, cap: MB });
-    ok(OTHER.length > LONG.length && OTHER.length < LONG.length + 100000 && early.looks[0] === REFUSED(tail) && under.looks[0] === REFUSED(tail) && over.looks[0].startsWith('- · the file · '), `(${road}) the two part before that mebibyte, or agree over fewer than ${SAME} bytes of it: refused behind the one ask; a little further in, it lands`, [early.looks, under.looks, over.looks]);
+    ok(OTHER.length > LONG.length && OTHER.length < LONG.length + 100000 && early.looks[0] === REFUSED(tail) && under.looks[0] === REFUSED(tail) && over.looks[0].startsWith('- · the file · '), `(${road}) the two part before that mebibyte, further up or right before it: refused behind the one ask; a little further in, it lands`, [early.looks, under.looks, over.looks]);
     ok(early.looks[1] === WAITS(seamOf(LONG.length), 'a line') && early.looks[2] === REFUSED(tail) && verdictOf(earlyR.looks[1] === REFUSED(tail)), `(${road}) the next looks at such a file cost the seam alone, and the line stays under the window; once five minutes are over its mebibyte is asked for again (its RED: a mebibyte at every look, for nothing)`, [early.looks, earlyR.looks]);
     const less = await scene(HostManager, slab, LESS, { old: LONG, cap: 100000 }), lessR = await scene(slab ? mute : muteSsh, slab, LESS, { old: LONG, cap: 100000 }), ASKED = `${HEAD} ${from}+${LESS.length - from}`;
     ok(LESS.length < LONG.length && less.looks[0] === REFUSED(ASKED) && verdictOf(lessR.looks[0] === `${slab ? '-' : 'threw'} · as it stood · ${ASKED} · - · -`), `(${road}) another file that is shorter than the copy: the line stands under the window too (its RED: the copy stands still, and nothing says so)`, [less.looks, lessR.looks]);
@@ -145,18 +154,27 @@ console.log('⑶ WHAT KEEPS TODAY\'S SENTENCE: the copy untouched, under the lin
     ok(verdictOf(muchR.looks[0] === LANDS(asks(L.length, MUCH.length, P))), `RED (${road}, the bound not weighed): ${MUCH.length - P} bytes under a bound of ${CAP}`, muchR.looks);
     const middle = await scene(HostManager, slab, Buffer.concat([letter(LONG.subarray(0, from), 'file A, line 50 '), LONG.subarray(from, LONG.length - 5000), rows('N', 0, 2)]), { old: LONG, cap: 100000 });
     ok(middle.looks[0].startsWith('- · neither · ') && middle.looks[0].endsWith(' · - · -'), `THE LIMIT (${road}): what lies between the first bytes and that mebibyte is not compared, as with a file under another number`, middle.looks);
+    const G = giant(SEAM + 100), other = giant(SEAM + 100, 2000), before = giant(100, 2000), all = (g) => asks(g.old.length, g.next.length, g.E), first = (g) => all(g).split(' ').slice(0, 3).join(' '), held = (g) => [REFUSED(first(g)), WAITS(seamOf(g.old.length), 'a line')].join('\n');
+    const lands = await scene(HostManager, slab, G.next, G.o), refused = await scene(HostManager, slab, other.next, other.o), above = await scene(HostManager, slab, before.next, before.o), narrowR = await scene(narrow, slab, other.next, other.o), anyR = await scene(anyPlace, slab, before.next, before.o);
+    ok(G.old.length - G.E > MB - 1000 && lands.looks[0] === LANDS(all(G)) && lands.looks[1] === NONE, `(${road}) one row of ${G.old.length - G.E} bytes stands behind the last row both share: that row's end lies in the mebibyte, and the end lands`, lands.looks);
+    ok(refused.looks.join('\n') === held(other) && above.looks.join('\n') === held(before), `(${road}) …and where a byte before that mebibyte differs, or that row ends before it: refused behind the one ask, the line stands, and the next look costs the seam alone`, [refused.looks, above.looks]);
+    ok(verdictOf(narrowR.looks.length === 2 && narrowR.looks.every((l) => l === WAITS(all(other).replace(` ${other.old.length - TAIL}+${TAIL} `, ` ${other.old.length - MB}+${MB} `)))) && verdictOf(anyR.looks.length === 2 && anyR.looks.every((l) => l === WAITS(all(before)))), `RED (${road}, the seam's bytes before the mebibyte not asked for; a row's end taken wherever it lies): that byte is met in the second answer alone, so the mebibyte and the end come at every look, for good, and the window says nothing`, [narrowR.looks, anyR.looks]);
+    const log = await kept(HostManager, slab), logR = await kept(bare, slab);
+    ok(log.said === 'the kept copy' && log.whole && log.line === 1 && verdictOf(logR.said === 'ECOPYREPLACED'), `(${road}) a helper's log that is another one there, past the bound: the copy kept here is handed on, and the journal says why (its RED: its window opens empty)`, [log, logR]);
   }
 }
 
 console.log('⑷ UNDER THE READS: what is not one file\'s, or not written whole, is not landed');
 {
-  const GROWN = Buffer.concat([CUT, rows('N', 6, 9)]), OTHER = rows('B', 0, 70), unsewn = hostsWith('unsewn', 'if (got.length !== size - at || !this._sameAtSeam(await END.pieceOf(cachePath, at, seam), got)) return', 'if (got.length !== size - at) return'), zeros = hostsWith('zeros', "if (hollow(got.subarray(seam))) return asItStands('EHOLLOW');", '');
+  const GROWN = Buffer.concat([CUT, rows('N', 6, 9)]), OTHER = rows('B', 0, 70), unsewn = hostsWith('unsewn', 'if (got.length !== size - at || !this._sameAtSeam(await END.pieceOf(cachePath, at, seam), got)) return', 'if (got.length !== size - at) return'), zeros = hostsWith('zeros', "if (hollow(got.subarray(seam))) { holdFrom(Date.now()); return asItStands('EHOLLOW'); }", ''), zerosDear = hostsWith('zeros-dear', "{ holdFrom(Date.now()); return asItStands('EHOLLOW'); }", "return asItStands('EHOLLOW');");
+  const farther = hostsWith('farther', 'got = await readAt(at, size - at);', 'got = await readAt(at, maxBytes + SEAM_BYTES);');
   const ACT = asks(L.length, CUT.length, P), atEnd = (does) => (m, n) => (n === 4 ? does(m) : null);   // the fourth read is the end's
   const shortRefused = hostsWith('short-refused', "if (theirs.length < len) return asItStands('the file moved under the reads');", 'if (theirs.length < len) return false;');
   const LATER = Buffer.concat([L, rows('N', 0, 3)]), ANEW = Buffer.concat([CUT, rows('N', 6, 12)]), Q = rows('A', 0, 50).length;
   for (const [road, slab] of ROADS) {
-    const grows = await scene(HostManager, slab, CUT, { looks: [{ under: atEnd((m) => { Object.assign(m, { data: GROWN, mtime: 2500 }); }) }, {}, {}] });
+    const growing = { looks: [{ under: atEnd((m) => { Object.assign(m, { data: GROWN, mtime: 2500 }); }) }, {}, {}] }, grows = await scene(HostManager, slab, CUT, growing), growsR = await scene(farther, slab, CUT, growing);
     ok(grows.looks[0] === `- · neither · ${ACT} · - · -` && grows.looks[1] === LANDS(`${seamOf(CUT.length)} ${CUT.length - SEAM}+${GROWN.length - CUT.length + SEAM}`) && grows.looks[2] === NONE, `(${road}) its program writes on between the ask for the mebibyte and the ask for the end: the end up to the size this look was told, no third ask; the rest is the next look's`, grows.looks);
+    ok(verdictOf(growsR.looks[0] === WAITS([...ACT.split(' ').slice(0, 3), `${P - SEAM}+${CAP + SEAM}`].join(' '))), `RED (${road}, the end asked for as far as it goes, not to the size told): no look lands while its program writes on`, growsR.looks);
     const swapped = { looks: [{ under: atEnd((m) => { m.data = OTHER; }) }, { first: ({ m }) => { m.data = CUT; } }, {}] }, swaps = await scene(HostManager, slab, CUT, swapped), swapsR = await scene(unsewn, slab, CUT, swapped);
     ok(swaps.looks[0] === WAITS(ACT) && swaps.looks[1] === LANDS(ACT) && swaps.looks[2] === NONE, `(${road}) another file is put there between the two: nothing lands and nothing is said, and the next look asks again`, swaps.looks);
     ok(verdictOf(swapsR.looks[0] === REFUSED(ACT)), `RED (${road}, the end not held against the kept rows): the new copy's own proof alone stops it, and the window says that the file was replaced`, swapsR.looks);
@@ -169,8 +187,9 @@ console.log('⑷ UNDER THE READS: what is not one file\'s, or not written whole,
     ok(verdictOf(lateR.looks[0] === REFUSED(GREW)), `RED (${road}, asked there only of a file as long as the copy): the window says that the file was replaced`, lateR.looks);
     const falls = await scene(HostManager, slab, CUT, { looks: [{ under: (m, n, at) => (n === 4 ? m.data.subarray(at, m.data.length - 30) : null) }, {}] }), lost = await scene(HostManager, slab, CUT, { looks: [{ under: atEnd(() => { throw slab ? new Error('the read was cut') : Object.assign(new Error('ssh: the connection was closed'), { sshEnd: 255 }); }) }, {}] });
     ok(falls.looks[0] === WAITS(ACT) && falls.looks[1] === LANDS(ACT) && lost.looks[0] === (slab ? WAITS(ACT) : WAITS(ACT).replace('-', 'threw')) && lost.looks[1] === LANDS(ACT), `(${road}) the read falls short, or the link is lost under it: the copy as it stood, and the next look asks again`, [falls.looks, lost.looks]);
-    const HOLLOW = Buffer.concat([CUT.subarray(0, CUT.length - 200), Buffer.alloc(200)]), filled = { looks: [{}, { first: ({ m }) => Object.assign(m, { data: CUT, mtime: 2600 }) }] }, hollow = await scene(HostManager, slab, HOLLOW, filled), hollowR = await scene(zeros, slab, HOLLOW, filled);
-    ok(hollow.looks[0] === WAITS(ACT) && hollow.looks[1] === LANDS(ACT) && verdictOf(hollowR.looks[0].startsWith('- · the file · ') && !hollowR.looks[1].includes('the file')), `(${road}) an end of zero bytes is not written whole yet: nothing of it lands (its RED: the copy holds them, and no look brings the file any more)`, [hollow.looks, hollowR.looks]);
+    const HOLLOW = Buffer.concat([CUT.subarray(0, CUT.length - 200), Buffer.alloc(200)]), filled = { looks: [{}, {}, { first: ({ hm, m }) => { Object.assign(m, { data: CUT, mtime: 2600 }); hm.endHoldMs = 0; } }] }, hollow = await scene(HostManager, slab, HOLLOW, filled), hollowR = await scene(zeros, slab, HOLLOW, filled), hollowDear = await scene(zerosDear, slab, HOLLOW, filled);
+    ok(hollow.looks[0] === WAITS(ACT) && hollow.looks[2] === LANDS(ACT) && verdictOf(hollowR.looks[0].startsWith('- · the file · ') && !hollowR.looks[2].includes('the file')), `(${road}) an end of zero bytes is not written whole yet: nothing of it lands (its RED: the copy holds them, and no look brings the file any more)`, [hollow.looks, hollowR.looks]);
+    ok(hollow.looks[1] === WAITS(seamOf(L.length)) && verdictOf(hollowDear.looks[1] === WAITS(ACT)), `(${road}) …they may stay for good: for five minutes a look costs the seam alone (its RED: the mebibyte and the end at every look, for nothing)`, [hollow.looks, hollowDear.looks]);
   }
   const own = journal.filter((l) => l.includes('the end of a kept copy'));
   ok(own.some((l) => l.includes('the file moved under the reads')) && own.some((l) => l.includes('EHOLLOW')) && own.every((l) => !l.includes(home) && !l.includes('/home/u/')), 'the journal says each by its reason, with no path in it', own.slice(-3));
@@ -215,7 +234,11 @@ console.log('⑸ THE LANDING: a file of its own beside the copy, proven, and onl
   const rename0 = fs.promises.rename, unnamed = { looks: [{ first: () => { fs.promises.rename = async (a, b) => { if (END.isLeftover(a)) throw Object.assign(new Error('stopped'), { code: 'ESTOPPED' }); return rename0(a, b); }; }, after: ({ c }) => { fs.promises.rename = rename0; fs.writeFileSync(c + '.end-tmp', 'half'); } }, { first: ({ hm }) => { hm._endActs = null; } }, {}] };   // …and a hub that starts again knows of no act
   const record = (hm) => { const w = hm._landCacheMeta; let n = 0; hm._landCacheMeta = async function (...x) { if (++n === 2) { hm._landCacheMeta = w; throw Object.assign(new Error('stopped'), { code: 'ECACHEWRITE' }); } return w.apply(this, x); }; };
   const MORE = Buffer.concat([CUT, rows('N', 6, 8)]), grown = { first: ({ m }) => Object.assign(m, { data: MORE, mtime: 3000 }) }, between = { looks: [{ first: ({ hm }) => record(hm) }, {}, grown] }, nameless = hostsWith('nameless', 'meta = (await this._landCacheNotExact(metaPath, meta, id, { ...(fid || {}), size, copy: copyNow })) || meta;', '');
+  // …AND A MACHINE THAT IS REMOVED while the new copy is made: nothing of it is written any more
+  const removed = { before: ({ hm }) => { const clone = hm._cloneCopy; hm._cloneCopy = async (...x) => { const did = await clone(...x); hm._state.hosts = hm._state.hosts.filter((h) => h.id !== 'hk'); return did; }; } }, unasked = hostsWith('unasked', 'await this._landCacheNotExact(metaPath, meta, id, { ...(fid || {}), size, copy: copyNow })', 'await this._landCacheNotExact(metaPath, meta, null, { ...(fid || {}), size, copy: copyNow })');
   for (const [road, slab] of ROADS) {
+    const off = await scene(HostManager, slab, CUT, removed), offR = await scene(unasked, slab, CUT, removed);
+    ok(off.looks[0].includes(` · as it stood · ${ACT} · `) && off.looks[0].endsWith(' · -') && inoOf(off.c) === off.ino && verdictOf(offR.looks[0].includes(' · the file · ')), `(${road}) its machine is removed while the new copy is made: it takes no name, and nothing is left beside the old one (its RED: a copy lands for a machine that is gone)`, [off.looks, offR.looks]);
     const a = await scene(HostManager, slab, CUT, unnamed), b = await scene(HostManager, slab, CUT, between), r = await scene(nameless, slab, CUT, { looks: [{ first: ({ hm }) => { const w = hm._landCacheMeta; hm._landCacheMeta = async () => { hm._landCacheMeta = w; throw Object.assign(new Error('stopped'), { code: 'ECACHEWRITE' }); }; } }, {}, grown] });
     ok(a.looks[0].includes(' · as it stood · ') && a.looks[0].endsWith('.end-tmp') && a.looks[1] === LANDS(ACT) && a.looks[2] === NONE, `(${road}) the new copy never gets the name, and half of it lies there: the old one stands, and a hub that starts again takes the same act over what was left`, a.looks);
     ok(b.looks[0] === LANDS(ACT) && b.looks[1] === LANDS(seamOf(CUT.length)) && b.looks[2] === LANDS(`${seamOf(CUT.length)} ${CUT.length - SEAM}+${MORE.length - CUT.length + SEAM}`), `(${road}) …between the name and the record: the record named the landing, so the next look knows which bytes stand, reads their end alone, and the copy grows on`, b.looks);
