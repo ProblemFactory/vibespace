@@ -758,7 +758,7 @@ console.log('§B-456e THE HUB HALF FOR A PAIRED MACHINE (主开发 r12253 ruling
     const accLines = KSRC.split('\n').filter((l) => /acc\(\)\.(call|forwardCdp)\(/.test(l));
     const sites = (KSRC.match(/\bmachine(Call|Forward)\(/g) || []).length - 2;   // the two definitions are not call sites
     const persons = (KSRC.match(/\{ person: true, act \}/g) || []).length;   // row B-456e U2: the ONE ask about a held record — the person's press «Use it here» looks at the machine first
-    ok(accLines.length === 2 && accLines.every((l) => /return (opts === undefined \? )?acc\(\)\.(call|forwardCdp)\(/.test(l)) && sites === 20 && persons === 1,
+    ok(accLines.length === 2 && accLines.every((l) => /return (opts === undefined \? )?acc\(\)\.(call|forwardCdp)\(/.test(l)) && sites === 22 && persons === 1,   // row B-a756: +2, a start that ended as it began asks that machine whether a browser stands behind the driver, and has it end one that has none
       `r12565 M2 (the census): every ask of a paired machine goes through the one road — only its own two lines call the access layer; ${sites} call sites go through it, ONE of them a person's press on a held record`, { accLines: accLines.map((l) => l.trim().slice(0, 120)), sites });
     const roads = async (Mod, name) => {
       const { k, calls } = remoteKeeper(Mod, name, { idle: true });   // the usual state: stopped for idleness before the copy was made

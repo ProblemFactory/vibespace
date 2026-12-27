@@ -9,6 +9,8 @@
 //   ② the shipped CLI over a stand-in hub (its answers are the CLI's contract) and a stand-in driver that says when it ran:
 //      a daemon gone at the check, back after the second ask ⇒ ran (two asks); gone twice ⇒ refused browser_daemon_gone, nothing ran;
 //      no daemon named ⇒ one ask, ran; RED CONTROL: a CLI copy without the check runs the driver on the gone daemon.
+//   ③ (row B-a756, lane bl-fleet) a driver that answers «Chrome exited early» has no browser: the CLI tells the hub, and where the hub ended it runs
+//      the command ONCE more, saying since when it is under way; never a batch, never a third time, never what a person closed meanwhile.
 // The stand-in daemons are this suite's own children, held; the «gone» one is ended through its handle before the scene.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -44,14 +46,15 @@ const CFG = path.join(ROOT, 'ab-config.json'); fs.writeFileSync(CFG, '{}\n');
 const PWF = path.join(ROOT, 'passwd.cjs');   // the account's home is the scratch one (the CLI reads the passwd home)
 fs.writeFileSync(PWF, `const os = require('os'); const real = os.userInfo; os.userInfo = (o) => ({ ...real(o), homedir: ${JSON.stringify(HOME)} });\n`);
 const BV = require('../src/browser-verbs.js');
+const EARLY = path.join(ROOT, 'early');   // row B-a756: how many of its next commands it answers with «Chrome exited early»
 const RAN = path.join(ROOT, 'ran.log');   // the stand-in driver writes here when a command (not --version) reaches it
-fs.writeFileSync(path.join(BIN, 'agent-browser'), `#!${process.execPath}\nif (process.argv[2] === '--version') { console.log(${JSON.stringify(String(BV.TABLE_VERSION))}); process.exit(0); }\nrequire('fs').appendFileSync(${JSON.stringify(RAN)}, (process.env.AGENT_BROWSER_SESSION || '-') + '\\t' + process.argv.slice(2).join(' ') + '\\n'); console.log(JSON.stringify({ success: true, data: { ok: true } }));\n`, { mode: 0o755 });
-const answers = []; let asks = 0;
+fs.writeFileSync(path.join(BIN, 'agent-browser'), `#!${process.execPath}\nif (process.argv[2] === '--version') { console.log(${JSON.stringify(String(BV.TABLE_VERSION))}); process.exit(0); }\nrequire('fs').appendFileSync(${JSON.stringify(RAN)}, (process.env.AGENT_BROWSER_SESSION || '-') + '\\t' + process.argv.slice(2).join(' ') + '\\n');\nconst early = Number((() => { try { return require('fs').readFileSync(${JSON.stringify(EARLY)}, 'utf8'); } catch { return 0; } })()); if (early > 0) { require('fs').writeFileSync(${JSON.stringify(EARLY)}, String(early - 1)); process.stderr.write('\\u2717 Chrome exited early (exit code: 1) without writing DevToolsActivePort\\n'); process.exit(1); }\n console.log(JSON.stringify({ success: true, data: { ok: true } }));\n`, { mode: 0o755 });
+const answers = [], audits = [], heard = []; let asks = 0;   // `audits`: what the hub answers an audit with; `heard`: what the CLI sent, [resolve | audit, body]
 const hub = http.createServer((q, res) => { let b = ''; q.on('data', (x) => { b += x; }); q.on('end', () => {
   const send = (st, body) => { res.writeHead(st, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
-  const u = q.url.split('?')[0];
-  if (u === '/api/agent/browser/resolve') { asks++; return send(200, { ok: true, kind: 'none', shared: false, config: CFG, at: Date.now(), ...(answers.length ? answers.shift() : {}) }); }
-  if (u === '/api/agent/browser/audit') return send(200, { ok: true });
+  const u = q.url.split('?')[0]; heard.push([u.split('/').pop(), JSON.parse(b || '{}')]);
+  if (u === '/api/agent/browser/resolve') { asks++; if (answers[0] && answers[0].refuse) return send(409, answers.shift().refuse); return send(200, { ok: true, kind: 'none', shared: false, config: CFG, at: Date.now(), ...(answers.length ? answers.shift() : {}) }); }
+  if (u === '/api/agent/browser/audit') return send(200, { ok: true, ...(audits.length ? audits.shift() : {}) });
   send(404, { error: 'not on this stand-in hub', code: 'not_found' });
 }); });
 await new Promise((r) => hub.listen(0, '127.0.0.1', r));
@@ -69,6 +72,7 @@ const TAKE = '    r = r.minted && !again.minted ? { ...again, minted: r.minted }
 fs.writeFileSync(path.join(CTL, 'vibespace-browser'), anchored(anchored(CLISRC, FIRST, '  if (false) {\n', 'the CLI without the first check'), LAST, '\n', 'the CLI without the last check'), { mode: 0o755 });
 fs.writeFileSync(path.join(CTL, 'vibespace-browser-first'), anchored(anchored(CLISRC, TAKE, '    void again;', 'the CLI that goes on with the FIRST answer'), LAST, '\n', 'the CLI that goes on with the FIRST answer (its last check off: it would refuse the first answer\'s gone daemon)'), { mode: 0o755 });
 fs.writeFileSync(path.join(CTL, 'vibespace-browser-last'), anchored(CLISRC, FIRST, '  if (false) {\n', 'the CLI with only the last check'), { mode: 0o755 });
+fs.writeFileSync(path.join(CTL, 'vibespace-browser-once'), anchored(CLISRC, '    if (met && met.taken === true && (', '    if (false && (', 'the CLI that never runs a command once more'), { mode: 0o755 });
 fs.copyFileSync(path.join(REPO, 'src', 'browser-verbs.js'), path.join(CTL, 'vibespace-browser-verbs.js')); fs.copyFileSync(path.join(REPO, 'src', 'cli-call.js'), path.join(CTL, 'cli-call.js'));
 fs.copyFileSync(path.join(REPO, 'src', 'browser-stuck.js'), path.join(CTL, 'vibespace-browser-stuck.js'));
 const held = [];
@@ -103,6 +107,31 @@ try {
     const ctl = await run(path.join(CTL, 'vibespace-browser'), [{ daemon: GONE }, { daemon: GONE }]);
     ok(ctl.ran === 1 && ctl.asks === 1, `RED CONTROL: a CLI copy without the check runs the driver on a gone daemon — the driver would start one of its own inside the command (asks ${ctl.asks}, ran ${ctl.ran})`, { code: ctl.code, e: ctl.err.slice(0, 300) });
   }
+
+  console.log('— ③ row B-a756: a driver that lives and has no browser');
+  const TAKEN = { empty: { taken: true } };
+  /** the driver answers `n` commands so; the hub answers the audits with `says`, and its asks with `scene` */
+  const meets = async (n, says, { words = ['snapshot'], scene = [{ at: 1111 }, { at: 2222 }], cli = CLI } = {}) => { fs.writeFileSync(EARLY, String(n)); heard.length = 0; audits.length = 0; audits.push(...says); const r = await run(cli, scene.map((s) => (s.refuse ? s : { kind: 'ephemeral', ...s })), words); fs.writeFileSync(EARLY, '0');
+    const of = (k) => heard.filter(([w]) => w === k).map(([, b]) => b); return { code: r.code, out: r.out.trim().slice(0, 200), err: r.err.trim().slice(-600), ran: r.ran, asks: r.asks, again: of('resolve').map((b) => b.again ?? null), told: of('audit').map((b) => b.earlyExit ?? null) }; };
+  const once = await meets(1, [TAKEN]), red = await meets(1, [TAKEN], { cli: path.join(CTL, 'vibespace-browser-once') });
+  ok(once.code === 0 && once.ran === 2 && JSON.stringify(once.again) === '[null,1111]' && JSON.stringify(once.told) === '["1",null]' && /runs this command once more \[browser_empty\]/.test(once.err), 'the driver answered «exited early» and the hub ended it: the hub was told the code, the command runs once more and says since when it is under way', once);
+  ok(red.code !== 0 && red.ran === 1, 'RED CONTROL: a CLI copy that never runs it again leaves the agent with the failure', red);
+  const twice = await meets(9, [TAKEN, TAKEN]);
+  ok(twice.code !== 0 && twice.ran === 2 && /a second try ended as it started too/.test(twice.err) && /Do not retry in a loop/.test(twice.err), 'the new one ends as it starts too: said by its words, never a third time', twice);
+  const batch = await meets(1, [TAKEN], { words: ['batch', 'open https://example.com/', 'snapshot'] });
+  ok(batch.code !== 0 && batch.ran === 1 && /a batch may have run its first lines/.test(batch.err), 'a batch is not run again: its first lines may have run, and the note says so', batch);
+  const close = await meets(1, [TAKEN], { words: ['close'] });
+  ok(close.code === 0 && close.ran === 1 && /^closed \(/.test(close.out), 'a close that met it has what it asked for: said closed, and nothing is started', close);
+  const driven = await meets(1, [{ empty: { taken: false, why: 'driven' } }]), under = await meets(1, [{ empty: { taken: false, why: 'under_way' } }]);
+  ok(driven.code !== 0 && driven.ran === 1 && /the user holds this browser right now/.test(driven.err) && under.ran === 1 && /started or stopped right now/.test(under.err), 'the hub left it (a person holds it; a start or a stop is under way): not run again, and the note says why', { driven, under });
+  const said = async (why) => { const m = await meets(1, [{ empty: { taken: false, why } }]); return m.code !== 0 && m.ran === 1 ? (/note: ([^\n]*) \[browser_empty\]/.exec(m.err) || [])[1] || '' : null; }, words3 = { pressed: await said('pressed'), unread: await said('unread'), browser: await said('browser') };
+  ok(/^the user closed this browser while your command was on its way/.test(words3.pressed) && /could not be seen just now/.test(words3.unread) && !/restart/.test(words3.unread) && words3.browser === '', 'whose press it was is said; what could not be seen is said so, with no advice to restart; and where a browser stands behind the driver nothing is said of it', words3);
+  const notOurs = await meets(1, [TAKEN], { scene: [{ kind: 'none', at: 1111 }] });
+  ok(notOurs.code !== 0 && notOurs.ran === 1 && notOurs.told[0] === null && !/browser_empty/.test(notOurs.err), 'a browser that the hub does not manage: the hub is told nothing of it, and the driver\'s own words stand alone', notOurs);
+  const stopped = await meets(1, [TAKEN], { scene: [{ at: 1111 }, { ok: undefined, refuse: { error: 'the user closed this browser while your command was on its way', code: 'browser_stopped' } }] });
+  ok(stopped.code !== 0 && stopped.ran === 1 && /browser_stopped/.test(stopped.err), 'a person closed it meanwhile: the second ask is refused by name, and the driver is not run again', stopped);
+  const waited = await meets(0, [], { scene: [{ at: 1111, waitedNote: 'this command waited 4 s for the last close of this browser to finish' }] });
+  ok(waited.code === 0 && waited.ran === 1 && /note: this command waited 4 s for the last close of this browser to finish \[browser_closing\]/.test(waited.err), 'a start that waited for the closed browser is said in one line', waited);
 } finally {
   for (const c of held) { try { c.kill('SIGKILL'); } catch { } }
   hub.close();

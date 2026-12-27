@@ -292,6 +292,17 @@ function stripDaemonDialogLines(text) {
  *  sentences (cli/src/native/browser.rs `ensure_renderer_alive`): «… did not recover after activation» (recorded on 0.38.1 too), «… Target.activateTarget timed out» (a browser that answers
  *  nothing at all) and «… Target.activateTarget failed: <why>». */
 function timedOutText(text) { return /CDP command timed out|tab is not responding and (?:did not recover|Target\.activateTarget (?:timed out|failed))/.test(str(text)); }
+/** Row B-a756: THE DRIVER'S OWN WORDS WHERE A BROWSER IT STARTED ENDED BEFORE IT SAID WHERE IT LISTENS (cli/src/native/cdp/chrome.rs at the pinned 0.38.2; it says «Chrome» of
+ *  every program it starts). The driver lives on and has no browser. → { code: the exit code it names, or «unknown» } | null */
+const EARLY_EXIT_RE = /Chrome exited early \(exit code: ([\w-]{1,12})\)/;
+function earlyExitOf(text) { const m = EARLY_EXIT_RE.exec(str(text)); return m ? { code: m[1] } : null; }
+/** …the words an agent reads (English, never t()): a second early exit behind a fresh start · the same, of a command that was not run again */
+const earlyAgainText = (e) => `a second try ended as it started too (exit code ${(e && e.code) || 'unknown'}). Nothing of yours ran. Do not retry in a loop: tell the user that the browser of this conversation does not start on this machine`;
+/** …a command that met it and was not run again: `why` = what the keeper found (src/server/browser-keeper.js earlyExitMet) */
+const EARLY_LEFT = Object.freeze({ taken: 'its driver had no browser behind it and was ended. Nothing of a single command ran; a batch may have run its first lines: look at the page, then run what is missing', driven: 'its driver has no browser behind it, and the user holds this browser right now: ask them to hand it back, then run the command again', under_way: 'its browser is being started or stopped right now: run the command again in a moment', unread: 'whether a browser stands behind its driver could not be seen just now, and another command may be starting one: run the command again in a moment. Where it says this twice, stop: ask the user to press Stop on this browser in the Browser panel, then run it again', pressed: 'the user closed this browser while your command was on its way: it was not opened again, and nothing ran. Your next browser command would start it; ask the user first if they still want it closed', left: 'its driver has no browser behind it and could not be ended by itself: `vibespace-browser restart` ends it, and your next command starts a new one' });
+const earlyLeftText = (why) => EARLY_LEFT[why] || '';   // a word of its own for each: what is not in the list was not found out, and is not said
+/** …and what a command that waited behind a close of the same browser says, once it waited longer than a moment (true of a close that never went out, too) */
+const closingWaitText = (ms) => `this command waited ${Math.round(Number(ms) / 1000)} s for the last close of this browser to finish`;
 
 /**
  * The brief's navigate verdict: one command's outcome from what the CLI can see.
@@ -406,6 +417,8 @@ function stuckWords(f, tIn) {
   if (f.state === 'dialog') return { chip: t('page dialog open'), line: t('The page is waiting on a dialog — answer it in the live view'), action: null };
   // lane browser-unresponsive: the WHOLE browser does not answer (the keeper's verdict) — its own words, the same Restart
   if (f.state === 'unresponsive' && f.why === 'browser') { const u = unresponsiveWords({ since: f.since, label: f.label, clock: f.clock }, tIn); return { chip: u.chip, line: u.banner, action: u.action, tooltip: u.tooltip }; }
+  // row B-a756: its driver lives and has no browser behind it: no page is there that could respond
+  if (f.state === 'unresponsive' && f.why === 'empty') return { chip: t('browser did not start'), line: t('This browser did not start — Restart'), action: t('Restart'), tooltip: t('Restart ends what is left of it, and the agent\'s next command starts a new browser') };
   if (f.state === 'unresponsive') return { chip: t('page not responding'), line: t('The page is not responding — Restart'), action: t('Restart'), tooltip: t('Restart stops this browser and starts it again; open tabs close, logins in a saved profile stay') };
   // lane browser-held-not-hung: the watch is blind into one tab — an INFO line (tone), no Restart primary; the tooltip names the tab
   if (f.state === 'blind') return { chip: t('dialog watch blind'), line: t('The dialog watch cannot see into one tab — a dialog opened there would not be caught; Restart re-attaches'), action: null, tone: 'info', tooltip: f.title ? t('The tab: {title}', { title: pageText(f.title, 120) }) : t('A page dialog that opened before VibeSpace was watching (for example across a VibeSpace restart) holds a tab this way') };
@@ -855,17 +868,20 @@ function busyCloseText({ url = '', title = '' } = {}) {
  *   · a person drives it                                                 ⇒ take_over_first
  *   · the keeper's standing verdict (`unresponsive`: its endpoint silent) ⇒ ok 'browser'
  *   · a page dialog / prompt / passkey holds the conversation's tab      ⇒ browser_answering (held, not hung — its own door)
+ *   · `empty` (row B-a756): its driver lives and has no browser            ⇒ ok 'empty' (nothing there could answer, so «answering» would not be true)
+ *     …or 'gone': its driver is not there either                         ⇒ ok 'gone'
  *   · `pages` (pageAnswerVerdict, asked now) 'hung'                      ⇒ ok 'no-list' | 'no-page-answered'
  *   · every page answered but the agent's own last commands timed out    ⇒ ok 'driver' (the page answers, its driver does not)
  *     through the driver (`stuck` = the dialog watch's fact: unresponsive by timeouts)
  *   · else                                                               ⇒ browser_answering, naming what answered and what did not
  */
-function restartAdmission({ by = 'agent', unresponsive = null, humanDriving = false, label = '', pages = null, stuck = null } = {}) {
+function restartAdmission({ by = 'agent', unresponsive = null, humanDriving = false, label = '', pages = null, stuck = null, empty = false } = {}) {
   if (by === 'user') return { ok: true };
   if (humanDriving) return { ok: false, code: 'take_over_first', error: `the user is driving "${label}" right now — it is not restarted under their hands; ask them in your reply` };
   if (unresponsive) return { ok: true, why: 'browser' };
   const held = stuck && ['dialog', 'prompt', 'passkey'].includes(stuck.state) ? stuck.state : null;
   if (held) return { ok: false, code: 'browser_answering', error: `the browser of profile "${label}" is answering — ${held === 'dialog' ? 'a page dialog' : held === 'prompt' ? 'a browser prompt (a file chooser, a sign-in)' : 'a passkey request'} holds your tab: it is held, not hung, and a restart would lose it — \`vibespace-browser dialog status\` says what it asks; answer it (\`vibespace-browser dialog accept\` / \`dismiss\`)` };
+  if (empty) return { ok: true, why: empty === 'gone' ? 'gone' : 'empty' };
   const v = pages && typeof pages === 'object' && pages.state ? pages : null;
   if (v && v.state === 'hung') return { ok: true, why: v.why };
   if (v && v.state === 'answering' && !v.silent.length && stuck && stuck.state === 'unresponsive' && stuck.why === 'timeouts') return { ok: true, why: 'driver' };
@@ -887,6 +903,8 @@ function answeringText(label, v) {
 /** The journal's words for an admitted agent restart (what the verdict read). */
 function restartWhyText(why, v) {
   if (why === 'browser') return 'its DevTools endpoint had stopped answering (browser_unresponsive)';
+  if (why === 'empty') return 'its driver ran with no browser behind it';
+  if (why === 'gone') return 'its driver and its browser were gone already';
   if (why === 'no-list') return `its page list did not answer within ${secs(v && v.boundMs)}${v && v.error ? ` (${v.error})` : ''}`;
   if (why === 'no-page-answered') return `none of its ${v ? v.silent.length : 0} page(s) answered within ${secs(v && v.boundMs)}`;
   if (why === 'driver') return 'every page answered, but the agent\'s last commands timed out through the browser driver';
@@ -1195,7 +1213,7 @@ module.exports = {
   AUTO_ACCEPT_MAX, AUTO_ACCEPT_WINDOW_MS, ALERT_NOTES_MAX, alertsNote, // verify r1 A3: an alert storm is bounded and told as one line
   LOADING_GRACE_MS, loadingText, // verify r1 A7: a timeout during a navigation the site has not answered is the network's (+ r2 #5: said, with the time so far)
   clean, dialogFromCdp, autoAnswerVerdict, messageOf, openForText, answerMeaning, dialogText, dialogBlock, answeredNote, answerDoneText,
-  renderDialogNotice, daemonDialogLine, stripDaemonDialogLines, timedOutText, navigateOutcome, stuckVerdict, stuckAgentText,
+  renderDialogNotice, daemonDialogLine, stripDaemonDialogLines, timedOutText, earlyExitOf, earlyAgainText, earlyLeftText, closingWaitText /* row B-a756 */, navigateOutcome, stuckVerdict, stuckAgentText,
   stuckFact, stuckDigest, dialogWords, answeredWords, stuckWords,
   // lane site-reset: the navigation loop (a page that will not settle is a named fact) + clearing one site's stored login
   LOOP_WINDOW_MS, LOOP_MIN_HOPS, LOOP_MAX_URLS, LOOP_CHAIN_HOPS, LOOP_LONG_WINDOW_MS, LOOP_LONG_CHAIN_HOPS, LOOP_QUIET_MS, LOOP_ATTRIB_MS, LOOP_KEEP, LOOP_PASS_VERBS, LOOP_ACTING_VERBS, LOOP_READ_VERBS, LOOP_PERIOD_MIN_MS, LOOP_SCREENSHOT_MS, CLI_ACTION_TIMEOUT_MS, busyText,

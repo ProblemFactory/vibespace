@@ -741,7 +741,7 @@ const KEY_N = 'bk-0000d001', KEY_D = 'bk-0000d002', KEY_W = 'bk-0000d003', KEY_C
   let c = await cli(['snapshot'], cliEnvFor(s1));
   const p1 = ephOf(kPre, KEY_C1);
   const Lc = launches().filter((l) => l.sess === 'vs-' + KEY_C1);
-  ok(c.status !== 0 && gateOf(/launch_failed/.test(c.stderr)) && gateOf(p1) && kPre.browserOf(p1.id).state === 'failed' && Lc.length === 1 && Lc[0].headed === true && verdictOf(/--ozone-platform=wayland/.test(Lc[0].args)), 'CONTROL (the pre-fix launch): the headed + Wayland-pinned launch is attempted and the verb answers launch_failed — the incident, reproduced', { stderr: c.stderr, Lc });
+  ok(c.status !== 0 && gateOf(/launch_failed/.test(c.stderr)) && gateOf(p1) && kPre.browserOf(p1.id).state === 'failed' && Lc.length === 2 && Lc.every((l) => l.headed === true) && verdictOf(Lc.every((l) => /--ozone-platform=wayland/.test(l.args))), 'CONTROL (the pre-fix launch): the headed + Wayland-pinned launch is attempted, twice (a browser that ends as it starts is started once more, row B-a756), and the verb answers launch_failed — the incident, reproduced', { stderr: c.stderr, Lc });
   // (ii) /resolve naming the BASE file: the launch is headless, the agent's own verb then differs from it ⇒ a restart
   // into the same failure (why the planned file must reach every call)
   const pre2 = MK.load('src/server/browser-keeper.js', editAnchor(src, plannedLine, '    const planned = (file) => file;', "src/server/browser-keeper.js"), 'base-to-agent');
@@ -751,7 +751,7 @@ const KEY_N = 'bk-0000d001', KEY_D = 'bk-0000d002', KEY_W = 'bk-0000d003', KEY_C
   const r0 = restarts().length;
   c = await cli(['snapshot'], cliEnvFor(s2));
   const rs = restarts().slice(r0);
-  ok(c.status !== 0 && rs.length === 1 && rs[0].sess === 'vs-' + KEY_C2 && verdictOf(/Failed to connect to Wayland display/.test(c.stdout + c.stderr)), 'CONTROL (the agent handed the base file): its verb RESTARTS the headless daemon into a headed Wayland launch and fails', { rs, status: c.status, stderr: c.stderr, stdout: c.stdout });
+  ok(c.status !== 0 && rs.length >= 1 && rs.every((x) => x.sess === 'vs-' + KEY_C2) /* once more on a fresh start where the hub saw the driver empty, row B-a756 */ && verdictOf(/Failed to connect to Wayland display/.test(c.stdout + c.stderr)), 'CONTROL (the agent handed the base file): its verb RESTARTS the headless daemon into a headed Wayland launch and fails', { rs, status: c.status, stderr: c.stderr, stdout: c.stdout });
   // r13535 (4) THE EPHEMERAL ROAD BY BEHAVIOUR: an ephemeral on a folder its pairs name (rung C) gets NO sign-in switch and stamps nothing —
   // that folder is started later by doors that carry no record of the fact (its own spawn file, a resume, an adoption); RED a mutant of
   // the product's line (the folder's test cut: the switch would ride on a folder)

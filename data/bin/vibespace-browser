@@ -247,7 +247,8 @@ YOURS:
   vibespace-browser restart [<profile>]           relaunch a browser that has STOPPED ANSWERING (refused browser_unresponsive):
                                                   logins kept, every other conversation on it told — only while it is
                                                   judged hung (its pages answer nothing — asked at the restart, whatever its
-                                                  daemon says) and the user is not driving it (a page that answers:
+                                                  daemon says), or its driver has no browser behind it (every command: «exited
+                                                  early»), and the user is not driving it (a page that answers:
                                                   browser_answering, naming what answered and what did not)
   vibespace-browser resume                        start THIS conversation's own browser again with its kept tabs (same
                                                   order, the same tab on show) — or, while it runs, reopen the tabs a
@@ -773,7 +774,7 @@ async function waitForHuman(q) {
   return { ended: false, line: q.stillLine || `still waiting for the person (request ${q.id}) — end your turn; their handback arrives as a message` };
 }
 /** A PAGE verb (or an escape): the ONE /resolve call, the real binary, the audit. */
-async function runPage(c) {
+async function runPage(c, { rerun = 0 } = {}) {   // `rerun` (row B-a756): it is run once more, and was first let through then
   let cls = c;
   let stdinBuf = null;
   if (cls.verb === 'batch' && cls.needsStdin) {
@@ -905,7 +906,7 @@ async function runPage(c) {
     return prep && typeof prep.fillTicket === 'string' ? prep.fillTicket : null;
   };
   let fillTicket = await prepareVaultFill();
-  let r = await call('POST', '/api/agent/browser/resolve', { handle: handle || '', argv: rest, wrapper: true, ...(fillTicket ? { fillTicket } : {}), ...(vpSet || vpInBatch ? { viewportSet: true } : {}), ...(batchVerbs ? { batchVerbs } : {}) }, { soft: true });
+  let r = await call('POST', '/api/agent/browser/resolve', { handle: handle || '', argv: rest, wrapper: true, ...(rerun ? { again: rerun, fresh: true } : {}), ...(fillTicket ? { fillTicket } : {}), ...(vpSet || vpInBatch ? { viewportSet: true } : {}), ...(batchVerbs ? { batchVerbs } : {}) }, { soft: true });
   // lane browser-takeover-queue: a person is asked to take over this browser (`ask-human`) — the verb WAITS for their
   // handback (bounded), then asks again ONCE; still waiting / a reply ⇒ nothing ran, said by the server's words
   if (r._failed && (r.code === 'human_asked' || r.code === 'browser_paused') && r.request && r.request.id) {
@@ -913,7 +914,7 @@ async function runPage(c) {
     if (!w.ended) { console.error(`${r.error || r.code} [${r.code}]`); console.error(`  ${w.line}`); process.exit(1); }
     console.error(`note: ${w.line}`);
     fillTicket = await prepareVaultFill();
-    r = await call('POST', '/api/agent/browser/resolve', { handle: handle || '', argv: rest, wrapper: true, ...(fillTicket ? { fillTicket } : {}), ...(vpSet || vpInBatch ? { viewportSet: true } : {}), ...(batchVerbs ? { batchVerbs } : {}) }, { soft: true });
+    r = await call('POST', '/api/agent/browser/resolve', { handle: handle || '', argv: rest, wrapper: true, ...(rerun ? { again: rerun, fresh: true } : {}), ...(fillTicket ? { fillTicket } : {}), ...(vpSet || vpInBatch ? { viewportSet: true } : {}), ...(batchVerbs ? { batchVerbs } : {}) }, { soft: true });
   }
   if (r._failed) {
     // lane browser-viewport-answer: a set refused while the user drives says the page's size first (their pane rules it)
@@ -937,7 +938,8 @@ async function runPage(c) {
   const sameDaemon = (d) => { try { const t = fs.readFileSync(`/proc/${Number(d.pid)}/stat`, 'utf8'); return t.slice(t.lastIndexOf(')') + 2).split(' ')[19] === String(d.starttime); } catch (e) { return e && e.code === 'ENOENT' && fs.existsSync('/proc/self/stat') ? false : null; } };
   const daemonGoneRefusal = (asked) => ({ code: 'browser_daemon_gone', error: `this conversation's browser ended between VibeSpace's answer and this command${asked ? ', and asking again did not bring it back' : ''} — nothing ran (the browser driver would have started a browser of its own inside this command)`, remedy: 'run the command again' });
   if (r.daemon && !startsNothing && sameDaemon(r.daemon) === false) {
-    const again = isVaultFill ? null : await call('POST', '/api/agent/browser/resolve', { handle: handle || '', argv: rest, wrapper: true, ...(vpSet || vpInBatch ? { viewportSet: true } : {}), ...(batchVerbs ? { batchVerbs } : {}) }, { soft: true }).catch(() => null);
+    const again = isVaultFill ? null : await call('POST', '/api/agent/browser/resolve', { handle: handle || '', argv: rest, wrapper: true, ...(Number(r.at) > 0 ? { again: rerun || Number(r.at) } : {}) /* row B-a756: what a person closed meanwhile is not opened again */, ...(vpSet || vpInBatch ? { viewportSet: true } : {}), ...(batchVerbs ? { batchVerbs } : {}) }, { soft: true }).catch(() => null);
+    if (again && again._failed && again.code === 'browser_stopped') { printRefusal(again); process.exit(1); }
     if (!again || again._failed || !again.daemon || sameDaemon(again.daemon) === false) refuseLocally(daemonGoneRefusal(!isVaultFill));
     r = r.minted && !again.minted ? { ...again, minted: r.minted } : again;   // the command runs on the SECOND answer
   }
@@ -976,6 +978,7 @@ async function runPage(c) {
   // lane browser-resume B (§3.9): what this command's start did with the conversation's KEPT browser — its tabs reopened by
   // themselves, the user resumed it / handed it back (the tab that is current), or its tabs kept for `resume`
   printKept(r);
+  if (r.waitedNote) console.error(`note: ${r.waitedNote} [browser_closing]`);   // row B-a756
   // lane browser-stuck: what the dialog watch sees on this browser BEFORE the verb runs — a dialog still open (rule 2:
   // said FIRST, the verb does not run behind it), the notes not told yet (an alert accepted, a user's answer), an
   // unresponsive page. `words` = the verb as typed (its positional words).
@@ -1365,6 +1368,8 @@ async function runPage(c) {
     const scrubSz = needScrub ? { out: Buffer.byteLength(outText, 'utf8'), err: Buffer.byteLength(errText, 'utf8') } : null;
     const scrubCapOk = !needScrub || (scrubSz.out <= SCRUB_HALF_MAX && scrubSz.err <= SCRUB_HALF_MAX);
     let au = null;
+    // row B-a756: its driver says that the browser it started had ended: it has none, so this command did nothing (a browser of this conversation's own, or a helper's, alone)
+    const early = code !== 0 && ['ephemeral', 'child'].includes(r.kind) && DS && typeof DS.earlyExitOf === 'function' ? DS.earlyExitOf(outText + '\n' + errText) : null;
     // B-19a9 (r1846 (e)): a `tab_gone` answer starts ONE bounded look at the conversation's own url HERE, beside the audit's own hub
     // call below; the note waits only for what is left of its bound. An answer of any other kind starts nothing.
     const tabGoneLook = code !== 0 && /\btab_gone\b/.test(outText + errText) && DS && typeof DS.tabGoneTargetOf === 'function' ? targetLives(env && env.AGENT_BROWSER_CDP, DS.tabGoneTargetOf(outText + '\n' + errText), TAB_LOOK_MS) : null;
@@ -1386,7 +1391,7 @@ async function runPage(c) {
     const daemonSaw = DS && dlg && dlg.watched && !dialogVerb && !dialogHit ? DS.daemonDialogLine(outText + '\n' + errText) : null;
     // lane tailnet-names r2: a failed navigation's own network error (Chrome's net::ERR_*) — the audit's words follow its cause
     const navErr = navVerb && navUrl && code !== 0 ? ((/net::(ERR_[A-Z0-9_]+)/.exec(outText + '\n' + errText) || [])[1] || null) : null;
-    try { au = await call('POST', '/api/agent/browser/audit', { profile: profileId, verb: words[0] || null, ...(daemonSaw ? { daemonSaw: { type: daemonSaw.type } } : {}), ...(coverStand && coverStand.state !== 'covered' ? { cover: { state: String(coverStand.state || '').slice(0, 16), why: coverStand.why ? String(coverStand.why).slice(0, 32) : null, ms: Number.isFinite(Number(coverStand.ms)) ? Number(coverStand.ms) : null } } : {}), /* row B-8b15: the read's word for the step (not judged / clear) and its time */ ok: code === 0 && !dialogHit && !loopHit && !shotCut && !passkeyHit && !promptHit, ...(navUrl ? { url: navUrl } : {}), ...(navErr ? { netError: navErr } : {}), ...(vpSet && code === 0 ? { viewport: { argv: rest, ran: true, handle: handle || '' } } : {}), ...(tabAck ? { tab: { new: true, targetId: tabAck.targetId } } : {}), ...(words[0] === 'tab' ? { tabArgv: rest.slice(0, 12).map(String) } : {}), ...(words[0] === 'batch' && Array.isArray(batchVerbs) && batchVerbs.includes('tab') ? { tabVerb: 'batch' } : {}), ...(tabSwitchAck ? { tab: { switched: true, targetId: tabSwitchAck.targetId } } : {}), ...(learnAck && learnAck.targetId ? { activeTab: learnAck.targetId } : {}), ...(snapshotRefs !== null ? { snapshotRefs } : {}), ...(Number(r.at) > 0 ? { since: Number(r.at) } : {}), ...(r.kind === 'child' && r.handle ? { handle: r.handle } : {}), ...(timedOut && !loopHit && !shotCut ? { timedOut: true } : {}), ...(dialogHit ? { dialog: true } : {}), ...(loopHit ? { loop: 'cut' } : shotCut ? { loop: true } : {}), ...(nav ? { nav } : {}), ...(needScrub && scrubCapOk ? { output: { out: outText, err: errText } } : {}) }, { soft: true, ...(needScrub && scrubCapOk ? { ms: AUDIT_SCRUB_WAIT_MS } : {}) }); } catch { au = null; }
+    try { au = await call('POST', '/api/agent/browser/audit', { profile: profileId, verb: words[0] || null, ...(early ? { earlyExit: early.code } : {}), ...(daemonSaw ? { daemonSaw: { type: daemonSaw.type } } : {}), ...(coverStand && coverStand.state !== 'covered' ? { cover: { state: String(coverStand.state || '').slice(0, 16), why: coverStand.why ? String(coverStand.why).slice(0, 32) : null, ms: Number.isFinite(Number(coverStand.ms)) ? Number(coverStand.ms) : null } } : {}), /* row B-8b15: the read's word for the step (not judged / clear) and its time */ ok: code === 0 && !dialogHit && !loopHit && !shotCut && !passkeyHit && !promptHit, ...(navUrl ? { url: navUrl } : {}), ...(navErr ? { netError: navErr } : {}), ...(vpSet && code === 0 ? { viewport: { argv: rest, ran: true, handle: handle || '' } } : {}), ...(tabAck ? { tab: { new: true, targetId: tabAck.targetId } } : {}), ...(words[0] === 'tab' ? { tabArgv: rest.slice(0, 12).map(String) } : {}), ...(words[0] === 'batch' && Array.isArray(batchVerbs) && batchVerbs.includes('tab') ? { tabVerb: 'batch' } : {}), ...(tabSwitchAck ? { tab: { switched: true, targetId: tabSwitchAck.targetId } } : {}), ...(learnAck && learnAck.targetId ? { activeTab: learnAck.targetId } : {}), ...(snapshotRefs !== null ? { snapshotRefs } : {}), ...(Number(r.at) > 0 ? { since: Number(r.at) } : {}), ...(r.kind === 'child' && r.handle ? { handle: r.handle } : {}), ...(timedOut && !loopHit && !shotCut ? { timedOut: true } : {}), ...(dialogHit ? { dialog: true } : {}), ...(loopHit ? { loop: 'cut' } : shotCut ? { loop: true } : {}), ...(nav ? { nav } : {}), ...(needScrub && scrubCapOk ? { output: { out: outText, err: errText } } : {}) }, { soft: true, ...(needScrub && scrubCapOk ? { ms: AUDIT_SCRUB_WAIT_MS } : {}) }); } catch { au = null; }
     if (needScrub) {
       // row B-360d (主开发 r4528 (1)): an output the hub's scrub WORKER could not answer (lost, silent past its bound, past its ceiling or
       // its work bound) says what happened and what to do — never that a sign-in fill is live; the code stays the existing one
@@ -1407,6 +1412,15 @@ async function runPage(c) {
         if (typeof au.scrubbed.err === 'string') errText = au.scrubbed.err;
         tail = (outText + errText).slice(-4000);
       }
+    }
+    // row B-a756: the hub took that driver away ⇒ a `close` has what it asked for, and any other single command runs ONCE more on a new browser. Never a batch (its first lines may have run) nor
+    // one whose words came by the standard input (they are read)
+    const met = early && au && !au._failed && !au.interrupted && au.empty && typeof au.empty === 'object' ? au.empty : null;
+    if (met && met.taken === true && (words[0] === 'close' || (!rerun && words[0] !== 'batch' && !cls.argv.includes('--stdin')))) {
+      for (const h of head) console.error(h);
+      if (words[0] === 'close') { console.log(wantsJson ? JSON.stringify({ success: true, data: { closed: true }, error: null }) : 'closed (no browser stood behind its driver)'); process.exit(0); }
+      console.error('note: no browser stood behind the driver of your browser: VibeSpace starts a new one and runs this command once more [browser_empty]');
+      return runPage(c, { rerun: Number(r.at) > 0 ? Number(r.at) : Date.now() });
     }
     const after = au && !au._failed && au.dialog && typeof au.dialog === 'object' ? au.dialog : null;
     // THE VERDICT: a dialog holds the page (the long-poll's hit, else the watch's fact after the verb, else — where no watch
@@ -1469,6 +1483,7 @@ async function runPage(c) {
     const outShown = strip ? DS.stripDaemonDialogLines(outText) : outText, errShown = strip ? DS.stripDaemonDialogLines(errText) : errText;
     if (!(open && wantsJson)) process.stdout.write(outShown); // --json with a dialog: the ONE JSON object on stdout is ours
     process.stderr.write(errShown);
+    if (early) { const w = rerun ? DS.earlyAgainText(early) : DS.earlyLeftText(au && !au._failed && au.empty ? (au.empty.taken ? 'taken' : au.empty.why) : ''); if (w) console.error(`note: ${w} [browser_empty]`); }   // row B-a756
     // row B-1202 (主开发 r7964): THE AGENT IS TOLD WHAT HAPPENED — a `window new` given an address whose read-back tab is still the blank
     // page (this driver opens a blank window and opens no address there): one line, by that fact. Where the read-back shows the address
     // loaded, or says nothing of an address, nothing is added

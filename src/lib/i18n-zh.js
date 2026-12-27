@@ -9269,6 +9269,9 @@ export default {
   "A page dialog that opened before VibeSpace was watching (for example across a VibeSpace restart) holds a tab this way": "在 VibeSpace 开始监看之前就弹出的网页对话框（例如跨过一次 VibeSpace 重启）会这样占住一个标签页",
   "page not responding": "网页没有响应",
   "The page is not responding — Restart": "网页没有响应 —— 可以重启",
+  "browser did not start": "浏览器没有启动",   // row B-a756 (lane bl-fleet): its driver runs and no browser stands behind it
+  "This browser did not start — Restart": "这个浏览器没有启动 —— 可以重启",
+  "Restart ends what is left of it, and the agent's next command starts a new browser": "重启会结束它剩下的部分，agent 的下一条命令会启动一个新的浏览器",
   "Restart": "重启",
   "Restart stops this browser and starts it again; open tabs close, logins in a saved profile stay": "重启会关闭并重新启动这个浏览器；打开的标签页会关闭，已保存配置里的登录会保留",
   "{line} · {stuck}": "{line} · {stuck}",

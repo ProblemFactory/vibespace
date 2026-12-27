@@ -10,6 +10,8 @@
 //         holds it ready.
 //   ctl   THE CONTROL — the same road with browser.idleTimeoutMs = 20 s ⇒ the daemon is gone 18–40 s after its verb with
 //         no keeper act before it: the driver's own idle-out, seen and timed by the same watch (the leg can go red).
+//   again PART TWO (row B-a756): the browser closed and opened again at once, ten times with a live view on it and ten without, on the product: every
+//         close answers and every open runs; `before`, the same on a copy without the cures, is printed and judged by nobody.
 //   bare  THE BARE DRIVER — the same composer's pairs (production idle), the same no-desktop window (AGENT_BROWSER_HEADED=1,
 //         Xvfb on PATH), NO keeper: the CLI starts its own daemon on the verb ⇒ alive ≥ 120 s. law red with bare green
 //         places the cause in the keeper (its lines say which act); both red places it in the driver.
@@ -30,11 +32,13 @@ import path from 'node:path';
 import http from 'node:http';
 import { execFile, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { scratch, freePort, CHROME_QUIET, driverArgs, DRIVER_NAMES, endRootedProcesses } from './scratch.mjs';
+import { scratch, freePort, CHROME_QUIET, driverArgs, DRIVER_NAMES, endRootedProcesses, anchored } from './scratch.mjs';
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { createHeld, holdBrowserRecords, askDriverDaemon, endHeld, holdSocketDaemons, verdict, driverEnv, nameRoad, heldTable, ownEnvOf , socketPlaces } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own records, ended by identity
 import { checker } from './lib/check.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 const require = createRequire(import.meta.url);
+const { WebSocket } = require('ws'), BS = require('../src/browser-stuck.js');   // part two
 const K = require('../src/server/browser-keeper.js'), BE = require('../src/server/browser-env.js');
 const Ff = require('../src/browser-facts.js'), B = require('../src/browser-profiles.js'), O = require('../src/browser-orphans.js');
 const V = require('../src/browser-verbs.js'), S = require('../src/browser-stream.js');
@@ -142,7 +146,7 @@ const callOf = (args) => args.map((a) => String(a).replace(/^http:\/\/127\.0\.0\
 const ab = (args, w, env, timeout = 60000) => new Promise((resolve) => { const t0 = Date.now(); envNamesLeg('driver helper', `${callOf(args)} (${w.tag})`, driverEnv(env, { roots: [ROOT] }), driverEnv(env, { roots: [ROOT], tmp: w.BT })); execFile(REAL_AB, args, { env: driverEnv(env, { roots: [ROOT], tmp: w.BT }), encoding: 'utf8', timeout }, (err, so, se) => resolve({ ok: !err, ms: Date.now() - t0, out: String(so || '').trim().slice(-300), err: (String(se || '') + (err ? ' ' + String(err.message) : '')).trim().slice(-500) })); });
 
 // ── a world: a private home, runtime dir, temp dir and data dir under the root ──
-const KEYS = { law: 'bk-0000e1f1', ctl: 'bk-0000e1c2', bare: 'bk-0000e1b3' };
+const KEYS = { law: 'bk-0000e1f1', ctl: 'bk-0000e1c2', bare: 'bk-0000e1b3', again: 'bk-0000e1a4', before: 'bk-0000e1b5' };
 const LIVE = new Set(Object.values(KEYS)); // every stand-in conversation is running for the whole watch
 function world(tag, SET) {
   const D = path.join(ROOT, tag), KH = path.join(D, 'h'), KXD = path.join(D, 'x'), KT = path.join(D, 't');
@@ -154,7 +158,7 @@ function world(tag, SET) {
   fs.writeFileSync(path.join(KH, '.agent-browser', 'config.json'), JSON.stringify({ args: driverArgs(...CHROME_QUIET) }), { mode: 0o600 });
   const journal = [], calls = [];
   const line = (lvl) => (...a) => journal.push({ at: Date.now(), lvl, m: a.map((x) => (typeof x === 'string' ? x : x && x.message ? x.message : JSON.stringify(x))).join(' ') });
-  return { tag, key: KEYS[tag], D, KH, KXD, KT, BT, dataDir: path.join(D, 'data'), env: { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD, TMPDIR: KT }, SET, setting: (k) => SET[k], journal, calls,
+  return { tag, key: KEYS[tag], Kmod: K, D, KH, KXD, KT, BT, dataDir: path.join(D, 'data'), env: { ...BASE_ENV, HOME: KH, XDG_RUNTIME_DIR: KXD, TMPDIR: KT }, SET, setting: (k) => SET[k], journal, calls,
     log: { log: line('log'), warn: line('warn'), error: line('error'), info: line('info') }, r: { tag }, T0: null, tStart: null, daemon: null, chrome: null, xvfb: null, gone: {}, newDaemons: new Map() };
 }
 /** Every driver call the keeper makes, as made (method, argv of an exec, its answer's ok) — the runtime itself is the
@@ -177,7 +181,7 @@ const factsEnvLeg = (w) => envNamesLeg('facts', w.tag, driverEnv(w.env, { roots:
 const pick = (env, names) => Object.fromEntries(names.filter((k) => env && env[k] !== undefined).map((k) => [k, env[k]]));
 
 /** law / ctl: the keeper's road, as production runs it. */
-async function keeperArm(w) {
+async function keeperArm(w, K = w.Kmod) {
   const r = w.r;
   try {
     factsEnvLeg(w);
@@ -203,6 +207,7 @@ async function keeperArm(w) {
     const built = V.childEnv({ ...w.env, ...S.pairsToEnv(res.pairs) }, answer, { home: w.KH, uid: process.getuid(), ownDir });
     r.verbEnv = pick(built.env, ENV_NAMES); r.needsConfig = built.needsConfig;
     w.answerTmp = answer.tmpDir;   // r10222: the folder the product answers for this world's browser
+    w.built = built.env;
     r.verb = await ab(['open', U('/' + w.tag)], w, built.env);
     w.T0 = Date.now(); r.verbAtMs = w.T0 - w.tStart;
   } catch (e) { r.threw = String((e && e.stack) || e).slice(0, 1400); }
@@ -360,9 +365,73 @@ ok(!!(lawRec && lawRec.state === 'ready' && !lawRec.endedEarly), `law: the keepe
 }
 ok(lived(Bw), `THE BARE DRIVER (bare): no keeper, the same pairs and window — its daemon ${idText(Bw.daemon)} lives ≥ ${LAW_MS / 1000} s after its verb (launched with ${launched(Bw)} ms) — ${place(Bw)}`, { gone: Bw.gone, newDaemons: [...Bw.newDaemons.keys()], left: Bw.left });
 
+// ── PART TWO, row B-a756 (主开发 r18500, r18504, r18507; lane bl-fleet): CLOSED AND OPENED AGAIN AT ONCE, TEN TIMES WITH A LIVE VIEW ON IT AND TEN WITHOUT ──
+// The agent closes its browser and opens it again with nothing between the two, as its tool runs the two commands: the start asked of the keeper, the driver's program, its answer told to the
+// keeper. The live view is the hub's own road: the port asked, the stream taken, the picture's size told, and the port asked again as soon as the stream is cut off. World `again` is the
+// product and is judged. World `before` is a changed copy of the keeper without the cures, as the release had it: it is PRINTED and judged by nobody, for whether the crack shows is the
+// machine's affair (seen once, on a machine without a display). MEASURED on the way: how long a driver lives behind the answer of its close
+const ROUNDS = 10, AGAIN = { again: world('again', {}), before: world('before', {}) }, MC = mutantCopies('ephlife', new URL('..', import.meta.url).pathname);
+AGAIN.again.cures = true; Object.assign(W, AGAIN);   // an early end of this process holds what they started too
+AGAIN.before.Kmod = MC.load('src/server/browser-keeper.js', [
+  ['const c = closings.get(profileId), from = Date.now(); if (!c) return Promise.resolve(0);', 'return Promise.resolve(0);', 'no wait behind a close'],
+  ['if (!e || !closings.has(e.profileId)) return true;', 'return true;', 'a live view asks at once'],
+  ['if (!e || !e.earlyExit || stopping.has(profileId)) throw e;', 'throw e;', 'one start alone'],
+  ['&& await endsEmptyAt(rec, p, info, !!again)) info =', '&& false) info =', 'an empty driver is joined'],
+].reduce((t, [from, to, what]) => anchored(t, from, to, what), fs.readFileSync(new URL('../src/server/browser-keeper.js', import.meta.url), 'utf8')), 'before');
+/** ONE COMMAND of the agent, as its tool runs it; `once`: it is the second run already, of a command let through then */
+async function runs(w, argv, once = 0) {
+  const closes = argv[0] === 'close', sessionId = 'sess-' + w.tag, since = once || Date.now(); let e;
+  try { e = await w.kk.ensureEphemeral({ browserKey: w.key, sessionId, envPairs: w.r.pairs, sessionName: 'life ' + w.tag, variant: w.r.variant, ...(once ? { since, single: true } : {}) }); } catch (x) { return { ok: false, refused: x.code || 'threw', said: String(x && x.message).slice(0, 240) }; }
+  if (closes && w.cures) w.kk.closeBegins(w.profileId);   // as the door does when its answer leaves
+  const a = await ab(argv, w, w.built), early = a.ok ? null : BS.earlyExitOf(`${a.out}\n${a.err}`);
+  w.kk.audit({ sessionId, browserKey: w.key, profileId: w.profileId, verb: argv[0], ok: a.ok });
+  if (early && w.cures) { const m = await w.kk.earlyExitMet(w.profileId, { code: early.code, closes, since }); if (m.taken && closes) return { ok: true, early: early.code }; if (m.taken && !once) return { ...(await runs(w, argv, since)), again: true, early: early.code }; }
+  return { ok: a.ok, early: early ? early.code : null, waited: e.waited || 0, said: a.ok ? null : a.err.slice(-240) };
+}
+/** a live view on this world's browser */
+function viewOn(w) {
+  const v = { taken: 0, cut: 0, on: false, stop: false, sock: null }, target = { ok: true, kind: 'ephemeral', ns: `vs-${w.key}`, envPairs: w.r.pairs };
+  const run = (async () => { while (!v.stop) {
+    const p = await w.kk.streamPortFor(target).catch(() => null); if (!p || !p.ok) { await sleep(200); continue; }
+    await new Promise((res) => { const s = v.sock = new WebSocket(`ws://127.0.0.1:${p.port}`, { headers: { Origin: S.originHeaderFor(p.port) }, handshakeTimeout: 5000 });
+      s.on('open', () => { v.taken++; v.on = true; w.kk.setViewportFor(target, { width: 1000, height: 700 }).catch(() => null); }); s.on('error', () => { /* its close follows */ }); s.on('close', () => { if (v.on) v.cut++; v.on = false; res(); }); });
+  } })();
+  v.end = async () => { v.stop = true; try { v.sock?.terminate(); } catch { /* it was cut off already */ } await run; };
+  return v;
+}
+async function rounds(w, view) {
+  const v = view ? viewOn(w) : null, r = { view, formed: 0, closed: 0, opened: 0, again: 0, early: [], waited: 0, failed: [] };
+  for (let i = 1; i <= ROUNDS; i++) {
+    if (v) { for (let k = 0; k < 150 && !v.on; k++) await sleep(100); if (v.on) r.formed++; }
+    const c = await runs(w, ['close']), o = await runs(w, ['open', U(`/again/${i}`)]);   // nothing stands between the two
+    if (c.ok) r.closed++; if (o.ok) r.opened++; if (o.again) r.again++; r.waited = Math.max(r.waited, o.waited || 0);
+    for (const x of [c, o]) { if (x.early) r.early.push(x.early); if (!x.ok) r.failed.push(`${i}: ${x.refused || 'the driver'} «${String(x.said || '').slice(0, 120)}»`); }
+    holdWorld(w);   // B-1279: every driver and browser that came is held by its own record
+  }
+  if (v) { await v.end(); r.cut = v.cut; } return r;
+}
+console.log(`— part two: an agent's browser closed and opened again at once, ${ROUNDS} times with a live view on it and ${ROUNDS} without: the product, and a copy without the cures`);
+await Promise.all(Object.values(AGAIN).map(async (w) => {
+  await keeperArm(w); if (w.r.threw || !w.daemon) return; holdWorld(w);
+  { const c = await runs(w, ['close']), t = Date.now(); while (isAlive(w.daemon) && Date.now() - t < 10000) await sleep(10); w.livesOn = c.ok ? Date.now() - t : null; await runs(w, ['open', U('/again/0')]); holdWorld(w); }
+  w.views = await rounds(w, true); w.plain = await rounds(w, false);
+  try { await w.kk.restartProfile(w.profileId, { by: 'agent', browserKey: w.key, sessionName: 'life' }); w.restart = 'allowed'; } catch (e) { w.restart = e.code || String(e && e.message).slice(0, 120); }
+  const ds = O.daemonsFromRows((await census([w])).get(w.tag) || []); w.stands = ds.map((d) => ({ driver: `${d.pid}:${d.starttime}`, browsers: d.chrome.length, displays: d.xvfb.length }));
+}));
+for (const w of Object.values(AGAIN)) {
+  console.log(`[${w.tag}] ${w.r.threw ? 'THREW ' + w.r.threw : `its driver lived ${w.livesOn} ms behind the answer of its close · with a view ${JSON.stringify(w.views)} · without ${JSON.stringify(w.plain)} · an agent's Restart afterwards: ${w.restart} · what stands: ${JSON.stringify(w.stands)}`}`);
+  console.log(`[${w.tag}]   the keeper's own words: ${JSON.stringify(w.journal.filter((j) => /no browser behind it|ended as it started|did not start|its close/.test(j.m)).map((j) => j.m.slice(0, 200)).slice(0, 12))}`);
+}
+{ const w = AGAIN.again, a = w.views || {}, b = w.plain || {}, all = (r) => r.closed === ROUNDS && r.opened === ROUNDS && !(r.failed || []).length;
+  ok(!w.r.threw && a.formed === ROUNDS && a.cut >= ROUNDS, `again: the scene formed: a live view stood on the browser at each of the ${ROUNDS} closes, and each close cut it off`, { threw: w.r.threw, a });
+  ok(all(a), `THE LAW (again, row B-a756): closed and opened again at once with a live view on it, ${ROUNDS} times: every close answers and every open runs`, a);
+  ok(all(b), `…and ${ROUNDS} times without a view`, b);
+  { const o = AGAIN.before, bad = [o.views, o.plain].filter(Boolean).reduce((n, r) => n + r.failed.length + r.early.length, 0); console.log(`BEFORE (not judged): ${o.r.threw ? 'its world did not form' : bad ? `the crack SHOWED on this machine, ${bad} times` : 'the crack did not show on this machine: ten and ten opens ran without the cures too'}`); } }
+
 // ── the end: each keeper stops its browser, the bare driver closes its own, then what the run HOLDS by identity, then the shared end ──
-for (const w of [L, C, Bw]) holdWorld(w);   // B-1279: every tree read once more while its parents live, before the stops
-ROAD.ran(); for (const w of [L, C]) { if (w.kk) { try { if (w.profileId) await w.kk.stop(w.profileId); } catch { /* its daemon is gone already */ } try { w.kk.shutdown(); } catch { /* */ } } }
+const { again: Ag, before: Be } = AGAIN;
+for (const w of [L, C, Bw, Ag, Be]) holdWorld(w);   // B-1279: every tree read once more while its parents live, before the stops
+ROAD.ran(); for (const w of [L, C, Ag, Be]) { if (w.kk) { try { if (w.profileId) await w.kk.stop(w.profileId); } catch { /* its daemon is gone already */ } try { w.kk.shutdown(); } catch { /* */ } } }
 if (Bw.closeEnv) await ab(['close', '--all'], Bw, Bw.closeEnv, 20000);
 // 主开发 r10228: every start's env compared at ITS OWN start (above, each red there by its kind and its call) — counted a kind, and a planted red
 ok(envUnequal.length === 0 && ['driver helper', 'facts'].every((k) => envSaid.get(k) > 0), `r10228: each start's env compared at its own start, every one byte for byte what it was — ${[...envSaid].map(([k, c]) => `${k} ${c} start${c === 1 ? '' : 's'}`).join(', ')}`, envUnequal);
@@ -370,7 +439,7 @@ ok(envUnequal.length === 0 && ['driver helper', 'facts'].every((k) => envSaid.ge
   ok(one.includes("the driver helper's env at its start 2 (open /planted (planted)) is NOT") && !!order && same === '', 'r10228 RED: a start whose env differs in one value, or only in the order of its names, is red by its kind and its call; an equal one is silent', { one, order, same }); }
 pages.close();
 await sleep(2000); // the stops settle (Chrome's own exit) before the leftovers are counted
-for (const w of [L, C, Bw]) holdWorld(w);
+for (const w of [L, C, Bw, Ag, Be]) holdWorld(w);
 try { holdSocketDaemons(held, { bin: REAL_AB, env: BASE_ENV, roots: [ROOT].filter((r) => r && fs.existsSync(r)) }); } catch (e) { console.error(`  the end's ask by socket: ${e && e.message}`); }   // B-1279 (主开发 r8679 / r8693): the end asks the driver only where a daemon's own socket stands, before it ends what it holds
 const ended = endHeld(held);
 try { endRootedProcesses(ROOT); } catch (e) { console.error(`  the shared end: ${e && e.message}`); }

@@ -862,6 +862,31 @@
   "why": "its act's last step: the release's own synchronous save"
  },
  {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > settleClose · commit()",
+  "verdict": "none",
+  "why": "run record; boot re-judges dead daemon"
+ },
+ {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > takeAway · commit()",
+  "verdict": "none",
+  "why": "run record; its stop saved it"
+ },
+ {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > startEphemeral > closedMeanwhile · commit()",
+  "verdict": "none",
+  "why": "run record; the start is over"
+ },
+ {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > earlyExitMet · commit()",
+  "verdict": "none",
+  "why": "run record; next command judges again"
+ },
+ {
+  "key": "browser-keeper · src/server/browser-keeper.js · create > audit · dirty = true",
+  "verdict": "none",
+  "why": "run record; next command judges again"
+ },
+ {
   "key": "browser-keeper · src/server/browser-keeper.js · create > markEphemeralGone · dirty = true",
   "verdict": "none",
   "why": "run record; boot re-judges dead daemon"
@@ -1047,7 +1072,7 @@
   "why": "row note after the remote end"
  },
  {
-  "key": "browser-keeper · src/server/browser-keeper.js · create > startEphemeral · commit()",
+  "key": "browser-keeper · src/server/browser-keeper.js · create > startEphemeral > once · commit()",
   "verdict": "none",
   "why": "run record; boot census re-owns daemon"
  },
@@ -1442,7 +1467,7 @@
   "stops": "Chrome's launch: refused by name"
  },
  {
-  "key": "browser-keeper · src/server/browser-keeper.js · create > startEphemeral · commitSync()",
+  "key": "browser-keeper · src/server/browser-keeper.js · create > startEphemeral > once · commitSync()",
   "verdict": "sync",
   "why": "the launch record on disk before Chrome",
   "branch": "if (!commitSync()) { rec.state = 'failed'; rec.endedAt = now(); rec.lastError = LAUNCH_NOT_ON_DISK; commit(); throw namedError('launch_not_on_disk'",

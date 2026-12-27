@@ -63,6 +63,7 @@ const TABLE = [
   ['src/agentd/agentd.js', 'ask', 2, 'one', 'agent', 'the same, asked'],
   ['src/agentd/lock-holder.js', 'read', 1, 'one', 'agent', 'the holder a lock file of the agent names'],
   ['src/browser-facts.js', 'read', 1, 'own', 'loop', "the processes of a browser the hub started: which of them draws"],
+  ['src/browser-facts.js', 'read', 1, 'one', 'pool', "the process that a browser folder's lock names: does its command line name that folder (row B-a756)"],
   ['src/browser-facts.js', 'read', 2, 'one', 'loop', 'the two readers of ONE process (its command line; named values of its environment), asked below'],
   ['src/browser-facts.js', 'read', 2, 'every', 'pool', 'the look for browsers no record names any more: by the file threads, 64 at a time, never on the loop'],
   ['src/browser-facts.js', 'fd', 2, 'one', 'pool', "one browser's sockets"],

@@ -325,6 +325,11 @@ function procCmdline(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return null;
   try { return fs.readFileSync(`/proc/${pid}/cmdline`).toString('utf8').replace(/\0+$/, ''); } catch { return null; }
 }
+/** …the same by the file threads, for one who waits for it off the hub's loop (row B-a756: who holds a browser's folder) */
+async function cmdlineOffLoop(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return null;
+  try { return (await fs.promises.readFile(`/proc/${pid}/cmdline`)).toString('utf8').replace(/\0+$/, ''); } catch { return null; }
+}
 /** argv[0] of a /proc cmdline (NUL-separated: the first element; a title-rewritten one: its first word). */
 function argv0Of(cmdline) { const c = String(cmdline || ''); return c.includes('\0') ? c.split('\0')[0] : (c.split(' ')[0] || ''); }
 /** VERIFY r3 (LOW 3): does THIS machine read process starttimes at all (a /proc)? — our own is the probe. On such a
@@ -746,6 +751,7 @@ function createBrowserRuntime({ cmd = 'agent-browser', execFileImpl = execFile, 
       const r = await run(['session', 'info', '--json'], streamEnvOf(ns, { dir, extraEnv }), { cli, attach });
       const d = r.json && r.json.data && typeof r.json.data === 'object' ? r.json.data : null;
       return { ok: r.ok && !!d, active: !!(d && d.active), pid: d && Number.isInteger(d.pid) ? d.pid : null, socketDir: d && d.socketDir ? String(d.socketDir) : null, version: d && d.version ? String(d.version) : null, raw: r,
+        ...(d && d.runtime && typeof d.runtime.browserLaunched === 'boolean' ? { browser: d.runtime.browserLaunched } : {}),   // row B-a756: the driver's own word on whether it has a browser (it answers this only between two commands, so a start on its way never reads as none)
         ...(d && Object.prototype.hasOwnProperty.call(d, 'runtime') && !d.runtime ? { silent: true } : {}) };   // row B-5a6d: its session says «active» by the number in a file, and the driver itself did not answer (servingPort's own reading)
     },
     /** P4 second half (§7.5): `extraEnv` = the VENDOR'S OWN key names for a
@@ -877,7 +883,7 @@ module.exports = { makeBrowserTmpDir, daemonRows, driverTies, whoServes /* 主�
   // lane headless-fallback: the display this machine has now (probed at every launch where the browser runs)
   probeDisplay,
   // lane H verify r2 (M1): the browser a daemon launched, and who holds a profile directory's lock
-  procCmdline, procEnvOf, procPpid, isBrowserDaemon, readSingletonLock, readDevToolsPort, lockHolderFacts, browserOfDaemon,
+  procCmdline, cmdlineOffLoop, procEnvOf, procPpid, isBrowserDaemon, readSingletonLock, readDevToolsPort, lockHolderFacts, browserOfDaemon,
   SINGLETON_FILES, removeSingletonFiles, singletonLeft, // lane profile-lock-roll: the takeover of a stale previous-host lock (symlinks only) + its post-check (verify r1 F5)
   // lane H verify r3: argv[0] of either cmdline form; does this machine read starttimes (LOW 3)
   argv0Of, startsReadable,

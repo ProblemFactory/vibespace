@@ -9268,6 +9268,9 @@ export default {
   "A page dialog that opened before VibeSpace was watching (for example across a VibeSpace restart) holds a tab this way": "VibeSpace が監視を始める前に開いたページのダイアログ（VibeSpace の再起動をまたいだ場合など）は、このようにタブを止めます",
   "page not responding": "ページが応答しません",
   "The page is not responding — Restart": "ページが応答しません — 再起動できます",
+  "browser did not start": "ブラウザが起動しませんでした",   // row B-a756 (lane bl-fleet): its driver runs and no browser stands behind it
+  "This browser did not start — Restart": "このブラウザは起動しませんでした — 再起動できます",
+  "Restart ends what is left of it, and the agent's next command starts a new browser": "再起動すると残っている部分を終了し、エージェントの次のコマンドで新しいブラウザが起動します",
   "Restart": "再起動",
   "Restart stops this browser and starts it again; open tabs close, logins in a saved profile stay": "再起動するとこのブラウザを停止して起動し直します。開いているタブは閉じますが、保存済みプロファイルのログインは残ります",
   "{line} · {stuck}": "{line} · {stuck}",

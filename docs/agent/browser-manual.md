@@ -57,6 +57,8 @@ are refused by name (below) — the refusal tells you what to do instead.
 
 **The browser stopped answering** (refused `browser_unresponsive`: "has not answered since 16:34 … hung, not busy") → it is hung, not busy — do not retry. Run `vibespace-browser restart` (logins kept; every other conversation on it is told; refused `take_over_first` while the user drives it, `browser_answering` when it works), or ask the user to press Restart in the Browser panel. Then re-open your page.
 
+**Every command says «Chrome exited early»** → the driver of your own browser runs with no browser behind it. VibeSpace ends that driver and runs your command once more on a new one by itself (the note `[browser_empty]`); a `batch`, or a command that reads its words from the standard input, is not run again: run what is missing. Where the note says that a second try ended as it started too, do not retry in a loop: tell the user that the browser of this conversation does not start on this machine. After your own `close`, just run the next command: it waits for that close to finish, and says so when it took a while (`[browser_closing]`).
+
 ## 1. The one tool
 
 ```

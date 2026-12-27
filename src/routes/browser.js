@@ -1303,6 +1303,7 @@ router.post('/api/browser/session/:sessionId/restart', async (req, res) => {
     // the .197 integration (browse-yourself × browser-stuck): never a stop under HIS page (the Stop route's own rule)
     if (typeof k.humanOf === 'function' && k.humanOf(row.profileId)) return res.status(409).json({ error: require('../browser-human.js').humanRefusalText('browsing_yourself', { label: row.label, act: 'restart' }), code: 'browsing_yourself' });
     const p = k.profile(row.profileId);
+    if (typeof k.startsAgain === 'function') k.startsAgain(row.profileId);   // row B-a756: its stop is no closing, so a command that is on its way may open it again
     await k.stop(row.profileId, { why: 'user', act: pressOfReq(req) });
     let browser = null;
     if (p && !p.ephemeral) browser = await k.start(row.profileId, { why: 'restarted by the user (the page was not responding)', act: pressOfReq(req) });
@@ -2008,6 +2009,13 @@ function foldDriverEnv(o) {
   const keyOf = (kv) => String(kv).split('=')[0];
   return { ...rest, env: [...rest.env, ...driverEnv.filter((kv) => !rest.env.some((e) => keyOf(e) === keyOf(kv)))] };
 }
+/** row B-a756: the display that the hub's own start of this browser was given rides the agent's command too: where the driver's program ever starts a driver by itself, that one sees no other */
+const displayPairsOf = (b) => Object.entries((b && b.display && b.display.env) || {}).filter(([key, v]) => ['DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY'].includes(key) && typeof v === 'string').map(([key, v]) => `${key}=${v}`);
+/** …what a command that waited behind a close says of that, and what a command that is run once more tells the keeper */
+const waitedOf = (e) => (e.waited ? { waitedNote: require('../browser-stuck.js').closingWaitText(e.waited) } : {});
+/** …the agent's own close is on its way from here on: told as the answer leaves, so nothing asked for that very answer waits for the close, and one that was refused never began */
+const closeGoes = (k, req, o) => { if (o.profile && ['ephemeral', 'child'].includes(o.kind) && require('../browser-profiles.js').auditVerbOf(Array.isArray(req.body?.argv) ? req.body.argv.map(String) : []) === 'close') k.closeBegins?.(o.profile.id); };
+const againOf = (req) => ({ since: Number(req.body?.again) || 0, single: req.body?.fresh === true });
 function envBasis(f, { k = null, pairs = null, ephemeral = true } = {}) {
   const B = require('../browser-profiles.js');
   const s = f.session || {};
@@ -2084,7 +2092,7 @@ router.post('/api/agent/browser/resolve', async (req, res) => {
   // lane browser-viewport-answer (the 2026-10-14 ruling 「a pin RULES」): an agent's raw `set viewport|device` (the verb, or a
   // batch line — the CLI says `viewportSet`) is told whether a PINNED picture size rules it; the CLI then runs nothing
   const vpRuling = () => (req.body?.viewportSet === true && ctx.browserViewport ? ctx.browserViewport.ruling({ sessionId: f.sessionId, profileRef: String(req.body?.handle || '') }) : null);
-  const send = (o0) => { const o = foldDriverEnv(o0); const vr = vpRuling(); const o2 = vr ? { ...o, viewportRuling: vr } : o; return res.json(f.minted ? { ...o2, minted: f.minted } : o2); };
+  const send = (o0) => { closeGoes(k, req, o0); const o = foldDriverEnv(o0); const vr = vpRuling(); const o2 = vr ? { ...o, viewportRuling: vr } : o; return res.json(f.minted ? { ...o2, minted: f.minted } : o2); };
   // lane e2a (§E2.1 Driving): a handle naming THIS conversation's desktop-app browser — no CDP is that rung's definition
   { const da = windowEngine && req.body?.handle ? windowEngine.agentBrowserFor(String(req.body.handle), f.browserKey) : null;
     if (da) return res.status(409).json({ error: `${da.handle} is your desktop-app browser: it has no CDP, so browser page verbs do not run there — drive it with \`vibespace-window snapshot ${da.handle}\`, then \`vibespace-window click / type / key / screenshot ${da.handle} …\``, code: 'no_cdp_on_this_backend', handle: da.handle, remedy: `vibespace-window snapshot ${da.handle}` }); }
@@ -2130,7 +2138,7 @@ router.post('/api/agent/browser/resolve', async (req, res) => {
       const pairs = shared ? null : managedPairs(f);
       const isServerVaultFill = consumeVaultFillTicket(req, f);
       if (pairs && typeof k.ensureEphemeral === 'function') {
-        const e = await k.ensureEphemeral({ browserKey: f.browserKey, sessionId: f.sessionId, envPairs: pairs, sessionName: sessionNameOf(f), variant: f.session._browserVariant || null });
+        const e = await k.ensureEphemeral({ browserKey: f.browserKey, sessionId: f.sessionId, envPairs: pairs, sessionName: sessionNameOf(f), variant: f.session._browserVariant || null, ...againOf(req) });
         { const g = await cliGoneVerdict(k, e.browser); if (g) return failVerdict(res, g); }
         if (await liveFillRefusal(res, k, f, e.profile && e.profile.id, req, verb)) return;
         stampActive(f, '');
@@ -2138,7 +2146,7 @@ router.post('/api/agent/browser/resolve', async (req, res) => {
         // B-9584 U3 follow (主开发 r2932 (1)): the record rides as the AGENT's view here too — every agent door through the one view
         // (its census: test-browser-environment-dialog ⑥, by a request)
         const dcE = require('../browser-daemon-check.js').daemonCheckOf(f.session, e.browser); // B-346d U2b: the daemon the CLI checks before it runs the driver
-        return send({ ok: true, kind: 'ephemeral', shared: false, handle: null, env: isServerVaultFill ? [] : pairs, ...(isServerVaultFill ? {} : envBasis(f, { k, pairs })), profile: B.agentProfileView(e.profile, agentFactsOf(f), { mediated: !!(e.profile && e.profile.mediated) }), browser: agentBrowserOf(e.browser), ...(dcE ? { daemon: dcE } : {}), lease: e.lease, created: e.created, ...require('../browser-kept.js').startNoteAnswer(e.startNote), handles: v.handles, pinTab: false, at: resolvedAt, ...(await dialogAnswerFor(k, f, e.profile && e.profile.id, { verb, arm: !isServerVaultFill, started: true, argv: Array.isArray(req.body?.argv) ? req.body.argv.map(String).slice(0, 4) : null })), ...displayNoteOf(e.browser, resolvedAt), ...keptAnswerOf(e.kept) });
+        return send({ ok: true, kind: 'ephemeral', shared: false, handle: null, env: isServerVaultFill ? [] : [...pairs, ...displayPairsOf(e.browser)], ...waitedOf(e), ...(isServerVaultFill ? {} : envBasis(f, { k, pairs })), profile: B.agentProfileView(e.profile, agentFactsOf(f), { mediated: !!(e.profile && e.profile.mediated) }), browser: agentBrowserOf(e.browser), ...(dcE ? { daemon: dcE } : {}), lease: e.lease, created: e.created, ...require('../browser-kept.js').startNoteAnswer(e.startNote), handles: v.handles, pinTab: false, at: resolvedAt, ...(await dialogAnswerFor(k, f, e.profile && e.profile.id, { verb, arm: !isServerVaultFill, started: true, argv: Array.isArray(req.body?.argv) ? req.body.argv.map(String).slice(0, 4) : null })), ...displayNoteOf(e.browser, resolvedAt), ...keptAnswerOf(e.kept) });
       }
       stampActive(f, '');
       return send({ ok: true, kind: 'none', shared, handle: null, env: [], ...envBasis(f, { k, pairs: f.session._browserEnv, ephemeral: !shared }), handles: v.handles, pinTab: false, at: resolvedAt });
@@ -2152,12 +2160,12 @@ router.post('/api/agent/browser/resolve', async (req, res) => {
       const childPairs = B.childPairsOver(parentPairs || (Array.isArray(f.session._browserEnv) ? f.session._browserEnv : []), env);
       const isServerVaultFill = consumeVaultFillTicket(req, f);
       if (parentPairs && typeof k.ensureEphemeral === 'function') {
-        const e = await k.ensureEphemeral({ browserKey: v.handle, sessionId: f.sessionId, envPairs: childPairs, sessionName: `${sessionNameOf(f)} · child ${v.handle.slice(v.handle.indexOf('.') + 1)}`, variant: f.session._browserVariant || null });
+        const e = await k.ensureEphemeral({ browserKey: v.handle, sessionId: f.sessionId, envPairs: childPairs, sessionName: `${sessionNameOf(f)} · child ${v.handle.slice(v.handle.indexOf('.') + 1)}`, variant: f.session._browserVariant || null, ...againOf(req) });
         { const g = await cliGoneVerdict(k, e.browser); if (g) return failVerdict(res, g); }
         if (await liveFillRefusal(res, k, f, e.profile && e.profile.id, req, verb)) return;
         // verify r2 (D6): a helper's browser keeps nothing — said ONCE, in its own first answer (the CLI prints the note)
         // r2932 (1): a helper's record rides as the agent's view too
-        return send({ ok: true, kind: 'child', handle: v.handle, env: isServerVaultFill ? [] : env.pairs, unset: env.unset, ...(isServerVaultFill ? {} : envBasis(f, { k, pairs: childPairs })), handles: v.handles, pinTab: false, profile: B.agentProfileView(e.profile, agentFactsOf(f), { mediated: !!(e.profile && e.profile.mediated) }), browser: agentBrowserOf(e.browser), at: resolvedAt, ...(await dialogAnswerFor(k, f, e.profile && e.profile.id, { verb, arm: !isServerVaultFill, started: true, argv: Array.isArray(req.body?.argv) ? req.body.argv.map(String).slice(0, 4) : null })), ...displayNoteOf(e.browser, resolvedAt), ...(e.created ? { notKept: { text: require('../browser-kept.js').helperNotKeptText() } } : {}) });
+        return send({ ok: true, kind: 'child', handle: v.handle, env: isServerVaultFill ? [] : [...env.pairs, ...displayPairsOf(e.browser)], ...waitedOf(e), unset: env.unset, ...(isServerVaultFill ? {} : envBasis(f, { k, pairs: childPairs })), handles: v.handles, pinTab: false, profile: B.agentProfileView(e.profile, agentFactsOf(f), { mediated: !!(e.profile && e.profile.mediated) }), browser: agentBrowserOf(e.browser), at: resolvedAt, ...(await dialogAnswerFor(k, f, e.profile && e.profile.id, { verb, arm: !isServerVaultFill, started: true, argv: Array.isArray(req.body?.argv) ? req.body.argv.map(String).slice(0, 4) : null })), ...displayNoteOf(e.browser, resolvedAt), ...(e.created ? { notKept: { text: require('../browser-kept.js').helperNotKeptText() } } : {}) });
       }
       return send({ ok: true, kind: 'child', handle: v.handle, env: env.pairs, unset: env.unset, ...envBasis(f, { k, pairs: childPairs }), handles: v.handles, pinTab: false, at: resolvedAt });
     }
@@ -2292,6 +2300,9 @@ router.post('/api/agent/browser/audit', async (req, res) => {
     // P4 (§7.4 step 1): a navigation stamps the lease's lastUrl — the URL a switch re-opens; the audit LINE stays verb-only
     if (profileId && typeof req.body?.url === 'string') k.noteLeaseUrl(f.browserKey, profileId, req.body.url);
     k.audit({ sessionId: f.sessionId, browserKey: f.browserKey, profileId, verb: req.body?.verb, ok: req.body?.ok !== false });
+    // row B-a756: the driver answered this command that the browser it started had ended: one with nothing behind it is taken away here, and the CLI runs the command once more
+    let empty = null;
+    if (ephOk && typeof req.body?.earlyExit === 'string' && typeof k.earlyExitMet === 'function') { try { empty = await k.earlyExitMet(profileId, { code: req.body.earlyExit.slice(0, 12), closes: String(req.body?.verb || '') === 'close', since: Number(req.body?.since) || 0 }); } catch (e) { empty = { taken: false, why: 'left' }; console.warn(`[browser] ${profileId}: its empty driver was not judged (${(e && e.code) || 'an error'})`); } }
     // lane browser-resume C: an attachment's FIRST command bound a tab of its own — its first tab ROOT (once per lease; bounded)
     // lane browser-surfaces: `answer` / `surfaces` never reach the browser CLI — the root (read through ITS daemon, which a held page holds) waits for a verb that does
     if (profileId && !ephOk && req.body?.ok !== false && !['answer', 'surfaces'].includes(String(req.body?.verb || '')) && typeof k.bootstrapTabRoot === 'function') { try { await k.bootstrapTabRoot(profileId, f.browserKey); } catch { /* the roots are learned at the next tab act */ } }
@@ -2430,7 +2441,7 @@ router.post('/api/agent/browser/audit', async (req, res) => {
         if (scrubChecked && sc.changed) scrubbed = { out: sc.out, err: sc.err };
       }
     }
-    res.json({ ok: true, ...(viewport ? { viewport } : {}), ...(interrupted ? { interrupted } : {}), ...dlg, ...(hint ? { hint } : {}), ...(rejected ? { proposalRejected: { site: rejected.site, text: rejected.text } } : {}), ...(tailnet ? { tailnet } : {}), ...(otherSiteFrame ? { otherSiteFrame } : {}), ...(egressRefused ? { egressRefused } : {}), ...(scrubChecked ? { scrubChecked: true } : {}), ...(scrubbed ? { scrubbed } : {}) });
+    res.json({ ok: true, ...(empty ? { empty } : {}), ...(viewport ? { viewport } : {}), ...(interrupted ? { interrupted } : {}), ...dlg, ...(hint ? { hint } : {}), ...(rejected ? { proposalRejected: { site: rejected.site, text: rejected.text } } : {}), ...(tailnet ? { tailnet } : {}), ...(otherSiteFrame ? { otherSiteFrame } : {}), ...(egressRefused ? { egressRefused } : {}), ...(scrubChecked ? { scrubChecked: true } : {}), ...(scrubbed ? { scrubbed } : {}) });
   } catch (e) { fail(res, e); }
 });
 // ── lane browser-stuck (2026-09-28, the owner's ruling "让agent知道这个对话框的存在和交互能力"): A PAGE DIALOG IS A FACT OF THE
