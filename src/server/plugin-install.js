@@ -51,6 +51,7 @@ const { serviceEnv } = require('../agent-env.js');
 const { shredFile } = require('../secret-file.js');
 const IR = require('../integration-registry.js'); // PURE: the credential's `why` in words (a locked vault, none set)
 const EK = require('../engine-kernel.js'); // PURE: THE ONE git-source grammar (gitSourceVerdict / gitRepoOf) — the kernel's credential verdict reads the same
+const { releaseOrder } = require('../cli-copies.js');   // PURE: semver's order
 const SKF = require('../ssh-key-format.js'); // PURE: the known_hosts lines of the pin (lane lg-remote-hardening)
 
 const MANIFEST = 'vibespace-plugin.json';
@@ -77,6 +78,30 @@ const run = (cmd, args, opts = {}) => new Promise((resolve, reject) => {
 });
 
 const httpErr = (status, msg) => Object.assign(new Error(msg), { status });
+
+/** The one file of a release a plugin is installed from: its *.vsp, else its only *.zip → the asset | null */
+function releaseAsset(rel) {
+  const l = Array.isArray(rel && rel.assets) ? rel.assets : [], zips = l.filter((a) => /\.zip$/i.test(a.name || ''));
+  return l.find((a) => /\.vsp$/i.test(a.name || '')) || (zips.length === 1 ? zips[0] : null);
+}
+/** A release's tag as a name and a version: «v0.2.0», «0.2.0», «kit-v0.2», «kit-0.2.0-rc.1» → {name, version} | null (a tag that holds none) */
+function tagVersion(tag) {
+  const m = /^(.*?)v?(\d+\.\d+)(\.\d+)?((?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)$/.exec(String(tag || ''));
+  return m ? { name: m[1], version: m[2] + (m[3] || '.0') + m[4] } : null;
+}
+/** PURE (row B-44c1) — THE RELEASE AN UPDATE TAKES. `list` = the repository's releases, the newest first; `have` = the tag the installed
+ *  package came from. Only one a plugin can be installed from (no draft; a pre-release only for who runs one). Where `have` names a version:
+ *  the highest version above it under the same name (a repository may release more than one thing). Where it names none: the newest one
+ *  released after it. → the release | null: nothing newer, what is installed stays */
+function newerRelease(list, have) {
+  const l = Array.isArray(list) ? list : [], at = l.findIndex((r) => r && r.tag_name === have), mine = tagVersion(have);
+  const pre = at >= 0 ? !!l[at].prerelease : !!mine && /-/.test(mine.version);
+  const usable = l.filter((r, i) => r && !r.draft && r.tag_name && r.tag_name !== have && (pre || !r.prerelease) && releaseAsset(r) && (mine || at < 0 || i < at));
+  if (!mine) return usable[0] || null;
+  let best = null;
+  for (const r of usable) { const v = tagVersion(r.tag_name); if (v && v.name === mine.name && releaseOrder(v.version, best ? best.v : mine.version) > 0) best = { r, v: v.version }; }
+  return best ? best.r : null;
+}
 
 /** Walk a directory tree: refuse symlinks, count files/bytes, cap both, and
  *  (opt-in) fingerprint the CONTENT — sha256 over `relpath\0size\0filehash` in
@@ -350,20 +375,23 @@ async function fetchWithTimeout(url, opts = {}, ms = 20000) {
   finally { clearTimeout(timer); }
 }
 
-async function stageFromGithubRelease(value, stage) {
+/** `newest` (row B-44c1, an Update): the install record names the release it took (`owner/repo@tag`), and that tag asked again answered with the
+ *  same package for good — so an Update asks for the LIST and takes the newer release, or, when there is none, that same one again */
+async function stageFromGithubRelease(value, stage, { newest = false } = {}) {
   const m = GH_SPEC_RE.exec(String(value || '').trim());
   if (!m) throw httpErr(400, 'github-release: use owner/repo or owner/repo@tag');
   const [, owner, repo, tag] = m;
-  const api = `https://api.github.com/repos/${owner}/${repo}/releases/${tag ? 'tags/' + encodeURIComponent(tag) : 'latest'}`;
+  const api = (what) => `https://api.github.com/repos/${owner}/${repo}/releases${what}`;
   const headers = { accept: 'application/vnd.github+json', 'user-agent': 'vibespace-plugin-installer' };
-  let rel;
-  try {
-    const r = await fetchWithTimeout(api, { headers });
+  const ask = async (what) => {
+    const r = await fetchWithTimeout(api(what), { headers });
     if (!r.ok) throw new Error(r.status === 404 ? 'release not found (public repositories only)' : `GitHub API answered ${r.status}`);
-    rel = await r.json();
-  } catch (e) { throw httpErr(400, `github-release: ${e.message}`); }
-  const assets = Array.isArray(rel.assets) ? rel.assets : [];
-  const asset = assets.find((a) => /\.vsp$/i.test(a.name || '')) || (assets.filter((a) => /\.zip$/i.test(a.name || '')).length === 1 ? assets.find((a) => /\.zip$/i.test(a.name || '')) : null);
+    return r.json();
+  };
+  let rel;
+  try { rel = (newest && tag ? newerRelease(await ask('?per_page=30'), tag) : null) || await ask(tag ? '/tags/' + encodeURIComponent(tag) : '/latest'); }
+  catch (e) { throw httpErr(400, `github-release: ${e.message}`); }
+  const assets = Array.isArray(rel.assets) ? rel.assets : [], asset = releaseAsset(rel);
   if (!asset) throw httpErr(400, `github-release: release ${rel.tag_name || ''} has no *.vsp asset (assets: ${assets.map((a) => a.name).join(', ') || 'none'})`);
   if (Number(asset.size) > MAX_ZIP_BYTES) throw httpErr(413, `github-release: asset ${asset.name} is larger than ${Math.round(MAX_ZIP_BYTES / 1048576)} MB`);
   const zipPath = path.join(stage, 'asset.vsp');
@@ -463,9 +491,12 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
    * `contentHash` fingerprints the staged package so the loader can tell a
    * byte-identical reinstall from a DIFFERENT package claiming the same id.
    * lane engine-distribution: a git source takes `ref` (a tag, a branch or a full sha) and `credential` (credentialFor).
+   * Row B-44c1: `newest` = a release source takes the newer release (an Update); `onReady` runs under the hold, when the new package lies
+   * staged and judged and before anything of the installed one is moved — what must end first ends there, and a throw leaves all as it was.
+   * A new package that cannot take the place: the one that stood there is put back.
    * @returns {{ id, version, dir, replaced: boolean, previous: string|null, source, value, contentHash, warnings, ref, sha }}
    */
-  async function install({ source, value, file = null, expectId = null, ref = null, credential = null } = {}) {
+  async function install({ source, value, file = null, expectId = null, ref = null, credential = null, newest = false, onReady = null } = {}) {
     // The uploaded temp file is cleaned in EVERY exit path — the source
     // whitelist used to throw ABOVE the try/finally, so a bad `source` left the
     // multipart upload sitting in os.tmpdir() forever (2.369.43). Off the loop (B-574d), so an install that LANDS takes it away under its hold.
@@ -490,7 +521,7 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
           if (!file) throw httpErr(400, 'zip: upload the .vsp file as the multipart field "file"');
           pkgDir = await stageFromZip(file, stage);
           resolvedValue = path.basename(String(value || file));
-        } else { const r = await stageFromGithubRelease(value, stage); pkgDir = r.dir; resolvedValue = r.resolvedValue; }
+        } else { const r = await stageFromGithubRelease(value, stage, { newest }); pkgDir = r.dir; resolvedValue = r.resolvedValue; }
         let root;
         try { root = await findPackageRoot(pkgDir); } catch (e) { throw codedErr(400, 'plugin_tree_rejected', e.message); }
         let raw;
@@ -505,9 +536,14 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
         try { ({ contentHash } = await auditTree(root)); } catch (e) { throw Object.assign(e, { code: 'plugin_tree_rejected', payload: { code: 'plugin_tree_rejected' } }); } // the fingerprint of what actually lands on disk
         const target = path.join(pluginsDir, id);
         const { replaced, previous } = await holdFor(id, async () => {
+          if (onReady) await onReady();
           const stood = await stands(target), prev = stood ? await trashNow(id, expectId ? 'update' : 'reinstall') : null;
           await fsp.mkdir(pluginsDir, { recursive: true });
-          await moveDir(root, target);
+          try { await moveDir(root, target); }
+          catch (e) {
+            if (prev && !(await stands(target))) await moveDir(path.join(prev, 'plugin'), target).catch((x) => log.warn?.(`[plugins] ESPECIAL: ${id}: the new package could not take its place, and the one before could not be put back (${x.message}) — it is in ${prev}`));
+            throw e;
+          }
           // r15384 (2) a: the new package stands, and the loader has not judged its consent yet. The stage and the upload go UNDER THE HOLD, so nothing is
           // awaited between the hold's end and the loader's registry row: another package under a trusted id is never reached as the trusted one
           await dropStage();
@@ -527,5 +563,5 @@ function create({ rootDir, hostVersion = null, forbiddenRoots = [], log = consol
   return { install, trash, moving: (id) => moving.has(id), testCredential, pluginsDir, stateDir, trashDir, stagingDir };
 }
 
-module.exports = { create, auditTree, findPackageRoot, stageFromZip, GH_SPEC_RE, MAX_ZIP_BYTES, MANIFEST,
+module.exports = { create, newerRelease, auditTree, findPackageRoot, stageFromZip, GH_SPEC_RE, MAX_ZIP_BYTES, MANIFEST,
   GIT_REF_RE, GIT_SHA_RE, GIT_CODES, GIT_CREDENTIAL_ROW, gitHostOf, gitSpecOf, credentialFiles, shredCredentials, pinnedHostsText, gitFailure }; // lane engine-distribution

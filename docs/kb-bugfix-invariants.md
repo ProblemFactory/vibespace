@@ -4,6 +4,7 @@
 - (2026-12-27) AN AGENT BROWSER CLOSED AND OPENED AGAIN AT ONCE STAYED EMPTY FOR GOOD, and Restart was refused as «answering» (row B-a756). 不变量 = nothing reaches a driver on its way out; one that lives with no browser is ended once, by number and start ⇒ «STAYED EMPTY FOR GOOD»
 - (2026-12-27) NO BUTTON ON A MESSAGE NEVER DELIVERED, right behind a Resume (B-4f35): the page came before the new wrapper had written what it serves, was told «no» for good. 不变量 = not known yet is never told as no; who asked too early hears the word ⇒ «NOT KNOWN YET WAS TOLD AS NO»
 - (2026-12-27) A MESSAGE THAT MAY NEVER HAVE ARRIVED STOOD AS SENT (B-4f35, its third unit): its link died and nobody there could say. 不变量 = what nobody can vouch for is said, and not sent again; the program's own word alone takes the mark off, no guess ⇒ «NOBODY COULD VOUCH FOR IT»
+- (2026-12-27) A FAILED UPDATE LEFT A PLUGIN STOPPED, and one from a release was never updated (row B-44c1): stopped before the fetch; the tag it had taken asked again. 不变量 = what runs is stopped when its successor lies ready; what was taken is no question for what is new ⇒ «A PLUGIN'S UPDATE»
 - (2026-12-27) A PROGRAM THAT ENDED WAS NEVER TOLD AS ENDED, over ssh (B-4f35, its second unit): its keeper stood in a write into a pipe it held open itself. 不变量 = who writes into a program's pipe holds no reading end of it: the write must fail as the program goes ⇒ «HELD THE PIPE IT WROTE INTO»
 - (2026-12-27) A MESSAGE ON A LINK THAT DIED WAS DRAWN AS SENT AND WAS NOWHERE (row B-4816): the link says what went, not what came. 不变量 = what went is no arrival: the far machine is asked, by the link's name; to ask closes it; «not known» is no «did not arrive» ⇒ «WHAT ARRIVED OF IT»
 - (2026-12-27) A STOP GAVE BACK A MESSAGE THAT RAN ALL THE SAME (row B-fd49): its write into a link that dropped had failed, and it was there. 不变量 = a write that failed says nothing of what went; the words come back once the link has said so, or after a bound ⇒ «RAN ALL THE SAME»
@@ -15289,3 +15290,18 @@ GATE: scripts/test-seen-marks-late.mjs §6e (every kind of row by the one call a
 **The bound.** The hook on a paired machine is the one its last update brought: until the next one a terminal there does as before. `agent_type` alone is no helper: a Claude conversation started as a chosen agent has it. A command that a helper runs (`vibespace-msg stash`) still speaks for the whole terminal.
 
 不变量: whoever hands out something that is given once asks first WHO asks, and an id is not enough where a program speaks for its helpers under it. test-sign-in-notice (what the hook asks, by whom), test-turn-carry ⑪ (the real routes and message groups), each with the hook of before as its red.
+
+## A PLUGIN'S UPDATE LEAVES A PLUGIN THAT RUNS (row B-44c1, 主开发 r18553, lane bl-accounts, 2026-12-27)
+
+**What was wrong** (both by reading, while the row was planned; nobody reported them). `update()` of src/server/plugin-loader.js stopped the plugin's program and then fetched: for as long as the fetch took nothing answered, and where it failed nothing started the program again until a Rescan or a restart of the hub. For a browser engine that is «no new browser on it». And a plugin installed from a GitHub release is written down with the release it took (`owner/repo@tag`); Update handed that record to the installer, which asked for that tag again: «already up to date», for good.
+
+**What holds now.**
+- The program runs on while the new package is fetched, unpacked and judged. The installer calls `onReady` under its hold, when everything is ready and before anything is moved: there the program is stopped, and its end awaited (4 s at most; `stopChild` kills at 3), so that no folder is moved from under a program.
+- A source that is gone, a package that is refused, a trash that cannot be written: the installed package stands, and the program goes on, or is started again if it had been stopped.
+- A new package that cannot take the place after the old folder went to the trash: the old folder is put back. Where that fails too, the journal says where it lies.
+- Another act meanwhile wins. The fetch may take a minute; a person who installs the plugin from elsewhere, or removes it, in that time has decided later. Before, the update went over the first and brought the second back.
+- From a release: the list of the repository's releases is asked for once, and `newerRelease` (pure) picks the highest version above the installed one under the same name; a draft, a release without a package, and a pre-release for who runs none are passed over. A tag without a version: the newest one after it. None: the recorded one is asked again, and the answer is «nothing new», as before.
+
+**What it does not do.** An install over a plugin that stands (Install plugin…, the cluster's pin) still stops the old program after the folders have moved, as before.
+
+GATE: scripts/test-plugin-update.mjs (the real loader and installer, real programs; a red copy for each rule).

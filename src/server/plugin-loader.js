@@ -75,6 +75,7 @@ const DOCUMENT_CT = /^\s*(?:text\/html|application\/xhtml\+xml|image\/svg\+xml|t
 const IPC_TIMEOUT_MS = 30000;
 const MAX_CRASHES = 5;          // within CRASH_WINDOW_MS ⇒ parked (a crash loop must not hammer the box)
 const CRASH_WINDOW_MS = 10 * 60 * 1000;
+const CHILD_END_MS = 4000;      // an Update waits this long for the program it stopped (stopChild ends it by SIGKILL at 3 s)
 const MAX_THEME_BYTES = 100 * 1024;
 const MIME = { '.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2', '.woff': 'font/woff', '.map': 'application/json' };
 
@@ -515,6 +516,11 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
     tele('plugin-uninstall', id);
     return { ok: true, id, trash: trashPath };
   }
+  /** its program has ended (or did not within CHILD_END_MS: stopChild's own SIGKILL falls before that), so its folder is not moved from under it */
+  const childEnded = (child) => (!child || child.exitCode !== null || child.signalCode !== null ? Promise.resolve()
+    : new Promise((done) => { const t = setTimeout(done, CHILD_END_MS); child.once('exit', () => { clearTimeout(t); done(); }); }));
+  /** Row B-44c1: THE PROGRAM RUNS ON WHILE ITS UPDATE IS FETCHED. It is stopped when the new package lies ready, right before the folder is
+   *  moved (`onReady`); a source that is gone, a package that is refused, a move that fails leave the installed one, and it goes on. */
   async function update(id) {
     heldRefuse('updating a plugin');
     const rec = plugins.get(id);
@@ -522,8 +528,15 @@ fetch(api + '/api/agent/plugin-tool/${rec.id}/${t.name}', { method: 'POST', head
     const inst = registry.installs[id];
     if (!inst) throw httpErr(400, `"${id}" has no recorded install source (it was placed by hand) — reinstall it through Install plugin… to make it updatable`);
     if (inst.source === 'zip') throw httpErr(400, `"${id}" was installed from an uploaded file — upload the new .vsp through Install plugin… (it replaces the installed copy)`);
-    stopChild(rec);
-    const r = await installer.install({ source: inst.source, value: inst.value, expectId: id, ref: inst.ref || null, credential: inst.credential || null });
+    let stopped = false;
+    const onReady = async () => {
+      if (registry.installs[id] !== inst) throw httpErr(409, `"${id}" was installed anew or removed while its update was fetched — nothing was replaced`);
+      const child = rec.child; stopped = !!child || !!rec._restartTimer;
+      stopChild(rec); await childEnded(child);
+    };
+    let r;
+    try { r = await installer.install({ source: inst.source, value: inst.value, expectId: id, ref: inst.ref || null, credential: inst.credential || null, newest: true, onReady }); }
+    catch (e) { const now = plugins.get(id); if (stopped && now && now.enabled) { startChild(now); notify(); } throw e; }
     // lane plugin-update-button: NOTHING NEW at the source — a git ref still at the recorded commit, any other source the same
     // package fingerprint — so the row's toast says «already up to date» instead of «Updated to» the version it already had
     const unchanged = inst.source === 'git' ? !!r.sha && r.sha === inst.sha : !!r.contentHash && r.contentHash === inst.contentHash;
