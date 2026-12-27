@@ -163,11 +163,6 @@ function createUsageAsks({ look, windows = () => ({}), ownIds = (k) => [k], now 
     const own = mine.some((k) => says(k) === 'agree'), other = Object.keys(all).some((k) => !mine.includes(k) && says(k) === 'agree');
     return own ? (other ? null : 'ours') : other && mine.some((k) => says(k) === 'differ') ? 'another' : null;
   }
-  /** can the week alone say that a figure is this row's: it has an established one, and no other account's is the same */
-  function ownWeek(key) {
-    let all = {}; try { all = windows(key) || {}; } catch { all = {}; }
-    return [key, ...ownIds(key)].some((k) => all[k] && weekSays(key, all[k]) === 'ours');
-  }
   /** is a figure stored at `at` this row's: what the hub noted of that time; what this ask alone can have left (a terminal of the person may
    *  have asked in the same seconds: never against its week); else the week */
   function isOurs(ask, at, reading) {
@@ -205,7 +200,7 @@ function createUsageAsks({ look, windows = () => ({}), ownIds = (k) => [k], now 
     notes.set(told.store, ask.key);
     if (notes.size > NOTES_MAX) notes.delete(notes.keys().next().value);
   }
-  return { turn, begin, lost, ended, tell, note, ownWeek };
+  return { turn, begin, lost, ended, tell, note };
 }
 const limitsIn = (raw) => !!(raw && raw.rate_limits && Array.isArray(raw.rate_limits.limits));
 
