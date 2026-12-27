@@ -233,6 +233,7 @@ try {
       try { return new Function('REKEY_PAGE', 'pageMapSet', `return (${src});`)(free.REKEY_PAGE, free.pageMapSet); } catch { return null; }
     };
     const onLines = methodFrom('  _onLinesOp(op) {', '  /** the re-key of one card (主开发 r10970 B1)'), rekey = methodWith('  _rekeyCard(from, to, rows = REKEY_PAGE) {', '  _onMoveMessage(op) {', PAGE);
+    const methodOf = (head, from = '', to = '') => { const a = CVS.indexOf(`  async ${head}`), t = CVS.slice(a, CVS.indexOf('\n  }\n', a) + 4), e = t.replace(from, to); if (a < 0 || (from && e === t)) throw new Error(`no such text: ${head} ${from}`); return new Function(`return (async function ${e.trim().slice('async '.length)});`)(); };
     const elOf = (id) => ({ dataset: { msgId: id } });
     const v = { _messages: [{ id: 'P:h:1' }, { id: 'P:m:msg_c1' }], _elements: new Map([['P:h:1', elOf('P:h:1')], ['P:m:msg_c1', elOf('P:m:msg_c1')]]), _renderedMsgIds: new Set(['P:h:1', 'P:m:msg_c1']),
       _liveHeadIds: new Set(['P:h:1']), _pendingAsks: [{ msgId: 'P:h:1' }], _onLinesOp: onLines, _rekeyCard: rekey };
@@ -242,6 +243,11 @@ try {
        && !v._elements.has('P:h:1') && v._renderedMsgIds.has('P:u:U') && !v._renderedMsgIds.has('P:h:1') && v._liveHeadIds.has('P:u:U') && v._pendingAsks[0].msgId === 'P:u:U'
        && v._elements.get('P:m:msg_c1').dataset.line === '7',
       'the page: the re-key moves the card through every map of the view (the elements, the rendered ids, the live heads, the asks) and its element\'s id; the lines land on the cards it holds (an id it does not hold: nothing)');
+    // a page of older cards that is on its way when the word comes (主开发 r18268): it was made before the lines were known, and nobody says them again
+    const asks = methodOf('_fetchMessages(offset, limit, { byItself'), blind = methodOf('_fetchMessages(offset, limit, { byItself', 'for (const { rekeys, lines } of said)', 'for (const { rekeys, lines } of [])');
+    const landed = async (f) => { let say; const w = { _messages: [], _elements: new Map(), _onLinesOp: onLines, _rekeyCard() { }, _fetchMessages: f, _fetchMessagePage: () => new Promise((r) => { say = () => r({ messages: [{ id: 'P:h:1' }, { id: 'P:m:msg_c1' }, { id: 'P:m:msg_c2', srcLine: 3 }], at: 0 }); }) }; const p = w._fetchMessages(0, 3); w._onLinesOp({ op: 'lines', lines: { 'P:u:U': 6, 'P:m:msg_c1': 7 }, rekeys: [{ from: 'P:h:1', to: 'P:u:U' }] }); say(); const { messages } = await p; w._onLinesOp({ op: 'lines', lines: { 'P:m:msg_c2': 9 } }); return `${messages.map((m) => `${m.id.slice(2)} ${m.srcLine}`).join(', ')} · ${w._pagesOut.size}`; };
+    const older = await landed(asks), passed = await landed(blind);
+    ok(older === 'u:U 6, m:msg_c1 7, m:msg_c2 3 · 0' && passed === 'h:1 undefined, m:msg_c1 undefined, m:msg_c2 3 · 0', 'a page of older cards on its way when the lines are said gets them, and the new names, at its landing; RED (they pass it by): its cards stand without a line', { older, passed });
     ok(/      \} else if \(op\.op === 'lines'\) \{\n        this\._onLinesOp\(op\);\n      \}/.test(CVS), 'the page\'s op dispatch hands the `lines` op to its handler');
   }
 

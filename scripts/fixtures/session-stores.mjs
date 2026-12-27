@@ -23,7 +23,7 @@ export const STORES = [
   ['src/server/boot-restore.js', 'billingRead', 'run', "which login the run pays with, as this start read it off its ring"],
   ['src/server/bridge-watch.js', 'budgetSaid', 'window', 'the link to its program: its re-attaches of the hour are spent, said once', 'by hand'],
   ['src/server/bypass-auto-allow.js', 'waiting', 'chat', "a chat's asks on their way"],
-  ['src/server/card-lines.js', 'inFlight endedMeanwhile oldNames', 'chat', "a chat's cards, the look for their lines and a turn's end that came while it ran, and the names they had"],
+  ['src/server/card-lines.js', 'inFlight endedMeanwhile owedLoads oldNames', 'chat', "a chat's cards, the look for their lines, a turn's end and a load that came while it ran, and the names they had"],
   ['src/server/channel-touches.js', 'timers pendingBc', 'begun-again', 'the one write and the one broadcast on their way', 'by hand'],
   ['src/server/compaction-watch.js', 'waiters', 'chat', 'who waits for a pressed compaction to end'],
   ['src/server/conversation-ops.js', 'LEFT_FOLLOWED BEGUN_ASKS', 'begun-again', "whose start began it, and whose marks were carried on: both compare the conversation's name"],

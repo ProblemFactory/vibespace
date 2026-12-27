@@ -740,6 +740,24 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
     } finally { fs.closeSync(fd); }
   }
 
+  /** THE LINES THAT BEGIN AT THESE BYTES (主开发 r18268: a load says its cards' lines, src/server/card-lines.js loadLines). A load knows the byte each record it read begins at, and not how many lines stand above its part;
+   *  the line index says both, and no line is read for it. `ino`, `dev`: the file that was read; `end` { at, len }: a place in it, whose last `len` bytes are handed back beside the answer (`end`), for the asker to hold
+   *  against what it read there. ANOTHER FILE, or ONE byte that begins no line now (cut short, written anew) → { moved: true }: no line of any of them, never a wrong one. A file that grew behind them answers.
+   *  → { lines: [a line for each byte, in their order], end, total, fid } — or FOLD_MORE under a page */
+  function linesAt(fp, { ino = null, dev = null, end = null, bytes = [] } = {}) {
+    fp = keyOf(fp);
+    const ent = index(fp), s = sets.get(fp), offs = ent.offsets, total = ent.totalLines, said = { total, fid: { dev: s.dev, ino: s.ino } };
+    if ((ino != null && String(ino) !== String(s.ino)) || (dev != null && String(dev) !== String(s.dev)) || (end && !(end.at <= ent.size))) return { moved: true, ...said };
+    const lines = new Array(bytes.length);
+    for (let i = 0; i < bytes.length; i++) { const k = upper(offs, bytes[i], 0, total) - 1; if (k < 0 || offs[k] !== bytes[i]) return { moved: true, ...said }; lines[i] = k; }
+    let text = null;
+    if (end) {
+      const b = Buffer.alloc(Math.min(END_MAX, end.at, Math.max(0, end.len))), fd = fs.openSync(s.fp, 'r');
+      try { const got = readFully(fd, b, end.at - b.length, b.length); spend(got); stats.bytesRead += got; if (got < b.length) return { moved: true, ...said }; text = b.toString('latin1'); } finally { fs.closeSync(fd); }
+    }
+    return { lines, end: text, ...said };
+  }
+
   /** E8 cut (ii), the other half of unit 10 (主开发 r16001 (a)): WHERE A CARD OF NO RECORD STANDS AMONG THE LINES [0, end) — for each moment (ms) the
    *  line whose record it stands before: that line's time is at or past the moment and the time above it is not; `end` when no line's is (it
    *  stands below them all). A line that says no time (or is longer than a page parses) has the time of the nearest one above it that says one.
@@ -779,7 +797,7 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
       ids: s.ids ? { to: s.ids.to, count: s.ids.n } : null, rep: s.rep ? { to: s.rep.to, count: s.rep.pairs.length >> 1, bytes: s.rep.pairs.byteLength } : null, res: s.res ? { from: s.res.from, to: s.res.to, count: s.res.n, ...(s.res.pre ? { pre: { from: s.res.pre.from, to: s.res.pre.to, count: s.res.pre.n } } : {}), bytes: s.res.hash.byteLength + s.res.line.byteLength + 64 + (s.res.pre ? s.res.pre.hash.byteLength + s.res.pre.line.byteLength + 64 : 0) } : null, counted: s.counted, over: s.over, bytes, budget: theBudget(), heap, stats: { ...stats } };
   }
 
-  return { index, turns, cuts, idLines, repeats, resLines, keysAt, momentsAt, put, status, atOpEnd, stats, has: (fp) => sets.has(keyOf(fp)), bytes: () => bytes, files: () => [...sets.keys()], clear: () => { for (const s of [...sets.values()]) drop(s); } };
+  return { index, turns, cuts, idLines, repeats, resLines, keysAt, linesAt, momentsAt, put, status, atOpEnd, stats, has: (fp) => sets.has(keyOf(fp)), bytes: () => bytes, files: () => [...sets.keys()], clear: () => { for (const s of [...sets.values()]) drop(s); } };
 }
 
 /** The ids of an id column that stand on two lines or more, one of them in [from, to): each id's lines, ascending (PURE). The new ones are sorted by their hash, and those above
@@ -802,6 +820,7 @@ function twiceIn(c, from, to) {
 }
 /** E7 step three (keysAt's read-back, PURE): does this RECORD carry the card's own key — u: its top-level uuid; t: a tool_use block of its
  *  message with that id; m: its message's id and a content block of the card's type with the same text length and head (`b`) */
+const END_MAX = 4096;   // linesAt: the bytes of a file's end that are handed back
 const KEYS_MAX = 256;
 const KEY_MAX = 200;   // characters of a key
 const KEYS_PASSES = 4;   // keysAt's unfinished asks kept a file (each its own cursor: 主开发 r10970 B3)

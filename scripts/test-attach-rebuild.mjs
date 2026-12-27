@@ -3400,6 +3400,16 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
         const UNBORN = MC.load('src/ws-handler.js', anchored(WSsrc, "(require('./server/card-lines.js').bornHere(session) ? { byte: 0 } : null)", 'null', 'no word of a conversation begun here'), 'born-unsaid');
         const w = [await walked(WSH, 'born', true), await walked(WSH, 'gone-on', false), await walked(UNBORN, 'born-red', true), await walked(EARLY, 'walk-first', true)];
         ok(w[0] === 'held-whole, 0 walks, answers gone by then: 1' && w[1] === 'no-file, 0 walks, answers gone by then: 1' && w[2] === 'no-file, 0 walks, answers gone by then: 1' && w[3] === 'held-whole, 0 walks, answers gone by then: 0', `a conversation this hub began, attached for real: «${w[0]}», its file not looked at; one gone on with: looked at («${w[1]}») — REDS: the attach does not say it: «${w[2]}»; the walk begun above the answer: «${w[3]}»`, JSON.stringify(w));
+        // …AND SO ARE THE LINES OF THE CARDS A LOAD MADE (主开发 r18268): asked for behind the answer, at each attach, never waited for (here the asking never ends). RED: a copy with that line above the send
+        const CLx = require(path.join(REPO, 'src/server/card-lines.js')), realLoad = CLx.loadLines, LAID = WSsrc.split('\n').find((l) => l.includes(".loadLines(session)"));
+        const laidAt = async (WSHx, tag) => {
+          LLQ.resetLoadLine(); LLQ.setLoadLineBound(2); const gone = []; let answers = () => -1; CLx.loadLines = (s) => { gone.push(answers()); return new Promise(() => { }); };
+          try { const R = rigB(WSHx, 1, tag, { backend: 'claude' }), sid = R.sids[0], A = R.connect(); answers = () => R.attached(A, sid).length; R.sessions.get(sid)._historyLoaded = true;
+            for (const n of [1, 2]) { A.h.message(JSON.stringify({ type: 'attach', sessionId: sid, attachId: n, caps: SHOW_CAPS, seen: true })); if (!await until(() => R.attached(A, sid).length === n && gone.length === n, 4000)) return `no answer ${n}: ${gone.join()}`; }
+            return gone.join(); } finally { CLx.loadLines = realLoad; }
+        };
+        const LAIDFIRST = MC.load('src/ws-handler.js', anchored(anchored(WSsrc, `${LAID}\n`, '', 'the load\'s lines behind the answer'), SEND, `${LAID}\n${SEND}`, 'the live answer'), 'lines-first'), l = [await laidAt(WSH, 'lines-behind'), await laidAt(LAIDFIRST, 'lines-first')];
+        ok(l[0] === '1,2' && l[1] === '0,1', `the lines of a load's cards are asked for with the answer gone, each time: «${l[0]}» — RED (above it): «${l[1]}»`, JSON.stringify(l));
       }
     } finally { H.store.warmTranscript = realWarm.t; H.store.warmTaskState = realWarm.s; }
   }

@@ -966,6 +966,7 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
   const mm = createMessageManager(session.backend || 'claude', sessionId, { threadId: session.backendSessionId || session.claudeSessionId || null }); // the rendered conversation's id = the codex ledger-key DEFAULT (file-tagged records key by their own file; wrapper_meta re-points it; null before a fresh thread is adopted)
   mm.recordsFromStart = fromStart === true; // B-437e files tier (r1247): the caller's word that `records` reach the transcript's start
   session._residentStart = require('./session-store').residentStartOf(records);   // E1 (主开发 r7081 (1), ONE line): the load's stamp, re-taken at every rebuild
+  { const read = !notLoaded && !session.host && mm.constructor.CARD_UUID === true && session._residentStart ? require('./session-store').recordStartsOf(records) : null; if (read) mm._load = { at: read.at, byte: null, cards: new Map(), end: read.end }; }   // 主开发 r18268: where each card's record begins, while it is converted
   session._historyFloor = null;   // …and a floor ends where its list does (src/server/history-floor.js)
   for (const h of opHandlers) mm.onOp(h);
   if (carriedCost && typeof mm.seedCost === 'function') mm.seedCost(carriedCost, { seek: true });
@@ -1029,6 +1030,7 @@ function rebuildHistory(session, sessionId, records, { budgetMs, onProgress, rep
       if (session._normalizer === mm) { seedHelperViews(session); notifyAsks(session); }
       browserCardsLate(() => (session._normalizer === mm ? mm : null), { session }, cardsOwed);
     } finally {
+      if (mm._load) mm._load.at = null;   // converted: the table of the records goes, the cards' stays till their lines are known (src/server/card-lines.js loadLines)
       // Even a FAILED rebuild must not lose the records held meanwhile
       // (review-caught): drain into whatever normalizer we have.
       try { drainQueue(session, mm); } catch { }

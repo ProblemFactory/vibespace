@@ -1106,6 +1106,7 @@ class MessageManager extends MessageWindow {
     // Extract timestamp from raw message for _create
     this._currentTs = this._recordTs(raw, emit);
     this._currentLine = Number.isFinite(raw.__line) ? raw.__line : null; // source file line (gap loads only)
+    if (this._load) this._load.byte = this._load.at ? this._load.at(raw) : null;   // …a load knows the byte alone (_noteByte)
     // 主开发 r9410: THE RECORDS THIS VIEW WAS FED — a tail resident's conversion (recordsFromStart false, no op said) keeps the ids of the
     // records it feeds while it runs, so a cut's anchor on a record IN this view that makes no card is never taken for one before it
     // (about 100 bytes a record: the uuid's 36-character string and the set's slot; dropped at the conversion's end, _finishHistory)
@@ -1347,10 +1348,11 @@ class MessageManager extends MessageWindow {
     const c = this._pendingRowCut;
     this._pendingRowCut = null;
     if (!c) return;
-    const rk = this._currentRk, uuid = this._currentUuid, line = this._currentLine, ts = this._currentTs;
+    const rk = this._currentRk, uuid = this._currentUuid, line = this._currentLine, ts = this._currentTs, byte = this._load ? this._load.byte : null;
     this._leaveRecord(c.rk); this._currentLine = c.line; this._currentTs = c.ts;
     this._processRewindCut(c, emit);
     this._currentRk = rk; this._currentUuid = uuid; this._currentLine = line; this._currentTs = ts;
+    if (this._load) this._load.byte = byte;
   }
 
   // B-437e: the cut — struck in place (rollback), ONE notice; a twin record cuts nothing; an unheld anchor is said ⇒ kb-file-structure «rewind-door.js»
@@ -2938,7 +2940,7 @@ class MessageManager extends MessageWindow {
           toolCallId: block.id, toolName: block.name, toolStatus: null,
           permission: null, usage: null, taskInfo: null, meta: recMeta,
         };
-        this._saidAbove(msg);
+        this._saidAbove(msg); this._noteByte(msg);
         this._turnStartOf(msg); // lane touch-chip-cause r3: a turn whose first record is this call
         this._place(msg); // lane midturn-order: above every afloat message (the agent's own call opens the next turn)
         this.messageIndex.set(msgId, msg);

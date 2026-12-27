@@ -1463,6 +1463,7 @@ function transcriptFolds(fp, backend, q = {}, sent = null) {
   if (kind === 'repeats') return _folds.repeats(plainJsonlPath(fp));   // row B-54e3: the lines whose record stands further up already
   if (kind === 'newestBefore') return newestBefore(fp, Number(q.line) || 0, Number(q.lines) || 0, Number.isInteger(q.named) ? q.named : -1);
   if (kind === 'keysAt') return _folds.keysAt(plainJsonlPath(fp), { from: Number(q.from) || 0, fromByte: Number.isFinite(q.fromByte) ? q.fromByte : null, ino: q.ino != null ? q.ino : null, keys: Array.isArray(q.keys) ? q.keys : [] });   // E7 step three: the keys of the appended lines, read back
+  if (kind === 'linesAt') return _folds.linesAt(plainJsonlPath(fp), { ino: q.ino != null ? q.ino : null, dev: q.dev != null ? q.dev : null, end: q.end && Number.isFinite(q.end.at) && Number.isFinite(q.end.len) ? q.end : null, bytes: Array.isArray(q.bytes) ? q.bytes : [] });   // a load's cards: the line each record's byte begins (主开发 r18268)
   if (kind === 'momentsAt') return _folds.momentsAt(plainJsonlPath(fp), { moments: Array.isArray(q.moments) ? q.moments.map(Number) : [], end: Number.isInteger(q.end) ? q.end : null });   // E8 unit 10: the lines the cards of no record stand before
   throw Object.assign(new Error('unknown folds ask: ' + String(kind)), { code: 'EBADQ' });
 }
@@ -1568,7 +1569,7 @@ function poolRefusalNoted(e, fp, op) { const r = readerRefusal(e, fp, { ownCall:
 const LOOK_MS = 5000, LOOK_WAIT_MS = 30000;
 let lookMs = LOOK_MS;   // tests only (_lookForTest)
 const _lookHeld = new Map();   // fp → when its look ran out its bound (keepBounded)
-const _trialHeld = new Map();  // …and one that only a rehearsal wanted: it refuses those alone, till a read of that file is answered (readAnswered; no hour lifts it. 主开发 r18274: a silent storage was handed one more thread a file each hour)
+const _trialHeld = new Map();  // …and one that no turn's end wanted, a rehearsal or a load for its lines: it refuses those alone, till a read of that file is answered (readAnswered; no hour lifts it. 主开发 r18274: a silent storage was handed one more thread a file each hour)
 let _lookTurn = Promise.resolve(), _lookOut = null;   // the looks' own queue; the one look out: { fp, answered } — `answered`: a person's read of that file was, meanwhile
 const readAnswered = (fp) => { if (!fp) return; _lookHeld.delete(fp); _trialHeld.delete(fp); if (_lookOut && _lookOut.fp === fp) _lookOut.answered = true; };
 async function backgroundRead(op, payload, holds) {
@@ -1578,7 +1579,7 @@ async function backgroundRead(op, payload, holds) {
   await before;
   try { return await lookOnce(op, payload, holds); } finally { _lookOut = null; done(); }
 }
-async function lookOnce(op, payload, holds = true) {   // `holds` false (`opts.holds`): one that only a rehearsal wants (src/server/history-trim.js). Where it runs out its bound, a turn's end may look at this file all the same; the next rehearsal may not (_trialHeld). The error of a look that ran it out says `silent`
+async function lookOnce(op, payload, holds = true) {   // `holds` false (`opts.holds`): one that only a rehearsal wants (src/server/history-trim.js), or a load for its cards' lines (src/server/card-lines.js loadLines). Where it runs out its bound, a turn's end may look at this file all the same; the next one of these may not (_trialHeld). The error of a look that ran it out says `silent`
   const fp = payload && payload.fp, pool = _transcriptPoolGet();
   const notSent = (code, words) => Object.assign(new Error(words), { code, background: true });
   if (!pool) throw notSent('look_no_pool', 'no transcript pool on this process — the look was not sent');

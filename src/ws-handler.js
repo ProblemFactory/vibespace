@@ -2821,6 +2821,7 @@ function registerWsHandler(wss, ctx) {
               // THE OLDER PART IS READ BEHIND THE OPEN, NEVER BEFORE IT (主开发 r9600 law a, r18016): the answer has gone, and only then is this conversation's pass walked, so that its older pages come as the
               // whole conversation draws them. Only when the PAGE stated that a person sees it now (`seen`); one walk a conversation (src/transcript-service.js attachWalk)
               if (ws.readyState === WS_OPEN) require('./transcript-service').attachWalk({ backend: session.backend || 'claude', conv: session.claudeSessionId || session.backendSessionId || null, cwd: session.cwd || '', host: session.host || null, prefix: data.sessionId, seen: data.seen, stamp: session._residentStart || (require('./server/card-lines.js').bornHere(session) ? { byte: 0 } : null) }).catch(() => { });   // …and a conversation begun here is held from its first line before any stamp says so
+              require('./server/card-lines.js').loadLines(session).catch(() => { });   // …and the lines of the cards this load made (主开发 r18268): nothing where none was loaded since
               copyMovedMeanwhile(session, data.sessionId, ws, !hidden && (!livePayload.historyNotLoaded || notLooked(livePayload.historyNotLoadedInfo)));
               armResume(session, ws);
               try { const KD = require('./server/rewind-kept-door.js'), c = KD.convKeyOf(session); if (c) KD.sendKeptLines(ws, c, { sid: data.sessionId }); } catch { }   // B-437e U3: the kept lines (what a rewind did to its files) drawn again

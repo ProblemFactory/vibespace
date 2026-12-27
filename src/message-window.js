@@ -67,6 +67,9 @@ class MessageWindow {
     // first card, so no position ever moves back when E8's trim drops cards from the head (same epoch, no frame). NOUGHT UNTIL A TRIM:
     // no code trims today — every position is the list index it was
     this._headCut = 0;
+    // A LOAD's OWN TABLE (主开发 r18268), or null: which card was made of the record that begins at which byte { at, byte, cards, end }; and the lowest position whose card a page was handed (_noteByte, _handedOut)
+    this._load = null;
+    this._handedFrom = Infinity;
     // …AND ONE ROW OF EACH (src/history-rows.js; written by src/server/history-floor.js cutHead, by position: as many as `_headCut`), or null while none has left. Asked by a rewind alone, which goes over them as over the list
     this._leftRows = null;
   }
@@ -101,7 +104,11 @@ class MessageWindow {
   /** BEFORE A CARD DRAWN OUTSIDE ANY RECORD (a delivered message, VibeSpace's own notice, what a rebuild says at its end): it is no part of
    *  the record read before it, so it takes the s-fallback id (or `rk`, a key of its own), no record's uuid and no source line. The next
    *  record sets them anew ⇒ kb-file-structure «A CARD OF NO RECORD» */
-  _leaveRecord(rk = null) { this._currentRk = rk; this._currentUuid = null; this._currentLine = null; }
+  _leaveRecord(rk = null) { this._currentRk = rk; this._currentUuid = null; this._currentLine = null; if (this._load) this._load.byte = null; }
+  /** WHILE A LOAD IS CONVERTED (主开发 r18268): the byte its record begins at is noted for the card just made, in the load's own table (src/normalizers.js rebuildHistory; src/server/card-lines.js loadLines takes it) */
+  _noteByte(msg) { if (this._load && this._load.byte !== null) this._load.cards.set(msg, this._load.byte); }
+  /** …and FROM WHICH POSITION ON a page was handed cards of this list: a card's line, learnt later, is told to pages of those alone */
+  _handedOut(from) { if (from < this._handedFrom) this._handedFrom = from; }
 
   onOp(fn) { this.listeners.push(fn); }
   offOp(fn) { const i = this.listeners.indexOf(fn); if (i >= 0) this.listeners.splice(i, 1); }
@@ -159,12 +166,12 @@ class MessageWindow {
   /** Get message by ID */
   get(id) { return this.messageIndex.get(id); }
   /** Get last N messages */
-  tail(n) { return this.messages.slice(-n); }
+  tail(n) { const out = this.messages.slice(-n); this._handedOut(this.total - out.length); return out; }
   /** THE ATTACH SLAB (perf lane A): the tail counted in TEXT cards, not
    *  records — src/text-window.js is the one rule. */
-  tailWindow(opts) { return sliceTextWindow(this.messages, opts); }
+  tailWindow(opts) { const out = sliceTextWindow(this.messages, opts); this._handedOut(this.total - out.length); return out; }
   /** Get messages by offset+limit — the offset a POSITION (E8 cut (i)): a part trimmed from the head is not here */
-  slice(offset, limit) { const a = Math.max(0, this.idxOf(offset)), b = this.idxOf(offset + limit); return b > 0 ? this.messages.slice(a, b) : []; }
+  slice(offset, limit) { const a = Math.max(0, this.idxOf(offset)), b = this.idxOf(offset + limit); if (b > 0) this._handedOut(this._headCut + a); return b > 0 ? this.messages.slice(a, b) : []; }
 
   /** Turn boundaries for the minimap: [{turnIndex, startIdx, ts, role, preview?, isCompact?}] */
   turnMap() { const turns = []; for (const _ of MessageWindow.turnRows(this, turns)); return turns; }
@@ -237,7 +244,7 @@ class MessageWindow {
       taskInfo: fields.taskInfo || null,
     });
     for (const k of this.constructor.CARD_FIELDS) msg[k] = fields[k] || null;
-    this._saidAbove(msg);
+    this._saidAbove(msg); this._noteByte(msg);
     this._place(msg, { afloat: fields.afloat === true, startsTurn: fields.startsTurn === true });
     this.messageIndex.set(msg.id, msg);
     return msg;

@@ -363,15 +363,16 @@ const WHY = Object.freeze({ 'other-machine': "another machine's conversation", '
   'no-place': 'no place to begin the list at', little: 'too little would go', busy: 'the end of a turn asks for the same lines', slow: 'a step was slow and none smaller could be made', unsent: 'the search index has not its messages yet', resting: 'tried in vain a while ago', changed: 'it changed meanwhile', threw: 'an error' });
 const said = (words) => Object.entries(words).sort((a, b) => b[1] - a[1]).map(([w, n]) => `${WHY[w] || w} (${n})`).join(', ') || 'nothing';
 /** THE HOUR's LINE (M = 2^20 characters), or null: nothing to say. No conversation is named in it */
-function hourLine() {
+function hourLine(loads = { n: 0, cards: 0, none: 0 }) {   // `loads`: said in every hour's line, 0 too, for an hour of a version before it is of another kind (主开发 r18268)
   const out = [], r = round, steps = (t) => `${t.steps} steps, the longest ${ms1(t.longest)} ms, ${t.slow} past ${HOLD_MS} ms; the reading beside them held the hub ${ms1(t.turn)} ms at most`;
   if (r && (r.asked || r.rested || r.putOff || r.ended || Object.keys(r.stops).length)) out.push(`rehearsed, nothing was let go: ${r.asked} conversations hold more than ${millions(window.trimAt)} characters, ${r.could} could be cut: ${r.cards} messages, ${millions(r.chars)}, in ${steps(r)}; ${r.beside} of them (${millions(r.besideChars)}) would stay in memory all the same;${r.unsent ? ` of ${r.unsent} the search index has first to be handed the messages;` : ''} cut less far for: ${said(r.short)}; not cut for: ${said(r.stops)};${r.rested ? ` ${r.rested} left alone for a day behind a slow step;` : ''}${r.ended ? ` it ended early, for ${SILENT_MOST} files in a row did not answer (counted over the hours);` : ''} ${r.left.length} not reached, put off ${r.putOff} times for a load`);
   if (st.trims || Object.keys(st.stops).length) out.push(`${st.trims} trims let ${st.cards} messages go in ${steps(st)}; cut less far for: ${said(st.short)}; not cut for, one a conversation and a minute: ${said(st.stops)}`);
   if (pages.asked) out.push(`pages of older cards: ${pages.asked} asked${Object.entries(PAGES).filter(([k]) => pages[k]).map(([k, w]) => `, ${pages[k]} ${w}`).join('')}`);
+  if (out.length || off || still || loads.n || loads.none) out.push(`lines known from the load itself: ${loads.cards} messages of ${loads.n} loaded conversations${loads.none ? `, none of ${loads.none} more, whose file had changed` : ''}`);
   if (off) out.push(`it stopped by itself: ${QUITS[off]}`); else if (still) out.push(STILL);
   return out.length ? `[history-trim] the last hour: ${out.join('; ')}` : null;
 }
-function hourOver() { const line = hourLine(); if (line) journal(line); minutes = 0; pages = none(); unreached = round ? round.left : []; round = null; st = fresh(); }
+function hourOver() { const line = hourLine(LINES.loadsSaid()); if (line) journal(line); minutes = 0; pages = none(); unreached = round ? round.left : []; round = null; st = fresh(); }
 /** the memory census's minute asks this and never waits for it: one pass at a time, or with the switch off a minute of the rehearsal → what runs | null */
 function tick() {
   if (stopped || !deps) return inPass;

@@ -197,7 +197,8 @@ const REKEY_HOLDERS = [
   row('mm', 'sessionId', 'cannot', 'the conversation\'s own id (every card\'s prefix)'),
   row('mm', 'harnessLabel', 'cannot', 'the harness\'s words'),
   row('mm', '_placeTx', 'cannot', 'the conversation\'s thread id'),
-  ...['seq', 'turnIndex', 'fedChars', 'initsHeard', 'initsCarded', '_floatSeqN', '_handOrder', '_asksVer', '_asksLetGo', '_replayAt', '_permOps', '_headCut', 'leftChars'].map((n) => row('mm', n, 'cannot', NUM)),   // _headCut: E8 cut (i), the cards trimmed from the head (a count) · leftChars: of the characters fed, those its cards hold no more (src/server/history-trim.js)
+  ...['seq', 'turnIndex', 'fedChars', 'initsHeard', 'initsCarded', '_floatSeqN', '_handOrder', '_asksVer', '_asksLetGo', '_replayAt', '_permOps', '_headCut', 'leftChars', '_handedFrom'].map((n) => row('mm', n, 'cannot', NUM)),   // _headCut: E8 cut (i), the cards trimmed from the head (a count) · leftChars: of the characters fed, those its cards hold no more (src/server/history-trim.js) · _handedFrom: a position
+  row('mm', '_load', 'cannot', 'a load\'s own table till its cards\' lines are known (主开发 r18268): the cards themselves, by the byte their record begins at — no id'),
   row('mm', '_leftRows', 'cannot', 'one row of each card that left the list (src/history-rows.js): a re-key is of a card the list holds'),
   ...['_live', '_subView', '_farResults', '_queuePublished', '_turnLive', '_turnStartPending'].map((n) => row('mm', n, 'cannot', BOOL)),
   // ── the hub's session ──
@@ -1163,6 +1164,8 @@ async function place(session, { ids = null, prefix = null, background = false, l
   const mm = session && session._normalizer;
   const run = { left, asked: looked || new Set(), more: false, last: (mm && typeof mm._lastPlaced === 'function' && mm._lastPlaced()) || null };
   let all = null;
+  const own = mm && mm._load ? await linesOfLoad(session, over, holds) : null;   // a list no page was drawn of since it was loaded: its cards' own lines first, in one question (主开发 r18268)
+  if (own && own.silent) return { ...own, rekeyed: 0, more: false };   // …and a file that does not answer is not asked again in the same placing
   for (let n = 0; n < PORTIONS_MAX; n++) {
     if (n) await over(new Promise((r) => setImmediate(r)));
     if (n && left && endedMeanwhile.has(session)) break;   // a turn ended meanwhile: its own lines first, these at the next asking (`more`)
@@ -1171,7 +1174,7 @@ async function place(session, { ids = null, prefix = null, background = false, l
     all = all ? { placed: all.placed + r.placed, rekeyed: all.rekeyed + r.rekeyed, said: all.placed + r.placed ? null : r.said, lines: { ...all.lines, ...r.lines }, rekeys: [...(all.rekeys || []), ...(r.rekeys || [])], ...(r.silent ? { silent: true } : {}), ...(all.read || r.read ? { read: true } : {}) } : r;
     if (!run.more || UNREAD.includes(r.said)) break;
   }
-  return { ...all, more: run.more };
+  return { ...all, ...(own && own.placed ? { placed: all.placed + own.placed, said: null } : {}), ...(own && own.read ? { read: true } : {}), more: run.more };
 }
 
 /** THE TURN's END (the parse's `result`, the device feed's twin): one placing, fire-and-forget — never awaited by the stream, and a
@@ -1183,7 +1186,60 @@ function turnEnded(session) {
   inFlight.add(session);
   place(session, { background: true }).catch(() => null).finally(() => placingOver(session));
 }
-const placingOver = (session) => { inFlight.delete(session); if (endedMeanwhile.delete(session)) turnEnded(session); };
+const placingOver = (session) => { inFlight.delete(session); if (endedMeanwhile.delete(session)) turnEnded(session); else if (owedLoads.delete(session)) loadLines(session).catch(() => { }); };
+
+// ── A LOAD SAYS ITS CARDS' LINES (主开发 r18268) ──
+/** Behind its drawing, never in it. The load knows at which byte each record it read begins (`_load`, laid by the conversion: src/message-window.js _noteByte), and not how many lines stand above its part; ONE question to the
+ *  file's line index says both (src/transcript-folds.js linesAt), in a transcript worker, where a landing walks the file once for every KEYS_MAX cards. WHICH cards: those a landing would ask for by their own record's key,
+ *  under its own rules; one whose record stands elsewhere, or that is to be re-keyed, and one a person owes an answer, stay the landings'. A FILE CHANGED MEANWHILE (cut, written anew, another in its place) gives no line of
+ *  any, never a wrong one, and all are the landings' again; one that grew gives them; one that was not READ keeps the table for the next asker. LAID IN SLICES, a turn of the loop between. TOLD ARE THE PAGES, by the landings'
+ *  op, of the cards from the lowest on that one was handed (`_handedFrom`): one handed out from now on carries its line, and the ring of ops is not filled with cards no page holds. WHO ASKS: the attach behind its answer
+ *  (src/ws-handler.js), and every placing first (place: a list no page was drawn of yet). The attach's own look holds the file for no turn's end where it runs out its bound (`holds` false): nobody waits for it, and a storage that was slow once
+ *  would keep the later turns' cards without a line. `over`, `holds`: linesLeft's → { placed, said }, `silent` and `read` as landing's */
+const LOAD_SLICE = 1024, owedLoads = new WeakSet();
+const LOADS = { n: 0, cards: 0, none: 0 };   // the hour's: loads that said their lines, of how many cards, and those that could not (src/server/history-trim.js)
+const loadsSaid = () => { const out = { ...LOADS }; LOADS.n = LOADS.cards = LOADS.none = 0; return out; };
+async function loadLines(session) {
+  if (!session || !session._normalizer || !session._normalizer._load) return { placed: 0, said: 'no-load' };
+  if (inFlight.has(session)) { owedLoads.add(session); return { placed: 0, said: 'busy' }; }
+  inFlight.add(session);
+  try { return await linesOfLoad(session, undefined, false); } finally { placingOver(session); }
+}
+async function linesOfLoad(session, over = (p) => p, holds = true) {
+  const seat = seatOf(session), mm = session._normalizer, load = mm && mm._load, turn = () => over(new Promise((r) => setImmediate(r)));
+  if (!load || session._rebuildPromise) return { placed: 0, said: 'no-load' };   // (a conversion is under way: its table is not whole)
+  if (seat.said) { mm._load = null; return { placed: 0, said: seat.said }; }
+  const cards = [], bytes = [];
+  let i = 0;
+  for (const [card, byte] of load.cards) {
+    if (++i % LOAD_SLICE === 0) await turn();
+    const a = askOf(card);
+    if (a && !a.beside && !a.rekey) { cards.push(card); bytes.push(byte); }
+  }
+  if (!cards.length) { mm._load = null; return { placed: 0, said: 'nothing-to-place' }; }
+  let ans = null, silent = null;
+  try { ans = await over(require('../adapters/codex.js').transcriptFoldsAsync(seat.fp, 'claude', { kind: 'linesAt', ino: seat.stamp.ino, dev: seat.stamp.dev, end: load.end && { at: load.end.at, len: load.end.len }, bytes }, null, { holds, background: true })); } catch (e) { silent = unreadSaid(e); }
+  if (!ans) return { placed: 0, said: 'not-read', ...silent };
+  mm._load = null;
+  if (ans.moved || !require('../session-store.js').sameEnd(ans.end, load.end)) { LOADS.none++; return { placed: 0, said: 'file-moved', read: true }; }
+  let placed = 0, waits = false;
+  for (let at = 0; at < cards.length; at += LOAD_SLICE) {
+    if (at) await turn();
+    if (!seatHolds(session, seat)) break;   // replaced meanwhile: these cards are no list's any more
+    const owed = owedIds(mm), handed = new Set(mm._handedFrom < Infinity ? mm.messages.slice(Math.max(0, mm.idxOf(mm._handedFrom))) : []), lines = {};
+    for (let k = at; k < Math.min(cards.length, at + LOAD_SLICE); k++) {
+      const card = cards[k];
+      if (mm.messageIndex.get(card.id) !== card || HOMES.fileLine(card) !== null || (owed.has(card.id) && !isCall(card))) continue;
+      card.srcLine = ans.lines[k]; placed++;
+      if (handed.has(card)) lines[card.id] = card.srcLine;
+      if (owed.has(card.id)) waits = true;
+    }
+    if (Object.keys(lines).length) mm._emit({ op: 'lines', lines });
+  }
+  if (waits && typeof mm._syncPendingAsks === 'function') mm._syncPendingAsks();
+  LOADS.n++; LOADS.cards += placed;
+  return { placed, said: placed ? null : 'none-held', read: true };
+}
 
 // ── WHAT A CUT OF THE LIST ASKS OF THE FILE (E8 cut (ii); 主开发 r17699, r17826): src/server/history-trim.js asks both ──
 /** THE LINES STILL MISSING, the oldest cards first: every card above a cut has to know its line, and a turn's end begins at the other end. After a hub's start, and behind a
@@ -1226,5 +1282,5 @@ async function recordsAt(session, ids, over = (p) => p, { holds = true } = {}) {
   }), { read: true });
 }
 
-module.exports = { UNREAD, place, turnEnded, linesLeft, recordsAt, startLine, rekeyMay, nowNamed, NAMES_KEPT, asHeld, hitsApart, takenBack, countAgain, dueLines, ownCards, findOwn, CUTS_WAIT_MS, askOf, mayLearn, kindOf, keyPartOf, blockOf, rekeyCard, owedIds, REKEY_HOLDERS, SESSION_NO_CARD, KEYS_MAX, HEAD };
+module.exports = { UNREAD, place, turnEnded, loadLines, loadsSaid, linesLeft, recordsAt, startLine, rekeyMay, nowNamed, NAMES_KEPT, asHeld, hitsApart, takenBack, countAgain, dueLines, ownCards, findOwn, CUTS_WAIT_MS, askOf, mayLearn, kindOf, keyPartOf, blockOf, rekeyCard, owedIds, REKEY_HOLDERS, SESSION_NO_CARD, KEYS_MAX, HEAD };
 module.exports.bornHere = bornHere;   // the step that sets a floor stamps such a list itself (src/server/history-floor.js)

@@ -891,6 +891,8 @@ async function viewHeadOf(conv, cwd, byte, len = VL.HEAD_BYTES, end = null) {
 }
 /** …and that place, of the entry a reader took its records from: where its whole lines end, and the bytes before it (the tail's reader keeps them, `tailProbe`) */
 const listEndOf = (e) => (e && typeof e.tailProbe === 'string' && e.tailProbe && Number.isFinite(e.spanEnd) ? { at: e.spanEnd, len: e.tailProbe.length, hash: _listHash(e.tailProbe) } : null);
+/** does the file say at that place what it said when it was read (`text`: its bytes there now, src/transcript-folds.js linesAt) */
+const sameEnd = (text, end) => typeof text === 'string' && !!end && text.length === end.len && _listHash(text) === end.hash;
 const C = () => require('./adapters/codex');   // lazily (the adapter requires nothing of this module at load)
 const STANDS = require('./copy-stands.js');   // B-1309 step A: the copies that stand still
 const _readFrom = new WeakMap();   // a transcript's list of records → the file they were read from
@@ -1830,6 +1832,17 @@ const ONCE = require('./read-once.js');      // PURE: which of a record's places
 const _residentStarts = new WeakMap();
 /** The stamp of the records a rebuild was handed (src/normalizers.js rebuildHistory carries it to the session), else null. */
 function residentStartOf(records) { return (records && typeof records === 'object' && _residentStarts.get(records)) || null; }
+/** …and WHERE EACH OF THEM BEGINS in the file they were read from (主开发 r18268: a load says its cards' lines): { at(record) → its byte, null of one the output ring alone had · end: what stood where the reading ended
+ *  (listEndOf) }, or null. The entry's own two lists, side by side; the table of them is made at the first question and goes with what this answers */
+const _recordEntries = new WeakMap();
+function recordStartsOf(records) {
+  const e = (records && typeof records === 'object' && _recordEntries.get(records)) || null;
+  const end = listEndOf(e);
+  if (!end) return null;
+  let by = null;
+  const at = (rec) => { if (!by) { by = new Map(); for (let i = 0; i < e.messages.length; i++) by.set(e.messages[i], e.starts[i]); } return by.get(rec) ?? null; };
+  return { at, end };
+}
 /** …and WHEN their output ring was read (row B-3e92): what the hub heard since is not in them. 0 = not known */
 const _ringReads = new WeakMap();
 function ringReadOf(records) { return (records && typeof records === 'object' && _ringReads.get(records)) || 0; }
@@ -1853,6 +1866,7 @@ class SessionMessages {
     this._taskState = undefined;
     this._ownList = null;       // E8 unit 11: the window's own list this reader reads (readOwn)
     this._handedRecs = null;    // the undelivered messages it put among the records (_drawHanded)
+    this._startsIn = null;      // the entry its records came from (recordStartsOf)
     this._listEnd = null;       // the place in the file its records go to (listEnd)
   }
 
@@ -2036,7 +2050,7 @@ class SessionMessages {
    *  beginning later (src/server/history-floor.js: the stamp's byte moves with a floor, this does not; 主开发 r16307). `records` = how many were read from them: how close they stand
    *  says how long a walk of this file takes (src/transcript-service.js walkMsOf; 主开发 r17988). */
   _seamCut(jsonl, historySessionId, lead = this._leadOf(jsonl, historySessionId)) {
-    this._residentStart = null; this._listEnd = null;
+    this._residentStart = null; this._listEnd = null; this._startsIn = lead ? lead.entry : null;
     if (this._ownList) { this._residentStart = { ...this._ownList.start }; this._listEnd = listEndOf(this._takenEntry); return; }   // E8 unit 11: its byte is the place after this cut already
     if (!lead) return;
     const { entry, cut } = lead, k = cut.k, merged = _mergeMemo.get(jsonl) || {};
@@ -2106,11 +2120,11 @@ class SessionMessages {
   /** B-54e3 unit 7: A READER OF WHOLE RECORDS NEVER READS A CONVERSATION's KEPT FACTS — one that answered its status from them (rawAsync,
    *  below) forgets them here and parses the transcript. The status readers (chatStatus, activePendingPermissions, taskState) take what it holds */
   _whole() { this._letFactsGo(); this._ensureParsed(); }
-  _letFactsGo() { if (!this._thin) return; this._thin = false; this._all = null; this._handed = null; this._display = null; this._residentStart = null; this._taskState = undefined; }
+  _letFactsGo() { if (!this._thin) return; this._thin = false; this._all = null; this._handed = null; this._display = null; this._residentStart = null; this._startsIn = null; this._taskState = undefined; }
   tail(n = 50) { this._whole(); return this._display.slice(-n); }
   slice(offset, limit) { this._whole(); return this._display.slice(offset, offset + limit); }
   all() { this._whole(); return this._display; }
-  raw() { this._whole(); const list = this._handed || this._all; if (this._residentStart) _residentStarts.set(list, this._residentStart); if (this._ringAt) _ringReads.set(list, this._ringAt); return list; }   // E1: the stamp rides the array the rebuild converts
+  raw() { this._whole(); const list = this._handed || this._all; if (this._residentStart) _residentStarts.set(list, this._residentStart); if (this._startsIn) _recordEntries.set(list, this._startsIn); if (this._ringAt) _ringReads.set(list, this._ringAt); return list; }   // E1: the stamp rides the array the rebuild converts
   /** the records reach back to the transcript's first byte (B-437e files tier: the rebuild says it to the normalizer) */
   get fromStart() { this._ensureParsed(); return this._fromStart === true; }
   /** B-80cb: THE DOOR every reader takes (readOffLoop, src/attach-read.js — as codex's reader has one): the transcript's tail parsed
@@ -2856,7 +2870,7 @@ function dedupWebuiSockets(entries) {
   return { winners, retire };
 }
 
-module.exports = { knownPathOf, placesOf, notePlace: knowFp, residentStartOf, ringReadOf, setJsonlHeld, noteJsonlView, dropJsonlView, dropJsonlViews, jsonlCacheTrim, jsonlCacheTestPut, jsonlHas, claudeTranscriptIndex, transcriptBegunSince, stuckSaid,
+module.exports = { knownPathOf, placesOf, notePlace: knowFp, residentStartOf, recordStartsOf, sameEnd, ringReadOf, setJsonlHeld, noteJsonlView, dropJsonlView, dropJsonlViews, jsonlCacheTrim, jsonlCacheTestPut, jsonlHas, claudeTranscriptIndex, transcriptBegunSince, stuckSaid,
   letTailGo, setFactsStanding, setFactsFloor, trimFacts, factsStats, _tailFacts: { of: (id) => (_facts.get(String(id)) || {}).entry || null, FACTS_MAX_BYTES },   // B-54e3 unit 7
   warmSessionJsonlAsync, jsonlCacheClear, jsonlCacheCensus, onHistoryReadable, cachedCopyWins, warmHandoffStats, _warmHandoffTestSeam, warmLineStats,   // B-80cb cure
   taskLinesSince, warmTaskEvents, TASK_EVENT_CACHE_MAX, _setTaskLineBoundForTest: (n) => { taskLineBound = n == null ? LINE_BOUND : n; }, _taskEventCache, _mergeCounts, _taskScanCounts, _taskStateCensus: taskStateCensus, _spanFromStart: spanFromStart, _jsonlPosOf: jsonlPosOf, _userAtOrAfter: userAtOrAfter, _jsonlPosCensus: jsonlPosCensus, POS_KEY_BYTES, POS_ORD_BYTES,

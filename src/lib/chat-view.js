@@ -437,6 +437,7 @@ const REKEY_PAGE = [
   ['_needsCards', 'stable', 'the For-you cards: by their ITEM\'s id; the record an agent filed one at is a tool call\'s; its open ids are read again at every pass'],
   ['_traceRing', 'stable', 'the trace\'s text (diagnostics): never read back as an id'],
   ['_gapOut', 'moved', 'the pages of older cards still being read: a card one brings under its old id takes the new one once it is drawn (src/lib/chat-view-seek.js _editsMeanwhile)', (v, from, to) => { for (const met of v._gapOut || []) met(from, null, to); }],
+  ['_pagesOut', 'stable', 'the pages of the list on their way: for each the `lines` ops that came meanwhile, a re-key among them, in order; its cards take them when it lands (_fetchMessages)'],
   ['_gapAnchor', 'cannot', 'the seek\'s anchor: an element and a record\'s uuid, never a card id'],
   ['_pendingSteers', 'stable', 'a webui msgId → its steer'],
   ['_chipsOwed', 'stable', 'a chip\'s name → its draw, owed while the view is suspended'],
@@ -3729,7 +3730,15 @@ class ChatView {
 
   // Fetch a range of messages from server (`byItself`: false at a person's press; else the window's own word — row B-0577)
   // → { messages, at, total }: THE ANSWER SAYS WHERE ITS FIRST CARD STANDS (`at`), and every asker lays it there, never where it was asked (主开发 r16897 (2b); row B-54e3)
-  async _fetchMessages(offset, limit, { byItself, quietRefusal = false } = {}) { return this._fetchMessagePage(offset, limit, { byItself, quietRefusal }); }
+  // …WITH WHAT THE HUB SAID OF THEM MEANWHILE (`lines`, by the socket): the cards of a page on its way are in no list here yet, so the word would pass them by, and it is said once (主开发 r18268: a load's lines come right behind the attach, when older pages are asked for)
+  async _fetchMessages(offset, limit, { byItself, quietRefusal = false } = {}) {
+    const said = []; (this._pagesOut || (this._pagesOut = new Set())).add(said);
+    try {
+      const page = await this._fetchMessagePage(offset, limit, { byItself, quietRefusal });
+      for (const { rekeys, lines } of said) for (const m of page.messages) { const r = (rekeys || []).find((k) => k && k.from === m.id); if (r) m.id = r.to; if (Number.isInteger(lines?.[m.id])) m.srcLine = lines[m.id]; }
+      return page;
+    } finally { this._pagesOut.delete(said); }
+  }
 
   async _fetchMessagePage(offset, limit, { withStatus = false, applyTotal = true, end = false, signal = null, quietRefusal = false, otherList = false, byItself = asksByItself(this.winInfo, this.app) } = {}) {   // `otherList`: asked for a list this window is not drawn from yet (src/lib/chat-picture.js)
     const { backend, backendSessionId, cwd, host } = this._getSessionIds();
@@ -6633,8 +6642,9 @@ class ChatView {
   /** E7 STEP THREE (主开发 r10702; src/server/card-lines.js): ONE op a landing — `lines` {id: line}: a card this view holds learns its
    *  file line (the slab's own `dataset.line`, so a jump by line finds it); `rekeys` [{from, to}]: a card keyed by its own bytes'
    *  hash takes its record's key (law 3) — every map of this view that holds the old id moves with it (never two ids for one card).
-   *  A card this view does not hold: nothing (its next load carries the new id and line). */
+   *  A card this view does not hold: nothing (its next load carries the new id and line), but for a page that is on its way (_fetchMessages). */
   _onLinesOp(op) {
+    for (const said of this._pagesOut || []) said.push(op);
     for (const r of Array.isArray(op.rekeys) ? op.rekeys : []) this._rekeyCard(r && r.from, r && r.to);
     for (const [id, line] of Object.entries(op.lines && typeof op.lines === 'object' ? op.lines : {})) {
       if (!Number.isInteger(line) || line < 0) continue;
