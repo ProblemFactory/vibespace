@@ -4902,6 +4902,17 @@ class HostManager {
     return passiveOfPeek(raw);
   }
 
+  /** B-8119: how far that machine's clock runs ahead of this one (ms; negative = behind), asked now: its agent's sysinfo says its time (`ts`, in
+   *  every agent that has the op), else `date` through the shell. The answer's own way here makes the lead a little too small, never too
+   *  large. Throws where neither says it. */
+  async clockAhead(id, { by } = {}) {
+    const h = this.get(id);
+    try { const dm = await this.deviceBounded(id, 6000, { by }), ts = Number((await dm.sysinfo()).ts); if (ts > 0) return ts - Date.now(); } catch { /* the shell says it */ }
+    const s = Number(String(await this._hostShell(h, 'date +%s', { timeoutMs: 8000, by })).trim());
+    if (!(s > 0)) throw new Error('the machine did not say its time');
+    return s * 1000 - Date.now();
+  }
+
   // ── Remote session discovery (lock-first, same algorithm as local) ──
 
   /** Cheap link-state classifier for the offline-bias defense:

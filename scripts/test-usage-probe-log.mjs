@@ -396,7 +396,7 @@ const L = require(path.join(REPO, 'src/server/usage-probe-log.js'));
       let file = ''; const looks = [];
       const proto = HM.HostManager.prototype;
       const hosts = { get: (id) => ({ id, name: 'Box ' + tag }), list: () => [{ id: 'box-' + tag, name: 'Box ' + tag }], device: async () => { if (device) return device; throw new Error('daemon lacks quota-refresh (capabilities gate)'); }, _hostShell: async (h, script) => { looks.push(String(script)); return shell ? shell(String(script), file) : file; } };
-      hosts.readRemoteOAuth = proto.readRemoteOAuth.bind(hosts); hosts.readRemoteSubOAuth = proto.readRemoteSubOAuth.bind(hosts); if (proto.readRemotePassiveUsage) hosts.readRemotePassiveUsage = proto.readRemotePassiveUsage.bind(hosts);
+      hosts.readRemoteOAuth = proto.readRemoteOAuth.bind(hosts); hosts.readRemoteSubOAuth = proto.readRemoteSubOAuth.bind(hosts); if (proto.readRemotePassiveUsage) hosts.readRemotePassiveUsage = proto.readRemotePassiveUsage.bind(hosts); if (proto.clockAhead) hosts.clockAhead = proto.clockAhead.bind(hosts);
       const routes = {};
       UM.setupUsage({
         app: { get(p, fn) { routes['GET ' + p] = fn; }, post(p, fn) { routes[p] = fn; }, put() { }, delete() { }, use() { }, locals: {} },
@@ -409,7 +409,7 @@ const L = require(path.join(REPO, 'src/server/usage-probe-log.js'));
       });
       const call = (body) => new Promise((resolve) => routes['/api/usage/refresh']({ body, headers: {} }, { status() { return this; }, json: (j) => resolve(j) }));
       const view = () => new Promise((resolve) => routes['GET /api/usage']({ query: {}, headers: {} }, { status() { return this; }, set() { return this; }, setHeader() { }, json: (j) => resolve(j) }));   // ④k: the popup's map
-      return { setFile: (t) => { file = t; }, call, looks, view };
+      return { setFile: (t) => { file = t; }, call, looks, view, hosts };
     };
     const held = am.createSubscription({ name: 'Held Six' }).id;
     const calls = [], realReq = https.request;
@@ -584,6 +584,74 @@ const L = require(path.join(REPO, 'src/server/usage-probe-log.js'));
         const [eight, twelve] = [await many(usageMod, 'k1u'), await many(unbound, 'k1v')];
         ok('§5 ④k B-168d: a paired machine\'s file with twelve times is written in eight', eight === '-12 -11 -10 -9 -8 -7 -6 -6 -6 -6 -6', eight);
         ok('RED control: without the bound each time is a write of its own', twelve === '-12 -11 -10 -9 -8 -7 -6 -5 -4 -3 -2', twelve);
+        // B-8119: THE MACHINE'S CLOCK RUNS TWO HOURS AHEAD, and its file is stamped by it. It was heard at PAT by the hub's clock
+        const LEAD = 2 * 3600e3, stamped = (at, u5 = 0.27) => ({ fetchedAt: at, source: 'statusline', fiveHour: { utilization: u5, status: 'allowed', resetsAt: S + 2 * 3600, asOf: at }, sevenDay: week(0.08, at) });
+        const clocked = async (UM, tag, steps, { lead = LEAD, date = true, agent = false } = {}) => {
+          const asked = [], said = [], warn = console.warn, files = ['__global__.json', 'sub-made.json'], host = `host-box-${tag}`;
+          const older = agentSays(CLreal, ['quota-refresh'], { usage: null, roles: null, passive: {} }, asked), dm = Object.create(CLreal.DeviceManager.prototype);
+          dm.connect = async () => ({ info: { capabilities: [...LAW, 'sysinfo'] } });   // an agent with the law and the clock: its own reply brings the files
+          dm._request = async (m) => { asked.push(m.op); return m.op === 'sysinfo' ? { id: 1, op: 'sysinfo-result', ts: Date.now() + lead } : { usage: null, roles: null, refused: 'long-lived', passive: Object.fromEntries(files.filter((f) => fs.existsSync(path.join(pDir, f))).map((f) => [f.slice(0, -5), JSON.parse(fs.readFileSync(path.join(pDir, f), 'utf8'))])) }; };
+          const w = world(HMreal, tag, agent ? dm : older, { UM, shell: (script, file) => { if (script !== 'date +%s') return realShell(script, file); if (!date) throw new Error('no date there'); return `${Math.floor((Date.now() + lead) / 1000)}\n`; } });
+          if (agent) w.hosts.deviceBounded = async () => dm;
+          w.setFile(credsOf({ accessToken: LONG }));
+          const at = (b) => (b ? `${Math.round(b.utilization * 100)}@${Math.round(((b.measuredAt || b.asOf || 0) - PAT) / 60e3)}` : '-'), rows = [];
+          console.warn = (...a) => { said.push(a.join(' ')); };
+          try {
+            for (const step of steps) {   // {file, sub}: the machine's own files, {row}: the hub's row, each written before a press
+              for (const [f, o] of [[files[0], step.file], [files[1], step.sub]]) if (o) fs.writeFileSync(path.join(pDir, f), JSON.stringify(o)); else if (o === null) fs.rmSync(path.join(pDir, f), { force: true });
+              if (step.row) fs.writeFileSync(path.join(cacheDir, `${host}.json`), JSON.stringify(step.row));
+              await w.call({ host: 'box-' + tag });
+              const row = (k) => { try { const o = JSON.parse(fs.readFileSync(path.join(cacheDir, `${k}.json`), 'utf8')); return `${at(o.fiveHour)} ${at(o.sevenDay)}`; } catch { return 'none'; } };
+              rows.push(row(step.sub ? `${host}-sub-made` : host));
+            }
+          } finally { console.warn = warn; for (const f of files) fs.rmSync(path.join(pDir, f), { force: true }); }
+          return { rows: rows.join(' | '), dates: w.looks.filter((x) => x === 'date +%s').length, clock: asked.filter((x) => x === 'sysinfo').length, said: said.filter((x) => x.includes('dated ahead of this clock')).length };
+        };
+        // the vendor's own answer, a minute after that machine heard its figure, stands in the hub's row when the row is pressed again
+        const AHEAD = [{ file: stamped(PAT + LEAD), sub: null }, { row: { ...stamped(PAT + 60e3, 0.41), source: 'on-demand-remote' } }];
+        const fast = await clocked(usageMod, 'k5a', AHEAD);
+        ok('§5 ④k B-8119: a paired machine whose clock runs two hours ahead — its figure stands in the row with the time it was heard by the hub\'s clock (the machine is asked its time), and pressing again does not lay it over a reading heard since', fast.rows === '27@0 8@0 | 41@1 8@1' && fast.dates === 2 && fast.said === 0, JSON.stringify(fast));
+        const heldToNow = M.load('src/usage-routes.js', anchored(USRC, 'const moved = lead ? quotaModel.reclocked(raw, { by: -lead }) : raw;', 'const moved = quotaModel.reclocked(raw, { over: Date.now() });', 'B-8119: a time ahead held to now, the machine\'s lead not taken off'), 'routes-held-to-now');
+        const heldNow = await clocked(heldToNow, 'k5b', AHEAD);
+        ok('RED control: held to now alone, the same old figure is new at each press and goes over the later reading', /^27@[1-9] 8@[1-9] \| 27@[1-9] 8@[1-9]$/.test(heldNow.rows), JSON.stringify(heldNow));
+        const byAgent = await clocked(usageMod, 'k5c', AHEAD, { agent: true });
+        ok('§5 ④k B-8119: …the same where the machine\'s agent brings the files: its agent says its time (sysinfo), no look through the shell', byAgent.rows === '27@0 8@0 | 41@1 8@1' && byAgent.clock === 2 && byAgent.dates === 0, JSON.stringify(byAgent));
+        // a machine once found fast is asked at every press: an older file of it is dated ahead too, by as much, and still lies before now
+        const OLDER = [{ file: stamped(PAT + LEAD), sub: stamped(PAT - 3 * 3600e3 + LEAD) }, { file: null, sub: stamped(PAT - 150 * 60e3 + LEAD) }];
+        const each = await clocked(usageMod, 'k5d', OLDER);
+        ok('§5 ④k B-8119: every file of that machine is moved, also one whose time does not lie ahead of now', each.rows === '27@-180 8@-180 | 27@-150 8@-150', JSON.stringify(each));
+        const onlyEarly = M.load('src/usage-routes.js', anchored(USRC, 'if (_fastClocks.has(hid) || Object.values(r.passive).some(early)) {', 'if (Object.values(r.passive).some(early)) {', 'B-8119: a machine once found fast not asked again'), 'routes-only-early');
+        const oe = await clocked(onlyEarly, 'k5e', OLDER);
+        ok('RED control: asked only where a time lies ahead, that machine\'s older file counts as heard two hours later than it was', oe.rows === '27@-180 8@-180 | 27@-30 8@-30', JSON.stringify(oe));
+        // its time cannot be asked, or does not explain the file (the clock was set right behind it): nobody knows when it was heard
+        const twice = [{ file: stamped(PAT + LEAD), sub: null }, {}];
+        const [mute, right] = [await clocked(usageMod, 'k5f', twice, { date: false }), await clocked(usageMod, 'k5g', twice, { lead: 0 })];
+        ok('§5 ④k B-8119: a file ahead of the clock that the machine\'s own time does not explain (not said; or right again) is left out, said once in the journal', [mute, right].every((x) => x.rows === 'none | none' && x.said === 1), JSON.stringify({ mute, right }));
+        const taken = M.load('src/usage-routes.js', anchored(USRC, 'if (early(moved)) {', 'if (false) {', 'B-8119: a file still ahead taken as heard now'), 'routes-taken');
+        const tk = await clocked(taken, 'k5h', twice, { lead: 0 });
+        ok('RED control: taken all the same it reads «just now»', /^27@[1-9] 8@[1-9] \| /.test(tk.rows), JSON.stringify(tk));
+        // a row written before this rule holds that machine's own time, two hours ahead: it is no word against a true reading
+        const STORED = [{ row: { ...stamped(PAT + LEAD, 0.88), source: 'remote-statusline' }, file: stamped(PAT), sub: null }];
+        const gaveWay = await clocked(usageMod, 'k5i', STORED, { lead: 0 });
+        ok('§5 ④k B-8119: a row stored with a time ahead gives way to the machine\'s next reading', gaveWay.rows === '27@0 8@0' && gaveWay.dates === 0, JSON.stringify(gaveWay));
+        const believed = M.load('src/usage-routes.js', anchored(USRC, 'let prev = quotaModel.reclocked(usageWrite.readCacheObject(USAGE_CACHE_DIR, hkey), { over: Date.now(), to: j.fetchedAt - 1 }), kept = null;', 'let prev = usageWrite.readCacheObject(USAGE_CACHE_DIR, hkey), kept = null;', 'B-8119: the row\'s own time ahead believed'), 'routes-believed');
+        const bl = await clocked(believed, 'k5j', STORED, { lead: 0 });
+        ok('RED control: believed, it keeps every true reading out till its time has come', bl.rows === '88@120 8@120', JSON.stringify(bl));
+        const UWR = path.join(REPO, 'src/usage-cache-write.js'), overStored = (UW, tag) => {   // the writer's half: the vendor's own answer over such a row
+          const f = path.join(cacheDir, `host-box-${tag}.json`); fs.writeFileSync(f, JSON.stringify(STORED[0].row));
+          UW.writeCacheObject({ cacheDir, key: `host-box-${tag}`, obj: stamped(PAT), measuredAt: PAT, source: 'on-demand-remote', backend: 'claude' });
+          return Math.round(JSON.parse(fs.readFileSync(f, 'utf8')).fiveHour.utilization * 100);
+        };
+        const unheld = M.load('src/usage-cache-write.js', anchored(fs.readFileSync(UWR, 'utf8'), "if (storedObj && String(key).startsWith('host-')) storedObj = quotaModel.reclocked(", 'if (false) storedObj = quotaModel.reclocked(', 'B-8119: the writer believes a time ahead'), 'write-unheld');
+        const [wr, wrRed] = [overStored(require(UWR), 'k5k'), overStored(unheld, 'k5l')];
+        ok('§5 ④k B-8119: the writer lays a true reading over a paired machine\'s row stored with a time ahead', wr === 27, String(wr));
+        ok('RED control: without that rule the stored figure stays', wrRed === 88, String(wrRed));
+        const behind = await clocked(usageMod, 'k5m', [{ file: stamped(PAT - LEAD), sub: null }], { lead: -LEAD });
+        ok('§5 ④k B-8119: a clock that runs behind is asked nothing and moves nothing (the release)', behind.rows === '27@-120 8@-120' && behind.dates === 0, JSON.stringify(behind));
+        const QM = require(path.join(REPO, 'src/quota-model.js')), T = PAT + LEAD, whole = { ...stamped(T), scopedFetchedAt: T, fiveHourAbsent: T, heldFiveHour: { utilization: 0.1, resetsAt: S, at: T - 5e3 }, reset_at_ms: T + 9e8, scopedWeekly: [{ name: 'Made', utilization: 0.5, resetsAt: S + 9, measuredAt: T + 1 }] };
+        const mv = QM.reclocked(whole, { by: -LEAD, over: PAT });
+        ok('§5 ④k B-8119: every time in such a file is moved, whatever its name and however deep; a reset and a share are not; a time still past the bound stands at the bound',
+          QM.latestInstant(whole) === T + 1 && mv.fetchedAt === PAT && mv.scopedFetchedAt === PAT && mv.fiveHourAbsent === PAT && mv.fiveHour.asOf === PAT && mv.heldFiveHour.at === PAT - 5e3 && Array.isArray(mv.scopedWeekly) && mv.scopedWeekly[0].measuredAt === PAT && mv.reset_at_ms === T + 9e8 && mv.fiveHour.resetsAt === S + 2 * 3600 && mv.fiveHour.utilization === 0.27 && whole.fetchedAt === T, JSON.stringify(mv));
       }
     } finally { https.request = realReq; }
   }

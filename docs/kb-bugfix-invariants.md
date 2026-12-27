@@ -1306,6 +1306,7 @@
 - (2026-12-27) A PICKED PROFILE WAS LOST WHERE A START'S DISK DID NOT ANSWER (row B-d63b; by reading): the pick stood in the record alone, and an end took the record. 不变量 = what a start decided is written for its CONVERSATION at the start ⇒ «THE PICK THAT WENT WITH THE RECORD»
 - (2026-12-27) AN OLD USAGE FIGURE WAS STAMPED «JUST READ» (主开发 r18190): refused by the vendor, Claude Code answers a usage ask with what it holds, and says nothing of it. 不变量 = a figure the vendor did not give in this very ask is never dated now, and proves nothing ⇒ «AN OLD ANSWER»
 - (2026-12-27) AFTER /clear THE OLD ACCOUNT'S FIVE HOURS WERE TAKEN FOR THE NEW ONE'S (row B-d67f): its refusal there was then kept apart, unseen by the pool. 不变量 = whose a window is, is learnt from where it was HEARD, never from where it is painted ⇒ «A STATUS LINE PAINTED AGAIN»
+- (2026-12-27) A PAIRED MACHINE'S CLOCK RAN FAST, and its row said «just now» for hours while true readings were dropped as older (row B-8119, by reading). 不变量 = a time stamped elsewhere is moved to this clock before it is compared; a time ahead of now is no word ⇒ «ITS CLOCK RAN FAST»
 
 ## A WINDOW'S ANSWER WAS MADE IN THE TURN OF ITS READING (row B-88e9, 主开发 r18380, lane lg-vault-file, 2026-12-27)
 
@@ -1416,6 +1417,24 @@ GATE: scripts/test-search-live-portions.mjs (cards that count who looks at them,
 **The rule.** A reading carries the time it was heard, not the time it was told again; it goes only over an older one; and what cannot say when it was heard is no reading.
 
 GATE: scripts/test-usage-repaint.mjs, scripts/test-usage-repaint-windows.mjs and scripts/test-usage-repaint-owners.mjs (the account link; whose five hours: its ②; the real tool as a child on a placed clock, scripts/lib/usage-terminal.mjs; a RED for each rule); test-usage-probe-log §5 ④k (the paired machine's file, the hub's real route); the scenes of the older suites that stand for an answer state its totals (scripts/lib/status-line-answer.mjs).
+
+## ITS CLOCK RAN FAST: A PAIRED MACHINE'S FILE IS STAMPED BY ITS OWN CLOCK (row B-8119, lane bl-accounts, 2026-12-27)
+
+**What happened** (by reading; nobody reported it). Claude Code's status line on a paired machine files each reading there, stamped by that machine's clock. Pressing ⟳ on the machine's row brings those files, and the hub lays each over its own row where it is newer. With a clock two hours ahead the figure was dated two hours from now: the row said «just now» for two hours, and in that time every true reading, the vendor's own answer among them, was older than it and was dropped.
+
+**Why not simply «no later than now».** Held to now, a file stamped ahead is new at EVERY press until its time has come: the same old figure would go over the reading heard a minute before. Its time has to be the time it was heard.
+
+**The cure.** Only where a file's time lies ahead of now (by more than 2 s), that machine is asked its time (`clockAhead`, src/hosts.js): its agent's `sysinfo` says it, else `date` through the shell. What it is ahead by is taken off every time in its files, whatever the field is called and however deep it lies (`reclocked`, src/quota-model.js: a number of milliseconds over 1e12; a reset is known by its name, and is the vendor's time, not that clock's). A machine once found fast is asked at each press, because an older file of it lies before now and is dated wrongly all the same. An ordinary machine is asked nothing.
+
+**Where its time does not explain the file** (it does not answer, or its clock was set right after the file was written), nobody knows when the figure was heard: the file is left out, said once in the journal, till that machine writes a new one.
+
+**A row stored before this rule** holds a time ahead. It is no word: the route's comparison and the writer (src/usage-cache-write.js, rows of paired machines alone) hold it to just before the reading that comes in, which therefore goes over it.
+
+**Bounds.** A clock that runs behind moves nothing (its readings lose to later ones, as before; what is known of a clock behind serves the reports of a conversation: src/record-lateness.js `offsetAfter`). A clock less than 2 s ahead: held to now. The machine's time comes to the hub with the delay of the way, so a moved figure may stand a second or so later than it was heard, never earlier. A file of a machine whose clock was set right is believed once its own time has passed, if that machine never wrote another. A row stored with a time ahead says «just now» till its next reading.
+
+**The rule.** Two times are compared only on one clock. A time that lies ahead of now is no time.
+
+GATE: test-usage-probe-log §5 ④k B-8119 (the hub's real route, the machine asked by its agent and by its shell; a RED for: held to now alone, asked only where a time lies ahead, a file nobody can date taken, the stored time believed by the route and by the writer).
 
 ## THE CHANNELS' START WALKED THE INDEX TWICE FOR A HANDFUL OF ROWS (row B-9a2a, 主开发 r17908, lane hub-loop-stalls, 2026-12-26)
 

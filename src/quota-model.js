@@ -356,6 +356,19 @@ const capWindowOf = (l) => windowOfKind(l, '7d') || windowsOf(l).find((x) => x &
 function bucketInstant(b, { scopedAt = null, fileAt = null } = {}) {
   return posNum(b && b.measuredAt) ?? posNum(b && b.asOf) ?? posNum(scopedAt) ?? posNum(fileAt) ?? null;
 }
+/** A READING STAMPED BY ANOTHER MACHINE'S CLOCK (B-8119). Every instant it holds is a number of milliseconds over 1e12, whatever its name; a
+ *  reset, which may lie ahead, is known by its name. `latestInstant` = the latest of them (0 = none); `reclocked` = a copy with each moved by
+ *  `by` ms, and one still later than `over` put at `to` */
+const isInstant = (name, v) => typeof v === 'number' && v > 1e12 && !/reset/i.test(name);
+function latestInstant(o) {
+  let at = 0; for (const [k, v] of Object.entries(o && typeof o === 'object' ? o : {})) at = Math.max(at, isInstant(k, v) ? v : v && typeof v === 'object' ? latestInstant(v) : 0);
+  return at;
+}
+function reclocked(o, { by = 0, over = Infinity, to = over } = {}) {
+  if (!o || typeof o !== 'object') return o;
+  const one = (k, v) => (isInstant(k, v) ? (v + by > over ? to : v + by) : reclocked(v, { by, over, to }));
+  return Array.isArray(o) ? o.map((v, i) => one(String(i), v)) : Object.fromEntries(Object.entries(o).map(([k, v]) => [k, one(k, v)]));
+}
 /** TWO MARKS OF A FILE'S WINDOWS, by lane (lane bl-accounts, 主开发 r18190). `undatedAt` {lane: ms} = nobody knows since when its figure stands
  *  (src/server/usage-answer.js writeOldAnswer): it names the time the figure was laid at, so it ends by itself with the lane's next one.
  *  `fellAt` {lane: its reset, s} = a reading showed this window fall before its reset (resetsSeen): a figure of unknown time is not ahead of
@@ -2128,7 +2141,7 @@ module.exports = {
   // windows
   windowState, windowRemaining, minutesOf,
   // the display verdict + the proving spawn's question (lane reset-unproven)
-  windowDisplay, memberProofState, withResetClaim, lanesOfReading, bucketInstant, isUndated, undatedLanes, keepWindowMarks, withoutLanes, laterInstant, lanesMeasured, laneOfBucket, laneOfLimit, statedLanesOf, markRefused, markGuessed, keepRefusals, putBackLanes, markStated, carryStamps, laneText, isLaneKey, resetsSeen, resetsSeenLanes, RESET_SEEN_MIN_DROP,
+  windowDisplay, memberProofState, withResetClaim, lanesOfReading, bucketInstant, latestInstant, reclocked, isUndated, undatedLanes, keepWindowMarks, withoutLanes, laterInstant, lanesMeasured, laneOfBucket, laneOfLimit, statedLanesOf, markRefused, markGuessed, keepRefusals, putBackLanes, markStated, carryStamps, laneText, isLaneKey, resetsSeen, resetsSeenLanes, RESET_SEEN_MIN_DROP,
   // accessors
   limitsOf, windowsOf, windowOfKind, planLimit, limitFor, applicableLimits, limitNamesModel,
   remaining, deadline, bucketReport, countingWindows, isBudgetKind, bucketCounts,

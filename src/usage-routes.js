@@ -662,6 +662,7 @@ const _hostUsage = {};
 // checked FIRST — the plain host pattern would otherwise swallow these files
 // and pollute _hostUsage with bogus host keys.
 const _hostAcctUsage = {};
+const CLOCK_SLACK_MS = 2000, _fastClocks = new Set(), _earlySaid = new Set();   // B-8119: the paired machines whose clock was found ahead of this one; those told once
 // B-ff9d: a host-held file written before 2.369.412 stamped its read 'on-demand' (this hub's own panel). Every 'on-demand' in such a
 // file — at the top or on a limit a later merge kept — was one of the two held legs' reads, so it is read as 'on-demand-held'. A
 // NORMALISER AT LOAD, not a migration: nothing is written; the file keeps its bytes until its next write
@@ -1372,14 +1373,26 @@ app.post('/api/usage/refresh', async (req, res) => {
       if (r?.passive) {
         try {
           fs.mkdirSync(USAGE_CACHE_DIR, { recursive: true });
-          for (const [k, j] of Object.entries(r.passive)) {
-            if (!j?.fetchedAt) continue;
+          // B-8119: THOSE FILES ARE STAMPED BY THAT MACHINE'S CLOCK. A time ahead of this one says it runs fast: it is asked its time, and what it
+          // is ahead by is taken off every stamp. Held to now alone, the same old figure would be new at each press. A machine once found fast is
+          // asked each time. A file still ahead then (the clock was set right behind it, or does not say) is left out: nobody knows when it was heard
+          const early = (j) => quotaModel.latestInstant(j) > Date.now() + CLOCK_SLACK_MS;
+          let lead = 0;
+          if (_fastClocks.has(hid) || Object.values(r.passive).some(early)) {
+            lead = await hosts.clockAhead(hid, { by: pressOfReq(req) }).then((ms) => Math.max(0, ms), () => 0);
+            if (lead > CLOCK_SLACK_MS) _fastClocks.add(hid); else lead = 0;
+          }
+          for (const [k, raw] of Object.entries(r.passive)) {
+            if (!raw?.fetchedAt) continue;
+            const moved = lead ? quotaModel.reclocked(raw, { by: -lead }) : raw;
+            if (early(moved)) { if (!_earlySaid.has(hid)) { _earlySaid.add(hid); console.warn(`[usage] ${hid}: its usage file is dated ahead of this clock and the machine's own time does not explain it — left out until it is not`); } continue; }
+            const j = quotaModel.reclocked(moved, { over: Date.now() });
             const fname = k === '__global__'
               ? 'host-' + hid.replace(/[^\w-]/g, '_') + '.json'
               : /^sub-[\w-]{1,40}$/.test(k) ? `host-${hid.replace(/[^\w-]/g, '_')}-${k}.json` : null;
             if (!fname) continue;
             const hkey = fname.slice(0, -5);
-            let prev = usageWrite.readCacheObject(USAGE_CACHE_DIR, hkey), kept = null;
+            let prev = quotaModel.reclocked(usageWrite.readCacheObject(USAGE_CACHE_DIR, hkey), { over: Date.now(), to: j.fetchedAt - 1 }), kept = null;   // a time ahead in the row is no word
             if (prev?.fetchedAt && prev.fetchedAt >= j.fetchedAt) continue;
             // B-168d: that machine's tool stamps each window with the time it was heard, and its file can hold several. Each time is a
             // write of its own, the oldest first, so a window goes over an older one alone and keeps its time (the write path's merge); at most
