@@ -15,7 +15,7 @@
  * by nobody). After a start of the hub one look finds the programs of all terminals, and each is read once; those without one share a later look, and more of them where one could not be judged (LATER_MS), the last
  * step again and again for as long as the storage gives no answer at all. A terminal whose item stands has its one record read once a minute: a change that nobody told must not leave it there.
  *
- * A PROGRAM THAT KEEPS NO SUCH RECORD BUT TELLS ITS TERMINAL (Codex, unit 3; src/terminal-word.js has the form and what of it is only read; src/backend-caps.js `terminalWord` says whose words count): the terminal's own
+ * A PROGRAM THAT KEEPS NO SUCH RECORD BUT TELLS ITS TERMINAL (Codex, unit 3; src/terminal-word.js has the form, what of it is measured and what only read; src/backend-caps.js `terminalWord` says whose words count): the terminal's own
  * wrapper keeps what was said, on this computer whatever machine the program runs on, and its record is read here as the other is: at the terminal's first look, HEARD_MS after a word was heard, twice more behind each attach
  * (ATTACH_MS: a word may have been said, or written, just before anybody listened), and once more before an item is filed. What was heard says WHEN to read, and that the record is not behind it; the record says what
  * stands, and since when: so a hub that starts anew finds the same wait. A wrapper from before that keeps nothing: then what this hub heard since its attach counts, of a terminal of this computer alone (elsewhere the link
@@ -147,6 +147,7 @@ function create({ activeSessions, standing = () => require('./window-standing.js
     const app = tells(s); if (!stands(id, s) || !app) return;
     const k = of(s), rec = await askOf(hangsTold, id, () => sidecar(id)); if (!stands(id, s) || stopped) return;
     const older = !!rec && rec.told === undefined, unread = !rec || (!older && !P.holds(rec.told, k.heard, app)), told = older ? (s.host ? null : k.told) : rec && rec.told, says = unread || (older && !told) ? undefined : P.saysIn(told, app);
+    if (says && says.part) { if (k.part && k.part.of === says.part) says.at = k.part.at; k.part = { of: says.part, at: says.at }; } else if (says !== undefined) k.part = null;   // (the questions of one start come one behind the other, each with a time of its own: one wait, since the first)
     k.says = says || null;
     if (says === undefined) {   // not known now, and no end of a wait. A record that could not be read, or is behind what was heard, is asked again; what nobody knows is over with the next word
       if (unread) askAgain(id, s, k);

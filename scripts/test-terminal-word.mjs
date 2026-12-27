@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // WHAT A PROGRAM TELLS ITS TERMINAL OF ITSELF (row B-1c52, unit 3): a Codex terminal says in the list whether it works, waits for the person or rests, and one that waits is told in For you, as a Claude one is.
-// Codex says it in its output, in one line that a terminal does not draw (OSC 7501). THE LINES HERE ARE MADE UP, after the form as it is READ in Codex's public source; no real Codex ran for them, and where a leg says «published»
-// that is what it means. The form and the table are src/terminal-word.js (pure), the record is the terminal wrapper's (data/bin/pty-wrapper.js), the reading and the item src/server/terminal-says.js.
+// Codex says it in its output, in one line that a terminal does not draw (OSC 7501). MEASURED: ⑫ plays what Codex 0.177.3 was recorded saying, offline, with its own times (scripts/fixtures/codex-terminal-words.json). The scenes of the other
+// parts are made up, in that same form; what only Codex's public source says (`auth`, an update at the start, the versions before the kind) is called «published» where a leg names it. No Codex runs here. The form and the table are src/terminal-word.js (pure), the record is the terminal wrapper's (data/bin/pty-wrapper.js), the reading and the item src/server/terminal-says.js.
 //   ① the form, and what is no word · ② a stream in pieces · ③ a question beside a program that rests · ④ whose words count · ⑤ the list and the item · ⑥ a hub that starts anew · ⑦ a road that was cut
-//   · ⑧ a flood, a record that is behind, a word that nobody listened to · ⑨ a wrapper from before this, a record that cannot be read · ⑩ the terminal's own lines · ⑪ the real wrapper, over a stand-in terminal
+//   · ⑧ a flood, a record that is behind, a word that nobody listened to · ⑨ a wrapper from before this, a record that cannot be read · ⑩ the terminal's own lines · ⑪ the real wrapper, over a stand-in terminal · ⑫ as it was recorded
 // Where a leg says RED, a copy of the product without that rule ran beside it and did it wrong. No agent program is started, and no leg waits by the wall clock.
 // Run: node scripts/test-terminal-word.mjs
 import { anchored, scratchDir } from './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
@@ -25,7 +25,7 @@ const hubOver = (a, b, tag) => hubWith("require('../terminal-word.js')", `requir
 const scratch = scratchDir('terminal-word'); process.on('exit', () => { try { fs.rmSync(scratch, { recursive: true, force: true }); } catch { } });
 const MIN = 60 * 1000, quiet = () => { const one = () => { }; return { log: one, warn: one, error: one }; };
 
-/** the published lines */
+/** the lines, in the published form */
 const say = (state, { kind = null, id = null, app = 'codex' } = {}) => `\x1b]7501;state=${state}:app=${app}${kind ? `:kind=${kind}` : ''}${id ? `:id=${id}` : ''}\x1b\\`, clear = (id = null) => `\x1b]7501;state=clear${id ? `:id=${id}` : ''}\x1b\\`;
 const WORKS = say('working'), RESTS = say('idle'), ASKS = say('blocked', { kind: 'permission' }), QUESTION = say('blocked', { kind: 'question' }), HOOKS = say('blocked', { kind: 'permission', id: 'startup/hooks' });
 const shown = (v) => (v ? (v.kind ? `${v.is} ${v.kind}` : v.is) : v === undefined ? 'not known' : 'nothing');
@@ -225,5 +225,36 @@ process.on('disconnect', () => process.exit(0));
   ok(told(lost) === 'waiting permission' && !lost.seen.some((x) => /7501/.test(x.t)) && lost.seen.some((x) => /connection lost/.test(x.t)) && told(back) === 'waiting permission' && key.typed === 'y' && told(again2) === 'nothing' && again2.seen[0]?.t === '\x1b]7501;state=clear:app=codex\x1b\\' && told(on) === 'working',
     'a cut link: a question that nobody answered stands through it; a key went to the program, and the link is cut again: it is taken back, in the output too, and the next word counts', { lost: lost.seen.map((x) => x.t), then: again2.seen.map((x) => x.t), words: [told(lost), told(back), told(again2), told(on)] });
   const bare = await start(MC.write(WRAP, anchored(read(WRAP), "'terminal-word.js'", "'terminal-word-that-is-not-there.js'", 'no-file'), 'no-file')), r = await bare.ask({ says: ASKS }); await bare.end(); ok(!!r && r.seen.length === 1 && r.record && !('told' in r.record), 'a tree without the reader: the terminal runs as before, and its record says nothing of this', r);
+}
+
+console.log('— ⑫ AS IT WAS RECORDED');
+{
+  const SEEN = JSON.parse(read('scripts/fixtures/codex-terminal-words.json')), osc = (w) => `\x1b]7501;${w}\x1b\\`, find = (run, re) => osc(SEEN.runs[run].find(([, w]) => w && re.test(w))[1]);
+  // what each word means in the list, written out by hand; a word behind which the next comes sooner than the hub reads is not looked at
+  const means = (w) => (/state=clear/.test(w) ? null : /state=working/.test(w) ? 'working' : /state=(idle|done|error)/.test(w) ? 'idle' : /kind=permission/.test(w) ? 'waiting permission' : /kind=question/.test(w) ? 'waiting input' : 'no such word');
+  const press = (w, s) => { s.wrap.key(); s._userInputAt = w.clk.now(); }, wrong = [], kinds = new Set(); let looked = 0;
+  for (const [run, said] of Object.entries(SEEN.runs)) {
+    const w = world(), s = w.open('t1'); await w.start(); let t = 0; const upTo = async (ms) => { await w.settle(Math.max(0, ms - t)); t = Math.max(t, ms); };
+    for (const [i, [ms, word]] of said.entries()) {
+      await upTo(ms); if (!word) { press(w, s); continue; }
+      await w.says('t1', osc(word), 0); const next = said.slice(i + 1).find(([, x]) => x); if (next && next[0] - ms <= HUB.HEARD_MS + 1) continue;
+      await upTo(ms + HUB.HEARD_MS + 1); looked++; kinds.add(String(means(word))); if (w.word('t1') !== means(word)) wrong.push([run, ms, word, w.word('t1')]);
+    }
+    if (w.items().length) wrong.push([run, w.items()]);
+  }
+  ok(wrong.length === 0 && looked === 35 && kinds.size === 5, 'five runs of Codex 0.177.3, word by word at their own times: the list says of each what it means, and no item comes before its minute', { wrong, looked, kinds: [...kinds] });
+  const words = SEEN.pieces.map((st) => { const text = st.map(([, x]) => x).join(''), whole = P.reader().feed(text), r = P.reader(), came = st.flatMap(([, x]) => r.feed(x)); let cuts = 0; for (let i = 1; i < text.length; i++) { const c = P.reader(); if (same([...c.feed(text.slice(0, i)), ...c.feed(text.slice(i))], whole)) cuts++; } return same(whole, came) && cuts === text.length - 1 ? whole : ['not the same']; });
+  ok(same(words, [['state=working:app=codex'], ['state=blocked:app=codex:kind=permission']]), 'two stretches of its real output, with what it draws and its title around the word: read whole, in its own pieces, and cut at any letter', words);
+  // the two pages of a start: 46 ms between them, one wait
+  const pages = async (BY, stay) => {
+    const w = world({ BY }), s = w.open('t1'), a = [find('trust', /blocked.*trust/), find('trust', /clear.*trust/), find('trust', /blocked.*hooks/), find('trust', /clear.*hooks/)]; await w.start(); await w.says('t1', a[0]); await w.settle(stay); press(w, s);
+    await w.says('t1', a[1], 0); await w.settle(46); await w.says('t1', a[2]); const soon = [w.word('t1'), w.items().join()]; await w.settle(50 * 1000); const before = w.items().join(); await w.settle(MIN); const then = w.items().join(); press(w, s); await w.says('t1', a[3], 0); await w.settle(29); await w.says('t1', RESTS); return [...soon, before, then, w.word('t1'), w.items().join()];
+  };
+  const two = hubWith('if (k.part && k.part.of === says.part) says.at = k.part.at; ', '', 'two-waits'), long = await pages(HUB, MIN + 1000), quick = await pages(HUB, 3000), red = await pages(two, MIN + 1000);
+  ok(same(long, ['waiting permission', 'open', 'open', 'open', 'idle', 'done:wait-over']) && same(quick, ['waiting permission', '', '', 'open', 'idle', 'done:wait-over']) && red[1] === 'done:wait-over' && red[3].includes('open'),
+    'a start that asks twice, 46 ms between its pages: one wait and one item, from the first page to the answer of the last (RED: the first page\'s item goes, and a second one comes a minute later)', { long, quick, red });
+  // two asks one behind the other: 55 ms of work between them, two waits
+  const w = world(), s = w.open('t1'), ask = find('asks', /blocked/), work = find('asks', /working/); await w.start(); await w.says('t1', ask); await w.settle(MIN + 1000); const first = w.items().join(); press(w, s); await w.says('t1', work, 0); await w.settle(55); await w.says('t1', ask); const soon = w.items().join(); await w.settle(55 * 1000); const early = w.items().join(); await w.settle(6000);
+  ok(first === 'open' && soon === 'done:wait-over' && early === soon && same(w.items().sort(), ['done:wait-over', 'open']) && w.word('t1') === 'waiting permission', 'two asks one behind the other, 55 ms of work between them: the second is a wait of its own, with a minute of its own', { first, soon, early, then: w.items() });
 }
 report();

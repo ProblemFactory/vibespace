@@ -5,8 +5,11 @@
  *     ESC ] 7501 ; state=<working | blocked | idle | done | error> : app=<name> [: kind=<permission | question | auth>] [: id=<a part of it>] ESC \
  *     ESC ] 7501 ; state=clear [: id=<that part>] ESC \
  *
- * READ, NOT MEASURED: the form, and when a word is said, are read in Codex's public source (0.163.0 to 0.177.3; the kind since 0.164.0). Codex says each state once, to any terminal, unasked, and does not say it again as
- * it draws anew (only as it takes the terminal back from an editor that it opened). Its questions at a start (trust, hooks, an update) are parts of their own beside the root word, blocked while they stand and cleared after; `clear` without an id takes the root's word back alone.
+ * MEASURED of Codex 0.177.3 in a terminal, offline (row B-1c52, 主开发 r18560; the words with their times: scripts/fixtures/codex-terminal-words.json). It says each state once, unasked, each in a piece of output of its own, and not again as it
+ * draws anew. `done` at a turn's end, `idle` with the first letter behind it, and at once where a turn or an ask is ended with Esc; `error` for a request that was refused; `clear` as an editor of its own takes the terminal, and at its end. Its
+ * questions at a start (trust, hooks) are parts with an id, blocked while they stand and cleared after, one behind the other; till the last is answered it has no main word. The word comes about a second before the dialog is drawn.
+ * READ ALONE, in its public source: `auth`, the start's question about an update, the versions before (the word since 0.163.0, its kind since 0.164.0), that `clear` without an id takes the main word back alone. NOT SEEN: one that was started through
+ * its background server, tmux.
  *
  * WHO KEEPS IT: the terminal's wrapper (data/bin/pty-wrapper.js), which hears every byte and outlives the hub, in its own record: `told`, the words that stand now. Whose words count, src/backend-caps.js says
  * (`terminalWord`), and what follows from one is src/server/terminal-says.js. A program inside the terminal can print the same line: the word is shown, it reminds, and nothing acts by it.
@@ -73,10 +76,10 @@ const STATE = Object.freeze({ working: 'working', blocked: 'waiting', idle: 'idl
 /** the kinds of src/terminal-says.js WAITS: a permission, an answer. A wait whose kind is not told, or not known, waits all the same */
 const KIND = Object.freeze({ permission: 'permission', question: 'input', auth: 'input' });
 const inTable = (table, word) => (typeof word === 'string' && Object.hasOwn(table, word) ? table[word] : null);
-/** WHAT PROGRAM `app` SAYS NOW, as src/terminal-says.js saysOf has it: { is, kind, at } · null: it says nothing · undefined: it said something that nobody knows (what stood before is not over by that) */
+/** WHAT PROGRAM `app` SAYS NOW, as src/terminal-says.js saysOf has it: { is, kind, at, part? } · null: it says nothing · undefined: it said something that nobody knows (what stood before is not over by that) */
 function saysIn(told, app) {
   const mine = (Array.isArray(told) ? told : []).filter((x) => x && x.app === app), root = mine.find((x) => !x.id), at = (x) => (Number.isSafeInteger(x.at) && x.at > 0 ? x.at : null);
-  const waits = [root, ...mine].find((x) => x && x.state === 'blocked'); if (waits) return { is: 'waiting', kind: inTable(KIND, waits.kind), at: at(waits) };   // (a question beside a program that rests)
+  const waits = [root, ...mine].find((x) => x && x.state === 'blocked'); if (waits) return { is: 'waiting', kind: inTable(KIND, waits.kind), at: at(waits), ...(waits.id ? { part: waits.id.split('/')[0] } : {}) };   // (a question beside a program that rests; `part`: which one asks, «startup»)
   if (mine.some((x) => !inTable(STATE, x.state))) return undefined;
   return root ? { is: STATE[root.state], kind: null, at: at(root) } : null;
 }
