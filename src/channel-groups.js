@@ -694,12 +694,12 @@ function reachesReport(group, member, rec) {
 }
 /** ROW B-5418: is it a group of ONE TEAM: the whole team's room, or one its members made among themselves */
 const ofOneTeam = (group) => !!group && (!!group.team || typeof group.person === 'boolean');
-/** …AND WHO TAKES WHAT THE PERSON WRITES THERE NAMING NOBODY (the owner's word, 主开发 r18284): in the whole team's room its lead; in one of its members' own whoever made it, else the lead if that one is in it. A muted member is woken by nothing, so it takes
+/** …AND WHO TAKES WHAT THE PERSON WRITES THERE NAMING NOBODY (the owner's word, 主开发 r18284): in the whole team's room its lead; in one of its members' own whoever made it, else the lead if that one is in it; in one that the person made, where the lead is not, the first of those the person chose. A muted member is woken by nothing, so it takes
  *  nothing either. → a member | null: nobody is woken but whom every message wakes. It is written into the record (`raw.for`), for by the time somebody reads it another may lead */
 function takerOf(group, lead = null) {
   if (!ofOneTeam(group)) return null;
   const may = (id) => { const m = id ? memberOf(group, id) : null; return m && m.notify !== 'mute' ? m.member : null; };
-  return (group.team ? null : may(group.createdBy)) || may(lead);
+  return (group.team ? null : may(group.createdBy)) || may(lead) || (!group.team && group.createdBy === OWNER ? (group.members.find((m) => m.notify !== 'mute') || {}).member || null : null);
 }
 
 /**

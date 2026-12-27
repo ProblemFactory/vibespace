@@ -2435,7 +2435,7 @@ console.log('§bl-msg B-3e61 a message arrives whole — the value masked, the r
   // RED CONTROLS (patched copies of the engine through the SAME drive)
   const M = mutantCopies('blmsg-ge', REPO);
   const LATE = 'const body = belt.maskForSink(given, { dataDir, message: true, said: masked, mentions: mw });';
-  ok(src.split(LATE).length === 2 && src.split('message: true').length === 4, 'the controls find their lines (the post\'s mask, the three MESSAGE-mode asks)');
+  ok(src.split(LATE).length === 2 && src.split('message: true').length === 5, 'the controls find their lines (the post\'s mask, the four MESSAGE-mode asks: three of its words, one of the files a report names)');
   const late = await drive('blmsg-late', M.load('src/server/groups-engine.js', editAnchor(src, LATE, 'const body = given;', "src/server/groups-engine.js"), 'late-mask'));
   ok(gateOf(late.p.ok) && late.atB !== '@beta' && !(late.p.masked || []).length, 'RED CONTROL (the mask only at the append, after the @-scan): the @ place misses its @ and the answer names nothing — the SEND legs go red', JSON.stringify(late.atB));
   const lineMode = await drive('blmsg-line', M.load('src/server/groups-engine.js', editAnchor(src, 'message: true', 'message: false', "src/server/groups-engine.js", 'join'), 'line-mode'));

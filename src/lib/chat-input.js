@@ -2208,6 +2208,12 @@ export class ChatInput {
   setStash(summary, opts = {}) { this._stashArgs = [summary, opts]; this._stashStrip?.set(summary || null, { ...opts, steers: this._sendModes().enterDoor === 'steer' }); }   // B-02a3: the group press follows this composer's own Enter door
   /** piece 7 rule 3: `{key, params:{what}, at, seen?}` | null — what a delivery started this conversation again for (./resumed-line.js) */
   setResumedBy(line) { this._resumedLine?.set(line); }
+  /** row B-5418: the conversation is of a team (`at`: ./sidebar-team.js _teamAtBox | null). What is typed here its lead can read, and that is said at the box, with the way to the team's talk. The line is made for the first team it stands in: a chat of no team has none */
+  setTeam(at) {
+    let el = this._teamLine; if (!at) { if (el) el.hidden = true; return; }
+    if (!el) { el = this._teamLine = document.createElement('div'); el.className = 'chat-team-line'; el.setAttribute('role', 'note'); const go = document.createElement('button'); go.type = 'button'; go.textContent = t('To the team’s talk'); go.onclick = () => this._teamAt?.open(); el.append(document.createElement('span'), go); this._textarea.closest('.chat-input-wrap').before(el); }
+    this._teamAt = at; el.hidden = false; const words = at.lead ? t('Whether you write to the lead here or in the team’s talk is the same.') : t('The lead of its team can read what you write here.'); if (el.firstChild.textContent !== words) el.firstChild.textContent = words;
+  }
   /** lane agent-window-no-pop: `{key, title, open}` — the card an agent's window leaves (src/lib/agent-card.js). */
   showAgentCard(card) { return this._agentCards?.show(card) || null; }
 

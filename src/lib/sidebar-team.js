@@ -2,11 +2,13 @@
 // unfolds them below it. A team that belongs to a group is drawn in that group's block, before the group's own conversations; one that belongs to none is a block of its own (./team-model.js blocksOf says which).
 // The cards are the list's own cards: what a conversation shows and does there, it shows and does here. A member that waits for the person is said on the lead's card while the team is folded. A turn that begins or a question
 // that is left redraws no list: what the lead's card says of its members is written anew by itself (_teamsNow).
+// A PRESS ON SUCH A CARD OPENS THE TEAM'S TALK (./team-talk.js): the lead's in the room of all, a member's in its own, where its chat is a press away. How much is new there stands on the lead's card.
 import { t as tr } from './i18n.js';
 import { showConfirmDialog, showToast } from './utils.js';
 import { track } from './telemetry-client.js';
 import { sameConversation, liveIdOf } from '../task-membership.js';
 import { blocksOf, doesNow, isTeam, lineOf, turnOf } from './team-model.js';
+import { newsOf, roomsOf } from './team-rooms.js';
 
 const foldKey = (id) => 'team:' + id;
 /** a row by the name the list highlights it by (sidebar.js highlightSession) */
@@ -56,14 +58,21 @@ export function installSidebarTeam(Sidebar) {
     const lines = card.querySelector('.session-card-lines'), head = div('team-head');
     // (the marks stand on the team's own lines, which wrap: beside the name they took all of its room in a list of the usual width)
     if (lead) head.appendChild(chip('badge-team-lead', tr('Lead'), tr('It opens, directs and ends the members of this team'))); head.appendChild(div('session-card-sub team-name', tr('Team: {team}', { team: team.title }))); lines?.appendChild(head);
-    const row = div('team-row'), fold = button('team-fold', '', () => this._teamFold(team.id, !open)); let waits = null;
+    const row = div('team-row'), fold = button('team-fold', '', () => this._teamFold(team.id, !open)), marks = {}, mark = (cls, words, tip) => { const had = marks[cls]; if (!words) { had?.remove(); delete marks[cls]; } else if (!had) fold.after(marks[cls] = chip(cls, words, tip)); else { if (had.textContent !== words) had.textContent = words; if (had.dataset.tip !== tip) had.dataset.tip = tip; } };
     el._teamNow = () => {
-      const line = this._teamLine([...members, ...hidden]), of = !line.n ? tr('No members yet') : line.busy ? tr('Members: {n}, at work: {m}', { n: line.n, m: line.busy }) : tr('Members: {n}', { n: line.n }), words = hidden.length ? `${of} · ${tr('hidden by the filter: {n}', { n: hidden.length })}` : of, tip = !open && line.waits ? tr('Members that wait for you: {n}', { n: line.waits }) : '';
-      if (fold.textContent !== words) fold.textContent = words; if (!tip) { waits?.remove(); waits = null; } else if (!waits) fold.after(waits = chip('badge-team-waits', tr('waits for you'), tip)); else if (waits.dataset.tip !== tip) waits.dataset.tip = tip;
+      const line = this._teamLine([...members, ...hidden]), of = !line.n ? tr('No members yet') : line.busy ? tr('Members: {n}, at work: {m}', { n: line.n, m: line.busy }) : tr('Members: {n}', { n: line.n }), words = hidden.length ? `${of} · ${tr('hidden by the filter: {n}', { n: hidden.length })}` : of, told = newsOf(roomsOf(this._teamTalks() || {}, team));
+      if (fold.textContent !== words) fold.textContent = words; mark('badge-team-waits', !open && line.waits ? tr('waits for you') : '', tr('Members that wait for you: {n}', { n: line.waits })); mark('badge-team-news', told ? String(told) : '', tr('New lines in the team’s talk: {n}', { n: told }));
     };
     fold.setAttribute('aria-expanded', String(open)); row.append(fold, button('team-go', tr('Open the team'), () => this.app.openTeam?.(team.id))); lines?.appendChild(row); el._teamNow();
-    row.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); this._showTaskContextMenu(e.clientX, e.clientY, team.id); });
+    if (lead) this._cardTalks(card, lead, team.id, 'all'); row.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); this._showTaskContextMenu(e.clientX, e.clientY, team.id); });
     el.appendChild(card); if (open) el.appendChild(this._teamMembers(faces)); if (drop) drop(el, team.id, card); return el;
+  };
+  /** what the page knows of the teams' talks (./team-feed.js), or null; whatever is new there is said on the cards at once */
+  proto._teamTalks = function () { const feed = this.app.teamTalks; if (!feed) return null; if (this._heardTalks !== feed) { this._heardTalks = feed; feed.on(() => this._teamsNow()); } return feed.now(); };
+  /** A CARD'S PRESS OPENS THE TALK, in `room`. It stays the ordinary press for a member that runs in a terminal, for one that has no id of its own yet, and where the person chose what a press does in Settings */
+  proto._cardTalks = function (card, s, id, room) {
+    if (!this.app.openTeamTalk || String(room).startsWith('webui:') || (room !== 'all' && s.status !== 'stopped' && !(s.status === 'live' && s.webuiMode === 'chat')) || (this.app.settings?.get('sessionCard.clickBehavior') ?? 'focus') !== 'focus') return;
+    card.onclick = () => this.app.openTeamTalk(id, { room }); card.title = '';
   };
   /** WHAT THE LEADS' CARDS SAY, as it is now: asked for at each list of what runs and each change of For you (sidebar.js, user-todos-panel.js), for neither draws the list again */
   proto._teamsNow = function () { for (const el of this.listEl?.querySelectorAll('.team-block') || []) el._teamNow?.(); };
@@ -72,7 +81,7 @@ export function installSidebarTeam(Sidebar) {
     const box = div('team-kids'), said = team.led.members || [];
     for (const s of members) {
       const m = said.find((x) => sameConversation(x.key, this._memberKey(s))), words = m && m.for;
-      try { const card = this._buildSessionCard(s, { showCwd: !words, group: team.id }); if (words) { const sub = div('session-card-sub team-for', words); sub.dataset.tip = words; card.querySelector('.session-card-lines')?.appendChild(sub); } box.appendChild(card); }
+      try { const card = this._buildSessionCard(s, { showCwd: !words, group: team.id }); this._cardTalks(card, s, team.id, this._memberKey(s)); if (words) { const sub = div('session-card-sub team-for', words); sub.dataset.tip = words; card.querySelector('.session-card-lines')?.appendChild(sub); } box.appendChild(card); }
       catch (e) { try { track('error', 'sidebar-team-card', String((e && e.name) || 'an error')); } catch { /* one card, not the list */ } }
     }
     if (!members.length) box.appendChild(div('empty-hint', hidden.length ? tr('Its members are hidden by the filter above this list.') : lead ? tr('Say the first word to the lead and it sets to work.') : tr('No members yet')));
@@ -116,6 +125,13 @@ export function installSidebarTeam(Sidebar) {
   proto._leadAsks = function (id, rowOrKey) {
     const teams = this._teamsLedBy([rowOrKey]).filter((g) => g.id === id); if (!teams.length) return null;
     return showConfirmDialog({ title: tr('Take the lead out of its team'), message: this._leadAwayWords(teams), confirmText: tr('Take out') });
+  };
+
+  /** …and at the box of a team's own chat it is said that its lead reads what is typed there, with the press that leads to the talk (./chat-input.js setTeam). `sid`: the window's running session → { lead, open() } | null: it is of no team */
+  proto._teamAtBox = function (sid) {
+    const s = this.app.openTeamTalk ? (this._allSessions || []).find((x) => x.webuiId === sid) : null, key = s && this._memberKey(s); if (!key || key.startsWith('webui:')) return null;
+    const team = (this._tasks || []).find((g) => isTeam(g) && !g.archived && [g.led.lead, ...(g.led.members || []).map((m) => m.key)].some((k) => k && sameConversation(k, key)));
+    return team ? { lead: !!team.led.lead && sameConversation(team.led.lead, key), open: () => this.app.openTeamTalk(team.id, { room: key }) } : null;
   };
 
   /** THE TEAM THAT HAS THIS CONVERSATION, opened with the block it stands in, so its card is there to be shown (sidebar.js _openFolderOf) → true when a team of this list has it */

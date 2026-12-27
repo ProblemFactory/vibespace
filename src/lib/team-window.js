@@ -23,7 +23,18 @@ const option = (value, words, { on = false, off = false } = {}) => `<option valu
 const press = (act, words, cls = '') => `<button type="button" class="agent-btn ${cls}" data-act="${act}">${escHtml(words)}</button>`;
 /** a conversation of this page's list by its key, and how the list calls it */
 const rowOf = (sidebar, key) => (sidebar._allSessions || []).find((s) => sameConversation(sidebar._memberKey(s), key)) || null;
-const nameOf = (app, m) => { const s = rowOf(app.sidebar, m.key); return (s && rowContext(app, s).displayName) || m.name || m.key; };
+export const nameOf = (app, m) => { const s = rowOf(app.sidebar, m.key); return (s && rowContext(app, s).displayName) || m.name || m.key; };
+
+/** WHAT THE PAGE'S LIST SAYS OF THE CONVERSATION `key` NOW → { does (./team-model.js doesNow), turns: its turn runs, asks: its open questions, at: 'live' | 'terminal' | 'stopped' | '' where this page does not have it, webuiId } */
+export function stands(app, key) {
+  const sidebar = app.sidebar, s = rowOf(sidebar, key); if (!s) return { does: null, turns: false, asks: 0, at: '', webuiId: null };
+  const id = liveIdOf(s), w = id && (sidebar._webuiSessions || []).find((x) => x.id === id), runs = s.status === 'live' || s.status === 'tmux', asks = app.sessionAsks?.count?.(s) || 0, chat = s.status === 'live' && (w ? w.mode : s.webuiMode) === 'chat';
+  return { does: doesNow({ runs, turn: turnOf(w), state: sidebar.getSessionStatus(s)?.state, asks }), turns: !!w && w.mode === 'chat' && w.turn === 'running', asks, at: chat ? 'live' : runs || s.status === 'external' ? 'terminal' : 'stopped', webuiId: id || null };
+}
+/** its own window, as its card opens it */
+const openRow = (app, s) => { const c = rowContext(app, s); return s.status === 'stopped' ? runCommand('session.viewHistory', c) : s.status === 'tmux' ? runCommand('session.viewTmux', c) : s.webuiId && !s.runsIn ? runCommand('session.focusWindow', c) : enterRow(app, s, c.displayName); };
+/** …of the conversation `key`, or it is said that this page does not have it */
+export function openChatOf(app, key, name = '') { const s = rowOf(app.sidebar, key); if (s) return openRow(app, s); showToast(t('“{name}” is not on this page’s list of conversations now', { name: name || key }), { type: 'error' }); return undefined; }
 
 /**
  * WHO LEADS IT, ASKED AND CHANGED. `facts`: the team as GET /api/teams/:id gave it; `pick`: the key that is chosen as the question opens. A new conversation is started in the form of every start and leads once it runs;
@@ -173,7 +184,7 @@ export function openTeam(app, id, { syncId, tab } = {}) {
     if (name === 'swap') return once(() => askLead(app, facts)); if (name === 'lead') return once(() => (facts.lead ? askLead(app, facts, key) : setLead(app, facts, key)));
     const s = key && rowOf(sidebar, key); if (!s && key && name === 'archive') return void sidebar.toggleArchive(key);   // (it ended before its first turn, so its program kept no record and no list has it: it is archived by its name)
     if (!s) return key ? void showToast(t('“{name}” is not on this page’s list of conversations now', { name: nameOf(app, facts.members.find((m) => m.key === key) || { key }) }), { type: 'error' }) : undefined; const c = rowContext(app, s);
-    if (name === 'open') return s.status === 'stopped' ? runCommand('session.viewHistory', c) : s.status === 'tmux' ? runCommand('session.viewTmux', c) : s.webuiId && !s.runsIn ? runCommand('session.focusWindow', c) : enterRow(app, s, c.displayName);
+    if (name === 'open') return openRow(app, s);
     if (name === 'resume') return app.resumeSession(s.sessionId, s.cwd, c.customName || s.name, { ...c.agentOpts });
     await runCommand(COMMAND[name], c); return undefined;
   }

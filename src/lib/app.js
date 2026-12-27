@@ -69,6 +69,8 @@ import { installOpenWith } from './open-with.js'; // §7.9: app.openWithDesktopA
 import { openBrowserLive as openBrowserLiveFn, openBrowserLiveBeside as openBrowserLiveBesideFn, installBrowserLive } from './browser-live-window.js'; // agent browser P2 (§4.4): the live view window; P7 (§4.6): auto-bind
 import { openTaskDetail as openTaskDetailFn } from './task-detail.js';
 import { openTeam as openTeamFn } from './team-window.js'; // row B-5418: a team's own page
+import { openTeamTalk as openTeamTalkFn } from './team-talk.js'; // …and its talk with the person
+import { teamFeed } from './team-feed.js';
 import { openTaskLog as openTaskLogFn } from './task-log.js';
 import { openUsageWindow } from './usage-window.js';
 import { openJobsWindow, openInteractWindow } from './jobs-panel.js';
@@ -2845,6 +2847,8 @@ class App {
 
   openTaskDetail(taskId, opts) { return openTaskDetailFn(this, taskId, opts); }
   openTeam(teamId, opts) { return openTeamFn(this, teamId, opts); }
+  openTeamTalk(teamId, opts) { return openTeamTalkFn(this, teamId, opts); }
+  get teamTalks() { return teamFeed(this); }   // asked for by a page that has a team, and by no other
   openTaskLog(taskId, opts) { return openTaskLogFn(this, taskId, opts); }
   openUsage(opts) { return openUsageWindow(this, opts || {}); }
   openJobs(opts) { return openJobsWindow(this, opts || {}); }

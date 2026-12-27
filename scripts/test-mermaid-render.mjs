@@ -147,7 +147,7 @@ const NO_DIAGRAM = {
 };
 // (lane foryou-honest P1-2: the For-you window draws an item's words as plain text through the tray's renderer — no markdown
 // parse there any more, so no fence to draw: the census would list it the moment it parsed markdown again)
-const WANT_DRAW = ['src/lib/chat-renderers.js', 'src/lib/code-editor.js', 'src/lib/file-viewer.js', 'src/lib/jobs-panel.js'];
+const WANT_DRAW = ['src/lib/chat-renderers.js', 'src/lib/code-editor.js', 'src/lib/file-viewer.js', 'src/lib/jobs-panel.js', 'src/lib/last-words-view.js'];
 function mdCensus(files, readF) {
   const out = { draws: [], listed: [], unlisted: [] };
   for (const f of files) {

@@ -38,6 +38,7 @@ const ROWS = [
   ['channel-window.js', "t('Write a message — it is sent at once, as you')", A, 1, 'the channel composer (a direct send / a reply)'],
   ['channel-window.js', 'Message the group as You', A, 1, 'the group composer'],
   ['channel-thread-pane.js', 'Reply in thread…', A, 1, 'the thread reply'],
+  ['team-private-room.js', "ta.dataset.teamTalk = '1'", A, 1, 'what the person writes to one member of a team (row B-5418)'],
   ['channel-webhook.js', 'chan-wh-text', A, 1, 'a message to a path\'s callers'],
   ['channel-group-dialogs.js', 'chan-group-context', A, 1, 'a new group\'s opening context (the first thing each member reads)'],
   ['channel-outbox.js', 'chan-prop-edit', A, 1, 'an agent\'s drafted reply, edited before it goes'],

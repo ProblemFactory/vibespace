@@ -1086,6 +1086,12 @@ button.resumed-sheet-item:hover { background: var(--hover-overlay); }
 .resumed-sheet-name { min-width: 0; overflow-wrap: anywhere; }
 .resumed-sheet-more { margin-left: auto; flex: none; max-width: 50%; font-size: 12px; color: var(--text-dim); }
 @media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) { .resumed-sheet-item { min-height: 44px; } }
+/* a chat of a team's: who else reads what is typed here, and the way to the team's talk (chat-input.js setTeam) */
+.chat-team-line { box-sizing: border-box; padding: 0 4px 3px; font-size: 11px; color: var(--text-dim); overflow-wrap: anywhere; }
+.chat-team-line[hidden] { display: none; }
+.chat-team-line button { border: 0; background: transparent; margin-left: 8px; padding: 1px 0; font: inherit; color: var(--accent); cursor: pointer; }
+.chat-team-line button:hover { text-decoration: underline; }
+@media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) { .chat-team-line button { min-height: 44px; } }
 .chat-stash-icon { display: inline-flex; flex-shrink: 0; color: var(--accent); }
 .chat-stash-icon svg { width: 12px; height: 12px; }
 .chat-stash-text { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* basis 0 (the .197 integration): the strip WRAPS for its details list, so an auto basis wrapped the button onto a 2nd line on a phone — the text yields and ellipsizes instead */

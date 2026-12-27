@@ -5458,6 +5458,62 @@ label.mounts-conf-row { display: flex; flex-direction: row; align-items: center;
   .team-fold, .team-go { min-height: 44px; padding: 0 6px; font-size: 13px; }
   .team-w .agent-btn, .team-w-name, .team-w-ask select, .team-w input[type="text"], .team-w input[type="number"], .team-w select, .team-lim-chip, .team-lim .ns-seg button, .team-lim-on, #ns-what button, .ns-team-led .agent-btn { min-height: 44px; font-size: 14px; }
 }
+/* A team's talk window (src/lib/team-talk.js): the rooms at the left, the open one at the right; in a narrow window one of the two at a time. A room that is not open keeps its place and its size, out of sight and out of reach */
+.team-t { container-type: inline-size; position: relative; display: flex; height: 100%; min-height: 0; font-size: 12px; color: var(--text); }
+.team-t-side { width: 200px; flex: none; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--border); }
+.team-t-top { flex: none; padding: 8px 8px 4px; }
+.team-t-new { display: inline-flex; align-items: center; gap: 6px; }
+.team-t-rooms { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 6px 8px; }
+.team-t-room, .team-t-fold { display: block; width: 100%; box-sizing: border-box; padding: 6px 8px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.team-t-room:hover, .team-t-fold:hover { background: var(--bg-hover); }
+.team-t-room.on { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.team-t-l1 { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.team-t-l1 .team-dot, .team-t-pick .team-dot { margin-top: 0; flex: none; }
+.team-t-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-t-l1 .badge-team-news { margin-left: auto; }
+.team-t-room.new .team-t-name { font-weight: 600; }
+.team-t-l2 { display: block; margin-top: 2px; font-size: 11px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-t-l2:empty { display: none; }
+.team-t-fold { margin-top: 6px; color: var(--text-secondary); font-size: 11px; }
+.team-t-fold::before { content: '›'; content: '›' / ""; display: inline-block; width: 10px; transition: transform var(--transition); }
+.team-t-fold[aria-expanded="true"]::before { transform: rotate(90deg); }
+.team-t-said { flex: none; font-size: 11px; font-weight: 400; color: var(--text-dim); }
+.badge-team-news { background: var(--accent); color: var(--accent-fg); flex: none; }
+.team-t-thr { position: relative; flex: 1; min-width: 0; }
+.team-t-pane { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; visibility: hidden; }
+.team-t-pane.on { visibility: visible; }
+.team-t-pane .chanwin-title-row { gap: 6px; }
+.team-t-back { display: none; }
+.team-t-wait { display: none; position: absolute; inset: 0; padding: 24px; }
+.team-t.is-waiting > .team-t-side, .team-t.is-waiting > .team-t-thr { visibility: hidden; }
+.team-t.is-waiting > .team-t-wait { display: block; }
+.team-t-typ { flex: none; padding: 0 12px 4px; font-size: 11px; color: var(--text-dim); }
+.team-t-typ:empty { display: none; }
+.team-t-quote { margin: 2px 0; padding-left: 8px; border-left: 2px solid var(--border); color: var(--text-secondary); font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.team-t-long { max-height: 7.8em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+.team-t-all, .team-t-more { border: 0; background: transparent; padding: 2px 0; font: inherit; font-size: 11px; color: var(--accent); cursor: pointer; text-align: left; }
+.team-t-all:hover, .team-t-more:hover { text-decoration: underline; }
+.team-t-more { align-self: center; padding: 6px 10px; }
+.team-t-unread { margin-bottom: 8px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--yellow, #e5c07b); }
+.team-t-sent { opacity: .65; }
+.team-t-asks { flex: none; max-height: 45%; overflow-y: auto; padding: 6px 12px; border-top: 1px solid var(--border); }
+.team-t-asks[hidden] { display: none; }
+.team-t-picks { display: flex; flex-direction: column; margin-top: 8px; }
+.team-t-pick { display: flex; align-items: center; gap: 8px; padding: 5px 0; font-size: 12px; cursor: pointer; }
+.team-t-pick input { accent-color: var(--accent); flex: none; margin: 0; }
+.team-t-pick .team-t-said { margin-left: auto; min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@container (max-width: 520px) {
+  .team-t-side { width: 100%; border-right: 0; }
+  .team-t-thr { position: absolute; inset: 0; visibility: hidden; }
+  .team-t .team-t-pane { visibility: hidden; }
+  .team-t.in-room .team-t-side { visibility: hidden; }
+  .team-t.in-room .team-t-pane.on { visibility: visible; }
+  .team-t-back { display: inline-flex; }
+}
+@media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) {
+  .team-t-room, .team-t-fold, .team-t-new, .team-t-back, .team-t-pick, .team-t-all, .team-t-more { min-height: 44px; font-size: 14px; }
+  .team-t-back { min-width: 44px; justify-content: center; align-items: center; }
+}
 .task-detail-section { display: flex; flex-direction: column; gap: 4px; }
 .task-detail-label { font-size: 10px; letter-spacing: 0.5px; color: var(--text-dim); display: flex; gap: 6px; align-items: baseline; }
 .task-detail-hint { font-size: 10px; color: var(--text-dim); text-transform: none; letter-spacing: 0; opacity: 0.8; }

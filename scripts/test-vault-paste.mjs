@@ -2039,6 +2039,7 @@ console.log('⑬ THE SURFACES THAT DRAW A LOGIN CARD — a census derived from t
     { id: 'mini-inbox', file: 'user-todos-panel.js', marker: "'ut-mini-popover'", what: 'a conversation\'s title-bar mini inbox (a popover)' },
     { id: 'phone-page', file: 'user-todos-panel.js', marker: "getElementById('phone-home')", what: 'the phone\'s For-you page' },
     { id: 'chat-card', file: 'chat-needs-card.js', marker: 'foryouRows', what: 'the asking chat\'s needs card — at its record, or its attention dock' },
+    { id: 'team-room', file: 'team-private-room.js', marker: 'foryouRows', what: 'the talk with one member of a team alone (row B-5418): what it asks, above the box' },
     { id: 'foryou-window', file: 'inbox-window.js', marker: 'showSecretPasteDialog(', what: 'the For-you window (its «Paste and save…» opens the card\'s own form)' },
     { id: 'vault-window', file: 'vault-window.js', marker: 'showSecretPasteDialog(', what: 'the Vault window\'s 「需要你」 band (its «Paste and save…» opens the card\'s own form)' },
   ];

@@ -501,7 +501,7 @@ const DEFAULT_NEED = Object.freeze({ kind: 'check', card: true });
  *  (lane artifacts-by-intent, .401) = the conversation's own key BY LAW, never a deferral: a reader no `about` item can
  *  reach — the census reds it the day it starts reading `about`. */
 const SURFACES = Object.freeze({
-  'chat-card': { file: 'src/foryou-actions.js', fn: 'cardsWhere', about: true, what: 'the cards and the quiet records in the chat (needsOf / recordsOf → src/lib/chat-needs-card.js) + the window\'s attention dock above the message box (dockOf — «waiting for you · N», the newest, its verbs)' },
+  'chat-card': { file: 'src/foryou-actions.js', fn: 'cardsWhere', about: true, what: 'the cards and the quiet records in the chat (needsOf / recordsOf → src/lib/chat-needs-card.js) + the window\'s attention dock above the message box (dockOf — «waiting for you · N», the newest, its verbs) + the talk with a member of a team alone (src/lib/team-private-room.js)' },
   'title-badge': { file: 'src/lib/user-todos-layout.js', fn: 'inboxBadgeFor', about: 'deferred', what: 'the window title bar\'s mini inbox badge (2.369.169)' },
   'mini-inbox': { file: 'src/lib/user-todos-layout.js', fn: 'miniInboxEntries', about: 'deferred', what: 'the title-bar mini inbox popover' },
   'session-marker': { file: 'src/lib/user-todos-layout.js', fn: 'sessionMark', about: 'deferred', what: 'a session row\'s «needs you · N» (lane foryou-honest)' },

@@ -95,6 +95,7 @@ import * as chanCaps from '../channel-caps.js';
 import { composerMode, isGroupConv, mentionQuery, mentionCandidates, insertMention, wakePreview, pickedSpans, atProblem, groupBodyRuns, memberName, learnNames, deliveryOf, awaitState, takenBackJoin, OWNER, GROUP_ADAPTER_ID } from './channel-groups-view.js';
 import { showGroupDetail, showGroupMembersDialog, renameGroup, archiveGroup } from './channel-group-dialogs.js';
 import { groupErrorText, wakeEchoText, deliveryLineText, awaitLineText } from './channel-words.js';
+import { asksByItself } from './late-focus.js';   // row B-0577: whose a window is
 import { clearRecords, isCleared, clearedText } from './record-clear-ui.js'; // "Clear content…" (2026-09-28): a group message's menu + the cleared sentence
 import { touchedByRow, openSessionOf } from './channel-touch-view.js'; // §26 (B-099e): "Drafted by <agent>" — the reverse link to the chat; B-ff04: a mention chip opens its session
 // lane channel-rich (D2): a mail's formatted body in the ONE sandboxed frame (the surface's only srcdoc lives there)
@@ -115,6 +116,7 @@ import { firstLine } from '../channel-thread.js';
 import { draftsOf, isDraftRecord, isFileRow } from '../channel-record.js';   // lane gmail-draft-not-a-message: a draft is never a message
 import { attachDictation, voiceField } from './voice-input.js'; // lane voice-everywhere: the microphone on every message box
 import { enterSubmits, imeOwnsKey } from './chat-enter-keys.js';
+import { lastWordsBody } from './last-words-view.js';   // row B-5418: the one Markdown of a room
 
 // lane owner-composer-attach (owner 2026-10-09: "我能操作的那个聊天框不能上传文件"): THE OWNER'S FILES in the reply box —
 // a paperclip (the system picker; phone too), a drop onto the box, a paste of a file or picture. Each file is ONE chip
@@ -282,7 +284,7 @@ const BACK_PAGES = 5;
 /** Consecutive lines by the same author within this window share one head. */
 const GROUP_MS = 5 * 60e3;
 
-const stamp = (ms) => {
+export const stamp = (ms) => {
   const d = new Date(Number(ms) || 0);
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 };
@@ -739,7 +741,7 @@ function menuActs(acts, rec) {
   return msgMenuActions(acts.map((a) => a.id), { text: words }).map((id) => acts.find((a) => a.id === id) || (id === 'copy' ? { id, label: t('Copy text'), run: () => { copyText(words); showToast(t('Copied')); } } : null)).filter(Boolean);
 }
 /** A day separator: a centred pill on a hairline. */
-function daySeparator(ms) {
+export function daySeparator(ms) {
   const d = el('div', 'chanmsg-day');
   d.appendChild(el('span', 'chanmsg-day-label', dayLabel(ms)));
   d.dataset.day = dayKey(ms);
@@ -2097,7 +2099,9 @@ function groupSysText(rec, nameOf) {
   return groupSysWords(raw, by, member) || rec.text || '';   // the ONE table of these words (channel-words.js — the panel's preview reads it too)
 }
 
-function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
+/** `room` (row B-5418): the same group as a room of a team's talk window (./team-talk.js), which has a head of its own and says in its own words who takes a line: { head(bar, group, more: the press that opens the group's menu), leave(group), shut(group) → what stands in the place of the box | null,
+ *  placeholder(group), line(group, wakes) → the words under the box, chip(member) → beside a name | null, empty(group), openChat(member), sent(answer) }. `winInfo` is then that room's own stand-in: { id, element, _listenerCtl } */
+export function openGroupWindow(app, winInfo, groupId, { bar, list, foot }, room = null) {
   let group = null;
   const takenBack = {};   // B-0ec4: the messages taken back that this window was told of — a page names its own, an event the newest (never the whole index)
   const withTaken = (g) => ({ ...g, takenBack: takenBackJoin(takenBack, g.takenBack) });   // …on every row this window keeps
@@ -2153,7 +2157,8 @@ function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
       // THE LOOK (channel-polish): the same author circle the channel window draws (the owner in the accent)
       row.appendChild(avatar({ name: who, key: authorKey(rec), self }, null, 'chanmsg-av'));
       const head = el('div', 'chanmsg-head');
-      head.append(el('b', '', who), el('span', 'chanmsg-at', stamp(rec.at)));
+      const beside = room && !self && room.chip(rec.author && rec.author.id);
+      head.append(el('b', '', who), ...(beside ? [beside] : []), el('span', 'chanmsg-at', stamp(rec.at)));
       row.appendChild(head);
     } else {
       const when = el('span', 'chanmsg-at chanmsg-at-hover', stamp(rec.at));
@@ -2268,7 +2273,7 @@ function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
   const reread = () => { if (rereading) return; rereading = true; render().catch(() => {}).finally(() => { rereading = false; }); };
   // r7493 MUST 2: what a person TYPED is never dropped by a redraw the person did not ask for — the foot is drawn ONCE for this group's
   // state (open / archived): a page that lands, a failure said again, a broadcast keep the box and its words (and the caret) as they are
-  let footState = null;
+  let footState = null, shutNow = false;
   function drawFootOnce() { const st = group && group.archivedAt ? 'archived' : 'open'; if (footState === st && foot.firstChild) return; footState = st; drawFoot(); }
   // r7492: a FIRST page that could not be read leaves the group unknown (only a page that lands, or a broadcast, names it): ONE ask
   // of the groups' list route (it reads groups.json, never the log) names its row — then the bar and the box to write in stand AT
@@ -2290,7 +2295,7 @@ function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
     const q = new URLSearchParams({ limit: String(PAGE) });
     if (prepend && oldest !== null) q.set('before', String(oldest));
     const g0 = groupGen;
-    const r = await fetchJson(`/api/channel-groups/${encodeURIComponent(groupId)}/messages?${q}`);
+    const r = await fetchJson(`/api/channel-groups/${encodeURIComponent(groupId)}/messages?${q}`, { byItself: asksByItself(winInfo) });   // row B-0577: whose the window is, asks
     if (!r || r.error) return { error: r || {} };
     if (r.group && groupGen === g0) group = r.group; if (r.group && group) group = withTaken({ ...group, takenBack: r.group.takenBack });
     const recs = r.records || [];
@@ -2299,6 +2304,23 @@ function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
   }
 
   function drawBar() {
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'icon-btn';
+    more.title = t('More actions');
+    more.appendChild(icon('more', 13));
+    more.onclick = (ev) => {
+      ev.stopPropagation();
+      const rr = more.getBoundingClientRect();
+      const items = [{ label: t('Members & notifications…'), action: () => showGroupDetail(app, group) }];
+      if (!group.archivedAt) {
+        if (!(group.pair && group.pair.length)) items.push({ label: t('Invite…'), action: () => showGroupMembersDialog(app, { group }) });
+        items.push({ separator: true }, { label: t('Rename…'), action: () => renameGroup(group) }, { label: t('Archive'), action: () => archiveGroup(group) });
+        if (room) items.push({ label: t('Leave this group'), action: () => room.leave(group) });
+      }
+      showContextMenu(rr.left, rr.bottom + 2, items);
+    };
+    if (room) { room.head(bar, group, more); return; }
     bar.textContent = '';
     app.wm.setTitle(winInfo.id, group.name || groupId);
     bar.appendChild(avatar({ name: group.name || groupId, key: `${GROUP_ADAPTER_ID}/${groupId}`, glyph: 'users' }, null, 'chanwin-av'));
@@ -2315,21 +2337,6 @@ function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
     chipB.title = t('Members & notifications…');
     chipB.onclick = () => showGroupDetail(app, group);
     titleRow.appendChild(chipB);
-    const more = document.createElement('button');
-    more.type = 'button';
-    more.className = 'icon-btn';
-    more.title = t('More actions');
-    more.appendChild(icon('more', 13));
-    more.onclick = (ev) => {
-      ev.stopPropagation();
-      const rr = more.getBoundingClientRect();
-      const items = [{ label: t('Members & notifications…'), action: () => showGroupDetail(app, group) }];
-      if (!group.archivedAt) {
-        if (!(group.pair && group.pair.length)) items.push({ label: t('Invite…'), action: () => showGroupMembersDialog(app, { group }) });
-        items.push({ separator: true }, { label: t('Rename…'), action: () => renameGroup(group) }, { label: t('Archive'), action: () => archiveGroup(group) });
-      }
-      showContextMenu(rr.left, rr.bottom + 2, items);
-    };
     titleRow.appendChild(more);
     headCol.appendChild(titleRow);
     const names = (group.members || []).map((m) => m.name || String(m.member).slice(0, 8));
@@ -2341,6 +2348,7 @@ function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
 
   function drawFoot() {
     foot.textContent = '';
+    const shut = room && room.shut(group); shutNow = !!shut; if (shut) { foot.appendChild(shut); return; }
     const mode = composerMode({ group });
     if (mode.mode === 'archived') {
       const ro = el('div', 'chanwin-readonly');
@@ -2351,7 +2359,7 @@ function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
     const comp = el('div', 'chanwin-composer chan-group-composer');
     comp.dataset.groupComposer = '1';
     const ta = document.createElement('textarea');
-    ta.placeholder = t('Message the group as You — @name wakes that agent');
+    ta.placeholder = room ? room.placeholder(group) : t('Message the group as You — @name wakes that agent');
     ta.rows = 2;
     const pop = el('div', 'chan-mention-pop');
     pop.style.display = 'none';
@@ -2372,6 +2380,7 @@ function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
       const bad = atProblem(group, ta.value, { picked: spansOf(ta.value) });
       if (bad) { note.classList.add('chan-warn'); note.textContent = groupErrorText(bad); return; }
       const w = wakePreview(group, ta.value, { picked: spansOf(ta.value) });
+      if (room) { note.classList.remove('chan-warn'); note.textContent = room.line(group, w); return; }
       note.classList.toggle('chan-warn', w.length > 0);
       note.textContent = w.length
         ? t('Will wake {names} — {n} billed turn(s)', { names: w.map((x) => x.name).join(', '), n: w.length })
@@ -2446,7 +2455,7 @@ function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
       // the send answers with its record — drawn NOW, never waiting for the broadcast echo
       if (r.message) place([r.message]);
       if (r.group) { group = { ...group, ...r.group }; }
-      showToast(`${t('Sent')} — ${wakeEchoText(r)}`);
+      if (room) room.sent(r); else showToast(`${t('Sent')} — ${wakeEchoText(r)}`);
     };
     preview();
   }
@@ -2455,7 +2464,7 @@ function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
   function markRead() {
     if (readInFlight) return;
     readInFlight = true;
-    fetchJson(`/api/channel-groups/${encodeURIComponent(groupId)}/read`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+    fetchJson(`/api/channel-groups/${encodeURIComponent(groupId)}/read`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', byItself: asksByItself(winInfo) })
       .catch(() => {}).finally(() => { readInFlight = false; });
   }
 
@@ -2482,11 +2491,11 @@ function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
       foot.textContent = ''; footState = null;
       return;
     }
-    if (!r.n) list.appendChild(el('div', 'chanwin-empty', t('No messages yet.')));
+    if (!r.n) list.appendChild(el('div', 'chanwin-empty', room ? room.empty(group) : t('No messages yet.')));
     drawBar();
     drawFootOnce();
     list.scrollTop = list.scrollHeight;
-    markRead();   // opening the window is a USER act
+    if (!room || !asksByItself(winInfo)) markRead();   // opening the window is a USER act (row B-5418: a team's talk that a layout laid again is none: its first touch reads it)
   }
 
   // a message's menu (right-click / long-press): Clear content… — the one confirm dialog; the broadcast's
@@ -2509,7 +2518,7 @@ function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
   }, { signal: winInfo._listenerCtl?.signal });
   list.addEventListener('click', (ev) => {
     const chip = ev.target.closest('.chan-at[data-mention], .chanmsg-words[data-mention]');
-    if (chip && !String(window.getSelection && window.getSelection()).trim()) { ev.preventDefault(); ev.stopPropagation(); openMember(chip.dataset.mention); return; }
+    if (chip && !String(window.getSelection && window.getSelection()).trim()) { ev.preventDefault(); ev.stopPropagation(); (room ? room.openChat : openMember)(chip.dataset.mention); return; }
     const file = ev.target.closest('.chanmsg-att[data-path]');
     if (file) { const at = file.closest('.chanmsg[data-vid]'), of = at && drawn.get(at.dataset.vid); ev.preventDefault(); ev.stopPropagation(); app.openFile(file.dataset.path, file.dataset.path.split('/').pop(), { host: (of && of.raw && of.raw.host) || undefined, attended: true }); return; }
     const more = ev.target.closest('.chanmsg-more');
@@ -2558,6 +2567,7 @@ function openGroupWindow(app, winInfo, groupId, { bar, list, foot }) {
     const landed = Array.isArray(msg.messages) ? place(msg.messages.filter((m) => m && m.convId === groupId)) : 0;
     if (Array.isArray(msg.cleared)) patchCleared(msg.cleared);
     if (g && !!g.archivedAt !== wasArchived) drawFootOnce();   // the state changed: drawn for the new state
+    if (room && g && !!room.shut(group) !== shutNow) { footState = null; drawFootOnce(); }   // (row B-5418: the person joined it, or left it)
     // the markers / modes (in `g`) or a departure (a landed record) may have moved a line under an earlier message
     if (g || landed) redrawDelivery();
   };

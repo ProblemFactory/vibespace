@@ -635,6 +635,13 @@ try {
     await surfaceLeg('mini-inbox', sM, '.ut-mini-popover', false, { where: '.ut-mini-popover', how: 'the title bar\'s inbox badge pressed again',
       open: async () => { if (await evalJs(MINI_OPEN)) { await evalJs(`${BADGE}?.click(); true`); await until(`!${MINI_OPEN}`, { timeout: 5000 }); } await evalJs(`${BADGE}?.click(); true`); await until(MINI_OPEN, { timeout: 5000 }); },
       close: async () => { if (await evalJs(MINI_OPEN)) { await evalJs(`${BADGE}?.click(); true`); await until(`!${MINI_OPEN}`, { timeout: 5000 }); } } });
+    // the talk with one member of a team alone (row B-5418): what the member asks stands above the box, the same card as in its chat
+    const sR = await askS('team-room'), KEY_R = ((await itemOf(sR)) || {}).sessionKey || '', made = await pageApi('POST', '/api/teams', { title: 'Paste crew', lead: KEY_R }), TEAM = await until(`(app.sidebar._tasks || []).find((g) => g.led)?.id || null`, { timeout: 15000 });
+    check('[surface:team-room] the conversation leads a team', made.status === 200 && !!TEAM, { made, KEY_R });
+    const TALKW = `[...app.wm.windows.values()].find((w) => w.type === 'team-talk')`, openTalk = () => evalJs(`(app.openTeamTalk(${JSON.stringify(TEAM)}, { room: ${JSON.stringify(KEY_R.slice(KEY_R.indexOf(':') + 1))} }), true)`), shutTalk = () => evalJs(`(() => { const w = ${TALKW}; if (w) app.wm.closeWindow(w.id); return true; })()`);
+    await openTalk();
+    await surfaceLeg('team-room', sR, '.team-t-asks', false, { where: '.team-t-asks', how: 'the team\'s talk closed and opened again', open: async () => { await shutTalk(); await openTalk(); }, close: shutTalk });
+    await shutTalk();
     // the For-you window: its «Paste and save…» opens the card's own form — and LAW C there: a typed user name alone asks on Escape
     const sF = await askS('foryou-window');
     const itF = await itemOf(sF);

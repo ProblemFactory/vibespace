@@ -365,7 +365,7 @@ function create({
     return {
       // verify r1 F3 (lane peer-census): the name leaves the store through the belt — a group named before the line
       // rule (or by any writer that skipped cleanName) is judged on its way out, like every member name (displayName)
-      id: g.id, name: g.alone ? displayName(g, g.members[0].member) : agentText(g.name, { kind: 'line', max: G.NAME_MAX * 4 }), ...(g.team ? { team: g.team } : {}), ...(g.alone ? { alone: g.alone } : {}), ...(typeof g.person === 'boolean' ? { person: g.person } : {}), ...(G.ofOneTeam(g) ? { taker: takerIn(g) } : {}), pair: g.pair ? g.pair.slice() : null, createdBy: g.createdBy, createdAt: g.createdAt,
+      id: g.id, name: g.alone ? displayName(g, g.members[0].member) : agentText(g.name, { kind: 'line', max: G.NAME_MAX * 4 }), ...(g.team ? { team: g.team } : {}), ...(g.alone ? { alone: g.alone } : {}), ...(typeof g.person === 'boolean' ? { person: g.person } : {}), ...(g.of ? { of: g.of } : {}), ...(G.ofOneTeam(g) ? { taker: takerIn(g) } : {}), pair: g.pair ? g.pair.slice() : null, createdBy: g.createdBy, createdAt: g.createdAt,
       archivedAt: g.archivedAt || null, lastAt: g.lastAt || g.createdAt, lastText: g.lastText || '', lastRaw: g.lastRaw || null, lastCleared: !!g.lastCleared, // lastCleared: the last line IS the cleared sentence (a client words it)
       // lane group-pending (2026-10-01): the member's report MARKER rides the view — the window's line under every
       // message ("waiting for beta's next turn" / "read by beta") and the CLI's trailing clause are judged off it
@@ -1620,7 +1620,7 @@ function create({
       let id; do { id = G.newGroupId(rand()); } while (gr.groups[id]);
       const made = G.makeGroup({ id, name, createdBy: by, at: now(), members: resolved.map((r) => r.cid), names });
       if (!made.group) return made;
-      const g = made.group, of = by === G.OWNER ? null : amongTeam(g.members.map((m) => m.member)); if (of) Object.assign(g, { person: false, of });
+      const g = made.group, of = amongTeam(g.members.map((m) => m.member)); if (of) Object.assign(g, { person: by === G.OWNER, of });   // (row B-5418: also one that the person makes, of members of one team alone: it stands among that team's rooms, and its lead reads it)
       const refusal = consentOf(consent, quiet ? 0 : resolved.filter((r) => G.wakeVerdict(g, r.cid, { author: { id: by }, raw: { kind: 'invite', member: r.cid, wake: true } }).wake).length);
       if (refusal) return refusal;
       recs.push(await appendIn(g, { author: by, text: `${displayName(g, by)} created the group "${g.name}"`, raw: { kind: 'create', by } }));

@@ -1,0 +1,50 @@
+// THE ROOMS OF A TEAM, WITHOUT THE PAGE (row B-5418; 主开发 r18284 / r18288 after the owner's picture, lane bl-design). PURE: no element, no word of a language. Which rooms the person sees for a team, in which order, what is new
+// in them, and how the pages of a private talk that is read anew each time are joined to what stands on the screen. The groups are the hub's (GET /api/channel-groups `groups` and `alone`, and the same two in each `channel-groups-updated`).
+const cidOf = (key) => String(key || '').slice(String(key || '').indexOf(':') + 1);
+const at = (g) => Number(g.lastAt) || Number(g.createdAt) || 0;
+
+/**
+ * → { rooms, others }: those the person is in, and the groups its members made among themselves. A room: { id, kind: 'all' | 'one' | 'few' | 'pair', group, cid: the member of a private one, lead: it is the lead's, news, away: put away, out: the person is not in it }.
+ * THE ORDER STANDS STILL: the whole team, the lead, each member in the order of the team, then the small groups, the newest first. A private room is there for every member, whether something was said in it or not: the list costs no look into a chat, so it
+ * cannot know. Of one that is archived it stays where it reported, for that alone is kept outside its chat.
+ */
+export function roomsOf({ groups = [], alone = [] } = {}, team) {
+  const none = { rooms: [], others: [] }; if (!team || !team.led) return none;
+  const lead = cidOf(team.led.lead), order = [lead, ...(team.led.members || []).map((m) => cidOf(m.key))], here = new Set(order.filter(Boolean)), rank = (cid) => { const i = order.indexOf(cid); return i < 0 ? order.length : i; };
+  const row = (g, kind, more) => ({ id: g.id, kind, group: g, news: Number(g.unread) || 0, away: !!g.archivedAt, out: false, cid: null, lead: false, ...more });
+  const all = groups.filter((g) => g && g.team === team.id).map((g) => row(g, 'all')).slice(0, 1);
+  const ones = alone.filter((g) => g && g.alone === team.id && g.members && g.members[0]).map((g) => row(g, 'one', { cid: g.members[0].member, lead: g.members[0].member === lead })).filter((r) => !r.away || r.group.lastText).sort((a, b) => a.away - b.away || rank(a.cid) - rank(b.cid) || at(b.group) - at(a.group));
+  const few = groups.filter((g) => g && !g.team && g.of === team.id).map((g) => row(g, 'few', { out: g.person === false })).sort((a, b) => at(b.group) - at(a.group));
+  const pairs = groups.filter((g) => g && Array.isArray(g.pair) && g.members.length > 1 && g.members.every((m) => here.has(m.member))).map((g) => row(g, 'pair', { out: true })).sort((a, b) => at(b.group) - at(a.group));
+  return { rooms: [...all, ...ones, ...few.filter((r) => !r.out && !r.away)], others: [...few.filter((r) => r.out || r.away), ...pairs] };
+}
+/** …how many lines are new to the person over all of them: what stands on the lead's card. A group the person is not in reminds nobody */
+export const newsOf = ({ rooms }) => rooms.reduce((n, r) => n + (r.away ? 0 : r.news), 0);
+/** the room asked for, by its id, its member's conversation or 'all' → a room | null */
+export const roomBy = ({ rooms, others }, want) => { const list = [...rooms, ...others], w = String(want || ''); return list.find((r) => r.id === w) || (w === 'all' ? list.find((r) => r.kind === 'all') : list.find((r) => r.kind === 'one' && r.cid === cidOf(w))) || null; };
+
+/**
+ * A PRIVATE TALK IS READ ANEW, AND WHAT STOOD ON THE SCREEN ABOVE THE NEW PAGE STAYS. `had`: { records, more, next } as it stood, `page`: the newest page as the hub gave it. What the page holds down to its floor (`next`) is the page's; what is
+ * older is as it was, for nobody changes it. Where so much was said meanwhile that the two do not meet, the older lines go: a hole would look as if nothing lay between
+ */
+export function joined(had, page) {
+  const floor = page.more && page.next ? page.next : -Infinity, last = had && had.records.length ? had.records[had.records.length - 1].at : -Infinity;
+  if (!had || floor === -Infinity || last < floor) return { records: page.records, more: !!page.more, next: page.next || null };
+  return { records: [...had.records.filter((r) => r.at < floor), ...page.records], more: had.more, next: had.next };
+}
+/** …and an older page above it */
+export const above = (had, page) => { const top = had.records.length ? had.records[0].at : Infinity; return { records: [...page.records.filter((r) => r.at < top), ...had.records], more: !!page.more, next: page.next || null }; };
+/** words that were cleared (`gone`: the record's id → the record as it is now) go out of what is shown, and a page that was on its way when they went does not bring them back */
+export const withCleared = (page, gone) => (gone.size ? { ...page, records: page.records.map((r) => gone.get(r.vendorId) || r) } : page);
+/** what the person wrote here a moment ago and no page has yet: each stands below until a page brings a line of the person's with the same words from that moment on. `slack`: how far two clocks may lie apart */
+export function waiting(sent, records, { slack = 60e3 } = {}) {
+  const mine = records.filter((r) => r.raw && r.raw.chat && !r.raw.words), used = new Set();
+  return sent.filter((s) => { const hit = mine.find((r) => !used.has(r) && r.at >= s.at - slack && r.text.trim().startsWith(s.text.slice(0, 200).trim())); if (hit) used.add(hit); return !hit; });
+}
+/** WHOM A LINE CALLS, as the box says it before it is sent. `w`: what the hub would wake for it (./channel-groups-view.js wakePreview) → { how: 'named' | 'all' | 'taker' | 'nobody', names, off: whoever of them is stopped, and starts with the line } */
+export function callsFor(group, w) {
+  const all = group.members || [], named = w.filter((x) => x.why === 'mention').map((x) => all.find((m) => m.member === x.member)).filter(Boolean), takes = all.find((m) => m.member === group.taker), who = named.length ? named : takes ? [takes] : [];
+  return { how: named.length ? (named.length === all.length && all.length > 1 ? 'all' : 'named') : takes ? 'taker' : 'nobody', names: who.map((m) => m.name), off: who.filter((m) => !m.live).map((m) => m.name) };
+}
+/** WHO IS WRITING NOW in it: whoever it waits for (`asked`, not ended), and in a private room its one member, whose turn runs. `runs(cid)`: does its turn run → their names */
+export const writing = (room, runs) => (room.group.members || []).filter((m) => (room.kind === 'one' || (m.asked || []).some((q) => q.took && !q.end)) && runs(m.member)).map((m) => m.name);
