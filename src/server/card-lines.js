@@ -153,7 +153,7 @@ const REKEY_HOLDERS = [
   row('mm', '_currentRk', 'cannot', 'the record key of the record being converted: set inside one record\'s conversion only'),
   row('mm', '_currentUuid', 'cannot', 'the uuid of the record being converted'),
   row('mm', '_tipUuid', 'cannot', 'the uuid of the newest record of the conversation, a card or none'),
-  row('mm', '_border', 'cannot', 'the uuids of the compaction boundaries met, which draw no card'),
+  row('mm', '_border', 'cannot', 'the uuids of the compaction boundaries met, which draw no card, and those of the records the last one carried over'),
   row('mm', '_tipTurnUuid', 'cannot', 'the uuid of its newest record of a turn'),
   row('mm', '_currentLine', 'cannot', 'the file line of the record being converted'),
   row('mm', '_currentTs', 'cannot', 'the time of the record being converted'),
@@ -673,7 +673,8 @@ function asHeld(mm, cards, { from = null, ring = null } = {}) {
     for (const h of held) put(h, c);
   }
   const page = mm._leftRows ? ofRows(mm, out) : out;
-  return require('./short-load.js').onWay(mm) ? page.map((c) => (rowDue(c, from) ? { ...c, inRows: true } : c)) : page;
+  const SHORT = require('./short-load.js');
+  return SHORT.onWay(mm) ? page.map((c) => (rowDue(c, from) ? SHORT.due(mm, c) : c)) : page;
 }
 /** a person's message above the list, by its record; one that wears its line in its name has none of its own (placeOf) */
 const rowDue = (c, from) => !!c && !c.inList && !c.inRows && c.role === 'user' && anchorable(c.uuid) && c.srcLine < from && !/@L\d+/.test(c.id);

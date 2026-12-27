@@ -1310,10 +1310,10 @@ class MessageManager extends MessageWindow {
    *  there (src/rewind-door.js). One that waits unread (afloat), or has no record's id yet, is not judged: the program reads it behind the boundary (the id is said as the wrapper hands the message over,
    *  data/bin/chat-wrapper.js submitUser, on the road the boundary comes by). `border` = the boundary's own id, `met` = those of all that a load met: one heard again (the stream's copy of one the file had, the
    *  late lines of a bridge that stood still) judges nobody, for messages were said since. A page's converter is told of none: a page's card is the list's own, or a row's (src/server/card-lines.js asHeld) */
-  compactAway({ border, met = [], held }, emit = false) {
+  compactAway({ border, met = [], held, carried = held }, emit = false) {
     const was = this._border ? this._border.met : [];
     if (border && was.includes(border)) return;
-    this._border = { met: [...was, ...met, border] };
+    this._border = { met: [...was, ...met, border], carried };   // whom it carried over is asked for once more by the rows of what stands above a list that begins inside its file (src/server/short-load.js)
     if (!held) return;   // whom it kept is not known: nobody is said to be gone, and it is one that was met
     const live = new Set(this._afloat), ids = this._leftRows ? this._leftRows.compactAway(held) : [];
     for (const m of this.messages) if (m && m.role === 'user' && m.uuid && !m.compacted && !held.has(m.uuid) && !live.has(m) && !isSummary(m)) { m.compacted = true; if (isPersonPrompt(m)) ids.push(m.id); }

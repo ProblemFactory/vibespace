@@ -10,6 +10,7 @@
  */
 const { HistoryRows } = require('./history-rows.js');
 const { fileLine } = require('./card-homes.js');
+const { isBoundary, carriedOver } = require('./rewind-cut.js');
 
 const stage = (rows, card) => rows.stage(card, Number.isInteger(card.srcLine) ? card.srcLine : null, { record: fileLine(card) });
 
@@ -18,10 +19,14 @@ class WalkRows {
   constructor({ prefix, byte, made = null }) {
     this.made = made; this.byte = byte; this.to = Infinity;   // `to` = the number of the first card made at or behind that byte: it and all behind it are the list's
     this.left = new HistoryRows({ lead: `${prefix}:` }); this.of = [];   // the rows in the order their cards left the walk's window, and the place of each in its ledger
-    this.table = null;
+    this.table = null; this.border = null;   // `border` = the last compaction the walk came to, and the ids of the records behind it (row B-16b9)
   }
   /** the walk comes to the record that begins at `start`; the next card gets the number `ord` */
-  reads(start, ord, record) { if (start >= this.byte && ord < this.to) this.to = ord; if (this.made) this.made.reads(record, start); }
+  reads(start, ord, record) {
+    if (start >= this.byte && ord < this.to) this.to = ord;
+    if (isBoundary(record)) this.border = { of: record, since: new Set() }; else if (this.border && record && record.type !== 'assistant' && typeof record.uuid === 'string') this.border.since.add(record.uuid);
+    if (this.made) this.made.reads(record, start);
+  }
   /** a card leaves the walk's window, and is row `i` of its ledger. Behind the close (the file grew before the hub had taken all of the table) it has its row there */
   leaves(card, i) { if (this.left && card.__ord < this.to && stage(this.left, card)) this.of.push(i); }
   /** THE TABLE, once the walk stands at the file's end: these rows and those of the cards it still holds whole (a later record may reach them), in the order the cards were made. `later(line)` = that line is the second
@@ -36,9 +41,12 @@ class WalkRows {
       if (line !== null && later(line)) table.sift(table.n - 1, () => false); else if (mark) table.strike(table.n - 1, mark);
     }
     if (mm._pendingRowCut) table.over([]).cut(mm._pendingRowCut, { strike: 'rollback' });
+    // WHOM THE LAST COMPACTION LEFT BEHIND, wherever it stands, above the list's begin or in it: each of these rows that it did not carry over and that is not written again behind it (src/message-manager.js compactAway, the same over the list)
+    const held = this.border ? carriedOver(this.border.of, () => Array.from({ length: table.n }, (_, i) => ({ uuid: table.uuidOf(i) }))) : null;
+    if (held) { for (const id of this.border.since) held.add(id); table.compactAway(held); }
     this.table = table; this.left = null; this.of = [];
   }
-  bytes() { return (this.table || this.left).bytes() + 8 * this.of.length + (this.made ? this.made.bytes() : 0); }
+  bytes() { return (this.table || this.left).bytes() + 8 * this.of.length + (this.made ? this.made.bytes() : 0) + (this.border ? 100 * this.border.since.size : 0); }
 }
 
 module.exports = { WalkRows };

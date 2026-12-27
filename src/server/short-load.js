@@ -95,7 +95,7 @@ function rowsFrom(session) {
 /** THEY ARE ASKED FOR, once a list. `ask(byte, on)` hands over the walk's portions (src/transcript-service.js rowsAbove) → the word; never throws. Between two portions the loop has its turn, and in the last turn they are laid.
  *  A NAME IS ONE CARD's: a card of the file whose name the list has, or had, is not among them (the file holds that record twice, or the name says no record: src/message-window.js _nextId); the page there names it by its line */
 async function bringRows(session, byte, ask) {
-  const mm = session._normalizer, stamp = session._residentStart, way = { word: 'way', done: null };
+  const mm = session._normalizer, stamp = session._residentStart, way = { word: 'way', done: null, told: new Map() };
   const here = () => session._normalizer === mm && session._historyLoaded === true;
   let made = null, tail = 0;   // `tail` = the line a whole load of the file would begin at
   const rows = new HistoryRows({ lead: `${mm.sessionId}:` }), had = new Set(), names = new Set();
@@ -117,9 +117,11 @@ async function bringRows(session, byte, ask) {
   };
   const lay = () => {
     for (const id of mm.messageIndex.keys()) if (!had.has(id)) { const i = rows.findId(id); if (i >= 0) rows.drop(i); }   // named meanwhile
+    if (mm._border && mm._border.carried) rows.compactAway(mm._border.carried);   // row B-16b9: a compaction the list knows left behind all above it but these; the walk may have ended before it came
     rows.base = rows.n;
     if (mm._leftRows) rows.add(mm._leftRows.all());
     if (rows.n) mm._leftRows = rows;
+    tellGone(mm, rows, way.told);
   };
   asked.set(mm, way); never.delete(mm);
   way.done = (async () => {
@@ -151,6 +153,17 @@ async function walkFor(session, { prefix, conv }, walk) {
   if (byte !== null && w && w.fp && rowsFrom(session) === byte) bringRows(session, byte, (from, on) => require('../transcript-service.js').rowsAbove(w.fp, session.backend || 'claude', { prefix, threadId: conv, byte: from, cwd }, on));
   return w;
 }
+/** AN OLDER PAGE's CARD WHOSE ROW IS ON ITS WAY says that the hub will know it, and its button stands (src/server/card-lines.js asHeld), but where the list knows already that a compaction left it behind (row B-16b9). Where the walk alone
+ *  finds that out, the pages that were handed such a card are told by its name once the rows are laid */
+function due(mm, card) {
+  if (mm._border && mm._border.carried && !mm._border.carried.has(card.uuid)) return { ...card, inRows: true, compacted: true };
+  asked.get(mm).told.set(card.uuid, card.id);
+  return { ...card, inRows: true };
+}
+function tellGone(mm, rows, told) {
+  const ids = [], all = rows.over([]); for (const [uuid, id] of told) { const i = rows.findUuid(uuid); if (i >= 0 && i < rows.base && all.at(i).compacted) ids.push(id); }
+  if (ids.length) mm._emit({ op: 'meta', subtype: 'compacted-away', data: { ids } });
+}
 /** are the rows of this list on their way? → the ask, or null */
 const onWay = (mm) => { const way = mm ? asked.get(mm) : null; return way && way.word === 'way' ? way.done : null; };
 const onceMore = (session, mm) => { const f = failed.get(mm); if (!f || rowsFrom(session) === null) return null; f.n++; return f.go(); };
@@ -169,4 +182,4 @@ function awaited(session, id) {
 /** NO ROWS STAND ABOVE THIS LIST AND NONE COME (`never`, or the walk brought none that is not in the list): a page drawn while they were still has «Rewind to here» up there, and takes it away at the first press's answer (chat-view.js _noRows; r16782: no door offers what the press refuses) */
 const rowless = (session) => { const mm = session && session._normalizer, way = mm ? asked.get(mm) : null; return !!mm && TRIM.mayCut() && !(mm._leftRows && mm._leftRows.base > 0) && (way ? way.word === 'home' : never.has(mm)); };
 
-module.exports = { wants, above, may, owed, rowsFrom, bringRows, walkFor, onWay, awaited, rowless, WAIT_MS };
+module.exports = { wants, above, may, owed, rowsFrom, bringRows, walkFor, due, onWay, awaited, rowless, WAIT_MS };

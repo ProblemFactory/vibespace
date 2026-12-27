@@ -51,29 +51,29 @@ const isSummary = (m) => !!m && m.role === 'user' && !m.typed && (m.summary === 
 /** a compaction's boundary of the conversation itself (a helper's own is none of it), said as it happens (not one the stream repeats: `historical`) */
 const isBoundary = (r) => !!r && r.type === 'system' && r.subtype === 'compact_boundary' && !r.isSidechain && !r.parent_tool_use_id && r.historical !== true;
 /** a boundary, as the file or the stream spells it → the ids of the records it carried over. It names each (`preservedMessages`), or an older program's the first and the last of a stretch
- *  (`preservedSegment`), which is read off the cards. null: a stretch whose first record no card wears: whom it kept is not known, and nobody is said to be gone */
-function carriedOver(boundary, cards = []) {
+ *  (`preservedSegment`), which is read off the cards (`list`, or what makes it). null: a stretch whose first record no card wears: whom it kept is not known, and nobody is said to be gone */
+function carriedOver(boundary, list = []) {
   const meta = boundary.compactMetadata || boundary.compact_metadata || {}, p = meta.preservedMessages || meta.preserved_messages, s = meta.preservedSegment || meta.preserved_segment, out = new Set();
   const named = p ? [p.uuids, p.allUuids, p.all_uuids].filter(Array.isArray).flat() : [];
   if (named.length || !s) { for (const id of named) if (typeof id === 'string') out.add(id); return out; }
-  const head = s.headUuid || s.head_uuid, tail = s.tailUuid || s.tail_uuid, from = cards.findIndex((m) => !!m && !!m.uuid && m.uuid === head);
+  const cards = typeof list === 'function' ? list() : list, head = s.headUuid || s.head_uuid, tail = s.tailUuid || s.tail_uuid, from = cards.findIndex((m) => !!m && !!m.uuid && m.uuid === head);
   if (from < 0) return null;
   let to = cards.length - 1; while (to > from && !(cards[to] && cards[to].uuid === tail)) to--;
   for (const m of to > from ? cards.slice(from, to + 1) : cards.slice(from)) if (m && m.uuid) out.add(m.uuid);
   return out;
 }
-/** WHAT A LOAD's RECORDS SAY OF THE LAST COMPACTION AMONG THEM → { border: its own id, met: the ids of all of them, held (null: whom it kept is not known) }, or null: there is none. `again` = the records whose second place behind it
+/** WHAT A LOAD's RECORDS SAY OF THE LAST COMPACTION AMONG THEM → { border: its own id, met: the ids of all of them, held (null: whom it kept is not known), carried: of them those that stand above it }, or null: there is none. `again` = the records whose second place behind it
  *  the list passed over (src/read-once.js listFacts). Held is, too, a card whose record stands nowhere above it: the program was handed that message, and the file has no line of it yet */
 function heldBehind(records, cards, again = null) {
   let at = (records || []).length - 1; while (at >= 0 && !isBoundary(records[at])) at--;
   if (at < 0) return null;
   const border = records[at].uuid || null, met = records.filter(isBoundary).map((r) => r.uuid), held = carriedOver(records[at], cards);
   if (!held) return { border, met, held };
-  const above = new Set();
+  const above = new Set(), carried = new Set([...held, ...(again || [])]);
   records.forEach((r, i) => { if (r && r.type !== 'assistant' && typeof r.uuid === 'string') (i < at ? above : held).add(r.uuid); });
   for (const m of cards) if (m && m.role === 'user' && m.uuid && !above.has(m.uuid)) held.add(m.uuid);
   for (const id of again || []) held.add(id);
-  return { border, met, held };
+  return { border, met, held, carried };
 }
 
 /** THE ORDER THINGS WERE SAID IN (主开发 r16307), OF THE LIST THAT IS DRAWN. A list that begins inside a stretch its file holds twice has the part from above its begin (`saidAbove`,
