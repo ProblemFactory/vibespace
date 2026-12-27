@@ -135,7 +135,7 @@ console.log('③ a fault at each step');
   const red = await tried(without(AF, '      try { await takeBack(tk, { team: T, whole: false, by }); }', '      try { }', 'left-as-it-fell'));
   ok(Object.values(red).every((x) => x.left !== '1,0,0,0'), 'RED (nothing is taken back): what was made stays standing', Object.fromEntries(Object.entries(red).map(([k, v]) => [k, v.left])));
   // the disk takes everything but the right (the grants are written off the event loop, and a grant that has answered may not be there yet): a team whose right did not land was not made
-  const held = heldGrants(path.join(TMP, 'held')), unlanded = async (Act) => {
+  const held = heldGrants(path.join(TMP, 'held'), { pauses: false }), unlanded = async (Act) => {
     let d = null; const w = await world({ Act, on: (dir) => (d = held.world({ dir: path.dirname(dir) })).g }); w.engine.list(); d.fails(true);
     const r = await press(w), at = { code: r.ok ? 'made' : r.code, says: /the storage did not write it/.test(r.why || ''), rows: ((d.disk() || {}).rows || []).length, left: Object.values(w.stands()).join() }; d.lands();
     const again = await press(w); return { ...at, again: again.ok ? Object.values(w.stands()).join() : again.code, opens: await w.use('open', { cwd: w.proj, name: 'a job' }) === `ok ${again.key}`, there: ((d.disk() || {}).rows || []).filter((x) => x.door === 'automation-key-use').length };

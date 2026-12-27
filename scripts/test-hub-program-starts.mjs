@@ -118,6 +118,7 @@ try {
 
   console.log('② the starter never outlives the hub: its pipe closed ⇒ it ends by itself, its child with it, nothing signalled');
   const kidsOf = (pid) => { try { return fs.readFileSync(`/proc/${pid}/task/${pid}/children`, 'utf8').trim().split(/\s+/).filter(Boolean).map(Number); } catch { return null; } };
+  const left = [];
   const lifeOf = async (script) => {
     const S2 = CS.createChildStarter(script ? { script } : {});
     S2.run('sleep', ['5'], { timeoutMs: 60000 });
@@ -129,8 +130,8 @@ try {
     S2.closePipe();
     const how = await Promise.race([ended, sleep(800).then(() => null)]);   // the starter ends in ms; one that has not by 800 ms stays
     const goneOrZombie = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return / Z /.test(s.slice(s.lastIndexOf(')'), s.lastIndexOf(')') + 4)); } catch { return true; } };
-    const out = { ended: how, signalled: kills - k0, kidGone: kid ? await until(() => goneOrZombie(kid), 3000) : null, kid };
-    if (!how) { try { sp.kill('SIGKILL'); } catch { } }   // the RED copy's starter: ended by this suite (the one it holds)
+    const out = { ended: how, signalled: kills - k0, kidGone: kid ? (how ? await until(() => goneOrZombie(kid), 3000) : goneOrZombie(kid)) : null, kid };   // a starter that stays keeps its child: one look at it, no wait for an end nobody brings
+    if (!how) { try { sp.kill('SIGKILL'); } catch { } if (kid) left.push(() => goneOrZombie(kid)); }   // the RED copy's starter: ended by this suite (the one it holds); its child, a `sleep 5`, ends by itself and is waited for as the suite ends
     return out;
   };
   const life = await lifeOf(null);
@@ -378,6 +379,7 @@ try {
   const mi = path.join(T, 'mountinfo'); fs.writeFileSync(mi, `1 1 0:1 / ${path.join(T, 'mnt')} rw - fuse x rw\n`);
   let hits = null; const nb = await counting(async () => { hits = await D.unmountUnder(T, { env: { PATH: `${fbin}:${process.env.PATH}` }, mountinfo: mi }); });
   ok(nb === 1 && Array.isArray(hits) && hits.length === 1, `a call that is not the belt's (an unmount) is started as before: ${nb} start from this process — only the three timer sites ride the starter`);
+  for (const gone of left) if (!await until(gone, 8000)) throw new Error('the harness: a child of ② is still there as the suite ends');
 } finally {
   for (const pf of mounts) { try { clearInterval(pf._watch); } catch { } }
   delete process.env[SEC_NAME];
