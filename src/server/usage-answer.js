@@ -46,7 +46,8 @@ function windowsOf(r) {
   for (const s of (r && Array.isArray(r.scopedWeekly) ? r.scopedWeekly : [])) if (s && s.name) put('cap:' + String(s.name).toLowerCase(), s);
   return out;
 }
-const sameWindow = (a, b, by) => !!a && !!b && Math.abs(a.u - b.u) <= by && (a.reset && b.reset ? Math.abs(a.reset - b.reset) <= SAME_RESET_SEC : true);
+const full = (u) => Math.min(1, u);   // the panel's reader holds 104 % used at 100, the store states it
+const sameWindow = (a, b, by) => !!a && !!b && Math.abs(full(a.u) - full(b.u)) <= by && (a.reset && b.reset ? Math.abs(a.reset - b.reset) <= SAME_RESET_SEC : true);
 /** are these the same figures: every plan window of `a` stands in `b` alike, and every cap both state (at least one plan window) */
 function sameFigures(a, b, by = ROUNDED, nowMs = Date.now()) {
   const x = windowsOf(a), y = windowsOf(b), ids = Object.keys(x);
@@ -100,55 +101,63 @@ function laterThan(reading, stored, nowMs) {
 
 /**
  * THE HUB'S OWN ASKS over the program's store, and the judge of each answer.
- * @param look       (dir|null, was) → Promise<{at, utilization, none} | null>  the program's store (usage-probe-log.js programUsageStore; at 0 = none, `none` = there is no such file, null = not read;
- *                   `was` = the look before: the same file is not read twice)
- * @param windows    () → { row: its established window }
+ * @param look       (dir|null, was, glance) → Promise<{at, utilization, none} | null>  the program's store (usage-probe-log.js programUsageStore; at 0 = none, `none` = there is no such file, null = not read;
+ *                   `was` = the look before: the same file is not read twice, and is answered by `was` itself; `glance` = only whether it is another file by now)
+ * @param windows    (row) → { row: its established window }, of that row's harness alone
  * @param ownIds     (row) → the rows that are the same account
  */
-function createUsageAsks({ look, windows = () => ({}), ownIds = (k) => [k], now = Date.now, lookMs = LOOK_MS, stillOpenMs = STILL_OPEN_MS, turnMs = TURN_MS, oneLookMs = ONE_LOOK_MS }) {
+function createUsageAsks({ look, windows = () => ({}), ownIds = (k) => [k], now = Date.now, lookMs = LOOK_MS, stillOpenMs = STILL_OPEN_MS, turnMs = TURN_MS, oneLookMs = ONE_LOOK_MS, stepMs = LOOK_STEP_MS }) {
   const notes = new Map();   // the time the shared store was left with → the row it was asked for
   const open = new Set();
+  let last = null;   // the shared settings file as it was last read: unchanged since, it is not read again before the next ask
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-  async function lookSafe(dir, was = null) {
+  async function lookSafe(dir, was = null, glance = false) {
     let t = null;
-    try { return (await Promise.race([look(dir, was), new Promise((r) => { t = setTimeout(() => r(null), oneLookMs); })])) || null; } catch { return null; } finally { clearTimeout(t); }
+    try { return (await Promise.race([look(dir, was, glance), new Promise((r) => { t = setTimeout(() => r(null), oneLookMs); })])) || null; } catch { return null; } finally { clearTimeout(t); }
   }
   /** ONE ROW'S ASK AT A TIME over the shared store, so that what it was left with is that row's beyond doubt («refresh all» starts its rows
-   *  1.5 s apart): a wait before the ask, never one ask more. → null = go now | Promise. One that got no reply is waited for no longer */
+   *  1.5 s apart): a wait before the ask, never one ask more. → null = go now | Promise<true> once the turn is had | Promise<false> where it is
+   *  not: another row's ask is still open after `turnMs`, or got no reply and may still write the store (that is not waited for). An answer to
+   *  an ask put then can be nobody's: a row with a road of its own takes that one (主开发 r18256 (1)) */
   function turn(key) {
-    const busy = () => [...open].some((o) => o.key !== key && !o.lost), until = now() + turnMs;
-    return busy() ? (async () => { while (busy() && now() < until) await pause(LOOK_STEP_MS); })() : null;
+    const others = () => [...open].filter((o) => o.key !== key), until = now() + turnMs;
+    return others().length ? (async () => { while (others().some((o) => !o.lost) && now() < until) await pause(stepMs); return !others().length; })() : null;
   }
   /** in the same turn the question is put; `dir` = a folder of the row's own (the panel's), whose store nobody else writes */
   function begin(key, { dir = null } = {}) {
-    const ask = { key, dir, t0: now(), before: lookSafe(dir), alone: true };
+    const ask = { key, dir, t0: now(), before: lookSafe(dir, dir ? null : last), alone: true };
     if (!dir) { for (const o of open) if (o.key !== key) { o.alone = false; ask.alone = false; } open.add(ask); }
     return ask;
   }
   /** no reply came: whoever asks next is not alone with the store until the program has surely ended */
   function lost(ask) { ask.lost = true; const t = setTimeout(() => open.delete(ask), stillOpenMs); if (t && t.unref) t.unref(); }
   let stood = false;   // has a look ever found the shared settings file: one that is gone since then is a home that fails, not a program without a store
-  /** the store after the reply → { read: is it known what the store holds, hit: the store holding these figures | null }: stored since the ask, or else, when
-   *  the look ends, as it stands or as it stood before the ask. A chat goes on, and may still write it; the panel has ended (`once`); where
-   *  there is no file, nothing is waited for */
+  /** the store after the reply → { read: is it known what the store holds, seen: …from a file that is there, hit: the store holding these figures |
+   *  null }: stored since the ask, or else, when the look ends, as it stands or as it stood before the ask. A chat goes on, and may still write
+   *  it; the panel has ended (`once`); where there is no file, nothing is waited for. That file is large and every program here writes it: after
+   *  the first look it is only glanced at, and read again where it moved, once at its first move and once as the wait ends */
   const noFile = (s) => !s || s.none === true;
   async function storeAfter(ask, reading, by, once) {
     const until = now() + (once ? 0 : lookMs), was = await ask.before, holds = (s) => !!s && s.at > 0 && sameFigures(reading, parseOAuthUsage(s.utilization), by, now());
-    for (let s = was; ;) {
-      s = await lookSafe(ask.dir, s);
-      const same = holds(s);
-      if (!ask.dir && !(noFile(s) && noFile(was))) stood = true;
-      if ((same && s.at >= ask.t0) || now() >= until || (noFile(s) && noFile(was))) return { read: !noFile(s) || !noFile(was) || (!stood && !!s && !!was), hit: same ? s : holds(was) ? was : null };
-      await pause(LOOK_STEP_MS);
+    const readAt = async (s0) => { const s = await lookSafe(ask.dir, s0); if (!ask.dir) { if (!(noFile(s) && noFile(was))) stood = true; if (!noFile(s)) last = s; } return s; };
+    let s = await readAt(was), again = false;
+    while (!(holds(s) && s.at >= ask.t0) && now() < until && !(noFile(s) && noFile(was))) {
+      await pause(stepMs);
+      const g = await lookSafe(ask.dir, s, true);
+      if (!g || g === s || (again && now() < until)) continue;   // not another file than the one read; or that one look is spent, and the last comes as the wait ends
+      again = true; s = (await readAt(s)) || s;
     }
+    const seen = !noFile(s) || !noFile(was);
+    return { read: seen || (!stood && !!s && !!was), seen, hit: holds(s) ? s : holds(was) ? was : null };
   }
   /** what the week of these figures says: 'ours' = the established one of this row (or of a row that is the same account) and no other's ·
-   *  'another' = another row's and not this one's · null = nothing that is certain */
+   *  'another' = another row's, where this one has its own and it is not that · null = nothing that is certain. A row with no week of its own
+   *  is not contradicted by another row that stands on this one (主开发 r18256 (3)): rows bought in one minute share theirs */
   function weekSays(key, reading) {
-    let all = {}; try { all = windows() || {}; } catch { all = {}; }
-    const week = windowOf(reading), mine = ownIds(key), agree = (k) => !!all[k] && compareWindows(week, all[k]) === 'agree';
-    const own = agree(key) || mine.some(agree), other = Object.keys(all).some((k) => k !== key && !mine.includes(k) && agree(k));
-    return own === other ? null : own ? 'ours' : 'another';
+    let all = {}; try { all = windows(key) || {}; } catch { all = {}; }
+    const week = windowOf(reading), mine = [key, ...ownIds(key)], says = (k) => (all[k] ? compareWindows(week, all[k]) : null);
+    const own = mine.some((k) => says(k) === 'agree'), other = Object.keys(all).some((k) => !mine.includes(k) && says(k) === 'agree');
+    return own ? (other ? null : 'ours') : other && mine.some((k) => says(k) === 'differ') ? 'another' : null;
   }
   /** is a figure stored at `at` this row's: what the hub noted of that time; what this ask alone can have left (a terminal of the person may
    *  have asked in the same seconds: never against its week); else the week */
@@ -159,23 +168,25 @@ function createUsageAsks({ look, windows = () => ({}), ownIds = (k) => [k], now 
     return week === 'ours' || (week === null && at >= ask.t0 && ask.alone);
   }
   /**
-   * → { kind, at, ours, store, unsure }. `kind`: 'vendor' (at = ms, 0 = now) · 'old' (at = when it was told) · 'unknown'. `ours` false = the
-   * figure is another row's, or nobody can say. `store` = the store's time, for `note`. `unsure` = an old figure that may have been told anew.
+   * → { kind, at, ours, store, unsure }. `kind`: 'vendor' (at = ms, 0 = now: asked in this very ask) · 'old' (at = when it was told) · 'unknown'.
+   * `ours` false = the figure is another row's, or nobody can say: a vendor's figure of now that is not ours ends the press like an old answer
+   * (主开发 r18256 (2)): the vendor was asked, once. `store` = the store's time, for `note`. `unsure` = an old figure that may have been told anew.
    * Never rejects: what cannot be judged is not known
    * `raw` = the chat's verbatim reply (null = the panel, a fresh process: it holds nothing of its own); `heard` = what the chat last heard,
    * `rows` = the rows it may have heard it on.
    */
   const tell = (ask, answer) => judge(ask, answer).catch(() => ({ kind: 'unknown', at: 0, ours: false, store: 0 })).finally(() => open.delete(ask));
   async function judge(ask, { reading, raw = null, heard = null, rows = [ask.key] }) {
-    const panel = raw === null, { read, hit } = await storeAfter(ask, reading, panel ? PRINTED : ROUNDED, panel);
+    const panel = raw === null, { read, seen, hit } = await storeAfter(ask, reading, panel ? PRINTED : ROUNDED, panel);
     if (hit) {
       const ours = isOurs(ask, hit.at, reading);
       if (hit.at >= ask.t0) return { kind: 'vendor', at: 0, ours, store: hit.at };
       return { kind: hit.at > ask.t0 - SNAPSHOT_MS ? 'vendor' : 'old', at: hit.at, ours, store: hit.at, unsure: limitsIn(raw) };   // the list beside an older store: told anew with the same figures, or so it seems
     }
-    // the panel is a fresh process: a figure that is not the store's is the vendor's (a row's own folder was seeded with none). A chat's list says
-    // when; whose it is, where the store could not be read, the week alone (another row's ask may have left it there half a minute ago)
-    if (panel ? ask.dir || read : limitsIn(raw)) return { kind: 'vendor', at: 0, ours: panel || read || weekSays(ask.key, reading) === 'ours', store: 0 };
+    // the panel is a fresh process: a figure that is not the store's is the vendor's (a row's own folder was seeded with none). It has just written
+    // that store, so where no file is seen, the hub looks in another place than the program: nothing is known. A chat's list says when; whose it
+    // is, where the store could not be read, the week alone (another row's ask may have left it there half a minute ago)
+    if (panel ? ask.dir || seen : limitsIn(raw)) return { kind: 'vendor', at: 0, ours: panel || read || weekSays(ask.key, reading) === 'ours', store: 0 };
     const own = !panel && ownMemoryShape(raw.rate_limits), when = own ? heardAt(reading, heard, rows) : 0, at = read && when ? when : 0;
     return { kind: at ? 'old' : 'unknown', at, ours: when > 0 || (when !== null && weekSays(ask.key, reading) === 'ours'), store: 0 };   // heard here, on this row; else the week alone can say it (after a restart nobody knows what the conversation heard)
   }
@@ -191,7 +202,8 @@ const limitsIn = (raw) => !!(raw && raw.rate_limits && Array.isArray(raw.rate_li
 
 /**
  * AN OLD ANSWER IS WRITTEN AS WHAT IT IS: each window with its own time, over nothing newer (the merge), and it states no lane — it settles
- * no claim of a reset, ends no hold, counts for no «no 5-hour limit», retires no cap and is told to no pool. `reading` null = nobody can
+ * no claim of a reset, counts for no «no 5-hour limit» (`oldAnswer`), retires no cap and is told to no pool. A refused window it leaves as it
+ * is where it was told before the refusal; told after it, it is the vendor's later word, and stands. `reading` null = nobody can
  * say it is this row's: nothing is written. `at` = the figures' time, 0 = not known. `unsure` = the vendor may have told them anew.
  * → { kind: 'known' | 'unsure' | 'unknown', at }: what a person may be told, and the time of the figure the row SHOWS now (0 = not known, or
  * none): the vendor gave nothing new · nothing certainly new came, ours stays · the figure shown is one of unknown time
@@ -209,7 +221,7 @@ function writeOldAnswer({ cacheDir, key, reading, at = 0, unsure = false, nowMs 
     if (obj.scopedWeekly.length) obj.scopedFetchedAt = when; else if (file && file.scopedFetchedAt) obj.scopedFetchedAt = file.scopedFetchedAt;   // no cap stated: the row's caps keep their time
     if (!at) obj.undatedAt = { ...((file && file.undatedAt) || {}), ...Object.fromEntries(Object.keys(times).filter((id) => times[id] === when).map((id) => [laneOf(id, reading), when])) };   // nobody knows since when: quota-model undatedLanes
     const dates = at ? Object.keys(times).map((id) => laneOf(id, reading)) : [];   // the same number with a known time ends «not known since when»
-    const w = usageWrite.writeCacheObject({ cacheDir, key, obj, measuredAt: when, source: reading.source, familyOf: familyOfScopedBucket, backend: 'claude', stated: [], dates });
+    const w = usageWrite.writeCacheObject({ cacheDir, key, obj, measuredAt: when, source: reading.source, familyOf: familyOfScopedBucket, backend: 'claude', stated: [], dates, oldAnswer: true });
     if (w.ok) file = w.object || file;
   }
   const undated = quotaModel.isUndated(file, 'plan');   // what the person is told of is the plan's figure

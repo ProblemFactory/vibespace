@@ -2585,7 +2585,7 @@ export function installManageAgents(App, ctx = {}) {
     // countdown moved under the donut it describes (every donut carries its
     // own now), and the min-width stays so the donut columns stay aligned.
     // a MARK: m / h in every language (page-time's mark — the owner's h/d); its title keeps the sentence («Last refreshed {n} min ago»)
-    const undated = quotaModel.isUndated(u);   // nobody knows since when (主开发 r18193): no age, a mark of its own
+    const undated = quotaModel.isUndated(u, 'plan');   // nobody knows since when (主开发 r18193): no age, a mark of its own. The plan's windows: the row's age is theirs, not a model cap's
     const ageLabel = age != null && age > 5 ? durationMark(age * 60000, { hoursFrom: 100, daysFrom: Infinity }) : '';
     // Narrow-width companion (rail panel, 2.179.1): the donut cluster is
     // ~100px and doesn't shrink — below ~340px a container query swaps it for
@@ -2728,7 +2728,7 @@ export function installManageAgents(App, ctx = {}) {
           const err = document.createElement('span');
           err.className = 'acct-refresh-err usage-warn';
           err.textContent = '⚠ ' + msg;
-          if (noNew) { err.className = 'acct-refresh-err'; err.textContent = msg; }
+          if (noNew) { err.className = 'acct-refresh-err acct-refresh-told'; err.textContent = msg; }
           err.title = msg;
           (row.querySelector('.acct-key-main') || row).appendChild(err);
           // B-5e0d: a machine login's ⟳ the law refused may still have brought its sessions' PASSIVE reading (merged by the

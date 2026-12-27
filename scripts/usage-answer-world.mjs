@@ -1,0 +1,84 @@
+// THE WORLD OF THE USAGE PRESS (lane bl-accounts, 主开发 r18190 / r18256), for test-usage-answer and test-usage-answer-turns: the refresh route over
+// the REAL engine and the REAL panel road, with a stand-in program, made-up accounts and the vendor's body in made figures. No program of the
+// vendor's; the token road's request is each suite's own to stand in for.
+import './scratch.mjs';   // FIRST (§113): these worlds read a home's settings file
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { scratchDir } from './scratch.mjs';
+
+const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const require = createRequire(import.meta.url);
+const usageWrite = require(path.join(REPO, 'src/usage-cache-write.js'));
+const { familyOfScopedBucket } = require(path.join(REPO, 'src/model-family.js'));
+const { ClaudeCodeAdapter } = require(path.join(REPO, 'src/adapters/claude-code.js'));
+
+export const MIN = 60e3, H = 3600e3, DAY = 86400e3;
+export const T = Math.floor(Date.now() / 1000) * 1000, sec = (ms) => Math.round(ms / 1000), iso = (ms) => new Date(ms).toISOString();
+export const R5 = T + 3 * H, R7 = T + 3 * DAY, R7B = T + 5 * DAY;
+/** the vendor's body as the program hands it on: percents, each reset an ISO text; `list` = the field `limits` */
+export const body = (u5, u7, { list = true, r5 = R5, r7 = R7, own = false } = {}) => ({
+  five_hour: { utilization: u5, resets_at: iso(r5) }, seven_day: { utilization: u7, resets_at: iso(r7) },
+  ...(own ? {} : { extra_usage: { is_enabled: false }, model_scoped: [] }), ...(list && !own ? { limits: [] } : {}) });
+export const parsed = (b) => ClaudeCodeAdapter.parseGetUsageResponse({ rate_limits: b });
+export const store = (at, u5, u7, o) => ({ at, utilization: body(u5, u7, o) });
+
+const { AccountManager } = require(path.join(REPO, 'src/accounts.js'));
+const realNow = Date.now;
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const at = (ms) => { const d = new Date(ms); return `${MON[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCHours() % 12 || 12}:${String(d.getUTCMinutes()).padStart(2, '0')}${d.getUTCHours() < 12 ? 'am' : 'pm'} (UTC)`; };
+/** the maker of a suite's worlds, each with a folder of its own. `name` = that folder's; `quick(on)` = the suite's clock goes ten times as fast
+ *  while a press is under way (the look at the store waits up to a second, a turn up to five) */
+export const worldsOf = ({ name, quick }) => {
+  let worlds = 0;
+  return ({ engine = 'src/server/usage-pool-engine.js', routes = 'src/usage-routes.js', before = null } = {}) => {
+    const root = scratchDir(`${name}-${++worlds}`), dataDir = path.join(root, 'data'), cacheDir = path.join(dataDir, 'usage-cache'), home = path.join(root, 'home');
+    fs.mkdirSync(cacheDir, { recursive: true }); fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
+    process.env.HOME = home; delete process.env.CLAUDE_CONFIG_DIR;
+    fs.writeFileSync(path.join(home, '.claude', '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 'tok', refreshToken: 'r', expiresAt: realNow() + 9 * H } }));
+    const am = new AccountManager({ dataDir }), app = { routes: {}, get() { }, post(p, fn) { this.routes[p] = fn; }, put() { }, delete() { }, use() { }, locals: {} }, sessions = new Map();
+    const eng = require(engine.startsWith('/') ? engine : path.join(REPO, engine)).create({ app, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: sessions, wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { }, serverNotice() { },
+      serverSetting() { return undefined; }, getAccounts() { return am; }, getHosts() { return null; }, getUsageHistory() { return null; }, recordUsageAttribution() { }, adapterRegistry: { get() { return null; } }, getAutoResume: () => null, getQuotaProbe: () => null });
+    const w = { root, cacheDir, am, eng, app, sessions, chats: 0, asked: [], reply: null };
+    w.setStore = (s) => fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ oauthAccount: {}, ...(s ? { cachedUsageUtilization: { fetchedAtMs: s.at, utilization: s.utilization } } : {}) }));
+    w.setStore(null);
+    const bin = path.join(root, 'fake-claude'), runsF = path.join(root, 'runs');
+    /** the stand-in panel prints these figures (no program of the vendor's) */
+    w.panel = (u5, u7) => fs.writeFileSync(bin, `#!/bin/sh\necho "run $CLAUDE_SECURESTORAGE_CONFIG_DIR" >> '${runsF}'\ncat <<'EOF'\nCurrent session: ${u5}% used · resets ${at(R5)}\nCurrent week (all models): ${u7}% used · resets ${at(R7)}\nEOF\n`, { mode: 0o755 });
+    /** how often it was run: at all, or for one named row */
+    w.panels = (id = null) => { try { return fs.readFileSync(runsF, 'utf8').split('\n').filter((l) => l && (!id || l === 'run ' + am.subDir(id))).length; } catch { return 0; } };
+    w.panel(30, 40);
+    /** the stand-in panel prints no figure (what a program with an empty store does when the vendor refuses) */
+    w.panelSilent = () => fs.writeFileSync(bin, `#!/bin/sh\necho "run $CLAUDE_SECURESTORAGE_CONFIG_DIR" >> '${runsF}'\necho 'Usage is not available right now'\n`, { mode: 0o755 });
+    /** …that fails; that answers as one with no sign-in; that prints when `w.go()` is called */
+    w.panelFails = () => fs.writeFileSync(bin, `#!/bin/sh\necho "run $CLAUDE_SECURESTORAGE_CONFIG_DIR" >> '${runsF}'\necho 'made: broken' >&2\nexit 3\n`, { mode: 0o755 });
+    w.panelNoLogin = () => fs.writeFileSync(bin, `#!/bin/sh\necho "run $CLAUDE_SECURESTORAGE_CONFIG_DIR" >> '${runsF}'\ncat <<'EOF'\nTotal cost:            $0.0000\nTotal duration (API):  0s\nTotal duration (wall): 1s\nTotal code changes:    0 lines added, 0 lines removed\nUsage:                 0 input, 0 output, 0 cache read, 0 cache write\nEOF\n`, { mode: 0o755 });
+    const goF = path.join(root, 'go'); w.go = () => fs.writeFileSync(goF, '');
+    w.panelHeld = () => { w.panel(30, 40); fs.writeFileSync(bin, fs.readFileSync(bin, 'utf8').replace('cat <<', `while [ ! -e '${goF}' ]; do sleep 0.02; done\ncat <<`), { mode: 0o755 }); };
+    /** a named account whose folder holds a sign-in (made up), so that the panel may be asked for it; `who` = whose it says it is (two rows with
+     *  the same one are one login to the hub, once its keeper has read both folders: `await w.am.signinFactsSettled(null, { withinMs: 0 })`) */
+    w.named = (name, who = null) => { const id = am.createSubscription({ name }).id; if (who) fs.writeFileSync(path.join(am.subDir(id), '.claude.json'), JSON.stringify({ oauthAccount: who })); fs.writeFileSync(am.subCredsPath(id), JSON.stringify({ claudeAiOauth: { accessToken: 'tok2', refreshToken: 'r2', expiresAt: realNow() + 9 * H, subscriptionType: 'max', scopes: ['user:inference', 'user:profile'] } })); return id; };
+    /** a reading as the status line files it */
+    w.passive = (key, at, u5, u7, more = {}) => usageWrite.writeCacheObject({ cacheDir, key, measuredAt: at, source: 'statusline', familyOf: familyOfScopedBucket, backend: 'claude',
+      obj: { fetchedAt: at, source: 'statusline', fiveHour: { utilization: u5 / 100, resetsAt: sec(R5), status: 'allowed' }, sevenDay: { utilization: u7 / 100, resetsAt: sec(R7), status: 'allowed' }, scopedWeekly: [], ...more } });
+    /** the row's established week (what a signed-in panel read leaves): a stored figure on it is this row's */
+    w.week = (key, reset = R7) => require(path.join(REPO, 'src/window-stamp.js')).writeWindowStamp(cacheDir, key, { sevenDay: sec(reset) }, null);
+    if (before) before(w);
+    w.usage = require(routes.startsWith('/') ? routes : path.join(REPO, routes)).setupUsage({ app, accounts: am, hosts: null, usageHistory: null, activeSessions: sessions, serverSetting: () => undefined, ensureDir: (d) => fs.mkdirSync(d, { recursive: true }),
+      USAGE_CACHE_FILE: path.join(dataDir, 'usage-cache.json'), USAGE_CACHE_DIR: cacheDir, CODEX_SESSIONS_DIR: path.join(root, 'codex-sessions'), META_DIR: path.join(dataDir, 'session-meta'), AVAILABLE_MODELS: [], BUFFERS_DIR: path.join(dataDir, 'session-buffers'),
+      probeUsageForAccountKey: eng.probeUsageForAccountKey, onMemberReadingFresh: () => ({}), CLAUDE_CMD: bin });
+    /** a running chat on `acct` (null = the machine's own sign-in) that answers `w.reply`; a `silent` one never answers: its ask ends after eight seconds */
+    w.chat = (acct, { id = 'chat-1', silent = false } = {}) => { const s = { backend: 'claude', mode: 'chat', host: null, _webuiId: id, _accountId: acct || undefined, pty: { write(line) {
+      let req = null; try { req = JSON.parse(line); } catch { } const pend = req && eng._vsuPending.get(req.request_id); if (!pend) return;
+      w.chats++; w.asked.push(id); const over = () => { eng._vsuPending.delete(req.request_id); clearTimeout(pend.timer); };
+      if (silent) { setTimeout(() => { over(); pend.resolve(null); }, 800); return; }
+      const answer = () => { over(); pend.raw = { rate_limits: w.reply }; pend.resolve(ClaudeCodeAdapter.parseGetUsageResponse(pend.raw)); };
+      if (w.hold) w.held = answer; else answer(); } } }; sessions.set(id, s); return s; };
+    const ask = (account, more = {}) => new Promise((resolve) => app.routes['/api/usage/refresh']({ body: { account, ...more }, headers: {} }, { status() { return this; }, json: resolve }));
+    w.press = async (account, more = {}, fast = true) => { process.env.HOME = home; quick(fast); try { return await ask(account, more); } finally { quick(false); } };
+    /** «refresh all»: the rows pressed one and a half seconds apart (the page's own pace), and all their answers */
+    w.all = async (keys) => { process.env.HOME = home; quick(true); try { return await Promise.all(keys.map(async (k, i) => { await new Promise((r) => setTimeout(r, i * 150)); return ask(k); })); } finally { quick(false); } };
+    w.file = (key) => usageWrite.readCacheObject(cacheDir, key);
+    return w;
+  };
+};

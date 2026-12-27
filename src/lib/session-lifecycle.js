@@ -2495,7 +2495,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       if (f == null && s7 == null && !scoped.length) return '';
       const age = u.fetchedAt ? Math.round((Date.now() - u.fetchedAt) / 60000) : null;
       // a MARK: m / h in every language (page-time's mark — hotfix 2.369.401, the owner's «不如还是继续用 h/d»)
-      const undated = quotaModel.isUndated(u);   // nobody knows since when (主开发 r18193)
+      const undated = quotaModel.isUndated(u, 'plan');   // nobody knows since when (主开发 r18193): of the plan's windows, as in the roster
       const ageTxt = age != null && age > 5 ? escHtml(durationMark(age * 60000, { hoursFrom: 100, daysFrom: Infinity })) : '';
       const seg = (k, v) => (v == null ? '' : `<span class="bsw-seg${v.est ? ' bsw-est' : ''}${v.un ? ' bsw-unconfirmed' : ''}"${v.un ? ` title="${escHtml(v.un)}"` : ''}><span class="bsw-k">${escHtml(k)}</span>${pctHtml(v.p)}</span>`);
       return `<span class="bsw-usage">${seg('5h', f)}${seg('7d', s7)}${scoped.map(([l, v]) => seg(l, v)).join('')}${undated ? `<span class="bsw-age" title="${escHtml(t('It is not known when this figure was read; it may be old.'))}">?</span>` : ageTxt ? `<span class="bsw-age">${ageTxt}</span>` : ''}</span>`;

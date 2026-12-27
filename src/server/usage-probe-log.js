@@ -17,6 +17,7 @@
 // carries no token, env values are not recorded (only the creds DIR path).
 'use strict';
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const FILE = 'usage-probe-log.ndjson';
@@ -33,9 +34,9 @@ function clip(s, n) {
  *  oauthAccount) — recorded beside every probe because it is the ONE input the
  *  probe does not control: whichever CLI process last rewrote it decides which
  *  org's panel comes back (the B-855a mechanism). Reads nothing else. */
-function machineOauthAccount(home = process.env.HOME || '') {
+function machineOauthAccount(home = null) {
   try {
-    const j = JSON.parse(fs.readFileSync(path.join(home, '.claude.json'), 'utf8'));
+    const j = JSON.parse(fs.readFileSync(path.join(home || os.homedir(), '.claude.json'), 'utf8'));
     const o = j && j.oauthAccount;
     if (!o || typeof o !== 'object') return null;
     return { email: o.emailAddress || null, orgUuid: o.organizationUuid || null, orgName: o.organizationName || null };
@@ -46,12 +47,14 @@ function machineOauthAccount(home = process.env.HOME || '') {
  *  time in the settings file it runs with (`cachedUsageUtilization`), and answers a usage question out of it. Read off the loop, that one
  *  field alone. `dir` = the folder of that file; none = where a program of this machine keeps it. → {at: ms, utilization: the vendor's own
  *  body}, at 0 = the file holds none (`none` = there is no such file) | null = the file was not read (torn, a home that fails): nothing is
- *  known of it. `was` = the answer before: a
- *  file of the same size and time is answered by it (the settings file is large, and is looked at some times in a second) */
-async function programUsageStore(dir = null, was = null) {
+ *  known of it. `was` = the answer before: the
+ *  same file, by its size and time, is answered by that very object, unread (the settings file is large, and is parsed on the loop); `glance` =
+ *  only whether it is another file by now: `{ moved: true }`, and nothing is read */
+async function programUsageStore(dir = null, was = null, glance = false) {
   try {
-    const file = path.join(dir || process.env.CLAUDE_CONFIG_DIR || process.env.HOME || '', '.claude.json'), st = await fs.promises.stat(file), seen = `${st.size}:${st.mtimeMs}`;
+    const file = path.join(dir || process.env.CLAUDE_CONFIG_DIR || os.homedir(), '.claude.json'), st = await fs.promises.stat(file), seen = `${st.ino}:${st.size}:${st.mtimeMs}`;
     if (was && was.seen === seen) return was;
+    if (glance) return { moved: true };
     const s = JSON.parse(await fs.promises.readFile(file, 'utf8')).cachedUsageUtilization;
     return s && Number(s.fetchedAtMs) > 0 && s.utilization && typeof s.utilization === 'object' ? { at: Number(s.fetchedAtMs), utilization: s.utilization, seen } : { at: 0, utilization: null, seen };
   } catch (e) { return e && e.code === 'ENOENT' ? { at: 0, utilization: null, none: true } : null; }

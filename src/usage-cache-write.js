@@ -820,7 +820,7 @@ function setAsideReading({ cacheDir, key, backend = null, now = Date.now() }) {
 function readingsWait(key) { return (_owed.get(String(key)) || []).length; }
 function readingUnread(key) { const u = _unread.get(String(key)); return u ? { ...u, owed: (_owed.get(String(key)) || []).length } : null; }
 
-function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, source = null, familyOf = null, backend = null, onRefuse = null, replace = false, spreadFrom = null, dates = null, overageStated = null, guessMarks = null, ownAfter = null, phaseOf = null, wholeStatement = false, authoritativeScopes = null, absentWindows = null, passiveAnswer = null, stated = null, refused = null, refusalMarks = null, onlyNewer = false }) {
+function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, source = null, familyOf = null, backend = null, onRefuse = null, replace = false, spreadFrom = null, dates = null, oldAnswer = false, overageStated = null, guessMarks = null, ownAfter = null, phaseOf = null, wholeStatement = false, authoritativeScopes = null, absentWindows = null, passiveAnswer = null, stated = null, refused = null, refusalMarks = null, onlyNewer = false }) {
   if (!cacheDir || !key) return { ok: false, why: 'no cacheDir/key', noTarget: true };   // r13216 (1): the kind by its name (refusalWords)
   const file = cacheFileFor(cacheDir, key);
   const at = Number(measuredAt) || Number(obj && obj.fetchedAt) || Date.now();
@@ -913,7 +913,7 @@ function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, s
     witnesses = c.witnesses;
     if (c.lay) next = markPlanAbsent(next, ['5h'], at);
     if (c.stale) next = markPlanAbsent(next, ['5h'], absentAt);
-  } else if (!(Array.isArray(stated) && !stated.length) && (() => {   // (a write that states no lane is no answer: an old one of the program's, src/server/usage-answer.js)
+  } else if (!oldAnswer && (() => {   // (an old answer of the program's is not one: src/server/usage-answer.js)
     // a NON-passive producer that MEASURED a 5h window (its claim is not the file's — a panel, an OAuth reply, a
     // banner) is a new answer with the window in it: every producer's count ends
     const w = quotaModel.windowOfKind(quotaModel.planLimit(next), '5h');

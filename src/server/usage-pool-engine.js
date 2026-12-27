@@ -1663,7 +1663,7 @@ const probeLog = require('./usage-probe-log.js');
 // WHEN AN ANSWER WAS TOLD, AND WHOSE IT IS (主开发 r18190 / r18193, src/server/usage-answer.js): one ledger of the hub's asks for the chat
 // rung here and the panel's machine row (usage-routes) — both read and leave the program's one store of this machine
 const usageAnswer = require('./usage-answer.js');
-const usageAsks = usageAnswer.createUsageAsks({ look: probeLog.programUsageStore, windows: () => establishedWindows(), ownIds: (k) => rowOwnAccountIds(k) });
+const usageAsks = usageAnswer.createUsageAsks({ look: probeLog.programUsageStore, windows: (k) => establishedWindowsOf(windowHarnessOf(k)), ownIds: (k) => rowOwnAccountIds(k) });
 app.locals.usageAsks = usageAsks;
 const _vsuRawOf = new WeakMap(); // parsed object → the raw control_response payload it came from
 function logControlProbe(session, key, parsed, raw, outcome, extra) {
@@ -1806,6 +1806,8 @@ function usageIdentityAccountIds(key) {
 // where a number LANDS (guard ② still does) — they decide whom we ASK.
 // `opts.detailed` answers `{parsed, sessionId, target, identityVerified, why,
 // skipped}` for the route; the bare call keeps its parsed|null shape.
+// `opts.ownRoad` () → can this row be read by a road that is its own (its panel): then, where the turn over the program's one store cannot be
+// had, its chat is not asked (`noTurn`): the answer could not be placed, and the figure would cost a second ask (主开发 r18256 (1)).
 function probeUsageForAccountKey(key, opts = {}) {
   const ids = new Set(usageIdentityAccountIds(key));
   const skipped = [];
@@ -1816,7 +1818,8 @@ function probeUsageForAccountKey(key, opts = {}) {
     const sh = inLagShadow(s);
     if (sh) { skipped.push({ sessionId: s._webuiId || null, why: sh.held ? 'the slot ledger (slot-transitions.jsonl) could not be read — no move is read from it until it reads again — no reading is asked' : `re-pointed ${nameOf(sh.from)} → ${nameOf(sh.to)} ${Math.round(sh.ageMs / 1000)}s ago and no reading has ended the lag shadow yet` }); continue; }
     const wait = opts && opts.waited ? null : usageAsks.turn(key);   // one row's ask at a time over the program's one store; who is asked is looked up again after it
-    if (wait) return wait.then(() => probeUsageForAccountKey(key, { ...opts, waited: true }));
+    if (wait) return wait.then((had) => (had || !(opts && opts.ownRoad && opts.ownRoad()) ? probeUsageForAccountKey(key, { ...opts, waited: true })
+      : detail(null, { sessionId: null, target: null, identityVerified: false, noTurn: true, why: 'another account\'s check is still open, and the answer could not be told from that one\'s' })));
     const ask = usageAsks.begin(key);
     return probeUsageViaSession(s).then(async (parsed) => {
       // the ANSWER comes from a live session's CLI, so it is the credentials
@@ -1826,7 +1829,7 @@ function probeUsageForAccountKey(key, opts = {}) {
       const win = readingLag.windowOf(parsed), raw = _vsuRawOf.get(parsed) || null;
       const told = await usageAsks.tell(ask, { reading: parsed, raw: raw || {}, heard: s._usageHeard || null, rows: rowOwnAccountIds(key) });
       const target = told.ours ? guardReadingTarget(key, win, { session: s, what: 'control:get_usage', entry: parsed }) : null;
-      if (told.kind !== 'vendor') {   // AN OLD ANSWER IS NEVER DATED NOW, and is no evidence of anything: written with its own time, or not at all
+      if (told.kind !== 'vendor' || (!told.ours && !told.at)) {   // AN OLD ANSWER IS NEVER DATED NOW, and is no evidence of anything: written with its own time, or not at all. The vendor's own answer of now that nobody can place ends here too: it was asked, once
         const old = usageAnswer.writeOldAnswer({ cacheDir: USAGE_CACHE_DIR, key, reading: target ? parsed : null, at: told.at, unsure: told.unsure });
         logControlProbe(s, key, parsed, raw, 'old-answer', { target: target || null, window: win, told, old });
         return detail(null, { sessionId: s._webuiId || null, target: null, old, identityVerified: false, why: usageAnswer.OLD_ANSWER_WHY[old.kind] });
@@ -1844,7 +1847,7 @@ function probeUsageForAccountKey(key, opts = {}) {
         : target !== key ? 'the window is not this account\'s — archived, never filed under another row (B, 主开发 r5534)'
         : cmp === 'agree' ? `answered by session ${s._webuiId || '?'}; weekly window matches ${nameOf(key)}'s established window`
         : `answered by session ${s._webuiId || '?'}; no established window to compare against`;
-      return detail(parsed, { sessionId: s._webuiId || null, target: target || null, identityVerified, why });
+      return detail(parsed, { sessionId: s._webuiId || null, target: target || null, identityVerified, why, ...(told.ours ? {} : { unplaced: true }) });
     });
   }
   return Promise.resolve(detail(null, { sessionId: null, target: null, identityVerified: false, why: skipped.length ? 'every live session was skipped' : 'no live session bills this account' }));
@@ -7230,8 +7233,8 @@ function recordRateLimitEventNow(session, msg) {
     // A PAIRED MACHINE'S REPORT IS DATED BY ITS OWN TIME (主开发 r18190 (5)), never later than its arrival: up to half an hour late counts as
     // live, and was dated now, over newer figures. Late by its stamp, or its stamped neighbour's, less what is known of how far that
     // machine's clock is behind (record-lateness lateBy). A refusal is acted on now, and dated so
-    const tR = Date.now() - (session.host && ev.status !== 'rejected' ? recordLateness.lateBy(clockOf(session), msg, Date.now(), { ahead: session._peekStamp }) : 0);
-    const tW = Date.now(), wo = ev.status === 'rejected' ? wallWriteOpen(session, writeKey) : null;   // r8387 (a) / r8421 (i): the write's own instant, and what its lanes held before it
+    const tW = Date.now(), tR = tW - (session.host && ev.status !== 'rejected' ? recordLateness.lateBy(clockOf(session), msg, tW, { ahead: session._peekStamp }) : 0);   // one reading of the clock: a wall's own writes are found again by their very instant
+    const wo = ev.status === 'rejected' ? wallWriteOpen(session, writeKey) : null;   // r8387 (a) / r8421 (i): the write's own instant, and what its lanes held before it
     const r = captureRateLimitEvent({ cacheDir: USAGE_CACHE_DIR, key: writeKey, identityIds: usageIdentityAccountIds(writeKey), ownIds: rowOwnAccountIds(writeKey), ev, now: tR, hint: capHint, ownAfter, producer: session._webuiId ? 'ev:' + session._webuiId : null });
     if (r.unknownType) { global.__vsEvent?.('rate-limit-event-unknown-type', r.unknownType); postCheck(); return; }
     if (own5h && r.ok && _heldFiveHour.has(writeKey)) _heldFiveHour.delete(writeKey);

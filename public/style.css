@@ -4564,6 +4564,8 @@ body.taskbar-top #taskbar-hotzone { bottom: auto; top: 0; }
    item collapsed to min-content and wrapped one word per line in the rail).
    Full message stays on the title tooltip. */
 .acct-refresh-err { flex-basis: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; margin-top: 2px; }
+/* …but «no new figure» ends with the time of the figure shown, the one thing it is for: it wraps, on a phone too */
+.acct-refresh-err.acct-refresh-told { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
 /* B-855a: a refreshed row whose reading's identity could not be verified says so (full reason on the tooltip) */
 .acct-refresh-note { font-size: 10px; opacity: 0.7; margin-left: 4px; white-space: nowrap; }
 
