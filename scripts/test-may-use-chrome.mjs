@@ -222,7 +222,7 @@ console.log('— ⑧ r5746 unit two: the keys are the New Session form\'s ticks 
   check('ticking writes THIS conversation\'s own grant of the key (ONE, read back from the hub: session:<its id>) and the row redraws ticked', own.length === 1 && !!on, { own, on });
   await evalJs(`(() => { const i = document.querySelector(${JSON.stringify(`${SEC} input[data-key-tick="${kOwn.id}"]`)}); i.click(); return true; })()`);
   let gone = false; for (let i = 0; i < 40 && !gone; i++) { gone = (await ownOf()).length === 0; if (!gone) await sleep(250); }
-  const off = await until(`(() => { const r = ${krow(kOwn.id)}; return r && !r.ticked ? r : null; })()`, 10000);
+  const off = await until(`(() => { const r = ${krow(kOwn.id)}; return r && !r.ticked && !r.locked ? r : null; })()`, 10000);   // free again, not only unticked: the press itself draws the untick, and the box is held until the hub has answered (B-574d: on the disk); a press on a held box does nothing
   const grp = ((await keysNow()).find((k) => k.id === kGrp.id) || { grants: [] }).grants;
   check('unticking takes exactly that grant back (the engine\'s ungrant) — the group\'s grant of the other key untouched', gone && !!off && grp.length === 1 && grp[0].subject === `group:${TID}`, { gone, off, grp });
   // r5943 (5): A KEY HOLDING BOTH its own grant and the group's — ticked as its own; the untick takes only the own; the group's is read back
