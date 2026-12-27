@@ -35,8 +35,9 @@
 //       writes it on the loop;
 //   (i) THE CRASH PATH at 500 ms per call: an act owed behind a status write in flight — rank 0 written FIRST, nothing left,
 //       the process ends by itself (round 6: no bound of ours);
-//   (k) THE KEEPER FROM BOOT (round 6, E3 a): the real server.js booted, its install tree and data dir hanging, a crash ⇒
-//       the line «after the crash» and the end at the crash + the grace;
+//   (k) THE KEEPER FROM BOOT (round 6, E3 a): the real server.js booted, its install tree hanging and the disk under the
+//       telemetry shard not answering, a crash ⇒ the line «after the crash» and the end at the crash + the grace. Beside it
+//       the same scene with a PIPE at the shard: refused at once, so the hub ends by itself and names what it did not write;
 //   (h) THE BUSY MINUTE at 1 200 ms per call (round 2, law C): 60 s of marks every 200 ms — every act's answer time
 //       (p50 / max / unanswered) and, from the writer's own numbers (the preload), the writes and MB a minute of EVERY
 //       file it wrote.
@@ -176,7 +177,7 @@ function controlTree() {
 let PORT = 0, VNC = {};
 const logs = {};
 /** ONE scratch hub of `tree` on the bindfs mount, under strace with `delayMs` per call (0 = traced, not delayed). */
-async function boot(tag, tree, delayMs, extraEnv = {}, { reuseOf = null, patch = null } = {}) {
+async function boot(tag, tree, delayMs, extraEnv = {}, { reuseOf = null, patch = null, also = null } = {}) {   // also: one more preload, a scene's own
   // round 3 (law 3): `reuseOf` — boot AGAIN over another hub's tree and data dir (a restart: its conversations' dtach
   // sessions still alive), never a fresh copy
   const dirTag = reuseOf || tag, wtB = path.join(BACK, 'trees', dirTag, 'wt'), wt = path.join(MNT, 'trees', dirTag, 'wt');
@@ -190,7 +191,7 @@ async function boot(tag, tree, delayMs, extraEnv = {}, { reuseOf = null, patch =
     for (const f of fs.readdirSync(path.join(HOME, '.claude/sessions'))) fs.rmSync(path.join(HOME, '.claude/sessions', f), { force: true });
   }
   const sl = path.join(OUT, `strace-${tag}.log`), logf = path.join(OUT, `hub-${tag}.log`); logs[tag] = logf;
-  const args = ['-f', '--seccomp-bpf', '-qq', '-ttt', '-o', sl, '-e', `trace=${CALLS}`, ...(delayMs > 0 ? ['-e', `inject=${CALLS}:delay_enter=${delayMs * 1000}`] : []), process.execPath, '-r', PRELOAD, 'server.js'];
+  const args = ['-f', '--seccomp-bpf', '-qq', '-ttt', '-o', sl, '-e', `trace=${CALLS}`, ...(delayMs > 0 ? ['-e', `inject=${CALLS}:delay_enter=${delayMs * 1000}`] : []), process.execPath, '-r', PRELOAD, ...(also ? ['-r', also] : []), 'server.js'];
   const fd = fs.openSync(logf, 'w'); const t0 = Date.now();
   boots++; strace = spawn('strace', args, { cwd: wt, env: { ...process.env, ...VNC, PATH: BIN + ':' + (process.env.PATH || ''), CLAUDE_CMD: path.join(BIN, 'claude'), PORT: String(PORT), HOME, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1', VS_NO_REAL_CLI: '1', STORE_SLOW_OUT: OUT, STORE_SLOW_TAG: tag, STORE_SLOW_TREE: wt, ...extraEnv }, stdio: ['ignore', fd, fd] });
   fs.closeSync(fd);
@@ -733,38 +734,72 @@ if (!OTHER && leg('i')) {
 }
 
 // ── (k) THE KEEPER IS THERE FROM BOOT (round 6, E3 a): the REAL server.js booted (a stated grace of 3 s), then the install
-//    tree (the keeper's own file + store-pace) AND the data directory (the telemetry shard the crash road appends to) hang
-//    — FIFOs nobody writes — and a crash: the keeper's line «after the crash» and the end, one grace after the crash.
+//    tree (the keeper's own file + store-pace: pipes nobody writes, so an open for reading waits) hangs AND the disk under
+//    the telemetry shard the crash road appends to does not answer, and a crash: the keeper's line «after the crash» and the
+//    end, one grace after the crash.
 //    B-574d (lane card-door-in-chat, 主开发 r11321 / r11376): the crash road's telemetry no longer opens the shard on the main
 //    thread — its flush hands the lines to the shard's journal and the writer's exit flush appends them on ITS thread, the
 //    main thread waiting for it (futex): the keeper's line names telemetry.write IN FLIGHT and the main thread in futex
 //    Round 5's keeper was born at the FIRST store write (a hub that had written nothing loaded it at the crash, from the
-//    hanging install: no line, no end) ──
+//    hanging install: no line, no end)
+//    主开发 r18458 (box row 4313): A PIPE AT THE SHARD HANGS NOBODY since the writer's thread opens an append store's file without
+//    waiting (ENXIO at once). So the disk is played where it stands: HELD_DISK is preloaded into every thread of the hub, and
+//    while the pipe it names is there an open of the shard waits in the kernel for a reader that never comes. The pipe at the
+//    shard is the second scene, and all else in it is the same: refused at once, the hub ends BY ITSELF inside the grace ──
 if (!OTHER && leg('k')) {
-  console.log('— (k) the real server booted, its install tree and data dir hanging, then a crash: the keeper (born at the boot) says the line and ends it at the crash + the grace');
-  if (guard()) { ok(false, `thermal stop: ${guard()}`); process.exit(1); }
-  const CF = path.join(OUT, 'crash-bootkeeper');
-  const h = await boot('bootkeeper', TREE, 0, { STORE_SLOW_CRASH_FILE: CF, VIBESPACE_STOP_GRACE_S: '3' });
-  if (!h.readyAt || !h.hub) { ok(false, '(k) the hub became ready', fs.readFileSync(h.logf, 'utf8').slice(-800)); await stopHub(h, 'SIGKILL', 2000); }
-  else {
+  console.log('— (k) the real server booted, its install tree hanging, then a crash: the disk under the telemetry shard does not answer (the keeper, born at the boot, says the line and ends it at the crash + the grace); a pipe at the shard (refused at once, the hub ends by itself)');
+  const GRACE = 3000, d = new Date(), SHARD = `events-${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}.ndjson`;
+  // the pipe bears the shard's name, so that a thread that waits in its open reads «openat on …/events-…» to the keeper
+  const heldPipe = path.join(ROOT, 'held-disk', SHARD), HELD_DISK = path.join(ROOT, 'held-disk.cjs'), askedBy = heldPipe + '.asked';
+  fs.mkdirSync(path.dirname(heldPipe), { recursive: true });
+  fs.writeFileSync(HELD_DISK, `'use strict'; const fs = require('fs'), { isMainThread } = require('worker_threads'), PIPE = ${JSON.stringify(heldPipe)}, note = fs.writeFileSync;
+const held = (p) => typeof p === 'string' && /\\/data\\/telemetry\\/events-[^/]*\\.ndjson$/.test(p) && fs.existsSync(PIPE);
+for (const k of ['openSync', 'appendFileSync', 'writeFileSync']) { const was = fs[k]; fs[k] = function (p, ...a) {
+  if (!held(p)) return was.call(fs, p, ...a);
+  note.call(fs, ${JSON.stringify(askedBy)}, isMainThread ? 'the main thread' : 'a thread of its own');
+  return was.call(fs, PIPE, ...(k === 'openSync' ? ['a'] : a));   // 'a' waits for a reader: the flags of the asker (O_NONBLOCK) would not
+}; }
+`);
+  /** one hub and its crash, its install tree hanging; `how`: 'disk' (the shard's disk does not answer) | 'pipe' (a pipe stands at the shard) */
+  const crashed = async (tag, how) => {
+    if (guard()) { ok(false, `thermal stop: ${guard()}`); process.exit(1); }
+    const CF = path.join(OUT, `crash-${tag}`);
+    const h = await boot(tag, TREE, 0, { STORE_SLOW_CRASH_FILE: CF, VIBESPACE_STOP_GRACE_S: String(GRACE / 1000) }, { also: HELD_DISK });
+    if (!h.readyAt || !h.hub) { ok(false, `(k) the hub became ready (${tag})`, fs.readFileSync(h.logf, 'utf8').slice(-800)); await stopHub(h, 'SIGKILL', 2000); return null; }
     await sleep(1500);
     // for the table, read before anything hangs: the hub's thread count and the writer's own count of the store writes it
     // made so far (a fresh hub writes some at its boot; the keeper was started before any)
-    const threadsAtBoot = (() => { try { return fs.readdirSync(`/proc/${h.hub}/task`).length; } catch { return null; } })();
-    const sl0 = slowOf(h), writes0 = sl0 && sl0.writer ? sl0.writer.reduce((n, r) => n + (r.writes || 0), 0) : null;
-    const inst = path.join(h.wtB, 'src'), d = new Date(), shard = path.join(h.wtB, 'data/telemetry', `events-${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}.ndjson`);
+    const threads = (() => { try { return fs.readdirSync(`/proc/${h.hub}/task`).length; } catch { return null; } })();
+    const sl0 = slowOf(h), writesBeforeCrash = sl0 && sl0.writer ? sl0.writer.reduce((n, r) => n + (r.writes || 0), 0) : null;
+    const inst = path.join(h.wtB, 'src'), shard = path.join(h.wtB, 'data/telemetry', SHARD);
     for (const n of ['store-exit-keeper.js', 'store-pace.js']) { fs.renameSync(path.join(inst, n), path.join(inst, n + '.away')); execFileSync('mkfifo', [path.join(inst, n)]); }
-    fs.mkdirSync(path.dirname(shard), { recursive: true }); try { fs.renameSync(shard, shard + '.away'); } catch { } execFileSync('mkfifo', [shard]);
+    try { fs.unlinkSync(askedBy); } catch { }
+    if (how === 'pipe') { fs.mkdirSync(path.dirname(shard), { recursive: true }); try { fs.renameSync(shard, shard + '.away'); } catch { } execFileSync('mkfifo', [shard]); }
+    else execFileSync('mkfifo', [heldPipe]);
     const tC = Date.now(); fs.writeFileSync(CF, '1');
     let gone = 0; while (Date.now() - tC < 30000) { try { process.kill(h.hub, 0); } catch { gone = Date.now(); break; } await sleep(25); }
     const crashMs = gone ? gone - tC : null; endHub(); await sleep(300);
     for (const n of ['store-exit-keeper.js', 'store-pace.js']) { try { fs.unlinkSync(path.join(inst, n)); fs.renameSync(path.join(inst, n + '.away'), path.join(inst, n)); } catch { } }
-    try { fs.unlinkSync(shard); fs.renameSync(shard + '.away', shard); } catch { }
-    const log = fs.readFileSync(h.logf, 'utf8'), kl = (log.match(/\[store-write\] exit after the crash: [\d.]+ s after the crash[^\n]*/) || [''])[0];
-    table.runs.bootKeeper = { crashMs, line: kl, writesBeforeCrash: writes0, threads: threadsAtBoot }; save();
-    info(`(k) the crash → gone in ${crashMs != null ? (crashMs / 1000).toFixed(1) + ' s' : '(never, 30 s)'}; the writer had written ${writes0 == null ? '?' : writes0} store write(s) before it; ${kl ? kl.slice(0, 220) + '…' : '(no keeper line)'}`);
-    ok(crashMs != null && crashMs >= 3000 - 100 && crashMs < 3000 + 4000 && gateOf(/the grace a service manager gives a stop \(3\.0 s, VIBESPACE_STOP_GRACE_S\) is spent/.test(kl)) && gateOf(/in flight [^;]*\btelemetry\.write\b/.test(kl)) && gateOf(/the main thread is still in futex/.test(kl)) && !/the main thread is still in openat on [^ ]*events-/.test(kl) && gateOf(/ — the writer's exit keeper ends the process now$/.test(kl)) && !/signal|shutdown's/.test(kl),
-      `(k) E3 (a): the real server.js, its install tree and data directory hanging, then a crash — the keeper born at the BOOT said «after the crash» (the telemetry shard's append in flight on the writer's thread, the main thread waiting for it in futex — never in openat on the shard) and ended it ${crashMs} ms after the crash (the grace 3 s)`, { crashMs, kl, tail: log.slice(-600) });
+    if (how === 'pipe') { try { fs.unlinkSync(shard); fs.renameSync(shard + '.away', shard); } catch { } } else { try { fs.unlinkSync(heldPipe); } catch { } }
+    const log = fs.readFileSync(h.logf, 'utf8'), kl = (log.match(/\[store-write\] exit after the crash: [\d.]+ s after the crash[^\n]*/) || [''])[0], line = (log.match(/\[store-write\] exit after the crash: \d+ stores? written[^\n]*/) || [''])[0];
+    const asked = (() => { try { return fs.readFileSync(askedBy, 'utf8'); } catch { return 'nobody'; } })();
+    const what = how === 'pipe' ? 'a pipe at the shard' : 'the disk under the shard does not answer, asked for it by ' + asked;
+    info(`(k) ${what}: the crash → gone in ${crashMs != null ? (crashMs / 1000).toFixed(1) + ' s' : '(never, 30 s)'}; the writer had written ${writesBeforeCrash == null ? '?' : writesBeforeCrash} store write(s) before it; ${kl ? kl.slice(0, 220) + '…' : '(no keeper line)'}${line && ' ' + line}`);
+    return { crashMs, line: kl, exitLine: line, asked, writesBeforeCrash, threads, tail: log.slice(-600) };
+  };
+  const row = ({ tail, ...rest }) => rest;
+  const onDisk = await crashed('bootkeeper', 'disk');
+  if (onDisk) {
+    const { crashMs, line: kl } = onDisk; table.runs.bootKeeper = row(onDisk); save();
+    ok(crashMs != null && crashMs >= GRACE - 100 && crashMs < GRACE + 4000 && gateOf(/the grace a service manager gives a stop \(3\.0 s, VIBESPACE_STOP_GRACE_S\) is spent/.test(kl)) && gateOf(/in flight [^;]*\btelemetry\.write\b/.test(kl)) && gateOf(/the main thread is still in futex/.test(kl)) && !/the main thread is still in openat on [^ ]*events-/.test(kl) && gateOf(/ — the writer's exit keeper ends the process now$/.test(kl)) && !/signal|shutdown's/.test(kl),
+      `(k) E3 (a): the real server.js, its install tree hanging and its telemetry shard's disk not answering, then a crash — the keeper born at the BOOT said «after the crash» (the telemetry shard's append in flight on the writer's thread, the main thread waiting for it in futex — never in openat on the shard) and ended it ${crashMs} ms after the crash (the grace 3 s)`, onDisk);
+  }
+  const onPipe = await crashed('bootkeeper-pipe', 'pipe');
+  if (onPipe) {
+    table.runs.bootKeeperPipe = row(onPipe); save();
+    const notWritten = (/; NOT written: ([^\n]*)/.exec(onPipe.exitLine) || ['', ''])[1];
+    ok(onPipe.crashMs != null && onPipe.crashMs < GRACE && gateOf(/\btelemetry\.write — /.test(notWritten)) && !onPipe.line,
+      `(k) a PIPE at the telemetry shard holds no exit (its open is refused at once): the hub ended BY ITSELF ${onPipe.crashMs} ms after the crash, inside the grace of 3 s, with no word of the keeper, and its exit line names telemetry.write as not written`, onPipe);
   }
 }
 // ── (j) THE RESTART (round 3, law 3): a file's first version is a fact of the DISK — a hub restarted over its conversations
