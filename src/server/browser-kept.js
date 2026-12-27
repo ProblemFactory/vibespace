@@ -231,8 +231,8 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
   }
   /** Does a LIVE SESSION carry this key right now (its conversation runs, even while its browser is stopped)? Asked at
    *  the act, never from a list read before an await (verify F2). Unknown ⇒ carried (nothing is removed on a guess). */
-  function carriedNow(bk) {
-    if (LINE.taken(FOLDER, bk)) return true;   // row B-f36a: a start of it waits for the disk, not among the live ones yet
+  function carriedNow(bk, mine = 0) {
+    if (LINE.taken(FOLDER, bk, mine)) return true;   // row B-f36a: a start of it waits for the disk, not among the live ones yet (`mine`: asked inside the line, whose place is the asker's)
     try { const v = liveKeys(); return (v instanceof Set ? v : new Set(v || [])).has(bk); } catch { return true; }
   }
   /** A directory a REGISTERED (named) profile names — never removed through here. Unknown ⇒ treated registered. */
@@ -500,7 +500,7 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
   async function moveAside(p, tag, ask = (f) => f()) {
     const to = `${p}.${tag}-${now()}-${crypto.randomBytes(2).toString('hex')}`;
     try { await ask(() => fs.promises.rename(p, to)); return to; }
-    catch (e) { if (e && e.code === 'ENOENT') return null; log.warn?.(`[browser-kept] ${p} could not be moved aside: ${e && e.message}`); return false; }
+    catch (e) { if (e && e.pastBound) throw e; if (e && e.code === 'ENOENT') return null; log.warn?.(`[browser-kept] ${p} could not be moved aside: ${e && e.message}`); return false; }
   }
   /** Remove ONE entry and its directory (re-derived; a registered profile's directory stays). Never a live one; with
    *  `unlessCarried` (the sweep's two rules) never one a live session carries, re-asked here at the act (verify F2). */
@@ -523,7 +523,13 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
       // RENAMED FIRST (atomic), then removed: a start that begins while a big directory is being walked lands on a FRESH
       // directory, never inside the half-deleted one
       // row B-f36a: …and IN THE CONVERSATION's LINE, by a step's bound: a start that comes meanwhile waits for it, then makes the fresh one
-      const aside = await LINE.inLine(FOLDER, bk, () => LINE.step(FOLDER, (ask) => moveAside(d, 'removing', ask))).catch(() => false);
+      // …and ASKED AGAIN in the very turn of the rename (r18236): the line and a place on the disk are waited for, and meanwhile the person or the
+      // agent may have opened this browser, a start of its conversation stand behind this removal, a profile have taken the folder
+      let since = '', late = false;
+      const askedAgain = () => (liveOf(bk) ? 'its browser runs' : unlessCarried && carriedNow(bk, 1) ? 'its conversation runs' : registeredDir(d) ? 'a registered profile names its directory now' : '');
+      const aside = await LINE.inLine(FOLDER, bk, () => LINE.step(FOLDER, (ask) => ((since = askedAgain()) ? null : moveAside(d, 'removing', ask)))).catch((err) => { late = !!(err && err.pastBound); return false; });
+      if (since) return { removed: false, why: since };
+      if (late) { log.warn?.(`[browser-kept] ${bk}: the disk did not answer in time — whether its kept folder was moved aside is not known yet; the entry stays and is asked again`); return { removed: false, late, why: 'not known yet: the disk did not answer in time' }; }
       if (aside === false) { dirKept = 'could not be moved aside — the entry stays'; log.warn?.(`[browser-kept] ${bk}: ${d} ${dirKept}`); return { removed: false, why: dirKept }; }
       if (aside) { try { await fs.promises.rm(aside, { recursive: true, force: true }); } catch (err) { log.warn?.(`[browser-kept] ${bk}: ${aside} could not be removed (${err && err.message}) — it is left beside the kept browsers, and a later start's sweep takes it`); } }
       dirGone = true;
@@ -552,6 +558,7 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
     }
     await checkThere(key); // B-7a30 r2: the act's door — its folder asked fresh (5 s), refused by name past it, never a removal on an unanswered disk
     const r = await removeEntry(key, why, { byPerson: true });
+    if (r.late) throw namedError('kept_unconfirmed', 'whether this browser was forgotten is not known yet: the disk that holds it did not answer in time — its row stays; forget it again in a moment');
     if (!r.removed) throw namedError(/runs|started/.test(r.why) ? 'kept_live' : 'forget_failed', `the browser was not forgotten: ${r.why}`);
     // B-0248 unit 2: A PERSON's ACT IS ON DISK BEFORE ITS ANSWER, as the release's synchronous write was. Not landed (a failed write, its
     // bound): the answer says so (listSaved: false) — the row is gone here and its write stays owed, so a restart before it lands shows
@@ -898,9 +905,16 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
   /** r4145: the start notes are bounded by the not-kept list's one rule (KN.NOT_KEPT_MAX, the oldest first out) */
   function setStartNote(k, v) { startNotes.delete(k); startNotes.set(k, v); if (startNotes.size > KN.NOT_KEPT_MAX) startNotes.delete(startNotes.keys().next().value); }
   /** r3786: a start's code, told ONCE in the agent's answer (the card keeps saying it while it stands) → the code | null */
-  function takeStartNote(bk) { const sn = startNotes.get(String(bk || '')); if (!sn || sn.said) return null; sn.said = true; return sn.code; }
+  function takeStartNote(bk) { const k = String(bk || ''), sn = startNotes.get(k); if (sn && !sn.said) { sn.said = true; return sn.code; } if (rulesUnread.get(k) !== false) return null; rulesUnread.set(k, true); return K.RULES_UNREAD; }
   /** r15944: the word of a KEPT browser's first start (K.TOLD_CODES) → its code | null; THE fact carries it to the card */
-  function startWord(bk) { const sn = startNotes.get(String(bk || '')); return sn && K.TOLD_CODES.includes(sn.code) ? sn.code : null; }
+  function startWord(bk) { const k = String(bk || ''), sn = startNotes.get(k); return sn && K.TOLD_CODES.includes(sn.code) ? sn.code : rulesUnread.has(k) ? K.RULES_UNREAD : null; }
+  /** row B-f36a (r18236): did a conversation's browser get its files WITHOUT its project's own rules (the folder did not answer)? Noted by the one
+   *  writer of its key at each start: told to the agent once, behind any other word of that start, and on the card while this run's files stand */
+  const rulesUnread = new Map();   // key → told to the agent?
+  function noteRules(bk, unread) {
+    const k = String(bk || ''); if (!K.isParentKey(k) || (!unread && !rulesUnread.has(k))) return;
+    rulesUnread.delete(k); if (unread) rulesUnread.set(k, false); if (rulesUnread.size > KN.NOT_KEPT_MAX) rulesUnread.delete(rulesUnread.keys().next().value); changed();
+  }
   /** r3786 / r4099 (hold 3): a door that handed a conversation a NEW browser past its reconcile's bound — that browser is NOT KEPT (no note,
    *  no binding: the conversation's place stays empty for its own folder), said by hold 5's words (the agent once, the card while it stands).
    *  r15944: …past the bound of the conversations' records the same, by its own code; a TOLD code is only said: that browser is kept */
@@ -979,7 +993,7 @@ function create({ dataDir, keeper = null, liveKeys = () => new Set(), bindings =
   const bindingsRecovered = () => { try { const bb = bindingsOf(); return typeof bb.recoveredFacts === 'function' ? bb.recoveredFacts() : null; } catch { return null; } };
   return { noteStart, noteTabs, noteStop, noteDeliberate, latestOf, has, keys, get, brief, list, limits, forget, adopted, sweep, checkThere /* B-7a30 r2: the acts' door */, recheckAll /* B-7a30 r2: the tick's pass */, boot, shutdown, dirOf, file, lastSweep: () => lastSweep, _load: load, _measure: measure,
     heldFacts, heldWords, recoveredFacts, bindingsHeld, bindingsRecovered, _hold: hold, _rebuild: rebuildFromFolders,   // r3585
-    reconcile, reconciled, startOrder, startGate, takeStartNote, noteStartCode, startWord, startRefused, keyVerdict, notedKeys, _reconcileState: () => recState,   // r3786 / r3961
+    reconcile, reconciled, startOrder, startGate, takeStartNote, noteStartCode, noteRules, startWord, startRefused, keyVerdict, notedKeys, _reconcileState: () => recState,   // r3786 / r3961
     setRestore, consumeRestore, afterReopen, whenWritten /* B-0248 unit 2: the list on disk */ }; // lane B
 }
 

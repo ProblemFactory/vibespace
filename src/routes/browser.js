@@ -308,7 +308,7 @@ const STATUS = { // lane browser-profile-clone: the copy's refusals by name
   close_failed: 502,   /* r13035: not_your_tab (403) and stop_failed (502) are rows above, one value each */ no_loop: 409, tab_answers: 409, close_pending: 409 /* lane browser-shared-profile-freeze */, no_picture: 409, host_not_current: 409, 'bad-host': 400, shared_profile: 409, clear_failed: 502,
   // lane browser-resume (§3.9): a Forget of nothing kept / of a browser that runs / that could not remove its directory
   not_kept: 404, kept_live: 409, kept_held: 409, kept_released: 409, forget_failed: 500,
-  kept_unconfirmed: 503, // B-7a30 r2: an act's fresh check of its kept folder got no answer within its bound (nothing was done)
+  kept_unconfirmed: 503, // B-7a30 r2: an act's fresh check of its kept folder got no answer within its bound (nothing was done), or a forget's rename did not (row B-f36a: not known yet)
   browser_cli_unconfirmed: 503, // B-7a30 unit 1': the door's fresh judgment of the browser's CLI got no answer within its bound (failVerdict)
   // lane browser-resume B (ruling 2): a Resume's refusals (a helper's browser is never kept; its directory became a named
   // profile; the conversation is not running) and the hand-back's (a browser this conversation does not hold; the stash)
@@ -1101,7 +1101,7 @@ router.post('/api/browser/adopt', async (req, res) => {
       profile = k.createProfile({ ...fields, label: req.body?.label }, { ...all, ...useOpts });
       note = 'this session\'s browser had no directory of its own to adopt (rung ' + (variant || 'none') + '), so an EMPTY persistent profile was created — the login you just completed was NOT saved; the next browser command opens the new profile and you log in once more';
     }
-    const pin = await pinAnswer(k, f, profile.id, { by: 'user' });
+    const pin = pinAnswer(k, f, profile.id, { by: 'user' });
     // the answer waits a bounded time for the record and its pin to LAND (never «registered» for what is only queued): landed =
     // done (an adopt whose move failed at the landing is refused by name); not yet = said by its code — it finishes by itself
     const L = typeof k.whenLanded === 'function' ? await k.whenLanded({ timeoutMs: REPLY_LAND_MS }) : { landed: true };
@@ -1386,7 +1386,7 @@ router.post('/api/browser/pin', async (req, res) => {
   if (refuseHost(req, res)) return;
   const k = keeperOr503(res); if (!k) return;
   const f = await needKey(res, sessionFacts(String(req.body?.sessionId || ''))); if (!f) return;
-  try { res.json(await pinAnswer(k, f, req.body?.profile, { by: 'user' })); } catch (e) { fail(res, e); }
+  try { res.json(pinAnswer(k, f, req.body?.profile, { by: 'user' })); } catch (e) { fail(res, e); }
 });
 // ── P4 second half (§7.4): the live backend switch, blocked claims, per-site memory ──
 /** The profile a switch names: an id, a label, or (with a session) one of its handles. */
@@ -1571,11 +1571,11 @@ router.post('/api/browser/cli/install', async (req, res) => {
  *  D's generated config / rung C's symlink) naming a registered profile's directory — the next launch of its OWN
  *  browser would open a second Chrome there (exit 21, the study's path B). That indirection is put back on the
  *  conversation's own (repointPin(key, null)) — only when it names a profile's directory; never otherwise. Awaited (row
- *  B-f36a), in the conversation's line: a start that is still writing ends first. */
+ *  B-f36a), in the conversation's line: a start that is still writing ends first. What becomes of it is the journal's. */
 async function clearPinnedDir(k, f) {
   let be = null; try { be = ctx.browserEnv?.() || null; } catch { be = null; }
   if (!be || typeof be.resolvedProfileDir !== 'function' || typeof be.repointPin !== 'function') return null;
-  let dir = null; try { dir = await be.resolvedProfileDir(f.browserKey); } catch (e) { if (e && e.pastBound) return { ok: false, why: e.message, pastBound: true }; dir = null; }
+  let dir = null; try { dir = await be.resolvedProfileDir(f.browserKey); } catch (e) { if (e && e.pastBound) { console.warn(`[browser] ${f.browserKey}: whether its indirection still names a profile's directory (a pin from before owner ruling A) is not known: the disk did not answer in time; it is looked at again at the next pin and at the hub's next start`); return { ok: false, why: e.message, pastBound: true }; } dir = null; }
   if (!dir) return null;
   const B = require('../browser-profiles.js');
   let profiles = []; try { profiles = k.list().profiles || []; } catch { profiles = []; }
@@ -1596,11 +1596,12 @@ async function clearPinnedDir(k, f) {
  *  NOTHING is re-pointed at the profile's directory any more. A pin that MOVES
  *  (or an unpin) detaches exactly the lease the previous pin MADE (`via:'pin'`),
  *  never an attachment the agent made itself.
- *  IN ONE TURN (`pinNow`), told in the order of the presses; the files behind it, awaited (row B-f36a: `clearPinnedDir` puts a session's
- *  indirection from before ruling A back on its own browser — nothing the answer says of the pin rests on it). */
-async function pinAnswer(k, f, ref, o = {}) {
-  const { pin, ...rest } = pinNow(k, f, ref, o);
-  return { pin, repoint: await clearPinnedDir(k, f), ...rest };
+ *  IN ONE TURN (`pinNow`), told in the order of the presses. The files go BEHIND the answer (row B-f36a, r18236: `clearPinnedDir` puts a
+ *  session's indirection from before ruling A back on its own browser): nothing told of the pin rests on them, so nobody waits for a disk here. */
+function pinAnswer(k, f, ref, o = {}) {
+  const answer = pinNow(k, f, ref, o);
+  clearPinnedDir(k, f).catch((e) => console.warn(`[browser] ${f.browserKey}: its indirection was not looked at (${(e && e.code) || 'unknown'})`));
+  return answer;
 }
 function pinNow(k, f, ref, { by = 'agent', quiet = false } = {}) { // lane browser-propose: `quiet` = a user pin whose telling rides the caller's own message (the approved proposal) — no second notice
   const B = require('../browser-profiles.js');
@@ -1720,8 +1721,8 @@ function pinGuardFor(profileId, unpin = false) {
 }
 /**
  * Clear every pin naming `profileId` BEFORE its record goes: a live conversation through THE pin implementation
- * (`pinAnswer(…, null, {by:'user'})` — its session record + meta, its browser-env indirection moved OFF the
- * directory (else the next launch would recreate an empty profile at the old path), the agent's zero-billed notice),
+ * (`pinNow(…, null, {by:'user'})` — its session record + meta, the agent's zero-billed notice; its browser-env indirection was moved OFF
+ * the directory before it, by `pinFilesBack` — else the next launch would recreate an empty profile at the old path),
  * a stopped one in the keeper + its env; each entry keeps the cleared MARK the browser fact reads. Never throws.
  * TWO HALVES (row B-f36a: the indirection is a file, awaited). `pinFilesBack` first: whatever file of a holder still names the directory is put back
  * on its conversation's own browser — no pin is touched, so a removal refused behind it has changed nothing a person sees (the boot does the same).
@@ -3191,7 +3192,7 @@ async function statusNoDisplayOf(k, f, st) {
 router.post('/api/agent/browser/pin', async (req, res) => {
   const k = keeperOr503(res); if (!k) return;
   const f = await agentFacts(req, res); if (!f) return;
-  try { res.json(await pinAnswer(k, f, req.body?.profile, { by: 'agent' })); } catch (e) { fail(res, e); }
+  try { res.json(pinAnswer(k, f, req.body?.profile, { by: 'agent' })); } catch (e) { fail(res, e); }
 });
 /** lane browser-propose step 3: what the agent is told when its claim filed (or found) a PROPOSAL — the ONE next step
  *  (tell the user in one sentence) and what it must not do (work around the refusal). lane engine-spi-egress L3 (D1 / D5):

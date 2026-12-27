@@ -99,7 +99,7 @@ async function create(h, data = {}, { ws = WS, settings = {}, spawn = pretendPty
     cliCmds: { forSpawn: async (b, c) => c }, USAGE_STATUSLINE_CMD: '/stub/vibespace-usage', userStatuslineCmd: () => '', serverSetting: (k) => settings[k], harnessSetting: noop, harnessDeclares: () => false, harnessSpawnSettings: () => ({}),
     integrationEnabled: () => true, readLayouts: () => ({}), getSyncStore: () => null, setupSessionPty: (s, id, p) => { if (setup) setup(); s.pty = p; },
     dialBridge: { ensure: async () => 41236, close: (sid) => { gone(`bridge ${sid}`); }, ...bridge }, agentdRemote: { lockedWhy: () => null, ensureAgentdOnHost: async () => { }, agentdDir: h.at('agentd'), attachBundle: '/a/attach.js', ...agent },
-    pty: { spawn: () => { looked('dtach'); return spawn(); } },
+    pty: { spawn: (...a) => { looked('dtach'); return spawn(...a); } },
   }, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' && /^[a-z]/.test(k) ? noop : undefined)) });
   const handler = ws.createWsCreateHandler({ ctx, agentEnv: () => { if (line) line(); return { PATH: '/usr/bin:/bin', HOME: '/home/u' }; }, crashLoopRef: { map: new Map() }, noConvoRef: { map: new Map() }, execFileAsync: far ? far.run : async () => ({ stdout: '', stderr: '' }),
     pickCodexThreadCandidate: () => null, getSessionKey: (s) => `${s.backend}:${s.backendSessionId}`, normalizeComparablePath: (p) => p });

@@ -250,7 +250,8 @@ try {
   // CONTROL (scripts/mutant-copy.mjs): the PRE-RULING route — the pin re-points conversation 2's own config at the
   // directory and a bare command falls to its own browser ⇒ a second Chrome on work's directory: exit 21 SingletonLock
   const rsrc = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8');
-  const preRepoint = editAnchor(editAnchor(rsrc, '  return { pin, repoint: await clearPinnedDir(k, f), ...rest };\n', "  const p = pin && pin.profileId ? k.profile(pin.profileId) : null; let repoint = null;\n  try { repoint = (await ctx.browserEnv?.()?.repointPin?.(f.browserKey, p ? p.dir : null)) || null; } catch (e) { repoint = { ok: false, why: String(e && e.message) }; }\n  return { pin, repoint, ...rest };\n", "src/routes/browser.js"),
+  // (row B-f36a, r18236: the files go behind the answer; the look below waits for them, in the conversation's line)
+  const preRepoint = editAnchor(editAnchor(rsrc, '  clearPinnedDir(k, f).catch(', "  const p = answer.pin && answer.pin.profileId ? k.profile(answer.pin.profileId) : null;\n  Promise.resolve(ctx.browserEnv?.()?.repointPin?.(f.browserKey, p ? p.dir : null)).catch(", "src/routes/browser.js"),
     "    if (v.ok && v.kind === 'pin') v = await attachPin(k, f, v, verb);\n", "    if (v.ok && v.kind === 'pin') v = { ...v, kind: 'none' };\n", "src/routes/browser.js"); // integration 2.369.192: the route threads S2's refused verb through attachPin
   ok(preRepoint !== rsrc && gateOf(preRepoint.includes("repointPin?.(f.browserKey, p ? p.dir : null)")) && verdictOf(preRepoint.includes("v = { ...v, kind: 'none' };")), 'control: the patched copy carries both pre-ruling edits (the directory re-point, no pin branch)');
   {
@@ -744,8 +745,8 @@ console.log('— ③ the late key: a keyless live session\'s first browser use m
   const EARLY = "    if (session && B.isBrowserKey(session._browserKey)) return { ok: true, key: session._browserKey, minted: false };\n";
   const LADDER = 'const bk = B.browserKeyFor({ prior: v.reuse, resume: true, fork: false, mint: () => made.key });';
   // …and what the ladder is fed (row B-f36a: the files are composed first, awaited): a key minted whatever the conversation has, counted whatever its facts name; and the flight's own look at the session
-  const OWN = '    if (B.isBrowserKey(session._browserKey)) return done({ ok: true, key: session._browserKey, minted: false });   // given meanwhile by another road\n', FED = 'const key = d.v.reuse || (spare = spare || await mintKey());', COUNTS = 'if (!made || (v.reuse ? made.key !== v.reuse : !made.fresh) || ';
-  const twice = [[EARLY, ''], [OWN, ''], [FED, 'const key = spare = spare || await mintKey();'], [COUNTS, 'if (!made || '], [LADDER, 'const bk = B.browserKeyFor({ prior: v.reuse, resume: false, fork: false, mint: () => made.key });']].reduce((s, [from, to]) => editAnchor(s, from, to, "src/server/browser-key.js"), src);
+  const OWN = '    if (B.isBrowserKey(session._browserKey)) return done({ ok: true, key: session._browserKey, minted: false });   // given meanwhile by another road\n', MINTS = 'if (!d.v.reuse && !spare) {', FED = 'const key = d.v.reuse || spare;', COUNTS = 'if (!made || (v.reuse ? made.key !== v.reuse : !made.fresh) || ';
+  const twice = [[EARLY, ''], [OWN, ''], [MINTS, 'if (!spare) {'], [FED, 'const key = spare;'], [COUNTS, 'if (!made || '], [LADDER, 'const bk = B.browserKeyFor({ prior: v.reuse, resume: false, fork: false, mint: () => made.key });']].reduce((s, [from, to]) => editAnchor(s, from, to, "src/server/browser-key.js"), src);
   // ONE judge for both engines: two calls for one keyless session — the second must answer the first's key, minting nothing
   const idempotent = async (engX, id, conv) => {
     const s = keyless(id, 'Twice ' + id, { conv });

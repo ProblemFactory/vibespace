@@ -1916,7 +1916,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // row B-f36a (主开发 r18180 B): the key and its files are AWAITED (the disk, off the loop, by a bound). Whose key it is gets asked again behind
             // that wait (a session that took it meanwhile is the same fork's case; one that ended meanwhile gives it back, asked once: a start ends on its own key only
             // where nobody holds it by then), and what a person chooses is READ behind it: the
-            // pin, the groups' default, the cap, below. The program starts on what stands whole on the disk by then, never before
+            // pin, the groups' default, the cap, below. The program starts on what stands whole on the disk by then, never before; where the disk did not
+            // answer by the bound it starts with no browser named (variant null, r18236: the road of a keyless session), and its first command composes it
             let priorHolder = null, beside = '', bk = null, be = { pairs: [], remotePrelude: '', variant: null };
             for (let first = true; ; first = false) {
               priorHolder = prior ? browserKeyMod.heldByAnother(activeSessions, prior, resumeAsk) : null;

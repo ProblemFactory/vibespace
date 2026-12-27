@@ -9,11 +9,13 @@
 import './scratch.mjs';   // FIRST (B-ba47): a suite that reads a home or loads a module that does takes the re-home before any of its code (§113 THE ROW: a NEW one takes the import)
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 let pass = 0, fail = 0, skipped = 0;
 const ok = (c, n) => { if (typeof n !== 'string') throw new TypeError(`ok(): the name is a ${typeof n} — swapped arguments (B-1747: a swap is a crash, never a green leg)`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n); } return !!c; };
 
 const REPO = new URL('..', import.meta.url).pathname;
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
+const require = createRequire(import.meta.url);
 
 const readCreate = () => ['src/ws-create.js', 'src/spawn/local.js', 'src/spawn/ssh.js', 'src/spawn/dial.js'].map(read).join('\n');
 
@@ -204,8 +206,12 @@ console.log('\n⑳ r5: the floor notice latches on DELIVERY · the conversation 
 }
 {
   const arSrc = read('src/agent-routes.js');
-  const sites = arSrc.match(/sessionToolsIntro\((?:enabledTools\(\)|toolFlags), \{ browserVariant: s\._browserVariant(?:, browserSet: browserSetFacts\(s\))?(?:, browserDisplay: browserDisplayFacts\(s\))?(?:, fileTools: fileToolsOf\(s\))? \}\)/g) || []; // P1b added the set beside the variant, lane browser-recipes the display fact, lane artifacts-prompt-hint the file tools; the pin follows the shipped call shape
-  ok(sites.length === 3, `all three delivery sites (task-context, its answer to a program inside the window's own (row B-0848), prompt-context) hand it \`s._browserVariant\` (${sites.length})`);
+  const sites = arSrc.match(/sessionToolsIntro\((?:enabledTools\(\)|toolFlags), \{ browserVariant: rungOf\(s\)(?:, browserSet: browserSetFacts\(s\))?(?:, browserDisplay: browserDisplayFacts\(s\))?(?:, fileTools: fileToolsOf\(s\))? \}\)/g) || []; // P1b added the set beside the variant, lane browser-recipes the display fact, lane artifacts-prompt-hint the file tools; the pin follows the shipped call shape
+  ok(sites.length === 3, `all three delivery sites (task-context, its answer to a program inside the window's own (row B-0848), prompt-context) hand it the session's rung, by the one reader \`rungOf\` (${sites.length})`);
+  // row B-f36a (主开发 r18236): a conversation whose start had no disk to write its browser's files on has NO rung yet, and its first command composes its OWN browser: it is never told of the shared one
+  const at0 = arSrc.indexOf('function rungOf(s) {'), rungText = arSrc.slice(at0, arSrc.indexOf('\n', at0)), rung = (s, isolate = undefined, body = rungText) => new Function('serverSetting', 'require', `${body}\nreturn rungOf;`)(() => isolate, (p) => require(path.join(REPO, 'src', p)))(s) || null;
+  const said = [rung({}), rung({ _browserVariant: 'none' }), rung({ _browserVariant: 'C' }), rung({ hostId: 'h-made-up' }), rung({}, false)].join(), was = rung({}, undefined, 'function rungOf(s) { return s._browserVariant; }');
+  ok(at0 > 0 && said === 'D,none,C,,' && was === null, `a local conversation with no rung yet is told of its own browser (${said}); one on the shared browser, one on another machine and one with isolation off as before; RED (its field as it stands): of the shared one`);
   ok(!/sessionToolsIntro\((?:enabledTools\(\)|toolFlags)\)/.test(arSrc), 'and no site calls it without the session\'s facts (the round-4 shape)');
   ok(((s, r) => (s.match(new RegExp(r.source, 'g')) || []).length === 1 && r.test((s.match(/\nfunction sessionFromMeta\(meta, transportFacts\) \{[\s\S]*?\n\}\n/) || [''])[0]) && (s.match(/= sessionFromMeta\(meta, \{/g) || []).length === 3)(read('src/server/boot-restore.js'), /_browserVariant: meta\.browserVariant/), 'the rung is restored with the session at all three boot-restore sites, so a restored session\'s re-delivered intro is about ITS rung');
   ok(!arSrc.includes("L.push(\n    'Browsing: the `agent-browser` CLI works as usual and THIS session already has its own browser"), 'the unconditional round-4 push is gone (the control names the retired bytes)');

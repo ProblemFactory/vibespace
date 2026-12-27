@@ -7,23 +7,28 @@
 //     under the data folder — RED each (the config's write, the folder's making, the link's)
 //   ② THE ORDER OF THE RELEASE: the answer comes behind the file, whole and read back, and no program before the answer; the loop turns while the
 //     disk is held — RED (the write not waited for) · RED (the create does not wait)
-//   ③ BY A BOUND, IN THE SAME WORDS: a disk that never answers ends the start as a disk that refuses does — RED (no bound)
-//     Past its bound a start begins nothing more; a helper whose parent's config is not handed over is not sent into the parent's folder — RED each
+//   ③ BY A BOUND: a disk that never answers ends the start with NO BROWSER NAMED (never the machine's one shared browser, nor one without its folder), said;
+//     one that refuses goes down the ladder in its words — RED each · RED (no bound). Past its bound a start begins nothing more; a helper whose
+//     parent's config is not handed over is not sent into the parent's folder, after a restart of the hub neither — RED each
 //   ④ AT MOST TWO STEPS OUT, the bound counted from a step's own beginning, and anew when a late call is home and it goes back into the line — RED
-//     each (no limit · counted from its place in the line · the bound goes on there)
+//     each (no limit · counted from its place in the line · the bound goes on there); a running conversation's command before the starts that wait — RED each door
 //   ⑤ A LATE CALL: while it is out nobody asks that disk, and the next start goes on once it is home; what comes home late is a whole file or none, and
 //     an open that comes home late leaves nothing — RED each
 //   ⑥ EIGHTY STARTS IN ONE FOLDER THAT NEVER ANSWERS (a real pipe nobody writes): asked once; another conversation's file read comes home — RED (no
 //     look: every thread of the pool is gone) · RED (nobody joins a look). A look's bound counts from its own beginning; four reads late and no more —
-//     RED each. The hub's file door: its refusal is «not read», said; no file is no file; it asks an idle worker alone — RED each
+//     RED each. The hub's file door: its refusal is «not read», said; no file is no file; it asks an idle worker alone; a read it ended counts as late for a
+//     while; a folder never asked is told so; the person's own config has a shelf and a bound of its own — RED each
 //   ⑦ TWO AT ONCE: a start and a pin, two starts, a start and the sweep's removal, a start and the sweep of its folder — RED each (no line · the sweep
-//     does not ask who is on the way); the kept store's removal of a folder; a sidecar whose write lands under the sweep — RED each
+//     does not ask who is on the way); the kept store's removal of a folder, asked again in the turn of its rename; a sidecar whose write lands under the sweep — RED each
 //   ⑧ A START GIVEN UP WHILE IT WAITS: refused behind the wait, no program and no half file — RED; the hub ended in the middle of a write: the
 //     config's name stands on nothing half, and the next hub takes the temp away — RED
 //   ⑨ ASKED AGAIN BEHIND THE WAIT: the key taken by another session meanwhile, or let go by it; the late key's session gone meanwhile — RED each
 //   ⑩ TWO ASKS OF ONE KEYLESS CONVERSATION are one flight — RED; a door that remembers whom it sent away is asked once a flight — RED each   ⑪ 0600 / 0700 FROM THE FIRST MOMENT — RED each   ⑫ the wiring
-//   ⑬ THE ROUTES: a delete with its pins and an agent that takes the profile meanwhile, two picks in a row, the groups of a first command, a throw — RED each
-import { scratch, anchored } from './scratch.mjs';
+//   ⑬ THE ROUTES: a delete (and a set-aside) with its pins and an agent that takes the profile meanwhile, two picks in a row answered while the disk stands,
+//     the groups of a first command, a throw, a profile made of a browser on a silent disk, the boot's two passes, the login card of a conversation with no key — RED each
+//   ⑭ THE START WHOSE DISK DID NOT ANSWER, AND ITS FIRST BROWSER COMMAND (r18236): the program runs with no browser named; the command is told «ask again in
+//     a moment» while the disk stands, and has the browser under the conversation's OWN key once it is back — RED (the shared browser) · RED (two bounds)
+import { scratch, scratchHome, anchored } from './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -33,6 +38,10 @@ import { checker } from './lib/check.mjs';
 import { noProcessPid } from './lib/no-process.mjs';
 import { firstRecordWorld } from './lib/first-record-world.mjs';
 process.env.XDG_RUNTIME_DIR = '/run/vs-made-up';   // a short root: no start of this suite asks for the socket folder under the machine's temp folder
+// before the first pool use: FOUR threads, PINNED, never inherited (B-2d49, as test-fs-canary: a VibeSpace conversation's shell carries the hub's
+// UV_THREADPOOL_SIZE=32, and ⑥'s silent folder then never held them all)
+process.env.UV_THREADPOOL_SIZE = '4';
+process.env.HOME = scratchHome('browser-start-disk-home');   // the real create reads ~/.agent-browser/config.json: this suite's own, never the runner's
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const { ok, report } = checker();
@@ -41,7 +50,7 @@ const ROOT = scratch('browser-start-disk'); fs.mkdirSync(ROOT, { recursive: true
 const ENV = 'src/server/browser-env.js', LINE_F = 'src/server/browser-env-line.js', KEY_F = 'src/server/browser-key.js', WIRING = 'src/server/mounts-plugins-wiring.js';
 const at = (rel) => path.join(REPO, rel);
 const BE = require(at(ENV)), LINE = require(at(LINE_F)), BK = require(at(KEY_F)), B = require(at('src/browser-profiles.js'));
-const red = (rel, from, to, tag) => M.load(rel, anchored(text(rel), from, to, tag), tag);
+const reds = (rel, edits, tag) => M.load(rel, edits.reduce((s, [from, to]) => anchored(s, from, to, tag), text(rel)), tag), red = (rel, from, to, tag) => reds(rel, [[from, to]], tag);
 // the module over a patched line (it takes the line at its load)
 const SLOT = require.cache[require.resolve(at(LINE_F))];
 const over = (line, tag) => { SLOT.exports = line; try { return M.load(ENV, text(ENV), tag, { same: true }); } finally { SLOT.exports = LINE; } };
@@ -72,9 +81,9 @@ const hold = (fits, { once = false, code = null } = {}) => {
 const watch = async (dir, act) => { DISK.under = dir; DISK.calls = []; DISK.sync = []; try { return await act(); } finally { DISK.under = null; } };
 const turns = async (n) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
 const FAR = 1 << 30;   // a bound no scene reaches
-// A BOUND THE SCENE ENDS (`PLACED`): a timer of that length stands until `runOut` — no leg waits a bound out, and none is overtaken by one on a slow machine
-const PLACED = 2e9, placed = new Set(), setReal = setTimeout, clearReal = clearTimeout;
-globalThis.setTimeout = Object.defineProperties((f, ms, ...a) => { if (ms !== PLACED) return setReal(f, ms, ...a); const t = { run: () => f(...a), placed: true }; placed.add(t); return t; }, Object.getOwnPropertyDescriptors(setReal));
+// A BOUND THE SCENE ENDS (`PLACED`, and any length in `ENDED`): a timer of that length stands until `runOut` — no leg waits a bound out, and none is overtaken by one on a slow machine
+const PLACED = 2e9, ENDED = new Set([PLACED]), placed = new Set(), setReal = setTimeout, clearReal = clearTimeout;
+globalThis.setTimeout = Object.defineProperties((f, ms, ...a) => { if (!ENDED.has(ms)) return setReal(f, ms, ...a); const t = { run: () => f(...a), placed: true, ref: () => t, unref: () => t }; placed.add(t); return t; }, Object.getOwnPropertyDescriptors(setReal));
 globalThis.clearTimeout = (t) => { if (t && t.placed) placed.delete(t); else clearReal(t); };
 const runOut = () => { const all = [...placed]; placed.clear(); for (const t of all) t.run(); return all.length; };
 const stillOut = (h) => h.had.length > 0 && !h.had[0].home;   // the held call has not come home yet
@@ -120,6 +129,14 @@ console.log('① no write on the loop');
     const r = await doors(red(ENV, from, to, tag));
     ok(right(r) && want.every((n) => r.sync.includes(n)), `RED (${what}): the doors answer the same, over ${want.join(' and ')} on the loop`, { sync: r.sync, right: right(r) });
   }
+  // the three folders: made (0700) at a process's first start and not again, by neither of the hub's instances; taken away since, they are made anew
+  const folders = async (mod) => {
+    const r = room(mod), start = (be) => watch(r.data, async () => { const x = await be.envFor({ browserKey: key(), cwd: r.cwd }); return `${x.variant}${DISK.calls.filter((c) => c.name === 'mkdir' && !path.basename(c.p).startsWith('bk-')).length}`; });
+    const said = [await start(r.be), await start(r.make())]; fs.rmSync(r.be.ENV_DIR, { recursive: true }); said.push(await start(r.be)); return `${said.join()} ${fs.existsSync(r.be.ENV_DIR) ? (fs.statSync(r.be.ENV_DIR).mode & 0o777).toString(8) : 'none'}`;
+  };
+  const fo = await folders(BE), fr = await folders(red(ENV, '    if (DIRS_MADE.has(FOLDER) && !again) return;\n', '', 'folders-at-every-start')), fg = await folders(red(ENV, "if (i || !e || e.code !== 'ENOENT') throw e;", 'throw e;', 'folders-gone-for-good'));
+  ok(fo === 'D3,D0,D3 700' && fr.startsWith('D3,D3,'), `the three folders are made once a process (${fo}); RED (at every start): ${fr}`, { fo, fr });
+  ok(!fg.split(',')[2].startsWith('D'), `RED (a folder taken away is not made anew): the start has no config of its own (${fg})`, { fg });
   // the first binding of a hub: its folder is made on the store writer's thread
   const BIND = 'src/server/browser-bindings.js', binds = async (mod) => {
     const data = path.join(ROOT, `bind-${++nth}`), bb = mod.create({ dataDir: data, log: quiet }); fs.mkdirSync(data);
@@ -160,26 +177,30 @@ const started = async (ws, { data = {}, before = null, meanwhile = null } = {}) 
   ok(n.held && n.inWait === 1 && Array.isArray(n.atStart) && n.atStart.length === 0, 'RED (the create does not wait): the program starts while its config is not there', { ...n.said, inWait: n.inWait, atStart: n.atStart });
 }
 
-console.log('③ a disk that never answers: by a bound, in the words of a disk that refuses');
-const NO_BOUND = 'if (!timer) timer = setTimeout(';
+console.log('③ a disk that never answers: by a bound, and no browser is named; one that refuses: the ladder');
+const NO_BOUND = 'if (!timer) timer = setTimeout(', SHARED = red(ENV, "if (e && e.pastBound) {\n        journalOnce(", "if (false) {\n        journalOnce(", 'shared-past-the-bound');
 {
   const why = (x) => x.fallbacks.map((f) => `${f.from}>${f.to}: ${f.why}`);
   const never = async (mod, fits, { code = null } = {}) => {
-    const r = room(mod, { stepMs: PLACED }), K = key(), h = hold((c) => c.p.startsWith(r.data) && fits(c), { code });
+    const lines = [], r = room(mod, { stepMs: PLACED, log: { ...quiet, warn: (m) => lines.push(String(m)) } }), K = key(), h = hold((c) => c.p.startsWith(r.data) && fits(c), { code });
     let x = null; const p = r.be.envFor({ browserKey: K, cwd: r.cwd }).then((v) => { x = v; return v; });
     if (!code) { await waitFact(() => h.hits > 0, 'the call that never answers'); runOut(); }
     await (mod === BE ? waitFact(() => !!x, 'the start\'s end') : Promise.race([p, sleep(300)]));
-    const got = x ? { variant: x.variant, why: why(x), pairs: x.pairs.length } : null, out = stillOut(h);
+    const got = x ? { variant: x.variant, unanswered: x.unanswered === true, why: why(x), pairs: x.pairs.length, config: x.configPath } : null, out = stillOut(h);
     h.release(); await p; await waitFact(() => temps(path.join(r.data, 'browser-env')).length === 0, 'the late calls\' temps gone');
-    return { got, out, hits: h.hits };
+    return { got, out, hits: h.hits, told: lines.filter((l) => l.includes('did not answer in time — no browser is named now')).length };
   };
-  const OPEN = (c) => c.name === 'open' && c.p.includes('.json.tmp-'), RENAME = (c) => c.name === 'rename' && /\.json$/.test(c.to), MKDIR = (c) => c.name === 'mkdir';
-  for (const [what, fits] of [['the open of the config', OPEN], ['the rename of the config', RENAME]]) {
-    const g = await never(BE, fits), f = await never(BE, fits, { code: 'ENOSPC' }), said = g.got ? g.got.why[0] : '', would = f.got ? f.got.why[0].replace('ENOSPC', 'ETIMEDOUT') : 'none';
-    ok(g.hits === 1 && g.out && said === would && said.includes('generated config unusable (ETIMEDOUT)'), `${what} never answers: the start ends while that call is still out, in a refusing disk's words («${said}»)`, { g, f });
+  const OPEN = (c) => c.name === 'open' && c.p.includes('.json.tmp-'), RENAME = (c) => c.name === 'rename' && /\.json$/.test(c.to), MKDIR = (c) => c.name === 'mkdir', KEEPS = (c) => c.name === 'mkdir' && path.basename(c.p).startsWith('bk-');
+  const nobody = (g) => g.hits === 1 && g.out && !!g.got && g.got.variant === null && g.got.unanswered && g.got.pairs === 0 && g.got.config === null && g.told === 1;
+  for (const [what, fits] of [['the first folder', MKDIR], ['the kept folder', KEEPS], ['the open of the config', OPEN], ['the rename of the config', RENAME]]) {
+    const g = await never(BE, fits); ok(nobody(g), `${what} never answers: the start ends while that call is still out, with no browser named, and the journal says so`, g);
   }
-  const m = await never(BE, MKDIR);
-  ok(m.hits === 1 && m.out && !!m.got && m.got.variant === 'none' && m.got.pairs === 0 && m.got.why.length === 1 && m.got.why[0].includes('resolver threw (ETIMEDOUT)'), 'the first folder never answers: nothing was read, so nothing is handed (today\'s shared browser), by the ladder\'s own word', m);
+  const f = await never(BE, OPEN, { code: 'ENOSPC' });
+  ok(!!f.got && f.got.variant === 'C' && !f.got.unanswered && f.got.pairs > 0 && f.got.why[0].includes('generated config unusable (ENOSPC)') && f.told === 0, 'a disk that REFUSES the config: the next rung, in its words, as ever', f);
+  const m = await never(SHARED, MKDIR), PAST = (what) => [`catch (e) { past(e); ${what}`, `catch (e) { ${what}`];
+  ok(!!m.got && m.got.variant === 'none' && m.got.why[0].includes('resolver threw (ETIMEDOUT)'), 'RED (the end of the bound taken for a rung): the start is handed the machine\'s ONE SHARED browser', m);
+  const l = await never(reds(ENV, [PAST('keptWhy = `its'), PAST('reasons[0] = `gen'), PAST('reasons[1] = `per')], 'down-the-ladder'), RENAME);
+  ok(!!l.got && l.got.variant === 'N' && !l.got.unanswered, 'RED (the ladder goes on past the bound): a browser that keeps nothing, for the whole run', l);
   const r = await never(over(red(LINE_F, NO_BOUND, 'if (!timer) timer = ((f) => setTimeout(f, 1 << 30))(', 'no-bound'), 'over-no-bound'), RENAME);
   ok(r.hits === 1 && r.got === null, 'RED (no bound): the start has no end while the call is out', r);
   // past its bound a step begins nothing more: the call that ran out is the kept folder's, and the config behind it is not asked for
@@ -187,18 +208,22 @@ const NO_BOUND = 'if (!timer) timer = setTimeout(';
     const r1 = room(mod, { stepMs: PLACED }), K = key(), h = hold((c) => c.name === 'mkdir' && c.p === r1.be.scratchDirFor(K));
     return watch(r1.data, async () => { const p = r1.be.envFor({ browserKey: K, cwd: r1.cwd }); await waitFact(() => h.hits > 0, 'the kept folder\'s making to be held'); const n = DISK.calls.length; runOut(); const x = await p, more = DISK.calls.length - n; h.release(); await waitFact(() => h.had[0].home && temps(r1.be.ENV_DIR).length === 0, 'the late calls home'); return { variant: x.variant, more }; });
   };
-  const bg = await begins(BE), br = await begins(red(ENV, '  if (ask.over()) throw LINE.pastBound();\n', '', 'begins-past-its-bound'));
-  ok(bg.more === 0 && br.more > 0, `past its bound a start begins no further call (${bg.more}); RED (not asked before the write): ${br.more}`, { bg, br });
-  // a helper's copy while the disk does not answer for the parent's config: what this process wrote there last says whether it names a directory
-  const helped = async (mod) => {
-    const r2 = room(mod), K = key(), K1 = key(); await r2.be.envFor({ browserKey: K, cwd: r2.cwd });
-    const slow = r2.make({ stepMs: PLACED }), h = hold(toConfig(slow, K1)), one = slow.envFor({ browserKey: K1, cwd: r2.cwd }); await waitFact(() => h.hits > 0, 'another start\'s rename to be held'); runOut(); await one;
+  const bg = await begins(BE), br = await begins(reds(ENV, [PAST('keptWhy = `its'), ['  if (ask.over()) throw LINE.pastBound();\n', '']], 'begins-past-its-bound'));
+  ok(bg.more === 0 && br.more > 0, `past its bound a start begins no further call (${bg.more}); RED (it goes on, and is not asked before the write): ${br.more}`, { bg, br });
+  // a helper's copy while the disk does not answer for the parent's config: what this process wrote there last says whether it names a directory; a hub
+  // that was started again since remembers nothing, and takes it to name one
+  const AGAIN = M.load(ENV, text(ENV), 'a-hub-started-again', { same: true });
+  const helped = async (mod, { fenced = false } = {}) => {
+    const r2 = room(BE), K = key(), K1 = key(); if (fenced) fs.writeFileSync(path.join(r2.home, B.USER_CONFIG_REL), JSON.stringify({ args: '--no-sandbox', allowedDomains: ['made-up.example'] })); await (mod === BE ? r2.be : r2.make({}, mod === AGAIN || mod.fresh ? BE : mod)).envFor({ browserKey: K, cwd: r2.cwd });
+    const slow = r2.make({ stepMs: PLACED }, mod.fresh || mod), h = hold(toConfig(slow, K1)), one = slow.envFor({ browserKey: K1, cwd: r2.cwd }); await waitFact(() => h.hits > 0, 'another start\'s rename to be held'); runOut(); await one;
     const p = slow.childConfigFor(`${K}.1`); await waitFact(() => placed.size > 0, 'the copy told that the disk does not answer'); runOut(); const v = await p; h.release(); await waitFact(() => h.had[0].home, 'the late rename');
     return { path: v.path, names: v.namesProfile, unset: B.childEnvFor({ childKey: `${K}.1`, parentVariant: 'D', childConfigPath: v.path, parentNamesProfile: v.namesProfile }).unset.join() };
   };
-  const c = await helped(BE), cr = await helped(red(ENV, 'NAMES_DIR.has(p) ? NAMES_DIR.get(p) : null', 'null', 'names-forgotten'));
-  ok(c.path === null && c.names === true && c.unset === 'AGENT_BROWSER_CONFIG', 'a helper whose parent\'s config the disk does not hand over is not sent into the parent\'s folder: that config is unset for it', c);
-  ok(cr.path === null && cr.unset === '', 'RED (what was written there not remembered): the helper shares the config that names the parent\'s folder', cr);
+  const LAST = 'NAMES_DIR.has(p) ? NAMES_DIR.get(p) : true', UNSET = 'AGENT_BROWSER_CONFIG', c = await helped(BE), cn = await helped(BE, { fenced: true }), ca = await helped(AGAIN), cr = await helped({ fresh: red(ENV, LAST, 'NAMES_DIR.has(p) ? NAMES_DIR.get(p) : null', 'nothing-known-is-safe') }), ct = await helped(red(ENV, LAST, 'true', 'names-forgotten'), { fenced: true });
+  ok(c.path === null && c.names === true && c.unset === UNSET, 'a helper whose parent\'s config the disk does not hand over is not sent into the parent\'s folder: that config is unset for it', c);
+  ok(cn.path === null && cn.names === false && cn.unset === '' && ct.unset === UNSET, 'one whose parent\'s config named no folder when it was written keeps it, its fence with it; RED (not remembered): it is taken from the helper', { cn, ct });
+  ok(ca.path === null && ca.unset === UNSET, 'the same after a restart of the hub, which remembers nothing: unset, never «safe to share»', ca);
+  ok(cr.path === null && cr.unset === '', 'RED (nothing known is safe): the helper shares the config that names the parent\'s folder and sign-ins', cr);
 }
 
 console.log('④ two steps out over the hub, each bound from its own beginning');
@@ -228,6 +253,26 @@ console.log('④ two steps out over the hub, each bound from its own beginning')
   const ag = await again(LINE), ar = await again(red(LINE_F, '      clearTimeout(timer); timer = null;   // home again', '      // home again', 'bound-goes-on'));
   ok(ag.told === 2 && ag.all === 'ETIMEDOUT,b,ETIMEDOUT,done', 'a late call is home again: who waits for its turn behind it is not ended by the wait — it is done', ag);
   ok(ar.told === 2 && ar.all === 'ETIMEDOUT,b,ETIMEDOUT,ETIMEDOUT', 'RED (the bound goes on in the line): it is ended while the disk answers', ar);
+  // who runs already goes before the starts that wait: each door of a running conversation's command, behind a start that stood there first
+  const goes = async (mod, act) => {
+    const r2 = room(mod), K = key(), F = path.resolve(r2.data), gates = [0, 0].map(() => { let open; const g4 = new Promise((res) => { open = res; }); return { g4, open }; }); await r2.be.envFor({ browserKey: K, cwd: r2.cwd });
+    return watch(r2.dir, async () => {
+      let order = '', ends = false; const ahead = gates.map((g4) => LINE.step(F, (ask) => ask(() => g4.g4), { ms: FAR })), start = LINE.step(F, async () => { order = DISK.calls.some((c) => c.p.startsWith(F)) ? 'it,a start' : 'a start,it'; }, { ms: FAR }), mine = act(r2.be, K, r2);   // whose call stands on that disk first: the one place that comes free serves one after the other
+      await waitFact(() => act !== LATE_ENV || DISK.calls.some((c) => c.p.endsWith(B.USER_CONFIG_REL) && c.home), 'the look before its step'); await turns(20);
+      gates[0].open(); Promise.all([start, mine]).then(() => { ends = true; }); await waitFact(() => ends, 'the two behind the one place'); gates[1].open(); await Promise.all([...ahead, start, mine]); return order;
+    });
+  };
+  const LATE_ENV = (be, K, r2) => be.envFor({ browserKey: key(), cwd: r2.cwd, live: true });
+  for (const [what, act, from, to] of [
+    ['a helper\'s copy', (be, K) => be.childConfigFor(`${K}.1`), 'childConfigStep(childKey, ask), true)', 'childConfigStep(childKey, ask))'],
+    ['a pin\'s file', (be, K) => be.repointPin(K, null), 'repointStep(browserKey, pinnedDir, ask), true)', 'repointStep(browserKey, pinnedDir, ask))'],
+    ['whose folder its files name', (be, K) => be.resolvedProfileDir(K), '    }, true));\n  }', '    }));\n  }'],
+    ['its late browser', LATE_ENV, 'localRung(key, { pinnedDir, cwd, configs }, ask), live)', 'localRung(key, { pinnedDir, cwd, configs }, ask))'],
+    ['the look of a late key', (be) => be.keyNamed(key(), { live: true }), '    }, live);\n  }', '    });\n  }'],
+  ]) {
+    const w = await goes(BE, act), wr = await goes(red(ENV, from, to, `behind-${what.replace(/[^a-z]+/g, '-')}`), act);
+    ok(w === 'it,a start' && wr === 'a start,it', `${what}, asked by a running conversation, goes before the start that waits (${w}); RED (in the line of the starts): ${wr}`, { w, wr });
+  }
 }
 
 console.log('⑤ a call that is late');
@@ -238,10 +283,10 @@ console.log('⑤ a call that is late');
     const two = await watch(r.data, async () => { let there = false; const p2 = r.be.envFor({ browserKey: K2, cwd: r.cwd }), over2 = p2.then(() => { there = true; }); await waitFact(() => there || placed.size > 0, 'the next start\'s own bound, or its end'); runOut(); await over2; return p2; }), asked = DISK.calls.length;
     const p3 = r.make({ stepMs: FAR }).envFor({ browserKey: K3, cwd: r.cwd }); await turns(20); const out = stillOut(h); h.release();
     const three = await p3; await waitFact(() => temps(r.be.ENV_DIR).length === 0, 'the late calls\' temp gone');
-    return { one: one.variant, two: two.variant, asked, out, three: three.variant, third: whole(three.configPath), first: whole(r.be.configPathFor(K1)) || !fs.existsSync(r.be.configPathFor(K1)), temps: temps(r.be.ENV_DIR) };
+    return { one: one.variant, two: two.variant, unanswered: two.unanswered === true, asked, out, three: three.variant, third: whole(three.configPath), first: whole(r.be.configPathFor(K1)) || !fs.existsSync(r.be.configPathFor(K1)), temps: temps(r.be.ENV_DIR) };
   };
   const g = await late(BE), r = await late(over(M.load(LINE_F, anchored(anchored(text(LINE_F), 'for (const p of calls) d.late.add(p); ', '', 'late-forgotten'), ' if (over) d.late.add(call);', '', 'late-forgotten'), 'late-forgotten'), 'over-late-forgotten'));
-  ok(g.out && g.one !== 'D' && g.two === 'none' && g.asked === 0, `while one call is late the next start asks that disk nothing (${g.asked} calls) and ends by its own bound`, g);
+  ok(g.out && g.one === null && g.two === null && g.unanswered && g.asked === 0, `while one call is late the next start asks that disk nothing (${g.asked} calls) and ends by its own bound, with no browser named`, g);
   ok(g.three === 'D' && g.third && g.first && g.temps.length === 0, 'once it is home the start that waited inside its bound goes on; what came home late left a whole file or none, and no temp', g);
   ok(r.asked > 0, `RED (the late call forgotten): the next start asks the disk that does not answer (${r.asked} calls)`, r);
   const opened = async (mod) => {
@@ -294,13 +339,13 @@ console.log('⑥ eighty starts in one folder that never answers');
   };
   const lk = await looks(LINE), WAITS = 'LOOKS.set(file, l); lookLine.push(l); nextLook();';
   const lf = await looks(red(LINE_F, WAITS, `setTimeout(() => l.no(pastBound()), ms).unref?.(); ${WAITS}`, 'look-from-its-place')), lm = await looks(red(LINE_F, 'const LOOKS_LATE = 4;', 'const LOOKS_LATE = 1000;', 'looks-without-end'));
-  const BOUND = 'const timer = setTimeout(() => { late = true;', un = over(red(LINE_F, BOUND, 'const timer = ((f) => setTimeout(f, 1 << 30))(() => { late = true;', 'look-no-bound'), 'over-look-no-bound');
+  const BOUND = 'const timer = setTimeout(goesLate, l.ms);', un = over(red(LINE_F, BOUND, 'const timer = setTimeout(goesLate, 1 << 30);', 'look-no-bound'), 'over-look-no-bound');
   ok(lk.inLine === 2 && lk.first === 'A,B,C', `a look that waited for its turn longer than its bound reads (${lk.first}); RED (counted from its asking): ${lf.first}`, { lk, lf }); ok(lf.first === 'A,B,ETIMEDOUT', 'RED (counted from its asking): the file of a folder that answers is «not read»', lf);
   ok(lk.over4 === 'ETIMEDOUT,ETIMEDOUT,ETIMEDOUT,ETIMEDOUT' && lk.more === 0 && lk.none === 'ETIMEDOUT,ETIMEDOUT' && lk.then === 'I', 'four reads late: a fifth file is not asked, nor one of the four again, and both are told so; once they are home a file is read again', lk);
   const lt = await looks(red(LINE_F, ' && looksOut + looksLate < LOOKS_LATE', '', 'the-late-counted-alone'));
   ok(lk.stand === LINE.LOOKS_LATE && lt.stand === LINE.LOOKS_LATE + 1, `six files of silent folders: ${lk.stand} of them are asked and no more, the late ones and those inside their bound together; RED (the late ones counted alone): ${lt.stand}`, { lk, lt });
   ok(lm.more === 1, `RED (no end to the late ones): the fifth stands in the pool too (${lm.more} more)`, lm);
-  const one = async (mod) => { let x = null; const r = room(mod, { lookMs: PLACED, readText: () => new Promise(() => { }) }), p = r.be.envFor({ browserKey: key(), cwd: r.cwd }).then((v) => { x = v; }); await (mod === BE ? waitFact(() => placed.size > 0, 'the look to begin') : turns(20)); runOut(); await (mod === BE ? p : Promise.race([p, sleep(200)])); return x ? { variant: x.variant, unread: x.projectConfig.unread === true } : null; };
+  const one = async (mod) => { let x = null, home = () => { }; const r = room(mod, { lookMs: PLACED, readText: () => new Promise((_, no) => { home = () => no(Object.assign(new Error('made up'), { code: 'ENOENT' })); }) }), p = r.be.envFor({ browserKey: key(), cwd: r.cwd }).then((v) => { x = v; }); await (mod === BE ? waitFact(() => placed.size > 0, 'the look to begin') : turns(20)); runOut(); await (mod === BE ? p : Promise.race([p, sleep(200)])); const got = x; home(); await p; await turns(5);   /* it stands late in the hub's one shelf else: the scenes behind it count from none */ return got ? { variant: x.variant, unread: x.projectConfig.unread === true } : null; };
   const o1 = await one(BE), o2 = await one(un);
   ok(!!o1 && o1.variant === 'D' && o1.unread && o2 === null, 'a reader that never answers: the start goes on by the look\'s bound; RED (no bound on a look): it has no end', { o1, o2 });
   const answers = async (mod, readText) => { const r = room(mod, { readText }), x = await r.be.envFor({ browserKey: key(), cwd: r.cwd }); return { variant: x.variant, path: !!(x.projectConfig && x.projectConfig.path), keys: x.projectConfig.keys.join(), error: x.projectConfig.error }; };
@@ -311,13 +356,45 @@ console.log('⑥ eighty starts in one folder that never answers');
   ok(!rh.path && rh.error === null, 'RED (any refusal taken for «no file»): the hung folder\'s file is passed over in silence', rh);
   // the door itself (the hub's wiring): on an idle worker or not at all — behind a person's long copy the look would end that copy at its own bound
   const DOOR_AT = 'let hubFileDoor = () => null;', DOORED = `${DOOR_AT} hubFileDoor = () => globalThis.__startDiskDoor;`, doorOf = async (mod, code) => {
-    const asked = []; globalThis.__startDiskDoor = { call: async (op, p, o) => { asked.push({ op, ...o }); if (code) throw Object.assign(new Error('made up'), { code }); return { content: 'by a worker' }; } };
-    try { return { got: await mod.browserEnvReads().readText('/made/up', async () => 'by itself').catch((e) => e.code), idle: asked.every((o) => o.idleOnly === true && o.timeoutMs < LINE.LOOK_MS), asked: asked.length }; } finally { delete globalThis.__startDiskDoor; }
+    const asked = []; globalThis.__startDiskDoor = { call: async (op, p, o) => { asked.push({ op, ...o }); if (code) throw Object.assign(new Error('made up'), typeof code === 'string' ? { code } : code); return { content: 'by a worker' }; } };
+    try { return { got: await mod.browserEnvReads().readText('/made/up', async () => 'by itself').catch((e) => (e.stillOut ? 'still out' : e.code || 'home')), idle: asked.every((o) => o.idleOnly === true && o.timeoutMs < LINE.LOOK_MS), asked: asked.length }; } finally { delete globalThis.__startDiskDoor; }
   };
   const wired = M.load(WIRING, anchored(text(WIRING), DOOR_AT, DOORED, 'door-stood-in'), 'door-stood-in'), queued = M.load(WIRING, anchored(anchored(text(WIRING), DOOR_AT, DOORED, 'door-queued'), 'timeoutMs: 4000, idleOnly: true', 'timeoutMs: 4000', 'door-queued'), 'door-queued');
   const d0 = await doorOf(wired), d1 = await doorOf(wired, 'no-idle-worker'), d2 = await doorOf(wired, 'path-hung'), d3 = await doorOf(queued);
   ok(d0.got === 'by a worker' && d0.idle && d1.got === 'by itself' && d1.asked === 1 && d2.got === 'path-hung', 'the hub\'s file door asks an idle worker alone, by a bound shorter than the look\'s; none idle: the look reads by itself, off the loop; a folder held for hung stays refused', { d0, d1, d2 });
   ok(!d3.idle, 'RED (queued behind a busy one): said', d3);
+  // a read that door ended by its own bound: its thread may stand in the folder yet, so it counts as late for a while; one never begun, or refused, does not
+  const ends = { safeFsTimeout: true }, d4 = await doorOf(wired, ends), d5 = await doorOf(wired, { ...ends, notTaken: true }), d6 = await doorOf(M.load(WIRING, anchored(anchored(text(WIRING), DOOR_AT, DOORED, 'door-forgets'), 'e.stillOut = true;', '', 'door-forgets'), 'door-forgets'), ends);
+  ok(d4.got === 'still out' && d5.got === 'home' && d2.got === 'path-hung' && d6.got === 'home', `a read that ran past the file door's own bound is told as still out (${d4.got}), one it never began is not (${d5.got}); RED (not told): ${d6.got}`, { d4, d5, d6 });
+  const rested = async (L) => {
+    const asked = [], n0 = ++nth, one = (n, read) => L.look(path.join(ROOT, `rest-${n0}-${n}`), () => { asked.push(n); return read(); }, { ms: FAR, rest: PLACED }).then((v) => v, (e) => (e.notAsked ? 'not asked' : e.pastBound ? 'late' : 'refused')), gone = () => Promise.reject(Object.assign(new Error('made up'), { stillOut: true }));
+    const four = []; for (const n of [1, 2, 3, 4]) four.push(await one(n, gone)); await turns(5); const fifth = await one(5, async () => 'read'); runOut(); await turns(5); return { four: four.join(), fifth, then: await one(6, async () => 'read'), asked: asked.join() };
+  };
+  const rs = await rested(LINE), rr = await rested(red(LINE_F, 'if (!(e && e.stillOut)) return home();', 'return home();', 'home-by-its-bound'));
+  ok(rs.four === 'refused,refused,refused,refused' && rs.fifth === 'not asked' && rs.then === 'read' && rs.asked === '1,2,3,4,6', 'four reads that door ended: a fifth folder is not asked for a while, and is told so; then it is asked again', rs);
+  ok(rr.fifth === 'read' && rr.asked === '1,2,3,4,5,6', 'RED (such a read taken for home): the count bounds nothing, one worker after another goes into silent folders', rr);
+  // four silent projects: a fifth conversation's own folder was never asked, and is not blamed; the person's own config is read all the same
+  const fifth = async (mod) => {
+    const gates = [], lines = [], r = room(mod, { lookMs: PLACED, log: { ...quiet, warn: (m) => lines.push(String(m)) }, readText: (p, own) => (p.includes('silent-') ? new Promise((_, no) => { gates.push(() => no(Object.assign(new Error('made up'), { code: 'ENOENT' }))); }) : own(p)) });
+    const four = [1, 2, 3, 4].map((n) => r.be.envFor({ browserKey: key(), cwd: path.join(r.dir, `silent-${n}`) })); for (const n of [2, 4]) { await waitFact(() => gates.length === n, 'two more looks'); await turns(5); runOut(); }
+    const late = await Promise.all(four), x = await r.be.envFor({ browserKey: key(), cwd: r.cwd }); for (const g of gates) g(); await turns(5);
+    return { late: late.map((v) => String(v.projectConfig && v.projectConfig.error).split(' — ')[0]), variant: x.variant, own: whole(x.configPath), error: String(x.projectConfig && x.projectConfig.error), told: lines.filter((s) => /is not known — its folder did not answer in time — not read .* does not apply to this conversation's browser until it is started again/.test(s)).length };
+  };
+  const fi = await fifth(BE), fb = await fifth(red(ENV, "e && e.notAsked ? 'not asked:", "false ? 'not asked:", 'blames-the-folder')), fs1 = await fifth(over(red(LINE_F, 'const look = looks(), lookHome = looks();', 'const look = looks(), lookHome = look;', 'one-shelf'), 'over-one-shelf'));
+  ok(fi.late.every((e) => e === 'its folder did not answer in time') && fi.told === 4 && fi.error.startsWith('not asked: other project folders do not answer (put the keys'), 'four projects whose folders are silent are each said so, in the journal too; a fifth whose folder was never asked is told that others do not answer', fi);
+  ok(fb.error.startsWith('its folder did not answer'), 'RED (one sentence for both): a folder nobody asked is said not to have answered', { error: fb.error });
+  ok(fi.variant === 'D' && fi.own && fs1.variant === null, 'the person\'s own config is read beside them, on a shelf of its own; RED (one shelf): a start with sound disks has no browser named', { fi, fs1 });
+  // the person's own config on a home that does not answer: that start alone ends, and nobody waits for the data folder's disk
+  const HOME_READ = "JSON.parse(await LINE.lookHome(path.join(homeDir, B.USER_CONFIG_REL), (f) => fs.promises.readFile(f, 'utf8'), { ms: homeMs })) || {}", IN_STEP = "JSON.parse(await onDisk((ask) => ask(() => fs.promises.readFile(path.join(homeDir, B.USER_CONFIG_REL), 'utf8')))) || {}";
+  const homeless = async (mod) => {
+    const r = room(mod, { stepMs: PLACED, homeMs: PLACED }), other = path.join(r.dir, 'home-2'), F = path.join(r.home, B.USER_CONFIG_REL), h = hold((c) => c.name === 'readFile' && c.p === F); fs.cpSync(r.home, other, { recursive: true });
+    const p = r.be.envFor({ browserKey: key(), cwd: r.cwd }); await waitFact(() => h.hits > 0, 'the person\'s own config asked for'); runOut(); const x = await p;
+    let y = null; const q = r.make({ stepMs: PLACED, homeDir: other }).envFor({ browserKey: key(), cwd: r.cwd }).then((v) => { y = v; }); await (mod === BE ? waitFact(() => !!y, 'the other start\'s end') : Promise.race([q, sleep(300)])); const got = { one: x.variant, unanswered: x.unanswered === true, other: y && y.variant, out: stillOut(h) };
+    h.release(); await q; return got;
+  };
+  const ho = await homeless(BE), hr = await homeless(red(ENV, HOME_READ, IN_STEP, 'home-in-the-step'));
+  ok(ho.out && ho.one === null && ho.unanswered && ho.other === 'D', 'a home that does not answer: the start that reads it ends with no browser named, and the data folder\'s disk serves the next one', ho);
+  ok(hr.out && hr.other === null, 'RED (read inside the data folder\'s step): every start of the hub waits behind a home that is silent', hr);
 }
 
 console.log('⑦ two at once');
@@ -361,17 +438,17 @@ console.log('⑦ two at once');
   ok(f.names && f.stands === 'sign-ins' && f.swept === 0, 'the sweep passes while a start of an old conversation is on its way: its folder of sign-ins stays', f);
   ok(rf.names && rf.stands === '' && rf.swept === 1, 'RED (the sweep does not ask who is on the way): the folder goes, and the config names it', rf);
   // the kept store's own removal (its hourly pass, its bounds) of a folder whose conversation comes back
-  const KEPT_F = 'src/server/browser-kept.js', KEPT = require(at(KEPT_F)), STOPPED = () => ({ ephemeralFor: () => ({ live: false, state: 'stopped' }), profileDirRegistered: () => false, registeredDirs: () => [], list: () => ({ profiles: [] }) });
+  const KEPT_F = 'src/server/browser-kept.js', KEPT = require(at(KEPT_F)), STOPPED = (now) => ({ ephemeralFor: () => (now.runs ? { live: true, state: 'running' } : { live: false, state: 'stopped' }), profileDirRegistered: () => now.taken === true, registeredDirs: () => [], list: () => ({ profiles: [] }) });
   const kept = (mod) => {
-    const r5 = room(BE), K = key(); let clock = 1e6; const S = mod.create({ dataDir: r5.data, keeper: STOPPED, liveKeys: () => new Set(), bindings: require(at('src/server/browser-bindings.js')).create({ dataDir: r5.data, log: quiet }), log: quiet, sweepEveryMs: 0, thereEveryMs: 0, graceMs: 1, now: () => clock });
-    const dir = S.dirOf(K); S.noteStart(K, { hasDir: true }); S.noteStop(K, {}); clock += 3600e3; fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); fs.writeFileSync(path.join(dir, 'sign-ins'), 'made up'); return { r5, K, S, dir };
+    const r5 = room(BE), K = key(), at5 = {}; let clock = 1e6; const S = mod.create({ dataDir: r5.data, keeper: () => STOPPED(at5), liveKeys: () => new Set(), bindings: require(at('src/server/browser-bindings.js')).create({ dataDir: r5.data, log: quiet }), log: quiet, sweepEveryMs: 0, thereEveryMs: 0, graceMs: 1, now: () => clock });
+    const dir = S.dirOf(K); S.noteStart(K, { hasDir: true }); S.noteStop(K, {}); clock += 3600e3; fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); fs.writeFileSync(path.join(dir, 'sign-ins'), 'made up'); return { r5, K, S, dir, now: at5 };
   };
   const spared = async (mod) => {
     const { r5, K, S, dir } = kept(mod), h = hold(toConfig(r5.be, K)), s = r5.be.envFor({ browserKey: K, cwd: r5.cwd }); await waitFact(() => h.hits > 0, 'the start\'s rename to be held');
     let v = null; const w = S.sweep().then((x) => { v = x; }); await (mod === KEPT ? waitFact(() => !!v, 'the kept store\'s pass') : Promise.race([w, sleep(500)]));
     h.release(); const x = await s; await w; try { S.shutdown(); } catch { } return { names: x.kept && x.kept.dir === dir, stands: names(dir).join() };
   };
-  const ks = await spared(KEPT), kr = await spared(red(KEPT_F, '    if (LINE.taken(FOLDER, bk)) return true;', '', 'kept-not-asked-who-comes'));
+  const ks = await spared(KEPT), kr = await spared(red(KEPT_F, '    if (LINE.taken(FOLDER, bk, mine)) return true;', '', 'kept-not-asked-who-comes'));
   ok(ks.names && ks.stands.includes('sign-ins'), 'the kept store\'s pass meets a start on its way: the folder of sign-ins stays', ks);
   ok(kr.names && !kr.stands.includes('sign-ins'), 'RED (the kept store does not ask who is on the way): the folder goes, and the config names it', kr);
   const met = async (mod) => {
@@ -379,9 +456,40 @@ console.log('⑦ two at once');
     let x = null; const s = r5.be.envFor({ browserKey: K, cwd: r5.cwd }).then((y) => { x = y; }); await (mod === KEPT ? Promise.race([s, sleep(80)]) : waitFact(() => !!x, 'the start that does not wait')); const early = !!x;
     h.release(); await w; await s; try { S.shutdown(); } catch { } return { early, names: x.kept && x.kept.dir === dir, there: fs.existsSync(dir) };
   };
-  const km = await met(KEPT), kn = await met(red(KEPT_F, "await LINE.inLine(FOLDER, bk, () => LINE.step(FOLDER, (ask) => moveAside(d, 'removing', ask))).catch(() => false)", "await moveAside(d, 'removing')", 'kept-out-of-line'));
+  const km = await met(KEPT), kn = await met(red(KEPT_F, "await LINE.inLine(FOLDER, bk, () => LINE.step(FOLDER, (ask) => ((since = askedAgain()) ? null : moveAside(d, 'removing', ask)))).catch((err) => { late = !!(err && err.pastBound); return false; })", "await moveAside(d, 'removing')", 'kept-out-of-line'));
   ok(!km.early && km.names && km.there, 'a start that meets such a removal half done waits for it, and makes its folder anew', km);
   ok(kn.early && kn.names && !kn.there, 'RED (the removal out of the line): the config names a folder that is gone', kn);
+  // …and it is asked again in the turn of its rename: what came while the removal stood in the line and waited for a place on the disk
+  const meanwhile = async (mod, what) => {
+    const { r5, K, S, dir, now } = kept(mod), F = path.resolve(r5.data); let open; const g6 = new Promise((res) => { open = res; }), ahead = [1, 2].map(() => LINE.step(F, (ask) => ask(() => g6), { ms: FAR }));
+    const w = what === 'a start' || what === 'a profile' ? S.sweep() : S.forget(K).then(() => 'forgotten', (e) => e.code); await waitFact(() => LINE.taken(F, K), 'the removal in the line'); await turns(20);
+    let s = null; if (what === 'a browser') now.runs = true; else if (what === 'a profile') now.taken = true; else s = r5.be.envFor({ browserKey: K, cwd: r5.cwd });
+    open(); await Promise.all(ahead); const told = await w; if (s) await s; const got = { stands: names(dir).includes('sign-ins'), row: S.has(K), told: typeof told === 'string' ? told : null }; try { S.shutdown(); } catch { } return got;
+  };
+  const ONCE = red(KEPT_F, '((since = askedAgain()) ? null : moveAside(d, \'removing\', ask))', 'moveAside(d, \'removing\', ask)', 'kept-asked-once');
+  for (const what of ['a browser', 'a start', 'a profile']) {
+    const a = await meanwhile(KEPT, what), b = await meanwhile(ONCE, what), did = { 'a browser': 'its browser is opened', 'a start': 'its conversation is started', 'a profile': 'a profile takes its folder' }[what];
+    ok(a.stands && a.row && (what !== 'a browser' || a.told === 'kept_live'), `while a removal waits for the disk ${did}: the folder of sign-ins stays`, a); ok(!b.stands, `RED (asked before the wait alone), ${did}: the folder is gone`, b);
+  }
+  // a rename that did not come home by the bound: whether the browser was forgotten is not known yet, and that is what the person is told
+  const unsure = async (mod) => {
+    const { K, S, dir } = kept(mod), h = hold((c) => c.name === 'rename' && c.p === dir, { once: true }); ENDED.add(LINE.STEP_MS);
+    try { const p = S.forget(K).then(() => ({ code: 'forgotten' }), (e) => ({ code: e.code, words: e.message })); await waitFact(() => h.hits > 0, 'the removal\'s rename to be held'); runOut(); const v = await p, row = S.has(K); h.release(); await waitFact(() => h.had[0].home, 'the late rename'); return { ...v, row }; } finally { ENDED.delete(LINE.STEP_MS); try { S.shutdown(); } catch { } }
+  };
+  const uk = await unsure(KEPT), ur = await unsure(red(KEPT_F, 'catch (e) { if (e && e.pastBound) throw e; if', 'catch (e) { if', 'kept-late-is-refused'));
+  ok(uk.code === 'kept_unconfirmed' && uk.row && /is not known yet: .* did not answer in time — its row stays; forget it again in a moment$/.test(uk.words), 'a forget whose rename the disk does not answer: «not known yet», and its row stays', uk);
+  ok(ur.code === 'forget_failed' && /could not be moved aside/.test(ur.words), 'RED (late taken for refused): the person is told that it could not be, while the rename may still land', ur);
+  // a browser prepared without its project's rules is told where it is used: to the agent once, behind any other word of that start, on the card while its files stand
+  const rules = kept(KEPT), RU = 'project_rules_unread', notes = () => [rules.S.takeStartNote(rules.K), rules.S.startWord(rules.K)].join(); rules.S.noteStartCode(rules.K, 'record_unread'); rules.S.noteRules(rules.K, true);
+  const said7 = [notes(), notes(), notes()]; rules.S.noteStart(rules.K, { hasDir: true }); rules.S.noteRules(rules.K, false); said7.push(notes()); try { rules.S.shutdown(); } catch { }
+  ok(said7[0] === 'record_unread,record_unread' && said7[1].startsWith(`${RU},`) && said7[2].startsWith(',') && !said7[3].includes(RU), 'the project\'s unread rules are told once, behind the start\'s other word; read at the next start, they leave', said7);
+  const ruled = async (mod) => {
+    const rows = [], active = new Map(), session = { cwd: '/made/up/project', claudeSessionId: '55555555-2222-4333-8444-555555555555', backend: 'claude', name: 'made up' }, r7 = room(BE, { readText: async () => { throw new Error('made up'); } }); active.set('sess-late', session);
+    const v = await mod.create({ browserEnv: () => r7.be, keeper: () => ({ keptStore: () => ({ startOrder: () => ({ done: true }), noteRules: (k, unread) => rows.push([k, unread]) }) }), activeSessions: active, log: quiet, readMeta: () => ({ webuiSessionId: 'sess-late', claudeSessionId: session.claudeSessionId }), persistMeta: () => { } }).ensureBrowserKey(session, { sessionId: 'sess-late' });
+    return { ok: v.ok, rows: rows.map(([k, unread]) => `${k === v.key} ${unread}`).join() };
+  };
+  const ru = await ruled(BK), rru = await ruled(red(KEY_F, '?.noteRules?.(key, !!(env.projectConfig && env.projectConfig.unread))', '', 'rules-in-the-journal-alone'));
+  ok(ru.ok && ru.rows === 'true true' && rru.ok && rru.rows === '', 'the one writer of a conversation\'s key notes it with the key; RED (the journal alone has it): nobody is told', { ru, rru });
   // a sidecar whose write lands while its age is read
   const SWR = require(at('src/store-writer.js')).storeWriter(), sidecar = async (mod) => {
     const r6 = room(mod), K = key(), f = r6.be.cwdPathFor(K); fs.mkdirSync(r6.be.ENV_DIR, { recursive: true }); fs.writeFileSync(f, '{"cwd":null}'); old(f);
@@ -399,16 +507,19 @@ console.log('⑧ a start given up while it waits');
   ok(g.held && g.hub.starts.length === 0 && g.hub.active.size === 0 && (g.x.error || {}).code === 'record-not-saved' && g.configs.join() === 'true' && g.temps.length === 0, 'the start is refused behind the wait: no program starts, no conversation stands, and what it wrote is whole', { ...g.said, configs: g.configs, temps: g.temps });
   ok(r.held && r.inWait === 1, 'RED (the create does not wait): its program runs before anybody could give it up', { ...r.said, inWait: r.inWait });
   // the hub ends in the middle of the write: the folder as it stands there is what the next hub meets
-  const cut = async (mod) => {
-    const a = room(BE), next = room(mod), K = key(), h = hold(toConfig(a.be, K)), p = a.be.envFor({ browserKey: K, cwd: a.cwd }); await waitFact(() => h.hits > 0, 'the config\'s rename to be held');
+  const cut = async (mod, link = false) => {
+    const a = room(BE), next = room(mod), K = key(), h = hold(link ? (c) => c.name === 'rename' && c.to === a.be.linkPathFor(K) : toConfig(a.be, K)); if (link) fs.mkdirSync(a.be.configPathFor(K), { recursive: true });   // (a folder where the config should be: the link's rung)
+    const p = a.be.envFor({ browserKey: K, cwd: a.cwd }); await waitFact(() => h.hits > 0, 'the rename to be held');
     fs.cpSync(a.data, next.data, { recursive: true }); h.release(); await p;
-    const found = { config: fs.existsSync(next.be.configPathFor(K)), temps: temps(next.be.ENV_DIR).length };
+    const found = { config: fs.existsSync(link ? next.be.linkPathFor(K) : next.be.configPathFor(K)), temps: temps(next.be.ENV_DIR).length };
     const young = await next.be.sweep(() => new Set()), stays = temps(next.be.ENV_DIR).length; await next.be.sweep(() => new Set(), { graceMs: 0 });
     return { ...found, young: young.swept, stays, left: temps(next.be.ENV_DIR).length };
   };
   const c = await cut(BE), rc = await cut(red(ENV, 'const CUT_SHORT = /^bk-', 'const CUT_SHORT = /^never-bk-', 'temps-unknown'));
   ok(!c.config && c.temps === 1 && c.stays === 1 && c.left === 0, 'the hub ends in the middle of a write: the config\'s name stands on nothing half; the next hub leaves the young temp and takes the old one away', c);
   ok(rc.temps === 1 && rc.left === 1, 'RED (such a temp not known): it stays for ever', rc);
+  const cl = await cut(BE, true), rl2 = await cut(red(ENV, '(?:json\\.tmp|profile\\.swap)-', '(?:json\\.tmp)-', 'link-temps-unknown'), true);
+  ok(!cl.config && cl.temps === 1 && cl.stays === 1 && cl.left === 0 && rl2.temps === 1 && rl2.left === 1, 'the same for a link cut in the middle; RED (its temp not known): it stays for ever', { cl, rl2 });
 }
 
 console.log('⑨ asked again behind the wait');
@@ -437,6 +548,14 @@ console.log('⑨ asked again behind the wait');
   const l = await gone(BK), rl = await gone(red(KEY_F, FACTS, '    const f = made ? { ...factsFor(session, sessionId), live: true } : factsFor(session, sessionId);', 'who-lives-asked-once'));
   ok(l.held && l.ok === false && l.why === 'session_gone' && l.key === null && l.saved === 0, 'a conversation that ended while its late key was made: no key is given, nothing is saved', l);
   ok(rl.held && rl.ok === true && rl.key !== null, 'RED (who lives asked before the wait alone): a key is given to a conversation that is gone', rl);
+  // the conversation's folder changes while its files are written: they are made anew for the folder it is in; one that changes at every try ends the ask
+  const moves = async (mod, n) => {
+    const session = { cwd: '/made/up/0', claudeSessionId: CID, backend: 'claude', name: 'made up' }, asked = [], active = new Map([['sess-late', session]]), env = { envFor: async ({ cwd }) => { asked.push(cwd); if (asked.length <= n) session.cwd = `/made/up/${asked.length}`; return { variant: 'D', pairs: [], configPath: cwd }; }, keyNamed: async () => false, isolationOn: () => true };
+    const v = await mod.create({ browserEnv: () => env, keeper: () => null, activeSessions: active, log: quiet, readMeta: () => ({ webuiSessionId: 'sess-late', claudeSessionId: CID }), persistMeta: () => { } }).ensureBrowserKey(session, { sessionId: 'sess-late' }); return { ok: v.ok, why: v.why || null, asked: asked.length, last: asked[asked.length - 1], cwd: session.cwd };
+  };
+  const mv = await moves(BK, 1), ms = await moves(BK, 1 << 20), mr = await moves(red(KEY_F, " || made.cwd !== (typeof session.cwd === 'string' ? session.cwd : null)", '', 'folder-asked-once'), 1);
+  ok(mv.ok && mv.asked === 2 && mv.last === mv.cwd && !ms.ok && ms.why === 'unavailable' && ms.asked === 3, 'a conversation whose folder changed while its browser\'s files were written: they are made for the folder it is in; one that moves at every try is told so after three', { mv, ms });
+  ok(mr.ok && mr.asked === 1 && mr.last !== mr.cwd, 'RED (the folder read before the wait alone): its browser has the rules of a folder it left', mr);
 }
 
 console.log('⑩ two asks of one conversation with no key yet');
@@ -477,26 +596,29 @@ console.log('⑪ 0600 and 0700 from the first moment');
 
 console.log('⑫ the wiring');
 {
-  ok(LINE.STEP_MS === 20000 && LINE.STEPS_OUT === 2 && LINE.LOOK_MS === 5000 && LINE.LOOKS_OUT === 2 && LINE.LOOKS_LATE === 4, 'the bounds as ruled: a step twenty seconds, two steps out; a look five seconds, two looks out, four late', LINE);
+  ok(LINE.STEP_MS === 20000 && LINE.STEPS_OUT === 2 && LINE.LOOK_MS === 5000 && LINE.LOOKS_OUT === 2 && LINE.LOOKS_LATE === 4 && LINE.LOOK_REST_MS === 60000, 'the bounds as ruled: a step twenty seconds, two steps out; a look five seconds, two looks out, four late; a read the file door ended is late for a minute', LINE);
   const src = text(CREATE), wir = text(WIRING), WAIT = 'be = await be0.envFor({', BEHIND = ['const taskGroupDefault = kp.taskGroupDefaultFor(', 'pin = kp.pinVerdictForCreate('];
   const behind = (s) => { const i = s.indexOf(WAIT); return i > 0 && s.indexOf(WAIT, i + 1) < 0 && BEHIND.every((x) => s.indexOf(x) > i); };
   ok(behind(src) && !behind(anchored(src, WAIT, 'be = await notThere({', 'wait-out') + WAIT), 'the create reads the pin and the groups\' default behind the wait, never before; RED (a copy whose wait stands behind them): said');
-  const HANDS = [[src, "require('./server/mounts-plugins-wiring.js').browserEnvReads()"], [wir, '...browserEnvReads(), dataDir:'], [wir, 'hubFileDoor = () => (app && app.locals && app.locals.safeFs) || null;']], hands = (rows) => rows.every(([s, x]) => s.includes(x));
-  ok(hands(HANDS) && HANDS.every(([s, x], i) => !hands(HANDS.map((row, j) => (j === i ? [anchored(s, x, '', `door-${i}`), x] : row)))), 'both of the hub\'s instances read a project\'s folder through its file door; RED (a copy without any one of the three lines): said');
+  const HANDS = [[src, "require('./server/mounts-plugins-wiring.js').browserEnvReads()"], [wir, '...browserEnvReads(), dataDir:'], [wir, 'hubFileDoor = () => (app && app.locals && app.locals.safeFs) || null;'], [wir, "pinFilesBack: (id) => require('../routes/browser').pinFilesBack(id),"]], hands = (rows) => rows.every(([s, x]) => s.includes(x));
+  ok(hands(HANDS) && HANDS.every(([s, x], i) => !hands(HANDS.map((row, j) => (j === i ? [anchored(s, x, '', `door-${i}`), x] : row)))), 'both of the hub\'s instances read a project\'s folder through its file door, and a set-aside is handed the half that puts the pins\' files back; RED (a copy without any one of the four lines): said');
 }
 
 console.log('⑬ the routes: what a person does while one waits');
 {
   const ROUTES = 'src/routes/browser.js', RB = require(at(ROUTES)), P = 'POST', KE = require(at('src/server/browser-keeper.js')), TOKEN = ['vs', 'st_', 'made-up-for-this-suite'].join('');
+  const served = async (router, cut = null) => {
+    const app = express(); app.use(express.json()); app.use(router); app.use((e, req, res, next) => { res.status(500).json({ error: 'made up' }); });
+    const srv = await new Promise((res) => { const x = app.listen(0, '127.0.0.1', () => res(x)); });
+    return { ask: async (method, url, body, headers = {}) => { const a = await fetch(`http://127.0.0.1:${srv.address().port}${url}`, { method, headers: { 'content-type': 'application/json', ...headers }, body: body ? JSON.stringify(body) : undefined, signal: cut && cut() }); return { status: a.status, json: await a.json().catch(() => null) }; }, end: () => { srv.closeAllConnections(); srv.close(); } };
+  };
   const world = async (mod, over2 = {}) => {
     const r = room(BE), told = [], active = new Map(), k = KE.create({ dataDir: r.data, homeDir: r.home, env: () => ({ PATH: '/nonexistent', HOME: r.home }), log: quiet, tickMs: 3600e3, install: false });
     const work = k.createProfile({ label: 'work' }, { owner: { kind: 'instance', id: null } }), other = k.createProfile({ label: 'other' }, { owner: { kind: 'instance', id: null } }), gate = { calls: 0, open: null }; gate.shut = new Promise((res) => { gate.open = res; });
     const w = { r, k, work, other, told, active, gate };
     mod.setup({ keeper: k, activeSessions: active, persistPin() { }, notice: (sid, s, n) => told.push(n), browserEnv: () => ({ resolvedProfileDir: async () => { if (++gate.calls === 1) await gate.shut; return null; }, repointPin: async () => { gate.calls++; await gate.shut; return { ok: true }; } }), ...(typeof over2 === 'function' ? over2(w) : over2) });
-    const app = express(); app.use(express.json()); app.use(mod.router); app.use((e, req, res, next) => { res.status(500).json({ error: 'made up' }); });
-    const srv = await new Promise((res) => { const x = app.listen(0, '127.0.0.1', () => res(x)); });
-    w.ask = async (method, url, body, headers = {}) => { const a = await fetch(`http://127.0.0.1:${srv.address().port}${url}`, { method, headers: { 'content-type': 'application/json', ...headers }, body: body ? JSON.stringify(body) : undefined, signal: w.cut && w.cut.signal }); return { status: a.status, json: await a.json().catch(() => null) }; };
-    w.end = () => { gate.open(); srv.closeAllConnections(); srv.close(); try { k.shutdown?.(); } catch { } };
+    const srv = await served(mod.router, () => w.cut && w.cut.signal); w.ask = srv.ask;
+    w.end = () => { gate.open(); srv.end(); try { k.shutdown?.(); } catch { } };
     return w;
   };
   const live = (o = {}) => ({ _browserVariant: 'D', _browserPinOrigin: 'harness', webuiName: 'made up', backend: 'claude', ...o });
@@ -511,17 +633,27 @@ console.log('⑬ the routes: what a person does while one waits');
   const d = await deleted(RB), dr = await deleted(lateFiles);
   ok(d.status === 409 && d.code === 'leased' && d.pinned && d.stands, 'a delete with its pins, and an agent takes the profile while the files are put back: refused, and every pin stands', d);
   ok(dr.status === 409 && !dr.pinned && dr.stands, 'RED (the wait between the verdict and the removal): refused, and the pins are gone', dr);
-  // two picks in a row: the first one's file comes home last
+  // the second road that takes a profile away: set aside with its pins, while its folder comes into use
+  const TRACE = 'src/routes/browser-trace.js', aside = async (mod) => {
+    const did = [], step = (what, v) => () => { did.push(what); return v; }; let busy = false, calls = 0, open; const shut = new Promise((res) => { open = res; });
+    mod.setup({ trace: { forgetProfile: async () => { did.push('set aside'); return { ok: true }; } }, keeper: { ready: async () => { }, passkeyHeldNow: () => null, folderDoor: () => (busy ? { ok: false, code: 'profile_running', error: 'made up' } : { ok: true }), deleteChanged: () => null, removeVerdict: () => ({ ok: true }) },
+      pinFilesBack: async () => { calls++; await shut; }, releaseProfile: async () => { did.push('released'); return { detached: [], stopped: false }; }, pinGuard: () => null, unpinProfile: step('unpinned', { cleared: 1 }) });
+    const srv = await served(mod.router), p = srv.ask(P, '/api/browser/profiles/bp-0a0a0a0a/forget', { release: true, unpin: true }); await waitFact(() => calls > 0, 'the files of the pin asked for'); busy = true; open(); const a = await p; srv.end(); return { status: a.status, did: did.join(), calls };
+  };
+  const tsrc = text(TRACE), TF = tsrc.split('\n').find((x) => x.includes('await ctx.pinFilesBack(req.params.id);')) + '\n', RELEASE = "    if (release && typeof ctx?.releaseProfile === 'function')";
+  const sa = await aside(require(at(TRACE))), sr = await aside(M.load(TRACE, anchored(anchored(tsrc, TF, '', 'files-behind-the-door'), RELEASE, TF + RELEASE, 'files-behind-the-door'), 'files-behind-the-door'));
+  ok(sa.calls === 1 && sa.status === 409 && sa.did === '', 'a profile set aside with its pins, and its folder comes into use while the files are put back: refused, nothing released, no pin taken', sa);
+  ok(sr.calls === 1 && sr.did === 'released,unpinned,set aside', 'RED (the wait behind the verdicts it makes old): released, unpinned and moved under whoever uses it', sr);
+  // two picks in a row, the disk silent all the while: each is answered at once
   const picks = async (mod) => {
     const w = await world(mod), K = key(); w.active.set('sess-1', live({ _browserKey: K, _browserProfileId: null }));
-    const a = w.ask(P, '/api/browser/pin', { sessionId: 'sess-1', profile: 'work' }); await waitFact(() => w.gate.calls > 0, 'the first pick\'s file asked for');
-    const b = await w.ask(P, '/api/browser/pin', { sessionId: 'sess-1', profile: 'other' }); w.gate.open(); const x = await a; w.end();
-    return { told: w.told.filter((n) => n.kind === 'browser-pin').map((n) => `${n.was || ''}>${n.now || ''}`).join(), first: !!x.json && !!x.json.pin && x.json.pin.profileId === w.work.id, second: !!b.json && !!b.json.pin && b.json.pin.profileId === w.other.id };
+    const back = [], a = w.ask(P, '/api/browser/pin', { sessionId: 'sess-1', profile: 'work' }).then((v) => { back.push('work'); return v; }); await waitFact(() => w.gate.calls > 0 && (mod !== RB || back.length > 0), 'the first pick\'s file asked for, and its answer');
+    const b = await w.ask(P, '/api/browser/pin', { sessionId: 'sess-1', profile: 'other' }); back.push('other'); const early = back.join(); w.gate.open(); const x = await a; w.end();
+    return { early, silent: ![x, b].some((v) => v.json && 'repoint' in v.json), told: w.told.filter((n) => n.kind === 'browser-pin').map((n) => `${n.was || ''}>${n.now || ''}`).join(), first: !!x.json && !!x.json.pin && x.json.pin.profileId === w.work.id, second: !!b.json && !!b.json.pin && b.json.pin.profileId === w.other.id };
   };
-  const NOW = '  const { pin, ...rest } = pinNow(k, f, ref, o);\n  return { pin, repoint: await clearPinnedDir(k, f), ...rest };', WAITS = '  const repoint = await clearPinnedDir(k, f), { pin, ...rest } = pinNow(k, f, ref, o);\n  return { pin, repoint, ...rest };';
-  const t = await picks(RB), tr = await picks(red(ROUTES, NOW, WAITS, 'told-behind-the-wait'));
-  ok(t.told === '>work,work>other' && t.first && t.second, 'two picks in a row: the agent is told them in the order of the presses, and each answer is its own press\'s', t);
-  ok(tr.told !== t.told, 'RED (told behind the wait): the agent hears them in the other order', { told: tr.told });
+  const t = await picks(RB), tr = await picks(reds(ROUTES, [['function pinAnswer(k, f, ref, o = {}) {\n  const answer = pinNow(k, f, ref, o);\n  clearPinnedDir(k, f).catch(', 'async function pinAnswer(k, f, ref, o = {}) {\n  await clearPinnedDir(k, f); const answer = pinNow(k, f, ref, o);\n  Promise.resolve().catch('], ["res.json(pinAnswer(k, f, req.body?.profile, { by: 'user' }))", "res.json(await pinAnswer(k, f, req.body?.profile, { by: 'user' }))"]], 'pinned-behind-the-wait'));
+  ok(t.early === 'work,other' && t.silent && t.told === '>work,work>other' && t.first && t.second, 'two picks in a row while the disk does not answer: each is answered at once, is its own press\'s and says nothing of a file; the agent is told them in the order of the presses', t);
+  ok(tr.early === 'other' && tr.told !== t.told, 'RED (the pin behind its file): the first has no answer while the disk stands, and the agent hears them in the other order', { early: tr.early, told: tr.told });
   // a conversation's first browser command, taken out of its Task Group while its key is made
   const first = async (mod) => {
     let groups = ['tg-made-up'], seen = null; const session = live({ agentToken: TOKEN });
@@ -532,6 +664,35 @@ console.log('⑬ the routes: what a person does while one waits');
   const f = await first(RB), fr = await first(red(ROUTES, '    { const now = sessionFacts(f.sessionId); if (now && now.session === f.session) Object.assign(f, now); }', '', 'who-asks-read-once'));
   ok(!!f && f.groups === '' && f.key, 'a conversation taken out of its group while its first key is made is judged by the groups it has then', f);
   ok(!!fr && fr.groups === 'tg-made-up' && fr.key, 'RED (who asks is read once, before the wait): judged by the group it left', fr);
+  // a disk that does not answer (`silent`: how often it was asked): a profile made of this conversation's browser, and the boot's two passes
+  const silent = (n) => ({ resolvedProfileDir: async () => { n.asked++; if (n.act) n.act(); throw LINE.pastBound(); }, scratchDirFor: (K) => `/made/up/${K}`, repointPin: async () => ({ ok: true }) });
+  const makes = async (mod) => {
+    const n = { asked: 0 }, w = await world(mod, { browserEnv: () => silent(n) }); w.active.set('sess-1', live({ _browserKey: key() })); const had = w.k.list().profiles.length;
+    const g = await w.ask('GET', '/api/browser/adopt?sessionId=sess-1'), a = await w.ask(P, '/api/browser/adopt', { sessionId: 'sess-1', label: 'made of it' }), more = w.k.list().profiles.length - had; w.end(); return { drawn: g.json && g.json.keep, get: g.status, post: a.status, words: a.json && a.json.error, more };
+  };
+  const KEEPS_NONE = 'const d = await be.resolvedProfileDir(f.browserKey); return d &&', md = await makes(RB), mdr = await makes(red(ROUTES, KEEPS_NONE, 'let d = null; try { d = await be.resolvedProfileDir(f.browserKey); } catch { d = null; } return d &&', 'silent-keeps-none'));
+  ok(md.get === 500 && md.post === 500 && /did not answer in time/.test(md.words) && md.more === 0, '«make a profile of this browser» on a disk that does not answer: refused at the dialog and at the press, and no profile is made', md);
+  ok(mdr.drawn === false && mdr.post === 200 && mdr.more === 1, 'RED (a silent disk taken for «it keeps none»): the person has an EMPTY profile in place of the sign-ins', mdr);
+  const boots = async (mod, pass, held = false) => {
+    const n = { asked: 0 }; let shut = false; if (held) n.act = () => { shut = true; };
+    const w = await world(mod, (x) => ({ browserEnv: () => (held ? { ...silent(n), resolvedProfileDir: async () => { n.asked++; n.act(); return null; } } : silent(n)), keeper: { ...x.k, held: () => shut } })); for (const i of [1, 2, 3]) w.active.set(`sess-${i}`, live({ _browserKey: key(), _browserProfileId: 'bp-0b0b0b0b' }));
+    const v = await mod[pass](); w.end(); return { v, asked: n.asked, pins: [...w.active.values()].filter((s) => s._browserProfileId).length };
+  };
+  const cv = await boots(RB, 'convertPinnedDirs'), cvr = await boots(red(ROUTES, 'if (r && r.pastBound) {', 'if (false) {', 'a-bound-each'), 'convertPinnedDirs'), hd = await boots(RB, 'healDanglingPins'), hdr = await boots(red(ROUTES, '      if (back && back.pastBound) break;', '', 'a-bound-each-heal'), 'healDanglingPins');
+  ok(cv.asked === 1 && cv.v === 0 && cvr.asked === 3, `the boot's look at three conversations' files on a silent disk ends by one bound (${cv.asked}); RED (the pass goes on): ${cvr.asked}`, { cv, cvr });
+  ok(hd.asked === 1 && hd.v === 1 && hd.pins === 2 && hdr.asked === 3, `the boot's healing of pins too (${hd.asked}), the rest at the next start; RED (the pass goes on): ${hdr.asked}`, { hd, hdr });
+  const hh = await boots(RB, 'healDanglingPins', true), hhr = await boots(red(ROUTES, "    if (typeof k.held === 'function' && k.held()) break;", '', 'held-asked-once'), 'healDanglingPins', true);
+  ok(hh.v === 1 && hh.pins === 2 && hhr.v === 3 && hhr.pins === 0, 'the profiles\' list no longer readable while the healing waits: no further pin is called one of a deleted profile; RED (asked before the wait alone): every pin is taken', { hh, hhr });
+  // the login card of a conversation with no browser key yet: the door's answer comes when the key's files stand
+  const PASTE = 'src/server/vault-paste-door.js', carded = async (mod, { unread = false, channel = { ok: true } } = {}) => {
+    const cards = []; let held = false, come; const later = new Promise((res) => { come = res; });
+    const door = mod.create({ vault: { state: () => 'unlocked', audit() { } }, logins: { addOwn() { } }, loginChannel: () => later, userTodos: { isHeldUnread: () => held, unreadRefusal: () => 'made up', snapshot: () => ({ open: [] }), add: (k, o) => { cards.push(o); return { id: `t-${cards.length}`, createdAt: 1 }; } } });
+    const o = { caller: { conversationId: '66666666-2222-4333-8444-555555555555', name: 'made up' }, words: 'a login of the made-up site', purpose: 'to sign in there', kind: 'login', hosts: 'https://made-up.example' }, [p, q] = [door.request(o), door.request(o)], early = cards.length;
+    if (unread) held = true; come(channel); const [a, b] = await Promise.all([p, q]); return { early, cards: cards.length, a: a.ok ? 'filed' : a.code, b: b.ok ? b.already || 'filed' : b.code };
+  };
+  const VD = require(at(PASTE)), ca = await carded(VD), cu = await carded(VD, { unread: true }), cc = await carded(VD, { channel: { ok: false, code: 'login_channel_unmediated' } }), car = await carded(red(PASTE, "if (ch && typeof ch.then === 'function') return ch.then(", 'if (false) return ch.then(', 'a-promise-is-no-channel'));
+  ok(ca.early === 0 && ca.cards === 1 && ca.a === 'filed' && ca.b === 'open' && cc.cards === 0 && cc.a === 'login_channel_unmediated', 'a login asked by a conversation whose browser key is being made: one card, filed behind it, for two asks; a refused channel files none', { ca, cc });
+  ok(cu.cards === 0 && cu.a === 'todos-unread' && car.cards === 0 && car.a === 'login_channel_unmediated', 'the rules are asked again behind the wait (For you no longer readable: refused by name); RED (the promise taken for an answer): such a conversation can never ask', { cu, car });
   // a handler that waits and throws outside its own `try`
   const throws = async (mod) => {
     const w = await world(mod, { activeSessions: { get() { throw new Error('made up'); }, [Symbol.iterator]: () => [][Symbol.iterator]() } }), un = [], hear = (e) => un.push(e); process.on('unhandledRejection', hear); w.cut = new AbortController();
@@ -539,6 +700,40 @@ console.log('⑬ the routes: what a person does while one waits');
   };
   const h = await throws(RB), hr = await throws(red(ROUTES, "if (r && typeof r.catch === 'function') r.catch(next); return r;", 'return r;', 'nobody-hears-it'));
   ok(h.status === 500 && h.unheard === 0 && hr.status === null && hr.unheard === 1, 'a route that throws where nothing catches it answers 500; RED (Express hears no promise): the request has no answer', { h, hr });
+}
+
+console.log('⑭ a start whose disk did not answer, and its first browser command');
+{
+  const CID = '77777777-2222-4333-8444-555555555555', ENV_SLOT = require.cache[require.resolve(at(ENV))], MOMENT = /^ask again in a moment/;
+  /** the real create over a data folder that stands, then the late door of the same hub: while it stands, and once it is back. `mod` = browser-env for both of the hub's instances */
+  const first = async (mod, { bound = true, keyMod = BK } = {}) => {
+    const hub = hubOf(), dir = hub.at('.'), K = key(), h = hold((c) => c.p.startsWith(hub.at('browser-')) && ['mkdir', 'lstat', 'open'].includes(c.name));
+    const be = mod.create({ dataDir: dir, homeDir: process.env.HOME, serverSetting: () => undefined, log: quiet, env: { XDG_RUNTIME_DIR: '/run/vs-made-up' }, facts: { floor: async () => ({ state: 'ok' }) } });
+    let x = null; const door = (m) => m.create({ browserEnv: () => be, keeper: () => null, activeSessions: hub.active, log: quiet, readMeta: () => (x ? { webuiSessionId: x.id, claudeSessionId: CID } : null), persistMeta: () => { } }); door(BK); const keys = door(keyMod); door(BK);
+    if (bound) require(at('src/server/browser-bindings.js')).create({ dataDir: dir, log: quiet }).record(CID, K);
+    const ended = async (over2) => { let n = 0; for (let i = 0; i < 9 && !over2(); i++) { await waitFact(() => over2() || placed.size > 0, 'an end, or a bound to end'); if (over2()) break; runOut(); n++; await turns(20); } return n; };
+    ENDED.add(LINE.STEP_MS); ENV_SLOT.exports = mod; let args = '';
+    try {
+      const p = create(hub, bound ? { resume: true, resumeId: CID, ignoreNoConvo: true } : {}, { spawn: (...a) => { args = JSON.stringify(a); return { pid: noProcessPid(4848), onData() { }, onExit() { }, write() { }, resize() { }, kill() { } }; } }).then((v) => { x = v; });
+      await waitFact(() => h.hits > 0 || !!x, 'the disk asked'); const rounds = await ended(() => !!x); await p; ENV_SLOT.exports = BE;
+      const s = x.session || {}, start = { starts: hub.starts.length, rounds, words: x.words.join(), error: x.error, threw: x.threw, key: s._browserKey || null, variant: s._browserVariant || null, named: /AGENT_BROWSER_(CONFIG|SESSION|PROFILE)=/.test(args), given: args.length > 0 };
+      s.claudeSessionId = CID; const ask = async (sound) => {   // `sound`: the disk answers, so no bound of it is ended by the scene: one that a busy machine had not got round to yet would be cut
+        let v = null; const q = keys.ensureBrowserKey(s, { sessionId: x.id }).then((y) => { v = y; }), n = sound ? 0 : await ended(() => !!v); if (sound) await waitFact(() => !!v, 'its answer'); await q; return { ok: v.ok, why: v.why || null, remedy: v.remedy || '', words: `${v.error || ''} ${v.remedy || ''}`, key: v.key || null, bounds: n, variant: s._browserVariant || null };
+      };
+      const stands = await ask(); h.release(); await waitFact(() => h.had.every((c) => c.home), 'the disk back'); await turns(20); const back = await ask(true), cfg = back.key ? read(be.configPathFor(back.key)) : null;
+      return { K, start, stands, back, own: !!cfg && cfg.profile === be.scratchDirFor(back.key) && fs.existsSync(cfg.profile) };
+    } finally { ENDED.delete(LINE.STEP_MS); ENV_SLOT.exports = BE; h.release(); runOut(); await settled(); }
+  };
+  const nameless = (g, rounds) => g.start.starts === 1 && g.start.given && !g.start.named && g.start.key === null && g.start.variant === null && g.start.rounds === rounds;
+  const g = await first(BE), r = await first(SHARED);
+  ok(nameless(g, 1), 'the real create resumes a conversation on a disk that does not answer: its program starts once, behind the bound, with no browser named', g.start);
+  ok(!g.stands.ok && g.stands.why === 'disk_unanswered' && g.stands.bounds === 1 && MOMENT.test(g.stands.remedy) && !/tell the user/i.test(g.stands.words), 'its first browser command while the disk still stands: refused by one bound, told to ask again in a moment, and never to tell the user', g.stands);
+  ok(g.back.ok && g.back.key === g.K && g.back.variant === 'D' && g.own, 'the disk is back: its next command has a browser under the conversation\'s OWN key, its own folder of sign-ins with it', g.back);
+  ok(r.start.key === r.K && r.start.variant === 'none' && r.stands.ok && r.back.ok && r.back.variant === 'none' && !r.own, 'RED (the end of the bound taken for a rung): the conversation is on the machine\'s ONE SHARED browser, and stays there with the disk back', r);
+  const n = await first(BE, { bound: false }), nr = await first(BE, { bound: false, keyMod: red(KEY_F, 'mintKey({ live: true })', 'mintKey()', 'two-bounds') });
+  ok(nameless(n, 2) && n.stands.why === 'disk_unanswered' && n.stands.bounds === 1 && MOMENT.test(n.stands.remedy), 'a NEW conversation there: the look for its key and its files, each by its bound, then its program starts with no browser named; its first command is answered by ONE bound, inside its agent\'s half minute', n);
+  ok(n.back.ok && B.isBrowserKey(n.back.key) && n.back.variant === 'D' && n.own, 'and with the disk back it has a browser of its own', n.back);
+  ok(nr.stands.bounds === 2, `RED (the mint goes on unchecked past its bound, as a start's does): the command waits ${nr.stands.bounds} bounds`, nr.stands);
 }
 W.stop(); clearInterval(KEEP);
 report();

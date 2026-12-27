@@ -1134,8 +1134,8 @@ console.log('\nⓔ a project-level agent-browser.json fence survives the generat
   ok(verdictOf(REFUSED.test(b)), `ARM B (the product resolver at the same cwd): STILL refused — the fence rode into the generated config — "${b.trim().split('\n').pop().slice(0, 90)}"`);
   // PRE-FIX CONTROL — round 2's resolver, one replacement, same cwd, same files
   const pre = mutantBE([[
-    '    const eff = await layered(read, ask);\n    const user = eff.config;',
-    '    const eff = { config: await userConfig(ask), user: await userConfig(ask), project: { path: null, keys: [], error: null } };\n    const user = eff.config;',
+    '    const eff = layered(configs);\n    const user = eff.config;',
+    '    const eff = { config: configs.user, user: configs.user, project: { path: null, keys: [], error: null } };\n    const user = eff.config;',
   ]]);
   if (ok(!pre.err && pre.hits === 1, `PRE-FIX CONTROL: the layering call is exactly ONE site in the real module (the replacement hits once) ${pre.err || ''}`)) {
     const preR = pre.mod.create({ dataDir: path.join(ROOT, 'data-e-pre'), homeDir: HOME_E, socketDirBase: path.join(HB, 'sb'), log: { warn() { }, log() { } } });

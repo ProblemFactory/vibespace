@@ -70,7 +70,8 @@ const rawMint = () => B.mintBrowserKey(crypto.randomBytes(4).toString('hex'));
  * THE FRESH-KEY RULE (r4): a key the store still names — the keeper's registry (a list row, a lease, a pin, a cap…), the
  * env's bindings / directory / meta, a live session — is never minted again: 32 bits, no reuse. The check failing to
  * READ is said by name and the mint proceeds unchecked (a create is never refused for it); an exhausted loop (`named`
- * broken) is said by name too. `facts` (optional) overrides the registered ones — the ladder calls `mint()` bare.
+ * broken) is said by name too. `facts` (optional) overrides the registered ones — the ladder calls `mint()` bare. `facts.live`: the late key's
+ * mint, which has somebody to say «ask again» to: a look past its bound is thrown to it, never an unchecked key (row B-f36a).
  */
 
 /** The B-f276 remainder, its read r2 (S5): an OWED start record (`browserPinAtStart: { owed, at }` — a keyless create the held profile
@@ -101,7 +102,7 @@ async function mintKey(facts) {
   const log = f.log || console;
   const keyNamed = async (k) => {
     if (sessions) for (const [, es] of sessions) if (es && es._browserKey && B.parentKeyOf(String(es._browserKey)) === k) return true;
-    return !!((kp0 && typeof kp0.keyNamed === 'function' && kp0.keyNamed(k)) || (be0 && typeof be0.keyNamed === 'function' && await be0.keyNamed(k)));
+    return !!((kp0 && typeof kp0.keyNamed === 'function' && kp0.keyNamed(k)) || (be0 && typeof be0.keyNamed === 'function' && await be0.keyNamed(k, { live: f.live === true })));
   };
   let r;
   try {
@@ -110,7 +111,7 @@ async function mintKey(facts) {
     do { const k = rawMint(); tried.push([k, await keyNamed(k)]); } while (tried[tried.length - 1][1] && tried.length < B.FRESH_KEY_TRIES);
     r = B.freshBrowserKey({ mint: () => tried[++i][0], named: () => tried[i][1] });
   }
-  catch (e) { try { log.warn?.(`[browser] the fresh-key check threw (${e && e.message}) — a key was minted unchecked`); } catch { } return rawMint(); }
+  catch (e) { if (f.live === true && e && e.pastBound) throw e; try { log.warn?.(`[browser] the fresh-key check threw (${e && e.message}) — a key was minted unchecked`); } catch { } return rawMint(); }
   if (r.retries) { try { log.warn?.(`[browser] ${r.retries} minted key candidate(s) were still named by a store${r.exhausted ? ' — EXHAUSTED (the named check is broken): the last candidate is used' : ''}`); } catch { } }
   return r.key;
 }
@@ -125,6 +126,8 @@ function applyKey(session, { key, env, pin }) {
   // P2 (§4.2): the very pairs this process browses with — the live view of an EPHEMERAL browser (no attachment) asks
   // its stream port under exactly these, never a re-run of the ladder (which would rebuild the generated config)
   session._browserEnv = Array.isArray(env.pairs) && env.pairs.length ? env.pairs.slice() : null;
+  // row B-f36a: whether this run's files stand without the project's own browser rules (its folder did not answer): told where the browser is used
+  try { mintFacts.keeper()?.keptStore?.()?.noteRules?.(key, !!(env.projectConfig && env.projectConfig.unread)); } catch { /* the journal said it */ }
   return session;
 }
 
@@ -171,6 +174,9 @@ const noteBeside = (conversationId, key) => { BESIDE.set(conversationId, key); }
 const KEPT_RECONCILING = Object.freeze({ ok: false, code: 'no_browser_key', why: 'kept_reconciling', error: 'VibeSpace is still reading its kept browsers (their folders\' notes) after its start — a browser handed now could be a new one over this conversation\'s own kept browser', remedy: 'ask again in a moment — it waits at most about 20 seconds' });
 /** 主开发 r15710: the same refusal while the conversations' records are read after the start (src/server/session-records.js: its own bound) */
 const RECORDS_READING = Object.freeze({ ok: false, code: 'no_browser_key', why: 'records_reading', error: 'VibeSpace is still reading its conversations\' records — a browser handed now could be a new one beside this conversation\'s own browser', remedy: 'ask again in a moment — it waits at most a few seconds' });
+/** row B-f36a (主开发 r18236): the same while the disk this conversation's browser files stand on, or the home's with the person's own config, does not answer (src/server/browser-env.js:
+ *  `unanswered`): nothing is wrong with the conversation, and nothing is for the person to do */
+const DISK_UNANSWERED = Object.freeze({ ok: false, code: 'no_browser_key', why: 'disk_unanswered', error: 'the disk of VibeSpace\'s data folder or of the home folder did not answer in time, so this conversation\'s browser could not be prepared now', remedy: 'ask again in a moment — the next browser command tries it anew' });
 function create({ browserEnv = () => null, keeper = () => null, activeSessions = new Map(), integrationEnabled = () => true,
   readMeta = () => null, persistMeta = null, onLiveFactsChanged = null, log = console } = {}) {
   const be = () => { try { return browserEnv() || null; } catch { return null; } };
@@ -233,10 +239,13 @@ function create({ browserEnv = () => null, keeper = () => null, activeSessions =
     for (let tries = 0; ; tries++) {
       const d = decide(session, sessionId, made); if (d.done) return d.done;
       if (tries === 3) return refused(session, d.f.id, B.lateKeyRefusal('unavailable'));   // the facts moved at every try: the next browser command asks again
-      const key = d.v.reuse || (spare = spare || await mintKey());
+      // `live`: a running conversation's command, before the starts that wait; and a disk that does not answer the mint's look is not asked for the
+      // files behind it: one bound, inside the half minute its agent waits
+      if (!d.v.reuse && !spare) { try { spare = await mintKey({ live: true }); } catch { return refused(session, d.f.id, DISK_UNANSWERED); } }
+      const key = d.v.reuse || spare;
       // the spawn's env composition (owner ruling A: never a pinned directory — a pin is a default ATTACHMENT)
       let env = null, cwd = typeof session.cwd === 'string' ? session.cwd : null;
-      try { env = await d.f.env.envFor({ browserKey: key, integrationOn: true, remote: false, cwd, pinnedDir: null }); }
+      try { env = await d.f.env.envFor({ browserKey: key, integrationOn: true, remote: false, cwd, pinnedDir: null, live: true }); }
       catch (err) { env = null; try { log.warn?.(`[browser] ${d.f.id}: the browser environment could not be composed — ${err && err.message}`); } catch { } }
       made = { key, env, cwd, fresh: !d.v.reuse, told: d.asked };
     }
@@ -274,6 +283,7 @@ function create({ browserEnv = () => null, keeper = () => null, activeSessions =
     // row B-f36a: the files first, awaited; what was composed counts only for the key these facts name, and for the folder it was read from
     if (!made || (v.reuse ? made.key !== v.reuse : !made.fresh) || made.cwd !== (typeof session.cwd === 'string' ? session.cwd : null)) return { v, f, asked };
     const env = made.env;
+    if (env && env.unanswered) return done(refused(session, f.id, DISK_UNANSWERED));
     if (!env || !env.variant) return done(refused(session, f.id, B.lateKeyRefusal(isolationOn(e) ? 'unavailable' : 'isolation_off')));
     // the spawn's own ladder: a conversation's key is kept (the resume rung), else minted
     const bk = B.browserKeyFor({ prior: v.reuse, resume: true, fork: false, mint: () => made.key });

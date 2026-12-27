@@ -11607,6 +11607,7 @@ export default {
   "Not started: VibeSpace had not finished reading its kept browsers, and here this browser cannot run without its kept folder — the conversation's next resume gets its own browser": "起動していません：VibeSpace は保持中のブラウザをまだ読み終えておらず、ここではこのブラウザは保持フォルダなしでは動けません — 会話を次に再開すると、その会話自身のブラウザが使われます",
   "Not kept: its sign-ins end with it — VibeSpace had not finished reading its conversations' records when it was handed": "保持されません：サインインはこのブラウザと共に消えます — 渡されたとき、VibeSpace は会話の記録をまだ読み終えていませんでした",
   "Not started: VibeSpace had not finished reading its conversations' records, and here this browser cannot run without its kept folder — the conversation's next resume gets its own browser": "起動していません：VibeSpace は会話の記録をまだ読み終えておらず、ここではこのブラウザは保持フォルダなしでは動けません — 会話を次に再開すると、その会話自身のブラウザが使われます",
+  "This project's browser rules (allowed sites and the like), if it has any, could not be read when this browser was prepared — they do not apply until the conversation is started again": "このブラウザの準備時に、このプロジェクトのブラウザルール（許可サイトなど、ある場合）を読めませんでした — 会話を再開始するまで適用されません",
   "A new browser: a conversation's record could not be read, so the browser this conversation had before, if it had one, was not found": "新しいブラウザです：会話の記録の一つを読めなかったため、この会話が以前使っていたブラウザは（あったとしても）見つかりませんでした",
   "Its parent's browser profile was not known when it was forked — choose it with «Agent browser profile…» if it should use it": "フォークしたとき、親の会話のブラウザプロファイルは分かっていませんでした — 使う場合は「エージェントブラウザのプロファイル…」で選んでください",
   "not measured since {ago}": "{ago}から未計測",

@@ -117,7 +117,6 @@ export function installBrowserProfilePicker(App) {
     // owner ruling A: the words say what the user will SEE — never a command line (`appliesFrom` is the agent's sentence)
     // "Who can use it" is a list: a pick of a profile kept to some conversations ADDS this one to them — said, never silent
     showToast(pinSaid(r, r.pin ? r.pin.label : ''), { duration: 7000 });
-    if (r.repoint && r.repoint.ok === false) showToast(r.repoint.why, { type: 'warn', duration: 9000 });
     return r;
   };
   /** lane browser-admin: the picker's "New persistent profile…" rows open THE New profile… dialog (the Agent browser

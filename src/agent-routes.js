@@ -856,7 +856,7 @@ app.get('/api/agent/task-context', function taskContextRoute(req, res) {
     // row B-0848: 'own' · 'start' (the next conversation of this window, before its first prompt: told what the window's start gave, and nothing drained: its first prompt has the rest) · a program inside this one
     // is taught our tools and nothing of the window's · a window that is nobody hears why its tools are off, at every session start (a compaction drops it)
     const who = standing().answers(req, s), start = who === 'start' || (who === 'own' && s._nextWaits === true);
-    if (who === 'other' && !s._nobody) return res.json({ success: true, context: capInline(sessionToolsIntro(enabledTools(), { browserVariant: s._browserVariant, browserSet: browserSetFacts(s), browserDisplay: browserDisplayFacts(s), fileTools: fileToolsOf(s) }) || '') });
+    if (who === 'other' && !s._nobody) return res.json({ success: true, context: capInline(sessionToolsIntro(enabledTools(), { browserVariant: rungOf(s), browserSet: browserSetFacts(s), browserDisplay: browserDisplayFacts(s), fileTools: fileToolsOf(s) }) || '') });
     if (who !== 'own' && !start) { const w = WS.standsAt(s); standing().saysOnce(s, w); return res.json({ success: true, context: standingWords(w) }); }
     if (readMembership(req, res, taskContextRoute, s, id)) return;   // B-55dc: the deciding door's first reads, then again
     const key = sessionStatusKey(s, id);
@@ -924,7 +924,7 @@ app.get('/api/agent/task-context', function taskContextRoute(req, res) {
       // codex ignores SessionStart output, so it gets this via prompt-context.
       // r7: beside a 3 000-char preamble the 6.4 KB intro crossed the cap — its tail (the last tools' teaching) was
       // cut and it was stamped seen; now it waits for the first prompt when it does not fit whole.
-      const intro = sessionToolsIntro(enabledTools(), { browserVariant: s._browserVariant, browserSet: browserSetFacts(s), browserDisplay: browserDisplayFacts(s), fileTools: fileToolsOf(s) });
+      const intro = sessionToolsIntro(enabledTools(), { browserVariant: rungOf(s), browserSet: browserSetFacts(s), browserDisplay: browserDisplayFacts(s), fileTools: fileToolsOf(s) });
       if (intro && fitsHere(intro)) { context = context ? context + '\n\n' + intro : intro; carry.stage('tools-intro', () => { s._toolsIntroSeen = true; }); }
       else if (intro) console.log(`[inject] ${key}: the tools intro (${B(intro)} B) waits for the first prompt — it does not fit the ${Math.max(0, INLINE_CAP - INLINE_TAIL_MARGIN - pendingPreambleBytes(s))} B left under the inline cap beside the user's preamble`);
     }
@@ -1265,7 +1265,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) {
       // No injectable group → baseline tools intro once (see task-context note).
       // In no group: deliver the baseline tools intro on the FIRST prompt (covers
       // codex — its app-server runs the hook but ignores SessionStart output).
-      const intro = sessionToolsIntro(toolFlags, { browserVariant: s._browserVariant, browserSet: browserSetFacts(s), browserDisplay: browserDisplayFacts(s), fileTools: fileToolsOf(s) });
+      const intro = sessionToolsIntro(toolFlags, { browserVariant: rungOf(s), browserSet: browserSetFacts(s), browserDisplay: browserDisplayFacts(s), fileTools: fileToolsOf(s) });
       if (intro && fits(intro)) { parts.push(intro); carry.stage('tools-intro', () => { s._toolsIntroSeen = true; }); }   // r7: whole or it waits (a 3 000-char preamble rides above it)
       else if (intro) console.log(`[inject] ${key}: the tools intro (${B(intro)} B) waits for the next prompt — it does not fit the ${roomLeft()} B left under the inline cap`);
     }
@@ -1584,6 +1584,8 @@ function toolOn(name) { // 'Status' | 'Ask' | 'Task'
   try { return serverSetting('agents.tool' + name) !== false; } catch { return true; }
 }
 function enabledTools() { return { status: toolOn('Status'), ask: toolOn('Ask'), task: toolOn('Task'), jobs: toolOn('Jobs'), connections: connectionsOn() }; }
+/** the rung the intro's browser line speaks of. A conversation of this machine with none YET (its disk did not answer at its start: row B-f36a; or it is older than per-session browsers) gets a browser of its own at its first command where isolation is on: never «the SHARED browser» */
+function rungOf(s) { let on = true; try { on = serverSetting('browser.isolateSessions') !== false; } catch { on = true; } return s._browserVariant || (on && !(s.hostId || s.host) ? require('./browser-profiles').VARIANTS.D : s._browserVariant); }
 /** row B-2565 U3 (主开发 r10733): the gate of `vibespace-connection` — open with the switch (connections.cliLogins, off by default) */
 function connectionsOn() { try { return serverSetting('connections.cliLogins') === true; } catch { return false; } }
 function ctxInjectionOn() {

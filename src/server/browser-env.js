@@ -196,6 +196,7 @@ const PROFILE_REGISTRY_FILE = 'browser-profiles.json';
 const CWD_MEMO = new Map();
 // row B-f36a: does a config this PROCESS wrote name a directory, by file (one for every instance) — what a helper's copy asks where the disk does not answer for its parent's
 const NAMES_DIR = new Map();
+const DIRS_MADE = new Set();   // the data folders whose three folders this process has made (0700), for every instance: once, not at every start
 function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
   // B-50e7 (r3747 must 2): the settings HELD? (the hub's persistence router — the door the keeper has). Not given (src/ws-create.js's own
   // instance, whose ctx carries only the reader), the reader's own hold marker answers it: the held view carries Symbol.for('vibespace.settings-held')
@@ -236,8 +237,8 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
   // row B-f36a (主开发 r18180 A): how a file of the PROJECT's folder is read, (path) → Promise<text>: the hub hands its file door (SafeFs: off
   // the loop and off the pool all file work shares, a folder that did not answer remembered). Absent (a suite, a hub with no door): fs.promises
   readText = null,
-  // the bounds of one step on the data folder's disk and of one look into the project's folder (a suite's are short)
-  stepMs = LINE.STEP_MS, lookMs = LINE.LOOK_MS } = {}) {
+  // the bounds of one step on the data folder's disk, of one look into the project's folder and of the look at the person's own config (a suite's are its own)
+  stepMs = LINE.STEP_MS, lookMs = LINE.LOOK_MS, homeMs = LINE.STEP_MS } = {}) {
   /** row B-456e U3: the hub's switch id NOW (a suite's seam, else THIS process's keeper, asked lazily; null: no switch) */
   const hubIdNow = () => { try { if (typeof hubSwitchId === 'function') return hubSwitchId() || null; const k = require('./browser-keeper.js').keeper(); return k && typeof k.hubSwitch === 'function' ? (k.hubSwitch() || null) : null; } catch { return null; } };
   const ENV_DIR = path.join(dataDir, 'browser-env');        // generated configs + pin symlinks (+ the C rung's `<key>.cwd`)
@@ -247,7 +248,7 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
   // TMPDIR; on the dev box that was the RAM-backed /tmp (measured 2026-10-07: 323 dirs, 8.9 GB). data/ is never a tmpfs.
   const TMP_DIR = path.join(ENV_DIR, 'tmp');
   const FOLDER = path.resolve(dataDir);   // whose disk, whose lines (browser-env-line.js): one for every instance over this folder
-  const inLine = (key, work) => LINE.inLine(FOLDER, B.parentKeyOf(String(key)), work), onDisk = (work) => LINE.step(FOLDER, work, { ms: stepMs });
+  const inLine = (key, work) => LINE.inLine(FOLDER, B.parentKeyOf(String(key)), work), onDisk = (work, first = false) => LINE.step(FOLDER, work, { ms: stepMs, first });   // `first`: a running conversation's command, before the starts that wait
   let tmpMade = false; // made once per server (data/ may be a network mount)
   const bf = facts || createBrowserFacts({ pinned: require('../browser-facts.js').cliPinReader(dataDir) }); // lane browser-admin 2b: the floor is judged on the CLI the sessions run (the keeper's pin file)
   const uid = () => (typeof process.getuid === 'function' ? process.getuid() : null);
@@ -325,16 +326,21 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
   /** lane browser-propose (step 1): `browser.automationFlag` — default ON; only an explicit false turns it off. */
   const automationFlagOn = () => setting('browser.automationFlag', true) !== false;
 
-  async function ensureDirs(ask) {
-    for (const d of [ENV_DIR, PROFILE_DIR, TMP_DIR]) { try { await mkdirPrivateAsync(d, ask); } catch (e) { past(e); } }
+  async function ensureDirs(ask, again = false) {
+    if (DIRS_MADE.has(FOLDER) && !again) return;
+    let made = true;
+    for (const d of [ENV_DIR, PROFILE_DIR, TMP_DIR]) { try { await mkdirPrivateAsync(d, ask); } catch (e) { past(e); made = false; } }
+    if (made) DIRS_MADE.add(FOLDER);
   }
 
   /** The user's own `~/.agent-browser/config.json`, or {}. Read per resolve and
    *  NOT cached: it is one small file on a path that runs once per session
-   *  create, and a cached copy is a promise to notice when the user edits it. */
-  async function userConfig(ask) {
-    try { return JSON.parse(await ask(() => fs.promises.readFile(path.join(homeDir, B.USER_CONFIG_REL), 'utf8'))) || {}; }
-    catch (e) { past(e); return {}; }   // past the step's bound it is not «no config»: it was not read
+   *  create, and a cached copy is a promise to notice when the user edits it.
+   *  By a look of ITS OWN (r18236): it lies on the home's disk, and a home that does not answer is no late call of the data folder's. Its bound is
+   *  as long as a step's: no browser is composed without it. */
+  async function userConfig() {
+    try { return JSON.parse(await LINE.lookHome(path.join(homeDir, B.USER_CONFIG_REL), (f) => fs.promises.readFile(f, 'utf8'), { ms: homeMs })) || {}; }
+    catch (e) { past(e); return {}; }   // past the bound it is not «no config»: it was not read
   }
   /**
    * THE CLI'S OTHER FILE (r3): `./agent-browser.json` in the directory a command
@@ -348,8 +354,8 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
    * the CLI would refuse it too, and "we ignored your file" is the sentence
    * this round exists to stop leaving out.
    *
-   * TWO READS ON TWO DISKS (row B-f36a): the project's file by a LOOK of its own (`projectFileOf`: one asker a file, its own bound, no place
-   * on the data folder's disk held meanwhile), the user file inside the step (`layered`).
+   * TWO READS ON TWO DISKS, neither the data folder's (row B-f36a): the project's file and the user's, each by a LOOK (one asker a file, its own
+   * bound, no place on the data folder's disk held meanwhile), both at once and before the step (`readConfigs`); `layered` only lays them together.
    */
   async function projectFileOf(cwd) {
     if (!(typeof cwd === 'string' && cwd && path.isAbsolute(cwd))) return null;
@@ -359,10 +365,10 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
     const own = (f) => fs.promises.readFile(f, 'utf8');
     try { return { path: p, raw: String(await LINE.look(p, (f) => (typeof readText === 'function' ? readText(f, own) : own(f)), { ms: lookMs })) }; }
     // a file that is not there, or that this user may not read, is no file (the system's own code); one whose folder did not answer, or that the file door refused, was NOT READ
-    catch (e) { return e && !e.pastBound && /^E[A-Z0-9]+$/.test(String(e.code || '')) ? null : { path: p, unread: true, error: 'its folder did not answer in time — not read (put the keys in the user config to apply them)' }; }
+    catch (e) { return e && !e.pastBound && /^E[A-Z0-9]+$/.test(String(e.code || '')) ? null : { path: p, unread: true, error: `${e && e.notAsked ? 'not asked: other project folders do not answer' : 'its folder did not answer in time — not read'} (put the keys in the user config to apply them)` }; }
   }
-  async function layered(read, ask) {
-    const user = await userConfig(ask);
+  const readConfigs = async (cwd) => { const [read, user] = await Promise.all([projectFileOf(cwd), userConfig()]); return { read, user }; };
+  function layered({ read, user }) {
     const project = { path: null, keys: [], error: null };
     if (read) {
       project.path = read.path; project.error = read.error || null; if (read.unread) project.unread = true;
@@ -377,7 +383,7 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
     }
     return { config: B.layerProjectConfig(user, null), user, project, projectFile: null };
   }
-  const effectiveConfig = async (cwd) => { const read = await projectFileOf(cwd); return onDisk((ask) => layered(read, ask)); };
+  const effectiveConfig = async (cwd) => layered(await readConfigs(cwd));
 
   const configPathFor = (key) => path.join(ENV_DIR, key + '.json');
   const linkPathFor = (key) => path.join(ENV_DIR, key + '.profile');
@@ -394,7 +400,7 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
   const unreadBackSaid = new Set();
   async function writeReadBack(p, obj, ask) {
     for (let i = 0; i < 2; i++) {
-      await writeJson(p, obj, ask);
+      try { await writeJson(p, obj, ask); } catch (e) { if (i || !e || e.code !== 'ENOENT') throw e; await ensureDirs(ask, true); await writeJson(p, obj, ask); }   // the folder taken away since this process made it
       let back = null; try { back = JSON.parse(await ask(() => fs.promises.readFile(p, 'utf8'))); } catch (e) { past(e); back = null; }
       if (back && typeof back === 'object') { NAMES_DIR.set(p, B.configNamesProfile(back)); return back; }
     }
@@ -473,10 +479,10 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
    * only through `repointPin`) decides whether the generated config carries a
    * `profile` key at all.
    *
-   * AWAITED (row B-f36a): the look into the project's folder, then ONE STEP on the data folder's disk (three folders, the user's config, the kept
-   * folder, the config written and read back, the C rung), then the socket folder. Called in the conversation's line (`envFor`).
+   * AWAITED (row B-f36a): the looks at the project's file and the person's own, then ONE STEP on the data folder's disk (the kept folder, the config
+   * written and read back, the C rung), then the socket folder. Called in the conversation's line (`envFor`).
    */
-  async function resolveVariant(key, { pinnedDir = null, remote = false, cwd = null } = {}) {
+  async function resolveVariant(key, { pinnedDir = null, remote = false, cwd = null, live = false } = {}) {
     if (remote) {
       // NOT a fallback: rung (H) is the DESIGNED answer for another machine —
       // the rung is chosen THERE, by that machine's own config, through the
@@ -490,7 +496,7 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
         why: 'the generated config and the scratch dir are LOCAL objects, so the rung is decided ON THE HOST at spawn by its own config: a per-key scratch dir under ~/.vibespace/browser-profiles (rung C, swept there once stale and unlocked) when that config names a profile — the names alone would put every session on ONE user-data-dir and the second browser would fail to launch (measured) — else the names alone (rung N, already ephemeral per daemon there)',
       };
     }
-    const read = await projectFileOf(cwd), done = await onDisk((ask) => localRung(key, { pinnedDir, cwd, read }, ask));
+    const configs = await readConfigs(cwd), done = await onDisk((ask) => localRung(key, { pinnedDir, cwd, configs }, ask), live);
     // THE FIFTH VARIABLE (r4): only for a rung that emits anything, only when
     // the CLI's own root would put the socket over the 103-byte limit, and only
     // at a directory this uid verifiably owns.
@@ -504,11 +510,12 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
     }
     return { ...done, socket, socketDir };
   }
-  /** the step itself. Past its bound every call answers ETIMEDOUT and the ladder goes down by it, as by any other refusal of the disk */
-  async function localRung(key, { pinnedDir, cwd, read }, ask) {
+  /** the step itself. A disk that REFUSES sends it down the ladder; one that did not ANSWER by the bound ends it (`past`, r18236): the rungs below
+   *  are the machine's shared browser, or one with no kept folder, for the whole run */
+  async function localRung(key, { pinnedDir, cwd, configs }, ask) {
     await ensureDirs(ask);
     const reasons = [];
-    const eff = await layered(read, ask);
+    const eff = layered(configs);
     const user = eff.config;
     // A PIN OVER A FENCED CONFIG IS REFUSED, NOT SILENTLY UN-FENCED (§6.3).
     // Since r2 the generated config CARRIES the user's `allowedDomains` — and
@@ -533,7 +540,7 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
     if (keepOff) keptWhy = 'the setting browser.keepConversationBrowser is off';
     else if (fenced) keptWhy = 'fenced';
     else if (!pin) {
-      try { await mkdirPrivateAsync(scratchDirFor(key), ask); keptDir = scratchDirFor(key); } catch (e) { keptWhy = `its directory could not be made (${errWord(e)})`; }
+      try { await mkdirPrivateAsync(scratchDirFor(key), ask); keptDir = scratchDirFor(key); } catch (e) { past(e); keptWhy = `its directory could not be made (${errWord(e)})`; }
     }
     // (D) — write the generated config and PROVE it readable before the env
     // variable can name it. The read-back is not belt and braces: a missing or
@@ -563,7 +570,7 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
       // row B-4112 (round 378): the WebMCP verdict KEPT BESIDE this spawn file, from the objects in hand — the composed config, the
       // person's own user config and the project config it layered (src/server/browser-keeper.js webmcpNamedAt; no file is read for it)
       { const KW = require('./browser-keeper.js'); KW.keepWebmcpAt(p, KW.webmcpNamedBy({ configs: [cfg, eff.user, eff.projectFile] })); }
-    } catch (e) { reasons[0] = `generated config unusable (${errWord(e)})`; }
+    } catch (e) { past(e); reasons[0] = `generated config unusable (${errWord(e)})`; }
     // (C) — our own scratch directory, named by the browser key, under data/,
     // swept. Reached only when (D) failed AND the config is not fenced. 0700:
     // it is a chromium user-data-dir.
@@ -582,7 +589,7 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
         // before it landed the pin finds no record and refuses by name (a new session pins it).
         writeCwdSidecar(key, { cwd: typeof cwd === 'string' && cwd && path.isAbsolute(cwd) ? cwd : null });   // 7/8: a record, on the store writer
         profDir = link;
-      } catch (e) { reasons[1] = `per-session profile directory unusable (${errWord(e)})`; }
+      } catch (e) { past(e); reasons[1] = `per-session profile directory unusable (${errWord(e)})`; }
     } else if (!cfgPath) {
       reasons[1] = B.fencedRungReason(fence);
     }
@@ -723,13 +730,20 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
    *
    * AWAITED, in the conversation's line (row B-f36a): what it answers names only what stands whole on the disk by then, and it answers by
    * the step's bound. A caller asks again behind it what a person may have changed meanwhile (the pin, the groups, who holds the key).
+   * WHERE THE BOUND ENDED IT NAMES NO BROWSER AT ALL (`unanswered`, variant null; r18236): the start goes its way without a browser's name, as one
+   * whose isolation is off, and its first browser command composes it (src/server/browser-key.js, `live`) on a disk that answers again.
    */
-  async function envFor({ browserKey, integrationOn = true, remote = false, pinnedDir = null, cwd = null } = {}) {
+  async function envFor({ browserKey, integrationOn = true, remote = false, pinnedDir = null, cwd = null, live = false } = {}) {
     const off = { pairs: [], remotePrelude: '', variant: null, configPath: null, profileDir: null, fallbacks: [], socketDir: null };
     if (!integrationOn || !enabled() || !B.isBrowserKey(browserKey)) return off;
     let res;
-    try { res = remote ? await resolveVariant(browserKey, { remote }) : await inLine(browserKey, () => resolveVariant(browserKey, { pinnedDir, cwd })); }
+    try { res = remote ? await resolveVariant(browserKey, { remote }) : await inLine(browserKey, () => resolveVariant(browserKey, { pinnedDir, cwd, live })); }
     catch (e) {
+      if (e && e.pastBound) {
+        journalOnce('disk-unanswered', `${browserKey}: the disk of VibeSpace's data folder, or of the home folder with ~/${B.USER_CONFIG_REL}, did not answer in time — no browser is named now; this conversation's first browser command prepares its own once the disk answers`);
+        try { telemetry?.event?.('browser-env-unanswered', live ? 'late' : 'start'); } catch { }
+        return { ...off, unanswered: true };
+      }
       // The ladder itself failing is a fallback, not "no browser env" — but the
       // names alone are only safe when the config names no profile, and a
       // resolver that threw could not read it. Fail to `none`, the shape that
@@ -794,12 +808,12 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
     if (!B.isBrowserKey(browserKey)) return { ok: false, why: 'not a browser key' };
     try {
       return await inLine(browserKey, async () => {
-        const v = await onDisk((ask) => repointStep(browserKey, pinnedDir, ask));
+        const v = await onDisk((ask) => repointStep(browserKey, pinnedDir, ask), true);
         if (!v.link) return v;
-        const read = await projectFileOf(v.link.cwd);
-        return onDisk((ask) => repointLinkStep(browserKey, pinnedDir, v.link, read, ask));
+        const configs = await readConfigs(v.link.cwd);
+        return onDisk((ask) => repointLinkStep(browserKey, pinnedDir, v.link, configs, ask), true);
       });
-    } catch (e) { return { ok: false, why: String(e && e.message) }; }
+    } catch (e) { return { ok: false, why: String(e && e.message), ...(e && e.pastBound ? { pastBound: true } : {}) }; }
   }
   /** its first step: a config edited, or (a link's rung) what the second one needs: `link: { cwd, target, variant }` */
   async function repointStep(browserKey, pinnedDir, ask) {
@@ -846,8 +860,8 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
     }
     return { ok: false, why: 'this session has no browser indirection — it spawned on rung (N), `none`, on another machine (H), or before this feature' };
   }
-  async function repointLinkStep(browserKey, pinnedDir, { target, variant }, read, ask) {
-    const conflict = B.pinFenceConflict({ userConfig: (await layered(read, ask)).config, pinnedDir });
+  async function repointLinkStep(browserKey, pinnedDir, { target, variant }, configs, ask) {
+    const conflict = B.pinFenceConflict({ userConfig: layered(configs).config, pinnedDir });
     if (conflict) return { ok: false, why: conflict.why, conflict: conflict.key, fence: conflict.fence };
     if (target) await mkdirPrivateAsync(target, ask);
     await repointLink(linkPathFor(browserKey), target, ask);
@@ -865,7 +879,7 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
       try { const c = JSON.parse(await ask(() => fs.promises.readFile(configPathFor(browserKey), 'utf8'))); return typeof c.profile === 'string' ? c.profile : ''; } catch (e) { past(e); }
       try { return await ask(() => fs.promises.readlink(linkPathFor(browserKey))); } catch (e) { past(e); }
       return null;     // no indirection at all (rung N / none / H)
-    }));
+    }, true));
   }
 
   // ── housekeeping ─────────────────────────────────────────────────────────
@@ -1024,21 +1038,22 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
    * read-back rule as the parent's: a config the CLI cannot read is an exit 1).
    * `namesProfile` reports whether the PARENT's config names a directory, so
    * the PURE `childEnvFor` can choose between inherit and unset when this
-   * write fails (where the disk did not answer for the parent's file: what
-   * this process wrote there last, `NAMES_DIR`). Swept with the parent (`sweep` owns child files by their
+   * write fails (where the parent's file was not read: what this process wrote
+   * there last, `NAMES_DIR`; nothing remembered, a hub started again since: it is taken to name one, r18236, for a rung D
+   * config names the kept folder as a rule). Swept with the parent (`sweep` owns child files by their
    * parent key). In the PARENT's line (row B-f36a): never a copy of a file a start or a pin is about to change.
    */
   async function childConfigFor(childKey) {
     if (!B.isChildKey(childKey)) return { path: null, namesProfile: null, why: 'not a child key' };
-    try { return await inLine(childKey, () => onDisk((ask) => childConfigStep(childKey, ask))); }
+    try { return await inLine(childKey, () => onDisk((ask) => childConfigStep(childKey, ask), true)); }
     catch (e) { return { path: null, namesProfile: namedLast(configPathFor(B.parentKeyOf(childKey))), why: `child config unusable: ${e && e.message}` }; }
   }
-  const namedLast = (p) => (NAMES_DIR.has(p) ? NAMES_DIR.get(p) : null);
+  const namedLast = (p) => (NAMES_DIR.has(p) ? NAMES_DIR.get(p) : true);
   async function childConfigStep(childKey, ask) {
     const parentPath = configPathFor(B.parentKeyOf(childKey));
     let cfg;
     try { cfg = JSON.parse(await ask(() => fs.promises.readFile(parentPath, 'utf8'))); } catch (e) { return { path: null, namesProfile: namedLast(parentPath), why: `the parent's generated config is unreadable: ${e && e.message}` }; }
-    if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) return { path: null, namesProfile: null, why: 'the parent\'s generated config is not an object' };
+    if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) return { path: null, namesProfile: namedLast(parentPath), why: 'the parent\'s generated config is not an object' };
     const namesProfile = B.configNamesProfile(cfg);
     const out = { ...cfg };
     delete out.profile;
@@ -1065,7 +1080,7 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
    * Its five looks are awaited (row B-f36a), after the memory's own answers; a disk that does not answer by the bound throws (the mint says so and
    * goes on unchecked, as for any check that failed to read: sixty-four tries of twenty seconds are no answer).
    */
-  async function keyNamed(bk) {
+  async function keyNamed(bk, { live = false } = {}) {
     const K = B.parentKeyOf(String(bk || ''));
     if (!B.isBrowserKey(K)) return false;
     try { if (bindings.keys().has(K)) return true; } catch { return true; }
@@ -1082,7 +1097,7 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
     return onDisk(async (ask) => {
       for (const p of [path.join(ENV_DIR, K), configPathFor(K), linkPathFor(K), cwdPathFor(K), scratchDirFor(K)]) { try { await ask(() => fs.promises.lstat(p)); return true; } catch (e) { past(e); if (!e || e.code !== 'ENOENT') return true; } }
       return false;
-    });
+    }, live);
   }
   /** the conversations' records, asked as ONE INDEX (src/server/session-records.js, 主开发 r15710): in the hub from the record door's memory
    *  (no call on session-meta/ on the loop), in a process with no such door the folder itself */

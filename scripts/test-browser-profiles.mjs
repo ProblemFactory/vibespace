@@ -967,8 +967,8 @@ console.log('\n⑬ the project-level agent-browser.json is layered the way the C
   //     user-only read. Same cwd, same files ⇒ the fence is GONE and nothing is
   //     journalled about it (`dropped: []`), which is finding ① for this file.
   const pre = mutantBE([[
-    '    const eff = await layered(read, ask);\n    const user = eff.config;',
-    '    const eff = { config: await userConfig(ask), user: await userConfig(ask), project: { path: null, keys: [], error: null } };\n    const user = eff.config;',
+    '    const eff = layered(configs);\n    const user = eff.config;',
+    '    const eff = { config: configs.user, user: configs.user, project: { path: null, keys: [], error: null } };\n    const user = eff.config;',
   ]]);
   if (ok(!pre.err && pre.hits === 1, `PRE-FIX CONTROL #1 is a patched copy of the real module with exactly ONE replacement (${pre.err || 'hit'})`)) {
     const lp = [];
@@ -984,7 +984,7 @@ console.log('\n⑬ the project-level agent-browser.json is layered the way the C
   //     un-fencing the session silently. The same defect through a second door.
   const pre2 = mutantBE([[
     '      const conflict = B.pinFenceConflict({ userConfig: current, pinnedDir });',
-    '      const conflict = B.pinFenceConflict({ userConfig: await userConfig(ask), pinnedDir });',
+    '      const conflict = B.pinFenceConflict({ userConfig: await userConfig(), pinnedDir });',
   ]]);
   if (ok(!pre2.err && pre2.hits === 1, `PRE-FIX CONTROL #2 is a patched copy with exactly ONE replacement (${pre2.err || 'hit'})`)) {
     const ep2 = pre2.mod.create({ dataDir: DATA, homeDir: H13, ...SESSION_ENV, log: { warn() { }, log() { } } });
@@ -1313,8 +1313,8 @@ console.log('\n⑰ a fenced effective config skips the C rung (r4)');
   }
   // PRE-FIX CONTROL #2: round 3's C-rung pin check — the user file alone
   const pre2 = mutantBE([[
-    '    const conflict = B.pinFenceConflict({ userConfig: (await layered(read, ask)).config, pinnedDir });',
-    '    const conflict = B.pinFenceConflict({ userConfig: (await layered(null, ask)).config, pinnedDir });',
+    '    const conflict = B.pinFenceConflict({ userConfig: layered(configs).config, pinnedDir });',
+    '    const conflict = B.pinFenceConflict({ userConfig: layered({ ...configs, read: null }).config, pinnedDir });',
   ]]);
   if (ok(!pre2.err && pre2.hits === 1, `PRE-FIX CONTROL #2 is a patched copy with exactly ONE replacement (${pre2.err || 'hit'})`)) {
     cfg17({ args: '--no-sandbox', headed: false });

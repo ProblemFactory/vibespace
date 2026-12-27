@@ -11608,6 +11608,7 @@ export default {
   "Not started: VibeSpace had not finished reading its kept browsers, and here this browser cannot run without its kept folder — the conversation's next resume gets its own browser": "未启动：VibeSpace 还没读完保留的浏览器，而在这里这个浏览器离不开它的保留文件夹——这个对话下次恢复时会用回它自己的浏览器",
   "Not kept: its sign-ins end with it — VibeSpace had not finished reading its conversations' records when it was handed": "未保留：登录状态会随它一起结束——交给它时，VibeSpace 还没读完对话的记录",
   "Not started: VibeSpace had not finished reading its conversations' records, and here this browser cannot run without its kept folder — the conversation's next resume gets its own browser": "未启动：VibeSpace 还没读完对话的记录，而在这里这个浏览器离不开它的保留文件夹——这个对话下次恢复时会用回它自己的浏览器",
+  "This project's browser rules (allowed sites and the like), if it has any, could not be read when this browser was prepared — they do not apply until the conversation is started again": "准备这个浏览器时没能读到这个项目的浏览器规则（允许访问的网站等，如果有的话）——在这个对话重新启动之前，这些规则不起作用",
   "A new browser: a conversation's record could not be read, so the browser this conversation had before, if it had one, was not found": "这是新的浏览器：有一条对话记录读不出来，所以没有找到这个对话以前的浏览器（如果有的话）",
   "Its parent's browser profile was not known when it was forked — choose it with «Agent browser profile…» if it should use it": "分叉时还不知道父对话用的浏览器配置——如果要用它，请在「Agent 浏览器配置…」里选择",
   "not measured since {ago}": "自 {ago}起未测量",

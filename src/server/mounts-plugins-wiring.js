@@ -233,14 +233,21 @@ function hubSocketBase() {
   return hubSocketBaseMemo;
 }
 
+/** row B-f36a (主开发 r18180 A): the hub's FILE DOOR for the agent browser's look into a project's folder, handed to both instances of
+ *  src/server/browser-env.js: its workers' own threads (never the pool that all file work shares), and a folder that did not answer is remembered there. Its bound is SHORTER than the look's own (5 s): it ends
+ *  first, by ending its worker, whose thread may stand in that folder yet: `stillOut` (r18236), and the look counts it as late for a while.
+ *  ON AN IDLE WORKER ALONE: queued behind a person's long copy, its bound would end that copy's worker. None idle (or none there): the module's own read (`own`, awaited, off the loop; the look's bound and count are over it) */
+let hubFileDoor = () => null;
+function browserEnvReads() {
+  const door = hubFileDoor(); if (!door) return {};
+  return { readText: async (p, own) => {
+    try { return (await door.call('readText', { path: p, maxSize: 10 * 1024 * 1024 }, { timeoutMs: 4000, idleOnly: true })).content; }
+    catch (e) { if (e && (e.code === 'no-idle-worker' || e.code === 'no-worker')) return own(p); if (e && e.safeFsTimeout && !e.notTaken) e.stillOut = true; throw e; }
+  } };
+}
 /** 主开发 r9828 (B-1279): THE CONVERSATIONS' BROWSER ENVIRONMENT's PLACE, READ from the boot judgement — never a second judge, never a
  *  read of an environment: { socketDirBase } where the hub was handed a judged base, else {} (unset: the create is handed nothing and the
  *  release's place stands, byte for byte). src/ws-create.js reads it at a conversation's first browser use. */
-/** row B-f36a (主开发 r18180 A): the hub's FILE DOOR for the agent browser's look into a project's folder, handed to both instances of
- *  src/server/browser-env.js: its workers' own threads (never the pool that all file work shares), and a folder that did not answer is remembered there. Its bound is SHORTER than the look's own (5 s), so its read is home by then.
- *  ON AN IDLE WORKER ALONE: queued behind a person's long copy, its bound would end that copy's worker. None idle (or none there): the module's own read (`own`, awaited, off the loop; the look's bound and count are over it) */
-let hubFileDoor = () => null;
-function browserEnvReads() { const door = hubFileDoor(); return door ? { readText: async (p, own) => { try { return (await door.call('readText', { path: p, maxSize: 10 * 1024 * 1024 }, { timeoutMs: 4000, idleOnly: true })).content; } catch (e) { if (e && (e.code === 'no-idle-worker' || e.code === 'no-worker')) return own(p); throw e; } } } : {}; }
 function browserEnvSocketPlace() { const j = hubSocketBaseMemo; return j && j.base ? { socketDirBase: j.base, remoteSocketDirBase: require('../browser-profiles.js').SOCKET_DIR_BASE } : {}; }   // r9983 (g): a hub-local path never reaches a paired machine's shell
 /** UNIT A (主开发 r12441 / r12443, lane nl-mounts): may-use's STORED ROW of a conversation that is not live — the sessions route's KEPT
  *  facts of its last sweep (src/routes/sessions.js keptRow: a read, no sweep, no disk): listed ⇒ its row; in no row ⇒ null («not found»,

@@ -714,7 +714,8 @@ console.log('— ⑦ controls: each leg catches its pre-fix / broken copy');
   const ksSrc = fs.readFileSync(path.join(REPO, 'src/server/browser-kept.js'), 'utf8');
   const reask = "    if (unlessCarried && carriedNow(bk)) return { removed: false, why: 'its conversation runs' };\n";
   ok(verdictOf(ksSrc.includes(reask)), 'control setup: the act-time re-ask is where the control cuts');
-  const KSc = M.load('src/server/browser-kept.js', editAnchor(ksSrc, reask, '\n', "src/server/browser-kept.js"), 'noreask');
+  // (row B-f36a, 主开发 r18236: asked once more in the turn of the rename, behind the wait for the disk — out of the copy too)
+  const KSc = M.load('src/server/browser-kept.js', editAnchor(editAnchor(ksSrc, reask, '\n', "src/server/browser-kept.js"), " : unlessCarried && carriedNow(bk, 1) ? 'its conversation runs'", '', "src/server/browser-kept.js"), 'noreask');
   const rc = await lateCarriedLeg(KSc, path.join(ROOT, 'ctl-late-carried'));
   ok(gateOf(rc.planned) && !rc.kept && rc.removed === 1, 'CONTROL (verify F2): a removal that trusts the plan\'s list deletes the logins of a conversation that started running meanwhile — the ④ leg catches it', rc);
   for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 5, label: '⑦ ' })) ok(verdictOf(r.pass), r.name, r.detail);

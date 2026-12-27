@@ -309,7 +309,7 @@ console.log('— ④ the REAL keeper: factFor, the pinned delete, the unpin, the
     // pin opens at the agent's first bare command) and no spawn is handed a pinned directory (so no own browser sits on the
     // deleted profile's cookies after a delete + unpin)
     const wc = fs.readFileSync(path.join(REPO, 'src/ws-create.js'), 'utf8'), bkey = fs.readFileSync(path.join(REPO, 'src/server/browser-key.js'), 'utf8');
-    ok(!/\.(attach|start)\(\s*\{?\s*profileId/.test(wc) && !/keeper\(\)\??\.(attach|start)\(/.test(wc) && gateOf(/cwd, pinnedDir: null,/.test(wc)) && verdictOf(/pinnedDir: null \}\); \}/.test(bkey)), 'B-160d ③/④ (fixed on the base by ruling A): the create path starts no browser and both env compositions pass pinnedDir: null');
+    ok(!/\.(attach|start)\(\s*\{?\s*profileId/.test(wc) && !/keeper\(\)\??\.(attach|start)\(/.test(wc) && gateOf(/cwd, pinnedDir: null,/.test(wc)) && verdictOf(/cwd, pinnedDir: null, live: true \}\); \}/.test(bkey)), 'B-160d ③/④ (fixed on the base by ruling A): the create path starts no browser and both env compositions pass pinnedDir: null');
     for (const r of copiesCensus(MU5.files, MU5.dir, REPO, { label: 'B-160d ⑤ control: ' })) ok(verdictOf(r.pass), r.name, r.detail); }
   // the keeper's view: the own browser's last verb is stamped (pin_pending ends at the agent's next command)
   ok(typeof k.factView === 'function' && gateOf(k.factView(KEY).pin) && k.factView(KEY).now > 0, '④ factView is the one registry read the fact is computed over');

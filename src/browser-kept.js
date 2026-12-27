@@ -452,7 +452,8 @@ const HANDED_BEFORE = Object.freeze({ kept_reconcile_unfinished: 'its kept brows
 const isHandedBefore = (code) => Object.prototype.hasOwnProperty.call(HANDED_BEFORE, String(code || ''));
 /** r15944: …and what a start of a KEPT browser is told: something of the conversation could not be known when it was handed — a record that
  *  does not READ (for good, not «not yet»: the new browser is kept, as it always was) · a fork's parent, whose browser profile a fork takes over */
-const TOLD_CODES = Object.freeze(['record_unread', 'fork_profile_unread']);
+const RULES_UNREAD = 'project_rules_unread';   // row B-f36a (r18236): …or the browser rules of its project, whose folder did not answer at the start
+const TOLD_CODES = Object.freeze(['record_unread', 'fork_profile_unread', RULES_UNREAD]);
 /** r3786 (holds 5 and 3): what the AGENT is told ONCE in its command's answer (its tool prints it as a note, `browser_not_kept`) — a
  *  start that is NOT kept (its folder's note could not be written), a resume handed a new browser past the start's reconcile, or (kept) one
  *  of TOLD_CODES */
@@ -460,6 +461,7 @@ function startNoteText(code) {
   if (isHandedBefore(code)) return `this conversation's browser is NOT KEPT this time: VibeSpace had not finished reading ${HANDED_BEFORE[code]} when it was handed (${code}), so it is a new browser that runs without a kept folder for the rest of this session — a sign-in made now ends with it; the conversation's own kept browser, if it has one, stays its own for its next start`;
   if (code === 'record_unread') return 'this conversation\'s browser is a new one: a conversation\'s record could not be read when it was handed (record_unread), so a browser this conversation had before, if it had one, was not found — this one is kept as any other';
   if (code === 'fork_profile_unread') return 'the browser profile of this conversation\'s parent, if it has one, was not known when this conversation was forked (fork_profile_unread: the parent\'s record had not been read), so it was not taken over — the user can choose it for this conversation with «Agent browser profile…»';
+  if (code === RULES_UNREAD) return 'the browser rules of this project (allowed sites and the like, in the agent-browser.json of its folder), if it has any, were not read when this browser was prepared (project_rules_unread: that file could not be read in time), so they do NOT apply to it until this conversation is started again — keep to them yourself if you know them';
   return `this conversation's browser is NOT KEPT this time: VibeSpace could not write the note in its folder that keeps its sign-ins (${String(code || 'kept_note_unwritten')}), so it runs without its folder for the rest of this session — a sign-in made now ends with it; the conversation's next resume tries again`;
 }
 /** the start's word in a command's answer: a browser that is not kept (`notKept`), or a kept one that is told something (`startNote`) */
@@ -473,7 +475,7 @@ function keptNoteText({ why = null, tabs = 0, logins = true } = {}) {
 module.exports = {
   CONTINUE_NOTE_MAX, RESUME_REFUSALS, RESUME_BOUND_AGENT_MS, RESUME_BOUND_USER_MS, RESUME_STEP_MS,
   continueNote, resumeTabsOf, resumeVerdict, resumePlan, targetIdOf, stepWhyOf, stopWhyWords, tabsListText, continueFrame, continueCardText,
-  resumedNoteText, restoredNoteText, keptNoteText, helperNotKeptText, startNoteText, startNoteAnswer, isHandedBefore, TOLD_CODES, normalizeWaiting,
+  resumedNoteText, restoredNoteText, keptNoteText, helperNotKeptText, startNoteText, startNoteAnswer, isHandedBefore, TOLD_CODES, RULES_UNREAD, normalizeWaiting,
   KEPT_VERSION, KEPT_FILE, KEPT_TABS_MAX, KEPT_TITLE_MAX, KEPT_URL_MAX, KEPT_LABEL_MAX,
   KEEP_SETTING, PER_CONVERSATION_SETTING, TOTAL_SETTING, KEPT_PER_DEFAULT_MB, KEPT_PER_FLOOR_MB, KEPT_TOTAL_DEFAULT_MB, KEPT_TOTAL_FLOOR_MB, MB,
   KEPT_END_GRACE_MS, DELIBERATE_WINDOW_MS, KEY_RE, CHILD_RE, RESTORE_ID_RE, STOP_WHYS, AUTO_RESTORE_WHYS, CACHE_SUBDIRS, NEVER_TRIMMED,

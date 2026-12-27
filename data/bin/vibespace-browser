@@ -1822,7 +1822,6 @@ async function runOursPage(cls, { r, head, profileId, wantsJson }) {
     const r = await call('POST', '/api/agent/browser/pin', { profile: ref === '--none' ? null : ref });
     console.log(r.pin ? `pinned this conversation to ${r.pin.label} (${r.pin.profileId}) — ${r.appliesFrom}` : `unpinned — ephemeral from the next launch`);
     if ((r.attachments || []).length > 1) console.log(`default is now ${r.defaultId ? (r.attachments.find((a) => a.profileId === r.defaultId) || {}).alias || r.defaultId : 'none'} of ${handlesLine(r.handles)}`);
-    if (r.repoint && r.repoint.ok === false) console.log(`note: the running session's indirection was not re-pointed (${r.repoint.why}); the pin applies to this conversation's next spawn`);
     return;
   }
 

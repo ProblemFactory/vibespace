@@ -145,7 +145,7 @@ const META_SRC = "const fs=require('fs'),p=require('path');const d=process.argv[
  *  memory and the writer retries (said once by the writer's own words). */
 function handWrite(file, obj, log = console) {
   DOCS.set(file, { state: 'ok', doc: obj });
-  const W = writerOf();   // its folder: made 0700 on the writer's thread where it is missing (`makeDir`); one that stands is set to it by each start (browser-env's ensureDirs) — nothing on the loop (row B-f36a)
+  const W = writerOf();   // its folder: made 0700 on the writer's thread where it is missing (`makeDir`); one that stands is set to it by a hub's first start of a conversation (browser-env's ensureDirs) — nothing on the loop (row B-f36a)
   W.dirty(file, { name: 'browser-bindings.write', rank: 0, mode: FILE_MODE, makeDir: true,
     produce: () => {
       const H = HELD.get(file); if (H && H.hold.held()) throw Object.assign(new Error(`${FILE_NAME} is held (its read failed) — nothing is written over it until it reads`), { code: 'EHELD' });

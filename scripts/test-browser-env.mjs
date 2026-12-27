@@ -333,7 +333,7 @@ console.log('— B-574d browser-stores 7/8: a generated config read back, or wri
   if (!R1.tore) skip7('7/8 (torn once)'); else ok(R1.variant === 'D' && gateOf(R1.named) && R1.writes === 2 && R1.said === 0, 'B-574d browser-stores 7/8: a generated config whose write tore ONCE is written again at once — the conversation keeps rung D, its config named, nothing said', R1);
   if (!R2.tore) skip7('7/8 (torn always)'); else ok(R2.variant === 'C' && !R2.named && R2.said === 1, '…one that still does not read after the second write falls back as before (rung C, never named) and is SAID once by name', R2);
   const esrc7 = fs.readFileSync(path.join(REPO, 'src/server/browser-env.js'), 'utf8');
-  const BE1 = mutantCopies('bs7-env', REPO).load('src/server/browser-env.js', editAnchor(esrc7, '    for (let i = 0; i < 2; i++) {\n      await writeJson(p, obj, ask);\n', '    for (let i = 0; i < 1; i++) {\n      await writeJson(p, obj, ask);\n', 'src/server/browser-env.js'), 'bs7-one-write');
+  const BE1 = mutantCopies('bs7-env', REPO).load('src/server/browser-env.js', editAnchor(esrc7, '    for (let i = 0; i < 2; i++) {\n      try { await writeJson(p, obj, ask); }', '    for (let i = 0; i < 1; i++) {\n      try { await writeJson(p, obj, ask); }', 'src/server/browser-env.js'), 'bs7-one-write');
   const R1x = await readBack(BE1, 'red', 1);
   if (!R1x.tore) skip7('7/8 RED'); else ok(R1x.variant === 'C', 'RED (anchored copy: one write, no second): the config that tore once drops the conversation to rung C — 7/8 goes red', R1x);
 }
