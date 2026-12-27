@@ -3012,7 +3012,9 @@ function registerWsHandler(wss, ctx) {
           } else {
             // Include sessionId so the requesting ChatView can correlate the
             // failure (otherwise it waits forever on a blank window)
-            ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, message: `Session ${data.sessionId} not found` }));
+            // row B-6cfa: one that is not read yet stands under its socket's name: its window hears that, by its own id, never «not found», which is the word for one that is gone
+            const waits = require('./server/session-meta-verdict.js').listedFor(activeSessions, data.sessionId);
+            ws.send(JSON.stringify({ type: 'error', sessionId: data.sessionId, ...(waits ? { code: 'session-meta-unread', why: waits.why || null, message: `Session ${data.sessionId} ${waits.why === 'files' ? 'is still being read' : 'has a record that could not be read'}; it keeps running` } : { code: 'session-unknown', message: `Session ${data.sessionId} not found` }) }));
           }
           } finally { copyViewAnswered(ws, copyView); if (loadTicket) loadTicket.leave(); }   // r6974 THE LOAD LINE: EVERY exit leaves — each break above, the ended-during-attach, a throw
           break;

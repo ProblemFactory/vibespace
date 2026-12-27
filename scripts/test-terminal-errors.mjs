@@ -1,0 +1,133 @@
+#!/usr/bin/env node
+// A TERMINAL WINDOW SAYS «SESSION ENDED» OF A CONVERSATION THAT IS GONE, AND OF NO OTHER (row B-6cfa, 主开发 r18531). In process: the tree's own
+// socket handler (src/ws-handler.js) over stand-in sockets, and the real terminal window (src/lib/terminal.js with src/lib/ws.js) hearing its
+// frames. The real xterm, the real page and a real start of the hub are not here: test-restore-reads has the start.
+//   ① every `error` frame of the hub that names a conversation is judged by its code: which are its end, which are not; a new code is judged here first
+//   ② a conversation that is not read yet: the hub answers its window by its own id that it is so, never «not found»; one that nobody knows
+//     gets that word, with a code of its own
+//   ③ the window: one of these answers ends it; every other is said once, and the window stays as it is
+//   ④ while the conversation is not read the window says so, hands on nothing that is typed and asks again: when the list names it, and by the
+//     clock; it goes on in the same window; one that a person stopped meanwhile is over; a closed window asks no more
+//   ⑤ a terminal's window that a page load opens waits in the same way, and opens
+//   ⑥ RED: the hub without its look at the listings; a window that takes every error for the end; one that never asks again; one that hands keys on
+import { anchored, scratchDir, endScratchAtExit } from './scratch.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+import { mutantCopies } from './mutant-copy.mjs';
+import { checker } from './lib/check.mjs';
+const require = createRequire(import.meta.url), esbuild = require('esbuild'), REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const { ok, report } = checker(), ROOT = scratchDir('terminal-errors'); endScratchAtExit(ROOT);
+const src = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8'), J = JSON.stringify, tick = () => new Promise((r) => setTimeout(r, 0));
+const TERM = src('src/lib/terminal.js'), PAGE_WS = src('src/lib/ws.js'), LIFE = src('src/lib/session-lifecycle.js'), HUB = src('src/ws-handler.js');
+
+// ── the page's half: a module of src/lib, bundled, its neighbours stubbed (ws.js alone is the real one), over a clock of this suite ──
+const clock = { t: 0, jobs: new Map(), n: 0 };
+globalThis.__teClock = { performance: { now: () => clock.t }, setInterval: (f, ms) => { clock.jobs.set(++clock.n, { f, ms, at: clock.t + ms }); return clock.n; }, clearInterval: (id) => clock.jobs.delete(id), requestAnimationFrame: (f) => f() };
+const pass = (ms) => { const end = clock.t + ms; for (;;) { const next = [...clock.jobs.values()].filter((j) => j.at <= end).sort((a, b) => a.at - b.at)[0]; if (!next) break; clock.t = next.at; next.at += next.ms; next.f(); } clock.t = end; };
+globalThis.__teToasts = [];
+const elementOf = (tag) => {
+  const e = { tagName: String(tag).toUpperCase(), className: '', dataset: {}, style: {}, attrs: {}, children: [], parent: null, _t: '', getContext: () => null, setAttribute: (k, v) => { e.attrs[k] = v; },
+    appendChild(c) { c.parent = e; e.children.push(c); return c; }, insertBefore(c, at) { c.parent = e; const i = e.children.indexOf(at); if (i < 0) e.children.push(c); else e.children.splice(i, 0, c); return c; }, remove() { if (e.parent) e.parent.children = e.parent.children.filter((x) => x !== e); e.parent = null; } };
+  Object.defineProperty(e, 'firstChild', { get: () => e.children[0] || null }); Object.defineProperty(e, 'textContent', { get: () => e._t + e.children.map((c) => c.textContent).join(''), set: (v) => { e._t = String(v); e.children = []; } }); return e;
+};
+globalThis.__teDocument = { createElement: elementOf };
+const GIVEN = { t: 'export const t = (s, p) => Object.entries(p || {}).reduce((x, [k, v]) => x.replaceAll(`{${k}}`, v), s);', showToast: 'export const showToast = (m, o) => { globalThis.__teToasts.push([m, (o || {}).type || "info"]); };', asksByItself: 'export const asksByItself = () => false;', itselfWord: 'export const itselfWord = () => ({});', stripCwdHostLabel: 'export const stripCwdHostLabel = (c) => c;', attachSlab: "export const attachSlab = () => 'floor';",
+  TerminalSession: 'export class TerminalSession { constructor(w, ws, id) { this.winInfo = w; this.sessionId = id; this.terminal = { write(b, f) { f && f(); }, scrollToBottom() {} }; globalThis.__teOpened.push(this); } fit() {} }' };
+let made = 0;
+/** the module `rel` with this text; `real` = the neighbours that are not stubbed → its exports */
+async function pageModule(rel, text, real = { './ws.js': PAGE_WS }) {
+  const wants = new Map(), note = (code) => { for (const m of code.matchAll(/^import\s*(?:(\w+)\s*,?\s*)?(?:\{([^}]*)\})?\s*from\s*'([^']+)';/gm)) { const set = wants.get(m[3]) || new Set(); wants.set(m[3], set); if (m[1]) set.add('default'); for (const n of (m[2] || '').split(',').map((x) => x.trim().split(/\s+as\s+/)[0]).filter(Boolean)) set.add(n); } };
+  note(text); for (const code of Object.values(real)) note(code);
+  const stub = (p) => [...(wants.get(p) || [])].map((n) => (n === 'default' ? 'export default null;' : GIVEN[n] || `export const ${n} = /^[A-Z][A-Z_0-9]+$/.test(${J(n)}) ? {} : function () { return null; };`)).join('\n') || 'export {};';
+  const r = await esbuild.build({ stdin: { contents: text, resolveDir: path.join(REPO, 'src/lib'), sourcefile: path.basename(rel), loader: 'js' }, bundle: true, write: false, format: 'esm', platform: 'neutral', logLevel: 'silent',
+    banner: { js: 'const { performance, setInterval, clearInterval, requestAnimationFrame } = globalThis.__teClock, document = globalThis.__teDocument, location = { protocol: "http:", host: "made" };' },
+    plugins: [{ name: 'page', setup(b) { b.onResolve({ filter: /.*/ }, (a) => ({ path: a.path, namespace: 'page' })); b.onLoad({ filter: /.*/, namespace: 'page' }, (a) => ({ contents: real[a.path] || stub(a.path), loader: 'js' })); } }] });
+  const f = path.join(ROOT, `page-${++made}.mjs`); fs.writeFileSync(f, r.outputFiles[0].text); return import(pathToFileURL(f).href);
+}
+const between = (text, head) => { const a = text.indexOf(head); if (a < 0) throw new Error(`not found: ${head}`); let d = 0; for (let i = text.indexOf('{', a + head.length - 1); i < text.length; i++) { if (text[i] === '{') d++; else if (text[i] === '}' && --d === 0) return text.slice(text.indexOf('{', a + head.length - 1) + 1, i); } throw new Error(`no end: ${head}`); };
+/** an open terminal window of conversation `sid`, over the socket `ws`: the constructor's own handler and the class's own methods; its xterm is a list of what was written */
+function windowOf(TS, text, ws, sid) {
+  const me = Object.create(TS.prototype), wrote = []; Object.assign(me, { ws, sessionId: sid, _pinned: true, _ctrlSticky: false, _ro: { disconnect() { } }, winInfo: { name: 'Made shell', content: elementOf('div'), exited: false }, fit() { },
+    terminal: { buffer: { active: { type: 'normal' } }, write(d, f) { wrote.push(String(d)); if (f) f(); }, reset() { wrote.length = 0; }, scrollToBottom() { }, dispose() { } } }); me.winInfo.content.appendChild(elementOf('div'));
+  const hear = new Function('winInfo', 'msg', between(text, 'this.ws.on(sessionId, (msg) => {')).bind(me, me.winInfo); ws.on(sid, hear);
+  return { me, win: me.winInfo, screen: () => wrote.join(''), line: () => { const b = me.winInfo.content.children.find((c) => c.className === 'term-standing-bar'); return b ? b.textContent : null; }, overlay: () => me.winInfo.content.children.some((c) => c.className === 'term-exit-overlay') };
+}
+/** the page's socket without a network: what it sends goes to `out` */
+function socketOf(P, out) { const s = Object.create(P.WsManager.prototype); Object.assign(s, { handlers: new Map(), globalHandlers: [], pending: [], _connected: true, _stateListeners: [], _attachInFlight: new Map(), sent: [], ws: { readyState: 1, send: (m) => { s.sent.push(JSON.parse(m)); if (out) out(JSON.parse(m)); } } }); return s; }
+
+// ── the hub's half: its own socket handler over a list of made conversations ──
+function hubOf(wsh = require('../src/ws-handler.js')) {
+  const sessions = new Map(), dir = path.join(ROOT, `hub-${++made}`); fs.mkdirSync(dir, { recursive: true });
+  const ctx = new Proxy({ activeSessions: sessions, WS_OPEN: 1, BUFFERS_DIR: dir, SOCKETS_DIR: dir, fs, path, os, telemetry: { record() { } }, serverNotice() { }, activeSessionsPayload: () => [...sessions.keys()].map((id) => ({ id })), resizeSessionToMin() { }, broadcastActiveSessions() { }, broadcastToSession() { }, refreshWebuiPids() { }, readSessionMeta: () => null, writeSessionMeta() { }, readLayouts: () => ({}), writeLayouts() { } }, { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) });
+  const on = {}; wsh.registerWsHandler({ _heartbeatTimer: true, clients: new Set(), on: (ev, f) => { on[ev] = f; } }, ctx);
+  const typed = [], shell = (name, more = {}) => ({ backend: 'shell', mode: 'terminal', name, cwd: '/srv/made', buffer: `rows of ${name}\r\n`, clients: new Map(), pty: { write: (d) => typed.push(d), resize() { } }, ...more });
+  /** as src/server/boot-restore.js lists one whose files are still being read, or whose record could not be */
+  const listed = (sock, why, id) => sessions.set(sock, shell(sock, { pty: null, buffer: '', _metaUnread: { sock, socketPath: `/made/${sock}`, ...(why === 'files' ? { why, id } : {}) } }));
+  const connect = (hear) => { const h = {}, sock = { readyState: 1, bufferedAmount: 0, send: (t) => hear(JSON.parse(t)), on: (ev, f) => { h[ev] = f; }, ping() { }, terminate() { }, close() { } }; on.connection(sock); return (o) => h.message(J(o)); };
+  const attach = async (id) => { const got = [], say = connect((o) => got.push(o)); await say({ type: 'attach', sessionId: id }); return got.filter((o) => o.type === 'error' || o.type === 'attached'); };
+  return { sessions, shell, listed, connect, attach, typed, list: () => ({ type: 'active-sessions', sessions: [...sessions.keys()].map((id) => ({ id })) }) };
+}
+
+console.log('① the codes');
+const P = await pageModule('src/lib/ws.js', PAGE_WS, {}), GONE = ['session-unknown', 'ended-during-attach'];
+// what is NOT the end of the conversation it names, and why: a refusal of one act, a word on one, a fault of the hub, or not read yet
+const STAYS = ['session-meta-unread', 'conversation-moving', 'conversation-over', 'input-rejected', 'not-codex-chat', 'rewind-out', 'fork-resumed-parent' /* its program was ended by the hub: the frame `exited` behind it says that */, 'model-refused', 'not-durable', 'style-not-live', 'not-a-terminal'];
+/** the `error` frames of a source that name a conversation → [their code (an expression as it stands), has it the scope of one act] */
+function framesOf(text) {
+  const out = []; for (const m of text.matchAll(/\{ ?type: 'error'/g)) { let d = 0, i = m.index; for (; i < text.length; i++) { if (text[i] === '{') d++; else if (text[i] === '}' && --d === 0) break; } const f = text.slice(m.index, i + 1); if (!/\bsessionId\b/.test(f)) continue;
+    const codes = [...f.matchAll(/\bcode: (?:'([\w-]+)'|([^,}]+))/g)].map((c) => c[1] || `= ${c[2].trim()}`); for (const c of codes.length ? codes : ['none']) out.push([c, /\bscope: '/.test(f)]); }
+  return out;
+}
+{ const frames = ['src/ws-handler.js', 'src/ws-create.js'].flatMap((f) => framesOf(src(f))), bare = [...new Set(frames.filter(([, scope]) => !scope).map(([c]) => c))], unjudged = bare.filter((c) => c !== 'none' && !GONE.includes(c) && !STAYS.includes(c));
+  ok(frames.length > 20 && unjudged.length === 0 && frames.filter(([c, scope]) => c === 'none' && !scope).length === 1, `${frames.length} frames name a conversation: each has the scope of one act, or a code that is judged here; one has none (a fault inside the hub)`, { unjudged, bare });
+  const said = (code, more = {}) => P.isConversationGone({ type: 'error', sessionId: 's', code, message: 'made', ...more });
+  ok(GONE.every((c) => said(c)) && STAYS.every((c) => !said(c)) && !said('session-unknown', { scope: 'action' }) && !said('a-later-code'), 'two codes are the end of a conversation: nobody knows it, and it ended while it was opened; no other one is, nor one this page does not know', GONE);
+  ok(P.isConversationGone({ type: 'error', message: 'Session sess-1 not found' }) && !P.isConversationGone({ type: 'error', message: 'Internal error handling resize' }) && !P.isConversationGone({ type: 'exited' }) && !P.isConversationGone(null), 'without a code: an older hub’s «not found» is, a fault inside the hub is not'); }
+
+console.log('② the hub');
+const H = hubOf(); H.sessions.set('sess-1-here', H.shell('here')); H.listed('cw-2-files', 'files', 'sess-2-files'); H.listed('cw-3-record', null);
+{ const [here, files, record, nobody, byName] = [await H.attach('sess-1-here'), await H.attach('sess-2-files'), await H.attach('sess-3-record'), await H.attach('sess-9-nobody'), await H.attach('cw-2-files')], one = (l) => (l.length === 1 ? l[0] : {});
+  ok(one(here).type === 'attached' && one(here).buffer === 'rows of here\r\n', 'a conversation that stands is attached, as ever', here);
+  ok(one(files).code === 'session-meta-unread' && one(files).why === 'files' && one(record).code === 'session-meta-unread' && one(record).why === null && [files, record].every((l) => !/not found/.test(one(l).message)) && one(files).sessionId === 'sess-2-files', 'one that is listed under its socket’s name, not read yet: its window, which asks by its own id, hears that', [files, record]);
+  ok(one(nobody).code === 'session-unknown' && one(nobody).message === 'Session sess-9-nobody not found' && one(byName).code === 'session-meta-unread', 'one that nobody knows: that word, with a code of its own; the listing’s own name is answered as before', [nobody, byName]); }
+
+console.log('③ the window');
+const { TerminalSession: TS } = await pageModule('src/lib/terminal.js', TERM);
+const heardBy = (T, text, msgs) => { const ws = socketOf(P), w = windowOf(T, text, ws, 'sess-1'); globalThis.__teToasts.length = 0; for (const m of msgs) ws._dispatch({ sessionId: 'sess-1', ...m }); return { ended: w.win.exited, overlay: w.overlay(), screen: w.screen(), line: w.line(), toasts: globalThis.__teToasts.slice(), w, ws }; };
+{ const ends = GONE.map((code) => heardBy(TS, TERM, [{ type: 'error', code, message: 'made' }])), old = heardBy(TS, TERM, [{ type: 'error', message: 'Session sess-1 not found' }]);
+  ok([...ends, old].every((r) => r.ended && r.overlay && /Session ended while disconnected/.test(r.screen) && !r.toasts.length), 'nobody knows it: the window says that the session ended, once and as before', [...ends, old].map((r) => [r.ended, r.overlay, r.screen]));
+  const stays = [...STAYS.filter((c) => c !== 'session-meta-unread').map((code) => ({ type: 'error', code, message: `made words of ${code}` })), { type: 'error', scope: 'action', code: 'not-durable', error: 'made words' }, { type: 'error', message: 'Internal error handling resize' }].map((m) => [m, heardBy(TS, TERM, [m, m, m])]);
+  ok(stays.every(([m, r]) => !r.ended && !r.overlay && r.screen === '' && r.toasts.length === 1 && r.toasts[0][0] === `Made shell: ${m.message || m.error}` && r.toasts[0][1] === 'error'), `${stays.length} other errors that name it: the window stays, nothing is written over its screen, and each is said in its own words, three in a row once`, stays.map(([m, r]) => [m.code || m.message, r.ended, r.toasts]));
+  const worded = heardBy(TS, TERM, [{ type: 'error', code: 'a-later-code', message: 'plain', i18n: { key: 'made words of {name}', params: { name: 'one' } } }]); ok(worded.toasts[0][0] === 'Made shell: made words of one' && !worded.ended, 'one with words of the page’s own dictionary is said in those', worded.toasts); }
+
+console.log('④ until it is read');
+/** a window that stood open while the hub started again: its page asks for it, the hub's answers reach it, what it sends reaches the hub */
+function opened(hub, T, text, id) { let say = null; const waits = [], ws = socketOf(P, (o) => waits.push(say(o))); say = hub.connect((o) => ws.heard(o)); const w = windowOf(T, text, ws, id); ws.send({ type: 'attach', sessionId: id }); return { ...w, ws, asks: () => ws.sent.filter((o) => o.type === 'attach').length, keys: () => ws.sent.filter((o) => o.type === 'input').length, rest: async () => { for (let k = 0; k < waits.length; k++) await waits[k]; await tick(); } }; }
+/** …and its files are read: it stands under its own id */
+const readNow = (hub, sock, id) => { hub.sessions.delete(sock); hub.sessions.set(id, hub.shell('back')); };
+{ const hub = hubOf(); hub.listed('cw-5', 'files', 'sess-5'); const w = opened(hub, TS, TERM, 'sess-5'); await w.rest(); const first = [w.win.exited, w.line()]; w.me._type('ls\r'); await w.rest();
+  ok(!first[0] && /still reading this conversation/.test(first[1]) && /not sent/.test(first[1]) && !w.overlay() && w.keys() === 0, 'a start of the hub that has not read it yet: the window stays, says so above its screen, and hands on nothing that is typed', [first, w.keys()]);
+  w.ws.heard(hub.list()); pass(9000); const quiet = w.asks(); pass(2000); await w.rest(); ok(quiet === 1 && w.asks() === 2 && w.line() === first[1], 'a list that does not name it asks nothing; ten seconds on it is asked for once more, and the line stands', [quiet, w.asks()]);
+  readNow(hub, 'cw-5', 'sess-5'); pass(3000); w.ws.heard(hub.list()); w.ws.heard(hub.list()); await w.rest(); const back = [w.asks(), w.line(), w.screen(), w.win.exited]; w.me._type('ls\r'); await w.rest();
+  ok(back[0] === 3 && back[1] === null && back[2] === 'rows of back\r\n' && !back[3] && hub.typed.join('') === 'ls\r', 'the list names it: asked for at once, once; the same window shows its rows, the line is gone, and what is typed goes in', [back, hub.typed]); pass(60000); ok(w.asks() === 3 && clock.jobs.size === 0, 'and nothing asks any more', [w.asks(), clock.jobs.size]); }
+{ const hub = hubOf(); hub.listed('cw-6', null); const w = opened(hub, TS, TERM, 'sess-6'); await w.rest(); const line = w.line(); hub.sessions.delete('cw-6'); pass(10000); await w.rest();
+  ok(/could not read the record/.test(line) && w.win.exited && w.overlay() && w.line() === null && clock.jobs.size === 0, 'one whose record could not be read says that; stopped by a person meanwhile, it is over, and the window says so then', [line, w.win.exited, clock.jobs.size]); }
+{ const hub = hubOf(); hub.listed('cw-7', 'files', 'sess-7'); const w = opened(hub, TS, TERM, 'sess-7'); await w.rest(); w.ws._connected = false; pass(30000); const away = w.asks(); w.ws._connected = true; w.me.dispose(); pass(60000); ok(away === 1 && w.asks() === 1 && clock.jobs.size === 0, 'with no connection nothing is asked, and a window that is closed asks no more', [away, w.asks(), clock.jobs.size]); }
+
+console.log('⑤ a window that a page load opens');
+globalThis.window = { innerWidth: 1200 }; globalThis.__teOpened = [];
+{ const { installSessionLifecycle } = await pageModule('src/lib/session-lifecycle.js', LIFE), App = class { }; installSessionLifecycle(App); const hub = hubOf(); hub.listed('cw-8', 'files', 'sess-8'); let say = null; const waits = [], ws = socketOf(P, (o) => waits.push(say(o))); say = hub.connect((o) => ws.heard(o)); const rest = async () => { for (let k = 0; k < waits.length; k++) await waits[k]; await tick(); };
+  const app = Object.assign(new App(), { ws, sessions: new Map(), sidebar: { isOpen: false, toggle() { } }, settings: { get: () => null }, _hideWelcome() { }, _buildTitleMeta: () => ({}), _hostLabel: () => '', _winIs: () => true, _wireTerminalWindow() { }, wm: { windows: new Map(), createWindow(o) { const w = { id: 'w1', content: elementOf('div'), ...o }; this.windows.set('w1', w); return w; }, revealWindow() { }, restore() { } } });
+  const win = app.attachSession('sess-8', 'Made shell', '/srv/made', { mode: 'terminal', backend: 'shell', machine: true }); await rest(); const first = win.content.textContent; pass(10000); await rest(); const still = win.content.textContent; readNow(hub, 'cw-8', 'sess-8'); ws.heard(hub.list()); pass(3000); ws.heard(hub.list()); await rest();
+  ok(/keeps running/.test(first) && !/Resume it|not found/.test(first) && still === first && globalThis.__teOpened.length === 1 && app.sessions.has('w1') && win.content.textContent === '' && clock.jobs.size === 0, 'it says that the conversation keeps running, waits, and opens the terminal in the same window once it is read', [first, still, globalThis.__teOpened.length, win.content.textContent, clock.jobs.size]);
+  const gone = Object.assign(app, { sessions: new Map() }).attachSession('sess-9', 'Gone shell', '/srv/made', { mode: 'terminal', backend: 'shell', machine: true }); await rest(); ok(/Session sess-9 not found\n\nResume it from the sidebar\./.test(gone.content.textContent), 'one that nobody knows says that, and where to resume it, as before', gone.content.textContent); }
+
+console.log('⑥ RED');
+{ const M = mutantCopies('terminal-errors', REPO), blind = hubOf(M.load('src/ws-handler.js', anchored(HUB, "require('./server/session-meta-verdict.js').listedFor(activeSessions, data.sessionId)", 'null', 'nobody looks at the listings'), 'blind')); blind.listed('cw-5', 'files', 'sess-5'); const w = opened(blind, TS, TERM, 'sess-5'); await w.rest(); ok(w.win.exited && w.overlay(), 'RED: a hub that does not look at its listings says «not found», and the window calls a running conversation ended', w.screen());
+  const any = anchored(TERM, 'if (isConversationGone(msg)) {', 'if (true) {', 'every error is the end'), { TerminalSession: A } = await pageModule('src/lib/terminal.js', any), r = heardBy(A, any, [{ type: 'error', message: 'Internal error handling resize' }]); ok(r.ended && r.overlay, 'RED: a window that takes every error for the end is ended by a fault inside the hub', r.screen);
+  const deaf = anchored(PAGE_WS, 'const timer = setInterval(again, READ_AGAIN_MS); ws.onGlobal(onList);', 'const timer = 0;', 'it is not asked for again'), { TerminalSession: D } = await pageModule('src/lib/terminal.js', TERM, { './ws.js': deaf }), hub = hubOf(); hub.listed('cw-5', 'files', 'sess-5'); const d = opened(hub, D, TERM, 'sess-5'); await d.rest(); readNow(hub, 'cw-5', 'sess-5'); pass(60000); d.ws.heard(hub.list()); await d.rest(); ok(d.asks() === 1 && d.line() !== null, 'RED: a window that does not ask again stands there for ever', [d.asks(), d.line()]); d.me.dispose();
+  const loud = anchored(TERM, 'if (!this._unread) this.ws.send(', 'this.ws.send(', 'keys go on'), { TerminalSession: L } = await pageModule('src/lib/terminal.js', loud), hub2 = hubOf(); hub2.listed('cw-5', 'files', 'sess-5'); const l = opened(hub2, L, loud, 'sess-5'); await l.rest(); l.me._type('ls\r'); await l.rest(); ok(l.keys() === 1 && hub2.typed.length === 0, 'RED: a window that hands keys on sends them to nobody', [l.keys(), hub2.typed]); l.me.dispose(); }
+report();

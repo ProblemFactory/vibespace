@@ -22,6 +22,22 @@ function isScopedRefusal(msg) {
   return msg?.scope === 'action' || (!!msg?.code && SCOPED_REFUSAL_CODES.has(msg.code));
 }
 
+/** row B-6cfa (主开发 r18531): IS THIS `error` FRAME THE END OF THE CONVERSATION IT NAMES? One answer alone is: nobody on the hub knows it (any more). A refusal of
+ *  one act, a fault inside the hub and «not read yet» name it too, and its program runs on. (An older hub gives that answer no code: its words say it) */
+function isConversationGone(msg) {
+  if (!msg || msg.type !== 'error' || isScopedRefusal(msg)) return false;
+  return msg.code ? msg.code === 'session-unknown' || msg.code === 'ended-during-attach' : /^Session \S+ not found$/.test(msg.message || '');
+}
+const READ_AGAIN_MS = 10000, READ_PAUSE_MS = 2000;
+/** row B-6cfa: the hub has not read this conversation yet: `ask` is called again as soon as the list names it, and every ten seconds beside that (a Stop of
+ *  it, or a list that was missed), over an open socket alone: a new one asks by itself → the end of it */
+function whenRead(ws, sessionId, ask) {
+  let last = -READ_PAUSE_MS; const again = () => { if (!ws.connected) return; last = performance.now(); ask(); };
+  const onList = (m) => { if (m.type === 'active-sessions' && performance.now() - last >= READ_PAUSE_MS && Array.isArray(m.sessions) && m.sessions.some((s) => s && s.id === sessionId)) again(); };
+  const timer = setInterval(again, READ_AGAIN_MS); ws.onGlobal(onList);
+  return () => { clearInterval(timer); ws.offGlobal(onList); };
+}
+
 /** The send id of a held wire frame (a chat-input), or null — 主开发 r11400 (a) */
 function sentIdOf(m) { try { const d = JSON.parse(m); return d && d.type === 'chat-input' && d.msgId ? String(d.msgId) : null; } catch { return null; } }
 
@@ -213,4 +229,4 @@ class WsManager {
   _notifyState(connected) { const live = this._stateListeners; for (const h of [...live]) if (live.includes(h)) h(connected); }
 }
 
-export { WsManager, ATTACH_CAPS, wireText, isScopedRefusal };
+export { WsManager, ATTACH_CAPS, wireText, isScopedRefusal, isConversationGone, whenRead };

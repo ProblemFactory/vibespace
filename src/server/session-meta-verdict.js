@@ -42,4 +42,7 @@ function rows() {
   }
   return Object.freeze(out);
 }
-module.exports = { UNREAD, unreadMeta, isUnread, mark, clear, isMarked, factsOf, anyUnreadable, namedByTorn, tornTexts, keeps, liftedId, rows };
+/** row B-6cfa (主开发 r18531): A CONVERSATION THAT IS NOT READ YET IS LISTED UNDER ITS SOCKET's NAME (src/server/boot-restore.js), and a window that stood open on it before
+ *  this start asks for it by its own id → that listing's mark, or null: nobody here is it. (A record that could not be read gives no id: the socket is named by its first window's) */
+const listedFor = (sessions, id) => { for (const s of sessions.values()) { const u = s && s._metaUnread; if (u && (u.id || `sess-${String(u.sock).slice(3)}`) === id) return u; } return null; };
+module.exports = { listedFor, UNREAD, unreadMeta, isUnread, mark, clear, isMarked, factsOf, anyUnreadable, namedByTorn, tornTexts, keeps, liftedId, rows };

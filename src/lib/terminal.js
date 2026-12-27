@@ -11,8 +11,11 @@ import { UI_ICONS } from './icons.js';
 import { t } from './i18n.js';
 import { byItselfSentence, heldOverText } from './stopped-why.js'; // B-882d's wider gap: HOW a process that ended by itself ended — the row's own sentence
 import { themeWord } from './value-words.js'; // a theme's name in the reader's words (lane ui-language)
-import { lateFocus, openClock } from './late-focus.js'; // B-c87d: a focus after an await goes through THE door (the keyboard stays where the person last put it)
+import { isConversationGone, whenRead } from './ws.js'; // row B-6cfa: which error is an end, and when one that is not read yet is asked for again
+import { lateFocus, openClock, asksByItself, itselfWord } from './late-focus.js'; // B-c87d: a focus after an await goes through THE door (the keyboard stays where the person last put it)
 import { keyboardOwned } from './keyboard-owner.js'; // lane J r2: a driven live view owns the keyboard — focus() stands down
+
+const ERROR_AGAIN_MS = 10000;   // the same refusal is said once in so long
 
 // Web fonts loaded via Google Fonts (always available)
 const WEB_FONTS = [
@@ -229,7 +232,7 @@ class TerminalSession {
       }
       // Auto-repin when user types while scrolled up (skip if split-pane editor is active)
       if (!this._pinned && !this.winInfo?._editorDoSave) this._repin();
-      this.ws.send({ type: 'input', sessionId, data: filtered });
+      this._type(filtered);
     });
 
     // Paste image from clipboard via hidden contenteditable div
@@ -362,15 +365,9 @@ class TerminalSession {
       } else if (msg.type === 'exited') {
         this._onExited(msg);   // B-882d's wider gap (主开发 r9208 (6)): its own method (below) — a suite drives the screen's lines and the overlay
       } else if (msg.type === 'error' && !winInfo.exited) {
-        // A reconnect re-attach answered "unknown session": the session died
-        // WITH the server (pod recreation / hard restart killed dtach) — the
-        // window otherwise kept its frozen content and looked alive while the
-        // sidebar truthfully said 0 running (real report: 左右不匹配). Flip it
-        // to the same honest exited state as a live exit.
-        this.terminal.write('\r\n\x1b[90m[Session ended while disconnected — resume it from the sidebar]\x1b[0m\r\n');
-        winInfo.exited = true; if (winInfo._notifyChanged) winInfo._notifyChanged();
-        this._showExitedOverlay();
+        this._onSessionError(msg);   // row B-6cfa: one of them is an end
       } else if (msg.type === 'attached' && !winInfo.exited) {
+        this._notRead(null);
         // Reconnect re-attach reply (app.js onStateChange loop): the server
         // sends the FULL session buffer, which used to be discarded here —
         // PTY output produced while this client was disconnected (incl. a
@@ -466,7 +463,7 @@ class TerminalSession {
         }
         // Shell-escape spaces and special chars, then type into terminal
         const escaped = filePath.replace(/([ '"\\$`!&(){}|;<>?*#~])/g, '\\$1');
-        this.ws.send({ type: 'input', sessionId, data: escaped });
+        this._type(escaped);
       }
     });
 
@@ -478,7 +475,7 @@ class TerminalSession {
     // arrows repeat on hold; 📋 pastes (incl. images) via _mobilePaste.
     const mobileKeys = document.createElement('div');
     mobileKeys.className = 'mobile-term-keys';
-    const sendKey = (data) => { this.ws.send({ type: 'input', sessionId, data }); };
+    const sendKey = (data) => this._type(data);
     const keys = [
       { label: 'Esc', data: '\x1b' },
       { label: 'Tab', data: '\t' },
@@ -567,9 +564,9 @@ class TerminalSession {
           const data = await res.json();
           if (data.remotePath) {
             const escaped = data.remotePath.replace(/([ '"\\$`!&(){}|;<>?*#])/g, '\\$1');
-            this.ws.send({ type: 'input', sessionId: this.sessionId, data: escaped + ' ' });
+            this._type(escaped + ' ');
           } else if (data.ready) {
-            this.ws.send({ type: 'input', sessionId: this.sessionId, data: '\x16' });
+            this._type('\x16');
           } else if (data.code === 'clipboard_no_program') {   // r1066: a picture the clipboard never took is said by name (was silent)
             showToast(t('Paste failed: the clipboard program is not installed on the machine VibeSpace runs on'), { type: 'error' });
           } else if (data.code === 'clipboard_no_display') {
@@ -1045,6 +1042,39 @@ class TerminalSession {
     if (this.winInfo._notifyChanged) this.winInfo._notifyChanged(); // update taskbar
   }
 
+  /** what a person types, pastes or drops, to the program: nothing while the hub has not read this conversation (the line above the screen says so) */
+  _type(data) { if (!this._unread) this.ws.send({ type: 'input', sessionId: this.sessionId, data }); }
+
+  /** AN `error` FRAME THAT NAMES THIS CONVERSATION (row B-6cfa, 主开发 r18531). ONE of them is the end: a re-attach answered that nobody knows this conversation. It died
+   *  WITH the server (pod recreation / hard restart killed dtach) — the window otherwise kept its frozen content and looked alive while the sidebar truthfully said 0
+   *  running (real report: 左右不匹配): the same honest exited state as a live exit. Every other is the word on one act, or says that the hub has not read it yet: the
+   *  window stays. Drawn as the end, each offered «Resume this session», a second program beside the one that runs */
+  _onSessionError(msg) {
+    if (isConversationGone(msg)) {
+      this._notRead(null);
+      this.terminal.write('\r\n\x1b[90m[Session ended while disconnected — resume it from the sidebar]\x1b[0m\r\n');
+      this.winInfo.exited = true; if (this.winInfo._notifyChanged) this.winInfo._notifyChanged();
+      this._showExitedOverlay(); return;
+    }
+    if (msg.code === 'session-meta-unread') { this._notRead(msg.why || 'record'); return; }
+    const words = msg.i18n && msg.i18n.key ? t(msg.i18n.key, msg.i18n.params) : String(msg.message || msg.error || msg.code || ''), said = this._errorsSaid || (this._errorsSaid = new Map()), at = performance.now();
+    if (!words || at - (said.get(words) ?? -ERROR_AGAIN_MS) < ERROR_AGAIN_MS) return;   // (a window that is drawn larger sends its size many times)
+    if (said.size > 20) said.clear(); said.set(words, at); showToast(`${this.winInfo.name || this.winInfo.title || t('Terminal')}: ${words}`, { type: 'error' });
+  }
+
+  /** row B-6cfa: THE HUB HAS NOT READ THIS CONVERSATION YET (`why`: 'files' = they are being read · else its record could not be read), null = it has, or it is over. The
+   *  window stays and says so above the screen, hands on nothing that is typed, and asks for it again by itself */
+  _notRead(why) {
+    const was = this._unread; if (!why) { if (was) { this._unread = null; was.off(); was.el.remove(); } return; }
+    if (!was) {
+      const el = document.createElement('div'), box = this.winInfo.content; el.className = 'term-standing-bar'; el.dataset.standing = 'unread'; el.setAttribute('role', 'status'); box.insertBefore(el, box.firstChild);
+      this._unread = { el, off: whenRead(this.ws, this.sessionId, () => { this.ws.send({ type: 'attach', sessionId: this.sessionId, ...itselfWord(asksByItself(this.winInfo)) }); requestAnimationFrame(() => { try { this.fit(); } catch { } }); }) };   // …as a socket that came back asks (app.js)
+    }
+    const words = why === 'files' ? t('VibeSpace has started again and is still reading this conversation. Its program keeps running. What you type here is not sent; the window goes on by itself once the conversation is read.')
+      : t('VibeSpace has started again and could not read the record of this conversation. Its program keeps running. What you type here is not sent; the window goes on by itself after the next start that can read the record.');
+    if (this._unread.el.textContent !== words) this._unread.el.textContent = words;
+  }
+
   /** THE 'exited' FRAME (B-882d's wider gap, 主开发 r9208 (6)): the constructor's handler, moved here as it was so a suite drives it — the
    *  classifier's CLI line in red, the re-attach ladder's end, how a process that ended by itself ended (the screen's line and the overlay),
    *  «[Process exited]», the window marked exited, the overlay. */
@@ -1125,6 +1155,7 @@ class TerminalSession {
   _updateRuns() { this.cards?.view?._updateRuns?.(); }
   dispose() {
     this.cards?.dispose();
+    this._notRead(null);
     if (this._fitTimer) { clearTimeout(this._fitTimer); this._fitTimer = null; }
     if (this._fontPollTimer) { clearInterval(this._fontPollTimer); this._fontPollTimer = null; }
     this._fontLoadingDoneCleanup?.();

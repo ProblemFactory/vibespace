@@ -1,5 +1,6 @@
 // Session lifecycle: create/attach/resume/fork/view/kill + billing switcher + openSpec replay (mixin split from app.js, 2.82.0 audit seam).
 import { ChatView, isScopedRefusal } from './chat-view.js';
+import { isConversationGone, whenRead } from './ws.js';
 import { namedModel } from '../model-providers.js'; // THE model door (lane fable-52-cli-321 r6) — the hub refuses what it refuses
 import { backendFeatureCaps, terminalOnly, worktreePick, uiRow, billingRow, accountUsageStore, viewIdFor, legacyIdFor, accountBound, landedAway } from './agent-meta.js';
 import { oatDeadFor, oatExpiredBy } from '../login-expiry.js'; // B-8703 follow: ONE verdict + ONE last day (the server's)
@@ -1292,7 +1293,10 @@ export function installSessionLifecycle(App, ctx = {}) {
     const pending = this._windowPending(winInfo, hostName
       ? t('Connecting to {host}…', { host: hostName })
       : t('Opening session…'));
-    let acked = false;
+    let acked = false, waitsRead = null;   // waitsRead: the hub has not read it yet, and it is asked for again (row B-6cfa) → the end of that
+    const unreadWords = (why) => (why === 'files'   // lane hub-loop-stalls unit 2 of (g), follow (主开发 r6695 (3)): one whose files are still being read opens BY ITSELF once they are read — no next start
+      ? t('This conversation keeps running. VibeSpace is still reading its files from the data folder, so it is not opened here yet; it opens by itself once its files are read. Stop ends it.')
+      : t('This conversation keeps running, but its record could not be read when VibeSpace started, so it is not opened here. It opens after the next start once its record reads. Stop ends it.'));
 
     // Request/reply via ws.request: self-cleanup on window close (esp. slow
     // huge-JSONL attaches — a leaked handler could build a ChatView into a
@@ -1313,6 +1317,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       // connection. Name what it is waiting on and disarm the alarmist toast.
       if (msg.type === 'attach-ack' && msg.sessionId === serverId) {
         acked = true;
+        if (waitsRead) return false;   // …of an ask while it is not read: the words stand
         pending.set(isChat
           ? (hostName
             ? t('Loading history from {host}… (large conversations can take a while)', { host: hostName })
@@ -1320,8 +1325,13 @@ export function installSessionLifecycle(App, ctx = {}) {
           : t('Restoring the terminal…'));
         return false; // not the reply — keep waiting
       }
+      if (msg.type === 'error' && msg.sessionId === serverId && msg.code === 'session-meta-unread' && !isChat && /^sess-/.test(serverId)) {   // row B-6cfa: a terminal's window that the page's load opened, by its own id: it waits here and opens by itself
+        acked = true; pending.set(unreadWords(msg.why));
+        waitsRead ||= whenRead(this.ws, serverId, () => { if (!this._winIs(winInfo)) { waitsRead(); return; } this.ws.send({ type: 'attach', sessionId: serverId, ...itselfWord(asksByItself(winInfo, this)) }); });
+        return false;
+      }
       if ((msg.type === 'error') && msg.sessionId === serverId && !isScopedRefusal(msg)) {   // 主开发 r11186 F4: a refusal of ONE action (another window's send) is not this opening's answer
-        pending.remove();
+        waitsRead?.(); pending.remove();
         // Dead session (stale serverId from a saved layout — server restart
         // after an OOM kill / pod recreation loses every dtach session): no
         // ChatView exists yet at this point, so ChatView's own error path
@@ -1337,15 +1347,13 @@ export function installSessionLifecycle(App, ctx = {}) {
           // placeholder without this leaves the same anonymous blank shell the
           // rescue exists to prevent — state the failure in the window.
           this._windowPending(winInfo, msg.code === 'session-meta-unread'   // r3749: a listed conversation whose record could not be read — its own words, no «resume» advice
-            ? (msg.why === 'files'   // lane hub-loop-stalls unit 2 of (g), follow (主开发 r6695 (3)): one whose files are still being read opens BY ITSELF once they are read — no next start
-              ? t('This conversation keeps running. VibeSpace is still reading its files from the data folder, so it is not opened here yet; it opens by itself once its files are read. Stop ends it.')
-              : t('This conversation keeps running, but its record could not be read when VibeSpace started, so it is not opened here. It opens after the next start once its record reads. Stop ends it.'))
-            : (msg.message || t('Session not found.')) + '\n\n' + t('Resume it from the sidebar.'));
+            ? unreadWords(msg.why)
+            : (msg.message || t('Session not found.')) + (isConversationGone(msg) ? '\n\n' + t('Resume it from the sidebar.') : ''));   // row B-6cfa: that advice is for one that is gone
         }
         return true;
       }
       if (msg.type === 'attached' && msg.sessionId === serverId) {
-        pending.remove();
+        waitsRead?.(); pending.remove();
         if (msg.mode === 'chat' || isChat) {
           const chatView = new ChatView(winInfo, this.ws, serverId, this);
           if (shown === false) chatView._restoredHidden = true;   // STAGE B: the restore held this window off-screen — its view waits for the restore's chain step before it judges itself displayed
@@ -1395,6 +1403,7 @@ export function installSessionLifecycle(App, ctx = {}) {
       isAlive: () => this._winIs(winInfo), // the window INSTANCE (r3 N2): one re-made under the same id is another window
       timeoutMs: 12000,
       onTimeout: () => {
+        if (waitsRead) return;   // row B-6cfa: the window itself says what it waits for
         try { track('event', 'ws-reply-timeout:attach', serverId); } catch { }
         // ACKED ⇒ the server IS alive and working (the 2.234.1 lesson: "check
         // the connection or reload the tab" on a legitimately slow remote pull
