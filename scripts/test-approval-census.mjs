@@ -275,6 +275,14 @@ const ROWS = [
     c: [pin('src/foryou-actions.js', /\{ type: 'messages-waiting', identity: 'sessionId', producer: 'src\/server\/wait-watch\.js',/, 'THE registry row: one producer, one identity (the conversation), one door (a jump)')],
     d: [decl('no agent wrote words here to be read and approved: the item names a conversation, a count and two instants')],
     gate: [['scripts/test-wait-watch.mjs', 'its ONLY door opens the conversation']] },
+  // row B-1c52: a Claude terminal that has stood at a permission or a question for a minute — ONE item per wait, its only door opens that terminal's window
+  { id: 'terminal-waits', surface: 'a terminal that waits for the person — "<name> is waiting for you: its terminal asks for a permission / needs an answer" (Open the terminal in For you; one item per wait, gone when the terminal goes on)',
+    doors: [['A', 'src/terminal-says.js', /^terminal-waits$/]],
+    a: [pin('src/server/terminal-says.js', /ut\.add\(key, \{ \.\.\.T\.itemFor\(id, wait, \{ name: s\.name, cid: wait\.cid \}\),/, 'the item\'s words are the two facts the hub holds: the conversation\'s name and the KIND of the wait, by a closed table; what is asked is not known here and is not said')],
+    b: [decl('its only door opens the window: no click executes anything, so nothing is re-checked at execution — the program itself asks there, and takes the person\'s key. The item is resolved by its producer the moment the wait is over')],
+    c: [pin('src/foryou-actions.js', /\{ type: 'terminal-waits', identity: 'sessionId', producer: 'src\/server\/terminal-says\.js',/, 'THE registry row: one producer, one identity (the window), one door (a jump)')],
+    d: [decl('no agent wrote words here to be read and approved: the item names a conversation and a kind of wait')],
+    gate: [['scripts/test-terminal-waits.mjs', 'and the window its press opens']] },
   // lane bl-mail (B-8edd): a sign-in that landed while nobody pressed Connect — ONE item per sign-in, its one door opens Connect an account ON that sign-in
   { id: 'channel-connect', surface: 'a landed sign-in nobody connected — "<kind>: signed in as <address> — finish connecting" over when the sign-in runs out (Finish connecting in For you; one item per sign-in, a newer landing of the kind replaces it)',
     doors: [['A', 'src/server/channels-auth.js', /^channel-connect$/]],

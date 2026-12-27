@@ -99,6 +99,7 @@ const PRODUCERS = {
   'src/server/vault-job-door.js': { origin: 'vault', scope: 'conversation', types: ['vault-job-ask'] },   // B-a08e (lane vault-job-approval): a Background job's approval card, filed under its owner conversation
   'src/server/vault-paste-door.js': { origin: 'vault', scope: 'conversation', types: ['secret-request', 'vault-words-ask'] },   // + lane vault-entry-description: an agent's proposal of an entry's words
   'src/server/feedback-forward.js': { origin: 'server', scope: 'group', types: [] },
+  'src/server/terminal-says.js': { origin: 'agent', scope: 'conversation', types: ['terminal-waits'] },   // row B-1c52: a Claude terminal that waits for the person, under its conversation's own key
   'src/server/wait-watch.js': { origin: 'agent', scope: 'conversation', types: ['messages-waiting'] },   // lane queued-is-not-woke laws 2 + 3 (shape C): the «messages waiting» item, under the conversation's own key
 };
 // the add() site scanner (test-user-todos-layout ⑪'s shape: every two-argument `.add(` / `?.add(` on any receiver, its

@@ -2988,6 +2988,8 @@ class App {
       if (!bsid && live) { backend = live.backend || backend; bsid = live.backendSessionId || live.claudeSessionId || null; }
       if (bsid) keys.add(`${backend}:${bsid}`);
     }
+    // row B-1c52: a terminal whose own program says that it waits for the person, with a window here or without one (a menu that they opened themselves raises nothing)
+    for (const s of this.sidebar?._webuiSessions || []) if (s.says?.is === 'waiting' && s.says.kind !== 'dialog') keys.add(s.early ? `webui:${s.id}` : `${s.backend || 'claude'}:${s.backendSessionId || s.claudeSessionId || ''}`);
     return keys;
   }
 
@@ -3250,6 +3252,7 @@ class App {
         const specKey = spec.sessionKey || `${spec.backend || win.titleMeta?.backend || 'claude'}:${spec.backendSessionId || spec.sessionId || ''}`;
         match = byKey.get(specKey) || null;
       }
+      this.wm.setSays?.(winId, match && match.webuiMode === 'terminal' ? match.says || null : null);   // row B-1c52: a terminal's own word in its title bar; none once it runs no more
       if (!match) continue;
       // What a start states for the conversation it begins (its name, a fork's title, the tools, what was ticked for it) is THE HUB's to
       // keep, once that conversation has an id of its own (rows B-4480, B-604a): this page keeps no list of its own and writes none of it

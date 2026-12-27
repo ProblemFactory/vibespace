@@ -159,6 +159,7 @@ const OWNERS = Object.freeze([
       name('claude-lock-rule'),   // row B-8656 (lane lg-providers): which lock of a Claude is a terminal's own — one rule, for the hub's own computer and, asked by its agent, for a paired machine (SHARED: the agent runs itself as the child that reads them there)
       name('claude-there'),   // row B-8656 (lane lg-providers): a Claude terminal on a paired machine learns its conversation from that machine: one ladder a machine, and the id is taken as on this computer
       name('browser-goes-on'),   // row B-8656 (lane lg-providers): a window's browser goes along with the conversation begun in it — its rule (PURE) and the hub's half, which the window's going-on asks
+      name('terminal-says'),   // row B-1c52 (lane bl-jobs): what a Claude terminal says of itself: works, waits for the person, stands idle — its table (PURE), the hub's half (one watch of the records' folder, one item for a wait)
       name('window-standing'),   // row B-0848 (lane lg-providers): which conversation an open Claude terminal runs now, or nobody — its rule (PURE) and the hub's half (its looks at the program's own lock, the doors it answers at)
       name('chat-ring'),   // B-5a4d remainder: THE one trim of a claude chat's ring (PURE; its five writers: the stream parser, three appenders, the automatic resume's send)
       name('history-seam'),   // E1 (主开发 r7068): THE SEAM's RUN RULE — every cut of the history seam lands on a run start (PURE; the session store, the transcript service)

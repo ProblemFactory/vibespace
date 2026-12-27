@@ -9306,6 +9306,14 @@ label.chan-cap-row { cursor: default; }
 /* the ownership badge (§4.6): one dot per owner session, names in the title */
 .win-owner-badge { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; flex-shrink: 0; }
 .tab-item .win-owner-badge { margin-left: 2px; }
+/* a terminal's own word (row B-1c52): a dot and the word after the title; on a tab the dot alone. A window on a tablet shows its state at the head already */
+.win-says { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; flex: none; white-space: nowrap; font-size: 10px; line-height: 1; color: var(--text-secondary); }
+.win-says > i { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--says-color, var(--text-dim)); }
+.win-says[data-says="idle"] > i { background: none; border: 1px solid var(--says-color, var(--text-dim)); }
+.win-says[data-says="waiting"] { color: var(--text); font-weight: 600; }
+.tab-item > .win-says { margin-left: 2px; }
+.tab-item > .win-says > .win-says-word { display: none; }
+html[data-vc="regular"] .window-titlebar > .win-says { display: none; }
 /* THE MINI INBOX badge (design-user-inbox-reply §3): a small pill after the title
    (or on the tab) = this session's open For-you asks, coloured by the worst urgency */
 .win-inbox-badge {

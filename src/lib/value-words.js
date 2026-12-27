@@ -28,6 +28,8 @@ export const VALUE_SETS = Object.freeze({
   'service-tier': Object.freeze({ standard: i18nKey('service-tier::Standard'), priority: i18nKey('Priority tier'), batch: i18nKey('service-tier::Batch'), flex: i18nKey('service-tier::Flex') }),
   // a conversation's board status (src/session-status.js STATES / URGENCIES)
   'session-state': Object.freeze({ working: i18nKey('working'), 'needs-input': i18nKey('needs input'), blocked: i18nKey('blocked'), review: i18nKey('review'), done: i18nKey('done') }),
+  // …and what only a terminal shows, by its program's own word (row B-1c52: src/terminal-says.js): no agent sets it
+  'terminal-state': Object.freeze({ waits: i18nKey('waits for you'), idle: i18nKey('terminal-state::idle'), running: i18nKey('terminal-state::running') }),
   urgency: Object.freeze({ low: i18nKey('low'), normal: i18nKey('normal'), high: i18nKey('high'), urgent: i18nKey('urgent') }),
   // a Background Work job: who may see / control it, how a run ended, what started it (src/jobs.js)
   'job-access': Object.freeze({ session: i18nKey('this conversation only'), group: i18nKey('its task group'), all: i18nKey('every conversation') }),

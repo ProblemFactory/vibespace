@@ -3,6 +3,7 @@ import { UI_ICONS } from './icons.js';
 import { track } from './telemetry-client.js';
 import { t as tr } from './i18n.js';
 import { valueWord } from './value-words.js'; // lane ui-language: the board's state / urgency words live in the ONE door
+import { shownStateOf } from './terminal-says-view.js'; // row B-1c52: what a row shows, a terminal's own word included
 import { deleteAsker, deleteRefusedText } from './task-delete-words.js'; // row B-96a4: what a delete says
 import { openMachinesTab } from './agent-update-door.js'; // B-06de: Manage agents › Machines (its tab key's one writer)
 import { folderOf, insideFolder, membershipCwds, memberFolders, folderOnHost, onOtherMachine, isRootRow, leftOutOf, askedAs, liveIdOf, isMemberOf, startAnswer } from '../task-membership.js'; // PURE (lane open-task-binds): THE folder rule, the server's groupsForSession asks the same one
@@ -883,15 +884,9 @@ export function installSidebarTasks(SidebarClass) {
   // STALE DECAY: a stopped session's declared working/needs-input describes a
   // process that no longer runs — drop it (a dead card advertising "working"
   // is misinformation). Result-like states (done/review/blocked) persist.
+  // Row B-1c52: a terminal shows its program's own word (terminal-says-view shownStateOf: «waits for you» stands over a declared state).
   proto._synthSessionState = function(s, waiting) {
-    const st = this.getSessionStatus(s) || {};
-    const isLive = s.status === 'live' || s.status === 'tmux';
-    if (st.state) {
-      if (!isLive && (st.state === 'working' || st.state === 'needs-input')) return null;
-      return st.state;
-    }
-    if (!isLive) return null;
-    return waiting.has(this._waitKeyOf(s)) ? 'needs-input' : 'working';
+    return shownStateOf(s, { status: this.getSessionStatus(s), blinks: waiting.has(this._waitKeyOf(s)) })?.state || null;
   };
 
   // Task View sort rank: urgency dominates (mode 'urgency'), or status dominates
@@ -901,7 +896,7 @@ export function installSidebarTasks(SidebarClass) {
     const dstate = this._synthSessionState(s, waiting);
     const urgency = st.urgency || (dstate ? 'normal' : null); // default normal (#4)
     const urg = { urgent: 4, high: 3, normal: 2, low: 1 }[urgency] || 0;
-    const stateW = { blocked: 5, 'needs-input': 5, review: 3, working: 2, done: 1 }[dstate] || 0;
+    const stateW = { blocked: 5, 'needs-input': 5, waits: 5, review: 3, working: 2, idle: 2, running: 2, done: 1 }[dstate] || 0;
     return mode === 'status' ? stateW * 10 + urg : urg * 10 + stateW;
   };
 
@@ -922,7 +917,8 @@ export function installSidebarTasks(SidebarClass) {
   proto._taskViewMatch = function(s, waiting) {
     const f = this._taskViewStatusFilter;
     if (!f || !f.length) return true;
-    return f.includes(this._synthSessionState(s, waiting));
+    const state = this._synthSessionState(s, waiting);
+    return f.includes(state === 'waits' ? 'needs-input' : state);   // (one box for whoever needs the person)
   };
 
   proto._taskViewRow = function(s, withGroups) {

@@ -1,6 +1,7 @@
 import { createAgentKindIcon } from './agent-meta.js';
 import { escHtml , uiScale, showToast, showContextMenu, showConfirmDialog } from './utils.js';
 import { t } from './i18n.js';
+import { saysMark } from './terminal-says-view.js'; // row B-1c52: …and its dot on the tab
 import { UI_ICONS } from './icons.js';
 import { inboxCountText } from './title-chips.js'; // lane G: the inbox chip never grows past icon + '99+'
 import { showWindowContextMenu } from './taskbar.js';
@@ -893,6 +894,7 @@ const tabGroupMethods = {
       if (tabWin.element.classList.contains('window-waiting')) tab.classList.add('waiting');
       if (chain._pulseTab && chain._pulseTab.id === tabWinId && Date.now() < chain._pulseTab.until) tab.classList.add('tab-arrived'); // MULTIVIEW D5 (a): a quiet arrival pulses
       tab.append(iconWrap, label);
+      if (tabWin._says) tab.appendChild(saysMark(tabWin._says)); // row B-1c52: a terminal's own word, its dot (window.js _placeSays patches it)
       // §4.6: the OWNERSHIP badge (the session's own colour + name) rides the tab because the guest's title bar is hidden
       if (tabWin._ownerBadge && tabWin._ownerBadge.dots && tabWin._ownerBadge.dots.length) tab.appendChild(this._ownerBadgeEl(tabWin._ownerBadge));
       if (tabWin._inboxBadge && tabWin._inboxBadge.count) tab.appendChild(this._inboxBadgeEl(tabWinId, tabWin._inboxBadge));
@@ -1635,6 +1637,7 @@ const tabGroupMethods = {
     const existingTabBar = win.titleBar.querySelector('.tab-bar-tabs');
     if (existingTabBar) existingTabBar.remove();
     this._placeInboxBadge(win); // standalone again ⇒ its mini inbox badge is back on its own bar
+    this._placeSays?.(win);
 
     this._normalizeChain(chain); // a pair member that left ⇒ layout collapses to tabs (never a dangling id)
     if (chain.tabs.length <= 1) {
@@ -1759,6 +1762,7 @@ const tabGroupMethods = {
     const tabBar = lastWin.titleBar.querySelector('.tab-bar-tabs');
     if (tabBar) tabBar.remove();
     this._placeInboxBadge(lastWin);
+    this._placeSays?.(lastWin);
     lastWin.element.style.display = '';
     requestAnimationFrame(() => { if (lastWin.onResize) lastWin.onResize(); });
   },

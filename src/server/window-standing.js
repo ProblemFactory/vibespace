@@ -12,6 +12,7 @@
  *                                   next conversation waits for its first word asks that one's file whether it was spoken to already (a turn that began with no prompt hook)
  *   askNow(id, s) · goesYet(id, s)  one look, for whoever is about to end or to start a program by the id a window holds · a chat's program runs another one than the window holds, and the step to it is still to come
  *   askAll()                        every terminal once, at a start of the hub, by the same chain
+ *   programNow, windowOver, recordOf  for what the record says beside the id (row B-1c52: src/server/terminal-says.js)
  *   ended(id, s) · wentPast(run, x) the window ends: a conversation not proven left yet is let go first · has the window `run`, that lives or ended a moment ago, let `x` go
  *   askPrograms()                   before a start's sweep: the program of every open terminal, one that never rang included → false: that could not be read
  *   there(id, s, a) · anew(id, s)   a terminal of a PAIRED MACHINE (row B-8656, below «a paired machine»): what its machine's ladder heard of it · its machine opened a program in it, or it is back on the one held there
@@ -45,7 +46,7 @@ const INSIDE_MS = 60 * 1000;                              // a program inside a 
 const SEEN = ['_groupSeenAt', '_ctxSig', '_groupSnap', '_sigStale', '_listCuts', '_toolsIntroSeen', '_preambleSeen', '_mgrIntroSeen', '_marksRestored', '_seenMarksKey', '_jobsEventsSeenTs'];   // what a start call told on two facts alone moved
 
 /** nothing installed: every answer is the one of before */
-const NONE = Object.freeze({ begins: () => null, rings: () => { }, startHeld: () => null, paid: () => null, typedHeld: async () => null, owesYet: () => true, payAll: () => { }, grantsLanded: () => { }, heard: () => false, answers: () => 'own', word: () => { }, toldStart: () => false, scopeOf: (id) => id, early: () => { }, gate: (req, res, next) => next(), goesYet: () => false, askNow: async () => 'unread', askPrograms: async () => true, askAll: async () => null, ended: () => { }, wentPast: () => '', witnesses: () => [], saysOnce: () => false, there: () => true, anew: () => { }, inDoubt: () => false, said: () => { }, stats: () => ({}) });
+const NONE = Object.freeze({ begins: () => null, rings: () => { }, startHeld: () => null, paid: () => null, typedHeld: async () => null, owesYet: () => true, payAll: () => { }, grantsLanded: () => { }, heard: () => false, answers: () => 'own', word: () => { }, toldStart: () => false, scopeOf: (id) => id, early: () => { }, gate: (req, res, next) => next(), goesYet: () => false, askNow: async () => 'unread', askPrograms: async () => true, askAll: async () => null, ended: () => { }, wentPast: () => '', witnesses: () => [], programNow: async () => undefined, windowOver: async () => null, recordOf: async () => null, saysOnce: () => false, there: () => true, anew: () => { }, inDoubt: () => false, said: () => { }, stats: () => ({}) });
 let installed = NONE;
 const install = (one) => { installed = one || NONE; return installed; };
 const current = () => installed;
@@ -756,9 +757,19 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
   }
   /** the programs of the live windows, by number and start: a start's sweep signals none of them (src/harnesses/claude.js) */
   const witnesses = () => [...activeSessions].filter(([, s]) => isHere(s) && (of(s).witness || of(s).mute)).map(([id, s]) => ({ id, ...(of(s).witness || of(s).mute), may: W.nobodyOf(s) ? W.mayRunIds(s) : [W.heldIdOf(s)].filter(Boolean) }));
+  // ── row B-1c52: what the same record says of its terminal beside the conversation's id (src/server/terminal-says.js, which reads it by these three) ──
+  /** a window's own program, asked anew → { pid, start } · null: none that can be told by its record (an older build among them: no pass over the folder is made for it again) · undefined: that could not be read */
+  async function programNow(id, s) { if (!isHere(s)) return null; const k = of(s); return (await alive(k.witness)) || ((await alive(k.mute)) ? null : witnessOf(id, s)); }
+  /** whose terminal a process stands under, by its parents alone → the window's id · null: nobody's · undefined: nobody's that is known (a terminal just started has not said its wrapper's number yet) */
+  async function windowOver(pid) {
+    const want = new Map(); let whole = true; for (const [id, s] of [...activeSessions]) { if (!isHere(s)) continue; const w = await wrapperOf(id, s); if (w) want.set(w, id); else whole = false; }
+    let up = want.size ? await statOf(pid) : null;
+    for (let i = 0; up && up.ppid > 1 && i < W.PARENTS_MAX; i++) { if (want.has(up.ppid)) return want.get(up.ppid); up = await statOf(up.ppid); }
+    return whole ? null : undefined;
+  }
   /** has the agent of this window heard the sentence of this standing already → true once */
   const saysOnce = (s, word) => { const n = W.nobodyOf(s), k = of(s), key = n ? `${n.since}:${n.named}:${word}` : ''; if (k.said === key) return false; k.said = key; return true; };
-  return { heard, answers, word, toldStart, gate, scopeOf, early, goesYet, askNow, askPrograms, askAll, begins, rings, startHeld, paid, typedHeld, owesYet, payAll, grantsLanded, ended, wentPast, witnesses, saysOnce, look, there, anew, inDoubt, said, stats: () => ({ ...counts }) };
+  return { heard, answers, word, toldStart, gate, scopeOf, early, goesYet, askNow, askPrograms, askAll, begins, rings, startHeld, paid, typedHeld, owesYet, payAll, grantsLanded, ended, wentPast, witnesses, programNow, windowOver, recordOf: lockOf, saysOnce, look, there, anew, inDoubt, said, stats: () => ({ ...counts }) };
 }
 
 /** NOTHING IS POSTED INTO A TERMINAL THAT IS NOBODY: the delivery's lookups of a program's inbox (src/server/conversation-deliver.js), all through this one. The registry names what a program runs NOW, so

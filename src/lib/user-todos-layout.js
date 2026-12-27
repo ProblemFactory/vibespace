@@ -389,13 +389,14 @@ export const LIVE_DOT_WHY = Object.freeze({
  *  `waiting` (the harness's own requires_action: paused on the user),
  *  `running` (mid-turn), anything else `idle` (an older server without the
  *  column never paints a false "running"). A terminal session (no turn facts)
- *  is `live` — running, its turns not tracked (B-3f5d ④), never "idle". */
+ *  shows its program's own word (`says`, row B-1c52); without one it is `live` —
+ *  running, its turns not tracked (B-3f5d ④), never "idle". */
 export function liveDotState(fact) {
   if (!fact || fact.live === false) return 'off';
   if (fact.remoteState) return fact.remoteState === 'agent-held' ? 'held' : 'unreachable';   // row B-0577: held back by that machine's list, no host that is gone
   // B-3f5d ④: a TERMINAL session never publishes a turn (src/server/turn-facts.js turnKnown) — it read "running, idle"
-  // whatever it was doing; its dot says it runs and that its turns are not tracked
-  if (fact.mode && fact.mode !== 'chat') return 'live';
+  // whatever it was doing; its dot says it runs and that its turns are not tracked. Row B-1c52: what its program says of itself, where it does
+  if (fact.mode && fact.mode !== 'chat') return (fact.says && { working: 'running', waiting: 'waiting', idle: 'idle' }[fact.says.is]) || 'live';
   if (fact.turn === 'waiting') return 'waiting';
   if (fact.turn === 'running') return 'running';
   return 'idle';

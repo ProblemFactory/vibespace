@@ -26,6 +26,7 @@ import { openChannelsWindow } from './channels-panel.js';
 import { openJobsWindow } from './jobs-panel.js';
 import { openFilesDoor } from './phone-files.js';
 import { SESSION_STATE_META } from './sidebar-tasks.js';
+import { shownStateOf, TERMINAL_STATE_META } from './terminal-says-view.js'; // row B-1c52: a terminal's own word at the head too
 import { uiScale } from './utils.js';
 import { registerMenuItem } from './contributions.js';
 import { columnShape, yieldShape, columnFit, COLUMN_YIELDS } from './side-column.js';
@@ -182,9 +183,8 @@ export function installTrailingBar(app) {
     // the conversation's head = its name + its state word (SPEC-v3 §2.4): the title bar in landscape, the bar's title in portrait
     const s = conv ? sessionForWin(app, w) : null;
     const st = s ? app.sidebar?.getSessionStatus?.(s) : null;
-    const running = !!s && (s.status === 'live' || s.status === 'tmux');
-    const state = st?.state && (running || !['working', 'needs-input'].includes(st.state)) ? st.state : (running ? 'working' : '');
-    const meta = state ? SESSION_STATE_META[state] : null;
+    const state = (s && shownStateOf(s, { status: st })?.state) || '';
+    const meta = SESSION_STATE_META[state] || TERMINAL_STATE_META[state] || null;
     if (w?.titleSpan) { w.titleSpan.dataset.state = meta ? meta.label : ''; w.titleSpan.style.setProperty('--state-color', meta?.color || 'var(--text-dim)'); }
     const had = !!stateEl.textContent.trim();
     stateEl.textContent = meta ? meta.label : '';
@@ -200,7 +200,7 @@ export function installTrailingBar(app) {
   let listSeen = '';
   function onList() {
     const w = activeWin(), s = sessionForWin(app, w);
-    const key = JSON.stringify([w?.id || null, regular(), s && [s.webuiId, s.sessionId, s.status, s.browserKey, s.host, s.browserProfileActive, !!s.browserInput], s ? app.sidebar?.getSessionStatus?.(s)?.state || '' : '']);
+    const key = JSON.stringify([w?.id || null, regular(), s && [s.webuiId, s.sessionId, s.status, s.browserKey, s.host, s.browserProfileActive, !!s.browserInput, s.says?.is], s ? app.sidebar?.getSessionStatus?.(s)?.state || '' : '']);
     if (key === listSeen) return;
     listSeen = key;
     update();

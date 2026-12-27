@@ -298,6 +298,11 @@ const ROWS = Object.freeze([
     buttons: Object.freeze([
       Object.freeze({ answer: 'connect', label: i18nKey('Finish connecting'), title: i18nKey('Open Connect an account with this sign-in'), door: 'connect' }),
     ]) },
+  // row B-1c52 unit 2: A CLAUDE TERMINAL THAT WAITS FOR THE PERSON (a permission, an answer), by its program's own record. A parked ask as a chat's is: its door
+  // opens the terminal, its one closer stops the reminding, and it ends by itself. What is asked is not known here: the item says the kind alone
+  { type: 'terminal-waits', identity: 'sessionId', producer: 'src/server/terminal-says.js', builtIn: 'src/terminal-says.js', waits: true, answer: 'buttons', card: 'row', handled: true, chat: false, owner: 'the terminal itself, where the program asks: no chat draws it', on: 'the screen of this terminal', kind: 'check', scope: 'conversation', closer: 'hide',
+    buttons: Object.freeze([Object.freeze({ answer: 'open', label: i18nKey('Open the terminal'), title: i18nKey('Open the terminal and answer there'), door: 'jump' })]),
+    endWords: Object.freeze({ 'went-on': i18nKey('it went on'), ended: i18nKey('its program ended') }) },
   // ── an app on the desktop ──
   { type: 'desktop-app-notify', identity: null, producer: 'src/server/desktop-app-keeper.js', waits: false, answer: 'reply', card: 'inbox-window', handled: true, chat: true, kind: 'check', scope: 'group' },
   // B-47aa U1: an agent asked the person to type into a shared app window from the vault — its door opens that window's live
@@ -311,7 +316,7 @@ const CARDS = Object.freeze(['row', 'inbox-window', 'none']);
 /** lane ui-needs-a-button (主开发 Q4): a PARKED ASK — the conversation waits on its own card (main-ask / helper-ask). It is a pointer
  *  (`closer: 'hide'`): its door opens the conversation, and its one closer says what stays true («Stop reminding (the conversation
  *  stays paused)» — never «Mark done», which decided nothing and left the conversation paused). */
-const PARKED_ASK_TYPES = Object.freeze(['main-ask', 'helper-ask']);
+const PARKED_ASK_TYPES = Object.freeze(['main-ask', 'helper-ask', 'terminal-waits']);
 const isParkedAsk = (item) => !!(item && item.action && PARKED_ASK_TYPES.includes(item.action.type));
 const CLOSERS = Object.freeze(['hide', 'producer']);   // a row's `closer` (absent = the generic ✓ / ✕ / ↺)
 const ROW_OF = Object.freeze(Object.fromEntries(ROWS.map((r) => [r.type, r])));

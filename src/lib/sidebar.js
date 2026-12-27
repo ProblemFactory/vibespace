@@ -11,7 +11,7 @@ import { installSidebarRail, PANEL_TABS } from './sidebar-rail.js';
 import { isSignInRow } from '../day-one.js'; // lane door-day-one-landing: a sign-in terminal is not a session row
 import { installSidebarWorkbench } from './sidebar-workbench.js';
 import { installSidebarColumn } from './sidebar-column.js'; // lane duo-build-1: the regular class's list column (one stream of rows)
-import { installSidebarTasks } from './sidebar-tasks.js';
+import { installSidebarTasks, SESSION_STATE_META } from './sidebar-tasks.js';
 import { openRefreshLive, REFRESH_ICON } from './refresh-live.js'; // lane refresh-live-sessions: the list's ⋯ menu entry 「刷新所有活着的会话」
 import { isStoppedBy, filterWords as stoppedFilterWords, stillWalled } from '../stopped-by.js'; // lane auto-resume-bulk: the «因限额/过载停止 (N)» filter + the menu's count
 import { locateVerdict } from '../locate-verdict.js'; // B-b842: the sessions list's ONE filter predicate — the list draws what it shows, Locate names what drops a row
@@ -19,6 +19,8 @@ import { setAutoResumeForAll, openResumeStoppedDialog } from './bulk-resume.js';
 import { UI_ICONS } from './icons.js';
 import { createBarFold } from './bar-fold.js'; // lane ui-controls-and-bugs: the filter row folds through THE chrome-bar fold
 import { applyRescues } from './rescue-marks.js';   // 主开发 r10125 (iii): the rescue's mark on every page
+import { patchSays, TERMINAL_STATE_META } from './terminal-says-view.js'; // row B-1c52: a terminal's own word on its card, patched in place too
+import { paintStateChip } from './session-card.js';
 import { patchStashHints } from './stash-strip.js'; // 2026-09-27: the card's "N waiting" hint (the stash fact), patched in place
 import { standRowsOf } from './window-standing-view.js'; // row B-0848: the live rows whose program went on, or that let a conversation go
 import { noteWarmthAnswer } from './warmth-chrome.js'; // lane cache-warmth-band (q-059 r1b): the poll tick's ONE warmth pass
@@ -120,6 +122,9 @@ const LIVE_SESSION_FACTS = Object.freeze({
   // draws it, so gating on it would re-render the list every turn (the
   // 2.72.0/2.106.1 churn); the panel patches its dots from the payload itself.
   turn: { digest: null },
+  // row B-1c52: { is, kind } what a Claude terminal says of itself, null: not known (src/server/terminal-says.js). A wait's begin and end GATE (its card
+  // moves up); working and idle change with every turn, so the chip is patched in place then (terminal-says-view.js patchSays), as `stash` is
+  says: { digest: (v) => (v && v.is === 'waiting' ? `waits ${v.kind || ''}` : '') },
   outputStyle: { digest: (v) => v || '' },            // 2.369.58 response-style row
   // lane peer-card-sender: the live name was GIVEN (at creation / by a rename) — the card shows it before the first
   // message; a scalar that flips at most once per session (a rename), so it gates the re-render
@@ -499,9 +504,18 @@ class Sidebar {
 
     this._sessionDigest = '';
     app.ws.onGlobal((msg) => {
-      if (msg.type === 'active-sessions') { this._webuiSessions = msg.sessions; this._mergeAndRender(); patchStashHints(this.listEl, msg.sessions); try { this._followPins(msg.sessions); } catch { } try { this.app?._followResumed?.(msg.sessions); } catch { } }   // the "N waiting" hint: patched in place, never a re-render; the manager design's piece 4: an ENDED window turns live in its row when its conversation runs again (session-lifecycle _followResumed)
+      if (msg.type === 'active-sessions') { this._webuiSessions = msg.sessions; this._mergeAndRender(); patchStashHints(this.listEl, msg.sessions); this._saysMoved(); try { this._followPins(msg.sessions); } catch { } try { this.app?._followResumed?.(msg.sessions); } catch { } }   // the "N waiting" hint: patched in place, never a re-render; the manager design's piece 4: an ENDED window turns live in its row when its conversation runs again (session-lifecycle _followResumed)
     });
     this._poll();
+  }
+
+  /** row B-1c52: a terminal works or rests: its chip alone is drawn again; with a state filter on, the board is (the row may come or go) */
+  _saysMoved() {
+    const rows = this._allSessions || [], sig = rows.map((s) => (s.says && s.webuiId ? `${s.webuiId}:${s.says.is}` : '')).filter(Boolean).join();
+    if (sig === this._saysSig) return;
+    const was = this._saysSig; this._saysSig = sig;
+    if (was !== undefined && this._activeTab === 'tasks' && this._boardView === 'tasks' && this._taskViewStatusFilter?.length) { this._render(); return; }
+    patchSays(this.listEl, rows, (card, s) => paintStateChip(card, s, this));
   }
 
   // State methods (star/archive/rename/groups/migration) installed by sidebar-state.js mixin
@@ -785,11 +799,11 @@ class Sidebar {
         try { localStorage.setItem('vibespace.taskViewFilter', JSON.stringify(this._taskViewStatusFilter)); } catch {}
         this._render();
       };
-      for (const st of ['working', 'needs-input', 'blocked', 'review', 'done']) {
+      for (const st of ['working', 'needs-input', 'blocked', 'review', 'done', 'idle', 'running']) {   // (the last two: a terminal's, row B-1c52)
         const row = document.createElement('label'); row.className = 'status-filter-item';
         const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = cur.has(st);
         cb.onchange = () => { cb.checked ? cur.add(st) : cur.delete(st); apply(); };
-        const lbl = document.createElement('span'); lbl.textContent = st;
+        const lbl = document.createElement('span'); lbl.textContent = (SESSION_STATE_META[st] || TERMINAL_STATE_META[st]).label;
         row.append(cb, lbl);
         menu.appendChild(row);
       }

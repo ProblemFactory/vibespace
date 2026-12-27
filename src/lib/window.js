@@ -9,6 +9,7 @@ import { fixedWindowPlacement } from './desktop-app-placement.js'; // lane app-w
 import { track } from './telemetry-client.js';
 import { bornByItself, becomesPersons, shownByPress } from './late-focus.js'; // row B-0577: a window nobody opened asks the hub by itself until the person acts in it, or a press shows it
 import { t } from './i18n.js';
+import { saysMark } from './terminal-says-view.js'; // row B-1c52: a terminal's own word in its title bar
 import { showWindowContextMenu, sessionForWin, closeKeepsWord, sayClosedKeepsRunning } from './taskbar.js';
 import { installTabGroupMixin } from './tab-group.js';
 import { windowTypeIcon, windowWords, windowTitle } from './window-types.js';
@@ -2136,6 +2137,29 @@ class WindowManager {
     this._placeInboxBadge(win);
     if (win._tabChain && (win._inboxBadgeKey || '') !== key) this._renderTabBar(win._tabChain);
     win._inboxBadgeKey = key;
+  }
+
+  /** A TERMINAL'S OWN WORD (row B-1c52): `says` { is, kind } of the live row → a dot and the word after the title, or the dot alone on the window's
+   *  tab; null = nothing known: no mark. It moves with every turn, so a tab gets its dot in place and no strip is drawn anew for it. */
+  setSays(id, says) {
+    const win = this.windows.get(id); if (!win) return;
+    const key = says ? `${says.is}:${says.kind || ''}` : '';
+    if ((win._saysKey || '') === key) return;
+    win._saysKey = key; win._says = says || null;
+    this._placeSays(win);
+  }
+  _placeSays(win) {
+    if (!win) return;
+    const own = win.titleBar.querySelector(':scope > .win-says'), says = win._says, chained = !!win._tabChain;
+    if (chained) {
+      own?.remove();
+      const tab = this.windows.get(win._tabChain.tabs[0])?.titleBar.querySelector(`.tab-item[data-win-id="${win.id}"]`);
+      tab?.querySelector(':scope > .win-says')?.remove(); if (says) tab?.querySelector(':scope > .tab-label')?.insertAdjacentElement('afterend', saysMark(says));
+      return;
+    }
+    if (!says && !own) return;
+    if (!says) own.remove(); else if (own) own.replaceWith(saysMark(says)); else win.titleSpan.insertAdjacentElement('afterend', saysMark(says));
+    this._fitChipsSoon(win); // the title and the billing chip share what is left
   }
 
   /** Put (or take off) the STANDALONE title-bar badge for `win`: none while the

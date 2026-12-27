@@ -9,6 +9,7 @@ import { agoText as agoWords } from './user-todos-row.js'; // the model menus' o
 import { valueWord, modelOptions, rowsElsewhere } from './value-words.js'; // lane ui-language: the board status's stored values in words (the walk's task-groups-19 / -23)
 import { registerCommand, registerMenuItem, menuItems } from './contributions.js';
 import { SESSION_STATE_META, SESSION_URGENCY_META } from './sidebar-tasks.js';
+import { shownStateOf, activityOf, TERMINAL_STATE_META } from './terminal-says-view.js'; // row B-1c52: what a row shows, a terminal's own word included
 import { UI_ICONS } from './icons.js';
 import { shownText } from './record-clear-ui.js'; // "Clear content…": a cleared status reason is worded in this device's language
 import { sessionDisplayName } from '../session-name.js'; // lane session-title-record: THE name ladder
@@ -24,6 +25,47 @@ import { heldAccountNote, modelStaysNote } from './resume-account-bar.js'; // r1
 import { badgeTail } from './account-tails.js'; // B-ba7d: the badge carries no key tail — the person's read does (by account id)
 const stopClock = (ms, now) => whenAt(ms, { now });   // the stop mark's time through the ONE formatter (page-time)
 import { wakeGrantDoor, waitingWords } from './wake-grant-rows.js'; // the manager design's piece 7: the person's grant rows in the Terminate confirm; an ended row's «n notices are waiting»
+
+/** THE SESSION STATUS CHIP of a card (agent-set via vibespace-status / user-set / seen by VibeSpace) — state color + urgency marks; click to adjust
+ *  (overrides are relayed to the agent). Drawn with the card, and again in place when a terminal's own word moves (sidebar _saysMoved) → the chip */
+export function paintStateChip(card, s, state) {
+  const stateChip = card.querySelector('.session-card-row .sess-state-chip');
+  const st = state.getSessionStatus?.(s);
+  const isLive = s.status === 'live' || s.status === 'tmux';
+  const waiting = isLive && !!(state._waitingSet?.().has(state._waitKeyOf ? state._waitKeyOf(s) : `${s.backend || 'claude'}:${s.backendSessionId || s.claudeSessionId || ''}`));
+  // Synthesize a display state so EVERY live session shows one at a glance: agent-declared wins; else a window that blinks for the person ⇒ needs-input,
+  // otherwise a live chat reads as "working". Row B-1c52: a terminal shows its program's own word, «waits for you» over a declared one while it stands, and
+  // "running" where nothing is known. Non-live shows nothing here (the connection badge already says stopped/external).
+  // STALE DECAY (shownOf): a stopped session's declared working/needs-input describes a process that no longer runs — drop it. Result-like
+  // states (done/review/blocked) persist on stopped cards but render dashed like derived ones.
+  const shown = shownStateOf(s, { status: st, blinks: waiting }), dstate = shown ? shown.state : null;
+  card._says = s.webuiMode === 'terminal' ? (s.says ? `${s.says.is}:${s.says.kind || ''}` : '') : undefined;
+  const staleResult = !isLive && !!dstate;
+  // Urgency defaults to 'normal' once a session has ANY state — so every such
+  // card carries an urgency for its background tint (#4/#5); the agent/user can
+  // still raise it. data-urgency drives the card background color.
+  const urg = st?.urgency || (dstate ? 'normal' : null);
+  if (urg && dstate) card.dataset.urgency = urg;
+  if (dstate) {
+    const meta = SESSION_STATE_META[dstate] || TERMINAL_STATE_META[dstate] || { label: dstate || tr('status'), color: 'var(--text-dim)' };
+    const mark = SESSION_URGENCY_META[st?.urgency]?.mark || '';
+    const derived = shown.derived; // synthesized by VibeSpace, not agent/user-declared
+    const label = meta.label + (mark ? ' ' + mark : '');
+    stateChip.style.display = '';
+    stateChip.style.setProperty('--chip-color', meta.color);
+    // Icon + text: the text shows on a wide sidebar, the icon-only when narrow
+    // (container query). data-tip gives the instant tooltip in icon mode.
+    stateChip.innerHTML = `<span class="chip-icon">${meta.icon || ''}</span><span class="chip-text">${escHtml(label)}</span>`;
+    stateChip.classList.toggle('sess-state-derived', derived || staleResult);
+    const declaredWords = st?.state ? `${tr('state: {state}', { state: (SESSION_STATE_META[st.state] || {}).label || st.state })}${st.urgency ? tr(' · urgency: {urgency}', { urgency: valueWord('urgency', st.urgency, tr) }) : ''}${st.reason ? ' — ' + shownText(st, st.reason) : ''}${staleResult ? tr(' (set before the session stopped)') : ''}${tr(' (set by {who}; click to change)', { who: st.setBy === 'agent' ? tr('the agent') : tr('you') })}` : '';
+    stateChip.dataset.tip = derived
+      ? tr('{state} — {activity} (observed by VibeSpace; the agent can set its own state with vibespace-status). Click to set manually.', { state: meta.label, activity: activityOf(shown) || (waiting ? tr('finished, waiting for you') : tr('active')) }) + (declaredWords ? ' · ' + declaredWords : '')
+      : declaredWords;
+    stateChip.classList.toggle('sess-state-urgent', st?.urgency === 'urgent');
+    stateChip.onclick = (e) => { e.stopPropagation(); state._showSessionStatusPopover?.(stateChip, s); };
+  }
+  return stateChip;
+}
 
 /** Inline SVG icon helper — returns an HTML string for a 12x12 stroked icon */
 const _s = (d, fill = false) => `<svg style="width:12px;height:12px;vertical-align:-2px" viewBox="0 0 16 16" fill="${fill ? 'currentColor' : 'none'}" stroke="${fill ? 'none' : 'currentColor'}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">${d}</svg>`;
@@ -414,48 +456,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
     }
     card.querySelector('.session-card-lines')?.appendChild(line);
   }
-  // Session status chip (agent-set via vibespace-status / user-set) — state
-  // color + urgency marks; click to adjust (overrides are relayed to the agent)
-  const stateChip = row.querySelector('.sess-state-chip');
-  {
-    const st = state.getSessionStatus?.(s);
-    const isLive = s.status === 'live' || s.status === 'tmux';
-    const sKey = `${s.backend || 'claude'}:${s.backendSessionId || s.claudeSessionId || ''}`;
-    const waiting = isLive && (state._waitingSet?.().has(sKey));
-    // Synthesize a display state so EVERY live session shows working/waiting/
-    // blocked at a glance: agent-declared wins; else OSC-idle ⇒ needs-input,
-    // otherwise a live session reads as "working". Non-live shows nothing here
-    // (the connection badge already says stopped/external).
-    // STALE DECAY: a stopped session's declared working/needs-input describes a
-    // process that no longer runs — drop it. Result-like states (done/review/
-    // blocked) persist on stopped cards but render dashed like derived ones.
-    const staleActive = !isLive && st?.state && (st.state === 'working' || st.state === 'needs-input');
-    const declared = staleActive ? null : (st?.state || null);
-    const dstate = declared || (isLive ? (waiting ? 'needs-input' : 'working') : null);
-    const staleResult = !isLive && !!declared;
-    // Urgency defaults to 'normal' once a session has ANY state — so every such
-    // card carries an urgency for its background tint (#4/#5); the agent/user can
-    // still raise it. data-urgency drives the card background color.
-    const urg = st?.urgency || (dstate ? 'normal' : null);
-    if (urg && dstate) card.dataset.urgency = urg;
-    if (dstate) {
-      const meta = SESSION_STATE_META[dstate] || { label: dstate || tr('status'), color: 'var(--text-dim)' };
-      const mark = SESSION_URGENCY_META[st?.urgency]?.mark || '';
-      const derived = !declared; // synthesized by VibeSpace, not agent/user-declared
-      const label = meta.label + (mark ? ' ' + mark : '');
-      stateChip.style.display = '';
-      stateChip.style.setProperty('--chip-color', meta.color);
-      // Icon + text: the text shows on a wide sidebar, the icon-only when narrow
-      // (container query). data-tip gives the instant tooltip in icon mode.
-      stateChip.innerHTML = `<span class="chip-icon">${meta.icon || ''}</span><span class="chip-text">${escHtml(label)}</span>`;
-      stateChip.classList.toggle('sess-state-derived', derived || staleResult);
-      stateChip.dataset.tip = derived
-        ? tr('{state} — {activity} (observed by VibeSpace; the agent can set its own state with vibespace-status). Click to set manually.', { state: meta.label, activity: waiting ? tr('finished, waiting for you') : tr('active') })
-        : `${tr('state: {state}', { state: meta.label })}${st.urgency ? tr(' · urgency: {urgency}', { urgency: valueWord('urgency', st.urgency, tr) }) : ''}${st.reason ? ' — ' + shownText(st, st.reason) : ''}${staleResult ? tr(' (set before the session stopped)') : ''}${tr(' (set by {who}; click to change)', { who: st.setBy === 'agent' ? tr('the agent') : tr('you') })}`;
-      stateChip.classList.toggle('sess-state-urgent', st?.urgency === 'urgent');
-      stateChip.onclick = (e) => { e.stopPropagation(); state._showSessionStatusPopover?.(stateChip, s); };
-    }
-  }
+  const stateChip = paintStateChip(card, s, state);
   // Transport truth chip (2.219.1, real confusion): a remote session whose
   // LOCAL wrapper is alive but whose host machine is unreachable showed a
   // plain LIVE card — it looked conversable while every input just queued.
