@@ -16,7 +16,6 @@ function create({ groups, update, append, changed = () => {}, held = () => false
   const typedIn = (session, rows = []) => { const u = Number(session && session._userInputAt) || 0; return session && ends.has(session) ? u > ends.get(session) : u > 0 || rows.some((r) => OWED.owed(r.m).some((x) => x.took < began)); };
   const howOf = (rec, session) => (ranWell(rec, session) ? null : (session && (session._turnPersonStop || session._promptStopReason === 'cancelled')) || (rec && rec.payload && rec.payload.type === 'turn_aborted') ? 'stopped' : 'failed');
   const stampOf = (rec) => { const t = rec && rec.timestamp ? (Number.isFinite(rec.timestamp) ? rec.timestamp : Date.parse(rec.timestamp)) : NaN; return Number.isFinite(t) ? t : null; };
-  const clip = (s) => { if (Buffer.byteLength(s, 'utf-8') <= textMax - 8) return { text: s }; let n = Math.min(s.length, textMax - 8); while (Buffer.byteLength(s.slice(0, n), 'utf-8') > textMax - 8) n = Math.floor(n * 0.9); return { text: s.slice(0, n).replace(/[\uD800-\uDBFF]$/, '') + '…', cut: true }; };
 
   /** The end of a turn of `cid` (src/server/conversation-deliver.js onTurnEnd). `rec`: the record that ended it */
   async function turnEnded(cid, session, rec = null) {
@@ -28,7 +27,7 @@ function create({ groups, update, append, changed = () => {}, held = () => false
       const lines = [], rows = OWED.rowsOf(gr.groups, cid, at), touched = [];   // (asked anew, inside the write: what a turn took in is on the rows by now)
       for (const d of OWED.settle(rows, { how, words, typed, endAt })) {
         const { group, m } = rows.find((r) => r.id === d.id); let rec2 = null;
-        if (d.to === 'room') { const said = clip(words.text); rec2 = await append(group, { author: m.member, text: said.text, raw: { kind: 'message', words: true, ...(words.id ? { card: words.id } : {}), ...(said.cut ? { cut: true } : {}) } }); lines.push(rec2); }
+        if (d.to === 'room') { const said = OWED.clipped(words.text, textMax); rec2 = await append(group, { author: m.member, text: said.text, raw: { kind: 'message', words: true, ...(words.id ? { card: words.id } : {}), ...(said.cut ? { cut: true } : {}) } }); lines.push(rec2); }
         OWED.apply(m, d, rec2 && rec2.at); touched.push(d.id);
       }
       return { groups: [...new Set(touched)], lines };

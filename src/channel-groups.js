@@ -319,13 +319,13 @@ function recordsNow(group, recs) {
  *  row, the new id's, with its own mode; the frames handed to the other one are its own now, and so are its names. EVERY MESSAGE IS REPORTED TO IT ONCE: the row goes on from
  *  the place its reports reach without a gap, the two taken together, and `had` names each stretch behind that place which one of them was already handed. `unheard` = the stretches
  *  a place passed though neither was handed them (one of the two there for what names it alone: the engine reads them off the log): they wait for the row, as they did for the other one.
- *  A pair of the two is a pair no more: archived, its log stays. No record is written. → true where the group named `from` */
-function memberGoesOn(group, from, to, unheard = []) {
+ *  A pair of the two is a pair no more: archived, its log stays. No record is written. `when`: the hour of the change, for the place of ONE MEMBER ALONE (`alone`, row B-5418): what is said there stands in its chat, and the last line of this log may be days older. → true where the group named `from` */
+function memberGoesOn(group, from, to, unheard = [], when = 0) {
   if (!group || !isCid(from) || !isCid(to) || from === to || !Array.isArray(group.members)) return false;
   const m = memberOf(group, from), kept = m && memberOf(group, to), at = Number(group.lastAt) || Number(group.createdAt) || 0; let named = false;
   const put = (o, k) => { if (o && typeof o === 'object' && o[k] === from) { o[k] = to; named = true; } };
   if (m) {
-    const row = kept || m, names = [...wasOf(row), ...(kept ? wasOf(m) : []), [from, at]].sort((a, b) => a[1] - b[1]);
+    const row = kept || m, names = [...wasOf(row), ...(kept ? wasOf(m) : []), [from, group.alone && when > at ? when : at]].sort((a, b) => a[1] - b[1]);
     const list = names.filter(([id, t], i) => !names.some(([id2, t2], j) => j > i && id2 === id && t2 === t)).slice(-WAS_MAX);
     if (kept) {
       const frames = (x) => (Array.isArray(x.queued) ? x.queued : []).filter(Boolean), more = frames(m).filter((q) => !frames(row).some((p) => Number(p.upTo) === Number(q.upTo)));
@@ -365,7 +365,7 @@ function validateGroup(g) {
   if (!Number.isFinite(g.createdAt) || g.createdAt <= 0) return err('bad-request', 'createdAt is an epoch ms');
   if (!(g.team === undefined || g.team === null || (typeof g.team === 'string' && g.team && !g.pair))) return err('bad-request', 'team is the id of a Task Group, and no direct group has one');
   if (!(g.person === undefined || (typeof g.person === 'boolean' && !g.team))) return err('bad-request', 'person says whether the user is in a group that a team made among itself');
-  if (!(g.alone === undefined || (typeof g.alone === 'string' && g.alone && !g.team && !g.pair && g.person === undefined && Array.isArray(g.members) && g.members.length === 1))) return err('bad-request', 'alone is the id of a Task Group, and one member alone is in such a group');
+  if (!(g.alone === undefined || (typeof g.alone === 'string' && g.alone && !g.team && !g.pair && g.person === undefined && Array.isArray(g.members) && g.members.length === 1 && Number.isFinite(g.since)))) return err('bad-request', 'alone is the id of a Task Group, one member alone is in such a group, and since says from when on');
   if (!Array.isArray(g.members) || (g.members.length > MEMBER_MAX && !g.team)) return err('too-many-members', `a group holds at most ${MEMBER_MAX} members`);
   const seen = new Set();
   for (const m of g.members) {

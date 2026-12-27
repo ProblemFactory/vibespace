@@ -34,6 +34,9 @@ function tookIn(m, upTo, t) { for (const x of askedOf(m)) if (x.at <= upTo && !N
 /** A LINE OF ITS OWN in that group: to the person where it names nobody (naming a member it speaks to that one). It answers whatever it took in, and is a report */
 function spoke(m, rec) { if (!m || (Array.isArray(rec.mentions) && rec.mentions.length)) return; keep(m, askedOf(m).filter((x) => !Number.isFinite(x.took))); delete m.wordsOnly; if (m.answers > 1) m.answers -= 1; else delete m.answers; }
 
+/** …no longer than a message may be → { text, cut? } */
+function clipped(s, max) { if (Buffer.byteLength(s, 'utf-8') <= max - 8) return { text: s }; let n = Math.min(s.length, max - 8); while (Buffer.byteLength(s.slice(0, n), 'utf-8') > max - 8) n = Math.floor(n * 0.9); return { text: s.slice(0, n).replace(/[\uD800-\uDBFF]$/, '') + '…', cut: true }; }
+
 /** THE LAST WORDS OF A TURN, as every chat's list holds them, whatever the program: the newest text of the agent from `since` on, none that came later than `until` → { text, ts, id } | null */
 function lastWords(cards, { since = 0, until = Infinity } = {}) {
   const list = Array.isArray(cards) ? cards : [];
@@ -76,4 +79,4 @@ const tellWordsOnly = (rooms) => (rooms.length ? `In ${listed(rooms)} the user h
 /** the rows of this member, in the groups where the person wrote to it → [{ id, m, group }] */
 const rowsOf = (groups, cid, at) => Object.values(groups || {}).filter((g) => g && !g.archivedAt && ofOneTeam(g)).map((group) => ({ id: group.id, group, m: memberOf(group, cid) || memberOf(group, memberNow(group, cid, at)) })).filter((r) => r.m && (askedOf(r.m).length || r.m.wordsOnly));
 
-module.exports = { ENDS, ANSWERS_MAX, ASKED_MAX, askedOf, owed, whomAsks, note, tookIn, spoke, lastWords, settle, apply, tellOwed, tellWordsOnly, rowsOf };
+module.exports = { ENDS, ANSWERS_MAX, ASKED_MAX, askedOf, owed, whomAsks, note, tookIn, spoke, clipped, lastWords, settle, apply, tellOwed, tellWordsOnly, rowsOf };

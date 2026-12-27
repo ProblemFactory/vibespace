@@ -127,7 +127,7 @@ function livenessReader({ liveSessions = () => [], readUserState = () => ({}), c
   return reader;
 }
 
-function create({ indexSteps = false, app, dataDir, lineageOf = null, groupsNow = null, bcastAll = () => {}, now = () => Date.now(), env = process.env, integrations = null, userTodos = null, deliver = null, serverSetting = () => undefined, liveSessions = () => [], rosterFingerprint = null, rosterRead = null, teamOf = () => null, teamsNow = () => [], leadNow = () => null, memberKey = () => null, speaksFirst = () => null, startMember = null, sweepGapMs = 5000, transcriptIndex = null, readUserState = () => ({}), convIndex = () => null, groupSetting = () => 'none', authEnabled = () => false, publicUrl = () => null, getMounts = () => null, sessions = () => null, sessionMeta = () => null, onGroupsPending = () => {}, decisionEngine = null, serverNotice = null, bootStep = null } = {}) {   // serverNotice: r5809 — a call under the hour is shown
+function create({ indexSteps = false, app, dataDir, lineageOf = null, groupsNow = null, bcastAll = () => {}, now = () => Date.now(), env = process.env, integrations = null, userTodos = null, deliver = null, serverSetting = () => undefined, liveSessions = () => [], rosterFingerprint = null, rosterRead = null, teamOf = () => null, teamsNow = () => [], leadNow = () => null, memberKey = () => null, speaksFirst = () => null, startMember = null, sweepGapMs = 5000, transcriptIndex = null, readUserState = () => ({}), convIndex = () => null, groupSetting = () => 'none', authEnabled = () => false, publicUrl = () => null, getMounts = () => null, sessions = () => null, transcriptsOf = () => null, chatPlaceOf = async () => null, sessionMeta = () => null, onGroupsPending = () => {}, decisionEngine = null, serverNotice = null, bootStep = null } = {}) {   // serverNotice: r5809 — a call under the hour is shown
   if (!app) throw new Error('channels-wiring: app is required');
   if (!dataDir) throw new Error('channels-wiring: dataDir is required');
   // lane roster-per-pass: THE live roster, built ONCE per pass for every reader below — the channels engine (access,
@@ -275,7 +275,9 @@ function create({ indexSteps = false, app, dataDir, lineageOf = null, groupsNow 
   const touches = createTouches({ sessions, broadcast: (msg) => bcastAll(msg), metaStore: sessionMeta, now,
     accountOf: (id) => { const r = channels.adapterRecords().adapters.find((a) => a.id === id); if (!r) return null; let glyph = null; try { glyph = channels.registry.capsOf(r.kind).glyph || null; } catch { glyph = null; } return { label: r.label || r.id, kind: r.kind || null, glyph }; },
     nameOf: (adapterId, convId) => channels.conversationName(adapterId, convId) });   // B-c127: a touch names its conversation by THE NAME LADDER
-  channelsRoutes.setup({ getEngine: () => channels, getGroups: () => groups, authEnabled, getTouches: () => touches });
+  // row B-5418: the person's talk with one member of a team, read from that member's own chat
+  const privateRooms = require('./private-rooms.js').create({ aloneAt: groups.aloneAt, readGroup: groups.readPage, sessions: () => sessions() || new Map(), placeOf: chatPlaceOf, transcripts: transcriptsOf(), warn: (m) => console.warn(m) });
+  channelsRoutes.setup({ getEngine: () => channels, getGroups: () => groups, getPrivateRooms: () => privateRooms, authEnabled, getTouches: () => touches });
   webhookRoutes.setup({ getEngine: () => channels, dataDir, serverSetting, now });
   app.use(webhookRoutes.router);
   app.use(channelsRoutes.router);

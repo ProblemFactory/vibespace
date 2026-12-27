@@ -34,11 +34,12 @@ function settled(room, team, { at, make = () => null, nameOf = () => null } = {}
   return { group: { ...room, name, archivedAt: null, members: [...stays, ...entered.map((member) => memberRow(member, { at: from, invitedBy: null, name: called(member) }))] }, entered, left };
 }
 
-/** …and the small one of the member `cid`, by the same words. Out of the team, or the team put away: it is archived, and what was said there stays */
-function settledAlone(room, team, cid, { at, make = () => null, nameOf = () => null } = {}) {
+/** …and the small one of the member `cid`, by the same words. Out of the team, or the team put away: it is archived, and what was said there stays. It keeps by which program the chat is (`backend`) and from when on the talk in it is of the team (`since`, 0: from its
+ *  first word), for its reader (src/server/private-rooms.js) also when the member has left: what was said to it before it came into the team is none of the team's */
+function settledAlone(room, team, cid, { at, make = () => null, nameOf = () => null, backendOf = () => null, sinceOf = () => at } = {}) {
   const here = !!team && !team.away && isCid(cid) && (team.members || []).includes(cid), name = here ? cleanName(nameOf(cid) || '') || (room && room.name) || cid.slice(0, 8) : null;
   if (!here) return room && !room.archivedAt ? { group: { ...room, archivedAt: at }, entered: [], left: [] } : null;
-  if (!room) return { group: { id: make(), name, alone: team.id, createdBy: OWNER, createdAt: at, pair: null, members: [memberRow(cid, { at, invitedBy: null, name, notify: 'mute' })], archivedAt: null, lastAt: at, lastText: '' }, entered: [], left: [] };
+  if (!room) return { group: { id: make(), name, alone: team.id, backend: backendOf(cid), since: sinceOf(cid, team.id), createdBy: OWNER, createdAt: at, pair: null, members: [memberRow(cid, { at, invitedBy: null, name, notify: 'mute' })], archivedAt: null, lastAt: at, lastText: '' }, entered: [], left: [] };
   return room.archivedAt || room.name !== name ? { group: { ...room, name, archivedAt: null, members: [{ ...room.members[0], name }] }, entered: [], left: [] } : null;
 }
 /** where the member `cid` of that team reports to the person alone, or null */

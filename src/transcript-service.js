@@ -1303,7 +1303,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     catch (e) { if (e && e.code === 'transcript_reader_restarting') refused = e; else unreadable = readRefusal(e); }   // row B-422c: the reader's refusal carried to the route, never «no gap»; E1: an unreadable transcript is a cause too, never «no gap»
     const causes = { ...(refused ? { refused } : {}), ...(unreadable ? { unreadable } : {}) };
     if (!fp) return { ...causes, gap: null, fp: null, hostFetchError: hostFetchError || (r.held ? 'nobody looked at its machine' : unanswered ? `its machine did not answer its last fetch (${unanswered})` : null), hostFetchCause: r.held ? NOT_LOOKED : unanswered || (hostFetchError ? 'unreachable' : null) };
-    return { gap, fp, hostFetchError, ...causes };
+    return { gap, fp, hostFetchError, ...(r.held ? { hostFetchCause: NOT_LOOKED } : {}), ...causes };   // row B-0577: …and of the copy that is here, too: nobody looked whether it still says what the machine has
   }
 
   /** Normalize one raw line-range slab (subagent records dropped to match the

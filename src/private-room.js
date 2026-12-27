@@ -1,0 +1,79 @@
+'use strict';
+// THE TALK OF THE PERSON WITH ONE MEMBER OF A TEAM (row B-5418, 主开发 r18284 / r18288: the owner's yes; lane bl-design). PURE (CJS). It is a VIEW, never a second copy: what the person typed in that member's own chat, the last words of each such turn, and what the
+// member reported to the person alone (the lines of its small group: src/team-room.js `alone`). Read by src/server/private-rooms.js from the chat's list in memory, or from its file; nothing of it is kept.
+//
+// WHAT IS NOT TALK: a command (/compact), a line run in the program's shell, a continue after a limit, whatever another conversation or a job sent, VibeSpace's own notes. Who typed a card is the tree's one verdict (src/assistant-note.js personRow).
+// WHICH WORDS ANSWER WHAT THE PERSON TYPED: the newest text of the agent before the next card in a person's place that begins something else. A note of VibeSpace's that follows words ends them (the reminder at a turn's end asks for bookkeeping, and what is
+// said behind it is no answer); one that comes before any words does not, nor does a continue, a summary, or the context a program adds by itself. Where that leaves none, none is shown: words are left out sooner than laid under the wrong line.
+const { personRow, userNoteOf } = require('./assistant-note.js');
+const { parseReply } = require('./inbox-reply-text.js');
+const { isTextCard } = require('./text-window.js');
+
+const TURNS_MAX = 50;      // turns of the person's a page
+const NEAR = 40, FAR = 200;   // lines of a file read from a turn's end for its last words: first, and once more where none stood there
+const SAME_MS = 10 * 60e3;   // how far two clocks may be apart on one and the same line
+
+const textOf = (m) => (Array.isArray(m.content) ? m.content : []).filter((b) => b && b.type === 'text' && typeof b.text === 'string').map((b) => b.text).join('\n\n').trim();
+/** what the person typed on this card → { text, quote? (of the question it answers), pictures? } | null: none of a person's talk */
+function typedOn(m) {
+  if (!m || m.role !== 'user' || m.rewound) return null;
+  const who = personRow(m); if (!who.person || who.why === 'command') return null;
+  const raw = textOf(m), ans = who.why === 'tray-answer' ? parseReply(raw) : null, pictures = (Array.isArray(m.content) ? m.content : []).filter((b) => b && b.type === 'image').length, text = ans ? ans.reply.trim() : raw;
+  return text || pictures ? { text, ...(ans && ans.quote ? { quote: ans.quote } : {}), ...(pictures ? { pictures } : {}) } : null;
+}
+/** a card in a person's place that nobody typed: does it end what was open? 'no' (it is passed over), 'words' (it ends the words where there are some), 'stopped', 'yes' */
+function endsBy(why, own = false) { return why === 'note' ? 'words' : why === 'interrupt' ? 'stopped' : ['auto-resume', 'compact', 'attachment'].includes(why) || (why === 'notification' && own) ? 'no' : 'yes'; }
+const endOf = (m) => { if (userNoteOf(m)) return 'words'; if (m.synthetic && m.startsTurn === false) return 'no';   // (the program's line beside a picture, a skill's text)
+  const who = personRow(m); return who.person ? 'yes' : endsBy(who.why, m.originKind === 'program-note'); };
+
+/** A CHAT'S LIST, as all four programs fill it → its turns that the person began, the oldest first: [{ at, card, text, quote?, pictures?, said: { text, at, card } | null, until: when something else began (Infinity: nothing yet), stopped? }] */
+function turnsOf(cards) {
+  const out = []; let open = null, shut = false;
+  const end = (at, how) => { if (open) { open.until = at; if (how) open.stopped = true; } open = null; shut = false; };
+  for (const c of Array.isArray(cards) ? cards : []) {
+    const at = Number(c && c.ts); if (!c || !Number.isFinite(at)) continue;
+    if (c.role === 'user') {
+      if (!c.content || (Array.isArray(c.content) && c.content.some((b) => b && b.type === 'tool_result'))) continue;
+      const t = typedOn(c); if (t) { end(at); out.push(open = { at, card: c.id || null, ...t, said: null, until: Infinity }); continue; }
+      const how = endOf(c); if (how === 'yes' || how === 'stopped') end(at, how === 'stopped'); else if (how === 'words' && open && open.said) shut = true;
+    } else if (open && !shut && c.role === 'assistant' && isTextCard(c)) { const text = textOf(c); if (text) open.said = { text, at, card: c.id || null }; }
+  }
+  return out;
+}
+/** …the last words among some cards alone (a stretch of a file) */
+function wordsIn(cards) { for (let i = (cards || []).length - 1; i >= 0; i--) { const c = cards[i], text = c && c.role === 'assistant' && isTextCard(c) ? textOf(c) : ''; if (text) return { text, at: Number(c.ts) || 0, card: c.id || null }; } return null; }
+
+/** THE SAME OF A FILE, by its map of turns (src/transcript-service.js fullTurnmap: [{ line, ts, note?, other?, isCompact? }]) → the turns a person may have typed, the newest first, between `since` and `before`: [{ line, at, until, stopped?,
+ *  ends: [the lines at which words may end, in the order they are looked for] }]. `total`: the file's lines */
+function stretches(rows, { total, since = 0, before = Infinity } = {}) {
+  const out = []; let open = null; const end = (r, how) => { if (open) { open.ends.push(r ? r.line : total); open.until = r ? Number(r.ts) || open.at : Infinity; if (how) open.stopped = true; } open = null; };
+  for (const r of rows || []) {
+    const how = r.note ? 'words' : r.isCompact ? 'no' : r.other ? endsBy(r.other) : 'typed';
+    if (how === 'typed') { end(r); open = { line: r.line, at: Number(r.ts) || 0, until: Infinity, ends: [] }; out.push(open); }
+    else if (how === 'words') { if (open) open.ends.push(r.line); } else if (how !== 'no') end(r, how === 'stopped');
+  }
+  end(null); return out.filter((t) => t.at >= since && t.at < before).reverse();
+}
+/** THE FILE'S TURNS ABOVE A CHAT'S LIST, both the newest first, without those the list has itself: the program, or another machine's clock, may stamp the very same line a little earlier than this hub did. Told by their words, in their order */
+function above(own, rest) {
+  const same = (a, b) => a.text === b.text && Math.abs(a.at - b.at) < SAME_MS;
+  for (let k = Math.min(own.length, rest.length); k > 0; k--) if (rest.slice(0, k).every((t, i) => same(t, own[own.length - k + i]))) return rest.slice(k);
+  return rest;
+}
+/** …and which lines are read for one end, the nearest first → [[from, to), …]. `after`: the line behind which they lie */
+function looksFor(after, end) { const near = Math.max(after + 1, end - NEAR), far = Math.max(after + 1, end - FAR); return [[near, end], [far, near]].filter(([a, b]) => b > a); }
+
+/** ONE PAGE, the oldest first, in the form of a group's records. `turns`: whatever sources were read, `reports`: the records of the small group; each `{ list, floor }`, whole down to `floor` (-Infinity: nothing stands before it). Nothing older than what BOTH hold is shown,
+ *  for a page with a hole in it says that nothing was said there. A turn in which the member reported there shows the report, and its last words `behind` a press. → { records, more, next: what the next page is asked `before` } */
+function page({ turns, reports, before = Infinity, person, member }) {
+  const floor = Math.max(turns.floor, reports.floor), out = [];
+  const line = (id, at, author, text, raw) => ({ id, vendorId: id, at, author, text, mentions: [], raw: { kind: 'message', chat: true, ...raw } });
+  for (const t of turns.list) {
+    out.push(line(`pt-${t.at.toString(36)}`, t.at, person, t.text, { ...(t.card ? { card: t.card } : {}), ...(t.quote ? { quote: t.quote } : {}), ...(t.pictures ? { pictures: t.pictures } : {}), ...(t.cut ? { cut: true } : {}), ...(t.stopped && !t.said ? { stopped: true } : {}) }));
+    if (t.said) out.push(line(`pw-${t.at.toString(36)}`, Math.max(t.said.at, t.at), member, t.said.text, { words: true, ...(t.said.card ? { card: t.said.card } : {}), ...(t.said.cut ? { cut: true } : {}), ...(t.stopped ? { stopped: true } : {}), ...(reports.list.some((r) => r.at >= t.at && r.at < t.until) ? { behind: true } : {}) }));
+  }
+  const records = [...out, ...reports.list].filter((r) => r.at >= floor && r.at < before).sort((a, b) => a.at - b.at);
+  return { records, more: floor > -Infinity, next: floor > -Infinity ? floor : null };
+}
+
+module.exports = { TURNS_MAX, typedOn, turnsOf, wordsIn, stretches, above, looksFor, page };

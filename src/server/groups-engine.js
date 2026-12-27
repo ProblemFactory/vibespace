@@ -466,6 +466,8 @@ function create({
   }
   /** what stands of such a start, on the member's row: told while it is not running, or runs and was not told */
   const startOf = (g, cid) => { const s = roomStarts.of(g.id, cid); return s && (s.state === 'starting' || s.started || !sessionOf(cid)) ? { start: s } : {}; };
+  /** …and what its reader needs of one (src/server/private-rooms.js): the ids of its chat, the newest first, each with the time from which on it is another conversation's → { id, backend, member, name, since, ids: [[conversation id, until]] } | null: it is none */
+  const aloneAt = (ref) => { const g = G.isGroupId(String(ref || '')) ? getGroup(String(ref)) : null, m = g && g.alone ? g.members[0] : null; return m ? { id: g.id, backend: g.backend || 'claude', member: m.member, name: displayName(g, m.member), since: Number(g.since) || 0, ids: [[m.member, Infinity], ...G.wasOf(m).filter(([id]) => id !== m.member).reverse()] } : null; };
   const listed = (is) => inPass(() => Object.values(all()).filter((g) => !!g.alone === is).map((g) => ({ ...view(g), unread: ownerUnread(g) })).sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0)));
   const list = () => listed(false), aloneList = () => listed(true);   // row B-5418: where a member of a team reports to the person alone is no group among the others (src/team-room.js); a page of before never hears of them
   const pendingChanged = () => { try { onPending(); } catch (e) { log.warn && log.warn('[groups] pending hook failed:', e && e.message); } };
@@ -2023,12 +2025,14 @@ function create({
    *  neither closed nor opened anew. WHO LEFT IS SAID IN THE LOG, for a message's line reads there that somebody was gone (the model's departuresAfter); not twice: an archived one's end is said already.
    *  A member that came in is said nowhere, and nobody is woken by any of it */
   const calledNow = (cid) => { const s = sessionOf(cid); return s ? s.name || null : savedName(cid); };
+  const begunIn = new Map();   // window id → the team it was opened in before it had a conversation: all that is said in it is of that team
   async function settleRooms() {
-    const teams = teamsNow(); if (!teams || !inPass(() => ROOM.due(all(), teams, { at: now(), nameOf: calledNow })).length) return { rooms: [] };
+    const teams = teamsNow(); for (const t of teams || []) for (const w of t.windows || []) begunIn.set(w, t.id);
+    if (!teams || !inPass(() => ROOM.due(all(), teams, { at: now(), nameOf: calledNow })).length) return { rooms: [] };
     const rooms = [], recs = [];
     await store.groups.update(async (gr) => {
       for (const x of ROOM.due(gr.groups, teams, { at: now(), nameOf: calledNow })) {
-        const how = { at: now(), nameOf: calledNow, make: () => { let id; do { id = G.newGroupId(rand()); } while (gr.groups[id]); return id; } }, stood = x.room ? gr.groups[x.room] : null, s = x.alone ? ROOM.settledAlone(stood, x.to, x.alone, how) : ROOM.settled(stood, x.to, how), g = s.group, was = gr.groups[g.id];
+        const how = { at: now(), nameOf: calledNow, backendOf: (cid) => String(memberKey(cid) || '').split(':')[0] || null, sinceOf: (cid, team) => { const s = sessionOf(cid); return s && s.webuiId && begunIn.get(s.webuiId) === team ? 0 : now(); }, make: () => { let id; do { id = G.newGroupId(rand()); } while (gr.groups[id]); return id; } }, stood = x.room ? gr.groups[x.room] : null, s = x.alone ? ROOM.settledAlone(stood, x.to, x.alone, how) : ROOM.settled(stood, x.to, how), g = s.group, was = gr.groups[g.id];
         gr.groups[g.id] = g; rooms.push(g.id); if (!was) ownerSaw(gr, g);
         for (const cid of s.left) {
           if (endedOf(cid)) continue;
@@ -2104,8 +2108,10 @@ function create({
   }
   /** one change, in the groups' file and in what this process holds by the id → in how many groups */
   function goesOn(gr, from, to) {
+    const c = ids ? ids.all().changes.filter((x) => x.from === from && x.to === to).pop() : null, small = Object.values(gr.groups).filter((g) => g.alone && G.memberGoesOn(g, from, to, [], c ? c.at : now())).map((g) => g.id);   // row B-5418: the talk with one member alone, by the hour of the change
     const moved = Object.values(gr.groups).filter((g) => G.memberGoesOn(g, from, to, unheardOf(g, from, to))).map((g) => g.id);
     const pace = store.pace.live(), next = G.paceGoesOn(pace, from, to); if (next) store.pace.set(next);
+    moved.push(...small);
     for (const [k, xs] of [...onWay]) if (xs[0] && xs[0].member === from) { onWay.delete(k); for (const x of xs) x.member = to; const k2 = xs[0].gid + '|' + to; onWay.set(k2, [...(onWay.get(k2) || []), ...xs].slice(-200)); }
     if (orphanQueued.has(from)) { orphanQueued.set(to, [...(orphanQueued.get(to) || []), ...orphanQueued.get(from)]); orphanQueued.delete(from); }
     for (const gid of moved) forgetCounts(gid, [from, to]);
@@ -3114,6 +3120,7 @@ function create({
     waitingReads: ['refused', 'sync', 'refused while paused (no allow row): the reading counters only'],
     list: ['refused', 'sync', 'the owner’s / an agent’s group list — an empty list would read as «no groups»'],
     aloneList: ['refused', 'sync', 'where the members of teams report to the person alone — an empty list would read as «nothing was said»'],
+    aloneAt: ['refused', 'sync', 'whose small room it is — null would read as «it is none»'],
     listFor: ['refused', 'sync', 'an agent’s groups — an empty list would read as «you are in no group»'],
     markRead: ['refused', 'async', 'a read mark: a groups.json write'],
     liveRoster: ['allow', 'sync', 'the live sessions (not a held family): the same answer held or not'],
@@ -3162,7 +3169,7 @@ function create({
     pausedState: () => (groupsPaused() ? { code: 'store-blocked', error: groupsPausedWords(), held: store.heldOf(GROUP_FAMILIES) } : null),
     onConversationEnded, onConversationRevived, conversationMoved, standsAs, sweepEnded, settleRooms, endedOf, endedRefusal,
     readWaiting, waitingReads: () => waitReads,   // lane queued-is-not-woke laws 2 + 3, shape C: the reading (src/server/wait-watch.js)
-    list, aloneList, listFor, markRead, liveRoster, pacerFor, noteRoster, get: (id) => { const g = getGroup(id); return g ? view(g, null) : null; }, resolveGroup, resolveMember, resolveTarget, reach,
+    list, aloneList, aloneAt, listFor, markRead, liveRoster, pacerFor, noteRoster, get: (id) => { const g = getGroup(id); return g ? view(g, null) : null; }, resolveGroup, resolveMember, resolveTarget, reach,
     sharesGroup, dispatchLedger,   // lane worker-dispatch verify r1 ④ / ②
     create: createGroup, invite, leave: (o) => remove({ ...o, kick: false }), kick: (o) => remove({ ...o, kick: true }),
     rename: renameGroup, archive: archiveGroup, setPerson, setNotify, post, report, sendToAgent, findPair, findOrCreatePair, wake: wakeOrPark, readPage, logsReady, takeBack, ownUnread, takenBackWhole, talkIn, clearMessages, clearedCopies, clearedCopiesAsync,

@@ -27,6 +27,7 @@ const express = require('express');
 const { contentDisposition } = require('../file-disposition.js');   // lane-raw-filename: THE Content-Disposition builder
 const { fileReader } = require('../server/file-reply.js');   // r11123: THE train's one reader of a file into a reply — a refusal carries no header of the body it did not send
 const { personVerdict } = require('./vault.js');   // lane wake-approve-card: THE person verdict (a request is decided by a click)
+const { pressOfReq } = require('./vault.js');   // row B-1bcc: whose act a page's request is on another machine
 const { deliveryModeOf, grainStamp } = require('../channel-filter.js');   // lane wake-approve-card r2: THE one reader of a watcher row's delivery
 const router = express.Router();
 
@@ -1696,6 +1697,7 @@ router.get('/api/channel-groups/:id/messages', async (req, res) => {
   try {
     forHost(req);
     const before = req.query.before !== undefined && req.query.before !== '' ? Number(req.query.before) : null;
+    const own = ctx.getPrivateRooms ? await ctx.getPrivateRooms().read({ group: req.params.id, before, limit: Number(req.query.limit) || 50, by: pressOfReq(req), press: req.query.press === '1' }) : null; if (own) return groupReply(res, own);   // row B-5418: where a member of a team reports to the person alone, the talk in its chat stands beside it
     groupReply(res, await groupsEngine().readPage({ by: OWNER, group: req.params.id, before, limit: Number(req.query.limit) || 50 }));
   } catch (e) { fail(res, e); }
 });
