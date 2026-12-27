@@ -467,8 +467,13 @@ function noteWritten(file, text, { replace = false } = {}) {
   if (KEPT_SIDE_RE.test(path.basename(String(file)))) keepSide(path.resolve(String(file)), String(text));   // B-54e3 U1b: a window file just written is what its readers are handed from now on (readSidecar)
   for (const fn of _onWritten) { try { fn(file, text, { replace }); } catch { } }
 }
-function atomicWrite(file, text, { replace = false } = {}) {
-  fs.writeFileSync(file + '.tmp', text);
+function atomicWrite(file, text, { replace = false, made = false } = {}) {
+  try { fs.writeFileSync(file + '.tmp', text); } catch (e) {
+    // THE FOLDER IS MADE WHERE A WRITE FINDS IT GONE (B-574d U2a, 主开发 r18497), not asked for before each: every call here is one the hub's loop waits for
+    if (made || !e || e.code !== 'ENOENT') throw e;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    return atomicWrite(file, text, { replace, made: true });
+  }
   fs.renameSync(file + '.tmp', file);
   noteWritten(file, text, { replace });
 }
@@ -1065,7 +1070,6 @@ function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, s
   }
   quotaModel.keepWindowMarks(out, storedObj, seenResets, { replace: !!replace });
   try {
-    fs.mkdirSync(cacheDir, { recursive: true });
     atomicWrite(file, JSON.stringify(out), { replace });
   } catch (e) {
     return { ok: false, why: 'write failed: ' + e.message, code: (e && e.code) || null, writeFailed: true };   // F4: its code, for the replay's journal line; r12634 M1: a STORAGE answer (the replay keeps it at the head)
@@ -1111,7 +1115,6 @@ function writeReading({ cacheDir, key, set, extras = null, source = null, family
 function writeSidecar(cacheDir, name, payload) {
   if (/\.json$/.test(String(name))) throw new Error('a usage-cache sidecar must not end in .json — every scanner would pick it up');
   try {
-    fs.mkdirSync(cacheDir, { recursive: true });
     atomicWrite(path.join(cacheDir, name), typeof payload === 'string' ? payload : JSON.stringify(payload));
     return true;
   } catch { return false; }

@@ -1,0 +1,120 @@
+#!/usr/bin/env node
+// test-usage-writer-sites — WHAT A USAGE READING COSTS THE HUB'S LOOP (row B-574d, 主开发 r18249 / r18497, lane lg-store-writes). An account's reading lies in one
+// file of data/usage-cache; whoever learns of a limit writes it there, and while a call to that folder runs no page answers and no key is echoed. COUNTS, in-process:
+//   ① every synchronous call on the folder while the REAL roads run over a throwaway one: a turn's limit report, a limit that is met and its banner (the REAL
+//     engine), the same report for an account with two files, a wall in an agent's stream, a Codex report. EXACT: a call more is red, a call less is
+//     told here. RED: the folder asked for before each write, as it was until 2.369.463, and one more look at the file
+//   ② every place in src/ that hands a reading to the writer, asks the file for what stands in it, or writes a window's file, a row a module: the numbers only fall
+// Run: node scripts/test-usage-writer-sites.mjs
+import './scratch.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { checker } from './lib/check.mjs';
+import { stripComments } from './reach-model.mjs';
+import { REPO, read, sleep, quietly, scene, diskBack } from './lib/payer-world.mjs';
+
+const require = createRequire(import.meta.url);
+const { ok, report } = checker();
+const CAP = require(path.join(REPO, 'src/rate-limit-capture.js')), UW = require(path.join(REPO, 'src/usage-cache-write.js')), WALLS = require(path.join(REPO, 'src/server/stream-wall.js'));
+const sec = () => Math.floor(Date.now() / 1000), WEEK = sec() + 4 * 86400, FIVE = sec() + 7200;
+
+// ── ① THE CALLS ──
+/** every synchronous call of the runtime on `dir` while `fn` runs, in order: what it is and what of the folder it names (a call the runtime makes inside another is that other one) */
+function callsOn(dir, fn) {
+  const was = {}, out = [], who = [], fds = new Set(); let depth = 0;
+  const asker = () => { const l = String(new Error().stack).split('\n').slice(2).find((x) => /\/src\//.test(x) && !/usage-cache-write|run-reads/.test(x)); const m = l && /at (?:Object\.)?([\w.$]+) /.exec(l); return m ? m[1] : '?'; };
+  const of = (p) => { const s = typeof p === 'number' ? (fds.has(p) ? dir + '/an open one' : '') : String(p instanceof URL ? p.pathname : p); if (s !== dir && !s.startsWith(dir + path.sep)) return null; const b = path.basename(s);
+    return s === dir ? 'the folder' : /\.tmp$/.test(b) ? 'the text beside' : /^\.(?:window|apiwin)-/.test(b) ? 'a window file' : /^__models__/.test(b) ? 'the models list' : /\.json$/.test(b) ? 'the reading' : b; };
+  for (const n of Object.keys(fs)) if (/Sync$/.test(n) && typeof fs[n] === 'function') {
+    was[n] = fs[n];
+    fs[n] = Object.assign(function (...a) { const at = depth ? null : of(a[0]); if (at) { out.push(`${n.replace(/Sync$/, '')} ${at}`); who.push(asker()); } depth++; try { const r = was[n].apply(fs, a); if (at && n === 'openSync') fds.add(r); return r; } finally { depth--; } }, was[n]);
+  }
+  try { return { value: quietly(fn), calls: Object.assign(out, { who }) }; } finally { for (const [n, f] of Object.entries(was)) fs[n] = f; }
+}
+const put = (dir, key, o) => fs.writeFileSync(path.join(dir, `${key}.json`), JSON.stringify(o));
+const stored = (org) => ({ fetchedAt: Date.now() - 60e3, source: 'on-demand', fiveHour: { utilization: 0.2, resetsAt: FIVE }, sevenDay: { utilization: 0.3, resetsAt: WEEK }, scopedWeekly: [], ...(org ? { orgUuid: org } : {}) });
+const said = (used) => ({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'five_hour', resetsAt: FIVE, utilization: used, overageStatus: 'rejected', isUsingOverage: false } });
+const met = () => ({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour', resetsAt: FIVE, overageStatus: 'rejected', isUsingOverage: false } });
+const tally = (l) => { const n = new Map(); for (const x of l) n.set(x, (n.get(x) || 0) + 1); return [...n].map(([k, v]) => `${v} × ${k}`).join(', '); };
+const show = (l) => `${tally(l)}; asked by ${tally(l.who.filter((_, i) => /^readFile/.test(l[i])))}`;
+
+/** a Codex account's own report, as its running program pushes it */
+async function codexRoad() {
+  const sc = await scene('default', { backend: 'codex' }), dir = sc.cacheDir; put(dir, sc.id.A, stored());
+  await sc.eng.usageFolder.refresh(); await sleep(3); sc.s._accountId = sc.id.A;
+  const push = (used) => ({ type: 'rate_limits_updated', rateLimits: { primary: { used_percent: used, window_minutes: 300, resets_at: FIVE }, secondary: { used_percent: 40, window_minutes: 10080, resets_at: WEEK } } });
+  quietly(() => sc.eng.recordCodexQuotaSignal(sc.s, push(30))); await sleep(5);
+  return { codex: callsOn(dir, () => sc.eng.recordCodexQuotaSignal(sc.s, push(31))).calls };
+}
+async function engineRoads() {
+  const sc = await scene('own'), dir = sc.cacheDir; for (const k of [sc.id.A, sc.id.B]) put(dir, k, stored());
+  await sc.eng.usageFolder.refresh(); await sleep(3);
+  Object.assign(sc.s, { _isStreaming: true, _turnState: 'running', _turnStartedAt: Date.now(), _lastRequestOutAt: Date.now() });
+  const out = {}; quietly(() => sc.eng.recordRateLimitEvent(sc.s, said(0.31))); await sleep(5);   // the first of a turn finds whose it is
+  out.report = callsOn(dir, () => sc.eng.recordRateLimitEvent(sc.s, said(0.32))).calls; await sleep(5);
+  out.met = callsOn(dir, () => sc.eng.recordRateLimitEvent(sc.s, met())).calls; await sleep(5);
+  out.banner = callsOn(dir, () => sc.eng.markLimitBanner(sc.s, "You've hit your 5-hour limit · resets 3pm")).calls;
+  return out;
+}
+function writerRoads() {
+  const dir = path.join(process.env.TMPDIR || '/tmp', `usage-sites-${process.pid}`), out = {}; fs.mkdirSync(dir, { recursive: true });
+  try {
+    for (const k of ['sub-aaaaaaaa', 'sub-bbbbbbbb']) put(dir, k, stored('org-one'));
+    const ev = () => { const e = CAP.parseRateLimitEvent(said(0.4)); return e; };
+    out.one = callsOn(dir, () => CAP.captureRateLimitEvent({ cacheDir: dir, key: 'sub-aaaaaaaa', identityIds: ['sub-aaaaaaaa'], ev: ev() }));
+    out.two = callsOn(dir, () => CAP.captureRateLimitEvent({ cacheDir: dir, key: 'sub-aaaaaaaa', identityIds: ['sub-aaaaaaaa', 'sub-bbbbbbbb'], ev: ev() }));
+    const wall = WALLS.createStreamWallRoad({ harnessOf: () => ({ quota: { signalFromStream: () => ({ kind: 'exhausted', source: 'stream', limitId: 'model:made up', window: '5h', usedPct: 100, resetsAt: FIVE, measuredAt: Date.now() }) } }), cacheDir: dir, log: () => { } });
+    out.wall = callsOn(dir, () => wall.onRecord({ backend: 'antigravity', _accountId: 'sub-aaaaaaaa' }, { kind: 'notice', ts: new Date().toISOString() }));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, v.calls]));
+}
+const allRoads = async () => ({ ...await engineRoads(), ...await codexRoad(), ...writerRoads() });
+/** the roads with `door` of the writer standing in another way, put back after */
+async function planted(doors) {
+  const was = {}; for (const [n, make] of Object.entries(doors)) { was[n] = UW[n]; UW[n] = make(was[n]); }
+  try { return await allRoads(); } finally { Object.assign(UW, was); }
+}
+// a road → [its calls, the writes among them, what it is]
+const ROADS = {
+  report: [4, 1, 'a turn\'s limit report'], met: [8, 1, 'a limit that is met, what the pool decides on it among them'], banner: [7, 1, 'its banner, the same'], codex: [4, 1, 'a Codex report'],
+  one: [4, 1, 'the capture, an account with one file'], two: [9, 2, 'the same, with two files'], wall: [4, 1, 'a wall in an agent\'s stream'],
+};
+const CALLS = await allRoads(), counts = (c) => Object.fromEntries(Object.entries(c).map(([k, l]) => [k, l.length]));
+const wrote = (l) => l.filter((x) => /^rename /.test(x)).length;
+for (const [k, l] of Object.entries(CALLS)) console.log(`  [calls] ${k}: ${l.length} — ${show(l)}`);
+for (const [k, [n, w, what]] of Object.entries(ROADS)) ok(CALLS[k].length === n && wrote(CALLS[k]) === w, `① ${what}: ${n} synchronous calls on the folder, ${w} of them a file put in its place`, `${CALLS[k].length}: ${show(CALLS[k])}`);
+ok(Object.keys(CALLS).every((k) => ROADS[k]) && Object.values(CALLS).every((l) => !l.some((x) => /^mkdir /.test(x))), '① …and none of them asks for the folder, which is there', counts(CALLS));
+const mk = (f) => (a, ...r) => { fs.mkdirSync(typeof a === 'string' ? a : a.cacheDir, { recursive: true }); return f(a, ...r); };
+const asWas = await planted({ writeCacheObject: mk, writeSidecar: mk });
+console.log(`  [calls] the folder asked for before each write, as it was: ${JSON.stringify(counts(asWas))}`);
+ok(Object.entries(ROADS).every(([k, [n, w]]) => asWas[k].length === n + w), '① RED: with the folder asked for before each write every road counts one call more a write', counts(asWas));
+const looked = await planted({ writeCacheObject: (f) => (a) => { UW.readCacheObject(a.cacheDir, a.key); return f(a); } });
+ok(Object.entries(ROADS).every(([k, [n]]) => looked[k].length > n), '① RED: one more look at the file before a write is seen on every road', counts(looked));
+{ // the folder gone under the hub: the write makes it and lands
+  const dir = path.join(process.env.TMPDIR || '/tmp', `usage-gone-${process.pid}`, 'usage-cache'), obj = () => ({ ...stored(), fetchedAt: Date.now() });
+  try {
+    const first = callsOn(dir, () => UW.writeCacheObject({ cacheDir: dir, key: 'sub-aaaaaaaa', obj: obj(), source: 'on-demand', backend: 'claude' }));
+    ok(first.value.ok === true && fs.existsSync(path.join(dir, 'sub-aaaaaaaa.json')), '① a write into a folder that is not there makes it, and lands', first);
+    ok(quietly(() => UW.writeSidecar(path.join(dir, 'deeper'), '.apiwin-sub-aaaaaaaa', { at: 1 })) === true && fs.existsSync(path.join(dir, 'deeper', '.apiwin-sub-aaaaaaaa')), '① …a window file\'s too');
+    fs.writeFileSync(path.join(dir, 'a file'), ''); const no = quietly(() => UW.writeCacheObject({ cacheDir: path.join(dir, 'a file'), key: 'sub-aaaaaaaa', obj: obj(), source: 'on-demand', backend: 'claude' }));
+    ok(no.ok === false, '① a folder that cannot be made is a write that failed, said to its caller', no);
+  } finally { fs.rmSync(path.dirname(dir), { recursive: true, force: true }); }
+}
+
+// ── ② THE PLACES ──
+const DOORS = { 'hands a reading over': /\b(?:writeCacheObject|writeReading)\(/g, 'asks the file': /\b(?:readCacheObject|readStored)\(/g, 'writes a window file': /\bwriteSidecar\(/g, 'replaces a file': /\batomicWrite\(/g };
+const callEnd = (t, i) => { let d = 0; for (; i < t.length; i++) { if (t[i] === '(') d++; else if (t[i] === ')' && !--d) return i; } return t.length; };
+/** the places of one text, a number a door; a plain read (`readCacheJson`) counts where it names no kept copy (`via`) */
+function placesOf(text) {
+  const t = stripComments(text), out = {};
+  for (const [d, re] of Object.entries(DOORS)) { const n = (t.match(re) || []).length; if (n) out[d] = n; }
+  for (const m of t.matchAll(/\breadCacheJson\(/g)) if (!/\bvia\b/.test(t.slice(m.index, callEnd(t, m.index)))) out['asks the file'] = (out['asks the file'] || 0) + 1;
+  return out;
+}
+const files = (dir) => fs.readdirSync(path.join(REPO, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (e.name === 'lib' && dir === 'src' ? [] : files(`${dir}/${e.name}`)) : e.name.endsWith('.js') ? [`${dir}/${e.name}`] : []));
+const found = {}; for (const f of files('src')) { const p = placesOf(read(f)); if (Object.keys(p).length) found[f] = p; }
+for (const [f, p] of Object.entries(found)) console.log(`  [places] ${f}: ${JSON.stringify(p)}`);
+ok(Object.keys(found).length > 0, '② every door has a place');
+diskBack();
+report();
