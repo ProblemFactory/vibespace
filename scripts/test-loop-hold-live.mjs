@@ -366,7 +366,12 @@ else if (plan === 'mixedLate') {   // round 4 (B): JavaScript then a sync child,
   const { BroadcastChannel } = require('worker_threads'); const evs = [], bc = new BroadcastChannel('lh-posts'); bc.onmessage = (e) => evs.push(e.data);
   later(150, () => { const wall = Date.now(), holdStart = kmono(), st = {}; H.mixedHog(cfg.jsMs, cfg.childS, st); const end = kmono(); later(500, () => { bc.close(); out.checks.run = { wall, holdStart, end, childStart: st.c0, childEnd: st.c1 }; out.checks.evs = evs; done(300); }); });
 }
-else if (plan === 'late') setTimeout(() => { W = make(); H.busyHog(300); done(); }, 2000);   // started AFTER the loop's first turn, then held at once
+else if (plan === 'late') setTimeout(() => {   // started AFTER the loop's first turn, then held at once: 300 ms, and on until an ask of its watchdog has come in (that thread starts when the machine lets it)
+  const madeAt = Date.now(); W = make(); const asks = () => globalThis[${JSON.stringify(LH.HOOK_KEY)}].z[0], from = Date.now();   // z[0]: the asks that reached this thread, counted by the ask itself
+  H.busyHog(300); while (!asks() && Date.now() - from < 30000) H.busyHog(20);
+  const c = out.checks.late = { bornAt: T0, madeAt, from, to: Date.now(), asks: asks() }; setImmediate(() => { c.beatAt = Date.now(); });   // beatAt: behind the witness's own first beat (asked for before this one), which ends the hold
+  const told = () => ((W.holds().report().holds || []).some((h) => h.at + h.ms > from) || Date.now() - from > 60000 ? done(100) : setTimeout(told, 20)); told();   // …and the report waits for the hold it is asked for
+}, 2000);
 else if (plan === 'lateWatchdog') { let last = Date.now(), maxGap = 0; const t = setInterval(() => { const n = Date.now(); maxGap = Math.max(maxGap, n - last); last = n; }, 20); setTimeout(() => { clearInterval(t); out.checks.mainMaxGap = maxGap; done(300); }, (cfg.blockS || 1.6) * 1000 + 1200); }
 else if (plan === 'forge') later(600, () => {
   // an OUTSIDE function renamed with a tab-and-newline name that reads like a repo frame, holding the loop through a hog
@@ -703,9 +708,34 @@ async function legBootCapSwitch() {
   const bStarved = (b.starve || []).some((x) => x.outside && x.h && x.h.boot);
   site(); if (bStarved) skip('② the boot is a hold, sampled and said as the boot\'s', `the box starved the boot: «${LH.V.waiting}», the suite\'s own count agreeing`);
   else ok(gateOf(bl) && gateOf(new RegExp(`before its first turn — JavaScript${WAITED}: `).test(bl)) && gateOf(/bootHog \(src\/hogs\.js:3\)/.test(bl)) && gateOf(b.out) && b.out.report.counts.boot === 1, `the main module busy before its first turn is sampled and said as the boot's, with a time budget of 0: ${bl}`, b.lines);
-  const late = await run({ plan: 'late' });
-  const ll = holdLines(late);
-  ok(ll.length === 1 && gateOf(new RegExp(`^\\[loop-hold\\] the main loop was held 0\\.[2-4] s — JavaScript${WAITED}: `).test(ll[0])) && gateOf(late.out) && late.out.report.counts.boot === 0, `a witness started AFTER the loop's first turn (2 s into the process) then held at once: an ordinary hold timed from its own start, never «the boot» of the process's age: ${ll[0]}`, late.lines);
+  // WHEN a hold began is this leg's law, never what its samples call it (主开发 r18254; the second hosted look of 2.369.462). The leg
+  // took one length (0.2 to 0.4 s) and one verdict («JavaScript» alone); that hosted hold had two samples, the first ask of its process
+  // answered late by a thread that ran, the second in busyHog: «… ×1 and JavaScript ×1 (a tie, in the order they came)», true in every
+  // word (r116 (b)). Now by the instants the child noted itself, both ends of them: the hold begins while the witness is being started
+  // and ends between the hog's end and the first beat behind it, its line says that length, and nothing is said of a boot. WHAT held it
+  // is the other legs' to judge
+  const lateOf = (r) => { const c = (r.out && r.out.checks && r.out.checks.late) || null, h = c && ((r.out.report && r.out.report.holds) || []).find((x) => x.at <= c.to && x.at + x.ms > c.from); return { c, h: h || null }; };
+  const lateParts = (r) => {
+    const { c, h } = lateOf(r), m = h && /^\[loop-hold\] the main loop was held (\d+\.\d) s — /.exec(h.line), end = h && h.at + h.ms;
+    return { said: !!m && holdLines(r).includes(h.line), asked: !!h && c.asks > 0, noBoot: !!h && h.boot === false && r.out.report.counts.boot === 0 && !holdLines(r).some((l) => l.startsWith('[loop-hold] the boot held')),
+      begins: !!h && h.at >= c.madeAt - 5 && h.at <= c.from + 5, ends: !!h && end >= c.to - 5 && end <= c.beatAt + 5, long: !!m && Math.abs(Number(m[1]) * 1000 - h.ms) <= 51 };   // (5: two clocks; 51: the line says tenths of a second)
+  };
+  const wrongOf = (r) => Object.entries(lateParts(r)).filter(([, v]) => !v).map(([k]) => k).join(), fromItsStart = (r) => wrongOf(r) === '';
+  const facts = (r) => { const { c, h } = lateOf(r); return h ? `begun ${Math.round(h.at - c.madeAt)} ms after its witness, ${Math.round(h.at - c.bornAt)} ms after the process, ${h.ms} ms long over a thread held for ${c.to - c.from} ms and a first beat ${c.beatAt - c.to} ms behind it, ${c.asks} ask(s) come in` : 'no hold there, or no notes of the child'; };
+  const late = await run({ plan: 'late' }, { timeoutMs: 90000, atClose: true });
+  ok(fromItsStart(late), `a witness started AFTER the loop's first turn (2 s into the process) then held at once: an ordinary hold timed from its own start, never «the boot» of the process's age (${facts(late)}): ${(lateOf(late).h || {}).line}`, late.lines);
+  const LOOK462 = "[loop-hold] the main loop was held 0.3 s — native code or garbage collection ×1 and JavaScript ×1 (a tie, in the order they came): the main thread ran 0.2 s of the 0.2 s measured (user 0.2, kernel 0.0); 2 samples: on the CPU, not in JavaScript (native code or a collection) ×1, busyHog (src/hogs.js:2) ← (outside the repo) ← listOnTimeout (node:internal/timers:585) ×1; the first JavaScript after it: busyHog (src/hogs.js:2) ← (outside the repo) ← listOnTimeout (node:internal/timers:585); heap 0.0 of 4.0 GB, external 0.0 GB, rss 0.1 GB";   // that run's line, word for word
+  const said462 = (line) => ({ lines: [line], out: { checks: { late: { bornAt: 0, madeAt: 2050, from: 2060, to: 2360, beatAt: 2368, asks: 2 } }, report: { counts: { boot: 0 }, holds: [{ at: 2055, ms: 312, boot: false, line }] } } });   // (the line is that run's; the instants are this scene's, that run noted none)
+  ok(verdictOf(fromItsStart(said462(LOOK462)) && !new RegExp(`^\\[loop-hold\\] the main loop was held 0\\.[2-4] s — JavaScript${WAITED}: `).test(LOOK462)), 'CONTROL (that hosted line, its two samples a tie): an ordinary hold by this form, a red by the old one, with nothing wrong');
+  const lateTree = (name, from, to) => {
+    const t = path.join(ROOT, 'mut-' + name); fs.cpSync(path.join(REPO, 'src'), path.join(t, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(t, 'src/server/sync-fs-witness.js'), anchored(fs.readFileSync(path.join(REPO, 'src/server/sync-fs-witness.js'), 'utf8'), from, to, name));
+    return t;
+  };
+  const early = await run({ plan: 'late', tree: lateTree('r18254-dated-early', 'const startedAt = now(), bootAt', 'const startedAt = now() - 900, bootAt   /* MUTANT: it says it began 0.9 s before it did */') }, { timeoutMs: 90000, atClose: true });
+  ok(gateOf(lateOf(early).h) && verdictOf(wrongOf(early) === 'begins'), `CONTROL (a witness that dates its own start 0.9 s too early, in a copy): an ordinary hold in every word, its end and its length right, red by where it begins and by nothing else (${wrongOf(early)}; ${facts(early)}): ${(lateOf(early).h || {}).line}`, early.lines);
+  const aged = await run({ plan: 'late', tree: lateTree('r18254-always-boot', "const beforeLoop = (() => { try { return require('perf_hooks').performance.nodeTiming.loopStart < 0; } catch { return false; } })();", 'const beforeLoop = true;   /* MUTANT: whenever it is started, it says the boot */') }, { timeoutMs: 90000, atClose: true });
+  ok(gateOf(lateOf(aged).h) && !fromItsStart(aged) && lateOf(aged).h.line.startsWith('[loop-hold] the boot held the main loop '), `CONTROL (a witness that calls whatever it finds first the boot, in a copy): timed from the process's start, red by name (${facts(aged)}): ${(lateOf(aged).h || {}).line}`, aged.lines);
   // lane hub-loop-stalls (the owner's .393 hub: 54 of 74 holds «not sampled (20 holds were sampled in the last hour)»):
   // EVERY HOLD GETS ITS FIRST SAMPLE — 30 holds in a row, every one named (2.369.395: 20, the rest past its count); a time
   // budget of 0 ⇒ each hold its FIRST sample only, the later ones said as not asked
