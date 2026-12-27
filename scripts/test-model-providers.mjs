@@ -49,6 +49,7 @@ import { verdictOf, gateOf } from './lib/check.mjs';
 import { endAndRemove } from './lib/folder-end.mjs';   // r18421: the folder goes once nothing is owed to it
 import { heldEnds, birthsIn } from './lib/held-ends.mjs';
 const require = createRequire(import.meta.url);
+const { actsOf } = require('./lib/accounts-landed.cjs');   // the doors take an act of the accounts and its landing (src/accounts.js landed)
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = path.join(ROOT, 'src/model-providers.js');
 const M = require(SRC);
@@ -1066,7 +1067,7 @@ console.log('⑳ the key tails: the person\'s read only');
   } finally { process.env.HOME = HOME0; }
   const aur = read('src/server/account-usage-routes.js');
   ok(gateOf(aur.includes("require('../routes/account-tails.js').registerAccountTailRoutes(app, { accounts, providers });")) && gateOf(aur.includes("app.get('/api/accounts', (req, res) => res.json(require('../routes/account-tails.js').accountsAnswer({ accounts, hosts, identityGroups: engine.usageIdentityGroupsMemo ? engine.usageIdentityGroupsMemo() : null })));"))
-    && aur.indexOf("registerAccountTailRoutes(app, { accounts, providers })") < aur.indexOf("app.post('/api/accounts', (req, res) => {"),
+    && aur.indexOf("registerAccountTailRoutes(app, { accounts, providers })") < aur.indexOf("app.post('/api/accounts', (req, res) => asAct("),
     'the hub serves exactly these two: the accounts list through accountsAnswer, the tails through the person\'s door');
 }
 
@@ -1125,7 +1126,7 @@ console.log('㉑ a whole credential with no vault: the person\'s only');
   let importCalls = 0;
   const PD = fs.mkdtempSync(path.join(ED, 'p-'));
   P.setup({ dataDir: PD, wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null, getHosts: () => [], getMounts: () => [], getTasks: () => null,
-    getAccounts: () => ({ exportBundle: () => ({ accounts: [{ id, key: KEY }] }), importBundle: () => { importCalls++; return { imported: 1, skipped: 0 }; }, persisted: () => Promise.resolve(true) /* B-574d unit 1 (a): the production store's landing */, list: () => ({ accounts: [] }) }), getUsageHistory: () => null, onSettingsWrite: () => { } });
+    getAccounts: () => actsOf({ exportBundle: () => ({ accounts: [{ id, key: KEY }] }), importBundle: () => { importCalls++; return { imported: 1, skipped: 0 }; }, persisted: () => Promise.resolve(true) /* B-574d unit 1 (a): the production store's landing */, list: () => ({ accounts: [] }) }), getUsageHistory: () => null, onSettingsWrite: () => { } });
   const expDoor = P.router.stack.find((l) => l.route && l.route.path === '/api/config/export' && l.route.methods.post).route.stack[0].handle;
   const doExport = (headers) => new Promise((resolve) => {
     const out = { status: 200, headers: {} };

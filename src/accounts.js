@@ -139,6 +139,22 @@ const { publicNameOf, maskDefaultKeyName } = require('./key-names.js');
 const SAVES = new (require('async_hooks').AsyncLocalStorage)();
 /** run `fn` with `ctx` ({ saves: 0 }) as the saves' context — the count of the saves made in fn's async chain lands in ctx.saves */
 function countingSaves(ctx, fn) { return SAVES.run(ctx, fn); }
+/** a sign-in's save that is not in the file, by name. r14791 (A): the message (any reader may print it) holds the writer's closed words; a person's door reads `forPerson`, the same sentence with the writer's
+ *  message (bounded) where the writer gave one */
+const notInFile = (why, miss) => {
+  const missWords = (w) => `accounts.json could not be written (${w || 'the write failed'}) — ${why} was not saved`;
+  return Object.assign(new Error(missWords(miss.why)), { code: 'not-durable', status: 503, signInSave: true, ...(miss.forPerson ? { forPerson: missWords(miss.forPerson) } : {}) });
+};
+/** the writer's word on a save that a door waited for (whyNotDurable), as the thread's own wait says it */
+const missOf = (w) => ({ why: !w ? 'the store writer did not answer' : w.why === 'failed' ? `the write failed (${w.code || 'an error'})` : w.why === 'held' ? `the list is held (${w.code})` : 'the storage had not written it in time', ...(w && w.forPerson ? { forPerson: w.forPerson } : {}) });
+/** an account's row in a list (memory's, or the one the file's bytes are made of) */
+const rowIn = (list, id) => list.accounts.find((x) => x.id === id) || null;
+/** 主开发 r3977 (2): an act with no undo that FINISHED while its save did not land: `landingOwed`, never «not saved» (it stays in memory and the writer writes it again). r14809 (4) / r14810: the second wrap
+ *  carries the field on, built as the first wraps it */
+const doneHere = (why, e) => {
+  const finishWords = (m) => `${why[0].toUpperCase()}${why.slice(1)} was done here, but accounts.json could not be written (${String(m || '').replace(/^accounts\.json could not be written \((.*?)\).*$/, '$1') || 'the write failed'}) — VibeSpace keeps it in memory and writes it again`;
+  return Object.assign(new Error(finishWords(e.message)), { code: 'not-durable', status: 503, landingOwed: true, ...(e.forPerson ? { forPerson: finishWords(e.forPerson) } : {}) });
+};
 /** B-54e3 U1c: an answer of the links' keeper that names no member. Reading one off it throws: neither «nobody» nor «not known» can pass for a name */
 const noMember = (o) => Object.freeze(Object.defineProperty(o, 'member', { get() { throw new Error(`this answer names no member (${o.nobody || o.unknown})`); } }));
 const notThere = () => Object.assign(new Error('not there'), { code: 'ENOENT' });   // a kept link that is not there, as the disk says it
@@ -555,47 +571,77 @@ class AccountManager {
     const W = this._writer();
     W.dirty(this._file, { name: 'accounts.write', mode: 0o600, produce: () => {
       if (this._torn || (this._hold && this._hold.held())) throw Object.assign(new Error('accounts.json is held (it could not be read, or its bytes are damaged) — nothing is written over it until it reads'), { code: 'EHELD' });
-      return JSON.stringify(this._state, null, 2);
+      return JSON.stringify(this._withComing(), null, 2);
     } });
-    // 主开发 r3782 — THE LAW: A SAVE THAT CARRIES A SIGN-IN IS IN THE FILE BEFORE ITS CALL RETURNS, as at the release: `now` (the seven
-    // calls that add, set, move, import, merge or remove a key or a long-lived token, and the two boot migrations that reshape the list)
-    // goes by the store writer's own SYNCHRONOUS road (flushSync: its thread writes, syncs and renames while the loop waits — a small
-    // file, and only when a person or a mint changes a sign-in). By construction the member's own file is then written after the list,
-    // the hub never hands a conversation a value the file does not hold, and a kill loses nothing the release kept. A landing that FAILS
-    // throws `not-durable` by name (the caller rolls the change back where it can: nothing is handed out from memory). Every other save
-    // (the pool's ticks, the display, the billing marks: the many) rides the writer off the loop
+    // `now`: the thread waits for the landing (the store writer's flushSync) and a landing that fails throws `not-durable` by name. A START's own reshape alone (the two boot migrations, before the listen) and
+    // `_atOnce` (a suite's act); the hub's acts wait beside the loop (`landed`, below). Every other save (the pool's ticks, the display, the billing marks: the many) rides the writer and nobody waits here
     if (now) {
       let r = null; try { r = W.flushSync([this._file], { waitedBy: `accounts.json: ${why}` }); } catch (e) { r = { left: [{ file: this._file, why: `the writer threw (${(e && (e.code || e.name)) || 'an error'})`, ...(e && e.message && !e.code ? { forPerson: String(e.message).slice(0, 240) } : {}) }] }; }   // r14810: the field for an error with no code alone
       const miss = !r ? { why: 'the store writer did not answer' } : r.deferred ? { why: 'the hub is stopping' } : (r.left || []).find((x) => x && x.file === this._file);
-      // r14791 (A): the error's message (any reader may print it) holds the writer's closed words; the person's door reads forPerson — the
-      // same sentence with the writer's message (bounded) where the writer gave one
-      const missWords = (w) => `accounts.json could not be written (${w || 'the write failed'}) — ${why} was not saved`;
-      if (miss) throw Object.assign(new Error(missWords(miss.why)), { code: 'not-durable', status: 503, signInSave: true, ...(miss.forPerson ? { forPerson: missWords(miss.forPerson) } : {}) });
+      if (miss) throw notInFile(why, miss);
       return true;
     }
     W.durable(this._file).catch(() => { });
     return true;
   }
-  /** (主开发 r4048) a save a sign-in's place depends on, where the act cannot stop on a failed landing (it already happened): the
-   *  synchronous road, and when that cannot land the writer keeps the write owed (it writes it again) and the act says its own
-   *  outcome. → true when it landed */
-  _saveOrOwe(why) { try { return this._save({ now: true, why }) === true; } catch (e) { if (e && e.code === 'not-durable') return false; throw e; } }
-  /** 主开发 r3977 (2) — THE THREE WITH NO UNDO (remove, merge, clear) DO NOT STOP IN THE MIDDLE: their synchronous save's failure is
-   *  caught, the act FINISHES what it started in memory and on the machine (the pools healed, the folder wiped, the file act queued, every
-   *  page told), and only then is the landing's failure said — `landingOwed`: the change stays in memory and the store writer writes it
-   *  again (it lands later; the words say so, never «not saved»). → the error to throw at the act's end, or null */
-  _saveFinishing(why) {
-    try { this._save({ now: true, why }); return null; }
-    catch (e) {
-      if (!e || !e.signInSave) throw e;
-      // r14809 (4) / r14810: the second wrap carries the field on, built as the first wraps it (the field, else the code)
-      const finishWords = (m) => `${why[0].toUpperCase()}${why.slice(1)} was done here, but accounts.json could not be written (${String(m || '').replace(/^accounts\.json could not be written \((.*?)\).*$/, '$1') || 'the write failed'}) — VibeSpace keeps it in memory and writes it again`;
-      return Object.assign(new Error(finishWords(e.message)), { code: 'not-durable', status: 503, landingOwed: true, ...(e.forPerson ? { forPerson: finishWords(e.forPerson) } : {}) });
-    }
+  // ── A SIGN-IN ACT AND ITS LANDING (主开发 r3782 the law, r18248 off the loop) ──
+  // THE LAW, as it was: A SAVE THAT CARRIES A SIGN-IN IS IN THE FILE BEFORE THE PERSON HEARS THAT IT IS SAVED; a landing that fails is said as a refusal, and memory never keeps what the file does not hold: nobody
+  // is handed a sign-in out of memory, the member's own file is written after the list, and a kill loses nothing that was said to be saved. What changed is who waits: the act alone. Before, the loop stood
+  // for the whole landing, and with it everybody (up to 30 s under systemd, 10 s in a pod).
+  // SO AN ACT IS WRITTEN IN STEPS (a generator: `*adding`, `*settingOat`, `*removing`, …): it yields each save it waits for and goes on behind it.
+  //   { why, change(list) }  what the act does to a list. The file's bytes have it at once; the list in memory takes it in the very step in which its landing is heard. A landing that fails is thrown into the
+  //                          act where it stands, and there is nothing to take back: memory never had it, and the file is written again without it.
+  //   { why }                memory has it already (a question on a row, a token taken away): the act's own `catch` says what becomes of it.
+  //   …, goesOn: true        an act with no undo (r3977 (2): remove, merge, clear) does not stop in the middle: the failure is handed back instead of thrown, for its end to say (`landingOwed`), and the
+  //                          change stands in memory, owed to the file.
+  /** the bytes' list: memory's, with what acts on their way will have done to it */
+  _withComing() {
+    if (!this._coming || !this._coming.length) return this._state;
+    const list = JSON.parse(JSON.stringify(this._state)); for (const change of this._coming) change(list);
+    return list;
   }
-  /** a sign-in act's memory before it (r3782): restored when its synchronous landing fails — nothing is handed out from memory */
-  _snapshot() { return JSON.parse(JSON.stringify(this._state)); }   // the same bytes the writer would put on disk
-  _restore(snap) { this._state = snap; this._notify(); }
+  /** a step's landing is heard (`miss`: why it did not land) → what goes into the act: null, the refusal, or what an act that goes on says at its end */
+  _heard(step, miss) {
+    if (step.change) {
+      this._coming.splice(this._coming.indexOf(step.change), 1);
+      if (!miss || step.goesOn) step.change(this._state);
+      if (miss) this._save();   // the next write holds what memory holds, also where the refused one lands late
+    }
+    return miss && step.goesOn ? doneHere(step.why, miss) : miss;
+  }
+  /** THE HUB'S ROAD of an act: `accounts.landed(accounts.settingOat(id, token))`. The act waits for its landing (within the writer's bound) and the loop turns. One act after the other: the second judges the list
+   *  that the first one left (the same key pressed twice is one row). `answer(error, value)`: the reply's road, in the landing's own step, so that it goes out inside the hub's exit flush too (r3763 required 3);
+   *  without it the promise says both → a promise of the act's value */
+  landed(act, answer = null) {
+    const run = () => new Promise((resolve, reject) => {
+      const end = (error, value) => { if (!answer) { if (error) reject(error); else resolve(value); return; } try { answer(error || null, value); } finally { resolve(value); } };
+      const go = (how, word) => {
+        let r; try { r = act[how](word); } catch (e) { end(e); return; }
+        if (r.done) { end(null, r.value); return; }
+        const step = r.value, hear = (miss) => { let e; try { e = this._heard(step, miss); } catch (x) { end(x); return; } if (e && !step.goesOn) go('throw', e); else go('next', e || null); };
+        if (step.change) (this._coming ||= []).push(step.change);
+        let not = 'the list is held'; try { if (this._save() === true) not = null; } catch (e) { not = `the writer threw (${(e && (e.code || e.name)) || 'an error'})`; }
+        if (not) { hear(notInFile(step.why, { why: not })); return; }
+        this.persisted((ok) => hear(ok ? null : notInFile(step.why, missOf(this.whyNotDurable()))));
+      };
+      go('next');
+    });
+    const p = this._actOut ? this._actOut.then(run) : run(), over = p.then(() => { }, () => { }).then(() => { if (this._actOut === over) this._actOut = null; });
+    this._actOut = over;
+    return p;
+  }
+  /** THE SAME ACT WITH THE THREAD WAITED FOR: a suite's (the acts' old names at the class's end: add, setOat, remove, …). No other file of the hub calls one; test-accounts-store-writer reads src for it */
+  _atOnce(act) {
+    let r = act.next();
+    while (!r.done) {
+      const step = r.value; let miss = null;
+      if (step.change) (this._coming ||= []).push(step.change);
+      try { this._save({ now: true, why: step.why }); } catch (e) { if (!e || !e.signInSave) { if (step.change) this._coming.splice(this._coming.indexOf(step.change), 1); throw e; } miss = e; }
+      const e = this._heard(step, miss);
+      r = e && !step.goesOn ? act.throw(e) : act.next(e || null);
+    }
+    return r.value;
+  }
   _writer() { return this._storeWriter || require('./store-writer.js').storeWriter(); }
   /** how many saves this manager has asked for — a door compares it before and after a person's act (B-574d unit 1) */
   saveSeq() { return this._saveSeq || 0; }
@@ -1016,18 +1062,17 @@ class AccountManager {
   // Allocate an empty account + dir. The OAuth login happens in an interactive
   // terminal through vibespace-claude-subscription-login.mjs; the caller
   // watches for the creds/status file, then calls finalizeSubscription.
-  createSubscription({ name, signinPending = false } = {}) {
+  *creating({ name, signinPending = false } = {}, also = null) {   // `also(list)`: what lands with the row, or not at all
     this._refuseWhileHeld();   // r2947 (2) / r3043: an adding or changing act over a list that could not be read is refused by name
     const id = 'sub-' + crypto.randomBytes(6).toString('hex');
     fs.mkdirSync(this.subDir(id), { recursive: true, mode: 0o700 });
     this._seedConfigDir(this.subDir(id));
     const a = { id, name: String(name || '').trim().slice(0, 60) || 'Subscription', type: 'subscription', source: 'login', createdAt: Date.now(), ...(signinPending ? { signinPending: Date.now() } : {}) };
-    this._state.accounts.push(a);
     // 主开发 r3977 (3): A NEW MEMBER's ROW is on disk before its folder can receive a login (the login's split road moves a real login
-    // into it right after): the synchronous road; a landing that fails undoes the row and its empty folder, said by name
-    try { this._save({ now: true, why: 'the new account' }); }
-    catch (e) { if (e && e.signInSave) { this._state.accounts = this._state.accounts.filter((x) => x.id !== id); try { fs.rmSync(this.subDir(id), { recursive: true, force: true }); } catch { } this._notify(); } throw e; }
-    this._displaySeed(a);   // B-360d: the writer made this folder — its facts set in the same step (the row says «not signed in», never «not read yet»)
+    // into it right after); a landing that fails leaves no row, and its empty folder goes, said by name
+    try { yield { why: 'the new account', change: (list) => { list.accounts.push({ ...a }); if (also) also(list); } }; }
+    catch (e) { try { fs.rmSync(this.subDir(id), { recursive: true, force: true }); } catch { } throw e; }
+    this._displaySeed(this.get(id));   // B-360d: the writer made this folder — its facts set in the same step (the row says «not signed in», never «not read yet»)
     this._notify();
     return { id, dir: this.subDir(id) };
   }
@@ -1040,22 +1085,23 @@ class AccountManager {
   // src/server/claude-signin.js sweeps a marked row past the sign-in TTL.
   // lane signin-card-real-screen (the fleet pods: 2–3 presses on a card stuck at «starting» left 2–3 rows): a row
   // whose sign-in is RUNNING (`busy`) is JOINED by the next press — one login run per account, never a second row
-  pendingSignin({ busy = () => false } = {}) {
+  *signingIn({ busy = () => false } = {}) {
     // B-403e LOOK-AGAIN reads: a row handed to a sign-in is still not signed in — asked of the mount itself, never the run's answer
     const running = this._state.accounts.find((a) => a.signinPending && this._acctType(a) === 'subscription' && busy(a.id) && !this._lookAgain(a.id).loggedIn);
     if (running) return { id: running.id, dir: this.subDir(running.id), reused: true, joined: true };
     const idle = this._state.accounts.find((a) => a.signinPending && this._acctType(a) === 'subscription' && !busy(a.id) && !this._lookAgain(a.id).loggedIn);
     if (idle) return { id: idle.id, dir: this.subDir(idle.id), reused: true };
-    return this.createSubscription({ signinPending: true });
+    return yield* this.creating({ signinPending: true });
   }
   pendingSignins() { return this._state.accounts.filter((a) => a.signinPending && this._acctType(a) === 'subscription').map((a) => ({ id: a.id, signinPending: a.signinPending })); }
   /** Remove a marked row that never logged in — never one that did, a pool lists by name, or a harness default. */
   discardPendingSignin(id) {
     const a = this.get(id);
     if (!a || !a.signinPending || this._acctType(a) !== 'subscription' || this._lookAgain(id).loggedIn) return false;   // B-403e: look again before the row's folder goes
+    if (a.keyEnc || a.oatEnc) return false;   // a row that holds a sign-in is a person's to remove (and this sweep waits for no landing)
     if (this._state.accounts.some((p) => this._acctType(p) === 'pooled' && Array.isArray(p.members) && p.members.includes(id))) return false;
     if (this._defaultIdFields().some((f) => this._state[f] === id)) return false;
-    this.remove(id);
+    this._atOnce(this.removing(id));   // (a row with no sign-in: no landing is waited for)
     return true;
   }
 
@@ -1181,7 +1227,7 @@ class AccountManager {
    *  RELOGIN_BEFORE_TTL_MS with the press's ATTEMPT id (the login command carries it; the helper writes it with its states) — never
    *  stored, never sent. → { attempt } when kept; 'ask-open' when the row is ASKING (one open question: no press moves on it —
    *  主开发 r2734 MUST 2); null when the row has no sign-in folder of this kind */
-  reloginBegin(id) {
+  *beginningRelogin(id) {
     const a = this.get(id);
     if (!a || this._acctType(a) !== 'subscription' || !capsOf(this._acctBackend(a)).oauthUsage) return null;   // the declared capability the relogin route asks (never a harness id: test-architecture §78)
     if (a.reloginAsk) return 'ask-open';
@@ -1192,7 +1238,7 @@ class AccountManager {
       const st0 = this._loginStatusRaw(id);
       // r2972 3: the run's SUCCESS already sits unjudged (the tab closed, the watch stopped): judged FIRST, then this press begins
       // afresh — never a second command whose later sign-in lands with no watcher
-      if (st0 && st0.attempt === was.attempt && st0.state === 'success') { try { this.reloginResolve(id); } catch { } if (this._reloginBefore) this._reloginBefore.delete(id); return this.reloginBegin(id); }
+      if (st0 && st0.attempt === was.attempt && st0.state === 'success') { try { yield* this.resolvingRelogin(id); } catch { } if (this._reloginBefore) this._reloginBefore.delete(id); return yield* this.beginningRelogin(id); }
       if (!(st0 && st0.attempt === was.attempt && st0.state === 'error')) return { attempt: was.attempt, joined: true };
     }
     const be = this._acctBackend(a), creds = this._credsOf(be), dir = this.subDir(id), word = reloginWordOf(a);
@@ -1251,7 +1297,7 @@ class AccountManager {
     const own = parse(dir);
     return own.loggedIn && !own.oatFile ? 'row' : null;
   }
-  reloginResolve(id) {
+  *resolvingRelogin(id) {
     const a = this.get(id);
     if (!a || this._acctType(a) !== 'subscription') throw new Error('not a subscription account');
     // A ROW THAT ASKS HAS ONE OPEN QUESTION AND NOTHING ELSE MOVES ON IT (主开发 r2734 MUST 2): the answer is its two presses
@@ -1286,18 +1332,17 @@ class AccountManager {
       // move (a crash between leaves a question that can be answered — r2734 (c)); a sign-in that could not be moved is never left
       // live in a row that asks: the mark comes off and the resolve refuses by name (r2734 (a))
       a.reloginAsk = { at: Date.now(), ...(lost ? { lost: true } : {}) };
-      // B-574d (line 832 on the 2.369.418 train, r2734 (c)): THE MARK IS ON DISK BEFORE THE MOVE — the store writer's synchronous road,
-      // as a sign-in save (off the loop the sign-in would be set aside before its question is in the file). A mark that cannot land
-      // moves nothing: it comes off (queued behind the write that carries it — never a second wait of the writer's bound), and the
-      // resolve refuses as when the move fails (the page's own sentence), its cause by name
-      try { this._save({ now: true, why: 'the question about the new sign-in' }); }
+      // B-574d (line 832 on the 2.369.418 train, r2734 (c)): THE MARK IS ON DISK BEFORE THE MOVE. It stands in memory from here on: the row asks, so nothing starts on the sign-in while the act waits.
+      // A mark that cannot land moves nothing: it comes off (queued behind the write that carries it — never a second wait of the writer's bound), and the resolve refuses as when the move fails (the
+      // page's own sentence), its cause by name
+      try { yield { why: 'the question about the new sign-in' }; }
       catch (e) { if (!e || e.code !== 'not-durable') throw e; delete a.reloginAsk; this._save(); return { outcome: 'refused', code: 'not-durable', notOnDisk: true, error: `${e.forPerson || e.message}, so the new sign-in was not set aside and this row was not asked — sign in again` }; }   // r14809 (4) / r14810: the field, else the code
       let moved = 0;
       try { moved = this._moveLogin(src, path.join(src, RELOGIN_HELD)); } catch { moved = 0; }
       // r2915 (c): the refusal REACHES THE PERSON — an answer the page shows (and stops on), never a throw it polls into every 3 s;
       // r4048: the question comes off ON DISK before the call returns — a kill after it never leaves a row that asks while the sign-in
       // that could not be moved is live in its folder (r2734 (a)); a landing that fails stays owed (written again)
-      if (!moved) { delete a.reloginAsk; this._saveOrOwe('the question taken back'); return { outcome: 'refused', code: 'relogin_hold_failed', error: 'the new sign-in could not be set aside to ask about it, so this row was not asked — sign in again' }; }
+      if (!moved) { delete a.reloginAsk; yield { why: 'the question taken back', goesOn: true }; return { outcome: 'refused', code: 'relogin_hold_failed', error: 'the new sign-in could not be set aside to ask about it, so this row was not asked — sign in again' }; }
       this._displaySeed(a);   // B-360d: this folder just changed — its facts set in this step
       this._notify();
       return { outcome: 'ask', keptName: a.name, ...(lost ? { lost: true } : {}) };
@@ -1321,7 +1366,7 @@ class AccountManager {
       this._notify();
       return { outcome: 'moved', movedTo: { id: other.id, name: other.name }, freshEmail: fresh.email, keptName: a.name };
     }
-    const created = this.createSubscription({ name: (fresh.email || 'Subscription').slice(0, 60) });
+    const created = yield* this.creating({ name: (fresh.email || 'Subscription').slice(0, 60) });
     this._moveLogin(src, this.subDir(created.id));
     this._displaySeed(a);   // B-360d: this record's folder lost its login in this step (the created one is seeded by its finalize)
     const finalized = this.finalizeSubscription(created.id, { tie: vouched });
@@ -1331,18 +1376,18 @@ class AccountManager {
   /** THE PERSON's ANSWER to a held sign-in («ask»), on the row: 'same' ⇒ the sign-in returns into this row (in place); 'another' ⇒ a
    *  NEW row is made around it. → { outcome: 'same' | 'split' | 'none' (nothing asked) | 'gone' (nothing held any more) } */
   /** 主开发 r4200 (3) — AN ANSWER's MOVE THAT MOVED NOTHING: while the sign-in still sits in the row or in the hold, the question is PUT
-   *  BACK (on disk, as its removal was: the synchronous road, a landing that fails stays owed) and the answer is refused BY NAME; «gone»
+   *  BACK (on disk, as its removal was; a landing that fails stays owed) and the answer is refused BY NAME; «gone»
    *  is said only when the sign-in sits nowhere. (A move that moved the credentials and not the config counts as moved: r2734 (b)
    *  removes the destination's config, so both reads then say signed in, with no address until the CLI writes its config again.) */
-  _reloginMoveFailed(id, asked, where) {
+  *_reloginMoveFailed(id, asked, where) {
     const a = this.get(id);
     if (!a || !this._heldSignInAt(id)) { this._notify(); return { outcome: 'gone' }; }
     a.reloginAsk = asked;
-    this._saveOrOwe('the question put back');
+    yield { why: 'the question put back', goesOn: true };
     this._displaySeed(a); this._notify();
     return { outcome: 'refused', code: 'relogin_move_failed', error: `the new sign-in could not be moved ${where}, so this row still asks about it — answer again, or sign in again` };
   }
-  reloginAnswer(id, answer) {
+  *answeringRelogin(id, answer) {
     const a = this.get(id);
     if (!a || this._acctType(a) !== 'subscription') throw new Error('not a subscription account');
     if (answer !== 'same' && answer !== 'another') throw new Error('answer must be «same» or «another»');
@@ -1351,25 +1396,20 @@ class AccountManager {
     // is found in the row's own folder (2): «another account» takes it from there, never «gone» while it sits in this row
     this._finishHeldMove(id);
     const at = this._heldSignInAt(id);
-    const asked = a.reloginAsk;
-    delete a.reloginAsk;
+    const asked = a.reloginAsk, answered = (list) => { const row = rowIn(list, id); if (row) delete row.reloginAsk; };
     const held = path.join(this.subDir(id), RELOGIN_HELD);
     if (answer === 'same') {
       // r3782 (主开发 r4177): the question comes off ON DISK before the sign-in moves back — a stop after the move never finds the
       // question again and sets the answered sign-in aside once more; a landing that fails keeps the question, said by name
-      try { this._save({ now: true, why: 'the answer to the question about the new sign-in' }); }
-      catch (e) { if (e && e.signInSave) { a.reloginAsk = asked; this._save(); this._notify(); } throw e; }
+      yield { why: 'the answer to the question about the new sign-in', change: answered };
       if (at === 'row') return { outcome: 'same', account: this.finalizeSubscription(id) };   // already in place (its move never finished)
-      if (!this._moveLogin(held, this.subDir(id))) return this._reloginMoveFailed(id, asked, 'back into this row');
+      if (!this._moveLogin(held, this.subDir(id))) return yield* this._reloginMoveFailed(id, asked, 'back into this row');
       return { outcome: 'same', account: this.finalizeSubscription(id) };
     }
-    this._save();   // «another»: the new row's synchronous landing below carries the question's removal with it (both land, or neither)
-    // 主开发 r4168 (MUST 2): WHILE A SIGN-IN SITS IN THE HOLD ITS ROW ASKS — a new row whose landing fails (it undoes itself) puts the
-    // question back before the refusal goes out (the queued write then carries it; nothing left the hold)
-    let created = null;
-    try { created = this.createSubscription({ name: 'Subscription' }); }
-    catch (e) { if (e && e.code === 'not-durable') { a.reloginAsk = asked; this._save(); this._notify(); } throw e; }
-    if (!this._moveLogin(at === 'row' ? this.subDir(id) : held, this.subDir(created.id))) { this.remove(created.id); return this._reloginMoveFailed(id, asked, 'into a new row'); }
+    // «another»: the new row's landing carries the question's removal with it (both land, or neither).
+    // 主开发 r4168 (MUST 2): WHILE A SIGN-IN SITS IN THE HOLD ITS ROW ASKS — also while that landing is waited for, and where it fails
+    const created = yield* this.creating({ name: 'Subscription' }, answered);
+    if (!this._moveLogin(at === 'row' ? this.subDir(id) : held, this.subDir(created.id))) { yield* this.removing(created.id); return yield* this._reloginMoveFailed(id, asked, 'into a new row'); }
     const finalized = this.finalizeSubscription(created.id);
     this._notify();
     return { outcome: 'split', account: finalized, keptName: a.name };
@@ -1404,18 +1444,17 @@ class AccountManager {
   _codexSharedHome() { return this._credsOf('codex').sharedHome(); } // S2: lives on the codex descriptor
   _seedCodexDir(dir) { return this._credsOf('codex').seedDir(dir); } // S2: the seeder lives on the codex descriptor
 
-  createCodexSubscription({ name } = {}) {
+  *creatingCodex({ name } = {}) {
     this._refuseWhileHeld();   // r2947 (2) / r3043: an adding or changing act over a list that could not be read is refused by name
     const id = 'cxs-' + crypto.randomBytes(6).toString('hex');
     fs.mkdirSync(this.codexSubDir(id), { recursive: true, mode: 0o700 });
     this._seedCodexDir(this.codexSubDir(id));
     const a = { id, name: String(name || '').trim().slice(0, 60) || 'ChatGPT', type: 'subscription', backend: 'codex', source: 'login', createdAt: Date.now() };
-    this._state.accounts.push(a);
     // 主开发 r3977 (3): A NEW MEMBER's ROW is on disk before its folder can receive a login (the login's split road moves a real login
-    // into it right after): the synchronous road; a landing that fails undoes the row and its empty folder, said by name
-    try { this._save({ now: true, why: 'the new account' }); }
-    catch (e) { if (e && e.signInSave) { this._state.accounts = this._state.accounts.filter((x) => x.id !== id); try { fs.rmSync(this.codexSubDir(id), { recursive: true, force: true }); } catch { } this._notify(); } throw e; }
-    this._displaySeed(a);   // B-360d: the writer made this folder — its facts set in the same step (the row says «not signed in», never «not read yet»)
+    // into it right after); a landing that fails leaves no row, and its empty folder goes, said by name
+    try { yield { why: 'the new account', change: (list) => { list.accounts.push({ ...a }); } }; }
+    catch (e) { try { fs.rmSync(this.codexSubDir(id), { recursive: true, force: true }); } catch { } throw e; }
+    this._displaySeed(this.get(id));   // B-360d: the writer made this folder — its facts set in the same step (the row says «not signed in», never «not read yet»)
     this._notify();
     return { id, dir: this.codexSubDir(id) };
   }
@@ -1424,7 +1463,7 @@ class AccountManager {
   // 'isolated-home' + creds.idPrefix + creds.loginCommand(dir) — antigravity's Google accounts. The CLI's OWN
   // login runs in a terminal against the account's dir; the store never sees a token. (codex keeps the
   // createCodexSubscription pair above, which predates this.)
-  createHomeSubscription(backend, { name } = {}) {
+  *creatingHome(backend, { name } = {}) {
     this._refuseWhileHeld();   // r2947 (2) / r3043: an adding or changing act over a list that could not be read is refused by name
     const c = this._credsOf(backend);
     if (!c || c.spawnForm !== 'isolated-home' || typeof c.loginCommand !== 'function' || !/^[a-z]{2,6}$/.test(c.idPrefix || '')) throw new Error(`${harnessOf(backend).label} has no login VibeSpace can run here`);
@@ -1433,12 +1472,11 @@ class AccountManager {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     c.seedDir(dir);
     const a = { id, name: String(name || '').trim().slice(0, 60) || c.loginLabel, type: 'subscription', backend, source: 'login', createdAt: Date.now() };
-    this._state.accounts.push(a);
     // 主开发 r3977 (3): A NEW MEMBER's ROW is on disk before its folder can receive a login (the login's split road moves a real login
-    // into it right after): the synchronous road; a landing that fails undoes the row and its empty folder, said by name
-    try { this._save({ now: true, why: 'the new account' }); }
-    catch (e) { if (e && e.signInSave) { this._state.accounts = this._state.accounts.filter((x) => x.id !== id); try { fs.rmSync(dir, { recursive: true, force: true }); } catch { } this._notify(); } throw e; }
-    this._displaySeed(a);   // B-360d: the writer made this folder — its facts set in the same step (the row says «not signed in», never «not read yet»)
+    // into it right after); a landing that fails leaves no row, and its empty folder goes, said by name
+    try { yield { why: 'the new account', change: (list) => { list.accounts.push({ ...a }); } }; }
+    catch (e) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { } throw e; }
+    this._displaySeed(this.get(id));   // B-360d: the writer made this folder — its facts set in the same step (the row says «not signed in», never «not read yet»)
     this._notify();
     return { id, dir, loginCmd: c.loginCommand(dir) };
   }
@@ -1545,15 +1583,15 @@ class AccountManager {
     };
   }
 
-  importBundle(bundle) {
+  *importing(bundle) {
     this._refuseWhileHeld();   // r2947 (2) / r3043: an adding or changing act over a list that could not be read is refused by name
-    const snap = this._snapshot();   // r3782: undone in memory if its synchronous landing fails
     if (!bundle || !Array.isArray(bundle.accounts)) return { imported: 0, skipped: 0 };
+    const rows = [];   // the list takes them once the file has them
     const FILE_OK = /^[.\w][\w.-]*$/; // whitelist shape — no separators, no traversal
     let imported = 0, skipped = 0;
     for (const rec of bundle.accounts) {
       if (!rec || typeof rec.id !== 'string' || !/^(acct|sub|cxs|agy)-[a-f0-9]{6,}$/.test(rec.id)) { skipped++; continue; }
-      if (this._state.accounts.some((a) => a.id === rec.id)) { skipped++; continue; } // never clobber an existing account
+      if (this._state.accounts.some((a) => a.id === rec.id) || rows.some((a) => a.id === rec.id)) { skipped++; continue; } // never clobber an existing account
       const a = {
         id: rec.id,
         name: maskDefaultKeyName(String(rec.name || '').slice(0, 60)) || rec.id,   // B-ba7d: an export made before the rename brings back no «API key …<tail>»
@@ -1581,17 +1619,24 @@ class AccountManager {
           require('./account-material.js').writePrivateFile(path.join(dir, n), content); // the one 0600 atomic writer of account-dir material
         }
       }
-      this._state.accounts.push(a);
+      rows.push(a);
       imported++;
-      { const ty = this._acctType(a); if (ty === 'subscription') this._displaySeed(a); }   // B-360d: the import wrote this folder — its facts set in this step
-      if (a.oatEnc) this.syncOatFile(a.id).catch(() => { }); // ours is re-derived here (the export never carries it)
     }
-    // Defaults only when the referenced account actually landed and none is set
-    // locally — an import must not silently re-route existing sessions' billing.
-    for (const [k, v] of this._defaultIdFields().map((f) => [f, bundle[f]])) {
-      if (v && !this._state[k] && this._state.accounts.some((a) => a.id === v)) this._state[k] = v;
+    if (imported) {
+      // r3782: in the file before the person hears it; refused, the list never had them (the imported folders' files stay: said by the answer, and the next import writes them again)
+      yield { why: 'the imported accounts', change: (list) => {
+        for (const a of rows) list.accounts.push({ ...a });
+        // Defaults only when the referenced account actually landed and none is set
+        // locally — an import must not silently re-route existing sessions' billing.
+        for (const [k, v] of this._defaultIdFields().map((f) => [f, bundle[f]])) if (v && !list[k] && list.accounts.some((a) => a.id === v)) list[k] = v;
+      } };
+      for (const { id } of rows) {
+        const a = this.get(id); if (!a) continue;
+        if (this._acctType(a) === 'subscription') this._displaySeed(a);   // B-360d: the import wrote this folder — its facts set in this step
+        if (a.oatEnc) this.syncOatFile(id).catch(() => { }); // ours is re-derived here (the export never carries it)
+      }
+      this._notify();
     }
-    if (imported) { try { this._save({ now: true, why: 'the imported accounts' }); } catch (e) { if (e && e.signInSave) this._restore(snap); throw e; } this._notify(); }   // r3782: a sign-in save, in the file before the call returns; a failed landing undone in memory (the imported folders' files stay: said by name)
     return { imported, skipped };
   }
 
@@ -1611,7 +1656,7 @@ class AccountManager {
    *  when asked, hostLogins union, metadata kept on the survivor, the dup
    *  record spliced WITHOUT the delete-path host cleanup (its host dirs are
    *  renamed to the survivor by the caller first). */
-  mergeSubscription(fromId, intoId, { preferFromCreds = false, liveAccountIds = null, facts = null } = {}) {   // facts: {stood} filled for the login route's reply (r2928 (4))
+  *merging(fromId, intoId, { preferFromCreds = false, liveAccountIds = null, facts = null } = {}) {   // facts: {stood} filled for the login route's reply (r2928 (4))
     const from = this._state.accounts.find((x) => x.id === fromId);
     const into = this._state.accounts.find((x) => x.id === intoId);
     if (!from || !into || fromId === intoId) throw new Error('bad merge pair');
@@ -1622,7 +1667,8 @@ class AccountManager {
     // rmSync(fromDir) would yank creds out from under the merged-away side's
     // live sessions. The caller (server.js, which holds activeSessions) passes
     // the set of account ids with a running session; refuse loudly if hit.
-    if (liveAccountIds && (liveAccountIds.has?.(fromId) || liveAccountIds.has?.(intoId))) {
+    const liveIds = typeof liveAccountIds === 'function' ? liveAccountIds() : liveAccountIds;   // (a function: as they are at the act's own turn, not at the press)
+    if (liveIds && (liveIds.has?.(fromId) || liveIds.has?.(intoId))) {
       const e = new Error('cannot merge these accounts while a session using either is running — stop those sessions first');
       e.code = 'merge-account-live';
       throw e;
@@ -1723,15 +1769,16 @@ class AccountManager {
     if (this._state.defaultAccountId === fromId) this._state.defaultAccountId = intoId;
     this._state.accounts = this._state.accounts.filter((x) => x.id !== fromId);
     this._oatFileFacts.delete(fromId);
-    // r3782: the survivor's token in the file before the call returns — only when a sign-in field is there (r3977 (5)); r3977 (2): the
-    // merge's file moves ran before it (no undo), so a landing that fails is said AFTER the fold finished
-    const signIn = !!(into.oatEnc || from.oatEnc || into.keyEnc || from.keyEnc);
-    const unlanded = signIn ? this._saveFinishing('the merge of the two accounts') : (this._save(), null);
-    this._oatCheckReplaced(fromId, foldedCheck, 'the row was folded into ' + (into.name || intoId));
-    if (into.oatEnc) this.syncOatFile(intoId).catch(() => { }); // ours is re-derived on the survivor
     this._noteLoginTie(intoId, { fresh: true });   // the MERGE carries the tie onto the survivor: its folder now holds the folded sign-in (r2915)
     if (this._loginTies) this._loginTies.delete(fromId);   // …and the folded row's own fingerprint leaves with it (r2972 5)
     this._displayForget(from); this._displaySeed(into);   // B-360d: the folded folder is gone; the survivor's facts are what the fold just wrote
+    this._notify();
+    // r3782: the survivor's token in the file before the person hears of the merge — only when a sign-in field is there (r3977 (5)); r3977 (2): the merge's file moves ran before it (no undo), so memory has the
+    // fold from here on (nothing starts on a row whose folder is gone), and a landing that fails is said at the end
+    const signIn = !!(into.oatEnc || from.oatEnc || into.keyEnc || from.keyEnc);
+    const unlanded = signIn ? yield { why: 'the merge of the two accounts', goesOn: true } : (this._save(), null);
+    this._oatCheckReplaced(fromId, foldedCheck, 'the row was folded into ' + (into.name || intoId));
+    if (into.oatEnc) this.syncOatFile(intoId).catch(() => { }); // ours is re-derived on the survivor
     this._notify();
     if (unlanded) throw Object.assign(unlanded, { merged: this.rowOf(intoId) });   // the fold HAPPENED: its caller wakes the survivor
     return this.rowOf(intoId);   // B-360d: one row by its id, never a whole list
@@ -1932,9 +1979,8 @@ class AccountManager {
     return this.rowOf(id);   // B-360d: one row by its id, never a whole list
   }
 
-  add({ name, key, source = 'manual', originHost = null } = {}) {
+  *adding({ name, key, source = 'manual', originHost = null } = {}) {
     this._refuseWhileHeld();   // r2947 (2) / r3043: an adding or changing act over a list that could not be read is refused by name
-    const snap = this._snapshot();   // r3782: undone in memory if its synchronous landing fails
     key = String(key || '').trim();
     if (!/^sk-ant-/.test(key)) throw new Error('not an Anthropic API key (must start with sk-ant-)');
     const tail = key.slice(-8);
@@ -1955,8 +2001,7 @@ class AccountManager {
       ...(originHost ? { originHost: String(originHost).slice(0, 60) } : {}),
       createdAt: Date.now(),
     };
-    this._state.accounts.push(a);
-    try { this._save({ now: true, why: 'the key' }); } catch (e) { if (e && e.signInSave) this._restore(snap); throw e; }   // r3782: a sign-in save, in the file before the call returns; a failed landing undone in memory
+    yield { why: 'the key', change: (list) => { list.accounts.push({ ...a }); } };   // r3782
     this._notify();
     return { id: a.id, name: publicNameOf(a) };   // no tail in an answer, nor in its name (B-ba7d)
   }
@@ -1987,18 +2032,29 @@ class AccountManager {
   // `opts.chooseDefault(poolId, fromId)` / `opts.chooseLink(poolId, fromId, sessKey)` = the ENGINE's decision for a
   // pool default / a per-session link that pointed at the deleted account (verify r2): the store has no usage cache
   // to decide with, so without them the heal below keeps its no-engine fallback (the first live member / the default).
-  remove(id, opts = {}) {
-    const i = this._state.accounts.findIndex((x) => x.id === id);
-    if (i < 0) throw new Error('account not found');
-    const a = this._state.accounts[i];
-    const hadSignIn = !!(a && (a.keyEnc || a.oatEnc));   // r3782: its removal goes by the synchronous road
+  *removing(id, opts = {}) {
+    const a = this.get(id);
+    if (!a) throw new Error('account not found');
+    const hadSignIn = !!(a.keyEnc || a.oatEnc);   // r3782: its removal is in the file before anything else of it goes
     // (lane pool-provider-latents, q-055 M2) the provider it served, read while the store still knows it: the heal below
     // re-points its conversations only onto THAT provider, and the engine's removal verdicts name it (goneProviderOf)
     let goneProvider = null; try { goneProvider = this.memberProviderOf(id); } catch { }
-    (this._gone || (this._gone = new Map())).set(id, { provider: goneProvider, name: a.name || null });
+    const wipes = this._acctType(a) === 'subscription' && this._keepsSignIn(this._acctBackend(a));
+    // B-e381 (主开发 r4680) law 1: the folder's wipe is OWED from the removal's first store write — the row rides the SAME write that takes
+    // the record off the file, so a crash anywhere after leaves no folder nobody knows of; it is dropped once the folder is gone
+    // (r5260) once per id (a removal of an id a config import brought back replaces its old row), and the provider's CODE it served
+    // (no name: the retry's heal keeps q-055 M2 — never a conversation onto another provider — after a restart forgot it)
+    const owes = wipes ? { id, harness: this._acctBackend(a), since: Date.now(), pools: 0, ...(this._providerKeyOf(goneProvider) ? { provider: this._providerKeyOf(goneProvider) } : {}) } : null;
+    const goes = (list) => {
+      const at = list.accounts.findIndex((x) => x.id === id); if (at >= 0) list.accounts.splice(at, 1);
+      for (const f of this._defaultIdFields()) if (list[f] === id) list[f] = null; // every harness's default field
+      if (owes) { this._dropKept(id, list); this._keptRows(list).push({ ...owes }); }
+    };
+    // 主开发 r4168 (MUST 1): a row that held a sign-in is OFF THE FILE before its pools are healed and its folder wiped (a kill after the wipe never brings it back with its sign-in and its pools). Till then
+    // the row stands whole, in memory too: nothing reads a pool's link to a member that is gone. The act still finishes (it has no undo) and a landing that fails is said at its end (r3977 (2))
     let unlanded0 = null;
-    this._state.accounts.splice(i, 1);
-    for (const f of this._defaultIdFields()) if (this._state[f] === id) this._state[f] = null; // every harness's default field
+    if (hadSignIn) unlanded0 = yield { why: 'the removal of the account', change: goes, goesOn: true }; else { goes(this._state); this._save(); }
+    (this._gone || (this._gone = new Map())).set(id, { provider: goneProvider, name: a.name || null });
     // POOL HYGIENE (2.335.0, real report: deleting the account a pool was
     // sitting on left the pool's default symlink AND per-session links
     // dangling — the whole pool showed signed-out and running sessions read
@@ -2007,21 +2063,12 @@ class AccountManager {
     // (B-e381's second unit, 主开发 r4613) EVERY harness that keeps a sign-in here (its creds row — never a harness's name) has pools
     // to heal: «this harness reports usage by its sign-in» (oauthUsage, the old gate) is not «this harness has pools». THE ORDER: the
     // links move BEFORE the member's folder is wiped; a heal that failed keeps the folder standing and the answer says so
-    let kept = null, owedRow = null;
-    if (this._acctType(a) === 'subscription' && this._keepsSignIn(this._acctBackend(a))) {
-      // B-e381 (主开发 r4680) law 1: the folder's wipe is OWED from the removal's first store write — the row rides the SAME write that takes
-      // the record off the file, so a crash anywhere after leaves no folder nobody knows of; it is dropped once the folder is gone
-      // (r5260) once per id (a removal of an id a config import brought back replaces its old row), and the provider's CODE it served
-      // (no name: the retry's heal keeps q-055 M2 — never a conversation onto another provider — after a restart forgot it)
-      this._dropKept(id);
-      owedRow = { id, harness: this._acctBackend(a), since: Date.now(), pools: 0, ...(this._providerKeyOf(goneProvider) ? { provider: this._providerKeyOf(goneProvider) } : {}) };
-      this._keptRows().push(owedRow);
-      // poolMembers below must not offer the removed account; 主开发 r4168 (MUST 1): a row that held a sign-in is OFF THE FILE before its
-      // pools are healed and its folder wiped, as at the release (a kill after the wipe never brings it back with its sign-in and its pools);
-      // the act still finishes (it has no undo) and a landing that fails is said at its end (r3977 (2))
-      unlanded0 = hadSignIn ? this._saveFinishing('the removal of the account') : (this._save(), null);
+    let kept = null, more = wipes;   // (`more`: the list changes again below, so it is saved again)
+    const owedRow = wipes ? (this._state.keptSignIns || []).find((r) => r && r.id === id) || null : null;
+    if (wipes) {
+      // poolMembers below does not offer the removed account
       const failed = this._healPoolsAfterRemoval(id, { ...opts, removedProvider: goneProvider });
-      if (failed.length) { kept = { pools: failed.length, codes: [...new Set(failed.map((f) => f.code))] }; owedRow.pools = failed.length; }
+      if (failed.length) { kept = { pools: failed.length, codes: [...new Set(failed.map((f) => f.code))] }; if (owedRow) owedRow.pools = failed.length; }
     }
     if (this._acctType(a) === 'pooled') { this._links.drop(id); for (const k of [...this._linkRowed.keys()]) if (k.startsWith(id + '|')) this._linkRowed.delete(k); }   // B-54e3 U1c: what was kept of its links goes with the pool
     // Isolated-login accounts own a creds dir — wipe it (best-effort).
@@ -2038,14 +2085,14 @@ class AccountManager {
     // /api/accounts/:id alone): the sign-in sweep's discard of a never-finished row (at every start and every sign-in press) and the
     // relogin's rollback call remove() too, and they never reach it — never a timer, never a start
     if (opts.retryKept === true) for (const r of [...(this._state.keptSignIns || [])]) if (r.id !== id) {   // (never makes the field: a list with no owed wipe stays as it was)
+      more = true;
       try { const o = this._retryKeptRow(r, opts); console.warn(`[pool] a kept sign-in folder (${r.harness}), retried at a removal: ${o.cleared ? 'cleared' : o.gone ? 'already gone — its row dropped' : o.live ? 'an account holds it again — nothing deleted, its row dropped' : o.kept.pools ? 'kept again: a pool still reads it' : 'kept again: it could not be deleted'}`); }   // names no account
       catch (e) { console.warn(`[pool] a kept sign-in folder's wipe was not retried: ${(e && e.code) || 'error'}`); }
     }
     this._displayForget(a);   // B-360d: the folder's kept facts go with it
-    // r3782: a row that held a sign-in is gone from the file before the call returns; r3977 (2): a landing that fails is said AFTER the act
-    // finished (the pools healed, the folder wiped, every page told) — the person's retry never meets a half-done removal
-    const unlanded = hadSignIn ? this._saveFinishing('the removal of the account') : (this._save(), null);
-    this._notify();
+    this._notify();   // the pages hear it before its second landing is waited for
+    // r3977 (2): a landing that fails is said AFTER the act finished (the pools healed, the folder wiped, every page told) — the person's retry never meets a half-done removal
+    const unlanded = !more ? null : hadSignIn ? yield { why: 'the removal of the account', goesOn: true } : (this._save(), null);
     // B-e381 (formed with B-574d's r3977): a landing that fails is said at the end as before, and a kept folder rides it (keptFolder)
     const owed = unlanded || unlanded0;
     if (owed) { if (kept) owed.keptFolder = kept; throw owed; }
@@ -2055,8 +2102,8 @@ class AccountManager {
   _keepsSignIn(be) { try { const c = this._credsOf(be); return !!(c && typeof c.parseAuth === 'function'); } catch { return false; } }
   /** B-e381 (主开发 r4680): the sign-in folders a removal KEPT (a pool it could not move off the member) — one row each, in the store's
    *  own state: { id, harness, since, pools } (no name). Retried only on a person's act (retryKeptWipe, and every later removal). */
-  _keptRows() { return this._state.keptSignIns || (this._state.keptSignIns = []); }
-  _dropKept(id) { const rows = this._keptRows(), i = rows.findIndex((r) => r && r.id === id); if (i >= 0) rows.splice(i, 1); if (!rows.length) delete this._state.keptSignIns; }
+  _keptRows(list = this._state) { return list.keptSignIns || (list.keptSignIns = []); }
+  _dropKept(id, list = this._state) { const rows = this._keptRows(list), i = rows.findIndex((r) => r && r.id === id); if (i >= 0) rows.splice(i, 1); if (!rows.length) delete list.keptSignIns; }
   keptSignIns() { return (this._state.keptSignIns || []).map((r) => ({ id: r.id, harness: r.harness, since: r.since, pools: r.pools })); }
   /** the links that still read a folder named `id`: every pool's own link and every per-session link, read fresh (never a run's memo).
    *  THE KEEP NEVER READS EMPTY: a link (or a pool's links folder) that cannot be read — anything but «no link here» / «not a link» —
@@ -2357,7 +2404,7 @@ class AccountManager {
   // shipSubscriptionToRemote toggle, which stays for full-login shipping).
   OAT_TTL_MS = OAT_TTL_MS_SHARED;
 
-  setOat(id, token) {
+  *settingOat(id, token) {
     const a = this.get(id);
     if (!a) throw new Error('unknown account: ' + id);
     if (!this._credsOf(this._acctBackend(a)).longLivedToken || this._acctType(a) !== 'subscription') throw new Error('long-lived tokens apply to Claude subscription accounts only');
@@ -2365,16 +2412,19 @@ class AccountManager {
     // sk-ant-oat01-… today; tolerate future oat revisions, refuse everything
     // else (an API key or a pasted access token here would mis-bill silently)
     if (!/^sk-ant-oat\d{2}-[\w-]{20,600}$/.test(token)) throw new Error('that does not look like a long-lived token (expected sk-ant-oat01-…, from `claude setup-token`)');
-    const snap = this._snapshot();   // r3782: undone in memory if its synchronous landing fails
     const now = Date.now(); // ONE instant: the token's mint time and (on a row's first token) its first-token instant
-    this._oatSaveIdentity(a, now);
-    a.oatEnc = this._enc(token);
-    a.oatMintedAt = now;
-    // every save ARMS the token's identity post-check (lane oat-identity-postcheck): its first reading is compared
-    // with the row's known identity — the check the previous token held is replaced, its notice resolved
-    const prevCheck = a.oatCheck || null;
-    a.oatCheck = { state: 'pending', since: a.oatMintedAt, gen: a.oatMintedAt };
-    try { this._save({ now: true, why: 'the long-lived token' }); } catch (e) { if (e && e.signInSave) this._restore(snap); throw e; }   // r3782: a sign-in save, in the file before the call returns; a failed landing undone in memory
+    const oatEnc = this._enc(token);
+    let prevCheck = null;
+    yield { why: 'the long-lived token', change: (list) => {   // r3782
+      const row = rowIn(list, id); if (!row) return;
+      this._oatSaveIdentity(row, now);
+      row.oatEnc = oatEnc;
+      row.oatMintedAt = now;
+      // every save ARMS the token's identity post-check (lane oat-identity-postcheck): its first reading is compared
+      // with the row's known identity — the check the previous token held is replaced, its notice resolved
+      prevCheck = row.oatCheck || null;
+      row.oatCheck = { state: 'pending', since: now, gen: now };
+    } };
     this._oatCheckReplaced(id, prevCheck, 'a new token was saved');
     // THE SAME TRANSACTION, off the loop's back: the store first (the token's authority — a failed file
     // write leaves today's env spawn working), then the file through the ONE queue. `mint` = record the
@@ -2383,20 +2433,20 @@ class AccountManager {
     // file being archived. The answer's oatFile verdict: await oatFileSettled(id).
     this.syncOatFile(id, { mint: true }).catch(() => { });
     this._notify();
-    return { id, mintedAt: a.oatMintedAt };
+    return { id, mintedAt: now };
   }
 
-  clearOat(id) {
+  *clearingOat(id) {
     const a = this.get(id);
     if (!a) throw new Error('unknown account: ' + id);
-    const had = !!a.oatEnc;   // r3977 (5): the synchronous road only when a token was truly there
+    const had = !!a.oatEnc;   // r3977 (5): a landing is waited for only when a token was truly there
     delete a.oatEnc; delete a.oatMintedAt;
     // the token's identity goes with it: its check (the notice resolved) and the anchor its pick confirmed
     const prevCheck = a.oatCheck || null;
     delete a.oatCheck; delete a.oatAnchor;
-    // r3782: a removal the person asked for is in the file before the call returns (a kill never brings it back); r3977 (2): its failure
-    // is said after the act finished (the check resolved, the member's file act queued, every page told)
-    const unlanded = had ? this._saveFinishing('the removal of the long-lived token') : (this._save(), null);
+    // r3782: a removal the person asked for is in the file before the person hears of it (a kill never brings it back), and out of memory from the press on: nothing starts on it while its landing is waited
+    // for. r3977 (2): its failure is said after the act finished (the check resolved, the member's file act queued, every page told)
+    const unlanded = had ? yield { why: 'the removal of the long-lived token', goesOn: true } : (this._save(), null);
     this._oatCheckReplaced(id, prevCheck, 'the token was removed');
     this.syncOatFile(id).catch(() => { }); // no token ⇒ 'none' ⇒ our file (only ours — the mark names this row) goes
     this._notify();
@@ -2408,27 +2458,30 @@ class AccountManager {
    *  year), onto a Claude subscription row that holds no live token of its own; the target's post-check is armed
    *  (its first reading judges it again), the source's check + anchor go (its notice resolved). Both credential
    *  files follow through the one queue. */
-  moveOat(fromId, toId) {
+  *movingOat(fromId, toId) {
     const a = this.get(fromId), b = this.get(toId);
     if (!a || !b) throw new Error('unknown account: ' + (!a ? fromId : toId));
     if (fromId === toId) throw new Error('pick another account');
     if (!a.oatEnc) throw new Error('this account holds no long-lived token');
     if (!this._credsOf(this._acctBackend(b)).longLivedToken || this._acctType(b) !== 'subscription' || b.pooled) throw new Error('long-lived tokens apply to Claude subscription accounts only');
     if (b.oatEnc && (b.oatMintedAt || 0) + this.OAT_TTL_MS > Date.now()) throw Object.assign(new Error('that account already holds a long-lived token of its own — remove it there first'), { code: 'target_has_token' });
-    const snap = this._snapshot();   // r3782: undone in memory if its synchronous landing fails
-    const prevA = a.oatCheck || null, prevB = b.oatCheck || null;
-    this._oatSaveIdentity(b, Date.now());
-    b.oatEnc = a.oatEnc; b.oatMintedAt = a.oatMintedAt || Date.now();
-    delete b.oatShape; delete b.oatShapeSource; delete b.oatShapeAt; delete b.oatShapeReplaced;
-    b.oatCheck = { state: 'pending', since: Date.now(), gen: b.oatMintedAt };
-    delete a.oatEnc; delete a.oatMintedAt; delete a.oatCheck; delete a.oatAnchor;
-    try { this._save({ now: true, why: 'the moved long-lived token' }); } catch (e) { if (e && e.signInSave) this._restore(snap); throw e; }   // r3782: a sign-in save, in the file before the call returns; a failed landing undone in memory
+    const now = Date.now(), oatEnc = a.oatEnc, mintedAt = a.oatMintedAt || now;
+    let prevA = null, prevB = null;
+    yield { why: 'the moved long-lived token', change: (list) => {   // r3782
+      const from = rowIn(list, fromId), to = rowIn(list, toId); if (!from || !to) return;
+      prevA = from.oatCheck || null; prevB = to.oatCheck || null;
+      this._oatSaveIdentity(to, now);
+      to.oatEnc = oatEnc; to.oatMintedAt = mintedAt;
+      delete to.oatShape; delete to.oatShapeSource; delete to.oatShapeAt; delete to.oatShapeReplaced;
+      to.oatCheck = { state: 'pending', since: now, gen: mintedAt };
+      delete from.oatEnc; delete from.oatMintedAt; delete from.oatCheck; delete from.oatAnchor;
+    } };
     this._oatCheckReplaced(fromId, prevA, 'the token was moved to ' + (b.name || toId));
     this._oatCheckReplaced(toId, prevB, 'another token was moved here');
     this.syncOatFile(fromId).catch(() => { });
     this.syncOatFile(toId, { mint: true }).catch(() => { });
     this._notify();
-    return { from: fromId, to: toId, mintedAt: b.oatMintedAt };
+    return { from: fromId, to: toId, mintedAt };
   }
 
   // ── THE MATERIALIZED LONG-LIVED TOKEN (lane pool-oat-materialize, design q-035 A) ──
@@ -4253,7 +4306,7 @@ class AccountManager {
     this._seedConfigDir(dir);
     return { id, dir };
   }
-  captureConsoleLogin(id, { name } = {}) {
+  *capturingConsoleLogin(id, { name } = {}) {
     if (!/^con-[a-f0-9]+$/.test(id)) throw new Error('bad login id');
     const dir = path.join(this._subsDir, id);
     // With CLAUDE_CONFIG_DIR=dir the console login minted primaryApiKey into
@@ -4264,7 +4317,7 @@ class AccountManager {
       pk = cfg?.primaryApiKey; org = cfg?.oauthAccount?.organizationName || null;
     } catch { }
     if (typeof pk !== 'string' || !/^sk-ant-/.test(pk)) return { captured: false };
-    const account = this.add({ name: name || (org ? org + ' (Console)' : 'Console API'), key: pk, source: 'console-login' });
+    const account = yield* this.adding({ name: name || (org ? org + ' (Console)' : 'Console API'), key: pk, source: 'console-login' });
     try { fs.rmSync(dir, { recursive: true, force: true }); } catch { }
     return { captured: true, account };
   }
@@ -4330,15 +4383,33 @@ class AccountManager {
     return { present: false };
   }
 
-  importFromCli() {
+  *importingFromCli() {
     try {
       const cfg = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.claude.json'), 'utf-8'));
       const pk = cfg?.primaryApiKey;
       if (typeof pk !== 'string' || !/^sk-ant-/.test(pk)) throw new Error('no primaryApiKey in ~/.claude.json — log in to a Console account first');
       const org = cfg?.oauthAccount?.organizationName;
-      return this.add({ name: org ? org + ' (API)' : 'Console API', key: pk, source: 'cli-import' });
-    } catch (e) { throw new Error(e.message); }
+      return yield* this.adding({ name: org ? org + ' (API)' : 'Console API', key: pk, source: 'cli-import' });
+    } catch (e) { throw e && e.code ? e : new Error(e.message); }   // (a refusal by name keeps its name)
   }
+
+  // THE ACTS AT ONCE, each by its old name, with the thread waited for (`_atOnce`): a suite's. The hub has `accounts.landed(accounts.adding(…))`
+  createSubscription(o) { return this._atOnce(this.creating(o)); }
+  createCodexSubscription(o) { return this._atOnce(this.creatingCodex(o)); }
+  createHomeSubscription(backend, o) { return this._atOnce(this.creatingHome(backend, o)); }
+  pendingSignin(o) { return this._atOnce(this.signingIn(o)); }
+  reloginBegin(id) { return this._atOnce(this.beginningRelogin(id)); }
+  reloginResolve(id) { return this._atOnce(this.resolvingRelogin(id)); }
+  reloginAnswer(id, answer) { return this._atOnce(this.answeringRelogin(id, answer)); }
+  importBundle(bundle) { return this._atOnce(this.importing(bundle)); }
+  mergeSubscription(fromId, intoId, o) { return this._atOnce(this.merging(fromId, intoId, o)); }
+  add(o) { return this._atOnce(this.adding(o)); }
+  remove(id, opts) { return this._atOnce(this.removing(id, opts)); }
+  setOat(id, token) { return this._atOnce(this.settingOat(id, token)); }
+  clearOat(id) { return this._atOnce(this.clearingOat(id)); }
+  moveOat(fromId, toId) { return this._atOnce(this.movingOat(fromId, toId)); }
+  captureConsoleLogin(id, o) { return this._atOnce(this.capturingConsoleLogin(id, o)); }
+  importFromCli() { return this._atOnce(this.importingFromCli()); }
 }
 
 // B-403e LOOK-AGAIN for THE TWO SLOT WRITERS, from outside their text (THE SLOT LAW, test-oat-materialize: they stay

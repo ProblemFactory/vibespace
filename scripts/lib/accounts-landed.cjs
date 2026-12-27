@@ -35,4 +35,14 @@ function waitEverySave(AM) {
   return AM;
 }
 
-module.exports = { waitEverySave, waitOnce };
+/** A suite's STAND-IN for the accounts store that names the acts by their old names: the forms the hub's doors use beside them (a door hands `accounts.adding(…)` to `accounts.landed`: src/accounts.js), each of
+ *  them the stand-in's own answer, driven by the product's own `landed` */
+const ACTS = { createSubscription: 'creating', createCodexSubscription: 'creatingCodex', createHomeSubscription: 'creatingHome', pendingSignin: 'signingIn', reloginBegin: 'beginningRelogin', reloginResolve: 'resolvingRelogin', reloginAnswer: 'answeringRelogin', importBundle: 'importing', mergeSubscription: 'merging', add: 'adding', remove: 'removing', setOat: 'settingOat', clearOat: 'clearingOat', moveOat: 'movingOat', captureConsoleLogin: 'capturingConsoleLogin', importFromCli: 'importingFromCli' };
+function actsOf(standIn) {
+  const { AccountManager } = require(path.join(__dirname, '..', '..', 'src', 'accounts.js'));
+  for (const [name, act] of Object.entries(ACTS)) if (typeof standIn[name] === 'function' && !standIn[act]) standIn[act] = function* (...a) { return standIn[name](...a); };
+  if (!standIn.landed) standIn.landed = (act, answer) => AccountManager.prototype.landed.call(standIn, act, answer);
+  return standIn;
+}
+
+module.exports = { waitEverySave, waitOnce, actsOf, ACTS };

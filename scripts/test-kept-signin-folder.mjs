@@ -47,10 +47,10 @@ console.log('\nB-e381 (kept) a kept sign-in folder is owed in the removal\'s own
 {
   const { anchored } = await import('./scratch.mjs');
   const SRCK = read('src/accounts.js');
-  const PUSH = "      this._dropKept(id);\n      owedRow = { id, harness: this._acctBackend(a), since: Date.now(), pools: 0, ...(this._providerKeyOf(goneProvider) ? { provider: this._providerKeyOf(goneProvider) } : {}) };\n      this._keptRows().push(owedRow);\n";
+  const PUSH = "      if (owes) { this._dropKept(id, list); this._keptRows(list).push({ ...owes }); }\n";
   const TIPK = [
     [PUSH, '', "B-e381 (kept): the tip's form — no owed row is written"],
-    ["      if (failed.length) { kept = { pools: failed.length, codes: [...new Set(failed.map((f) => f.code))] }; owedRow.pools = failed.length; }\n",
+    ["      if (failed.length) { kept = { pools: failed.length, codes: [...new Set(failed.map((f) => f.code))] }; if (owedRow) owedRow.pools = failed.length; }\n",
      "      if (failed.length) kept = { pools: failed.length, codes: [...new Set(failed.map((f) => f.code))] };\n", "B-e381 (kept): the tip's kept answer, no row to count"],   // stale-pins: kept (the red copy: the tip's own text, planted)
     ['  retryKeptWipe(id, opts = {}) {\n', '  noDoorAtTheTip(id, opts = {}) {\n', "B-e381 (kept): the tip has no door"],
   ].reduce((t, [from, to, why]) => anchored(t, from, to, why), SRCK);
@@ -211,7 +211,7 @@ console.log('\nB-e381 (kept) a kept sign-in folder is owed in the removal\'s own
   const srcAll = []; const walkSrc = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) walkSrc(f); else if (e.name.endsWith('.js')) srcAll.push(f); } };
   walkSrc(path.join(REPO, 'src')); srcAll.push(path.join(REPO, 'server.js'));
   const askers = srcAll.map((f) => [path.relative(REPO, f), (fs.readFileSync(f, 'utf8').match(/retryKept\s*:/g) || []).length]).filter(([, n]) => n);   // (r5296) any value, not only a literal
-  ok('B-e381 (kept): the retry\'s callers pinned — the option retryKept is set by the DELETE route alone (from the person\'s verdict); _retryKeptRow is called by remove() (under the ask) and the person\'s door only; the discard and the relogin\'s rollback call remove() bare', JSON.stringify(askers) === JSON.stringify([['src/server/account-usage-routes.js', 1]]) && AURK.includes('retryKept: AT.keptRetryAsked(req),') && (SRCK.match(/this\._retryKeptRow\(/g) || []).length === 2 && SRCK.includes(LOOP) && SRCK.includes('    this.remove(id);\n    return true;\n') && SRCK.includes('{ this.remove(created.id); return this._reloginMoveFailed('), JSON.stringify(askers));
+  ok('B-e381 (kept): the retry\'s callers pinned — the option retryKept is set by the DELETE route alone (from the person\'s verdict); _retryKeptRow is called by remove() (under the ask) and the person\'s door only; the discard and the relogin\'s rollback call remove() bare', JSON.stringify(askers) === JSON.stringify([['src/server/account-usage-routes.js', 1]]) && AURK.includes('retryKept: AT.keptRetryAsked(req),') && (SRCK.match(/this\._retryKeptRow\(/g) || []).length === 2 && SRCK.includes(LOOP) && SRCK.includes('    this._atOnce(this.removing(id));   // (a row with no sign-in: no landing is waited for)\n    return true;\n') && SRCK.includes('{ yield* this.removing(created.id); return yield* this._reloginMoveFailed('), JSON.stringify(askers));
   // «ALREADY GONE» ONLY ON «NO SUCH FILE» (the round's should): a folder that cannot be looked at (placed EACCES at its lstat) is
   // KEPT and said — never dropped as gone (an orphan with no row); RED: any failure read as gone
   const GONE = "return e && e.code === 'ENOENT' ? { gone: true } : { unread: (e && e.code) || 'error' };";

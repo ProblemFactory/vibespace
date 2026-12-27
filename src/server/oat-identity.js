@@ -347,14 +347,15 @@ function create({ accounts, todos = () => null, windows = () => ({}), groups = (
     if (!bootLooked) { const t = setImmediate(look); if (t && t.unref) t.unref(); }
     return true;
   }
-  /** 改绑: the owner moves `fromId`'s token to `toId` (accounts.moveOat — the sealed blob, never decrypted). */
-  function rebind(fromId, toId) {
-    const r = A().moveOat(fromId, toId);
+  /** 改绑: the owner moves `fromId`'s token to `toId` (accounts.movingOat — the sealed blob, never decrypted). An act of the accounts
+   *  store: its caller hands it to accounts.landed, and it goes on once the move is in the file */
+  function* rebinding(fromId, toId) {
+    const r = yield* A().movingOat(fromId, toId);
     log(`[oat-identity] ${journalWordOf(fromId)}'s long-lived token re-bound to ${journalWordOf(toId)} by the owner — checked again there at its first reading`);
     try { journal({ accountId: toId, name: nameOf(toId), outcome: 'rebound', from: fromId, fromRow: nameOf(fromId) }); } catch { } // fromRow, never `fromName` (that key is the peer-text census's sender field)
     return r;
   }
-  return { onReading, onReanchor, answer, checkReplaced, attach, rebind, INBOX_KEY };
+  return { onReading, onReanchor, answer, checkReplaced, attach, rebinding, INBOX_KEY };
 }
 
 module.exports = { create, INBOX_KEY };

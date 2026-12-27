@@ -4,7 +4,7 @@
 // a terminal on `claude setup-token`, and leave the person to copy the token
 // and reopen the dialog to paste it). ORCH: the hub runs the CLI in a PTY it
 // owns, the PURE src/oat-mint-model.js reads the screen, and the token goes
-// straight from the PTY slice into accounts.setOat — THE save path of
+// straight from the PTY slice into accounts.settingOat — THE save path of
 // POST /api/accounts/:id/oat, every check of it kept (B-855a).
 //
 // Isolation: a scratch dir per mint (0700) is the CLI's HOME and
@@ -33,7 +33,7 @@
 // keeps it (journaled `anchor: kept`), and a LATER probe that disagrees with an
 // owner-confirmed anchor is refused (`anchor_mismatch`) — never a silent overwrite.
 //
-// THE SECRET'S ONE ROAD: PTY chunk → mintStep's `token` step → setOat. It is
+// THE SECRET'S ONE ROAD: PTY chunk → mintStep's `token` step → settingOat. It is
 // never a field of a mint, never logged, never in a broadcast / GET answer /
 // error word (publicMint is a whitelist; words pass redact()). The pasted
 // sign-in code goes to the PTY and nowhere else. scripts/test-oat-mint.mjs
@@ -89,16 +89,19 @@ function create({ accounts, claudeCmd = 'claude', broadcastAll = () => { }, spaw
   const childEnv = (dir) => mintEnvOf(agentEnv(env), { home: dir, configDir: configOf(dir), browser: path.join(dir, 'open-url') });
   const nameOf = (id) => { const a = accounts.get(id); return (a && a.name) || String(id); };
   const note = (m, outcome, extra = {}) => { try { journal({ mint: m.id, accountId: m.accountId, name: nameOf(m.accountId), outcome, ...extra }); } catch { } };
-  const save = (m, token, how) => {
+  const save = (m, token, how, then = null) => {
     // THE save path of POST /oat — the same verification (account exists, a
     // Claude subscription, the sk-ant-oat shape); a refusal is the CLI's run
     // failing in words, the token itself never quoted. `how` = the proof (F1).
-    try {
-      const r = accounts.setOat(m.accountId, token);
-      m.mintedAt = (r && r.mintedAt) || now();
-      note(m, how);
-      end(m, 'saved');
-    } catch (e) { end(m, 'failed', String((e && e.message) || 'could not store the token')); }
+    // B-574d (主开发 r18248): the landing is waited for beside the loop. While it is (`saving`), a cancel or the TTL ends nothing: the token
+    // may be in the file already, and what this run says is what became of it. `then()`: in the landing's own step, behind the run's end
+    m.saving = true;
+    return accounts.landed(accounts.settingOat(m.accountId, token), (e, r) => {
+      m.saving = false;
+      if (e) end(m, 'failed', String(e.message || 'could not store the token'));
+      else { m.mintedAt = (r && r.mintedAt) || now(); note(m, how); end(m, 'saved'); }
+      if (then) then();
+    });
   };
   // ── F1: whose token is it ──
   // the row's own login (its dir's .claude.json — the panel-identity read) or
@@ -228,11 +231,11 @@ function create({ accounts, claudeCmd = 'claude', broadcastAll = () => { }, spaw
       if (m.pty !== p) return;
       m.pty = null;
       feed(m, '', { final: true });
-      if (live(m)) end(m, 'failed', m.lastLine || ('the sign-in command ended (exit ' + exitCode + ') without a token'));
+      if (live(m) && m.parse) end(m, 'failed', m.lastLine || ('the sign-in command ended (exit ' + exitCode + ') without a token'));   // (no `parse`: its last words were the token, and what becomes of that is on its way: B-574d)
     });
     // ttlTimer: the TTL's one timer (B-fe02 — test-oat-mint fires it when its pick is left unanswered instead of waiting a real TTL out)
     m.timer = ttlTimer(() => {
-      if (live(m)) end(m, 'failed', 'the sign-in was not finished within 10 minutes');
+      if (live(m) && !m.saving) end(m, 'failed', 'the sign-in was not finished within 10 minutes');
       const t2 = setTimeout(() => mints.delete(id), 60e3); if (t2.unref) t2.unref();
     }, ttlMs);
     if (m.timer && m.timer.unref) m.timer.unref();
@@ -258,13 +261,17 @@ function create({ accounts, claudeCmd = 'claude', broadcastAll = () => { }, spaw
   function cancel(mid) {
     const m = mints.get(mid);
     if (!m) return { ok: false, status: 404, error: 'no such sign-in', code: 'unknown_mint' };
-    end(m, 'cancelled');
+    if (!m.saving) end(m, 'cancelled');   // (its token is on its way to the file: the run says itself how that ended)
     return { ok: true, mint: publicMint(m) };
   }
 
   /** The person's answer to `confirm`: save under the row they PICKED (one of
-   *  the listed subscription rows; default = the dialog's), or drop it. */
-  function confirm(mid, { save: yes = false, accountId = null } = {}) {
+   *  the listed subscription rows; default = the dialog's), or drop it. `said(r)`: the reply's road, in the save's own landing where it waits
+   *  for one (so that it goes out inside the hub's exit flush too) → a promise of the same `r` */
+  function confirm(mid, opts, said = null) {
+    return new Promise((resolve) => { const reply = (r) => { try { if (said) said(r); } finally { resolve(r); } }, r = confirmNow(mid, opts, reply); if (r) reply(r); });
+  }
+  function confirmNow(mid, { save: yes = false, accountId = null } = {}, reply = () => { }) {
     const m = mints.get(mid);
     if (!m) return { ok: false, status: 404, error: 'no such sign-in', code: 'unknown_mint' };
     if (m.phase !== 'confirm' || !held.has(m.id)) {
@@ -280,7 +287,10 @@ function create({ accounts, claudeCmd = 'claude', broadcastAll = () => { }, spaw
     if (m.signedInAs && !rowIdentity(to)) { try { accounts.setEmail(to, m.signedInAs); } catch { } }
     m.accountId = to;
     const probe = m.probe; m.probe = null;
-    save(m, token, 'owner-confirmed');
+    save(m, token, 'owner-confirmed', () => { anchorOf(m, to, probe); reply({ ok: true, mint: publicMint(m) }); });
+    return null;   // (said behind the save)
+  }
+  function anchorOf(m, to, probe) {
     // (a) THE ANCHOR: the probe's window becomes the picked row's token anchor — unless the row already holds an
     // anchor the probe DISAGREES with (kept: the token's post-check will say the mismatch, never a silent overwrite)
     if (m.phase === 'saved' && probe) {
@@ -290,7 +300,6 @@ function create({ accounts, claudeCmd = 'claude', broadcastAll = () => { }, spaw
       if (anchor) { try { accounts.setOatAnchor(to, anchor); note(m, 'anchor', { anchor: 'owner-confirmed', fp: anchor.fp }); } catch { } }
       else if (av.verdict === 'keep') note(m, 'anchor', { anchor: 'kept', why: av.why });
     }
-    return { ok: true, mint: publicMint(m) };
   }
 
   function get(mid) { const m = mints.get(mid); return m ? publicMint(m) : null; }
@@ -355,7 +364,7 @@ function registerMintRoutes(app, { mint, isAgentBearer }) {
   app.get('/api/accounts/:id/oat/mint/:mid/screen', (req, res) => { if (refuse(req, res)) return; if (!own(req, res)) return; res.set('Cache-Control', 'no-store'); res.json({ screen: mint.screen(req.params.mid, req.query && req.query.from) }); });
   app.post('/api/accounts/:id/oat/mint/:mid/code', (req, res) => { if (refuse(req, res)) return; if (!own(req, res)) return; answer(res, mint.sendCode(req.params.mid, req.body && req.body.code)); });
   app.delete('/api/accounts/:id/oat/mint/:mid', (req, res) => { if (refuse(req, res)) return; if (!own(req, res)) return; answer(res, mint.cancel(req.params.mid)); });
-  app.post('/api/accounts/:id/oat/mint/:mid/confirm', (req, res) => { if (refuse(req, res)) return; if (!own(req, res)) return; const b = req.body || {}; answer(res, mint.confirm(req.params.mid, { save: b.save === true, accountId: typeof b.accountId === 'string' ? b.accountId : null })); });
+  app.post('/api/accounts/:id/oat/mint/:mid/confirm', (req, res) => { if (refuse(req, res)) return; if (!own(req, res)) return; const b = req.body || {}; mint.confirm(req.params.mid, { save: b.save === true, accountId: typeof b.accountId === 'string' ? b.accountId : null }, (r) => answer(res, r)); });
 }
 
 module.exports = { create, registerMintRoutes, panelProbeVia, MINT_TTL_MS, SCRATCH_PREFIX, OPENER };

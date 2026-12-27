@@ -2649,8 +2649,8 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
       // (+ B-0248 (a): the desktops — a person's import is an act: its layouts flushed now and landed, never «imported» on the debounce)
       const layoutsLanding = { file: LAYOUTS_FILE, after: (cb) => flushLayouts({ press: true }, cb) };
       // (+ B-574d unit 1: the accounts section — accounts.json is written by the store writer; the import answers after its landing)
-      let accountsLanding = null, accountsUnlanded = null, mountsLanding = null, machinesLanding = null;   // r3977 (1): the accounts section's failed synchronous landing (undone in memory: nothing of it kept)
-      const movedOf = () => [['customThemes', themesHold], ['layouts', layoutsLanding], ['userState', userStateHold], ['bookmarks', bookmarksHold]].filter(([n]) => applied.includes(n)).map(([, h]) => h).concat(accountsLanding ? [accountsLanding] : [], mountsLanding ? [mountsLanding] : [], machinesLanding ? [machinesLanding] : []);
+      let accountsUnlanded = null, mountsLanding = null, machinesLanding = null;   // r3977 (1): the accounts section's failed landing (nothing of it kept: the list never had it)
+      const movedOf = () => [['customThemes', themesHold], ['layouts', layoutsLanding], ['userState', userStateHold], ['bookmarks', bookmarksHold]].filter(([n]) => applied.includes(n)).map(([, h]) => h).concat(mountsLanding ? [mountsLanding] : [], machinesLanding ? [machinesLanding] : []);
       const apply = (name, fn) => {
         if (!sections.includes(name) || file.sections[name] === undefined) return;
         fn(file.sections[name]);
@@ -2749,12 +2749,19 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
             if (r) held.push(r.code); else { did('mounts'); const M0 = getMounts?.(); if (typeof M0?.whenSaved === 'function') mountsLanding = { file: 'mounts.json', after: (cb) => M0.whenSaved(null, (e) => cb(!e)) }; }   // B-574d S-mounts (lane nl-mounts): the storage section is answered once mounts.json landed — on the writer's answer road, as accounts.json's (r3763 required 3)
           }
           if (includeSensitive.includes('accounts') && sens.accounts) {
-            let r = null, rh = null; try { r = getAccounts?.()?.importBundle?.(sens.accounts); } catch (e) { if (e && e.code === 'accounts_unread') rh = e; else if (e && e.code === 'not-durable') accountsUnlanded = e; else throw e; }   // r3977 (1): a failed landing of the accounts section is SAID (the import goes on; the answer names it and every section applied)   // the B-f276 family (r3129 (3)): held — not imported, said by name
-            if (rh) held.push(rh.code); else if (!accountsUnlanded) did(`accounts (${r?.imported ?? 0} imported, ${r?.skipped ?? 0} skipped)`);
-            const A0 = rh ? null : getAccounts?.();
-            // r3763 required 3: on the writer's OWN answer road (persisted(answer)) — an answer made there goes out inside the exit's flush too
-            if (A0 && Number(r?.imported) > 0 && typeof A0.persisted === 'function') accountsLanding = { file: 'accounts.json', after: (cb) => { let said = false; const once = (ok) => { if (said) return; said = true; cb(ok !== false); }; try { const p = A0.persisted(once); if (p && typeof p.then === 'function') p.then(once, () => once(false)); } catch { once(false); } } };
+            // B-574d (主开发 r18248): the accounts' landing is waited for beside the loop, and the rest of the import goes on in its own step
+            const A0 = getAccounts?.();
+            const heard = (e, r) => {
+              let rh = null; if (e) { if (e.code === 'accounts_unread') rh = e; else if (e.code === 'not-durable') accountsUnlanded = e; else throw e; }   // r3977 (1): a failed landing of the accounts section is SAID (the import goes on; the answer names it and every section applied)   // the B-f276 family (r3129 (3)): held — not imported, said by name
+              if (rh) held.push(rh.code); else if (!accountsUnlanded) did(`accounts (${r?.imported ?? 0} imported, ${r?.skipped ?? 0} skipped)`);
+              return afterAccounts(sens);
+            };
+            if (A0) { A0.landed(A0.importing(sens.accounts), guard((e, r) => (turn.stopped ? undefined : heard(e, r)))); return undefined; }
+            did('accounts (0 imported, 0 skipped)');
           }
+          return afterAccounts(sens);
+        }
+        function afterAccounts(sens) {
           if (includeSensitive.includes('vsPassword') && sens.vsPassword && auth && auth.signinInInterface) {
             // the piped form (the separation's B3b follow): the sign-in table is the interface's — refused BY NAME, before it could throw
             applied.push('vsPassword: skipped (signin-in-interface: set the password on the sign-in page)');

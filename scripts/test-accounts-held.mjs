@@ -26,7 +26,7 @@ import { checker } from './lib/check.mjs';
 import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152: a planted process number no process can hold
 
 const require = createRequire(import.meta.url);
-const { waitEverySave } = require('./lib/accounts-landed.cjs');   // B-574d unit 1 (a): accounts.json is the store writer's — each save waited for (the suite's thread)
+const { waitEverySave, actsOf } = require('./lib/accounts-landed.cjs');   // B-574d unit 1 (a): accounts.json is the store writer's — each save waited for (the suite's thread)
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const ROOT = scratchDir('acct-held');
 const { ok, report } = checker();
@@ -270,7 +270,7 @@ ok(wired(SV), 'server.js wires the tray ONCE, after it is made (accounts.setUser
 ok(!wired(SV.replace('accounts.setUserTodos(userTodos)', 'void 0')), 'RED CONTROL: the line taken out — the pin reds (no other suite sees it)');
 const APP = fs.readFileSync(path.join(REPO, 'src/lib/app.js'), 'utf8'), PER = fs.readFileSync(path.join(REPO, 'src/routes/persistence.js'), 'utf8'), SES = fs.readFileSync(path.join(REPO, 'src/routes/sessions.js'), 'utf8'), PRM = fs.readFileSync(path.join(REPO, 'src/server/permission-rules.js'), 'utf8');
 ok(/msg\.type === 'accounts-updated'[\s\S]{0,400}held: msg\.held \|\| null/.test(APP), 'r3129 (2): the page\'s accounts push keeps `held` — the lift ends the banner on every open page');
-ok(/catch \(e\) \{ if \(e && e\.code === 'accounts_unread'\) rh = e; (?:else if \(e && e\.code === 'not-durable'\) accountsUnlanded = e; )?else throw e; \}[\s\S]{0,400}if \(rh\) held\.push\(rh\.code\)/.test(PER), 'r3129 (3): the config import\'s accounts section is refused by name and said with the other held sections (never a bare 503 after the rest was written)');
+ok(/if \(e\) \{ if \(e\.code === 'accounts_unread'\) rh = e; else if \(e\.code === 'not-durable'\) accountsUnlanded = e; else throw e; \}[\s\S]{0,400}if \(rh\) held\.push\(rh\.code\)/.test(PER), 'r3129 (3): the config import\'s accounts section is refused by name and said with the other held sections (never a bare 503 after the rest was written)');
 ok(/if \(h\) return \{ refuse: h\.why, code: 'accounts_unread'/.test(SES), 'r3129 (6): the account-bound resume says the hold\'s words, never «deleted» over the held list');
 ok(/accounts\.held\(\) : null; if \(h\) return Promise\.resolve\(\{ ok: false, reason: 'account', detail: h\.why \}\)/.test(PRM), 'r3129 (6): the permission oracle says the hold\'s words, never «unknown account»');
 
@@ -279,9 +279,9 @@ const PRSRC = fs.readFileSync(path.join(REPO, 'src/routes/persistence.js'), 'utf
 const routeImportAcc = async (Pmod) => {
   const D = path.join(ROOT, 'imp-' + (++wn)); fs.mkdirSync(D, { recursive: true });
   let mode = 'export';
-  const accStub = { exportBundle: () => ({ accounts: [{ id: 'acct-x', name: 'Work key' }] }), held: () => (mode === 'held' ? { code: 'EIO', at: 1, why: 'the accounts could not be read (EIO)' } : null),
+  const accStub = actsOf({ exportBundle: () => ({ accounts: [{ id: 'acct-x', name: 'Work key' }] }), held: () => (mode === 'held' ? { code: 'EIO', at: 1, why: 'the accounts could not be read (EIO)' } : null),
     importBundle: () => { if (mode === 'held') throw Object.assign(new Error('importing the accounts: the accounts could not be read (EIO)'), { code: 'accounts_unread', status: 503 }); return { imported: 1, skipped: 0 }; },
-    persisted: () => Promise.resolve(true) };   // B-574d unit 1 (a): the production store's landing (the import answers after it)
+    persisted: () => Promise.resolve(true) });   // B-574d unit 1 (a): the production store's landing (the import answers after it)
   Pmod.setup({ dataDir: D, wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null, getHosts: () => null, getMounts: () => [], getTasks: () => null, getAccounts: () => accStub, getUsageHistory: () => null, onSettingsWrite: () => { } });
   const door = (p) => Pmod.router.stack.find((l) => l.route && l.route.path === p && l.route.methods.post).route.stack[0].handle;
   const call = (p, body) => new Promise((resolve) => { const out = { status: 200 }; const res = { status(c) { out.status = c; return this; }, set() { return this; }, setHeader() { }, get() { return undefined; }, json(o) { out.body = o; resolve(out); }, send(o) { out.body = o; resolve(out); }, end() { resolve(out); } }; Promise.resolve().then(() => door(p)({ body, headers: { 'sec-fetch-site': 'same-origin' }, query: {}, params: {}, app: { locals: {} }, socket: {} }, res, () => resolve(out))).catch((e) => { out.status = 'threw'; out.body = { error: String(e && e.message) }; resolve(out); }); });
@@ -292,7 +292,20 @@ const routeImportAcc = async (Pmod) => {
 };
 const ri = await routeImportAcc(require(path.join(REPO, 'src/routes/persistence.js')));
 ok(ri.exported === 200 && ri.status === 200 && Array.isArray(ri.applied) && !ri.applied.some((a) => /^accounts/.test(a)) && JSON.stringify(ri.held) === '["accounts_unread"]', 'the import route, driven: a bundle with the accounts imported while the list is held answers `held: [accounts_unread]` — no accounts entry in `applied`, never a bare 503 after the rest was written', ri);
-const rix = await routeImportAcc(MUT.load('src/routes/persistence.js', anchored(PRSRC, "        let r = null, rh = null; try { r = getAccounts?.()?.importBundle?.(sens.accounts); } catch (e) { if (e && e.code === 'accounts_unread') rh = e; else if (e && e.code === 'not-durable') accountsUnlanded = e; else throw e; }", "        let r = null, rh = null; r = getAccounts?.()?.importBundle?.(sens.accounts);", 'the refusal not caught'), 'acct-import'));
+// …and the sections behind the accounts' landing go on in its step (B-574d, 主开发 r18248): the password of this hub, last of all
+const routeImportPw = async (Pmod) => {
+  const D = path.join(ROOT, 'imp-' + (++wn)), REC = { salt: 's', hash: 'h' }; fs.mkdirSync(D, { recursive: true }); let set = null;
+  const accStub = actsOf({ exportBundle: () => ({ accounts: [{ id: 'acct-x', name: 'Work key' }] }), held: () => null, importBundle: () => ({ imported: 1, skipped: 0 }), persisted: () => Promise.resolve(true) });
+  const auth = { enabled: true, exportPasswordRecord: () => REC, importPasswordRecord: (r) => { set = r; }, issueToken: () => 'x' };
+  Pmod.setup({ dataDir: D, wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth, getHosts: () => null, getMounts: () => [], getTasks: () => null, getAccounts: () => accStub, getUsageHistory: () => null, onSettingsWrite: () => { } });
+  const door = (p) => Pmod.router.stack.filter((l) => l.route && l.route.path === p && l.route.methods.post).pop().route.stack[0].handle;   // (one router a module: this setup's own doors are its last)
+  const call = (p, body) => new Promise((resolve) => { const out = { status: 200 }, res = { status(c) { out.status = c; return this; }, set() { return this; }, setHeader() { }, get() { return undefined; }, json(o) { out.body = o; resolve(out); }, send(o) { out.body = o; resolve(out); }, end() { resolve(out); } }; Promise.resolve().then(() => door(p)({ body, headers: { 'sec-fetch-site': 'same-origin' }, query: {}, params: {}, app: { locals: {} }, socket: {} }, res, () => resolve(out))).catch((e) => { out.status = 'threw'; out.body = { error: String(e && e.message) }; resolve(out); }); });
+  const both = ['accounts', 'vsPassword'], ex = await quietA(() => call('/api/config/export', { sections: [], includeSensitive: both, passphrase: 'walk-pass-0001' })), im = ex.body && ex.body.sensitive ? await quietA(() => call('/api/config/import', { file: ex.body, sections: [], includeSensitive: both, passphrase: 'walk-pass-0001' })) : null;
+  return `${ex.status} ${im && im.status} ${((im && im.body && im.body.applied) || []).join(' + ')}, ${set && set.hash === REC.hash ? 'set' : 'not set'}`;
+};
+const rpw = await routeImportPw(require(path.join(REPO, 'src/routes/persistence.js')));
+ok(rpw === '200 200 accounts (1 imported, 0 skipped) + vsPassword, set', 'the import route, driven: the accounts and this hub\'s password in one file — both imported, the password behind the accounts\' landing', rpw);
+const rix = await routeImportAcc(MUT.load('src/routes/persistence.js', anchored(PRSRC, "if (e) { if (e.code === 'accounts_unread') rh = e; else if (e.code === 'not-durable') accountsUnlanded = e; else throw e; }", "if (e) throw e;", 'the refusal not caught'), 'acct-import'));
 ok(rix.status !== 200 || !rix.held, 'RED CONTROL (the refusal not caught, line 625\'s shape): the import fails after the other sections were written, its words the hub\'s — red', rix);
 const APPSRC = fs.readFileSync(path.join(REPO, 'src/lib/app.js'), 'utf8'), MASRC = fs.readFileSync(path.join(REPO, 'src/lib/manage-agents.js'), 'utf8');
 ok(/d\.held\.includes\('accounts_unread'\) \? t\('Your accounts were not imported — VibeSpace cannot read its accounts list right now\. Import them again once it reads; For you says why\.'\)/.test(APPSRC) && APPSRC.includes("if (heldSaid && !(d.applied || []).length) { err.textContent = heldSaid; return; }"), 'the PAGE words the held accounts section beside «Imported: …» — with only the accounts ticked, the form stays and says it (never «Imported: — reloading»)');

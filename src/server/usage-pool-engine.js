@@ -1848,7 +1848,7 @@ const oatIdentity = require('./oat-identity.js').create({ accounts: () => accoun
 /** Does slot `key` spend its row's long-lived token? An env-token spawn of that row (`_billingHow` 'oat'), or a member
  *  folder holding OUR token file (pool-oat-materialize). A reading of the row's own login says nothing about the token. */
 const oatIdentityAttach = () => oatIdentity.attach();          // the account routes wire the store's hook once the store exists
-const oatRebind = (fromId, toId) => oatIdentity.rebind(fromId, toId); // 改绑 — the re-bind route's one door
+const oatRebind = (fromId, toId) => oatIdentity.rebinding(fromId, toId); // 改绑 — the re-bind route's one door (an act: accounts.landed runs it)
 function tokenSpentBy(session, key) {
   if (session && session._accountId === key && session._billingHow === 'oat') return true;
   try { return !!accounts.readSubCreds(key)?.oatFile; } catch { return false; }

@@ -64,6 +64,9 @@ function create({ app, rootDir, HOST, CLAUDE_CMD, cliCmds = null, NODE_CMD,
   const hotPool = (id) => { const p = accounts.get(id); return !!(p && p.hot) && require('../backend-caps.js').capsOf(p.backend || 'claude').hotSwitch === 'verified'; };   // B-4b27: its running conversations read the moved link by themselves: no page restarts one, so none is claimed
   const claimRestarts = (affected) => (typeof engine.claimColdRestarts === 'function' ? engine.claimColdRestarts(affected) : affected);
   const accounts = mk(getAccounts);
+  // B-574d (主开发 r18248): A SIGN-IN ACT WAITS FOR ITS LANDING BESIDE THE LOOP. The whole body of such a door is an act of the accounts store (accounts.landed): it runs at its turn, goes on behind each landing it
+  // waits for (`yield* accounts.adding(…)`), and its reply is made in that landing's own step, so it goes out inside the hub's exit flush too (r3763 required 3)
+  const asAct = (res, body) => { accounts.landed(body(), (e) => { if (e) failAcct(res, e); }); };
   // the B-f276 family (lane bl-windows, 主开发 r3104 (a)) — registered FIRST, before every /api/accounts route of this module: while the accounts are HELD every road that looks an account up — by id, a
   // pool, a sign-in, a key, a tail — answers the hold's words (503 accounts_unread), never «unknown account» / «not found» from the
   // EMPTY list; the list itself (GET /api/accounts) answers with `held`
@@ -350,14 +353,8 @@ require('../routes/account-tails.js').registerAccountTailRoutes(app, { accounts,
 app.get('/api/accounts', (req, res) => res.json(require('../routes/account-tails.js').accountsAnswer({ accounts, hosts, identityGroups: engine.usageIdentityGroupsMemo ? engine.usageIdentityGroupsMemo() : null })));   // B-87fd (d): the groups the hub last built, never built here
 // the B-f276 family (lane bl-windows, 主开发 r2947 (2)): a change over accounts that could not be read is refused BY NAME — 503 with its
 // code and words (the dialog says nothing was changed and that it reads again by itself); every other refusal as before (400)
-app.post('/api/accounts', (req, res) => {
-  try { res.json({ success: true, account: accounts.add(req.body || {}) }); }
-  catch (e) { failAcct(res, e); }
-});
-app.post('/api/accounts/import-cli', (req, res) => {
-  try { res.json({ success: true, account: accounts.importFromCli() }); }
-  catch (e) { failAcct(res, e); }
-});
+app.post('/api/accounts', (req, res) => asAct(res, function* () { res.json({ success: true, account: yield* accounts.adding(req.body || {}) }); }));
+app.post('/api/accounts/import-cli', (req, res) => asAct(res, function* () { res.json({ success: true, account: yield* accounts.importingFromCli() }); }));
 // Anthropic login state ON a remote host (subscription OAuth? console key?) —
 // powers the Manage Agents accounts section when a host is selected.
 app.get('/api/hosts/:id/accounts-status', async (req, res) => {
@@ -418,7 +415,7 @@ app.get('/api/hosts/:id/accounts-status', async (req, res) => {
               const i = r.hostSubs.indexOf(gone.id);
               if (i >= 0) r.hostSubs.splice(i, 1, survivor.id);
             }
-            try { accounts.mergeSubscription(gone.id, survivor.id, { preferFromCreds: false, liveAccountIds: liveAccountIdSet() }); }
+            try { await accounts.landed(accounts.merging(gone.id, survivor.id, { preferFromCreds: false, liveAccountIds: liveAccountIdSet })); }
             catch (me) { if (me && me.code === 'not-durable' && me.landingOwed) { console.warn(`[accounts] ${me.message}`); } else if (me.code !== 'merge-account-live') throw me; /* live session — leave both records, merge on a later probe; a fold whose landing failed happened and is written again (r3977) */ }
           }
         } catch { /* best-effort per-dir; a failed merge keeps both records */ }
@@ -452,7 +449,7 @@ app.post('/api/accounts/import-cli-host', async (req, res) => {
     const { key, org } = await hosts.cliPrimaryKey(req.body?.hostId, { by: pressOfReq(req) });
     if (!key) return res.status(400).json({ error: 'no primaryApiKey on that host — log in to a Console account there first' });
     const hostName = (() => { try { return hosts.get(req.body?.hostId)?.name; } catch { return null; } })();
-    res.json({ success: true, account: accounts.add({ name: (org || 'Console') + ' (API' + (hostName ? ', ' + hostName : '') + ')', key, source: 'cli-import', originHost: hostName }) });
+    res.json({ success: true, account: await accounts.landed(accounts.adding({ name: (org || 'Console') + ' (API' + (hostName ? ', ' + hostName : '') + ')', key, source: 'cli-import', originHost: hostName })) });
   } catch (e) { failAcct(res, e); }
 });
 app.post('/api/accounts/default', (req, res) => {
@@ -488,8 +485,7 @@ app.post('/api/accounts/kept/:id/wipe', (req, res) => {
     res.json({ success: true, ...r });
   } catch (e) { failAcct(res, e); }
 });
-app.delete('/api/accounts/:id', (req, res) => {
-  try {
+app.delete('/api/accounts/:id', (req, res) => asAct(res, function* () {
     // B-4373 slice 1a (memo unit 8, r11128 R8): THE REMOVAL FENCE — an account a running move or an unfinished move names is not removed (its
     // files may stand under it); a record that cannot be read holds only the accounts of a harness whose conversations are bound to one
     { let f = null; try { const J = require('./conversation-move.js').shared(); f = J ? J.removalFenceOf(req.params.id) : null; } catch { f = null; }
@@ -499,7 +495,7 @@ app.delete('/api/accounts/:id', (req, res) => {
     // a deleted MEMBER leaves every pool that listed it: the default and each conversation's link go where the ENGINE
     // decides (verify r2 — the store alone re-points to the first live member / the default)
     let unlanded = null, removed = null;   // r3977 (2): the removal FINISHED in memory and on the hub; its follow-ups on the machines run too, then the landing is said; B-e381: its answer (a kept folder)
-    try { removed = accounts.remove(req.params.id, {
+    try { removed = yield* accounts.removing(req.params.id, {
       chooseDefault: (poolId, from) => (typeof engine.decideDefaultTarget === 'function' ? engine.decideDefaultTarget(poolId, from) : null) || (typeof engine.fallbackDefaultTarget === 'function' ? engine.fallbackDefaultTarget(poolId, from) : null),
       chooseLink: (poolId, from, sid) => (typeof engine.removalTargetFor === 'function' ? engine.removalTargetFor(poolId, from, sid) : null),
       retryKept: AT.keptRetryAsked(req),   // B-e381 (r5260 / r5296): a PERSON's removal retries the other owed sign-in folders — this route alone asks it, and only for a person (a script's removal stays bare)
@@ -530,9 +526,7 @@ app.delete('/api/accounts/:id', (req, res) => {
     }
     if (unlanded) return notDurable(res, unlanded, unlanded.keptFolder ? { keptFolder: unlanded.keptFolder } : {});   // B-e381: a kept folder is said beside an unlanded removal
     res.json({ success: true, ...(removed && removed.keptFolder ? { keptFolder: removed.keptFolder } : {}) });   // B-e381: a pool that could not be moved off the member keeps its folder — said to the person
-  }
-  catch (e) { failAcct(res, e); }
-});
+}));
 
 // ── Multi-subscription: hold several Claude Max/Pro logins at once, each in
 // its own securestorage creds dir (CLAUDE_SECURESTORAGE_CONFIG_DIR). Create
@@ -950,7 +944,7 @@ app.post('/api/accounts/:poolId/pin-all', async (req, res) => {
 // CLAUDE_CODE_OAUTH_TOKEN over the same 0600-file channel API keys use.
 app.post('/api/accounts/:id/oat', async (req, res) => {
   let r;
-  try { r = accounts.setOat(req.params.id, req.body?.token); }
+  try { r = await accounts.landed(accounts.settingOat(req.params.id, req.body?.token)); }
   catch (e) { return e && e.code === 'not-durable' ? notDurable(res, e) : res.status(400).json({ error: e.message }); }
   // the token's file act runs on the store's queue, off the loop's back — the answer names its verdict
   let f = null;
@@ -968,15 +962,12 @@ const sweepHostTokenCopies = (rid) => {
     if (hosts.whenRead) hosts.whenRead(sweep, `the token-copy sweep of account ${rid} on every machine`, `token-sweep:${rid}`); else sweep();   // the B-f276 remainder (its read r1, S5): a held hosts.json sweeps once it reads; the moved chain's read (S4): named + keyed
   }
 };
-app.delete('/api/accounts/:id/oat', (req, res) => {
-  try {
-    let unlanded = null; try { accounts.clearOat(req.params.id); } catch (e) { if (e && e.code === 'not-durable' && e.landingOwed) unlanded = e; else throw e; }
+app.delete('/api/accounts/:id/oat', (req, res) => asAct(res, function* () {
+    let unlanded = null; try { yield* accounts.clearingOat(req.params.id); } catch (e) { if (e && e.code === 'not-durable' && e.landingOwed) unlanded = e; else throw e; }
     sweepHostTokenCopies(req.params.id);   // r3977 (2): the act finishes on the machines too, then says its landing
     if (unlanded) return notDurable(res, unlanded);
     res.json({ success: true });
-  }
-  catch (e) { failAcct(res, e); }
-});
+}));
 // THE GUIDED DOOR'S WAY ② (lane oat-add-door, 2.369.399): GET/POST /api/accounts/:id/oat-shape — src/server/oat-shape-routes.js
 require('./oat-shape-routes.js').registerOatShapeRoutes(app, { accounts, isAgentBearer });
 // 改绑 — RE-BIND (lane oat-identity-postcheck, B-3102 (b)): the identity post-check found a row's long-lived token to
@@ -986,7 +977,7 @@ app.post('/api/accounts/:id/oat/rebind', async (req, res) => {
   if (isAgentBearer(req)) return res.status(403).json({ error: 'human-triggered only', code: 'agent_forbidden' });
   const to = typeof req.body?.to === 'string' ? req.body.to : '';
   let r;
-  try { r = typeof engine.oatRebind === 'function' ? engine.oatRebind(req.params.id, to) : accounts.moveOat(req.params.id, to); }
+  try { r = await accounts.landed(typeof engine.oatRebind === 'function' ? engine.oatRebind(req.params.id, to) : accounts.movingOat(req.params.id, to)); }
   catch (e) { if (e && e.code === 'not-durable') return notDurable(res, e); return res.status(e.code === 'target_has_token' ? 409 : 400).json({ error: e.message, ...(e.code ? { code: e.code } : {}) }); }
   sweepHostTokenCopies(req.params.id);
   let f = null;
@@ -1037,13 +1028,12 @@ require('./claude-signin.js').registerSigninRoutes(app, { signin: claudeSignin, 
 // check — it resolves the For-you notice the old one filed (the account store exists by now)
 if (typeof engine.oatIdentityAttach === 'function') engine.oatIdentityAttach();
 
-app.post('/api/accounts/subscription', (req, res) => {
-  try {
+app.post('/api/accounts/subscription', (req, res) => asAct(res, function* () {
     // the sign-in card's row (lane door-signin-fixes): `{signin: true}` reuses an idle never-signed-in row the card made
     // before (marked signinPending), so «Try again» never adds a row; the terminal Add flow keeps a fresh one per press
     const { id, dir } = req.body && req.body.signin === true
-      ? accounts.pendingSignin({ busy: (aid) => claudeSignin.isLive(aid) })
-      : accounts.createSubscription({ name: req.body && req.body.name });
+      ? yield* accounts.signingIn({ busy: (aid) => claudeSignin.isLive(aid) })
+      : yield* accounts.creating({ name: req.body && req.body.name });
     // The client opens a shell terminal with this exact command. The helper
     // runs the official `claude auth login --claudeai` with BOTH config envs
     // scoped to the pre-seeded account dir, isolating credentials + identity
@@ -1058,8 +1048,7 @@ app.post('/api/accounts/subscription', (req, res) => {
       configDir: dir,
     });
     res.json({ success: true, id, dir, loginCmd });
-  } catch (e) { failAcct(res, e); }
-});
+}));
 
 // Re-login an EXISTING Claude subscription on THIS machine (2.332.0, real ask
 // after two token-death incidents made "remove + re-add" the only path): the
@@ -1068,8 +1057,7 @@ app.post('/api/accounts/subscription', (req, res) => {
 // the login is refreshed. Returns the CURRENT helper attempt id as a baseline
 // so the client can tell the NEW login from a pre-existing one (a re-login of
 // a still-logged-in account would otherwise report success instantly).
-app.post('/api/accounts/:id/relogin', (req, res) => {
-  try {
+app.post('/api/accounts/:id/relogin', (req, res) => asAct(res, function* () {
     const a = accounts.get(req.params.id);
     if (!oauthUsageAccount(a)) {
       return res.status(400).json({ error: 'not a Claude subscription account' });
@@ -1079,7 +1067,7 @@ app.post('/api/accounts/:id/relogin', (req, res) => {
     // THE BEFORE (row B-87fd identity unit 3): what this row's folder names at the press, kept in memory for the resolve, with the
     // press's ATTEMPT id the login command carries — a row that is ASKING refuses the press by name (r2734 MUST 2)
     let begun = null;
-    try { begun = accounts.reloginBegin(a.id); } catch { begun = null; }
+    try { begun = yield* accounts.beginningRelogin(a.id); } catch { begun = null; }
     if (begun === 'ask-open') return res.status(409).json({ error: 'answer the question on this row first — its two presses are right there', code: 'relogin_ask_open' });
     const loginCmd = buildClaudeSubscriptionLoginCommand({
       nodeCmd: NODE_CMD,
@@ -1091,8 +1079,7 @@ app.post('/api/accounts/:id/relogin', (req, res) => {
     let baselineAttempt = null;
     try { baselineAttempt = accounts._subscriptionLoginStatus?.(a.id)?.attempt || null; } catch { }
     res.json({ success: true, id: a.id, loginCmd, baselineAttempt });
-  } catch (e) { failAcct(res, e); }
-});
+}));
 
 
 // Re-login watcher endpoint (2.333.0): finalize WITH the identity guard —
@@ -1100,9 +1087,8 @@ app.post('/api/accounts/:id/relogin', (req, res) => {
 // OUT (into the matching record, or a brand-new one) instead of rebranding
 // the record and splicing two accounts' history together. Regular Add-flow
 // finalize keeps its own merge semantics (there the record IS a throwaway).
-app.post('/api/accounts/:id/relogin-finalize', (req, res) => {
-  try {
-    const r = accounts.reloginResolve(req.params.id);
+app.post('/api/accounts/:id/relogin-finalize', (req, res) => asAct(res, function* () {
+    const r = yield* accounts.resolvingRelogin(req.params.id);
     // GATE ON reloginResolve's REAL ANSWER (round-2 verifier — the round-1 gate
     // read `r.loggedIn`, a property this method has never returned on ANY of
     // its four outcomes, so the sweep was dead on the exact route the inbox
@@ -1133,24 +1119,21 @@ app.post('/api/accounts/:id/relogin-finalize', (req, res) => {
       if (ls) { r.loginAttempt = ls.attempt || null; r.loginState = ls.state || null; }
     } catch { }
     res.json({ success: true, ...r });
-  } catch (e) { failAcct(res, e); }
-});
+}));
 
 // THE PERSON's ANSWER to a held sign-in (row B-87fd identity unit 3, 主开发 r2533): the row asked whether its new sign-in is the same
 // account — {answer: 'same'} returns it into the row (in place), {answer: 'another'} makes a new row around it; an answered or gone
 // question says so by name ('none' / 'gone'). A captured sign-in sweeps and wakes as the finalize's does.
-app.post('/api/accounts/:id/relogin-answer', (req, res) => {
-  try {
+app.post('/api/accounts/:id/relogin-answer', (req, res) => asAct(res, function* () {
     if (isAgentBearer(req)) return res.status(403).json({ error: 'human-triggered only', code: 'agent_forbidden' });   // the person's question: never an agent's or a job's sign-in (r2734)
-    const r = accounts.reloginAnswer(req.params.id, req.body && req.body.answer);
+    const r = yield* accounts.answeringRelogin(req.params.id, req.body && req.body.answer);
     if (r?.account?.loggedIn) {
       sweepOnLoginTransition(req.params.id, r, 're-login');
       wakeOnLoginSuccess(req.params.id, r, 're-login', r.account.id || req.params.id);
     }
     if (r && r.outcome === 'refused') return res.status(409).json({ success: false, ...r });   // 主开发 r4200 (3): a move that moved nothing — the row still asks, said by name (the page shows `error`; a refusal carries no account, so the sweep above never runs for it)
     res.json({ success: true, ...r });
-  } catch (e) { failAcct(res, e); }   // 主开发 r4168 (a): a failed landing answers 503 not-durable, as on every door
-});
+}));
 
 // THE FIRST SIGN-IN BECOMES THE DEFAULT (lane signin-card-real-screen): a card's row (signinPending, read before
 // finalize clears it) that logs in on a VibeSpace with no Claude default and a signed-out machine login becomes the
@@ -1191,7 +1174,7 @@ app.post('/api/accounts/subscription/:id/finalize', async (req, res) => {
     // THE FOLD DECIDES ON THE OTHER ROWS' EMAILS (B-360d, 主开发 r1221 — a person's act): their sign-ins read NOW off the loop
     // and awaited (each ask bounded by the file door's deadline); a candidate whose sign-in could not be read is never folded
     // into (both records kept, as a failed merge keeps them). After the wait the record is asked again: a concurrent poll that
-    // folded it already answered for it (mergeSubscription is synchronous — nothing runs between this check and that fold).
+    // folded it already answered for it (the fold is asked once more at its own turn, and moves its files in one step).
     let dupOf = null, foldUnjudged = null;
     if (fin?.loggedIn && fin?.email && !fin.localOnly && accounts) {
       const em = String(fin.email).trim().toLowerCase();
@@ -1225,7 +1208,8 @@ app.post('/api/accounts/subscription/:id/finalize', async (req, res) => {
       const dup = dupOf;
       try {
         const mf = {};   // r2928 (4): the merge's own facts — a guard that STOOD is told in the reply, never a journal line alone
-        const merged = accounts.mergeSubscription(req.params.id, dup.id, { preferFromCreds: true, liveAccountIds: liveAccountIdSet(), facts: mf });
+        const merged = await accounts.landed((function* () { return accounts.get(req.params.id) ? yield* accounts.merging(req.params.id, dup.id, { preferFromCreds: true, liveAccountIds: liveAccountIdSet, facts: mf }) : null; })());
+        if (!merged) return res.json({ success: true, ...fin, merged: true, account: null, foldedElsewhere: true });   // (a poll beside this one folded it while this one waited for its turn)
         // AGAIN, AFTER THE MERGE (round-2 verifier). The sweep above ran
         // while the fresh credentials were still in the THROWAWAY record's
         // dir — the survivor, which is the record carrying the open warning,
@@ -1274,27 +1258,22 @@ app.post('/api/accounts/console-login', (req, res) => {
     res.json({ success: true, id, loginCmd });
   } catch (e) { failAcct(res, e); }
 });
-app.post('/api/accounts/console-login/:id/capture', (req, res) => {
-  try { res.json({ success: true, ...accounts.captureConsoleLogin(req.params.id, req.body || {}) }); }
-  catch (e) { failAcct(res, e); }
-});
+app.post('/api/accounts/console-login/:id/capture', (req, res) => asAct(res, function* () { res.json({ success: true, ...(yield* accounts.capturingConsoleLogin(req.params.id, req.body || {})) }); }));
 
 // ── Codex multi-subscription: same idea via CODEX_HOME. Codex has no auth-only
 // relocation env, so each account is an isolated CODEX_HOME whose sessions/ +
 // config.toml SYMLINK the shared ~/.codex — auth.json is real per-account,
 // threads land in the shared sessions dir (unified discovery). `codex login`
 // prints an OAuth URL to a hosted callback (headless-friendly). ──
-app.post('/api/accounts/codex-subscription', (req, res) => {
-  try {
-    const { id, dir } = accounts.createCodexSubscription(req.body || {});
+app.post('/api/accounts/codex-subscription', (req, res) => asAct(res, function* () {
+    const { id, dir } = yield* accounts.creatingCodex(req.body || {});
     // --device-auth: prints a URL + one-time code (no localhost:1455 callback
     // server), so it works when the browser is on a DIFFERENT machine than this
     // server (team/remote deploys) — same headless philosophy as claude's
     // paste-code login. CODEX_HOME points at the isolated per-account dir.
     const loginCmd = `CODEX_HOME=${JSON.stringify(dir)} codex login --device-auth`;
     res.json({ success: true, id, dir, loginCmd });
-  } catch (e) { failAcct(res, e); }
-});
+}));
 app.post('/api/accounts/codex-subscription/:id/finalize', (req, res) => {
   try {
     const fin = accounts.finalizeCodexSubscription(req.params.id);
@@ -1312,13 +1291,11 @@ app.post('/api/accounts/codex-subscription/:id/finalize', (req, res) => {
 // account (Antigravity)»). The descriptor names the dir form, the id prefix and the login command
 // (creds.loginCommand — antigravity: HOME=<the account root> DBUS_SESSION_BUS_ADDRESS=disabled: agy, the CLI's own
 // sign-in in its TUI with a link + a pasted code); the client opens it in a terminal and polls finalize.
-app.post('/api/accounts/home-subscription', (req, res) => {
-  try {
+app.post('/api/accounts/home-subscription', (req, res) => asAct(res, function* () {
     const b = req.body || {};
-    const { id, dir, loginCmd } = accounts.createHomeSubscription(String(b.backend || ''), { name: b.name });
+    const { id, dir, loginCmd } = yield* accounts.creatingHome(String(b.backend || ''), { name: b.name });
     res.json({ success: true, id, dir, loginCmd });
-  } catch (e) { failAcct(res, e); }
-});
+}));
 // "Sign in again" on an existing one (a lapsed or unfinished login): the same terminal + finalize loop
 app.post('/api/accounts/home-subscription/:id/login', (req, res) => {
   try { res.json({ success: true, ...accounts.homeLoginCommand(req.params.id) }); }

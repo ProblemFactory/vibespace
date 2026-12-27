@@ -21,6 +21,7 @@ const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const SW = require(path.join(REPO, 'src/store-writer.js'));
 const { AccountManager } = require(path.join(REPO, 'src/accounts.js'));
 const { answerAfterLanding } = require(path.join(REPO, 'src/server/account-usage-routes.js'));
+const { actsOf } = require('./lib/accounts-landed.cjs');
 
 const { ok, report } = checker();
 const ROOT = scratch('sw-accounts');
@@ -162,6 +163,8 @@ const AURSRC = fs.readFileSync(path.join(REPO, 'src/server/account-usage-routes.
 
 console.log('D. 主开发 r3782 THE LAW — a save that carries a sign-in is in the file before its call returns');
 const OAT = (c) => ['sk', 'ant', 'oat01', c.repeat(40)].join('-');   // a long-lived token's shape, built at runtime
+// the acts at once wait for each of their landings in one place (src/accounts.js _atOnce); this copy of it asks for the save and does not wait
+const NO_WAIT = ['try { this._save({ now: true, why: step.why }); }', 'try { this._save(); }'];
 const onDiskRow = (F, rid) => { try { return JSON.parse(fs.readFileSync(F, 'utf8')).accounts.find((a) => a.id === rid) || null; } catch { return null; } };
 {
   const d = dirOf('d1'), W = mkW(), am = hush(() => new AccountManager({ dataDir: d, storeWriter: W })), F = path.join(d, 'accounts.json');
@@ -182,8 +185,7 @@ const onDiskRow = (F, rid) => { try { return JSON.parse(fs.readFileSync(F, 'utf8
   ok(code === 'not-durable' && !(am.get(sid) || {}).oatEnc && !(onDiskRow(F, sid) || {}).oatEnc, 'D1 a sign-in save whose landing FAILS: refused by name (not-durable) and undone in memory — nothing is handed out from memory for that row', { code, inMemory: !!(am.get(sid) || {}).oatEnc });
   // RED: the off-loop road for a sign-in save (the unit's first form)
   const SRC = fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8');
-  const cut = "try { this._save({ now: true, why: 'the long-lived token' }); }";
-  const AMx = MUT.load('src/accounts.js', anchored(SRC, cut, 'try { this._save(); }', 'off-loop-sign-in'), 'off-loop-sign-in');
+  const AMx = MUT.load('src/accounts.js', anchored(SRC, NO_WAIT[0], NO_WAIT[1], 'off-loop-sign-in'), 'off-loop-sign-in');
   let redSet = null;
   if (AMx) {
     const dx = dirOf('d1x'), Wx = mkW(), amx = hush(() => new AMx.AccountManager({ dataDir: dx, storeWriter: Wx })), Fx = path.join(dx, 'accounts.json');
@@ -255,11 +257,7 @@ console.log('G. 主开发 r3977 — the follow: every sign-in call on the synchr
   // loop) is the red of every one of them
   const ASRC = fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8');
   let off = ASRC;
-  off = anchored(off, "try { this._save({ now: true, why: 'the moved long-lived token' }); }", 'try { this._save(); }', 'move off the loop');
-  off = anchored(off, "try { this._save({ now: true, why: 'the imported accounts' }); }", 'try { this._save(); }', 'import off the loop');
-  off = anchored(off, "const unlanded = signIn ? this._saveFinishing('the merge of the two accounts') : (this._save(), null);", 'const unlanded = (this._save(), null);', 'merge off the loop');
-  off = anchored(off, "const unlanded = hadSignIn ? this._saveFinishing('the removal of the account') : (this._save(), null);", 'const unlanded = (this._save(), null);', 'remove off the loop');
-  off = anchored(off, "try { this._save({ now: true, why: 'the new account' }); }\n    catch (e) { if (e && e.signInSave) { this._state.accounts = this._state.accounts.filter((x) => x.id !== id); try { fs.rmSync(this.subDir(id)", "try { this._save(); }\n    catch (e) { if (e && e.signInSave) { this._state.accounts = this._state.accounts.filter((x) => x.id !== id); try { fs.rmSync(this.subDir(id)", 'create off the loop');
+  off = anchored(off, NO_WAIT[0], NO_WAIT[1], 'every act goes on without its landing');
   const AMoff = MUT.load('src/accounts.js', off, 'sign-in-calls-off-loop');
   const runCalls = async (Mod) => {
     const d = dirOf('g1'), W = mkW(), am = hush(() => new Mod.AccountManager({ dataDir: d, storeWriter: W })), F = path.join(d, 'accounts.json');
@@ -298,7 +296,7 @@ console.log('G. 主开发 r3977 — the follow: every sign-in call on the synchr
   const r = await run({ AccountManager });
   ok(r.had && r.code === 'not-durable' && r.owed && r.wiped && !r.inMemory, 'G2 a removal whose landing FAILS finishes the act (its folder wiped, the row gone from memory) and only then says it by name (not-durable, kept: written again)', r);
   const ASRC2 = fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8');
-  const AMhalf = MUT.load('src/accounts.js', anchored(ASRC2, "      unlanded0 = hadSignIn ? this._saveFinishing('the removal of the account') : (this._save(), null);", "      this._save({ now: true, why: 'the removal of the account' });", 'remove stops in the middle'), 'remove-half');
+  const AMhalf = MUT.load('src/accounts.js', anchored(ASRC2, "yield { why: 'the removal of the account', change: goes, goesOn: true }; else", "yield { why: 'the removal of the account', change: goes }; else", 'remove stops in the middle'), 'remove-half');
   const rx = await run(AMhalf);
   ok(rx.code === 'not-durable' && !rx.wiped, 'RED CONTROL (the first cure\'s form: the synchronous save BEFORE the heal and the wipe): the removal throws in the middle — its folder stays', rx);
 }
@@ -322,7 +320,7 @@ console.log('G. 主开发 r3977 — the follow: every sign-in call on the synchr
   const g5 = await wipeOf({ AccountManager });
   ok(g5.atWipe === false && g5.wiped && !g5.onDisk && !g5.err, 'G5 with the writer\'s thread HELD, a member holding a long-lived token is removed: when its folder is wiped the file no longer lists it (a kill past the wipe never brings it back)', g5);
   const ASRC5 = fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8');
-  const AMw = MUT.load('src/accounts.js', anchored(ASRC5, "unlanded0 = hadSignIn ? this._saveFinishing('the removal of the account') : (this._save(), null);", 'unlanded0 = (this._save(), null);', 'remove first save off the loop'), 'remove-first-off-loop');
+  const AMw = MUT.load('src/accounts.js', anchored(ASRC5, "    if (hadSignIn) unlanded0 = yield { why: 'the removal of the account', change: goes, goesOn: true }; else { goes(this._state); this._save(); }", '    goes(this._state); this._save();', 'remove first save off the loop'), 'remove-first-off-loop');
   const g5x = await wipeOf(AMw);
   ok(g5x.atWipe === true, 'RED CONTROL (the first save off the loop, the follow\'s first form): the folder is wiped while the file still lists the row — red', g5x);
 }
@@ -341,7 +339,7 @@ console.log('G. 主开发 r3977 — the follow: every sign-in call on the synchr
   const run = async (Pmod) => {
     const D = dirOf('g4'); let mode = 'export';
     const unlanded = () => Object.assign(new Error('accounts.json could not be written (EIO) — the imported accounts was not saved'), { code: 'not-durable', status: 503, signInSave: true });
-    const accStub = { exportBundle: () => ({ accounts: [{ id: 'acct-x', name: 'Work key' }] }), held: () => null, importBundle: () => { if (mode === 'unlanded') throw unlanded(); return { imported: 1, skipped: 0 }; }, persisted: () => Promise.resolve(true) };
+    const accStub = actsOf({ exportBundle: () => ({ accounts: [{ id: 'acct-x', name: 'Work key' }] }), held: () => null, importBundle: () => { if (mode === 'unlanded') throw unlanded(); return { imported: 1, skipped: 0 }; }, persisted: () => Promise.resolve(true) });
     hush(() => Pmod.setup({ dataDir: D, wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth: null, getHosts: () => null, getMounts: () => [], getTasks: () => null, getAccounts: () => accStub, getUsageHistory: () => null, onSettingsWrite: () => { } }));
     const door = (pth) => Pmod.router.stack.find((l) => l.route && l.route.path === pth && l.route.methods.post).route.stack[0].handle;
     const call = (pth, body) => new Promise((resolve) => { const out = { status: 200 }; const res = { status(c) { out.status = c; return this; }, set() { return this; }, setHeader() { }, getHeader() { }, get() { return undefined; }, json(o) { out.body = o; resolve(out); }, send(o) { out.body = o; resolve(out); }, end() { resolve(out); } }; Promise.resolve().then(() => door(pth)({ body, headers: { 'sec-fetch-site': 'same-origin' }, query: {}, params: {}, app: { locals: {} }, socket: {} }, res, () => resolve(out))).catch((e) => { out.status = 'threw'; out.body = { error: String(e && e.message) }; resolve(out); }); });
@@ -353,7 +351,7 @@ console.log('G. 主开发 r3977 — the follow: every sign-in call on the synchr
   const r = await run(P);
   ok(r.status === 503 && !!r.body && r.body.code === 'not-durable' && Array.isArray(r.body.applied) && Array.isArray(r.body.notImported) && r.body.notImported.includes('accounts'), 'G4 the config import whose accounts section cannot land: 503 not-durable naming the accounts section, with the list of every section it DID apply — never a bare «Import failed»', r);
   const PSRC = fs.readFileSync(path.join(REPO, 'src/routes/persistence.js'), 'utf8');
-  const Px = MUT.load('src/routes/persistence.js', anchored(PSRC, " else if (e && e.code === 'not-durable') accountsUnlanded = e; else throw e; }", ' else throw e; }', 'import rethrows'), 'import-rethrow');
+  const Px = MUT.load('src/routes/persistence.js', anchored(PSRC, " else if (e.code === 'not-durable') accountsUnlanded = e; else throw e; }", ' else throw e; }', 'import rethrows'), 'import-rethrow');
   const rx = await run(Px);
   // r13240 (5) (the import doors' follow): a throw's answer now carries the sections applied too — what tells the cure is the accounts
   // section NAMED not imported (notImported), which a rethrown landing never says
@@ -368,11 +366,11 @@ console.log('H. the relogin\'s question (r2734, on the 2.369.418 train; 主开�
   const ASRC3 = fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8');
   // H1 MOVED to the heavy twin scripts/test-accounts-store-writer-kill.mjs (主开发 r13940: its kill is a REAL child process, no
   // in-process work); §T below pins that the twin holds it. ITS TEXT TWIN here: the order the real kill reads — the question's save
-  // on the writer's synchronous road (now) stands, once, before the move into the hold, in src/accounts.js as it is. RED: the save
+  // waited for (a step of the act) stands, once, before the move into the hold, in src/accounts.js as it is. RED: the save
   // off the loop (line 832 as taken), the copy the twin's red control kills
-  const Q_SAVE = "try { this._save({ now: true, why: 'the question about the new sign-in' }); }", Q_MOVE = 'try { moved = this._moveLogin(src, path.join(src, RELOGIN_HELD)); } catch { moved = 0; }';
+  const Q_SAVE = "try { yield { why: 'the question about the new sign-in' }; }", Q_MOVE = 'try { moved = this._moveLogin(src, path.join(src, RELOGIN_HELD)); } catch { moved = 0; }';
   const saveBeforeMove = (t) => t.split(Q_SAVE).length === 2 && t.split(Q_MOVE).length === 2 && t.indexOf(Q_SAVE) < t.indexOf(Q_MOVE);
-  ok(saveBeforeMove(ASRC3), 'H1\'s text twin (主开发 r13940): the question\'s save on the writer\'s synchronous road (now) stands once before the move into the hold in src/accounts.js — the order the real kill reads (the kill itself: the heavy twin)');
+  ok(saveBeforeMove(ASRC3), 'H1\'s text twin (主开发 r13940): the question\'s save waited for (a step of the act) stands once before the move into the hold in src/accounts.js — the order the real kill reads (the kill itself: the heavy twin)');
   ok(!saveBeforeMove(ASRC3.replace(Q_SAVE, 'try { this._save(); }')), 'RED CONTROL (the question\'s save off the loop, line 832 as taken): H1\'s text twin goes red');
   // H2 / H3 in process: the resolve itself, the move watched (H3: the file at the refusal's return is what a kill then leaves)
   const askOf = async (Mod, { failMark = false, moveFails = false } = {}) => {
@@ -398,14 +396,14 @@ console.log('H. the relogin\'s question (r2734, on the 2.369.418 train; 主开�
   ok(h2.outcome === 'refused' && h2.code === 'not-durable' && h2.moves === 0 && !h2.inMemory && !h2.onDisk && !h2.threw, 'H2 a question whose landing FAILS: nothing is set aside, the mark comes off, and the resolve answers the refusal the page says (never a throw it polls into)', h2);
   const h3 = await askOf({ AccountManager }, { moveFails: true });
   ok(h3.outcome === 'refused' && h3.code === 'relogin_hold_failed' && h3.moves === 1 && h3.atReturn === false && !h3.inMemory, 'H3 with the writer\'s thread HELD, a move into the hold that FAILS: when the refusal returns the file no longer holds the question — a kill then never leaves a row that asks while that sign-in is live (r2734 (a))', h3);
-  const AMr = MUT.load('src/accounts.js', anchored(ASRC3, "if (!moved) { delete a.reloginAsk; this._saveOrOwe('the question taken back'); return", 'if (!moved) { delete a.reloginAsk; this._save(); return', 'refusal off the loop'), 'refusal-off-loop');   // stale-pins: kept (the red copy plants the refusal's earlier form on purpose)
+  const AMr = MUT.load('src/accounts.js', anchored(ASRC3, "if (!moved) { delete a.reloginAsk; yield { why: 'the question taken back', goesOn: true }; return", 'if (!moved) { delete a.reloginAsk; this._save(); return', 'refusal off the loop'), 'refusal-off-loop');   // stale-pins: kept (the red copy plants the refusal's earlier form on purpose)
   const h3x = AMr ? await askOf(AMr, { moveFails: true }) : null;
   ok(!!h3x && h3x.outcome === 'refused' && h3x.atReturn === true, 'RED CONTROL (the refusal\'s save off the loop): the refusal returns while the file still holds the question — red', h3x);
 }
 
 {
-  // H4 (主开发 r4168 MUST 2): WHILE A SIGN-IN SITS IN THE HOLD ITS ROW ASKS — «another account» whose new row cannot land (it undoes
-  // itself) puts the question back before its refusal: memory asks, what lands next asks, the hold untouched. The ask is the real
+  // H4 (主开发 r4168 MUST 2): WHILE A SIGN-IN SITS IN THE HOLD ITS ROW ASKS — «another account» whose new row cannot land leaves the
+  // question where it is (it goes with that landing, or not at all): memory asks, what lands next asks, the hold untouched. The ask is the real
   // resolve's (the verdict its only stand-in) with the real move into the hold
   const AI = require(path.join(REPO, 'src/account-identity.js'));
   const HELD = '.vibespace-relogin-held';
@@ -431,11 +429,11 @@ console.log('H. the relogin\'s question (r2734, on the 2.369.418 train; 主开�
     return { ask: w.ask, heldBefore, code, asksNow, landed, asksOnDisk: !!(onDiskRow(w.F, w.sid) || {}).reloginAsk, heldAfter: fs.existsSync(w.heldFile), rows: w.am.list().accounts.length };
   };
   const h4 = await anotherOf({ AccountManager });
-  ok(h4.ask === 'ask' && h4.heldBefore && h4.code === 'not-durable' && h4.asksNow && h4.landed === true && h4.asksOnDisk && h4.heldAfter && h4.rows === 1, 'H4 «another account» whose new row cannot land: refused by name, the question PUT BACK (in memory and in what lands next), the held sign-in untouched, no new row', h4);
+  ok(h4.ask === 'ask' && h4.heldBefore && h4.code === 'not-durable' && h4.asksNow && h4.landed === true && h4.asksOnDisk && h4.heldAfter && h4.rows === 1, 'H4 «another account» whose new row cannot land: refused by name, the question STANDS (in memory and in what lands next), the held sign-in untouched, no new row', h4);
   const ASRC4 = fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8');
-  const AMa = MUT.load('src/accounts.js', anchored(ASRC4, "catch (e) { if (e && e.code === 'not-durable') { a.reloginAsk = asked; this._save(); this._notify(); } throw e; }", 'catch (e) { throw e; }', 'another drops the question'), 'another-drops-question');
+  const AMa = MUT.load('src/accounts.js', anchored(ASRC4, "const created = yield* this.creating({ name: 'Subscription' }, answered);", "answered(this._state); const created = yield* this.creating({ name: 'Subscription' });", 'another drops the question'), 'another-drops-question');
   const h4x = await anotherOf(AMa);
-  ok(h4x.code === 'not-durable' && !h4x.asksNow && !h4x.asksOnDisk && h4x.heldAfter, 'RED CONTROL (the reply that does not put the question back): a row that no longer asks beside a sign-in in the hold — red', h4x);
+  ok(h4x.code === 'not-durable' && !h4x.asksNow && !h4x.asksOnDisk && h4x.heldAfter, 'RED CONTROL (the reply that takes the question away before the new row has landed): a row that no longer asks beside a sign-in in the hold — red', h4x);
   // H5 (主开发 r4168 shoulds (a) and (c)): THE TWO RELOGIN DOORS of the real routes module (create() over stand-in hub parts, its data
   // under a scratch root): the finalize door answers the resolve's refusal as an ANSWER (200, outcome refused, its code — the page
   // stops on it); the answer door answers a failed landing 503 not-durable like every other door (red: the bare 400)
@@ -448,7 +446,8 @@ console.log('H. the relogin\'s question (r2734, on the 2.369.418 train; 主开�
     try { hush(() => mod.create({ app, rootDir: dirOf('h5-root'), HOST: '127.0.0.1', CLAUDE_CMD: 'claude', NODE_CMD: 'node', CLAUDE_SUBSCRIPTION_LOGIN_HELPER: path.join(dirOf('h5-helper'), 'helper.js'), activeSessions: new Map(), auth: { enabled: false }, engine: { clearSealedOrders: () => { } }, serverSetting: () => null, recordUsageAttribution: () => { }, liveAccountIdSet: () => new Set(), buildClaudeSubscriptionLoginCommand: () => 'claude auth login', getAccounts: () => ({ ...base, ...accounts }), getHosts: () => null, getMounts: () => null, getTelemetry: () => null, getUsageHistory: () => null, getLoginExpiryWatch: () => null })); } catch (e) { err = e && e.message; }
     return { post: h.post || new Map(), err };
   };
-  const callDoor = (fn, req) => { const res = resOf(); try { fn({ params: {}, query: {}, body: {}, headers: {}, ...req }, res); } catch (e) { res.threw = e && e.message; } return res; };
+  // (the doors wait for their landing beside the loop: the answer is waited for, bounded)
+  const callDoor = async (fn, req) => { const res = resOf(); try { await fn({ params: {}, query: {}, body: {}, headers: {}, ...req }, res); for (let i = 0; i < 400 && !res.sent; i++) await sleep(5); } catch (e) { res.threw = e && e.message; } return res; };
   const doors = async (mod) => {
     // the finalize door over the REAL resolve whose question cannot land
     const d = dirOf('h5'), W = mkW({ durableMs: 300 }), am = hush(() => new AccountManager({ dataDir: d, storeWriter: W }));
@@ -457,24 +456,24 @@ console.log('H. the relogin\'s question (r2734, on the 2.369.418 train; 主开�
     am._reloginBefore = new Map([[sid, { at: Date.now(), attempt: 'h-5', record: null, word: 'Member' }]]);
     am._loginStatusRaw = () => ({ state: 'success', attempt: 'h-5' });
     let w = null;   // the answer door's world (below), read by the stand-in only when that door is called
-    const R = routesOf(mod, { reloginResolve: (id) => am.reloginResolve(id), reloginAnswer: (id, ans) => w.am.reloginAnswer(id, ans) });
+    const R = routesOf(mod, { landed: (act, answer) => (w ? w.am : am).landed(act, answer), resolvingRelogin: (id) => am.resolvingRelogin(id), answeringRelogin: (id, ans) => w.am.answeringRelogin(id, ans) });
     const fin = R.post.get('/api/accounts/:id/relogin-finalize'), ans = R.post.get('/api/accounts/:id/relogin-answer');
     const was = AI.beforeAfterVerdict; AI.beforeAfterVerdict = () => 'ask';
     let f = null;
     SAND.failOn('accounts.json', true);
-    try { f = fin ? callDoor(fin, { params: { id: sid } }) : null; } finally { AI.beforeAfterVerdict = was; SAND.failOn('accounts.json', false); }
+    try { f = fin ? await callDoor(fin, { params: { id: sid } }) : null; } finally { AI.beforeAfterVerdict = was; SAND.failOn('accounts.json', false); }
     // the answer door over the REAL reply whose new row cannot land
     w = await askedRow({ AccountManager });
     let a = null;
     SAND.failOn('accounts.json', true);
-    try { a = ans ? callDoor(ans, { params: { id: w.sid }, body: { answer: 'another' } }) : null; } finally { SAND.failOn('accounts.json', false); }
+    try { a = ans ? await callDoor(ans, { params: { id: w.sid }, body: { answer: 'another' } }) : null; } finally { SAND.failOn('accounts.json', false); }
     return { built: !R.err, err: R.err, fin: f && { status: f.statusCode, success: f.sent && f.sent.success, outcome: f.sent && f.sent.outcome, code: f.sent && f.sent.code }, ans: a && { status: a.statusCode, code: a.sent && a.sent.code, notKept: a.sent && a.sent.notKept } };
   };
   const h5 = await doors(AUR);
   ok(h5.built && h5.fin && h5.fin.status === 200 && h5.fin.success === true && h5.fin.outcome === 'refused' && h5.fin.code === 'not-durable', 'H5 the finalize door: a question that cannot land comes back as an ANSWER the page stops on (200, outcome refused, code not-durable) — never a throw it polls into', h5);
   ok(h5.ans && h5.ans.status === 503 && h5.ans.code === 'not-durable' && h5.ans.notKept === true, 'H5 the answer door: a reply whose new row cannot land answers 503 not-durable (notKept: undone in memory), as every other door', h5.ans);
   const AURSRC5 = fs.readFileSync(path.join(REPO, 'src/server/account-usage-routes.js'), 'utf8');
-  const AURx5 = MUT.load('src/server/account-usage-routes.js', anchored(AURSRC5, "  } catch (e) { failAcct(res, e); }   // 主开发 r4168 (a): a failed landing answers 503 not-durable, as on every door", '  } catch (e) { res.status(400).json({ error: e.message }); }', 'answer door bare 400'), 'answer-door-400');
+  const AURx5 = MUT.load('src/server/account-usage-routes.js', anchored(AURSRC5, 'accounts.landed(body(), (e) => { if (e) failAcct(res, e); });', 'accounts.landed(body(), (e) => { if (e) res.status(400).json({ error: e.message }); });', 'answer door bare 400'), 'answer-door-400');
   const h5x = await doors(AURx5);
   ok(h5x.ans && h5x.ans.status === 400, 'RED CONTROL (the answer door\'s bare 400): the failed landing is not said as not-durable — red', h5x.ans);
 }

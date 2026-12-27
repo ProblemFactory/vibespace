@@ -354,7 +354,7 @@ const markWith = (id, sevenDay) => { let v = null; for (let i = 0; i < K; i++) v
   markWith(S, OWN);
   // RE-BIND: the token belongs to Work Max — move it there (Work Max holds its own live token first: refused)
   const mintedS = am.get(S).oatMintedAt, id4 = am.oatCheckOf(S).todoId;
-  let e1 = null; try { orch.rebind(S, R); } catch (e) { e1 = e; }
+  let e1 = null; try { am._atOnce(orch.rebinding(S, R)); } catch (e) { e1 = e; }
   ok(e1 && e1.code === 'target_has_token' && am.getOat(S) === TOK.S, 'RE-BIND onto a row holding a live token of its own is refused (target_has_token), nothing moved');
   let refusals = 0;
   for (const to of [S, 'sub-nope']) { try { am.moveOat(S, to); } catch { refusals++; } }
@@ -362,7 +362,7 @@ const markWith = (id, sevenDay) => { let v = null; for (let i = 0; i < K; i++) v
   try { am.moveOat(S, globalThis.__PP); } catch { refusals++; }
   ok(refusals === 4 && am.getOat(S) === TOK.S, '…onto itself, an unknown row, from a row with no token, onto a pool: refused');
   am.clearOat(R);
-  const r = orch.rebind(S, R);
+  const r = am._atOnce(orch.rebinding(S, R));
   ok(am.getOat(R) === TOK.S && !am.getOat(S) && am.get(R).oatMintedAt === mintedS && r.mintedAt === mintedS && am.oatCheckOf(R)?.gen === mintedS, 'RE-BIND: the token now sits on Work Max with its ORIGINAL mint time (its real year) and generation (the same token), and nowhere else');
   ok(am.oatCheckOf(R)?.state === 'pending' && am.oatCheckOf(S) === null && am.oatAnchorOf(S) === null && todos.get(id4).status === 'done', '…checked again on its new row; the old row\'s check, anchor and notice are gone / resolved');
   ok(orch.onReading(R, reading(R, OWN)).verdict === 'confirmed' && openItems().length === 0, '…and its first reading there confirms it');
@@ -532,7 +532,7 @@ const sidecars = () => fs.readdirSync(cacheDir).filter((f) => f.startsWith('.win
   const sc0 = sidecars();
   let x = await mint(OM, fresh, { probeWin: W1 });
   ok(x.st.phase === 'confirm' && x.jr.some((j) => j.outcome === 'awaiting-owner' && /no anchor yet/.test(j.why)), 'a row with no anchor ⇒ the pick (the probe stated a window nobody holds)', x.st);
-  const y = x.m.confirm(x.id, { save: true });
+  const y = await x.m.confirm(x.id, { save: true });
   const an = am.oatAnchorOf(fresh);
   ok(y.ok && am.getOat(fresh) === x.token && an && an.sevenDay === W1 && an.how === 'owner-confirmed' && an.mint === x.id, 'the owner\'s yes saves it AND makes the probe\'s window the row\'s anchor (owner-confirmed)', an);
   ok(JSON.stringify(sidecars()) === JSON.stringify(sc0), 'M1: …and NO `.window-` sidecar appears in the usage cache — the anchor lives on the account record, never where the reading guard files by', sidecars());
@@ -543,7 +543,7 @@ const sidecars = () => fs.readdirSync(cacheDir).filter((f) => f.startsWith('.win
   // notice's door: a wrong T1 picked onto the row would otherwise lock the owner's correct T2 out) nor proven by it
   x = await mint(OM, fresh, { probeWin: W2 });
   ok(x.st.phase === 'confirm' && am.oatAnchorOf(fresh).sevenDay === W1, 'fix r2 F-A: a RE-MINT whose probe disagrees with the PREVIOUS token\'s mint-probe anchor is never refused by it — that anchor was the previous token\'s own reading: the owner picks', x.st);
-  const ya = x.m.confirm(x.id, { save: true });
+  const ya = await x.m.confirm(x.id, { save: true });
   ok(ya.ok && am.getOat(fresh) === x.token && am.oatAnchorOf(fresh)?.sevenDay === W2 && am.oatAnchorOf(fresh)?.mint === x.id, '…on yes the save RETIRES the previous token\'s mint anchor and the new probe\'s window is this generation\'s (`self`) anchor', am.oatAnchorOf(fresh));
   x = await mint(OM, fresh, { probeWin: W2 });
   ok(x.st.phase === 'confirm' && !x.jr.some((j) => j.outcome === 'fingerprint-proven'), '…and a later probe AGREEING with a mint-probe anchor proves nothing (the owner picks): a token\'s own probe is never the row\'s identity', x.st);
@@ -554,7 +554,7 @@ const sidecars = () => fs.readdirSync(cacheDir).filter((f) => f.startsWith('.win
   x = await mint(OM, fresh, { probeWin: W2 });
   ok(x.st.phase === 'failed' && x.st.reason === 'anchor_mismatch' && /Anchor Row/.test(x.st.error) && am.getOat(fresh) !== x.token && am.oatAnchorOf(fresh).sevenDay === W1,
     'a later mint whose probe disagrees with the window the OWNER answered for the row ⇒ failed anchor_mismatch: not saved, the anchor unchanged', x.st);
-  ok(x.m.confirm(x.id, { save: true }).code === 'anchor_mismatch', '…a confirm after it is refused 409 anchor_mismatch');
+  ok((await x.m.confirm(x.id, { save: true })).code === 'anchor_mismatch', '…a confirm after it is refused 409 anchor_mismatch');
   x = await mint(OM, fresh, { probeWin: W1 });
   ok(x.st.phase === 'saved' && x.jr.some((j) => j.outcome === 'fingerprint-proven') && am.oatAnchorOf(fresh)?.sevenDay === W1 && !am.oatAnchorOf(fresh)?.mint, 'a later probe that AGREES with it proves the token (fingerprint-proven, no pick); the owner\'s anchor survives the save', x.st);
   x = await mint(OM, other, { probeWin: W1 });
@@ -569,12 +569,12 @@ const sidecars = () => fs.readdirSync(cacheDir).filter((f) => f.startsWith('.win
   const W3 = W1 + 86400 + 3600;
   const wx = { [held]: { ...win(W3), at: 1, source: 'on-demand' } };
   x = await mint(OM, held, { probeWin: W2, windows: () => wx });
-  const y2 = x.m.confirm(x.id, { save: true });
+  const y2 = await x.m.confirm(x.id, { save: true });
   ok(y2.ok && am.getOat(held) === x.token && am.oatAnchorOf(held) === null && x.jr.some((j) => j.outcome === 'anchor' && j.anchor === 'kept'), 'a pick under a row whose established window DISAGREES: saved, no anchor written (kept), journaled anchor: kept', x.jr);
   // a failed probe: the pick saves, nothing to anchor
   const nop = am.createSubscription({ name: 'No Probe' }).id;
   x = await mint(OM, nop, { probeWin: null });
-  x.m.confirm(x.id, { save: true });
+  await x.m.confirm(x.id, { save: true });
   ok(am.getOat(nop) === x.token && am.oatAnchorOf(nop) === null && !x.jr.some((j) => j.outcome === 'anchor'), 'the /usage read failed (the real oat\'s usual case) ⇒ saved on the pick, no anchor — the post-check judges against what the row knows');
   ok(JSON.stringify(sidecars()) === JSON.stringify(sc0), 'M1: every mint of this section left the usage cache\'s `.window-` sidecars exactly as they were', sidecars());
   // M1 RED control: the same ladder with a sidecar write planted beside setOatAnchor is caught by the behaviour leg
@@ -582,16 +582,16 @@ const sidecars = () => fs.readdirSync(cacheDir).filter((f) => f.startsWith('.win
   ok(planted !== OM_SRC, 'M1 RED control applies (a `.window-` write planted beside setOatAnchor)');
   const PM = compileAs('src/server/oat-mint.js', planted);
   const r1 = am.createSubscription({ name: 'Plant Row' }).id;
-  x = await mint(PM, r1, { probeWin: W1 + 9 * 3600 + 600 }); x.m.confirm(x.id, { save: true });
+  x = await mint(PM, r1, { probeWin: W1 + 9 * 3600 + 600 }); await x.m.confirm(x.id, { save: true });
   console.log(`    M1 RED control: sidecars after the planted pick: ${JSON.stringify(sidecars().filter((f) => !sc0.includes(f)))}`);
   ok(sidecars().length !== sc0.length, 'M1 RED control: the planted sidecar write is caught (a `.window-` file appeared)');
   for (const f of sidecars()) if (!sc0.includes(f)) fs.rmSync(path.join(cacheDir, f), { force: true });
   // RED control: the .270 ladder (no anchor rung) lets the disagreeing probe through to a pick that overwrites
-  const base = OM_SRC.replace(/    if \(probeAgainstAnchor\(win, [^\n]*\n/, '').replace(/    \/\/ \(a\) THE ANCHOR: the probe's window becomes[\s\S]*?\n    }\n    return \{ ok: true, mint: publicMint\(m\) \};/, '    return { ok: true, mint: publicMint(m) };');
+  const base = OM_SRC.replace(/    if \(probeAgainstAnchor\(win, [^\n]*\n/, '').replace(/    \/\/ \(a\) THE ANCHOR: the probe's window becomes[\s\S]*?\n    }\n  }\n/, '  }\n');
   ok(base !== OM_SRC && !/probeAgainstAnchor\(win/.test(base) && !/anchorWriteVerdict\(\{/.test(base), 'RED control applies (the ladder without the anchor rung)');
   const BM = compileAs('src/server/oat-mint.js', base);
   const r2 = am.createSubscription({ name: 'Base Row' }).id;
-  x = await mint(BM, r2, { probeWin: W1 + 3 * 3600 + 86400 * 1 + 600 }); x.m.confirm(x.id, { save: true });
+  x = await mint(BM, r2, { probeWin: W1 + 3 * 3600 + 86400 * 1 + 600 }); await x.m.confirm(x.id, { save: true });
   const noAnchor = am.oatAnchorOf(r2) === null;
   x = await mint(BM, r2, { probeWin: W2 + 7 * 3600 });
   console.log(`    RED control (the base ladder): no anchor after the pick: ${noAnchor}; a later disagreeing probe ⇒ phase ${x.st.phase}`);
@@ -776,10 +776,10 @@ const hookCensus = (src) => {
     && /const oatEnvRoad = !!spawnAccount && !spawnAccount\._hostSubReady && \(data\.hostId \? spawnAccount\.secret\?\.var === 'CLAUDE_CODE_OAUTH_TOKEN' : !!spawnAccount\.localEnv\?\.CLAUDE_CODE_OAUTH_TOKEN\);/.test(wc),
   'F1: ws-create stamps WHICH token the process carries: the env road\'s generation for life, a local creds dir = the file road, a remote creds dir = none');
   const acc = read('src/accounts.js');
-  ok((acc.match(/oatGen: a\.oatMintedAt \|\| null/g) || []).length === 3 && /a\.oatCheck = \{ state: 'pending', since: a\.oatMintedAt, gen: a\.oatMintedAt \};/.test(acc) && /b\.oatCheck = \{ state: 'pending', since: Date\.now\(\), gen: b\.oatMintedAt \};/.test(acc),
+  ok((acc.match(/oatGen: a\.oatMintedAt \|\| null/g) || []).length === 3 && /row\.oatMintedAt = now;[\s\S]{0,600}?row\.oatCheck = \{ state: 'pending', since: now, gen: now \};/.test(acc) && /to\.oatMintedAt = mintedAt;[\s\S]{0,240}?to\.oatCheck = \{ state: 'pending', since: now, gen: mintedAt \};/.test(acc),
     'F1: every spawn that carries the token names its generation; a save arms the check with it; a re-bind keeps it (the same token)');
   const sv = read('server.js'), ar = read('src/server/account-usage-routes.js');
-  ok(/repairIdentityAnchors, oatAnswer, oatIdentityAttach, oatRebind, \/\/ B-855a/.test(sv) && /engine: \{ oatAnswer, oatIdentityAttach, oatRebind, clearSealedOrders, /.test(sv) && /const oatIdentityAttach = \(\) => oatIdentity\.attach\(\);/.test(eng) && /const oatRebind = \(fromId, toId\) => oatIdentity\.rebind\(fromId, toId\);/.test(eng) && /const oatAnswer = \(id, ans\) => oatIdentity\.answer\(id, ans\);/.test(eng),
+  ok(/repairIdentityAnchors, oatAnswer, oatIdentityAttach, oatRebind, \/\/ B-855a/.test(sv) && /engine: \{ oatAnswer, oatIdentityAttach, oatRebind, clearSealedOrders, /.test(sv) && /const oatIdentityAttach = \(\) => oatIdentity\.attach\(\);/.test(eng) && /const oatRebind = \(fromId, toId\) => oatIdentity\.rebinding\(fromId, toId\);/.test(eng) && /const oatAnswer = \(id, ans\) => oatIdentity\.answer\(id, ans\);/.test(eng),
     'server.js hands the orchestrator\'s three doors (attach, re-bind, the owner\'s answer) to the account routes as engine functions (no new line)');
   ok(/if \(typeof engine\.oatIdentityAttach === 'function'\) engine\.oatIdentityAttach\(\);/.test(ar) && /engine\.oatRebind\(req\.params\.id, to\)/.test(ar), 'the account routes wire the store hook once the store exists, and re-bind through the orchestrator');
   const rb = ar.slice(ar.indexOf("app.post('/api/accounts/:id/oat/rebind'"), ar.indexOf("app.post('/api/accounts/:id/oat/rebind'") + 900);
@@ -787,7 +787,7 @@ const hookCensus = (src) => {
   const ia = ar.slice(ar.indexOf("app.post('/api/accounts/:id/oat/identity'"), ar.indexOf("app.post('/api/accounts/:id/oat/identity'") + 700);
   ok(/^app\.post\('\/api\/accounts\/:id\/oat\/identity', \(req, res\) => \{\n  if \(isAgentBearer\(req\)\) return res\.status\(403\)/.test(ia) && /engine\.oatAnswer\(req\.params\.id, answer\)/.test(ia), 'the owner\'s-answer route refuses an agent\'s token FIRST (human only) and answers through the orchestrator', ia.slice(0, 200));
   ok(/if \(!info\.oatFile\) return true;\n    \/\/ the post-check found this token[^\n]*\n    \/\/[^\n]*\n    if \(this\.oatCheckOf\(id\)\?\.state === 'mismatch'\) return false;/.test(acc), 'the placement gate is the F5 door (_placeable), AFTER the login-file test: only where the pool would spend the token — a hint never reaches it');
-  ok(/moveOat\(fromId, toId\) \{[\s\S]{0,1600}b\.oatEnc = a\.oatEnc;/.test(acc) && !/moveOat\(fromId, toId\) \{[\s\S]{0,1600}this\._dec\(/.test(acc.slice(acc.indexOf('moveOat(fromId, toId) {'), acc.indexOf('moveOat(fromId, toId) {') + 1700)), 're-bind moves the SEALED blob — the token is never decrypted to move it');
+  ok(/\*movingOat\(fromId, toId\) \{[\s\S]{0,1600}to\.oatEnc = oatEnc;/.test(acc) && !/\bthis\._dec\(/.test(acc.slice(acc.indexOf('*movingOat(fromId, toId) {'), acc.indexOf('  // ── THE MATERIALIZED LONG-LIVED TOKEN'))), 're-bind moves the SEALED blob — the token is never decrypted to move it');
   // mutant orchestrators, over a fresh store: the mismatch must be SAID and the token KEPT
   const ORCH_SRC = read('src/server/oat-identity.js');
   const judge = async (mod) => {

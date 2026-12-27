@@ -163,12 +163,12 @@ console.log('§4 the writer census');
   const strip = (t) => t.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, '')).replace(/(^|[^:\\'"`])\/\/.*$/gm, '$1'); // block comments keep their newlines (line numbers stay the file's)
   const acc = strip(fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8'));
   const lines = acc.split('\n');
-  const methodAt = (i) => { for (let j = i; j >= 0; j--) { const m = /^  (?:async )?([A-Za-z_$][\w$]*)\([^)]*\)? *\{?\s*$/.exec(lines[j]) || /^  (?:async )?([A-Za-z_$][\w$]*)\(.*\) \{$/.exec(lines[j]); if (m && !/^(if|for|while|switch|catch|return)$/.test(m[1])) return m[1]; } return null; };
-  const bodyOf = (name) => { const i = lines.findIndex((l) => new RegExp('^  (?:async )?' + name + '\\(').test(l)); if (i < 0) return ''; const out = []; for (let j = i; j < lines.length; j++) { out.push(lines[j]); if (j > i && /^  \}\s*$/.test(lines[j])) break; } return out.join('\n'); };
+  const methodAt = (i) => { for (let j = i; j >= 0; j--) { const m = /^  (?:async |\*)?([A-Za-z_$][\w$]*)\([^)]*\)? *\{?\s*$/.exec(lines[j]) || /^  (?:async |\*)?([A-Za-z_$][\w$]*)\(.*\) \{$/.exec(lines[j]); if (m && !/^(if|for|while|switch|catch|return)$/.test(m[1])) return m[1]; } return null; };
+  const bodyOf = (name) => { const i = lines.findIndex((l) => new RegExp('^  (?:async |\\*)?' + name + '\\(').test(l)); if (i < 0) return ''; const out = []; for (let j = i; j < lines.length; j++) { out.push(lines[j]); if (j > i && /^  \}\s*$/.test(lines[j])) break; } return out.join('\n'); };
   const sites = [];
   lines.forEach((l, i) => { if (/repointPoolSymlink\(/.test(l) && !/^\s*(const|let|var)\b[^=]*=\s*require\([^)]*\)\s*;?\s*$/.test(l)) sites.push({ line: i + 1, method: methodAt(i) }); });   // a whole-line import is skipped; `const bumped = require(…).repointPoolSymlink(…)` (the turn-wall unit) is a re-point
   // a helper that does not notify itself is fine only when EVERY caller of it does (named, with its reason)
-  const VIA_CALLER = { _healPoolsAfterRemoval: ['remove', '_retryKeptRow'] };   // B-e381 (r4680): the kept folder's retry heals by the removal's own road and tells every page itself
+  const VIA_CALLER = { _healPoolsAfterRemoval: ['removing', '_retryKeptRow'] };   // B-e381 (r4680): the kept folder's retry heals by the removal's own road and tells every page itself
   const notifies = (name) => /this\._notify(Links)?\(\)/.test(bodyOf(name));
   const judged = sites.map((s) => {
     if (notifies(s.method)) return { ...s, ok: true, by: s.method };

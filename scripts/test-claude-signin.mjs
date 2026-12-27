@@ -318,7 +318,7 @@ await leg('⑬', async () => {
   mk();
   ok(!am.get(old), '⑬ at boot (the ORCH’s creation) a marked row past the TTL is swept');
   const routeSrc = fs.readFileSync(path.join(ROOT, 'src/server/account-usage-routes.js'), 'utf8');
-  ok(verdictOf(/req\.body\.signin === true[\s\S]{0,120}accounts\.pendingSignin\(\{ busy: \(aid\) => claudeSignin\.isLive\(aid\) \}\)/.test(routeSrc)), '⑬ wiring: POST /api/accounts/subscription {signin:true} → accounts.pendingSignin (busy = a live run)');
+  ok(verdictOf(/req\.body\.signin === true[\s\S]{0,120}yield\* accounts\.signingIn\(\{ busy: \(aid\) => claudeSignin\.isLive\(aid\) \}\)/.test(routeSrc)), '⑬ wiring: POST /api/accounts/subscription {signin:true} → accounts.signingIn (busy = a live run)');
 });
 
 // ⑭ REAL node-pty + the REAL helper + a fake `claude` (sh), observed through /proc

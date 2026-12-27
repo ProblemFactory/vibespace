@@ -62,7 +62,7 @@ console.log('H1 the relogin\'s question (r2734, on the 2.369.418 train; 主开�
   };
   const h1 = await killRun(path.join(REPO, 'src/accounts.js'));
   ok(h1.signal === 'SIGKILL' && h1.asks === true && h1.resolve === 'ask', 'H1 a KILL between the question\'s save and the move into the hold: the fresh start reads a row that ASKS (its question can be answered)', h1);
-  const offLoop = MUT.write('src/accounts.js', anchored(ASRC3, "try { this._save({ now: true, why: 'the question about the new sign-in' }); }", 'try { this._save(); }', 'ask off the loop'), 'ask-off-loop');
+  const offLoop = MUT.write('src/accounts.js', anchored(ASRC3, "try { yield { why: 'the question about the new sign-in' }; }", 'try { this._save(); }', 'ask off the loop'), 'ask-off-loop');
   const h1x = await killRun(offLoop);
   ok(h1x.signal === 'SIGKILL' && h1x.asks === false, 'RED CONTROL (the question\'s save off the loop, line 832 as taken): the same kill leaves a fresh start whose row does NOT ask while the sign-in was going into the hold — red', h1x);
 }

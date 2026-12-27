@@ -96,7 +96,7 @@ console.log('— §5 wiring');
     const calls = (aur.match(/sweepLoginExpiry\('[^']+'\)/g) || []).concat(aur.match(/sweepOnLoginTransition\([^)]*'[^']+'\)/g) || []);
     // B-87fd identity unit 3: the held sign-in's ANSWER is a login route too (a fifth sweep), gated on its account having signed in
     return calls.length === 5
-      && /const r = accounts\.reloginAnswer\(req\.params\.id, req\.body && req\.body\.answer\);\n\s*if \(r\?\.account\?\.loggedIn\) \{\n\s*sweepOnLoginTransition\(req\.params\.id, r, 're-login'\);/.test(aur)
+      && /const r = yield\* accounts\.answeringRelogin\(req\.params\.id, req\.body && req\.body\.answer\);\n\s*if \(r\?\.account\?\.loggedIn\) \{\n\s*sweepOnLoginTransition\(req\.params\.id, r, 're-login'\);/.test(aur)
       // ROUND 2: gate on reloginResolve's REAL answer. `r.loggedIn` (round 1)
       // is a property that method returns on NONE of its four outcomes.
       // (the gate may now open a BLOCK — the 2026-09-08 login wake hangs on the
@@ -109,8 +109,8 @@ console.log('— §5 wiring');
   // ROUND 2: the merge branch's SECOND sweep. The one above `fin` runs while
   // the fresh credentials are still in the throwaway record's dir — it cannot
   // see the survivor's new deadline, which is the whole point.
-  ck('...and the auto-merge branch sweeps AGAIN, after mergeSubscription moved the credentials',
-    /const merged = accounts\.mergeSubscription\([\s\S]{0,900}?sweepLoginExpiry\('subscription login merge'\);[\s\S]{0,400}?return res\.json\(\{ success: true, \.\.\.fin, merged: true/.test(aur));
+  ck('...and the auto-merge branch sweeps AGAIN, after the merge moved the credentials',
+    /const merged = await accounts\.landed\([^\n]*yield\* accounts\.merging\([\s\S]{0,1200}?sweepLoginExpiry\('subscription login merge'\);[\s\S]{0,400}?return res\.json\(\{ success: true, \.\.\.fin, merged: true/.test(aur));
   // A route the client POLLS may not carry an unbounded per-call side effect.
   ck('the polled re-login route sweeps on the TRANSITION (a credential fingerprint), never per poll',
     /const lastLoginFingerprint = new Map\(\)/.test(aur)

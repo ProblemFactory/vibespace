@@ -393,7 +393,7 @@ console.log('§3 the routes');
 console.log('§4 RED mutants — the spy catches each leak');
 {
   const src = fs.readFileSync(ORCH, 'utf8');
-  const anchor = '      const r = accounts.setOat(m.accountId, token);\n';
+  const anchor = '    return accounts.landed(accounts.settingOat(m.accountId, token), (e, r) => {\n';
   ok(gateOf(src.includes(anchor)) && verdictOf(src.includes('  function get(mid) { const m = mints.get(mid); return m ? publicMint(m) : null; }')), 'mutant anchors present (the save line, get())');
   const mutants = [
     ['the token logged', src.replace(anchor, anchor + "      log('[oat-mint] saved ' + token);\n"), 'log'],
@@ -448,7 +448,7 @@ console.log('§5 F1 — a token is saved only under the account it PROVES');
     && M.identityVerdict(null, { email: 'a@x.io' }) === 'none' && M.identityVerdict({ email: 'a@x.io' }, null) === 'none' && M.identityVerdict({ email: 'a@x.io' }, { orgUuid: 'o1' }) === 'none',
     'PURE identityVerdict: every key both sides know must agree (one org, another seat ⇒ mismatch); nothing shared ⇒ none');
   const O = loadOrch();
-  const calls = []; const realSet = am.setOat.bind(am); am.setOat = (id, t) => { calls.push(id); return realSet(id, t); };
+  const calls = []; const realSet = am.settingOat.bind(am); am.settingOat = (id, t) => { calls.push(id); return realSet(id, t); };
   am.clearOat(sub); calls.length = 0;
   let r = await runMint(O, sub, { ident: IDENT.work });
   ok(r.m.phase === 'saved' && am.getOat(sub) === TOKEN && calls.join() === sub && verdictOf(r.js.some((j) => j.outcome === 'identity-proven')), "the sign-in identity matches the row ⇒ saved ONCE, journaled identity-proven", { phase: r.m.phase, calls, js: r.js });
@@ -456,8 +456,8 @@ console.log('§5 F1 — a token is saved only under the account it PROVES');
   r = await runMint(O, sub, { ident: IDENT.second });
   ok(r.m.phase === 'failed' && r.m.reason === 'identity_mismatch' && r.m.signedInAs === 'second@example.com' && gateOf(/second@example\.com/.test(r.m.error)) && gateOf(/Work Max/.test(r.m.error)) && !/uuid/.test(JSON.stringify(r.m)),
     "THE VERIFY'S PROBE: B's sign-in during C's mint ⇒ failed identity_mismatch, said with B's email and C's name (never a uuid)", r.m);
-  ok(!am.getOat(sub) && calls.length === 0 && fs.readdirSync(scratchRoot).length === 0 && r.mint._held.size === 0 && verdictOf(noTokenOut(r)), '… nothing saved, no setOat call, the scratch dir wiped, nothing held, no token out');
-  ok(r.mint.confirm(r.id, { save: true }).code === 'identity_mismatch', '… and a confirm after it is refused 409 identity_mismatch');
+  ok(!am.getOat(sub) && calls.length === 0 && fs.readdirSync(scratchRoot).length === 0 && r.mint._held.size === 0 && verdictOf(noTokenOut(r)), '… nothing saved, no settingOat call, the scratch dir wiped, nothing held, no token out');
+  ok((await r.mint.confirm(r.id, { save: true })).code === 'identity_mismatch', '… and a confirm after it is refused 409 identity_mismatch');
   // RED control = the base: the mint saved whatever the CLI printed
   const unchecked = fs.readFileSync(ORCH, 'utf8').replace("    const iv = identityVerdict(rowIdentity(m.accountId), who);\n", "    return save(m, token, 'unchecked');\n    const iv = identityVerdict(rowIdentity(m.accountId), who);\n");
   ok(unchecked !== fs.readFileSync(ORCH, 'utf8'), 'RED control applies (decide → save, the .262 shape)');
@@ -471,18 +471,18 @@ console.log('§5 F1 — a token is saved only under the account it PROVES');
   r = await runMint(O, sub3, { ident: IDENT.fresh });
   ok(r.m.phase === 'confirm' && r.m.reason === 'unproven' && r.m.signedInAs === 'fresh@example.com' && gateOf([sub, sub2, sub3].every((id) => r.m.choices.some((c) => c.id === id))) && !am.getOat(sub3), 'a row with no identity ⇒ confirm, showing the sign-in (fresh@…) and the rows to pick from — nothing saved', r.m);
   ok(r.mint._held.size === 1 && fs.readdirSync(scratchRoot).length === 0 && verdictOf(noTokenOut(r)), '… the token waits in hub memory only (scratch dir already wiped, never in a broadcast / GET / log)');
-  const y = r.mint.confirm(r.id, { save: true });
+  const y = await r.mint.confirm(r.id, { save: true });
   ok(gateOf(y.ok) && y.mint.phase === 'saved' && am.getOat(sub3) === TOKEN && gateOf(r.js.some((j) => j.outcome === 'owner-confirmed')) && (am.list().accounts.find((a) => a.id === sub3) || {}).email === 'fresh@example.com' && r.mint._held.size === 0,
     '… the yes saves it (journaled owner-confirmed) and the row learns the email it was shown', y);
   // CLI 2.1.296 shape: no identity at all, no probe
   r = await runMint(O, sub, { ident: null });
   ok(r.m.phase === 'confirm' && !r.m.signedInAs && verdictOf(r.m.choices.some((c) => c.id === sub)), 'no identity in the scratch config (CLI 2.1.296) and no probe ⇒ confirm, never a silent save', r.m);
-  ok(r.mint.confirm(r.id, { save: true, accountId: 'sub-nope' }).code === 'bad_choice' && !am.getOat(sub), 'a pick outside the listed rows is refused (400 bad_choice)');
-  const y2 = r.mint.confirm(r.id, { save: true, accountId: sub2 });
+  ok((await r.mint.confirm(r.id, { save: true, accountId: 'sub-nope' })).code === 'bad_choice' && !am.getOat(sub), 'a pick outside the listed rows is refused (400 bad_choice)');
+  const y2 = await r.mint.confirm(r.id, { save: true, accountId: sub2 });
   ok(gateOf(y2.ok) && am.getOat(sub2) === TOKEN && !am.getOat(sub) && y2.mint.accountId === sub2, 'the person picked ANOTHER row ⇒ saved under the picked row', y2.mint);
   am.clearOat(sub2);
   r = await runMint(O, sub, { ident: null });
-  const n1 = r.mint.confirm(r.id, { save: false });
+  const n1 = await r.mint.confirm(r.id, { save: false });
   ok(n1.mint.phase === 'cancelled' && r.mint._held.size === 0 && !am.getOat(sub) && verdictOf(r.js.some((j) => j.outcome === 'owner-declined')), '不保存 ⇒ cancelled, the held token dropped, nothing saved');
   // the TTL's one timer, fired by the suite (B-fe02: this leg waited a REAL 2.5 s TTL out, then up to 5 s for «failed» — 3.8 s of the run).
   // The recorder hands back a handle and the leg watches every clearTimeout: the TTL must still be ARMED while the pick waits (the
@@ -541,7 +541,7 @@ console.log('§5 F1 — a token is saved only under the account it PROVES');
   const rc2 = await runMint(loadOrch(unchecked), sub, { ident: null, probe: true, panel: PANEL_B, windows: () => anchors });
   console.log(`    RED control (the base, no probe): Second's window during Work Max's mint ⇒ phase ${rc2.m.phase}, stored under Work Max: ${am.getOat(sub) === TOKEN}`);
   ok(rc2.m.phase === 'saved' && am.getOat(sub) === TOKEN, "RED control: the base saves without a probe — another row's token under this one");
-  am.clearOat(sub); am.setOat = realSet;
+  am.clearOat(sub); am.settingOat = realSet;
   ok(fs.readdirSync(scratchRoot).length === 0, 'every F1 ending wiped its scratch dir');
   const zh = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), ja = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8');
   ok(gateOf(zh.includes('"CLI 的 setup-token 不记录登录的是哪个账号，无法自动核对。你刚在浏览器里登录的是哪个账号？"')) && gateOf(zh.includes('"这把 token 属于 {email}，不是 {name}；没有保存"')) && gateOf(zh.includes('"这把 token 的用量窗口和 {other} 的一致，不是 {name}；没有保存"'))
@@ -872,13 +872,13 @@ console.log('§8 the materialized file — the token\'s ONE place on disk + the 
   const callsOf = (src, rel) => walkOf(src, rel).calls;
   // every write accounts.js may do, by function — a new row is a new writer and must be judged here
   // (B-54e3 U1c, 主开发 r16656: the three removals of a pool's link go through ONE door, _takeLink — a member's removal (the default, a conversation's), the start's sweep; a conversation's end hands its own to its caller, r15881)
-  const ACC_ROWS = ['constructor rmSync', 'createSubscription rmSync', 'createCodexSubscription rmSync', 'createHomeSubscription rmSync', '_moveLogin renameSync', '_moveLogin unlinkSync', 'importBundle writePrivateFile', 'mergeSubscription chmodSync', 'mergeSubscription writePrivateFile', 'mergeSubscription writePrivateFile', 'mergeSubscription moveCredentialArchives', 'mergeSubscription renameSync', 'mergeSubscription rmSync', 'remove unlinkSync', 'remove rmSync', 'remove rmSync', '_retryKeptRow rmSync', '_syncOatFileNow archiveCredentialFile', '_syncOatFileNow writeCredentialFile', '_syncOatFileNow removeCredentialFile', '_takeLink unlinkSync', 'captureConsoleLogin rmSync'];
+  const ACC_ROWS = ['constructor rmSync', 'creating rmSync', 'creatingCodex rmSync', 'creatingHome rmSync', '_moveLogin renameSync', '_moveLogin unlinkSync', 'importing writePrivateFile', 'merging chmodSync', 'merging writePrivateFile', 'merging writePrivateFile', 'merging moveCredentialArchives', 'merging renameSync', 'merging rmSync', 'removing unlinkSync', 'removing rmSync', 'removing rmSync', '_retryKeptRow rmSync', '_syncOatFileNow archiveCredentialFile', '_syncOatFileNow writeCredentialFile', '_syncOatFileNow removeCredentialFile', '_takeLink unlinkSync', 'capturingConsoleLogin rmSync'];
   // every content write account-material holds, by function: its two private writers (sync for a merge / an import,
   // fs.promises for the oat's acts) — the oat helpers reach content only through them
   const MAT_CONTENT = ['copyInto', 'copyIntoSync', 'writePrivateFile', 'writePrivateFileAsync'];   // r2822: + copyIntoSync — the same copy's sync form, for the merge's guarded swap (swapSync)   // r2697 (lane bl-loop-b): + copyInto — the no-hard-link twin of link(2) into an EMPTY name: an exclusive copy (COPYFILE_EXCL, never a replace) of a file already written and synced (the tmp, or the aside put back), 0600, synced (secret-box's mintKeyFile fallback is the same shape)
   const srcFiles = []; (function ls(d) { for (const f of fs.readdirSync(path.join(REPO, d))) { const p = path.join(d, f); const st = fs.statSync(path.join(REPO, p)); if (st.isDirectory()) ls(p); else if (/\.(c?js|mjs)$/.test(f)) srcFiles.push(p); } })('src');
   // the oat's ACTS in accounts.js, by function: the modules THEY reach are the oat's closure (⑦) — each name must exist
-  const OAT_ACT_FNS = ['_key', '_holdsCiphertext', '_enc', '_dec', 'setOat', 'clearOat', 'getOat', '_oatFact', 'noteCliVersion', '_oatFixture', 'oatFileCaps', 'syncOatFile', 'oatFileSettled', '_oatMemberLinked', '_syncOatFileNow', 'syncOatFiles', '_oatFileDoor', 'usageToken'];
+  const OAT_ACT_FNS = ['_key', '_holdsCiphertext', '_enc', '_dec', 'settingOat', 'clearingOat', 'getOat', '_oatFact', 'noteCliVersion', '_oatFixture', 'oatFileCaps', 'syncOatFile', 'oatFileSettled', '_oatMemberLinked', '_syncOatFileNow', 'syncOatFiles', '_oatFileDoor', 'usageToken'];
   const parsed = new Map(), text8 = new Map(); // rel → the walk / the text of the file ON DISK (a planted override is walked fresh)
   // B-fe02 (the census's cost): the files whose text ON DISK names a pattern are found ONCE per pattern for the whole suite — the
   // disk does not change between the census's 17 calls, and a scan of every src file cost ~90 ms a call. An OVERRIDE's text is tested
@@ -942,7 +942,7 @@ console.log('§8 the materialized file — the token\'s ONE place on disk + the 
   // its OWN scratch, never a member's folder (law 3 G2); those writes are named here (U1b: + the resume variant's), every other one stays account-material's)
   ok(JSON.stringify(c.credWrites) === JSON.stringify(['src/account-material.js writeCredentialFile writePrivateFileAsync', 'src/claude-oat-probe.js runVariant writeFileSync', 'src/claude-oat-probe.js runVariant writeFileSync', 'src/claude-oat-probe.js runResume writeFileSync', 'src/claude-oat-probe.js runModels writeFileSync']), '③ across every src file, ONE call writes a path naming a MEMBER\'s credentials file: account-material\'s writeCredentialFile — plus the four FAKE-credential writes into the measurement\'s own scratch (src/claude-oat-probe.js runVariant ×2, law 3 G2; runResume\'s fake member file — row B-437e U1b, r6144 (a); runModels\' — the models question, r15178), five calls in all', c.credWrites);
   ok(JSON.stringify(c.oatRoad) === JSON.stringify(['src/accounts.js _syncOatFileNow archiveCredentialFile', 'src/accounts.js _syncOatFileNow removeCredentialFile', 'src/accounts.js _syncOatFileNow writeCredentialFile']), '④ the oat\'s three acts (write / archive / remove) have ONE caller across src: accounts._syncOatFileNow (reached from setOat / clearOat / the CLI version / the sweep / a merge / an import)', c.oatRoad);
-  ok(JSON.stringify(c.privRoad) === JSON.stringify(['src/account-material.js removeCredentialFile writePrivateFileAsync', 'src/account-material.js settleAside writePrivateFileAsync', 'src/account-material.js settleAsideSync writePrivateFile', 'src/account-material.js writeCredentialFile writePrivateFileAsync', 'src/accounts.js importBundle writePrivateFile', 'src/accounts.js mergeSubscription writePrivateFile', 'src/accounts.js mergeSubscription writePrivateFile']), '⑤ the private writers have their named callers across src (the oat writer, the remover keeping the CLI\'s keys, the import, the merge ×2 — its survivor\'s other keys archived first, verify r2 F3) — a write through a path variable is still a row', c.privRoad);
+  ok(JSON.stringify(c.privRoad) === JSON.stringify(['src/account-material.js removeCredentialFile writePrivateFileAsync', 'src/account-material.js settleAside writePrivateFileAsync', 'src/account-material.js settleAsideSync writePrivateFile', 'src/account-material.js writeCredentialFile writePrivateFileAsync', 'src/accounts.js importing writePrivateFile', 'src/accounts.js merging writePrivateFile', 'src/accounts.js merging writePrivateFile']), '⑤ the private writers have their named callers across src (the oat writer, the remover keeping the CLI\'s keys, the import, the merge ×2 — its survivor\'s other keys archived first, verify r2 F3) — a write through a path variable is still a row', c.privRoad);
   ok(c.clock.length === 0, '⑥ the oat\'s clock — src/server/oat-file-sync.js AND its whole require closure (verify r2 F1) — requires no module, calls not one write door or material act (aliases resolved) — the store is the actor', c.clock);
   // ⑦ (verify r2 F1) the oat's ACTS: every module accounts.js' oat functions reach (an inline require, or a top-level binding a
   // function names), transitively — each a NAMED module with its NAMED write doors by function, the externals named
@@ -971,11 +971,11 @@ console.log('§8 the materialized file — the token\'s ONE place on disk + the 
   // «same account?» comparison over facts already in memory; no write door, no credential, no mint)
   // (B-54e3 U1c: + ./kept-age.js and ./pool-links-kept.js at the top — PURE, no fs: what is known of the pools' links, with its age; no write door, no credential, no mint)
   // (B-54e3 c3a: + ./known-picture.js at the top — the look on what the hub knows, over src/run-reads.js: no fs of its own, no write door, no mint; a sign-in is asked of its keeper, with no token in it)
-  const ACC_EDGES = ['(top) ./account-display-facts.js', '(top) ./account-identity.js', '(top) ./auto-cli-model.js', '(top) ./backend-caps.js', '(top) ./ckpt-switch.js', '(top) ./cli-caps.js', '(top) ./harnesses', '(top) ./kept-age.js', '(top) ./key-names.js', '(top) ./known-picture.js', '(top) ./login-expiry.js', '(top) ./login-state.js', '(top) ./login-tie.js', '(top) ./model-providers.js', '(top) ./oat-identity-model.js', '(top) ./plan-names.js', '(top) ./pool-links-kept.js', '(top) ./pool-pin-record.js', '(top) ./run-reads.js', '(top) ./secret-box.js', '(top) ./slot-transitions.js', '(top) ./store-read-hold.js', '(top) ./store-read.js', '(top) async_hooks', '(top) crypto', '(top) fs', '(top) os', '(top) path', '_healPoolsAfterRemoval ./account-material.js', '_syncOatFileNow ./account-material.js', '_writer ./store-writer.js', 'constructor ./safe-fs.js', 'ensureSessionPoolLink ./account-material.js', 'importBundle ./account-material.js', 'mergeSubscription ./account-material.js', 'setPoolTarget ./account-material.js', 'sweepSessionPoolLinks ./server/session-meta-verdict.js'];
+  const ACC_EDGES = ['(top) ./account-display-facts.js', '(top) ./account-identity.js', '(top) ./auto-cli-model.js', '(top) ./backend-caps.js', '(top) ./ckpt-switch.js', '(top) ./cli-caps.js', '(top) ./harnesses', '(top) ./kept-age.js', '(top) ./key-names.js', '(top) ./known-picture.js', '(top) ./login-expiry.js', '(top) ./login-state.js', '(top) ./login-tie.js', '(top) ./model-providers.js', '(top) ./oat-identity-model.js', '(top) ./plan-names.js', '(top) ./pool-links-kept.js', '(top) ./pool-pin-record.js', '(top) ./run-reads.js', '(top) ./secret-box.js', '(top) ./slot-transitions.js', '(top) ./store-read-hold.js', '(top) ./store-read.js', '(top) async_hooks', '(top) crypto', '(top) fs', '(top) os', '(top) path', '_healPoolsAfterRemoval ./account-material.js', '_syncOatFileNow ./account-material.js', '_writer ./store-writer.js', 'constructor ./safe-fs.js', 'ensureSessionPoolLink ./account-material.js', 'importing ./account-material.js', 'merging ./account-material.js', 'setPoolTarget ./account-material.js', 'sweepSessionPoolLinks ./server/session-meta-verdict.js'];
   ok(JSON.stringify(c.accEdges) === JSON.stringify(ACC_EDGES), `⑧ accounts.js requires exactly its ${ACC_EDGES.length} named module edges, by function (verify r2 F1: an inline require in an act was a door nobody counted)`, c.accEdges.filter((x) => !ACC_EDGES.includes(x)).concat(ACC_EDGES.filter((x) => !c.accEdges.includes(x)).map((x) => '-' + x)));
-  const planted = accSrc.replace("    a.oatEnc = this._enc(token);\n", "    a.oatEnc = this._enc(token);\n    fs.writeFileSync(this.subCredsPath(id), JSON.stringify({ claudeAiOauth: { accessToken: token } }), { mode: 0o600 });\n");
+  const planted = accSrc.replace("    const oatEnc = this._enc(token);\n", "    const oatEnc = this._enc(token);\n    fs.writeFileSync(this.subCredsPath(id), JSON.stringify({ claudeAiOauth: { accessToken: token } }), { mode: 0o600 });\n");
   const cp = planted !== accSrc ? census({ 'src/accounts.js': planted }) : null;
-  ok(!!cp && gateOf(cp.extra.includes('setOat writeFileSync')) && verdictOf(cp.credWrites.some((x) => /^src\/accounts\.js setOat/.test(x))), 'RED control (invariant 2): a planted writer in setOat is a new accounts.js row AND a second credentials-file write', cp && { extra: cp.extra, credWrites: cp.credWrites });
+  ok(!!cp && gateOf(cp.extra.includes('settingOat writeFileSync')) && verdictOf(cp.credWrites.some((x) => /^src\/accounts\.js settingOat/.test(x))), 'RED control (invariant 2): a planted writer in settingOat is a new accounts.js row AND a second credentials-file write', cp && { extra: cp.extra, credWrites: cp.credWrites });
   const matSrc = fs.readFileSync(path.join(REPO, 'src/account-material.js'), 'utf8');
   const plantedM = matSrc.replace("  await writePrivateFileAsync(path.join(dir, '.credentials.json'), JSON.stringify(body), { expect, asideAs });", "  await fsp.writeFile(path.join(dir, '.credentials.json'), JSON.stringify(body), { mode: 0o600 });");
   const cm = plantedM !== matSrc ? census({ 'src/account-material.js': plantedM }) : null;
@@ -1142,11 +1142,34 @@ console.log('§ r3763 MUST 2 (b) / r3782 — a mint the HUB proved by itself say
   const AMc = MUTL.load('src/accounts.js', ASRCm, 'unpatched', { same: true });
   const r = await landingRun(AMc);
   ok(gateOf(r.proven) && r.phase === 'saved' && r.atSaved === true, 'MUST 2 (b): a mint proved by identity, the list\'s write HELD on the writer\'s thread: when it says «saved», accounts.json already holds the token (the sign-in save waited for its landing)', r);
-  const cutM = "try { this._save({ now: true, why: 'the long-lived token' }); }";
+  const cutM = '        this.persisted((ok) => hear(ok ? null : notInFile(step.why, missOf(this.whyNotDurable()))));';   // the one place where the hub's acts wait
   const { anchored: anchoredM } = await import('./scratch.mjs');
-  const AMx = MUTL.load('src/accounts.js', anchoredM(ASRCm, cutM, 'try { this._save(); }', 'off-loop-oat'), 'off-loop-oat');
+  const AMx = MUTL.load('src/accounts.js', anchoredM(ASRCm, cutM, '        hear(null);', 'off-loop-oat'), 'off-loop-oat');
   const rx = AMx ? await landingRun(AMx) : null;
-  ok(!!rx && rx.phase === 'saved' && rx.atSaved === false, 'RED CONTROL (the token\'s save off the loop): the mint says «saved» while accounts.json does not hold the token — red', rx);
+  ok(!!rx && rx.phase === 'saved' && rx.atSaved === false, 'RED CONTROL (an act that goes on without its landing): the mint says «saved» while accounts.json does not hold the token — red', rx);
+  // B-574d (主开发 r18248): the yes said, the token on its way to the file (held here), and a cancel in between (a closed dialog): the run says what became of the token
+  const lateCancel = async (Orch) => {
+    const dir = path.join(tmpBase, 'data-cancel-' + Math.random().toString(36).slice(2, 8)), amL = new AMc.AccountManager({ dataDir: dir, storeWriter: Wm }), idL = amL.createSubscription({ name: 'Picked' }).id; await amL.persisted();
+    const { mint } = spyOn(mk(Orch, 'code', { ident: null, accounts: amL })), mid = mint.start({ accountId: idL }).mint.id;
+    await until(() => mint.get(mid)?.phase === 'waiting-code'); mint.sendCode(mid, CODE); await until(() => ['saved', 'failed', 'confirm'].includes(mint.get(mid)?.phase), 12000);
+    SANDm.clearApplied('accounts.json'); SANDm.holdUntil('accounts.json'); const p = mint.confirm(mid, { save: true }); await until(() => SANDm.applied('accounts.json').length > 0);
+    mint.cancel(mid); const then = mint.get(mid).phase; SANDm.unhold('accounts.json'); await p;
+    return `${then}, then ${mint.get(mid).phase}, the token ${tokenOnDisk(dir, idL) ? 'saved' : 'not saved'}`;
+  };
+  const lc = await lateCancel(loadOrch()), lcx = await lateCancel(loadOrch(anchoredM(fs.readFileSync(ORCH, 'utf8'), "if (!m.saving) end(m, 'cancelled');", "end(m, 'cancelled');", 'a cancel over the save')));
+  ok(lc === 'confirm, then saved, the token saved', 'a cancel while the token is being saved ends nothing: the run says «saved», as it is', lc);
+  ok(lcx === 'cancelled, then cancelled, the token saved', 'RED (the cancel ends it all the same): «cancelled», and the token is saved', lcx);
+  // …and a program whose last words are the token: it is read at the program's end, so the run is over before the token is in the file, or before anybody said whose it is
+  const lastWords = async (Orch, ident) => {
+    const dir = path.join(tmpBase, 'data-last-' + Math.random().toString(36).slice(2, 8)), amL = new AMc.AccountManager({ dataDir: dir, storeWriter: Wm }), idL = amL.createSubscription({ name: 'Last words' }).id; amL.setEmail(idL, 'work@example.com'); await amL.persisted();
+    const { mint } = spyOn(mk(Orch, 'last', { ident, accounts: amL })), mid = mint.start({ accountId: idL }).mint.id, was = () => mint.get(mid)?.phase, over = () => ['saved', 'failed', 'confirm'].includes(was());
+    await until(() => was() === 'waiting-code'); SANDm.clearApplied('accounts.json'); SANDm.holdUntil('accounts.json'); mint.sendCode(mid, CODE); await until(() => over() || SANDm.applied('accounts.json').length > 0, 12000); const then = was();
+    SANDm.unhold('accounts.json'); await until(over, 12000); await amL.persisted(); return `${then === was() ? '' : 'being saved, then '}${was()}, the token ${tokenOnDisk(dir, idL) ? 'saved' : 'not saved'}`;
+  };
+  const ANY_END = () => loadOrch(anchoredM(fs.readFileSync(ORCH, 'utf8'), 'if (live(m) && m.parse) end(', 'if (live(m)) end(', 'the end of the program is the end'));
+  const lw = [await lastWords(loadOrch(), IDENT.work), await lastWords(loadOrch(), null)], lwx = [await lastWords(ANY_END(), IDENT.work), await lastWords(ANY_END(), null)];
+  ok(lw.join(' | ') === 'being saved, then saved, the token saved | confirm, the token not saved', 'the token was the last thing the program printed: saved and said as saved, or, where nobody proved whose it is, the person is asked', lw);
+  ok(lwx.join(' | ') === 'failed, the token saved | failed, the token not saved', 'RED (the program\'s end ends the run): «failed» over a token that is saved, and over one that a person was to be asked about', lwx);
   try { Wm.stop(); } catch { }
 }
 

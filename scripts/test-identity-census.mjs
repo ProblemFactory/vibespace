@@ -276,7 +276,7 @@ ok(Object.keys(RIGHT).length === Object.keys(DOORS).length && Object.keys(RIGHT)
 // gone, is RED by name: judge it here, or restate its row. (A door of a NEW name is not found so — a code walk is a later
 // unit's; this census says that limit.) Each judged and unjudged door has its row, and no row is any other
 const DOOR_MARKS = {
-  reloginResolve: { 'reloginResolve(': { 'src/accounts.js': 2, 'src/server/account-usage-routes.js': 1 }, 'reloginBegin(': { 'src/accounts.js': 2, 'src/server/account-usage-routes.js': 1 }, 'reloginAnswer(': { 'src/accounts.js': 1, 'src/server/account-usage-routes.js': 1 }, 'beforeAfterVerdict(': { 'src/account-identity.js': 1, 'src/accounts.js': 1 } },   // + the press judging an unjudged success first, then pressing afresh (r2972 3): the same door
+  reloginResolve: { 'resolvingRelogin(': { 'src/accounts.js': 2, 'src/server/account-usage-routes.js': 1 }, 'beginningRelogin(': { 'src/accounts.js': 2, 'src/server/account-usage-routes.js': 1 }, 'answeringRelogin(': { 'src/accounts.js': 1, 'src/server/account-usage-routes.js': 1 }, 'beforeAfterVerdict(': { 'src/account-identity.js': 1, 'src/accounts.js': 1 } },   // + the press judging an unjudged success first, then pressing afresh (r2972 3): the same door
   evaluateOnHost: { 'evaluateOnHost(': { 'src/accounts.js': 1, 'src/ws-create.js': 2, 'src/routes/account-tails.js': 1, 'src/server/account-usage-routes.js': 1 } },
   _usageGlobalLink: { '_usageGlobalLink = ': { 'src/usage-routes.js': 4 } },
   usageIdentityGroups: { 'usageIdentityGroups(': { 'src/server/usage-pool-engine.js': 3 }, 'groupKeyOf(': { 'src/server/usage-pool-engine.js': 3 }, 'identityGroupsOf(': { 'src/server/usage-pool-engine.js': 2 } },   // + its PURE grouping (unit 4); groupKeyOf( 3: the release's key the B-6a92 door read is gone (r5264: the hold and its door read ONE notion, rowOwnOf)
@@ -288,7 +288,7 @@ const DOOR_MARKS = {
   'usage-routes _codexUsageGlobalLink': { '_codexUsageGlobalLink = ': { 'src/usage-routes.js': 4 } },
   'reading-repair identityCacheKeys': { 'identityCacheKeys(': { 'src/reading-repair.js': 3 } },
   'otel-ingest resolveOrg': { 'resolveOrg(': { 'src/server/otel-ingest.js': 2 } },
-  'account-usage-routes duplicate → mergeSubscription': { 'mergeSubscription(': { 'src/accounts.js': 1, 'src/server/account-usage-routes.js': 2 } },
+  'account-usage-routes duplicate → mergeSubscription': { 'merging(': { 'src/accounts.js': 1, 'src/server/account-usage-routes.js': 2 } },
   'usage-routes panelIdentityVerdict': { 'panelIdentityVerdict(': { 'src/usage-routes.js': 2 } },
   'client emailOf / manage-agents inline link': { 'machineLoginLinkHint(': { 'src/lib/manage-agents.js': 3 }, 'emailOf(': { 'src/lib/app.js': 1 } },
   // THE ONE LOGIN READER by a name (B-6a92 r7) — not a door: every identity site that reads a login by a name asks it
@@ -310,8 +310,8 @@ const DOOR_MARKS = {
   ok(named.every((d) => rowed.has(d)) && [...rowed].filter((d) => !named.includes(d)).length === 1, 'every judged and unjudged door has its fixed-string row (and one reader row beside them)', { unrowed: named.filter((d) => !rowed.has(d)), extra: [...rowed].filter((d) => !named.includes(d)) });
   // RED CONTROL (round wvjd20mpa (6)): the SAME drift comparison over the tree plus ONE planted caller in a file no row names —
   // red by name, as an unlisted caller; the tree alone stays clean
-  const plantedDrift = driftOf([...texts, ['src/planted-door.js', 'const v = am.reloginResolve(id);']]);
-  ok(plantedDrift.length === 1 && plantedDrift[0].includes('src/planted-door.js') && plantedDrift[0].includes('UNLISTED'), 'RED CONTROL: the drift comparison itself, over the tree plus a planted «reloginResolve(» in a file no row names, says it by name (an UNLISTED caller)', plantedDrift); }
+  const plantedDrift = driftOf([...texts, ['src/planted-door.js', 'const v = am.resolvingRelogin(id);']]);
+  ok(plantedDrift.length === 1 && plantedDrift[0].includes('src/planted-door.js') && plantedDrift[0].includes('UNLISTED'), 'RED CONTROL: the drift comparison itself, over the tree plus a planted «resolvingRelogin(» in a file no row names, says it by name (an UNLISTED caller)', plantedDrift); }
 ok(Object.keys(DOORS).length === 5 && Object.keys(UNJUDGED).length === 8, 'the census judges 5 doors through the product\'s own chain (sameAccount the 5th, with NO debt row) and names 8 not reached so (each with its reason): the unjudged list only falls', JSON.stringify({ judged: Object.keys(DOORS), unjudged: Object.keys(UNJUDGED) }));
 for (const [d, why] of Object.entries(UNJUDGED)) console.log(`  · UNJUDGED ${d} — ${why}`);
 // the generator's own premises (a census that cannot fail proves nothing)

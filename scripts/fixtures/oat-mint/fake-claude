@@ -7,7 +7,7 @@
 // localhost-callback URL, waits for a code line, prints a token wrapped at
 // 60 columns. Never dials anything. FAKE_OAT_MODE: code (default) | error
 // (OAuth error after the code) | exit (dies after the URL) | hang (never
-// prompts) | local (the localhost callback completes it, no code) | unknown (lane signin-card-real-screen: a
+// prompts) | local (the localhost callback completes it, no code) | last (the token is the last thing it prints: nothing behind it) | unknown (lane signin-card-real-screen: a
 // screen the reader cannot place — no link it can read, no known prompt — that still takes a code and succeeds).
 // FAKE_OAT_RECORD: a file that gets one JSON line of facts about the run
 // (never the token; env NAMES only). FAKE_OAT_IDENTITY (JSON, or a file named
@@ -46,7 +46,7 @@ const success = () => {
   identity();
   const wrapped = token.match(/.{1,60}/g).join('\n');
   out('\n\x1b[32m✓ ' + sp('Long-lived authentication token created successfully!') + '\x1b[39m\n\n' + sp('Your OAuth token (valid for 1 year):') + '\n\n\x1b[33m' + wrapped + '\x1b[39m\n\n'
-    + sp("Store this token securely. You won't be able to see it again.") + '\n\n' + sp('Use this token by setting: export CLAUDE_CODE_OAUTH_TOKEN=<token>') + '\n');
+    + (mode === 'last' ? '' : sp("Store this token securely. You won't be able to see it again.") + '\n\n' + sp('Use this token by setting: export CLAUDE_CODE_OAUTH_TOKEN=<token>') + '\n'));
   setTimeout(() => process.exit(0), 150);
 };
 const draw = (localUrl) => {

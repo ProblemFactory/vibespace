@@ -207,7 +207,7 @@ try {
   };
   { const u = unjudged(am2);
     ok(gateOf(u.judged) && verdictOf(u.fresh), 'r2972 3: the run\'s success sat unjudged — the second press JUDGES it first (another account ⇒ its own new row) and only then begins afresh: never a second command whose sign-in lands with no watcher', JSON.stringify(u));
-    const NoJudge = copyAM("      if (st0 && st0.attempt === was.attempt && st0.state === 'success') { try { this.reloginResolve(id); } catch { } if (this._reloginBefore) this._reloginBefore.delete(id); return this.reloginBegin(id); }\n", '', 'a join onto an unjudged success (RED)'); // stale-pins: kept
+    const NoJudge = copyAM("      if (st0 && st0.attempt === was.attempt && st0.state === 'success') { try { yield* this.resolvingRelogin(id); } catch { } if (this._reloginBefore) this._reloginBefore.delete(id); return yield* this.beginningRelogin(id); }\n", '', 'a join onto an unjudged success (RED)'); // stale-pins: kept
     if (!NoJudge.err) { const r = unjudged(new NoJudge({ dataDir: path.join(tmp, 'red-unjudged') })); ok(!r.judged && !r.fresh, 'RED: in that copy the second press joins the run and the success stays unjudged', JSON.stringify(r)); } else ok(false, 'RED CONTROL built: the join onto an unjudged success', NoJudge.err); }
   { const s = row('a51@example.invalid'); blank(am2.subDir(s)); fs.rmSync(cfgAt(am2.subDir(s))); const b = am2.reloginBegin(s);   // scene 2b: the row's word decides
     live(am2.subDir(s), 'b51@example.invalid'); helper(am2.subDir(s), 'success', b.attempt);   // another address, its success left unjudged
@@ -255,7 +255,7 @@ try {
   // ── r2734's REQUIRED LINE and smalls ──
   { const R = fs.readFileSync(path.join(REPO, 'src/server/account-usage-routes.js'), 'utf8');
     const ans = R.slice(R.indexOf("app.post('/api/accounts/:id/relogin-answer'"), R.indexOf("app.post('/api/accounts/:id/relogin-answer'") + 400), start = R.slice(R.indexOf("app.post('/api/accounts/:id/relogin',"), R.indexOf("app.post('/api/accounts/:id/relogin-finalize'"));
-    ok(verdictOf(/^app\.post\('\/api\/accounts\/:id\/relogin-answer', \(req, res\) => \{\n\s*try \{\n\s*if \(isAgentBearer\(req\)\) return res\.status\(403\)\.json\(\{ error: 'human-triggered only', code: 'agent_forbidden' \}\);/.test(ans)), 'REQUIRED LINE: the answer route refuses an agent\'s or a job\'s own sign-in by name, first, as its sibling routes do');
+    ok(verdictOf(/^app\.post\('\/api\/accounts\/:id\/relogin-answer', \(req, res\) => asAct\(res, function\* \(\) \{\n\s*if \(isAgentBearer\(req\)\) return res\.status\(403\)\.json\(\{ error: 'human-triggered only', code: 'agent_forbidden' \}\);/.test(ans)), 'REQUIRED LINE: the answer route refuses an agent\'s or a job\'s own sign-in by name, first, as its sibling routes do');
     ok(gateOf(start.includes("if (begun === 'ask-open') return res.status(409).json({ error: 'answer the question on this row first — its two presses are right there', code: 'relogin_ask_open' });")) && verdictOf(start.includes('attempt: begun && begun.attempt')), 'the press route refuses an asking row by name (the door named) and hands the login command the press\'s attempt'); }
   { const s = row('a34@example.invalid'); blank(am2.subDir(s)); fs.rmSync(cfgAt(am2.subDir(s))); const b = am2.reloginBegin(s);
     fs.writeFileSync(path.join(am2.subDir(s), '.vibespace-relogin-held'), 'a file where the hold would go');   // the move into the hold cannot happen
@@ -265,9 +265,9 @@ try {
   { const src = path.join(tmp, 'mv2-src'), dst = path.join(tmp, 'mv2-dst'); live(src, 'a35@example.invalid', { cfg: false }); fs.mkdirSync(cfgAt(src)); live(dst, 'old@example.invalid');
     const n = am2._moveLogin(src, dst);
     ok(n === 1 && gateOf(fs.existsSync(credsAt(dst))) && !fs.existsSync(cfgAt(dst)), '(b) the config\'s rename FAILS (not ENOENT) after the credentials moved ⇒ the destination\'s old config is removed — never new credentials beside an old record', n); }
-  { const body = accSrc.slice(accSrc.indexOf('  reloginResolve(id) {'), accSrc.indexOf('  reloginAnswer(id, answer) {'));
-    const mark = body.indexOf("a.reloginAsk = { at: Date.now()"), save = body.indexOf("this._save({ now: true, why: 'the question about the new sign-in' });", mark), move = body.indexOf("this._moveLogin(src, path.join(src, RELOGIN_HELD))");
-    ok(mark > 0 && save > mark && move > save, '(c) the mark is on disk BEFORE the move into the hold (a crash between leaves a question that can be answered) — by the store writer\'s synchronous road (B-574d; the order itself: test-accounts-store-writer H1)', { mark, save, move }); }
+  { const body = accSrc.slice(accSrc.indexOf('  *resolvingRelogin(id) {'), accSrc.indexOf('  *answeringRelogin(id, answer) {'));
+    const mark = body.indexOf("a.reloginAsk = { at: Date.now()"), save = body.indexOf("yield { why: 'the question about the new sign-in' };", mark), move = body.indexOf("this._moveLogin(src, path.join(src, RELOGIN_HELD))");
+    ok(mark > 0 && save > mark && move > save, '(c) the mark is on disk BEFORE the move into the hold (a crash between leaves a question that can be answered) — the act waits for its landing there (B-574d; the order itself: test-accounts-store-writer H1)', { mark, save, move }); }
   { const MAsrc = fs.readFileSync(path.join(REPO, 'src/lib/manage-agents.js'), 'utf8');
     ok(gateOf(MAsrc.includes('if (reloginAnswering.has(target)) return;')) && verdictOf(MAsrc.includes('.finally(() => reloginAnswering.delete(target));')), '(e) the two presses take one press at a time: a second press while the first is out does nothing'); }
   // A LOST BEFORE: a restart between the press and the resolve (a new store on the same data), and a before past its time
@@ -431,7 +431,7 @@ try {
     const NOFIN = ["    this._finishHeldMoves();   // r4177 (1): an asking row whose sign-in never reached the hold — set aside before anything starts on it\n", ''];
     const NOBELT = ['  _signInAnswer(a, read) { return a && a.reloginAsk ? { loggedIn: false } : read(); }', '  _signInAnswer(a, read) { return read(); }'];
     const NOROW = ['    this._finishHeldMove(id);\n    const at = this._heldSignInAt(id);', '    const at = null;'];
-    const QUEUED = ["      try { this._save({ now: true, why: 'the answer to the question about the new sign-in' }); }\n      catch (e) { if (e && e.signInSave) { a.reloginAsk = asked; this._save(); this._notify(); } throw e; }\n", '      this._save();\n'];
+    const QUEUED = ["      yield { why: 'the answer to the question about the new sign-in', change: answered };\n", '      answered(this._state); this._save();\n'];
     { const R1 = copyAMs([NOFIN], 'no finish at the start'), R2 = copyAMs([NOFIN, NOBELT], 'the release: no finish, no signed-out read'), R3 = copyAMs([NOFIN, NOBELT, NOROW, GONE], 'the release\'s answer: only the hold, and «gone» after a move that moved nothing');
       ok(!R1.err && !R2.err && !R3.err, 'RED CONTROLS built: no finish at the start; …and no signed-out read; …and the answer looking only in the hold', [R1.err, R2.err, R3.err].filter(Boolean).join(' ; '));
       if (!R1.err) { const f = started(R1, killed()); ok(gateOf(f.asks) && !f.held && f.inRow === 'b40@example.invalid', 'RED: with no finish at the start the sign-in is still in the row\'s folder while it asks (the hold empty)', JSON.stringify({ held: f.held, inRow: f.inRow })); }

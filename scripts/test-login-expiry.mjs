@@ -36,6 +36,7 @@ import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice (主
 const SCRUB_TMP = scrubTmpOf('stmp-login-expiry'); fs.chmodSync(SCRUB_TMP, 0o700);
 const CHROME_ENV = driverEnv(process.env, { runnerNames: false, tmp: SCRUB_TMP });   // B-1279 slice (主开发 r10864, lane lg-vault-file): the six browser starts' one environment
 const require = createRequire(import.meta.url);
+const { actsOf } = require('./lib/accounts-landed.cjs');   // the doors take an act of the accounts and its landing (src/accounts.js landed)
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const R = (p) => require(path.join(REPO, p));
 // lane agent-context-owner-facts (B-7960 a): the items name the expiry in the owner's zone, named — this fixture's instance runs
@@ -1024,22 +1025,25 @@ console.log('— §5b the immediate sweep after a login (real routes factory)');
     app.use = () => {};
     return { app, h };
   };
-  const call = (fn, req = {}) => {
-    let code = 200, body = null;
-    const res = { status(c) { code = c; return this; }, json(b) { body = b; return this; } };
-    const p = fn({ params: {}, query: {}, body: {}, headers: {}, ...req }, res);
-    return p && typeof p.then === 'function' ? p.then(() => ({ code, body })) : { code, body };   // B-360d: an async handler's answer
+  // the account doors answer behind their own landing (src/accounts.js landed, one act after the other): the answer is waited for, a
+  // few turns of the loop at most
+  const call = async (fn, req = {}) => {
+    let code = 200, body = null, said = false;
+    const res = { status(c) { code = c; return this; }, json(b) { body = b; said = true; return this; } };
+    await fn({ params: {}, query: {}, body: {}, headers: {}, ...req }, res);
+    for (let i = 0; i < 200 && !said; i++) await new Promise((r) => setTimeout(r, 5));
+    return { code, body };
   };
   // A watch stand-in that only counts. The real one is exercised in §4d/§5c.
   const mkWatch = () => { const w = { n: 0, sweep() { w.n++; return { emitted: [], resolved: [{ id: 'sub-000000000101', n: 2 }] }; } }; return w; };
   const build = (acctOverrides, watch_) => {
     const { app, h } = mkApp();
-    const accounts = {
+    const accounts = actsOf({
       list: () => ({ accounts: [] }), get: () => null, subDir: () => '/tmp/nope',
       reloginResolve: () => REAL.same, finalizeSubscription: () => ({ loggedIn: true }),
       finalizeCodexSubscription: () => ({ loggedIn: true }), _subscriptionLoginStatus: () => null,
       ...acctOverrides,
-    };
+    });
     // THE DECISION ROAD the finalize's same-account fold reads (B-360d, line 228; 主开发 r2067), in the real store's shapes over
     // this stand-in's OWN list: every sign-in row it lists is read (its email is its file's answer); a stand-in that brings its own
     // road keeps it
@@ -1062,7 +1066,7 @@ console.log('— §5b the immediate sweep after a login (real routes factory)');
   {
     const w = mkWatch();
     const h = build({}, w);
-    const r = call(h.post.get('/api/accounts/:id/relogin-finalize'), { params: { id: 'sub-000000000101' } });
+    const r = await call(h.post.get('/api/accounts/:id/relogin-finalize'), { params: { id: 'sub-000000000101' } });
     ck('a successful RE-LOGIN sweeps the watch, through the lazy getter', w.n === 1 && r.code === 200);
     ck("...and the route's own answer is unchanged (the sweep is a side effect, never the reply)",
       r.body?.success === true && r.body?.outcome === 'same' && r.body?.account?.loggedIn === true);
@@ -1072,19 +1076,19 @@ console.log('— §5b the immediate sweep after a login (real routes factory)');
     // row is what needs retracting, and there is no `account` here to ask.
     const w = mkWatch();
     const h = build({ reloginResolve: () => REAL.moved }, w);
-    const r = call(h.post.get('/api/accounts/:id/relogin-finalize'), { params: { id: 'sub-000000000101' } });
+    const r = await call(h.post.get('/api/accounts/:id/relogin-finalize'), { params: { id: 'sub-000000000101' } });
     ck("outcome 'moved' sweeps too (a login landed — in ANOTHER record)", w.n === 1 && r.body?.movedTo?.id === 'sub-000000000102');
   }
   {
     const w = mkWatch();
     const h = build({ reloginResolve: () => REAL.split }, w);
-    call(h.post.get('/api/accounts/:id/relogin-finalize'), { params: { id: 'sub-000000000101' } });
+    await call(h.post.get('/api/accounts/:id/relogin-finalize'), { params: { id: 'sub-000000000101' } });
     ck("outcome 'split' sweeps (the login was minted into a new record)", w.n === 1);
   }
   {
     const w = mkWatch();
     const h = build({ reloginResolve: () => REAL.pending }, w);
-    call(h.post.get('/api/accounts/:id/relogin-finalize'), { params: { id: 'sub-000000000101' } });
+    await call(h.post.get('/api/accounts/:id/relogin-finalize'), { params: { id: 'sub-000000000101' } });
     ck("NEGATIVE CONTROL: outcome 'pending' sweeps nothing — the browser flow is not finished", w.n === 0);
   }
   {
@@ -1096,15 +1100,15 @@ console.log('— §5b the immediate sweep after a login (real routes factory)');
     let answer = REAL.same;
     const h = build({ reloginResolve: () => answer }, w);
     const route = h.post.get('/api/accounts/:id/relogin-finalize');
-    for (let i = 0; i < 100; i++) call(route, { params: { id: 'sub-000000000101' } });
+    for (let i = 0; i < 100; i++) await call(route, { params: { id: 'sub-000000000101' } });
     ck('100 polls of the SAME answer sweep exactly once (a polled route carries no per-call side effect)', w.n === 1);
     // …and the login the user is actually completing must NOT be skipped. This
     // is why the gate is a fingerprint and not an "already swept this account"
     // latch: re-logging a still-logged-in account answers 'same' from poll #1.
     answer = await realResolve('same', { at: Date.now() + 8 * RH });
-    for (let i = 0; i < 10; i++) call(route, { params: { id: 'sub-000000000101' } });
+    for (let i = 0; i < 10; i++) await call(route, { params: { id: 'sub-000000000101' } });
     ck('...and a genuinely NEW login arriving mid-poll still sweeps (never a boolean latch)', w.n === 2);
-    for (let i = 0; i < 10; i++) call(route, { params: { id: 'sub-000000000101' } });
+    for (let i = 0; i < 10; i++) await call(route, { params: { id: 'sub-000000000101' } });
     ck('...then goes quiet again', w.n === 2);
   }
   {
@@ -1139,11 +1143,11 @@ console.log('— §5b the immediate sweep after a login (real routes factory)');
     // A sweep that throws must not turn a successful login into a 400.
     const bad = { sweep() { throw new Error('boom'); } };
     const h = build({}, bad);
-    const r = call(h.post.get('/api/accounts/:id/relogin-finalize'), { params: { id: 'sub-000000000101' } });
+    const r = await call(h.post.get('/api/accounts/:id/relogin-finalize'), { params: { id: 'sub-000000000101' } });
     ck('a THROWING sweep never fails the login it followed', r.code === 200 && r.body?.success === true);
     const h2 = build({}, null);
     ck('NEGATIVE CONTROL: no watch wired at all is a quiet no-op, not a 500',
-      call(h2.post.get('/api/accounts/:id/relogin-finalize'), { params: { id: 'sub-000000000101' } }).code === 200);
+      (await call(h2.post.get('/api/accounts/:id/relogin-finalize'), { params: { id: 'sub-000000000101' } })).code === 200);
   }
   for (const d of tmpDirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { } }
 }
@@ -1169,11 +1173,14 @@ console.log('— §5c the immediate sweep RETRACTS, end to end');
     app.use = () => {};
     return { app, h };
   };
-  const call = (fn, req = {}) => {
-    let code = 200, body = null;
-    const res = { status(c) { code = c; return this; }, json(b) { body = b; return this; } };
-    const p = fn({ params: {}, query: {}, body: {}, headers: {}, ...req }, res);
-    return p && typeof p.then === 'function' ? p.then(() => ({ code, body })) : { code, body };   // B-360d: an async handler's answer
+  // the account doors answer behind their own landing (src/accounts.js landed, one act after the other): the answer is waited for, a
+  // few turns of the loop at most
+  const call = async (fn, req = {}) => {
+    let code = 200, body = null, said = false;
+    const res = { status(c) { code = c; return this; }, json(b) { body = b; said = true; return this; } };
+    await fn({ params: {}, query: {}, body: {}, headers: {}, ...req }, res);
+    for (let i = 0; i < 200 && !said; i++) await new Promise((r) => setTimeout(r, 5));
+    return { code, body };
   };
   const wire = (accounts, w) => {
     const { app, h } = mkApp();
@@ -1217,7 +1224,7 @@ console.log('— §5c the immediate sweep RETRACTS, end to end');
     ck('(f) the signed-out member has an OPEN inbox item', s.open().length === 1 && verdictOf(/is signed out/.test(s.open()[0].text)));
     putCreds(s.dir, 'sub-000000000101', { exp: Date.now() + 29 * 24 * RH, email: 'account-f@example.com' }); // the owner re-logs in
     const h = wire(s.accounts, s.w);
-    const r = call(h.post.get('/api/accounts/:id/relogin-finalize'), { params: { id: 'sub-000000000101' } });
+    const r = await call(h.post.get('/api/accounts/:id/relogin-finalize'), { params: { id: 'sub-000000000101' } });
     ck('(f) POSTing the real relogin-finalize RETRACTS it (round 1 left it open forever)', s.open().length === 0 && r.body?.outcome === 'same');
     s.cleanup();
   }
