@@ -799,9 +799,10 @@ function askLast(f, row) {
   if (!f.askedBound) f.askedBound = setTimeout(() => lastWord(f, null), ASK_MS);
   owedOnStop(() => log(`interrupt: a message whose write failed waits for that attach's last word, ${ASK_MS} ms at most`));
 }
-/** THE ONE JUDGE OF A LINE WHOSE WRITE FAILED, so many bytes of its attach gone (`null`: it said none): is it that program's? What went whole is. One that lacks nothing but its own end is too (giveAgain),
- *  and that end goes first into the next attach where that one was given nothing yet; one that was given something has ended it: the agent there puts a line end before the first word of another
- *  link (src/agentd/attach-roads.js; an older agent joins the two lines). `closed`: that program takes nothing more, so its end cannot follow */
+/** THE ONE JUDGE OF A LINE WHOSE WRITE FAILED, so many bytes of its attach gone (`null`: it said none): is it that program's? What went whole is. One that lacks nothing but its own end is too (giveAgain).
+ *  IT DOES NOT ONLY JUDGE: it gives that owed end its place, first into the next attach (`endOwed`, sayCut), where that one was given nothing yet; so a line is asked about ONCE. One that was given
+ *  something has ended the line: the agent there puts a line end before the first word of another link (src/agentd/attach-roads.js; an older agent joins the two lines). `closed`: that program takes
+ *  nothing more, so its end cannot follow */
 function staysThere(f, r, went, closed) {
   if (went === null || r.end - went > 1 || (r.end > went && closed)) return false;
   if (r.end > went && (f === feed || !feed.at)) { endOwed = r.line; inputQueue.unshift(''); if (f !== feed) flushQueue(); }
