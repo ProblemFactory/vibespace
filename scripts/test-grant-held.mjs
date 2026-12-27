@@ -3,6 +3,7 @@
 //   ① the lead's place: whoever leads now, nobody else of the team, and nobody writes the row for it
 //   ② a share stands while its giver may use the thing itself: along a chain, in a circle, after the giver lost it or left
 //   ②b a share may be of less than its giver has: one login of a site, one chat of an account
+//   ②c an automation key is shared by whoever leads, and by nobody else
 //   ③ along a share the settings only get narrower; two roads to one member are two entries
 //   ④ what is not passed on, and whoever the row leaves out
 //   ⑤ THE LAW OF THE ROW AS STORED: one that was worked out is refused by the writer and shown on no page to be saved again
@@ -89,6 +90,20 @@ console.log('②b a share of less than its giver has');
   const send = { level: 'visible', authority: 'send' }, draft = { level: 'visible', authority: 'draft' }, here = reach([conv(L, draft), share(A, L, send)], chat), there = reach([conv(L, send)], acct);
   ok(same(may(here, there), ['draft']) && same(may(reach([share(A, L, send)], chat), there), ['send']), 'the giver may answer every chat of the account by itself and this one only draft: the share of this one says «draft»; where nothing is said of this one, as the account has it', [may(here, there), may(reach([share(A, L, send)], chat), there)]);
   const R2 = without('return hits.filter((h) => at(h) === best.get(GM.principalKey(h.entry)));', 'return hits;', 'every list counts'); ok(may(here, there, R2).includes('send'), 'RED (the wider one counts beside it): the member may send where its giver may not', may(here, there, R2));
+}
+
+console.log('②c an automation key is passed on by whoever leads');
+{
+  const key = (to) => row(to, [], 'automation-key-use', 'gr-1'), cases = [
+    ['the lead has it by its place, and shares it', key([post(), share(A, L)]), world(), [L, A]],
+    ['the lead has it by its name, and shares it', key([conv(L), share(A, L)]), world(), [L, A]],
+    ['a member that the person named has it, and passes it on to nobody', key([conv(C), share(A, C)]), world(), [C]],
+    ['nor does one that has it from the lead', key([post(), share(A, L), share(B, A)]), world(), [L, A]],
+    ['another leads: what the one before passed on is over, though that one has the key by its name', key([conv(L), share(A, L)]), world({ lead: B }), [L]],
+    ['nobody leads', key([conv(L), share(A, L)]), world({ lead: null }), [L]],
+  ];
+  for (const [what, r, w, want] of cases) ok(same(inn(r, w), want), what, inn(r, w));
+  const R = without(' && (!GM.BY_LEAD.includes(head.door) || x.from === lead)', '', 'a key like any other'), red = [2, 3, 4].map((i) => inn(cases[i][1], cases[i][2], R)); ok(same(red, [[A, C], [L, A, B], [L, A]]), 'RED (a key is shared like any other thing): each of the three lets one more in', red);
 }
 
 console.log('③ the settings along a share');
@@ -191,6 +206,10 @@ console.log('⑨ who asks this reading');
   ok(same(seen(), ASKS), 'the doors that judge, each counted, and nobody else', seen());
   const plus = seen((f) => (f === 'src/routes/connections.js' ? `${text(f)}\nconst [now] = grants.heldRows('connection', id);\n` : text(f))); ok(!same(plus, ASKS) && plus['src/routes/connections.js'] === 1, 'RED (the page that saves the list asks it): it stands here by name', plus);
   ok(same([...GM.TEAM_DOORS], ['connection', 'exit', 'window', 'browser-profile', 'browser-login', 'channel-reach', 'channel-api', 'automation-key-use', 'vault-use']), 'a door is on the list of those that may name a place only when its judge asks this reading: nine so far (each asked by its own verdict: test-team-rights-doors)');
+  // WHO WRITES INTO THE LIST OF AN AUTOMATION KEY (主开发 r16972, r18473): no word of an agent did, before a team's lead could pass one on. Every file of the hub that names that list stands here with what it does with it; the store itself is HOME
+  const LISTS = { 'src/server/automation-engine.js': 'writes: what the person gives and takes on its pages and by its answers', 'src/server/grants-migration.js': 'writes: once, out of the file of an older release', 'src/server/may-use.js': 'reads', 'src/server/start-ticks.js': 'hears that it changed', 'src/server/task-groups-wiring.js': 'says which page hears of a deleted group', 'src/server/team-gives.js': 'writes by an agent\'s word, the only one: a share of whoever leads, and that share taken back' };
+  const hubs = files.filter((f) => f === 'server.js' || /^src\/(?:server|routes)\//.test(f)), names = (textOf = text) => hubs.filter((f) => textOf(f).includes("'automation-key-use'")).sort(), one = names((f) => (f === 'src/routes/connections.js' ? `${text(f)}\ngrants.set('automation-key-use', id, b);\n` : text(f)));
+  ok(same(names(), Object.keys(LISTS).sort()), 'the files of the hub that name the list of a key, each with what it does there', names()); ok(!same(one, Object.keys(LISTS).sort()) && one.includes('src/routes/connections.js'), 'RED (another file writes there): it stands here by name', one);
 }
 
 console.log('⑩ a place leaves a row by its name only');

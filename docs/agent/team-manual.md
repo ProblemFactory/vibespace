@@ -53,6 +53,8 @@ vibespace-team take "Web page" browser-profile:bp-0a1b2c3d
   name does as well, where it names one thing alone. One chat out of an account is `<account>/<chat>`. The lead may ask it of every member.
 - **A share is never more than what you have, and it lasts as long.** When the user takes the thing from you, or you leave the team,
   it is gone for whoever has it by you, and for whoever has it by them.
+- **An automation key is passed on by the lead alone** (`by_lead`): it acts for the whole instance. When another one leads, what the one before had
+  passed on of a key is over.
 - The member is told nothing by this. Write to it what it may use now, and what for.
 - `take` takes back what you gave. The lead takes back whatever was shared with a member. The answer says where the member may
   use the thing all the same, and by whom.
@@ -67,6 +69,7 @@ that member lets nobody else use what it has; `give <member> --sharing` lifts th
 | `no_such_thing` | there is no such thing, or you may not use it: which of the two is not said |
 | `what_unclear` | more than one thing has that name; the answer has the word of each |
 | `yours_alone` | the user gave it to you alone, or a Task Group has it for its own members alone |
+| `by_lead` | an automation key: only whoever leads the team lets another one use it |
 | `not_shared` | a login that you stored yourself, or a rule that covers many chats: name one chat |
 | `left_out` | the user left that member out of it by name |
 | `kept_from` | «not for this one» stands, and the answer says whose word it is |

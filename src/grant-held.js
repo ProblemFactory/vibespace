@@ -11,6 +11,7 @@
 //   WHO IS NOT OF THE TEAM gave nothing in it and gets nothing in it. The group's own list says who is.
 //   WHAT THE LEAD KEEPS FROM A MEMBER (src/team-record.js notFor) stands in that one's facts, as a mark at its groups: it has nothing of it by the team, no share of it reaches it, and it passes none on. What the person gave it by its
 //     own name it has, and may pass on. One that lets nobody else use what it has (`shares: false`) gives nothing at all.
+//   AN AUTOMATION KEY IS SHARED BY WHOEVER LEADS, AND BY NOBODY ELSE (grant-model BY_LEAD): its share stands while its giver leads. Another one leads: what the one before had passed on of a key is over, also where the person gave that one the key by its name.
 //   A SHARE MAY BE NARROWER THAN THE THING ITS GIVER HAS: this login of somebody who may use every login of the site, one chat of somebody who has the account. Then the giver stands in a row of a wider thing (`wider`), as that
 //     row holds today. It is asked only whether the giver has it there; whom that row lets in besides is that row's own, and whom THIS row leaves out is left out of this one alone.
 //     What the lists say of one and the same in several of them (every chat of an account may be answered, this one only drafted) is what the nearest says: so a share of the nearer thing says no more than its giver has THERE.
@@ -49,7 +50,7 @@ function heldRows(stored, teams, { meet = GM.meetEntry, wider = [], parts = [] }
       if (p.kind !== 'post' || p.team !== id || !lead || !has(lead).open) { if (p.kind === 'post' && p.team === id && lead && has(lead).unread) got.push(p); continue; }
       const e = as(p, lead, { team: id, post: true }); got.push(e); if (!p.keeps) has(lead).on.push(e);
     }
-    const all = places.filter((s) => s.kind === 'member' && s.team === id).map((s) => ({ s, from: at(s.from), m: at(s.key) })).filter((x) => x.from && x.m && x.from !== x.m && x.from.shares !== false), shares = all.filter((x) => (has(x.from).open || has(x.from).on.length) && has(x.m).open);
+    const all = places.filter((s) => s.kind === 'member' && s.team === id).map((s) => ({ s, from: at(s.from), m: at(s.key) })).filter((x) => x.from && x.m && x.from !== x.m && x.from.shares !== false && (!GM.BY_LEAD.includes(head.door) || x.from === lead)), shares = all.filter((x) => (has(x.from).open || has(x.from).on.length) && has(x.m).open);
     const dark = new Set([...its].filter(([, o]) => o.unread).map(([m]) => m)); for (let n = -1; n !== dark.size;) { n = dark.size; for (const x of all) if (dark.has(x.from)) dark.add(x.m); }
     for (const x of all) if (dark.has(x.from)) got.push({ ...x.s, key: x.m.key });
     let steps = 0;

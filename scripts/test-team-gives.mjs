@@ -82,6 +82,13 @@ console.log('③ what is not given');
   put(B, [conv('lead')]); flags.unread = true; const unread = await give('lead', 'one', BROWSER); flags.unread = false; ok(unread.code === 'TASK_GROUPS_UNREAD' && stored(B).to.length === 1, '③ while the Task Groups are not read: that, and no «no»', unread);
   put(DOORS['browser-login'], [conv('lead')]); const a = await give('lead', 'one', `${SITE}#alice`); ok(code(a) === 'done' && loginAsk('one') === IN && loginAsk('one', 'bob') === NO, '③ (a login of a site by its own word: that one and no other)', a); await take('lead', 'one', `${SITE}#alice`);
 }
+{
+  // an automation key: whoever leads passes it on, and nobody else
+  await none(); const KEY3 = minted('Night runs'), GRANT3 = given(KEY3, 'one'), what = `automation-key-use:${KEY3}`, three = async () => is(await keyUse('lead', KEY3), await keyUse('one', KEY3), await keyUse('two', KEY3)), places = () => src('server/team-gives.js').create({ ...over(), ...seamsOf(), person: true }).places({ door: 'automation-key-use', resource: KEY3 }).places.map((p) => p.holds);
+  const no = await give('one', 'two', what), line = lineOf(usesOf('one'), what), start = await three(); ok(no.code === 'by_lead' && /only whoever leads the team/.test(no.why) && no.ask === key(WHO.lead) && line.alone === true && same(start, is(NO, IN, NO)) && !real.rowsOfDoor('automation-key-use').some((r) => r.to.some(GM.ofTeam) && automation.keyOfGrant(r.resource) === KEY3), '③ an automation key that the user gave a member: it passes it on to nobody, is told who may, and its own list says so', { no, line, start });
+  tasks.setTeamLead(T, key(WHO.one)); const yes = await give('one', 'two', what), leads = await three(), held = places(); tasks.setTeamLead(T, key(WHO.lead)); const after = await three(), over1 = places(); ok(code(yes) === 'done' && same(leads, is(NO, IN, IN)) && same(held, [true]) && same(after, start) && same(over1, [false]), '③ …it leads, and passes it on; another leads, and that is over; the page of the key says so', { yes, leads, held, after, over1 });
+  const L = without('if (GM.BY_LEAD.includes(x.door) && !r.leads(me)) return cannot(', 'if (false) return cannot(', 'no-word-for-a-key'), red = await give('one', 'two', what, {}, L); ok(red.code === 'yours_alone' && (await keyUse('two', KEY3)) === NO, '③ RED (the verb has no word for it): the member is told that the user gave it to this one alone, which is not so', red); must(await automation.ungrant(GRANT3), 'the key is taken again');
+}
 console.log('④ not for this one');
 {
   await none(); put(B, [TEAM]); const start = await asked(B), k = await take('lead', 'one', BROWSER, { not: true }), now = await asked(B), list = usesOf('one'), again = await take('lead', 'one', BROWSER, { not: true });
