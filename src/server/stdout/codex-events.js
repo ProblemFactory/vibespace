@@ -102,7 +102,8 @@ function create({ engine, deliverRef, permissionRulesRef }) {
           const nextThreadName = (msg.type === 'session_meta' || msg.type === 'wrapper_meta')
             ? (payload.session_name || payload.sessionName || payload.threadName || payload.name || payload.thread?.name || null)
             : null;
-          const sourceMeta = payload.source ? normalizeCodexSource(payload.source) : null;
+          // the thread's own records name its source; the `source` of any other says who wrote that record (a compaction's «item», the rules' «config/read»), and read here it made a review a plain conversation
+          const sourceMeta = (msg.type === 'session_meta' || msg.type === 'wrapper_meta') && payload.source ? normalizeCodexSource(payload.source) : null;
           let changed = false;
           // THE SESSION'S EFFORT, from the process that owns it (2.369.62):
           // `session._effort` used to move only when a CLIENT clicked the

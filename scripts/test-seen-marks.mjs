@@ -1439,6 +1439,17 @@ console.log('§6d a Codex conversation that compacted: what it was told counts a
   ok(n1.t === 'whole whole -' && n1.left === 0 && n1.news === '100', 'a terminal\'s prompt whose confirm comes behind that start: marks no group as told', { ...n1, x: short(n1.x) });
   ok(nR.t === 'whole - -' && nR.left > 0, 'CONTROL (it marks all it carried): nothing tells them again', { ...nR, x: short(nR.x) });
 
+  // ── …and the `source` in such a record is who says it, never what kind of conversation it is (found beside the row) ──
+  const KIND = { sourceKind: 'review', agentKind: 'review', agentRole: 'reviewer', agentNickname: 'Reader', parentThreadId: 'th-parent' }, kindOf = (s) => Object.fromEntries(Object.keys(KIND).map((f) => [f, s[f]]));
+  const kinds = async (reader = require('../' + READER)) => {
+    const a = talk('chat', { reader }), b = talk('chat', { reader }); Object.assign(a.s(), KIND);
+    a.compacts(); a.says('permission_rules', { ok: true, source: 'config/read' });
+    b.feeds({ timestamp: AT, type: 'wrapper_meta', payload: { source: { subagent: 'review' } } }); return { a: kindOf(a.s()), b: kindOf(b.s()) };
+  };
+  const d1 = await kinds(), dR = await kinds(loadPatched(READER, [["(msg.type === 'session_meta' || msg.type === 'wrapper_meta') && payload.source ?", 'payload.source ?']]));
+  ok(JSON.stringify(d1.a) === JSON.stringify(KIND) && d1.b.agentKind === 'review', 'a review that compacts, or whose rules are shown, stays a review with its name and its parent; and the thread\'s own record still says what it is', d1);
+  ok(dR.a.agentKind === 'primary' && dR.a.parentThreadId === null, 'CONTROL (any record\'s `source` read as the thread\'s): it becomes a plain conversation without a parent', dR);
+
   // ── the disk refuses: said, and told again all the same while this hub runs ──
   const k = talk('chat'), was = [await k.prompt()]; k.meta.writeSessionMeta = () => { throw Object.assign(new Error('refused at /a/path/of/the/suite'), { code: 'EROFS' }); };
   const n0 = routeLog.length; k.compacts(); const said = routeLog.slice(n0); was.push(await k.prompt());
