@@ -2175,12 +2175,19 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   const SPEND_CAP_KEYS = new Set(require('../spend-authorizer.js').CAP_SETTING_KEYS);
   const blankCaps = (d) => { if (d && typeof d === 'object') for (const k of SPEND_CAP_KEYS) if (Object.prototype.hasOwnProperty.call(d, k) && d[k] === null) d[k] = ''; return d; };
   function spendOf(data) { try { return require('../spend-authorizer.js').budgetLimits((k) => (data || {})[k]); } catch { return null; } }
+  /** THE CEILINGS ON TURNS NOBODY TYPED, AS THE SPEND GUARD COUNTS THEM (主开发 r18412, below): the strictest of what is in force and what is on its way — a stricter one counts from the press, a looser one from its landing.
+   *  The spend guard asks it and nobody else: the page, and every other reader of any row, goes by what is in force */
+  const ceilingOf = router.ceilingOf = (key) => _settingsActs.reduce((v, a) => require('../spend-authorizer.js').stricterCap(key, v, a.data[key]), readSettings()[key]);
+  const counted = () => require('../spend-authorizer.js').budgetLimits(ceilingOf);
+  /** …and is told in the very step in which what it counts moves (`was`: what it counted before): at the press of a stricter one, at the landing of a looser one, at a refusal that takes a stricter one back. The messages that wait in a program behind a running turn are judged again there: one past the limit is taken out and kept for the conversation's next turn (nothing puts it back by itself, as at any lowered limit) */
+  const tellGuard = (was) => { try { require('../server/spend-guard.js').noteLimitsWritten(was, counted()); } catch { } };
   // ── A CHANGE OF THE SETTINGS AND ITS LANDING (row B-574d, 主开发 r18248) ──
   // The bytes go to the store writer: the loop stands for no sync and no rename (two waits on the storage a change, and everybody with it).
   // WHAT IS IN FORCE IS WHAT LANDED. `_settingsCache` takes a change in the very step in which its landing is heard, and with it, in the
   // release's order, every page is told, the hub's own hook runs and the spend guard looks at the ceilings again. So a raised limit lets
   // nothing go before it is on the disk, and a change that is refused was never in force (r5185: never served, never carried onto the disk
   // by the next save of another row). There is nothing to take back.
+  // The spending ceilings alone are counted the stricter way meanwhile (`ceilingOf`): a limit just lowered lets nothing more go from the press on.
   // UNTIL THEN a change waits in `_settingsActs`, in order. The next one is laid on the last of them and judged against it (`nextSettings`: a
   // change of another row loses nothing, and what somebody else changed is not this caller's); one write holds all that wait by then.
   // A write that fails, or is not on the disk within the writer's bound, refuses EVERY change that waits, for the later ones were laid on it.
@@ -2195,7 +2202,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   function settingsLanded(data) {
     const i = _settingsActs.findIndex((a) => a.data === data);
     if (i < 0) { if (data === _settingsCache) inForceOnDisk(); return; }   // no change of anybody's: the settings in force, written again behind a refusal, or the refused bytes that landed late
-    const acts = _settingsActs.splice(0, i + 1), prev = _settingsCache || {}, spend = spendOf(data);
+    const was = counted(), acts = _settingsActs.splice(0, i + 1), prev = _settingsCache || {}, spend = spendOf(data);
     _settingsCache = data; inForceOnDisk();
     broadcast({ type: 'settings-updated', settings: data, ...(spend ? { spend } : {}) });
     // Server-side change hook (2.190.0): the ONLY settings key with a server
@@ -2203,7 +2210,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     // lazily via readSettings. Never let a callback failure break the write.
     let landing = null;
     try { landing = onSettingsWrite?.(data, prev) || null; } catch (e) { console.warn('[settings] change callback failed:', e.message); }
-    try { require('../server/spend-guard.js').noteLimitsWritten(spendOf(prev), spend); } catch { }   // B-0a33 (2): waiting frames re-judged at once
+    tellGuard(was);   // B-0a33 (2): waiting frames re-judged at once
     endActs(acts, null, { spend, landing });
   }
   const _settledWaits = [];
@@ -2211,9 +2218,10 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   function settingsRefused(act) {
     if (!_settingsActs.includes(act)) return;   // landed, or refused with an earlier one
     const nd = settingsHold.notDurable() || {}, why = nd.forPerson || nd.code || (nd.why === 'queued' ? 'its write is still queued' : 'its write failed');
-    const acts = _settingsActs.splice(0); _fileOwes = true;
+    const was = counted(), acts = _settingsActs.splice(0); _fileOwes = true;
     try { settingsHold.owe(_settingsCache, { name: 'settings.write', bytes: settingsBytes }); } catch (e) { console.warn(`[settings] the settings in force could not be handed to the writer again: ${(e && (e.code || e.name)) || 'an error'}`); }
     console.warn(`[settings] ${acts.length} change${acts.length === 1 ? '' : 's'} not saved (${nd.code || nd.why || 'no code'}): the settings in force stay`);
+    tellGuard(was);
     endActs(acts, Object.assign(new Error(`the settings were not saved: settings.json could not be written (${why}) — nothing was changed`), { status: 503, code: 'settings_not_written', why }));
   }
   /** ONE change: `data` = the settings whole. `end(error, { spend, landing })` once: at its landing (`landing` = the change hook's own, B-ddf3 unit 2), or with the refusal.
@@ -2228,10 +2236,9 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     const back = RETIRED_SETTING_KEYS.filter((k) => Object.hasOwn(data, k) && !(prev && Object.hasOwn(prev, k)));
     if (back.length) { data = { ...data }; for (const k of back) delete data[k]; }
     const act = { data, end };
-    try { settingsHold.owe(data, { name: 'settings.write', bytes: settingsBytes, accepted: () => { _settingsActs.push(act); } }); }
+    try { settingsHold.owe(data, { name: 'settings.write', bytes: settingsBytes, accepted: () => { const was = counted(); _settingsActs.push(act); tellGuard(was); } }); }
     catch (e) { if (e && e.code === 'store_appeared') settingsAgain('a file appeared where the start found none'); throw e; }
-    settingsHold.after((ok) => { if (!ok) settingsRefused(act); });   // (a landing is heard by settingsLanded, before this)
-    return act;
+    settingsHold.after(() => settingsRefused(act));   // (a landing is heard by settingsLanded, before this: a change that waits yet when the writer has answered is not in the file, whatever the answer)
   }
   // B-ddf3 unit 2 line 1 (the coordinator's r1407 (b)): the settings answer waits for the CLI config's LANDING on this machine, or
   // says by name that it did not land (src/server/landing-answer.js). The landing rides the route's OWN call (writeSettings' `end`),
@@ -2253,6 +2260,8 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   /** settings-prune verify r1: a boot migration may rewrite data/settings.json AFTER something read it into the cache —
    *  server.js drops the cache once they ran, so GET (and the next save) start from what the file now holds. */
   router.reloadSettings = () => {
+    // a change that waits yet was laid on what the file held before: refused, never written over what is read here, and never left to wait for a landing that nobody will tell (r18412)
+    if (_settingsActs.length) settingsRefused(_settingsActs[0]);
     // B-225b R12: a re-read REPLACES the copy only with the settings it READ — a read that fails, or bytes that are not the settings,
     // keep the copy in memory (said); a held store is read again by its own hold
     if (settingsHold.held()) return;
@@ -2272,8 +2281,8 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   };
   /** the settings as they stand once every change on its way has landed: what a change is judged against and laid on (`readSettings` = what is in force) */
   router.nextSettings = nextSettings;
-  /** → once no change waits: the settings in force are the last word (a timed raise is judged by what the row HOLDS, src/server/setting-holds.js) */
-  router.settingsSettled = async () => { while (_settingsActs.length) await new Promise((r) => _settledWaits.push(r)); };
+  /** → once no change of THIS ROW waits: what is in force for it is the last word (a timed raise is judged by what the row HOLDS, src/server/setting-holds.js). Other rows' saves, however many, hold nobody up */
+  router.settingsSettled = async (key) => { while (nextSettings()[key] !== readSettings()[key]) await new Promise((r) => _settledWaits.push(r)); };
   /** → once the file holds what is in force: at once, but behind a refused change whose bytes may land late (src/server/setting-holds.js: the way back of a raise that was refused) */
   router.settingsOnDisk = () => (_fileOwes ? new Promise((r) => { _onDiskWaits.push(r); }) : Promise.resolve());
   /** → a promise: true once the change is on the disk and in force, else refused (`settings_not_written`). Held: refused at the call. A caller that does not wait is safe: the refusal is in the journal */
@@ -2290,11 +2299,15 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   /** THE SAME CHANGE WITH THE LOOP WAITED FOR, for a start's own moves, before the listen (a migration, a plugin's rows moved here): in force when the call is over. Not on the disk = thrown, by name */
   router.patchSettingsNow = (patch) => {
     let over = null; const merged = patched(patch);
-    const act = writeSettings(merged, (e) => { over = { e }; });
-    if (!over) { try { storeW().flushSync([SETTINGS_FILE], { waitedBy: 'settings.json: a start\'s own change' }); } catch { /* judged below */ } }
-    if (!over) settingsRefused(act);
+    writeSettings(merged, (e) => { over = { e }; });
+    router.settingsOver();
     if (over && over.e) throw over.e;
     return true;
+  };
+  /** …and whatever waits: landed or refused when the call is over. A start's own too, before its migrations, which write the file themselves (a timed raise that ended while the hub was down goes back in the start's first moments) */
+  router.settingsOver = () => {
+    if (_settingsActs.length) { try { storeW().flushSync([SETTINGS_FILE], { waitedBy: 'settings.json: a start\'s own change' }); } catch { /* judged below */ } }
+    if (_settingsActs.length) settingsRefused(_settingsActs[0]);
   };
 
   router.get('/api/settings', (req, res) => { readSettings(); settingsHold.refuseIfHeld(); res.json(readSettings()); });   // B-225b R2: held ⇒ 503 by name (never the defaults)

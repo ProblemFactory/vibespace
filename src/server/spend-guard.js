@@ -123,6 +123,7 @@ function noticeExpiry(about, now = Date.now()) {
 /**
  * @param deps.dataDir            data/ root
  * @param deps.serverSetting      (key) => value  — the four D6 numbers + policies
+ * @param deps.ceilingOf          (key) => value  — the numbers as this guard counts them: a stricter cap from the press, a looser one from its landing (src/routes/persistence.js); absent: serverSetting
  * @param deps.identityOf         (session) => {key,name}|null — the engine's OWN answer
  *        (fireIdentityFor = wallSlotFor's key): the credential slot a turn started
  *        right now would bill. NEVER a derivation of this module's own.
@@ -137,7 +138,7 @@ function noticeExpiry(about, now = Date.now()) {
  * @param deps.log                console.log
  * @param deps.writer             the store writer (default: the hub's own)
  */
-function create({ dataDir, serverSetting = () => undefined, identityOf = null, listHeld = null, readCacheFor = null, readingItemOpen = null, credentialStateOf = null, poolWaitsNow = null, noMemberOf = null, payerUnknownOf = null, payerAnswers = null, onPicture = null, readPicture = null, runs = null, getUserTodos = () => null, log = () => { }, schedule = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, unschedule = (t) => clearTimeout(t) , readLedgerSync = null, readLedgerAsync = null, lockSchedule = null, lockUnschedule = null, writer: givenWriter = null } = {}) {
+function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, identityOf = null, listHeld = null, readCacheFor = null, readingItemOpen = null, credentialStateOf = null, poolWaitsNow = null, noMemberOf = null, payerUnknownOf = null, payerAnswers = null, onPicture = null, readPicture = null, runs = null, getUserTodos = () => null, log = () => { }, schedule = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, unschedule = (t) => clearTimeout(t) , readLedgerSync = null, readLedgerAsync = null, lockSchedule = null, lockUnschedule = null, writer: givenWriter = null } = {}) {
   const writer = givenWriter || require('../store-writer.js').storeWriter();   // B-574d: the ledger's one writer (a suite hands one over a disk of its own)
   // B-ef83: the LOCK's own timers (its heartbeat and its retry), apart from the guard's — a suite that counts the guard's timers
   // never meets them
@@ -722,7 +723,7 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
     if (unwrittenClose && closeItems(UNWRITTEN_ITEM, "the spend ledger's unwritten notice")) unwrittenClose = false;
   }
 
-  const limits = () => A.budgetLimits(serverSetting);
+  const limits = () => A.budgetLimits(ceilingOf || serverSetting);
   // B-225b R11 (the persistence holds): data/settings.json HELD — the caps are not known (every row reads its default): NOT NOW, a
   // refusal that uses nothing up, judged against the real caps at the lift (persistence's settingsAgain → noteLimitsWritten)
   const SETTINGS_HELD = Symbol.for('vibespace.settings-held');
@@ -1852,8 +1853,8 @@ function create({ dataDir, serverSetting = () => undefined, identityOf = null, l
   };
 }
 
-// B-0a33 (2): THE SETTINGS WRITE SAYS THE CAPS MOVED — src/routes/persistence.js writeSettings calls noteLimitsWritten(prev,
-// next) (budgetLimits of the file before and after); the delivery ladder listens and re-judges the frames already waiting at
+// B-0a33 (2): THE SETTINGS WRITE SAYS THE CAPS MOVED — src/routes/persistence.js tellGuard calls noteLimitsWritten(prev,
+// next) (what this guard counted before and counts now: a stricter cap from its press, a looser one from its landing); the delivery ladder listens and re-judges the frames already waiting at
 // once, before the running turn can end and let its wrapper run them past a cap just lowered. One registry for the process.
 const limitsListeners = new Set();
 function onLimitsWritten(fn) { limitsListeners.add(fn); return () => limitsListeners.delete(fn); }

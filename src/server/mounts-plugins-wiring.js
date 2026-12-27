@@ -493,7 +493,7 @@ require('../routes/chat-attachments.js').registerChatAttachmentRoutes(app, { sto
 // lane setting-doors pick 2: THE HOLDS of a one-press setting change — the press's ONE act (the hold on disk before the value) and the
 // quiet return (src/server/setting-holds.js); the door asks the pick 0 verdict (src/routes/setting-holds.js)
 const settingHolds = require('./setting-holds.js').create({ dataDir: path.join(rootDir, 'data'),
-  readSettings: () => persistenceRouter.readSettings(), patchSettings: (p) => persistenceRouter.patchSettings(p), settingsSettled: () => persistenceRouter.settingsSettled(), settingsOnDisk: () => persistenceRouter.settingsOnDisk(), returnedNow: (p) => persistenceRouter.returnedNow(p),
+  readSettings: () => persistenceRouter.readSettings(), patchSettings: (p) => persistenceRouter.patchSettings(p), settingsSettled: (key) => persistenceRouter.settingsSettled(key), settingsOnDisk: () => persistenceRouter.settingsOnDisk(), returnedNow: (p) => persistenceRouter.returnedNow(p),
   broadcast: (m) => bcastAll(m), log: (m) => console.log(m),
   userTodos, settingsHeld: () => (typeof persistenceRouter.settingsHeld === 'function' ? persistenceRouter.settingsHeld() : null) });
 if (typeof persistenceRouter.onSettingsLift === 'function') persistenceRouter.onSettingsLift(() => settingHolds.atLift());   // B-225b R11: the owed returns land first at the lift
@@ -825,7 +825,7 @@ const droplineOAuth = droplineOAuthMod.create({ client: dropline, flows: require
   // lane dropline-connect-door: WHO can give this instance an https address — the status answer's connectWhy
   instanceSource: () => instanceUrl?.effective?.().source || null, clusterDeploy: () => !!process.env.VIBESPACE_INSTANCE_NAME || !!require('./cluster-presets.js').sharedPresets().dir });
 require('./oauth-doors.js').register('dropline', { landing: droplineOAuth.landing, page: droplineOAuth.page });
-droplineTeach = require('./voice-teach-engine.js').create({ client: dropline, plugin: { peek: () => voicePlugin.peek(), update: (fn) => voicePlugin.update(fn), settings: () => voicePlugin.settings(), writeSettings: (p) => voicePlugin.writeSettings(p) }, userTodos, ledgerFile: path.join(rootDir, 'data', 'voice-suggestions.json'), tickMs: 10 * 60e3 }); // lane voice-teach-skips: the tick sends an automatic folder's waiting words
+droplineTeach = require('./voice-teach-engine.js').create({ client: dropline, plugin: { peek: () => voicePlugin.peek(), update: (fn) => voicePlugin.update(fn), settings: (o) => voicePlugin.settings(o), writeSettings: (p) => voicePlugin.writeSettings(p) }, userTodos, ledgerFile: path.join(rootDir, 'data', 'voice-suggestions.json'), tickMs: 10 * 60e3 }); // lane voice-teach-skips: the tick sends an automatic folder's waiting words
 app.use(require('../routes/voice.js').create({ client: dropline, prefs: () => ({ ...voicePlugin.peek(), config: voicePlugin.settings() }), oauth: droplineOAuth, teach: droplineTeach }));
 setTimeout(() => { try { plugins.bootReplay(); } catch (e) { console.warn('[plugins] boot replay:', e.message); } }, 5000);
 // CS data-plane deps for hosts.device(id) (2.146.0) — wired SYNCHRONOUSLY.
@@ -1262,7 +1262,7 @@ app.get('/vibespace-node/:version/:file', async (req, res) => {
 // …and a plugin's OWN held store (r3334: the OpenCode serve's record, 503 serve_record_unread) answers its code the same way
 const heldOf = (e) => !!e && (e.code === 'plugins_unread' || (e.status === 503 && typeof e.code === 'string' && /^[A-Za-z0-9_-]{1,60}$/.test(e.code)));
 const { refusalOf } = require('../plugins/program-land.js');   // 主开发 r15540: a download that was not installed — its code, the page words it
-const pluginRefusal = (res, e) => res.status(heldOf(e) ? 503 : 400).json({ error: e.message, ...(heldOf(e) ? { code: e.code } : refusalOf(e) || {}) });
+const pluginRefusal = (res, e) => res.status(heldOf(e) ? 503 : 400).json({ error: e.message, ...(heldOf(e) ? { code: e.code, ...(e.code === 'store_unread' ? { held: e.held } : {}) } : refusalOf(e) || {}) });
 app.get('/api/plugins', (req, res) => {
   try { res.json({ plugins: plugins.list(), ...(plugins.unreadWords() ? { unread: plugins.unreadWords() } : {}), ...(plugins.tornCopy() ? { torn: plugins.tornCopy() } : {}) }); plugins.refreshAll(); } catch (e) { res.status(500).json({ error: e.message }); }   // B-f276 family unit 1: why every plugin reads as off
 });
@@ -1302,7 +1302,7 @@ app.post('/api/plugins/:id/config', async (req, res) => {
     return res.status(403).json({ error: `plugin.llm.dailyBudgetUsd: the judge's daily dollar cap changes only by the owner's press on the owner's own page (Settings › Spending — vibespace://settings/plugin.llm.dailyBudgetUsd); ${why === 'bearer' ? 'a request carrying a bearer token' : 'a request with no mark of the owner\'s page'} cannot change it; nothing was written. Ask the owner with vibespace-ask and give that link`, code: 'spend_row_owner_only', why, rows: ['plugin.llm.dailyBudgetUsd'], door: 'vibespace://settings/plugin.llm.dailyBudgetUsd' });
   }
   // the answer waits for the settings' landing (row B-574d: beside the loop, so a machine's call needs no unsynced write of its own any more)
-  try { res.json(await plugins.setConfig(req.params.id, b)); } catch (e) { res.status(e && e.code === 'settings_not_written' ? 503 : 400).json({ error: e.message, ...(e && e.code === 'settings_not_written' ? { code: e.code } : {}) }); }
+  try { res.json(await plugins.setConfig(req.params.id, b)); } catch (e) { pluginRefusal(res, e); }
 });
 // "we already offered this plugin" — the first-use dialog is asked ONCE per
 // instance (owner: "Not now" is remembered), so the flag is INSTANCE state

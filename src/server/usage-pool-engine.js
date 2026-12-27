@@ -24,7 +24,7 @@ function create({ app, rootDir, USAGE_CACHE_DIR, activeSessions, wss, WS_OPEN, g
   getRestartRoad = () => null,
   // …and its two waits: the old CLI's exit (its bound) and the moment after it, so its transcript is whole (the page's own 400 ms)
   restartExitWaitMs = 10000, restartSettleMs = 400,
-  broadcastToSession, serverNotice, serverSetting, harnessSetting: injectedHarnessSetting = null, harnessDeclares: injectedHarnessDeclares = null, getAccounts, getHosts,
+  broadcastToSession, serverNotice, serverSetting, ceilingOf = null, harnessSetting: injectedHarnessSetting = null, harnessDeclares: injectedHarnessDeclares = null, getAccounts, getHosts,
   getUsageHistory, recordUsageAttribution, adapterRegistry, readUserState = () => ({}),
   memberAnswerFor = null,   // B-87fd (3) the readings stage (主开发 r9206): the cost writer's one answer (usage-attribution), handed by the hub's wiring
   // THE SPEND CEILING (design §4.4c / P9) is CONSTRUCTED here (`spendGuard`,
@@ -1085,7 +1085,7 @@ function poolReadLogin() {
 // nudge); the inbox is resolved lazily because it is created later in boot.
 const spendGuard = require('./spend-guard.js').create({
   dataDir: path.join(rootDir, 'data'),
-  serverSetting,
+  serverSetting, ceilingOf,
   identityOf: (session) => fireIdentityFor(session),
   // B-87fd (3) (A), 主开发 r6434 (c): a conversation with NO member — refused by name before any identity (its pool named for the door)
   noMemberOf: (session) => noMemberNow(session),   // r6464 3.: the one helper, the held member first

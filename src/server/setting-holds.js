@@ -59,16 +59,15 @@ function create({ dataDir, readSettings, patchSettings, settingsSettled = null, 
   let holds = {};   // key → { key, value, before (the stored value; null = the row's default), untilAt, at, pending? }
   const timers = new Map();
   const tries = new Map();   // key → the failed returns of its hold so far (a minute apart; reset by a new press or a return)
-  const acting = new Set();   // the rows with an act of this store under way: a change that lands meanwhile is judged when the act is over (`judged`)
   const write = async (patch) => { await patchSettings(patch); };   // beside the loop, over at its landing (the change hook fires there, before this goes on)
   // a hand's change still on its way to the disk has its say first: a hold is judged by what the row HOLDS, never by what may still be refused
-  const settled = async () => { if (settingsSettled) await settingsSettled(); };
+  const settled = async (key) => { if (settingsSettled) await settingsSettled(key); };
   // ONE ACT AT A TIME ON A ROW (row B-574d: a settings write is waited for beside the loop): a press that meets the return of the hold before it takes its turn behind it — else the
   // return, coming back from its landing, would take the NEW press's way back with it. Nothing on the row ⇒ at once
-  const turns = new Map();
+  const turns = new Map();   // the rows with an act of this store under way, or waiting: a change that lands meanwhile is judged when the act is over (`judged`)
   const inTurn = (key, act) => {
     const before = turns.get(key), me = { p: null };
-    const run = async () => { acting.add(key); try { return await act(); } finally { acting.delete(key); if (turns.get(key) === me) turns.delete(key); judged(key); } };   // (free the moment it is over: a lift's owed return waits for nobody)
+    const run = async () => { try { return await act(); } finally { if (turns.get(key) === me) turns.delete(key); judged(key); } };   // (free the moment it is over: a lift's owed return waits for nobody)
     turns.set(key, me);
     me.p = before ? before.p.then(run, run) : run();
     return me.p;
@@ -141,7 +140,7 @@ function create({ dataDir, readSettings, patchSettings, settingsSettled = null, 
   /** THE HAND'S WRITE LANDED (server.js onSettingsWrite, after every write of data/settings.json): a held row whose value is no
    *  longer the hold's ends its hold here. The store's own writes (the press, the return) are not a hand's. */
   function noteSettingsWrite(next) {
-    for (const key of Object.keys(holds)) { if (acting.has(key)) continue; const raw = rawOf(next || {}, key); if (!stands(key, raw)) endChangedByHand(key, said(raw), 'when the hand\'s write landed'); }
+    for (const key of Object.keys(holds)) { if (turns.has(key)) continue; const raw = rawOf(next || {}, key); if (!stands(key, raw)) endChangedByHand(key, said(raw), 'when the hand\'s write landed'); }
   }
   /** the LIVE hold of a row (law B) with its lasting value (law A) — the agent's ask route judges against it; null = none */
   function holdOf(key) { const h = holds[key]; if (!h || !AS.holdIsLive(h, rawOf(readSettings() || {}, key))) return null; return { ...h, lasting: AS.lastingOf(key, h) }; }
@@ -157,7 +156,7 @@ function create({ dataDir, readSettings, patchSettings, settingsSettled = null, 
       if (why === 'end') { h.untilAt = now(); if (h.pending !== undefined) h.pendingUntil = h.untilAt; saveLater(`${key}: End now, owed`); tell(); }   // B-574d: a hub that is ended before the settings are read again owes it all the same
       log(`[setting-holds] return ${key} → ${h.before} is OWED: the settings could not be read — it lands when they read`); return { ok: false, code: 'settings-unread', owed: true, value: null };
     }
-    await settled();
+    await settled(key);
     if (at !== null && at !== h.untilAt && h.untilAt > now()) return { ok: true, early: true };   // its timer was armed for the moment of a hold that a press has replaced since (row B-574d)
     const cur = presentOf(key), raw = rawOf(readSettings() || {}, key);
     if (!stands(key, raw)) { endChangedByHand(key, said(raw), why === 'end' ? 'End now' : 'its moment'); return { ok: true, returned: false, changedByHand: true, value: cur }; }   // cure 2: a return never writes over a value it did not write
@@ -199,7 +198,7 @@ function create({ dataDir, readSettings, patchSettings, settingsSettled = null, 
     if (isHeld()) return { ok: false, status: 503, code: 'store_unread', error: 'the settings could not be read — nothing was changed; press again once they read' };   // B-225b: never judged against the defaults
     if (firstRead && await unanswered()) return notReadYet();   // B-574d: a press before the start's read answered
     if (hold.held()) return { ok: false, status: 503, code: 'setting_holds_unread', error: hold.words() };   // r3004: the earlier holds are unread — a press would write them away
-    await settled();
+    await settled(key);
     const present = presentOf(key);
     const presentNone = noNumber(rawOf(readSettings() || {}, key)) && rawOf(readSettings() || {}, key) !== undefined;   // cure 2: «none», never 0, in what the press answers
     if (NUM(Number(shown)) == null || Number(shown) !== present) return { ok: false, status: 409, code: 'moved', present, ...(presentNone ? { presentNone } : {}), error: `it is ${presentNone ? 'none' : present} now` };
@@ -212,7 +211,7 @@ function create({ dataDir, readSettings, patchSettings, settingsSettled = null, 
       if (inFile[key]) return { ok: false, status: 503, code: 'not-durable', error: 'the disk has not settled the last press on this row yet, so nothing changed; press again in a moment' };
       holds[key] = { key, value: v.value, before: prior ? prior.before : stored(key), untilAt: v.untilAt, at: now(), ...(prior ? { pending: putBack.has(key) ? prior.value : present, pendingUntil: prior.untilAt } : {}) };   // 4: the FIRST «before» kept; and the moment of the hold it replaces, which is that one's again where this press never lands
       if (!(await save())) { if (prior) holds[key] = prior; else delete holds[key]; return { ok: false, status: 503, code: 'not-durable', error: 'the hold could not be written to disk, so nothing changed' }; }
-      await settled();
+      await settled(key);
       if (presentOf(key) !== present) {   // the hand changed the row while the hold was being saved: its value stands, and nothing is held over it
         const raw = rawOf(readSettings() || {}, key);
         if (prior) { holds[key] = prior; endChangedByHand(key, said(raw), 'the hand\'s write landed during a press'); } else { delete holds[key]; saveLater(`${key}: a press the hand came before`); }

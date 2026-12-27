@@ -265,6 +265,11 @@ function budgetLimits(get = () => undefined) {
 }
 /** B-0a33 (3): the three settings that are caps — the ones a write may set to nothing (null is kept: «no limit is set»). */
 const CAP_SETTING_KEYS = Object.freeze(['spend.unattendedPerIdentityHour', 'spend.unattendedPerIdentityDay', 'spend.unattendedPerInstanceDay']);
+/** PURE (主开发 r18412). Of two stored values of ONE of these caps the one that lets fewer turns go; alike, or a row that is no cap: the first. */
+function stricterCap(key, a, b) {
+  const turns = (v) => budgetLimits((k) => (k === key ? v : undefined))[Object.keys(SPEND_ROW_KEYS).find((f) => SPEND_ROW_KEYS[f] === key)];
+  return CAP_SETTING_KEYS.includes(key) && turns(b) < turns(a) ? b : a;
+}
 /** PURE (B-0a33 (3)). Is this cap field set to NO NUMBER (null, blank, a text, a negative number, a boolean) in these limits? */
 const capUnset = (limits, field) => !!(limits && Array.isArray(limits.unset) && limits.unset.includes(field));
 
@@ -1417,7 +1422,7 @@ module.exports = {
   authorizeUnattendedBatch, // lane auto-resume-bulk: ONE authorization for N turns (the resume of every wall-stopped session)
   SPEND_REASONS, BUDGET_DEFAULTS, HOUR_MS, DAY_MS, MAX_STAMPS, CAP_MAX, stampCap, OVERAGE_STALE_MS,
   LOAD_RETENTION, RESERVE_TTL_MS, RESERVE_CAP, RESERVATION_WAIT_MAX_MS, LEDGER_SLOTS, LEFT_OPEN, openSlotsOf, countLeftOpen, holdStamped,
-  budgetLimits, capUnset, CAP_SETTING_KEYS, UNHELD_WORDS, unheldI18n, waitingOverCap, emptyBudget, pruneBudget, mergeBudget, countedOf, countLost, spendCounts, stampAt, countAt, waitingStamp, waitingRids, waitingBehind, stampReason, producerCounts, producersText, notePressRow, notePressEnd, pressesOf,
+  budgetLimits, capUnset, CAP_SETTING_KEYS, stricterCap, UNHELD_WORDS, unheldI18n, waitingOverCap, emptyBudget, pruneBudget, mergeBudget, countedOf, countLost, spendCounts, stampAt, countAt, waitingStamp, waitingRids, waitingBehind, stampReason, producerCounts, producersText, notePressRow, notePressEnd, pressesOf,
   pendingCounts, reservePending, releasePending, renewPending, expirePending,
   overageState, overageAllowed, overageText, spendControlState,
   authorizeUnattendedSpend, payerUnknownDetail, payerCauseOf, pictureOldDetail, pictureNextDetail, PICTURE_WAIT_WORDS, PAYER_WAITS, PAYER_WAIT_WORDS, PAYER_NONE_WORDS, PAYER_HELD_WORDS, payerWaits, liftCovers, NOT_ATTRIBUTED, noteUnattendedSpend, returnReservation, reservationState, refusalText, refusalI18n, refusalRow, noticeText,

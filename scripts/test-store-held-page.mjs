@@ -256,7 +256,7 @@ const liftScene = (SM) => settingsScene(SM, async ({ sm, W, advance }) => {
   });
   ok(J(nf.heard) === '[0]' && nf.held === null && !!ride.body && !(P in ride.body) && ride.body[Q] === false && ride.body['x.server'] === 'the server\'s own value',
     'the LIFT with nothing refused tells the window (its foot, the hold\'s, is redrawn); a change a HOLD refused rides no other row\'s save — the next POST carries the stored value of that row, never the refused one', J({ nf, ride }));
-  const CTLy = await esmCopy('src/lib/settings.js', anchored(read('src/lib/settings.js'), "    for (const p of this._failed) { if (p in this._server) data[p] = this._server[p]; else delete data[p]; }\n", '', 'every failed row kept out (the held ones among them)'), 'refused-rides');   // B-ee36: the swap covers every failed row (the held ones among them)
+  const CTLy = await esmCopy('src/lib/settings.js', anchored(read('src/lib/settings.js'), "    for (const p of [...this._failed, ...this._refused.keys()]) { if (this._dirty.has(p)) continue; if (p in this._server) data[p] = this._server[p]; else delete data[p]; }\n", '', 'every failed row kept out (the held ones among them)'), 'refused-rides');   // B-ee36: the swap covers every failed row (the held ones among them)
   const ridex = await settingsScene(CTLy.SettingsManager, async ({ sm, W, advance }) => {
     W.hub = 'ok'; await sm.load();
     W.hub = 'held-said'; sm.set(P, false); await advance(600);
@@ -1480,7 +1480,7 @@ console.log('§11 B-ee36 a settings change whose save FAILED rides no other row\
     && r.third.cap === 5000 && r.third.state === 'saved' && r.third.stored === 5000;
   ok(law(legs['fail-disk']) && law(legs['no-answer']),
     'B-ee36 a spending cap raised to 5000 whose save FAILED (the hub\'s door threw on disk: a 500; or no answer) rides no other row\'s save: the next change of another row from the same tab POSTs the STORED cap (300), the hub keeps 300, the row still says «Not saved» with the typed 5000 — and the person setting that row again saves it', J(legs));
-  const CTLe = await esmCopy('src/lib/settings.js', anchored(read('src/lib/settings.js'), "    for (const p of this._failed) { if (p in this._server) data[p] = this._server[p]; else delete data[p]; }\n", "    for (const p of this._failHeld) { if (p in this._server) data[p] = this._server[p]; else delete data[p]; }   /* MUTANT: the release's swap */\n", 'B-ee36 the failed rows kept out'), 'failed-rides');
+  const CTLe = await esmCopy('src/lib/settings.js', anchored(read('src/lib/settings.js'), "    for (const p of [...this._failed, ...this._refused.keys()]) { if (this._dirty.has(p)) continue; if (p in this._server) data[p] = this._server[p]; else delete data[p]; }\n", "    for (const p of this._failHeld) { if (p in this._server) data[p] = this._server[p]; else delete data[p]; }   /* MUTANT: the release's swap */\n", 'B-ee36 the failed rows kept out'), 'failed-rides');
   const rx = {}; for (const how of ['fail-disk', 'no-answer']) rx[how] = (await failRide(CTLe.SettingsManager, how)).second;
   // (the follow, r5709: once the silent landing made the shown 5000 the stored one, the row drops its mark — the red is the LANDING itself)
   ok(Object.values(rx).every((x) => !!x.body && x.body.cap === 5000 && x.stored === 5000),

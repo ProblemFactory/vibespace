@@ -179,11 +179,13 @@ class SettingsManager {
       if (!r || !r.doc) { if (r && r.held) this._noteHeld(r.held); return; }
       const fresh = r.doc;
       if (!this._landed) { const old = { ...this._values }; this._landOn(fresh); this._emitAllMarks(); this._notifyMoved(old); return; }   // B-225b: the first landing
+      const aside = this._stillRefused(fresh);
       this._server = { ...fresh };
       this._liftHeld();   // B-225b: a hold this page met is over — the rows it refused read the stored value again
       this._live = null;   // r2: a refetch is the server's state — our last echo is no longer the source
       this._emitAllMarks();
       for (const [path, val] of Object.entries(fresh)) {
+        if (aside.includes(path)) continue;
         if (JSON.stringify(this._values[path]) !== JSON.stringify(val)) {
           const old = this._values[path];
           this._values[path] = val;
@@ -302,14 +304,11 @@ class SettingsManager {
       this._heard = { data: data || {}, spend, own: own || !!(this._heard && this._heard.own) }; return;
     }
     const old = { ...this._values }; this._heard = null;
-    // the exit check (主开发 17:56Z): a refused row's mark drops once the STORED value changes from another page
-    const stale = [...this._refused.keys()].filter((p) => JSON.stringify((data || {})[p]) !== JSON.stringify((this._server || {})[p]));
-    this._values = data;
+    const aside = this._stillRefused(data);
+    this._values = aside.length ? { ...data, ...Object.fromEntries(aside.filter((p) => p in old).map((p) => [p, old[p]])) } : data;
     this._server = { ...(data || {}) };
     if (!this._landed) { this._landOn(data, { spend }); this._values = data; }   // B-225b R4: a broadcast of the server's WHOLE state is a landing (nothing is dirty: the guard above)
     this._liftHeld();   // B-225b: the server's whole state is here again — the rows a hold refused read it (no «right now» after the hold)
-    for (const p of stale) this._refused.delete(p);
-    if (stale.length) this._emitSave(stale);
     this._live = spend && typeof spend === 'object' ? { spend } : null;
     this._emitAllMarks();
     this._keepBackup();
@@ -325,13 +324,22 @@ class SettingsManager {
     this._dropStoredFailed();
   }
 
+  /** The rows that the server set aside and that stay so over `data`, the server's state just told (asked before `_server` moves): such a row keeps what the person typed beside its refusal (r18412). One whose STORED value
+   *  somebody else changed since drops its mark and takes that value (the exit check, 主开发 17:56Z) */
+  _stillRefused(data) {
+    const stale = [...this._refused.keys()].filter((p) => JSON.stringify((data || {})[p]) !== JSON.stringify((this._server || {})[p]));
+    for (const p of stale) this._refused.delete(p);
+    if (stale.length) this._emitSave(stale);
+    return [...this._refused.keys()];
+  }
+
   /** What the server told while this page's own save was on its way, taken once that is answered (row B-574d: a save is answered at its landing, so the time between is as long as the disk needs). The server tells every page of
    *  every landing, in their order, this page's own among them: told already (`own`), its word is the last one; not told yet, the rows this save stored stay as it stored them till it is. A row that is not saved keeps what the
    *  person typed. `rows`: what this save stored, none where it did not land */
   _takeHeard(sent, rows, landed) {
     const m = this._heard; if (!m || this._saveTimer) return; this._heard = null;
     const data = { ...m.data }, old = { ...this._values }; if (!m.own) for (const p of rows) { if (p in sent) data[p] = sent[p]; else delete data[p]; }
-    const values = { ...data }; for (const p of [...this._failed, ...this._dirty, ...this._inflight.keys()]) { if (p in old) values[p] = old[p]; else delete values[p]; }
+    const values = { ...data }, aside = this._stillRefused(data); for (const p of [...this._failed, ...aside, ...this._dirty, ...this._inflight.keys()]) { if (p in old) values[p] = old[p]; else delete values[p]; }
     this._server = data; this._values = values;
     if (m.own || !landed) this._live = m.spend && typeof m.spend === 'object' ? { spend: m.spend } : null;
     this._keepBackup(); this._dropStoredFailed(); this._emitAllMarks(); this._notifyMoved(old);
@@ -403,8 +411,9 @@ class SettingsManager {
     // did not land for ANY other reason — a write that failed on the hub's disk (its door threw: a 500), no answer. Its row says «Not
     // saved»; ridden by the next change of another row it LANDED IN SILENCE (a spending cap among them). The row keeps the typed value
     // and its mark until the person sets that row again (set() takes it off the failed list); this POST carries the stored value
-    // (the held rows are failed rows too: _failHeld ⊆ _failed)
-    for (const p of this._failed) { if (p in this._server) data[p] = this._server[p]; else delete data[p]; }
+    // (the held rows are failed rows too: _failHeld ⊆ _failed). Nor does a value that the server set aside (r18412: taken for the stored one, its refusal was gone with the next save of any row). A row that the person set
+    // again while the save before it was out rides this one, however that one ended
+    for (const p of [...this._failed, ...this._refused.keys()]) { if (this._dirty.has(p)) continue; if (p in this._server) data[p] = this._server[p]; else delete data[p]; }
     // Always write to localStorage as backup
     try { localStorage.setItem('webui-settings', JSON.stringify(data)); } catch {}
     // lane owner-press-attended: what this POST carries is 'saving' until the server answers. B-ee36's follow (its readers' should):

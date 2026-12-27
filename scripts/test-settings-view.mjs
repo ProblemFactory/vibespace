@@ -562,13 +562,13 @@ console.log('§13 a typed number is saved on Enter / blur only, its row says «N
     }
     // row B-574d (主开发 r18248): A SAVE IS ANSWERED AT ITS LANDING, so other pages' changes come in between. The save NAMES its rows (the server lays them alone on what is on its way there), and what the server told meanwhile is taken at the answer
     {
-      const page = async (SM, { said, ok: landed = true, late = null, then = null }) => {
+      const page = async (SM, { said, ok: landed = true, late = null, then = null, aside = null, back = null }) => {
         const f0 = globalThis.fetch, hub = { [PATH]: 30, [HOT]: 9 }, A2 = new SM(); let post = null; A2.applyRemote({ ...hub });
-        globalThis.fetch = (url, o = {}) => (o.method === 'POST' ? new Promise((r) => { post = { names: (o.headers || {})['X-Settings-Rows'], body: JSON.parse(o.body), r }; }) : f0(url, o));
+        globalThis.fetch = (url, o = {}) => (back && o.method !== 'POST' ? Promise.resolve({ ok: true, status: 200, json: async () => ({ ...hub, ...back }) }) : o.method === 'POST' ? new Promise((r) => { post = { names: (o.headers || {})['X-Settings-Rows'], body: JSON.parse(o.body), r }; }) : f0(url, o));
         try {
           A2.set(PATH, 50); await advance(600); for (const s of said) A2.applyRemote({ ...hub, ...s });
-          post.r(landed ? { ok: true, status: 200, json: async () => ({ success: true, spend: SA.budgetLimits((k) => post.body[k]) }) } : { ok: false, status: 503, json: async () => ({ error: 'no', code: 'settings_not_written' }) }); await flush();
-          if (late) A2.applyRemote({ ...hub, ...late }); if (then) then(A2); return `${post.names}: ${A2.get(PATH)} (${A2.serverValue(PATH)}), ${A2.get(HOT)}, ${A2.saveStateOf(PATH)}`;
+          post.r(landed ? { ok: true, status: 200, json: async () => ({ success: true, spend: SA.budgetLimits((k) => post.body[k]), ...(aside ? { refused: { [PATH]: { code: aside } } } : {}) }) } : { ok: false, status: 503, json: async () => ({ error: 'no', code: 'settings_not_written' }) }); await flush();
+          if (late) A2.applyRemote({ ...hub, ...late }); if (then) then(A2); if (back) await A2.refetch(); return `${post.names}: ${A2.get(PATH)} (${A2.serverValue(PATH)}), ${A2.get(HOT)}, ${A2.saveStateOf(PATH)}`;
         } finally { globalThis.fetch = f0; }
       };
       const OTHER = { [HOT]: 5 }, OWN = { [PATH]: 50 }, run = (SM) => Promise.all([page(SM, { said: [OTHER, { ...OTHER, ...OWN }] })]);
@@ -578,6 +578,33 @@ console.log('§13 a typed number is saved on Enter / blur only, its row says «N
       const M8 = mutantCopies('settings-missed', REPO), src8 = read('src/lib/settings.js'), D8 = await import(pathToFileURL(M8.write('src/lib/settings.js', editAnchor(src8, '      this._takeHeard(data, landed ?', '      if (false) this._takeHeard(data, landed ?', 'src/lib/settings.js'), 'missed', { esm: true })).href);
       const [deaf] = await run(D8.SettingsManager);
       ok(deaf === `${PATH}: 50 (50), 9, saved`, 'r18248 CONTROL: what was told meanwhile is let go (as before): this page goes on showing the old value of a row that somebody else changed — RED', JSON.stringify(deaf));
+      // r18412: an address that the server set aside (the exit check) is not the stored one, and what the person typed stays in its field too
+      const W8 = await import(pathToFileURL(M8.write('src/lib/settings.js', editAnchor(src8, '...this._failed, ...aside, ...this._dirty,', '...this._failed, ...this._dirty,', 'src/lib/settings.js'), 'aside', { esm: true })).href);
+      const aside = await page(SettingsManager, { said: [OTHER], aside: 'not-https' }), wiped = await page(W8.SettingsManager, { said: [OTHER], aside: 'not-https' });
+      const since = await page(SettingsManager, { said: [{ ...OTHER, [PATH]: 80 }], aside: 'not-https' });
+      ok(since.startsWith(`${PATH}: 80 (80), 5, `) && !since.endsWith('refused'), 'r18412 …and where another page set that very row meanwhile, its value is shown and the refusal is gone', JSON.stringify(since));
+      // …nor do another page's change after the answer, or the read of a page that was away, draw the stored value over it
+      const O8 = await import(pathToFileURL(M8.write('src/lib/settings.js', editAnchor(src8, '    return [...this._refused.keys()];\n', '    return [];\n', 'src/lib/settings.js'), 'over', { esm: true })).href);
+      const words = async (SM) => [await page(SM, { said: [], late: OTHER, aside: 'not-https' }), await page(SM, { said: [], back: OTHER, aside: 'not-https' }), await page(SM, { said: [], late: { [PATH]: 80 }, aside: 'not-https' }), await page(SM, { said: [], back: { [PATH]: 80 }, aside: 'not-https' })];
+      const stay = await words(SettingsManager), over = await words(O8.SettingsManager), stored = `${PATH}: 80 (80), 9, idle`;
+      ok(stay[0] === `${PATH}: 50 (30), 5, refused` && stay[1] === stay[0] && stay[2] === stored && stay[3] === stored, 'r18412 …it stays as typed too where another page\'s change of another row comes after the answer, and at the read of a page that was away; a change of that very row is shown and ends the refusal', JSON.stringify(stay));
+      ok(over[0] === `${PATH}: 30 (30), 5, refused` && over[1] === over[0], 'r18412 CONTROL: the stored value is drawn over what was typed, beside a refusal of something that no longer stands there — RED', JSON.stringify(over));
+      // …and the next save of another row carries the stored value of that one, never what was refused: the row keeps its words and its refusal. A row that was set again while the save before it was out is carried as it is shown, however that one ended
+      const next = async (SM, first) => {
+        const f0 = globalThis.fetch, hub = { [PATH]: 30, [HOT]: 9 }, A3 = new SM(), posts = []; A3.applyRemote({ ...hub });
+        globalThis.fetch = (url, o = {}) => (o.method === 'POST' ? new Promise((r) => { posts.push({ body: JSON.parse(o.body), r: (b) => r({ ok: b.success === true, status: b.success ? 200 : 500, json: async () => b }) }); }) : f0(url, o));
+        try {
+          A3.set(PATH, 50); await advance(600); if (first === 'set again') A3.set(PATH, 60);
+          posts[0].r(first === 'refused' ? { success: true, refused: { [PATH]: { code: 'not-https' } } } : { error: 'no' }); await flush(); if (first === 'refused') A3.set(HOT, 5);
+          await advance(600); posts[1].r({ success: true }); await flush(); A3.applyRemote({ ...hub, ...(first === 'refused' ? { [HOT]: 5 } : { [PATH]: posts[1].body[PATH] }) });
+          return `carried ${posts[1].body[PATH]}: ${A3.get(PATH)}, ${A3.saveStateOf(PATH)}`;
+        } finally { globalThis.fetch = f0; }
+      };
+      const R8 = await import(pathToFileURL(M8.write('src/lib/settings.js', editAnchor(src8, 'for (const p of [...this._failed, ...this._refused.keys()]) { if (this._dirty.has(p)) continue; if (p in', 'for (const p of this._failed) { if (p in', 'src/lib/settings.js'), 'carried', { esm: true })).href);
+      const kept = await next(SettingsManager, 'refused'), again = await next(SettingsManager, 'set again'), lost = await next(R8.SettingsManager, 'refused'), old = await next(R8.SettingsManager, 'set again');
+      ok(kept === 'carried 30: 50, refused' && again === 'carried 60: 60, saved', 'r18412 another row\'s save carries the stored value of a row that was set aside, which keeps its words and its refusal; a row set again while its first save was out and then failed is carried as it is shown', JSON.stringify({ kept, again }));
+      ok(lost.startsWith('carried 50: ') && !lost.endsWith('refused') && old.startsWith('carried 30: '), 'r18412 CONTROL: carried as typed, the refusal is gone though nobody set the row; the failed save before it takes the new value out of the next one — RED', JSON.stringify({ lost, old }));
+      ok(aside === `${PATH}: 50 (30), 5, refused` && wiped === `${PATH}: 30 (30), 5, refused`, 'r18412 a value that the server set aside while another page\'s change landed: what was typed stays in the field beside its refusal (RED: the stored one is drawn over it)', JSON.stringify({ aside, wiped }));
     }
     const sm5 = new SettingsManager();
     sm5._server = { [PATH]: 500 };   // a hand edit above the clamp (the server reads it, budgetLimits clamps it at CAP_MAX)
