@@ -110,7 +110,15 @@ function observe(clock, rec, now, { remote = false } = {}) {
   if (raw - skewMs > bound) grow();
   else if (run && raw - skewMs > bound - SKEW_JITTER_MS && fits(run.minDelayMs, run.maxDelayMs, raw)) grow(); // the edge of the bound (verify r8 ⑤): the same level, seen from under the bound
   else run = null; // a live record ends the run: a stream late only sometimes is a backlog, never a clock
-  return { clock: { stampAt: st, arrivedAt: now, delayMs: raw, ...(skewMs ? { skewMs } : {}), ...(run ? { run } : {}) }, stamped: true, skew };
+  return { clock: { stampAt: st, arrivedAt: now, delayMs: raw, leastMs: Math.min(raw, Number.isFinite(clock && clock.leastMs) ? clock.leastMs : raw), ...(skewMs ? { skewMs } : {}), ...(run ? { run } : {}) }, stamped: true, skew };
+}
+/** HOW LATE IS `rec` FOR SURE (ms; lane bl-accounts, 主开发 r18190 (5)): its delay over the least this stream has shown — nothing arrives
+ *  before it was emitted, so that least one bounds how far the machine's clock is behind (a clock ahead: below zero), and a declared offset
+ *  bounds it too. A stream that has shown one record has no other to compare it with: 0, its arrival. Under the bound that calls a record late */
+function lateBy(clock, rec, now) {
+  if (!clock || !Number.isFinite(clock.leastMs)) return 0;
+  const st = stampOf(rec), raw = st != null ? now - st : now - clock.arrivedAt <= BURST_MS ? clock.delayMs : clock.leastMs;
+  return Math.max(0, raw - Math.max(clock.leastMs, skewOf(clock)));
 }
 
 /** Is `rec`, arriving at `now`, a live fact? → {verdict:'live'|'late'|'unknown', lateMs, by}
@@ -172,4 +180,4 @@ function lateWords(ms) {
   return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}m`;
 }
 
-module.exports = { LATE_MS, REMOTE_LATE_MS, BURST_MS, SKEW_SPAN_MS, SKEW_JITTER_MS, SKEW_MIN_RECORDS, stampOf, observe, judge, verdictOfClock, nextStampIn, lateWords };
+module.exports = { LATE_MS, REMOTE_LATE_MS, BURST_MS, SKEW_SPAN_MS, SKEW_JITTER_MS, SKEW_MIN_RECORDS, stampOf, observe, lateBy, judge, verdictOfClock, nextStampIn, lateWords };

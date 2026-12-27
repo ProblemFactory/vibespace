@@ -820,7 +820,7 @@ function setAsideReading({ cacheDir, key, backend = null, now = Date.now() }) {
 function readingsWait(key) { return (_owed.get(String(key)) || []).length; }
 function readingUnread(key) { const u = _unread.get(String(key)); return u ? { ...u, owed: (_owed.get(String(key)) || []).length } : null; }
 
-function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, source = null, familyOf = null, backend = null, onRefuse = null, replace = false, overageStated = null, guessMarks = null, ownAfter = null, phaseOf = null, wholeStatement = false, authoritativeScopes = null, absentWindows = null, passiveAnswer = null, stated = null, refused = null, refusalMarks = null, onlyNewer = false }) {
+function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, source = null, familyOf = null, backend = null, onRefuse = null, replace = false, spreadFrom = null, overageStated = null, guessMarks = null, ownAfter = null, phaseOf = null, wholeStatement = false, authoritativeScopes = null, absentWindows = null, passiveAnswer = null, stated = null, refused = null, refusalMarks = null, onlyNewer = false }) {
   if (!cacheDir || !key) return { ok: false, why: 'no cacheDir/key', noTarget: true };   // r13216 (1): the kind by its name (refusalWords)
   const file = cacheFileFor(cacheDir, key);
   const at = Number(measuredAt) || Number(obj && obj.fetchedAt) || Date.now();
@@ -876,6 +876,9 @@ function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, s
   let lifted = null;   // the producer's object lifted, before the carry rule (lane account-reset-door r2: lanesMeasured)
   if (!next) {
     next = lifted = liftCacheObject(obj, { identity: key, backend, familyOf, measuredAt: at });
+    // ONE LOGIN IN TWO ROWS (主开发 r18190 (4)): a producer that spreads another row's file (`spreadFrom`: the identity's freshest sibling, as
+    // it was read) measured only the lanes it states. The windows it brought along keep THAT file's time — the same rule as for this row's own
+    if (spreadFrom) next = carryUnmeasuredLimits(liftCacheObject(spreadFrom, { identity: key, backend, familyOf }), next);
     next = carryUnmeasuredLimits(prevSet, next);
   }
   // Stamp the producer's name on every limit this write MEASURED. A producer WE

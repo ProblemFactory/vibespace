@@ -179,8 +179,8 @@ export function claimAnsweredWords(r, { t = id, what = '', name = null, when = c
 // failure — a sign-in that has no reading on demand, a new Claude Code being checked, the setting turned off — is not drawn in the error
 // colour (`type: null`); an unknown code falls to ONE plain sentence. `doorWords`: the page's own usage-door sentences (utils
 // usageDoorWords: refresh-held, refresh-no-reader). → { text, type: 'error' | null, door } | null (no refusal)
-export const REFRESH_ANSWER_CODES = Object.freeze(['human_only', 'refresh-off', 'refresh-held', 'refresh-no-reader', 'unknown-account', 'unknown-host', 'hosts-unread', 'accounts_unread', 'host-no-login', 'read-failed', 'host-unreachable', 'host-failed', 'sign-in-unknown', 'not-probed', 'relogin', 'refused-window', 'lapsed', 'not-recorded', 'account-removed', 'long-lived', 'no-token']);
-const REFRESH_NOT_A_FAILURE = new Set(['refresh-off', 'not-probed', 'long-lived', 'account-removed']);
+export const REFRESH_ANSWER_CODES = Object.freeze(['human_only', 'refresh-off', 'refresh-held', 'refresh-no-reader', 'unknown-account', 'unknown-host', 'hosts-unread', 'accounts_unread', 'host-no-login', 'read-failed', 'host-unreachable', 'host-failed', 'sign-in-unknown', 'not-probed', 'relogin', 'refused-window', 'lapsed', 'not-recorded', 'account-removed', 'long-lived', 'no-token', 'old-answer']);
+const REFRESH_NOT_A_FAILURE = new Set(['refresh-off', 'not-probed', 'long-lived', 'account-removed', 'old-answer']);
 const REFRESH_WORDS = Object.freeze({
   human_only: '{name} was not read: only a person’s own click reads an account’s usage.',
   'refresh-off': '{name} was not read: reading usage on demand is off in Settings.',
@@ -203,6 +203,11 @@ const REFRESH_WORDS = Object.freeze({
   'account-removed': '{name} was removed while its usage was being read.',
   'long-lived': '{name} cannot be read on demand: its folder holds a long-lived token, which is never used to read usage — its usage refreshes when a conversation uses it.',
   'no-token': '{name} was not read: it has no valid sign-in here — run a conversation on it, then read it again.',
+  // 主开发 r18193 (3): Claude Code answered, with a figure it already had (`old`: src/server/usage-answer.js writeOldAnswer) — what is SHOWN now, and since when
+  'old-answer:known': '{name}: Anthropic gave no new figure just now; the one shown is from {time}.',
+  'old-answer:unsure': '{name}: no figure that is certainly new came back; the one shown is from {time}.',
+  'old-answer:none': '{name}: no figure that is certainly new came back.',
+  'old-answer:unknown': '{name}: it is not known when the figure shown was read; it may be old.',
   unknown: '{name} was not read now.',
 });
 export const REFRESH_WORD_KEYS = Object.freeze(Object.values(REFRESH_WORDS));
@@ -217,6 +222,11 @@ export function refreshAnswerWords(r, { t = id, name = null, doorWords = null } 
   }
   if ((code === 'refresh-held' || code === 'refresh-no-reader') && typeof doorWords === 'function') { const d = doorWords(code); if (d) return { text: d, type: 'error', door: null }; }
   const el = typeof r.el === 'string' ? r.el : '';
+  if (code === 'old-answer') {
+    const old = r.old && typeof r.old === 'object' ? r.old : {}, at = Number(old.at) || 0;
+    const kind = old.kind === 'unknown' || (old.kind === 'known' && !at) ? 'unknown' : !at ? 'none' : old.kind === 'known' ? 'known' : 'unsure';
+    return { text: t(REFRESH_WORDS['old-answer:' + kind], { name: who, time: at ? stampAt(at) : '' }), type: null, door: null };
+  }
   const key = code === 'not-probed' ? (el === 'unprobeable:oat-folder-no-panel' ? 'not-probed:folder-token' : el === 'unprobeable:cli-unmeasured' ? 'not-probed:cli' : 'not-probed')
     : Object.prototype.hasOwnProperty.call(REFRESH_WORDS, code) ? code : 'unknown';
   return { text: t(REFRESH_WORDS[key], { name: who }), type: REFRESH_NOT_A_FAILURE.has(code) ? null : 'error', door: code === 'relogin' ? 'relogin' : null };

@@ -20193,4 +20193,11 @@ export default {
   "Open the terminal and answer there": "ターミナルを開いてそこで回答する",
   "it went on": "処理が再開しました",
   "its program ended": "プログラムが終了しました",
+  "{name}: Anthropic gave no new figure just now; the one shown is from {time}.": "{name}：Anthropic から新しい使用量は返りませんでした。表示は {time} 時点のものです。",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
+  "{name}: no figure that is certainly new came back; the one shown is from {time}.": "{name}：確実に新しいと言える使用量は得られませんでした。表示は {time} 時点のものです。",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
+  "{name}: no figure that is certainly new came back.": "{name}：確実に新しいと言える使用量は得られませんでした。",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
+  "{name}: it is not known when the figure shown was read; it may be old.": "{name}：表示の数字がいつの時点のものか分かりません。古い可能性があります。",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
+  "It is not known when this figure was read; it may be old.": "この数字がいつの時点のものか分かりません。古い可能性があります。",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
+  "Not known since when": "いつの時点か不明",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
+  "The last read brought no new figure: Claude Code answered with one it already had.": "前回の読み取りでは新しい使用量が得られませんでした：Claude Code は既に持っていた数字を返しました。",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
 };

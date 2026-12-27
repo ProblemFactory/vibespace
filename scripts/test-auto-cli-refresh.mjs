@@ -247,7 +247,7 @@ ok(decideCliRefresh(null, NOW).length === 0 && decideCliRefresh([{}, null], NOW)
       autoCliReady: () => true, usageEstimator, projectionRereadFor, lastMemberReadAt: () => 0, storeWriter: storeWriter || writer, stampLandingMs: landingMs,
       // an org-merged identity (the engine's usageIdentityGroups): the freshest cache file of the group wins for every id
       usageIdentityGroupsCached: () => (groups ? new Map(groups.map((ids, i) => [`org-${i}`, { accountIds: ids, cache: ids.map((id) => readCache(id)).filter(Boolean).sort((a, b) => (b.fetchedAt || 0) - (a.fetchedAt || 0))[0] || null }])) : []),
-      usage: { refreshViaCliPanel(key) { spawns.push({ t: T, key, mode, stampOnDisk: stampOnDisk(key) }); if (probeMs) T += probeMs; if (mode === 'hang') return new Promise(() => {}); if (mode === 'lie') return Promise.resolve(true); if (mode === 'fail') return Promise.resolve(false); if (mode === 'door') { said[key] = { at: T, outcome: 'write-refused', code: 'identity', door: 'signed-in-as' }; probes[key] = { at: T, ok: false, why: 'refused', door: 'signed-in-as' }; return Promise.resolve(false); } writeCache(byId.get(key), T); delete probes[key]; return Promise.resolve(true); }, panelVerdictFor: (key) => said[key] || null },
+      usage: { refreshViaCliPanel(key) { spawns.push({ t: T, key, mode, stampOnDisk: stampOnDisk(key) }); if (probeMs) T += probeMs; if (mode === 'hang') return new Promise(() => {}); if (mode === 'lie') return Promise.resolve(true); if (mode === 'fail') return Promise.resolve(false); if (mode === 'door') { said[key] = { at: T, outcome: 'write-refused', code: 'identity', door: 'signed-in-as' }; probes[key] = { at: T, ok: false, why: 'refused', door: 'signed-in-as' }; return Promise.resolve(false); } if (mode === 'old') { said[key] = { at: T, outcome: 'old-answer', code: 'old-answer', why: 'the program answered with a figure it already held' }; probes[key] = { at: T, ok: false, old: true, why: 'a figure it already held' }; return Promise.resolve(false); } writeCache(byId.get(key), T); delete probes[key]; return Promise.resolve(true); }, panelVerdictFor: (key) => said[key] || null },
       onMemberReadingFresh: () => { if (wakeThrows) throw new Error('wake threw'); }, log: (l) => logs.push(l), warn: (l) => logs.push('WARN ' + l),
     };
     let loop = createAutoCliLoop(deps);
@@ -307,6 +307,18 @@ ok(decideCliRefresh(null, NOW).length === 0 && decideCliRefresh([{}, null], NOW)
       const rel = await asks6('ok'), cure = await asks6('door');
       console.log(`    r5516 (2) seed ${seed}: asks in 6 h of a burning row, 90 s probes — the release ${rel}, the door's refusal ${cure}`);
       ok(cure >= 1 && cure <= rel, `r5516 (2) A BURNING ROW, seed ${seed}: ${cure} automatic asks in six hours, never more than the release's ${rel} (the mark from the refusal's own moment)`);
+    }
+    // 主开发 r18193 (5) — A READ THAT BROUGHT A FIGURE THE PROGRAM ALREADY HAD (the vendor was asked and refused): the vendor is asked no
+    // more often than behind true answers, over six hours of a burning row — whose estimate drifts from the figure that stays — and of an
+    // idle one; it is no failure (no backoff booked), wakes no pool, and its line says what it was. Red: the loop that reads the figure's own age
+    const AGED = patched('loop-old-by-its-age.js', REAL_LOOP, [["noNew = heldAt > (raw?.fetchedAt || 0);", "noNew = false;"]]);
+    const asksOld = async (loopFile, mode, seed, burning) => { const w = makeWorld({ members: [burning ? slowMember({ minutes: 420 }) : idleRow()], sessions: burning ? [{ on: 'm1', model: 'claude-opus-5-5' }] : [], loopFile, seed }); w.setMode(mode); await run(w, 360); return { n: w.spawns.length, w }; };
+    for (const seed of [5, 11]) for (const burning of [true, false]) {
+      const rel = await asksOld(REAL_LOOP, 'ok', seed, burning), cure = await asksOld(REAL_LOOP, 'old', seed, burning), row = burning ? 'a burning row' : 'an idle row';
+      ok(cure.n >= 2 && cure.n <= rel.n, `r18193 (5) AN OLD ANSWER, seed ${seed}, ${row}: ${cure.n} automatic asks in six hours, never more than behind true answers (${rel.n})`);
+      const st = cure.w.state() || {}, lines = cure.w.logs.filter((l) => /quota refresh m1: no new figure \(.*\[old-answer\]$/.test(l)).length;
+      ok(Object.keys(st.fails || {}).length === 0 && lines === cure.n, `r18193 (5) …no failure booked, each said as what it was (seed ${seed}, ${row})`, J({ fails: st.fails, lines, last: cure.w.logs.slice(-1) }));
+      if (burning) { const red = await asksOld(AGED, 'old', seed, true); ok(red.n > rel.n, `r18193 (5) RED CONTROL, seed ${seed} (paced by the old figure's own age, in a copy): ${red.n} asks in six hours, more than ${rel.n}`); }
     }
   }
 

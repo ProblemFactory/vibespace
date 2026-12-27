@@ -561,6 +561,7 @@ const SESSION_NO_CARD = [
   ["_typedModel", "a model word and a count of turns"],
   ["_undeliveredActs", "a yes or no"],
   ["_unseenAt", "a time in ms"],
+  ["_usageHeard", "usage percents, reset times, account row ids and times"],
   ["_userInputAt", "a time in ms"],
   ["_valuesNotKnown", "a yes or no, or one fixed word"],
   ["_vaultWait", "a time in ms"],

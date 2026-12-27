@@ -289,7 +289,7 @@ export function installUsageMeter(App, ctx = {}) {
     }
     const { target } = this._claudeSelResolved();
     if (btn) btn.classList.add('usage-refresh-spin');
-    const r = await fetchJson('/api/usage/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ account: target }) });
+    const r = await fetchJson('/api/usage/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ account: target, ...(silent ? { silent: true } : {}) }) });   // `silent`: the page's own ask — after an old answer the route paces it as after a true one
     // the pool's own cause, in this person's words, with its door (lane account-reset-door) — never the server's English
     // 主开发 r8244 (3): every refusal in the page's words (its code), with its door; no failure ⇒ not the error colour
     if (r?.error && !silent) { const w = refreshAnswerWords(r, { t, name: this._usageKeyName(target), doorWords: usageDoorWords }); showToast(w.text, { ...(w.type ? { type: w.type } : {}), duration: 9000, ...(w.door ? { action: this._wallDoorAction(w.door, target) } : {}) }); }
@@ -447,13 +447,15 @@ export function installUsageMeter(App, ctx = {}) {
     // corroboration verdict when one exists, and — when the account cannot
     // produce a reading at all — dates the last real one instead of implying
     // it is current. Pure rules live in usage-source.js.
+    // a figure nobody can date (主开发 r18193: src/server/usage-answer.js) names no age: its stored time is only the earliest it can be
+    const undatedHtml = () => `<span title="${escHtml(t('It is not known when this figure was read; it may be old.'))}">${escHtml(t('Not known since when'))}</span>`;
     const sourceLine = (snap, acctId) => {
       if (!snap) return '';
       const src = readingSource(snap.source, { t });
       const corr = corroborationNote(snap.corroborated, { t });
       const login = acctId ? (this._usageLogins || {})[acctId] : null;
       const stale = staleSince(login, snap.fetchedAt, { t });
-      const parts = [escHtml(t('Updated {ago}', { ago: agoText(snap.fetchedAt) }))];
+      const parts = [quotaModel.isUndated(snap) ? undatedHtml() : escHtml(t('Updated {ago}', { ago: agoText(snap.fetchedAt) }))];
       parts.push(`<span class="usage-src" title="${escHtml(src.tip)}">${escHtml(t('via {source}', { source: src.label }))}</span>`);
       if (corr) parts.push(`<span class="usage-src">${escHtml(corr)}</span>`);
       // REAL MONEY, said where the number is read. An account billing paid
@@ -505,7 +507,7 @@ export function installUsageMeter(App, ctx = {}) {
               : `<span class="usage-stat"><span class="usage-stat-label">${t('Resets')}</span> ${when}</span>`);
         }).join('') : `<span class="usage-stat">${escHtml(t('no window reported'))}</span>`;
         const prov = r.sourceLabel ? `<span class="usage-src">${escHtml(t('via {source}', { source: r.sourceLabel }))}</span>` : '';
-        const age = r.fetchedAt ? `<span class="usage-stat">${escHtml(t('Updated {ago}', { ago: agoText(r.fetchedAt) }))}</span>` : '';
+        const age = r.fetchedAt ? `<span class="usage-stat">${quotaModel.isUndated(snap) && r.fetchedAt === snap.fetchedAt ? undatedHtml() : escHtml(t('Updated {ago}', { ago: agoText(r.fetchedAt) }))}</span>` : '';
         return `<div class="usage-session" data-limit-id="${escHtml(r.limitId)}" data-be="${escHtml(backendId)}">
         <div class="usage-session-name">${escHtml(r.label)}</div>
         <div class="usage-session-stats">${wins}${age}${prov}</div>

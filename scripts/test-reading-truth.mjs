@@ -1327,7 +1327,7 @@ console.log('B-6a92 — a conversation in NO pool whose login answers as ANOTHER
         await sleep(3);
         let id = null; try { id = JSON.parse(String(wrote[wrote.length - 1] || '{}')).request_id; } catch { id = null; }
         const pend = id && W.eng._vsuPending && W.eng._vsuPending.get(id);
-        if (pend) { clearTimeout(pend.timer); W.eng._vsuPending.delete(id); pend.raw = null; quiet(() => pend.resolve({ sevenDay: { utilization: u, resetsAt: NB }, fiveHour: null })); }
+        if (pend) { clearTimeout(pend.timer); W.eng._vsuPending.delete(id); pend.raw = { rate_limits: { limits: [] } }; quiet(() => pend.resolve({ sevenDay: { utilization: u, resetsAt: NB }, fiveHour: null })); }
         await quiet(() => p);
         const v = (W.own() || {}).sevenDay || {}, o = (W.ownO() || {}).sevenDay || {};
         got.push(v.utilization === u ? 'V' : o.utilization === u ? 'O' : 'a');

@@ -356,6 +356,9 @@ const capWindowOf = (l) => windowOfKind(l, '7d') || windowsOf(l).find((x) => x &
 function bucketInstant(b, { scopedAt = null, fileAt = null } = {}) {
   return posNum(b && b.measuredAt) ?? posNum(b && b.asOf) ?? posNum(scopedAt) ?? posNum(fileAt) ?? null;
 }
+/** Is a reading's newest figure one whose time nobody knows (`undatedAt`, src/server/usage-answer.js writeOldAnswer)? The mark names the
+ *  file's time it was laid at, so it ends by itself with the next figure the file takes */
+function isUndated(obj) { const at = posNum(obj && obj.undatedAt); return !!at && at === posNum(obj.fetchedAt); }
 function lanesOfReading(obj) {
   if (!obj || typeof obj !== 'object') return [];
   const { typed, cap } = laneNamer(obj);
@@ -2099,7 +2102,7 @@ module.exports = {
   // windows
   windowState, windowRemaining, minutesOf,
   // the display verdict + the proving spawn's question (lane reset-unproven)
-  windowDisplay, memberProofState, withResetClaim, lanesOfReading, bucketInstant, laterInstant, lanesMeasured, laneOfBucket, laneOfLimit, statedLanesOf, markRefused, markGuessed, keepRefusals, putBackLanes, markStated, carryStamps, laneText, isLaneKey, resetsSeen, resetsSeenLanes, RESET_SEEN_MIN_DROP,
+  windowDisplay, memberProofState, withResetClaim, lanesOfReading, bucketInstant, isUndated, laterInstant, lanesMeasured, laneOfBucket, laneOfLimit, statedLanesOf, markRefused, markGuessed, keepRefusals, putBackLanes, markStated, carryStamps, laneText, isLaneKey, resetsSeen, resetsSeenLanes, RESET_SEEN_MIN_DROP,
   // accessors
   limitsOf, windowsOf, windowOfKind, planLimit, limitFor, applicableLimits, limitNamesModel,
   remaining, deadline, bucketReport, countingWindows, isBudgetKind, bucketCounts,

@@ -224,6 +224,10 @@ function createAutoCliLoop(d) {
    *  read waited a whole cadence from it): the row's own probe record (accounts noteProbe — persisted by the accounts store, a restart
    *  keeps it; a read that writes clears it) carries the door's code. → that moment, or 0 */
   const pressAt = (a) => (a && a.probe && a.probe.door && Number.isFinite(Number(a.probe.at)) ? Number(a.probe.at) : 0);
+  /** 主开发 r18193 (5) — A READ THAT BROUGHT A FIGURE THE PROGRAM ALREADY HAD (the row's own probe record, `old`): the vendor was asked, so the
+   *  row waits from that moment as after a true reading; the reading itself keeps its true time. → that moment, or 0. The tick's third
+   *  outcome (`old` below): no failure is booked, no bucket bought, no pool woken, and its line says so */
+  const oldAt = (a) => (a && a.probe && a.probe.old && Number.isFinite(Number(a.probe.at)) ? Number(a.probe.at) : 0);
   const { attempts, fails, projReads, said } = st;
   const jitter = 1 + rand() * 0.4; // per-boot 45–63min active-burn cap
   // AN UNPROBEABLE ACCOUNT (lane auto-cli-oat-unprobeable): true ⇒ skipped with no attempt and no failure; what the
@@ -344,7 +348,8 @@ function createAutoCliLoop(d) {
       // they stand then (src/run-reads.js READ AHEAD); files that do not answer: no pick is made, no usage read this tick
       const looked = await tickReads.ahead(() => {
       now = Math.max(now, clock());   // the segment's instant: never before the stamps clamped above
-      for (const a of (d.accounts.decisionList({ since: factsSince }).accounts || [])) {
+      const rows = d.accounts.decisionList({ since: factsSince }).accounts || [], heldFrom = new Map(rows.map((a) => [a.id, oldAt(a)]).filter(([, at]) => at));
+      for (const a of rows) {
         if (probeEligibility(a) === SIGNIN_UNKNOWN) continue;   // no attempt, no failure, nothing said (a skipped probe costs nothing)
         if (a.type !== 'subscription' || a.pooled || capsOf(a.backend).quotaProbe !== 'cli-usage' || unprobeable(a, now) || !d.autoCliReady(a.id)) continue; // auto-cli spawns `claude -p /usage` — claude accounts only, an account the probe cannot PROVE is never sent (oat-only / no login — unprobeable, lane auto-cli-oat-unprobeable), and NOT READY IS NOT FAILED (autoCliReady, 2026-09-08)
         if (typeof d.accounts.leavingOf === 'function' && d.accounts.leavingOf(a.id)) continue;   // r18363: nor anything for a row on its way: it goes, or its folder's sign-in is not known to be its own
@@ -393,6 +398,10 @@ function createAutoCliLoop(d) {
         // ONE attempt clock for both schedulers (lastMemberReadAt, 2026-09-08); pj = the estimator's PROJECTION (B-f69c ③):
         // a crossing before the next scheduled read asks this same rung now — once per BUCKET (projLabel/projResetsAt vs projReads, quota r2)
         list.push({ key: a.id, fetchedAt: raw?.fetchedAt || 0, ownFetchedAt, lastAttemptAt: Math.max(...mem.map((x) => Math.max(attempts.get(x) || 0, d.lastMemberReadAt(x) || 0))), estDriftPct: dr.triggerDrift, activeBurn: dr.moved, drift: dr.drift, rolled: dr.rolled, projCrossInMs: pj ? pj.inMs : null, estBurnPtPerMin: pj ? pj.burnPtPerMin : 0, projLabel: pj ? pj.label : null, projResetsAt: pj ? (pj.resetsAt || 0) : 0, projReads: reads, projReadCrossAt: lastBoughtInstant(reads), pj, mem });
+        // …no new figure since (r18193 (5)): by its age alone, from that moment — an estimate over the old figure's drift, and a crossing it
+        // projects, would ask again at the attempt floor, where a true reading ends both
+        const heldAt = Math.max(0, ...mem.map((x) => heldFrom.get(x) || 0)), noNew = heldAt > (raw?.fetchedAt || 0);
+        if (noNew) Object.assign(list[list.length - 1], { fetchedAt: heldAt, ownFetchedAt: Math.max(ownFetchedAt, heldFrom.get(a.id) || 0), estDriftPct: 0, projCrossInMs: null });
       }
       });
       if (!looked.ran) return;   // said by the lane, once
@@ -419,10 +428,11 @@ function createAutoCliLoop(d) {
         // A FAILED PROBE NAMES ITS REASON (lane auto-cli-oat-unprobeable): the probe door's verdict for THIS attempt (stamped
         // after this tick's clock) — its class and the CLI's first line, scrubbed there (probeWhyText again here: the ONE
         // scrub, idempotent)
-        let failWhy = '';
-        if (!ok) { try { const pv = d.usage.panelVerdictFor?.(key); if (pv && pv.at >= now && pv.why) failWhy = `${probeWhyText(pv.why)} [${pv.code || pv.outcome || 'failed'}]`; } catch { } }
+        let failWhy = '', old = false;
+        if (!ok) { try { const pv = d.usage.panelVerdictFor?.(key); old = !!pv && pv.at >= now && pv.code === 'old-answer'; if (pv && pv.at >= now && pv.why) failWhy = `${probeWhyText(pv.why)} [${pv.code || pv.outcome || 'failed'}]`; } catch { } }
         fails.set(key, ok ? 0 : (fails.get(key) || 0) + 1);
         if (doorMark(key, ok, now)) fails.delete(key);   // r5481 (3): no failure
+        if (old) fails.delete(key);
         // a successful read BUYS its bucket's window: a projection read, or ANY read taken while the bucket's crossing is inside
         // the projection window (quota r3 — it is the same number) — never asked again before that window resets. A failed read
         // bought nothing (the failure backoff paces its retry). Written under every id of the identity (quota r3).
@@ -435,7 +445,7 @@ function createAutoCliLoop(d) {
         const afterLanded = await saveState(d.dataDir, st, warn, d.storeWriter, landingMs);
         if (afterLanded !== true) { if (!afterUnlanded) { afterUnlanded = true; warn(`[auto-cli] quota refresh ${key}: its backoff and bought bucket did NOT reach the disk — a restart now would lose them (the stamp on disk still paces the next ask); said once until one lands`); } } else afterUnlanded = false;
         if (ok) { try { d.onMemberReadingFresh(key, 'auto-cli refresh'); } catch (e) { warn(`[auto-cli] reading wake failed for ${key}: ${e.message}`); } } // the THIRD producer of a fresh reading takes the SAME edge (2026-09-08: its 02:31:43 success changed nothing) — AFTER the bookkeeping (quota r3)
-        log(`[auto-cli] quota refresh ${key}: ${ok ? 'ok' : 'failed'} (${why || '?'}; ${it?.drift == null ? (it?.rolled ? 'no drift control — the reading\'s window already reset' : 'no drift control') : `drift ${Math.round(it.drift)}pt`}${it?.pj ? `; ${it.pj.label} crosses its ${it.pj.line}% line in ~${Math.max(1, Math.round(it.pj.inMs / 60e3))} min at ${it.pj.pctPerMin}%/min` : ''})${failWhy ? ` — ${failWhy}` : ''}`);
+        log(`[auto-cli] quota refresh ${key}: ${ok ? 'ok' : old ? 'no new figure' : 'failed'} (${why || '?'}; ${it?.drift == null ? (it?.rolled ? 'no drift control — the reading\'s window already reset' : 'no drift control') : `drift ${Math.round(it.drift)}pt`}${it?.pj ? `; ${it.pj.label} crosses its ${it.pj.line}% line in ~${Math.max(1, Math.round(it.pj.inMs / 60e3))} min at ${it.pj.pctPerMin}%/min` : ''})${failWhy ? ` — ${failWhy}` : ''}`);
         (d.metric || global.__vsMetric)?.('auto-cli-refresh-ms', 0);
       }
     } catch (e) { warn('[auto-cli] tick failed: ' + e.message); }

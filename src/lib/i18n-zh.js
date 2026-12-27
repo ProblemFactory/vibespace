@@ -20194,4 +20194,11 @@ export default {
   "Open the terminal and answer there": "打开终端并在那里回答",
   "it went on": "它已继续运行",
   "its program ended": "它的程序已结束",
+  "{name}: Anthropic gave no new figure just now; the one shown is from {time}.": "{name}：Anthropic 这次没有给出新的用量，显示的是 {time} 的数字。",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
+  "{name}: no figure that is certainly new came back; the one shown is from {time}.": "{name}：这次没有拿到能确定是新的用量，显示的是 {time} 的数字。",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
+  "{name}: no figure that is certainly new came back.": "{name}：这次没有拿到能确定是新的用量。",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
+  "{name}: it is not known when the figure shown was read; it may be old.": "{name}：显示的数字不确定是什么时候的，可能是旧的。",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
+  "It is not known when this figure was read; it may be old.": "这个数字不确定是什么时候的，可能是旧的。",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
+  "Not known since when": "不确定是什么时候的",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
+  "The last read brought no new figure: Claude Code answered with one it already had.": "上次读取没有拿到新的用量：Claude Code 给的是它已有的数字。",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
 };

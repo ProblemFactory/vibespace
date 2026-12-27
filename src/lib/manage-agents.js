@@ -830,6 +830,7 @@ export function acctProbeNote(a) {
   // lane pool-silent-members R3: the token IS in its folder, but the panel prints no quota line for it (measured 10-26 → 10-28)
   if (el === 'unprobeable:oat-folder-no-panel') return { text: t('Long-lived token in its folder: claude {cli} prints no quota lines for it — refreshes when a session uses it', { cli: String((a.oatCli && a.oatCli.cli) || '?') }), at: 0 };
   const p = a.probe;
+  if (p && p.old && Number(p.at) > 0) return { text: t('The last read brought no new figure: Claude Code answered with one it already had.'), at: Number(p.at) };   // 主开发 r18193 (5): no failure, and not «read»
   if (a.probeEligibility === 'probeable' && p && p.ok === false && p.why) return { text: t('Last probe failed: {why}', { why: String(p.why) }), at: Number(p.at) || 0 };
   return null;
 }
@@ -2583,6 +2584,7 @@ export function installManageAgents(App, ctx = {}) {
     // countdown moved under the donut it describes (every donut carries its
     // own now), and the min-width stays so the donut columns stay aligned.
     // a MARK: m / h in every language (page-time's mark — the owner's h/d); its title keeps the sentence («Last refreshed {n} min ago»)
+    const undated = quotaModel.isUndated(u);   // nobody knows since when (主开发 r18193): no age, a mark of its own
     const ageLabel = age != null && age > 5 ? durationMark(age * 60000, { hoursFrom: 100, daysFrom: Infinity }) : '';
     // Narrow-width companion (rail panel, 2.179.1): the donut cluster is
     // ~100px and doesn't shrink — below ~340px a container query swaps it for
@@ -2622,7 +2624,7 @@ export function installManageAgents(App, ctx = {}) {
     // r8321 (3): A GUESSED MARK SAYS SO ON THE ROW — a short «guessed» beside the rings, each guessed limit's sentence in its title
     const guessLines = buckets.map(([l, , , bx, , , words]) => guessText(bx, { t, name: words || l })).filter(Boolean);
     const guessHtml = guessLines.length ? `<span class="acct-usage-guess" title="${escHtml(guessLines.join(' · '))}">${escHtml(t('guessed'))}</span>` : '';
-    const ageTitle = [age != null ? t('Last refreshed {n} min ago', { n: age }) : '', etaTitle, probeLine, unreadLine].filter(Boolean).join(' · ');
+    const ageTitle = [undated ? t('It is not known when this figure was read; it may be old.') : age != null ? t('Last refreshed {n} min ago', { n: age }) : '', etaTitle, probeLine, unreadLine].filter(Boolean).join(' · ');
     // PAID OVERAGE (design §1.4 + D3): this roster is where the owner picks a
     // switch target, and an overage member's donuts are the friendliest ones on
     // the row while every token it serves is billed pay-per-use.
@@ -2634,7 +2636,7 @@ export function installManageAgents(App, ctx = {}) {
     // a window spent for it, so this row's donuts stay the friendliest ones here.
     const scc = spendControlChip(spendControlState(u), { t });
     const ovHtml = scc ? `<span class="acct-usage-overage" title="${escHtml(scc.tip)}">${escHtml(scc.label)}</span>` : '';
-    return `<span class="acct-usage">${parts.join('')}${unreadHtml}${guessHtml}<span class="acct-usage-age" title="${escHtml(ageTitle)}"><span>${ageLabel}</span></span>${nextLabelHtml(next)}</span>${ovHtml}${mini}`;
+    return `<span class="acct-usage">${parts.join('')}${unreadHtml}${guessHtml}<span class="acct-usage-age" title="${escHtml(ageTitle)}"><span>${undated ? '?' : ageLabel}</span></span>${nextLabelHtml(next)}</span>${ovHtml}${mini}`;
   },
   // Re-spell every per-account countdown under `root` from its stamped instant
   // and re-mark the soon rows — the 30 s tick's body; the clock is a parameter
@@ -2693,7 +2695,7 @@ export function installManageAgents(App, ctx = {}) {
       // sections at all; a COLLAPSED accordion's section holds no rows) used to
       // be dropped entirely — the Anthropic call was made, the click "worked",
       // and the user saw zero evidence anything failed.
-      const unreported = [];
+      const unreported = [], oldTold = [];
       // lane account-reset-door: refusals the POOL names (a code) — ONE sentence per cause, its count, its door
       const walled = [];
       const labelOf = (tg) => {
@@ -2714,21 +2716,23 @@ export function installManageAgents(App, ctx = {}) {
         const row = rowOf(tg);
         if (!row || !row.isConnected) { // no row to write on — collect for the summary
           const m = msgOf();
-          if (m && !r?.wall) unreported.push(`${labelOf(tg)}: ${m}`);
+          if (m && r?.code === 'old-answer') oldTold.push(m);   // no failure: said as it is
+          else if (m && !r?.wall) unreported.push(`${labelOf(tg)}: ${m}`);
           return;
         }
         row.querySelector('.acct-refresh-err')?.remove();
         row.querySelector('.acct-refresh-note')?.remove();
-        const msg = msgOf();
+        const msg = msgOf(), noNew = r?.code === 'old-answer';   // 主开发 r18193: Claude Code answered with a figure it already had — no failure, and the row may show more than before
         if (msg) {
           const err = document.createElement('span');
           err.className = 'acct-refresh-err usage-warn';
           err.textContent = '⚠ ' + msg;
+          if (noNew) { err.className = 'acct-refresh-err'; err.textContent = msg; }
           err.title = msg;
           (row.querySelector('.acct-key-main') || row).appendChild(err);
           // B-5e0d: a machine login's ⟳ the law refused may still have brought its sessions' PASSIVE reading (merged by the
           // route) — that row's usage cell repaints under its error; every other refusal leaves the cell as it was
-          if (!(tg.body.host && !tg.body.account && r && r.error)) return;
+          if (!noNew && !(tg.body.host && !tg.body.account && r && r.error)) return;
         }
         // Success → repaint just this row's usage cell from fresh data (a
         // full refresh() here would wipe the other rows' inline errors).
@@ -2745,7 +2749,7 @@ export function installManageAgents(App, ctx = {}) {
         // B-855a: which RUNG answered (the account's own isolated /usage panel
         // or a live session's CLI) and whether the identity was VERIFIED —
         // on the cell's tooltip always, as an inline note when it was not
-        if (r?.rung) {
+        if (r?.rung && !noNew) {
           const rungLabel = r.rung === 'control' ? t('a live session') : t('this account\u2019s own /usage panel');
           const verified = r.identityVerified === true;
           const head = verified ? t('Refreshed via {rung} · identity verified', { rung: rungLabel }) : t('Refreshed via {rung} · identity not verified', { rung: rungLabel });
@@ -2766,6 +2770,7 @@ export function installManageAgents(App, ctx = {}) {
       })());
       await Promise.allSettled(jobs);
       for (const g of groupWalls(walled, { t })) showToast(g.text, { type: 'error', duration: 10000, action: this._wallDoorAction?.(g.door) });
+      if (oldTold.length) showToast(oldTold.slice(0, 4).join(' · ') + (oldTold.length > 4 ? ' …' : ''), { duration: 9000 });
       if (unreported.length) {
         showToast(t('Quota refresh failed for {n} target(s): {details}', { n: unreported.length, details: unreported.slice(0, 4).join(' · ') + (unreported.length > 4 ? ' …' : '') }), { type: 'error', duration: 10000 });
       }

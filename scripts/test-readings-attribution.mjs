@@ -3881,7 +3881,7 @@ esac
     w.endTurn();   // the turn pin from ① would otherwise answer before the shadow is consulted (a pin outlives a re-point until the turn ends)
     const capE = quiet(); w.reading(0.2, { resetsAt: SPARE_WIN }); capE.done();
     const nowS = Math.floor(Date.now() / 1000);
-    const payload = { rate_limits: { five_hour: { utilization: 0.31, resets_at: nowS + 3600 }, seven_day: { utilization: 0.2, resets_at: SPARE_WIN } } };
+    const payload = { rate_limits: { five_hour: { utilization: 0.31, resets_at: nowS + 3600 }, seven_day: { utilization: 0.2, resets_at: SPARE_WIN }, limits: [] } };   // `limits`: a reply of the vendor's (without it: src/server/usage-answer.js)
     w.session.pty = { write(line) { let req = null; try { req = JSON.parse(line); } catch { } const pend = req && w.eng._vsuPending.get(req.request_id); if (!pend) return; w.eng._vsuPending.delete(req.request_id); clearTimeout(pend.timer); pend.raw = payload; pend.resolve(ClaudeCodeAdapter.parseGetUsageResponse(payload)); } };
     const capF = quiet(); const d3 = await w.eng.probeUsageForAccountKey(w.SPARE, { detailed: true }); capF.done();
     ok('§19 ⑤ …once a reading has ENDED the shadow the session is asked, answers, and the detailed verdict says verified (its window matches Account B\'s established window)',

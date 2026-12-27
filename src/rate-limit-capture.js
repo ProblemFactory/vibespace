@@ -447,6 +447,7 @@ function captureRateLimitEvent({ cacheDir, key, identityIds, ownIds = null, ev, 
     for (const id of ids) {
       try { const c0 = usageWriteMod().readCacheJson(fileFor(id)), c = c0 || {}; if (id === key) { ownFile = c; ownHad = !!c0; } if ((Number(c.fetchedAt) || 0) > baseAt) { baseAt = Number(c.fetchedAt) || 0; base = c; baseId = id; } } catch { }
     }
+    const spreadFrom = base && baseId !== key ? base : null;   // applyTo changes copies: what this event does not state keeps that file's time (r18190 (4))
     const cache = applyTo(base ? { ...base } : {}, ownFile);
     // B-6a92 (主开发 r5302 / r5326, a must) — A ROW's IDENTITY IS NEVER COPIED FROM A SIBLING THAT IS NOT ITS OWN ACCOUNT: keepOwnIdentity
     // (above), the ONE rule this capture and the limit banner's write share. Readings, limits and the window bookkeeping as before
@@ -487,7 +488,7 @@ function captureRateLimitEvent({ cacheDir, key, identityIds, ownIds = null, ev, 
     // r3200: overage is STATED by this event's own fields only — the object above spreads the freshest sibling's copy
     const overageStated = !!(ev.overage && Object.values(ev.overage).some((v) => v !== undefined));
     const w = usageWrite.writeCacheObject({
-      cacheDir, key, obj: cache, measuredAt: now,
+      cacheDir, key, obj: cache, measuredAt: now, spreadFrom,
       source: reading ? (source || 'rate-limit-event') : null, familyOf, backend: 'claude', passiveAnswer: passive, stated, refused, refusalMarks, overageStated, guessMarks, ownAfter,   // L3: a reading's word is its request's instant
     });
     if (!w.ok) return { ok: false, dead, wroteReading: false, error: usageWrite.refusalWords(w, key) };   // r12999: the refusal worded for a journal (its callers print it), never the returned why

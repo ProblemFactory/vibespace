@@ -1304,6 +1304,7 @@
 - (2026-12-26) A CONVERSATION'S START WROTE ITS BROWSER FILES ON THE LOOP (row B-f36a): one write on a slow disk held the hub 3.4 s. 不变量 = a start awaits its files off the loop, by a bound; past it NO browser is named, never the shared one; what waits asks again ⇒ «THE BROWSER FILES OF A START»
 - (2026-12-27) A WAIT OF 400 TURNS OF THE LOOP WAS OVER BEFORE THE DISK HAD ANSWERED ONE READ (主开发 r18391, a hosted run): test-known-picture red twice over a right product. 不变量 = a suite waits for the answer, by scripts/lib/disk-answers.mjs ⇒ «TWO SCENES THAT DID NOT FORM»
 - (2026-12-27) A PICKED PROFILE WAS LOST WHERE A START'S DISK DID NOT ANSWER (row B-d63b; by reading): the pick stood in the record alone, and an end took the record. 不变量 = what a start decided is written for its CONVERSATION at the start ⇒ «THE PICK THAT WENT WITH THE RECORD»
+- (2026-12-27) AN OLD USAGE FIGURE WAS STAMPED «JUST READ» (主开发 r18190): refused by the vendor, Claude Code answers a usage ask with what it holds, and says nothing of it. 不变量 = a figure the vendor did not give in this very ask is never dated now, and proves nothing ⇒ «AN OLD ANSWER»
 
 ## A WINDOW'S ANSWER WAS MADE IN THE TURN OF ITS READING (row B-88e9, 主开发 r18380, lane lg-vault-file, 2026-12-27)
 
@@ -1365,6 +1366,27 @@ GATE: scripts/test-search-live-portions.mjs (cards that count who looks at them,
 **What this does not do.** A row whose request id meets a cold row's hash is still compared by one short read in place (`_rowAt`): a copy sent again of a row older than the hot window. Rows of a paired machine appended by a commit are owed from that commit's end, not from each append: until then no reader has them, as before. A rewritten month whose rebuild keeps failing holds the automatic pools while a row of it is owed, until one lands (tried again ever more rarely). A rate learned before the rows were owed keeps its ten minutes, as ever.
 
 **Pins.** test-ledger-look-aside (every synchronous call on the folder counted: none, against the other road; a listing that does not come; an append half written, before and during the look; a commit, whole and stopped half way; a reader between two slices; a rewritten month by both roads; slices of any size; a figure asked meanwhile; looks that fail while a row is owed; a month that cannot be read, one that cannot be opened; a commit's cap, a rewritten month, a lift in the middle of a pass; another file under the same name; two stops of one pool; a long landing; twenty-two cut copies red), test-pool-pass-reads (what met the gate is decided as asked; who waits before an automatic continue, and who does not; three cut copies red), test-anchor-sweep-reads ⑪ (two), test-usage-window-partial ⑨ (the real route; one), test-usage-trim §7, test-ledger-boot-load ①③⑤, and the measured census: its 93 rows of a reader lost the listing and the two sizes, eight of them the open and the read of this month's new bytes too — test-record-reads (a cut copy that asks a month's size on the loop again is red) and test-look-reads.
+
+## AN OLD ANSWER IS NEVER DATED NOW (主开发 r18190 / r18193 / r18196, lane bl-accounts, 2026-12-27)
+
+**What happened.** A person presses ⟳ because the number looks wrong. The hub asks Claude Code: a running chat (`get_usage`), else `claude -p /usage`. Claude Code asks the vendor. When the vendor refuses, the program answers all the same, with what it holds: the figures its own process last heard with a turn, or the last answer it stored, up to an hour old. It says success, and no word of the age. The hub stamped both «just now» and laid them over newer figures; the pool decides by those ages.
+
+**How it is told** (`src/server/usage-answer.js`; 主开发 measured 2.1.358 offline, 21 cases, every figure made up). The first that speaks:
+1. THE PROGRAM'S STORE, `cachedUsageUtilization` in the settings file, with its time. These figures stored at or after the start of the ask are the vendor's, now, on a chat as on the panel.
+2. Stored before it: dated then. Under a minute old the program answers without asking: true to the minute. Older: the vendor was asked and gave nothing.
+3. The field `limits` with figures the store does not hold: the vendor's (the program does not write a store under a minute old).
+4. The two plan windows and none of the vendor's other fields: the process's own memory of its last turn, dated by what this chat last heard on this row.
+5. Else NOT KNOWN. A true reply without `limits` looks exactly like an old one: only the store's time parts them, so where the settings file cannot be read nothing is guessed.
+
+**Whose it is.** Every chat of the machine writes ONE store, under the machine's own name, whatever account it runs on. The hub notes at each ask of its own the time the store was left with and the row it was asked for. A figure nobody noted counts only where its week is this row's own established one and no other row stands on it; «cannot be compared» is a no.
+
+**What an old answer writes.** Each window with its own time, over nothing newer (the merge). It states no limit (`stated: []`): it settles no «I reset this», ends no refusal, wakes no pool, proves no identity. One of unknown time is written only where it is ahead of the stored window, a moment after it, and marked `undatedAt`; the page says «not known since when», the estimator learns no rate from it, and the mark ends with the next figure.
+
+**What the press says.** `code: 'old-answer'` with `old: {kind, at}`: the vendor gave no new figure · no figure that is certainly new came back · it is not known when the shown one was read; no error colour. The press ends there: the likeliest cause is the vendor's wait, which the program keeps in its own memory, and a second program would ask straight into it. The next press on that row begins at the panel, until a figure told later stands there, or a restart. The minute's pause counts an old reply as a true one; so does the page's own ask, and the automatic read (`probe.old` in the account's record).
+
+**Beside it, the same law.** (a) A report that names one window dates that one alone: where one login has two rows, the capture and the limit banner spread the fresher row's file, and an hour-old week was dated now (`spreadFrom`, src/usage-cache-write.js). (b) A paired machine's report is dated by its own time (`lateBy`, src/record-lateness.js): up to half an hour late counts as live, and was dated at its arrival. (c) `get_usage` counts percents: a window at 1 %, right after its reset, was read as 100 %, because «over 1 = percents» was guessed from the number.
+
+**Gates.** test-usage-answer (each with its red), test-auto-cli-refresh r18193 (5).
 
 ## A STATUS LINE PAINTED AGAIN IS NO NEW READING (row B-168d, 主开发 r18082 / r18088 / r18160, lane bl-accounts, 2026-12-26)
 

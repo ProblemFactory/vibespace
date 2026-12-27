@@ -24,7 +24,7 @@
 const fs = require('fs');
 const RR = require('./run-reads.js'); // B-403e: one ask per file of the mount per synchronous run
 const path = require('path');
-const { resetLanded, withOwnAbsence } = require('./quota-model.js');
+const { resetLanded, withOwnAbsence, isUndated } = require('./quota-model.js');
 const UP = require('./usage-predict.js');   // whether a source's projection may be drawn / read by the pool (usage-predict)
 const { evictIdle, cacheRow, ESTIMATOR_LINES_MAX_BYTES, ESTIMATOR_LINES_IDLE_MS, ESTIMATOR_LIVE_MAX_BYTES } = require('./cache-bounds.js'); // PURE (B-9428)
 
@@ -1673,6 +1673,7 @@ function sweepAnchorGroup({ identityKey, group, anchors, estimator, costBetween,
   // extractPairs voids pairs touching it (both sides of the gap).
   let dark = [];
   try { dark = darkHosts ? darkHosts(allIds) || [] : []; } catch { dark = []; }
+  if (isUndated(cache)) dark = [...dark, 'undated'];   // a figure of unknown time teaches no rate either (主开发 r18190): the cost beside it is another span's
   // B-574d (主开发 r15081): THE RELEARN IS ASKED WHEN THE LINE IS ON DISK — the estimator learns from the FILE. Asked at the queue it would
   // fold the old bytes as if the new pair were in them; a write that failed asks nothing (the line is written again, then it is asked)
   const recorded = !!anchors.maybeRecord({ identityKey, accountId: group.accountId, cache, costSince, calib, accountIds: allIds, dark, landed: () => estimator.invalidate(identityKey) });

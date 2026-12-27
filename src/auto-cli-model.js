@@ -143,7 +143,8 @@ function probeRecordOf(raw) {
   const why = probeWhyText(raw.why);
   // B-6a92 (主开发 r5516 (1)): the door's refusal code rides the record (a short code, never words) — the auto-cli loop paces on it
   const door = typeof raw.door === 'string' && /^[a-z-]{1,40}$/.test(raw.door) ? raw.door : null;
-  return why ? { at, ok: false, why, ...(door ? { door } : {}) } : null;
+  // `old` (主开发 r18193 (5)): the read was answered, with a figure the program already had — no failed probe, and never «read well»
+  return why ? { at, ok: false, why, ...(door ? { door } : {}), ...(raw.old === true ? { old: true } : {}) } : null;
 }
 
 module.exports = { SIGNIN_UNKNOWN, PROBEABLE, OAT_NO_PROFILE, CLI_UNMEASURED, OAT_NOT_IN_FOLDER, OAT_FOLDER_NO_PANEL, NO_LOGIN, PROBE_ELIGIBILITY, OAT_KINDS, PROFILE_SCOPE, NOT_PROBED_SAY_MS, WHY_MAX, probeEligibility, isUnprobeable, notProbedWords, probeWhyText, panelAnswerClass, probeFailWhy, probeRecordOf };

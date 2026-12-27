@@ -42,6 +42,17 @@ function machineOauthAccount(home = process.env.HOME || '') {
   } catch { return null; }
 }
 
+/** THE PROGRAM'S OWN STORE OF THE VENDOR'S LAST ANSWER (主开发 r18190 / r18193, src/server/usage-answer.js): Claude Code keeps it with its
+ *  time in the settings file it runs with (`cachedUsageUtilization`), and answers a usage question out of it. Read off the loop, that one
+ *  field alone. `dir` = the folder of that file; none = where a program of this machine keeps it. → {at: ms, utilization: the vendor's own
+ *  body}, at 0 = the file holds none | null = the file was not read (not there, torn): nothing is known of it */
+async function programUsageStore(dir = null) {
+  try {
+    const s = JSON.parse(await fs.promises.readFile(path.join(dir || process.env.CLAUDE_CONFIG_DIR || process.env.HOME || '', '.claude.json'), 'utf8')).cachedUsageUtilization;
+    return s && Number(s.fetchedAtMs) > 0 && s.utilization && typeof s.utilization === 'object' ? { at: Number(s.fetchedAtMs), utilization: s.utilization } : { at: 0, utilization: null };
+  } catch { return null; }
+}
+
 /** THE RING's ONE QUEUE (B-574d, lane bl-accounts, 主开发 r15071): a record is QUEUED, in order, and the store writer's thread appends
  *  it, synced (src/device-audit.js journal, THE ONE APPENDER) — before, each was a mkdir, a stat and an append (a rename at the bound)
  *  on the hub's loop. The ring is that thread's too. A hard kill loses the records queued since the last landed append (the writer's
@@ -98,4 +109,4 @@ function loginOfAccount(name, { accounts = null, dir = null } = {}) {
   return d ? machineOauthAccount(d) : null;
 }
 
-module.exports = { appendProbeLog, readProbeLog, machineOauthAccount, loginOfAccount, clip, FILE, MAX_BYTES, RAW_CAP, ERR_CAP };
+module.exports = { appendProbeLog, readProbeLog, machineOauthAccount, programUsageStore, loginOfAccount, clip, FILE, MAX_BYTES, RAW_CAP, ERR_CAP };
