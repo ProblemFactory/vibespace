@@ -114,7 +114,7 @@ console.log('— health facts on the attach path (round 4)');
     const applyAt = cvSrc.indexOf('this._applyInitHealth(initFrameOf(msg), { replay: this._loadingHistory });');
     const deferAt = cvSrc.indexOf("if (!this._loadingHistory && (this._teleported || (!this._pinned && this._windowEnd < this._total)))");
     ok('WIRING: ChatView applies it ONCE per record and ABOVE the "viewing history" deferral — below it, a mid-session respawn\'s frame is dropped outright for a reader who happens to be scrolled back',
-      applyAt > 0 && deferAt > 0 && applyAt < deferAt && (cvSrc.match(/_applyInitHealth\(/g) || []).length === 3, { applyAt, deferAt });
+      applyAt > 0 && deferAt > 0 && applyAt < deferAt && (cvSrc.match(/_applyInitHealth\(/g) || []).length === 4, { applyAt, deferAt });   // …and where a live record ARRIVES (_onLiveOp, 主开发 r18307), the status's, the method's own line
   }
   ok('WIRING: the ONE method is the only caller of setInitHealth, and it refuses BOTH a falsy frame (ABSENT ≠ CLEAN) and a REPLAY (a replayed record is not news) — enforced at the call site, not just in the doc',
     /_applyInitHealth\(frame, \{ replay = false \} = \{\}\) \{\s*\n\s*if \(!frame \|\| replay\) return;\s*\n\s*this\._statusBar\.setInitHealth\(initHealthIssues\(frame\)\);/.test(cvSrc)

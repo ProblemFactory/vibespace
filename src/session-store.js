@@ -2318,7 +2318,7 @@ class SessionMessages {
     // may have lost every earlier process
     const norm = this._session && this._session._normalizer;
     const totalCost = costShown(costResume(norm && typeof norm.costState === 'function' ? norm.costState() : null, msgs));
-    if (!lastUsage && !model) return null;
+    if (!lastUsage && !model && !initFrame) return null;   // …nor thrown away where nothing was answered yet (主开发 r18307)
     return {
       model, ...(lastAsked ? { lastAsked } : {}), lastUsage, contextWindow, total_cost_usd: totalCost, slashCommands, permissionMode, // lastAsked: the newest turn's asked model where its record states one (lane fable-52-cli-321 rounds 14–15)
       initFrame, // the widened claude init facts (§2.6): terminal-bound commands, memory dirs, health — null on every other harness / older CLI

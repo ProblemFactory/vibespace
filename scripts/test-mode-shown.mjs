@@ -9,7 +9,8 @@
 //      (a jump to the tail, a rebuild on its way); one replayed out of history (a page-up, a jump, a rebuild, a resume) moves nothing. A rebuild that
 //      waits holds a status older than a word that comes meanwhile: the word is written into it (主开发 r15787)
 //      A start whose record says what the one before it said has no record on a page (主开发 r18270): the hub says its mode as a press's yes, behind every
-//      start's record; this page and one of the version before show it, and say nothing about it
+//      start's record; this page and one of the version before show it, and say nothing about it. What its frame says (a tool that failed, the folders of
+//      its memory) an open page takes where the one card ARRIVES, for no later record brings it (主开发 r18307)
 //   ③ THE HUB. An attach's status took the mode from the FIRST init record it met at the head of the history: the mode the run was started in. The
 //      hub's own copy says the mode in force (every init and every confirmed press moves it), a view with none takes the NEWEST init
 // The bar's status door, its way back and the menu's own press, the view's class with its roads for an op, a jump to the tail, a rebuild and a resume, and
@@ -48,12 +49,15 @@ const page = (Bar, View = Product, name = 'w1') => {
   const nothing = Object.fromEntries(['_applyLiveMeta', '_trace', '_judgeLostSends', '_hideTyping', '_turnSeqNote', '_syncReviewAvailability', '_noteEndedForkOf', '_noteRecordKind', '_resetGapAfterJump', '_noteUserNav', '_forceScrollToBottom', '_modeArgsSay'].map((k) => [k, () => { }]));
   const v = Object.assign(Object.create(View.proto), View.words((x) => said.push(x)), nothing, { sessionId: 's1', _statusBar: bar, _loadingHistory: false, _pinned: true, _normEpoch: 'e1', _seqEpoch: 'e1', _lastSeq: 0,
     _messages: [], _elements: new Map(), _renderedMsgIds: new Set(), _total: 0, _windowStart: 0, _windowEnd: 0, _messageList: { querySelectorAll: () => [] }, _scrollBtn: { classList: { remove() { } } },
-    _renderers: { renderSystemMsg: () => ({ el: null, sideEffect: {} }) }, _readerActs: () => [], _beginHistoryLoad: () => () => { }, _setPinned: (x) => { v._pinned = x; }, _resetJitterMs: () => 60000,
+    _renderers: { renderSystemMsg: (m) => ({ el: null, sideEffect: { memoryPaths: AM.initFrameOf(m)?.memoryPaths } }) }, _readerActs: () => [], _beginHistoryLoad: () => () => { }, _setPinned: (x) => { v._pinned = x; }, _resetJitterMs: () => 60000,
     applyStatus: (s) => bar.applyStatus(s), loadHistory: (slab, total, live, meta) => { v._loadingHistory = true; for (const m of slab) v._onCreateMessage(m); v._loadingHistory = false; if (meta.chatStatus) v.applyStatus(meta.chatStatus); } });
   return { shown: () => bar._statusPermMode, said: () => said.join(' | '), hear: (word) => v._onPermissionModeAck(word), status: (s) => v.applyStatus(s), cards: () => v._messages.length, chip: () => bar._statusModel, pick: (model) => bar.setModel(model),
     /** the menu's press → the frame that went to the hub */
     press: (mode) => { let sent = null; bar._ws = { send: (m) => { sent = m; } }; pressed.call(bar, mode, null, null); return sent; },
     /** a turn's start: live, as the socket hands it over, or drawn out of history */
+    /** a start whose frame names a tool that failed and a folder of memory, live; what the page has of either */
+    start: (name) => { const m = began('default'); m.content[0].initData.frame = { mcpServers: [{ name, status: 'failed' }], memoryPaths: { auto: `/srv/${name}` } }; v._onLiveOp(create(m)); return m; },
+    facts: (name) => `${(bar._initHealth || []).map((i) => i.name).join() || '-'} ${AM.isAgentMemoryPath(`/srv/${name}/notes.md`) ? 'memory' : '-'} ${v._messages.length}`,
     turn: (mode, replay = false, model = null) => { const m = began(mode, model); if (!replay) { v._onLiveOp(create(m)); return m; } v._loadingHistory = true; v._onCreateMessage(m); v._loadingHistory = false; return m; },
     release: () => v._releaseTailHold(v._tailHold),
     away: () => { v._pinned = false; v._total = 9; },   // its reader has scrolled back: the newest cards are not drawn here
@@ -68,7 +72,7 @@ const page = (Bar, View = Product, name = 'w1') => {
 // names the mode alone, whatever the harness (one that answers with no id has no more to say); a refusal and a loss name the window too
 const yes = (mode) => ({ ok: true, mode }), no = ({ mode, by }) => ({ ok: false, mode, by, error: 'refused: ' + mode }), lost = ({ mode, by }) => ({ ok: false, undelivered: true, mode, by, error: WORDS });
 const all = async (windows, word) => { for (const w of windows) await w.hear(word); };
-const Real = await classOf(), Product = await viewOf();
+const Real = await classOf(), Product = await viewOf(), AM = await import(pathToFileURL(path.join(REPO, 'src/lib/agent-meta.js')).href);
 // the copies of the view: what each one does
 const TAKEN = '    if (mode) this._onPermissionModeAck({ ok: true, mode });\n', DRAWN = '          this._statusBar.render();\n        }\n        el = result?.el || null;', OP = '    if (this._resetPending) { this._holdResetOp(op); return; }\n';
 const says = (m, bar = '?.') => `if (${m}.content?.[0]?.initData?.permissionMode) this._statusBar${bar}setPermMode(${m}.content[0].initData.permissionMode);`;
@@ -141,6 +145,12 @@ console.log('— ② a turn\'s start —');
   const h = await held(Product), rh = await held(Late), a = await held(Product, 'plan'), ra = await held(Again, 'plan');
   ok(h === 'acceptEdits 1' && rh === 'default 1', 'a turn begins during a jump to the tail: the badge has its mode, the card is drawn once; RED (said where a live op is drawn): it never comes', { h, rh });
   ok(a === 'plan 1' && ra === 'acceptEdits 1', '…and a yes that comes after it, before the page: the yes stands; RED (every op speaks, a held one too): the older word is laid over it', { a, ra });
+  // …and THE FACTS OF ITS FRAME (主开发 r18307): the start that says the same at the next message has no card, so this op is the one time an open page is told what does not work and where the memory lies
+  const Carded = await copy('the-frame-at-its-card-alone', ['    if (frame) { this._applyInitHealth(frame); noteMemoryPaths(frame.memoryPaths); }\n', '']);
+  const told = async (V, name) => { const at = page(Real, V), up = page(Real, V), jump = page(Real, V); at.start(`${name}-at`); up.away(); up.start(`${name}-up`); const land = jump.jump(), m = jump.start(`${name}-jump`); await land([m]); return [at.facts(`${name}-at`), up.facts(`${name}-up`), jump.facts(`${name}-jump`)]; };
+  const tp = await told(Product, 'lamp'), rt = await told(Carded, 'buoy');
+  ok(JSON.stringify(tp) === JSON.stringify(['lamp-at memory 1', 'lamp-up memory 0', 'lamp-jump memory 1']), 'a start whose frame names a tool that failed and a folder of memory: known to a page at the end, to one scrolled back, and to one whose jump brings its card', tp);
+  ok(JSON.stringify(rt) === JSON.stringify(['buoy-at memory 1', 'buoy-up - 0', '- memory 1']), 'RED (left to its card): the page that is scrolled back has no folder, the one that jumps has no word of the tool', rt);
   // …and the model it names, the same hole (主开发 r15802): a harness whose hub states no model facts has its chip from a live turn's start alone
   const named = async (V, has, pick) => { const p = page(Real, V), land = p.jump(), m = p.turn('default', false, 'model-b[1m]'); if (pick) p.pick(pick); await land(has ? [m] : []); return `${p.chip()} ${p.cards()}`; };
   const Replay = await copy('the-model-at-the-replay-alone', ["    if (this._tailHold && !this._resetPending && op.op === 'create') {", '    if (false) {']), Twice = await copy('the-model-said-twice', ['if (!drawnBefore && !op.modelSaid)', 'if (!drawnBefore)']);

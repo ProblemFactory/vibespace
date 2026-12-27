@@ -1959,7 +1959,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
           // (a page whose model is locked takes it from an init alone); THE MODE goes out as the yes of a press does, which every page lays on its badge
           // and says nothing about: a badge moved in between (a plan the program left without a word, another model tried) stands right at each turn's start
           if (msg.type === 'system' && msg.subtype === 'init' && !msg.parent_tool_use_id) {
-            if (typeof msg.permissionMode === 'string' && msg.permissionMode && !msg.isSidechain) broadcastToSession(session, id, { type: 'permission-mode-ack', sessionId: id, ok: true, mode: msg.permissionMode });
+            if (typeof msg.permissionMode === 'string' && msg.permissionMode) broadcastToSession(session, id, { type: 'permission-mode-ack', sessionId: id, ok: true, mode: msg.permissionMode });
             if (typeof msg.model === 'string' && msg.model) { try { require('../model-ask.js').broadcastFacts(session, id, broadcastToSession, { init: msg.model }); } catch { } }
           }
           if (msg.type === 'result') keepCost(session);

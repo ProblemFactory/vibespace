@@ -13,7 +13,8 @@
 //  · it is kept TRUE by construction: a rebuild swaps in a fresh manager (src/normalizers.js rebuildHistory), which counts its
 //    own conversion from 0 — the old count goes with the old manager, an ended conversation's with its session. Between
 //    rebuilds the live feed only adds (an edit or a streamed record adds what it was handed; a rewind's cut subtracts
-//    nothing), so the live part can stand above what is held, never below what was fed. No per-card weight is kept;
+//    nothing; a record that left none of its text in a card is taken off again: src/message-window.js _notHeld), so the live
+//    part can stand above what is held, never below what was fed and is held. No per-card weight is kept;
 //  · BUT FOR A LIST WHOSE OLDEST CARDS LEFT IT (src/server/history-trim.js): behind the last cut what neither it nor the pile beside it holds is
 //    weighed once and taken off (`leftChars`, fedOf), and what is fed from then on counts on top.
 

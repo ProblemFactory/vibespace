@@ -40,7 +40,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { scratch } from './scratch.mjs';
+import { anchored, scratch } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 // B-6c55: the bar's pick closure calls contextOf (its module import) — every sandbox below that runs that closure hands it in
 const LOCKCTX_T = (await import('node:module')).createRequire(import.meta.url)('../src/lock-context.js');
@@ -484,14 +484,14 @@ console.log('— ⑦ a locked chip holds the served model against the lock targe
     const CSJ = req('./claude-stream-json.js'), { createMessageManager } = req('../../normalizers.js'), MAL = req('../model-ask.js');
     const factsLine = /if \(op\.subtype === 'model-facts'\) \{\n\s*(this\._statusBar\.applyStatus\([^\n]*\);)/.exec(cvSrc);
     const applyFacts = new Function('op', (factsLine ? factsLine[1] : '').replace('this._statusBar', 'this'));
-    const latchRun = (defines, withFacts = false, starts = []) => {
+    const latchRun = (defines, withFacts = false, starts = [], Reader = CSJ) => {
       const engine = new Proxy({ noteServedModel(se, m) { se._servedModel = m; }, servedDefinesModel: () => defines, rerouteAnnouncedBy: () => false, recordIsLate: () => false, modelsMatch: (x, y) => x === y }, { get: (t, k) => (k in t ? t[k] : () => undefined) });
       const SID = 'sid-latch', sess = { id: SID, backend: 'claude', sockName: 'sock-latch', _modelLocked: true, _lockedModel: null, _spawnModel: 'fable[1m]', clients: new Set() };
       sess._normalizer = createMessageManager('claude', SID);
       const meta = {}, told = [], order = [], pty = { cb: null, onData(cb) { this.cb = cb; }, onExit() { } };
       const A = mkBar(ChatStatusBar), B = mkBar(ChatStatusBar), bars = [A, B];
       bars.forEach((x) => x.applyStatus({ ...firstStatus, model: 'claude-fable-5-2', modelLocked: true, ...(withFacts ? MAL.modelFacts(sess) : {}) }));   // the attach status: locked, no target (round 9: and the server's facts — every claude attach carries them)
-      CSJ.create({ activeSessions: new Map([[SID, sess]]), engine, CLAUDE_STREAM_TYPES: new Set(['system', 'assistant', 'user', 'result']), _seenStreamTypes: new Set(), USAGE_SCANNER_PATH: '/nonexistent', checkClaudeGoalStatus() { }, noteModelSeen() { }, sbSeenFirst: () => true, hosts: null, usageHistory: { _cost: () => 0, ingestRemoteEvents() { } }, pagesRef: null })
+      Reader.create({ activeSessions: new Map([[SID, sess]]), engine, CLAUDE_STREAM_TYPES: new Set(['system', 'assistant', 'user', 'result']), _seenStreamTypes: new Set(), USAGE_SCANNER_PATH: '/nonexistent', checkClaudeGoalStatus() { }, noteModelSeen() { }, sbSeenFirst: () => true, hosts: null, usageHistory: { _cost: () => 0, ingestRemoteEvents() { } }, pagesRef: null })
         .attach(sess, SID, pty, { feedLive(_se, m) { order.push('record:' + m.type + (m.subtype ? '/' + m.subtype : '')); }, broadcastActiveSessions() { }, readSessionMeta: (k) => meta[k] || null, writeSessionMeta: (k, v) => { meta[k] = v; }, updateSessionTodos() { }, applyTaskToolUpdate() { }, emitTaskListTodos() { },
           broadcastToSession: (_s, _id, frame) => { if (frame && frame.op === 'meta' && frame.subtype === 'model-facts') order.push('facts'); if (frame && frame.op === 'meta' && frame.subtype === 'model-lock') { told.push(frame.data); bars.forEach((x) => applyLock.call(x, frame)); } if (withFacts && frame && frame.op === 'meta' && frame.subtype === 'model-facts') bars.forEach((x) => applyFacts.call(x, frame)); } });   // without facts = a .390 client: it reads model-lock, not model-facts
       const line = (o) => pty.cb(JSON.stringify(o) + '\n');
@@ -512,7 +512,9 @@ console.log('— ⑦ a locked chip holds the served model against the lock targe
       ok(ri === 0 && ord[ri + 1] === 'facts', `⑦ (round 13) the REAL consumer tells an init's facts right AFTER its record (${ord.slice(0, 4).join(' → ')}) — the server's facts correct the field master's live-init road just wrote, never the other way round`, ord); }
     // 主开发 r18270: a start that says what the one before it said is no record of a page. The model it runs is beside the facts, so a LOCKED chip has it all the same
     { const u = latchRun(true, true, ['claude-fable-5-2[1m]', 'claude-opus-5-5']).under;
-      ok(u.length === 2 && u.every((x) => x.order.at(-1) === 'facts' && x.lock) && u[0].run === 'claude-fable-5-2' && u[1].run === 'claude-opus-5-5', '⑦ a turn\'s start names the running model beside the facts, its context suffix off: a chip under a lock takes it with no record of the start', u); }
+      ok(u.length === 2 && u.every((x) => x.order.at(-1) === 'facts' && x.lock) && u[0].run === 'claude-fable-5-2' && u[1].run === 'claude-opus-5-5', '⑦ a turn\'s start names the running model beside the facts, its context suffix off: a chip under a lock takes it with no record of the start', u);
+      const file = 'src/server/stdout/claude-stream-json.js', NAMELESS = mutantCopies('sbstart', repo).load(file, anchored(read(file), 'broadcastToSession, { init: msg.model });', 'broadcastToSession, {});', 'the facts without the model'), 'start-names-no-model'), un = latchRun(true, true, ['claude-fable-5-2[1m]', 'claude-opus-5-5'], NAMELESS).under;
+      ok(un.length === 2 && un[1].order.at(-1) === 'facts' && un[1].run !== 'claude-opus-5-5', '⑦ RED (the facts without it): the chip under the lock goes on naming the model before', un); }
     ok(yes.server === 'claude-fable-5-2' && yes.meta === 'claude-fable-5-2' && yes.told.length === 1 && yes.told[0].modelLocked === true && yes.told[0].lockedModel === 'claude-fable-5-2' && yes.held.every((m) => m === 'claude-fable-5-2') && yes.A.amber && yes.B.amber && /instead of claude-fable-5-2/.test(yes.B.title),
       `⑦ the parse's latch, driven: the REAL consumer latches a target-less lock on claude-fable-5-2, writes it to the meta and tells it ONCE — both bars hold the server's target, and a fallback after it is amber on both with B's tooltip naming the latched target («🔒${yes.B.text}»)`, JSON.stringify(yes));
     ok(no.server === null && !no.meta && no.told.length === 0 && no.held.every((m) => m === null), "⑦ …CONTROL: the engine's gate says the record does not define the model ⇒ nothing latched, nothing written, nothing told (the frame follows the writer)", JSON.stringify(no));

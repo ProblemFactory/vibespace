@@ -980,11 +980,12 @@ class CodexMessageManager extends MessageWindow {
     // live alike (the claude twin's _noteUnknownRecord); the whole record rides
     // the first of its kind. The chat's run-fold owns the noise (kind 'unknown', off by default).
     if (!raw) return;
-    const word = String(type || '(untyped)').slice(0, 80);
+    const word = String(type || '(untyped)').slice(0, 80), first = this._firstOfKind('record', word);
     const msg = this._create({
       role: 'system', status: 'complete', noticeKind: 'unknown-record',
-      content: [{ type: 'unknown_record', kind, name: word, harness: 'Codex', ...(this._firstOfKind('record', word) ? { record: require('./message-manager.js').unknownRecordJson(raw) } : {}) }],
+      content: [{ type: 'unknown_record', kind, name: word, harness: 'Codex', ...(first ? { record: require('./message-manager.js').unknownRecordJson(raw) } : {}) }],
     });
+    if (!first) this._notHeld(raw);   // the claude twin's: its card holds none of its text
     if (emit) this._emit({ op: 'create', message: msg }); // `message` — the key every create op carries (lane door-healthy-chat)
     this._noteAddedKind('record', word, null, emit);
   }

@@ -6358,6 +6358,10 @@ class ChatView {
   _onLiveOp(op) {
     const mode = op.op === 'create' && op.message?.content?.[0]?.initData?.permissionMode;
     if (mode) this._onPermissionModeAck({ ok: true, mode });
+    // …and THE FACTS OF ITS FRAME (主开发 r18307): what does not work, and the folders of its memory. A record that repeats makes no card, so an open page is told them
+    // this once: taken here, whether the card is drawn, held, or in the page of history a jump brings already
+    const frame = op.op === 'create' ? initFrameOf(op.message) : null;
+    if (frame) { this._applyInitHealth(frame); noteMemoryPaths(frame.memoryPaths); }
     // …and THE MODEL it names (主开发 r15802), where a jump to the tail is about to hold it: the jump's page may have its card already, and `_onOp` asks
     // only for a card this view has not drawn. Said now, once: the person may pick another model before the page is here (one a rebuild holds is said
     // after it, over its older status, as before; one that waits behind the old cards, at once: src/lib/chat-picture.js _pictureOp)

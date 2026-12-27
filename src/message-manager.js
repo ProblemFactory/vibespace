@@ -1088,11 +1088,12 @@ class MessageManager extends MessageWindow {
   _noteUnknownRecord(kind, name, raw, emit) {
     if (!name) return;
     this._unknownCarded = raw; // the record is carded — never ALSO judged for field drift
-    const word = (kind === 'system' ? 'system/' : '') + String(name).slice(0, 80);
+    const word = (kind === 'system' ? 'system/' : '') + String(name).slice(0, 80), first = this._firstOfKind('record', word);
     const msg = this._create({
       role: 'system', status: 'complete', noticeKind: 'unknown-record',
-      content: [{ type: 'unknown_record', kind, name: String(name).slice(0, 80), harness: this.harnessLabel || 'Claude Code', ...(this._firstOfKind('record', word) ? { record: unknownRecordJson(raw) } : {}) }],
+      content: [{ type: 'unknown_record', kind, name: String(name).slice(0, 80), harness: this.harnessLabel || 'Claude Code', ...(first ? { record: unknownRecordJson(raw) } : {}) }],
     });
+    if (!first) this._notHeld(raw);   // its card holds none of its text
     // `message`, the key every create op carries (lane door-healthy-chat: `msg` here made the chat view throw on EVERY live
     // unknown record — a poisoned watermark per record; only a re-attach drew them)
     if (emit) this._emit({ op: 'create', message: msg });
@@ -1440,13 +1441,17 @@ class MessageManager extends MessageWindow {
    *  stands takes the list this record names (a history drawn later reads it there); and the record's characters are no more of this list's weight. */
   _initSaidAgain(raw, frame, emit) {
     this._finalizeStreaming(emit);
-    const card = this._initMsgId ? this.messageIndex.get(this._initMsgId) : null, d = card?.content?.[0]?.initData;
-    if (d && Array.isArray(raw.slash_commands) && JSON.stringify(d.slashCommands) !== JSON.stringify(raw.slash_commands)) {
-      d.slashCommands = raw.slash_commands;
-      if (d.frame) d.frame.slashCommands = frame.slashCommands;
-      if (emit) this._emit({ op: 'edit', id: card.id, fields: { content: card.content } });
-    }
+    if (Array.isArray(raw.slash_commands)) this._cardTakesCommands(raw.slash_commands, emit, frame.slashCommands);
     this._notHeld(raw);
+  }
+  /** THE COMMAND LIST OF NOW ON THE CARD THAT STANDS, so that a history drawn later offers the same (the codex/ACP pattern). Nothing where it says it already, or where that card has left the list.
+   *  `inFrame`: the list as the card's frame holds it (strings, two hundred at most) */
+  _cardTakesCommands(list, emit, inFrame = list) {
+    const card = this._initMsgId ? this.messageIndex.get(this._initMsgId) : null, d = card?.content?.[0]?.initData;
+    if (!d || JSON.stringify(d.slashCommands) === JSON.stringify(list)) return;
+    d.slashCommands = list;
+    if (d.frame) d.frame.slashCommands = inFrame;
+    if (emit) this._emit({ op: 'edit', id: card.id, fields: { content: card.content } });
   }
 
   _processSystem(raw, emit) {
@@ -1482,8 +1487,8 @@ class MessageManager extends MessageWindow {
       // card was marked, drawn by nobody and KEPT: the largest thing a long live conversation held (the lists of tools, commands and skills, a card a
       // turn), and beside the list for good where the list was cut. So an init whose frame equals the PREVIOUS init's puts nothing in the list. What it
       // says all the same reaches every page without a card: the command list below, the model and the mode by the hub's own words behind the record
-      // (src/server/stdout/claude-stream-json.js), the health and the memory dirs are the frame's, so the same (a page that attaches has the frame from its
-      // status: src/session-store.js chatStatus).
+      // (src/server/stdout/claude-stream-json.js), the health and the memory dirs are the frame's, so the same: an open page took both where that frame's own card
+      // ARRIVED, whatever it was drawing (src/lib/chat-view.js _onLiveOp), one that attaches has the frame from its status (src/session-store.js chatStatus).
       // A frame that CHANGED always makes a card: a server that went connected → failed, a skill discovered mid-session, a CLI upgrade are exactly what
       // the card exists to show. Compared is what the FRAME says (initFrameFacts: a list of names, so a field that is new at each record, its time, the
       // messages it answers, moves nothing), with the one HEARD before it, never with the card that stands: there and back is two cards.
@@ -1520,15 +1525,9 @@ class MessageManager extends MessageWindow {
         // that vanished upstream does not linger as a "terminal" name.
         const terminal = (this._initFrame?.terminalSlashCommands || []).filter((c) => names.includes(c));
         if (this._initFrame) this._initFrame.slashCommands = names;
-        // Patch the init card in place (the codex/ACP pattern) so a client
+        // Patch the init card in place so a client
         // that rebuilds history from the buffer sees the CURRENT list…
-        const init = this._initMsgId ? this.messageIndex.get(this._initMsgId) : null;
-        const d = init?.content?.[0]?.initData;
-        if (d) {
-          d.slashCommands = names;
-          if (d.frame) d.frame.slashCommands = names;
-          if (emit) this._emit({ op: 'edit', id: init.id, fields: { content: init.content } });
-        }
+        this._cardTakesCommands(names, emit);
         // …and tell live clients through the ONE meta op (an `edit` on a
         // complete system card does not re-run the renderer's side effects —
         // the composer would never hear about it).

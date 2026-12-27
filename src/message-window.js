@@ -436,7 +436,7 @@ class MessageWindow {
   }
   _beforeRecordFailed(e, record) { const r = (e && e.record) || record; console.error(`[${this._logTag}] the step before a record failed during history rebuild (record ${(r && (r.uuid || r.id || r.type)) || '?'}): ${(e && e.message) || e}`); }
 
-  /** A record that was fed and left nothing in the list: its characters are no more of its weight (never below nought: a page's conversion counts none) */
+  /** A record that was fed and left none of its text in the list (a start said again, a later record of an unknown kind): its characters are no more of its weight (never below nought: a page's conversion counts none) */
   _notHeld(record) { try { this.fedChars = Math.max(0, this.fedChars - recordWeight(record)); } catch { } }
 
   /** Process a single live record. Emits create/edit ops via listeners. */

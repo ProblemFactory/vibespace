@@ -60,7 +60,7 @@ console.log('§2 WHAT A RECORD WITHOUT A CARD STILL SAYS');
 await section(async () => {
   const push = { type: 'system', subtype: 'commands_changed', uuid: id(), commands: [{ name: 'compact' }] }, said = (w) => w.ops.filter((o) => o.op === 'meta' && o.subtype === 'slash-commands').map((o) => o.data.commands.length), names = FRAME.slash_commands.length;
   const back = (M) => { const w = live([first(0), push, first(1)], M), d = firsts(w)[0].content[0].initData; return { card: d.slashCommands.length, frame: (d.frame.slashCommands || []).length, said: said(w), edits: w.ops.filter((o) => o.op === 'edit' && firsts([{ content: (o.fields || {}).content }]).length).length }; };
-  const now = back(MM), red = back(copy('not-laid-back', "    if (d && Array.isArray(raw.slash_commands) && JSON.stringify(d.slashCommands) !== JSON.stringify(raw.slash_commands)) {", '    if (false) {'));
+  const now = back(MM), red = back(copy('not-laid-back', '    if (Array.isArray(raw.slash_commands)) this._cardTakesCommands(', '    if (false) this._cardTakesCommands('));
   ok(now.card === names && now.frame === names && J(now.said) === J([names, 1, names]) && now.edits === 2, 'a list was pushed, and the next record names the whole one again: the pages hear it, and the card that stands says it as well', now);
   ok(red.card === 1 && red.said[2] === names, 'RED (not laid on the card): a history drawn later offers the pushed list alone', red);
   const quiet = live([first(0), first(1), first(2)]); ok(quiet.ops.filter((o) => o.op === 'edit').length === 0 && J(said(quiet)) === J([names, names, names]), 'nothing pushed in between: no card is touched, the pages hear the list as ever', quiet.ops.map((o) => o.op));
@@ -73,14 +73,18 @@ await section(async () => {
   // a run that died without a word, and the next one says the same: the text it left open ends there, the next words are a card of their own
   const words = (text, name) => ({ type: 'assistant', uuid: id(), message: { id: name, role: 'assistant', model: 'claude-x', content: [{ type: 'text', text }] } }), died = [first(0), words('the first', 'msg_d1'), first(1), words('the second', 'msg_d2')];
   const texts = (l) => J(l.filter((m) => m.role === 'assistant').map((m) => [m.content[0].text, m.status])), over = (M) => { const mm = new M.MessageManager('s-first'); mm.convertHistory(died.map((r) => JSON.parse(J(r)))); return [texts(live(died, M).list()), texts(mm.messages)]; };
-  const kept = over(MM), OPEN = copy('left-open', '    this._finalizeStreaming(emit);\n    const card = this._initMsgId', '    const card = this._initMsgId'), lost = over(OPEN);
+  const kept = over(MM), OPEN = copy('left-open', '    this._finalizeStreaming(emit);\n    if (Array.isArray(raw.slash_commands))', '    if (Array.isArray(raw.slash_commands))'), lost = over(OPEN);
   ok(kept[0] === J([['the first', 'complete'], ['the second', 'streaming']]) && kept[1] === J([['the first', 'complete'], ['the second', 'complete']]), 'a run that died before its end, the next one behind a record that repeats: two texts, told live and drawn again', kept);
   ok(lost.every((x) => !x.includes('the first')), 'RED (the open text is left open): the second is written over the first', lost);
   // a page that attaches where no such record is in reach of its status has the frame from the live list: no later record would bring it
   const store = (S, mm) => new S.SessionMessages({ backend: 'claude', cwd: '/w/proj', buffer: [first(0), words('hello', 'msg_s1'), ...Array.from({ length: 2100 }, (_, i) => ({ type: 'user', uuid: id(), message: { role: 'user', content: `line ${i}` } }))].map(J).join('\n') + '\n', ...(mm ? { _normalizer: mm } : {}) }, null, { buffersDir: null, permissionModes: [] }).chatStatus();
-  const STORE = 'src/session-store.js', runs = live([first(0)]).mm, near = store(mod(STORE), runs), none = store(mod(STORE), null);
+  const STORE = 'src/session-store.js', runs = live([first(0)]).mm, STATUS = (S, buffer) => new S.SessionMessages({ backend: 'claude', cwd: '/w/proj', buffer: buffer.map(J).join('\n') + '\n' }, null, { buffersDir: null, permissionModes: [] }).chatStatus(), near = store(mod(STORE), runs), none = store(mod(STORE), null);
   ok(near && near.initFrame && near.initFrame.mcpServers.length === FRAME.mcp_servers.length && near.slashCommands.length === names && near.initFrame !== runs._initFrame, 'the record is two thousand lines back: the status of an attach names what it said all the same', near && Object.keys(near));
   ok(none && none.initFrame === null, 'RED (no live list to ask, as before): it names none, and the page\'s «At its start» stays empty', none && none.initFrame);
+  // a conversation nobody has answered yet, its start behind five other records: the frame is all its status has to say, and it says it
+  const early = [...['session_state_changed', 'hook_started', 'hook_response', 'queue_changed'].map((subtype) => ({ type: 'system', subtype, uuid: id() })), { type: 'user', uuid: id(), message: { role: 'user', content: 'the first words' } }, first(0)], OLD = MC.load(STORE, anchored(read(STORE), 'if (!lastUsage && !model && !initFrame) return null;', 'if (!lastUsage && !model) return null;', 'thrown away'), 'frame-thrown-away');   // stale-pins: kept — the red copy's own text
+  const young = STATUS(mod(STORE), early), thrown = STATUS(OLD, early), empty = STATUS(mod(STORE), early.slice(0, -1));
+  ok(young && young.initFrame.mcpServers.length === FRAME.mcp_servers.length && young.slashCommands.length === names && young.model === null && thrown === null && empty === null, 'the first message was sent and nothing answered yet: a page that attaches has what the start said; RED (the status thrown away with it): nothing; and none where there was no start', { young: young && Object.keys(young), thrown, empty });
   // THE SAME CARDS AT THE SAME PLACES when a list is made anew from the records
   const recs = [...turn(0), ...turn(1), ...turn(2, { claude_code_version: '9.9.9' }), ...turn(3, { claude_code_version: '9.9.9' }), ...turn(4)], told = live(recs), made = new MM.MessageManager('s-first'); made.convertHistory(recs.map((r) => JSON.parse(J(r))));
   const shape = (l) => J(l.map((m) => [m.role, m.role === 'system' ? 'first' : m.role === 'tool' ? m.toolCallId : (m.content[0] || {}).text]));
@@ -99,6 +103,17 @@ await section(async () => {
   const fedOf = (M, k) => { const w = live(Array.from({ length: k }, (_, i) => first(i)), M); return w.mm.fedChars; }, kept = copy('still-fed', '    this._notHeld(raw);\n', '');
   ok(fedOf(MM, 1) > 500 && fedOf(MM, 40) === fedOf(MM, 1), 'what the list was fed grows by none that made no card', [fedOf(MM, 1), fedOf(MM, 40)]);
   ok(fedOf(kept, 40) > 30 * fedOf(kept, 1), 'RED (not taken off): forty times the one', [fedOf(kept, 1), fedOf(kept, 40)]);
+  // …nor the later records of a kind this release does not know, whose cards hold none of their text: Claude Code's, Codex's
+  const MANY = 'x'.repeat(1000), strange = (h, i, kind = 'lamp_lit') => (h === 'claude' ? { type: 'system', subtype: kind, uuid: id(), words: MANY } : { type: kind, words: MANY }), OFF = '    if (!first) this._notHeld(raw);', CMJS = 'src/codex-message-manager.js';
+  const lamp = (h, k, M) => { const mm = M ? new M('s-first') : mod('src/normalizers.js').createMessageManager(h, 's-first'); for (let i = 0; i < k; i++) mm.processLive(strange(h, i)); return [mm.fedChars, mm.messages.length]; };
+  const l = { claude: [lamp('claude', 1), lamp('claude', 40)], codex: [lamp('codex', 1), lamp('codex', 40)] }, held = [lamp('claude', 40, copy('unknown-still-fed', OFF, '    if (false) this._notHeld(raw);').MessageManager), lamp('codex', 40, MC.load(CMJS, anchored(read(CMJS), OFF, '    if (false) this._notHeld(raw);', 'codex unknown still fed'), 'codex-unknown-still-fed').CodexMessageManager)];
+  ok(Object.values(l).every(([one, forty]) => one[0] >= 1000 && forty[0] === one[0] && forty[1] === 40), 'forty records of one unknown kind: forty cards, and the list weighs what the first one said', l);
+  ok(held.every(([f]) => f >= 40000), 'RED (not taken off, either twin): forty times the one', held);
+  // past the fifty kinds that are counted no card keeps a text, and none weighs
+  const kinds = live(Array.from({ length: 53 }, (_, i) => strange('claude', i, `lamp_${i}`))), texts53 = kinds.list().filter((m) => m.content[0].record).length;
+  ok(kinds.list().length === 53 && texts53 === 50 && kinds.mm.fedChars < 51 * 1100, 'fifty-three kinds nobody knows: fifty-three cards, a text on the first fifty', { cards: kinds.list().length, texts53, fed: kinds.mm.fedChars });
+  // a page of history is converted without a count, and nothing is taken off it
+  const page = new MM.MessageManager('s-first'); page.convertHistory([first(0), first(1), first(2)].map((r) => JSON.parse(J(r)))); ok(page.fedChars === 0 && firsts(page.messages).length === 1, 'a page converted by itself counts none, and stays at nought', page.fedChars);
 });
 
 console.log('§4 THE PAGES HEAR THE MODE AND THE MODEL');
@@ -118,11 +133,15 @@ await section(async () => {
   };
   const told = hears([first(0, { model: 'claude-a[1m]', permissionMode: 'default' }), first(1, { model: 'claude-b', permissionMode: 'plan' })]);
   ok(J(told) === J(['card first', 'mode true default', 'model claude-a', 'mode true plan', 'model claude-b']), 'the first with its card, the second without: behind either the pages hear the mode as a press\'s yes and the model by its name', told);
-  const helpers = hears([first(0, { model: 'claude-a', permissionMode: 'default' }), first(1, { model: 'claude-c', permissionMode: 'plan', parent_tool_use_id: 'toolu_x' }), first(2, { model: 'claude-c', permissionMode: 'plan', isSidechain: true, parent_tool_use_id: 'toolu_x' })]);
-  ok(helpers.filter((x) => x.includes('plan') || x.includes('claude-c')).length === 0, 'a helper\'s says neither of the conversation', helpers);
+  const helpers = hears([first(0, { model: 'claude-a', permissionMode: 'default' }), first(1, { model: 'claude-c', permissionMode: 'plan', parent_tool_use_id: 'toolu_x' }), first(2, { model: 'claude-c', permissionMode: 'plan', isSidechain: true })]), theirs = (l) => l.filter((x) => x.includes('plan') || x.includes('claude-c')).length;
+  ok(helpers.length === 3 && theirs(helpers) === 0, 'a helper\'s says neither of the conversation, whichever way it is marked', helpers);
+  const LOOSE = MC.load(CSJ, anchored(read(CSJ), '} else if ((msg.parent_tool_use_id || msg.isSidechain) && !CONTROL_RECORD_TYPES.has(msg.type)) {', '} else if (msg.parent_tool_use_id && !CONTROL_RECORD_TYPES.has(msg.type)) {', 'a side record let through'), 'side-let-through');
+  const loose = hears([first(0, { model: 'claude-a', permissionMode: 'default' }), first(2, { model: 'claude-c', permissionMode: 'plan', isSidechain: true })], LOOSE); ok(theirs(loose) === 2, 'RED (a helper\'s record taken for the conversation\'s): the pages are told its mode and its model', loose);
   const bare = hears([first(0, { model: undefined, permissionMode: undefined })]); ok(!bare.some((x) => x.startsWith('mode ')) && !bare.some((x) => x.startsWith('model')), 'one that names neither: nothing is said', bare);
-  const MUTE = MC.load(CSJ, anchored(read(CSJ), "            if (typeof msg.permissionMode === 'string' && msg.permissionMode && !msg.isSidechain) broadcastToSession(", "            if (false) broadcastToSession(", 'the mode said by the card alone'), 'mode-unsaid');
+  const MUTE = MC.load(CSJ, anchored(read(CSJ), "            if (typeof msg.permissionMode === 'string' && msg.permissionMode) broadcastToSession(", "            if (false) broadcastToSession(", 'the mode said by the card alone'), 'mode-unsaid');
   const unsaid = hears([first(0, { permissionMode: 'default' }), first(1, { permissionMode: 'plan' })], MUTE); ok(!unsaid.some((x) => x.startsWith('mode ')), 'RED (left to the card): a turn that began in another mode is said to no page', unsaid);
+  const NAMELESS = MC.load(CSJ, anchored(read(CSJ), 'broadcastToSession, { init: msg.model });', 'broadcastToSession, {});', 'the model by the card alone'), 'model-unsaid'), noName = hears([first(0, { model: 'claude-a' }), first(1, { model: 'claude-b' })], NAMELESS);
+  ok(noName.filter((x) => x === 'model not named').length === 2 && !noName.some((x) => x === 'model claude-b'), 'RED (the facts without it): a turn that began on another model names it to no page', noName);
 });
 
 console.log('§5 THE COUNT');
