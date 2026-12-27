@@ -110,15 +110,29 @@ function observe(clock, rec, now, { remote = false } = {}) {
   if (raw - skewMs > bound) grow();
   else if (run && raw - skewMs > bound - SKEW_JITTER_MS && fits(run.minDelayMs, run.maxDelayMs, raw)) grow(); // the edge of the bound (verify r8 ⑤): the same level, seen from under the bound
   else run = null; // a live record ends the run: a stream late only sometimes is a backlog, never a clock
-  return { clock: { stampAt: st, arrivedAt: now, delayMs: raw, leastMs: Math.min(raw, Number.isFinite(clock && clock.leastMs) ? clock.leastMs : raw), ...(skewMs ? { skewMs } : {}), ...(run ? { run } : {}) }, stamped: true, skew };
+  return { clock: { stampAt: st, arrivedAt: now, delayMs: raw, ...(remote ? { off: offsetAfter(clock && clock.off, raw, now) } : {}), ...(skewMs ? { skewMs } : {}), ...(run ? { run } : {}) }, stamped: true, skew };
 }
-/** HOW LATE IS `rec` FOR SURE (ms; lane bl-accounts, 主开发 r18190 (5)): its delay over the least this stream has shown — nothing arrives
- *  before it was emitted, so that least one bounds how far the machine's clock is behind (a clock ahead: below zero), and a declared offset
- *  bounds it too. A stream that has shown one record has no other to compare it with: 0, its arrival. Under the bound that calls a record late */
-function lateBy(clock, rec, now) {
-  if (!clock || !Number.isFinite(clock.leastMs)) return 0;
-  const st = stampOf(rec), raw = st != null ? now - st : now - clock.arrivedAt <= BURST_MS ? clock.delayMs : clock.leastMs;
-  return Math.max(0, raw - Math.max(clock.leastMs, skewOf(clock)));
+/** HOW FAR A PAIRED MACHINE'S CLOCK IS BEHIND THIS ONE, under the bound that calls a record late (lane bl-accounts, 主开发 r18190 (5)) →
+ *  {ms: known | null, cand?: {at, ms}}. A record that arrives before the known offset allows shows it at once (nothing arrives before it was
+ *  emitted; below zero = a clock ahead). Any other level is the clock's once two records a minute apart show it: a backlog drains in seconds,
+ *  each delay less than the one before */
+function offsetAfter(off, raw, now) {
+  const ms = off && Number.isFinite(off.ms) ? off.ms : null, c = off && off.cand;
+  if (raw < (ms == null ? 0 : ms - SKEW_JITTER_MS)) return { ms: raw };
+  if (ms != null && raw <= ms + SKEW_JITTER_MS) return { ms: Math.min(ms, raw) };
+  if (!c || Math.abs(c.ms - raw) > SKEW_JITTER_MS) return { ms, cand: { at: now, ms: raw } };
+  return now - c.at >= SKEW_SPAN_MS ? { ms: Math.min(c.ms, raw) } : { ms, cand: { at: c.at, ms: Math.min(c.ms, raw) } };
+}
+/** HOW LATE IS A PAIRED MACHINE'S `rec` (ms, never below 0): its own time — the record's stamp, or its stamped neighbour's (the one just
+ *  before it, else `ahead`: the next one in the same chunk) — by this clock, less what is known of how far that machine's is behind. Not known
+ *  yet: its stamp as it says it. No stamp near it: 0, its arrival */
+function lateBy(clock, rec, now, { ahead = null } = {}) {
+  const st = stampOf(rec), near = !!clock && Number.isFinite(clock.arrivedAt) && now - clock.arrivedAt <= BURST_MS;
+  const next = st == null && !near && typeof ahead === 'function' ? ahead() : null;
+  const raw = st != null ? now - st : near ? clock.delayMs : Number.isFinite(next) && next > 0 ? now - next : null;
+  if (raw == null) return 0;
+  const off = clock && clock.off && Number.isFinite(clock.off.ms) ? clock.off.ms : 0, skew = skewOf(clock);
+  return Math.max(0, raw - (skew ? Math.max(off, skew) : off));
 }
 
 /** Is `rec`, arriving at `now`, a live fact? → {verdict:'live'|'late'|'unknown', lateMs, by}

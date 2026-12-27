@@ -225,7 +225,7 @@ export function refreshAnswerWords(r, { t = id, name = null, doorWords = null } 
   if (code === 'old-answer') {
     const old = r.old && typeof r.old === 'object' ? r.old : {}, at = Number(old.at) || 0;
     const kind = old.kind === 'unknown' || (old.kind === 'known' && !at) ? 'unknown' : !at ? 'none' : old.kind === 'known' ? 'known' : 'unsure';
-    return { text: t(REFRESH_WORDS['old-answer:' + kind], { name: who, time: at ? stampAt(at) : '' }), type: null, door: null };
+    return { text: t(REFRESH_WORDS['old-answer:' + kind], { name: who, time: at ? stampAt(at, { words: true }) : '' }), type: null, door: null };
   }
   const key = code === 'not-probed' ? (el === 'unprobeable:oat-folder-no-panel' ? 'not-probed:folder-token' : el === 'unprobeable:cli-unmeasured' ? 'not-probed:cli' : 'not-probed')
     : Object.prototype.hasOwnProperty.call(REFRESH_WORDS, code) ? code : 'unknown';

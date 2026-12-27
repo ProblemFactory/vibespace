@@ -356,9 +356,28 @@ const capWindowOf = (l) => windowOfKind(l, '7d') || windowsOf(l).find((x) => x &
 function bucketInstant(b, { scopedAt = null, fileAt = null } = {}) {
   return posNum(b && b.measuredAt) ?? posNum(b && b.asOf) ?? posNum(scopedAt) ?? posNum(fileAt) ?? null;
 }
-/** Is a reading's newest figure one whose time nobody knows (`undatedAt`, src/server/usage-answer.js writeOldAnswer)? The mark names the
- *  file's time it was laid at, so it ends by itself with the next figure the file takes */
-function isUndated(obj) { const at = posNum(obj && obj.undatedAt); return !!at && at === posNum(obj.fetchedAt); }
+/** TWO MARKS OF A FILE'S WINDOWS, by lane (lane bl-accounts, 主开发 r18190). `undatedAt` {lane: ms} = nobody knows since when its figure stands
+ *  (src/server/usage-answer.js writeOldAnswer): it names the time the figure was laid at, so it ends by itself with the lane's next one.
+ *  `fellAt` {lane: its reset, s} = a reading showed this window fall before its reset (resetsSeen): a figure of unknown time is not ahead of
+ *  it by being higher. Both travel with their lane through every write (usage-cache-write), and end with it */
+const markOf = (obj, field, lane) => { const m = obj && obj[field]; return m && typeof m === 'object' ? posNum(m[lane]) : null; };
+/** → the lanes whose time nobody knows */
+const undatedLanes = (obj) => (obj && obj.undatedAt ? lanesOfReading(obj).filter((x) => x.at != null && markOf(obj, 'undatedAt', x.lane) === x.at).map((x) => x.lane) : []);
+/** does nobody know since when this figure stands: one lane's, or any the reading shows */
+function isUndated(obj, lane) { const l = undatedLanes(obj); return lane === undefined ? l.length > 0 : l.includes(lane); }
+/** the marks of the object about to be written: its own, its file's (`prevObj`) and what this write saw fall (`fell`, resetsSeen's rows) */
+function keepWindowMarks(out, prevObj, fell = []) {
+  const und = {}, down = {};
+  for (const x of lanesOfReading(out)) {
+    const u = [out, prevObj].map((o) => markOf(o, 'undatedAt', x.lane)).find((at) => at != null && at === x.at);
+    const now = fell.find((f) => f.lane === x.lane), r = now ? now.resetsAt : markOf(prevObj, 'fellAt', x.lane);
+    if (u) und[x.lane] = u;
+    if (r && x.resetsAt != null && Math.abs(x.resetsAt - r) <= RESET_SEEN_SAME_S) down[x.lane] = r;
+  }
+  if (Object.keys(und).length) out.undatedAt = und; else delete out.undatedAt;
+  if (Object.keys(down).length) out.fellAt = down; else delete out.fellAt;
+  return out;
+}
 function lanesOfReading(obj) {
   if (!obj || typeof obj !== 'object') return [];
   const { typed, cap } = laneNamer(obj);
@@ -2102,7 +2121,7 @@ module.exports = {
   // windows
   windowState, windowRemaining, minutesOf,
   // the display verdict + the proving spawn's question (lane reset-unproven)
-  windowDisplay, memberProofState, withResetClaim, lanesOfReading, bucketInstant, isUndated, laterInstant, lanesMeasured, laneOfBucket, laneOfLimit, statedLanesOf, markRefused, markGuessed, keepRefusals, putBackLanes, markStated, carryStamps, laneText, isLaneKey, resetsSeen, resetsSeenLanes, RESET_SEEN_MIN_DROP,
+  windowDisplay, memberProofState, withResetClaim, lanesOfReading, bucketInstant, isUndated, undatedLanes, keepWindowMarks, laterInstant, lanesMeasured, laneOfBucket, laneOfLimit, statedLanesOf, markRefused, markGuessed, keepRefusals, putBackLanes, markStated, carryStamps, laneText, isLaneKey, resetsSeen, resetsSeenLanes, RESET_SEEN_MIN_DROP,
   // accessors
   limitsOf, windowsOf, windowOfKind, planLimit, limitFor, applicableLimits, limitNamesModel,
   remaining, deadline, bucketReport, countingWindows, isBudgetKind, bucketCounts,

@@ -878,7 +878,10 @@ function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, s
     next = lifted = liftCacheObject(obj, { identity: key, backend, familyOf, measuredAt: at });
     // ONE LOGIN IN TWO ROWS (主开发 r18190 (4)): a producer that spreads another row's file (`spreadFrom`: the identity's freshest sibling, as
     // it was read) measured only the lanes it states. The windows it brought along keep THAT file's time — the same rule as for this row's own
-    if (spreadFrom) next = carryUnmeasuredLimits(liftCacheObject(spreadFrom, { identity: key, backend, familyOf }), next);
+    if (spreadFrom) {
+      const from = liftCacheObject(spreadFrom, { identity: key, backend, familyOf }), said = Array.isArray(stated) ? stated : [];
+      next = carryUnmeasuredLimits({ ...from, limits: quotaModel.limitsOf(from).map((l) => ({ ...l, windows: quotaModel.windowsOf(l).filter((w) => w && !said.includes(quotaModel.laneOfLimit(l.limitId, w.kind))) })) }, next);
+    }
     next = carryUnmeasuredLimits(prevSet, next);
   }
   // Stamp the producer's name on every limit this write MEASURED. A producer WE
@@ -907,7 +910,7 @@ function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, s
     witnesses = c.witnesses;
     if (c.lay) next = markPlanAbsent(next, ['5h'], at);
     if (c.stale) next = markPlanAbsent(next, ['5h'], absentAt);
-  } else if ((() => {
+  } else if (!(Array.isArray(stated) && !stated.length) && (() => {   // (a write that states no lane is no answer: an old one of the program's, src/server/usage-answer.js)
     // a NON-passive producer that MEASURED a 5h window (its claim is not the file's — a panel, an OAuth reply, a
     // banner) is a new answer with the window in it: every producer's count ends
     const w = quotaModel.windowOfKind(quotaModel.planLimit(next), '5h');
@@ -1054,6 +1057,7 @@ function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, s
     }
     if (out.scopedFetchedAt !== undefined && quotaModel.laterInstant(prevObj.scopedFetchedAt, out.scopedFetchedAt) !== (Number(out.scopedFetchedAt) > 0 ? Number(out.scopedFetchedAt) : null)) out.scopedFetchedAt = prevObj.scopedFetchedAt;
   }
+  quotaModel.keepWindowMarks(out, replace ? null : prevObj, seenResets);
   try {
     fs.mkdirSync(cacheDir, { recursive: true });
     atomicWrite(file, JSON.stringify(out), { replace });

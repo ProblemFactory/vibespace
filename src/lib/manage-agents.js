@@ -830,7 +830,8 @@ export function acctProbeNote(a) {
   // lane pool-silent-members R3: the token IS in its folder, but the panel prints no quota line for it (measured 10-26 → 10-28)
   if (el === 'unprobeable:oat-folder-no-panel') return { text: t('Long-lived token in its folder: claude {cli} prints no quota lines for it — refreshes when a session uses it', { cli: String((a.oatCli && a.oatCli.cli) || '?') }), at: 0 };
   const p = a.probe;
-  if (p && p.old && Number(p.at) > 0) return { text: t('The last read brought no new figure: Claude Code answered with one it already had.'), at: Number(p.at) };   // 主开发 r18193 (5): no failure, and not «read»
+  // 主开发 r18193 (5): no failure, and not «read» — and no word that Anthropic gave nothing where nobody can say it
+  if (p && p.old && Number(p.at) > 0) return { text: p.old === 'known' ? t('The last read brought no new figure: Claude Code answered with one it already had.') : t('The last read brought no figure that is certainly new.'), at: Number(p.at) };
   if (a.probeEligibility === 'probeable' && p && p.ok === false && p.why) return { text: t('Last probe failed: {why}', { why: String(p.why) }), at: Number(p.at) || 0 };
   return null;
 }
@@ -2749,6 +2750,7 @@ export function installManageAgents(App, ctx = {}) {
         // B-855a: which RUNG answered (the account's own isolated /usage panel
         // or a live session's CLI) and whether the identity was VERIFIED —
         // on the cell's tooltip always, as an inline note when it was not
+        if (noNew) cell.removeAttribute('title');   // «refreshed via …» was an earlier press's
         if (r?.rung && !noNew) {
           const rungLabel = r.rung === 'control' ? t('a live session') : t('this account\u2019s own /usage panel');
           const verified = r.identityVerified === true;

@@ -2,11 +2,13 @@
 // AN ANSWER THAT DID NOT COME FROM THE VENDOR IN THIS VERY ASK IS NEVER DATED NOW (lane bl-accounts, 主开发 r18190 / r18193 / r18196).
 //   ① the judge (src/server/usage-answer.js) over the replies of Claude Code 2.1.358 as 主开发 measured them, offline, every figure made
 //     up: the chat's and the panel's, by their numbers there; and the cases where the settings file cannot be read
-//   ② whose a stored figure is: what the hub noted at its own asks, two rows inside one minute, a store nobody noted, two asks at once
-//   ③ what an old answer writes: its own time, over nothing newer, no hold ended, no claim settled; a figure of unknown time
+//   ② whose a stored figure is: what the hub noted at its own asks, two rows inside one minute, a store nobody noted, one ask at a time
+//   ③ what an old answer writes: its own time, over nothing newer, no hold ended, no claim settled, the caps' time kept; a figure of unknown
+//     time, window by window, and a window that fell
 //   ④ the refresh route over the REAL engine and the REAL panel road (a stand-in program): the press says it, the next one begins at the
-//     panel, the pause of a minute, the page's own ask waits as after a true answer
-//   ⑤ the sentences, three languages   ⑥ a window at 1 % is 1 %   ⑦ one login in two rows; a paired machine's late report
+//     panel and never asks the vendor twice, the pause of a minute, the page's own ask waits as after a true answer, the account's record
+//   ⑤ the sentences, three languages, and what the popup draws   ⑥ a window at 1 % is 1 %   ⑦ one login in two rows; a paired machine's late
+//     report
 // Red controls: copies of the product files with one anchored edit each (scripts/mutant-copy.mjs).
 // Run: node scripts/test-usage-answer.mjs
 import './scratch.mjs';   // FIRST (§113): the worlds below read a home's settings file — the re-home comes before any of this suite's code
@@ -62,6 +64,7 @@ const heardOf = (b, key, at) => A.heardAfter(null, parsed(b), key, at);
     ['chat 6 to 10 — inside the vendor’s wait, a turn heard: the two windows of its headers alone', { before: S5, after: S5, b: hd, heard: heardOf(hd, 'a', T - 2 * MIN) }, 'old', T - 2 * MIN],
     ['…the same reply where the hub heard no such turn (a restart)', { before: S5, after: S5, b: hd }, 'unknown', 0],
     ['chat 11 — no store, the vendor replies WITHOUT the list: the store’s time tells it from 4', { before: NONE, after: store(T + 50, ...V, { list: false }), b: body(...V, { list: false }) }, 'vendor', 0],
+    ['chat list — the list beside an older store of the same figures: the store’s time, and nobody says that the vendor gave nothing', { before: S5, after: S5, b: body(...V) }, 'old', T - 5 * MIN],
     ['chat 12 — a store of 10 s, a turn heard since: new figures with the list, the store not written', { before: store(T - 10e3, ...V), after: store(T - 10e3, ...V), b: body(...N) }, 'vendor', 0],
     ['chat 13 — a store of 5 min, a turn heard, a reply', { before: S5, after: store(T + 80, ...N), b: body(...N) }, 'vendor', 0],
     ['chat 14 — a store of 5 min, the vendor fails: the store’s figures', { before: S5, after: S5, b: body(...V, { list: false }) }, 'old', T - 5 * MIN],
@@ -75,29 +78,46 @@ const heardOf = (b, key, at) => A.heardAfter(null, parsed(b), key, at);
     ['…a reply of the very figures it had', { before: store(T - 10 * MIN, ...V), after: store(T + 100, ...V), b: body(...V), panel: true }, 'vendor', 0],
     ['panel e, f — a store of 10 min, refused: ITS figures, without a word', { before: store(T - 10 * MIN, ...V), after: store(T - 10 * MIN, ...V), b: body(...V), panel: true }, 'old', T - 10 * MIN],
     ['panel g — a store of 59 min, failed', { before: store(T - 59 * MIN, ...V), after: store(T - 59 * MIN, ...V), b: body(...V), panel: true }, 'old', T - 59 * MIN],
+    ['panel, a window that has ended since, printed as empty: it says nothing of when', { before: store(T - 2 * H, 90, 40, { r5: T - H }), after: store(T - 2 * H, 90, 40, { r5: T - H }), b: { ...body(0, 40), five_hour: { utilization: 0, resets_at: null } }, panel: true }, 'old', T - 2 * H],
     ['the panel in a row’s own folder, written new: a program that keeps no store', { before: NONE, after: NONE, b: body(...V), panel: true, dir: '/a' }, 'vendor', 0],
     ['the panel where no settings file can be read', { before: null, after: null, b: body(...V), panel: true }, 'unknown', 0],
   ];
   const verdicts = async (mod) => { const out = []; for (const [name, c, kind, at] of CASES) { const r = await askOnce(mod, c); out.push({ name, good: r.kind === kind && r.at === at, r }); } return out; };
-  for (const v of await verdicts(A)) ok(v.good, `① ${v.name}`, v.r);
+  const all = await verdicts(A);
+  for (const v of all) ok(v.good, `① ${v.name}`, v.r);
+  ok(JSON.stringify(all.filter((v) => v.r.kind === 'old' && v.r.unsure).map((v) => v.name.slice(0, 9))) === '["chat list"]', '① …of the old ones, that one alone may have been told anew', all.map((v) => [v.name.slice(0, 9), v.r.unsure]));
   const src = read('src/server/usage-answer.js');
   const now = M.load('src/server/usage-answer.js', anchored(src, "kind: hit.at > ask.t0 - SNAPSHOT_MS ? 'vendor' : 'old', at: hit.at,", "kind: 'vendor', at: 0,", '① the store’s time not asked'), 'answer-now');
   const bad = (await verdicts(now)).filter((v) => !v.good).map((v) => v.name.slice(0, 9));
-  ok(JSON.stringify(bad) === JSON.stringify(['chat 2, 3', 'chat 4, 5', 'chat 14 —', 'panel c —', 'panel e, ', 'panel g —']), '① RED: a judge that dates the store’s figures now is wrong in six of them', bad);
+  ok(JSON.stringify(bad) === JSON.stringify(['chat 2, 3', 'chat 4, 5', 'chat list', 'chat 14 —', 'panel c —', 'panel e, ', 'panel g —', 'panel, a ']), '① RED: a judge that dates the store’s figures now is wrong in eight of them', bad);
 
   // the store is written BESIDE the reply of a chat: looked at again until it is there
   let s = NONE; const late = A.createUsageAsks({ look: async () => s, windows: () => ({}) });
   const ask = late.begin('a'); await ask.before; setTimeout(() => { s = store(Date.now(), ...V, { list: false }); }, 200);
   const r = await late.tell(ask, { reading: parsed(body(...V, { list: false })), raw: { rate_limits: body(...V, { list: false }) } });
   ok(r.kind === 'vendor' && r.at === 0 && r.store > 0, '① a store written a moment behind the reply is waited for', r);
+  // a home that does not answer (a hung mount): no press waits for it, and nothing false is said
+  const hung = A.createUsageAsks({ look: () => new Promise(() => { }), oneLookMs: 20 }), at0 = Date.now();
+  const say = async (b) => { const h = hung.begin('a'); return hung.tell(h, { reading: parsed(b), raw: { rate_limits: b } }); };
+  const h1 = await say(body(...V)), h2 = await say(body(...V, { list: false }));
+  ok(h1.kind === 'vendor' && h2.kind === 'unknown' && Date.now() - at0 < 2000, '① a settings file that never answers is not waited for: the list tells, or it is not known', { h1, h2, ms: Date.now() - at0 });
+  const torn = A.createUsageAsks({ look: async () => S5, windows: () => ({}), ownIds: () => { throw new Error('made'); }, lookMs: 0 }), t = torn.begin('a');
+  const tr = await torn.tell(t, { reading: parsed(body(...V)), raw: { rate_limits: body(...V) } });
+  ok(tr.kind === 'unknown' && tr.ours === false, '① …and what cannot be judged is not known: the press is answered', tr);
+  // the real reader of that file: one parse for one state of it
+  const { programUsageStore } = require(path.join(REPO, 'src/server/usage-probe-log.js')), dir = scratchDir('usage-answer-store'), put = (o) => fs.writeFileSync(path.join(dir, '.claude.json'), JSON.stringify(o));
+  const none = await programUsageStore(dir); put({ made: 1 }); const empty = await programUsageStore(dir);
+  put({ cachedUsageUtilization: { fetchedAtMs: T, utilization: body(...V) } }); const one = await programUsageStore(dir, empty), again = await programUsageStore(dir, one);
+  put({ cachedUsageUtilization: { fetchedAtMs: T + 5000, utilization: body(...N) }, more: 1 }); const two = await programUsageStore(dir, one);
+  ok(none === null && empty.at === 0 && one.at === T && again === one && two.at === T + 5000 && two.utilization.five_hour.utilization === N[0], '① the settings file: not there, without a store, with one; unchanged it is not read twice, changed it is', { none, empty, one: one.at, same: again === one, two: two.at });
 }
 
 // ── ② whose a stored figure is ──────────────────────────────────────────────
 {
   const V = [30, 40], b = body(...V), noList = body(...V, { list: false });
-  const world = ({ windows = {} } = {}) => {
+  const world = ({ windows = {}, mod = A } = {}) => {
     const w = { clock: T, store: NONE };
-    w.asks = A.createUsageAsks({ look: async () => w.store, windows: () => windows, ownIds: (k) => (k === 'a' || k === 'a2' ? ['a', 'a2'] : [k]), now: () => w.clock, lookMs: 0, stillOpenMs: 1 });
+    w.asks = mod.createUsageAsks({ look: async () => w.store, windows: () => windows, ownIds: (k) => (k === 'a' || k === 'a2' ? ['a', 'a2'] : [k]), now: () => w.clock, lookMs: 0, stillOpenMs: 1 });
     /** an ask of `key` whose reply is `rl`; `then` = what the program leaves in the store */
     w.ask = async (key, rl, then = null) => { const ask = w.asks.begin(key); await ask.before; if (then) w.store = then; w.clock += 300; const told = await w.asks.tell(ask, { reading: parsed(rl), raw: { rate_limits: rl }, rows: [key] }); if (told.kind === 'vendor' && told.ours) w.asks.note(ask, told); return told; };
     return w;
@@ -114,22 +134,38 @@ const heardOf = (b, key, at) => A.heardAfter(null, parsed(b), key, at);
   ok(await by({ a: week, b: week }) === false && await by({ a: elsewhere, b: week }) === false, '② …not where another row stands on that week, or this row on another');
   ok(await by({ b: elsewhere }) === false && await by({}) === false, '② …and «cannot be compared» is a no');
   ok(await by({ a: week, a2: week }) === true, '② …a second row of the same account is no other');
+  const foreign = await world({ windows: { b: week } }).ask('a', b, store(T + 100, ...V)), mine = await world({ windows: { a: week } }).ask('a', b, store(T + 100, ...V));
+  ok(foreign.ours === false && mine.ours === true, '② a store written during this very ask, by a terminal of the person: not this row’s against its week', { foreign, mine });
+  const all = M.load('src/server/usage-answer.js', anchored(read('src/server/usage-answer.js'), 'if (ask.dir) return true;   // the row', 'return true;   // the row', '② whose it is not asked'), 'answer-all-mine');
+  const rw = world({ mod: all }); await rw.ask('a', b, store(T + 100, ...V)); rw.clock = T + 20e3;
+  ok((await rw.ask('b', b)).ours === true, '② RED: with that not asked, the second row takes the first one’s figures');
+  // one row's ask at a time: the store it is left with is that row's beyond doubt
   const x = world(); const first = x.asks.begin('b'), second = x.asks.begin('a'); await first.before; await second.before; x.store = store(T + 100, ...V); x.clock = T + 300;
   const both = await x.asks.tell(second, { reading: parsed(b), raw: { rate_limits: b } });
   ok(both.kind === 'vendor' && both.ours === false, '② two rows asked at once: whose answer the store holds cannot be told from the time alone', both);
+  const z = world(), zb = z.asks.begin('b'); await zb.before; let gone = false; const waits = z.asks.turn('a'), own = z.asks.turn('b'); if (waits) waits.then(() => { gone = true; });
+  await new Promise((r) => setTimeout(r, 20)); const held = !gone; z.store = store(T + 100, ...V); z.clock = T + 300;
+  const zt = await z.asks.tell(zb, { reading: parsed(b), raw: { rate_limits: b } }); await waits;
+  ok(!!waits && own === null && held && gone && zt.ours === true && z.asks.turn('a') === null, '② …so the second waits for the first one’s answer, which is that row’s (its own second ask waits for nothing)', { waits: !!waits, own, held, gone, zt });
+  z.asks.lost(z.asks.begin('b')); const slow = A.createUsageAsks({ look: async () => null, turnMs: 10 }); slow.begin('b');
+  ok(z.asks.turn('a') === null && await slow.turn('a') === undefined, '② …an ask that got no reply is waited for no longer, one that hangs no more than its bound');
   // a conversation that was moved: its program still holds the figures of the row it left
-  const own = body(36, 42, { own: true }), y = world(); y.store = store(T - 5 * MIN, ...V);
-  const ask = y.asks.begin('a'); const moved = await y.asks.tell(ask, { reading: parsed(own), raw: { rate_limits: own }, heard: heardOf(own, 'b', T - MIN), rows: ['a'] });
+  const own36 = body(36, 42, { own: true }), y = world(); y.store = store(T - 5 * MIN, ...V);
+  const ask = y.asks.begin('a'); const moved = await y.asks.tell(ask, { reading: parsed(own36), raw: { rate_limits: own36 }, heard: heardOf(own36, 'b', T - MIN), rows: ['a'] });
   ok(moved.kind === 'unknown' && moved.ours === false, '② the figures a conversation heard on the row it left are not the new row’s', moved);
+  // the hub was started again: nobody knows what the conversation heard, and on which row
+  const after = async (windows) => { const q = world({ windows }); return q.ask('a', own36); };
+  const blind = await after({}), known = await after({ a: week }), theirs = await after({ b: week });
+  ok(blind.kind === 'unknown' && blind.ours === false && known.kind === 'unknown' && known.ours === true && theirs.ours === false, '② the program’s own memory after a restart of the hub: this row’s only where its week says so', { blind, known, theirs });
 }
 
 // ── ③ what an old answer writes ─────────────────────────────────────────────
 {
   const cacheDir = scratchDir('usage-answer-cache');
-  const put = (key, at, u5, u7, extra = {}) => usageWrite.writeCacheObject({ cacheDir, key, measuredAt: at, source: 'control', familyOf: familyOfScopedBucket, backend: 'claude',
-    obj: { fetchedAt: at, source: 'control', fiveHour: { utilization: u5 / 100, resetsAt: sec(R5), status: 'allowed' }, sevenDay: { utilization: u7 / 100, resetsAt: sec(R7), status: 'allowed' }, scopedWeekly: [] }, ...extra });
-  const file = (key) => usageWrite.readCacheObject(cacheDir, key), pct = (b) => (b ? Math.round(b.utilization * 100) : null);
-  const old = (key, u5, u7, at) => A.writeOldAnswer({ cacheDir, key, reading: parsed(body(u5, u7)), at, nowMs: T });
+  const put = (key, at, u5, u7, extra = {}, caps = null) => usageWrite.writeCacheObject({ cacheDir, key, measuredAt: at, source: 'control', familyOf: familyOfScopedBucket, backend: 'claude',
+    obj: { fetchedAt: at, source: 'control', fiveHour: { utilization: u5 / 100, resetsAt: sec(R5), status: 'allowed' }, sevenDay: { utilization: u7 / 100, resetsAt: sec(R7), status: 'allowed' }, scopedWeekly: caps ? [{ name: 'Fable', utilization: caps.u / 100, resetsAt: sec(R7), status: 'allowed' }] : [], ...(caps ? { scopedFetchedAt: caps.at } : {}) }, ...extra });
+  const file = (key) => usageWrite.readCacheObject(cacheDir, key), pct = (b) => (b ? Math.round(b.utilization * 100) : null), laneAt = (f, lane) => (quotaModel.lanesOfReading(f).find((l) => l.lane === lane) || {}).at;
+  const old = (key, u5, u7, at, more = {}, mod = A) => mod.writeOldAnswer({ cacheDir, key, reading: parsed(body(u5, u7)), at, nowMs: T, ...more });
   put('newer', T - 2 * MIN, 50, 45);
   const a = old('newer', 30, 40, T - 40 * MIN), fa = file('newer');
   ok(pct(fa.fiveHour) === 50 && pct(fa.sevenDay) === 45 && fa.fetchedAt === T - 2 * MIN && a.kind === 'known' && a.at === T - 2 * MIN, '③ an old answer goes over nothing newer; the person is told the time of the figure that stands', { a, five: fa.fiveHour, at: fa.fetchedAt });
@@ -137,39 +173,63 @@ const heardOf = (b, key, at) => A.heardAfter(null, parsed(b), key, at);
   const b = old('older', 30, 40, T - 10 * MIN), fb = file('older');
   ok(pct(fb.fiveHour) === 30 && pct(fb.sevenDay) === 40 && fb.fetchedAt === T - 10 * MIN && b.at === T - 10 * MIN && !quotaModel.isUndated(fb), '③ …it goes over an older one, with its own time, never now', { b, at: fb.fetchedAt });
   const c = old('empty', 30, 40, T - 10 * MIN); ok(c.kind === 'known' && file('empty').fetchedAt === T - 10 * MIN, '③ …and stands on a row that had none', c);
+  const anew = old('empty', 30, 40, T - 10 * MIN, { unsure: true }); ok(anew.kind === 'unsure' && anew.at === T - 10 * MIN, '③ …one that may have been told anew is never «the vendor gave nothing»', anew);
+  const dated = M.load('src/server/usage-answer.js', anchored(read('src/server/usage-answer.js'), 'Object.keys(windowsOf(reading)).map((id) => [id, at])', 'Object.keys(windowsOf(reading)).map((id) => [id, nowMs])', '③ dated as read now'), 'answer-dated-now');
+  put('red', T - 2 * MIN, 50, 45); old('red', 30, 40, T - 40 * MIN, {}, dated);
+  ok(pct(file('red').fiveHour) === 30 && file('red').fetchedAt === T, '③ RED: dated now, the old figure stands over the newer one', { five: file('red').fiveHour, at: file('red').fetchedAt - T });
+  // an old answer that names no model cap leaves the caps their own time
+  put('caps', T - 50 * MIN, 20, 38, {}, { u: 61, at: T - 3 * H }); old('caps', 30, 40, T - 10 * MIN); const fc = file('caps');
+  ok(pct(fc.fiveHour) === 30 && pct((fc.scopedWeekly || [])[0]) === 61 && fc.scopedFetchedAt === T - 3 * H, '③ an answer that names no model cap leaves the caps their figure and their own time', { caps: fc.scopedWeekly, at: fc.scopedFetchedAt && fc.scopedFetchedAt - T });
   // a refusal, its reset ahead: the old figure (told after it by the store's time) neither lowers it nor settles a claim
   put('held', T - 20 * MIN, 100, 45, { stated: ['plan:5h'], refused: ['plan:5h'] });
   const settled = []; const off = usageWrite.onLanesRead((e) => settled.push(e.key));
-  old('held', 30, 40, T - 30 * MIN); old('older', 31, 41, T - 5 * MIN); A.writeOldAnswer({ cacheDir, key: 'older', reading: parsed(body(70, 60)), at: 0, nowMs: T }); off();
+  old('held', 30, 40, T - 30 * MIN); old('older', 31, 41, T - 5 * MIN); old('older', 70, 60, 0); off();
   const five = quotaModel.lanesOfReading(file('held')).find((l) => l.lane === 'plan:5h') || {};
   ok(pct(file('held').fiveHour) === 100 && Number(five.refusedAt) > 0, '③ a limit the vendor refused stays refused', { five });
   ok(settled.length === 0, '③ an old answer states no limit: a person’s «I reset this» is not settled by it', settled);
   // of unknown time: ahead in the same window ⇒ later than the stored one, and marked; else nothing
   put('u1', T - 50 * MIN, 20, 38);
-  const u = A.writeOldAnswer({ cacheDir, key: 'u1', reading: parsed(body(26, 38)), at: 0, nowMs: T }), fu = file('u1');
-  ok(u.kind === 'unknown' && u.at === 0 && pct(fu.fiveHour) === 26 && fu.fetchedAt === T - 50 * MIN + 1 && quotaModel.isUndated(fu), '③ a figure of unknown time that is ahead stands a moment after the stored one, marked «not known since when»', { u, at: fu.fetchedAt - T });
-  const back = A.writeOldAnswer({ cacheDir, key: 'newer', reading: parsed(body(30, 40)), at: 0, nowMs: T });
+  const u = old('u1', 26, 38, 0), fu = file('u1');
+  ok(u.kind === 'unknown' && u.at === 0 && pct(fu.fiveHour) === 26 && fu.fetchedAt === T - 50 * MIN + 1, '③ a figure of unknown time that is ahead stands a moment after the stored one, marked «not known since when»', { u, at: fu.fetchedAt - T });
+  ok(JSON.stringify(quotaModel.undatedLanes(fu)) === '["plan:5h"]' && laneAt(fu, 'plan:7d') === T - 50 * MIN, '③ …that window alone: the week, which it did not move, keeps its known time', { undated: quotaModel.undatedLanes(fu), week: laneAt(fu, 'plan:7d') - T });
+  const back = old('newer', 30, 40, 0);
   ok(back.kind === 'unsure' && back.at === T - 2 * MIN && pct(file('newer').fiveHour) === 50, '③ …one that is behind it writes nothing: ours stays, with its time', back);
   const none = A.writeOldAnswer({ cacheDir, key: 'nobody', reading: null, at: T - MIN, nowMs: T });
   ok(none.kind === 'unsure' && none.at === 0 && file('nobody') === null, '③ …and a figure nobody can say is this row’s is not written at all', none);
-  const first = A.writeOldAnswer({ cacheDir, key: 'u2', reading: parsed(body(26, 38)), at: 0, nowMs: T }), f2 = file('u2');
-  ok(first.kind === 'unknown' && quotaModel.isUndated(f2) && pct(f2.sevenDay) === 38 && quotaModel.lanesOfReading(f2).find((l) => l.lane === 'plan:7d').at === R7 - 7 * DAY, '③ …with nothing stored it takes the start of its window, the earliest it can be', { at: f2.fetchedAt });
-  put('u1', T - MIN, 27, 39); ok(!quotaModel.isUndated(file('u1')), '③ the mark ends by itself with the next true figure');
-  // no rate is learned from it
-  const est = require(path.join(REPO, 'src/usage-estimator.js')), dark = [];
-  const sweep = (cache) => { est.sweepAnchorGroup({ identityKey: 'id', group: { accountId: 'u2', accountIds: ['u2'], cache }, estimator: { accountIdsFor: () => ['u2'], ratesFor: () => ({}), invalidate() { } }, costBetween: () => ({ total: 1, byFamily: {} }), darkHosts: () => [],
-    anchors: { lastAnchor: () => null, maybeRecord: (x) => { dark.push(x.dark); return true; } } }); };
-  sweep(f2); sweep(file('u1'));
-  ok(JSON.stringify(dark) === '[["undated"],[]]', '③ …and no rate is learned from it (its record is marked, a true one is not)', dark);
+  const first = old('u2', 26, 38, 0), f2 = file('u2');
+  ok(first.kind === 'unknown' && quotaModel.undatedLanes(f2).length === 2 && pct(f2.sevenDay) === 38 && laneAt(f2, 'plan:7d') === R7 - 7 * DAY, '③ …with nothing stored it takes the start of its window, the earliest it can be', { at: f2.fetchedAt });
+  // the mark is a window's, and ends with that window's next true figure
+  const CAP = require(path.join(REPO, 'src/rate-limit-capture.js'));
+  const report = (key, type, u, reset, now) => CAP.captureRateLimitEvent({ cacheDir, key, identityIds: [key], ownIds: [key], now, ev: CAP.parseRateLimitEvent({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: type, utilization: u, resetsAt: sec(reset) } }) });
+  report('u2', 'seven_day', 0.39, R7, T); const f3 = file('u2');
+  ok(JSON.stringify(quotaModel.undatedLanes(f3)) === '["plan:5h"]' && laneAt(f3, 'plan:7d') === T, '③ the mark ends with the window’s next true figure, and with that one’s alone', { undated: quotaModel.undatedLanes(f3) });
+  put('u1', T - MIN, 27, 39); ok(!quotaModel.isUndated(file('u1')) && file('u1').undatedAt === undefined, '③ …and a reading of both leaves none');
+  // a window a reading showed FALL before its reset: more used there is the figure of before it
+  put('fell', T - 50 * MIN, 60, 38); put('fell', T - 40 * MIN, 5, 38); const before = file('fell'), high = old('fell', 55, 38, 0);
+  ok(!!before.fellAt && before.fellAt['plan:5h'] === sec(R5) && pct(file('fell').fiveHour) === 5 && high.kind === 'unsure' && high.at === T - 40 * MIN, '③ a window that a reading showed fall: a higher figure of unknown time is the one of before it, and is not written', { fellAt: before.fellAt, five: file('fell').fiveHour, high });
+  put('stood', T - 50 * MIN, 5, 38); const rose = old('stood', 55, 38, 0);
+  ok(rose.kind === 'unknown' && pct(file('stood').fiveHour) === 55, '③ …where the same figure over one that never fell is ahead of it', rose);
+  // no rate is learned from it, and no spend counted on from it
+  const est = require(path.join(REPO, 'src/usage-estimator.js')), swept = [];
+  const sweep = (key) => { const cache = file(key); est.sweepAnchorGroup({ identityKey: 'id', group: { accountId: key, accountIds: [key], cache }, estimator: { accountIdsFor: () => [key], ratesFor: () => ({}), invalidate() { } }, costBetween: () => ({ total: 1, byFamily: {} }), darkHosts: () => [],
+    anchors: { lastAnchor: () => null, maybeRecord: () => { swept.push(key); return true; } } }); };
+  sweep('stood'); sweep('u2'); sweep('u1');
+  ok(JSON.stringify(swept) === '["u1"]', '③ …no rate is learned from a figure of unknown time, one window of it neither; a true one is learned from', swept);
+  const e = new est.UsageEstimator({ anchorsDir: scratchDir('usage-answer-anchors'), usageHistory: { *_events() { }, _cost: () => 0 }, resolveIdentity: () => ({ identityKey: 'org:made' }), lagS: 0 });
+  Object.assign(e, { ratesFor: () => ({ fiveHour: { rate: 0.01, n: 9 }, sevenDay: { rate: 0.01, n: 9 } }), _metaOf: () => null, _costFn: () => () => ({ total: 2, byFamily: {} }), accountIdsFor: () => ['made'] });
+  const eu = e.estimateFor('stood', file('stood'), T), ek = e.estimateFor('u1', file('u1'), T);
+  ok(!!eu && !eu.fiveHour && !!eu.sevenDay && eu.sevenDay.utilization > 0.38 && !!ek && !!ek.fiveHour && ek.fiveHour.utilization > 0.27, '③ …and an estimate adds no spend to it: its window stands as told, the known week and a known five hours are counted on', { eu: eu && { five: eu.fiveHour, week: eu.sevenDay }, ek: ek && { five: ek.fiveHour } });
 }
 
 // ── ④ the press: the route over the real engine and the real panel road ─────
-const realNow = Date.now; let skew = 0;
+// The clock of these worlds: `skew` ahead, and ten times as fast while a press is under way (the look at the store waits up to a second).
+const realNow = Date.now; let skew = 0, quickFrom = 0;
+const clockNow = () => realNow() + skew + (quickFrom ? (realNow() - quickFrom) * 9 : 0);
 {
   const { AccountManager } = require(path.join(REPO, 'src/accounts.js'));
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const at = (ms) => { const d = new Date(ms); return `${MON[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCHours() % 12 || 12}:${String(d.getUTCMinutes()).padStart(2, '0')}${d.getUTCHours() < 12 ? 'am' : 'pm'} (UTC)`; };
-  const world = ({ engine = 'src/server/usage-pool-engine.js', routes = 'src/usage-routes.js' } = {}) => {
+  const world = ({ engine = 'src/server/usage-pool-engine.js', routes = 'src/usage-routes.js', before = null } = {}) => {
     const root = scratchDir('usage-answer-world'), dataDir = path.join(root, 'data'), cacheDir = path.join(dataDir, 'usage-cache'), home = path.join(root, 'home');
     fs.mkdirSync(cacheDir, { recursive: true }); fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
     process.env.HOME = home; delete process.env.CLAUDE_CONFIG_DIR;
@@ -185,6 +245,16 @@ const realNow = Date.now; let skew = 0;
     w.panel = (u5, u7) => fs.writeFileSync(bin, `#!/bin/sh\necho run >> '${runsF}'\ncat <<'EOF'\nCurrent session: ${u5}% used · resets ${at(R5)}\nCurrent week (all models): ${u7}% used · resets ${at(R7)}\nEOF\n`, { mode: 0o755 });
     w.panels = () => { try { return fs.readFileSync(runsF, 'utf8').split('\n').filter(Boolean).length; } catch { return 0; } };
     w.panel(30, 40);
+    /** the stand-in panel prints no figure (what a program with an empty store does when the vendor refuses) */
+    w.panelSilent = () => fs.writeFileSync(bin, `#!/bin/sh\necho run >> '${runsF}'\necho 'Usage is not available right now'\n`, { mode: 0o755 });
+    /** a named account whose folder holds a sign-in (made up), so that the panel may be asked for it */
+    w.named = (name) => { const id = am.createSubscription({ name }).id; fs.writeFileSync(am.subCredsPath(id), JSON.stringify({ claudeAiOauth: { accessToken: 'tok2', refreshToken: 'r2', expiresAt: realNow() + 9 * H, subscriptionType: 'max', scopes: ['user:inference', 'user:profile'] } })); return id; };
+    /** a reading as the status line files it */
+    w.passive = (key, at, u5, u7, more = {}) => usageWrite.writeCacheObject({ cacheDir, key, measuredAt: at, source: 'statusline', familyOf: familyOfScopedBucket, backend: 'claude',
+      obj: { fetchedAt: at, source: 'statusline', fiveHour: { utilization: u5 / 100, resetsAt: sec(R5), status: 'allowed' }, sevenDay: { utilization: u7 / 100, resetsAt: sec(R7), status: 'allowed' }, scopedWeekly: [], ...more } });
+    /** the row's established week (what a signed-in panel read leaves): a stored figure on it is this row's */
+    w.week = (key, reset = R7) => require(path.join(REPO, 'src/window-stamp.js')).writeWindowStamp(cacheDir, key, { sevenDay: sec(reset) }, null);
+    if (before) before(w);
     require(routes.startsWith('/') ? routes : path.join(REPO, routes)).setupUsage({ app, accounts: am, hosts: null, usageHistory: null, activeSessions: sessions, serverSetting: () => undefined, ensureDir: (d) => fs.mkdirSync(d, { recursive: true }),
       USAGE_CACHE_FILE: path.join(dataDir, 'usage-cache.json'), USAGE_CACHE_DIR: cacheDir, CODEX_SESSIONS_DIR: path.join(root, 'codex-sessions'), META_DIR: path.join(dataDir, 'session-meta'), AVAILABLE_MODELS: [], BUFFERS_DIR: path.join(dataDir, 'session-buffers'),
       probeUsageForAccountKey: eng.probeUsageForAccountKey, onMemberReadingFresh: () => ({}), CLAUDE_CMD: bin });
@@ -192,42 +262,80 @@ const realNow = Date.now; let skew = 0;
     w.chat = (acct) => { const s = { backend: 'claude', mode: 'chat', host: null, _webuiId: 'chat-1', _accountId: acct || undefined, pty: { write(line) {
       let req = null; try { req = JSON.parse(line); } catch { } const pend = req && eng._vsuPending.get(req.request_id); if (!pend) return;
       w.chats++; eng._vsuPending.delete(req.request_id); clearTimeout(pend.timer); pend.raw = { rate_limits: w.reply }; pend.resolve(ClaudeCodeAdapter.parseGetUsageResponse(pend.raw)); } } }; sessions.set('chat-1', s); return s; };
-    w.press = (account, more = {}) => new Promise((resolve) => app.routes['/api/usage/refresh']({ body: { account, ...more }, headers: {} }, { status() { return this; }, json: (j) => resolve(j) }));
+    w.press = (account, more = {}) => { process.env.HOME = home; quickFrom = realNow(); return new Promise((resolve) => app.routes['/api/usage/refresh']({ body: { account, ...more }, headers: {} }, { status() { return this; }, json: (j) => { quickFrom = 0; resolve(j); } })); };
     w.file = (key) => usageWrite.readCacheObject(cacheDir, key);
     return w;
   };
-  Date.now = () => realNow() + skew;
-  const V = [30, 40];
+  Date.now = clockNow;
+  // the token road's request is counted and never sent
+  const https = require('node:https'), request0 = https.request; let sends = 0;
+  https.request = () => { sends++; const q = { on(ev, fn) { if (ev === 'error') q.fail = fn; return q; }, end() { setImmediate(() => q.fail && q.fail(new Error('a stand-in: nothing is sent'))); }, write() { }, setTimeout() { return q; }, destroy() { } }; return q; };
+  const V = [30, 40], five = (w, key) => { const f = w.file(key); return f && f.fiveHour ? Math.round(f.fiveHour.utilization * 100) : null; };
   const w = world(); w.chat(null); w.setStore(store(T - 10 * MIN, ...V)); w.reply = body(...V, { list: false });
-  usageWrite.writeCacheObject({ cacheDir: w.cacheDir, key: '__global__', measuredAt: T - 3 * MIN, source: 'statusline', familyOf: familyOfScopedBucket, backend: 'claude',
-    obj: { fetchedAt: T - 3 * MIN, source: 'statusline', fiveHour: { utilization: 0.5, resetsAt: sec(R5), status: 'allowed' }, sevenDay: { utilization: 0.45, resetsAt: sec(R7), status: 'allowed' }, scopedWeekly: [] } });
+  w.week('__global__'); w.passive('__global__', T - 3 * MIN, 50, 45);
   const j1 = await w.press('__global__'), f1 = w.file('__global__');
-  ok(j1.code === 'old-answer' && !!j1.old && j1.old.at === T - 3 * MIN && !j1.success && w.chats === 1 && w.panels() === 0, '④ a press the vendor refused says so: one ask, no second program', { j1, chats: w.chats, panels: w.panels() });
-  ok(Math.round(f1.fiveHour.utilization * 100) === 50 && f1.fetchedAt === T - 3 * MIN, '④ …and the newer figure stands with its own time (the release wrote 30 %, «just now»)', { five: f1.fiveHour, at: f1.fetchedAt - T });
-  const j2 = await w.press('__global__'); ok(j2.throttled === true && w.chats === 1 && w.panels() === 0, '④ the pause of a minute counts an old answer as a true one', j2);
-  skew = 61e3; const j3 = await w.press('__global__', { silent: true });
+  ok(j1.code === 'old-answer' && !!j1.old && j1.old.kind === 'known' && j1.old.at === T - 3 * MIN && !j1.success && w.chats === 1 && w.panels() === 0, '④ a press the vendor refused says so: one ask, no second program', { j1, chats: w.chats, panels: w.panels() });
+  ok(five(w, '__global__') === 50 && f1.fetchedAt === T - 3 * MIN, '④ …and the newer figure stands with its own time (the release wrote 30 %, «just now»)', { five: f1.fiveHour, at: f1.fetchedAt - T });
+  const j2 = await w.press('__global__'); ok(j2.code === 'old-answer' && !!j2.old && j2.old.kind === 'known' && j2.old.at === T - 3 * MIN && !j2.throttled && w.chats === 1 && w.panels() === 0, '④ inside the pause of a minute the same answer is said again, and nobody is asked', j2);
+  skew = 80e3; const j3 = await w.press('__global__', { silent: true });
   ok(j3.throttled === true && j3.reason === 'old-answer' && w.chats === 1 && w.panels() === 0, '④ the page’s own ask waits half an hour after it, as after a true answer', j3);
   const j4 = await w.press('__global__');
   ok(j4.code === 'old-answer' && j4.rung === 'panel' && w.chats === 1 && w.panels() === 1 && w.file('__global__').fetchedAt === T - 3 * MIN, '④ the next press begins at the panel — which prints the stored figures too: still nothing dated now', { j4, chats: w.chats, panels: w.panels() });
-  skew = 3 * MIN; w.setStore(store(T + skew + 1000, 52, 46)); w.panel(52, 46); const j5 = await w.press('__global__');
-  ok(j5.success === true && w.panels() === 2 && Math.round(w.file('__global__').fiveHour.utilization * 100) === 52 && w.file('__global__').fetchedAt >= T + skew, '④ a true answer of the panel is written, now', { j5, at: w.file('__global__').fetchedAt - T });
-  skew = 5 * MIN; w.reply = body(53, 46); w.setStore(store(T + skew + 1000, 53, 46)); const j6 = await w.press('__global__');
+  skew = 4 * MIN; w.setStore(store(Date.now() + 30e3, 52, 46)); w.panel(52, 46); const j5 = await w.press('__global__');
+  ok(j5.success === true && w.panels() === 2 && five(w, '__global__') === 52 && w.file('__global__').fetchedAt >= T + skew, '④ a true answer of the panel is written, now', { j5, at: w.file('__global__').fetchedAt - T });
+  skew = 7 * MIN; w.reply = body(53, 46); w.setStore(store(Date.now() + 30e3, 53, 46)); const j6 = await w.press('__global__');
   ok(j6.success === true && j6.rung === 'control' && w.chats === 2 && w.panels() === 2, '④ …and from then on a press asks the running chat first again', { j6, chats: w.chats });
 
-  // the reds: each road with its judge's word unread
+  // the page's own ask: a turn's figures end the press's rule, not the half hour
+  skew = 0; const p = world(); p.chat(null); p.setStore(store(T - 10 * MIN, ...V)); p.reply = body(...V, { list: false }); p.week('__global__'); p.passive('__global__', T - 3 * MIN, 50, 45);
+  await p.press('__global__'); skew = 3 * MIN; p.passive('__global__', T + 2 * MIN, 51, 45);
+  const q1 = await p.press('__global__', { silent: true }); const asked1 = p.chats; skew = 5 * MIN; const q2 = await p.press('__global__'), asked2 = p.chats;
+  skew = 40 * MIN; const q3 = await p.press('__global__', { silent: true });
+  ok(q1.throttled === true && q1.reason === 'old-answer' && asked1 === 1, '④ after a turn the page’s own ask still waits its half hour', q1);
+  ok(q2.code === 'old-answer' && q2.rung === 'control' && asked2 === 2 && p.panels() === 0, '④ …where the person’s next press asks the running chat again: the row holds a figure told since', { q2, asked2, panels: p.panels() });
+  ok(!q3.throttled && p.chats + p.panels() === 3, '④ …and past the half hour the page may ask by itself once more', { q3, chats: p.chats, panels: p.panels() });
+
+  // a named account: the chat's old answer is told in its record as what it is, and paces the automatic read
+  skew = 0; const n = world(), id = n.named('Second'); n.chat(id); n.setStore(store(T - 10 * MIN, ...V)); n.reply = body(36, 42, { own: true });
+  const row = () => n.am.probeOf(id) || {}, wait = () => { skew += 80e3; };
+  const n1 = await n.press(id), rec1 = row(), words1 = (n.am.list().accounts || []).find((a) => a.id === id) || {};
+  ok(n1.code === 'old-answer' && n1.old.kind === 'unsure' && n1.old.at === 0 && n1.rung === 'control' && rec1.old === 'unsure' && rec1.ok === false && Number(rec1.oldAt) > 0 && rec1.why === A.OLD_ANSWER_WHY.unsure && !!words1.probe && words1.probe.old === 'unsure', '④ the account’s record says what the read brought, and no more than is known', { n1, rec1 });
+  wait(); n.panelSilent(); sends = 0; const n2 = await n.press(id), rec2 = row();
+  ok(n2.code === 'old-answer' && n2.rung === 'panel' && n.chats === 1 && n.panels() === 1 && sends === 0, '④ its next press: the panel, which has no figure to print — and the press ends there, the vendor not asked a second time', { n2, chats: n.chats, panels: n.panels(), sends });
+  ok(rec2.ok === false && !rec2.old && rec2.oldAt === rec1.oldAt, '④ …the panel’s failure is the record now, and since when the vendor gave nothing is kept beside it: the automatic read waits from there', { rec1, rec2 });
+  wait(); n.passive(id, Date.now() - 5e3, 37, 42); n.reply = body(38, 43); n.setStore(store(Date.now() + 30e3, 38, 43)); const n3 = await n.press(id);
+  ok(n3.success === true && n3.rung === 'control' && five(n, id) === 38, '④ …a figure told since: the chat first, and its true answer is written', { n3, five: five(n, id) });
+  wait(); wait(); n.reply = body(38, 43, { list: false }); const n4 = await n.press(id), rec4 = row(); wait(); n.passive(id, Date.now() - 5e3, 39, 43); n.reply = body(40, 44); n.setStore(store(Date.now() + 30e3, 40, 44)); const n5 = await n.press(id);
+  ok(n4.code === 'old-answer' && n4.old.kind === 'known' && rec4.old === 'known' && n5.success === true && n.am.probeOf(id) === null, '④ …the store’s figure, noted as this row’s: «no new figure», until a true answer clears the record', { n4, rec4, n5, now: n.am.probeOf(id) });
+  n.am.noteProbe(id, { at: T, ok: false, why: 'refused', door: 'signed-in-as' }); wait(); wait(); n.reply = body(40, 44, { list: false }); const n6 = await n.press(id);
+  ok(n6.code === 'old-answer' && row().door === 'signed-in-as', '④ …and a chat’s old answer does not take the place of a refusal of the door', { n6, rec: row() });
+
+  // one login in two rows: the time that is told is the shown figure's, and the twin's news ends the rule too
+  skew = 0; let twin = null; const org = { orgUuid: 'made-org-1' };
+  const g = world({ before: (x) => { twin = x.named('Twin'); x.week('__global__'); x.passive('__global__', T - 40 * MIN, 20, 38, org); x.passive(twin, T - 2 * MIN, 50, 45, org); } });
+  g.chat(null); g.setStore(store(T - 10 * MIN, ...V)); g.reply = body(...V, { list: false });
+  const t1 = await g.press('__global__'); ok(t1.code === 'old-answer' && t1.old.at === T - 2 * MIN && five(g, '__global__') === 30, '④ one login in two rows: the person is told the time of the figure the page shows, the fresher row’s', { t1, own: g.file('__global__').fetchedAt - T });
+  skew = 3 * MIN; g.passive(twin, T + 2 * MIN, 52, 45, org); const t2 = await g.press('__global__');
+  ok(t2.code === 'old-answer' && t2.rung === 'control' && g.chats === 2 && g.panels() === 0, '④ …and a figure told on the other row since lets the next press ask the chat again', { t2, chats: g.chats, panels: g.panels() });
+
+  // the reds: each road with its judge's word unread, and each rule of the press taken out
   skew = 0;
-  const red = async (o, prep) => { const r = world(o); r.setStore(store(T - 10 * MIN, ...V)); r.reply = body(...V, { list: false }); if (prep) prep(r); const j = await r.press('__global__'); const f = r.file('__global__'); return { j, age: f ? realNow() - f.fetchedAt : null }; };
-  const ENG = M.write('src/server/usage-pool-engine.js', anchored(read('src/server/usage-pool-engine.js'), "      if (told.kind !== 'vendor') {   // AN OLD ANSWER", "      if (false) {   // AN OLD ANSWER", '④ the chat rung without the law'), 'eng-now');
-  const RTS = M.write('src/usage-routes.js', anchored(read('src/usage-routes.js'), "  if (told.kind !== 'vendor') {\n", '  if (false) {\n', '④ the panel without the law'), 'routes-now');
+  const RT = read('src/usage-routes.js'), routesWith = (from, to, tag) => M.write('src/usage-routes.js', anchored(RT, from, to, '④ ' + tag), tag);
+  const red = async (o, prep) => { const r = world(o); r.week('__global__'); r.setStore(store(T - 10 * MIN, ...V)); r.reply = body(...V, { list: false }); if (prep) prep(r); const j = await r.press('__global__'); const f = r.file('__global__'); return { j, age: f ? realNow() - f.fetchedAt : null }; };
+  const ENG = M.write('src/server/usage-pool-engine.js', anchored(read('src/server/usage-pool-engine.js'), "      if (told.kind !== 'vendor') {   // AN OLD ANSWER", "      told.kind = 'vendor'; told.at = 0; if (false) {   // AN OLD ANSWER", '④ the chat rung without the law'), 'eng-now');
+  const RTS = routesWith("  if (told.kind !== 'vendor') {\n", "  told.kind = 'vendor'; told.at = 0; if (false) {\n", 'routes-now');
   const r1 = await red({ engine: ENG }, (r) => r.chat(null)), r2 = await red({ routes: RTS }), g1 = await red({}, (r) => r.chat(null)), g2 = await red({});
   const lately = (x) => x.age !== null && x.age < 5 * MIN;
   ok(r1.j.success === true && lately(r1) && r2.j.success === true && lately(r2), '④ RED: without the law either road writes a figure ten minutes old as «just now»', { chat: r1, panel: r2 });
   ok(!g1.j.success && !lately(g1) && !g2.j.success && !lately(g2), '④ …where the product dates it by the store, or files nothing', { g1, g2 });
-
-  // a named account: the chat's old answer is told in its record as what it is, and paces the automatic read
-  const n = world(); const id = n.am.createSubscription({ name: 'Second' }).id; n.chat(id); n.setStore(store(T - 10 * MIN, ...V)); n.reply = body(36, 42, { own: true });
-  const jn = await n.press(id), row = (n.am.list().accounts || []).find((a) => a.id === id) || {};
-  ok(jn.code === 'old-answer' && !!row.probe && row.probe.old === true && row.probe.ok === false && /already held|unknown time|nobody can say/.test(row.probe.why), '④ the account’s record says what the read brought', { jn, probe: row.probe });
+  /** two presses of a named row, 80 s apart, both refused by the vendor; between them, where `turn`, the figures of a turn; then the page's own ask */
+  const two = async (o, { turn = false } = {}) => { skew = 0; sends = 0; const r = world(o), rid = r.named('Red'); r.chat(rid); r.setStore(store(T - 10 * MIN, ...V)); r.reply = body(36, 42, { own: true }); r.panelSilent(); await r.press(rid); skew = 80e3;
+    if (turn) r.passive(rid, Date.now() - 5e3, 37, 42); const j = await r.press(rid, turn ? { silent: true } : {}); return { code: j.code || null, throttled: j.throttled === true, chats: r.chats, panels: r.panels(), sends }; };
+  const p0 = await two({}), p1 = await two({ routes: routesWith('  const panelFirst = !!standing &&', '  const panelFirst = false && !!standing &&', 'no-panel-first') }), p2 = await two({ routes: routesWith("  if (panelFirst) return oldAnswer('unsure',", "  if (false) return oldAnswer('unsure',", 'ladder-goes-on') });
+  ok(p0.chats === 1 && p0.panels === 1 && p0.sends === 0 && p1.chats === 2 && p1.panels === 0 && p2.sends === 1, '④ RED: without the panel first the same chat is asked again; without the end of that press the vendor is asked a second time', { product: p0, chatAgain: p1, ladder: p2 });
+  const s0 = await two({}, { turn: true }), s1 = await two({ routes: routesWith('silentTo = (_oldSeen.get(key) || 0) + SILENT_AFTER_OLD_MS', 'silentTo = (standing ? standing.at : 0) + SILENT_AFTER_OLD_MS', 'silent-by-standing') }, { turn: true });
+  ok(s0.throttled && s0.chats === 1 && !s1.throttled && s1.chats === 2, '④ RED: paced by the press’s rule alone, the page asks by itself right after the next turn', { product: s0, byRule: s1 });
+  https.request = request0; skew = 0;
 }
 Date.now = realNow;
 
@@ -241,6 +349,35 @@ Date.now = realNow;
   ok([known, unsure, none, unknown].every((x) => x.type === null && x.door === null) && REFRESH_ANSWER_CODES.includes('old-answer'), '⑤ …and none is drawn as an error');
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js'), keys = REFRESH_WORD_KEYS.filter((k) => /certainly new|gave no new figure|figure shown was read/.test(k));
   ok(keys.length === 4 && keys.every((k) => zh.includes(JSON.stringify(k) + ': ') && ja.includes(JSON.stringify(k) + ': ')), '⑤ …in Chinese and Japanese too', keys);
+  const loud = await import(M.write('src/lib/account-wall-words.js', anchored(read('src/lib/account-wall-words.js'), "old.kind === 'known' ? 'known' : 'unsure';", "'known';", '⑤ every kind as known'), 'words-loud'));
+  ok(/Anthropic gave no new figure/.test(loud.refreshAnswerWords({ error: 'x', code: 'old-answer', old: { kind: 'unsure', at: T } }, { name: 'Work' }).text), '⑤ RED: a page that takes every kind as known says of Anthropic what nobody knows');
+
+  // THE POPUP ITSELF, drawn over a page stub: each window says «not known since when» for itself, and gives no age there
+  const MU = await import(path.join(REPO, 'src/lib/usage-meter.js'));
+  const els = {}, soft = (o) => new Proxy(o, { get: (t, k) => (k in t ? t[k] : (typeof k === 'symbol' ? undefined : () => null)) });
+  const el = (id) => (els[id] = els[id] || soft({ id, innerHTML: '', classList: { toggle() { }, add() { }, remove() { }, contains: () => false }, style: { setProperty() { }, removeProperty() { } }, dataset: {}, appendChild() { }, remove() { }, closest: () => null, querySelector: () => null, querySelectorAll: () => [], addEventListener() { }, setAttribute() { }, getAttribute: () => null }));
+  const NAMES = ['document', 'requestAnimationFrame', 'cancelAnimationFrame', 'getComputedStyle', 'matchMedia'], keep = NAMES.map((k) => globalThis[k]);
+  Object.assign(globalThis, { requestAnimationFrame: () => 0, cancelAnimationFrame() { }, getComputedStyle: () => ({ getPropertyValue: () => '' }), matchMedia: () => ({ matches: false, addEventListener() { } }),
+    document: { getElementById: (id) => el(id), querySelectorAll: () => [], querySelector: () => null, addEventListener() { }, createElement: () => el('made-' + Math.random()), body: el('body'), documentElement: el('html') } });
+  class App { }
+  let drawn = null, err = null;
+  try {
+    MU.installUsageMeter(App, {});
+    drawn = (reading) => { for (const k of Object.keys(els)) delete els[k]; const app = new App();
+      Object.assign(app, { _accounts: { accounts: [], defaultAccountId: null }, _usageGlobal: { loggedIn: true, email: 'made@example.invalid' }, _usageAcctSel: '__global__', _usageAcctSelCodex: 'auto', _accountUsage: {}, _codexAccountUsage: {}, _usageCodexGlobal: {}, _codexRateLimit: null,
+        _rateLimit: reading, _usageEstimates: {}, _resetClaims: {}, _usageLogins: {}, settings: { get: () => 'manual' }, _usageRowsHtml: null, _usageSecHtml: null, _usageChipHtml: null });
+      app._renderUsage(); return String((els['usage-popup'] || {}).innerHTML || ''); };
+    const at = Date.now() - 2 * H, reading = (more) => ({ fetchedAt: at + 1, source: 'control', fiveHour: { utilization: 0.4, resetsAt: sec(R5), measuredAt: at + 1 }, sevenDay: { utilization: 0.59, resetsAt: sec(R7), measuredAt: at - 2 * H }, scopedWeekly: [], ...more });
+    const n = (h) => h.split('Not known since when').length - 1;
+    const one = drawn(reading({ undatedAt: { 'plan:5h': at + 1 } })), plain = drawn(reading({}));
+    ok(quotaModel.isUndated(reading({ undatedAt: { 'plan:5h': at + 1 } }), 'plan:5h') && n(one) === 2 && !/Updated /.test(one) && /read [^<]* ago/.test(one), '⑤ the popup: the window nobody can date says so and names no age, the row’s head too; the week beside it keeps «read … ago»', { said: n(one), head: one.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 500) });
+    ok(n(plain) === 0 && /Updated /.test(plain), '⑤ …and a reading whose time is known never says it', { said: n(plain) });
+  } catch (e) { err = e; }
+  NAMES.forEach((k, i) => { globalThis[k] = keep[i]; });
+  ok(!err, '⑤ …the popup was drawn', err && String(err.stack || err).slice(0, 400));
+  const { acctProbeNote } = await import(path.join(REPO, 'src/lib/manage-agents.js'));
+  const note = (old) => (acctProbeNote({ probeEligibility: 'probeable', probe: { at: T, ok: false, why: 'x', oldAt: T, ...(old ? { old } : {}) } }) || {}).text;
+  ok(/^The last read brought no new figure/.test(note('known')) && /certainly new/.test(note('unsure')) && /certainly new/.test(note('unknown')) && /^Last probe failed/.test(note(null)), '⑤ the account’s row says the kind too, and a failed read after it is a failed read', [note('known'), note('unsure'), note(null)]);
 }
 
 // ── ⑥ a window at 1 % is 1 % ────────────────────────────────────────────────
@@ -257,25 +394,28 @@ Date.now = realNow;
 {
   const CAP = require(path.join(REPO, 'src/rate-limit-capture.js'));
   const ev = CAP.parseRateLimitEvent({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.52, resetsAt: sec(R5) } });
-  const twoRows = (cap) => {
+  const twoRows = (cap, twinFive = 0.5) => {
     const cacheDir = scratchDir('usage-answer-rows');
     const put = (key, at, u5, u7) => usageWrite.writeCacheObject({ cacheDir, key, measuredAt: at, source: 'control', familyOf: familyOfScopedBucket, backend: 'claude', obj: { fetchedAt: at, source: 'control', fiveHour: { utilization: u5, resetsAt: sec(R5) }, sevenDay: { utilization: u7, resetsAt: sec(R7) }, scopedWeekly: [] } });
-    put('row', T - 3 * H, 0.1, 0.3); put('twin', T - H, 0.5, 0.44);
+    put('row', T - 3 * H, 0.1, 0.3); put('twin', T - H, twinFive, 0.44);
     cap.captureRateLimitEvent({ cacheDir, key: 'row', identityIds: ['row', 'twin'], ownIds: ['row', 'twin'], ev, now: T });
     const lanes = quotaModel.lanesOfReading(usageWrite.readCacheObject(cacheDir, 'row')); return (l) => lanes.find((x) => x.lane === l) || {};
   };
   const g = twoRows(CAP);
   ok(g('plan:5h').at === T && g('plan:5h').usedPct === 52 && g('plan:7d').usedPct === 44 && g('plan:7d').at === T - H, '⑦ a report that names one window dates that one alone: the week carried from the login’s other row keeps that row’s time', { five: g('plan:5h'), week: g('plan:7d') });
+  ok(twoRows(CAP, 0.52)('plan:5h').at === T, '⑦ …and the window it names is dated by the report also where the other row held the very same figure', { five: twoRows(CAP, 0.52)('plan:5h') });
   const blind = M.load('src/rate-limit-capture.js', anchored(read('src/rate-limit-capture.js'), 'const spreadFrom = base && baseId !== key ? base : null;', 'const spreadFrom = null;', '⑦ the other row’s time not carried'), 'capture-blind');
   ok(twoRows(blind)('plan:7d').at === T, '⑦ RED: without it an hour-old week is dated now');
 
   const L = require(path.join(REPO, 'src/record-lateness.js'));
   const rec = (at) => ({ type: 'assistant', timestamp: iso(at) }), feed = (list) => list.reduce((c, [at, arrived]) => L.observe(c, rec(at), arrived, { remote: true }).clock, null);
-  const slow = feed([[T - 60 * MIN - 90e3, T - 60 * MIN], [T - 12 * MIN - 90e3, T]]);   // its clock is 90 s behind; the second record waited 12 minutes on the way
-  ok(L.lateBy(slow, { type: 'rate_limit_event' }, T + 5) === 12 * MIN, '⑦ a paired machine whose clock is behind: a report is as late as it is over the least the stream has shown', { late: L.lateBy(slow, {}, T + 5) });
-  ok(L.lateBy(feed([[T - 90e3, T]]), {}, T) === 0 && L.lateBy(null, {}, T) === 0 && L.lateBy(feed([[T + 5 * MIN - 60e3, T - 60e3], [T + 5 * MIN, T]]), {}, T) === 0, '⑦ …one record alone, no record, a clock ahead: its arrival, never later');
-  const { create } = require(path.join(REPO, 'src/server/usage-pool-engine.js'));
-  const drive = (host) => {
+  const behind = feed([[T - 62 * MIN - 90e3, T - 62 * MIN], [T - 60 * MIN - 90e3, T - 60 * MIN], [T - 12 * MIN - 90e3, T]]);   // its clock is 90 s behind, as two records minutes apart have shown; the third waited 12 minutes on the way
+  ok(L.lateBy(behind, { type: 'rate_limit_event' }, T + 5) === 12 * MIN, '⑦ a paired machine whose clock is behind: a report is as late as its stamped neighbour says, less what is known of that clock', { late: L.lateBy(behind, {}, T + 5), clock: behind });
+  ok(L.lateBy(feed([[T - 90e3, T]]), {}, T) === 90e3 && L.lateBy(null, {}, T) === 0 && L.lateBy(feed([[T + 5 * MIN - 60e3, T - 60e3], [T + 5 * MIN, T]]), {}, T) === 0, '⑦ …one record alone: by its stamp as it says it; no record: its arrival; a clock ahead: its arrival, never later');
+  const drain = feed([[T - 40 * MIN, T - 300], [T - 30 * MIN, T - 200], [T - 20 * MIN, T - 100]]);
+  ok(L.lateBy(drain, {}, T) === 20 * MIN - 100 && L.lateBy(null, {}, T, { ahead: () => T - 12 * MIN }) === 12 * MIN && L.lateBy(drain, rec(T - 7 * MIN), T) === 7 * MIN, '⑦ …a backlog that drains in one second is no slow clock; a report at the head of its chunk is as late as the next record in it; one with a stamp by its own', { late: L.lateBy(drain, {}, T) });
+  const drive = (host, file = 'src/server/usage-pool-engine.js') => {
+    const { create } = require(file.startsWith('/') ? file : path.join(REPO, file));
     const root = scratchDir('usage-answer-late'), cacheDir = path.join(root, 'data', 'usage-cache'); fs.mkdirSync(cacheDir, { recursive: true });
     const acct = { id: 'sub-r', name: 'R', type: 'subscription' };
     const eng = create({ app: { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} }, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: new Map(), wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { }, serverNotice() { }, serverSetting() { return undefined; },
@@ -287,6 +427,8 @@ Date.now = realNow;
   };
   const far = drive('host-1'), here = drive(null);
   ok(far.age === 12 && here.age === 0, '⑦ through the engine: the paired machine’s report that came 12 minutes late is dated 12 minutes ago; this machine’s is dated now', { far, here });
+  const arrival = drive('host-1', M.write('src/server/usage-pool-engine.js', anchored(read('src/server/usage-pool-engine.js'), 'recordLateness.lateBy(session._recordClock, msg, Date.now(), { ahead: session._peekStamp })', '0', '⑦ dated by its arrival'), 'eng-arrival'));
+  ok(arrival.age === 0, '⑦ RED: without its own time the same report is dated now', arrival);
   ok(!!far.heard && !!far.heard['5h'] && far.heard['5h'].key === 'sub-r' && far.heard['5h'].u === 0.52, '⑦ …and the conversation keeps what it heard, on which row', far.heard);
 }
 

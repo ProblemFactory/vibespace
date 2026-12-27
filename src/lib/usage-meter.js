@@ -660,12 +660,12 @@ export function installUsageMeter(App, ctx = {}) {
       const atOf = (lane) => (lane && laneAt.get(lane)) || null;
       const freshest = Math.max(0, ...[...laneAt.values()].map((v) => Number(v) || 0));
       if (cap && cap.state === 'read') {
-        const capAt = atOf(quotaModel.laneOfBucket(rl, 'scoped', cap.name)) || cap.readAt;
+        const capLane = quotaModel.laneOfBucket(rl, 'scoped', cap.name), capAt = quotaModel.isUndated(rl, capLane) ? freshest : atOf(capLane) || cap.readAt;   // no age where nobody knows one
         cap.staleAge = staleLaneAge(capAt, freshest, Date.now(), { t });   // the words: the tooltip and the popup's «read … ago»
         // …and the MARK the ring carries: m / h / d in every language, like the ring's own «5h» / «7d» labels (markT — the owner's h/d)
         cap.staleMark = staleLaneAge(capAt, freshest, Date.now(), { t: markT });
       }
-      const laneAge = (at) => { const a = staleLaneAge(at, freshest, Date.now(), { t }); return a ? `<span class="usage-stat usage-stat-stale">${escHtml(t('read {age} ago', { age: a }))}</span>` : ''; };
+      const laneAge = (at, lane) => { if (quotaModel.isUndated(rl, lane)) return `<span class="usage-stat usage-stat-stale">${undatedHtml()}</span>`; const a = staleLaneAge(at, freshest, Date.now(), { t }); return a ? `<span class="usage-stat usage-stat-stale">${escHtml(t('read {age} ago', { age: a }))}</span>` : ''; };
       const claimBtn = (lane, view, capName = null) => (noData || !lane || !view || view.unconfirmed || claimed[lane] || !(Number(view.reading?.utilization) >= quotaModel.RESET_SEEN_MIN_DROP / 100) ? ''
         : `<button class="usage-claim-btn" data-claim-key="${escHtml(claimKey)}" data-claim-lane="${escHtml(lane)}"${capName ? ` data-cap-name="${escHtml(capName)}"` : ''} title="${escHtml(t('Mark it as reset — unconfirmed until the next refresh reads it'))}">${escHtml(t('I reset this on Anthropic’s site'))}</button>`);
       const outcomeNotes = ((this._resetClaims?.[claimKey] && this._resetClaims[claimKey].outcomes) || []).map((o) => {
@@ -710,7 +710,7 @@ export function installUsageMeter(App, ctx = {}) {
         // Scoped buckets only arrive via on-demand refresh (⟳) — show THEIR
         // age, which can lag the passively-updated 5h/7d above.
         const scAt = atOf(quotaModel.laneOfBucket(rl, 'scoped', sc.name)) || rl.scopedFetchedAt;   // the cap's OWN age (r2: a statusline-read cap is not «14 h old»)
-        const scAge = scAt ? `<span class="usage-stat" title="${escHtml(t('Model-scoped data comes from the ⟳ refresh, not the passive feed'))}">${escHtml(t('as of {ago}', { ago: agoText(scAt) }))}</span>` : '';
+        const scAge = quotaModel.isUndated(rl, quotaModel.laneOfBucket(rl, 'scoped', sc.name)) ? `<span class="usage-stat">${undatedHtml()}</span>` : scAt ? `<span class="usage-stat" title="${escHtml(t('Model-scoped data comes from the ⟳ refresh, not the passive feed'))}">${escHtml(t('as of {ago}', { ago: agoText(scAt) }))}</span>` : '';
         scopedSections.push(`
       <div class="usage-session">
         <div class="usage-session-name">${t('{name} weekly limit', { name: escHtml(sc.name) })}</div>
@@ -744,7 +744,7 @@ export function installUsageMeter(App, ctx = {}) {
           <span class="usage-stat">${t('{pct}% used', { pct: pp5.estPct != null ? pp5.darkPct : pct5h })}</span>
           ${estStat(pp5, estPop, 'fiveHour')}
           ${resetStat(v5, fmtReset(rl.fiveHour?.resetsAt, rl.fiveHour?.utilization))}
-          ${laneAge(atOf('plan:5h'))}${claimBtn('plan:5h', v5)}
+          ${laneAge(atOf('plan:5h'), 'plan:5h')}${claimBtn('plan:5h', v5)}
         </div>
       </div>` : no5hSince ? `<div class="usage-session usage-session-lifted" data-window="5h">
         <div class="usage-session-name">${escHtml(t('5-hour limit lifted ({when})', { when: stampText(no5hSince) }))}</div>
@@ -760,7 +760,7 @@ export function installUsageMeter(App, ctx = {}) {
           <span class="usage-stat">${t('{pct}% used', { pct: pp7.estPct != null ? pp7.darkPct : pct7d })}</span>
           ${estStat(pp7, estPop, 'sevenDay')}
           ${resetStat(v7, fmtReset(rl.sevenDay?.resetsAt, rl.sevenDay?.utilization, rl.sevenDay?.resetsAtEstimated))}
-          ${laneAge(atOf('plan:7d'))}${claimBtn('plan:7d', v7)}
+          ${laneAge(atOf('plan:7d'), 'plan:7d')}${claimBtn('plan:7d', v7)}
         </div>
       </div>${scopedSections.join('')}${outcomeNotes}
       ${this._usageFolder && this._usageFolder.held ? `<div class="usage-warn">${escHtml(this._usageFolder.asOf ? t('⚠ The usage folder is not answering: the readings shown are as of {ago}.', { ago: agoText(this._usageFolder.asOf) }) : t('⚠ The usage folder is not answering: no reading from it yet.'))}</div>` : ''}

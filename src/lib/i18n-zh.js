@@ -20201,4 +20201,5 @@ export default {
   "It is not known when this figure was read; it may be old.": "这个数字不确定是什么时候的，可能是旧的。",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
   "Not known since when": "不确定是什么时候的",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
   "The last read brought no new figure: Claude Code answered with one it already had.": "上次读取没有拿到新的用量：Claude Code 给的是它已有的数字。",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
+  "The last read brought no figure that is certainly new.": "上次读取没有拿到能确定是新的用量。",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
 };

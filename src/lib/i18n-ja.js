@@ -20200,4 +20200,5 @@ export default {
   "It is not known when this figure was read; it may be old.": "この数字がいつの時点のものか分かりません。古い可能性があります。",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
   "Not known since when": "いつの時点か不明",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
   "The last read brought no new figure: Claude Code answered with one it already had.": "前回の読み取りでは新しい使用量が得られませんでした：Claude Code は既に持っていた数字を返しました。",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
+  "The last read brought no figure that is certainly new.": "前回の読み取りでは、確実に新しいと言える使用量は得られませんでした。",   // lane bl-accounts, a refresh that brought an old figure (主开发 r18193)
 };

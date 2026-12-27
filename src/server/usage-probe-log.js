@@ -45,11 +45,14 @@ function machineOauthAccount(home = process.env.HOME || '') {
 /** THE PROGRAM'S OWN STORE OF THE VENDOR'S LAST ANSWER (主开发 r18190 / r18193, src/server/usage-answer.js): Claude Code keeps it with its
  *  time in the settings file it runs with (`cachedUsageUtilization`), and answers a usage question out of it. Read off the loop, that one
  *  field alone. `dir` = the folder of that file; none = where a program of this machine keeps it. → {at: ms, utilization: the vendor's own
- *  body}, at 0 = the file holds none | null = the file was not read (not there, torn): nothing is known of it */
-async function programUsageStore(dir = null) {
+ *  body}, at 0 = the file holds none | null = the file was not read (not there, torn): nothing is known of it. `was` = the answer before: a
+ *  file of the same size and time is answered by it (the settings file is large, and is looked at some times in a second) */
+async function programUsageStore(dir = null, was = null) {
   try {
-    const s = JSON.parse(await fs.promises.readFile(path.join(dir || process.env.CLAUDE_CONFIG_DIR || process.env.HOME || '', '.claude.json'), 'utf8')).cachedUsageUtilization;
-    return s && Number(s.fetchedAtMs) > 0 && s.utilization && typeof s.utilization === 'object' ? { at: Number(s.fetchedAtMs), utilization: s.utilization } : { at: 0, utilization: null };
+    const file = path.join(dir || process.env.CLAUDE_CONFIG_DIR || process.env.HOME || '', '.claude.json'), st = await fs.promises.stat(file), seen = `${st.size}:${st.mtimeMs}`;
+    if (was && was.seen === seen) return was;
+    const s = JSON.parse(await fs.promises.readFile(file, 'utf8')).cachedUsageUtilization;
+    return s && Number(s.fetchedAtMs) > 0 && s.utilization && typeof s.utilization === 'object' ? { at: Number(s.fetchedAtMs), utilization: s.utilization, seen } : { at: 0, utilization: null, seen };
   } catch { return null; }
 }
 

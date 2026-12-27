@@ -11,7 +11,7 @@
 //   2. These figures stored BEFORE it: dated then. Under a minute old the program answers out of its store without asking: true to the
 //      minute, and counted as true. Older, the vendor was asked and gave nothing.
 //   3. THE LIST `limits`, which the program takes out of every old answer, with other figures than the store's: the vendor's, now (it does
-//      not write a store under a minute old).
+//      not write a store under a minute old). With the figures of an older store: those, and nobody says that the vendor gave nothing.
 //   4. THE TWO PLAN WINDOWS and none of the vendor's other fields: the process's own memory of its last turn. As this chat last heard them,
 //      on this row: dated then.
 //   5. NOT KNOWN: a true answer without the list looks exactly like an old one. So does all without it where the store cannot be read.
@@ -25,11 +25,13 @@ const quotaModel = require('../quota-model.js');
 const usageWrite = require('../usage-cache-write.js');
 const { familyOfScopedBucket } = require('../model-family.js');
 const { compareWindows, windowOf } = require('../reading-lag.js');
-const { parseOAuthUsage } = require('../harnesses/claude-quota.js');
+const parseOAuthUsage = (u) => require('../harnesses/claude-quota.js').parseOAuthUsage(u);   // asked for when used: that file's chain loads the usage routes, which load this one
 
 const SNAPSHOT_MS = 60e3;      // the program answers out of its store, unasked, while it is younger than this
 const LOOK_MS = 1000, LOOK_STEP_MS = 150;   // the store is written beside the reply, not before it: looked at again, this long at most
 const STILL_OPEN_MS = 60e3;    // an ask that got no reply in time may still write the store: it stays open for this long
+const TURN_MS = 5000;          // one row's ask over the shared store waits this long at most for another row's to be answered
+const ONE_LOOK_MS = 1000;      // a file that does not answer (a network home) is not read: no press waits for it
 const SAME_RESET_SEC = 120;    // the panel prints a reset to the minute
 const ROUNDED = 0.0005, PRINTED = 0.0101;   // the same percent: told twice by one program; printed whole by the panel
 const NOTES_MAX = 64;
@@ -45,9 +47,10 @@ function windowsOf(r) {
 }
 const sameWindow = (a, b, by) => !!a && !!b && Math.abs(a.u - b.u) <= by && (a.reset && b.reset ? Math.abs(a.reset - b.reset) <= SAME_RESET_SEC : true);
 /** are these the same figures: every plan window of `a` stands in `b` alike, and every cap both state (at least one plan window) */
-function sameFigures(a, b, by = ROUNDED) {
+function sameFigures(a, b, by = ROUNDED, nowMs = Date.now()) {
   const x = windowsOf(a), y = windowsOf(b), ids = Object.keys(x);
-  return ids.some((id) => LENGTH_SEC[id]) && ids.every((id) => (y[id] ? sameWindow(x[id], y[id], by) : !LENGTH_SEC[id]));
+  const over = (id) => !!y[id] && y[id].reset > 0 && y[id].reset * 1000 <= nowMs && x[id].u <= PRINTED;   // the window it stated has ended since: printed as empty, it says nothing of when
+  return ids.some((id) => LENGTH_SEC[id] && y[id] && !over(id)) && ids.every((id) => (y[id] ? over(id) || sameWindow(x[id], y[id], by) : !LENGTH_SEC[id]));
 }
 /** does the reply hold the two plan windows (and the caps the program adds) and none of the vendor's other fields: the process's own memory */
 const ownMemoryShape = (rl) => !!rl && typeof rl === 'object' && Object.keys(rl).every((k) => k === 'five_hour' || k === 'seven_day' || k === 'model_scoped');
@@ -70,13 +73,16 @@ function heardAt(reading, heard, ids) {
   return at || 0;
 }
 /** is a window of unknown time AHEAD of the stored one: more used in the same window, or a later one once the stored one has ended (the
- *  status line's rule, data/bin/vibespace-usage aheadOf: row B-168d) */
-function aheadOf(w, stored, nowMs) {
+ *  status line's rule, data/bin/vibespace-usage aheadOf: row B-168d). `fell` = a reading showed this very window fall (a reset the vendor
+ *  gave early): more used there is the figure of before it */
+function aheadOf(w, stored, nowMs, fell = false) {
   if (!(w.reset * 1000 > nowMs)) return false;
   if (!stored) return true;
   if (!stored.reset) return w.u >= stored.u;
-  return Math.abs(w.reset - stored.reset) <= 3600 ? w.u > stored.u + ROUNDED : w.reset > stored.reset && stored.reset * 1000 <= nowMs;
+  return Math.abs(w.reset - stored.reset) <= 3600 ? !fell && w.u > stored.u + ROUNDED : w.reset > stored.reset && stored.reset * 1000 <= nowMs;
 }
+/** a window's name in the file (quota-model's lanes): 'plan:5h', 'plan:7d', a cap's own */
+const laneOf = (id, obj) => (LENGTH_SEC[id] ? 'plan:' + id : quotaModel.laneOfBucket(obj, 'scoped', id.slice(4)));
 /** THE TIMES A FIGURE OF UNKNOWN TIME MAY CARRY: only what is ahead of the stored window was heard after it, and takes that one's time and a
  *  moment; with nothing stored of it, the start of its window. → { window: ms }, empty = nothing to write */
 function laterThan(reading, stored, nowMs) {
@@ -84,7 +90,7 @@ function laterThan(reading, stored, nowMs) {
   const file = stored && typeof stored === 'object' ? stored : {};
   const bucket = (id) => (id === '5h' ? file.fiveHour : id === '7d' ? file.sevenDay : (file.scopedWeekly || []).find((s) => s && 'cap:' + String(s.name).toLowerCase() === id));
   for (const [id, w] of Object.entries(windowsOf(reading))) {
-    if (!aheadOf(w, have[id], nowMs)) continue;
+    if (!aheadOf(w, have[id], nowMs, !!(file.fellAt && file.fellAt[laneOf(id, file)]))) continue;
     const was = have[id] ? quotaModel.bucketInstant(bucket(id), { scopedAt: id.startsWith('cap:') ? file.scopedFetchedAt : null, fileAt: file.fetchedAt }) : null;
     out[id] = was ? Math.min(nowMs, was + 1) : Math.min(nowMs, Math.max(1, (w.reset - (LENGTH_SEC[id] || LENGTH_SEC['7d'])) * 1000));
   }
@@ -93,14 +99,25 @@ function laterThan(reading, stored, nowMs) {
 
 /**
  * THE HUB'S OWN ASKS over the program's store, and the judge of each answer.
- * @param look       (dir|null) → Promise<{at, utilization} | null>  the program's store (usage-probe-log.js programUsageStore; at 0 = none, null = not read)
+ * @param look       (dir|null, was) → Promise<{at, utilization} | null>  the program's store (usage-probe-log.js programUsageStore; at 0 = none, null = not read;
+ *                   `was` = the look before: the same file is not read twice)
  * @param windows    () → { row: its established window }
  * @param ownIds     (row) → the rows that are the same account
  */
-function createUsageAsks({ look, windows = () => ({}), ownIds = (k) => [k], now = Date.now, lookMs = LOOK_MS, stillOpenMs = STILL_OPEN_MS }) {
+function createUsageAsks({ look, windows = () => ({}), ownIds = (k) => [k], now = Date.now, lookMs = LOOK_MS, stillOpenMs = STILL_OPEN_MS, turnMs = TURN_MS, oneLookMs = ONE_LOOK_MS }) {
   const notes = new Map();   // the time the shared store was left with → the row it was asked for
   const open = new Set();
-  const lookSafe = async (dir) => { try { return (await look(dir)) || null; } catch { return null; } };
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function lookSafe(dir, was = null) {
+    let t = null;
+    try { return (await Promise.race([look(dir, was), new Promise((r) => { t = setTimeout(() => r(null), oneLookMs); })])) || null; } catch { return null; } finally { clearTimeout(t); }
+  }
+  /** ONE ROW'S ASK AT A TIME over the shared store, so that what it was left with is that row's beyond doubt («refresh all» starts its rows
+   *  1.5 s apart): a wait before the ask, never one ask more. → null = go now | Promise. One that got no reply is waited for no longer */
+  function turn(key) {
+    const busy = () => [...open].some((o) => o.key !== key && !o.lost), until = now() + turnMs;
+    return busy() ? (async () => { while (busy() && now() < until) await pause(LOOK_STEP_MS); })() : null;
+  }
   /** in the same turn the question is put; `dir` = a folder of the row's own (the panel's), whose store nobody else writes */
   function begin(key, { dir = null } = {}) {
     const ask = { key, dir, t0: now(), before: lookSafe(dir), alone: true };
@@ -108,47 +125,53 @@ function createUsageAsks({ look, windows = () => ({}), ownIds = (k) => [k], now 
     return ask;
   }
   /** no reply came: whoever asks next is not alone with the store until the program has surely ended */
-  function lost(ask) { const t = setTimeout(() => open.delete(ask), stillOpenMs); if (t && t.unref) t.unref(); }
+  function lost(ask) { ask.lost = true; const t = setTimeout(() => open.delete(ask), stillOpenMs); if (t && t.unref) t.unref(); }
   /** the store after the reply → { read: could it be read, hit: the store holding these figures | null }: stored since the ask, or else, when
    *  the look ends, as it stands or as it stood before the ask. A chat goes on, and may still write it; the panel has ended (`once`); where
    *  there is no file, nothing is waited for */
   async function storeAfter(ask, reading, by, once) {
-    const until = now() + (once ? 0 : lookMs), was = await ask.before, holds = (s) => !!s && s.at > 0 && sameFigures(reading, parseOAuthUsage(s.utilization), by);
-    for (;;) {
-      const s = await lookSafe(ask.dir), same = holds(s);
+    const until = now() + (once ? 0 : lookMs), was = await ask.before, holds = (s) => !!s && s.at > 0 && sameFigures(reading, parseOAuthUsage(s.utilization), by, now());
+    for (let s = was; ;) {
+      s = await lookSafe(ask.dir, s);
+      const same = holds(s);
       if ((same && s.at >= ask.t0) || now() >= until || (!s && !was)) return { read: !!(s || was), hit: same ? s : holds(was) ? was : null };
-      await new Promise((r) => setTimeout(r, LOOK_STEP_MS));
+      await pause(LOOK_STEP_MS);
     }
   }
-  /** does the week of these figures say this row, and no other */
+  /** what the week of these figures says: 'ours' = this row's established one and no other row's · 'another' = another row's and not this
+   *  one's · null = nothing that is certain */
   function weekSays(key, reading) {
     let all = {}; try { all = windows() || {}; } catch { all = {}; }
-    const week = windowOf(reading), mine = ownIds(key);
-    return !!all[key] && compareWindows(week, all[key]) === 'agree' && !Object.keys(all).some((k) => k !== key && !mine.includes(k) && compareWindows(week, all[k]) === 'agree');
+    const week = windowOf(reading), mine = ownIds(key), agree = (k) => !!all[k] && compareWindows(week, all[k]) === 'agree';
+    const own = agree(key), other = Object.keys(all).some((k) => k !== key && !mine.includes(k) && agree(k));
+    return own === other ? null : own ? 'ours' : 'another';
   }
-  /** is a figure stored at `at` this row's: what the hub noted of that time; what this ask alone can have left; else the week */
+  /** is a figure stored at `at` this row's: what the hub noted of that time; what this ask alone can have left (a terminal of the person may
+   *  have asked in the same seconds: never against its week); else the week */
   function isOurs(ask, at, reading) {
     if (ask.dir) return true;   // the row's own folder, written new for this read
     if (notes.has(at)) return ask.key === notes.get(at) || ownIds(ask.key).includes(notes.get(at));
-    return (at >= ask.t0 && ask.alone) || weekSays(ask.key, reading);
+    const week = weekSays(ask.key, reading);
+    return week === 'ours' || (week === null && at >= ask.t0 && ask.alone);
   }
   /**
-   * → { kind, at, ours, store }. `kind`: 'vendor' (at = ms, 0 = now) · 'old' (at = when it was told) · 'unknown'. `ours` false = the
-   * figure is another row's, or nobody can say. `store` = the store's time, for `note`.
+   * → { kind, at, ours, store, unsure }. `kind`: 'vendor' (at = ms, 0 = now) · 'old' (at = when it was told) · 'unknown'. `ours` false = the
+   * figure is another row's, or nobody can say. `store` = the store's time, for `note`. `unsure` = an old figure that may have been told anew.
+   * Never rejects: what cannot be judged is not known
    * `raw` = the chat's verbatim reply (null = the panel, a fresh process: it holds nothing of its own); `heard` = what the chat last heard,
    * `rows` = the rows it may have heard it on.
    */
-  async function tell(ask, { reading, raw = null, heard = null, rows = [ask.key] }) {
+  const tell = (ask, answer) => judge(ask, answer).catch(() => ({ kind: 'unknown', at: 0, ours: false, store: 0 })).finally(() => open.delete(ask));
+  async function judge(ask, { reading, raw = null, heard = null, rows = [ask.key] }) {
     const panel = raw === null, { read, hit } = await storeAfter(ask, reading, panel ? PRINTED : ROUNDED, panel);
-    open.delete(ask);
     if (hit) {
       const ours = isOurs(ask, hit.at, reading);
       if (hit.at >= ask.t0) return { kind: 'vendor', at: 0, ours, store: hit.at };
-      return { kind: hit.at > ask.t0 - SNAPSHOT_MS ? 'vendor' : 'old', at: hit.at, ours, store: hit.at };
+      return { kind: hit.at > ask.t0 - SNAPSHOT_MS ? 'vendor' : 'old', at: hit.at, ours, store: hit.at, unsure: limitsIn(raw) };   // the list beside an older store: told anew with the same figures, or so it seems
     }
     if (panel ? read : limitsIn(raw)) return { kind: 'vendor', at: 0, ours: true, store: 0 };   // the panel is a fresh process: a figure that is not the store's is the vendor's
     const own = !panel && ownMemoryShape(raw.rate_limits), when = own ? heardAt(reading, heard, rows) : 0, at = read && when ? when : 0;
-    return { kind: at ? 'old' : 'unknown', at, ours: own ? when !== null : weekSays(ask.key, reading), store: 0 };
+    return { kind: at ? 'old' : 'unknown', at, ours: when > 0 || (when !== null && weekSays(ask.key, reading) === 'ours'), store: 0 };   // heard here, on this row; else the week alone can say it (after a restart nobody knows what the conversation heard)
   }
   /** the row's reading was written: the store's time is this row's from now on */
   function note(ask, told) {
@@ -156,19 +179,20 @@ function createUsageAsks({ look, windows = () => ({}), ownIds = (k) => [k], now 
     notes.set(told.store, ask.key);
     if (notes.size > NOTES_MAX) notes.delete(notes.keys().next().value);
   }
-  return { begin, lost, tell, note };
+  return { turn, begin, lost, tell, note };
 }
 const limitsIn = (raw) => !!(raw && raw.rate_limits && Array.isArray(raw.rate_limits.limits));
 
 /**
  * AN OLD ANSWER IS WRITTEN AS WHAT IT IS: each window with its own time, over nothing newer (the merge), and it states no lane — it settles
  * no claim of a reset, ends no hold, counts for no «no 5-hour limit», retires no cap and is told to no pool. `reading` null = nobody can
- * say it is this row's: nothing is written. `at` = the figures' time, 0 = not known.
+ * say it is this row's: nothing is written. `at` = the figures' time, 0 = not known. `unsure` = the vendor may have told them anew.
  * → { kind: 'known' | 'unsure' | 'unknown', at }: what a person may be told, and the time of the figure the row SHOWS now (0 = not known, or
  * none): the vendor gave nothing new · nothing certainly new came, ours stays · the figure shown is one of unknown time
  */
-function writeOldAnswer({ cacheDir, key, reading, at = 0, nowMs = Date.now() }) {
-  let file = usageWrite.readCacheObject(cacheDir, key), wrote = false;
+function writeOldAnswer({ cacheDir, key, reading, at = 0, unsure = false, nowMs = Date.now() }) {
+  let file = null;
+  try { file = usageWrite.readCacheObject(cacheDir, key); } catch { return { kind: 'unsure', at: 0 }; }   // its file cannot be read now: nothing goes over it
   const times = !reading ? {} : at ? Object.fromEntries(Object.keys(windowsOf(reading)).map((id) => [id, at])) : laterThan(reading, file, nowMs);
   for (const when of [...new Set(Object.values(times))].sort((a, b) => a - b)) {
     const obj = { ...(file || {}), source: reading.source, fetchedAt: when };
@@ -176,13 +200,20 @@ function writeOldAnswer({ cacheDir, key, reading, at = 0, nowMs = Date.now() }) 
     if (times['5h'] === when) obj.fiveHour = reading.fiveHour;
     if (times['7d'] === when) obj.sevenDay = reading.sevenDay;
     obj.scopedWeekly = (reading.scopedWeekly || []).filter((s) => s && times['cap:' + String(s.name).toLowerCase()] === when);
-    if (obj.scopedWeekly.length) obj.scopedFetchedAt = when;
-    if (!at) obj.undatedAt = when;   // nobody knows since when: the mark ends by itself with the next time the file takes
+    if (obj.scopedWeekly.length) obj.scopedFetchedAt = when; else if (file && file.scopedFetchedAt) obj.scopedFetchedAt = file.scopedFetchedAt;   // no cap stated: the row's caps keep their time
+    if (!at) obj.undatedAt = { ...((file && file.undatedAt) || {}), ...Object.fromEntries(Object.keys(times).filter((id) => times[id] === when).map((id) => [laneOf(id, reading), when])) };   // nobody knows since when: quota-model undatedLanes
     const w = usageWrite.writeCacheObject({ cacheDir, key, obj, measuredAt: when, source: reading.source, familyOf: familyOfScopedBucket, backend: 'claude', stated: [] });
-    if (w.ok) { wrote = true; file = w.object || file; }
+    if (w.ok) file = w.object || file;
   }
   const undated = quotaModel.isUndated(file);
-  return { kind: reading && at ? 'known' : wrote || undated ? 'unknown' : 'unsure', at: undated ? 0 : num(file && file.fetchedAt) };
+  return { kind: undated ? 'unknown' : reading && at && !unsure ? 'known' : 'unsure', at: undated ? 0 : num(file && file.fetchedAt) };
 }
 
-module.exports = { createUsageAsks, writeOldAnswer, sameFigures, heardAfter, heardAt, laterThan, ownMemoryShape, SNAPSHOT_MS };
+/** what an old answer brought, for the log and the record (English: a person reads the kind in the page's words, account-wall-words) */
+const OLD_ANSWER_WHY = Object.freeze({
+  known: 'the vendor gave the program no new figure: it answered with one it already held',
+  unsure: 'the program answered with a figure nobody can say is new, or this account\'s',
+  unknown: 'the program answered with a figure of unknown time',
+});
+
+module.exports = { createUsageAsks, writeOldAnswer, sameFigures, heardAfter, heardAt, laterThan, ownMemoryShape, OLD_ANSWER_WHY, SNAPSHOT_MS };

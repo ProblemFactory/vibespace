@@ -1806,12 +1806,9 @@ function usageIdentityAccountIds(key) {
 // where a number LANDS (guard ② still does) — they decide whom we ASK.
 // `opts.detailed` answers `{parsed, sessionId, target, identityVerified, why,
 // skipped}` for the route; the bare call keeps its parsed|null shape.
-const OLD_ANSWER_WHY = {   // English, for the log and the journal; a person reads the code in the page's words (account-wall-words)
-  known: 'the vendor gave the program no new figure: it answered with one it already held',
-  unsure: 'the program answered with a figure nobody can say is new, or this account\'s: not filed',
-  unknown: 'the program answered with a figure of unknown time',
-};
 function probeUsageForAccountKey(key, opts = {}) {
+  const wait = opts && opts.waited ? null : usageAsks.turn(key);   // one row's ask at a time over the program's one store
+  if (wait) return wait.then(() => probeUsageForAccountKey(key, { ...opts, waited: true }));
   const ids = new Set(usageIdentityAccountIds(key));
   const skipped = [];
   const detail = (parsed, extra) => (opts && opts.detailed) ? { parsed: parsed || null, rung: 'control', skipped, ...(extra || {}) } : (parsed || null);
@@ -1827,12 +1824,12 @@ function probeUsageForAccountKey(key, opts = {}) {
       // ASKED about (guard ② decides who it is written for)
       if (!parsed) { usageAsks.lost(ask); return detail(null, { sessionId: s._webuiId || null, target: null, identityVerified: false, why: 'the session did not answer' }); }
       const win = readingLag.windowOf(parsed), raw = _vsuRawOf.get(parsed) || null;
-      const told = await usageAsks.tell(ask, { reading: parsed, raw: raw || {}, heard: s._usageHeard || null, rows: [...ids] });
+      const told = await usageAsks.tell(ask, { reading: parsed, raw: raw || {}, heard: s._usageHeard || null, rows: rowOwnAccountIds(key) });
       const target = told.ours ? guardReadingTarget(key, win, { session: s, what: 'control:get_usage', entry: parsed }) : null;
       if (told.kind !== 'vendor') {   // AN OLD ANSWER IS NEVER DATED NOW, and is no evidence of anything: written with its own time, or not at all
-        const old = usageAnswer.writeOldAnswer({ cacheDir: USAGE_CACHE_DIR, key, reading: target ? parsed : null, at: told.at });
+        const old = usageAnswer.writeOldAnswer({ cacheDir: USAGE_CACHE_DIR, key, reading: target ? parsed : null, at: told.at, unsure: told.unsure });
         logControlProbe(s, key, parsed, raw, 'old-answer', { target: target || null, window: win, told, old });
-        return detail(null, { sessionId: s._webuiId || null, target: null, old, identityVerified: false, why: OLD_ANSWER_WHY[old.kind] });
+        return detail(null, { sessionId: s._webuiId || null, target: null, old, identityVerified: false, why: usageAnswer.OLD_ANSWER_WHY[old.kind] });
       }
       if (told.at) { parsed.fetchedAt = told.at; if (parsed.scopedFetchedAt) parsed.scopedFetchedAt = told.at; }   // out of the program's store, true to the minute: dated as stored
       if (target && writeUsageCacheForKey(target, parsed, { producer: s._webuiId ? 'ev:' + s._webuiId : null }) && target === key) usageAsks.note(ask, told); // the same process as its stream records (no-5h-window r5)
@@ -7227,9 +7224,9 @@ function recordRateLimitEventNow(session, msg) {
     // a reading (B) wrote to the member the link MOVED to speaks as of the move — its request ran there, so it left after it — never as the newest word
     const ownAfter = ev.status !== 'rejected' && slot && slot.slotReason === 'request-stamped' && Number(slot.reqAt) > 0 ? (redirected ? (Number(slot.movedAt) > 0 ? Number(slot.movedAt) : null) : Number(slot.reqAt)) : null;
     // A PAIRED MACHINE'S REPORT IS DATED BY ITS OWN TIME (主开发 r18190 (5)), never later than its arrival: up to half an hour late counts as
-    // live, and was dated now, over newer figures. Late by what the stream itself proves (record-lateness lateBy: a clock that is only behind
-    // is told from a late report by the least delay seen). A refusal is acted on now, and dated so
-    const tR = Date.now() - (session.host && ev.status !== 'rejected' ? recordLateness.lateBy(session._recordClock, msg, Date.now()) : 0);
+    // live, and was dated now, over newer figures. Late by its stamp, or its stamped neighbour's, less what is known of how far that
+    // machine's clock is behind (record-lateness lateBy). A refusal is acted on now, and dated so
+    const tR = Date.now() - (session.host && ev.status !== 'rejected' ? recordLateness.lateBy(session._recordClock, msg, Date.now(), { ahead: session._peekStamp }) : 0);
     const tW = Date.now(), wo = ev.status === 'rejected' ? wallWriteOpen(session, writeKey) : null;   // r8387 (a) / r8421 (i): the write's own instant, and what its lanes held before it
     const r = captureRateLimitEvent({ cacheDir: USAGE_CACHE_DIR, key: writeKey, identityIds: usageIdentityAccountIds(writeKey), ownIds: rowOwnAccountIds(writeKey), ev, now: tR, hint: capHint, ownAfter, producer: session._webuiId ? 'ev:' + session._webuiId : null });
     if (r.unknownType) { global.__vsEvent?.('rate-limit-event-unknown-type', r.unknownType); postCheck(); return; }

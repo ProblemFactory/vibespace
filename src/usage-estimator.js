@@ -24,7 +24,7 @@
 const fs = require('fs');
 const RR = require('./run-reads.js'); // B-403e: one ask per file of the mount per synchronous run
 const path = require('path');
-const { resetLanded, withOwnAbsence, isUndated } = require('./quota-model.js');
+const { resetLanded, withOwnAbsence, isUndated, undatedLanes, laneOfBucket } = require('./quota-model.js');
 const UP = require('./usage-predict.js');   // whether a source's projection may be drawn / read by the pool (usage-predict)
 const { evictIdle, cacheRow, ESTIMATOR_LINES_MAX_BYTES, ESTIMATOR_LINES_IDLE_MS, ESTIMATOR_LIVE_MAX_BYTES } = require('./cache-bounds.js'); // PURE (B-9428)
 
@@ -1528,13 +1528,14 @@ class UsageEstimator {
         const meta = rates0 ? this._metaOf(ident.identityKey) : null;
         if (meta && meta.last) anchor = meta.last;
         if (rawCache?.fetchedAt && (!anchor || rawCache.fetchedAt > anchor.fetchedAt)) {
+          const undated = undatedLanes(rawCache);   // nobody knows since when (主开发 r18190): no spend is added to such a figure, it stands as it is
           anchor = {
             fetchedAt: rawCache.fetchedAt,
             buckets: {
-              fiveHour: rawCache.fiveHour ? { u: rawCache.fiveHour.utilization, resetsAt: rawCache.fiveHour.resetsAt } : null,
-              sevenDay: rawCache.sevenDay ? { u: rawCache.sevenDay.utilization, resetsAt: rawCache.sevenDay.resetsAt } : null,
+              fiveHour: rawCache.fiveHour && !undated.includes('plan:5h') ? { u: rawCache.fiveHour.utilization, resetsAt: rawCache.fiveHour.resetsAt } : null,
+              sevenDay: rawCache.sevenDay && !undated.includes('plan:7d') ? { u: rawCache.sevenDay.utilization, resetsAt: rawCache.sevenDay.resetsAt } : null,
               // the reading's clock: the newer of the entry's own stamp and the file's (usage-anchors' rule, r2)
-              scopedWeekly: (rawCache.scopedWeekly || []).map((s) => ({ name: s.name, u: s.utilization, resetsAt: s.resetsAt, asOf: Math.max(Number(s.asOf) || 0, Number(rawCache.scopedFetchedAt) || 0) || undefined })),
+              scopedWeekly: (rawCache.scopedWeekly || []).filter((s) => !undated.length || !undated.includes(laneOfBucket(rawCache, 'scoped', s && s.name))).map((s) => ({ name: s.name, u: s.utilization, resetsAt: s.resetsAt, asOf: Math.max(Number(s.asOf) || 0, Number(rawCache.scopedFetchedAt) || 0) || undefined })),
             },
           };
         }
@@ -1640,7 +1641,8 @@ function anchorGroupFresh({ identityKey, group, anchors }) {
   // the same snapshot re-seen (statusline rewrites it every 8 s) or an older
   // sibling cache — there is nothing to compare against, so no cost walk, no
   // calibration, no metric.
-  const fresh = !!cache?.fetchedAt && (!prev || Number(cache.fetchedAt) > (Number(prev.fetchedAt) || 0));
+  // …and one with a window nobody can date is no truth to compare with, nor one to count on from (主开发 r18190)
+  const fresh = !!cache?.fetchedAt && (!prev || Number(cache.fetchedAt) > (Number(prev.fetchedAt) || 0)) && !isUndated(cache);
   return { fresh, cache, prev };
 }
 function sweepAnchorGroup({ identityKey, group, anchors, estimator, costBetween, darkHosts, metric, pricesHeld = () => false }) {
@@ -1673,7 +1675,6 @@ function sweepAnchorGroup({ identityKey, group, anchors, estimator, costBetween,
   // extractPairs voids pairs touching it (both sides of the gap).
   let dark = [];
   try { dark = darkHosts ? darkHosts(allIds) || [] : []; } catch { dark = []; }
-  if (isUndated(cache)) dark = [...dark, 'undated'];   // a figure of unknown time teaches no rate either (主开发 r18190): the cost beside it is another span's
   // B-574d (主开发 r15081): THE RELEARN IS ASKED WHEN THE LINE IS ON DISK — the estimator learns from the FILE. Asked at the queue it would
   // fold the old bytes as if the new pair were in them; a write that failed asks nothing (the line is written again, then it is asked)
   const recorded = !!anchors.maybeRecord({ identityKey, accountId: group.accountId, cache, costSince, calib, accountIds: allIds, dark, landed: () => estimator.invalidate(identityKey) });

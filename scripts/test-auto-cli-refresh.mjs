@@ -209,10 +209,12 @@ ok(decideCliRefresh(null, NOW).length === 0 && decideCliRefresh([{}, null], NOW)
       fs.writeFileSync(path.join(cacheDir, m.id + '.json'), JSON.stringify(o));
     };
     const readCache = (id) => { try { return JSON.parse(fs.readFileSync(path.join(cacheDir, id + '.json'), 'utf8')); } catch { return null; } };
+    /** a turn's figures: the plan windows as they are now, the model caps left as they were read */
+    const turnWrites = (m) => { const o = readCache(m.id) || {}, was = o.scopedFetchedAt || o.fetchedAt; for (const k of ['fiveHour', 'sevenDay']) if (o[k]) o[k] = { ...o[k], utilization: truthOf(m, k, T) }; fs.writeFileSync(path.join(cacheDir, m.id + '.json'), JSON.stringify({ ...o, fetchedAt: T, scopedFetchedAt: was })); };
     const usageEstimator = {
       estimateFor(id, raw, now) {
-        const m = byId.get(id); if (!m || !raw) return null; const c = costFn(m)(raw.fetchedAt || 0, now);
-        const adv = (b, key) => b ? { ...b, utilization: Math.min(1.2, Number(b.utilization) + (m.rates[key] || 0) * (key.startsWith('scoped:') ? (c.byFamily[key.slice(7)] || 0) : c.total)) } : b;
+        const m = byId.get(id); if (!m || !raw) return null; const c = costFn(m)(raw.fetchedAt || 0, now), cs = raw.scopedFetchedAt ? costFn(m)(raw.scopedFetchedAt, now) : c;
+        const adv = (b, key) => b ? { ...b, utilization: Math.min(1.2, Number(b.utilization) + (m.rates[key] || 0) * (key.startsWith('scoped:') ? (cs.byFamily[key.slice(7)] || 0) : c.total)) } : b;
         return { ...raw, fiveHour: adv(raw.fiveHour, 'fiveHour'), sevenDay: adv(raw.sevenDay, 'sevenDay'), scopedWeekly: (raw.scopedWeekly || []).map((b) => adv(b, 'scoped:' + String(b.name).toLowerCase())) };
       },
       burnFor(id, now) { const m = byId.get(id); const rates = {}; for (const k of Object.keys(m.rates)) rates[k] = { rate: m.rates[k] }; return burnRates({ rates, costFn: costFn(m), nowMs: now }); },
@@ -247,7 +249,7 @@ ok(decideCliRefresh(null, NOW).length === 0 && decideCliRefresh([{}, null], NOW)
       autoCliReady: () => true, usageEstimator, projectionRereadFor, lastMemberReadAt: () => 0, storeWriter: storeWriter || writer, stampLandingMs: landingMs,
       // an org-merged identity (the engine's usageIdentityGroups): the freshest cache file of the group wins for every id
       usageIdentityGroupsCached: () => (groups ? new Map(groups.map((ids, i) => [`org-${i}`, { accountIds: ids, cache: ids.map((id) => readCache(id)).filter(Boolean).sort((a, b) => (b.fetchedAt || 0) - (a.fetchedAt || 0))[0] || null }])) : []),
-      usage: { refreshViaCliPanel(key) { spawns.push({ t: T, key, mode, stampOnDisk: stampOnDisk(key) }); if (probeMs) T += probeMs; if (mode === 'hang') return new Promise(() => {}); if (mode === 'lie') return Promise.resolve(true); if (mode === 'fail') return Promise.resolve(false); if (mode === 'door') { said[key] = { at: T, outcome: 'write-refused', code: 'identity', door: 'signed-in-as' }; probes[key] = { at: T, ok: false, why: 'refused', door: 'signed-in-as' }; return Promise.resolve(false); } if (mode === 'old') { said[key] = { at: T, outcome: 'old-answer', code: 'old-answer', why: 'the program answered with a figure it already held' }; probes[key] = { at: T, ok: false, old: true, why: 'a figure it already held' }; return Promise.resolve(false); } writeCache(byId.get(key), T); delete probes[key]; return Promise.resolve(true); }, panelVerdictFor: (key) => said[key] || null },
+      usage: { refreshViaCliPanel(key) { spawns.push({ t: T, key, mode, stampOnDisk: stampOnDisk(key) }); if (probeMs) T += probeMs; if (mode === 'hang') return new Promise(() => {}); if (mode === 'lie') return Promise.resolve(true); if (mode === 'fail') return Promise.resolve(false); if (mode === 'door') { said[key] = { at: T, outcome: 'write-refused', code: 'identity', door: 'signed-in-as' }; probes[key] = { at: T, ok: false, why: 'refused', door: 'signed-in-as' }; return Promise.resolve(false); } if (mode === 'old') { said[key] = { at: T, outcome: 'old-answer', code: 'old-answer', why: 'the program answered with a figure it already held' }; probes[key] = { at: T, ok: false, old: 'known', oldAt: T, why: 'a figure it already held' }; return Promise.resolve(false); } writeCache(byId.get(key), T); delete probes[key]; return Promise.resolve(true); }, panelVerdictFor: (key) => said[key] || null },
       onMemberReadingFresh: () => { if (wakeThrows) throw new Error('wake threw'); }, log: (l) => logs.push(l), warn: (l) => logs.push('WARN ' + l),
     };
     let loop = createAutoCliLoop(deps);
@@ -257,6 +259,8 @@ ok(decideCliRefresh(null, NOW).length === 0 && decideCliRefresh([{}, null], NOW)
     return {
       spawns, logs, dataDir, writeCache, byId, deps, lineAt, readCache, writer, setMode(x) { mode = x; },
       press(key, how) { if (how === 'written') { writeCache(byId.get(key), T); said[key] = { at: T, outcome: 'written' }; delete probes[key]; } else { said[key] = { at: T, outcome: 'write-refused', code: 'identity', door: 'signed-in-as' }; probes[key] = { at: T, ok: false, why: 'refused', door: 'signed-in-as' }; } },   // a person's ⟳ (r5516 (1)): the route's verdict and the row's probe record
+      failedPress(key) { probes[key] = { at: T, ok: false, why: 'the panel failed', ...(probes[key] && probes[key].oldAt ? { oldAt: probes[key].oldAt } : {}) }; },   // a person's press that failed, as the route records it (usage-routes oldMark)
+      turn(key) { turnWrites(byId.get(key)); },
       state() { try { return JSON.parse(fs.readFileSync(path.join(dataDir, 'auto-cli-state.json'), 'utf8')); } catch { return null; } },
       get now() { return T; }, advance(ms) { T += ms; },
       async tick() { await loop.tick(); },
@@ -311,7 +315,7 @@ ok(decideCliRefresh(null, NOW).length === 0 && decideCliRefresh([{}, null], NOW)
     // 主开发 r18193 (5) — A READ THAT BROUGHT A FIGURE THE PROGRAM ALREADY HAD (the vendor was asked and refused): the vendor is asked no
     // more often than behind true answers, over six hours of a burning row — whose estimate drifts from the figure that stays — and of an
     // idle one; it is no failure (no backoff booked), wakes no pool, and its line says what it was. Red: the loop that reads the figure's own age
-    const AGED = patched('loop-old-by-its-age.js', REAL_LOOP, [["noNew = heldAt > (raw?.fetchedAt || 0);", "noNew = false;"]]);
+    const AGED = patched('loop-old-by-its-age.js', REAL_LOOP, [["const noNew = heldAt > fetched || (heldAt >", "const noNew = false && (heldAt >"]]);
     const asksOld = async (loopFile, mode, seed, burning) => { const w = makeWorld({ members: [burning ? slowMember({ minutes: 420 }) : idleRow()], sessions: burning ? [{ on: 'm1', model: 'claude-opus-5-5' }] : [], loopFile, seed }); w.setMode(mode); await run(w, 360); return { n: w.spawns.length, w }; };
     for (const seed of [5, 11]) for (const burning of [true, false]) {
       const rel = await asksOld(REAL_LOOP, 'ok', seed, burning), cure = await asksOld(REAL_LOOP, 'old', seed, burning), row = burning ? 'a burning row' : 'an idle row';
@@ -319,6 +323,19 @@ ok(decideCliRefresh(null, NOW).length === 0 && decideCliRefresh([{}, null], NOW)
       const st = cure.w.state() || {}, lines = cure.w.logs.filter((l) => /quota refresh m1: no new figure \(.*\[old-answer\]$/.test(l)).length;
       ok(Object.keys(st.fails || {}).length === 0 && lines === cure.n, `r18193 (5) …no failure booked, each said as what it was (seed ${seed}, ${row})`, J({ fails: st.fails, lines, last: cure.w.logs.slice(-1) }));
       if (burning) { const red = await asksOld(AGED, 'old', seed, true); ok(red.n > rel.n, `r18193 (5) RED CONTROL, seed ${seed} (paced by the old figure's own age, in a copy): ${red.n} asks in six hours, more than ${rel.n}`); }
+    }
+    // …and the wait outlives what comes between: a press of the person's that failed (the record says that now, `oldAt` kept beside it), and
+    // a turn (the plan's windows new, a model cap not: its estimate drifts on from the last true reading). Reds: the loop that reads the last
+    // answer's own mark alone; the loop whose wait ends with the plan's next figure
+    const BY_LAST = patched('loop-old-by-last-word.js', REAL_LOOP, [["(a && a.probe && Number(a.probe.oldAt) > 0 ? Number(a.probe.oldAt) : 0)", "(a && a.probe && a.probe.old ? Number(a.probe.at) : 0)"]]);
+    const BY_PLAN = patched('loop-old-by-plan.js', REAL_LOOP, [["const noNew = heldAt > fetched || (", "const noNew = heldAt > fetched || (false && "]]);
+    const capRow = () => ({ id: 'm1', buckets: { fiveHour: { u0: 0.2, resetsAt: T0 / 1000 + 9 * 3600 }, sevenDay: { u0: 0.3, resetsAt: T0 / 1000 + 5 * 86400 }, 'scoped:fable': { u0: 0.05, resetsAt: T0 / 1000 + 5 * 86400, name: 'Fable' } }, rates: { 'scoped:fable': 0.002 }, ledger: ledger({ t0: T0, minutes: 420, everyMs: 60e3, fam: 'fable' }) });
+    const between = async (loopFile, mode, seed, what) => { const press = what === 'press', w = makeWorld({ members: [press ? slowMember({ minutes: 420 }) : capRow()], sessions: [{ on: 'm1', model: press ? 'claude-opus-5-5' : 'claude-fable-5' }], loopFile, seed }); w.setMode(mode);
+      await run(w, 360, (x, i) => { if (press && mode === 'old' && i % 4 === 0) x.failedPress('m1'); if (!press && i % 3 === 0) x.turn('m1'); }); return w.spawns.length; };
+    for (const seed of [5, 11]) for (const [what, RED, say] of [['press', BY_LAST, 'a press that failed since'], ['turn', BY_PLAN, 'a turn since, a model cap in use']]) {
+      const rel = await between(REAL_LOOP, 'ok', seed, what), cure = await between(REAL_LOOP, 'old', seed, what), red = await between(RED, 'old', seed, what);
+      ok(cure >= 2 && cure <= rel, `r18193 (5) AN OLD ANSWER AND ${say}, seed ${seed}: ${cure} automatic asks in six hours, never more than behind true answers (${rel})`);
+      ok(red > rel, `r18193 (5) RED CONTROL, seed ${seed} (${say}, the wait ended by it, in a copy): ${red} asks in six hours, more than ${rel}`);
     }
   }
 

@@ -224,10 +224,10 @@ function createAutoCliLoop(d) {
    *  read waited a whole cadence from it): the row's own probe record (accounts noteProbe — persisted by the accounts store, a restart
    *  keeps it; a read that writes clears it) carries the door's code. → that moment, or 0 */
   const pressAt = (a) => (a && a.probe && a.probe.door && Number.isFinite(Number(a.probe.at)) ? Number(a.probe.at) : 0);
-  /** 主开发 r18193 (5) — A READ THAT BROUGHT A FIGURE THE PROGRAM ALREADY HAD (the row's own probe record, `old`): the vendor was asked, so the
-   *  row waits from that moment as after a true reading; the reading itself keeps its true time. → that moment, or 0. The tick's third
+  /** 主开发 r18193 (5) — A READ THAT BROUGHT A FIGURE THE PROGRAM ALREADY HAD (the row's own probe record, `oldAt`): the vendor was asked, so
+   *  the row waits from that moment as after a true reading; the reading itself keeps its true time. → that moment, or 0. The tick's third
    *  outcome (`old` below): no failure is booked, no bucket bought, no pool woken, and its line says so */
-  const oldAt = (a) => (a && a.probe && a.probe.old && Number.isFinite(Number(a.probe.at)) ? Number(a.probe.at) : 0);
+  const oldAt = (a) => (a && a.probe && Number(a.probe.oldAt) > 0 ? Number(a.probe.oldAt) : 0);
   const { attempts, fails, projReads, said } = st;
   const jitter = 1 + rand() * 0.4; // per-boot 45–63min active-burn cap
   // AN UNPROBEABLE ACCOUNT (lane auto-cli-oat-unprobeable): true ⇒ skipped with no attempt and no failure; what the
@@ -399,9 +399,11 @@ function createAutoCliLoop(d) {
         // a crossing before the next scheduled read asks this same rung now — once per BUCKET (projLabel/projResetsAt vs projReads, quota r2)
         list.push({ key: a.id, fetchedAt: raw?.fetchedAt || 0, ownFetchedAt, lastAttemptAt: Math.max(...mem.map((x) => Math.max(attempts.get(x) || 0, d.lastMemberReadAt(x) || 0))), estDriftPct: dr.triggerDrift, activeBurn: dr.moved, drift: dr.drift, rolled: dr.rolled, projCrossInMs: pj ? pj.inMs : null, estBurnPtPerMin: pj ? pj.burnPtPerMin : 0, projLabel: pj ? pj.label : null, projResetsAt: pj ? (pj.resetsAt || 0) : 0, projReads: reads, projReadCrossAt: lastBoughtInstant(reads), pj, mem });
         // …no new figure since (r18193 (5)): by its age alone, from that moment — an estimate over the old figure's drift, and a crossing it
-        // projects, would ask again at the attempt floor, where a true reading ends both
-        const heldAt = Math.max(0, ...mem.map((x) => heldFrom.get(x) || 0)), noNew = heldAt > (raw?.fetchedAt || 0);
-        if (noNew) Object.assign(list[list.length - 1], { fetchedAt: heldAt, ownFetchedAt: Math.max(ownFetchedAt, heldFrom.get(a.id) || 0), estDriftPct: 0, projCrossInMs: null });
+        // projects, would ask again at the attempt floor, where a true reading ends both. A turn since renews the plan's windows, not the
+        // model caps: over those the hold stands for a true reading's whole age
+        const heldAt = Math.max(0, ...mem.map((x) => heldFrom.get(x) || 0)), fetched = raw?.fetchedAt || 0;
+        const noNew = heldAt > fetched || (heldAt > (Number(raw?.scopedFetchedAt) || fetched) && now - heldAt < 45 * 60e3 * jitter);
+        if (noNew) Object.assign(list[list.length - 1], { fetchedAt: Math.max(heldAt, fetched), ownFetchedAt: Math.max(ownFetchedAt, heldFrom.get(a.id) || 0), estDriftPct: 0, projCrossInMs: null });
       }
       });
       if (!looked.ran) return;   // said by the lane, once
@@ -429,7 +431,7 @@ function createAutoCliLoop(d) {
         // after this tick's clock) — its class and the CLI's first line, scrubbed there (probeWhyText again here: the ONE
         // scrub, idempotent)
         let failWhy = '', old = false;
-        if (!ok) { try { const pv = d.usage.panelVerdictFor?.(key); old = !!pv && pv.at >= now && pv.code === 'old-answer'; if (pv && pv.at >= now && pv.why) failWhy = `${probeWhyText(pv.why)} [${pv.code || pv.outcome || 'failed'}]`; } catch { } }
+        if (!ok) { try { const pv = d.usage.panelVerdictFor?.(key); if (pv && pv.at >= now && pv.why) failWhy = `${probeWhyText(pv.why)} [${pv.code || pv.outcome || 'failed'}]`; old = !!pv && pv.at >= now && pv.code === 'old-answer'; } catch { } }
         fails.set(key, ok ? 0 : (fails.get(key) || 0) + 1);
         if (doorMark(key, ok, now)) fails.delete(key);   // r5481 (3): no failure
         if (old) fails.delete(key);
