@@ -582,7 +582,7 @@ console.log('⑦ the pane: an answer, the words of a box, a line it says of itse
       return { list: S.list, ask: () => made.pageUp('wheel'), land: () => S.asks[0]({ ok: true, records: recsOf(51, 100) }) };
     },
     group: async (src) => {
-      const S = {}; Object.assign(S, page(S), { groupId: 'g', group: null, groupGen: 0, groupUnreadSaid: false, seen: new Set(), drawn: new Map(), clearedSeen: new Map(), known: new Map(), learnNames() {}, daySeparator: () => line('chanmsg-day'), dayKey: () => 'one day', authorKey: () => 'ada', GROUP_MS: 1, renderGroupRecord: (x) => rowFor(x.vendorId), dedupeDaysIn() {}, withTaken: (x) => x });
+      const S = {}; Object.assign(S, page(S), { groupId: 'g', group: null, winInfo: {}, asksByItself: () => false, groupGen: 0, groupUnreadSaid: false, seen: new Set(), drawn: new Map(), clearedSeen: new Map(), known: new Map(), learnNames() {}, daySeparator: () => line('chanmsg-day'), dayKey: () => 'one day', authorKey: () => 'ada', GROUP_MS: 1, renderGroupRecord: (x) => rowFor(x.vendorId), dedupeDaysIn() {}, withTaken: (x) => x });
       scoped(S, `${cutOf(src, '  function place(recs, { prepend = false } = {}) {', '  // every group entry a broadcast carried bumps it')}\n${cutOf(src, '  async function loadPage({ prepend = false } = {}) {', '  function drawBar() {')}\n${cutOf(src, "  list.addEventListener('scroll', () => {\n    if (list.scrollTop > 4 || oldest === null) return;", '\n  // ')}`);
       S.list.append(...recsOf(101, 150).map((x) => rowFor(x.vendorId)));
       return { list: S.list, ask: () => S.list.listeners.scroll[0](), land: () => S.asks[0]({ ok: true, records: recsOf(51, 100) }) };

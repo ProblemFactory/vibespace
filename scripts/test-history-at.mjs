@@ -201,7 +201,7 @@ try {
   const foldsNow = CX.transcriptFoldsAsync, TS = read('src/transcript-service.js');
   CX.transcriptFoldsAsync = async () => { throw Object.assign(new Error('a short read'), { code: 'SHORT' }); };
   const law = await ask({ ...Q, before: anchor });
-  const NOWRAP = MC.load('src/transcript-service.js', anchored(TS, "    catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; throw readRefusal(e); }\n  }\n\n  async function fullTurnmap(", '    catch (e) { throw e; }\n  }\n\n  async function fullTurnmap(', 'e7-nowrap'), 'e7-nowrap');
+  const NOWRAP = MC.load('src/transcript-service.js', anchored(TS, "    catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; throw readRefusal(e); }\n  }\n\n  /** `talk` (row B-5418)", '    catch (e) { throw e; }\n  }\n\n  /** `talk` (row B-5418)', 'e7-nowrap'), 'e7-nowrap');
   const rawGot = await svcFor(NOWRAP).lineOfRecord(REF, fp, anchor).then(() => 'answered', (e) => e && e.code), lawGot = await svcFor().lineOfRecord(REF, fp, anchor).then(() => 'answered', (e) => e && e.code);
   CX.transcriptFoldsAsync = async () => { throw Object.assign(new Error('pool'), { code: 'transcript_reader_restarting' }); };
   const poolGot = await ask({ ...Q, before: anchor });
