@@ -413,8 +413,15 @@ console.log('— ⑩ who is told what, and what stays behind');
   const its = async (o) => { const r = await asks(c, other, { integration: true, ...o }); if (r.back) await r.back(); return { held: isHeld(r, 'Work', B), handed: !!r.back, sent: r.calls.some((q) => q.prog === 'tar' && q.args.includes('.tok-sess-1-1')), takenBack: r.calls.filter((q) => q.script && RC.isBuilt(q.script) && q.script.includes('rm -f "$HOME/.vibespace/bin/$t"') && q.script.includes('.tok-sess-1-1')).length, left: fs.existsSync(path.join(r.home, '.vibespace', 'bin', '.tok-sess-1-1')), tools: fs.existsSync(path.join(r.home, '.vibespace', 'bin', 'vibespace-docs')) }; };
   const t1 = await its({}), t2 = await its({ mode: 'chat', pick: false }), t3 = await its({ Lm: noTakeBack });
   ok([t1, t2].every((q) => q.held && q.sent && q.handed && q.takenBack === 1 && !q.left && q.tools) && t3.held && t3.sent && !t3.handed && t3.left === true, "with VibeSpace's tools going along, a refused start's take-back removes the conversation's own file it had sent, by one built command; RED (a copy that hands no take-back): the file stays on that machine", { t1, t2, t3 });
-  // a look that gave no reading (the start's own priority line, said once a machine by src/server/spawn-priority.js, is another matter's: every line but that one is counted)
-  const heard = async (o, acct = c, plant = other) => { const out = [], was = console.warn; console.warn = (...a) => { const l = a.join(' '); if (!l.startsWith('[spawn-priority] ')) out.push(l); }; try { await asks(acct, plant, { hostId: 'ssh-q', ...o }); } finally { console.warn = was; } return out; };
+  // a look that gave no reading. Counted is what the scene is about (r18436): every line of the ladder that looks, and any other line that
+  // names this machine, but the start's own priority line (src/server/spawn-priority.js, once a machine). Counting every line but that one,
+  // a loaded machine's «slow write» of the store writer was a line too many: one is said in each look here, and is never counted
+  const heard = async (o, acct = c, plant = other) => {
+    const q = { hostId: 'ssh-q', ...o }, out = [], was = console.warn;
+    console.warn = (...a) => { const l = a.join(' '); if (l.startsWith('[remote] ') || (l.includes(q.hostId) && !l.startsWith('[spawn-priority] '))) out.push(l); };
+    try { const run = asks(acct, plant, q); console.warn('[store-write] a line of another matter, said while the look is out'); await run; } finally { console.warn = was; }
+    return out;
+  };
   const j = [await heard({ look: 'no answer' }), await heard({ look: 'no answer', mode: 'chat' }), await heard({ look: 'noise' }), await heard({ look: 'no answer', hostId: 'ssh-r' }), await heard({}), await heard({ look: 'noise' })];
   const line = (code, m, id = c.id) => `[remote] ${code}: machine ${m}, account ${id} — whether another account's sign-in is kept there could not be told, the start went on`;
   ok(JSON.stringify(j) === JSON.stringify([[line('held_look_no_answer', 'ssh-q')], [], [line('held_look_no_reading', 'ssh-q')], [line('held_look_no_answer', 'ssh-r')], [], []]),
