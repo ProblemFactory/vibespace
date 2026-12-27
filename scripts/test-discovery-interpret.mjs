@@ -760,7 +760,8 @@ if (fs.existsSync('/proc/self')) {
     //     processes — 501 holds T-A and is read; 502 holds T-B, its open files per the case) beside a waiter whose wrapper is not read, and a
     //     pick of T-B. (a) the process list not readable: the walk null, the pick not yes. (b) 502 of the hub's own user, its open files not
     //     readable: the walk null, not yes. (c) 502 of ANOTHER user, not readable: the walk known (T-A only), as before. (d) 502 gone between
-    //     the reads: the walk known. REDS: the list's «false» ignored (an empty walk: the pick stands); today's skip of our own unreadable
+    //     the reads: the walk known. (e) 502's end has begun (EACCES, though it is ours): its stat ended, or without memory, or another
+    //     process's by now: gone, the walk known; a stat that shows it alive: not known. REDS: the list's «false» ignored (an empty walk: the pick stands); today's skip of our own unreadable
     //     process (T-B absent: the pick stands)
     const DFsrc = fs.readFileSync(REPO + '/src/discovery-facts.js', 'utf8');
     const holdersSrc3 = DFsrc.slice(DFsrc.indexOf('/** THE ONE fd WALK OF THE CODEX CLIs'), DFsrc.indexOf('\n}\n', DFsrc.indexOf('function listOpenCodexRolloutHolders(')) + 3);
@@ -774,15 +775,21 @@ if (fs.existsSync('/proc/self')) {
         readlinkSync: (q) => (q === '/proc/501/fd/3' ? roS3(TA3) : q === '/proc/502/fd/3' ? roS3(TB3) : ''),
         statSync: (q) => { if (q === '/proc/501') return { uid: 1000 }; if (q === '/proc/502' && fdErr !== 'ENOENT') return { uid: owner502 }; throw err('ENOENT'); },
       }; };
-    const liftHolders3 = (src, fsx) => new Function('fs', 'path', 'require', 'process', 'isCliProcess', 'classifyCodexThread', 'readHeadText', src + '\nreturn listOpenCodexRolloutHolders;')(
-      fsx, path, (m) => (m === './proc-identity' ? { hasProc: () => true, bootToken: () => 'b', statRest: () => null } : m === './cli-identity' ? { procUid: (pid) => { try { return fsx.statSync(`/proc/${pid}`).uid; } catch { return null; } } } : require(m)), { platform: 'linux', getuid: () => 1000 }, (pid, k) => k === 'codex', D7.classifyCodexThread, () => '');
+    const rest3 = (state, mem, start = '1') => Object.assign(Array(40).fill('7'), { 0: state, 19: start, 20: mem }), LIVE3 = rest3('S', '4096');   // proc-identity statRest's fields
+    const liftHolders3 = (src, fsx, rest = LIVE3) => new Function('fs', 'path', 'require', 'process', 'isCliProcess', 'classifyCodexThread', 'readHeadText', src + '\nreturn listOpenCodexRolloutHolders;')(
+      fsx, path, (m) => (m === './proc-identity' ? { hasProc: () => true, bootToken: () => 'b', statRest: () => rest } : m === './cli-identity' ? { procUid: (pid) => { try { return fsx.statSync(`/proc/${pid}`).uid; } catch { return null; } } } : require(m)), { platform: 'linux', getuid: () => 1000 }, (pid, k) => k === 'codex', D7.classifyCodexThread, () => '');
     const S3U = { backend: 'codex', mode: 'terminal', _codexWitness: 'waiting' };   // a waiter whose wrapper is not read
-    const s3walk = async (src, io) => { const rows = liftHolders3(src, fakeProc3(io))({ sessionsDir: '/S3/sessions', statOf: () => ({ ppid: 1, start: 'l1' }) });
+    const s3walk = async (src, io) => { const rows = liftHolders3(src, fakeProc3(io), io.rest)({ sessionsDir: '/S3/sessions', statOf: () => ({ ppid: 1, start: 'l1' }) });
       const pick = await CS.pickStands(new Map([['P', {}], ['U', S3U]]), 'P', TB3, 0, async () => rows);
       return { rows: rows === null ? null : rows.map((r) => (r.threadId === TA3 ? 'A' : r.threadId === TB3 ? 'B' : '?')).join(''), pick }; };
     const S3all = [await s3walk(holdersSrc3, {}), await s3walk(holdersSrc3, { listErr: 'EACCES' }), await s3walk(holdersSrc3, { fdErr: 'EACCES' }), await s3walk(holdersSrc3, { fdErr: 'EACCES', owner502: 0 }), await s3walk(holdersSrc3, { fdErr: 'ENOENT' })];
     ok(JSON.stringify(S3all) === JSON.stringify([{ rows: 'AB', pick: false }, { rows: null, pick: false }, { rows: null, pick: false }, { rows: 'A', pick: true }, { rows: 'A', pick: true }]),
       `B-7e2d S3 F1 (主开发 r11810): not known is never none — the process list not read, or our own Codex process's open files not read: the walk NOT KNOWN, the pick beside an unread waiter not yes; another user's unreadable process skipped and one gone between the reads gone: the walk known, as before (${JSON.stringify(S3all)})`);
+    const S3end = []; for (const rest of [rest3('Z', '0'), rest3('X', '0'), rest3('R', '0'), null, rest3('S', '4096', '2'), rest3('R', '4096')]) S3end.push(await s3walk(holdersSrc3, { fdErr: 'EACCES', rest }));
+    const S3endRed = await s3walk(holdersSrc3.replace('      if (ended(pid, first)) return;\n', ''), { fdErr: 'EACCES', rest: rest3('R', '0') });
+    ok(S3end.slice(0, 5).every((r) => r.rows === 'A' && r.pick === true) && S3end[5].rows === null && S3end[5].pick === false,
+      `B-7e2d S3 F1 (主开发 r18318): a Codex process of our own whose end has begun — its open files are root's by then — is gone, the walk of the others stands; one that is alive and not readable keeps the walk not known (${JSON.stringify(S3end)})`);
+    ok(S3endRed.rows === null && S3endRed.pick === false, `RED (nobody asks whether it ended): one Codex that is just ending makes the whole walk not known (${JSON.stringify(S3endRed)})`);
     const S3aRed = await s3walk(holdersSrc3.replace('  if (listed === false || unknown) return null;', '  if (unknown) return null;'), { listErr: 'EACCES' });
     const S3bRed = await s3walk(holdersSrc3.replace('      if (myUid === null || uid === myUid) unknown = true;\n', ''), { fdErr: 'EACCES' });
     ok(JSON.stringify(S3aRed) === JSON.stringify({ rows: '', pick: true }) && JSON.stringify(S3bRed) === JSON.stringify({ rows: 'A', pick: true }),

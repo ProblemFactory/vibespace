@@ -548,7 +548,7 @@ function listOpenCodexRolloutPaths({ sessionsDir } = {}) {
 /** THE ONE fd WALK OF THE CODEX CLIs on a procfs (B-7e2d: its two readers walk alike, once each — listOpenCodexRolloutPaths and
  *  listOpenCodexRolloutHolders): for each process the CLI predicate calls codex, `before(pid)` (a falsy answer skips it), then its fd
  *  links — the rollouts it holds under `root` handed to `held(pid, paths, mark)` with `before`'s answer. false when /proc cannot be
- *  listed (nothing handed). A process whose fd folder cannot be read is skipped, and told to `unreadable(pid, error)` when asked
+ *  listed (nothing handed). A process whose fd folder cannot be read is skipped, and told to `unreadable(pid, error, mark)` when asked
  *  (S3, 主开发 r11810: the holders walk judges it). */
 function walkCodexRolloutFds(root, { before = null, held, unreadable = null }) {
   let procEntries = [];
@@ -560,7 +560,7 @@ function walkCodexRolloutFds(root, { before = null, held, unreadable = null }) {
     const mark = before ? before(pid) : true;
     if (!mark) continue;
     let fds = [];
-    try { fds = fs.readdirSync(`/proc/${pid}/fd`); } catch (e) { if (unreadable) unreadable(pid, e); continue; }
+    try { fds = fs.readdirSync(`/proc/${pid}/fd`); } catch (e) { if (unreadable) unreadable(pid, e, mark); continue; }
     const paths = [];
     for (const fd of fds) {
       let target = '';
@@ -721,14 +721,18 @@ function listOpenCodexRolloutHolders({ sessionsDir, maxHops = 8, statOf: statRea
   // S3 F1 (主开发 r11810): NOT KNOWN IS NEVER NONE — a Codex process OF THE HUB's OWN USER whose open files cannot be read makes the walk
   // not known (its threads would be absent, and after S2 an absent thread is the side a pick STANDS on beside an unread waiter); a
   // process of ANOTHER user is skipped as before (its threads are not under this home; a shared machine keeps its witness); one that
-  // ended between the two reads is gone
+  // ended between the two reads is gone — AND SO IS ONE WHOSE END HAS ONLY BEGUN: the kernel gives a process's memory back first, and
+  // from then on its open files are root's (EACCES, for a process of our own), while its number still stands. Its stat says so: ended (Z,
+  // X), or no memory any more (field 23), or another start (measured: 13 of 3308 walks beside processes that begin and end)
+  const ended = (pid, first) => { const r = PI.statRest(pid); return !r || r[0] === 'Z' || r[0] === 'X' || r[20] === '0' || (!!r[19] && 'l' + r[19] !== first.start); };
   const myUid = typeof process.getuid === 'function' ? process.getuid() : null;
   let unknown = false;
   const listed = walkCodexRolloutFds(root, {
-    unreadable: (pid, e) => {
+    unreadable: (pid, e, first) => {
       if (e && (e.code === 'ENOENT' || e.code === 'ESRCH')) return;   // it ended between the reads: gone
       const uid = require('./cli-identity').procUid(pid);   // its owner, by the one reader of it (cli-identity procUid): no read of this module's own
       if (uid == null) return;   // gone meanwhile
+      if (ended(pid, first)) return;
       if (myUid === null || uid === myUid) unknown = true;
     },
     before: (pid) => statOf(pid),   // the identity BEFORE its open files are read
