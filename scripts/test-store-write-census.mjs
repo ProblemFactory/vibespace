@@ -2829,5 +2829,69 @@ console.log('⑰ THE JOURNAL LAW AT THE ONE WRITER (主开发 r14788 / r14791): 
     'RED CONTROL ⑰ — a new file naming forPerson (a log call printing it), the field read in src/jobs.js, a listed door\'s read cut, and today\'s said line that reads an error\'s message, are each red by name');
 }
 
+console.log('⑱ the vault\'s record (data/vault.json): who may write it, by name (row B-574d, 主开发 r18283)');
+{
+  // It STAYS on the loop by ruling, a temp file, its sync and a rename in one step: an act of a person or one command of an agent, seldom, and never seen to hold the hub. And because it is made and moved in one step, an older
+  // record cannot land over a newer one. What would change that is a caller that comes by itself: a timer, a stream, a loop over many. So the places are counted, inside the engine and outside of it, and a new one is red by
+  // name until somebody says whose act it is. The road for one that is nobody's act: docs/kb-file-structure.md «THE VAULT'S RECORD STAYS ON THE LOOP»
+  const ENGINE = 'src/server/vault-engine.js', BY = ['person', 'agent', 'once'], ROAD = 'docs/kb-file-structure.md «THE VAULT\'S RECORD STAYS ON THE LOOP»';
+  // agent = one command of an agent, each an act of its own; once = a start, an unlock, a first use, or the way back behind a refusal
+  const PLACES = {
+    secretPut: [1, 'person agent', 'a value stored: the Vault window, a paste card, a sign-in; an agent\'s mint or put'],
+    secretDrop: [1, 'person agent', 'a value deleted'],
+    editEntryWords: [1, 'person', 'an entry\'s name and note'],
+    editEntryKind: [1, 'person', 'an entry\'s kind'],
+    setIdleLock: [1, 'person', 'the hours till it locks by itself'],
+    change: [1, 'person', 'the password changed'],
+    setup: [2, 'once', 'the vault set up: the record with the files it seals named, and the same without them'],
+    adopt: [2, 'once', 'a key file taken in: the record that names it, and the same once the file is gone'],
+    resumeSeal: [1, 'once', 'an unlock that finds a set-up or an adoption half done'],
+    keyRead: [1, 'once', 'a store\'s key made at its first use'],
+    batchRecordWrite: [1, 'person agent', 'the saved logins\' batch: many changes, one write'],
+  };
+  const CALLERS = {
+    'src/routes/vault.js': [6, 'person agent', 'the password set up and changed, the idle lock, an entry\'s kind; an agent\'s mint and put, one a command'],
+    'src/server/vault-paste-door.js': [10, 'person', 'a paste card answered, an entry or a file added, exchanged, renamed or deleted in the Vault window'],
+    'src/server/vault-totp.js': [3, 'person agent', 'a two-step code added or deleted; one an agent typed in'],
+    'src/server/browser-logins.js': [6, 'person agent', 'a site\'s login saved, confirmed, discarded, merged or removed, and the batch they go by'],
+    'src/server/browser-proxy-logins.js': [2, 'person', 'a proxy\'s login saved or removed'],
+    'src/server/browser-peer-client.js': [4, 'person once', 'another VibeSpace linked or unlinked; what a link that never came to be left behind'],
+    'src/server/automation-engine.js': [5, 'person once', 'an automation key made or revoked; its value taken back behind a refused save, and one that no row names dropped at a load'],
+    'src/server/provider-store.js': [5, 'person once', 'a provider\'s key saved or forgotten, and its way back behind a refused save'],
+    'src/server/host-tokens.js': [6, 'person once', 'a machine\'s link word at its first link and at its removal, this hub\'s own key, and the files of both taken in after an unlock'],
+    'src/server/sealed-json.js': [2, 'person once', 'the key of a sealed file at its first write, gone with a Disconnect'],
+    'src/plugins/frp.js': [4, 'person once', 'the relay\'s shared word given, taken away, taken in after an unlock, and retired'],
+  };
+  const DOORS = new Set(['secretPut', 'secretDrop', 'secretAdopt', 'filePut', 'agentMint', 'agentPut', 'batchRecordWrite', 'editEntryWords', 'editEntryKind', 'setIdleLock']), OF_THE_VAULT = new Set(['setup', 'change']);   // (the last two are anybody's words: counted on a `vault` alone)
+  const names = (t) => [...DOORS].some((d) => t.includes(d)) || /\bvault\??\.(setup|change)\b/.test(t);
+  /** every USE of a writing door in one file: a call, a door handed on, a door taken out by a pattern; asking whether it is there (`typeof`) is none */
+  const usesOf = (src) => {
+    let n = 0; if (!names(src)) return 0;
+    walk(scriptAstOf(AC, src), (x, up) => {
+      const p = up[up.length - 1], p2 = p && p.type === 'ChainExpression' ? up[up.length - 2] : p;
+      if (x.type === 'MemberExpression') { const d = propName(x); if ((DOORS.has(d) || (OF_THE_VAULT.has(d) && x.object.type === 'Identifier' && x.object.name === 'vault')) && !(p2 && p2.type === 'UnaryExpression' && p2.operator === 'typeof')) n++; }
+      else if (x.type === 'ObjectPattern') for (const q of x.properties) if (q.type === 'Property' && !q.computed && DOORS.has(q.key.name || q.key.value)) n++;
+    });
+    return n;
+  };
+  const placesOf = (src) => { const by = {}; walk(scriptAstOf(AC, src), (x, up) => { if (x.type === 'CallExpression' && x.callee.type === 'Identifier' && x.callee.name === 'writeRecord') { const s = scopeOf(up).split(' > ').pop(); by[s] = (by[s] || 0) + 1; } }); return by; };
+  const judge = (got, table, where) => [
+    ...Object.entries(got).filter(([k, n]) => !table[k] || table[k][0] !== n).map(([k, n]) => `${where}${k}: ${n} write(s) of the vault's record, ${table[k] ? `the list says ${table[k][0]}` : 'NOT on the list'} — whose act is it? A person's, or one command of an agent, seldom: name it here. A timer, a stream or a loop: never on the hub's loop, ${ROAD}`),
+    ...Object.keys(table).filter((k) => !got[k]).map((k) => `${where}${k}: on the list, and writes the vault's record no more — drop its line`),
+    ...Object.entries(table).filter(([, r]) => !r[1].split(' ').every((b) => BY.includes(b))).map(([k, r]) => `${where}${k}: «${r[1]}» — only ${BY.join(', ')} write the vault's record, ${ROAD}`)];
+  const gotOf = (texts) => Object.fromEntries([...texts].filter(([f]) => f !== ENGINE).map(([f, t]) => [f, usesOf(t)]).filter(([, n]) => n > 0));
+  const texts = new Map(censusFiles(REPO).filter((f) => !f.startsWith('src/lib/')).map((f) => [f, repoText(f)]));   // (the pages' own code never holds the engine)
+  const places = placesOf(texts.get(ENGINE)), got = gotOf(texts), sum = (o) => Object.values(o).reduce((a, b) => a + b, 0), badP = judge(places, PLACES, `${ENGINE} `), badC = judge(got, CALLERS, '');
+  ok(!badP.length, `⑱ the engine writes it at ${sum(places)} places, each named with whose act it is: ${Object.entries(places).map(([k, n]) => `${k}${n > 1 ? ` ×${n}` : ''}`).join(', ')}`, badP);
+  ok(!badC.length, `⑱ ${sum(got)} calls in ${Object.keys(got).length} files reach them, each file named`, badC);
+  ok(repoText('docs/kb-file-structure.md').includes('**THE VAULT\'S RECORD STAYS ON THE LOOP'), '⑱ the handbook holds the road that a new caller is sent to');
+  const planted = (f, more) => judge(gotOf(new Map([...texts, [f, (texts.get(f) || '') + more]])), CALLERS, '');
+  const reds = { 'a timer in a new file': planted('src/zz-new.js', "module.exports = ({ vault }) => setInterval(() => vault.secretPut('a', 'b'), 60000);\n"), 'one more in a named file': planted('src/server/vault-totp.js', '\nfunction each(vault, l) { for (const e of l) vault.secretDrop(e); }\n'),
+    'a door taken out by name': planted('src/zz-new.js', 'module.exports = ({ secretPut }) => (s) => s.on("data", (d) => secretPut("a", d));\n'), 'a door handed on': planted('src/zz-new.js', 'module.exports = (vault, s) => s.on("data", vault.secretDrop);\n'),
+    'a new place in the engine': judge(placesOf(texts.get(ENGINE) + '\nfunction noted(writeRecord, rec) { writeRecord(rec); }\n'), PLACES, `${ENGINE} `), 'a timer on the list': judge(got, { ...CALLERS, 'src/server/vault-totp.js': [3, 'timer', 'each minute'] }, '') };
+  const quiet = Object.entries(reds).filter(([, b]) => !(b.length === 1 && b[0].includes(ROAD))).map(([k, b]) => `${k}: ${JSON.stringify(b)}`);
+  ok(!quiet.length, `RED CONTROL ⑱ — ${Object.keys(reds).join(', ')}: each is one red line that names the place and the handbook's road`, quiet);
+}
+
 console.log(fail ? `\n${fail} FAILED (${pass} passed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);
