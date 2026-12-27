@@ -177,6 +177,16 @@ const RECORDS_READING = Object.freeze({ ok: false, code: 'no_browser_key', why: 
 /** row B-f36a (主开发 r18236): the same while the disk this conversation's browser files stand on, or the home's with the person's own config, does not answer (src/server/browser-env.js:
  *  `unanswered`): nothing is wrong with the conversation, and nothing is for the person to do */
 const DISK_UNANSWERED = Object.freeze({ ok: false, code: 'no_browser_key', why: 'disk_unanswered', error: 'the disk of VibeSpace\'s data folder or of the home folder did not answer in time, so this conversation\'s browser could not be prepared now', remedy: 'ask again in a moment — the next browser command tries it anew' });
+/** the three refusals that pass by themselves: a person reads «not ready yet, try again in a moment», never «restart it» (src/lib/browser-who-model.js NOT_READY_WHYS) */
+const ASK_AGAIN = Object.freeze([KEPT_RECONCILING, RECORDS_READING, DISK_UNANSWERED]);
+/** The login channel of a conversation that had no key as it asked for a login (主开发 r18282): `late` = its `ensureBrowserKey`, awaited; `channelOf(key)` = the channel of the
+ *  key it got. With none: THE LATE DOOR's OWN WORDS, what happened and what to do, never those of a temporary browser («switch to a named profile») */
+async function channelBehind(late, channelOf) {
+  let r = null; try { r = await late; } catch { r = null; }
+  if (r && B.isBrowserKey(r.key)) return channelOf(r.key);
+  const no = r && r.ok === false && r.code ? r : B.lateKeyRefusal('unavailable');
+  return { ok: false, code: no.code, why: no.why, error: [no.error, no.remedy].filter(Boolean).join(' — ') };
+}
 function create({ browserEnv = () => null, keeper = () => null, activeSessions = new Map(), integrationEnabled = () => true,
   readMeta = () => null, persistMeta = null, onLiveFactsChanged = null, log = console } = {}) {
   const be = () => { try { return browserEnv() || null; } catch { return null; } };
@@ -348,7 +358,7 @@ function create({ browserEnv = () => null, keeper = () => null, activeSessions =
     try { bound = e.bindings && typeof e.bindings.lookup === 'function' ? e.bindings.lookup(v.conversationId) : ''; } catch { bound = ''; }
     const origin = bk.origin === 'conversation' ? 'conversation' : 'new';
     try {
-      log.log?.(`[browser] ${f.id}: had no browser key (it started before per-session browsers, or while they were off) — ${origin === 'conversation' ? `gave it its conversation's key ${bk.key} back` : `minted ${bk.key}`} for conversation ${v.conversationId.slice(0, 8)} on its first browser use (rung ${env.variant}${late.profileId ? `; pin ${late.profileId} ${late.origin}, ${late.source === 'witness' ? 'the pick its spawn witnessed at the start' : late.source === 'conversation' ? 'its conversation\'s own' : 'the default the user has now — a landing'}` : late.source === 'witness' ? '; no default was in force at its start' : ''})`
+      log.log?.(`[browser] ${f.id}: had no browser key (it started before per-session browsers, while they were off, or on a disk that did not answer) — ${origin === 'conversation' ? `gave it its conversation's key ${bk.key} back` : `minted ${bk.key}`} for conversation ${v.conversationId.slice(0, 8)} on its first browser use (rung ${env.variant}${late.profileId ? `; pin ${late.profileId} ${late.origin}, ${late.source === 'witness' ? 'the pick its spawn witnessed at the start' : late.source === 'conversation' ? 'its conversation\'s own' : 'the default the user has now — a landing'}` : late.source === 'witness' ? '; no default was in force at its start' : ''})`
         + (persisted ? (bound === bk.key ? '' : ` — the binding was NOT recorded (the store holds ${bound || 'nothing'} for it; the next resume decides from there)`) : notKeptNow ? ` — NOT KEPT (handed before ${order.what || 'the kept browsers\' notes'} were read to their end): written into no record, it takes no binding` : ' — no session record to persist it to: this process keeps it, a later resume mints its own'));
     } catch { /* never throws */ }
     try { global.__vsMetric?.('browser-key-late', 1); } catch { }
@@ -375,4 +385,4 @@ function create({ browserEnv = () => null, keeper = () => null, activeSessions =
   return { ensureBrowserKey, keylessFactOf };
 }
 
-module.exports = { create, mintKey, applyKey, conversationIdOfSession, heldByAnother, besideOf, noteBeside, owedWitness };
+module.exports = { create, ASK_AGAIN, channelBehind, mintKey, applyKey, conversationIdOfSession, heldByAnother, besideOf, noteBeside, owedWitness };

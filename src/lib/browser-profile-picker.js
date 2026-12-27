@@ -14,6 +14,7 @@ import { learnBackendRows } from './browser-switcher-model.js';
 import { terminalOnly } from './agent-meta.js'; // lane dc-harness-tail: a plain shell has no agent to pin a browser to
 import { browserFactWords } from '../browser-fact.js'; // lane S2: THE browser fact — the pin, the browser in use, why they differ
 import { openNewProfileDialog } from './browser-new-profile.js'; // lane browser-admin: the picker's adopt rows open THE New profile… dialog
+import { pinRefusalWords } from './browser-who-model.js'; // PURE: a refused pick in the person's words («not ready yet» where it passes by itself)
 
 /** The label of a pin's ORIGIN, the same five words Session Properties uses
  *  for model/effort (the two-site vocabulary, test-browser-pin ①). */
@@ -113,7 +114,7 @@ export function installBrowserProfilePicker(App) {
   App.prototype.pinBrowserProfile = async function (s, profileId) {
     if (!s?.webuiId) return null;
     const r = await fetchJson('/api/browser/pin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: s.webuiId, profile: profileId || null }) });
-    if (!r || r.error) { showToast(r?.error || t('server unreachable'), { type: 'error' }); return null; }
+    if (!r || r.error) { showToast(pinRefusalWords(r, String(s.webuiName || s.name || ''), t) || t('server unreachable'), { type: 'error' }); return null; }
     // owner ruling A: the words say what the user will SEE — never a command line (`appliesFrom` is the agent's sentence)
     // "Who can use it" is a list: a pick of a profile kept to some conversations ADDS this one to them — said, never silent
     showToast(pinSaid(r, r.pin ? r.pin.label : ''), { duration: 7000 });

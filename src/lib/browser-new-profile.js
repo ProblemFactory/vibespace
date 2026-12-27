@@ -408,6 +408,7 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, onCr
         openNewProfileDialog(app, { label: nameInput.value, fromSession: { ...fromSession, adoptKeeps: r.now === 'keep' }, onCreated, onDismissed, opener: 'person' });   // (the person's Create press re-opens it: in front, as it was — r3's 'system' put it behind their window; a field they moved on to and type in keeps its keys through typedLast; lane dialog-yield r4)
         return;
       }
+      if (r && r.code === 'no_browser_key' && !r.name && fromSession) r.name = String(fromSession.webuiName || fromSession.name || '');   // the conversation this dialog was opened from: its door names none
       const pw = r && PROXY_REFUSALS.includes(r.code) ? proxyWords(r.code, t, '', { act: 'save', word: r.word }) : '';
       say(pw || createRefusalWords(r, t) || buildRefusalWords(r, t) || whoRefusalWords(r, t) || (t('Could not create the profile') + ' — ' + ((r && r.error) || t('server unreachable'))), pw ? proxyDoor(r.code, r.word) : null);
       if (buildRefusalDoorOf(r) === 'plugins') { const d = pluginsDoor(app, { kind: 'secondary' }); if (d) refusal.append(' ', needDoorButton(d)); }

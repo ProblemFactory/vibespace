@@ -537,7 +537,7 @@ console.log('\n⑤ a session with no browser key gets one on its first browser u
   const agent = async (token, method, p, body) => { const r = await fetch(`http://127.0.0.1:${PORT}${p}`, { method, headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined }); let j = null; try { j = await r.json(); } catch { } return { status: r.status, json: j }; };
   const bindF = path.join(wt, 'data', 'browser-env', 'bindings.json');
   const bindingOf = (conv) => { try { return JSON.parse(fs.readFileSync(bindF, 'utf8')).byConversation?.[conv]?.key || ''; } catch { return ''; } };
-  const mintLines = () => (journal.match(new RegExp(`had no browser key \\(it started before per-session browsers, or while they were off\\) — minted bk-[0-9a-f]{8} for conversation ${Z.slice(0, 8)}`, 'g')) || []).length;
+  const mintLines = () => (journal.match(new RegExp(`had no browser key \\(it started before per-session browsers, while they were off, or on a disk that did not answer\\) — minted bk-[0-9a-f]{8} for conversation ${Z.slice(0, 8)}`, 'g')) || []).length;
   ok(verdictOf(await setIso(false)), 'setup: per-session browsers switched OFF (the pre-feature spawn shape)');
   const s1 = await create('l1');
   if (ok(!!s1, `a session spawned as a resume of ${Z.slice(0, 8)}… while they were off (${s1})`)) {

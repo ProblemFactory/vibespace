@@ -47,7 +47,7 @@
  *     `/tmp/agent-browser-chrome-<uuid>`. Variant D works, and a custom config
  *     REPLACES BOTH of the CLI's own files (`~/.agent-browser/config.json` AND
  *     `./agent-browser.json` in the invocation directory, the higher-priority
- *     one) rather than merging with them — which is why `effectiveConfig`
+ *     one) rather than merging with them — which is why `layered`
  *     layers the two exactly as the CLI does before anything is generated.
  *   · + AGENT_BROWSER_PROFILE=<dir> ⇒ that exact dir, created by the CLI.
  *   · AGENT_BROWSER_CONFIG at a missing file ⇒ `⚠ config file not found`,
@@ -383,7 +383,6 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
     }
     return { config: B.layerProjectConfig(user, null), user, project, projectFile: null };
   }
-  const effectiveConfig = async (cwd) => layered(await readConfigs(cwd));
 
   const configPathFor = (key) => path.join(ENV_DIR, key + '.json');
   const linkPathFor = (key) => path.join(ENV_DIR, key + '.profile');
@@ -848,7 +847,7 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
       // The C rung replaces no config, so the CLI still reads BOTH of its own
       // files there, as they stand NOW — and the project one lives in the
       // session's own directory, which this rung recorded beside the link at
-      // spawn (r4). Round 3 asked `effectiveConfig(null)`, the user file
+      // spawn (r4). Round 3 asked with no directory, so the user file
       // alone, so a PROJECT-level fence was invisible to this check. A
       // missing record is a refusal BY NAME, not a fall-back to the user
       // file: checking half the fence is how the last hole was made.
@@ -1193,7 +1192,7 @@ function create({ dataDir, serverSetting = () => undefined, serverNotice = null,
     // lane browser-resource-care: the daemon's TMPDIR (made 0700 on first ask; null when it cannot be made — the CLI keeps its own)
     tmpDir: () => { if (tmpMade) return tmpMade; try { mkdirPrivate(ENV_DIR); } catch { } const d = makeBrowserTmpDir({ dataDir, log }); if (d) tmpMade = d; return d; }, // lane browser-tmpdir-socket-length: TMP_DIR only while Chrome's socket fits
     // paths, so the suite asserts the real ones rather than its own guess
-    ENV_DIR, PROFILE_DIR, TMP_DIR, configPathFor, linkPathFor, cwdPathFor, scratchDirFor, effectiveConfig, ensureSocketDir,
+    ENV_DIR, PROFILE_DIR, TMP_DIR, configPathFor, linkPathFor, cwdPathFor, scratchDirFor, ensureSocketDir,
     // B-574d browser-stores 8/8: a suite's read of a C rung's sidecar after an act (its owed write landed: the writer's bounded flush), and its
     // stand-in for a sidecar never written (a pre-r4 spawn: the memory and the owed write dropped, the suite removes the file)
     _cwdLanded: (key) => { try { const f = cwdPathFor(key), W = require('../store-writer.js').storeWriter(); if (!W.pending(f)) return true; const r = W.flushSync([f]); return !r.deferred && !(r.left || []).some((x) => x.file === f); } catch { return false; } },

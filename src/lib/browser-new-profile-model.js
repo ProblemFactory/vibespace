@@ -1,6 +1,6 @@
 // THE NEW PROFILE… DIALOG, AS A PURE MODEL (lane browser-admin, 2026-10-01 — the owner: "不能手动创建profile"; the only
-// create was a conversation's card menu, a label and nothing else). DOM-free, imports only the switch dialog's PURE word
-// module, `t` injected. The server sends STRUCTURE — the provider rows with their verdicts (GET /api/browser/providers,
+// create was a conversation's card menu, a label and nothing else). DOM-free, imports only the switch dialog's and the who
+// dialog's PURE word modules, `t` injected. The server sends STRUCTURE — the provider rows with their verdicts (GET /api/browser/providers,
 // `?host=` for the per-machine verdict), the machines (GET /api/desktop/machines) — and this file turns it into the choices the dialog draws, the ONE body it POSTs and the
 // words a refusal is said in (by the server's CODE; the server's English sentence is the agent's).
 //
@@ -9,6 +9,7 @@
 // the reason as text (P4's rule — never a tooltip-only "you can't"); "Who can use it" defaults to every conversation
 // (owner ruling A).
 import { backendName, blurbOf, learnBackendRows } from './browser-switcher-model.js';
+import { notReadyWords } from './browser-who-model.js';
 
 const i18nKey = (s) => s;
 
@@ -173,7 +174,7 @@ export function createRefusalWords(r, t = (s) => s) {
     case 'sharing_refused': return t(i18nKey("Separate tabs can't be used here."));
     case 'dir_unwritable': return t(i18nKey("VibeSpace couldn't create the profile's folder on this computer."));
     case 'empty_list': return t(i18nKey('Pick All agents, or at least one conversation or Task Group.'));   // the who dialog's words (one control since lane everyone-principal)
-    case 'no_browser_key': return r && r.why === 'remote' ? t(i18nKey('“{name}” runs on another machine — the Agent browser runs on this machine only'), { name }) : t(i18nKey('“{name}” has no browser of its own yet — restart it (Terminate → Resume), then add it'), { name });
+    case 'no_browser_key': return notReadyWords(r, name, t) || (r && r.why === 'remote' ? t(i18nKey('“{name}” runs on another machine — the Agent browser runs on this machine only'), { name }) : t(i18nKey('“{name}” has no browser of its own yet — restart it (Terminate → Resume), then add it'), { name }));
     case 'session-gone': return t(i18nKey('That conversation is not running any more — pick it again from the list'));
     case 'unknown_task': return t(i18nKey('That Task Group no longer exists — pick another one'));
     case 'unknown_conversation': return t(i18nKey('That conversation can no longer be added — pick it again from the list'));

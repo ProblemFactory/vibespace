@@ -8159,6 +8159,7 @@ export default {
   "Who can use {label}: {list}": "谁能使用 {label}：{list}",
   "“{name}” runs on another machine — the Agent browser runs on this machine only": "“{name}”在另一台机器上运行 — Agent 浏览器只在这台机器上运行",
   "“{name}” has no browser of its own yet — restart it (Terminate → Resume), then add it": "“{name}”还没有自己的浏览器 — 先重启它（终止 → 恢复），再添加",
+  "The browser of “{name}” is not ready yet — try again in a moment": "“{name}”的浏览器还没有准备好 — 请稍后再试",
   "That conversation is not running any more — pick it again from the list": "那个会话已经不在运行 — 请从列表里重新选择",
   "That Task Group no longer exists — pick another one": "那个任务组已不存在 — 请选择别的",
   "That conversation can no longer be added — pick it again from the list": "那个会话已无法添加 — 请从列表里重新选择",

@@ -1943,7 +1943,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
         };
         const bk = s && B.isBrowserKey(s._browserKey) ? s._browserKey : '';
         // row B-f36a: a conversation with no browser key yet gets one here, and its files are waited for (the paste door takes the answer when it comes)
-        if (!bk && s && !remoteSession && browserKeys && typeof browserKeys.ensureBrowserKey === 'function') return browserKeys.ensureBrowserKey(s, { sessionId: sid }).then((r) => (r && B.isBrowserKey(r.key) ? r.key : ''), () => '' /* remote or unavailable */).then(answerFor);
+        if (!bk && s && !remoteSession && browserKeys && typeof browserKeys.ensureBrowserKey === 'function') return require('./browser-key').channelBehind(browserKeys.ensureBrowserKey(s, { sessionId: sid }), answerFor);   // no key: the late door's own words (r18282)
         return answerFor(bk);
       });
     }

@@ -8158,6 +8158,7 @@ export default {
   "Who can use {label}: {list}": "{label} を使える会話：{list}",
   "“{name}” runs on another machine — the Agent browser runs on this machine only": "「{name}」はほかのマシンで動いています — エージェントブラウザはこのマシンでだけ動きます",
   "“{name}” has no browser of its own yet — restart it (Terminate → Resume), then add it": "「{name}」にはまだ専用のブラウザがありません — 一度再起動（終了 → 再開）してから追加してください",
+  "The browser of “{name}” is not ready yet — try again in a moment": "「{name}」のブラウザはまだ準備できていません — 少し待ってからもう一度お試しください",
   "That conversation is not running any more — pick it again from the list": "その会話はもう実行されていません — 一覧から選び直してください",
   "That Task Group no longer exists — pick another one": "そのタスクグループはもうありません — ほかを選んでください",
   "That conversation can no longer be added — pick it again from the list": "その会話はもう追加できません — 一覧から選び直してください",

@@ -315,6 +315,18 @@ export function saveWords({ label = '', mode = 'all', names = [] } = {}, t = (s)
   return t('Who can use {label}: {list}', { label, list: (names || []).filter(Boolean).join(', ') });
 }
 
+/** Why a running conversation has no browser JUST NOW, where it passes by itself: the kept browsers or the records are read after a start of
+ *  VibeSpace, or the disk does not answer (src/server/browser-key.js ASK_AGAIN, the same three: test-browser-new-profile). */
+export const NOT_READY_WHYS = Object.freeze(['kept_reconciling', 'records_reading', 'disk_unanswered']);
+/** …in the person's words (主开发 r18282): a restart would end a running turn for nothing. null = another refusal. */
+export function notReadyWords(r, name = '', t = (s) => s) {
+  return r && r.code === 'no_browser_key' && NOT_READY_WHYS.includes(r.why) ? t('The browser of “{name}” is not ready yet — try again in a moment', { name }) : null;
+}
+/** A refused pick of a profile for conversation `name` (the picker's toast): those words, else what the server said and what to do about it. */
+export function pinRefusalWords(r, name = '', t = (s) => s) {
+  return notReadyWords(r, name, t) || (r && r.error ? [r.error, r.remedy].filter(Boolean).join(' — ') : null);
+}
+
 /** A refused save, in the device's words by the server's CODE (the server's sentence is the agent's; the user reads
  *  these). `null` = the caller says the generic "Could not change who can use it" + the server's sentence. */
 export function refusalWords(r, t = (s) => s, { max = 64 } = {}) {
@@ -322,7 +334,7 @@ export function refusalWords(r, t = (s) => s, { max = 64 } = {}) {
   const name = (r && r.name) || '';
   switch (code) {
     case 'empty_list': return t('Pick All agents, or at least one conversation or Task Group.');
-    case 'no_browser_key': return r && r.why === 'remote' ? t('“{name}” runs on another machine — the Agent browser runs on this machine only', { name }) : t('“{name}” has no browser of its own yet — restart it (Terminate → Resume), then add it', { name });
+    case 'no_browser_key': return notReadyWords(r, name, t) || (r && r.why === 'remote' ? t('“{name}” runs on another machine — the Agent browser runs on this machine only', { name }) : t('“{name}” has no browser of its own yet — restart it (Terminate → Resume), then add it', { name }));
     case 'session-gone': return name ? t('"{name}" is not running any more — pick it again when it is', { name }) : t('That conversation is not running any more — pick it again from the list');
     case 'unknown_task': return t('That Task Group no longer exists — pick another one');
     case 'unknown_conversation': return t('That conversation can no longer be added — pick it again from the list');

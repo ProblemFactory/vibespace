@@ -1669,8 +1669,8 @@ CLI answers `✗ Domain '127.0.0.1' is not in the allowed domains list`, round 2
 generated config answered `✓`; the CLI does NOT walk up (from a subdirectory the
 fence is absent), and its merge rule is a shallow per-key override with
 `extensions` concatenated user-first (`--load-extension=<user>,<project>`, and
-its own `--help` says so). `effectiveConfig(cwd)` now layers the file from the
-SESSION's own directory with exactly that rule (`layerProjectConfig`, PURE),
+its own `--help` says so). browser-env's `layered` lays the file from the
+SESSION's own directory over it with exactly that rule (`layerProjectConfig`, PURE),
 journals ONE line naming the file and its keys, and the drop line says what it
 carried FROM (both files). The one boundary is stated rather than hidden, in the
 journal and in the agent manual: the CLI reads that file per INVOCATION

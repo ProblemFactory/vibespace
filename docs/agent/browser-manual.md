@@ -1025,7 +1025,10 @@ Only a conversation's own browser keeps its tabs: they reopen at that conversati
   `[browser_key_minted]` once, and nothing needs restarting. When it cannot
   (`no_browser_key`), the sentence names why and what the user does — usually
   "restart this session (Terminate → Resume) to get a browser key"; relay it,
-  never retry in a loop, and never reach for another CLI name.
+  never retry in a loop, and never reach for another CLI name. Where its remedy
+  says "ask again in a moment" (VibeSpace is still reading, or a disk did not
+  answer), run the same command again once or twice before you tell the user:
+  it passes by itself, and nobody has to restart anything.
 * **There are two limits.** Your conversation's own (3 by default, your
   helpers included; the user changes it from the count in the Agent browser
   window or in Session Properties): past it `use` and your first page verb

@@ -18,7 +18,9 @@
  *    (a wait in the line is never counted against a start). So a disk that never answers holds the calls of two steps and no more, and
  *    every start ends; a write that comes home late is a whole file, and the next start of its conversation has waited for it.
  *    WHO RUNS ALREADY GOES FIRST (`first`, r18236): a command of a running conversation (its helper's copy, its late browser, its pin's file)
- *    stands before the starts in this line: its agent waits for the answer, and gives up after half a minute.
+ *    stands before the starts in this line: its agent waits for the answer, and gives up after half a minute. So its ONE BOUND counts from its
+ *    ASKING (r18282): the wait in this line is in it, and a late call's too, never anew. Behind two silent starts it waited for their end first,
+ *    then for its own, near 40 s; what it is told at the end of the bound is «ask again in a moment», and nothing is lost by it.
  * 3. ONE LOOK A FILE OF THE PROJECT'S FOLDER (`look`): that folder may be a network storage gone silent. Whoever asks while a look is
  *    out joins it; at most `LOOKS_OUT` looks are out, in the order they were asked, and a look's ONE BOUND counts from its own beginning too.
  *    A read still out past it is late: whoever asks for that file then hears so at once, and its place goes to the next look. Never more
@@ -65,7 +67,7 @@ function next(d) {
 /**
  * One step on the data folder's disk: `work(ask)` → what it answers. `ask(() => call())` begins one call, `ask(promise)` takes one
  * already begun (src/fd-close.js's `step`); past the bound every ask rejects ETIMEDOUT (`pastBound`): a call to begin is not begun, one begun is late. `ask.over()`: is it past?
- * `first`: a running conversation's, before the starts that wait.
+ * `first`: a running conversation's, before the starts that wait, and its bound from its asking.
  */
 async function step(folder, work, { ms = STEP_MS, first = false } = {}) {
   const d = diskOf(folder), calls = new Set();
@@ -82,10 +84,11 @@ async function step(folder, work, { ms = STEP_MS, first = false } = {}) {
   ask.over = () => over;
   let mine = false;
   try {
+    if (first) begin();   // somebody waits for it with a clock of its own
     while (!(mine = await new Promise((tell) => { (first ? d.first : d.waiting).push(tell); next(d); }))) {
       begin(); if (d.late.size) await Promise.race([new Promise((r) => { d.home.push(r); }), end]);
       if (over) throw pastBound();
-      clearTimeout(timer); timer = null;   // home again: back into the line, its bound counted anew from its turn
+      if (!first) { clearTimeout(timer); timer = null; }   // home again: back into the line, its bound counted anew from its turn
     }
     begin();
     return await work(ask);
