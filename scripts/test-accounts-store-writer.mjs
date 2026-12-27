@@ -396,7 +396,7 @@ console.log('H. the relogin\'s question (r2734, on the 2.369.418 train; 主开�
   ok(h2.outcome === 'refused' && h2.code === 'not-durable' && h2.moves === 0 && !h2.inMemory && !h2.onDisk && !h2.threw, 'H2 a question whose landing FAILS: nothing is set aside, the mark comes off, and the resolve answers the refusal the page says (never a throw it polls into)', h2);
   const h3 = await askOf({ AccountManager }, { moveFails: true });
   ok(h3.outcome === 'refused' && h3.code === 'relogin_hold_failed' && h3.moves === 1 && h3.atReturn === false && !h3.inMemory, 'H3 with the writer\'s thread HELD, a move into the hold that FAILS: when the refusal returns the file no longer holds the question — a kill then never leaves a row that asks while that sign-in is live (r2734 (a))', h3);
-  const AMr = MUT.load('src/accounts.js', anchored(ASRC3, "if (!moved) { delete a.reloginAsk; yield { why: 'the question taken back', goesOn: true }; return", 'if (!moved) { delete a.reloginAsk; this._save(); return', 'refusal off the loop'), 'refusal-off-loop');   // stale-pins: kept (the red copy plants the refusal's earlier form on purpose)
+  const AMr = MUT.load('src/accounts.js', anchored(ASRC3, "if (!moved) { delete a.reloginAsk; yield { why: 'the question taken back', goesOn: true }; this._notify(); return", 'if (!moved) { delete a.reloginAsk; this._save(); return', 'refusal off the loop'), 'refusal-off-loop');   // stale-pins: kept (the red copy plants the refusal's earlier form on purpose)
   const h3x = AMr ? await askOf(AMr, { moveFails: true }) : null;
   ok(!!h3x && h3x.outcome === 'refused' && h3x.atReturn === true, 'RED CONTROL (the refusal\'s save off the loop): the refusal returns while the file still holds the question — red', h3x);
 }

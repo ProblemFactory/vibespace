@@ -49,8 +49,8 @@ import { overageChip, spendControlChip, creditsChipHtml, creditsState, bucketVie
 import { wallWords, groupWalls, staleLaneAge, markT, markTryRowWords, claimTestWords, refreshAnswerWords, broughtNothingNew } from './account-wall-words.js'; // PURE (lane account-reset-door): the pool's cause in a person's words, one sentence per cause
 import * as quotaModel from '../quota-model.js'; // PURE: the display verdict every bucket below is drawn by (windowDisplay — lane reset-unproven)
 import { ETA_MIN_MS, accountResetEta, bucketEta, bucketMayNameDeadline, bucketResetMs, fullEta } from './usage-eta.js'; // the ONE compact reset countdown (PURE, 2026-09-14) + the per-account full form (2026-09-15)
-import { THRESH } from '../account-pool-auto.js'; // the pool's own hard bars = what "spent" means for the per-account countdown (PURE)
-import { markOwnNotice, newPressMark } from './notice-words.js'; // B-2083 unit B (r5539): the press's own mark — the pool's notice of it is for every OTHER page
+import { THRESH, unplaceableSaid } from '../account-pool-auto.js'; // the pool's own hard bars = what "spent" means for the per-account countdown (PURE)
+import { markOwnNotice, newPressMark, noticeWords } from './notice-words.js'; // B-2083 unit B (r5539): the press's own mark — the pool's notice of it is for every OTHER page
 import { memberState, boundMemberState, seedPriority, movePriority, priorityRows, rowWords, placementWords, gatherCount, gatherConfirmWords, gatherWords, evictedWords, fallbackPressToasts, pinAllConfirmWords, pinAllWords, pinClearWords } from './pool-priority-model.js'; // manual priority (2026-09-28): the Members… dialog's rows, words and moves (PURE)
 import { deviceLocale } from './i18n.js';
 import { overageState, spendControlState } from '../spend-authorizer.js'; // the ONE overage / spend-control verdict (PURE)
@@ -673,6 +673,9 @@ function oatFileRefusedText(reason, code = '', { choose = true } = {}) {
  *  machine's creds dir would be noise while looking at a host). */
 export function loginExpiryChipHtml(a, { local = true } = {}) {
   if (a && a.reloginAsk) return '';   // a row that asks offers no sign-in press beside its question (row B-87fd identity unit 3, r2734)
+  // THE ROW THE POOL AND A START REFUSE (B-f892, 主开发 r18394): the newest sign-in in its folder is another account's, or nobody could tell whose.
+  // Said in the pool's own words, in place of how long that sign-in lasts: it is not known to be this account's. Red where only the person can end it
+  if (a && a.leaving && local) return ` <span class="acct-blocked-hint acct-login-chip acct-login-refused" role="button" tabindex="0" data-relogin="${escHtml(a.id)}"${a.leaving === 'unproven' ? ' style="color:var(--red,#e55)"' : ''}>${UI_ICONS.alert}<span>${escHtml(noticeWords({ i18n: unplaceableSaid({ code: 'leaving', how: a.leaving }) }, t))}</span></span>`;
   const ls = a && a.loginState;
   if (!ls || typeof ls !== 'object') return '';
   // OAT-ONLY (2026-10-13, owner: "都绑定长期token了，怎么还提示过期"): the OAuth login ended but the

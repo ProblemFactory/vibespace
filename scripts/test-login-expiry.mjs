@@ -1889,7 +1889,9 @@ console.log('— §11 the token-in-folder chip is one noun (desk + phone)');
     const ls = { state: 'oat-only', login: 'logged-out', msLeft: 300 * D, refreshExpiresAt: NOWB - 9 * H, oatValidUntil: NOWB + 300 * D, oatFile: true };
     const ROWS = JSON.stringify([
       ['W', { id: 'sub-000000000137', name: 'Account M', type: 'subscription', oat: true, oatDaysLeft: 300, loggedIn: false, oatFile: { state: 'written', cli: '2.1.296' }, loginState: ls }, 'account-m@example.com'],
-      ['Hd', { id: 'sub-000000000115', name: 'Account K', type: 'subscription', oat: true, oatDaysLeft: 300, loggedIn: false, oatFile: { state: 'held', reason: 'cli-unmeasured', cli: '2.1.301' }, loginState: ls }, 'account-k@example.com']]);
+      ['Hd', { id: 'sub-000000000115', name: 'Account K', type: 'subscription', oat: true, oatDaysLeft: 300, loggedIn: false, oatFile: { state: 'held', reason: 'cli-unmeasured', cli: '2.1.301' }, loginState: ls }, 'account-k@example.com'],
+      // row B-f892: the newest sign-in in the row's folder is not known to be its own, or is another account's: the pool's own words are the row's line
+      ...['unproven', 'elsewhere'].map((leaving, i) => [leaving, { id: 'sub-00000000014' + i, name: 'Account ' + 'NP'[i], type: 'subscription', loggedIn: true, loginState: { state: 'ok', msLeft: 20 * D, refreshExpiresAt: NOWB + 20 * D }, leaving }, `account-${'np'[i]}@example.com`])]);
     // composed like the roster row (keyLines): ident from subIdentHtml, the extras from acctExtrasHtml (same as §10)
     const rowsJs = "const ROWS = " + ROWS + ";\nfor (const id of ['desk', 'min', 'phone']) document.getElementById(id).innerHTML = ROWS.map(([k, a, email]) => { const chip = MA.loginExpiryChipHtml(a), oat = MA.oatTagHtml(a);\n"
       + "  return '<div class=\"acct-key-row\" data-k=\"' + k + '\"><span class=\"acct-type-icon\"></span><span class=\"acct-key-main\"><span class=\"acct-key-line\"><span class=\"acct-key-name\">' + a.name + '</span><span class=\"acct-key-tail\">' + MA.subIdentHtml(a, { email })"
@@ -1937,6 +1939,9 @@ console.log('— §11 the token-in-folder chip is one noun (desk + phone)');
       const LEAD = { en: ['Written to this account’s folder; CLI 2.1.296 verified.', 'Written to this account’s folder, but Claude Code 2.1.301 is not in this VibeSpace’s records yet'], zh: ['已写入此账号目录；CLI 2.1.296 已验。', '已写入这个账号的文件夹，但 Claude Code 2.1.301 还不在这个 VibeSpace 的记录里'], ja: ['このアカウントのフォルダーに書き込み済み；CLI 2.1.296 で検証済み。', 'このアカウントのフォルダに書き込み済みですが、Claude Code 2.1.301 はまだこの VibeSpace の記録にありません'] }; // lane cli-self-measure: never «unmeasured»
       // a QUIET token (W: in the folder, verified) is the clock alone — the noun its screen-reader name, its box the icon + its
       // padding, so the note behind it has the line; a HELD file (Hd) keeps the noun on one line
+      const REFUSED = { unproven: { en: 'newest sign-in could not be matched to the account — sign in again', zh: '最近一次登录无法对应到这个账号——请重新登录', ja: '直近のログインがこのアカウントのものか確認できません——もう一度ログインしてください' },
+        elsewhere: { en: 'signed in to another account a moment ago — if this stays, sign in again', zh: '刚刚登录成了另一个账号——如果一直这样，请重新登录', ja: '少し前に別のアカウントでログインされました——このままの場合は、もう一度ログインしてください' } };
+      const refusedOk = (lang, rows) => ['unproven', 'elsewhere'].every((how, i) => { const c = rows[how]; return !!c && c.chip === REFUSED[how][lang] && c.fits && c.relogin === 'sub-00000000014' + i && c.role === 'button/0' && c.svgW === 10; });
       const quietOk = (lang, c) => c.chip === '' && c.aria === NOUN[lang] && c.svgW > 0 && c.w <= c.svgW + 7 && c.role === 'button/0' && c.fits;
       const nounOk = (lang, r) => quietOk(lang, r.W) && r.Hd.chip === NOUN[lang] && r.Hd.lines === 1 && r.Hd.fits;
       for (const lang of ['en', 'zh', 'ja']) {
@@ -1944,6 +1949,7 @@ console.log('— §11 the token-in-folder chip is one noun (desk + phone)');
         for (const [where, l] of [['desk sidebar', desk.desk], ['200 px sidebar', desk.min], ['phone', phone.phone]]) {
           console.log('    ' + lang + ' ' + where + ' (' + l.width + ' px): [' + l.rows.W.chip + '] ' + l.rows.W.lines + ' line · [' + l.rows.Hd.chip + '] ' + l.rows.Hd.lines + ' line');
           ck('BROWSER ' + lang + ' ' + where + ' (' + l.width + ' px): a quiet token\'s chip is its clock alone («' + NOUN[lang] + '» its name, ' + l.rows.W.w.toFixed(1) + ' px for a ' + l.rows.W.svgW.toFixed(1) + ' px icon); a HELD file\'s says only 「' + NOUN[lang] + '」, ONE line, inside its row', verdictOf(nounOk(lang, l.rows)));
+          ck('BROWSER ' + lang + ' ' + where + ' (' + l.width + ' px): a row whose newest sign-in is refused says why, whole and inside its row (' + l.rows.unproven.lines + ' and ' + l.rows.elsewhere.lines + ' lines), and the line is the press that signs in again (B-f892)', verdictOf(refusedOk(lang, l.rows)));
         }
         const W = desk.desk.rows.W, Hd = desk.desk.rows.Hd;
         ck('BROWSER ' + lang + ': the hover leads with the facts the chip used to say (「' + LEAD[lang][0] + '」) and keeps the rest; the re-login door stays',
@@ -1956,13 +1962,14 @@ console.log('— §11 the token-in-folder chip is one noun (desk + phone)');
         !nounOk('en', base.desk.rows) && base.desk.rows.W.chip === 'long-lived token written to this account’s folder (CLI 2.1.296 verified)' && base.desk.rows.W.lines > 1);
       const words = await look('words-en', false);
       ck('BROWSER: RED control — with the quiet return cut, the in-folder chip says «Long-lived token» on the line again (the icon check fails)', !quietOk('en', words.desk.rows.W) && words.desk.rows.W.chip === 'Long-lived token');
-      // LOGIN_OAT_SHOTS=<dir> writes oat-folder-<lang>-desk.png / oat-folder-<lang>-phone.png (lang base-en = the control's words)
-      if (process.env.LOGIN_OAT_SHOTS) {
+      // LOGIN_OAT_SHOTS=<dir>, or the kit's --shots (VS_UI_SHOTS_DIR), writes oat-folder-<lang>-desk.png / oat-folder-<lang>-phone.png (lang base-en = the control's words)
+      const shotsDir = process.env.LOGIN_OAT_SHOTS || process.env.VS_UI_SHOTS_DIR;
+      if (shotsDir) {
         for (const [lang, phone] of [['en', false], ['zh', false], ['ja', false], ['base-en', false], ['en', true], ['zh', true], ['ja', true]]) {
           await look(lang, phone);
           const r = await ev(`(() => { const b = document.getElementById('${phone ? 'phone' : 'desk'}').getBoundingClientRect(); return { x: Math.floor(b.x) - 4, y: Math.floor(b.y) - 4, width: Math.ceil(b.width) + 8, height: Math.ceil(b.height) + 8 }; })()`);
           const shot = await cdp('Page.captureScreenshot', { format: 'png', clip: { ...r, scale: phone ? 1 : 2 } });
-          fs.writeFileSync(path.join(process.env.LOGIN_OAT_SHOTS, 'oat-folder-' + lang + '-' + (phone ? 'phone' : 'desk') + '.png'), Buffer.from(shot.data, 'base64'));
+          fs.writeFileSync(path.join(shotsDir, 'oat-folder-' + lang + '-' + (phone ? 'phone' : 'desk') + '.png'), Buffer.from(shot.data, 'base64'));
         }
       }
       sock.close();

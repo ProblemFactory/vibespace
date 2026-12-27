@@ -627,6 +627,9 @@ class AccountManager {
   _leaves(id, how, before = null) { (this._leaving ||= new Map()).set(id, { how, before }); }
   _stays(id) { if (this._leaving) this._leaving.delete(id); }
   leavingOf(id) { return leavingHow(this, id); }
+  /** …and what the list says of it on that row (B-f892): `leaving` = 'elsewhere' | 'unproven', the two a person ends by signing in again. Never 'removed': that ends by itself, and the row goes with it. Where a mark stays behind an act that
+   *  was refused, every page is told (`_notify` in resolvingRelogin); its end is told by the act that ends it */
+  _leavingShown(id) { const how = leavingHow(this, id); return how === 'elsewhere' || how === 'unproven' ? { leaving: how } : {}; }
   /** WHAT IS PRESSED AND NOT DONE (主开发 r18363): a removal ('row'), or the taking away of a long-lived token ('token'), counts from its press: its door calls this before the act, which may stand behind another one's
    *  landing. → the way back, for the act's end, whatever that is (one that was refused leaves the row as it was) */
   going(id, what = 'row') {
@@ -797,7 +800,7 @@ class AccountManager {
           // loginState (2026-09-07): the LOGIN SESSION's own deadline, so every
           // surface can warn BEFORE the refresh fails instead of after a dead
           // turn. 'unknown' where the harness declares no reader.
-          const row = { ...base, facts: this._factsOf(d), loggedIn: d.state === 'read' ? !!info.loggedIn : null, email: info.email || a.email || null, emailDeclared: !info.email && !!a.email, subscriptionType: info.subscriptionType, ...(info.rateLimitTier ? { rateLimitTier: info.rateLimitTier } : {}), loginState: this._loginStateShown(a), ...(info.authMode !== undefined ? { authMode: info.authMode } : {}), ...(this._credsOf(backend).longLivedToken ? this._oatMeta(a) : {}), ...(a.reloginAsk ? { reloginAsk: { at: a.reloginAsk.at, ...(a.reloginAsk.lost ? { lost: true } : {}) } } : {}) };   // the held sign-in's question (row B-87fd identity unit 3): a mark, no identity
+          const row = { ...base, facts: this._factsOf(d), loggedIn: d.state === 'read' ? !!info.loggedIn : null, email: info.email || a.email || null, emailDeclared: !info.email && !!a.email, subscriptionType: info.subscriptionType, ...(info.rateLimitTier ? { rateLimitTier: info.rateLimitTier } : {}), loginState: this._loginStateShown(a), ...(info.authMode !== undefined ? { authMode: info.authMode } : {}), ...(this._credsOf(backend).longLivedToken ? this._oatMeta(a) : {}), ...(a.reloginAsk ? { reloginAsk: { at: a.reloginAsk.at, ...(a.reloginAsk.lost ? { lost: true } : {}) } } : {}), ...this._leavingShown(a.id) };   // the held sign-in's question (row B-87fd identity unit 3): a mark, no identity
           if (row.oat) { const door = this._oatFileDoor(a, row.loginState); if (door) row.oatFile = door; }
           // THE QUOTA PROBE (lane auto-cli-oat-unprobeable): the SAME verdict the auto-cli loop and the probe door read, off
           // the row's own facts — an oat-only row is probed through the token in its folder when the token carries
@@ -1370,14 +1373,14 @@ class AccountManager {
       // A mark that cannot land moves nothing: it comes off (queued behind the write that carries it — never a second wait of the writer's bound), and the resolve refuses as when the move fails (the
       // page's own sentence), its cause by name
       try { yield { why: 'the question about the new sign-in' }; }
-      catch (e) { if (!e || e.code !== 'not-durable') throw e; unasked(); delete a.reloginAsk; this._save(); return { outcome: 'refused', code: 'not-durable', notOnDisk: true, error: `${e.forPerson || e.message}, so the new sign-in was not set aside and this row was not asked — sign in again` }; }   // r14809 (4) / r14810: the field, else the code
+      catch (e) { if (!e || e.code !== 'not-durable') throw e; unasked(); delete a.reloginAsk; this._save(); this._notify(); return { outcome: 'refused', code: 'not-durable', notOnDisk: true, error: `${e.forPerson || e.message}, so the new sign-in was not set aside and this row was not asked — sign in again` }; }   // r14809 (4) / r14810: the field, else the code
       let moved = 0;
       try { moved = this._moveLogin(src, path.join(src, RELOGIN_HELD)); } catch { moved = 0; }
       // r2915 (c): the refusal REACHES THE PERSON — an answer the page shows (and stops on), never a throw it polls into every 3 s;
       // r4048: the question comes off ON DISK before the call returns — a kill after it never leaves a row that asks while the sign-in
       // that could not be moved is live in its folder (r2734 (a)); a landing that fails stays owed (written again)
       if (!moved) unasked();
-      if (!moved) { delete a.reloginAsk; yield { why: 'the question taken back', goesOn: true }; return { outcome: 'refused', code: 'relogin_hold_failed', error: 'the new sign-in could not be set aside to ask about it, so this row was not asked — sign in again' }; }
+      if (!moved) { delete a.reloginAsk; yield { why: 'the question taken back', goesOn: true }; this._notify(); return { outcome: 'refused', code: 'relogin_hold_failed', error: 'the new sign-in could not be set aside to ask about it, so this row was not asked — sign in again' }; }
       this._stays(id);
       this._displaySeed(a);   // B-360d: this folder just changed — its facts set in this step
       this._notify();
@@ -1397,7 +1400,7 @@ class AccountManager {
     });
     if (other) {
       // a move that moved nothing leaves the other account's sign-in here: marked, said, and judged again by the next press
-      if (!this._moveLogin(src, this.subDir(other.id))) { this._leaves(id, 'elsewhere', kept); if (kept) (this._reloginBefore ||= new Map()).set(id, kept); return { outcome: 'refused', code: 'relogin_not_moved', error: `the new sign-in is another account's and could not be moved to it — sign in again`, movedTo: { id: other.id, name: other.name }, keptName: a.name }; }
+      if (!this._moveLogin(src, this.subDir(other.id))) { this._leaves(id, 'elsewhere', kept); if (kept) (this._reloginBefore ||= new Map()).set(id, kept); this._notify(); return { outcome: 'refused', code: 'relogin_not_moved', error: `the new sign-in is another account's and could not be moved to it — sign in again`, movedTo: { id: other.id, name: other.name }, keptName: a.name }; }
       this._stays(id);
       if (vouched) this._noteLoginTie(other.id, { fresh: true });   // the moved sign-in is the product's own: its tie goes with it (a stale success ties nothing)
       this._displaySeed(this.get(other.id)); this._displaySeed(a);   // B-360d: both folders just changed — their facts set in this step
@@ -1408,7 +1411,7 @@ class AccountManager {
     this._leaves(id, 'elsewhere', kept);
     let created;
     try { created = yield* this.creating({ name: (fresh.email || 'Subscription').slice(0, 60) }); }
-    catch (e) { if (kept) (this._reloginBefore ||= new Map()).set(id, kept); throw e; }   // …and so does what the row was before it: the next poll judges the same sign-in by the same facts, never as one whose BEFORE is lost
+    catch (e) { if (kept) (this._reloginBefore ||= new Map()).set(id, kept); this._notify(); throw e; }   // …and so does what the row was before it: the next poll judges the same sign-in by the same facts, never as one whose BEFORE is lost
     if (this._moveLogin(src, this.subDir(created.id))) this._stays(id);
     this._displaySeed(a);   // B-360d: this record's folder lost its login in this step (the created one is seeded by its finalize)
     const finalized = this.finalizeSubscription(created.id, { tie: vouched });
