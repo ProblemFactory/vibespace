@@ -23,9 +23,10 @@
 //     pending()): the fetch's own forget answers it while the copy still flies — its landing makes the folder again. (c) (r4154 (3)) a row
 //     whose only job in flight is the UNLINK after a forgotten landing: the removal does not wait for it. RED: the wait that asks
 //     before it looks (its end settles no waiter: answered by the timer, here a placed 1.2 s).
-//     (r5586) Every scene is judged where the removal LOOKS (its first stats() after hosts.json landed on the process's writer):
-//     one whose order did not form there while hosts.json's landing outlasted its placed hold is a named skip. PLACEMENT (c), kept
-//     as a control: hosts.json held 1.5 s at will reads the old judgment's red with the product unchanged, and the cured one's named skip.
+//     (r5586) Every scene is judged where the removal LOOKS (its first stats() after hosts.json landed on the process's writer).
+//     (B-382f) And its hold ends BY A FACT, once the removal is back or has asked its wait, never by a clock: whatever the load does to
+//     hosts.json's landing, the order forms, so no scene is skipped. PLACEMENTS, kept as controls: (c) hosts.json held 1.5 s at will, the
+//     unlink held by a clock (its order is gone at the look) and by the fact (it stands); (b) the write let go before the folder goes.
 //   ⑥ the ssh rung (its whole `cat`) under ①'s placed stall: no main-thread write. RED: the release's write on that rung.
 //   ⑦ the record only after its bytes, on both rungs: a copy whose write FAILS leaves no record. RED: the failure swallowed.
 //   ⑧ a ~9 MB copy (above PIECE_BYTES, 4 MB) handed by reference in pieces, verifyByRef on: byte-equal on disk (no red control).
@@ -330,17 +331,15 @@ console.log('⑤ r4006 law E: a REMOVED machine\'s owed copy never lands its byt
   //  (a) QUEUED: the copy dirty behind other stores' writes on the stand-in thread (blocker 1 in flight and held, blocker 2 made
   //      and waiting for the whole-write lane — src/store-writer.js dueRows: a new store is not taken while that lane has a job
   //      waiting), so at the removal it is neither in flight nor waiting: forget drops it, it is never written;
-  //  (b) IN FLIGHT: the copy's own write held on the stand-in thread at the removal: forget lets it land, then unlinks it again
-  //      (the hold is read per job, so the unlink after it is held as long: no unhold race with the thread's start).
+  //  (b) IN FLIGHT: the copy's own write held on the stand-in thread at the removal: forget lets it land, then unlinks it again.
   // (b) the copy IN FLIGHT at the removal: the writer's thread makes a missing folder for the write it runs, so remove() forgets the
   // machine's entries FIRST and then waits (bounded) for every in-flight write of the folder to land before it removes the folder —
   // asking durable() again while the writer still owes the file a write (pending()): forget() answers every waiter at once, the
   // fetch's own forget (its finally) among them, so one answer is not a landing
-  const HOLD_MS = 500;
   const R0 = Buffer.concat([lawHead, turns(0, 4, 300)]);
   const filesUnder = (dir) => { const out = []; const walk = (d) => { let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch { return; } for (const e of es) { const q = path.join(d, e.name); if (e.isDirectory()) walk(q); else out.push(path.relative(dir, q)); } }; walk(dir); return out; };
   // r5586 (lane bl-loop-b): WHERE THE REMOVAL LOOKS. remove() tears the machine's files down only once hosts.json LANDED on the
-  // process's own store writer (a real fsync'd write: the kit's load can hold it past a scene's placed holds), and that teardown
+  // process's own store writer (a real fsync'd write: the kit's load can hold it for a second and more), and that teardown
   // runs in one chain of microtasks (its stats() read, the forget, the landing waits that return at once, the folder's rm): no
   // message of the writer's thread is read inside it. So each scene is judged where the removal LOOKS: its first stats() after
   // hosts.json landed notes each named row as the writer holds it then (in flight, dirty, owed), the durable() waits it asks for
@@ -358,7 +357,23 @@ console.log('⑤ r4006 law E: a REMOVED machine\'s owed copy never lands its byt
     hm.persisted = async () => { if (!armed) return persisted(); const a = performance.now(); try { return await persisted(); } finally { if (seen.saveMs === null) seen.saveMs = Math.round(performance.now() - a); saved = true; } };
     return { seen, arm: () => { armed = true; } };
   };
-  const removedScene = async ({ shape, red = false, oneAnswer = false }) => {
+  // B-382f: A HELD WRITE IS LET GO BY A FACT, never by its clock. Held 500 ms, it met a loaded machine two ways: hosts.json took longer to
+  // land, and the order was gone where the removal looked (a skip: the leg read nothing); or it was still there at the look, and the write
+  // landed in the moment between that look and the folder's removal, so the folder went with the copy in it and never came back (the red of
+  // f43ceef69-20261226005624-both). So it stands until the removal is BACK, or, where the removal waits for that very write (`asks`), until
+  // it has asked. → `waited`: it was not back when the hold went; `inside`: the held write was still in flight then
+  const CEIL_MS = 20000;   // no scene waits for it: the bound of one that fails
+  const removeHeld = async (hm, S, held, watch, flying, { asks = false } = {}) => {
+    let back = false;
+    watch.arm();
+    const going = hm.remove('hw').finally(() => { back = true; });
+    if (asks) await until(() => back || watch.seen.asks > 0, CEIL_MS); else await going;
+    const waited = !back, inside = flying();
+    S.unhold(held);
+    return { removed: await going, waited, inside };
+  };
+  // `early` = THE PLACEMENT of that red: the write is let go once the removal has its one answer, and the folder's removal comes after it landed
+  const removedScene = async ({ shape, red = false, oneAnswer = false, early = false }) => {
     const { S, W, ctl } = standWriter();
     try {
       const R = remote(R0, 5000);
@@ -376,23 +391,22 @@ console.log('⑤ r4006 law E: a REMOVED machine\'s owed copy never lands its byt
       const v = {};
       let fp;
       if (shape === 'queued') {
-        S.hold('blocker-1.json', HOLD_MS);
+        S.holdUntil('blocker-1.json');
         W.dirty(b1, { name: 'blocker-1.write', urgent: true, produce: () => '{"b":1}' });
         v.b1 = await until(() => { const r = rowOf(W, b1); return !!r && r.inflight; });
         W.dirty(b2, { name: 'blocker-2.write', urgent: true, produce: () => '{"b":2}' });
         v.b2 = await until(() => { const r = rowOf(W, b2); return !!r && r.inflight; });
         fp = fetchR(hm);
         v.owed = await until(() => { const r = rowOf(W, copy); return !!r && r.dirty && !r.inflight; });
-        watch.arm(); v.removed = await hm.remove('hw');
-        v.inside = (() => { const r = rowOf(W, b1); return !!r && r.inflight; })();   // blocker 1 still held: the copy was never taken
-        v.ended = await until(() => { const r = rowOf(W, b2); return !!r && r.writes >= 1 && !r.inflight; }, HOLD_MS + 3000);
+        Object.assign(v, await removeHeld(hm, S, 'blocker-1.json', watch, () => { const r = rowOf(W, b1); return !!r && r.inflight; }));   // inside: blocker 1 still held, so the copy was never taken
+        v.ended = await until(() => { const r = rowOf(W, b2); return !!r && r.writes >= 1 && !r.inflight; }, CEIL_MS);
       } else {
-        S.hold(base, HOLD_MS);
+        S.holdUntil(base);
         fp = fetchR(hm);
         v.flying = await until(() => { const r = rowOf(W, copy); return !!r && r.inflight; });
-        watch.arm(); v.removed = await hm.remove('hw');
-        v.inside = (() => { const r = rowOf(W, copy); return !!r && r.inflight; })();   // the removal ran while the copy's write was held
-        v.ended = await until(() => { const r = rowOf(W, copy); return !r || (!r.inflight && r.writes >= 1); }, 2 * HOLD_MS + 3000);
+        if (early) hm._pinFile = async () => { await until(() => watch.seen.asks > 0, CEIL_MS); S.unhold(base); await until(() => !rowOf(W, copy), CEIL_MS); };   // the teardown's own first step, waited for before the folder goes
+        Object.assign(v, await removeHeld(hm, S, base, watch, () => { const r = rowOf(W, copy); return !!r && r.inflight; }, { asks: !red && !oneAnswer }));   // inside: the copy's write still held; waited: the law waits for that write's landing
+        v.ended = await until(() => { const r = rowOf(W, copy); return !r || (!r.inflight && r.writes >= 1); }, CEIL_MS);
       }
       const f = await Promise.race([fp, sleep(3000).then(() => ({ p: null, e: new Error('no answer in 3 s') }))]);
       await sleep(50);
@@ -403,9 +417,10 @@ console.log('⑤ r4006 law E: a REMOVED machine\'s owed copy never lands its byt
   // (c) r4154 (3): a copy's write handed to the writer (its own row, no fetch: no record follows it), forgotten IN FLIGHT by the suite
   // (as when a fetch's bound passes), lands, then its UNLINK is held as long; the removal comes while only that unlink flies: stats()
   // shows the row in flight, but nothing is owed — the removal does not wait
-  // r5586: `holdU` the copy's write and unlink holds; `slowSave` = THE PLACEMENT's plant (hosts.json through a stand-in writer that
-  // holds it that long: the kit's load, made at will)
-  const unlinkScene = async ({ red = false, holdU = 600, slowSave = 0 } = {}) => {
+  // r5586: `holdU` the copy's write hold (the forget comes inside it); `slowSave` = THE PLACEMENT's plant (hosts.json through a stand-in
+  // writer that holds it that long: the kit's load, made at will). B-382f: the unlink stands until the removal is back, the RED's until
+  // it has asked; `clock` = held as before, as long as the write
+  const unlinkScene = async ({ red = false, holdU = 600, slowSave = 0, clock = false } = {}) => {
     const { S, W } = standWriter();
     const save = slowSave ? standWriter() : null;
     try {
@@ -415,54 +430,49 @@ console.log('⑤ r4006 law E: a REMOVED machine\'s owed copy never lands its byt
       // the RED: the cure's first wait (it asks durable() before it looks at pending()), its bound placed at 1.2 s for the suite's time
       if (red) hm._cacheLanded = async function (W2, file, until0) { const u = Math.min(until0, Date.now() + 1200); for (let k = 0; k < 8 && Date.now() < u; k++) { try { await W2.durable(file, { timeoutMs: Math.max(1, u - Date.now()) }); } catch { return; } if (typeof W2.pending !== 'function' || !W2.pending(file)) return; } };
       const watch = watchRemoval(hm, W, [copy]);   // r5586: read where the removal looks
-      S.hold(base, HOLD_U);
+      if (clock) S.hold(base, HOLD_U); else S.holdSeq(base, [HOLD_U, 'until']);
       W.dirty(copy, { name: 'remote-jsonl.write', urgent: true, makeDir: true, produce: () => R0 });
-      const flying = await until(() => { const r = rowOf(W, copy); return !!r && r.inflight; });
+      const up = () => { const r = rowOf(W, copy); return !!r && r.inflight; }, flying = await until(up);
       W.forget(copy);
       const unlinking = await until(() => { const r = rowOf(W, copy); return !!r && r.inflight && !W.pending(copy); }, HOLD_U + 3000);
-      watch.arm();
-      const t0 = performance.now(); const removed = await hm.remove('hw'); const ms = Math.round(performance.now() - t0);
-      const inside = (() => { const r = rowOf(W, copy); return !!r && r.inflight; })();   // the unlink still flying: the removal ran beside it
-      // the unlink's OWN landing, a fact: its row leaves the writer, waited under a stated ceiling (its hold + 5 s), red by name
-      const landed = await until(() => !rowOf(W, copy), HOLD_U + 5000);
-      return { flying, unlinking, removed, ms, inside, landed, holdU: HOLD_U, at: watch.seen.at, asks: watch.seen.asks, saveMs: watch.seen.saveMs, plant: save ? save.S.applied('hosts.json') : null };
+      const t0 = performance.now(), { removed, waited, inside } = await removeHeld(hm, S, base, watch, up, { asks: red }), ms = Math.round(performance.now() - t0);   // inside: the unlink still flying, so the removal ran beside it
+      // the unlink's OWN landing, a fact: its row leaves the writer, waited under a stated ceiling, red by name
+      const landed = await until(() => !rowOf(W, copy), CEIL_MS);
+      return { flying, unlinking, removed, ms, waited, inside, landed, at: watch.seen.at, asks: watch.seen.asks, saveMs: watch.seen.saveMs, plant: save ? save.S.applied('hosts.json') : null };
     } finally { W.stop(); if (save) save.W.stop(); }
   };
-  const [Ea, EaX, Eb, EbX, EbY, Ec, EcX, Pc] = await Promise.all([removedScene({ shape: 'queued' }), removedScene({ shape: 'queued', red: true }), removedScene({ shape: 'flying' }), removedScene({ shape: 'flying', red: true }), removedScene({ shape: 'flying', oneAnswer: true }), unlinkScene(), unlinkScene({ red: true }), unlinkScene({ holdU: 200, slowSave: 1500 })]);
-  // r5586: EACH SCENE IS JUDGED WHERE ITS ORDER FORMED, at the removal's look (watchRemoval). One that did not form while hosts.json's
-  // landing outlasted the scene's placed hold is a named skip (the kit's load ran the clock past the scene: never a red, never a
-  // green); one that did not form with hosts.json landed inside that hold is RED (the order failed, not the load)
+  const [Ea, EaX, Eb, EbX, EbY, EbP, Ec, EcX, Pc, Pf] = await Promise.all([removedScene({ shape: 'queued' }), removedScene({ shape: 'queued', red: true }), removedScene({ shape: 'flying' }), removedScene({ shape: 'flying', red: true }), removedScene({ shape: 'flying', oneAnswer: true }), removedScene({ shape: 'flying', oneAnswer: true, early: true }), unlinkScene(), unlinkScene({ red: true }), unlinkScene({ holdU: 200, slowSave: 1500, clock: true }), unlinkScene({ slowSave: 1500 })]);
+  // r5586: EACH SCENE IS JUDGED WHERE ITS ORDER FORMED, at the removal's look (watchRemoval). B-382f: its hold stands until a fact ends it,
+  // so no load runs a clock past it: one that did not form is RED
   const look = (e, f) => (e.at && e.at[f]) || { inflight: false, dirty: false, owed: false };
   const FORMED = {
     queued: (e) => { const c = look(e, COPY_BASE), b = look(e, 'blocker-1.json'); return c.dirty && !c.inflight && b.inflight; },   // the copy owed behind blocker 1, still held
     flying: (e) => { const c = look(e, COPY_BASE); return c.inflight && c.owed; },   // the copy's own write still flying
     unlink: (e) => { const c = look(e, COPY_BASE); return c.inflight && !c.owed; },   // only its unlink flying: nothing owed
   };
-  const WHAT = { queued: 'blocker 1 had landed (the copy no longer queued behind it)', flying: 'the copy\'s write had landed', unlink: 'the copy\'s unlink was over' };
-  const formOf = (e, shape, hold) => (FORMED[shape](e) ? 'formed' : e.saveMs !== null && e.saveMs >= hold ? 'skip' : 'red');
-  const judged = (e, shape, hold, label, setup, cond, name) => {
+  const judged = (e, shape, label, setup, cond, name) => {
     if (!setup) return ok(false, `${label}: the scene's own setup did not hold (its placed holds never showed the rows they hold)`, e);
-    const f = formOf(e, shape, hold);
-    if (f === 'formed') return ok(cond, name, e);
-    if (f === 'skip') { console.log(`  ⊘ SKIP ${label}: the scene did not form where the removal looks — hosts.json landed in ${e.saveMs} ms, past the scene's placed ${hold} ms hold, so its teardown read the writer after ${WHAT[shape]} (${JSON.stringify(e.at)})`); return null; }
-    return ok(false, `${label}: the scene did not form where the removal looks, though hosts.json landed in ${e.saveMs} ms, inside the scene's placed ${hold} ms hold — the order failed, not the load (${JSON.stringify(e.at)})`, e);
+    if (FORMED[shape](e)) return ok(cond, name, e);
+    return ok(false, `${label}: the scene did not form where the removal looks, though its hold still stood (hosts.json landed in ${e.saveMs} ms; ${JSON.stringify(e.at)})`, e);
   };
-  judged(Ea, 'queued', HOLD_MS, '⑤ LAW E (a)', Ea.b1 && Ea.b2 && Ea.owed, Ea.removed === true && Ea.inside && Ea.ended && !Ea.folderBack && Ea.rows.length === 0, `⑤ LAW E (a), the copy QUEUED at the removal: forgotten, never written — remote-jsonl/hw does not exist after the writer's queue ran`);
-  judged(EaX, 'queued', HOLD_MS, '⑤ RED control (a)', EaX.owed, EaX.inside && EaX.folderBack && EaX.files.length > 0, `⑤ RED control (a) (the release's removal: it forgets nothing and waits for nothing): the queued copy landed after the removal — the folder is back with ${EaX.files.join(', ')} (red)`);
-  judged(Eb, 'flying', HOLD_MS, '⑤ LAW E (b)', Eb.flying, Eb.removed === true && Eb.inside && Eb.ended && Eb.files.length === 0 && !Eb.folderBack && Eb.rows.length === 0, `⑤ LAW E (b), the copy IN FLIGHT at the removal: the removal waits for its landing (bounded), then the folder goes — remote-jsonl/hw does not exist`);
-  judged(EbX, 'flying', HOLD_MS, '⑤ RED control (b)', EbX.flying, EbX.inside && EbX.files.length > 0, `⑤ RED control (b) (the release's removal: it forgets nothing and waits for nothing): the in-flight copy stays — ${EbX.files.join(', ')} (red)`);
-  judged(EbY, 'flying', HOLD_MS, '⑤ RED control (b), one answer', EbY.flying, EbY.removed === true && EbY.inside && EbY.folderBack, `⑤ RED control (b) (the removal waiting on ONE durable() answer: the fetch's own forget answers it while the copy flies): the landing made remote-jsonl/hw again (red)`);
-  judged(Ec, 'unlink', Ec.holdU, '⑤ LAW E (c)', Ec.flying && Ec.unlinking, Ec.removed === true && Ec.asks === 0 && Ec.inside && Ec.landed, `⑤ LAW E (c), only the UNLINK in flight at the removal: nothing owed — its teardown met the unlink in flight, asked no wait of it (${Ec.asks}), and the removal ENDED WITH THE UNLINK STILL FLYING (${Ec.ms} ms, ${Ec.saveMs} ms of them hosts.json's landing); the unlink then landed by itself (its stated ceiling: its hold + 5 s)`);
-  judged(EcX, 'unlink', EcX.holdU, '⑤ RED control (c)', EcX.flying && EcX.unlinking, EcX.removed === true && EcX.asks >= 1 && !EcX.inside, `⑤ RED control (c) (the wait that asks before it looks): its teardown met the unlink in flight and asked ${EcX.asks} wait(s) of it; the removal ended only AFTER the unlink was over (${EcX.ms} ms), waiting to its placed bound (red)`);
+  judged(Ea, 'queued', '⑤ LAW E (a)', Ea.b1 && Ea.b2 && Ea.owed, Ea.removed === true && Ea.inside && Ea.ended && !Ea.folderBack && Ea.rows.length === 0, `⑤ LAW E (a), the copy QUEUED at the removal: forgotten, never written — remote-jsonl/hw does not exist after the writer's queue ran`);
+  judged(EaX, 'queued', '⑤ RED control (a)', EaX.owed, EaX.inside && EaX.folderBack && EaX.files.length > 0, `⑤ RED control (a) (the release's removal: it forgets nothing and waits for nothing): the queued copy landed after the removal — the folder is back with ${EaX.files.join(', ')} (red)`);
+  judged(Eb, 'flying', '⑤ LAW E (b)', Eb.flying, Eb.removed === true && Eb.waited && Eb.inside && Eb.ended && Eb.files.length === 0 && !Eb.folderBack && Eb.rows.length === 0, `⑤ LAW E (b), the copy IN FLIGHT at the removal: the removal waits for its landing (bounded), then the folder goes — remote-jsonl/hw does not exist`);
+  judged(EbX, 'flying', '⑤ RED control (b)', EbX.flying, EbX.inside && EbX.files.length > 0, `⑤ RED control (b) (the release's removal: it forgets nothing and waits for nothing): the in-flight copy stays — ${EbX.files.join(', ')} (red)`);
+  judged(EbY, 'flying', '⑤ RED control (b), one answer', EbY.flying, EbY.removed === true && EbY.inside && EbY.folderBack, `⑤ RED control (b) (the removal waiting on ONE durable() answer: the fetch's own forget answers it while the copy flies): the landing made remote-jsonl/hw again (red)`);
+  // THE PLACEMENT of the red this control had on a loaded machine (B-382f): the same scene, its write let go before the folder goes
+  ok(EbP.flying && FORMED.flying(EbP) && EbP.asks === 1 && EbP.removed === true && EbP.ended && !EbP.folderBack, `⑤ PLACEMENT (b), one answer, made at will: the copy still flew where the removal looked, and it landed before the folder went — so the folder went with it and is not back: a hold that ends by itself forms no scene for the control above`, EbP);
+  judged(Ec, 'unlink', '⑤ LAW E (c)', Ec.flying && Ec.unlinking, Ec.removed === true && Ec.asks === 0 && Ec.inside && Ec.landed, `⑤ LAW E (c), only the UNLINK in flight at the removal: nothing owed — its teardown met the unlink in flight, asked no wait of it (${Ec.asks}), and the removal ENDED WITH THE UNLINK STILL FLYING (${Ec.ms} ms, ${Ec.saveMs} ms of them hosts.json's landing); the unlink then landed by itself`);
+  judged(EcX, 'unlink', '⑤ RED control (c)', EcX.flying && EcX.unlinking, EcX.removed === true && EcX.asks >= 1 && EcX.waited, `⑤ RED control (c) (the wait that asks before it looks): its teardown met the unlink in flight and asked ${EcX.asks} wait(s) of it, so the removal was not back while the unlink flew (${EcX.ms} ms, to its placed bound) (red)`);
   // THE PLACEMENT, made at will and kept as a control (r5586): a952ac17a-20261128013515-both's red («the removal ENDED WITH THE UNLINK
   // STILL FLYING» false at 1325 ms, box zone, load 33 to 37) is hosts.json's landing on the process's writer outlasting the scene's
-  // holds. Here hosts.json lands through a stand-in writer that holds it 1 500 ms, the copy's write and unlink held 200 ms each: the
-  // removal's teardown reads the writer after the unlink is over. The judgment before r5586 reads that red, the product unchanged;
-  // the judgment above names it a skip
-  const oldC = (e) => e.flying && e.unlinking && e.removed === true && e.inside;
-  const plantRead = Array.isArray(Pc.plant) && Pc.plant.includes('hold');
+  // holds. Here hosts.json lands through a stand-in writer that holds it 1 500 ms. The copy's write and unlink held 200 ms each by a clock:
+  // the removal's teardown reads the writer after the unlink is over, the product unchanged. B-382f: the unlink held by the fact, under the
+  // same plant: the order stands at the look, and the law is read
+  const held = (e) => Array.isArray(e.plant) && e.plant.includes('hold'), plantRead = held(Pc);
   if (plantRead && FORMED.unlink(Pc)) console.log(`  ⊘ SKIP ⑤ PLACEMENT (c): the plant did not take — the copy's unlink was still in flight after hosts.json's planted 1 500 ms (${JSON.stringify(Pc.at)})`);
-  else ok(plantRead && Pc.flying && Pc.unlinking && Pc.removed === true && !oldC(Pc) && formOf(Pc, 'unlink', Pc.holdU) === 'skip' && Pc.asks === 0, `⑤ PLACEMENT (c), made at will: hosts.json held 1 500 ms on a stand-in writer (its applied: ${(Pc.plant || []).join(' ') || 'nothing'}), the copy's write and unlink 200 ms each — the removal's teardown read the writer after the unlink was over (hosts.json landed in ${Pc.saveMs} ms), so the judgment before r5586 reads it red («ended with the unlink still flying» false, ${Pc.ms} ms) while the removal asked no wait (${Pc.asks}); the judgment above names it a skip`, Pc);
+  else ok(plantRead && Pc.flying && Pc.unlinking && Pc.removed === true && !FORMED.unlink(Pc) && !Pc.inside && Pc.asks === 0, `⑤ PLACEMENT (c), made at will: hosts.json held 1 500 ms on a stand-in writer (its applied: ${(Pc.plant || []).join(' ') || 'nothing'}), the copy's write and unlink 200 ms each — the removal's teardown read the writer after the unlink was over (hosts.json landed in ${Pc.saveMs} ms) and was back only then (${Pc.ms} ms), though it asked no wait (${Pc.asks}): the order a clock had placed is gone`, Pc);
+  ok(held(Pf) && Pf.flying && Pf.unlinking && FORMED.unlink(Pf) && Pf.removed === true && Pf.asks === 0 && Pf.inside && Pf.landed, `⑤ PLACEMENT (c), the same plant with the unlink held by the fact: hosts.json landed in ${Pf.saveMs} ms, the teardown still met the unlink in flight, asked no wait (${Pf.asks}) and was back while it flew`, Pf);
 }
 
 console.log('⑥ B-0248 unit 4 on THE SSH RUNG: its whole `cat` copy is the store writer\'s too — no main-thread write under the placed stall');
