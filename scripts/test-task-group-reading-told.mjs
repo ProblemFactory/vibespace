@@ -132,7 +132,7 @@ await sectionOf(ok)('what is kept is judged', async () => {
   const strip = async ({ wire = text(WIRE), CD = src('server/conversation-deliver.js'), as = FREE, look = false } = {}) => {
     const drawn = [], mail = CD.create({ dataDir: dirOf('mail'), peerMsg: { findPeer: () => null, lookupPeer: () => null, postToPeer: async () => ({ ok: false }) }, getHosts: () => null, getConvIndex: () => null, serverSetting: () => false, activeSessions: new Map(), emitPeerCard: () => true, onStashChange: (cid) => drawn.push(cid), log() { } });
     return room(far1(), async (r) => {
-      const signal = new Function('rosterPass', 'channels', 'deliver', `return { ${cut(wire, 'rosterChanged: () => {', '}, rosterBuilds:', "what the hub does at the group store's signal").slice(0, -' rosterBuilds:'.length)} };`)({ invalidate() { } }, r.eng, mail).rosterChanged;
+      const signal = new Function('rosterPass', 'channels', 'deliver', 'roomsFollow', `return { ${cut(wire, 'rosterChanged: () => {', '}, rosterBuilds:', "what the hub does at the group store's signal").slice(0, -' rosterBuilds:'.length)} };`)({ invalidate() { } }, r.eng, mail, () => { }).rosterChanged;
       mail.stashFor('conv-far', { source: 'channel', fromName: 'Ops', text: 'a word', about: { keys: [`${FEED}/${ROOM}`], groups: [] } });
       const first = mail.stashKeptCount('conv-far'); drawn.length = 0; signal(); const still = drawn.length;
       r.rows['conv-far'] = as; if (look) mail.stashKeptCount('conv-far'); signal(); const landed = drawn.length; signal(); const again = drawn.length - landed; await r.eng.settleWakes();

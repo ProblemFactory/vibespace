@@ -189,6 +189,7 @@ const BY_THE_LIST = {
   'src/server/migrations.js': [3, 'the one-shot repairs of the lists themselves'],
   'src/server/mounts-plugins-wiring.js': [1, 'which program a bare id belongs to: the name a list holds it by'],
   'src/server/team-acts.js': [3, 'whom a team has: its places, the ones it still owes among them, and in whose window the person picked the mode by hand. Who is in a team is on its list, and nobody is by a folder; one opened there and not on it yet is counted beside'],
+  'src/server/team-facts.js': [1, 'whom a team has, for its rooms: who is in a team is on its list, and nobody is by a folder; one without an id yet is told apart on the same line'],
   'src/task-delta.js': [2, 'the page\'s copy of the list, one change taken over'],
 };
 const LISTED = /\b(?:g|t|task|group)\.sessions\b|\b(?:tasks|taskGroups|tm)\b.*\.sessions\b/;

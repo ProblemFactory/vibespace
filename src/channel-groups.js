@@ -171,6 +171,7 @@ const ERROR_CODES = Object.freeze([
   'wake-count-mismatch', // (consent) the owner's panel previewed a different number of wakes than the act would cause — the answer carries `wakes`
   'unknown-mention',  // (send, B-ff04) an @ that names no member — refused BEFORE anything is written; the answer carries `candidates`
   'ambiguous-mention', // (send, B-ff04) an @ two members answer to — refused the same way, with both as `candidates`
+  'team-room',        // (row B-5418) the room of a team: who is in it, its name and its end are the team's (src/team-room.js)
 ]);
 const NAME_MAX = 80;
 const CONTEXT_MAX = 4000;
@@ -257,6 +258,9 @@ function cleanText(text, max = CONTEXT_MAX) {
   return s.length > max ? s.slice(0, max) : s;
 }
 
+/** ROW B-5418, THE ROOM OF A TEAM (`team`: its Task Group; src/team-room.js): who is in it, its name and its end follow the team, and nothing here moves them → the refusal, or null */
+const ofTeam = (group, why) => (group && group.team ? err('team-room', `"${group.name}" is the room of a team: ${why}`) : null);
+const WHO_IS_IN = 'whoever is in the team is in it. Take somebody into the team, or out of it, and the room follows', ITS_NAME = 'it has the name of the team. Rename the team, and the room follows', ITS_END = 'it stands as long as the team does. Put the team away, and the room goes with it; what was said there stays to be read';
 const memberOf = (group, cid) => (group && Array.isArray(group.members) ? group.members.find((m) => m.member === cid) || null : null);
 const canAct = (group, by) => by === OWNER || !!memberOf(group, by);
 const clone = (g) => JSON.parse(JSON.stringify(g));
@@ -353,7 +357,8 @@ function validateGroup(g) {
   if (typeof g.name !== 'string' || !g.name || g.name.length > NAME_MAX) return err('bad-name', 'a group name is 1–80 characters');
   if (typeof g.createdBy !== 'string' || !(g.createdBy === OWNER || isCid(g.createdBy))) return err('bad-request', 'createdBy is the owner or a conversation id');
   if (!Number.isFinite(g.createdAt) || g.createdAt <= 0) return err('bad-request', 'createdAt is an epoch ms');
-  if (!Array.isArray(g.members) || g.members.length > MEMBER_MAX) return err('too-many-members', `a group holds at most ${MEMBER_MAX} members`);
+  if (!(g.team === undefined || g.team === null || (typeof g.team === 'string' && g.team && !g.pair))) return err('bad-request', 'team is the id of a Task Group, and no direct group has one');
+  if (!Array.isArray(g.members) || (g.members.length > MEMBER_MAX && !g.team)) return err('too-many-members', `a group holds at most ${MEMBER_MAX} members`);
   const seen = new Set();
   for (const m of g.members) {
     if (!m || !isCid(m.member)) return err('bad-member', `bad member ${JSON.stringify(m && m.member)}`);
@@ -422,6 +427,7 @@ function addMember(group, { member, by, at, name = null } = {}) {
   if (!canAct(group, by)) return err('not-member', 'only a member of this group can invite');
   if (!isCid(member)) return err('bad-member', `not a conversation id: ${JSON.stringify(member)}`);
   if (memberOf(group, member)) return { group, event: null, noop: 'already-member' };
+  { const no = ofTeam(group, WHO_IS_IN); if (no) return no; }
   if (group.pair) return err('pair-group', 'a two-member group is a direct conversation — create a group to add people');
   if (group.members.length >= MEMBER_MAX) return err('too-many-members', `a group holds at most ${MEMBER_MAX} members`);
   const g = clone(group);
@@ -438,6 +444,7 @@ function removeMember(group, { member, by, at, kick = false } = {}) {
   if (!group) return err('not-found', 'no such group');
   if (group.archivedAt) return err('archived', `group "${group.name}" is archived`);
   if (!memberOf(group, member)) return err('not-member', `${member} is not a member of "${group.name}"`);
+  { const no = ofTeam(group, WHO_IS_IN); if (no) return no; }
   if (kick) {
     if (by === member) return err('self', 'to leave a group use leave, not kick');
     if (!(by === OWNER || by === group.createdBy)) return err('not-allowed', 'only the creator of a group (or the user) can remove a member');
@@ -468,6 +475,7 @@ function rename(group, { name, by } = {}) {
   if (!group) return err('not-found', 'no such group');
   if (group.archivedAt) return err('archived', `group "${group.name}" is archived`);
   if (!canAct(group, by)) return err('not-member', 'only a member of this group can rename it');
+  { const no = ofTeam(group, ITS_NAME); if (no) return no; }
   const nm = cleanName(name);
   if (!nm) return err('bad-name', 'a group needs a name (1–80 characters)');
   if (nm === group.name) return { group, event: null, noop: 'unchanged' };
@@ -481,6 +489,7 @@ function rename(group, { name, by } = {}) {
 function archive(group, { by, at } = {}) {
   if (!group) return err('not-found', 'no such group');
   if (!(by === OWNER || by === group.createdBy)) return err('not-allowed', 'only the creator of a group (or the user) can archive it');
+  { const no = ofTeam(group, ITS_END); if (no) return no; }
   if (group.archivedAt) return { group, event: null, noop: 'already-archived' };
   const g = clone(group);
   g.archivedAt = at;
@@ -1272,7 +1281,7 @@ module.exports = {
   sentInS, pacedWords, pacedReason, LOG_LATE, lateReason, unparkedReason, liftReason, blockedReason, AWAIT_FELL, LIVE_FALLS, FALL_WHY, fallWhy, RESEND_HELPS, owedOutcome,
   NOTIFY_MODES, DEFAULT_NOTIFY, DELIVERY_STATES, QUEUED_MAX, queuedFor, OWNER, GROUP_ADAPTER_ID, ERROR_CODES, NAME_MAX, CONTEXT_MAX, MEMBER_MAX, REPORT_BUDGET, LINE_MAX,
   WAKE_CONFIRM_ABOVE, WAKE_FLOOR_MS, SENDER_WAKES, SENDER_WINDOW_MS, PACE_SKEW_MS, JUMP_LEVELS,
-  newGroupId, pairKey, cleanName, cleanText, isCid, isGroupId, memberOf, validateGroup, makeGroup,
+  newGroupId, pairKey, cleanName, cleanText, isCid, isGroupId, memberOf, memberRow, validateGroup, makeGroup,
   TAKEN_MAX, TAKE_BACK_NO, SAW_MAX, spokenBy, sawRecord, sawAdd, frameMeets, readBeside, takenBackFrom, takenBackOf, takenBackJoin, takeBackVerdict, frameOthers, takenBackText, recordFor,   // B-0ec4: a message its sender took back
   addMember, removeMember, setNotify, rename, archive, mentionsIn, scanAts, atRefusal, codeSpans, foldCase, reachesReport, wakeVerdict, wakesPlanned, consentVerdict, reportFor, deliveryOf, reportWords,
   emptyPace, prunePace, paceFuture, paceVerdict, paceGrant, paceRefund, paceGoesOn, WAS_MAX, wasOf, memberNow, hadAlready, recordsNow, memberGoesOn, othersAgain,   // the last seven: row B-3a0a, a conversation goes on under another id

@@ -4,6 +4,8 @@
  * copied. HELD UNREAD, the answer is that nobody can say, never «no team»: a key would else end a team's member in that minute.
  * A team is told by its id alone: whoever asks here is in most cases not of it, and a group's title is told to its own members.
  */
+const { conversationOf } = require('../task-membership.js');
+
 /** `getTasks` = the hub's Task Group store (src/task-groups.js), null while it is not up → ({ group } | { conversationId, webuiId, groups }) => null: of none | { team } | { unread: why } */
 function teamOfOver(getTasks) {
   return ({ group = null, conversationId = null, webuiId = null, groups = null } = {}) => {
@@ -15,4 +17,12 @@ function teamOfOver(getTasks) {
     return team ? { team } : null;
   };
 }
-module.exports = { teamOfOver };
+/** …AND EVERY TEAM THERE IS, for their rooms in the message groups (src/team-room.js; asked by src/server/groups-engine.js settleRooms) → () => [{ id, title, away, members: [conversation id] }], or null while the
+ *  Task Groups are not read: a room is closed for a team that is gone, never for one that nobody read. A conversation without an id of its own yet (webui:…) is in no message group before it has one */
+function teamsOver(getTasks) {
+  return () => {
+    const tk = getTasks(); if (!tk || tk.isHeldUnread()) return null;
+    return tk.teams({ all: true }).map((id) => { const t = tk.get(id); return { id, title: t.title, away: !!t.archived, members: (t.sessions || []).filter((k) => !String(k).startsWith('webui:')).map(conversationOf) }; });
+  };
+}
+module.exports = { teamOfOver, teamsOver };

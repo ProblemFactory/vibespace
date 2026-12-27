@@ -73,6 +73,7 @@ const crypto = require('crypto');
 const { isPress } = require('../write-origin.js');   // lane owner-press-attended r2: the owner's wake is attended only on its door's press
 const OF = require('./owner-facts.js'); // lane agent-context-owner-facts (B-7960): a time the owner or an agent reads is in the owner's zone, named
 const G = require('../channel-groups.js');
+const ROOM = require('../team-room.js');   // PURE (row B-5418): the room of a team, whose members are the team's
 const TALK = require('../team-talk.js');   // PURE (row B-5418): how much the members of a team write to each other
 const GC = require('../group-card.js');
 const GT = require('../group-tails.js');   // the newest records of each group's log, kept in memory
@@ -173,6 +174,7 @@ function create({
   // lane paced-wake-retry (P12): the For-you door. Sign-in off, the owner holds «sent when the window ends» too, and has no conversation to be told in
   userTodos = null,
   idChanges = null,   // row B-f2a0: the list of the conversations' changed ids (src/server/id-changes-store.js)
+  teamsNow = () => [],   // row B-5418: every team there is, for their rooms → [{ id, title, away, members: [conversation id] }] | null while the Task Groups are not read
   teamOf = () => null,   // row B-5418: the living team a conversation is of (the Task Groups' store), for the counts of who writes to whom in it (src/team-talk.js)
 } = {}) {
   if (!store || !store.groups) throw new Error('groups-engine: a channel store with the groups family is required');
@@ -202,7 +204,7 @@ function create({
   // SWEEP runs again once the families read, as the orphan scan does; armed once a hold
   let endsOwed = false;
   const endsAtLift = () => { if (endsOwed || !store.whenRead) return; endsOwed = true; store.whenRead(GROUP_FAMILIES, () => { endsOwed = false; sweepEnded().catch((e) => (log.warn || log.log || (() => {})).call(log, `[groups] the end sweep after the lift failed: ${(e && e.message) || e}`)); }); };
-  const sayPausedDoor = (door) => { sayGroupsPaused(); if (door === 'onConversationEnded' || door === 'sweepEnded') endsAtLift(); };
+  const sayPausedDoor = (door) => { sayGroupsPaused(); if (door === 'onConversationEnded' || door === 'sweepEnded') endsAtLift(); if (door === 'settleRooms') roomsAtLift(); };
   const sayGroupsPaused = () => { if (groupsPausedSaid) return; groupsPausedSaid = true; (log.warn || log.log || (() => {})).call(log, `[groups] ${groupsPausedWords()}`); if (store.whenRead) store.whenRead(GROUP_FAMILIES, () => { groupsPausedSaid = false; }); };   // N7: said again after a lift
   // lane roster-per-pass: a synchronous pass over groups / members reads ONE roster (checked once at its start —
   // src/server/roster-pass.js); a plain roster function (a drill's) has no passes: each read is its own
@@ -354,7 +356,7 @@ function create({
     return {
       // verify r1 F3 (lane peer-census): the name leaves the store through the belt — a group named before the line
       // rule (or by any writer that skipped cleanName) is judged on its way out, like every member name (displayName)
-      id: g.id, name: agentText(g.name, { kind: 'line', max: G.NAME_MAX * 4 }), pair: g.pair ? g.pair.slice() : null, createdBy: g.createdBy, createdAt: g.createdAt,
+      id: g.id, name: agentText(g.name, { kind: 'line', max: G.NAME_MAX * 4 }), ...(g.team ? { team: g.team } : {}), pair: g.pair ? g.pair.slice() : null, createdBy: g.createdBy, createdAt: g.createdAt,
       archivedAt: g.archivedAt || null, lastAt: g.lastAt || g.createdAt, lastText: g.lastText || '', lastRaw: g.lastRaw || null, lastCleared: !!g.lastCleared, // lastCleared: the last line IS the cleared sentence (a client words it)
       // lane group-pending (2026-10-01): the member's report MARKER rides the view — the window's line under every
       // message ("waiting for beta's next turn" / "read by beta") and the CLI's trailing clause are judged off it
@@ -1930,6 +1932,31 @@ function create({
     if (changed.length) announce(changed, recs);   // an announce names what changed — a ledger row alone changed no group: nothing is sent
     return { ok: true, closed, marked };
   }
+  /** ROW B-5418 (主开发 r18281): THE ROOMS OF THE TEAMS FOLLOW THE TEAMS (the rule: src/team-room.js) — asked behind each change of a Task Group and at the start, and it writes only where one does not stand
+   *  as its team has it. The teams are read in the turn that asks for the write: a conversation that went on under another id by then is moved first in that same write (followIds), so its row goes along and is
+   *  neither closed nor opened anew. WHO LEFT IS SAID IN THE LOG, for a message's line reads there that somebody was gone (the model's departuresAfter); not twice: an archived one's end is said already.
+   *  A member that came in is said nowhere, and nobody is woken by any of it */
+  async function settleRooms() {
+    const teams = teamsNow(); if (!teams || !ROOM.due(all(), teams, { at: now() }).length) return { rooms: [] };
+    const rooms = [], recs = [];
+    await store.groups.update(async (gr) => {
+      for (const x of ROOM.due(gr.groups, teams, { at: now() })) {
+        const s = ROOM.settled(x.room ? gr.groups[x.room] : null, x.to, { at: now(), make: () => { let id; do { id = G.newGroupId(rand()); } while (gr.groups[id]); return id; } }), g = s.group, was = gr.groups[g.id];
+        gr.groups[g.id] = g; rooms.push(g.id); if (!was) ownerSaw(gr, g);
+        for (const cid of s.left) {
+          if (endedOf(cid)) continue;
+          const name = displayName(was, cid), ids = G.wasOf(G.memberOf(was, cid));
+          try { recs.push(await appendIn(g, { author: cid, text: `${name} left`, raw: { kind: 'leave', by: cid, member: cid, name, archived: false, ...(ids.length ? { was: ids } : {}) } })); }
+          catch (e) { (log.warn || log.log || (() => {})).call(log, `[groups] ${g.id}: the line that a member left the team was not written (${(e && (e.code || e.name)) || 'error'})`); }
+        }
+      }
+      return rooms.length ? undefined : store.groups.unchanged;
+    });
+    if (rooms.length) announce(rooms, recs);
+    return { rooms };
+  }
+  let roomsOwed = false;   // …and what changed while a file of theirs was not read follows at the read
+  const roomsAtLift = () => { if (roomsOwed || !store.whenRead) return; roomsOwed = true; store.whenRead(GROUP_FAMILIES, () => { roomsOwed = false; doors.settleRooms().catch((e) => (log.warn || log.log || (() => {})).call(log, `[groups] the teams' rooms were not settled at the read (${(e && (e.code || e.name)) || 'error'})`)); }); };
   /** The archive was LIFTED (the owner un-archived it): the ledger row goes — its rows wait again (a closed pair stays
    *  closed: a new `send` makes a new pair). */
   async function onConversationRevived(cid) {
@@ -1955,7 +1982,7 @@ function create({
   }
   let moving = null, leaving = [];   // `leaving`: the changes whose step stands next, for who asks in the very turn of the hook (row B-8893's mover)
   const behindMove = (fn) => async (...a) => { while (moving) await moving; return fn(...a); };
-  const BEHIND_MOVE = ['create', 'invite', 'leave', 'kick', 'rename', 'archive', 'setNotify', 'post', 'sendToAgent', 'findOrCreatePair', 'wake', 'takeBack', 'ownUnread'];
+  const BEHIND_MOVE = ['create', 'invite', 'leave', 'kick', 'rename', 'archive', 'setNotify', 'post', 'sendToAgent', 'findOrCreatePair', 'wake', 'takeBack', 'ownUnread', 'settleRooms'];
   /** ROW B-3a0a (主开发 r16993): A CONVERSATION GOES ON UNDER ANOTHER ID — a resume brought it back so — AND ITS PLACE IN EVERY GROUP GOES WITH IT, at the change, told by the
    *  one id-change hook after its one verdict (src/server/task-groups-wiring.js followIdChange). One body, one step, one write: the rows of every group, an archived one's too
    *  (the model's memberGoesOn), the pace's times as sender and as target, and what this process holds by the id: what is on its way, what waits for a turn, the counts.
@@ -2986,6 +3013,7 @@ function create({
     conversationMoved: ['allow', 'sync', 'a conversation goes on under another id: while a family is held it moves nothing and says so with what fires at the read — the groups follow the change there, first of all'],
     standsAs: ['allow', 'sync', 'under which of its ids a conversation is a member: while held it answers none, and the door that asks is itself refused by name'],
     sweepEnded: ['paused', 'async', 'the boot / user-state sweep: ends rows of conversations it finds ended — asked again at the lift (r1588 (4))'],
+    settleRooms: ['paused', 'async', 'the rooms of the teams: opens, closes and rewrites them — never over a list nobody read; asked again at the lift'],
     endedOf: ['refused', 'sync', 'refused while paused (no allow row): an ended conversation’s mark — while held it answers not ended, which ends nothing'],
     endedRefusal: ['refused', 'sync', 'refused while paused (no allow row): the words of an ended member — read only'],
     readWaiting: ['refused', 'async', 'what waits for a conversation — refused, so the wait-watch’s reading fails and it ends nothing (never an empty answer)'],
@@ -3035,7 +3063,7 @@ function create({
   };
   const doors = pauseDoorsOf({
     pausedState: () => (groupsPaused() ? { code: 'store-blocked', error: groupsPausedWords(), held: store.heldOf(GROUP_FAMILIES) } : null),
-    onConversationEnded, onConversationRevived, conversationMoved, standsAs, sweepEnded, endedOf, endedRefusal,
+    onConversationEnded, onConversationRevived, conversationMoved, standsAs, sweepEnded, settleRooms, endedOf, endedRefusal,
     readWaiting, waitingReads: () => waitReads,   // lane queued-is-not-woke laws 2 + 3, shape C: the reading (src/server/wait-watch.js)
     list, listFor, markRead, liveRoster, pacerFor, noteRoster, get: (id) => { const g = getGroup(id); return g ? view(g, null) : null; }, resolveGroup, resolveMember, resolveTarget, reach,
     sharesGroup, dispatchLedger,   // lane worker-dispatch verify r1 ④ / ②
