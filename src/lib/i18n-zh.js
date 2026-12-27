@@ -11704,7 +11704,7 @@ export default {
   "This chat went on with a new conversation, so the Task Group was not changed. The chat itself says why.": "这个聊天已进入新的对话，所以任务组没有改动。聊天里写明了原因。",
   "which conversation a cleared chat came from": "清空后的聊天之前是哪个对话",
   "{program} has no /clear in a chat": "{program} 的聊天里没有 /clear",
-  "Nothing was sent: the word would go out as a message, its answer would use a turn, and nothing would be cleared. For an empty conversation, start a new session. The form opens with this chat’s agent, machine, folder and Task Groups filled in; you pick the account, the model and the permissions there.": "什么都没有发送：这个词会作为一条消息发出去，回答要用掉一个回合，而对话并不会被清空。想要一个空的对话，请新建会话。打开的表单已填好这个聊天的 agent、机器、文件夹和任务组；账号、模型和权限在表单里选。",
+  "Nothing was sent. In this chat /clear goes out as a message: it would use a turn and clear nothing. For an empty conversation, start a new session; the form opens with this chat’s agent, machine, folder and Task Groups.": "什么都没有发送。在这个聊天里，/clear 会作为一条消息发出去：要用掉一个回合，却什么也不会清空。想要一个空的对话，请新建会话；打开的表单已填好这个聊天的 agent、机器、文件夹和任务组。",
   "New session…": "新建会话…",
   "Cleared. Before it: {name}": "已清空。之前的对话：{name}",
   "This conversation began at a clear. Before it: {name}": "这个对话是从一次清空开始的。之前的对话：{name}",

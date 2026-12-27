@@ -11703,7 +11703,7 @@ export default {
   "This chat went on with a new conversation, so the Task Group was not changed. The chat itself says why.": "このチャットは新しい会話に移ったため、タスクグループは変更していません。理由はチャットに表示されています。",
   "which conversation a cleared chat came from": "クリアしたチャットの前の会話",
   "{program} has no /clear in a chat": "{program} のチャットに /clear はありません",
-  "Nothing was sent: the word would go out as a message, its answer would use a turn, and nothing would be cleared. For an empty conversation, start a new session. The form opens with this chat’s agent, machine, folder and Task Groups filled in; you pick the account, the model and the permissions there.": "何も送信していません。この語はメッセージとして送られ、返答に 1 ターンを使い、会話はクリアされません。空の会話を始めるには、新しいセッションを開いてください。フォームには、このチャットのエージェント、マシン、フォルダー、タスクグループが入力済みです。アカウント、モデル、権限はフォームで選びます。",
+  "Nothing was sent. In this chat /clear goes out as a message: it would use a turn and clear nothing. For an empty conversation, start a new session; the form opens with this chat’s agent, machine, folder and Task Groups.": "何も送信していません。このチャットでは /clear はメッセージとして送られ、1 ターンを使うだけで何もクリアされません。空の会話を始めるには、新しいセッションを開いてください。フォームには、このチャットのエージェント、マシン、フォルダー、タスクグループが入力済みです。",
   "New session…": "新規セッション…",
   "Cleared. Before it: {name}": "クリアしました。その前の会話：{name}",
   "This conversation began at a clear. Before it: {name}": "この会話はクリアから始まりました。その前の会話：{name}",

@@ -31,7 +31,7 @@ export function installChatCleared(ChatView) {
       const ids = this._getSessionIds(), backend = ids.backend || 'claude'; if (capsOf(backend).chatClear !== 'text' || (this._chatInput?._slashCommands || []).some((c) => String(c).toLowerCase() === '/clear')) return false;
       if (this._noClearAsks) return true;   // (its question stands already)
       this._noClearAsks = true;
-      showConfirmDialog({ title: t('{program} has no /clear in a chat', { program: getBackendMeta(backend).label }), message: t('Nothing was sent: the word would go out as a message, its answer would use a turn, and nothing would be cleared. For an empty conversation, start a new session. The form opens with this chat’s agent, machine, folder and Task Groups filled in; you pick the account, the model and the permissions there.'), confirmText: t('New session…') }).then((yes) => {
+      showConfirmDialog({ title: t('{program} has no /clear in a chat', { program: getBackendMeta(backend).label }), message: t('Nothing was sent. In this chat /clear goes out as a message: it would use a turn and clear nothing. For an empty conversation, start a new session; the form opens with this chat’s agent, machine, folder and Task Groups.'), confirmText: t('New session…') }).then((yes) => {
         this._noClearAsks = false; if (!yes) return;
         this._chatInput?.dropWord(/^\/clear$/i);
         const sb = this.app.sidebar, row = (sb?._allSessions || []).find((s) => s.webuiId === this.sessionId) || null;
