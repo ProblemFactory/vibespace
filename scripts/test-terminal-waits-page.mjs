@@ -210,8 +210,10 @@ else await (async () => {
       let go = home;
       if (home && lang === 'ja') {
         const open = await M.press(inRow('#phone-home', '')) && !!(await until(() => M.ev(`!!document.querySelector(${J(inRow('#phone-home', '.ut-open'))})`), 5000));
-        const whole = await M.ev(`(() => { const e = document.querySelector(${J(rowSel('#phone-home'))}), r = e.getBoundingClientRect(); return { l: r.left, r: r.right, wide: e.scrollWidth - e.clientWidth, tall: e.scrollHeight - e.clientHeight }; })()`);
+        const whole = await M.ev(`(() => { const e = document.querySelector(${J(rowSel('#phone-home'))}), r = e.getBoundingClientRect(); return { l: r.left, r: r.right, wide: e.scrollWidth - e.clientWidth, tall: e.scrollHeight - e.clientHeight,
+          doors: [...e.closest('.ut-item').querySelectorAll('.ut-go, .ut-row-buttons .ut-action-exit')].filter((x) => x.getClientRects().length).map((x) => x.classList[x.classList.length - 1]), out: [...e.closest('.ut-item').querySelectorAll('button')].filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.className), page: document.getElementById('phone-home').scrollWidth - document.getElementById('phone-home').clientWidth }; })()`);
         ok(open && whole.l >= 0 && whole.r <= 390 && whole.wide <= 1 && whole.tall <= 1, 'a press on the row opens it in its place, and its words stand whole', { open, whole, miss: M.press.lastMiss }); await M.shot('ja-390-open');
+        ok(whole.doors.join() === 'ut-action-exit' && !whole.out.length && whole.page <= 0, '…one door to the terminal, not two, and the words of no button run out of it or out of the phone', whole);
       }
       go = go && await M.press(inRow('#phone-home', lang === 'ja' ? ' .ut-row-buttons .ut-action-exit' : ' .ut-go'));
       ok(!!go && !!(await until(() => M.ev(`(() => { const w = ${winOf('harbor')}; return !!w && app.wm.activeWindowId === w.id && w.element.getClientRects().length > 0 && document.getElementById('phone-home').classList.contains('hidden'); })()`), 15000)), `a press on its button shows that terminal on the phone (${lang})`, M.press.lastMiss);
