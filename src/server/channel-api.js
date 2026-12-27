@@ -216,7 +216,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   const owe = (s, id, at, each = false) => { if (s.revoked || (s.owes || []).some((o) => o.id === id && (!each || o.at === at))) return; s.owes = [...(s.owes || []), { id, at }]; save(); };
   /** …found by a look at who has access now, under the id the word was said to: that is whoever is called so BEHIND every change the hub has written by then. A change takes the access along in its own millisecond, in which the
    *  old id is still the conversation that has just left it; dated so, a word would end because its access went on with it */
-  const oweNow = (s) => owe(s, saidTo(s).id, now() + 1);
+  const oweNow = (s, id = null) => owe(s, id || saidTo(s).id, now() + 1);
   function settleWords() {
     const n = state.shapes.length; if (!state.shapes.some((s) => s.owes || s.revoked)) return;
     const notes = state.shapes.flatMap((s) => (s.owes || []).map((o) => ({ o, id: o.id || saidTo(s).id, at: o.at }))), who = SB.doersNow(namesNow, [...state.shapes.map(saidTo), ...notes]); if (who.some((w) => w.unread)) return;
@@ -388,7 +388,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   const endOwnShapes = (ctx, cred, tr) => {
     if (groupsHeldNow() || hold.held() || !tr || mayStand(tr) || (ctx && ctx.groupsUnreadable === true)) return;
     if (!groupDecides(cred)) return;
-    const w = wordsFor(ctx, cred, now()); if (w.unread) for (const s of w.list) owe(s, String(ctx.id), now());   // row B-0b74: judged once the list reads
+    const w = wordsFor(ctx, cred, now()); if (w.unread) for (const s of w.list) oweNow(s, String(ctx.id));   // row B-0b74: judged once the list reads
     if (!w.own.length) return;
     state.shapes = state.shapes.filter((s) => !w.own.includes(s)); save(); notifyOwner([]);
   };
@@ -867,8 +867,8 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   /** row B-f7b2: A COPY THAT WAS SERVED UNDER ITS WINDOW'S NAME HAS ITS OWN CONVERSATION AFTER ALL (src/server/window-standing.js copyKnown). No list says what a window's name became, so its filed calls say it themselves:
    *  `known`, the id they go by from then on, beside the name they were filed under; what was allowed always under that name is its own. Nothing is added: where that was taken back meanwhile there is nothing, and asked
    *  twice the second finds nothing. `first()`: its access, which goes BEFORE its calls and not at all while this store is unread: a card whose asker has no access is withdrawn. → true: done | false: not now, nothing moved here */
-  function askerKnown(page, id, first = () => true) {
-    if (hold.held() || !first()) return false;
+  function askerKnown(page, id, first = null) {
+    if (hold.held() || (first && !first())) return false;
     // …and what is ON ITS WAY goes by that id from this turn on: a command that runs, a call whose answer is awaited. Its access has moved, so by the earlier name it would be ended, or its answer withheld, as of one that was taken back
     for (const ctx of [...asking, ...[...directRuns].map((e) => e.ctx)]) if (ctx && ctx.kind === 'agent' && ctx.id === page) { ctx.id = id; delete ctx.forkOf; }
     for (const [k, l] of [...stamps]) if (k.endsWith(`|${page}`)) { const to = `${k.slice(0, -page.length)}${id}`; stamps.delete(k); stamps.set(to, [...(stamps.get(to) || []), ...l].sort((a, b) => a - b)); }   // (its calls of today count on)
@@ -915,7 +915,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   }
   /** ONE PROPOSAL: the FROZEN request (what the user's Approve runs), the policy, the agent's note; the oldest
    *  beyond PROPOSALS_KEEP that ended over an hour ago are dropped. The caller saves + tells the owner. */
-  function fileProposal(ctx, cred, c, req, { cls, sensitive, note = null, why, extra = {}, id = newId(), bodyFile = null, at = now() }) {   // `at`: when its conversation asked, under the id it had then (row B-8e40)
+  function fileProposal(ctx, cred, c, req, { cls, sensitive, note = null, why, extra = {}, id, bodyFile = null, at }) {   // `at`: when its conversation asked, under the id it had then (row B-8e40)
     const fz = F.freeze(req);
     const frozen = bodyFile && req.body ? { ...fz, body: null, bodyFile, bodyFacts: rawFacts(req.headers, req.body) } : fz;   // r5729: the body is its own file
     // r5730 / r5731 (lane bl-proposals): the line's words through the registry's contract — the KIND's own describer (its api row's
@@ -1104,7 +1104,8 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     if (tierNow(ctx, cred).tier === 'none') return { ...noTier(ctx, { ran }), ...(ran ? { started: true, ...(r.ended ? { ended: r.ended } : {}), withheld: true } : {}), ...(owed || {}) };
     return { ...r, ...(owed || {}), touch: { ...touch, ...(trusted.trust ? { trust: 'write-all' } : {}) } };
   }
-  async function call(ctx, input = {}, cameAt = now()) {   // row B-8e40: the caller has the id it came with as of NOW; a change may land in any wait below
+  async function call(ctx, input = {}, cameAt = null) {
+    if (cameAt === null) cameAt = now();   // row B-8e40: the caller has the id it came with as of NOW; a change may land in any wait below. (Never as a default above: the census of who reads a vendor's body, test-vendor-whitelist §14, sees no function whose parameter list holds a call)
     const cred = String(input.cred || '');
     { const pz = pausedOf(cred); if (pz) return { ok: false, code: 'store-blocked', error: pz.error }; }
     const line = (req, extra, o) => audit(cred, F.auditLine({ at: now(), principal: ctx, conv: ctx.id, cred, req, ...extra }), o);
@@ -1126,8 +1127,8 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     // the asking conversation's mode (src/mode-reach.js, asked by the agent's route), where the tool says it saves the answer in a file: refused by name before the budget, a card and the vendor
     { const no = input.saves === true && typeof input.modeSays === 'function' ? input.modeSays({ here: 'saves' }) : null; if (no) { line(req, { verdict: 'refused', code: no.code }); return { ok: false, code: no.code, error: no.error }; } }
     const cls = F.classOf(c, req), sensitive = F.sensitiveOf(c, req), shape = F.shapeOf(req);
-    const shapes = shapesOf(ctx, cred, cameAt);
-    const vd = F.verdict({ tier: tr.tier, cls, sensitive, shape, shapes, method: F.listJudged(c, req) ? req.method : null });   // 主开发 r11562 / r11624 V1: a call its row's LIST judged says where the reads are listed
+    const judged = (tier) => F.verdict({ tier, cls, sensitive, shape, shapes: shapesOf(ctx, cred, cameAt), method: F.listJudged(c, req) ? req.method : null });   // row B-0b74: ONE judgement for the two looks, here and before it goes out (`stands`): a rule that stood in one alone would have it judged again without end
+    const vd = judged(tr.tier);   // 主开发 r11562 / r11624 V1: a call its row's LIST judged says where the reads are listed
     const touch = { op: 'api', adapterId: cred, title: `${req.method} ${req.path}`, kind: c.kind };
     // B-3774 (b) (主开发 r7855): THE STREAMED READ — asked by the agent (`stream: true`), judged as every read; refused BY NAME for a write
     // (a call that writes never streams), for a read the judge would propose (never filed as a proposal), and when the person's size
@@ -1182,7 +1183,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     }
     const g = c.gate();
     if (g) { line(req, { verdict: 'refused', code: 'api_budget' }); return { ...g, code: 'api_budget', touch }; }
-    const stands = () => { const x = F.verdict({ tier: tierNow(ctx, cred).tier, cls, sensitive, shape, shapes: shapesOf(ctx, cred, cameAt) }); return x.ok && (x.action !== 'propose' || (!!underHour && !!WIN.live(eng().apiEntryOf(cred, ctx), underHour.cls, now()))); };
+    const stands = () => { const x = judged(tierNow(ctx, cred).tier); return x.ok && (x.action !== 'propose' || (!!underHour && !!WIN.live(eng().apiEntryOf(cred, ctx), underHour.cls, now()))); };
     const stamped = now(); stamps.set(`${cred}|${ctx.id}`, [...bs.stamps, stamped]);
     const callAt = Date.now();   // G6: the call's own deadline is this instant + F.TIMEOUT_MS (the vendor fetch's)
     // r8348: the stream carries the hub's own session key (the orphans' judge) and the asking call's stop
@@ -1229,7 +1230,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   const wordKey = (s, who) => JSON.stringify([s.cred, s.shape, saidTo(s).kind, who.id || null, who.id ? null : saidTo(s).id, ...(who.unread ? [s.id] : [])]);
   const wordsShown = (cred, who) => {
     const lines = new Map(), of = state.shapes.filter((s) => s.cred === cred && !s.revoked);
-    for (const s of [...of.filter((x) => x.keptHeld === true), ...of.filter((x) => x.keptHeld !== true)]) { const w = who.get(s); lines.set(wordKey(s, w), shownPrincipal(w.id ? underNow(s, w) : { ...s, unsaid: w.unread ? 'unread' : 'not-shown' })); }   // (of two the one that has effect)
+    for (const s of [...of.filter((x) => x.keptHeld === true), ...of.filter((x) => x.keptHeld !== true)]) { const w = who.get(s); lines.set(wordKey(s, w), shownPrincipal({ ...(w.id ? underNow(s, w) : { ...s, unsaid: w.unread ? 'unread' : 'not-shown' }), owes: undefined })); }   // (of two the one that has effect; what is noted on it is the hub's own)
     return [...lines.values()];
   };
   /** row B-46db: a call that waits stands to be read however many came after it, and one that ended until its cards have told it; its status as
@@ -1304,7 +1305,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   const heldTierUnknown = (ctx, cred) => (ctx.groupsUnreadable === true && groupDecides(cred)) || waitsOn(tierNow(ctx, cred));
   /** the tier rule a kept «always allow» shape answers — setTiers' prune and the lift's (r3005). Row B-0b74: judged by the id its conversation has now (`mark.holders`: holdersNow). Not known just now: nothing ends on it;
    *  what the id it was said under holds, and whom the write that asks took an access from (`mark.taken`), is noted for the list to judge (`owe`). Never shown: it lets nothing run, and stays for the person to take away */
-  let wordsOwed = false, liftOwed = false;
+  let startOwed = true, liftOwed = false;   // what is owed to the words as soon as the list is known (offNames): each start judges them once, for what the hub before it found while it knew nobody's name it could not always write down; and words that read before that are judged once more
   const takenHeld = [];   // …and by a Save while the file of the words itself could not be read: noted on them as it reads (`lifted`; `own`: who had a row by name then). In memory
   /** …whom a Save of one account's access took it from (row B-0b74): the ids of the conversations it names, and null for a Task Group or every agent (whoever has moved by then may be one of those: dated behind the write). A row made less than Read + write, or held to «this group only»; an
    *  exception that was not there */
@@ -1318,7 +1319,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     if (!heldNow && s.keptHeld === true) return false;
     const who = mark.holders.get(s); if (!who.id && !who.unread) return true;
     const sc = shapeCtx(who.id ? underNow(s, who) : s), t = tierNow(sc, cred);
-    if (who.unread) { wordsOwed = mark.stamped = true; if (!(KEEP.includes(t.tier) || (waitsOn(t) && KEEP.includes(t.waits)))) oweNow(s); for (const o of mark.taken || []) owe(s, o.id, o.at, true); return true; }
+    if (who.unread) { mark.stamped = true; if (!(KEEP.includes(t.tier) || (waitsOn(t) && KEEP.includes(t.waits)))) oweNow(s); for (const o of mark.taken || []) owe(s, o.id, o.at, true); return true; }
     if (KEEP.includes(t.tier) || (!heldNow && waitsOn(t) && KEEP.includes(t.waits))) return true;   // row B-96a4: never ended on what is not known — while the row that waits would still hold it; its conversation's own next call, or the next change, judges it
     if (heldNow && sc.groupsUnreadable === true && groupDecides(cred, KEEP)) { if (s.keptHeld !== true) { s.keptHeld = true; mark.stamped = true; } return true; }
     return false;
@@ -1725,7 +1726,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
       if (s.revoked) return true;
       if (s.keptHeld === true) return false;   // the delta read: a shape kept on an unknown ends at the store's read
       if (!groupDecides(s.cred)) return true;
-      const who = holders.get(s); if (who.unread) wordsOwed = true; else if (!who.id) return true;   // row B-0b74: judged by the id its conversation has now, never ended on one that is not known (below)
+      const who = holders.get(s); if (!who.id && !who.unread) return true;   // row B-0b74: judged by the id its conversation has now, never ended on one that is not known (below)
       const sc = shapeCtx(who.id ? underNow(s, who) : s);
       if (sc.groupsUnreadable === true || sc.inheritedGroups === null) return true;
       let t; try { t = e.apiTierFor(sc, s.cred); } catch { return true; }
@@ -1742,8 +1743,9 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   let askersSaid = '';
   const offNames = whenNames(() => {
     settleWords();   // (row B-0b74: a note, or half a Revoke, may be from before this start)
-    if ((wordsOwed || liftOwed) && !hold.held() && ![...holdersNow(state.shapes).values()].some((w) => w.unread)) {   // row B-0b74: a tier was judged while nobody could say whose the kept words are
-      const n = state.shapes.length; if (liftOwed) judgeWords(); judgeByGroups(); wordsOwed = liftOwed = false; if (state.shapes.length !== n) notifyOwner([]);
+    if ((startOwed || liftOwed) && !hold.held() && ![...holdersNow(state.shapes).values()].some((w) => w.unread)) {   // row B-0b74: a tier was judged while nobody could say whose the kept words are
+      const n = state.shapes.length; if (liftOwed) judgeWords(); if (state.shapes.length !== n) notifyOwner([]);
+      judgeByGroups(); startOwed = liftOwed = false;   // (it tells the pages itself)
     }
     const list = Object.values(state.proposals), who = askersNow(list); if (who.some((w) => w.unread)) return;
     const moved = list.filter((p, i) => who[i].id && who[i].id !== p.conv), said = list.flatMap((p, i) => (who[i].id && who[i].id !== p.conv ? [`${p.id} ${who[i].id}`] : [])).join();

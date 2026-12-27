@@ -37,9 +37,11 @@
 //   ⑫ A LONG BODY ON A PHONE (row B-46db): a call's item and its card, each fold opened with a press: the whole body stands in a fold of its
 //      own, read once when it is opened, in the item as on the card; the item in the For you list of a desktop the same, in one scrolling box
 //      (RED CONTROL: the detail's own bound left on it)
+//   ⑬ A KEPT «ALWAYS» THAT LETS NOTHING RUN (row B-0b74), because nobody can say whose it is: its two sentences in the dialog, for the moment and for good, at 390, 768 and 1280 px, en and zh: each line's words inside the
+//      dialog and clear of its Revoke (RED CONTROL: the same lines not let wrap)
 // PNGs (for the owner): $API_CHROME_SHOTS, or a folder of this suite's under $VS_UI_SHOTS_DIR (the kit's --shots), else the scratch dir:
 // api-dialog-zh.png, api-card-chat-zh.png, api-card-phone-zh.png, foryou-api-row-zh.png (the For-you row: the card's title, the call folded),
-// api-card-longest-phone-zh.png + foryou-longest-phone-zh.png (⑪), foryou-long-body-phone-zh.png + api-card-long-body-phone-zh.png + foryou-long-body-desktop-zh.png (⑫). Run: node scripts/test-channel-api-chrome.mjs
+// api-card-longest-phone-zh.png + foryou-longest-phone-zh.png (⑪), foryou-long-body-phone-zh.png + api-card-long-body-phone-zh.png + foryou-long-body-desktop-zh.png (⑫), api-word-unsaid-<390|768|1280>-<en|zh>.png (⑬). Run: node scripts/test-channel-api-chrome.mjs
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -394,6 +396,28 @@ const d10 = await dialogOf(p10);
 ok(gateOf(d10) && gateOf(d10.note) && d10.noteRight <= d10.vw + 0.5, `390 px: the 完全信任 row and its note fit (note right ${d10 && Math.round(d10.noteRight)} ≤ ${d10 && d10.vw})`, d10);
 ok(verdictOf(await p10.shot('dialog-phone.png', '#chan-api-dialog .modal-content, #chan-api-dialog > *')), 'dialog-phone.png');
 p10.close();
+{ // ⑬ the two marks are put into the answer on its way to the page (how the hub comes to them: test-api-call-follows-conversation ⑪); what is judged here is how they are drawn
+  const line13 = (id, call, more = {}) => ({ id, shape: `POST slack.com/api/${call}`, principal: `agent:${sid}`, principalName: 'api-agent', ...more }), WORDS = [line13('w-1', 'reactions.add'), line13('w-2', 'chat.postMessage', { unsaid: 'unread' }), line13('w-3', 'conversations.setTopic', { unsaid: 'not-shown' })];
+  const SAYS = { en: ['Paused: VibeSpace cannot tell right now which conversation this belongs to. It looks again in a few minutes.', 'Not in use any more: VibeSpace cannot tell which conversation this belongs to now, so such a call asks you again.'], zh: ['已暂停：VibeSpace 现在分不清这条属于哪个对话，几分钟后会自动再查一次。', '已失效：VibeSpace 分不清这条现在属于哪个对话，遇到这样的调用会重新问你。'] };
+  const DRAWN = `(() => { const d = document.getElementById('chan-api-dialog'); if (!d) { const row = document.querySelector('.chat-channel-touches .chat-channel-touch'); if (row) row.click(); return null; } const rows = [...d.querySelectorAll('.chan-api-shape')]; if (rows.length !== 3) return null; rows[1].scrollIntoView({ block: 'center' });
+    const ink = (e) => { const g = document.createRange(); g.selectNodeContents(e); return [...g.getClientRects()].filter((b) => b.width > 0); }, over = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+    const at = rows.map((r) => ({ ink: [...r.querySelectorAll('code, span')].flatMap(ink), press: r.querySelector('button').getBoundingClientRect(), box: r.getBoundingClientRect() })), room = rows[0].parentElement.getBoundingClientRect(), right = Math.min(room.right, innerWidth) + 0.5;
+    return { said: rows.map((r) => r.querySelector('span').textContent), fits: at.every((r) => r.ink.length > 1 && [...r.ink, r.press].every((b) => b.left >= room.left - 0.5 && b.right <= right)), clear: at.every((r, i) => r.ink.every((b) => !over(b, r.press)) && (!i || r.box.top >= at[i - 1].box.bottom - 0.5)), vw: innerWidth }; })()`;
+  for (const [width, height, touch] of [[390, 844, true], [768, 1024, true], [1280, 860, false]]) for (const lang of ['en', 'zh']) {
+    const p = await newPage({ lang, width, height, touch });
+    await p.evaljs(`(() => { const f = window.fetch; window.fetch = async (u, ...a) => { const r = await f(u, ...a); if (!/\\/api\\/channels\\/api$/.test(String((u && u.url) || u))) return r; const j = await r.json(); for (const c of j.creds || []) if (c.id === ${JSON.stringify(credId)}) c.shapes = ${JSON.stringify(WORDS)}; return new Response(JSON.stringify(j), { status: r.status, headers: { 'Content-Type': 'application/json' } }); }; return true; })()`);
+    await openChat(p);
+    const g = await until(() => p.evaljs(DRAWN), 20000);
+    ok(gateOf(g) && !g.said[0].includes('VibeSpace') && g.said[1].endsWith(` · ${SAYS[lang][0]}`) && g.said[2].endsWith(` · ${SAYS[lang][1]}`) && g.vw === width, `⑬ ${width} px, ${lang}: one line in use, one paused, one not in use any more, each in its whole sentence`, g);
+    ok(gateOf(g) && verdictOf(g.fits) && verdictOf(g.clear), `⑬ ${width} px, ${lang}: every word stands inside the dialog and clear of its Revoke`, g);
+    ok(verdictOf(await p.shot(`api-word-unsaid-${width}-${lang}.png`, '#chan-api-dialog .modal-content, #chan-api-dialog > *')), `api-word-unsaid-${width}-${lang}.png`);
+    if (width === 390 && lang === 'en') {
+      await p.evaljs(`(() => { const s = document.createElement('style'); s.textContent = '#chan-api-dialog .chan-api-shape, #chan-api-dialog .chan-api-shape * { flex-wrap: nowrap !important; white-space: nowrap !important; flex-shrink: 0 !important; }'; document.head.append(s); return true; })()`);
+      const b = await p.evaljs(DRAWN); ok(gateOf(b) && b.fits === false, '⑬ RED CONTROL: lines that may not wrap run out of the dialog', b);
+    }
+    p.close();
+  }
+}
 { // row B-708a: ANOTHER DEVICE TAKES RIGHTS AWAY WHILE THE DIALOG STANDS OPEN — the agent goes from 完全信任 to «read + write, ask each», All agents go; the person had set a number of calls
   const pC = await newPage({ lang: 'zh' });
   await openChat(pC);

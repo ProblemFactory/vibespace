@@ -1672,6 +1672,10 @@ console.log('§14 the Channels raw API: ONE fetch site, the host table, the gran
     refreshMount: 'a storage mount\'s token endpoint answer (its own refresh, JSON) — the token kept in memory only',
   });
   const readersOf = (src) => { const out = new Set(); for (const m of src.matchAll(/(?:^|\n)  (?:async )?function (\w+)\([^)]*\) \{[\s\S]*?\n  \}(?=\n)/g)) if (/\b\w+\.(?:body\.getReader|arrayBuffer|text|json|blob)\(/.test(m[0])) out.add(m[1]); return out; };
+  // …and it sees EVERY function of that depth (row B-0b74): a parameter list that holds a call (`at = now()`) hides the whole function from the pattern above, its body with it
+  const hiddenOf = (src) => { const seen = new Set([...src.matchAll(/\n  (?:async )?function (\w+)\([^)]*\) \{/g)].map((m) => m[1])); return [...src.matchAll(/\n  (?:async )?function (\w+)\(/g)].map((m) => m[1]).filter((f) => !seen.has(f)); };
+  const CALL_HEAD = 'async function call(ctx, input = {}, cameAt = null) {', hidden = src0.replace(CALL_HEAD, CALL_HEAD.replace('null', 'now()'));
+  ok(hiddenOf(src0).length === 0, '§14 …and no function of that file is hidden from that reader', hiddenOf(src0)); ok(gateOf(hidden !== src0) && hiddenOf(hidden).join() === 'call', '§14 CONTROL: a copy whose `call` takes a default that is a call is named', hiddenOf(hidden));
   const readers0 = readersOf(src0), unnamed = [...readers0].filter((f) => !BODY_READERS[f]), unread = Object.keys(BODY_READERS).filter((f) => !readers0.has(f));
   ok(unnamed.length === 0 && unread.length === 0, `§14 the one fetch site's BODY READERS are named, each with its bound (${[...readers0].join(', ')})`, { unnamed, unread });
   const plantedReader = src0.replace("    if (res.status === 429) c.rateLimited(Number(res.headers.get('retry-after')) || 30);\n", "    if (res.status === 429) c.rateLimited(Number(res.headers.get('retry-after')) || 30);\n    if (res.status === 299) await res.text();\n");
