@@ -291,7 +291,7 @@ console.log('— ⑥b A COPY THAT WAS SERVED UNDER ITS WINDOW\'S NAME (row B-f7b
     x.again = async () => { w.active.delete('f'); w.open('f', { shows: next, more: { _forkSourceId: src, _begunId: next, _copyOwn: fromRecord(w.kept.get('cw-f') || {})._copyOwn } }); await x.pass(); };
     return x;
   };
-  const end = (x) => [x.given(), x.out(), x.did.waits.join()], went = async (tag, o, how) => { const x = await served(tag, o); await x.told(how); return end(x); };
+  const end = (x) => [x.given(), x.out(), x.did.waits.join()], went = async (tag, o, how, then = {}) => { const x = await served(tag, o); Object.assign(x.s, then); await x.told(how); return end(x); };   // (`then`: what became of that window since)
   const its = await served('goes-on'); await its.told(); const first = [...end(its), its.did.moves]; await its.pass(); await its.pass();
   const loud = await served('goes-on-red', { O: opsWith('=== true) COPY_KNOWN.add(s); }', '=== true) { } }', 'carried-at-each-pass') }); await loud.told(); await loud.pass();
   ok(same(first, ['its own', 'its own', `${PAGE} true`, 1]) && same(its.did, { api: 1, moves: 1, waits: [`${PAGE} true`] }) && its.w.said(/2 grants of its window's name go on/) === 1 && loud.did.api > 1, 'its own conversation is known, and began there: the key that was given to the copy is its own, what leaves the copy out leaves it out, its calls and what waits go along; asked once (RED: a copy that asks at each pass)', { first, did: its.did, loud: loud.did });
@@ -304,6 +304,10 @@ console.log('— ⑥b A COPY THAT WAS SERVED UNDER ITS WINDOW\'S NAME (row B-f7b
   // …nor does ONE THAT BEGAN ELSEWHERE SINCE: it is younger than this window, so its machine says that it began at or after it, and its program went on with it, which is not what a copy is started with
   const SINCE = { since: T0 + 60000, bornAt: T0 + 30000 }, elsewhere = await went('elsewhere', {}, SINCE), young = await went('elsewhere-red', { O: opsWith('claudeRun(s) && s._copyOwn === true ? addressableId(s)', 'claudeRun(s) && s._forkSourceId ? addressableId(s)', 'whatever-is-younger') }, SINCE);
   ok(same(elsewhere, older) && same(young, ['its own', 'its own', `${PAGE} true`]), 'a conversation that began in another terminal after this window was opened, brought back in it: it gets nothing either (RED: a copy that asks only whether it is younger than the window hands it the key)', { elsewhere, young });
+
+  // …nor does THE NEXT ONE OF A WINDOW THAT LET ONE GO, though it began there and its program was started with it: what stands under the window's name was said to the one before (row B-0b74: a kept «always allow» among it)
+  const LEFT = { _letGoThreads: [uuid()], _letGoAt: T0 }, second = await went('let-one-go', {}, {}, LEFT), handed = await went('let-one-go-red', { O: opsWith(' || goneOn(s) || inDoubt(s)) continue;', ' || inDoubt(s)) continue;', 'carried-to-the-next') }, {}, LEFT);
+  ok(same(second, older) && same(handed, ['its own', 'its own', `${PAGE} true`]), 'the next conversation of a window that let one go gets nothing of what was said under the window\'s name before (RED: a copy that does not ask whether the window let one go hands it the key, the calls and the words)', { second, handed });
 
   // …A RIGHT THAT WAS TAKEN BACK BETWEEN THE TWO MOMENTS: its id is known, whether it began there is not read yet, and the person takes the key back
   const between = async (tag, O) => { const x = await served(tag, { O }), t = Date.now; await x.told({ began: null }); const at = x.given(); x.takeBack(PAGE); x.m.says = () => ({ state: 'own', cid: x.next, since: null, began: true, openedAt: T0 }); try { Date.now = () => t() + 120000; await x.pass(); await x.pass(); } finally { Date.now = t; } return [at, x.given(), x.out(), x.s._begunId === x.next]; };

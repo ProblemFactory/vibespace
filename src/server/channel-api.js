@@ -205,7 +205,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   /** WHOSE A KEPT «ALWAYS ALLOW» IS (row B-0b74, 主开发 r18092): the conversation's it was said to, by the time it was said. The rule of a call that waits (askersNow, below), asked as it is used: it goes on with that
    *  conversation under each later id, and an earlier id, opened again, has what was said to it since. While the list of those changes cannot be read (the call is refused, `owner_unread`: nobody can be asked then), or where it does not show whose a word is (the person
    *  is asked), it is nobody's. A copy that waits for its own conversation, and a terminal that is nobody just now, ask under their page's name (`copyWaits`, `nobody`: src/agent-routes.js channelPrincipal), and what was said under that name was said to the conversation the page had before: they have none. Nor has an approved call of which nobody can say whose it is (`askerUnsaid`: askerCtx). `at`: when the caller came in, for its id is the one it had then */
-  const saidTo = (s) => { const pk = String(s.principal), i = pk.indexOf(':'); return { kind: pk.slice(0, i), id: pk.slice(i + 1), at: s.at }; };
+  const saidTo = (s) => { const pk = String(s.principal), i = pk.indexOf(':'); return { kind: pk.slice(0, i), id: pk.slice(i + 1), at: s.known || s.at }; };   // (`known`: since when it goes by that id, where it was said under a page's name: askerKnown)
   const holdersNow = (list) => { const who = SB.doersNow(namesNow, list.map(saidTo)); return new Map(list.map((s, i) => [s, who[i]])); };   // (all in one ask)
   const underNow = (s, who) => ({ ...s, principal: `${saidTo(s).kind}:${who.id}` });   // …the word under the id its conversation has now
   const wordsFor = (ctx, cred, at) => { settleWords(); const list = ctx.copyWaits === true || ctx.nobody === true || ctx.askerUnsaid === true ? [] : state.shapes.filter((s) => s.cred === cred && !s.revoked && saidTo(s).kind === ctx.kind); return { list, ...(list.length ? SB.doneBy(namesNow, String(ctx.id), at, list, saidTo) : { own: [], unread: false }) }; };
@@ -861,7 +861,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   function waitingOf(ctx, cred, at) { const w = SB.doneBy(namesNow, String(ctx.id), at, pending().filter((p) => p.cred === cred), askedBy); return w.unread ? { n: 0, no: SB.notShownOwn('unread', 'nothing was filed and nothing ran') } : { n: w.own.length }; }
   /** the recorded asker as its access is judged: its rows moved to the id it has now. Where that is not known or not shown, by the id it was filed under: a «no access» is then no answer (`askerUnsaid`), and what a
    *  press would GIVE (a call allowed always, an hour, a new card) is given to nobody: that id may be another conversation's by now, and so may the words that are kept for it (`askerUnsaid`) */
-  const askerCtx = (p) => { const who = askerNow(p), moved = !!who.id && who.id !== p.conv; return { ...judgedCtx(moved ? { ...p.principal, id: who.id } : p.principal), ...(p.fromNobody === true ? { nobody: true } : {}), ...(who.id ? {} : { askerUnsaid: true }), ...(p.copyOf && !moved ? { forkOf: p.copyOf } : {}) }; };   // row B-f7b2: + whose copy it is, until it has an id of its own · row B-0b74: + that it was nobody's when it was asked
+  const askerCtx = (p) => { const who = askerNow(p), moved = !!who.id && who.id !== p.conv; return { ...judgedCtx(moved ? { ...p.principal, id: who.id } : p.principal), ...(p.fromNobody === true && !p.known ? { nobody: true } : {}), ...(who.id ? {} : { askerUnsaid: true }), ...(p.copyOf && !moved ? { forkOf: p.copyOf } : {}) }; };   // row B-f7b2: + whose copy it is, until it has an id of its own · row B-0b74: + that it was nobody's when it was asked, until its own is known
   const ASKER_UNSHOWN_WORDS = 'This was asked under an id its conversation may no longer have, and nothing shows which one it has now — nothing ran; the card stays. Reject it and let the agent ask again';
   const askerUnsaid = (p) => { const who = askerNow(p); return who.id ? null : who.unread ? { ok: false, code: 'groups_unreadable', error: HELD_TIER_WORDS } : { ok: false, code: 'owner_not_shown', error: ASKER_UNSHOWN_WORDS }; };
   /** row B-f7b2: A COPY THAT WAS SERVED UNDER ITS WINDOW'S NAME HAS ITS OWN CONVERSATION AFTER ALL (src/server/window-standing.js copyKnown). No list says what a window's name became, so its filed calls say it themselves:
@@ -870,14 +870,15 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   function askerKnown(page, id, first = null) {
     if (hold.held() || (first && !first())) return false;
     // …and what is ON ITS WAY goes by that id from this turn on: a command that runs, a call whose answer is awaited. Its access has moved, so by the earlier name it would be ended, or its answer withheld, as of one that was taken back
-    for (const ctx of [...asking, ...[...directRuns].map((e) => e.ctx)]) if (ctx && ctx.kind === 'agent' && ctx.id === page) { ctx.id = id; delete ctx.forkOf; }
+    for (const ctx of [...asking, ...[...directRuns].map((e) => e.ctx)]) if (ctx && ctx.kind === 'agent' && ctx.id === page) { ctx.id = id; delete ctx.forkOf; delete ctx.nobody; }   // (…and it is nobody's no more: row B-0b74)
     for (const [k, l] of [...stamps]) if (k.endsWith(`|${page}`)) { const to = `${k.slice(0, -page.length)}${id}`; stamps.delete(k); stamps.set(to, [...(stamps.get(to) || []), ...l].sort((a, b) => a - b)); }   // (its calls of today count on)
     for (const [k, v] of [...hourRan]) if (k.includes(`|${page}|`)) { hourRan.delete(k); hourRan.set(k.replace(`|${page}|`, () => `|${id}|`), v); }   // (and those of an hour that was given it)
     const at = now(), calls = Object.values(state.proposals).filter((p) => p.conv === page && !p.known), files = Object.values(state.kept).filter((e) => e && e.conv === page && !e.known), always = state.shapes.filter((s) => s.principal === `agent:${page}`);
     for (const p of calls) p.known = { id, at };
     for (const e of files) e.known = id;   // (a file kept for it lies where it lay: `conv`)
-    const has = always.filter((s) => state.shapes.some((x) => x.principal === `agent:${id}` && x.cred === s.cred && x.shape === s.shape && x.keptHeld !== true));   // (…given to it by its own name meanwhile: one is left, so whoever takes that back has taken it back)
-    state.shapes = state.shapes.filter((s) => !has.includes(s)); for (const s of always) if (!has.includes(s)) { s.principal = `agent:${id}`; delete s.copyOf; }
+    // …and what was allowed always, with what was noted on it while the list could not be read (`owes`), a Revoke among it. Asked of the list by the time of this naming (`known`), for the one that had that id before is another; its own time stays, for a Revoke is compared with that.
+    // Given to it by its own name too, the two are one word: one line, and one Revoke (wordKey). Nobody asks this for the next conversation of a terminal that let one go: what stands under its name was said to that one (conversation-ops.js `copiesKnown`)
+    for (const s of always) { s.principal = `agent:${id}`; delete s.copyOf; s.known = at; for (const o of s.owes || []) if (o.id === page) { o.id = id; o.at = at; } }
     if (calls.length || files.length || always.length) { save(); notifyOwner(calls.map((p) => p.id)); }
     return true;
   }
@@ -1230,7 +1231,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
   const wordKey = (s, who) => JSON.stringify([s.cred, s.shape, saidTo(s).kind, who.id || null, who.id ? null : saidTo(s).id, ...(who.unread ? [s.id] : [])]);
   const wordsShown = (cred, who) => {
     const lines = new Map(), of = state.shapes.filter((s) => s.cred === cred && !s.revoked);
-    for (const s of [...of.filter((x) => x.keptHeld === true), ...of.filter((x) => x.keptHeld !== true)]) { const w = who.get(s); lines.set(wordKey(s, w), shownPrincipal({ ...(w.id ? underNow(s, w) : { ...s, unsaid: w.unread ? 'unread' : 'not-shown' }), owes: undefined })); }   // (of two the one that has effect; what is noted on it is the hub's own)
+    for (const s of [...of.filter((x) => x.keptHeld === true), ...of.filter((x) => x.keptHeld !== true)]) { const w = who.get(s); lines.set(wordKey(s, w), shownPrincipal({ ...(w.id ? underNow(s, w) : { ...s, unsaid: w.unread ? 'unread' : 'not-shown' }), owes: undefined, known: undefined })); }   // (of two the one that has effect; what is noted on it is the hub's own)
     return [...lines.values()];
   };
   /** row B-46db: a call that waits stands to be read however many came after it, and one that ended until its cards have told it; its status as
