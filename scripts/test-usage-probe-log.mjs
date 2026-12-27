@@ -648,7 +648,7 @@ const L = require(path.join(REPO, 'src/server/usage-probe-log.js'));
         // a row written before this rule holds that machine's own time, two hours ahead: it is no word against a true reading
         const STORED = [{ row: { ...stamped(PAT + LEAD, 0.88), source: 'remote-statusline' }, file: stamped(PAT) }], gaveWay = await clocked(usageMod, 'k5i', STORED, { lead: 0 });
         ok('§5 ④k B-8119: a row stored with a time ahead gives way to the machine\'s next reading', gaveWay.rows === '27@0 8@0', JSON.stringify(gaveWay));
-        const bl = await clocked(routes('let prev = quotaModel.reclocked(usageWrite.readCacheObject(USAGE_CACHE_DIR, hkey), { over: now, to: j.fetchedAt - 1 }), kept = null;', 'let prev = usageWrite.readCacheObject(USAGE_CACHE_DIR, hkey), kept = null;', 'the row\'s own time ahead believed', 'believed'), 'k5j', STORED, { lead: 0 });
+        const bl = await clocked(routes('let prev = quotaModel.reclocked(usageWrite.baseOf(USAGE_CACHE_DIR, hkey), { over: now, to: j.fetchedAt - 1 }), kept = null;', 'let prev = usageWrite.baseOf(USAGE_CACHE_DIR, hkey), kept = null;', 'the row\'s own time ahead believed', 'believed'), 'k5j', STORED, { lead: 0 });
         ok('RED control: believed, it keeps every true reading out till its time has come', bl.rows === '88@120 8@120', JSON.stringify(bl));
         const UWR = path.join(REPO, 'src/usage-cache-write.js'), overStored = (UW, tag) => {   // the writer's half: a producer that spreads such a row and states the five hours alone
           const f = path.join(cacheDir, `host-box-${tag}.json`), row = { ...STORED[0].row, scopedFetchedAt: PAT + LEAD }; fs.writeFileSync(f, JSON.stringify(row));

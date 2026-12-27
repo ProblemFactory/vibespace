@@ -240,6 +240,13 @@ export function refreshAnswerWords(r, { t = id, name = null, doorWords = null } 
   return { text: t(REFRESH_WORDS[key], { name: who, ...s }), type: REFRESH_NOT_A_FAILURE.has(code) ? null : 'error', door: code === 'relogin' ? 'relogin' : null };
 }
 
+/** B-574d U2a (主开发 r18497): A REFRESH THAT READ THE ACCOUNT AND WHOSE READING THE DISK REFUSED (`unsaved`, the disk's code, beside `success`): VibeSpace goes by
+ *  the reading, and a restart before it is written forgets it. PURE → { text, type: 'error' } | null (it is saved, or nothing was read) */
+export function refreshUnsavedWords(r, { t = id, name = null } = {}) {
+  if (!r || !r.success || typeof r.unsaved !== 'string' || !r.unsaved) return null;
+  return { text: t('{name} was read, but its reading is not saved yet: the storage did not write it (it is slow or failing). VibeSpace goes by it and writes it when the storage can; a restart before then loses it.', { name: String(name || t('this account')).slice(0, 80) }), type: 'error' };
+}
+
 /** A LANE OLDER THAN ITS SIBLINGS SAYS SO ON ITSELF (L3): its reading `readAt` is more than STALE_LANE_MS older than the
  *  freshest lane of the same account → its age in short words, else ''. */
 export const STALE_LANE_MS = 30 * 60e3;

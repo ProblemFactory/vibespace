@@ -308,6 +308,7 @@ async function heldLeg(mod) {
   ok(!!(ans.usageFolder && ans.usageFolder.held === true && ans.usageFolder.asOf === asOf && ans.accounts && ans.accounts[w.ids[0]] && ans.accounts[w.ids[0]].fetchedAt === NOW - 600e3), `⑤ a held folder: GET /api/usage answers the kept readings and says held, as of the last reply (${JSON.stringify(ans.usageFolder)})`);
   const meter = fs.readFileSync(path.join(REPO, 'src/lib/usage-meter.js'), 'utf8');
   ok(!!(meter.includes("this._usageFolder = data?.usageFolder || null;") && meter.includes("this._usageFolder && this._usageFolder.held ?") && meter.includes("t('⚠ The usage folder is not answering: the readings shown are as of {ago}.', { ago: agoText(this._usageFolder.asOf) })")), '⑤ PIN: the usage popup reads the answer\'s usageFolder and draws its sentence when held, with the readings\' age');
+  ok(ans.usageFolder.unsaved === null, '⑤ …and nothing waits to be saved in it', ans.usageFolder);
 }
 async function unreadableLeg(mod) {
   const dir = fs.mkdtempSync(path.join(ROOT, 'bad-'));

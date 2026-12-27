@@ -219,7 +219,7 @@ const limitsIn = (raw) => !!(raw && raw.rate_limits && Array.isArray(raw.rate_li
  */
 function writeOldAnswer({ cacheDir, key, reading, at = 0, unsure = false, nowMs = Date.now() }) {
   let file = null;
-  try { file = usageWrite.readCacheObject(cacheDir, key); } catch { return { kind: 'unsure', at: 0 }; }   // its file cannot be read now: nothing goes over it
+  try { file = usageWrite.baseOf(cacheDir, key); } catch { return { kind: 'unsure', at: 0 }; }   // the look the first write below stands on (B-574d U2a); its file cannot be read now: nothing goes over it
   const times = !reading ? {} : at ? Object.fromEntries(Object.keys(windowsOf(reading)).map((id) => [id, at])) : laterThan(reading, file, nowMs);
   for (const when of [...new Set(Object.values(times))].sort((a, b) => a - b)) {
     const obj = { ...(file || {}), source: reading.source, fetchedAt: when };

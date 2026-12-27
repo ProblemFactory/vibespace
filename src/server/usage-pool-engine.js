@@ -1742,8 +1742,7 @@ function resolveUsageKey(session) {
 /** → the writer's own answer (usage-cache-write.js writeCacheObject) */
 function writeUsageCacheForKey(key, parsed, { producer = null } = {}) {
   try {
-    const f = path.join(USAGE_CACHE_DIR, key.replace(/[^\w.-]/g, '_') + '.json');
-    let prev = {}; try { prev = usageWrite.readCacheJson(f) || {}; } catch {}
+    let prev = {}; try { prev = usageWrite.baseOf(USAGE_CACHE_DIR, key) || {}; } catch {}   // the look this write stands on (B-574d U2a)
     const merged = { ...prev, ...parsed };
     // PROVENANCE IS NOT PRESERVED (2026-09-07 r2, reproduced): `corroborated`
     // is a verdict about ONE write — did the OTel observation agree with the

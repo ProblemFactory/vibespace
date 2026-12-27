@@ -14,7 +14,8 @@
  *  - THE HUB'S OWN WRITE replaces its entry at once (src/usage-cache-write.js atomicWrite → `noteWritten`), also during a read
  *    in flight (it stands over what that read saw).
  *  - A REFRESH THAT FAILS (the folder not replying, or answering an error) keeps the last reply and SAYS its age: `state()`
- *    answers { asOf, ageMs, held, since, error } — a held read is never an empty one. A refresh that has not replied is never
+ *    answers { asOf, ageMs, held, since, error, unsaved } — a held read is never an empty one, and `unsaved` { count, since, code } | null says how many
+ *    texts the disk refuses. A refresh that has not replied is never
  *    stacked: at most one is in flight.
  *  - ONE FILE WHOSE READ DOES NOT COME BACK HOLDS NO OTHER (B-54e3 c3a): four files are read at a time, each for CALL_MS at the most; past it the
  *    reply lands without it, its last text stands and grows older (`answer`'s age), and it is not asked again before that read returned.
@@ -288,7 +289,8 @@ function create(dir, { fsp = fs.promises, now = Date.now, everyMs = EVERY_MS, lo
     const t = now();
     const hung = !!inflight && t - startedAt >= everyMs;
     const held = !!failed || hung;
-    return { asOf: reply ? reply.at : null, ageMs: reply ? t - reply.at : null, held, since: held ? (heldSince != null ? heldSince : startedAt) : null, error: failed ? failed.code : (hung ? 'not-replying' : null) };
+    const no = [...unsaved().values()].sort((a, b) => a.since - b.since);
+    return { asOf: reply ? reply.at : null, ageMs: reply ? t - reply.at : null, held, since: held ? (heldSince != null ? heldSince : startedAt) : null, error: failed ? failed.code : (hung ? 'not-replying' : null), unsaved: no.length ? { count: no.length, since: no[0].since, code: no[0].code } : null };
   }
   const via = {
     readdir(d) { if (path.resolve(d) !== DIR) throw enoent(d); return reply ? [...reply.texts.keys()] : []; },

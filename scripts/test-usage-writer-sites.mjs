@@ -54,6 +54,7 @@ async function engineRoads() {
   Object.assign(sc.s, { _isStreaming: true, _turnState: 'running', _turnStartedAt: Date.now(), _lastRequestOutAt: Date.now() });
   const out = {}; quietly(() => sc.eng.recordRateLimitEvent(sc.s, said(0.31))); await sleep(5);   // the first of a turn finds whose it is
   out.report = callsOn(dir, () => sc.eng.recordRateLimitEvent(sc.s, said(0.32))).calls; await sleep(5);
+  out.press = callsOn(dir, () => sc.eng.writeUsageCacheForKey(sc.id.A, { fetchedAt: Date.now(), source: 'on-demand', fiveHour: { utilization: 0.33, resetsAt: FIVE }, sevenDay: { utilization: 0.3, resetsAt: WEEK } }, { producer: 'ev:made-up' })).calls; await sleep(5);
   out.met = callsOn(dir, () => sc.eng.recordRateLimitEvent(sc.s, met())).calls; await sleep(5);
   out.banner = callsOn(dir, () => sc.eng.markLimitBanner(sc.s, "You've hit your 5-hour limit · resets 3pm")).calls;
   return out;
@@ -78,7 +79,7 @@ async function planted(doors) {
 }
 // a road → [its calls, the writes among them, what it is]
 const ROADS = {
-  report: [3, 1, 'a turn\'s limit report'], met: [7, 1, 'a limit that is met, what the pool decides on it among them'], banner: [6, 1, 'its banner, the same'], codex: [3, 1, 'a Codex report'],
+  report: [3, 1, 'a turn\'s limit report'], press: [3, 1, 'a refresh that a running conversation answers'], met: [7, 1, 'a limit that is met, what the pool decides on it among them'], banner: [6, 1, 'its banner, the same'], codex: [3, 1, 'a Codex report'],
   one: [3, 1, 'the capture, an account with one file'], two: [6, 2, 'the same, with two files'], wall: [3, 1, 'a wall in an agent\'s stream'],
 };
 const CALLS = await allRoads(), counts = (c) => Object.fromEntries(Object.entries(c).map(([k, l]) => [k, l.length]));

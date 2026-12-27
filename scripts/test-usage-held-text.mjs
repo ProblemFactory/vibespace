@@ -11,6 +11,8 @@
 //   ⑤ torn bytes are kept aside and the held text goes in their place; a file that cannot be read is not written over
 //   ⑥ the two window files
 //   ⑦ PURE: what of a text enters (src/usage-other-writer.js)
+//   ⑧ what a person is told while a disk refuses: the REAL routes (src/usage-routes.js) with a made-up machine: each press's answer, its journal line and
+//     GET /api/usage say «not saved», the page has the words; a press looks at the file once a write. RED: a base read of its own
 // Run: node scripts/test-usage-held-text.mjs
 import { scratch } from './scratch.mjs';
 import fs from 'node:fs';
@@ -214,6 +216,42 @@ async function takenBack() {
   const mark = { kind: '5h', change: 'removed', at: t0 + 10, key: KEY }, gone = { ...held, spend: { made: 4 }, fiveHourAbsent: t0 + 10, windowChangeUnsaid: mark }, h5 = { ...held, fiveHour: { utilization: 0.2, resetsAt: FIVE, measuredAt: t0 } };
   const first = OW.enter(h5, gone, { now }), again = OW.enter({ ...h5 }, gone, { now, said: { ...mark } });
   ok(!first.obj.fiveHour && first.obj.fiveHourAbsent === t0 + 10 && OW.same(first.obj.windowChangeUnsaid, mark) && !again.obj.windowChangeUnsaid, '⑦ «no five-hour limit» enters by its own time, and a change that was said is not said again', { first: first.obj, again: again.obj });
+}
+
+// ── ⑧ WHAT A PERSON IS TOLD ──
+{
+  const w = world({ first: false }), data = path.dirname(w.dir), am = new (require(path.join(REPO, 'src/accounts.js')).AccountManager)({ dataDir: data }), id = am.createSubscription({ name: 'acct-made-up' }).id, at = {}, lines = [];
+  const app = { locals: {}, put() { }, delete() { }, use() { }, get: (p, ...h) => { at['GET ' + p] = h.pop(); }, post: (p, ...h) => { at['POST ' + p] = h.pop(); } };
+  const usage = (p) => ({ status: 200, body: J({ five_hour: { utilization: p, resets_at: new Date(FIVE * 1000).toISOString() }, seven_day: { utilization: 30, resets_at: new Date(WEEK * 1000).toISOString() } }) });
+  const heard = { fetchedAt: Date.now() - 5000, fiveHour: { utilization: 0.4, resetsAt: FIVE }, sevenDay: { utilization: 0.3, resetsAt: WEEK } };   // what the made-up machine's own tool left there
+  const hosts = { list: () => ['h1', 'h2', 'h3', 'h4'].map((h) => ({ id: h, name: h })), get: (h) => ({ id: h, name: `machine ${h}` }), device: async (h) => ({ quotaRefresh: async () => ({ usage: usage(41), ...(h === 'h1' ? {} : { passive: { __global__: heard } }) }) }) };
+  const said = (l, on) => { const o = [console.log, console.warn, console.error]; console.log = console.warn = console.error = (...a) => l.push(a.join(' ')); return Promise.resolve().then(on).finally(() => { [console.log, console.warn, console.error] = o; }); };
+  const timer = globalThis.setInterval; globalThis.setInterval = () => ({ unref() { }, ref() { } });   // no pass runs by itself here
+  try {
+    await said(lines, () => require(path.join(REPO, 'src/usage-routes.js')).setupUsage({ app, accounts: am, hosts, usageHistory: null, activeSessions: new Map(), serverSetting: () => undefined, ensureDir: (d) => fs.mkdirSync(d, { recursive: true }),
+      USAGE_CACHE_FILE: path.join(data, 'usage-cache.json'), USAGE_CACHE_DIR: w.dir, CODEX_SESSIONS_DIR: path.join(data, 'codex'), META_DIR: path.join(data, 'session-meta'), AVAILABLE_MODELS: [], BUFFERS_DIR: path.join(data, 'buffers'), CLAUDE_CMD: '/bin/false', onMemberReadingFresh: () => ({}),
+      probeUsageForAccountKey: async (key) => { const o = { fetchedAt: Date.now(), fiveHour: { utilization: 0.42, resetsAt: FIVE }, sevenDay: { utilization: 0.3, resetsAt: WEEK } }; W.writeCacheObject({ cacheDir: w.dir, key, obj: o, source: 'on-demand', backend: 'claude' }); return { parsed: o, target: key, identityVerified: true, sessionId: 'made-up' }; } }));
+  } finally { globalThis.setInterval = timer; }
+  const ask = (road, body) => said(lines, () => new Promise((r) => { const res = { status() { return res; }, set() { return res; }, setHeader() { }, json(b) { r(b); return res; } }; at[road]({ headers: {}, params: {}, query: {}, body, ip: '127.0.0.1', socket: {} }, res); }));
+  const press = (body) => ask('POST /api/usage/refresh', body), page = async () => (await ask('GET /api/usage')).usageFolder;
+  const clear = await page(); refusing(w, 'EROFS');
+  const a = { 'a machine\'s own sign-in': await press({ host: 'h1' }), 'an account held on it': await press({ host: 'h1', account: id }), 'an account of this hub': await press({ account: id }) };
+  ok(Object.values(a).every((r) => r.success === true && r.unsaved === 'EROFS'), '⑧ each press on a disk that refuses is answered: read, and not saved, by its code', a);
+  const line = lines.filter((l) => /⟳/.test(l)); ok(line.length === 1 && /5h 42 %.*— not saved yet \(EROFS\)$/.test(line[0]) && !line[0].includes(ROOT), '⑧ …and the press\'s journal line says it', line);
+  const st = await page(); ok(clear.unsaved === null && st.unsaved && st.unsaved.count === 3 && st.unsaved.code === 'EROFS' && Date.now() - st.unsaved.since < 60e3 && st.held === false, '⑧ GET /api/usage says how many and since when', { clear, st });
+  heals(); await said(lines, () => w.pass()); const back = await page(), h2 = await press({ host: 'h2' });
+  ok(back.unsaved === null && h2.success === true && !('unsaved' in h2) && fs.existsSync(path.join(w.dir, 'host-h1.json')) && fs.existsSync(path.join(w.dir, `host-h1-${id}.json`)), '⑧ the disk is back: they are written, and the next press says nothing of it', { back, h2 });
+  // what a press asks of the folder: a machine's own tool heard something newer (one write), and the press's own answer (another)
+  const counts = async (host) => { const seen = {}, was = {}; for (const n of ['readFileSync', 'writeFileSync', 'renameSync', 'mkdirSync', 'statSync', 'existsSync', 'readdirSync']) { was[n] = fs[n]; fs[n] = function (p, ...x) { if (String(p).startsWith(w.dir)) seen[n] = (seen[n] || 0) + 1; return was[n].call(this, p, ...x); }; } try { await press({ host }); } finally { Object.assign(fs, was); } return seen; };
+  const one = await counts('h3'); ok(J(one) === J({ readFileSync: 2, writeFileSync: 2, renameSync: 2 }), '⑧ a press on a machine whose own tool heard something newer: two writes, one look each, and the folder is not asked for', one);
+  const base = W.baseOf; W.baseOf = (d, k) => W.readCacheObject(d, k); try { const two = await counts('h4'); ok(two.readFileSync === 3, '⑧ RED: with a base read of its own the press looks once more', two); } finally { W.baseOf = base; }
+  // the page's words
+  const { refreshUnsavedWords } = await import(path.join(REPO, 'src/lib/account-wall-words.js')), text = (f) => fs.readFileSync(path.join(REPO, f), 'utf8'), UM = text('src/lib/usage-meter.js'), MA = text('src/lib/manage-agents.js');
+  const word = refreshUnsavedWords({ success: true, unsaved: 'EROFS' }, { name: 'Home' }), none = [{ success: true }, { error: 'x', unsaved: 'EROFS' }, { throttled: true }, null].map((r) => refreshUnsavedWords(r, { name: 'Home' }));
+  ok(!!word && /not saved yet/.test(word.text) && word.type === 'error' && none.every((x) => x === null), '⑧ the page\'s words for such an answer, and none for any other', { word, none });
+  const keys = [UM, text('src/lib/account-wall-words.js')].map((s) => /t\('([^']*not saved yet[^']*)'/.exec(s)?.[1]), dicts = await Promise.all(['zh', 'ja'].map(async (l) => (await import(path.join(REPO, `src/lib/i18n-${l}.js`))).default)), holes = (s) => (String(s).match(/\{\w+\}/g) || []).sort().join();
+  ok(keys.every((k) => k && dicts.every((d) => typeof d[k] === 'string' && d[k] !== k && holes(d[k]) === holes(k))), '⑧ …in the page\'s other languages, with the same places to fill', keys);
+  ok((UM.match(/refreshUnsavedWords\(/g) || []).length === 2 && (MA.match(/refreshUnsavedWords\(/g) || []).length === 3 && UM.includes('this._usageFolder && this._usageFolder.unsaved ?'), '⑧ PIN: the five presses say it, and the usage popup has its line');
 }
 heals(); Object.assign(fs, real, { statSync }); Object.assign(fs.promises, P);
 report();

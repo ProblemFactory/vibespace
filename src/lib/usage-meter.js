@@ -22,7 +22,7 @@ import { overageState, spendControlState } from '../spend-authorizer.js';
 // GPT-5.3-Codex-Spark model cap and `premium`, and the file on disk held the
 // Spark limit at 0 % while the plan limit — the one at 5 % — was gone.
 import * as quotaModel from '../quota-model.js';
-import { wallWords, outcomeText, laneWords, claimConfirmWords, staleLaneAge, markT, claimAnsweredWords, notOnDiskWords, claimAnswerAsksRead, refreshAnswerWords } from './account-wall-words.js'; // PURE (lane account-reset-door)
+import { wallWords, outcomeText, laneWords, claimConfirmWords, staleLaneAge, markT, claimAnsweredWords, notOnDiskWords, claimAnswerAsksRead, refreshAnswerWords, refreshUnsavedWords } from './account-wall-words.js'; // PURE (lane account-reset-door)
 import { showUnlock } from './vault-unlock.js'; // a vault wall's door: Unlock… in the toast itself
 import { openOatShapeDialog } from './oat-shape-dialog.js'; // lane oat-add-door: a token with no subscription type — the guided door, never a re-login
 
@@ -206,6 +206,7 @@ export function installUsageMeter(App, ctx = {}) {
       else if (rr.throttled && rr.reason === 'backoff') showToast(t('{name} was not read now: the vendor asked to wait until {time}', { name, time: rr.retryAt ? clockOf(rr.retryAt) : '?' }), { duration: 9000 });
       else if (rr.throttled) showToast(t('{name} was not read now: it was read less than a minute ago — read it again in {s} s', { name, s: rr.retryAt ? Math.max(1, Math.ceil((rr.retryAt - Date.now()) / 1000)) : 60 }), { duration: 9000 });
       if (rr && rr.error) { const w = refreshAnswerWords(rr, { t, name, doorWords: usageDoorWords }); showToast(w.text, { ...(w.type ? { type: w.type } : {}), duration: 9000, ...(w.door ? { action: this._wallDoorAction(w.door, key) } : {}) }); }   // r5; 主开发 r8244 (3): the route's code in the page's words, never its English: the refresh's own reason, said
+      { const u = refreshUnsavedWords(rr, { t, name }); if (u) showToast(u.text, { type: u.type, duration: 9000 }); }   // read, and not saved yet (B-574d U2a)
     }
     const data = await fetchJson('/api/usage');
     if (data) { this._applyUsage(data); this._renderUsage(); }
@@ -299,6 +300,7 @@ export function installUsageMeter(App, ctx = {}) {
     else if (r?.success && !silent && r.rung && r.identityVerified === false && r.why) {
       showToast(t('Quota refreshed via {rung} — identity not verified: {why}', { rung: r.rung === 'control' ? t('a live session') : t('this account\u2019s own /usage panel'), why: r.why }), { duration: 9000 });
     }
+    { const u = silent ? null : refreshUnsavedWords(r, { t, name: this._usageKeyName(target) }); if (u) showToast(u.text, { type: u.type, duration: 9000 }); }   // read, and not saved yet (B-574d U2a); a refresh nobody pressed leaves it to the popup's own line
     const data = await fetchJson('/api/usage');
     if (data) { this._applyUsage(data); this._renderUsage(); }
   },
@@ -764,6 +766,7 @@ export function installUsageMeter(App, ctx = {}) {
         </div>
       </div>${scopedSections.join('')}${outcomeNotes}
       ${this._usageFolder && this._usageFolder.held ? `<div class="usage-warn">${escHtml(this._usageFolder.asOf ? t('⚠ The usage folder is not answering: the readings shown are as of {ago}.', { ago: agoText(this._usageFolder.asOf) }) : t('⚠ The usage folder is not answering: no reading from it yet.'))}</div>` : ''}
+      ${this._usageFolder && this._usageFolder.unsaved ? `<div class="usage-warn">${escHtml(t('⚠ Usage readings not saved yet: {n} (since {ago}). The storage did not write them (it is slow or failing). VibeSpace goes by them and writes them when the storage can; a restart before then loses them.', { n: this._usageFolder.unsaved.count, ago: agoText(this._usageFolder.unsaved.since) }))}</div>` : ''}
       ${this._subSignedOut && showingGlobal ? `<div class="usage-warn">${this._subSignedOutCause === 'console'
         ? t('⚠ Subscription signed out (a Console login replaced it) — pies show its last-known quota. API-billed sessions never appear here.')
         : t('⚠ The machine’s own CLI login has no valid token (it sat idle until its refresh token expired — named/pooled accounts handle the sessions, so nothing refreshes it). This is NORMAL under pooling and needs no action; named accounts are unaffected. Do NOT run /logout to “clean it up” — on a multi-copy account that revokes the login everywhere. Run /login in a terminal only if you actually use the bare CLI login.')}</div>` : ''}

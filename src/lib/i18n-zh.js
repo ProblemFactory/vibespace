@@ -1713,6 +1713,7 @@ export default {
   "Updated {ago}": "更新于 {ago}",
   "⚠ The usage folder is not answering: the readings shown are as of {ago}.": "⚠ 用量文件夹没有响应：显示的读数截至 {ago}。",
   "⚠ The usage folder is not answering: no reading from it yet.": "⚠ 用量文件夹没有响应：还没有读到它的读数。",
+  "⚠ Usage readings not saved yet: {n} (since {ago}). The storage did not write them (it is slow or failing). VibeSpace goes by them and writes them when the storage can; a restart before then loses them.": "⚠ 还没有保存的用量读数：{n} 个（{ago}开始）。存储没有写下它们（存储很慢或出错）。VibeSpace 按这些读数来，存储可以写时就会写入；在那之前重启会丢失它们。",
   "Upload failed — no files could be read": "上传失败——无法读取任何文件",
   "Upload failed: {msg}": "上传失败：{msg}",
   "Upload file(s)": "上传文件",
@@ -16852,6 +16853,7 @@ export default {
   "{name} needs a new sign-in before its usage can be read.": "{name} 需要重新登录后才能读取用量。",   // lane bl-accounts, what a refresh that read nothing says (主开发 r8244 (3))
   "{name} answered, but its reading was not kept.": "{name} 有回应，但这次读数没有保存。",   // lane bl-accounts, what a refresh that read nothing says (主开发 r8244 (3))
   "{name} was removed while its usage was being read.": "{name} 在读取用量时被移除了。",   // lane bl-accounts, what a refresh that read nothing says (主开发 r8244 (3))
+  "{name} was read, but its reading is not saved yet: the storage did not write it (it is slow or failing). VibeSpace goes by it and writes it when the storage can; a restart before then loses it.": "{name} 已读取，但这次读数还没有保存：存储没有写下它（存储很慢或出错）。VibeSpace 按这次读数来，存储可以写时就会写入；在那之前重启会丢失它。",   // lane lg-store-writes, a refresh whose reading the disk refused (B-574d U2a)
   "{name} cannot be read on demand: its folder holds a long-lived token, which is never used to read usage — its usage refreshes when a conversation uses it.": "{name} 的用量不能按需读取：它的文件夹里是长期令牌，长期令牌从不用于读取用量——会话用到它时，它的用量会自动刷新。",   // lane bl-accounts, what a refresh that read nothing says (主开发 r8244 (3))
   "{name} was not read: it has no valid sign-in here — run a conversation on it, then read it again.": "{name} 的用量没有读取：它在这里没有有效的登录——先用它跑一个会话，再读一次。",   // lane bl-accounts, what a refresh that read nothing says (主开发 r8244 (3))
   "{name} was not read now.": "{name} 的用量现在没有读取。",   // lane bl-accounts, what a refresh that read nothing says (主开发 r8244 (3))

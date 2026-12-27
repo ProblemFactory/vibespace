@@ -46,7 +46,7 @@ import { openResetCreditDialog } from './reset-credit-dialog.js'; // THE one con
 // a rejected candidate is NAMED here rather than silently missing.
 import { oraclesFor, rejectedFor, blockingRejectionsFor } from '../local-oracles.js';
 import { overageChip, spendControlChip, creditsChipHtml, creditsState, bucketView, unconfirmedText, resetInstantText, guessText, capRing, readingCaps, NO5H_RINGS } from './usage-source.js';
-import { wallWords, groupWalls, staleLaneAge, markT, markTryRowWords, claimTestWords, refreshAnswerWords, broughtNothingNew } from './account-wall-words.js'; // PURE (lane account-reset-door): the pool's cause in a person's words, one sentence per cause
+import { wallWords, groupWalls, staleLaneAge, markT, markTryRowWords, claimTestWords, refreshAnswerWords, broughtNothingNew, refreshUnsavedWords } from './account-wall-words.js'; // PURE (lane account-reset-door): the pool's cause in a person's words, one sentence per cause
 import * as quotaModel from '../quota-model.js'; // PURE: the display verdict every bucket below is drawn by (windowDisplay — lane reset-unproven)
 import { ETA_MIN_MS, accountResetEta, bucketEta, bucketMayNameDeadline, bucketResetMs, fullEta } from './usage-eta.js'; // the ONE compact reset countdown (PURE, 2026-09-14) + the per-account full form (2026-09-15)
 import { THRESH, unplaceableSaid } from '../account-pool-auto.js'; // the pool's own hard bars = what "spent" means for the per-account countdown (PURE)
@@ -2717,16 +2717,18 @@ export function installManageAgents(App, ctx = {}) {
         const msgOf = () => (r?.wall ? wallWords(r.wall, { t, name: labelOf(tg) }).text : r?.error ? refreshAnswerWords(r, { t, name: labelOf(tg), doorWords: usageDoorWords }).text   // 主开发 r8244 (3): the route's code in the page's words
           : r?.throttled ? t('Refreshed less than a minute ago — try again shortly')
           : !r ? t('Refresh failed') : null);
+        const unsaved = refreshUnsavedWords(r, { t, name: labelOf(tg) });   // read, and not saved yet (B-574d U2a): said on the row beside its new numbers
         const row = rowOf(tg);
         if (!row || !row.isConnected) { // no row to write on — collect for the summary
           const m = msgOf();
           if (m && broughtNothingNew(r)) oldTold.push(m);   // no failure: said as it is
           else if (m && !r?.wall) unreported.push(`${labelOf(tg)}: ${m}`);
+          else if (unsaved) unreported.push(unsaved.text);
           return;
         }
         row.querySelector('.acct-refresh-err')?.remove();
         row.querySelector('.acct-refresh-note')?.remove();
-        const msg = msgOf(), noNew = broughtNothingNew(r);   // 主开发 r18193: Claude Code answered with a figure it already had — no failure, and the row may show more than before
+        const msg = msgOf() || (unsaved && unsaved.text), noNew = broughtNothingNew(r);   // 主开发 r18193: Claude Code answered with a figure it already had — no failure, and the row may show more than before
         if (msg) {
           const err = document.createElement('span');
           err.className = 'acct-refresh-err usage-warn';
@@ -2736,7 +2738,7 @@ export function installManageAgents(App, ctx = {}) {
           (row.querySelector('.acct-key-main') || row).appendChild(err);
           // B-5e0d: a machine login's ⟳ the law refused may still have brought its sessions' PASSIVE reading (merged by the
           // route) — that row's usage cell repaints under its error; every other refusal leaves the cell as it was
-          if (!noNew && !(tg.body.host && !tg.body.account && r && r.error)) return;
+          if (!noNew && !unsaved && !(tg.body.host && !tg.body.account && r && r.error)) return;
         }
         // Success → repaint just this row's usage cell from fresh data (a
         // full refresh() here would wipe the other rows' inline errors).
@@ -4621,6 +4623,7 @@ export function installManageAgents(App, ctx = {}) {
             const r = await fetchJson('/api/usage/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ host: selectedHost }) });
             if (r?.error) { const w = refreshAnswerWords(r, { t, name: hostLabel, doorWords: usageDoorWords }); showToast(w.text, { ...(w.type ? { type: w.type } : {}), duration: 6000 }); }   // 主开发 r8244 (3)
             else if (r?.throttled) showToast(t('Refreshed less than a minute ago — try again shortly'), { type: 'error' });
+            else { const u = refreshUnsavedWords(r, { t, name: hostLabel }); if (u) showToast(u.text, { type: u.type, duration: 9000 }); }   // read, and not saved yet (B-574d U2a)
           } catch { showToast(t('Refresh failed'), { type: 'error' }); }
           refresh();
         };
@@ -4770,7 +4773,7 @@ export function installManageAgents(App, ctx = {}) {
         fetchJson('/api/usage/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ account: target }) })
           .catch(() => null)
           .then((r) => {
-            if (r && r.success) showToast(inPools ? t('{name} answered — it is back in its pools', { name }) : t('{name} answered — its subscription is active again', { name }));
+            if (r && r.success) { showToast(inPools ? t('{name} answered — it is back in its pools', { name }) : t('{name} answered — its subscription is active again', { name })); const u = refreshUnsavedWords(r, { t, name }); if (u) showToast(u.text, { type: u.type, duration: 9000 }); }   // …and not saved yet (B-574d U2a)
             else if (r && r.refused) showToast(inPools ? t('{name} answered, but the reading was refused as another account’s window — the pool keeps skipping it', { name }) : t('{name} answered, but the reading was refused as another account’s window — it stays inactive', { name }), { type: 'error' });
             else if (r && r.error && !r.lapsed) { const w = refreshAnswerWords(r, { t, name, doorWords: usageDoorWords }); showToast(w.text, w.type ? { type: w.type } : {}); }   // the ROUTE's own refusal (e.g. the refresh is Off in Settings — verify r2 ②), never a vendor's; 主开发 r8244 (3): in the page's words
             else showToast(inPools ? t('{name} still does not answer — the pool keeps skipping it', { name }) : t('{name} still does not answer — its subscription stays inactive', { name }), { type: 'error' });

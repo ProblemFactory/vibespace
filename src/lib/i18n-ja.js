@@ -1712,6 +1712,7 @@ export default {
   "Updated {ago}": "更新 {ago}",
   "⚠ The usage folder is not answering: the readings shown are as of {ago}.": "⚠ 使用量フォルダが応答していません。表示中の値は {ago} 時点のものです。",
   "⚠ The usage folder is not answering: no reading from it yet.": "⚠ 使用量フォルダが応答していません。まだ値を読めていません。",
+  "⚠ Usage readings not saved yet: {n} (since {ago}). The storage did not write them (it is slow or failing). VibeSpace goes by them and writes them when the storage can; a restart before then loses them.": "⚠ まだ保存されていない使用量の値：{n} 件（{ago}から）。ストレージが書き込めませんでした（遅いか、障害が起きています）。VibeSpace はこれらの値を使い、ストレージが書けるようになれば書き込みます。それより前に再起動すると失われます。",
   "Upload failed — no files could be read": "アップロードに失敗しました——ファイルを読み取れませんでした",
   "Upload failed: {msg}": "アップロードに失敗しました: {msg}",
   "Upload file(s)": "ファイルをアップロード",
@@ -16851,6 +16852,7 @@ export default {
   "{name} needs a new sign-in before its usage can be read.": "{name} の使用量を読み取るには再ログインが必要です。",   // lane bl-accounts, what a refresh that read nothing says (主开发 r8244 (3))
   "{name} answered, but its reading was not kept.": "{name} は応答しましたが、その読み取りは保存されませんでした。",   // lane bl-accounts, what a refresh that read nothing says (主开发 r8244 (3))
   "{name} was removed while its usage was being read.": "{name} は使用量の読み取り中に削除されました。",   // lane bl-accounts, what a refresh that read nothing says (主开发 r8244 (3))
+  "{name} was read, but its reading is not saved yet: the storage did not write it (it is slow or failing). VibeSpace goes by it and writes it when the storage can; a restart before then loses it.": "{name} を読み取りましたが、この値はまだ保存されていません。ストレージが書き込めませんでした（遅いか、障害が起きています）。VibeSpace はこの値を使い、ストレージが書けるようになれば書き込みます。それより前に再起動すると失われます。",   // lane lg-store-writes, a refresh whose reading the disk refused (B-574d U2a)
   "{name} cannot be read on demand: its folder holds a long-lived token, which is never used to read usage — its usage refreshes when a conversation uses it.": "{name} の使用量はオンデマンドで読み取れません：フォルダーにあるのは長期トークンで、使用量の読み取りには使われません — 会話で使われると使用量が更新されます。",   // lane bl-accounts, what a refresh that read nothing says (主开发 r8244 (3))
   "{name} was not read: it has no valid sign-in here — run a conversation on it, then read it again.": "{name} の使用量は読み取られませんでした：ここに有効なサインインがありません — このアカウントで会話を実行してから、もう一度読み取ってください。",   // lane bl-accounts, what a refresh that read nothing says (主开发 r8244 (3))
   "{name} was not read now.": "{name} の使用量はいま読み取られませんでした。",   // lane bl-accounts, what a refresh that read nothing says (主开发 r8244 (3))

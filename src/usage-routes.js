@@ -381,6 +381,9 @@ const resetClaims = require('./usage-reset-claim.js').at(path.dirname(USAGE_CACH
 // files' boot read and the codex seed read its kept reply (no file call of their own); the ingestion runs when a refresh brings
 // its reply (ONE CLOCK: the reader's 30-s refresh, a request's, the anchor sweep's); a held folder keeps the last reply, its age said
 const usageFolder = require('./usage-cache-folder.js').forDir(USAGE_CACHE_DIR, { log: (m) => console.log(m) });
+/** B-574d U2a (主开发 r18497): A PRESS WHOSE READING THE DISK REFUSED SAYS SO. The account was read and the hub goes by it, so the answer is a success; it carries
+ *  `unsaved`, the disk's code, while the text waits to be written (the page's words: account-wall-words.js refreshUnsavedWords) */
+const readAnswer = (key, body) => { const u = usageFolder.unsaved().get(usageWrite.cacheFileName(key)); return u ? { ...body, unsaved: u.code } : body; };
 // B-54e3 U1b: an account's reading for an ANSWER (never a base to write over): the engine's shownUsageCache — this folder's kept reply
 const shownOf = typeof shownUsageCache === 'function' ? shownUsageCache : (key) => usageWrite.readCacheObject(USAGE_CACHE_DIR, key);
 resetClaims.onChange(() => { try { accounts._notify?.(); } catch { } });   // every device redraws at once (the accounts frame re-reads usage)
@@ -1073,10 +1076,8 @@ async function refreshViaCliPanel(key) {
   // fetchedAt never advancing — re-spawned `claude -p /usage` every floor.
   let wroteOk = false;
   try {
-    fs.mkdirSync(USAGE_CACHE_DIR, { recursive: true });
-    const f = path.join(USAGE_CACHE_DIR, key.replace(/[^\w.-]/g, '_') + '.json');
-    // preserve org identity + any fields the panel doesn't carry
-    let prev = {}; try { prev = usageWrite.readCacheJson(f); } catch { }
+    // preserve org identity + any fields the panel doesn't carry: spread from the look the write below stands on (B-574d U2a)
+    let prev = {}; try { prev = usageWrite.baseOf(USAGE_CACHE_DIR, key) || {}; } catch { }
     const merged = { ...prev, ...u, scopedWeekly: u.scopedWeekly?.length ? u.scopedWeekly : (prev.scopedWeekly || []) };
     // A preserve-merge inherits IDENTITY, never PROVENANCE (2026-09-07 r2):
     // `corroborated` is a verdict about the write that carried it. This panel
@@ -1301,6 +1302,7 @@ app.post('/api/usage/refresh', async (req, res) => {
       if (!/^sub-[\w-]{1,40}$/.test(aid)) return res.status(400).json({ error: 'bad account id', code: 'unknown-account' });
       const tkey = 'host:' + hid + ':' + aid;
       if (Date.now() - (_onDemandUsageAt[tkey] || 0) < 60000) return res.json({ throttled: true });
+      const hkey2 = 'host-' + hid.replace(/[^\w-]/g, '_') + '-' + aid;
       let hMeta2; try { hMeta2 = hosts.get(hid); } catch (e) { return e && e.code === 'hosts-unread' ? res.status(503).json({ error: e.message, code: e.code }) : res.status(404).json({ error: 'unknown host', code: 'unknown-host' }); }   // the B-f276 remainder (H20)
       const acctMeta2 = (accounts.list().accounts || []).find((x) => x.id === aid);
       if (!acctMeta2) return res.status(404).json({ error: 'unknown account', code: 'unknown-account' });
@@ -1327,12 +1329,12 @@ app.post('/api/usage/refresh', async (req, res) => {
         u.scopedFetchedAt = Date.now();
         _hostAcctUsage[hid + ':' + aid] = { ...u, name: acctMeta2.name, email: acctMeta2.email };
         usageWrite.writeCacheObject({
-          cacheDir: USAGE_CACHE_DIR, key: 'host-' + hid.replace(/[^\w-]/g, '_') + '-' + aid,
+          cacheDir: USAGE_CACHE_DIR, key: hkey2,
           obj: _hostAcctUsage[hid + ':' + aid], source: 'on-demand-held', familyOf: familyOfScopedBucket, backend: 'claude',
           // enumerating producer (r5) — see refreshViaCliPanel
           authoritativeScopes: authoritativeScopesOf(u), absentWindows: quotaModel.absentWindowsOf(u),
         });
-        res.json({ success: true, origin: 'device' });
+        res.json(readAnswer(hkey2, { success: true, origin: 'device' }));
       }).catch((e) => _deviceSaid(e, () => hosts.readRemoteSubOAuth(hid, aid, { by: pressOfReq(req) })).then((token) => {
         _onDemandUsageAt[tkey] = Date.now();
         if (!token) return res.json({ error: 'no currently-valid login for this account on the host — run a session on it there first', code: 'host-no-login' });
@@ -1344,12 +1346,12 @@ app.post('/api/usage/refresh', async (req, res) => {
             if (org) Object.assign(u, org);
             _hostAcctUsage[hid + ':' + aid] = { ...u, name: acctMeta2.name, email: acctMeta2.email };
         usageWrite.writeCacheObject({
-          cacheDir: USAGE_CACHE_DIR, key: 'host-' + hid.replace(/[^\w-]/g, '_') + '-' + aid,
+          cacheDir: USAGE_CACHE_DIR, key: hkey2,
           obj: _hostAcctUsage[hid + ':' + aid], source: 'on-demand-held', familyOf: familyOfScopedBucket, backend: 'claude',
           // enumerating producer (r5) — see refreshViaCliPanel
           authoritativeScopes: authoritativeScopesOf(u), absentWindows: quotaModel.absentWindowsOf(u),
         });
-            res.json({ success: true });
+            res.json(readAnswer(hkey2, { success: true }));
           });
         });
       }).catch((e) => res.json({ error: e?.code === 'host-unreachable'
@@ -1358,6 +1360,7 @@ app.post('/api/usage/refresh', async (req, res) => {
       return;
     }
     if (Date.now() - (_onDemandUsageAt['host:' + hid] || 0) < 60000) return res.json({ throttled: true });
+    const hkey1 = 'host-' + hid.replace(/[^\w-]/g, '_');
     let hMeta; try { hMeta = hosts.get(hid); } catch (e) { return e && e.code === 'hosts-unread' ? res.status(503).json({ error: e.message, code: e.code }) : res.status(404).json({ error: 'unknown host', code: 'unknown-host' }); }   // the B-f276 remainder (H20): unknown, never «unknown host»
     const deviceLegG = async () => {
       const dm = await hosts.device(hid, { by: pressOfReq(req) });
@@ -1376,7 +1379,6 @@ app.post('/api/usage/refresh', async (req, res) => {
       // host-held account files the boot loader already recognizes.
       if (r?.passive) {
         try {
-          fs.mkdirSync(USAGE_CACHE_DIR, { recursive: true });
           // B-8119: THOSE FILES ARE STAMPED BY THAT MACHINE'S CLOCK, and its time came with them (`ts`; an older agent sends none): what it is ahead
           // by is taken off every time. Not «no later than now» alone: the same old figure would be new at each press
           const now = Date.now(), lead = quotaModel.clockLead(r.ts, now);
@@ -1389,7 +1391,7 @@ app.post('/api/usage/refresh', async (req, res) => {
               : /^sub-[\w-]{1,40}$/.test(k) ? `host-${hid.replace(/[^\w-]/g, '_')}-${k}.json` : null;
             if (!fname) continue;
             const hkey = fname.slice(0, -5);
-            let prev = quotaModel.reclocked(usageWrite.readCacheObject(USAGE_CACHE_DIR, hkey), { over: now, to: j.fetchedAt - 1 }), kept = null;   // (a time ahead in the row is no word: usage-cache-write.js)
+            let prev = quotaModel.reclocked(usageWrite.baseOf(USAGE_CACHE_DIR, hkey), { over: now, to: j.fetchedAt - 1 }), kept = null;   // (a time ahead in the row is no word: usage-cache-write.js) the look the first write below stands on (B-574d U2a)
             if (prev?.fetchedAt && prev.fetchedAt >= j.fetchedAt) continue;
             // B-168d: that machine's tool stamps each window with the time it was heard, and its file can hold several. Each time is a
             // write of its own, the oldest first, so a window goes over an older one alone and keeps its time (the write path's merge); at most
@@ -1423,12 +1425,12 @@ app.post('/api/usage/refresh', async (req, res) => {
       u.scopedFetchedAt = Date.now();
       _hostUsage[hid] = { ...u, name: hMeta.name };
       usageWrite.writeCacheObject({
-        cacheDir: USAGE_CACHE_DIR, key: 'host-' + hid.replace(/[^\w-]/g, '_'),
+        cacheDir: USAGE_CACHE_DIR, key: hkey1,
         obj: _hostUsage[hid], source: 'on-demand-remote', familyOf: familyOfScopedBucket, backend: 'claude',
         // enumerating producer (r5) — see refreshViaCliPanel
         authoritativeScopes: authoritativeScopesOf(u), absentWindows: quotaModel.absentWindowsOf(u),
       });
-      res.json({ success: true, origin: 'device' });
+      res.json(readAnswer(hkey1, { success: true, origin: 'device' }));
     }).catch((e) => _deviceSaid(e, () => hosts.readRemoteOAuth(hid, { by: pressOfReq(req) })).then((token) => {
       _onDemandUsageAt['host:' + hid] = Date.now(); // stamp only after the probe reached the host
       if (!token) return res.json({ error: 'no currently-valid login token on the host — log in / run claude there first', code: 'host-no-login' });
@@ -1440,12 +1442,12 @@ app.post('/api/usage/refresh', async (req, res) => {
           if (org) Object.assign(u, org);
           _hostUsage[hid] = { ...u, name: hMeta.name };
       usageWrite.writeCacheObject({
-        cacheDir: USAGE_CACHE_DIR, key: 'host-' + hid.replace(/[^\w-]/g, '_'),
+        cacheDir: USAGE_CACHE_DIR, key: hkey1,
         obj: _hostUsage[hid], source: 'on-demand-remote', familyOf: familyOfScopedBucket, backend: 'claude',
         // enumerating producer (r5) — see refreshViaCliPanel
         authoritativeScopes: authoritativeScopesOf(u), absentWindows: quotaModel.absentWindowsOf(u),
       });
-          res.json({ success: true });
+          res.json(readAnswer(hkey1, { success: true }));
         });
       });
     }).catch((e) => res.json({ error: e?.code === 'host-unreachable'
@@ -1459,13 +1461,13 @@ app.post('/api/usage/refresh', async (req, res) => {
   { const json0 = res.json.bind(res); let lined = false;
     const pc = (x) => (x && x.utilization != null ? Math.round(Number(x.utilization) * 100) + ' %' : '?');
     const lineOf = (b) => {
-      if (b && b.success) { let counts = 'its reading not read back'; try { const u = usageWrite.readCacheJson(path.join(USAGE_CACHE_DIR, key.replace(/[^\w.-]/g, '_') + '.json'), { via: usageFolder.via }) || {}; counts = [`5h ${pc(u.fiveHour)}`, `7d ${pc(u.sevenDay)}`, ...(Array.isArray(u.scopedWeekly) ? u.scopedWeekly.map((x) => `${String((x && x.name) || 'cap').slice(0, 40)} ${pc(x)}`) : [])].join(', '); } catch { } return `${(b && (b.rung || b.via)) || 'the'} road read — ${counts}`; }
+      if (b && b.success) { let counts = 'its reading not read back'; try { const u = usageWrite.readCacheJson(path.join(USAGE_CACHE_DIR, key.replace(/[^\w.-]/g, '_') + '.json'), { via: usageFolder.via }) || {}; counts = [`5h ${pc(u.fiveHour)}`, `7d ${pc(u.sevenDay)}`, ...(Array.isArray(u.scopedWeekly) ? u.scopedWeekly.map((x) => `${String((x && x.name) || 'cap').slice(0, 40)} ${pc(x)}`) : [])].join(', '); } catch { } return `${(b && (b.rung || b.via)) || 'the'} road read — ${counts}${b.unsaved ? ` — not saved yet (${b.unsaved})` : ''}`; }
       if (b && b.throttled) return b.reason === 'backoff' ? `not read — the vendor's backoff until ${b.retryAt ? new Date(b.retryAt).toISOString() : '?'}` : b.reason === 'old-answer' ? 'not read — the page asked by itself, and the row\'s last answer was an old one under half an hour ago' : `not read — paced: read ${b.retryAt ? Math.max(0, Math.round((Date.now() - (b.retryAt - 60000)) / 1000)) : '?'} s ago by its ${(b && b.lastBy) || 'unnamed'} road`;
       // B-ae8c unit 5 (主开发 r12537): the code alone — an answer's `error` can hold the account's given name, the CLI's first line or a
       // path; the answer keeps it
       return `not read — ${String((b && b.code) || 'refused').slice(0, 160)}`;
     };
-    res.json = (body) => { if (!lined) { lined = true; try { console.log(`[usage] ⟳ ${keyJournal(key)}: ${lineOf(body)}`); } catch { } } return json0(body); };
+    res.json = (said) => { const body = said && said.success ? readAnswer(key, said) : said; if (!lined) { lined = true; try { console.log(`[usage] ⟳ ${keyJournal(key)}: ${lineOf(body)}`); } catch { } } return json0(body); };
   }
   { const until = backoffFor(key); if (Date.now() < until) return res.json({ throttled: true, reason: 'backoff', retryAt: until }); }   // r6978: THIS account's backoff only
   // the pause after an old answer says that answer again (主开发 r18193 (4)): nothing was read, so «read less than a minute ago» would be false
