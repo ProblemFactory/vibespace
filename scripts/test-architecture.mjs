@@ -6174,7 +6174,7 @@ await section(async () => {
     for (const m of src.matchAll(MINT_RE)) { if (m[1] && !/vs-/.test(m[2])) continue; const n = m[1] || m[3]; if (!names.includes(n)) names.push(n); }
     return names.filter((n) => {
       const N = rx(n);
-      if (new RegExp(`(?:\\brmSync|\\bfs\\.rm|\\bfsp\\.rm|\\brm|endScratchAtExit)\\(\\s*${N}(?![\\w$])|\\bdir:\\s*${N}(?![\\w$])|rm -rf \\$\\{${N}\\}|'remove',[^\\]]{0,40}(?<![\\w$])${N}(?![\\w$])`).test(src)) return false;
+      if (new RegExp(`(?:\\brmSync|\\bfs\\.rm|\\bfsp\\.rm|\\brm|endScratchAtExit|\\bendAndRemove)\\(\\s*${N}(?![\\w$])|\\bdir:\\s*${N}(?![\\w$])|rm -rf \\$\\{${N}\\}|'remove',[^\\]]{0,40}(?<![\\w$])${N}(?![\\w$])`).test(src)) return false;
       for (const m of src.matchAll(/(?:for\s*\(\s*(?:const|let)\s+(\w+)\s+of\s+\[([^\]]*)\]\s*\)|\[([^\]]*)\]\s*\.forEach\(\s*\(?\s*(\w+)\s*\)?\s*=>)([\s\S]{0,240})/g)) {
         const v = m[1] || m[4], list = m[2] ?? m[3];
         if (new RegExp(`(?<![\\w$.])${N}(?![\\w$])`).test(list) && new RegExp(`(?:rmSync|\\brm|endScratchAtExit)\\(\\s*${v}\\b`).test(m[5])) return false;
@@ -6232,6 +6232,7 @@ await section(async () => {
   console.log(`  · ${minters.length} suites mint through scratch.mjs (ended at exit), ${keepers.length} KEEP row(s); ${Object.values(SCRATCH_END_EXEMPT).flat().length} raw mints in ${Object.keys(SCRATCH_END_EXEMPT).length} suites are EXEMPT debt`);
   ok(unended("const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-ctl-'));\nrun(dir);\n").join() === 'dir', 'CONTROL: a suite minting a raw scratch dir without its finally is RED');
   ok(!unended("const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-ctl-'));\ntry { run(dir); } finally { fs.rmSync(dir, { recursive: true, force: true }); }\n").length, '…and green with the finally');
+  ok(!unended("const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-ctl-'));\nrun(dir);\nendAndRemove(dir);\n").length && gateOf(read('lib/folder-end.mjs').includes('  fs.rmSync(root, { recursive: true, force: true });\n}\n')), '…and green with scripts/lib/folder-end.mjs (r18421), whose last act removes the folder');
   ok(!unended("const a = fs.mkdtempSync('/tmp/vs-a-'), b = 1;\nconst c = `/tmp/vs-c-${process.pid}`;\nfor (const d of [a, c]) fs.rmSync(d, { recursive: true });\n").length && unended("const a = fs.mkdtempSync('/tmp/vs-a-');\nconst c = `/tmp/vs-c-${process.pid}`;\nfor (const d of [a]) fs.rmSync(d, { recursive: true });\n").join() === 'c', '…the for-of cleanup idiom credits exactly the names it lists');
 });
 
