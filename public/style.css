@@ -5456,6 +5456,7 @@ label.mounts-conf-row { display: flex; flex-direction: row; align-items: center;
 @media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) {
   .ns-dialog .team-lim-two { grid-template-columns: minmax(0, 1fr); }
   .team-fold, .team-go { min-height: 44px; padding: 0 6px; font-size: 13px; }
+  .team-row .badge-team-news::after { content: ''; position: absolute; inset: -15px -4px; }
   .team-w .agent-btn, .team-w-name, .team-w-ask select, .team-w input[type="text"], .team-w input[type="number"], .team-w select, .team-lim-chip, .team-lim .ns-seg button, .team-lim-on, #ns-what button, .ns-team-led .agent-btn { min-height: 44px; font-size: 14px; }
 }
 /* A team's talk window (src/lib/team-talk.js): the rooms at the left, the open one at the right; in a narrow window one of the two at a time. A room that is not open keeps its place and its size, out of sight and out of reach */
@@ -5479,6 +5480,8 @@ label.mounts-conf-row { display: flex; flex-direction: row; align-items: center;
 .team-t-fold[aria-expanded="true"]::before { transform: rotate(90deg); }
 .team-t-said { flex: none; font-size: 11px; font-weight: 400; color: var(--text-dim); }
 .badge-team-news { background: var(--accent); color: var(--accent-fg); flex: none; }
+.team-row .badge-team-news { position: relative; border: 0; font-family: inherit; line-height: inherit; cursor: pointer; }
+.team-row .badge-team-news:hover { filter: brightness(1.1); }
 .team-t-thr { position: relative; flex: 1; min-width: 0; }
 .team-t-pane { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; visibility: hidden; }
 .team-t-pane.on { visibility: visible; }
@@ -5496,6 +5499,7 @@ label.mounts-conf-row { display: flex; flex-direction: row; align-items: center;
 .team-t-more { align-self: center; padding: 6px 10px; }
 .team-t-unread { margin-bottom: 8px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--yellow, #e5c07b); }
 .team-t-sent { opacity: .65; }
+.team-t-box .is-busy { opacity: .6; cursor: default; }
 .team-t-asks { flex: none; max-height: 45%; overflow-y: auto; padding: 6px 12px; border-top: 1px solid var(--border); }
 .team-t-asks[hidden] { display: none; }
 .team-t-picks { display: flex; flex-direction: column; margin-top: 8px; }

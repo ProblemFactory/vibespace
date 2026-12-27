@@ -15,6 +15,7 @@ import { enterSubmits } from './chat-enter-keys.js';
 import { groupErrorText, groupSysWords } from './channel-words.js';
 import { noticeWords } from './notice-words.js';
 import { inboxModel } from './user-todos-actions.js';
+import { boxInUse } from './user-todos-row.js';
 import { above, joined, waiting, withCleared } from './team-rooms.js';
 import { isCleared, clearedText } from './record-clear-ui.js';
 import { asksByItself, owe, untilActed } from './late-focus.js';
@@ -35,7 +36,7 @@ export function foldLong(body, words, id, open) {
  * → { moved(): what the lists say has changed, close() }
  */
 export function openPrivateRoom(app, pane, id, { bar, list, foot }, { win, room, keys, runs, state, head, openChat, lead }) {
-  const signal = pane._listenerCtl.signal, open = new Set(), shown = new Set(); let had = null, sent = [], gone = new Map(), unread = null, no = null, turn = 0, drawn = '', asks = null, busy = false, reading = false, mark = '', timer = null, box = null;
+  const signal = pane._listenerCtl.signal, open = new Set(), shown = new Set(); let had = null, sent = [], gone = new Map(), unread = null, no = null, turn = 0, drawn = '', asks = null, busy = '', up = false, reading = false, mark = '', timer = null, box = null;
   const name = () => room()?.group.name || t('unknown');
 
   // ── what was said ──
@@ -53,7 +54,8 @@ export function openPrivateRoom(app, pane, id, { bar, list, foot }, { win, room,
   }
   const again = () => read({ press: true });
   const onCleared = (msg) => { if (msg.type !== 'channel-groups-updated' || !Array.isArray(msg.cleared)) return; const mine = msg.cleared.filter((c) => c && c.groupId === id && c.record); for (const c of mine) gone.set(c.vendorId, c.record); if (mine.length && had) { had = withCleared(had, gone); draw(); } };
-  app.ws.onGlobal(onCleared); signal.addEventListener('abort', () => app.ws.offGlobal(onCleared));
+  const onState = (up) => { if (up) read(); };   // (what was said meanwhile was told to no page)
+  app.ws.onGlobal(onCleared); app.ws.onStateChange?.(onState); signal.addEventListener('abort', () => { app.ws.offGlobal(onCleared); app.ws.offStateChange?.(onState); });
   const UNREAD = { 'not-looked': notLookedWords, machine: () => t('The machine it runs on does not answer now: this is what VibeSpace has here.'), 'no-file': () => t('The record of its chat is not there any more: this is what it reported.'), unreadable: () => t('Its chat could not be read just now: this is what VibeSpace has here.') };
   const line = (cls, words) => el('div', cls, words);
   function row(r, prev) {
@@ -83,17 +85,25 @@ export function openPrivateRoom(app, pane, id, { bar, list, foot }, { win, room,
   list.addEventListener('scroll', () => { if (list.scrollTop < 4 && had && had.more) older(); }, { signal });
 
   // ── what it asks ──
-  const model = inboxModel(app);
+  const model = inboxModel(app), asked = new Map();   // (the questions that stand here, as they were last drawn: id → item)
   function questions() {
     const rows = app.foryouRows; if (!rows) return; const mine = needsOf(model.todos.open, [...keys()]).map((n) => n.item);   // (the very ones its chat shows)
-   
-    if (!asks) { if (!mine.length) return; asks = el('div', 'team-t-asks'); rows.wire(asks); foot.before(asks); }
-    asks.hidden = !mine.length; rows.reconcile(asks, mine.map((item) => ({ item }))); rows.arm(asks); rows.sweep();
+    if (!asks) { if (!mine.length) return; asks = el('div', 'team-t-asks'); rows.wire(asks); foot.before(asks); asks.addEventListener('focusout', () => setTimeout(left, 0), { signal }); asks.addEventListener('ut-box-left', () => setTimeout(questions, 0), { signal }); }
+    // one that was answered somewhere else, while its answer is being written here, stays under the one who writes, as it does in its chat (./chat-needs-card.js), and goes once the box is left
+    const now = model.todos, kept = [...asks.querySelectorAll('.ut-item')].filter((e) => !mine.some((i) => i.id === e.dataset.id) && boxInUse(e.querySelector('.ut-reply'))).map((e) => now.resolved.find((i) => i.id === e.dataset.id) || asked.get(e.dataset.id)).filter(Boolean);
+    const all = [...mine.map((item) => ({ item })), ...kept.map((item) => ({ item, resolved: true }))].sort((a, b) => (a.item.createdAt || 0) - (b.item.createdAt || 0)); asked.clear(); for (const e of all) asked.set(e.item.id, e.item);   // (in their own order, so none that stands is moved)
+    asks.hidden = !all.length; rows.reconcile(asks, all); rows.arm(asks); rows.sweep();
+  }
+  /** the box was left: one whose question is closed folds by the row's own way out, which keeps its words as a draft */
+  function left() {
+    if (signal.aborted || !document.hasFocus()) return; const open = new Set(model.todos.open.map((i) => i.id));
+    for (const e of asks.querySelectorAll('.ut-item')) { const b = e.querySelector('.ut-reply'); if (b && !open.has(e.dataset.id) && !b.contains(document.activeElement)) app.foryouRows.fold(b); }
   }
   model.on('todos', () => { if (!signal.aborted) questions(); }, { signal });
 
   // ── the box ──
   const says = () => {
+    if (state() !== 'stopped') up = false; if (busy || up) return up || busy === 'start' ? t('Starting {name}…', { name: name() }) : t('Sending…'); const r = room(); if (!r || r.away) return t('It is archived. What was said is still here.');
     const s = state(); if (s === 'stopped') return t('{name} is stopped: what you write starts it.', { name: name() });
     return lead() ? t('Only the lead reads this.') : t('The lead can look up what the two of you say.');
   };
@@ -108,11 +118,11 @@ export function openPrivateRoom(app, pane, id, { bar, list, foot }, { win, room,
     const follow = () => { ta.placeholder = t('Write to {name}…', { name: name() }); ta.setAttribute('aria-label', ta.placeholder); note.textContent = says(); };
     ta.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && enterSubmits(e)) { e.preventDefault(); go.click(); } });
     go.onclick = async () => {
-      const text = ta.value.trim(); if (!text) { ta.focus(); return; } if (busy) return; busy = true; go.classList.add('is-busy'); if (state() === 'stopped') note.textContent = t('Starting {name}…', { name: name() });
-      const at = Date.now(), r = await fetchJson(url(id, '/post'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) }); busy = false; go.classList.remove('is-busy'); if (signal.aborted) return; follow();
-      if (!r || !r.ok) { showToast(r && r.i18n ? noticeWords({ i18n: r.i18n }, t) : groupErrorText(r), { type: 'error' }); return; }   // (the words stay in the box)
+      const text = ta.value.trim(); if (!text) { ta.focus(); return; } if (busy) return; busy = state() === 'stopped' ? 'start' : 'send'; go.classList.add('is-busy'); go.setAttribute('aria-busy', 'true'); follow();
+      const at = Date.now(), r = await fetchJson(url(id, '/post'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) }); up = !!(r && r.ok) && busy === 'start'; busy = ''; go.classList.remove('is-busy'); go.removeAttribute('aria-busy'); follow();   // (`up`: it runs, and this page's list says so in a moment)
+      const no = r && r.ok ? null : r && r.i18n ? noticeWords({ i18n: r.i18n }, t) : groupErrorText(r); if (no) showToast(signal.aborted ? `${name()}: ${no}` : no, { type: 'error' }); if (no || signal.aborted) return;   // (the words stay in the box; where the window was closed meanwhile it is still said)
       if (ta.value.trim() === text) { ta.value = ''; ta._autosize?.fit(); }
-      if (r.aside) showToast(t('That is a command: what comes of it stands in its chat.')); else sent.push({ at, text }); draw(); list.scrollTop = list.scrollHeight; clearTimeout(timer); timer = setTimeout(() => { if (!signal.aborted) read(); }, LANDS_MS);
+      if (r.aside) showToast(t('That is a command: what comes of it stands in its chat.')); else sent.push({ at, text }); draw(); list.scrollTop = list.scrollHeight; clearTimeout(timer); timer = setTimeout(() => { if (signal.aborted) return; up = false; follow(); read(); }, LANDS_MS);
     };
     box = { kind, ta, follow }; follow();
   }

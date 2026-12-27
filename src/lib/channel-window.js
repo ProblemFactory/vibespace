@@ -2265,7 +2265,7 @@ export function openGroupWindow(app, winInfo, groupId, { bar, list, foot }, room
 
   // every group entry a broadcast carried bumps it: a page answered before a newer entry landed never replaces it (the
   // entry's `lastText` is a message's words — lane-redact verify r6, the first page raced a clear)
-  let groupGen = 0;
+  let groupGen = 0, behind = false, catching = false;   // (`behind`: the connection was down and no page has been read since)
   let groupUnreadSaid = false;   // 主开发 r7157: «older messages could not be read» said once until a page lands (the platform window's rule)
   // r7390 (5): the FIRST page could not be read — a broadcast never draws messages under its sentence; one that brings this group's
   // messages asks the first page again (one ask at a time: `rereading`)
@@ -2274,7 +2274,7 @@ export function openGroupWindow(app, winInfo, groupId, { bar, list, foot }, room
   const reread = () => { if (rereading) return; rereading = true; render().catch(() => {}).finally(() => { rereading = false; }); };
   // r7493 MUST 2: what a person TYPED is never dropped by a redraw the person did not ask for — the foot is drawn ONCE for this group's
   // state (open / archived): a page that lands, a failure said again, a broadcast keep the box and its words (and the caret) as they are
-  let footState = null, shutNow = false;
+  let footState = null, shutNow = false, retell = null, unsent = '';   // (`retell`: the word at the box, told again as the members change · `unsent`: what stood in a box that had to go, for the next one)
   function drawFootOnce() { const st = group && group.archivedAt ? 'archived' : 'open'; if (footState === st && foot.firstChild) return; footState = st; drawFoot(); }
   // r7492: a FIRST page that could not be read leaves the group unknown (only a page that lands, or a broadcast, names it): ONE ask
   // of the groups' list route (it reads groups.json, never the log) names its row — then the bar and the box to write in stand AT
@@ -2348,7 +2348,7 @@ export function openGroupWindow(app, winInfo, groupId, { bar, list, foot }, room
   }
 
   function drawFoot() {
-    foot.textContent = '';
+    unsent = foot.querySelector('textarea')?.value || unsent; retell = null; foot.textContent = '';
     const shut = room && room.shut(group); shutNow = !!shut; if (shut) { foot.appendChild(shut); return; }
     const mode = composerMode({ group });
     if (mode.mode === 'archived') {
@@ -2458,7 +2458,7 @@ export function openGroupWindow(app, winInfo, groupId, { bar, list, foot }, room
       if (r.group) { group = { ...group, ...r.group }; }
       if (room) room.sent(r); else showToast(`${t('Sent')} — ${wakeEchoText(r)}`);
     };
-    preview();
+    if (unsent) { ta.value = unsent; unsent = ''; ta._autosize?.fit(); } retell = preview; preview();
   }
 
   let readInFlight = false;
@@ -2519,7 +2519,7 @@ export function openGroupWindow(app, winInfo, groupId, { bar, list, foot }, room
   }, { signal: winInfo._listenerCtl?.signal });
   list.addEventListener('click', (ev) => {
     const chip = ev.target.closest('.chan-at[data-mention], .chanmsg-words[data-mention]');
-    if (chip && !String(window.getSelection && window.getSelection()).trim()) { ev.preventDefault(); ev.stopPropagation(); (room ? room.openChat : openMember)(chip.dataset.mention); return; }
+    if (chip && !String(window.getSelection && window.getSelection()).trim()) { ev.preventDefault(); ev.stopPropagation(); (room ? room.openChat : openMember)(chip.dataset.mention, chip.classList.contains('chanmsg-words')); return; }
     const file = ev.target.closest('.chanmsg-att[data-path]');
     if (file) { const at = file.closest('.chanmsg[data-vid]'), of = at && drawn.get(at.dataset.vid); ev.preventDefault(); ev.stopPropagation(); app.openFile(file.dataset.path, file.dataset.path.split('/').pop(), { host: (of && of.raw && of.raw.host) || undefined, attended: true }); return; }
     const more = ev.target.closest('.chanmsg-more');
@@ -2564,16 +2564,28 @@ export function openGroupWindow(app, winInfo, groupId, { bar, list, foot }, room
       return;
     }
     const wasArchived = !!group.archivedAt;
-    if (g) { group = g; drawBar(); }
+    if (g) { group = g; drawBar(); retell?.(); }
     const landed = Array.isArray(msg.messages) ? place(msg.messages.filter((m) => m && m.convId === groupId)) : 0;
     if (Array.isArray(msg.cleared)) patchCleared(msg.cleared);
     if (g && !!g.archivedAt !== wasArchived) drawFootOnce();   // the state changed: drawn for the new state
     if (room && g && !!room.shut(group) !== shutNow) { footState = null; drawFootOnce(); }   // (row B-5418: the person joined it, or left it)
     // the markers / modes (in `g`) or a departure (a landed record) may have moved a line under an earlier message
-    if (g || landed) redrawDelivery();
+    if (g || landed) redrawDelivery(); if (behind) catchUp();
   };
   app.ws.onGlobal(onBroadcast);
-  winInfo._listenerCtl?.signal.addEventListener('abort', () => { try { app.ws.offGlobal(onBroadcast); } catch {} });
+  // WHAT WAS SAID WHILE THE CONNECTION WAS DOWN COMES BY NO BROADCAST (row B-5418): once it is back the newest page is asked for, and what it has and the list does not goes in by the broadcast's own road, below, with the reader
+  // where they are. The list is laid anew, from that very page, only where the two do not meet or a line belongs between two that stand: a hole would look like none. Nobody opened anything, so nothing is marked as read. An ask
+  // that fails is made again as the next broadcast comes (`behind`)
+  async function catchUp() {
+    if (catching || !group) return; if (firstFailed) { behind = false; reread(); return; } catching = true; const g0 = groupGen;
+    const r = await fetchJson(`/api/channel-groups/${encodeURIComponent(groupId)}/messages?limit=${PAGE}`, { byItself: true }); catching = false; if (!r || r.error || winInfo._listenerCtl?.signal?.aborted) return; behind = false;
+    const recs = r.records || [], last = [...drawn.values()].reduce((at, x) => Math.max(at, Number(x.at) || 0), 0); let fresh = recs.filter((x) => !seen.has(x.vendorId));
+    if (fresh.length && (fresh.length === recs.length || fresh.some((x) => Number(x.at) < last))) { list.textContent = ''; seen.clear(); drawn.clear(); oldest = Number(recs[0].at) || 0; fresh = recs; }
+    onBroadcast({ type: 'channel-groups-updated', groups: r.group && groupGen === g0 ? [r.group] : [], messages: fresh, cleared: recs.filter((x) => isCleared(x) && drawn.has(x.vendorId) && !isCleared(drawn.get(x.vendorId))).map((record) => ({ groupId, vendorId: record.vendorId, record })) });
+  }
+  const onState = (up) => { if (up) { behind = true; catchUp(); } };
+  app.ws.onStateChange?.(onState);
+  winInfo._listenerCtl?.signal.addEventListener('abort', () => { try { app.ws.offGlobal(onBroadcast); } catch {} try { app.ws.offStateChange?.(onState); } catch {} });
   winInfo.element?.addEventListener('pointerdown', () => { if (group && group.unread) markRead(); }, { signal: winInfo._listenerCtl?.signal });
   render().catch((e) => showToast(String(e && e.message ? e.message : e), { type: 'error' }));
   return winInfo;

@@ -5,6 +5,8 @@ import { sanitizeHtml } from './safe-html.js';
 import { mountDiagrams } from './mermaid-render.js';
 
 export function lastWordsBody(text) {
-  const body = document.createElement('div'); body.className = 'chanmsg-body markdown-preview';
-  body.innerHTML = sanitizeHtml(marked.parse(String(text || ''))); mountDiagrams(body); return body;
+  const body = document.createElement('div'); body.className = 'chanmsg-body chat-text last-words';   // (the chat's own rules for text: public/chat.css, where .last-words stands beside each)
+  body.innerHTML = sanitizeHtml(marked.parse(String(text || '')));
+  for (const x of body.querySelectorAll('table')) { const wrap = document.createElement('div'); wrap.className = 'chat-table-wrap'; x.replaceWith(wrap); wrap.appendChild(x); }   // (a wide one is moved inside its own frame, never the list)
+  mountDiagrams(body); return body;
 }

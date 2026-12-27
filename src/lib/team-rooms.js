@@ -18,6 +18,14 @@ export function roomsOf({ groups = [], alone = [] } = {}, team) {
   const pairs = groups.filter((g) => g && Array.isArray(g.pair) && g.members.length > 1 && g.members.every((m) => here.has(m.member))).map((g) => row(g, 'pair', { out: true })).sort((a, b) => at(b.group) - at(a.group));
   return { rooms: [...all, ...ones, ...few.filter((r) => !r.out && !r.away)], others: [...few.filter((r) => r.out || r.away), ...pairs] };
 }
+/**
+ * WHAT SOMEBODY TYPED IN A ROOM AND DID NOT SEND OUTLIVES THE ROOM. A member that leaves without ever having reported takes its room off the list; `held`: the rooms, as they last stood, in which something is typed. One of them that is gone
+ * from the list stays in it, put away, until it is sent or taken out
+ */
+export function withTyped(list, held) {
+  const gone = held.filter((r) => r && ![...list.rooms, ...list.others].some((x) => x.id === r.id)).map((r) => ({ ...r, away: true, news: 0 })); if (!gone.length) return list;
+  const mine = (r) => r.kind === 'one' || r.kind === 'all'; return { rooms: [...list.rooms, ...gone.filter(mine)], others: [...gone.filter((r) => !mine(r)), ...list.others] };
+}
 /** …how many lines are new to the person over all of them: what stands on the lead's card. A group the person is not in reminds nobody */
 export const newsOf = ({ rooms }) => rooms.reduce((n, r) => n + (r.away ? 0 : r.news), 0);
 /** the room asked for, by its id, its member's conversation or 'all' → a room | null */
@@ -41,10 +49,11 @@ export function waiting(sent, records, { slack = 60e3 } = {}) {
   const mine = records.filter((r) => r.raw && r.raw.chat && !r.raw.words), used = new Set();
   return sent.filter((s) => { const hit = mine.find((r) => !used.has(r) && r.at >= s.at - slack && r.text.trim().startsWith(s.text.slice(0, 200).trim())); if (hit) used.add(hit); return !hit; });
 }
-/** WHOM A LINE CALLS, as the box says it before it is sent. `w`: what the hub would wake for it (./channel-groups-view.js wakePreview) → { how: 'named' | 'all' | 'taker' | 'nobody', names, off: whoever of them is stopped, and starts with the line } */
+/** WHOM A LINE CALLS, as the box says it before it is sent. `w`: what the hub would wake for it (./channel-groups-view.js wakePreview); a member that is set to hear every message (a small group may have one) is called by each, named or not
+ * → { how: 'named' | 'all' | 'taker' | 'nobody', names, off: whoever of them is stopped, and starts with the line } */
 export function callsFor(group, w) {
-  const all = group.members || [], named = w.filter((x) => x.why === 'mention').map((x) => all.find((m) => m.member === x.member)).filter(Boolean), takes = all.find((m) => m.member === group.taker), who = named.length ? named : takes ? [takes] : [];
-  return { how: named.length ? (named.length === all.length && all.length > 1 ? 'all' : 'named') : takes ? 'taker' : 'nobody', names: who.map((m) => m.name), off: who.filter((m) => !m.live).map((m) => m.name) };
+  const all = group.members || [], named = w.filter((x) => x.why === 'mention').map((x) => all.find((m) => m.member === x.member)).filter(Boolean), takes = named.length ? null : all.find((m) => m.member === group.taker), first = takes ? [takes] : named, who = [...first, ...all.filter((m) => m.notify === 'always' && !first.includes(m))];
+  return { how: !who.length ? 'nobody' : who.length === all.length && all.length > 1 ? 'all' : takes && who.length === 1 ? 'taker' : 'named', names: who.map((m) => m.name), off: who.filter((m) => !m.live).map((m) => m.name) };
 }
 /** WHO IS WRITING NOW in it: whoever it waits for (`asked`, not ended), and in a private room its one member, whose turn runs. `runs(cid)`: does its turn run → their names */
 export const writing = (room, runs) => (room.group.members || []).filter((m) => (room.kind === 'one' || (m.asked || []).some((q) => q.took && !q.end)) && runs(m.member)).map((m) => m.name);

@@ -20805,6 +20805,7 @@ export default {
   "Pictures with it: {n}": "附了 {n} 张图",
   "Say something…": "说点什么…",
   "Show earlier": "看更早的",
+  "Start talking": "开始聊",
   "Starts with it: {names}": "{names} 停着，发了就会启动。",
   "Talk to…": "找谁说话",
   "Team talk": "小组沟通",

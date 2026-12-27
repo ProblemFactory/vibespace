@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // test-team-rooms — A TEAM'S TALK WINDOW, WHAT CAN BE JUDGED WITHOUT A PAGE (row B-5418, 主开发 r18284 / r18288, lane bl-design; src/lib/team-rooms.js, team-feed.js, and what sidebar-team.js and chat-input.js do with them).
 //   ① which rooms the person sees, in which order, and which stand apart · ② how much is new, and the room that is asked for
+//      what somebody typed in a room and did not send keeps the room in the list
 //   ③ a page of a private talk that is read anew: what stood above it stays, nothing stands twice, no hole, words that were cleared stay away · ④ what was just written stands until the page has it
 //   ⑤ whom a line calls, as the box says it, against what the hub's own rule counts · ⑥ who is writing
 //   ⑦ the page's one feed: asked once, a broadcast is newer than an answer that is on its way, asked again after the connection was down
@@ -46,6 +47,11 @@ console.log('② how much is new, and the room asked for');
   const r = TR.roomsOf(world(), team); ok(TR.newsOf(r) === 8, 'what stands on the lead\'s card: the rooms the person is in, nothing of one that is put away and nothing of a group the person is not in', TR.newsOf(r));
   const at = (w) => (TR.roomBy(r, w) || {}).id; ok(at('all') === 'whole' && at(A) === 'one-a' && at(key(B)) === 'one-b' && at('few-old') === 'few-old' && at('pair') === 'pair' && at(OUT) === undefined && at('') === undefined, 'asked for as everybody\'s, by a conversation, by its key, or by a group\'s id', ['all', A, key(B), 'few-old', OUT].map(at));
   const R = await without(ROOMS, 'n + (r.away ? 0 : r.news)', 'n + r.news', 'what-is-put-away-calls'); ok(R.newsOf(r) === 15, 'RED (what is put away counts too): the card calls for lines of a member that has left', R.newsOf(r));
+  // the words of somebody who is still writing when the member leaves
+  const before = TR.roomsOf(world(), team), one = before.rooms.find((x) => x.id === 'one-b'), its = before.others.find((x) => x.id === 'pair'), left = world(); left.alone = left.alone.map((x) => (x.id === 'one-b' ? { ...x, archivedAt: 9 } : x)); left.groups = left.groups.filter((x) => x.id !== 'pair');
+  const bare = TR.roomsOf(left, team), stays = TR.withTyped(bare, [one, its, before.rooms[0]]), row = stays.rooms.at(-1); ok(!bare.rooms.some((x) => x.id === 'one-b') && row.id === 'one-b' && row.away && row.news === 0 && row.cid === B && stays.others[0].id === 'pair' && stays.rooms.length === bare.rooms.length + 1 && TR.roomBy(stays, 'one-b') === row, 'a member leaves, its room was empty: with something typed in it the room stays, put away; one that is in the list stands once', stays.rooms.map((x) => [x.id, x.away, x.news]));
+  ok(TR.withTyped(bare, []) === bare && TR.withTyped(bare, [bare.rooms[0]]) === bare, 'where nothing is typed the list is as it is');
+  const R3 = await without(ROOMS, 'if (!gone.length) return list;', 'return list;', 'typed-words-go-with-the-room'); ok(!R3.withTyped(bare, [one]).rooms.some((x) => x.id === 'one-b'), 'RED (it is not asked what is typed): the room goes, and the words in it');
 }
 
 console.log('③ a page that is read anew');
@@ -73,6 +79,8 @@ console.log('⑤ whom a line calls');
   const room = g('whole', { team: 'T-1', taker: L }), says = (group, words) => { const c = TR.callsFor(group, VIEW.wakePreview(group, words)); return `${c.how} ${c.names.join('+')}${c.off.length ? ` starts ${c.off.join('+')}` : ''}`.trim(); };
   ok(says(room, 'the quay is flooded') === 'taker name-a' && says(room, '') === 'taker name-a' && says(room, 'pumps at nine, @name-b') === 'named name-b' && says(room, '@name-a @name-b @name-c all of you') === 'all name-a+name-b+name-c', 'nobody named: whoever takes it, said before a word is written; one by name; all of them', ['x', '@name-b x'].map((w) => says(room, w)));
   const off = g('whole', { team: 'T-1', taker: L, members: [m(L, { live: false }), m(A, { live: false }), m(B)] }); ok(says(off, 'x') === 'taker name-a starts name-a' && says(off, '@name-b @name-c x') === 'named name-b+name-c starts name-b' && says(g('whole', { taker: null }), 'x') === 'nobody', 'whoever of them is stopped starts with it; where nobody takes it that is said');
+  const each = (...more) => g('few', { of: 'T-1', taker: L, members: [m(L), m(A, { notify: 'always', ...more[0] }), m(B)] }); ok(says(each(), '') === 'named name-a+name-b' && says(each({ live: false }), 'x') === 'named name-a+name-b starts name-b' && says(each(), '@name-c x') === 'named name-c+name-b' && says(g('few', { taker: null, members: [m(L), m(A, { notify: 'always' })] }), 'x') === 'named name-b', 'one that hears every message is called by each line, whoever is named', ['', '@name-c x'].map((w) => says(each(), w)));
+  const R4 = await without(ROOMS, "who = [...first, ...all.filter((m) => m.notify === 'always' && !first.includes(m))];", 'who = first;', 'who-hears-all-is-kept-quiet'), silent = R4.callsFor(each(), VIEW.wakePreview(each(), 'x')); ok(silent.names.join() === 'name-a' && VIEW.wakePreview(each(), 'x').length === 2, 'RED (it is not asked who hears every message): the box names one, and two are called', silent);
   const R = await without(ROOMS, "off: who.filter((m) => !m.live)", 'off: all.filter((m) => !m.live)', 'everybody-starts'); const c = R.callsFor(off, VIEW.wakePreview(off, 'x')); ok(c.off.length === 2, 'RED (it is not asked who is called): the box announces a start that does not come', c);
 }
 

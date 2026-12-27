@@ -2,8 +2,8 @@
 //   · an id of its own, or the one it goes on (`--resume`); one line a start in <dir>/starts.log; its sign-in at the hub in <dir>/env-<id>.json
 //   · its record beside the program's own (~/.claude/projects), from the first word that is said to it on, as the program does: one that was never spoken to leaves none
 //   · THE INBOX that the program registers once it runs (~/.claude/sessions/<pid>.json, a served socket, a key beside it): without it nobody's message reaches it, a task of its lead's neither
-//   · a word is answered at once; one that names LONG-TASK is worked on until <dir>/end-<id> is there, which it takes away
-export const FINE = 'I looked. Nothing stands in the way.', DONE = 'The long one is done.';
+//   · a word is answered at once; one that names LONG-TASK is worked on until <dir>/end-<id> is there, which it takes away; one that names TABLE-TASK is answered with a list and a table, one that names ESSAY-TASK at a length no room takes
+export const FINE = 'I looked. Nothing stands in the way.', DONE = 'The long one is done.', TABLE = ['Two things first:', '', '- the pumps', '- the crane', '', '| berth | free |', '| --- | --- |', '| north | yes |', '', 'That is all of it.'].join('\n'), ESSAY = 'An account of the quay. ';
 const J = JSON.stringify;
 /** @param {{dir: string, sid: string}} o  `sid`: a fixture id's first 24 characters → the program's text */
 export const teamStandIn = ({ dir, sid }) => `#!${process.execPath}
@@ -38,7 +38,7 @@ function turn(state) {
   if (state === 'running') out({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', resetsAt: Math.floor(Date.now() / 1000) + 7200, rateLimitType: 'five_hour' }, uuid: 'l-' + process.pid + '-' + n, session_id: SID });   // …and what it says of its account at the beginning of an answer: the next turn nobody typed on that account waits for it (src/server/spend-guard.js, one at a time)
 }
 function take(m) {
-  turn('running'); keep({ type: 'user', message: m.message }); if (!JSON.stringify(m.message).includes('LONG-TASK')) return say('I looked. **Nothing** stands in the way.', true); say('I am at it.', false);
+  const asked = JSON.stringify(m.message); turn('running'); keep({ type: 'user', message: m.message }); if (asked.includes('TABLE-TASK')) return say(${J(TABLE)}, true); if (asked.includes('ESSAY-TASK')) return say(${J(ESSAY)}.repeat(1000), true); if (!asked.includes('LONG-TASK')) return say('I looked. **Nothing** stands in the way.', true); say('I am at it.', false);
   const end = DIR + '/end-' + SID, look = setInterval(() => { if (!fs.existsSync(end)) return; clearInterval(look); fs.unlinkSync(end); say(${J(DONE)}, true); }, 100);
 }
 `;

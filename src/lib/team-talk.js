@@ -15,7 +15,7 @@ import { isTeam } from './team-model.js';
 import { stands, nameOf, openChatOf } from './team-window.js';
 import { openPrivateRoom } from './team-private-room.js';
 import { teamFeed } from './team-feed.js';
-import { callsFor, roomBy, roomsOf, writing } from './team-rooms.js';
+import { callsFor, roomBy, roomsOf, withTyped, writing } from './team-rooms.js';
 
 const LOOK_MS = 300;   // a burst of lists is one look
 const post = (id, verb, body) => fetchJson(`/api/channel-groups${id ? `/${encodeURIComponent(id)}/${verb}` : ''}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -64,20 +64,20 @@ export function openTeamTalk(app, id, { syncId, room = null } = {}) {
   const join = async (rid, into) => { const r = await post(rid, 'person', { in: into }); if (!r || !r.ok) showToast(groupErrorText(r), { type: 'error' }); };
   /** what a group's window says otherwise here (./channel-window.js openGroupWindow) */
   const wordsOf = (rid) => ({
-    head: (bar, g, more) => { const p = panes.get(rid); if (p) p.more = more; headOf(bar, rid); }, leave: () => join(rid, false), openChat: (cid) => (roomBy(list, cid) ? go(cid, { hand: true }) : chatOf(cid)),
+    head: (bar, g, more) => { const p = panes.get(rid); if (p) p.more = more; headOf(bar, rid); }, leave: () => join(rid, false), openChat: (cid, rest) => (!rest && roomBy(list, cid) ? go(cid, { hand: true }) : chatOf(cid)),   // (a name leads to the talk with it; `rest`: what was cut short here stands in its chat alone)
     shut: (g) => { const pair = !!g.pair, out = g.person === false; if (g.archivedAt || !(pair || out)) return null; const ro = el('div', 'chanwin-readonly'); ro.appendChild(el('span', '', pair ? t('Two members talk here among themselves. You can read it, and nothing here notifies you.') : t('You are not in this group. You can read it, and nothing here notifies you.'))); if (!pair) ro.appendChild(btn(t('Join'), () => join(rid, true), 'mounts-btn-primary')); return ro; },
     placeholder: () => t('Say something…'), empty: () => (roomNow(rid)?.kind === 'all' ? t('The team is made. Its lead does not start before you say the first word.') : t('Nobody has said anything here yet.')), chip: (cid) => (cid && cid === leadCid() ? chip('badge-team-lead', t('Lead')) : null),
     line: (g, w) => { const c = callsFor(g, w), names = c.names.join(t(', ')), said = c.how === 'named' ? t('Goes to {names}', { names }) : c.how === 'all' ? t('Calls all {n} of them', { n: c.names.length }) : c.how === 'taker' ? t('{name} takes it. Write @ and a name to reach somebody else.', { name: names }) : t('It calls nobody: they read it when they work next.'); return c.off.length ? `${said} ${t('Starts with it: {names}', { names: c.off.join(t(', ')) })}` : said; },
     sent: (r) => { const w = wakeCount(r); if (w.refused || w.paced || w.asked) showToast(wakeEchoText(r), { type: 'warn' }); },
   });
   function paneOf(r) {
-    const had = panes.get(r.id); if (had) return had; const element = el('div', 'team-t-pane'), bar = el('div', 'chanwin-bar team-t-bar'), lines = el('div', 'chanwin-list'), foot = el('div', 'chanwin-foot'), typ = el('div', 'team-t-typ'), p = { id: r.id, element, bar, typ, _listenerCtl: new AbortController(), own: null, get _byItself() { return win._byItself; } };   // (whose the window is, its rooms ask: ./late-focus.js)
+    const had = panes.get(r.id); if (had) return had; const element = el('div', 'team-t-pane'), bar = el('div', 'chanwin-bar team-t-bar'), lines = el('div', 'chanwin-list'), foot = el('div', 'chanwin-foot'), typ = el('div', 'team-t-typ'), p = { id: r.id, element, bar, typ, _listenerCtl: new AbortController(), own: null, row: r, get _byItself() { return win._byItself; } };   // (whose the window is, its rooms ask: ./late-focus.js)
     lines.tabIndex = -1; typ.setAttribute('role', 'status'); element.append(bar, lines, typ, foot); thread.appendChild(element); panes.set(r.id, p);
     if (r.kind !== 'one') openGroupWindow(app, p, r.id, { bar, list: lines, foot }, wordsOf(r.id));
-    else p.own = openPrivateRoom(app, p, r.id, { bar, list: lines, foot }, {
-      win, room: () => roomNow(r.id), head: (b) => headOf(b, r.id), openChat: () => chatOf(r.cid, nameOfRoom(roomNow(r.id) || r)), lead: () => !!roomNow(r.id)?.lead, runs: () => seenAs(r.cid).turns, state: () => seenAs(r.cid).at,
-      keys: () => { const s = seenAs(r.cid); return [keyFor(r.cid), ...(s.webuiId ? [`webui:${s.webuiId}`, inboxModel(app).keyForWebui(s.webuiId)] : [])]; },
-    });
+    else { const cid = () => roomNow(r.id)?.cid || p.row.cid; p.own = openPrivateRoom(app, p, r.id, { bar, list: lines, foot }, {   // (asked for each time: a member whose chat was cleared goes on as another conversation in the same room)
+      win, room: () => roomNow(r.id), head: (b) => headOf(b, r.id), openChat: () => chatOf(cid(), nameOfRoom(roomNow(r.id) || p.row)), lead: () => !!roomNow(r.id)?.lead, runs: () => seenAs(cid()).turns, state: () => seenAs(cid()).at,
+      keys: () => { const s = seenAs(cid()); return [keyFor(cid()), ...(s.webuiId ? [`webui:${s.webuiId}`, inboxModel(app).keyForWebui(s.webuiId)] : [])]; },
+    }); }
     return p;
   }
   /** into the room `to`: 'all', a member's conversation or a group's id. `hand`: a press of the person's here */
@@ -89,22 +89,23 @@ export function openTeamTalk(app, id, { syncId, room = null } = {}) {
 
   // ── somebody to talk to: one is the private talk, several are a group ──
   async function people() {
-    const g = team(), all = list.rooms.find((r) => r.kind === 'all'); if (!g || !all) return; const picks = el('div', 'team-t-picks');
+    const g = team(), all = list.rooms.find((r) => r.kind === 'all'); if (!g) return; if (g.archived || !all || all.away) return void showToast(all || g.archived ? t('This team is archived: bring it back first') : t('Nobody is in this team yet.')); const picks = el('div', 'team-t-picks');
     for (const m of all.group.members) { const l = el('label', 'team-t-pick'), c = document.createElement('input'), d = el('span', 'team-dot'); c.type = 'checkbox'; c.value = m.member; d.dataset.does = seenAs(m.member).does || 'off'; l.append(c, d, el('span', 'team-t-name', named(m)), m.member === leadCid() ? chip('badge-team-lead', t('Lead')) : el('span', 'team-t-said', forOf(m.member))); picks.appendChild(l); }
-    if (!(await showConfirmDialog({ title: t('Talk to…'), message: t('One of them is a private talk, several are a group.'), confirmText: t('Start'), extra: picks })) || signal.aborted) return;
+    if (!(await showConfirmDialog({ title: t('Talk to…'), message: t('One of them is a private talk, several are a group.'), confirmText: t('Start talking'), extra: picks })) || signal.aborted) return;
     const ids = [...picks.querySelectorAll('input:checked')].map((c) => c.value); if (!ids.length) return void showToast(t('Nobody was chosen.')); if (ids.length === 1) return void go(ids[0], { hand: true });
     const same = list.rooms.find((r) => r.kind === 'few' && r.group.members.length === ids.length && ids.every((x) => r.group.members.some((m) => m.member === x))); if (same) return void go(same.id, { hand: true });
     const r = await post(null, null, { name: all.group.members.filter((m) => ids.includes(m.member)).map(named).join(', '), members: ids, quiet: true, expectWakes: 0 }); if (signal.aborted) return; if (!r || !r.ok || !r.group) return void showToast(groupErrorText(r), { type: 'error' }); root.classList.add('in-room'); go(r.group.id, { hand: true });
   }
 
   // ── what is drawn, and what moves it ──
+  const typed = (p) => [...p.element.querySelectorAll('textarea')].some((x) => x.value.trim());
   function draw() {
     if (signal.aborted) return; const g = team(), v = windowVerdict(g, { loaded: sidebar._tasksLoaded, unread: sidebar._tasksUnread }), data = feed.now(); known = known || !!g; if (v === 'gone' && known) return void app.wm.closeWindow(win.id);
-    if (g) app.wm.setTitle(win.id, t('{team}: talk', { team: g.title })); list = roomsOf(data || {}, g); const none = !list.rooms.length && !list.others.length;
+    if (g) app.wm.setTitle(win.id, t('{team}: talk', { team: g.title })); list = withTyped(roomsOf(data || {}, g), [...panes.values()].filter(typed).map((p) => p.row)); const none = !list.rooms.length && !list.others.length;
     root.classList.toggle('is-waiting', none); if (none) { const no = v === 'show' && !data ? feed.no() : null; wait.textContent = v === 'held' ? t('Task Groups cannot be read right now — this window stays and fills in when they read again') : no ? groupErrorText(no) : v === 'show' && data ? t('Nobody is in this team yet.') : t('Loading…'); if (no) wait.append(' ', btn(t('Try again'), feed.read)); return; }
     const all = [...list.rooms, ...list.others]; for (const [rid, p] of [...panes]) if (!all.some((r) => r.id === rid)) { p._listenerCtl.abort(); p.element.remove(); panes.delete(rid); if (at === rid) at = null; }
     const to = roomBy(list, want); if (!to ? !at : to.id !== at) go((to || list.rooms[0] || list.others[0]).id); else drawRooms();   // (a group that was just made is not in the list yet: what is open stays until it is)
-    for (const [rid, p] of panes) { const r = roomNow(rid), names = writing(r, (cid) => seenAs(cid).turns); p.typ.textContent = names.length ? t('{names}: writing…', { names: names.join(t(', ')) }) : ''; if (p.own) p.own.moved(); else headOf(p.bar, rid); }
+    for (const [rid, p] of panes) { const r = roomNow(rid); p.row = r; const names = writing(r, (cid) => seenAs(cid).turns); p.typ.textContent = names.length ? t('{names}: writing…', { names: names.join(t(', ')) }) : ''; if (p.own) p.own.moved(); else headOf(p.bar, rid); }
   }
   const look = () => { if (!timer) timer = setTimeout(() => { timer = null; draw(); }, LOOK_MS); };
   const heard = (msg) => { if (msg.type === 'tasks-updated' ? touches(msg, id) || metaChanged(msg) : ['active-sessions', 'user-todos-updated', 'session-status-updated', 'user-state-updated'].includes(msg.type)) look(); };

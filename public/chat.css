@@ -321,18 +321,20 @@
   max-width: 100%; padding: 4px 0; font-size: 13px; line-height: 1.6;
   color: var(--text); word-wrap: break-word; overflow-wrap: break-word;
 }
-.chat-bubble-assistant .chat-text p { margin: 0 0 6px; }
-.chat-bubble-assistant .chat-text p:last-child { margin-bottom: 0; }
-.chat-bubble-assistant .chat-text pre {
+/* (.last-words: the same words where a team's talk shows them, row B-5418. A message's body keeps its line breaks, style.css .chanmsg-body; these are laid out by the parser, so the breaks between its blocks are none) */
+.last-words { white-space: normal; }
+.chat-bubble-assistant .chat-text p, .last-words p { margin: 0 0 6px; }
+.chat-bubble-assistant .chat-text p:last-child, .last-words p:last-child { margin-bottom: 0; }
+.chat-bubble-assistant .chat-text pre, .last-words pre {
   background: var(--bg-root); padding: 10px 12px; border-radius: var(--radius);
   overflow-x: auto; font-size: 12px; margin: 8px 0; border: 1px solid var(--border);
   line-height: 1.5;
 }
-.chat-bubble-assistant .chat-text code {
+.chat-bubble-assistant .chat-text code, .last-words code {
   background: var(--bg-root); padding: 1px 5px; border-radius: 3px; font-size: 12px;
   border: 1px solid var(--border);
 }
-.chat-bubble-assistant .chat-text pre code { background: none; padding: 0; border: none; }
+.chat-bubble-assistant .chat-text pre code, .last-words pre code { background: none; padding: 0; border: none; }
 /* hotfix .377 (the owner: «好几处这类卡片都有这个布局问题（点跑到左边界了）»): A MARKDOWN LIST INDENTS BY ITS CONTAINER, never by the
    bubble it sits in — style.css:1 zeroes every padding, so a list with no rule hangs its outside markers left of its text (the
    sub-agent report, the VibeSpace notices, the recap, a For-you reply drew them on the card's border). Every renderMarkdown
@@ -342,10 +344,10 @@
 .chat-text ol { padding-left: 2em; }
 .chat-text li { margin: 3px 0; }
 .chat-bubble-assistant .chat-text h1, .chat-bubble-assistant .chat-text h2,
-.chat-bubble-assistant .chat-text h3, .chat-bubble-assistant .chat-text h4 {
+.chat-bubble-assistant .chat-text h3, .chat-bubble-assistant .chat-text h4, .last-words :is(h1, h2, h3, h4) {
   margin: 14px 0 6px; font-weight: 600;
 }
-.chat-bubble-assistant .chat-text blockquote {
+.chat-bubble-assistant .chat-text blockquote, .last-words blockquote {
   border-left: 3px solid var(--accent); padding-left: 12px; margin: 8px 0;
   color: var(--text-secondary);
 }
