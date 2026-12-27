@@ -482,6 +482,13 @@ console.log('§6 the Context read off the main thread (lane task-group-fanout): 
 {
   const { SafeFs } = require('../src/safe-fs.js');
   const pool = new SafeFs({ poolSize: 2, name: 'seenmarks-fanout' });
+  // WHAT A TURN WAITS FOR (主开发 r18254; the second hosted look of 2.369.462): a turn whose words are compared with the control's is given
+  // its read, however long the machine takes over it. The bound was 150 ms for every turn, and the first of them timed the start of the
+  // pool's two workers as well: there both the start and the first prompt went without their read (the last control of this block is that
+  // look). Now LANDS stands behind the product's own end of a read (10 s), each worker has answered once before the first turn, and an
+  // answer's age is counted from its landing (the product counts it from the ask, and holds it fresh for 4 s)
+  const LANDS = 60000;
+  await Promise.all([0, 1].map(() => pool.call('stat', { path: tmp }, { timeoutMs: LANDS })));
   const ops = { contextFiles: 0, stat: 0 };
   const counted = { call: (op, payload, o) => { if (op in ops) ops[op]++; return pool.call(op, payload, o); } };
   let road = null;   // the off-thread reader the store sees — null = the CONTROL (the old synchronous signature)
@@ -492,11 +499,12 @@ console.log('§6 the Context read off the main thread (lane task-group-fanout): 
   for (let i = 0; i < 6; i++) put(path.join(dirA, `note-${i}.md`), textOf(200 + i * 40, i));
   put(path.join(dirC, 'HANDOFF.md'), textOf(600, 3)); put(path.join(dirC, 'guide', 'part-1.md'), textOf(300, 4)); put(fileB, textOf(900, 7));
   const dataDir6 = path.join(root6, 'data'); fs.mkdirSync(dataDir6, { recursive: true });
-  const tasks = new TaskGroupManager({ dataDir: dataDir6, onChange: () => {}, getSetting: () => undefined, mirrorFs: () => road, sigBoundMs: 150 });
+  const tasks = new TaskGroupManager({ dataDir: dataDir6, onChange: () => {}, getSetting: () => undefined, mirrorFs: () => road, sigBoundMs: LANDS });
   const g1 = tasks.create({ title: 'Fanout notes', objective: textOf(120, 1), ctx: [{ path: work6, tags: ['discover'], tell: 'note' }, { path: dirA, tell: 'names' }, { path: fileB, tell: 'contents' }] }).id;
   const g2 = tasks.create({ title: 'Fanout handbook', objective: textOf(90, 2), ctx: [{ path: work6, tags: ['discover'], tell: 'note' }, { path: dirC, tell: 'index' }, { ref: g1 }] }).id;
   const rigC = mkRig({ tasks, meta: mkMeta() }), rigN = mkRig({ tasks, meta: mkMeta() });
   for (const rig of [rigC, rigN]) rig.activeSessions.set('A', mkSession('A', work6));
+  { const put0 = tasks._sigPut; tasks._sigPut = function (k, v) { return put0.call(this, k, { ...v, at: Date.now() }); }; }   // the age of an answer, from its landing
   await warmMembership(tasks, [work6]);   // B-55dc: membership's first reads landed before the synchronous CONTROL rig asks (road null = fs.promises)
   const fresh = () => { for (const c of [tasks._sigCache, tasks._walkCache, tasks._resCache]) if (c) c.clear(); };   // every turn reads (the 4 s TTL is not the subject)
   // the new road's call, awaited (the route re-enters itself once the read settled); main-thread readdir under the fixture counted
@@ -511,12 +519,18 @@ console.log('§6 the Context read off the main thread (lane task-group-fanout): 
   let mainWalks = 0;
   const realReaddir = fs.readdirSync;
   fs.readdirSync = function (p, ...a) { if (String(p).startsWith(root6 + '/') && !String(p).startsWith(dataDir6)) mainWalks++; return realReaddir.call(this, p, ...a); };
-  const turn = async (route) => {
-    road = null; fresh(); const w0 = mainWalks;
-    const c = (route === 'task-context' ? rigC.start('A') : rigC.prompt('A'));
+  // THE LATE READER: it answers only when release() says so, so a turn on it misses its bound on any machine, and 1 ms is bound enough;
+  // release() ends when every call it lets go was answered and the reads that were under way have landed
+  const held = [];
+  const slow = { call: (op, payload, o) => new Promise((resolve, reject) => { held.push(() => pool.call(op, payload, o).then(resolve, reject)); }) };
+  const release = async () => { const reads = [...(tasks._sigReads || new Map()).values()]; await Promise.all(held.splice(0).map((go) => go())); await Promise.all(reads); };
+  const over = (r) => { road = r; tasks._sigBoundMs = r === slow ? 1 : LANDS; fresh(); };   // the next call's reader, and its bound
+  const turn = async (route, id = 'A', reader = counted) => {
+    over(null); const w0 = mainWalks;
+    const c = (route === 'task-context' ? rigC.start(id) : rigC.prompt(id));
     const cWalks = mainWalks - w0;
-    road = counted; fresh(); const w1 = mainWalks;
-    const n = ((await callN(`/api/agent/${route}`, 'A')).context) || '';
+    over(reader); const w1 = mainWalks;
+    const n = ((await callN(`/api/agent/${route}`, id)).context) || '';
     return { c, n, cWalks, nWalks: mainWalks - w1 };
   };
   const STEPS = [
@@ -532,28 +546,29 @@ console.log('§6 the Context read off the main thread (lane task-group-fanout): 
     ['a note removed + an Activity line', () => { fs.rmSync(path.join(dirA, 'note-0.md')); tasks.addProgress(g2, { note: 'the handbook moved', session: 'claude:P2' }); }],
   ];
   const QUIET = new Set(['the first prompt', 'nothing changed']);   // SessionStart told both groups whole; then nothing moved
-  const diffs = [];
-  let told = 0, cWalks = 0, nWalks = 0;
-  for (const [name, mutate, route = 'prompt-context'] of STEPS) {
-    if (mutate) mutate();
-    const r = await turn(route);
-    if (r.c !== r.n) diffs.push({ step: name, control: r.c.slice(0, 300), road: r.n.slice(0, 300) });
-    const t = /<vibespace-task-(?:context|update)\b/.test(r.c);
-    if (t) told++;
-    if (QUIET.has(name) === t) diffs.push({ step: name, why: t ? 'told on a turn where nothing changed' : 'a change was not told' });
-    cWalks += r.cWalks; nWalks += r.nWalks;
-  }
+  const walk = async (steps, id, readerOf = () => counted) => {
+    const w = { diffs: [], told: 0, cWalks: 0, nWalks: 0 };
+    for (const [name, mutate, route = 'prompt-context'] of steps) {
+      if (mutate) mutate();
+      const r = await turn(route, id, readerOf(name));
+      if (r.c !== r.n) w.diffs.push({ step: name, control: r.c.slice(0, 300), road: r.n.slice(0, 300) });
+      const t = /<vibespace-task-(?:context|update)\b/.test(r.c);
+      if (t) w.told++;
+      if (QUIET.has(name) === t) w.diffs.push({ step: name, why: t ? 'told on a turn where nothing changed' : 'a change was not told' });
+      w.cWalks += r.cWalks; w.nWalks += r.nWalks;
+      await release();   // what a late reader still holds lands behind its turn
+    }
+    return w;
+  };
+  const { diffs, told, cWalks, nWalks } = await walk(STEPS, 'A');
   ok(!diffs.length && told === STEPS.length - QUIET.size, `BYTE-IDENTICAL: ${STEPS.length} turns over ${STEPS.length - 3} folder / store edits — every delivery of the off-thread road equals the old synchronous walk's, byte for byte (${told} told the groups; the ${QUIET.size} quiet turns told nothing)`, diffs);
   ok(cWalks > 0 && nWalks === 0 && ops.contextFiles > 0 && ops.stat > 0, `the control walked the fixture ON the main thread (${cWalks} readdirSync), the new road never did (${nWalks}) — its facts came from the SafeFs pool (${ops.contextFiles} contextFiles, ${ops.stat} stat)`, { cWalks, nWalks, ops });
-  // ── THE STALE PATH: a reader that answers only when released ──
-  const held = [];
-  const slow = { call: (op, payload, o) => new Promise((resolve, reject) => { held.push(() => pool.call(op, payload, o).then(resolve, reject)); }) };
-  const release = async () => { while (held.length) held.shift()(); await new Promise((r) => setTimeout(r, 60)); };
+  // ── THE STALE PATH: the late reader ──
   put(path.join(dirA, 'note-5.md'), textOf(333, 21)); tasks.addProgress(g1, { note: 'the stale-path line', session: 'claude:P3' });
-  road = null; fresh(); const cN = rigC.prompt('A');
+  over(null); const cN = rigC.prompt('A');
   const sA = rigN.activeSessions.get('A');
   const marks0 = JSON.stringify([sA._groupSeenAt, sA._ctxSig]);
-  road = slow; fresh();
+  over(slow);
   const nN = (await callN('/api/agent/prompt-context', 'A')).context || '';
   ok(gateOf(cN.includes('<vibespace-task-update')) && !nN.includes('<vibespace-task-update') && !nN.includes('the stale-path line') && JSON.stringify([sA._groupSeenAt, sA._ctxSig]) === marks0 && gateOf(sA._sigStale) && g1 in sA._sigStale,
     'turn N, the read missed its bound: NOTHING new told (the control told the update), no seen mark moved, the session holds the group sigStale', { control: cN.slice(0, 160), road: nN.slice(0, 300), stale: sA._sigStale });
@@ -561,18 +576,24 @@ console.log('§6 the Context read off the main thread (lane task-group-fanout): 
   const nN1 = (await callN('/api/agent/prompt-context', 'A')).context || '';
   ok(nN1 === cN && !sA._sigStale, 'turn N+1: EVERYTHING told — byte for byte the control\'s turn-N delivery (the read that landed after the mark answers; never dropped) — and the mark is gone', { want: cN.slice(0, 200), got: nN1.slice(0, 200) });
   await release();
-  road = null; fresh(); const cN1 = rigC.prompt('A');
-  road = counted; fresh(); const nN2 = (await callN('/api/agent/prompt-context', 'A')).context || '';
+  over(null); const cN1 = rigC.prompt('A');
+  over(counted); const nN2 = (await callN('/api/agent/prompt-context', 'A')).context || '';
   ok(cN1 === nN2 && !nN2.includes('<vibespace-task-update'), 'turn N+2: nothing told twice (both roads quiet again)', { control: cN1.slice(0, 160), road: nN2.slice(0, 160) });
   // SessionStart on a read that misses its bound: no group is told there, every group waits whole for the first prompt
   rigC.activeSessions.set('B', mkSession('B', work6)); rigN.activeSessions.set('B', mkSession('B', work6));
-  road = null; fresh(); const cS = rigC.start('B'); const cP = rigC.prompt('B');
-  road = slow; fresh(); const nS = (await callN('/api/agent/task-context', 'B')).context || '';
+  over(null); const cS = rigC.start('B'); const cP = rigC.prompt('B');
+  over(slow); const nS = (await callN('/api/agent/task-context', 'B')).context || '';
   await release();
-  road = counted; fresh(); const nP = (await callN('/api/agent/prompt-context', 'B')).context || '';
+  over(counted); const nP = (await callN('/api/agent/prompt-context', 'B')).context || '';
   const nBare = nS.replace(/<vibespace-task-waits>.*?<\/vibespace-task-waits>/, '');   // the one line that names them as waiting (主开发 r18255, §6b)
   ok(gateOf(cS.includes(g1)) && gateOf(cS.includes(g2)) && nBare !== nS && !nBare.includes(g1) && !nBare.includes(g2) && gateOf(nP.includes(g1)) && gateOf(nP.includes(g2)) && !rigN.activeSessions.get('B')._sigStale && !cP.includes(g1),
     'SessionStart on a read that missed its bound tells no group (nothing marked seen; one line names both as waiting) — the first prompt tells both whole', { start: nS.slice(0, 160), first: nP.slice(0, 160) });
+  // CONTROL (that hosted look): the first three turns again, the first two on the late reader. The words of its red, step by step
+  for (const rig of [rigC, rigN]) rig.activeSessions.set('L', mkSession('L', work6));
+  const look = await walk(STEPS.slice(0, 3), 'L', (name) => (name === 'nothing changed' ? counted : slow));
+  const groupsIn = (x) => /<vibespace-task-(?:context|update)>/.test(x);
+  ok(verdictOf(look.diffs.map((d) => d.step).join() === 'SessionStart,nothing changed') && look.diffs.map((d) => `${groupsIn(d.control)} ${groupsIn(d.road)}`).join() === 'true false,false true',
+    'CONTROL (the start and the first prompt both without their read, as in the second hosted look of 2.369.462): the same comparison is red at the same two turns — no group at the start, both told whole at the third', look.diffs);
   fs.readdirSync = realReaddir;
   pool.close();
 }
