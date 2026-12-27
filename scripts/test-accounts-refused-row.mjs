@@ -16,7 +16,7 @@ import { livesOf, poolsOf, signInsOf } from './lib/accounts-lives.mjs';
 const require = createRequire(import.meta.url);
 const { ok, report } = checker();
 const kit = livesOf('accounts-refused-row'), { REPO, F0, mutant, AccountManager, hush, held, stop } = kit;
-const { PERSON, OTHER, live, wrong, mends } = signInsOf(kit, poolsOf(kit));
+const { poolOf } = poolsOf(kit), { PERSON, OTHER, live, wrong, mends } = signInsOf(kit, { poolOf });
 console.log('A. what the list says of the row, and when every open page is told');
 {
   const known = async (x) => { live(x.am.subDir(x.id), PERSON); const f = path.join(x.am.subDir(x.id), '.claude.json'), c = JSON.parse(fs.readFileSync(f, 'utf8')); delete c.oauthAccount.organizationUuid; fs.writeFileSync(f, JSON.stringify(c)); };   // this row's address, no organization named: nobody can tell
@@ -50,7 +50,7 @@ console.log('A. what the list says of the row, and when every open page is told'
   // the field itself, and what never carries it: a row being removed goes by itself, and a sound row has nothing to say
   const bare = await go(mutant('row-says-nothing', [', ...this._leavingShown(a.id) };', ' };']), STAYS['the question is not saved']);
   ok(bare.pool === 'unproven' && bare.at.how === null && bare.now === null, 'RED CONTROL (the list has no word for it): the pool refuses the row and the row says nothing', shown(bare));
-  const going = async (AM) => { const x = await wrong(AM); x.L.S.holdUntil(F0); const p = hush(() => x.am.landed(x.am.removing(x.id))), stood = await held(x.L), mid = { stood, how: x.am.leavingOf(x.id), row: says(x), sound: 'leaving' in x.am.list().accounts.find((a) => a.id === x.own) }; x.L.S.unhold(F0); await p; return { mid, last: says(x) }; };
+  const going = async (AM) => { const x = await poolOf(AM); x.L.S.holdUntil(F0); const p = hush(() => x.am.landed(x.am.removing(x.id))), stood = await held(x.L), mid = { stood, how: x.am.leavingOf(x.id), row: says(x), sound: 'leaving' in x.am.list().accounts.find((a) => a.id === x.own) }; x.L.S.unhold(F0); await p; return { mid, last: says(x) }; };
   const g = await going(AccountManager), gx = await going(mutant('says-removed', ["return how === 'elsewhere' || how === 'unproven' ? { leaving: how } : {};", 'return how ? { leaving: how } : {};']));
   ok(g.mid.stood && g.mid.how === 'removed' && g.mid.row === null && !g.mid.sound && g.last === 'gone', 'A a row that is being removed asks for no sign-in while it waits, and a sound row carries no such field at all', g);
   ok(gx.mid.row === 'removed', 'RED CONTROL (every mark shown): the row that goes by itself would ask for a sign-in', gx.mid);

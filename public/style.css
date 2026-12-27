@@ -609,6 +609,8 @@ html, body {
 .acct-login-chip:hover { background: var(--bg-hover, rgba(127,127,127,0.15)); }
 .acct-login-chip:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
 .acct-login-chip svg { width: 10px; height: 10px; flex-shrink: 0; }
+/* B-f892: the row's newest sign-in is not known to be its own, and only signing in again ends that */
+.acct-login-refused { color: var(--red, #e55); }
 /* The LAPSED-subscription chip (serveLapsedChipHtml) draws the login chip's
    shape and its 10 px clock: it lives in the same hard slot and reused the
    same icon in a wrapper nothing sized (owner 2026-10-09, a column-wide clock). */
