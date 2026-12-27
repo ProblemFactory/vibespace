@@ -3119,7 +3119,7 @@ app.get('/api/agent/channels/api/file', async (req, res) => {
   { const no = storageModeRefusal(s, { here: 'kept', id: kid }); if (no) return res.status(403).json({ ok: false, ...no }); }   // the tool writes what this answers into a file: the mode as it is now, a long read later
   let kf, fh = null;
   try {
-    kf = await api.keptFileOf(channelPrincipal(s, id), cred, kid, { sess: id });   // r8348: its principal id, or the hub's own session key it was kept under
+    kf = await api.keptFileOf(channelPrincipal(s, id), cred, kid, { sess: id, since: WS.windowSince(s) });   // r8348: its principal id, or the hub's own session key it was kept under, for what was kept since that names what runs there now (主开发 r18191)
     if (!kf || !kf.ok) return res.status(kf && kf.code === 'api_file_removed_with_account' ? 410 : kf && kf.code === 'api_file_gone' ? 410 : API_STATUS[kf && kf.code] || 404).json({ ...(kf || {}), error: (kf && kf.error) || 'not found', code: (kf && kf.code) || 'not-found' });
     try { fh = await require('fs').promises.open(kf.file, 'r'); } catch { return res.status(410).json({ ok: false, code: 'api_file_gone', error: `«${kf.name}» left this hub while it was served` }); }
     const size = (await fh.stat()).size;

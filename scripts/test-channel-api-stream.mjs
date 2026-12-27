@@ -255,8 +255,8 @@ console.log('④ its own figure, never trimmed, never in the trim\'s sum; gone W
   // the agent reads its own file by the hub's session key too (a fork or a cleared transcript changes its principal id, never its session)
   const forked = { ...AG2, id: 'agent-2-forked' };
   await w.api.setTiers(A, [{ principal: AG2, tier: 'read' }, { principal: forked, tier: 'read' }], { by: 'user' });   // its grant follows (the person's), so only the file's identity is judged
-  const bySess = await w.api.keptFileOf(forked, A, r2.kept.id, { sess: SESS2 }), byNone = await w.api.keptFileOf(forked, A, r2.kept.id);
-  ok(bySess.ok === true && byNone.code === 'not-found', `a conversation whose transcript id changed still reads its own kept file by the hub's session key («${bySess.ok ? 'ok' : bySess.code}»); with neither id: the uniform not-found`, { bySess: bySess.code || 'ok', byNone: byNone.code });
+  const bySess = await w.api.keptFileOf(forked, A, r2.kept.id, { sess: SESS2, since: 0 }), byNone = await w.api.keptFileOf(forked, A, r2.kept.id), noMoment = await w.api.keptFileOf(forked, A, r2.kept.id, { sess: SESS2 });
+  ok(bySess.ok === true && byNone.code === 'not-found' && noMoment.code === 'not-found', `a conversation whose transcript id changed still reads its own kept file by the hub's session key («${bySess.ok ? 'ok' : bySess.code}»); with neither id, or by that key with no word since when it names this one: the uniform not-found`, { bySess: bySess.code || 'ok', byNone: byNone.code, noMoment: noMoment.code });
   // an account TURNED OFF (or whose kind offers no raw API now) is not removed: its record stands, the agent still reads its own file
   w.W.listed = false;
   const off = await w.api.keptFileOf(AG2, A, r2.kept.id);
@@ -779,6 +779,32 @@ console.log('⑪ B-574d family 2\'s train form (lane card-door-in-chat, 主开�
   const READWAIT11 = "    const owed = awaited && !(await lineLanded(ranFile, { until: callAt + F.TIMEOUT_MS })) ? LOG_OWED : null;";
   const s1 = await streamedHeld(MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, READWAIT11, "    const owed = sent && !(await lineLanded(ranFile, { until: callAt + F.TIMEOUT_MS })) ? LOG_OWED : null;   // MUTANT: a read waits too", 'stream-read-waits'), 'stream-read-waits'), { heldFirst: true, graceMs: HELD_GRACE_MS });
   ok(s1.r === 'held', `RED CONTROL (a read that waits for its line, in a copy): its line held at the writer, the streamed read\'s answer is still HELD ${HELD_GRACE_MS} ms after — while the storage does not answer`, { r: s1.r === 'held' ? 'held' : 'answered' });
+}
+
+console.log('⑫ a terminal that went on with another conversation (row B-0848, 主开发 r18191): its key names the next one from then on, and what was kept before that is not the next one\'s');
+{
+  // the hub's own windows and the real agent routes over a computer made of words (scripts/lib/goes-on-world.mjs); behind them this suite's real door, by the same clock
+  const { setupAgentRoutes } = require(path.join(REPO, 'src/agent-routes.js')), { worldsIn, idOf, quietly } = await import('./lib/goes-on-world.mjs'), { cid } = await import('./lib/standing-world.mjs');
+  const { world: hub } = worldsIn(path.join(ROOT, 'went-on')), OLDER = 'agent-by-an-earlier-id', KEY = 'sess-1';
+  const wentOn = async (tag, { AR = setupAgentRoutes, Orch = ORCH } = {}) => {
+    let api = null; const keptFileOf = async (...a) => { const r = await api.keptFileOf(...a); return r.ok ? { ok: false, code: 'its-own' } : r; };   // (its bytes are the legs' above: here, whose it is)
+    const v = hub(tag, { AR: (o) => AR({ ...o, integrationEnabled: () => true, getChannels: () => ({ listFor: () => ({}), rawApi: { keptFileOf } }) }) }), s = v.open(KEY), a = idOf(s), x = cid(`next-${tag}`), w = await world({ Orch, orchOpts: { now: v.clk.now } });
+    api = w.api; w.W.next = () => answer(bodyOf({ total: 1024 }, { sent: 0 }));
+    const as = (id) => ({ kind: 'agent', id, name: 'Agent', groups: [] }); await api.setTiers(A, [a, x, OLDER].map((id) => ({ principal: as(id), tier: 'read' })), { by: 'user' });
+    const keeps = async (id) => { const r = await ask(api, as(id), { sess: KEY }); return r.ok ? r.kept.id : `not kept: ${r.code}`; };
+    const reads = async (id) => (await v.press('GET /api/agent/channels/api/file', { headers: { authorization: `Bearer ${s.agentToken}` }, query: { cred: A, id } })).out.code;
+    await quietly(async () => { await v.start(KEY, a, 'startup'); await v.clk.pass(60000); });
+    const its = await keeps(a), byKey = await keeps(OLDER), before = [await reads(its), await reads(byKey)];
+    await quietly(async () => { v.clears(KEY, x); await v.start(KEY, x, 'clear'); v.pc.talk(x, { at: v.clk.now() + 20 }); await v.clk.pass(3000); });
+    const next = idOf(s) === x, after = [await reads(its), await reads(byKey)], since = [await keeps(x), await keeps(OLDER)];
+    return { before, next, after, since: [await reads(since[0]), await reads(since[1])] };
+  };
+  const OWN = ['its-own', 'its-own'], NOT = ['not-found', 'not-found'], same = (p, q) => JSON.stringify(p) === JSON.stringify(q), now = await wentOn('goes-on');
+  ok(now.next && same(now.before, OWN) && same(now.after, NOT) && same(now.since, OWN), 'the terminal\'s first conversation reads what was kept for it, by its own id and by the hub\'s session key; once the terminal went on with the next one, that one is answered not-found for each; what is kept from then on it reads by either', now);
+  const DOOR = 'src/agent-routes.js', door = await wentOn('goes-on-door', { AR: MUTE.load(DOOR, anchored(fs.readFileSync(path.join(REPO, DOOR), 'utf8'), '{ sess: id, since: WS.windowSince(s) }', '{ sess: id, since: 0 }', 'the-key-alone'), 'the-key-alone').setupAgentRoutes });
+  const store = await wentOn('goes-on-store', { Orch: MUTE.load('src/server/channel-api.js', anchored(ORCH_SRC, ' && Number(e0.at) > since', '', 'no-moment'), 'no-moment') });
+  ok([door, store].every((r) => r.next && same(r.before, OWN) && same(r.after, OWN)), 'RED TWICE (the route tells no moment; the store looks at none, in copies): the next conversation reads both files of the one before', { door, store });
+  require(path.join(REPO, 'src/server/window-standing.js')).install(null);
 }
 
 for (const e of engines) { try { e.stop(); } catch { } }

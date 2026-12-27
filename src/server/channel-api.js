@@ -676,11 +676,11 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
    *  after the last; another conversation's id, an unknown one: the uniform not-found; one whose account was removed: SAID by name
    *  (主开发 r8076 (1)) — never «not found», never an empty read. */
   const accountGone = (cred) => { const e = eng(); try { return e && typeof e.apiAccountKnown === 'function' ? !e.apiAccountKnown(String(cred)) : !allCreds().some((x) => x.id === String(cred)); } catch { return false; } };   // a record that cannot be read now is never «removed»
-  async function keptFileOf(ctx, cred, id, { sess = null } = {}) {
+  async function keptFileOf(ctx, cred, id, { sess = null, since = Infinity } = {}) {
     if (tierNow(ctx, cred).tier === 'none') return noTier(ctx);
     if (hold.held()) return heldRefusal();   // the door's own record unread: said by name (api_unread), never «not found»
     const e0 = state.kept[String(id || '')];
-    if (!e0 || e0.cred !== String(cred) || !(e0.conv === ctx.id || e0.known === ctx.id || (sess && !e0.known && e0.sess === String(sess)))) return { ok: false, code: 'not-found', error: 'no such kept file of yours' };   // its principal id, or the hub's own session key it was kept under (r8348), which speaks for nobody once it is known whose it is
+    if (!e0 || e0.cred !== String(cred) || !(e0.conv === ctx.id || e0.known === ctx.id || (sess && !e0.known && e0.sess === String(sess) && Number(e0.at) > since))) return { ok: false, code: 'not-found', error: 'no such kept file of yours' };   // its principal id, or the hub's own session key it was kept under (r8348), which speaks for nobody once it is known whose it is, and for nothing kept before `since`: a terminal that went on with another conversation has the same key (主开发 r18191; src/window-standing.js windowSince). The entry's own key stays bare: the orphans' judge asks by it
     if (accountGone(e0.cred)) return { ok: false, code: 'api_file_removed_with_account', error: `«${e0.name}» was removed with its account when the user removed that account — it is no longer on this hub; nothing else removed it` };
     let f = null;
     try { f = await eng().apiFileOf({ cred: e0.cred, conv: e0.conv, id: String(id), at: e0.at, name: e0.name, mime: e0.mime }); } catch { f = null; }
