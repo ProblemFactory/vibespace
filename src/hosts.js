@@ -28,6 +28,7 @@ const crypto = require('crypto');
 const SOCK = require('./sock-path.js');   // B-3767 unit 2: THE folder verdict (ensureSocketDir) for the ssh control folder
 const { REMOTE_PRELUDE, AGENT_STDIO, AGENT_REACH, AGENT_NONE, nodeFinder, agentNodeOf, RUN_ACCOUNT_FN } = require('./remote-shell.js');
 const STANDS = require('./copy-stands.js');   // B-1309 step A: the copies that stand still, this hub's own note
+const END = require('./copy-end.js');   // B-1309 step B: the end of a copy fetched alone — where the two part, and its landing
 const RC = require('./remote-command.js');   // B-3972: the one road a command takes to another machine's login shell
 // 主开发 r14059 F1 (B-3972 S1): THE FOLDER FIELD's ASK NEVER DIES OF ITS LENGTH on the ssh road — its paths ride the one builder, whose bound
 // is 65536 ENCODED characters (a byte outside the kept alphabet costs five): an ask past it goes with fewer PROBES, cut from the end, then
@@ -404,6 +405,7 @@ class HostManager {
     this._seatFp = new Map(); // lane lg-remote-hardening (主开发 00:36Z small 2): `${id}|${road}|${code}` → the fingerprint that refusal was said with
     this._upgrades = new Map(); // lane lg-remote-hardening (unit 3's cure, at the restack): id → the open upgrade attempt's mark
     this.endOutMs = 30000;   // how long a Resume waits for the end of the run it meets (`endOut`)
+    this.endHoldMs = END.HOLD_MS;   // B-1309 step B: how long a copy whose end was fetched alone waits for the next such act, where the disk cannot clone
     this.convIndex = new (require('./conversation-index.js').ConversationIndex)({ dataDir });
     this.dataDir = dataDir;
     // lane device-act-audit: THE hub's record of every act / code op it sends a device (src/device-audit.js —
@@ -1409,16 +1411,17 @@ class HostManager {
     let dirs = [];
     try { dirs = await fs.promises.readdir(base); } catch { return; }
     const live = (id) => this._state.hosts.some((h) => h.id === id);
-    const cutoff = Date.now() - 30 * 86400000;
+    const cutoff = Date.now() - 30 * 86400000, startedAt = Date.now() - process.uptime() * 1000;
     for (const d of dirs) {
       const dir = path.join(base, d);
       if (!live(d)) { if (this.namedByCopy(d)) continue; try { await fs.promises.rm(dir, { recursive: true, force: true }); } catch {} continue; }   // (B-f276 family unit 2: a machine a kept copy names keeps its cache)
       let files = [];
       try { files = await fs.promises.readdir(dir); } catch { continue; }
+      for (const sub of ['codex', 'agents']) try { files.push(...(await fs.promises.readdir(path.join(dir, sub))).filter(END.isLeftover).map((f) => path.join(sub, f))); } catch {}   // …a folder down a landing's leftovers alone
       for (const f of files) {
         try {
-          const fp = path.join(dir, f);
-          if ((await fs.promises.stat(fp)).mtimeMs < cutoff && !(await this._standsOnDisk(fp))) await fs.promises.unlink(fp);
+          const fp = path.join(dir, f), { mtimeMs } = await fs.promises.stat(fp);
+          if (END.isLeftover(f) ? mtimeMs < startedAt : mtimeMs < cutoff && !(await this._standsOnDisk(fp))) await fs.promises.unlink(fp);   // B-1309 step B: a landing's own file, left by a hub that stopped in the middle — never one of this life's
         } catch {}
       }
     }
@@ -4059,21 +4062,72 @@ class HostManager {
     };
     // PAST THE CAP THE SEAM IS READ ALONE FIRST, and the growth asked for only behind the copy's own bytes: a file that is another one is never fetched whole there, so read
     // in one with the growth every look would bring that growth and throw it away. BEFORE the growth's own size is weighed: past the cap too, it still says «replaced»
-    const seamFirst = async (size, localSize, readAt) => {
-      const seam = seamAt(localSize);
-      if (!(await standsThere(seam, localSize - seam.length, readAt))) otherAtSeam(size);
+    // → true: the file's end was fetched alone, or the copy is handed back as it stands (`endAnew`): this look is over
+    const seamFirst = async (at) => {
+      const seam = seamAt(at.localSize);
+      if (await standsThere(seam, at.localSize - seam.length, at.readAt)) return false;
+      if (await endAnew(at)) return true;
+      otherAtSeam(at.size); return false;
     };
     // THE SAME CONTENT UNDER ANOTHER NUMBER (row B-1309): a file copied back, restored, or written out anew holds every byte the old one held. Past the cap
     // no whole fetch can bring it, so before it is called another file its first bytes and those at the copy's end are asked for: both the copy's own, and the
     // file no shorter than the copy, it goes on from the copy, and the record takes its number. WHAT LIES BETWEEN THE TWO IS NOT COMPARED
     // A file that has grown by more than the cap is not asked: nothing could be laid behind the copy, and the window is to say so. One that cannot be read where the copy's bytes would stand is not the same: the machine did answer
+    let headWord = null;   // …the first bytes, asked once a look: what they said holds for the end alone too
+    const beginsAlike = async (localSize, readAt) => {
+      if (headWord !== null) return headWord;
+      const head = readCacheAt(0, Math.min(SEAM_BYTES, localSize)); if (!head) throw Object.assign(new Error('the beginning of the cached copy could not be read'), { code: 'ECOPYEND' });
+      try { return (headWord = await standsThere(head, 0, readAt)); }
+      catch (e) { if (e && e.code === 'ESEAMSHORT') return (headWord = false); throw e; }
+    };
+    const goesOnFrom = (remotePath, size, localSize) => size > maxBytes && localSize > 0 && size - localSize <= maxBytes && !isZstPath(remotePath) && heldStampedBytes(localSize) && cacheUsable(remotePath, size);
     const sameAnew = async (remotePath, size, localSize, fid, readAt) => {
-      if (!(size > maxBytes && localSize > 0 && localSize <= size && size - localSize <= maxBytes && !isZstPath(remotePath) && heldStampedBytes(localSize) && cacheUsable(remotePath, size))) return false;
-      const seam = seamAt(localSize), head = readCacheAt(0, seam.length); if (!head) throw Object.assign(new Error('the beginning of the cached copy could not be read'), { code: 'ECOPYEND' });
-      try { if (!(await standsThere(head, 0, readAt)) || !(await standsThere(seam, localSize - seam.length, readAt))) return false; }
+      if (!(localSize <= size && goesOnFrom(remotePath, size, localSize))) return false;
+      const seam = seamAt(localSize);
+      try { if (!(await beginsAlike(localSize, readAt)) || !(await standsThere(seam, localSize - seam.length, readAt))) return false; }
       catch (e) { if (e && e.code === 'ESEAMSHORT') return false; throw e; }
       meta = { ...meta, landingOther: undefined, landingSeen: undefined, ...landedNow(), ...idAfter(fid, true) };
       try { await this._landCacheMeta(metaPath, JSON.stringify(meta), id); } catch { }   // not written: this look goes on all the same, and the next one asks again
+      return true;
+    };
+    // THE END ALONE (row B-1309 step B, 主开发 r18244 / r18294; the rule and the landing: src/copy-end.js). The file is this copy's but for its last rows: its program cut them out in place (Claude, after an
+    // error of the stream and for messages taken back), so the copy's end is not the file's, or the file is shorter than the copy. Asked where today's refusal stands, past the cap alone: the first bytes, ONE ask for
+    // the last mebibyte of the copy's own range, and ONE for what stands behind the last whole row both share, up to the size this look was told: what the file grew by since is the next look's. → false: not so,
+    // and the refusal stands. true: the new copy landed — or the copy is handed back as it stands, asked again at the next look: another act of its own is younger than `endHoldMs`, or the file moved under the reads
+    // An act that was refused behind that mebibyte, or could not be landed (no room), holds the next one back as well; the line it left under the window stays, for a look that learned nothing takes none away
+    const endAnew = async ({ remotePath, size, mtime, localSize, copyNow, fid, readAt, under = async () => { }, more = {} }) => {
+      if (!copyNow || headWord === false || !goesOnFrom(remotePath, size, localSize)) return false;
+      const asItStands = (why) => { if (why) this._warnDegradeOnce(id, `[hosts] ${id}: the end of a kept copy was not fetched alone (${why}) — the copy is handed back as it stands, asked again at the next look`); said.unanswered = true; return true; };
+      const acts = (this._endActs ||= new Map()), act = acts.get(cachePath) || { heldAt: 0, inos: [] };
+      const holdFrom = (at) => { act.heldAt = at; acts.delete(cachePath); acts.set(cachePath, act); while (acts.size > 512) acts.delete(acts.keys().next().value); };
+      if (act.heldAt && Math.abs(Date.now() - act.heldAt) < this.endHoldMs) return asItStands('');   // (abs: a clock set back by a day does not hold it for a day)
+      const from = Math.max(0, localSize - END.TAIL_BYTES), len = Math.min(localSize, size) - from;
+      if (len < END.SAME_BYTES || !(await beginsAlike(localSize, readAt))) return false;
+      const theirs = await readAt(from, len);
+      if (theirs.length < len) return asItStands('the file moved under the reads');   // cut once more since its size was told
+      const keep = END.partsAt(await END.pieceOf(cachePath, from, len), theirs, from);
+      if (keep === null || size - keep > maxBytes) { holdFrom(Date.now()); return false; }   // its beginning is the copy's, so every look would bring that mebibyte again
+      const seam = Math.min(SEAM_BYTES, keep), at = keep - seam, got = await readAt(at, size - at);
+      if (got.length !== size - at || !this._sameAtSeam(await END.pieceOf(cachePath, at, seam), got)) return asItStands('the file moved under the reads');
+      await under(got.length);
+      if (hollow(got.subarray(seam))) return asItStands('EHOLLOW');
+      holdFrom(0);
+      try {
+        const ino = await END.landEnd(cachePath, { held: copyNow, keep, at, got }, {
+          shun: act.inos, clone: this._cloneCopy, pieces: () => { act.heldAt = Date.now(); }, say: (l) => console.warn(`[hosts] ${l}`),
+          begin: async () => {   // proven, and right before it takes its name: the record names the landing (refused for a machine that was removed meanwhile: law E), and the windows' mark goes up
+            meta = (await this._landCacheNotExact(metaPath, meta, id, { ...(fid || {}), size, copy: copyNow })) || meta;
+            landsAnew = true; over?.();
+          },
+        });
+        act.inos = [...act.inos, String(copyNow.ino), ino].slice(-16);
+      } catch (e) {
+        holdFrom(Date.now());
+        this._warnDegradeOnce(id, `[hosts] ${id}: the new end of a kept copy could not be landed (${(e && e.code) || 'error'}) — the copy stays as it stood`);
+        return false;
+      }
+      said.landed = true; over?.(true); dropScanMemo();
+      try { await this._landCacheMeta(metaPath, JSON.stringify(nextMeta({ size, mtime, remotePath, ...more, ...idAfter(fid, true) }, { whole: false })), id); } catch { }   // not written: the record names the landing, and the next look reads which bytes stand
       return true;
     };
     // …AND ITS COMPRESSED TWIN: Codex packs a finished conversation's file a week after its last line (`<its name>.zst`, under the file's own time, the file
@@ -4139,6 +4193,9 @@ class HostManager {
         if (otherFile(fid)) observed.other = fid;   // handed to the ssh rung where this one ends before it knows
         if (await twinHolds(remotePath, size, mtime, localSize, readSlab)) return cachePath;
         if (observed.other && await sameAnew(remotePath, size, localSize, fid, readSlab)) observed.other = null;   // the same content: from here on its number is the record's. A link lost under it: the ssh rung asks again
+        const atEnd = { remotePath, size, mtime, localSize, copyNow, fid, readAt: (off, len) => told(readSlab(off, len)), under: oneFileUnder, more: { slab: true } };
+        if ((otherFile(fid) || blindDelta(fid) || localSize > size) && await endAnew(atEnd)) return cachePath;   // step B
+        if (localSize > size && goesOnFrom(remotePath, size, localSize)) otherAtSeam(size);   // shorter than a copy that is its own, and its end could not be brought: it was rewritten there
         const replaced = otherFile(fid) || blindDelta(fid); if (replaced) { observed.replaced = true; said.replaced = true; said.large = size > maxBytes; }
         const usable = !replaced && cacheUsable(remotePath, size);   // ONE verdict per poll AND per rung: the whole-file scan behind it is memoized against the bytes it judged (round 7)
         if (meta && meta.size === size && meta.mtime === mtime && usable && copyNow != null && localSize === size) { await stampVerified(remotePath, size, mtime, fid); return cachePath; }
@@ -4163,7 +4220,7 @@ class HostManager {
         // delta, so a transcript growing past maxBytes keeps incrementing
         // instead of suddenly erroring (a 45MB real session was on track)
         const deltaSlab = canDelta && localSize > 0 && localSize <= size && !!meta;
-        if (deltaSlab && size > maxBytes && size > localSize) await seamFirst(size, localSize, async (off, len) => { const r = await dm.fsReadRange(remotePath, off, len); await unmovedAfter(r); return r.data; });
+        if (deltaSlab && size > maxBytes && size > localSize && await seamFirst(atEnd)) return cachePath;
         const fetchBytes = deltaSlab ? size - localSize : size;
         if (fetchBytes > maxBytes) throw tooLarge(fetchBytes, cacheFault(localSize, usable), replaced);
         let grewSlab = deltaSlab;
@@ -4183,7 +4240,7 @@ class HostManager {
           // over it (where the delta is the only road) fail loudly rather than
           // splice — the corruption this whole batch exists to prevent.
           const more = delta.data.subarray(seam.length);
-          if (!this._sameAtSeam(seam, delta.data)) { otherAtSeam(size); grewSlab = false; }
+          if (!this._sameAtSeam(seam, delta.data)) { if (await endAnew(atEnd)) return cachePath; otherAtSeam(size); grewSlab = false; }
           else if (!more.length) { /* the same size under another time: the same file, nothing to append */ }
           else if (hollow(more)) { if (size > maxBytes) throw notYetFull(); grewSlab = false; }
           else if (await this._appendDeltaAt(cachePath, localSize, more, deltaMark(size, more.length))) dropScanMemo();   // the bytes changed ⇒ so does the verdict about them
@@ -4275,9 +4332,11 @@ class HostManager {
     resolveMeta(copyNowSsh);
     // `tail -c +N | head -c LEN` reads just a piece (1-based on GNU and BSD alike)
     const rangeSsh = async (off, len) => this._ssh(h, RC.remoteCommand(`${RC.decodeArg('f', 1)}; tail -c +"$2" "$f" | head -c "$3"`, [remotePath, String(off + 1), String(len)]), { timeoutMs: 120000, maxBuffer: maxBytes + SEAM_BYTES + 1024, encoding: 'buffer' });   // B-3972 (ii-a), r11683: the path the machine's own find returned rides ENCODED (it sat inside double quotes)
+    const atEndSsh = { remotePath, size, mtime, localSize: localSizeSsh, copyNow: copyNowSsh, fid: fidSsh || observed.other, readAt: rangeSsh };
     try {
       if (await twinHolds(remotePath, size, mtime, localSizeSsh, rangeSsh)) return cachePath;
       if (!observed.replaced && (observed.other || otherFile(fidSsh)) && !(await sameAnew(remotePath, size, localSizeSsh, fidSsh || observed.other, rangeSsh))) observed.replaced = true;
+      if ((observed.replaced || otherFile(fidSsh) || blindDelta(fidSsh) || localSizeSsh > size) && await endAnew(atEndSsh)) return cachePath;   // step B
     } catch (e) {   // the command itself ended in an error (a `head` with no `-c`): not compared, so its number decides. Anything else is no answer: the copy as it stands, asked again at the next look
       if (!Number.isInteger(e && e.sshEnd) || e.sshEnd === 255) {
         this._warnDegradeOnce(id, `[hosts] ${id}: a kept copy could not be compared with the other file at its path (${faultName(e)}) — the copy is handed back as it stands, asked again at the next look`);
@@ -4285,6 +4344,7 @@ class HostManager {
       }
       if (observed.other || otherFile(fidSsh)) observed.replaced = true;
     }
+    if (localSizeSsh > size && goesOnFrom(remotePath, size, localSizeSsh)) otherAtSeam(size);   // as the slab rung
     const replacedSsh = !!observed.replaced || otherFile(fidSsh) || blindDelta(fidSsh), usableSsh = !replacedSsh && cacheUsable(remotePath, size);
     if (replacedSsh) { said.replaced = true; said.large = size > maxBytes; }
     if (meta && meta.size === size && meta.mtime === mtime && usableSsh && copyNowSsh != null && localSizeSsh === size) { await stampVerified(remotePath, size, mtime, fidSsh); return cachePath; }
@@ -4310,7 +4370,7 @@ class HostManager {
     // still carries the foreign append long after the race that wrote it).
     const canDeltaSsh = usableSsh && !this._slotMovedEarlier(observed) && !isZstPath(remotePath) && !cacheIsCompressed() && localSizeSsh > 0 && localSizeSsh <= size && !!meta && heldStampedBytes(localSizeSsh);
     if (canDeltaSsh && size > maxBytes && size > localSizeSsh) {
-      try { await seamFirst(size, localSizeSsh, rangeSsh); }
+      try { if (await seamFirst(atEndSsh)) return cachePath; }
       catch (e) {   // not read ALONE because the command itself ended in an error (a `head` with no `-c`): the read below brings it with the growth and compares it there, as before this rule. A link that broke (255) or a bound that ran out is not asked twice
         if (!Number.isInteger(e && e.sshEnd) || e.sshEnd === 255) throw e;
         if (size - localSizeSsh <= maxBytes) this._warnDegradeOnce(id, `[hosts] ${id}: the end of a kept copy could not be read alone (${faultName(e)}) — it is read together with what stands behind it`);
@@ -4332,7 +4392,7 @@ class HostManager {
         // extra tail bytes are genuinely its next bytes — so keep them and
         // stamp what the file ACTUALLY holds (the stump check compares the two).
         if (delta.length < size - from) throw Object.assign(new Error(`short tail read: ${delta.length} of ${size - from}`), { code: 'ETAILSHORT' });
-        if (!this._sameAtSeam(seam, delta)) otherAtSeam(size);   // under the cap: the whole read below
+        if (!this._sameAtSeam(seam, delta)) { if (await endAnew(atEndSsh).catch((e) => { if (!Number.isInteger(e && e.sshEnd) || e.sshEnd === 255) throw e; return false; })) return cachePath; otherAtSeam(size); }   // a machine whose `head` knows no `-c` cannot be asked for pieces, and the seam has said it. Under the cap: the whole read below
         else {
           met = true;
           const more = delta.subarray(seam.length);

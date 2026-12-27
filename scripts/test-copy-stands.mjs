@@ -128,7 +128,7 @@ console.log('— ② a Codex conversation: of one file, and of three whose first
     m.cap = put(farCodex, A1, next) - 1; const r = await w.open('view-1', ONE, codex); await leave(m); return `${drawn(r.messages)} ${!!r.copyStands}`;
   };
   const missed = await near(hub.HostManager, inside), saidSo = await near(hub.HostManager, other), asked = await near(copyOf(HOSTS, 'const sameAnew = async (remotePath, size, localSize, fid, readAt) => {', 'const sameAnew = async (remotePath, size, localSize, fid, readAt) => { return false;', 'its content never asked for').HostManager, inside);
-  ok(missed === `${run(11, 13)} false` && saidSo === `${run(11, 13)} |large true` && asked === saidSo, `THE LIMIT: another file there whose middle alone differs is taken for the same one, unsaid: «${missed}»; one that differs in its first bytes too is said: «${saidSo}»; RED (its number alone decides): ${asked}`, { missed, saidSo, asked });
+  ok(missed === `${run(11, 13)} false` && saidSo === `${run(11, 13)} |large true` && asked === `81 (11) ${run(12, 13)} false`, `THE LIMIT: another file there whose middle alone differs is taken for the same one, unsaid: «${missed}»; one that differs in its first bytes too is said: «${saidSo}»; without that rule the end that differs is fetched alone, and in so short a copy that is the whole of it (src/copy-end.js): ${asked}`, { missed, saidSo, asked });
   lay([A1, A3, A4]);
   const w3 = server(hub, three).page(), whole = await w3.open('view-1', ONE, codex), WHOLE = '11 (11) 15 (15) 17 (17) 101 (101)', PART = '11 (11) |large-part 15 (15) 17 (17) 101 (101)';
   put(farCodex, A1, other); three.cap = 20000;   // the first file alone is past it

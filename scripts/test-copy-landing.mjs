@@ -12,7 +12,8 @@
 //   ⑷ NO DELTA BLIND (S2): a record that knows ANOTHER file was being landed sends an answer with no identity WHOLE
 //   ⑸ ONE NUMBER, TWO FILES (row B-1309): the birth equal within the second, or not told, or no number either: seen at the seam, on each
 //      rung alone; a file whose own end was written anew, and a copy shorter than the seam, the same; past the cap the seam is asked alone
-//      first (the bytes counted), and a file of the same size whose seam cannot be read leaves the copy as it stood, said by its code
+//      first (the bytes counted), then whether the end alone differs (its own suite: test-copy-end), and a file of the same size whose seam
+//      cannot be read leaves the copy as it stood, said by its code
 //   ⑹ ANOTHER NUMBER, ONE CONTENT (row B-1309), past the cap: its first bytes and those at the copy's end are the copy's, so it goes on from
 //      the copy; its middle is not compared; a finished file's archive is known by its name, its time and the length it states; and a read of
 //      several of the agent's pieces under which another file is put at the path lands nothing
@@ -268,7 +269,7 @@ console.log('⑸ ONE NUMBER, TWO FILES (row B-1309): what a stat says does not p
     return `${!first ? 'NOT THE SCENE' : got.equals(next) ? 'the machine\'s file' : got.equals(old) ? OLD : got.equals(Buffer.concat([old, next.subarray(old.length)])) ? 'MIXED' : 'neither'}|${asks}|${threw || '-'}|${note}|${m.log.length}`;
   };
   const CUT = Buffer.concat([body('A', 38), ...Array.from({ length: 6 }, (_, i) => Buffer.from(line('N', i)))]), SHORT = body('A', 8);
-  const Together = mutantCopies('copy-landing-together', REPO).load('src/hosts.js', editAnchor(HSRC, 'const seamFirst = async (size, localSize, readAt) => {', 'const seamFirst = async (size, localSize, readAt) => { return;', 'src/hosts.js'), 'together').HostManager;
+  const Together = mutantCopies('copy-landing-together', REPO).load('src/hosts.js', editAnchor(HSRC, 'const seamFirst = async (at) => {', 'const seamFirst = async (at) => { return false;', 'src/hosts.js'), 'together').HostManager;
   // A copied; the file under its number is `next`, and two lines longer at each of the three looks after the first, past the cap: what each look answers, and the bytes asked of the machine
   const looks = async (HM, tag, reach, next, maxBytes, noHead = false) => {
     const sid = sidOf(), m = machine(), hm = hostOf(HM, tag, m, reach), codes = [];
@@ -287,11 +288,12 @@ console.log('⑸ ONE NUMBER, TWO FILES (row B-1309): what a stat says does not p
   const NEXT = [['longer', B, false], ['of the same size', SAME, false], ['longer, past the cap', B, true], ['of the same size, past the cap', SAME, true]];
   ok(A.length > SEAM && SAME.length === A.length && B.length > A.length && !SAME.equals(A) && CUT.length > A.length && !CUT.subarray(0, A.length).equals(A) && SHORT.length < SEAM, '⑸ fixture: the copy is longer than the seam; one new file is as long as the old one, one longer; one is the old one with its last two lines taken out and six written; one copy is shorter than the seam');
   for (const [rung, reach, at] of [['the slab rung', { slab: true, ssh: false }, 'slab'], ['the ssh rung', { slab: false, ssh: true }, 'ssh']]) {
+    const zero = at === 'slab' ? 'whole' : 'delta';   // a read from byte 0 on, which the agent's stand-in calls «whole»
     for (const [by, births] of [['its birth equal within the second', [1000.1, 1000.9]], ['no birth told on either side', [0, 0]], ['neither a number nor a birth told', null]]) {
       const g = [], r = [];
       for (const [, next, cap] of NEXT) { g.push(await twoFiles(HostManager, `seam-${at}`, reach, births, next, cap)); r.push(await twoFiles(NoSeam, `seam-red-${at}`, reach, births, next, cap)); }
       ok(g[0] === 'the machine\'s file|delta,whole|-|-|0' && g[1] === g[0], `⑸ (${rung}, ${by}) another file at the path, longer or of the same size: the bytes at the seam are not the copy's, so it is fetched WHOLE, once`, g);
-      ok(g[2] === `${OLD}|delta|ECOPYREPLACED|large|0` && g[3] === g[2], `⑸ (${rung}, ${by}) past the cap: the refusal says that the file was replaced or rewritten, and the copy stands as it was`, g);
+      ok(g[2] === `${OLD}|delta,${zero}|ECOPYREPLACED|large|0` && g[3] === g[2], `⑸ (${rung}, ${by}) past the cap: its first bytes are asked for too, and are not the copy's: the refusal says that the file was replaced or rewritten, and the copy stands as it was`, g);
       ok(verdictOf(r[0] === 'MIXED|delta|-|-|0' && r[2] === 'MIXED|delta,delta|-|-|0' && r[1] === `${OLD}|delta|-|-|0` && r[3] === r[1]), `RED ⑸ (${rung}, ${by}, the seam not compared): the new file's end behind the old one's bytes, or the old bytes kept for the new file, and nothing says so`, r);
     }
     const touched = await twoFiles(HostManager, `touched-${at}`, reach, [1000.1, 1000.1], Buffer.from(A)), touchedCap = await twoFiles(HostManager, `touched-cap-${at}`, reach, [1000.1, 1000.1], Buffer.from(A), true), end = await twoFiles(HostManager, `alike-${at}`, reach, [1000.1, 1000.9], alike);
@@ -301,14 +303,17 @@ console.log('⑸ ONE NUMBER, TWO FILES (row B-1309): what a stat says does not p
     const cut = [await twoFiles(HostManager, `cut-${at}`, reach, [1000.1, 1000.1], CUT), await twoFiles(HostManager, `cut-cap-${at}`, reach, [1000.1, 1000.1], CUT, true)];
     const short = [await twoFiles(HostManager, `short-${at}`, reach, [1000.1, 1000.1], B, false, { old: SHORT }), await twoFiles(HostManager, `short-cap-${at}`, reach, [1000.1, 1000.1], B, true, { old: SHORT })];
     const cutR = await twoFiles(NoSeam, `cut-red-${at}`, reach, [1000.1, 1000.1], CUT), shortR = await twoFiles(NoSeam, `short-red-${at}`, reach, [1000.1, 1000.1], B, false, { old: SHORT });
-    ok(cut[0] === 'the machine\'s file|delta,whole|-|-|0' && cut[1] === `${OLD}|delta|ECOPYREPLACED|large|0`, `⑸ (${rung}) the file's own end written anew in place, the same number and birth: fetched whole; past the cap refused, the copy as it stood`, cut);
+    ok(cut[0] === 'the machine\'s file|delta,whole|-|-|0' && cut[1] === `the machine's file|delta,${zero},${zero},delta|-|-|0`, `⑸ (${rung}) the file's own end written anew in place, the same number and birth: fetched whole; past the cap its end alone (test-copy-end)`, cut);
     ok(short[0] === `the machine's file|${asks('delta,whole')}|-|-|0` && short[1] === `${OLD}|${asks('delta')}|ECOPYREPLACED|large|0`, `⑸ (${rung}) a copy shorter than the seam, another file under its number: every byte of the copy is compared; whole, or past the cap refused`, short);
     ok(verdictOf(cutR === 'MIXED|delta|-|-|0' && shortR === `MIXED|${asks('delta')}|-|-|0`), `RED ⑸ (${rung}, the seam not compared): the two are joined to the old copy`, { cutR, shortR });
     // PAST THE CAP, LOOK AFTER LOOK: the file grows between the looks, and none of that growth is asked for behind other bytes
-    for (const [what, next] of [['another file', B], ['its own end written anew', CUT]]) {
-      const g = await looks(HostManager, `looks-${at}`, reach, next, next.length - 1), r = await looks(Together, `looks-red-${at}`, reach, next, next.length - 1);
-      ok(g.codes === 'ECOPYREPLACED,ECOPYREPLACED,ECOPYREPLACED,ECOPYREPLACED' && g.note === 'large' && g.stood && g.bytes === 4 * SEAM, `⑸ (${rung}, ${what}) past the cap, four looks: refused each time, the copy as it stood, and ${g.bytes} bytes asked of the machine in all (the seam alone, four times)`, g);
-      ok(verdictOf(r.codes === g.codes && r.bytes === 4 * SEAM + r.grown), `RED ⑸ (${rung}, ${what}, the seam read in one with the growth): ${r.bytes} bytes for the same four refusals`, r);
+    const REPLACED = 'ECOPYREPLACED,ECOPYREPLACED,ECOPYREPLACED,ECOPYREPLACED', KEPT = body('A', 38).length, TWO = 2 * line('M', 0).length;   // KEPT: the lines of the copy that CUT still has
+    {
+      const g = await looks(HostManager, `looks-${at}`, reach, B, B.length - 1), r = await looks(Together, `looks-red-${at}`, reach, B, B.length - 1);
+      ok(g.codes === REPLACED && g.note === 'large' && g.stood && g.bytes === 8 * SEAM, `⑸ (${rung}, another file) past the cap, four looks: refused each time, the copy as it stood, and ${g.bytes} bytes asked of the machine in all (the seam and the first bytes, four times)`, g);
+      ok(verdictOf(r.codes === g.codes && r.bytes === 8 * SEAM + r.grown), `RED ⑸ (${rung}, another file, the seam read in one with the growth): ${r.bytes} bytes for the same four refusals, more at each look`, r);
+      const e = await looks(HostManager, `looks-${at}`, reach, CUT, CUT.length - 1);
+      ok(e.codes === '-,-,-,-' && e.note === '-' && e.whole && e.bytes === 2 * SEAM + A.length + (SEAM + CUT.length - KEPT) + 3 * (2 * SEAM + TWO), `⑸ (${rung}, its own end written anew) past the cap, four looks: the first one brings the end alone, the others the growth behind the seam, and the copy is the file`, e);
     }
     const far = await looks(HostManager, `far-${at}`, reach, B, 1024), farR = await looks(Together, `far-red-${at}`, reach, B, 1024);
     ok(B.length - A.length > 1024 && far.codes === 'ECOPYREPLACED,ECOPYREPLACED,ECOPYREPLACED,ECOPYREPLACED' && far.note === 'large' && far.bytes === 4 * SEAM, `⑸ (${rung}) the growth itself past the cap: the file is still said as replaced or rewritten`, far);
@@ -318,10 +323,12 @@ console.log('⑸ ONE NUMBER, TWO FILES (row B-1309): what a stat says does not p
     if (at === 'ssh') {
       // a machine whose `head` knows no `-c`: the seam cannot be read alone, so it is read with the growth and compared there
       const Strict = mutantCopies('copy-landing-strict', REPO).load('src/hosts.js', editAnchor(HSRC, 'catch (e) {   // not read ALONE', 'catch (e) { throw e;   // not read ALONE', 'src/hosts.js'), 'strict').HostManager;
+      const Bare = mutantCopies('copy-landing-bare', REPO).load('src/hosts.js', editAnchor(HSRC, 'await endAnew(atEndSsh).catch((e) => { if (!Number.isInteger(e && e.sshEnd) || e.sshEnd === 255) throw e; return false; })', 'await endAnew(atEndSsh)', 'src/hosts.js'), 'bare').HostManager, bare = await looks(Bare, 'plain-head-bare', reach, B, B.length - 1, true);
       const heard = [], warn1 = console.warn; console.warn = (...x) => { heard.push(x.map(String).join(' ')); };
       let plain; try { plain = await looks(HostManager, 'plain-head', reach, Buffer.concat([A, MORE]), A.length - 1, true); } finally { console.warn = warn1; }
       const other = await looks(HostManager, 'plain-head-other', reach, B, B.length - 1, true), strict = await looks(Strict, 'plain-head-red', reach, Buffer.concat([A, MORE]), A.length - 1, true);
       ok(plain.codes === '-,-,-,-' && plain.whole && plain.bytes === 4 * SEAM + plain.grown && other.codes === 'ECOPYREPLACED,ECOPYREPLACED,ECOPYREPLACED,ECOPYREPLACED' && other.stood && other.note === 'large' && heard.length === 1 && heard[0].includes('(ssh ended 2)') && !heard[0].includes('illegal'), '⑸ (the ssh rung) past the cap, a machine whose `head` knows no `-c`: the copy goes on, said once in the journal, and another file is refused all the same', { plain, other, heard });
+      ok(verdictOf(bare.codes === 'threw,threw,threw,threw' && bare.note !== 'large'), 'RED ⑸ (its end asked for all the same, step B): that machine reads as one that does not answer, and nothing says that the file is another one', bare);
       ok(verdictOf(strict.codes === 'threw,threw,threw,threw' && strict.stood), 'RED ⑸ (the seam read alone or not at all): that machine\'s copies past the cap never grow again', strict);
       // past the cap, the same size, and the seam not read: nothing was to be appended, so the copy is handed back as it stands, unstamped (the next look asks again)
       const Fails = mutantCopies('copy-landing-seam-fails', REPO).load('src/hosts.js', editAnchor(HSRC, 'if (size > maxBytes && size === localSizeSsh && !met && !this._isTerminalFetchError(eDelta)) {', 'if (false) {', 'src/hosts.js'), 'seam-fails').HostManager;
@@ -346,7 +353,7 @@ console.log('⑹ THE SAME CONTENT UNDER ANOTHER NUMBER (row B-1309), past the ca
   const without = (name, from, to) => mutantCopies(`copy-landing-${name}`, REPO).load('src/hosts.js', editAnchor(HSRC, from, to, 'src/hosts.js'), name).HostManager;
   const SEAM = Number(/^const SEAM_BYTES = (\d+);/m.exec(HSRC)[1]), L = body('A', 100), END = Buffer.from(line('A', 100) + line('A', 101)), LONG = Buffer.concat([L, END]);
   const at = (buf, words) => { const b = Buffer.from(buf), i = b.indexOf(words); if (i < 0) throw new Error(`the scene has no «${words}»`); b.write('Z', i + 5); return b; };   // one letter of one line is another
-  const HEAD = at(LONG, 'file A, line 0 '), MIDDLE = at(LONG, 'file A, line 50 '), TAIL = at(LONG, 'file A, line 99 '), CUTOFF = L.subarray(0, L.length - 10);
+  const HEAD = at(LONG, 'file A, line 0 '), MIDDLE = at(LONG, 'file A, line 50 '), TAIL = at(LONG, 'file A, line 99 '), SAMELONG = TAIL.subarray(0, L.length), CUTOFF = L.subarray(0, L.length - 10), K99 = body('A', 99).length;   // K99: the copy's lines before its last one
   ok(L.length > 3 * SEAM && at(L, 'file A, line 50 ').subarray(0, SEAM).equals(L.subarray(0, SEAM)) && MIDDLE.subarray(L.length - SEAM).equals(LONG.subarray(L.length - SEAM)) && !MIDDLE.equals(LONG), '⑹ fixture: the copy is longer than the two pieces asked for, so its middle is in neither');
   // `old` copied; then `next` stands there under another number. Two looks, what each answers and how many bytes it asked of the machine · the copy's word · its record's number
   const again = async (HM, tag, reach, next, { old = L, cap = 1024, id = ID.B, mtime = 2000, was = null, far = null, before = null, between = null } = {}) => {
@@ -364,10 +371,10 @@ console.log('⑹ THE SAME CONTENT UNDER ANOTHER NUMBER (row B-1309), past the ca
   };
   const REFUSED = (n) => `as it stood|ECOPYREPLACED ${n}|ECOPYREPLACED ${n}|large|5001`, GOES = (n, ino = '5002') => `the file|- ${n}|- 0|-|${ino}`;
   const Refuses = without('refuses', 'const sameAnew = async (remotePath, size, localSize, fid, readAt) => {', 'const sameAnew = async (remotePath, size, localSize, fid, readAt) => { return false;');
-  const HeadUnread = without('head-unread', '!(await standsThere(head, 0, readAt)) || ', ''), EndUnread = without('end-unread', ' || !(await standsThere(seam, localSize - seam.length, readAt))) return false;', ') return false;');
+  const HeadUnread = without('head-unread', '!(await beginsAlike(localSize, readAt)) || ', ''), EndUnread = without('end-unread', ' || !(await standsThere(seam, localSize - seam.length, readAt))) return false;', ') return false;');
   const Untaken = without('untaken', '      try { await this._landCacheMeta(metaPath, JSON.stringify(meta), id); } catch { }   // not written: this look', '      // this look');
-  const AnySize = without('any-size', 'if (!(size > maxBytes && localSize > 0 && ', 'if (!(localSize > 0 && '), Shorter = without('shorter', 'localSize > 0 && localSize <= size && size - localSize', 'localSize > 0 && size - localSize'), AnyGrowth = without('any-growth', ' && size - localSize <= maxBytes && !isZstPath(remotePath)', ' && !isZstPath(remotePath)');
-  const AnyBytes = without('any-bytes', 'heldStampedBytes(localSize) && cacheUsable(remotePath, size))) return false;', 'cacheUsable(remotePath, size))) return false;'), AnyPath = without('any-path', ' && cacheUsable(remotePath, size))) return false;', ')) return false;'), Packed = without('packed', 'size - localSize <= maxBytes && !isZstPath(remotePath) && ', 'size - localSize <= maxBytes && ');
+  const AnySize = without('any-size', '=> size > maxBytes && localSize > 0 && size - localSize <= maxBytes', '=> localSize > 0 && size - localSize <= maxBytes'), Shorter = without('shorter', 'if (!(localSize <= size && goesOnFrom(remotePath, size, localSize))) return false;', 'if (!goesOnFrom(remotePath, size, localSize)) return false;'), AnyGrowth = without('any-growth', ' && size - localSize <= maxBytes && !isZstPath(remotePath)', ' && !isZstPath(remotePath)');
+  const AnyBytes = without('any-bytes', 'heldStampedBytes(localSize) && cacheUsable(remotePath, size);', 'cacheUsable(remotePath, size);'), AnyPath = without('any-path', 'heldStampedBytes(localSize) && cacheUsable(remotePath, size);', 'heldStampedBytes(localSize);'), Packed = without('packed', 'size - localSize <= maxBytes && !isZstPath(remotePath) && ', 'size - localSize <= maxBytes && ');
   const TwinUnknown = without('twin-unknown', 'const twinHolds = async (remotePath, size, mtime, localSize, readAt) => size > maxBytes', 'const twinHolds = async (remotePath, size, mtime, localSize, readAt) => false && size > maxBytes');
   const TwinExact = without('twin-exact', ' && exactMeta() && meta.size === localSize', ' && meta.size === localSize');
   const TwinLength = without('twin-length', ' && zstPlainLength(await readAt(0, 18)) === localSize;', ';'), TwinTime = without('twin-time', 'meta.size === localSize && meta.mtime === mtime\n', 'meta.size === localSize\n');
@@ -385,17 +392,21 @@ console.log('⑹ THE SAME CONTENT UNDER ANOTHER NUMBER (row B-1309), past the ca
     const run = (HM, next, o) => again(HM, `anew-${tag}`, reach, next, o);
     const grown = await run(HostManager, LONG), touched = await run(HostManager, L), kept = await run(HostManager, L, { mtime: 1000 }), red = [await run(Refuses, LONG), await run(Refuses, L), await run(Refuses, L, { mtime: 1000 })];
     ok(grown === GOES(4 * SEAM + END.length) && touched === GOES(3 * SEAM) && kept === GOES(2 * SEAM), `⑹ (${rung}) the same content under another number, grown, or as long under a new time, or under its old one: its first ${SEAM} bytes and those at the copy's end are asked for, and it goes on from the copy; the record takes the number, so the next look asks nothing`, { grown, touched, kept });
-    ok(verdictOf(red[0] === REFUSED(0) && red.slice(1).every((r) => r === REFUSED(0).replace('as it stood', 'the file'))), `RED ⑹ (${rung}, the number alone decides): refused for good, and the line under it that the file was replaced`, red);
+    ok(verdictOf(red[0] === GOES(2 * SEAM + L.length + END.length) && red.slice(1).every((r) => r === GOES(2 * SEAM + L.length))), `RED ⑹ (${rung}, the two pieces not asked for): the copy's last mebibyte is, and a new copy is written for nothing (test-copy-end's road, which finds no end that differs)`, red);
     const untaken = await run(Untaken, L, { mtime: 1000 });
     ok(verdictOf(untaken === `the file|- ${2 * SEAM}|- ${2 * SEAM}|-|5001`), `RED ⑹ (${rung}, the number not taken into the record): every look asks for the two pieces again`, untaken);
     const head = await run(HostManager, HEAD), tail = await run(HostManager, TAIL), headR = await run(HeadUnread, HEAD), tailR = await run(EndUnread, TAIL);
-    ok(head === REFUSED(SEAM) && tail === REFUSED(2 * SEAM), `⑹ (${rung}) one letter of another in its first bytes, or in those at the copy's end: another file, refused as before, the copy as it stood`, { head, tail });
-    ok(verdictOf(headR.startsWith('its end behind the old bytes|- ') && tailR.startsWith('as it stood|ECOPYREPLACED')), `RED ⑹ (${rung}, its beginning not compared): its end is written behind the old bytes; (its end not compared here): the seam's own rule still refuses it`, { headR, tailR });
+    ok(head === REFUSED(SEAM) && tail === GOES(3 * SEAM + L.length + LONG.length - K99), `⑹ (${rung}) one letter of another in its first bytes: another file, refused as before, the copy as it stood; in those at the copy's end: that end is fetched alone (test-copy-end)`, { head, tail });
+    ok(verdictOf(headR.startsWith('its end behind the old bytes|- ')), `RED ⑹ (${rung}, its beginning not compared): its end is written behind the old bytes`, headR);
+    const same = await run(HostManager, SAMELONG, { mtime: 1000 }), sameR = await run(EndUnread, SAMELONG, { mtime: 1000 });
+    ok(tailR === tail && same === GOES(3 * SEAM + L.length + L.length - K99), `⑹ (${rung}) …grown, the seam's own rule would find it a step later at the same price; as long and as old as the copy, it is found here alone`, { tail, tailR, same });
+    ok(verdictOf(sameR === `as it stood|- ${SEAM}|- 0|-|5002`), `RED ⑹ (${rung}, its end not compared): the record takes the number, and the old copy is the file's from then on`, sameR);
     const middle = await run(HostManager, MIDDLE);
     ok(middle === `its end behind the old bytes|- ${4 * SEAM + END.length}|- 0|-|5002`, `⑹ THE LIMIT (${rung}): a file whose middle alone is another is taken for the same one; that middle is not compared`, middle);
     const less = await run(HostManager, CUTOFF), lessR = await run(Shorter, CUTOFF);
-    ok(less === REFUSED(0), `⑹ (${rung}) a file shorter than the copy is another one, and nothing of it is asked for`, less);
-    ok(verdictOf(lessR === REFUSED(2 * SEAM - 10)), `RED ⑹ (${rung}, its length not weighed): both pieces are asked for at every look, and its end is not there to be read`, lessR);
+    const LESS = 2 * SEAM + 2 * CUTOFF.length - K99;   // its first bytes, its last mebibyte, what stands behind the last whole line both share
+    ok(less === GOES(LESS), `⑹ (${rung}) a file shorter than the copy is never the same content under another number: its end is fetched alone (test-copy-end)`, less);
+    ok(verdictOf(lessR === GOES(LESS + SEAM - 10)), `RED ⑹ (${rung}, its length not weighed): the piece at the copy's end is asked for as well, and is not there to be read`, lessR);
     const under = await run(HostManager, LONG, { cap: null }), underR = await run(AnySize, LONG, { cap: null });
     ok(under === GOES(LONG.length), `⑹ (${rung}) under the cap another number is fetched whole, as before`, under);
     ok(verdictOf(underR === GOES(3 * SEAM + END.length)), `RED ⑹ (${rung}, the cap not weighed): the two pieces decide where the whole file could be had`, underR);
@@ -423,7 +434,7 @@ console.log('⑹ THE SAME CONTENT UNDER ANOTHER NUMBER (row B-1309), past the ca
     // its landing under the cap was cut before its bytes; it is past the cap when the hub looks again
     const cut = await run(HostManager, Buffer.concat([LONG, END]), { before: async (hm, m, sid) => { Object.assign(m, { data: LONG, id: ID.B, mtime: 1500 }); const undo = plan(hm, m, { slab: PLACES[1], ssh: PLACES[1] }); try { await hm.fetchTranscript('hk', 'claude', sid); } catch { } undo(); words.push(standsOf(sid)); } });
     ok(words[1] === 'waits' && cut === GOES(4 * SEAM + 2 * END.length), `⑹ (${rung}) a record that names its landing, cut before the bytes: it goes on from the copy, and the record names none`, { words, cut });
-    const closed = await run(HostManager, LONG, { far: { unread: true } }), closedR = await run(tag === 'slab' ? without('closed-slab', "if (e && !e.code && /^(?:EACCES|EPERM)\\b/.test(String(e.message))) return Buffer.alloc(0); throw e;", 'throw e;') : without('closed-ssh', "if (e && e.code === 'ESEAMSHORT') return false; throw e;", 'throw e;'), LONG, { far: { unread: true } });
+    const closed = await run(HostManager, LONG, { far: { unread: true } }), closedR = await run(tag === 'slab' ? without('closed-slab', "if (e && !e.code && /^(?:EACCES|EPERM)\\b/.test(String(e.message))) return Buffer.alloc(0); throw e;", 'throw e;') : without('closed-ssh', "if (e && e.code === 'ESEAMSHORT') return (headWord = false); throw e;", 'throw e;'), LONG, { far: { unread: true } });
     ok(closed === REFUSED(0) && verdictOf(closedR === 'as it stood|- 0|- 0|-|5001'), `⑹ (${rung}) its stat answers and its bytes are refused: the machine did answer, so its number decides (its RED: no answer, look after look, and nothing under the window says that the copy stands still)`, { closed, closedR });
     // THE ARCHIVE
     const twins = []; for (const d of [0x40, 0x60, 0x80, 0xc0, 0x81, 0xe2, 0x83]) twins.push(await run(HostManager, archive(d, L.length), ZST));
@@ -475,7 +486,8 @@ console.log('⑹ THE SAME CONTENT UNDER ANOTHER NUMBER (row B-1309), past the ca
   ok(full === 'false,false' && verdictOf(fullR === 'true,false'), '⑹ …and a growth that ends in zero bytes, eleven seconds under way: the machine did answer (its RED: it is taken for silent for a minute)', { full, fullR });
   // …an old agent counts no read and fills a short one with zeros: it is believed only where the file is what it was
   const shrinks = { mtime: 2000, far: { padded: { to: { data: CUTOFF, mtime: 2600 } } } }, shrunk = await again(HostManager, 'padded', slab, L, shrinks), shrunkR = await again(without('padded', '          await unmovedAfter(r); return r.data;\n        };', '          return r.data;\n        };'), 'padded', slab, L, shrinks);
-  ok(shrunk === `as it stood|- ${SEAM}|ECOPYREPLACED 0|large|5001` && verdictOf(shrunkR === `as it stood|ECOPYREPLACED ${2 * SEAM}|ECOPYREPLACED 0|large|5001`), '⑹ an agent that fills a short read with zeros, on a file that shrank under the question: no answer, and the next look sees what stands there (its RED: judged by the zeros)', { shrunk, shrunkR });
+  const ITS_END = 2 * SEAM + 2 * CUTOFF.length - K99;
+  ok(shrunk === `the file|- ${SEAM}|- ${ITS_END}|-|5002` && verdictOf(shrunkR === `the file|- ${3 * SEAM + 2 * L.length - K99}|- ${ITS_END}|-|5002`), '⑹ an agent that fills a short read with zeros, on a file that shrank under the question: no answer, and the next look sees what stands there (its RED: it asks on, to the very end, and only the zeros in what it brought stop it)', { shrunk, shrunkR });
   // …a record that names a landing which was cut, and the link lost behind the yes: it names none from then on
   const marks = [], cutLate = (HM) => again(HM, 'cut-late', slab, Buffer.concat([LONG, END]), { far: { reads: 2 }, between: (m, c) => { const r = metaOf(c); marks.push('landingOther' in r || 'landingSeen' in r); m.reads = null; }, before: async (hm, m, sid) => { Object.assign(m, { data: LONG, id: ID.B, mtime: 1500 }); const undo = plan(hm, m, { slab: PLACES[1] }); try { await hm.fetchTranscript('hk', 'claude', sid); } catch { } undo(); } });
   const lateCut = await cutLate(HostManager), lateSeen = marks.splice(0).join(), lateCutR = await cutLate(without('cut-late', 'landingOther: undefined, landingSeen: undefined, ...landedNow(), ...idAfter(fid, true) };\n      try', 'landingSeen: undefined, ...landedNow(), ...idAfter(fid, true) };\n      try'));

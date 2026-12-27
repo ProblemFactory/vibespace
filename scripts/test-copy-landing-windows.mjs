@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // ROW B-1309, STEP A3: ANOTHER FILE LANDS OVER A PAIRED MACHINE's COPY WHILE WINDOWS DRAWN FROM THE OLD ONE STAND. Such a window's places and lines count a
 // file that is gone: each of its asks bears the time its read began, one behind which a file landed is refused by name, and the window is told and drawn
-// again. The fetch's own half (what a landing is, and where it is cut) is scripts/test-copy-landing.mjs.
+// again. The fetch's own half (what a landing is, and where it is cut) is scripts/test-copy-landing.mjs; the end fetched alone (step B) scripts/test-copy-end.mjs.
 // No CLI, no machine, no network: scripts/lib/copy-stands-world.mjs.
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -226,6 +226,30 @@ console.log('— ⑧ the landing: another file comes over the copy, and the wind
   ok(twice === `true false · ${MOVED}` && once === `true false · ${NEW}`, `a landing cut in the middle, and two starts: ${twice}; RED (not said in the record that ends it): ${once}`, { twice, once });
   const thrice = await halfway(null, true), dropped = await halfway(() => copyOf(HOSTS, 'sizeExact: true, ...landedNow() }, id)', 'sizeExact: true }, id)', 'the growth\'s own record silent').HostManager, true);
   ok(thrice === `again true false · ${MOVED}` && dropped.startsWith('again true false · ') && !dropped.includes(MOVED), `…and cut once more, as the next look brings what the file grew by: ${thrice}; RED (the record written before that growth says nothing of it): ${dropped}`, { thrice, dropped });
+}
+
+console.log('— ⑨ the end alone (step B): past the fetch\'s bound the copy is made shorter, or its last rows are others, and a card\'s line lay behind that place');
+{
+  const MOVED = 'resident-moved', PAD = '.'.repeat(700);
+  const story = async (HM, goesOn) => {
+    const c = newId(), m = machine(hub, HM), srv = server(hub, m), [p, q] = [srv.page(), srv.page()], svc = hub.TS.createTranscriptService({ activeSessions: new Map(), createSessionMessages: readersOf(hub), hosts: m.hm });
+    const lineOf = async (rs, words, totalLines) => { const s = await svc.searchPage({ backend: 'claude', sessionId: c, cwd: CWD, host: m.id, rs }, path.join(COPIES, m.id, `${c}.jsonl`), words, { gap: { tailStartLine: 0, totalLines }, rs, sid: 'v' }); return (s.hits || []).map((h) => h.line).join() || 'no line'; };   // where a card stands in the copy, as a search tells it
+    const older = async (mark) => { const r = await svc.page({ backend: 'claude', sessionId: c, cwd: CWD, host: m.id, rs: mark }, { offset: 0, limit: 50, rs: mark }); return r.refused || drawn(r.messages); };
+    const kept = turns(c, 1, 9, PAD), taken = turns(c, 10, 12, PAD), file = kept + (goesOn ? turns(c, 20, 20) : ''), n = file.split('\n').length - 1, at = path.join(farClaude, c + '.jsonl');
+    fs.writeFileSync(at, kept + taken); srv.live('sess-1', c); const a = await p.live('sess-1'), v = await p.open('v', c), stood = await lineOf(v.residentMark, 'VS-A12 ', 24);
+    fs.writeFileSync(at, file); m.cap = 4000;   // in place, as its program cuts it: the same file, past the bound of a fetch
+    await m.look(c); const told = `${p.moved()} ${p.order('sess-1')}`, b = await p.live('sess-1'), w = await q.open('w', c);
+    return { before: `${drawn(a.messages)} · ${drawn(v.messages)}`, told, now: `${drawn(b.messages)} · ${drawn(w.messages)}`, old: `${await older(a.residentMark)} ${await older(v.residentMark)}`, fresh: await older(w.residentMark), behind: `${stood}, ${await lineOf(w.residentMark, 'VS-A12 ', n)}, ${await lineOf(w.residentMark, 'VS-A9 ', n)}`, stands: fs.readFileSync(path.join(COPIES, m.id, `${c}.jsonl`), 'utf8') === file };
+  };
+  const never = copyOf(HOSTS, 'if (!copyNow || headWord === false || !goesOnFrom(remotePath, size, localSize)) return false;', 'return false;', 'its end not asked for').HostManager;
+  const untold = copyOf(HOSTS, [['landsAnew = true; over?.();', 'landsAnew = true;'], ['said.landed = true; over?.(true); dropScanMemo();\n      try { await this._landCacheMeta(metaPath, JSON.stringify(nextMeta({ size, mtime, remotePath, ...more', 'said.landed = true; dropScanMemo();\n      try { await this._landCacheMeta(metaPath, JSON.stringify(nextMeta({ size, mtime, remotePath, ...more']], null, 'the landing told to nobody').HostManager;
+  for (const [what, goesOn] of [['cut and not grown', false], ['cut, and gone on', true]]) {
+    const NOW = run(1, 9) + (goesOn ? ' 20 (20)' : ''), s = await story(hub.HostManager, goesOn), r = await story(never, goesOn), u = await story(untold, goesOn);
+    ok(s.before === `${run(1, 12)} · ${run(1, 12)}` && s.stands && s.now === `${NOW} · ${NOW}` && s.fresh === NOW, `(${what}) the copy is the file, and what is opened since is drawn from it: ${s.now}`, s);
+    ok(s.told === 'v attached let-go' && s.old === `${MOVED} ${MOVED}` && s.behind === '23, no line, 17', `(${what}) a history window is told and a live one let go: ${s.told}; asked under the old marks: ${s.old}. The card of the twelfth turn stood at line 23, behind where the two part; the window drawn anew finds it no more, and the ninth's stands where it stood: ${s.behind}`, s);
+    ok(!r.stands && r.told === 'v attached' && r.now === `${run(1, 12)} · ${run(1, 12)} |large`, `RED (${what}, its end not asked for): the turns that were taken back stay, under the line that the file was replaced: ${r.now}`, r);
+    ok(u.stands && u.told === ' attached' && u.old === `${NOW} ${NOW}`, `RED (${what}, the landing told to nobody): a window of twelve turns pages through the shorter file: ${u.old}`, u);
+  }
 }
 
 report();
