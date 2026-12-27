@@ -293,7 +293,7 @@ await leg('⑤ who must not go by «not counted yet» waits', async () => {
     // behind that write a post has the wait and the telling left: nothing of a disk
     await until(() => over, 'its line stands and its group is written'); await turns(20); const early = done; h.open(); await p; S.R.close(); return early;
   };
-  const po = [await posted('posted', red(ENGINE, 'a post waits as long as it takes', LONG)), await posted('posted-cut', red(ENGINE, 'a post does not wait', LONG, ['      if (reads) await reads;\n      announce([res.group.id], [rec]);', '      announce([res.group.id], [rec]);']))];
+  const po = [await posted('posted', red(ENGINE, 'a post waits as long as it takes', LONG)), await posted('posted-cut', red(ENGINE, 'a post does not wait', LONG, ['      if (reads) await reads;\n      announce([res.group.id], [came, rec].filter(Boolean));', '      announce([res.group.id], [came, rec].filter(Boolean));']))];
   ok(po[0] === false && po[1] === true, 'a post is told once its group\'s log is read — RED CONTROL (it does not wait): it is told before', po);
 });
 

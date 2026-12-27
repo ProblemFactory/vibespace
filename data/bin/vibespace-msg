@@ -434,7 +434,7 @@ const takenWord = (d, gid) => (d.state === 'taken-back' ? `taken back from ${d.n
     if (flags.limit) q.set('limit', flags.limit);
     const r = await call('GET', '/api/agent/msg/read?' + q.toString());
     console.log(`group "${r.group.name}" (${r.group.id}) — ${r.records.length} record(s), oldest first:`);
-    for (const x of r.records) console.log(`- [${x.at}] ${x.kind === 'message' ? x.from + ':' : '(' + x.kind + ')'} ${x.text}${x.kind === 'message' ? deliveryClause(x.delivery) + awaitClause(x.await) : ''}`);
+    for (const x of r.records) console.log(`- [${x.at}] ${x.kind === 'message' ? x.from + (x.said === 'last-words' ? ' [the last words of a turn, no report]' : x.said === 'to-user' ? ' [to the user]' : '') + ':' : '(' + x.kind + ')'} ${x.text}${Array.isArray(x.files) && x.files.length ? ` [files: ${x.files.join(' · ')}]` : ''}${x.kind === 'message' ? deliveryClause(x.delivery) + awaitClause(x.await) : ''}`);
     if (r.closed) console.log(`(closed — the other conversation ${r.closed.why === 'gone' ? 'is gone' : 'was archived'}; the log is kept, a new send starts a new direct group)`);
     if (r.records.length) console.log(`older: vibespace-msg read ${r.group.id} --before ${r.records[0].at}`);
     return;

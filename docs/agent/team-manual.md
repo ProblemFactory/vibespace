@@ -15,6 +15,7 @@ vibespace-team set <member> [--for "…"] [--name "…"] [--model …] [--effort
 vibespace-team stop <member> [--turn] [--force]
 vibespace-team resume <member>
 vibespace-team archive <member> [--force]
+vibespace-team report team | <group> ("<text>" | --text-file <path>) [--file <path>]…
 ```
 
 `<member>` is its name, its id, or the first six characters of its id or more. Exit code 0 = done, 1 = refused, 2 = the
@@ -31,6 +32,26 @@ command itself was wrong and nothing was sent, 3 = the hub did not answer, 124 =
 Whoever leads also reads in `show` who wrote to whom in the last seven days: how many messages between the two, by name in a
 group, as a task handed over (`vibespace-msg dispatch`), or to a whole group, and when the last one went. Counts, no words of any
 message. Two members that should work together and are not in the list do not talk yet.
+
+## Talking to the person
+
+**The person reads the team's rooms, not your chat.** There is one room of the whole team, and the groups that its members make
+among themselves (`vibespace-msg groups` lists yours). What the person should know goes there:
+
+```
+vibespace-team report team "The page is up. The prices wait for your word on one thing."
+vibespace-team report g-1a2b3c4d --text-file notes.md --file out/preview.png
+```
+
+- `team` is the room of the whole team; anything else is a group of yours, by its id or its name. A report brings the person
+  into a group where the person is not.
+- It wakes nobody, and a name with @ in it calls nobody. `--file` names a file for the person by its path, as often as you like;
+  nobody here reads it.
+- Say what came of it, not each step. One report at the end is worth more than five on the way.
+- **Whom the person writes to answers there**, everybody may. If you do not, the last words of that turn go there by themselves,
+  marked as such, and only where one place waited for you.
+- **To speak first is a right.** The lead has it; a member has it where `show` says so. Without it a line in the whole team's
+  room that names no member is refused (`no_right`): tell your lead, or name whom it is for with @ (`vibespace-msg send`).
 
 ## Opening a member
 

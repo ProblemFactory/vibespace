@@ -24,19 +24,20 @@ const NONE = Object.freeze({ mark: '', text: block(['This conversation is in no 
  * @param {{key: string, name: string}|null} [o.lead]  who does, for a member
  * @param {string|null} [o.line]    what this member is here for
  * @param {string[]} [o.allowed]    what the person allows, for whoever leads (src/team-opening.js limitsSaid)
+ * @param {boolean} [o.reports]      a member that may speak first to the person (the right `report`)
  * @param {Array<{id: string, title: string}>} [o.above]   for whoever leads: the groups the team stands in, where it speaks for the team (src/msg-acl.js levelFor)
  * @returns {{mark: string, text: string}}
  */
-function told({ id, title, leads, lead = null, line = null, allowed = [], above = [] }) {
-  const T = `the team "${title}" (${id})`, mark = sigDigest(JSON.stringify(leads ? [id, 'lead', allowed, ...(above.length ? [above.map((g) => g.id)] : [])] : [id, 'member', lead ? lead.key : null, line || null]));
+function told({ id, title, leads, lead = null, line = null, allowed = [], above = [], reports = false }) {
+  const T = `the team "${title}" (${id})`, mark = sigDigest(JSON.stringify(leads ? [id, 'lead', allowed, ...(above.length ? [above.map((g) => g.id)] : [])] : [id, 'member', lead ? lead.key : null, line || null, ...(reports ? ['report'] : [])]));
   if (leads) return { mark, text: block([
     `You lead ${T}. You open its members, say what each is for, stop them, bring them back and put them away: \`vibespace-team open "<name>" --for "<one line>" --say "<its first task>"\`; \`vibespace-team show\` says who is here and what each does.`,
-    `The person talks to you first, and you answer for the team.${above.length ? ` You speak for it outside as well: the conversations of ${above.map((g) => `"${g.title}"`).join(' and ')} reach you, and nobody else of the team.` : ''} Talk to a member with \`vibespace-msg send <its id> "…"\`. What you may not do without asking, no member may.`,
+    `The person talks to you first, and you answer for the team, in the team's rooms: the person reads those and not this chat. \`vibespace-team report team "…"\` says something there.${above.length ? ` You speak for it outside as well: the conversations of ${above.map((g) => `"${g.title}"`).join(' and ')} reach you, and nobody else of the team.` : ''} Talk to a member with \`vibespace-msg send <its id> "…"\`. What you may not do without asking, no member may.`,
     `What the person allows: ${inShort(allowed)}. A refusal says what is open instead. Manual: \`vibespace-docs team\`.`]) };
   return { mark, text: block([
     lead ? `You are a member of ${T}, and "${lead.name}" (${lead.key}) leads it: that conversation gives you your work.` : `You are a member of ${T}. Nobody leads it now: the person says who does.`,
     line ? `What you are here for: ${line}` : null,
-    `${lead ? `Report to your lead with \`vibespace-msg send ${lead.key.slice(lead.key.indexOf(':') + 1)} "…"\`. ` : ''}Who else is here and what each is for: \`vibespace-team show\`. Manual: \`vibespace-docs team\`.`]) };
+    `${lead ? `Report to your lead with \`vibespace-msg send ${lead.key.slice(lead.key.indexOf(':') + 1)} "…"\`. ` : ''}${reports ? 'You may speak to the user unasked: `vibespace-team report team "…"`. ' : ''}Who else is here and what each is for: \`vibespace-team show\`. Manual: \`vibespace-docs team\`.`]) };
 }
 
 

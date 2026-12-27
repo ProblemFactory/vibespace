@@ -47,7 +47,7 @@ progress use `vibespace-task progress` (every member sees it passively).
   taker: the lead in the team's room, whoever made the group in another (the
   lead if that one is not there). It wakes that one.
 - **In a group of one team the user waits for your answer THERE.** Answer with
-  `vibespace-msg send <group> "…"`. If you do not, what you say last in that turn
+  `vibespace-team report <group> "…"`. If you do not, what you say last in that turn
   is put there for you, marked as your last words, not as a report. That happens
   only where ONE group waits and the user did not write in your own chat too;
   else your words stay in your chat and the group says so.
@@ -96,7 +96,8 @@ vibespace-msg group notify <group> <next-turn|mention|always|mute>
   "you" is decided by YOUR id, never by matching your name in the words.
   `[names nobody: yours to take]` on a line of the user's: it is for you to act
   on; `[names nobody: for gamma]`: gamma has it. `[the last words of a turn, no
-  report]`: the hub put that line there, its author sent nothing.
+  report]`: the hub put that line there, its author sent nothing. `[to the user]`:
+  a report to the user; `[files: …]`: what it names.
 - A refusal prints `vibespace-msg: refused [<code>] — <why>` and the remedy on
   the next line, and exits 1 (2 = not inside a session, 3 = server
   unreachable). The codes: `unreachable` (not found or outside your reach —

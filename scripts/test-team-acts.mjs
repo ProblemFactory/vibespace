@@ -264,7 +264,7 @@ say('⑧ who is told what');
 {
   const x = await hub(), { key } = await x.open({ name: 'Web' }), l = x.acts.show({}, x.caller(), { agents: ['claude'] }), m = x.acts.show({}, x.caller(key)), one = x.acts.show({ member: 'web' }, x.caller()), out = x.acts.show({}, x.caller('claude:c-other'));
   ok(l.ok && same(l.members.map((r) => [r.name, r.role, r.state, r.for || null, r.you === true]), [['The lead', 'lead', 'idle', null, true], ['Web', 'member', 'idle', 'the web page', false]]) && l.team.taken === 1 && l.team.limits.length === 2, 'the lead sees who is here, what for, and what the person allows', l);
-  ok(l.you.may.length === 7 && m.you.role === 'member' && same(m.you.may, []) && m.members.length === 2 && one.members.length === 1 && out.code === 'not_in_team', 'every member sees the same and what itself may; nobody else sees any of it', { l: l.you, m: m.you, one: one.members.length, out: out.code });
+  ok(l.you.may.length === 8 && m.you.role === 'member' && same(m.you.may, []) && m.members.length === 2 && one.members.length === 1 && out.code === 'not_in_team', 'every member sees the same and what itself may; nobody else sees any of it', { l: l.you, m: m.you, one: one.members.length, out: out.code });
 }
 
 say('⑨ what is known of an account and of an effort');

@@ -8,7 +8,7 @@
  */
 const { agentTokenOf } = require('../window-standing.js');   // the one reader of the token a window's agent hands
 
-/** what each verb takes, and what of it is a yes or a no */
+/** what each verb takes: a text, one as long as a message may be, a yes or a no, or a list of files */
 const TAKES = Object.freeze({
   show: Object.freeze({ member: 'text' }),
   open: Object.freeze({ name: 'text', for: 'text', cwd: 'text', agent: 'text', model: 'text', effort: 'text', mode: 'text', account: 'text' }),
@@ -16,9 +16,10 @@ const TAKES = Object.freeze({
   stop: Object.freeze({ member: 'text', turn: 'yes', force: 'yes' }),
   resume: Object.freeze({ member: 'text' }),
   archive: Object.freeze({ member: 'text', force: 'yes' }),
+  report: Object.freeze({ to: 'text', text: 'message', files: 'files' }),
 });
-const TEXT_MAX = 4096;
-const STATUS = Object.freeze({ unauthorized: 401, session_only: 403, no_verb: 404, bad_args: 400, name_missing: 400, bad_cwd: 400, for_missing: 400, for_too_long: 400, member_missing: 400, nothing_to_set: 400, no_member: 404, TASK_GROUPS_UNREAD: 503, account_unread: 503, not_ready: 503, failed: 500 });
+const TEXT_MAX = 4096, MESSAGE_MAX = 16 * 1024, FILES_MAX = 10;
+const STATUS = Object.freeze({ unauthorized: 401, session_only: 403, no_verb: 404, bad_args: 400, name_missing: 400, bad_cwd: 400, for_missing: 400, for_too_long: 400, member_missing: 400, nothing_to_set: 400, no_member: 404, TASK_GROUPS_UNREAD: 503, account_unread: 503, not_ready: 503, store_blocked: 503, not_found: 404, bad_request: 400, failed: 500 });
 
 /** a body as its verb takes it → { ok, args } | a refusal. One that is null is one that was not said */
 function argsOf(verb, body) {
@@ -26,8 +27,9 @@ function argsOf(verb, body) {
   for (const [k, v] of Object.entries(body)) {
     if (!Object.hasOwn(takes, k)) return no(`${verb} takes no "${k.slice(0, 40)}" (it takes ${Object.keys(takes).join(', ')})`);
     if (v === null) continue;
+    if (takes[k] === 'files') { if (!Array.isArray(v) || v.length > FILES_MAX || !v.every((f) => typeof f === 'string' && /^\/[^\0\r\n]{1,1000}$/.test(f))) return no(`${k} are at most ${FILES_MAX} files, each by its whole path`); args[k] = v; continue; }
     if (typeof v !== (takes[k] === 'yes' ? 'boolean' : 'string')) return no(`${k} is ${takes[k] === 'yes' ? 'true or false' : 'text'}`);
-    if (typeof v === 'string' && v.length > TEXT_MAX) return no(`${k} is at most ${TEXT_MAX} characters`);
+    const most = takes[k] === 'message' ? MESSAGE_MAX : TEXT_MAX; if (typeof v === 'string' && v.length > most) return no(`${k} is at most ${most} characters${most === MESSAGE_MAX ? '; what is longer goes into a file (--file)' : ''}`);
     args[k] = v;
   }
   return { ok: true, args };

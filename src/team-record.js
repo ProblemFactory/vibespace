@@ -36,9 +36,9 @@ const ACCOUNTS = Object.freeze(['default', 'subscription', 'billed']);
 /** the two lists of models an agent has, one of them in force: all but `not`, or none but `only`. Each keeps its entries while the other is in force */
 const MODELS_BY = Object.freeze(['not', 'only']);
 /** the rights to manage, each given by itself */
-const ACTS = Object.freeze(['open', 'end', 'set', 'give', 'context', 'words', 'counts']);
+const ACTS = Object.freeze(['open', 'end', 'set', 'give', 'context', 'words', 'counts', 'report']);
 /** the ones that are done to nobody: one has them or not, and `over` says nothing there */
-const TO_NOBODY = Object.freeze(['open']);
+const TO_NOBODY = Object.freeze(['open', 'report']);
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const keyOk = (v) => typeof v === 'string' && v.length > 0 && v.length <= 200;

@@ -6,10 +6,12 @@
 //   took   its agent took the line in from here on (a report or a wake that a turn carried). Before that nothing is owed
 //   end    how the last turn after that ended, where it gave no answer: stopped | failed | silent (no word after the line). Still owed
 //   aside  more than one place waited for that turn's words, so they stayed in its own chat (`settle`). Nothing is owed any more, and the line says where the answer is
+// …and `answers`: how many lines to the person it may still write there because the person wrote to it (ANSWERS_MAX, anew with each line). Whoever has the right to speak first asks nobody (src/server/groups-engine.js).
 // Paid by a line of its own there that names no other member; else by the last words of its turn (src/server/room-answers.js). Such words are no report: `wordsOnly` keeps that, until the agent was told so once, or reported.
 const { OWNER, memberOf, memberNow, ofOneTeam, queuedFor } = require('./channel-groups.js');
 const { isTextCard } = require('./text-window.js');
 
+const ANSWERS_MAX = 3;     // lines a member may write there after the person wrote to it, without the right to speak first: «on it», what came of it, and one more
 const ASKED_MAX = 20;      // the newest lines a row keeps: whoever wrote more than that without an answer is owed one all the same
 const LOOK_BACK = 400;     // cards of a chat read from its end for a turn's last words
 const NAMED_MAX = 3;       // groups named to the agent in one sentence
@@ -26,11 +28,11 @@ function whomAsks(group, rec) {
   const named = (Array.isArray(rec.mentions) ? rec.mentions : []).filter((x) => x && x.id).map((x) => x.id); return named.length ? named : raw.for ? [raw.for] : [];
 }
 /** …written on their rows with the line itself */
-function note(group, rec) { for (const id of whomAsks(group, rec)) { const m = memberOf(group, id); if (m) keep(m, [...askedOf(m), { at: rec.at }]); } }
+function note(group, rec) { for (const id of whomAsks(group, rec)) { const m = memberOf(group, id); if (m) { keep(m, [...askedOf(m), { at: rec.at }]); m.answers = ANSWERS_MAX; } } }
 /** A turn carried what stands up to `upTo`; `t`: an instant before the agent could answer it. What waits in its queue still is not taken in */
 function tookIn(m, upTo, t) { for (const x of askedOf(m)) if (x.at <= upTo && !Number.isFinite(x.took) && !queuedFor(m, x.at)) x.took = t; }
 /** A LINE OF ITS OWN in that group: to the person where it names nobody (naming a member it speaks to that one). It answers whatever it took in, and is a report */
-function spoke(m, rec) { if (!m || (Array.isArray(rec.mentions) && rec.mentions.length)) return; keep(m, askedOf(m).filter((x) => !Number.isFinite(x.took))); delete m.wordsOnly; }
+function spoke(m, rec) { if (!m || (Array.isArray(rec.mentions) && rec.mentions.length)) return; keep(m, askedOf(m).filter((x) => !Number.isFinite(x.took))); delete m.wordsOnly; if (m.answers > 1) m.answers -= 1; else delete m.answers; }
 
 /** THE LAST WORDS OF A TURN, as every chat's list holds them, whatever the program: the newest text of the agent from `since` on, none that came later than `until` → { text, ts, id } | null */
 function lastWords(cards, { since = 0, until = Infinity } = {}) {
@@ -65,13 +67,13 @@ const listed = (rooms) => { const names = rooms.slice(0, NAMED_MAX).map((r) => `
 /** WHAT ITS AGENT IS TOLD with the lines, so that what becomes of its last words is no surprise. `rooms`: [{ id, name }] where the person waits by then, `typed`: in its own chat as well. '' : nowhere */
 function tellOwed(rooms, { typed = false } = {}) {
   if (!rooms.length) return '';
-  if (rooms.length === 1 && !typed) return `The user waits for your answer in ${listed(rooms)}. What you say last in this turn is put there as your last words. To answer there yourself: vibespace-msg send ${rooms[0].id} "..."`;
-  return `The user waits for your answer in ${listed(rooms)}${typed ? ', and here in your own chat' : ''}. Answer each group there: vibespace-msg send <group> "...". What you say last in this turn stays in your own chat alone, since nobody could tell which of them it answers.`;
+  if (rooms.length === 1 && !typed) return `The user waits for your answer in ${listed(rooms)}. What you say last in this turn is put there as your last words. To answer there yourself: vibespace-team report ${rooms[0].id} "..."`;
+  return `The user waits for your answer in ${listed(rooms)}${typed ? ', and here in your own chat' : ''}. Answer each group there: vibespace-team report <group> "...". What you say last in this turn stays in your own chat alone, since nobody could tell which of them it answers.`;
 }
 /** …and once, in a later turn that the person did not begin */
-const tellWordsOnly = (rooms) => (rooms.length ? `In ${listed(rooms)} the user has had only the last words of a turn of yours, not a report. If there is more to say on it by now, say it there: vibespace-msg send ${rooms.length === 1 ? rooms[0].id : '<group>'} "..." (told once)` : '');
+const tellWordsOnly = (rooms) => (rooms.length ? `In ${listed(rooms)} the user has had only the last words of a turn of yours, not a report. If there is more to say on it by now, say it there: vibespace-team report ${rooms.length === 1 ? rooms[0].id : '<group>'} "..." (told once)` : '');
 
 /** the rows of this member, in the groups where the person wrote to it → [{ id, m, group }] */
 const rowsOf = (groups, cid, at) => Object.values(groups || {}).filter((g) => g && !g.archivedAt && ofOneTeam(g)).map((group) => ({ id: group.id, group, m: memberOf(group, cid) || memberOf(group, memberNow(group, cid, at)) })).filter((r) => r.m && (askedOf(r.m).length || r.m.wordsOnly));
 
-module.exports = { ENDS, ASKED_MAX, askedOf, owed, whomAsks, note, tookIn, spoke, lastWords, settle, apply, tellOwed, tellWordsOnly, rowsOf };
+module.exports = { ENDS, ANSWERS_MAX, ASKED_MAX, askedOf, owed, whomAsks, note, tookIn, spoke, lastWords, settle, apply, tellOwed, tellWordsOnly, rowsOf };

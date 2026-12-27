@@ -52,10 +52,11 @@ const TOOK_STEP_MS = 100;
  * @param {(agent: string, folder: string) => Promise<object|null>} o.lineOf   what a folder's own files set for that program (src/server/team-line-read.js); null: nothing that VibeSpace reads
  * @param {(what: object) => object} o.ask   the person is asked for a folder, or for the settings in one (src/server/team-asks.js) → a refusal that says how that stands
  * @param {string} o.dataDir   where the hub keeps its data: the words of an agent are masked before they are kept, by the secrets it knows (src/agent-output-belt.js)
+ * @param {(what: object) => Promise<object>} o.say   a line to the person in a group of the team (src/server/groups-engine.js report), which asks for the right in the very write
  * @param {(text: string, max: number) => string} o.belt    a word of the person's or of another agent, as an agent may be told it
  * @param {number} o.tookMs   how long a running program may take to answer that it runs in another mode now (`took`)
  */
-function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = async () => false, kept = async () => null, picks = () => ({}), nameOf = () => null, rowOf = () => null, press = async () => no('not_ready', 'the hub is still starting: nothing was changed'), modelOf = (s) => s._pickedModel || s._spawnModel || null, lineOf = async () => null, talk = () => null, dataDir = undefined, ask = () => no('not_ready', 'the hub is still starting: nothing was done'), belt = (t) => String(t), tookMs = 4000, log = () => { } } = {}) {
+function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = async () => false, kept = async () => null, picks = () => ({}), nameOf = () => null, rowOf = () => null, press = async () => no('not_ready', 'the hub is still starting: nothing was changed'), modelOf = (s) => s._pickedModel || s._spawnModel || null, lineOf = async () => null, talk = () => null, dataDir = undefined, say = async () => no('not_ready', 'the message groups are not up yet: nothing was sent'), ask = () => no('not_ready', 'the hub is still starting: nothing was done'), belt = (t) => String(t), tookMs = 4000, log = () => { } } = {}) {
   const mask = (text) => require('../agent-output-belt.js').maskForSink(text, { dataDir, message: true });   // agent-output-sinks: BEFORE it lands
   let fenced = false;   // (the machine's answer, read again before each time the steps are)
   const askFence = async () => { fenced = (await fence()) === true; };
@@ -266,6 +267,15 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     const landed = mode || words ? await w.tk.persisted() : true; return { ok: true, target: key, ...did, ...(landed ? {} : { notOnDisk: true }) };
   }
 
+  /** SOMETHING FOR THE PERSON, said in the room of the whole team or in a group of its members. The right to speak first is judged where the line is written; whom the person wrote to may answer without it */
+  async function report({ to = null, text = '', files = [] } = {}, caller) {
+    const w = where(caller); if (!w.ok) return w;
+    if (!String(to || '').trim()) return no('bad_args', 'say where: "team" is the room of the whole team, or a group of its members by its id or its name (vibespace-msg groups)');
+    if (!String(text).trim()) return no('bad_args', 'the report has no words in it: nothing was sent');
+    const hit = liveOf(w.me), r = await say({ from: conversationOf(w.me), to, text, files, host: (hit && hit.s.hostId) || null }) || {};
+    return r.ok ? { ok: true, group: { id: r.group.id, name: belt(r.group.name, 200), ...(r.group.team ? { team: true } : {}) }, at: r.message.at, ...(r.brought ? { brought: true } : {}), ...(files.length ? { files: files.length } : {}), ...((r.masked || []).length ? { masked: r.masked.length } : {}) } : no(String(r.code || 'failed').replace(/-/g, '_'), belt(r.error || 'the message groups gave no reason', 700));
+  }
+
   /** HOW MUCH THEY WROTE TO EACH OTHER in the last seven days (src/team-talk.js), for whoever may see the counts: the lead of everybody, another of the members its right is over, each with all whom that one wrote to → { talk: [{ a, b,
    *  direct, named, handed, group, last }] }, the most first; { talk: null }: it cannot be read now; nothing at all without the right */
   function counts(w, only) {
@@ -296,7 +306,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     const T = on || (b && (Array.isArray(b.groupIds) ? b.groupIds : [b.groupId]).find((g) => tk.ledOf(g) && !tk.get(g).archived)) || null; if (!T) return TOLD.NONE;
     const raw = tk.get(T), team = tk.ledOf(T), leads = !!team.lead && is(team.lead), line = on ? (team.members.find((m) => is(m.key)) || {}).for : b.by && b.by.says && b.by.says.for;
     const agents = leads ? [...new Set(TR.limitsFacts(team.limits).map(([a]) => a))].filter((a) => Object.hasOwn(team.limits.agents, a)) : [];   // (of the others there is nothing to say: all is allowed)
-    return TOLD.told({ id: T, title: belt(raw.title, 200), leads, lead: team.lead ? { key: team.lead, name: belt(nameNow(team.lead) || team.lead, 80) } : null, line: line ? belt(line, TR.WORDS_MAX) : null, above: leads ? tk.speaksIn(team.lead).map((g) => ({ id: g, title: belt(tk.get(g).title, 80) })) : [], allowed: leads ? OPENING.limitsSaid(team.limits, agents) : [] });
+    return TOLD.told({ id: T, title: belt(raw.title, 200), leads, lead: team.lead ? { key: team.lead, name: belt(nameNow(team.lead) || team.lead, 80) } : null, line: line ? belt(line, TR.WORDS_MAX) : null, above: leads ? tk.speaksIn(team.lead).map((g) => ({ id: g, title: belt(tk.get(g).title, 80) })) : [], allowed: leads ? OPENING.limitsSaid(team.limits, agents) : [], reports: !leads && !!on && !!RIGHTS.standing(team, raw.sessions || []).has((raw.sessions || []).find(is), 'report') });
   }
 
   // ── A MEMBER IS STARTED AND NOBODY PRESSED ──
@@ -389,7 +399,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     return !ofTeam || saved ? null : typeof ranIn === 'string' ? { ok: true, mode: ranIn } : no('mode_not_known', 'it was opened in a team, and the mode it ran in is not known');
   }
 
-  return { show, open, set, stop, resume, archive, told, atStart, wider, beside, tighten, picked, stepsNow, taken: (T) => { const tk = tasks(), raw = tk.get(T); return taken({ T, raw, here: Array.isArray(raw.sessions) ? raw.sessions : [] }); } };
+  return { show, open, set, stop, resume, archive, report, told, atStart, wider, beside, tighten, picked, stepsNow, taken: (T) => { const tk = tasks(), raw = tk.get(T); return taken({ T, raw, here: Array.isArray(raw.sessions) ? raw.sessions : [] }); } };
 }
 
 /** WHAT IS KNOWN OF AN AGENT PROGRAM, as the limits ask it → (agent) => { chat, model, rows, takesOf(model), fixedOf(model), accountId, accountType(id): awaited } | null: no such program. `defaults(agent)`: what an opening

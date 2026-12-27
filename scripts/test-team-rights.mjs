@@ -29,8 +29,8 @@ const code = (t, ask, rights = R, here = HERE) => { const r = rights.may(t, here
 
 // ── ① the lead ────────────────────────────────────────────────────────────────────────────────────────────────────────
 {
-  const t = team(), each = TR.ACTS.filter((a) => a !== 'open');
-  ok(TR.ACTS.length === 7 && each.every((act) => same(reach(R, t, act, L), REST)) && code(t, { act: 'open', by: L }) === 'yes', '① the lead may do each act to each member, with no row that says so', each.map((act) => [act, reach(R, t, act, L).length]));
+  const t = team(), each = TR.ACTS.filter((a) => !TR.TO_NOBODY.includes(a));
+  ok(TR.ACTS.length === 8 && same(TR.TO_NOBODY, ['open', 'report']) && each.every((act) => same(reach(R, t, act, L), REST)) && TR.TO_NOBODY.every((act) => code(t, { act, by: L }) === 'yes'), '① the lead may do each act to each member, with no row that says so', each.map((act) => [act, reach(R, t, act, L).length]));
   ok(TR.ACTS.every((act) => REST.every((by) => !R.may(t, HERE, { act, by, on: by === A ? B : A }).ok)) && same(R.rightsOf(t, HERE, A), []), '① a member that was given nothing may do nothing');
   ok(Object.keys(R.DOES).length === TR.ACTS.length && TR.ACTS.every((a) => R.DOES[a]), '① each act has its words in a refusal');
   const none = team([[A, 'end', 'team']], { lead: null });
@@ -74,7 +74,7 @@ const code = (t, ask, rights = R, here = HERE) => { const r = rights.may(t, here
 
 // ── ⑤ whom nobody touches ─────────────────────────────────────────────────────────────────────────────────────────────
 {
-  const each = TR.ACTS.filter((a) => a !== 'open'), t = team(each.flatMap((act) => [[A, act, 'team', null, true], [B, act, [L, A, B, C], null, true]])), touch = (rights) => each.filter((act) => [A, B].some((by) => rights.may(t, HERE, { act, by, on: L }).ok || rights.may(t, HERE, { act, by, on: by }).ok)).length;
+  const each = TR.ACTS.filter((a) => !TR.TO_NOBODY.includes(a)), t = team(each.flatMap((act) => [[A, act, 'team', null, true], [B, act, [L, A, B, C], null, true]])), touch = (rights) => each.filter((act) => [A, B].some((by) => rights.may(t, HERE, { act, by, on: L }).ok || rights.may(t, HERE, { act, by, on: by }).ok)).length;
   const noLead = without("if (to && to === s.lead) return no('on_lead'", "if (to && to === 7) return no('on_lead'", 'the-lead-by-its-name');
   ok(touch(R) === 0 && each.every((act) => code(t, { act, by: A, on: L }) === 'on_lead' && code(t, { act, by: A, on: A }) === 'on_oneself' && code(t, { act, by: L, on: L }) === 'on_oneself'), '⑤ no act on the lead and none on oneself, by whatever row, and the lead does none to itself');
   ok(touch(noLead) === 0 && code(t, { act: 'end', by: B, on: L }, noLead) === 'no_right', '⑤ …and beside the refusal by name no row reaches the lead either');

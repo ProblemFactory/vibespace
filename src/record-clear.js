@@ -70,7 +70,7 @@ const SHAPES = Object.freeze({
   job: Object.freeze([['name', 'text'], ['note', 'drop'], ['context', 'drop'], ['progress', 'drop'], ['action.text', 'text'],
     ['lastNotify.reason', 'drop'], ['notifyLog[].reason', 'drop'], ['runs[].lastLine', 'drop'], ['runs[].lastLineNot', 'drop'], ['interaction.answers', 'empty'], ['interaction.pending', 'drop']]),
   // a group log record: its text, an invite's context line, a rename's previous name
-  'group-message': Object.freeze([['text', 'text'], ['raw.context', 'drop'], ['raw.from', 'drop']]),
+  'group-message': Object.freeze([['text', 'text'], ['raw.context', 'drop'], ['raw.from', 'drop'], ['raw.files', 'drop']]),
   // lane webhook-l1-server: a webhook call — its text, the kept body (`raw.callText`) and the mapped facts; the author (the
   // registered caller) and the ids stay
   'channel-webhook': Object.freeze([['text', 'text'], ['raw.callText', 'drop'], ['facts', 'empty']]),

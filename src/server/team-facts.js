@@ -5,6 +5,7 @@
  * A team is told by its id alone: whoever asks here is in most cases not of it, and a group's title is told to its own members.
  */
 const { conversationOf } = require('../task-membership.js');
+const RIGHTS = require('../team-rights.js');
 
 /** `getTasks` = the hub's Task Group store (src/task-groups.js), null while it is not up → ({ group } | { conversationId, webuiId, groups }) => null: of none | { team } | { unread: why } */
 function teamOfOver(getTasks) {
@@ -17,9 +18,10 @@ function teamOfOver(getTasks) {
     return team ? { team } : null;
   };
 }
-/** …AND EVERY TEAM THERE IS, for their rooms in the message groups (src/team-room.js; asked by src/server/groups-engine.js) → { teamsNow, leadNow, memberKey }:
+/** …AND EVERY TEAM THERE IS, for their rooms in the message groups (src/team-room.js; asked by src/server/groups-engine.js) → { teamsNow, leadNow, memberKey, speaksFirst }:
  *  `teamsNow()` → [{ id, title, away, members: [conversation id] }], or null while the Task Groups are not read: a room is closed for a team that is gone, never for one that nobody read. A conversation without an id of its own yet (webui:…) is in
- *  no message group before it has one · `leadNow(team)` → the conversation that leads it, null: nobody, or nobody can say · `memberKey(conversation id)` → its session key in the team it is of, null: of none */
+ *  no message group before it has one · `leadNow(team)` → the conversation that leads it, null: nobody, or nobody can say · `memberKey(conversation id)` → its session key in the team it is of, null: of none
+ *  `speaksFirst(team, conversation id)` → may it speak to the person unasked (src/team-rights.js, the right `report`), null: nobody can say now */
 function teamsOver(getTasks) {
   const read = () => { const tk = getTasks(); return !tk || tk.isHeldUnread() ? null : tk; }, own = (k) => !String(k).startsWith('webui:');
   return {
@@ -29,6 +31,7 @@ function teamsOver(getTasks) {
     },
     leadNow: (team) => { const tk = team ? read() : null, lead = tk ? (tk.ledOf(team) || {}).lead : null; return lead && own(lead) ? conversationOf(lead) : null; },
     memberKey: (cid) => { const tk = read(); for (const id of tk ? tk.teams() : []) { const k = (tk.get(id).sessions || []).find((x) => own(x) && conversationOf(x) === cid); if (k) return k; } return null; },
+    speaksFirst: (team, cid) => { const tk = read(), led = tk && team ? tk.ledOf(team) : null; if (!led) return null; const here = tk.get(team).sessions || [], k = here.find((x) => own(x) && conversationOf(x) === cid); return !!k && !!RIGHTS.standing(led, here).has(k, 'report'); },
   };
 }
 module.exports = { teamOfOver, teamsOver };

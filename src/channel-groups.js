@@ -336,6 +336,7 @@ function memberGoesOn(group, from, to, unheard = []) {
       if (had.length) row.had = had; else delete row.had;
       for (const x of Array.isArray(m.saw) ? m.saw : []) if (Array.isArray(x)) row.saw = sawAdd(row, Number(x[0]), Number(x[1]));
       if (Array.isArray(m.asked)) row.asked = [...m.asked, ...(row.asked || []).filter((x) => !m.asked.some((y) => y.at === x.at))].sort((a, b) => a.at - b.at);   // row B-5418: what either of the two owes the person
+      if (m.answers > (row.answers || 0)) row.answers = m.answers;
       group.members = group.members.filter((x) => x !== m);
     } else m.member = to;
     row.was = list.map(([id]) => id); row.wasAt = list.map(([, t]) => t); named = true;
@@ -376,7 +377,7 @@ function validateGroup(g) {
     if (!(m.reportedAt === null || m.reportedAt === undefined || Number.isFinite(m.reportedAt))) return err('bad-request', `member ${m.member}: reportedAt`);
     if (!(m.queued === undefined || m.queued === null || (Array.isArray(m.queued) && m.queued.length <= QUEUED_MAX && m.queued.every((q) => q && Number.isFinite(q.upTo) && (q.state === 'queued' || q.state === 'restashed' || q.state === 'dropped'))))) return err('bad-request', `member ${m.member}: queued`);
     if (!(m.saw === undefined || m.saw === null || Array.isArray(m.saw))) return err('bad-request', `member ${m.member}: saw`);   // B-0ec4
-    if (!(m.asked === undefined || (Array.isArray(m.asked) && m.asked.every((x) => x && Number.isFinite(x.at))))) return err('bad-request', `member ${m.member}: asked`);   // row B-5418: src/room-owed.js
+    if (!(m.asked === undefined || (Array.isArray(m.asked) && m.asked.every((x) => x && Number.isFinite(x.at)))) || !(m.answers === undefined || Number.isInteger(m.answers))) return err('bad-request', `member ${m.member}: asked`);   // row B-5418: src/room-owed.js
     if (!((m.was === undefined && m.wasAt === undefined) || (Array.isArray(m.was) && Array.isArray(m.wasAt) && m.was.length === m.wasAt.length)) || !(m.had === undefined || (Array.isArray(m.had) && hadOf(m).length === m.had.length))) return err('bad-request', `member ${m.member}: was`);   // B-3a0a: the ids it had
   }
   if (g.pair !== null && g.pair !== undefined) {
@@ -705,7 +706,7 @@ function takerOf(group, lead = null) {
  *   any other system record                  → no (it rides the next report)
  *   an @mention of the member                → yes (every mode but mute)
  *   the person's, naming nobody, for it      → yes (every mode but mute; row B-5418: a team's groups alone, takerOf)
- *   the last words of a member's turn        → no, whatever the mode: nobody sent them (row B-5418: src/room-owed.js)
+ *   the last words of a member's turn        → no, whatever the mode: nobody sent them (row B-5418: src/room-owed.js); a report neither: it is for the person
  *   notify always                            → yes
  *   notify next-turn / mention (unnamed)     → no
  * `why` names the rule, for the wake's lead line and the journal.
@@ -723,7 +724,7 @@ function wakeVerdict(group, member, msg) {
     if (raw.kind === 'invite' && raw.member === member) return raw.wake === false ? { wake: false, why: 'quiet-invite' } : { wake: true, why: 'invite' };
     return { wake: false, why: 'system' };
   }
-  if (raw.words) return { wake: false, why: 'words' };
+  if (raw.words || raw.report) return { wake: false, why: raw.words ? 'words' : 'report' };
   if ((msg.mentions || []).some((x) => x && x.id === member)) return { wake: true, why: 'mention' };
   if (raw.for === member) return { wake: true, why: 'taker' };
   if (m.notify === 'always') return { wake: true, why: 'always' };
@@ -872,7 +873,7 @@ function clipBytes(s, max) {
 function linePrefix(r, member = null, group = null) {
   const who = piece((r.author && (r.author.name || r.author.id)) || 'unknown', 200);
   const k = (r.raw && r.raw.kind) || 'message';
-  return k === 'message' ? `- [${stamp(r.at)}] ${who}${r.raw && r.raw.words ? ' [the last words of a turn, no report]' : mentionField(r, member, group)}: ` : `- [${stamp(r.at)}] (${k}) `;
+  return k === 'message' ? `- [${stamp(r.at)}] ${who}${r.raw && r.raw.words ? ' [the last words of a turn, no report]' : r.raw && r.raw.report ? ' [to the user]' : mentionField(r, member, group)}: ` : `- [${stamp(r.at)}] (${k}) `;
 }
 /** THE @ AS A FIELD (B-ff04 ②): who a message mentions, BY ID — the member reading it is told "you" by its OWN id,
  *  never left to match a name in the words. Others by the group's current name (a rename shows the new one), at most
@@ -890,8 +891,10 @@ function mentionField(r, member, group) {
 }
 /** One log record as one report line (agent-facing English, frame-inert — the line rule too: no opener dangles). */
 function lineFor(r, member = null, group = null) {
-  return linePrefix(r, member, group) + piece(clipLine(r.text)) + awaitNote(r, member, group);
+  return linePrefix(r, member, group) + piece(clipLine(r.text)) + filesNote(r) + awaitNote(r, member, group);
 }
+/** row B-5418: the files a report names, by their path */
+const filesNote = (r) => { const l = (r && r.raw && Array.isArray(r.raw.files) && r.raw.files) || []; return l.length ? ` [files: ${piece(clipLine(l.join(' · ')))}]` : ''; };
 /** The words lineFor writes for a record's text (whitespace folded, cut at LINE_MAX, belted) — B-b291: the search index's
  *  witness of a cleared record is taken from these too, never only from the record's own bytes. */
 function reportWords(text) { return piece(clipLine(text)); }

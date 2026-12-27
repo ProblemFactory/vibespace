@@ -179,6 +179,7 @@ function create({
   teamsNow = () => [],   // row B-5418: every team there is, for their rooms → [{ id, title, away, members: [conversation id] }] | null while the Task Groups are not read
   leadNow = () => null,   // row B-5418: (team) → the conversation that leads it | null; memberKey: (conversation id) → its session key in its team | null (src/server/team-facts.js)
   memberKey = () => null,
+  speaksFirst = () => null,   // row B-5418: (team, conversation id) → may it speak to the person unasked | null: nobody can say now (src/server/team-facts.js)
   sessionAt = () => null,   // row B-5418: (the id of a live session here) → that session | null: its chat's list and when the person last wrote in it (src/server/room-answers.js)
   savedName = () => null,   // row B-5418: (conversation id) → what the person called that member of a team | null; asked for one that is stopped
   startMember = null,   // row B-5418: (session key, name) → started, and its agent takes messages (src/server/room-starts.js roadOver); null: nobody is started
@@ -1738,6 +1739,7 @@ function create({
 
   /** ROW B-5418: THE PERSON JOINS A GROUP THAT A TEAM MADE AMONG ITSELF, or leaves it again; or a member brings the person in (`by`; its right is asked where it asks). The log says so. What was said before the
    *  person came in counts as read: from that line on, not from the first one ever written there */
+  const personLine = (g, by, into) => { const own = by === G.OWNER; return { author: by, text: into ? (own ? 'User joined the group' : `${displayName(g, by)} brought the user in`) : 'User left the group', raw: { kind: 'person', by, in: into, own } }; };
   async function setPerson({ by, group: ref, into } = {}) {
     const rg = resolveGroup(ref, by); if (!rg.ok) return rg;
     let rec = null;
@@ -1745,7 +1747,7 @@ function create({
       const t = G.setPerson(gr.groups[rg.group.id], { into, by }); if (t.ok === false) return t;
       if (t.noop) return { ok: true, group: t.group, noop: t.noop };
       const mine = by === G.OWNER; if (!mine) ownerSaw(gr, t.group);
-      rec = await appendIn(t.group, { author: by, text: into ? (mine ? 'User joined the group' : `${displayName(t.group, by)} brought the user in`) : 'User left the group', raw: { kind: 'person', by, in: into, own: mine } });
+      rec = await appendIn(t.group, personLine(t.group, by, into));
       gr.groups[t.group.id] = t.group; if (mine) ownerSaw(gr, t.group);
       return { ok: true, group: t.group };
     });
@@ -1781,14 +1783,14 @@ function create({
    *  words do not already @ is written in front; `mentions` = the places the
    *  owner's @-picker chose by id; `wake:true` (`--wake`) @mentions every OTHER
    *  member — an explicit act, each one a billed turn through the ladder. */
-  async function post({ group: ref, from, text, wake: wakeEveryone = false, mayWake = null, consent = null, at: atRefs = [], mentions: picked = [], awaitReply: awaits = false, pressed = null, jump = null, jumpFor = null, handed = false } = {}) {
+  async function post({ group: ref, from, text, wake: wakeEveryone = false, mayWake = null, consent = null, at: atRefs = [], mentions: picked = [], awaitReply: awaits = false, pressed = null, jump = null, jumpFor = null, handed = false, report: told = null } = {}) {
     const since = tails.now();   // (its wakes ask a log anew that failed before this: logsReady)
     const given = String(text == null ? '' : text);
     if (!given.trim()) return { ok: false, code: 'bad-request', error: 'an empty message' };
     if (Buffer.byteLength(given, 'utf-8') > TEXT_MAX) return { ok: false, code: 'bad-request', error: 'message too large (16KB cap) — write a file and send its path instead' };
     const rg = resolveGroup(ref, from);
     if (!rg.ok) return rg;
-    let rec = null;
+    let rec = null, came = null;
     // lane bl-msg B-3e61: the belt in its MESSAGE mode BEFORE the @-scan — a mention's place is read on the words the log keeps (a
     // mask before it moves it), and `masked` = what was masked (the head as written), told to the sender; appendIn's belt is the
     // sink's own and finds nothing more (idempotent)
@@ -1810,8 +1812,8 @@ function create({
       if (!g || g.archivedAt) return { ok: false, code: 'archived', error: `group "${rg.group.name}" is archived` };
       if (!(from === G.OWNER || G.memberOf(g, from))) return { ok: false, code: 'not-member', error: 'only a member can post' };
       const named = g.members.map((m) => ({ member: m.member, name: displayName(g, m.member) }));
-      const scan = G.scanAts(body, named, { explicit: picks });
-      const atNo = G.atRefusal(scan, named);
+      const scan = told ? { mentions: [] } : G.scanAts(body, named, { explicit: picks });   // (a report is for the person: a name in it calls nobody)
+      const atNo = told ? null : G.atRefusal(scan, named);
       if (atNo) return { ...atNo, group: view(g) };
       const front = [];
       for (const a of Array.isArray(atRefs) ? atRefs : []) {
@@ -1830,13 +1832,14 @@ function create({
       }
       if (wakeEveryone) for (const m of named) if (m.member !== from && !mentions.some((x) => x.id === m.member)) mentions.push({ id: m.member, name: m.name });
       mentions = mentions.filter((x) => x.id !== from);
-      const taker = from === G.OWNER && !mentions.length ? takerIn(g) : null, said = { kind: 'message', ...(taker ? { for: taker } : {}) };   // row B-5418: the person named nobody, in a group of a team
+      const taker = from === G.OWNER && !mentions.length ? takerIn(g) : null, said = { kind: 'message', ...(taker ? { for: taker } : {}), ...(told ? { report: true, ...told } : {}) };   // row B-5418: the person named nobody, in a group of a team
       const refusal = consentOf(consent, G.wakesPlanned(g, { author: { id: from }, mentions, raw: said }, g.members.map((m) => m.member).filter((m) => m !== from)));
       // r3: the refusal CARRIES the view the count was made against (live
       // names), so the panel repaints before its next click instead of
       // counting against the names it drew (a renamed member = 409 for ever)
       if (refusal) return { ...refusal, group: view(g) };
-      const cur = G.memberOf(g, from);
+      const cur = G.memberOf(g, from), unasked = from === G.OWNER ? null : tooSoon(g, cur, { named: mentions.length > 0, told: !!told }); if (unasked) return { ...unasked, group: view(g) };
+      if (told && !G.personIn(g)) { ownerSaw(gr, g); g.person = true; came = await appendIn(g, personLine(g, from, true)); }   // …and the person is brought in by it
       if (cur) cur.name = displayName(g, from);   // refresh the snapshot the report prints when the session is gone
       // B-eba8: an AGENT asks to be woken by the first reply (the owner is woken by nothing — never an await)
       const asks = !!awaits && from !== G.OWNER;
@@ -1854,16 +1857,34 @@ function create({
     let w, aw;
     try {
       if (reads) await reads;
-      announce([res.group.id], [rec]);
+      announce([res.group.id], [came, rec].filter(Boolean));
+    if (told) return { ok: true, group: view(getGroup(res.group.id)), message: rec, masked, scrubbed, brought: !!came, woke: [], refused: [], later: [], queued: [] };
       const others = res.group.members.map((m) => m.member).filter((m) => m !== from);
       w = await wakeAll(res.group.id, rec, others, mayWake, { pressed, since, ...(jump ? { jump, jumpFor } : {}) });
       aw = await awaitWakes(res.group.id, rec, w, mayWake, !!wakeEveryone, { pressed, since });
     } finally { for (const a of answers) answering.delete(a); }
     return { ok: true, group: view(getGroup(res.group.id)), message: rec, masked, scrubbed, woke: w.woke, refused: w.refused, later: w.later, queued: w.queued, ...(w.starting ? { starting: w.starting } : {}), awaited: aw, ...(w.jump ? { jump: w.jump } : {}) };
   }
+  /** ROW B-5418, the owner's word: A MEMBER SPEAKS FIRST TO THE PERSON ONLY WITH THE RIGHT, AND EVERYBODY MAY ANSWER. In the room of the whole team a line that names no member is for the person; in a group of its own a team talks as it likes, and only
+   *  bringing the person in is speaking first. Asked in the very write, for a right may have gone meanwhile → a refusal | null: it may */
+  function tooSoon(g, m, { named, told }) {
+    if (g.team ? named || (m && m.answers > 0) : !told || G.personIn(g)) return null;
+    const team = g.team || teamOf(m.member); let may = null, lead = null; try { may = speaksFirst(team, m.member); lead = leadNow(team); } catch { /* nobody can say */ } if (may) return null;
+    if (may === null) return { ok: false, code: 'not-ready', error: 'who may speak first to the user in this team cannot be told now: nothing was sent, ask again in a moment' };
+    return { ok: false, code: 'no-right', error: `${g.team ? 'in the room of the whole team a line that names no member is for the user, and the user wrote nothing to you there that waits for an answer' : 'the user is not in this group'}. To speak first to the user is a right in a team ("report"), and this conversation does not have it: nothing was sent. ${lead ? `Tell your lead: vibespace-msg send ${lead} "..."` : 'Nobody leads this team now'}${g.team ? ', or name the member it is for with @' : ''}` };
+  }
+  /** ROW B-5418: A REPORT TO THE PERSON, by an agent of a team (data/bin/vibespace-team report). `to`: "team" = the room of the whole team, or a group that the team's members made among themselves, by its id or name. It is a line of that group: it wakes
+   *  nobody, an @ in it calls nobody, it names its files by their paths (nobody here reads them), and it brings the person in where the person is not */
+  async function report({ from, to, text, files = [], host = null } = {}) {
+    const team = teamOf(from) || null, ref = String(to || '').trim(); if (!team) return { ok: false, code: 'not-in-team', error: 'this conversation is in no team that is at work: nothing was sent' };
+    let g = null; if (ref === 'team') { g = Object.values(all()).find((x) => x.team === team && !x.archivedAt && G.memberOf(x, from)) || null; if (!g) return { ok: false, code: 'not-ready', error: 'the room of the whole team is not there yet: nothing was sent, ask again in a moment' }; }
+    else { const rg = resolveGroup(ref, from); if (!rg.ok) return rg; g = rg.group; if (!G.ofOneTeam(g)) return { ok: false, code: 'not-of-team', error: `"${g.name}" is no group of your team alone, and the user is in it as in any other: vibespace-msg send ${g.id} "..." says it there. Nothing was sent` }; }
+    const paths = files.map((f) => belt.maskForSink(String(f), { dataDir, message: true }));
+    return post({ group: g.id, from, text, report: { ...(paths.length ? { files: paths, ...(host ? { host } : {}) } : {}) } });
+  }
   /** row B-5418: one more of its kind between two of a team, in the group's own record and in this very write. A count that fails takes no message with it */
   function countTalk(g, rec, mentions, handed) {
-    const from = rec.author.id; if (from === G.OWNER) return;
+    const from = rec.author.id; if (from === G.OWNER) return; if (rec.raw.report || (g.team && !mentions.length)) return;   // (what is for the person is no talk between two of the team)
     try {
       const others = g.members.map((m) => m.member).filter((id) => id !== from), named = !g.pair && mentions.length > 0;
       const talk = TALK.withMessage(g.talk, { from, to: named ? mentions.map((m) => m.id) : others, kind: handed ? 'handed' : g.pair ? 'direct' : named ? 'named' : 'group', at: rec.at, teamOf }); if (talk) g.talk = talk;
@@ -2045,7 +2066,7 @@ function create({
   }
   let moving = null, leaving = [];   // `leaving`: the changes whose step stands next, for who asks in the very turn of the hook (row B-8893's mover)
   const behindMove = (fn) => async (...a) => { while (moving) await moving; return fn(...a); };
-  const BEHIND_MOVE = ['create', 'invite', 'leave', 'kick', 'rename', 'archive', 'setNotify', 'post', 'sendToAgent', 'findOrCreatePair', 'wake', 'takeBack', 'ownUnread', 'settleRooms', 'setPerson'];
+  const BEHIND_MOVE = ['create', 'invite', 'leave', 'kick', 'rename', 'archive', 'setNotify', 'post', 'sendToAgent', 'findOrCreatePair', 'wake', 'takeBack', 'ownUnread', 'settleRooms', 'setPerson', 'report'];
   /** ROW B-3a0a (主开发 r16993): A CONVERSATION GOES ON UNDER ANOTHER ID — a resume brought it back so — AND ITS PLACE IN EVERY GROUP GOES WITH IT, at the change, told by the
    *  one id-change hook after its one verdict (src/server/task-groups-wiring.js followIdChange). One body, one step, one write: the rows of every group, an archived one's too
    *  (the model's memberGoesOn), the pace's times as sender and as target, and what this process holds by the id: what is on its way, what waits for a turn, the counts.
@@ -3108,6 +3129,7 @@ function create({
     rename: ['refused', 'async', 'a groups.json write'],
     archive: ['refused', 'async', 'a groups.json write'],
     setPerson: ['refused', 'async', 'the person joins or leaves a group of a team: a groups.json write'],
+    report: ['refused', 'async', 'a line to the person in a group of a team: a log append and a groups.json write'],
     setNotify: ['refused', 'async', 'a member’s notify mode: a groups.json write'],
     post: ['refused', 'async', 'a group message: a log append, a groups.json write and wakes'],
     sendToAgent: ['refused', 'async', 'a direct message: a pair found or made, a post and a wake'],
@@ -3139,7 +3161,7 @@ function create({
     list, listFor, markRead, liveRoster, pacerFor, noteRoster, get: (id) => { const g = getGroup(id); return g ? view(g, null) : null; }, resolveGroup, resolveMember, resolveTarget, reach,
     sharesGroup, dispatchLedger,   // lane worker-dispatch verify r1 ④ / ②
     create: createGroup, invite, leave: (o) => remove({ ...o, kick: false }), kick: (o) => remove({ ...o, kick: true }),
-    rename: renameGroup, archive: archiveGroup, setPerson, setNotify, post, sendToAgent, findPair, findOrCreatePair, wake: wakeOrPark, readPage, logsReady, takeBack, ownUnread, takenBackWhole, talkIn, clearMessages, clearedCopies, clearedCopiesAsync,
+    rename: renameGroup, archive: archiveGroup, setPerson, setNotify, post, report, sendToAgent, findPair, findOrCreatePair, wake: wakeOrPark, readPage, logsReady, takeBack, ownUnread, takenBackWhole, talkIn, clearMessages, clearedCopies, clearedCopiesAsync,
     reportsForTurn, reportsNotSent, reportStarts, turnBegan, commitReports,
     WAKE_BUDGET, TURN_BUDGET, MIN_REPORT_ROOM,
   }, GROUP_HELD_DOORS, { held: groupsPaused, error: groupsPausedError, answer: groupsPausedAnswer, say: sayPausedDoor });

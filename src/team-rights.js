@@ -17,7 +17,7 @@ const { ACTS, TO_NOBODY } = require('./team-record.js');
 const free = (act) => TO_NOBODY.includes(act);
 const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
 /** what an act is called in a refusal */
-const DOES = Object.freeze({ open: 'open members', end: 'stop, bring back or archive', set: 'change the model, the effort or the mode of', give: 'give rights to or take them from', context: 'say what is told to', words: 'rewrite the words about', counts: 'see how much is said with' });
+const DOES = Object.freeze({ open: 'open members', end: 'stop, bring back or archive', set: 'change the model, the effort or the mode of', give: 'give rights to or take them from', context: 'say what is told to', words: 'rewrite the words about', counts: 'see how much is said with', report: 'speak first to the user' });
 
 /** EVERYBODY'S RIGHTS AS THEY STAND → { lead, has(key, act) → { over: [members], pass: [members] } | null }. an act done to nobody (TO_NOBODY) has an empty `over`, and `pass` true or false */
 function standing(team, here = []) {
