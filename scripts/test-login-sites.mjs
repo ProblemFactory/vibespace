@@ -312,7 +312,7 @@ console.log('④ THE STORE over a REAL vault engine — the add, the fill on the
       return { mg, r };
     };
     const c1 = await pre();
-    const c1r = await pre((src) => src.replace("            const rs = BL.loginResources(e, there).flatMap((r) => rowsOf(r) || []);", "            const rs = BL.grantResources(e.origin, e.user).flatMap((r) => rowsOf(r) || []);"));   // stale-pins: kept — a red control whose mutant rebuilds the first site's three rows
+    const c1r = await pre((src) => src.replace("            const rs = heldFor(BL.loginResources(e, there));", "            const rs = heldFor(BL.grantResources(e.origin, e.user));"));   // stale-pins: kept — a red control whose mutant rebuilds the first site's three rows
     const c1t = await pre((src) => src.replace("httpMatches.some((e) => e.origin === httpLocal || (Array.isArray(e.origins) && e.origins.includes(httpLocal))) ? httpLocal : httpMatches[0].origin;", "httpMatches.some((e) => e.origin === httpLocal) ? httpLocal : httpMatches[0].origin;"));   // stale-pins: kept — a red control whose mutant rebuilds the old rewrite target
     ok(c1t.r.ok === false, 'RED CONTROL: a rewrite aimed at the matched login\'s FIRST site (not the local site it holds) refuses the fill — the leg below would read it', c1t.r.code);
     ok(gateOf(c1.mg.ok) && c1.r.ok === true && c1.r.name === BL.entryName(LMS, 'jdoe') && c1r.r.ok === false,

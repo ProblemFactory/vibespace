@@ -1837,14 +1837,16 @@ function normalizeWho(rows) {
  * conversation that has no browser key yet). A Task Group member may be LEFT OUT («除了» — `except`).
  */
 /** The store's row of a profile → its in-memory `grantUse` (`{to, except}`, or `{unknown:true}`; no row ⇒ nobody). `browserKeyOf`
- *  = the keeper's map conversation id → its browser key (null when it has none yet). */
-function useOfRows(rows, { browserKeyOf = () => null } = {}) {
+ *  = the keeper's map conversation id → its browser key (null when it has none yet). `places` (row B-5418) = what of the row names a place in a team (whoever leads it, a share), as it is: a line of no page yet, and a write that is
+ *  silent on it keeps it; `today` = `judgedNow`, the reader of the same row as it holds at this moment, which the verdicts ask and nobody else: who leads changes with no change of the row, so what it answers is never mirrored. */
+function useOfRows(rows, { browserKeyOf = () => null, judgedNow = null } = {}) {
   const list = Array.isArray(rows) ? rows : [];
   if (!list.length) return { to: [], except: [] };
   const n = GM.normRow(list[0]);
   if (!n.ok || n.row.door !== 'browser-profile') return { unknown: true, why: n.ok ? 'not a browser-profile row' : n.why };
   const tag = (e) => { if (e.kind !== 'conversation') return { ...e }; let bk = null; try { bk = browserKeyOf(e.key) || null; } catch { bk = null; } return isBrowserKey(bk) ? { ...e, browserKey: bk } : { ...e }; };
-  return { to: n.row.to.map(tag), except: n.row.except.map(tag) };
+  const places = n.row.to.filter(GM.ofTeam);
+  return { to: n.row.to.filter((e) => !GM.ofTeam(e)).map(tag), except: n.row.except.map(tag), ...(places.length ? { places, ...(typeof judgedNow === 'function' ? { today: judgedNow } : {}) } : {}) };
 }
 /** A row entry in the panel's spelling: a conversation by its browser key (`cid:<id>` while it has none), a Task Group. */
 function whoOfEntry(e) {
@@ -1860,7 +1862,8 @@ function whoOfEntry(e) {
  *   no record ⇒ null · ephemeral ⇒ its conversation alone (`ephemeral:true` — a conversation's own temporary browser is
  *   no grant; its `owner` IS its identity) · an `everyone` entry ⇒ all (the rows beside it `kept`) · else only [the
  *   rows]; `except` = the members left out (both modes) · a row the model cannot read ⇒ {mode:'unknown'} (admission
- *   refuses by name — fail closed, never "everyone") · no row ⇒ only [] (nobody).
+ *   refuses by name — fail closed, never "everyone") · no row ⇒ only [] (nobody). `team:true` = some of a team may use it too
+ *   (row B-5418: whoever leads it, or one whom another lets use it), who they are not said here.
  */
 function whoMayUse(p) {
   if (!p) return null;
@@ -1868,11 +1871,11 @@ function whoMayUse(p) {
   const u = p.grantUse && typeof p.grantUse === 'object' ? p.grantUse : { to: [], except: [] };
   if (u.unknown) return { mode: 'unknown' };
   const to = Array.isArray(u.to) ? u.to : [], except = (Array.isArray(u.except) ? u.except : []).map(whoOfEntry);
-  const rows = to.filter((e) => e && e.kind !== 'everyone').map(whoOfEntry);
-  if (to.some((e) => e && e.kind === 'everyone')) return { mode: 'all', ...(rows.length ? { kept: rows } : {}), except };
-  return { mode: 'only', who: rows, except };
+  const rows = to.filter((e) => e && e.kind !== 'everyone').map(whoOfEntry), team = u.places ? { team: true } : {};
+  if (to.some((e) => e && e.kind === 'everyone')) return { mode: 'all', ...(rows.length ? { kept: rows } : {}), except, ...team };
+  return { mode: 'only', who: rows, except, ...team };
 }
-/** The record's row as the model judges it (null = unreadable). */
+/** The record's row as it is stored, its places in a team left away (null = unreadable): what a page shows and a write starts from. */
 function grantRowOf(p) {
   const u = p && p.grantUse && typeof p.grantUse === 'object' ? p.grantUse : { to: [], except: [] };
   if (u.unknown) return null;
@@ -1882,11 +1885,17 @@ function grantRowOf(p) {
   const toEntry = (e) => { const b = bare(e); return b && b.kind === 'group' && e.only === true ? { ...b, only: true } : b; };
   return { door: 'browser-profile', resource: String((p && p.id) || '-'), to: (u.to || []).map(toEntry).filter(Boolean), except: (u.except || []).map(bare).filter(Boolean) };
 }
+/** …AND AS THE MODEL JUDGES IT, at this moment → rows | null (unreadable). Where it names a place in a team, whoever that is now stands in it by name; one that nobody can work out now lets nobody in by it */
+function judgedRowsOf(p) {
+  const row = grantRowOf(p), u = p && p.grantUse; if (!row || !u.places) return row && [row];
+  let now = null; try { now = u.today ? u.today() : null; } catch { now = null; }
+  return Array.isArray(now) && now.length ? now : [{ ...row, to: [...row.to, ...u.places] }];
+}
 /** WHICH 「除了」 took this caller out of `p`'s list (unit what-it-may-use — mayAttach's `excepted` refusal names no entry): the
  *  exception THE model decided by, over the same row and the same facts mayAttach judged with → a bare principal | null. */
 function exceptEntryOf(p, { browserKey = '', conversationKeys = [], taskIds = [], inheritedTaskIds = [], groupsUnreadable = false, forkOf = null } = {}) {   // lane lg-group-parents: + the lineage (a parent's 「除了」 covers its children)
-  const row = grantRowOf(p);
-  const v = row ? leftOutByKey(row, browserKey, conversationKeys) || GM.admits([row], { conversationKeys, groupIds: Array.isArray(taskIds) ? taskIds : [], inheritedGroupIds: Array.isArray(inheritedTaskIds) ? inheritedTaskIds.map(String) : [], groupsUnreadable: !!groupsUnreadable, forkOf }) : null;
+  const rows = judgedRowsOf(p);
+  const v = rows ? leftOutByKey(row, browserKey, conversationKeys) || GM.admits(rows, { conversationKeys, groupIds: Array.isArray(taskIds) ? taskIds : [], inheritedGroupIds: Array.isArray(inheritedTaskIds) ? inheritedTaskIds.map(String) : [], groupsUnreadable: !!groupsUnreadable, forkOf }) : null;
   return v && v.code === 'excepted' && v.entry ? GM.bareOf(v.entry) : null;
 }
 /** row B-8656 (主开发 r18454): AN EXCEPTION THAT NAMES THE BROWSER ITSELF, by its key alone (from before a key was known by its conversation), leaves out whoever browses with it: also the next conversation of a window that has gone on, whose names
@@ -2022,13 +2031,13 @@ function mayAttach(profile, { browserKey, conversationKeys = null, taskIds = [],
     if (!linked && K && U.who[0].id === K) return { ok: true, via: 'own' };
     return { ok: false, code: 'not_attachable', error: `"${profile.label}" is another conversation's own temporary browser — it is never shared` };
   }
-  const row = grantRowOf(profile);
-  if (!row) return { ok: false, code: 'not_owner', unknown: true, error: `profile "${profile.label}"'s "Who can use it" cannot be read by this release — ask the user to set it again (or to "All agents") in the Agent browser panel` };
+  const rows = judgedRowsOf(profile);
+  if (!rows) return { ok: false, code: 'not_owner', unknown: true, error: `profile "${profile.label}"'s "Who can use it" cannot be read by this release — ask the user to set it again (or to "All agents") in the Agent browser panel` };
   // THE ONE ADMISSION (src/grant-model.js admits) over the store's row: the asker by its conversation key(s) — the keeper
   // maps its browser key to them; one it cannot map is judged by its browser key itself (every conversation may ⇒ it may) —
   // and its live Task Groups, minus the members the user left out
   const keys = (Array.isArray(conversationKeys) ? conversationKeys : []).filter(Boolean).map(String);
-  const v = (linked ? null : leftOutByKey(row, K, keys)) || GM.admits([row], linked ? { peer, conversationKeys: keys } : { conversationKeys: keys.length ? keys : [K || 'unknown-caller'], groupIds: Array.isArray(taskIds) ? taskIds : [], inheritedGroupIds: Array.isArray(inheritedTaskIds) ? inheritedTaskIds : [], groupsUnreadable: !!groupsUnreadable, forkOf });
+  const v = (linked ? null : leftOutByKey(row, K, keys)) || GM.admits(rows, linked ? { peer, conversationKeys: keys } : { conversationKeys: keys.length ? keys : [K || 'unknown-caller'], groupIds: Array.isArray(taskIds) ? taskIds : [], inheritedGroupIds: Array.isArray(inheritedTaskIds) ? inheritedTaskIds : [], groupsUnreadable: !!groupsUnreadable, forkOf });
   if (v.ok) return v.via === 'peer' ? { ok: true, via: 'peer' } : v.via === 'everyone' ? { ok: true, via: 'all' } : v.via === 'conversation' ? { ok: true, via: 'conversation' } : { ok: true, via: 'task', taskId: v.entry.id, ...(v.inherited ? { inherited: true, through: GM.lineageWords(v, nameOf) } : {}) };   // the chain's cure (B): «through its parent Task Group X»
   if (v.code === 'groups_unreadable') return groupsUnreadableRefusal({ label: profile.label, cause: typeof groupsUnreadable === 'string' ? groupsUnreadable : null, why: GM.unreadWhy(v) || undefined });   // UNIT B (r12441 B4): the cause the route marked
   // the chain's cure (B): a refusal the lineage decided says so — an exception reached through a parent, a «仅本组» entry that held a child out
@@ -2430,7 +2439,8 @@ function usePatchVerdict({ profile, use, knownTask = () => false, knownKey = () 
   if (who.refusal) return who.refusal;
   const ex = build(sv.except || []);
   if (ex.refusal) return ex.refusal;
-  if (!who.out.length && sv.mode === 'only') return { ok: false, code: 'empty_list', error: 'Pick at least one conversation or Task Group, or choose All agents' };
+  const kept = (profile.grantUse && profile.grantUse.places) || [];   // row B-5418: a list with nobody by name on it is still somebody's where a team is on it; written back as it is, for a list that is emptied is emptied whole
+  if (!who.out.length && !kept.length && sv.mode === 'only') return { ok: false, code: 'empty_list', error: 'Pick at least one conversation or Task Group, or choose All agents' };
   if (who.out.length > WHO_MAX) return { ok: false, code: 'too_many', error: `at most ${WHO_MAX} conversations and Task Groups (${who.out.length} were sent)` };
   if (ex.out.length > WHO_MAX) return { ok: false, code: 'too_many', error: `at most ${WHO_MAX} exceptions (${ex.out.length} were sent)` };
   const picked = new Set(who.out.map(GM.principalKey));
@@ -2438,7 +2448,7 @@ function usePatchVerdict({ profile, use, knownTask = () => false, knownKey = () 
   if (clash) return { ok: false, code: 'except_conflicts', error: 'a conversation or Task Group cannot be both picked and left out — its own place in the list already counts' };
   // ALL AGENTS beside picked rows: every conversation may; the rows are KEPT for when All is taken away
   if (sv.mode === 'all') return { ok: true, row: { to: [{ kind: 'everyone' }, ...who.out], except: ex.out }, now: { mode: 'all', ...(who.wire.length ? { kept: who.wire } : {}) } };
-  return { ok: true, row: { to: who.out, except: ex.out }, now: { mode: 'only', who: who.wire } };
+  return { ok: true, row: { to: who.out.length ? who.out : kept, except: ex.out }, now: { mode: 'only', who: who.wire } };
 }
 /** THE PICK WRITES THE LIST: the row a user's pick of this profile for conversation `conversationKey` leaves — the list
  *  plus that conversation (and, lane grants-unify, without it among the exceptions — the user's own pick lifts it), or
@@ -4115,6 +4125,6 @@ module.exports = {
   freshBrowserKey, FRESH_KEY_TRIES, // identity verify r4 (2026-09-28): the fresh-key rule — a key the store still names is never minted again
   agentBrowserView, agentAnswerView, echoesOf, BELT_EXCEPTIONS, MASKED_KEY, MASKED_ID, KEY_IN_TEXT_RE, BELT_MAX_DEPTH, // identity verify r3 (2026-09-28): the browser record's view + THE SERVER BELT every agent answer passes
   useStamp, useBaseVerdict, useShapeVerdict, usePatchVerdict, rowWithConversation, rowForCreate, ownerForWrite, migrateWhoList,
-  useOfRows, whoOfEntry, grantRowOf, exceptEntryOf, exceptedRefusal, isUseKey,   // lane grants-unify; exceptEntryOf: unit what-it-may-use
+  useOfRows, whoOfEntry, grantRowOf, judgedRowsOf, exceptEntryOf, exceptedRefusal, isUseKey,   // lane grants-unify; exceptEntryOf: unit what-it-may-use
   ownsLiveBrowser, conversationOwnCount, ephemeralHolderRefusal,
 };

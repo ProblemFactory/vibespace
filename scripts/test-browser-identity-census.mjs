@@ -915,7 +915,7 @@ console.log('— ⑦ A TASK GROUP CHANGE (r4): a conversation removed from the T
   const noHookPath = M.write('src/server/task-groups-wiring.js', noHook, 'no-rejudge-hook');
   ok(noHook !== read('src/server/task-groups-wiring.js') && !hook.test(stripComments(fs.readFileSync(noHookPath, 'utf8'))), 'CONTROL (m): server.js\'s store wiring (src/server/task-groups-wiring.js) with the hook line removed (a copy) fails the wiring pin — RED');
   const ksrc = read('src/server/browser-keeper.js');
-  const nk = "      if (!row || ![...row.to, ...row.except].some((e) => e.kind === 'group')) continue;";   // lane grants-unify: the walk's filter reads the store's row
+  const nk = "      if (!row || !(p.grantUse.places || [...row.to, ...row.except].some((e) => e.kind === 'group'))) continue;";   // lane grants-unify: the walk's filter reads the store's row
   ok(ksrc.split(nk).length === 2, '⑦ control setup: the walk\'s one filter line is found once');
   const Km = M.load('src/server/browser-keeper.js', editAnchor(ksrc, nk, "      if (true) continue;", "src/server/browser-keeper.js"), 'no-task-walk');
   storeOf(DATA).set('browser-profile', pg.id, rowOfOwner({ kind: 'only', who: [{ kind: 'task', id: 'T-G' }] }), 'fixture');   // row B-96a4: the deleted group's row went with it above; the control starts from the group's grant again

@@ -122,7 +122,7 @@ const PRINCIPAL_KINDS = Object.freeze(['everyone', 'group', 'conversation']);
  *  Nobody is let in by one of them as it stands here (`judgePrepared`). WHO THAT IS TODAY is worked out by src/grant-held.js, for the judges alone: a door on TEAM_DOORS is one whose judge asks that reading. On any other door
  *  a write of one is refused and a read drops it, and a release before this one drops both everywhere: it reads less, never more */
 const TEAM_KINDS = Object.freeze(['post', 'member']), ofTeam = (e) => !!e && TEAM_KINDS.includes(e.kind);
-const TEAM_DOORS = Object.freeze(['connection', 'exit', 'window']);
+const TEAM_DOORS = Object.freeze(['connection', 'exit', 'window', 'browser-profile', 'browser-login']);
 /** Every code `admits` answers a refusal with — CLOSED. */
 const REFUSALS = Object.freeze(['not_granted', 'excepted', 'groups_unreadable', 'unknown_shape', 'fork_pending']);
 /** Every code the write validator answers — CLOSED. */

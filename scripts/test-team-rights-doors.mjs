@@ -7,12 +7,15 @@
 //   ④ a Save by the door's own road, silent on the team, loses none of it; «nobody» takes it all; one goes by its name
 //   ⑤ a list as it holds today, handed to a door's own Save, is refused by the writer
 //   ⑥ while who is in what cannot be read, a door says so, and does not say «no»
+//   ⑦ a browser that somebody HOLDS by its place in the team goes when another leads, and a browser shared in a team is nobody's own
+//   ⑧ one login shared by somebody who may use every login of its site: that login, and no other one
 // Run: node scripts/test-team-rights-doors.mjs
-import { scratchDir } from './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
+import { scratchDir, anchored } from './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 const require = createRequire(import.meta.url), REPO = path.resolve(new URL('..', import.meta.url).pathname), src = (f) => require(path.join(REPO, 'src', f));
 const { ok, report } = checker(), J = JSON.stringify, same = (a, b) => J(a) === J(b), quiet = { log() { }, info() { }, warn() { }, error() { } };
 const ROOT = scratchDir('teamrights'), sub = (n) => { const d = path.join(ROOT, n); fs.mkdirSync(d, { recursive: true }); return d; };
@@ -42,6 +45,14 @@ const windows = src('server/window-targets-engine.js').create({ keeper: { listAp
   bins: { xdotool: null, gdbus: null }, log: quiet, procExe: () => null, grants, wt: { ...src('window-targets.js'), probeA11y: async () => ({ ok: false, apps: 0, why: 'no bus here' }) }, groupsOf, lineageOf });
 ends.push(async () => { await windows.auditWritten(); windows.shutdown(); });
 const LINK = 'cn-0123456789ab', connections = src('server/connection-door.js').create({ activeSessions: live, getStore: () => ({ readable: () => true, get: (id) => ({ id, label: 'Gate', lastReading: null }) }), getGrants: () => grants, serverSetting: (k) => k === 'connections.cliLogins', env: {}, log: quiet, groupsOf, lineageOf });
+const B = src('browser-profiles.js'), PROFILE = 'bp-0000a001', bk = (w) => live.get(`w-${w}`)._browserKey, byKey = (k) => [...live].find(([, s]) => s._browserKey === k);
+const keeperOf = (Mod, dir) => { const k = Mod.create({ dataDir: sub(dir), homeDir: sub('home'), env: () => ({ PATH: '/nonexistent', HOME: sub('home') }), log: quiet, tickMs: 3600e3, install: false, grants, groupNameOf: () => 'Harbour works', groupLineageOf: lineageOf,
+  taskIdsForKey: (k) => { const hit = byKey(k); try { return { ids: hit ? groupsOf(hit[1], hit[0]) : [], unreadable: false }; } catch { return { ids: [], unreadable: true }; } }, conversationKeysForKey: (k) => { const hit = byKey(k); return hit ? [hit[1].claudeSessionId] : []; }, browserKeyForConversation: (c) => { const s = [...live.values()].find((x) => x.claudeSessionId === c); return s ? s._browserKey : null; } });
+  ends.push(() => k.shutdown()); k.createProfile({ label: 'Team browser' }, { id: PROFILE }); return k; }, keeper = keeperOf(src('server/browser-keeper.js'), 'browser');
+const SITE = 'https://shop.example.test', login = (u) => `web-login:${SITE}#${u}`, kept = new Map(), vault = { state: () => 'unlocked', onLock() { }, contentsChanged() { }, secretNames: () => ['alice', 'bob'].map((u) => ({ name: login(u), kind: 'owner' })),
+  secretPut: (n, v) => { kept.set(n, String(v)); return { ok: true }; }, secretGet: (n) => (kept.has(n) ? { ok: true, value: Buffer.from(kept.get(n)) } : { ok: false, code: 'not_found' }), secretDrop: (n) => { kept.delete(n); return { ok: true }; } };
+const logins = src('server/browser-logins.js').create({ vault, grants: () => grants, log() { }, forYou: { add: () => 'fy-1', resolve() { } } });
+const loginAsk = (w, user = 'alice') => { const { id, s } = as(w), facts = { conversationKeys: [s.claudeSessionId], groupIds: [], inheritedGroupIds: [] }; try { facts.groupIds = groupsOf(s, id); facts.inheritedGroupIds = lineageOf(facts.groupIds); } catch { facts.groupsUnreadable = true; } return said(logins.mayUseFor(facts).find((x) => x.detail.user === user) || { ok: false, code: 'not_granted' }); };   // (a login that is not given is not listed)
 const as = (w) => { const id = `w-${w}`; return { id, sessionId: id, s: live.get(id), session: live.get(id) }; };
 const DOORS = {
   connection: {
@@ -58,6 +69,16 @@ const DOORS = {
     row: ['window', APP.id, { origin: 'user' }], ask: (w) => thrown(() => windows.fillReach(APP.id, as(w)), { not_exposed: NO, reach_unreadable: WAIT }),
     save: () => windows.grantReach(APP.id, { kind: 'session', id: WHO.out }), none: () => real.set('window', APP.id, { to: [], except: [] }),
     held: () => real.set('window', APP.id, { ...R.rowOfRecord(R.recordOfRows(APP.id, 'auto', real.heldRows('window', APP.id))) }),
+  },
+  'browser-profile': {
+    row: ['browser-profile', PROFILE], ask: (w) => thrown(() => keeper.setPin(bk(w), PROFILE, { by: 'agent' }), { not_owner: NO, groups_unreadable: WAIT }),
+    save: () => keeper.updateProfile(PROFILE, { use: { mode: 'only', who: [{ kind: 'session', key: bk('out') }] }, base: B.useStamp(keeper.profile(PROFILE)) }, { knownKeys: [bk('out')] }), none: () => real.set('browser-profile', PROFILE, { to: [], except: [] }),
+    held: () => real.set('browser-profile', PROFILE, { to: B.judgedRowsOf(keeper.profile(PROFILE))[0].to, except: [] }),
+    also: () => { const p = keeper.profile(PROFILE), U = B.whoMayUse(p); return U.mode === 'only' && U.who.length === 0 && U.team === true && B.grantRowOf(p).to.length === 0 && !J(B.publicProfileView(p)).includes('worked'); },
+  },
+  'browser-login': {
+    row: ['browser-login', `${SITE}#alice`], ask: (w) => loginAsk(w), save: () => logins.grant(login('alice'), 'this-account', `session:${WHO.out}`), none: () => real.set('browser-login', `${SITE}#alice`, { to: [], except: [] }),
+    held: () => real.set('browser-login', `${SITE}#alice`, { to: real.heldRows('browser-login', `${SITE}#alice`)[0].to, except: [] }),
   },
 };
 const asked = async (d) => { const out = {}; for (const w of IDS) out[w] = await d.ask(w); return out; }, is = (lead, one, two, out = NO) => ({ lead, one, two, out });
@@ -83,6 +104,25 @@ for (const [name, d] of Object.entries(DOORS)) {
   unread = true; const wait = [await d.ask('lead'), await d.ask('one'), await d.ask('out')]; unread = false; ok(same(wait, [WAIT, WAIT, IN]), `⑥ ${name}: while nobody can read who is in what: «not known», and whoever is named by the person goes on`, wait);
   real.set(d.row[0], d.row[1], { to: [conv('out')].map((e) => ({ ...e, ...(d.row[2] || {}) })), except: [], removePlaces: [BOTH[0]] }); ok(same(places(d), [BOTH[1]]) && same(await asked(d), is(NO, NO, NO, IN)), `④ ${name}: the place of whoever leads goes by its name; the share stays, and gives nothing now`, places(d));
   await d.none(); ok(!places(d).length && same(await asked(d), is(NO, NO, NO)), `④ ${name}: «nobody» is nobody, the team with it`, places(d));
+}
+console.log('⑦ a browser that is held');
+{
+  const lease = (k, w) => k._reg().leases.push({ profileId: PROFILE, browserKey: bk(w), sessionId: WHO[w], targetId: null, since: 1, input: 'agent', viewers: 0, carrierLostAt: null }), holders = (k) => k._reg().leases.filter((l) => l.profileId === PROFILE).map((l) => IDS.find((w) => bk(w) === l.browserKey)).sort();
+  const scene = (k) => { const reg = k._reg(); reg.leases = reg.leases.filter((l) => l.profileId !== PROFILE); tasks.setTeamLead(T, key(WHO.lead)); put(DOORS['browser-profile'], [post, share('one', 'lead'), conv('out')]); for (const w of ['lead', 'one', 'out']) lease(k, w); const before = holders(k); k.rejudgeAll('task-groups-changed', { changed: [T] }); const same0 = holders(k); tasks.setTeamLead(T, key(WHO.two)); const r = k.rejudgeAll('task-groups-changed', { changed: [T] }); return { before, same0, after: holders(k), told: r.detached.map((d) => IDS.find((w) => bk(w) === d.browserKey)).sort() }; };
+  const got = scene(keeper); ok(same(got, { before: ['lead', 'one', 'out'], same0: ['lead', 'one', 'out'], after: ['out'], told: ['lead', 'one'] }), '⑦ another leads: whoever had it by its place, and by a share of that one, lose it at once and are told; whoever has it by the person\'s word keeps it', got);
+  const KF = 'src/server/browser-keeper.js', red = scene(keeperOf(mutantCopies('team-doors', REPO).load(KF, anchored(fs.readFileSync(path.join(REPO, KF), 'utf8'), 'if (!row || !(p.grantUse.places || [...row.to, ...row.except]', 'if (!row || !([...row.to, ...row.except]', 'only a Task Group is looked at'), 'no-team'), 'browser-red')); ok(same(red.after, ['lead', 'one', 'out']), 'RED (only a list that names a Task Group is looked through again): they go on in it', red);
+  const own = (use) => src('browser-stuck.js').siteResetOwn({ use, me: bk('lead'), others: 0 }), to = (l) => { put(DOORS['browser-profile'], l); return own(B.whoMayUse(keeper.profile(PROFILE))); };
+  tasks.setTeamLead(T, key(WHO.lead)); ok(to([conv('lead')]) === true && to([conv('lead'), share('one', 'lead')]) === false, '⑦ what it has kept of a site is its own to clear while nobody else may use the browser; shared in the team it is not');
+}
+console.log('⑧ one login of a site');
+{
+  const setAt = (res, to) => { const r = real.set('browser-login', res, { to, except: [] }); if (!r.ok) throw new Error(`${res}: ${r.code}`); }, users = (w) => ['alice', 'bob'].map((u) => loginAsk(w, u)).join(' ');
+  setAt(`${SITE}#*`, [conv('lead')]); setAt(`${SITE}#alice`, [share('one', 'lead')]);
+  const shared = [users('lead'), users('one')], first = real.heldRows; let near; real.heldRows = (d, r) => first(d, r); try { near = users('one'); } finally { real.heldRows = first; }
+  setAt(`${SITE}#*`, [conv('out')]); const taken = users('one');
+  ok(same(shared, ['in in', 'in no']) && taken === 'no no', '⑧ the lead may use every login of the site and shares one of them: that one and no other; the site is taken from the lead, and it is gone', { shared, taken });
+  ok(near === 'no no', '⑧ RED (only the login\'s own row is asked whether the lead has it): the share gives nothing', near);
+  setAt(`${SITE}#alice`, [post, conv('one')]); const u = logins.ungrant(`${SITE}#alice`, GM.principalKey(post)); ok(u.ok && !places(DOORS['browser-login']).length && loginAsk('one') === IN, '⑧ the line of whoever leads is taken away by its name at the login\'s own door, and the other line stays', { u, left: places(DOORS['browser-login']) });
 }
 for (const e of ends) await e();
 report();

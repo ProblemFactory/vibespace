@@ -781,7 +781,7 @@ function fillVerdict({ tabOrigin, inFrame = false, spec, entries = [], grantRows
   const checkGrantFor = (targetU, login = null) => {
     const resources = login ? loginResources(login, spec.origin) : grantResources(spec.origin, targetU);
     const rows = typeof grantRows === 'function'
-      ? resources.flatMap((r) => { try { return grantRows(r) || []; } catch { return [{ door: DOOR, resource: r, to: null }]; } })
+      ? resources.flatMap((r) => { try { return grantRows(r, resources) || []; } catch { return [{ door: DOOR, resource: r, to: null }]; } })
       : (Array.isArray(grantRows) ? grantRows.filter((r) => r && resources.includes(r.resource)) : []);
     return GM.admits(rows, facts);
   };

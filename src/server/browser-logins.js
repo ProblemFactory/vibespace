@@ -163,6 +163,8 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
   }
 
   const rowsOf = (resource) => { const g = store(); return g ? g.rowsFor(BL.DOOR, resource) : []; };
+  /** …AS THEY HOLD TODAY, for a verdict (row B-5418): every row that may let somebody have the login `resources` names, narrowest first; one shared in a team stands while whoever shared it has it by that row or by a wider one */
+  const heldOf = (resource, all = [resource]) => { const g = store(); return g ? g.heldRows(BL.DOOR, resource, all.slice(all.indexOf(resource) + 1)) : []; }, heldFor = (resources) => resources.flatMap((r) => heldOf(r, resources) || []);
   const blocked = (actor, origin) => { try { const host = BL.hostOf(origin); vault.blocked?.(VB.actorOf(actor), host ? VB.wait('web-login', host) : VB.wait('web-login-any')); } catch { /* */ } };   // B-627b follow 2: a kind of wait (the site's host its thing), the caller's name or none — never an English verb or «An agent»
   const use = (name, { conv = null, actor = null, outcome = 'filled', purpose = '', left = false } = {}) => {   // `left`: the value was typed into the page (主开发 r8282 (1): never counted)
     try { return vault.noteUse(name, { by: 'agent', door: BL.DOOR, conv }, { outcome, purpose, actor, ...(left === true ? { left: true } : {}) }) || { receipt: null }; }
@@ -410,7 +412,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
             if (w === 'own') return 'may';
             // the login's FOUR rows on the local site it would be filled on (one login, several sites) — never the first site's three
             const there = e.origin === httpLocal || (Array.isArray(e.origins) && e.origins.includes(httpLocal)) ? httpLocal : e.origin;
-            const rs = BL.loginResources(e, there).flatMap((r) => rowsOf(r) || []);
+            const rs = heldFor(BL.loginResources(e, there));
             return GM.admits(rs, facts).ok ? 'may' : w === 'unshown' ? w : '';
           };
           const onLocal = allEntries.filter((e) => e && (e.origin === httpLocal || (Array.isArray(e.origins) && e.origins.includes(httpLocal)) || (localHost && httpLocal === `http://${localHost}` && BL.hostOf(e.origin) === localHost && String(e.origin || '').startsWith('http://')))).map((e) => [e, localIs(e)]), those = (w) => onLocal.filter((x) => x[1] === w).map((x) => x[0]);
@@ -420,8 +422,8 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
             const targetLocal = httpMatches.some((e) => e.origin === httpLocal || (Array.isArray(e.origins) && e.origins.includes(httpLocal))) ? httpLocal : httpMatches[0].origin;
             parsed = BL.parseVaultFillSpec(rawSpec, { user, generate: !!generate, tabOrigin: targetLocal });
           } else if (parsed.isNew) {
-            const httpsRows = BL.grantResources(parsed.origin, parsed.user).flatMap((r) => rowsOf(r) || []);
-            const httpRows = BL.grantResources(httpLocal, parsed.user).flatMap((r) => rowsOf(r) || []);
+            const httpsRows = heldFor(BL.grantResources(parsed.origin, parsed.user));
+            const httpRows = heldFor(BL.grantResources(httpLocal, parsed.user));
             if (!GM.admits(httpsRows, facts).ok && GM.admits(httpRows, facts).ok) {
               parsed = BL.parseVaultFillSpec(rawSpec, { user, generate: !!generate, tabOrigin: httpLocal });
             }
@@ -438,7 +440,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
       skipOrigin: !!skipOrigin,
       spec: parsed,
       entries: allEntries,
-      grantRows: rowsOf,
+      grantRows: heldOf,
       facts,
       owners,
       whose,
@@ -1247,7 +1249,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
     const cur = GM.publicRow(row);
     if (cur.unknown) return named('unknown_shape', cur.why || 'that grant row could not be read');
     const to = (cur.to || []).filter((e) => GM.principalKey(e) !== str(principalKey));
-    const w = to.length || (cur.except || []).length ? g.set(BL.DOOR, resource, { to, except: cur.except || [] }, by) : g.remove(BL.DOOR, resource, by);
+    const w = to.length || (cur.except || []).length ? g.set(BL.DOOR, resource, { to, except: cur.except || [], removePlaces: [str(principalKey)] }, by) : g.remove(BL.DOOR, resource, by);
     return w && w.ok ? { ok: true, removed: true } : named((w && w.code) || 'not_written', (w && w.error) || 'not written');
   }
 
@@ -1292,7 +1294,7 @@ function create({ vault, dataDir = null, grants = null, totpCode = null, forYou 
       if (e.pending) continue;   // a login waiting for its owner's card is nobody's to fill yet
       const base = { door: BL.DOOR, resource: e.name, name: `${BL.hostOf(e.origin) || e.origin} · ${e.user}`, detail: { origin: e.origin, user: e.user } };
       if (e.owner && whose(e) === 'own') { out.push({ ...base, ok: true, via: 'own' }); continue; }
-      const v = GM.admits(BL.grantResources(e.origin, e.user).flatMap((r) => rowsOf(r) || []), facts);
+      const v = GM.admits(heldFor(BL.grantResources(e.origin, e.user)), facts);
       if (v.ok) out.push({ ...base, ok: true, via: v.via, ...(v.via === 'group' && v.entry ? { groupId: String(v.entry.id) } : {}) });
       else if (v.code === 'excepted' && e.owner && whose(e) === 'unread') continue;   // it may be its own, which no row keeps it from: not known just now is not «left out», here as at the fill
       else if (v.code === 'excepted') out.push({ ...base, ok: false, code: 'excepted', ...(v.entry ? { except: GM.bareOf(v.entry) } : {}) });

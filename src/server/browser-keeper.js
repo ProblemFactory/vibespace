@@ -752,7 +752,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
     if (!p || typeof p !== 'object' || B.isEphemeralProfile(p)) return p;
     let rows = [];
     try { const g = grantsOf(); rows = g ? g.rowsFor('browser-profile', p.id) : []; } catch (e) { log.warn?.(`[browser] the grants store could not be read for ${p.id} — ${e && e.message}`); rows = [{ door: 'browser-profile', resource: p.id, to: null }]; }
-    p.grantUse = B.useOfRows(rows, { browserKeyOf: bkOfConversation });
+    p.grantUse = B.useOfRows(rows, { browserKeyOf: bkOfConversation, judgedNow: () => grantsOf().heldRows('browser-profile', p.id) });
     return p;
   }
   function hydrateAllUse() { for (const p of reg.profiles) hydrateUse(p); }
@@ -4037,7 +4037,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
         if (!over.ok) throw namedError(over.code, OVER_WORDS[over.code], { gives: over.gives });
       }
       const wasStamp = B.useStamp(p), was = B.useDigestOf(p);
-      const next = { ...p, grantUse: { to: v.row.to, except: v.row.except } };
+      const next = { ...p, grantUse: { to: v.row.to.filter((e) => !GM.ofTeam(e)), except: v.row.except } };
       if (B.useStamp(next) !== wasStamp) {
         const wasRows = new Set((was.who || []).map((w) => B.whoRowAs(w, 'key')));   // 主开发 r7813: THE ONE MAP's keys (two linked rows were one «t:undefined»)
         writeUseRow(p, v.row, 'user', patch.removeExcept || []);   // lane grants-unify: THE ONE WRITER (the store), the mirror refreshed
@@ -4271,10 +4271,10 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
   function archivedNamedBy(p, ids, above, why, changed = null) {
     const row = B.grantRowOf(p);
     if (!row || !['task-groups-changed', 'verb-time', 'unread-reread'].includes(why)) return null;
-    const said = (list, x, below = false) => list.some((e) => e.kind === 'group' && String(e.id) === x && !(below && e.only));
+    const said = (list, x, below = false) => list.some((e) => e.kind === 'group' && String(e.id) === x && !(below && e.only)), inTeam = (x) => (p.grantUse.places || []).some((e) => String(e.team) === x);   // (row B-5418: a team that is put away)
     const now = (x) => GM.groupsAsNow(groupsNow, [x]), marks = [ids, above].flatMap((l) => GM.splitGroups(l).out).filter((x) => GM.splitGroups(now(x).ids).out.includes(x));   // archived itself
     const recent = (x) => !Array.isArray(changed) || !changed.length || changed.includes(x), road = (x) => GM.leaversOf([], now(x).inherited);
-    const id = marks.find((x) => said(row.except, x)) || marks.find((x) => recent(x) && (said(row.to, x) || road(x).some((u) => said(row.to, u, true))));
+    const id = marks.find((x) => said(row.except, x)) || marks.find((x) => recent(x) && (said(row.to, x) || inTeam(x) || road(x).some((u) => said(row.to, u, true))));
     return id ? (typeof groupNameOf === 'function' && groupNameOf(id)) || id : null;
   }
   /**
@@ -4335,7 +4335,7 @@ function create({ serverExitBySelf = false /* row B-1c15: may this keeper look f
       if (isEph(p) || p.legacy) continue;
       // lane grants-unify: a Task Group in the list — or one LEFT OUT under All agents — is what a group change can move
       const row = B.grantRowOf(p);
-      if (!row || ![...row.to, ...row.except].some((e) => e.kind === 'group')) continue;
+      if (!row || !(p.grantUse.places || [...row.to, ...row.except].some((e) => e.kind === 'group'))) continue;   // (…and who has a place in a team, row B-5418)
       if (!reg.leases.some((l) => l.profileId === p.id)) continue;
       out.profiles++;
       const r = rejudgeLeases(p.id, why, { quietUndecided: true, changed });

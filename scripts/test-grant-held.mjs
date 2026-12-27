@@ -2,6 +2,7 @@
 // test-grant-held — WHO MAY USE IT TODAY, WHERE A ROW NAMES A PLACE IN A TEAM (row B-5418, 主开发 r18278 (4), lane bl-design; src/grant-held.js over src/grant-model.js, src/server/grants-store.js, team-facts.js placesOver).
 //   ① the lead's place: whoever leads now, nobody else of the team, and nobody writes the row for it
 //   ② a share stands while its giver may use the thing itself: along a chain, in a circle, after the giver lost it or left
+//   ②b a share may be of less than its giver has: one login of a site, one chat of an account
 //   ③ along a share the settings only get narrower; two roads to one member are two entries
 //   ④ what is not passed on, and whoever the row leaves out
 //   ⑤ THE LAW OF THE ROW AS STORED: one that was worked out is refused by the writer and shown on no page to be saved again
@@ -64,8 +65,28 @@ console.log('② a share and its giver');
   ok(same(inn(cases[8][1], world(), R), [A, B]) && same(inn(cases[7][1], world(), R), [A, B]), 'RED (it is not asked whether the giver has it): a circle holds itself up, and what was taken from the giver stays', inn(cases[8][1], world(), R));
 }
 
+console.log('②b a share of less than its giver has');
+{
+  const G = { of: { [L]: ['G'] } }, wide = (to, except) => [row(to, except, 'connection', 'cn-0000000000ff')], cases = [
+    ['the giver has the wider thing: the share gives this one', row([share(A, L)]), wide([conv(L)]), world(), [A]],
+    ['…through a Task Group', row([share(A, L)]), wide([group('G')]), world(G), [A]],
+    ['…and along a chain', row([share(B, A), share(A, L)]), wide([conv(L)]), world(), [A, B]],
+    ['nobody gave the giver the wider one', row([share(A, L)]), wide([conv(OUT)]), world(), []],
+    ['the wider one leaves the giver out', row([share(A, L)]), wide([group('G')], [conv(L)]), world(G), []],
+    ['only the giver may have the wider one', row([share(A, L)]), wide([conv(L, { keeps: true })]), world(), []],
+    ['this one leaves the giver out, and it has the wider one all the same', row([share(A, L)], [conv(L)]), wide([conv(L)]), world(), [A]],
+    ['this one leaves out whom it is for', row([share(A, L)], [conv(A)]), wide([conv(L)]), world(), []],
+    ['a giver that is nobody now', row([share(A, L)]), wide([conv(L)]), (() => { const w = world(); return { ...w, facts: (id, m) => ({ ...w.facts(id, m), ...(m.key === L ? { nobody: true } : {}) }) }; })(), []],
+  ];
+  const by = (r, wider, w, held = H) => { const rows = held.heldRows(r, w, { wider }); return ALL.filter((k) => GM.admits(rows, w.ask(k)).ok); };
+  for (const [what, r, wider, w, want] of cases) ok(same(by(r, wider, w), want), what, by(r, wider, w));
+  const dim = world({ dark: [L] }), rows = H.heldRows(row([share(A, L)]), dim, { wider: wide([group('G')]) }); ok(GM.admits(rows, { ...dim.ask(A), groupsUnreadable: true }).code === 'groups_unreadable' && GM.admits(rows, dim.ask(A)).code === 'groups_unreadable', 'whether the giver has the wider one cannot be read now: «not known»', rows);
+  const both = [row([share(A, C), share(C, L)], [conv(C)]), wide([conv(L), conv(C)]), world()]; ok(same(by(...both), [A]), 'one that this row leaves out, and that has the wider one: it shares what it has, and no share lets it in here', by(...both));
+  const R = without('above.length ? GM.admits(above, facts) : { ok: false }', '{ ok: false }', 'this row alone'); ok(!by(cases[0][1], cases[0][2], world(), R).length && !by(cases[6][1], cases[6][2], world(), R).length, 'RED (this row alone is asked whether the giver has it): nothing narrower can be shared');
+}
+
 // a door with a level of its own in each entry: none of those asks this reading yet, so the two copies open two
-const DOORS_LINE = "const TEAM_DOORS = Object.freeze(['connection', 'exit', 'window']);", OPEN = MK.write(MF, anchored(text(MF), DOORS_LINE, "const TEAM_DOORS = Object.freeze(['connection', 'exit', 'window', 'channel-api', 'channel-reach']);", 'a door with settings'), 'open'), GMO = require(OPEN);
+const DOORS_LINE = "const TEAM_DOORS = Object.freeze(['connection', 'exit', 'window', 'browser-profile', 'browser-login']);", OPEN = MK.write(MF, anchored(text(MF), DOORS_LINE, "const TEAM_DOORS = Object.freeze(['connection', 'exit', 'window', 'browser-profile', 'browser-login', 'channel-api', 'channel-reach']);", 'a door with settings'), 'open'), GMO = require(OPEN);
 const heldOver = (file, ...pairs) => MK.load(HF, pairs.reduce((s, [a, b, n]) => anchored(s, a, b, n), anchored(text(HF), "require('./grant-model.js')", `require(${J(file)})`, 'the model it asks')), 'held-over');
 console.log('③ the settings along a share');
 {
@@ -161,11 +182,11 @@ console.log('⑧ what happens to the row');
 console.log('⑨ who asks this reading');
 {
   // file → how often it asks. A file on this list judges with what it is handed; one that also writes rows (`set(`, `setMany(` of the grants store) has its reason here
-  const ASKS = { 'src/exit-proxy.js': 2, 'src/server/connection-door.js': 1, 'src/server/window-targets-engine.js': 1 }, HOME = SF, files = trackedFiles(REPO, 'src', 'server.js').filter((f) => f.endsWith('.js') && f !== HOME);
+  const ASKS = { 'src/exit-proxy.js': 2, 'src/server/browser-keeper.js': 1, 'src/server/browser-logins.js': 1, 'src/server/connection-door.js': 1, 'src/server/window-targets-engine.js': 1 }, HOME = SF, files = trackedFiles(REPO, 'src', 'server.js').filter((f) => f.endsWith('.js') && f !== HOME);
   const seen = (textOf = text) => Object.fromEntries(files.map((f) => [f, (textOf(f).match(/\.(?:heldRows|heldOfDoor)\(/g) || []).length]).filter(([f, n]) => n && f !== HF));
   ok(same(seen(), ASKS), 'the doors that judge, each counted, and nobody else', seen());
   const plus = seen((f) => (f === 'src/routes/connections.js' ? `${text(f)}\nconst [now] = grants.heldRows('connection', id);\n` : text(f))); ok(!same(plus, ASKS) && plus['src/routes/connections.js'] === 1, 'RED (the page that saves the list asks it): it stands here by name', plus);
-  ok(same([...GM.TEAM_DOORS], ['connection', 'exit', 'window']), 'a door is on the list of those that may name a place only when its judge asks this reading: three so far (each asked by its own verdict: test-team-rights-doors)');
+  ok(same([...GM.TEAM_DOORS], ['connection', 'exit', 'window', 'browser-profile', 'browser-login']), 'a door is on the list of those that may name a place only when its judge asks this reading: five so far (each asked by its own verdict: test-team-rights-doors)');
 }
 
 console.log('⑩ a place leaves a row by its name only');

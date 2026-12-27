@@ -685,10 +685,10 @@ function siteResetVerdict({ host = '', explicit = false, current = '', remote = 
 }
 /** Is this browser the conversation's OWN for `site-reset` (cleared now) or shared (a proposal the user approves)? Its own
  *  ephemeral browser (rung D, a helper's) — or a named profile ONLY this conversation may use, no other conversation holds
- *  and the user does not browse in. `use` = browser-profiles' whoMayUse(profile); `me` = the conversation's parent key. */
+ *  and the user does not browse in. One that somebody of a team may use besides (`team`, row B-5418) is shared, whoever that is now. `use` = browser-profiles' whoMayUse(profile); `me` = the conversation's parent key. */
 function siteResetOwn({ ephemeral = false, use = null, me = '', others = 0, human = false } = {}) {
   if (ephemeral) return true;
-  if (!use || use.mode !== 'only' || !Array.isArray(use.who) || use.who.length !== 1) return false;
+  if (!use || use.mode !== 'only' || use.team || !Array.isArray(use.who) || use.who.length !== 1) return false;
   const w = use.who[0] || {};
   return w.kind === 'session' && str(w.id || w.key) === str(me) && !(Number(others) > 0) && !human;
 }

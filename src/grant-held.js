@@ -9,6 +9,8 @@
 //   ALONG IT THE SETTINGS ONLY GET NARROWER (grant-model meetEntry): a share says less than its giver has, or the same, and never more. Two roads to one member are two entries, each in a row of its own: rows add.
 //   WHAT IS NOT PASSED ON: an entry that says `keeps` («only this one»), and a Task Group's that says `only`, for it is about that group's own members. Whoever the row leaves out has nothing and passes on nothing.
 //   WHO IS NOT OF THE TEAM gave nothing in it and gets nothing in it. The group's own list says who is.
+//   A SHARE MAY BE NARROWER THAN THE THING ITS GIVER HAS: this login of somebody who may use every login of the site, one chat of somebody who has the account. Then the giver stands in a row of a wider thing (`wider`), as that
+//     row holds today. It is asked only whether the giver has it there; whom that row lets in besides is that row's own, and whom THIS row leaves out is left out of this one alone.
 //   WHAT NOBODY CAN READ GIVES NOTHING, AND IS NO «NO»: where it cannot be told now whether a giver has it (at a hub's start its groups may not be read yet), the share stays in the row as it is, for whoever it is for and
 //     whoever has it from that one. The judge says «not known now» of it (grant-model judgePrepared), and whoever holds the thing keeps it till it is known.
 //
@@ -20,27 +22,28 @@ const GM = require('./grant-model.js');
 const STEPS_MAX = 4000;
 
 /** ONE ROW, AS STORED → the rows it stands for today: the very same one where it names no place in a team.
- *  `teams`: { of(team) → { lead: key | null, members: [{ key, keys: [every name it answers to] }] } | null, facts(team, member) → its facts for the judge (src/caller-facts.js) }. `meet`: how two settings meet, for a door that has its own */
-function heldRows(stored, teams, { meet = GM.meetEntry } = {}) {
+ *  `wider`: the rows of the wider things that this one is part of, as they hold today. `teams`: { of(team) → { lead: key | null, members: [{ key, keys: [every name it answers to] }] } | null, facts(team, member) → its facts for the judge (src/caller-facts.js) }. `meet`: how two settings meet, for a door that has its own */
+function heldRows(stored, teams, { meet = GM.meetEntry, wider = [] } = {}) {
   const n = GM.normRow(stored), places = n.ok ? n.row.to.filter(GM.ofTeam) : [];
   if (!places.length) return [stored];
-  const { to, except, rule, blocks, cleared, ...head } = n.row, named = to.filter((e) => !GM.ofTeam(e)), byPerson = GM.prepareRow({ ...head, to: named, except }), got = [];
+  const { to, except, rule, blocks, cleared, ...head } = n.row, named = to.filter((e) => !GM.ofTeam(e)), byPerson = GM.prepareRow({ ...head, to: named, except }), above = (typeof wider === 'function' ? wider() : wider).map(GM.prepareRow), got = [];
   for (const id of new Set(places.map((e) => e.team))) {
     const team = teams.of(id); if (!team) continue;
     const at = (key) => team.members.find((m) => m.keys.includes(key)) || null, lead = team.lead ? at(team.lead) : null, its = new Map();
     const as = ({ kind, team: _t, key, from, keeps, name, ...settings }, m, worked) => ({ ...settings, kind: 'conversation', key: m.key, worked });
-    /** what `m` has, and may pass on; `open`: false where the row leaves it out, or nobody can tell (`unread`) */
+    /** what `m` has, and may pass on; `open`: may an entry of this row be for it: no where the row leaves it out, or nobody can tell; `unread`: nobody can tell whether it has anything */
     const has = (m) => {
       if (its.has(m)) return its.get(m);
       const facts = teams.facts(id, m), v = GM.admits([byPerson], facts), open = !facts.nobody && (v.ok || v.code === 'not_granted' || v.code === 'fork_pending');
-      const o = { open, unread: v.code === 'groups_unreadable', on: v.ok ? v.hits.map((h) => h.entry).filter((e) => !e.keeps && (e.kind === 'conversation' || (e.kind === 'group' && !e.only))) : [] };
+      const up = above.length ? GM.admits(above, facts) : { ok: false }, on = (facts.nobody ? [] : [v, up]).flatMap((x) => (x.ok ? x.hits : [])).map((h) => h.entry).filter((e) => !e.keeps && (e.kind === 'conversation' || (e.kind === 'group' && !e.only)));
+      const o = { open, unread: !on.length && [v, up].some((x) => x.code === 'groups_unreadable'), on };
       its.set(m, o); return o;
     };
     for (const p of places) {
       if (p.kind !== 'post' || p.team !== id || !lead || !has(lead).open) { if (p.kind === 'post' && p.team === id && lead && has(lead).unread) got.push(p); continue; }
       const e = as(p, lead, { team: id, post: true }); got.push(e); if (!p.keeps) has(lead).on.push(e);
     }
-    const all = places.filter((s) => s.kind === 'member' && s.team === id).map((s) => ({ s, from: at(s.from), m: at(s.key) })).filter((x) => x.from && x.m && x.from !== x.m), shares = all.filter((x) => has(x.from).open && has(x.m).open);
+    const all = places.filter((s) => s.kind === 'member' && s.team === id).map((s) => ({ s, from: at(s.from), m: at(s.key) })).filter((x) => x.from && x.m && x.from !== x.m), shares = all.filter((x) => (has(x.from).open || has(x.from).on.length) && has(x.m).open);
     const dark = new Set([...its].filter(([, o]) => o.unread).map(([m]) => m)); for (let n = -1; n !== dark.size;) { n = dark.size; for (const x of all) if (dark.has(x.from)) dark.add(x.m); }
     for (const x of all) if (dark.has(x.from)) got.push({ ...x.s, key: x.m.key });
     let steps = 0;
