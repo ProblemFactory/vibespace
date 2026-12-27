@@ -113,23 +113,24 @@ function observe(clock, rec, now, { remote = false } = {}) {
   return { clock: { stampAt: st, arrivedAt: now, delayMs: raw, ...(remote ? { off: offsetAfter(clock && clock.off, raw, now) } : {}), ...(skewMs ? { skewMs } : {}), ...(run ? { run } : {}) }, stamped: true, skew };
 }
 /** HOW FAR A PAIRED MACHINE'S CLOCK IS BEHIND THIS ONE, under the bound that calls a record late (lane bl-accounts, 主开发 r18190 (5)) →
- *  {ms: known | null, cand?: {at, ms}}. A record that arrives before the known offset allows shows it at once (nothing arrives before it was
- *  emitted; below zero = a clock ahead). Any other level is the clock's once two records a minute apart show it: a backlog drains in seconds,
- *  each delay less than the one before */
+ *  {ms: known | null, at: when it was shown, cand?: {at, ms, hi}}. A record that arrives before the known offset allows shows it at once (nothing arrives before it was
+ *  emitted; below zero = a clock ahead). Any other level is the clock's once the records of a minute stand within one jitter of each other: a backlog
+ *  drains, its delays leave the band */
 function offsetAfter(off, raw, now) {
-  const ms = off && Number.isFinite(off.ms) ? off.ms : null, c = off && off.cand;
-  if (raw < (ms == null ? 0 : ms - SKEW_JITTER_MS)) return { ms: raw };
-  if (ms != null && raw <= ms + SKEW_JITTER_MS) return { ms: Math.min(ms, raw) };
-  if (!c || Math.abs(c.ms - raw) > SKEW_JITTER_MS) return { ms, cand: { at: now, ms: raw } };
-  return now - c.at >= SKEW_SPAN_MS ? { ms: Math.min(c.ms, raw) } : { ms, cand: { at: c.at, ms: Math.min(c.ms, raw) } };
+  const ms = off && Number.isFinite(off.ms) ? off.ms : null, at = (off && off.at) || 0, c = off && off.cand;
+  if (raw < (ms == null ? 0 : ms - SKEW_JITTER_MS)) return { ms: raw, at: now };
+  if (ms != null && raw <= ms + SKEW_JITTER_MS) return { ms: Math.min(ms, raw), at };
+  if (!c || !fits(c.ms, c.hi, raw)) return { ms, at, cand: { at: now, ms: raw, hi: raw } };
+  const lo = Math.min(c.ms, raw);
+  return now - c.at >= SKEW_SPAN_MS ? { ms: lo, at: now } : { ms, at, cand: { at: c.at, ms: lo, hi: Math.max(c.hi, raw) } };
 }
-/** HOW LATE IS A PAIRED MACHINE'S `rec` (ms, never below 0): its own time — the record's stamp, or its stamped neighbour's (`ahead`: the next
- *  one in the same chunk, the answer this report came with; else the one just before it) — by this clock, less what is known of how far that machine's is behind. Not known
+/** HOW LATE IS A PAIRED MACHINE'S `rec` (ms, never below 0): its own time — the record's stamp, or its stamped neighbour's (the one just
+ *  before it, and `ahead`: the next one in the same chunk; the older of the two, where both are there: never dated later than it was told) — by this clock, less what is known of how far that machine's is behind. Not known
  *  yet: its stamp as it says it. No stamp near it: 0, its arrival */
 function lateBy(clock, rec, now, { ahead = null } = {}) {
   const st = stampOf(rec), near = !!clock && Number.isFinite(clock.arrivedAt) && now - clock.arrivedAt <= BURST_MS;
   let next = null; if (st == null && typeof ahead === 'function') { try { next = ahead(); } catch { next = null; } }
-  const raw = st != null ? now - st : Number.isFinite(next) && next > 0 ? now - next : near ? clock.delayMs : null;
+  const by = [...(near ? [clock.delayMs] : []), ...(Number.isFinite(next) && next > 0 ? [now - next] : [])], raw = st != null ? now - st : by.length ? Math.max(...by) : null;
   if (raw == null) return 0;
   const off = clock && clock.off && Number.isFinite(clock.off.ms) ? clock.off.ms : 0, skew = skewOf(clock);
   return Math.max(0, raw - (skew ? Math.max(off, skew) : off));

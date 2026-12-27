@@ -455,7 +455,7 @@ export function installUsageMeter(App, ctx = {}) {
       const corr = corroborationNote(snap.corroborated, { t });
       const login = acctId ? (this._usageLogins || {})[acctId] : null;
       const stale = staleSince(login, snap.fetchedAt, { t });
-      const parts = [quotaModel.isUndated(snap) ? undatedHtml() : escHtml(t('Updated {ago}', { ago: agoText(snap.fetchedAt) }))];
+      const parts = [quotaModel.isUndated(snap, 'plan') ? undatedHtml() : escHtml(t('Updated {ago}', { ago: agoText(snap.fetchedAt) }))];
       parts.push(`<span class="usage-src" title="${escHtml(src.tip)}">${escHtml(t('via {source}', { source: src.label }))}</span>`);
       if (corr) parts.push(`<span class="usage-src">${escHtml(corr)}</span>`);
       // REAL MONEY, said where the number is read. An account billing paid
@@ -507,7 +507,7 @@ export function installUsageMeter(App, ctx = {}) {
               : `<span class="usage-stat"><span class="usage-stat-label">${t('Resets')}</span> ${when}</span>`);
         }).join('') : `<span class="usage-stat">${escHtml(t('no window reported'))}</span>`;
         const prov = r.sourceLabel ? `<span class="usage-src">${escHtml(t('via {source}', { source: r.sourceLabel }))}</span>` : '';
-        const age = r.fetchedAt ? `<span class="usage-stat">${quotaModel.isUndated(snap) && r.fetchedAt === snap.fetchedAt ? undatedHtml() : escHtml(t('Updated {ago}', { ago: agoText(r.fetchedAt) }))}</span>` : '';
+        const age = r.fetchedAt ? `<span class="usage-stat">${quotaModel.isUndated(snap, 'plan') && r.fetchedAt === snap.fetchedAt ? undatedHtml() : escHtml(t('Updated {ago}', { ago: agoText(r.fetchedAt) }))}</span>` : '';
         return `<div class="usage-session" data-limit-id="${escHtml(r.limitId)}" data-be="${escHtml(backendId)}">
         <div class="usage-session-name">${escHtml(r.label)}</div>
         <div class="usage-session-stats">${wins}${age}${prov}</div>

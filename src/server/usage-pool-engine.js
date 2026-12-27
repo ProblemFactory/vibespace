@@ -3609,15 +3609,16 @@ function noteWallSignal(session, sig = {}) {
 // its stamped error record), and runs as live when there is none — exactly the
 // behaviour before this rule, so a harness that stamps nothing is unchanged.
 const recordLateness = require('../record-lateness.js');
-const _machineClock = new Map();   // a paired machine → how far its clock is behind this one (ms), as its streams have shown (record-lateness offsetAfter)
+const _machineClock = new Map();   // a paired machine → {ms, at}: how far its clock is behind this one, and when a stream of it showed that last (record-lateness offsetAfter)
+/** a conversation's stream clock; how far its machine's is behind as whichever conversation there showed it last */
+const clockOf = (session) => { const c = session._recordClock || null, m = session.host ? _machineClock.get(session.host) : null; return !m || (c && c.off && c.off.at >= m.at) ? c : { ...c, off: { ...(c && c.off), ...m } }; };
 function noteStreamRecord(session, msg) {
   if (!session || !msg || typeof msg !== 'object') return;
   const now = Date.now();
   const remote = !!session.host;
-  const known = remote && !session._recordClock ? _machineClock.get(session.host) : null;   // a new conversation starts from what the machine's others have shown
-  const o = recordLateness.observe(session._recordClock || (known == null ? null : { off: { ms: known } }), msg, now, { remote });
+  const o = recordLateness.observe(clockOf(session), msg, now, { remote });
   if (!o.stamped) return;
-  if (remote && o.clock.off && Number.isFinite(o.clock.off.ms)) _machineClock.set(session.host, o.clock.off.ms);
+  if (remote && o.clock.off.at && !(_machineClock.has(session.host) && _machineClock.get(session.host).at >= o.clock.off.at)) _machineClock.set(session.host, { ms: o.clock.off.ms, at: o.clock.off.at });
   session._recordClock = o.clock;
   // A SYSTEMATIC OFFSET IS A CLOCK, NOT A BACKLOG (lane reset-path verify r6, reproduced): a CLI whose machine's clock
   // runs behind this server's stamped every record late by the same amount, and every reading / wall / ⟳ of that
@@ -7229,7 +7230,7 @@ function recordRateLimitEventNow(session, msg) {
     // A PAIRED MACHINE'S REPORT IS DATED BY ITS OWN TIME (主开发 r18190 (5)), never later than its arrival: up to half an hour late counts as
     // live, and was dated now, over newer figures. Late by its stamp, or its stamped neighbour's, less what is known of how far that
     // machine's clock is behind (record-lateness lateBy). A refusal is acted on now, and dated so
-    const tR = Date.now() - (session.host && ev.status !== 'rejected' ? recordLateness.lateBy(session._recordClock, msg, Date.now(), { ahead: session._peekStamp }) : 0);
+    const tR = Date.now() - (session.host && ev.status !== 'rejected' ? recordLateness.lateBy(clockOf(session), msg, Date.now(), { ahead: session._peekStamp }) : 0);
     const tW = Date.now(), wo = ev.status === 'rejected' ? wallWriteOpen(session, writeKey) : null;   // r8387 (a) / r8421 (i): the write's own instant, and what its lanes held before it
     const r = captureRateLimitEvent({ cacheDir: USAGE_CACHE_DIR, key: writeKey, identityIds: usageIdentityAccountIds(writeKey), ownIds: rowOwnAccountIds(writeKey), ev, now: tR, hint: capHint, ownAfter, producer: session._webuiId ? 'ev:' + session._webuiId : null });
     if (r.unknownType) { global.__vsEvent?.('rate-limit-event-unknown-type', r.unknownType); postCheck(); return; }

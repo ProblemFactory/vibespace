@@ -363,8 +363,8 @@ function bucketInstant(b, { scopedAt = null, fileAt = null } = {}) {
 const markOf = (obj, field, lane) => { const m = obj && obj[field]; return m && typeof m === 'object' ? posNum(m[lane]) : null; };
 /** → the lanes whose time nobody knows */
 const undatedLanes = (obj) => (obj && obj.undatedAt ? lanesOfReading(obj).filter((x) => x.at != null && markOf(obj, 'undatedAt', x.lane) === x.at).map((x) => x.lane) : []);
-/** does nobody know since when this figure stands: one lane's, or any the reading shows */
-function isUndated(obj, lane) { const l = undatedLanes(obj); return lane === undefined ? l.length > 0 : l.includes(lane); }
+/** does nobody know since when this figure stands: one lane's, one of the plan's ('plan'), or any the reading shows */
+function isUndated(obj, lane) { const l = undatedLanes(obj); return lane === undefined ? l.length > 0 : lane === 'plan' ? l.some((x) => x.startsWith('plan:')) : l.includes(lane); }
 /** the marks of the object about to be written: its own, its file's (`was`) and what this write saw fall (`fell`, resetsSeen's rows).
  *  `replace` = a repair, which may give a window it leaves alone another time: the same figure stays one nobody can date */
 function keepWindowMarks(out, was, fell = [], { replace = false } = {}) {

@@ -878,7 +878,7 @@ function writeCacheObject({ cacheDir, key, obj, set = null, measuredAt = null, s
     next = lifted = liftCacheObject(obj, { identity: key, backend, familyOf, measuredAt: at });
     // ONE LOGIN IN TWO ROWS (主开发 r18190 (4)): a producer that spreads another row's file (`spreadFrom`: the identity's freshest sibling, as
     // it was read) measured only the lanes it states. The windows it brought along keep THAT file's time — the same rule as for this row's own
-    const said = [...(Array.isArray(stated) ? stated : stated ? quotaModel.statedLanesOf(stated) : []), ...(Array.isArray(refused) ? refused : [])];
+    const said = [...(Array.isArray(stated) ? stated : stated ? quotaModel.statedLanesOf(stated, obj) : []), ...(Array.isArray(refused) ? refused : [])];
     if (spreadFrom) next = carryUnmeasuredLimits(quotaModel.withoutLanes(liftCacheObject(spreadFrom, { identity: key, backend, familyOf }), said), next);
     // «the same number keeps its time» holds for a time that is known: a window nobody could date (r18190) takes the time of the write that
     // states it, or that knows when it was told (`dates`), at the same number too

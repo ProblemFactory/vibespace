@@ -26,7 +26,7 @@ const quotaModel = require('../quota-model.js');
 const usageWrite = require('../usage-cache-write.js');
 const { familyOfScopedBucket } = require('../model-family.js');
 const { compareWindows, windowOf } = require('../reading-lag.js');
-const parseOAuthUsage = (u) => require('../harnesses/claude-quota.js').parseOAuthUsage(u);   // asked for when used: that file's chain loads the usage routes, which load this one
+const { parseOAuthUsage } = require('../harnesses/claude-quota.js');
 
 const SNAPSHOT_MS = 60e3;      // the program answers out of its store, unasked, while it is younger than this
 const LOOK_MS = 1000, LOOK_STEP_MS = 150;   // the store is written beside the reply, not before it: looked at again, this long at most
@@ -127,7 +127,7 @@ function createUsageAsks({ look, windows = () => ({}), ownIds = (k) => [k], now 
   }
   /** no reply came: whoever asks next is not alone with the store until the program has surely ended */
   function lost(ask) { ask.lost = true; const t = setTimeout(() => open.delete(ask), stillOpenMs); if (t && t.unref) t.unref(); }
-  /** the store after the reply → { read: could it be read, hit: the store holding these figures | null }: stored since the ask, or else, when
+  /** the store after the reply → { read: was there one to read, hit: the store holding these figures | null }: stored since the ask, or else, when
    *  the look ends, as it stands or as it stood before the ask. A chat goes on, and may still write it; the panel has ended (`once`); where
    *  there is no file, nothing is waited for */
   const noFile = (s) => !s || s.none === true;
@@ -136,7 +136,7 @@ function createUsageAsks({ look, windows = () => ({}), ownIds = (k) => [k], now 
     for (let s = was; ;) {
       s = await lookSafe(ask.dir, s);
       const same = holds(s);
-      if ((same && s.at >= ask.t0) || now() >= until || (noFile(s) && noFile(was))) return { read: !!(s || was), hit: same ? s : holds(was) ? was : null };
+      if ((same && s.at >= ask.t0) || now() >= until || (noFile(s) && noFile(was))) return { read: !noFile(s) || !noFile(was), hit: same ? s : holds(was) ? was : null };
       await pause(LOOK_STEP_MS);
     }
   }
@@ -172,7 +172,7 @@ function createUsageAsks({ look, windows = () => ({}), ownIds = (k) => [k], now 
       return { kind: hit.at > ask.t0 - SNAPSHOT_MS ? 'vendor' : 'old', at: hit.at, ours, store: hit.at, unsure: limitsIn(raw) };   // the list beside an older store: told anew with the same figures, or so it seems
     }
     // the panel is a fresh process: a figure that is not the store's is the vendor's (a row's own folder was seeded with none). A chat's list says
-    // when; whose it is, where the store cannot be read, the week alone (another row's ask may have left it there half a minute ago)
+    // when; whose it is, where no store was seen, the week alone (another row's ask may have left it there half a minute ago)
     if (panel ? ask.dir || read : limitsIn(raw)) return { kind: 'vendor', at: 0, ours: panel || read || weekSays(ask.key, reading) === 'ours', store: 0 };
     const own = !panel && ownMemoryShape(raw.rate_limits), when = own ? heardAt(reading, heard, rows) : 0, at = read && when ? when : 0;
     return { kind: at ? 'old' : 'unknown', at, ours: when > 0 || (when !== null && weekSays(ask.key, reading) === 'ours'), store: 0 };   // heard here, on this row; else the week alone can say it (after a restart nobody knows what the conversation heard)
@@ -210,7 +210,7 @@ function writeOldAnswer({ cacheDir, key, reading, at = 0, unsure = false, nowMs 
     const w = usageWrite.writeCacheObject({ cacheDir, key, obj, measuredAt: when, source: reading.source, familyOf: familyOfScopedBucket, backend: 'claude', stated: [], dates });
     if (w.ok) file = w.object || file;
   }
-  const undated = quotaModel.isUndated(file);
+  const undated = quotaModel.isUndated(file, 'plan');   // what the person is told of is the plan's figure
   return { kind: undated ? 'unknown' : reading && at && !unsure ? 'known' : 'unsure', at: undated ? 0 : num(file && file.fetchedAt) };
 }
 
