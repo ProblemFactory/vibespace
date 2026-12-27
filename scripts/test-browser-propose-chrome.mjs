@@ -19,7 +19,9 @@
 //      the sentence and offers no Approve
 //   ⑥ row B-4112: a conversation's own browser RUNNING AT THE HUB's UPDATE (started without the WebMCP pair) is the same Chrome after
 //      it, its page and typed text standing; CONTROL: the pair set by hand on the same command starts another Chrome
-// SKIPs by name: no chrome / dtach (everything); no real agent-browser (① and ⑥). VS_SHOT_DIR=<dir> keeps the screenshots. ~60 s.
+//   ⑦ row B-8656: a chat whose browser has two tabs is cleared: the driver, its socket folder, its Chrome and both page instances are the
+//      ones of before, a command of the new conversation reaches them, and the conversation before, opened again, has a browser of its own
+// SKIPs by name: no chrome / dtach (everything); no real agent-browser (①, ⑥ and ⑦). VS_SHOT_DIR=<dir> keeps the screenshots. ~60 s without ⑦.
 import { execSync, execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -83,6 +85,9 @@ const CWD = path.join(fakeHome, 'proj');
 fs.mkdirSync(CWD, { recursive: true });
 const SID = 'b9a90000-0000-4000-8000-00000000b9a9';
 const HOST = 'signin.test';
+const CWD7 = path.join(fakeHome, 'cleared'), PLAN = (n) => `http://${HOST}:${PAGE_PORT}/stand?p=${n}`; fs.mkdirSync(CWD7, { recursive: true });
+/** ⑦: what the person says in that chat, and the browser commands its program runs for it */
+const TURNS7 = [['p1', 'open the two plans', [['open', PLAN('one')], ['fill', '#t', 'planks'], ['tab', 'new', PLAN('two')], ['wait', '--load', 'load'], ['fill', '#t', 'rope']]], ['p2', 'look at them again', [['tab', 'list'], ['fill', '#t', 'rope and nails']]], ['p3', 'open a plan of your own', [['open', PLAN('own')], ['tab', 'list']]]];
 const REJECTED = `http://${HOST}:${PAGE_PORT}/v3/signin/rejected?TL=AInv3nt3d0x`;
 const SIGNIN = `http://${HOST}:${PAGE_PORT}/v3/signin/identifier?TL=AInv3nt3d0y`;
 // the agent-browser home: the real browsers dir linked (nothing downloaded), the fixture host mapped to loopback for chromium
@@ -129,14 +134,18 @@ const args = process.argv.slice(2);
 if (args.includes('--version')) { console.log('2.1.281 (Claude Code) stub'); process.exit(0); }
 if (args.includes('--help')) { console.log('Usage: claude [options]'); process.exit(0); }
 fs.writeFileSync(${JSON.stringify(stubDir)} + '/env-' + process.pid + '.json', JSON.stringify(process.env));
-const SID = ${JSON.stringify(SID)}, CWD = ${JSON.stringify(CWD)}, TR = ${JSON.stringify(TRANSCRIPT)}, CLI = ${JSON.stringify(CLI)}, PW = ${JSON.stringify(PW)};
+const CLI = ${JSON.stringify(CLI)}, PW = ${JSON.stringify(PW)}, path = require('path'), newId = () => require('crypto').randomUUID(), apart = path.basename(process.cwd()) === 'cleared';   // ⑦: a chat of its own, whose program begins a conversation, goes on with the one it is asked for, or is cleared
+const CWD = apart ? ${JSON.stringify(CWD7)} : ${JSON.stringify(CWD)}, TR = () => path.join(${JSON.stringify(path.join(fakeHome, '.claude', 'projects'))}, CWD.replace(/[/._]/g, '-'), SID + '.jsonl');
+let SID = args.includes('--resume') ? args[args.indexOf('--resume') + 1] : apart ? newId() : ${JSON.stringify(SID)}; fs.mkdirSync(path.dirname(TR()), { recursive: true });
 let n = 0, parent = null; const U = () => 'bp-' + process.pid + '-' + (++n);
 const usage = { input_tokens: 1, output_tokens: 1 };
 const out = (o) => process.stdout.write(JSON.stringify({ ...o, session_id: SID }) + '\\n');
-const both = (o) => { const uuid = U(); const rec = { ...o, uuid, parentUuid: parent, timestamp: new Date().toISOString(), sessionId: SID, cwd: CWD, isSidechain: false, userType: 'external', version: '2.1.281' }; parent = uuid; fs.appendFileSync(TR, JSON.stringify(rec) + '\\n'); out({ ...o, uuid }); };
+const both = (o) => { const uuid = U(); const rec = { ...o, uuid, parentUuid: parent, timestamp: new Date().toISOString(), sessionId: SID, cwd: CWD, isSidechain: false, userType: 'external', version: '2.1.281' }; parent = uuid; fs.appendFileSync(TR(), JSON.stringify(rec) + '\\n'); out({ ...o, uuid }); };
 const run = (argv) => new Promise((res) => execFile(process.execPath, ['--require', PW, CLI, ...argv], { env: process.env, cwd: CWD, timeout: 90000 }, (e, so, se) => res(String(so || '') + String(se || ''))));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-out({ type: 'system', subtype: 'init', model: 'claude-fable-5', cwd: CWD, tools: ['Bash'], permissionMode: 'default', claude_code_version: '2.1.281', uuid: U() });
+const begins = () => out({ type: 'system', subtype: 'init', model: 'claude-fable-5', cwd: CWD, tools: ['Bash'], permissionMode: 'default', claude_code_version: '2.1.281', uuid: U() }); begins();
+/** a /clear, as Claude Code 2.1.358 prints it (measured): its own line under the id that is left, the first line of the next one, and a result of no turn */
+const clears = () => { const next = newId(); out({ type: 'conversation_reset', new_conversation_id: next, trigger: 'clear', uuid: newId(), timestamp: new Date().toISOString() }); SID = next; parent = null; begins(); out({ type: 'result', subtype: 'success', is_error: false, num_turns: 0, result: '', total_cost_usd: 0, uuid: U() }); };
 async function toolTurn(k, prompt, command, argvs, text) {
   both({ type: 'user', message: { role: 'user', content: prompt } });
   await wait(250);
@@ -163,6 +172,8 @@ process.stdin.on('data', (d) => {
     const line = buf.slice(0, i); buf = buf.slice(i + 1);
     let m = null; try { m = JSON.parse(line); } catch {}
     if (!m || m.type !== 'user') continue;
+    if (apart && JSON.stringify(m.message || '').includes('"/clear"')) { chain = chain.then(clears); continue; }
+    const turn = apart && ${JSON.stringify(TURNS7)}.find((t) => JSON.stringify(m.message || '').includes(t[1])); if (turn) chain = chain.then(() => toolTurn(turn[0], turn[1], 'vibespace-browser ' + turn[2].map((a) => a[0]).join(', '), turn[2], 'Done.'));
     if (/sign in to the portal/.test(JSON.stringify(m.message || ''))) chain = chain.then(() => toolTurn(1, 'sign in to the portal', ${JSON.stringify(CMD)},
       [['open', ${JSON.stringify(REJECTED)}], ['blocked', '--url', ${JSON.stringify(SIGNIN)}, '--why', 'sign-in-refused', '--evidence', 'the page says: This browser or app may not be secure', '--tier', '2']], 'The site refused this browser — I told you on the card in the chat.'));
   }
@@ -448,6 +459,12 @@ try {
   failed++; console.error('✗ threw: ' + (e && e.stack || e));
 }
 
+/** Chrome's number(s) under a daemon: each main process (no --type=) by its pid AND start — the run's own daemon's children only */
+const chromesOf = (daemon) => ownProcesses({ roots: END_ROOTS.filter((r) => fs.existsSync(r)), under: [daemon], without: ' --type=' }).filter((x) => /^(chrome(-headless.*)?|chromium.*)$/.test(x.comm)).map((x) => REAL_PROC.idOf(x.pid)).filter(Boolean).map((i) => `${i.pid} (start ${i.starttime})`);
+/** …read until ONE stands (a Chrome on its way out, or a child not yet named, is waited past), 5 s at most; `not` = the number that must
+ *  have gone (the control's) — what is read last is what is judged */
+const chromeOf = async (daemon, not = null) => { let l = []; for (let i = 0; i < 20; i++) { l = chromesOf(daemon); if (l.length === 1 && l[0] !== not) break; await sleep(250); } return l.join(' + ') || null; };
+
 // ── ⑥ row B-4112 (主开发 r15036 / r15062): THE HUB's UPDATE OVER A RUNNING BROWSER, on the real driver ──
 // The driver counts its WebMCP switch in a browser's launch identity (agent-browser 0.38.2, cli/src/native/actions.rs 324 and 5060–5096):
 // the pair laid on a browser started WITHOUT it closes that browser and starts it again, its tabs and typed text gone. Two hub lives over
@@ -483,11 +500,6 @@ if (realAb.ok) {
       const t = setTimeout(() => { try { c.kill('SIGKILL'); } catch { } }, 90000);
       c.on('close', (code) => { clearTimeout(t); resolve({ code, out: plainly(out), at: Date.now() }); });
     });
-    /** Chrome's number(s) under the daemon: each main process (no --type=) by its pid AND start — the run's own daemon's children only */
-    const chromesOf = (daemon) => ownProcesses({ roots: END_ROOTS.filter((r) => fs.existsSync(r)), under: [daemon], without: ' --type=' }).filter((x) => /^(chrome(-headless.*)?|chromium.*)$/.test(x.comm)).map((x) => REAL_PROC.idOf(x.pid)).filter(Boolean).map((i) => `${i.pid} (start ${i.starttime})`);
-    /** …read until ONE stands (a Chrome on its way out, or a child not yet named, is waited past), 5 s at most; `not` = the number that must
-     *  have gone (the control's) — what is read last is what is judged */
-    const chromeOf = async (daemon, not = null) => { let l = []; for (let i = 0; i < 20; i++) { l = chromesOf(daemon); if (l.length === 1 && l[0] !== not) break; await sleep(250); } return l.join(' + ') || null; };
     /** the page instance's beats in one window of 4 s that opens half a second after a command ended — the same window for both sides */
     const beatsAfter = async (at, id) => { await sleep(Math.max(0, at + 4500 - Date.now())); return beats.filter((b) => b.id === id && b.at > at + 500 && b.at <= at + 4500); };
     const must = (c, why) => { if (!c) throw new Error(why); };
@@ -536,6 +548,53 @@ if (realAb.ok) {
     check(`⑥ B-4112 CONTROL (the same command by the same road, the pair set by hand): the driver closes that Chrome and starts another (${U.after} → ${U.control}) and the page instance beats no more (${U.controlBeats} in the same window) — else the driver in hand does not restart on the pair and the leg above measured nothing`, gateOf(!!U.control) && verdictOf(U.control !== U.after) && verdictOf(U.controlBeats === 0), U);
   }
 } else skip('⑥ a browser running at the hub\'s update, on the real driver: ' + realAb.error);
+// ── ⑦ row B-8656 (主开发 r18489): A CHAT IS CLEARED AND ITS BROWSER GOES ALONG, on the real driver ──
+// The whole road over the driver's stand-in: scripts/test-browser-resume-ui.mjs ⑫. What a stand-in cannot say is read here, over this run's hub and a chat of its own whose program runs the shipped CLI: that nothing was closed and
+// started again underneath. BY FOUR READINGS: the driver's process (its pid with its start) and its socket folder, as the keeper has them on its record; the one Chrome under that process; and each of the two PAGE INSTANCES, which made
+// an id at its load and tells it with the text of its field: a tab that was loaded again, or put back from a list, is another one. The conversation before, opened again, is read the same way: another driver, another Chrome, one tab.
+console.log('⑦ B-8656: a chat with two tabs open is cleared — the same driver, the same Chrome, the same two pages, on the real driver');
+if (realAb.ok) {
+  const S7 = { why: null }, frames = []; let ws = null;
+  try {
+    const must = (c, why) => { if (!c) throw new Error(why); }, until = async (f, ms = 60000) => { const end = Date.now() + ms; for (;;) { const x = f(); if (x || Date.now() > end) return x; await sleep(150); } };
+    ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`); await new Promise((r) => ws.on('open', r)); ws.on('message', (d) => { try { frames.push(JSON.parse(String(d))); } catch { /* no frame of the hub's */ } });
+    const send = (o) => ws.send(JSON.stringify(o)), idOf = (sid) => { const a = frames.filter((m) => m.type === 'active-sessions').pop(), s = a && a.sessions.find((x) => x.id === sid); return (s && s.backendSessionId) || ''; };
+    const envFiles = () => fs.readdirSync(stubDir).filter((f) => /^env-\d+\.json$/.test(f)), jsonOf = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
+    /** a chat in that folder, a new one or one that goes on with `from` → its window, its conversation, the key of its browser */
+    const opens = async (reqId, from = null) => {
+      const had = new Set(envFiles()); send({ type: 'create', backend: 'claude', mode: 'chat', cwd: CWD7, reqId, name: 'The plans', ...(from ? { resume: true, resumeId: from, ignoreNoConvo: true } : {}) });
+      const made = await until(() => frames.find((m) => (m.type === 'created' || m.type === 'error') && m.reqId === reqId)); must(made && made.type === 'created', `the chat was not started (${made ? made.code || made.message : 'no answer'})`);
+      const env = await until(() => envFiles().filter((f) => !had.has(f)).map((f) => jsonOf(path.join(stubDir, f))).find((e) => e && /^vs-bk-/.test(e.AGENT_BROWSER_SESSION || ''))); must(env, 'its program did not start with a browser of its own');
+      const cid = await until(() => idOf(made.sessionId)); must(cid, 'the hub never named its conversation'); return { sid: made.sessionId, cid, key: env.AGENT_BROWSER_SESSION.slice(3) };
+    };
+    /** the person says it, and its program runs the commands → what they printed */
+    const turn = async (sid, k) => { const [, says] = TURNS7.find((t) => t[0] === k), line = () => { let t = ''; try { t = fs.readFileSync(path.join(stubDir, 'turns.log'), 'utf8'); } catch { /* no turn has ended yet */ } return t.split('\n').find((l) => l.startsWith(k + ' ')); };
+      send({ type: 'chat-input', sessionId: sid, text: says, msgId: `plans-${k}` }); const l = await until(line, 120000); must(l, `the turn «${says}» did not end`); return l; };
+    /** what the keeper has on record of the browser of `key`, and the Chrome that runs under it */
+    const recOf = (key) => { const d = jsonOf(path.join(wt, 'data', 'browser-profiles.json')) || {}, p = (d.profiles || []).find((x) => x && x.owner && x.owner.id === key), r = p && (d.browsers || {})[p.id]; return r && r.state === 'ready' && Number.isInteger(r.pid) && r.starttime != null && r.socketDir ? r : null; };
+    const standing = async (key, what) => { const r = await until(() => recOf(key), 20000); must(r, `the keeper has no running browser on record ${what}`); return { driver: `${r.pid} (start ${r.starttime})`, socket: r.socketDir, stands: fs.existsSync(r.socketDir), chrome: await chromeOf(r.pid) }; };
+    const holder = () => { const by = (jsonOf(path.join(wt, 'data', 'browser-env', 'bindings.json')) || {}).byConversation || {}; return Object.keys(by).filter((c) => by[c] && by[c].key === one.key).join(); };
+    /** the page instance that tells `text`, from `at` on: two times at least */
+    const tells = async (text, at) => { const its = () => { const n = new Map(); for (const b of beats) if (b.at > at && b.v === text) n.set(b.id, (n.get(b.id) || 0) + 1); return [...n].filter(([, c]) => c >= 2).map(([id]) => id); }; await until(() => its().length > 0, 20000); return its().join(' + ') || null; };
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+    const one = await opens('b8656-plans'); S7.opened = await turn(one.sid, 'p1'); const t0 = Date.now(), was = S7.was = { ...(await standing(one.key, 'before the clear')), first: await tells('planks', t0), second: await tells('rope', t0) };
+    must(was.stands && was.chrome && !was.chrome.includes(' + ') && was.first && was.second && was.first !== was.second && holder() === one.cid, 'before the clear the chat does not have one browser with two pages in it');
+    // the clear
+    send({ type: 'chat-input', sessionId: one.sid, text: '/clear', msgId: 'plans-clear' }); const next = await until(() => (idOf(one.sid) !== one.cid ? idOf(one.sid) : ''), 30000); must(next, 'the window never named the conversation that began'); const t1 = Date.now();
+    const now = S7.now = { ...(await standing(one.key, 'behind the clear')), first: await tells('planks', t1), second: await tells('rope', t1) }, held = holder();
+    check('⑦ B-8656 (主开发 r18489): the chat is cleared, and nothing underneath was closed or started again: the same driver by its process and its socket folder, the same Chrome, and both pages are the very instances of before, with what was typed into them', verdictOf(same(now, was)), { was, now, held: held === one.cid });
+    // a command of the new conversation
+    const looked = S7.looked = await turn(one.sid, 'p2'), t2 = Date.now(), then = S7.then = { ...(await standing(one.key, 'behind the new one\'s command')), first: await tells('planks', t2), second: await tells('rope and nails', t2) }, whose = await until(() => (holder() === next ? next : ''), 15000);
+    check('⑦ B-8656: a command of the new conversation reaches them: both tabs are in its list, what it types stands in the second page of before, the driver and the Chrome are the same, and the browser is that conversation\'s from here on', gateOf(looked.includes(PLAN('one')) && looked.includes(PLAN('two'))) && verdictOf(same(then, was)) && verdictOf(whose === next), { looked, was, then, whose: whose === next });
+    // the conversation before the clear, opened again
+    const first = await opens('b8656-before', one.cid), own = S7.own = await turn(first.sid, 'p3'), its = S7.its = await standing(first.key, 'of the conversation before'), t3 = Date.now(), still = S7.still = { ...(await standing(one.key, 'beside it')), first: await tells('planks', t3), second: await tells('rope and nails', t3) };
+    check('⑦ B-8656: the conversation before the clear, opened again, has a browser of its own with nothing of them in it: its list has the one page it opened', gateOf(first.cid === one.cid && first.key !== one.key) && gateOf(own.includes(PLAN('own'))) && verdictOf(!own.includes(PLAN('one')) && !own.includes(PLAN('two'))), { own, keys: first.key !== one.key });
+    check('⑦ B-8656 …read by the same readings that called the first one the same above: another driver, another Chrome (so those can tell two browsers apart), and the first one stands beside it as it was', gateOf(!!its.chrome) && verdictOf(its.driver !== was.driver && its.chrome !== was.chrome) && verdictOf(same(still, was)), { was, its, still });
+  } catch (e) { S7.why = String((e && e.message) || e).replace(/vsst_[A-Za-z0-9_-]+/g, 'vsst_<masked>').slice(0, 600); }
+  try { if (ws) ws.close(); } catch { /* the suite's exit ends it */ }
+  if (S7.why) check(`⑦ B-8656 a chat with two tabs open is cleared — NOT FORMED: ${S7.why}`, false, S7);
+} else skip('⑦ a chat with two tabs open is cleared, on the real driver: ' + realAb.error);
 // THE END's OWN VERDICT (B-1279): what the run held, ended by identity — standing after its end: nought, judged
 {
   const E = theEnd();
