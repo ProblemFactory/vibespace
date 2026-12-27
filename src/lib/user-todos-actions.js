@@ -266,6 +266,7 @@ export function inboxModel(app) {
       // goToWindow only works when a window is OPEN for it — a live session
       // whose window was closed needs a re-attach instead of a silent no-op.
       const hasWindow = [...app.sessions.values()].some((term) => term.sessionId === w.webuiId);
+      if (item?.action && onScreen(item)) app.landOnTerminal?.(w.webuiId);   // row B-1c52: its cards would cover what is asked. Before the window is gone to: the face on show gets the keys
       if (hasWindow) app.goToWindow(w.webuiId);
       else app.attachSession(w.webuiId, w.webuiName || displayName(w), w.cwd, { mode: w.webuiMode });
       // A HELPER's ask (lane S1): land ON the card that waits, not just in its conversation.

@@ -2,7 +2,8 @@
 //
 // The window's one session stays its TerminalSession (`app.sessions`): whoever asks the window for a chat finds none. This is held BY that session (`term.cards`) and is in no list. The cards are a
 // read-only ChatView in a pane over the terminal; the terminal stays laid out beneath it, so a change of face sends no size, no key and no word to the program.
-//   · WHICH FACE: a press, or the window's menu. Each browser keeps the face of each terminal by itself (`vibespace.terminalFace`); one never chosen is Terminal.
+//   · WHICH FACE: a press, or the window's menu. Each browser keeps the face of each terminal by itself (`vibespace.terminalFace`); one never chosen is Terminal. A press in For you that is answered
+//     on the terminal's own screen turns its window to Terminal and leaves what is kept as it was (landOnTerminal).
 //   · WHAT THE PANE HOLDS is the hub's (src/server/terminal-cards.js). It is asked for while the Cards face can be seen: this face, this window on show, this tab in front, a socket. Each ask has a
 //     number and only the newest one's answers count. One that comes back names the last edit it has and is sent what came after it, so its reader stays where they read. The hiders of one pass
 //     are heard before anything is asked, and nothing is asked while the page still lays its windows out: a window behind another asks for nothing. A machine that is not looked at for a window
@@ -252,9 +253,18 @@ export class TerminalCards {
 
 /** THE FACES OF A TERMINAL WHOSE PROGRAM KEEPS ITS CONVERSATION IN A FILE (src/lib/session-lifecycle.js _wireTerminalWindow): given once it is the window's session */
 export function giveFaces(term, app, backend) {
+  const until = sentTo.get(term.sessionId) || 0; sentTo.delete(term.sessionId);
   if (capsOf(backend).terminalGoesOn !== true) return;
-  term.cards = new TerminalCards(term, app); if (keptFace(term.sessionId) === 'cards') term.cards.show('cards');
+  term.cards = new TerminalCards(term, app); if (keptFace(term.sessionId) === 'cards' && !(until > Date.now())) term.cards.show('cards');
   app._mobileNav?.updateTitle?.();
+}
+
+const SENT_MS = 60 * 1000, sentTo = new Map();   // a terminal whose window is not here yet → until when it comes as Terminal
+/** THE PERSON IS SENT TO WHAT STANDS ON THE TERMINAL'S OWN SCREEN (a For-you item that is answered there: src/lib/user-todos-actions.js jump, by app.landOnTerminal). Its window shows the terminal: now, or as it comes, where it is
+ *  opened by that press or stands on a desktop this page has not laid out yet. It is no choice of a face: what this browser keeps for that terminal stays, and stands again the next time its window is opened */
+export function landOnTerminal(app, id) {
+  let here = false; for (const v of app.sessions.values()) if (v && v.sessionId === id) { here = true; v.cards?.show('terminal'); }
+  if (here) sentTo.delete(id); else sentTo.set(id, Date.now() + SENT_MS);
 }
 
 /** the two faces of the window a menu is of (of a group's own menu: the tab on show), or null */

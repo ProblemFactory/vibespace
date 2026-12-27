@@ -10,7 +10,7 @@
 //   ① idle, then working, and once more: the chip of the card and the mark in the title bar say so, and the card is the same element (the list was not drawn anew)
 //   ② it asks for a permission: both say «waits for you»; no item yet. RED CONTROL: a page whose live list carries no such word says «running», as this suite's own trap makes it
 //   ③ a wait whose time in the record lies 50 seconds back is told ten seconds later, not a minute later, and once; a restart of the hub alone tells nothing twice
-//   ④ the item in the tray, its exact words, and a real press on its button brings the window back that was put away; on a phone too, in Chinese (the door of the folded row) and in Japanese
+//   ④ the item in the tray, its exact words, and a real press on its button brings the window back that was put away, on Terminal though it stood on Cards; on a phone too, in Chinese (the door of the folded row) and in Japanese
 //     (the row opened first, its words whole), and nothing is wider than the phone
 //   ⑤ it goes on: the item goes by itself
 //   ⑥ a menu that the person opened: the list says it, and no item comes. A key typed into a terminal that waits begins its minute anew
@@ -192,6 +192,11 @@ else await (async () => {
 
     console.log('④ the item, and the press that opens its window');
     const inRow = (box, what) => `${box} .ut-item[data-id="${item.id}"]${what}`, rowSel = (box) => inRow(box, ' .ut-text');
+    // the person has turned its window to Cards: they would cover what is asked (src/lib/terminal-cards.js landOnTerminal)
+    const face = (who) => `(() => { const w = ${winOf(who)}, v = w && app.sessions.get(w.id), p = w && w.content.querySelector('.term-cards'), a = document.activeElement; return { face: v && v.cards ? v.cards.face : null, covers: !!p && p.getClientRects().length > 0, keys: !!a && !!a.closest('.terminal-container') && w.content.contains(a), kept: (localStorage.getItem('vibespace.terminalFace') || '').includes(${J(PEOPLE[who].sid)}) }; })()`;
+    await D.ev(`((${winOf('harbor')}).element.dataset.suite = 'harbor', app.wm.focusWindow((${winOf('harbor')}).id), true)`);
+    const turned = await D.press('[data-suite="harbor"] .term-face-btn[data-face="cards"]'), cardsNow = await until(async () => { const f = await D.ev(face('harbor')); return f.face === 'cards' && f.covers ? f : null; }, 5000);
+    ok(turned && !!cardsNow && cardsNow.kept && !cardsNow.keys, 'its window is turned to Cards by a press: they cover the terminal, and this browser keeps that face', { cardsNow, miss: D.press.lastMiss });
     await D.ev(`(app.wm.minimize((${winOf('harbor')}).id), true)`);
     ok(await D.ev(`(${winOf('harbor')}).isMinimized === true`), 'its window is put away');
     const tray = await D.press('#taskbar-user-todos') && !!(await until(() => D.ev(`!!document.querySelector(${J(rowSel('#user-todos-popup'))})`), 5000));
@@ -199,6 +204,8 @@ else await (async () => {
     await D.shot('en-1280-tray');
     const pressed = await D.press(inRow('#user-todos-popup', ' .ut-row-buttons .ut-action-exit'));
     ok(pressed && !!(await until(() => D.ev(`(() => { const w = ${winOf('harbor')}; return !!w && !w.isMinimized && app.wm.activeWindowId === w.id && w.element.getClientRects().length > 0; })()`), 8000)), 'a real press on its «Open the terminal»: the window is back, in front', D.press.lastMiss);
+    const shown = await until(async () => { const f = await D.ev(face('harbor')); return f.face === 'terminal' && f.keys ? f : null; }, 5000) || await D.ev(face('harbor'));
+    ok(shown.face === 'terminal' && !shown.covers && shown.keys && shown.kept, '…it shows the terminal, not its cards, the terminal has the keys, and the face that was chosen for it is kept', shown);
     ok((await openItems()).length === 1, '…and the item stands: it was opened, not answered');
     for (const [lang, chip, text] of [['zh', '等你操作', 'Harbor notes 在等你：终端里有一个权限要你决定'], ['ja', 'あなた待ち', 'Harbor notes があなたを待っています：ターミナルが許可を求めています']]) {
       const M = await newPage({ phone: true, lang }); if (!ok(await M.boot(), `a phone, 390 wide (${lang})`)) continue;
@@ -219,6 +226,7 @@ else await (async () => {
       }
       go = go && await M.press(inRow('#phone-home', lang === 'ja' ? ' .ut-row-buttons .ut-action-exit' : ' .ut-go'));
       ok(!!go && !!(await until(() => M.ev(`(() => { const w = ${winOf('harbor')}; return !!w && app.wm.activeWindowId === w.id && w.element.getClientRects().length > 0 && document.getElementById('phone-home').classList.contains('hidden'); })()`), 15000)), `a press on its button shows that terminal on the phone (${lang})`, M.press.lastMiss);
+      const mf = await until(async () => { const f = await M.ev(face('harbor')); return f.face === 'terminal' ? f : null; }, 15000) || await M.ev(face('harbor')); ok(mf.face === 'terminal' && !mf.covers && mf.kept, `…the terminal itself, though this browser keeps Cards for it (${lang})`, mf);
       await list(M); const c = await shows(M, 'harbor', chip, 'waiting');
       ok(c.ok && inside(c.last.chipAt, c.last.cardAt) && c.last.cardAt.r <= 390, `its card says ${chip}, and nothing of it is wider than the phone`, c.last);
       await sleep(400); await M.shot(`${lang}-390-list`); await M.close();

@@ -11,7 +11,7 @@ import { settingsDoor } from './need-line.js'; // lane ui-needs-a-button pick 5:
 import { registerWindowType, replayOpenSpec as replayOpenSpecViaRegistry, svgIcon16 } from './window-types.js';
 import { LAYOUT_ROWS } from './window-layout-rows.js';   // B-cfe6 slice 2: the terminal's and the chat's layout rows
 import { TerminalSession } from './terminal.js';
-import { giveFaces } from './terminal-cards.js';   // a Claude terminal's window: Cards and Terminal
+import { giveFaces, landOnTerminal } from './terminal-cards.js';   // a Claude terminal's window: Cards and Terminal
 import { agentUpdateAction } from './agent-update-door.js';   // B-55ac: «Update its agent…» beside a Terminate its machine's agent is too old for
 import { noticeWords } from './notice-words.js';
 import { api, askInit, copyText, escHtml, estDisplayPair, fetchJson, hostStateChip, showConfirmDialog, showContextMenu, showToast, stripCwdHostLabel } from './utils.js';
@@ -874,6 +874,9 @@ export function installSessionLifecycle(App, ctx = {}) {
     // the window's close releases the wait, the reconnect watch and the request's own handlers at once (a re-made window: isAlive above)
     winInfo?._listenerCtl?.signal?.addEventListener?.('abort', () => { settled('closed'); cancelReq?.(); }, { once: true });
   },
+
+  /** a For-you item that is answered on the terminal's own screen: its window shows that, whichever of its two faces stood (row B-1c52) */
+  landOnTerminal(serverId) { landOnTerminal(this, serverId); },
 
   _wireTerminalWindow(winInfo, term, sessionId, { killOnClose = true, ephemeral = false, backend = 'claude' } = {}) {
     winInfo._ephemeral = ephemeral;
