@@ -114,6 +114,7 @@ const { folderOf, insideFolder, membersWithout, onOtherMachine, memberFolders, f
 const { keysOf } = require('./id-changes.js'); // PURE (row B-f2a0): the two names of a conversation whose id changed
 const { markOut, markReading, markNot, splitGroups, holdsMark } = require('./grant-model.js'); // PURE (row B-96a4): an archived group's id in a grant's list
 const TR = require('./team-record.js'); // PURE (row B-5418): a team's record, the group's field `led`
+const TEAM_RIGHTS = require('./team-rights.js'); // PURE (row B-5418): who may do what to whom in a team
 const belt = require('./agent-output-belt.js'); // lane agent-output-sinks: the sink belt — a progress note / detail a reader sees never carries a credential in the clear
 // lane cli-call-timeouts: one TASK.md mirror write's bound (each op through SafeFs / fs.promises) and the retry after a miss
 const MIRROR_BOUND_MS = 10000;
@@ -790,7 +791,7 @@ class TaskGroupManager {
   _save({ boot = false } = {}) {
     if (this._unread) return false; // HELD unread: task-groups.json is never written over (THE STORE HELD UNREAD)
     this._rev = (this._rev || 0) + 1;
-    for (const t of Object.values(this._state.tasks)) if (TR.isTeam(t)) t.led = TR.kept(t.led, t.sessions);   // row B-5418: whichever road took the lead off the list, it leads no more
+    for (const t of Object.values(this._state.tasks)) if (TR.isTeam(t)) t.led = TEAM_RIGHTS.pruned(TR.kept(t.led, t.sessions), t.sessions);   // row B-5418: whichever road took the lead off the list, it leads no more; whichever took a right from a member, what hung on it is gone
     let landed = { ok: true, why: null };   // the census cure ((b)): a BOOT save answers its landing — its caller's failure branch reads it
     try {
       const W = this._writer();
@@ -4367,7 +4368,7 @@ class TaskGroupManager {
     return changed;
   }
   /** row B-5418: A LEAD THAT IS ARCHIVED WHILE IT RUNS leads no more from that moment on, for that is what the person was told before the press; it stays a member until it ends, as in every group. Once a press: whoever is put back in the lead after it keeps the place */
-  _leadsNoMore(key) { for (const t of Object.values(this._state.tasks)) if (TR.isTeam(t) && t.led.lead && sameConversation(t.led.lead, key)) this.setTeamLead(t.id, null); }
+  _leadsNoMore(key) { for (const t of Object.values(this._state.tasks)) if (TR.isTeam(t)) { if (t.led.lead && sameConversation(t.led.lead, key)) this.setTeamLead(t.id, null); this.writeLed(t.id, 'who may do what in a team', (led) => TR.managesNoMore(led, key)); } }
   /** row B-34bd: whoever the archive list names no more is set aside no more: the archive's mark goes (never a person's, never an agent's), so it is
    *  of the group it was started in as before its archive, and a job it left is judged by that. The list it left is not written back */
   _liftUnarchived(now) {

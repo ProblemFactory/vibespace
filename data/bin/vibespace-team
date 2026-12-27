@@ -119,7 +119,7 @@ function useWords(r) {
 const quoted = (n) => `"${n}"`;
 /** what came of a right to manage that was given, and of one that was taken back */
 const givenWords = (r) => `${r.name} may ${mayWords(r.may, { names: quoted })}${r.already ? ': that was given before' : `.${r.own ? ' Whom it opens itself later is in it.' : ''} Tell it: vibespace-msg send ${idOf(r.member)} "…"`}`;
-const takenWords = (r) => [`${r.name}: ${r.took.map((a) => `manage:${a}`).join(', ')} ${r.pass ? 'is not to be passed on any more' : `is taken back${r.over ? ` over ${r.over.map((n) => (n === 'own' ? 'whom it opens itself' : quoted(n))).join(', ')}` : ''}`}`,
+const takenWords = (r) => [`${r.name}: ${r.took.map((a) => `manage:${a}`).join(', ')} ${r.pass ? (list(r.still).length ? 'is not passed on by that word any more' : 'is not to be passed on any more') : `is taken back${r.over ? ` over ${r.over.map((n) => (n === 'own' ? 'whom it opens itself' : quoted(n))).join(', ')}` : ''}`}`,
   list(r.still).length ? `it may still ${mayWords(r.still, { names: quoted })}` : null, list(r.fell).length ? `with it went what others had by it: ${r.fell.map(quoted).join(', ')}` : null].filter(Boolean).join('\n  ');
 const idOf = (key) => String(key || '').slice(String(key || '').indexOf(':') + 1);
 /** what an act that was done answers */

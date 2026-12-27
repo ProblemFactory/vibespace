@@ -4,46 +4,48 @@
 // A team has two roles, the lead and its members, and no layers. Managing is a set of single rights (src/team-record.js ACTS), each given to any member over whom it says. So the
 // rights are a graph, circles included: two may manage each other.
 //   A RIGHT STANDS WHILE A ROAD LEADS BACK TO ITS SOURCE. The source is whoever leads now. From there every row is followed that was given by one who has the right AND may pass it on.
-//     Whoever is not reached has nothing: two who gave a right to each other hold up nothing, and what was given on a right that is gone is gone with it, with nothing to clean up.
-//   ALONG A ROAD THE REACH ONLY GETS SMALLER: a row gives what it says of what its giver may pass on, and no more. Two roads to one member add up.
+//     Whoever is not reached has nothing: two who gave a right to each other hold up nothing, and what was given on a right that is gone is gone with it at once. Its row goes with the next write of the groups (`pruned`), so nothing wakes when that right is given again.
+//   ALONG A ROAD THE REACH ONLY GETS SMALLER: a row gives what it says of what its giver may pass on, and no more. Two roads to one member add up. What was given over the whole team goes on over its giver too: the lead said the whole team.
 //   NOBODY ACTS ON THE LEAD, AND NOBODY ON ITSELF. Who leads is the person's word alone.
 //   WHAT THE LEAD GIVES IS GIVEN FROM ITS PLACE (`by` null, and what the person gives on the page too): with another lead it stands. What a member gave hangs on that member.
 //   WHO IS NOT IN THE TEAM has no right in it, gave none and is no target: the group's list decides (`here`).
 // Every verb asks this at its call and once more behind each wait: a right may have gone meanwhile.
 // `team` = the record as src/task-groups.js ledOf answers it; `here` = the group's own list. What a member may USE is not asked here.
 const { sameConversation } = require('./task-membership.js');
-const { ACTS, TO_NOBODY, TO_GIVE, OWN } = require('./team-record.js');
+const TR = require('./team-record.js'), { ACTS, TO_NOBODY, TO_GIVE, OWN } = TR;
 
 const free = (act) => TO_NOBODY.includes(act);
 const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
 /** what an act is called in a refusal */
 const DOES = Object.freeze({ open: 'open members', end: 'stop, bring back or archive', set: 'change the model, the effort or the mode of', give: 'give rights to or take them from', context: 'say what is told to', words: 'rewrite the words about', counts: 'see how much is said with', report: 'speak first to the user' });
 
-/** EVERYBODY'S RIGHTS AS THEY STAND → { lead, at(key), has(key, act) → { over: [members], pass: [members] } | null, rowsOf(key) }. an act done to nobody (TO_NOBODY) has an empty `over`, and `pass` true or false */
+/** EVERYBODY'S RIGHTS AS THEY STAND → { lead, at(key), has(key, act) → { over: [members], pass: [members] } | null, rowsOf(key), goesOn(key, act) }. an act done to nobody (TO_NOBODY) has an empty `over`, and `pass` true or false */
 function standing(team, here = []) {
   const at = (k) => (typeof k === 'string' && k ? here.find((x) => sameConversation(x, k)) || null : null), lead = team ? at(team.lead) : null, held = new Map(), rows = new Map(), given = [];
   const all = here.filter((k) => k !== lead), opened = new Map();
   for (const m of team ? team.members : []) { const k = at(m.key), by = at(m.by); if (k && by && k !== lead) opened.set(by, [...(opened.get(by) || []), k]); }
   for (const r of team ? team.manage : []) {
-    const by = r.by === null ? lead : at(r.by), to = at(r.to); if (!by || !to || to === lead) continue;
+    const by = r.by === null ? lead : at(r.by), to = at(r.to); if (!to || to === lead || (r.by !== null && !by)) continue;   // (while nobody leads a row from the lead's place stands in the record, and gives nothing: nobody holds what it hangs on)
     const over = free(r.act) ? [] : r.over === 'team' ? all : r.over.flatMap((k) => (k === OWN ? opened.get(to) || [] : [at(k)])).filter((k) => k && k !== lead), id = `${by} ${r.act}`;
-    rows.set(id, [...(rows.get(id) || []), { to, act: r.act, over, pass: r.pass }]); given.push({ to, id, over, row: r });
+    rows.set(id, [...(rows.get(id) || []), { to, act: r.act, over, pass: r.pass, all: r.over === 'team' }]); given.push({ to, id, over, row: r });
   }
-  /** `key` has `act` over these, and may pass it on over those → did that add anything to what it may pass on */
-  const add = (key, act, over, pass, mayPass) => {
-    const id = `${key} ${act}`, h = held.get(id) || { over: new Set(), pass: new Set(), passes: false }, was = h.pass.size + (h.passes ? 1 : 0);
-    for (const k of over) h.over.add(k); for (const k of pass) h.pass.add(k); h.passes = h.passes || mayPass; held.set(id, h);
-    return h.pass.size + (h.passes ? 1 : 0) > was;
+  /** `key` has `act` over these, and may pass it on over those; `wide`: over the whole team, whoever comes → did that add anything to what it may pass on */
+  const add = (key, act, over, pass, mayPass, wide) => {
+    const id = `${key} ${act}`, h = held.get(id) || { over: new Set(), pass: new Set(), passes: false, wide: false }, size = () => h.pass.size + (h.passes ? 1 : 0) + (h.wide ? 1 : 0), was = size();
+    for (const k of over) h.over.add(k); for (const k of pass) h.pass.add(k); h.passes = h.passes || mayPass; h.wide = h.wide || (mayPass && wide); held.set(id, h);
+    return size() > was;
   };
   // the flood: only what somebody may pass on goes further, and it goes again only when it grew, so a circle ends
-  const next = lead ? ACTS.map((act) => { add(lead, act, all, all, true); return `${lead} ${act}`; }) : [];
+  const next = lead ? ACTS.map((act) => { add(lead, act, all, all, true, true); return `${lead} ${act}`; }) : [];
   while (next.length) {
     const id = next.shift(), from = held.get(id);
-    for (const r of rows.get(id) || []) { const reach = r.over.filter((k) => from.pass.has(k)); if (add(r.to, r.act, reach, r.pass ? reach : [], r.pass)) next.push(`${r.to} ${r.act}`); }
+    for (const r of rows.get(id) || []) { const reach = r.over.filter((k) => from.pass.has(k)); if (add(r.to, r.act, reach, r.pass ? reach : [], r.pass, r.all && from.wide)) next.push(`${r.to} ${r.act}`); }
   }
   /** the rows by which `key` has what it has, each with what it comes to now: `now` = whom it reaches, `stands` = its giver has that right to pass on still */
   const rowsOf = (key) => { const k = at(key); return given.filter((g) => g.to === k).map(({ id, over, row }) => { const from = held.get(id), now = from ? here.filter((x) => x !== k && over.includes(x) && from.pass.has(x)) : []; return { act: row.act, over: row.over, pass: row.pass, by: row.by, at: row.at, now, stands: !!from && (free(row.act) ? from.passes : now.length > 0 || from.pass.size > 0) }; }); };
-  return { lead, at, rowsOf, has: (key, act) => { const k = at(key), h = k && held.get(`${k} ${act}`); return !h || (!free(act) && !h.over.size) ? null : { over: here.filter((x) => h.over.has(x)), pass: free(act) ? h.passes : here.filter((x) => h.pass.has(x)) }; } };
+  /** may `key` pass `act` on → { over: [members], wide } | null. That it reaches nobody at this moment is no No */
+  const goesOn = (key, act) => { const k = at(key), h = k && held.get(`${k} ${act}`); return h && h.passes ? { over: here.filter((x) => h.pass.has(x)), wide: h.wide } : null; };
+  return { lead, at, rowsOf, goesOn, has: (key, act) => { const k = at(key), h = k && held.get(`${k} ${act}`); return !h || (!free(act) && !h.over.size) ? null : { over: here.filter((x) => h.over.has(x)), pass: free(act) ? h.passes : here.filter((x) => h.pass.has(x)) }; } };
 }
 
 /** THE VERDICT. `act` one of ACTS, `by` who asks, `on` the member it is about (none for an act done to nobody) → { ok: true } | a refusal by name, with whom to ask */
@@ -79,11 +81,13 @@ function mayPass(team, here, { act, by = null, to, over = [], person = false } =
     names = []; for (const k of over) { const x = k === OWN ? OWN : s.at(k); if (!x) return no('no_member', 'one of those is not in this team'); if (x === s.lead) return no('on_lead', 'nobody acts on whoever leads the team: that one is the person\'s'); if (x === on) return no('over_itself', 'nobody acts on itself, so no right is given over the one that gets it'); if (!names.includes(x)) names.push(x); }
     if (!names.length) return no('over_missing', 'say over whom');
   }
-  if (person || who === s.lead) return { ok: true, by: null, over: names };
-  const h = s.has(who, act); if (!h) return no('no_right', `this conversation has no right to ${DOES[act]}${free(act) ? ' in this team' : ' anybody here'}, so it cannot give it: ask its lead`, { ask: s.lead });
+  if (person || who === s.lead) return { ok: true, by: null, over: names };   // (…`bound`, of what a member gives: it reaches no further than the ones it has now)
+  const h = s.has(who, act), on1 = s.goesOn(who, act); if (!h && on1) return no('not_to_pass_on', 'it may pass that on, and has it over nobody so far', { ask: s.lead }); if (!h) return no('no_right', `this conversation has no right to ${DOES[act]}${free(act) ? ' in this team' : ' anybody here'}, so it cannot give it: ask its lead`, { ask: s.lead });
   if (free(act) ? !h.pass : !h.pass.length) return no('not_to_pass_on', `this conversation may ${DOES[act]}${free(act) ? '' : ' members'} and may not pass that on: ask its lead`, { ask: s.lead });
   const beyond = Array.isArray(names) && !free(act) ? names.filter((k) => k !== OWN && !h.pass.includes(k)) : []; if (beyond.length) return no('not_to_pass_on', 'it may not pass that on over', { ask: s.lead, beyond });
-  return { ok: true, by: who, over: names };
+  // over whom that member opens itself: whoever has it over names alone gives it over those of them that are there now, never over the ones to come
+  if (names.includes(OWN) && !on1.wide && names.length === 1 && !team.members.some((m) => s.at(m.by) === on && h.pass.includes(s.at(m.key)))) return no('not_to_pass_on', 'it may pass that on over some by name, and whom that member opens itself is none of them', { ask: s.lead });
+  return { ok: true, by: who, over: names, ...(names.includes(OWN) && !on1.wide ? { bound: true } : {}) };
 }
 /** WHOSE ROWS MAY IT TAKE FROM THAT MEMBER? Its own. By the right to `give` over that member, what any member gave it. Whoever leads, and the person: every one. What was given from the lead's place a member does not take → { ok: true, mine(by) } | a refusal */
 function mayTake(team, here, { by = null, from, person = false } = {}) {
@@ -95,7 +99,18 @@ function mayTake(team, here, { by = null, from, person = false } = {}) {
 }
 /** WHAT ONE MEMBER MAY DO, for `show` and for the page → [{ act, over: [members], pass }], whom it may act on alone. `pass` = the ones it may pass that right on over */
 function rightsOf(team, here, key) { const s = standing(team, here); return ACTS.map((act) => ({ act, ...s.has(key, act) })).filter((r) => r.over).map((r) => ({ ...r, over: r.over.filter((k) => k !== s.at(key)) })).filter((r) => free(r.act) || r.over.length); }
+/** WHAT HUNG ON A RIGHT THAT IS GONE GOES WITH IT, and does not wake when its giver is given that right again: of a team's record as it is stored (`raw`), the rows of members are left out whose giver may not pass that right on any more, and
+ *  in the others the names that it may not pass it on over. While nobody leads nothing can be said of any right, and all of it stays → raw, or a new one */
+function pruned(raw, here) {
+  const list = raw && Array.isArray(raw.manage) ? raw.manage : [], given = (r) => !!r && typeof r === 'object' && r.by !== null; if (!list.some(given)) return raw;
+  const s = standing(TR.read(raw, here), here); if (!s.lead) return raw; let moved = false;
+  const next = list.flatMap((r) => {
+    const row = given(r) ? TR.manageRow(r) : null; if (!row) return [r]; const all = [r], on = s.goesOn(row.by, row.act); if (!on) { moved = true; return []; }
+    if (free(row.act) || row.over === 'team') return all; const left = row.over.filter((k) => k === OWN || on.over.includes(s.at(k))); if (left.length === row.over.length) return all; moved = true; return left.length ? [{ ...r, over: left }] : [];
+  });
+  return moved ? { ...raw, manage: next } : raw;
+}
 /** WHO MAY DO THIS TO THAT MEMBER → [members], the lead among them */
 function whoMay(team, here, act, on) { const s = standing(team, here), to = s.at(on); return !to || to === s.lead ? [] : here.filter((k) => k !== to && ((s.has(k, act) || {}).over || []).includes(to)); }
 
-module.exports = { DOES, standing, may, shares, mayPass, mayTake, rightsOf, whoMay };
+module.exports = { DOES, standing, may, shares, mayPass, mayTake, rightsOf, pruned, whoMay };

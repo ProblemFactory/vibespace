@@ -139,11 +139,17 @@ const mayShare = (raw, key) => { const l = isObj(raw) ? raw.notFor : undefined; 
 /** a new team's record: nobody leads it yet. `limits`: as limitsPlan answered them */
 const fresh = ({ limits = null, making = true } = {}) => ({ lead: null, ...(limits ? { limits } : {}), members: [], ...(making ? { making: true } : {}) });
 const over = (raw) => (isObj(raw) ? raw : {});
-/** who leads from now on, or nobody (null). What it was given before goes: whoever led and leads no more has what the next lead gives, not what stood there once. So does what was kept from it: the lead has all the team has */
+/** a list of `manage` in which no row names those that `out` says yes to; a row that named nobody else goes. OWN and the whole team name nobody */
+function manageWithout(list, out) {
+  let moved = false; const next = list.flatMap((r) => { if (!isObj(r) || !Array.isArray(r.over) || !r.over.some((k) => k !== OWN && keyOk(k) && out(k))) return [r]; moved = true; const left = r.over.filter((k) => k === OWN || !keyOk(k) || !out(k)); return left.length ? [{ ...r, over: left }] : []; });
+  return moved ? next : list;
+}
+/** who leads from now on, or nobody (null). What it was given before goes: whoever led and leads no more has what the next lead gives, not what stood there once. So does what was kept from it: the lead has all the team has. Nobody acts on whoever leads, so no row names it either: once it is a member again nobody has a right over it by a word of before */
 function withLead(raw, key) {
   if ((over(raw).lead || null) === (key || null) && isObj(raw)) return raw;
   const mine = (f) => (r) => isObj(r) && keyOk(r[f]) && !!key && sameConversation(r[f], key), without = (list, f) => { const l = over(raw)[list]; return Array.isArray(l) && l.some(mine(f)) ? { [list]: l.filter((r) => !mine(f)(r)) } : {}; };
-  return { ...over(raw), lead: key || null, ...without('manage', 'to'), ...without('notFor', 'key') };
+  const its = without('manage', 'to').manage || over(raw).manage, free = key && Array.isArray(its) ? manageWithout(its, (k) => sameConversation(k, key)) : its;
+  return { ...over(raw), lead: key || null, ...(free !== over(raw).manage ? { manage: free } : {}), ...without('notFor', 'key') };
 }
 const withLimits = (raw, limits) => ({ ...over(raw), limits });
 /** the team is whole: its lead is there */
@@ -254,9 +260,11 @@ function movedOn(raw, from, to, at = 0) {
   const next = withMember(kept.length ? { ...along, notFor: [...along.notFor, ...kept] } : along, from, { for: had ? had.for : '', goneOn: to }, at), due = rows(follows, followRow).map((d) => (sameConversation(d.to, here) ? { ...d, to } : d)).filter((d) => !sameConversation(d.from, d.to));
   return { ...(next.members.some((r) => isObj(r) && r.key === to && r.goneOn) ? withMember(next, to, { goneOn: null }) : next), follows: [...due, { from: here, to, owed: 'all', at }] };   // (one that had given its place away before has one again)
 }
+/** A CONVERSATION IS PUT AWAY WHILE ITS PROGRAM STILL RUNS: it stays on the list until that ends, and manages nobody from now on; what it had given goes with it */
+const managesNoMore = (raw, key) => { const list = over(raw).manage, its = (r) => isObj(r) && [r.to, r.by].some((k) => keyOk(k) && sameConversation(k, key)); return Array.isArray(list) && list.some(its) ? { ...raw, manage: list.filter((r) => !its(r)) } : raw; };
 /** WHO TAKES A PLACE: `sessions` = the group's list; `runs(key)` = does it run now. The lead takes none; one whose place went on with its window takes one only while it runs → [key] */
 const takesPlace = (raw, sessions, runs = () => false) => { const r = read(raw, sessions), gone = new Set(r.members.filter((m) => m.goneOn).map((m) => conversationOf(m.key))); return (Array.isArray(sessions) ? sessions : []).filter((k) => !(r.lead && sameConversation(k, r.lead)) && (!gone.has(conversationOf(k)) || runs(k))); };
-/** WHAT HOLDS AT EVERY WRITE OF THE GROUPS, whichever road it takes: whoever left the list leads no more and manages nobody, and what it had given to manage is gone, so that coming back gives nothing back; and the rows have an end: past it
+/** WHAT HOLDS AT EVERY WRITE OF THE GROUPS, whichever road it takes: whoever left the list leads no more and manages nobody, what it had given to manage is gone, and no row names it, so that coming back gives nothing back, to it or over it; and the rows have an end: past it
  *  those who left go first, the oldest of them, and never one that is here */
 function kept(raw, sessions) {
   if (!isObj(raw)) return raw;
@@ -264,7 +272,9 @@ function kept(raw, sessions) {
   const stays = (r) => !isObj(r) || !keyOk(r.to) || (onList(sessions, r.to) && (!keyOk(r.by) || onList(sessions, r.by))); if (Array.isArray(raw.manage) && !raw.manage.every(stays)) next = { ...next, manage: raw.manage.filter(stays) };
   // …and what one that left keeps from another is the lead's word from then on: nobody is told to ask somebody who is not here
   const theirs = (r) => isObj(r) && keyOk(r.by) && !onList(sessions, r.by); if (Array.isArray(raw.notFor) && raw.notFor.some(theirs)) next = { ...next, notFor: raw.notFor.map((r) => (theirs(r) ? { ...r, by: null } : r)) };
-  const list = Array.isArray(raw.members) ? raw.members : [], many = list.length - ROWS_MAX;
+  if (Array.isArray(next.manage) && next.manage.some((r) => isObj(r) && Array.isArray(r.over) && r.over.length)) { const here = new Set((Array.isArray(sessions) ? sessions : []).map((k) => conversationOf(k) || k)), named = manageWithout(next.manage, (k) => !here.has(conversationOf(k) || k)); if (named !== next.manage) next = { ...next, manage: named }; }
+  const own = (r) => isObj(r) && keyOk(r.key) && keyOk(r.by) && !onList(sessions, r.key); if (Array.isArray(raw.members) && raw.members.some(own)) next = { ...next, members: raw.members.map((r) => (own(r) ? { ...r, by: null } : r)) };   // (…nor is it one that somebody «opened itself»: whoever brings it back does that)
+  const list = Array.isArray(next.members) ? next.members : [], many = list.length - ROWS_MAX;
   if (many > 0) { const gone = new Set(list.filter((r) => !isObj(r) || !keyOk(r.key) || !onList(sessions, r.key)).sort((a, b) => (Number(a && a.at) || 0) - (Number(b && b.at) || 0)).slice(0, many)); if (gone.size) next = { ...next, members: list.filter((r) => !gone.has(r)) }; }
   if (notsFull(next)) { const here = next.notFor.filter((r) => isObj(r) && keyOk(r.key) && onList(sessions, r.key)); if (here.length < next.notFor.length) next = { ...next, notFor: here }; }   // (what was said of those who left, once the list is full)
   return next;
@@ -317,4 +327,4 @@ const REFUSALS = Object.freeze({
   team_no_parent: '«{team}» is a team: nothing is put under it. Put the team into a Task Group instead',
 });
 
-module.exports = { MOST, ALONE, EFFORTS, ACCOUNTS, MODELS_BY, ACTS, TO_NOBODY, TO_GIVE, OWN, ROWS_MAX, WORDS_MAX, NAMED, REFUSALS, teamsOpen, NOTS_MAX, MANAGE_MAX, isTeam, read, thingsKept, mayShare, notsFull, withNot, withoutNot, manageRoom, passClash, withManage, withoutManage, withRights, rightsFacts, agentRow, agentLimits, limitsOf, limitsPlan, limitsFacts, fresh, withLead, withLimits, whole, withFolder, withoutFolder, sawSettings, withSettings, withoutSettings, withMember, renamed, thingRenamed, sharesLeft, followed, movedOn, takesPlace, kept, fromOutside, fromOld, hasOld, laid };
+module.exports = { MOST, ALONE, EFFORTS, ACCOUNTS, MODELS_BY, ACTS, TO_NOBODY, TO_GIVE, OWN, ROWS_MAX, WORDS_MAX, NAMED, REFUSALS, teamsOpen, NOTS_MAX, MANAGE_MAX, isTeam, read, thingsKept, mayShare, notsFull, withNot, withoutNot, manageRoom, passClash, withManage, withoutManage, withRights, rightsFacts, manageRow, agentRow, agentLimits, limitsOf, limitsPlan, limitsFacts, fresh, withLead, withLimits, whole, withFolder, withoutFolder, sawSettings, withSettings, withoutSettings, withMember, renamed, thingRenamed, sharesLeft, followed, movedOn, managesNoMore, takesPlace, kept, fromOutside, fromOld, hasOld, laid };

@@ -5448,6 +5448,7 @@ label.mounts-conf-row { display: flex; flex-direction: row; align-items: center;
 .team-r-tick:last-child { margin-left: auto; }
 .team-r-tick input { accent-color: var(--accent); width: 14px; height: 14px; margin: 0; flex: none; }
 .team-r-none { color: var(--yellow, #e5c07b); }
+.team-r-now { grid-column: 1 / -1; color: var(--yellow, #e5c07b); overflow-wrap: anywhere; }
 .team-r-by { margin-top: 12px; font-size: 12px; }
 .team-r-by > span { font-size: 11px; font-weight: 500; color: var(--text-secondary); }
 .team-r-by > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; padding: 4px 0; overflow-wrap: anywhere; }

@@ -110,8 +110,10 @@ vibespace-team take "Web page" manage:end --over "Prices"
   else names or ids with commas between them. `open` and `report` need none.
 - **`--pass`: it may give that right on, over the same ones and no others.** Without it the right ends there (`not_to_pass_on`).
 - Nobody gives what it has not got, and nobody has a right over the lead or over itself.
-- **What is taken back is gone for whoever had it by that one too**, and the answer names them. Two who gave a right to each
-  other hold up nothing. When another one leads, what was given from the lead's place stands, and what a member gave hangs on that member.
+- **What is taken back is gone for whoever had it by that one too**, and the answer names them. It does not come back by itself
+  when that one is given the right again. Two who gave a right to each other hold up nothing. When another one leads, what was given
+  from the lead's place stands, and what a member gave hangs on that member.
+- Whoever leaves the team or is archived has no right in it, and nobody has one over it by name; coming back gives nothing back.
 - `give` adds to what it has; `take manage:<right>` takes that right back whole, `--over` over some alone, `--pass` only that it
   may be given on, and `take manage` all of it. You take back what you gave; the lead takes back anything.
 - Whether a right may be given on is said once for all of it: over some with `--pass` and over others without is refused
