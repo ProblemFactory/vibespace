@@ -951,6 +951,7 @@ class MessageManager extends MessageWindow {
    *  (src/message-window.js, the road of every page and every attach rebuild) close the same way: a transcript that ENDED on a
    *  rewind's row stands (its pending cut flushed — the async road left it unmarked), then any trailing streaming text */
   _finishHistory() {
+    if (this._follow) { this._rewindMoments = null; this.restFile(false); return; }   // a file that is followed goes on from here (followFile)
     if (this._pendingRowCut) this._flushRowCut(false); // the transcript ended on a rewind's row: it stands
     this._rewindMoments = null;   // r15689: the records' presses live only while a conversion runs
     this._fedUuids = null; this._farCuts = null;   // r9410 / r9424: the fed records' ids and the far cuts made live only while a conversion runs (after its last flush)
@@ -981,12 +982,40 @@ class MessageManager extends MessageWindow {
     try { this._processMessage(raw, false); } finally { this._replayAt = null; this._live = wasLive; } // r2 m8: inside a conversion it stays false
   }
 
+  // ── A FILE FOLLOWED AS IT GROWS (row B-1c52, 主开发 r18332 / r18337) ⇒ kb-file-structure «THE CARDS OF A LIVE TERMINAL» ──
+  // Its rows are TOLD as live ones are, an op for each change, and MEANT as a history's (`_heardNow`): after every row the cards the ops leave are the very cards a history of the same rows makes.
+  // What a history does at its end is done here at each rest, and taken up again by the next row: words that go on in an open answer, the chain a rewind is read off, the ids of what was read.
+  /** …said to the manager before the conversion its rows go on from */
+  followFile() { this._follow = { first: null, open: null, cut: false, shut: null }; }
+  /** One row more. → null, or the word for why no op can say what a history of these rows makes of it: the list is to be drawn anew. `again`: the record stands in the file twice, or was said before the
+   *  first of the list (what a compaction writes a second time) · `healed`: the program takes a rewind's row back that this list took for one */
+  followRow(raw) {
+    const f = this._follow;
+    if (!f || !raw || typeof raw !== 'object') return null;
+    if ((typeof raw.uuid === 'string' && this._fedUuids && this._fedUuids.has(raw.uuid)) || (f.first && typeof raw.timestamp === 'string' && raw.timestamp < f.first)) return 'again';
+    if (f.cut && raw.type === 'last-prompt' && raw.explicit === true && raw.rewound !== true && !saysNoLeaf(raw)) return 'healed';
+    f.cut = false;
+    if (f.open) { f.open.status = 'streaming'; this._openText = f.open; f.open = null; }   // a history has it open still: the next words may be its own
+    try { this._processMessage(raw, true); } catch (e) { console.error('[normalizer] a row of a followed file was skipped:', (e && (e.code || e.name)) || 'error'); }
+    return null;
+  }
+  /** The file is at its end for now: said is what a history of it says at its end */
+  restFile(emit = true) {
+    const f = this._follow;
+    if (!f) return;
+    if (this._pendingRowCut) { this._flushRowCut(emit); f.cut = true; }
+    f.open = this._openText || f.open;
+    this._finalizeStreaming(emit);
+  }
+  /** Is a record heard as it happens, so that its time is now? Not one read off a file, told or not */
+  _heardNow(emit) { return !!emit && !this._follow; }
+
   /** The instant a task record says its task is alive: now on the live stream
    *  (`emit`), the record's own arrival on a replay, and UNKNOWN (0 ⇒ no stamp)
    *  in a history conversion — the rebuild converts the wrapper's surviving
    *  stdout ring too, whose task records carry no arrival time and may be days
    *  old (an idle session's ring is never overwritten). */
-  _taskRecordAt(emit) { return this._replayAt != null ? this._replayAt : (emit ? Date.now() : 0); }
+  _taskRecordAt(emit) { return this._replayAt != null ? this._replayAt : (this._heardNow(emit) ? Date.now() : 0); }
 
   /** ONE record into cards (MessageWindow's processLive / convertHistoryAsync). */
   _feedRecord(claudeMsg, emit) { this._processMessage(claudeMsg, emit); if (emit) this._turnFact(claudeMsg); }
@@ -1062,6 +1091,7 @@ class MessageManager extends MessageWindow {
     if (this._pendingRowCut) this._flushRowCut(emit);
     this._finalizeStreaming(emit);
     if (this._listFacts) this._listFacts.shut = this._lastPlaced() || null;
+    if (this._follow) this._follow.shut = this._lastPlaced() || null;   // …and the next row of the file is read behind it still
     this._tipUuid = over.tip; if (over.turn) this._tipTurnUuid = over.turn;
     if (over.rows && this._chain) for (const r of over.rows) this._chain.read(r, { again: true, tail: this._isTail() });   // a record's last place in the file is where a later row hangs on it
   }
@@ -1123,7 +1153,8 @@ class MessageManager extends MessageWindow {
     // 主开发 r9410: THE RECORDS THIS VIEW WAS FED — a tail resident's conversion (recordsFromStart false, no op said) keeps the ids of the
     // records it feeds while it runs, so a cut's anchor on a record IN this view that makes no card is never taken for one before it
     // (about 100 bytes a record: the uuid's 36-character string and the set's slot; dropped at the conversion's end, _finishHistory)
-    if (!emit && this.recordsFromStart === false && raw && typeof raw.uuid === 'string') (this._fedUuids || (this._fedUuids = new Set())).add(raw.uuid);
+    if (((!emit && this.recordsFromStart === false) || this._follow) && raw && typeof raw.uuid === 'string') (this._fedUuids || (this._fedUuids = new Set())).add(raw.uuid);
+    if (this._follow && !this._follow.first && raw && typeof raw.timestamp === 'string') this._follow.first = raw.timestamp;
     { const over = this._listFacts ? this._listFacts.behind.get(raw) : null; if (over) this._passedOver(over, emit); }
     if (this._listFacts && this._listFacts.apart && this._listFacts.apart.has(raw)) this._finalizeStreaming(emit);   // the output ring's, behind a record it did not follow (listFacts `apart`): that answer is whole
     this._currentUuid = raw.uuid || null; // JSONL record uuid — needed for fork-from-here (--resume-session-at)
@@ -1282,7 +1313,7 @@ class MessageManager extends MessageWindow {
   _recordTs(raw, emit) {
     if (raw.timestamp) return (this._stampTs = new Date(raw.timestamp).getTime());
     const press = this.rewindMoment(raw), rewinds = raw.type === 'last-prompt' || (raw.type === 'control_response' && String(raw.response && raw.response.request_id).startsWith(REWIND_REQUEST_PREFIX));
-    return (press ? press.at : rewinds && !emit ? this._stampTs : 0) || Date.now();
+    return (press ? press.at : rewinds && !this._heardNow(emit) ? this._stampTs : 0) || Date.now();
   }
   /** where the presses' messages stand, one look over the cards for a whole settle: {at, slot = the place of the message taken back (Infinity: none that was)}; one
    *  that lies before this view is at -1, where the rewind's own line says so */
@@ -2108,7 +2139,7 @@ class MessageManager extends MessageWindow {
     delete ti.waits;
     if (closedBy) ti.closedBy = closedBy;
     if (!(Number(ti.endedAt) > 0)) {
-      const at = this._replayAt != null ? this._replayAt : (emit ? Date.now() : this._currentTs);
+      const at = this._replayAt != null ? this._replayAt : (this._heardNow(emit) ? Date.now() : this._currentTs);
       if (Number(at) > 0) ti.endedAt = Number(at);
     }
     if (emit) this._emit({ op: 'edit', id: m.id, fields: { taskInfo: ti } });
@@ -2817,7 +2848,7 @@ class MessageManager extends MessageWindow {
         && normalizedContent.every(b => b.type === 'image');
       if (isPageImages) {
         const last = this._lastPlaced(); // lane midturn-order: never an afloat message
-        if (last && last.imageAttachment && !(this._listFacts && this._listFacts.shut === last)) {
+        if (last && last.imageAttachment && !(this._listFacts && this._listFacts.shut === last) && !(this._follow && this._follow.shut === last)) {
           this._noteFold?.(last);   // E4: the page that draws the card takes this record's pictures too; the page below draws none for them (主开发 r16782)
           last.content = last.content.concat(normalizedContent);
           if (emit) this._emit({ op: 'edit', id: last.id, fields: { content: last.content, status: 'complete' } });
@@ -3171,7 +3202,7 @@ class MessageManager extends MessageWindow {
   _noteOutcomeDrift(text, emit) {
     const head = outcomeHead(text);
     if (!head || permissionOutcome(text, true).row) return;
-    if (!emit) { (this._outcomeDriftStash || (this._outcomeDriftStash = new Set())).add(head); return; }
+    if (!this._heardNow(emit)) { (this._outcomeDriftStash || (this._outcomeDriftStash = new Set())).add(head); return; }
     this._raiseOutcomeDrift(head, true);
   }
   _raiseOutcomeDrift(head, emit) {

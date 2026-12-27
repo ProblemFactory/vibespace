@@ -424,6 +424,7 @@ const I_RECV = {
   'src/sync-store.js|e': ['error', 'row B-cf46: what waited for a store to read, and failed — the journal names the error by its CODE, else its class NAME, else «error», never its message'],
   'src/server/read-once-file.js|e': ['error', '主开发 r16307 (lane lg-vault-file): a look for the lines a file holds twice that failed — its journal line, once a file, names the error by its CODE, else its class NAME, never its message (it quotes the file\'s path)'],
   'src/message-window.js|e': ['error', '主开发 r16544 (lane lg-vault-file): what a history passed over at its end could not be told — the journal line names the error by its CODE, else its class NAME, never its message'],
+  'src/message-manager.js|e': ['error', 'row B-1c52 (lane bl-storage): a row of a followed transcript whose conversion threw is passed over — the journal line names the error by its CODE, else its class NAME, never its message or the row'],
   'src/server/browser-helpers.js|e': ['error', '主开发 r14958 (C): a helper\'s end the keeper refused — the journal names the error by its CODE, else its class NAME, else «error», never its message (the parent rule ends the handle with its conversation)'],
   'src/server/usage-pool-engine.js|e': ['error','r13008\'s law beside its lines: the take-back write, the lane write and the banner mark catches — the writer\'s storage error by its code'],
   'src/server/usage-pool-engine.js|err': ['error','B-574d (主开发 r15568): a person\'s fallback press asked again at the spend ledger\'s landing, it threw — the error by its code or name'],

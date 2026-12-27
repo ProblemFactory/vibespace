@@ -1288,7 +1288,7 @@ await section('⑩', async () => {
   const noBgFact = copy('producer-fact', ' || !!(ti && ti.backgrounded === true),', ',');
   const [nl, nr] = bindBoth(noBgFact, MessageManager);
   ok(gateOf(eq(nl.A.by, { npm: 3 })) && verdictOf(eq(nr.A.by, { npm: 3 })), 'CONTROL the harness\'s background fact unread (r3\'s view: run_in_background only): the backgrounded helper\'s reads land on the lone npm test, live and rebuilt');
-  const liveEnd = copy('live-end', '      const at = this._replayAt != null ? this._replayAt : (emit ? Date.now() : this._currentTs);', '      const at = this._replayAt != null ? this._replayAt : (emit ? 0 : this._currentTs);', 'src/message-manager.js', MMS);
+  const liveEnd = copy('live-end', '      const at = this._replayAt != null ? this._replayAt : (this._heardNow(emit) ? Date.now() : this._currentTs);', '      const at = this._replayAt != null ? this._replayAt : (this._heardNow(emit) ? 0 : this._currentTs);', 'src/message-manager.js', MMS);
   const [ll, lr] = bindBoth(T, liveEnd.MessageManager);
   ok(gateOf(eq(ll.B, { by: {}, notes: { 'note:turn': 3 }, unbound: 0 })) && verdictOf(eq(lr.B.by, { py: 3 })), 'CONTROL no end written on the live road (r3: only the transcript closer): live the ended helper still lingers — the python script\'s reads go to the note while the rebuilt chat binds them to it');
   const textMark = copy('entered-turn', "      if (m.role !== 'user' || !m.webuiMsgId || ", "      if (m.role !== 'user' || ", 'src/message-manager.js', MMS);
