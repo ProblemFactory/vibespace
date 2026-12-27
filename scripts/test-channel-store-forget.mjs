@@ -7,7 +7,7 @@
 //   ① THE LAW: an account with every kind of local copy, then `await purgeAccount`: nothing of it under msgs/, attachments/ or
 //      its own folder; a second account untouched. RED: the purge that leaves the own folder (the release's).
 //   ② LATE WRITERS after the purge — a picture, a picture's refusal, the people memo, both memos, a message, a side line, a
-//      prepend, an attachment: each makes NOTHING. RED: the picture refusal's guard removed.
+//      prepend, an attachment: each makes NOTHING. RED: the picture refusal's two guards removed.
 //   ③ A STALL in a picture fetch's window (held just before it makes its folder), the purge inside it, then the release: the
 //      fetch makes nothing (its folder not made again). RED: the fetch blind to a purge after its waits.
 //   ④ THE PEOPLE MEMO OWED at the purge (handed to the writer, not written yet): never written. RED: the purge that forgets
@@ -62,7 +62,12 @@ const quiet = { log() {}, info() {}, warn() {}, error() {} };
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'store-forget-'));
 let n = 0;
 const tmp = (tag) => { const d = path.join(ROOT, `${tag}-${n++}`); fs.mkdirSync(d, { recursive: true }); return d; };
+const turns = (ms) => new Promise((z) => setTimeout(z, ms));
+// a wait for the thing itself, bounded (主开发 r18260: no scene here waits by the clock but where NOTHING may happen by itself, ⑥ and ⑧)
+const until = async (yes, ms = 10000) => { for (const end = Date.now() + ms; !yes() && Date.now() < end;) await turns(2); };
 const A = 'slack-a', B = 'slack-b';
+// a picture's refusal of the account is on disk (it goes by a road of its own: its call answers before it is written)
+const refused = (dir, id) => { try { return fs.readdirSync(path.join(dir, id, 'avatars')).some((x) => x.endsWith('.json')); } catch { return false; } };
 // everything of an account under the channels data: its three folders (msgs/<seg>, attachments/<seg>, <seg>/)
 const left = (dir, id) => ['msgs', 'attachments', ''].map((sub) => path.join(dir, sub, id)).filter((p) => fs.existsSync(p)).map((p) => path.relative(dir, p) || '.');
 async function fill(st, w, dir, id) {
@@ -74,6 +79,7 @@ async function fill(st, w, dir, id) {
   st.peopleWrite(id, { self: 'u0', people: { u1: { name: 'One' } } });
   st.searchMemoWrite(id, { v: 1, entries: [] }); st.feedMissWrite(id, { v: 1, rows: [] });
   for (const f of [path.join(dir, id, 'people.json'), path.join(dir, id, 'search-memo.json'), path.join(dir, id, 'feed-misses.json')]) await w.durable(f);
+  await until(() => refused(dir, id));   // no write of the filling is on its way when the scene begins
 }
 // the purge's three-way look (r2943 L5) — the anchor of two red controls
 const LOOK = "    const look = async (q) => { try { await fs.promises.access(q); return 'present'; } catch (e) { const c = e && e.code; return c === 'ENOENT' || c === 'ENOTDIR' ? 'absent' : { code: c || 'error' }; } };";
@@ -106,20 +112,25 @@ async function lateLeg(mod, tag) {
   await o.st.purgeAccount(A);
   const st = o.st;
   await st.avatarPut(A, 'u3', { data: Buffer.from('late'), mime: 'image/png' });
-  st.avatarRefuse(A, 'u4', { code: 'no-picture', until: 9e12 });
+  const taken = st.avatarRefuse(A, 'u4', { code: 'no-picture', until: 9e12 });
   st.peopleWrite(A, { self: 'u0', people: {} });
   st.searchMemoWrite(A, { v: 1, entries: [{ q: 'late', at: 3 }] }); st.feedMissWrite(A, { v: 1, rows: [] });
   await st.appendRecords(A, 'c1', [{ vendorId: 'm9', at: 9, text: 'late' }]);
   await st.appendSide(A, 'c1', [{ msg: 'm9', kind: 'reaction', at: 9, by: 'u1', emoji: 'x' }]);
   await st.prependRecords(A, 'c1', [{ vendorId: 'm0', at: 0, text: 'older' }]);
   await st.attachmentPut(A, 'c1', 'f9', { msg: 'm9', data: Buffer.from('late'), mime: 'text/plain' });
-  await new Promise((z) => setTimeout(z, 300));   // the writer's pace: anything owed would have landed
+  // THE LATE WRITES ARE OVER BY THE FACT: what is owed to the writer is written in this call; a refusal goes by a road of its own, so the
+  // same one of ANOTHER account, asked after this one, is waited for on disk — and this one too where the store says it took it (the red)
+  o.w.flushSync();
+  st.avatarRefuse(B, 'u4', { code: 'no-picture', until: 9e12 });
+  await until(() => refused(dir, B) && (!taken || refused(dir, A)));
+  const witness = refused(dir, B);
   shut(o);
-  return { after: left(dir, A) };
+  return { after: left(dir, A), witness };
 }
 {
   const r = await lateLeg(CS, 'late');
-  ok(r.after.length === 0, `② a picture, a refusal, the people memo, both memos, a message, a side line, a prepend and an attachment after the purge: left ${r.after.join(' ') || 'nothing'}`, r);
+  ok(r.after.length === 0 && r.witness, `② a picture, a refusal, the people memo, both memos, a message, a side line, a prepend and an attachment after the purge: left ${r.after.join(' ') || 'nothing'} (the same refusal of an account not purged is on disk: ${r.witness})`, r);
   const RF = M.load('src/channel-store.js', anchored(anchored(SRC, "  function avatarRefuse(adapterId, author, { code, error = '', until }) {\n    if (goneAccounts.has(adapterId)) return null;   // B-92fc\n", "  function avatarRefuse(adapterId, author, { code, error = '', until }) {\n", 'the refusal blind to a purge'), "    const overtaken = async () => { if (!goneAccounts.has(adapterId)) return false; ", "    const overtaken = async () => { if (true) return false; ", '…and to one that landed while its folder was made'), 'refuse-blind');
   const red = await lateLeg(RF, 'late-red');
   ok(red.after.includes(A), `② RED CONTROL: a picture refusal blind to the purge — left: ${red.after.join(' ')} — the leg above would go red`, red);
@@ -159,7 +170,7 @@ async function owedLeg(mod, tag) {
   const dir = tmp(tag), o = open(mod, dir);
   o.st.peopleWrite(A, { self: 'u0', people: { u1: { name: 'One' } } });   // owed to the writer (paced), not written yet
   await o.st.purgeAccount(A);
-  await new Promise((z) => setTimeout(z, 300));
+  o.w.flushSync();   // what is still owed is written in this call
   shut(o);
   return { after: left(dir, A) };
 }
@@ -195,7 +206,6 @@ async function syncLeg(mod, tag) {
 console.log('⑥ a folder whose removal or LOOK failed: not said done, named, kept in the mark; the next start removes nothing; a press finishes it');
 const markF = (dir) => path.join(dir, 'purge-pending.json');
 const readMark = (dir) => { try { return JSON.parse(fs.readFileSync(markF(dir), 'utf8')); } catch { return null; } };
-const turns = (ms) => new Promise((z) => setTimeout(z, ms));
 async function failLeg(mod, tag, which, how = 'rm') {
   const dir = tmp(tag), o = open(mod, dir);
   await fill(o.st, o.w, dir, A);
@@ -210,7 +220,7 @@ async function failLeg(mod, tag, which, how = 'rm') {
   shut(o);
   // THE NEXT START (L1): nothing removes it by itself — the folder stands, the panel's list shows it
   const o2 = open(mod, dir);
-  await turns(50);   // the cure's start pass ran at the open's next turn (⑧ holds its red)
+  if (mod === CS) await turns(50);   // a window in which nothing may happen: the cure's start pass ran at the open's next turn (⑧ holds its red); the two reds here judge the purge's own word alone
   const afterStart = left(dir, A);
   const listed = o2.st.pendingList().find((x) => x.id === A) || null;
   const again = await o2.st.purgeAccount(A);   // A PRESS («Try again»): the purge once more
@@ -278,7 +288,7 @@ const SLACK = 'slack';
 const READ0 = fs.readFileSync, READP0 = fs.promises.readFile;
 // THE PLACEMENT HOLDS BOTH READS (lane bl-mail, 主开发 r5661): the store hold's ladder re-reads its file by fs.promises.readFile
 // (src/store-hold.js), never by fs.readFileSync — an EIO placed on the start's read alone let the ladder's first retry read the file
-// and lift the hold by itself (the final candidate's hosted first try, ⑩ at load 3.1: the purge outlasted the 150 ms rung).
+// and lift the hold by itself (the final candidate's hosted first try, ⑩ at load 3.1: the purge outlasted the rung, 150 ms then).
 // `placedReads` counts the async reads of the placed file; `syncOnly` is the release's placement (⑩'s control at will)
 let placedReads = 0;
 const restoreRead = () => { fs.readFileSync = READ0; fs.promises.readFile = READP0; };
@@ -288,15 +298,15 @@ const heldOpen = (mod, dir, file, opts = {}) => {   // the start's read of `file
   fs.promises.readFile = function (q, ...x) { if (typeof q === 'string' && path.resolve(q) === file) { placedReads++; if (!opts.syncOnly) return Promise.reject(eio()); } return READP0.call(this, q, ...x); };
   try { const w = SW.create({ log: quiet }); return { w, st: mod.createChannelStore({ dir, log: opts.log || quiet, writer: w, ...(opts.heldRetry ? { heldRetry: opts.heldRetry } : {}) }) }; } finally { if (!opts.keep) restoreRead(); }
 };
-async function heldStartLeg(mod, tag, red = false) {
+async function heldStartLeg(mod, tag, red = '') {   // red: '' a true leg · 'pass' the start pass's · 'list' the blind list's (it answers at once)
   const dir = tmp(tag);
   { const o = open(CS, dir); await fill(o.st, o.w, dir, SLACK); shut(o); }   // a LIVE account «slack»: its record and its local copy
   fs.writeFileSync(path.join(dir, 'adapters.json'), JSON.stringify({ v: 1, adapters: [{ id: SLACK, kind: 'slack', label: 'Slack', enabled: true }] }));
   fs.writeFileSync(markF(dir), JSON.stringify({ v: 1, ids: { [SLACK]: { at: 1, left: ['files'] } } }));   // a removal's remainder, re-added since
   const before = left(dir, SLACK);
   const o = heldOpen(mod, dir, path.join(dir, 'adapters.json'));
-  await turns(200);
-  for (let k = 0; red && k < 100 && left(dir, SLACK).length; k++) await turns(30);   // the red's start pass: its removal lands
+  if (!red) await turns(200);   // the window in which nothing may happen by itself
+  if (red === 'pass') await until(() => !left(dir, SLACK).length);   // the red's start pass: its removal lands
   const afterStart = left(dir, SLACK);
   const held = o.st.adapters.held();
   const listed = o.st.pendingList().some((x) => x.id === SLACK);   // r3021 (6): left off until the records read
@@ -311,9 +321,9 @@ async function heldStartLeg(mod, tag, red = false) {
   ok(r.before.length === 3 && r.held && r.afterStart.length === 3 && !r.listed && r.refused === 'records-held' && r.afterPress.length === 3 && r.marked, `⑧ adapters.json HELD at the start (EIO placed), the mark naming the live account: NOTHING removed by itself (left after the start: ${r.afterStart.join(' ')}); not listed while the records are held (r3021 (6): ${r.listed}); a press refused by name (${r.refused}), nothing touched (${r.afterPress.join(' ')}); the mark kept (${r.marked})`, r);
   const OLD = M.load('src/channel-store.js', anchored(anchored(SRC, "    if (!recordsRead()) { notRemoving(adapterId); return refusedPurge('records-held',", "    if (false) { notRemoving(adapterId); return refusedPurge('records-held',", 'the purge blind to the held records'), '  acctWarmStart();   // B-dfa4 cut 3', "  setTimeout(() => { for (const id of Object.keys(pending.ids)) if (!recordOf(id)) purgeAccount(id).catch(() => { }); }, 0);\n  acctWarmStart();   // B-dfa4 cut 3", 'the start pass (a48ee5788)'), 'start-pass');
   const UNHID = M.load('src/channel-store.js', anchored(SRC, "      if (!recordsRead()) continue;", '', 'the list blind to the held records'), 'list-held');
-  const ru = await heldStartLeg(UNHID, 'held-list-red');
+  const ru = await heldStartLeg(UNHID, 'held-list-red', 'list');
   ok(ru.listed, `⑧ RED CONTROL (r3021 (6)): a list blind to the held records shows the live account as «a removed account» — the leg above would go red`, ru);
-  const red = await heldStartLeg(OLD, 'held-red', true);
+  const red = await heldStartLeg(OLD, 'held-red', 'pass');
   ok(red.afterStart.length === 0, `⑧ RED CONTROL: the cure's start pass (a48ee5788: an id with no record in the held records' empty stand-in purged at the start) — the live account's local copy removed (left: ${red.afterStart.join(' ') || 'nothing'}) — the leg above would go red`, red);
 }
 
@@ -355,7 +365,7 @@ async function markHeldLeg(mod, tag, how, { syncOnly = false, ladder = true } = 
   fs.writeFileSync(markF(dir), bytes);
   // the EIO stays placed through the other account's purge (`keep`); the case below lifts it
   const r0 = placedReads;
-  const o = heldOpen(mod, dir, how === 'eio' ? markF(dir) : path.join(dir, 'no-such-file'), { log: logw, keep: true, syncOnly, heldRetry: { firstMs: 150, maxMs: 300 } });
+  const o = heldOpen(mod, dir, how === 'eio' ? markF(dir) : path.join(dir, 'no-such-file'), { log: logw, keep: true, syncOnly, heldRetry: { firstMs: 40, maxMs: 80 } });
   // r5661: the purge comes AFTER the hold's ladder has re-read the mark once (a fact, polled under a counted ceiling, red by name) — so
   // the leg judges a hold that outlived its own retry, whatever the runner's clock; the release's placement (syncOnly) lifts there
   if (how === 'eio' && ladder) {
@@ -377,8 +387,8 @@ async function markHeldCase(mod, tag, how, opts = {}) {
   const x = await markHeldLeg(mod, tag, how, opts);
   restoreRead();   // the mark reads again from here (the EIO case): its hold lifts by itself
   const after = fs.readFileSync(markF(x.dir), 'utf8');
-  let lifted = false;
-  for (let k = 0; how === 'eio' && k < 100 && !lifted; k++) { lifted = x.o.st.pendingList().some((e) => e.id === A); if (!lifted) await turns(30); }
+  let lifted = false;   // (the red's catch-all loader holds nothing: nothing of it lifts, and nothing is waited for)
+  for (let k = 0; how === 'eio' && opts.ladder !== false && k < 100 && !lifted; k++) { lifted = x.o.st.pendingList().some((e) => e.id === A); if (!lifted) await turns(30); }
   shut(x.o);
   return { same: after === x.bytes, aKept: after.includes(`"${A}"`), began: x.began, done: x.r.done, markUnwritten: x.r.markUnwritten || null, said: x.warns.filter((l) => /purge-pending\.json could not be read/.test(l)).length, otherGone: left(x.dir, B).length === 0, lifted };
 }
@@ -470,10 +480,10 @@ async function inFlightLeg(mod, tag) {
   const w = SW.create({ log: quiet }), st = mod.createChannelStore({ dir, log: logw, writer: w });
   const began = await st.purgeBegin(SLACK, { service: 'Slack', label: 'Work', user: 'ada@example.com' });   // the remove road: the mark first (with the account's name), the record leaves after it
   await st.adapters.update((a) => { const g = a.adapters.find((x) => x.id === 'gmail'); g.lastPass = { at: 1 }; }, { paced: true });   // another account's stamp, in that window
-  await st.adapters.landed(); await turns(50);
+  await st.adapters.landed();
+  const j = await st.joinedOf(SLACK);   // the end of a re-add, where one was read (the red's): its mark is ended by then, its write owed
   await w.durable(markF(dir));
   const mark = readMark(dir);
-  const j = await st.joinedOf(SLACK);
   try { st.close(); } catch { } try { w.stop(); } catch { }
   return { began, kept: !!(mark && mark.ids && mark.ids[SLACK]), name: mark && mark.ids && mark.ids[SLACK] ? mark.ids[SLACK].name : null, said: warns.filter((l) => /added again under its id/.test(l)).length, joined: j };
 }
@@ -507,8 +517,7 @@ async function failAddLeg(mod, tag) {
   try { await st.adapters.update((a) => { a.adapters.push({ id: SLACK, kind: 'slack', label: 'Slack', enabled: true }); }); } catch (e) { threw = (e && e.code) || 'error'; }
   const j = await st.joinedOf(SLACK);
   const listed = st.pendingList().some((x) => x.id === SLACK);   // r3131 (2): the panel's list, built at every broadcast — the record is in memory only
-  await turns(30);
-  failing = false;
+  failing = false;   // whatever ended the mark did so by now (the re-add's end was waited for, the list ends one in its own turn): its write is owed
   await w0.durable(markF(dir));
   const mark = readMark(dir);
   try { st.close(); } catch { } try { w0.stop(); } catch { }

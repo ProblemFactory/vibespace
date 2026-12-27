@@ -43,7 +43,10 @@ const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'push-trim-'));
 let n = 0;
 const tmp = (tag) => { const d = path.join(ROOT, `${tag}-${n++}`); fs.mkdirSync(d, { recursive: true }); return d; };
 const turns = (ms) => new Promise((z) => setTimeout(z, ms));
-// EVERY WAIT IS FOR THE THING ITSELF, bounded: the batch's stamps land first, its trim is asked only after the page was told and its row counted from the log off the loop (B-54e3), so a few ms after the stamps were too few on a slow machine (④'s red counted two of three, once)
+// A BATCH'S TRIM IS ASKED IN THE TURN ITS STAMPS LAND (its first batch counts its row off the loop before it: `trimmed` and ④'s push wait for that one),
+// so the next turn of the loop is the fact — never a few milliseconds (主开发 r18260)
+const turn = () => new Promise((z) => setImmediate(z));
+// EVERY WAIT IS FOR THE THING ITSELF, bounded: the batch's stamps land first, its trim is asked only after the page was told and, at a conversation's first batch, its row counted from the log off the loop (B-54e3), so a few ms after the stamps were too few on a slow machine (④'s red counted two of three, once)
 const until = async (yes) => { for (const end = Date.now() + 10000; !yes() && Date.now() < end;) await turns(2); };
 const redOf = (src, from, run) => (src.includes(from) ? run() : (ok(false, `RED CONTROL: its anchor is not in this tree (${from.slice(0, 60)}…)`), null));
 const T0 = Date.parse('2026-11-24T10:00:00Z');
@@ -64,15 +67,15 @@ async function loopGap(fn) {
   max = Math.max(max, Date.now() - last);
   return max;
 }
-// THE PLACED SLOW READ of one file: the loop's read waits HOLD on the thread (Atomics.wait: asleep, no spin), the pool's read answers
+// THE PLACED SLOW READ of one file (`hold` 0: its reads counted, none held — ⑤ asks only how many there were): the loop's read waits HOLD on the thread (Atomics.wait: asleep, no spin), the pool's read answers
 // HOLD later — the tree's own hold on either road; the pool's road is a whole-file read OR (row B-5ab4 unit 2a) a FileHandle opened
 // to read the log window by window — its open answers HOLD later
-function slowRead(file) {
+function slowRead(file, hold = HOLD) {
   const R0 = fs.readFileSync, P0 = fs.promises.readFile, O0 = fs.promises.open, I = new Int32Array(new SharedArrayBuffer(4));
   let sync = 0, pool = 0;
-  fs.readFileSync = function (q, ...x) { if (path.resolve(String(q)) === file) { sync++; Atomics.wait(I, 0, 0, HOLD); } return R0.call(this, q, ...x); };
-  fs.promises.readFile = async function (q, ...x) { if (path.resolve(String(q)) === file) { pool++; await new Promise((z) => setTimeout(z, HOLD)); } return P0.call(this, q, ...x); };
-  fs.promises.open = async function (q, ...x) { if (path.resolve(String(q)) === file && !/^a/.test(String(x[0]))) {   /* an append's own handle (B-574d) is no read of the log */ pool++; await new Promise((z) => setTimeout(z, HOLD)); } return O0.call(this, q, ...x); };
+  fs.readFileSync = function (q, ...x) { if (path.resolve(String(q)) === file) { sync++; if (hold) Atomics.wait(I, 0, 0, hold); } return R0.call(this, q, ...x); };
+  fs.promises.readFile = async function (q, ...x) { if (path.resolve(String(q)) === file) { pool++; if (hold) await turns(hold); } return P0.call(this, q, ...x); };
+  fs.promises.open = async function (q, ...x) { if (path.resolve(String(q)) === file && !/^a/.test(String(x[0]))) {   /* an append's own handle (B-574d) is no read of the log */ pool++; if (hold) await turns(hold); } return O0.call(this, q, ...x); };
   return { counts: () => ({ sync, pool }), restore: () => { fs.readFileSync = R0; fs.promises.readFile = P0; fs.promises.open = O0; } };
 }
 
@@ -95,7 +98,7 @@ async function world(EM, tag, { retention } = {}) {   // retention: channels.ret
     const rec = WR.toRecord({ adapterId: 'webhook', slug: 'ci', caller: { id: c.id, name: c.name }, value: { text: `deploy ${k}` }, bodyText: JSON.stringify({ text: `deploy ${k}` }), eventId: `${c.id}:k${k}`, at: clock, mapping: { textPath: 'text' } });
     const r = await e.pushInbound('webhook', { kind: 'record', convId: 'ci', eventId: rec.vendorId, record: rec });
     await until(() => lastPush() === clock);
-    await turns(5);
+    await turn();
     return r;
   };
   // the conversation's message log (the store's own path: the one log in its account's folder once a record landed)
@@ -115,7 +118,7 @@ async function batchesLeg(EM, tag, due) {   // due = the trims this engine owes:
   try {
     let stored = 0;
     for (let i = 0; i < 100; i++) { const p = await w.push(); if (p && p.persisted) stored++; }
-    await trimmed(w, due); await turns(5);
+    await trimmed(w, due); await turn();
     r = { stored, trims: w.calls.trim + w.calls.trimAsync, calls: { ...w.calls }, records: w.e.store.readTail('webhook', 'ci', { limit: 500 }).length };
   } finally { off(); w.stop(); }
   return r;
@@ -213,7 +216,7 @@ async function paceLeg(EM, tag) {
     const rec = WR.toRecord({ adapterId: 'webhook', slug: id, caller: { id: c.id, name: c.name }, value: { text: `deploy ${k}` }, bodyText: JSON.stringify({ text: `deploy ${k}` }), eventId: `${c.id}:k${k}`, at: clock, mapping: { textPath: 'text' } });
     const r = await e.pushInbound('webhook', { kind: 'record', convId: id, eventId: rec.vendorId, record: rec });
     await until(() => lastPush(id) === clock && (stamp(id) !== clock || trimmed.slice(asked).includes(id)));   // the batch landed, and where it wrote the stamp, that trim was asked
-    await turns(5);
+    await turn();
     return r;
   };
   const off = quickDebounce(e.PUSH_NOTIFY_DEBOUNCE_MS);
@@ -256,7 +259,7 @@ async function settingLeg(EM, tag, retention) {
     await w.e.store.appendRecords('webhook', 'ci', Array.from({ length: 6 }, (_, i) => oldRec(i)));   // 120 days old: past the 90 days and the 7-day floor
     await w.e.store.index.update(() => { w.e.store.index.entry('webhook', 'ci', { create: false }).trimmedAt = 0; }); w.calls.trimAsync = 0;   // its gate open again
     const file = w.logFile();
-    const slow = slowRead(file);   // every read of the log counted, the loop's and the pool's
+    const slow = slowRead(file, 0);   // every read of the log counted, the loop's and the pool's, none held
     try { w.calls.pending = null; await w.push(); await trimmed(w, 1); } finally { slow.restore(); }
     const left = w.e.store.readTail('webhook', 'ci', { limit: 50 });
     r = { file: !!file, trims: w.calls.trimAsync, reads: slow.counts(), old: left.filter((x) => String(x.vendorId).startsWith('old')).length, total: left.length };
