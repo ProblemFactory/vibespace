@@ -634,13 +634,14 @@ function rememberFiveHour(mem, r5, key, now, marked = false) {
 // ── end of the five-hour owner law ──
 /** THE LAW ASKED FOR ONE PAINT, and the conversation's memory kept → its verdict. B-d67f: WHOSE A WINDOW IS, IS LEARNT FROM WHERE IT WAS HEARD
  *  (`ear`, hear), never from where it is painted. A conversation begun by /clear shows the last one's percents at once, and the link may have
- *  moved in between: taught as this member's window, the other's own refusal was «carried» there, and never written. Heard on another member =
- *  that one's; nobody's = not learnt, but for a program that does not say whose its figures are (`unsaid`): this member's, as ever */
+ *  moved in between: taught as this member's window, the other's own refusal was «carried» there, and never written. Heard on another member,
+ *  or nobody's = NOT LEARNT (a name given to that one would hold this member's own window back, where the two end close together), but for a program
+ *  that does not say whose its figures are (`unsaid`): this member's, as ever */
 function placeFiveHour(fh, rl, key, movedAt, ear) {
   const now = Date.now(), r5 = Number(rl.five_hour.resets_at), v = judgeFiveHour(fh, { key, r5, movedAt, offAt: 0, now });
   if (!v.remember && !v.mark) return v;
   const whose = ear.key || (ear.unsaid ? key : '');
-  if (whose === key || (whose && v.remember)) rememberFiveHour(fh, r5, whose, now, !!v.mark);
+  if (whose === key) rememberFiveHour(fh, r5, whose, now, !!v.mark);
   return v;
 }
 function writeSlotState(f, st, fresh, prev = null) {
@@ -779,7 +780,7 @@ function hear(p, key, stored, since = 0) {
   let file; const held = (id) => storedWindow(file === undefined ? (file = stored()) : file, id);
   const otherWeek = () => { const s = held('7d'); return !!s && !!shown['7d'] && s.reset * 1000 > now && Math.abs(s.reset - shown['7d'][1]) > SAME_WEEK_SEC; };
   const states = (id, by) => { const s = held(id); return !!s && s.reset > 0 && Math.abs(s.reset - shown[id][1]) <= by; };
-  const stated = () => !!shown['5h'] && states('5h', 60) && (!shown['7d'] || states('7d', SAME_WEEK_SEC));
+  const stated = () => !!(shown['5h'] || shown['7d']) && (!shown['5h'] || states('5h', 60)) && (!shown['7d'] || states('7d', SAME_WEEK_SEC));
   if (!e) {
     const grew = !first && grown > 0 && (own === null || (own !== '' && own !== last.own));
     const says = statesCache(p) || !!(last && last.says), mute = here || first ? 0 : (Number(last.mute) || 0) + (grew ? 1 : 0), answer = grew && (here || mute > (says ? 5 : 1));
@@ -787,15 +788,15 @@ function hear(p, key, stored, since = 0) {
     const at = answer ? (asked === null || asked < last.m - ASKED_SLACK_MS ? now : Math.max(asked, Math.min(now, known + 1))) : first ? asked || 0 : !last.t && !t ? now : 0;
     // WHOSE WINDOWS THESE ARE. An answer asked since the link was pointed here: this account's. Else the account the conversation already heard
     // them on, by the week's reset where both state a week (it names an account), else by any window's: after a move, those of the account
-    // before stay its own. Never heard: this account's, but not ('' = nobody's) an answer's asked before the link was pointed here, nor a first
-    // sight's without the program's word, nor a week that is not the one the account has open where this program heard no answer of the
-    // conversation, or none since the link was pointed here. A program that heard no answer of the conversation, and a figure that is not believed:
-    // this account's only where its own reading states these very windows (`stated`), else nobody's. No other account is named by its reading: two
-    // windows may end close together, and the wrong name holds the right one's figure back (B-d67f)
+    // before stay its own, but where this account's own reading states these very windows (`stated`: two weeks may end together). Never heard:
+    // this account's, but not ('' = nobody's) an answer's asked before the link was pointed here, nor a first sight's without the program's
+    // word, nor a week that is not the one the account has open where this program heard no answer of the conversation, or none since the link
+    // was pointed here. What no answer heard here brought, and is not believed (a /clear's first
+    // paint): the account's the conversation already has it under, else this one's only where its own reading states it, else nobody's (B-d67f)
     const alike = (x) => (x.w['7d'] && shown['7d'] ? ['7d'] : ids).some((id) => x.w[id] && x.w[id][1] === shown[id][1]);
     const asks = answer || first, before = asked === null ? first : asked < since, heardOn = list.filter((x) => x.key && alike(x)).map((x) => x.key);
     const alien = () => (!here || since > last.m) && otherWeek();
-    const on = asks && !before ? key : heardOn.length ? (heardOn.includes(key) ? key : heardOn.pop()) : asks || alien() ? '' : key;
+    const on = asks && !before ? key : heardOn.length ? (heardOn.includes(key) || stated() ? key : heardOn.at(-1)) : asks || alien() ? '' : key;
     // ahead of the stored one = heard after it: `from`, or that one's time and a moment where it is later; 0 = not ahead, or not this account's
     const after = (id, from) => {
       if (on !== key) return 0;
@@ -809,7 +810,7 @@ function hear(p, key, stored, since = 0) {
       return last.key === on && shows(last, id) ? last.w[id][2] : here ? after(id, grown ? seen : now) : 0;
     };
     const w = Object.fromEntries(ids.map((id) => [id, [...shown[id], heard(id)]]));
-    e = { t, own, key: here || heardOn.length || Object.values(w).some((x) => x[2]) ? on : stated() ? key : '', m: answer || first ? at : last.m, w, ...(answer ? { ans: 1 } : {}), ...(says ? { says: 1 } : {}), ...(mute ? { mute } : {}) };
+    e = { t, own, key: (here && on) || heardOn.length || Object.values(w).some((x) => x[2]) ? on : stated() ? key : '', m: answer || first ? at : last.m, w, ...(answer ? { ans: 1 } : {}), ...(says ? { says: 1 } : {}), ...(mute ? { mute } : {}) };
     list.push(e);
   }
   if (f && (fresh || now - seen >= THROTTLE_MS)) keepHeard(f, { seen: now, list: list.slice(-HEARD_MAX) }, !had);
