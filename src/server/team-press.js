@@ -11,6 +11,7 @@
  * WHO CAN LEAD: a CHAT that runs on this machine, whose program VibeSpace tells something and that takes a message while it runs. Else nothing it is told would reach it, and nobody would see why; and in a terminal a mode is
  * changed by a key that the hub never hears of, so what its members may do would be held against a mode of before.
  * WHAT A MEMBER MAY USE, and by whom: src/server/team-gives.js for the person's own page. A share is cut, a thing is kept from one member and is let to it again, a member shares nothing; and the page of a thing asks who has it by a place in a team.
+ * THE CHART OF A TEAM, who deals with whom and who manages whom: src/server/team-chart.js.
  * WHAT A MEMBER MAY DO TO THE OTHERS: src/server/team-manage.js for the person's page. What it has from the lead's place is saved whole over what the page read, and what a member gave it is taken back one by one.
  * THE LIMITS ARE SAVED WHOLE, so over the ones the page read (src/list-stamp.js); and who leads is changed over the one the page showed.
  * Everything else of a team has its door already: its name, where it belongs and what it is about are the group's (PATCH /api/tasks/:id), and so is its end (DELETE).
@@ -19,6 +20,7 @@ const TR = require('../team-record.js');
 const STAMP = require('../list-stamp.js');
 const GIVES = require('./team-gives.js');
 const MANAGE = require('./team-manage.js');
+const CHART = require('./team-chart.js');
 const RIGHTS = require('../team-rights.js');
 const { sameConversation } = require('../task-membership.js');
 
@@ -74,7 +76,7 @@ const hears = (caps) => ['cli-inbox', 'rpc-queue'].includes(caps.peerDelivery);
  * @param {(said: { text: string, i18n: object }) => void} o.notice   a line for the open pages: who has a thing no more, because the person took somebody else off its list
  * @param {object} o.shares   what src/server/team-gives.js asks beside this: { grants, teams, answers, groupName, doors }
  */
-function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, program, programs = () => [], nameOf = () => null, wider = async () => [], picked = () => [], accountOf = () => null, beside = async () => [], tighten = () => { }, bindWindow = () => { }, open = () => TR.teamsOpen(process.env), notice = () => { }, now = Date.now, log = () => { } } = {}) {
+function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, program, programs = () => [], nameOf = () => null, wider = async () => [], picked = () => [], accountOf = () => null, beside = async () => [], tighten = () => { }, talk = () => null, bindWindow = () => { }, open = () => TR.teamsOpen(process.env), notice = () => { }, now = Date.now, log = () => { } } = {}) {
   const began = now();   // (this start of VibeSpace: what a page makes from here on has that page behind it)
   /** the store, or why nothing can be done to it now */
   const store = (act) => { const tk = tasks(); return !tk ? no('not_ready', 'the server is still starting: try again in a moment') : tk.isHeldUnread() ? no('TASK_GROUPS_UNREAD', tk.unreadRefusal(act)) : { ok: true, tk }; };
@@ -193,7 +195,7 @@ function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, 
   const place = (act, { stands = false } = {}) => ({ team: id, me = null }) => { const h = teamIn(act, id); if (!h.ok) return h; if (stands && h.raw.archived) return no('team_away', 'that team is put away: bring it back first'); const here = Array.isArray(h.raw.sessions) ? h.raw.sessions : []; return { ok: true, tk: h.tk, T: id, raw: h.raw, team: h.team, here, me: me === null ? null : here.find((k) => sameConversation(k, me)) || null }; };
   const memberOf = (w, key) => { const k = w.here.find((x) => sameConversation(x, String(key || ''))); return k ? { ok: true, key: k } : no('no_member', 'that conversation is not in this team'); };
   const nameNow = (key) => { const hit = liveOf(key); return (hit && hit.s.name) || nameOf(key) || null; };
-  const called = (key) => nameNow(key) || key, own = GIVES.create({ ...shares, person: true, log, called, where: place('what a member of a team may use'), memberOf }), managing = MANAGE.create({ person: true, called, where: place('who may do what in a team', { stands: true }), memberOf, now, log });
+  const called = (key) => nameNow(key) || key, own = GIVES.create({ ...shares, person: true, log, called, where: place('what a member of a team may use'), memberOf }), managing = MANAGE.create({ person: true, called, where: place('who may do what in a team', { stands: true }), memberOf, now, log }), drawn = CHART.create({ where: place('the chart of a team'), talk, log });
   /** `rights`: all that one has from the lead's place from now on, over the stamp the page read (`base`) */
   const setRights = async (id, { member, rights, base } = {}) => { if (typeof member !== 'string' || !member) return no('bad_args', 'say which member'); const r = managing.save({ member, rights, base }, { team: id }); return r.ok ? { ...r, ...(await landed(tasks())) } : r; };
   /** what the member `by` gave it of the right `act` goes */
@@ -216,7 +218,7 @@ function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, 
   /** a row of the grants changed (grants-store onChange): where the person took somebody off it, what hung on that one goes too, and the pages are told who has it no more (src/server/team-gives.js below) */
   const listChanged = own.below(({ lost, unsure, stays, things }) => { const called = ([team, k]) => { const at = keyIn(tasks(), team, k); return nameNow(at) || at; }; notice(takenToo(lost.map(called), unsure, stays.map(called), typeof shares.named === 'function' ? things.map((x) => shares.named(x)).filter(Boolean) : [])); });
 
-  return { make, mayStart, begins, drop, clear, leaders, state, limits, lead, takeBack, uses, setUse, places, cutPlace, ways, listChanged, setRights, cutRight };
+  return { make, mayStart, begins, drop, clear, leaders, state, limits, lead, takeBack, uses, setUse, places, cutPlace, ways, listChanged, setRights, cutRight, chart: drawn.chart };
 }
 
 module.exports = { create, takenToo, CANNOT_LEAD, MAKING_MS };

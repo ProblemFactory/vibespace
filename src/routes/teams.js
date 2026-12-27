@@ -8,6 +8,7 @@
  *   POST   /api/teams/:id/limits   { limits, base } → { ok, limits, stamp }; another stamp stands = `list_changed`, none said = `base_needed`
  *   POST   /api/teams/:id/lead     { lead: '<session key>' | null, from } → { ok, lead, was }; another one leads than `from` = `lead_changed`
  *   DELETE /api/teams/:id/folders  { folder, agent? } → { ok, folders, seen }: what a person allowed there is taken back; with `agent`, the settings of that folder for that program
+ *   GET    /api/teams/:id/chart    who deals with whom and who manages whom, laid out by the hub: where each card stands, the way of each line, the counts of seven days without a word of them (src/server/team-chart.js)
  *   GET    /api/teams/:id/uses?member=<session key>   what that one may use, each thing with by whom, what is kept from it, what it shares (src/server/team-gives.js)
  *   POST   /api/teams/:id/uses     { member, act: 'cut' | 'keep' | 'let' | 'shares' | 'shares_nothing', what? } → { ok, …, still, lost, raw? }: `still` = by whom it may use the thing all the same · `lost` = who else has it no more by that · `raw` = one chat is kept from it, and the raw API of the account reaches it
  *   POST   /api/teams/:id/rights   { member, rights: [{ act, over: 'team' | [<session key> | 'own'], pass? }], base } → { ok, rows, stamp, by, fell? }: all that one may do to the others from the lead's place; another stamp stands = `list_changed`
@@ -46,6 +47,7 @@ function registerTeamRoutes(app, { teams, asks }) {
   app.delete('/api/teams/places', person((_, b) => teams.cutPlace({ door: b.door, resource: b.resource, place: b.place })));
   app.post('/api/teams/asks/:askId', person((_, b, req) => asks.answer(String(req.params.askId || ''), b.answer)));   // (…and before «:id/…»)
   app.get('/api/teams/:id', look((id) => teams.state(id)));
+  app.get('/api/teams/:id/chart', look((id) => teams.chart(id)));
   app.get('/api/teams/:id/uses', look((id, _, req) => teams.uses(id, { member: req.query.member })));
   app.post('/api/teams/:id/uses', person((id, b) => teams.setUse(id, { member: b.member, act: b.act, ...(b.what === undefined ? {} : { what: b.what }) })));
   app.post('/api/teams/:id/rights', person((id, b) => teams.setRights(id, { member: b.member, rights: b.rights, base: b.base })));
