@@ -105,7 +105,7 @@ function createStore({ app, wss, WS_OPEN, activeSessions, grants, persistenceRou
   const tasks = new TaskGroupManager({
     dataDir: dataDir, grants, // lane grants-unify: a group's outside visibility is its row of the ONE grants store
     readUserState: () => persistenceRouter.readUserState(),
-    getSetting: (k) => serverSetting(k), isPathShadowed: (p) => { let s = null; try { s = mounts().shadowedBy(p); } catch { s = null; } if (s) return s; try { return require('../machine-mounts.js').pullShadowOf(p, { writer: true }); } catch { return null; } }, mirrorFs: () => app.locals.safeFs || null, isLiveKey: (k) => { for (const [id, s] of activeSessions) { const sk = memberNameOf(s, id, sessionStatusKey); if (sk === k || sk.endsWith(':' + k)) return true; } return false; }, // lane cli-call-timeouts: TASK.md is mirrored through SafeFs, off the store write; lane task-group-fanout: an archived conversation still RUNNING keeps its groups until it ends
+    getSetting: (k) => serverSetting(k), isPathShadowed: (p, step) => { try { const s = mounts().shadowedBy(p, step); if (s) return s; } catch { } try { return require('../machine-mounts.js').pullShadowOf(p, { writer: true }); } catch { return null; } }, mirrorFs: () => app.locals.safeFs || null, isLiveKey: (k) => { for (const [id, s] of activeSessions) { const sk = memberNameOf(s, id, sessionStatusKey); if (sk === k || sk.endsWith(':' + k)) return true; } return false; }, // lane cli-call-timeouts: TASK.md is mirrored through SafeFs, off the store write; lane task-group-fanout: an archived conversation still RUNNING keeps its groups until it ends
     ...memberNames(activeSessions, sessionStatusKey),
     onChange: (ch) => {
       try { taskFanout.note(ch && ch.ids); } catch { } // lane task-group-fanout: THE broadcast = a coalesced DELTA of the groups this write named (src/server/task-fanout.js); the store never travels whole (GET /api/tasks only)
@@ -513,7 +513,7 @@ function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotic
       // dial=hashed with a SILENT 2MB/400-file cap) meant a 3MB context file
       // reached every ssh host and never reached a dial device, invisibly.
       const r = await syncGroupCtx({
-        hosts: hosts(), host: h, group: g, remoteDir: rdir,
+        hosts: hosts(), host: h, group: g, remoteDir: rdir, away: () => !!tasks.storageAway?.(g.contextDir),
         onSkip: (rel, why, size) => {
           const k = `${key}:${rel}:${why}`;
           if (_ctxSkipNoticed.has(k)) return;
@@ -543,13 +543,13 @@ function ctxSync({ tasks, hosts, activeSessions, integrationEnabled, serverNotic
     if (all.unread) unread?.();   // B-55dc: «not a member» while a path is not read yet ends nothing
     return all.map((g) => tasks.view(g.id)).filter((g) => g.contextDir && g.injectContext !== false);   // lane task-group-context: the view's contextDir = the 记笔记 row
   }
-  // …copied by an answer of this moment (主开发 r18386): the table's own may be a day old, and a copy would make a folder anew that somebody moved since
+  // …copied by an answer of this moment (主开发 r18386): the table's own may be a day old, and a copy would make a folder anew that somebody moved since; and none is made of a storage that is not connected, whose bare folder would be filled with what the other machine has, nor goes on where it goes meanwhile (`away`; 主开发 r18456)
   const _ctxLooks = new Set();   // …and one that waits for those looks is not joined by the next minute's
   async function copyWhereItIs(h, g) {
     const key = `${h.id}:${g.id}`, asked = Date.now(); if (_ctxLooks.has(key)) return;
-    _ctxLooks.add(key); let now;
-    try { while ((now = tasks.notesNow(g.id, asked)).out && now.out.length) await Promise.race(now.out); } finally { _ctxLooks.delete(key); }   // (none out and no place: nobody can say now, and the next minute's round asks again)
-    if (now.dir) syncRemoteGroupCtx(h, { ...g, contextDir: now.dir });
+    _ctxLooks.add(key); let now = {};
+    try { while ((now = tasks.notesNow(g.id, asked)).out && now.out.length) await Promise.race(now.out); } catch (e) { failSaid(key, h, g, e); } finally { _ctxLooks.delete(key); }   // (none out and no place: nobody can say now, and the next minute's round asks again)
+    if (now.dir && !now.shadow) syncRemoteGroupCtx(h, { ...g, contextDir: now.dir });
   }
   function scheduleCtxSync(session, id) {
     try {

@@ -72,6 +72,11 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-stranded-'));
   ok(down.shadowedBy('') === null && down.shadowedBy(null) === null, 'empty/null path → null');
   const up = mk(`rclone ${mp} fuse.rclone rw,nosuid 0 0\n`);
   ok(up.shadowedBy(path.join(mp, 'Courses', 'x.md')) === null, 'a MOUNTED storage does not shadow (writes reach it)');
+  {   // 主开发 r18456: who asks for many paths in one step of the loop hands on what was read of the mounts already
+    let reads = 0; const counted = { ...down, _liveMounts: () => { reads++; return ''; } }, step = {}, n = [];
+    counted.shadowedBy(path.join(tmp, 'elsewhere', 'a')); n.push(reads); for (const f of ['a', 'b', 'c']) counted.shadowedBy(path.join(mp, f), step); n.push(reads); for (const f of ['a', 'b']) counted.shadowedBy(path.join(mp, f)); n.push(reads);
+    ok(n.join() === '0,1,3', 'a path outside every storage reads no list of mounts, three of one step read it once, and two that share no step each for itself', n);
+  }
   const spaced = { id: 's', name: 'My Drive', type: 'drive', customPath: path.join(base, 'My Drive') };
   const sp = mk(`rclone ${path.join(base, 'My\\040Drive')} fuse.rclone rw 0 0\n`); sp._state.mounts.push(spaced);
   ok(sp.shadowedBy(path.join(base, 'My Drive', 'f')) === null, '/proc/mounts \\040 space escaping is honored through isMounted(m, live)');
@@ -105,7 +110,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-stranded-'));
 {
   const sv = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');
   const tgw = fs.readFileSync(path.join(REPO, 'src/server/task-groups-wiring.js'), 'utf8'); // the store's construction, «make room» 2026-11-17: moved whole out of server.js
-  ok(gateOf(/isPathShadowed: \(p\) => \{ let s = null; try \{ s = mounts\(\)\.shadowedBy\(p\); \} catch \{ s = null; \} if \(s\) return s; try \{ return require\('\.\.\/machine-mounts\.js'\)\.pullShadowOf\(p, \{ writer: true \}\); \} catch \{ return null; \} \}/.test(tgw)) && verdictOf(/task-groups-wiring\.js'\)\.createStore\(\{[^}\n]*\bmounts: \(\) => mounts\b/.test(sv)), 'server.js hands the task store a LAZY shadow getter (mounts wire up later — TDZ-safe like getPortForwards; the store is built in src/server/task-groups-wiring.js, handed `mounts: () => mounts`)');
+  ok(gateOf(/isPathShadowed: \(p, step\) => \{ try \{ const s = mounts\(\)\.shadowedBy\(p, step\); if \(s\) return s; \} catch \{ \} try \{ return require\('\.\.\/machine-mounts\.js'\)\.pullShadowOf\(p, \{ writer: true \}\); \} catch \{ return null; \} \}/.test(tgw)) && verdictOf(/task-groups-wiring\.js'\)\.createStore\(\{[^}\n]*\bmounts: \(\) => mounts\b/.test(sv)), 'server.js hands the task store a LAZY shadow getter (mounts wire up later — TDZ-safe like getPortForwards; the store is built in src/server/task-groups-wiring.js, handed `mounts: () => mounts`)');
   ok(verdictOf(/onMountsUpdated: \(\) => tasks\.syncAllContextMd\(\)/.test(sv)), 'server.js wires mounts-updated → syncAllContextMd');
   const w = fs.readFileSync(path.join(REPO, 'src/server/mounts-plugins-wiring.js'), 'utf8');
   ok(verdictOf(/msg\?\.type === 'mounts-updated'\) \{ try \{ onMountsUpdated\?\.\(\);/.test(w)), 'the wiring tees every mounts-updated broadcast into the resync');

@@ -28,6 +28,7 @@
 // PNGs: $VIBESPACE_TGC_PNG_DIR/{desk-settings,desk-stepped,desk-ref,desk-backlog,desk-members,desk-session-props,phone}.png
 import { spawn, execSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -486,17 +487,26 @@ try {
       const g = (await api('POST', '/api/tasks', { title: '没有权限的文件夹', ctx: ['~/work/shut', '~/work/shut/inner', '~/work/ir', '~/work/nowhere'].map((p) => ({ path: p, tell: 'names' })) })).task;
       await until(() => D.ev(`!!app.sidebar._taskById(${JSON.stringify(g.id)})`), 10000); await D.ev(`(app.openTaskDetail(${JSON.stringify(g.id)}), true)`);
       const said = () => D.ev(`(() => { const w = ${W(g.id)}; return w ? [...w.element.querySelectorAll('.ctx-row:not(.ctx-headrow)')].map((r) => ({ res: r.querySelector('.ctx-res').textContent, plan: r.querySelector('.ctx-plan').textContent, warn: r.querySelector('.ctx-plan').classList.contains('ctx-warn') })) : null; })()`);
-      const full = (s) => !!s && s.length === 4 && s.every((r, i) => r.plan || i === 3), rows = await until(async () => { const s = await said(); return full(s) ? s : null; }, 15000) || await said() || [];
-      const NO = '这台机器不能读它（没有权限）', GONE = '现在找不到', closed = rows.slice(0, 2);
+      const NO = '这台机器不能读它（没有权限）', GONE = '现在找不到', full = (s) => !!s && s.length === 4 && s.every((r, i) => (i === 3 ? r.res.includes(GONE) : r.plan)), rows = await until(async () => { const s = await said(); return full(s) ? s : null; }, 15000) || await said() || [], closed = rows.slice(0, 2);   // (what stands at a row is a look of its own, which lands behind the preview's)
       check('a folder that may not be read, and one inside it, say «这台机器不能读它（没有权限）» on their rows, and neither «0 个文件» nor «现在找不到»', closed.length === 2 && gateOf(closed.every((r) => r.plan === NO && r.warn)) && verdictOf(closed.every((r) => !r.res.includes(GONE))), rows);
       check('…a folder that is there keeps its count, and one that is gone «现在找不到»', rows.length === 4 && gateOf(/^✓ \d+/.test(rows[2].plan) && !rows[2].warn) && verdictOf(rows[3].res.includes(GONE)), rows);
       const told = await preview(D, g.id);
-      check('…and the preview tells the agent the same of both, and calls neither empty nor gone', gateOf((String(told).match(/may not read it/g) || []).length === 2) && verdictOf(!/shut[^\n]*(0 files below|not there now)/.test(String(told))), String(told).slice(-900));
+      check('…and the preview tells the agent the same of both, and calls neither empty nor gone', gateOf((String(told).match(/may not read it/g) || []).length === 2) && verdictOf(!/shut[^\n]*(0 files below|not there now)/.test(String(told))), String(told).slice(-900).split(os.hostname()).join('<this machine>'));
       await shot(D.S, 'desk-may-not-read.png');
       // the two closed rows go, and the one that is gone moves up to where a refused one stood
       await api('PATCH', `/api/tasks/${g.id}`, { ctx: ['~/work/nowhere', '~/work/ir'].map((p) => ({ path: p, tell: 'names' })) });
-      const moved = await until(async () => { const s = await said(); return s && s.length === 2 && s[1].plan ? s : null; }, 15000) || await said() || [];
+      const moved = await until(async () => { const s = await said(); return s && s.length === 2 && s[1].plan && s[0].res.includes(GONE) ? s : null; }, 15000) || await said() || [];
       check('…a row that moves up to a refused one\'s place says «现在找不到» for itself', moved.length === 2 && gateOf(/^✓ \d+/.test(moved[1].plan)) && verdictOf(moved[0].res.includes(GONE) && !moved[0].plan.includes(NO)), moved);
+      // 主开发 r18456: a row whose answer did not come in time says «look again in a moment», and the window looks again by itself (the hub's answer is marked late on its way in, until the words stand there)
+      await D.ev(`(() => { const f = window.fetch, at = '/api/tasks/${g.id}/context'; window.__late = { on: true, asks: [], back: () => { window.fetch = f; } }; window.fetch = async function (u) { const r = await f.apply(this, arguments); if (String(u) !== at) return r; window.__late.asks.push(performance.now()); if (!window.__late.on) return r; const o = await r.json(); for (const x of o.rows) if (x.path === '~/work/ir') { x.late = true; x.files = null; } return new Response(JSON.stringify(o), { headers: { 'content-type': 'application/json' } }); }; return true; })()`);
+      try {
+        const LATE = '暂未读取：它所在的存储没有及时回应——请稍后再看', plan = async () => ((await said()) || [])[1]?.plan || ''; await api('PATCH', `/api/tasks/${g.id}`, { objective: '看看它回答了没有' });
+        const stands = (ms) => async () => (await plan()) === LATE && (await D.ev('performance.now() - window.__late.asks.at(-1)')) > ms, late = await until(stands(700), 15000), n = await D.ev('(window.__late.on = false, window.__late.asks.length)'), then = await until(async () => { const p = await plan(); return /^✓ \d+/.test(p) ? p : null; }, 12000), asks = await D.ev('window.__late.asks'), gap = Math.round(asks[n] - asks[n - 1]);
+        check('…a row that was not read in time says so, and a few seconds later has its count, with nobody touching the window', gateOf(!!late) && verdictOf(!!then) && gateOf(gap >= 3500 && gap < 11000), { late, then, n, gap, plan: await plan() });
+        // …once: where it is late again, the window waits for the next change (a page that goes on by itself asks every four seconds, and never leaves it for six)
+        await D.ev('(window.__late.on = true, true)'); await api('PATCH', `/api/tasks/${g.id}`, { objective: '再看看它回答了没有' }); const again = await until(stands(0), 15000), n2 = await D.ev('window.__late.asks.length'), still = await until(stands(6000), 25000), n3 = await D.ev('window.__late.asks.length');
+        check('…and once alone: a row that is late the second time too is not asked for every four seconds', gateOf(!!again) && gateOf(n3 > n2) && verdictOf(!!still), { again, n2, n3, still, plan: await plan() });
+      } finally { await D.ev('(window.__late.back(), true)'); }
       await D.ev(`(app.wm.closeWindow((${W(g.id)}).id), true)`);
     } finally { fs.chmodSync(H('work/shut'), 0o700); }
   }

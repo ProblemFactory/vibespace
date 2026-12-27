@@ -222,6 +222,13 @@ const routeHub = async (TaskStore, mirrorOpts) => {
   ok(gateOf(/a second entry/.test(md)) && gateOf(/logged while the folder is slow/.test(md)) && !(H.tasks.mirrorStateOf(H.g.id) || {}).behind, '④ once the folder answers, the copy lands with every entry and the state clears');
 }
 {
+  // …and a folder that gives no answer at all: not even whether it is there comes back, so nothing is asked to be made in it, and the answers are the same
+  const { TaskGroupManager } = require(path.join(REPO, 'src/task-groups.js')), asked = [], never = { call: (op, q) => { asked.push(`${op} ${path.basename((q && q.path) || '')}`); return new Promise((r) => { setTimeout(() => r(null), 60000).unref(); }); } };
+  const H = await routeHub(TaskGroupManager, { mirrorFs: () => never, mirrorBoundMs: 400 }), say = (words) => run('data/bin/vibespace-task', ['progress', words, '--timeout', '5'], { VIBESPACE_API: H.url }), a = await say('logged while nothing answers'); await sleep(500); const b = await say('a second one');
+  ok(a.code === 0 && gateOf(/^progress recorded as \[P-[0-9a-f]+\]/.test(a.out)) && verdictOf((H.tasks.get(H.g.id).progress || []).some((p) => p.note === 'logged while nothing answers')) && gateOf(asked.includes(`stat ${path.basename(H.ctx)}`)) && !asked.some((a1) => a1.startsWith('mkdir ')), '④ the same where the folder does not even say whether it is there: exit 0 inside the budget, the entry kept, and nothing is asked to be made', { a, asked });
+  ok(b.code === 0 && verdictOf(/the shared folder copy \(\.vibespace\/TASK\.md\) is behind — its write has not returned yet/.test(b.out)), '④ …and the next answer SAYS that the copy is behind', b.out);
+}
+{
   // CONTROL: the BASE store (c8aa8820 — its _save wrote TASK.md on the caller's turn) with that write slowed by 1.2 s
   // (a stalled NFS write) holds the answer: the same CLI expires at its 0.6 s budget, exit 124
   // (the copy lives in a scratch dir, its requires bound to the real src/ — scripts/mutant-copy.mjs, never a file in src/)

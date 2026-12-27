@@ -1092,15 +1092,14 @@ class MountManager {
     return out;
   }
 
-  shadowedBy(p) {
+  shadowedBy(p, step = {}) {   // (`step`: what one step of the loop has read of the mounts already: src/task-groups.js _shadowOf asks for many paths at once)
     if (!p || !this._state?.mounts?.length) return null;
     const rp = String(p);
-    const live = this._liveMounts();
     for (const m of this._state.mounts) {
       if (rowFor(this, m).filesystem === false || this._kindOf(m) === 'credential') continue;
       let mp; try { mp = this.pathOf(m); } catch { continue; }
       if (rp !== mp && !rp.startsWith(mp + '/')) continue;
-      if (!this.isMounted(m, live)) return m;
+      if (!this.isMounted(m, step.live ??= this._liveMounts())) return m;
     }
     return null;
   }

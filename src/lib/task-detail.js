@@ -482,17 +482,18 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
       if (meta) meta.textContent = t('{n} in all', { n: kb(preview.bytes || 0) });
     }
   };
-  const fetchPreview = () => {
+  const fetchPreview = (again = false) => {   // (`again`: the one ask that follows by itself behind a row that was not read in time: its answer lands meanwhile)
     clearTimeout(previewTimer);
     previewTimer = setTimeout(async () => {
-      const seq = ++previewSeq;
+      previewTimer = null; const seq = ++previewSeq;
       try {
         const r = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/context`);
         if (!r.ok || seq !== previewSeq) return;
         preview = await r.json();
         paintPlan();
+        if (!again && !previewTimer && !closed && (preview.rows || []).some((pr) => pr.late)) fetchPreview(true);
       } catch { /* the next change asks again */ }
-    }, 200);
+    }, again ? 4000 : 200);
   };
 
   const renderSettings = (to = null) => {

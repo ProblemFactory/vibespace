@@ -75,10 +75,12 @@ function kindOf(e, words = '') {
  * @param {string} o.remoteDir   <remoteHome>/.vibespace/ctx/<groupId>
  * @param {function} [o.onSkip]  (rel, why:'size'|'count', size) — REQUIRED honesty channel
  * @param {number} [o.connectMs]
+ * @param {function} [o.away]    () → true while the storage of the group's folder HERE is not connected, or nobody may ask it (主开发 r18456): it can go while the machine is being reached, and its bare folder is neither read for
+ *                               the one it stands for nor filled with what that machine has
  * @param {boolean} [o.consent]  the machine's Hub automation list is not asked: a machine reached by SSH, whose shared folders are kept in step whatever
  *                               the list says (decided, row B-0577; the dialog where the list is picked says so)
  */
-async function syncGroupCtxOverDevice({ hosts, hostId, group, remoteDir, onSkip = () => { }, connectMs = 15000, consent = false }) {
+async function syncGroupCtxOverDevice({ hosts, hostId, group, remoteDir, onSkip = () => { }, connectMs = 15000, consent = false, away = () => false }) {
   const local = group.contextDir.replace(/\/+$/, '');
   const blockedMp = DOOR.blocked(local);   // B-afc4: a context folder on a storage that is not answering — never walked
   if (blockedMp) throw DOOR.refusal(blockedMp);
@@ -122,7 +124,7 @@ async function syncGroupCtxOverDevice({ hosts, hostId, group, remoteDir, onSkip 
       }
     }
   };
-  await walk(local, '');
+  stillHere(away); await walk(local, ''); stillHere(away);   // (a list that was read while it went, or before it came, lacks files that are there)
   const shaOf = async (p) => { try { return crypto.createHash('sha256').update(await fsp.readFile(p)).digest('hex'); } catch { return null; } };
   const mkdirs = new Set();
   const localByRel = new Map(localFiles.map((f) => [f.r, f]));
@@ -163,6 +165,7 @@ async function syncGroupCtxOverDevice({ hosts, hostId, group, remoteDir, onSkip 
       // read (r7522: the ONE rule, src/read-stood-whole.js — a file that only grew lands); else nothing is written (the next pass reads it again)
       if (typeof r.size === 'number' && r.data.length !== Math.min(r.size, FILE_CAP + 1)) continue;
       if (!r.counted) { let s2 = null; try { s2 = (await dm.fsStat(`${remoteDir}/${rel}`)).stat; } catch { s2 = null; } if (!require('./read-stood-whole.js').stoodWhole({ size: r.size }, s2, r.data.length)) continue; }   // r7522 (1): the ONE rule
+      if (away()) break;
       await fsp.mkdir(path.dirname(lp), { recursive: true });
       await fsp.writeFile(lp, r.data);
       pulled++;
@@ -188,6 +191,7 @@ const SECLUDED_WORDS = /--secluded-args|--protect-args/;   // the option's two n
 const FAR_RSYNC_PROBE = 'command -v rsync >/dev/null 2>&1 || { echo VS-RSYNC-NONE; exit 0; }; h=$(rsync --help 2>&1); case $h in *--secluded-args*|*--protect-args*) echo VS-RSYNC-SECLUDED ;; *) echo VS-RSYNC-PLAIN ;; esac';
 const PROBE_MS = 10000;
 const refused = (code, words, copyKind) => Object.assign(new Error(`the context sync over rsync did not run: ${words} (${code})`), { code, ...(copyKind ? { copyKind } : {}) });
+const stillHere = (away) => { if (away()) throw Object.assign(new Error('the storage of the group folder here is not connected'), { code: 'ctx_sync_storage_away' }); };
 // an unread probe says its cause by a CLOSED word, never ssh's own message (it can hold an address)
 const causeOf = (e, words = '') => { const t = `${(e && e.message) || ''} ${(e && e.code) || ''} ${words}`; return (e && e.killed) || /timed? ?out|ETIMEDOUT/i.test(t) ? 'timed out' : /refused|ECONNREFUSED/i.test(t) ? 'refused' : /denied|Host key verification failed|publickey/i.test(t) ? 'denied' : /No route to host|could not resolve|unreachable|Name or service not known|EHOSTUNREACH|ENETUNREACH/i.test(t) ? 'unreachable' : 'other'; };
 // THE ONE rsync START of this file (主开发 r14613, round 365's must): the hub's own --help (once a hub life) and the two transfers —
@@ -221,7 +225,7 @@ async function rsyncRoadOf(hosts, host) {
 /** Legacy ssh fallback: the bidirectional rsync pair this feature shipped
  *  with (2.45.0). Used ONLY when the device link is down on an ssh host —
  *  dial has no second channel, local needs none. */
-async function syncGroupCtxOverRsync({ hosts, host, group, remoteDir }) {
+async function syncGroupCtxOverRsync({ hosts, host, group, remoteDir, away = () => false }) {
   const road = await rsyncRoadOf(hosts, host), dir = String(remoteDir);
   if (road === 'secluded' ? PATTERN_CHARS.test(dir) : !SAFE_PATH.test(dir)) throw refused('ctx_sync_path_refused', road === 'secluded' ? "the folder holds a character that machine's rsync reads as a pattern" : "the folder holds a character that machine's login shell would read, and its rsync cannot keep the path from it");
   // a failure's words never hold a folder: each by its role (the journal prints none of them: the ids, the code and the kind)
@@ -233,6 +237,7 @@ async function syncGroupCtxOverRsync({ hosts, host, group, remoteDir }) {
   const remote = `${hosts.dest(host)}:${remoteDir}/`;
   const opts = ['-az', ...(road === 'secluded' ? ['-s'] : []), '--update', '--exclude', '.vibespace', '--timeout', '25', '-e', e];
   const rsync = async (code, args) => {
+    stillHere(away);
     const r = await rsyncRun(hosts, args);
     if (!r.err) return;
     farSecluded.delete(host.id); if (road === 'secluded') localSecluded = null;   // r14613 (1): the kept answer dropped — the next sync asks again
@@ -247,12 +252,12 @@ async function syncGroupCtxOverRsync({ hosts, host, group, remoteDir }) {
 
 /** The one entry point. Tries the device link first on EVERY transport;
  *  ssh degrades to rsync, dial/others surface the device error. */
-async function syncGroupCtx({ hosts, host, group, remoteDir, onSkip }) {
+async function syncGroupCtx({ hosts, host, group, remoteDir, onSkip, away }) {
   try {
-    return await syncGroupCtxOverDevice({ hosts, hostId: host.id, group, remoteDir, onSkip, consent: host.transport !== 'dial' });
+    return await syncGroupCtxOverDevice({ hosts, hostId: host.id, group, remoteDir, onSkip, away, consent: host.transport !== 'dial' });
   } catch (e) {
     if (host.transport === 'dial') throw e;
-    return await syncGroupCtxOverRsync({ hosts, host, group, remoteDir });
+    return await syncGroupCtxOverRsync({ hosts, host, group, remoteDir, away });
   }
 }
 

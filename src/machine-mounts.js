@@ -1356,7 +1356,7 @@ class MachineMounts {
     if (this._actRunning(pkey)) throw MW.refusal('pull_running');
     const pp = (async () => {
       const live = this._live.get(id);
-      if (live) { try { await live.teardown(); } catch { } this._live.delete(id); }
+      if (live) await this._letDown(id, live);
       await this._upAsked(rec, by);
       this._notify();
       return { ...rec, live: this._live.has(id) };
@@ -1383,7 +1383,7 @@ class MachineMounts {
     { const w = this._revokeHeldWords(rec); if (w) throw Object.assign(new Error(`removing a mount on a machine: ${w}`), { code: 'tokens_unread', status: 503 }); }
     if (rec.dir === 'pull') {
       const live = this._live.get(id);
-      if (live) { try { await live.teardown(); } catch { } this._live.delete(id); }
+      if (live) await this._letDown(id, live);
       this._pullErrors?.delete(id);   // cure 2: its words go with its record
       this._pullErrorCodes?.delete(id);   // B-af94: and their code
       this._bare?.delete(id);
@@ -1463,6 +1463,14 @@ class MachineMounts {
       const tick = () => { if (!(this._mounting.has(id) || this._live.has(id)) || Date.now() - t0 >= ms) return resolve(); setTimeout(tick, 100); };   // bounded (LET_GO_MS): a ref'd timer — the wait is part of a heal someone awaits
       tick();
     });
+  }
+  /** A live pull is let go, for good or to be mounted anew: its unmount goes first, so its folder is bare from the start, while the record counts as live until the teardown ended, maybe half a minute later (no sweep mounts it
+   *  in between). Who writes a TASK.md there, or asks for one, is told meanwhile that it is not mounted (leavingAt, pullShadowOf's writer: 主开发 r18456) */
+  async _letDown(id, live) { const off = (this._leaving ||= new Map()); off.set(id, live); try { await live.teardown(); } catch { } if (this._live.get(id) === live) this._live.delete(id); if (off.get(id) === live) off.delete(id); }   // (by the mount and not by its record: one made anew meanwhile stands)
+  /** the pull that is being let go and whose folder holds p, as shadowedBy says one that is not mounted, or null */
+  leavingAt(p) {
+    const m = this._leaving && this._leaving.size && p.startsWith('/') ? this._state.mounts.find((x) => x.dir === 'pull' && this._leaving.has(x.id) && this._leaving.get(x.id) === this._live.get(x.id) && this._pullFolders(x).some((f) => f !== '/' && (p === f || p.startsWith(`${f}/`)))) : null;
+    return m ? { id: m.id, hostId: m.hostId, machine: String(m.hostId || ''), name: String(m.hostId || ''), mountpoint: m.mountpoint, offline: false } : null;
   }
   _conflictError(c) { const w = this._conflictWords(c); return Object.assign(new Error(w.words), { code: w.code, params: w.params }); }
   /** B-844b: does a record OTHER than `rec` now hold `rec`'s folder (live or being mounted)? — then `rec`'s chain never releases it */
@@ -1555,7 +1563,7 @@ class MachineMounts {
         if (this._held.has(rec.id)) continue;   // B-844b (read 2): a held record is not healed (said once, by its row)
         const stale = this._live.get(rec.id);
         const heal = async () => {
-          if (stale) { try { await stale.teardown(); } catch { } this._live.delete(rec.id); }
+          if (stale) await this._letDown(rec.id, stale);
           await this._up(rec);
         };
         heal().then(() => this._notify())
@@ -2008,8 +2016,7 @@ class MachineMounts {
       const responsive = lr.ok;
       if (!responsive) {
         this.log(`pull mount ${rec.id} hung — remounting`);
-        try { await h.teardown(); } catch {}
-        this._live.delete(id);
+        await this._letDown(id, h);
         this._up(rec).then(() => this._notify()).catch(() => {});
       }
     }
@@ -2028,7 +2035,7 @@ function registerPullDoor(get) { _pullDoor = typeof get === 'function' ? get : n
 /** The pull record whose folder holds p while it is not mounted (MachineMounts#shadowedBy), or null — never a throw. */
 function pullShadowOf(p, { writer = false } = {}) {
   if (!_pullDoor || !p) return null;
-  try { const mm = _pullDoor(); return mm && typeof mm.shadowedBy === 'function' ? mm.shadowedBy(String(p), { writer }) || null : null; } catch { return null; }
+  try { const mm = _pullDoor(); return mm && typeof mm.shadowedBy === 'function' ? mm.shadowedBy(String(p), { writer }) || (writer && typeof mm.leavingAt === 'function' && mm.leavingAt(String(p))) || null : null; } catch { return null; }
 }
 
 /** B-02f6 remainder (1): the WRITERS' door — shadowedBy's answer, with the proof (MachineMounts#shadowedByReal) where a write would

@@ -110,6 +110,25 @@ ok(verdictOf(rsyncTried), 'ssh with a dead link degrades to the legacy rsync pai
   ok(none === 'device_offline -' && late === 'device_offline timed out' && named === 'op-not-allowed -', 'a machine that is not there: device_offline and what stopped the link; one that refuses by name keeps its own code');
 }
 
+{
+  // 主开发 r18456: THE STORAGE OF THE FOLDER HERE GOES WHILE THE MACHINE IS BEING REACHED: its bare folder is neither read for the one it stands for nor filled with what that machine has; the next minute's round asks again
+  const CSRC4 = fs.readFileSync(new URL('../src/ctx-sync.js', import.meta.url), 'utf8'), M5 = mutantCopies('ctx-away', path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')), J5 = JSON.stringify;
+  const goes = async (Lib, when) => {   // `when`: as its list is made · as its first file is read · before the second of the two rsync runs
+    const d5 = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-ctx-away-')), g5 = { id: 'g5', title: 'G5', contextDir: d5 }, far = new Map(['one.md', 'two.md'].map((n) => [n, { data: Buffer.from(`${n} of that machine`), mt: now }])), dev = fakeDevice(far), { runCmd, fsReadRange } = dev; let gone = false, said = 'no fault', runs = 0;
+    dev.runCmd = async (...x) => { const o = await runCmd(...x); if (when === 'list') gone = true; return o; }; dev.fsReadRange = async (...x) => { const o = await fsReadRange(...x); if (when === 'file') gone = true; return o; };
+    try { await Lib.syncGroupCtxOverDevice({ hosts: mkHosts(dev), hostId: 'h5', group: g5, remoteDir: rdir, away: () => gone }); } catch (e) { said = e.code; }
+    const got = fs.readdirSync(d5).sort().join('+') || 'nothing'; fs.rmSync(d5, { recursive: true, force: true }); return `${said}, ${got}`;
+  };
+  const Lib5 = require('../src/ctx-sync.js'), a5 = [await goes(Lib5, 'list'), await goes(Lib5, 'file'), await goes(Lib5, 'never')];
+  ok(J5(a5) === J5(['ctx_sync_storage_away, nothing', 'no fault, nothing', 'no fault, one.md+two.md']), 'the storage of the folder here goes while the machine is being reached, or between two files: nothing of that machine is written into its bare folder, and the first is said by a code of its own');
+  const NoList = M5.load('src/ctx-sync.js', anchored(CSRC4, "  stillHere(away); await walk(local, ''); stillHere(away);", "  await walk(local, '');", 'ctx-away-list'), 'ctx-away-list'), NoFile = M5.load('src/ctx-sync.js', anchored(CSRC4, '      if (away()) break;\n', '', 'ctx-away-file'), 'ctx-away-file');
+  const b5 = [await goes(NoList, 'list'), await goes(NoFile, 'file')];
+  ok(J5(b5) === J5(['no fault, nothing', 'no fault, one.md+two.md']), 'CONTROLS (its list is not asked after: nothing says why; its files are not: both land in the bare folder)');
+  // the legacy pair of rsync runs asks before each: with the storage gone neither begins (what its rsync speaks and its folder are asked there first)
+  const rs = async (Lib) => { const seen = []; let e5 = null; try { await Lib.syncGroupCtxOverRsync({ hosts: { async _ssh() { seen.push('asked'); return seen.length === 1 ? 'VS-RSYNC-PLAIN' : ''; }, sshCmd: () => 'ssh', dest: () => 'u@h' }, host: { id: 's5' }, group: { id: 'g5', contextDir: dir }, remoteDir: '/home/u/.vibespace/ctx/g5', away: () => seen.length === 2 }); } catch (e) { e5 = e; } return e5 && e5.code; };
+  ok((await rs(Lib5)) === 'ctx_sync_storage_away', 'the rsync pair does not begin either once that storage is gone');
+}
+
 // B-5278 (a): a file over LINE_FILE_MAX rides the agent's byte STREAM (fs-write-stream), never ONE control line (a 16 MiB file
 // was ≈21 MiB of base64 in one line); an older agent — the client refuses the stream BEFORE anything is sent — keeps the one line
 {
