@@ -323,18 +323,18 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
     try { for (const p of f.pend.splice(0)) { if (p.line < ent.totalLines) handle(p.line, lineText(fd, ent, p.line, null, 0)); } } finally { fs.closeSync(fd); }
   }
 
-  /** THE TURN FOLD (the release's scanJsonlUserTurns): `{ backend, sig, needle, cand, judge }` → the turns in line order (a fresh
+  /** THE TURN FOLD (the release's scanJsonlUserTurns): `{ backend, sig, needle, also, cand, judge }` (`also`: a second needle, of lines the same judge knows; row B-5418) → the turns in line order (a fresh
    *  array; `.unjudged` = { code, lines } when a line no road could judge) — or FOLD_MORE under a page */
-  function turns(fp, { backend = 'claude', sig = '', needle = '"role":"user"', cand, judge } = {}) {
+  function turns(fp, { backend = 'claude', sig = '', needle = '"role":"user"', also = null, cand, judge } = {}) {
     fp = keyOf(fp);
     const ent = index(fp), s = sets.get(fp);
     let t = s.turns;
-    if (!t || t.backend !== backend || t.needle !== needle) t = s.turns = { backend, needle, sig, to: 0, list: [], cands: new Uint32Array(256), nc: 0, longs: new Map(), pend: [], unjudged: new Set(), later: new Map(), retried: new Set(), call: null, ri: -1, relist: null };
+    if (!t || t.backend !== backend || t.needle !== needle || t.also !== also) t = s.turns = { backend, needle, also, sig, to: 0, list: [], cands: new Uint32Array(256), nc: 0, longs: new Map(), pend: [], unjudged: new Set(), later: new Map(), retried: new Set(), call: null, ri: -1, relist: null };
     againAtNewCall(t, ent);
     const handle = (k, text) => {
       if (text === null) { t.unjudged.add(k); return; }
       const raw = text.trim();
-      if (!raw || raw.indexOf(needle) === -1) return;
+      if (!raw || (raw.indexOf(needle) === -1 && !(also && raw.includes(also)))) return;
       let rec; try { rec = JSON.parse(raw); } catch { return; }
       if (!cand(rec)) return;
       if (t.ri < 0) { if (t.nc === t.cands.length) { const g = new Uint32Array(t.cands.length * 2); g.set(t.cands); t.cands = g; } t.cands[t.nc++] = k; }
@@ -361,7 +361,7 @@ function create({ budget = null, bound = BOUND, heapOf = null, collectOf = null 
       } finally { fs.closeSync(fd); }
       t.list = t.relist.sort((x, y) => x.line - y.line); t.relist = null; t.ri = -1;
     }
-    walk(s, ent, t, [Buffer.from(needle)], handle, 'turn');
+    walk(s, ent, t, [needle, also].filter(Boolean).map((x) => Buffer.from(x)), handle, 'turn');
     drainInline(s, ent, t, (k, text) => { const before = t.list.length; handle(k, text); if (t.list.length > before) insertByLine(t.list, t.list.pop()); });
     account(s);
     if (t.pend.length) throw more(ent.size, ent.size, t.pend.slice());   // under a page: the long lines go to their road first

@@ -10,7 +10,19 @@
 // …AND A SMALL ONE FOR EACH MEMBER (`alone`: the team), for what it reports to the person alone. It is not their talk: what the person says to a member alone is typed in its chat, and what the member answers there stands there (src/private-room.js
 // lays the two together). It is a group of one, so its log, its pages, how far the person has read it, a clear and a conversation that goes on under another id are what they are for every group. No agent sees it in its list of
 // groups, and its row there is mute, for nobody else writes in it: no turn looks there for news. The other members and the pages of before never hear of it.
-const { OWNER, isCid, memberOf, memberRow, cleanName, NAME_MAX } = require('./channel-groups.js');
+// WHAT IS THE TEAM'S ENDS WITH ITS TIME IN IT. A member that left goes on in its own chat, and in the groups it is in: from then on nothing of either is this team's, and whoever leads reads no word of it. `outs` on such a group keeps the times in which it was not the team's, for whoever comes back does not
+// open them: [[from, to], …], the last one with no end while it lasts.
+const { OWNER, isCid, memberOf, memberRow, cleanName, outNow, NAME_MAX } = require('./channel-groups.js');
+
+const OUTS_MAX = 20;        // times kept apart; past that the two oldest are one, with what lay between them
+const goesOut = (g, at) => { const outs = [...(g.outs || []), [at, null]]; return outNow(g) ? g : { ...g, outs: outs.length > OUTS_MAX ? [[outs[0][0], outs[1][1]], ...outs.slice(2)] : outs }; };
+const comesBack = (g, at) => (outNow(g) ? { ...g, outs: [...g.outs.slice(0, -1), [g.outs[g.outs.length - 1][0], at]] } : g);
+/** the times in which what is said in this group is its team's → [[from, to), …], the oldest first */
+function spansOf(g) {
+  const out = []; let at = Number(g.since) || 0;
+  for (const [a, b] of g.outs || []) { if (a > at) out.push([at, a]); at = b === null ? Infinity : Math.max(at, b); }
+  if (at < Infinity) out.push([at, Infinity]); return out;
+}
 
 /** the room of a team among the groups, or null */
 const roomOf = (groups, team) => Object.values(groups || {}).find((g) => g && team && g.team === team) || null;
@@ -31,38 +43,48 @@ function settled(room, team, { at, make = () => null, nameOf = () => null } = {}
   const from = Math.max(at, (Number(room.lastAt) || 0) + 1), entered = ids.filter((id) => !memberOf(room, id)), left = room.members.map((m) => m.member).filter((id) => !ids.includes(id)), name = nameFor(team.title);
   const stays = room.members.filter((m) => ids.includes(m.member)).map((m) => { const n = called(m.member); return !n || n === m.name ? m : { ...m, name: n }; });
   if (!entered.length && !left.length && !room.archivedAt && room.name === name && stays.every((m) => room.members.includes(m))) return null;
-  return { group: { ...room, name, archivedAt: null, members: [...stays, ...entered.map((member) => memberRow(member, { at: from, invitedBy: null, name: called(member) }))] }, entered, left };
+  return { group: { ...room, name, archivedAt: null, ...(room.archivedAt ? { backAt: from } : {}), members: [...stays, ...entered.map((member) => memberRow(member, { at: from, invitedBy: null, name: called(member) }))] }, entered, left };
 }
 
 /** …and the small one of the member `cid`, by the same words. Out of the team, or the team put away: it is archived, and what was said there stays. It keeps by which program the chat is (`backend`) and from when on the talk in it is of the team (`since`, 0: from its
  *  first word), for its reader (src/server/private-rooms.js) also when the member has left: what was said to it before it came into the team is none of the team's */
 function settledAlone(room, team, cid, { at, make = () => null, nameOf = () => null, backendOf = () => null, sinceOf = () => at } = {}) {
   const here = !!team && !team.away && isCid(cid) && (team.members || []).includes(cid), name = here ? cleanName(nameOf(cid) || '') || (room && room.name) || cid.slice(0, 8) : null;
-  if (!here) return room && !room.archivedAt ? { group: { ...room, archivedAt: at }, entered: [], left: [] } : null;
+  if (!here) return room && !room.archivedAt ? { group: { ...goesOut(room, at), archivedAt: at }, entered: [], left: [] } : null;
   if (!room) return { group: { id: make(), name, alone: team.id, backend: backendOf(cid), since: sinceOf(cid, team.id), createdBy: OWNER, createdAt: at, pair: null, members: [memberRow(cid, { at, invitedBy: null, name, notify: 'mute' })], archivedAt: null, lastAt: at, lastText: '' }, entered: [], left: [] };
-  return room.archivedAt || room.name !== name ? { group: { ...room, name, archivedAt: null, members: [{ ...room.members[0], name }] }, entered: [], left: [] } : null;
+  return room.archivedAt || room.name !== name ? { group: { ...comesBack(room, at), name, archivedAt: null, members: [{ ...room.members[0], name }] }, entered: [], left: [] } : null;
 }
 /** where the member `cid` of that team reports to the person alone, or null */
 const aloneOf = (groups, team, cid) => Object.values(groups || {}).find((g) => g && team && g.alone === team && memberOf(g, cid)) || null;
 
-/** THE ROOMS THAT DO NOT STAND AS THEIR TEAMS HAVE THEM → [{ team: its id, room: the group's id | null, to: the team | null, alone?: the one member whose small room it is }]. `teams`: every team there is, also those that are put away */
+/** A GROUP THAT MEMBERS OF THE TEAM MADE, OR THE PERSON MADE OF THEM (`of`), as the team stands: while somebody in it is of the team no more, or the team is away, it is a group like every other. The person is in it then, as in every one (`joins`: and was not before), and nobody takes a line of the person's that names nobody.
+ *  Everybody of the team again: it is the team's again, from then on → { group, … } | null: it stands as it should */
+function settledMade(g, team, { at }) {
+  const here = !!team && !team.away && g.members.every((m) => (team.members || []).includes(m.member)), out = outNow(g); if (here !== out) return null;
+  if (here) return { group: { ...comesBack(g, at), person: true }, entered: [], left: [] };
+  const { person, ...rest } = goesOut(g, at); return { group: rest, entered: [], left: [], ...(person === false ? { joins: true } : {}) };
+}
+
+/** THE ROOMS THAT DO NOT STAND AS THEIR TEAMS HAVE THEM → [{ team: its id, room: the group's id | null, to: the team | null, alone?: the one member whose small room it is, made?: it is one of settledMade's }]. `teams`: every team there is, also those that are put away */
 function due(groups, teams, { at, nameOf } = {}) {
   const rooms = new Map(Object.values(groups || {}).filter((g) => g && g.team).map((g) => [g.team, g])), there = new Set(teams.map((t) => t.id));
   const all = [...teams, ...[...rooms.keys()].filter((id) => !there.has(id)).map((id) => ({ id, gone: true }))];
   const small = new Map(Object.values(groups || {}).filter((g) => g && g.alone && g.members.length).map((g) => [`${g.alone}|${g.members[0].member}`, g])), of = new Map(teams.map((t) => [t.id, t]));
   const ones = [...teams.flatMap((t) => (t.away ? [] : [...new Set(t.members || [])].filter(isCid).map((cid) => ({ team: t.id, room: small.get(`${t.id}|${cid}`) || null, to: t, alone: cid })))),
     ...[...small.values()].filter((g) => { const t = of.get(g.alone); return !t || t.away || !(t.members || []).includes(g.members[0].member); }).map((g) => ({ team: g.alone, room: g, to: of.get(g.alone) || null, alone: g.members[0].member }))];
-  return [...all.map((t) => ({ team: t.id, room: rooms.get(t.id) || null, to: t.gone ? null : t })).filter((x) => settled(x.room, x.to, { at, nameOf })), ...ones.filter((x) => settledAlone(x.room, x.to, x.alone, { at, nameOf }))]
+  const made = Object.values(groups || {}).filter((g) => g && g.of && !g.archivedAt).map((g) => ({ team: g.of, room: g, to: of.get(g.of) || null, made: true }));
+  return [...all.map((t) => ({ team: t.id, room: rooms.get(t.id) || null, to: t.gone ? null : t })).filter((x) => settled(x.room, x.to, { at, nameOf })), ...ones.filter((x) => settledAlone(x.room, x.to, x.alone, { at, nameOf })), ...made.filter((x) => settledMade(x.room, x.to, { at }))]
     .map((x) => ({ ...x, room: x.room ? x.room.id : null }));
 }
 
 /** WHICH ROOMS OF A TEAM `by` MAY READ BACK (the owner's words, 12-27: whoever leads looks at every talk there is, the person's with one member alone among them; a member at those it is in), the team's own first, then the talks with one member, then the rest, the newest first. `here`: who is of the team now
  *  A group is of the team that made it (`of`), or whose room it is; and so is one of two or more of whom everybody is of the team by now, for two that wrote to each other before there was a team go on in the same group. Of such a one whoever leads reads from the moment the last of them came into the
- *  team, as the team's room has it (`from`): what was said before is none of the team's. Whoever is in it reads it whole, as it may anyway → [{ group, what: 'team' | 'user' | 'pair' | 'group', of: whose talk with the person it is | null, from }] */
+ *  team, as the team's room has it: what was said before is none of the team's. Nor is what was said while somebody in it was of the team no more (spansOf). Whoever is in it reads it whole, as it may anyway, and the talk of a member with the person nobody has outside of those times
+ *  → [{ group, what: 'team' | 'user' | 'pair' | 'group', of: whose talk with the person it is | null, spans: [[from, to), …] }] */
 function readable(groups, team, { by, leads = false, here = [] } = {}) {
-  const room = roomOf(groups, team), came = (g) => Math.max(...g.members.map((m) => { const row = memberOf(room, m.member); return row ? row.joinedAt : Infinity; }));
-  const own = (g) => [g.team, g.alone, g.of].includes(team), since = (g) => !g.team && !g.alone && !g.of && g.members.length > 1 && g.members.every((m) => here.includes(m.member));
-  const rows = (team ? Object.values(groups || {}) : []).filter((g) => g && (own(g) || since(g)) && (leads || memberOf(g, by))).map((g) => ({ group: g, what: g.team ? 'team' : g.alone ? 'user' : g.pair ? 'pair' : 'group', of: g.alone ? g.members[0].member : null, from: own(g) || memberOf(g, by) ? 0 : came(g) }));
+  const room = roomOf(groups, team), came = (g) => Math.max(Number(room && room.backAt) || 0, ...g.members.map((m) => { const row = memberOf(room, m.member); return row ? row.joinedAt : Infinity; }));
+  const own = (g) => [g.team, g.alone, g.of].includes(team), since = (g) => !g.team && !g.alone && (!g.of || outNow(g)) && g.members.length > 1 && g.members.every((m) => here.includes(m.member));
+  const rows = (team ? Object.values(groups || {}) : []).filter((g) => g && (own(g) || since(g)) && (leads || memberOf(g, by))).map((g) => ({ group: g, what: g.team ? 'team' : g.alone ? 'user' : g.pair ? 'pair' : 'group', of: g.alone ? g.members[0].member : null, spans: memberOf(g, by) && !g.alone ? [[0, Infinity]] : [...(own(g) ? spansOf(g) : []), ...(since(g) && came(g) < Infinity ? [[came(g) + 1, Infinity]] : [])] }));
   const place = (r) => ({ team: 0, user: 1 })[r.what] ?? 2; return rows.sort((a, b) => place(a) - place(b) || (Number(b.group.lastAt) || 0) - (Number(a.group.lastAt) || 0));
 }
 /** as many lines of a page, from its newest back, as `most` characters hold; one at least */
@@ -71,4 +93,4 @@ function fits(records, most = Infinity) {
   return records.slice(i);
 }
 
-module.exports = { roomOf, aloneOf, nameFor, settled, settledAlone, due, readable, fits };
+module.exports = { roomOf, aloneOf, nameFor, settled, settledAlone, settledMade, goesOut, spansOf, due, readable, fits };

@@ -5,6 +5,8 @@
  * TWO SOURCES, THE NEWER FIRST. The chat's own list in memory, where one runs here and is loaded: all four programs fill it, on whatever machine. What stands above it, or all of it where the chat is stopped, comes from its file by the roads of the older pages (src/transcript-service.js):
  * the map of its turns (the transcript pool's, off this loop, kept and extended), then the one line of each turn and the last lines before its end. A program that keeps no file here is asked for its list, as a window of such a chat is, and so is a machine whose agent
  * calls the file short (it gives no map of it then): from its end, a piece at a time, until the page is full. Never a whole list for one page.
+ * ONLY WHAT IS THE TEAM'S (`spans`, by src/team-room.js): from the hour the member came into the team, and nothing of a time when it was of another or the team was put away, for whoever reads it. Its own chat has all of it.
+ * WHAT THE PERSON TOOK BACK (a rewind) is not shown: the chat's list knows it, and of a file here its own rows are asked (src/server/card-lines.js takenBack; of a Codex file they say it to no page).
  * THE EARLIER CONVERSATIONS of a chat that was cleared belong to it (`ids`, the newest first): one is read only up to where the window went on without it (it may have been taken up again since, as a conversation of its own), and below the oldest line the newer ones hold, for a program may have taken what was said before along into the new file.
  * READ BY WHOM. The person, by its group (`read`). And the team's own conversations (`pageFor`): the lead each of them, a member its own, which is the message groups' word (src/server/groups-engine.js roomsFor), asked again when the page is read, for a chat's record takes a while.
  * WHAT CANNOT BE READ IS SAID (`unread`): 'machine' = the machine it is on does not answer, 'not-looked' = nobody pressed and that machine's Hub automation holds such looks back (row B-0577), 'no-file' = its record is not there any more, 'unreadable'. What else is at hand, a copy that may be old among it, is shown beside it.
@@ -14,15 +16,17 @@
 const ROOM = require('../private-room.js');
 const { fits } = require('../team-room.js');
 const { clipped } = require('../room-owed.js');
-const { bornHere } = require('./card-lines.js');
 const { OWNER } = require('../channel-groups.js');
 const { WHY } = require('./room-starts.js');
 const { addressableId } = require('../claude-lock-capture.js');
 const { NOT_LOOKED } = require('../transcript-service.js');
+const { transcriptFoldsAsync } = require('../adapters/codex.js');
+const { bornHere, takenBack } = require('./card-lines.js');
 
 const LOOKED_MAX = 3;          // rows of the map read for each turn that is asked for: some of them are commands, which are no talk
 const AT_ONCE = 6;             // …so many of them at a time: over a link one after the other is a wait a person sees
 const PIECE = 400;             // cards of a list asked for at a time
+const PIECES_MAX = 8;          // …and as many times for one page: a chat in which the person typed nothing for long is no reason to read all of it at once. The page says that there is more
 
 const i18nKey = (s) => s;      // the extraction marker (scripts/i18n-extract.mjs): the page words it with t()
 const NOT_STARTED = i18nKey('{name} was not started, so nothing was sent.'), NOT_STARTED_FOR = i18nKey('{name} was not started, so nothing was sent: {why}');
@@ -31,7 +35,7 @@ const IN_TERMINAL = i18nKey('{name} runs in a terminal: write to it there. Nothi
 const causeOf = (x) => ([x, x.refused].some((y) => y && (y.readerCause === NOT_LOOKED || y.hostFetchCause === NOT_LOOKED)) ? NOT_LOOKED : 'unreadable');
 const no = (code, error, i18n = null) => ({ ok: false, code, error, ...(i18n ? { i18n } : {}) });
 
-/** `aloneAt(ref)` → { id, backend, member, name, since, archived, ids: [[conversation id, until], …] the newest first } | null and `read(…)`: the message groups' (src/server/groups-engine.js), `roomsFor(by)` and `roomPage(…)` too · `sessions()`: the live ones · `placeOf(backend, conversation id)` → { cwd, host } | null, of one that ended
+/** `aloneAt(ref)` → { id, backend, member, name, spans: [[from, to], …], archived, ended: the conversation is put away, ids: [[conversation id, until], …] the newest first } | null and `read(…)`: the message groups' (src/server/groups-engine.js), `roomsFor(by)` and `roomPage(…)` too · `sessions()`: the live ones · `placeOf(backend, conversation id)` → { cwd, host } | null, of one that ended
  *  · `typeIn()` → the sender of what a person types, `reopen(item, { by })`: the road of a reply in For you */
 function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcripts, sessions, placeOf = async () => null, typeIn = () => null, reopen = null, textMax = 16 * 1024, warn = () => {}, now = () => Date.now() } = {}) {
   // (by the id it may be called by: a copy that has no conversation of its own yet still shows its source's, and is not that one)
@@ -40,9 +44,9 @@ function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcri
   const oldest = (list) => list.reduce((a, x) => { const at = Number(x && x.ts); return at > 0 && at < a ? at : a; }, Infinity);
   const cut = (t) => { const own = clipped(t.text, textMax), said = t.said && clipped(t.said.text, textMax); return { ...t, ...own, said: said ? { ...t.said, ...said } : null }; };
 
-  /** the newest `limit` turns of some cards, between the two times → { turns: the newest first, first: the oldest time the source holds, floor } */
-  function ofCards(cards, { since, before, limit }) {
-    const all = ROOM.turnsOf(cards).filter((t) => t.at >= since && t.at < before).reverse(), turns = all.slice(0, limit);
+  /** the newest `limit` turns of some cards, `open` at their time and before `before` → { turns: the newest first, first: the oldest time the source holds, floor } */
+  function ofCards(cards, { open, before, limit }) {
+    const all = ROOM.turnsOf(cards).filter((t) => open(t.at) && t.at < before).reverse(), turns = all.slice(0, limit);
     return { turns, first: oldest(cards), floor: all.length > limit ? turns[turns.length - 1].at : -Infinity };
   }
   async function ofFile(ref, q) {
@@ -50,10 +54,13 @@ function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcri
     if (g.refused || g.unreadable) return { turns: [], first: Infinity, floor: -Infinity, unread: causeOf(g) };
     if (!g.fp && far) return { turns: [], first: Infinity, floor: -Infinity, unread: far };
     if (!g.fp || !g.gap) return ofList(ref, q);
-    const rows = await transcripts.fullTurnmap(ref, g.fp, g.gap), found = ROOM.stretches(rows, { total: g.gap.totalLines, since: q.since, before: q.before }), slab = (a, b) => transcripts.gapSlab(ref, g.fp, a, b, g.gap.parts), turns = [];
+    const rows = await transcripts.fullTurnmap(ref, g.fp, g.gap, { talk: true }), found = ROOM.stretches(rows, { total: g.gap.totalLines, since: q.since, before: q.before }).filter((t) => q.open(t.at)), slab = (a, b) => transcripts.gapSlab(ref, g.fp, a, b, g.gap.parts), turns = [];
+    // (a file in which nothing was ever taken back is asked that once, not for each line)
+    const cuts = !ref.host && found.length > 0 && await transcriptFoldsAsync(g.fp, ref.backend, { kind: 'cutsIn', from: 0 }, null).then((x) => (x.rows || []).some((r) => r.rewound && !r.side), () => true);
+    const stands = async (t, line) => (cuts ? (await takenBack({ fp: g.fp, backend: ref.backend, from: t.line, to: t.line + 1, cards: line })).cards : line);
     let i = 0, unread = far;
     const one = async (t) => {
-      const line = await slab(t.line, t.line + 1), own = line.map(ROOM.typedOn).find(Boolean); if (!line.length) unread = ref.host ? 'machine' : 'unreadable'; if (!own) return null;
+      const line = await stands(t, await slab(t.line, t.line + 1)), own = line.map(ROOM.typedOn).find(Boolean); if (!line.length) unread = ref.host ? 'machine' : 'unreadable'; if (!own) return null;
       let said = null, after = t.line;
       for (const end of t.ends) { for (const [a, b] of ROOM.looksFor(after, end)) { said = ROOM.wordsIn(await slab(a, b)); if (said) break; } if (said) break; after = end; }
       return { at: t.at, card: null, ...own, said: said ? { ...said, card: null, at: said.at || t.at } : null, until: t.until, ...(t.stopped ? { stopped: true } : {}) };
@@ -63,11 +70,17 @@ function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcri
   }
   async function ofList(ref, q) {
     const ask = (o) => transcripts.page({ ...ref, floorWord: true }, o), end = await ask({}), lost = end.refused || end.notLoaded ? causeOf(end) : null; if (end.refused || !end.total) return { turns: [], first: Infinity, floor: -Infinity, unread: lost || 'no-file' };
-    let cards = end.messages, from = end.total - cards.length, got = ofCards(cards, q), unread = lost;
-    while (from > 0 && got.floor === -Infinity && got.first >= q.since) {
-      const n = Math.min(PIECE, from), p = await ask({ offset: from - n, limit: n }); if (p.refused || !p.messages.length) { unread = 'unreadable'; break; }
-      cards = [...p.messages, ...cards]; from -= n; got = ofCards(cards, q);
+    let cards = end.messages, from = end.total - cards.length, unread = lost, n = 0;
+    if (from > 0 && oldest(cards) >= q.before) {   // a page further back begins where its time stands in the list: found by halves, never by reading all that came after it
+      let lo = 0, hi = from; while (lo < hi) { const mid = (lo + hi) >> 1, p = await ask({ offset: mid, limit: 1 }); if (p.refused || !p.messages.length) { unread = 'unreadable'; break; } if (Number(p.messages[0].ts) >= q.before) hi = mid; else lo = mid + 1; }
+      if (!unread) { from = Math.min(from, lo + PIECE); cards = []; }
     }
+    let got = ofCards(cards, q);
+    while (from > 0 && got.floor === -Infinity && got.first >= q.since && n++ < PIECES_MAX) {
+      const size = Math.min(PIECE, from), p = await ask({ offset: from - size, limit: size }); if (p.refused || !p.messages.length) { unread = 'unreadable'; break; }
+      cards = [...p.messages, ...cards]; from -= size; got = ofCards(cards, q);
+    }
+    if (n > PIECES_MAX && Number.isFinite(got.first)) got.floor = got.first + 1;   // (whatever has that very instant may stand in the next piece too)
     return { ...got, ...(unread ? { unread } : {}) };
   }
   /** …of one conversation */
@@ -85,12 +98,12 @@ function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcri
   async function read({ group, before = null, limit = 50, by = null, press = false } = {}) {
     const room = aloneAt(group); if (!room) return null;
     const top = Number(before) > 0 ? Number(before) : Infinity, n = Math.max(2, Math.min(2 * ROOM.TURNS_MAX, Number(limit) || 50)), r = await readGroup({ by: OWNER, group: room.id, before: top === Infinity ? null : top, limit: n }); if (!r.ok) return r;
-    const q = { since: room.since, before: top, limit: Math.ceil(n / 2) }, turns = [], unread = new Set(); let floor = -Infinity;
-    for (const [i, [cid, until]] of room.ids.entries()) {
+    const open = (at) => room.spans.some(([a, b]) => at >= a && at < b), last = room.spans[room.spans.length - 1], q = { open, since: last ? room.spans[0][0] : Infinity, before: last ? Math.min(top, last[1]) : 0, limit: Math.ceil(n / 2) }, turns = [], unread = new Set(); let floor = -Infinity;
+    for (const [i, [cid, until]] of (last ? room.ids : []).entries()) {
       q.before = Math.min(q.before, until); const x = await ofOne(room.backend, cid, { ...q, limit: q.limit - turns.length }, { by, press }); turns.push(...x.turns); if (x.unread) unread.add(x.unread); if (x.floor > -Infinity) { floor = x.floor; break; }
       q.before = Math.min(q.before, x.first); if (i < room.ids.length - 1 && turns.length >= q.limit) { floor = turns[turns.length - 1].at; break; }
     }
-    const p = ROOM.page({ turns: { list: turns.map(cut), floor }, reports: { list: r.records, floor: r.records.length >= n ? r.records[0].at : -Infinity }, before: top, person: { id: OWNER, name: 'User', isSelf: true, isBot: false }, member: { id: room.member, name: room.name, isSelf: false, isBot: false } });
+    const p = ROOM.page({ turns: { list: turns.map((t) => cut(t.said && !open(t.said.at) ? { ...t, said: null } : t)), floor }, reports: { list: r.records, floor: r.records.length >= n ? r.records[0].at : -Infinity }, before: top, person: { id: OWNER, name: 'User', isSelf: true, isBot: false }, member: { id: room.member, name: room.name, isSelf: false, isBot: false } });
     return { ok: true, group: r.group, ...p, ...(unread.size ? { unread: [...unread][0] } : {}) };
   }
   /** A PAGE OF ANY ROOM OF A TEAM for the conversation `by` of it, `limit` lines at most and as many as `most` characters hold → { ok, room, records, more, next, unread? } | a refusal */
@@ -103,7 +116,7 @@ function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcri
   const going = new Set();       // (the same words pressed again while they wait for a start or for the disk are one message)
   async function say({ group, text, by = null } = {}) {
     const room = aloneAt(group), words = typeof text === 'string' ? text.trim() : '', it = room && `${room.id}|${words}`; if (!room) return null;
-    if (!words) return no('bad-request', 'there is nothing to send'); if (room.archived) return no('archived', 'it is archived: nothing was sent'); if (going.has(it)) return no('on-its-way', 'this is being sent already', { key: ON_ITS_WAY });
+    if (!words) return no('bad-request', 'there is nothing to send'); if (room.archived || room.ended) return no('archived', 'it is archived: nothing was sent'); if (going.has(it)) return no('on-its-way', 'this is being sent already', { key: ON_ITS_WAY });
     going.add(it); try { return await typed(room, words, by); } finally { going.delete(it); }
   }
   async function typed(room, words, by) {

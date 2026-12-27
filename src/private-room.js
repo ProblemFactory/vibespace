@@ -4,7 +4,8 @@
 //
 // WHAT IS NOT TALK: a command (/compact), a line run in the program's shell, a continue after a limit, whatever another conversation or a job sent, VibeSpace's own notes. Who typed a card is the tree's one verdict (src/assistant-note.js personRow).
 // WHICH WORDS ANSWER WHAT THE PERSON TYPED: the newest text of the agent before the next card in a person's place that begins something else. A note of VibeSpace's that follows words ends them (the reminder at a turn's end asks for bookkeeping, and what is
-// said behind it is no answer); one that comes before any words does not, nor does a continue, a summary, or the context a program adds by itself. Where that leaves none, none is shown: words are left out sooner than laid under the wrong line.
+// said behind it is no answer); one that comes before any words does not, nor does a continue, a summary, or the context a program adds by itself. What somebody else wrote INTO the turn as it ran ends nothing either: the turn goes on, and says its last words behind it; where it
+// waited instead and began a turn of its own, that turn's first card says so (`turnStart`), and there it ends. Where that leaves none, none is shown: words are left out sooner than laid under the wrong line.
 const { personRow, userNoteOf } = require('./assistant-note.js');
 const { parseReply } = require('./inbox-reply-text.js');
 const { isTextCard } = require('./text-window.js');
@@ -32,14 +33,15 @@ const endOf = (m) => { if (userNoteOf(m)) return 'words'; if (m.synthetic && m.s
 
 /** A CHAT'S LIST, as all four programs fill it → its turns that the person began, the oldest first: [{ at, card, text, quote?, pictures?, said: { text, at, card } | null, until: when something else began (Infinity: nothing yet), stopped? }] */
 function turnsOf(cards) {
-  const out = []; let open = null, shut = false;
-  const end = (at, how) => { if (open) { open.until = at; if (how) open.stopped = true; } open = null; shut = false; };
+  const out = []; let open = null, shut = false, rode = false;
+  const end = (at, how) => { if (open) { open.until = at; if (how) open.stopped = true; } open = null; shut = rode = false; };
   for (const c of Array.isArray(cards) ? cards : []) {
     const at = Number(c && c.ts); if (!c || !Number.isFinite(at)) continue;
+    if (rode && c.turnStart === true && c.role !== 'user') end(at);
     if (c.role === 'user') {
       if (!c.content || (Array.isArray(c.content) && c.content.some((b) => b && b.type === 'tool_result'))) continue;
       const t = typedOn(c); if (t) { end(at); out.push(open = { at, card: c.id || null, ...t, said: null, until: Infinity }); continue; }
-      const how = endOf(c); if (how === 'yes' || how === 'stopped') end(at, how === 'stopped'); else if (how === 'words' && open && open.said) shut = true;
+      const how = endOf(c); if (how === 'yes' && c.midTurn === true && c.turnStart !== true) rode = true; else if (how === 'yes' || how === 'stopped') end(at, how === 'stopped'); else if (how === 'words' && open && open.said) shut = true;
     } else if (open && !shut && c.role === 'assistant' && isTextCard(c)) { const text = textOf(c); if (text) open.said = { text, at, card: c.id || null }; }
   }
   return out;
@@ -47,7 +49,7 @@ function turnsOf(cards) {
 /** …the last words among some cards alone (a stretch of a file) */
 function wordsIn(cards) { for (let i = (cards || []).length - 1; i >= 0; i--) { const c = cards[i], text = c && c.role === 'assistant' && isTextCard(c) ? textOf(c) : ''; if (text) return { text, at: Number(c.ts) || 0, card: c.id || null }; } return null; }
 
-/** THE SAME OF A FILE, by its map of turns (src/transcript-service.js fullTurnmap: [{ line, ts, note?, other?, isCompact? }]) → the turns a person may have typed, the newest first, between `since` and `before`: [{ line, at, until, stopped?,
+/** THE SAME OF A FILE, by its map of turns (src/transcript-service.js fullTurnmap, with what was typed into a running turn: [{ line, ts, note?, other?, isCompact?, mid?, picture? }]) → the turns a person may have typed, the newest first, between `since` and `before`: [{ line, at, until, stopped?,
  *  ends: [the lines at which words may end, in the order they are looked for] }]. `total`: the file's lines */
 function stretches(rows, { total, since = 0, before = Infinity } = {}) {
   const out = []; let open = null; const end = (r, how) => { if (open) { open.ends.push(r ? r.line : total); open.until = r ? Number(r.ts) || open.at : Infinity; if (how) open.stopped = true; } open = null; };

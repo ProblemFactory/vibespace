@@ -365,7 +365,7 @@ function create({
     return {
       // verify r1 F3 (lane peer-census): the name leaves the store through the belt — a group named before the line
       // rule (or by any writer that skipped cleanName) is judged on its way out, like every member name (displayName)
-      id: g.id, name: g.alone ? displayName(g, g.members[0].member) : agentText(g.name, { kind: 'line', max: G.NAME_MAX * 4 }), ...(g.team ? { team: g.team } : {}), ...(g.alone ? { alone: g.alone } : {}), ...(typeof g.person === 'boolean' ? { person: g.person } : {}), ...(g.of ? { of: g.of } : {}), ...(G.ofOneTeam(g) ? { taker: takerIn(g) } : {}), pair: g.pair ? g.pair.slice() : null, createdBy: g.createdBy, createdAt: g.createdAt,
+      id: g.id, name: g.alone ? displayName(g, g.members[0].member) : agentText(g.name, { kind: 'line', max: G.NAME_MAX * 4 }), ...(g.team ? { team: g.team } : {}), ...(g.alone ? { alone: g.alone } : {}), ...(typeof g.person === 'boolean' ? { person: g.person } : {}), ...(g.of && !G.outNow(g) ? { of: g.of } : {}), ...(G.ofOneTeam(g) ? { taker: takerIn(g) } : {}), pair: g.pair ? g.pair.slice() : null, createdBy: g.createdBy, createdAt: g.createdAt,
       archivedAt: g.archivedAt || null, lastAt: g.lastAt || g.createdAt, lastText: g.lastText || '', lastRaw: g.lastRaw || null, lastCleared: !!g.lastCleared, // lastCleared: the last line IS the cleared sentence (a client words it)
       // lane group-pending (2026-10-01): the member's report MARKER rides the view — the window's line under every
       // message ("waiting for beta's next turn" / "read by beta") and the CLI's trailing clause are judged off it
@@ -465,12 +465,12 @@ function create({
   /** what its agent is told of that beside the lines a turn is about to carry (`upTo`: { group id: up to where }), '' where none of them asks it anything. `typed`: is it a turn that the person began in its own chat (not given: did the person write there since the turn before) */
   function tellIn(cid, upTo, typed = null) {
     const rows = ROOM_OWED.rowsOf(all(), cid, now()), fresh = (r, x) => !x.aside && !Number.isFinite(x.took) && x.at <= (upTo[r.id] || 0), has = (r, is) => ROOM_OWED.askedOf(r.m).some((x) => is(r, x)); if (!rows.some((r) => has(r, fresh))) return '';
-    return ROOM_OWED.tellOwed(forAgent(rows.filter((r) => has(r, (q, x) => fresh(q, x) || (!x.aside && Number.isFinite(x.took))))), { typed: typed === null ? answers.typedIn(chatOf(cid), rows) : typed });
+    const waiting = (r) => has(r, fresh) || ROOM_OWED.owed(r.m).length > 0; return ROOM_OWED.tellOwed(forAgent(rows.filter(waiting)), { typed: typed === null ? answers.typedIn(cid, chatOf(cid), rows) : typed, left: forAgent(rows.filter((r) => !waiting(r) && ROOM_OWED.cut(r.m).length)) });
   }
   /** what stands of such a start, on the member's row: told while it is not running, or runs and was not told */
   const startOf = (g, cid) => { const s = roomStarts.of(g.id, cid); return s && (s.state === 'starting' || s.started || !sessionOf(cid)) ? { start: s } : {}; };
-  /** …and what its reader needs of one (src/server/private-rooms.js): the ids of its chat, the newest first, each with the time from which on it is another conversation's → { id, backend, member, name, since, ids: [[conversation id, until]] } | null: it is none */
-  const aloneAt = (ref) => { const g = G.isGroupId(String(ref || '')) ? getGroup(String(ref)) : null, m = g && g.alone ? g.members[0] : null; return m ? { id: g.id, backend: g.backend || 'claude', member: m.member, name: displayName(g, m.member), since: Number(g.since) || 0, archived: !!g.archivedAt, ids: [[m.member, Infinity], ...G.wasOf(m).filter(([id]) => id !== m.member).reverse()] } : null; };
+  /** …and what its reader needs of one (src/server/private-rooms.js): the ids of its chat, the newest first, each with the time from which on it is another conversation's, and the times in which it was the team's → { id, backend, member, name, spans, archived, ended, ids: [[conversation id, until]] } | null: it is none */
+  const aloneAt = (ref) => { const g = G.isGroupId(String(ref || '')) ? getGroup(String(ref)) : null, m = g && g.alone ? g.members[0] : null; return m ? { id: g.id, backend: g.backend || 'claude', member: m.member, name: displayName(g, m.member), spans: ROOM.spansOf(g), archived: !!g.archivedAt, ended: !!endedOf(m.member), ids: [[m.member, Infinity], ...G.wasOf(m).filter(([id]) => id !== m.member).reverse()] } : null; };
   const listed = (is) => inPass(() => Object.values(all()).filter((g) => !!g.alone === is).map((g) => ({ ...view(g), unread: ownerUnread(g) })).sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0)));
   const list = () => listed(false), aloneList = () => listed(true);   // row B-5418: where a member of a team reports to the person alone is no group among the others (src/team-room.js); a page of before never hears of them
   const pendingChanged = () => { try { onPending(); } catch (e) { log.warn && log.warn('[groups] pending hook failed:', e && e.message); } };
@@ -669,7 +669,7 @@ function create({
     }).then(() => { setImmediate(done); });
   }
 
-  async function markReported(gid, member, upTo, from = null) {   // `from` (B-0ec4): the marker its words were composed from
+  async function markReported(gid, member, upTo, from = null, { into = false } = {}) {   // `from` (B-0ec4): the marker its words were composed from · `into` (row B-5418): it went into a turn that ran
     if (!Number.isFinite(upTo)) return;
     let moved = false; const went = (onWay.get(gid + '|' + nowOf(gid, member, upTo)) || []).filter((x) => x.upTo === upTo).pop(), took = went ? went.since : now();   // row B-5418: from before its agent could answer it
     await store.groups.update((gr) => {
@@ -679,7 +679,7 @@ function create({
       // actually went out is its own field — persisted with the row through the same door; a legacy row has none
       if (m && !(Number(m.reportedUpTo) >= upTo)) { m.reportedUpTo = upTo; m.reportedAt = now(); moved = true; }
       G.readBeside(m, from, upTo);   // B-0ec4: read by this report, whatever frame still holds a copy
-      ROOM_OWED.tookIn(m, upTo, took);
+      ROOM_OWED.tookIn(m, upTo, took, into);
     });
     // lane group-pending: a marker that MOVED is announced through the one broadcast (the view carries it) — the
     // sender's window flips "waiting for beta's next turn" to "read by beta" without a reload; an unmoved marker
@@ -806,7 +806,7 @@ function create({
     deliver?.onQueuedDropped?.((cid, e, how) => { if (e && e.mark) markDropped(e.mark.gid, cid, e.mark.upTo, { maybe: !!(how && how.maybe) }).catch((err) => (log.warn || log.log || (() => {})).call(log, '[groups] queued wake drop failed:', err.message)); });
   } catch { }
 
-  try { deliver?.onTurnEnd?.((cid, session, rec) => { answers.turnEnded(cid, session, rec).catch((e) => (log.warn || log.log || (() => {})).call(log, `[groups] the end of a turn was not read for the rooms that wait for it (${(e && (e.code || e.name)) || 'an error'})`)); }); } catch { }   // row B-5418
+  try { deliver?.onTurnEnd?.((cid, session, rec, facts) => { answers.turnEnded(cid, session, rec, facts); }); deliver?.onProcessGone?.((cid) => { answers.gone(cid, chatOf(cid)); }); } catch { }   // row B-5418 (what goes wrong there is said there)
 
   const WAKE_LEAD = {
     mention: 'You were @mentioned',
@@ -1106,7 +1106,7 @@ function create({
     // listed as waiting behind that turn as well (the level stops it)
     if (r && r.ok && r.queued && r.jumpHanded) { try { await markQueued(gid, member, rep.upTo, { since: r.since, jump: true, held: way.from, own: rep.count > 1 ? Number(rec.at) : null }); } finally { noMoreOnItsWay(way); } flight.went = { lane: r.lane || null, queued: true, since: Number.isFinite(r.since) ? r.since : null }; flight.over(); await told; return { ok: true, lane: r.lane || null, ...withJump }; }
     if (r && r.ok && r.queued) { try { await markQueued(gid, member, rep.upTo, { since: r.since, held: way.from }); } finally { noMoreOnItsWay(way); } flight.went = { lane: r.lane || null, queued: true, since: Number.isFinite(r.since) ? r.since : null }; flight.over(); await told; return { ok: true, ...flight.went, ...withJump }; }   // law 1: waiting, not woke
-    if (r && r.ok) { try { await markReported(gid, member, rep.upTo, way.from); } finally { noMoreOnItsWay(way); } flight.went = { lane: r.lane || null, ...(r.intoTurn ? { intoTurn: true } : {}) }; flight.over(); await told; return { ok: true, ...flight.went, ...withJump }; }
+    if (r && r.ok) { try { await markReported(gid, member, rep.upTo, way.from, { into: r.intoTurn === true }); } finally { noMoreOnItsWay(way); } flight.went = { lane: r.lane || null, ...(r.intoTurn ? { intoTurn: true } : {}) }; flight.over(); await told; return { ok: true, ...flight.went, ...withJump }; }
     if (mayHaveLanded(r)) way.at = now(); else noMoreOnItsWay(way);   // B-0ec4: it did not go — its sender's to take back again; its post ended with no word whether it went — unconfirmed from here
     const lift = r && r.refused === 'spend' && isPictureWhy(r.why) && !jump ? { why: r.why, places: r.places || null } : null;   // B-54e3 c3a (M4): a wait of moments — its caller parks it (parkLift)
     (log.info || log.log || (() => {})).call(log, `[groups] wake of ${member.slice(0, 8)} in ${gid} (${why}) not delivered: ${(r && r.reason) || 'refused'}${r && r.asking ? '' : lift ? ' — it waits for that' : ' — it rides that member\'s next report'}`);
@@ -1597,9 +1597,9 @@ function create({
     return { woke, refused, later, queued, ...(starting.length ? { starting } : {}), ...(jumped ? { jump: jumped } : {}) };
   }
   /** ROW B-5418: WHO IS STOPPED IS STARTED BY WHAT THE PERSON WRITES TO IT in a group of its team (src/server/room-starts.js) → true: its start is under way, and this message goes to it then. A message alone: whoever is taken into a group is not started
-   *  by it. An archived one is not, nor one whose conversation is gone. `joins`: only where a start of it is under way in this group */
+   *  by it. An archived one is not, nor one whose conversation is gone, nor one that is of another team by now. `joins`: only where a start of it is under way in this group */
   function startsFor(gid, member, rec, why, { pressed = null, joins = false } = {}) {
-    const g = getGroup(gid); if (!G.ofOneTeam(g) || (rec && rec.raw && rec.raw.kind && rec.raw.kind !== 'message') || !rec || !(rec.author && rec.author.id === G.OWNER) || !isPress(pressed) || (joins ? !roomStarts.starting(gid, member) : livenessNow(member).state !== 'stopped')) return false;
+    const g = getGroup(gid), its = g && (g.team || g.of); if (!G.ofOneTeam(g) || (its && teamAt(member) !== its) || (rec && rec.raw && rec.raw.kind && rec.raw.kind !== 'message') || !rec || !(rec.author && rec.author.id === G.OWNER) || !isPress(pressed) || (joins ? !roomStarts.starting(gid, member) : livenessNow(member).state !== 'stopped')) return false;
     return roomStarts.ask({ gid, member, key: memberKey(member), name: displayName(g, member) }, async () => { const is = getGroup(gid), m = G.memberNow(is, member, rec.at), row = G.deliveryOf(is, rec, { liveness: livenessNow }).find((d) => d.member === m); if (!row || row.state !== 'waiting') return { ok: true }; const r = await wakeOrPark(gid, m, rec, why, null, { pressed }); return r.parked ? { ok: true } : r; });   // (carried by the turn of the one before, or it left: nothing is owed; kept for a moment, as any wake may be: it is on its way)
   }
 
@@ -1672,7 +1672,7 @@ function create({
       }
       const refusal = consentOf(consent, quiet ? 0 : joined.filter((cid) => G.wakeVerdict(g, cid, { author: { id: by }, raw: { kind: 'invite', member: cid, wake: true } }).wake).length);
       if (refusal) return { ...refusal, group: view(gr.groups[rg.group.id]) };
-      if (joined.length && typeof g.person === 'boolean' && !(g.of ? joined.every((cid) => teamAt(cid) === g.of) : amongTeam(g.members.map((m) => m.member)))) { delete g.person; delete g.of; }   // somebody from outside is in it: it is no team's own any more, and the person is in it as in every group
+      if (joined.length && typeof g.person === 'boolean' && !(g.of ? joined.every((cid) => teamAt(cid) === g.of) : amongTeam(g.members.map((m) => m.member)))) { if (g.person === false) ownerSaw(gr, g); if (g.of) g = ROOM.goesOut(g, now()); delete g.person; }   // somebody from outside is in it: it is no team's own from here on, and the person is in it as in every group: what stood there before is nothing new
       for (const cid of joined) recs.push(await appendIn(g, { author: by, text: inviteText(g, by, cid, ctx), raw: { kind: 'invite', by, member: cid, name: displayName(g, cid), context: ctx, wake: !quiet } }));
       gr.groups[g.id] = g;
       if (by === G.OWNER) ownerSaw(gr, g);
@@ -1708,7 +1708,8 @@ function create({
     if (!res.ok) return res;
     for (const id of idsOf(rg.group, target)) landings.delete(rg.group.id + '|' + id);
     announce([res.group.id], [rec]);
-    return { ok: true, group: view(res.group), archived: res.archived };
+    if (G.outNow(res.group) && !res.archived) await settleRooms();   // row B-5418: whoever was of the team no more went: it may be the team's again
+    return { ok: true, group: view(getGroup(res.group.id) || res.group), archived: res.archived };
   }
 
   async function renameGroup({ by, group: ref, name } = {}) {
@@ -2037,8 +2038,8 @@ function create({
     const rooms = [], recs = [];
     await store.groups.update(async (gr) => {
       for (const x of ROOM.due(gr.groups, teams, { at: now(), nameOf: calledNow })) {
-        const how = { at: now(), nameOf: calledNow, backendOf: (cid) => String(memberKey(cid) || '').split(':')[0] || null, sinceOf: (cid, team) => { const s = sessionOf(cid); return s && s.webuiId && begunIn.get(s.webuiId) === team ? 0 : now(); }, make: () => { let id; do { id = G.newGroupId(rand()); } while (gr.groups[id]); return id; } }, stood = x.room ? gr.groups[x.room] : null, s = x.alone ? ROOM.settledAlone(stood, x.to, x.alone, how) : ROOM.settled(stood, x.to, how), g = s.group, was = gr.groups[g.id];
-        gr.groups[g.id] = g; rooms.push(g.id); if (!was) ownerSaw(gr, g);
+        const how = { at: now(), nameOf: calledNow, backendOf: (cid) => String(memberKey(cid) || '').split(':')[0] || null, sinceOf: (cid, team) => { const s = sessionOf(cid); return s && s.webuiId && begunIn.get(s.webuiId) === team ? 0 : now(); }, make: () => { let id; do { id = G.newGroupId(rand()); } while (gr.groups[id]); return id; } }, stood = x.room ? gr.groups[x.room] : null, s = x.made ? ROOM.settledMade(stood, x.to, how) : x.alone ? ROOM.settledAlone(stood, x.to, x.alone, how) : ROOM.settled(stood, x.to, how), g = s.group, was = gr.groups[g.id];
+        gr.groups[g.id] = g; rooms.push(g.id); if (!was || s.joins) ownerSaw(gr, g);
         for (const cid of s.left) {
           if (endedOf(cid)) continue;
           const name = displayName(was, cid), ids = G.wasOf(G.memberOf(was, cid));
@@ -2316,13 +2317,13 @@ function create({
     try { return pageOf(p, (await inTime(page, pageWaitMs)).records); } catch (e) { return pageUnread(p.group.id, e); }
   }
 
-  /** ROW B-5418: WHAT A CONVERSATION OF A TEAM MAY READ BACK OF IT (data/bin/vibespace-team history; the rule: src/team-room.js readable) → { ok, team, leads, rooms: [{ id, what, of, name, members: [name], archived, last, from }] } | a refusal.
+  /** ROW B-5418: WHAT A CONVERSATION OF A TEAM MAY READ BACK OF IT (data/bin/vibespace-team history; the rule: src/team-room.js readable) → { ok, team, leads, rooms: [{ id, what, of, name, members: [name], archived, last, spans: the times in which what was said there is for it }] } | a refusal.
    *  Asked at each page, and again behind a wait: the person may have said meanwhile that another one leads */
   function roomsFor(by) {
     const team = teamOf(by) || null; if (!team) return { ok: false, code: 'not-in-team', error: 'this conversation is in no team that is at work: nothing was read' };
     const t = (teamsNow() || []).find((x) => x.id === team); if (!t) return { ok: false, code: 'not-ready', error: 'who is in this team cannot be told now: nothing was read, ask again in a moment' };
     const leads = leadNow(team) === by, rows = ROOM.readable(all(), team, { by, leads, here: t.members });
-    return { ok: true, team, leads, rooms: rows.map(({ group: g, what, of, from }) => ({ id: g.id, what, of, name: of ? displayName(g, of) : g.name, members: g.members.map((m) => displayName(g, m.member)), archived: !!g.archivedAt, last: Number(g.lastAt) || g.createdAt, from })) };
+    return { ok: true, team, leads, rooms: rows.filter((r) => r.spans.length).map(({ group: g, what, of, spans }) => { const to = spans[spans.length - 1][1]; return { id: g.id, what, of, name: of ? displayName(g, of) : g.name, members: g.members.map((m) => displayName(g, m.member)), archived: !!g.archivedAt || to < Infinity, last: Math.min(Number(g.lastAt) || g.createdAt, to), spans }; }) };
   }
   /** …one page of such a room, the oldest first, as many lines as `most` characters hold (the talk with the person alone stands in a chat: src/server/private-rooms.js pageFor). Whoever is in it has read what it was shown, as with `read`; whoever leads and is not in it moves no mark of anybody's, and is shown
    *  a message that was taken back as a newcomer is → { ok, room, records, more, next: what the page before is asked `before` } */
@@ -2330,10 +2331,14 @@ function create({
     const mine = () => { const r = roomsFor(by), x = r.ok && r.rooms.find((y) => y.id === room); return x ? { ok: true, room: x } : r.ok ? { ok: false, code: 'no-room', error: 'there is no such room that this conversation may read' } : r; };
     const was = mine(); if (!was.ok) return was; const n = Math.max(1, Math.min(READ_MAX - 1, Number(limit) || 50));
     try {
-      const page = (await inTime(readFoldedAsync(room, { limit: n + 1, ...(Number(before) > 0 ? { before: Number(before) } : {}), windowBytes: WARM_WINDOW_BYTES }), pageWaitMs)).records;   // off the loop, as every page (readPage)
-      const is = mine(); if (!is.ok) return is; const x = is.room, g = getGroup(x.id), got = page.filter((m) => Number(m.at) > x.from), records = ROOM.fits(got.slice(-n), most);   // …and whether it may read there is asked again behind that wait
+      let top = Number(before) > 0 ? Number(before) : Infinity, page = [];
+      for (const [from, to] of [...was.room.spans].reverse()) {   // what was said there in a time that is not for it is passed over, and the page begins below it
+        if (from >= top) continue; top = Math.min(top, to);
+        page = (await inTime(readFoldedAsync(room, { limit: n + 1, ...(top < Infinity ? { before: top } : {}), windowBytes: WARM_WINDOW_BYTES }), pageWaitMs)).records; if (page.some((m) => Number(m.at) >= from)) break;   // off the loop, as every page (readPage)
+      }
+      const is = mine(); if (!is.ok) return is; const x = is.room, g = getGroup(x.id), got = page.filter((m) => x.spans.some(([a, b]) => Number(m.at) >= a && Number(m.at) < b)), records = ROOM.fits(got.slice(-n), most);   // …and whether it may read there is asked again behind that wait
       if (G.memberOf(g, by)) noteReadByItself(g, by, records);
-      return { ok: true, room: x, records: records.map((m) => G.recordFor(g, by, m)), more: got.length > records.length, next: records.length ? Number(records[0].at) : null };
+      return { ok: true, room: x, records: records.map((m) => G.recordFor(g, by, m)), more: got.length > records.length || (page.length > n && x.spans[0][0] < Number(page[0].at)), next: records.length ? Number(records[0].at) : null };
     } catch (e) { sayUnreadable(room, e); return { ok: false, code: 'page-unreadable', error: 'what was said there could not be read just now: nothing was read, try again' }; }
   }
 

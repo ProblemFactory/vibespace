@@ -50,7 +50,8 @@ progress use `vibespace-task progress` (every member sees it passively).
   `vibespace-team report <group> "…"`. If you do not, what you say last in that turn
   is put there for you, marked as your last words, not as a report. That happens
   only where ONE group waits and the user did not write in your own chat too;
-  else your words stay in your chat and the group says so.
+  else your words stay in your chat and the group says so. After a turn that was
+  cut short only an answer of your own closes the line.
 
 ## Commands
 

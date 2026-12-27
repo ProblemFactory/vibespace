@@ -16,7 +16,7 @@ const { isMainThread } = require('worker_threads');   // B-a60e: the finder walk
 // S3: the codex naming rule + zstd rollout readers live in discovery-facts
 // (the tiny module the daemon bundle and every discovery collector share)
 const { deriveCodexSessionName, classifyCodexThread, deriveCodexAgentName, isZstPath, readHeadText, CODEX_ROLLOUT_RE, codexThreadIdOf, codexTakenBack, codexFileIdOf, isCodexId, codexLaterFile } = require('../discovery-facts');
-const { turnPreviewOf } = require('../assistant-note.js'); // PURE (B-40f8): THE preview of a user turn — the huge-session minimap too
+const { turnPreviewOf, personRow } = require('../assistant-note.js'); // PURE (B-40f8): THE preview of a user turn — the huge-session minimap too
 const { userRecordOf, applyPeerOrigin } = require('../message-manager.js'); // lane minimap-person-rows r2 (LAW A′): THE message a claude user record makes — the scan never keeps a ladder of its own
 const { userItemOf } = require('../codex-message-manager.js'); // …and THE message a codex user item makes
 const { capsOf, toolAllowlistArgs } = require('../backend-caps');   // responseStyle enum — the ONE list, never a second copy here; the 「可用工具」 pick's PURE rule
@@ -1469,7 +1469,7 @@ function foldLineJudged({ fp, backend = null, sent = null, line, start, end, kin
   return { line, kind, sig: SP.sigOf(sent), cand, turn };
 }
 /** the turn scan's record test and judge for a conversation's program — the release's choice (codex, else claude), in ONE place */
-const _turnScanOf = (backend) => (backend === 'codex' ? { backend: 'codex', cand: (r) => _codexUserCand(r), judge: (r, l) => _codexUserTurn(r, l) } : { backend: 'claude', cand: (r) => _claudeUserCand(r), judge: (r, l) => _claudeUserTurn(r, l) });
+const _turnScanOf = (backend) => (backend === 'codex' ? { backend: 'codex', cand: (r) => _codexUserCand(r), judge: (r, l) => _codexUserTurn(r, l) } : { backend: 'claude', also: '"queued_command"', cand: (r) => _claudeUserCand(r) || _claudeMidCand(r), judge: (r, l) => (_claudeMidCand(r) ? _claudeMidTurn(r, l) : _claudeUserTurn(r, l)) });
 /** E3's op `folds` (inert: its reader is E4) — q.kind 'turnsIn' {from, to} (a range's turns: the number of those before it, its base, and the
  *  turns in it), 'cutsIn' {from} (every cut row at or after a line), 'status' (what this worker holds of the file), 'idLines' {uuid}
  *  (E4: the lines whose record's own uuid it is, verified; `long` lines past the long bound handed to foldLineJudged kind 'id';
@@ -1656,7 +1656,7 @@ async function poolRead(op, payload, opts) {
 }
 async function jsonlGapInfoAsync(fp, ceil = null, { always = false, pieces = null, runs = true, told = null } = {}) { return poolRead('gapInfo', { fp, ...(told ? { told } : {}), ...(runs ? {} : { runs: false }), ...(ceil ? { ceil } : {}), ...(always ? { always: true } : {}), ...(pieces ? { pieces } : {}) }); }   // E1: the stamp rides the op
 async function readJsonlLineRangeAsync(fp, startLine, endLine, about = null) { return poolRead('lineRange', { fp, startLine, endLine, ...(about ? { about } : {}) }); }
-async function scanJsonlUserTurnsAsync(fp, backend, sent = null) { return poolRead('userTurns', { fp, backend, sent }); }
+async function scanJsonlUserTurnsAsync(fp, backend, sent = null, { talk = false } = {}) { return poolRead('userTurns', { fp, backend, sent, ...(talk ? { talk } : {}) }); }
 /** readJsonlTail's FULL read in the worker (the async warm's cold path, chunk
  *  C): resolves `{entry, mode, bytes}` — the same span entry the sync reader
  *  builds, so the next change folds in as an append. Row B-422c: a pool
@@ -2281,11 +2281,13 @@ function jsonlGapInfo(fp, ceil = null, { always = false, pieces = null, runs = t
 // alone (each line decoded from its own bytes), extended by the appended bytes (the release rescanned the whole file at any change); a
 // new `sent` signature re-judges only the lines that passed the record test before provenance (_claudeUserCand / _codexUserCand); in
 // pages under a fold lane's page; a line past the long bound judged once on the release's own road (foldLineJudged)
-/** `sent` = VibeSpace's own record of this ONE conversation (B-9a2e — handed as data: the worker never opens the store). */
-function scanJsonlUserTurns(fp, backend, sent = null) {
+/** `sent` = VibeSpace's own record of this ONE conversation (B-9a2e — handed as data: the worker never opens the store).
+ *  `talk` (row B-5418): WHAT THE PERSON TYPED, ALSO WHERE IT BEGAN NO TURN: a line written into a turn that ran (`mid`; Claude Code keeps it as an attachment, never in a person's place) and a picture without a word (`picture`). The map never has either */
+function scanJsonlUserTurns(fp, backend, sent = null, { talk = false } = {}) {
   fp = plainJsonlPath(fp);
   const sig = SP.sigOf(sent), j = _turnScanOf(backend);
-  return SP.withRows(Array.isArray(sent) ? sent : [], () => _folds.turns(fp, { ...j, sig, needle: '"role":"user"' }));
+  const all = SP.withRows(Array.isArray(sent) ? sent : [], () => _folds.turns(fp, { ...j, sig, needle: '"role":"user"' })); if (talk) return all;
+  const map = all.filter((t) => !t.mid && !t.picture); if (all.unjudged) map.unjudged = all.unjudged; return map;
 }
 
 // B-40f8: THE turn preview (src/assistant-note.js) over THE message the record's
@@ -2307,15 +2309,23 @@ function _claudeUserTurn(rec, line) {
   const ts = rec.timestamp ? Date.parse(rec.timestamp) || 0 : 0;
   const msg = { role: 'user', ts, content: [{ type: 'text', text: u.text }], ...u.stamps, ...(u.synthetic ? { synthetic: true } : {}) };
   if (u.peer) applyPeerOrigin(msg, u.peer.po, u.peer.said); // a peer delivery's name + PATH (a notice or another session) — and a group report's card
-  return _turnOf(line, ts, msg);
+  return _turnOf(line, ts, msg) || _pictureOf(line, ts, msg, rec.message.content);
+}
+/** a person's record that is a picture and no word (row B-5418): it has no line in the map, and is one of what they typed */
+const _pictureOf = (line, ts, msg, content) => (Array.isArray(content) && content.some((b) => b && b.type === 'image') && personRow(msg).person ? { line, ts, preview: '', picture: true } : null);
+/** …and a line the person wrote INTO A RUNNING TURN, by the ladder of its card (message-manager _processAttachment): not another conversation's, not a task's notice */
+const _claudeMidCand = (rec) => !!rec && rec.type === 'attachment' && rec.attachment?.type === 'queued_command' && rec.attachment.origin?.kind !== 'peer';
+function _claudeMidTurn(rec, line) {
+  const p = rec.attachment.prompt, text = typeof p === 'string' ? p : (Array.isArray(p) ? p : []).filter((b) => b && b.type === 'text' && typeof b.text === 'string' && b.text.trim()).map((b) => b.text).join('');
+  const ts = rec.timestamp ? Date.parse(rec.timestamp) || 0 : 0, t = !text.trim() || /^\s*<task-notification>/.test(text) ? null : _turnOf(line, ts, { role: 'user', ts, typed: true, content: [{ type: 'text', text }] }); return t ? { ...t, mid: true } : null;
 }
 
 function _codexUserTurn(rec, line) {
   if (!_codexUserCand(rec)) return null;
   const u = userItemOf(rec.payload, { conv: null, at: rec.timestamp ? Date.parse(rec.timestamp) || 0 : 0 }); // THE codex normalizer's message (lane minimap-person-rows r2): the marker OR the rollout copy's frame, the goal's continue, auto-resume
   if (!u) return null;
-  const ts = rec.timestamp ? Date.parse(rec.timestamp) || 0 : 0;
-  return _turnOf(line, ts, { role: 'user', content: u.content, ...u.stamps });
+  const ts = rec.timestamp ? Date.parse(rec.timestamp) || 0 : 0, msg = { role: 'user', content: u.content, ...u.stamps };
+  return _turnOf(line, ts, msg) || _pictureOf(line, ts, msg, u.content);
 }
 
 // ── The old way's whole-file search (E5 unit 1, 主开发 r9267 (1) / (2)): TODAY's DEVICE SEARCH ONLY — a paired machine's agent answers

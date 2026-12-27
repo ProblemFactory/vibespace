@@ -365,7 +365,7 @@ function validateGroup(g) {
   if (!Number.isFinite(g.createdAt) || g.createdAt <= 0) return err('bad-request', 'createdAt is an epoch ms');
   if (!(g.team === undefined || g.team === null || (typeof g.team === 'string' && g.team && !g.pair))) return err('bad-request', 'team is the id of a Task Group, and no direct group has one');
   if (!(g.person === undefined || (typeof g.person === 'boolean' && !g.team))) return err('bad-request', 'person says whether the user is in a group that a team made among itself');
-  if (!(g.of === undefined || (typeof g.of === 'string' && g.of && typeof g.person === 'boolean'))) return err('bad-request', 'of is the id of the Task Group whose members made this group among themselves');
+  if (!(g.of === undefined || (typeof g.of === 'string' && g.of && (typeof g.person === 'boolean' || outNow(g))))) return err('bad-request', 'of is the id of the Task Group whose members made this group among themselves');
   if (!(g.alone === undefined || (typeof g.alone === 'string' && g.alone && !g.team && !g.pair && g.person === undefined && Array.isArray(g.members) && g.members.length === 1 && Number.isFinite(g.since)))) return err('bad-request', 'alone is the id of a Task Group, one member alone is in such a group, and since says from when on');
   if (!Array.isArray(g.members) || (g.members.length > MEMBER_MAX && !g.team)) return err('too-many-members', `a group holds at most ${MEMBER_MAX} members`);
   const seen = new Set();
@@ -490,6 +490,7 @@ function setNotify(group, { member, notify, by } = {}) {
   if (!NOTIFY_MODES.includes(notify)) return err('bad-notify', `notify must be one of ${NOTIFY_MODES.join(' | ')}`);
   if (!memberOf(group, member)) return err('not-member', `${member} is not a member of "${group.name}"`);
   if (!(by === member || by === OWNER)) return err('not-allowed', 'a member sets only its own notify mode (the user can set anyone\'s)');
+  if (group.team || group.alone) return err('not-allowed', group.team ? 'in the room of the whole team everybody is told the same way: a message that names a member wakes it, one that names nobody is taken by whoever leads. Nothing was changed' : 'this is where one member reports to the user alone: nobody else writes in it. Nothing was changed');   // row B-5418: woken by every line it would be billed for each, and one that is muted could not be reached there
   const g = clone(group);
   const m = memberOf(g, member);
   if (m.notify === notify) return { group, event: null, noop: 'unchanged' };
@@ -692,6 +693,8 @@ function reachesReport(group, member, rec) {
   if (raw.kind === 'invite' && raw.member === member) return true;
   return mentionsMember(rec, member) || raw.for === member;   // (row B-5418: `for`, who takes it)
 }
+/** ROW B-5418: is it, now, no group of the team that made it, for somebody in it is of that team no more (src/team-room.js `outs`) */
+const outNow = (group) => { const o = group && Array.isArray(group.outs) ? group.outs[group.outs.length - 1] : null; return !!o && o[1] === null; };
 /** ROW B-5418: is it a group of ONE TEAM: the whole team's room, or one its members made among themselves */
 const ofOneTeam = (group) => !!group && (!!group.team || typeof group.person === 'boolean');
 /** …AND WHO TAKES WHAT THE PERSON WRITES THERE NAMING NOBODY (the owner's word, 主开发 r18284): in the whole team's room its lead; in one of its members' own whoever made it, else the lead if that one is in it; in one that the person made, where the lead is not, the first of those the person chose. A muted member is woken by nothing, so it takes
@@ -1327,6 +1330,6 @@ module.exports = {
   WAKE_CONFIRM_ABOVE, WAKE_FLOOR_MS, SENDER_WAKES, SENDER_WINDOW_MS, PACE_SKEW_MS, JUMP_LEVELS,
   newGroupId, pairKey, cleanName, cleanText, isCid, isGroupId, memberOf, memberRow, validateGroup, makeGroup,
   TAKEN_MAX, TAKE_BACK_NO, SAW_MAX, spokenBy, sawRecord, sawAdd, frameMeets, readBeside, takenBackFrom, takenBackOf, takenBackJoin, takeBackVerdict, frameOthers, takenBackText, recordFor,   // B-0ec4: a message its sender took back
-  addMember, removeMember, setPerson, personIn, setNotify, rename, archive, mentionsIn, scanAts, atRefusal, codeSpans, foldCase, reachesReport, ofOneTeam, takerOf, wakeVerdict, wakesPlanned, consentVerdict, reportFor, deliveryOf, reportWords,
+  addMember, removeMember, setPerson, personIn, setNotify, rename, archive, mentionsIn, scanAts, atRefusal, codeSpans, foldCase, reachesReport, ofOneTeam, outNow, takerOf, wakeVerdict, wakesPlanned, consentVerdict, reportFor, deliveryOf, reportWords,
   emptyPace, prunePace, paceFuture, paceVerdict, paceGrant, paceRefund, paceGoesOn, WAS_MAX, wasOf, memberNow, hadAlready, recordsNow, memberGoesOn, othersAgain,   // the last seven: row B-3a0a, a conversation goes on under another id
 };

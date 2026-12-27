@@ -31,7 +31,7 @@ const USAGE = `usage: this conversation's team (the person says who leads it; vi
   <member>: its name, its id or the beginning of its id
   its other messages: vibespace-msg send <its id> "…"`;
 
-/** each verb: its words in order, and its flags ('text', 'yes', 'file': the text that stands in a file, or 'path': a file, as often as you like) */
+/** each verb: its words in order, and its flags ('text', 'yes', 'file': the text that stands in a file, or 'path': a file, up to ten times) */
 const VERBS = Object.freeze({
   show: { words: ['member'], need: 0, flags: { json: 'yes' } },
   open: { words: ['name'], need: 1, flags: { for: 'text', say: 'text', 'say-file': 'file', cwd: 'text', agent: 'text', model: 'text', effort: 'text', mode: 'text', account: 'text' } },

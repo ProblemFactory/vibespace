@@ -1,10 +1,11 @@
 'use strict';
 // WHAT A MEMBER OWES THE PERSON (row B-5418, 主开发 r18284: the owner's yes; lane bl-design), in the groups of a team alone (src/channel-groups.js ofOneTeam). PURE (CJS): only src/channel-groups.js and src/text-window.js.
 //
-// NOTHING SAYS WHICH MESSAGE A TURN ANSWERS, for several things ride one turn. So no turn is told apart from another. Kept instead, on the member's row in the group: `asked`, the lines that the person wrote to it there and that it has not answered, each { at, took?, end?, aside? }:
+// NOTHING SAYS WHICH MESSAGE A TURN ANSWERS, for several things ride one turn. So no turn is told apart from another. Kept instead, on the member's row in the group: `asked`, the lines that the person wrote to it there and that it has not answered, each { at, took?, into?, end?, endedAt?, aside? }:
 //   at     the line's own instant in the group's log
 //   took   its agent took the line in from here on (a report or a wake that a turn carried). Before that nothing is owed
-//   end    how the last turn after that ended, where it gave no answer: stopped | failed | silent (no word after the line). Still owed
+//   into   it was handed into a turn that ran (Claude Code alone takes a line so). Whether that turn took it in is read off the chat's list (`seenAt`); where it did not, the line opens the turn after it, and what the turn before said last is no answer to it
+//   end    how that turn ended, where it gave no answer: stopped | failed | silent (no word after the line); endedAt: when. Still owed, and answered by a line of its own there alone: a later turn is about something else. But for one, the hub's own «continue» of the turn that was cut (`goesOn`)
 //   aside  more than one place waited for that turn's words, so they stayed in its own chat (`settle`). Nothing is owed any more, and the line says where the answer is
 // …and `answers`: how many lines to the person it may still write there because the person wrote to it (ANSWERS_MAX, anew with each line). Whoever has the right to speak first asks nobody (src/server/groups-engine.js).
 // Paid by a line of its own there that names no other member; else by the last words of its turn (src/server/room-answers.js). Such words are no report: `wordsOnly` keeps that, until the agent was told so once, or reported.
@@ -18,8 +19,10 @@ const NAMED_MAX = 3;       // groups named to the agent in one sentence
 const ENDS = Object.freeze(['stopped', 'failed', 'silent']);
 
 const askedOf = (m) => (m && Array.isArray(m.asked) ? m.asked.filter((x) => x && Number.isFinite(x.at)) : []);
-/** what it took in and has not answered */
-const owed = (m) => askedOf(m).filter((x) => Number.isFinite(x.took) && !x.aside);
+/** what it took in and what waits for the end of that turn */
+const waits = (x) => Number.isFinite(x.took) && !x.aside && !x.end, owed = (m) => askedOf(m).filter(waits);
+/** …and what a turn left without an answer */
+const cut = (m) => askedOf(m).filter((x) => !!x.end && !x.aside);
 const keep = (m, list) => { if (list.length) m.asked = list.slice(-ASKED_MAX); else delete m.asked; };
 
 /** Whom a line in the log asks: the person's, to whom it names, or to whom takes what names nobody (`raw.for`) → [conversation id] */
@@ -29,8 +32,8 @@ function whomAsks(group, rec) {
 }
 /** …written on their rows with the line itself */
 function note(group, rec) { for (const id of whomAsks(group, rec)) { const m = memberOf(group, id); if (m) { keep(m, [...askedOf(m), { at: rec.at }]); m.answers = ANSWERS_MAX; } } }
-/** A turn carried what stands up to `upTo`; `t`: an instant before the agent could answer it. What waits in its queue still is not taken in */
-function tookIn(m, upTo, t) { for (const x of askedOf(m)) if (x.at <= upTo && !Number.isFinite(x.took) && !queuedFor(m, x.at)) x.took = t; }
+/** A turn carried what stands up to `upTo`; `t`: an instant before the agent could answer it; `into`: it was handed into a turn that ran. What waits in its queue still is not taken in */
+function tookIn(m, upTo, t, into = false) { for (const x of askedOf(m)) if (x.at <= upTo && !Number.isFinite(x.took) && !queuedFor(m, x.at)) { x.took = t; if (into) x.into = true; } }
 /** A LINE OF ITS OWN in that group: to the person where it names nobody (naming a member it speaks to that one). It answers whatever it took in, and is a report */
 function spoke(m, rec) { if (!m || (Array.isArray(rec.mentions) && rec.mentions.length)) return; keep(m, askedOf(m).filter((x) => !Number.isFinite(x.took))); delete m.wordsOnly; if (m.answers > 1) m.answers -= 1; else delete m.answers; }
 
@@ -48,30 +51,53 @@ function lastWords(cards, { since = 0, until = Infinity } = {}) {
   return null;
 }
 
+/** WHAT CAME WHILE A TURN RAN: when did that turn take it in? Its program hands it to the model with the next request, so behind the first tool that ended after it: that instant, by the tool's own record (`resultAt`), else by the text that follows such a tool
+ *  → ms | null: it did not, and what came opens the turn after this one. `t`: when it came · `until`: the turn's end */
+function seenAt(cards, t, until = Infinity) {
+  const list = Array.isArray(cards) ? cards : []; let hit = null, text = null; const first = (at) => { if (at > t && at <= until && (hit === null || at < hit)) hit = at; };
+  for (let i = list.length - 1, n = 0; i >= 0 && n < LOOK_BACK; i--, n++) {
+    const c = list[i], ts = Number(c && c.ts); if (!c || !(ts <= until)) continue;
+    if (c.role === 'assistant' && ts > t && isTextCard(c)) text = ts;
+    if (c.role === 'tool' && ts > t && text !== null) first(text);
+    for (const b of Array.isArray(c.content) ? c.content : []) if (b && Number.isFinite(b.resultAt)) first(b.resultAt);
+  }
+  return hit;
+}
+/** Did the hub's own «continue» (src/server/auto-resume.js) begin the turn between two ends? */
+function goesOn(cards, since, until) {
+  const list = Array.isArray(cards) ? cards : []; let one = null;
+  for (let i = list.length - 1, n = 0; i >= 0 && n < LOOK_BACK; i--, n++) { const c = list[i], ts = Number(c && c.ts); if (!c || !(ts <= until)) continue; if (ts <= since) break; if (c.role === 'user') one = c; }
+  return !!one && one.originKind === 'auto-resume';
+}
+
 /** A TURN OF THIS MEMBER ENDED. `rows`: [{ id: the group's, m: its row there }] · `how`: stopped | failed, null: it ended well · `words`: lastWords, or 'unread': its chat's list is not at hand · `typed`: the person wrote in its own chat too since its turn before
- *  · `endAt`: the end's own stamp, where its record has one: a line taken in later belongs to the turn after it
+ *  · `endAt`: the end's own stamp, where its record has one: a line taken in later belongs to the turn after it · `opened`: when that turn began · `cards`: its chat's list, for a line that was handed into a turn · `after`: the end that this turn goes on from by the hub's «continue»
+ *  · `used`: the room that had these words already
  *  → [{ id, lines: [at], to: 'room' | 'aside' | 'end', end? }]: where the words go. ONE place waits: there. More than one: whose they are cannot be known, and what was meant for its own chat must not stand before the team, so they stay in that chat */
-function settle(rows, { how = null, words = null, typed = false, endAt = null } = {}) {
-  const mine = rows.map(({ id, m }) => ({ id, lines: owed(m).filter((x) => !(Number.isFinite(endAt) && x.took > endAt)) })).filter((r) => r.lines.length), ats = (l) => l.map((x) => x.at), out = [];
+function settle(rows, { how = null, words = null, typed = false, endAt = null, opened = 0, cards = null, after = null, used = null } = {}) {
+  const until = Number.isFinite(endAt) ? endAt : Infinity, from = (x) => (!x.into || opened > x.took || words === 'unread' ? x.took : seenAt(cards, x.took, until));   // from when on this turn had the line, null: never
+  const of = (x) => (waits(x) || (!!x.end && !x.aside && after !== null && x.endedAt === after)) && x.took <= until && (how === 'stopped' || from(x) !== null);   // (a line that a stopped turn had not taken in yet: nobody can say whether its program kept it)
+  const mine = rows.map(({ id, m }) => ({ id, lines: askedOf(m).filter(of) })).filter((r) => r.lines.length), ats = (l) => l.map((x) => x.at), out = [];
   if (how) return mine.map((r) => ({ id: r.id, lines: ats(r.lines), to: 'end', end: how }));
-  const under = (x) => words === 'unread' || (!!words && words.ts >= x.took), heard = mine.map((r) => ({ id: r.id, lines: r.lines.filter(under) })).filter((r) => r.lines.length), alone = heard.length === 1 && !typed && words !== 'unread';
+  const under = (x) => words === 'unread' || (!!words && words.ts >= from(x)), heard = mine.map((r) => ({ id: r.id, lines: r.lines.filter(under) })).filter((r) => r.lines.length), alone = heard.length === 1 && !typed && words !== 'unread' && (!used || used === heard[0].id);
   for (const r of heard) out.push({ id: r.id, lines: ats(r.lines), to: alone ? 'room' : 'aside' });
   for (const r of mine) { const left = r.lines.filter((x) => !under(x)); if (left.length) out.push({ id: r.id, lines: ats(left), to: 'end', end: 'silent' }); }
   return out;
 }
-/** …and written on its row. `at`: the words' own instant in the log, where they went there */
-function apply(m, { lines, to, end }, at = null) {
+/** …and written on its row. `at`: the words' own instant in the log, where they went there · `endedAt`: when the turn ended */
+function apply(m, { lines, to, end }, at = null, endedAt = null) {
   const on = new Set(lines), all = askedOf(m);
   if (to === 'room') { keep(m, all.filter((x) => !on.has(x.at))); m.wordsOnly = at; return; }
-  for (const x of all) if (on.has(x.at)) { if (to === 'aside') { x.aside = true; delete x.end; } else x.end = end; }
+  for (const x of all) if (on.has(x.at)) { if (to === 'aside') { x.aside = true; delete x.end; delete x.endedAt; } else { x.end = end; if (Number.isFinite(endedAt)) x.endedAt = endedAt; } }
 }
 
 const listed = (rooms) => { const names = rooms.slice(0, NAMED_MAX).map((r) => `"${r.name}" (${r.id})`), more = rooms.length - names.length; return more > 0 ? `${names.join(', ')} and ${more} more` : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] || ''; };
-/** WHAT ITS AGENT IS TOLD with the lines, so that what becomes of its last words is no surprise. `rooms`: [{ id, name }] where the person waits by then, `typed`: in its own chat as well. '' : nowhere */
-function tellOwed(rooms, { typed = false } = {}) {
+/** WHAT ITS AGENT IS TOLD with the lines, so that what becomes of its last words is no surprise. `rooms`: [{ id, name }] where the person waits by then, `typed`: in its own chat as well, `left`: where a turn of its ended without an answer, so that no turn's last words go there any more. '' : nowhere */
+function tellOwed(rooms, { typed = false, left = [] } = {}) {
   if (!rooms.length) return '';
-  if (rooms.length === 1 && !typed) return `The user waits for your answer in ${listed(rooms)}. What you say last in this turn is put there as your last words. To answer there yourself: vibespace-team report ${rooms[0].id} "..."`;
-  return `The user waits for your answer in ${listed(rooms)}${typed ? ', and here in your own chat' : ''}. Answer each group there: vibespace-team report <group> "...". What you say last in this turn stays in your own chat alone, since nobody could tell which of them it answers.`;
+  const old = left.length ? ` In ${listed(left)} a line of the user stands without an answer, since your turn ended before you gave one. Answer it there yourself: vibespace-team report ${left.length === 1 ? left[0].id : '<group>'} "..."` : '';
+  if (rooms.length === 1 && !typed) return `The user waits for your answer in ${listed(rooms)}. What you say last in this turn is put there as your last words. To answer there yourself: vibespace-team report ${rooms[0].id} "..."${old}`;
+  return `The user waits for your answer in ${listed(rooms)}${typed ? ', and here in your own chat' : ''}. Answer each group there: vibespace-team report <group> "...". What you say last in this turn stays in your own chat alone, since nobody could tell which of them it answers.${old}`;
 }
 /** …and once, in a later turn that the person did not begin */
 const tellWordsOnly = (rooms) => (rooms.length ? `In ${listed(rooms)} the user has had only the last words of a turn of yours, not a report. If there is more to say on it by now, say it there: vibespace-team report ${rooms.length === 1 ? rooms[0].id : '<group>'} "..." (told once)` : '');
@@ -79,4 +105,4 @@ const tellWordsOnly = (rooms) => (rooms.length ? `In ${listed(rooms)} the user h
 /** the rows of this member, in the groups where the person wrote to it → [{ id, m, group }] */
 const rowsOf = (groups, cid, at) => Object.values(groups || {}).filter((g) => g && !g.archivedAt && ofOneTeam(g)).map((group) => ({ id: group.id, group, m: memberOf(group, cid) || memberOf(group, memberNow(group, cid, at)) })).filter((r) => r.m && (askedOf(r.m).length || r.m.wordsOnly));
 
-module.exports = { ENDS, ANSWERS_MAX, ASKED_MAX, askedOf, owed, whomAsks, note, tookIn, spoke, clipped, lastWords, settle, apply, tellOwed, tellWordsOnly, rowsOf };
+module.exports = { ENDS, ANSWERS_MAX, ASKED_MAX, askedOf, owed, cut, whomAsks, note, tookIn, spoke, clipped, lastWords, seenAt, goesOn, settle, apply, tellOwed, tellWordsOnly, rowsOf };

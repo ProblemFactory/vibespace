@@ -3046,9 +3046,10 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     rereadRetry();   // B-f276's remainder: a HELD park's file read again at the park's own road (no-op when it reads)
     try { cid = session ? addressableId(session) : null; } catch { cid = null; }
     if (!cid) return;
+    const facts = { at: Date.now(), opened: Number(session._turnOpenedAt) || 0, typedAt: Number(session._userInputAt) || 0 };   // row B-5418: read now. By the time a listener is asked the next turn may have begun
     // the listeners FIRST (R3: an armed hand-over carries the parked entries too — ONE frame, ONE authorization; it
     // claims and takes them), then whatever is still parked is posted by itself
-    for (const fn of turnEndListeners) { try { await fn(cid, session, rec); } catch (e) { log('[deliver] a turn-end listener threw:', e && e.message); } }
+    for (const fn of turnEndListeners) { try { await fn(cid, session, rec, facts); } catch (e) { log('[deliver] a turn-end listener threw:', e && e.message); } }
     await runAttempt(cid, 'turn-end');   // ONE frame for everything still parked
     scheduleRetry();
   }
@@ -3594,11 +3595,12 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       else if (ev === 'evicted') for (const [id, refs] of by) queued.noteStashEvicted(id, refs, extra && extra.by === 'person' ? 'put away by a person' : 'its cap');   // round 3: an evicted hand-back leaves (said)
     } catch (e) { log('[deliver] queued stash note failed:', e.message); }
   });
-  const turnStartListeners = new Set();
+  const turnStartListeners = new Set(), processGoneListeners = new Set();
   /** Is a process alive? true / false / undefined (cannot be told) — a FACT about the holder's process, never «not attached yet». */
   const pidAlive = (pid) => { const n = Number(pid); if (!Number.isInteger(n) || n <= 0) return undefined; try { process.kill(n, 0); return true; } catch (e) { return e && e.code === 'ESRCH' ? false : e && e.code === 'EPERM' ? true : undefined; } };
   function noteProcessGone(cid, why = 'its process is gone') {
     if (!cid) return [];
+    for (const fn of processGoneListeners) { try { fn(cid); } catch (e) { log('[deliver] a listener for the end of a program threw:', (e && e.code) || 'an error without a code'); } }   // row B-5418: a turn that is cut short by it has no end record
     // B-6b6b: nobody answers any more what was written to it, so none of it may take an answer of the next process for its own. A notice may have gone in; the ledger judges its own frames; else the hold goes back
     const out = unsettled.get(cid) || [], left = out.filter((e) => !stillLoading(e.load));   // (what a load holds: noteLoadGone, on each of these roads)
     if (left.length) { const rest = out.filter((e) => !left.includes(e)); if (rest.length) unsettled.set(cid, rest); else unsettled.delete(cid); for (const e of left) if (e.notice) waitsAfterAll(cid, e); else if (!e.qid) giveBack(e); }
@@ -4208,7 +4210,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     noteQueueItems: (cid, items, opts = {}) => { checkHolder(cid); queued.noteQueue(cid, items, holderOf(cid) || undefined, { fresh: !!(opts && opts.fresh), read: !!(opts && opts.read), keeps: !!(opts && opts.keeps), home: homeOf((opts && opts.session) || localSessionFor(cid)), stash: heldBackStash(cid) }); }, noteTurnStarted: (cid) => { checkHolder(cid); queued.noteTurnStarted(cid); if (tornAt != null && !tornActed.has(cid)) { tornActed.add(cid); stashChanged(cid); } /* (d), row B-5e94: this conversation's next turn, also where nothing waits for it and so nothing is drained */ clearEndedAnswer(cid); for (const fn of turnStartListeners) { try { fn(cid); } catch (e) { log('[deliver] a turn-start listener threw:', e.message); } } },
     keepsLifts: (fn) => { liftKeeper = fn; }, waitsForLift: (sid) => { try { return !!(sid && liftKeeper && liftKeeper(sid)); } catch { return false; } },   // round 893: does this entry of the stash still wait for one? (its keeper's memory: nothing behind a restart)
     onLiftOwed: (fn) => { liftOwedListeners.add(fn); return () => liftOwedListeners.delete(fn); },   // B-54e3 c3a: a stored entry whose delivery was refused only for now → (cid, { why, places, sid })
-    onTurnStarted: (fn) => { turnStartListeners.add(fn); return () => turnStartListeners.delete(fn); }, noteConversationEnded: (cid, why) => { lateStarts.delete(cid); return queued.dropConversation(cid, why); }, onQueuedDropped: (fn) => queued.onDropped(fn), noteTurnEnded: (cid) => queued.noteTurnEnded(cid),
+    onTurnStarted: (fn) => { turnStartListeners.add(fn); return () => turnStartListeners.delete(fn); }, onProcessGone: (fn) => { processGoneListeners.add(fn); return () => processGoneListeners.delete(fn); }, noteConversationEnded: (cid, why) => { lateStarts.delete(cid); return queued.dropConversation(cid, why); }, onQueuedDropped: (fn) => queued.onDropped(fn), noteTurnEnded: (cid) => queued.noteTurnEnded(cid),
     noteHandedBack: (cid, text, reason, maybe, first) => queued.noteHandedBack(cid, text, reason, heldBackStash(cid), maybe, first) || noticeCame(cid, text, maybe), onCarried: (fn) => queued.onCarried(fn), onHandedBack: (fn) => queued.onHandedBack(fn),
     // B-0ec4: a frame its sender takes back (queued-wakes takeBack), what the wrapper answered to a queue edit, and the parked wakes of a message taken back
     takeQueued: (cid, mark, how) => { checkHolder(cid); return queued.takeBack(cid, mark, how); }, onQueuedTaken: (fn) => queued.onTaken(fn), queuedTakenLanded: (id) => queued.takenLanded(id), noteQueueOp: (cid, r) => queued.noteQueueOp(cid, r), withdrawOwed,

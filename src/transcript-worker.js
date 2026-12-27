@@ -293,7 +293,7 @@ function runOp(op, payload = {}) {
       return { result: _codex().readJsonlLineRange(payload.fp, payload.startLine, payload.endLine, payload.about || null) };
     }
     case 'userTurns': {
-      return { result: _codex().scanJsonlUserTurns(payload.fp, payload.backend, payload.sent || null) };
+      return { result: _codex().scanJsonlUserTurns(payload.fp, payload.backend, payload.sent || null, { talk: payload.talk === true }) };
     }
     case 'boundedParsed': {
       // readJsonlBounded + line split + JSON.parse, all off-loop. Returns raw

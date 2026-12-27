@@ -1793,19 +1793,20 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     catch (e) { if (e && e.code === 'transcript_reader_restarting') throw e; throw readRefusal(e); }
   }
 
-  async function fullTurnmap(ref, fp, gap = null) {
+  /** `talk` (row B-5418): with what the person typed into a running turn, and pictures without a word (src/adapters/codex.js scanJsonlUserTurns). A machine whose agent is older answers its map without them */
+  async function fullTurnmap(ref, fp, gap = null, { talk = false } = {}) {
     if (isDeviceHandle(fp)) {
-      const r = norm(ref), viaDev = await tryDevice(r, 'fullTurnmap', {});
+      const r = norm(ref), viaDev = await tryDevice(r, 'fullTurnmap', talk ? { talk } : {});
       if (!viaDev) throw await failedThere(r);   // E1: a cause, never a blank map
       { const t = viaDev?.turns || []; if (viaDev && viaDev.unjudged) t.unjudged = viaDev.unjudged; return t; }   // E3 r7410 (7): the device's code word kept
     }
     const parts = gap ? partsIn(gap) : await linePartsOf(ref, fp);
     if (parts) {   // B-437e unit 1 B2: file by file, each up to where the history left it
       const all = [];
-      for (const p of parts) { const t = await scanJsonlUserTurnsAsync(p.fp, norm(ref).backend, require('./sent-provenance.js').rowsOf(norm(ref).sessionId)); for (const x of t) if (p.lines === null || x.line < p.lines) all.push({ ...x, line: x.line + p.from }); if (t.unjudged) all.unjudged = t.unjudged; }
+      for (const p of parts) { const t = await scanJsonlUserTurnsAsync(p.fp, norm(ref).backend, require('./sent-provenance.js').rowsOf(norm(ref).sessionId), { talk }); for (const x of t) if (p.lines === null || x.line < p.lines) all.push({ ...x, line: x.line + p.from }); if (t.unjudged) all.unjudged = t.unjudged; }
       return all;
     }
-    return scanJsonlUserTurnsAsync(fp, norm(ref).backend, require('./sent-provenance.js').rowsOf(norm(ref).sessionId));   // B-9a2e: the conversation's own record, as data (the PURE source: the hub's store on the hub, none on a device)
+    return scanJsonlUserTurnsAsync(fp, norm(ref).backend, require('./sent-provenance.js').rowsOf(norm(ref).sessionId), { talk });   // B-9a2e: the conversation's own record, as data (the PURE source: the hub's store on the hub, none on a device)
   }
 
   /** RESCUE (2.360.0, owner request after the 79928a2b 38MB poisoning): a

@@ -48,11 +48,12 @@ vibespace-team report g-1a2b3c4d --text-file notes.md --file out/preview.png
 - `team` is the room of the whole team; `user` is the user alone, beside what the two of you say in your own chat, and your lead
   can read it; anything else is a group of yours, by its id or its name. A report brings the person
   into a group where the person is not.
-- It wakes nobody, and a name with @ in it calls nobody. `--file` names a file for the person by its path, as often as you like;
+- It wakes nobody, and a name with @ in it calls nobody. `--file` names a file for the person by its path, up to ten of them in one report;
   nobody here reads it.
 - Say what came of it, not each step. One report at the end is worth more than five on the way.
 - **Whom the person writes to answers there**, everybody may. If you do not, the last words of that turn go there by themselves,
-  marked as such, and only where one place waited for you.
+  marked as such, and only where one place waited for you. A turn that was stopped, failed or said nothing leaves the line open:
+  then only an answer of your own closes it, and no later turn's last words go there.
 - **To speak first is a right.** The lead has it; a member has it where `show` says so. Without it a line in the whole team's
   room that names no member is refused (`no_right`): tell your lead, or name whom it is for with @ (`vibespace-msg send`).
 
