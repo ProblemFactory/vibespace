@@ -4105,8 +4105,8 @@ export function installManageAgents(App, ctx = {}) {
           || numInputs.some(([key, inp, schema]) => String(inp.value).trim() !== String(this.settings.get(key) ?? schema.default)); };
         adv.save = () => { save.onclick(); return true; };
         // drawn again: a box nobody touched since it was drawn (or saved) takes the words as they are saved now; a touched one stands
-        const drawn = new Map([...tas, ...numInputs].map(([, box]) => [box, box.value]));
         const unsaved = (key) => typeof this.settings.saveStateOf === 'function' && !['idle', 'saved'].includes(this.settings.saveStateOf(key));   // on its way, or refused: still the person's
+        const drawn = new Map([...tas, ...numInputs].filter(([key]) => !unsaved(key)).map(([, box]) => [box, box.value]));   // (a form drawn from words the hub refused holds them as typed)
         adv.follow = () => {
           for (const [key, box, saved] of [...tas.map(([key, ta]) => [key, ta, this.settings.get(key) || '']), ...numInputs.map(([key, inp, schema]) => [key, inp, this.settings.get(key) ?? schema.default])]) {
             if (box.value === drawn.get(box) && box.value !== String(saved)) box.value = saved;

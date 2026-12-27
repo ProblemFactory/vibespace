@@ -343,7 +343,7 @@ export function openNewProfileDialog(app, { label = '', fromSession = null, onCr
     st.buildDownload = r && !r.error ? r.download || null : null;
     drawBuilds(); settle();
     // row B-0577: the pick opened a machine whose own list had held it back: its row is read again
-    if (h && (st.machines || []).some((m) => m && m.hostId === h && m.agentHeld)) { const mv = await fetchJson(`/api/desktop/machines?fresh=1&host=${encodeURIComponent(h)}`); if (st.closed || st.host !== h) return; if (mv && Array.isArray(mv.machines)) { st.machines = mv.machines; drawMachines(); } }
+    if (h && (st.machines || []).some((m) => m && m.hostId === h && m.agentHeld)) { const mv = await fetchJson(`/api/desktop/machines?fresh=1&host=${encodeURIComponent(h)}`); if (st.closed || st.host !== h) return; if (mv && Array.isArray(mv.machines)) { st.machines = mv.machines; drawMachines(); if (st.host !== h) { drawProviders(); loadBuilds({ byItself: true }); loadClones(); } settle(); } }   // (it cannot run one after all: said by name, as any pick that is gone)
   }
   async function loadFacts() {
     const [pv, mv] = await Promise.all([fetchJson('/api/browser/providers'), fetchJson('/api/desktop/machines')]);

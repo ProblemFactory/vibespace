@@ -9346,7 +9346,7 @@ class JobManager {
    *  seen it. The fields a snapshot has, by the same rules; none of its brief, its commands or its runs, which cost the most to tell. `head: true` says so */
   headOf(job) {
     const run = job.runs && job.runs[job.runs.length - 1];
-    return { id: job.id, head: true, kind: job.kind, name: job.name ? this.labelOf(job) : job.name, state: job.state, desiredUp: job.desiredUp, createdAt: job.createdAt, clearedAt: job.clearedAt || null,
+    return { id: job.id, head: true, kind: job.kind, name: job.name ? this.labelOf(job) : job.name, state: job.state, desiredUp: job.desiredUp, createdAt: job.createdAt, clearedAt: job.clearedAt || null, reclearedAt: job.reclearedAt || null,
       run: run ? { startedAt: run.startedAt, endedAt: run.endedAt || null } : null, ack: M.ackState(job) };
   }
   snapshot(job, { tail = 0, author = false, logRead = null } = {}) {   // r11030 (1): `logRead` = logTailOf's answer, read off the loop before
@@ -9402,7 +9402,7 @@ class JobManager {
       pendingPanel: !!(job.interaction && job.interaction.pending),
       answers: (job.interaction && job.interaction.answers || []).slice(-5),
       // "Clear content…" (2026-09-28): the clear's stamp — every surface words the name from it
-      clearedAt: job.clearedAt || null, clearedBy: job.clearedBy || null,
+      clearedAt: job.clearedAt || null, clearedBy: job.clearedBy || null, reclearedAt: job.reclearedAt || null,   // (a later clear that found no new words in the record moves only this one)
     };
     // a CLEARED job serves no log tail for a run the clear covered: that run's log file is the process's
     // own output (kept like a transcript until the 14-day GC), but no surface shows the words the owner

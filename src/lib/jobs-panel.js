@@ -52,7 +52,8 @@ const EXPANDED = new Set();
  *  job's words) and the typed memory bound are kept here until they are sent; the card a person is typing in is never taken off the page (`relist`). */
 const ANSWERS = new Map();
 const BOUNDS = new Map();
-const clearOf = (j) => String((j && j.clearedAt) || '');   // when the job's content was cleared last ('' = never): a clear is news once
+const clearOf = (j) => String(Math.max(Number(j && j.clearedAt) || 0, Number(j && j.reclearedAt) || 0) || '');   // when the job's content was cleared last ('' = never): a clear is news once
+const noAnswer = (r) => (!r || r.error ? (r && r.error) || t('server unreachable') : '');   // a press the hub refused or never answered: said, and what was typed stands
 /** Draw a list anew round the card somebody types in. `make(into, held)` fills the new list; the card `held` opens no detail there: it keeps the one on
  *  the page, under its new head (its log and facts wait until the box is left). `jobs` = the list as it is now, null: not read. A job CLEARED since its
  *  card was drawn, or a list not read (it may be cleared), holds nothing: its words leave the screen with the clear. */
@@ -61,15 +62,19 @@ function relist(root, jobs, make) {
   const box = document.activeElement, own = box && root.contains(box) && box.matches('textarea, input:not([type=checkbox])') ? box.closest('.jobs-detail') : null;
   const card = own && own.parentNode.parentNode === root ? own.parentNode : null, id = card && card.dataset.job;
   const held = card && (jobs || []).some((j) => j.id === id && clearOf(j) === card.dataset.clear) ? id : null;
-  let head = card; while (held && head && !head.matches('.jobs-group, .jobs-sec-head')) head = head.previousElementSibling;
-  const under = head && head.dataset.group ? `.jobs-group[data-group="${CSS.escape(head.dataset.group)}"]` : '.jobs-sec-head[data-kind="task"]';
+  // the headings it stands under, the nearest first: its family, its conversation, its section
+  const under = []; for (let h = held ? card.previousElementSibling : null, on = true; h && on; h = h.previousElementSibling) {
+    if (h.matches('.jobs-sec-head')) { if (h.dataset.kind) under.push(`.jobs-sec-head[data-kind="${CSS.escape(h.dataset.kind)}"]`); on = false; }
+    else if (h.dataset.session) under.push(`.jobs-sess-head[data-session="${CSS.escape(h.dataset.session)}"]`);
+    else if (h.dataset.group && !under.length) under.push(`.jobs-group[data-group="${CSS.escape(h.dataset.group)}"]`);
+  }
   const into = document.createDocumentFragment();
   make(into, held);
   if (!held) { root.replaceChildren(into); return; }
   for (const n of [...root.childNodes]) if (n !== card) n.remove();
   const twin = [...into.children].find((x) => x.dataset.job === id);
-  if (!twin) {   // its group is folded now: the card stays while it is typed in, under the heading it stood under
-    const at = into.querySelector(under) || into.querySelector('.jobs-sec-head[data-kind="task"]');
+  if (!twin) {   // its group is folded now: the card stays while it is typed in, under the nearest heading that is still there
+    const at = under.reduce((found, sel) => found || into.querySelector(sel), null);
     while (into.firstChild) { const n = into.firstChild; root.insertBefore(n, card); if (n === at) break; }
     root.appendChild(into); return;
   }
@@ -570,7 +575,7 @@ async function expandDetail(app, el, j, refresh) {
     const value = memorySetValue(job, memIn.value);
     if (value === null) { BOUNDS.delete(job.id); showToast(t('Memory bound: {size}', { size: job.memoryMb ? memoryWords(job.memoryMb) : t('unbounded') })); return; } // unchanged: nothing is written
     const r2 = await fetchJson(`/api/jobs/${j.id}/memory`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value }) });
-    if (r2?.error) showToast(r2.error, { type: 'error' }); else { BOUNDS.delete(job.id); showToast(t('Memory bound: {size}', { size: r2.memoryMb ? memoryWords(r2.memoryMb) : t('unbounded') }) + (r2.memoryCap?.limitMb ? ' · ' + memoryCapWords(r2.memoryCap, t) : '')); refresh?.(); } // the effective bound, and the limit that lowered the asked one
+    const no = noAnswer(r2); if (no) showToast(no, { type: 'error' }); else { BOUNDS.delete(job.id); showToast(t('Memory bound: {size}', { size: r2.memoryMb ? memoryWords(r2.memoryMb) : t('unbounded') }) + (r2.memoryCap?.limitMb ? ' · ' + memoryCapWords(r2.memoryCap, t) : '')); refresh?.(); } // the effective bound, and the limit that lowered the asked one
   };
   // round 4: beside the stored value, read-only — the bound the next run gets and the limit that lowers it («effective 6 GB ·
   // the instance’s limit 8 GB»)
@@ -806,7 +811,12 @@ openJobsWindow.renderRail = (app, c) => {
   }
   btnNew.onclick = () => openCreateDialog(app, render);
   btnRefresh.onclick = () => render(true);
-  c._jobsRedraw = () => render();   // a push draws the list anew in the panel that stands (sidebar-rail)
+  // a push draws the list anew in the panel that stands (sidebar-rail). A clear (`gone`: the jobs it names) takes what is drawn off the page at once,
+  // before the list answers; only the card somebody types in stays, unless it is one of them
+  c._jobsRedraw = (gone) => {
+    if (Array.isArray(gone)) for (const n of [...root.children]) if (gone.includes(n.dataset.job) || !(n.dataset.job && n.contains(document.activeElement))) n.remove();
+    render();
+  };
   render();
 };
 
@@ -860,7 +870,7 @@ function renderPanelBlocks(app, root, jobId, pending, { cleared = '', onAnswered
             const r2 = await fetchJson(`/api/jobs/${jobId}/answer`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ answers: { ...values, button: o.id, version } }) });
             // r6 D-F5: an answer names its panel (`version`, which only grows per job); a panel the job no longer waits on
             // is refused by name (stale-panel) — the toast says so and the form re-reads the panel the job DOES wait on
-            if (r2?.error) { showToast(r2.error, { type: 'error' }); if (r2.code === 'stale-panel' || r2.code === 'no-pending-panel') onAnswered?.(); return; }
+            const no = noAnswer(r2); if (no) { showToast(no, { type: 'error' }); if (r2 && (r2.code === 'stale-panel' || r2.code === 'no-pending-panel')) onAnswered?.(); return; }
             ANSWERS.delete(jobId);
             root.textContent = '';
             const okEl = document.createElement('div'); okEl.className = 'empty-hint'; okEl.textContent = t('Submitted — the job continues.');

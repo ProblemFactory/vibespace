@@ -403,7 +403,7 @@ export function installSidebarRail(Sidebar) {
         }
         if (msg.type === 'jobs-updated') {
           this._railRefreshBadges();
-          if (this._activeTab === 'jobs') { const p = this.listEl.querySelector('.rail-panel-jobs'); if (p?._jobsRedraw) p._jobsRedraw(); else { p?.remove(); this._renderRailPanel(); } }   // drawn anew in the panel that stands: a box a person types in is never taken away (r18451)
+          if (this._activeTab === 'jobs') { const p = this.listEl.querySelector('.rail-panel-jobs'); if (p?._jobsRedraw) p._jobsRedraw(msg.cleared); else { p?.remove(); this._renderRailPanel(); } }   // drawn anew in the panel that stands: a box a person types in is never taken away (r18451)
         }
         // The renders-once panel guard (2.195.0) means the Ports panel's
         // machine roster no longer heals via incidental digest rebuilds — a
