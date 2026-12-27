@@ -429,8 +429,12 @@ async function pasteLeg(BSmod, { mediated = false, text = 'hello world', failAt 
 }
 {
   // COPY OUT + THE CLAIM
-  const world = async (BSmod) => {
-    const U = await fakeUpstream(); const { k, K } = stubKeeper(U); const B = await bridgeOn(BSmod, k);
+  // r18426: THE COPY WORLD'S CLOCK IS THE SCENE'S OWN. Whether a copy is the same one again (COPY_DEDUP_MS after it) or comes too late
+  // for its chord (COPY_GESTURE_MS) is judged by the bridge's clock: read off the machine's, a scene that took longer than those 150 ms
+  // (Node 22, load 55) had its repeat counted as a drop, and every count after it was one too high. Held, the clock moves when told
+  const handClock = () => { let at = null, ahead = 0; return { now: () => (at === null ? Date.now() + ahead : at), hold() { at = Date.now() + ahead; }, step(ms) { at += ms; }, go() { ahead = at - Date.now(); at = null; } }; };
+  const world = async (BSmod, opts = {}) => {
+    const U = await fakeUpstream(); const { k, K } = stubKeeper(U); const B = await bridgeOn(BSmod, k, opts);
     const A = viewer(B.P), W = viewer(B.P); await A.ready(); await W.ready();
     return { U, K, B, A, W, close: async () => { await A.close(); await W.close(); await B.close(); await U.close(); } };
   };
@@ -445,7 +449,8 @@ async function pasteLeg(BSmod, { mediated = false, text = 'hello world', failAt 
     await A2.close(); await B2.close(); await U2.close();
     return { arms, said, saidAny };
   })();
-  const w = await world(BS);
+  const clock = handClock(), w = await world(BS, { now: clock.now });
+  const counted = () => { const s = w.B.bridge.stats()[0]; return `${clips().length} clip(s) with the holder, ${s.copies} copied out, ${s.copiesDropped} dropped`; };
   ok(w.K.watches.length === 0, 'no copy watch while nobody drives');
   await takeover(w.A); await until(() => w.K.watches.length === 1, 2000);
   ok(w.K.watches.length === 1 && w.K.watches[0].targetId === 'TGT1', 'a takeover arms ONE copy watch on the tab on show (the stream\'s active targetId)');
@@ -454,6 +459,7 @@ async function pasteLeg(BSmod, { mediated = false, text = 'hello world', failAt 
   const clips = () => w.A.msgs.filter((m) => m.type === 'clipboard');
   ok(clips().length === 0 && w.B.bridge.stats()[0].copiesDropped === 1 && w.B.bridge.stats()[0].copies === 0, 'a copy the page fires with NO gesture of the holder\'s (a timer, a planted script) never leaves the server — dropped and counted');
   // the holder's own Ctrl+C (forwarded as a key record) arms ONE delivery
+  clock.hold();
   w.A.send({ type: 'input_keyboard', eventType: 'keyDown', key: 'c', code: 'KeyC', windowsVirtualKeyCode: 67, modifiers: 2, rid: 11 });
   await until(() => w.U.got.some((m) => m.key === 'c'), 2000);
   w.K.watches[0].onCopy({ kind: 'copy', text: 'Order #A-1234 可选', length: 16 });
@@ -461,10 +467,14 @@ async function pasteLeg(BSmod, { mediated = false, text = 'hello world', failAt 
   const ca = clips()[0];
   ok(gateOf(ca) && ca.text === 'Order #A-1234 可选' && ca.kind === 'copy' && ca.gesture === 'chord' && !w.W.msgs.some((m) => m.type === 'clipboard'), 'the page\'s copy after the holder\'s Ctrl+C reaches the HOLDER, named `gesture: chord` — the other viewer gets nothing');
   ok(!w.B.logs.some((l) => /A-1234/.test(l)), 'the copied text is never a journal line');
+  clock.step(BS.COPY_DEDUP_MS - 1);
   w.K.watches[0].onCopy({ kind: 'copy', text: 'Order #A-1234 可选', length: 16 }); await sleep(40);
-  ok(clips().length === 1, 'the same copy reported twice within the dedup span is one copy');
+  ok(clips().length === 1 && w.B.bridge.stats()[0].copiesDropped === 1, `the same copy reported twice within the dedup span (${BS.COPY_DEDUP_MS - 1} of ${BS.COPY_DEDUP_MS} ms, by the scene's clock) is one copy, and no drop`, counted());
+  clock.step(1);
+  w.K.watches[0].onCopy({ kind: 'copy', text: 'Order #A-1234 可选', length: 16 }); await sleep(40);
+  ok(clips().length === 1 && w.B.bridge.stats()[0].copiesDropped === 2, `…and ${BS.COPY_DEDUP_MS} ms after it, it is a copy of its own, its chord spent: dropped and counted (what a slow machine made of the leg above)`, counted());
   w.K.watches[0].onCopy({ kind: 'copy', text: 'HIJACK-2', length: 8 }); await sleep(40);
-  ok(clips().length === 1 && w.B.bridge.stats()[0].copiesDropped === 2, 'the chord is SINGLE-USE: a second copy right after it is dropped');
+  ok(clips().length === 1 && w.B.bridge.stats()[0].copiesDropped === 3, 'the chord is SINGLE-USE: a second copy right after it is dropped', counted());
   // a press (the page's own Copy button) arms a delivery the viewer shows as the chip
   w.A.send({ type: 'input_mouse', eventType: 'mousePressed', x: 10, y: 10, button: 'left', clickCount: 1, modifiers: 0, rid: 12 });
   await until(() => w.U.got.some((m) => m.eventType === 'mousePressed'), 2000);
@@ -473,9 +483,10 @@ async function pasteLeg(BSmod, { mediated = false, text = 'hello world', failAt 
   ok(clips().length === 2 && clips()[1].gesture === 'click', 'a copy after the holder\'s press reaches the holder named `gesture: click` (the viewer makes it the chip, never a silent write)');
   // a stale arm: the chord older than COPY_GESTURE_MS
   w.A.send({ type: 'input_keyboard', eventType: 'keyDown', key: 'x', code: 'KeyX', windowsVirtualKeyCode: 88, modifiers: 2, rid: 13 });
-  await until(() => w.U.got.some((m) => m.key === 'x'), 2000); await sleep(T.COPY_GESTURE_MS + 150);
+  await until(() => w.U.got.some((m) => m.key === 'x'), 2000); clock.step(T.COPY_GESTURE_MS + 1);
   w.K.watches[0].onCopy({ kind: 'cut', text: 'late cut', length: 8 }); await sleep(40);
-  ok(clips().length === 2 && w.B.bridge.stats()[0].copiesDropped === 3, `a copy ${T.COPY_GESTURE_MS} ms after the chord is stale — dropped`);
+  ok(clips().length === 2 && w.B.bridge.stats()[0].copiesDropped === 4, `a copy ${T.COPY_GESTURE_MS + 1} ms after the chord (${T.COPY_GESTURE_MS} allowed, by the scene's clock) is stale — dropped`, counted());
+  clock.go();
   w.U.emit({ type: 'tabs', tabs: [{ tabId: 't2', active: true, url: 'https://b.test/', title: 'b', targetId: 'TGT2' }] });
   await until(() => w.K.watches.length === 2, 2000);
   ok(gateOf(w.K.watches[0].closed) && w.K.watches[1].targetId === 'TGT2', 'the watch follows the tab on show (the old one closed)');
