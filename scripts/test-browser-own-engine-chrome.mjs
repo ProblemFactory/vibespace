@@ -5,7 +5,7 @@
 // that says which browser it is). No real driver, no real engine, no vendor. The verdicts and the reds are test-browser-own-engine's.
 //   ① Chrome is the default: the live view's bar and the panel's rows name Chrome and the version that runs, at a desk in English and on a phone in Chinese
 //   ② the default is the engine now: both rows say at once what that means for them, the live view keeps its name and says why in the hover; nothing is restarted
-//   ③ the person's press on the one that may hold sign-ins, while it runs: one question, its row says when, nothing is restarted
+//   ③ the person's press on the one that may hold sign-ins, while it runs: one question, its row says when, nothing is restarted; the line under the setting counts the older ones that are left, and its press moves them
 //   ④ their next commands: both run the engine, the sign-ins stand, each agent is told once, the live view and the rows name the engine
 //   ⑤ the plugin is turned off: the next command is refused by name, the row says why, and its press gives the conversation its browser back
 // PNGs only into $VS_UI_SHOTS_DIR (the kit's `--shots`), one a scene, language and width.
@@ -146,6 +146,7 @@ const stopped = async (c) => { await api('POST', `/api/browser/profiles/${c.id}/
 try {
   const on = await plugin(true), desk = await tab('en', 1280, 800, false), phone = await tab('zh', 390, 844, true), pages = [desk, phone], each = (fn) => Promise.all(pages.map(fn));
   const flights = await conversation('Book the flights'); fs.mkdirSync(path.join(flights.dir, 'Default'), { recursive: true }); fs.writeFileSync(path.join(flights.dir, 'Default', 'Cookies'), 'a sign-in'); fs.writeFileSync(path.join(flights.dir, 'Last Version'), CHROME_IS);
+  const bank = await conversation('Check the bank'); fs.mkdirSync(path.join(bank.dir, 'Default'), { recursive: true }); fs.writeFileSync(path.join(bank.dir, 'Last Version'), CHROME_IS);
   await setting('browser.keepConversationBrowser', false); const look = await conversation('Look something up'); await setting('browser.keepConversationBrowser', true);
   const signIn = () => fs.existsSync(path.join(flights.dir, 'Default', 'Cookies')), counts = () => [flights, look].map((c) => launches(c.key).length);
   ok(on.status === 200 && pages.every((p) => p.up) && flights.first.code === 0 && look.first.code === 0 && J([runs(flights.key), runs(look.key)]) === J(['Chrome', 'Chrome']), 'the world stands: two conversations, each with its own browser on Chrome, an engine plugin that is on, and two pages', { on, up: pages.map((p) => p.up), flights: flights.first, look: look.first });
@@ -171,6 +172,11 @@ try {
   const yes = q && q.ok.find((x) => x === `Use ${NAME}`), did = yes ? await desk.say(yes) : null, later = (p) => p.t('{engine} from its next start', { engine: NAME });
   const r3 = await each((p) => p.reads(flights.id, 'Chrome 153', later(p))); await each((p) => p.shot('panel-asked'));
   ok(pressed === true && !!q && q.text.includes(NAME) && did === true && all(r3) && J(counts()) === J(n0) && (await rowOf(flights.key)).live === true, 'one question; then its row says when, in both pages, and its browser runs on as it was', { pressed, miss: desk.press.lastMiss, q, r3, starts: [n0, counts()] });
+
+  const left = (p) => p.t('Older conversations that keep the engine they have: {n}. They may hold sign-ins.', { n: 1 }), forAll = (p) => p.t('Use {engine} for them too…', { engine: NAME }), older = (p) => p.ev(`(() => { const b = document.querySelector('.settings-engine-older'); if (!b || !b.getClientRects().length) return null; b.scrollIntoView({ block: 'center' }); return { words: b.querySelector('.settings-engine-older-words')?.textContent, press: b.querySelector('button')?.textContent, inside: b.getBoundingClientRect().right <= innerWidth + 1 }; })()`);
+  await each((p) => p.only(`app._settingsUI.open({ search: ${J(p.t('Default browser engine'))} })`)); const s3 = await each((p) => until(async () => { const o = await older(p); return o && J(o) === J({ words: left(p), press: forAll(p), inside: true }) ? o : null; }, 12000)); await each((p) => p.shot('the-setting'));
+  const for3 = await phone.press(`JS:document.querySelector('.settings-engine-older-go')`), q3 = await phone.asked(); await phone.shot('the-question-for-all'); const all3 = q3 ? await phone.say(phone.t('Use {engine}', { engine: NAME })) : null, over3 = await each((p) => until(async () => (await older(p)) === null, 12000)), bankRow = await rowOf(bank.key);
+  ok(s3.every((x) => !!x) && for3 === true && !!q3 && all3 === true && over3.every((x) => x === true) && bankRow.next && bankRow.next.is === 'asked' && bankRow.live === true, 'the line under the setting counts the one that is left, in both pages; its press moves it too, and the line is gone', { s3, miss: phone.press.lastMiss, q3, over3, next: bankRow.next });
 
   console.log('④ their next commands');
   const still = [await stopped(flights), await stopped(look)], a4 = await flights.open(), b4 = await look.open(), c4 = await flights.open(), told = [`note: your browser runs ${NAME} 154 from now on, no longer Chrome 153 [browser_engine]`];

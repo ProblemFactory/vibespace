@@ -973,6 +973,21 @@ router.post('/api/browser/profiles/:id/build', async (req, res) => {
 /** Row B-e523: A CONVERSATION's OWN BROWSER ONTO ANOTHER ENGINE. GET `?engine=default|plugin:<id>` = what the question before the press is made of (does it hold anything, what the version
  *  ladder says); POST `{engine, empty?, confirmed?}` = the person's press, taken by the next start. Neither is an agent's. */
 const OWN_ENGINE_IS_USERS = 'which browser engine a conversation\'s own browser runs is the user\'s choice (its row in the Agent browser panel): an agent token may not set it';
+/** …and every older one by one press (the line under the setting «Default browser engine»): GET = who goes and who stays, POST `{engine}` = the press, `engine` the default the person was asked about */
+router.get('/api/browser/own-engines', async (req, res) => {
+  if (refuseHost(req, res)) return;
+  if (refuseAgentBearer(req, res, OWN_ENGINE_IS_USERS)) return;
+  const k = keeperOr503(res); if (!k) return;
+  if (typeof k.ownEngines !== 'function') return res.status(503).json({ error: 'this keeper cannot change a browser engine', code: 'unavailable' });
+  try { res.json(await k.ownEngines()); } catch (e) { fail(res, e); }
+});
+router.post('/api/browser/own-engines', async (req, res) => {
+  if (refuseHost(req, res)) return;
+  if (refuseAgentBearer(req, res, OWN_ENGINE_IS_USERS)) return;
+  const k = keeperOr503(res); if (!k) return;
+  if (typeof k.ownEngines !== 'function') return res.status(503).json({ error: 'this keeper cannot change a browser engine', code: 'unavailable' });
+  try { res.json(await k.ownEngines({ act: true, engine: req.body?.engine })); } catch (e) { fail(res, e); }
+});
 router.get('/api/browser/profiles/:id/own-engine', async (req, res) => {
   if (refuseHost(req, res)) return;
   if (refuseAgentBearer(req, res, OWN_ENGINE_IS_USERS)) return;

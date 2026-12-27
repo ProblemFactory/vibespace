@@ -496,6 +496,21 @@ export function ownNextWords(n, t) {
     default: return '';
   }
 }
+/** The line under the setting «Default browser engine», by the digest's rows: how many older conversations the default leaves where they are, and the press that moves every one it can; null = none */
+export function ownEnginesLine(d, t) {
+  const name = d && d.defaultEngine && d.defaultEngine.name, rows = ((d && d.ephemerals) || []).filter((e) => e && e.next && ['stays', 'back', 'older'].includes(e.next.is));
+  if (!name || !rows.length) return null;
+  const can = rows.some((e) => e.next.is !== 'older'), n = rows.length;
+  return { words: can ? t(i18nKey('Older conversations that keep the engine they have: {n}. They may hold sign-ins.'), { n }) : t(i18nKey("Older conversations that keep the engine they have: {n}. {engine} here is older and can't open their sign-ins."), { n, engine: name }), press: can ? t(i18nKey('Use {engine} for them too…'), { engine: name }) : '' };
+}
+/** …its question, by what the hub read of each: who goes, and by name who stays and why. `send: null` = nobody can go, so there is nothing to press */
+export function ownEnginesQuestion(v, t) {
+  const engine = String((v && v.name) || ''), go = (v && v.go) || [], stay = (v && v.stay) || [];
+  const items = stay.map((s) => { const name = temporaryBrowserWords(s.label, t); return s.why === 'older' ? t(i18nKey('{name}: {engine} {version} is older than what opened it last'), { name, engine, version: s.version }) : s.why === 'unknown' ? t(i18nKey('{name}: which version opened it last is not known'), { name }) : t(i18nKey('{name}: its folder did not answer'), { name }); });
+  const left = stay.length ? t(i18nKey('These stay as they are ({n}):'), { n: stay.length }) : null;
+  if (!go.length) return { title: t(i18nKey('No older conversation can use {engine} now'), { engine }), message: [left].filter(Boolean), items, confirmText: t('OK'), send: null };
+  return { title: t(i18nKey('Use {engine} for older conversations too ({n})?'), { engine, n: go.length }), message: [t(i18nKey('From the next start of each browser. Their sign-ins and tabs stay; a site may ask you to sign in once more.')), v.oneWay ? t(i18nKey('An older engine cannot open them again after that.')) : null, left].filter(Boolean), items, confirmText: t(i18nKey('Use {engine}'), { engine }), send: { engine: v.engine } };
+}
 /** The question before the press, by what the hub read (src/browser-builds.js ownMoveVerdict): the words of the confirm, and what a yes sends. An older engine cannot open what is there: it goes only emptied. */
 export function ownEngineQuestion(v, t) {
   const engine = String((v && v.to && v.to.name) || ''), name = temporaryBrowserWords(v && v.label, t), wrote = v && v.wrote;

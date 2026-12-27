@@ -11,7 +11,7 @@ import { fetchJson, showToast, createModalShell, showConfirmDialog } from './uti
 import { btn, el, noteLine, noteText } from './channel-chrome.js';
 import { startSaid } from '../browser-fact.js'; // r15311 (2): a start whose time ran out, in the page's language
 import { UI_ICONS } from './icons.js'; // lane engine-plugin: the «自研内核» card's glyph
-import { ownEngineQuestion, ownEngineRefusal, buildRefusalDoorOf, buildRows, choiceOfRow, choiceWords, cardBuildLine, temporaryBrowserWords, changeSentences, installHint, changedWords, buildRefusalWords,
+import { ownEngineQuestion, ownEngineRefusal, ownEnginesLine, ownEnginesQuestion, buildRefusalDoorOf, buildRows, choiceOfRow, choiceWords, cardBuildLine, temporaryBrowserWords, changeSentences, installHint, changedWords, buildRefusalWords,
   pickerIntro, channelLabel, majorLabel, verdictLines, downloadConfirmWords, downloadRefusalWords, downloadProgressWords, installedWords, freeWords, removeConfirmWords, removedWords } from './browser-build-model.js';
 
 const DIALOG_ID = 'browser-build-dialog';
@@ -28,6 +28,22 @@ export async function openOwnEngine(profileId, engine, { onDone = null } = {}) {
   if (!r || r.error) return refused(r);
   showToast(t('{name} runs {engine} from its next start.', { name: temporaryBrowserWords(r.label, t), engine: String((r.to && r.to.name) || '') }), { duration: 6000 });
   if (onDone) onDone();
+  return r;
+}
+/** …and for every older conversation at once: the line under the setting «Default browser engine», drawn into `box` from the digest and again with each broadcast of it, while the box stands in the page */
+export function drawOwnEngines(app, box) {
+  const paint = () => { const l = ownEnginesLine(app && app._browserProfiles, t); box.replaceChildren(); box.style.display = l ? '' : 'none'; if (!l) return; box.append(el('span', 'settings-engine-older-words', l.words)); if (l.press) { const b = el('button', 'file-tool-btn settings-engine-older-go', l.press); b.type = 'button'; b.onclick = async () => { b.disabled = true; try { await openOwnEngines(); } finally { if (box.isConnected) paint(); } }; box.append(b); } };
+  const onGlobal = (m) => { if (!box.isConnected) { app.ws.offGlobal?.(onGlobal); return; } if (m && m.type === 'browser-profiles-updated') paint(); };
+  paint(); app?.ws?.onGlobal?.(onGlobal);
+}
+async function openOwnEngines() {
+  const url = '/api/browser/own-engines', refused = (r) => { showToast(t('{what} — {reason}', { what: t('Could not change the browser'), reason: ownEngineRefusal(r, t) || (r && r.error) || t('server unreachable') }), { type: 'error', duration: 9000 }); return null; };
+  const v = await fetchJson(url); if (!v || v.error) return refused(v);
+  const { send, ...ask } = ownEnginesQuestion(v, t);
+  if (!(await showConfirmDialog(ask)) || !send) return null;
+  const r = await fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(send) });
+  if (!r || r.error) return refused(r);
+  showToast(t('Older conversations that run {engine} from their next start: {n}.', { engine: r.name, n: (r.go || []).length }), { duration: 6000 });
   return r;
 }
 /** lane engine-plugin: a row's glyph (the «自研内核» card) — a CONSTANT svg from icons.js; none for a row without one. Kept

@@ -20,7 +20,7 @@ const crypto = require('crypto');
 
 function create(ctx, slot) {
   const recDoors = { write: typeof ctx.writeRecord === 'function' ? ctx.writeRecord : ctx.writeJsonAtomic, synced: typeof ctx.writeRecordSynced === 'function' ? ctx.writeRecordSynced : null, forget: typeof ctx.forgetRecord === 'function' ? ctx.forgetRecord : null, of: typeof ctx.recordOf === 'function' ? ctx.recordOf : () => null };   // B-574d browser-stores 8/8
-  const { bf, boundedRead, browsing, buildsFor, buildsHere, engineFactFor, engineFactOf, engineNameFor, engineValue, engineRowsView, chromeBuildsResolve, commit, ensureLoaded, env, healing, hereTag, homeDir, humans, installDir, isEph, isLocalRec, isMediated, keptDirFor, keptStore, log, mediator, missingOver, named, namedError, notify, now, profile, pview, readDirMajor, reopenLeaseTabs, start, starting, stop, stopping, switching, usableExe, userTodos, whichOnPath, writeJsonAtomic } = ctx;
+  const { bf, boundedRead, browsing, buildsFor, buildsHere, engineFactFor, engineFactOf, engineNameFor, engineValue, ownNextOf, engineRowsView, chromeBuildsResolve, commit, ensureLoaded, env, healing, hereTag, homeDir, humans, installDir, isEph, isLocalRec, isMediated, keptDirFor, keptStore, log, mediator, missingOver, named, namedError, notify, now, profile, pview, readDirMajor, reopenLeaseTabs, start, starting, stop, stopping, switching, usableExe, userTodos, whichOnPath, writeJsonAtomic } = ctx;
   const { INSTALL_TIMEOUT_MS, busyWords, installMarker, installState, mine: isMine, markInstall, otherOf, runStep, stalledWords } = slot;
   const inputsView = (...a) => ctx.inputsView(...a); // declared later in the keeper (read at call time)
   // ── lane chrome-builds-download (design 004, B-80c1 — the owner: 「能不能自动从网上下载对应的版本？…下载前让用户检查是否互相兼容」) ──
@@ -547,12 +547,12 @@ function create(ctx, slot) {
     return { written: r.v[0] !== null || r.v[1] !== null, major: Number.isInteger(major) ? major : null };
   }
   /** `engine` = a value of the setting «Default browser engine» ('default' = Chrome | 'plugin:<id>'). The automatic choice is judged by the newest build installed here, which it usually is */
-  async function ownEngineOf(profileId, engine, dir = undefined) {
+  async function ownEngineOf(profileId, engine, dir = undefined, fact = null) {
     ensureLoaded();
     const p = profile(String(profileId || ''));
     if (!p || !isEph(p)) throw namedError('not-found', `no conversation's browser ${profileId}`);
     if (!ENG.isDefaultEngineValue(engine)) throw namedError('browser_choice_invalid', 'an engine is "default" (Chrome) or "plugin:<id>"');
-    const to = ENG.choiceOfDefault(engine) || { kind: 'default' }, v = BB.browserChoiceVerdict({ choice: to, provider: p.provider, by: 'user', engine: to.kind === 'plugin' ? await engineFactOf(to.id) : null, label: p.label });
+    const to = ENG.choiceOfDefault(engine) || { kind: 'default' }, v = BB.browserChoiceVerdict({ choice: to, provider: p.provider, by: 'user', engine: to.kind === 'plugin' ? fact || await engineFactOf(to.id) : null, label: p.label });
     if (!v.ok) throw namedError(v.code, v.error, { engine: to.id, ...(v.failed ? { failed: v.failed } : {}) });
     const here = to.kind === 'default' ? newestHere() : v, folder = await ownFolderOf(dir === undefined ? p.dir : dir);
     return { p, to, version: here ? here.version : null, verdict: BB.ownMoveVerdict({ written: folder.written, dirMajor: folder.major, recordedMajor: Number.isInteger(p.lastChromiumMajor) ? p.lastChromiumMajor : null, major: here && Number.isInteger(here.major) ? here.major : null }) };
@@ -579,6 +579,27 @@ function create(ctx, slot) {
     if (wipe) { mustStop(); const ks = keptStore(); if (!ks) throw namedError('kept_unconfirmed', 'the kept browsers are not at hand: nothing was changed'); await ks.forget(p.owner.id, `emptied by the user: it goes on ${name}`); delete p.lastChromiumMajor; still(); mustStop(); }
     takeOwn(p, to, { engine, confirmed: confirmed === true, emptied: wipe });
     return { ok: true, profileId: p.id, label: p.label, to: { name }, emptied: wipe };
+  }
+  /** EVERY OLDER ONE BY ONE PRESS (the line under the setting «Default browser engine»): the conversations' own browsers that a changed default leaves where they are (their rows' `next`), each judged as its own
+   *  press judges it, its folder asked, six at a time, the engine's program looked at once. `act`: those it can open go, as by their own press; the others stay, named with the reason. Nothing is emptied here, and
+   *  nothing that is not known is taken for granted: that is asked for each one on its own row */
+  async function ownEngines({ act = false, engine = null } = {}) {
+    ensureLoaded();
+    const want = ctx.defaultEngineNow().value, to = ENG.choiceOfDefault(want) || { kind: 'default' }, go = [], stay = []; let oneWay = false, at = 0;
+    if (act && String(engine) !== want) throw namedError('own_engine_moved', 'the default engine was changed meanwhile: look at the setting again');
+    const fact = to.kind === 'plugin' ? await engineFactOf(to.id) : null, all = ctx.reg.profiles.filter((p) => isEph(p) && ['stays', 'back', 'older'].includes((ownNextOf(p) || {}).is));
+    const one = async (p) => {
+      const was = p.browser; let v = null;
+      try { v = (await ownEngineOf(p.id, want, undefined, fact)).verdict; } catch (e) { if (!e || e.code !== 'kept_unconfirmed') throw e; }
+      if (profile(p.id) !== p || p.browser !== was) return;   // gone, or changed meanwhile
+      const row = { profileId: p.id, label: p.label };
+      if (!v || (v.is !== 'free' && v.is !== 'keeps')) { stay.push({ ...row, why: v ? v.is : 'unread', ...(v && v.is === 'older' ? { version: String(v.major) } : {}) }); return; }
+      if (act) takeOwn(p, to, { engine: want, quiet: true });
+      oneWay = oneWay || v.oneWay === true; go.push(row);
+    };
+    try { await Promise.all(Array.from({ length: Math.min(6, all.length) }, async () => { while (at < all.length) await one(all[at++]); })); }
+    finally { if (act && go.length) { commit(); notify(); } }   // told once, for all of them
+    return { ok: true, engine: want, name: engineNameFor(null, to), go, stay, ...(oneWay ? { oneWay } : {}) };
   }
   /** a press that is taken: at once where nothing of it runs, else by its next start. One that runs is never restarted for this, least of all in the middle of a turn */
   const runsNow = (p) => B.isLiveBrowser(ctx.reg.browsers[p.id]) || starting.has(p.id) || stopping.has(p.id);
@@ -669,7 +690,7 @@ function create(ctx, slot) {
     beforeReattach: (m) => Object.assign(cbState, { version: String(m.version || ''), url: m.url || null, bytes: 0, total: m.bytes || null, etag: m.etag || null, code: null, abort: null }),
     afterRestart: finishChromeBuildAfterRestart,
     shutdown: () => { if (cbState.abort) { cbState.run++; try { cbState.abort.abort(); } catch { /* none */ } } } };
-  return { row: ROW, api: { buildsView, machineBuilds, setBrowserChoice, ownEngineView, setOwnEngine, ownEngineAtStart, onRelaunch, announceRelaunch, chromeBuildFacts, chromeBuildsAvailable, installChromeBuild, removeChromeBuild, finishCutRemovals, fallBackFromChange, downloadOffer, installCommandFor } };
+  return { row: ROW, api: { buildsView, machineBuilds, setBrowserChoice, ownEngineView, ownEngines, setOwnEngine, ownEngineAtStart, onRelaunch, announceRelaunch, chromeBuildFacts, chromeBuildsAvailable, installChromeBuild, removeChromeBuild, finishCutRemovals, fallBackFromChange, downloadOffer, installCommandFor } };
 }
 
 module.exports = { create };

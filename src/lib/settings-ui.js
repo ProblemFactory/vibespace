@@ -9,6 +9,7 @@ import { entryFactText } from './entry-label-words.js'; // 主开发 r4483: the 
 import { codexWindowWords } from './value-words.js'; // B-e670: the Codex window's fact line
 import { machineDisplayText } from './browser-display-words.js'; // lane headless-fallback: the display fact beside the headed preference
 import { kernelDoors, kernelDownloadWords, kernelPollStep, kernelSaidStep } from './browser-build-model.js'; // B-0bc7: the engine row's «Download kernel» doors and their answer in words
+import { drawOwnEngines } from './browser-build-dialog.js'; // row B-e523: the older conversations that a changed default leaves where they are, and the one press for them
 import { engineFactText, engineFactDoor, fillEngineSelect } from './browser-build-model.js'; // lane engine-plugin: the default engine's fact line (where it came from, the engines here); lane engine-spi-egress: its options
 import { t, deviceLocale } from './i18n.js';
 import { openServerExitDialog, readServerExit } from './server-exit-dialog.js'; // row B-1c15: where this server goes out
@@ -1036,6 +1037,7 @@ class SettingsUI {
     line.textContent = t('checking…');
     info.appendChild(line);
     this._loadEngines(row, path, line);
+    const older = document.createElement('div'); older.className = 'settings-row-fact settings-engine-older'; info.appendChild(older); drawOwnEngines(this.app, older);   // row B-e523
   }
   /** lane engine-spi-egress r2: GET /api/browser/engines at EVERY draw of the row (its first and a Reset's redraw) — the fact line and
    *  the <select> from the same answer; a failed answer keeps the stored value AS ITSELF (fillEngineSelect), never Chrome. */

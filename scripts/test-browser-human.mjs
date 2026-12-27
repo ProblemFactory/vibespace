@@ -1536,6 +1536,8 @@ ok(gateOf(hs) && hs.browserKey === HL && gateOf(hs.open) && hs.recorded === true
       // row B-e523: …and which engine a conversation's own browser runs, its question and its press (OWN_ENGINE_IS_USERS)
       ['GET', '/api/browser/profiles/:id/own-engine', `/api/browser/profiles/${liveP.id}/own-engine?engine=default`],
       ['POST', '/api/browser/profiles/:id/own-engine', `/api/browser/profiles/${liveP.id}/own-engine`, { engine: 'default' }],
+      ['GET', '/api/browser/own-engines', '/api/browser/own-engines'],
+      ['POST', '/api/browser/own-engines', '/api/browser/own-engines', { engine: 'default' }],
       ['POST', '/api/browser/profiles', '/api/browser/profiles', { label: 'An agent-chosen build', browser: { kind: 'build', version: '151.0.7922.34' } }],
       ['POST', '/api/browser/adopt', '/api/browser/adopt', { sessionId: 'sess-any', label: 'An agent-chosen build', browser: { kind: 'build', version: '151.0.7922.34' } }],
       // verify r3 (Y4): the adopt route is the user's WHOLE (a bare {sessionId, label} from an agent's token moved a

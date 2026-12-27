@@ -13,6 +13,7 @@
 //   ⑤ THE DEFAULT IS ANOTHER ONE NOW: one that keeps nothing goes there at its next start, and its agent hears it once; one that may hold sign-ins stays till a person presses; pressed while it runs it
 //     goes at its next start, never restarted; the ladder is asked again there; an engine that does not start gives it back; what a person picked stays. RED each
 //   ⑥ WHAT RUNS IS NAMED by the browser's own word, till then by what its program was measured with
+//   ⑦ EVERY OLDER ONE BY ONE PRESS: those the engine can open go, one that runs at its next start; the others stay, by name and with the reason; what a person picked is not among them. RED: the verdict not asked
 // Run: node scripts/test-browser-own-engine.mjs
 import { scratch, anchored } from './scratch.mjs';
 import fs from 'node:fs';
@@ -59,9 +60,9 @@ let n = 0;
 /** one hub's keeper and its kept store over a data folder of their own; `KM` a patched keeper */
 function world(tag, KM = K, more = {}) {
   const dataDir = path.join(ROOT, `${tag}-${++n}`); fs.mkdirSync(dataDir, { recursive: true });
-  const w = { dataDir, todos: [], done: [], live: new Set(), fleet: { browserEngine: { plugin: EID, default: true } } };
+  const w = { dataDir, todos: [], done: [], told: [], live: new Set(), fleet: { browserEngine: { plugin: EID, default: true } } };
   const kept = KS.create({ dataDir, keeper: () => w.k, liveKeys: () => w.live, log: quiet, sweepEveryMs: 0 });
-  w.k = KM.create({ ...socketPlaces(), dataDir, homeDir: HOME, env: () => env, serverSetting: () => undefined, liveKeys: () => w.live, runtime: F.createBrowserRuntime({ env }), facts: F.createBrowserFacts({ env }), limits: { ...LIMITS, CONCURRENT_CAP: 12 }, log: quiet, tickMs: 3600e3, install: false, kept,
+  w.k = KM.create({ ...socketPlaces(), dataDir, homeDir: HOME, env: () => env, serverSetting: () => undefined, liveKeys: () => w.live, broadcast: (m) => { if (m.type === 'browser-profiles-updated') w.told.push(m); }, runtime: F.createBrowserRuntime({ env }), facts: F.createBrowserFacts({ env }), limits: { ...LIMITS, CONCURRENT_CAP: 12 }, log: quiet, tickMs: 3600e3, install: false, kept,
     engines: () => engines, engineDistribution: () => ({ kernelFact: () => ({ state: table.coming ? 'downloading' : 'installed', measuredVersion: null }) }), fleetFacts: () => w.fleet,
     userTodos: { add: (src, it) => { w.todos.push(it); return { id: 'todo-' + w.todos.length }; }, get: (id) => ({ id, status: w.done.includes(id) ? 'done' : 'open' }), setStatus: (id, st) => { if (st === 'done') w.done.push(id); } }, ...more });
   w.kept = kept; w.be = BE.create({ dataDir, homeDir: HOME, log: quiet, socketDirBase: path.join(ROOT, 's' + n) });
@@ -200,5 +201,22 @@ console.log('⑥ WHAT RUNS IS NAMED');
   ok(J(stopped) === J({ name: NAME, version: '154.0.8012.99' }) && late === false && J(w.k.list().defaultEngine) === J({ value: ENGINE, name: NAME }) && w.k.list().browsers[named.id].engine.name === 'Chrome', 'stopped: what it ran last; the default by its name, for the hover; a saved profile has its engine too', { stopped, late, def: w.k.list().defaultEngine });
 }
 
-for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 18, label: 'B-e523 ' })) ok(r.pass, r.name, r.detail);
+console.log('⑦ EVERY OLDER ONE BY ONE PRESS');
+{
+  const older5 = async (w) => {
+    const out = { flights: await older(w, 'Book the flights'), form: await older(w, 'Fill in the form'), newer: await older(w, 'Read the invoices', { wrote: '155.0.8100.4' }), gone: await older(w, 'Check the bank'), nothing: await older(w, 'Look something up', { folder: false }) };
+    await out.form.command(); fs.rmSync(path.join(out.gone.dir, 'Last Version')); fs.mkdirSync(path.join(out.gone.dir, 'Last Version')); return out;   // one runs; one's folder cannot be read
+  };
+  const w = world('all'), c = await older5(w), mine = await conversation(w, 'My own pick', { wrote: '153.0.7990.11' }); await press(w, mine);
+  const at0 = fake.launches().length, plan = await w.k.ownEngines(), other = await thrown(() => w.k.ownEngines({ act: true, engine: 'default' })), before = Object.values(c).map((x) => x.record().browser || null);
+  const told0 = w.told.length, did = await w.k.ownEngines({ act: true, engine: ENGINE }), told = w.told.length - told0, rows = Object.fromEntries(Object.entries(c).map(([k, x]) => [k, x.row().next && x.row().next.is]));
+  fs.rmdirSync(path.join(c.gone.dir, 'Last Version')); fs.writeFileSync(path.join(c.gone.dir, 'Last Version'), '153.0.7990.11'); const names = (xs) => xs.map((x) => x.label.replace('(ephemeral) ', '')).sort(), again = await w.k.ownEngines();
+  ok(J(names(plan.go)) === J(['Book the flights', 'Fill in the form']) && J(plan.stay.map((x) => [x.label.replace('(ephemeral) ', ''), x.why, x.version || null]).sort()) === J([['Check the bank', 'unread', null], ['Read the invoices', 'older', '154']]) && plan.name === NAME && plan.oneWay === true && before.every((x) => x === null), 'the question: who goes and, by name, who stays and why; nothing is changed by asking; one that keeps nothing goes by itself, and a person\'s own pick is not among them', { plan, before });
+  ok(!!other && other.code === 'own_engine_moved' && J([did.go.length, did.stay.length]) === J([2, 2]) && J(rows) === J({ flights: 'asked', form: 'asked', newer: 'older', gone: 'stays', nothing: 'moves' }) && c.flights.record().browser.id === EID && !c.form.record().browser && fake.launches().length === at0, 'the press: one that stands still goes, one that runs goes at its next start, the others are as they were; asked about another default than there is now: refused', { other: other && other.code, did, rows });
+  ok(told === 1 && J(names(again.go)) === J(['Check the bank']) && c.flights.signIn(), 'the pages are told once for all of them; the one whose folder answers again can go now', { told, again });
+  const wr = world('all-anyway', builder('all-anyway', "if (!v || (v.is !== 'free' && v.is !== 'keeps')) { stay.push(", 'if (!v) { stay.push(')), r = await older(wr, 'Read the invoices', { wrote: '155.0.8100.4' }); await wr.k.ownEngines({ act: true, engine: ENGINE });
+  ok(r.record().browser && r.record().browser.id === EID, 'RED: the verdict not asked: one whose sign-ins the engine cannot open goes with the others', r.record().browser);
+}
+
+for (const r of copiesCensus(M.files, M.dir, REPO, { minCopies: 20, label: 'B-e523 ' })) ok(r.pass, r.name, r.detail);
 report();
