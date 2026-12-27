@@ -15,8 +15,8 @@
 //   ④ TWO WRAPPERS OF ONE CONVERSATION: the photo another one has named and not yet written of. RED: no regard for its age
 //   ⑤ THE CLEAR: the words of the old conversation stay with the old one, with their photo; what was on its way goes along; a later id without the line;
 //      the first id of a program moves the records with their pictures; a «Send again» that waits here goes along, and what becomes of it behind the clear
-//      is told by the conversation it is in; one that comes back to the first; a file that takes no write is owed it; a wrapper killed between the
-//      two files (主开发 r18455).
+//      is told by the conversation it is in; one that comes back to the first; a file that takes no write is owed it; a wrapper killed while the photo
+//      gets its second name, or between the two files (主开发 r18455, r18491).
 //      RED each. The page and the door: neither act above the line
 //   ⑥ WHAT THE HUB OPENS: its own folder, plain files, the wrapper's own names, the length the record names; an older wrapper's records as they are
 //   ⑦ A PHOTO THAT COULD NOT BE READ JUST NOW is not one that is gone: the card says so, an attach and «Send again» read it once more, and nothing is
@@ -76,7 +76,9 @@ const NOLINK = ['try { fs.linkSync(src, to); syncPicture(to); }', "try { throw O
 const WRITTEN = "  for (const id of mine.keys()) if (!all.has(id) && own(id)) HR.delete(id);   // this wrapper's memory: what was written, never more\n";
 // THE SCENES' OWN PLACEMENTS, by a file and never by a clock: a wrapper that stands at one point of its code (it writes `<gate>.at`) until the file `gate` is there
 const standsAt = (when) => `  if (${when}) { fs.writeFileSync(process.env.PLACED_GATE + '.at', '1'); while (!fs.existsSync(process.env.PLACED_GATE)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10); }\n`;
-const BEHIND_ONE_FILE = [WRITTEN, standsAt('PLACES.size && name === process.env.PLACED_FILE') + WRITTEN];   // behind the write of the file it names, once a conversation was cleared
+// the file of the one that is left refuses its first write at the clear and takes the next, and the wrapper stands behind the write of the file it names
+const ONCE = [["  try { renameSynced(tmp, file, text,", "  try { if (PLACES.size && !global.refusedOnce && !file.includes(process.env.PLACED_FILE)) { global.refusedOnce = true; throw Object.assign(new Error('no room'), { code: 'ENOSPC' }); } renameSynced(tmp, file, text,"], [WRITTEN, standsAt('PLACES.size && name === process.env.PLACED_FILE') + WRITTEN]];
+const WHILE_NAMING = ["  unnamedWhy = 'it did not stay there';\n", "  unnamedWhy = 'it did not stay there';\n" + standsAt('dir.includes(process.env.PLACED_FILE)')];   // before a photo gets its name beside the conversation it names
 const BEHIND_THE_WRITE = [WRITTEN, standsAt('[...HR.values()].some((r) => refsOf(r).length)') + WRITTEN];
 const CUT = [NAMED, `if (ref) fs.truncateSync(path.join(KEPT_DIR, KC.nameOf(ref)), 9);   // the run's own file, cut short\n    ${NAMED}`];
 const SMALL = ['KC.capDir(dir)', 'KC.capDir(dir, 2000000)'];   // one conversation may keep one photo of 1.7 MB, no second
@@ -87,6 +89,7 @@ const W = {
   nolink: wrapperCopy('nolink', [NOLINK]),
   nocopy: wrapperCopy('nocopy', [NOLINK, NOCOPY]),
   noread: wrapperCopy('noread', [NOLINK, NOCOPY, NOREAD]),
+  quietEdit: wrapperCopy('quiet-edit', [NOLINK, NOCOPY, ['if (note) log(`handed records: ${entry.msgId}: ${note}`); ', '']]),
   noreadRed: wrapperCopy('noread-red', [NOLINK, NOCOPY, NOREAD, ['unread.has(KC.nameOf(ref)) || ', '']]),
   killed: wrapperCopy('killed', [BEHIND_THE_WRITE]),
   behind: wrapperCopy('behind', [BEHIND_THE_WRITE, [NAMED, 'if (ref) { beside.add(KC.nameOf(ref)); setImmediate(() => nameBeside(ref, KEPT_DIR, dir)); }   /* MUTANT: named behind the write */'], ['  holdPictures(picturesDirOf(name), KEPT_DIR, mine.values());\n', '']]),
@@ -123,11 +126,12 @@ W.strips = wrapperCopy('strips', [NOPLACE, ['keptCopyOf(c.line, entry.msgId)', '
 W.unasked = wrapperCopy('unasked', [NOROOM, ['{ ...asWritten(r), crossed: true }', 'asWritten(r)']]);
 W.nowhere = wrapperCopy('nowhere', [['  if (mid && placeOf(mid).crossed) { reachesHere(mid); writeRecords(); }', '  /* MUTANT: not said to have reached this conversation */']]);
 W.picky = wrapperCopy('picky', [NOROOM, NOPLACE]);
-W.onePass = wrapperCopy('one-pass', [NOROOM, NOPLACE, ['  for (const name of new Set([...over].flatMap(openOf))) if (write(name, over)) for (const id of over) setPlace(id, { open: openOf(id).filter((n) => n !== name) });\n', '']]);
-W.between = wrapperCopy('between', [BEHIND_ONE_FILE]);
-W.nextFirst = wrapperCopy('next-first', [BEHIND_ONE_FILE, ['[...left, ...ids.flatMap(openOf), now, ...ids.map(homeOf)]', '[now, ...ids.map(homeOf), ...ids.flatMap(openOf)]']]);
-W.leftFirst = wrapperCopy('left-first', [NOROOM, BEHIND_ONE_FILE]);
-W.leftLater = wrapperCopy('left-later', [NOROOM, BEHIND_ONE_FILE, ['[...left, ...ids.flatMap(openOf),', '[...ids.flatMap(openOf),']]);
+W.onePass = wrapperCopy('one-pass', [NOROOM, NOPLACE, ['  for (const name of new Set([...over].flatMap(openOf))) if (writeOne(name, over)) for (const id of over) setPlace(id, { open: openOf(id).filter((n) => n !== name) });\n', '']]);
+W.between = wrapperCopy('between', ONCE);
+W.notAgain = wrapperCopy('not-again', [...ONCE, ['const took = wrote.get(name) || writeOne(name);', 'const took = wrote.has(name) ? wrote.get(name) : writeOne(name);']]);
+W.nextFirst = wrapperCopy('next-first', [...ONCE, ['[...ids.flatMap(openOf), now, ...ids.map(homeOf)]', '[now, ...ids.map(homeOf), ...ids.flatMap(openOf)]']]);
+W.naming = wrapperCopy('naming', [WHILE_NAMING]);
+W.untold = wrapperCopy('untold', [WHILE_NAMING, ['const told = [left, writeOne(left)];', 'const told = [left, null];   // MUTANT: the one that is left hears of the clear behind the photos']]);
 W.unreached = wrapperCopy('unreached', [['        reachesHere(String(id));\n', '']]);
 W.deadEnd = wrapperCopy('dead-end', [["(rankOf(r) === rankOf(was) || (was.state === 'dismissed' && was.via === 'clear'))", 'rankOf(r) === rankOf(was)']]);
 W.begun = wrapperCopy('begun', [['[...startingCopies.map((msgId) => ({ msgId })), ...handed,', '[...handed,']]);
@@ -184,6 +188,8 @@ async function working(w) {
   w.send(ad.formatChatInput('TOOL-A run a slow command', 'm-tool-' + (++k)).stdinPayload);
   return until(() => w.out.filter((r) => r.type === 'assistant').length > n);
 }
+/** the clears that are over: the wrapper says a clear's line behind all it wrote for it */
+const clears = (w) => w.out.filter((r) => r.type === 'conversation_reset').length;
 /** the program has read the whole line of that message (its own capture, written before anything else). One that ends before it has: the message was never handed, it goes back into the box (B-4f35) */
 const arrived = (c, id) => fs.readdirSync(c.cwd + '-cap').some((f) => fs.readFileSync(path.join(c.cwd + '-cap', f), 'utf8').includes(words(id) + '"'));
 /** …and a person's message with its pictures is handed to it, as the page sends one */
@@ -334,7 +340,7 @@ async function owedOne(tag, wrapper) {   // no room on the disk as the conversat
   const c = conversation(tag), next = uuid(++k), way = 'm-way-' + tag, q = photo(), reset = path.join(BASE, tag + '.reset'), sick = path.join(BASE, tag + '.sick');
   c.says(next, [FIRST()]); const w = startWrapper(c, 'sess-1-' + tag, { wrapper, env: { STAND_IN_RESET_FILE: reset, PLACED_SICK: sick } });
   await working(w); await hand(w, way, q);
-  fs.writeFileSync(sick, '1'); fs.writeFileSync(reset, J({ id: next })); await until(() => /write of .* failed \(ENOSPC\)/.test(w.log()));
+  fs.writeFileSync(sick, '1'); fs.writeFileSync(reset, J({ id: next })); await until(() => clears(w) === 1);
   const during = { there: recordsOf(c, next).get(way)?.state || null, here: recordsOf(c).get(way)?.state || null };
   fs.unlinkSync(sick); await hand(w, 'm-later-' + tag);   // there is room again, and the next write comes
   const after = { there: recordsOf(c, next).get(way)?.state || null, here: recordsOf(c).get(way)?.state || null };
@@ -348,7 +354,7 @@ async function photoBehind(tag, wrapper) {   // the records find room as it is c
   c.says(next, [FIRST()]); const w = startWrapper(c, 'sess-1-' + tag, { wrapper, env: { STAND_IN_RESET_FILE: reset, PLACED_SICK: full } });
   await working(w); await hand(w, way, q); age(c, q, 120000);
   fs.writeFileSync(full, '1'); fs.writeFileSync(reset, J({ id: next }));
-  await until(() => { const r = recordsOf(c).get(way) || {}; return r.crossed && (wrapper === W.stays || r.state === 'dismissed'); });
+  await until(() => clears(w) === 1);
   const during = both(c, next, way, q), card1 = await card(c, way, [q]);
   fs.unlinkSync(full); await hand(w, 'm-later-' + tag); const after = both(c, next, way, q);   // there is room again: it stays all the same
   takenIn(c, [way], next, c.conv); await endCli(w); await teardown(w);   // the program took it in behind the clear: the new conversation's file says so
@@ -358,7 +364,7 @@ async function endOwed(tag, wrapper, { toTheEnd = false, resume = toTheEnd } = {
   const c = conversation(tag), next = uuid(++k), way = 'm-way-' + tag, q = photo(), reset = path.join(BASE, tag + '.reset'), full = path.join(BASE, tag + '.sick');
   c.says(next, [FIRST()]); const w = startWrapper(c, 'sess-1-' + tag, { wrapper, env: { STAND_IN_RESET_FILE: reset, PLACED_SICK: full } });
   await working(w); await hand(w, way, q);
-  fs.writeFileSync(full, toTheEnd ? next : '1'); fs.writeFileSync(reset, J({ id: next })); await until(() => /write of .* failed \(ENOSPC\)/.test(w.log()));
+  fs.writeFileSync(full, toTheEnd ? next : '1'); fs.writeFileSync(reset, J({ id: next })); await until(() => clears(w) === 1);
   if (!toTheEnd) fs.unlinkSync(full);
   await endCli(w); await teardown(w);
   if (resume) { const w2 = startWrapper(c, 'sess-2-' + tag, { wrapper, env: { PLACED_SICK: full } }); await w2.up(); await until(() => /handed records at this start: 1 frame/.test(w2.log())); await stopWrapper(w2.child); await teardown(w2); }   // …and the one that was left is resumed
@@ -384,6 +390,14 @@ async function editedHeld(tag, wrapper) {   // a «Send again» that waits as th
   const copy = String((recordsOf(c).get(id) || {}).copy);
   return { edited, there: recordsOf(c, next).has(id), says: copy.includes('said in other words') ? 'the new words' : copy.includes(words(id)) ? 'the old words' : 'nothing', named: copy.includes(SHA(p)) };
 }
+async function editedWithout(tag, wrapper) {   // a «Send again» waits whose photo got no name beside the records, and its words are edited: how often the journal says that the photo is lost
+  const c = conversation(tag), old = 'm-old-' + tag, id = 'm-again-' + tag; leave(c, old, photo());
+  const w = startWrapper(c, 'sess-1-' + tag, { wrapper }); await working(w); w.send(ad.formatChatInput(frameOf(id, [photo()], { webui_resend_of: old }), id, {}).stdinPayload);
+  const held = () => (w.sidecar().queue || []).find((q) => q.msgId === id), said = () => w.log().split('\n').filter((l) => l.includes(`handed records: ${id}: 1 picture(s) got no name beside the records (ENOSPC)`)).length; await until(held);
+  const pressed = said(); w.send(ad.formatQueueOp({ op: 'edit', id: (held() || {}).id || '-', text: 'said in other words' })); const edited = await until(() => w.out.some((r) => r.type === 'queue_op_result' && r.op === 'edit' && r.ok));
+  await endCli(w); await teardown(w);
+  return { edited, pressed, then: said() };
+}
 async function steeredHeld(tag, wrapper) {   // a «Send again» goes along, is handed to the running turn behind the clear, and the next one's file takes no write; the wrapper is killed and the one before resumed
   const c = conversation(tag), next = uuid(++k), old = 'm-old-' + tag, id = 'm-again-' + tag, p = photo(), reset = path.join(BASE, tag + '.reset'), full = path.join(BASE, tag + '.sick'); leave(c, old, p); c.says(next, [FIRST()]);
   const w = startWrapper(c, 'sess-1-' + tag, { wrapper, env: { STAND_IN_RESET_FILE: reset, PLACED_SICK: full } }); await working(w); const cli = w.cli();
@@ -405,26 +419,14 @@ async function steeredThere(tag, wrapper) {   // a «Send again» that waits goe
   await endCli(w); await teardown(w);
   return { given, here: await card(c, id, [p]), there: await card(c, id, [p], next) };
 }
-async function killedBetween(tag, wrapper) {   // the wrapper is killed between the two files of a clear, and the one that was left is resumed
+async function killedBetween(tag, wrapper) {   // a clear, and the wrapper is killed where its copy stands; the one that was left is resumed
   const c = conversation(tag), next = uuid(++k), way = 'm-way-' + tag, q = photo(), reset = path.join(BASE, tag + '.reset'), gate = path.join(BASE, tag + '.gate'); c.says(next, [FIRST()]);
   const w = startWrapper(c, 'sess-1-' + tag, { wrapper, env: { STAND_IN_RESET_FILE: reset, PLACED_GATE: gate, PLACED_FILE: next } }); await working(w); const cli = w.cli(); await hand(w, way, q);
-  fs.writeFileSync(reset, J({ id: next })); const stood = await until(() => fs.existsSync(gate + '.at'));   // behind the write of the next one's file
+  fs.writeFileSync(reset, J({ id: next })); const stood = await until(() => fs.existsSync(gate + '.at'));
   w.child.kill('SIGKILL'); await w.over(); if (cli) endKnown(cli, 'the CLI of the wrapper that was killed'); await teardown(w);
   const left = [c.conv, next].map((conv) => { const r = recordsOf(c, conv).get(way) || {}; return `${r.state}${r.crossed ? ' crossed' : ''}`; });
   const w2 = startWrapper(c, 'sess-2-' + tag); await w2.up(); const judged = await until(() => /handed records at this start: 1 frame/.test(w2.log())), asked = /1 on the way as the conversation was cleared/.test(w2.log()); await stopWrapper(w2.child); await teardown(w2);
   return { stood, left, judged, asked, cards: [await card(c, way, [q]), await card(c, way, [q], next)] };
-}
-async function killedAtThird(tag, wrapper) {   // the second conversation's file takes no write, so a «Send again» taken back there still stands open in the first one's; the program goes on with a third, with a message on its way back to the first, and is killed behind that one's file
-  const c = conversation(tag), second = uuid(++k), third = uuid(++k), old = 'm-old-' + tag, id = 'm-again-' + tag, way = 'm-way-' + tag, p = photo(), [reset, full, gate] = ['.reset', '.sick', '.gate'].map((x) => path.join(BASE, tag + x)); leave(c, old, p); c.says(second, [FIRST()]); c.says(third, [FIRST()]);
-  fs.writeFileSync(gate, '1'); const w = startWrapper(c, 'sess-1-' + tag, { wrapper, env: { STAND_IN_RESET_FILE: reset, PLACED_SICK: full, PLACED_GATE: gate, PLACED_FILE: c.conv } }); await working(w); const cli = w.cli();
-  w.send(ad.formatChatInput(frameOf(id, [p], { webui_resend_of: old }), id, {}).stdinPayload); const held = () => (w.sidecar().queue || []).find((q) => q.msgId === id); await until(held);
-  fs.writeFileSync(full, second); fs.writeFileSync(reset, J({ id: second })); await until(() => recordsOf(c).get(id)?.crossed);
-  w.send(ad.formatQueueOp({ op: 'remove', id: (held() || {}).id || '-' })); const back = await until(() => recordsOf(c).get(id)?.state === 'dismissed');
-  fs.writeFileSync(reset, J({ id: third })); await until(() => w.out.filter((r) => r.type === 'conversation_reset').length > 1); const given = await hand(w, way) && recordsOf(c, third).has(way);
-  for (const f of [gate, gate + '.at']) fs.rmSync(f, { force: true });   // from here on it stands behind the first one's file
-  fs.writeFileSync(reset, J({ id: c.conv })); const stood = await until(() => fs.existsSync(gate + '.at'));
-  w.child.kill('SIGKILL'); await w.over(); if (cli) endKnown(cli, 'the CLI of the wrapper that was killed'); await teardown(w);
-  return { back, given, stood, left: [third, c.conv].map((conv) => { const r = recordsOf(c, conv).get(way) || {}; return `${r.state}${r.crossed ? ' crossed' : ''}`; }) };
 }
 async function ownTurn(tag, wrapper, { quiet = false } = {}) {   // …it runs as a turn of its own when the running one is over, and the program ends before that turn begins (quiet: no line of a clear, that turn's first line names the next conversation)
   const c = conversation(tag), next = uuid(++k), old = 'm-old-' + tag, id = 'm-again-' + tag, p = photo(), [reset, over, said] = ['.reset', '.over', '.said'].map((x) => path.join(BASE, tag + x)); leave(c, old, p); c.says(next, [FIRST()]);
@@ -456,8 +458,8 @@ async function endsBehind(tag, wrapper) {   // the first one's file takes no wri
   const c = conversation(tag), second = uuid(++k), third = uuid(++k), old = 'm-old-' + tag, id = 'm-again-' + tag, p = photo(), reset = path.join(BASE, tag + '.reset'), full = path.join(BASE, tag + '.sick'), at = (conv) => recordsOf(c, conv).get(id) || {}; leave(c, old, p); c.says(second, [FIRST()]); c.says(third, [FIRST()]);
   const w = startWrapper(c, 'sess-1-' + tag, { wrapper, env: { STAND_IN_RESET_FILE: reset, PLACED_SICK: full } }); await working(w);
   w.send(ad.formatChatInput(frameOf(id, [p], { webui_resend_of: old }), id, {}).stdinPayload); await until(() => at(c.conv).state === 'handed');
-  fs.writeFileSync(full, c.conv); fs.writeFileSync(reset, J({ id: second })); await until(() => at(second).rev === 1 && w.log().includes(`write of ${c.conv}.json failed`)); const before = at(c.conv).state;
-  fs.writeFileSync(full, third); fs.writeFileSync(reset, J({ id: third })); await until(() => at(second).rev === 2 && (wrapper !== W.picky || at(c.conv).state === 'dismissed'));
+  fs.writeFileSync(full, c.conv); fs.writeFileSync(reset, J({ id: second })); await until(() => clears(w) === 1); const before = at(c.conv).state;
+  fs.writeFileSync(full, third); fs.writeFileSync(reset, J({ id: third })); await until(() => clears(w) === 2);
   const states = [c.conv, second, third].map((x) => at(x).state || null); await endCli(w); await teardown(w);
   return { before, states };
 }
@@ -490,7 +492,7 @@ const [A, C] = await Promise.all([settled(Object.fromEntries(KINDS.map((x) => [x
 WD.section('① the roads, ② to ④');
 const [B, F] = await Promise.all([settled({ ...Object.fromEntries(KINDS.map((x) => ['red-' + x, () => road(x, { wrapper: W.unnamed, resume: false })])), killed: () => placed('killed', W.killed, { kill: true }), behind: () => placed('behind', W.behind, { kill: true }) }),
   settled({ held: () => heldAgain('held-again'), handedOnly: () => heldAgain('handed-only', W.handedOnly), owes: () => owedOne('owes', W.owes), forgets: () => owedOne('forgets', W.forgets), stays: () => noRoomThere('stays', W.stays), staysNot: () => noRoomThere('stays-not', W.staysNot),
-    between: () => killedBetween('between', W.between), nextFirst: () => killedBetween('next-first', W.nextFirst), steered: () => steeredThere('steered-there', WRAPPER), unreached: () => steeredThere('unreached', W.unreached) })]);
+    naming: () => killedBetween('naming', W.naming), untold: () => killedBetween('untold', W.untold), between: () => killedBetween('between', W.between), nextFirst: () => killedBetween('next-first', W.nextFirst), notAgain: () => killedBetween('not-again', W.notAgain), steered: () => steeredThere('steered-there', WRAPPER), unreached: () => steeredThere('unreached', W.unreached) })]);
 WD.section('① their reds, ②, ⑤ what waits, what is owed');
 const [E, G] = await Promise.all([settled({ aged: () => youngOne('aged', W.aged, until).finally(() => agedGone()), once: () => youngOne('once', W.once, async (f) => { await agedIsGone; await sleep(200); return f(); }),
   clear: () => cleared('clear'), moves: () => cleared('moves', W.moves), uncrossed: () => cleared('uncrossed', W.uncrossed), later: () => laterId('later'), first: () => firstId('first') }),
@@ -499,7 +501,7 @@ const [E, G] = await Promise.all([settled({ aged: () => youngOne('aged', W.aged,
 WD.section('③ the second look, ⑤ the clear, what did not come over');
 const [I, L] = await Promise.all([settled({ twice: () => clearedTwice('twice', W.owes), twiceRed: () => clearedTwice('last-alone', W.lastAlone), edited: () => editedHeld('edited', W.stays), oldWords: () => editedHeld('old-words', W.oldWords), strips: () => editedHeld('strips', W.strips) }),
   settled({ steered: () => steeredHeld('steered', W.owes), unasked: () => steeredHeld('unasked', W.unasked), own: () => ownTurn('own-turn'), nowhere: () => ownTurn('nowhere', W.nowhere), behind: () => endsBehind('ends-behind', W.picky), onePass: () => endsBehind('one-pass', W.onePass),
-  leftFirst: () => killedAtThird('left-first', W.leftFirst), leftLater: () => killedAtThird('left-later', W.leftLater), back: () => cameBack('came-back'), deadEnd: () => cameBack('dead-end', W.deadEnd), begins: () => ownTurn('begins', WRAPPER, { quiet: true }), begun: () => ownTurn('begun', W.begun, { quiet: true }), idle: () => pressedIdle('idle'), copiedOnly: () => pressedIdle('copied-only', W.copiedOnly) })]);
+  editedSaid: () => editedWithout('edited-said', W.nocopy), quietEdit: () => editedWithout('quiet-edit', W.quietEdit), back: () => cameBack('came-back'), deadEnd: () => cameBack('dead-end', W.deadEnd), begins: () => ownTurn('begins', WRAPPER, { quiet: true }), begun: () => ownTurn('begun', W.begun, { quiet: true }), idle: () => pressedIdle('idle'), copiedOnly: () => pressedIdle('copied-only', W.copiedOnly) })]);
 WD.section('⑤ cleared twice, edited, handed over behind the clear');
 
 say('① A PHOTO OF 1.7 MB in a message that never arrived, on each road on which it was gone');
@@ -546,8 +548,11 @@ ok(is(E.first.moved, 'undelivered', 'whole') && J(E.first.before) === J(['hub-se
   'the FIRST id a program says moves the records with their photos: a resume it answers with another id, and a new conversation whose records lay under the hub\'s own id until then', E.first);
 ok(F.held.waits && F.held.back && F.held.there === 'handed' && F.held.here === 'dismissed' && F.held.resent === 'resent' && J(F.held.cards) === J([null, null]), 'a «Send again» that waits here goes along with what was handed; it never ran, its words go back into the box, and neither conversation draws it', F.held);
 ok(F.handedOnly.waits && F.handedOnly.back && F.handedOnly.there === null && F.handedOnly.here === 'handed' && is(F.handedOnly.cards[0], 'unconfirmed', 'whole'), 'RED: a clear that takes along what was handed alone: the one before draws a message that is back in the box', F.handedOnly);
-ok(F.between.stood && F.between.judged && F.between.asked && J(F.between.left) === J(['handed crossed', 'handed crossed']) && F.between.cards.every((x) => is(x, 'unconfirmed', 'whole')), 'the wrapper is killed between the two files of a clear: the message stands in both, and the one that was left, resumed, says «Not confirmed» as the next one does, for the program may have had it', F.between);
-ok(F.nextFirst.stood && J(F.nextFirst.left) === J(['handed', 'handed crossed']) && is(F.nextFirst.cards[0], 'undelivered', 'whole'), 'RED: the next one\'s file first: the one before does not know of the clear and calls it «Not delivered», with «Send again»', F.nextFirst);
+ok(F.naming.stood && F.naming.judged && F.naming.asked && J(F.naming.left) === J(['handed crossed', 'undefined']) && is(F.naming.cards[0], 'unconfirmed', 'whole') && F.naming.cards[1] === null, 'the wrapper is killed as it names the photo beside the next conversation: the one that was left has been told of the clear before, and says «Not confirmed» as it is resumed, for the program may have had the message', F.naming);
+ok(F.untold.stood && F.untold.judged && J(F.untold.left) === J(['handed', 'undefined']) && is(F.untold.cards[0], 'undelivered', 'whole'), 'RED: told of it behind the photos: it calls the message «Not delivered», with «Send again»', F.untold);
+ok(F.between.stood && F.between.judged && F.between.asked && J(F.between.left) === J(['handed crossed', 'handed crossed']) && F.between.cards.every((x) => is(x, 'unconfirmed', 'whole')), '…and where that one\'s file refused the write, it is asked once more, and before the next one\'s: the wrapper is killed between the two, the message stands in both, and both say «Not confirmed»', F.between);
+ok(F.nextFirst.stood && J(F.nextFirst.left) === J(['handed', 'handed crossed']) && is(F.nextFirst.cards[0], 'undelivered', 'whole'), 'RED: the next one\'s file first: the one before still does not know of the clear', F.nextFirst);
+ok(F.notAgain.stood && F.notAgain.judged && J(F.notAgain.left) === J(['handed', 'handed crossed']) && is(F.notAgain.cards[0], 'undelivered', 'whole'), 'RED: not asked once more: the same', F.notAgain);
 ok(F.steered.given && F.steered.here === null && is(F.steered.there, 'undelivered', 'whole'), 'a «Send again» that went along is handed to the running turn behind the clear, and the program ends before it took it: this conversation\'s transcript proves it', F.steered);
 ok(F.unreached.given && is(F.unreached.there, 'unconfirmed', 'whole'), 'RED: not said to have reached this conversation: it stays «Not confirmed»', F.unreached);
 ok(J(F.owes.during) === J({ there: null, here: 'handed' }) && J(F.owes.after) === J({ there: 'handed', here: 'dismissed' }) && F.owes.photo === 'whole', 'no room on the disk as it is cleared: the message stays where it was; the next write brings it over, with its photo, and ends it in the one before', F.owes);
@@ -562,11 +567,11 @@ ok(G.refusedRed.there === null && is(G.refusedRed.cards[0], 'undelivered', 'whol
 ok(G.endsFirst.there === null && G.endsFirst.here === 'dismissed' && J(G.endsFirst.cards) === J([null, null]), 'RED: ended in the one before though the next one never took it: it stands nowhere', G.endsFirst);
 ok(J(I.twice.states) === J(['dismissed', null, 'handed']) && I.twice.cards[0] === null && is(I.twice.cards[1], 'unconfirmed', 'whole'), 'cleared twice, and the file between takes no write: the message is with the third, with its photo, and ended in the first', I.twice);
 ok(J(I.twiceRed.states) === J(['handed', null, 'handed']), 'RED: a wrapper that remembers the last one alone leaves it standing in the first too', I.twiceRed);
-ok(L.leftFirst.back && L.leftFirst.given && L.leftFirst.stood && J(L.leftFirst.left) === J(['handed crossed', 'handed crossed']), 'back to a conversation in whose file something else still stands open: the file of the one just left is written first there too, and a wrapper killed behind the other has told it of the clear', L.leftFirst);
-ok(L.leftLater.back && L.leftLater.given && L.leftLater.stood && J(L.leftLater.left) === J(['handed', 'handed crossed']), 'RED: the open files in the order of their messages: the one just left does not know of the clear', L.leftLater);
 ok(I.edited.edited && !I.edited.there && I.edited.says === 'the new words' && I.edited.named, 'a «Send again» that waits at a clear without room for its photo is edited, and the wrapper killed: its record has the new words, and the photo', I.edited);
 ok(I.oldWords.edited && I.oldWords.says === 'the old words', 'RED: a merge that keeps what is there keeps the old words', I.oldWords);
 ok(I.strips.edited && I.strips.says === 'the new words' && !I.strips.named, 'RED: an edit that looks for the photo beside the new conversation loses it', I.strips);
+ok(L.editedSaid.edited && L.editedSaid.pressed === 1 && L.editedSaid.then === 2, 'an edit whose photo got no name beside the records says so in the journal, as the press before it did', L.editedSaid);
+ok(L.quietEdit.edited && L.quietEdit.pressed === 1 && L.quietEdit.then === 1, 'RED: an edit that keeps the cause to itself', L.quietEdit);
 ok(L.steered.given && L.steered.asked && !L.steered.there && is(L.steered.card, 'unconfirmed', 'whole'), 'a «Send again» that went along is handed over behind the clear, the next one\'s file takes no write, the wrapper is killed: resumed, the one before says «Not confirmed», for the program was given it', L.steered);
 ok(L.unasked.given && is(L.unasked.card, 'undelivered', 'whole'), 'RED: the file it still stands open in no longer says that it crossed: «Not delivered», and it can be sent a second time', L.unasked);
 ok(L.own.waits && L.own.given && L.own.here === null && is(L.own.there, 'undelivered', 'whole'), 'one that runs as a turn of its own behind the clear, and the program ends before that turn begins: this conversation\'s transcript proves it («Not delivered»)', L.own);
@@ -694,6 +699,6 @@ WD.section('⑦');
   ok(J(asked) === J([30000, null]) && press.reason === 'picture-unread', 'nobody waits for the look behind an attach: a slow disk has half a minute there, a press has the two seconds of any read', { asked, press });
 }
 
-for (const r of copiesCensus(M.files, M.dir, ROOT, { minCopies: 53, label: 'B-3a40 ' })) ok(r.pass, r.name + (r.pass ? '' : ' — ' + r.detail));
+for (const r of copiesCensus(M.files, M.dir, ROOT, { minCopies: 55, label: 'B-3a40 ' })) ok(r.pass, r.name + (r.pass ? '' : ' — ' + r.detail));
 say(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -39,11 +39,14 @@
 // (sweepPictures), takes what no wrapper came back for: a picture that no unfinished record of its file names, older than a day; and past PICTURES_ALL_MAX over all
 // conversations the oldest. Never one of a live session's conversation, never where the record's file could not be read (it may name any of them), never a
 // name that is not the wrapper's own, a link or a folder.
-// Off the loop: fs.promises only — ONE pass, 30 s after the start, beside the aged wrapper-files sweep (server.js).
+// Off the loop: fs.promises only — ONE pass, 30 s after the start, beside the aged wrapper-files sweep (server.js); the pictures' own behind it, once the roads
+// into the live set are known (src/server/boot-restore.js whenRoadsKnown: before that every conversation may run, and it would take nothing till the next start).
 const fsp = require('fs').promises;
 const path = require('path');
 const os = require('os');
 const { DIRNAME, FILE_MAX, isOpen } = require('../handed-records.js');
+const { mayRunIds } = require('../window-standing.js');
+const { runsNow } = require('../window-conversation.js');
 
 const AGE_MS = 7 * 86400000;                       // the wrapper files' age (server.js hands its own cutoff)
 const FILE_RE = /^(.+?)\.json(-torn|\.\d+\.tmp)?$/;  // the wrapper's own names: <id>.json, its torn copy, its temp
@@ -54,14 +57,15 @@ const PICTURE_AGE_MS = 86400000;                   // younger than this one stay
 const PICTURES_ALL_MAX = 512 * 1024 * 1024;        // all of them together, as the pictures of the boxes have it (src/server/draft-pictures.js)
 const SAY_MAX = 12;                                 // the names said in one line
 
-/** what the live sessions name: each one's hub id, its conversation id, its fork chain */
+/** what the live sessions name: each one's hub id, its conversation id, every other one its program may be running (one that was cleared a moment ago holds none, and the next one is named
+ *  beside the empty fields: mayRunIds; one that went on without a word of it is told by its own lines: runsNow), its fork chain */
 function liveNames(activeSessions) {
   const names = new Set();
   try {
     for (const [id, s] of activeSessions || []) {
       if (typeof id === 'string' && id) names.add(id);
       if (!s || typeof s !== 'object') continue;
-      for (const x of [s.claudeSessionId, s.backendSessionId, s._forkSourceId, s.forkSourceId, ...(Array.isArray(s.forkedFrom) ? s.forkedFrom : [])]) if (typeof x === 'string' && x) names.add(x);
+      for (const x of [s.claudeSessionId, s.backendSessionId, ...mayRunIds(s), runsNow(s).id, s._forkSourceId, s.forkSourceId, ...(Array.isArray(s.forkedFrom) ? s.forkedFrom : [])]) if (typeof x === 'string' && x) names.add(x);
     }
   } catch { }
   return names;

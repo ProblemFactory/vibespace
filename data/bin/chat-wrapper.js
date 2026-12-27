@@ -324,24 +324,26 @@ const homeOf = (id) => placeOf(id).home || recordsName(), openOf = (id) => (plac
 const asWritten = (r) => { const p = placeOf(r.msgId); return p.rev ? { ...r, crossed: p.crossed === true, rev: p.rev } : r; };
 /** the program gets that message NOW: the conversation it is in tells what becomes of it, whatever was cleared before */
 const reachesHere = (id) => { if (PLACES.has(id)) setPlace(id, { here: true, crossed: !!placeOf(id).home, rev: revOf(id) + 1 }); };
+/** What this wrapper has for ONE file: the records that stand with that conversation, and those that still stand open in it, `crossed` whatever came since
+ *  (`ended`: the ones that end there now) → has it taken them; null: there are none. */
+function writeOne(name, ended = new Set()) {
+  const mine = new Map();
+  for (const [id, r] of HR) {
+    if (homeOf(id) === name) mine.set(id, asWritten(r));
+    else if (openOf(id).includes(name)) mine.set(id, ended.has(id) ? { ...asWritten(r), state: 'dismissed', settledAt: Date.now(), via: 'clear' } : { ...asWritten(r), crossed: true });
+  }
+  return mine.size ? writeFileOf(name, mine) : null;
+}
 /** Write this wrapper's records, each into the file of the conversation it stands with → has the running one's file taken them. FIRST the files a record still
- *  stands open in (at a clear the one just `left` before any other), and they say `crossed` of it, whatever came since; then its own; and it ends in the
- *  others only behind that. So a wrapper killed anywhere between them leaves no file that takes its own transcript's silence for a proof («Not confirmed»
- *  in each, never «Not delivered»). */
-function writeRecords(...left) {
+ *  stands open in, and they say `crossed` of it; then its own; and it ends in the others only behind that. So a wrapper killed anywhere between them leaves no
+ *  file that takes its own transcript's silence for a proof («Not confirmed» in each, never «Not delivered»). `told`: [the file a clear has just written, has
+ *  it taken it] (leaveRecords): not written once more, unless it took nothing. */
+function writeRecords(told = null) {
   if (!HR.size) return false;
-  const now = recordsName(), ids = [...HR.keys()], wrote = new Map();
-  const write = (name, ended = new Set()) => {
-    const mine = new Map();
-    for (const [id, r] of HR) {
-      if (homeOf(id) === name) mine.set(id, asWritten(r));
-      else if (openOf(id).includes(name)) mine.set(id, ended.has(id) ? { ...asWritten(r), state: 'dismissed', settledAt: Date.now(), via: 'clear' } : { ...asWritten(r), crossed: true });
-    }
-    return mine.size ? writeFileOf(name, mine) : null;
-  };
-  for (const name of new Set([...left, ...ids.flatMap(openOf), now, ...ids.map(homeOf)])) { const took = write(name); if (took !== null) wrote.set(name, took); }
+  const now = recordsName(), ids = [...HR.keys()], wrote = new Map(told ? [told] : []);
+  for (const name of new Set([...ids.flatMap(openOf), now, ...ids.map(homeOf)])) { const took = wrote.get(name) || writeOne(name); if (took !== null) wrote.set(name, took); }
   const over = new Set(ids.filter((id) => wrote.get(homeOf(id)) && openOf(id).length));
-  for (const name of new Set([...over].flatMap(openOf))) if (write(name, over)) for (const id of over) setPlace(id, { open: openOf(id).filter((n) => n !== name) });
+  for (const name of new Set([...over].flatMap(openOf))) if (writeOne(name, over)) for (const id of over) setPlace(id, { open: openOf(id).filter((n) => n !== name) });
   for (const id of PLACES.keys()) {
     const p = placeOf(id), r = HR.get(id);
     if (r && !(p.home && wrote.get(p.home) && !openOf(id).length && (p.leave || FINISHED.has(r.state)))) continue;
@@ -461,24 +463,30 @@ function noteConvId(id, { cleared = false } = {}) {
 /** THE PROGRAM GOES ON WITH ANOTHER CONVERSATION (row B-3a40, 主开发 r18376: «the words of the old conversation stay with the old one»): a clear, a plan
  *  accepted with a fresh start (`conversation_reset`), or a later id of the same program. What was handed in the one that is left STAYS with it, in its
  *  file, with its pictures: opened from the list it draws them, and the window of the next one never does. Only a message still on its way into the living
- *  program goes along, handed or held here, for its fate is told here. EACH RECORD STANDS WITH ONE CONVERSATION (PLACES): one that goes along has its picture
- *  named beside the next one first, is written there, and ends in the file of the one before once that write stood; till then it is open there, marked
- *  `crossed` (neither transcript's silence proves anything of it). Where its picture finds no room beside the next one it stays with the one before, words
- *  and picture, and its fate is told there. What a file did not take is tried again at every later write and at this wrapper's end. */
+ *  program goes along, handed or held here, for its fate is told here. EACH RECORD STANDS WITH ONE CONVERSATION (PLACES). The file of the one that is left is
+ *  told FIRST: what goes along stands open there, marked `crossed` (neither transcript's silence proves anything of it). Then its picture is named beside the
+ *  next one (a sync, or a copy, of each: a wrapper killed meanwhile has told of the clear there), it is written there, and it ends in the file of the
+ *  one before once that write stood. Where its picture finds no room beside the next one it stays with the one before, words and picture, and its fate is told
+ *  there. What a file did not take is tried again at every later write and at this wrapper's end. */
 const onTheirWay = () => new Set([...startingCopies.map((msgId) => ({ msgId })), ...handed, ...promptQueue, writingJump, jumpAwait, jumpAct && jumpAct.entry, jumpRestart && jumpRestart.entry].filter(Boolean).map((x) => x.msgId));
 function leaveRecords(next) {
-  const left = recordsName(), from = picturesDirOf(left), to = picturesDirOf(next), going = onTheirWay();
+  const left = recordsName(), from = picturesDirOf(left), to = picturesDirOf(next), going = onTheirWay(), along = [];
   handedDue = false;   // what a Stop still owed the one that is left goes with this write of its file
   for (const [id, r] of HR) {
     const p = placeOf(id), goes = going.has(id) && !FINISHED.has(r.state);
     if (p.leave) continue;
     if (!goes && !p.home) { setPlace(id, { home: left, leave: true }); continue; }
-    const along = !p.home && refsOf(r).every((ref) => nameBeside(ref, from, to) || !liesThere(from, ref));   // (one that stood with an earlier one goes on standing there)
-    if (!along && !p.home) log(`handed records: ${id} stays with ${left}: its picture found no room beside ${next}`);
-    setPlace(id, { crossed: true, here: false, leave: !goes, rev: revOf(id) + 1, ...(along ? { open: [...openOf(id), left] } : { home: p.home || left }) });
+    if (!p.home) along.push(id);   // (one that stood with an earlier one goes on standing there)
+    setPlace(id, { crossed: true, here: false, leave: !goes, rev: revOf(id) + 1, ...(p.home ? {} : { open: [...openOf(id), left] }) });
   }
   convId = next;
-  writeRecords(left);
+  const told = [left, writeOne(left)];
+  for (const id of along) {
+    if (refsOf(HR.get(id)).every((ref) => nameBeside(ref, from, to) || !liesThere(from, ref))) continue;
+    setPlace(id, { home: left });
+    log(`handed records: ${id} stays with ${left}: its picture found no room beside ${next}`);
+  }
+  writeRecords(told);
 }
 const cliNow = () => (!OFFSET_MODE && meta.childPid ? { pid: Number(meta.childPid), start: String(meta.childStart || ''), boot: String(meta.childBoot || '') } : null);
 /** The copy as the record keeps it: its kept long text RESOLVED inline (it goes with this wrapper's folder at the exit), each picture by the name of
@@ -2324,7 +2332,7 @@ function handleQueueOp(msg) {
     entry.line = JSON.stringify(o);
     entry.text = frameText(o); entry.preview = framePreview(o);
     rewriteCopy(entry.msgId, o);
-    { const hr = HR.get(entry.msgId), c = copies.get(entry.msgId); if (hr && hr.state === 'handed' && c) { hr.copy = keptCopyOf(c.line, entry.msgId).copy; setPlace(entry.msgId, { rev: revOf(entry.msgId) + 1 }); writeRecords(); } }   // unit 3: a held Send again EDITED — its record keeps the latest words
+    { const hr = HR.get(entry.msgId), c = copies.get(entry.msgId); if (hr && hr.state === 'handed' && c) { const { copy, note } = keptCopyOf(c.line, entry.msgId); if (note) log(`handed records: ${entry.msgId}: ${note}`); hr.copy = copy; setPlace(entry.msgId, { rev: revOf(entry.msgId) + 1 }); writeRecords(); } }   // unit 3: a held Send again EDITED — its record keeps the latest words
     record('queue_op_result', { op, id, ok: true, msg_id: entry.msgId });
     publishQueue();
     return;

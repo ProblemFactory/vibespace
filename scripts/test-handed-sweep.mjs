@@ -7,7 +7,7 @@
 // Each rule has its RED: a copy of the module without it (scripts/scratch.mjs anchored(): a moved anchor throws by name).
 //  ① the three rules together — a gone conversation's three files go, said; its neighbours with a transcript (projects / remote) stay
 //  ② the age — a file younger than the cutoff stays                       ③ the transcripts read whole — or nothing goes, said
-//  ④ the live sessions — a conversation id, a fork chain, a hub id         ⑤ the records in every form (.json / .stopped / .orphan)
+//  ④ the live sessions — an id held or named beside it, forks, a hub id        ⑤ the records in every form (.json / .stopped / .orphan)
 //  ⑥ the verdict — an unread record keeps all (never read here); a torn one keeps what its bytes name
 //  ⑦ a record this sweep cannot read keeps all                              ⑧ what is never touched (other names, a link, a folder)
 //  ⑨ the file looked at again before it goes                                ⑩ the wiring (server.js's boot sweep, its one cutoff)
@@ -43,6 +43,7 @@ const LOCAL = JSON.stringify({ v: 1, frames: [{ msgId: 'm-local', cli: { pid: 42
 const REMOTE = JSON.stringify({ v: 1, frames: [{ msgId: 'm-remote', cli: null, state: 'handed', at: 1 }] });
 const uuid = (n) => '44444444-0000-4000-8000-' + String(n).padStart(12, '0');
 let k = 0;
+const J = JSON.stringify;
 
 /** a scratch world: the buffers folder's handed/, the records folder, the two transcript roots */
 function world(tag) {
@@ -123,6 +124,16 @@ const R_NOLIVE = red('nolive', [['    for (const [id, s] of activeSessions || []
   const w2 = world('live-red'); w2.file(cur + '.json', 9);
   await w2.run(R_NOLIVE, { activeSessions: live });
   ok(!w2.has(cur + '.json'), 'RED: a copy that reads no live session removes a running conversation\'s file');
+}
+
+{   // a chat that was cleared a moment ago holds no id for that long: what its program may be running is named beside the empty fields; and one that went on without a word of a clear is told by its lines (主开发 r18491)
+  const lying = async (tag, mod) => {
+    const w = world(tag), x = { before: uuid(++k), next: uuid(++k), left: uuid(++k), went: uuid(++k) }; for (const c of Object.values(x)) w.file(c + '.json', 9);
+    await w.run(mod, { activeSessions: new Map([['sess-1-1', { mode: 'chat', _nobody: { was: x.before, named: x.next, left: false } }], ['sess-2-1', { mode: 'chat', _nobody: { was: x.left, named: null, left: true } }], ['sess-3-1', { mode: 'chat', claudeSessionId: uuid(++k), _wentOn: { id: x.went } }]]) });
+    return Object.keys(x).filter((n) => w.has(x[n] + '.json')).join();
+  };
+  const real = await lying('cleared', HS), reds = [await lying('cleared-red', red('held-alone', [['...mayRunIds(s), ', '']])), await lying('went-red', red('no-lines', [['runsNow(s).id, ', '']]))];
+  ok(real === 'before,next,went' && J(reds) === J(['went', 'before,next']), 'a session that was cleared a moment ago and holds no id yet: the conversation before, until it is left, and the next one keep their files, and so does the one its program went on in; one that is left goes. RED each: the held ids alone, its program\'s lines not asked', { real, reds });
 }
 
 say('⑤ THE RECORDS — every form on disk names its conversation');
@@ -322,7 +333,21 @@ say('⑩ THE WIRING — server.js\'s boot sweep, its one cutoff');
   ok(!/\be && e\.message\b/.test(SRC) && block.includes("console.warn('[handed] the age sweep failed:', (e && e.code) || 'an error with no code')"), 'the journal carries an error\'s code or a fixed word, never its message (a message can carry a path) — the module and the boot\'s call');
 }
 
-for (const r of copiesCensus(M.files, M.dir, ROOT, { minCopies: 20, label: 'B-5a4d sweep ' })) ok(r.pass, r.name + (r.pass ? '' : ' — ' + r.detail));
+{   // the pictures' pass waits for the roads into the live set, as the pool links' sweep does (主开发 r18491): until they are known any conversation may run, and a pass before that took nothing until the next start
+  const S = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8'), from = S.indexOf("require('./src/server/handed-sweep.js').sweep({"), end = S.indexOf(';', S.indexOf('.catch(', from)), stmt = from < 0 || end < 0 ? '' : S.slice(from, end + 1);
+  const turns = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); };
+  const passes = async (text, done) => {
+    const asked = [], mods = { './src/server/handed-sweep.js': { sweep: async () => ({ removed: [] }), sweepPictures: async (o) => { asked.push(['open', 'awaited', 'neither'].map((id) => o.mayRun(id)).join()); } }, './src/server/boot-restore.js': { mayRunYet: (id) => id === 'awaited' } };
+    let know = null; const known = new Promise((r) => { know = r; });
+    new Function('require', 'BUFFERS_DIR', 'META_DIR', 'cutoff', 'activeSessions', 'whenRoadsKnown', 'roadOf', 'console', text)((m) => mods[m], 'b', 'm', 0, new Map(), () => known, (id) => (id === 'open' ? 'restore' : null), { warn: (...a) => asked.push(a.join(' ')) });
+    await turns(); const early = asked.length; know({ done, why: null }); await turns();
+    return [early, ...asked];
+  };
+  const real = [await passes(stmt, true), await passes(stmt, false)], reds = [await passes(anchored(stmt, '.then(whenRoadsKnown).then((f) => f.done && ', '.then(() => ', 'the wiring RED early'), true), await passes(anchored(stmt, 'f.done && ', '', 'the wiring RED never'), false)];
+  ok(J(real) === J([[0, 'true,true,false'], [0]]) && reds[0][0] === 1 && reds[1].length === 2, 'the pictures\' pass comes once the roads are known, then once, and asks each conversation\'s own road; where they are never known it does not come. RED each: a pass that does not wait, one that comes all the same', { real, reds });
+}
+
+for (const r of copiesCensus(M.files, M.dir, ROOT, { minCopies: 22, label: 'B-5a4d sweep ' })) ok(r.pass, r.name + (r.pass ? '' : ' — ' + r.detail));
 WD.clear();
 say(`\n${failed ? failed + ' FAILED' : 'ALL PASS'} (${passed} passed, ${failed} failed)`);
 process.exit(failed ? 1 : 0);
