@@ -69,7 +69,7 @@ const ID_RE = /^[\w.:-]{1,200}$/;          // a conversation / session / task id
 const FEEDBACK_ID_RE = /^fb-[0-9a-f]{10}$/;  // a feedback report's id (src/server/feedback-store.js mints them)
 const RELEASE_RE = /^\d{1,4}\.\d{1,4}\.\d{1,6}$/;   // a release (2.369.330) — the one that shipped a fix
 const NOTE_MAX = 200;                       // feedback.handled's note
-const SUBJECT_RE = /^(?:session:[\w.:-]{1,200}|group:[\w.:-]{1,120}|everyone:\*|external)$/;
+const SUBJECT_RE = /^(?:session:[\w.:-]{1,200}|group:[\w.:-]{1,120}|post:[\w.:-]{1,120}|everyone:\*|external)$/;
 const EVERYONE_SUBJECT = 'everyone:*';      // lane key-grant-everyone: ALL AGENTS as a grant's subject (the picker's row key, the audit's word)
 const MODES = Object.freeze(['always', 'once']);
 const REACHES = Object.freeze(['opened', 'groups', 'instance']);   // lane key-instance-scope: the KINDS of a grant's reach, narrowest first
@@ -343,11 +343,12 @@ function widestReach(list) {
   const groups = rs.filter((r) => reachKind(r) === 'groups').flatMap((r) => r.taskGroups).filter((g, i, a) => a.indexOf(g) === i);
   return groups.length ? { taskGroups: groups } : 'opened';
 }
-/** lane grants-unify: a use row's subject in the grant table's spelling (`session:<cid>` / `group:<id>`), null when it names none. */
+/** lane grants-unify: a use row's subject in the grant table's spelling (`session:<cid>` / `group:<id>` / `post:<team>`: whoever leads it), null when it names none. A SHARE (row B-5418) is no subject: a member whom somebody of the
+ *  row lets use the key too stands in that one's row, and so has it as that one does: its mode, its reach, and only while that grant stands. */
 function subjectOfRow(row) {
   const n = row ? GM.normRow(row) : null;
-  const e = n && n.ok ? n.row.to[0] : null;
-  return !e ? null : e.kind === 'conversation' ? `session:${e.key}` : e.kind === 'group' ? `group:${e.id}` : e.kind === 'everyone' ? EVERYONE_SUBJECT : null;
+  const e = n && n.ok ? n.row.to.find((x) => x.kind !== 'member') : null;
+  return !e ? null : e.kind === 'conversation' ? `session:${e.key}` : e.kind === 'group' ? `group:${e.id}` : e.kind === 'post' ? `post:${e.team}` : e.kind === 'everyone' ? EVERYONE_SUBJECT : null;
 }
 /** lane grants-unify: a reach row → the grant's reach summary ('opened' | 'instance' | {taskGroups}) — null = a row the model
  *  cannot read (the grant is then NO grant: a damaged reach is never read wider nor quietly narrower). */
@@ -372,7 +373,7 @@ function grantOf(raw) {
   if (reach === null) return null;   // a damaged reach is refused whole — never read as wider (nor quietly as narrower)
   const num = (v) => (Number.isFinite(Number(v)) && v !== null ? Number(v) : null);
   return { id: /^ag-[0-9a-f]{12}$/.test(str(raw.id)) ? raw.id : null, keyId: raw.keyId, subject, mode: raw.mode, at: num(raw.at), by: clean(raw.by, 60) || null, spentAt: num(raw.spentAt), reach,
-    ...(hasUse ? { use: raw.use } : {}), ...(hasReachRow ? { reachRow: raw.reachRow } : {}) };
+    ...(hasUse ? { use: raw.use, ...(typeof raw.today === 'function' && Array.isArray(raw.use.to) && raw.use.to.some(GM.ofTeam) ? { today: raw.today } : {}) } : {}), ...(hasReachRow ? { reachRow: raw.reachRow } : {}) };
 }
 /** lane grants-unify: the row the model judges a grant's WHO by — the store's (hydrated), else its subject mapped. null for an
  *  `external` grant (an outside caller is no conversation: its own rule). */
@@ -381,6 +382,13 @@ function useRowOf(g) {
   if (g.use) return g.use;
   const m = GM.fromAutomationGrant(g);
   return m ? { door: 'automation-key-use', resource: g.id || '-', to: m.to, except: [] } : null;
+}
+/** …AND AS THE MODEL JUDGES IT, at this moment → rows. Where it names a place in a team (row B-5418), whoever that is now stands in it by name: asked anew each time (`today`, the engine's own reader of the store), for who leads
+ *  changes with no change of the row, so the answer is kept on no record. One that nobody can work out now lets nobody in by it, and says «not known» */
+function useRowsOf(g) {
+  const row = useRowOf(g); if (!row) return [];
+  let now = null; try { now = typeof g.today === 'function' ? g.today() : null; } catch { now = null; }
+  return Array.isArray(now) && now.length ? now : [row];
 }
 /** …and its REACH row (null = 'opened' — the key's own openings only). */
 function reachRowOf(g) {
@@ -514,7 +522,7 @@ function useVerdict({ key = null, grants = [], subject = '', subjectGroups = [],
     if (!g || g.keyId !== k.id) continue;
     if (external) { if (g.subject === 'external') cands.push({ g, via: 'external' }); continue; }
     if (g.subject === 'external') continue;
-    const v = GM.admits([useRowOf(g)].filter(Boolean), facts);
+    const v = GM.admits(useRowsOf(g), facts);
     const canAdmit = !(g.mode === 'once' && g.spentAt);   // B-3190 follow-up: a spent once-grant can never admit — it decides nothing, excepted or undecided
     if (v.ok) cands.push({ g, via: v.via, inherited: v.inherited === true }); else if (v.code === 'excepted' && canAdmit) excepted = excepted || v;
     else if (v.code === 'not_granted' && v.only && canAdmit && !onlyHeld) onlyHeld = { kind: 'group', id: v.only.id };   // the chain's cure (B)
@@ -543,8 +551,8 @@ function useVerdict({ key = null, grants = [], subject = '', subjectGroups = [],
 /** How SPECIFIC an admission is — the grant model's own order (GM.specificityOf: its own › a Task Group's › All agents'), read,
  *  never restated (B-3190 follow-up); anything else ranks last. */
 const viaRank = (via, inherited = false) => GM.specificityOf(via, inherited);   // lane lg-group-parents U3d: + a parent's group (the model's `inherited`)
-/** An undecided grant (a Task Group decides it, the groups unreadable) at best: a Task Group's when its row names one, else All agents'. */
-const undecidedVia = (g) => { const n = GM.normRow(useRowOf(g)); return n && n.ok && n.row.to.some((e) => e.kind === 'group') ? 'group' : 'everyone'; };
+/** An undecided grant (a Task Group decides it, the groups unreadable) at best: its own where the row names a place in a team, a Task Group's when it names one, else All agents'. */
+const undecidedVia = (g) => { const n = GM.normRow(useRowOf(g)); return !n || !n.ok ? 'everyone' : n.row.to.some(GM.ofTeam) ? 'conversation' : n.row.to.some((e) => e.kind === 'group') ? 'group' : 'everyone'; };
 
 /** the key a call names: by its id, else by its name (of two that share one, the key that stands) → the record | null */
 function keyNamed(keys, want) {
@@ -995,7 +1003,7 @@ module.exports = {
   argsOf, idArg, shapeArg,   // row B-3dc8 P2 U3: the paired frontends' read verbs validate their arguments with THESE (src/frontend-verbs.js), never a copy
   KEY_ID_RE, VALUE_PREFIX, VALUE_RE, ENTRY_PREFIX, NAME_MAX, SUBJECT_RE, EVERYONE_SUBJECT, MODES, REACHES, ASK_TTL_MS, ASK_QUIET_MS, AUDIT_FILE, STORE_FILE, FEEDBACK_ID_RE, RELEASE_RE, NOTE_MAX,
   SCOPES, VERBS, scopeOf, CODES, pinMoneyVerdict, keyOf, publicKey, grantOf, reachOf, reachKind, widestReach, viaRank, isSubject, callerSubjects, openedOf, asideIds, openedThat, reachVerdict, reachUnread,
-  subjectOfRow, reachOfRow, useRowOf, reachRowOf, useRowForSubject, reachRowFor,   // lane grants-unify
+  subjectOfRow, reachOfRow, useRowOf, useRowsOf, reachRowOf, useRowForSubject, reachRowFor,   // lane grants-unify
   listedUseRow,   // r5746 unit two: the form's key ticks
   keyFacts, keyStamp, keyGives, narrowerKey, grantFacts, grantStamp, reachGives,   // row B-acf4
   useVerdict, keyNamed, pickKey, mintPlan, scopesPlan, editPlan, scopesChangeWords, entryOf, keyIdOfEntry, identityOf, argsSummary, auditLine,

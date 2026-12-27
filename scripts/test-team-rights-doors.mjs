@@ -9,12 +9,14 @@
 //   ⑥ while who is in what cannot be read, a door says so, and does not say «no»
 //   ⑦ a browser that somebody HOLDS by its place in the team goes when another leads, and a browser shared in a team is nobody's own
 //   ⑧ one login shared by somebody who may use every login of its site: that login, and no other one
+//   ⑩ an automation key: a share stands in the row of whoever shares it, with that grant's mode and reach, and goes with it
 //   ⑨ the chats: one of them shared by whoever has the whole account, by a rule too; what is said of one chat is what holds there; sending with nobody asked, and a watch, go the same way
 // Run: node scripts/test-team-rights-doors.mjs
 import { scratchDir, anchored } from './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { createHash } from 'node:crypto';
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 const require = createRequire(import.meta.url), REPO = path.resolve(new URL('..', import.meta.url).pathname), src = (f) => require(path.join(REPO, 'src', f));
@@ -60,6 +62,14 @@ const FEED = 'fake-poll', OPS = 'fake-poll-ops', NEWS = 'fake-poll-announce', pe
 const channels = src('server/channels-engine.js').create({ dataDir: sub('channels'), env: { VIBESPACE_CHANNELS_FAKE: '1' }, broadcast() { }, log: quiet, grants, serverSetting: () => undefined, userTodos: { add: () => ({ id: 't' }), get: () => null, setStatus() { }, resolve() { } }, deliver: { async deliverToConversation() { return { ok: true, lane: 'message' }; }, stashFor() { } }, liveSessions: () => IDS.map(person), lineageOf });
 ends.push(() => channels.stop()); await channels.pass(FEED, { force: true }); await channels.refresh(FEED, OPS); await channels.pass(FEED, { force: true });
 const asker = (w) => { const p = person(w); return { kind: 'agent', id: p.cid, name: p.name, groups: p.groups, inheritedGroups: p.inherited, ...(p.groupsUnread ? { groupsUnreadable: true } : {}), msgLevelFor: () => 'none' }; }, reads = async (w, room = OPS) => { const r = await channels.readForAsync(asker(w), FEED, room, {}); return r.ok ? IN : r.code === 'not-found' ? NO : `? ${r.code}`; };
+// the automation keys: the real engine over the real rows. A key's grant is a record of its own with one row, so whom it is shared with stands in that row, and a grant to somebody else is another one
+const STATUS = 'conversations.status', keyVault = { ...vault, macOf: (label, body) => createHash('sha256').update(`${label}\0${body}`).digest('hex') }, NOW_GONE = AbortSignal.abort();
+const automation = src('server/automation-engine.js').create({ dataDir: sub('keys'), vault: keyVault, grants, groupNameOf: () => 'Harbour works', verbs: src('server/conversation-ops.js').automationVerbs({ activeSessions: live, ops: { conversationStatus: () => ({ ok: true, state: 'idle' }) }, groupsOf, lineageOf }) });
+const minted = (name) => { const k = automation.mint({ name, scopes: [STATUS], limits: { cwdRoots: ['/tmp'], accounts: 'any', permissionModes: ['default'], models: 'any', modes: ['chat'] }, by: 'user' }); if (!k.ok) throw new Error(`the key is made: ${k.code} ${k.why || ''}`); return k.key.id; };
+const given = (key, w, more = {}) => { const a = automation.grant(key, [w === 'post' ? `post:${T}` : `session:${WHO[w]}`], { by: 'user', reach: 'instance', ...more }); if (!a.ok) throw new Error(`the key is given: ${a.code} ${a.why || ''}`); return a.added.length ? a.added[0].id : null; };
+const caller = (w) => { const p = person(w); return { conversationId: p.cid, sessionKey: key(p.cid), name: p.name, live: true, groups: p.groups, inherited: p.inherited, ...(p.groupsUnread ? { groupsUnreadable: true } : {}) }; };
+const uses = async (w, k) => { const r = await automation.use({ caller: caller(w), verb: STATUS, args: { target: WHO.out }, want: k, signal: NOW_GONE }); return r.ok ? IN : r.code === 'groups_unreadable' ? WAIT : /^(?:not_granted|caller_gone)$/.test(r.code) ? NO : `? ${r.code} ${r.why || ''}`; };
+const KEY = minted('Night runs'), HELD_BY = given(KEY, 'post'); let outs = null;
 const DOORS = {
   connection: {
     row: ['connection', LINK], ask: (w) => { const v = connections.judge(LINK, as(w)); return v.ok ? IN : /cannot be read right now/.test(v.error) ? WAIT : v.code === 'not_granted' ? NO : `? ${v.code}`; },
@@ -94,6 +104,10 @@ const DOORS = {
     row: ['channel-api', FEED, { tier: 'read' }], ask: (w) => { const t = channels.apiTierFor(asker(w), FEED); return t.tier === 'read' ? IN : t.waits ? WAIT : t.tier === 'none' ? NO : `? ${t.tier}`; }, save: () => channels.setApiGrants(FEED, [src('channel-api.js').apiGrant({ principal: { kind: 'agent', id: WHO.out }, cred: FEED, tier: 'read' })]), none: () => real.set('channel-api', FEED, { to: [], except: [] }),
     held: () => real.set('channel-api', FEED, { to: real.heldRows('channel-api', FEED)[0].to, except: [] }),
     also: () => channels.apiGrants().length === 0 && channels.apiJudged().length === 2,
+  },
+  'automation-key-use': {
+    row: ['automation-key-use', HELD_BY], ask: (w) => uses(w, KEY), save: () => { outs = given(KEY, 'out'); return automation.setExcept(HELD_BY, { except: [] }); }, none: async () => { await automation.ungrant(HELD_BY); if (outs) await automation.ungrant(outs); },
+    held: () => real.set('automation-key-use', HELD_BY, { to: real.heldRows('automation-key-use', HELD_BY)[0].to, except: [] }), also: () => { const l = automation.list().keys.find((k) => k.id === KEY); return !!l && l.grants.length === 0 && !J(automation.list()).includes('worked'); },
   },
 };
 const asked = async (d) => { const out = {}; for (const w of IDS) out[w] = await d.ask(w); return out; }, is = (lead, one, two, out = NO) => ({ lead, one, two, out });
@@ -157,6 +171,17 @@ console.log('⑨ one chat of an account');
   ok(w.ok && listed(), '⑨ the member sets its own notification there, and its list of what it may read names the account', w);
   tasks.setTeamLead(T, key(WHO.two)); tasks.unbind(T, key(WHO.lead), { by: 'person' }); const off = await channels.agentWatch(asker('one'), `${FEED}/${OPS}`, { delivery: 'next-turn', keywords: [] }), seen = listed(); tasks.bind(T, key(WHO.lead), { by: 'person' }); tasks.setTeamLead(T, key(WHO.lead));
   ok(off.ok === false && off.code === 'not-found' && !seen, '⑨ its giver leaves the team: no such chat, and no word of the account', off);
+}
+console.log('⑩ an automation key');
+{
+  const k = minted('Day runs'), own = given(k, 'lead'), row = () => real.rowsFor('automation-key-use', own)[0], add = (e) => real.set('automation-key-use', own, { to: [...row().to, e], except: [] }), four = async () => { const o = {}; for (const w of IDS) o[w] = await uses(w, k); return o; };
+  const alone = await four(), put1 = add(share('one', 'lead')), both = await four(), via = automation.keysFor(caller('one')).filter((x) => x.id === k).map((x) => [x.via.length, x.via[0].mode, x.reach]);
+  ok(put1.ok && same(alone, is(IN, NO, NO)) && same(both, is(IN, IN, NO)) && same(via, [[1, 'always', 'instance']]), '⑩ the lead has the key by its own name and shares it: the member uses it as the lead does, by the same grant, its mode and its reach', { alone, both, via });
+  const A = src('automation-keys.js'), rows = automation.list().keys.find((x) => x.id === k).grants; ok(rows.length === 1 && rows[0].subject === `session:${WHO.lead}`, '⑩ the list of the key names whom the person gave it to, and no share as somebody given it', rows);
+  const g = { id: own, keyId: k, mode: 'always', use: row(), today: () => real.heldRows('automation-key-use', own) }, admits = (x) => GM.admits(A.useRowsOf(A.grantOf(x)), { conversationKeys: [WHO.one], groupIds: [T], inheritedGroupIds: [] }).code || IN; ok(admits(g) === IN && admits({ ...g, today: null }) === 'groups_unreadable', '⑩ RED (the grant judged as it is stored): the member is not let in, and it is not known', [admits(g), admits({ ...g, today: null })]);
+  tasks.setTeamLead(T, key(WHO.two)); const led = await four(); tasks.setTeamLead(T, key(WHO.lead)); ok(same(led, is(IN, IN, NO)), '⑩ another leads: whom the person gave it to by name keeps it, and so does whom that one shares it with', led);
+  const u = await automation.ungrant(own), after = await four(); ok(u.ok && !row() && same(after, is(NO, NO, NO)), '⑩ the person takes the key from the lead: the share goes with it', { u, after });
+  const cut = GM.withoutGroup({ door: 'automation-key-use', resource: own, to: [{ kind: 'group', id: 'G-1' }, share('one', 'lead')], except: [] }, 'G-1', 'to'); ok(cut.row === null && cut.gone === 1, '⑩ a Task Group that had the key is deleted: no row is left of a share alone', cut);
 }
 for (const e of ends) await e();
 report();

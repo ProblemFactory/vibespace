@@ -122,7 +122,7 @@ const PRINCIPAL_KINDS = Object.freeze(['everyone', 'group', 'conversation']);
  *  Nobody is let in by one of them as it stands here (`judgePrepared`). WHO THAT IS TODAY is worked out by src/grant-held.js, for the judges alone: a door on TEAM_DOORS is one whose judge asks that reading. On any other door
  *  a write of one is refused and a read drops it, and a release before this one drops both everywhere: it reads less, never more */
 const TEAM_KINDS = Object.freeze(['post', 'member']), ofTeam = (e) => !!e && TEAM_KINDS.includes(e.kind);
-const TEAM_DOORS = Object.freeze(['connection', 'exit', 'window', 'browser-profile', 'browser-login', 'channel-reach', 'channel-api']);
+const TEAM_DOORS = Object.freeze(['connection', 'exit', 'window', 'browser-profile', 'browser-login', 'channel-reach', 'channel-api', 'automation-key-use']);
 /** Every code `admits` answers a refusal with — CLOSED. */
 const REFUSALS = Object.freeze(['not_granted', 'excepted', 'groups_unreadable', 'unknown_shape', 'fork_pending']);
 /** Every code the write validator answers — CLOSED. */
@@ -1032,7 +1032,7 @@ function withoutGroup(row, id, side, { at = 0 } = {}) {
   if (side === 'except' && Object.values(ENTRY_FIELDS[row.door] || {}).includes('mac')) return { row, gone: 0, kept: gone };
   const next = { ...row, [side]: list.filter((e) => !is(e)) };
   if (side === 'to' && row.door === 'channel-watch' && !next.to.length) next.cleared = Math.floor(Math.max(1, Number(at) || 0, Number(row.cleared) || 0, ...list.map((e) => (Number(e.at) || 0) + 1)));
-  if (side === 'to' && row.door === 'automation-key-use' && !next.to.length) return { row: null, gone, kept: 0 };
+  if (side === 'to' && row.door === 'automation-key-use' && next.to.every((e) => e.kind === 'member')) return { row: null, gone, kept: 0 };   // (a share of a key stands in the row of whoever shares it, and goes with it)
   const holds = next.to.length || (next.except || []).length || next.rule || (next.blocks && next.blocks.length) || next.cleared;
   return { row: holds ? next : null, gone, kept: 0 };
 }
@@ -1229,6 +1229,7 @@ function fromSubject(s) {
   const t = str(s);
   if (t === 'everyone:*') return { kind: 'everyone' };
   if (/^group:/.test(t)) return bareOf({ kind: 'group', id: t.slice('group:'.length) });
+  if (/^post:/.test(t)) return bareOf({ kind: 'post', team: t.slice('post:'.length) });   // row B-5418: whoever leads that team
   const k = keyFromSubject(t);
   return k ? { kind: 'conversation', key: k } : null;
 }

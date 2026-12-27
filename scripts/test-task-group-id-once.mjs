@@ -141,7 +141,7 @@ const makes = (T, title, times) => { const { tg } = world({ T }), out = []; for 
     ['src/conversation-spec.js', "/^T-[A-Za-z0-9][A-Za-z0-9-]{0,95}$/", (i) => i, 'an open\'s --task'], ['src/conversation-spec.js', "/^(?:session:[A-Za-z0-9][A-Za-z0-9._-]{0,127}|group:T-[A-Za-z0-9][A-Za-z0-9-]{0,95}|external)$/", (i) => `group:${i}`, 'who opened it'],
     ['src/task-context.js', "/^T-[\\w.-]{1,100}$/", (i) => i, 'a Context row naming another group'], ['src/browser-profiles.js', "/^[A-Za-z0-9._:-]{1,120}$/", (i) => i, 'a browser profile\'s group'],
     ['src/grant-model.js', "/^[A-Za-z0-9._:-]{1,120}$/", (i) => i, 'a grant\'s group'], ['src/automation-keys.js', "/^[\\w.:-]{1,120}$/", (i) => i, 'a key\'s reach'],
-    ['src/automation-keys.js', "/^(?:session:[\\w.:-]{1,200}|group:[\\w.:-]{1,120}|everyone:\\*|external)$/", (i) => `group:${i}`, 'a key\'s receiver'], ['src/totp.js', "/^(?:session:[\\w.:-]{1,200}|group:[\\w.:-]{1,120})$/", (i) => `group:${i}`, 'a two-step code\'s receiver'],
+    ['src/automation-keys.js', "/^(?:session:[\\w.:-]{1,200}|group:[\\w.:-]{1,120}|post:[\\w.:-]{1,120}|everyone:\\*|external)$/", (i) => `group:${i}`, 'a key\'s receiver'], ['src/totp.js', "/^(?:session:[\\w.:-]{1,200}|group:[\\w.:-]{1,120})$/", (i) => `group:${i}`, 'a two-step code\'s receiver'],
     ['src/window-reach.js', "/^[A-Za-z0-9._:-]{1,120}$/", (i) => i, 'a shared window\'s group'], ['src/ctx-sync.js', "/^[A-Za-z0-9/._+@,=-]+$/", (i) => `/h/.vibespace/ctx/${i}`, 'a paired machine\'s folder of the group\'s notes'],
   ];
   const bad = READERS.filter(([f, re, form]) => !read(f).includes(re) || !new RegExp(re.slice(1, -1)).test(form(long))).map(([f, , , what]) => `${f}: ${what}`);

@@ -393,6 +393,8 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     else takesOf(new Set(gone.map((k) => k.id))).then(sayAll, () => sayAll(TAKES_UNREAD));   // r7308: a read that failed is unread, never «no take»
     return db;
   }
+  /** …a grant's use row as it holds at the moment it is asked (row B-5418: whoever leads a team, a share in it), for the verdicts alone (src/automation-keys.js useRowsOf) */
+  const todayOf = (id) => () => { const st = grantsOf(); return st && typeof st.heldRows === 'function' ? st.heldRows('automation-key-use', id) : null; };
   function hydrate() {
     const raw = rec;
     if (raw === null) return { keys: [], grants: [], opened: [], bad: false };
@@ -422,7 +424,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
       let h;
       if (r.subject === 'external') h = { ...rest, subject: 'external', reachRow };
       else { const useRows = st ? st.rowsFor('automation-key-use', r.id) : []; if (!useRows.length) { KEPT.add(r); continue; }   // kept, never admitted and never shown: its row may not have been carried over yet; one taken back whose own write was refused stays so too
-        h = { ...rest, use: useRows[0], reachRow }; }
+        h = { ...rest, use: useRows[0], today: todayOf(r.id), reachRow }; }
       const g = A.grantOf(h);
       if (g && g.id && keys.some((k) => k.id === g.keyId)) grants.push(g);
       else { KEPT.add(r); keptN++; }   // r5716 (3): damaged, or of a key this release does not admit — kept in its place, never admitted
@@ -820,7 +822,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
       if (use) use.to = GM.toAs(use.to, by);   // (row B-2484: what a start gave says so on its entry)
       rows.push({ door: 'automation-key-use', resource: id, ...use });
       if (reachRow) rows.push({ door: 'automation-key-reach', resource: id, ...reachRow });
-      const g = A.grantOf({ id, keyId: k.id, mode, at: t, by: String(by).slice(0, 60), spentAt: null, use: { door: 'automation-key-use', resource: id, ...use }, reachRow: reachRow ? { door: 'automation-key-reach', resource: id, ...reachRow } : null });
+      const g = A.grantOf({ id, keyId: k.id, mode, at: t, by: String(by).slice(0, 60), spentAt: null, use: { door: 'automation-key-use', resource: id, ...use }, today: todayOf(id), reachRow: reachRow ? { door: 'automation-key-reach', resource: id, ...reachRow } : null });
       grants.push(g); added.push(g);
     }
     if (!added.length && !rows.length) return { ok: true, added: [], already: true };
@@ -831,7 +833,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     // own answer (once or always) settles only that card, in answer() (q-048 verify M3: one card per verb)
     // lane grants-unify: «covers» is THE model's answer over the new grant's use row (its own conversation, one of its
     // Task Groups — minus the members the owner left out), never a hand-written membership test
-    const covers = (g, q) => { const at = GM.groupsAsNow(groupsNow, (q.groups || []).map((x) => String(x).replace(/^group:/, '')), lineageIn(q.inherited), String(q.subject).replace(/^session:/, '')); return GM.admits([A.useRowOf(g)].filter(Boolean), { conversationKeys: [String(q.subject).replace(/^session:/, '')], groupIds: at.ids, ...(q.groupsUnreadable === true || at.unreadable ? { groupsUnreadable: true } : {}), ...require('./groups-hold.js').fact() , inheritedGroupIds: at.inherited, forkOf: q.forkOf || null }).ok; };   // the ask's RECORDED groups judged under the hold (held ⇒ never «covered»: the card stays the person's)   // lane lg-group-parents U3d: + the asker's lineage (recorded on the ask)
+    const covers = (g, q) => { const at = GM.groupsAsNow(groupsNow, (q.groups || []).map((x) => String(x).replace(/^group:/, '')), lineageIn(q.inherited), String(q.subject).replace(/^session:/, '')); return GM.admits(A.useRowsOf(g), { conversationKeys: [String(q.subject).replace(/^session:/, '')], groupIds: at.ids, ...(q.groupsUnreadable === true || at.unreadable ? { groupsUnreadable: true } : {}), ...require('./groups-hold.js').fact() , inheritedGroupIds: at.inherited, forkOf: q.forkOf || null }).ok; };   // the ask's RECORDED groups judged under the hold (held ⇒ never «covered»: the card stays the person's)   // lane lg-group-parents U3d: + the asker's lineage (recorded on the ask)
     // B-574d (主开发 r17957): …and it ends behind the landing, as a card's own answer does: the call lets nothing act before that, and a grant that the disk refuses is «always allowed» nowhere
     const up = mode === 'always' && !fromAsk ? [...asks.values()].flatMap((q) => { const g = q.keyId === k.id ? added.find((x) => covers(x, q)) : null; return g ? [[q, g]] : []; }) : [];
     if (up.length) {
@@ -1005,7 +1007,7 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     // lane grants-unify: + each grant's exceptions (the members its Task Group grant / its reach leaves out), as the store keeps them
     const exceptOf = (row) => { const n = row ? GM.normRow(row) : null; return n && n.ok ? n.row.except : []; };
     const onlyOf = (row) => { const n = row ? GM.normRow(row) : null; return !!(n && n.ok && n.row.to.some((e) => e.kind === 'group' && e.only === true)); };   // the chain's cure (C)
-    return { ok: true, state: vaultState(), keys: keysSeen().map((k) => ({ ...A.publicKey(k), grants: db.grants.filter((g) => g.keyId === k.id).map((g) => ({ id: g.id, subject: g.subject, mode: g.mode, at: g.at, by: g.by, spentAt: g.spentAt, reach: g.reach, except: exceptOf(g.use), reachExcept: exceptOf(g.reachRow), ...(onlyOf(g.use) ? { only: true } : {}), stamp: A.grantStamp(g) })) })), asks: listAsks() };
+    return { ok: true, state: vaultState(), keys: keysSeen().map((k) => ({ ...A.publicKey(k), grants: db.grants.filter((g) => g.keyId === k.id && !/^post:/.test(g.subject)).map((g) => ({ id: g.id, subject: g.subject, mode: g.mode, at: g.at, by: g.by, spentAt: g.spentAt, reach: g.reach, except: exceptOf(g.use), reachExcept: exceptOf(g.reachRow), ...(onlyOf(g.use) ? { only: true } : {}), stamp: A.grantStamp(g) })) })), asks: listAsks() };
   }
   /** The Vault window's inventory rows (src/server/vault-contents.js, group «Automation keys»): one row per live key —
    *  names and dates only; `vaultReveal` = its value, ONE per reveal (the contents' door audits it `vault-reveal`). */
@@ -1532,11 +1534,11 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
     // lane grants-unify: THE ONE ADMISSION over each grant's use row (its own conversation, a Task Group — minus the members left out)
     const facts = { conversationKeys: [String(caller.conversationId)], groupIds: caller.groups || [], inheritedGroupIds: lineageIn(caller.inherited), groupsUnreadable: !!caller.groupsUnreadable, forkOf: caller.forkOf || null };   // lane lg-group-parents U3d   // lane key-grant-everyone r2
     const lg = liveGrants();   // cure 2: once per call (it was once per key: every grant copied for each key on the main loop)
-    const rankOf = (g) => { const v = GM.admits([A.useRowOf(g)].filter(Boolean), facts); return A.viaRank(v.via, v.inherited === true); };   // lane lg-group-parents U3d (its read, 1)
-    const throughOf = (g) => { const v = GM.admits([A.useRowOf(g)].filter(Boolean), facts); return GM.lineageWords(v, groupNameOf); };   // the chain's cure (B): «through its parent Task Group X»
+    const rankOf = (g) => { const v = GM.admits(A.useRowsOf(g), facts); return A.viaRank(v.via, v.inherited === true); };   // lane lg-group-parents U3d (its read, 1)
+    const throughOf = (g) => { const v = GM.admits(A.useRowsOf(g), facts); return GM.lineageWords(v, groupNameOf); };   // the chain's cure (B): «through its parent Task Group X»
     return keysSeen().filter((k) => !k.revokedAt).map((k) => {   // r5832 (1) / r5889 (2): a taken revoke is no key of the caller's
 
-      const gs = lg.filter((g) => g.keyId === k.id && g.subject !== 'external' && GM.admits([A.useRowOf(g)].filter(Boolean), facts).ok && !(g.mode === 'once' && g.spentAt));   // B-3190 follow-up: the LIVE grants (a once-grant dead since a lock or a restart is listed nowhere)
+      const gs = lg.filter((g) => g.keyId === k.id && g.subject !== 'external' && GM.admits(A.useRowsOf(g), facts).ok && !(g.mode === 'once' && g.spentAt));   // B-3190 follow-up: the LIVE grants (a once-grant dead since a lock or a restart is listed nowhere)
       const always = gs.filter((g) => g.mode === 'always');
       return gs.length ? { id: k.id, name: k.name, scopes: k.scopes.slice(), via: gs.map((g) => { const through = throughOf(g); return { subject: g.subject, mode: g.mode, reach: g.reach, ...(through ? { through } : {}) }; }), limits: k.limits,
         reach: always.length ? A.widestReach(always.map((g) => g.reach)) : gs.slice().sort((a, b) => rankOf(b) - rankOf(a))[0].reach } : null;   // lane key-instance-scope: the reach a use would ride (useVerdict's — B-3190 r1: its most specific once-grant)
@@ -1557,10 +1559,10 @@ function create({ dataDir, vault, userTodos = null, verbs = {}, now = () => Date
       if (k.revokedAt) continue;
       for (const g of liveGrants()) {
         if (g.keyId !== k.id || g.subject === 'external' || (g.mode === 'once' && g.spentAt)) continue;
-        const row = A.useRowOf(g);
+        const rows = A.useRowsOf(g);
         const base = { door: 'automation-key-use', resource: String(g.id), name: String(k.name || k.id), detail: { mode: g.mode, keyId: String(k.id), scopes: Array.isArray(k.scopes) ? k.scopes.slice() : [] } };
-        if (!row) { out.push({ ...base, ok: false, code: 'unknown_shape' }); continue; }
-        const v = GM.admits([row], F);
+        if (!rows.length) { out.push({ ...base, ok: false, code: 'unknown_shape' }); continue; }
+        const v = GM.admits(rows, F);
         if (v.ok && facts.forkPending) out.push({ ...base, ok: false, code: 'fork_pending' });   // row B-f7b2: the door's own answer to a copy that waits (use)
         else if (v.ok) out.push({ ...base, ok: true, via: v.via, ...(v.via === 'group' && v.entry ? { groupId: String(v.entry.id) } : {}) });
         else if (v.code === 'excepted') out.push({ ...base, ok: false, code: 'excepted', ...(v.entry ? { except: GM.bareOf(v.entry) } : {}) });
